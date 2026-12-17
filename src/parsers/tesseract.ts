@@ -45,9 +45,9 @@ export function parseTesseract(parsedJson: unknown): TesseractData | null {
   const bundlesRaw = parsePassthrough(root.BundlesReceived);
   const hasBonusBundle = Boolean(
     bundlesRaw &&
-      typeof bundlesRaw === "object" &&
-      !Array.isArray(bundlesRaw) &&
-      (bundlesRaw as Record<string, unknown>).bon_p
+    typeof bundlesRaw === "object" &&
+    !Array.isArray(bundlesRaw) &&
+    (bundlesRaw as Record<string, unknown>).bon_p
   );
 
   // Spelunk[18][23] = legend talent 23 level. Bonus = 8 * level.

@@ -62,7 +62,7 @@ export const BubbleRow = ({
   const isNext = status === "next";
 
   return (
-    <tr className="border-border-soft border-t text-foreground transition-colors hover:bg-surface">
+    <tr className="border-t border-border-soft text-foreground transition-colors hover:bg-surface">
       <td className="px-3 py-1">
         {isNext ? (
           <span className="rounded-sm bg-primary-dim/20 px-1.5 font-medium text-primary">

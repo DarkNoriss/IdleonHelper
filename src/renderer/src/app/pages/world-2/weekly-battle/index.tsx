@@ -52,7 +52,7 @@ const WeeklyBattle = () => {
       <Block tag="data" title="current-battle">
         {data ? (
           <div className="flex items-center justify-between font-mono text-[11px]">
-            <span className="font-medium text-[13px] text-foreground">
+            <span className="text-[13px] font-medium text-foreground">
               {data.info.bossName}
             </span>
             <span className="text-text-dim">
@@ -78,7 +78,7 @@ const WeeklyBattle = () => {
                   .toLowerCase()
                   .replaceAll(" ", "-")}-run`}
               >
-                <div className="font-mono text-[10px] text-text-muted leading-[1.6]">
+                <div className="font-mono text-[10px] leading-[1.6] text-text-muted">
                   {step.rawSteps && step.rawSteps.length > 0 ? (
                     step.rawSteps.map((rawStep, stepIndex) => (
                       <div key={`${stepIndex}-${rawStep}`}>› {rawStep}</div>

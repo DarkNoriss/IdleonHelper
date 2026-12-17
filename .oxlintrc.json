@@ -1,0 +1,66 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oxc-project/oxc/oxlint_v1.87.0/npm/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import", "promise"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn",
+    "perf": "warn"
+  },
+  "env": { "builtin": true, "es2024": true },
+  "settings": { "react": { "version": "19.2" } },
+  "options": { "reportUnusedDisableDirectives": "warn" },
+  "ignorePatterns": [
+    "out/",
+    "dist/",
+    "build/",
+    "resources/",
+    "backend/",
+    "tmp/",
+    "fixtures/"
+  ],
+  "rules": {
+    "eslint/no-await-in-loop": "off",
+    "eslint/no-shadow": "off",
+    "import/no-unassigned-import": "off",
+    "import/no-duplicates": "warn",
+    "unicorn/no-array-sort": "off",
+    "unicorn/no-array-reverse": "off",
+    "typescript/consistent-type-definitions": ["warn", "type"],
+    "typescript/consistent-type-imports": "warn"
+  },
+  "overrides": [
+    {
+      "files": ["src/main/**", "scripts/**", "*.config.ts"],
+      "plugins": ["node"],
+      "env": { "node": true }
+    },
+    {
+      "files": ["src/preload/**"],
+      "plugins": ["node"],
+      "env": { "node": true, "browser": true }
+    },
+    {
+      "files": ["src/renderer/**"],
+      "plugins": ["react", "jsx-a11y"],
+      "env": { "browser": true },
+      "rules": {
+        "react/react-in-jsx-scope": "off",
+        "react/rules-of-hooks": "error",
+        "react/exhaustive-deps": "warn",
+        "react/hooks": "off",
+        "react/exhaustive-effect-dependencies": "off",
+        "react/memo-dependencies": "off",
+        "react/unsupported-syntax": "warn",
+        "react/no-array-index-key": "off",
+        "react/only-export-components": [
+          "warn",
+          { "allowConstantExport": true }
+        ]
+      }
+    },
+    {
+      "files": ["**/*.d.ts"],
+      "rules": { "typescript/consistent-type-definitions": "off" }
+    }
+  ]
+}

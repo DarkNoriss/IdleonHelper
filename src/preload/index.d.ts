@@ -1,5 +1,4 @@
 import type { ElectronAPI } from "@electron-toolkit/preload";
-
 import type {
   OptimalStep,
   ParsedConstructionData,

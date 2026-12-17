@@ -32,7 +32,7 @@ export const TitleBar = () => {
 
   return (
     <header
-      className="flex h-[26px] shrink-0 items-center justify-between border-border border-b bg-panel px-2 font-mono text-[10.5px] text-text-dim"
+      className="flex h-[26px] shrink-0 items-center justify-between border-b border-border bg-panel px-2 font-mono text-[10.5px] text-text-dim"
       style={dragStyle}
     >
       <div className="flex items-center gap-2.5">

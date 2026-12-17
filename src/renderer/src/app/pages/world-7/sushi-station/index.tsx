@@ -124,8 +124,8 @@ const SushiStation = () => {
             />
           </Block>
           {isDev && (
-            <div className="mt-1.5 rounded-[5px] border border-border border-dashed bg-black/20 px-2.5 pt-2 pb-1">
-              <div className="mb-1.5 flex items-center gap-2 px-1 font-mono text-[9.5px] text-text-muted uppercase tracking-[0.6px]">
+            <div className="mt-1.5 rounded-[5px] border border-dashed border-border bg-black/20 px-2.5 pt-2 pb-1">
+              <div className="mb-1.5 flex items-center gap-2 px-1 font-mono text-[9.5px] tracking-[0.6px] text-text-muted uppercase">
                 <span>dev only</span>
                 <span className="h-px flex-1 bg-border-soft" />
               </div>

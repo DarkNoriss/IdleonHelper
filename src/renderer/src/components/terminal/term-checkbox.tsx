@@ -18,7 +18,7 @@ export const TermCheckbox = ({
 }: TermCheckboxProps) => (
   <label
     className={cn(
-      "inline-flex select-none items-center gap-2 font-mono text-[11px] text-foreground",
+      "inline-flex items-center gap-2 font-mono text-[11px] text-foreground select-none",
       disabled ? "cursor-default opacity-60" : "cursor-pointer",
       className
     )}
@@ -33,7 +33,7 @@ export const TermCheckbox = ({
     <span
       aria-hidden="true"
       className={cn(
-        "inline-flex h-[14px] w-[14px] items-center justify-center rounded-sm border font-bold text-[10px] text-primary-ink",
+        "inline-flex h-[14px] w-[14px] items-center justify-center rounded-sm border text-[10px] font-bold text-primary-ink",
         checked ? "border-primary bg-primary" : "border-border bg-surface"
       )}
     >

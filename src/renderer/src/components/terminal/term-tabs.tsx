@@ -37,7 +37,7 @@ export const TermTabs = <T extends string>({
     onValueChange={onValueChange ? (v) => onValueChange(v as T) : undefined}
     value={value}
   >
-    <Tabs.List className="mb-3 flex items-center gap-0 border-border-soft border-b pb-1.5 font-mono text-[10.5px] text-text-muted">
+    <Tabs.List className="mb-3 flex items-center gap-0 border-b border-border-soft pb-1.5 font-mono text-[10.5px] text-text-muted">
       <span className="mr-1.5 text-primary">›</span>
       {tabs.map((tab, i) => (
         <Fragment key={tab.value}>

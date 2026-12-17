@@ -1,5 +1,4 @@
 import type React from "react";
-
 import type { NavigationPage } from "./page-ids";
 
 export type { NavigationPage } from "./page-ids";

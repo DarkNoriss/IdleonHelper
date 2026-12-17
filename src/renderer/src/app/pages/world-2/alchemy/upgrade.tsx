@@ -7,6 +7,7 @@ import {
   TermMultiSelect,
 } from "@/components/terminal";
 import { useMainState } from "@/hooks/use-main-state";
+import { useNow } from "@/hooks/use-now";
 import { cn } from "@/lib/utils";
 import { useUiPrefsStore } from "@/store/ui-prefs.ts";
 import type { Selections } from "@/types/alchemy";
@@ -137,12 +138,13 @@ export const AlchemyUpgradeTab = () => {
   // without the store stomping on partially-typed values; commits to the
   // store on every valid in-range edit, and clamps on blur.
   const [intervalDraft, setIntervalDraft] = useState(String(intervalMinutes));
-  useEffect(() => {
-    setIntervalDraft((prev) => {
-      const parsed = Number.parseInt(prev, 10);
-      return parsed === intervalMinutes ? prev : String(intervalMinutes);
-    });
-  }, [intervalMinutes]);
+  const [syncedInterval, setSyncedInterval] = useState(intervalMinutes);
+  if (syncedInterval !== intervalMinutes) {
+    setSyncedInterval(intervalMinutes);
+    if (Number.parseInt(intervalDraft, 10) !== intervalMinutes) {
+      setIntervalDraft(String(intervalMinutes));
+    }
+  }
 
   const handleIntervalChange = (raw: string) => {
     const digits = raw.replace(/\D/g, "").slice(0, 4);
@@ -189,15 +191,7 @@ export const AlchemyUpgradeTab = () => {
     );
   }, [queue]);
 
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!queueItem) {
-      return;
-    }
-    setNow(Date.now());
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [queueItem]);
+  const now = useNow(queueItem !== null);
 
   const isRunning = queueItem?.status === "running";
   const countdownLabel = (() => {

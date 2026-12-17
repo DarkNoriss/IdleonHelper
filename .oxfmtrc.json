@@ -1,0 +1,11 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oxc-project/oxc/oxfmt_v0.72.0/npm/oxfmt/configuration_schema.json",
+  "printWidth": 80,
+  "trailingComma": "es5",
+  "sortImports": { "newlinesBetween": false },
+  "sortTailwindcss": {
+    "stylesheet": "./src/renderer/src/styles/globals.css",
+    "functions": ["cn", "clsx", "cva", "twMerge"]
+  },
+  "ignorePatterns": ["backend/", "resources/", "build/"]
+}

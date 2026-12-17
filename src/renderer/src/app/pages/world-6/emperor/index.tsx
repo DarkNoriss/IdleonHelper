@@ -98,7 +98,7 @@ const Emperor = () => {
                 </Tooltip.Trigger>
                 <Tooltip.Portal>
                   <Tooltip.Positioner align="center" side="top" sideOffset={6}>
-                    <Tooltip.Popup className="z-40 rounded-[4px] border border-border bg-panel px-2.5 py-[7px] font-mono text-[10px] text-text-dim leading-[1.55] shadow-[0_8px_22px_rgba(0,0,0,0.55)]">
+                    <Tooltip.Popup className="z-40 rounded-[4px] border border-border bg-panel px-2.5 py-[7px] font-mono text-[10px] leading-[1.55] text-text-dim shadow-[0_8px_22px_rgba(0,0,0,0.55)]">
                       {attempts} attempts available today
                     </Tooltip.Popup>
                   </Tooltip.Positioner>

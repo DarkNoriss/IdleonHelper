@@ -1,7 +1,6 @@
 import { join } from "node:path";
 import { electronApp, is, optimizer } from "@electron-toolkit/utils";
 import { app, BrowserWindow, shell } from "electron";
-
 import { closeConnection, stopBackend } from "./backend/index";
 import { setupHandlers } from "./handlers";
 import { initializeApp } from "./initialization";

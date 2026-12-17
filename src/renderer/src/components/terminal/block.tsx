@@ -24,9 +24,9 @@ export const Block = ({
       className
     )}
   >
-    <div className="flex shrink-0 items-center gap-2 border-border-soft border-b px-3 py-1.5 font-mono text-[10.5px]">
+    <div className="flex shrink-0 items-center gap-2 border-b border-border-soft px-3 py-1.5 font-mono text-[10.5px]">
       <span className="text-primary">#</span>
-      <span className="font-medium text-foreground tracking-[0.2px]">
+      <span className="font-medium tracking-[0.2px] text-foreground">
         {title}
       </span>
       {tag && (
@@ -35,13 +35,13 @@ export const Block = ({
         </span>
       )}
       {dev && (
-        <span className="rounded-sm border border-border-soft px-[3px] text-[8px] text-warn tracking-[0.5px]">
+        <span className="rounded-sm border border-border-soft px-[3px] text-[8px] tracking-[0.5px] text-warn">
           dev
         </span>
       )}
     </div>
     {note && (
-      <div className="min-h-0 flex-1 border-border-soft border-b bg-panel-2 px-3 py-[7px] font-mono text-[10.5px] text-text-dim leading-[1.55]">
+      <div className="min-h-0 flex-1 border-b border-border-soft bg-panel-2 px-3 py-[7px] font-mono text-[10.5px] leading-[1.55] text-text-dim">
         <span className="text-amber">{"// "}</span>
         {note}
       </div>

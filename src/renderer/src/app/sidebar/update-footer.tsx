@@ -33,7 +33,14 @@ export const UpdateFooter = () => {
     status: "idle",
   });
   const [progress, setProgress] = useState<DownloadProgress | null>(null);
-  const [showUpToDate, setShowUpToDate] = useState(false);
+  // The "up to date" notice shows for 3s after a check comes back with
+  // nothing new; this holds the status object whose notice has run out.
+  const [expiredUpToDate, setExpiredUpToDate] = useState<UpdateInfo | null>(
+    null
+  );
+  const showUpToDate =
+    updateInfo.status === "update-not-available" &&
+    expiredUpToDate !== updateInfo;
 
   useEffect(() => {
     window.api.update
@@ -65,13 +72,11 @@ export const UpdateFooter = () => {
 
   useEffect(() => {
     if (updateInfo.status !== "update-not-available") {
-      setShowUpToDate(false);
       return;
     }
-    setShowUpToDate(true);
-    const timeout = setTimeout(() => setShowUpToDate(false), 3000);
+    const timeout = setTimeout(() => setExpiredUpToDate(updateInfo), 3000);
     return () => clearTimeout(timeout);
-  }, [updateInfo.status]);
+  }, [updateInfo]);
 
   const check = () => {
     window.api.update.checkForUpdates().catch(() => {
@@ -114,7 +119,7 @@ export const UpdateFooter = () => {
     left = VerCurrent;
     right = (
       <FootSlot className="gap-1">
-        <span className="inline-block h-2 w-2 animate-v3spin rounded-full border-[1.5px] border-amber border-t-transparent" />
+        <span className="animate-v3spin inline-block h-2 w-2 rounded-full border-[1.5px] border-amber border-t-transparent" />
         <span className="text-amber">checking…</span>
       </FootSlot>
     );
@@ -158,7 +163,7 @@ export const UpdateFooter = () => {
     );
   } else if (status === "update-downloaded" || status === "installing") {
     left = (
-      <span className="whitespace-nowrap font-medium text-success">
+      <span className="font-medium whitespace-nowrap text-success">
         v{latest} ready
       </span>
     );
@@ -177,7 +182,7 @@ export const UpdateFooter = () => {
   }
 
   return (
-    <div className="flex flex-col gap-1.5 border-border-soft border-t px-2.5 py-1.5 font-mono text-[9.5px] text-text-muted">
+    <div className="flex flex-col gap-1.5 border-t border-border-soft px-2.5 py-1.5 font-mono text-[9.5px] text-text-muted">
       <div className="flex min-h-[18px] items-center justify-between gap-2">
         <div className="flex min-w-0 flex-1 items-center">{left}</div>
         {right}

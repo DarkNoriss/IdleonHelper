@@ -463,11 +463,9 @@ export function rogBonusQTY(idx: number, uniqueSushi: number): number {
 
 // Builds a per-position array of ROG bonuses based on current uniqueSushi count (sushi.js:24-28).
 export function buildRogArray(uniqueSushi: number): number[] {
-  const arr = new Array<number>(ROG_BONUS_QTY.length);
-  for (let i = 0; i < arr.length; i++) {
-    arr[i] = uniqueSushi > i ? ROG_BONUS_QTY[i] || 0 : 0;
-  }
-  return arr;
+  return Array.from({ length: ROG_BONUS_QTY.length }, (_, i) =>
+    uniqueSushi > i ? ROG_BONUS_QTY[i] || 0 : 0
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -517,7 +515,7 @@ export function knowledgeBonusSpecific(
 // (sushi-bucks) -- mirrors toolbox's `Number(undefined) || 0` fallback so high-
 // tier knowledge XP correctly feeds knowledgeTotals[0].
 export function knowledgeBonusTotals(sushiData: unknown): number[] {
-  const totals = new Array<number>(11).fill(0);
+  const totals = Array.from({ length: 11 }, () => 0);
   for (let tier = 0; tier <= MAX_TIER; tier++) {
     const cat = TIER_TO_KNOWLEDGE_CAT[tier] ?? 0;
     totals[cat] = (totals[cat] ?? 0) + knowledgeBonusSpecific(tier, sushiData);

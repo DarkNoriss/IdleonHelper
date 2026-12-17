@@ -41,11 +41,13 @@ export const RunBtn = <T extends keyof ScriptMap>({
   // Drop any stale error as soon as the button transitions out of idle — a
   // successful new run has taken off. The click handler also clears upfront
   // so the error never lingers visually after a retry.
-  useEffect(() => {
+  const [prevState, setPrevState] = useState(state);
+  if (prevState !== state) {
+    setPrevState(state);
     if (state !== "idle") {
       setError(null);
     }
-  }, [state]);
+  }
 
   const rawArgs = getArgs?.() ?? [];
   const argsKey = JSON.stringify(rawArgs);
@@ -105,7 +107,7 @@ export const RunBtn = <T extends keyof ScriptMap>({
       >
         {state === "running" ? (
           <>
-            <span className="inline-block h-2 w-2 animate-v3spin rounded-full border-[1.5px] border-amber border-t-transparent" />
+            <span className="animate-v3spin inline-block h-2 w-2 rounded-full border-[1.5px] border-amber border-t-transparent" />
             running · click to stop
           </>
         ) : state === "queued" ? (

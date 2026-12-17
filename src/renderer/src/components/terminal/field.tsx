@@ -23,7 +23,7 @@ export const Field = ({
 }: FieldProps) => (
   <div className={cn(width, className)}>
     <div className="mb-[3px] flex items-center justify-between">
-      <span className="font-mono text-[10px] text-text-dim lowercase tracking-[0.3px]">{`--${label}`}</span>
+      <span className="font-mono text-[10px] tracking-[0.3px] text-text-dim lowercase">{`--${label}`}</span>
       {hint && (
         <span className="font-mono text-[9px] text-text-muted">{hint}</span>
       )}

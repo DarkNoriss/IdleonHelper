@@ -25,8 +25,8 @@ export const DisabledHint = ({
       </Tooltip.Trigger>
       <Tooltip.Portal>
         <Tooltip.Positioner align="center" side="top" sideOffset={6}>
-          <Tooltip.Popup className="z-40 min-w-[220px] max-w-[260px] rounded-[4px] border border-warn bg-panel px-2.5 py-[7px] font-mono text-[10px] text-foreground leading-[1.55] shadow-[0_8px_22px_rgba(0,0,0,0.55)]">
-            <div className="mb-0.5 text-[9px] text-warn uppercase tracking-[1px]">
+          <Tooltip.Popup className="z-40 max-w-[260px] min-w-[220px] rounded-[4px] border border-warn bg-panel px-2.5 py-[7px] font-mono text-[10px] leading-[1.55] text-foreground shadow-[0_8px_22px_rgba(0,0,0,0.55)]">
+            <div className="mb-0.5 text-[9px] tracking-[1px] text-warn uppercase">
               disabled
             </div>
             <div className="text-text-dim">{popover}</div>

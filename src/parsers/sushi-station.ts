@@ -67,9 +67,9 @@ export function parseSushiStation(
   const bundlesRaw = parsePassthrough(root.BundlesReceived);
   const hasBundleV = Boolean(
     bundlesRaw &&
-      typeof bundlesRaw === "object" &&
-      !Array.isArray(bundlesRaw) &&
-      (bundlesRaw as Record<string, unknown>).bon_v
+    typeof bundlesRaw === "object" &&
+    !Array.isArray(bundlesRaw) &&
+    (bundlesRaw as Record<string, unknown>).bon_v
   );
 
   const rawSushiData: unknown = sushi;

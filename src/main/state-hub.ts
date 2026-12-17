@@ -1,5 +1,4 @@
 import { ipcMain } from "electron";
-
 import type { AppState } from "../types/scripts";
 import { getMainWindow } from "./main-window";
 

@@ -34,12 +34,12 @@ const RawData = () => {
         listener — this page just shows what zustand currently holds.
       </Alert>
       <div className="overflow-hidden rounded-[4px] border border-border bg-panel">
-        <div className="flex justify-between border-border-soft border-b bg-panel-2 px-2.5 py-1 font-mono text-[10px] text-text-muted">
+        <div className="flex justify-between border-b border-border-soft bg-panel-2 px-2.5 py-1 font-mono text-[10px] text-text-muted">
           <span>raw.json</span>
           <span>{rawJson.length} chars</span>
         </div>
         <textarea
-          className="h-[280px] w-full resize-none border-0 bg-background p-2.5 font-mono text-[10.5px] text-text-dim leading-[1.5] outline-none"
+          className="h-[280px] w-full resize-none border-0 bg-background p-2.5 font-mono text-[10.5px] leading-[1.5] text-text-dim outline-none"
           readOnly
           value={rawJson}
         />

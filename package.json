@@ -2,10 +2,9 @@
   "name": "idleon-helper",
   "version": "0.0.0",
   "description": "IdleonHelper is a automated helper for the game Idleon",
-  "main": "./out/main/index.js",
-  "packageManager": "bun@1.4.5-canary.20261216.1",
-  "author": "MyAngelCamellia",
   "homepage": "https://electron-vite.org",
+  "author": "MyAngelCamellia",
+  "main": "./out/main/index.js",
   "scripts": {
     "start": "electron-vite preview",
     "dev": "electron-vite dev",
@@ -14,7 +13,9 @@
     "build": "bun run typecheck && electron-vite build",
     "postinstall": "electron-builder install-app-deps",
     "build:backend": "powershell -ExecutionPolicy Bypass -File .\\scripts\\build-backend.ps1",
-    "typecheck": "bun scripts/check-bun.ts && bun check"
+    "typecheck": "bun scripts/check-bun.ts && bun check",
+    "lint:check": "bun lint",
+    "format:check": "bun fmt --check"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -49,6 +50,7 @@
     "vite": "^7.3.8",
     "zustand": "^5.1.0"
   },
+  "packageManager": "bun@1.4.5-canary.20261216.1",
   "trustedDependencies": [
     "electron",
     "electron-winstaller",

@@ -1,6 +1,5 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-
 import type { RawJson } from "../../../types/raw-json";
 
 type RawJsonState = {
