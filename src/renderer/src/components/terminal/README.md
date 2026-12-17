@@ -309,7 +309,7 @@ export const CandyPage = () => {
 
 ## When NOT to use these
 
-- **Non-terminal chrome** (settings dialogs, modals, etc.) — shadcn is still configured (`components.json`). Re-add a primitive with `pnpm dlx shadcn@latest add <name>` if you need a dialog or dropdown menu.
+- **Non-terminal chrome** (settings dialogs, modals, etc.) — shadcn is still configured (`components.json`). Re-add a primitive with `bun x shadcn@latest add <name>` if you need a dialog or dropdown menu.
 - **One-off experiments** — feel free to prototype inline; promote to a terminal primitive once the pattern repeats.
 - **Light-mode surfaces** — the terminal palette is dark-only. No light variants today.
 

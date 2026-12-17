@@ -32,13 +32,11 @@
     "noUncheckedIndexedAccess": true,
     "noUncheckedSideEffectImports": true,
     "erasableSyntaxOnly": true,
-
-    "baseUrl": ".",
     "paths": {
       "@/parsers/*": ["./src/parsers/*"],
       "@/*": ["./src/renderer/src/*"],
-      "@/types/*": ["src/types/*"],
-      "@/shared/*": ["src/shared/*"]
+      "@/types/*": ["./src/types/*"],
+      "@/shared/*": ["./src/shared/*"]
     }
   }
 }

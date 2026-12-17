@@ -1,6 +1,6 @@
 // scripts/optimizer-parity.ts
 //
-// Usage: pnpm tsx scripts/optimizer-parity.ts <save-fixture.json> <out-dir>
+// Usage: bun scripts/optimizer-parity.ts <save-fixture.json> <out-dir>
 //
 // Loads a saved game JSON fixture and runs computeSushiPath() across every
 // (category x maxSteps x groupMode x onlyAffordable) combo, dumping the
@@ -111,7 +111,7 @@ const replacer = (_k: string, v: unknown): unknown => {
 
 const [, , fixturePath, outDir] = process.argv;
 if (!(fixturePath && outDir)) {
-  console.error("Usage: tsx scripts/optimizer-parity.ts <fixture> <outDir>");
+  console.error("Usage: bun scripts/optimizer-parity.ts <fixture> <outDir>");
   process.exit(1);
 }
 
