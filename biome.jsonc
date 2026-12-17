@@ -5,9 +5,6 @@
     "ultracite/biome/react",
     "ultracite/biome/type-aware"
   ],
-  "files": {
-    "includes": ["!**/.design-ref", "!**/docs/tickets", "!**/.worktrees"]
-  },
   "linter": {
     "rules": {
       "performance": {

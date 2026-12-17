@@ -8,7 +8,6 @@
 
 /*
   Command Center design tokens.
-  Source of truth: .design-ref/v3-app.jsx `v` object.
   The app is dark-only; :root and .dark carry identical values so the
   ThemeProvider toggle is a safe no-op.
 */

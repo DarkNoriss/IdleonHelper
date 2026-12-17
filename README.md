@@ -2,10 +2,6 @@
 
 An Electron application with React and TypeScript
 
-## Recommended IDE Setup
-
-- [VSCode](https://code.visualstudio.com/) + [ESLint](https://marketplace.visualstudio.com/items?itemName=dbaeumer.vscode-eslint) + [Prettier](https://marketplace.visualstudio.com/items?itemName=esbenp.prettier-vscode)
-
 ## Project Setup
 
 ### Install
@@ -20,6 +16,18 @@ $ pnpm install
 $ pnpm dev
 ```
 
+### Check and test
+
+Run both before opening a PR (CI runs `pnpm check`):
+
+```bash
+# Lint, format check (Biome via ultracite) and typecheck
+$ pnpm check
+
+# Unit tests (Vitest)
+$ pnpm test
+```
+
 ### Build
 
 ```bash
@@ -28,7 +36,4 @@ $ pnpm build:backend
 
 # Build application
 $ pnpm build
-
-# Release (builds backend, builds app, and publishes to GitHub)
-$ pnpm release
 ```
