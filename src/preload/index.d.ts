@@ -44,7 +44,6 @@ type LogEntry = {
 };
 
 declare global {
-  // biome-ignore lint/style/useConsistentTypeDefinitions: biome is not aware of the ElectronAPI type
   interface Window {
     api: {
       window: {
