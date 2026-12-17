@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import {
   Block,
   Field,
@@ -7,6 +7,7 @@ import {
   TermSelect,
 } from "@/components/terminal";
 import { useMainState } from "@/hooks/use-main-state.ts";
+import { useNow } from "@/hooks/use-now";
 import { critters, trapConfigs } from "@/parsers/trapping";
 import { useUiPrefsStore } from "@/store/ui-prefs.ts";
 
@@ -134,7 +135,6 @@ const CollectBlock = () => {
   const trap = useUiPrefsStore((s) => s.trapping.collect.trap);
   const timer = useUiPrefsStore((s) => s.trapping.collect.timer);
   const setTrappingCollect = useUiPrefsStore((s) => s.setTrappingCollect);
-  const [remaining, setRemaining] = useState<string | null>(null);
   const collectTraps = useMainState("collectTraps");
   const queue = useMainState("queue");
   const hasCollectTrapsItem =
@@ -149,24 +149,10 @@ const CollectBlock = () => {
     }
   }, [trap, timer, setTrappingCollect]);
 
-  useEffect(() => {
-    const endsAt = collectTraps?.endsAt;
-    if (!(endsAt && hasCollectTrapsItem)) {
-      setRemaining(null);
-      return;
-    }
-    const update = () => {
-      const diff = endsAt - Date.now();
-      if (diff <= 0) {
-        setRemaining(null);
-      } else {
-        setRemaining(formatCountdown(diff));
-      }
-    };
-    update();
-    const interval = setInterval(update, 1000);
-    return () => clearInterval(interval);
-  }, [collectTraps?.endsAt, hasCollectTrapsItem]);
+  const endsAt = hasCollectTrapsItem ? collectTraps?.endsAt : undefined;
+  const now = useNow(Boolean(endsAt));
+  const remaining =
+    endsAt && endsAt - now > 0 ? formatCountdown(endsAt - now) : null;
 
   return (
     <Block

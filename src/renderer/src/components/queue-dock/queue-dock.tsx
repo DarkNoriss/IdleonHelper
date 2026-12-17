@@ -15,7 +15,7 @@ export const QueueDock = () => {
   const queued = (queue?.queue ?? []).filter((i) => i.status === "queued");
   const total = (running ? 1 : 0) + queued.length;
 
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!running) {
       return;

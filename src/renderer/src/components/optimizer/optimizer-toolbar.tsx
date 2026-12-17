@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useState } from "react";
 import {
   TermCheckbox,
   TermInput,
@@ -129,12 +129,20 @@ export const OptimizerToolbar = ({
   const [customMaxStepsDraft, setCustomMaxStepsDraft] = useState(
     String(maxSteps)
   );
-  useEffect(() => {
+  const [syncedMaxSteps, setSyncedMaxSteps] = useState({
+    maxSteps,
+    maxStepsOptions,
+  });
+  if (
+    syncedMaxSteps.maxSteps !== maxSteps ||
+    syncedMaxSteps.maxStepsOptions !== maxStepsOptions
+  ) {
+    setSyncedMaxSteps({ maxSteps, maxStepsOptions });
     setCustomMaxStepsDraft(String(maxSteps));
     if (!maxStepsOptions.includes(maxSteps)) {
       setInCustomMode(true);
     }
-  }, [maxSteps, maxStepsOptions]);
+  }
 
   const handleMaxStepsSelectChange = (v: string) => {
     if (v === CUSTOM_OPTION_VALUE) {

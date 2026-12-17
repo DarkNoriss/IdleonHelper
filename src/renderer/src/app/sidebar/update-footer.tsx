@@ -33,7 +33,14 @@ export const UpdateFooter = () => {
     status: "idle",
   });
   const [progress, setProgress] = useState<DownloadProgress | null>(null);
-  const [showUpToDate, setShowUpToDate] = useState(false);
+  // The "up to date" notice shows for 3s after a check comes back with
+  // nothing new; this holds the status object whose notice has run out.
+  const [expiredUpToDate, setExpiredUpToDate] = useState<UpdateInfo | null>(
+    null
+  );
+  const showUpToDate =
+    updateInfo.status === "update-not-available" &&
+    expiredUpToDate !== updateInfo;
 
   useEffect(() => {
     window.api.update
@@ -65,13 +72,11 @@ export const UpdateFooter = () => {
 
   useEffect(() => {
     if (updateInfo.status !== "update-not-available") {
-      setShowUpToDate(false);
       return;
     }
-    setShowUpToDate(true);
-    const timeout = setTimeout(() => setShowUpToDate(false), 3000);
+    const timeout = setTimeout(() => setExpiredUpToDate(updateInfo), 3000);
     return () => clearTimeout(timeout);
-  }, [updateInfo.status]);
+  }, [updateInfo]);
 
   const check = () => {
     window.api.update.checkForUpdates().catch(() => {

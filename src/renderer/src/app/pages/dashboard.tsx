@@ -34,16 +34,15 @@ const Dashboard = () => {
     }
   }, [running]);
 
-  const startRef = useRef(Date.now());
+  const [startedAt] = useState(() => Date.now());
   const [session, setSession] = useState("0m");
   useEffect(() => {
     // Display is minute-granular, so polling every 30s is more than enough.
     const t = setInterval(() => {
-      setSession(formatSession(Date.now() - startRef.current));
+      setSession(formatSession(Date.now() - startedAt));
     }, 30_000);
-    setSession(formatSession(Date.now() - startRef.current));
     return () => clearInterval(t);
-  }, []);
+  }, [startedAt]);
 
   const isSignedIn = useIsSignedIn();
   const { bossFarmer: gemData } = useGameData();

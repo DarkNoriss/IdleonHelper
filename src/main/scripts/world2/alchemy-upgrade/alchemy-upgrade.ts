@@ -167,7 +167,7 @@ const searchAndUpgradeCauldron = async (
     token
   );
 
-  for (const path of [...bubbles]) {
+  for (const path of bubbles) {
     const first = matches[path]?.[0];
     if (!first) {
       continue;
@@ -196,7 +196,7 @@ const searchAndUpgrade = async (
       await searchAndUpgradeCauldron(cauldron, bubbles, token);
     }
 
-    for (const [cauldron, bubbles] of [...outstanding]) {
+    for (const [cauldron, bubbles] of outstanding) {
       if (bubbles.size === 0) {
         outstanding.delete(cauldron);
       }

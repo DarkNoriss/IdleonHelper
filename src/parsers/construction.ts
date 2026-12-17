@@ -541,13 +541,9 @@ const getBoostedCoords = (
 export const calculateScore = (
   data: Omit<ParsedConstructionData, "score">
 ): Score | null => {
-  const bonusGrid: RadiusBonus[][] = new Array(INV_ROWS)
-    .fill(0)
-    .map(() =>
-      new Array(INV_COLUMNS)
-        .fill(0)
-        .map(() => ({ build: 0, flaggy: 0, exp: 0 }))
-    );
+  const bonusGrid: RadiusBonus[][] = Array.from({ length: INV_ROWS }, () =>
+    Array.from({ length: INV_COLUMNS }, () => ({ build: 0, flaggy: 0, exp: 0 }))
+  );
 
   for (let key = 0; key < BOARD_SIZE; key++) {
     const entry = getEntry(key, data.cogs, data.slots);

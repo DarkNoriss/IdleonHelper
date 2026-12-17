@@ -2,8 +2,7 @@ import {
   createContext,
   type ReactNode,
   useContext,
-  useEffect,
-  useState,
+  useMemo,
 } from "react";
 import { parseAlchemy } from "@/parsers/alchemy";
 import { type BossFarmerData, parseBossFarmer } from "@/parsers/boss-farmer";
@@ -18,6 +17,7 @@ import type { AlchemyData } from "@/types/alchemy";
 import type { CompassData } from "@/types/compass";
 import type { ParsedConstructionData } from "@/types/construction";
 import type { GrimoireData } from "@/types/grimoire";
+import type { RawJson } from "@/types/raw-json";
 import type { SushiStationData } from "@/types/sushi-station";
 import type { TesseractData } from "@/types/tesseract";
 
@@ -32,7 +32,7 @@ type GameDataContextType = {
   alchemy: AlchemyData | null;
 };
 
-const GameDataContext = createContext<GameDataContextType>({
+const EMPTY_GAME_DATA: GameDataContextType = {
   construction: null,
   bossFarmer: null,
   emperor: null,
@@ -41,7 +41,9 @@ const GameDataContext = createContext<GameDataContextType>({
   grimoire: null,
   tesseract: null,
   alchemy: null,
-});
+};
+
+const GameDataContext = createContext<GameDataContextType>(EMPTY_GAME_DATA);
 
 export const useGameData = () => useContext(GameDataContext);
 
@@ -49,137 +51,41 @@ type GameDataProviderProps = {
   children: ReactNode;
 };
 
+const parseOrNull = <T,>(
+  json: RawJson,
+  parse: (json: RawJson) => T,
+  label: string
+): T | null => {
+  try {
+    return parse(json);
+  } catch (error) {
+    console.error(`Failed to parse ${label} data:`, error);
+    return null;
+  }
+};
+
+const parseGameData = (json: RawJson | null): GameDataContextType => {
+  if (!json) {
+    return EMPTY_GAME_DATA;
+  }
+  return {
+    construction: parseOrNull(json, parseConstruction, "construction"),
+    bossFarmer: parseOrNull(json, parseBossFarmer, "boss-farmer"),
+    emperor: parseOrNull(json, parseEmperor, "emperor"),
+    sushiStation: parseOrNull(json, parseSushiStation, "sushi-station"),
+    compass: parseOrNull(json, parseCompass, "compass"),
+    grimoire: parseOrNull(json, parseGrimoire, "grimoire"),
+    tesseract: parseOrNull(json, parseTesseract, "tesseract"),
+    alchemy: parseOrNull(json, parseAlchemy, "alchemy"),
+  };
+};
+
 export const GameDataProvider = ({ children }: GameDataProviderProps) => {
   const parsedJson = useRawJsonStore((state) => state.parsedJson);
-  const [construction, setConstruction] =
-    useState<ParsedConstructionData | null>(null);
-  const [bossFarmer, setBossFarmer] = useState<BossFarmerData | null>(null);
-  const [emperor, setEmperor] = useState<EmperorData | null>(null);
-  const [sushiStation, setSushiStation] = useState<SushiStationData | null>(
-    null
-  );
-  const [compass, setCompass] = useState<CompassData | null>(null);
-  const [grimoire, setGrimoire] = useState<GrimoireData | null>(null);
-  const [tesseract, setTesseract] = useState<TesseractData | null>(null);
-  const [alchemy, setAlchemy] = useState<AlchemyData | null>(null);
-
-  useEffect(() => {
-    if (!parsedJson) {
-      setConstruction(null);
-      return;
-    }
-    try {
-      setConstruction(parseConstruction(parsedJson));
-    } catch (error) {
-      console.error("Failed to parse construction data:", error);
-      setConstruction(null);
-    }
-  }, [parsedJson]);
-
-  useEffect(() => {
-    if (!parsedJson) {
-      setBossFarmer(null);
-      return;
-    }
-    try {
-      setBossFarmer(parseBossFarmer(parsedJson));
-    } catch (error) {
-      console.error("Failed to parse boss-farmer data:", error);
-      setBossFarmer(null);
-    }
-  }, [parsedJson]);
-
-  useEffect(() => {
-    if (!parsedJson) {
-      setEmperor(null);
-      return;
-    }
-    try {
-      setEmperor(parseEmperor(parsedJson));
-    } catch (error) {
-      console.error("Failed to parse emperor data:", error);
-      setEmperor(null);
-    }
-  }, [parsedJson]);
-
-  useEffect(() => {
-    if (!parsedJson) {
-      setSushiStation(null);
-      return;
-    }
-    try {
-      setSushiStation(parseSushiStation(parsedJson));
-    } catch (error) {
-      console.error("Failed to parse sushi-station data:", error);
-      setSushiStation(null);
-    }
-  }, [parsedJson]);
-
-  useEffect(() => {
-    if (!parsedJson) {
-      setCompass(null);
-      return;
-    }
-    try {
-      setCompass(parseCompass(parsedJson));
-    } catch (error) {
-      console.error("Failed to parse compass data:", error);
-      setCompass(null);
-    }
-  }, [parsedJson]);
-
-  useEffect(() => {
-    if (!parsedJson) {
-      setGrimoire(null);
-      return;
-    }
-    try {
-      setGrimoire(parseGrimoire(parsedJson));
-    } catch (error) {
-      console.error("Failed to parse grimoire data:", error);
-      setGrimoire(null);
-    }
-  }, [parsedJson]);
-
-  useEffect(() => {
-    if (!parsedJson) {
-      setTesseract(null);
-      return;
-    }
-    try {
-      setTesseract(parseTesseract(parsedJson));
-    } catch (error) {
-      console.error("Failed to parse tesseract data:", error);
-      setTesseract(null);
-    }
-  }, [parsedJson]);
-
-  useEffect(() => {
-    if (!parsedJson) {
-      setAlchemy(null);
-      return;
-    }
-    try {
-      setAlchemy(parseAlchemy(parsedJson));
-    } catch (error) {
-      console.error("Failed to parse alchemy data:", error);
-      setAlchemy(null);
-    }
-  }, [parsedJson]);
+  const value = useMemo(() => parseGameData(parsedJson), [parsedJson]);
 
   return (
-    <GameDataContext.Provider
-      value={{
-        construction,
-        bossFarmer,
-        emperor,
-        sushiStation,
-        compass,
-        grimoire,
-        tesseract,
-        alchemy,
-      }}
-    >
+    <GameDataContext.Provider value={value}>
       {children}
     </GameDataContext.Provider>
   );

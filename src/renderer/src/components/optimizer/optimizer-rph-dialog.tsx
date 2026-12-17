@@ -1,5 +1,5 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { formatShorthandNumber, parseShorthandNumber } from "./parse-shorthand";
 
 export type RphResource = { id: string; label: string };
@@ -22,16 +22,26 @@ export function OptimizerRphDialog({
 }: Props) {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
 
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
+  // Reseed the drafts each time the dialog opens, and whenever the resources
+  // or rates change while it is open.
+  const [seededFrom, setSeededFrom] = useState<{
+    resources: readonly RphResource[];
+    rates: RphRates;
+  } | null>(null);
+  if (!open && seededFrom !== null) {
+    setSeededFrom(null);
+  }
+  if (
+    open &&
+    (seededFrom?.resources !== resources || seededFrom?.rates !== rates)
+  ) {
+    setSeededFrom({ resources, rates });
     const next: Record<string, string> = {};
     for (const r of resources) {
       next[r.id] = formatShorthandNumber(rates[r.id] ?? 1);
     }
     setDrafts(next);
-  }, [open, resources, rates]);
+  }
 
   const handleSave = () => {
     const next: RphRates = {};
