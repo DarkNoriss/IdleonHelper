@@ -403,7 +403,6 @@ export const MAX_TIER = 58;
 
 // Game's truncated log10 helper (formulas.js:57-59).
 export function getLOG(x: number): number {
-  // biome-ignore lint/suspicious/noApproximativeNumericConstant: deliberate truncated constant from reference source
   return Math.log(Math.max(x, 1)) / 2.302_59;
 }
 

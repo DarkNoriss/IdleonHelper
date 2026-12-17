@@ -18,11 +18,11 @@ $ pnpm dev
 
 ### Check and test
 
-Run both before opening a PR (CI runs `pnpm check`):
+Run both before opening a PR:
 
 ```bash
-# Lint, format check (Biome via ultracite) and typecheck
-$ pnpm check
+# Typecheck
+$ pnpm typecheck
 
 # Unit tests (Vitest)
 $ pnpm test
