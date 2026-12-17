@@ -48,8 +48,8 @@ export const QueueDock = () => {
   };
 
   return (
-    <div className="flex min-h-[78px] shrink-0 flex-col border-border border-t bg-panel font-mono">
-      <div className="flex h-[22px] items-center justify-between border-border-soft border-b px-2.5 text-[10px]">
+    <div className="flex min-h-[78px] shrink-0 flex-col border-t border-border bg-panel font-mono">
+      <div className="flex h-[22px] items-center justify-between border-b border-border-soft px-2.5 text-[10px]">
         <div className="flex items-center gap-2.5">
           <span className="text-primary">▣</span>
           <span className="font-medium text-foreground">queue</span>
@@ -71,7 +71,7 @@ export const QueueDock = () => {
       <div className="flex min-h-[56px] flex-1 items-center gap-2 px-2.5">
         {running ? (
           <>
-            <span className="inline-block h-2 w-2 shrink-0 animate-v3pulse rounded-full bg-primary" />
+            <span className="animate-v3pulse inline-block h-2 w-2 shrink-0 rounded-full bg-primary" />
             <div className="min-w-0 flex-1">
               <div className="mb-1 flex items-center gap-1.5 text-[11px] text-foreground">
                 <span className="text-primary">❯</span>
@@ -83,7 +83,7 @@ export const QueueDock = () => {
                 </span>
               </div>
               <div className="relative h-0.5 overflow-hidden rounded-[1px] bg-surface">
-                <div className="absolute inset-y-0 left-0 w-1/3 animate-v3indeterminate bg-primary" />
+                <div className="animate-v3indeterminate absolute inset-y-0 left-0 w-1/3 bg-primary" />
               </div>
             </div>
             <button
@@ -107,7 +107,7 @@ export const QueueDock = () => {
                         {q.scriptName}
                       </span>
                       <button
-                        className="cursor-pointer border-none bg-transparent p-0 font-mono text-[10px] text-text-muted leading-none hover:text-destructive"
+                        className="cursor-pointer border-none bg-transparent p-0 font-mono text-[10px] leading-none text-text-muted hover:text-destructive"
                         onClick={() => handleRemove(q)}
                         type="button"
                       >

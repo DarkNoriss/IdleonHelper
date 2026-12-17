@@ -52,8 +52,8 @@ const StatCell = ({
   value: string;
   tone?: StatTone;
 }) => (
-  <div className="flex items-baseline gap-2 border-border-soft border-r px-3 py-1.5 last:border-r-0">
-    <span className="text-[9px] text-text-muted uppercase tracking-[0.4px]">
+  <div className="flex items-baseline gap-2 border-r border-border-soft px-3 py-1.5 last:border-r-0">
+    <span className="text-[9px] tracking-[0.4px] text-text-muted uppercase">
       {label}
     </span>
     <span

@@ -147,7 +147,7 @@ export const TermMultiSelect = ({
               )}
             </div>
             {bulkActions && (
-              <div className="flex items-center gap-1 border-border border-t bg-panel-2 px-2 py-1">
+              <div className="flex items-center gap-1 border-t border-border bg-panel-2 px-2 py-1">
                 <button
                   className="cursor-pointer rounded-[2px] px-1.5 py-[2px] text-[10px] text-text-dim hover:text-foreground"
                   onClick={setAll}

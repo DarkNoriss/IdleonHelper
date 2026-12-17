@@ -18,7 +18,7 @@ export const ProfileWidget = () => {
   if (status === "idle" || status === "error") {
     return (
       <button
-        className="flex h-[18px] cursor-pointer items-center gap-1.5 rounded-[3px] border border-border bg-surface px-2 font-medium font-mono text-[10px] text-foreground"
+        className="flex h-[18px] cursor-pointer items-center gap-1.5 rounded-[3px] border border-border bg-surface px-2 font-mono text-[10px] font-medium text-foreground"
         onClick={() => {
           signInWithGoogle().catch(() => {
             // errors surface via the connection store
@@ -39,7 +39,7 @@ export const ProfileWidget = () => {
         onClick={() => reopenConsentUrl()}
         type="button"
       >
-        <span className="inline-block h-1.5 w-1.5 animate-v3spin rounded-full border-[1.2px] border-amber border-t-transparent" />
+        <span className="animate-v3spin inline-block h-1.5 w-1.5 rounded-full border-[1.2px] border-amber border-t-transparent" />
         <span>
           {status === "awaiting-consent" ? "waiting for browser" : "connecting"}
         </span>
@@ -71,7 +71,7 @@ export const ProfileWidget = () => {
         <span className="text-text-muted">·</span>
         {syncing ? (
           <span className="inline-flex items-center gap-1 text-amber">
-            <span className="inline-block h-1.5 w-1.5 animate-v3spin rounded-full border-[1.2px] border-amber border-t-transparent" />
+            <span className="animate-v3spin inline-block h-1.5 w-1.5 rounded-full border-[1.2px] border-amber border-t-transparent" />
             syncing
           </span>
         ) : (
@@ -95,7 +95,7 @@ const Avatar = ({
 }) => (
   <span className="relative inline-block">
     <span
-      className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full font-bold font-sans text-[#1a0e08] text-[9px]"
+      className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full font-sans text-[9px] font-bold text-[#1a0e08]"
       style={{
         background: "linear-gradient(135deg, var(--primary), var(--amber))",
       }}
@@ -103,7 +103,7 @@ const Avatar = ({
       {initial}
     </span>
     {syncing && (
-      <span className="absolute -inset-0.5 animate-v3spin rounded-full border-[1.2px] border-amber border-t-transparent" />
+      <span className="animate-v3spin absolute -inset-0.5 rounded-full border-[1.2px] border-amber border-t-transparent" />
     )}
   </span>
 );

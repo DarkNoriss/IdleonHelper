@@ -1,9 +1,4 @@
-import {
-  createContext,
-  type ReactNode,
-  useContext,
-  useMemo,
-} from "react";
+import { createContext, type ReactNode, useContext, useMemo } from "react";
 import { parseAlchemy } from "@/parsers/alchemy";
 import { type BossFarmerData, parseBossFarmer } from "@/parsers/boss-farmer";
 import { parseCompass } from "@/parsers/compass";

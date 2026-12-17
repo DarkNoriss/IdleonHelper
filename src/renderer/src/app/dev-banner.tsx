@@ -6,7 +6,7 @@ export const DevBanner = (): React.JSX.Element | null => {
     return null;
   }
   return (
-    <output className="flex items-center justify-center gap-4 border-amber-500/40 border-b bg-amber-500/10 px-3 py-1 text-amber-300 text-xs">
+    <output className="flex items-center justify-center gap-4 border-b border-amber-500/40 bg-amber-500/10 px-3 py-1 text-xs text-amber-300">
       <span className="flex items-center gap-1.5">
         <span className="inline-block h-2 w-2 rounded-full bg-emerald-400" />
         Dev command server: 127.0.0.1:{devServer.port}

@@ -107,7 +107,7 @@ export const RunBtn = <T extends keyof ScriptMap>({
       >
         {state === "running" ? (
           <>
-            <span className="inline-block h-2 w-2 animate-v3spin rounded-full border-[1.5px] border-amber border-t-transparent" />
+            <span className="animate-v3spin inline-block h-2 w-2 rounded-full border-[1.5px] border-amber border-t-transparent" />
             running · click to stop
           </>
         ) : state === "queued" ? (

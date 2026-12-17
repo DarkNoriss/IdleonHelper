@@ -4,7 +4,6 @@ import type { NavigationPage } from "@/app/page-ids";
 import { useMainState } from "@/hooks/use-main-state";
 import { cn } from "@/lib/utils";
 import { useNavigationStore } from "@/store/navigation";
-
 import { UpdateFooter } from "./update-footer";
 
 // Map page → script id prefix(es) so the sidebar can show a pulsing dot on
@@ -97,8 +96,8 @@ export const AppSidebar = () => {
   );
 
   return (
-    <aside className="flex w-[180px] shrink-0 flex-col border-border border-r bg-panel font-mono">
-      <div className="border-border-soft border-b px-2.5 py-2 pb-1.5 text-[9px] text-text-muted uppercase tracking-[1.3px]">
+    <aside className="flex w-[180px] shrink-0 flex-col border-r border-border bg-panel font-mono">
+      <div className="border-b border-border-soft px-2.5 py-2 pb-1.5 text-[9px] tracking-[1.3px] text-text-muted uppercase">
         — nav —
       </div>
 
@@ -199,12 +198,12 @@ const NavButton = ({
     </span>
     <span className="flex-1">{title}</span>
     {dev && (
-      <span className="mr-1 rounded-sm border border-border-soft px-[3px] text-[8px] text-warn tracking-[0.5px]">
+      <span className="mr-1 rounded-sm border border-border-soft px-[3px] text-[8px] tracking-[0.5px] text-warn">
         dev
       </span>
     )}
     {running && (
-      <span className="inline-block h-[5px] w-[5px] animate-v3pulse rounded-full bg-primary" />
+      <span className="animate-v3pulse inline-block h-[5px] w-[5px] rounded-full bg-primary" />
     )}
   </button>
 );

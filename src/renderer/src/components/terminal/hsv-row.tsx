@@ -10,7 +10,7 @@ const keys = ["h", "s", "v"] as const;
 
 export const HsvRow = ({ label, value, onChange }: HsvRowProps) => (
   <div>
-    <div className="mb-1 font-mono text-[10px] text-text-dim tracking-[0.3px]">{`--${label}`}</div>
+    <div className="mb-1 font-mono text-[10px] tracking-[0.3px] text-text-dim">{`--${label}`}</div>
     <div className="flex gap-1">
       {keys.map((k) => (
         <div className="relative flex-1" key={k}>

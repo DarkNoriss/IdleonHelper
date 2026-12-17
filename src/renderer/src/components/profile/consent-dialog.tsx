@@ -157,14 +157,14 @@ const ConsentDialogBody = ({
   return (
     <>
       {/* title strip */}
-      <div className="flex h-6 items-center justify-between border-border border-b bg-panel-2 px-2 text-[10px] text-text-dim">
+      <div className="flex h-6 items-center justify-between border-b border-border bg-panel-2 px-2 text-[10px] text-text-dim">
         <Dialog.Title className="flex items-center gap-1.5 font-medium text-foreground">
           <span className="text-primary">❯</span>
           <span>sign in with google</span>
         </Dialog.Title>
         <button
           aria-label="close"
-          className="cursor-pointer border-none bg-transparent px-1 text-[13px] text-text-dim leading-none hover:text-foreground"
+          className="cursor-pointer border-none bg-transparent px-1 text-[13px] leading-none text-text-dim hover:text-foreground"
           onClick={onCancel}
           type="button"
         >
@@ -173,7 +173,7 @@ const ConsentDialogBody = ({
       </div>
 
       <div className="px-[18px] pt-4 pb-[14px]">
-        <Dialog.Description className="mb-3 text-[11px] text-text-dim leading-[1.55]">
+        <Dialog.Description className="mb-3 text-[11px] leading-[1.55] text-text-dim">
           to verify it's you, open{" "}
           <span className="text-foreground">google.com/device</span> and enter
           this code:
@@ -183,7 +183,7 @@ const ConsentDialogBody = ({
         <div className="mb-2.5 flex items-center justify-between rounded-[4px] border border-border bg-background px-3 py-3.5">
           <button
             aria-label={`select code ${userCode}`}
-            className="cursor-text select-all border-none bg-transparent p-0 text-left font-mono font-semibold text-[22px] text-primary tracking-[3px]"
+            className="cursor-text border-none bg-transparent p-0 text-left font-mono text-[22px] font-semibold tracking-[3px] text-primary select-all"
             onClick={selectAllCode}
             type="button"
           >
@@ -192,8 +192,8 @@ const ConsentDialogBody = ({
           <button
             className={
               copied
-                ? "flex h-6 cursor-default items-center gap-1.5 rounded-[3px] border border-success bg-success/10 px-2 font-medium font-mono text-[10px] text-success transition-colors"
-                : "flex h-6 cursor-pointer items-center gap-1.5 rounded-[3px] border border-border bg-surface px-2 font-medium font-mono text-[10px] text-foreground transition-colors hover:bg-surface-hi"
+                ? "flex h-6 cursor-default items-center gap-1.5 rounded-[3px] border border-success bg-success/10 px-2 font-mono text-[10px] font-medium text-success transition-colors"
+                : "flex h-6 cursor-pointer items-center gap-1.5 rounded-[3px] border border-border bg-surface px-2 font-mono text-[10px] font-medium text-foreground transition-colors hover:bg-surface-hi"
             }
             disabled={copied}
             onClick={onCopy}
@@ -226,7 +226,7 @@ const ConsentDialogBody = ({
           <span className="inline-flex items-center gap-1 text-primary">
             <span
               aria-hidden
-              className="inline-block size-1.5 animate-v3spin rounded-full border-[1.2px] border-primary border-t-transparent"
+              className="animate-v3spin inline-block size-1.5 rounded-full border-[1.2px] border-primary border-t-transparent"
             />
             waiting for verification
           </span>
@@ -234,7 +234,7 @@ const ConsentDialogBody = ({
 
         {/* primary CTA */}
         <button
-          className="mb-2 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-[3px] border-none bg-primary px-3 py-2 font-mono font-semibold text-[11px] text-primary-ink hover:bg-primary-hover"
+          className="mb-2 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-[3px] border-none bg-primary px-3 py-2 font-mono text-[11px] font-semibold text-primary-ink hover:bg-primary-hover"
           onClick={onOpenAndCopy}
           type="button"
         >
@@ -250,7 +250,7 @@ const ConsentDialogBody = ({
         </button>
 
         {/* helper line */}
-        <div className="text-center text-[9.5px] text-text-muted leading-[1.55]">
+        <div className="text-center text-[9.5px] leading-[1.55] text-text-muted">
           {opened
             ? "switch to the new tab → paste the code → approve."
             : "we'll open google in a new tab and copy the code for you."}

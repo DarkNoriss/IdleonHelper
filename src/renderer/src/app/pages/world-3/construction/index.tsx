@@ -282,7 +282,7 @@ const Construction = () => {
           />
         </div>
         <div className="mt-2 flex items-center gap-2 font-mono text-[10px]">
-          <span className="text-text-muted uppercase tracking-[1px]">
+          <span className="tracking-[1px] text-text-muted uppercase">
             exp-rate/hr
           </span>
           <span className="text-foreground">{notateNumber(playerExpRate)}</span>
@@ -318,7 +318,7 @@ const Construction = () => {
             popover={isSignedIn ? stalenessHint : solverHint}
           >
             <button
-              className="cursor-pointer rounded-[3px] border border-amber bg-surface px-3.5 py-1.5 font-mono font-semibold text-[11px] text-amber hover:bg-surface-hi disabled:cursor-default disabled:opacity-60"
+              className="cursor-pointer rounded-[3px] border border-amber bg-surface px-3.5 py-1.5 font-mono text-[11px] font-semibold text-amber hover:bg-surface-hi disabled:cursor-default disabled:opacity-60"
               disabled={
                 !(isSignedIn && constructionData) ||
                 isSolverActive ||
@@ -333,7 +333,7 @@ const Construction = () => {
           </DisabledHint>
           {isSolverActive && (
             <button
-              className="cursor-pointer rounded-[3px] border border-amber bg-surface px-3.5 py-1.5 font-mono font-semibold text-[11px] text-amber hover:bg-surface-hi disabled:cursor-default disabled:opacity-60"
+              className="cursor-pointer rounded-[3px] border border-amber bg-surface px-3.5 py-1.5 font-mono text-[11px] font-semibold text-amber hover:bg-surface-hi disabled:cursor-default disabled:opacity-60"
               disabled={isCancelling || isLoopRunning}
               onClick={handleCancel}
               type="button"
@@ -352,7 +352,7 @@ const Construction = () => {
             }
           >
             <button
-              className="cursor-pointer rounded-[3px] border border-amber bg-surface px-3.5 py-1.5 font-mono font-semibold text-[11px] text-amber hover:bg-surface-hi disabled:cursor-default disabled:opacity-60"
+              className="cursor-pointer rounded-[3px] border border-amber bg-surface px-3.5 py-1.5 font-mono text-[11px] font-semibold text-amber hover:bg-surface-hi disabled:cursor-default disabled:opacity-60"
               disabled={
                 loopStatus === "cancelling" ||
                 (loopStatus === "idle" &&
@@ -394,7 +394,7 @@ const Construction = () => {
           )}
         </div>
         {isSolverActive && progress && (
-          <div className="mt-2.5 rounded-[3px] border border-border-soft bg-panel-2 p-2 font-mono text-[10px] text-text-dim leading-[1.7]">
+          <div className="mt-2.5 rounded-[3px] border border-border-soft bg-panel-2 p-2 font-mono text-[10px] leading-[1.7] text-text-dim">
             <div className="flex items-center gap-4">
               <span
                 className={
@@ -413,7 +413,7 @@ const Construction = () => {
           </div>
         )}
         {isLoopRunning && (
-          <div className="mt-2.5 rounded-[3px] border border-border-soft bg-panel-2 p-2 font-mono text-[10px] text-text-dim leading-[1.7]">
+          <div className="mt-2.5 rounded-[3px] border border-border-soft bg-panel-2 p-2 font-mono text-[10px] leading-[1.7] text-text-dim">
             <div className="flex items-center gap-4">
               <span className="text-amber">iteration {loopIteration}/10</span>
               {progress && (
@@ -440,7 +440,7 @@ const Construction = () => {
           </div>
         )}
         {solverResult && solverResult.steps.length > 0 && (
-          <div className="mt-2.5 max-h-20 overflow-auto rounded-[3px] border border-border-soft bg-panel-2 p-2 font-mono text-[10px] text-text-dim leading-[1.7]">
+          <div className="mt-2.5 max-h-20 overflow-auto rounded-[3px] border border-border-soft bg-panel-2 p-2 font-mono text-[10px] leading-[1.7] text-text-dim">
             {solverResult.steps.map((step, index) => {
               const key = `${step.from.location}-${step.from.x}-${step.from.y}->${step.to.location}-${step.to.x}-${step.to.y}-${index}`;
               return (
@@ -456,7 +456,7 @@ const Construction = () => {
           solverResult.steps.length === 0 &&
           !isSolverActive &&
           !isLoopRunning && (
-            <div className="mt-2.5 rounded-[3px] border border-border-soft bg-panel-2 p-2 font-mono text-[10px] text-text-dim leading-[1.7]">
+            <div className="mt-2.5 rounded-[3px] border border-border-soft bg-panel-2 p-2 font-mono text-[10px] leading-[1.7] text-text-dim">
               no better board found - score holds at build-rate{" "}
               {notateNumber(solverResult.score.buildRate)} / exp-bonus{" "}
               {formatPercent(solverResult.score.expBonus)} / flaggy{" "}
@@ -464,7 +464,7 @@ const Construction = () => {
             </div>
           )}
         {!isLoopRunning && loopOutcome && loopOutcome.kind !== "error" && (
-          <div className="mt-2.5 rounded-[3px] border border-border-soft bg-panel-2 p-2 font-mono text-[10px] text-text-dim leading-[1.7]">
+          <div className="mt-2.5 rounded-[3px] border border-border-soft bg-panel-2 p-2 font-mono text-[10px] leading-[1.7] text-text-dim">
             {formatOutcomeLine(loopOutcome)}
             {loopStartScore &&
               (loopOutcome.kind === "completed-no-improvement" ||
@@ -480,7 +480,8 @@ const Construction = () => {
                         (1 + loopOutcome.totalGainPct / 100)
                     );
                     return notateNumber(finalVal);
-                  })()})
+                  })()}
+                  )
                 </>
               )}
           </div>

@@ -6,7 +6,7 @@ type ScoreColProps = {
 
 export const ScoreCol = ({ label, current, diff }: ScoreColProps) => (
   <div>
-    <div className="font-medium text-[15px] text-foreground">{current}</div>
+    <div className="text-[15px] font-medium text-foreground">{current}</div>
     {diff && (
       <div
         className={`mt-px text-[10px] ${diff.startsWith("-") ? "text-destructive" : "text-success"}`}
@@ -14,7 +14,7 @@ export const ScoreCol = ({ label, current, diff }: ScoreColProps) => (
         {diff}
       </div>
     )}
-    <div className="mt-[3px] text-[9px] text-text-muted uppercase tracking-[1px]">
+    <div className="mt-[3px] text-[9px] tracking-[1px] text-text-muted uppercase">
       {label}
     </div>
   </div>

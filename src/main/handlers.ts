@@ -1,6 +1,5 @@
 import { is } from "@electron-toolkit/utils";
 import { BrowserWindow, ipcMain } from "electron";
-
 import type {
   ParsedConstructionData,
   SolverWeights,

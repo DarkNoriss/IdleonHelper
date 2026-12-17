@@ -46,7 +46,7 @@ export const OptimizerTable = ({
         <tbody>
           {rows.map((r) => (
             <tr
-              className="border-border-soft border-t text-foreground transition-colors hover:bg-surface"
+              className="border-t border-border-soft text-foreground transition-colors hover:bg-surface"
               key={`${r.rank}-${r.name}`}
             >
               <td className="px-3 py-1">

@@ -13,7 +13,7 @@ export const PageHead = ({ path, title, actions }: PageHeadProps) => (
     </div>
     <div className="flex items-end justify-between gap-3">
       <div className="min-w-0 flex-1">
-        <h1 className="m-0 font-medium font-mono text-[18px] text-foreground tracking-[-0.2px]">
+        <h1 className="m-0 font-mono text-[18px] font-medium tracking-[-0.2px] text-foreground">
           <span className="text-primary">❯</span> {title}
         </h1>
       </div>

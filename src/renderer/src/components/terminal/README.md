@@ -203,7 +203,11 @@ Short tinted banner inside a page. Goes between `PageHead` and the first Block.
 `QuickTile` — clickable tile used in the Dashboard's quick-launch grid.
 
 ```tsx
-<QuickTile label="candy" desc="burn time candy" onClick={() => setPage("general/candy")} />
+<QuickTile
+  label="candy"
+  desc="burn time candy"
+  onClick={() => setPage("general/candy")}
+/>
 ```
 
 `Step` — numbered onboarding step row for first-time-setup walkthroughs.
@@ -254,10 +258,18 @@ export const CandyPage = () => {
   return (
     <ScriptPage
       title="Candy"
-      actions={[{ label: `Start (${duration})`, scriptId: "general.candy.run", args: () => [duration] }]}
+      actions={[
+        {
+          label: `Start (${duration})`,
+          scriptId: "general.candy.run",
+          args: () => [duration],
+        },
+      ]}
     >
       <div className="mb-4">
-        <Select value={duration} onValueChange={setDuration}>…</Select>
+        <Select value={duration} onValueChange={setDuration}>
+          …
+        </Select>
       </div>
     </ScriptPage>
   );
@@ -267,7 +279,13 @@ export const CandyPage = () => {
 **After** (terminal composition):
 
 ```tsx
-import { Block, Field, PageHead, RunBtn, TermSelect } from "@/components/terminal";
+import {
+  Block,
+  Field,
+  PageHead,
+  RunBtn,
+  TermSelect,
+} from "@/components/terminal";
 
 export const CandyPage = () => {
   const [duration, setDuration] = useState("24h");

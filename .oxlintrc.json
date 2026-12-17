@@ -52,7 +52,10 @@
         "react/memo-dependencies": "off",
         "react/unsupported-syntax": "warn",
         "react/no-array-index-key": "off",
-        "react/only-export-components": ["warn", { "allowConstantExport": true }]
+        "react/only-export-components": [
+          "warn",
+          { "allowConstantExport": true }
+        ]
       }
     },
     {

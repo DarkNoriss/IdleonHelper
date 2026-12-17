@@ -60,7 +60,7 @@ export const PrismaticBubblesTab = () => {
 
       {outsideOrder.length > 0 && (
         <div className="mt-2.5">
-          <div className="mb-1 font-mono text-[9.5px] text-text-muted uppercase tracking-[0.6px]">
+          <div className="mb-1 font-mono text-[9.5px] tracking-[0.6px] text-text-muted uppercase">
             --prismatic outside curated order
           </div>
           <OrderTable rows={outsideOrder} />

@@ -1,6 +1,5 @@
 import { app } from "electron";
 import { autoUpdater } from "electron-updater";
-
 import { getMainWindow } from "../main-window";
 import { logger } from "./logger";
 
