@@ -13,6 +13,14 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
+## Branches, gate and merge
+
+Integration branch: main
+
+- **Branch**: an issue's branch is named `<type>/<slug>`, with a conventional-commit type, e.g. `chore/migrate-to-bun`, `fix/sushi-fuel-stop`.
+- **Gate**: the `typecheck`, `test` and `build` scripts in `package.json` are all green before a PR opens, along with the lint and format-check scripts where `package.json` has them. Run them with the package manager the lockfile names.
+- **Merge**: PRs are squash-merged into `main` and the branch deleted (`gh pr merge <number> --squash --delete-branch`).
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_
