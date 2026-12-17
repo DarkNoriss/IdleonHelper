@@ -1,0 +1,19 @@
+/* The test files, with Bun's test types kept out of tsconfig.node.json.
+   A composite project must list every file it imports, so the sources the
+   tests reach are included here as well. */
+{
+  "extends": "./tsconfig.node.json",
+  "include": [
+    "src/**/*.test.ts",
+    "src/main/**/*",
+    "src/preload/**/*",
+    "src/parsers/**/*",
+    "src/types/**/*",
+    "src/shared/**/*"
+  ],
+  "exclude": [],
+  "compilerOptions": {
+    "outDir": "./node_modules/.cache/tsc/test",
+    "types": ["electron-vite/node", "bun-types"]
+  }
+}
