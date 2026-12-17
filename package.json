@@ -32,7 +32,7 @@
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@rolldown/plugin-babel": "^0.3.2",
     "@tailwindcss/vite": "^4.3.5",
-    "@types/node": "^24",
+    "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/ws": "^8.18.2",
