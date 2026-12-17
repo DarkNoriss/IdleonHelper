@@ -1,6 +1,6 @@
 # Logging Conventions
 
-This doc defines how scripts and main-process modules should use the logger. It is consumed by the script-audit spec.
+This doc defines how scripts and main-process modules should use the logger.
 
 ## Levels
 

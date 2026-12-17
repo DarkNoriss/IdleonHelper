@@ -316,5 +316,5 @@ export const CandyPage = () => {
 ## Extending
 
 - Add new primitives under `src/renderer/src/components/terminal/` and export them from `index.ts`.
-- Reference the design system source of truth in `.design-ref/v3-app.jsx` before inventing new token values — prefer reusing existing CSS variables (`var(--panel-2)`, `var(--amber)`, etc.).
+- Prefer reusing the existing design tokens in `src/renderer/src/styles/globals.css` before inventing new values — e.g. CSS variables (`var(--panel-2)`, `var(--amber)`, etc.).
 - Update this README whenever you add, remove, or significantly change a primitive.

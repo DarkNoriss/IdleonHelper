@@ -74,13 +74,6 @@ Desktop.ini
 .claude/
 
 # ---------------------------
-# AI working docs
-# ---------------------------
-docs/superpowers/
-docs/mockups/
-docs/tickets/
-
-# ---------------------------
 # Save fixtures (may contain personal data)
 # ---------------------------
 fixtures/
