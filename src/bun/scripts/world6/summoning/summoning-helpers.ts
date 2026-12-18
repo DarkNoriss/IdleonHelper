@@ -1,4 +1,4 @@
-import type { Point } from "../../../backend/backend-types";
+import type { Point } from "../../../game/game";
 import {
   MIN_BOARD_MATCHES,
   MIN_RADIUS_PX,

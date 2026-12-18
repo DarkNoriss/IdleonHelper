@@ -1,44 +1,35 @@
-import { backendCommand } from "../../../backend/index";
-import type { CancellationToken } from "../../../utils/cancellation-token";
-import { logger } from "../../../utils/index";
-import { W6_BOSS_HSV } from "./constants";
+import type { Game } from "../../../game/game";
+import { logger } from "../../../utils/logger";
+import {
+  BANNER,
+  BANNER_HEADER,
+  BANNER_RESET,
+  W6_BOSS_MATCHER,
+} from "./constants";
 
-export const openBossBanner = async (
-  token: CancellationToken
-): Promise<boolean> => {
+const header = { image: BANNER_HEADER, matcher: W6_BOSS_MATCHER };
+const banner = { image: BANNER, matcher: W6_BOSS_MATCHER };
+const reset = { image: BANNER_RESET, matcher: W6_BOSS_MATCHER };
+
+export const openBossBanner = async (game: Game): Promise<boolean> => {
   logger.log("Looking for W6 Boss Banner...");
 
-  const initial = await backendCommand.isVisibleHSVParallel(
-    {
-      header: "world6/boss/banner_header",
-      banner: "world6/boss/banner",
-    },
-    W6_BOSS_HSV.hsvLower,
-    W6_BOSS_HSV.hsvUpper,
-    undefined,
-    token
-  );
+  const initial = await game.look({ header, banner });
 
-  if ((initial.header ?? []).length > 0) {
+  if (initial.header.length > 0) {
     logger.log("W6 Boss Banner already open");
     return true;
   }
 
-  if ((initial.banner ?? []).length === 0) {
+  if (initial.banner.length === 0) {
     logger.error("W6 Boss Banner button not found in mask");
     return false;
   }
 
-  await backendCommand.click(initial.banner![0]!, undefined, token);
+  await game.click(initial.banner[0]!.point);
   logger.log("Clicked W6 Boss Banner");
 
-  const confirmed = await backendCommand.findHSV(
-    "world6/boss/banner_header",
-    W6_BOSS_HSV.hsvLower,
-    W6_BOSS_HSV.hsvUpper,
-    undefined,
-    token
-  );
+  const confirmed = await game.waitFor(header);
 
   if (confirmed.length > 0) {
     logger.log("W6 Boss Banner opened");
@@ -49,21 +40,12 @@ export const openBossBanner = async (
   return false;
 };
 
-export const clickBannerReset = async (
-  token: CancellationToken
-): Promise<boolean> => {
-  const matches = await backendCommand.findHSV(
-    "world6/boss/banner_reset",
-    W6_BOSS_HSV.hsvLower,
-    W6_BOSS_HSV.hsvUpper,
-    undefined,
-    token
-  );
-  if (matches.length === 0) {
+export const clickBannerReset = async (game: Game): Promise<boolean> => {
+  const clicked = await game.clickWhenSeen(reset, { click: { times: 2 } });
+  if (clicked === null) {
     logger.error("Banner reset button not found");
     return false;
   }
-  await backendCommand.click(matches[0]!, { times: 2 }, token);
   logger.log("Double-clicked banner reset");
   return true;
 };
