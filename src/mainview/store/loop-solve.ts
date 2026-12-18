@@ -73,7 +73,7 @@ export const enqueueAndAwait = async <K extends keyof ScriptMap>(
 
   let sawRunning = false;
 
-  return await new Promise<EnqueueResult>((resolve) => {
+  return await new Promise<EnqueueResult>((resolve, reject) => {
     let settled = false;
     let unsub: (() => void) | null = null;
 
@@ -102,6 +102,16 @@ export const enqueueAndAwait = async <K extends keyof ScriptMap>(
       resolve(verdict);
     };
 
+    const fail = (error: unknown) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      unsub?.();
+      unsub = null;
+      reject(error);
+    };
+
     unsub = onMessage("stateChanged", (change) => {
       if (change.key !== "queue") {
         return;
@@ -117,7 +127,7 @@ export const enqueueAndAwait = async <K extends keyof ScriptMap>(
       if (verdict !== null) {
         settle(verdict);
       }
-    }, undefined);
+    }, fail);
   });
 };
 
