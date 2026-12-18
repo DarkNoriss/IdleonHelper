@@ -1,9 +1,4 @@
-import { backendCommand } from "../../../backend/index";
 import { delay, logger } from "../../../utils/index";
-import {
-  UPGRADER_UI_HSV_LOWER,
-  UPGRADER_UI_HSV_UPPER,
-} from "../../_shared/upgrader/index";
 import { defineScript } from "../../define-script";
 import {
   boardCompositionEqual,
@@ -23,22 +18,18 @@ import {
 } from "./sushi-station-board";
 import {
   buildSushiRegions,
-  GRID_SLOT,
-  GRID_SLOT_RED,
-  GRID_SLOT_YELLOW,
   getPriorityCells,
   MAX_TEMPLATE_TIER,
-  pointToCellIndex,
   SUSHI_CLICK_OPTIONS,
   SUSHI_COOK,
   SUSHI_DRAG_OPTIONS,
-  SUSHI_HSV_LOWER,
-  SUSHI_HSV_UPPER,
-  SUSHI_TAB,
-  SUSHI_TEMPLATES,
-  SUSHI_TIERS_OFF,
-  SUSHI_TIERS_ON,
 } from "./sushi-station-constants";
+import {
+  activateSushiTab,
+  calibrateAvailableCells,
+  ensureTiersVisible,
+  readSushiCells,
+} from "./sushi-station-game";
 import { runPlannedSort } from "./sushi-station-sort-runner";
 
 const MERGE_BASE_DELAY_MS = 1250;
@@ -57,93 +48,28 @@ const formatTierOrNone = (tier: number | null): string =>
 export default defineScript<[boolean, boolean]>({
   id: "world7.sushiStation.sushiStationHeatOfTheEastWind",
   name: "Sushi Station - Heat of the East Wind",
-  run: async ({ token, args: [shouldCook, mergeAboveHotew] }) => {
-    const tabHits = await backendCommand.isVisibleHSV(
-      SUSHI_TAB,
-      UPGRADER_UI_HSV_LOWER,
-      UPGRADER_UI_HSV_UPPER,
-      undefined,
-      token
-    );
-    if (tabHits.length > 0) {
-      log("sushi tab inactive, clicking to activate");
-      await backendCommand.click(tabHits[0]!, undefined, token);
-    }
+  run: async ({ token, game, args: [shouldCook, mergeAboveHotew] }) => {
+    await activateSushiTab(game, log);
 
     log("ensuring tiers are visible");
 
-    const visibility = await backendCommand.isVisibleParallel(
-      { tiersOn: SUSHI_TIERS_ON, tiersOff: SUSHI_TIERS_OFF },
-      undefined,
-      token
-    );
-
-    const tiersOff = visibility.tiersOff ?? [];
-
-    if (tiersOff.length > 0) {
-      log("tiers off, clicking to enable");
-      await backendCommand.click(tiersOff[0]!, undefined, token);
-      const confirm = await backendCommand.isVisible(
-        SUSHI_TIERS_ON,
-        undefined,
-        token
-      );
-      if (confirm.length === 0) {
-        log("failed to enable tiers");
-        return;
-      }
-      log("tiers enabled");
+    if (!(await ensureTiersVisible(game, log))) {
+      return;
     }
 
     const regions = buildSushiRegions();
 
     log("calibrating available cells");
 
-    const slotMatches = await backendCommand.isVisibleParallel(
-      { normal: GRID_SLOT, red: GRID_SLOT_RED, yellow: GRID_SLOT_YELLOW },
-      undefined,
-      token
+    const { availableCells, counts } = await calibrateAvailableCells(
+      game,
+      regions
     );
-
-    const calibrationScan = await backendCommand.readRegions(
-      regions,
-      { ...SUSHI_HSV_LOWER },
-      { ...SUSHI_HSV_UPPER },
-      SUSHI_TEMPLATES,
-      undefined,
-      token
-    );
-
-    const availableCells = new Set<number>();
-
-    for (const point of slotMatches.normal ?? []) {
-      const cell = pointToCellIndex(point);
-      if (cell !== null) {
-        availableCells.add(cell);
-      }
-    }
-    for (const point of slotMatches.red ?? []) {
-      const cell = pointToCellIndex(point);
-      if (cell !== null) {
-        availableCells.add(cell);
-      }
-    }
-    for (const point of slotMatches.yellow ?? []) {
-      const cell = pointToCellIndex(point);
-      if (cell !== null) {
-        availableCells.add(cell);
-      }
-    }
-    for (const result of calibrationScan.results) {
-      if (result.match !== null) {
-        availableCells.add(result.regionIndex);
-      }
-    }
 
     const priorityCells = getPriorityCells(availableCells);
 
     log(
-      `calibrated ${availableCells.size} available cells (normal ${slotMatches.normal?.length ?? 0}, red ${slotMatches.red?.length ?? 0}, yellow ${slotMatches.yellow?.length ?? 0}, occupied ${calibrationScan.results.filter((r) => r.match !== null).length})`
+      `calibrated ${availableCells.size} available cells (normal ${counts.normal}, red ${counts.red}, yellow ${counts.yellow}, occupied ${counts.occupied})`
     );
 
     if (availableCells.size === 0) {
@@ -153,15 +79,7 @@ export default defineScript<[boolean, boolean]>({
 
     const scanBoard = async (): Promise<CellTier[]> => {
       token.throwIfCancelled();
-      const response = await backendCommand.readRegions(
-        regions,
-        { ...SUSHI_HSV_LOWER },
-        { ...SUSHI_HSV_UPPER },
-        SUSHI_TEMPLATES,
-        undefined,
-        token
-      );
-      return buildBoardFromResults(response.results);
+      return buildBoardFromResults(await readSushiCells(game, regions));
     };
 
     const executeMerge = async (
@@ -194,11 +112,10 @@ export default defineScript<[boolean, boolean]>({
       logBoardGrid(log, "expected board:", postBoard, availableCells);
 
       token.throwIfCancelled();
-      await backendCommand.drag(
+      await game.drag(
         cellToPoint(fromCell),
         cellToPoint(toCell),
-        SUSHI_DRAG_OPTIONS,
-        token
+        SUSHI_DRAG_OPTIONS
       );
       await delay(computeMergeWaitMs(cascade.length), token);
 
@@ -258,6 +175,7 @@ export default defineScript<[boolean, boolean]>({
           regions,
           availableCells,
           priorityCells,
+          game,
           token
         );
         log(`sort complete (${sortResult.drags} drags)`);
@@ -288,21 +206,16 @@ export default defineScript<[boolean, boolean]>({
       if (emptyCount === 0) {
         log("board full, no spawn needed");
       } else if (shouldCook) {
-        const cookButton = await backendCommand.isVisible(
-          SUSHI_COOK,
-          undefined,
-          token
-        );
+        const cookButton = await game.look({ image: SUSHI_COOK });
         if (cookButton.length === 0) {
           log("cook button not visible, skipping spawn");
         } else {
           log(`${emptyCount} empty cells, cooking ${emptyCount} sushi`);
           cookRequested = emptyCount;
-          await backendCommand.click(
-            cookButton[0]!,
-            { ...SUSHI_CLICK_OPTIONS, times: emptyCount },
-            token
-          );
+          await game.click(cookButton[0]!.point, {
+            ...SUSHI_CLICK_OPTIONS,
+            times: emptyCount,
+          });
           await delay(COOK_DELAY_MS, token);
         }
       } else {
@@ -315,6 +228,7 @@ export default defineScript<[boolean, boolean]>({
         regions,
         availableCells,
         priorityCells,
+        game,
         token
       );
       log(`sort complete (${postCookSortResult.drags} drags)`);
@@ -381,6 +295,7 @@ export default defineScript<[boolean, boolean]>({
         regions,
         availableCells,
         priorityCells,
+        game,
         token
       );
       log(`sort complete (${preMergeSortResult.drags} drags)`);

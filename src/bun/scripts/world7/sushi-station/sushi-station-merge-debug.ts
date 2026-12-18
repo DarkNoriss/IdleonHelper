@@ -1,4 +1,3 @@
-import { backendCommand } from "../../../backend/index";
 import { logger } from "../../../utils/index";
 import { defineScript } from "../../define-script";
 import {
@@ -9,17 +8,11 @@ import {
 } from "./sushi-station-board";
 import {
   buildSushiRegions,
-  GRID_SLOT,
-  GRID_SLOT_RED,
-  GRID_SLOT_YELLOW,
-  pointToCellIndex,
   SUSHI_GRID,
-  SUSHI_HSV_LOWER,
-  SUSHI_HSV_UPPER,
-  SUSHI_TEMPLATES,
   SUSHI_TIERS_OFF,
   SUSHI_TIERS_ON,
 } from "./sushi-station-constants";
+import { calibrateAvailableCells, readSushiCells } from "./sushi-station-game";
 import { planNextMerge } from "./sushi-station-planner";
 
 const log = (msg: string): void => logger.log(`sushi-station-debug - ${msg}`);
@@ -27,18 +20,17 @@ const log = (msg: string): void => logger.log(`sushi-station-debug - ${msg}`);
 export default defineScript({
   id: "world7.sushiStation.sushiStationMergeDebug",
   name: "Sushi Station - Debug",
-  run: async ({ token }) => {
+  run: async ({ game }) => {
     // 1. Check tiers visibility and enable if off
     logger.log("sushi-station-debug - checking tiers visibility");
 
-    const visibility = await backendCommand.isVisibleParallel(
-      { tiersOn: SUSHI_TIERS_ON, tiersOff: SUSHI_TIERS_OFF },
-      undefined,
-      token
-    );
+    const visibility = await game.look({
+      tiersOn: { image: SUSHI_TIERS_ON },
+      tiersOff: { image: SUSHI_TIERS_OFF },
+    });
 
-    const tiersOn = visibility.tiersOn ?? [];
-    const tiersOff = visibility.tiersOff ?? [];
+    const tiersOn = visibility.tiersOn;
+    const tiersOff = visibility.tiersOff;
 
     logger.log(
       `sushi-station-debug - tiers on: ${tiersOn.length} matches, tiers off: ${tiersOff.length} matches`
@@ -46,12 +38,8 @@ export default defineScript({
 
     if (tiersOff.length > 0) {
       logger.log("sushi-station-debug - tiers off, clicking to enable");
-      await backendCommand.click(tiersOff[0]!, undefined, token);
-      const confirm = await backendCommand.isVisible(
-        SUSHI_TIERS_ON,
-        undefined,
-        token
-      );
+      await game.click(tiersOff[0]!.point);
+      const confirm = await game.look({ image: SUSHI_TIERS_ON });
       if (confirm.length === 0) {
         logger.log("sushi-station-debug - failed to enable tiers");
         return;
@@ -68,27 +56,20 @@ export default defineScript({
       `sushi-station-debug - step 1: scanning ${regions.length} regions, debug=true`
     );
 
-    const scan = await backendCommand.readRegions(
-      regions,
-      { ...SUSHI_HSV_LOWER },
-      { ...SUSHI_HSV_UPPER },
-      [],
-      { debug: true },
-      token
-    );
+    const scan = await readSushiCells(game, regions, [], { debug: true });
 
     // Collect non-empty filtered images as templates
     const templates: string[] = [];
-    for (const result of scan.results) {
-      if (result.nonZeroPixels >= 10 && result.debugImagePath) {
-        templates.push(result.debugImagePath);
-        const col = result.regionIndex % SUSHI_GRID.COLUMNS;
-        const row = Math.floor(result.regionIndex / SUSHI_GRID.COLUMNS);
+    scan.forEach((result, cell) => {
+      if (result.nonZeroPixels >= 10 && result.debugPath) {
+        templates.push(result.debugPath);
+        const col = cell % SUSHI_GRID.COLUMNS;
+        const row = Math.floor(cell / SUSHI_GRID.COLUMNS);
         logger.log(
           `sushi-station-debug - [${row},${col}] pixels=${result.nonZeroPixels} -> template`
         );
       }
-    }
+    });
 
     logger.log(
       `sushi-station-debug - found ${templates.length} non-empty cells`
@@ -104,18 +85,11 @@ export default defineScript({
       `sushi-station-debug - step 2: verifying with ${templates.length} templates`
     );
 
-    const verify = await backendCommand.readRegions(
-      regions,
-      { ...SUSHI_HSV_LOWER },
-      { ...SUSHI_HSV_UPPER },
-      templates,
-      undefined,
-      token
-    );
+    const verify = await readSushiCells(game, regions, templates);
 
     // Count how many cells matched each template
     const matchCounts = new Map<string, number>();
-    for (const result of verify.results) {
+    for (const result of verify) {
       if (result.match === null) {
         continue;
       }
@@ -131,47 +105,12 @@ export default defineScript({
     // 4. Board + planner debug: scan with real templates, log grid, plan a merge
     log("step 3: board + planner debug");
 
-    const slotMatches = await backendCommand.isVisibleParallel(
-      { normal: GRID_SLOT, red: GRID_SLOT_RED, yellow: GRID_SLOT_YELLOW },
-      undefined,
-      token
+    const { availableCells, cells: boardScan } = await calibrateAvailableCells(
+      game,
+      regions
     );
 
-    const boardScan = await backendCommand.readRegions(
-      regions,
-      { ...SUSHI_HSV_LOWER },
-      { ...SUSHI_HSV_UPPER },
-      SUSHI_TEMPLATES,
-      undefined,
-      token
-    );
-
-    const availableCells = new Set<number>();
-    for (const point of slotMatches.normal ?? []) {
-      const cell = pointToCellIndex(point);
-      if (cell !== null) {
-        availableCells.add(cell);
-      }
-    }
-    for (const point of slotMatches.red ?? []) {
-      const cell = pointToCellIndex(point);
-      if (cell !== null) {
-        availableCells.add(cell);
-      }
-    }
-    for (const point of slotMatches.yellow ?? []) {
-      const cell = pointToCellIndex(point);
-      if (cell !== null) {
-        availableCells.add(cell);
-      }
-    }
-    for (const result of boardScan.results) {
-      if (result.match !== null) {
-        availableCells.add(result.regionIndex);
-      }
-    }
-
-    const board = buildBoardFromResults(boardScan.results);
+    const board = buildBoardFromResults(boardScan);
     logBoardGrid(log, "board:", board, availableCells);
 
     const highest = getHighestTier(board);
