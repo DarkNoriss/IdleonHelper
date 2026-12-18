@@ -139,12 +139,11 @@ export const loadRecording = async (folder: string): Promise<Recording> => {
     JSON.parse(await readFile(manifest, "utf8")),
     manifest
   );
-  return {
-    ...recording,
-    steps: recording.steps.map((step) =>
-      step.frame === undefined
-        ? step
-        : { ...step, frame: resolve(folder, step.frame) }
-    ),
-  };
+  // The manifest was just parsed, so its steps are ours to rewrite.
+  for (const step of recording.steps) {
+    if (step.frame !== undefined) {
+      step.frame = resolve(folder, step.frame);
+    }
+  }
+  return recording;
 };
