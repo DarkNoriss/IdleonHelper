@@ -12,8 +12,9 @@
     "test": "bun test",
     "test:watch": "bun test --watch",
     "build": "bun run typecheck && vite build && electrobun build --env=dev",
+    "package": "bun run typecheck && vite build && electrobun build --env=stable",
     "postinstall": "electrobun prepare",
-    "build:backend": "powershell -ExecutionPolicy Bypass -File .\\scripts\\build-backend.ps1",
+    "build:backend": "powershell -ExecutionPolicy Bypass -File scripts/build-backend.ps1",
     "typecheck": "bun scripts/check-bun.ts && bun check",
     "lint:check": "bun lint",
     "format:check": "bun fmt --check"
