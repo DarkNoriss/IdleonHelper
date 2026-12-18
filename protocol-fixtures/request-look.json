@@ -1,0 +1,15 @@
+{
+  "id": "req-1",
+  "runId": "run-1",
+  "op": "look",
+  "deadlineMs": 10000,
+  "targets": {
+    "target": {
+      "image": "C:/assets/ui/codex.png",
+      "matcher": { "kind": "gray" },
+      "region": { "x": 100, "y": 50, "width": 200, "height": 80 },
+      "threshold": 0.9
+    }
+  },
+  "debug": false
+}

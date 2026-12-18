@@ -1,0 +1,11 @@
+{
+  "id": "req-1",
+  "runId": "run-1",
+  "op": "snapshot",
+  "deadlineMs": 10000,
+  "matcher": {
+    "kind": "hsv",
+    "lower": { "h": 0, "s": 0, "v": 0 },
+    "upper": { "h": 180, "s": 255, "v": 255 }
+  }
+}

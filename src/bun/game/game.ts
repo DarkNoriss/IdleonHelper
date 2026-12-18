@@ -91,6 +91,8 @@ export type Classification = {
   match: string | null;
   score: number;
   nonZeroPixels: number;
+  /** The colour-filtered crop saved when `debug` was set, if any. */
+  debugPath?: string;
 };
 
 export type SnapshotOptions = { matcher?: Matcher };

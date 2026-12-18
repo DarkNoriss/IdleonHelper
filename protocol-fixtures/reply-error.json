@@ -1,0 +1,8 @@
+{
+  "id": "req-1",
+  "ok": false,
+  "error": {
+    "code": "not-found-file",
+    "message": "Image file not found: C:/assets/ui/missing.png"
+  }
+}

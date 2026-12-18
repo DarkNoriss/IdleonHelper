@@ -28,6 +28,15 @@ export const gameDefaults = {
   key: {
     holdTime: 50,
   },
+  /**
+   * Each request's deadline is the time its work needs (wait timeout, drag
+   * duration, click timing) plus `baseMs` for capture and matching. The live
+   * adapter waits `graceMs` more for the reply before failing with `timeout`.
+   */
+  deadline: {
+    baseMs: 10_000,
+    graceMs: 2000,
+  },
 } as const;
 
 export type ClickPreset =

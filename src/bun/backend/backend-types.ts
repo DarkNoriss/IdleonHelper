@@ -15,21 +15,7 @@ export type ScreenOffset = {
   bottom: number;
 };
 
-// WebSocket message structure
-export type WebSocketMessage = {
-  id?: string;
-  command: string;
-  data?: unknown;
-};
-
-// WebSocket response structure
-// Note: Backend sends lowercase (id, type, data, error) in responses
-export type WebSocketResponse<T = unknown> = {
-  id?: string;
-  type: "response" | "error";
-  data?: T;
-  error?: string;
-};
+// The old verbs' result shapes, kept for the backendCommand shim.
 
 // Find command
 export type FindRequest = {
@@ -229,50 +215,3 @@ export type FindHSVParallelResponse = {
   results: Record<string, Point[]>;
   debugImagePaths?: Record<string, string | null>;
 };
-
-// Command type mapping for type safety
-export type CommandRequestMap = {
-  find: FindRequest;
-  findWithDebug: FindWithDebugRequest;
-  click: ClickRequest;
-  clickMany: ClickManyRequest;
-  drag: DragRequest;
-  dragRepeat: DragRepeatRequest;
-  stop: StopRequest;
-  keyPress: KeyPressRequest;
-  scroll: ScrollRequest;
-  findParallel: FindParallelRequest;
-  readRegions: ReadRegionsRequest;
-  captureHsvScreen: CaptureHsvScreenRequest;
-  findHSV: FindHSVRequest;
-  findHSVParallel: FindHSVParallelRequest;
-};
-
-export type CommandResponseMap = {
-  find: FindResponse;
-  findWithDebug: FindWithDebugResponse;
-  click: ClickResponse;
-  clickMany: ClickManyResponse;
-  drag: DragResponse;
-  dragRepeat: DragRepeatResponse;
-  stop: StopResponse;
-  keyPress: KeyPressResponse;
-  scroll: ScrollResponse;
-  findParallel: FindParallelResponse;
-  readRegions: ReadRegionsResponse;
-  captureHsvScreen: CaptureHsvScreenResponse;
-  findHSV: FindHSVResponse;
-  findHSVParallel: FindHSVParallelResponse;
-};
-
-// Helper type for creating type-safe WebSocket messages
-// Note: Backend expects PascalCase (Id, Command, Data) due to case-sensitive deserialization
-export type WebSocketCommandMessage<T extends keyof CommandRequestMap> = {
-  Id?: string;
-  Command: T;
-  Data: CommandRequestMap[T];
-};
-
-// Helper type for type-safe responses
-export type WebSocketCommandResponse<T extends keyof CommandResponseMap> =
-  WebSocketResponse<CommandResponseMap[T]>;

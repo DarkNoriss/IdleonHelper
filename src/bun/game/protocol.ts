@@ -1,0 +1,218 @@
+// The wire protocol between the Bun main process and the backend (ADR 0003):
+// newline-delimited JSON over the backend's stdin (requests, cancel) and
+// stdout (replies, events), camelCase on both sides. This is the one module
+// on the TypeScript side that knows the wire shapes; its C# twin is
+// backend/Protocol/Wire.cs. Shared fixtures live in protocol-fixtures/.
+
+import type { Matcher, Point, Rect, Sighting } from "./game";
+
+/** A Target as sent: image resolved, every default filled in. */
+export type WireTarget = {
+  image: string;
+  matcher: Matcher;
+  /** Where a Sighting's point may lie, inclusive; null means the whole window. */
+  region: Rect | null;
+  threshold: number;
+};
+
+export type WireClick = { times: number; interval: number; holdTime: number };
+
+/** Every request op with its arguments and the result it replies with. */
+export type Ops = {
+  look: {
+    args: { targets: Record<string, WireTarget>; debug: boolean };
+    result: LookResult;
+  };
+  waitFor: {
+    args: {
+      targets: Record<string, WireTarget>;
+      timeoutMs: number;
+      intervalMs: number;
+      debug: boolean;
+    };
+    result: LookResult;
+  };
+  classify: {
+    args: {
+      regions: Rect[];
+      templates: string[];
+      matcher: Matcher & { kind: "hsv" };
+      threshold: number;
+      debug: boolean;
+    };
+    result: { results: WireClassification[] };
+  };
+  click: { args: { point: Point } & WireClick; result: null };
+  clickAll: {
+    args: { points: Point[]; interval: number; holdTime: number };
+    result: null;
+  };
+  clickWhenSeen: {
+    args: {
+      target: WireTarget;
+      timeoutMs: number;
+      intervalMs: number;
+      debug: boolean;
+      click: WireClick;
+    };
+    result: { sighting: Sighting | null; debugPath: string | null };
+  };
+  drag: {
+    args: {
+      start: Point;
+      end: Point;
+      interval: number;
+      stepSize: number;
+      stepDelay: number;
+      holdTime: number;
+      instant: boolean;
+    };
+    result: null;
+  };
+  dragFor: {
+    args: {
+      start: Point;
+      end: Point;
+      durationMs: number;
+      stepSize: number;
+      stepDelay: number;
+      holdTime: number;
+    };
+    result: null;
+  };
+  scroll: {
+    args: { point: Point; delta: number; times: number; interval: number };
+    result: null;
+  };
+  key: { args: { key: number; holdTime: number }; result: null };
+  snapshot: { args: { matcher: Matcher | null }; result: { path: string } };
+};
+
+export type Op = keyof Ops;
+
+export type LookResult = {
+  sightings: Record<string, Sighting[]>;
+  /** Annotated Frames saved for `debug`, by Target name. */
+  debugPaths: Record<string, string> | null;
+};
+
+export type WireClassification = {
+  match: string | null;
+  score: number;
+  nonZeroPixels: number;
+  debugPath: string | null;
+};
+
+/**
+ * `deadlineMs` is the request's time budget from when the backend reads it;
+ * past it the backend gives up and replies `timeout`.
+ */
+export type Request<K extends Op = Op> = {
+  id: string;
+  runId: string;
+  op: K;
+  deadlineMs: number;
+} & Ops[K]["args"];
+
+/** Stops every in-flight request of one Run. */
+export type Cancel = { cancel: string };
+
+export type ErrorCode =
+  | "cancelled"
+  | "timeout"
+  | "bad-request"
+  | "not-found-file"
+  | "no-game-window"
+  | "internal";
+
+export type ReplyError = { code: ErrorCode; message: string };
+
+export type Reply =
+  | { id: string; ok: true; result: unknown }
+  | { id: string; ok: false; error: ReplyError };
+
+export type LogLevel = "log" | "info" | "warn" | "error";
+
+export type LogEvent = {
+  event: "log";
+  runId?: string | null;
+  level: LogLevel;
+  message: string;
+};
+
+/** Everything the backend writes to stdout. */
+export type Incoming = Reply | LogEvent;
+
+const ERROR_CODES: ReadonlySet<string> = new Set<ErrorCode>([
+  "cancelled",
+  "timeout",
+  "bad-request",
+  "not-found-file",
+  "no-game-window",
+  "internal",
+]);
+
+const LOG_LEVELS: ReadonlySet<string> = new Set<LogLevel>([
+  "log",
+  "info",
+  "warn",
+  "error",
+]);
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** Parses one stdout line; throws on anything that is not a protocol message. */
+export const decodeIncoming = (line: string): Incoming => {
+  const value: unknown = JSON.parse(line);
+  if (!isObject(value)) {
+    throw new Error("protocol: message is not an object");
+  }
+  if (value.event === "log") {
+    if (
+      !LOG_LEVELS.has(value.level as string) ||
+      typeof value.message !== "string" ||
+      !(
+        value.runId === undefined ||
+        value.runId === null ||
+        typeof value.runId === "string"
+      )
+    ) {
+      throw new Error("protocol: malformed log event");
+    }
+    return value as LogEvent;
+  }
+  if (typeof value.id !== "string") {
+    throw new Error("protocol: reply without an id");
+  }
+  if (value.ok === true && "result" in value) {
+    return value as Reply;
+  }
+  if (
+    value.ok === false &&
+    isObject(value.error) &&
+    ERROR_CODES.has(value.error.code as string) &&
+    typeof value.error.message === "string"
+  ) {
+    return value as Reply;
+  }
+  throw new Error("protocol: malformed reply");
+};
+
+export const encodeRequest = (request: Request): string =>
+  JSON.stringify(request);
+
+export const encodeCancel = (runId: string): string =>
+  JSON.stringify({ cancel: runId } satisfies Cancel);
+
+/** A failed request, carrying the backend's (or the adapter's) error code. */
+export class GameError extends Error {
+  readonly code: ErrorCode;
+
+  constructor(code: ErrorCode, message: string) {
+    // The queue engine recognises cancellation by this exact message.
+    super(code === "cancelled" ? "Operation was cancelled" : message);
+    this.name = "GameError";
+    this.code = code;
+  }
+}

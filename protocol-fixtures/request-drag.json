@@ -1,0 +1,13 @@
+{
+  "id": "req-1",
+  "runId": "run-1",
+  "op": "drag",
+  "deadlineMs": 10512,
+  "start": { "x": 0, "y": 0 },
+  "end": { "x": 60, "y": 80 },
+  "interval": 80,
+  "stepSize": 6,
+  "stepDelay": 2,
+  "holdTime": 80,
+  "instant": false
+}

@@ -1,224 +1,216 @@
-import { isAbsolute, join } from "node:path";
-import { assetsDir } from "../paths";
+// The old verbs as a thin shim over the Game (#194), so scripts not yet on
+// `ctx.game` keep working while they migrate (spec #192). Each call borrows a
+// Game bound to the current Run (from the run context) and the caller's
+// token. Delete once no script imports `backendCommand`.
 
+import type { Game, Matcher, Rect, Sighting, Target } from "../game/game";
+import { cancelRun, gameFor } from "../game/index";
 import type { CancellationToken } from "../utils/cancellation-token";
 import { logger } from "../utils/logger";
-import { sendCommand } from "./backend-client";
+import { runContext } from "../utils/run-context";
 import { backendConfig } from "./backend-config";
 import type {
-  CaptureHsvScreenRequest,
   CaptureHsvScreenResponse,
-  ClickManyRequest,
   ClickManyResponse,
-  ClickRequest,
   ClickResponse,
-  DragRepeatRequest,
   DragRepeatResponse,
-  DragRequest,
   DragResponse,
-  FindHSVParallelRequest,
-  FindHSVRequest,
-  FindParallelRequest,
-  FindRequest,
-  FindWithDebugRequest,
   FindWithDebugResponse,
   HsvColor,
-  KeyPressRequest,
   KeyPressResponse,
   Point,
   ReadRegionsResponse,
-  Rect,
   ScreenOffset,
-  ScrollRequest,
   ScrollResponse,
-  StopRequest,
   StopResponse,
 } from "./backend-types";
 
-const logDebugSimilarities = (
-  command: string,
-  imagePath: string,
-  matches: Point[],
-  similarities: number[] | undefined
-): void => {
-  if (similarities === undefined) {
-    return;
+const game = (token: CancellationToken): Game =>
+  gameFor({
+    runId: runContext.getStore()?.runId ?? `adhoc-${crypto.randomUUID()}`,
+    token,
+  });
+
+/** Far past any window edge: an offset side of 0 meant "unbounded". */
+const UNBOUNDED = 100_000;
+
+/** The old offset margins (0 = unbounded) as a region in window coordinates. */
+const offsetToRegion = (offset: ScreenOffset | undefined): Rect | undefined => {
+  if (offset === undefined) {
+    return undefined;
   }
-  const pairs = matches.map(
-    (point, i) => `(${point.x},${point.y})=${(similarities[i] ?? 0).toFixed(4)}`
+  const left = offset.left || 0;
+  const top = offset.top || 0;
+  const right = offset.right || UNBOUNDED;
+  const bottom = offset.bottom || UNBOUNDED;
+  return { x: left, y: top, width: right - left, height: bottom - top };
+};
+
+type FindOptions = {
+  timeoutMs?: number;
+  intervalMs?: number;
+  threshold?: number;
+  offset?: ScreenOffset;
+  debug?: boolean;
+};
+
+const target = (
+  image: string,
+  options: { threshold?: number; offset?: ScreenOffset } | undefined,
+  matcher?: Matcher
+): Target => ({
+  image,
+  matcher,
+  region: offsetToRegion(options?.offset),
+  threshold: options?.threshold ?? backendConfig.find.threshold,
+});
+
+const hsv = (lower: HsvColor, upper: HsvColor): Matcher => ({
+  kind: "hsv",
+  lower,
+  upper,
+});
+
+const points = (sightings: Sighting[]): Point[] => sightings.map((s) => s.point);
+
+const logScores = (verb: string, image: string, sightings: Sighting[]): void => {
+  const pairs = sightings.map(
+    (s) => `(${s.point.x},${s.point.y})=${s.score.toFixed(4)}`
   );
   logger.log(
-    `${command} debug - ${imagePath} matches=${matches.length} ${pairs.join(" ")}`
+    `${verb} debug - ${image} matches=${sightings.length} ${pairs.join(" ")}`
   );
 };
 
-const resolveImagePath = (imagePath: string): string => {
-  if (isAbsolute(imagePath)) {
-    return imagePath;
-  }
+const wait = (
+  token: CancellationToken,
+  t: Target,
+  options: FindOptions | undefined
+): Promise<Sighting[]> =>
+  game(token).waitFor(t, {
+    timeoutMs: options?.timeoutMs ?? backendConfig.find.timeoutMs,
+    intervalMs: options?.intervalMs ?? backendConfig.find.intervalMs,
+    debug: options?.debug ?? false,
+  });
 
-  const normalizedPath = imagePath.replace(/^[/\\]+|[/\\]+$/g, "");
+const named = (
+  images: Record<string, string>,
+  options: FindOptions | undefined,
+  matcher?: Matcher
+): Record<string, Target> =>
+  Object.fromEntries(
+    Object.entries(images).map(([name, image]) => [
+      name,
+      target(image, options, matcher),
+    ])
+  );
 
-  const pathWithExtension = normalizedPath.includes(".")
-    ? normalizedPath
-    : `${normalizedPath}.png`;
+const waitMany = (
+  token: CancellationToken,
+  images: Record<string, string>,
+  options: FindOptions | undefined,
+  matcher?: Matcher
+): Promise<Record<string, Point[]>> =>
+  game(token)
+    .waitFor(named(images, options, matcher), {
+      timeoutMs: options?.timeoutMs ?? backendConfig.find.timeoutMs,
+      intervalMs: options?.intervalMs ?? backendConfig.find.intervalMs,
+      debug: options?.debug ?? false,
+    })
+    .then((result) =>
+      Object.fromEntries(
+        Object.entries(result).map(([name, s]) => [name, points(s)])
+      )
+    );
 
-  return join(assetsDir(), pathWithExtension);
-};
+const lookMany = (
+  token: CancellationToken,
+  images: Record<string, string>,
+  options: FindOptions | undefined,
+  matcher?: Matcher
+): Promise<Record<string, Point[]>> =>
+  game(token)
+    .look(named(images, options, matcher), { debug: options?.debug ?? false })
+    .then((result) =>
+      Object.fromEntries(
+        Object.entries(result).map(([name, s]) => [name, points(s)])
+      )
+    );
+
+const done = { success: true } as const;
 
 export const backendCommand = {
   click: async (
     point: Point,
-    options:
-      | {
-          times?: number;
-          interval?: number;
-          holdTime?: number;
-        }
-      | undefined,
+    options: { times?: number; interval?: number; holdTime?: number } | undefined,
     token: CancellationToken
   ): Promise<ClickResponse> => {
-    token.throwIfCancelled();
-    const request: ClickRequest = {
-      point,
-      times: options?.times ?? backendConfig.click.times,
-      interval: options?.interval ?? backendConfig.click.interval,
-      holdTime: options?.holdTime ?? backendConfig.click.holdTime,
-    };
-    return sendCommand("click", request);
+    await game(token).click(point, options);
+    return done;
   },
 
   clickMany: async (
-    points: Point[],
-    options:
-      | {
-          interval?: number;
-          holdTime?: number;
-        }
-      | undefined,
+    pointList: Point[],
+    options: { interval?: number; holdTime?: number } | undefined,
     token: CancellationToken
   ): Promise<ClickManyResponse> => {
-    token.throwIfCancelled();
-    const request: ClickManyRequest = {
-      points,
-      interval: options?.interval ?? backendConfig.click.interval,
-      holdTime: options?.holdTime ?? backendConfig.click.holdTime,
-    };
-    return sendCommand("clickMany", request);
+    await game(token).clickAll(pointList, options);
+    return done;
   },
 
   find: async (
     imagePath: string,
-    options:
-      | {
-          timeoutMs?: number;
-          intervalMs?: number;
-          threshold?: number;
-          offset?: ScreenOffset;
-          debug?: boolean;
-        }
-      | undefined,
+    options: FindOptions | undefined,
     token: CancellationToken
   ): Promise<Point[]> => {
-    token.throwIfCancelled();
-    const resolvedPath = resolveImagePath(imagePath);
-    const debug = options?.debug ?? false;
-    const request: FindRequest = {
-      imagePath: resolvedPath,
-      timeoutMs: options?.timeoutMs ?? backendConfig.find.timeoutMs,
-      intervalMs: options?.intervalMs ?? backendConfig.find.intervalMs,
-      threshold: options?.threshold ?? backendConfig.find.threshold,
-      offset: options?.offset ?? undefined,
-      debug,
-    };
-    const response = await sendCommand("find", request);
-    if (debug) {
-      logDebugSimilarities(
-        "find",
-        imagePath,
-        response.matches,
-        response.similarities
-      );
+    const sightings = await wait(token, target(imagePath, options), options);
+    if (options?.debug) {
+      logScores("find", imagePath, sightings);
     }
-    return response.matches;
+    return points(sightings);
   },
 
   isVisible: async (
     imagePath: string,
     options:
-      | {
-          offset?: ScreenOffset;
-          threshold?: number;
-          debug?: boolean;
-        }
+      | { offset?: ScreenOffset; threshold?: number; debug?: boolean }
       | undefined,
     token: CancellationToken
   ): Promise<Point[]> => {
-    token.throwIfCancelled();
-    const resolvedPath = resolveImagePath(imagePath);
+    const sightings = await game(token).look(target(imagePath, options), {
+      debug: options?.debug ?? false,
+    });
     if (options?.debug) {
-      const request: FindWithDebugRequest = {
-        imagePath: resolvedPath,
-        timeoutMs: backendConfig.isVisible.timeoutMs,
-        intervalMs: backendConfig.isVisible.intervalMs,
-        threshold: options?.threshold ?? backendConfig.find.threshold,
-        offset: options?.offset ?? undefined,
-      };
-      const response = await sendCommand("findWithDebug", request);
-      const points = response.matches.map((m) => m.point);
-      logDebugSimilarities(
-        "isVisible",
-        imagePath,
-        points,
-        response.matches.map((m) => m.similarity)
-      );
-      return points;
+      logScores("isVisible", imagePath, sightings);
     }
-    const request: FindRequest = {
-      imagePath: resolvedPath,
-      timeoutMs: backendConfig.isVisible.timeoutMs,
-      intervalMs: backendConfig.isVisible.intervalMs,
-      threshold: options?.threshold ?? backendConfig.find.threshold,
-      offset: options?.offset ?? undefined,
-      debug: false,
-    };
-    const response = await sendCommand("find", request);
-    return response.matches;
+    return points(sightings);
   },
 
   findAndClick: async (
     imagePath: string,
     options:
-      | {
-          timeoutMs?: number;
-          intervalMs?: number;
-          threshold?: number;
-          offset?: ScreenOffset;
-          debug?: boolean;
+      | (FindOptions & {
           clickTimes?: number;
           clickInterval?: number;
           clickHoldTime?: number;
-        }
+        })
       | undefined,
     token: CancellationToken
   ): Promise<boolean> => {
-    token.throwIfCancelled();
-    const findResponse = await backendCommand.find(imagePath, options, token);
-    if (findResponse.length > 0) {
-      await backendCommand.click(
-        findResponse[0]!,
-        {
-          times: options?.clickTimes,
-          interval: options?.clickInterval,
-          holdTime: options?.clickHoldTime,
-        },
-        token
-      );
-      return true;
-    }
-    return false;
+    const seen = await game(token).clickWhenSeen(target(imagePath, options), {
+      timeoutMs: options?.timeoutMs ?? backendConfig.find.timeoutMs,
+      intervalMs: options?.intervalMs ?? backendConfig.find.intervalMs,
+      debug: options?.debug ?? false,
+      click: {
+        times: options?.clickTimes,
+        interval: options?.clickInterval,
+        holdTime: options?.clickHoldTime,
+      },
+    });
+    return seen !== null;
   },
 
+  /** The annotated Frame's path is logged to the Run, not returned. */
   findWithDebug: async (
     imagePath: string,
     options:
@@ -231,16 +223,14 @@ export const backendCommand = {
       | undefined,
     token: CancellationToken
   ): Promise<FindWithDebugResponse> => {
-    token.throwIfCancelled();
-    const resolvedPath = resolveImagePath(imagePath);
-    const request: FindWithDebugRequest = {
-      imagePath: resolvedPath,
-      timeoutMs: options?.timeoutMs ?? backendConfig.find.timeoutMs,
-      intervalMs: options?.intervalMs ?? backendConfig.find.intervalMs,
-      threshold: options?.threshold ?? backendConfig.find.threshold,
-      offset: options?.offset ?? undefined,
+    const sightings = await wait(token, target(imagePath, options), {
+      ...options,
+      debug: true,
+    });
+    return {
+      matches: sightings.map((s) => ({ point: s.point, similarity: s.score })),
+      debugImagePath: null,
     };
-    return sendCommand("findWithDebug", request);
   },
 
   drag: async (
@@ -257,17 +247,8 @@ export const backendCommand = {
       | undefined,
     token: CancellationToken
   ): Promise<DragResponse> => {
-    token.throwIfCancelled();
-    const request: DragRequest = {
-      start,
-      end,
-      interval: options?.interval ?? backendConfig.click.interval,
-      stepSize: options?.stepSize ?? backendConfig.drag.stepSize,
-      stepDelay: options?.stepDelay ?? backendConfig.drag.stepDelay,
-      holdTime: options?.holdTime ?? backendConfig.click.holdTime,
-      instant: options?.instant ?? false,
-    };
-    return sendCommand("drag", request);
+    await game(token).drag(start, end, options);
+    return done;
   },
 
   dragRepeat: async (
@@ -275,166 +256,73 @@ export const backendCommand = {
     end: Point,
     durationSeconds: number,
     options:
-      | {
-          stepSize?: number;
-          stepDelay?: number;
-          holdTime?: number;
-        }
+      | { stepSize?: number; stepDelay?: number; holdTime?: number }
       | undefined,
     token: CancellationToken
   ): Promise<DragRepeatResponse> => {
-    token.throwIfCancelled();
-    const request: DragRepeatRequest = {
-      start,
-      end,
-      durationSeconds,
-      stepSize: options?.stepSize ?? backendConfig.drag.stepSize,
-      stepDelay: options?.stepDelay ?? backendConfig.drag.stepDelay,
-      holdTime: options?.holdTime ?? backendConfig.click.holdTime,
-    };
-    return sendCommand("dragRepeat", request);
+    await game(token).dragFor(start, end, durationSeconds * 1000, options);
+    return done;
   },
 
   keyPress: async (
     key: number,
-    options:
-      | {
-          holdTime?: number;
-        }
-      | undefined,
+    options: { holdTime?: number } | undefined,
     token: CancellationToken
   ): Promise<KeyPressResponse> => {
-    token.throwIfCancelled();
-    const request: KeyPressRequest = {
-      key,
-      holdTime: options?.holdTime ?? 50,
-    };
-    return sendCommand("keyPress", request);
+    await game(token).key(key, options);
+    return done;
   },
 
   scroll: async (
     point: Point,
     delta: number,
-    options:
-      | {
-          times?: number;
-          interval?: number;
-        }
-      | undefined,
+    options: { times?: number; interval?: number } | undefined,
     token: CancellationToken
   ): Promise<ScrollResponse> => {
-    token.throwIfCancelled();
-    const request: ScrollRequest = {
-      delta,
-      point,
-      times: options?.times ?? 1,
-      interval: options?.interval ?? 100,
-    };
-    return sendCommand("scroll", request);
+    await game(token).scroll(point, delta, options);
+    return done;
   },
 
-  findParallel: async (
+  findParallel: (
+    images: Record<string, string>,
+    options: FindOptions | undefined,
+    token: CancellationToken
+  ): Promise<Record<string, Point[]>> => waitMany(token, images, options),
+
+  isVisibleParallel: (
     images: Record<string, string>,
     options:
-      | {
-          timeoutMs?: number;
-          intervalMs?: number;
-          threshold?: number;
-          offset?: ScreenOffset;
-          debug?: boolean;
-        }
+      | { offset?: ScreenOffset; threshold?: number; debug?: boolean }
       | undefined,
     token: CancellationToken
-  ): Promise<Record<string, Point[]>> => {
-    token.throwIfCancelled();
-    const entries = Object.entries(images);
-    const resolvedPaths = entries.map(([, path]) => resolveImagePath(path));
-    const timeoutMs = options?.timeoutMs ?? backendConfig.find.timeoutMs;
-    const intervalMs = options?.intervalMs ?? backendConfig.find.intervalMs;
-    const threshold = options?.threshold ?? backendConfig.find.threshold;
-    const debug = options?.debug ?? false;
-    const start = Date.now();
-
-    while (Date.now() - start < timeoutMs) {
-      token.throwIfCancelled();
-      const request: FindParallelRequest = {
-        imagePaths: resolvedPaths,
-        threshold,
-        offset: options?.offset ?? undefined,
-        debug,
-      };
-      const response = await sendCommand("findParallel", request);
-      const responseValues = Object.values(response.results);
-      const hasMatch = responseValues.some((m) => m.length > 0);
-      if (hasMatch) {
-        const result: Record<string, Point[]> = {};
-        for (let i = 0; i < entries.length; i++) {
-          result[entries[i]![0]] = responseValues[i] ?? [];
-        }
-        return result;
-      }
-      await new Promise((resolve) => setTimeout(resolve, intervalMs));
-    }
-
-    const emptyResult: Record<string, Point[]> = {};
-    for (const [key] of entries) {
-      emptyResult[key] = [];
-    }
-    return emptyResult;
-  },
-
-  isVisibleParallel: async (
-    images: Record<string, string>,
-    options:
-      | {
-          offset?: ScreenOffset;
-          threshold?: number;
-          debug?: boolean;
-        }
-      | undefined,
-    token: CancellationToken
-  ): Promise<Record<string, Point[]>> => {
-    token.throwIfCancelled();
-    const entries = Object.entries(images);
-    const resolvedPaths = entries.map(([, path]) => resolveImagePath(path));
-    const request: FindParallelRequest = {
-      imagePaths: resolvedPaths,
-      threshold: options?.threshold ?? backendConfig.find.threshold,
-      offset: options?.offset ?? undefined,
-      debug: options?.debug ?? false,
-    };
-    const response = await sendCommand("findParallel", request);
-    const responseValues = Object.values(response.results);
-    const result: Record<string, Point[]> = {};
-    for (let i = 0; i < entries.length; i++) {
-      result[entries[i]![0]] = responseValues[i] ?? [];
-    }
-    return result;
-  },
+  ): Promise<Record<string, Point[]>> => lookMany(token, images, options),
 
   readRegions: async (
     regions: Rect[],
     hsvLower: HsvColor,
     hsvUpper: HsvColor,
     templates: string[],
-    options:
-      | {
-          threshold?: number;
-          debug?: boolean;
-        }
-      | undefined,
+    options: { threshold?: number; debug?: boolean } | undefined,
     token: CancellationToken
   ): Promise<ReadRegionsResponse> => {
-    token.throwIfCancelled();
-    const resolvedTemplates = templates.map(resolveImagePath);
-    return sendCommand("readRegions", {
-      regions,
-      hsvLower,
-      hsvUpper,
-      templates: resolvedTemplates,
-      threshold: options?.threshold ?? backendConfig.find.threshold,
-      debug: options?.debug ?? false,
-    });
+    const results = await game(token).classify(
+      {
+        regions,
+        templates,
+        matcher: { kind: "hsv", lower: hsvLower, upper: hsvUpper },
+        threshold: options?.threshold ?? backendConfig.find.threshold,
+      },
+      { debug: options?.debug ?? false }
+    );
+    return {
+      results: results.map((r, regionIndex) => ({
+        regionIndex,
+        match: r.match,
+        similarity: r.score,
+        nonZeroPixels: r.nonZeroPixels,
+        debugImagePath: r.debugPath ?? null,
+      })),
+    };
   },
 
   captureHsvScreen: async (
@@ -443,52 +331,28 @@ export const backendCommand = {
     _options: Record<string, never> | undefined,
     token: CancellationToken
   ): Promise<CaptureHsvScreenResponse> => {
-    token.throwIfCancelled();
-    const request: CaptureHsvScreenRequest = {
-      hsvLower,
-      hsvUpper,
-    };
-    return sendCommand("captureHsvScreen", request);
+    const { path } = await game(token).snapshot({
+      matcher: hsv(hsvLower, hsvUpper),
+    });
+    return { savedPath: path };
   },
 
   findHSV: async (
     imagePath: string,
     hsvLower: HsvColor,
     hsvUpper: HsvColor,
-    options:
-      | {
-          timeoutMs?: number;
-          intervalMs?: number;
-          threshold?: number;
-          offset?: ScreenOffset;
-          debug?: boolean;
-        }
-      | undefined,
+    options: FindOptions | undefined,
     token: CancellationToken
   ): Promise<Point[]> => {
-    token.throwIfCancelled();
-    const resolvedPath = resolveImagePath(imagePath);
-    const debug = options?.debug ?? false;
-    const request: FindHSVRequest = {
-      imagePath: resolvedPath,
-      hsvLower,
-      hsvUpper,
-      timeoutMs: options?.timeoutMs ?? backendConfig.find.timeoutMs,
-      intervalMs: options?.intervalMs ?? backendConfig.find.intervalMs,
-      threshold: options?.threshold ?? backendConfig.find.threshold,
-      offset: options?.offset ?? undefined,
-      debug,
-    };
-    const response = await sendCommand("findHSV", request);
-    if (debug) {
-      logDebugSimilarities(
-        "findHSV",
-        imagePath,
-        response.matches,
-        response.similarities
-      );
+    const sightings = await wait(
+      token,
+      target(imagePath, options, hsv(hsvLower, hsvUpper)),
+      options
+    );
+    if (options?.debug) {
+      logScores("findHSV", imagePath, sightings);
     }
-    return response.matches;
+    return points(sightings);
   },
 
   isVisibleHSV: async (
@@ -496,128 +360,46 @@ export const backendCommand = {
     hsvLower: HsvColor,
     hsvUpper: HsvColor,
     options:
-      | {
-          offset?: ScreenOffset;
-          threshold?: number;
-          debug?: boolean;
-        }
+      | { offset?: ScreenOffset; threshold?: number; debug?: boolean }
       | undefined,
     token: CancellationToken
   ): Promise<Point[]> => {
-    token.throwIfCancelled();
-    const resolvedPath = resolveImagePath(imagePath);
-    const debug = options?.debug ?? false;
-    const request: FindHSVRequest = {
-      imagePath: resolvedPath,
-      hsvLower,
-      hsvUpper,
-      timeoutMs: backendConfig.isVisible.timeoutMs,
-      intervalMs: backendConfig.isVisible.intervalMs,
-      threshold: options?.threshold ?? backendConfig.find.threshold,
-      offset: options?.offset ?? undefined,
-      debug,
-    };
-    const response = await sendCommand("findHSV", request);
-    if (debug) {
-      logDebugSimilarities(
-        "isVisibleHSV",
-        imagePath,
-        response.matches,
-        response.similarities
-      );
+    const sightings = await game(token).look(
+      target(imagePath, options, hsv(hsvLower, hsvUpper)),
+      { debug: options?.debug ?? false }
+    );
+    if (options?.debug) {
+      logScores("isVisibleHSV", imagePath, sightings);
     }
-    return response.matches;
+    return points(sightings);
   },
 
-  findHSVParallel: async (
+  findHSVParallel: (
+    images: Record<string, string>,
+    hsvLower: HsvColor,
+    hsvUpper: HsvColor,
+    options: FindOptions | undefined,
+    token: CancellationToken
+  ): Promise<Record<string, Point[]>> =>
+    waitMany(token, images, options, hsv(hsvLower, hsvUpper)),
+
+  isVisibleHSVParallel: (
     images: Record<string, string>,
     hsvLower: HsvColor,
     hsvUpper: HsvColor,
     options:
-      | {
-          timeoutMs?: number;
-          intervalMs?: number;
-          threshold?: number;
-          offset?: ScreenOffset;
-          debug?: boolean;
-        }
+      | { offset?: ScreenOffset; threshold?: number; debug?: boolean }
       | undefined,
     token: CancellationToken
-  ): Promise<Record<string, Point[]>> => {
-    token.throwIfCancelled();
-    const entries = Object.entries(images);
-    const resolvedPaths = entries.map(([, path]) => resolveImagePath(path));
-    const timeoutMs = options?.timeoutMs ?? backendConfig.find.timeoutMs;
-    const intervalMs = options?.intervalMs ?? backendConfig.find.intervalMs;
-    const threshold = options?.threshold ?? backendConfig.find.threshold;
-    const debug = options?.debug ?? false;
-    const start = Date.now();
+  ): Promise<Record<string, Point[]>> =>
+    lookMany(token, images, options, hsv(hsvLower, hsvUpper)),
 
-    while (Date.now() - start < timeoutMs) {
-      token.throwIfCancelled();
-      const request: FindHSVParallelRequest = {
-        imagePaths: resolvedPaths,
-        hsvLower,
-        hsvUpper,
-        threshold,
-        offset: options?.offset ?? undefined,
-        debug,
-      };
-      const response = await sendCommand("findHSVParallel", request);
-      const responseValues = Object.values(response.results);
-      const hasMatch = responseValues.some((m) => m.length > 0);
-      if (hasMatch) {
-        const result: Record<string, Point[]> = {};
-        for (let i = 0; i < entries.length; i++) {
-          result[entries[i]![0]] = responseValues[i] ?? [];
-        }
-        return result;
-      }
-      await new Promise((resolve) => setTimeout(resolve, intervalMs));
-    }
-
-    const emptyResult: Record<string, Point[]> = {};
-    for (const [key] of entries) {
-      emptyResult[key] = [];
-    }
-    return emptyResult;
-  },
-
-  isVisibleHSVParallel: async (
-    images: Record<string, string>,
-    hsvLower: HsvColor,
-    hsvUpper: HsvColor,
-    options:
-      | {
-          offset?: ScreenOffset;
-          threshold?: number;
-          debug?: boolean;
-        }
-      | undefined,
-    token: CancellationToken
-  ): Promise<Record<string, Point[]>> => {
-    token.throwIfCancelled();
-    const entries = Object.entries(images);
-    const resolvedPaths = entries.map(([, path]) => resolveImagePath(path));
-    const request: FindHSVParallelRequest = {
-      imagePaths: resolvedPaths,
-      hsvLower,
-      hsvUpper,
-      threshold: options?.threshold ?? backendConfig.find.threshold,
-      offset: options?.offset ?? undefined,
-      debug: options?.debug ?? false,
-    };
-    const response = await sendCommand("findHSVParallel", request);
-    const responseValues = Object.values(response.results);
-    const result: Record<string, Point[]> = {};
-    for (let i = 0; i < entries.length; i++) {
-      result[entries[i]![0]] = responseValues[i] ?? [];
-    }
-    return result;
-  },
-
+  /** Cancels the current Run's backend work; outside a Run it does nothing. */
   stop: async (): Promise<StopResponse> => {
-    const request: StopRequest = {};
-    return sendCommand("stop", request);
+    const runId = runContext.getStore()?.runId;
+    if (runId) {
+      cancelRun(runId);
+    }
+    return done;
   },
 };

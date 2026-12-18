@@ -1,0 +1,18 @@
+{
+  "id": "req-1",
+  "runId": "run-1",
+  "op": "classify",
+  "deadlineMs": 10000,
+  "regions": [
+    { "x": 0, "y": 0, "width": 40, "height": 40 },
+    { "x": 40, "y": 0, "width": 40, "height": 40 }
+  ],
+  "templates": ["C:/assets/sushi/1.png", "C:/assets/sushi/2.png"],
+  "matcher": {
+    "kind": "hsv",
+    "lower": { "h": 0, "s": 0, "v": 200 },
+    "upper": { "h": 180, "s": 40, "v": 255 }
+  },
+  "threshold": 0.8,
+  "debug": false
+}
