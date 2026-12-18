@@ -14,12 +14,17 @@ if (args is ["--check-fixtures", var fixturesDir])
   return FixtureCheck.Run(fixturesDir);
 }
 
+if (args is ["--check-dispatcher"])
+{
+  return await DispatcherCheck.Run();
+}
+
 Output.Attach(Console.OpenStandardOutput());
 // Anything else that writes to the console lands on stderr, never in the protocol.
 Console.SetOut(Console.Error);
 
 using var shutdown = new CancellationTokenSource();
-var dispatcher = new Dispatcher(shutdown.Token);
+var dispatcher = Dispatcher.ForGame(shutdown.Token);
 
 Log.Info("backend ready");
 

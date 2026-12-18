@@ -10,16 +10,21 @@ namespace IdleonHelperBackend.Game;
 /// <summary>
 /// The Game's operations on the Game window. Looks take one Frame and match
 /// every Target on it; waits poll here, never in the caller. Input steps run
-/// one at a time through the input lane, in the order they arrive.
+/// one at a time through the input lane: the Dispatcher takes an input op's
+/// ticket as it reads the request, and clickWhenSeen takes one once it has seen.
 /// </summary>
 [SupportedOSPlatform("windows10.0.19041.0")]
 internal static class GameOps
 {
-  private static readonly SemaphoreSlim InputLane = new(1, 1);
+  public static readonly InputLane Lane = new();
 
   /// <summary>Window capture shares one capture session, so Frames are taken one at a time.</summary>
   private static readonly SemaphoreSlim CaptureGate = new(1, 1);
 
+  /// <summary>Ops that move the mouse or press keys; they run in the input lane.</summary>
+  public static bool IsInput(string op) => op is "click" or "clickAll" or "drag" or "dragFor" or "scroll" or "key";
+
+  /// <summary>Runs one op; an input op's caller already holds its place in the input lane.</summary>
   public static Task<object?> Run(string op, object args, CancellationToken ct) => (op, args) switch
   {
     ("look", LookArgs a) => Box(Look(a.Targets, a.Debug, a.SaveFrameTo, ct)),
@@ -27,35 +32,27 @@ internal static class GameOps
     ("classify", ClassifyArgs a) => Box(Classify(a, ct)),
     ("clickWhenSeen", ClickWhenSeenArgs a) => Box(ClickWhenSeen(a, ct)),
     ("snapshot", SnapshotArgs a) => Box(Snapshot(a, ct)),
-    ("click", ClickArgs a) => Input(c => MouseSimulator.Click(P(a.Point), c, a.Times, a.Interval, a.HoldTime), ct),
+    ("click", ClickArgs a) => Input(c => MouseSimulator.Click(ToPoint(a.Point), c, a.Times, a.Interval, a.HoldTime), ct),
     ("clickAll", ClickAllArgs a) => Input(async c =>
     {
       foreach (var point in a.Points)
-        await MouseSimulator.Click(P(point), c, 1, a.Interval, a.HoldTime);
+        await MouseSimulator.Click(ToPoint(point), c, 1, a.Interval, a.HoldTime);
     }, ct),
-    ("drag", DragArgs a) => Input(c => MouseSimulator.Drag(P(a.Start), P(a.End), c, a.Interval, a.StepSize, a.StepDelay, a.HoldTime, a.Instant), ct),
-    ("dragFor", DragForArgs a) => Input(c => MouseSimulator.DragFor(P(a.Start), P(a.End), a.DurationMs, c, a.StepSize, a.StepDelay, a.HoldTime), ct),
-    ("scroll", ScrollArgs a) => Input(c => MouseSimulator.Scroll(P(a.Point), a.Delta, a.Times, c, a.Interval), ct),
+    ("drag", DragArgs a) => Input(c => MouseSimulator.Drag(ToPoint(a.Start), ToPoint(a.End), c, a.Interval, a.StepSize, a.StepDelay, a.HoldTime, a.Instant), ct),
+    ("dragFor", DragForArgs a) => Input(c => MouseSimulator.DragFor(ToPoint(a.Start), ToPoint(a.End), a.DurationMs, c, a.StepSize, a.StepDelay, a.HoldTime), ct),
+    ("scroll", ScrollArgs a) => Input(c => MouseSimulator.Scroll(ToPoint(a.Point), a.Delta, a.Times, c, a.Interval), ct),
     ("key", KeyArgs a) => Input(c => KeyboardSimulator.KeyPress(a.Key, c, a.HoldTime), ct),
     _ => throw new ProtocolException(ErrorCodes.BadRequest, $"Unknown op: {op}"),
   };
 
   private static async Task<object?> Box<T>(Task<T> task) => await task;
 
-  private static Point P(PointDto p) => new(p.X, p.Y);
+  private static Point ToPoint(PointDto p) => new(p.X, p.Y);
 
   private static async Task<object?> Input(Func<CancellationToken, Task> step, CancellationToken ct)
   {
-    await InputLane.WaitAsync(ct);
-    try
-    {
-      await step(ct);
-      return null;
-    }
-    finally
-    {
-      InputLane.Release();
-    }
+    await step(ct);
+    return null;
   }
 
   private static async Task<Mat> CaptureFrame(CancellationToken ct)
@@ -74,30 +71,30 @@ internal static class GameOps
   private static async Task<LookResult> Look(
     Dictionary<string, TargetDto> targets, bool debug, string? saveFrameTo, CancellationToken ct)
   {
-    foreach (var target in targets.Values) Validate(target);
+    using var templates = Templates.Load(targets);
     using var frame = await CaptureFrame(ct);
     SaveFrame(frame, saveFrameTo);
-    return Match(frame, targets, debug, ct);
+    return Match(frame, targets, templates, debug, ct);
   }
 
   private static async Task<LookResult> WaitFor(
     Dictionary<string, TargetDto> targets, int timeoutMs, int intervalMs, bool debug, string? saveFrameTo,
     CancellationToken ct)
   {
-    foreach (var target in targets.Values) Validate(target);
+    using var templates = Templates.Load(targets);
     var stopwatch = Stopwatch.StartNew();
     while (true)
     {
       ct.ThrowIfCancellationRequested();
       var last = stopwatch.ElapsedMilliseconds + intervalMs >= timeoutMs;
       using var frame = await CaptureFrame(ct);
-      var result = Match(frame, targets, false, ct);
+      var result = Match(frame, targets, templates, false, ct);
       var seen = result.Sightings.Values.Any(s => s.Count > 0);
       // Debug and recorded Frames are saved for the final look only, seen or not.
       if (seen || last)
       {
         SaveFrame(frame, saveFrameTo);
-        return debug ? Match(frame, targets, true, ct) : result;
+        return debug ? Match(frame, targets, templates, true, ct) : result;
       }
       await Task.Delay(Math.Max(intervalMs, 1), ct);
     }
@@ -111,7 +108,16 @@ internal static class GameOps
     var first = result.Sightings["target"].FirstOrDefault();
     if (first == null) return new ClickWhenSeenResult(null, debugPath);
 
-    await Input(c => MouseSimulator.Click(P(first.Point), c, a.Click.Times, a.Click.Interval, a.Click.HoldTime), ct);
+    var ticket = Lane.Take();
+    try
+    {
+      await ticket.WaitAsync(ct);
+      await MouseSimulator.Click(ToPoint(first.Point), ct, a.Click.Times, a.Click.Interval, a.Click.HoldTime);
+    }
+    finally
+    {
+      ticket.Release();
+    }
     return new ClickWhenSeenResult(first, debugPath);
   }
 
@@ -138,7 +144,7 @@ internal static class GameOps
   {
     using var frame = await CaptureFrame(ct);
     using var image = Filter(frame, a.Matcher);
-    var dir = Path.Combine(AppContext.BaseDirectory, "screenshots");
+    var dir = Path.Combine(AppContext.BaseDirectory, "frames");
     Directory.CreateDirectory(dir);
     var kind = a.Matcher?.Kind ?? "color";
     var path = Path.Combine(dir, $"{kind}-{DateTime.UtcNow:yyyyMMdd-HHmmssfff}.png");
@@ -186,8 +192,39 @@ internal static class GameOps
       throw new FileNotFoundException($"Image file not found: {target.Image}", target.Image);
   }
 
+  /// <summary>Each Target's image, validated and read from disk once per request.</summary>
+  private sealed class Templates : IDisposable
+  {
+    private readonly Dictionary<string, Mat> _byName = new();
+
+    public Mat this[string name] => _byName[name];
+
+    public static Templates Load(Dictionary<string, TargetDto> targets)
+    {
+      foreach (var target in targets.Values) Validate(target);
+      var templates = new Templates();
+      try
+      {
+        foreach (var (name, target) in targets)
+          templates._byName[name] = ImageProcessing.LoadImage(target.Image);
+        return templates;
+      }
+      catch
+      {
+        templates.Dispose();
+        throw;
+      }
+    }
+
+    public void Dispose()
+    {
+      foreach (var template in _byName.Values) template.Dispose();
+    }
+  }
+
   /// <summary>Matches every Target on one Frame; each filter is built once.</summary>
-  private static LookResult Match(Mat frame, Dictionary<string, TargetDto> targets, bool debug, CancellationToken ct)
+  private static LookResult Match(
+    Mat frame, Dictionary<string, TargetDto> targets, Templates templates, bool debug, CancellationToken ct)
   {
     var filtered = new Dictionary<string, Mat>();
     var sightings = new Dictionary<string, List<SightingDto>>();
@@ -206,7 +243,7 @@ internal static class GameOps
           filtered[key] = view;
         }
 
-        using var template = ImageProcessing.LoadImage(target.Image);
+        var template = templates[name];
         var region = target.Region == null
           ? null
           : new ImageProcessing.RegionRect(target.Region.X, target.Region.Y, target.Region.Width, target.Region.Height);
