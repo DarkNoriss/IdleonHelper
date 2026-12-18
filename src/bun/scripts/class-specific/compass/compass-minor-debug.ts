@@ -27,7 +27,7 @@ export default defineScript<[string]>({
       return;
     }
 
-    const graph = loadGraph();
+    const graph = await loadGraph();
 
     await openCompass(token);
     await scrollInAtCenter(token, COMPASS_CENTER);

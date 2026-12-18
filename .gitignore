@@ -5,7 +5,6 @@ node_modules/
 dist/
 out/
 .DS_Store
-.eslintcache
 *.log
 *.log.*
 .env
@@ -14,7 +13,6 @@ out/
 
 # HMR cache (Vite)
 .vite/
-.cache/
 
 # TypeScript build info
 *.tsbuildinfo
@@ -71,7 +69,3 @@ Desktop.ini
 # ---------------------------
 fixtures/
 
-# ---------------------------
-# Parity script scratch output
-# ---------------------------
-tmp/

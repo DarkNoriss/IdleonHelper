@@ -50,7 +50,7 @@ export default defineScript<[]>({
       token
     );
 
-    const graph = loadGraph();
+    const graph = await loadGraph();
     const visits = new Map<string, number>();
     const failures = new Map<string, number>();
 

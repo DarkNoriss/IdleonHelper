@@ -1,5 +1,4 @@
 import { errorMessage } from "../../shared/error-message";
-import { randomUUID } from "node:crypto";
 import type { ConnectionStatus } from "../../types/scripts";
 import { isDevBuild } from "../build-info";
 import { logger } from "../utils/index";
@@ -297,7 +296,7 @@ export const sendCommand = async <T extends keyof CommandRequestMap>(
     throw new Error(`WebSocket not connected (state: ${getStateText()})`);
   }
 
-  const messageId = id || randomUUID();
+  const messageId = id || crypto.randomUUID();
   // Backend expects PascalCase property names (Id, Command, Data)
   const message: WebSocketCommandMessage<T> = {
     Id: messageId,

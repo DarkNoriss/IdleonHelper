@@ -1,7 +1,6 @@
 import { errorMessage } from "../../shared/error-message";
-import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync } from "node:fs";
 import { join } from "node:path";
+import type { Subprocess } from "bun";
 import { isDevBuild } from "../build-info";
 import { backendDir } from "../paths";
 import { logger } from "../utils/index";
@@ -9,177 +8,88 @@ import { logger } from "../utils/index";
 const BACKEND_PORT = isDevBuild() ? 5001 : 5000;
 const BACKEND_EXECUTABLE = "IdleonHelperBackend.exe";
 const STARTUP_CHECK_DELAY = 100;
-const GRACEFUL_SHUTDOWN_TIMEOUT = 2000;
 
-export type BackendProcessInfo = {
-  process: ChildProcess;
-  port: number;
-  isRunning: boolean;
-};
+let backendProcess: Subprocess<"ignore", "pipe", "pipe"> | null = null;
 
-let backendProcess: ChildProcess | null = null;
+const isRunning = (): boolean =>
+  backendProcess !== null && backendProcess.exitCode === null;
 
-const getExecutablePath = (): string => {
-  return join(backendDir(), BACKEND_EXECUTABLE);
-};
-
-const validatePlatform = (): void => {
-  if (process.platform !== "win32") {
-    logger.error(
-      "Platform validation failed: Backend only supports Windows platform"
-    );
-    throw new Error("Backend only supports Windows platform");
+// Forwards the backend's output to the logger, one line per entry.
+const pipeToLogger = async (
+  stream: ReadableStream<Uint8Array>,
+  level: "log" | "error"
+): Promise<void> => {
+  const decoder = new TextDecoder();
+  for await (const chunk of stream) {
+    const lines = decoder.decode(chunk, { stream: true }).trim().split("\n");
+    for (const line of lines) {
+      if (line) {
+        logger[level](`[Backend] ${line}`);
+      }
+    }
   }
 };
 
-const validateExecutable = (path: string): void => {
-  if (!existsSync(path)) {
-    logger.error(
-      `Executable validation failed: Backend executable not found at: ${path}`
-    );
-    throw new Error(`Backend executable not found at: ${path}`);
-  }
-};
-
-const isRunning = (): boolean => {
-  return backendProcess !== null && !backendProcess.killed;
-};
-
-const cleanup = (): void => {
-  backendProcess = null;
-};
-
-const setupProcessHandlers = (proc: ChildProcess): void => {
-  proc.on("exit", (code) => {
-    logger.log(`Backend process exited with code: ${code}`);
-    cleanup();
-  });
-
-  proc.on("error", (err) => {
-    logger.error(`Backend process error: ${err.message}`);
-    cleanup();
-  });
-
-  // Pipe stdout to logger
-  proc.stdout?.on("data", (data: Buffer) => {
-    const lines = data.toString().trim().split("\n");
-    for (const line of lines) {
-      if (line) {
-        logger.log(`[Backend] ${line}`);
-      }
-    }
-  });
-
-  // Pipe stderr to logger
-  proc.stderr?.on("data", (data: Buffer) => {
-    const lines = data.toString().trim().split("\n");
-    for (const line of lines) {
-      if (line) {
-        logger.error(`[Backend] ${line}`);
-      }
-    }
-  });
-};
-
-const spawnProcess = (execPath: string): Promise<BackendProcessInfo> => {
-  return new Promise((resolve, reject) => {
-    try {
-      logger.log(`Starting backend process: ${execPath}`);
-      backendProcess = spawn(
-        execPath,
-        [`--urls=http://127.0.0.1:${BACKEND_PORT}`],
-        {
-          stdio: ["ignore", "pipe", "pipe"],
-          detached: false,
-          windowsHide: true,
-        }
-      );
-
-      setupProcessHandlers(backendProcess);
-
-      setTimeout(() => {
-        if (isRunning()) {
-          logger.log(
-            `Backend process started successfully on port ${BACKEND_PORT}`
-          );
-          resolve({
-            process: backendProcess!,
-            port: BACKEND_PORT,
-            isRunning: true,
-          });
-        } else {
-          logger.error("Backend process failed to start");
-          reject(new Error("Backend process failed to start"));
-        }
-      }, STARTUP_CHECK_DELAY);
-    } catch (error) {
-      cleanup();
-      const message = errorMessage(error);
-      logger.error(`Failed to spawn backend process: ${message}`);
-      reject(new Error(`Failed to spawn backend: ${message}`));
-    }
-  });
-};
-
-const gracefulShutdown = (process: ChildProcess): void => {
-  logger.log("Attempting graceful shutdown of backend process");
-  process.kill("SIGTERM");
-
-  setTimeout(() => {
-    if (backendProcess && !backendProcess.killed) {
-      logger.warn("Backend didn't stop gracefully, forcing shutdown");
-      backendProcess.kill("SIGKILL");
-    }
-  }, GRACEFUL_SHUTDOWN_TIMEOUT);
-};
-
-export const startBackend = async (): Promise<BackendProcessInfo> => {
+export const startBackend = async (): Promise<void> => {
   if (isRunning()) {
-    return {
-      process: backendProcess!,
-      port: BACKEND_PORT,
-      isRunning: true,
-    };
+    return;
   }
 
-  validatePlatform();
-  const execPath = getExecutablePath();
-  validateExecutable(execPath);
+  const execPath = join(backendDir(), BACKEND_EXECUTABLE);
+  if (!(await Bun.file(execPath).exists())) {
+    logger.error(
+      `Executable validation failed: Backend executable not found at: ${execPath}`
+    );
+    throw new Error(`Backend executable not found at: ${execPath}`);
+  }
 
-  return spawnProcess(execPath);
+  logger.log(`Starting backend process: ${execPath}`);
+  let proc: Subprocess<"ignore", "pipe", "pipe">;
+  try {
+    proc = Bun.spawn([execPath, `--urls=http://127.0.0.1:${BACKEND_PORT}`], {
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+      env: process.env,
+      windowsHide: true,
+      onExit: (exited, code) => {
+        logger.log(`Backend process exited with code: ${code}`);
+        if (backendProcess === exited) {
+          backendProcess = null;
+        }
+      },
+    });
+  } catch (error) {
+    const message = errorMessage(error);
+    logger.error(`Failed to spawn backend process: ${message}`);
+    throw new Error(`Failed to spawn backend: ${message}`);
+  }
+
+  backendProcess = proc;
+  void pipeToLogger(proc.stdout, "log");
+  void pipeToLogger(proc.stderr, "error");
+
+  await Bun.sleep(STARTUP_CHECK_DELAY);
+  if (proc.exitCode !== null) {
+    logger.error("Backend process failed to start");
+    throw new Error("Backend process failed to start");
+  }
+  logger.log(`Backend process started successfully on port ${BACKEND_PORT}`);
 };
 
+// Synchronous: it runs in the before-quit handler, right before a hard exit.
 export const stopBackend = (): void => {
-  if (!backendProcess || backendProcess.killed) {
+  if (!isRunning()) {
     return;
   }
 
   logger.log("Stopping backend process");
   try {
-    if (process.platform === "win32") {
-      backendProcess.kill();
-      logger.log("Backend process stopped");
-    } else {
-      gracefulShutdown(backendProcess);
-    }
+    backendProcess?.kill();
+    logger.log("Backend process stopped");
   } catch (error) {
-    const message = errorMessage(error);
-    logger.error(`Failed to stop backend: ${message}`);
+    logger.error(`Failed to stop backend: ${errorMessage(error)}`);
   } finally {
-    cleanup();
+    backendProcess = null;
   }
 };
-
-export const getBackendProcess = (): BackendProcessInfo | null => {
-  if (!backendProcess) {
-    return null;
-  }
-
-  return {
-    process: backendProcess,
-    port: BACKEND_PORT,
-    isRunning: !backendProcess.killed,
-  };
-};
-
-export const isBackendRunning = (): boolean => isRunning();

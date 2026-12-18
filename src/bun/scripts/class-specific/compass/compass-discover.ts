@@ -36,7 +36,7 @@ export default defineScript<[string]>({
     );
 
     if (startNode.id !== nodeId) {
-      const graph = loadGraph();
+      const graph = await loadGraph();
       const path = findPath(startNode.id, nodeId, graph);
       if (!path) {
         throw new Error(
