@@ -15,6 +15,7 @@
     "build/",
     "artifacts/",
     ".hutch/",
+    ".cottontail-tmp/",
     "resources/",
     "backend/",
     "tmp/",

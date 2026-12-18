@@ -21,6 +21,7 @@ out/
 
 # Electrobun: generated devkit, build output and release artifacts
 .hutch/
+.cottontail-tmp/
 build/
 artifacts/
 
