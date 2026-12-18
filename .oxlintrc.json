@@ -13,6 +13,8 @@
     "out/",
     "dist/",
     "build/",
+    "artifacts/",
+    ".hutch/",
     "resources/",
     "backend/",
     "tmp/",
@@ -30,17 +32,12 @@
   },
   "overrides": [
     {
-      "files": ["src/main/**", "scripts/**", "*.config.ts"],
+      "files": ["src/bun/**", "scripts/**", "*.config.ts"],
       "plugins": ["node"],
       "env": { "node": true }
     },
     {
-      "files": ["src/preload/**"],
-      "plugins": ["node"],
-      "env": { "node": true, "browser": true }
-    },
-    {
-      "files": ["src/renderer/**"],
+      "files": ["src/mainview/**"],
       "plugins": ["react", "jsx-a11y"],
       "env": { "browser": true },
       "rules": {

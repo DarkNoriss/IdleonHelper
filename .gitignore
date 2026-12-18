@@ -1,5 +1,5 @@
 # ---------------------------
-# Node / Electron
+# Node / Bun
 # ---------------------------
 node_modules/
 dist/
@@ -12,21 +12,17 @@ out/
 .env.local
 .env.*.local
 
-# HMR cache (Vite / Electron-Vite)
+# HMR cache (Vite)
 .vite/
 .cache/
 
 # TypeScript build info
 *.tsbuildinfo
 
-# Electron-builder artifacts
-*.exe
-
-# Allow app installer output, but ignore unpacked
-dist/*.exe
-dist/*.blockmap
-dist/latest.yml
-dist/win-*/
+# Electrobun: generated devkit, build output and release artifacts
+.hutch/
+build/
+artifacts/
 
 # ---------------------------
 # Backend (.NET)

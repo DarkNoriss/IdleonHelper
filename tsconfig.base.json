@@ -1,0 +1,29 @@
+/* Shared compiler options for the Bun and view projects. These are the
+   options @electron-toolkit/tsconfig used to provide, plus the strictness
+   flags both projects already added on top.
+
+   noImplicitReturns is off: the Electrobun SDK is shipped as .ts source in
+   .hutch/devkit, so it is checked with these options, and skipLibCheck does
+   not cover it. Two of its functions fail that flag. */
+{
+  "compilerOptions": {
+    "target": "esnext",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "sourceMap": false,
+    "strict": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitAny": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "allowUnreachableCode": false,
+    "useUnknownInCatchVariables": true,
+    "noUncheckedIndexedAccess": true
+  }
+}

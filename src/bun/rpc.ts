@@ -1,0 +1,78 @@
+import { BrowserView } from "electrobun/bun";
+import type { AppRPC } from "../shared/rpc-schema";
+import { cancelSignIn, signIn } from "./auth/auth-rpc";
+import { isDevBuild } from "./build-info";
+import { getMainWindow } from "./main-window";
+import { queueEngine } from "./queue/index";
+import { cancelSolver, solve, weeklyBattleFetch } from "./scripts/index";
+import { getState, setState } from "./state-hub";
+import { getLogs, logger } from "./utils/index";
+
+// The Bun side of AppRPC: every request and message the view can send.
+// Handlers must only throw Error: a non-Error throw sends no response, and the
+// caller hangs until its timeout.
+export const createAppRpc = () =>
+  BrowserView.defineRPC<AppRPC>({
+    // Governs Bun-to-view requests only (none today); the view sets its own.
+    maxRequestTime: 10_000,
+    handlers: {
+      requests: {
+        stateGet: ({ key }) => getState(key),
+        queueEnqueue: ({ id, args }) => {
+          logger.log(`RPC: queueEnqueue ${id}`);
+          return queueEngine.enqueue(id, args);
+        },
+        queueRemove: ({ itemId }) => {
+          logger.log(`RPC: queueRemove ${itemId}`);
+          queueEngine.remove(itemId);
+        },
+        queueClear: () => {
+          logger.log("RPC: queueClear");
+          queueEngine.clear();
+        },
+        constructionSolve: async ({ inventory, weights, solveTime }) => {
+          logger.log(
+            `RPC: constructionSolve (solveTime: ${solveTime ?? 1000})`
+          );
+          return await solve(inventory, weights, solveTime ?? 1000);
+        },
+        constructionSolveCancel: () => {
+          logger.log("RPC: constructionSolveCancel");
+          cancelSolver();
+        },
+        weeklyBattleFetch: async () => {
+          logger.log("RPC: weeklyBattleFetch");
+          return await weeklyBattleFetch();
+        },
+        logsGet: () => getLogs(),
+        scriptConfigsPublish: ({ scriptId, args }) => {
+          const current = getState("scriptConfigs");
+          setState("scriptConfigs", { ...current, [scriptId]: args });
+        },
+        appIsDev: () => isDevBuild(),
+        authSignIn: () => signIn(),
+        authCancel: () => cancelSignIn(),
+      },
+      messages: {
+        windowMinimize: () => {
+          getMainWindow()?.minimize();
+        },
+        windowToggleMaximize: () => {
+          const window = getMainWindow();
+          if (!window) {
+            return;
+          }
+          if (window.isMaximized()) {
+            window.unmaximize();
+          } else {
+            window.maximize();
+          }
+        },
+        windowClose: () => {
+          getMainWindow()?.close();
+        },
+      },
+    },
+  });
+
+export type AppBunRpc = ReturnType<typeof createAppRpc>;

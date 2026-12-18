@@ -1,0 +1,30 @@
+/* The React view, bundled by Vite and run in WebView2. */
+{
+  "extends": "./tsconfig.base.json",
+  "include": [
+    "src/mainview/**/*",
+    "src/parsers/**/*",
+    "src/types/**/*",
+    "src/shared/**/*"
+  ],
+  "compilerOptions": {
+    "composite": false,
+    "noEmit": true,
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noUncheckedSideEffectImports": true,
+    "erasableSyntaxOnly": true,
+    "types": [],
+    "paths": {
+      "@/parsers/*": ["./src/parsers/*"],
+      "@/types/*": ["./src/types/*"],
+      "@/shared/*": ["./src/shared/*"],
+      "@/*": ["./src/mainview/*"],
+      "electrobun/view": ["./.hutch/devkit/api/browser/index.ts"],
+      "electrobun/rpc": ["./.hutch/devkit/api/sdks/main/entries/rpc.ts"]
+    }
+  }
+}
