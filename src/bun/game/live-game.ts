@@ -90,8 +90,12 @@ const dragSteps = (start: Point, end: Point, stepSize: number): number =>
   );
 
 /** The opt-in `saveFrameTo` field, left off the request when not recording. */
-const saveFrame = (options: LookOptions | undefined): { saveFrameTo?: string } =>
-  options?.saveFrameTo === undefined ? {} : { saveFrameTo: options.saveFrameTo };
+const saveFrame = (
+  options: LookOptions | undefined
+): { saveFrameTo?: string } =>
+  options?.saveFrameTo === undefined
+    ? {}
+    : { saveFrameTo: options.saveFrameTo };
 
 const defaultCapture = (): ContextRunner => {
   const snapshot = AsyncLocalStorage.snapshot();

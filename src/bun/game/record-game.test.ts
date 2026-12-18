@@ -112,4 +112,86 @@ describe("record mode", () => {
       expect(await isPng(step.frame!)).toBe(true);
     }
   });
+
+  test("every look saves its own Frame; input and named Targets are kept as called", async () => {
+    const backend = scriptedBackend((request) =>
+      request.op === "look"
+        ? {
+            sightings: { open: [sighting(5, 6)], closed: [] },
+            debugPaths: null,
+          }
+        : null
+    );
+    const folder = tempFolder();
+    const recorder = recordGame(backend.game, folder);
+    const screens = {
+      open: { image: "ui/open" },
+      closed: { image: "ui/closed" },
+    };
+
+    await recorder.game.look(screens);
+    await recorder.game.look(screens);
+    await recorder.game.key(27, { holdTime: 40 });
+    await recorder.saved();
+
+    const recording = await loadRecording(folder);
+    const [step] = recording.steps;
+    expect(recording.steps).toHaveLength(1);
+    expect(step!.input).toEqual({
+      op: "key",
+      key: 27,
+      options: { holdTime: 40 },
+    });
+    expect(step!.looks).toHaveLength(2);
+    const [first, second] = step!.looks;
+    expect(first).toMatchObject({
+      op: "look",
+      targets: screens,
+      sightings: { open: [sighting(5, 6)], closed: [] },
+    });
+    expect(first!.frame).not.toBe(second!.frame);
+    expect(step!.frame).toBe(first!.frame!);
+    expect(await isPng(second!.frame!)).toBe(true);
+
+    const replay = createReplayGame(recording);
+    expect(await replay.game.look(screens)).toEqual({
+      open: [sighting(5, 6)],
+      closed: [],
+    });
+  });
+
+  test("a snapshot is copied into the Recording", async () => {
+    const backend = scriptedBackend(() => null);
+    const shot = join(tempFolder(), "shot.png");
+    writeFileSync(shot, ONE_PIXEL_PNG);
+    const recorder = recordGame(
+      { ...backend.game, snapshot: async () => ({ path: shot }) },
+      tempFolder()
+    );
+
+    await recorder.game.snapshot();
+    await recorder.saved();
+
+    const recording = await loadRecording(recorder.folder);
+    const { path } = await createReplayGame(recording).game.snapshot();
+    expect(path.startsWith(recorder.folder)).toBe(true);
+    expect(await isPng(path)).toBe(true);
+  });
+
+  test("a Run that is not recorded asks the backend for no Frame", async () => {
+    const backend = scriptedBackend((request) =>
+      request.op === "clickWhenSeen"
+        ? { sighting: null, debugPath: null }
+        : { sightings: { target: [] }, debugPaths: null }
+    );
+
+    await backend.game.look({ image: "ui/codex" });
+    await backend.game.waitFor({ image: "ui/codex" }, { timeoutMs: 10 });
+    await backend.game.clickWhenSeen({ image: "ui/ok" }, { timeoutMs: 10 });
+
+    expect(backend.sent).toHaveLength(3);
+    for (const request of backend.sent) {
+      expect(request).not.toHaveProperty("saveFrameTo");
+    }
+  });
 });

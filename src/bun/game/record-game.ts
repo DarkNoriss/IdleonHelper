@@ -108,8 +108,7 @@ export const recordGame = (inner: Game, folder: string): Recorder => {
   };
 
   const lookAs =
-    (op: "look" | "waitFor") =>
-    (target: Target | Targets, options?: object) =>
+    (op: "look" | "waitFor") => (target: Target | Targets, options?: object) =>
       looked(
         (saveFrameTo) =>
           (inner[op] as (t: Target | Targets, o: object) => Promise<unknown>)(
@@ -231,4 +230,3 @@ export const recordGame = (inner: Game, folder: string): Recorder => {
     },
   };
 };
-
