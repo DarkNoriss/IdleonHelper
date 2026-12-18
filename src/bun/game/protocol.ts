@@ -4,6 +4,7 @@
 // on the TypeScript side that knows the wire shapes; its C# twin is
 // backend/Protocol/Wire.cs. Shared fixtures live in protocol-fixtures/.
 
+import { OperationCancelledError } from "../utils/cancellation-token";
 import type { Matcher, Point, Rect, Sighting } from "./game";
 
 /** A Target as sent: image resolved, every default filled in. */
@@ -217,9 +218,13 @@ export class GameError extends Error {
   readonly code: ErrorCode;
 
   constructor(code: ErrorCode, message: string) {
-    // The queue engine recognises cancellation by this exact message.
-    super(code === "cancelled" ? "Operation was cancelled" : message);
+    super(message);
     this.name = "GameError";
     this.code = code;
   }
 }
+
+/** True when a Run stopped because it was cancelled, here or in the backend. */
+export const isCancellation = (error: unknown): boolean =>
+  error instanceof OperationCancelledError ||
+  (error instanceof GameError && error.code === "cancelled");

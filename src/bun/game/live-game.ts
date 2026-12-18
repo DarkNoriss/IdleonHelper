@@ -121,6 +121,15 @@ export const createLiveConnection = (
     }
   };
 
+  /** Forgets a Run's captured context once it has nothing in flight. */
+  const settle = (id: string, entry: Pending): void => {
+    pending.delete(id);
+    clearTimeout(entry.timer);
+    if (![...pending.values()].some((p) => p.runId === entry.runId)) {
+      contexts.delete(entry.runId);
+    }
+  };
+
   const request = <K extends Op>(
     runId: string,
     token: CancellationToken,
@@ -135,7 +144,10 @@ export const createLiveConnection = (
     const message = { id, runId, op, deadlineMs, ...args } as Request<K>;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
-        pending.delete(id);
+        const entry = pending.get(id);
+        if (entry) {
+          settle(id, entry);
+        }
         reject(
           new GameError(
             "timeout",
@@ -152,8 +164,7 @@ export const createLiveConnection = (
       try {
         deps.send(encodeRequest(message as Request));
       } catch (error) {
-        clearTimeout(timer);
-        pending.delete(id);
+        settle(id, pending.get(id)!);
         reject(error instanceof Error ? error : new Error(String(error)));
       }
     });
@@ -182,13 +193,9 @@ export const createLiveConnection = (
     if (!entry) {
       return;
     }
-    pending.delete(incoming.id);
-    clearTimeout(entry.timer);
     // The backend writes a request's log events before its reply, so once a
     // Run has nothing in flight its captured context can go.
-    if (![...pending.values()].some((p) => p.runId === entry.runId)) {
-      contexts.delete(entry.runId);
-    }
+    settle(incoming.id, entry);
     if (incoming.ok) {
       entry.resolve(incoming.result);
     } else {
@@ -198,8 +205,7 @@ export const createLiveConnection = (
 
   const close = (reason: string): void => {
     for (const [id, entry] of pending) {
-      clearTimeout(entry.timer);
-      pending.delete(id);
+      settle(id, entry);
       entry.reject(new GameError("internal", reason));
     }
   };
@@ -391,8 +397,26 @@ export const createLiveConnection = (
     return game;
   };
 
+  /**
+   * Asks the backend to stop the Run. Requests it has not answered within
+   * the grace fail as cancelled here, so a cancelled Run never waits out a
+   * long deadline; a late reply is then ignored.
+   */
   const cancel = (runId: string): void => {
     deps.send(encodeCancel(runId));
+    setTimeout(() => {
+      for (const [id, entry] of pending) {
+        if (entry.runId === runId) {
+          settle(id, entry);
+          entry.reject(
+            new GameError(
+              "cancelled",
+              `game: cancelled, no reply within ${graceMs} ms`
+            )
+          );
+        }
+      }
+    }, graceMs);
   };
 
   return { adapter: { create, cancel }, receive, close };

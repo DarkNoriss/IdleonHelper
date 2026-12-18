@@ -5,7 +5,7 @@ import type {
   QueueSnapshot,
   ScriptMap,
 } from "../../types/scripts";
-import { createGameRun, type GameRun } from "../game/index";
+import { createGameRun, type GameRun, isCancellation } from "../game/index";
 import type { ScriptDescriptor } from "../scripts/define-script";
 import { setState } from "../state-hub";
 import {
@@ -124,9 +124,7 @@ const tick = async (): Promise<void> => {
     logger.log(`queue: completed ${item.scriptName}`);
     finalizeItem(item, readyIndex, { cancelled: false, errorMessage: null });
   } catch (error) {
-    const isCancellation =
-      error instanceof Error && error.message === "Operation was cancelled";
-    if (isCancellation) {
+    if (isCancellation(error)) {
       logger.log(`queue: cancelled ${item.scriptName}`);
       finalizeItem(item, readyIndex, { cancelled: true, errorMessage: null });
     } else {
@@ -174,13 +172,11 @@ const executeRun = async (
         });
         endRun(ctxStore, "completed");
       } catch (err) {
-        const isCancellation =
-          err instanceof Error && err.message === "Operation was cancelled";
-        const message = errorMessage(err);
+        const cancelled = isCancellation(err);
         endRun(
           ctxStore,
-          isCancellation ? "cancelled" : "failed",
-          isCancellation ? undefined : message
+          cancelled ? "cancelled" : "failed",
+          cancelled ? undefined : errorMessage(err)
         );
         throw err;
       }

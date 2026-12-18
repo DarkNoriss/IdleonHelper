@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createCancellationToken } from "../utils/cancellation-token";
 import { createLiveConnection, type LiveConnectionDeps } from "./live-game";
+import { isCancellation } from "./protocol";
 
 type Wire = Record<string, unknown>;
 
@@ -161,13 +162,15 @@ describe("live Game: errors", () => {
       error: { code: "not-found-file", message: "Image file not found" },
     });
 
-    await expect(pending).rejects.toMatchObject({
+    const error = await pending.catch((e: unknown) => e);
+    expect(error).toMatchObject({
       code: "not-found-file",
       message: "Image file not found",
     });
+    expect(isCancellation(error)).toBe(false);
   });
 
-  test("a cancelled reply rejects the way the queue engine recognises", async () => {
+  test("a cancelled reply rejects as a cancellation, keeping the backend's message", async () => {
     const backend = fakeBackend();
     const { game } = backend.open("run-1");
 
@@ -176,10 +179,15 @@ describe("live Game: errors", () => {
     backend.push({
       id: backend.sent[0]!.id,
       ok: false,
-      error: { code: "cancelled", message: "cancelled" },
+      error: { code: "cancelled", message: "Operation was cancelled" },
     });
 
-    await expect(pending).rejects.toThrow("Operation was cancelled");
+    const error = await pending.catch((e: unknown) => e);
+    expect(error).toMatchObject({
+      code: "cancelled",
+      message: "Operation was cancelled",
+    });
+    expect(isCancellation(error)).toBe(true);
   });
 
   test("a request with no reply fails with timeout after its own deadline plus the grace", async () => {
@@ -212,9 +220,8 @@ describe("live Game: errors", () => {
 
     token.cancel();
 
-    await expect(game.click({ x: 1, y: 1 })).rejects.toThrow(
-      "Operation was cancelled"
-    );
+    const error = await game.click({ x: 1, y: 1 }).catch((e: unknown) => e);
+    expect(isCancellation(error)).toBe(true);
     expect(backend.sent).toEqual([]);
   });
 });
@@ -244,8 +251,37 @@ describe("live Game: cancel", () => {
       result: { sightings: { target: [sighting(3, 3)] }, debugPaths: null },
     });
 
-    await expect(dragging).rejects.toThrow("Operation was cancelled");
+    await expect(dragging).rejects.toMatchObject({ code: "cancelled" });
     expect(await looking).toEqual([sighting(3, 3)]);
+  });
+
+  test("a cancelled Run's requests fail as cancelled after the grace when the backend does not reply", async () => {
+    const backend = fakeBackend({ timing: { baseMs: 10_000, graceMs: 20 } });
+    const { game } = backend.open("run-1");
+
+    const started = Date.now();
+    const dragging = game.dragFor({ x: 0, y: 0 }, { x: 9, y: 9 }, 60_000);
+    await backend.flush();
+    backend.connection.adapter.cancel("run-1");
+
+    await expect(dragging).rejects.toMatchObject({ code: "cancelled" });
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  test("a late reply after the cancel grace is ignored", async () => {
+    const backend = fakeBackend({ timing: { baseMs: 10_000, graceMs: 10 } });
+    const { game } = backend.open("run-1");
+
+    const looking = game.look({ image: "a" });
+    await backend.flush();
+    backend.connection.adapter.cancel("run-1");
+    await expect(looking).rejects.toMatchObject({ code: "cancelled" });
+
+    backend.push({
+      id: backend.sent[0]!.id,
+      ok: true,
+      result: { sightings: { target: [] }, debugPaths: null },
+    });
   });
 });
 
@@ -290,6 +326,28 @@ describe("live Game: log events", () => {
         context: undefined,
       },
     ]);
+  });
+
+  test("a Run whose request timed out no longer tags log events with its context", async () => {
+    const { AsyncLocalStorage } = await import("node:async_hooks");
+    const store = new AsyncLocalStorage<string>();
+    const seen: (string | undefined)[] = [];
+    const backend = fakeBackend({
+      timing: { baseMs: 5, graceMs: 5 },
+      log: () => seen.push(store.getStore()),
+    });
+    const { game } = backend.open("run-1");
+
+    const pending = store.run("ctx-of-run-1", () => game.look({ image: "a" }));
+    await expect(pending).rejects.toMatchObject({ code: "timeout" });
+    backend.push({
+      event: "log",
+      runId: "run-1",
+      level: "log",
+      message: "late",
+    });
+
+    expect(seen).toEqual([undefined]);
   });
 
   test("debug frames the backend saved are logged to the Run", async () => {

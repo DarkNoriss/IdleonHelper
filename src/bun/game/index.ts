@@ -12,6 +12,7 @@ import {
 export type * from "./game";
 export { isTarget } from "./game";
 export * from "./game-defaults";
+export { GameError, isCancellation } from "./protocol";
 export type {
   GameAdapter,
   GameRun,
