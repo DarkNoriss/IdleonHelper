@@ -20,8 +20,9 @@ export const signIn = async (): Promise<SignInResult> => {
     logger.warn("authSignIn called while another flow is in progress");
     inflight.abort();
   }
-  inflight = new AbortController();
-  const signal = inflight.signal;
+  const controller = new AbortController();
+  inflight = controller;
+  const signal = controller.signal;
 
   try {
     const dc = await requestDeviceCode(GOOGLE_OAUTH_CLIENT_ID);
@@ -46,7 +47,10 @@ export const signIn = async (): Promise<SignInResult> => {
     logger.error("authSignIn failed", code, message);
     return { ok: false as const, code, message };
   } finally {
-    inflight = null;
+    // A newer signIn may have replaced this flow; leave its controller alone.
+    if (inflight === controller) {
+      inflight = null;
+    }
   }
 };
 
