@@ -77,7 +77,7 @@ export type AppRPC = {
     requests: {};
     messages: {
       stateChanged: StateChanged;
-      logsChanged: LogEntry[];
+      logAppended: LogEntry;
       authAwaitingConsent: AwaitingConsent;
     };
   }>;

@@ -33,13 +33,23 @@ const Logs = () => {
   const viewportRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    // Pushes that land before the backlog were logged before it was read, so
+    // the backlog already holds them; append only the ones after it.
+    let loaded = false;
     rpc.request
       .logsGet()
-      .then(setLogs)
+      .then((entries) => {
+        loaded = true;
+        setLogs(entries);
+      })
       .catch(() => {
-        // ignore
+        loaded = true;
       });
-    return onMessage("logsChanged", setLogs);
+    return onMessage("logAppended", (entry) => {
+      if (loaded) {
+        setLogs((prev) => [...prev, entry]);
+      }
+    });
   }, []);
 
   useEffect(() => {

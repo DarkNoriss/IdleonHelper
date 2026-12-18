@@ -10,9 +10,6 @@ export type { LogEntry, LogLevel } from "../../types/logs";
 
 const logs: LogEntry[] = [];
 
-// Callback to notify when logs change (set by main process after window is created)
-let notifyLogsChanged: ((logs: LogEntry[]) => void) | null = null;
-
 type EntryListener = (entry: LogEntry) => void;
 const entryListeners: EntryListener[] = [];
 
@@ -24,15 +21,6 @@ export const subscribeToEntries = (listener: EntryListener): (() => void) => {
       entryListeners.splice(index, 1);
     }
   };
-};
-
-/**
- * Set the callback function to notify when logs change
- */
-export const setLogsChangeNotifier = (
-  notifier: (logs: LogEntry[]) => void
-): void => {
-  notifyLogsChanged = notifier;
 };
 
 /**
@@ -87,11 +75,6 @@ const addLog = (level: LogLevel, ...args: unknown[]): void => {
   };
 
   logs.push(entry);
-
-  // Notify listeners about log changes
-  if (notifyLogsChanged) {
-    notifyLogsChanged(getLogs());
-  }
 
   for (const listener of entryListeners) {
     try {

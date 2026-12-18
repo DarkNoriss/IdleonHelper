@@ -10,7 +10,7 @@ import { createAppRpc } from "./rpc";
 import { allScripts } from "./scripts/index";
 import { registerAllScripts } from "./scripts/registry";
 import { setSolverLogger } from "./scripts/world3/construction/solver-logger";
-import { logger, setLogsChangeNotifier } from "./utils/index";
+import { logger, subscribeToEntries } from "./utils/index";
 
 const DEV_SERVER_URL = "http://localhost:5173";
 const BUILT_VIEW_URL = "views://mainview/index.html";
@@ -59,8 +59,9 @@ const createWindow = async (): Promise<void> => {
 
   setMainWindow(window, rpc);
 
-  setLogsChangeNotifier((logs) => {
-    rpc.send.logsChanged(logs);
+  // Push each new entry; the logs page fetches the backlog with logsGet.
+  subscribeToEntries((entry) => {
+    rpc.send.logAppended(entry);
   });
 
   window.webview.on("dom-ready", () => {
