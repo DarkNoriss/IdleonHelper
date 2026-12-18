@@ -8,7 +8,7 @@ import { recordGame } from "./record-game";
 /** What the Game is bound to: the Run's id and cancellation. */
 export type RunBinding = { runId: string; token: CancellationToken };
 
-/** Builds Games for one transport; each adapter (interim, live, replay) provides one. */
+/** Builds Games for one transport; each adapter (live, replay) provides one. */
 export type GameAdapter = {
   create: (run: RunBinding) => Game;
   /** Stops the backend work of one Run. */

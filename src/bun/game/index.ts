@@ -2,7 +2,6 @@
 // runs outside the Queue opens an ad-hoc Run with `createGameRun()`.
 
 import { liveGameAdapter } from "../backend/backend-client";
-import type { Game } from "./game";
 import {
   type GameRun,
   type GameRunOptions,
@@ -28,9 +27,3 @@ export const createGameRun = (
   run?: Partial<RunBinding>,
   options?: GameRunOptions
 ): GameRun => openGameRun(liveGameAdapter, run, options);
-
-/** A Game bound to an existing Run, for the `backendCommand` shim. */
-export const gameFor = (run: RunBinding): Game => liveGameAdapter.create(run);
-
-/** Stops the backend work of one Run. */
-export const cancelRun = (runId: string): void => liveGameAdapter.cancel(runId);

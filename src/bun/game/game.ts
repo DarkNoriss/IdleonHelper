@@ -1,6 +1,6 @@
 // The Game: everything a Script can do to the Game window (see CONTEXT.md and
-// ADR 0003). Every adapter (interim over `backendCommand`, live over stdio,
-// replay from a Recording) implements this one interface. A Game is bound to
+// ADR 0003). Every adapter (live over stdio, replay from a Recording)
+// implements this one interface. A Game is bound to
 // a Run, so no call takes a cancellation token.
 
 import type { HsvColor } from "../../types/hsv";

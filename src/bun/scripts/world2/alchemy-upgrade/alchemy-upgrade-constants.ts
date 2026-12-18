@@ -56,8 +56,7 @@ export const CAULDRON_ORDER: readonly CauldronKey[] = [
 // identical across cauldrons (e.g. EXP-style bubbles in kazam vs damage
 // bubbles in power), so each look is constrained to the owning column's
 // x-band to prevent cross-column false matches. Columns run the full window
-// height (the old "no bottom bound" offset, as the backendCommand shim
-// converted it).
+// height: the bottom edge sits far past any window edge.
 const FULL_HEIGHT = 100_000;
 const column = (left: number, right: number): Rect => ({
   x: left,
