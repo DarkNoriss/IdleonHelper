@@ -1,2 +1,6 @@
 [test]
 root = "src"
+
+# Run node-shebang bins (vite, electrobun) on Bun even when Node is on PATH (ADR 0001).
+[run]
+bun = true

@@ -1,14 +1,32 @@
-# electron-app
+# IdleonHelper
 
-An Electron application with React and TypeScript
+IdleonHelper is a automated helper for the game Idleon.
 
-## Project Setup
+It is an [Electrobun](https://electrobun.dev) app for Windows: a Bun main
+process (`src/bun`) and a React view bundled by Vite (`src/mainview`), talking
+over Electrobun's typed RPC, with a .NET backend (`backend/`) shipped inside the
+bundle.
 
-The JS toolchain is a pinned Bun canary, and nothing else: no Node or pnpm is
-needed. The pinned version is `packageManager` in `package.json` (see
-`docs/adr/0001-bun-canary-sole-js-toolchain.md`).
+## Two Bun versions
 
-### Install Bun
+- **The dev toolchain is a pinned Bun canary.** It installs, runs Vite and the
+  Electrobun CLI, tests, lints, formats and typechecks. No Node or pnpm is
+  needed; `bunfig.toml` makes `bun run` start `vite` and `electrobun` on Bun even
+  when Node is on `PATH`. The pin is `packageManager` in `package.json`, and
+  `bun run typecheck` fails at once if a different Bun is running.
+- **The app runs on Electrobun's own Bun** (1.4.4 at `electrobun` 2.0.8), and
+  Electrobun's CLI bundles `src/bun` with that same Bun. It moves only when the
+  `electrobun` pin moves.
+- **`bun-types` is pinned exactly to the runtime Bun** (`1.4.4`), so the
+  typecheck rejects Bun APIs the packaged app cannot run. Moving the
+  `electrobun` pin means moving `bun-types` with it.
+
+See [ADR 0001](docs/adr/0001-bun-canary-sole-js-toolchain.md) and
+[ADR 0002](docs/adr/0002-electrobun-replaces-electron.md).
+
+## Install
+
+Install the pinned Bun canary:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\install-bun.ps1
@@ -16,42 +34,58 @@ powershell -ExecutionPolicy Bypass -File .\scripts\install-bun.ps1
 
 The script downloads exactly the pinned build, checks its sha512 against the
 npm registry and puts `bun.exe` in `%LOCALAPPDATA%\bun-canary`. Add that folder
-to your `PATH` ahead of any other Bun. `bun run typecheck` fails at once, naming
-the pinned version, if a different Bun is running.
+to your `PATH` ahead of any other Bun.
 
-### Install
-
-```bash
-$ bun install
-```
-
-### Development
+Then install the dependencies:
 
 ```bash
-$ bun dev
+bun install
 ```
 
-### Check and test
+Its `postinstall` runs `electrobun prepare`, which generates Electrobun's devkit
+in `.hutch/devkit` (gitignored).
 
-Run both before opening a PR:
+## Development
+
+Build the backend once first (it needs the .NET SDK); see [Build](#build).
 
 ```bash
-# Typecheck (pin check, then bun check)
-$ bun run typecheck
+# Vite with HMR for the view, plus electrobun dev --watch for the Bun side
+bun dev
 
-# Unit tests (bun test; bun run test:watch to watch)
-$ bun test
+# The built view, no HMR
+bun run start
 ```
 
-### Build
+## Check
+
+All of these must be green before a PR opens:
 
 ```bash
-# Build backend only
-$ bun run build:backend
-
-# Build application (typecheck, then electron-vite build)
-$ bun run build
-
-# Package the Windows installer into dist/
-$ bun x electron-builder --win
+bun run typecheck     # pin check, then bun check
+bun run test          # bun test (bun run test:watch to watch)
+bun run build         # see Build
+bun run lint:check    # bun lint
+bun run format:check  # bun fmt --check
 ```
+
+## Build
+
+```bash
+# 1. The .NET backend into resources/backend (the bundle copies it in)
+bun run build:backend
+
+# 2. The gate build: typecheck, vite build, then an unpacked dev bundle in build/
+bun run build
+
+# 3. The stable installer: typecheck, vite build, electrobun build --env=stable
+bun run package
+```
+
+`bun run package` writes `artifacts/win-x64-IdleonHelper-Setup.zip` (a
+Setup.exe plus its payload). That zip is the only artefact; the `.tar.zst`,
+`update.json` and checksum files beside it are ignored. The app installs under
+`%LOCALAPPDATA%\com.idleon.helper\stable`.
+
+Packaging is **local only**: nothing is uploaded, tagged or released until a new
+update mechanism lands (ADR 0002).
