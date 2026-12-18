@@ -13,6 +13,7 @@ export const panicExit = (): PanicResult => {
   const cancelledItemIds = [
     ...(snapshot.runningItem ? [snapshot.runningItem.itemId] : []),
     ...snapshot.queue.filter((i) => i.status === "queued").map((i) => i.itemId),
+    ...queueEngine.cancelAdhoc(),
   ];
   queueEngine.pause();
   queueEngine.clear();

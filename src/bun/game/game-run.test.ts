@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Game } from "./game";
 import { type GameAdapter, openGameRun } from "./game-run";
+import { loadRecording } from "./recording";
 
 const recordingAdapter = () => {
   const created: string[] = [];
@@ -48,5 +52,32 @@ describe("openGameRun", () => {
     expect(one.token.isCancelled()).toBe(true);
     expect(two.token.isCancelled()).toBe(false);
     expect(cancelled).toEqual(["one"]);
+  });
+
+  test("a Run opened with recordTo writes a Recording there", async () => {
+    const { adapter } = recordingAdapter();
+    const folder = mkdtempSync(join(tmpdir(), "game-run-"));
+    try {
+      const run = openGameRun(adapter, {}, { recordTo: folder });
+
+      await run.game.key(27);
+      await run.saved();
+
+      expect(run.recording).toBe(folder);
+      expect((await loadRecording(folder)).steps).toEqual([
+        { looks: [], input: { op: "key", key: 27 } },
+      ]);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  test("a Run opened without recordTo records nothing", async () => {
+    const { adapter } = recordingAdapter();
+
+    const run = openGameRun(adapter);
+
+    expect(run.recording).toBeUndefined();
+    await run.saved();
   });
 });

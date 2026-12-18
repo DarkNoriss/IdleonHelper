@@ -68,6 +68,9 @@ const sighting = (x: number, y: number): Sighting => ({
   score: 0.97,
 });
 
+/** Stands in for the game-nav step that opens the Items screen. */
+const openItems = async () => true;
+
 const isPng = async (path: string): Promise<boolean> => {
   const bytes = new Uint8Array(await Bun.file(path).arrayBuffer());
   return PNG_SIGNATURE.every((byte, i) => bytes[i] === byte);
@@ -83,7 +86,6 @@ describe("record mode", () => {
     );
     const folder = tempFolder();
     const recorder = recordGame(backend.game, folder);
-    const openItems = async () => true;
 
     await useCandy({
       token: backend.token,

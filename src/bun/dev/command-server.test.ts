@@ -118,6 +118,55 @@ describe("startCommandServer", () => {
     expect(calls).toEqual([["candy", [3]]]);
   });
 
+  it("passes record and adhoc from POST /run and returns the Recording folder", async () => {
+    const calls: unknown[] = [];
+    const s = start({
+      run: (scriptId, args, options) => {
+        calls.push([scriptId, args, options]);
+        return {
+          itemId: "item-1",
+          transcriptPath: "/runs/item-1.jsonl",
+          recordingPath: "/recordings/candy/1",
+        };
+      },
+    });
+
+    const recorded = await fetch(
+      `http://127.0.0.1:${s.port}/run`,
+      authed(s, "POST", { scriptId: "candy", record: true, adhoc: true })
+    );
+    await fetch(
+      `http://127.0.0.1:${s.port}/run`,
+      authed(s, "POST", { scriptId: "candy", record: "D:/rec/candy" })
+    );
+    await fetch(
+      `http://127.0.0.1:${s.port}/run`,
+      authed(s, "POST", { scriptId: "candy" })
+    );
+
+    expect(await recorded.json()).toEqual({
+      itemId: "item-1",
+      transcriptPath: "/runs/item-1.jsonl",
+      recordingPath: "/recordings/candy/1",
+    });
+    expect(calls).toEqual([
+      ["candy", undefined, { record: true, adhoc: true }],
+      ["candy", undefined, { record: "D:/rec/candy", adhoc: false }],
+      ["candy", undefined, { record: false, adhoc: false }],
+    ]);
+  });
+
+  it("refuses a record that is neither a flag nor a folder", async () => {
+    const s = start();
+
+    const res = await fetch(
+      `http://127.0.0.1:${s.port}/run`,
+      authed(s, "POST", { scriptId: "candy", record: 1 })
+    );
+
+    expect(res.status).toBe(400);
+  });
+
   it("cancels an item on POST /cancel/:id", async () => {
     const cancelled: string[] = [];
     const s = start({

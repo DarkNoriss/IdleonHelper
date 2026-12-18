@@ -55,18 +55,19 @@ export const recordGame = (inner: Game, folder: string): Recorder => {
     ),
   });
 
+  const write = async (): Promise<void> => {
+    await mkdir(root, { recursive: true });
+    await writeFile(
+      join(root, RECORDING_MANIFEST),
+      `${JSON.stringify(recording(), null, 2)}\n`
+    );
+  };
+
+  /** Queues a manifest write behind the last, so writes never overlap. */
   const save = (): void => {
-    writes = writes
-      .then(async () => {
-        await mkdir(root, { recursive: true });
-        await writeFile(
-          join(root, RECORDING_MANIFEST),
-          `${JSON.stringify(recording(), null, 2)}\n`
-        );
-      })
-      .catch((error: unknown) => {
-        writeError = error;
-      });
+    writes = writes.then(write).catch((error: unknown) => {
+      writeError = error;
+    });
   };
 
   /** The next Frame's path, relative to the folder, and absolute. */
