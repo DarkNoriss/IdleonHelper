@@ -1,4 +1,4 @@
-import { backendCommand } from "../../../backend/index";
+import type { Game } from "../../../game/game";
 import { setState } from "../../../state-hub";
 import type { CancellationToken } from "../../../utils/cancellation-token";
 import { delay, logger } from "../../../utils/index";
@@ -11,10 +11,12 @@ const INITIAL_STATE = {
 
 export const runBossFarmerLoop = async ({
   token,
+  game,
   total,
   logPrefix,
 }: {
   token: CancellationToken;
+  game: Game;
   total: number;
   logPrefix: string;
 }): Promise<void> => {
@@ -35,10 +37,9 @@ export const runBossFarmerLoop = async ({
       token.throwIfCancelled();
 
       logger.log(`Iteration ${i + 1}/${total}: waiting for repeat image...`);
-      const result = await backendCommand.find(
-        "general/repeat",
-        { timeoutMs: 120_000, intervalMs: 225 },
-        token
+      const result = await game.waitFor(
+        { image: "general/repeat" },
+        { timeoutMs: 120_000, intervalMs: 225 }
       );
 
       if (result.length === 0) {
@@ -46,7 +47,7 @@ export const runBossFarmerLoop = async ({
         return;
       }
 
-      const matchPoint = result[0]!;
+      const matchPoint = result[0]!.point;
       logger.log("Found repeat image. Waiting 5s for loot...");
 
       token.throwIfCancelled();
@@ -55,7 +56,7 @@ export const runBossFarmerLoop = async ({
       if (i < total - 1) {
         logger.log(`Clicking to start fight ${i + 2}...`);
         token.throwIfCancelled();
-        await backendCommand.click(matchPoint, {}, token);
+        await game.click(matchPoint);
         await delay(500, token);
 
         const now = Date.now();
@@ -101,9 +102,10 @@ export const runBossFarmerLoop = async ({
 export default defineScript<[number]>({
   id: "general.bossFarmer.run",
   name: "Boss Farmer",
-  run: ({ token, args: [totalIterations] }) =>
+  run: ({ token, game, args: [totalIterations] }) =>
     runBossFarmerLoop({
       token,
+      game,
       total: totalIterations,
       logPrefix: "Boss Farmer",
     }),

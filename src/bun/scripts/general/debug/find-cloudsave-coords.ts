@@ -1,13 +1,21 @@
-import type { Point } from "../../../backend/backend-types";
-import { backendCommand } from "../../../backend/index";
+import type { HsvMatcher, Point, Sighting } from "../../../game/game";
 import { logger } from "../../../utils/index";
 import { defineScript } from "../../define-script";
 
-const HSV_WHITE_LOWER = { h: 0, s: 0, v: 1 };
-const HSV_WHITE_UPPER = { h: 192, s: 255, v: 255 };
+const WHITE: HsvMatcher = {
+  kind: "hsv",
+  lower: { h: 0, s: 0, v: 1 },
+  upper: { h: 192, s: 255, v: 255 },
+};
 
-const HSV_PLAY_LOWER = { h: 0, s: 0, v: 128 };
-const HSV_PLAY_UPPER = { h: 192, s: 255, v: 255 };
+const PLAY: HsvMatcher = {
+  kind: "hsv",
+  lower: { h: 0, s: 0, v: 128 },
+  upper: { h: 192, s: 255, v: 255 },
+};
+
+const pointsOf = (sightings: Sighting[]): Point[] =>
+  sightings.map((s) => s.point);
 
 const ROW_Y_TOLERANCE = 30;
 
@@ -31,35 +39,22 @@ const sortFeet = (points: Point[]): Point[] => {
 export default defineScript({
   id: "general.debug.findCloudsaveCoords",
   name: "Debug: Find Cloudsave Coords",
-  run: async ({ token }) => {
+  run: async ({ game }) => {
     logger.log("findCloudsaveCoords - start - run while on the main menu");
 
-    const whiteImages = {
-      page_back: "main-menu/page_back",
-      page_next: "main-menu/page_next",
-      player_feet: "main-menu/player_feet",
-    } as const;
+    const white = await game.waitFor({
+      page_back: { image: "main-menu/page_back", matcher: WHITE },
+      page_next: { image: "main-menu/page_next", matcher: WHITE },
+      player_feet: { image: "main-menu/player_feet", matcher: WHITE },
+    });
 
-    const whiteResults = await backendCommand.findHSVParallel(
-      whiteImages,
-      HSV_WHITE_LOWER,
-      HSV_WHITE_UPPER,
-      undefined,
-      token
+    const playPoints = pointsOf(
+      await game.waitFor({ image: "main-menu/play", matcher: PLAY })
     );
 
-    const playPoints = await backendCommand.findHSV(
-      "main-menu/play",
-      HSV_PLAY_LOWER,
-      HSV_PLAY_UPPER,
-      undefined,
-      token
-    );
-
-    const pageBack = whiteResults.page_back ?? [];
-    const pageNext = whiteResults.page_next ?? [];
-    const playerFeetRaw = whiteResults.player_feet ?? [];
-    const playerFeet = sortFeet(playerFeetRaw);
+    const pageBack = pointsOf(white.page_back);
+    const pageNext = pointsOf(white.page_next);
+    const playerFeet = sortFeet(pointsOf(white.player_feet));
 
     logger.log(
       `findCloudsaveCoords - page_back matches=${pageBack.length} ${JSON.stringify(pageBack)}`

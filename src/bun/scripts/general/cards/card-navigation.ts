@@ -1,6 +1,6 @@
-import { backendCommand } from "../../../backend/index";
+import type { Game, Point, Target } from "../../../game/game";
 import type { CancellationToken } from "../../../utils/cancellation-token";
-import { logger } from "../../../utils/index";
+import { logger } from "../../../utils/logger";
 import {
   CARD_CATEGORIES,
   CARD_CATEGORY_BOTTOM,
@@ -9,47 +9,48 @@ import {
 
 const MAX_SCROLL_ATTEMPTS = 20;
 
-const findCurrentCategory = async (
-  token: CancellationToken
-): Promise<number> => {
-  for (let i = 0; i < CARD_CATEGORIES.length; i++) {
-    const category = CARD_CATEGORIES[i]!;
-    const visible = await backendCommand.isVisible(
-      category.categoryImage,
-      undefined,
-      token
-    );
-    if (visible.length > 0) {
-      return i;
-    }
+const categoryTarget = (index: number): Target => ({
+  image: CARD_CATEGORIES[index]!.categoryImage,
+});
+
+/** Every category, keyed by its index, for one look at the whole list. */
+const ALL_CATEGORIES: Record<string, Target> = Object.fromEntries(
+  CARD_CATEGORIES.map((_, i) => [String(i), categoryTarget(i)])
+);
+
+// The earliest category in list order that is on screen.
+const findCurrentCategory = async (game: Game): Promise<number> => {
+  const seen = await game.look(ALL_CATEGORIES);
+  const index = CARD_CATEGORIES.findIndex(
+    (_, i) => (seen[String(i)]?.length ?? 0) > 0
+  );
+  if (index === -1) {
+    throw new Error("No card category visible on screen");
   }
-  throw new Error("No card category visible on screen");
+  return index;
 };
 
 // Find a category's position and drag it to the anchor point
 const dragCategory = async (
   index: number,
-  anchor: typeof CARD_CATEGORY_TOP,
-  token: CancellationToken
+  anchor: Point,
+  game: Game
 ): Promise<void> => {
   const category = CARD_CATEGORIES[index]!;
-  const found = await backendCommand.find(
-    category.categoryImage,
-    undefined,
-    token
-  );
+  const found = await game.waitFor(categoryTarget(index));
   if (found.length === 0) {
     throw new Error(`Category ${category.categoryName} not found on screen`);
   }
-  const point = { x: 410, y: found[0]!.y - 7 };
+  const point = { x: 410, y: found[0]!.point.y - 7 };
   logger.log(
     `Dragging ${category.categoryName} from (${point.x}, ${point.y}) to anchor`
   );
-  await backendCommand.drag(point, anchor, { instant: true }, token);
+  await game.drag(point, anchor, { instant: true });
 };
 
 export const navigateToCategory = async (
   categoryName: string,
+  game: Game,
   token: CancellationToken,
   knownIndex?: number
 ): Promise<number> => {
@@ -61,14 +62,14 @@ export const navigateToCategory = async (
   }
 
   const currentIndex =
-    knownIndex === undefined ? await findCurrentCategory(token) : knownIndex;
+    knownIndex === undefined ? await findCurrentCategory(game) : knownIndex;
   logger.log(
     `Current: ${CARD_CATEGORIES[currentIndex]!.categoryName} (${currentIndex}), target: ${categoryName} (${targetIndex})`
   );
 
   if (currentIndex === targetIndex) {
     if (knownIndex === undefined) {
-      await dragCategory(targetIndex, CARD_CATEGORY_TOP, token);
+      await dragCategory(targetIndex, CARD_CATEGORY_TOP, game);
     }
     return targetIndex;
   }
@@ -81,11 +82,11 @@ export const navigateToCategory = async (
     token.throwIfCancelled();
 
     // Drag current category out of the way to reveal the next one
-    if (scrollDown) {
-      await dragCategory(i, CARD_CATEGORY_TOP, token);
-    } else {
-      await dragCategory(i, CARD_CATEGORY_BOTTOM, token);
-    }
+    await dragCategory(
+      i,
+      scrollDown ? CARD_CATEGORY_TOP : CARD_CATEGORY_BOTTOM,
+      game
+    );
 
     // Wait for next category to appear
     const nextIndex = i + step;
@@ -93,11 +94,7 @@ export const navigateToCategory = async (
     let found = false;
 
     for (let attempt = 0; attempt < MAX_SCROLL_ATTEMPTS; attempt++) {
-      const visible = await backendCommand.isVisible(
-        nextCategory.categoryImage,
-        undefined,
-        token
-      );
+      const visible = await game.look(categoryTarget(nextIndex));
       if (visible.length > 0) {
         found = true;
         break;
@@ -112,6 +109,6 @@ export const navigateToCategory = async (
   }
 
   // Target is now visible, drag to top
-  await dragCategory(targetIndex, CARD_CATEGORY_TOP, token);
+  await dragCategory(targetIndex, CARD_CATEGORY_TOP, game);
   return targetIndex;
 };

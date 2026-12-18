@@ -1,7 +1,6 @@
 import { PRESET_CONFIGS } from "../../../../parsers/card-presets";
-import { getClickOptionsFromPreset } from "../../../backend/backend-config";
-import type { Point } from "../../../backend/backend-types";
-import { backendCommand } from "../../../backend/index";
+import type { Point } from "../../../game/game";
+import { getClickOptionsFromPreset } from "../../../game/game-defaults";
 import { logger } from "../../../utils/index";
 import { defineScript } from "../../define-script";
 import { codex } from "../../game-nav/codex";
@@ -94,12 +93,8 @@ export default defineScript<[number]>({
 
     // Step 2: Click the preset slot
     const presetImage = `ui/codex/cards/card_preset_${config.slot}`;
-    const clicked = await backendCommand.findAndClick(
-      presetImage,
-      undefined,
-      token
-    );
-    if (!clicked) {
+    const clicked = await game.clickWhenSeen({ image: presetImage });
+    if (clicked === null) {
       throw new Error(`Failed to find preset slot ${config.slot}`);
     }
     logger.log(`Clicked preset slot ${config.slot}`);
@@ -108,7 +103,7 @@ export default defineScript<[number]>({
     const fastClick = getClickOptionsFromPreset("2x");
     for (const cardSlot of CARD_SLOTS) {
       token.throwIfCancelled();
-      await backendCommand.click(cardSlot, fastClick, token);
+      await game.click(cardSlot, fastClick);
     }
     logger.log("Cleared all card slots");
 
@@ -125,44 +120,45 @@ export default defineScript<[number]>({
 
       currentCategoryIndex = await navigateToCategory(
         category.categoryName,
+        game,
         token,
         currentCategoryIndex
       );
 
-      const result = await backendCommand.findWithDebug(
-        card.cardImage,
-        undefined,
-        token
+      // The annotated Frame's path is logged to the Run.
+      const matches = await game.waitFor(
+        { image: card.cardImage },
+        { debug: true }
       );
 
-      if (result.matches.length === 0) {
+      if (matches.length === 0) {
         logger.log("  Not found on screen - skipping");
         continue;
       }
 
-      for (const match of result.matches) {
+      for (const match of matches) {
         logger.log(
-          `  match: (${match.point.x}, ${match.point.y}) similarity=${match.similarity.toFixed(4)}`
+          `  match: (${match.point.x}, ${match.point.y}) similarity=${match.score.toFixed(4)}`
         );
       }
 
       // Pick best match: if expectedX is set, prefer the closest by X
-      let bestPoint = result.matches[0]!.point;
-      if (card.expectedX !== undefined && result.matches.length > 1) {
-        bestPoint = result.matches.reduce((best, m) =>
+      let bestPoint = matches[0]!.point;
+      if (card.expectedX !== undefined && matches.length > 1) {
+        bestPoint = matches.reduce((best, m) =>
           Math.abs(m.point.x - card.expectedX!) <
           Math.abs(best.point.x - card.expectedX!)
             ? m
             : best
         ).point;
         logger.log(
-          `  ${result.matches.length} matches - picked (${bestPoint.x}, ${bestPoint.y}) by expectedX=${card.expectedX}`
+          `  ${matches.length} matches - picked (${bestPoint.x}, ${bestPoint.y}) by expectedX=${card.expectedX}`
         );
       }
 
       // Click twice to add card to preset
-      await backendCommand.click(bestPoint, undefined, token);
-      await backendCommand.click(bestPoint, undefined, token);
+      await game.click(bestPoint);
+      await game.click(bestPoint);
       logger.log(`  Equipped ${cardName}`);
     }
 
