@@ -4,7 +4,7 @@ import type { NavigationPage } from "@/app/page-ids";
 import { useMainState } from "@/hooks/use-main-state";
 import { cn } from "@/lib/utils";
 import { useNavigationStore } from "@/store/navigation";
-import { UpdateFooter } from "./update-footer";
+import { version } from "../../../../../package.json";
 
 // Map page → script id prefix(es) so the sidebar can show a pulsing dot on
 // the page whose script is currently running. A page can own multiple prefixes
@@ -155,7 +155,9 @@ export const AppSidebar = () => {
         })}
       </nav>
 
-      <UpdateFooter />
+      <div className="flex min-h-[18px] items-center border-t border-border-soft px-2.5 py-1.5 font-mono text-[9.5px] text-text-muted">
+        <span className="text-text-dim">v{version}</span>
+      </div>
     </aside>
   );
 };

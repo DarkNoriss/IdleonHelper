@@ -73,59 +73,6 @@ const api = {
       return ipcRenderer.invoke("app:isDev");
     },
   },
-  update: {
-    getVersion: () => {
-      return ipcRenderer.invoke("update:get-version");
-    },
-    checkForUpdates: () => {
-      return ipcRenderer.invoke("update:check");
-    },
-    downloadUpdate: () => {
-      return ipcRenderer.invoke("update:download");
-    },
-    installUpdate: () => {
-      return ipcRenderer.invoke("update:install");
-    },
-    getStatus: () => {
-      return ipcRenderer.invoke("update:get-status");
-    },
-    onStatusChange: (
-      callback: (status: {
-        version: string;
-        status: string;
-        error?: string;
-      }) => void
-    ) => {
-      const handler = (
-        _event: IpcRendererEvent,
-        status: { version: string; status: string; error?: string }
-      ) => {
-        callback(status);
-      };
-      ipcRenderer.on("update-status-changed", handler);
-      return () => {
-        ipcRenderer.off("update-status-changed", handler);
-      };
-    },
-    onDownloadProgress: (
-      callback: (progress: {
-        percent: number;
-        transferred: number;
-        total: number;
-      }) => void
-    ) => {
-      const handler = (
-        _event: IpcRendererEvent,
-        progress: { percent: number; transferred: number; total: number }
-      ) => {
-        callback(progress);
-      };
-      ipcRenderer.on("update-download-progress", handler);
-      return () => {
-        ipcRenderer.off("update-download-progress", handler);
-      };
-    },
-  },
   logs: {
     get: () => {
       return ipcRenderer.invoke("logs:get");

@@ -9,13 +9,7 @@ import {
 import { getMainWindow } from "./main-window";
 import { allScripts, weeklyBattleFetch } from "./scripts/index";
 import { setState } from "./state-hub";
-import {
-  checkForUpdates,
-  initializeUpdateService,
-  initTranscriptSink,
-  logger,
-  pruneOldTranscripts,
-} from "./utils/index";
+import { initTranscriptSink, logger, pruneOldTranscripts } from "./utils/index";
 
 export const initializeApp = (): void => {
   logger.log("Initializing application...");
@@ -33,8 +27,6 @@ export const initializeApp = (): void => {
     })
   );
 
-  initializeUpdateService();
-
   initializeBackend()
     .then(() => {
       logger.log("Application initialization completed successfully");
@@ -44,14 +36,6 @@ export const initializeApp = (): void => {
         `Application initialization failed: ${error instanceof Error ? error.message : String(error)}`
       );
     });
-
-  setImmediate(() => {
-    checkForUpdates().catch((error) => {
-      logger.error(
-        `Failed to check for updates on initialization: ${error instanceof Error ? error.message : String(error)}`
-      );
-    });
-  });
 
   setImmediate(() => {
     weeklyBattleFetch().catch((error) => {

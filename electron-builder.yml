@@ -6,7 +6,7 @@ files:
   - "!**/.vscode/*"
   - "!src/*"
   - "!electron.vite.config.{js,ts,mjs,cjs}"
-  - "!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}"
+  - "!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,CHANGELOG.md,README.md}"
   - "!{.env,.env.*,.npmrc,bun.lock,bunfig.toml}"
   - "!{tsconfig.json,tsconfig.node.json,tsconfig.web.json,tsconfig.test.json}"
 extraResources:
@@ -23,8 +23,3 @@ nsis:
   createDesktopShortcut: always
   oneClick: true
 npmRebuild: false
-publish:
-  provider: github
-  owner: DarkNoriss
-  repo: IdleonHelper
-  releaseType: release

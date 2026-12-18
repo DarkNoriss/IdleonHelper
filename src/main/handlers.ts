@@ -15,15 +15,7 @@ import {
 } from "./scripts/index";
 import { registerAllScripts } from "./scripts/registry";
 import { getState, registerStateHandlers, setState } from "./state-hub";
-import {
-  checkForUpdates,
-  downloadUpdate,
-  getCurrentVersion,
-  getLogs,
-  getUpdateStatus,
-  installUpdate,
-  logger,
-} from "./utils/index";
+import { getLogs, logger } from "./utils/index";
 
 export const setupHandlers = (): void => {
   logger.log("Setting up IPC handlers");
@@ -99,32 +91,6 @@ export const setupHandlers = (): void => {
       status: getConnectionStatus(),
       error: getLastError(),
     };
-  });
-
-  // Updates
-  ipcMain.handle("update:check", async () => {
-    logger.log("IPC: update:check");
-    await checkForUpdates();
-  });
-
-  ipcMain.handle("update:download", async () => {
-    logger.log("IPC: update:download");
-    await downloadUpdate();
-  });
-
-  ipcMain.handle("update:install", () => {
-    logger.log("IPC: update:install");
-    installUpdate();
-  });
-
-  ipcMain.handle("update:get-status", async () => {
-    logger.log("IPC: update:get-status");
-    return getUpdateStatus();
-  });
-
-  ipcMain.handle("update:get-version", () => {
-    logger.log("IPC: update:get-version");
-    return getCurrentVersion();
   });
 
   // Logs

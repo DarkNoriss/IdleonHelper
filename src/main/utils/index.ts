@@ -20,12 +20,3 @@ export {
   restrictFilePerms,
   transcriptPathFor,
 } from "./transcript-sink";
-export {
-  checkForUpdates,
-  downloadUpdate,
-  getCurrentVersion,
-  getUpdateStatus,
-  initializeUpdateService,
-  installUpdate,
-  type UpdateStatus,
-} from "./update-service";
