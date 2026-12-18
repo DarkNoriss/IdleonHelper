@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { errorMessage } from "../../shared/error-message";
 import type {
   EngineState,
@@ -234,7 +233,7 @@ export const queueEngine = {
         : undefined;
 
     const item: QueueItem = {
-      itemId: randomUUID(),
+      itemId: crypto.randomUUID(),
       scriptId,
       scriptName: meta.name,
       args,

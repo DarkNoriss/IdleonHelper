@@ -1,4 +1,3 @@
-import { parentPort } from "node:worker_threads";
 import type {
   SolverWorkerEvent,
   SolverWorkerMessage,
@@ -6,16 +5,15 @@ import type {
 import { solver } from "../scripts/world3/construction/construction-solver";
 import { setSolverLogger } from "../scripts/world3/construction/solver-logger";
 
-if (!parentPort) {
-  throw new Error(
-    "construction-solver.worker must be spawned via worker_threads"
-  );
+// Bun's worker global scope; bun-types does not declare it.
+declare var self: Worker;
+
+if (Bun.isMainThread) {
+  throw new Error("construction-solver.worker must be spawned as a Worker");
 }
 
-const port = parentPort;
-
 const post = (event: SolverWorkerEvent): void => {
-  port.postMessage(event);
+  self.postMessage(event);
 };
 
 setSolverLogger({
@@ -27,7 +25,7 @@ setSolverLogger({
 
 let cancelled = false;
 
-port.on("message", async (msg: SolverWorkerMessage) => {
+self.onmessage = async ({ data: msg }: MessageEvent<SolverWorkerMessage>) => {
   if (msg.type === "cancel") {
     cancelled = true;
     return;
@@ -45,4 +43,4 @@ port.on("message", async (msg: SolverWorkerMessage) => {
       post({ type: "error", message: e.message, stack: e.stack });
     }
   }
-});
+};

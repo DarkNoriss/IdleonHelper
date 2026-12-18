@@ -23,13 +23,7 @@ export {
   getDragOptionsFromPreset,
 } from "./backend-config";
 // Backend process exports
-export {
-  type BackendProcessInfo,
-  getBackendProcess,
-  isBackendRunning,
-  startBackend,
-  stopBackend,
-} from "./backend-process";
+export { startBackend, stopBackend } from "./backend-process";
 // Backend types exports
 export type {
   ClickRequest,

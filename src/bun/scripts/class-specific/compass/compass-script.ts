@@ -104,7 +104,7 @@ export default defineScript<[UpgraderStep[]]>({
       token
     );
 
-    const graph = loadGraph();
+    const graph = await loadGraph();
     let currentNode = startNode.id;
 
     for (let i = 0; i < steps.length; i++) {

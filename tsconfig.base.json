@@ -1,6 +1,4 @@
-/* Shared compiler options for the Bun and view projects. These are the
-   options @electron-toolkit/tsconfig used to provide, plus the strictness
-   flags both projects already added on top.
+/* Shared compiler options for the Bun and view projects.
 
    noImplicitReturns is off: the Electrobun SDK is shipped as .ts source in
    .hutch/devkit, so it is checked with these options, and skipLibCheck does

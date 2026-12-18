@@ -1,4 +1,3 @@
-import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { COMPASS_NODE_DEFS } from "@/shared/compass-config";
 import { backendCommand } from "../../../backend/index";
@@ -123,7 +122,7 @@ export default defineScript({
     // Written into the bundle's assets copy; copy it back to
     // resources/assets/compass/graph.json to keep it.
     const savePath = join(assetsDir(), "compass", "graph.json");
-    writeFileSync(savePath, JSON.stringify(graph, null, 2));
+    await Bun.write(savePath, JSON.stringify(graph, null, 2));
 
     logger.log(`Discover All: graph saved to ${savePath}`);
   },

@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { COMPASS_NODE_DEFS } from "@/shared/compass-config";
 import type { Point } from "../../../backend/backend-types";
@@ -35,12 +34,9 @@ export const dismissPanel = async (
   return false;
 };
 
-export const loadGraph = (): Record<string, string[]> => {
+export const loadGraph = async (): Promise<Record<string, string[]>> => {
   const graphPath = join(assetsDir(), "compass", "graph.json");
-  return JSON.parse(readFileSync(graphPath, "utf-8")) as Record<
-    string,
-    string[]
-  >;
+  return (await Bun.file(graphPath).json()) as Record<string, string[]>;
 };
 
 export const calibrateCompassCenter = async (

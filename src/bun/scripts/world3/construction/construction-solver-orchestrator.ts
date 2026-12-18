@@ -1,6 +1,5 @@
 import { AsyncResource } from "node:async_hooks";
 import path from "node:path";
-import { Worker } from "node:worker_threads";
 import type {
   ParsedConstructionData,
   SolverResult,
@@ -89,9 +88,9 @@ export const solve = async (
     // Bun does not carry AsyncLocalStorage context into Worker events, so the
     // handlers are bound to the caller's context: solver log lines keep their
     // run and script ids and still reach the run transcript.
-    worker.on(
+    worker.addEventListener(
       "message",
-      AsyncResource.bind((event: SolverWorkerEvent) => {
+      AsyncResource.bind(({ data: event }: MessageEvent<SolverWorkerEvent>) => {
         if (event.type === "progress") {
           setState("constructionSolver", { progress: event.progress });
           return;
@@ -110,16 +109,16 @@ export const solve = async (
       })
     );
 
-    worker.on(
+    worker.addEventListener(
       "error",
-      AsyncResource.bind((err: Error) => {
-        settleOnce("reject", err);
+      AsyncResource.bind((event: ErrorEvent) => {
+        settleOnce("reject", new Error(event.message));
       })
     );
 
-    worker.on(
-      "exit",
-      AsyncResource.bind((code: number) => {
+    worker.addEventListener(
+      "close",
+      AsyncResource.bind(({ code }: CloseEvent) => {
         if (!settled) {
           settleOnce(
             "reject",
