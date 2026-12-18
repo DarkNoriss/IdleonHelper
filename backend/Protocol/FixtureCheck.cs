@@ -1,0 +1,88 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace IdleonHelperBackend.Protocol;
+
+/// <summary>
+/// `--check-fixtures &lt;dir&gt;`: decodes every shared protocol fixture the way the
+/// backend would, and checks that what the backend writes serializes to the
+/// fixture exactly. The TypeScript side checks the same files under bun test.
+/// </summary>
+internal static class FixtureCheck
+{
+  private static readonly Dictionary<string, Type?> ResultTypes = new()
+  {
+    ["reply-look"] = typeof(LookResult),
+    ["reply-classify"] = typeof(ClassifyResult),
+    ["reply-click-when-seen"] = typeof(ClickWhenSeenResult),
+    ["reply-snapshot"] = typeof(SnapshotResult),
+    ["reply-done"] = null,
+  };
+
+  public static int Run(string dir)
+  {
+    var failures = 0;
+    var files = Directory.GetFiles(dir, "*.json").OrderBy(f => f).ToList();
+    if (files.Count == 0)
+    {
+      Console.Error.WriteLine($"No fixtures in {dir}");
+      return 1;
+    }
+
+    foreach (var file in files)
+    {
+      var name = Path.GetFileNameWithoutExtension(file);
+      var text = File.ReadAllText(file).Trim();
+      try
+      {
+        Check(name, text);
+        Console.WriteLine($"ok   {name}");
+      }
+      catch (Exception ex)
+      {
+        failures++;
+        Console.WriteLine($"FAIL {name}: {ex.Message}");
+      }
+    }
+
+    Console.WriteLine(failures == 0 ? $"{files.Count} fixtures ok" : $"{failures} fixture(s) failed");
+    return failures == 0 ? 0 : 1;
+  }
+
+  private static void Check(string name, string text)
+  {
+    if (name.StartsWith("request-") || name == "cancel")
+    {
+      var parsed = Parser.Parse(text, out _);
+      if (name == "cancel" && parsed is not CancelMessage) throw new Exception("not a cancel");
+      if (name != "cancel" && parsed is not RequestMessage) throw new Exception("not a request");
+      return;
+    }
+
+    var fixture = JsonNode.Parse(text)!;
+    string written;
+    if (name == "event-log")
+    {
+      written = Output.LogLine(
+        fixture["runId"]?.GetValue<string>(), fixture["level"]!.GetValue<string>(), fixture["message"]!.GetValue<string>());
+    }
+    else if (name == "reply-error")
+    {
+      var error = fixture["error"]!;
+      written = Output.ErrorLine(
+        fixture["id"]!.GetValue<string>(), error["code"]!.GetValue<string>(), error["message"]!.GetValue<string>());
+    }
+    else if (ResultTypes.TryGetValue(name, out var type))
+    {
+      var result = type == null ? null : fixture["result"].Deserialize(type, Wire.Json);
+      written = Output.OkLine(fixture["id"]!.GetValue<string>(), result);
+    }
+    else
+    {
+      throw new Exception("unknown fixture kind");
+    }
+
+    if (!JsonNode.DeepEquals(JsonNode.Parse(written), fixture))
+      throw new Exception($"backend writes {written}");
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "id": "req-1",
+  "ok": true,
+  "result": {
+    "sighting": { "point": { "x": 5, "y": 6 }, "score": 0.95 },
+    "debugPath": null
+  }
+}

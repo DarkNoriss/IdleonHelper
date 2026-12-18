@@ -4,13 +4,10 @@
 // Backend client exports
 export {
   type ConnectionStatus,
-  closeConnection,
   getConnectionStatus,
   getLastError,
   initializeBackend,
-  isConnected,
   onStatusChange,
-  sendCommand,
 } from "./backend-client";
 
 // Backend command exports
@@ -28,8 +25,6 @@ export { startBackend, stopBackend } from "./backend-process";
 export type {
   ClickRequest,
   ClickResponse,
-  CommandRequestMap,
-  CommandResponseMap,
   DragRepeatRequest,
   DragRepeatResponse,
   DragRequest,
@@ -45,8 +40,4 @@ export type {
   Rect,
   RegionResult,
   ScreenOffset,
-  WebSocketCommandMessage,
-  WebSocketCommandResponse,
-  WebSocketMessage,
-  WebSocketResponse,
 } from "./backend-types";

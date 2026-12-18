@@ -1,36 +1,53 @@
-import { errorMessage } from "../../shared/error-message";
+// The backend child process and its stdio (ADR 0003). Requests go in on
+// stdin and replies and events come out on stdout, one JSON message per
+// line; stderr carries crashes and native-library noise to the logger.
+// Closing stdin ends the backend.
+
 import { join } from "node:path";
-import type { Subprocess } from "bun";
-import { isDevBuild } from "../build-info";
+import type { FileSink, Subprocess } from "bun";
+import { errorMessage } from "../../shared/error-message";
 import { backendDir } from "../paths";
 import { logger } from "../utils/index";
 
-const BACKEND_PORT = isDevBuild() ? 5001 : 5000;
 const BACKEND_EXECUTABLE = "IdleonHelperBackend.exe";
 const STARTUP_CHECK_DELAY = 100;
 
-let backendProcess: Subprocess<"ignore", "pipe", "pipe"> | null = null;
+let backendProcess: Subprocess<"pipe", "pipe", "pipe"> | null = null;
 
 const isRunning = (): boolean =>
   backendProcess !== null && backendProcess.exitCode === null;
 
-// Forwards the backend's output to the logger, one line per entry.
-const pipeToLogger = async (
+/** Splits a byte stream into lines, carrying partial lines across chunks. */
+const forEachLine = async (
   stream: ReadableStream<Uint8Array>,
-  level: "log" | "error"
+  onLine: (line: string) => void
 ): Promise<void> => {
   const decoder = new TextDecoder();
+  let buffer = "";
   for await (const chunk of stream) {
-    const lines = decoder.decode(chunk, { stream: true }).trim().split("\n");
-    for (const line of lines) {
+    buffer += decoder.decode(chunk, { stream: true });
+    let newline = buffer.indexOf("\n");
+    while (newline !== -1) {
+      const line = buffer.slice(0, newline).replace(/\r$/, "");
+      buffer = buffer.slice(newline + 1);
       if (line) {
-        logger[level](`[Backend] ${line}`);
+        onLine(line);
       }
+      newline = buffer.indexOf("\n");
     }
+  }
+  if (buffer.trim()) {
+    onLine(buffer.trim());
   }
 };
 
-export const startBackend = async (): Promise<void> => {
+export type BackendHandlers = {
+  /** One protocol line the backend wrote to stdout. */
+  onLine: (line: string) => void;
+  onExit: (code: number | null) => void;
+};
+
+export const startBackend = async (handlers: BackendHandlers): Promise<void> => {
   if (isRunning()) {
     return;
   }
@@ -44,10 +61,10 @@ export const startBackend = async (): Promise<void> => {
   }
 
   logger.log(`Starting backend process: ${execPath}`);
-  let proc: Subprocess<"ignore", "pipe", "pipe">;
+  let proc: Subprocess<"pipe", "pipe", "pipe">;
   try {
-    proc = Bun.spawn([execPath, `--urls=http://127.0.0.1:${BACKEND_PORT}`], {
-      stdin: "ignore",
+    proc = Bun.spawn([execPath], {
+      stdin: "pipe",
       stdout: "pipe",
       stderr: "pipe",
       env: process.env,
@@ -57,6 +74,7 @@ export const startBackend = async (): Promise<void> => {
         if (backendProcess === exited) {
           backendProcess = null;
         }
+        handlers.onExit(code);
       },
     });
   } catch (error) {
@@ -66,15 +84,25 @@ export const startBackend = async (): Promise<void> => {
   }
 
   backendProcess = proc;
-  void pipeToLogger(proc.stdout, "log");
-  void pipeToLogger(proc.stderr, "error");
+  void forEachLine(proc.stdout, handlers.onLine);
+  void forEachLine(proc.stderr, (line) => logger.error(`[Backend] ${line}`));
 
   await Bun.sleep(STARTUP_CHECK_DELAY);
   if (proc.exitCode !== null) {
     logger.error("Backend process failed to start");
     throw new Error("Backend process failed to start");
   }
-  logger.log(`Backend process started successfully on port ${BACKEND_PORT}`);
+  logger.log("Backend process started");
+};
+
+/** Writes one protocol line to the backend's stdin. */
+export const writeToBackend = (line: string): void => {
+  if (!isRunning() || !backendProcess) {
+    throw new Error("Backend is not running");
+  }
+  const stdin: FileSink = backendProcess.stdin;
+  stdin.write(`${line}\n`);
+  stdin.flush();
 };
 
 // Synchronous: it runs in the before-quit handler, right before a hard exit.
@@ -85,6 +113,8 @@ export const stopBackend = (): void => {
 
   logger.log("Stopping backend process");
   try {
+    // A closed stdin ends the backend; the kill covers a hung one.
+    void backendProcess?.stdin.end();
     backendProcess?.kill();
     logger.log("Backend process stopped");
   } catch (error) {

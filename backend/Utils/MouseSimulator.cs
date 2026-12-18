@@ -18,16 +18,23 @@ public static class MouseSimulator
     ct.ThrowIfCancellationRequested();
 
     var hWnd = WindowCapture.GetWindowHandle();
+    var lParam = MakeLong(point.X, point.Y);
 
     for (var i = 0; i < times; i++)
     {
       ct.ThrowIfCancellationRequested();
 
-      var lParam = MakeLong(point.X, point.Y);
-
       PostMessage(hWnd, (uint)MouseMessages.WmLbuttondown, 1, lParam);
-      await Task.Delay(holdTime, ct);
-      PostMessage(hWnd, (uint)MouseMessages.WmLbuttonup, 0, lParam);
+      try
+      {
+        await Task.Delay(holdTime, ct);
+      }
+      finally
+      {
+        // Released even when cancelled mid-hold, so no button stays down.
+        PostMessage(hWnd, (uint)MouseMessages.WmLbuttonup, 0, lParam);
+      }
+
       await Task.Delay(interval, ct);
     }
   }
@@ -46,80 +53,53 @@ public static class MouseSimulator
     ct.ThrowIfCancellationRequested();
 
     var hwnd = WindowCapture.GetWindowHandle();
+    var current = start;
 
-    var startLParam = MakeLong(start.X, start.Y);
-    var endLParam = MakeLong(end.X, end.Y);
-    
-    PostMessage(hwnd, (uint)MouseMessages.WmLbuttondown, 1, startLParam);
-    await Task.Delay(holdTime, ct);
-
-    if (instant)
+    PostMessage(hwnd, (uint)MouseMessages.WmLbuttondown, 1, MakeLong(start.X, start.Y));
+    try
     {
-      if (ct.IsCancellationRequested)
-      {
-        PostMessage(hwnd, (uint)MouseMessages.WmLbuttonup, 0, startLParam);
-        return;
-      }
-
-      PostMessage(hwnd, (uint)MouseMessages.WmMousemove, 1, endLParam);
-
       await Task.Delay(holdTime, ct);
 
-      PostMessage(hwnd, (uint)MouseMessages.WmLbuttonup, 0, endLParam);
+      if (!instant)
+      {
+        var steps = Math.Max(5, (int)Math.Ceiling(Distance(start, end) / stepSize));
+        var control1 = GenerateControlPoint(start, end, 0.33);
+        var control2 = GenerateControlPoint(start, end, 0.67);
 
-      await Task.Delay(interval, ct);
-      return;
+        for (var i = 1; i <= steps; i++)
+        {
+          ct.ThrowIfCancellationRequested();
+
+          var next = CalculateBezierPoint((double)i / steps, start, control1, control2, end);
+          if (next == current)
+          {
+            continue;
+          }
+
+          PostMessage(hwnd, (uint)MouseMessages.WmMousemove, 1, MakeLong(next.X, next.Y));
+          current = next;
+          await Task.Delay(stepDelay, ct);
+        }
+      }
+
+      PostMessage(hwnd, (uint)MouseMessages.WmMousemove, 1, MakeLong(end.X, end.Y));
+      current = end;
+      await Task.Delay(holdTime, ct);
     }
-
-    var distance = Math.Sqrt(
-      Math.Pow(end.X - start.X, 2) +
-      Math.Pow(end.Y - start.Y, 2)
-    );
-
-    var steps = (int)Math.Ceiling(distance / stepSize);
-    steps = Math.Max(5, steps);
-
-    var control1 = GenerateControlPoint(start, end, 0.33);
-    var control2 = GenerateControlPoint(start, end, 0.67);
-
-    var lastPoint = start;
-    for (var i = 1; i <= steps; i++)
+    finally
     {
-      if (ct.IsCancellationRequested)
-      {
-        PostMessage(hwnd, (uint)MouseMessages.WmLbuttonup, 0, MakeLong(lastPoint.X, lastPoint.Y));
-        return;
-      }
-
-      var t = (double)i / steps;
-      var currentPoint = CalculateBezierPoint(t, start, control1, control2, end);
-
-      if (currentPoint.X == lastPoint.X && currentPoint.Y == lastPoint.Y)
-      {
-        continue;
-      }
-
-      var currentLParam = MakeLong(currentPoint.X, currentPoint.Y);
-      PostMessage(hwnd, (uint)MouseMessages.WmMousemove, 1, currentLParam);
-
-      lastPoint = currentPoint;
-
-      await Task.Delay(stepDelay, ct);
+      // Released where the cursor is, also when cancelled mid-drag.
+      PostMessage(hwnd, (uint)MouseMessages.WmLbuttonup, 0, MakeLong(current.X, current.Y));
     }
-
-    PostMessage(hwnd, (uint)MouseMessages.WmMousemove, 1, endLParam);
-
-    await Task.Delay(holdTime, ct);
-
-    PostMessage(hwnd, (uint)MouseMessages.WmLbuttonup, 0, endLParam);
 
     await Task.Delay(interval, ct);
   }
 
-  public static async Task DragRepeat(
+  /// <summary>Drags back and forth between two points until the duration passes.</summary>
+  public static async Task DragFor(
     Point start,
     Point end,
-    int durationSeconds,
+    int durationMs,
     CancellationToken ct,
     int stepSize,
     int stepDelay,
@@ -128,75 +108,49 @@ public static class MouseSimulator
   {
     ct.ThrowIfCancellationRequested();
 
-    var hwnd = WindowCapture.GetWindowHandle();
-
-    var startLParam = MakeLong(start.X, start.Y);
-    PostMessage(hwnd, (uint)MouseMessages.WmLbuttondown, 1, startLParam);
-    await Task.Delay(holdTime, ct);
-
-    var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-    var durationMs = durationSeconds * 1000;
-
-    var goingToEnd = true;
-
-    while (stopwatch.ElapsedMilliseconds < durationMs)
+    if (durationMs <= 0)
     {
-      if (ct.IsCancellationRequested)
-      {
-        PostMessage(hwnd, (uint)MouseMessages.WmLbuttonup, 0, MakeLong(start.X, start.Y));
-        return;
-      }
-
-      var from = goingToEnd ? start : end;
-      var to = goingToEnd ? end : start;
-
-      var distance = Math.Sqrt(
-        Math.Pow(to.X - from.X, 2) +
-        Math.Pow(to.Y - from.Y, 2)
-      );
-
-      var steps = (int)Math.Ceiling(distance / stepSize);
-      steps = Math.Max(5, steps);
-
-      var control1 = GenerateControlPoint(from, to, 0.33);
-      var control2 = GenerateControlPoint(from, to, 0.67);
-
-      for (var i = 1; i <= steps; i++)
-      {
-        if (stopwatch.ElapsedMilliseconds >= durationMs)
-        {
-          break;
-        }
-
-        if (ct.IsCancellationRequested)
-        {
-          PostMessage(hwnd, (uint)MouseMessages.WmLbuttonup, 0, MakeLong(from.X, from.Y));
-          return;
-        }
-
-        var t = (double)i / steps;
-        var currentPoint = CalculateBezierPoint(t, from, control1, control2, to);
-
-        var currentLParam = MakeLong(currentPoint.X, currentPoint.Y);
-        PostMessage(hwnd, (uint)MouseMessages.WmMousemove, 1, currentLParam);
-
-        await Task.Delay(stepDelay, ct);
-      }
-
-      if (stopwatch.ElapsedMilliseconds >= durationMs)
-      {
-        break;
-      }
-
-      goingToEnd = !goingToEnd;
+      throw new ArgumentException("durationMs must be greater than 0");
     }
 
-    var currentPos = goingToEnd ? start : end;
-    var endLParam = MakeLong(currentPos.X, currentPos.Y);
-    PostMessage(hwnd, (uint)MouseMessages.WmLbuttonup, 0, endLParam);
+    var hwnd = WindowCapture.GetWindowHandle();
+    var current = start;
+    var stopwatch = System.Diagnostics.Stopwatch.StartNew();
 
-    stopwatch.Stop();
+    PostMessage(hwnd, (uint)MouseMessages.WmLbuttondown, 1, MakeLong(start.X, start.Y));
+    try
+    {
+      await Task.Delay(holdTime, ct);
+
+      var goingToEnd = true;
+      while (stopwatch.ElapsedMilliseconds < durationMs)
+      {
+        var from = goingToEnd ? start : end;
+        var to = goingToEnd ? end : start;
+        var steps = Math.Max(5, (int)Math.Ceiling(Distance(from, to) / stepSize));
+        var control1 = GenerateControlPoint(from, to, 0.33);
+        var control2 = GenerateControlPoint(from, to, 0.67);
+
+        for (var i = 1; i <= steps && stopwatch.ElapsedMilliseconds < durationMs; i++)
+        {
+          ct.ThrowIfCancellationRequested();
+
+          current = CalculateBezierPoint((double)i / steps, from, control1, control2, to);
+          PostMessage(hwnd, (uint)MouseMessages.WmMousemove, 1, MakeLong(current.X, current.Y));
+          await Task.Delay(stepDelay, ct);
+        }
+
+        goingToEnd = !goingToEnd;
+      }
+    }
+    finally
+    {
+      PostMessage(hwnd, (uint)MouseMessages.WmLbuttonup, 0, MakeLong(current.X, current.Y));
+    }
   }
+
+  private static double Distance(Point a, Point b) =>
+    Math.Sqrt(Math.Pow(b.X - a.X, 2) + Math.Pow(b.Y - a.Y, 2));
 
   private static Point GenerateControlPoint(Point start, Point end, double position)
   {

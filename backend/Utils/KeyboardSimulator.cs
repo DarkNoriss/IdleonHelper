@@ -13,8 +13,15 @@ public static class KeyboardSimulator
     var hWnd = WindowCapture.GetWindowHandle();
 
     PostMessage(hWnd, WmKeydown, (IntPtr)virtualKeyCode, IntPtr.Zero);
-    await Task.Delay(holdTime, ct);
-    PostMessage(hWnd, WmKeyup, (IntPtr)virtualKeyCode, IntPtr.Zero);
+    try
+    {
+      await Task.Delay(holdTime, ct);
+    }
+    finally
+    {
+      // Released even when cancelled mid-hold.
+      PostMessage(hWnd, WmKeyup, (IntPtr)virtualKeyCode, IntPtr.Zero);
+    }
   }
 
   private const uint WmKeydown = 0x0100;

@@ -67,7 +67,7 @@ public class WindowCapture : IDisposable
         _cachedWindowHandle = FindWindow(null, WindowName);
 
         return _cachedWindowHandle == IntPtr.Zero
-            ? throw new InvalidOperationException($"Window '{WindowName}' not found")
+            ? throw new GameWindowNotFoundException($"Window '{WindowName}' not found")
             : _cachedWindowHandle;
     }
 
@@ -495,3 +495,6 @@ public class WindowCapture : IDisposable
 
     #endregion
 }
+
+/// <summary>The Game window is not open.</summary>
+public class GameWindowNotFoundException(string message) : InvalidOperationException(message);

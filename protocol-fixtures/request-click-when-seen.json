@@ -1,0 +1,16 @@
+{
+  "id": "req-1",
+  "runId": "run-1",
+  "op": "clickWhenSeen",
+  "deadlineMs": 15160,
+  "target": {
+    "image": "C:/assets/ui/ok.png",
+    "matcher": { "kind": "gray" },
+    "region": null,
+    "threshold": 0.925
+  },
+  "timeoutMs": 5000,
+  "intervalMs": 50,
+  "debug": false,
+  "click": { "times": 1, "interval": 80, "holdTime": 80 }
+}

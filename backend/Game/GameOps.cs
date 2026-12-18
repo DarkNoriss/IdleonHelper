@@ -1,0 +1,216 @@
+using System.Diagnostics;
+using System.Runtime.Versioning;
+using IdleonHelperBackend.Protocol;
+using IdleonHelperBackend.Utils;
+using OpenCvSharp;
+using Point = System.Drawing.Point;
+
+namespace IdleonHelperBackend.Game;
+
+/// <summary>
+/// The Game's operations on the Game window. Looks take one Frame and match
+/// every Target on it; waits poll here, never in the caller. Input steps run
+/// one at a time through the input lane, in the order they arrive.
+/// </summary>
+[SupportedOSPlatform("windows10.0.19041.0")]
+internal static class GameOps
+{
+  private static readonly SemaphoreSlim InputLane = new(1, 1);
+
+  /// <summary>Window capture shares one capture session, so Frames are taken one at a time.</summary>
+  private static readonly SemaphoreSlim CaptureGate = new(1, 1);
+
+  public static Task<object?> Run(string op, object args, CancellationToken ct) => (op, args) switch
+  {
+    ("look", LookArgs a) => Box(Look(a.Targets, a.Debug, ct)),
+    ("waitFor", WaitForArgs a) => Box(WaitFor(a.Targets, a.TimeoutMs, a.IntervalMs, a.Debug, ct)),
+    ("classify", ClassifyArgs a) => Box(Classify(a, ct)),
+    ("clickWhenSeen", ClickWhenSeenArgs a) => Box(ClickWhenSeen(a, ct)),
+    ("snapshot", SnapshotArgs a) => Box(Snapshot(a, ct)),
+    ("click", ClickArgs a) => Input(c => MouseSimulator.Click(P(a.Point), c, a.Times, a.Interval, a.HoldTime), ct),
+    ("clickAll", ClickAllArgs a) => Input(async c =>
+    {
+      foreach (var point in a.Points)
+        await MouseSimulator.Click(P(point), c, 1, a.Interval, a.HoldTime);
+    }, ct),
+    ("drag", DragArgs a) => Input(c => MouseSimulator.Drag(P(a.Start), P(a.End), c, a.Interval, a.StepSize, a.StepDelay, a.HoldTime, a.Instant), ct),
+    ("dragFor", DragForArgs a) => Input(c => MouseSimulator.DragFor(P(a.Start), P(a.End), a.DurationMs, c, a.StepSize, a.StepDelay, a.HoldTime), ct),
+    ("scroll", ScrollArgs a) => Input(c => MouseSimulator.Scroll(P(a.Point), a.Delta, a.Times, c, a.Interval), ct),
+    ("key", KeyArgs a) => Input(c => KeyboardSimulator.KeyPress(a.Key, c, a.HoldTime), ct),
+    _ => throw new ProtocolException(ErrorCodes.BadRequest, $"Unknown op: {op}"),
+  };
+
+  private static async Task<object?> Box<T>(Task<T> task) => await task;
+
+  private static Point P(PointDto p) => new(p.X, p.Y);
+
+  private static async Task<object?> Input(Func<CancellationToken, Task> step, CancellationToken ct)
+  {
+    await InputLane.WaitAsync(ct);
+    try
+    {
+      await step(ct);
+      return null;
+    }
+    finally
+    {
+      InputLane.Release();
+    }
+  }
+
+  private static async Task<Mat> CaptureFrame(CancellationToken ct)
+  {
+    await CaptureGate.WaitAsync(ct);
+    try
+    {
+      return WindowCapture.CaptureScreenShotColor(ct);
+    }
+    finally
+    {
+      CaptureGate.Release();
+    }
+  }
+
+  private static async Task<LookResult> Look(
+    Dictionary<string, TargetDto> targets, bool debug, CancellationToken ct)
+  {
+    foreach (var target in targets.Values) Validate(target);
+    using var frame = await CaptureFrame(ct);
+    return Match(frame, targets, debug, ct);
+  }
+
+  private static async Task<LookResult> WaitFor(
+    Dictionary<string, TargetDto> targets, int timeoutMs, int intervalMs, bool debug, CancellationToken ct)
+  {
+    foreach (var target in targets.Values) Validate(target);
+    var stopwatch = Stopwatch.StartNew();
+    while (true)
+    {
+      ct.ThrowIfCancellationRequested();
+      var last = stopwatch.ElapsedMilliseconds + intervalMs >= timeoutMs;
+      using var frame = await CaptureFrame(ct);
+      var result = Match(frame, targets, false, ct);
+      var seen = result.Sightings.Values.Any(s => s.Count > 0);
+      // Debug Frames are saved for the final look only, seen or not.
+      if (seen || last) return debug ? Match(frame, targets, true, ct) : result;
+      await Task.Delay(Math.Max(intervalMs, 1), ct);
+    }
+  }
+
+  private static async Task<ClickWhenSeenResult> ClickWhenSeen(ClickWhenSeenArgs a, CancellationToken ct)
+  {
+    var targets = new Dictionary<string, TargetDto> { ["target"] = a.Target };
+    var result = await WaitFor(targets, a.TimeoutMs, a.IntervalMs, a.Debug, ct);
+    var debugPath = result.DebugPaths?.GetValueOrDefault("target");
+    var first = result.Sightings["target"].FirstOrDefault();
+    if (first == null) return new ClickWhenSeenResult(null, debugPath);
+
+    await Input(c => MouseSimulator.Click(P(first.Point), c, a.Click.Times, a.Click.Interval, a.Click.HoldTime), ct);
+    return new ClickWhenSeenResult(first, debugPath);
+  }
+
+  private static async Task<ClassifyResult> Classify(ClassifyArgs a, CancellationToken ct)
+  {
+    var (lower, upper) = HsvBounds(a.Matcher);
+    using var frame = await CaptureFrame(ct);
+    var results = ImageProcessing.ReadRegions(
+      frame,
+      a.Regions.Select(r => new ImageProcessing.RegionRect(r.X, r.Y, r.Width, r.Height)).ToList(),
+      lower,
+      upper,
+      a.Templates,
+      a.Threshold,
+      a.Debug,
+      ct);
+    return new ClassifyResult(results
+      .Select(r => new ClassificationDto(r.MatchedTemplate, r.Similarity, r.NonZeroPixels, r.DebugImagePath))
+      .ToList());
+  }
+
+  private static async Task<SnapshotResult> Snapshot(SnapshotArgs a, CancellationToken ct)
+  {
+    using var frame = await CaptureFrame(ct);
+    using var image = Filter(frame, a.Matcher);
+    var dir = Path.Combine(AppContext.BaseDirectory, "screenshots");
+    Directory.CreateDirectory(dir);
+    var kind = a.Matcher?.Kind ?? "color";
+    var path = Path.Combine(dir, $"{kind}-{DateTime.UtcNow:yyyyMMdd-HHmmssfff}.png");
+    Cv2.ImWrite(path, image);
+    return new SnapshotResult(path);
+  }
+
+  /// <summary>The Frame as a matcher sees it: gray, or an HSV mask; null keeps colour.</summary>
+  private static Mat Filter(Mat frame, MatcherDto? matcher)
+  {
+    if (matcher == null) return frame.Clone();
+    if (matcher.Kind == "gray") return frame.CvtColor(ColorConversionCodes.BGR2GRAY);
+    var (lower, upper) = HsvBounds(matcher);
+    return ImageProcessing.BuildHsvMask(frame, lower, upper);
+  }
+
+  private static (ImageProcessing.HsvColor lower, ImageProcessing.HsvColor upper) HsvBounds(MatcherDto matcher)
+  {
+    if (matcher.Kind != "hsv" || matcher.Lower == null || matcher.Upper == null)
+      throw new ProtocolException(ErrorCodes.BadRequest, "An hsv matcher needs lower and upper bounds");
+    return (
+      new ImageProcessing.HsvColor(matcher.Lower.H, matcher.Lower.S, matcher.Lower.V),
+      new ImageProcessing.HsvColor(matcher.Upper.H, matcher.Upper.S, matcher.Upper.V));
+  }
+
+  private static void Validate(TargetDto target)
+  {
+    if (string.IsNullOrWhiteSpace(target.Image))
+      throw new ProtocolException(ErrorCodes.BadRequest, "A Target needs an image");
+    if (target.Threshold is < 0.0 or > 1.0)
+      throw new ProtocolException(ErrorCodes.BadRequest, "threshold must be between 0 and 1");
+    if (target.Matcher.Kind is not ("gray" or "hsv"))
+      throw new ProtocolException(ErrorCodes.BadRequest, $"Unknown matcher: {target.Matcher.Kind}");
+    if (target.Matcher.Kind == "hsv") HsvBounds(target.Matcher);
+    if (!File.Exists(target.Image))
+      throw new FileNotFoundException($"Image file not found: {target.Image}", target.Image);
+  }
+
+  /// <summary>Matches every Target on one Frame; each filter is built once.</summary>
+  private static LookResult Match(Mat frame, Dictionary<string, TargetDto> targets, bool debug, CancellationToken ct)
+  {
+    var filtered = new Dictionary<string, Mat>();
+    var sightings = new Dictionary<string, List<SightingDto>>();
+    var debugPaths = debug ? new Dictionary<string, string>() : null;
+    try
+    {
+      foreach (var (name, target) in targets)
+      {
+        ct.ThrowIfCancellationRequested();
+        var key = target.Matcher.Kind == "gray"
+          ? "gray"
+          : $"hsv:{target.Matcher.Lower}:{target.Matcher.Upper}";
+        if (!filtered.TryGetValue(key, out var view))
+        {
+          view = Filter(frame, target.Matcher);
+          filtered[key] = view;
+        }
+
+        using var template = ImageProcessing.LoadImage(target.Image);
+        var region = target.Region == null
+          ? null
+          : new ImageProcessing.RegionRect(target.Region.X, target.Region.Y, target.Region.Width, target.Region.Height);
+        var (matches, best) = ImageProcessing.MatchInRegion(view, template, region, target.Threshold, ct);
+        sightings[name] = matches
+          .Select(m => new SightingDto(new PointDto(m.Point.X, m.Point.Y), m.Similarity))
+          .ToList();
+
+        if (debugPaths != null)
+        {
+          Log.Info($"look {name}: {matches.Count} sighting(s), best score {best:F4}, threshold {target.Threshold:F4}");
+          debugPaths[name] = ImageProcessing.SaveAnnotated(frame, template.Size(), matches, region, name);
+        }
+      }
+    }
+    finally
+    {
+      foreach (var view in filtered.Values) view.Dispose();
+    }
+
+    return new LookResult(sightings, debugPaths);
+  }
+}
