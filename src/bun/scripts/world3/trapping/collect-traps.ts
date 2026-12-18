@@ -1,6 +1,6 @@
-import { backendCommand } from "../../../backend/index";
 import { setState } from "../../../state-hub";
-import { delay, logger } from "../../../utils/index";
+import { delay } from "../../../utils/cancellation-token";
+import { logger } from "../../../utils/logger";
 import { defineScript } from "../../define-script";
 import { navigation } from "../../game-nav/index";
 import { pressKey } from "../../keys";
@@ -57,23 +57,19 @@ export default defineScript<[string]>({
       await delay(500, token);
 
       logger.log("Looking for Collect All button...");
-      const collected = await backendCommand.findAndClick(
-        "trapping/trapping_collect_all",
-        undefined,
-        token
-      );
+      const collected = await game.clickWhenSeen({
+        image: "trapping/trapping_collect_all",
+      });
 
-      if (collected) {
+      if (collected !== null) {
         await delay(500, token);
         logger.log("Closing with Escape...");
         await pressKey("ESCAPE", game);
         await delay(300, token);
       } else {
-        const isOff = await backendCommand.isVisible(
-          "trapping/trapping_collect_all_off",
-          undefined,
-          token
-        );
+        const isOff = await game.look({
+          image: "trapping/trapping_collect_all_off",
+        });
         if (isOff.length > 0) {
           logger.log("Collecting not available yet!");
           await pressKey("ESCAPE", game);

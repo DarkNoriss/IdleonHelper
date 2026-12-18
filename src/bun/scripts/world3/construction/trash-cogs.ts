@@ -1,8 +1,5 @@
-import {
-  backendCommand,
-  getClickOptionsFromPreset,
-} from "../../../backend/index";
-import { logger } from "../../../utils/index";
+import { getClickOptionsFromPreset } from "../../../game/game-defaults";
+import { logger } from "../../../utils/logger";
 import { defineScript } from "../../define-script";
 import { navigation } from "../../game-nav/index";
 import {
@@ -48,20 +45,14 @@ export default defineScript({
 
           const presetOptions = getClickOptionsFromPreset("4x");
 
-          await backendCommand.click(
-            { x, y },
-            { times: 1, ...presetOptions },
-            token
-          );
+          await game.click({ x, y }, { times: 1, ...presetOptions });
         }
       }
 
       // Check if we can go to the next page
-      const nextPageAvailable = await backendCommand.isVisible(
-        "ui/codex/quik-ref/construction/cogs-page-next",
-        undefined,
-        token
-      );
+      const nextPageAvailable = await game.look({
+        image: "ui/codex/quik-ref/construction/cogs-page-next",
+      });
 
       if (nextPageAvailable.length > 0) {
         currentPage++;
