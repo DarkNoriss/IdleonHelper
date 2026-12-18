@@ -5,8 +5,8 @@ import { cloudsave } from "./cloudsave";
 export default defineScript({
   id: "general.cloudsave.run",
   name: "Cloudsave",
-  run: async ({ token }) => {
-    const ok = await cloudsave(token);
+  run: async ({ token, game }) => {
+    const ok = await cloudsave(token, game);
     if (!ok) {
       throw new Error("cloudsave flow failed");
     }

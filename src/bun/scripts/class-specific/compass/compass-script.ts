@@ -85,11 +85,11 @@ const resolveStep = (step: UpgraderStep): ResolvedUpgrade | null => {
 export default defineScript<[UpgraderStep[]]>({
   id: "classSpecific.compass.run",
   name: "Compass",
-  run: async ({ token, args: [steps] }) => {
+  run: async ({ token, game, args: [steps] }) => {
     logger.log(`Compass: processing ${steps.length} upgrades`);
 
     // Setup
-    await openCompass(token);
+    await openCompass(game);
     await scrollInAtCenter(token, COMPASS_CENTER);
 
     await dismissPanel(token);

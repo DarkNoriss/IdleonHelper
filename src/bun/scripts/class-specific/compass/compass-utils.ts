@@ -5,6 +5,7 @@ import {
   backendCommand,
   getDragOptionsFromPreset,
 } from "../../../backend/index";
+import type { Game } from "../../../game/game";
 import { assetsDir } from "../../../paths";
 import type { CancellationToken } from "../../../utils/cancellation-token";
 import { delay, logger } from "../../../utils/index";
@@ -69,10 +70,10 @@ export const calibrateCompassCenter = async (
   return center;
 };
 
-export const openCompass = async (token: CancellationToken): Promise<void> => {
+export const openCompass = async (game: Game): Promise<void> => {
   const clicked = await navigation.findAttackSkill(
     "ui/attacks/attack_compass",
-    token,
+    game,
     "Compass"
   );
   if (!clicked) {

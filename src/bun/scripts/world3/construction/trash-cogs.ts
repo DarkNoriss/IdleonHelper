@@ -15,22 +15,22 @@ import {
 export default defineScript({
   id: "world3.construction.trashCogs",
   name: "Trash Cogs",
-  run: async ({ token }) => {
+  run: async ({ token, game }) => {
     logger.log("Navigating to cogs tab...");
-    const navigationSuccess = await navigation.construction.toCogsTab(token);
+    const navigationSuccess = await navigation.construction.toCogsTab(game);
     if (!navigationSuccess) {
       logger.log("Failed to navigate to cogs tab, stopping script");
       return;
     }
 
     logger.log("Ensuring cog shelf is off...");
-    await navigation.construction.ensureCogShelfOff(token);
+    await navigation.construction.ensureCogShelfOff(game);
 
     logger.log("Ensuring first page...");
-    await navigation.construction.ensureFirstPage(token);
+    await navigation.construction.ensureFirstPage(game);
 
     logger.log("Ensuring trash is open...");
-    await navigation.construction.ensureTrashOn(token);
+    await navigation.construction.ensureTrashOn(game);
 
     let currentPage = 1;
     let hasNextPage = true;
@@ -66,7 +66,7 @@ export default defineScript({
       if (nextPageAvailable.length > 0) {
         currentPage++;
         logger.log(`Navigating to page ${currentPage}...`);
-        await navigation.construction.navigateToPage(currentPage, token);
+        await navigation.construction.navigateToPage(currentPage, game, token);
       } else {
         hasNextPage = false;
         logger.log("Reached last page");
@@ -74,7 +74,7 @@ export default defineScript({
     }
 
     logger.log("Closing trash...");
-    await navigation.construction.ensureTrashOff(token);
+    await navigation.construction.ensureTrashOff(game);
 
     logger.log("Trash cogs completed successfully");
   },

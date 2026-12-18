@@ -37,7 +37,7 @@ const setIdle = (): void => {
 export default defineScript<[number | null, boolean, number]>({
   id: "world6.bossFarmer.run",
   name: "W6 Boss Farmer",
-  run: async ({ token, args: [presetSlot, skipReset, attempts] }) => {
+  run: async ({ token, game, args: [presetSlot, skipReset, attempts] }) => {
     logger.log(
       `W6 Boss Farmer: starting (presetSlot=${presetSlot ?? "skip"}, skipReset=${skipReset}, attempts=${attempts})`
     );
@@ -48,9 +48,9 @@ export default defineScript<[number | null, boolean, number]>({
     setRunning("preparing", 0, attempts);
     try {
       // One-time setup before the loop
-      await setAuto("off", token);
+      await setAuto("off", game);
       if (presetSlot !== null) {
-        await selectCardPreset(presetSlot, token);
+        await selectCardPreset(presetSlot, token, game);
       }
 
       for (let iteration = 1; iteration <= attempts; iteration++) {
@@ -77,7 +77,7 @@ export default defineScript<[number | null, boolean, number]>({
         await backendCommand.click(ENTER_POINT, undefined, token);
         await delay(POST_ENTER_DELAY_MS, token);
 
-        await setAuto("off", token);
+        await setAuto("off", game);
 
         const lineMatches = await backendCommand.findHSV(
           "world6/boss/boss_line",
@@ -94,9 +94,9 @@ export default defineScript<[number | null, boolean, number]>({
         await delay(POST_LINE_DELAY_MS, token);
 
         setRunning("fighting", iteration, attempts);
-        await setAuto("on", token);
+        await setAuto("on", game);
         await waitForEmperorDead(token);
-        await setAuto("off", token);
+        await setAuto("off", game);
 
         setRunning("exiting", iteration, attempts);
         logger.log(

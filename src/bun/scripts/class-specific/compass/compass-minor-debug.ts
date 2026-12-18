@@ -15,7 +15,7 @@ import {
 export default defineScript<[string]>({
   id: "classSpecific.compass.minorDebug",
   name: "Compass Minor Debug",
-  run: async ({ token, args: [nodeId] }) => {
+  run: async ({ token, game, args: [nodeId] }) => {
     const targetDef = COMPASS_NODE_DEFS.find((d) => d.id === nodeId);
     if (!targetDef) {
       throw new Error(`Unknown node: ${nodeId}`);
@@ -29,7 +29,7 @@ export default defineScript<[string]>({
 
     const graph = await loadGraph();
 
-    await openCompass(token);
+    await openCompass(game);
     await scrollInAtCenter(token, COMPASS_CENTER);
 
     const startNode = await findAnyNode(token);

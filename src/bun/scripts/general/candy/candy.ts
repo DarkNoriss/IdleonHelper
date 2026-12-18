@@ -14,7 +14,7 @@ export default defineScript<[string]>({
     while (true) {
       token.throwIfCancelled();
 
-      const itemsOpen = await navigation.ui.toItems(token);
+      const itemsOpen = await navigation.ui.toItems(game);
       if (!itemsOpen) {
         logger.error("Failed to navigate to Items screen");
         return;

@@ -15,10 +15,10 @@ const STORAGE_PATH = "ui/codex/quik-ref/storage";
 export default defineScript({
   id: "world6.farming.beanTradingGetTickets",
   name: "Bean Trading - Get Tickets",
-  run: async ({ token }) => {
+  run: async ({ token, game }) => {
     // 1. Navigate to storage
     logger.log("bean-trading-get-tickets - navigating to storage");
-    await navigation.quickRef.toStorage(token);
+    await navigation.quickRef.toStorage(game);
 
     // 2. Ensure small mode is OFF
     const smallModeOn = await backendCommand.isVisible(

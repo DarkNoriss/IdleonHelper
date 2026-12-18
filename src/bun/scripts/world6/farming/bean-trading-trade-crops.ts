@@ -1,5 +1,6 @@
 import type { Point } from "../../../backend/backend-types";
 import { backendCommand } from "../../../backend/index";
+import type { Game } from "../../../game/game";
 import type { CancellationToken } from "../../../utils/cancellation-token";
 import { delay, logger } from "../../../utils/index";
 import { defineScript } from "../../define-script";
@@ -114,11 +115,14 @@ const walkToTrader = async (token: CancellationToken): Promise<boolean> => {
   return true;
 };
 
-const dropTicket = async (token: CancellationToken): Promise<boolean> => {
+const dropTicket = async (
+  token: CancellationToken,
+  game: Game
+): Promise<boolean> => {
   logger.log("bean-trading-trade-crops - dropping ticket");
   await delay(2000, token);
 
-  const itemsOpened = await navigation.ui.toItems(token);
+  const itemsOpened = await navigation.ui.toItems(game);
   if (!itemsOpened) {
     logger.log("bean-trading-trade-crops - failed to open inventory");
     return false;
@@ -223,9 +227,9 @@ const collectCrop = async (
 export default defineScript({
   id: "world6.farming.beanTradingTradeCrops",
   name: "Bean Trading - Trade Crops",
-  run: async ({ token }) => {
+  run: async ({ token, game }) => {
     // Verify at least one ticket exists in inventory
-    const itemsOpened = await navigation.ui.toItems(token);
+    const itemsOpened = await navigation.ui.toItems(game);
     if (!itemsOpened) {
       logger.log("bean-trading-trade-crops - failed to open inventory");
       return;
@@ -270,7 +274,7 @@ export default defineScript({
         return;
       }
 
-      const dropOk = await dropTicket(token);
+      const dropOk = await dropTicket(token, game);
       if (!dropOk) {
         return;
       }

@@ -24,7 +24,7 @@ const shuffleInPlace = <T>(arr: T[]): void => {
 export default defineScript<[]>({
   id: "classSpecific.compass.stressTestNav",
   name: "Debug: Compass Nav Stress Test",
-  run: async ({ token }) => {
+  run: async ({ token, game }) => {
     const allNodeIds = COMPASS_NODE_DEFS.map((n) => n.id);
 
     const queue: string[] = [];
@@ -37,7 +37,7 @@ export default defineScript<[]>({
       `Stress test: ${allNodeIds.length} unique nodes x ${REPEATS_PER_NODE} = ${queue.length} navigations`
     );
 
-    await openCompass(token);
+    await openCompass(game);
     await scrollInAtCenter(token, COMPASS_CENTER);
     await dismissPanel(token);
 

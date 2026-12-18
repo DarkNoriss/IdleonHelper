@@ -6,10 +6,10 @@ import { navigation } from "../../game-nav/index";
 export default defineScript({
   id: "general.storeItems.run",
   name: "Store Items",
-  run: async ({ token }) => {
+  run: async ({ token, game }) => {
     token.throwIfCancelled();
     logger.log("Store items script: navigating to Storage...");
-    await navigation.quickRef.toStorage(token);
+    await navigation.quickRef.toStorage(game);
 
     // Check if deposit_all.png is visible (quick check with 100ms timeout)
     token.throwIfCancelled();

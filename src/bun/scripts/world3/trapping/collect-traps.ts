@@ -37,7 +37,7 @@ export default defineScript<[string]>({
   recurring: {
     intervalFromArgs: ([timer]) => intervalFromTimer(timer),
   },
-  run: async ({ token, args: [timer] }) => {
+  run: async ({ token, game, args: [timer] }) => {
     const intervalMs = intervalFromTimer(timer);
     logger.log(`collect-traps - iteration (next in ${timer} + 3s headroom)`);
 
@@ -46,7 +46,7 @@ export default defineScript<[string]>({
     try {
       const eagleEyeFound = await navigation.findAttackSkill(
         "ui/attacks/attack_eagle_eye",
-        token,
+        game,
         "Eagle Eye"
       );
 

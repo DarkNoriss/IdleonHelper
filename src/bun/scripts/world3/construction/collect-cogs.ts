@@ -16,22 +16,22 @@ import {
 export default defineScript({
   id: "world3.construction.collectCogs",
   name: "Collect Cogs",
-  run: async ({ token }) => {
+  run: async ({ token, game }) => {
     logger.log("Navigating to cogs tab...");
-    const navigationSuccess = await navigation.construction.toCogsTab(token);
+    const navigationSuccess = await navigation.construction.toCogsTab(game);
     if (!navigationSuccess) {
       logger.log("Failed to navigate to cogs tab, stopping script");
       return;
     }
 
     logger.log("Ensuring cog shelf is open...");
-    await navigation.construction.ensureCogShelfOn(token);
+    await navigation.construction.ensureCogShelfOn(game);
 
     logger.log("Ensuring last page...");
-    await navigation.construction.ensureLastPage(token);
+    await navigation.construction.ensureLastPage(game);
 
     logger.log("Ensuring trash is closed...");
-    await navigation.construction.ensureTrashOff(token);
+    await navigation.construction.ensureTrashOff(game);
 
     // Calculate spare area bounds with 4px padding
     const PADDING = 4;
@@ -81,7 +81,7 @@ export default defineScript({
     }
 
     logger.log("Closing cog shelf...");
-    await navigation.construction.ensureCogShelfOff(token);
+    await navigation.construction.ensureCogShelfOff(game);
 
     logger.log("Collect cogs completed successfully");
   },

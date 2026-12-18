@@ -1,4 +1,4 @@
-import type { CancellationToken } from "../../utils/cancellation-token";
+import type { Game } from "../../game/game";
 import {
   ALCHEMY_BREWING_BG,
   ALCHEMY_BREWING_OFF,
@@ -8,15 +8,15 @@ import {
 import { codex } from "./codex";
 import { navigateTo } from "./helpers";
 
-const toAlchemy = async (token: CancellationToken): Promise<boolean> =>
-  navigateTo(ALCHEMY_EXIT, ALCHEMY_TAB, codex.toQuikRef, token, "Alchemy");
+const toAlchemy = async (game: Game): Promise<boolean> =>
+  navigateTo(ALCHEMY_EXIT, ALCHEMY_TAB, codex.toQuikRef, game, "Alchemy");
 
-const toBrewing = async (token: CancellationToken): Promise<boolean> =>
+const toBrewing = async (game: Game): Promise<boolean> =>
   navigateTo(
     ALCHEMY_BREWING_BG,
     ALCHEMY_BREWING_OFF,
     toAlchemy,
-    token,
+    game,
     "Brewing"
   );
 

@@ -56,22 +56,22 @@ const calculateSpareCoords = (
 export default defineScript<[OptimalStep[]]>({
   id: "world3.construction.apply",
   name: "Apply Construction",
-  run: async ({ args: [steps], token }) => {
+  run: async ({ args: [steps], token, game }) => {
     logger.log("Navigating to construction screen...");
-    const navigationSuccess = await navigation.construction.toCogsTab(token);
+    const navigationSuccess = await navigation.construction.toCogsTab(game);
     if (!navigationSuccess) {
       logger.log("Failed to navigate to cogs tab, stopping script");
       return;
     }
 
     logger.log("Ensuring cog shelf is off...");
-    await navigation.construction.ensureCogShelfOff(token);
+    await navigation.construction.ensureCogShelfOff(game);
 
     logger.log("Ensuring trash is off...");
-    await navigation.construction.ensureTrashOff(token);
+    await navigation.construction.ensureTrashOff(game);
 
     logger.log("Ensuring first page...");
-    await navigation.construction.ensureFirstPage(token);
+    await navigation.construction.ensureFirstPage(game);
 
     for (let i = 0; i < steps.length; i++) {
       const step = steps[i]!;
@@ -84,7 +84,7 @@ export default defineScript<[OptimalStep[]]>({
         fromCoords = calculateBoardCoords(step.from.x, step.from.y);
       } else {
         const fromPage = getSparePage(step.from.y);
-        await navigation.construction.navigateToPage(fromPage, token);
+        await navigation.construction.navigateToPage(fromPage, game, token);
         fromCoords = calculateSpareCoords(step.from.x, step.from.y);
       }
 
@@ -92,7 +92,7 @@ export default defineScript<[OptimalStep[]]>({
         toCoords = calculateBoardCoords(step.to.x, step.to.y);
       } else {
         const toPage = getSparePage(step.to.y);
-        await navigation.construction.navigateToPage(toPage, token);
+        await navigation.construction.navigateToPage(toPage, game, token);
         toCoords = calculateSpareCoords(step.to.x, step.to.y);
       }
 

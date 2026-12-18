@@ -15,7 +15,7 @@ import {
 export default defineScript<[string]>({
   id: "classSpecific.compass.discover",
   name: "Compass Discover",
-  run: async ({ token, args: [nodeId] }) => {
+  run: async ({ token, game, args: [nodeId] }) => {
     const node = COMPASS_NODES[nodeId];
     if (!node) {
       throw new Error(`Unknown node: ${nodeId}`);
@@ -23,7 +23,7 @@ export default defineScript<[string]>({
 
     logger.log(`Discover: scanning neighbors of ${nodeId}`);
 
-    await openCompass(token);
+    await openCompass(game);
     await scrollInAtCenter(token, COMPASS_CENTER);
 
     const startNode = await findAnyNode(token);

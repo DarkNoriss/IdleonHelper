@@ -233,7 +233,7 @@ export default defineScript<[Selections, number]>({
   recurring: {
     intervalFromArgs: ([, intervalMinutes]) => intervalMinutes * 60 * 1000,
   },
-  run: async ({ token, args: [selections, intervalMinutes] }) => {
+  run: async ({ token, game, args: [selections, intervalMinutes] }) => {
     const outstanding: Outstanding = new Map();
     for (const key of CAULDRON_ORDER) {
       const paths = selections[key];
@@ -254,7 +254,7 @@ export default defineScript<[Selections, number]>({
       `alchemy-upgrade - starting with ${totalRemaining(outstanding)} bubble(s) across ${outstanding.size} column(s) - ${summary} (every ${intervalMinutes} min)`
     );
 
-    const opened = await navigation.alchemy.toBrewing(token);
+    const opened = await navigation.alchemy.toBrewing(game);
     if (!opened) {
       logger.log("alchemy-upgrade - navigation to brewing failed, exiting");
       return;

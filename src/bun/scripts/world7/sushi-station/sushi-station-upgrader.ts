@@ -15,7 +15,7 @@ const LOG_PREFIX = "sushi-upgrader";
 export default defineScript<[UpgraderStep[], boolean]>({
   id: "world7.sushiStation.sushiUpgrader",
   name: "Sushi Station - Upgrade",
-  run: ({ token, args: [steps, dryRun] }) =>
+  run: ({ token, game, args: [steps, dryRun] }) =>
     runUpgraderLoop(
       steps,
       {
@@ -30,6 +30,7 @@ export default defineScript<[UpgraderStep[], boolean]>({
         logPrefix: LOG_PREFIX,
       },
       dryRun,
+      game,
       token
     ),
 });

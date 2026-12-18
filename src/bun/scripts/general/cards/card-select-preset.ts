@@ -1,6 +1,7 @@
 import { PRESET_CONFIGS } from "../../../../parsers/card-presets";
 import { getClickOptionsFromPreset } from "../../../backend/backend-config";
 import { backendCommand } from "../../../backend/index";
+import type { Game } from "../../../game/game";
 import type { CancellationToken } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/index";
 import { defineScript } from "../../define-script";
@@ -9,7 +10,8 @@ import { closeMenu } from "../../keys";
 
 export const selectCardPreset = async (
   slot: number,
-  token: CancellationToken
+  token: CancellationToken,
+  game: Game
 ): Promise<void> => {
   const config = PRESET_CONFIGS.find((p) => p.slot === slot);
   if (!config) {
@@ -21,7 +23,7 @@ export const selectCardPreset = async (
   logger.log(`Selecting card set for preset: ${config.name}`);
 
   // Step 1: Navigate to cards
-  const navigated = await codex.toCards(token);
+  const navigated = await codex.toCards(game);
   if (!navigated) {
     throw new Error("Failed to navigate to Cards");
   }
@@ -134,5 +136,5 @@ export const selectCardPreset = async (
 export default defineScript<[number]>({
   id: "general.cardPresets.select",
   name: "Card Presets - Select Preset",
-  run: ({ token, args: [slot] }) => selectCardPreset(slot, token),
+  run: ({ token, game, args: [slot] }) => selectCardPreset(slot, token, game),
 });

@@ -1,6 +1,5 @@
-import { backendCommand } from "../../backend/index";
-import type { CancellationToken } from "../../utils/cancellation-token";
-import { logger } from "../../utils/index";
+import type { Game } from "../../game/game";
+import { logger } from "../../utils/logger";
 
 const ATTACKS_ICON = "ui/attacks/attacks";
 const ARROW_DOWN = "ui/attacks/attack_arrow_down";
@@ -10,34 +9,32 @@ const MAX_ATTEMPTS = 12;
 // target skill image is visible, then clicks it. Returns true if clicked.
 export const findAttackSkill = async (
   skillImage: string,
-  token: CancellationToken,
+  game: Game,
   skillName = "skill"
 ): Promise<boolean> => {
   logger.log(`Looking for ${skillName} on attack bar...`);
 
   for (let i = 0; i < MAX_ATTEMPTS; i++) {
-    token.throwIfCancelled();
-    const visible = await backendCommand.isVisibleParallel(
-      {
-        target: skillImage,
-        arrowDown: ARROW_DOWN,
-        attacks: ATTACKS_ICON,
-      },
-      undefined,
-      token
-    );
+    const visible = await game.look({
+      target: { image: skillImage },
+      arrowDown: { image: ARROW_DOWN },
+      attacks: { image: ATTACKS_ICON },
+    });
 
-    if (visible.target!.length > 0) {
-      await backendCommand.click(visible.target![0]!, undefined, token);
+    const skill = visible.target[0];
+    if (skill) {
+      await game.click(skill.point);
       return true;
     }
-    if (visible.arrowDown!.length > 0) {
-      await backendCommand.click(visible.arrowDown![0]!, undefined, token);
+    const arrowDown = visible.arrowDown[0];
+    if (arrowDown) {
+      await game.click(arrowDown.point);
       continue;
     }
-    if (visible.attacks!.length > 0) {
+    const attacks = visible.attacks[0];
+    if (attacks) {
       logger.log("Attacks bar collapsed, opening...");
-      await backendCommand.click(visible.attacks![0]!, undefined, token);
+      await game.click(attacks.point);
       continue;
     }
     break;

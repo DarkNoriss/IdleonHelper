@@ -1,5 +1,6 @@
 import type { Point } from "../../../backend/backend-types";
 import { backendCommand } from "../../../backend/index";
+import type { Game } from "../../../game/game";
 import type { CancellationToken } from "../../../utils/cancellation-token";
 import { delay, logger } from "../../../utils/index";
 import { navigateTo } from "../../game-nav/helpers";
@@ -154,14 +155,17 @@ const ensureMainMenuPage = async (
  * Reusable across the app - call from any script that needs a forced cloudsave.
  * Requires the game to be in a state where the top-of-screen UI is visible.
  */
-export const cloudsave = async (token: CancellationToken): Promise<boolean> => {
+export const cloudsave = async (
+  token: CancellationToken,
+  game: Game
+): Promise<boolean> => {
   logger.log("cloudsave - start");
 
   const opened = await navigateTo(
     "ui/players/player_menu_and_cloudsave",
     "ui/players",
     undefined,
-    token,
+    game,
     "Players"
   );
   if (!opened) {

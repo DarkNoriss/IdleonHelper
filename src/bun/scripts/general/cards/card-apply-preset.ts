@@ -75,7 +75,7 @@ const findCardCategory = (cardName: string) => {
 export default defineScript<[number]>({
   id: "general.cardPresets.apply",
   name: "Card Presets - Apply Preset",
-  run: async ({ token, args: [slot] }) => {
+  run: async ({ token, game, args: [slot] }) => {
     const config = PRESET_CONFIGS.find((p) => p.slot === slot);
     if (!config) {
       throw new Error(`No preset config for slot ${slot}`);
@@ -87,7 +87,7 @@ export default defineScript<[number]>({
     logger.log(`Applying preset: ${config.name} (slot ${config.slot})`);
 
     // Step 1: Navigate to cards
-    const navigated = await codex.toCards(token);
+    const navigated = await codex.toCards(game);
     if (!navigated) {
       throw new Error("Failed to navigate to Cards");
     }

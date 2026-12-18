@@ -20,19 +20,19 @@ const pickRandomPage = (exclude: number | null): number => {
 export default defineScript({
   id: "general.debug.constructionNavStress",
   name: "Debug: Construction Nav Stress",
-  run: async ({ token }) => {
+  run: async ({ token, game }) => {
     logger.log("constructionNavStress - opening cogs tab");
-    const opened = await navigation.construction.toCogsTab(token);
+    const opened = await navigation.construction.toCogsTab(game);
     if (!opened) {
       logger.log("constructionNavStress - failed to open cogs tab, aborting");
       return;
     }
 
     logger.log("constructionNavStress - ensuring cog shelf off");
-    await navigation.construction.ensureCogShelfOff(token);
+    await navigation.construction.ensureCogShelfOff(game);
 
     logger.log("constructionNavStress - ensuring trash off");
-    await navigation.construction.ensureTrashOff(token);
+    await navigation.construction.ensureTrashOff(game);
 
     let passes = 0;
     let failures = 0;
@@ -47,6 +47,7 @@ export default defineScript({
       try {
         const result = await navigation.construction.navigateToPage(
           target,
+          game,
           token
         );
         if (result === target) {

@@ -45,11 +45,11 @@ const visitNode = async (
 export default defineScript({
   id: "classSpecific.compass.discoverAll",
   name: "Compass Discover All",
-  run: async ({ token }) => {
+  run: async ({ token, game }) => {
     const graph: Record<string, string[]> = {};
     const visited = new Set<string>();
 
-    await openCompass(token);
+    await openCompass(game);
     await scrollInAtCenter(token, COMPASS_CENTER);
 
     const startNode = await findAnyNode(token);
