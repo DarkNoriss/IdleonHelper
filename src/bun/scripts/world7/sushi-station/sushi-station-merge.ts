@@ -66,14 +66,14 @@ export default defineScript<[boolean]>({
 
       const grouped = new Map<string, number[]>();
       cells.forEach((result, cell) => {
-        if (result.match === null) {
+        if (result.image === null) {
           return;
         }
-        const indices = grouped.get(result.match);
+        const indices = grouped.get(result.image);
         if (indices) {
           indices.push(cell);
         } else {
-          grouped.set(result.match, [cell]);
+          grouped.set(result.image, [cell]);
         }
       });
 

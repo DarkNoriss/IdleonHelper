@@ -143,7 +143,7 @@ describe("replay Game: more looks", () => {
         upper: { h: 1, s: 1, v: 1 },
       },
     };
-    const result = [{ match: "a", score: 0.9, nonZeroPixels: 12 }];
+    const result = [{ image: "a", score: 0.9, nonZeroPixels: 12 }];
     const { game } = createReplayGame({
       version: 1,
       steps: [

@@ -68,7 +68,8 @@ public record SightingDto(PointDto Point, double Score);
 
 public record LookResult(Dictionary<string, List<SightingDto>> Sightings, Dictionary<string, string>? DebugPaths);
 
-public record ClassificationDto(string? Match, double Score, int NonZeroPixels, string? DebugPath);
+/// <summary>Image is the best template's name (file name without extension), or null.</summary>
+public record ClassificationDto(string? Image, double Score, int NonZeroPixels, string? DebugPath);
 
 public record ClassifyResult(List<ClassificationDto> Results);
 

@@ -35,14 +35,14 @@ export default defineScript({
       const col = regionIndex % FARMING_GRID.COLUMNS;
       const row = Math.floor(regionIndex / FARMING_GRID.COLUMNS);
       const pixels = `pixels=${result.nonZeroPixels}`;
-      const match = result.match
-        ? `MATCH: ${result.match} (${(result.score * 100).toFixed(1)}%)`
+      const match = result.image
+        ? `MATCH: ${result.image} (${(result.score * 100).toFixed(1)}%)`
         : `no match (similarity: ${(result.score * 100).toFixed(1)}%)`;
       const debug = result.debugPath ? ` saved: ${result.debugPath}` : "";
       logger.log(
         `plot [${row},${col}] (index ${regionIndex}): ${pixels}, ${match}${debug}`
       );
-      if (result.match) {
+      if (result.image) {
         matchCount++;
       }
     }

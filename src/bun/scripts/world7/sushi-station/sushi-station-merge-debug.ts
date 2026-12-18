@@ -90,10 +90,10 @@ export default defineScript({
     // Count how many cells matched each template
     const matchCounts = new Map<string, number>();
     for (const result of verify) {
-      if (result.match === null) {
+      if (result.image === null) {
         continue;
       }
-      matchCounts.set(result.match, (matchCounts.get(result.match) ?? 0) + 1);
+      matchCounts.set(result.image, (matchCounts.get(result.image) ?? 0) + 1);
     }
 
     for (const [template, count] of matchCounts) {

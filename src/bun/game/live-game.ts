@@ -10,10 +10,12 @@ import type { CancellationToken } from "../utils/cancellation-token";
 import {
   type Classification,
   type Game,
-  isTarget,
   type LookOptions,
+  namedTargets,
+  perTarget,
   type Point,
   type Sighting,
+  SINGLE_TARGET,
   type Target,
   type Targets,
   type WaitOptions,
@@ -71,8 +73,6 @@ type Pending = {
 
 /** Windows timers tick at about 16 ms, so a short delay costs at least that. */
 const tick = (ms: number): number => Math.max(ms, 16);
-
-const SINGLE = "target";
 
 const clickArgs = (options: Partial<WireClick> | undefined): WireClick => ({
   times: options?.times ?? gameDefaults.click.times,
@@ -227,11 +227,7 @@ export const createLiveConnection = (
     const wireTargets = (
       target: Target | Targets
     ): Record<string, WireTarget> =>
-      isTarget(target)
-        ? { [SINGLE]: wireTarget(target) }
-        : Object.fromEntries(
-            Object.entries(target).map(([name, t]) => [name, wireTarget(t)])
-          );
+      perTarget(namedTargets(target), wireTarget) as Record<string, WireTarget>;
 
     const logDebugPaths = (paths: Record<string, string> | null): void => {
       for (const [name, path] of Object.entries(paths ?? {})) {
@@ -249,12 +245,7 @@ export const createLiveConnection = (
       result: LookResult
     ): Sighting[] | Record<string, Sighting[]> => {
       logDebugPaths(result.debugPaths);
-      if (isTarget(target)) {
-        return result.sightings[SINGLE] ?? [];
-      }
-      return Object.fromEntries(
-        Object.keys(target).map((name) => [name, result.sightings[name] ?? []])
-      );
+      return perTarget(target, (_, name) => result.sightings[name] ?? []);
     };
 
     const look = async (
@@ -305,7 +296,7 @@ export const createLiveConnection = (
           ...saveFrame(options),
         });
         return results.map((r): Classification => ({
-          match: r.match,
+          image: r.image,
           score: r.score,
           nonZeroPixels: r.nonZeroPixels,
           ...(r.debugPath ? { debugPath: r.debugPath } : {}),
@@ -341,7 +332,9 @@ export const createLiveConnection = (
           },
           timeoutMs + clickBudget(click)
         );
-        logDebugPaths(result.debugPath ? { [SINGLE]: result.debugPath } : null);
+        logDebugPaths(
+          result.debugPath ? { [SINGLE_TARGET]: result.debugPath } : null
+        );
         return result.sighting;
       },
 

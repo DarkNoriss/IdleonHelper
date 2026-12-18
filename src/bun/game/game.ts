@@ -29,10 +29,7 @@ export type Target = {
   threshold?: number;
 };
 
-/**
- * Where a Target was found and how closely it matched. `score` is NaN when
- * the adapter could not get a score from the backend.
- */
+/** Where a Target was found and how closely it matched (0 to 1). */
 export type Sighting = { point: Point; score: number };
 
 /** The named multi-Target form: Targets keyed by a caller-chosen name. */
@@ -93,7 +90,7 @@ export type ClassifyRequest = {
 /** One entry per requested region, in the same order. */
 export type Classification = {
   /** The best template's name (file name without extension), or null. */
-  match: string | null;
+  image: string | null;
   score: number;
   nonZeroPixels: number;
   /** The colour-filtered crop saved when `debug` was set, if any. */
@@ -149,3 +146,25 @@ export type Game = {
 /** Tells the single-Target form from the named multi-Target form. */
 export const isTarget = (value: Target | Targets): value is Target =>
   typeof (value as Target).image === "string";
+
+/** The name a single Target goes by in the named form. */
+export const SINGLE_TARGET = "target";
+
+/**
+ * Answers either Target form from one per-name function: a single Target is
+ * handled as the name `target` and answered unwrapped, named Targets are
+ * answered by the same names.
+ */
+export const perTarget = <R>(
+  target: Target | Targets,
+  answer: (target: Target, name: string) => R
+): R | Record<string, R> =>
+  isTarget(target)
+    ? answer(target, SINGLE_TARGET)
+    : Object.fromEntries(
+        Object.entries(target).map(([name, t]) => [name, answer(t, name)])
+      );
+
+/** Both Target forms as named Targets; a single Target is named `target`. */
+export const namedTargets = (target: Target | Targets): Targets =>
+  isTarget(target) ? { [SINGLE_TARGET]: target } : target;

@@ -54,14 +54,14 @@ export const buildBoardFromResults = (
 ): CellTier[] => {
   const board: CellTier[] = [];
   results.forEach((result, cell) => {
-    if (result.match === null) {
+    if (result.image === null) {
       return;
     }
-    const tierNumber = parseTierNumber(result.match);
+    const tierNumber = parseTierNumber(result.image);
     if (tierNumber === null) {
       return;
     }
-    board.push({ cell, tier: result.match, tierNumber });
+    board.push({ cell, tier: result.image, tierNumber });
   });
   return board;
 };

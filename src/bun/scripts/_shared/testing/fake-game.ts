@@ -10,7 +10,7 @@ import type {
   Target,
   Targets,
 } from "../../../game/game";
-import { isTarget } from "../../../game/game";
+import { namedTargets, perTarget } from "../../../game/game";
 
 export type FakeCall =
   | { op: "look" | "waitFor"; targets: Targets; options?: unknown }
@@ -34,17 +34,8 @@ export const createFakeGame = (sees: Sees = () => []) => {
     target: Target | Targets,
     options: unknown
   ) => {
-    if (isTarget(target)) {
-      calls.push({ op, targets: { target }, options });
-      return sightingsOf(sees(target, op));
-    }
-    calls.push({ op, targets: target, options });
-    return Object.fromEntries(
-      Object.entries(target).map(([name, t]) => [
-        name,
-        sightingsOf(sees(t, op)),
-      ])
-    );
+    calls.push({ op, targets: namedTargets(target), options });
+    return perTarget(target, (t) => sightingsOf(sees(t, op)));
   };
 
   const game: Game = {
@@ -55,7 +46,7 @@ export const createFakeGame = (sees: Sees = () => []) => {
     classify: async (request) => {
       calls.push({ op: "classify", request });
       return request.regions.map(() => ({
-        match: null,
+        image: null,
         score: 0,
         nonZeroPixels: 0,
       }));

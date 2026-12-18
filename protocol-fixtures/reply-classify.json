@@ -3,8 +3,8 @@
   "ok": true,
   "result": {
     "results": [
-      { "match": "1", "score": 0.93, "nonZeroPixels": 120, "debugPath": null },
-      { "match": null, "score": 0, "nonZeroPixels": 3, "debugPath": null }
+      { "image": "1", "score": 0.93, "nonZeroPixels": 120, "debugPath": null },
+      { "image": null, "score": 0, "nonZeroPixels": 3, "debugPath": null }
     ]
   }
 }

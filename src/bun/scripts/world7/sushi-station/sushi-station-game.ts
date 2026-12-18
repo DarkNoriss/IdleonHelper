@@ -115,7 +115,7 @@ export const calibrateAvailableCells = async (
   }
   let occupied = 0;
   cells.forEach((cell, index) => {
-    if (cell.match !== null) {
+    if (cell.image !== null) {
       availableCells.add(index);
       occupied++;
     }

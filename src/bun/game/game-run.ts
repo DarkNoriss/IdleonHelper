@@ -34,9 +34,9 @@ export type GameRunOptions = {
 };
 
 /**
- * Opens a Game for a Run. The queue engine passes the Queue item's id and
- * token; an ad-hoc Run (dev command server, authoring bench) passes nothing
- * and gets a fresh id and token.
+ * Opens a Game for a Run. The queue engine passes the Queue item's id as the
+ * Run id and gets a fresh token; an ad-hoc Run (dev command server, authoring
+ * bench) passes nothing and gets a fresh id and token.
  */
 export const openGameRun = (
   adapter: GameAdapter,

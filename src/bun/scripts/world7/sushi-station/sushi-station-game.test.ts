@@ -77,7 +77,7 @@ const REGIONS: Rect[] = [
 ];
 
 const read = (match: string | null): Classification => ({
-  match,
+  image: match,
   score: 1,
   nonZeroPixels: match === null ? 0 : 500,
 });

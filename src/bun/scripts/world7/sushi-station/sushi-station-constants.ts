@@ -117,7 +117,7 @@ export const countEmptyCells = (
 ): number => {
   const occupied = new Set<number>();
   results.forEach((r, cell) => {
-    if (r.match !== null) {
+    if (r.image !== null) {
       occupied.add(cell);
     }
   });

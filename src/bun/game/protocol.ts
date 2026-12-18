@@ -105,15 +105,16 @@ export type LookResult = {
 };
 
 export type WireClassification = {
-  match: string | null;
+  image: string | null;
   score: number;
   nonZeroPixels: number;
   debugPath: string | null;
 };
 
 /**
- * `deadlineMs` is the request's time budget from when the backend reads it;
- * past it the backend gives up and replies `timeout`.
+ * `deadlineMs` is the request's time budget from when the backend starts its
+ * work (an input step's wait for the input lane does not count); past it the
+ * backend gives up and replies `timeout`.
  */
 export type Request<K extends Op = Op> = {
   id: string;

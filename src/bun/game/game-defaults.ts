@@ -7,11 +7,6 @@ export const gameDefaults = {
     timeoutMs: 5000,
     intervalMs: 50,
   },
-  /** A single look is a wait that gives up after one poll. */
-  look: {
-    timeoutMs: 50,
-    intervalMs: 50,
-  },
   click: {
     times: 1,
     interval: 80,

@@ -40,9 +40,9 @@ export default defineScript<[number]>({
       });
 
       const matches = results
-        .map((r, regionIndex) => ({ match: r.match, regionIndex }))
+        .map((r, regionIndex) => ({ image: r.image, regionIndex }))
         .filter(
-          (r) => r.match !== null && parseMultiplier(r.match) >= minMultiplier
+          (r) => r.image !== null && parseMultiplier(r.image) >= minMultiplier
         );
 
       if (matches.length === 0) {
@@ -61,7 +61,7 @@ export default defineScript<[number]>({
         const cropY = FARMING_GRID.FIRST_POSITION.y + row * FARMING_GRID.Y_STEP;
 
         logger.log(
-          `farming-collect-crops - clicking ${match.match!} at [${row},${col}]`
+          `farming-collect-crops - clicking ${match.image!} at [${row},${col}]`
         );
         await game.click({ x: cropX, y: cropY }, clickOptions);
       }
