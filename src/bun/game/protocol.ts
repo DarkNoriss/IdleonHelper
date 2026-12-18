@@ -17,10 +17,17 @@ export type WireTarget = {
 
 export type WireClick = { times: number; interval: number; holdTime: number };
 
+/**
+ * Opt-in on every look (look, waitFor, classify, clickWhenSeen): the absolute
+ * path to write the Frame the look answered on, as a colour PNG. Omitted when
+ * not recording, so a normal Run saves no Frame.
+ */
+export type SaveFrame = { saveFrameTo?: string };
+
 /** Every request op with its arguments and the result it replies with. */
 export type Ops = {
   look: {
-    args: { targets: Record<string, WireTarget>; debug: boolean };
+    args: { targets: Record<string, WireTarget>; debug: boolean } & SaveFrame;
     result: LookResult;
   };
   waitFor: {
@@ -29,7 +36,7 @@ export type Ops = {
       timeoutMs: number;
       intervalMs: number;
       debug: boolean;
-    };
+    } & SaveFrame;
     result: LookResult;
   };
   classify: {
@@ -39,7 +46,7 @@ export type Ops = {
       matcher: Matcher & { kind: "hsv" };
       threshold: number;
       debug: boolean;
-    };
+    } & SaveFrame;
     result: { results: WireClassification[] };
   };
   click: { args: { point: Point } & WireClick; result: null };
@@ -54,7 +61,7 @@ export type Ops = {
       intervalMs: number;
       debug: boolean;
       click: WireClick;
-    };
+    } & SaveFrame;
     result: { sighting: Sighting | null; debugPath: string | null };
   };
   drag: {

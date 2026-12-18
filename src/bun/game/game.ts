@@ -44,6 +44,11 @@ export type SightingsOf<T extends Targets> = { [K in keyof T]: Sighting[] };
 export type LookOptions = {
   /** Save an annotated Frame; its path is logged to the Run. */
   debug?: boolean;
+  /**
+   * Save the Frame the look answered on as a PNG at this absolute path (record
+   * mode, #196). Off by default: no Frame is written.
+   */
+  saveFrameTo?: string;
 };
 
 export type WaitOptions = LookOptions & {

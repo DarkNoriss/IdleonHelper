@@ -54,6 +54,14 @@ describe("protocol fixtures: requests the live adapter writes", () => {
         }),
     ],
     [
+      "request-look-save-frame",
+      (g) =>
+        g.look(
+          { image: "ui/codex" },
+          { saveFrameTo: "C:/recordings/run-1/frames/000.png" }
+        ),
+    ],
+    [
       "request-wait-for",
       (g) =>
         g.waitFor(

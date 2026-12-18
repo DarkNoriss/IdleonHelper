@@ -22,8 +22,8 @@ internal static class GameOps
 
   public static Task<object?> Run(string op, object args, CancellationToken ct) => (op, args) switch
   {
-    ("look", LookArgs a) => Box(Look(a.Targets, a.Debug, ct)),
-    ("waitFor", WaitForArgs a) => Box(WaitFor(a.Targets, a.TimeoutMs, a.IntervalMs, a.Debug, ct)),
+    ("look", LookArgs a) => Box(Look(a.Targets, a.Debug, a.SaveFrameTo, ct)),
+    ("waitFor", WaitForArgs a) => Box(WaitFor(a.Targets, a.TimeoutMs, a.IntervalMs, a.Debug, a.SaveFrameTo, ct)),
     ("classify", ClassifyArgs a) => Box(Classify(a, ct)),
     ("clickWhenSeen", ClickWhenSeenArgs a) => Box(ClickWhenSeen(a, ct)),
     ("snapshot", SnapshotArgs a) => Box(Snapshot(a, ct)),
@@ -72,15 +72,17 @@ internal static class GameOps
   }
 
   private static async Task<LookResult> Look(
-    Dictionary<string, TargetDto> targets, bool debug, CancellationToken ct)
+    Dictionary<string, TargetDto> targets, bool debug, string? saveFrameTo, CancellationToken ct)
   {
     foreach (var target in targets.Values) Validate(target);
     using var frame = await CaptureFrame(ct);
+    SaveFrame(frame, saveFrameTo);
     return Match(frame, targets, debug, ct);
   }
 
   private static async Task<LookResult> WaitFor(
-    Dictionary<string, TargetDto> targets, int timeoutMs, int intervalMs, bool debug, CancellationToken ct)
+    Dictionary<string, TargetDto> targets, int timeoutMs, int intervalMs, bool debug, string? saveFrameTo,
+    CancellationToken ct)
   {
     foreach (var target in targets.Values) Validate(target);
     var stopwatch = Stopwatch.StartNew();
@@ -91,8 +93,12 @@ internal static class GameOps
       using var frame = await CaptureFrame(ct);
       var result = Match(frame, targets, false, ct);
       var seen = result.Sightings.Values.Any(s => s.Count > 0);
-      // Debug Frames are saved for the final look only, seen or not.
-      if (seen || last) return debug ? Match(frame, targets, true, ct) : result;
+      // Debug and recorded Frames are saved for the final look only, seen or not.
+      if (seen || last)
+      {
+        SaveFrame(frame, saveFrameTo);
+        return debug ? Match(frame, targets, true, ct) : result;
+      }
       await Task.Delay(Math.Max(intervalMs, 1), ct);
     }
   }
@@ -100,7 +106,7 @@ internal static class GameOps
   private static async Task<ClickWhenSeenResult> ClickWhenSeen(ClickWhenSeenArgs a, CancellationToken ct)
   {
     var targets = new Dictionary<string, TargetDto> { ["target"] = a.Target };
-    var result = await WaitFor(targets, a.TimeoutMs, a.IntervalMs, a.Debug, ct);
+    var result = await WaitFor(targets, a.TimeoutMs, a.IntervalMs, a.Debug, a.SaveFrameTo, ct);
     var debugPath = result.DebugPaths?.GetValueOrDefault("target");
     var first = result.Sightings["target"].FirstOrDefault();
     if (first == null) return new ClickWhenSeenResult(null, debugPath);
@@ -113,6 +119,7 @@ internal static class GameOps
   {
     var (lower, upper) = HsvBounds(a.Matcher);
     using var frame = await CaptureFrame(ct);
+    SaveFrame(frame, a.SaveFrameTo);
     var results = ImageProcessing.ReadRegions(
       frame,
       a.Regions.Select(r => new ImageProcessing.RegionRect(r.X, r.Y, r.Width, r.Height)).ToList(),
@@ -137,6 +144,15 @@ internal static class GameOps
     var path = Path.Combine(dir, $"{kind}-{DateTime.UtcNow:yyyyMMdd-HHmmssfff}.png");
     Cv2.ImWrite(path, image);
     return new SnapshotResult(path);
+  }
+
+  /// <summary>Record mode: writes the Frame a look answered on, in colour, when asked.</summary>
+  private static void SaveFrame(Mat frame, string? path)
+  {
+    if (path == null) return;
+    var dir = Path.GetDirectoryName(path);
+    if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+    Cv2.ImWrite(path, frame);
   }
 
   /// <summary>The Frame as a matcher sees it: gray, or an HSV mask; null keeps colour.</summary>

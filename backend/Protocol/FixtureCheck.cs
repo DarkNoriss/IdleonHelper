@@ -56,6 +56,9 @@ internal static class FixtureCheck
       var parsed = Parser.Parse(text, out _);
       if (name == "cancel" && parsed is not CancelMessage) throw new Exception("not a cancel");
       if (name != "cancel" && parsed is not RequestMessage) throw new Exception("not a request");
+      // Optional fields are ignored when misspelt, so check the opt-in one is read.
+      if (name.EndsWith("-save-frame") && parsed is RequestMessage { Args: LookArgs { SaveFrameTo: null } })
+        throw new Exception("saveFrameTo was not read");
       return;
     }
 

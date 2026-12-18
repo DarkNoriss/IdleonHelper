@@ -34,18 +34,20 @@ public record TargetDto(string Image, MatcherDto Matcher, RectDto? Region, doubl
 public record ClickDto(int Times, int Interval, int HoldTime);
 
 // Request arguments, by op. They sit beside id, runId, op and deadlineMs.
+// SaveFrameTo (record mode, opt-in) is the absolute path to write the Frame a
+// look answered on as a PNG; absent, no Frame is written.
 
-public record LookArgs(Dictionary<string, TargetDto> Targets, bool Debug);
+public record LookArgs(Dictionary<string, TargetDto> Targets, bool Debug, string? SaveFrameTo = null);
 
-public record WaitForArgs(Dictionary<string, TargetDto> Targets, int TimeoutMs, int IntervalMs, bool Debug);
+public record WaitForArgs(Dictionary<string, TargetDto> Targets, int TimeoutMs, int IntervalMs, bool Debug, string? SaveFrameTo = null);
 
-public record ClassifyArgs(List<RectDto> Regions, List<string> Templates, MatcherDto Matcher, double Threshold, bool Debug);
+public record ClassifyArgs(List<RectDto> Regions, List<string> Templates, MatcherDto Matcher, double Threshold, bool Debug, string? SaveFrameTo = null);
 
 public record ClickArgs(PointDto Point, int Times, int Interval, int HoldTime);
 
 public record ClickAllArgs(List<PointDto> Points, int Interval, int HoldTime);
 
-public record ClickWhenSeenArgs(TargetDto Target, int TimeoutMs, int IntervalMs, bool Debug, ClickDto Click);
+public record ClickWhenSeenArgs(TargetDto Target, int TimeoutMs, int IntervalMs, bool Debug, ClickDto Click, string? SaveFrameTo = null);
 
 public record DragArgs(PointDto Start, PointDto End, int Interval, int StepSize, int StepDelay, int HoldTime, bool Instant);
 

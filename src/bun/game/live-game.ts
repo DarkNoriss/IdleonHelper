@@ -89,6 +89,10 @@ const dragSteps = (start: Point, end: Point, stepSize: number): number =>
     Math.ceil(Math.hypot(end.x - start.x, end.y - start.y) / stepSize)
   );
 
+/** The opt-in `saveFrameTo` field, left off the request when not recording. */
+const saveFrame = (options: LookOptions | undefined): { saveFrameTo?: string } =>
+  options?.saveFrameTo === undefined ? {} : { saveFrameTo: options.saveFrameTo };
+
 const defaultCapture = (): ContextRunner => {
   const snapshot = AsyncLocalStorage.snapshot();
   return (fn) => snapshot(fn);
@@ -252,6 +256,7 @@ export const createLiveConnection = (
         await send("look", {
           targets: wireTargets(target),
           debug: options?.debug ?? false,
+          ...saveFrame(options),
         })
       );
 
@@ -269,6 +274,7 @@ export const createLiveConnection = (
             timeoutMs,
             intervalMs: options?.intervalMs ?? gameDefaults.waitFor.intervalMs,
             debug: options?.debug ?? false,
+            ...saveFrame(options),
           },
           timeoutMs
         )
@@ -286,6 +292,7 @@ export const createLiveConnection = (
           matcher: req.matcher,
           threshold: req.threshold ?? gameDefaults.threshold,
           debug: options?.debug ?? false,
+          ...saveFrame(options),
         });
         return results.map((r): Classification => ({
           match: r.match,
@@ -320,6 +327,7 @@ export const createLiveConnection = (
             intervalMs: options?.intervalMs ?? gameDefaults.waitFor.intervalMs,
             debug: options?.debug ?? false,
             click,
+            ...saveFrame(options),
           },
           timeoutMs + clickBudget(click)
         );
