@@ -1,8 +1,6 @@
-import {
-  backendCommand,
-  getClickOptionsFromPreset,
-} from "../../../backend/index";
-import { logger } from "../../../utils/index";
+import type { Rect } from "../../../game/game";
+import { getClickOptionsFromPreset } from "../../../game/game-defaults";
+import { logger } from "../../../utils/logger";
 import { defineScript } from "../../define-script";
 import { navigation } from "../../game-nav/index";
 import {
@@ -37,11 +35,13 @@ export default defineScript({
     const PADDING = 4;
     const lastSpareX = SPARE_FIRST_COORDS.x + (SPARE_COLUMNS - 1) * COGS_STEP;
     const lastSpareY = SPARE_FIRST_COORDS.y + (SPARE_ROWS - 1) * COGS_STEP;
-    const spareAreaOffset = {
-      left: SPARE_FIRST_COORDS.x - PADDING,
-      top: SPARE_FIRST_COORDS.y - PADDING,
-      right: lastSpareX + COGS_STEP + PADDING,
-      bottom: lastSpareY + COGS_STEP + PADDING,
+    const left = SPARE_FIRST_COORDS.x - PADDING;
+    const top = SPARE_FIRST_COORDS.y - PADDING;
+    const spareArea: Rect = {
+      x: left,
+      y: top,
+      width: lastSpareX + COGS_STEP + PADDING - left,
+      height: lastSpareY + COGS_STEP + PADDING - top,
     };
 
     const MAX_ITERATIONS = 250;
@@ -51,11 +51,10 @@ export default defineScript({
       token.throwIfCancelled();
 
       logger.log("Checking if board is empty (within spare area)...");
-      const isBoardEmpty = await backendCommand.isVisible(
-        "ui/codex/quik-ref/construction/board_empty",
-        { offset: spareAreaOffset },
-        token
-      );
+      const isBoardEmpty = await game.look({
+        image: "ui/codex/quik-ref/construction/board_empty",
+        region: spareArea,
+      });
 
       if (isBoardEmpty.length === 0) {
         logger.log("Board is not empty (spare is full), collection complete");
@@ -69,11 +68,7 @@ export default defineScript({
 
       const presetOptions = getClickOptionsFromPreset("4x");
 
-      await backendCommand.click(
-        COLLECT_ULTIMATE_COGS,
-        { times: 10, ...presetOptions },
-        token
-      );
+      await game.click(COLLECT_ULTIMATE_COGS, { times: 10, ...presetOptions });
     }
 
     if (iteration >= MAX_ITERATIONS) {

@@ -1,6 +1,5 @@
 import type { OptimalStep } from "../../../../types/construction";
-import { backendCommand } from "../../../backend/index";
-import { logger } from "../../../utils/index";
+import { logger } from "../../../utils/logger";
 import { defineScript } from "../../define-script";
 import { navigation } from "../../game-nav/index";
 import {
@@ -99,7 +98,7 @@ export default defineScript<[OptimalStep[]]>({
       logger.log(
         `Dragging from (${fromCoords.x}, ${fromCoords.y}) to (${toCoords.x}, ${toCoords.y})`
       );
-      await backendCommand.drag(fromCoords, toCoords, { instant: true }, token);
+      await game.drag(fromCoords, toCoords, { instant: true });
     }
 
     logger.log("Optimized board applied successfully");
