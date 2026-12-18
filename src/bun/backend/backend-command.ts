@@ -27,7 +27,7 @@ import type {
 
 const game = (token: CancellationToken): Game =>
   gameFor({
-    runId: runContext.getStore()?.runId ?? `adhoc-${crypto.randomUUID()}`,
+    runId: runContext.getStore()?.runId ?? "adhoc",
     token,
   });
 

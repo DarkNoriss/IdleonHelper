@@ -176,6 +176,11 @@ export const createLiveConnection = (
     }
     pending.delete(incoming.id);
     clearTimeout(entry.timer);
+    // The backend writes a request's log events before its reply, so once a
+    // Run has nothing in flight its captured context can go.
+    if (![...pending.values()].some((p) => p.runId === entry.runId)) {
+      contexts.delete(entry.runId);
+    }
     if (incoming.ok) {
       entry.resolve(incoming.result);
     } else {
