@@ -39,7 +39,7 @@ export const RECORDING_MANIFEST = "recording.json";
  * `click` input. A Target is compared as data, so a changed threshold or
  * region no longer matches the Recording.
  */
-export type RecordedLook =
+export type RecordedLook = (
   | { op: "look" | "waitFor"; target: Target; sightings: Sighting[] }
   | {
       op: "look" | "waitFor";
@@ -47,7 +47,14 @@ export type RecordedLook =
       sightings: Record<string, Sighting[]>;
     }
   | { op: "classify"; request: ClassifyRequest; result: Classification[] }
-  | { op: "snapshot"; matcher?: Matcher; path: string };
+  | { op: "snapshot"; matcher?: Matcher; path: string }
+) & {
+  /**
+   * The Frame this look answered on, a PNG path relative to the manifest's
+   * folder. Record mode saves one per look; the step's `frame` is its first.
+   */
+  frame?: string;
+};
 
 /** The input a Run sent, as it called the Game. */
 export type RecordedInput =
@@ -84,6 +91,12 @@ export type Recording = {
   version: typeof RECORDING_VERSION;
   steps: RecordingStep[];
 };
+
+/** Drops undefined options so recorded input reads like the call. */
+export const withOptions = <I extends RecordedInput>(
+  input: I,
+  options: object | undefined
+): I => (options === undefined ? input : { ...input, options });
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
@@ -130,8 +143,8 @@ export const parseRecording = (value: unknown, source: string): Recording => {
 };
 
 /**
- * Reads a Recording folder's manifest. Frame paths come back resolved against
- * the folder, so they can be opened directly.
+ * Reads a Recording folder's manifest. Frame and snapshot paths come back
+ * resolved against the folder, so they can be opened directly.
  */
 export const loadRecording = async (folder: string): Promise<Recording> => {
   const manifest = join(folder, RECORDING_MANIFEST);
@@ -143,6 +156,14 @@ export const loadRecording = async (folder: string): Promise<Recording> => {
   for (const step of recording.steps) {
     if (step.frame !== undefined) {
       step.frame = resolve(folder, step.frame);
+    }
+    for (const look of step.looks) {
+      if (look.frame !== undefined) {
+        look.frame = resolve(folder, look.frame);
+      }
+      if (look.op === "snapshot") {
+        look.path = resolve(folder, look.path);
+      }
     }
   }
   return recording;

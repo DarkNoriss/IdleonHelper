@@ -13,7 +13,12 @@ import {
   type Targets,
 } from "./game";
 import type { GameAdapter } from "./game-run";
-import type { RecordedInput, RecordedLook, Recording } from "./recording";
+import {
+  type RecordedInput,
+  type RecordedLook,
+  type Recording,
+  withOptions,
+} from "./recording";
 
 export type Replay = {
   game: Game;
@@ -57,12 +62,6 @@ const keyOf = (look: RecordedLook): LookKey => {
         : { op: look.op, targets: look.targets };
   }
 };
-
-/** Drops undefined options so recorded input reads like the call. */
-const withOptions = <I extends RecordedInput>(
-  input: I,
-  options: object | undefined
-): I => (options === undefined ? input : { ...input, options });
 
 /**
  * Builds a replay Game over a Recording. Looks are matched by op and Target
