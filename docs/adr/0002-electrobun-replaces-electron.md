@@ -5,5 +5,5 @@ The desktop shell moves from Electron to Electrobun: the main process runs on Bu
 ## Consequences
 
 - ADR 0001's notes that Bun runs "the electron-vite and electron-builder steps" and that the shipped app "runs on Electron's embedded Node" no longer hold: both the toolchain and the shipped runtime are Bun.
-- No installed copy can update itself until the future update effort lands; a user upgrades by installing a new build by hand.
+- No Electrobun build is published until the future update effort lands. Installed Electron copies stay on v0.79.6 and the 0.0.0 build is only run locally, so the first build a user installs by hand (after uninstalling the Electron app) already updates itself from an in-app button.
 - React stays as the GUI framework.
