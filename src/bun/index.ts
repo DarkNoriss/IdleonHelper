@@ -1,5 +1,7 @@
 import Electrobun, { BrowserWindow, BuildConfig, Utils } from "electrobun/bun";
 import { closeConnection, stopBackend } from "./backend/index";
+import { isDevBuild } from "./build-info";
+import { startDevTools, stopDevTools } from "./dev/index";
 import { externalUrlToOpen, type NewWindowDetail } from "./external-links";
 import { initializeApp, pushBackendStatus } from "./initialization";
 import { setMainWindow } from "./main-window";
@@ -91,6 +93,9 @@ Electrobun.events.on("before-quit", () => {
   logger.log("App quitting...");
   closeConnection();
   stopBackend();
+  if (isDevBuild()) {
+    stopDevTools();
+  }
 });
 
 logger.log("Electrobun app starting");
@@ -103,6 +108,13 @@ setSolverLogger({
 });
 
 registerAllScripts(allScripts);
+
+// Dev-only tooling: never started in an installed (canary/stable) build.
+if (isDevBuild()) {
+  startDevTools(
+    allScripts.map((s) => ({ id: s.id, name: s.name, recurring: s.recurring }))
+  );
+}
 
 createWindow()
   .then(() => {

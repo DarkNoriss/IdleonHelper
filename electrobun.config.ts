@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { ElectrobunConfig } from "electrobun/bun";
 import { version } from "./package.json";
 
@@ -29,6 +30,13 @@ export default {
       icon: "resources/icon.ico",
     },
   },
+  // Copied into build.json and read through BuildConfig. Dev builds log into
+  // this checkout's logs/ folder (the dev log file sink). Resolved from the
+  // config file, because Electrobun evaluates it with a temp-folder cwd.
+  runtime:
+    process.env.ELECTROBUN_BUILD_ENV === "dev"
+      ? { devLogDir: path.join(import.meta.dir, "logs") }
+      : {},
   scripts: {
     preBuild: "scripts/build-worker.ts",
   },

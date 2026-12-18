@@ -42,9 +42,6 @@ export const initializeApp = (): void => {
       );
     });
   });
-
-  // The dev-only tooling (command server, log file sink, panic hotkey) is
-  // not wired up on Electrobun yet; ticket #187 ports it.
 };
 
 /** Re-sends the backend status once the view has loaded. */

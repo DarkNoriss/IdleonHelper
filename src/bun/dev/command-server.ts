@@ -1,179 +1,139 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { unlinkSync, writeFileSync } from "node:fs";
-import { readFile } from "node:fs/promises";
-import {
-  createServer,
-  type IncomingMessage,
-  type Server,
-  type ServerResponse,
-} from "node:http";
+import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { Utils } from "electrobun/bun";
-import { version } from "../../../package.json";
-import type { ScriptMap } from "../../types/scripts";
-import { queueEngine } from "../queue/index";
-import { getState, setState } from "../state-hub";
-import { logger, restrictFilePerms, transcriptPathFor } from "../utils/index";
-import { panicExit } from "./panic-exit";
+import { logger } from "../utils/logger";
+import type { PanicResult } from "./panic-exit";
 
-type RegisteredScript = { id: string; name: string; recurring: boolean };
+export type RegisteredScript = { id: string; name: string; recurring: boolean };
 
-let server: Server | null = null;
-let token: string | null = null;
-let port: number | null = null;
-let registeredScripts: RegisteredScript[] = [];
-
-const tokenFile = (): string => path.join(Utils.paths.userData, "dev-token");
-const portFile = (): string => path.join(Utils.paths.userData, "dev-port");
-
-const readBody = async (req: IncomingMessage): Promise<string> => {
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) {
-    chunks.push(Buffer.from(chunk));
-  }
-  return Buffer.concat(chunks).toString("utf8");
+/** What the endpoints act on; the app wires these to the queue engine. */
+export type CommandActions = {
+  scripts: () => RegisteredScript[];
+  run: (
+    scriptId: string,
+    args: unknown[] | undefined
+  ) => { itemId: string; transcriptPath: string };
+  /** Removes the item; true if it was queued or running. */
+  cancel: (itemId: string) => boolean;
+  panic: () => PanicResult;
+  status: () => unknown;
+  transcriptPath: (itemId: string) => string;
 };
 
-const json = (res: ServerResponse, status: number, body: unknown): void => {
-  res.writeHead(status, { "Content-Type": "application/json" });
-  res.end(JSON.stringify(body));
+export type CommandServer = {
+  port: number;
+  token: string;
+  /** Synchronous: safe to call from `before-quit`. */
+  stop: () => void;
 };
 
-const authorized = (req: IncomingMessage): boolean => {
-  if (!token) {
-    return false;
-  }
-  const header = req.headers.authorization ?? "";
-  const expected = `Bearer ${token}`;
-  const a = Buffer.from(header);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length) {
-    return false;
-  }
-  return timingSafeEqual(a, b);
+const json = (status: number, body: unknown): Response =>
+  Response.json(body, { status });
+
+const authorized = (req: Request, token: string): boolean => {
+  const a = Buffer.from(req.headers.get("authorization") ?? "");
+  const b = Buffer.from(`Bearer ${token}`);
+  return a.length === b.length && timingSafeEqual(a, b);
 };
 
-const handle = async (
-  req: IncomingMessage,
-  res: ServerResponse
-): Promise<void> => {
-  const url = new URL(req.url ?? "/", "http://localhost");
-  const p = url.pathname;
-  const method = req.method ?? "GET";
+/**
+ * Starts the dev command server on 127.0.0.1 with an ephemeral port and
+ * writes `dev-token` and `dev-port` into `dataDir` for agents to read.
+ */
+export const startCommandServer = (options: {
+  dataDir: string;
+  version: string;
+  actions: CommandActions;
+}): CommandServer => {
+  const { dataDir, version, actions } = options;
+  const token = randomBytes(32).toString("hex");
+  const tokenFile = path.join(dataDir, "dev-token");
+  const portFile = path.join(dataDir, "dev-port");
+  let port = 0;
 
-  if (p === "/health" && method === "GET") {
-    json(res, 200, {
-      ok: true,
-      port,
-      appVersion: version,
-    });
-    return;
-  }
+  const handle = async (req: Request): Promise<Response> => {
+    const { pathname } = new URL(req.url);
+    const { method } = req;
 
-  if (!authorized(req)) {
-    json(res, 401, {});
-    return;
-  }
-
-  if (p === "/scripts" && method === "GET") {
-    json(res, 200, registeredScripts);
-    return;
-  }
-
-  if (p === "/run" && method === "POST") {
-    const body = JSON.parse(await readBody(req)) as {
-      scriptId: string;
-      args?: unknown[];
-    };
-    const fallback = getState("scriptConfigs")[body.scriptId] ?? [];
-    const { itemId } = queueEngine.enqueue(
-      body.scriptId as keyof ScriptMap,
-      body.args ?? fallback
-    );
-    json(res, 200, { itemId, transcriptPath: transcriptPathFor(itemId) });
-    return;
-  }
-
-  const cancelMatch = p.match(/^\/cancel\/([^/]+)$/);
-  if (cancelMatch && method === "POST") {
-    const itemId = cancelMatch[1]!;
-    const snapshot = queueEngine.get();
-    const exists =
-      snapshot.queue.some((i) => i.itemId === itemId) ||
-      snapshot.runningItem?.itemId === itemId;
-    queueEngine.remove(itemId);
-    json(res, 200, { cancelled: exists });
-    return;
-  }
-
-  if (p === "/panic" && method === "POST") {
-    json(res, 200, panicExit());
-    return;
-  }
-
-  if (p === "/status" && method === "GET") {
-    json(res, 200, queueEngine.get());
-    return;
-  }
-
-  const runMatch = p.match(/^\/runs\/([^/]+)$/);
-  if (runMatch && method === "GET") {
-    const itemId = runMatch[1]!;
-    try {
-      const contents = await readFile(transcriptPathFor(itemId), "utf8");
-      res.writeHead(200, { "Content-Type": "application/x-ndjson" });
-      res.end(contents);
-    } catch {
-      json(res, 404, { error: "transcript not found" });
+    if (pathname === "/health" && method === "GET") {
+      return json(200, { ok: true, port, appVersion: version });
     }
-    return;
-  }
 
-  json(res, 404, { error: "not found" });
-};
+    if (!authorized(req, token)) {
+      return json(401, {});
+    }
 
-export const startDevServer = (scripts: RegisteredScript[]): void => {
-  registeredScripts = scripts;
-  token = randomBytes(32).toString("hex");
-  server = createServer((req, res) => {
-    handle(req, res).catch((err) => {
-      const message = err instanceof Error ? err.message : String(err);
-      logger.error(`dev: unhandled request error - ${message}`);
-      try {
-        res.writeHead(500, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ error: message }));
-      } catch {
-        // Response already written.
+    if (pathname === "/scripts" && method === "GET") {
+      return json(200, actions.scripts());
+    }
+
+    if (pathname === "/run" && method === "POST") {
+      const body = (await req.json()) as {
+        scriptId: string;
+        args?: unknown[];
+      };
+      return json(200, actions.run(body.scriptId, body.args));
+    }
+
+    const cancelMatch = pathname.match(/^\/cancel\/([^/]+)$/);
+    if (cancelMatch && method === "POST") {
+      return json(200, { cancelled: actions.cancel(cancelMatch[1]!) });
+    }
+
+    if (pathname === "/panic" && method === "POST") {
+      return json(200, actions.panic());
+    }
+
+    if (pathname === "/status" && method === "GET") {
+      return json(200, actions.status());
+    }
+
+    const runMatch = pathname.match(/^\/runs\/([^/]+)$/);
+    if (runMatch && method === "GET") {
+      const file = Bun.file(actions.transcriptPath(runMatch[1]!));
+      if (!(await file.exists())) {
+        return json(404, { error: "transcript not found" });
       }
-    });
-  });
-  server.listen(0, "127.0.0.1", () => {
-    const addr = server?.address();
-    if (addr && typeof addr === "object") {
-      port = addr.port;
-      writeFileSync(tokenFile(), token ?? "", { mode: 0o600 });
-      restrictFilePerms(tokenFile());
-      writeFileSync(portFile(), String(port));
-      setState("devServer", { port, armed: true });
-      logger.log(`dev: command server listening on 127.0.0.1:${port}`);
+      return new Response(await file.text(), {
+        headers: { "Content-Type": "application/x-ndjson" },
+      });
     }
-  });
-};
 
-export const stopDevServer = (): void => {
-  server?.close();
-  server = null;
-  try {
-    unlinkSync(tokenFile());
-  } catch {
-    // May not exist.
-  }
-  try {
-    unlinkSync(portFile());
-  } catch {
-    // May not exist.
-  }
-  token = null;
-  port = null;
-  setState("devServer", { port: null, armed: false });
+    return json(404, { error: "not found" });
+  };
+
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: async (req) => {
+      try {
+        return await handle(req);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        logger.error(`dev: unhandled request error - ${message}`);
+        return json(500, { error: message });
+      }
+    },
+  });
+
+  port = server.port ?? 0;
+
+  mkdirSync(dataDir, { recursive: true });
+  writeFileSync(tokenFile, token, { mode: 0o600 });
+  writeFileSync(portFile, String(port));
+
+  return {
+    port,
+    token,
+    stop: () => {
+      server.stop(true);
+      for (const file of [tokenFile, portFile]) {
+        try {
+          unlinkSync(file);
+        } catch {
+          // May not exist.
+        }
+      }
+    },
+  };
 };
