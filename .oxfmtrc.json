@@ -12,6 +12,7 @@
     "resources/",
     "build/",
     "artifacts/",
-    ".hutch/"
+    ".hutch/",
+    ".cottontail-tmp/"
   ]
 }
