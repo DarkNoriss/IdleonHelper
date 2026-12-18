@@ -1,28 +1,26 @@
 import type { Selections } from "@/types/alchemy";
-import type { Point } from "../../../backend/backend-types";
+import type { Game, Point, Targets } from "../../../game/game";
+import { getClickOptionsFromPreset } from "../../../game/game-defaults";
 import {
-  backendCommand,
-  getClickOptionsFromPreset,
-} from "../../../backend/index";
-import type { CancellationToken } from "../../../utils/cancellation-token";
-import { delay, logger } from "../../../utils/index";
+  type CancellationToken,
+  delay,
+} from "../../../utils/cancellation-token";
+import { logger } from "../../../utils/logger";
 import { defineScript } from "../../define-script";
 import { navigation } from "../../game-nav/index";
-import { Key } from "../../keys";
+import { pressKey } from "../../keys";
 import {
   ALCHEMY_ARROW_DOWN,
   ALCHEMY_ARROW_UP,
+  ALCHEMY_BUBBLE_MATCHER,
   ALCHEMY_CLICKS_PER_BUBBLE,
-  ALCHEMY_HSV_LOWER,
-  ALCHEMY_HSV_UPPER,
   ALCHEMY_MAX_SCROLLS,
   ALCHEMY_PAGE_SETTLE_DELAY_MS,
   ALCHEMY_PAGES_PER_COLUMN,
   ALCHEMY_POPUP_DISMISS_DELAY_MS,
-  ALCHEMY_UI_HSV_LOWER,
-  ALCHEMY_UI_HSV_UPPER,
+  ALCHEMY_UI_MATCHER,
   ALCHEMY_UPGRADE_BUTTON,
-  CAULDRON_OFFSETS,
+  CAULDRON_REGIONS,
   CAULDRON_ORDER,
   type CauldronKey,
   type CauldronUpArrows,
@@ -34,25 +32,24 @@ const CLICK_OPTIONS_16X = getClickOptionsFromPreset("16x");
 // on page 1 hide their DOWN arrow, so finding only 3 (or 2, or 0) is normal —
 // the un-matched columns don't need resetting.
 const resetAllColumnsToFirstPage = async (
+  game: Game,
   token: CancellationToken
 ): Promise<void> => {
-  const downs = await backendCommand.findHSV(
-    ALCHEMY_ARROW_DOWN,
-    ALCHEMY_UI_HSV_LOWER,
-    ALCHEMY_UI_HSV_UPPER,
-    undefined,
-    token
-  );
+  const downs = (
+    await game.waitFor({
+      image: ALCHEMY_ARROW_DOWN,
+      matcher: ALCHEMY_UI_MATCHER,
+    })
+  ).map((s) => s.point);
   const clicksPerColumn = ALCHEMY_PAGES_PER_COLUMN - 1;
   logger.log(
     `alchemy-upgrade - reset - ${downs.length} column(s) not on page 1, clicking down-arrow ${clicksPerColumn}x on each`
   );
   for (const downArrow of downs) {
-    await backendCommand.click(
-      downArrow,
-      { ...CLICK_OPTIONS_16X, times: clicksPerColumn },
-      token
-    );
+    await game.click(downArrow, {
+      ...CLICK_OPTIONS_16X,
+      times: clicksPerColumn,
+    });
   }
   if (downs.length > 0) {
     await delay(ALCHEMY_PAGE_SETTLE_DELAY_MS, token);
@@ -62,16 +59,10 @@ const resetAllColumnsToFirstPage = async (
 // After reset-to-page-1, all four up-arrows should be visible. Sort by x and
 // pair with CAULDRON_ORDER so we can scroll specific cauldrons up between
 // search attempts.
-const detectUpArrows = async (
-  token: CancellationToken
-): Promise<CauldronUpArrows | null> => {
-  const ups = await backendCommand.findHSV(
-    ALCHEMY_ARROW_UP,
-    ALCHEMY_UI_HSV_LOWER,
-    ALCHEMY_UI_HSV_UPPER,
-    undefined,
-    token
-  );
+const detectUpArrows = async (game: Game): Promise<CauldronUpArrows | null> => {
+  const ups = (
+    await game.waitFor({ image: ALCHEMY_ARROW_UP, matcher: ALCHEMY_UI_MATCHER })
+  ).map((s) => s.point);
   const expected = CAULDRON_ORDER.length;
   if (ups.length !== expected) {
     logger.log(
@@ -93,38 +84,30 @@ const detectUpArrows = async (
 const scrollColumnUp = async (
   key: CauldronKey,
   upArrows: CauldronUpArrows,
-  token: CancellationToken
+  game: Game
 ): Promise<void> => {
-  await backendCommand.click(upArrows[key], CLICK_OPTIONS_16X, token);
+  await game.click(upArrows[key], CLICK_OPTIONS_16X);
 };
 
 const clickBubbleAndBurstUpgrade = async (
   bubblePoint: Point,
+  game: Game,
   token: CancellationToken
 ): Promise<boolean> => {
-  await backendCommand.click(bubblePoint, undefined, token);
+  await game.click(bubblePoint);
 
-  const upgradeFound = await backendCommand.findHSV(
-    ALCHEMY_UPGRADE_BUTTON,
-    ALCHEMY_UI_HSV_LOWER,
-    ALCHEMY_UI_HSV_UPPER,
-    undefined,
-    token
+  const upgrade = await game.clickWhenSeen(
+    { image: ALCHEMY_UPGRADE_BUTTON, matcher: ALCHEMY_UI_MATCHER },
+    { click: { ...CLICK_OPTIONS_16X, times: ALCHEMY_CLICKS_PER_BUBBLE } }
   );
-  if (upgradeFound.length === 0) {
+  if (upgrade === null) {
     logger.log("alchemy-upgrade - upgrade button not found after bubble click");
-    await backendCommand.keyPress(Key.ESCAPE, undefined, token);
+    await pressKey("ESCAPE", game);
     await delay(ALCHEMY_POPUP_DISMISS_DELAY_MS, token);
     return false;
   }
 
-  await backendCommand.click(
-    upgradeFound[0]!,
-    { ...CLICK_OPTIONS_16X, times: ALCHEMY_CLICKS_PER_BUBBLE },
-    token
-  );
-
-  await backendCommand.keyPress(Key.ESCAPE, undefined, token);
+  await pressKey("ESCAPE", game);
   await delay(ALCHEMY_POPUP_DISMISS_DELAY_MS, token);
   return true;
 };
@@ -142,40 +125,39 @@ const totalRemaining = (outstanding: Outstanding): number => {
   return n;
 };
 
-// Search one cauldron's selected bubbles, gated by its x-range ScreenOffset so
+// Search one cauldron's selected bubbles, gated by its x-range region so
 // matches in neighboring columns can't be misattributed. Each matched bubble is
 // clicked + bursted; resolved bubbles are removed from the cauldron's Set.
 const searchAndUpgradeCauldron = async (
   cauldron: CauldronKey,
   bubbles: Set<string>,
+  game: Game,
   token: CancellationToken
 ): Promise<void> => {
   if (bubbles.size === 0) {
     return;
   }
 
-  const templates: Record<string, string> = {};
+  const targets: Targets = {};
   for (const path of bubbles) {
-    templates[path] = path;
+    targets[path] = {
+      image: path,
+      matcher: ALCHEMY_BUBBLE_MATCHER,
+      region: CAULDRON_REGIONS[cauldron],
+    };
   }
 
-  const matches = await backendCommand.isVisibleHSVParallel(
-    templates,
-    ALCHEMY_HSV_LOWER,
-    ALCHEMY_HSV_UPPER,
-    { offset: CAULDRON_OFFSETS[cauldron] },
-    token
-  );
+  const matches = await game.look(targets);
 
   for (const path of bubbles) {
-    const first = matches[path]?.[0];
+    const first = matches[path]?.[0]?.point;
     if (!first) {
       continue;
     }
     logger.log(
       `alchemy-upgrade - ${cauldron} matched ${path} at ${first.x},${first.y} - bursting upgrade ${ALCHEMY_CLICKS_PER_BUBBLE}x`
     );
-    const upgraded = await clickBubbleAndBurstUpgrade(first, token);
+    const upgraded = await clickBubbleAndBurstUpgrade(first, game, token);
     if (upgraded) {
       bubbles.delete(path);
     }
@@ -185,6 +167,7 @@ const searchAndUpgradeCauldron = async (
 const searchAndUpgrade = async (
   outstanding: Outstanding,
   upArrows: CauldronUpArrows,
+  game: Game,
   token: CancellationToken
 ): Promise<void> => {
   for (let attempt = 0; attempt <= ALCHEMY_MAX_SCROLLS; attempt++) {
@@ -193,7 +176,7 @@ const searchAndUpgrade = async (
     );
 
     for (const [cauldron, bubbles] of outstanding) {
-      await searchAndUpgradeCauldron(cauldron, bubbles, token);
+      await searchAndUpgradeCauldron(cauldron, bubbles, game, token);
     }
 
     for (const [cauldron, bubbles] of outstanding) {
@@ -212,7 +195,7 @@ const searchAndUpgrade = async (
         `alchemy-upgrade - scrolling up ${outstanding.size} unresolved column(s)`
       );
       for (const key of outstanding.keys()) {
-        await scrollColumnUp(key, upArrows, token);
+        await scrollColumnUp(key, upArrows, game);
       }
       await delay(ALCHEMY_PAGE_SETTLE_DELAY_MS, token);
     }
@@ -260,14 +243,14 @@ export default defineScript<[Selections, number]>({
       return;
     }
 
-    await resetAllColumnsToFirstPage(token);
+    await resetAllColumnsToFirstPage(game, token);
 
-    const upArrows = await detectUpArrows(token);
+    const upArrows = await detectUpArrows(game);
     if (!upArrows) {
       return;
     }
 
-    await searchAndUpgrade(outstanding, upArrows, token);
+    await searchAndUpgrade(outstanding, upArrows, game, token);
 
     logger.log("alchemy-upgrade - finished");
   },

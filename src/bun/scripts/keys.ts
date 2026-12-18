@@ -1,6 +1,5 @@
 import type { Game } from "../game/game";
-import type { CancellationToken } from "../utils/cancellation-token";
-import { delay } from "../utils/index";
+import { type CancellationToken, delay } from "../utils/cancellation-token";
 
 export const Key = {
   ESCAPE: 0x1b,
