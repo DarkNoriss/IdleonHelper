@@ -10,7 +10,7 @@ export default defineScript({
     logger.log(
       "close-and-cloudsave - pressing ESCAPE to close any open sub-screen"
     );
-    await closeMenu(token);
+    await closeMenu(game, token);
     const ok = await cloudsave(token, game);
     if (!ok) {
       throw new Error("cloudsave flow failed");

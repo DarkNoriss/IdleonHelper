@@ -106,7 +106,7 @@ export const selectCardPreset = async (
 
   if (!foundPoint) {
     logger.log("Set not found after 6 pages - closing menu");
-    await closeMenu(token);
+    await closeMenu(game, token);
     return;
   }
 
@@ -129,7 +129,7 @@ export const selectCardPreset = async (
   }
 
   // Step 7: Close menu
-  await closeMenu(token);
+  await closeMenu(game, token);
   logger.log(`Card set for ${config.name} selected`);
 };
 

@@ -34,7 +34,7 @@ const clickFast = async (
 export default defineScript<[string, string, string]>({
   id: "world3.trapping.placeTraps",
   name: "Place Traps",
-  run: async ({ token, args: [critter, trapType, timer] }) => {
+  run: async ({ token, game, args: [critter, trapType, timer] }) => {
     if (!critters.some((c) => c.value === critter)) {
       throw new Error(`Unknown critter: ${critter}`);
     }
@@ -95,7 +95,7 @@ export default defineScript<[string, string, string]>({
         undefined,
         token
       );
-      await closeMenu(token);
+      await closeMenu(game, token);
 
       // Reopen and select critter
       logger.log("Reopening UI, selecting critter...");
@@ -255,7 +255,7 @@ export default defineScript<[string, string, string]>({
       }
 
       // Close
-      await closeMenu(token);
+      await closeMenu(game, token);
       logger.log(`Done! Placed traps for ${characterNum} characters.`);
     } finally {
       setState("placeTraps", { current: null });

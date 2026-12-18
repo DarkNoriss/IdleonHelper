@@ -66,7 +66,7 @@ export default defineScript<[string]>({
       if (collected) {
         await delay(500, token);
         logger.log("Closing with Escape...");
-        await pressKey("ESCAPE", token);
+        await pressKey("ESCAPE", game);
         await delay(300, token);
       } else {
         const isOff = await backendCommand.isVisible(
@@ -76,10 +76,10 @@ export default defineScript<[string]>({
         );
         if (isOff.length > 0) {
           logger.log("Collecting not available yet!");
-          await pressKey("ESCAPE", token);
+          await pressKey("ESCAPE", game);
           await delay(300, token);
         } else {
-          await pressKey("ESCAPE", token);
+          await pressKey("ESCAPE", game);
           throw new Error("Collect All button not found");
         }
       }

@@ -8,7 +8,7 @@ import type { CancellationToken } from "../../../utils/cancellation-token";
 import { delay, logger } from "../../../utils/index";
 import { defineScript } from "../../define-script";
 import { navigation } from "../../game-nav/index";
-import { pressKey } from "../../keys";
+import { Key } from "../../keys";
 import {
   ALCHEMY_ARROW_DOWN,
   ALCHEMY_ARROW_UP,
@@ -113,7 +113,7 @@ const clickBubbleAndBurstUpgrade = async (
   );
   if (upgradeFound.length === 0) {
     logger.log("alchemy-upgrade - upgrade button not found after bubble click");
-    await pressKey("ESCAPE", token);
+    await backendCommand.keyPress(Key.ESCAPE, undefined, token);
     await delay(ALCHEMY_POPUP_DISMISS_DELAY_MS, token);
     return false;
   }
@@ -124,7 +124,7 @@ const clickBubbleAndBurstUpgrade = async (
     token
   );
 
-  await pressKey("ESCAPE", token);
+  await backendCommand.keyPress(Key.ESCAPE, undefined, token);
   await delay(ALCHEMY_POPUP_DISMISS_DELAY_MS, token);
   return true;
 };

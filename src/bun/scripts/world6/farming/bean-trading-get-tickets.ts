@@ -164,7 +164,7 @@ export default defineScript({
     }
 
     // 10. Close storage
-    await closeMenu(token);
+    await closeMenu(game, token);
     logger.log("bean-trading-get-tickets - done");
   },
 });

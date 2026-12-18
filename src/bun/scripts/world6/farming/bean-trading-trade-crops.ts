@@ -141,7 +141,7 @@ const dropTicket = async (
     token
   );
 
-  await closeMenu(token);
+  await closeMenu(game, token);
 
   logger.log("bean-trading-trade-crops - waiting for trade dialog");
   const dialog = await backendCommand.find(
