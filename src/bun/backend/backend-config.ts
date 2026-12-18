@@ -1,63 +1,19 @@
+import { gameDefaults } from "../game/game-defaults";
+
+// The old verbs' view of the Game defaults (game/game-defaults.ts holds them).
 export const backendConfig = {
   find: {
-    timeoutMs: 5000,
-    intervalMs: 50,
-    threshold: 0.925,
+    timeoutMs: gameDefaults.waitFor.timeoutMs,
+    intervalMs: gameDefaults.waitFor.intervalMs,
+    threshold: gameDefaults.threshold,
   },
-  isVisible: {
-    timeoutMs: 50,
-    intervalMs: 50,
-  },
-  click: {
-    times: 1,
-    interval: 80,
-    holdTime: 80,
-  },
-  drag: {
-    stepSize: 6,
-    stepDelay: 2,
-  },
+  isVisible: gameDefaults.look,
+  click: gameDefaults.click,
+  drag: gameDefaults.drag,
 } as const;
 
-export type ClickPreset =
-  | "0.5x"
-  | "1x"
-  | "1.25x"
-  | "1.5x"
-  | "1.75x"
-  | "2x"
-  | "3x"
-  | "4x"
-  | "8x"
-  | "16x";
-
-const PRESET_MULTIPLIERS: Record<ClickPreset, number> = {
-  "0.5x": 0.5,
-  "1x": 1,
-  "1.25x": 1.25,
-  "1.5x": 1.5,
-  "1.75x": 1.75,
-  "2x": 2,
-  "3x": 3,
-  "4x": 4,
-  "8x": 8,
-  "16x": 16,
-};
-
-export const getClickOptionsFromPreset = (
-  preset: ClickPreset
-): { interval: number; holdTime: number } => {
-  const multiplier = PRESET_MULTIPLIERS[preset];
-  return {
-    interval: Math.round(backendConfig.click.interval / multiplier),
-    holdTime: Math.round(backendConfig.click.holdTime / multiplier),
-  };
-};
-
-export const getDragOptionsFromPreset = (
-  preset: ClickPreset,
-  instant = false
-): { interval: number; holdTime: number; instant: boolean } => {
-  const { interval, holdTime } = getClickOptionsFromPreset(preset);
-  return { interval, holdTime, instant };
-};
+export {
+  type ClickPreset,
+  getClickOptionsFromPreset,
+  getDragOptionsFromPreset,
+} from "../game/game-defaults";

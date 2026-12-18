@@ -5,13 +5,9 @@ import type {
   QueueSnapshot,
   ScriptMap,
 } from "../../types/scripts";
-import { backendCommand } from "../backend/index";
+import { createGameRun, type GameRun } from "../game/index";
 import type { ScriptDescriptor } from "../scripts/define-script";
 import { setState } from "../state-hub";
-import {
-  type CancellationToken,
-  createCancellationToken,
-} from "../utils/cancellation-token";
 import {
   beginRun,
   endRun,
@@ -34,7 +30,7 @@ type ScriptResolver = {
 let engineState: EngineState = "idle";
 let queue: QueueItem[] = [];
 let resolver: ScriptResolver | null = null;
-let currentToken: CancellationToken | null = null;
+let currentRun: GameRun | null = null;
 let scriptRegistry: Map<string, ScriptDescriptor> = new Map();
 let tickScheduled = false;
 let tickTimer: NodeJS.Timeout | null = null;
@@ -54,12 +50,6 @@ const clearTickTimer = (): void => {
     clearTimeout(tickTimer);
     tickTimer = null;
   }
-};
-
-const sendBackendStop = (): void => {
-  backendCommand.stop().catch((error) => {
-    logger.error(`queue: backend stop failed - ${errorMessage(error)}`);
-  });
 };
 
 const scheduleTick = (): void => {
@@ -113,8 +103,9 @@ const tick = async (): Promise<void> => {
 
   item.status = "running";
   engineState = "running";
-  const token = createCancellationToken();
-  currentToken = token;
+  // One Game per Run, bound to the Queue item's id and cancellation.
+  const run = createGameRun({ runId: item.itemId });
+  currentRun = run;
   emit();
   logger.log(`queue: running ${item.scriptName}`);
 
@@ -130,7 +121,11 @@ const tick = async (): Promise<void> => {
     await runContext.run(ctxStore, async () => {
       beginRun(ctxStore, item.args);
       try {
-        await descriptor.run({ token, args: item.args });
+        await descriptor.run({
+          token: run.token,
+          game: run.game,
+          args: item.args,
+        });
         endRun(ctxStore, "completed");
       } catch (err) {
         const isCancellation =
@@ -161,7 +156,7 @@ const tick = async (): Promise<void> => {
       });
     }
   } finally {
-    currentToken = null;
+    currentRun = null;
     if (engineState === "running") {
       engineState = "idle";
     }
@@ -261,9 +256,8 @@ export const queueEngine = {
     // Splice first so tick's finalizeItem sees the item is gone and does not
     // re-schedule recurring items. The user clicked X - they mean remove.
     queue.splice(index, 1);
-    if (wasRunning && currentToken) {
-      currentToken.cancel();
-      sendBackendStop();
+    if (wasRunning && currentRun) {
+      currentRun.cancel();
       logger.log(`queue: cancelled and removed running ${item.scriptName}`);
     } else {
       logger.log(`queue: removed ${item.scriptName} (${itemId})`);
@@ -277,10 +271,7 @@ export const queueEngine = {
       return;
     }
     engineState = "paused";
-    if (currentToken) {
-      currentToken.cancel();
-      sendBackendStop();
-    }
+    currentRun?.cancel();
     clearTickTimer();
     logger.log("queue: paused");
     emit();
