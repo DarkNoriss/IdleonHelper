@@ -1,5 +1,6 @@
 import { BuildConfig, Utils } from "electrobun/bun";
 import { version } from "../../../package.json";
+import { errorMessage } from "../../shared/error-message";
 import type { ScriptMap } from "../../types/scripts";
 import { queueEngine } from "../queue/index";
 import { getState, setState } from "../state-hub";
@@ -70,9 +71,7 @@ export const startDevTools = (scripts: RegisteredScript[]): void => {
       `dev: command server listening on 127.0.0.1:${commandServer.port}`
     );
   } catch (error) {
-    logger.error(
-      `dev: command server startup failed - ${error instanceof Error ? error.message : String(error)}`
-    );
+    logger.error(`dev: command server startup failed - ${errorMessage(error)}`);
   }
 
   registerPanicHotkey();

@@ -12,6 +12,7 @@ import {
   subscribeToCloudsave,
 } from "@/firebase/cloudsave-subscription";
 import { onMessage, rpc } from "@/lib/rpc";
+import { errorMessage } from "@/shared/error-message";
 import { useConnectionStore } from "@/store/connection";
 import { useRawJsonStore } from "@/store/raw-json";
 
@@ -86,7 +87,7 @@ export const signInWithGoogle = async (): Promise<void> => {
     // onAuthStateChanged will flip status to "connected".
   } catch (err) {
     conn.setStatus("error");
-    conn.setError(err instanceof Error ? err.message : "sign-in failed");
+    conn.setError(errorMessage(err, "sign-in failed"));
   } finally {
     conn.clearConsent();
   }

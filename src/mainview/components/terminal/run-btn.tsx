@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useMainState } from "@/hooks/use-main-state";
 import { rpc } from "@/lib/rpc";
 import { cn } from "@/lib/utils";
+import { errorMessage } from "@/shared/error-message";
 import type { EnqueueParams } from "@/shared/rpc-schema";
 import type { ScriptMap } from "@/types/scripts";
 
@@ -72,7 +73,7 @@ export const RunBtn = <T extends keyof ScriptMap>({
       const args = (getArgs?.() ?? []) as ScriptMap[T]["args"];
       await rpc.request.queueEnqueue({ id: scriptId, args } as EnqueueParams);
     } catch (err) {
-      setError(err instanceof Error ? err.message : `Failed to run ${label}`);
+      setError(errorMessage(err, `Failed to run ${label}`));
     }
   };
 

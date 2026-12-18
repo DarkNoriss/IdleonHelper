@@ -1,6 +1,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { errorMessage } from "../../shared/error-message";
 import { logger } from "../utils/logger";
 import type { PanicResult } from "./panic-exit";
 
@@ -109,7 +110,7 @@ export const startCommandServer = (options: {
       try {
         return await handle(req);
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
+        const message = errorMessage(error);
         logger.error(`dev: unhandled request error - ${message}`);
         return json(500, { error: message });
       }

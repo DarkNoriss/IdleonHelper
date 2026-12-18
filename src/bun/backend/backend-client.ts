@@ -1,4 +1,6 @@
+import { errorMessage } from "../../shared/error-message";
 import { randomUUID } from "node:crypto";
+import type { ConnectionStatus } from "../../types/scripts";
 import { isDevBuild } from "../build-info";
 import { logger } from "../utils/index";
 import { startBackend } from "./backend-process";
@@ -22,7 +24,7 @@ type MessageHandler = {
   timeout: ReturnType<typeof setTimeout>;
 };
 
-export type ConnectionStatus = "connecting" | "connected" | "error";
+export type { ConnectionStatus };
 
 let ws: WebSocket | null = null;
 let isConnecting = false;
@@ -262,7 +264,7 @@ const connect = async (): Promise<void> => {
     await setupWebSocket();
   } catch (error) {
     connectionStatus = "error";
-    lastError = error instanceof Error ? error.message : String(error);
+    lastError = errorMessage(error);
     logger.error(`WebSocket connection failed: ${lastError}`);
     notifyStatusChange();
     throw error;
@@ -280,7 +282,7 @@ export const initializeBackend = async (): Promise<void> => {
     logger.log("Backend initialization completed");
   } catch (error) {
     connectionStatus = "error";
-    lastError = error instanceof Error ? error.message : String(error);
+    lastError = errorMessage(error);
     notifyStatusChange();
     throw error;
   }

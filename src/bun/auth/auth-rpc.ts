@@ -1,3 +1,4 @@
+import { errorMessage } from "../../shared/error-message";
 import type { SignInResult } from "../../shared/rpc-schema";
 import { getViewRpc } from "../main-window";
 import { logger } from "../utils/index";
@@ -41,7 +42,7 @@ export const signIn = async (): Promise<SignInResult> => {
     return { ok: true as const, idToken: token.id_token };
   } catch (err) {
     const code = err instanceof DeviceFlowError ? err.code : "unknown";
-    const message = err instanceof Error ? err.message : "sign-in failed";
+    const message = errorMessage(err, "sign-in failed");
     logger.error("authSignIn failed", code, message);
     return { ok: false as const, code, message };
   } finally {

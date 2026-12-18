@@ -1,5 +1,6 @@
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { errorMessage } from "../../shared/error-message";
 import {
   getLogs,
   type LogEntry,
@@ -56,14 +57,14 @@ export const startLogFileSink = (filePath: string): void => {
       } catch (error) {
         // Stop first so the error line below is not written back here.
         stopLogFileSink();
-        const message = error instanceof Error ? error.message : String(error);
+        const message = errorMessage(error);
         logger.error(`Log file sink write failed - ${message}`);
       }
     });
 
     logger.log(`Dev log file sink started - ${filePath}`);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     stopLogFileSink();
     logger.error(`Log file sink startup failed - ${message}`);
   }

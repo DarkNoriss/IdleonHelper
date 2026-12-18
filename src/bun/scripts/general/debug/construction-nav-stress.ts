@@ -1,3 +1,4 @@
+import { errorMessage } from "../../../../shared/error-message";
 import { delay, logger } from "../../../utils/index";
 import { defineScript } from "../../define-script";
 import { navigation } from "../../game-nav/index";
@@ -61,7 +62,7 @@ export default defineScript({
         }
       } catch (err) {
         failures++;
-        const message = err instanceof Error ? err.message : String(err);
+        const message = errorMessage(err);
         logger.log(`constructionNavStress - iter ${i} ERROR - ${message}`);
       }
 

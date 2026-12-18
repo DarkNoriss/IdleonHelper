@@ -1,4 +1,5 @@
 import Electrobun, { BrowserWindow, BuildConfig, Utils } from "electrobun/bun";
+import { errorMessage } from "../shared/error-message";
 import { closeConnection, stopBackend } from "./backend/index";
 import { isDevBuild } from "./build-info";
 import { startDevTools, stopDevTools } from "./dev/index";
@@ -122,7 +123,5 @@ createWindow()
     setTimeout(initializeApp, 0);
   })
   .catch((error) => {
-    logger.error(
-      `Failed to create the main window: ${error instanceof Error ? error.message : String(error)}`
-    );
+    logger.error(`Failed to create the main window: ${errorMessage(error)}`);
   });

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { onMessage, rpc } from "@/lib/rpc";
 import { parseConstruction } from "@/parsers/construction";
+import { errorMessage } from "@/shared/error-message";
 import type { EnqueueParams } from "@/shared/rpc-schema";
 import { useConnectionStore } from "@/store/connection";
 import { useRawJsonStore } from "@/store/raw-json";
@@ -276,7 +277,7 @@ const runLoop = async (
         lastOutcome: {
           kind: "error",
           iterations: completedIterations,
-          message: err instanceof Error ? err.message : "solver failed",
+          message: errorMessage(err, "solver failed"),
         },
       });
       return;
@@ -322,7 +323,7 @@ const runLoop = async (
         lastOutcome: {
           kind: "error",
           iterations: completedIterations,
-          message: err instanceof Error ? err.message : "apply failed",
+          message: errorMessage(err, "apply failed"),
         },
       });
       return;
@@ -357,7 +358,7 @@ const runLoop = async (
         lastOutcome: {
           kind: "error",
           iterations: completedIterations,
-          message: err instanceof Error ? err.message : "cloudsave failed",
+          message: errorMessage(err, "cloudsave failed"),
         },
       });
       return;
@@ -394,8 +395,7 @@ const runLoop = async (
         lastOutcome: {
           kind: "error",
           iterations: completedIterations,
-          message:
-            err instanceof Error ? err.message : "wait for fresh data failed",
+          message: errorMessage(err, "wait for fresh data failed"),
         },
       });
       return;

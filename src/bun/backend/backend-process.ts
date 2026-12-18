@@ -1,3 +1,4 @@
+import { errorMessage } from "../../shared/error-message";
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -113,7 +114,7 @@ const spawnProcess = (execPath: string): Promise<BackendProcessInfo> => {
       }, STARTUP_CHECK_DELAY);
     } catch (error) {
       cleanup();
-      const message = error instanceof Error ? error.message : String(error);
+      const message = errorMessage(error);
       logger.error(`Failed to spawn backend process: ${message}`);
       reject(new Error(`Failed to spawn backend: ${message}`));
     }
@@ -162,7 +163,7 @@ export const stopBackend = (): void => {
       gracefulShutdown(backendProcess);
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     logger.error(`Failed to stop backend: ${message}`);
   } finally {
     cleanup();

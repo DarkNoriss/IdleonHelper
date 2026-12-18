@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { errorMessage } from "../../shared/error-message";
 import type {
   EngineState,
   QueueItem,
@@ -58,9 +59,7 @@ const clearTickTimer = (): void => {
 
 const sendBackendStop = (): void => {
   backendCommand.stop().catch((error) => {
-    logger.error(
-      `queue: backend stop failed - ${error instanceof Error ? error.message : String(error)}`
-    );
+    logger.error(`queue: backend stop failed - ${errorMessage(error)}`);
   });
 };
 
@@ -72,9 +71,7 @@ const scheduleTick = (): void => {
   queueMicrotask(() => {
     tickScheduled = false;
     tick().catch((error) => {
-      logger.error(
-        `queue: tick error - ${error instanceof Error ? error.message : String(error)}`
-      );
+      logger.error(`queue: tick error - ${errorMessage(error)}`);
     });
   });
 };
@@ -98,9 +95,7 @@ const tick = async (): Promise<void> => {
     if (future !== undefined && future > 0) {
       tickTimer = setTimeout(() => {
         tick().catch((error) => {
-          logger.error(
-            `queue: tick error - ${error instanceof Error ? error.message : String(error)}`
-          );
+          logger.error(`queue: tick error - ${errorMessage(error)}`);
         });
       }, future);
     }
@@ -141,7 +136,7 @@ const tick = async (): Promise<void> => {
       } catch (err) {
         const isCancellation =
           err instanceof Error && err.message === "Operation was cancelled";
-        const message = err instanceof Error ? err.message : String(err);
+        const message = errorMessage(err);
         endRun(
           ctxStore,
           isCancellation ? "cancelled" : "failed",
@@ -159,7 +154,7 @@ const tick = async (): Promise<void> => {
       logger.log(`queue: cancelled ${item.scriptName}`);
       finalizeItem(item, readyIndex, { cancelled: true, errorMessage: null });
     } else {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = errorMessage(error);
       logger.error(`queue: failed ${item.scriptName} - ${message}`);
       finalizeItem(item, readyIndex, {
         cancelled: false,

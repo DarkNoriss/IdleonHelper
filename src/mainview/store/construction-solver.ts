@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { onMessage, rpc } from "@/lib/rpc";
+import { errorMessage } from "@/shared/error-message";
 import { useUiPrefsStore } from "@/store/ui-prefs";
 import type {
   ParsedConstructionData,
@@ -48,8 +49,7 @@ export const useConstructionSolverStore = create<ConstructionSolverState>(
         }
       } catch (err) {
         set({
-          error:
-            err instanceof Error ? err.message : "Failed to solve construction",
+          error: errorMessage(err, "Failed to solve construction"),
           isStarting: false,
         });
       }
@@ -64,7 +64,7 @@ export const useConstructionSolverStore = create<ConstructionSolverState>(
         await rpc.request.constructionSolveCancel();
       } catch (err) {
         set({
-          error: err instanceof Error ? err.message : "Failed to cancel solver",
+          error: errorMessage(err, "Failed to cancel solver"),
         });
       } finally {
         set({ isCancelling: false });

@@ -1,4 +1,4 @@
-import type { ConnectionStatus } from "../types/scripts";
+import { errorMessage } from "../shared/error-message";
 import {
   getConnectionStatus,
   getLastError,
@@ -13,14 +13,12 @@ export const initializeApp = (): void => {
   logger.log("Initializing application...");
   initTranscriptSink();
   pruneOldTranscripts().catch((error) => {
-    logger.error(
-      `Transcript pruning failed: ${error instanceof Error ? error.message : String(error)}`
-    );
+    logger.error(`Transcript pruning failed: ${errorMessage(error)}`);
   });
 
   onStatusChange((status, error) =>
     setState("backendStatus", {
-      status: status as ConnectionStatus,
+      status: status,
       error,
     })
   );
@@ -30,15 +28,13 @@ export const initializeApp = (): void => {
       logger.log("Application initialization completed successfully");
     })
     .catch((error) => {
-      logger.error(
-        `Application initialization failed: ${error instanceof Error ? error.message : String(error)}`
-      );
+      logger.error(`Application initialization failed: ${errorMessage(error)}`);
     });
 
   setTimeout(() => {
     weeklyBattleFetch().catch((error) => {
       logger.error(
-        `Failed to fetch weekly battle data on launch: ${error instanceof Error ? error.message : String(error)}`
+        `Failed to fetch weekly battle data on launch: ${errorMessage(error)}`
       );
     });
   });
@@ -47,7 +43,7 @@ export const initializeApp = (): void => {
 /** Re-sends the backend status once the view has loaded. */
 export const pushBackendStatus = (): void => {
   setState("backendStatus", {
-    status: getConnectionStatus() as ConnectionStatus,
+    status: getConnectionStatus(),
     error: getLastError(),
   });
 };
