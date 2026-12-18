@@ -1,5 +1,4 @@
 import { COMPASS_NODE_DEFS } from "@/shared/compass-config";
-import { backendCommand } from "../../../backend/index";
 import { logger } from "../../../utils/index";
 import { defineScript } from "../../define-script";
 import {
@@ -38,17 +37,12 @@ export default defineScript<[]>({
     );
 
     await openCompass(game);
-    await scrollInAtCenter(token, COMPASS_CENTER);
-    await dismissPanel(token);
+    await scrollInAtCenter(game, COMPASS_CENTER);
+    await dismissPanel(game);
 
-    const startNode = await findAnyNode(token);
+    const startNode = await findAnyNode(game, token);
     logger.log(`Starting from: ${startNode.id}`);
-    await backendCommand.drag(
-      startNode.point,
-      COMPASS_CENTER,
-      { instant: true },
-      token
-    );
+    await game.drag(startNode.point, COMPASS_CENTER, { instant: true });
 
     const graph = await loadGraph();
     const visits = new Map<string, number>();
@@ -76,6 +70,7 @@ export default defineScript<[]>({
           target,
           COMPASS_CENTER,
           graph,
+          game,
           token,
           { quiet: true }
         );

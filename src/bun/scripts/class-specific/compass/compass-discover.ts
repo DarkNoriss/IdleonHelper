@@ -1,4 +1,4 @@
-import { backendCommand } from "../../../backend/index";
+import type { Target } from "../../../game/game";
 import { logger } from "../../../utils/index";
 import { defineScript } from "../../define-script";
 import { COMPASS_NODES } from "./compass-graph";
@@ -24,16 +24,11 @@ export default defineScript<[string]>({
     logger.log(`Discover: scanning neighbors of ${nodeId}`);
 
     await openCompass(game);
-    await scrollInAtCenter(token, COMPASS_CENTER);
+    await scrollInAtCenter(game, COMPASS_CENTER);
 
-    const startNode = await findAnyNode(token);
+    const startNode = await findAnyNode(game, token);
     logger.log(`Found start node: ${startNode.id}`);
-    await backendCommand.drag(
-      startNode.point,
-      COMPASS_CENTER,
-      { instant: true },
-      token
-    );
+    await game.drag(startNode.point, COMPASS_CENTER, { instant: true });
 
     if (startNode.id !== nodeId) {
       const graph = await loadGraph();
@@ -45,29 +40,25 @@ export default defineScript<[string]>({
       }
       logger.log(`Navigating: ${path.join(" -> ")}`);
       for (let i = 1; i < path.length; i++) {
-        await centerNodeOrThrow(path[i]!, COMPASS_CENTER, token);
+        await centerNodeOrThrow(path[i]!, COMPASS_CENTER, game);
       }
     }
 
     logger.log("Scanning for visible nodes...");
-    const images: Record<string, string> = {};
+    const targets: Record<string, Target> = {};
     for (const [id, n] of Object.entries(COMPASS_NODES)) {
       if (id === nodeId) {
         continue;
       }
-      images[id] = n.image;
+      targets[id] = { image: n.image };
     }
 
     token.throwIfCancelled();
-    const results = await backendCommand.isVisibleParallel(
-      images,
-      { debug: true },
-      token
-    );
+    const results = await game.look(targets, { debug: true });
 
     const visibleNodes: string[] = [];
-    for (const [id, matches] of Object.entries(results)) {
-      if (matches.length > 0) {
+    for (const [id, sightings] of Object.entries(results)) {
+      if (sightings.length > 0) {
         visibleNodes.push(id);
         logger.log(`  Visible: ${id}`);
       }

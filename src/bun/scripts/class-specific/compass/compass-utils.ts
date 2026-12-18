@@ -1,14 +1,13 @@
 import { join } from "node:path";
 import { COMPASS_NODE_DEFS } from "@/shared/compass-config";
-import type { Point } from "../../../backend/backend-types";
-import {
-  backendCommand,
-  getDragOptionsFromPreset,
-} from "../../../backend/index";
-import type { Game } from "../../../game/game";
+import type { Game, Point, Target } from "../../../game/game";
+import { getDragOptionsFromPreset } from "../../../game/game-defaults";
 import { assetsDir } from "../../../paths";
-import type { CancellationToken } from "../../../utils/cancellation-token";
-import { delay, logger } from "../../../utils/index";
+import {
+  type CancellationToken,
+  delay,
+} from "../../../utils/cancellation-token";
+import { logger } from "../../../utils/logger";
 import { navigation } from "../../game-nav/index";
 
 const SCROLL_IN_TIMES = 8;
@@ -18,19 +17,13 @@ export const COMPASS_CENTER: Point = { x: 539, y: 269 };
 
 const DISMISS_PANEL_MAX_ATTEMPTS = 10;
 
-export const dismissPanel = async (
-  token: CancellationToken
-): Promise<boolean> => {
+export const dismissPanel = async (game: Game): Promise<boolean> => {
   for (let attempt = 0; attempt < DISMISS_PANEL_MAX_ATTEMPTS; attempt++) {
-    const hasCost = await backendCommand.isVisible(
-      "compass/compass_cost",
-      undefined,
-      token
-    );
+    const hasCost = await game.look({ image: "compass/compass_cost" });
     if (hasCost.length === 0) {
       return true;
     }
-    await backendCommand.findAndClick("compass/compass", undefined, token);
+    await game.clickWhenSeen({ image: "compass/compass" });
   }
   return false;
 };
@@ -40,26 +33,20 @@ export const loadGraph = async (): Promise<Record<string, string[]>> => {
   return (await Bun.file(graphPath).json()) as Record<string, string[]>;
 };
 
-export const calibrateCompassCenter = async (
-  token: CancellationToken
-): Promise<Point> => {
+export const calibrateCompassCenter = async (game: Game): Promise<Point> => {
   logger.log("Calibrating compass center from corner images...");
-  const corners = await backendCommand.findParallel(
-    {
-      topLeft: "compass/compass_top_left",
-      bottomRight: "compass/compass_bottom_right",
-    },
-    undefined,
-    token
-  );
-  if (corners.topLeft!.length === 0) {
+  const corners = await game.waitFor({
+    topLeft: { image: "compass/compass_top_left" },
+    bottomRight: { image: "compass/compass_bottom_right" },
+  });
+  if (corners.topLeft.length === 0) {
     throw new Error("Compass top-left corner not found");
   }
-  if (corners.bottomRight!.length === 0) {
+  if (corners.bottomRight.length === 0) {
     throw new Error("Compass bottom-right corner not found");
   }
-  const tl = corners.topLeft![0]!;
-  const br = corners.bottomRight![0]!;
+  const tl = corners.topLeft[0]!.point;
+  const br = corners.bottomRight[0]!.point;
   const center = {
     x: Math.round((tl.x + br.x) / 2),
     y: Math.round((tl.y + br.y) / 2),
@@ -82,39 +69,38 @@ export const openCompass = async (game: Game): Promise<void> => {
 };
 
 export const scrollInAtCenter = async (
-  token: CancellationToken,
+  game: Game,
   center: Point
 ): Promise<void> => {
   logger.log(`Scrolling in ${SCROLL_IN_TIMES} times...`);
-  await backendCommand.scroll(
-    center,
-    WHEEL_DELTA,
-    { times: SCROLL_IN_TIMES },
-    token
-  );
+  await game.scroll(center, WHEEL_DELTA, { times: SCROLL_IN_TIMES });
+};
+
+/** Every compass node as a named Target, optionally leaving some out. */
+export const nodeTargets = (exclude?: string): Record<string, Target> => {
+  const targets: Record<string, Target> = {};
+  for (const def of COMPASS_NODE_DEFS) {
+    if (def.id === exclude) {
+      continue;
+    }
+    targets[def.id] = { image: def.image };
+  }
+  return targets;
 };
 
 export const findAnyNode = async (
+  game: Game,
   token: CancellationToken
 ): Promise<{ id: string; point: Point }> => {
   logger.log("Scanning for any visible node...");
 
-  const images: Record<string, string> = {};
-  for (const def of COMPASS_NODE_DEFS) {
-    images[def.id] = def.image;
-  }
-
   token.throwIfCancelled();
-  const results = await backendCommand.isVisibleParallel(
-    images,
-    undefined,
-    token
-  );
+  const results = await game.look(nodeTargets());
 
-  for (const [id, matches] of Object.entries(results)) {
-    if (matches.length > 0) {
+  for (const [id, sightings] of Object.entries(results)) {
+    if (sightings.length > 0) {
       logger.log(`Found node: ${id}`);
-      return { id, point: matches[0]! };
+      return { id, point: sightings[0]!.point };
     }
   }
 
@@ -153,11 +139,12 @@ export const findPath = (
 
 const CENTER_TOLERANCE = 16;
 const FAST_FIND = { timeoutMs: 250 };
+const NODE_THRESHOLD = 0.9;
 
 export const centerNode = async (
   nodeId: string,
   center: Point,
-  token: CancellationToken,
+  game: Game,
   opts?: { quiet?: boolean }
 ): Promise<boolean> => {
   const quiet = opts?.quiet ?? false;
@@ -165,48 +152,37 @@ export const centerNode = async (
   if (!def) {
     throw new Error(`Unknown node: ${nodeId}`);
   }
-  const result = await backendCommand.find(
-    def.image,
-    { ...FAST_FIND, threshold: 0.9 },
-    token
-  );
+  const node: Target = { image: def.image, threshold: NODE_THRESHOLD };
+  const result = await game.waitFor(node, FAST_FIND);
   if (result.length === 0) {
     if (!quiet) {
       logger.log(`    "${nodeId}" not visible within ${FAST_FIND.timeoutMs}ms`);
     }
     return false;
   }
-  await backendCommand.drag(
-    result[0]!,
-    center,
-    { ...getDragOptionsFromPreset("2x"), instant: true },
-    token
-  );
+  await game.drag(result[0]!.point, center, {
+    ...getDragOptionsFromPreset("2x"),
+    instant: true,
+  });
 
   // Verify centering — re-drag if the node landed off-center
-  const verify = await backendCommand.find(
-    def.image,
-    { timeoutMs: FAST_FIND.timeoutMs, threshold: 0.9 },
-    token
-  );
+  const verify = await game.waitFor(node, FAST_FIND);
   if (verify.length > 0) {
-    const pos = verify[0]!;
+    const pos = verify[0]!.point;
     const dx = Math.abs(pos.x - center.x);
     const dy = Math.abs(pos.y - center.y);
     if (dx > CENTER_TOLERANCE || dy > CENTER_TOLERANCE) {
       if (!quiet) {
         logger.log(`    "${nodeId}" off-center by (${dx}, ${dy}), re-dragging`);
       }
-      await backendCommand.drag(
-        pos,
-        center,
-        { ...getDragOptionsFromPreset("8x"), instant: true },
-        token
-      );
+      await game.drag(pos, center, {
+        ...getDragOptionsFromPreset("8x"),
+        instant: true,
+      });
     }
   }
 
-  // const dismissed = await dismissPanel(token);
+  // const dismissed = await dismissPanel(game);
   // if (!(dismissed || quiet)) {
   //   logger.log(`    "${nodeId}" panel did not dismiss cleanly`);
   // }
@@ -217,9 +193,9 @@ export const centerNode = async (
 export const centerNodeOrThrow = async (
   nodeId: string,
   center: Point,
-  token: CancellationToken
+  game: Game
 ): Promise<void> => {
-  const ok = await centerNode(nodeId, center, token);
+  const ok = await centerNode(nodeId, center, game);
   if (!ok) {
     throw new Error(`Node "${nodeId}" not found on screen`);
   }
@@ -237,6 +213,7 @@ export const navigateToNode = async (
   to: string,
   center: Point,
   graph: Record<string, string[]>,
+  game: Game,
   token: CancellationToken,
   opts?: { quiet?: boolean }
 ): Promise<{ arrived: boolean; currentNode: string; locked: Set<string> }> => {
@@ -279,15 +256,15 @@ export const navigateToNode = async (
         logger.log(`  Hop ${i}/${hops}: "${current}" -> "${nextNode}"`);
       }
 
-      let ok = await centerNode(nextNode, center, token, { quiet });
+      let ok = await centerNode(nextNode, center, game, { quiet });
       if (!ok) {
         if (!quiet) {
           logger.log(`    Retry after dismissPanel for "${nextNode}"`);
         }
         await delay(200, token);
 
-        await dismissPanel(token);
-        ok = await centerNode(nextNode, center, token, { quiet });
+        await dismissPanel(game);
+        ok = await centerNode(nextNode, center, game, { quiet });
       }
       if (!ok) {
         attempt.failedAt = nextNode;
