@@ -1,5 +1,6 @@
 import { Electroview } from "electrobun/view";
-import type { AppRPC } from "@/shared/rpc-schema";
+import type { AppRPC, EnqueueParams } from "@/shared/rpc-schema";
+import type { AppState, ScriptMap } from "@/types/scripts";
 
 // The view's side of AppRPC. Call the Bun side directly:
 // rpc.request.<name>(params, { maxRequestTime }) and rpc.send.<name>(payload).
@@ -24,3 +25,18 @@ export const onMessage = <K extends keyof ViewMessages>(
     rpc.removeMessageListener(name, callback);
   };
 };
+
+/** Reads one app-state key, typed by the key. */
+export const getMainState = <K extends keyof AppState>(
+  key: K
+): Promise<AppState[K]> =>
+  // The schema types the response as the union of every key's value.
+  rpc.request.stateGet({ key }) as Promise<AppState[K]>;
+
+/** Enqueues a script with args typed by its id; resolves to the item id. */
+export const enqueueScript = <K extends keyof ScriptMap>(
+  id: K,
+  args: ScriptMap[K]["args"]
+): Promise<{ itemId: string }> =>
+  // A generic `K` can't narrow EnqueueParams' correlated union.
+  rpc.request.queueEnqueue({ id, args } as EnqueueParams);

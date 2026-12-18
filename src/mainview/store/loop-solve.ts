@@ -1,8 +1,7 @@
 import { create } from "zustand";
-import { onMessage, rpc } from "@/lib/rpc";
+import { enqueueScript, getMainState, onMessage, rpc } from "@/lib/rpc";
 import { parseConstruction } from "@/parsers/construction";
 import { errorMessage } from "@/shared/error-message";
-import type { EnqueueParams } from "@/shared/rpc-schema";
 import { useConnectionStore } from "@/store/connection";
 import { useRawJsonStore } from "@/store/raw-json";
 import type { Score, SolverFocus, SolverResult } from "@/types/construction";
@@ -70,10 +69,7 @@ export const enqueueAndAwait = async <K extends keyof ScriptMap>(
   args: ScriptMap[K]["args"],
   isCancelRequested: () => boolean
 ): Promise<EnqueueResult> => {
-  const { itemId } = await rpc.request.queueEnqueue({
-    id: scriptId,
-    args,
-  } as EnqueueParams);
+  const { itemId } = await enqueueScript(scriptId, args);
 
   let sawRunning = false;
 
@@ -116,8 +112,8 @@ export const enqueueAndAwait = async <K extends keyof ScriptMap>(
       }
     });
 
-    rpc.request.stateGet({ key: "queue" }).then((raw) => {
-      const verdict = check(raw as QueueSnapshot);
+    getMainState("queue").then((snap) => {
+      const verdict = check(snap);
       if (verdict !== null) {
         settle(verdict);
       }
@@ -459,8 +455,7 @@ export const useLoopSolveStore = create<LoopSolveState>((set, get) => ({
     }
 
     try {
-      const snap = await rpc.request.stateGet({ key: "queue" });
-      const queueSnap = snap as { runningItem: { itemId: string } | null };
+      const queueSnap = await getMainState("queue");
       // queue.clear() drops queued items but keeps the running one - we then
       // explicitly remove the running item so its cancellation token fires.
       await rpc.request.queueClear();
