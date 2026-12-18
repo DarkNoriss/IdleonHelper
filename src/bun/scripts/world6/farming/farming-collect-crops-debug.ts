@@ -1,18 +1,16 @@
-import { backendCommand } from "../../../backend/index";
 import { logger } from "../../../utils/index";
 import { defineScript } from "../../define-script";
 import {
   buildOvergrowthRegions,
   FARMING_GRID,
-  OVERGROWTH_HSV_LOWER,
-  OVERGROWTH_HSV_UPPER,
+  OVERGROWTH_MATCHER,
   OVERGROWTH_TEMPLATES,
 } from "./farming-constants";
 
 export default defineScript({
   id: "world6.farming.farmingCollectCropsDebug",
   name: "Farming - Collect Crops Debug",
-  run: async ({ token }) => {
+  run: async ({ token, game }) => {
     token.throwIfCancelled();
 
     const regions = buildOvergrowthRegions();
@@ -21,30 +19,28 @@ export default defineScript({
       `farming-collect-crops-debug - scanning ${regions.length} crop positions`
     );
 
-    const response = await backendCommand.readRegions(
-      regions,
-      { ...OVERGROWTH_HSV_LOWER },
-      { ...OVERGROWTH_HSV_UPPER },
-      OVERGROWTH_TEMPLATES,
-      { debug: true },
-      token
+    const results = await game.classify(
+      {
+        regions,
+        templates: OVERGROWTH_TEMPLATES,
+        matcher: OVERGROWTH_MATCHER,
+      },
+      { debug: true }
     );
 
     logger.log("farming-collect-crops-debug - scan results");
 
     let matchCount = 0;
-    for (const result of response.results) {
-      const col = result.regionIndex % FARMING_GRID.COLUMNS;
-      const row = Math.floor(result.regionIndex / FARMING_GRID.COLUMNS);
+    for (const [regionIndex, result] of results.entries()) {
+      const col = regionIndex % FARMING_GRID.COLUMNS;
+      const row = Math.floor(regionIndex / FARMING_GRID.COLUMNS);
       const pixels = `pixels=${result.nonZeroPixels}`;
       const match = result.match
-        ? `MATCH: ${result.match} (${(result.similarity * 100).toFixed(1)}%)`
-        : `no match (similarity: ${(result.similarity * 100).toFixed(1)}%)`;
-      const debug = result.debugImagePath
-        ? ` saved: ${result.debugImagePath}`
-        : "";
+        ? `MATCH: ${result.match} (${(result.score * 100).toFixed(1)}%)`
+        : `no match (similarity: ${(result.score * 100).toFixed(1)}%)`;
+      const debug = result.debugPath ? ` saved: ${result.debugPath}` : "";
       logger.log(
-        `plot [${row},${col}] (index ${result.regionIndex}): ${pixels}, ${match}${debug}`
+        `plot [${row},${col}] (index ${regionIndex}): ${pixels}, ${match}${debug}`
       );
       if (result.match) {
         matchCount++;

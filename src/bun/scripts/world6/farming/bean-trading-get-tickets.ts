@@ -1,4 +1,5 @@
-import { backendCommand, backendConfig } from "../../../backend/index";
+import type { Point } from "../../../game/game";
+import { gameDefaults } from "../../../game/game-defaults";
 import { logger } from "../../../utils/index";
 import { defineScript } from "../../define-script";
 import { navigation } from "../../game-nav/index";
@@ -11,6 +12,8 @@ import {
 
 const SCROLL_DELTA = 120;
 const STORAGE_PATH = "ui/codex/quik-ref/storage";
+const TICKET = { image: "game-items/crop_transfer_ticket" };
+const EMPTY_SLOT = { image: `${STORAGE_PATH}/storage_empty` };
 
 export default defineScript({
   id: "world6.farming.beanTradingGetTickets",
@@ -21,58 +24,41 @@ export default defineScript({
     await navigation.quickRef.toStorage(game);
 
     // 2. Ensure small mode is OFF
-    const smallModeOn = await backendCommand.isVisible(
-      `${STORAGE_PATH}/storage_small_mode`,
-      undefined,
-      token
-    );
+    const smallModeOn = await game.look({
+      image: `${STORAGE_PATH}/storage_small_mode`,
+    });
     if (smallModeOn.length > 0) {
       logger.log("bean-trading-get-tickets - turning off small mode");
-      await backendCommand.click(smallModeOn[0]!, undefined, token);
+      await game.click(smallModeOn[0]!.point);
     }
 
     // 3. Ensure split stack is ON
-    const splitStackOff = await backendCommand.isVisible(
-      `${STORAGE_PATH}/storage_split_stack_off`,
-      undefined,
-      token
-    );
+    const splitStackOff = await game.look({
+      image: `${STORAGE_PATH}/storage_split_stack_off`,
+    });
     if (splitStackOff.length > 0) {
       logger.log("bean-trading-get-tickets - enabling split stack");
-      await backendCommand.click(splitStackOff[0]!, undefined, token);
+      await game.click(splitStackOff[0]!.point);
     }
 
     // 4. Scroll storage to first page (scroll up to go back to first tab)
     logger.log("bean-trading-get-tickets - scrolling storage to first page");
-    await backendCommand.scroll(
-      STORAGE_CENTER,
-      SCROLL_DELTA,
-      { times: 30, interval: 80 },
-      token
-    );
+    await game.scroll(STORAGE_CENTER, SCROLL_DELTA, {
+      times: 30,
+      interval: 80,
+    });
 
     // 5. Find the ticket in storage (scroll down page by page, up to 30 times)
     logger.log("bean-trading-get-tickets - looking for crop transfer ticket");
-    let ticketVisible = await backendCommand.isVisible(
-      "game-items/crop_transfer_ticket",
-      undefined,
-      token
-    );
+    let ticketVisible = await game.look(TICKET);
     for (let page = 1; ticketVisible.length === 0 && page <= 30; page++) {
       logger.log(
         `bean-trading-get-tickets - ticket not found, scrolling down (${page}/30)`
       );
-      await backendCommand.scroll(
-        STORAGE_CENTER,
-        -SCROLL_DELTA,
-        undefined,
-        token
-      );
-      ticketVisible = await backendCommand.find(
-        "game-items/crop_transfer_ticket",
-        { timeoutMs: backendConfig.find.intervalMs * 4 },
-        token
-      );
+      await game.scroll(STORAGE_CENTER, -SCROLL_DELTA);
+      ticketVisible = await game.waitFor(TICKET, {
+        timeoutMs: gameDefaults.waitFor.intervalMs * 4,
+      });
     }
     if (ticketVisible.length === 0) {
       logger.log("bean-trading-get-tickets - ticket not found in storage");
@@ -81,45 +67,33 @@ export default defineScript({
 
     // 6. Click the ticket (triggers split popup)
     logger.log("bean-trading-get-tickets - clicking ticket");
-    await backendCommand.findAndClick(
-      "game-items/crop_transfer_ticket",
-      undefined,
-      token
-    );
+    await game.clickWhenSeen(TICKET);
 
     // 7. Find and cache OK button position
-    const okResults = await backendCommand.find(
-      `${STORAGE_PATH}/storage_ok`,
-      undefined,
-      token
-    );
+    const okResults = await game.waitFor({
+      image: `${STORAGE_PATH}/storage_ok`,
+    });
     if (okResults.length === 0) {
       logger.log("bean-trading-get-tickets - OK button not found");
       return;
     }
-    const okPosition = okResults[0]!;
+    const okPosition = okResults[0]!.point;
     logger.log(
       `bean-trading-get-tickets - OK button cached at (${okPosition.x}, ${okPosition.y})`
     );
 
     // 8. Scroll inventory to first page
     logger.log("bean-trading-get-tickets - scrolling inventory to first page");
-    await backendCommand.scroll(
-      INVENTORY_CENTER,
-      SCROLL_DELTA,
-      { times: 10, interval: 20 },
-      token
-    );
+    await game.scroll(INVENTORY_CENTER, SCROLL_DELTA, {
+      times: 10,
+      interval: 20,
+    });
 
     // 9. Loop: split and drag tickets to empty inventory slots
-    const usedSlots: Array<{ x: number; y: number }> = [];
+    const usedSlots: Point[] = [];
     for (let i = 1; i <= BEAN_TRADING_TICKET_COUNT; i++) {
       // Find empty inventory slots and pick one we haven't used yet
-      let emptySlots = await backendCommand.isVisible(
-        `${STORAGE_PATH}/storage_empty`,
-        undefined,
-        token
-      );
+      const emptySlots = (await game.look(EMPTY_SLOT)).map((s) => s.point);
       let targetSlot = emptySlots.find(
         (slot) =>
           !usedSlots.some((used) => used.x === slot.x && used.y === slot.y)
@@ -129,19 +103,9 @@ export default defineScript({
         logger.log(
           "bean-trading-get-tickets - no empty slot, scrolling inventory"
         );
-        await backendCommand.scroll(
-          INVENTORY_CENTER,
-          -SCROLL_DELTA,
-          undefined,
-          token
-        );
+        await game.scroll(INVENTORY_CENTER, -SCROLL_DELTA);
         usedSlots.length = 0;
-        emptySlots = await backendCommand.find(
-          `${STORAGE_PATH}/storage_empty`,
-          undefined,
-          token
-        );
-        targetSlot = emptySlots[0];
+        targetSlot = (await game.waitFor(EMPTY_SLOT))[0]?.point;
       }
 
       if (!targetSlot) {
@@ -152,12 +116,7 @@ export default defineScript({
       }
 
       usedSlots.push(targetSlot);
-      await backendCommand.drag(
-        okPosition,
-        targetSlot,
-        { instant: true },
-        token
-      );
+      await game.drag(okPosition, targetSlot, { instant: true });
       logger.log(
         `bean-trading-get-tickets - ticket ${i}/${BEAN_TRADING_TICKET_COUNT}`
       );

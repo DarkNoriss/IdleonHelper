@@ -1,4 +1,4 @@
-import type { Point, Rect } from "../../../backend/backend-types";
+import type { HsvMatcher, Point, Rect } from "../../../game/game";
 
 export const FARMING_GRID = {
   X_STEP: 86,
@@ -26,8 +26,11 @@ export const OVERGROWTH_ROI = {
 } as const;
 
 // Placeholder: full HSV range = no filtering. Calibrate using debug script output
-export const OVERGROWTH_HSV_LOWER = { h: 0, s: 0, v: 0 } as const;
-export const OVERGROWTH_HSV_UPPER = { h: 180, s: 255, v: 255 } as const;
+export const OVERGROWTH_MATCHER: HsvMatcher = {
+  kind: "hsv",
+  lower: { h: 0, s: 0, v: 0 },
+  upper: { h: 180, s: 255, v: 255 },
+};
 
 const FARMING_PATH = "ui/map/world-6/town/farming";
 

@@ -1,5 +1,5 @@
-import type { ClickPreset } from "../../../backend/backend-config";
-import type { HsvColor } from "../../../backend/backend-types";
+import type { HsvMatcher } from "../../../game/game";
+import type { ClickPreset } from "../../../game/game-defaults";
 
 export const SUMMONING_PATH = "ui/map/world-6/summoning";
 
@@ -11,12 +11,18 @@ export const SUMMONING_ICON = `${SUMMONING_PATH}/summoning`;
 export const BOARD = `${SUMMONING_PATH}/board`;
 
 // Board template HSV range (near-white tile interiors)
-export const BOARD_HSV_LOWER: HsvColor = { h: 0, s: 0, v: 120 };
-export const BOARD_HSV_UPPER: HsvColor = { h: 180, s: 255, v: 255 };
+export const BOARD_MATCHER: HsvMatcher = {
+  kind: "hsv",
+  lower: { h: 0, s: 0, v: 120 },
+  upper: { h: 180, s: 255, v: 255 },
+};
 
 // Shared UI HSV range for begin_match, infinity, chest templates
-export const UI_HSV_LOWER: HsvColor = { h: 0, s: 0, v: 128 };
-export const UI_HSV_UPPER: HsvColor = { h: 192, s: 255, v: 255 };
+export const UI_MATCHER: HsvMatcher = {
+  kind: "hsv",
+  lower: { h: 0, s: 0, v: 128 },
+  upper: { h: 192, s: 255, v: 255 },
+};
 
 // Board detection guards
 export const MIN_BOARD_MATCHES = 3;
