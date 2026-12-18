@@ -10,6 +10,8 @@
 // Run made while it was showing, and the one input that ended it. The next
 // step starts after that input. The last step may have no input.
 
+import { readFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import type {
   Classification,
   ClassifyRequest,
@@ -81,4 +83,68 @@ export type RecordingStep = {
 export type Recording = {
   version: typeof RECORDING_VERSION;
   steps: RecordingStep[];
+};
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+
+/**
+ * Checks a parsed manifest's outline (version, steps, looks, input ops); the
+ * Targets and answers inside are trusted as written. Throws naming `source`.
+ */
+export const parseRecording = (value: unknown, source: string): Recording => {
+  const fail = (why: string): never => {
+    throw new Error(`Recording ${source}: ${why}`);
+  };
+  if (!isObject(value)) {
+    return fail("not a JSON object");
+  }
+  if (value.version !== RECORDING_VERSION) {
+    return fail(
+      `version ${String(value.version)}, expected ${RECORDING_VERSION}`
+    );
+  }
+  if (!Array.isArray(value.steps)) {
+    return fail("steps is not a list");
+  }
+  value.steps.forEach((step: unknown, i) => {
+    if (
+      !isObject(step) ||
+      !Array.isArray(step.looks) ||
+      !step.looks.every((look) => isObject(look) && typeof look.op === "string")
+    ) {
+      fail(`step ${i} needs a list of looks, each with an op`);
+    }
+    const { frame, input } = step as Record<string, unknown>;
+    if (frame !== undefined && typeof frame !== "string") {
+      fail(`step ${i} frame is not a path`);
+    }
+    if (
+      input !== undefined &&
+      !(isObject(input) && typeof input.op === "string")
+    ) {
+      fail(`step ${i} input needs an op`);
+    }
+  });
+  return value as Recording;
+};
+
+/**
+ * Reads a Recording folder's manifest. Frame paths come back resolved against
+ * the folder, so they can be opened directly.
+ */
+export const loadRecording = async (folder: string): Promise<Recording> => {
+  const manifest = join(folder, RECORDING_MANIFEST);
+  const recording = parseRecording(
+    JSON.parse(await readFile(manifest, "utf8")),
+    manifest
+  );
+  return {
+    ...recording,
+    steps: recording.steps.map((step) =>
+      step.frame === undefined
+        ? step
+        : { ...step, frame: resolve(folder, step.frame) }
+    ),
+  };
 };
