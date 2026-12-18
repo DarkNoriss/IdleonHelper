@@ -1,0 +1,197 @@
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import {
+  type CommandActions,
+  type CommandServer,
+  startCommandServer,
+} from "./command-server";
+
+const noActions: CommandActions = {
+  scripts: () => [],
+  run: () => ({ itemId: "", transcriptPath: "" }),
+  cancel: () => false,
+  panic: () => ({ cancelledItemIds: [] }),
+  status: () => ({}),
+  transcriptPath: () => "",
+};
+
+const authed = (s: CommandServer, method = "GET", body?: unknown) => ({
+  method,
+  headers: { Authorization: `Bearer ${s.token}` },
+  body: body === undefined ? undefined : JSON.stringify(body),
+});
+
+describe("startCommandServer", () => {
+  let root: string;
+  let dataDir: string;
+  let server: CommandServer | null;
+
+  beforeEach(() => {
+    root = mkdtempSync(path.join(tmpdir(), "idleon-cmd-"));
+    // userData may not exist yet on a fresh install.
+    dataDir = path.join(root, "userData");
+    server = null;
+  });
+
+  afterEach(() => {
+    server?.stop();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  const start = (actions: Partial<CommandActions> = {}): CommandServer => {
+    server = startCommandServer({
+      dataDir,
+      version: "1.2.3",
+      actions: { ...noActions, ...actions },
+    });
+    return server;
+  };
+
+  it("writes the token and port files and answers /health without a token", async () => {
+    const s = start();
+
+    expect(readFileSync(path.join(dataDir, "dev-port"), "utf8")).toBe(
+      String(s.port)
+    );
+    expect(readFileSync(path.join(dataDir, "dev-token"), "utf8")).toBe(s.token);
+
+    const res = await fetch(`http://127.0.0.1:${s.port}/health`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      ok: true,
+      port: s.port,
+      appVersion: "1.2.3",
+    });
+  });
+
+  it("deletes the token and port files and stops listening on stop", async () => {
+    const s = start();
+    s.stop();
+    server = null;
+
+    expect(existsSync(path.join(dataDir, "dev-token"))).toBe(false);
+    expect(existsSync(path.join(dataDir, "dev-port"))).toBe(false);
+    expect(fetch(`http://127.0.0.1:${s.port}/health`)).rejects.toThrow();
+  });
+
+  it("rejects requests without the bearer token", async () => {
+    const s = start({
+      scripts: () => [{ id: "candy", name: "Candy", recurring: false }],
+    });
+    const url = `http://127.0.0.1:${s.port}/scripts`;
+
+    expect((await fetch(url)).status).toBe(401);
+    const wrong = await fetch(url, {
+      headers: { Authorization: `Bearer ${"0".repeat(64)}` },
+    });
+    expect(wrong.status).toBe(401);
+
+    const ok = await fetch(url, {
+      headers: { Authorization: `Bearer ${s.token}` },
+    });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual([
+      { id: "candy", name: "Candy", recurring: false },
+    ]);
+  });
+
+  it("enqueues a script on POST /run", async () => {
+    const calls: [string, unknown[] | undefined][] = [];
+    const s = start({
+      run: (scriptId, args) => {
+        calls.push([scriptId, args]);
+        return { itemId: "item-1", transcriptPath: "/runs/item-1.jsonl" };
+      },
+    });
+
+    const res = await fetch(
+      `http://127.0.0.1:${s.port}/run`,
+      authed(s, "POST", { scriptId: "candy", args: [3] })
+    );
+
+    expect(await res.json()).toEqual({
+      itemId: "item-1",
+      transcriptPath: "/runs/item-1.jsonl",
+    });
+    expect(calls).toEqual([["candy", [3]]]);
+  });
+
+  it("cancels an item on POST /cancel/:id", async () => {
+    const cancelled: string[] = [];
+    const s = start({
+      cancel: (itemId) => {
+        cancelled.push(itemId);
+        return itemId === "item-1";
+      },
+    });
+
+    const hit = await fetch(
+      `http://127.0.0.1:${s.port}/cancel/item-1`,
+      authed(s, "POST")
+    );
+    const miss = await fetch(
+      `http://127.0.0.1:${s.port}/cancel/nope`,
+      authed(s, "POST")
+    );
+
+    expect(await hit.json()).toEqual({ cancelled: true });
+    expect(await miss.json()).toEqual({ cancelled: false });
+    expect(cancelled).toEqual(["item-1", "nope"]);
+  });
+
+  it("reports the queue on /status and cancels everything on /panic", async () => {
+    const s = start({
+      status: () => ({ queue: [], runningItem: { itemId: "item-1" } }),
+      panic: () => ({ cancelledItemIds: ["item-1"] }),
+    });
+
+    const status = await fetch(`http://127.0.0.1:${s.port}/status`, authed(s));
+    expect(await status.json()).toEqual({
+      queue: [],
+      runningItem: { itemId: "item-1" },
+    });
+
+    const panic = await fetch(
+      `http://127.0.0.1:${s.port}/panic`,
+      authed(s, "POST")
+    );
+    expect(await panic.json()).toEqual({ cancelledItemIds: ["item-1"] });
+  });
+
+  it("serves a run transcript on /runs/:id, 404 when missing", async () => {
+    const transcript = path.join(root, "item-1.jsonl");
+    await Bun.write(transcript, '{"phase":"start"}\n');
+    const s = start({
+      transcriptPath: (itemId) => path.join(root, `${itemId}.jsonl`),
+    });
+
+    const hit = await fetch(
+      `http://127.0.0.1:${s.port}/runs/item-1`,
+      authed(s)
+    );
+    expect(hit.headers.get("content-type")).toBe("application/x-ndjson");
+    expect(await hit.text()).toBe('{"phase":"start"}\n');
+
+    const miss = await fetch(`http://127.0.0.1:${s.port}/runs/nope`, authed(s));
+    expect(miss.status).toBe(404);
+    expect(await miss.json()).toEqual({ error: "transcript not found" });
+  });
+
+  it("answers 500 with the message when an action throws", async () => {
+    const s = start({
+      run: () => {
+        throw new Error("unknown script");
+      },
+    });
+
+    const res = await fetch(
+      `http://127.0.0.1:${s.port}/run`,
+      authed(s, "POST", { scriptId: "nope" })
+    );
+
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "unknown script" });
+  });
+});

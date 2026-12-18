@@ -1,0 +1,140 @@
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { errorMessage } from "../../shared/error-message";
+import { logger } from "../utils/logger";
+import type { PanicResult } from "./panic-exit";
+
+export type RegisteredScript = { id: string; name: string; recurring: boolean };
+
+/** What the endpoints act on; the app wires these to the queue engine. */
+export type CommandActions = {
+  scripts: () => RegisteredScript[];
+  run: (
+    scriptId: string,
+    args: unknown[] | undefined
+  ) => { itemId: string; transcriptPath: string };
+  /** Removes the item; true if it was queued or running. */
+  cancel: (itemId: string) => boolean;
+  panic: () => PanicResult;
+  status: () => unknown;
+  transcriptPath: (itemId: string) => string;
+};
+
+export type CommandServer = {
+  port: number;
+  token: string;
+  /** Synchronous: safe to call from `before-quit`. */
+  stop: () => void;
+};
+
+const json = (status: number, body: unknown): Response =>
+  Response.json(body, { status });
+
+const authorized = (req: Request, token: string): boolean => {
+  const a = Buffer.from(req.headers.get("authorization") ?? "");
+  const b = Buffer.from(`Bearer ${token}`);
+  return a.length === b.length && timingSafeEqual(a, b);
+};
+
+/**
+ * Starts the dev command server on 127.0.0.1 with an ephemeral port and
+ * writes `dev-token` and `dev-port` into `dataDir` for agents to read.
+ */
+export const startCommandServer = (options: {
+  dataDir: string;
+  version: string;
+  actions: CommandActions;
+}): CommandServer => {
+  const { dataDir, version, actions } = options;
+  const token = randomBytes(32).toString("hex");
+  const tokenFile = path.join(dataDir, "dev-token");
+  const portFile = path.join(dataDir, "dev-port");
+  let port = 0;
+
+  const handle = async (req: Request): Promise<Response> => {
+    const { pathname } = new URL(req.url);
+    const { method } = req;
+
+    if (pathname === "/health" && method === "GET") {
+      return json(200, { ok: true, port, appVersion: version });
+    }
+
+    if (!authorized(req, token)) {
+      return json(401, {});
+    }
+
+    if (pathname === "/scripts" && method === "GET") {
+      return json(200, actions.scripts());
+    }
+
+    if (pathname === "/run" && method === "POST") {
+      const body = (await req.json()) as {
+        scriptId: string;
+        args?: unknown[];
+      };
+      return json(200, actions.run(body.scriptId, body.args));
+    }
+
+    const cancelMatch = pathname.match(/^\/cancel\/([^/]+)$/);
+    if (cancelMatch && method === "POST") {
+      return json(200, { cancelled: actions.cancel(cancelMatch[1]!) });
+    }
+
+    if (pathname === "/panic" && method === "POST") {
+      return json(200, actions.panic());
+    }
+
+    if (pathname === "/status" && method === "GET") {
+      return json(200, actions.status());
+    }
+
+    const runMatch = pathname.match(/^\/runs\/([^/]+)$/);
+    if (runMatch && method === "GET") {
+      const file = Bun.file(actions.transcriptPath(runMatch[1]!));
+      if (!(await file.exists())) {
+        return json(404, { error: "transcript not found" });
+      }
+      return new Response(await file.text(), {
+        headers: { "Content-Type": "application/x-ndjson" },
+      });
+    }
+
+    return json(404, { error: "not found" });
+  };
+
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: async (req) => {
+      try {
+        return await handle(req);
+      } catch (error) {
+        const message = errorMessage(error);
+        logger.error(`dev: unhandled request error - ${message}`);
+        return json(500, { error: message });
+      }
+    },
+  });
+
+  port = server.port ?? 0;
+
+  mkdirSync(dataDir, { recursive: true });
+  writeFileSync(tokenFile, token, { mode: 0o600 });
+  writeFileSync(portFile, String(port));
+
+  return {
+    port,
+    token,
+    stop: () => {
+      server.stop(true);
+      for (const file of [tokenFile, portFile]) {
+        try {
+          unlinkSync(file);
+        } catch {
+          // May not exist.
+        }
+      }
+    },
+  };
+};

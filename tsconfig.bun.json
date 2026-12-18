@@ -1,0 +1,28 @@
+/* The Bun side: the main process, the shared folders, the tests, the scripts
+   and the build configs. Typed against bun-types, which is pinned to the Bun
+   that Electrobun ships, so a newer Bun API fails here. */
+{
+  "extends": "./tsconfig.base.json",
+  "include": [
+    "src/bun/**/*",
+    "src/parsers/**/*",
+    "src/types/**/*",
+    "src/shared/**/*",
+    "scripts/**/*",
+    "vite.config.ts",
+    "electrobun.config.ts"
+  ],
+  "compilerOptions": {
+    "composite": false,
+    "outDir": "./node_modules/.cache/tsc/bun",
+    "types": ["bun-types"],
+    "lib": ["ESNext"],
+    "paths": {
+      "@/parsers/*": ["./src/parsers/*"],
+      "@/types/*": ["./src/types/*"],
+      "@/shared/*": ["./src/shared/*"],
+      "electrobun/bun": ["./.hutch/devkit/api/sdks/main/index.ts"],
+      "electrobun/rpc": ["./.hutch/devkit/api/sdks/main/entries/rpc.ts"]
+    }
+  }
+}

@@ -4,8 +4,15 @@
   "trailingComma": "es5",
   "sortImports": { "newlinesBetween": false },
   "sortTailwindcss": {
-    "stylesheet": "./src/renderer/src/styles/globals.css",
+    "stylesheet": "./src/mainview/styles/globals.css",
     "functions": ["cn", "clsx", "cva", "twMerge"]
   },
-  "ignorePatterns": ["backend/", "resources/", "build/"]
+  "ignorePatterns": [
+    "backend/",
+    "resources/",
+    "build/",
+    "artifacts/",
+    ".hutch/",
+    ".cottontail-tmp/"
+  ]
 }

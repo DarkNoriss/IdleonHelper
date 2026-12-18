@@ -1,0 +1,84 @@
+// The one typed contract between the Bun main process and the view.
+//
+// Types only: the Bun side imports it for BrowserView.defineRPC and the view
+// imports it with `import type` for Electroview.defineRPC, so a mismatched
+// call or handler fails the typecheck instead of at runtime.
+//
+// Directions:
+// - bun.requests: handled by Bun, called by the view (rpc.request.*).
+// - bun.messages: sent by the view (rpc.send.*), fire-and-forget.
+// - webview.messages: pushed by Bun, received with onMessage in the view.
+
+import type { RPCSchema } from "electrobun/rpc";
+import type {
+  ParsedConstructionData,
+  SolverResult,
+  SolverWeights,
+} from "../types/construction";
+import type { LogEntry } from "../types/logs";
+import type { AppState, ScriptMap, WeeklyBattleData } from "../types/scripts";
+
+/** One queue enqueue, with the args correlated to the script id. */
+export type EnqueueParams = {
+  [K in keyof ScriptMap]: { id: K; args: ScriptMap[K]["args"] };
+}[keyof ScriptMap];
+
+/** One app-state change; filtering by `key` narrows `value`. */
+export type StateChanged = {
+  [K in keyof AppState]: { key: K; value: AppState[K] };
+}[keyof AppState];
+
+export type SignInResult =
+  | { ok: true; idToken: string }
+  | { ok: false; code: string; message: string };
+
+export type AwaitingConsent = {
+  userCode: string;
+  verificationUrl: string;
+  expiresAt: number;
+};
+
+export type AppRPC = {
+  bun: RPCSchema<{
+    requests: {
+      stateGet: {
+        params: { key: keyof AppState };
+        response: AppState[keyof AppState];
+      };
+      queueEnqueue: { params: EnqueueParams; response: { itemId: string } };
+      queueRemove: { params: { itemId: string }; response: void };
+      queueClear: { params: void; response: void };
+      constructionSolve: {
+        params: {
+          inventory: ParsedConstructionData;
+          weights: SolverWeights;
+          solveTime?: number;
+        };
+        response: SolverResult | null;
+      };
+      constructionSolveCancel: { params: void; response: void };
+      weeklyBattleFetch: { params: void; response: WeeklyBattleData };
+      logsGet: { params: void; response: LogEntry[] };
+      scriptConfigsPublish: {
+        params: { scriptId: string; args: unknown[] };
+        response: void;
+      };
+      appIsDev: { params: void; response: boolean };
+      authSignIn: { params: void; response: SignInResult };
+      authCancel: { params: void; response: { ok: true } };
+    };
+    messages: {
+      windowMinimize: void;
+      windowToggleMaximize: void;
+      windowClose: void;
+    };
+  }>;
+  webview: RPCSchema<{
+    requests: {};
+    messages: {
+      stateChanged: StateChanged;
+      logAppended: LogEntry;
+      authAwaitingConsent: AwaitingConsent;
+    };
+  }>;
+};
