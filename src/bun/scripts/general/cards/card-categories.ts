@@ -1,4 +1,4 @@
-import type { Point } from "../../../backend/backend-types";
+import type { Point } from "../../../game/game";
 
 export type Card = {
   cardName: string;
