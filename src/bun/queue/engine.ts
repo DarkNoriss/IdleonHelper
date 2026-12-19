@@ -50,6 +50,8 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
   const adhocRuns = new Map<string, GameRun>();
   /** Queue items whose next Run is recorded, with the Recording folder. */
   const recordTo = new Map<string, string>();
+  /** Queue items whose last Run asked to come back (ADR 0012). */
+  const comingBack = new Set<string>();
   let scriptRegistry: Map<string, ScriptDescriptor> = new Map();
   let tickScheduled = false;
   let tickTimer: NodeJS.Timeout | null = null;
@@ -227,16 +229,24 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
     index: number,
     outcome: FinalizeOutcome
   ): void => {
+    // Removed (or stopped by panic) while it ran: it does not come back.
     const stillInQueue = queue[index] === item;
     if (!stillInQueue) {
+      comingBack.delete(item.itemId);
       return;
     }
     if (outcome.nextRunAt !== undefined) {
       // The Run asked to come back: the same item (same id, same transcript)
       // waits until then, and other items run in between.
+      comingBack.add(item.itemId);
       item.status = "queued";
       item.nextRunAt = outcome.nextRunAt;
       item.lastError = undefined;
+    } else if (outcome.cancelled && comingBack.has(item.itemId)) {
+      // Cancelled by pause mid-Run, after an earlier Run asked to come back:
+      // run again once the Queue resumes.
+      item.status = "queued";
+      item.nextRunAt = Date.now();
     } else if (item.recurring && item.intervalMs !== undefined) {
       item.status = "queued";
       // Cancelled (via remove or pause): re-run ASAP on next tick.
@@ -246,6 +256,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
         : Date.now() + item.intervalMs;
       item.lastError = outcome.errorMessage ?? undefined;
     } else {
+      comingBack.delete(item.itemId);
       queue.splice(index, 1);
     }
   };
@@ -349,15 +360,6 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
 
     isAdhocRunning: (itemId: string): boolean => adhocRuns.has(itemId),
 
-    /** Cancels every ad-hoc Run; returns their ids. */
-    cancelAdhoc: (): string[] => {
-      const ids = [...adhocRuns.keys()];
-      for (const run of adhocRuns.values()) {
-        run.cancel();
-      }
-      return ids;
-    },
-
     remove: (itemId: string): void => {
       const adhoc = adhocRuns.get(itemId);
       if (adhoc) {
@@ -366,6 +368,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
         return;
       }
       recordTo.delete(itemId);
+      comingBack.delete(itemId);
       const index = queue.findIndex((i) => i.itemId === itemId);
       if (index === -1) {
         return;
@@ -409,9 +412,33 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
     clear: (): void => {
       const before = queue.length;
       queue = queue.filter((i) => i.status === "running");
+      for (const id of comingBack) {
+        if (!queue.some((i) => i.itemId === id)) {
+          comingBack.delete(id);
+        }
+      }
       logger.log(`queue: cleared ${before - queue.length} item(s)`);
       emit();
       scheduleTick();
+    },
+
+    /**
+     * Panic: cancels the running Run and every ad-hoc Run and empties the
+     * Queue, so no item comes back, recurring or not. Returns the ids stopped.
+     */
+    stopAll: (): string[] => {
+      const ids = [...queue.map((i) => i.itemId), ...adhocRuns.keys()];
+      for (const run of adhocRuns.values()) {
+        run.cancel();
+      }
+      queue = [];
+      recordTo.clear();
+      comingBack.clear();
+      currentRun?.cancel();
+      clearTickTimer();
+      logger.log(`queue: stopped ${ids.length} item(s)`);
+      emit();
+      return ids;
     },
 
     get: (): QueueSnapshot => buildSnapshot(),

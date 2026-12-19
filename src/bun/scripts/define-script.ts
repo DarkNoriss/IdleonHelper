@@ -19,11 +19,6 @@ export type ScriptRecurringConfig<TArgs extends unknown[]> = {
  */
 export type NextRun = { nextRunAt: number };
 
-/** Asks the Queue to run this Queue item again in `ms` milliseconds. */
-export const runAgainIn = (ms: number, now = Date.now()): NextRun => ({
-  nextRunAt: now + ms,
-});
-
 /** The next-run time a Run's result carries, if any. */
 export const nextRunAtOf = (result: unknown): number | undefined => {
   if (typeof result !== "object" || result === null) {
