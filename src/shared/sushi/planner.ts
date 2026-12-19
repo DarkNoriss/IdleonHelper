@@ -172,7 +172,6 @@ export const stepMs = (timing: BurstTiming, step: { lifts: readonly Lift[] }) =>
 type Node = PlanNode & {
   /** Milliseconds since the last Merge; null before a Burst's first Merge. */
   readonly msSinceMerge: number | null;
-  readonly key: string;
 };
 
 /**
@@ -207,7 +206,6 @@ export const plan = (
     comboScore: 0,
     merges: 0,
     msSinceMerge: since,
-    key: boardKey(board),
   };
   let best = { node: root, score: objective.score(root) };
   let beam: Node[] = [root];
@@ -220,7 +218,9 @@ export const plan = (
       }
     }
     // Stable sort: equal scores keep the deterministic generation order.
-    // A Board reached twice keeps its best-scoring way there.
+    // A Board reached twice keeps its best-scoring way there. The key is
+    // made only for the children looked at, not for every child (#205: it
+    // was over a third of a full Board's plan).
     children.sort((a, b) => compareScores(b.score, a.score));
     const seen = new Set<string>();
     beam = [];
@@ -228,8 +228,9 @@ export const plan = (
       if (beam.length >= budget.width) {
         break;
       }
-      if (!seen.has(node.key)) {
-        seen.add(node.key);
+      const key = boardKey(node.board);
+      if (!seen.has(key)) {
+        seen.add(key);
         beam.push(node);
       }
     }
@@ -259,10 +260,13 @@ const compareScores = (a: readonly number[], b: readonly number[]): number => {
 };
 
 /** Drags never move Plates or locks, so the sushi alone tell Boards apart. */
-const boardKey = (board: Board): string =>
-  board.positions
-    .map((p) => (p.kind === "slot" ? String(p.sushi) : "#"))
-    .join(",");
+const boardKey = (board: Board): string => {
+  let key = "";
+  for (const p of board.positions) {
+    key += p.kind === "slot" ? `${p.sushi},` : "#,";
+  }
+  return key;
+};
 
 /**
  * The drags tried from a Board, in a fixed order: Merges of every Tier below
@@ -377,7 +381,6 @@ const expand = (
       comboScore: parent.comboScore + outcome.comboScore,
       merges: parent.merges + (isMerge ? 1 : 0),
       msSinceMerge,
-      key: boardKey(outcome.board),
     });
   }
   return children;

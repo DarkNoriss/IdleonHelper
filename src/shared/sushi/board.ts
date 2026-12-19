@@ -75,13 +75,16 @@ export const sushiAt = (board: Board, at: number): Sushi | undefined => {
 export const withSushi = (
   board: Board,
   changes: ReadonlyMap<number, Sushi>
-): Board => ({
-  fires: board.fires,
-  positions: board.positions.map((p, i) => {
-    const sushi = changes.get(i);
-    return sushi === undefined || p.kind !== "slot" ? p : { ...p, sushi };
-  }),
-});
+): Board => {
+  const positions = board.positions.slice();
+  for (const [i, sushi] of changes) {
+    const p = positions[i];
+    if (sushi !== undefined && p?.kind === "slot") {
+      positions[i] = { ...p, sushi };
+    }
+  }
+  return { fires: board.fires, positions };
+};
 
 /**
  * Parses a Board written one row per string, tokens separated by spaces:
