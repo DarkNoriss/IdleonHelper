@@ -72,6 +72,7 @@ describe("nextSteps on the Sample Save", () => {
       "shakers",
       "park",
       "saffron",
+      "knowledge",
       "sleep",
     ];
     const got = kinds(run().steps);
@@ -207,6 +208,31 @@ describe("nextSteps on the Sample Save", () => {
     expect(shakers.reason).toContain(
       // Tier 10 is Perfecto on the Sample Save: no roll.
       "Pepper (11 left) on the full Board: 99 rolls for a Perfecto on Tier 64"
+    );
+  });
+
+  it("opens the Knowledge tab after the park when a level is pending, naming the Tiers and levels", () => {
+    expect(step(run().steps, "knowledge")).toBeUndefined();
+    // Tiers 61 and 62 are at Lv 0 on the Sample Save: Lv 0 costs 3 EXP, Lv 1 costs 5.
+    const steps = run({}, (sushi) => {
+      sushi[6]![60] = 8;
+      sushi[6]![61] = 3;
+    }).steps;
+    expect(kinds(steps).slice(-2)).toEqual(["knowledge", "sleep"]);
+    const knowledge = step(steps, "knowledge")!;
+    expect(stepLine(knowledge)).toBe(
+      "Open the Knowledge tab: 3 levels pending on Tiers 61, 62 — banked Knowledge EXP becomes levels only while the BONUS tab is open: Tier 61 +2, Tier 62 +1"
+    );
+    expect(knowledge.youDoThis).toBe(false);
+  });
+
+  it("counts the EXP of Auto's own Creations since the Save toward a pending level", () => {
+    const knowledgeExp = Array.from({ length: 64 }, (_, t) =>
+      t === 62 ? 3 : 0
+    );
+    const steps = nextSteps({ station: station(), knowledgeExp }).steps;
+    expect(step(steps, "knowledge")!.decision).toBe(
+      "Open the Knowledge tab: 1 level pending on Tier 63"
     );
   });
 

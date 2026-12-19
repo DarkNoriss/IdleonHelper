@@ -3,7 +3,12 @@ import { parseSushiStation } from "@/parsers/sushi-station";
 import { TIER_TO_KNOWLEDGE_CAT } from "@/parsers/sushi-station-formulas";
 import sampleSave from "../../../docs/game-data/sample-save.json";
 import { defaultContext, parseBoard } from "./board";
-import { knowledgeModelFromSave, knowledgeTerm } from "./knowledge";
+import {
+  creationExp,
+  knowledgeModelFromSave,
+  knowledgeTerm,
+  pendingKnowledge,
+} from "./knowledge";
 import { FIRE, objectiveFor, type StationModel } from "./optimizer";
 import { plan } from "./planner";
 
@@ -143,5 +148,59 @@ describe("Knowledge in the planner objective", () => {
       );
       expect(result.kind === "plan" && result.score[1]).toBeCloseTo(48, 9);
     }
+  });
+});
+
+describe("pending Knowledge levels (#251)", () => {
+  /** The Sample Save with Tier EXP (`Sushi[6]`) and levels (`Sushi[7]`) set by 1-based Tier. */
+  const withKnowledge = (
+    exp: Record<number, number>,
+    levels: Record<number, number> = {}
+  ) => {
+    const station = parseSushiStation(sampleSave)!;
+    const sushi = structuredClone(station.rawSushiData) as number[][];
+    sushi[6] = Array.from({ length: 64 }, (_, t) => exp[t + 1] ?? 0);
+    sushi[7] = Array.from({ length: 64 }, (_, t) => levels[t + 1] ?? 0);
+    return { ...station, rawSushiData: sushi };
+  };
+
+  it("finds none on the Sample Save", () => {
+    expect(pendingKnowledge(parseSushiStation(sampleSave)!)).toEqual([]);
+  });
+
+  it("counts the levels the banked EXP covers, one level's price at a time", () => {
+    // Lv 0 costs 3 EXP, Lv 1 costs 5, Lv 2 costs 7.83.
+    const station = withKnowledge({ 61: 8, 62: 7.9, 63: 2.9 }, { 62: 2 });
+    expect(pendingKnowledge(station)).toEqual([
+      { tier: 61, levels: 2 },
+      { tier: 62, levels: 1 },
+    ]);
+  });
+
+  it("adds the EXP of Auto's own Creations since the Save", () => {
+    const station = withKnowledge({ 63: 2.9 });
+    const extra = Array.from({ length: 64 }, (_, t) => (t === 62 ? 0.1 : 0));
+    expect(pendingKnowledge(station, extra)).toEqual([{ tier: 63, levels: 1 }]);
+  });
+});
+
+describe("creationExp (#251)", () => {
+  it("gives each Creation's Tier its EXP, the Lithium amount in a pink column", () => {
+    const fires = Array.from({ length: 15 }, (_, c) =>
+      c === 2 ? FIRE.lithium : FIRE.copper
+    );
+    const exp = creationExp(
+      [
+        { tier: 5, position: 0 },
+        { tier: 5, position: 2 },
+        { tier: 64, position: 17 },
+      ],
+      fires,
+      (lithium) => (lithium ? 216 : 98)
+    );
+    expect(exp).toHaveLength(64);
+    expect(exp[4]).toBe(98 + 216);
+    expect(exp[63]).toBe(216);
+    expect(exp.reduce((a, b) => a + b, 0)).toBe(98 + 216 + 216);
   });
 });

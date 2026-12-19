@@ -84,6 +84,24 @@ describe("the Advisor page on the Sample Save", () => {
     }
   });
 
+  it("shows the Knowledge tab step when the Save banks a pending level", () => {
+    const sushi = JSON.parse(sampleSave.data.Sushi) as number[][];
+    // Tier 61 is at Lv 0 on the Sample Save: its first level costs 3 EXP.
+    sushi[6]![60] = 3;
+    const station = parseSushiStation({
+      ...sampleSave,
+      data: { ...sampleSave.data, Sushi: JSON.stringify(sushi) },
+    });
+    const page = text(render({}, station));
+    expect(page).toContain(
+      "Open the Knowledge tab: 1 level pending on Tier 61"
+    );
+    expect(page).toContain(
+      "because banked Knowledge EXP becomes levels only while the BONUS tab is open: Tier 61 +1"
+    );
+    expect(text(render())).not.toContain("Knowledge tab");
+  });
+
   it("asks for a Save when there is none", () => {
     expect(text(render({}, null))).toContain("no sushi station data");
   });

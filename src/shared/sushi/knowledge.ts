@@ -15,12 +15,14 @@ import {
   knowledgeBonusTotals,
   knowledgeExpPerCreation,
   knowledgeXpReq,
+  pendingKnowledgeLevels,
   totalBucksPerHr,
   upgradeQTY,
 } from "@/parsers/sushi-station-formulas";
 import type { SushiStationData } from "@/types/sushi-station";
 import { COLUMNS } from "./board";
 import { FIRE, type ObjectiveTerm } from "./optimizer";
+import type { Creation } from "./rules";
 
 /** Hours a permanent bonus is counted for against Progress (ADR 0013). */
 export const BONUS_HORIZON_HOURS = 24;
@@ -169,4 +171,54 @@ export const knowledgeTerm = (
     }
     return gain * scale;
   };
+};
+
+/** Levels a Tier (1-based) gains when the Knowledge tab opens. */
+export type KnowledgeLevels = {
+  readonly tier: number;
+  readonly levels: number;
+};
+
+/**
+ * The Knowledge EXP of `creations`, per 0-based Tier: each Creation gives its
+ * Tier `expPerCreation`, the Lithium amount under a pink Fire (`fires` by column).
+ */
+export const creationExp = (
+  creations: readonly Creation[],
+  fires: readonly number[],
+  expPerCreation: (lithium: boolean) => number
+): number[] => {
+  const exp = Array.from({ length: KNOWLEDGE_TIERS }, () => 0);
+  for (const c of creations) {
+    if (c.tier >= 1 && c.tier <= KNOWLEDGE_TIERS) {
+      exp[c.tier - 1]! += expPerCreation(
+        fires[c.position % COLUMNS] === FIRE.lithium
+      );
+    }
+  }
+  return exp;
+};
+
+/**
+ * The Knowledge levels pending (#251, ADR 0013): the Save's banked EXP
+ * (`Sushi[6]`) plus `extraExp` (per 0-based Tier, Auto's own Creations since
+ * the Save) against each Tier's level (`Sushi[7]`). The game takes them only
+ * while the Knowledge tab is open.
+ */
+export const pendingKnowledge = (
+  station: SushiStationData,
+  extraExp: readonly number[] = []
+): KnowledgeLevels[] => {
+  const sushi = (
+    Array.isArray(station.rawSushiData) ? station.rawSushiData : []
+  ) as readonly (readonly unknown[] | undefined)[];
+  const out: KnowledgeLevels[] = [];
+  for (let t = 0; t < KNOWLEDGE_TIERS; t++) {
+    const exp = (Number(sushi[6]?.[t]) || 0) + (extraExp[t] ?? 0);
+    const levels = pendingKnowledgeLevels(exp, Number(sushi[7]?.[t]) || 0);
+    if (levels > 0) {
+      out.push({ tier: t + 1, levels });
+    }
+  }
+  return out;
 };
