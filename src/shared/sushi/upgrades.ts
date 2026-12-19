@@ -22,6 +22,7 @@ import {
   totalBucksPerHr,
   upgCost,
   upgLvReq,
+  upgradeOwned,
   upgradeQTY,
 } from "@/parsers/sushi-station-formulas";
 import type { SushiStationData } from "@/types/sushi-station";
@@ -32,6 +33,7 @@ import {
   progressPerHour,
   stationModelFromSave,
 } from "./optimizer";
+import { comboMulti } from "./rules";
 
 /** Shop rows (positions in shop order). */
 export const SHOP_ROWS = SLOT_TO_UPG.length;
@@ -159,9 +161,13 @@ export const shopMetrics = (station: SushiStationData): ShopMetrics => {
     plates: sushi[1] ?? [],
     fires: sushi[3] ?? [],
   });
+  // The best Combo's bucks multi (#244 live: the game showed 1.33e34/hr,
+  // the Board alone 1.83e33, best Combo 692 = 8.11x).
+  const best = Number(sushi[4]?.[8] ?? 0) || 0;
   return {
     bucksPerHour: (levels) =>
-      totalBucksPerHr(raw, levels, unique, knowledge, station.externalSources),
+      totalBucksPerHr(raw, levels, unique, knowledge, station.externalSources) *
+      (upgradeOwned(levels, SUSHI_UPGRADE.comboMeter) ? comboMulti(best) : 1),
     progressPerHour: (levels) => {
       const model = stationModelFromSave({
         ...station,

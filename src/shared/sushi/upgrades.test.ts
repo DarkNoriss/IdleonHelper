@@ -1,6 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { parseSushiStation } from "@/parsers/sushi-station";
+import { upgradeQTY } from "@/parsers/sushi-station-formulas";
 import sampleSave from "../../../docs/game-data/sample-save.json";
+import { comboMulti } from "./rules";
 import {
   candidateFor,
   decideUpgrade,
@@ -9,7 +11,9 @@ import {
   positionOf,
   researchGateFromBanner,
   researchGateFromSave,
+  saffronBucks,
   type Shop,
+  shopMetrics,
   shopFromSave,
   upgradeCandidates,
 } from "./upgrades";
@@ -181,5 +185,37 @@ describe("greedy pick and reserve", () => {
     expect(d.kind === "buy" ? d.pick.id : null).not.toBe(
       ID.superiorSushiSkillz
     );
+  });
+});
+
+describe("bucks per hour and Saffron (#244 live)", () => {
+  /** The Sample Save with its best Combo set. */
+  const withBest = (best: number) => {
+    const station = parseSushiStation(sampleSave)!;
+    const raw = structuredClone(station.rawSushiData) as unknown[][];
+    raw[4]![8] = best;
+    return { ...station, rawSushiData: raw };
+  };
+
+  it("carries the best Combo's bucks multi once Combo Meter is owned: the game showed 1.33e34/hr where the Save's Board alone made 1.83e33, best Combo 692 (8.11x)", () => {
+    const station = withBest(692);
+    const levels = [...station.upgradeLevels];
+    levels[ID.comboMeter] = 0;
+    const without = shopMetrics(station).bucksPerHour(levels);
+    levels[ID.comboMeter] = 1;
+    const withMeter = shopMetrics(station).bucksPerHour(levels);
+    expect(withMeter / without).toBeCloseTo(comboMulti(692), 9);
+    expect(comboMulti(692)).toBeCloseTo(8.11, 2);
+  });
+
+  it("one Saffron use pays round(1 + Sasaphrax Saffron's Q) hours of that: 15 h at level 14 (live: about 2e35 at 1.33e34/hr)", () => {
+    const station = withBest(692);
+    const levels = [...station.upgradeLevels];
+    levels[ID.comboMeter] = 1;
+    levels[22] = 14;
+    expect(
+      saffronBucks(station, levels) / shopMetrics(station).bucksPerHour(levels)
+    ).toBeCloseTo(Math.round(1 + upgradeQTY(22, levels)), 9);
+    expect(Math.round(1 + upgradeQTY(22, levels))).toBe(15);
   });
 });
