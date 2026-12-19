@@ -15,6 +15,7 @@ import {
   knowledgeBonusTotals,
   SLOT_TO_UPG,
   SUSHI_UPG,
+  SUSHI_UPGRADE,
   totalBucksPerHr,
   upgCost,
   upgLvReq,
@@ -31,7 +32,13 @@ import {
 export const SHOP_ROWS = SLOT_TO_UPG.length;
 
 /** The Must-have upgrades by id, in shop order: Tier Vision, Combo Meter, Movement Mittens, Barium Firelighter, Heat of the East Wind. */
-export const MUST_HAVE_IDS: readonly number[] = [43, 39, 42, 27, 29];
+export const MUST_HAVE_IDS: readonly number[] = [
+  SUSHI_UPGRADE.tierVision,
+  SUSHI_UPGRADE.comboMeter,
+  SUSHI_UPGRADE.movementMittens,
+  SUSHI_UPGRADE.bariumFirelighter,
+  SUSHI_UPGRADE.heatOfTheEastWind,
+];
 
 /** The shop position of upgrade `id`. */
 export const positionOf = (id: number): number => SLOT_TO_UPG.indexOf(id);

@@ -17,7 +17,8 @@ import {
   fuelCostPerTier,
   fuelGenPerHr,
   knowledgeBonusTotals,
-  SEARED_KNOWLEDGE,
+  SUSHI_UPGRADE,
+  upgradeOwned,
   slotEffectBase,
   upgradeQTY,
 } from "@/parsers/sushi-station-formulas";
@@ -59,10 +60,10 @@ export const PLATE = { regular: 0, hot: 1, cold: 2, milktoast: 3 } as const;
 
 /** The Firelighter upgrade id (`Sushi[2]`) that lets a Fire take each type. */
 const FIRELIGHTER: Readonly<Record<number, number>> = {
-  [FIRE.barium]: 27,
-  [FIRE.copper]: 24,
-  [FIRE.lithium]: 26,
-  [FIRE.potassium]: 25,
+  [FIRE.barium]: SUSHI_UPGRADE.bariumFirelighter,
+  [FIRE.copper]: SUSHI_UPGRADE.copperFirelighter,
+  [FIRE.lithium]: SUSHI_UPGRADE.lithiumFirelighter,
+  [FIRE.potassium]: SUSHI_UPGRADE.potassiumFirelighter,
 };
 
 /**
@@ -74,9 +75,6 @@ export const fireEffectBaseOf = (
   knowledgeTotals: readonly number[],
   sparks: number
 ): number => fireplaceEffectBase(knowledgeTotals, sparks);
-
-/** Superior Sushi Skillz: the max Cook tier. */
-const SUPERIOR_SUSHI_SKILLZ = 6;
 
 /** What the optimizer needs from the Save, in its own units. */
 export type StationModel = {
@@ -102,7 +100,8 @@ export const stationModelFromSave = (
   const levels = station.upgradeLevels;
   const knowledge = knowledgeBonusTotals(station.rawSushiData);
   return {
-    maxCookTier: Math.round(upgradeQTY(SUPERIOR_SUSHI_SKILLZ, levels)) + 1,
+    maxCookTier:
+      Math.round(upgradeQTY(SUSHI_UPGRADE.superiorSushiSkillz, levels)) + 1,
     fuelCap: fuelCapacity(levels, knowledge, station.hasBundleV),
     fuelGenBase: fuelGenPerHr(
       levels,
@@ -116,10 +115,10 @@ export const stationModelFromSave = (
     firesOwned: [
       FIRE.charcoal,
       ...[FIRE.barium, FIRE.copper, FIRE.lithium, FIRE.potassium].filter(
-        (type) => (levels[FIRELIGHTER[type]!] ?? 0) >= 1
+        (type) => upgradeOwned(levels, FIRELIGHTER[type]!)
       ),
     ],
-    searedKnowledgeOwned: (levels[SEARED_KNOWLEDGE] ?? 0) >= 1,
+    searedKnowledgeOwned: upgradeOwned(levels, SUSHI_UPGRADE.searedKnowledge),
   };
 };
 

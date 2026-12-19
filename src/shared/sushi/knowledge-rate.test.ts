@@ -1,9 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { parseSushiStation } from "@/parsers/sushi-station";
 import {
-  LITHIUM_FIRELIGHTER,
-  SEARED_KNOWLEDGE,
-  SECOND_DEGREE_SEARING,
+  SUSHI_UPGRADE,
   TIER_TO_KNOWLEDGE_CAT,
   upgradeQTY,
 } from "@/parsers/sushi-station-formulas";
@@ -127,7 +125,8 @@ describe("Knowledge rate: Creations per hour", () => {
 });
 
 /** 2nd Degree Searing's base EXP, `1 + Q/10`. */
-const base = (l: number[]) => 1 + upgradeQTY(SECOND_DEGREE_SEARING, l) / 10;
+const base = (l: number[]) =>
+  1 + upgradeQTY(SUSHI_UPGRADE.secondDegreeSearing, l) / 10;
 
 /** A row's gain with the Knowledge rate's term. */
 const gainOf = (
@@ -144,13 +143,13 @@ const gainOf = (
 
 describe("Knowledge rate: the upgrades it scores", () => {
   it("Seared Knowledge: from no EXP to the rate", () => {
-    const station = sample({ [SEARED_KNOWLEDGE]: 0 });
+    const station = sample({ [SUSHI_UPGRADE.searedKnowledge]: 0 });
     const rate = knowledgeRateFromSave(station);
     expect(rate.rate(station.upgradeLevels)).toBe(0);
     const owned = [...station.upgradeLevels];
-    owned[SEARED_KNOWLEDGE] = 1;
+    owned[SUSHI_UPGRADE.searedKnowledge] = 1;
     expect(rate.rate(owned)).toBeGreaterThan(0);
-    expect(gainOf(station, SEARED_KNOWLEDGE)).toBeCloseTo(
+    expect(gainOf(station, SUSHI_UPGRADE.searedKnowledge)).toBeCloseTo(
       24 * rate.rate(owned),
       12
     );
@@ -161,23 +160,26 @@ describe("Knowledge rate: the upgrades it scores", () => {
     const rate = knowledgeRateFromSave(station);
     const levels = station.upgradeLevels;
     const next = [...levels];
-    next[SECOND_DEGREE_SEARING] = (levels[SECOND_DEGREE_SEARING] ?? 0) + 1;
+    next[SUSHI_UPGRADE.secondDegreeSearing] =
+      (levels[SUSHI_UPGRADE.secondDegreeSearing] ?? 0) + 1;
     const knowledgeGain =
       24 * rate.rate(levels) * (base(next) / base([...levels]) - 1);
     expect(knowledgeGain).toBeGreaterThan(0);
     // It adds nothing to bucks or Progress per hour: its gain is the Knowledge part.
-    expect(gainOf(station, SECOND_DEGREE_SEARING)).toBeCloseTo(
+    expect(gainOf(station, SUSHI_UPGRADE.secondDegreeSearing)).toBeCloseTo(
       knowledgeGain,
       12
     );
   });
 
   it("Lithium Firelighter: only while Slots are the Bottleneck", () => {
-    const station = sample({ [LITHIUM_FIRELIGHTER]: 0 });
+    const station = sample({ [SUSHI_UPGRADE.lithiumFirelighter]: 0 });
     const made = [{ tier: 36, count: 10 }];
-    expect(gainOf(station, LITHIUM_FIRELIGHTER, day(made, "fuel"))).toBe(0);
     expect(
-      gainOf(station, LITHIUM_FIRELIGHTER, day(made, "slots"))
+      gainOf(station, SUSHI_UPGRADE.lithiumFirelighter, day(made, "fuel"))
+    ).toBe(0);
+    expect(
+      gainOf(station, SUSHI_UPGRADE.lithiumFirelighter, day(made, "slots"))
     ).toBeGreaterThan(0);
   });
 

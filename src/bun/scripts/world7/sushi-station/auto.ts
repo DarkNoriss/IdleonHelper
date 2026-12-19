@@ -15,6 +15,7 @@
 // summary line.
 
 import { parseSushiStation } from "@/parsers/sushi-station";
+import { SUSHI_UPGRADE, upgradeOwned } from "@/parsers/sushi-station-formulas";
 import {
   type Board,
   contextFromSave,
@@ -78,7 +79,6 @@ import {
 import { type Creation, cookCreation } from "@/shared/sushi/rules";
 import {
   SHAKER_KINDS,
-  SHAKER_UPGRADE_ID,
   type ShakerFuel,
   shakersOwned,
 } from "@/shared/sushi/shakers";
@@ -121,7 +121,6 @@ import {
   firstRead,
   MAX_PLANS,
   type ModeLog,
-  MOVEMENT_MITTENS,
   parkLayout,
   plural,
   upgradeOverlay,
@@ -138,8 +137,6 @@ export const COOK_BUTTON: Point = { x: 932, y: 203 };
 export const COOK_WAIT_MS = 1500;
 /** Cook-then-Burst rounds in one Cycle at most; a guard. */
 export const MAX_ROUNDS = 50;
-/** Sushi Tier Vision (`Sushi[2][43]`). */
-const TIER_VISION_ID = 43;
 
 /**
  * What Auto knows better than the Save between Cycles: the Cook tier it set
@@ -361,8 +358,8 @@ const shakerFuelOf = (
   fuel,
   cap: model.fuelCap,
   gen: fuelGen(model, board),
-  shakeNBake: levels[SHAKER_UPGRADE_ID.shakeNBake] ?? 0,
-  overtuned: (levels[SHAKER_UPGRADE_ID.overtunedFuel] ?? 0) >= 1,
+  shakeNBake: levels[SUSHI_UPGRADE.shakeNBake] ?? 0,
+  overtuned: upgradeOwned(levels, SUSHI_UPGRADE.overtunedFuel),
 });
 
 /**
@@ -594,10 +591,10 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     };
 
     let shopped = false;
-    if ((levels[TIER_VISION_ID] ?? 0) < 1) {
+    if (!upgradeOwned(levels, SUSHI_UPGRADE.tierVision)) {
       await shop();
       shopped = true;
-      if ((levels[TIER_VISION_ID] ?? 0) < 1) {
+      if (!upgradeOwned(levels, SUSHI_UPGRADE.tierVision)) {
         need(await turnMoveOff(run.game, log), "MOVE");
         return finish(null);
       }
@@ -675,7 +672,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       {
         cookTier,
         fuel,
-        mittens: (levels[MOVEMENT_MITTENS] ?? 0) >= 1,
+        mittens: upgradeOwned(levels, SUSHI_UPGRADE.movementMittens),
       }
     );
     need(laid !== null, "Slot layout");

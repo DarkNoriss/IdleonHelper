@@ -6,6 +6,7 @@ import { fmtAge } from "@/lib/format-age";
 import { formatDurationHours } from "@/lib/format-duration";
 import { notateNumber } from "@/lib/notateNumber";
 import { cn } from "@/lib/utils";
+import { SUSHI_UPGRADE, upgradeOwned } from "@/parsers/sushi-station-formulas";
 import type { CycleHistory } from "@/shared/sushi/knowledge-rate";
 import {
   type AnswerSource,
@@ -59,8 +60,6 @@ const PRIORITY_OPTIONS: { value: SushiPriority; label: string }[] = [
   { value: "push-tier", label: "Push tier" },
   { value: "combo-record", label: "Combo record" },
 ];
-
-const HEAT_OF_THE_EAST_WIND = 29;
 
 const SourceChip = ({ source, age }: { source: AnswerSource; age: string }) => (
   <span
@@ -262,7 +261,10 @@ export const Advisor = ({
   }
 
   const age = saveAgeMs === null ? "age unknown" : fmtAge(saveAgeMs);
-  const windOwned = (station.upgradeLevels[HEAT_OF_THE_EAST_WIND] ?? 0) >= 1;
+  const windOwned = upgradeOwned(
+    station.upgradeLevels,
+    SUSHI_UPGRADE.heatOfTheEastWind
+  );
   const buys = plan.picks.flatMap((p) =>
     p.buys.map((b) => ({ position: b.position, id: b.id }))
   );

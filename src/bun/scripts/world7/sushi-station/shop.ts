@@ -8,7 +8,7 @@
 // (550, row y - 7). The scrollbar is the old upgrader's (x 725, handle y
 // 80..413), here spread over 40 top rows: untested live, tune it there.
 
-import { upgLvReq } from "@/parsers/sushi-station-formulas";
+import { upgLvReq, upgradeOwned } from "@/parsers/sushi-station-formulas";
 import type { UpgradeOverlay } from "@/shared/sushi/overlay";
 import {
   applyPick,
@@ -422,7 +422,7 @@ const listSkip = (
   if (state.kind !== "open") {
     return `${name} — maxed`;
   }
-  if (position > 0 && (shop.levels[idAt(position - 1)] ?? 0) < 1) {
+  if (position > 0 && !upgradeOwned(shop.levels, idAt(position - 1))) {
     return `${name} — the row above, ${upgradeName(idAt(position - 1))}, has no level yet`;
   }
   // Price and reserve by the Save; the screen has the last word on bucks.

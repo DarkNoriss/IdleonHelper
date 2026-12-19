@@ -15,6 +15,7 @@ import {
   knowledgeExpPerCreation,
   knowledgeXpReq,
   pendingKnowledgeLevels,
+  SUSHI_UPGRADE,
   totalBucksPerHr,
   upgradeQTY,
 } from "@/parsers/sushi-station-formulas";
@@ -31,9 +32,6 @@ export const BONUS_HORIZON_HOURS = 24;
  * Cook tier more, which turns fuel into 1.09x more Progress (ADR 0013).
  */
 export const FUEL_CAP_WEIGHT = Math.log(1.09) / Math.log(1.83);
-
-/** Quality Freshness: % chance of a Cook one Tier up. */
-const QUALITY_FRESHNESS = 7;
 
 /** Tier 58 (0-based 57): its "x faster Fuel generation" is never read by the game. */
 const UNREAD_TIER = 57;
@@ -63,7 +61,7 @@ const cookBonusFactor = (pct: number): number => {
 
 /** The Cook bonus in %: Quality Freshness and Knowledge category 2. */
 const cookBonusPct = (levels: readonly number[], totals: readonly number[]) =>
-  upgradeQTY(QUALITY_FRESHNESS, levels) + (totals[2] ?? 0);
+  upgradeQTY(SUSHI_UPGRADE.qualityFreshness, levels) + (totals[2] ?? 0);
 
 /**
  * The most Tiers a Cook can come out above the Cook tier: one per whole

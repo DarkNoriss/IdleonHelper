@@ -14,20 +14,12 @@
  *
  * @see docs/game-data/sushi-station.md (Shakers)
  */
+import { SUSHI_UPGRADE, upgradeOwned } from "@/parsers/sushi-station-formulas";
 import { type Board, TOP_TIER } from "./board";
 import { emptySlots } from "./optimizer";
 import { SALT_UNIQUE_CAP, type SaltPrediction, salt } from "./rules";
 
 export type ShakerKind = "salt" | "pepper" | "saffron";
-
-/** Upgrade ids (`Sushi[2]`) of the Shaker buttons and what feeds them. */
-export const SHAKER_UPGRADE_ID = {
-  salt: 17,
-  pepper: 18,
-  saffron: 19,
-  shakeNBake: 20,
-  overtunedFuel: 28,
-} as const;
 
 /** Where the Save counts each Shaker's uses (`Sushi[4][n]`). */
 export const SHAKER_STAT = { salt: 5, pepper: 6, saffron: 7 } as const;
@@ -274,7 +266,7 @@ export const saffronAfterPark = (
 export const shakersOwned = (
   levels: readonly number[]
 ): Record<ShakerKind, boolean> => ({
-  salt: (levels[SHAKER_UPGRADE_ID.salt] ?? 0) >= 1,
-  pepper: (levels[SHAKER_UPGRADE_ID.pepper] ?? 0) >= 1,
-  saffron: (levels[SHAKER_UPGRADE_ID.saffron] ?? 0) >= 1,
+  salt: upgradeOwned(levels, SUSHI_UPGRADE.salt),
+  pepper: upgradeOwned(levels, SUSHI_UPGRADE.pepper),
+  saffron: upgradeOwned(levels, SUSHI_UPGRADE.saffron),
 });

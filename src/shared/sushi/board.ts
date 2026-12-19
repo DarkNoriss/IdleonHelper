@@ -6,6 +6,7 @@
  *
  * @see docs/game-data/sushi-station.md
  */
+import { SUSHI_UPGRADE, upgradeOwned } from "@/parsers/sushi-station-formulas";
 
 export const COLUMNS = 15;
 export const ROWS = 8;
@@ -170,12 +171,6 @@ export const boardFromSave = (save: {
   }),
 });
 
-/** Upgrade ids (`Sushi[2][id]`) the context reads. @see docs/game-data/sushi-station.md */
-export const UPGRADE_ID = {
-  heatOfTheEastWind: 29,
-  comboMeter: 39,
-} as const;
-
 /**
  * The rules context from the Save: Heat of the East Wind and Combo Meter
  * owned from `Sushi[2]`, the highest Tier ever from `Sushi[5]` (consecutive
@@ -193,8 +188,8 @@ export const contextFromSave = (
     unique++;
   }
   return defaultContext(Math.max(unique, board ? highestOn(board) : 0), {
-    wind: (save.upgrades[UPGRADE_ID.heatOfTheEastWind] ?? 0) >= 1,
-    comboMeter: (save.upgrades[UPGRADE_ID.comboMeter] ?? 0) >= 1,
+    wind: upgradeOwned(save.upgrades, SUSHI_UPGRADE.heatOfTheEastWind),
+    comboMeter: upgradeOwned(save.upgrades, SUSHI_UPGRADE.comboMeter),
   });
 };
 

@@ -13,8 +13,8 @@
  */
 import {
   knowledgeExpPerCreation,
-  LITHIUM_FIRELIGHTER,
-  SEARED_KNOWLEDGE,
+  SUSHI_UPGRADE,
+  upgradeOwned,
 } from "@/parsers/sushi-station-formulas";
 import type { SushiStationData } from "@/types/sushi-station";
 import { type Board, boardFromSave, COLUMNS } from "./board";
@@ -176,9 +176,6 @@ const saveBoard = (station: SushiStationData): Board => {
   });
 };
 
-const owned = (levels: readonly number[], id: number): boolean =>
-  (levels[id] ?? 0) >= 1;
-
 /**
  * The Knowledge rate of the Save (ADR 0013): Creations per hour from the
  * Cycle summaries or Cooks, EXP per Creation at the upgrade levels (with the
@@ -202,7 +199,8 @@ export const knowledgeRateFromSave = (
   ): number => {
     const fireBase = fireEffectBaseOf([...totals], station.sparks);
     const s =
-      owned(levels, SEARED_KNOWLEDGE) && owned(levels, LITHIUM_FIRELIGHTER)
+      upgradeOwned(levels, SUSHI_UPGRADE.searedKnowledge) &&
+      upgradeOwned(levels, SUSHI_UPGRADE.lithiumFirelighter)
         ? share
         : 0;
     const exp =

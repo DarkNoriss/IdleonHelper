@@ -13,7 +13,11 @@
  *
  * @see docs/game-data/sushi-station.md
  */
-import { upgLvReq } from "@/parsers/sushi-station-formulas";
+import {
+  SUSHI_UPGRADE,
+  upgLvReq,
+  upgradeOwned,
+} from "@/parsers/sushi-station-formulas";
 import type { SushiSettings } from "@/types/scripts";
 import type { SushiStationData } from "@/types/sushi-station";
 import {
@@ -51,7 +55,6 @@ import { comboRecordTerm, cookedFull, recordHold } from "./record-hold";
 import {
   SHAKER_KINDS,
   SHAKER_STAT,
-  SHAKER_UPGRADE_ID,
   type ShakerInputs,
   type ShakerUse,
   saffronAfterPark,
@@ -120,12 +123,6 @@ export const stepLine = (step: NextStep): string =>
 export const NEXT_CYCLE_MAX_MINUTES = 60;
 /** ... and never sooner than this. */
 export const NEXT_CYCLE_MIN_MINUTES = 1;
-
-/** Upgrade ids (`Sushi[2]`) the steps read. */
-const ID = {
-  movementMittens: 42,
-  tierVision: 43,
-} as const;
 
 export type NextStepsInput = {
   readonly station: SushiStationData;
@@ -307,7 +304,7 @@ export const mustHaveRows = (
       .map((level, character) => ({ level, character }))
       .filter((c) => c.level > 0);
     const has = trained.filter((c) => c.level >= research);
-    const owned = (levels[id] ?? 0) >= 1;
+    const owned = upgradeOwned(levels, id);
     return {
       id,
       name: upgradeName(id),
@@ -493,7 +490,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
     return minutes;
   };
 
-  if ((levels[ID.tierVision] ?? 0) < 1) {
+  if (!upgradeOwned(levels, SUSHI_UPGRADE.tierVision)) {
     const nextCycleMinutes = sleep(
       [bucksWait],
       "; Sushi Tier Vision is not owned, so Auto only shops until it is"
@@ -528,7 +525,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
 
   // Slot layout and Fires (#218, ADR 0010), as the park mode decides them.
   const settingFires = on(settings.letAutoSetFires);
-  const mittens = (levels[ID.movementMittens] ?? 0) >= 1;
+  const mittens = upgradeOwned(levels, SUSHI_UPGRADE.movementMittens);
   let firePlan: FirePlan | null = null;
   let layout: SlotLayoutPlan | null = null;
   if (model.firesOwned.includes(FIRE.barium)) {
@@ -719,8 +716,8 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
       fuel: fuelNow,
       cap: model.fuelCap,
       gen: fuelGen(model, board),
-      shakeNBake: levels[SHAKER_UPGRADE_ID.shakeNBake] ?? 0,
-      overtuned: (levels[SHAKER_UPGRADE_ID.overtunedFuel] ?? 0) >= 1,
+      shakeNBake: levels[SUSHI_UPGRADE.shakeNBake] ?? 0,
+      overtuned: upgradeOwned(levels, SUSHI_UPGRADE.overtunedFuel),
     },
   });
   const usingShakers = on(settings.letAutoUseShakers);

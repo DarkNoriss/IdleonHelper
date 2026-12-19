@@ -5,6 +5,7 @@
 // they agree and plans again from the read Board when they do not.
 
 import { parseSushiStation } from "@/parsers/sushi-station";
+import { SUSHI_UPGRADE, upgradeOwned } from "@/parsers/sushi-station-formulas";
 import {
   type Board,
   boardDiff,
@@ -309,9 +310,6 @@ const columnsText = (columns: readonly number[]): string =>
     ? "no column"
     : `column${columns.length === 1 ? "" : "s"} ${columns.map((c) => c + 1).join(", ")}`;
 
-/** Movement Mittens owned (`Sushi[2][42]`); null without a Save. */
-export const MOVEMENT_MITTENS = 42;
-
 /** What Auto knows better than the Save at a park: its Cook tier, fuel and levels. */
 export type ParkInputs = {
   readonly cookTier: number;
@@ -347,7 +345,9 @@ export const parkLayout = async (
   const onScreen: Board = { ...start.board, fires: shown };
   const mittens =
     inputs?.mittens ??
-    (save === null ? null : (save.upgrades[MOVEMENT_MITTENS] ?? 0) >= 1);
+    (save === null
+      ? null
+      : upgradeOwned(save.upgrades, SUSHI_UPGRADE.movementMittens));
   let target: readonly number[] = shown;
   let hotColumns = hotColumnsOf(onScreen, shown);
   if (settings.letAutoSetFires === false) {
