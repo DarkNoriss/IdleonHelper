@@ -158,7 +158,20 @@ export type ShopResult = {
   readonly spent: number;
   /** The confirmed purchases in order: upgrade id and the level it reached. */
   readonly bought: readonly { id: number; level: number }[];
+  /**
+   * Bucks the screen showed the count to be short by: a click the count could
+   * pay for changed nothing, with no banner or max to explain it, so the bucks
+   * are below that cost (#244 live: the Save trailed and Auto clicked 16 rows
+   * a Cycle for five Cycles). 0 when every refusal had another reason.
+   */
+  readonly shortfall: number;
 };
+
+/**
+ * After a refused click the count could pay for, the bucks counted as this
+ * share of its cost: below it, so the same row is not picked again.
+ */
+export const BELOW_COST = 0.999;
 
 const amount = (n: number): string =>
   Math.abs(n) >= 1e6 ? n.toExponential(2) : `${Math.round(n)}`;
@@ -254,12 +267,15 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
   let purchases = 0;
   let refused = 0;
   let spent = 0;
+  /** What the count is lowered by after refused clicks it could pay for. */
+  let shortfall = 0;
   const bought: { id: number; level: number }[] = [];
   const result = (): ShopResult => ({
     purchases,
     refused,
     spent,
     bought: [...bought],
+    shortfall,
   });
 
   if (!(await switchTab(game, "upgrade"))) {
@@ -305,7 +321,7 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
         log
       )
     ),
-    bucks: station.bucks - spent,
+    bucks: station.bucks - spent - shortfall,
     gate,
   });
 
@@ -348,13 +364,22 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
     refused++;
     const banner = bannerRows(await game.look(RESEARCH_BANNER)).includes(row);
     const state = rowState(shop, b.position);
+    const unexplained =
+      !banner &&
+      state.kind !== "maxed" &&
+      state.kind !== "owned" &&
+      shop.bucks >= b.cost;
+    if (unexplained) {
+      // The count said it could pay: the bucks on screen are below the cost.
+      shortfall += shop.bucks - b.cost * BELOW_COST;
+    }
     const reason = banner
       ? "the row shows a RESEARCH banner"
       : state.kind === "maxed" || state.kind === "owned"
         ? "the row is maxed"
-        : shop.bucks < b.cost
+        : !unexplained
           ? `bucks below cost (${amount(Math.max(0, shop.bucks))} of ${amount(b.cost)} by the Save)`
-          : "no reason seen on screen (a missed click?)";
+          : `no banner or max seen, so the bucks are below its cost: Auto counts ${amount(b.cost * BELOW_COST)} until a newer Save (the Save trails the game)`;
     log(
       "warn",
       `re-plan — ${upgradeName(b.id)} Lv ${level}: one click on row ${b.position}'s UPGRADE changed nothing in ${PURCHASE_CONFIRM_MS} ms; ${reason}; not clicked again this visit`

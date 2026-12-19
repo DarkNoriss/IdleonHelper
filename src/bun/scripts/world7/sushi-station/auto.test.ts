@@ -30,7 +30,7 @@ import {
 } from "./auto";
 import { createSushiPlanning, type SushiPlanning } from "./planning-thread";
 import { SALT_WAIT_MS, SHAKER_BUTTON } from "./shakers";
-import { scrollPoint } from "./shop";
+import { scrollPoint, upgradeButton } from "./shop";
 import { MAP_BUTTON, PAPER_STACK } from "./station";
 import {
   SUSHI_CLICK_OPTIONS,
@@ -41,6 +41,8 @@ import {
   boardLook,
   firesLook,
   gloveLook,
+  lvConfirmLook,
+  lvLook,
   panelConfirmLook,
   panelLook,
   readyLooks,
@@ -246,6 +248,79 @@ describe("a Cycle without Tier Vision", () => {
         /^sushi-auto: Cycle done in 0 s; Progress 0 -> 0, highest Tier 0; bucks 100 \(0\/h\), 0 upgrades bought; fuel not reached; 0 Cooks, 0 Merges, 0 Wind lifts; no Creation; no new Tier; no Combo Meter; no Unreadable Slot; next Cycle at \d\d:\d\d — 60 min at most; Sushi Tier Vision is not owned, so Auto only shops until it is$/
       ),
     ]);
+  });
+
+  test("a click the count could pay for that changes nothing lowers the count below its cost, for this visit and the next Cycle on the same Save (#244 live: a trailing Save, 16 refused clicks a Cycle for five Cycles)", async () => {
+    const shopSteps = (): Recording["steps"] => [
+      {
+        looks: [
+          stationLook("sushi-tab"),
+          tabLook("sushi"),
+          gloveLook("off"),
+          tabLook("sushi"),
+        ],
+        input: { op: "click", point: UPGRADE_TAB_POINT },
+      },
+      {
+        looks: [tabWaitLook("sushi", "upgrade")],
+        input: { op: "click", point: scrollPoint(17) },
+      },
+    ];
+    const memory = createAutoMemory();
+    const first = await run(
+      recording(
+        [
+          ...shopSteps(),
+          {
+            looks: [bannerLook([1])],
+            input: { op: "click", point: scrollPoint(9) },
+          },
+          {
+            looks: [lvLook(0, 0)],
+            input: { op: "click", point: upgradeButton(0) },
+          },
+          {
+            looks: [lvConfirmLook(0, 0, 0), bannerLook([]), tabLook("upgrade")],
+            input: { op: "click", point: SUSHI_TAB_POINT },
+          },
+          { looks: [tabWaitLook("upgrade", "sushi"), gloveLook("off")] },
+        ],
+        [saveRead(dir, { ...noTierVision, bucks: 2000 })]
+      ),
+      {},
+      undefined,
+      memory
+    );
+
+    expect(first.lines.map((l) => l.msg).slice(1, 4)).toEqual([
+      "sushi-auto: buy — Must-have Sushi Tier Vision for 1808 of 2000 bucks",
+      "sushi-auto: re-plan — Sushi Tier Vision Lv 1: one click on row 9's UPGRADE changed nothing in 1000 ms; no banner or max seen, so the bucks are below its cost: Auto counts 1806 until a newer Save (the Save trails the game); not clicked again this visit",
+      "sushi-auto: shop — saving for Must-have Combo Meter (with Sushi Tier Vision, Salt Shaker, Customer Surcharge II first): 72001 bucks, 1806 spendable; nothing else is bought until then",
+    ]);
+    expect(first.cycle.summary.bucks).toBeLessThan(1808);
+
+    // The next Cycle on the same Save does not click the row again.
+    const again = await run(
+      recording(
+        [
+          ...shopSteps(),
+          {
+            looks: [bannerLook([1]), tabLook("upgrade")],
+            input: { op: "click", point: SUSHI_TAB_POINT },
+          },
+          { looks: [tabWaitLook("upgrade", "sushi"), gloveLook("off")] },
+        ],
+        [saveRead(dir, { ...noTierVision, bucks: 2000 })]
+      ),
+      {},
+      undefined,
+      memory
+    );
+    expect(again.replay.input).not.toContainEqual({
+      op: "click",
+      point: upgradeButton(0),
+    });
+    expect(again.cycle.summary.bucks).toBeLessThan(1808);
   });
 
   test("the Knowledge rate reads the Cycle summaries of the last 24 h", async () => {

@@ -390,8 +390,10 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
   let bucksFrom: number | null = null;
   /** Saffron's bucks this Cycle, counted as `saffronBucks` (#244). */
   let gained = 0;
+  /** What refused clicks showed the count to be short by (#244 live). */
+  let shortfall = 0;
   const bucksLeft = (): number =>
-    (bucksFrom ?? station?.bucks ?? 0) - spent + gained;
+    (bucksFrom ?? station?.bucks ?? 0) - spent - shortfall + gained;
   let purchases = 0;
   const bought: { id: number; level: number }[] = [];
   let cooks = 0;
@@ -572,6 +574,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       });
       purchases += result.purchases;
       spent += result.spent;
+      shortfall += result.shortfall;
       bought.push(...result.bought);
       levels = levelsNow();
     };
