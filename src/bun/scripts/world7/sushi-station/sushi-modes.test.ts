@@ -10,6 +10,7 @@ import {
   OperationCancelledError,
 } from "../../../utils/cancellation-token";
 import type { ExitCleanup } from "../../define-script";
+import type { SushiPlanning } from "./planning-thread";
 import { SLOT_MOVE_WAIT_MS } from "./slot-layout";
 import {
   GLOVE,
@@ -191,6 +192,47 @@ describe("merge", () => {
         msg: "sushi-merge: done — 1 Merge and 0 Move/Swaps in 1 plan, 1 re-plan; no pair left to Merge; Unreadable Slots r0c2",
       },
     ]);
+  });
+});
+
+describe("planning off the Bun main thread (#258, ADR 0014)", () => {
+  test("merge asks the Run's planning for each plan, and a Stop while one is pending ends the Run at once", async () => {
+    const b0 = ["5 5 3 3 ."];
+    const token = createCancellationToken();
+    const replay = createReplayGame(
+      withSave([{ looks: [...readyLooks(), boardLook(b0)] }], {
+        rows: b0,
+        highestTierEver: 5,
+      }),
+      { token }
+    );
+    const asked: string[] = [];
+    /** A plan that is never answered: only the cancel ends the wait. */
+    const stuck: SushiPlanning = {
+      answer: (request, t) => {
+        asked.push(request.kind);
+        return new Promise((_resolve, reject) => {
+          t.onCancel(() => reject(new OperationCancelledError()));
+        });
+      },
+      dispose: () => {},
+    };
+    const result = runSushiMode({
+      game: replay.game,
+      save: bindSave(replay.save, token),
+      token,
+      mode: "merge",
+      log: () => {},
+      now: () => 5_000,
+      planning: stuck,
+    });
+    await Bun.sleep(50);
+    const stopped = performance.now();
+    token.cancel();
+    await expect(result).rejects.toBeInstanceOf(OperationCancelledError);
+    expect(performance.now() - stopped).toBeLessThan(50);
+    expect(asked).toEqual(["plan"]);
+    expect(replay.input.filter((i) => i.op === "drag")).toEqual([]);
   });
 });
 

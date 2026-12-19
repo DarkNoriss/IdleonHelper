@@ -35,7 +35,6 @@ import {
   type KnowledgeBank,
   type KnowledgeLevels,
   knowledgeBank,
-  knowledgeTerm,
 } from "@/shared/sushi/knowledge";
 import {
   type CycleHistory,
@@ -43,8 +42,8 @@ import {
   knowledgeRateFromSave,
 } from "@/shared/sushi/knowledge-rate";
 import {
-  nextSteps,
   type NextStep,
+  type NextStepsInput,
   saveBoard,
   stepLine,
 } from "@/shared/sushi/next-steps";
@@ -54,10 +53,8 @@ import {
   emptySlots,
   fuelCost,
   fuelGen,
-  objectiveFor,
   parkedLayout,
   pickCookTier,
-  progressPerHour,
   type StationModel,
   stationModelFromSave,
 } from "@/shared/sushi/optimizer";
@@ -69,15 +66,9 @@ import {
   boardProgress,
   DEFAULT_BUDGET,
   DEFAULT_TIMING,
-  type Objective,
-  plan,
 } from "@/shared/sushi/planner";
-import {
-  COMBO_RECORD_STAT,
-  comboRecordTerm,
-  type RecordHold,
-  recordHold,
-} from "@/shared/sushi/record-hold";
+import type { ObjectiveSpec } from "@/shared/sushi/planning";
+import { COMBO_RECORD_STAT, type RecordHold } from "@/shared/sushi/record-hold";
 import { type Creation, cookCreation } from "@/shared/sushi/rules";
 import { settingOn } from "@/shared/sushi/settings";
 import {
@@ -112,6 +103,7 @@ import {
   judgeTimedOutWait,
 } from "./frozen";
 import { knowledgeAfterPark } from "./knowledge-tab";
+import { inPlacePlanning, type SushiPlanning } from "./planning-thread";
 import {
   type ShakerRun,
   useSaffronAfterPark,
@@ -194,6 +186,11 @@ export type AutoRun = {
   recentCycles?: (since: number) => readonly CycleSummary[];
   /** Waits between looks (the Knowledge tab); defaults to `Bun.sleep`. */
   pause?: (ms: number) => Promise<void>;
+  /**
+   * Where the planner, the Record hold and the next steps run (#258, ADR
+   * 0014): the Run's planning worker; defaults to the thread.
+   */
+  planning?: SushiPlanning;
 };
 
 export type { CycleResult, CycleSummary };
@@ -378,6 +375,9 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
   const overlay = run.overlay ?? upgradeOverlay;
   const settings = run.settings ?? {};
   const buying = settingOn(settings.letAutoBuyUpgrades);
+  const planning = run.planning ?? inPlacePlanning;
+  const nextStepsOf = (input: NextStepsInput) =>
+    planning.answer({ kind: "next-steps", input }, run.token);
 
   let station: SushiStationData | null = null;
   let progressBefore = 0;
@@ -573,8 +573,11 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       levels = levelsNow();
     };
 
-    const finish = (board: Board | null, fuel?: number): AutoCycle => {
-      const steps = nextSteps({
+    const finish = async (
+      board: Board | null,
+      fuel?: number
+    ): Promise<AutoCycle> => {
+      const steps = await nextStepsOf({
         station: {
           ...theStation,
           upgradeLevels: [...levels],
@@ -602,7 +605,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       shopped = true;
       if (!upgradeOwned(levels, SUSHI_UPGRADE.tierVision)) {
         need(await turnMoveOff(run.game, log), "MOVE");
-        return finish(null);
+        return await finish(null);
       }
       log(
         "info",
@@ -646,15 +649,17 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     const cookTier = picking ? pickCookTier(model) : onBar;
     let fuel = fuelNow(save, memory, model, read.board, now());
 
-    const plannedSteps = nextSteps({
-      station: { ...theStation, upgradeLevels: [...levels] },
-      bestCombo: recordBefore,
-      board: read.board,
-      fuel,
-      levels,
-      settings,
-      cycles,
-    }).steps;
+    const plannedSteps = (
+      await nextStepsOf({
+        station: { ...theStation, upgradeLevels: [...levels] },
+        bestCombo: recordBefore,
+        board: read.board,
+        fuel,
+        levels,
+        settings,
+        cycles,
+      })
+    ).steps;
     const say = (
       kind: NextStep["kind"],
       level: "info" | "warn" = "info"
@@ -723,22 +728,33 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     const laidBoard = onScreen(read.board);
     const hold: RecordHold | null = refused
       ? null
-      : recordHold({
-          board: laidBoard,
-          context: contextOf(laidBoard),
-          cookTier,
-          record: recordBefore,
-          priority,
-        });
+      : await planning.answer(
+          {
+            kind: "record-hold",
+            inputs: {
+              board: laidBoard,
+              context: contextOf(laidBoard),
+              cookTier,
+              record: recordBefore,
+              priority,
+            },
+          },
+          run.token
+        );
     if (hold === null) {
       say("burst", refused ? "warn" : "info");
     } else {
       log("info", `${hold.decision} — ${hold.reason}`);
     }
     let holding = hold?.holding === true;
+    /** The station at this Cycle's levels: the Knowledge model's input. */
+    const knowledgeInputs = {
+      station: { ...theStation, upgradeLevels: [...levels] },
+      cycles,
+    };
     const { knowledge } = knowledgeRateFromSave(
-      { ...theStation, upgradeLevels: [...levels] },
-      cycles
+      knowledgeInputs.station,
+      knowledgeInputs.cycles
     );
     /** The best Combo now: the record, or a higher one this Cycle made. */
     const recordNow = (): number => Math.max(recordBefore, bestCombo ?? 0);
@@ -757,19 +773,16 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       board: Board,
       comboSoFar: number,
       forRecord: boolean
-    ): Objective => {
-      const pph = progressPerHour(model, board, cookTier);
-      return objectiveFor(
-        forRecord ? "combo-record" : priority,
-        { board, model, cookTier, fuel },
-        [
-          knowledgeTerm(knowledge, pph),
-          ...(comboMeter
-            ? [comboRecordTerm(recordNow(), pph, comboSoFar)]
-            : []),
-        ]
-      );
-    };
+    ): ObjectiveSpec => ({
+      kind: "priority",
+      priority: forRecord ? "combo-record" : priority,
+      board,
+      model,
+      cookTier,
+      fuel,
+      knowledge: knowledgeInputs,
+      comboRecord: comboMeter ? { best: recordNow(), comboSoFar } : null,
+    });
 
     let stopCooking = false;
     /** Cooks into the empty Slots while the fuel lasts, each read. */
@@ -888,10 +901,19 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         }
         const objective = objectiveOf(board, combo, forRecord);
         const since = lastMergeAt === null ? undefined : now() - lastMergeAt;
-        let result = plan(board, context, objective, {
-          ...DEFAULT_BUDGET,
-          ...(since === undefined ? {} : { msSinceLastMerge: since }),
-        });
+        let result = await planning.answer(
+          {
+            kind: "plan",
+            board,
+            context,
+            objective,
+            budget: {
+              ...DEFAULT_BUDGET,
+              ...(since === undefined ? {} : { msSinceLastMerge: since }),
+            },
+          },
+          run.token
+        );
         if (result.kind === "burst-ended") {
           log("info", `Burst ended — ${result.reason}`);
           if (forRecord) {
@@ -899,11 +921,15 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           }
           endCombo();
           lastMergeAt = null;
-          result = plan(
-            board,
-            context,
-            objectiveOf(board, 0, forRecord),
-            DEFAULT_BUDGET
+          result = await planning.answer(
+            {
+              kind: "plan",
+              board,
+              context,
+              objective: objectiveOf(board, 0, forRecord),
+              budget: DEFAULT_BUDGET,
+            },
+            run.token
           );
         }
         if (result.kind !== "plan" || result.steps.length === 0) {
@@ -1134,7 +1160,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
 
     await shop();
     need(await turnMoveOff(run.game, log), "MOVE");
-    return finish(end, fuel);
+    return await finish(end, fuel);
   } catch (error) {
     if (isCancellation(error)) {
       throw error;

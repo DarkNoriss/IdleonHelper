@@ -1,13 +1,14 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { resolveImagePath } from "../../../game/image-path";
-import { assetsDir } from "../../../paths";
+import { assetsDir, workersDir } from "../../../paths";
 import { logger } from "../../../utils/index";
 import { runContext } from "../../../utils/run-context";
 import { transcriptPathFor } from "../../../utils/transcript-sink";
 import { defineScript, type NextRun } from "../../define-script";
 import { sushiSessions } from "./app-sessions";
 import { runAutoCycle } from "./auto";
+import { createSushiPlanning, PLANNING_WORKER_FILE } from "./planning-thread";
 import { DOUBLER_MODE_ON } from "./shop";
 import {
   runSushiMode,
@@ -58,39 +59,50 @@ export default defineScript<
       return undefined;
     }
     const frameDir = frameDirOfRun();
+    // One planning worker for the Run (#258, ADR 0014), started now so the
+    // first plan does not wait for it.
+    const planning = createSushiPlanning({
+      workerPath: join(workersDir(), PLANNING_WORKER_FILE),
+      log: (level, msg) => log(level, `sushi: ${msg}`),
+    });
     const common = {
       game,
       save,
       token,
       onExit,
       log,
+      planning,
       doubler: doublerTarget(),
       ...(settings === undefined ? {} : { settings }),
       ...(frameDir === undefined ? {} : { frameDir }),
     };
-    if (mode === "auto") {
-      const cycle = await runAutoCycle({
-        ...common,
-        recentCycles: (since) => sushiSessions().recent(since),
-      });
-      // One Auto session per Auto Queue item (#250).
-      const itemId = runContext.getStore()?.runId;
-      if (itemId !== undefined) {
-        try {
-          sushiSessions().append(itemId, cycle.summary);
-        } catch (error) {
-          logger.warn(
-            `sushi: the Cycle summary was not kept - ${error instanceof Error ? error.message : String(error)}`
-          );
+    try {
+      if (mode === "auto") {
+        const cycle = await runAutoCycle({
+          ...common,
+          recentCycles: (since) => sushiSessions().recent(since),
+        });
+        // One Auto session per Auto Queue item (#250).
+        const itemId = runContext.getStore()?.runId;
+        if (itemId !== undefined) {
+          try {
+            sushiSessions().append(itemId, cycle.summary);
+          } catch (error) {
+            logger.warn(
+              `sushi: the Cycle summary was not kept - ${error instanceof Error ? error.message : String(error)}`
+            );
+          }
         }
+        return cycle;
       }
-      return cycle;
+      await runSushiMode({
+        ...common,
+        mode,
+        ...(buys === undefined ? {} : { buys }),
+      });
+      return undefined;
+    } finally {
+      planning.dispose();
     }
-    await runSushiMode({
-      ...common,
-      mode,
-      ...(buys === undefined ? {} : { buys }),
-    });
-    return undefined;
   },
 });

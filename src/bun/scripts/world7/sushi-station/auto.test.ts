@@ -27,6 +27,7 @@ import {
   runAutoCycle,
   summaryLine,
 } from "./auto";
+import { createSushiPlanning, type SushiPlanning } from "./planning-thread";
 import { SALT_WAIT_MS, SHAKER_BUTTON } from "./shakers";
 import { scrollPoint } from "./shop";
 import { MAP_BUTTON, PAPER_STACK } from "./station";
@@ -65,7 +66,8 @@ const run = async (
   rec: Recording,
   settings: SushiSettings = {},
   recentCycles?: AutoRun["recentCycles"],
-  memory = createAutoMemory()
+  memory = createAutoMemory(),
+  planning?: SushiPlanning
 ) => {
   const token = createCancellationToken();
   const replay = createReplayGame(rec, { token });
@@ -80,6 +82,7 @@ const run = async (
     log: (level, msg) => lines.push({ level, msg }),
     now: () => NOW,
     ...(recentCycles === undefined ? {} : { recentCycles }),
+    ...(planning === undefined ? {} : { planning }),
   });
   return { replay, lines, cycle };
 };
@@ -377,6 +380,106 @@ describe("a full Cycle", () => {
         /^sushi-auto: Cycle done in 0 s; Progress 16 -> 40, highest Tier 5; bucks 0 \(164\/h\), 0 upgrades bought; fuel 3 \(fuel is the Bottleneck\); 3 Cooks, 1 Merge, 0 Wind lifts; Creations T4 x3 T5 x1; no new Tier; no Combo Meter; no Unreadable Slot; next Cycle at \d\d:\d\d — 60 min at most$/
       ),
     ]);
+  });
+});
+
+describe("planning off the Bun main thread (#258, ADR 0014)", () => {
+  /** The full Cycle's Recording: Cooks, one Burst, park. */
+  const fullCycle = () => {
+    const b0 = ["4 4 . ."];
+    const b1 = ["4 4 4 ."];
+    const b2 = ["4 4 4 4"];
+    const b3 = ["5 . 4 4"];
+    const b4 = ["5 4 4 4"];
+    return recording(
+      [
+        {
+          looks: [...readyLooks(), boardLook(b0), firesLook()],
+          input: click(COOK_TIER_SUSHI, 2),
+        },
+        { looks: [], input: click(COOK_BUTTON) },
+        { looks: [cookLook(b0, 2, b1)], input: click(COOK_BUTTON) },
+        { looks: [cookLook(b1, 3, b2)], input: drag(1, 0) },
+        {
+          looks: [verifyLook(b2, [1, 0], VERIFY, b3)],
+          input: click(COOK_BUTTON),
+        },
+        { looks: [cookLook(b3, 1, b4), gloveLook("off")] },
+      ],
+      [saveRead(dir, playing({ rows: b0, fuel: 160 }))]
+    );
+  };
+
+  test("the planning worker plays the Cycle the thread plays: the same input, summary and lines, and every plan asked of it", async () => {
+    const here = await run(fullCycle(), noShop);
+    const kinds: string[] = [];
+    const worker = createSushiPlanning({
+      workerPath: new URL(
+        "../../../workers/sushi-planning.worker.ts",
+        import.meta.url
+      ),
+      log: (_, msg) => kinds.push(`warn ${msg}`),
+    });
+    const counted: SushiPlanning = {
+      answer: (request, token) => {
+        kinds.push(request.kind);
+        return worker.answer(request, token);
+      },
+      dispose: worker.dispose,
+    };
+    try {
+      const off = await run(
+        fullCycle(),
+        noShop,
+        undefined,
+        createAutoMemory(),
+        counted
+      );
+      expect(off.replay.input).toEqual(here.replay.input);
+      expect(off.cycle).toEqual(here.cycle);
+      expect(off.lines).toEqual(here.lines);
+    } finally {
+      worker.dispose();
+    }
+    // The next steps at the start, the Record hold (null: no Combo Meter),
+    // the Bursts' plans, the next steps at the end.
+    expect(kinds).toEqual([
+      "next-steps",
+      "record-hold",
+      "plan",
+      "plan",
+      "plan",
+      "next-steps",
+    ]);
+  });
+
+  test("a Stop while a plan is pending ends the Cycle at once: the cancel goes through", async () => {
+    const token = createCancellationToken();
+    const replay = createReplayGame(fullCycle(), { token });
+    /** A plan that is never answered: only the cancel ends the wait. */
+    const stuck: SushiPlanning = {
+      answer: (_, t) =>
+        new Promise((_resolve, reject) => {
+          t.onCancel(() => reject(new OperationCancelledError()));
+        }),
+      dispose: () => {},
+    };
+    const cycle = runAutoCycle({
+      game: replay.game,
+      save: bindSave(replay.save, token),
+      token,
+      settings: noShop,
+      overlay: createUpgradeOverlay(),
+      memory: createAutoMemory(),
+      log: () => {},
+      now: () => NOW,
+      planning: stuck,
+    });
+    await Bun.sleep(50);
+    const stopped = performance.now();
+    token.cancel();
+    await expect(cycle).rejects.toBeInstanceOf(OperationCancelledError);
+    expect(performance.now() - stopped).toBeLessThan(50);
   });
 });
 

@@ -37,12 +37,10 @@ import {
 import {
   DEFAULT_BUDGET,
   DEFAULT_TIMING,
-  type Objective,
-  plan,
-  progressObjective,
   stepMs,
   sushiProgress,
 } from "@/shared/sushi/planner";
+import type { ObjectiveSpec } from "@/shared/sushi/planning";
 import type { Creation, Lift } from "@/shared/sushi/rules";
 import { settingOn } from "@/shared/sushi/settings";
 import { hotColumnsOf, layoutFires } from "@/shared/sushi/slot-layout";
@@ -67,6 +65,7 @@ import {
   sushiSaveOf,
 } from "./board-reader";
 import { fireName, readFires, setFires } from "./fires";
+import { inPlacePlanning, type SushiPlanning } from "./planning-thread";
 import { shopVisit } from "./shop";
 import { arrangeSlots, type SlotMoveCount } from "./slot-layout";
 import {
@@ -165,6 +164,8 @@ export type ModeRun = {
   overlay?: UpgradeOverlay;
   /** Doubler mode's Target; null (default) when it has no template. */
   doubler?: Target | null;
+  /** Where plans are made (#258): the Run's planning worker; defaults to the thread. */
+  planning?: SushiPlanning;
 };
 
 const sushiText = (s: Sushi | "locked"): string =>
@@ -185,11 +186,6 @@ const describeDiff = (diff: readonly BoardDifference[]): string =>
     .join(" ")} (read/predicted)`;
 
 /** Merge mode's objective: as many Merges as the plan can make; Wind lifts count for nothing. */
-const mergeObjective: Objective = {
-  name: "merge",
-  score: (node) => [node.merges],
-};
-
 type Outcome =
   | {
       kind: "done";
@@ -534,10 +530,29 @@ export const runSushiMode = async (run: ModeRun): Promise<void> => {
   }
 
   const cookTier = cookTierOnBar(save?.stats[4]);
-  const objective =
+  const objective: ObjectiveSpec =
     mode === "wind"
-      ? progressObjective({ slotWorth: sushiProgress(cookTier) })
-      : mergeObjective;
+      ? { kind: "progress", slotWorth: sushiProgress(cookTier) }
+      : { kind: "merges" };
+  const planning = run.planning ?? inPlacePlanning;
+  const planOf = (
+    board: Board,
+    context: SushiContext,
+    msSinceLastMerge?: number
+  ) =>
+    planning.answer(
+      {
+        kind: "plan",
+        board,
+        context,
+        objective,
+        budget: {
+          ...DEFAULT_BUDGET,
+          ...(msSinceLastMerge === undefined ? {} : { msSinceLastMerge }),
+        },
+      },
+      token
+    );
 
   let lastMergeAt: number | null = null;
   let plans = 0;
@@ -575,14 +590,11 @@ export const runSushiMode = async (run: ModeRun): Promise<void> => {
         now() - lastMergeAt < DEFAULT_TIMING.comboWindowMs
           ? now() - lastMergeAt
           : undefined;
-      let result = plan(read.board, context, objective, {
-        ...DEFAULT_BUDGET,
-        ...(since === undefined ? {} : { msSinceLastMerge: since }),
-      });
+      let result = await planOf(read.board, context, since);
       if (result.kind === "burst-ended") {
         log("info", `Burst ended — ${result.reason}`);
         lastMergeAt = null;
-        result = plan(read.board, context, objective, DEFAULT_BUDGET);
+        result = await planOf(read.board, context);
       }
       if (result.kind !== "plan") {
         break; // unreachable: a fresh plan never ends a Burst
