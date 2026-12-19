@@ -334,6 +334,8 @@ export type SaveSpec = {
   bucks?: number;
   /** Salt, Pepper, Saffron uses (`Sushi[4][5..7]`). */
   shakers?: readonly [number, number, number];
+  /** The best Combo (`Sushi[4][8]`). */
+  bestCombo?: number;
   /** One character's Research level (`Lv0_0[20]`); none when unset. */
   research?: number;
   receivedAt?: number;
@@ -360,7 +362,7 @@ export const saveRead = (dir: string, spec: SaveSpec): RecordedSave => {
       spec.bucks ?? 0,
       spec.cookTier ?? 1,
       ...(spec.shakers ?? [0, 0, 0]),
-      0,
+      spec.bestCombo ?? 0,
     ],
     Array.from({ length: 100 }, (_, t) =>
       t < (spec.highestTierEver ?? 1) ? 0 : -1

@@ -20,6 +20,7 @@ import {
   COOK_BUTTON,
   COOK_TIER_SUSHI,
   COOK_WAIT_MS,
+  comboRecord,
   cookTierClicks,
   createAutoMemory,
   runAutoCycle,
@@ -106,6 +107,27 @@ describe("cookTierClicks", () => {
   });
 });
 
+describe("comboRecord", () => {
+  const save = (record: number, receivedAt: number) =>
+    ({ stats: [0, 0, 0, 0, 1, 0, 0, 0, record], receivedAt }) as never;
+
+  test("Auto's own record wins over an older Save's, and is dropped once a Save shows it", () => {
+    const memory = createAutoMemory();
+    memory.combo = { combo: 900, at: 2_000 };
+    expect(comboRecord(save(692, 1_000), memory)).toBe(900);
+    expect(memory.combo).not.toBeNull();
+    expect(comboRecord(save(900, 3_000), memory)).toBe(900);
+    expect(memory.combo).toBeNull();
+  });
+
+  test("a Save a cloud-write interval later that still does not show it wins", () => {
+    const memory = createAutoMemory();
+    memory.combo = { combo: 900, at: 2_000 };
+    expect(comboRecord(save(692, 2_000 + 60 * MIN), memory)).toBe(692);
+    expect(memory.combo).toBeNull();
+  });
+});
+
 describe("summaryLine", () => {
   test("renders every part a summary holds", () => {
     expect(
@@ -138,12 +160,18 @@ describe("summaryLine", () => {
         shakersUsed: [{ shaker: "salt", count: 1 }],
         unreadable: [{ position: 5, frame: "f.png" }],
         knowledgeLevels: [{ tier: 60, levels: 2 }],
-        recordHold: { plannedCombo: 900, record: 810 },
+        recordHold: {
+          holding: true,
+          filled: 45,
+          owned: 100,
+          plannedCombo: 900,
+          record: 810,
+        },
         nextCycleAt: new Date(2026, 0, 1, 9, 5).getTime(),
         nextCycleWhy: "fuel",
       })
     ).toBe(
-      "Cycle refused in 2 min 5 s; Progress 2.00e+6 -> 3.00e+6, highest Tier 31; bucks 1234 (100/h), 1 upgrade bought; fuel 12 (Slots is the Bottleneck); 4 Cooks, 1 Merge, 2 Wind lifts, 3 Salt lifts; Creations T29 x4 T31 x1; new Tiers T30 T31; best Combo 810 (record 692 -> 810); Record hold: planned Combo 900 against 810; Knowledge T60 +2; 1 Fire changed; 2 Slot moves, 1 deferred; Shakers salt x1; Unreadable Slots r0c5 (f.png); next Cycle at 09:05 — fuel"
+      "Cycle refused in 2 min 5 s; Progress 2.00e+6 -> 3.00e+6, highest Tier 31; bucks 1234 (100/h), 1 upgrade bought; fuel 12 (Slots is the Bottleneck); 4 Cooks, 1 Merge, 2 Wind lifts, 3 Salt lifts; Creations T29 x4 T31 x1; new Tiers T30 T31; best Combo 810 (record 692 -> 810); Record hold on: 45 of 100 Slots, planned Combo 900 against 810; Knowledge T60 +2; 1 Fire changed; 2 Slot moves, 1 deferred; Shakers salt x1; Unreadable Slots r0c5 (f.png); next Cycle at 09:05 — fuel"
     );
   });
 });
@@ -637,5 +665,212 @@ describe("the next-run time", () => {
     token.cancel();
 
     await expect(cycle).rejects.toBeInstanceOf(OperationCancelledError);
+  });
+});
+
+describe("the Record hold (#252)", () => {
+  // Combo Meter owned (no Wind): the Board cooked full with Tier 4 plans a
+  // Burst of Combo 11 or more, past the best Combo of 3.
+  test("a hold Cycle: one Cook leaves a Slot empty, so the pairs wait unmerged for the full-Board Burst", async () => {
+    const b0 = ["4 4 4 . ."];
+    const b1 = ["4 4 4 4 ."];
+    const { replay, lines, cycle } = await run(
+      recording(
+        [
+          {
+            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            input: click(COOK_BUTTON),
+          },
+          { looks: [cookLook(b0, 3, b1), gloveLook("off")] },
+        ],
+        [
+          saveRead(
+            dir,
+            playing({
+              rows: b0,
+              fuel: 60,
+              cookTier: 4,
+              upgrades: { 43: 1, 6: 3, 39: 1 },
+              bestCombo: 3,
+            })
+          ),
+        ]
+      ),
+      noShop
+    );
+
+    expect(replay.input).toEqual([click(COOK_BUTTON)]);
+    const msgs = lines.map((l) => l.msg);
+    expect(msgs).toContainEqual(
+      expect.stringMatching(
+        /^sushi-auto: Hold for a Combo record: 3 of 5 Slots, planned \d+ vs best 3 — /
+      )
+    );
+    expect(msgs).toContain(
+      "sushi-auto: hold — 1 Slot still empty: no Burst this Cycle, the Board fills for a Combo record"
+    );
+    expect(cycle.summary.recordHold).toEqual({
+      holding: true,
+      filled: 4,
+      owned: 5,
+      plannedCombo: expect.any(Number),
+      record: 3,
+    });
+    expect(cycle.summary.recordHold!.plannedCombo).toBeGreaterThan(3);
+    expect(cycle.summary.merges).toBe(0);
+    expect(msgs.at(-1)).toContain(
+      "; Record hold on: 4 of 5 Slots, planned Combo"
+    );
+  });
+
+  test("an unreachable record: Auto Bursts as before and keeps no hold", async () => {
+    // Fuel for three Cooks: two fill the Board, a Merge frees a Slot for the third.
+    const b0 = ["4 4 4 . ."];
+    const b1 = ["4 4 4 4 ."];
+    const b2 = ["4 4 4 4 4"];
+    const b3 = ["5 . 4 4 4"];
+    const b4 = ["5 4 4 4 4"];
+    const { replay, cycle } = await run(
+      recording(
+        [
+          {
+            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            input: click(COOK_BUTTON),
+          },
+          { looks: [cookLook(b0, 3, b1)], input: click(COOK_BUTTON) },
+          { looks: [cookLook(b1, 4, b2)], input: drag(1, 0) },
+          {
+            looks: [verifyLook(b2, [1, 0], VERIFY, b3)],
+            input: click(COOK_BUTTON),
+          },
+          { looks: [cookLook(b3, 1, b4), gloveLook("off")] },
+        ],
+        [
+          saveRead(
+            dir,
+            playing({
+              rows: b0,
+              fuel: 165,
+              cookTier: 4,
+              upgrades: { 43: 1, 6: 3, 39: 1 },
+              bestCombo: 1000,
+            })
+          ),
+        ]
+      ),
+      noShop
+    );
+
+    expect(replay.input).toEqual([
+      click(COOK_BUTTON),
+      click(COOK_BUTTON),
+      drag(1, 0),
+      click(COOK_BUTTON),
+    ]);
+    expect(cycle.summary.recordHold).toMatchObject({
+      holding: false,
+      record: 1000,
+    });
+  });
+
+  test("the record Burst: the last Cook fills the Board, Salt goes first, then one Burst; Auto keeps the new best Combo", async () => {
+    const b0 = ["40 40 5 5 ."];
+    const full = ["40 40 5 5 4"];
+    const salted = ["41 41 6 6 5"];
+    const b3 = ["42 . 6 6 5"];
+    const b4 = ["42 . 7 . 5"];
+    const b5 = ["42 . 5 . 7"];
+    const parked = ["42 7 5 . ."];
+    const memory = createAutoMemory();
+    const token = createCancellationToken();
+    const replay = createReplayGame(
+      recording(
+        [
+          {
+            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            input: click(COOK_BUTTON),
+          },
+          {
+            looks: [cookLook(b0, 4, full), panelLook([3, null, null])],
+            input: click(SHAKER_BUTTON.salt),
+          },
+          {
+            looks: [
+              panelConfirmLook([3, null, null], 0, [2, null, null]),
+              verifyLook(full, [0, 1, 2, 3, 4], SALT_WAIT_MS, salted),
+            ],
+            input: drag(1, 0),
+          },
+          {
+            looks: [verifyLook(salted, [1, 0], VERIFY, b3)],
+            input: drag(3, 2),
+          },
+          // Pepper is not owned, Salt went: the panel read finds nothing to use; then the park.
+          {
+            looks: [
+              verifyLook(b3, [3, 2], VERIFY, b4),
+              panelLook([2, null, null]),
+            ],
+            input: drag(4, 2),
+          },
+          { looks: [verifyLook(b4, [4, 2], VERIFY, b5)], input: drag(4, 1) },
+          {
+            looks: [
+              verifyLook(b5, [4, 1], VERIFY, parked),
+              panelLook([2, null, null]),
+              gloveLook("off"),
+            ],
+          },
+        ],
+        [
+          saveRead(
+            dir,
+            playing({
+              rows: b0,
+              fuel: 60,
+              cookTier: 4,
+              highestTierEver: 63,
+              upgrades: { 43: 1, 6: 3, 17: 1, 39: 1 },
+              shakers: [3, 0, 0],
+              bestCombo: 10,
+            })
+          ),
+        ]
+      ),
+      { token }
+    );
+    const lines: string[] = [];
+    const cycle = await runAutoCycle({
+      game: replay.game,
+      save: bindSave(replay.save, token),
+      token,
+      settings: noShop,
+      overlay: createUpgradeOverlay(),
+      memory,
+      log: (_, msg) => lines.push(msg),
+      now: () => NOW,
+    });
+
+    expect(replay.input).toEqual([
+      click(COOK_BUTTON),
+      click(SHAKER_BUTTON.salt),
+      drag(1, 0),
+      drag(3, 2),
+      drag(4, 2),
+      drag(4, 1),
+    ]);
+    expect(lines).toContain(
+      "sushi-auto: Burst for a Combo record — the Board is full: Salt first, then one Burst, Combo score first"
+    );
+    // Salt's own Combo (41 + 41 + 6 + 6 + 5) beats the Burst's (42 + 7).
+    expect(cycle.summary).toMatchObject({
+      bestComboBefore: 10,
+      bestComboAfter: 99,
+      cycleCombo: 99,
+      merges: 2,
+      saltLifts: 5,
+      recordHold: { holding: false, filled: 3, owned: 5, record: 10 },
+    });
+    expect(memory.combo).toEqual({ combo: 99, at: NOW });
   });
 });

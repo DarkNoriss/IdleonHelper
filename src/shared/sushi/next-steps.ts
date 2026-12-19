@@ -6,9 +6,10 @@
  * strings (`stepLine`); the Advisor renders them. A step a setting turns off
  * carries `youDoThis`.
  *
- * Seams left for ADR 0013: the Knowledge tab (#251) and the Record hold
- * (#252) add their own steps between park and sleep; #242 refines the
- * Shakers step; #241 reads `nextCycleMinutes` for the Queue.
+ * The Record hold (#252) shows in the Burst step ("Hold for a Combo record",
+ * "Burst for a Combo record", the Shakers step then before it). Seam left for
+ * ADR 0013: the Knowledge tab (#251) adds its step between park and sleep;
+ * #241 reads `nextCycleMinutes` for the Queue.
  *
  * @see docs/game-data/sushi-station.md
  */
@@ -46,6 +47,7 @@ import {
   SHAKER_STAT,
   SHAKER_UPGRADE_ID,
   type ShakerInputs,
+  type ShakerUse,
   saffronAfterPark,
   shakerFuel,
   shakerName,
@@ -698,13 +700,14 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   });
   const afterBursts = {
     uses: [
-      ...(saltFirst?.uses ?? []).map((u) => ({
-        ...u,
-        reason: u.reason.replace(
-          "on the full Board:",
-          "on the full Board right before the record Burst:"
-        ),
-      })),
+      ...(saltFirst?.uses ?? []).map((u): ShakerUse =>
+        Object.assign({}, u, {
+          reason: u.reason.replace(
+            "on the full Board:",
+            "on the full Board right before the record Burst:"
+          ),
+        })
+      ),
       ...rest.uses,
     ],
     held: [...(saltFirst?.held ?? []), ...rest.held],

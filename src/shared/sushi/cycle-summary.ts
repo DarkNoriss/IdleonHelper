@@ -49,8 +49,16 @@ export type CycleSummary = {
   readonly unreadable: readonly { position: number; frame?: string }[];
   /** Knowledge levels gained when the Knowledge tab was opened (#251). */
   readonly knowledgeLevels: readonly { tier: number; levels: number }[];
-  /** A Record hold in progress (#252): the full-Board Burst's planned score. */
+  /**
+   * The Record hold (#252) at the end of the Cycle: whether Auto is holding
+   * its Bursts, the Slots filled of the Slots owned, the full-Board Burst's
+   * planned Combo and the best Combo. Null without Combo Meter, under Push
+   * tier, or when the Cycle never got to the Burst.
+   */
   readonly recordHold: {
+    readonly holding: boolean;
+    readonly filled: number;
+    readonly owned: number;
     readonly plannedCombo: number;
     readonly record: number;
   } | null;
