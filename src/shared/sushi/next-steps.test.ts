@@ -38,7 +38,7 @@ const kinds = (steps: readonly NextStep[]) => steps.map((s) => s.kind);
 
 describe("nextSteps on the Sample Save", () => {
   it("lists Auto's steps in Cycle order: buy, Slots, Fires, Cook tier, Cook, Burst, Shakers, park, sleep", () => {
-    const order = [
+    const order: NextStep["kind"][] = [
       "buy",
       "slots",
       "fires",
@@ -53,7 +53,7 @@ describe("nextSteps on the Sample Save", () => {
     expect(got.at(0)).toBe("buy");
     expect(got.at(-1)).toBe("sleep");
     expect(got).toEqual(order.filter((k) => got.includes(k)));
-    for (const k of ["cook-tier", "cook", "burst", "park"]) {
+    for (const k of ["cook-tier", "cook", "burst", "park"] as const) {
       expect(got).toContain(k);
     }
   });
