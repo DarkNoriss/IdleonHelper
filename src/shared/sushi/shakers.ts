@@ -14,20 +14,12 @@
  *
  * @see docs/game-data/sushi-station.md (Shakers)
  */
+import { SUSHI_UPGRADE, upgradeOwned } from "@/parsers/sushi-station-formulas";
 import { type Board, TOP_TIER } from "./board";
-import { emptySlots } from "./optimizer";
+import { emptySlots, fuelGen, type StationModel } from "./optimizer";
 import { SALT_UNIQUE_CAP, type SaltPrediction, salt } from "./rules";
 
 export type ShakerKind = "salt" | "pepper" | "saffron";
-
-/** Upgrade ids (`Sushi[2]`) of the Shaker buttons and what feeds them. */
-export const SHAKER_UPGRADE_ID = {
-  salt: 17,
-  pepper: 18,
-  saffron: 19,
-  shakeNBake: 20,
-  overtunedFuel: 28,
-} as const;
 
 /** Where the Save counts each Shaker's uses (`Sushi[4][n]`). */
 export const SHAKER_STAT = { salt: 5, pepper: 6, saffron: 7 } as const;
@@ -270,11 +262,25 @@ export const saffronAfterPark = (
   };
 };
 
+/** What the Shakers' fuel rule needs (Shake N' Bake, Overtuned Fuel). */
+export const shakerFuelOf = (
+  levels: readonly number[],
+  model: StationModel,
+  board: Board,
+  fuel: number
+): ShakerFuel => ({
+  fuel,
+  cap: model.fuelCap,
+  gen: fuelGen(model, board),
+  shakeNBake: levels[SUSHI_UPGRADE.shakeNBake] ?? 0,
+  overtuned: upgradeOwned(levels, SUSHI_UPGRADE.overtunedFuel),
+});
+
 /** Which Shakers the upgrade levels own. */
 export const shakersOwned = (
   levels: readonly number[]
 ): Record<ShakerKind, boolean> => ({
-  salt: (levels[SHAKER_UPGRADE_ID.salt] ?? 0) >= 1,
-  pepper: (levels[SHAKER_UPGRADE_ID.pepper] ?? 0) >= 1,
-  saffron: (levels[SHAKER_UPGRADE_ID.saffron] ?? 0) >= 1,
+  salt: upgradeOwned(levels, SUSHI_UPGRADE.salt),
+  pepper: upgradeOwned(levels, SUSHI_UPGRADE.pepper),
+  saffron: upgradeOwned(levels, SUSHI_UPGRADE.saffron),
 });

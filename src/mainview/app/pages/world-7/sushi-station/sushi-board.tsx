@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { SmBtn } from "@/components/terminal/sm-btn";
 import { cn } from "@/lib/utils";
-import { type Board, COLUMNS } from "@/shared/sushi/board";
+import { type Board, slotName } from "@/shared/sushi/board";
 import { FIRE, fireName, PLATE } from "@/shared/sushi/optimizer";
 
 const FIRE_COLOR: Readonly<Record<number, string>> = {
@@ -63,7 +63,7 @@ const Grid = ({
           title={
             p.kind === "locked"
               ? "locked position"
-              : `r${Math.floor(at / COLUMNS)}c${at % COLUMNS}: ${PLATE_NAME[p.plate] ?? "regular"} Plate${
+              : `${slotName(at)}: ${PLATE_NAME[p.plate] ?? "regular"} Plate${
                   p.sushi === null
                     ? ", empty"
                     : p.sushi === "unreadable"

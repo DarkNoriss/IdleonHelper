@@ -6,8 +6,8 @@ import type { CycleSummary, SessionInfo } from "@/shared/sushi/cycle-summary";
 import { SUSHI_AUTO_DEFAULTS } from "@/store/ui-prefs";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
 import { Advisor } from "./advisor";
-import { at, cycle, threeCycles } from "./session-fixtures";
 import type { AutoSessionView } from "./session-panel";
+import { at, cycle, threeCycles } from "./testing/session-fixtures";
 
 const station = parseSushiStation(sampleSave);
 

@@ -6,6 +6,7 @@
  *
  * @see docs/game-data/sushi-station.md
  */
+import { SUSHI_UPGRADE, upgradeOwned } from "@/parsers/sushi-station-formulas";
 
 export const COLUMNS = 15;
 export const ROWS = 8;
@@ -57,6 +58,10 @@ export const defaultContext = (
 /** The highest Tier a Merge may be of for the Wind to start a chain. */
 export const tierLimit = (context: SushiContext): number =>
   context.highestTierEver - TIER_LIMIT_OFFSET;
+
+/** A Slot's name in log lines: its 0-based row and column (`r0c5`). */
+export const slotName = (at: number): string =>
+  `r${Math.floor(at / COLUMNS)}c${at % COLUMNS}`;
 
 export const position = (row: number, column: number): number =>
   row * COLUMNS + column;
@@ -166,12 +171,6 @@ export const boardFromSave = (save: {
   }),
 });
 
-/** Upgrade ids (`Sushi[2][id]`) the context reads. @see docs/game-data/sushi-station.md */
-export const UPGRADE_ID = {
-  heatOfTheEastWind: 29,
-  comboMeter: 39,
-} as const;
-
 /**
  * The rules context from the Save: Heat of the East Wind and Combo Meter
  * owned from `Sushi[2]`, the highest Tier ever from `Sushi[5]` (consecutive
@@ -189,8 +188,8 @@ export const contextFromSave = (
     unique++;
   }
   return defaultContext(Math.max(unique, board ? highestOn(board) : 0), {
-    wind: (save.upgrades[UPGRADE_ID.heatOfTheEastWind] ?? 0) >= 1,
-    comboMeter: (save.upgrades[UPGRADE_ID.comboMeter] ?? 0) >= 1,
+    wind: upgradeOwned(save.upgrades, SUSHI_UPGRADE.heatOfTheEastWind),
+    comboMeter: upgradeOwned(save.upgrades, SUSHI_UPGRADE.comboMeter),
   });
 };
 

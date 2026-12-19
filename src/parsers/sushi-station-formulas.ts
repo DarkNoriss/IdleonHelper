@@ -840,11 +840,34 @@ export function fuelCapacity(
 // Knowledge EXP (#245, game code)
 // ---------------------------------------------------------------------------
 
-/** Upgrade ids of the Knowledge upgrades (`Sushi[2]`). */
-export const SEARED_KNOWLEDGE = 13;
-export const SECOND_DEGREE_SEARING = 37;
-export const THIRD_DEGREE_SEARING = 38;
-export const LITHIUM_FIRELIGHTER = 26;
+/**
+ * The Sushi upgrade ids (`Sushi[2][id]`) the code reads by name: their one
+ * home. @see docs/game-data/sushi-station.md
+ */
+export const SUSHI_UPGRADE = {
+  superiorSushiSkillz: 6,
+  qualityFreshness: 7,
+  searedKnowledge: 13,
+  salt: 17,
+  pepper: 18,
+  saffron: 19,
+  shakeNBake: 20,
+  copperFirelighter: 24,
+  potassiumFirelighter: 25,
+  lithiumFirelighter: 26,
+  bariumFirelighter: 27,
+  overtunedFuel: 28,
+  heatOfTheEastWind: 29,
+  secondDegreeSearing: 37,
+  thirdDegreeSearing: 38,
+  comboMeter: 39,
+  movementMittens: 42,
+  tierVision: 43,
+} as const;
+
+/** Whether upgrade `id` is owned: level 1 or more. */
+export const upgradeOwned = (levels: readonly number[], id: number): boolean =>
+  (Number(levels[id]) || 0) >= 1;
 
 /** Fire code of Lithium (pink) in `Sushi[3]`. */
 const LITHIUM_FIRE = 3;
@@ -876,7 +899,7 @@ function knowledgeExpMulti(
   fireEffectBase: number
 ): number {
   return (
-    (1 + upgradeQTY(THIRD_DEGREE_SEARING, upgLevels) / 100) *
+    (1 + upgradeQTY(SUSHI_UPGRADE.thirdDegreeSearing, upgLevels) / 100) *
     (1 + (lithiumColumn ? fireEffectBase : 0)) *
     (1 + (knowledgeTotals?.[1] || 0) / 100)
   );
@@ -890,11 +913,11 @@ export function knowledgeExpPerCreation(
   lithiumColumn: boolean,
   fireEffectBase: number
 ): number {
-  if ((Number(upgLevels[SEARED_KNOWLEDGE]) || 0) < 1) {
+  if (!upgradeOwned(upgLevels, SUSHI_UPGRADE.searedKnowledge)) {
     return 0;
   }
   return (
-    (1 + upgradeQTY(SECOND_DEGREE_SEARING, upgLevels) / 10) *
+    (1 + upgradeQTY(SUSHI_UPGRADE.secondDegreeSearing, upgLevels) / 10) *
     knowledgeExpMulti(upgLevels, knowledgeTotals, lithiumColumn, fireEffectBase)
   );
 }

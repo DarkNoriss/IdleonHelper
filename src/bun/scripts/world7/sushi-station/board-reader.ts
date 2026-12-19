@@ -12,7 +12,9 @@ import {
   type Position,
   type Sushi,
   TOP_TIER,
+  slotName,
 } from "@/shared/sushi/board";
+import { CLOUD_WRITE_INTERVAL_MS } from "@/shared/sushi/overlay";
 import type {
   Game,
   Hsv,
@@ -213,6 +215,9 @@ const readAgrees = (read: SlotRead, tier: number): boolean =>
 /**
  * Turns one read into a Board with the Save beside it. `lastActionAt` gives
  * when the Script last acted on a position (epoch ms), undefined if never.
+ * A Save labels an Unreadable Slot only when it arrived a cloud-write
+ * interval after the last action there: one that arrived sooner may have been
+ * written before the action.
  */
 export const boardFromRead = (
   read: SlotsRead,
@@ -222,7 +227,10 @@ export const boardFromRead = (
   const states = read.slots.map(slotState);
   const saveIsNewer = (at: number): boolean => {
     const acted = lastActionAt(at);
-    return save !== null && (acted === undefined || save.receivedAt > acted);
+    return (
+      save !== null &&
+      (acted === undefined || save.receivedAt > acted + CLOUD_WRITE_INTERVAL_MS)
+    );
   };
 
   const unreadable: UnreadableSlot[] = [];
@@ -316,9 +324,6 @@ export const agrees = (d: Disagreements): boolean =>
   d.ownedCount === null &&
   d.tiers.length === 0;
 
-const cell = (at: number): string =>
-  `r${Math.floor(at / COLUMNS)}c${at % COLUMNS}`;
-
 const tierText = (s: Sushi): string =>
   s === null ? "empty" : s === "unreadable" ? "?" : `T${s}`;
 
@@ -327,12 +332,12 @@ export const describeDisagreements = (d: Disagreements): string => {
   const parts: string[] = [];
   if (d.slotsNotInSave.length > 0) {
     parts.push(
-      `Slots the Save has locked: ${d.slotsNotInSave.map(cell).join(" ")}`
+      `Slots the Save has locked: ${d.slotsNotInSave.map(slotName).join(" ")}`
     );
   }
   if (d.slotsOnlyInSave.length > 0) {
     parts.push(
-      `locked positions the Save owns: ${d.slotsOnlyInSave.map(cell).join(" ")}`
+      `locked positions the Save owns: ${d.slotsOnlyInSave.map(slotName).join(" ")}`
     );
   }
   if (d.ownedCount !== null) {
@@ -344,7 +349,8 @@ export const describeDisagreements = (d: Disagreements): string => {
     parts.push(
       `Tiers ${d.tiers
         .map(
-          (t) => `${cell(t.position)} ${tierText(t.screen)}/${tierText(t.save)}`
+          (t) =>
+            `${slotName(t.position)} ${tierText(t.screen)}/${tierText(t.save)}`
         )
         .join(" ")} (screen/Save)`
     );
@@ -359,7 +365,7 @@ export type UnreadableEntry = UnreadableSlot & { frame?: string };
  * How long a Save may lag behind a Slot move the screen confirmed (one
  * cloud-write interval): a Save received later that still disagrees wins.
  */
-export const SLOT_OVERLAY_MS = 5 * 60_000;
+export const SLOT_OVERLAY_MS = CLOUD_WRITE_INTERVAL_MS;
 
 export type BoardReaderOptions = {
   game: Game;
@@ -415,7 +421,7 @@ export const createBoardReader = (options: BoardReaderOptions) => {
         plates.delete(at);
         options.log(
           "warn",
-          `sushi board: the Save wins at ${cell(at)} - received over ${SLOT_OVERLAY_MS / 60_000} min after a Slot move there and still without it`
+          `sushi board: the Save wins at ${slotName(at)} - received over ${SLOT_OVERLAY_MS / 60_000} min after a Slot move there and still without it`
         );
       } else {
         laid[at] = move.plate;
@@ -485,7 +491,7 @@ export const createBoardReader = (options: BoardReaderOptions) => {
         `sushi board: Unreadable Slots ${reading.unreadable
           .map(
             (u) =>
-              `${cell(u.position)} (Save ${u.saveTier === undefined ? "none" : tierText(u.saveTier)}${u.labelled ? ", labelled" : ", not touched"})`
+              `${slotName(u.position)} (Save ${u.saveTier === undefined ? "none" : tierText(u.saveTier)}${u.labelled ? ", labelled" : ", not touched"})`
           )
           .join(" ")}${frame ? ` - frame ${frame}` : ""}`
       );

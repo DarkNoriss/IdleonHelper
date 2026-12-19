@@ -15,11 +15,13 @@
 // summary line.
 
 import { parseSushiStation } from "@/parsers/sushi-station";
+import { SUSHI_UPGRADE, upgradeOwned } from "@/parsers/sushi-station-formulas";
 import {
   type Board,
   contextFromSave,
   highestOn,
   type SushiContext,
+  slotName,
 } from "@/shared/sushi/board";
 import type {
   CycleBottleneck,
@@ -28,6 +30,7 @@ import type {
   ShakerKind,
 } from "@/shared/sushi/cycle-summary";
 import {
+  cookBonusTiers,
   creationExp,
   type KnowledgeBank,
   type KnowledgeLevels,
@@ -69,19 +72,21 @@ import {
   plan,
 } from "@/shared/sushi/planner";
 import {
+  COMBO_RECORD_STAT,
   comboRecordTerm,
   type RecordHold,
   recordHold,
 } from "@/shared/sushi/record-hold";
 import { type Creation, cookCreation } from "@/shared/sushi/rules";
+import { settingOn } from "@/shared/sushi/settings";
 import {
   SHAKER_KINDS,
-  SHAKER_UPGRADE_ID,
-  type ShakerFuel,
+  shakerFuelOf,
   shakersOwned,
 } from "@/shared/sushi/shakers";
 import { planPark } from "@/shared/sushi/sort";
 import { shopMetrics } from "@/shared/sushi/upgrades";
+import { plural } from "@/shared/sushi/words";
 import type { SushiSettings } from "@/types/scripts";
 import type { SushiStationData } from "@/types/sushi-station";
 import type { Game, Point, Target } from "../../../game/game";
@@ -115,14 +120,11 @@ import { openStation, turnMoveOff, turnTierVisionOn } from "./station";
 import {
   type CarriedStep,
   carryOut,
-  cellName,
   DROPPED_DRAGS_LIMIT,
   firstRead,
   MAX_PLANS,
   type ModeLog,
-  MOVEMENT_MITTENS,
   parkLayout,
-  plural,
   upgradeOverlay,
 } from "./sushi-modes";
 import { SUSHI_CLICK_OPTIONS } from "./sushi-station-constants";
@@ -137,8 +139,6 @@ export const COOK_BUTTON: Point = { x: 932, y: 203 };
 export const COOK_WAIT_MS = 1500;
 /** Cook-then-Burst rounds in one Cycle at most; a guard. */
 export const MAX_ROUNDS = 50;
-/** Sushi Tier Vision (`Sushi[2][43]`). */
-const TIER_VISION_ID = 43;
 
 /**
  * What Auto knows better than the Save between Cycles: the Cook tier it set
@@ -269,7 +269,7 @@ export const summaryLine = (s: CycleSummary): string =>
       ? "no Unreadable Slot"
       : `Unreadable Slots ${s.unreadable
           .map(
-            (u) => `${cellName(u.position)}${u.frame ? ` (${u.frame})` : ""}`
+            (u) => `${slotName(u.position)}${u.frame ? ` (${u.frame})` : ""}`
           )
           .join(" ")}`,
     `next Cycle at ${clock(s.nextCycleAt)} — ${s.nextCycleWhy}`,
@@ -305,9 +305,6 @@ const barTier = (save: SushiSave, memory: AutoMemory): number => {
   }
   return set.tier;
 };
-
-/** Where the Save keeps the best Combo (`Sushi[4][8]`). */
-const COMBO_RECORD_STAT = 8;
 
 /** The best Combo: the Save's, or the higher one Auto made since. */
 export const comboRecord = (save: SushiSave, memory: AutoMemory): number => {
@@ -350,20 +347,6 @@ const fuelNow = (
   return Math.min(model.fuelCap, from.fuel + fuelGen(model, board) * hours);
 };
 
-/** What the Shakers' fuel rule needs (Shake N' Bake, Overtuned Fuel). */
-const shakerFuelOf = (
-  levels: readonly number[],
-  model: StationModel,
-  board: Board,
-  fuel: number
-): ShakerFuel => ({
-  fuel,
-  cap: model.fuelCap,
-  gen: fuelGen(model, board),
-  shakeNBake: levels[SHAKER_UPGRADE_ID.shakeNBake] ?? 0,
-  overtuned: (levels[SHAKER_UPGRADE_ID.overtunedFuel] ?? 0) >= 1,
-});
-
 /**
  * The Shakers' run, built fresh at each use; null when "Let Auto use
  * Shakers" is off or no Shaker is owned (the panel is not even read).
@@ -374,7 +357,7 @@ const shakerRun = (
   build: () => ShakerRun
 ): (() => ShakerRun) | null => {
   const owned = shakersOwned(levels);
-  return settings.letAutoUseShakers !== false &&
+  return settingOn(settings.letAutoUseShakers) &&
     (owned.salt || owned.pepper || owned.saffron)
     ? build
     : null;
@@ -389,7 +372,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
   const frozen = run.frozen ?? frozenState;
   const overlay = run.overlay ?? upgradeOverlay;
   const settings = run.settings ?? {};
-  const buying = settings.letAutoBuyUpgrades !== false;
+  const buying = settingOn(settings.letAutoBuyUpgrades);
 
   let station: SushiStationData | null = null;
   let progressBefore = 0;
@@ -428,6 +411,19 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
   let priorityRefused = false;
   let reader: BoardReader | null = null;
   let levels: readonly number[] = [];
+  /** Set when the Cycle ends on Frozen Frames: its exit cleanups send no input. */
+  let endedFrozen = false;
+  const onExit: OnExit = (cleanup) =>
+    (run.onExit ?? noExit)(async (game) => {
+      if (endedFrozen) {
+        log(
+          "warn",
+          "exit cleanup skipped — the Cycle ended on Frozen Frames: no input sent; the next Cycle sets the station right"
+        );
+        return;
+      }
+      await cleanup(game);
+    });
 
   const summarize = (
     result: CycleResult,
@@ -580,10 +576,10 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     };
 
     let shopped = false;
-    if ((levels[TIER_VISION_ID] ?? 0) < 1) {
+    if (!upgradeOwned(levels, SUSHI_UPGRADE.tierVision)) {
       await shop();
       shopped = true;
-      if ((levels[TIER_VISION_ID] ?? 0) < 1) {
+      if (!upgradeOwned(levels, SUSHI_UPGRADE.tierVision)) {
         need(await turnMoveOff(run.game, log), "MOVE");
         return finish(null);
       }
@@ -625,7 +621,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
 
     // Cook tier: the pick, or the player's on the bar.
     const onBar = barTier(save, memory);
-    const picking = settings.letScriptPickCookTier !== false;
+    const picking = settingOn(settings.letScriptPickCookTier);
     const cookTier = picking ? pickCookTier(model) : onBar;
     let fuel = fuelNow(save, memory, model, read.board, now());
 
@@ -657,11 +653,11 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       model,
       settings,
       log,
-      run.onExit ?? noExit,
+      onExit,
       {
         cookTier,
         fuel,
-        mittens: (levels[MOVEMENT_MITTENS] ?? 0) >= 1,
+        mittens: upgradeOwned(levels, SUSHI_UPGRADE.movementMittens),
       }
     );
     need(laid !== null, "Slot layout");
@@ -688,6 +684,10 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       memory.cookTier = { tier: cookTier, at: now() };
     }
     const cost = fuelCost(cookTier);
+    const bonusTiers = cookBonusTiers({
+      ...theStation,
+      upgradeLevels: [...levels],
+    });
     say("cook");
 
     // Burst with the Priority's objective (ADR 0010, 0013).
@@ -775,7 +775,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         if (sushi === null) {
           log(
             "warn",
-            `cook — the Cook at ${cellName(at)} showed no sushi in ${COOK_WAIT_MS} ms: fuel below cost on screen, though the Save and generation counted ${amount(fuel)} for a cost of ${amount(cost)}; no more Cooks this Cycle`
+            `cook — the Cook at ${slotName(at)} showed no sushi in ${COOK_WAIT_MS} ms: fuel below cost on screen, though the Save and generation counted ${amount(fuel)} for a cost of ${amount(cost)}; no more Cooks this Cycle`
           );
           fuel = 0;
           break;
@@ -786,12 +786,22 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           create([cookCreation(at, sushi)]);
         }
         made.push(
-          `${cellName(at)} ${sushi === "unreadable" ? "?" : `T${sushi}`}`
+          `${slotName(at)} ${sushi === "unreadable" ? "?" : `T${sushi}`}`
         );
+        // The Cook-tier clicks are counted, not seen (no screen read of the
+        // fuel bar's Tier): a Cook outside the Cook tier and its bonus says
+        // the bar is elsewhere.
         if (typeof sushi === "number" && sushi < cookTier) {
           log(
             "warn",
-            `cook — Tier ${sushi} came out at ${cellName(at)}, below the Cook tier ${cookTier}: the fuel bar is not on the Tier Auto counted on; no more Cooks this Cycle`
+            `cook — Tier ${sushi} came out at ${slotName(at)}, below the Cook tier ${cookTier}: the fuel bar is not on the Tier Auto counted on; no more Cooks this Cycle`
+          );
+          memory.cookTier = null;
+          stopCooking = true;
+        } else if (typeof sushi === "number" && sushi > cookTier + bonusTiers) {
+          log(
+            "warn",
+            `cook — Tier ${sushi} came out at ${slotName(at)}, above the Cook tier ${cookTier} and its Cook bonus of ${plural(bonusTiers, "Tier")}: the fuel bar is not on the Tier Auto counted on; no more Cooks this Cycle`
           );
           memory.cookTier = null;
           stopCooking = true;
@@ -839,12 +849,24 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         }
         const board = onScreen(read.board);
         const context = contextOf(board);
-        const objective = objectiveOf(board, combo, forRecord);
-        const since =
+        if (
           lastMergeAt !== null &&
-          now() - lastMergeAt < DEFAULT_TIMING.comboWindowMs
-            ? now() - lastMergeAt
-            : undefined;
+          now() - lastMergeAt >= DEFAULT_TIMING.comboWindowMs
+        ) {
+          // The Combo window ran out before this plan: the Burst has ended,
+          // as when the planner says so.
+          log(
+            "info",
+            "Burst ended — the Combo window ran out before the re-plan"
+          );
+          if (forRecord) {
+            break;
+          }
+          endCombo();
+          lastMergeAt = null;
+        }
+        const objective = objectiveOf(board, combo, forRecord);
+        const since = lastMergeAt === null ? undefined : now() - lastMergeAt;
         let result = plan(board, context, objective, {
           ...DEFAULT_BUDGET,
           ...(since === undefined ? {} : { msSinceLastMerge: since }),
@@ -1095,6 +1117,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       throw error;
     }
     if (error instanceof FrozenFrames) {
+      endedFrozen = true;
       const wait = frozenWait(frozen);
       return summarize(
         "frozen",

@@ -8,7 +8,6 @@
 import {
   computeOrangeFireSum,
   computeUniqueSushi,
-  fireplaceEffectBase,
   fuelCapacity,
   fuelGenPerHr,
   KNOWLEDGE_TIERS,
@@ -16,12 +15,18 @@ import {
   knowledgeExpPerCreation,
   knowledgeXpReq,
   pendingKnowledgeLevels,
+  SUSHI_UPGRADE,
   totalBucksPerHr,
   upgradeQTY,
 } from "@/parsers/sushi-station-formulas";
 import type { SushiStationData } from "@/types/sushi-station";
 import { COLUMNS } from "./board";
-import { FIRE, type ObjectiveTerm } from "./optimizer";
+import {
+  FIRE,
+  fireEffectBaseOf,
+  lnRatio,
+  type ObjectiveTerm,
+} from "./optimizer";
 import type { Creation } from "./rules";
 
 /** Hours a permanent bonus is counted for against Progress (ADR 0013). */
@@ -32,9 +37,6 @@ export const BONUS_HORIZON_HOURS = 24;
  * Cook tier more, which turns fuel into 1.09x more Progress (ADR 0013).
  */
 export const FUEL_CAP_WEIGHT = Math.log(1.09) / Math.log(1.83);
-
-/** Quality Freshness: % chance of a Cook one Tier up. */
-const QUALITY_FRESHNESS = 7;
 
 /** Tier 58 (0-based 57): its "x faster Fuel generation" is never read by the game. */
 const UNREAD_TIER = 57;
@@ -62,8 +64,24 @@ const cookBonusFactor = (pct: number): number => {
   return 2 ** whole * (1 + (p - whole));
 };
 
-const lnRatio = (after: number, before: number): number =>
-  after > 0 && before > 0 ? Math.log(after / before) : 0;
+/** The Cook bonus in %: Quality Freshness and Knowledge category 2. */
+const cookBonusPct = (levels: readonly number[], totals: readonly number[]) =>
+  upgradeQTY(SUSHI_UPGRADE.qualityFreshness, levels) + (totals[2] ?? 0);
+
+/**
+ * The most Tiers a Cook can come out above the Cook tier: one per whole
+ * 100 % of the Cook bonus, and one more for a part left over.
+ */
+export const cookBonusTiers = (station: SushiStationData): number =>
+  Math.ceil(
+    Math.max(
+      0,
+      cookBonusPct(
+        station.upgradeLevels,
+        knowledgeBonusTotals(station.rawSushiData)
+      )
+    ) / 100
+  );
 
 type Sushi = number[][];
 
@@ -74,7 +92,7 @@ const stationTerms = (
 ): readonly number[] => {
   const levels = station.upgradeLevels;
   const totals = knowledgeBonusTotals(sushi);
-  const fireBase = fireplaceEffectBase(totals, station.sparks);
+  const fireBase = fireEffectBaseOf(totals, station.sparks);
   return [
     totalBucksPerHr(
       sushi,
@@ -92,7 +110,7 @@ const stationTerms = (
       computeOrangeFireSum(sushi, fireBase),
       station.hasBundleV
     ),
-    cookBonusFactor(upgradeQTY(QUALITY_FRESHNESS, levels) + (totals[2] ?? 0)),
+    cookBonusFactor(cookBonusPct(levels, totals)),
     fuelCapacity(levels, totals, station.hasBundleV),
   ];
 };
@@ -118,7 +136,7 @@ export const knowledgeModelFromSave = (
 ): KnowledgeModel => {
   const base = structuredClone(station.rawSushiData) as Sushi;
   const totals = knowledgeBonusTotals(base);
-  const fireEffectBase = fireplaceEffectBase(totals, station.sparks);
+  const fireEffectBase = fireEffectBaseOf(totals, station.sparks);
   const worths = Array.from({ length: KNOWLEDGE_TIERS }, (_, t) => {
     if (t === UNREAD_TIER) {
       return 0;

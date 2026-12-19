@@ -5,8 +5,9 @@
 // A Script that turned MOVE on registers an exit cleanup that turns it off
 // however the Run ends.
 
-import { type Board, COLUMNS } from "@/shared/sushi/board";
+import { type Board, slotName } from "@/shared/sushi/board";
 import { planSlotLayout, type SlotMoveStep } from "@/shared/sushi/slot-layout";
+import { plural } from "@/shared/sushi/words";
 import type { Game, Hsv, SlotsRead } from "../../../game/game";
 import type { OnExit } from "../../define-script";
 import {
@@ -35,12 +36,6 @@ export const UNCHANGED_SLOT_MOVES_LIMIT = 2;
  * the panel of a locked position.
  */
 export const CORNER_TOLERANCE = { h: 4, s: 10, v: 10 } as const;
-
-const cell = (at: number): string =>
-  `r${Math.floor(at / COLUMNS)}c${at % COLUMNS}`;
-
-const plural = (n: number, word: string): string =>
-  `${n} ${word}${n === 1 ? "" : "s"}`;
 
 const near = (a: Hsv, b: Hsv): boolean => {
   const dh = Math.abs(a.h - b.h);
@@ -165,6 +160,14 @@ export const arrangeSlots = async (
     }
 
     const removeCleanup = run.onExit(async (cleanup) => {
+      // No input on Frozen Frames (#243): the session check comes first.
+      if (await cleanup.sessionLocked()) {
+        log(
+          "warn",
+          "MOVE left on — the Windows session is locked (Frozen Frames): no input sent; the next Run turns it off"
+        );
+        return;
+      }
       await turnMoveOff(cleanup, log, "the Run ended with MOVE on");
     });
     await game.click(GLOVE, SUSHI_CLICK_OPTIONS);
@@ -220,7 +223,7 @@ export const arrangeSlots = async (
           [move.to, plateAt(read.board, move.to)],
         ])
       );
-      const what = `Slot ${cell(move.from)} -> ${cell(move.to)}`;
+      const what = `Slot ${slotName(move.from)} -> ${slotName(move.to)}`;
       if (verdict === "unchanged") {
         unchanged++;
         if (unchanged >= UNCHANGED_SLOT_MOVES_LIMIT) {

@@ -8,7 +8,7 @@
  *
  * @see docs/game-data/sushi-station.md
  */
-import { type Board, COLUMNS, type Sushi, withSushi } from "./board";
+import { type Board, COLUMNS, type Sushi, slotName, withSushi } from "./board";
 import {
   type Bottleneck,
   defaultOtherFire,
@@ -48,9 +48,6 @@ export type SlotLayoutPlan = {
   /** The Board after the clears and the Slot moves. */
   readonly board: Board;
 };
-
-const cell = (at: number): string =>
-  `r${Math.floor(at / COLUMNS)}c${at % COLUMNS}`;
 
 const columnsText = (columns: readonly number[]): string =>
   columns.map((c) => c + 1).join(", ");
@@ -148,10 +145,12 @@ export const planSlotLayout = (
   const placed = new Map<number, number>();
   for (const from of ordered) {
     const to = takeGap(isHot(from) && hot.size > 0);
-    const reason = `Slot ${cell(from)} -> ${cell(to)}: owned Slots must be one row-major block, ${cell(to)} is a gap in the first ${n}`;
+    const reason = `Slot ${slotName(from)} -> ${slotName(to)}: owned Slots must be one row-major block, ${slotName(to)} is a gap in the first ${n}`;
     const fits = budget.fits([from]);
     if (fits !== true) {
-      deferred.push(`Slot ${cell(from)} -> ${cell(to)} deferred: ${fits}`);
+      deferred.push(
+        `Slot ${slotName(from)} -> ${slotName(to)} deferred: ${fits}`
+      );
       continue;
     }
     budget.take([from]);
@@ -202,11 +201,11 @@ export const planSlotLayout = (
       if (from === undefined || to === undefined) {
         break;
       }
-      const reason = `Hot Plate ${cell(from)} -> ${cell(to)}: the Hot columns (${columnsText(hotColumns)}) need ${target} Hot Plate${target === 1 ? "" : "s"}, have ${have}`;
+      const reason = `Hot Plate ${slotName(from)} -> ${slotName(to)}: the Hot columns (${columnsText(hotColumns)}) need ${target} Hot Plate${target === 1 ? "" : "s"}, have ${have}`;
       const fits = budget.fits([from, to]);
       if (fits !== true) {
         deferred.push(
-          `Hot Plate ${cell(from)} -> ${cell(to)} deferred: ${fits}`
+          `Hot Plate ${slotName(from)} -> ${slotName(to)} deferred: ${fits}`
         );
         continue;
       }

@@ -28,7 +28,7 @@ import {
   saveRead,
   stationLook,
   UPGRADE_TAB_POINT,
-} from "./sushi-recording";
+} from "./testing/sushi-recording";
 
 const dir = mkdtempSync(join(tmpdir(), "sushi-shop-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));

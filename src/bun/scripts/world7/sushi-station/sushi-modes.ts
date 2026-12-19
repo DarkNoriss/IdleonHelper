@@ -5,16 +5,17 @@
 // they agree and plans again from the read Board when they do not.
 
 import { parseSushiStation } from "@/parsers/sushi-station";
+import { SUSHI_UPGRADE, upgradeOwned } from "@/parsers/sushi-station-formulas";
 import {
   type Board,
   boardDiff,
   type BoardDifference,
-  COLUMNS,
   contextFromSave,
   defaultContext,
   highestOn,
   type Sushi,
   type SushiContext,
+  slotName,
 } from "@/shared/sushi/board";
 import {
   bottleneck,
@@ -42,8 +43,10 @@ import {
   sushiProgress,
 } from "@/shared/sushi/planner";
 import type { Creation, Lift } from "@/shared/sushi/rules";
+import { settingOn } from "@/shared/sushi/settings";
 import { hotColumnsOf, layoutFires } from "@/shared/sushi/slot-layout";
 import { planPark } from "@/shared/sushi/sort";
+import { plural } from "@/shared/sushi/words";
 import type {
   SushiMode,
   SushiSettings,
@@ -163,9 +166,6 @@ export type ModeRun = {
   doubler?: Target | null;
 };
 
-export const cellName = (at: number): string =>
-  `r${Math.floor(at / COLUMNS)}c${at % COLUMNS}`;
-
 const sushiText = (s: Sushi | "locked"): string =>
   s === null
     ? "empty"
@@ -179,12 +179,9 @@ const describeDiff = (diff: readonly BoardDifference[]): string =>
   `${diff
     .map(
       (d) =>
-        `${cellName(d.position)} ${sushiText(d.read)}/${sushiText(d.predicted)}`
+        `${slotName(d.position)} ${sushiText(d.read)}/${sushiText(d.predicted)}`
     )
     .join(" ")} (read/predicted)`;
-
-export const plural = (n: number, word: string): string =>
-  `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** Merge mode's objective: as many Merges as the plan can make; Wind lifts count for nothing. */
 const mergeObjective: Objective = {
@@ -278,7 +275,7 @@ export const carryOut = async (
           moves--;
         }
       }
-      const what = `step ${i + 1} of ${steps.length} (${step.kind} ${cellName(step.from)} onto ${cellName(step.to)})`;
+      const what = `step ${i + 1} of ${steps.length} (${step.kind} ${slotName(step.from)} onto ${slotName(step.to)})`;
       return {
         kind: "mismatch",
         read,
@@ -311,9 +308,6 @@ const columnsText = (columns: readonly number[]): string =>
   columns.length === 0
     ? "no column"
     : `column${columns.length === 1 ? "" : "s"} ${columns.map((c) => c + 1).join(", ")}`;
-
-/** Movement Mittens owned (`Sushi[2][42]`); null without a Save. */
-export const MOVEMENT_MITTENS = 42;
 
 /** What Auto knows better than the Save at a park: its Cook tier, fuel and levels. */
 export type ParkInputs = {
@@ -350,10 +344,12 @@ export const parkLayout = async (
   const onScreen: Board = { ...start.board, fires: shown };
   const mittens =
     inputs?.mittens ??
-    (save === null ? null : (save.upgrades[MOVEMENT_MITTENS] ?? 0) >= 1);
+    (save === null
+      ? null
+      : upgradeOwned(save.upgrades, SUSHI_UPGRADE.movementMittens));
   let target: readonly number[] = shown;
   let hotColumns = hotColumnsOf(onScreen, shown);
-  if (settings.letAutoSetFires === false) {
+  if (!settingOn(settings.letAutoSetFires)) {
     log("info", "Fires left as they are — Let Auto set Fires is off");
   } else if (save === null || model === null) {
     log(
@@ -638,7 +634,7 @@ export const runSushiMode = async (run: ModeRun): Promise<void> => {
       unreadable.length > 0
         ? `; Unreadable Slots ${unreadable
             .map(
-              (u) => `${cellName(u.position)}${u.frame ? ` (${u.frame})` : ""}`
+              (u) => `${slotName(u.position)}${u.frame ? ` (${u.frame})` : ""}`
             )
             .join(" ")}`
         : ""

@@ -265,6 +265,7 @@ const cleanupAdapter = () => {
         clicks.push("cleanup");
       },
       readSlots: async () => ({ slots: [], timedOut: false }),
+      sessionLocked: async () => false,
     }),
   };
   return { adapter, clicks };

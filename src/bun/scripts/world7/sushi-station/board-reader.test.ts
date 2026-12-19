@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { POSITIONS } from "@/shared/sushi/board";
+import { CLOUD_WRITE_INTERVAL_MS } from "@/shared/sushi/overlay";
 import type { SlotRead, SlotsRead } from "../../../game/game";
 import { bindSave, noSave } from "../../../save/run-save";
 import type { SaveSnapshot } from "../../../save/save-holder";
@@ -83,10 +84,10 @@ describe("the Board from a read and the Save", () => {
     expect(reading.board.fires[0]).toBe(1);
   });
 
-  test("an Unreadable Slot takes the Save's Tier when the Save is newer than the last action there and the read agrees", () => {
+  test("an Unreadable Slot takes the Save's Tier when the Save arrived a cloud-write interval after the last action there and the read agrees", () => {
     const reading = boardFromRead(
       board([unreadable(2), tier(5)]),
-      save([12, 5], 2_000),
+      save([12, 5], 1_500 + CLOUD_WRITE_INTERVAL_MS + 1),
       (at) => (at === 0 ? 1_500 : undefined)
     );
     expect(reading.board.positions[0]).toEqual({
@@ -105,10 +106,17 @@ describe("the Board from a read and the Save", () => {
       save([12], 1_000),
       () => 2_000
     );
+    // Arrived after the action, but may have been written before it: the
+    // game writes its cloud Save once a cloud-write interval.
+    const writtenBefore = boardFromRead(
+      board([unreadable(2)]),
+      save([12], 2_000 + CLOUD_WRITE_INTERVAL_MS),
+      () => 2_000
+    );
     const saysEmpty = boardFromRead(board([unreadable(2)]), save([null]));
     const rejected = boardFromRead(board([unreadable(7)]), save([12]));
     const noSave = boardFromRead(board([unreadable(2)]), null);
-    for (const reading of [stale, saysEmpty, rejected, noSave]) {
+    for (const reading of [stale, writtenBefore, saysEmpty, rejected, noSave]) {
       expect(reading.board.positions[0]).toEqual({
         kind: "slot",
         plate: reading === noSave ? 0 : 1,

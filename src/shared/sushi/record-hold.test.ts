@@ -1,12 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import { parseSushiStation } from "@/parsers/sushi-station";
+import { SUSHI_UPGRADE } from "@/parsers/sushi-station-formulas";
 import sampleSave from "../../../docs/game-data/sample-save.json";
 import {
   contextFromSave,
   defaultContext,
   formatBoard,
   parseBoard,
-  UPGRADE_ID,
 } from "./board";
 import { saveBoard } from "./next-steps";
 import {
@@ -114,7 +114,7 @@ describe("planBurst", () => {
 const sample = () => {
   const station = parseSushiStation(sampleSave)!;
   const upgrades = [...station.upgradeLevels];
-  upgrades[UPGRADE_ID.comboMeter] = 1;
+  upgrades[SUSHI_UPGRADE.comboMeter] = 1;
   const board = saveBoard(station);
   const discovery = (JSON.parse(sampleSave.data.Sushi) as number[][])[5]!;
   return { board, context: contextFromSave({ upgrades, discovery }, board) };

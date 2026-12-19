@@ -18,6 +18,7 @@ import { createReplayGame, type Replay } from "../../../game/replay-game";
 import { bindSave, type RunSave } from "../../../save/run-save";
 import type { SaveSnapshot } from "../../../save/save-holder";
 import { createCancellationToken } from "../../../utils/cancellation-token";
+import type { ExitCleanup } from "../../define-script";
 import {
   type AutoMemory,
   COOK_BUTTON,
@@ -26,6 +27,12 @@ import {
   runAutoCycle,
 } from "./auto";
 import { createFrozenState, type FrozenState } from "./frozen";
+import { SLOT_MOVE_WAIT_MS } from "./slot-layout";
+import { GLOVE } from "./station";
+import {
+  SUSHI_CLICK_OPTIONS,
+  SUSHI_DRAG_OPTIONS,
+} from "./sushi-station-constants";
 import {
   boardLook,
   firesLook,
@@ -36,11 +43,7 @@ import {
   saveRead,
   slotPoint,
   verifyLook,
-} from "./sushi-recording";
-import {
-  SUSHI_CLICK_OPTIONS,
-  SUSHI_DRAG_OPTIONS,
-} from "./sushi-station-constants";
+} from "./testing/sushi-recording";
 
 const dir = mkdtempSync(join(tmpdir(), "sushi-frozen-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -315,5 +318,62 @@ describe("a Board wait that times out", () => {
     expect(lines.map((l) => l.msg)).toContain(
       "sushi-auto: re-plan — step 1 of 1 (merge r0c1 onto r0c0): nothing on the Board changed, the drag was not taken"
     );
+  });
+});
+
+describe("Frozen Frames during Slot moves", () => {
+  test("the Cycle ends frozen with MOVE on: the exit cleanup sends no input, though the session is unlocked again by then", async () => {
+    const b0 = ["5 . # .", "."];
+    const token = createCancellationToken();
+    const replay = createReplayGame(
+      recording(
+        [
+          {
+            looks: [locked(false), ...readyLooks(), boardLook(b0), firesLook()],
+            input: click(GLOVE),
+          },
+          { looks: [gloveLook("on")], input: drag(15, 2) },
+          {
+            looks: [
+              verifyLook(b0, [15, 2], SLOT_MOVE_WAIT_MS, b0, true),
+              // The wait's session check, then the cleanup's: unlocked again.
+              locked(true),
+              locked(false),
+              gloveLook("on"),
+            ],
+          },
+        ],
+        [
+          saveRead(
+            dir,
+            playing({ rows: b0, cookTier: 4, upgrades: { 43: 1, 6: 3, 42: 1 } })
+          ),
+        ]
+      ),
+      { token }
+    );
+    const cleanups = new Set<ExitCleanup>();
+    const cycle = await runAutoCycle({
+      game: replay.game,
+      save: bindSave(replay.save, token),
+      token,
+      settings: noShop,
+      overlay: createUpgradeOverlay(),
+      memory: createAutoMemory(),
+      frozen: createFrozenState(),
+      log: () => {},
+      now: () => NOW,
+      onExit: (cleanup) => {
+        cleanups.add(cleanup);
+        return () => cleanups.delete(cleanup);
+      },
+    });
+    // What the engine does when the Run ends.
+    for (const cleanup of cleanups) {
+      await cleanup(replay.cleanup);
+    }
+
+    expect(cycle.summary.result).toBe("frozen");
+    expect(replay.input).toEqual([click(GLOVE), drag(15, 2)]);
   });
 });

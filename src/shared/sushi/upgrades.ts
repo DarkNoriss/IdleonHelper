@@ -15,6 +15,7 @@ import {
   knowledgeBonusTotals,
   SLOT_TO_UPG,
   SUSHI_UPG,
+  SUSHI_UPGRADE,
   totalBucksPerHr,
   upgCost,
   upgLvReq,
@@ -22,6 +23,7 @@ import {
 import type { SushiStationData } from "@/types/sushi-station";
 import { type Board, boardFromSave } from "./board";
 import {
+  lnRatio,
   pickCookTier,
   progressPerHour,
   stationModelFromSave,
@@ -31,7 +33,13 @@ import {
 export const SHOP_ROWS = SLOT_TO_UPG.length;
 
 /** The Must-have upgrades by id, in shop order: Tier Vision, Combo Meter, Movement Mittens, Barium Firelighter, Heat of the East Wind. */
-export const MUST_HAVE_IDS: readonly number[] = [43, 39, 42, 27, 29];
+export const MUST_HAVE_IDS: readonly number[] = [
+  SUSHI_UPGRADE.tierVision,
+  SUSHI_UPGRADE.comboMeter,
+  SUSHI_UPGRADE.movementMittens,
+  SUSHI_UPGRADE.bariumFirelighter,
+  SUSHI_UPGRADE.heatOfTheEastWind,
+];
 
 /** The shop position of upgrade `id`. */
 export const positionOf = (id: number): number => SLOT_TO_UPG.indexOf(id);
@@ -196,9 +204,6 @@ export const rowState = (shop: Shop, position: number): RowState => {
   return { kind: "open" };
 };
 
-const lnGain = (before: number, after: number): number =>
-  before > 0 && after > 0 ? Math.log(after / before) : 0;
-
 /**
  * The candidate for one more level of row `position`, or null when it is
  * locked or maxed. A row behind level-0 rows brings them along to level 1,
@@ -239,8 +244,8 @@ export const candidateFor = (
   const id = idAt(position);
   before[id] = levelOf(before, id) - 1;
   let gain =
-    lnGain(metrics.bucksPerHour(before), metrics.bucksPerHour(levels)) +
-    lnGain(metrics.progressPerHour(before), metrics.progressPerHour(levels));
+    lnRatio(metrics.bucksPerHour(levels), metrics.bucksPerHour(before)) +
+    lnRatio(metrics.progressPerHour(levels), metrics.progressPerHour(before));
   for (const term of extraTerms) {
     gain += term(before, levels);
   }
