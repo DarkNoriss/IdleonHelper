@@ -7,7 +7,7 @@ import {
   position,
   POSITIONS,
 } from "./board";
-import { comboMulti, drag, salt, slotMove } from "./rules";
+import { comboMulti, cookCreation, drag, salt, slotMove } from "./rules";
 
 // Boards transcribed from the #207 Frames (docs/research/sushi-live-drag-207/rules
 // on research/sushi-live-drag-207). The account owns rows 0-1 and r2c0-c9.
@@ -386,5 +386,44 @@ describe("Slot moves in MOVE mode", () => {
     expect(slotMove(board, 1, 0).kind).toBe("refused");
     expect(slotMove(board, 5, 1).kind).toBe("refused");
     expect(slotMove(board, 1, 1).kind).toBe("refused");
+  });
+});
+
+describe("Creations (ADR 0013)", () => {
+  it("a Merge creates its target's new Tier and each Wind lift's, with their positions", () => {
+    // Frame 10 -> 11: the 11 pair merges onto r1c14, lifting r2c0 (10) and r2c1 (8).
+    const outcome = drag(
+      parseBoard(FRAME_10),
+      defaultContext(60),
+      position(2, 6),
+      position(1, 14)
+    );
+    if (outcome.kind !== "merge") {
+      throw new Error(outcome.kind);
+    }
+    expect(outcome.creations).toEqual([
+      { tier: 12, position: position(1, 14) },
+      { tier: 11, position: position(2, 0) },
+      { tier: 9, position: position(2, 1) },
+    ]);
+  });
+
+  it("a Move or a Swap creates nothing", () => {
+    const outcome = drag(parseBoard(["5 . 7"]), defaultContext(10), 0, 1);
+    expect(outcome.kind === "move" && outcome.creations).toEqual([]);
+    const swap = drag(parseBoard(["5 7"]), defaultContext(10), 0, 1);
+    expect(swap.kind === "swap" && swap.creations).toEqual([]);
+  });
+
+  it("a Salt lift is a Creation with its chance", () => {
+    const prediction = salt(parseBoard(["3 . 5"]), 30);
+    expect(prediction.creations).toEqual([
+      { tier: 4, position: 0, chance: 1 },
+      { tier: 6, position: 2, chance: 1 },
+    ]);
+  });
+
+  it("a Cook as read is one Creation of the Tier read", () => {
+    expect(cookCreation(7, 37)).toEqual({ tier: 37, position: 7 });
   });
 });
