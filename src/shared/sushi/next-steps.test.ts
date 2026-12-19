@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { parseSushiStation } from "@/parsers/sushi-station";
 import type { SushiSettings } from "@/types/scripts";
 import sampleSave from "../../../docs/game-data/sample-save.json";
+import type { CycleSummary } from "./cycle-summary";
 import {
   mustHaveRows,
   NEXT_CYCLE_MAX_MINUTES,
@@ -249,6 +250,47 @@ describe("nextUpgrade and the Must-have list", () => {
       next.affordableInHours + 2,
       6
     );
+  });
+
+  /** Combo Meter owned, Seared Knowledge not, and bucks for nothing but it (7.4e4). */
+  const unseared = () =>
+    station((sushi) => {
+      sushi[2]![39] = 1;
+      sushi[2]![13] = 0;
+      sushi[4]![3] = 1e5;
+    });
+
+  it("counts the Knowledge rate: Seared Knowledge, which adds no bucks or Progress, is the next upgrade", () => {
+    const next = nextUpgrade(unseared(), { reserveHours: 0 })!;
+    expect(next.pick.name).toBe("Seared Knowledge");
+    expect(next.pick.gain).toBeGreaterThan(0);
+    expect(next.reason).toContain("Knowledge");
+    expect(
+      step(nextSteps({ station: unseared() }).steps, "buy")?.decision
+    ).toBe("buy Seared Knowledge Lv 1");
+  });
+
+  it("counts the Knowledge rate from Cycle summaries when there are a day of them", () => {
+    const now = 1_800_000_000_000;
+    const hour = 3_600_000;
+    const summary = (end: number) => ({
+      ...({} as CycleSummary),
+      start: end - 0.1 * hour,
+      end,
+      bottleneck: "fuel" as const,
+      creations: [{ tier: 28, count: 50 }],
+    });
+    const cycles = {
+      now,
+      summaries: Array.from({ length: 26 }, (_, h) =>
+        summary(now - (25 - h) * hour)
+      ),
+    };
+    const fromCooks = nextUpgrade(unseared(), { reserveHours: 0 })!;
+    const fromCycles = nextUpgrade(unseared(), { reserveHours: 0, cycles })!;
+    expect(fromCycles.pick.name).toBe("Seared Knowledge");
+    expect(fromCycles.pick.gain).toBeGreaterThan(0);
+    expect(fromCycles.pick.gain).not.toBe(fromCooks.pick.gain);
   });
 
   it("lists the five Must-haves owned / unlocked / locked", () => {

@@ -117,8 +117,8 @@ describe("Knowledge rate: Creations per hour", () => {
 
   it("twice the Creations, twice the rate", () => {
     const station = sample();
-    const one = knowledgeRateFromSave(station, day([{ tier: 30, count: 5 }]));
-    const two = knowledgeRateFromSave(station, day([{ tier: 30, count: 10 }]));
+    const one = knowledgeRateFromSave(station, day([{ tier: 28, count: 5 }]));
+    const two = knowledgeRateFromSave(station, day([{ tier: 28, count: 10 }]));
     expect(two.rate(station.upgradeLevels)).toBeCloseTo(
       2 * one.rate(station.upgradeLevels),
       15

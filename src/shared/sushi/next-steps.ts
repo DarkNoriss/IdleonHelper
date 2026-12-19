@@ -22,7 +22,8 @@ import {
   POSITIONS,
   type Position,
 } from "./board";
-import { knowledgeModelFromSave, knowledgeTerm } from "./knowledge";
+import { knowledgeTerm } from "./knowledge";
+import { type CycleHistory, knowledgeRateFromSave } from "./knowledge-rate";
 import {
   bottleneck,
   describeBottleneck,
@@ -65,6 +66,7 @@ import {
   reserveOf,
   type Shop,
   type ShopDecision,
+  type ShopOptions,
   shopFromSave,
   shopMetrics,
   type UpgradePick,
@@ -126,6 +128,8 @@ export type NextStepsInput = {
   readonly levels?: readonly number[];
   readonly settings?: SushiSettings;
   readonly budget?: Budget;
+  /** Auto's recent Cycle summaries: the Knowledge rate's Creations (#253); else from Cooks. */
+  readonly cycles?: CycleHistory;
 };
 
 export type NextSteps = {
@@ -247,13 +251,18 @@ const upgradeAfter = (
  */
 export const nextUpgrade = (
   station: SushiStationData,
-  options: { reserveHours?: number; levels?: readonly number[] } = {}
+  options: {
+    reserveHours?: number;
+    levels?: readonly number[];
+    cycles?: CycleHistory;
+  } = {}
 ): NextUpgrade | null => {
   const shop = shopFromSave(station, options.levels);
   const reserveHours = options.reserveHours ?? 0;
+  const extraTerms = [knowledgeRateFromSave(station, options.cycles).term];
   return upgradeAfter(
     shop,
-    decideUpgrade(shop, { reserveHours }),
+    decideUpgrade(shop, { reserveHours, extraTerms }),
     reserveOf(shop, reserveHours)
   );
 };
@@ -301,10 +310,11 @@ export const mustHaveRows = (
 
 const buyStep = (
   shop: Shop,
-  reserveHours: number,
+  options: ShopOptions & { reserveHours: number },
   buying: boolean
 ): { step: NextStep; next: NextUpgrade | null; picks: UpgradePick[] } => {
-  const { picks, end } = planShopping(shop, { reserveHours });
+  const { reserveHours } = options;
+  const { picks, end } = planShopping(shop, options);
   const reserve = reserveOf(shop, reserveHours);
   const spent = picks.reduce((sum, p) => sum + p.cost, 0);
   const next = upgradeAfter(shop, end, reserve, spent);
@@ -319,7 +329,7 @@ const buyStep = (
           picks.length === 1
             ? `buy ${first.name} Lv ${first.level}`
             : `buy ${picks.length} levels, first ${first.name} Lv ${first.level}`,
-        reason: decideUpgrade(shop, { reserveHours }).reason,
+        reason: decideUpgrade(shop, options).reason,
         youDoThis,
         sources,
       },
@@ -397,8 +407,13 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   const reserveHours = settings.reserveHours ?? 0;
   const buying = on(settings.letAutoBuyUpgrades);
 
+  const knowledgeRate = knowledgeRateFromSave(station, input.cycles);
   const shop = shopFromSave(station, levels);
-  const buy = buyStep(shop, reserveHours, buying);
+  const buy = buyStep(
+    shop,
+    { reserveHours, extraTerms: [knowledgeRate.term] },
+    buying
+  );
   const steps: NextStep[] = [buy.step];
 
   // When the next pick's bucks are there, if Auto buys.
@@ -588,7 +603,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
       { board: before, model, cookTier, fuel },
       [
         knowledgeTerm(
-          knowledgeModelFromSave(station),
+          knowledgeRate.knowledge,
           progressPerHour(model, before, cookTier)
         ),
       ]
