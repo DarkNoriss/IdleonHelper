@@ -9,6 +9,8 @@ import {
   createCancellationToken,
   OperationCancelledError,
 } from "../../../utils/cancellation-token";
+import type { ExitCleanup } from "../../define-script";
+import { SLOT_MOVE_WAIT_MS } from "./slot-layout";
 import {
   GLOVE,
   MAP_BUTTON,
@@ -411,6 +413,7 @@ describe("park", () => {
     expect(drags(replay.input)).toHaveLength(5);
     expect(lines.map((l) => l.msg)).toEqual([
       "sushi-park: Fires — green under column 3 (100.0% of sushi bucks), orange under the rest: fuel is the Bottleneck: 4 of 10 for the next Cook, 7 min at 50/h; 14 Fires to change",
+      "sushi-park: Slot layout left as it is — 6 Slot moves would fix it, but Movement Mittens is not owned (Save)",
       "sushi-park: park — 5 Move/Swaps put the highest sushi on the best Plate x Fire Slots, the rest in the orange columns first",
       "sushi-park: done — 0 Merges and 5 Move/Swaps in 1 plan, 0 re-plans; the Board is in the Parked layout",
     ]);
@@ -472,10 +475,269 @@ describe("park", () => {
       op: "click",
       point: firePointOf(0),
     });
-    expect(lines[1]).toEqual({
+    expect(lines[2]).toEqual({
       level: "warn",
       msg: "sushi-park: Fire under column 1 showed green after a click, expected orange — left as it is",
     });
+  });
+});
+
+/** Where an input landed: a drag's two ends, a click's point. */
+const where = (i: RecordedInput) =>
+  i.op === "drag" ? [i.start, i.end] : i.op === "click" ? i.point : i.op;
+
+/** A Save with Movement Mittens owned. */
+const mittens = (rows: readonly string[]): SaveSpec => ({
+  rows,
+  highestTierEver: 8,
+  upgrades: { 42: 1 },
+});
+
+const cancelledMidMoves = () => {
+  const b0 = ["5 . # .", "."];
+  return withSave(
+    [
+      {
+        looks: [...readyLooks(), boardLook(b0), firesLook()],
+        input: gloveClick,
+      },
+      { looks: [gloveLook("on")], input: drag(15, 2) },
+      // The engine's cleanup, on a Game that ignores the cancel.
+      { looks: [gloveLook("on")], input: gloveClick },
+      { looks: [gloveLook("off")] },
+    ],
+    mittens(b0)
+  );
+};
+
+describe("Slot layout", () => {
+  /** Movement Mittens owned; Fires left as shown: green under column 1, orange elsewhere. */
+  const greenFirst = [1, ...Array.from({ length: 14 }, () => 0)];
+  const fixed = { letAutoSetFires: false } as const;
+  const WAIT = SLOT_MOVE_WAIT_MS;
+
+  /** Runs park keeping the exit cleanups, as the Queue engine would. */
+  const runKeeping = (rec: Recording, token = createCancellationToken()) => {
+    const replay = createReplayGame(rec, { token });
+    const lines: { level: string; msg: string }[] = [];
+    const cleanups = new Set<ExitCleanup>();
+    const result = runSushiMode({
+      game: replay.game,
+      save: bindSave(replay.save, token),
+      token,
+      mode: "park",
+      log: (level, msg) => lines.push({ level, msg }),
+      now: () => 5_000,
+      settings: fixed,
+      onExit: (cleanup) => {
+        cleanups.add(cleanup);
+        return () => cleanups.delete(cleanup);
+      },
+    });
+    /** What the engine does when the Run ends. */
+    const exit = async () => {
+      for (const cleanup of cleanups) {
+        await cleanup(replay.cleanup);
+      }
+    };
+    return { replay, lines, result, exit, cleanups };
+  };
+
+  test("a clean rearrangement: the sushi cleared, MOVE on once, both Slot moves confirmed by their corners, MOVE off, then parked", async () => {
+    const b0 = ["5 . # .h", "."];
+    const b1 = [". 5 # .h", "."];
+    const b2 = [". 5 . .h"];
+    const b3 = [".h 5 . ."];
+    const { replay, lines, result, cleanups } = runKeeping(
+      withSave(
+        [
+          {
+            looks: [...readyLooks(), boardLook(b0), firesLook(greenFirst)],
+            input: drag(0, 1),
+          },
+          { looks: [verifyLook(b0, [0, 1], VERIFY, b1)], input: gloveClick },
+          { looks: [gloveLook("on")], input: drag(15, 2) },
+          {
+            looks: [verifyLook(b1, [15, 2], WAIT, b2, true)],
+            input: drag(3, 0),
+          },
+          {
+            looks: [verifyLook(b2, [3, 0], WAIT, b3, true), gloveLook("on")],
+            input: gloveClick,
+          },
+          { looks: [gloveLook("off"), boardLook(b3)], input: drag(1, 0) },
+          { looks: [verifyLook(b3, [1, 0], VERIFY, ["5h . . ."])] },
+        ],
+        mittens(b0)
+      )
+    );
+    await result;
+
+    expect(drags(replay.input)).toEqual([
+      [slotPoint(0), slotPoint(1)],
+      [slotPoint(15), slotPoint(2)],
+      [slotPoint(3), slotPoint(0)],
+      [slotPoint(1), slotPoint(0)],
+    ]);
+    expect(replay.input.filter((i) => i.op === "click")).toHaveLength(2);
+    expect(cleanups.size).toBe(0);
+    expect(lines.map((l) => l.msg)).toEqual([
+      "sushi-park: Fires left as they are — Let Auto set Fires is off",
+      "sushi-park: Slot r1c0 -> r0c2: owned Slots must be one row-major block, r0c2 is a gap in the first 4",
+      "sushi-park: Hot Plate r0c3 -> r0c0: the Hot columns (1) need 1 Hot Plate, have 0",
+      "sushi-park: MOVE on — 2 Slot moves, 1 sushi cleared off them first",
+      "sushi-park: MOVE off — the Slot moves are done",
+      "sushi-park: park — 1 Move/Swap put the highest sushi on the best Plate x Fire Slots, the rest in the orange columns first",
+      "sushi-park: done — 0 Merges and 1 Move/Swap in 1 plan, 0 re-plans; the Board is in the Parked layout",
+    ]);
+  });
+
+  test("Let Auto set Fires on: k and the Fires picked on the Board the Slot moves make; the Slot moves come before the Fires are set", async () => {
+    const rest = Array.from({ length: 12 }, () => ".").join(" ");
+    const b0 = [`40 . .h ${rest}`, "40h 3"];
+    const b1 = [`. 40 .h ${rest}`, "40h 3"];
+    const b2 = [`.h 40 . ${rest}`, "40h 3"];
+    const { replay, lines, result } = await run(
+      "park",
+      withSave(
+        [
+          {
+            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            input: drag(0, 1),
+          },
+          { looks: [verifyLook(b0, [0, 1], VERIFY, b1)], input: gloveClick },
+          { looks: [gloveLook("on")], input: drag(2, 0) },
+          {
+            looks: [
+              verifyLook(b1, [2, 0], SLOT_MOVE_WAIT_MS, b2, true),
+              gloveLook("on"),
+            ],
+            input: gloveClick,
+          },
+          { looks: [gloveLook("off"), boardLook(b2)], input: fireClick(1) },
+        ],
+        {
+          ...mittens(b0),
+          highestTierEver: 40,
+          upgrades: { 27: 1, 42: 1 },
+          fuel: 4,
+        }
+      )
+    );
+    await result.catch(() => undefined);
+
+    expect(replay.input.slice(0, 5).map(where)).toEqual([
+      [slotPoint(0), slotPoint(1)],
+      GLOVE,
+      [slotPoint(2), slotPoint(0)],
+      GLOVE,
+      firePointOf(1),
+    ]);
+    expect(lines.map((l) => l.msg).slice(0, 2)).toEqual([
+      "sushi-park: Fires — green under column 1 (100.0% of sushi bucks), orange under the rest: fuel is the Bottleneck: 4 of 10 for the next Cook, 7 min at 50/h; 14 Fires to change",
+      "sushi-park: Hot Plate r0c2 -> r0c0: the Hot columns (1) need 2 Hot Plates, have 1",
+    ]);
+  });
+
+  test("a deferral: no empty Slot to clear onto, so each Slot move is logged as deferred and the park goes on, never a Merge", async () => {
+    const b0 = ["8 7 # #", "5 5"];
+    const { replay, lines, result } = runKeeping(
+      withSave(
+        [{ looks: [...readyLooks(), boardLook(b0), firesLook()] }],
+        mittens(b0)
+      )
+    );
+    await result;
+
+    expect(replay.input).toEqual([]);
+    expect(lines.filter((l) => l.level === "warn").map((l) => l.msg)).toEqual([
+      "sushi-park: Slot r1c0 -> r0c2 deferred: its sushi has no empty Slot to go to",
+      "sushi-park: Slot r1c1 -> r0c3 deferred: its sushi has no empty Slot to go to",
+    ]);
+    expect(lines.at(-1)!.msg).toStartWith("sushi-park: done — 0 Merges");
+  });
+
+  test("a stuck Slot move: changed nothing twice, rearranging stops with a log line, MOVE off, parking goes on", async () => {
+    const b0 = ["5 . # .", "."];
+    const untaken = verifyLook(b0, [15, 2], WAIT, b0, true);
+    const { replay, lines, result } = runKeeping(
+      withSave(
+        [
+          {
+            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            input: gloveClick,
+          },
+          { looks: [gloveLook("on")], input: drag(15, 2) },
+          { looks: [untaken], input: drag(15, 2) },
+          { looks: [untaken, gloveLook("on")], input: gloveClick },
+          { looks: [gloveLook("off"), boardLook(b0)] },
+        ],
+        mittens(b0)
+      )
+    );
+    await result;
+
+    expect(drags(replay.input)).toEqual([
+      [slotPoint(15), slotPoint(2)],
+      [slotPoint(15), slotPoint(2)],
+    ]);
+    expect(lines.map((l) => l.msg)).toContain(
+      "sushi-park: Slot moves stopped — Slot r1c0 -> r0c2 changed nothing twice; parking goes on"
+    );
+    expect(lines.at(-1)!.msg).toStartWith("sushi-park: done");
+  });
+
+  test("Movement Mittens not owned (Save): the layout is left with one line, no glove click", async () => {
+    const b0 = ["5 . # .", "."];
+    const { replay, lines, result } = runKeeping(
+      withSave([{ looks: [...readyLooks(), boardLook(b0), firesLook()] }], {
+        ...mittens(b0),
+        upgrades: {},
+      })
+    );
+    await result;
+
+    expect(replay.input).toEqual([]);
+    expect(lines[1]!.msg).toBe(
+      "sushi-park: Slot layout left as it is — 1 Slot move would fix it, but Movement Mittens is not owned (Save)"
+    );
+  });
+
+  test("MOVE off after cancel: the cleanup clicks the glove and confirms it off", async () => {
+    const token = createCancellationToken();
+    const { replay, lines, result, exit } = runKeeping(
+      cancelledMidMoves(),
+      token
+    );
+    const sent = replay.game.drag;
+    replay.game.drag = async (...args) => {
+      await sent(...args);
+      token.cancel();
+    };
+
+    await expect(result).rejects.toBeInstanceOf(OperationCancelledError);
+    await exit();
+
+    expect(replay.input.map((i) => i.op)).toEqual(["click", "drag", "click"]);
+    expect(replay.input.at(-1)).toMatchObject({ op: "click", point: GLOVE });
+    expect(lines.at(-1)!.msg).toBe(
+      "sushi-park: MOVE off — the Run ended with MOVE on"
+    );
+  });
+
+  test("MOVE off after an error: the same cleanup runs", async () => {
+    const token = createCancellationToken();
+    const { replay, result, exit } = runKeeping(cancelledMidMoves(), token);
+    const sent = replay.game.drag;
+    replay.game.drag = async (...args) => {
+      await sent(...args);
+      throw new Error("the drag failed");
+    };
+
+    await expect(result).rejects.toThrow("the drag failed");
+    await exit();
+
+    expect(replay.input.at(-1)).toMatchObject({ op: "click", point: GLOVE });
   });
 });
 

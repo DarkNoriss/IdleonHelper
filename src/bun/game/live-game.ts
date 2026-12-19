@@ -6,7 +6,10 @@
 // stream; backend/backend-process.ts wires it to the real child process.
 
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { CancellationToken } from "../utils/cancellation-token";
+import {
+  type CancellationToken,
+  createCancellationToken,
+} from "../utils/cancellation-token";
 import {
   type Classification,
   type Game,
@@ -470,6 +473,18 @@ export const createLiveConnection = (
 
   const create: GameAdapter["create"] = (run) => bind(run).game;
 
+  /**
+   * A Run's cleanup Game: its own Run id and a token nothing cancels, so the
+   * Run's cancel (and the grace that rejects the Run's requests) leaves it be.
+   */
+  const cleanup: NonNullable<GameAdapter["cleanup"]> = (run) => {
+    const { game } = bind({
+      runId: `${run.runId}:cleanup`,
+      token: createCancellationToken(),
+    });
+    return { click: game.click, readSlots: game.readSlots };
+  };
+
   const probe = (run: RunBinding, options?: ProbeOptions): Probe => {
     const { game, probeLook } = bind(run, options?.frame);
     const frame: FrameFile =
@@ -523,7 +538,7 @@ export const createLiveConnection = (
   };
 
   return {
-    adapter: { create, cancel, resolveTarget },
+    adapter: { create, cancel, resolveTarget, cleanup },
     probe,
     receive,
     close,

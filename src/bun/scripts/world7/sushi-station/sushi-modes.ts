@@ -38,12 +38,14 @@ import {
   sushiProgress,
 } from "@/shared/sushi/planner";
 import type { Lift } from "@/shared/sushi/rules";
+import { hotColumnsOf, layoutFires } from "@/shared/sushi/slot-layout";
 import { planPark } from "@/shared/sushi/sort";
 import type { SushiMode, SushiSettings } from "@/types/scripts";
 import type { Game } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
 import type { SaveSnapshot } from "../../../save/save-holder";
 import type { CancellationToken } from "../../../utils/cancellation-token";
+import { noExit, type OnExit } from "../../define-script";
 import {
   type BoardRead,
   type BoardReader,
@@ -53,6 +55,7 @@ import {
   sushiSaveOf,
 } from "./board-reader";
 import { fireName, readFires, setFires } from "./fires";
+import { arrangeSlots } from "./slot-layout";
 import {
   openStation,
   type StationLog,
@@ -124,6 +127,8 @@ export type ModeRun = {
   frameDir?: string;
   /** The player's settings; each defaults to on. */
   settings?: SushiSettings;
+  /** Registers work for however the Run ends (MOVE off after Slot moves). */
+  onExit?: OnExit;
 };
 
 export const cellName = (at: number): string =>
@@ -172,7 +177,7 @@ type Outcome =
  * step's Prediction; a read that still differs and keeps changing is read
  * again (an animation in progress) up to `SETTLE_READS` times.
  */
-const carryOut = async (
+export const carryOut = async (
   steps: readonly CarriedStep[],
   start: BoardRead,
   game: Game,
@@ -261,66 +266,92 @@ const columnsText = (columns: readonly number[]): string =>
     ? "no column"
     : `column${columns.length === 1 ? "" : "s"} ${columns.map((c) => c + 1).join(", ")}`;
 
+/** Movement Mittens owned (`Sushi[2][42]`); null without a Save. */
+const MOVEMENT_MITTENS = 42;
+
 /**
- * The Fires of a park: read from the screen, then, with "Let Auto set
- * Fires" on and a Save for the fuel, set by the Fire rule (ADR 0010).
- * Returns the Fires as last seen.
+ * A park's Slot layout and Fires (#218, ADR 0010): the Fires read from the
+ * screen; with "Let Auto set Fires" on, Barium owned and a Save for the fuel,
+ * the Fire rule picks them on the Board the Slot moves will make. The Hot
+ * Plates go to the columns that will be green. Order: decide `k` and the
+ * Fires, make the Slot moves, set the Fires. Returns the Board read after
+ * and the Fires as last seen, or null when the Run should stop.
  */
-const parkFires = async (
+const parkLayout = async (
   game: Game,
-  board: Board,
+  reader: BoardReader,
+  start: BoardRead,
   save: SushiSave | null,
   model: StationModel | null,
   settings: SushiSettings,
-  log: ModeLog
-): Promise<number[]> => {
+  log: ModeLog,
+  onExit: OnExit
+): Promise<{ read: BoardRead; fires: number[] } | null> => {
   const shown = await readFires(game);
+  const onScreen: Board = { ...start.board, fires: shown };
+  const mittens =
+    save === null ? null : (save.upgrades[MOVEMENT_MITTENS] ?? 0) >= 1;
+  let target: readonly number[] = shown;
+  let hotColumns = hotColumnsOf(onScreen, shown);
   if (settings.letAutoSetFires === false) {
     log("info", "Fires left as they are — Let Auto set Fires is off");
-    return shown;
-  }
-  if (save === null || model === null) {
+  } else if (save === null || model === null) {
     log(
       "info",
       "Fires left as they are — no Save, so no fuel and no Bottleneck to set them by"
     );
-    return shown;
-  }
-  if (!model.firesOwned.includes(FIRE.barium)) {
+  } else if (!model.firesOwned.includes(FIRE.barium)) {
     log(
       "info",
       "Fires left as they are — Barium Firelighter is not owned (Save), so no Fire can be green"
     );
-    return shown;
+  } else {
+    const cookTier = Math.max(1, save.stats[4] ?? 1);
+    const state = {
+      fuel: save.stats[0] ?? 0,
+      cost: fuelCost(cookTier),
+      gen: fuelGen(model, onScreen),
+      cap: model.fuelCap,
+      emptySlots: emptySlots(onScreen),
+    };
+    const b = bottleneck(state);
+    const plan = mittens
+      ? layoutFires(onScreen, model, b)
+      : { fires: fireRule(onScreen, model, b), hotColumns: [] };
+    target = plan.fires.fires;
+    hotColumns = [...plan.hotColumns];
+    const green = new Set(plan.fires.green.columns);
+    const others = [
+      ...new Set(target.filter((f, c) => !green.has(c) && f !== FIRE.none)),
+    ];
+    const changes = target.filter((f, c) => f !== shown[c]).length;
+    log(
+      "info",
+      `Fires — green under ${columnsText(plan.fires.green.columns)} (${(plan.fires.green.share * 100).toFixed(1)}% of sushi bucks)${
+        others.length > 0
+          ? `, ${others.map(fireName).join("/")} under the rest`
+          : ""
+      }: ${describeBottleneck(b, state)}; ${changes === 0 ? "already set" : `${plural(changes, "Fire")} to change`}`
+    );
   }
-  const onScreen: Board = { ...board, fires: shown };
-  const cookTier = Math.max(1, save.stats[4] ?? 1);
-  const state = {
-    fuel: save.stats[0] ?? 0,
-    cost: fuelCost(cookTier),
-    gen: fuelGen(model, onScreen),
-    cap: model.fuelCap,
-    emptySlots: emptySlots(onScreen),
-  };
-  const b = bottleneck(state);
-  const plan = fireRule(onScreen, model, b);
-  const green = new Set(plan.green.columns);
-  const others = [
-    ...new Set(plan.fires.filter((f, c) => !green.has(c) && f !== FIRE.none)),
-  ];
-  const changes = plan.fires.filter((f, c) => f !== shown[c]).length;
-  log(
-    "info",
-    `Fires — green under ${columnsText(plan.green.columns)} (${(plan.green.share * 100).toFixed(1)}% of sushi bucks)${
-      others.length > 0
-        ? `, ${others.map(fireName).join("/")} under the rest`
-        : ""
-    }: ${describeBottleneck(b, state)}; ${changes === 0 ? "already set" : `${plural(changes, "Fire")} to change`}`
-  );
-  if (changes === 0) {
-    return shown;
+
+  const read = await arrangeSlots({
+    game,
+    reader,
+    read: start,
+    hotColumns,
+    mittens,
+    log,
+    onExit,
+    clear: (steps, from) => carryOut(steps, from, game, reader, () => {}),
+  });
+  if (read === null) {
+    return null;
   }
-  return setFires(game, shown, plan.fires, model.firesOwned, log);
+  const fires = target.some((f, c) => f !== shown[c])
+    ? await setFires(game, shown, [...target], model!.firesOwned, log)
+    : shown;
+  return { read, fires };
 };
 
 const contextOf = (save: SushiSave | null, board: Board): SushiContext =>
@@ -395,10 +426,24 @@ export const runSushiMode = async (run: ModeRun): Promise<void> => {
   }
 
   const model = modelOf(snapshot);
-  const fires =
-    mode === "park"
-      ? await parkFires(game, read.board, save, model, run.settings ?? {}, log)
-      : null;
+  let fires: number[] | null = null;
+  if (mode === "park") {
+    const parked = await parkLayout(
+      game,
+      reader,
+      read,
+      save,
+      model,
+      run.settings ?? {},
+      log,
+      run.onExit ?? noExit
+    );
+    if (parked === null) {
+      return;
+    }
+    read = parked.read;
+    fires = parked.fires;
+  }
 
   const cookTier = Math.max(1, save?.stats[4] ?? 1);
   const objective =

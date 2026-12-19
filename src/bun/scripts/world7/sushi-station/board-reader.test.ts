@@ -234,6 +234,43 @@ describe("the Run's Board reader", () => {
     expect(logs).toHaveLength(1);
   });
 
+  test("a confirmed Slot move overrides the Save's Plates until a Save five minutes later still disagrees", async () => {
+    // The Save: Hot Plates at r0c0 and r0c1. On screen r0c1's Slot moved to r0c2.
+    const fake = createFakeGame(undefined, () =>
+      board([empty, read({}), empty])
+    );
+    const logs: string[] = [];
+    let latest = snapshot(save([null, null], 1_000));
+    let now = 2_000;
+    const reader = createBoardReader({
+      game: fake.game,
+      save: bindSave(
+        { ...noSave, latest: () => latest },
+        createCancellationToken()
+      ),
+      log: (_level, message) => logs.push(message),
+      now: () => now,
+    });
+
+    reader.slotsMoved(
+      new Map([
+        [1, -1],
+        [2, 1],
+      ])
+    );
+    const moved = await reader.read();
+    expect(moved.board.positions[2]).toMatchObject({ kind: "slot", plate: 1 });
+    expect(logs).toEqual([]);
+
+    now = 3_000;
+    latest = snapshot(save([null, null], 2_000 + 5 * 60_000 + 1));
+    const stale = await reader.read();
+    expect(stale.board.positions[2]).toMatchObject({ kind: "slot", plate: 0 });
+    expect(logs[0]).toBe(
+      "sushi board: the Save wins at r0c1 - received over 5 min after a Slot move there and still without it"
+    );
+  });
+
   test("Tier Vision off is reported, not treated as Unreadable Slots", async () => {
     const fake = createFakeGame(undefined, () =>
       board([unreadable(1), unreadable(2)])

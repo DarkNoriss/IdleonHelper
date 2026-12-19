@@ -225,6 +225,25 @@ describe("live Game: errors", () => {
     expect(isCancellation(error)).toBe(true);
     expect(backend.sent).toEqual([]);
   });
+
+  test("a cancelled Run's cleanup Game still sends, under its own Run id", async () => {
+    const backend = fakeBackend();
+    const { token } = backend.open("run-1");
+    const cleanup = backend.connection.adapter.cleanup!({
+      runId: "run-1",
+      token,
+    });
+    token.cancel();
+    backend.connection.adapter.cancel("run-1");
+
+    void cleanup.click({ x: 1, y: 1 });
+    await backend.flush();
+
+    expect(backend.sent.at(-1)).toMatchObject({
+      op: "click",
+      runId: "run-1:cleanup",
+    });
+  });
 });
 
 describe("live Game: cancel", () => {

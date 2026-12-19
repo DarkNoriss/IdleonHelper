@@ -10,6 +10,13 @@ import { recordGame } from "./record-game";
 /** What the Game is bound to: the Run's id and cancellation. */
 export type RunBinding = { runId: string; token: CancellationToken };
 
+/**
+ * The few Game calls a Run's exit cleanup makes (one click, one check), on
+ * a Game that ignores the Run's cancellation: a cancelled Run's own Game
+ * refuses all input, yet MOVE mode must still be turned off (#238).
+ */
+export type CleanupGame = Pick<Game, "click" | "readSlots">;
+
 /** Builds Games for one transport; each adapter (live, replay) provides one. */
 export type GameAdapter = {
   create: (run: RunBinding) => Game;
@@ -26,6 +33,8 @@ export type GameAdapter = {
    * in); a recorded Run keeps it beside each look (#230).
    */
   resolveTarget?: (target: Target) => Target;
+  /** The Run's cleanup Game, which ignores its cancellation; none without it. */
+  cleanup?: (run: RunBinding) => CleanupGame;
 };
 
 /** A Run's Game together with the handle to cancel the Run. */
@@ -38,6 +47,8 @@ export type GameRun = RunBinding & {
   recording?: string;
   /** Resolves once the Recording on disk is up to date; at once if not recording. */
   saved: () => Promise<void>;
+  /** For the Run's exit cleanups; null when the adapter has none. */
+  cleanup: CleanupGame | null;
 };
 
 export type GameRunOptions = {
@@ -78,5 +89,6 @@ export const openGameRun = (
     },
     ...(recorder === undefined ? {} : { recording: recorder.folder }),
     saved: recorder?.saved ?? (async () => {}),
+    cleanup: adapter.cleanup?.({ runId, token }) ?? null,
   };
 };

@@ -8,6 +8,7 @@ import type {
   SlotRead,
   Target,
 } from "../../../game/game";
+import type { CleanupGame } from "../../../game/game-run";
 import type { CancellationToken } from "../../../utils/cancellation-token";
 import { UPGRADER_UI_MATCHER } from "../../_shared/upgrader/index";
 import { closeMenu } from "../../keys";
@@ -81,7 +82,8 @@ export const moveModeOf = (read: SlotRead): MoveMode => {
   return s >= 155 ? "off" : "on";
 };
 
-const readMove = async (game: Game): Promise<MoveMode> => {
+/** MOVE mode as the glove pixel shows it now. */
+export const readMove = async (game: CleanupGame): Promise<MoveMode> => {
   const read = await game.readSlots(GLOVE_REQUEST);
   return moveModeOf(read.slots[0]!);
 };
@@ -154,10 +156,14 @@ export const openStation = async (
   return false;
 };
 
-/** Turns MOVE mode off when the glove shows it on; false if it stays on. */
+/**
+ * Turns MOVE mode off when the glove shows it on; false if it stays on.
+ * Takes a cleanup Game too, so a cancelled Run can still turn it off.
+ */
 export const turnMoveOff = async (
-  game: Game,
-  log: StationLog
+  game: CleanupGame,
+  log: StationLog,
+  why = "the glove showed MOVE mode on"
 ): Promise<boolean> => {
   if ((await readMove(game)) !== "on") {
     return true;
@@ -167,7 +173,7 @@ export const turnMoveOff = async (
     log("error", "stop — MOVE mode stayed on after a click on the glove");
     return false;
   }
-  log("info", "MOVE off — the glove showed MOVE mode on");
+  log("info", `MOVE off — ${why}`);
   return true;
 };
 

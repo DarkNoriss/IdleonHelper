@@ -1,6 +1,20 @@
 import type { Game } from "../game/game";
+import type { CleanupGame } from "../game/game-run";
 import type { RunSave } from "../save/run-save";
 import type { CancellationToken } from "../utils/cancellation-token";
+
+/** Work that must happen however a Run ends, e.g. turning MOVE mode off. */
+export type ExitCleanup = (game: CleanupGame) => Promise<void>;
+
+/**
+ * Registers an exit cleanup; returns its removal. Cleanups still registered
+ * when the Run ends (done, cancelled or failed) run on a Game that ignores
+ * the Run's cancellation.
+ */
+export type OnExit = (cleanup: ExitCleanup) => () => void;
+
+/** An `onExit` that keeps nothing, for contexts built in tests. */
+export const noExit: OnExit = () => () => {};
 
 export type ScriptContext<TArgs extends unknown[] = []> = {
   token: CancellationToken;
@@ -13,6 +27,7 @@ export type ScriptContext<TArgs extends unknown[] = []> = {
    */
   save: RunSave;
   args: TArgs;
+  onExit: OnExit;
 };
 
 export type ScriptRecurringConfig<TArgs extends unknown[]> = {
@@ -65,5 +80,6 @@ export const defineScript = <TArgs extends unknown[] = [], TResult = void>(
       game: context.game,
       save: context.save,
       args: context.args as TArgs,
+      onExit: context.onExit,
     }),
 });
