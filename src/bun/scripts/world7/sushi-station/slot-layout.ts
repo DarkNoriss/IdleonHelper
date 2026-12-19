@@ -165,6 +165,14 @@ export const arrangeSlots = async (
     }
 
     const removeCleanup = run.onExit(async (cleanup) => {
+      // No input on Frozen Frames (#243): the session check comes first.
+      if (await cleanup.sessionLocked()) {
+        log(
+          "warn",
+          "MOVE left on — the Windows session is locked (Frozen Frames): no input sent; the next Run turns it off"
+        );
+        return;
+      }
       await turnMoveOff(cleanup, log, "the Run ended with MOVE on");
     });
     await game.click(GLOVE, SUSHI_CLICK_OPTIONS);

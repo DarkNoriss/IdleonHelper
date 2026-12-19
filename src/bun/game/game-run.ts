@@ -11,11 +11,12 @@ import { recordGame } from "./record-game";
 export type RunBinding = { runId: string; token: CancellationToken };
 
 /**
- * The few Game calls a Run's exit cleanup makes (one click, one check), on
- * a Game that ignores the Run's cancellation: a cancelled Run's own Game
- * refuses all input, yet MOVE mode must still be turned off (#238).
+ * The few Game calls a Run's exit cleanup makes (one click, one check, the
+ * session check), on a Game that ignores the Run's cancellation: a cancelled
+ * Run's own Game refuses all input, yet MOVE mode must still be turned off
+ * (#238), and never on Frozen Frames (#243).
  */
-export type CleanupGame = Pick<Game, "click" | "readSlots">;
+export type CleanupGame = Pick<Game, "click" | "readSlots" | "sessionLocked">;
 
 /** Builds Games for one transport; each adapter (live, replay) provides one. */
 export type GameAdapter = {

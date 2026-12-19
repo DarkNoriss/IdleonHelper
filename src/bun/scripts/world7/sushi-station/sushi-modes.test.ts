@@ -725,6 +725,42 @@ describe("Slot layout", () => {
     );
   });
 
+  test("a locked session when the Run ends: the cleanup sends no input (Frozen Frames) and leaves MOVE for the next Run", async () => {
+    const token = createCancellationToken();
+    const b0 = ["5 . # .", "."];
+    const { replay, lines, result, exit } = runKeeping(
+      withSave(
+        [
+          {
+            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            input: gloveClick,
+          },
+          { looks: [gloveLook("on")], input: drag(15, 2) },
+          // The engine's cleanup: the session is locked.
+          {
+            looks: [{ op: "sessionLocked", locked: true }, gloveLook("on")],
+          },
+        ],
+        mittens(b0)
+      ),
+      token
+    );
+    const sent = replay.game.drag;
+    replay.game.drag = async (...args) => {
+      await sent(...args);
+      token.cancel();
+    };
+
+    await expect(result).rejects.toBeInstanceOf(OperationCancelledError);
+    await exit();
+
+    expect(replay.input.map((i) => i.op)).toEqual(["click", "drag"]);
+    expect(lines.at(-1)).toEqual({
+      level: "warn",
+      msg: "sushi-park: MOVE left on — the Windows session is locked (Frozen Frames): no input sent; the next Run turns it off",
+    });
+  });
+
   test("MOVE off after an error: the same cleanup runs", async () => {
     const token = createCancellationToken();
     const { replay, result, exit } = runKeeping(cancelledMidMoves(), token);

@@ -484,7 +484,11 @@ export const createLiveConnection = (
       runId: `${run.runId}:cleanup`,
       token: createCancellationToken(),
     });
-    return { click: game.click, readSlots: game.readSlots };
+    return {
+      click: game.click,
+      readSlots: game.readSlots,
+      sessionLocked: game.sessionLocked,
+    };
   };
 
   const probe = (run: RunBinding, options?: ProbeOptions): Probe => {

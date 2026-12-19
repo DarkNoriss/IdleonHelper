@@ -428,6 +428,19 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
   let priorityRefused = false;
   let reader: BoardReader | null = null;
   let levels: readonly number[] = [];
+  /** Set when the Cycle ends on Frozen Frames: its exit cleanups send no input. */
+  let endedFrozen = false;
+  const onExit: OnExit = (cleanup) =>
+    (run.onExit ?? noExit)(async (game) => {
+      if (endedFrozen) {
+        log(
+          "warn",
+          "exit cleanup skipped — the Cycle ended on Frozen Frames: no input sent; the next Cycle sets the station right"
+        );
+        return;
+      }
+      await cleanup(game);
+    });
 
   const summarize = (
     result: CycleResult,
@@ -657,7 +670,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       model,
       settings,
       log,
-      run.onExit ?? noExit,
+      onExit,
       {
         cookTier,
         fuel,
@@ -1107,6 +1120,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       throw error;
     }
     if (error instanceof FrozenFrames) {
+      endedFrozen = true;
       const wait = frozenWait(frozen);
       return summarize(
         "frozen",
