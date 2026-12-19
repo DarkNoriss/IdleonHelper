@@ -711,6 +711,103 @@ describe("the next-run time", () => {
   });
 });
 
+describe("the Combo window", () => {
+  test("a re-plan after the Combo window ran out starts a new Combo: the two Merges' Combos are not added up into a false record", async () => {
+    // Combo Meter owned, Priority Push tier (no Record hold), no fuel to Cook.
+    // The first Merge reads +1, so the Board is planned again: 10 s later,
+    // past the 5.6 s Combo window. The 3 + 3 Merge (Combo 4) only paid while
+    // it was counted onto the first Merge's 6 for a record past 7; on its own
+    // it frees a Slot no fuel can fill, so the Board is parked.
+    const b0 = ["5 5 3 3 ."];
+    const bumped = ["7 . 3 3 ."];
+    const parked = ["7 3 3 . ."];
+    const token = createCancellationToken();
+    const replay = createReplayGame(
+      recording(
+        [
+          {
+            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            input: drag(1, 0),
+          },
+          {
+            looks: [
+              verifyLook(b0, [1, 0], VERIFY, bumped),
+              verifyLook(bumped, [0], 1250, bumped, true),
+            ],
+            input: drag(3, 1),
+          },
+          {
+            looks: [verifyLook(bumped, [3, 1], 1500, parked), gloveLook("off")],
+          },
+        ],
+        [
+          saveRead(
+            dir,
+            playing({
+              rows: b0,
+              fuel: 0,
+              cookTier: 4,
+              upgrades: { 43: 1, 6: 3, 39: 1 },
+              bestCombo: 7,
+            })
+          ),
+        ]
+      ),
+      { token }
+    );
+    let t = NOW;
+    let dragged = false;
+    const game = new Proxy(replay.game, {
+      get(target, prop) {
+        const value = Reflect.get(target, prop) as unknown;
+        if (typeof value !== "function") {
+          return value;
+        }
+        return async (...args: unknown[]) => {
+          if (prop === "readSlots" && dragged) {
+            dragged = false;
+            t += 10_000;
+          }
+          const result = await (value as (...a: unknown[]) => unknown).apply(
+            target,
+            args
+          );
+          if (prop === "drag") {
+            dragged = true;
+          }
+          return result;
+        };
+      },
+    });
+    const memory = createAutoMemory();
+    const lines: string[] = [];
+    const cycle = await runAutoCycle({
+      game,
+      save: bindSave(replay.save, token),
+      token,
+      settings: { ...noShop, priority: "push-tier" },
+      overlay: createUpgradeOverlay(),
+      memory,
+      log: (_, msg) => lines.push(msg),
+      now: () => t,
+    });
+
+    expect(replay.input).toEqual([drag(1, 0), drag(3, 1)]);
+    // The first Merge's Combo (6) on its own, never added up with a later
+    // Merge's: the record 7 stands and Auto remembers no record of its own.
+    expect(lines).toContain(
+      "sushi-auto: Burst ended — the Combo window ran out before the re-plan"
+    );
+    expect(cycle.summary).toMatchObject({
+      bestComboBefore: 7,
+      bestComboAfter: 7,
+      cycleCombo: 6,
+      merges: 1,
+    });
+    expect(memory.combo).toBeNull();
+  });
+});
+
 describe("the Record hold (#252)", () => {
   // Combo Meter owned (no Wind): the Board cooked full with Tier 4 plans a
   // Burst of Combo 11 or more, past the best Combo of 3.

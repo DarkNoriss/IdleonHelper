@@ -839,12 +839,24 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         }
         const board = onScreen(read.board);
         const context = contextOf(board);
-        const objective = objectiveOf(board, combo, forRecord);
-        const since =
+        if (
           lastMergeAt !== null &&
-          now() - lastMergeAt < DEFAULT_TIMING.comboWindowMs
-            ? now() - lastMergeAt
-            : undefined;
+          now() - lastMergeAt >= DEFAULT_TIMING.comboWindowMs
+        ) {
+          // The Combo window ran out before this plan: the Burst has ended,
+          // as when the planner says so.
+          log(
+            "info",
+            "Burst ended — the Combo window ran out before the re-plan"
+          );
+          if (forRecord) {
+            break;
+          }
+          endCombo();
+          lastMergeAt = null;
+        }
+        const objective = objectiveOf(board, combo, forRecord);
+        const since = lastMergeAt === null ? undefined : now() - lastMergeAt;
         let result = plan(board, context, objective, {
           ...DEFAULT_BUDGET,
           ...(since === undefined ? {} : { msSinceLastMerge: since }),
