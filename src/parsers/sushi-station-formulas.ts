@@ -364,16 +364,32 @@ export const SLOT_TO_UPG: readonly number[] = [
   40, 38, 34, 39,
 ] as const;
 
-// Maps sushi tier (0..53) to knowledge category index (0..10).
-// Source: the game's `Research[33]` save key (mirrored in the data tables as
-// research[33]). Earlier 32-entry snapshot was stale and incorrect.
+// Maps 0-based sushi Tier (0..58) to its Knowledge category (0..10).
+// Source: the game's `Research[33]` list (59 entries, game code, #245).
+// Tiers 60-64 (0-based 59..63) are missing from it; the game reads them as
+// category 0 (bucks).
 export const TIER_TO_KNOWLEDGE_CAT: readonly number[] = [
   0, 1, 2, 0, 2, 3, 1, 0, 2, 4, 3, 0, 1, 5, 2, 4, 3, 0, 6, 3, 2, 5, 1, 4, 0, 6,
   2, 7, 3, 5, 1, 6, 0, 4, 8, 2, 7, 5, 6, 3, 1, 8, 4, 9, 2, 7, 5, 8, 3, 10, 6, 9,
-  8, 10,
+  8, 10, 3, 5, 8, 7, 5,
 ] as const;
 
-// Base value per knowledge category (11 entries).
+// What each Knowledge category gives per level (`Research[34]`, game text).
+export const KNOWLEDGE_CAT_TEXT: readonly string[] = [
+  "+% more Bucks generated",
+  "+% bonus Knowledge XP",
+  "+% chance for +1 Tier for cooked sushi",
+  "x higher Fuel Capacity",
+  "+% faster Fuel generation",
+  "+% chance for free shaker usage",
+  "+% cheaper upgrades",
+  "x faster Fuel generation",
+  "+% bigger effects from Slots",
+  "+% bigger effects from Fireplaces",
+  "x higher chance to Perfecto all sushi",
+] as const;
+
+// Base value per Knowledge category (`Research[35]`, 11 entries).
 export const KNOWLEDGE_CAT_VALUE: readonly number[] = [
   20, 2, 0.1, 10, 3, 0.05, 1, 2, 0.2, 0.2, 100,
 ] as const;
@@ -391,11 +407,9 @@ export const CURRENCY_PER_TIER: readonly number[] = [
 ] as const;
 
 export const MAX_SLOTS = 120;
-// Highest sushi tier the game supports (toolbox uses 58 too -- mirrors the
-// length of `research[30]` minus 1). Tiers 54-58 exist past the end of
-// `TIER_TO_KNOWLEDGE_CAT`; the game treats them as category 0 (sushi-bucks),
-// so high-tier knowledge XP feeds the bucks-multi factor `knowledgeTotals[0]`.
-export const MAX_TIER = 58;
+// Tiers the game keeps Knowledge for: its `MaxTier` is 63 (0-based), and the
+// category totals loop `0..MaxTier` (game code, #245).
+export const KNOWLEDGE_TIERS = 64;
 
 // ---------------------------------------------------------------------------
 // Leaf helper functions (no dependencies on later-task functions)
@@ -491,8 +505,8 @@ export function computeUniqueSushi(sushiData: unknown): number {
 }
 
 // Returns the knowledge bonus for a specific tier (sushi.js:128-135).
-// Tiers past TIER_TO_KNOWLEDGE_CAT length (54..58) default to category 0
-// (sushi-bucks, value 20) -- mirrors toolbox's `Number(undefined) || 0` fallback.
+// Tiers past TIER_TO_KNOWLEDGE_CAT length (59..63) default to category 0
+// (sushi-bucks, value 20), as the game's `Number(undefined) || 0` does.
 export function knowledgeBonusSpecific(
   tier: number,
   sushiData: unknown
@@ -510,13 +524,11 @@ export function knowledgeBonusSpecific(
 }
 
 // Sums knowledge bonuses across all tiers into 11 category buckets (sushi.js:140-147).
-// Category 6 is the cost-discount input used by upgCost.
-// Tiers past TIER_TO_KNOWLEDGE_CAT length (54..58) default to category 0
-// (sushi-bucks) -- mirrors toolbox's `Number(undefined) || 0` fallback so high-
-// tier knowledge XP correctly feeds knowledgeTotals[0].
+// Category 6 is the cost-discount input used by upgCost. Tiers 60-64 fall to
+// category 0 (bucks), as in the game's `KnowledgeBonusTOT`.
 export function knowledgeBonusTotals(sushiData: unknown): number[] {
   const totals = Array.from({ length: 11 }, () => 0);
-  for (let tier = 0; tier <= MAX_TIER; tier++) {
+  for (let tier = 0; tier < KNOWLEDGE_TIERS; tier++) {
     const cat = TIER_TO_KNOWLEDGE_CAT[tier] ?? 0;
     totals[cat] = (totals[cat] ?? 0) + knowledgeBonusSpecific(tier, sushiData);
   }
@@ -816,4 +828,103 @@ export function fuelCapacity(
     capMulti4 *
     capMulti5
   );
+}
+
+// ---------------------------------------------------------------------------
+// Knowledge EXP (#245, game code)
+// ---------------------------------------------------------------------------
+
+/** Upgrade ids of the Knowledge upgrades (`Sushi[2]`). */
+export const SEARED_KNOWLEDGE = 13;
+export const SECOND_DEGREE_SEARING = 37;
+export const THIRD_DEGREE_SEARING = 38;
+export const LITHIUM_FIRELIGHTER = 26;
+
+/** Fire code of Lithium (pink) in `Sushi[3]`. */
+const LITHIUM_FIRE = 3;
+
+// EXP the next Knowledge level of a Tier at `level` costs (`KnowledgeXP_req`).
+// The same curve for every Tier.
+export function knowledgeXpReq(level: number): number {
+  return (3 + level + level ** 1.5) * 1.5 ** Math.max(0, level - 2);
+}
+
+// Levels a Tier gains when the BONUS tab is open: the game takes one level's
+// cost from the banked EXP per pass while it covers the next level.
+export function pendingKnowledgeLevels(exp: number, level: number): number {
+  let left = exp;
+  let lv = level;
+  while (left >= knowledgeXpReq(lv)) {
+    left -= knowledgeXpReq(lv);
+    lv++;
+  }
+  return lv - level;
+}
+
+// EXP multi of a position (`KnowledgeXP_multi`): 3rd Degree Searing, Lithium
+// (`FireplaceEffect(3)` = 100 x Fire effect base percent) and Knowledge EXP.
+function knowledgeExpMulti(
+  upgLevels: readonly number[],
+  knowledgeTotals: readonly number[],
+  lithiumColumn: boolean,
+  fireEffectBase: number
+): number {
+  return (
+    (1 + upgradeQTY(THIRD_DEGREE_SEARING, upgLevels) / 100) *
+    (1 + (lithiumColumn ? fireEffectBase : 0)) *
+    (1 + (knowledgeTotals?.[1] || 0) / 100)
+  );
+}
+
+// EXP one Creation (a Cook, a Merge target, a Wind or Salt lift) gives its
+// Tier: `(1 + Q37/10) * KnowledgeXP_multi`, nothing before Seared Knowledge.
+export function knowledgeExpPerCreation(
+  upgLevels: readonly number[],
+  knowledgeTotals: readonly number[],
+  lithiumColumn: boolean,
+  fireEffectBase: number
+): number {
+  if ((Number(upgLevels[SEARED_KNOWLEDGE]) || 0) < 1) {
+    return 0;
+  }
+  return (
+    (1 + upgradeQTY(SECOND_DEGREE_SEARING, upgLevels) / 10) *
+    knowledgeExpMulti(upgLevels, knowledgeTotals, lithiumColumn, fireEffectBase)
+  );
+}
+
+// EXP per 0-based Tier the daily reset gives from Plates: a Cold Plate gives
+// `0.2 * slotEffectBase * multi` to every Tier below its sushi, a Milktoast
+// Plate `1 * slotEffectBase * multi` to its own. No Seared Knowledge needed.
+export function dailyPlateExp(
+  sushiData: unknown,
+  upgLevels: readonly number[],
+  knowledgeTotals: readonly number[],
+  fireEffectBase: number
+): number[] {
+  const sd = sushiData as { 0?: unknown; 1?: unknown; 3?: unknown } | null;
+  const tiers = (sd?.[0] as unknown[] | undefined) ?? [];
+  const plates = (sd?.[1] as unknown[] | undefined) ?? [];
+  const fires = (sd?.[3] as unknown[] | undefined) ?? [];
+  const slotBase = slotEffectBase(knowledgeTotals);
+  const exp = Array.from({ length: KNOWLEDGE_TIERS }, () => 0);
+  for (let s = 0; s < MAX_SLOTS; s++) {
+    const tier = Number(tiers[s] ?? -1);
+    const plate = Number(plates[s] ?? -1);
+    if (!(tier >= 0) || (plate !== 2 && plate !== 3)) {
+      continue;
+    }
+    const lithium = Number(fires[s % 15] ?? -1) === LITHIUM_FIRE;
+    const each =
+      slotBase *
+      knowledgeExpMulti(upgLevels, knowledgeTotals, lithium, fireEffectBase);
+    if (plate === 3) {
+      exp[tier] = (exp[tier] ?? 0) + each;
+    } else {
+      for (let t = 0; t < Math.min(tier, KNOWLEDGE_TIERS); t++) {
+        exp[t] = (exp[t] ?? 0) + 0.2 * each;
+      }
+    }
+  }
+  return exp;
 }

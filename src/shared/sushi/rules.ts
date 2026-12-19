@@ -25,6 +25,21 @@ export type Lift = {
   readonly to: number;
 };
 
+/**
+ * A sushi of a new Tier put on a Slot (ADR 0013): it gives Knowledge EXP to
+ * `tier` (1-based), more in a Lithium column, so its position counts.
+ */
+export type Creation = {
+  readonly tier: number;
+  readonly position: number;
+};
+
+/** A Cook as read: one Creation of the Tier read on the Slot cooked into. */
+export const cookCreation = (position: number, tier: number): Creation => ({
+  tier,
+  position,
+});
+
 export type DragOutcome =
   | {
       readonly kind: "merge";
@@ -36,6 +51,8 @@ export type DragOutcome =
       readonly lifts: readonly Lift[];
       /** What this Merge adds to the running Combo. */
       readonly comboScore: number;
+      /** The target, then each Wind lift. */
+      readonly creations: readonly Creation[];
       readonly endsCombo: false;
     }
   | {
@@ -44,6 +61,7 @@ export type DragOutcome =
       readonly context: SushiContext;
       readonly lifts: readonly [];
       readonly comboScore: 0;
+      readonly creations: readonly [];
       readonly endsCombo: false;
     }
   | { readonly kind: "refused"; readonly reason: string };
@@ -80,6 +98,7 @@ export const drag = (
       context,
       lifts: [],
       comboScore: 0,
+      creations: [],
       endsCombo: false,
     };
   }
@@ -104,6 +123,10 @@ export const drag = (
     mergedTier,
     lifts,
     comboScore: mergedTier + lifts.reduce((sum, l) => sum + l.to, 0),
+    creations: [
+      { tier: mergedTier, position: to },
+      ...lifts.map((l) => ({ tier: l.to, position: l.position })),
+    ],
     endsCombo: false,
   };
 };
@@ -188,6 +211,8 @@ export type SaltPrediction = {
   readonly lifts: readonly SaltLift[];
   /** Expected score of Salt's own Combo: each lift's new Tier times its chance. */
   readonly expectedComboScore: number;
+  /** Each lift as a Creation with its chance. */
+  readonly creations: readonly (Creation & { readonly chance: number })[];
   /** Salt is one Combo of its own: it ends a running Combo. */
   readonly endsCombo: true;
 };
@@ -220,6 +245,11 @@ export const salt = (board: Board, uniqueSushi: number): SaltPrediction => {
     board: withSushi(board, certain),
     lifts,
     expectedComboScore: lifts.reduce((sum, l) => sum + l.chance * l.to, 0),
+    creations: lifts.map((l) => ({
+      tier: l.to,
+      position: l.position,
+      chance: l.chance,
+    })),
     endsCombo: true,
   };
 };

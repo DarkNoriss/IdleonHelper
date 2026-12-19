@@ -9,7 +9,7 @@
  * Wind chain before it.
  */
 import { type Board, type SushiContext, sushiAt } from "./board";
-import { drag, type Lift } from "./rules";
+import { type Creation, drag, type Lift } from "./rules";
 
 export type PlanStep = {
   readonly kind: "merge" | "move" | "swap";
@@ -19,6 +19,8 @@ export type PlanStep = {
   readonly lifts: readonly Lift[];
   /** What the step adds to the running Combo. */
   readonly comboScore: number;
+  /** The sushi of a new Tier the step puts on Slots (a Merge's target and lifts). */
+  readonly creations: readonly Creation[];
   /** The Board the rules say this step leaves. */
   readonly prediction: Board;
   /** The context after the step (highest Tier ever raised by a Merge). */
@@ -357,6 +359,7 @@ const expand = (
       to,
       lifts,
       comboScore: outcome.comboScore,
+      creations: outcome.creations,
       prediction: outcome.board,
       context: outcome.context,
       gapMs:
