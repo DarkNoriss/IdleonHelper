@@ -12,7 +12,10 @@ import type { SushiSettings } from "@/types/scripts";
 import type { RecordedInput, Recording } from "../../../game/recording";
 import { createReplayGame } from "../../../game/replay-game";
 import { bindSave } from "../../../save/run-save";
-import { createCancellationToken } from "../../../utils/cancellation-token";
+import {
+  createCancellationToken,
+  OperationCancelledError,
+} from "../../../utils/cancellation-token";
 import {
   COOK_BUTTON,
   COOK_TIER_SUSHI,
@@ -22,6 +25,7 @@ import {
   runAutoCycle,
 } from "./auto";
 import { scrollPoint } from "./shop";
+import { MAP_BUTTON, PAPER_STACK } from "./station";
 import {
   bannerLook,
   boardLook,
@@ -46,6 +50,7 @@ const dir = mkdtempSync(join(tmpdir(), "sushi-auto-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 const NOW = 5_000;
+const ESCAPE: RecordedInput = { op: "key", key: 27 };
 const MIN = 60_000;
 
 const run = async (rec: Recording, settings: SushiSettings = {}) => {
@@ -222,5 +227,178 @@ describe("a full Cycle", () => {
         /^sushi-auto: Cycle done in 0 s; Progress 16 -> 40; bucks 0 \(164\/h\), 0 upgrades bought; 3 Cooks, 1 Merge; no new Tier; no Combo Meter; no Unreadable Slot; next Cycle at \d\d:\d\d — 60 min at most$/
       ),
     ]);
+  });
+});
+
+describe("Cooks", () => {
+  test("a Cook that comes out +1: the read Tier is what the Burst plans with, so the bonus sushi pairs up and frees a Slot", async () => {
+    const b0 = ["5 . ."];
+    const bonus = ["5 5 ."];
+    const b2 = ["5 5 4"];
+    const b3 = ["6 . 4"];
+    const b4 = ["6 4 4"];
+    const { replay, lines } = await run(
+      recording(
+        [
+          {
+            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            input: click(COOK_BUTTON),
+          },
+          { looks: [cookLook(b0, 1, bonus)], input: click(COOK_BUTTON) },
+          { looks: [cookLook(bonus, 2, b2)], input: drag(1, 0) },
+          {
+            looks: [verifyLook(b2, [1, 0], VERIFY, b3)],
+            input: click(COOK_BUTTON),
+          },
+          { looks: [cookLook(b3, 1, b4), gloveLook("off")] },
+        ],
+        [saveRead(dir, playing({ rows: b0, fuel: 165, cookTier: 4 }))]
+      ),
+      noShop
+    );
+
+    expect(replay.input).toEqual([
+      click(COOK_BUTTON),
+      click(COOK_BUTTON),
+      drag(1, 0),
+      click(COOK_BUTTON),
+    ]);
+    expect(lines.map((l) => l.msg)).toContain(
+      "sushi-auto: cook — 2 Cooks of Tier 4, read: r0c1 T5, r0c2 T4 (1 came out higher: the Cook bonus, read, never predicted)"
+    );
+  });
+
+  test("a Cook the screen does not show: one warn line, no more Cooks this Cycle", async () => {
+    const b0 = ["5 . ."];
+    const { replay, lines } = await run(
+      recording(
+        [
+          {
+            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            input: click(COOK_BUTTON),
+          },
+          { looks: [cookLook(b0, 1, b0), gloveLook("off")] },
+        ],
+        [saveRead(dir, playing({ rows: b0, fuel: 165, cookTier: 4 }))]
+      ),
+      noShop
+    );
+
+    expect(replay.input).toEqual([click(COOK_BUTTON)]);
+    expect(lines.filter((l) => l.level === "warn").map((l) => l.msg)).toEqual([
+      "sushi-auto: cook — the Cook at r0c1 showed no sushi in 1500 ms: fuel below cost on screen, though the Save and generation counted 165 for a cost of 52; no more Cooks this Cycle",
+    ]);
+  });
+});
+
+describe("the next-run time", () => {
+  test("a Slot left empty and fuel short: the next Cycle when fuel reaches the Cook's cost", async () => {
+    // 60 fuel (+4 s at 50/h) less one Tier-4 Cook (52.28) leaves 7.77;
+    // 44.51 more at 50/h is 53.4 min, so 54 min.
+    const b0 = ["5 . ."];
+    const b1 = ["5 4 ."];
+    const { cycle, lines } = await run(
+      recording(
+        [
+          {
+            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            input: click(COOK_BUTTON),
+          },
+          { looks: [cookLook(b0, 1, b1), gloveLook("off")] },
+        ],
+        [saveRead(dir, playing({ rows: b0, fuel: 60, cookTier: 4 }))]
+      ),
+      noShop
+    );
+
+    expect(cycle.nextRunAt).toBe(NOW + 54 * MIN);
+    expect(lines.at(-2)!.msg).toBe(
+      "sushi-auto: sleep 54 min — the next useful action: fuel for the next Cook of Tier 4 in 53 min"
+    );
+  });
+
+  test("a Cycle that fails: one error line, the next Cycle in 5 min", async () => {
+    const { replay, cycle, lines } = await run(
+      recording(
+        [
+          {
+            looks: [
+              stationLook("closed"),
+              { op: "look", target: PAPER_STACK, sightings: [] },
+              { op: "waitFor", target: MAP_BUTTON, sightings: [] },
+            ],
+            input: ESCAPE,
+          },
+          {
+            looks: [
+              stationLook("closed"),
+              { op: "look", target: PAPER_STACK, sightings: [] },
+              { op: "waitFor", target: MAP_BUTTON, sightings: [] },
+            ],
+            input: ESCAPE,
+          },
+          {
+            looks: [
+              stationLook("closed"),
+              { op: "look", target: PAPER_STACK, sightings: [] },
+              { op: "waitFor", target: MAP_BUTTON, sightings: [] },
+            ],
+            input: ESCAPE,
+          },
+          { looks: [] },
+        ],
+        [saveRead(dir, playing({ rows: ["5 . ."] }))]
+      ),
+      noShop
+    );
+
+    expect(replay.input).toEqual([ESCAPE, ESCAPE, ESCAPE]);
+    expect(cycle.nextRunAt).toBe(NOW + 5 * MIN);
+    expect(cycle.summary.result).toBe("failed");
+    expect(lines.at(-1)).toEqual({
+      level: "error",
+      msg: expect.stringMatching(
+        /^sushi-auto: Cycle failed in 0 s; .*; next Cycle at \d\d:\d\d — the Cycle failed, so it is tried again in 5 min$/
+      ),
+    });
+  });
+
+  test("no Save: the Cycle fails before any input and comes back in 5 min", async () => {
+    const { replay, cycle, lines } = await run(recording([{ looks: [] }]));
+
+    expect(replay.input).toEqual([]);
+    expect(cycle.nextRunAt).toBe(NOW + 5 * MIN);
+    expect(lines[0]!.msg).toStartWith("sushi-auto: stop — no Save yet");
+  });
+
+  test("cancelled mid-Cycle: the cancel goes through, no next-run time", async () => {
+    const token = createCancellationToken();
+    const b0 = ["5 . ."];
+    const replay = createReplayGame(
+      recording(
+        [
+          {
+            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            input: click(COOK_BUTTON),
+          },
+          { looks: [cookLook(b0, 1, ["5 4 ."]), gloveLook("off")] },
+        ],
+        [saveRead(dir, playing({ rows: b0, fuel: 60, cookTier: 4 }))]
+      ),
+      { token }
+    );
+    const cycle = runAutoCycle({
+      game: replay.game,
+      save: bindSave(replay.save, token),
+      token,
+      settings: noShop,
+      overlay: createUpgradeOverlay(),
+      memory: createAutoMemory(),
+      log: () => {},
+      now: () => NOW,
+    });
+    token.cancel();
+
+    await expect(cycle).rejects.toBeInstanceOf(OperationCancelledError);
   });
 });

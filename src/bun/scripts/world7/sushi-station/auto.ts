@@ -536,7 +536,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         if (sushi === null) {
           log(
             "warn",
-            `cook — the Cook at ${cellName(at)} showed no sushi in ${COOK_WAIT_MS} ms: fuel below cost on screen (${amount(fuel)} of ${amount(cost)} by the Save and generation); no more Cooks this Cycle`
+            `cook — the Cook at ${cellName(at)} showed no sushi in ${COOK_WAIT_MS} ms: fuel below cost on screen, though the Save and generation counted ${amount(fuel)} for a cost of ${amount(cost)}; no more Cooks this Cycle`
           );
           fuel = 0;
           break;
