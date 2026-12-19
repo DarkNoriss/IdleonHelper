@@ -7,6 +7,10 @@ export type {
   OptimizerStep,
 } from "@/parsers/optimizer-core";
 
+/**
+ * The Sushi Station read from the Save by `parseSushiStation`.
+ * @see docs/game-data/sushi-station.md
+ */
 export type SushiStationData = {
   /** Length = SUSHI_UPG.length (typically ~45). Indexed by upgrade index. */
   upgradeLevels: number[];

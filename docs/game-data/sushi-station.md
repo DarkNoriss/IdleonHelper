@@ -1,0 +1,225 @@
+# Sushi Station (World 7)
+
+What the Save's `Sushi` key holds, the Research level that gates the shop, and the game's formulas. Read by `src/parsers/sushi-station.ts`, `src/shared/sushi/` and the Sushi Station Scripts. Format: [README](README.md).
+
+## Sources
+
+- **ITB**: IdleonToolbox at commit `3a8c7cab2b` (2026-12-18): [`parsers/world-7/sushiStation.ts`](https://github.com/Morta1/IdleonToolbox/blob/3a8c7cab2b/parsers/world-7/sushiStation.ts), its data [`shared-data.json`](https://github.com/Morta1/IdleonToolbox/blob/3a8c7cab2b/data/website-data/shared-data.json) (`sushiUpgrades`) and [`research.json`](https://github.com/Morta1/IdleonToolbox/blob/3a8c7cab2b/data/website-data/research.json) (rows 30-37), and its live test [`live-verified-sushi.test.js`](https://github.com/Morta1/IdleonToolbox/blob/3a8c7cab2b/__test__/parsers/live-verified-sushi.test.js). ITB transcribes the game's `customBlock_SushiStuff`; its live test ran on 2026-10-11 against game **2.3.562**.
+- **Wiki**: [idleon.wiki Sushi_Station](https://idleon.wiki/wiki/Sushi_Station), oldid 100942 (2026-10-04). Agrees with ITB on every Research level and effect text checked.
+- **Game code**: the installed Steam game's `resources/app.asar`, `distBuild/static/game/N.js`, read on 2026-12-19 (build of that day) for #222 and #223: the Shaker handlers, the `"i"` tier-up trigger, the mouse-up Merge handler, `_customBlock_SushiStuff`, `SushiUPG`, `Research[33..35]`.
+- **Live**: the #207, #208 and #209 sessions (2026-12-19) on the supervisor's account, and the game's local save read in #222 and #223.
+- **Coujak**: [fan Combo optimizer](https://github.com/Coujak/Idleon-Sushi-Combo-Optimizer) at `da9791dfec`, `src/board-geometry.mjs`. Not game-verified; used only where it adds a reading.
+- Research write-ups (branches `research/sushi-*`): #206 `sushi-station-save-and-formulas.md`, #208 `sushi-tier-label-reading.md`, #209 `sushi-station-screens-209/`, #222 `sushi-shakers-222/`, #223 `sushi-top-tier-223/`.
+
+`Checked` values: `2.3.562` = ITB's version above; `2026-12-19` = the game build of that day (code read or live).
+
+Tiers: the Save and every formula are **0-based** (`t = 0` is Tier 1, what Tier Vision shows as `1`). The game defines **64** Tiers (`MaxTier` = 63, so the Top Tier is Tier 64).
+
+## `Sushi`
+
+A JSON string holding an array of 8 arrays. Lengths seen: `[120, 120, 50, 15, 20, 100, 100, 100]`.
+
+| Key                | Type / unit                | Meaning                                                                                                                      | How we know                                                                                        | Confidence | Checked    |
+| ------------------ | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ---------- | ---------- |
+| `Sushi[0][i]`      | int, 120                   | Tier of the sushi at grid position `i` (row-major, `i = row*15 + col`, 8 rows x 15 columns), 0-based; `-1` empty             | ITB live test                                                                                      | verified   | 2.3.562    |
+| `Sushi[1][i]`      | int, 120                   | Plate at position `i`: `-1` locked position (no Slot owned), `0` regular, `1` Hot, `2` Cold, `3` Milktoast                   | ITB names and `SushiSlot0..3` art; `-1` and "any 100 of 120 positions" seen live with MOVE in #209 | verified   | 2026-12-19 |
+| `Sushi[2][id]`     | int, 50                    | Level of upgrade `id`, `0..45` (see [Upgrades](#upgrades))                                                                   | ITB live test (costs of all 46)                                                                    | verified   | 2.3.562    |
+| `Sushi[2][46..49]` | int                        | **unknown** (no upgrade has these ids)                                                                                       | -                                                                                                  | unknown    | -          |
+| `Sushi[3][col]`    | int, 15                    | Fire under column `col`: `-1` none, `0` Charcoal, `1` Barium, `2` Copper, `3` Lithium, `4` Potassium                         | ITB `FIREPLACE_NAMES`; Potassium = 4 in the spark count                                            | game code  | 2.3.562    |
+| `Sushi[4][0]`      | number, fuel               | Fuel. Can exceed the cap in the Save; the next draw clips it to the cap and (with Overtuned Fuel) moves the rest to `[4][1]` | ITB live test; #222 live                                                                           | verified   | 2026-12-19 |
+| `Sushi[4][1]`      | number, fuel               | Overtuned Fuel total                                                                                                         | ITB live test (its multi); #222 live (Shaker fuel landed here)                                     | verified   | 2026-12-19 |
+| `Sushi[4][2]`      | number                     | Sparks                                                                                                                       | ITB live test (its multi)                                                                          | verified   | 2.3.562    |
+| `Sushi[4][3]`      | number, sometimes a string | Bucks                                                                                                                        | ITB live test                                                                                      | verified   | 2.3.562    |
+| `Sushi[4][4]`      | int, 1-based Tier          | Cook tier: a Cook writes Tier index `Sushi[4][4] - 1` (the Tier the fuel bar shows)                                          | #222 / #223 code read of the Cook path                                                             | game code  | 2026-12-19 |
+| `Sushi[4][5]`      | int, uses                  | Salt Shaker uses left                                                                                                        | #222 code and live (11 to 10)                                                                      | verified   | 2026-12-19 |
+| `Sushi[4][6]`      | int, uses                  | Pepper Shaker uses left                                                                                                      | #222 code and live (12 to 11)                                                                      | verified   | 2026-12-19 |
+| `Sushi[4][7]`      | int, uses                  | Saffron Shaker uses left                                                                                                     | #222 code and live (free use, 13 stayed 13)                                                        | verified   | 2026-12-19 |
+| `Sushi[4][8]`      | number, Combo score        | Best Combo ever                                                                                                              | #222 live: a Salt moved it 449 to 692, the sum of the new Tiers                                    | verified   | 2026-12-19 |
+| `Sushi[4][9..19]`  | number                     | **unknown**                                                                                                                  | -                                                                                                  | unknown    | -          |
+| `Sushi[5][t]`      | int, per Tier              | Discovery of Tier `t`: `-1` never made, `0` discovered, `1` Perfecto                                                         | ITB; #222 code (Pepper sets it) and live                                                           | verified   | 2026-12-19 |
+| `Sushi[5][64..99]` | int                        | **unknown** (past the Top Tier)                                                                                              | -                                                                                                  | unknown    | -          |
+| `Sushi[6][t]`      | number, EXP                | Knowledge EXP banked for Tier `t`                                                                                            | ITB                                                                                                | game code  | 2.3.562    |
+| `Sushi[6][64..99]` | number                     | **unknown** (past the Top Tier)                                                                                              | -                                                                                                  | unknown    | -          |
+| `Sushi[7][t]`      | int, level                 | Knowledge level of Tier `t`                                                                                                  | ITB                                                                                                | game code  | 2.3.562    |
+| `Sushi[7][64..99]` | int                        | **unknown** (past the Top Tier)                                                                                              | -                                                                                                  | unknown    | -          |
+
+## Research level
+
+The shop's gate is the Research skill, not a `Sushi` index. Only index 20 of `Lv0_<char>` is mapped here. `<char>` is the character's index; the Sample Save has 11 characters, `Lv0_0` to `Lv0_10`, each an array of 25.
+
+| Key                             | Type / unit | Meaning                                    | How we know                                    | Confidence | Checked |
+| ------------------------------- | ----------- | ------------------------------------------ | ---------------------------------------------- | ---------- | ------- |
+| `Lv0_<char>[20]`                | int, level  | Research skill level of character `<char>` | ITB `parseMaps.ts` (skill index 20 = research) | game code  | 2.3.562 |
+| `Lv0_<char>[0..19]`, `[21..24]` | int         | Other skill levels: not mapped by this doc | -                                              | unknown    | -       |
+
+Whether the shop's gate uses the **active** character's Research level or the **max over all characters** is **unknown**. `src/parsers/sushi-station.ts` and ITB take the max; spec #227 plans for the active character. Settle it with a Save where another character's Research differs from the active one's (#209).
+
+## Derived from the Save
+
+- **Unique sushi** = the count of consecutive Tiers from `t = 0` with `Sushi[5][t] >= 0` (verified). Highest Tier ever (1-based) = Unique sushi.
+- **Owned Slots** = `min(120, 10 + L0 + L14 + L15 + L16)` (upgrade levels; verified), the same as the count of `Sushi[1][i] >= 0` (verified live in #209: 100 = 10 + 50 + 20 + 12 + 8). `Sushi[1]` also says **where** they are.
+- **Owned**: Combo Meter = `Sushi[2][39] >= 1`; Heat of the East Wind = `Sushi[2][29] >= 1`; Movement Mittens = `Sushi[2][42] >= 1`; Tier Vision = `Sushi[2][43] >= 1`; Barium Firelighter = `Sushi[2][27] >= 1`.
+- **Tier limit** of Heat of the East Wind = `max(0, uniqueSushi - 6)` (1-based display; ITB `getUpgradeDollar`; the chain starts only when the merged `t < uniqueSushi - 5`, #223 code).
+
+## Upgrades
+
+Each `sushiUpgrades[id]` row is `[name, maxLevel, costRate, perLevel, costMulti, description]`. The shop lists them in the order `research[32]`; **position** `p` in that order sets the base cost and the Research level, the id sets the effect.
+
+**Unlock** (game `CanWeBuyUpg`): position `p` needs Research level `UpgLvREQ(p)` and the upgrade at position `p-1` at level >= 1. Max level 9999 is effectively unbounded. A locked row shows only a "RESEARCH LV N REQUIRED" banner (#209).
+
+```
+UpgLvREQ(p) = floor(1 + min(2,p) + min(4,p) + 3p - max(0,p-4) - max(0,p-8) + floor(p/6) + floor(p/17))
+```
+
+**Cost** of the next level (game `UpgCost`, verified on all 46):
+
+```
+max(0.1, costMulti || 1)
+  * (5 + p + max(0, p-1)^2)
+  * (1.5 + max(0, p-3)/16) ^ max(0, p-4)
+  * 1.3 ^ max(0, p-20)
+  / (1 + Q(36)/100)                          Wholesale Pricing
+  * max(0.1, 1 - max(RoG(26), RoG(44))/100)  Sushi Service bonuses 26/44, once unique sushi > index
+  / (1 + Knowledge[6]/100)
+  / (1 + jellyBonus(18)/100)                 Menagerie
+  * costRate ^ level
+```
+
+`Q(id) = perLevel * level * doubler`, the upgrade's quantity; `doubler` is 2 when a Menagerie doubler sits on it (`Spelunk[52]`).
+
+| Pos | Id  | Name                   | Max | Rate | Per lv | Research lv | Base cost | Effect                                               |
+| --- | --- | ---------------------- | --- | ---- | ------ | ----------- | --------- | ---------------------------------------------------- |
+| 0   | 41  | Hourly Wage Meter      | inf | 1.08 | 1      | 1           | 5         | Bucks/hr display; +Q% bucks                          |
+| 1   | 8   | Fastburn Fuel I        | inf | 1.10 | 15     | 6           | 6         | +Q% fuel gen                                         |
+| 2   | 44  | Sushi Service Bonuses  | 1   | 1.10 | 1      | 11          | 8         | each new sushi type gives a rest-of-game bonus       |
+| 3   | 1   | Fuel Capacity I        | inf | 1.08 | 50     | 15          | 12        | +Q% fuel cap                                         |
+| 4   | 30  | Customer Surcharge I   | inf | 1.14 | 2      | 19          | 18        | +Q% bucks                                            |
+| 5   | 9   | Fastburn Fuel II       | inf | 1.12 | 100    | 21          | 42.3      | +Q% fuel gen, x(1+L/100)                             |
+| 6   | 0   | Sushi Slot             | 50  | 3.50 | 1      | 24          | 103       | +1 regular Slot                                      |
+| 7   | 6   | Superior Sushi Skillz  | 45  | 3.80 | 1      | 26          | 51.5      | pick the Cook tier, up to Tier Q+1                   |
+| 8   | 2   | Fuel Capacity II       | inf | 1.10 | 200    | 28          | 669       | +Q% fuel cap, x(1+L/100)                             |
+| 9   | 43  | Sushi Tier Vision      | inf | 1.20 | 2      | 29          | 1.81e3    | Tier number toggle; +Q% bucks                        |
+| 10  | 17  | Salt Shaker            | 1   | 1.10 | 1      | 30          | 1.02e4    | Salt button                                          |
+| 11  | 31  | Customer Surcharge II  | inf | 1.16 | 3      | 31          | 1.49e4    | +Q% bucks                                            |
+| 12  | 39  | Combo Meter            | 1   | 1.10 | 1      | 33          | 4.52e4    | Combo score; perma bucks multi from best Combo       |
+| 13  | 14  | Hot Slot               | 20  | 20.0 | 1      | 34          | 1.43e5    | +1 Hot Plate Slot                                    |
+| 14  | 42  | Movement Mittens       | 1   | 1.10 | 1      | 35          | 1.42e5    | MOVE button: drag Slots instead of sushi             |
+| 15  | 13  | Seared Knowledge       | 1   | 1.10 | 1      | 36          | 2.42e6    | +1 Knowledge EXP to a sushi type when one is created |
+| 16  | 23  | Charcoal Fireplace     | 15  | 40.0 | 1      | 37          | 5.75e6    | +1 Fire (Charcoal)                                   |
+| 17  | 35  | Quickpay Fee           | 120 | 2.00 | 1      | 39          | 2.13e7    | created sushi pays Q minutes of its bucks            |
+| 18  | 10  | Fastburn Fuel III      | inf | 1.14 | 750    | 41          | 8.15e7    | as II                                                |
+| 19  | 3   | Fuel Capacity III      | inf | 1.12 | 1500   | 42          | 3.24e8    | as II                                                |
+| 20  | 20  | Shake N' Bake          | 10  | 100  | 1      | 43          | 1.33e9    | a Shaker use gives 1 h of fuel (Q% chance of 10 h)   |
+| 21  | 32  | Customer Surcharge III | inf | 1.17 | 5      | 44          | 7.39e9    | +Q% bucks                                            |
+| 22  | 7   | Quality Freshness      | 25  | 6.50 | 1      | 45          | 4.23e10   | Q% chance a Cook makes Tier+1                        |
+| 23  | 18  | Pepper Shaker          | 1   | 1.10 | 1      | 46          | 7.51e11   | Pepper button                                        |
+| 24  | 16  | Milktoast Slot         | 12  | 70.0 | 1      | 48          | 1.53e12   | +1 Milktoast Plate Slot                              |
+| 25  | 27  | Barium Firelighter     | 1   | 1.10 | 1      | 49          | 1.93e13   | Fires can be green                                   |
+| 26  | 29  | Heat of the East Wind  | 1   | 1.10 | 1      | 50          | 6.25e13   | Wind chain, Tier limit above                         |
+| 27  | 11  | Fastburn Fuel IV       | inf | 1.16 | 5000   | 51          | 4.18e14   | as II                                                |
+| 28  | 36  | Wholesale Pricing      | inf | 1.15 | 1      | 52          | 2.88e15   | upgrades cost /(1+Q/100)                             |
+| 29  | 21  | Bottomless Shakers     | 20  | 12.0 | 1      | 53          | 2.04e16   | free Shaker use chance (see Shakers)                 |
+| 30  | 4   | Fuel Capacity IV       | inf | 1.13 | 10000  | 55          | 1.49e17   | as II                                                |
+| 31  | 37  | 2nd Degree Searing     | inf | 1.35 | 1      | 56          | 1.11e18   | created sushi give 1+Q/10 EXP                        |
+| 32  | 24  | Copper Firelighter     | 1   | 1.10 | 1      | 57          | 2.56e19   | Fires can be blue                                    |
+| 33  | 19  | Saffron Shaker         | 1   | 1.10 | 1      | 58          | 2.69e20   | Saffron button                                       |
+| 34  | 15  | Cold Slot              | 8   | 150  | 1      | 60          | 5.43e20   | +1 Cold Plate Slot                                   |
+| 35  | 12  | Fastburn Fuel V        | inf | 1.17 | 25000  | 61          | 4.50e21   | as II                                                |
+| 36  | 22  | Sasaphrax Saffron      | 23  | 11.0 | 1      | 63          | 3.82e22   | Saffron gives Q+1 hours                              |
+| 37  | 33  | Customer Surcharge IV  | inf | 1.19 | 10     | 64          | 3.32e23   | +Q% bucks                                            |
+| 38  | 28  | Overtuned Fuel         | 1   | 1.10 | 1      | 65          | 2.95e24   | fuel made at cap becomes Overtuned                   |
+| 39  | 26  | Lithium Firelighter    | 1   | 1.10 | 1      | 66          | 1.07e26   | Fires can be pink                                    |
+| 40  | 5   | Fuel Capacity V        | inf | 1.15 | 50000  | 67          | 2.50e26   | as II                                                |
+| 41  | 25  | Potassium Firelighter  | 1   | 1.10 | 1      | 68          | 1.19e28   | Fires can be purple                                  |
+| 42  | 40  | No Tax on Tips         | inf | 1.20 | 2      | 70          | 2.31e28   | bucks x(1+Q/100)                                     |
+| 43  | 38  | 3rd Degree Searing     | inf | 1.15 | 1      | 71          | 2.29e29   | +Q% Knowledge EXP                                    |
+| 44  | 34  | Customer Surcharge V   | inf | 1.20 | 20     | 72          | 2.32e30   | +Q% bucks                                            |
+| 45  | 45  | Rift Guy's Upgrade     | 0   | -    | -      | 73          | -         | not for sale                                         |
+
+Base cost = the cost at level 0 before discounts. "as II" = the same `+Q%`, `x(1+L/100)` pair; ids 2-5 and 9-12 carry that extra multiplier (`gameTables.sushiJoinedIds`). Buying one level is one click on the row's UPGRADE button, with no confirm; `Lv` changes in the next Frame (#209).
+
+## Cooking
+
+- **Max Cook tier** (game `MaxCookTier`, verified) = `round(Q(6))`, 0-based. Shown as Tier `level + 1`; without the upgrade the Cook tier is Tier 1.
+- **Fuel per Cook** (game `FuelCost`, not live-checked) of 0-based Cook tier `t` = `10 * 1.83^t - t^2`, except `t = 5` costs exactly **176**.
+- **Cook result** (#222 code): Tier index `Sushi[4][4] - 1`, plus `floor(BonusCookTierPCT/100 + random)`, then the `"i"` lift. So the result is Tier `Sushi[4][4]`, one more with chance `BonusCookTierPCT %`, and two more only above 100 %. Copper can add one on a blue column.
+- `BonusCookTierPCT` (game code, verified) = `Q(7) + Knowledge[2]` percent. #208 measured 25 of 47 Cooks one Tier up.
+- **Perfecto odds** for Tier `t` = `0.6 * 0.81^t / (1 + t/8) * (1 + Knowledge[10]/100)` (game code).
+
+## Merging and the Top Tier
+
+- Every tier-up (Merge result, Wind lift, Salt, Copper, Cook) goes through the `"i"` trigger: `Sushi[0][p] = min(63, Sushi[0][p] + 1)` (#223 code). No sushi passes Tier 64.
+- Mouse-up with MOVE off on a Slot: equal Tiers merge (the dragged sushi becomes `-1`, the target lifts), else the two swap (a Move onto an empty Slot). A **Tier 64 + Tier 64** drag is a Merge that loses one sushi and scores 64 Combo points (#223 code). Auto never makes it.
+
+## Fuel
+
+- **Generation per hour** (verified): `50 * (1 + bundle bon_v) * (1 + (Q8+Q9+Q10+Q11+Q12)/100) * (1 + Charcoal/100) * (1 + Knowledge[4]/100) * (1 + KS(27)/100) * (1 + KS(36)/100) * (1 + KS(45)/100) * prod over 9..12 of (1 + L/100)`.
+- **Charcoal** = sum over every occupied position above a Charcoal Fire of `(t + 1) * (1 + Knowledge[9]/100) * (1 + sparkMulti/100)`: +1 % fuel gen per 1-based Tier in the column.
+- **Cap** (verified): `(200 + Knowledge[3]) * (1 + bon_v) * (1 + 9 * eventShop(66)) * (1 + (Q1+...+Q5)/100) * prod over 2..5 of (1 + L/100)`.
+- **Overtuned**: with Overtuned Fuel owned, fuel generated at the cap goes to `Sushi[4][1]`; its bucks multi is `5*log2(x/1e6) + 10*log10(x/1e6)` percent when `x > 1e6` (verified).
+
+## Bucks
+
+- **Per sushi per hour** = `perTier(t) * Plate * Fire * CurrencyMulti` (verified as a board total).
+- `perTier(t)`: `t < 10` → `[1, 3, 8, 20, 50, 115, 250, 560, 1220, 2650][t]`; `t < 16` → `(2.46 - t/100)^t + 5t + t^2`; else `2.31^t`.
+- **CurrencyMulti** (verified): the product of arcade, ore muncher, event shop, **ComboMulti**, `1.1^uniqueSushi`, bundles, `(1 + (Q30..Q34 + 100*superbit67)/100)`, `(1 + Knowledge[0]/100)`, research grid 189, `(1 + Q40/100)`, minehead (max 1.25x), `(1 + (Q41 + Q43)/100)`, Overtuned, atom 14, button 2, artifact 39 (ITB `currencyMulti`). Those inputs come from other Save keys (`ArcadeUpg`, `Atoms`, `BundlesReceived`, `Gaming`, `OptLacc`, `Research`, `Sailing`, `WeeklyBoss`, the `companion` document), which this doc does not map; their JSDoc in `src/types/raw-json.ts` says what is read.
+- **ComboMulti** (#222 code) = `1 + min(10, best^0.3) + 90 * o/(20000 + o)` with `o = max(0, best - 1500)`, `best` = `Sushi[4][8]`. Tends to 101x.
+- **Quickpay Fee**: a created sushi pays `Q(35)` minutes of its own bucks at once (text). The game's `NewSushiInstaMoney` reads `Q(22)` (Sasaphrax) instead (#222 code; looks like a game-side slip, do not copy it blindly).
+
+## Plates
+
+`slotEffectBase = 1 + Knowledge[8]/100`.
+
+| `Sushi[1]` | Plate           | Colour (#209)     | Effect                                                                                             | Confidence |
+| ---------- | --------------- | ----------------- | -------------------------------------------------------------------------------------------------- | ---------- |
+| `-1`       | locked position | panel background  | none                                                                                               | verified   |
+| `0`        | regular         | dark green square | none                                                                                               | verified   |
+| `1`        | Hot             | dark red          | bucks x`(1 + 0.5 * slotEffectBase)` (1.5x at base)                                                 | verified   |
+| `2`        | Cold            | blue              | `+0.2 * slotEffectBase` Knowledge EXP/day to every sushi type of a lower Tier than the sushi on it | text       |
+| `3`        | Milktoast       | brown-gold        | `+1 * slotEffectBase` Knowledge EXP/day to the sushi type on it                                    | text       |
+
+## Fires
+
+`fireEffectBase = (1 + Knowledge[9]/100) * (1 + sparkMulti/100)`, `sparkMulti = 0.2*log2(sparks) + log10(sparks)` percent (verified).
+
+| `Sushi[3]` | Fire      | Colour | Effect                                                                                                            | Confidence |
+| ---------- | --------- | ------ | ----------------------------------------------------------------------------------------------------------------- | ---------- |
+| `-1`       | none      | -      | unlit column                                                                                                      | game code  |
+| `0`        | Charcoal  | orange | +1 % fuel gen per 1-based Tier in the column, x fireEffectBase                                                    | verified   |
+| `1`        | Barium    | green  | bucks x`(1 + 1.5 * fireEffectBase)` (2.5x at base)                                                                | verified   |
+| `2`        | Copper    | blue   | a chance that a lift in the column adds one more Tier; its size and whether fireEffectBase scales it: **unknown** | text       |
+| `3`        | Lithium   | pink   | Knowledge EXP x`(1 + 1 * fireEffectBase)` (2x at base)                                                            | text       |
+| `4`        | Potassium | purple | +1 Spark/sec                                                                                                      | text       |
+
+- Clicking a Fire cycles its type through the owned colours (seen live in #208: green, blue, pink, orange, green). Pink = Lithium is **inferred** from the colour names.
+- Which column a new Charcoal Fireplace lights: **unknown**.
+
+## Movement Mittens (MOVE)
+
+Live in #209: with MOVE on, an **empty** Slot can be dragged onto another empty Slot (the two swap) or onto a locked position (it moves there; the old position becomes locked). An occupied Slot does not move and the sushi never travels with its Slot. `Sushi[1]` records the new positions.
+
+## Shakers
+
+From #222 (code and live):
+
+- Uses in `Sushi[4][5..7]`. A click needs 1 use or more; the "once per day" text is **not** enforced. The daily reset adds `1 + Grid_Bonus(188, 1)` to each unlocked Shaker, uncapped. Buying a Shaker adds 4 uses.
+- **Free use** chance = `min(0.6, (Q(21) + Knowledge[5] + Grid_Bonus(188,0)) / 100)`.
+- **Shake N' Bake**: each use adds one hour of fuel gen (10 h with chance `Q(20)` %), not capped on the spot.
+- **Salt**: each occupied Slot lifts one Tier with `P = 0.5 ^ max(0, t - (min(uniqueSushi, 53) - 8))`; it is one Combo of its own (ends a running one), never starts a Wind chain, and updates `Sushi[4][8]`.
+- **Pepper**: one Perfecto roll per occupied piece whose Tier is not yet Perfecto (`PerfectOdds(t)`), sets `Sushi[5][t] = 1`.
+- **Saffron**: bucks `+= round(1 + Q(22)) * CurrencyPerHour` (current board, best Combo multi).
+
+## Knowledge
+
+- Per Tier `t`: category `research[33][t]` (missing → 0, so Tiers 61-64 count as bucks: inferred), value per level `research[35][category]`. `KS(t) = value * Sushi[7][t] * min(2, 1 + Sushi[5][t]) * (1 + t/30)` (game code). Perfecto doubles it.
+- `Knowledge[c]` = sum of `KS(t)` over the Tiers of category `c`. Categories (`research[34]`): 0 +% bucks, 1 +% Knowledge EXP, 2 +% Cook +1 Tier chance, 3 fuel cap (adds to the 200 base), 4 +% fuel gen, 5 +% free Shaker use, 6 +% cheaper upgrades, 7 x fuel gen, 8 +% Plate effects, 9 +% Fire effects, 10 x Perfecto chance.
+- EXP to the next level: `(3 + L + L^1.5) * 1.5^max(0, L-2)`. Banked EXP (`Sushi[6]`) turns into levels only while the Knowledge tab is open (ITB).
+- Sushi Service ("rest of game") bonuses: Tier index `i` gives `research[37][i]` once Unique sushi > `i` (verified); texts in `research[36]`. Bonuses 26 and 44 cut upgrade costs.
+
+## Still unknown
+
+1. `Sushi[2][46..49]`, `Sushi[4][9..19]` and the Tier arrays past index 63.
+2. Whether the Research gate uses the active character or the max over characters.
+3. Which column a new Charcoal Fireplace lights.
+4. Copper's chance size and whether Fire effects scale it.
+5. The Fuel-per-Cook formula against the screen.
