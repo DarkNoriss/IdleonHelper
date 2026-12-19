@@ -1,0 +1,268 @@
+import { describe, expect, it } from "bun:test";
+import { parseSushiStation } from "@/parsers/sushi-station";
+import sampleSave from "../../../docs/game-data/sample-save.json";
+import {
+  type Board,
+  boardFromSave,
+  defaultContext,
+  formatBoard,
+  parseBoard,
+} from "./board";
+import {
+  bottleneck,
+  charcoalSum,
+  FIRE,
+  fireClicks,
+  fireRule,
+  fuelGen,
+  greenColumns,
+  nextFire,
+  objectiveFor,
+  parkedLayout,
+  pickCookTier,
+  type StationModel,
+  stationModelFromSave,
+} from "./optimizer";
+import { plan } from "./planner";
+
+const sample = () => {
+  const station = parseSushiStation(sampleSave)!;
+  const sushi = JSON.parse(sampleSave.data.Sushi) as number[][];
+  const board = boardFromSave({
+    tiers: sushi[0]!,
+    plates: sushi[1]!,
+    fires: sushi[3]!,
+  });
+  return { model: stationModelFromSave(station), board, sushi };
+};
+
+/** A model with every effect at its base: Hot x1.5, green x2.5. */
+const base: StationModel = {
+  maxCookTier: 36,
+  fuelCap: 1e12,
+  fuelGenBase: 100,
+  slotEffectBase: 1,
+  fireEffectBase: 1,
+  firesOwned: [FIRE.charcoal, FIRE.barium, FIRE.copper, FIRE.lithium],
+};
+
+/** The Board's rows cut to the first `columns` positions. */
+const rowsOf = (board: Board, columns: number): string[] =>
+  formatBoard(board).map((row) => row.split(" ").slice(0, columns).join(" "));
+
+const fires = (spec: string): number[] =>
+  spec.split("").map((c) => ({ g: 1, o: 0, b: 2, p: 3, "-": -1 })[c]!);
+
+describe("pickCookTier", () => {
+  it("picks the highest Tier at or below the max Cook tier whose cost fits under the fuel cap", () => {
+    // Tier 35 costs 10*1.83^34 - 34^2 = 8.37e9; Tier 36 costs 1.53e10.
+    expect(pickCookTier({ maxCookTier: 36, fuelCap: 1.2e10 })).toBe(35);
+    expect(pickCookTier({ maxCookTier: 36, fuelCap: 2e10 })).toBe(36);
+    expect(pickCookTier({ maxCookTier: 20, fuelCap: 2e10 })).toBe(20);
+  });
+
+  it("is Tier 1 when even Tier 2 does not fit", () => {
+    // Tier 1 costs 10, Tier 2 costs 17.3.
+    expect(pickCookTier({ maxCookTier: 36, fuelCap: 12 })).toBe(1);
+  });
+
+  it("on the Sample Save: Superior Sushi Skillz 35 allows Tier 36, and its 1.53e10 cost fits the 3.68e10 cap", () => {
+    const { model, sushi } = sample();
+    expect(model.maxCookTier).toBe(36);
+    expect(model.fuelCap).toBeCloseTo(3.684e10, -8);
+    expect(pickCookTier(model)).toBe(36);
+    // The player's own Cook tier on the bar is 3.
+    expect(sushi[4]![4]).toBe(3);
+  });
+});
+
+describe("bottleneck", () => {
+  it("fuel below the Cook's cost: fuel, with the ETA at the generation rate", () => {
+    expect(
+      bottleneck({ fuel: 400, cost: 1000, gen: 300, cap: 5000, emptySlots: 4 })
+    ).toEqual({ kind: "fuel", etaHours: 2 });
+  });
+
+  it("fuel covers the Cook but no Slot is empty: Slots, with the hours until the cap", () => {
+    expect(
+      bottleneck({ fuel: 2000, cost: 1000, gen: 300, cap: 5000, emptySlots: 0 })
+    ).toEqual({ kind: "slots", urgencyHours: 10 });
+  });
+
+  it("an empty Slot and the fuel for it: nothing holds the next Cook", () => {
+    expect(
+      bottleneck({ fuel: 2000, cost: 1000, gen: 300, cap: 5000, emptySlots: 1 })
+    ).toEqual({ kind: "none" });
+  });
+
+  it("no empty Slot and too little fuel: fuel, since only time makes fuel", () => {
+    expect(
+      bottleneck({ fuel: 100, cost: 1000, gen: 300, cap: 5000, emptySlots: 0 })
+    ).toEqual({ kind: "fuel", etaHours: 3 });
+  });
+
+  it("generation counts the Charcoal of the read Board: +1 % per Tier above an orange Fire", () => {
+    const board = parseBoard(["10 20 30", "5 . 7"], fires("ogo------------"));
+    // Orange column 0 holds 10 + 5, column 2 holds 30 + 7: 52 %.
+    expect(charcoalSum(board, 1)).toBe(52);
+    expect(fuelGen(base, board)).toBeCloseTo(152, 9);
+    expect(fuelGen({ ...base, fireEffectBase: 1.5 }, board)).toBeCloseTo(
+      178,
+      9
+    );
+  });
+});
+
+describe("parkedLayout", () => {
+  it("pairs the highest sushi with the best Plate x Fire Slots, leftovers into orange columns, empty Slots outside them", () => {
+    const board = parseBoard(
+      ["3 9 . 7h 1", "5 . 2 8 ."],
+      fires("ogoo-----------")
+    );
+    // m: column 1 green (2.5), r0c3 Hot (1.5); orange columns 0, 2, 3 next.
+    const parked = parkedLayout(board, base).board;
+    expect(rowsOf(parked, 5)).toEqual(["5 9 3 7h .", "2 8 1 . ."]);
+  });
+
+  it("on the Sample Save: every Tier-60 sits on a Hot Plate in green columns 5 and 6 first", () => {
+    const { model, board } = sample();
+    const green = greenColumns(board, model);
+    expect(green.columns).toEqual([5, 6]);
+    expect(green.share).toBeGreaterThanOrEqual(0.99);
+    const parked = parkedLayout(
+      {
+        ...board,
+        fires: board.fires.map((_, c) => (c === 5 || c === 6 ? 1 : 0)),
+      },
+      model
+    ).board;
+    // Hot Plates in columns 5 and 6: r1 and r2.
+    for (const at of [20, 21, 35, 36]) {
+      const p = parked.positions[at]!;
+      expect(p.kind === "slot" && p.sushi).toBe(60);
+    }
+  });
+
+  it("leaves an Unreadable Slot where it is", () => {
+    const board = parseBoard(["3 ? 9"], fires("ggg------------"));
+    expect(rowsOf(parkedLayout(board, base).board, 3)).toEqual(["9 ? 3"]);
+  });
+});
+
+describe("fireRule", () => {
+  // Column 0 holds the top sushi on Hot Plates; the rest earn under 1 %.
+  const board: Board = parseBoard(
+    ["40h 3 2 1", "40h . . ."],
+    fires("gggg-----------")
+  );
+
+  it("green under the fewest columns holding 99 % of sushi bucks, orange elsewhere while fuel is the Bottleneck", () => {
+    const plan = fireRule(board, base, { kind: "fuel", etaHours: 1 });
+    expect(plan.green.columns).toEqual([0]);
+    expect(plan.fires.slice(0, 5)).toEqual([1, 0, 0, 0, -1]);
+  });
+
+  it("green everywhere when Slots are the Bottleneck", () => {
+    const plan = fireRule(board, base, { kind: "slots", urgencyHours: 1 });
+    expect(plan.fires.slice(0, 5)).toEqual([1, 1, 1, 1, -1]);
+  });
+
+  it("leaves the Fires alone without Barium Firelighter", () => {
+    const orange = { ...board, fires: fires("oooo-----------") };
+    const plan = fireRule(
+      orange,
+      { ...base, firesOwned: [FIRE.charcoal] },
+      { kind: "fuel", etaHours: 1 }
+    );
+    expect(plan.fires).toEqual(orange.fires);
+  });
+
+  it("takes the Fire for the other columns as a parameter", () => {
+    const plan = fireRule(
+      board,
+      base,
+      { kind: "slots", urgencyHours: 1 },
+      () => FIRE.lithium
+    );
+    expect(plan.fires.slice(0, 4)).toEqual([1, 3, 3, 3]);
+  });
+
+  it("a click cycles to the next owned type: green, blue, pink, orange, green", () => {
+    const owned = [0, 1, 2, 3];
+    expect(nextFire(1, owned)).toBe(2);
+    expect(nextFire(3, owned)).toBe(0);
+    expect(fireClicks(1, 0, owned)).toBe(3);
+    expect(fireClicks(0, 1, owned)).toBe(1);
+    expect(fireClicks(0, 1, [0, 1])).toBe(1);
+    expect(fireClicks(1, 0, [0, 1])).toBe(1);
+    expect(fireClicks(0, 3, [0, 1])).toBeNull();
+  });
+});
+
+describe("objectiveFor", () => {
+  const ctx = defaultContext(40, { wind: false, comboMeter: false });
+
+  it("Auto Merges in an orange column only when it buys something: a lone pair there stays", () => {
+    // Column 0 orange: merging the two 20s loses 19 % of fuel generation.
+    const board = parseBoard(["20 .", "20 ."], fires("og-------------"));
+    const result = plan(
+      board,
+      ctx,
+      objectiveFor("auto", {
+        board,
+        model: base,
+        cookTier: 10,
+        fuel: 0,
+      }),
+      { depth: 2, width: 8 }
+    );
+    expect(result.kind === "plan" && result.steps).toEqual([]);
+  });
+
+  it("Auto Merges the same pair in a green column, where it costs no fuel, when the fuel is there for a Cook in the freed Slot", () => {
+    const board = parseBoard(["20 5", "20 6"], fires("go-------------"));
+    const result = plan(
+      board,
+      ctx,
+      objectiveFor("auto", {
+        board,
+        model: base,
+        cookTier: 10,
+        // Tier 10 costs 10*1.83^9 - 81 = 2,152: one Cook.
+        fuel: 3000,
+      }),
+      { depth: 2, width: 8 }
+    );
+    expect(result.kind === "plan" && result.steps.map((s) => s.kind)).toEqual([
+      "merge",
+    ]);
+  });
+
+  it("Push tier ranks the highest Tier before Progress; Combo record the Combo score", () => {
+    const board = parseBoard(["20 .", "20 ."], fires("og-------------"));
+    const inputs = { board, model: base, cookTier: 10, fuel: 0 };
+    const push = plan(board, ctx, objectiveFor("push-tier", inputs), {
+      depth: 2,
+      width: 8,
+    });
+    expect(push.kind === "plan" && push.steps.length).toBe(1);
+    const combo = plan(board, ctx, objectiveFor("combo-record", inputs), {
+      depth: 2,
+      width: 8,
+    });
+    expect(combo.kind === "plan" && combo.comboScore).toBe(21);
+  });
+
+  it("extra terms join the Auto objective in Progress units", () => {
+    const board = parseBoard(["20 .", "20 ."], fires("og-------------"));
+    const result = plan(
+      board,
+      ctx,
+      objectiveFor("auto", { board, model: base, cookTier: 10, fuel: 0 }, [
+        (node) => node.merges * 1e9,
+      ]),
+      { depth: 2, width: 8 }
+    );
+    expect(result.kind === "plan" && result.steps.length).toBe(1);
+  });
+});
