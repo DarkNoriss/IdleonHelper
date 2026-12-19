@@ -1,0 +1,14 @@
+import { parseSushiStation } from "@/parsers/sushi-station";
+import sampleSave from "../../game-data/sample-save.json";
+import { boardFromSave, contextFromSave, formatBoard, highestOn } from "@/shared/sushi/board";
+import { stationModelFromSave, pickCookTier, fuelCost, fuelGen, emptySlots } from "@/shared/sushi/optimizer";
+import { upgradeQTY, SUSHI_UPGRADE, knowledgeBonusTotals } from "@/parsers/sushi-station-formulas";
+const station = parseSushiStation(sampleSave)!;
+const sushi = JSON.parse((sampleSave as any).data.Sushi) as number[][];
+const board = boardFromSave({ tiers: sushi[0]!, plates: sushi[1]!, fires: sushi[3]! });
+const ctx = contextFromSave({ upgrades: sushi[2]!, discovery: sushi[5]! }, board);
+const model = stationModelFromSave(station);
+const totals = knowledgeBonusTotals(station.rawSushiData);
+const bonus = upgradeQTY(SUSHI_UPGRADE.qualityFreshness, station.upgradeLevels) + (totals[2] ?? 0);
+console.log({ model, ctx, cookTier: pickCookTier(model), cost: fuelCost(pickCookTier(model)), fuelGenBoard: fuelGen(model, board), fuel: sushi[4]![0], bonus, owned: board.positions.filter(p=>p.kind==="slot").length, empty: emptySlots(board), highestOn: highestOn(board) });
+console.log(formatBoard(board).join("\n"));
