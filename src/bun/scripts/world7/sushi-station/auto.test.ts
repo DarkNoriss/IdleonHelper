@@ -107,9 +107,12 @@ describe("cookTierClicks", () => {
   });
 });
 
+/** A Save with only the stats `comboRecord` reads. */
+const recordSave = (record: number, receivedAt: number) =>
+  ({ stats: [0, 0, 0, 0, 1, 0, 0, 0, record], receivedAt }) as never;
+
 describe("comboRecord", () => {
-  const save = (record: number, receivedAt: number) =>
-    ({ stats: [0, 0, 0, 0, 1, 0, 0, 0, record], receivedAt }) as never;
+  const save = recordSave;
 
   test("Auto's own record wins over an older Save's, and is dropped once a Save shows it", () => {
     const memory = createAutoMemory();
