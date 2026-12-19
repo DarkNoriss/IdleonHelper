@@ -12,6 +12,27 @@ export type ScriptRecurringConfig<TArgs extends unknown[]> = {
   intervalFromArgs: (args: TArgs) => number;
 };
 
+/**
+ * What a Run returns to be run again: the Queue puts the same Queue item back
+ * at `nextRunAt` (epoch ms) and runs other items in between (ADR 0012). A Run
+ * that returns anything else runs once (or on its `recurring` interval).
+ */
+export type NextRun = { nextRunAt: number };
+
+/** Asks the Queue to run this Queue item again in `ms` milliseconds. */
+export const runAgainIn = (ms: number, now = Date.now()): NextRun => ({
+  nextRunAt: now + ms,
+});
+
+/** The next-run time a Run's result carries, if any. */
+export const nextRunAtOf = (result: unknown): number | undefined => {
+  if (typeof result !== "object" || result === null) {
+    return undefined;
+  }
+  const at = (result as Partial<NextRun>).nextRunAt;
+  return typeof at === "number" && Number.isFinite(at) ? at : undefined;
+};
+
 export type ScriptConfig<TArgs extends unknown[] = [], TResult = void> = {
   id: string;
   name: string;
