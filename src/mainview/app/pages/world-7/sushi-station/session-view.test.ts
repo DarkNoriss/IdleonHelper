@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { CycleSummary } from "@/shared/sushi/cycle-summary";
-import { sessionStatus } from "./session-view";
+import { milestones, sessionStatus, sessionTiles } from "./session-view";
 
 /** A local clock time on a fixed day, so the strip's times read the same anywhere. */
 const at = (h: number, m: number) => new Date(2026, 11, 19, h, m).getTime();
@@ -118,5 +118,98 @@ describe("the status strip of a live Auto session", () => {
     expect(status.text).toBe(
       "retry at 10:07 (in 5 min) — a failed Cycle tries again in 5 min"
     );
+  });
+});
+
+/** Three Cycles: a quiet one, one with a new Tier, a record and purchases, one with Knowledge. */
+const threeCycles = (): CycleSummary[] => [
+  cycle(),
+  cycle({
+    start: at(10, 30),
+    end: at(10, 33),
+    progressBefore: 1.2e6,
+    progressAfter: 1.5e6,
+    highestTier: 41,
+    newTiers: [41],
+    bestComboAfter: 900,
+    cycleCombo: 900,
+    upgradesBought: [
+      { id: 39, level: 1 },
+      { id: 0, level: 12 },
+    ],
+    nextCycleAt: at(11, 0),
+  }),
+  cycle({
+    start: at(11, 0),
+    end: at(11, 3),
+    progressBefore: 1.5e6,
+    progressAfter: 2e6,
+    highestTier: 41,
+    bestComboBefore: 900,
+    bestComboAfter: 900,
+    bucksPerHour: 3e8,
+    knowledgeLevels: [
+      { tier: 60, levels: 2 },
+      { tier: 61, levels: 1 },
+    ],
+    nextCycleAt: at(11, 30),
+  }),
+];
+
+describe("the session tiles", () => {
+  it("sum the session from its first Cycle's start to its last's end", () => {
+    const tiles = sessionTiles(threeCycles());
+    expect(tiles.runningMs).toBe(63 * 60_000);
+    expect(tiles.cycles).toBe(3);
+    expect(tiles.progressNow).toBe(2e6);
+    expect(tiles.progressGained).toBe(1e6);
+    // 1e6 over 63 minutes.
+    expect(tiles.progressPerHour).toBeCloseTo(952_381, 0);
+    expect(tiles.highestTier).toEqual({ start: 40, now: 41 });
+    expect(tiles.bucksPerHour).toEqual({ start: 2e8, now: 3e8 });
+    expect(tiles.knowledgeLevels).toBe(3);
+    expect(tiles.upgradesBought).toBe(2);
+  });
+
+  it("show the best Combo from start to now with its bucks multi", () => {
+    const { bestCombo } = sessionTiles(threeCycles());
+    expect(bestCombo.start).toBe(692);
+    expect(bestCombo.now).toBe(900);
+    // 1 + 692^0.3 and 1 + 900^0.3 (under 1,500 the multi is that alone).
+    expect(bestCombo.multiStart).toBeCloseTo(8.112, 2);
+    expect(bestCombo.multiNow).toBeCloseTo(8.696, 2);
+  });
+
+  it("take the highest Tier at the start from below the first Cycle's new Tiers", () => {
+    const tiles = sessionTiles([
+      cycle({ highestTier: 42, newTiers: [41, 42] }),
+    ]);
+    expect(tiles.highestTier).toEqual({ start: 40, now: 42 });
+  });
+});
+
+describe("the milestones", () => {
+  it("list new Tiers, Combo records, purchases and Knowledge levels, newest first", () => {
+    expect(milestones(threeCycles())).toEqual([
+      {
+        at: at(11, 3),
+        cycle: 3,
+        kind: "knowledge",
+        text: "Knowledge T60 +2, T61 +1",
+      },
+      { at: at(10, 33), cycle: 2, kind: "tier", text: "new Tier 41" },
+      {
+        at: at(10, 33),
+        cycle: 2,
+        kind: "combo",
+        text: "Combo record 692 -> 900",
+      },
+      {
+        at: at(10, 33),
+        cycle: 2,
+        kind: "purchase",
+        text: "bought Combo Meter Lv 1, Sushi Slot Lv 12",
+      },
+    ]);
   });
 });

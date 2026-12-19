@@ -3,6 +3,8 @@
 // and the chart's points. The components only lay these out.
 
 import type { CycleSummary } from "@/shared/sushi/cycle-summary";
+import { comboMulti } from "@/shared/sushi/rules";
+import { upgradeName } from "@/shared/sushi/upgrades";
 
 const MINUTE_MS = 60_000;
 
@@ -83,3 +85,142 @@ export const sessionStatus = ({
     text: `next Cycle at ${when} — ${last.nextCycleWhy}`,
   };
 };
+
+const HOUR_MS = 60 * MINUTE_MS;
+
+export type SessionTiles = {
+  readonly runningMs: number;
+  readonly cycles: number;
+  readonly progressNow: number;
+  readonly progressGained: number;
+  readonly progressPerHour: number;
+  readonly highestTier: { readonly start: number; readonly now: number };
+  readonly bestCombo: {
+    readonly start: number;
+    readonly now: number;
+    readonly multiStart: number;
+    readonly multiNow: number;
+  };
+  readonly knowledgeLevels: number;
+  readonly bucksPerHour: { readonly start: number; readonly now: number };
+  readonly upgradesBought: number;
+};
+
+/** The session panel's tiles, from the first Cycle's start to the last's end. */
+export const sessionTiles = (
+  summaries: readonly CycleSummary[]
+): SessionTiles => {
+  const first = summaries[0]!;
+  const last = summaries.at(-1)!;
+  const runningMs = last.end - first.start;
+  const progressGained = last.progressAfter - first.progressBefore;
+  const sum = (f: (s: CycleSummary) => number) =>
+    summaries.reduce((total, s) => total + f(s), 0);
+  return {
+    runningMs,
+    cycles: summaries.length,
+    progressNow: last.progressAfter,
+    progressGained,
+    progressPerHour: runningMs > 0 ? (progressGained * HOUR_MS) / runningMs : 0,
+    highestTier: {
+      // The first Cycle's new Tiers were never made before it.
+      start:
+        first.newTiers.length === 0
+          ? first.highestTier
+          : Math.min(...first.newTiers) - 1,
+      now: last.highestTier,
+    },
+    bestCombo: {
+      start: first.bestComboBefore,
+      now: last.bestComboAfter,
+      multiStart: comboMulti(first.bestComboBefore),
+      multiNow: comboMulti(last.bestComboAfter),
+    },
+    knowledgeLevels: sum((s) =>
+      s.knowledgeLevels.reduce((total, k) => total + k.levels, 0)
+    ),
+    bucksPerHour: { start: first.bucksPerHour, now: last.bucksPerHour },
+    upgradesBought: sum((s) => s.upgradesBought.length),
+  };
+};
+
+export type MilestoneKind = "tier" | "combo" | "purchase" | "knowledge";
+
+export type Milestone = {
+  /** The end of the Cycle that reached it. */
+  readonly at: number;
+  /** The Cycle's number in the session, from 1. */
+  readonly cycle: number;
+  readonly kind: MilestoneKind;
+  readonly text: string;
+};
+
+/** What one Cycle reached, in the order the panel lists a Cycle's milestones. */
+const cycleMilestones = (s: CycleSummary, cycle: number): Milestone[] => [
+  ...s.newTiers.map((tier) => ({
+    at: s.end,
+    cycle,
+    kind: "tier" as const,
+    text: `new Tier ${tier}`,
+  })),
+  ...(s.bestComboAfter > s.bestComboBefore
+    ? [
+        {
+          at: s.end,
+          cycle,
+          kind: "combo" as const,
+          text: `Combo record ${count(s.bestComboBefore)} -> ${count(s.bestComboAfter)}`,
+        },
+      ]
+    : []),
+  ...(s.upgradesBought.length === 0
+    ? []
+    : [
+        {
+          at: s.end,
+          cycle,
+          kind: "purchase" as const,
+          text: `bought ${s.upgradesBought.map((u) => `${upgradeName(u.id)} Lv ${u.level}`).join(", ")}`,
+        },
+      ]),
+  ...(s.knowledgeLevels.length === 0
+    ? []
+    : [
+        {
+          at: s.end,
+          cycle,
+          kind: "knowledge" as const,
+          text: `Knowledge ${s.knowledgeLevels.map((k) => `T${k.tier} +${k.levels}`).join(", ")}`,
+        },
+      ]),
+];
+
+/** The session's milestones, newest Cycle first. */
+export const milestones = (summaries: readonly CycleSummary[]): Milestone[] =>
+  summaries
+    .map((s, i) => cycleMilestones(s, i + 1))
+    .reverse()
+    .flat();
+
+export type ChartPoint = {
+  readonly cycle: number;
+  readonly at: number;
+  readonly progress: number;
+  /** The milestone kinds this Cycle reached (Knowledge has no marker). */
+  readonly marks: readonly Exclude<MilestoneKind, "knowledge">[];
+};
+
+/** One chart point per Cycle: its Progress at the end and its markers. */
+export const chartPoints = (summaries: readonly CycleSummary[]): ChartPoint[] =>
+  summaries.map((s, i) => ({
+    cycle: i + 1,
+    at: s.end,
+    progress: s.progressAfter,
+    marks: [
+      ...new Set(
+        cycleMilestones(s, i + 1)
+          .map((m) => m.kind)
+          .filter((k) => k !== "knowledge")
+      ),
+    ],
+  }));
