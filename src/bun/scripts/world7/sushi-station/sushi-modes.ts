@@ -29,6 +29,10 @@ import {
   stationModelFromSave,
 } from "@/shared/sushi/optimizer";
 import {
+  createUpgradeOverlay,
+  type UpgradeOverlay,
+} from "@/shared/sushi/overlay";
+import {
   DEFAULT_BUDGET,
   DEFAULT_TIMING,
   type Objective,
@@ -40,8 +44,12 @@ import {
 import type { Lift } from "@/shared/sushi/rules";
 import { hotColumnsOf, layoutFires } from "@/shared/sushi/slot-layout";
 import { planPark } from "@/shared/sushi/sort";
-import type { SushiMode, SushiSettings } from "@/types/scripts";
-import type { Game } from "../../../game/game";
+import type {
+  SushiMode,
+  SushiSettings,
+  SushiUpgradeBuy,
+} from "@/types/scripts";
+import type { Game, Target } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
 import type { SaveSnapshot } from "../../../save/save-holder";
 import type { CancellationToken } from "../../../utils/cancellation-token";
@@ -55,6 +63,7 @@ import {
   sushiSaveOf,
 } from "./board-reader";
 import { fireName, readFires, setFires } from "./fires";
+import { shopVisit } from "./shop";
 import { arrangeSlots } from "./slot-layout";
 import {
   openStation,
@@ -64,8 +73,19 @@ import {
 } from "./station";
 import { SUSHI_DRAG_OPTIONS } from "./sushi-station-constants";
 
-export type { SushiMode, SushiSettings };
-export const SUSHI_MODES: readonly SushiMode[] = ["merge", "wind", "park"];
+export type { SushiMode, SushiSettings, SushiUpgradeBuy };
+export const SUSHI_MODES: readonly SushiMode[] = [
+  "merge",
+  "wind",
+  "park",
+  "upgrade",
+];
+
+/**
+ * Auto's confirmed purchases laid over the Save, kept across Runs (an Auto
+ * Cycle is one Run) until a Save shows them or the Save wins.
+ */
+export const upgradeOverlay: UpgradeOverlay = createUpgradeOverlay();
 
 /** Time past a step's expected duration that its first verify read waits. */
 export const VERIFY_MARGIN_MS = 1500;
@@ -129,6 +149,12 @@ export type ModeRun = {
   settings?: SushiSettings;
   /** Registers work for however the Run ends (MOVE off after Slot moves). */
   onExit?: OnExit;
+  /** The `upgrade` mode's one-shot buy list. */
+  buys?: readonly SushiUpgradeBuy[];
+  /** Defaults to the app's `upgradeOverlay`. */
+  overlay?: UpgradeOverlay;
+  /** Doubler mode's Target; null (default) when it has no template. */
+  doubler?: Target | null;
 };
 
 export const cellName = (at: number): string =>
@@ -374,7 +400,9 @@ export const runSushiMode = async (run: ModeRun): Promise<void> => {
   if (mode !== "park" && save === null) {
     log(
       "error",
-      `stop — no Save yet: ${mode} needs it for Heat of the East Wind and the highest Tier ever`
+      mode === "upgrade"
+        ? "stop — no Save yet: upgrade needs it for levels, prices and the Research gate"
+        : `stop — no Save yet: ${mode} needs it for Heat of the East Wind and the highest Tier ever`
     );
     return;
   }
@@ -393,6 +421,11 @@ export const runSushiMode = async (run: ModeRun): Promise<void> => {
     return;
   }
   if (!(await turnTierVisionOn(game, log))) {
+    return;
+  }
+
+  if (mode === "upgrade") {
+    await runUpgrade(run, snapshot!, log, now);
     return;
   }
 
@@ -552,5 +585,40 @@ export const runSushiMode = async (run: ModeRun): Promise<void> => {
             .join(" ")}`
         : ""
     }`
+  );
+};
+
+/** The `upgrade` mode: buys the Run args' list once, each purchase confirmed on screen. */
+const runUpgrade = async (
+  run: ModeRun,
+  snapshot: SaveSnapshot,
+  log: ModeLog,
+  now: () => number
+): Promise<void> => {
+  const station = parseSushiStation(snapshot.save);
+  const buys = run.buys ?? [];
+  if (station === null) {
+    log("error", "stop — the Save holds no Sushi Station");
+    return;
+  }
+  if (buys.length === 0) {
+    log("info", "done — the buy list is empty");
+    return;
+  }
+  const result = await shopVisit({
+    game: run.game,
+    token: run.token,
+    log,
+    now,
+    station,
+    receivedAt: snapshot.receivedAt,
+    overlay: run.overlay ?? upgradeOverlay,
+    reserveHours: run.settings?.reserveHours ?? 0,
+    list: buys,
+    doubler: run.doubler ?? null,
+  });
+  log(
+    result.refused > 0 ? "warn" : "info",
+    `done — ${plural(result.purchases, "purchase")} of ${plural(buys.length, "listed level")}${result.refused > 0 ? `, ${plural(result.refused, "row")} took no click` : ""}`
   );
 };

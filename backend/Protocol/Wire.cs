@@ -100,9 +100,16 @@ public record SlotRegionDto(int Width, int Height, int BrightV);
 
 /// <summary>
 /// Poll Frames until a watched position (an index into Positions) reads
-/// differently from Previous, or TimeoutMs passes.
+/// differently from Previous, or TimeoutMs passes. Compare "label" (the
+/// default): its number, or whether its region has bright pixels; "pixels":
+/// which pixels of its region are bright (Mask), for text that is no label.
 /// </summary>
-public record ReadSlotsUntilDto(List<SlotReadDto> Previous, List<int> Watch, int TimeoutMs, int IntervalMs);
+public record ReadSlotsUntilDto(
+  List<SlotReadDto> Previous,
+  List<int> Watch,
+  int TimeoutMs,
+  int IntervalMs,
+  string? Compare = null);
 
 /// <summary>
 /// Reads a number label, a sample colour and a bright-pixel count at each
@@ -144,9 +151,10 @@ public record SnapshotResult(string Path);
 /// One position's read: the number on its label (null when none was accepted);
 /// the right-most glyph place's best and next-best distances and the best
 /// glyph's value there (even when rejected); the HSV at the sample point; and
-/// the bright pixels in its region.
+/// the bright pixels in its region: their count, and Mask, a hash of which
+/// pixels they are (0 when none).
 /// </summary>
-public record SlotReadDto(int? Value, int Best, int NextBest, int Nearest, HsvDto Hsv, int Bright);
+public record SlotReadDto(int? Value, int Best, int NextBest, int Nearest, HsvDto Hsv, int Bright, int Mask = 0);
 
 /// <summary>Every position's read, in order; TimedOut when an until passed its timeout unchanged.</summary>
 public record ReadSlotsResult(List<SlotReadDto> Slots, bool TimedOut);

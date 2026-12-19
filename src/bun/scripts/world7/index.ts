@@ -1,3 +1,3 @@
-import { sushiStation, sushiStationUpgrader } from "./sushi-station";
+import { sushiStation } from "./sushi-station";
 
-export const world7Scripts = [sushiStation, sushiStationUpgrader];
+export const world7Scripts = [sushiStation];

@@ -163,7 +163,8 @@ internal static class GameOps
   /// Reads every position on one Frame (ADR 0008). With until, polls Frames
   /// like waitFor and answers the first read where a watched position differs
   /// from the previous read (its number, or whether its region has bright
-  /// pixels), or the last read with timedOut. A Frame file never changes, so
+  /// pixels; with compare "pixels", which pixels are bright), or the last read
+  /// with timedOut. A Frame file never changes, so
   /// it is read once.
   /// </summary>
   private static async Task<ReadSlotsResult> ReadSlots(ReadSlotsArgs a, CancellationToken ct)
@@ -177,6 +178,8 @@ internal static class GameOps
           $"until.previous has {until.Previous.Count} reads for {a.Positions.Count} positions");
       if (until.Watch.Any(i => i < 0 || i >= a.Positions.Count))
         throw new ProtocolException(ErrorCodes.BadRequest, "until.watch names a position that is not requested");
+      if (until.Compare is not (null or "label" or "pixels"))
+        throw new ProtocolException(ErrorCodes.BadRequest, $"until.compare must be label or pixels: {until.Compare}");
     }
 
     var stopwatch = Stopwatch.StartNew();
@@ -185,7 +188,8 @@ internal static class GameOps
       ct.ThrowIfCancellationRequested();
       using var frame = await SourceFrame(a.Frame, ct);
       var slots = reader.Read(frame, a.Positions);
-      var changed = until == null || until.Watch.Any(i => Differs(until.Previous[i], slots[i]));
+      var changed = until == null ||
+                    until.Watch.Any(i => Differs(until.Previous[i], slots[i], until.Compare == "pixels"));
       var last = until == null || a.Frame != null ||
                  stopwatch.ElapsedMilliseconds + until.IntervalMs >= until.TimeoutMs;
       if (changed || last)
@@ -197,8 +201,10 @@ internal static class GameOps
     }
   }
 
-  private static bool Differs(SlotReadDto before, SlotReadDto now) =>
-    before.Value != now.Value || (before.Bright > 0) != (now.Bright > 0);
+  private static bool Differs(SlotReadDto before, SlotReadDto now, bool pixels) =>
+    pixels
+      ? before.Mask != now.Mask
+      : before.Value != now.Value || (before.Bright > 0) != (now.Bright > 0);
 
   private static async Task<SnapshotResult> Snapshot(SnapshotArgs a, CancellationToken ct)
   {

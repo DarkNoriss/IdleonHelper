@@ -91,7 +91,10 @@ export type Ops = {
   };
   readSlots: {
     args: Omit<ReadSlotsRequest, "until"> & {
-      until?: Required<NonNullable<ReadSlotsRequest["until"]>>;
+      until?: Required<
+        Omit<NonNullable<ReadSlotsRequest["until"]>, "compare">
+      > &
+        Pick<NonNullable<ReadSlotsRequest["until"]>, "compare">;
     } & SaveFrame &
       FrameFile;
     result: SlotsRead;

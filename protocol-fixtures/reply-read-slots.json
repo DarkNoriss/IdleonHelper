@@ -9,7 +9,8 @@
         "nextBest": 12,
         "nearest": 1,
         "hsv": { "h": 108, "s": 233, "v": 104 },
-        "bright": 480
+        "bright": 480,
+        "mask": -1708493931
       },
       {
         "value": null,
@@ -17,7 +18,8 @@
         "nextBest": 31,
         "nearest": 1,
         "hsv": { "h": 64, "s": 84, "v": 70 },
-        "bright": 0
+        "bright": 0,
+        "mask": 0
       }
     ],
     "timedOut": false

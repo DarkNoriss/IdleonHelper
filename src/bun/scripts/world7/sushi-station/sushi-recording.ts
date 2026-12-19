@@ -5,7 +5,13 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { COLUMNS, parseBoard } from "@/shared/sushi/board";
-import type { Hsv, Point, SlotRead, SlotsRead } from "../../../game/game";
+import type {
+  Hsv,
+  Point,
+  SlotRead,
+  SlotsRead,
+  Target,
+} from "../../../game/game";
 import type {
   RecordedLook,
   RecordedSave,
@@ -14,6 +20,7 @@ import type {
 } from "../../../game/recording";
 import { boardRequest, slotPositions } from "./board-reader";
 import { firePoint, fireRequest } from "./fires";
+import { lvRequest, PURCHASE_CONFIRM_MS, RESEARCH_BANNER, rowY } from "./shop";
 import {
   GLOVE_REQUEST,
   type MoveMode,
@@ -78,16 +85,75 @@ export const slotsOf = (
 
 const sighting = (point: Point) => ({ point, score: 0.95 });
 
-/** The station's tabs: open on the SUSHI tab, open on another tab, or not open. */
+/** Where the inactive SUSHI and UPGRADE tab labels sit (#209). */
+export const SUSHI_TAB_POINT: Point = { x: 787, y: 70 };
+export const UPGRADE_TAB_POINT: Point = { x: 857, y: 70 };
+
+/**
+ * The station's tabs: open on the SUSHI tab, on the UPGRADE tab, on another
+ * tab (BONUS: both labels inactive), or not open.
+ */
 export const stationLook = (
-  state: "sushi-tab" | "other-tab" | "closed"
+  state: "sushi-tab" | "upgrade-tab" | "other-tab" | "closed"
 ): RecordedLook => ({
   op: "look",
   targets: STATION_TABS,
   sightings: {
-    sushiTab: state === "other-tab" ? [sighting({ x: 787, y: 70 })] : [],
-    upgradeTab: state === "closed" ? [] : [sighting({ x: 857, y: 70 })],
+    sushiTab:
+      state === "other-tab" || state === "upgrade-tab"
+        ? [sighting(SUSHI_TAB_POINT)]
+        : [],
+    upgradeTab:
+      state === "closed" || state === "upgrade-tab"
+        ? []
+        : [sighting(UPGRADE_TAB_POINT)],
   },
+});
+
+/** The RESEARCH banners on the shop's visible rows (0-5). */
+export const bannerLook = (rows: readonly number[]): RecordedLook => ({
+  op: "look",
+  target: RESEARCH_BANNER,
+  sightings: rows.map((r) => sighting({ x: 372, y: rowY(r) + 11 })),
+});
+
+/** Doubler mode's toggle, on or off. */
+export const doublerLook = (target: Target, on: boolean): RecordedLook => ({
+  op: "look",
+  target,
+  sightings: on ? [sighting(DOUBLER_POINT)] : [],
+});
+export const DOUBLER_POINT: Point = { x: 700, y: 40 };
+
+const lvRead = (mask: number, timedOut = false): SlotsRead => ({
+  slots: [{ ...slotRead(null), bright: mask === 0 ? 0 : 120, mask }],
+  timedOut,
+});
+
+/** A shop row's `Lv` text read once: `mask` stands for the text shown. */
+export const lvLook = (row: number, mask: number): RecordedLook => ({
+  op: "readSlots",
+  request: lvRequest(row),
+  result: lvRead(mask),
+});
+
+/** The confirm read after a click on UPGRADE: `after` is the mask at the end, timed out when unchanged. */
+export const lvConfirmLook = (
+  row: number,
+  before: number,
+  after: number
+): RecordedLook => ({
+  op: "readSlots",
+  request: {
+    ...lvRequest(row),
+    until: {
+      previous: lvRead(before).slots,
+      watch: [0],
+      timeoutMs: PURCHASE_CONFIRM_MS,
+      compare: "pixels",
+    },
+  },
+  result: lvRead(after, after === before),
 });
 
 export const gloveLook = (move: MoveMode): RecordedLook => ({
@@ -209,6 +275,10 @@ export type SaveSpec = {
   fuel?: number;
   /** `Sushi[3]`; all green when unset. */
   fires?: readonly number[];
+  /** `Sushi[4][3]`. */
+  bucks?: number;
+  /** One character's Research level (`Lv0_0[20]`); none when unset. */
+  research?: number;
   receivedAt?: number;
 };
 
@@ -226,7 +296,7 @@ export const saveRead = (dir: string, spec: SaveSpec): RecordedSave => {
     board.positions.map((p) => (p.kind === "slot" ? p.plate : -1)),
     upgrades,
     Array.from({ length: COLUMNS }, (_, c) => spec.fires?.[c] ?? 1),
-    [spec.fuel ?? 0, 0, 0, 0, spec.cookTier ?? 1, 0, 0, 0, 0],
+    [spec.fuel ?? 0, 0, 0, spec.bucks ?? 0, spec.cookTier ?? 1, 0, 0, 0, 0],
     Array.from({ length: 100 }, (_, t) =>
       t < (spec.highestTierEver ?? 1) ? 0 : -1
     ),
@@ -234,7 +304,20 @@ export const saveRead = (dir: string, spec: SaveSpec): RecordedSave => {
   const file = join(dir, `save-${Math.random().toString(36).slice(2)}.json`);
   writeFileSync(
     file,
-    JSON.stringify({ data: { Sushi: JSON.stringify(sushi) } })
+    JSON.stringify({
+      data: {
+        Sushi: JSON.stringify(sushi),
+        ...(spec.research === undefined
+          ? {}
+          : {
+              Lv0_0: JSON.stringify(
+                Array.from({ length: 25 }, (_, i) =>
+                  i === 20 ? spec.research : 0
+                )
+              ),
+            }),
+      },
+    })
   );
   return {
     op: "latest",
