@@ -1,16 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import type { Classification, Rect } from "../../../game/game";
+import type { SlotRead } from "../../../game/game";
 import { createFakeGame } from "../../_shared/testing/fake-game";
-import {
-  GRID_SLOT,
-  GRID_SLOT_RED,
-  GRID_SLOT_YELLOW,
-  SUSHI_HSV_LOWER,
-  SUSHI_HSV_UPPER,
-  SUSHI_TEMPLATES,
-  SUSHI_TIERS_OFF,
-  SUSHI_TIERS_ON,
-} from "./sushi-station-constants";
+import { boardRequest } from "./board-reader";
+import { SUSHI_TIERS_OFF, SUSHI_TIERS_ON } from "./sushi-station-constants";
 import {
   calibrateAvailableCells,
   ensureTiersVisible,
@@ -71,92 +63,59 @@ describe("ensureTiersVisible", () => {
   });
 });
 
-const REGIONS: Rect[] = [
-  { x: 0, y: 0, width: 41, height: 41 },
-  { x: 47, y: 0, width: 41, height: 41 },
-];
-
-const read = (match: string | null): Classification => ({
-  image: match,
-  score: 1,
-  nonZeroPixels: match === null ? 0 : 500,
+/** A read: a Tier label, an empty owned Slot, or the panel of a locked position. */
+const slot = (kind: "tier" | "empty" | "locked", value?: number): SlotRead => ({
+  value: kind === "tier" ? value! : null,
+  best: 0,
+  nextBest: 9,
+  nearest: (value ?? 0) % 10,
+  hsv: kind === "locked" ? { h: 64, s: 84, v: 70 } : { h: 65, s: 99, v: 49 },
+  bright: kind === "tier" ? 500 : 0,
 });
 
 describe("readSushiCells", () => {
-  test("classifies each region against the tier templates through the sushi colour filter", async () => {
-    const fake = createFakeGame();
+  test("reads the whole Board from its Tier labels in one readSlots", async () => {
+    const fake = createFakeGame(undefined, (request) => ({
+      slots: request.positions.map((_, i) =>
+        i === 0 ? slot("tier", 12) : i === 1 ? slot("empty") : slot("locked")
+      ),
+      timedOut: false,
+    }));
 
-    const cells = await readSushiCells(fake.game, REGIONS);
+    const cells = await readSushiCells(fake.game);
 
-    expect(cells).toHaveLength(2);
     expect(fake.calls).toEqual([
-      {
-        op: "classify",
-        request: {
-          regions: REGIONS,
-          templates: SUSHI_TEMPLATES,
-          matcher: {
-            kind: "hsv",
-            lower: { h: 0, s: 0, v: 120 },
-            upper: { h: 180, s: 255, v: 255 },
-          },
-        },
-      },
+      { op: "readSlots", request: boardRequest(), options: undefined },
     ]);
-    expect(SUSHI_HSV_LOWER).toEqual({ h: 0, s: 0, v: 120 });
-    expect(SUSHI_HSV_UPPER).toEqual({ h: 180, s: 255, v: 255 });
+    expect(cells.slice(0, 3)).toEqual([
+      { kind: "tier", tier: 12 },
+      { kind: "empty" },
+      { kind: "locked" },
+    ]);
+    expect(cells).toHaveLength(120);
   });
 });
 
 describe("calibrateAvailableCells", () => {
-  test("a cell is available when any slot colour is seen on it or a sushi sits on it", async () => {
-    // Grid origin (49, 85), 47 px steps, 15 columns.
-    const fake = createFakeGame((t) => {
-      if (t.image === GRID_SLOT) {
-        return [{ x: 49, y: 85 }];
-      }
-      if (t.image === GRID_SLOT_RED) {
-        return [{ x: 96, y: 85 }];
-      }
-      if (t.image === GRID_SLOT_YELLOW) {
-        return [
-          { x: 49, y: 132 },
-          { x: 2000, y: 2000 },
-        ];
-      }
-      return [];
-    });
-    fake.game.classify = async (request) =>
-      request.regions.map((_, i) => read(i === 3 ? "sushi_t4" : null));
-    const regions = Array.from({ length: 20 }, () => REGIONS[0]!);
+  test("every position that is not locked is an available cell", async () => {
+    const owned = new Set([0, 1, 3, 15]);
+    const fake = createFakeGame(undefined, (request) => ({
+      slots: request.positions.map((_, i) =>
+        i === 3
+          ? slot("tier", 4)
+          : owned.has(i)
+            ? slot("empty")
+            : slot("locked")
+      ),
+      timedOut: false,
+    }));
 
-    const calibration = await calibrateAvailableCells(fake.game, regions);
+    const calibration = await calibrateAvailableCells(fake.game);
 
     expect([...calibration.availableCells].sort((a, b) => a - b)).toEqual([
       0, 1, 3, 15,
     ]);
-    expect(calibration.counts).toEqual({
-      normal: 1,
-      red: 1,
-      yellow: 2,
-      occupied: 1,
-    });
-  });
-
-  test("looks for the three slot colours on one Frame before reading the cells", async () => {
-    const fake = createFakeGame();
-
-    await calibrateAvailableCells(fake.game, REGIONS);
-
-    expect(fake.calls[0]).toEqual({
-      op: "look",
-      targets: {
-        normal: { image: GRID_SLOT },
-        red: { image: GRID_SLOT_RED },
-        yellow: { image: GRID_SLOT_YELLOW },
-      },
-      options: undefined,
-    });
-    expect(fake.ops()).toEqual(["look", "classify"]);
+    expect(calibration.counts).toEqual({ slots: 4, occupied: 1 });
+    expect(fake.ops()).toEqual(["readSlots"]);
   });
 });

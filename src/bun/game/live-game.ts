@@ -349,6 +349,38 @@ export const createLiveConnection = (
         }));
       },
 
+      readSlots: async (req, options) => {
+        const until =
+          req.until === undefined
+            ? {}
+            : {
+                until: {
+                  ...req.until,
+                  intervalMs:
+                    req.until.intervalMs ?? gameDefaults.waitFor.intervalMs,
+                },
+              };
+        return send(
+          "readSlots",
+          {
+            positions: req.positions,
+            label: {
+              ...req.label,
+              glyphs: req.label.glyphs.map((g) => ({
+                value: g.value,
+                image: deps.resolveImage(g.image),
+              })),
+            },
+            sample: req.sample,
+            region: req.region,
+            ...until,
+            ...saveFrame(options),
+            ...frame,
+          },
+          req.until?.timeoutMs ?? 0
+        );
+      },
+
       click: async (point, options) => {
         const click = clickArgs(options);
         await send("click", { point, ...click }, clickBudget(click));
@@ -445,6 +477,7 @@ export const createLiveConnection = (
     return {
       snapshot: game.snapshot,
       classify: game.classify,
+      readSlots: game.readSlots,
       click: game.click,
       drag: game.drag,
       key: game.key,

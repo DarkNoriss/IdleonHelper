@@ -21,8 +21,10 @@ import type {
   KeyOptions,
   Matcher,
   Point,
+  ReadSlotsRequest,
   ScrollOptions,
   Sighting,
+  SlotsRead,
   Target,
   Targets,
 } from "./game";
@@ -58,6 +60,7 @@ export type RecordedLook = (
       sightings: Record<string, Sighting[]>;
     }
   | { op: "classify"; request: ClassifyRequest; result: Classification[] }
+  | { op: "readSlots"; request: ReadSlotsRequest; result: SlotsRead }
   | { op: "snapshot"; matcher?: Matcher; path: string }
 ) & {
   /**

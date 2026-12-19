@@ -247,6 +247,7 @@ const fakeProbe = ({ runId }: RunBinding): Probe => {
     look: () => answer({ sightings: [], best: 0.5, debugPaths: null as null }),
     snapshot: () => answer({ path: "/frames/a.png" }),
     classify: () => answer([]),
+    readSlots: () => answer({ slots: [], timedOut: false }),
     click: () => answer(undefined),
     drag: () => answer(undefined),
     key: () => answer(undefined),

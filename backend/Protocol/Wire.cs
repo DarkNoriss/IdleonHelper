@@ -73,6 +73,51 @@ public record TemplateArgs(
   string? Frame = null,
   bool Overwrite = false);
 
+/// <summary>A glyph: the digit it stands for and its mask image (see ReadSlotsArgs).</summary>
+public record GlyphDto(int Value, string Image);
+
+/// <summary>A glyph is accepted at MaxDistance or less when the next-best glyph is at least Margin worse.</summary>
+public record GlyphAcceptDto(int MaxDistance, int Margin);
+
+/// <summary>
+/// How a right-aligned number label is read. A pixel is fill when its V is at
+/// least FillV. Anchor is the offset from a position to the right-most glyph's
+/// last fill column (x) and first fill row (y). Glyphs are read from the right,
+/// Gap columns apart; Last accepts the right-most one, More each one to its
+/// left (a leading 0 is never read), at most MaxGlyphs in all.
+/// </summary>
+public record LabelRuleDto(
+  List<GlyphDto> Glyphs,
+  int FillV,
+  PointDto Anchor,
+  int Gap,
+  GlyphAcceptDto Last,
+  GlyphAcceptDto More,
+  int MaxGlyphs);
+
+/// <summary>The region around a position, centred, whose pixels at V >= BrightV are counted.</summary>
+public record SlotRegionDto(int Width, int Height, int BrightV);
+
+/// <summary>
+/// Poll Frames until a watched position (an index into Positions) reads
+/// differently from Previous, or TimeoutMs passes.
+/// </summary>
+public record ReadSlotsUntilDto(List<SlotReadDto> Previous, List<int> Watch, int TimeoutMs, int IntervalMs);
+
+/// <summary>
+/// Reads a number label, a sample colour and a bright-pixel count at each
+/// position of one Frame. A glyph image is gray: 255 fill, 0 must be dark, any
+/// other value ignored, with a one-pixel margin around its fill box.
+/// </summary>
+public record ReadSlotsArgs(
+  List<PointDto> Positions,
+  LabelRuleDto Label,
+  PointDto Sample,
+  SlotRegionDto Region,
+  ReadSlotsUntilDto? Until = null,
+  string? SaveFrameTo = null,
+  string? Frame = null);
+
 /// <summary>The envelope every request shares.</summary>
 public record RequestHeader(string Id, string RunId, string Op, int DeadlineMs);
 
@@ -94,6 +139,17 @@ public record ClassifyResult(List<ClassificationDto> Results);
 public record ClickWhenSeenResult(SightingDto? Sighting, string? DebugPath);
 
 public record SnapshotResult(string Path);
+
+/// <summary>
+/// One position's read: the number on its label (null when none was accepted);
+/// the right-most glyph place's best and next-best distances and the best
+/// glyph's value there (even when rejected); the HSV at the sample point; and
+/// the bright pixels in its region.
+/// </summary>
+public record SlotReadDto(int? Value, int Best, int NextBest, int Nearest, HsvDto Hsv, int Bright);
+
+/// <summary>Every position's read, in order; TimedOut when an until passed its timeout unchanged.</summary>
+public record ReadSlotsResult(List<SlotReadDto> Slots, bool TimedOut);
 
 /// <summary>
 /// Path is the template written; Frame the source Frame it was cut from (the
@@ -144,6 +200,7 @@ internal static class Parser
     ["key"] = typeof(KeyArgs),
     ["snapshot"] = typeof(SnapshotArgs),
     ["template"] = typeof(TemplateArgs),
+    ["readSlots"] = typeof(ReadSlotsArgs),
   };
 
   /// <summary>

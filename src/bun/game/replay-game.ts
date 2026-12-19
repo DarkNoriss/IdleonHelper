@@ -11,6 +11,7 @@ import {
   type Game,
   isTarget,
   type Sighting,
+  type SlotsRead,
   type Snapshot,
   type Target,
   type Targets,
@@ -63,6 +64,7 @@ const canonical = (value: unknown): string =>
 const keyOf = (look: RecordedLook): LookKey => {
   switch (look.op) {
     case "classify":
+    case "readSlots":
       return { op: look.op, request: look.request };
     case "snapshot":
       return { op: look.op, matcher: look.matcher };
@@ -133,6 +135,11 @@ export const createReplayGame = (
     classify: async (request): Promise<Classification[]> =>
       answer<Extract<RecordedLook, { op: "classify" }>>({
         op: "classify",
+        request,
+      }).result,
+    readSlots: async (request): Promise<SlotsRead> =>
+      answer<Extract<RecordedLook, { op: "readSlots" }>>({
+        op: "readSlots",
         request,
       }).result,
     click: (point, clickOptions) =>

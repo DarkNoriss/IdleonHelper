@@ -1,10 +1,11 @@
 import { describe, expect, it } from "bun:test";
+import { TOP_TIER } from "@/shared/sushi/board";
 import {
   type CellTier,
   isBoardSorted,
   type SortMove,
 } from "./sushi-station-board";
-import { MAX_TEMPLATE_TIER, SUSHI_GRID } from "./sushi-station-constants";
+import { SUSHI_GRID } from "./sushi-station-constants";
 import { planSortDrags } from "./sushi-station-sort-planner";
 
 const COLS = SUSHI_GRID.COLUMNS;
@@ -216,7 +217,7 @@ describe("planSortDrags - full-range random boards", () => {
   for (const { seed, cells, emptyChance, label } of cases) {
     it(`sorts a ${label} T1-T59 board (seed ${seed})`, () => {
       const rand = seededRandom(seed);
-      const tiers = randomTiers(rand, cells, emptyChance, MAX_TEMPLATE_TIER);
+      const tiers = randomTiers(rand, cells, emptyChance, TOP_TIER);
       const priority = Array.from({ length: cells }, (_, i) => i);
       const initial = board(tiers);
 

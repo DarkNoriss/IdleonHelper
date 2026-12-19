@@ -5,7 +5,7 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { createCancellationToken } from "../utils/cancellation-token";
-import type { Game } from "./game";
+import type { Game, ReadSlotsRequest } from "./game";
 import { createLiveConnection } from "./live-game";
 import type { Probe } from "./probe";
 import { decodeIncoming } from "./protocol";
@@ -89,6 +89,29 @@ describe("protocol fixtures: requests a Probe on a saved Frame writes", () => {
         })
       )
     ).toEqual(await fixture("request-template"));
+  });
+
+  test("request-read-slots", async () => {
+    const fixtureRequest = await fixture("request-read-slots");
+    const { until, positions, label, sample, region } =
+      fixtureRequest as unknown as Required<ReadSlotsRequest>;
+    expect(
+      await probeRequestOf(RECORDED_FRAME, (p) =>
+        p.readSlots({
+          positions,
+          label: {
+            ...label,
+            glyphs: [
+              { value: 0, image: "digits/0" },
+              { value: 1, image: "digits/1" },
+            ],
+          },
+          sample,
+          region,
+          until: { ...until, intervalMs: 100 },
+        })
+      )
+    ).toEqual(fixtureRequest);
   });
 
   test("a Probe without a Frame file captures the window: no frame field", async () => {
@@ -222,6 +245,7 @@ describe("protocol fixtures: messages the backend writes", () => {
     "reply-click-when-seen",
     "reply-snapshot",
     "reply-template",
+    "reply-read-slots",
     "reply-done",
     "reply-error",
     "event-log",

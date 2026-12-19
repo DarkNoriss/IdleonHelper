@@ -1,6 +1,6 @@
 import { logger } from "../../../utils/index";
 import { defineScript } from "../../define-script";
-import { buildSushiRegions, getPriorityCells } from "./sushi-station-constants";
+import { getPriorityCells } from "./sushi-station-constants";
 import {
   calibrateAvailableCells,
   ensureTiersVisible,
@@ -19,11 +19,9 @@ export default defineScript({
       return;
     }
 
-    const regions = buildSushiRegions();
-
     log("calibrating available cells");
 
-    const { availableCells } = await calibrateAvailableCells(game, regions);
+    const { availableCells } = await calibrateAvailableCells(game);
 
     const priorityCells = getPriorityCells(availableCells);
 
@@ -35,7 +33,6 @@ export default defineScript({
     }
 
     const result = await runPlannedSort(
-      regions,
       availableCells,
       priorityCells,
       game,
