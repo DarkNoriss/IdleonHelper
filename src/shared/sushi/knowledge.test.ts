@@ -2,7 +2,10 @@ import { describe, expect, it } from "bun:test";
 import { parseSushiStation } from "@/parsers/sushi-station";
 import { TIER_TO_KNOWLEDGE_CAT } from "@/parsers/sushi-station-formulas";
 import sampleSave from "../../../docs/game-data/sample-save.json";
-import { knowledgeModelFromSave } from "./knowledge";
+import { defaultContext, parseBoard } from "./board";
+import { knowledgeModelFromSave, knowledgeTerm } from "./knowledge";
+import { FIRE, objectiveFor, type StationModel } from "./optimizer";
+import { plan } from "./planner";
 
 const sample = () => knowledgeModelFromSave(parseSushiStation(sampleSave)!);
 
@@ -69,5 +72,76 @@ describe("knowledgeModelFromSave: EXP per Creation", () => {
       1 + fireEffectBase,
       9
     );
+  });
+});
+
+describe("Knowledge in the planner objective", () => {
+  const model: StationModel = {
+    maxCookTier: 36,
+    fuelCap: 1e12,
+    fuelGenBase: 100,
+    slotEffectBase: 1,
+    fireEffectBase: 1,
+    firesOwned: [FIRE.charcoal, FIRE.barium, FIRE.lithium],
+  };
+  /** Every Tier worth 1e-3 per EXP; 1 EXP a Creation, 2 in a Lithium column. */
+  const knowledge = {
+    worth: () => 1e-3,
+    expPerCreation: (lithium: boolean) => (lithium ? 2 : 1),
+  };
+  const pinkSecond = [FIRE.barium, FIRE.lithium, ...Array(13).fill(-1)];
+  const noWind = defaultContext(40, { wind: false, comboMeter: false });
+
+  it("keeps the sushi of a pair in the Lithium column: the Creation lands there", () => {
+    const board = parseBoard(["5 5"], pinkSecond);
+    const term = knowledgeTerm(knowledge, 1000);
+    const inputs = { board, model, cookTier: 10, fuel: 0 };
+    const result = plan(board, noWind, objectiveFor("auto", inputs, [term]), {
+      depth: 1,
+      width: 8,
+    });
+    expect(result.kind === "plan" && result.steps.map((s) => s.to)).toEqual([
+      1,
+    ]);
+    // 2 EXP x 1e-3 x 1000 Progress/h x 24 h.
+    expect(result.kind === "plan" && result.score[0]).toBeCloseTo(48, 9);
+  });
+
+  it("counts each Wind lift as a Creation in its own column", () => {
+    const wind = defaultContext(40, { wind: true, comboMeter: false });
+    const board = parseBoard(["5 5 3"], pinkSecond);
+    const term = knowledgeTerm(knowledge, 1);
+    const inputs = { board, model, cookTier: 10, fuel: 0 };
+    const result = plan(board, wind, objectiveFor("auto", inputs, [term]), {
+      depth: 1,
+      width: 8,
+    });
+    // Target 1 (pink, 2 EXP) and the lift at 2 (unlit, 1 EXP), plus the
+    // lift's Progress 2^(3-1).
+    expect(result.kind === "plan" && result.steps.map((s) => s.to)).toEqual([
+      1,
+    ]);
+    expect(result.kind === "plan" && result.score[0]).toBeCloseTo(
+      4 + 3 * 1e-3 * 24,
+      9
+    );
+  });
+
+  it("ranks it after the first key under Push tier and Combo record", () => {
+    const board = parseBoard(["5 5"], pinkSecond);
+    const term = knowledgeTerm(knowledge, 1000);
+    const inputs = { board, model, cookTier: 10, fuel: 0 };
+    for (const priority of ["push-tier", "combo-record"] as const) {
+      const result = plan(
+        board,
+        noWind,
+        objectiveFor(priority, inputs, [term]),
+        {
+          depth: 1,
+          width: 8,
+        }
+      );
+      expect(result.kind === "plan" && result.score[1]).toBeCloseTo(48, 9);
+    }
   });
 });
