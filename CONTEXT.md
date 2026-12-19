@@ -95,9 +95,19 @@ The **Tier** a **Cook** makes, chosen on the fuel bar and capped by upgrades.
 Dragging a sushi onto another of the same **Tier**, leaving one sushi one **Tier** higher.
 _Avoid_: Combine, upgrade
 
+**Move**:
+Dragging a sushi onto an empty **Slot**. Not a **Merge**: nothing tiers up, and a **Combo** goes on.
+
+**Swap**:
+Dragging a sushi onto one of a different **Tier**, so the two trade places. Not a **Merge**, and a **Combo** goes on.
+
 **Wind chain**:
 The tier-ups that Heat of the East Wind adds to the sushi on the right after a **Merge**.
 _Avoid_: Cascade, HOTEW chain
+
+**Tier limit**:
+The highest **Tier** a **Merge** may be of for Heat of the East Wind to start a **Wind chain**: the highest **Tier** ever made minus 6.
+_Avoid_: Buff cap, HOTEW cap
 
 **Combo**:
 A run of **Merges** with no **Cook** and no long pause between them; its score is the sum of the **Tiers** created. The best **Combo** ever gives a permanent bucks bonus.
@@ -105,6 +115,14 @@ _Avoid_: Streak
 
 **Burst**:
 A planned, uninterrupted series of **Merges** made to build a **Combo**.
+
+**Board**:
+The whole 15 x 8 grid: every **Slot** with its sushi (or none), every locked position, the **Plates** and the **Fires**.
+_Avoid_: Grid state, cells
+
+**Prediction**:
+The **Board** the rules say an action will leave. After each action the Script compares the **Board** it reads with the **Prediction**, and plans again when they differ.
+_Avoid_: Expected state
 
 **Plate**:
 What a **Slot** sits on; its type changes what the sushi on it earns.
