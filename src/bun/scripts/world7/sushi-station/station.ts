@@ -1,0 +1,200 @@
+// Getting the Sushi Station ready for a mode (#209, #220): open it from
+// wherever the character is, MOVE mode off, Tier Vision on.
+
+import type {
+  Game,
+  Point,
+  ReadSlotsRequest,
+  SlotRead,
+  Target,
+} from "../../../game/game";
+import type { CancellationToken } from "../../../utils/cancellation-token";
+import { UPGRADER_UI_MATCHER } from "../../_shared/upgrader/index";
+import { closeMenu } from "../../keys";
+import { TIER_LABEL } from "./board-reader";
+import {
+  SUSHI_CLICK_OPTIONS,
+  SUSHI_PATH,
+  SUSHI_TAB,
+  SUSHI_TIERS_OFF,
+  SUSHI_TIERS_ON,
+  SUSHI_UPGRADE_TAB,
+} from "./sushi-station-constants";
+
+export type StationLog = (
+  level: "info" | "warn" | "error",
+  msg: string
+) => void;
+
+/**
+ * The station is open when either tab label shows inactive: on the SUSHI tab
+ * the UPGRADE label is inactive, on any other tab the SUSHI label is.
+ */
+export const STATION_TABS = {
+  sushiTab: { image: SUSHI_TAB, matcher: UPGRADER_UI_MATCHER },
+  upgradeTab: { image: SUSHI_UPGRADE_TAB, matcher: UPGRADER_UI_MATCHER },
+} as const;
+
+/** The paper stack in the World 7 town that opens the station (#209). */
+export const PAPER_STACK: Target = { image: `${SUSHI_PATH}/paper_stack` };
+/** The "Sushi Station" option the paper stack pops. */
+export const STATION_OPTION: Target = {
+  image: `${SUSHI_PATH}/sushi_station_option`,
+};
+export const MAP_BUTTON: Target = { image: "ui/map" };
+/** On the world map (#209): the WORLD 7 tab, double-clicked, then TELEPORT. */
+export const WORLD_7_TAB: Point = { x: 38, y: 86 };
+export const TELEPORT_BUTTON: Point = { x: 316, y: 464 };
+
+export const TIER_VISION = {
+  tiersOn: { image: SUSHI_TIERS_ON },
+  tiersOff: { image: SUSHI_TIERS_OFF },
+} as const;
+
+/** The MOVE glove and the pixel that tells on from off (#209). */
+export const GLOVE: Point = { x: 780, y: 140 };
+const GLOVE_PIXEL: Point = { x: 770, y: 135 };
+
+/** One readSlots on the glove pixel: its HSV is all that is used. */
+export const GLOVE_REQUEST: ReadSlotsRequest = {
+  positions: [GLOVE_PIXEL],
+  label: TIER_LABEL,
+  sample: { x: 0, y: 0 },
+  region: { width: 1, height: 1, brightV: 255 },
+};
+
+export const OPEN_ATTEMPTS = 3;
+
+export type MoveMode = "on" | "off" | "absent";
+
+/**
+ * MOVE from the glove pixel: on `(255,137,130)` pale pink, off `(239,74,67)`
+ * saturated red (#209); anything else, no glove (Movement Mittens not owned).
+ * HSV in OpenCV's scale: on S ~125, off S ~183.
+ */
+export const moveModeOf = (read: SlotRead): MoveMode => {
+  const { h, s, v } = read.hsv;
+  const red = h <= 10 || h >= 170;
+  if (!red || v < 200 || s < 90) {
+    return "absent";
+  }
+  return s >= 155 ? "off" : "on";
+};
+
+const readMove = async (game: Game): Promise<MoveMode> => {
+  const read = await game.readSlots(GLOVE_REQUEST);
+  return moveModeOf(read.slots[0]!);
+};
+
+/**
+ * Opens the station on its SUSHI tab: already open; else the paper stack if
+ * the World 7 town shows (after Escape closes open panels); else MAP, WORLD
+ * 7, TELEPORT and the paper stack. Gives up after `OPEN_ATTEMPTS`.
+ */
+export const openStation = async (
+  game: Game,
+  token: CancellationToken,
+  log: StationLog
+): Promise<boolean> => {
+  const tabs = async (): Promise<boolean> => {
+    const seen = await game.look(STATION_TABS);
+    if (seen.sushiTab[0] !== undefined) {
+      await game.click(seen.sushiTab[0].point);
+      return true;
+    }
+    return seen.upgradeTab.length > 0;
+  };
+
+  const reasons: string[] = [];
+  for (let attempt = 1; attempt <= OPEN_ATTEMPTS; attempt++) {
+    if (await tabs()) {
+      return true;
+    }
+    let stack = await game.look(PAPER_STACK);
+    if (stack.length === 0) {
+      await closeMenu(game, token);
+      stack = await game.look(PAPER_STACK);
+    }
+    if (stack.length === 0) {
+      log(
+        "info",
+        "teleport to the World 7 town — the paper stack is not in view"
+      );
+      if ((await game.clickWhenSeen(MAP_BUTTON)) === null) {
+        reasons.push(`attempt ${attempt}: no MAP button`);
+        continue;
+      }
+      await game.click(WORLD_7_TAB, { times: 2 });
+      await game.click(TELEPORT_BUTTON);
+      stack = await game.waitFor(PAPER_STACK);
+    }
+    if (stack[0] === undefined) {
+      reasons.push(`attempt ${attempt}: no paper stack`);
+      continue;
+    }
+    await game.click(stack[0].point);
+    if ((await game.clickWhenSeen(STATION_OPTION)) === null) {
+      reasons.push(`attempt ${attempt}: no "Sushi Station" option`);
+      continue;
+    }
+    const opened = await game.waitFor(STATION_TABS);
+    if (
+      (opened.sushiTab.length > 0 || opened.upgradeTab.length > 0) &&
+      (await tabs())
+    ) {
+      log("info", `station opened — attempt ${attempt}`);
+      return true;
+    }
+    reasons.push(`attempt ${attempt}: the station did not open`);
+  }
+  log(
+    "error",
+    `stop — the Sushi Station did not open in ${OPEN_ATTEMPTS} attempts (${reasons.join("; ")})`
+  );
+  return false;
+};
+
+/** Turns MOVE mode off when the glove shows it on; false if it stays on. */
+export const turnMoveOff = async (
+  game: Game,
+  log: StationLog
+): Promise<boolean> => {
+  if ((await readMove(game)) !== "on") {
+    return true;
+  }
+  await game.click(GLOVE, SUSHI_CLICK_OPTIONS);
+  if ((await readMove(game)) === "on") {
+    log("error", "stop — MOVE mode stayed on after a click on the glove");
+    return false;
+  }
+  log("info", "MOVE off — the glove showed MOVE mode on");
+  return true;
+};
+
+/**
+ * Turns Tier Vision on when its button shows it off; false if it will not.
+ * `why` is the reason logged with the click.
+ */
+export const turnTierVisionOn = async (
+  game: Game,
+  log: StationLog,
+  why = "its button showed it off"
+): Promise<boolean> => {
+  const seen = await game.look(TIER_VISION);
+  const off = seen.tiersOff[0];
+  if (off === undefined) {
+    if (seen.tiersOn.length > 0) {
+      return true;
+    }
+    log("error", "stop — the Tier Vision button is not in view");
+    return false;
+  }
+  await game.click(off.point);
+  const confirm = await game.look(TIER_VISION);
+  if (confirm.tiersOn.length === 0) {
+    log("error", "stop — Tier Vision did not turn on");
+    return false;
+  }
+  log("info", `Tier Vision on — ${why}`);
+  return true;
+};

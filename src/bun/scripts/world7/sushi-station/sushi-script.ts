@@ -1,0 +1,44 @@
+import { mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { logger } from "../../../utils/index";
+import { runContext } from "../../../utils/run-context";
+import { transcriptPathFor } from "../../../utils/transcript-sink";
+import { defineScript } from "../../define-script";
+import { runSushiMode, SUSHI_MODES, type SushiMode } from "./sushi-modes";
+
+/** Frames with Unreadable Slots go beside the Run's transcript. */
+const frameDirOfRun = (): string | undefined => {
+  const runId = runContext.getStore()?.runId;
+  if (runId === undefined) {
+    return undefined;
+  }
+  const dir = join(dirname(transcriptPathFor(runId)), `${runId}-frames`);
+  mkdirSync(dir, { recursive: true });
+  return dir;
+};
+
+/** The one Sushi Station Script; its mode is the first Run arg. */
+export default defineScript<[SushiMode]>({
+  id: "world7.sushiStation.sushi",
+  name: "Sushi Station",
+  run: async ({ token, game, save, args: [mode] }) => {
+    if (!SUSHI_MODES.includes(mode)) {
+      logger.error(`sushi: unknown mode ${String(mode)}`);
+      return;
+    }
+    const frameDir = frameDirOfRun();
+    await runSushiMode({
+      game,
+      save,
+      token,
+      mode,
+      log: (level, msg) =>
+        level === "error"
+          ? logger.error(msg)
+          : level === "warn"
+            ? logger.warn(msg)
+            : logger.log(msg),
+      ...(frameDir === undefined ? {} : { frameDir }),
+    });
+  },
+});
