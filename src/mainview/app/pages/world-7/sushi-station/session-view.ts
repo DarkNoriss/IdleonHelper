@@ -36,7 +36,7 @@ export const count = (n: number): string =>
 
 /**
  * The status strip of a live Auto session: the Cycle number, then a
- * Frozen-Frame back-off, a failure's retry, a Record hold, or the next
+ * Frozen-Frame back-off, a failure's retry, a Fill or Record hold, or the next
  * Cycle's time and reason, from the last Cycle summary.
  */
 export const sessionStatus = ({
@@ -73,11 +73,15 @@ export const sessionStatus = ({
       text: `retry at ${when} — ${last.nextCycleWhy}`,
     };
   }
-  if (last.recordHold?.holding === true) {
+  const hold = last.hold;
+  if (hold?.holding === true) {
     return {
       tone: "hold",
       cycle,
-      text: `holding for a Combo record: ${last.recordHold.filled} of ${last.recordHold.owned} Slots, planned ${count(last.recordHold.plannedCombo)} vs best ${count(last.recordHold.record)} — next Cycle at ${when}`,
+      text:
+        hold.kind === "fill"
+          ? `Fill hold: ${hold.filled} of ${hold.owned} Slots — with Heat of the East Wind, Auto Cooks the Board full before every Burst so the Wind chains have no gaps${hold.plannedCombo === null ? "" : `, planned Combo ${count(hold.plannedCombo)} vs best ${count(hold.record)}`} — next Cycle at ${when}`
+          : `Record hold: ${hold.filled} of ${hold.owned} Slots, holding for a Combo record, planned ${count(hold.plannedCombo ?? 0)} vs best ${count(hold.record)} — next Cycle at ${when}`,
     };
   }
   return {

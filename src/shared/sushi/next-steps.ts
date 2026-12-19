@@ -7,9 +7,12 @@
  * carries `youDoThis`.
  *
  * The Knowledge tab (#251) comes after the park when a level is pending.
- * The Record hold (#252) shows in the Burst step ("Hold for a Combo record",
- * "Burst for a Combo record", the Shakers step then before it). Seam left for
- * ADR 0013: #241 reads `nextCycleMinutes` for the Queue.
+ * The hold shows in the Burst step: the Fill hold with Heat of the East Wind
+ * (#261, ADR 0015: "Fill hold: N of M Slots", then "Burst on the full
+ * Board"), the Record hold without it (#252: "Record hold: N of M Slots",
+ * "Burst for a Combo record"); the Shakers step goes before a held Burst.
+ * The Cook tier with the Wind is `c* - k` within the Cook rate budget.
+ * #241 reads `nextCycleMinutes` for the Queue.
  *
  * @see docs/game-data/sushi-station.md
  */
@@ -28,6 +31,13 @@ import {
   type Position,
 } from "./board";
 import {
+  burstHold,
+  COMBO_RECORD_STAT,
+  comboRecordTerm,
+  cookedFull,
+  holdName,
+} from "./hold";
+import {
   type KnowledgeLevels,
   knowledgeBank,
   knowledgeTerm,
@@ -35,8 +45,11 @@ import {
 } from "./knowledge";
 import { type CycleHistory, knowledgeRateFromSave } from "./knowledge-rate";
 import {
+  autoCookTier,
   bottleneck,
   cookTierOnBar,
+  cookTierReason,
+  cookTierText,
   describeBottleneck,
   emptySlots,
   FIRE,
@@ -47,17 +60,10 @@ import {
   fuelGen,
   objectiveFor,
   parkedLayout,
-  pickCookTier,
   progressPerHour,
   stationModelFromSave,
 } from "./optimizer";
 import { type Budget, DEFAULT_BUDGET, plan } from "./planner";
-import {
-  COMBO_RECORD_STAT,
-  comboRecordTerm,
-  cookedFull,
-  recordHold,
-} from "./record-hold";
 import { settingOn } from "./settings";
 import {
   SHAKER_KINDS,
@@ -133,6 +139,13 @@ export const stepLine = (step: NextStep): string =>
 export const NEXT_CYCLE_MAX_MINUTES = 60;
 /** ... and never sooner than this. */
 export const NEXT_CYCLE_MIN_MINUTES = 1;
+/**
+ * While a Fill hold waits for the Board to fill (ADR 0015), the next Cycle
+ * comes when the fuel covers every empty Slot or reaches this share of the
+ * cap, whichever is first: a Cook every half minute would otherwise wake a
+ * Cycle a minute.
+ */
+export const HOLD_WAKE_CAP_SHARE = 0.9;
 
 export type NextStepsInput = {
   readonly station: SushiStationData;
@@ -431,6 +444,41 @@ const PRIORITY_TEXT = {
   "combo-record": "Priority Combo record: the highest Combo score first",
 } as const;
 
+/**
+ * When a Fill hold's next Cycle comes (ADR 0015): the earlier of the fuel
+ * covering every empty Slot at the Cook tier and the fuel at
+ * `HOLD_WAKE_CAP_SHARE` of the cap. Minutes, before the 1-60 min clamp.
+ */
+export const fillHoldWait = (state: {
+  readonly emptySlots: number;
+  readonly cookTier: number;
+  /** Fuel per Cook at the Cook tier. */
+  readonly cost: number;
+  readonly fuel: number;
+  /** Fuel per hour. */
+  readonly gen: number;
+  readonly cap: number;
+}): { minutes: number; why: string } => {
+  const hoursTo = (target: number): number =>
+    target > state.cap
+      ? Infinity
+      : state.gen > 0
+        ? Math.max(0, target - state.fuel) / state.gen
+        : Infinity;
+  const all = hoursTo(state.emptySlots * state.cost);
+  const share = hoursTo(HOLD_WAKE_CAP_SHARE * state.cap);
+  const slots = plural(state.emptySlots, "empty Slot");
+  return all <= share
+    ? {
+        minutes: all * 60,
+        why: `fuel for the ${slots} (${plural(state.emptySlots, "Cook")} of Tier ${state.cookTier}) in ${hoursText(all)}: the Fill hold Bursts on the full Board`,
+      }
+    : {
+        minutes: share * 60,
+        why: `fuel at ${Math.round(HOLD_WAKE_CAP_SHARE * 100)}% of the cap in ${hoursText(share)}, before it covers the ${slots}: the Fill hold Cooks as the fuel comes, so none of it is wasted at the cap`,
+      };
+};
+
 /** Auto's next steps over `input.board` (else the Save's Board). */
 export const nextSteps = (input: NextStepsInput): NextSteps => {
   const { station } = input;
@@ -517,10 +565,12 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
     ...station,
     upgradeLevels: [...levels],
   });
-  const pick = pickCookTier(model);
+  // With the Wind the Cook tier is paced by the fuel generation with the
+  // Board's Charcoal (ADR 0015).
+  const pick = autoCookTier(model, now);
   const onBar = savedCookTier(station);
   const picking = settingOn(settings.letScriptPickCookTier);
-  const cookTier = picking ? pick : onBar;
+  const cookTier = picking ? pick.tier : onBar;
   const cost = fuelCost(cookTier);
   const state = {
     fuel,
@@ -591,14 +641,20 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
     settingFires && firePlan !== null ? firePlan.fires : laidOut.fires;
   const before: Board = { ...laidOut, fires };
 
-  // Cook tier and Cook (ADR 0010).
-  if (pick !== onBar) {
+  // Cook tier and Cook (ADR 0010, 0015). With the Wind the step always
+  // shows, for its offset and Cooks per hour.
+  if (pick.tier !== onBar || pick.cooksPerHour !== null) {
     steps.push({
       kind: "cook-tier",
-      decision: `set the Cook tier to Tier ${pick}`,
-      reason: `Tier ${pick} is the highest at or below the max Cook tier (Tier ${model.maxCookTier}) whose cost, ${amount(fuelCost(pick))} fuel, fits under the cap of ${amount(model.fuelCap)}; the fuel bar shows Tier ${onBar}`,
-      youDoThis: !picking,
-      sources: ["save"],
+      decision:
+        pick.tier === onBar
+          ? cookTierText(pick)
+          : pick.cooksPerHour === null
+            ? `set the Cook tier to Tier ${pick.tier}`
+            : `set the fuel bar to ${cookTierText(pick)}`,
+      reason: `${cookTierReason(pick, model)}${pick.tier !== onBar ? `; the fuel bar shows Tier ${onBar}` : ""}`,
+      youDoThis: pick.tier !== onBar && !picking,
+      sources: pick.cooksPerHour === null ? ["save"] : ["save", "board read"],
     });
   }
   const empty = emptySlots(before);
@@ -627,15 +683,48 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   );
   let after = before;
   let merges = 0;
-  // Record hold (#252, ADR 0013): the best Combo is Auto's own when it has one.
+  // The hold (#252, #261): the Fill hold with the Wind, else the Record
+  // hold; the best Combo is Auto's own when it has one.
   const record = input.bestCombo ?? stats[COMBO_RECORD_STAT] ?? 0;
   const refused = priority === "combo-record" && !context.comboMeterOwned;
   const hold = refused
     ? null
-    : recordHold({ board: before, context, cookTier, record, priority });
+    : burstHold({ board: before, context, cookTier, record, priority });
   const holdCooks = b.kind === "fuel" ? 0 : Math.min(empty, affordable);
-  const recordBurst = hold?.holding === true && holdCooks === empty;
+  const holding = hold?.holding === true;
+  /** The Board fills this Cycle, so the held Burst plays on it. */
+  const heldBurst = holding && holdCooks === empty;
   const burstSteps: NextStep[] = [];
+  /** The Priority's plan on a Board. */
+  const priorityPlan = (board: Board) => {
+    const pph = progressPerHour(model, board, cookTier);
+    const objective = objectiveFor(priority, { board, model, cookTier, fuel }, [
+      knowledgeTerm(knowledgeRate.knowledge, pph),
+      ...(context.comboMeterOwned ? [comboRecordTerm(record, pph)] : []),
+    ]);
+    const result = plan(
+      board,
+      context,
+      objective,
+      input.budget ?? DEFAULT_BUDGET
+    );
+    const planned = result.kind === "plan" ? result.steps : [];
+    const made = planned.filter((s) => s.kind === "merge").length;
+    const gained =
+      made === 0 || result.kind !== "plan"
+        ? null
+        : `${
+            result.progressGained > 0
+              ? `+${amount(result.progressGained)} Progress from Wind lifts`
+              : `${plural(made, "Slot")} freed for Cooks`
+          }${context.comboMeterOwned ? `, Combo ${result.comboScore}` : ""}`;
+    return {
+      merges: made,
+      moves: planned.length - made,
+      after: planned.at(-1)?.prediction ?? board,
+      gained,
+    };
+  };
   if (refused) {
     burstSteps.push({
       kind: "burst",
@@ -645,17 +734,21 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
       youDoThis: false,
       sources: ["save"],
     });
-  } else if (hold?.holding === true && !recordBurst) {
+  } else if (hold !== null && holding && !heldBurst) {
+    const versus =
+      hold.plannedCombo === null
+        ? ""
+        : `, planned ${hold.plannedCombo} vs best ${hold.record}`;
     burstSteps.push({
       kind: "burst",
-      decision: `Hold for a Combo record: ${hold.filled + holdCooks} of ${hold.owned} Slots, planned ${hold.plannedCombo} vs best ${hold.record}`,
+      decision: `${holdName(hold.kind)}: ${hold.filled + holdCooks} of ${hold.owned} Slots${versus}`,
       reason: `${hold.reason}; the fuel fills ${plural(holdCooks, "Slot")} this Cycle, so no Burst until the Board is full`,
       youDoThis: false,
       sources: ["save", "board read"],
     });
-  } else if (hold !== null && recordBurst) {
-    merges = hold.forecast.merges;
-    after = hold.forecast.board;
+  } else if (hold !== null && heldBurst && hold.kind === "record") {
+    merges = hold.forecast?.merges ?? 0;
+    after = hold.forecast?.board ?? cookedFull(before, cookTier);
     burstSteps.push({
       kind: "burst",
       decision: "Burst for a Combo record",
@@ -663,42 +756,32 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
       youDoThis: false,
       sources: ["board read"],
     });
+  } else if (hold !== null && heldBurst) {
+    // Fill hold (ADR 0015): the Bursts play on the Board cooked full.
+    const full = priorityPlan(cookedFull(before, cookTier));
+    merges = full.merges;
+    after = full.after;
+    burstSteps.push({
+      kind: "burst",
+      decision: `Burst on the full Board: ${plural(merges, "Merge")}${full.moves > 0 ? ` and ${plural(full.moves, "Move/Swap")}` : ""}`,
+      reason: `Fill hold — ${hold.reason}; ${plural(empty, "Cook")} fill the Board, then ${PRIORITY_TEXT[priority]}${full.gained === null ? "; no Merge gains Progress or frees a Slot" : `: ${full.gained}`}`,
+      youDoThis: false,
+      sources: ["board read"],
+    });
   } else {
-    const pph = progressPerHour(model, before, cookTier);
-    const objective = objectiveFor(
-      priority,
-      { board: before, model, cookTier, fuel },
-      [
-        knowledgeTerm(knowledgeRate.knowledge, pph),
-        ...(context.comboMeterOwned ? [comboRecordTerm(record, pph)] : []),
-      ]
-    );
-    const result = plan(
-      before,
-      context,
-      objective,
-      input.budget ?? DEFAULT_BUDGET
-    );
-    const planned = result.kind === "plan" ? result.steps : [];
-    merges = planned.filter((s) => s.kind === "merge").length;
-    after = planned.at(-1)?.prediction ?? before;
-    const moves = planned.length - merges;
+    const result = priorityPlan(before);
+    merges = result.merges;
+    after = result.after;
     burstSteps.push({
       kind: "burst",
       decision:
         merges === 0
           ? "no Burst"
-          : `Burst of ${plural(merges, "Merge")}${moves > 0 ? ` and ${plural(moves, "Move/Swap")}` : ""}`,
+          : `Burst of ${plural(merges, "Merge")}${result.moves > 0 ? ` and ${plural(result.moves, "Move/Swap")}` : ""}`,
       reason:
-        merges === 0 || result.kind !== "plan"
+        result.gained === null
           ? `${PRIORITY_TEXT[priority]}; no Merge gains Progress or frees a Slot`
-          : `${PRIORITY_TEXT[priority]}: ${
-              result.progressGained > 0
-                ? `+${amount(result.progressGained)} Progress from Wind lifts`
-                : `${plural(merges, "Slot")} freed for Cooks`
-            }${
-              context.comboMeterOwned ? `, Combo ${result.comboScore}` : ""
-            }${context.windOwned ? "" : "; Heat of the East Wind is not owned, so no Wind chains"}`,
+          : `${PRIORITY_TEXT[priority]}: ${result.gained}${context.windOwned ? "" : "; Heat of the East Wind is not owned, so no Wind chains"}`,
       youDoThis: false,
       sources: ["board read"],
     });
@@ -724,11 +807,11 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   });
   const usingShakers = settingOn(settings.letAutoUseShakers);
   const owned = shakersOwned(levels);
-  // A record Burst's Board was cooked full before it: the Cooks after it fill what it frees.
-  const cooksAfter = recordBurst ? cooks - empty : cooks;
+  // A held Burst's Board was cooked full before it: the Cooks after it fill what it frees.
+  const cooksAfter = heldBurst ? cooks - empty : cooks;
   const filled = cookedInto(after, cookTier, cooksAfter);
-  // Salt goes right before a record Burst, on its full Board (#252); Pepper after the Bursts.
-  const saltFirst = recordBurst
+  // Salt goes right before a held Burst, on its full Board (#252, #261); Pepper after the Bursts.
+  const saltFirst = heldBurst
     ? shakersAfterBursts({
         ...shakerInputs(cookedFull(before, cookTier), fuel - empty * cost),
         owned: { ...owned, pepper: false },
@@ -747,7 +830,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
         Object.assign({}, u, {
           reason: u.reason.replace(
             "on the full Board:",
-            "on the full Board right before the record Burst:"
+            `on the full Board right before the ${hold?.kind === "fill" ? "held" : "record"} Burst:`
           ),
         })
       ),
@@ -756,7 +839,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
     held: [...(saltFirst?.held ?? []), ...rest.held],
     fuel: rest.fuel,
   };
-  if (!recordBurst) {
+  if (!heldBurst) {
     steps.push(...burstSteps);
   }
   if (owned.salt || owned.pepper) {
@@ -777,7 +860,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
       sources: ["save", "board read"],
     });
   }
-  if (recordBurst) {
+  if (heldBurst) {
     steps.push(...burstSteps);
   }
 
@@ -819,7 +902,8 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   }
 
   // Sleep (ADR 0012): the earliest of the next Cook's fuel while a Slot is
-  // empty, the next pick's bucks (buying on), and 60 min.
+  // empty, the next pick's bucks (buying on), and 60 min. A Fill hold waits
+  // instead for the fuel of every empty Slot or the cap's share (ADR 0015).
   // Shake N' Bake's fuel from the uses Auto makes counts toward the next Cook.
   // Shake N' Bake's fuel stops at the cap (#244 live).
   const fuelLeft = usingShakers
@@ -832,8 +916,17 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
       )
     : fuel - cooks * cost;
   const gen = fuelGen(model, parked);
-  const fuelWait =
-    emptyAtEnd > 0
+  const fillWait = hold?.kind === "fill" && emptyAtEnd > 0;
+  const fuelWait = fillWait
+    ? fillHoldWait({
+        emptySlots: emptyAtEnd,
+        cookTier,
+        cost,
+        fuel: fuelLeft,
+        gen,
+        cap: model.fuelCap,
+      })
+    : emptyAtEnd > 0
       ? {
           minutes:
             (gen > 0 ? Math.max(0, cost - fuelLeft) / gen : Infinity) * 60,

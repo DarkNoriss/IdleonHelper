@@ -1,6 +1,6 @@
 /**
  * The Sushi Station's heavy planning as plain-data requests (ADR 0014, #258):
- * the planner's beam search, the Record hold's Burst forecast and Auto's
+ * the planner's beam search, the hold's full-Board Burst forecast and Auto's
  * next steps each take hundreds of ms on a full Board, so the Bun main
  * process asks a worker (`planning-thread.ts`) and the same request can be
  * answered in place. An objective is a function and does not cross to a
@@ -10,6 +10,7 @@
 import type { SushiPriority } from "@/types/scripts";
 import type { SushiStationData } from "@/types/sushi-station";
 import type { Board, SushiContext } from "./board";
+import { burstHold, comboRecordTerm, type Hold, type HoldInputs } from "./hold";
 import { knowledgeTerm } from "./knowledge";
 import { type CycleHistory, knowledgeRateFromSave } from "./knowledge-rate";
 import { type NextSteps, type NextStepsInput, nextSteps } from "./next-steps";
@@ -22,12 +23,6 @@ import {
   plan,
   progressObjective,
 } from "./planner";
-import {
-  comboRecordTerm,
-  type RecordHold,
-  type RecordHoldInputs,
-  recordHold,
-} from "./record-hold";
 
 /** The `merge` mode's objective: most Merges. */
 export const mergeObjective: Objective = {
@@ -101,9 +96,10 @@ export type PlanRequest = {
   readonly budget: Budget;
 };
 
-export type RecordHoldRequest = {
-  readonly kind: "record-hold";
-  readonly inputs: RecordHoldInputs;
+/** The Fill hold or the Record hold (#252, #261): its forecast plans a whole Burst. */
+export type HoldRequest = {
+  readonly kind: "hold";
+  readonly inputs: HoldInputs;
 };
 
 export type NextStepsRequest = {
@@ -111,15 +107,12 @@ export type NextStepsRequest = {
   readonly input: NextStepsInput;
 };
 
-export type PlanningRequest =
-  | PlanRequest
-  | RecordHoldRequest
-  | NextStepsRequest;
+export type PlanningRequest = PlanRequest | HoldRequest | NextStepsRequest;
 
 export type PlanningAnswer<R extends PlanningRequest> = R extends PlanRequest
   ? Plan | BurstEnded
-  : R extends RecordHoldRequest
-    ? RecordHold | null
+  : R extends HoldRequest
+    ? Hold | null
     : NextSteps;
 
 /** Answers a request in place: what the worker runs. */
@@ -135,8 +128,8 @@ export const answerPlanning = <R extends PlanningRequest>(
         objectiveOf(r.objective),
         r.budget
       ) as PlanningAnswer<R>;
-    case "record-hold":
-      return recordHold(r.inputs) as PlanningAnswer<R>;
+    case "hold":
+      return burstHold(r.inputs) as PlanningAnswer<R>;
     case "next-steps":
       return nextSteps(r.input) as PlanningAnswer<R>;
   }

@@ -6,10 +6,12 @@
 // return the next-run time.
 //
 // Frozen Frames (#243, frozen.ts): the session check at the top of
-// `runAutoCycle` and on every Board wait that times out. The Record hold
-// (#252, `@/shared/sushi/record-hold`): with Combo Meter, a full-Board Burst
-// that beats the best Combo makes the Cycle Cook and hold its Bursts while a
-// Slot is empty, then Salt and one Burst for the record on the full Board.
+// `runAutoCycle` and on every Board wait that times out. The hold
+// (`@/shared/sushi/hold`): with Heat of the East Wind every Cycle Cooks and
+// holds its Bursts while a Slot is empty, then Salts and Bursts on the full
+// Board (the Fill hold, #261, ADR 0015), and Cooks `c* - k` within the Cook
+// rate budget; without the Wind, with Combo Meter, a full-Board Burst that
+// beats the best Combo does the same for one Burst (the Record hold, #252).
 // The Knowledge tab (#251, knowledge-tab.ts) after the park and Saffron. The
 // Cycle summary (#250) grows from `CycleSummary`, the only source of the
 // summary line.
@@ -29,6 +31,7 @@ import type {
   CycleSummary,
   ShakerKind,
 } from "@/shared/sushi/cycle-summary";
+import { COMBO_RECORD_STAT, type Hold, holdName } from "@/shared/sushi/hold";
 import {
   cookBonusTiers,
   creationExp,
@@ -54,7 +57,8 @@ import {
   fuelCost,
   fuelGen,
   parkedLayout,
-  pickCookTier,
+  autoCookTier,
+  cookTierText,
   type StationModel,
   stationModelFromSave,
 } from "@/shared/sushi/optimizer";
@@ -68,7 +72,6 @@ import {
   DEFAULT_TIMING,
 } from "@/shared/sushi/planner";
 import type { ObjectiveSpec } from "@/shared/sushi/planning";
-import { COMBO_RECORD_STAT, type RecordHold } from "@/shared/sushi/record-hold";
 import { type Creation, cookCreation } from "@/shared/sushi/rules";
 import { settingOn } from "@/shared/sushi/settings";
 import {
@@ -244,10 +247,10 @@ export const summaryLine = (s: CycleSummary): string =>
     s.cycleCombo === null
       ? "no Combo Meter"
       : `best Combo ${s.cycleCombo} (record ${s.bestComboBefore}${s.bestComboAfter === s.bestComboBefore ? "" : ` -> ${s.bestComboAfter}`})`,
-    ...(s.recordHold === null
+    ...(s.hold == null
       ? []
       : [
-          `Record hold ${s.recordHold.holding ? "on" : "off"}: ${s.recordHold.filled} of ${s.recordHold.owned} Slots, planned Combo ${s.recordHold.plannedCombo} against ${s.recordHold.record}`,
+          `${holdName(s.hold.kind)} ${s.hold.holding ? "on" : "off"}: ${s.hold.filled} of ${s.hold.owned} Slots${s.hold.plannedCombo === null ? "" : `, planned Combo ${s.hold.plannedCombo} against ${s.hold.record}`}`,
         ]),
     ...(s.knowledgeLevels.length === 0
       ? []
@@ -412,7 +415,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
   let settled = true;
   let bestCombo: number | null = null;
   let recordBefore = 0;
-  let holdEnd: CycleSummary["recordHold"] = null;
+  let holdEnd: CycleSummary["hold"] = null;
   let highestTier = 0;
   let newTiers: number[] = [];
   let fuelLeft: number | null = null;
@@ -481,7 +484,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           : { position: u.position }
       ),
       knowledgeLevels: [...knowledgeLevels],
-      recordHold: holdEnd,
+      hold: holdEnd,
       nextCycleAt,
       nextCycleWhy,
     };
@@ -643,10 +646,12 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     const highestBefore = contextOf(read.board).highestTierEver;
     progressBefore = boardProgress(read.board);
 
-    // Cook tier: the pick, or the player's on the bar.
+    // Cook tier: the pick, or the player's on the bar. With the Wind it is
+    // paced by the fuel generation with the read Board's Charcoal (ADR 0015).
     const onBar = barTier(save, memory);
     const picking = settingOn(settings.letScriptPickCookTier);
-    const cookTier = picking ? pickCookTier(model) : onBar;
+    const pick = autoCookTier(model, read.board);
+    const cookTier = picking ? pick.tier : onBar;
     let fuel = fuelNow(save, memory, model, read.board, now());
 
     const plannedSteps = (
@@ -701,13 +706,15 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       const step = plannedSteps.find((s) => s.kind === "cook-tier");
       log(
         "info",
-        `${step === undefined ? `set the Cook tier to Tier ${cookTier} — the fuel bar shows Tier ${onBar}` : stepLine(step)}; ${plural(clicks, "click")} on the fuel bar's sushi`
+        `${step === undefined ? `set the fuel bar to ${cookTierText(pick)} — the fuel bar shows Tier ${onBar}` : stepLine(step)}; ${plural(clicks, "click")} on the fuel bar's sushi`
       );
       await run.game.click(COOK_TIER_SUSHI, {
         ...SUSHI_CLICK_OPTIONS,
         times: clicks,
       });
       memory.cookTier = { tier: cookTier, at: now() };
+    } else if (picking) {
+      say("cook-tier");
     }
     const cost = fuelCost(cookTier);
     const bonusTiers = cookBonusTiers({
@@ -724,13 +731,14 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     }
     const refused = priority === "combo-record" && !comboMeter;
     priorityRefused = refused;
-    // Record hold (#252, ADR 0013): forecast a Burst on the Board cooked full.
+    // The hold (#252, #261): the Fill hold with the Wind, else the Record
+    // hold's forecast of a Burst on the Board cooked full.
     const laidBoard = onScreen(read.board);
-    const hold: RecordHold | null = refused
+    const hold: Hold | null = refused
       ? null
       : await planning.answer(
           {
-            kind: "record-hold",
+            kind: "hold",
             inputs: {
               board: laidBoard,
               context: contextOf(laidBoard),
@@ -1024,21 +1032,42 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     };
 
     // Cook and Merge repeat while fuel and Slots allow; never a Cook inside a
-    // Burst. A Record hold Cooks and holds its Bursts while a Slot is empty;
-    // on the full Board Salt goes first, then one Burst for the record.
+    // Burst. A hold Cooks and holds its Bursts while a Slot is empty; on the
+    // full Board Salt goes first. A Fill hold then plays its Bursts with the
+    // Priority's objective and holds again once they free a Slot; a Record
+    // hold plays one Burst for the record and ends.
     for (let round = 0; round < MAX_ROUNDS; round++) {
       await cookRound();
       if (refused) {
         break;
       }
-      if (holding) {
+      if (holding && hold !== null) {
         const empty = emptySlots(read.board);
         if (empty > 0) {
           log(
             "info",
-            `hold — ${plural(empty, "Slot")} still empty: no Burst this Cycle, the Board fills for a Combo record`
+            `${holdName(hold.kind)} — ${plural(empty, "Slot")} still empty: no Burst ${hold.kind === "fill" ? "until the Board is full, so the Wind chains run on a Board with no gaps" : "this Cycle, the Board fills for a Combo record"}`
           );
           break;
+        }
+        if (hold.kind === "fill") {
+          if (!saltTried) {
+            log(
+              "info",
+              `Burst on the full Board — Fill hold: ${shakers === null ? "" : "Salt first, then "}Bursts with the Priority's objective`
+            );
+            saltTried = true;
+            await useShakers({ salt: true, pepper: false });
+          } else {
+            log(
+              "info",
+              "Burst on the full Board — Fill hold: the Cooks filled the Slots the last Bursts freed"
+            );
+          }
+          if ((await burstRound()) === 0) {
+            break;
+          }
+          continue;
         }
         holding = false;
         log(
@@ -1134,6 +1163,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     if (hold !== null) {
       const owned = end.positions.filter((p) => p.kind === "slot").length;
       holdEnd = {
+        kind: hold.kind,
         holding,
         filled: owned - emptySlots(end),
         owned,

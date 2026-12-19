@@ -50,16 +50,20 @@ export type CycleSummary = {
   /** Knowledge levels gained when the Knowledge tab was opened (#251). */
   readonly knowledgeLevels: readonly { tier: number; levels: number }[];
   /**
-   * The Record hold (#252) at the end of the Cycle: whether Auto is holding
-   * its Bursts, the Slots filled of the Slots owned, the full-Board Burst's
-   * planned Combo and the best Combo. Null without Combo Meter, under Push
-   * tier, or when the Cycle never got to the Burst.
+   * The hold at the end of the Cycle (#252, #261): a Fill hold (Heat of the
+   * East Wind owned, ADR 0015) or a Record hold (ADR 0013); whether Auto is
+   * holding its Bursts, the Slots filled of the Slots owned, the full-Board
+   * Burst's planned Combo (null for a Fill hold without Combo Meter) and the
+   * best Combo. Null when no hold applies (Push tier; without the Wind,
+   * without Combo Meter) or the Cycle never got to the Burst; absent in
+   * summaries kept before #261.
    */
-  readonly recordHold: {
+  readonly hold?: {
+    readonly kind: "fill" | "record";
     readonly holding: boolean;
     readonly filled: number;
     readonly owned: number;
-    readonly plannedCombo: number;
+    readonly plannedCombo: number | null;
     readonly record: number;
   } | null;
   readonly nextCycleAt: number;

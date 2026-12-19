@@ -58,7 +58,7 @@ Whether the shop's gate uses the **active** character's Research level or the **
 
 - **Unique sushi** = the count of consecutive Tiers from `t = 0` with `Sushi[5][t] >= 0` (verified). Highest Tier ever (1-based) = Unique sushi.
 - **Owned Slots** = `min(120, 10 + L0 + L14 + L15 + L16)` (upgrade levels; verified), the same as the count of `Sushi[1][i] >= 0` (verified live in #209: 100 = 10 + 50 + 20 + 12 + 8). `Sushi[1]` also says **where** they are.
-- **Owned**: Combo Meter = `Sushi[2][39] >= 1`; Heat of the East Wind = `Sushi[2][29] >= 1`; Movement Mittens = `Sushi[2][42] >= 1`; Tier Vision = `Sushi[2][43] >= 1`; Barium Firelighter = `Sushi[2][27] >= 1`.
+- **Owned**: Combo Meter = `Sushi[2][39] >= 1`; Heat of the East Wind = `Sushi[2][29] >= 1` (Auto also reads it for the Fill hold and the Cook tier below `c*`, ADR 0015); Movement Mittens = `Sushi[2][42] >= 1`; Tier Vision = `Sushi[2][43] >= 1`; Barium Firelighter = `Sushi[2][27] >= 1`.
 - **Tier limit** of Heat of the East Wind = `max(0, uniqueSushi - 6)` (1-based display; ITB `getUpgradeDollar`; the chain starts only when the merged `t < uniqueSushi - 5`, #223 code).
 
 ## Upgrades

@@ -1,6 +1,8 @@
 /**
- * The Combo record in Auto (ADR 0013, #247, #252): the record's worth in the
- * objective, the full-Board Burst Auto forecasts, and the Record hold.
+ * Holding a Cycle's Bursts for a full Board (#252, #261): the Combo record's
+ * worth in the objective, the full-Board Burst Auto forecasts, and the hold,
+ * one decision with two reasons: the Fill hold with Heat of the East Wind
+ * (ADR 0015), the Record hold without it (ADR 0013).
  *
  * @see docs/game-data/sushi-station.md (Combo)
  */
@@ -108,7 +110,7 @@ export const planBurst = (
  */
 export const HOLD_BUDGET: Budget = { depth: 8, width: 16 };
 
-export type RecordHoldInputs = {
+export type HoldInputs = {
   /** The Board now (after the Slot layout and Fires). */
   readonly board: Board;
   readonly context: SushiContext;
@@ -119,20 +121,39 @@ export type RecordHoldInputs = {
   readonly budget?: Budget;
 };
 
-export type RecordHold = {
+/**
+ * Why Auto holds its Bursts while it Cooks the Board full: `fill` with Heat
+ * of the East Wind owned (ADR 0015, every Cycle), `record` without it when a
+ * full-Board Burst is planned to beat the best Combo (ADR 0013).
+ */
+export type HoldKind = "fill" | "record";
+
+/** "Fill hold" or "Record hold": the name in every log line and view. */
+export const holdName = (kind: HoldKind): string =>
+  kind === "fill" ? "Fill hold" : "Record hold";
+
+export type Hold = {
+  readonly kind: HoldKind;
   /** Auto Cooks and holds its Bursts until the Board is full. */
   readonly holding: boolean;
   /** Slots holding a sushi, of the Slots owned, on the Board given. */
   readonly filled: number;
   readonly owned: number;
-  /** The Combo of the Burst forecast on the Board cooked full. */
-  readonly plannedCombo: number;
+  /**
+   * The Combo of the Burst forecast on the Board cooked full; null for a
+   * Fill hold without Combo Meter (no Combo counts).
+   */
+  readonly plannedCombo: number | null;
   readonly record: number;
-  /** "Hold for a Combo record: ...", "Burst for a Combo record" or "Burst every Cycle". */
+  /**
+   * "Fill hold: N of M Slots", "Record hold: N of M Slots, planned X vs best
+   * Y", "Burst on the full Board", "Burst for a Combo record" or "Burst every
+   * Cycle".
+   */
   readonly decision: string;
   readonly reason: string;
-  /** The forecast Burst on the Board cooked full. */
-  readonly forecast: BurstForecast;
+  /** The forecast Burst on the Board cooked full, Combo first; null when not forecast. */
+  readonly forecast: BurstForecast | null;
 };
 
 /** The Board with every empty Slot holding a Cook of `tier`. */
@@ -143,49 +164,85 @@ export const cookedFull = (board: Board, tier: number): Board => ({
   ),
 });
 
+/** Why the Fill hold holds, in a player's words. */
+export const FILL_HOLD_REASON =
+  "with Heat of the East Wind owned, a Burst on a full Board has no empty Slot to cut a Wind chain, so the chains reach the high Tiers: Auto Cooks the Board full before every Burst";
+
 /**
- * The Record hold (ADR 0013): with Combo Meter owned, Auto forecasts a Burst
- * on the Board with every empty Slot cooked full at the Cook tier. When it
- * beats the record (or the Priority is Combo record, which always holds),
- * the Cycle Cooks and holds its Bursts while a Slot is empty and plays one
- * Burst for the record once the Board is full; else Auto Bursts every Cycle.
- * Null without Combo Meter and under Push tier (the highest Tier first:
- * holding would delay new Tiers).
+ * The hold of a Cycle's Bursts: one decision, two reasons.
+ *
+ * - **Fill hold** (ADR 0015): with Heat of the East Wind owned, the Cycle
+ *   always Cooks and holds its Bursts while a Slot is empty, then plays its
+ *   Bursts on the full Board. With Combo Meter the full-Board Burst is still
+ *   forecast, for its planned Combo against the record (information only).
+ * - **Record hold** (ADR 0013): without the Wind and with Combo Meter, Auto
+ *   forecasts a Burst on the Board with every empty Slot cooked full at the
+ *   Cook tier. When it beats the record (or the Priority is Combo record,
+ *   which always holds), the Cycle holds and plays one Burst for the record
+ *   once the Board is full; else Auto Bursts every Cycle.
+ *
+ * Null under Push tier (the highest Tier first: holding would delay new
+ * Tiers) and, without the Wind, without Combo Meter.
  */
-export const recordHold = (inputs: RecordHoldInputs): RecordHold | null => {
+export const burstHold = (inputs: HoldInputs): Hold | null => {
   const { board, context, cookTier, record, priority } = inputs;
-  if (!context.comboMeterOwned || priority === "push-tier") {
+  if (priority === "push-tier") {
+    return null;
+  }
+  const fill = context.windOwned;
+  if (!fill && !context.comboMeterOwned) {
     return null;
   }
   const owned = board.positions.filter((p) => p.kind === "slot").length;
   const filled = owned - emptySlots(board);
-  const forecast = planBurst(
-    cookedFull(board, cookTier),
-    context,
-    () => comboObjective(),
-    inputs.budget ?? HOLD_BUDGET
-  );
-  const planned = forecast.comboScore;
-  const beats = planned > record;
+  const forecast = context.comboMeterOwned
+    ? planBurst(
+        cookedFull(board, cookTier),
+        context,
+        () => comboObjective(),
+        inputs.budget ?? HOLD_BUDGET
+      )
+    : null;
+  const planned = forecast?.comboScore ?? null;
+  const versus =
+    planned === null ? "" : `, planned ${planned} vs best ${record}`;
+  if (fill) {
+    return {
+      kind: "fill",
+      holding: true,
+      filled,
+      owned,
+      plannedCombo: planned,
+      record,
+      forecast,
+      decision:
+        filled < owned
+          ? `Fill hold: ${filled} of ${owned} Slots${versus}`
+          : "Burst on the full Board",
+      reason: FILL_HOLD_REASON,
+    };
+  }
+  const combo = planned ?? 0;
+  const beats = combo > record;
   const holding = beats || priority === "combo-record";
-  const versus = `planned ${planned} vs best ${record}`;
   const why = beats
-    ? `the Board cooked full with Tier ${cookTier} plans a Burst of Combo ${planned}, past the best ${record}: one Burst on the full Board for the record`
-    : `the Priority Combo record always holds for a full Board, though the forecast Burst (Combo ${planned}) does not beat the best ${record}`;
+    ? `the Board cooked full with Tier ${cookTier} plans a Burst of Combo ${combo}, past the best ${record}: one Burst on the full Board for the record`
+    : `the Priority Combo record always holds for a full Board, though the forecast Burst (Combo ${combo}) does not beat the best ${record}`;
   return {
+    kind: "record",
     holding,
     filled,
     owned,
-    plannedCombo: planned,
+    plannedCombo: combo,
     record,
     forecast,
     decision: !holding
       ? "Burst every Cycle"
       : filled < owned
-        ? `Hold for a Combo record: ${filled} of ${owned} Slots, ${versus}`
+        ? `Record hold: ${filled} of ${owned} Slots${versus}`
         : "Burst for a Combo record",
     reason: holding
       ? why
-      : `no full Board beats the record: the Board cooked full with Tier ${cookTier} plans a Burst of Combo ${planned}, not past the best ${record}`,
+      : `no full Board beats the record: the Board cooked full with Tier ${cookTier} plans a Burst of Combo ${combo}, not past the best ${record}`,
   };
 };

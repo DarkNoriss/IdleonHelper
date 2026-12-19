@@ -31,6 +31,7 @@ import {
   type PlanStep,
   sushiProgress,
 } from "./planner";
+import { plural } from "./words";
 
 /** Fire types as the Save codes them (`Sushi[3]`). */
 export const FIRE = {
@@ -95,6 +96,8 @@ export type StationModel = {
   readonly firesOwned: readonly number[];
   /** Seared Knowledge: Creations earn Knowledge EXP (unset: not owned). */
   readonly searedKnowledgeOwned?: boolean;
+  /** Heat of the East Wind: the Cook tier goes lower (ADR 0015; unset: not owned). */
+  readonly windOwned?: boolean;
 };
 
 /** The model from the parsed Save (`parseSushiStation`). */
@@ -123,6 +126,7 @@ export const stationModelFromSave = (
       ),
     ],
     searedKnowledgeOwned: upgradeOwned(levels, SUSHI_UPGRADE.searedKnowledge),
+    windOwned: upgradeOwned(levels, SUSHI_UPGRADE.heatOfTheEastWind),
   };
 };
 
@@ -139,12 +143,12 @@ export const cookTierOnBar = (stat: number | undefined): number =>
 export const fuelCost = (tier: number): number => fuelCostPerTier(tier - 1);
 
 /**
- * Cook tier (ADR 0010): the highest Tier at or below the max Cook tier whose
- * cost is at most the fuel cap. Below that cost Auto waits for fuel and never
- * cooks a lower Tier. The Cook bonus is the same at every Tier, so it does
- * not enter the pick.
+ * The highest affordable Tier `c*` (ADR 0010): the highest at or below the
+ * max Cook tier whose cost is at most the fuel cap. Below that cost Auto
+ * waits for fuel. The Cook bonus is the same at every Tier, so it does not
+ * enter the pick.
  */
-export const pickCookTier = (
+export const highestAffordableTier = (
   model: Pick<StationModel, "maxCookTier" | "fuelCap">
 ): number => {
   for (let tier = Math.max(1, model.maxCookTier); tier > 1; tier--) {
@@ -153,6 +157,114 @@ export const pickCookTier = (
     }
   }
   return 1;
+};
+
+/**
+ * The Cook rate budget (ADR 0015): the most Cooks per hour a lower Cook tier
+ * may take at the fuel generation now. It sets how deep below `c*` Auto
+ * Cooks while the Wind is owned: time on the Game window, not Progress, is
+ * the limit.
+ */
+export const COOK_RATE_BUDGET = 120;
+
+/** With Heat of the East Wind owned: the fuel generation the Cook tier is paced by. */
+export type WindPace = {
+  /** Fuel per hour now (the formulas' rate with the Board's Charcoal). */
+  readonly fuelGen: number;
+  /** Cooks per hour at most; defaults to `COOK_RATE_BUDGET`. */
+  readonly budget?: number;
+};
+
+/** The Wind pace of a model on a Board: null without the Wind. */
+export const windPaceOf = (
+  model: Pick<StationModel, "windOwned" | "fuelGenBase" | "fireEffectBase">,
+  board: Board
+): WindPace | null =>
+  model.windOwned === true ? { fuelGen: fuelGen(model, board) } : null;
+
+export type CookTierPick = {
+  /** The Cook tier Auto cooks: `c* - k`. */
+  readonly tier: number;
+  /** `c*`, the highest affordable Tier (ADR 0010). */
+  readonly highest: number;
+  /** `k`, how many Tiers below `c*`; 0 without the Wind. */
+  readonly offset: number;
+  /** Cooks per hour at `tier` at the fuel generation; null without the Wind. */
+  readonly cooksPerHour: number | null;
+  /** The Cook rate budget; null without the Wind. */
+  readonly budget: number | null;
+};
+
+/**
+ * The Cook tier (ADR 0010, 0015). Without the Wind: `c*`. With the Wind:
+ * `c* - k`, `k` the largest offset whose Cooks per hour (fuel generation
+ * over the cost of `c* - k`) stay within the Cook rate budget; 0 when `c*`
+ * alone is over it (or nothing generates fuel); never below Tier 1.
+ */
+export const cookTierPick = (
+  model: Pick<StationModel, "maxCookTier" | "fuelCap">,
+  wind: WindPace | null = null
+): CookTierPick => {
+  const highest = highestAffordableTier(model);
+  if (wind === null) {
+    return {
+      tier: highest,
+      highest,
+      offset: 0,
+      cooksPerHour: null,
+      budget: null,
+    };
+  }
+  const budget = wind.budget ?? COOK_RATE_BUDGET;
+  const rate = (tier: number): number => wind.fuelGen / fuelCost(tier);
+  let tier = highest;
+  if (wind.fuelGen > 0) {
+    while (tier > 1 && rate(tier - 1) <= budget) {
+      tier--;
+    }
+  }
+  return {
+    tier,
+    highest,
+    offset: highest - tier,
+    cooksPerHour: rate(tier),
+    budget,
+  };
+};
+
+/** The Cook tier (see `cookTierPick`). */
+export const pickCookTier = (
+  model: Pick<StationModel, "maxCookTier" | "fuelCap">,
+  wind: WindPace | null = null
+): number => cookTierPick(model, wind).tier;
+
+/** The Cook tier Auto picks for a model on a Board: the Wind's pace when owned. */
+export const autoCookTier = (model: StationModel, board: Board): CookTierPick =>
+  cookTierPick(model, windPaceOf(model, board));
+
+/** "Cook tier 32 (c* - 4): 106 Cooks an hour within the budget of 120", or "Cook tier 36". */
+export const cookTierText = (pick: CookTierPick): string =>
+  pick.cooksPerHour === null
+    ? `Cook tier ${pick.tier}`
+    : `Cook tier ${pick.tier} (${pick.offset === 0 ? "c*" : `c* - ${pick.offset}`}): ${Math.round(pick.cooksPerHour)} Cooks an hour ${pick.cooksPerHour <= (pick.budget ?? 0) ? "within" : "over"} the budget of ${pick.budget}`;
+
+/**
+ * Why the Cook tier is what it is, in a player's words: the cap, and with
+ * the Wind the Cook rate budget.
+ */
+export const cookTierReason = (
+  pick: CookTierPick,
+  model: Pick<StationModel, "maxCookTier" | "fuelCap">
+): string => {
+  const cap = `Tier ${pick.highest} is the highest at or below the max Cook tier (Tier ${model.maxCookTier}) whose cost, ${amount(fuelCost(pick.highest))} fuel, fits under the cap of ${amount(model.fuelCap)}`;
+  if (pick.cooksPerHour === null) {
+    return cap;
+  }
+  const wind =
+    "with Heat of the East Wind a cheaper Cook fills the Board for less fuel and gets lifted by the Wind chains of the full-Board Burst";
+  return pick.offset === 0
+    ? `${cap}; ${wind}, but Tier ${pick.highest} alone makes ${Math.round(pick.cooksPerHour)} Cooks an hour, over the Cook rate budget of ${pick.budget}, so no lower`
+    : `${cap}; ${wind}, so Auto Cooks ${plural(pick.offset, "Tier")} lower, as low as stays within the Cook rate budget of ${pick.budget} Cooks an hour (${Math.round(pick.cooksPerHour)} at Tier ${pick.tier})`;
 };
 
 /**

@@ -1,5 +1,5 @@
 // Auto's planning off the Bun main thread (#258, ADR 0014): on a full Board
-// one plan, the Record hold's forecast and the next steps each take hundreds
+// one plan, the hold's full-Board forecast and the next steps each take hundreds
 // of ms, and the main thread is the one that hears Stop.
 
 import { afterAll, describe, expect, it } from "bun:test";
@@ -9,8 +9,8 @@ import { pickCookTier, stationModelFromSave } from "@/shared/sushi/optimizer";
 import { DEFAULT_BUDGET } from "@/shared/sushi/planner";
 import {
   answerPlanning,
+  type HoldRequest,
   type PlanRequest,
-  type RecordHoldRequest,
 } from "@/shared/sushi/planning";
 import { fullBoardStation } from "../../../../mainview/app/pages/world-7/sushi-station/testing/station-fixtures";
 import {
@@ -55,8 +55,8 @@ const planRequest: PlanRequest = {
     comboRecord: { best: 100, comboSoFar: 3 },
   },
 };
-const holdRequest: RecordHoldRequest = {
-  kind: "record-hold",
+const holdRequest: HoldRequest = {
+  kind: "hold",
   inputs: { board, context, cookTier, record: 100, priority: "auto" },
 };
 

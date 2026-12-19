@@ -33,7 +33,7 @@ export const cycle = (over: Partial<CycleSummary> = {}): CycleSummary => ({
   shakersUsed: [],
   unreadable: [],
   knowledgeLevels: [],
-  recordHold: null,
+  hold: null,
   nextCycleAt: at(10, 30),
   nextCycleWhy: "fuel for the next Cook",
   ...over,

@@ -61,7 +61,7 @@ const cycle = (
   shakersUsed: [],
   unreadable: [],
   knowledgeLevels: [],
-  recordHold: null,
+  hold: null,
   nextCycleAt: 0,
   nextCycleWhy: "",
 });
@@ -83,8 +83,18 @@ const tiersOf = (cat: number): number[] =>
   );
 
 describe("Knowledge rate: Creations per hour", () => {
-  it("without Cycle summaries: Cooks per hour at the Cook tier (36) and one Merge per Cook at Tier 37", () => {
+  it("without Cycle summaries and with the Wind: Cooks per hour at the Wind's Cook tier (32, c* - 4) and one Merge per Cook at Tier 33", () => {
     const station = sample();
+    const cooks = creationsFromCooks(station);
+    expect([...cooks.keys()]).toEqual([32, 33]);
+    // Within the Cook rate budget of 120 an hour (ADR 0015).
+    expect(cooks.get(32)).toBeCloseTo(106.4, 0);
+    expect(cooks.get(33)).toBe(cooks.get(32));
+  });
+
+  it("without Cycle summaries: Cooks per hour at the Cook tier (36) and one Merge per Cook at Tier 37 (no Wind)", () => {
+    // Heat of the East Wind (id 29) not owned.
+    const station = sample({ 29: 0 });
     const cooks = creationsFromCooks(station);
     expect([...cooks.keys()]).toEqual([36, 37]);
     // 1.45e11 fuel/h over 1.53e10 per Tier 36 Cook (Sample Save).

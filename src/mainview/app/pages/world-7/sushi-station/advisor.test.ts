@@ -45,7 +45,14 @@ describe("the Advisor page on the Sample Save", () => {
     expect(page).toContain("what Auto would do next");
     expect(page).toContain("buy 200 levels, first Combo Meter Lv 1");
     expect(page).toContain("because Must-have Combo Meter");
-    expect(page).toContain("Cook Tier 36 into 6 empty Slots");
+    // Heat of the East Wind owned: Cook tier c* - 4 and the Fill hold (ADR 0015).
+    expect(page).toContain(
+      "set the fuel bar to Cook tier 32 (c* - 4): 106 Cooks an hour within the budget of 120"
+    );
+    expect(page).toContain("Cook Tier 32 into 61 empty Slots");
+    expect(page).toContain(
+      "because Fill hold — with Heat of the East Wind owned"
+    );
     expect(page).toMatch(/sleep \d+ min/);
     expect(page).not.toContain("you do this");
   });

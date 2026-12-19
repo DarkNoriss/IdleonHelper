@@ -8,6 +8,7 @@ import {
   formatBoard,
   parseBoard,
 } from "./board";
+import { burstHold, comboRecordTerm, cookedFull, planBurst } from "./hold";
 import { saveBoard } from "./next-steps";
 import {
   COMBO_WINDOW_MS,
@@ -16,7 +17,6 @@ import {
   type PlanNode,
   stepMs,
 } from "./planner";
-import { comboRecordTerm, planBurst, recordHold } from "./record-hold";
 import { drag } from "./rules";
 
 const node = (comboScore: number): PlanNode => ({
@@ -110,57 +110,126 @@ describe("planBurst", () => {
   });
 });
 
-/** The Sample Save's Board and context with Combo Meter owned (the Save does not own it). */
-const sample = () => {
+/** The Sample Save's Board and context, Combo Meter owned or not (the Save does not own it); the Save owns the Wind. */
+const sample = (owned: { comboMeter: boolean } = { comboMeter: true }) => {
   const station = parseSushiStation(sampleSave)!;
   const upgrades = [...station.upgradeLevels];
-  upgrades[SUSHI_UPGRADE.comboMeter] = 1;
+  upgrades[SUSHI_UPGRADE.comboMeter] = owned.comboMeter ? 1 : 0;
   const board = saveBoard(station);
   const discovery = (JSON.parse(sampleSave.data.Sushi) as number[][])[5]!;
   return { board, context: contextFromSave({ upgrades, discovery }, board) };
 };
 
-describe("recordHold on the Sample Save (61 of 100 Slots empty, Cook tier 36)", () => {
-  const { board, context } = sample();
+describe("burstHold without the Wind: the Record hold (Sample Save, 61 of 100 Slots empty, Cook tier 36)", () => {
+  const { board, context: withWind } = sample();
+  const context = { ...withWind, windOwned: false };
   const base = { board, context, cookTier: 36, priority: "auto" as const };
 
   it("holds when the Burst on the Board cooked full beats the record", () => {
-    const hold = recordHold({ ...base, record: 692 })!;
-    expect(hold.plannedCombo).toBeGreaterThan(692);
+    const hold = burstHold({ ...base, record: 692 })!;
+    expect(hold.plannedCombo!).toBeGreaterThan(692);
     expect(hold).toMatchObject({
+      kind: "record",
       holding: true,
       filled: 39,
       owned: 100,
       record: 692,
     });
     expect(hold.decision).toBe(
-      `Hold for a Combo record: 39 of 100 Slots, planned ${hold.plannedCombo} vs best 692`
+      `Record hold: 39 of 100 Slots, planned ${hold.plannedCombo} vs best 692`
     );
   });
 
   it("Bursts every Cycle when no full Board beats the record", () => {
-    const hold = recordHold({ ...base, record: 1_000_000 })!;
+    const hold = burstHold({ ...base, record: 1_000_000 })!;
     expect(hold.holding).toBe(false);
-    expect(hold.plannedCombo).toBeLessThan(1_000_000);
+    expect(hold.decision).toBe("Burst every Cycle");
+    expect(hold.plannedCombo!).toBeLessThan(1_000_000);
   });
 
   it("always holds under the Combo record Priority", () => {
     expect(
-      recordHold({ ...base, record: 1_000_000, priority: "combo-record" })!
+      burstHold({ ...base, record: 1_000_000, priority: "combo-record" })!
         .holding
     ).toBe(true);
   });
 
   it("never holds without Combo Meter or under Push tier", () => {
     expect(
-      recordHold({
+      burstHold({
         ...base,
         record: 0,
         context: { ...context, comboMeterOwned: false },
       })
     ).toBeNull();
+    expect(burstHold({ ...base, record: 0, priority: "push-tier" })).toBeNull();
+  });
+});
+
+describe("burstHold with the Wind: the Fill hold (ADR 0015, Sample Save, Cook tier 32)", () => {
+  it("always holds under Auto, even with no Combo Meter and no record to beat", () => {
+    const { board, context } = sample({ comboMeter: false });
+    expect(context.windOwned).toBe(true);
+    const hold = burstHold({
+      board,
+      context,
+      cookTier: 32,
+      record: 1_000_000,
+      priority: "auto",
+    })!;
+    expect(hold).toMatchObject({
+      kind: "fill",
+      holding: true,
+      filled: 39,
+      owned: 100,
+      plannedCombo: null,
+      forecast: null,
+    });
+    expect(hold.decision).toBe("Fill hold: 39 of 100 Slots");
+    expect(hold.reason).toContain("Heat of the East Wind");
+  });
+
+  it("holds under Combo record too, and with Combo Meter keeps the planned Combo as information", () => {
+    const { board, context } = sample();
+    const hold = burstHold({
+      board,
+      context,
+      cookTier: 32,
+      record: 1_000_000,
+      priority: "combo-record",
+    })!;
+    expect(hold.kind).toBe("fill");
+    expect(hold.holding).toBe(true);
+    expect(hold.plannedCombo!).toBeGreaterThan(0);
+    expect(hold.decision).toBe(
+      `Fill hold: 39 of 100 Slots, planned ${hold.plannedCombo} vs best 1000000`
+    );
+  });
+
+  it("says Burst on the full Board once no Slot is empty", () => {
+    const { board, context } = sample({ comboMeter: false });
+    const full = cookedFull(board, 32);
     expect(
-      recordHold({ ...base, record: 0, priority: "push-tier" })
+      burstHold({
+        board: full,
+        context,
+        cookTier: 32,
+        record: 0,
+        priority: "auto",
+      })!.decision
+    ).toBe("Burst on the full Board");
+  });
+
+  it("Push tier still Bursts every Cycle", () => {
+    const { board, context } = sample();
+    expect(
+      burstHold({
+        board,
+        context,
+        cookTier: 32,
+        record: 0,
+        priority: "push-tier",
+      })
     ).toBeNull();
   });
 });

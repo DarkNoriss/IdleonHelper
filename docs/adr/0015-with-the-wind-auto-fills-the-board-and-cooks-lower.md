@@ -11,11 +11,11 @@ Once Heat of the East Wind is owned, under the **Auto** and **Combo record** Pri
 
 The numbers are in the research for [Should Auto cook lower Tiers so the Wind lifts them, or fill the Board before a Burst?](https://github.com/DarkNoriss/IdleonHelper/issues/260) (branch `research/sushi-cook-tier-wind`, `docs/research/sushi-cook-tier-wind/`): the real rules module and planner, Auto's Cycle, 6 seeds of 24 h on the Sample Save, a late account (highest Tier 63, 100 Slots) and an early one (30 Slots, max Cook tier 10, Wind just bought). Progress per unit of fuel, against today's rule:
 
-| | Sample | late | early |
-|---|---|---|---|
-| today: Cook `c*`, merge as sushi arrive | 1 | 1 | 1 |
-| Fill hold, Cook `c*` | 45x | 41x | 1.24x |
-| Fill hold, Cook `c* - 4` | 290x | 177x | 3.1x |
+|                                         | Sample | late | early |
+| --------------------------------------- | ------ | ---- | ----- |
+| today: Cook `c*`, merge as sushi arrive | 1      | 1    | 1     |
+| Fill hold, Cook `c*`                    | 45x    | 41x  | 1.24x |
+| Fill hold, Cook `c* - 4`                | 290x   | 177x | 3.1x  |
 
 A full **Board** has no gaps to cut a **Wind chain**, so lifts per **Cook** go from 1.3 to 5.1 (Sample) and the chains reach the high Tiers, where nearly all **Progress** is. A lower **Cook tier** fills the **Board** for less fuel, so there are more full-**Board** **Bursts** per unit of fuel. It also pays on its own terms: a Cook `k` Tiers lower is worth `(1.83/2)^k` of a `c*` Cook per unit of fuel and needs about `0.13 k` extra Wind lifts to tie (0.51 at `k = 4`). On a held **Board** it gets 2.2 lifts below `c*` against 0.01 for a `c*` Cook. No policy wastes more than 0.1% of its fuel at the cap, so Progress per hour moves by the same ratios. Held Bursts score Combos of 22,000-33,000 against 3,000 today, so the Combo record rises as a side effect.
 

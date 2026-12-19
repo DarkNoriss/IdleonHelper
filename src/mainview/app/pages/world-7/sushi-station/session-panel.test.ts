@@ -117,7 +117,8 @@ describe("the Auto session view", () => {
         view(
           [
             cycle({
-              recordHold: {
+              hold: {
+                kind: "record",
                 holding: true,
                 filled: 54,
                 owned: 70,
@@ -132,7 +133,7 @@ describe("the Auto session view", () => {
       )
     );
     expect(page).toContain(
-      "holding for a Combo record: 54 of 70 Slots, planned 2,610 vs best 692"
+      "Record hold: 54 of 70 Slots, holding for a Combo record, planned 2,610 vs best 692"
     );
   });
 

@@ -32,7 +32,7 @@ import {
   fuelCost,
   fuelGen,
   greenColumns,
-  pickCookTier,
+  autoCookTier,
   stationModelFromSave,
 } from "./optimizer";
 import type { UpgradeTerm } from "./upgrades";
@@ -106,8 +106,10 @@ export const creationsFromCooks = (
     ...station,
     upgradeLevels: [...levels],
   });
-  const cookTier = pickCookTier(model);
-  const cooks = fuelGen(model, saveBoard(station)) / fuelCost(cookTier);
+  const board = saveBoard(station);
+  // With the Wind, the Cook tier Auto cooks (ADR 0015).
+  const cookTier = autoCookTier(model, board).tier;
+  const cooks = fuelGen(model, board) / fuelCost(cookTier);
   return new Map([
     [cookTier, cooks],
     [cookTier + 1, cooks],
@@ -134,7 +136,7 @@ export const slotsAreTheBottleneck = (
   return (
     bottleneck({
       fuel: station.fuelCurrent,
-      cost: fuelCost(pickCookTier(model)),
+      cost: fuelCost(autoCookTier(model, board).tier),
       gen: fuelGen(model, board),
       cap: model.fuelCap,
       emptySlots: emptySlots(board),

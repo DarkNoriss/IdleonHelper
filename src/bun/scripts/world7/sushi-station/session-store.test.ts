@@ -40,7 +40,7 @@ const cycle = (start: number, end = start + 1000): CycleSummary => ({
   shakersUsed: [],
   unreadable: [],
   knowledgeLevels: [],
-  recordHold: null,
+  hold: null,
   nextCycleAt: end + 60_000,
   nextCycleWhy: "60 min at most",
 });

@@ -37,7 +37,8 @@ describe("the status strip of a live Auto session", () => {
     const status = sessionStatus({
       summaries: [
         cycle({
-          recordHold: {
+          hold: {
+            kind: "record",
             holding: true,
             filled: 54,
             owned: 70,
@@ -51,15 +52,69 @@ describe("the status strip of a live Auto session", () => {
     });
     expect(status.tone).toBe("hold");
     expect(status.text).toBe(
-      "holding for a Combo record: 54 of 70 Slots, planned 2,610 vs best 692 — next Cycle at 10:30 (in 25 min)"
+      "Record hold: 54 of 70 Slots, holding for a Combo record, planned 2,610 vs best 692 — next Cycle at 10:30 (in 25 min)"
     );
+  });
+
+  it("shows a Fill hold with the Board's fill and why, in words a player reads", () => {
+    const status = sessionStatus({
+      summaries: [
+        cycle({
+          hold: {
+            kind: "fill",
+            holding: true,
+            filled: 54,
+            owned: 70,
+            plannedCombo: null,
+            record: 0,
+          },
+        }),
+      ],
+      running: false,
+      now: at(10, 5),
+    });
+    expect(status.tone).toBe("hold");
+    expect(status.text).toBe(
+      "Fill hold: 54 of 70 Slots — with Heat of the East Wind, Auto Cooks the Board full before every Burst so the Wind chains have no gaps — next Cycle at 10:30 (in 25 min)"
+    );
+  });
+
+  it("a Fill hold with Combo Meter adds its planned Combo against the record", () => {
+    const status = sessionStatus({
+      summaries: [
+        cycle({
+          hold: {
+            kind: "fill",
+            holding: true,
+            filled: 54,
+            owned: 70,
+            plannedCombo: 22265,
+            record: 692,
+          },
+        }),
+      ],
+      running: false,
+      now: at(10, 5),
+    });
+    expect(status.text).toContain("planned Combo 22,265 vs best 692");
+  });
+
+  it("reads a summary kept before the Fill hold (no hold field) as no hold", () => {
+    const { hold: _, ...old } = cycle({});
+    const status = sessionStatus({
+      summaries: [old],
+      running: false,
+      now: at(10, 5),
+    });
+    expect(status.tone).toBe("info");
   });
 
   it("shows the next Cycle once a Record hold is off (the record Burst went)", () => {
     const status = sessionStatus({
       summaries: [
         cycle({
-          recordHold: {
+          hold: {
+            kind: "record",
             holding: false,
             filled: 70,
             owned: 70,

@@ -9,9 +9,13 @@ import {
   parseBoard,
 } from "./board";
 import {
+  autoCookTier,
   bottleneck,
+  COOK_RATE_BUDGET,
   charcoalSum,
   cookTierOnBar,
+  cookTierPick,
+  cookTierText,
   FIRE,
   fireClicks,
   fireRule,
@@ -24,6 +28,7 @@ import {
   pickCookTier,
   type StationModel,
   stationModelFromSave,
+  windPaceOf,
 } from "./optimizer";
 import { plan } from "./planner";
 
@@ -85,6 +90,68 @@ describe("pickCookTier", () => {
     expect(pickCookTier(model)).toBe(36);
     // The player's own Cook tier on the bar is 3.
     expect(sushi[4]![4]).toBe(3);
+  });
+});
+
+describe("cookTierPick with Heat of the East Wind (ADR 0015)", () => {
+  it("on the Sample Save, Wind owned: 4 Tiers below c*, Tier 32 at about 107 Cooks an hour", () => {
+    const { model, board } = sample();
+    expect(model.windOwned).toBe(true);
+    const pick = autoCookTier(model, board);
+    expect(pick.highest).toBe(36);
+    expect(pick.offset).toBe(4);
+    expect(pick.tier).toBe(32);
+    expect(pick.cooksPerHour!).toBeGreaterThan(100);
+    expect(pick.cooksPerHour!).toBeLessThanOrEqual(COOK_RATE_BUDGET);
+    // The ADR's "about 107" is the study's measured rate; the formula gives 106.
+    expect(Math.round(pick.cooksPerHour!)).toBe(106);
+    // Tier 31 would take more Cooks an hour than the budget.
+    expect(fuelGen(model, board) / fuelCost(31)).toBeGreaterThan(
+      COOK_RATE_BUDGET
+    );
+    expect(pickCookTier(model, windPaceOf(model, board))).toBe(32);
+    expect(cookTierText(pick)).toBe(
+      "Cook tier 32 (c* - 4): 106 Cooks an hour within the budget of 120"
+    );
+  });
+
+  it("on the Sample Save without the Wind: c*, Tier 36", () => {
+    const { model, board } = sample();
+    const noWind = { ...model, windOwned: false };
+    expect(windPaceOf(noWind, board)).toBeNull();
+    const pick = autoCookTier(noWind, board);
+    expect(pick).toEqual({
+      tier: 36,
+      highest: 36,
+      offset: 0,
+      cooksPerHour: null,
+      budget: null,
+    });
+    expect(cookTierText(pick)).toBe("Cook tier 36");
+  });
+
+  it("a fuel-rich account whose c* alone is over the budget: k = 0", () => {
+    const { model, board } = sample();
+    const rich = { ...model, fuelGenBase: fuelCost(36) * 500 };
+    const pick = autoCookTier(rich, board);
+    expect(pick.tier).toBe(36);
+    expect(pick.offset).toBe(0);
+    expect(pick.cooksPerHour!).toBeGreaterThan(COOK_RATE_BUDGET);
+    expect(cookTierText(pick)).toBe(
+      "Cook tier 36 (c*): 500 Cooks an hour over the budget of 120"
+    );
+  });
+
+  it("never below Tier 1, and no offset when nothing generates fuel", () => {
+    const model = { maxCookTier: 5, fuelCap: 1e6 };
+    expect(cookTierPick(model, { fuelGen: 1 }).tier).toBe(1);
+    expect(cookTierPick(model, { fuelGen: 0 }).tier).toBe(5);
+  });
+
+  it("the budget is a parameter: a bigger one goes deeper", () => {
+    const { model, board } = sample();
+    const gen = fuelGen(model, board);
+    expect(pickCookTier(model, { fuelGen: gen, budget: 400 })).toBe(30);
   });
 });
 
