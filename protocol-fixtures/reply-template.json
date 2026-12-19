@@ -1,0 +1,12 @@
+{
+  "id": "req-1",
+  "ok": true,
+  "result": {
+    "path": "C:/assets/sushi/new.png",
+    "frame": "C:/recordings/run-1/frames/000.png",
+    "check": {
+      "sightings": [{ "point": { "x": 112, "y": 60 }, "score": 1 }],
+      "best": 1
+    }
+  }
+}

@@ -6,7 +6,7 @@ import {
   openGameRun,
   type RunBinding,
 } from "../game/game-run";
-import type { Probe } from "../game/probe";
+import type { Probe, ProbeOptions } from "../game/probe";
 import type { ScriptDescriptor } from "../scripts/define-script";
 import {
   type CancellationToken,
@@ -251,8 +251,17 @@ const fakeProbe = ({ runId }: RunBinding): Probe => {
     drag: () => answer(undefined),
     key: () => answer(undefined),
     scroll: () => answer(undefined),
+    template: (cut) =>
+      answer({
+        path: cut.saveTo,
+        frame: "/frames/a.png",
+        check: { sightings: [], best: 1 },
+      }),
   };
 };
+
+/** The options each Probe Run was opened with, in order. */
+const probeRunOptions: (ProbeOptions | undefined)[] = [];
 
 const probeAdapter: GameAdapter = {
   create: () => ({}) as Game,
@@ -264,7 +273,8 @@ const probeQueue = () => {
   const transcript: string[][] = [];
   const engine = createQueueEngine({
     openRun: (run, options) => openGameRun(probeAdapter, run, options),
-    openProbeRun: () => {
+    openProbeRun: (options) => {
+      probeRunOptions.push(options);
       const run = openGameRun(probeAdapter);
       return { ...run, probe: fakeProbe(run) };
     },
@@ -287,6 +297,14 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 describe("queue engine: Probes", () => {
   afterEach(() => {
     release();
+  });
+
+  test("a Probe on a saved Frame opens its Run with that Frame file", async () => {
+    const { engine } = probeQueue();
+    probeRunOptions.length = 0;
+    await engine.runProbe("look", [{ image: "a" }], { frame: "C:/f.png" });
+    await engine.runProbe("snapshot", []);
+    expect(probeRunOptions).toEqual([{ frame: "C:/f.png" }, {}]);
   });
 
   test("runs a Probe as its own ad-hoc Run with a transcript", async () => {

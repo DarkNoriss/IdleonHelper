@@ -9,13 +9,20 @@ import {
   openGameRun,
   type RunBinding,
 } from "./game-run";
-import type { Probe } from "./probe";
+import type { Probe, ProbeOptions } from "./probe";
 
 export type * from "./game";
 export { isTarget } from "./game";
 export * from "./game-defaults";
 export { callProbe, isInputProbe, isProbeOp } from "./probe";
-export type { Probe, ProbeLook, ProbeOp } from "./probe";
+export type {
+  Probe,
+  ProbeLook,
+  ProbeOp,
+  ProbeOptions,
+  TemplateRequest,
+  TemplateResult,
+} from "./probe";
 export { GameError, isCancellation } from "./protocol";
 export type {
   GameAdapter,
@@ -38,8 +45,11 @@ export const createGameRun = (
 /** An ad-hoc Run for one Probe, with the Probe calls bound to it. */
 export type ProbeRun = GameRun & { probe: Probe };
 
-/** Opens an ad-hoc Run for a Probe (ADR 0006) through the Game run factory. */
-export const createProbeRun = (): ProbeRun => {
+/**
+ * Opens an ad-hoc Run for a Probe (ADR 0006) through the Game run factory;
+ * with `frame`, its reads work on that saved Frame file.
+ */
+export const createProbeRun = (options: ProbeOptions = {}): ProbeRun => {
   const run = openGameRun(liveGameAdapter);
-  return { ...run, probe: liveProbe(run) };
+  return { ...run, probe: liveProbe(run, options) };
 };

@@ -11,7 +11,7 @@ import { join, resolve } from "node:path";
 import type { RunSave } from "../save/run-save";
 import type { SaveSnapshot } from "../save/save-holder";
 import type { Game, Sighting, Target, Targets } from "./game";
-import { isTarget } from "./game";
+import { isTarget, perTarget } from "./game";
 import {
   type RecordedInput,
   type RecordedLook,
@@ -48,12 +48,15 @@ const copy = <T>(value: T): T => structuredClone(value);
  * Wraps `inner` so each call it answers is written to a Recording in
  * `folder` (created if missing). A call that throws is not recorded. With
  * `innerSave`, each Save read is recorded too, each distinct Save once as
- * `saves/<n>.json`.
+ * `saves/<n>.json`. With `resolveTarget`, each look also keeps the Targets
+ * as the Game searched for them (`searched`), so an agent can repeat the
+ * search on the look's Frame.
  */
 export const recordGame = (
   inner: Game,
   folder: string,
-  innerSave?: RunSave
+  innerSave?: RunSave,
+  resolveTarget?: (target: Target) => Target
 ): Recorder => {
   const root = resolve(folder);
   const steps: RecordingStep[] = [{ looks: [] }];
@@ -114,6 +117,18 @@ export const recordGame = (
     save();
     return result;
   };
+
+  /** What a look searched for, in the Target's form; nothing without a resolver. */
+  const searched = (
+    target: Target | Targets
+  ): { searched?: Target | Targets } =>
+    resolveTarget === undefined
+      ? {}
+      : {
+          searched: copy(
+            perTarget(target, (t) => resolveTarget(t)) as Target | Targets
+          ),
+        };
 
   /** Records one Save read, writing the Save's file the first time. */
   const readSave = (
@@ -180,11 +195,13 @@ export const recordGame = (
             ? {
                 op,
                 target: copy(target),
+                ...(searched(target) as { searched?: Target }),
                 sightings: copy(sightings as Sighting[]),
               }
             : {
                 op,
                 targets: copy(target),
+                ...(searched(target) as { searched?: Targets }),
                 sightings: copy(sightings as Record<string, Sighting[]>),
               }
       );
@@ -213,6 +230,7 @@ export const recordGame = (
         (seen): RecordedLook => ({
           op: "waitFor",
           target: copy(target),
+          ...(searched(target) as { searched?: Target }),
           sightings: seen === null ? [] : [copy(seen)],
         })
       );

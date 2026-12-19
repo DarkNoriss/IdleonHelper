@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { useCandy } from "../scripts/general/candy/use-candy";
 import { createCancellationToken } from "../utils/cancellation-token";
-import type { Sighting } from "./game";
+import type { Sighting, Target } from "./game";
+import { gameDefaults } from "./game-defaults";
+import { openGameRun } from "./game-run";
 import { createLiveConnection } from "./live-game";
 import { recordGame } from "./record-game";
 import { loadRecording } from "./recording";
@@ -55,12 +57,14 @@ const scriptedBackend = (answer: (request: Wire) => unknown) => {
         )
       );
     },
-    resolveImage: (image) => `C:/assets/${image}.png`,
+    // As the app's resolver: an absolute image is kept as it is.
+    resolveImage: (image) =>
+      image.startsWith("C:/") ? image : `C:/assets/${image}.png`,
     log: () => {},
   });
   const token = createCancellationToken();
   const game = connection.adapter.create({ runId: "run-1", token });
-  return { game, token, sent };
+  return { game, token, sent, adapter: connection.adapter, connection };
 };
 
 const sighting = (x: number, y: number): Sighting => ({
@@ -195,5 +199,67 @@ describe("record mode", () => {
     for (const request of backend.sent) {
       expect(request).not.toHaveProperty("saveFrameTo");
     }
+  });
+});
+
+describe("record mode: what each look searched for", () => {
+  test("a recorded look holds its resolved Target, Sightings and Frame, so a Probe on that Frame repeats the search", async () => {
+    const backend = scriptedBackend((request) =>
+      request.op === "clickWhenSeen"
+        ? { sighting: null, debugPath: null }
+        : { sightings: { target: [] }, best: { target: 0.4 }, debugPaths: null }
+    );
+    const folder = tempFolder();
+    const run = openGameRun(backend.adapter, undefined, { recordTo: folder });
+    const codex = {
+      image: "ui/codex",
+      region: { x: 100, y: 50, width: 200, height: 80 },
+    };
+
+    expect(await run.game.look(codex)).toEqual([]);
+    await run.game.waitFor(
+      { ok: { image: "ui/ok", threshold: 0.8 } },
+      { timeoutMs: 10 }
+    );
+    await run.game.clickWhenSeen({ image: "ui/ok" }, { timeoutMs: 10 });
+    await run.saved();
+
+    const recording = await loadRecording(folder);
+    const [look, waitFor, clickWhenSeen] = recording.steps[0]!.looks;
+    expect(look).toMatchObject({
+      op: "look",
+      target: codex,
+      searched: {
+        image: "C:/assets/ui/codex.png",
+        matcher: { kind: "gray" },
+        region: codex.region,
+        threshold: gameDefaults.threshold,
+      },
+      sightings: [],
+    });
+    expect(await isPng(look!.frame!)).toBe(true);
+    expect(waitFor).toMatchObject({
+      searched: {
+        ok: {
+          image: "C:/assets/ui/ok.png",
+          matcher: { kind: "gray" },
+          threshold: 0.8,
+        },
+      },
+    });
+    expect(clickWhenSeen).toMatchObject({
+      searched: { image: "C:/assets/ui/ok.png" },
+    });
+
+    // The agent's replay: POST /game/look { args: [searched], frame }.
+    const probe = backend.connection.probe(
+      { runId: "probe-1", token: createCancellationToken() },
+      { frame: look!.frame! }
+    );
+    const replayed = await probe.look((look as { searched: Target }).searched);
+    const [original, again] = [backend.sent[0]!, backend.sent.at(-1)!];
+    expect(again.targets).toEqual(original.targets);
+    expect(again.frame).toBe(look!.frame);
+    expect(replayed).toEqual({ sightings: [], best: 0.4, debugPaths: null });
   });
 });

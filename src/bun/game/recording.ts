@@ -38,12 +38,23 @@ export const RECORDING_MANIFEST = "recording.json";
  * `clickWhenSeen` records its wait as a `waitFor` look and its click as a
  * `click` input. A Target is compared as data, so a changed threshold or
  * region no longer matches the Recording.
+ *
+ * `searched` (live Runs, #230) is the same Target(s) as the backend searched
+ * for them: image as an absolute path, every default filled in. With the
+ * look's `frame` it repeats the search offline: `POST /game/look` with
+ * `{ args: [searched], frame }`. Replay never reads it.
  */
 export type RecordedLook = (
-  | { op: "look" | "waitFor"; target: Target; sightings: Sighting[] }
+  | {
+      op: "look" | "waitFor";
+      target: Target;
+      searched?: Target;
+      sightings: Sighting[];
+    }
   | {
       op: "look" | "waitFor";
       targets: Targets;
+      searched?: Targets;
       sightings: Record<string, Sighting[]>;
     }
   | { op: "classify"; request: ClassifyRequest; result: Classification[] }
