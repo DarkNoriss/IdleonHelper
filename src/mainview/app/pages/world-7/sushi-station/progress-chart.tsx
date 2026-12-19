@@ -47,13 +47,29 @@ const Marker = ({ kind, x, y }: { kind: MarkKind; x: number; y: number }) => {
   return <circle cx={x} cy={y} fill={color} r={4.5} {...ring} />;
 };
 
-/** Log-scale ticks: the powers of ten inside the domain, else its ends. */
+/**
+ * Log-scale ticks: the powers of ten inside the domain, else the 1-2-5
+ * steps inside it, else its ends.
+ */
 const logTicks = (lo: number, hi: number): number[] => {
-  const powers: number[] = [];
-  for (let e = Math.ceil(lo); e <= Math.floor(hi); e++) {
-    powers.push(e);
+  const inside = (steps: readonly number[]) => {
+    const ticks: number[] = [];
+    for (let e = Math.floor(lo); e <= Math.ceil(hi); e++) {
+      for (const m of steps) {
+        const t = e + Math.log10(m);
+        if (t >= lo && t <= hi) {
+          ticks.push(t);
+        }
+      }
+    }
+    return ticks;
+  };
+  const powers = inside([1]);
+  if (powers.length >= 2) {
+    return powers;
   }
-  return powers.length >= 2 ? powers : [lo, hi];
+  const steps = inside([1, 2, 5]);
+  return steps.length >= 2 ? steps : [lo, hi];
 };
 
 export const ProgressChart = ({
@@ -78,7 +94,9 @@ export const ProgressChart = ({
   const y = (log: number) => PAD.top + (1 - (log - lo) / (hi - lo)) * PLOT_H;
   const xy = points.map((p, i) => ({ x: x(p.at), y: y(logs[i]!) }));
   const line = xy.map((p, i) => `${i === 0 ? "M" : "L"}${p.x} ${p.y}`).join("");
-  const used = [...new Set(points.flatMap((p) => p.marks))];
+  const used = (Object.keys(MARK) as MarkKind[]).filter((kind) =>
+    points.some((p) => p.marks.includes(kind))
+  );
   const hovered = hover === null ? null : points[hover]!;
 
   return (
@@ -117,17 +135,23 @@ export const ProgressChart = ({
                 x={PAD.left - 6}
                 y={y(t)}
               >
-                {notateNumber(10 ** t)}
+                {notateNumber(Number((10 ** t).toPrecision(3)))}
               </text>
             </g>
           ))}
-          {[t0, ...(t1 === t0 ? [] : [t1])].map((at, i) => (
+          {(t1 === t0 ? [t0] : [t0, (t0 + t1) / 2, t1]).map((at, i, all) => (
             <text
               fill="var(--text-muted)"
               fontFamily="var(--font-mono)"
               fontSize={10}
               key={at}
-              textAnchor={t1 === t0 ? "middle" : i === 0 ? "start" : "end"}
+              textAnchor={
+                all.length === 1 || i === 1
+                  ? "middle"
+                  : i === 0
+                    ? "start"
+                    : "end"
+              }
               x={x(at)}
               y={H - 6}
             >
