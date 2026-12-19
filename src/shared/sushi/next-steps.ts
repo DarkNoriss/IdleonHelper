@@ -41,6 +41,17 @@ import {
 } from "./optimizer";
 import { type Budget, DEFAULT_BUDGET, plan } from "./planner";
 import {
+  SHAKER_KINDS,
+  SHAKER_STAT,
+  SHAKER_UPGRADE_ID,
+  type ShakerInputs,
+  saffronAfterPark,
+  shakerFuel,
+  shakerName,
+  shakersAfterBursts,
+  shakersOwned,
+} from "./shakers";
+import {
   hotColumnsOf,
   layoutFires,
   planSlotLayout,
@@ -69,6 +80,7 @@ export type NextStepKind =
   | "burst"
   | "shakers"
   | "park"
+  | "saffron"
   | "sleep";
 
 /**
@@ -100,9 +112,6 @@ export const NEXT_CYCLE_MIN_MINUTES = 1;
 
 /** Upgrade ids (`Sushi[2]`) the steps read. */
 const ID = {
-  salt: 17,
-  pepper: 18,
-  saffron: 19,
   movementMittens: 42,
   tierVision: 43,
 } as const;
@@ -339,6 +348,21 @@ const buyStep = (
 // ---------------------------------------------------------------------------
 // The steps
 // ---------------------------------------------------------------------------
+
+/** The Board with its first `n` empty Slots (row-major) holding a Cook of `tier`. */
+const cookedInto = (board: Board, tier: number, n: number): Board => {
+  let left = n;
+  return {
+    ...board,
+    positions: board.positions.map((p) => {
+      if (left > 0 && p.kind === "slot" && p.sushi === null) {
+        left--;
+        return { ...p, sushi: tier };
+      }
+      return p;
+    }),
+  };
+};
 
 const sameSlot = (a: Position | undefined, b: Position | undefined) =>
   a?.kind === b?.kind &&
@@ -605,42 +629,46 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   const cooks = b.kind === "fuel" ? 0 : Math.min(empty + merges, affordable);
   const emptyAtEnd = empty + merges - cooks;
 
-  // Shakers (#242 refines): Salt and Pepper on a full Board, Saffron after the park.
-  const uses = (id: number, at: number): number =>
-    (levels[id] ?? 0) >= 1 ? (stats[at] ?? 0) : 0;
-  const salt = uses(ID.salt, 5);
-  const pepper = uses(ID.pepper, 6);
-  const saffron = uses(ID.saffron, 7);
-  if (salt + pepper + saffron > 0) {
-    const full = emptyAtEnd <= 0;
-    const used = [
-      ...(full && salt > 0 ? [`Salt (${salt} left)`] : []),
-      ...(full && pepper > 0 ? [`Pepper (${pepper} left)`] : []),
-    ];
-    const names = [
-      ...(full && salt > 0 ? ["Salt"] : []),
-      ...(full && pepper > 0 ? ["Pepper"] : []),
-      ...(saffron > 0 ? ["Saffron after the park"] : []),
-    ];
+  // Shakers (#242): Salt, then Pepper, on the Board after the Bursts and
+  // Cooks when it is full; Saffron after the park.
+  const shakerInputs = (board: Board, fuelNow: number): ShakerInputs => ({
+    board,
+    uses: {
+      salt: stats[SHAKER_STAT.salt] ?? 0,
+      pepper: stats[SHAKER_STAT.pepper] ?? 0,
+      saffron: stats[SHAKER_STAT.saffron] ?? 0,
+    },
+    owned: shakersOwned(levels),
+    discovery: numbers(sushi[5]),
+    fuel: {
+      fuel: fuelNow,
+      cap: model.fuelCap,
+      gen: fuelGen(model, board),
+      shakeNBake: levels[SHAKER_UPGRADE_ID.shakeNBake] ?? 0,
+      overtuned: (levels[SHAKER_UPGRADE_ID.overtunedFuel] ?? 0) >= 1,
+    },
+  });
+  const usingShakers = on(settings.letAutoUseShakers);
+  const owned = shakersOwned(levels);
+  const filled = cookedInto(after, cookTier, cooks);
+  const afterBursts = shakersAfterBursts(
+    shakerInputs(filled, fuel - cooks * cost)
+  );
+  if (owned.salt || owned.pepper) {
+    const names = afterBursts.uses.map((u) => shakerName(u.kind));
     steps.push({
       kind: "shakers",
       decision:
         names.length === 0
-          ? "no Shaker"
-          : `use ${names.length > 1 ? `${names.slice(0, -1).join(", ")}, then ${names.at(-1)}` : names[0]}`,
-      reason: [
-        used.length > 0
-          ? `${used.join(" and ")} on the full Board after the Bursts`
-          : salt + pepper > 0
-            ? `Salt and Pepper wait for a full Board: ${plural(emptyAtEnd, "Slot")} stay empty`
-            : "",
-        saffron > 0
-          ? `Saffron (${saffron} left) adds bucks on the parked Board`
-          : "",
-      ]
-        .filter(Boolean)
+          ? "no Salt or Pepper this Cycle"
+          : `use ${names.join(", then ")}`,
+      reason: [...afterBursts.uses, ...afterBursts.held]
+        .sort(
+          (a, b) => SHAKER_KINDS.indexOf(a.kind) - SHAKER_KINDS.indexOf(b.kind)
+        )
+        .map((x) => x.reason)
         .join("; "),
-      youDoThis: !on(settings.letAutoUseShakers),
+      youDoThis: !usingShakers,
       sources: ["save", "board read"],
     });
   }
@@ -660,9 +688,27 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
     sources: ["board read"],
   });
 
+  const saffron = saffronAfterPark(
+    shakerInputs(parkedLayout(filled, model).board, afterBursts.fuel)
+  );
+  if (saffron !== null) {
+    steps.push({
+      kind: "saffron",
+      decision:
+        saffron.kind === "use" ? saffron.use.decision : "no Saffron this Cycle",
+      reason: saffron.kind === "use" ? saffron.use.reason : saffron.hold.reason,
+      youDoThis: !usingShakers,
+      sources: ["save", "board read"],
+    });
+  }
+
   // Sleep (ADR 0012): the earliest of the next Cook's fuel while a Slot is
   // empty, the next pick's bucks (buying on), and 60 min.
-  const fuelLeft = fuel - cooks * cost;
+  // Shake N' Bake's fuel from the uses Auto makes counts toward the next Cook.
+  const fuelLeft = usingShakers
+    ? afterBursts.fuel +
+      (saffron?.kind === "use" ? shakerFuel(shakerInputs(after, 0).fuel) : 0)
+    : fuel - cooks * cost;
   const gen = fuelGen(model, parked);
   const fuelWait =
     emptyAtEnd > 0

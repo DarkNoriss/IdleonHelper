@@ -357,6 +357,20 @@ describe("Salt", () => {
       [14, 0.5],
     ]);
   });
+
+  it("reports each lift as a Creation of its new Tier with its chance; a full Board of Tier 46 scores about the sum of Tier + 1 (#222)", () => {
+    const prediction = salt(parseBoard(["46 46 47h"]), 63);
+
+    expect(prediction.creations).toEqual([
+      { tier: 47, position: 0, chance: 1 },
+      { tier: 47, position: 1, chance: 1 },
+      { tier: 48, position: 2, chance: 0.5 },
+    ]);
+    expect(prediction.expectedComboScore).toBe(47 + 47 + 24);
+    expect(formatBoard(prediction.board)[0]).toBe(
+      "47 47 47h # # # # # # # # # # # #"
+    );
+  });
 });
 
 describe("Slot moves in MOVE mode", () => {

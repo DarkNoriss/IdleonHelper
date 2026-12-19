@@ -25,6 +25,7 @@ import {
   runAutoCycle,
   summaryLine,
 } from "./auto";
+import { SALT_WAIT_MS, SHAKER_BUTTON } from "./shakers";
 import { scrollPoint } from "./shop";
 import { MAP_BUTTON, PAPER_STACK } from "./station";
 import {
@@ -32,6 +33,8 @@ import {
   boardLook,
   firesLook,
   gloveLook,
+  panelConfirmLook,
+  panelLook,
   readyLooks,
   recording,
   type SaveSpec,
@@ -359,6 +362,169 @@ describe("Cooks", () => {
     expect(lines.filter((l) => l.level === "warn").map((l) => l.msg)).toEqual([
       "sushi-auto: cook — the Cook at r0c1 showed no sushi in 1500 ms: fuel below cost on screen, though the Save and generation counted 165 for a cost of 52; no more Cooks this Cycle",
     ]);
+  });
+});
+
+describe("Shakers", () => {
+  // Salt and Saffron owned (Pepper not): every Tier made, so Salt lifts
+  // every sushi at or below Tier 46 for sure. Three Slots, full, no pair:
+  // no Cook (no fuel), no Burst.
+  const b0 = ["46 40 5"];
+  const b1 = ["47 41 6"];
+  const shakerSave = playing({
+    rows: b0,
+    cookTier: 4,
+    highestTierEver: 63,
+    upgrades: { 43: 1, 6: 3, 17: 1, 19: 1 },
+    shakers: [3, 0, 2],
+  });
+
+  test("a Cycle with Salt, park and Saffron: each use confirmed by its count, the Board read after Salt matches its Prediction", async () => {
+    const { replay, lines, cycle } = await run(
+      recording(
+        [
+          {
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              firesLook(),
+              panelLook([3, null, 2]),
+            ],
+            input: click(SHAKER_BUTTON.salt),
+          },
+          {
+            looks: [
+              panelConfirmLook([3, null, 2], 0, [2, null, 2]),
+              verifyLook(b0, [0, 1, 2], SALT_WAIT_MS, b1),
+              panelLook([2, null, 2]),
+            ],
+            input: click(SHAKER_BUTTON.saffron),
+          },
+          {
+            looks: [
+              panelConfirmLook([2, null, 2], 2, [2, null, 1]),
+              gloveLook("off"),
+            ],
+          },
+        ],
+        [saveRead(dir, shakerSave)]
+      ),
+      noShop
+    );
+
+    expect(replay.input).toEqual([
+      click(SHAKER_BUTTON.salt),
+      click(SHAKER_BUTTON.saffron),
+    ]);
+    const shakerLines = lines
+      .map((l) => l.msg)
+      .filter((m) => /^sushi-auto: (use |no )?(Salt|Pepper|Saffron)/.test(m));
+    expect(shakerLines).toEqual([
+      "sushi-auto: use Salt — Salt (3 left) on the full Board: 3 sushi at or below Tier 46 lift for sure, 3.0 lifts expected, one Combo of its own worth about 94",
+      "sushi-auto: Salt — count 3 -> 2; read 3 lifts: 3 of 3 sure, 0 of 0 by chance (3.0 expected); its Combo 94",
+      "sushi-auto: use Saffron — Saffron (2 left) on the parked Board: it pays hours of bucks at the parked Board's rate",
+      "sushi-auto: Saffron — count 2 -> 1",
+    ]);
+    expect(lines.filter((l) => l.level !== "info")).toEqual([]);
+    expect(cycle.summary).toMatchObject({
+      result: "done",
+      progressAfter: 2 ** 46 + 2 ** 40 + 2 ** 5,
+      saltLifts: 3,
+      shakersUsed: [
+        { shaker: "salt", count: 1 },
+        { shaker: "saffron", count: 1 },
+      ],
+    });
+  });
+
+  test("a free Saffron: the count stays, the bucks change", async () => {
+    const { lines } = await run(
+      recording(
+        [
+          {
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              firesLook(),
+              panelLook([0, null, 2]),
+              panelLook([0, null, 2]),
+            ],
+            input: click(SHAKER_BUTTON.saffron),
+          },
+          {
+            looks: [
+              panelConfirmLook([0, null, 2], 2, [0, null, 2], {
+                before: 1,
+                after: 2,
+              }),
+              gloveLook("off"),
+            ],
+          },
+        ],
+        [saveRead(dir, shakerSave)]
+      ),
+      noShop
+    );
+
+    expect(lines.map((l) => l.msg)).toContain(
+      "sushi-auto: no Salt — no Salt use left"
+    );
+    expect(lines.map((l) => l.msg)).toContain(
+      "sushi-auto: Saffron — a free use, the count stayed 2; the bucks changed"
+    );
+  });
+
+  test("a Salt that changes nothing: one warn line, no more Shakers this Cycle", async () => {
+    const { replay, lines } = await run(
+      recording(
+        [
+          {
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              firesLook(),
+              panelLook([3, null, 2]),
+            ],
+            input: click(SHAKER_BUTTON.salt),
+          },
+          {
+            looks: [
+              panelConfirmLook([3, null, 2], 0, [3, null, 2]),
+              verifyLook(b0, [0, 1, 2], SALT_WAIT_MS, b0, true),
+              gloveLook("off"),
+            ],
+          },
+        ],
+        [saveRead(dir, shakerSave)]
+      ),
+      noShop
+    );
+
+    expect(replay.input).toEqual([click(SHAKER_BUTTON.salt)]);
+    expect(lines.filter((l) => l.level === "warn").map((l) => l.msg)).toEqual([
+      "sushi-auto: Salt — clicked, but neither its count (3) nor the Board changed: no more Shakers this Cycle",
+    ]);
+  });
+
+  test("'Let Auto use Shakers' off: the panel is not read and no Shaker is clicked", async () => {
+    const { replay } = await run(
+      recording(
+        [
+          {
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              firesLook(),
+              gloveLook("off"),
+            ],
+          },
+        ],
+        [saveRead(dir, shakerSave)]
+      ),
+      { ...noShop, letAutoUseShakers: false }
+    );
+
+    expect(replay.input).toEqual([]);
   });
 });
 
