@@ -2,10 +2,11 @@
 // the plan lands when the planner thread answers.
 import { useEffect, useState } from "react";
 import type { CycleHistory } from "@/shared/sushi/knowledge-rate";
-import type { NextSteps } from "@/shared/sushi/next-steps";
+import { type NextSteps, seenByRun } from "@/shared/sushi/next-steps";
 import type { SushiSettings } from "@/types/scripts";
 import type { SushiStationData } from "@/types/sushi-station";
 import { createPlanner, type Planner } from "./plan-off-thread";
+import { receivedAtOf } from "./received-at";
 
 /** A plan with the inputs it was made for (null plan: planning them failed). */
 type Planned = {
@@ -41,26 +42,36 @@ export const useNextSteps = (
     }
     let live = true;
     planner ??= createPlanner();
-    void planner.plan({ station, settings, cycles }).then(
-      (plan) => {
-        last = { station, settings, cycles, plan };
-        if (live) {
-          setPlanned(last);
+    // The best Combo and the fuel bar as the last Auto Cycle saw them (#264).
+    const seen = seenByRun(station, cycles, receivedAtOf(station));
+    void planner
+      .plan({
+        station,
+        settings,
+        cycles,
+        bestCombo: seen.bestCombo,
+        cookTierOnBar: seen.cookTierOnBar,
+      })
+      .then(
+        (plan) => {
+          last = { station, settings, cycles, plan };
+          if (live) {
+            setPlanned(last);
+          }
+          return plan;
+        },
+        (error: unknown) => {
+          console.error("Failed to plan Auto's next steps:", error);
+          if (live) {
+            setPlanned((p) => ({
+              station,
+              settings,
+              cycles,
+              plan: p?.plan ?? null,
+            }));
+          }
         }
-        return plan;
-      },
-      (error: unknown) => {
-        console.error("Failed to plan Auto's next steps:", error);
-        if (live) {
-          setPlanned((p) => ({
-            station,
-            settings,
-            cycles,
-            plan: p?.plan ?? null,
-          }));
-        }
-      }
-    );
+      );
     return () => {
       live = false;
     };

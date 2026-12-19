@@ -15,7 +15,7 @@ import {
   type NextSteps,
   nextUpgrade,
   saveBoard,
-  savedCookTier,
+  seenByRun,
 } from "@/shared/sushi/next-steps";
 import { emptySlots, stationModelFromSave } from "@/shared/sushi/optimizer";
 import { shopMetrics } from "@/shared/sushi/upgrades";
@@ -26,6 +26,7 @@ import type {
 } from "@/types/scripts";
 import type { SushiStationData } from "@/types/sushi-station";
 import { Panel } from "./panel";
+import { receivedAtOf } from "./received-at";
 import {
   type AutoSessionView,
   SessionPanel,
@@ -166,7 +167,12 @@ const UpgradePanel = ({
   age: string;
 }) => {
   const next = useMemo(
-    () => nextUpgrade(station, { reserveHours, cycles }),
+    () =>
+      nextUpgrade(station, {
+        reserveHours,
+        cycles,
+        bestCombo: seenByRun(station, cycles, receivedAtOf(station)).bestCombo,
+      }),
     [station, reserveHours, cycles]
   );
   const rows = useMemo(() => mustHaveRows(station), [station]);
@@ -256,14 +262,18 @@ export const Advisor = ({
     }
     const model = stationModelFromSave(station);
     const owned = now.positions.filter((p) => p.kind === "slot").length;
+    // What the last Auto Cycle saw on screen, where newer than the Save (#264).
+    const seen = seenByRun(station, cycles, receivedAtOf(station));
     return {
-      bucksPerHour: shopMetrics(station).bucksPerHour(station.upgradeLevels),
+      bucksPerHour: shopMetrics(station, seen.bestCombo).bucksPerHour(
+        station.upgradeLevels
+      ),
       fuelCap: model.fuelCap,
       used: owned - emptySlots(now),
       owned,
-      cookTier: savedCookTier(station),
+      cookTier: seen.cookTierOnBar,
     };
-  }, [station, now]);
+  }, [station, now, cycles]);
 
   if (station === null || now === null || strip === null) {
     return (

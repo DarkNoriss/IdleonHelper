@@ -148,6 +148,8 @@ export type ShopRun = {
   doubler: Target | null;
   /** Gains on top of bucks and Progress for Auto's picks: the Knowledge rate's term (#253). */
   extraTerms?: readonly UpgradeTerm[];
+  /** The best Combo Auto made since the Save, when higher (#264): bucks per hour carry its multi. */
+  bestCombo?: number;
 };
 
 export type ShopResult = {
@@ -319,7 +321,8 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
       overlay.levels(
         { levels: station.upgradeLevels, receivedAt: run.receivedAt },
         log
-      )
+      ),
+      run.bestCombo
     ),
     bucks: station.bucks - spent - shortfall,
     gate,

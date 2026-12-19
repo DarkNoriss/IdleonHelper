@@ -30,6 +30,7 @@ import {
   POSITIONS,
   type Position,
 } from "./board";
+import type { CycleSummary } from "./cycle-summary";
 import {
   burstHold,
   COMBO_RECORD_STAT,
@@ -66,6 +67,7 @@ import {
   progressPerHour,
   stationModelFromSave,
 } from "./optimizer";
+import { CLOUD_WRITE_INTERVAL_MS } from "./overlay";
 import { type Budget, DEFAULT_BUDGET, plan } from "./planner";
 import { settingOn } from "./settings";
 import {
@@ -96,8 +98,9 @@ import {
   type Shop,
   type ShopDecision,
   type ShopOptions,
+  metricsOf,
+  savedBestCombo,
   shopFromSave,
-  shopMetrics,
   type UpgradePick,
   upgradeName,
 } from "./upgrades";
@@ -157,6 +160,11 @@ export type NextStepsInput = {
   readonly knowledgeExp?: readonly number[];
   /** The best Combo with Auto's overlay (#252); else the Save's `Sushi[4][8]`. */
   readonly bestCombo?: number;
+  /**
+   * The Cook tier the fuel bar shows, when Auto saw or set it on screen more
+   * recently than the Save (#264); else the Save's `Sushi[4][4]`.
+   */
+  readonly cookTierOnBar?: number;
 };
 
 export type NextSteps = {
@@ -194,6 +202,47 @@ export const saveBoard = (station: SushiStationData): Board => {
 /** The Cook tier on the fuel bar (`Sushi[4][4]`, 1-based). */
 export const savedCookTier = (station: SushiStationData): number =>
   cookTierOnBar(Number(docOf(station)[4]?.[4] ?? 0));
+
+/** What the last Auto Cycles saw on screen that the Save may not show yet. */
+export type SeenByRun = {
+  /** The best Combo: the Save's, or a higher one Auto made. */
+  readonly bestCombo: number;
+  /** The Cook tier the fuel bar shows: the last Cycle's, or the Save's. */
+  readonly cookTierOnBar: number;
+};
+
+/**
+ * The best Combo and the fuel bar's Cook tier as the view should show them
+ * (#264), the way Auto's own memory keeps them: the record only rises, so the
+ * highest a Cycle summary holds counts at once; the last Cycle's fuel bar
+ * wins until a Save shows it, or until a Save received more than a
+ * cloud-write interval after that Cycle ended still disagrees (the player
+ * may have changed it since). `receivedAt`: when the Save reached the view,
+ * null when unknown (the Save then wins for the bar).
+ */
+export const seenByRun = (
+  station: SushiStationData,
+  history: CycleHistory | undefined,
+  receivedAt: number | null
+): SeenByRun => {
+  const summaries = history?.summaries ?? [];
+  const saved = savedCookTier(station);
+  let bestCombo = savedBestCombo(station);
+  let last: CycleSummary | null = null;
+  for (const s of summaries) {
+    bestCombo = Math.max(bestCombo, s.bestComboAfter);
+    if (s.cookTier != null && (last === null || s.end > last.end)) {
+      last = s;
+    }
+  }
+  const bar = last?.cookTier ?? null;
+  const runWins =
+    bar !== null &&
+    last !== null &&
+    receivedAt !== null &&
+    receivedAt <= last.end + CLOUD_WRITE_INTERVAL_MS;
+  return { bestCombo, cookTierOnBar: runWins ? bar : saved };
+};
 
 // ---------------------------------------------------------------------------
 // Words
@@ -243,7 +292,7 @@ const upgradeAfter = (
   reserve: number,
   spent = 0
 ): NextUpgrade | null => {
-  const bph = shopMetrics(shop.station).bucksPerHour(shop.levels);
+  const bph = metricsOf(shop).bucksPerHour(shop.levels);
   switch (d.kind) {
     case "buy":
       return { pick: d.pick, affordableInHours: 0, reason: d.reason };
@@ -277,9 +326,10 @@ export const nextUpgrade = (
     reserveHours?: number;
     levels?: readonly number[];
     cycles?: CycleHistory;
+    bestCombo?: number;
   } = {}
 ): NextUpgrade | null => {
-  const shop = shopFromSave(station, options.levels);
+  const shop = shopFromSave(station, options.levels, options.bestCombo);
   const reserveHours = options.reserveHours ?? 0;
   const extraTerms = upgradeTerms(station, options.cycles);
   return upgradeAfter(
@@ -486,7 +536,8 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   const buying = settingOn(settings.letAutoBuyUpgrades);
 
   const knowledgeRate = knowledgeRateFromSave(station, input.cycles);
-  const shop = shopFromSave(station, levels);
+  // Bucks per hour carry the best Combo Auto made, before a Save shows it (#264).
+  const shop = shopFromSave(station, levels, input.bestCombo);
   const buy = buyStep(
     shop,
     {
@@ -562,7 +613,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   // With the Wind the Cook tier is paced by the fuel generation with the
   // Board's Charcoal (ADR 0015).
   const pick = autoCookTier(model, now);
-  const onBar = savedCookTier(station);
+  const onBar = input.cookTierOnBar ?? savedCookTier(station);
   const picking = settingOn(settings.letScriptPickCookTier);
   const cookTier = picking ? pick.tier : onBar;
   const cost = fuelCost(cookTier);

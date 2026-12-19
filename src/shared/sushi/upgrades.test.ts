@@ -270,6 +270,19 @@ describe("bucks per hour and Saffron (#244 live)", () => {
     expect(comboMulti(692)).toBeCloseTo(8.11, 2);
   });
 
+  it("a best Combo Auto made counts at once (#264): the higher of it and the Save's sets the multi", () => {
+    const station = withBest(692);
+    const levels = [...station.upgradeLevels];
+    levels[ID.comboMeter] = 1;
+    const saved = shopMetrics(station).bucksPerHour(levels);
+    expect(
+      shopMetrics(station, 13_123).bucksPerHour(levels) / saved
+    ).toBeCloseTo(comboMulti(13_123) / comboMulti(692), 9);
+    // A lower one than the Save's changes nothing.
+    expect(shopMetrics(station, 100).bucksPerHour(levels)).toBe(saved);
+    expect(comboMulti(13_123)).toBeCloseTo(44.08, 2);
+  });
+
   it("one Saffron use pays round(1 + Sasaphrax Saffron's Q) hours of that: 15 h at level 14 (live: about 2e35 at 1.33e34/hr)", () => {
     const station = withBest(692);
     const levels = [...station.upgradeLevels];

@@ -12,6 +12,7 @@ import {
   type NextSteps,
   nextSteps,
   nextUpgrade,
+  seenByRun,
   stepLine,
 } from "./next-steps";
 import { FIRE, fuelCost } from "./optimizer";
@@ -455,6 +456,15 @@ describe("nextSteps: the Fill hold and the Wind's Cook tier (#261, ADR 0015)", (
     );
   });
 
+  it("says the fuel bar Auto last saw, not the Save's, when it is given (#264)", () => {
+    const { steps } = nextSteps({ station: station(), cookTierOnBar: 32 });
+    const tier = step(steps, "cook-tier")!;
+    expect(tier.decision).toBe(
+      "Cook tier 32 (c* - 4): 106 Cooks an hour within the budget of 120"
+    );
+    expect(tier.reason).not.toContain("the fuel bar shows");
+  });
+
   it("shows the Cook tier with the Wind even when the fuel bar is on it already", () => {
     const tier = step(
       run({}, (sushi) => {
@@ -564,5 +574,67 @@ describe("fillHoldWait (ADR 0015)", () => {
     expect(
       fillHoldWait({ ...base, emptySlots: 8, cost: 105, fuel: 0 }).why
     ).toStartWith("fuel for the 8 empty Slots");
+  });
+});
+
+describe("seenByRun: what the last Auto Cycle saw on screen (#264)", () => {
+  const MIN = 60_000;
+  /** A Cycle that ended at `end` with the fuel bar on `cookTier` and a best Combo. */
+  const cycle = (
+    end: number,
+    cookTier: number | null,
+    bestComboAfter = 0
+  ): CycleSummary => ({
+    ...({} as CycleSummary),
+    start: end - MIN,
+    end,
+    bestComboAfter,
+    cookTier,
+  });
+  const history = (...summaries: CycleSummary[]) => ({
+    now: 100 * MIN,
+    summaries,
+  });
+
+  it("the best Combo is the highest a Cycle made, at once: the record only rises", () => {
+    // The Sample Save has no best Combo (0).
+    const seen = seenByRun(
+      station(),
+      history(cycle(10 * MIN, 32, 13_123), cycle(20 * MIN, 32, 900)),
+      30 * MIN
+    );
+    expect(seen.bestCombo).toBe(13_123);
+    expect(
+      seenByRun(
+        station((sushi) => {
+          sushi[4]![8] = 20_000;
+        }),
+        history(cycle(10 * MIN, 32, 13_123)),
+        30 * MIN
+      ).bestCombo
+    ).toBe(20_000);
+  });
+
+  it("the last Cycle's fuel bar wins over a Save received before it ended or within a cloud-write interval after", () => {
+    // The Sample Save's bar shows Tier 4.
+    const h = history(cycle(10 * MIN, 30), cycle(20 * MIN, 32));
+    expect(seenByRun(station(), h, 5 * MIN).cookTierOnBar).toBe(32);
+    expect(seenByRun(station(), h, 24 * MIN).cookTierOnBar).toBe(32);
+  });
+
+  it("a Save received more than a cloud-write interval after the Cycle wins: the player may have moved the bar", () => {
+    const h = history(cycle(20 * MIN, 32));
+    expect(seenByRun(station(), h, 26 * MIN).cookTierOnBar).toBe(4);
+  });
+
+  it("no Cycle with a fuel bar (older summaries, or none): the Save's", () => {
+    expect(seenByRun(station(), undefined, 5 * MIN)).toEqual({
+      bestCombo: 0,
+      cookTierOnBar: 4,
+    });
+    expect(
+      seenByRun(station(), history(cycle(20 * MIN, null)), 5 * MIN)
+        .cookTierOnBar
+    ).toBe(4);
   });
 });

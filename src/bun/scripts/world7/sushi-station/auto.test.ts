@@ -3,13 +3,15 @@
 // next-run time each returns.
 
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseSushiStation } from "@/parsers/sushi-station";
 import { parseBoard } from "@/shared/sushi/board";
 import { createUpgradeOverlay } from "@/shared/sushi/overlay";
 import { LIFT_MS } from "@/shared/sushi/planner";
-import { idAt } from "@/shared/sushi/upgrades";
+import { comboMulti } from "@/shared/sushi/rules";
+import { idAt, shopMetrics } from "@/shared/sushi/upgrades";
 import type { SushiSettings } from "@/types/scripts";
 import type { RecordedInput, Recording } from "../../../game/recording";
 import { createReplayGame } from "../../../game/replay-game";
@@ -1157,6 +1159,57 @@ describe("the Combo window", () => {
       merges: 1,
     });
     expect(memory.combo).toBeNull();
+  });
+});
+
+describe("a record Auto just made (#264)", () => {
+  test("counts at once: the Cycle summary's bucks per hour carry the new record's Combo multi, and the summary keeps the fuel bar's Tier", async () => {
+    // Combo Meter owned, Priority Push tier (no hold), no fuel to Cook: one
+    // Merge of 5 + 5 makes a Combo of 6, past the Save's best of 3.
+    const b0 = ["5 5 . . ."];
+    const b1 = ["6 . . . ."];
+    const save = saveRead(
+      dir,
+      playing({
+        rows: b0,
+        fuel: 0,
+        cookTier: 4,
+        upgrades: { 43: 1, 6: 3, 39: 1 },
+        bestCombo: 3,
+      })
+    );
+    const { replay, cycle } = await run(
+      recording(
+        [
+          {
+            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            input: drag(1, 0),
+          },
+          { looks: [verifyLook(b0, [1, 0], VERIFY, b1), gloveLook("off")] },
+        ],
+        [save]
+      ),
+      { ...noShop, priority: "push-tier" }
+    );
+
+    expect(replay.input).toEqual([drag(1, 0)]);
+    expect(cycle.summary).toMatchObject({
+      bestComboBefore: 3,
+      bestComboAfter: 6,
+      cycleCombo: 6,
+      cookTier: 4,
+    });
+    const station = parseSushiStation(
+      JSON.parse(readFileSync(save.answer!.file, "utf8"))
+    )!;
+    const levels = station.upgradeLevels;
+    expect(cycle.summary.bucksPerHour).toBeCloseTo(
+      shopMetrics(station, 6).bucksPerHour(levels),
+      9
+    );
+    expect(
+      cycle.summary.bucksPerHour / shopMetrics(station).bucksPerHour(levels)
+    ).toBeCloseTo(comboMulti(6) / comboMulti(3), 9);
   });
 });
 

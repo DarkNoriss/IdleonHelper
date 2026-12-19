@@ -123,6 +123,11 @@ export type Shop = {
   readonly bucks: number;
   readonly gate: ResearchGate;
   readonly station: SushiStationData;
+  /**
+   * The best Combo when Auto knows a higher one than the Save's
+   * `Sushi[4][8]`: a record it made on screen (#264). Unset: the Save's.
+   */
+  readonly bestCombo?: number;
 };
 
 export type ShopOptions = {
@@ -136,12 +141,14 @@ export type ShopOptions = {
 /** The shop from the parsed Save, gated by the Save's Research. */
 export const shopFromSave = (
   station: SushiStationData,
-  levels: readonly number[] = station.upgradeLevels
+  levels: readonly number[] = station.upgradeLevels,
+  bestCombo?: number
 ): Shop => ({
   levels,
   bucks: station.bucks,
   gate: researchGateFromSave(station),
   station,
+  ...(bestCombo === undefined ? {} : { bestCombo }),
 });
 
 /** Bucks and Progress per hour at some upgrade levels, the rest of the Save fixed. */
@@ -150,7 +157,23 @@ export type ShopMetrics = {
   readonly progressPerHour: (levels: readonly number[]) => number;
 };
 
-export const shopMetrics = (station: SushiStationData): ShopMetrics => {
+/** The best Combo the Save keeps (`Sushi[4][8]`). */
+export const savedBestCombo = (station: SushiStationData): number =>
+  Number(
+    (
+      station.rawSushiData as readonly (readonly unknown[])[] | undefined
+    )?.[4]?.[8] ?? 0
+  ) || 0;
+
+/**
+ * Bucks and Progress per hour of the Save at some levels. `bestCombo`: a
+ * best Combo Auto made on screen since the Save (#264); the higher of it and
+ * the Save's sets the Combo multi.
+ */
+export const shopMetrics = (
+  station: SushiStationData,
+  bestCombo?: number
+): ShopMetrics => {
   const raw = station.rawSushiData;
   const knowledge = knowledgeBonusTotals(raw);
   const unique = computeUniqueSushi(raw);
@@ -161,8 +184,10 @@ export const shopMetrics = (station: SushiStationData): ShopMetrics => {
     fires: sushi[3] ?? [],
   });
   // The best Combo's bucks multi (#244 live: the game showed 1.33e34/hr,
-  // the Board alone 1.83e33, best Combo 692 = 8.11x).
-  const best = Number(sushi[4]?.[8] ?? 0) || 0;
+  // the Board alone 1.83e33, best Combo 692 = 8.11x). A record Auto just
+  // made counts at once, before a Save shows it (#264: 1.54e34/h was shown
+  // where the game showed 8.37e34/h).
+  const best = Math.max(savedBestCombo(station), bestCombo ?? 0);
   return {
     bucksPerHour: (levels) =>
       totalBucksPerHr(raw, levels, unique, knowledge, station.externalSources) *
@@ -188,10 +213,11 @@ const SASAPHRAX_SAFFRON = 22;
  */
 export const saffronBucks = (
   station: SushiStationData,
-  levels: readonly number[]
+  levels: readonly number[],
+  bestCombo?: number
 ): number =>
   Math.round(1 + upgradeQTY(SASAPHRAX_SAFFRON, levels)) *
-  shopMetrics(station).bucksPerHour(levels);
+  shopMetrics(station, bestCombo).bucksPerHour(levels);
 
 /** One level of one row, with the level-0 rows above it it needs first. */
 export type UpgradePick = {
@@ -250,7 +276,7 @@ export const rowState = (shop: Shop, position: number): RowState => {
 export const candidateFor = (
   shop: Shop,
   position: number,
-  metrics: ShopMetrics = shopMetrics(shop.station),
+  metrics: ShopMetrics = metricsOf(shop),
   extraTerms: readonly UpgradeTerm[] = []
 ): UpgradePick | null => {
   if (rowState(shop, position).kind !== "open") {
@@ -314,12 +340,16 @@ export const candidateFor = (
   };
 };
 
+/** A shop's bucks and Progress per hour, with Auto's best Combo when it has one. */
+export const metricsOf = (shop: Shop): ShopMetrics =>
+  shopMetrics(shop.station, shop.bestCombo);
+
 /** Every row's candidate (open rows only), in shop order. */
 export const upgradeCandidates = (
   shop: Shop,
   options: ShopOptions = {}
 ): UpgradePick[] => {
-  const metrics = shopMetrics(shop.station);
+  const metrics = metricsOf(shop);
   const out: UpgradePick[] = [];
   for (let p = 0; p < SHOP_ROWS; p++) {
     if (options.exclude?.has(p)) {
@@ -336,7 +366,7 @@ export const upgradeCandidates = (
 /** Bucks kept back: `reserveHours` of bucks income at the current levels. */
 export const reserveOf = (shop: Shop, reserveHours = 0): number =>
   reserveHours > 0
-    ? reserveHours * shopMetrics(shop.station).bucksPerHour(shop.levels)
+    ? reserveHours * metricsOf(shop).bucksPerHour(shop.levels)
     : 0;
 
 /**

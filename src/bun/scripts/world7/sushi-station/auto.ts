@@ -435,6 +435,8 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
   let settled = true;
   let bestCombo: number | null = null;
   let recordBefore = 0;
+  /** The Cook tier on the fuel bar as Auto last read or set it (#264). */
+  let barAtEnd: number | null = null;
   let holdEnd: CycleSummary["hold"] = null;
   let highestTier = 0;
   let newTiers: number[] = [];
@@ -468,6 +470,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       memory.bucks = { bucks: bucksLeft(), at: now() };
     }
     const record = recordBefore;
+    const recordAfter = Math.max(record, bestCombo ?? 0);
     const summary: CycleSummary = {
       start,
       end: now(),
@@ -477,11 +480,14 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       highestTier,
       newTiers,
       bestComboBefore: record,
-      bestComboAfter: Math.max(record, bestCombo ?? 0),
+      bestComboAfter: recordAfter,
       cycleCombo: bestCombo,
       bucks: bucksLeft(),
+      // A record this Cycle made counts at once (#264).
       bucksPerHour:
-        station === null ? 0 : shopMetrics(station).bucksPerHour(levels),
+        station === null
+          ? 0
+          : shopMetrics(station, recordAfter).bucksPerHour(levels),
       fuel: fuelLeft,
       bottleneck: bottleneckLeft,
       cooks,
@@ -505,6 +511,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       ),
       knowledgeLevels: [...knowledgeLevels],
       hold: holdEnd,
+      cookTier: barAtEnd,
       nextCycleAt,
       nextCycleWhy,
     };
@@ -589,6 +596,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         reserveHours: settings.reserveHours ?? 0,
         doubler: run.doubler ?? null,
         extraTerms: upgradeTerms(theStation, cycles, knowledgeRate),
+        bestCombo: recordBefore,
       });
       purchases += result.purchases;
       spent += result.spent;
@@ -611,6 +619,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         settings,
         cycles,
         bestCombo: Math.max(recordBefore, bestCombo ?? 0),
+        ...(barAtEnd === null ? {} : { cookTierOnBar: barAtEnd }),
         ...(board === null ? {} : { board }),
         ...(fuel === undefined ? {} : { fuel }),
       });
@@ -679,6 +688,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       await nextStepsOf({
         station: { ...theStation, upgradeLevels: [...levels] },
         bestCombo: recordBefore,
+        cookTierOnBar: onBar,
         board: read.board,
         fuel,
         levels,
@@ -737,6 +747,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     } else if (picking) {
       say("cook-tier");
     }
+    barAtEnd = cookTier;
     const cost = fuelCost(cookTier);
     const bonusTiers = cookBonusTiers({
       ...theStation,
@@ -1167,7 +1178,11 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       fuel = Math.min(model.fuelCap, saffron.fuel);
       if (saffron.used) {
         useShaker("saffron");
-        gained += saffronBucks(theStation, levels);
+        gained += saffronBucks(
+          theStation,
+          levels,
+          Math.max(recordBefore, bestCombo ?? 0)
+        );
       }
     }
     // Knowledge tab (#251, ADR 0013): levels pending from the Save, or the

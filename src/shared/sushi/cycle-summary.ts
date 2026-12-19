@@ -66,6 +66,21 @@ export type CycleSummary = {
     readonly plannedCombo: number | null;
     readonly record: number;
   } | null;
+  /**
+   * The Cook tier the fuel bar shows at the end of the Cycle, as Auto read
+   * or set it (#264); null when the Cycle never got to the bar; absent in
+   * summaries kept before #264.
+   */
+  readonly cookTier?: number | null;
+  /**
+   * The longest Wind chain of the Cycle's Bursts, as planned and as read
+   * (#265); null when no Merge was carried out; absent in summaries kept
+   * before #265.
+   */
+  readonly longestWindChain?: {
+    readonly predicted: number;
+    readonly read: number;
+  } | null;
   readonly nextCycleAt: number;
   readonly nextCycleWhy: string;
 };
