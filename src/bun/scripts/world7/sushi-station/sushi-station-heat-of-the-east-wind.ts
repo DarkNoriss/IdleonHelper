@@ -88,14 +88,12 @@ export default defineScript<[boolean, boolean]>({
       mergeTier: number,
       preBoard: CellTier[]
     ): Promise<void> => {
-      const detectedHighest = getHighestTier(preBoard);
-      const buffCap = detectedHighest === null ? 0 : detectedHighest - 6;
       const { cascade, postBoard } = simulateMerge(
         preBoard,
         fromCell,
         toCell,
         mergeTier,
-        buffCap
+        getHighestTier(preBoard) ?? 0
       );
       const resultTier = mergeTier + 1;
 

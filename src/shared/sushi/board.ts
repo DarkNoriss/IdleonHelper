@@ -1,0 +1,167 @@
+/**
+ * The Sushi Station Board (ADR 0009): 120 positions (15 x 8, row-major),
+ * each locked or a Slot with a Plate holding nothing, a Tier or an
+ * Unreadable sushi, plus the 15 Fires. Tiers are the 1-based numbers on the
+ * Tier labels (the Save stores `Tier - 1`).
+ *
+ * @see docs/game-data/sushi-station.md
+ */
+
+export const COLUMNS = 15;
+export const ROWS = 8;
+export const POSITIONS = COLUMNS * ROWS;
+export const TOP_TIER = 64;
+
+/** A Tier, `null` for an empty Slot, or `"unreadable"` for an Unreadable Slot. */
+export type Sushi = number | null | "unreadable";
+
+export type Position =
+  | { readonly kind: "locked" }
+  | {
+      readonly kind: "slot";
+      /** The Plate as the Save codes it (`Sushi[1][i]`, 0 regular, 1 Hot). */
+      readonly plate: number;
+      readonly sushi: Sushi;
+    };
+
+export type Board = {
+  readonly positions: readonly Position[];
+  /** One Fire per column, as the Save codes it (`Sushi[3]`). */
+  readonly fires: readonly number[];
+};
+
+/** Rules defaults not yet observed live; a wrong one shows up as a disagreement on screen. */
+export const DEFAULT_WIND_CAP = 25;
+export const TIER_LIMIT_OFFSET = 6;
+
+export type SushiContext = {
+  readonly highestTierEver: number;
+  readonly windOwned: boolean;
+  readonly comboMeterOwned: boolean;
+  /** Most sushi one Wind chain lifts. */
+  readonly windCap: number;
+  readonly topTier: number;
+};
+
+export const defaultContext = (
+  highestTierEver: number,
+  owned: { wind?: boolean; comboMeter?: boolean } = {}
+): SushiContext => ({
+  highestTierEver,
+  windOwned: owned.wind ?? true,
+  comboMeterOwned: owned.comboMeter ?? true,
+  windCap: DEFAULT_WIND_CAP,
+  topTier: TOP_TIER,
+});
+
+/** The highest Tier a Merge may be of for the Wind to start a chain. */
+export const tierLimit = (context: SushiContext): number =>
+  context.highestTierEver - TIER_LIMIT_OFFSET;
+
+export const position = (row: number, column: number): number =>
+  row * COLUMNS + column;
+
+export const sushiAt = (board: Board, at: number): Sushi | undefined => {
+  const p = board.positions[at];
+  return p?.kind === "slot" ? p.sushi : undefined;
+};
+
+/** A copy of the Board with the sushi at each given Slot replaced. */
+export const withSushi = (
+  board: Board,
+  changes: ReadonlyMap<number, Sushi>
+): Board => ({
+  fires: board.fires,
+  positions: board.positions.map((p, i) => {
+    const sushi = changes.get(i);
+    return sushi === undefined || p.kind !== "slot" ? p : { ...p, sushi };
+  }),
+});
+
+/**
+ * Parses a Board written one row per string, tokens separated by spaces:
+ * a Tier number, `.` an empty Slot, `?` an Unreadable Slot, `#` a locked
+ * position. A Slot token may end in `h` for a Hot Plate (`60h`, `.h`).
+ * Missing rows and columns are locked; Fires default to 0.
+ */
+export const parseBoard = (
+  rows: readonly string[],
+  fires: readonly number[] = Array.from({ length: COLUMNS }, () => 0)
+): Board => {
+  const positions: Position[] = Array.from({ length: POSITIONS }, () => ({
+    kind: "locked",
+  }));
+  rows.forEach((line, row) => {
+    const tokens = line.trim().split(/\s+/).filter(Boolean);
+    if (tokens.length > COLUMNS) {
+      throw new Error(`row ${row} has ${tokens.length} positions`);
+    }
+    tokens.forEach((raw, column) => {
+      if (raw === "#") {
+        return;
+      }
+      const hot = raw.endsWith("h");
+      const token = hot ? raw.slice(0, -1) : raw;
+      const sushi: Sushi =
+        token === "." ? null : token === "?" ? "unreadable" : Number(token);
+      if (typeof sushi === "number" && !Number.isInteger(sushi)) {
+        throw new Error(`bad token ${raw} at row ${row}`);
+      }
+      positions[position(row, column)] = {
+        kind: "slot",
+        plate: hot ? 1 : 0,
+        sushi,
+      };
+    });
+  });
+  return { positions, fires };
+};
+
+/** The Board as `parseBoard` reads it, trailing all-locked rows dropped. */
+export const formatBoard = (board: Board): string[] => {
+  const rows: string[] = [];
+  for (let row = 0; row < ROWS; row++) {
+    const tokens: string[] = [];
+    for (let column = 0; column < COLUMNS; column++) {
+      const p = board.positions[position(row, column)]!;
+      if (p.kind === "locked") {
+        tokens.push("#");
+        continue;
+      }
+      const s =
+        p.sushi === null ? "." : p.sushi === "unreadable" ? "?" : `${p.sushi}`;
+      tokens.push(p.plate === 1 ? `${s}h` : s);
+    }
+    rows.push(tokens.join(" "));
+  }
+  while (
+    rows.length > 0 &&
+    rows
+      .at(-1)!
+      .split(" ")
+      .every((t) => t === "#")
+  ) {
+    rows.pop();
+  }
+  return rows;
+};
+
+/**
+ * The Board as the Save stores it: `Sushi[0]` (0-based Tier, -1 for none),
+ * `Sushi[1]` (Plate, -1 for a locked position) and `Sushi[3]` (Fires).
+ */
+export const boardFromSave = (save: {
+  readonly tiers: readonly number[];
+  readonly plates: readonly number[];
+  readonly fires: readonly number[];
+}): Board => ({
+  fires: Array.from({ length: COLUMNS }, (_, i) => save.fires[i] ?? 0),
+  positions: Array.from({ length: POSITIONS }, (_, i): Position => {
+    const plate = save.plates[i] ?? -1;
+    if (plate < 0) {
+      return { kind: "locked" };
+    }
+    const t = save.tiers[i] ?? -1;
+    return { kind: "slot", plate, sushi: t < 0 ? null : t + 1 };
+  }),
+});

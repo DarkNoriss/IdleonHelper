@@ -1,10 +1,11 @@
+import { TIER_LIMIT_OFFSET } from "@/shared/sushi/board";
 import {
   buildCellToTier,
   type CascadeStep,
   type CellTier,
   groupByTier,
   type MergePlan,
-  TOTAL_CELLS,
+  predictCascade,
 } from "./sushi-station-board";
 
 const MERGE_BASE_DELAY_MS = 1000;
@@ -13,56 +14,15 @@ const MERGE_TRIGGER_INCREMENT_MS = 100;
 export const computeMergeWaitMs = (triggers: number): number =>
   MERGE_BASE_DELAY_MS + MERGE_TRIGGER_INCREMENT_MS * Math.max(0, triggers - 1);
 
-// Cascade rule (D, "staircase"): the buff fires when the next cell's
-// pre-merge tier is strictly less than the previous cell's pre-merge tier
-// (and within the buff cap). First step's threshold is the merge result tier.
-//
-// `emptyCell` is the from cell of the merge - treated as empty during
-// simulation so the cascade chain breaks correctly when the from piece
-// happens to sit on the cascade path. Without this, e.g., merging the
-// rightmost piece of a count=2 cluster into the leftmost would predict
-// a phantom cascade through the from cell that doesn't fire in-game.
+// The Wind chain of a merge, from the shared Sushi rules module. `buffCap`
+// is the Tier limit (highest Tier - 6).
 const simulateCascade = (
   cellToTier: ReadonlyMap<number, number>,
-  rightCell: number,
-  resultTier: number,
-  buffCap: number,
-  emptyCell?: number
-): CascadeStep[] => {
-  // HOTEW only fires when the merge's pre-merge tier is in the buff range
-  // (mergeTier <= buffCap, equivalently resultTier - 1 <= buffCap). Above-
-  // buffCap merges are flat 2:1 swaps with no cascade regardless of what
-  // sits to the right of the merge target.
-  if (resultTier - 1 > buffCap) {
-    return [];
-  }
-  const cascade: CascadeStep[] = [];
-  let prevPreTier = resultTier;
-  let cursor = rightCell;
-  while (cursor < TOTAL_CELLS) {
-    if (cursor === emptyCell) {
-      break;
-    }
-    const currentTier = cellToTier.get(cursor);
-    if (currentTier === undefined) {
-      break;
-    }
-    if (currentTier > buffCap) {
-      break;
-    }
-    if (currentTier >= prevPreTier) {
-      break;
-    }
-    cascade.push({
-      cell: cursor,
-      tierBefore: currentTier,
-      tierAfter: currentTier + 1,
-    });
-    prevPreTier = currentTier;
-    cursor++;
-  }
-  return cascade;
-};
+  fromCell: number,
+  toCell: number,
+  buffCap: number
+): CascadeStep[] =>
+  predictCascade(cellToTier, fromCell, toCell, buffCap + TIER_LIMIT_OFFSET);
 
 // Compute what the count of `targetTier` would be after a merge of
 // `mergeTier` (consuming 2, producing 1 of mergeTier+1) plus the given
@@ -167,13 +127,7 @@ export const planCleanupMerge = (
     const mergeTier = t - 1;
     const resultTier = t;
 
-    const cascade = simulateCascade(
-      cellToTier,
-      toCell + 1,
-      resultTier,
-      buffCap,
-      fromCell
-    );
+    const cascade = simulateCascade(cellToTier, fromCell, toCell, buffCap);
 
     return {
       fromCell,
@@ -197,13 +151,7 @@ export const planCleanupMerge = (
   const toCell = sortedAsc[1]!.cell;
   const mergeTier = minTier;
   const resultTier = minTier + 1;
-  const cascade = simulateCascade(
-    cellToTier,
-    toCell + 1,
-    resultTier,
-    buffCap,
-    fromCell
-  );
+  const cascade = simulateCascade(cellToTier, fromCell, toCell, buffCap);
   return {
     fromCell,
     toCell,
@@ -280,7 +228,7 @@ export const planUnlockMerge = (
 // Smart pair: every piece is tried as `to`; `from` is the immediate
 // left-neighbor in cell-order (or right-neighbor when `to` is leftmost).
 // Adjacent-in-cluster `from` keeps drags same-row when the cluster is
-// intact; pairs with `emptyCell` on `simulateCascade` so prediction
+// intact; the rules module treats `from` as empty, so prediction
 // matches reality when from sits on the cascade path.
 //
 // Tier walk is DESCENDING from buffCap, skipping any tier <= floor.
@@ -356,13 +304,7 @@ export const planNextMerge = (
       const from = sortedAsc[0]!;
       const to = sortedAsc[1]!;
       const resultTier = secondLowestInHotew + 1;
-      const cascade = simulateCascade(
-        cellToTier,
-        to.cell + 1,
-        resultTier,
-        buffCap,
-        from.cell
-      );
+      const cascade = simulateCascade(cellToTier, from.cell, to.cell, buffCap);
       if (!createsStuckState(byTier, secondLowestInHotew, cascade)) {
         return {
           fromCell: from.cell,
@@ -406,13 +348,7 @@ export const planNextMerge = (
     if (!isHighest) {
       const from = sortedAsc[0]!;
       const to = sortedAsc[1]!;
-      const cascade = simulateCascade(
-        cellToTier,
-        to.cell + 1,
-        resultTier,
-        buffCap,
-        from.cell
-      );
+      const cascade = simulateCascade(cellToTier, from.cell, to.cell, buffCap);
       if (
         cascade.length > 0 &&
         !createsStuckState(byTier, mergeTier, cascade)
@@ -436,13 +372,7 @@ export const planNextMerge = (
     for (let i = 0; i < sortedAsc.length; i++) {
       const to = sortedAsc[i]!;
       const from = i > 0 ? sortedAsc[i - 1]! : sortedAsc[i + 1]!;
-      const cascade = simulateCascade(
-        cellToTier,
-        to.cell + 1,
-        resultTier,
-        buffCap,
-        from.cell
-      );
+      const cascade = simulateCascade(cellToTier, from.cell, to.cell, buffCap);
       if (createsStuckState(byTier, mergeTier, cascade)) {
         continue;
       }
