@@ -25,6 +25,13 @@ const noActions: CommandActions = {
   probe: async () => ({ runId: "", result: null }),
 };
 
+/** What the template Probe answers for a cut written to `saveTo`. */
+const templateResult = (saveTo: string) => ({
+  path: saveTo,
+  frame: "/frames/000.png",
+  check: { sightings: [{ point: { x: 25, y: 40 }, score: 1 }], best: 1 },
+});
+
 const authed = (s: CommandServer, method = "GET", body?: unknown) => ({
   method,
   headers: { Authorization: `Bearer ${s.token}` },
@@ -405,11 +412,6 @@ describe("startCommandServer", () => {
 
   describe("POST /templates", () => {
     const region = { x: 10, y: 20, width: 30, height: 40 };
-    const result = (saveTo: string) => ({
-      path: saveTo,
-      frame: "/frames/000.png",
-      check: { sightings: [{ point: { x: 25, y: 40 }, score: 1 }], best: 1 },
-    });
 
     it("cuts the region through the template Probe and answers the path and its self-check", async () => {
       const calls: unknown[] = [];
@@ -417,7 +419,7 @@ describe("startCommandServer", () => {
         probe: async (op, args, options) => {
           calls.push([op, args, options]);
           const [cut] = args as [{ saveTo: string }];
-          return { runId: "probe-2", result: result(cut.saveTo) };
+          return { runId: "probe-2", result: templateResult(cut.saveTo) };
         },
       });
       const saveTo = path.join(root, "assets", "new.png");
@@ -435,7 +437,7 @@ describe("startCommandServer", () => {
 
       expect(res.status).toBe(200);
       expect(res.headers.get("x-run-id")).toBe("probe-2");
-      expect(await res.json()).toEqual(result(saveTo));
+      expect(await res.json()).toEqual(templateResult(saveTo));
       expect(calls).toEqual([
         ["template", [{ region, saveTo, matcher }], { frame }],
       ]);

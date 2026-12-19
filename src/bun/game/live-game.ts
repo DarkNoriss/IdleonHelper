@@ -230,6 +230,15 @@ export const createLiveConnection = (
     threshold: target.threshold ?? gameDefaults.threshold,
   });
 
+  /** A Target as sent on the wire: the whole window is a null region. */
+  const wireTarget = (target: Target): WireTarget => {
+    const resolved = resolveTarget(target);
+    return { ...resolved, region: resolved.region ?? null };
+  };
+
+  const wireTargets = (target: Target | Targets): Record<string, WireTarget> =>
+    perTarget(namedTargets(target), wireTarget) as Record<string, WireTarget>;
+
   /**
    * A Run's Game, and its look as a Probe answers it. With a Frame file (only
    * Probes pass one), looks, classifies and snapshots read it instead of
@@ -247,16 +256,6 @@ export const createLiveConnection = (
       args: Ops[K]["args"],
       workMs = 0
     ): Promise<Ops[K]["result"]> => request(runId, token, op, args, workMs);
-
-    const wireTarget = (target: Target): WireTarget => {
-      const resolved = resolveTarget(target);
-      return { ...resolved, region: resolved.region ?? null };
-    };
-
-    const wireTargets = (
-      target: Target | Targets
-    ): Record<string, WireTarget> =>
-      perTarget(namedTargets(target), wireTarget) as Record<string, WireTarget>;
 
     const logDebugPaths = (paths: Record<string, string> | null): void => {
       for (const [name, path] of Object.entries(paths ?? {})) {

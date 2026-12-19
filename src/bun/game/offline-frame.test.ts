@@ -17,20 +17,22 @@ const BACKEND = join(
 
 type Rgb = [number, number, number];
 
+/** One PNG chunk: length, type, data, CRC. */
+const chunk = (type: string, data: Buffer): Buffer => {
+  const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+  const out = Buffer.alloc(12 + data.length);
+  out.writeUInt32BE(data.length, 0);
+  body.copy(out, 4);
+  out.writeUInt32BE(Bun.hash.crc32(body), 8 + data.length);
+  return out;
+};
+
 /** Encodes an RGB image as a PNG (8-bit, no filtering). */
 const encodePng = (
   width: number,
   height: number,
   pixel: (x: number, y: number) => Rgb
 ): Buffer => {
-  const chunk = (type: string, data: Buffer): Buffer => {
-    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
-    const out = Buffer.alloc(12 + data.length);
-    out.writeUInt32BE(data.length, 0);
-    body.copy(out, 4);
-    out.writeUInt32BE(Bun.hash.crc32(body), 8 + data.length);
-    return out;
-  };
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);
