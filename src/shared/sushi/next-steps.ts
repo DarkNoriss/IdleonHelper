@@ -6,9 +6,9 @@
  * strings (`stepLine`); the Advisor renders them. A step a setting turns off
  * carries `youDoThis`.
  *
- * Seams left for ADR 0013: the Knowledge tab (#251) and the Record hold
- * (#252) add their own steps between park and sleep; #242 refines the
- * Shakers step; #241 reads `nextCycleMinutes` for the Queue.
+ * The Knowledge tab (#251) comes after the park when a level is pending.
+ * Seam left for ADR 0013: the Record hold (#252) adds its own step between
+ * park and sleep; #241 reads `nextCycleMinutes` for the Queue.
  *
  * @see docs/game-data/sushi-station.md
  */
@@ -22,7 +22,12 @@ import {
   POSITIONS,
   type Position,
 } from "./board";
-import { knowledgeTerm } from "./knowledge";
+import {
+  type KnowledgeLevels,
+  knowledgeBank,
+  knowledgeTerm,
+  pendingKnowledge,
+} from "./knowledge";
 import { type CycleHistory, knowledgeRateFromSave } from "./knowledge-rate";
 import {
   bottleneck,
@@ -83,6 +88,7 @@ export type NextStepKind =
   | "shakers"
   | "park"
   | "saffron"
+  | "knowledge"
   | "sleep";
 
 /**
@@ -130,6 +136,8 @@ export type NextStepsInput = {
   readonly budget?: Budget;
   /** Auto's recent Cycle summaries: the Knowledge rate's Creations (#253); else from Cooks. */
   readonly cycles?: CycleHistory;
+  /** Knowledge EXP per 0-based Tier earned since the Save (Auto's own Creations). */
+  readonly knowledgeExp?: readonly number[];
 };
 
 export type NextSteps = {
@@ -358,6 +366,27 @@ const buyStep = (
 // ---------------------------------------------------------------------------
 // The steps
 // ---------------------------------------------------------------------------
+
+/** The Knowledge tab step (#251, ADR 0013): null when no level is pending. */
+export const knowledgeStep = (
+  pending: readonly KnowledgeLevels[]
+): NextStep | null => {
+  if (pending.length === 0) {
+    return null;
+  }
+  const total = pending.reduce((sum, k) => sum + k.levels, 0);
+  return {
+    kind: "knowledge",
+    decision: `Open the Knowledge tab: ${plural(total, "level")} pending on Tier${
+      pending.length === 1 ? "" : "s"
+    } ${pending.map((k) => k.tier).join(", ")}`,
+    reason: `banked Knowledge EXP becomes levels only while the BONUS tab is open: ${pending
+      .map((k) => `Tier ${k.tier} +${k.levels}`)
+      .join(", ")}`,
+    youDoThis: false,
+    sources: ["save"],
+  };
+};
 
 /** The Board with its first `n` empty Slots (row-major) holding a Cook of `tier`. */
 const cookedInto = (board: Board, tier: number, n: number): Board => {
@@ -715,6 +744,14 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
       youDoThis: !usingShakers,
       sources: ["save", "board read"],
     });
+  }
+
+  // The Knowledge tab (#251): banked EXP becomes levels while it is open.
+  const knowledge = knowledgeStep(
+    pendingKnowledge(knowledgeBank(station), input.knowledgeExp)
+  );
+  if (knowledge !== null) {
+    steps.push(knowledge);
   }
 
   // Sleep (ADR 0012): the earliest of the next Cook's fuel while a Slot is

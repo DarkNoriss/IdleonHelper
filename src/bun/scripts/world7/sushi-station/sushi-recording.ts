@@ -20,6 +20,7 @@ import type {
 } from "../../../game/recording";
 import { boardRequest, slotPositions } from "./board-reader";
 import { firePoint, fireRequest } from "./fires";
+import { LEVEL_UP_BADGE } from "./knowledge-tab";
 import { BUCKS_TILES, SHAKER_CONFIRM_MS, shakerPanelRequest } from "./shakers";
 import { lvRequest, PURCHASE_CONFIRM_MS, RESEARCH_BANNER, rowY } from "./shop";
 import {
@@ -241,6 +242,22 @@ export const tiersLook = (on: boolean): RecordedLook => ({
   },
 });
 
+/** The "LEVEL UP" badges on the Knowledge tab: `n` of them seen. */
+export const badgeLook = (n: number): RecordedLook => ({
+  op: "look",
+  target: LEVEL_UP_BADGE,
+  sightings: Array.from({ length: n }, (_, i) =>
+    sighting({ x: 50 + 54 * i, y: 332 })
+  ),
+});
+
+/** The wait for the BONUS tab to open: the SUSHI label inactive, or not. */
+export const bonusOpenLook = (open: boolean): RecordedLook => ({
+  op: "waitFor",
+  targets: { sushiTab: STATION_TABS.sushiTab },
+  sightings: { sushiTab: open ? [sighting(SUSHI_TAB_POINT)] : [] },
+});
+
 /** A plain Board read. */
 export const boardLook = (rows: readonly string[]): RecordedLook => ({
   op: "readSlots",
@@ -336,6 +353,11 @@ export type SaveSpec = {
   shakers?: readonly [number, number, number];
   /** One character's Research level (`Lv0_0[20]`); none when unset. */
   research?: number;
+  /** Knowledge EXP banked (`Sushi[6]`) and levels (`Sushi[7]`) by 1-based Tier. */
+  knowledge?: {
+    exp?: Record<number, number>;
+    levels?: Record<number, number>;
+  };
   receivedAt?: number;
 };
 
@@ -365,6 +387,18 @@ export const saveRead = (dir: string, spec: SaveSpec): RecordedSave => {
     Array.from({ length: 100 }, (_, t) =>
       t < (spec.highestTierEver ?? 1) ? 0 : -1
     ),
+    ...(spec.knowledge === undefined
+      ? []
+      : [
+          Array.from(
+            { length: 100 },
+            (_, t) => spec.knowledge?.exp?.[t + 1] ?? 0
+          ),
+          Array.from(
+            { length: 100 },
+            (_, t) => spec.knowledge?.levels?.[t + 1] ?? 0
+          ),
+        ]),
   ];
   const file = join(dir, `save-${Math.random().toString(36).slice(2)}.json`);
   writeFileSync(

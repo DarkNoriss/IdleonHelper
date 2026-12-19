@@ -15,12 +15,14 @@ import {
   knowledgeBonusTotals,
   knowledgeExpPerCreation,
   knowledgeXpReq,
+  pendingKnowledgeLevels,
   totalBucksPerHr,
   upgradeQTY,
 } from "@/parsers/sushi-station-formulas";
 import type { SushiStationData } from "@/types/sushi-station";
 import { COLUMNS } from "./board";
 import { FIRE, type ObjectiveTerm } from "./optimizer";
+import type { Creation } from "./rules";
 
 /** Hours a permanent bonus is counted for against Progress (ADR 0013). */
 export const BONUS_HORIZON_HOURS = 24;
@@ -184,4 +186,97 @@ export const knowledgeTerm = (
     }
     return gain * scale;
   };
+};
+
+/** Levels a Tier (1-based) gains when the Knowledge tab opens. */
+export type KnowledgeLevels = {
+  readonly tier: number;
+  readonly levels: number;
+};
+
+/**
+ * The Knowledge EXP of `creations`, per 0-based Tier: each Creation gives its
+ * Tier `expPerCreation`, the Lithium amount under a pink Fire (`fires` by column).
+ */
+export const creationExp = (
+  creations: readonly Creation[],
+  fires: readonly number[],
+  expPerCreation: (lithium: boolean) => number
+): number[] => {
+  const exp = Array.from({ length: KNOWLEDGE_TIERS }, () => 0);
+  for (const c of creations) {
+    if (c.tier >= 1 && c.tier <= KNOWLEDGE_TIERS) {
+      exp[c.tier - 1]! += expPerCreation(
+        fires[c.position % COLUMNS] === FIRE.lithium
+      );
+    }
+  }
+  return exp;
+};
+
+/** Each Tier's banked Knowledge EXP (`Sushi[6]`) and level (`Sushi[7]`), by 0-based Tier. */
+export type KnowledgeBank = {
+  readonly exp: readonly number[];
+  readonly levels: readonly number[];
+};
+
+/** The Knowledge bank the Save holds. */
+export const knowledgeBank = (station: SushiStationData): KnowledgeBank => {
+  const sushi = (
+    Array.isArray(station.rawSushiData) ? station.rawSushiData : []
+  ) as readonly (readonly unknown[] | undefined)[];
+  const of = (i: number): number[] =>
+    Array.from(
+      { length: KNOWLEDGE_TIERS },
+      (_, t) => Number(sushi[i]?.[t]) || 0
+    );
+  return { exp: of(6), levels: of(7) };
+};
+
+/**
+ * The Knowledge levels pending (#251, ADR 0013): the banked EXP plus
+ * `extraExp` (per 0-based Tier, Auto's own Creations since the bank) against
+ * each Tier's level. The game takes them only while the Knowledge tab is open.
+ */
+export const pendingKnowledge = (
+  bank: KnowledgeBank,
+  extraExp: readonly number[] = []
+): KnowledgeLevels[] => {
+  const out: KnowledgeLevels[] = [];
+  for (let t = 0; t < KNOWLEDGE_TIERS; t++) {
+    const levels = pendingKnowledgeLevels(
+      (bank.exp[t] ?? 0) + (extraExp[t] ?? 0),
+      bank.levels[t] ?? 0
+    );
+    if (levels > 0) {
+      out.push({ tier: t + 1, levels });
+    }
+  }
+  return out;
+};
+
+/**
+ * The bank with `extraExp` added and, when `take`, every pending level taken
+ * as the open Knowledge tab takes them: one level's price at a time.
+ */
+export const levelsTaken = (
+  bank: KnowledgeBank,
+  extraExp: readonly number[] = [],
+  take = true
+): KnowledgeBank => {
+  const exp: number[] = [];
+  const levels: number[] = [];
+  for (let t = 0; t < KNOWLEDGE_TIERS; t++) {
+    let e = (bank.exp[t] ?? 0) + (extraExp[t] ?? 0);
+    let lv = bank.levels[t] ?? 0;
+    if (take) {
+      while (e >= knowledgeXpReq(lv)) {
+        e -= knowledgeXpReq(lv);
+        lv++;
+      }
+    }
+    exp.push(e);
+    levels.push(lv);
+  }
+  return { exp, levels };
 };
