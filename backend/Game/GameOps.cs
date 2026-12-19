@@ -228,6 +228,7 @@ internal static class GameOps
   {
     var filtered = new Dictionary<string, Mat>();
     var sightings = new Dictionary<string, List<SightingDto>>();
+    var bestScores = new Dictionary<string, double>();
     var debugPaths = debug ? new Dictionary<string, string>() : null;
     try
     {
@@ -251,6 +252,7 @@ internal static class GameOps
         sightings[name] = matches
           .Select(m => new SightingDto(new PointDto(m.Point.X, m.Point.Y), m.Similarity))
           .ToList();
+        bestScores[name] = best;
 
         if (debugPaths != null)
         {
@@ -264,6 +266,6 @@ internal static class GameOps
       foreach (var view in filtered.Values) view.Dispose();
     }
 
-    return new LookResult(sightings, debugPaths);
+    return new LookResult(sightings, bestScores, debugPaths);
   }
 }

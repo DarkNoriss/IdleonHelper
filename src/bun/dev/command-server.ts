@@ -2,6 +2,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { errorMessage } from "../../shared/error-message";
+import { isProbeOp, type ProbeOp } from "../game/probe";
 import type { SaveSnapshot } from "../save/save-holder";
 import { logger } from "../utils/logger";
 import type { PanicResult } from "./panic-exit";
@@ -34,6 +35,11 @@ export type CommandActions = {
   transcriptPath: (itemId: string) => string;
   /** The Save holder's latest Save, or null when the view has sent none. */
   save: () => SaveSnapshot | null;
+  /**
+   * Runs one Probe (ADR 0006) as its own ad-hoc Run: the Game method's
+   * arguments in, its result out, or the id of the Run that refuses it.
+   */
+  probe: (op: ProbeOp, args: unknown[]) => Promise<ProbeOutcome>;
 };
 
 const NO_SAVE =
@@ -68,6 +74,16 @@ const saveReply = (snapshot: SaveSnapshot | null, key?: string): Response => {
   }
   return json(404, { error: `the Save has no key ${key}`, ...freshness });
 };
+
+export type ProbeOutcome =
+  | { runId: string; result: unknown }
+  | { refusedBy: string };
+
+/** Game error codes that mean the request itself was wrong. */
+const BAD_REQUEST_CODES: ReadonlySet<unknown> = new Set([
+  "bad-request",
+  "not-found-file",
+]);
 
 export type CommandServer = {
   port: number;
@@ -169,7 +185,42 @@ export const startCommandServer = (options: {
       });
     }
 
+    const gameMatch = pathname.match(/^\/game\/([^/]+)$/);
+    if (gameMatch && method === "POST") {
+      return probe(gameMatch[1]!, req);
+    }
+
     return json(404, { error: "not found" });
+  };
+
+  const probe = async (op: string, req: Request): Promise<Response> => {
+    if (!isProbeOp(op)) {
+      return json(404, { error: `no Probe ${op}` });
+    }
+    const text = await req.text();
+    const body = (text === "" ? {} : JSON.parse(text)) as { args?: unknown };
+    const args = body.args ?? [];
+    if (!Array.isArray(args)) {
+      return json(400, { error: "args must be the Game method's arguments" });
+    }
+    try {
+      const outcome = await actions.probe(op, args);
+      if ("refusedBy" in outcome) {
+        return json(409, {
+          error: "a Run is in progress",
+          runId: outcome.refusedBy,
+        });
+      }
+      return Response.json(outcome.result ?? null, {
+        headers: { "X-Run-Id": outcome.runId },
+      });
+    } catch (error) {
+      const code = (error as { code?: unknown }).code;
+      return json(BAD_REQUEST_CODES.has(code) ? 400 : 500, {
+        error: errorMessage(error),
+        ...(typeof code === "string" ? { code } : {}),
+      });
+    }
   };
 
   const server = Bun.serve({
