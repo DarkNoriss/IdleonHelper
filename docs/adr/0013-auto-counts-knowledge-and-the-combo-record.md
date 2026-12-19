@@ -1,6 +1,6 @@
 # Auto counts Knowledge and the Combo record at a Bonus horizon, and holds its Burst for a reachable record
 
-_Amends ADR 0010._
+_Amends ADR 0010. Amended by ADR 0015: with Heat of the East Wind owned, Auto holds for a full Board every Cycle (the Fill hold), and Cooks below the highest affordable Tier; the Record hold below stays for an account without the Wind._
 
 Under the **Auto** Priority the planner's objective (ADR 0009) adds two permanent bonuses to **Progress**: **Knowledge** and the best **Combo**. A permanent bonus is measured in the units the upgrade optimizer already scores in (#217): the gain in `ln(bucks per hour) + ln(Progress per hour)`. It turns into Progress at `Progress per hour x Bonus horizon`, a named parameter of 24 hours. So a bonus that adds 1% to bucks for good counts like 1% of a day's Progress.
 
