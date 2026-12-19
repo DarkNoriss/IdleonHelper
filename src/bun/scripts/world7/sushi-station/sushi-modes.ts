@@ -93,8 +93,16 @@ export const upgradeOverlay: UpgradeOverlay = createUpgradeOverlay();
 
 /** Time past a step's expected duration that its first verify read waits. */
 export const VERIFY_MARGIN_MS = 1500;
-/** Further reads while the read still differs and keeps changing (an animation). */
+/**
+ * Further reads while the read still differs and keeps changing (an
+ * animation), plus one per predicted Wind lift: a read answers on the first
+ * watched Slot that changes, and a chain changes one Slot per lift (#265).
+ */
 export const SETTLE_READS = 3;
+
+/** How many settle reads a step may take: `SETTLE_READS` and one per predicted lift. */
+export const settleReadsOf = (step: Pick<CarriedStep, "lifts">): number =>
+  SETTLE_READS + (step.lifts?.length ?? 0);
 /** Drags in a row the game takes no notice of before the Run stops. */
 export const DROPPED_DRAGS_LIMIT = 3;
 /** Plans in one Run at most; a guard against a Board that never settles. */
@@ -205,20 +213,130 @@ type Outcome =
       dropped: boolean;
     };
 
+/** A Slot of a Wind chain and the Tier it shows (or is predicted to). */
+export type ChainSlot = { readonly position: number; readonly tier: number };
+
+/**
+ * One carried Merge's Wind chain against its Prediction (#265): what the
+ * next live Burst needs to tell a chain the next drag cut from one that ran
+ * late, a lift the rules predict wrongly, or the Wind cap.
+ */
+export type ChainCheck = {
+  /** 1-based, of `of` steps in the plan. */
+  readonly step: number;
+  readonly of: number;
+  readonly from: number;
+  readonly to: number;
+  readonly predicted: readonly ChainSlot[];
+  /** The Slots right of the target the read shows one Tier up, left to right. */
+  readonly read: readonly ChainSlot[];
+  /** The first Slot along the chain where the read and the Prediction differ. */
+  readonly firstDiff: {
+    readonly position: number;
+    readonly read: Sushi | "locked";
+    readonly predicted: Sushi | "locked";
+  } | null;
+  /** Since the drag before this one, in this Run; null for the first. */
+  readonly sinceLastDragMs: number | null;
+  /** From this drag to the read compared with the Prediction. */
+  readonly readMs: number;
+  /** Reads it took: the verify read and the settle reads. */
+  readonly reads: number;
+  /** When the read differs: a Frame read right after, and the chain it shows. */
+  readonly after?: {
+    readonly frame: string;
+    readonly read: readonly ChainSlot[];
+  };
+};
+
+export type CarryOptions = {
+  readonly now?: () => number;
+  /** Each carried Merge with a predicted or read Wind chain (#265). */
+  readonly onChain?: (check: ChainCheck) => void;
+  /** When the last drag was sent; shared across the plans of a Run. */
+  readonly drags?: { lastAt: number | null };
+};
+
+const sushiOf = (board: Board, at: number): Sushi | "locked" => {
+  const p = board.positions[at];
+  return p === undefined || p.kind !== "slot" ? "locked" : p.sushi;
+};
+
+/**
+ * The Wind chain a read shows after a Merge onto `to`: the Slots right of it,
+ * in row-major order, each one Tier above what `before` held, up to the
+ * first that is not.
+ */
+export const readChain = (
+  before: Board,
+  after: Board,
+  to: number
+): ChainSlot[] => {
+  const chain: ChainSlot[] = [];
+  for (let at = to + 1; at < after.positions.length; at++) {
+    const was = sushiOf(before, at);
+    const now = sushiOf(after, at);
+    if (typeof was !== "number" || typeof now !== "number" || now !== was + 1) {
+      break;
+    }
+    chain.push({ position: at, tier: now });
+  }
+  return chain;
+};
+
+/** The first Slot right of `to`, within `length` Slots, where two Boards differ. */
+const firstChainDiff = (
+  read: Board,
+  predicted: Board,
+  to: number,
+  length: number
+): ChainCheck["firstDiff"] => {
+  for (let at = to + 1; at <= to + length && at < read.positions.length; at++) {
+    const r = sushiOf(read, at);
+    const p = sushiOf(predicted, at);
+    if (r !== p) {
+      return { position: at, read: r, predicted: p };
+    }
+  }
+  return null;
+};
+
+const chainText = (chain: readonly ChainSlot[]): string =>
+  chain.length === 0
+    ? "no lift"
+    : `${plural(chain.length, "lift")} ${chain.map((c) => `${slotName(c.position)} T${c.tier}`).join(" ")}`;
+
+const seconds = (ms: number): string => `${(ms / 1000).toFixed(2)} s`;
+
+/** A chain check in the words of the Run's log. */
+export const chainLine = (c: ChainCheck): string =>
+  `Wind chain — step ${c.step} of ${c.of} (merge ${slotName(c.from)} onto ${slotName(c.to)}): predicted ${chainText(c.predicted)}; read ${chainText(c.read)}; ${
+    c.firstDiff === null
+      ? "as predicted"
+      : `first differs at ${slotName(c.firstDiff.position)} (read ${sushiText(c.firstDiff.read)}, predicted ${sushiText(c.firstDiff.predicted)})`
+  }; ${c.sinceLastDragMs === null ? "first drag" : `${seconds(c.sinceLastDragMs)} after the previous drag`}, read ${seconds(c.readMs)} after this one in ${plural(c.reads, "read")}${
+    c.after === undefined
+      ? ""
+      : `; a read right after shows ${chainText(c.after.read)} (frame ${c.after.frame})`
+  }`;
+
 /**
  * Carries steps out from the Board `start` was read as. After each drag the
  * read waits for a watched Slot to change, then is compared whole with the
  * step's Prediction; a read that still differs and keeps changing is read
- * again (an animation in progress) up to `SETTLE_READS` times.
+ * again (an animation in progress) up to `settleReadsOf` times.
  */
 export const carryOut = async (
   steps: readonly CarriedStep[],
   start: BoardRead,
   game: Game,
   reader: BoardReader,
-  onMerge: () => void
+  onMerge: () => void,
+  options: CarryOptions = {}
 ): Promise<Outcome> => {
   const points = slotPositions();
+  const now = options.now ?? Date.now;
+  const drags = options.drags ?? { lastAt: null };
   let read = start;
   let merges = 0;
   let moves = 0;
@@ -226,6 +344,10 @@ export const carryOut = async (
   for (const [i, step] of steps.entries()) {
     const before = read;
     await game.drag(points[step.from]!, points[step.to]!, SUSHI_DRAG_OPTIONS);
+    const draggedAt = now();
+    const sinceLastDragMs =
+      drags.lastAt === null ? null : draggedAt - drags.lastAt;
+    drags.lastAt = draggedAt;
     reader.acted([
       step.from,
       step.to,
@@ -245,11 +367,13 @@ export const carryOut = async (
       },
     });
     let diff = boardDiff(read.board, step.prediction);
+    let reads = 1;
     for (
       let settle = 0;
-      diff.length > 0 && !read.read.timedOut && settle < SETTLE_READS;
+      diff.length > 0 && !read.read.timedOut && settle < settleReadsOf(step);
       settle++
     ) {
+      reads++;
       read = await reader.read({
         until: {
           previous: read.read,
@@ -258,6 +382,43 @@ export const carryOut = async (
         },
       });
       diff = boardDiff(read.board, step.prediction);
+    }
+    if (step.kind === "merge" && options.onChain !== undefined) {
+      const predicted = (step.lifts ?? []).map((l) => ({
+        position: l.position,
+        tier: l.to,
+      }));
+      const shown = readChain(before.board, read.board, step.to);
+      if (predicted.length > 0 || shown.length > 0) {
+        const firstDiff = firstChainDiff(
+          read.board,
+          step.prediction,
+          step.to,
+          Math.max(predicted.length, shown.length) + 1
+        );
+        const kept =
+          firstDiff === null ? null : await reader.keepFrame("wind-chain");
+        options.onChain({
+          step: i + 1,
+          of: steps.length,
+          from: step.from,
+          to: step.to,
+          predicted,
+          read: shown,
+          firstDiff,
+          sinceLastDragMs,
+          readMs: now() - draggedAt,
+          reads,
+          ...(kept === null
+            ? {}
+            : {
+                after: {
+                  frame: kept.frame,
+                  read: readChain(before.board, kept.board, step.to),
+                },
+              }),
+        });
+      }
     }
     if (diff.length > 0) {
       const dropped = boardDiff(read.board, before.board).length === 0;

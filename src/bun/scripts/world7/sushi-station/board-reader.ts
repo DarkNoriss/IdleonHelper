@@ -398,6 +398,9 @@ export type UnreadableEntry = UnreadableSlot & { frame?: string };
  */
 export const SLOT_OVERLAY_MS = CLOUD_WRITE_INTERVAL_MS;
 
+/** At most this many Frames a Run keeps with `keepFrame` (#265). */
+export const KEPT_FRAMES_MAX = 20;
+
 export type BoardReaderOptions = {
   game: Game;
   save: RunSave;
@@ -435,6 +438,8 @@ export const createBoardReader = (options: BoardReaderOptions) => {
   let lastDisagreement = "";
   let lastUnreadable = "";
   let frames = 0;
+  /** Frames kept by `keepFrame` this Run. */
+  let kept = 0;
   /** Plates of Slot moves the screen confirmed (-1 locked), until a Save shows them. */
   const plates = new Map<number, { plate: number; at: number }>();
 
@@ -617,6 +622,30 @@ export const createBoardReader = (options: BoardReaderOptions) => {
     },
     /** Every Unreadable Slot this Run met, for its summary. */
     unreadableSlots: (): UnreadableEntry[] => [...summary.values()],
+    /**
+     * Reads the Board once more and keeps that Frame as `<name>-NNN.png` in
+     * the Run's folder (#265: a Wind chain that differs from its
+     * Prediction). Null without a folder, or once `KEPT_FRAMES_MAX` are kept.
+     */
+    keepFrame: async (
+      name: string
+    ): Promise<{ frame: string; board: Board } | null> => {
+      if (options.frameDir === undefined || kept >= KEPT_FRAMES_MAX) {
+        return null;
+      }
+      const frame = join(
+        options.frameDir,
+        `${name}-${String(kept++).padStart(3, "0")}.png`
+      );
+      const result = await options.game.readSlots(boardRequest(), {
+        saveFrameTo: frame,
+      });
+      const save = withMoves(sushiSaveOf(options.save.latest()));
+      return {
+        frame,
+        board: boardFromRead(result, save, (at) => lastAction.get(at)).board,
+      };
+    },
   };
 };
 

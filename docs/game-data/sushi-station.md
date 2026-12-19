@@ -148,6 +148,7 @@ Base cost = the cost at level 0 before discounts. "as II" = the same `+Q%`, `x(1
 
 ## Merging and the Top Tier
 
+- **Wind chain timing** (#244 pass 2 log, #265): a chain's lifts land over several reads, not in one (guess: one Slot at a time, left to right). In the record Burst of run `0962feec`, a read of the tail of a long chain was often one Tier short of the rules' Prediction, and several later reads in the same Burst showed such a lift had landed after all (read one Tier above the next plan's Prediction). How long each lift takes, and whether the next drag cuts a running chain: **unknown**. Auto's Burst pacing assumes 100 ms a lift (`LIFT_MS`, a guess from the old Wind Script's waits); Auto now logs each Merge's predicted and read chain to measure it.
 - Every tier-up (Merge result, Wind lift, Salt, Copper, Cook) goes through the `"i"` trigger: `Sushi[0][p] = min(63, Sushi[0][p] + 1)` (#223 code). No sushi passes Tier 64.
 - Mouse-up with MOVE off on a Slot: equal Tiers merge (the dragged sushi becomes `-1`, the target lifts), else the two swap (a Move onto an empty Slot). A **Tier 64 + Tier 64** drag is a Merge that loses one sushi and scores 64 Combo points (#223 code). Auto never makes it.
 

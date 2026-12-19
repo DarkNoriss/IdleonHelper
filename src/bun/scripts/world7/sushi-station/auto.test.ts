@@ -228,11 +228,13 @@ describe("summaryLine", () => {
           plannedCombo: 900,
           record: 810,
         },
+        cookTier: 36,
+        longestWindChain: { predicted: 9, read: 7 },
         nextCycleAt: new Date(2026, 0, 1, 9, 5).getTime(),
         nextCycleWhy: "fuel",
       })
     ).toBe(
-      "Cycle refused in 2 min 5 s; Progress 2.00e+6 -> 3.00e+6, highest Tier 31; bucks 1234 (100/h), 1 upgrade bought; fuel 12 (Slots is the Bottleneck); 4 Cooks, 1 Merge, 2 Wind lifts, 3 Salt lifts; Creations T29 x4 T31 x1; new Tiers T30 T31; best Combo 810 (record 692 -> 810); Record hold on: 45 of 100 Slots, planned Combo 900 against 810; Knowledge T60 +2; 1 Fire changed; 2 Slot moves, 1 deferred; Shakers salt x1; Unreadable Slots r0c5 (f.png); next Cycle at 09:05 — fuel"
+      "Cycle refused in 2 min 5 s; Progress 2.00e+6 -> 3.00e+6, highest Tier 31; bucks 1234 (100/h), 1 upgrade bought; fuel 12 (Slots is the Bottleneck); 4 Cooks, 1 Merge, 2 Wind lifts, 3 Salt lifts; Creations T29 x4 T31 x1; new Tiers T30 T31; best Combo 810 (record 692 -> 810); Record hold on: 45 of 100 Slots, planned Combo 900 against 810; longest Wind chain 9 predicted, 7 read; Knowledge T60 +2; 1 Fire changed; 2 Slot moves, 1 deferred; Shakers salt x1; Unreadable Slots r0c5 (f.png); next Cycle at 09:05 — fuel"
     );
   });
 });

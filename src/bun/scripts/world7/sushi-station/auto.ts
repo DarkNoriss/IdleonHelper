@@ -116,7 +116,9 @@ import { shopVisit } from "./shop";
 import { openStation, turnMoveOff, turnTierVisionOn } from "./station";
 import {
   type CarriedStep,
+  type ChainCheck,
   carryOut,
+  chainLine,
   DROPPED_DRAGS_LIMIT,
   firstRead,
   MAX_PLANS,
@@ -269,6 +271,12 @@ export const summaryLine = (s: CycleSummary): string =>
       ? []
       : [
           `${holdName(s.hold.kind)} ${s.hold.holding ? "on" : "off"}: ${s.hold.filled} of ${s.hold.owned} Slots${s.hold.plannedCombo === null ? "" : `, planned Combo ${s.hold.plannedCombo} against ${s.hold.record}`}`,
+        ]),
+    ...(s.longestWindChain == null ||
+    (s.longestWindChain.predicted === 0 && s.longestWindChain.read === 0)
+      ? []
+      : [
+          `longest Wind chain ${s.longestWindChain.predicted} predicted, ${s.longestWindChain.read} read`,
         ]),
     ...(s.knowledgeLevels.length === 0
       ? []
@@ -437,6 +445,21 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
   let recordBefore = 0;
   /** The Cook tier on the fuel bar as Auto last read or set it (#264). */
   let barAtEnd: number | null = null;
+  /** The longest Wind chain of the Cycle's Merges, planned and read (#265). */
+  let longestWindChain: CycleSummary["longestWindChain"] = null;
+  /** When the Cycle's last drag of a Burst was sent (#265). */
+  const drags: { lastAt: number | null } = { lastAt: null };
+  /** Logs a carried Merge's Wind chain against its Prediction (#265). */
+  const noteChain = (check: ChainCheck): void => {
+    longestWindChain = {
+      predicted: Math.max(
+        longestWindChain?.predicted ?? 0,
+        check.predicted.length
+      ),
+      read: Math.max(longestWindChain?.read ?? 0, check.read.length),
+    };
+    log(check.firstDiff === null ? "info" : "warn", chainLine(check));
+  };
   let holdEnd: CycleSummary["hold"] = null;
   let highestTier = 0;
   let newTiers: number[] = [];
@@ -512,6 +535,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       knowledgeLevels: [...knowledgeLevels],
       hold: holdEnd,
       cookTier: barAtEnd,
+      longestWindChain,
       nextCycleAt,
       nextCycleWhy,
     };
@@ -986,9 +1010,16 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           }${comboMeter ? `, Combo ${result.comboScore}` : ""}`
         );
         plans++;
-        const outcome = await carryOut(steps, read, run.game, theReader, () => {
-          lastMergeAt = now();
-        });
+        const outcome = await carryOut(
+          steps,
+          read,
+          run.game,
+          theReader,
+          () => {
+            lastMergeAt = now();
+          },
+          { now, drags, onChain: noteChain }
+        );
         read = outcome.read;
         settled = outcome.kind !== "mismatch";
         made += outcome.merges;
