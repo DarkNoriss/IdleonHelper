@@ -1,12 +1,12 @@
 /**
  * The Sushi Station upgrade optimizer (#217, #239): which shop row to buy
- * next. Greedy on `(Δln bucksPerHr + Δln ProgressPerHr) / cost`, the
- * Must-have upgrades first, gated as the game gates the shop, never spending
+ * next. Greedy on `(Δln bucksPerHr + Δln ProgressPerHr + Bonus horizon x
+ * Δ Knowledge rate) / cost` (ADR 0013), the Must-have upgrades first, gated as the game gates the shop, never spending
  * below a reserve of hours of bucks income. Pure; Auto, the `upgrade` mode and
  * the Advisor share it.
  *
- * Extension point for ADR 0013 (#253): `extraTerms` add gains in the same ln
- * units (the Knowledge rate at the Bonus horizon).
+ * The Knowledge part comes in as `extraTerms` (gains in the same ln units):
+ * callers pass `knowledgeRateFromSave(...).term` (#253, knowledge-rate.ts).
  *
  * @see docs/game-data/sushi-station.md
  */
@@ -86,7 +86,7 @@ export const researchGateFromBanner = (firstLocked: number): ResearchGate => ({
       : upgLvReq(firstLocked) - 1,
 });
 
-/** A gain in ln units from the levels before a purchase to the levels after (#253 adds the Knowledge rate). */
+/** A gain in ln units from the levels before a purchase to the levels after (the Knowledge rate's term, #253). */
 export type UpgradeTerm = (
   before: readonly number[],
   after: readonly number[]
@@ -362,13 +362,17 @@ export const decideUpgrade = (
     };
   }
 
+  const gains =
+    (options.extraTerms?.length ?? 0) > 0
+      ? "bucks/hr + Progress/hr + Knowledge"
+      : "bucks/hr + Progress/hr";
   const worth = candidates.filter((c) => c.score > 0);
   const pick = best(worth.filter((c) => c.cost <= spendable));
   if (pick !== null) {
     return {
       kind: "buy",
       pick,
-      reason: `${pick.name} Lv ${pick.level}${chainText(pick)}: best gain per cost, ${(pick.gain * 100).toFixed(3)}% bucks/hr + Progress/hr for ${amount(pick.cost)} bucks${reserveText}`,
+      reason: `${pick.name} Lv ${pick.level}${chainText(pick)}: best gain per cost, ${(pick.gain * 100).toFixed(3)}% ${gains} for ${amount(pick.cost)} bucks${reserveText}`,
     };
   }
   const next = best(worth);
@@ -377,7 +381,7 @@ export const decideUpgrade = (
     next,
     reason:
       next === null
-        ? "nothing in the shop adds bucks or Progress"
+        ? `nothing in the shop adds ${(options.extraTerms?.length ?? 0) > 0 ? "bucks, Progress or Knowledge" : "bucks or Progress"}`
         : `nothing fits: the best pick, ${next.name} Lv ${next.level}, costs ${amount(next.cost)}, ${amount(Math.max(0, spendable))} spendable${reserveText}`,
   };
 };

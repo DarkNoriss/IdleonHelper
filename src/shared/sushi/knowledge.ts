@@ -101,12 +101,18 @@ const WEIGHTS = [1, 1, 1, 1, FUEL_CAP_WEIGHT];
  * Knowledge worth of every Tier from the Save (ADR 0013): each level's gain
  * runs through the station's own formulas, so bucks (0), Cook +1 (2), fuel cap
  * (3), fuel gen (4, and 7 for Tiers 28, 37 and 46), cheaper upgrades (6),
- * Plate (8) and Fire (9) effects count, and Knowledge EXP (1), free Shaker
- * (5), Perfecto (10) and Tier 58 come out 0. A Tier not yet discovered is
- * valued as discovered: the Creation that earns its EXP discovers it.
+ * Plate (8) and Fire (9) effects count, and free Shaker (5), Perfecto (10)
+ * and Tier 58 come out 0. Knowledge EXP (1) counts through the Knowledge
+ * rate (#253): with `expRate` (the Knowledge rate at some category totals) a
+ * level is worth `horizon x Δ rate`; without it, 0. A Tier not yet discovered
+ * is valued as discovered: the Creation that earns its EXP discovers it.
  */
 export const knowledgeModelFromSave = (
-  station: SushiStationData
+  station: SushiStationData,
+  expRate?: {
+    readonly rate: (totals: readonly number[]) => number;
+    readonly horizonHours: number;
+  }
 ): KnowledgeModel => {
   const base = structuredClone(station.rawSushiData) as Sushi;
   const totals = knowledgeBonusTotals(base);
@@ -126,10 +132,19 @@ export const knowledgeModelFromSave = (
     after[7]![t] = level + 1;
     const a = stationTerms(after, station);
     const b = stationTerms(before, station);
-    const gain = WEIGHTS.reduce(
+    let gain = WEIGHTS.reduce(
       (sum, w, i) => sum + w * lnRatio(a[i]!, b[i]!),
       0
     );
+    if (expRate !== undefined) {
+      const totalsAfter = knowledgeBonusTotals(after);
+      if (totalsAfter[1] !== totals[1]) {
+        gain +=
+          expRate.horizonHours *
+          (expRate.rate(totalsAfter) -
+            expRate.rate(knowledgeBonusTotals(before)));
+      }
+    }
     return gain / knowledgeXpReq(level);
   });
   return {

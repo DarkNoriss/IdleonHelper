@@ -22,6 +22,7 @@ import {
   COOK_WAIT_MS,
   cookTierClicks,
   createAutoMemory,
+  type AutoRun,
   runAutoCycle,
   summaryLine,
 } from "./auto";
@@ -57,7 +58,11 @@ const NOW = 5_000;
 const ESCAPE: RecordedInput = { op: "key", key: 27 };
 const MIN = 60_000;
 
-const run = async (rec: Recording, settings: SushiSettings = {}) => {
+const run = async (
+  rec: Recording,
+  settings: SushiSettings = {},
+  recentCycles?: AutoRun["recentCycles"]
+) => {
   const token = createCancellationToken();
   const replay = createReplayGame(rec, { token });
   const lines: { level: string; msg: string }[] = [];
@@ -70,6 +75,7 @@ const run = async (rec: Recording, settings: SushiSettings = {}) => {
     memory: createAutoMemory(),
     log: (level, msg) => lines.push({ level, msg }),
     now: () => NOW,
+    ...(recentCycles === undefined ? {} : { recentCycles }),
   });
   return { replay, lines, cycle };
 };
@@ -190,6 +196,40 @@ describe("a Cycle without Tier Vision", () => {
         /^sushi-auto: Cycle done in 0 s; Progress 0 -> 0, highest Tier 0; bucks 100 \(0\/h\), 0 upgrades bought; fuel not reached; 0 Cooks, 0 Merges, 0 Wind lifts; no Creation; no new Tier; no Combo Meter; no Unreadable Slot; next Cycle at \d\d:\d\d — 60 min at most; Sushi Tier Vision is not owned, so Auto only shops until it is$/
       ),
     ]);
+  });
+
+  test("the Knowledge rate reads the Cycle summaries of the last 24 h", async () => {
+    const asked: number[] = [];
+    await run(
+      recording(
+        [
+          {
+            looks: [
+              stationLook("sushi-tab"),
+              gloveLook("off"),
+              stationLook("sushi-tab"),
+            ],
+            input: { op: "click", point: UPGRADE_TAB_POINT },
+          },
+          {
+            looks: [stationLook("upgrade-tab")],
+            input: { op: "click", point: scrollPoint(17) },
+          },
+          {
+            looks: [bannerLook([1]), stationLook("upgrade-tab")],
+            input: { op: "click", point: SUSHI_TAB_POINT },
+          },
+          { looks: [stationLook("sushi-tab"), gloveLook("off")] },
+        ],
+        [saveRead(dir, noTierVision)]
+      ),
+      {},
+      (since) => {
+        asked.push(since);
+        return [];
+      }
+    );
+    expect(asked).toEqual([NOW - 24 * 60 * MIN]);
   });
 });
 

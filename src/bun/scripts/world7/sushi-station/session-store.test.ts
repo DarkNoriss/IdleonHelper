@@ -107,4 +107,18 @@ describe("the session store", () => {
     expect(() => store.append("../x", cycle(1))).toThrow();
     expect(store.read("../x")).toEqual([]);
   });
+
+  test("recent: every Cycle of the sessions that ran since a time, any session (the Knowledge rate's, #253)", () => {
+    const store = createSessionStore({ dir: freshDir() });
+    store.append("old", cycle(1000));
+    store.append("long", cycle(2000));
+    store.append("long", cycle(9000));
+    store.append("new", cycle(8000));
+
+    const recent = store.recent(8500);
+    // "long" ran past 8500, so its older Cycle comes too; "old" ended before.
+    expect(recent.map((c) => c.start).sort((a, b) => a - b)).toEqual([
+      2000, 8000, 9000,
+    ]);
+  });
 });
