@@ -1,0 +1,460 @@
+// The Sushi Board reader (ADR 0008): reads the Board from its Tier labels
+// with the generic `readSlots` op and turns the read into Slot states, then
+// into the rules module's Board with the Save beside it. The screen wins for
+// input; the Save gives Plates and Fires, labels an Unreadable Slot only when
+// it is newer than the Script's last action there, and is cross-checked.
+
+import { join } from "node:path";
+import {
+  type Board,
+  COLUMNS,
+  POSITIONS,
+  type Position,
+  type Sushi,
+  TOP_TIER,
+} from "@/shared/sushi/board";
+import type {
+  Game,
+  Hsv,
+  LabelRule,
+  Point,
+  ReadSlotsRequest,
+  SlotRead,
+  SlotsRead,
+} from "../../../game/game";
+import type { RunSave } from "../../../save/run-save";
+import type { SaveSnapshot } from "../../../save/save-holder";
+import { SUSHI_GRID } from "./sushi-station-constants";
+
+const TIER_LABEL_PATH = "ui/map/world-7/sushi-station/tier-label";
+
+/**
+ * The Tier label as #208 measured it: fill V >= 185; the ones digit's last
+ * fill column at centre x + 19, fill rows from centre y + 9; digits 2 px
+ * apart; ones accepted at distance <= 2, tens at <= 6 when the next-best is
+ * at least 5 worse.
+ */
+export const TIER_LABEL: LabelRule = {
+  glyphs: Array.from({ length: 10 }, (_, value) => ({
+    value,
+    image: `${TIER_LABEL_PATH}/digit_${value}`,
+  })),
+  fillV: 185,
+  anchor: { x: 19, y: 9 },
+  gap: 2,
+  last: { maxDistance: 2, margin: 0 },
+  more: { maxDistance: 6, margin: 5 },
+  maxGlyphs: 2,
+};
+
+/** The Slot corner, where the Plate (or the panel) shows. */
+export const SLOT_SAMPLE: Point = { x: -17, y: -17 };
+
+/**
+ * Where bright pixels mean a sushi. 31 x 31, not #214's 41 x 41: the blue
+ * Plate's border glints (V 166) fall in the outer ring and made an empty
+ * Cold Slot look occupied.
+ */
+export const SLOT_REGION = { width: 31, height: 31, brightV: 120 } as const;
+
+/** The 120 Slot centres, row-major, from the top-left one. */
+export const slotPositions = (
+  first: Point = SUSHI_GRID.FIRST_POSITION
+): Point[] =>
+  Array.from({ length: POSITIONS }, (_, i) => ({
+    x: first.x + (i % COLUMNS) * SUSHI_GRID.X_STEP,
+    y: first.y + Math.floor(i / COLUMNS) * SUSHI_GRID.Y_STEP,
+  }));
+
+/** The readSlots request for the whole Board. */
+export const boardRequest = (
+  positions: Point[] = slotPositions()
+): ReadSlotsRequest => ({
+  positions,
+  label: TIER_LABEL,
+  sample: SLOT_SAMPLE,
+  region: SLOT_REGION,
+});
+
+/** The panel background a locked position shows (#209: no square drawn). */
+const PANEL = { h: 64, s: 84, v: 70 } as const;
+const PANEL_TOLERANCE = 6;
+
+const isPanel = (hsv: Hsv): boolean =>
+  Math.abs(hsv.h - PANEL.h) <= PANEL_TOLERANCE &&
+  Math.abs(hsv.s - PANEL.s) <= PANEL_TOLERANCE &&
+  Math.abs(hsv.v - PANEL.v) <= PANEL_TOLERANCE;
+
+/**
+ * What the screen shows at one position. The corner tells locked (the panel
+ * background) from a Slot (any Plate colour, the regular Plate's dark green
+ * square included); bright pixels with no label make an Unreadable Slot.
+ */
+export type SlotState =
+  | { kind: "locked" }
+  | { kind: "empty" }
+  | { kind: "tier"; tier: number }
+  | { kind: "unreadable" };
+
+export const slotState = (read: SlotRead): SlotState => {
+  if (read.value !== null) {
+    return { kind: "tier", tier: read.value };
+  }
+  if (read.bright > 0) {
+    return { kind: "unreadable" };
+  }
+  return isPanel(read.hsv) ? { kind: "locked" } : { kind: "empty" };
+};
+
+/** What the reader takes from the Save's `Sushi` document. */
+export type SushiSave = {
+  /** `Sushi[0]`: Tier - 1 per position, -1 empty. */
+  tiers: readonly number[];
+  /** `Sushi[1]`: Plate per position, -1 locked. */
+  plates: readonly number[];
+  /** `Sushi[2]`: upgrade levels. */
+  upgrades: readonly number[];
+  /** `Sushi[3]`: Fire per column. */
+  fires: readonly number[];
+  /** When the main process got this Save (epoch ms). */
+  receivedAt: number;
+};
+
+const numbers = (value: unknown): number[] =>
+  Array.isArray(value) ? value.map((v) => Number(v)) : [];
+
+/** The `Sushi` document of a Save, or null when it has none. */
+export const sushiSaveOf = (
+  snapshot: SaveSnapshot | null
+): SushiSave | null => {
+  if (snapshot === null) {
+    return null;
+  }
+  const root = snapshot.save as Record<string, unknown>;
+  const data = (root.data ?? root) as Record<string, unknown>;
+  let sushi: unknown = data.Sushi;
+  if (typeof sushi === "string") {
+    try {
+      sushi = JSON.parse(sushi);
+    } catch {
+      return null;
+    }
+  }
+  if (!Array.isArray(sushi)) {
+    return null;
+  }
+  return {
+    tiers: numbers(sushi[0]),
+    plates: numbers(sushi[1]),
+    upgrades: numbers(sushi[2]),
+    fires: numbers(sushi[3]),
+    receivedAt: snapshot.receivedAt,
+  };
+};
+
+/** Owned Slots by the upgrades: `min(120, 10 + L0 + L14 + L15 + L16)`. */
+export const ownedSlotCount = (upgrades: readonly number[]): number =>
+  Math.min(
+    POSITIONS,
+    10 + [0, 14, 15, 16].reduce((sum, i) => sum + (upgrades[i] ?? 0), 0)
+  );
+
+/** A Save Tier (1-based) at a position, null for empty or locked. */
+const saveTierAt = (save: SushiSave, at: number): number | null => {
+  const t = save.tiers[at] ?? -1;
+  return t < 0 ? null : t + 1;
+};
+
+/** Where the screen and the Save disagree; the screen wins for input. */
+export type Disagreements = {
+  /** Slots on screen the Save says are locked. */
+  slotsNotInSave: number[];
+  /** Locked on screen, a Slot in the Save. */
+  slotsOnlyInSave: number[];
+  /** Owned Slots on screen and by the Save's upgrades, when they differ. */
+  ownedCount: { screen: number; save: number } | null;
+  /** Readable Tiers that differ from a Save newer than the last action there. */
+  tiers: { position: number; screen: Sushi; save: Sushi }[];
+};
+
+export type UnreadableSlot = {
+  position: number;
+  /** The Save's Tier there (null empty), or undefined when there is no Save. */
+  saveTier?: number | null;
+  /** The Board uses the Save's Tier: newer than the last action, and the read agrees. */
+  labelled: boolean;
+};
+
+export type BoardReading = {
+  /** For the planner: an Unreadable Slot carries the Save's Tier only when labelled. */
+  board: Board;
+  states: SlotState[];
+  unreadable: UnreadableSlot[];
+  /** Most occupied Slots unreadable: Tier Vision is off, not a misread. */
+  tierVisionOff: boolean;
+  /** Null without a Save. */
+  disagreements: Disagreements | null;
+};
+
+/**
+ * Whether the read agrees with a Tier the Save gives an Unreadable Slot: a
+ * real Tier whose ones digit is the glyph the read found nearest.
+ */
+const readAgrees = (read: SlotRead, tier: number): boolean =>
+  tier >= 1 && tier <= TOP_TIER && tier % 10 === read.nearest;
+
+/**
+ * Turns one read into a Board with the Save beside it. `lastActionAt` gives
+ * when the Script last acted on a position (epoch ms), undefined if never.
+ */
+export const boardFromRead = (
+  read: SlotsRead,
+  save: SushiSave | null,
+  lastActionAt: (position: number) => number | undefined = () => undefined
+): BoardReading => {
+  const states = read.slots.map(slotState);
+  const saveIsNewer = (at: number): boolean => {
+    const acted = lastActionAt(at);
+    return save !== null && (acted === undefined || save.receivedAt > acted);
+  };
+
+  const unreadable: UnreadableSlot[] = [];
+  const positions = states.map((state, at): Position => {
+    if (state.kind === "locked") {
+      return { kind: "locked" };
+    }
+    const plate = Math.max(0, save?.plates[at] ?? 0);
+    if (state.kind !== "unreadable") {
+      return {
+        kind: "slot",
+        plate,
+        sushi: state.kind === "tier" ? state.tier : null,
+      };
+    }
+    const saveTier = save === null ? undefined : saveTierAt(save, at);
+    const labelled =
+      typeof saveTier === "number" &&
+      saveIsNewer(at) &&
+      readAgrees(read.slots[at]!, saveTier);
+    unreadable.push({
+      position: at,
+      ...(save === null ? {} : { saveTier }),
+      labelled,
+    });
+    return {
+      kind: "slot",
+      plate,
+      sushi: labelled ? (saveTier as number) : "unreadable",
+    };
+  });
+
+  const occupied = states.filter(
+    (s) => s.kind === "tier" || s.kind === "unreadable"
+  ).length;
+  const tierVisionOff = occupied > 0 && unreadable.length * 2 > occupied;
+
+  let disagreements: Disagreements | null = null;
+  if (save !== null) {
+    const slotsNotInSave: number[] = [];
+    const slotsOnlyInSave: number[] = [];
+    const tiers: Disagreements["tiers"] = [];
+    states.forEach((state, at) => {
+      const saveOwns = (save.plates[at] ?? -1) >= 0;
+      if (state.kind === "locked" && saveOwns) {
+        slotsOnlyInSave.push(at);
+      } else if (state.kind !== "locked" && !saveOwns) {
+        slotsNotInSave.push(at);
+      }
+      if (
+        (state.kind === "tier" || state.kind === "empty") &&
+        saveOwns &&
+        saveIsNewer(at)
+      ) {
+        const screen = state.kind === "tier" ? state.tier : null;
+        const saved = saveTierAt(save, at);
+        if (screen !== saved) {
+          tiers.push({ position: at, screen, save: saved });
+        }
+      }
+    });
+    const screenOwned = states.filter((s) => s.kind !== "locked").length;
+    const saveOwned = ownedSlotCount(save.upgrades);
+    disagreements = {
+      slotsNotInSave,
+      slotsOnlyInSave,
+      ownedCount:
+        screenOwned === saveOwned
+          ? null
+          : { screen: screenOwned, save: saveOwned },
+      tiers,
+    };
+  }
+
+  return {
+    board: {
+      positions,
+      fires: Array.from({ length: COLUMNS }, (_, i) => save?.fires[i] ?? 0),
+    },
+    states,
+    unreadable,
+    tierVisionOff,
+    disagreements,
+  };
+};
+
+/** True when nothing disagrees. */
+export const agrees = (d: Disagreements): boolean =>
+  d.slotsNotInSave.length === 0 &&
+  d.slotsOnlyInSave.length === 0 &&
+  d.ownedCount === null &&
+  d.tiers.length === 0;
+
+const cell = (at: number): string =>
+  `r${Math.floor(at / COLUMNS)}c${at % COLUMNS}`;
+
+const tierText = (s: Sushi): string =>
+  s === null ? "empty" : s === "unreadable" ? "?" : `T${s}`;
+
+/** One log line naming every disagreement. */
+export const describeDisagreements = (d: Disagreements): string => {
+  const parts: string[] = [];
+  if (d.slotsNotInSave.length > 0) {
+    parts.push(
+      `Slots the Save has locked: ${d.slotsNotInSave.map(cell).join(" ")}`
+    );
+  }
+  if (d.slotsOnlyInSave.length > 0) {
+    parts.push(
+      `locked positions the Save owns: ${d.slotsOnlyInSave.map(cell).join(" ")}`
+    );
+  }
+  if (d.ownedCount !== null) {
+    parts.push(
+      `owned ${d.ownedCount.screen} on screen, ${d.ownedCount.save} by upgrades`
+    );
+  }
+  if (d.tiers.length > 0) {
+    parts.push(
+      `Tiers ${d.tiers
+        .map(
+          (t) => `${cell(t.position)} ${tierText(t.screen)}/${tierText(t.save)}`
+        )
+        .join(" ")} (screen/Save)`
+    );
+  }
+  return parts.join("; ");
+};
+
+/** An Unreadable Slot as the Run summary lists it, with its saved Frame. */
+export type UnreadableEntry = UnreadableSlot & { frame?: string };
+
+export type BoardReaderOptions = {
+  game: Game;
+  save: RunSave;
+  log: (level: "info" | "warn", message: string) => void;
+  /** Where Frames with Unreadable Slots are kept (the Run's folder); none kept without it. */
+  frameDir?: string;
+  now?: () => number;
+};
+
+export type ReadBoardOptions = {
+  /** Wait for a watched position to change from the previous reading. */
+  until?: { previous: SlotsRead; watch: number[]; timeoutMs: number };
+};
+
+export type BoardRead = BoardReading & {
+  read: SlotsRead;
+  /** The Frame kept for this read's Unreadable Slots. */
+  frame?: string;
+};
+
+/**
+ * A Run's Board reader: reads the Board, labels Unreadable Slots from the
+ * Save, keeps their Frame, logs Save disagreements once per change, and
+ * collects the Unreadable Slots for the Run summary.
+ */
+export const createBoardReader = (options: BoardReaderOptions) => {
+  const now = options.now ?? Date.now;
+  const lastAction = new Map<number, number>();
+  const summary = new Map<number, UnreadableEntry>();
+  let lastDisagreement = "";
+  let frames = 0;
+
+  const read = async (
+    readOptions: ReadBoardOptions = {}
+  ): Promise<BoardRead> => {
+    const request = boardRequest();
+    const until = readOptions.until;
+    let result = await options.game.readSlots(
+      until === undefined
+        ? request
+        : {
+            ...request,
+            until: {
+              previous: until.previous.slots,
+              watch: until.watch,
+              timeoutMs: until.timeoutMs,
+            },
+          }
+    );
+    const save = sushiSaveOf(options.save.latest());
+    let reading = boardFromRead(result, save, (at) => lastAction.get(at));
+
+    let frame: string | undefined;
+    if (reading.unreadable.length > 0 && !reading.tierVisionOff) {
+      if (options.frameDir !== undefined) {
+        // Read again keeping the Frame, so the fixture holds what was read.
+        frame = join(
+          options.frameDir,
+          `unreadable-${String(frames++).padStart(3, "0")}.png`
+        );
+        result = await options.game.readSlots(request, { saveFrameTo: frame });
+        reading = boardFromRead(result, save, (at) => lastAction.get(at));
+      }
+      for (const slot of reading.unreadable) {
+        summary.set(slot.position, { ...slot, ...(frame ? { frame } : {}) });
+      }
+      options.log(
+        "warn",
+        `sushi board: Unreadable Slots ${reading.unreadable
+          .map(
+            (u) =>
+              `${cell(u.position)} (Save ${u.saveTier === undefined ? "none" : tierText(u.saveTier)}${u.labelled ? ", labelled" : ", not touched"})`
+          )
+          .join(" ")}${frame ? ` - frame ${frame}` : ""}`
+      );
+    }
+
+    if (reading.disagreements !== null) {
+      const line = agrees(reading.disagreements)
+        ? ""
+        : describeDisagreements(reading.disagreements);
+      if (line !== lastDisagreement) {
+        lastDisagreement = line;
+        if (line !== "") {
+          options.log(
+            "warn",
+            `sushi board: screen and Save disagree - ${line}`
+          );
+        }
+      }
+    }
+
+    return { ...reading, read: result, ...(frame ? { frame } : {}) };
+  };
+
+  return {
+    read,
+    /** Notes that the Script just acted on these positions (a drag, a Cook). */
+    acted: (positions: readonly number[]): void => {
+      const at = now();
+      for (const p of positions) {
+        lastAction.set(p, at);
+      }
+    },
+    /** Every Unreadable Slot this Run met, for its summary. */
+    unreadableSlots: (): UnreadableEntry[] => [...summary.values()],
+  };
+};
+
+export type BoardReader = ReturnType<typeof createBoardReader>;

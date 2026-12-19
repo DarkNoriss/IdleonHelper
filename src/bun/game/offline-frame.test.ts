@@ -8,12 +8,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
-import type { Subprocess } from "bun";
-
-const BACKEND = join(
-  import.meta.dir,
-  "../../../resources/backend/IdleonHelperBackend.exe"
-);
+import { hasBackend, startTestBackend, type TestBackend } from "./test-backend";
 
 type Rgb = [number, number, number];
 
@@ -80,200 +75,160 @@ const RED = {
   upper: { h: 10, s: 255, v: 255 },
 } as const;
 
-type Reply = {
-  id: string;
-  ok: boolean;
-  result?: unknown;
-  error?: { code: string; message: string };
-};
+describe.skipIf(!hasBackend())("offline matching on a saved Frame", () => {
+  let dir: string;
+  let frame: string;
+  let backend: TestBackend;
 
-describe.skipIf(!existsSync(BACKEND))(
-  "offline matching on a saved Frame",
-  () => {
-    let dir: string;
-    let frame: string;
-    let backend: Subprocess<"pipe", "pipe", "ignore">;
-    const waiting = new Map<string, (reply: Reply) => void>();
-    let ids = 0;
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), "offline-frame-"));
+    frame = join(dir, "frame.png");
+    writeFileSync(frame, fixtureFrame());
+    backend = startTestBackend();
+  });
 
-    beforeAll(() => {
-      dir = mkdtempSync(join(tmpdir(), "offline-frame-"));
-      frame = join(dir, "frame.png");
-      writeFileSync(frame, fixtureFrame());
-      backend = Bun.spawn([BACKEND], {
-        stdin: "pipe",
-        stdout: "pipe",
-        stderr: "ignore",
-        windowsHide: true,
-      });
-      void (async () => {
-        const decoder = new TextDecoder();
-        let buffer = "";
-        for await (const bytes of backend.stdout) {
-          buffer += decoder.decode(bytes, { stream: true });
-          let newline: number;
-          while ((newline = buffer.indexOf("\n")) !== -1) {
-            const line = buffer.slice(0, newline).trim();
-            buffer = buffer.slice(newline + 1);
-            const message = JSON.parse(line) as Reply;
-            waiting.get(message.id)?.(message);
-          }
-        }
-      })();
-    });
+  afterAll(async () => {
+    await backend.stop();
+    rmSync(dir, { recursive: true, force: true });
+  });
 
-    afterAll(async () => {
-      void backend.stdin.end();
-      await backend.exited;
-      rmSync(dir, { recursive: true, force: true });
-    });
+  const send = (op: string, args: object) => backend.send(op, args);
 
-    const send = (op: string, args: object): Promise<Reply> => {
-      const id = `req-${ids++}`;
-      const reply = new Promise<Reply>((resolve) => waiting.set(id, resolve));
-      void backend.stdin.write(
-        `${JSON.stringify({ id, runId: "offline", op, deadlineMs: 10_000, ...args })}\n`
-      );
-      void backend.stdin.flush();
-      return reply;
+  const centre = {
+    x: PATCH.x + PATCH.width / 2,
+    y: PATCH.y + PATCH.height / 2,
+  };
+
+  test("a template cut from the Frame is found on it again, scoring about 1", async () => {
+    const saveTo = join(dir, "patch.png");
+    const reply = await send("template", { frame, region: PATCH, saveTo });
+    expect(reply.ok).toBe(true);
+    const result = reply.result as {
+      path: string;
+      frame: string;
+      check: { sightings: { point: object; score: number }[]; best: number };
     };
+    expect(result.path).toBe(saveTo);
+    expect(result.frame).toBe(frame);
+    expect(existsSync(saveTo)).toBe(true);
+    expect(result.check.best).toBeGreaterThan(0.99);
+    expect(result.check.sightings[0]!.point).toEqual(centre);
 
-    const centre = {
-      x: PATCH.x + PATCH.width / 2,
-      y: PATCH.y + PATCH.height / 2,
+    const look = await send("look", {
+      frame,
+      debug: false,
+      targets: {
+        patch: {
+          image: saveTo,
+          matcher: { kind: "gray" },
+          region: null,
+          threshold: 0.95,
+        },
+      },
+    });
+    expect(look.ok).toBe(true);
+    const found = look.result as {
+      sightings: Record<string, { point: object; score: number }[]>;
+      best: Record<string, number>;
     };
+    expect(found.sightings.patch!.map((s) => s.point)).toEqual([centre]);
+    expect(found.best.patch).toBeGreaterThan(0.99);
+  });
 
-    test("a template cut from the Frame is found on it again, scoring about 1", async () => {
-      const saveTo = join(dir, "patch.png");
-      const reply = await send("template", { frame, region: PATCH, saveTo });
-      expect(reply.ok).toBe(true);
-      const result = reply.result as {
-        path: string;
-        frame: string;
-        check: { sightings: { point: object; score: number }[]; best: number };
-      };
-      expect(result.path).toBe(saveTo);
-      expect(result.frame).toBe(frame);
-      expect(existsSync(saveTo)).toBe(true);
-      expect(result.check.best).toBeGreaterThan(0.99);
-      expect(result.check.sightings[0]!.point).toEqual(centre);
-
-      const look = await send("look", {
-        frame,
-        debug: false,
-        targets: {
-          patch: {
-            image: saveTo,
-            matcher: { kind: "gray" },
-            region: null,
-            threshold: 0.95,
-          },
+  test("a look whose region misses the patch answers no Sighting, with its best score", async () => {
+    const saveTo = join(dir, "miss.png");
+    await send("template", { frame, region: PATCH, saveTo });
+    const look = await send("look", {
+      frame,
+      debug: false,
+      targets: {
+        target: {
+          image: saveTo,
+          matcher: { kind: "gray" },
+          region: { x: 150, y: 80, width: 40, height: 30 },
+          threshold: 0.9,
         },
-      });
-      expect(look.ok).toBe(true);
-      const found = look.result as {
-        sightings: Record<string, { point: object; score: number }[]>;
-        best: Record<string, number>;
-      };
-      expect(found.sightings.patch!.map((s) => s.point)).toEqual([centre]);
-      expect(found.best.patch).toBeGreaterThan(0.99);
+      },
     });
+    const result = look.result as {
+      sightings: Record<string, unknown[]>;
+      best: Record<string, number>;
+    };
+    expect(result.sightings.target).toEqual([]);
+    expect(result.best.target).toBeLessThan(0.9);
+  });
 
-    test("a look whose region misses the patch answers no Sighting, with its best score", async () => {
-      const saveTo = join(dir, "miss.png");
-      await send("template", { frame, region: PATCH, saveTo });
-      const look = await send("look", {
-        frame,
-        debug: false,
-        targets: {
-          target: {
-            image: saveTo,
-            matcher: { kind: "gray" },
-            region: { x: 150, y: 80, width: 40, height: 30 },
-            threshold: 0.9,
-          },
-        },
-      });
-      const result = look.result as {
-        sightings: Record<string, unknown[]>;
-        best: Record<string, number>;
-      };
-      expect(result.sightings.target).toEqual([]);
-      expect(result.best.target).toBeLessThan(0.9);
+  test("an hsv template classifies the patch's region of the Frame", async () => {
+    const saveTo = join(dir, "red-patch.png");
+    const cut = await send("template", {
+      frame,
+      region: PATCH,
+      matcher: RED,
+      saveTo,
     });
-
-    test("an hsv template classifies the patch's region of the Frame", async () => {
-      const saveTo = join(dir, "red-patch.png");
-      const cut = await send("template", {
-        frame,
-        region: PATCH,
-        matcher: RED,
-        saveTo,
-      });
-      expect(cut.ok).toBe(true);
-      const reply = await send("classify", {
-        frame,
-        regions: [PATCH, { x: 150, y: 80, width: 24, height: 20 }],
-        templates: [saveTo],
-        matcher: RED,
-        threshold: 0.9,
-        debug: false,
-      });
-      const { results } = reply.result as {
-        results: { image: string | null; score: number }[];
-      };
-      expect(results.map((r) => r.image)).toEqual(["red-patch", null]);
-      expect(results[0]!.score).toBeGreaterThan(0.99);
+    expect(cut.ok).toBe(true);
+    const reply = await send("classify", {
+      frame,
+      regions: [PATCH, { x: 150, y: 80, width: 24, height: 20 }],
+      templates: [saveTo],
+      matcher: RED,
+      threshold: 0.9,
+      debug: false,
     });
+    const { results } = reply.result as {
+      results: { image: string | null; score: number }[];
+    };
+    expect(results.map((r) => r.image)).toEqual(["red-patch", null]);
+    expect(results[0]!.score).toBeGreaterThan(0.99);
+  });
 
-    test("a snapshot of the Frame file is written filtered", async () => {
-      const reply = await send("snapshot", {
-        frame,
-        matcher: { kind: "gray" },
-      });
-      expect(reply.ok).toBe(true);
-      const { path } = reply.result as { path: string };
-      expect(existsSync(path)).toBe(true);
-      rmSync(path);
+  test("a snapshot of the Frame file is written filtered", async () => {
+    const reply = await send("snapshot", {
+      frame,
+      matcher: { kind: "gray" },
     });
+    expect(reply.ok).toBe(true);
+    const { path } = reply.result as { path: string };
+    expect(existsSync(path)).toBe(true);
+    rmSync(path);
+  });
 
-    test("template refuses a path that is not a .png, and an existing file unless told to overwrite", async () => {
-      const notPng = await send("template", {
-        frame,
-        region: PATCH,
-        saveTo: join(dir, "patch.jpg"),
-      });
-      expect(notPng.error?.code).toBe("bad-request");
-
-      const saveTo = join(dir, "twice.png");
-      expect(
-        (await send("template", { frame, region: PATCH, saveTo })).ok
-      ).toBe(true);
-      const again = await send("template", { frame, region: PATCH, saveTo });
-      expect(again.error?.code).toBe("bad-request");
-      expect(again.error?.message).toContain("overwrite");
-      const overwrite = await send("template", {
-        frame,
-        region: PATCH,
-        saveTo,
-        overwrite: true,
-      });
-      expect(overwrite.ok).toBe(true);
+  test("template refuses a path that is not a .png, and an existing file unless told to overwrite", async () => {
+    const notPng = await send("template", {
+      frame,
+      region: PATCH,
+      saveTo: join(dir, "patch.jpg"),
     });
+    expect(notPng.error?.code).toBe("bad-request");
 
-    test("a missing Frame file is not-found-file, a region outside the Frame bad-request", async () => {
-      const missing = await send("look", {
-        frame: join(dir, "nope.png"),
-        debug: false,
-        targets: {},
-      });
-      expect(missing.error?.code).toBe("not-found-file");
-      const outside = await send("template", {
-        frame,
-        region: { x: 190, y: 0, width: 20, height: 20 },
-        saveTo: join(dir, "outside.png"),
-      });
-      expect(outside.error?.code).toBe("bad-request");
+    const saveTo = join(dir, "twice.png");
+    expect((await send("template", { frame, region: PATCH, saveTo })).ok).toBe(
+      true
+    );
+    const again = await send("template", { frame, region: PATCH, saveTo });
+    expect(again.error?.code).toBe("bad-request");
+    expect(again.error?.message).toContain("overwrite");
+    const overwrite = await send("template", {
+      frame,
+      region: PATCH,
+      saveTo,
+      overwrite: true,
     });
-  }
-);
+    expect(overwrite.ok).toBe(true);
+  });
+
+  test("a missing Frame file is not-found-file, a region outside the Frame bad-request", async () => {
+    const missing = await send("look", {
+      frame: join(dir, "nope.png"),
+      debug: false,
+      targets: {},
+    });
+    expect(missing.error?.code).toBe("not-found-file");
+    const outside = await send("template", {
+      frame,
+      region: { x: 190, y: 0, width: 20, height: 20 },
+      saveTo: join(dir, "outside.png"),
+    });
+    expect(outside.error?.code).toBe("bad-request");
+  });
+});
