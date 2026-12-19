@@ -236,13 +236,17 @@ describe("live Game: errors", () => {
     token.cancel();
     backend.connection.adapter.cancel("run-1");
 
-    void cleanup.click({ x: 1, y: 1 });
+    const click = cleanup.click({ x: 1, y: 1 });
     await backend.flush();
 
     expect(backend.sent.at(-1)).toMatchObject({
       op: "click",
       runId: "run-1:cleanup",
     });
+    // Answer it: an unanswered click's deadline timer would reject ~12 s
+    // later, inside whichever test file is running then.
+    backend.push({ id: backend.sent.at(-1)!.id, ok: true, result: null });
+    await click;
   });
 });
 
