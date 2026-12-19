@@ -182,14 +182,15 @@ const progressOf = (o: { lifts: readonly { from: number }[] }) =>
   o.lifts.reduce((sum, l) => sum + 2 ** (l.from - 1), 0);
 
 describe("plan: the best Burst an exhaustive search finds", () => {
+  // The exhaustive search grows as (Slots^2)^depth: depth 4 only on 5 Slots.
   const boards = [
-    ["11 11 10 10 9"],
-    ["14 14 13 13 12 12 11"],
-    ["9 10 9 8 . 8 7"],
+    { rows: ["11 11 10 10 9"], depths: [2, 3, 4] },
+    { rows: ["14 14 13 13 12 12 11"], depths: [2, 3] },
+    { rows: ["9 10 9 8 . 8 7"], depths: [2, 3] },
   ];
 
-  for (const rows of boards) {
-    for (const depth of [2, 3, 4]) {
+  for (const { rows, depths } of boards) {
+    for (const depth of depths) {
       it(`${rows.join(" / ")} at depth ${depth}`, () => {
         const board = parseBoard(rows);
         const context = defaultContext(25);
