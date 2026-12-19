@@ -10,6 +10,7 @@ import { createFakeGame } from "../../_shared/testing/fake-game";
 import {
   boardFromRead,
   createBoardReader,
+  DROP_ANIMATION_MS,
   type SushiSave,
   slotState,
 } from "./board-reader";
@@ -239,6 +240,74 @@ describe("the Run's Board reader", () => {
     expect(result.frame).toBeUndefined();
     expect(logs).toEqual([]);
     expect(reader.unreadableSlots()).toEqual([]);
+  });
+
+  // #259: the game animates the Slots of a drag for a few hundred ms after
+  // it (see board-frames.test.ts); a read then misses their Tier labels.
+  test("a Slot the Script just acted on that reads Unreadable is waited for until its label shows: no log, no Frame, no summary entry (#259)", async () => {
+    let reads = 0;
+    const fake = createFakeGame(undefined, () =>
+      reads++ === 0
+        ? board([unreadable(7), tier(3)])
+        : board([tier(12), tier(3)])
+    );
+    const logs: string[] = [];
+    let now = 2_000;
+    const reader = createBoardReader({
+      game: fake.game,
+      save: runSave(snapshot(save([12, 3]))),
+      log: (level, message) => logs.push(`${level}: ${message}`),
+      frameDir: "C:/runs/run-1",
+      now: () => now,
+    });
+
+    reader.acted([0, 1]);
+    now = 2_100;
+    const result = await reader.read();
+
+    const sent = fake.calls.filter((c) => c.op === "readSlots");
+    expect(sent).toHaveLength(2);
+    expect(sent[1]!.op === "readSlots" && sent[1]!.request.until).toEqual({
+      previous: board([unreadable(7), tier(3)]).slots,
+      watch: [0],
+      timeoutMs: DROP_ANIMATION_MS - 100,
+    });
+    expect(result.board.positions[0]).toMatchObject({ sushi: 12 });
+    expect(result.frame).toBeUndefined();
+    expect(logs).toEqual([]);
+    expect(reader.unreadableSlots()).toEqual([]);
+  });
+
+  test("a Slot acted on that stays Unreadable past the drop animation is logged and kept as before", async () => {
+    const fake = createFakeGame(undefined, (request) => ({
+      ...board([unreadable(7), tier(3)]),
+      timedOut: request.until !== undefined,
+    }));
+    const logs: string[] = [];
+    let now = 2_000;
+    const reader = createBoardReader({
+      game: fake.game,
+      save: runSave(snapshot(save([12, 3]))),
+      log: (level, message) => logs.push(`${level}: ${message}`),
+      frameDir: "C:/runs/run-1",
+      now: () => now,
+    });
+
+    reader.acted([0]);
+    const result = await reader.read();
+
+    expect(fake.calls.filter((c) => c.op === "readSlots")).toHaveLength(3);
+    expect(result.board.positions[0]).toMatchObject({ sushi: "unreadable" });
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toMatch(/^warn: sushi board: Unreadable Slots r0c0/);
+
+    // Long after the action: no wait at all.
+    now = 2_000 + DROP_ANIMATION_MS;
+    const later = fake.calls.length;
+    await reader.read();
+    expect(
+      fake.calls.slice(later).filter((c) => c.op === "readSlots")
+    ).toHaveLength(1);
   });
 
   test("a Save disagreement is logged once until it changes, and an action makes the Save stale there", async () => {

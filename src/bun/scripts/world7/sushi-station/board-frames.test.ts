@@ -10,7 +10,7 @@
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { parseBoard } from "@/shared/sushi/board";
+import { parseBoard, position as at } from "@/shared/sushi/board";
 import type { RawJson } from "../../../../types/raw-json";
 import type { ReadSlotsRequest, SlotsRead } from "../../../game/game";
 import { resolveImagePath } from "../../../game/image-path";
@@ -97,6 +97,35 @@ describe.skipIf(!hasBackend())("readSlots on research Frames", () => {
       ]).positions
     );
     expect(reading.tierVisionOff).toBe(false);
+  });
+
+  // #259: the Slots of the last drag read as Unreadable for a few hundred ms
+  // after it. Live park Frames (#244), panel crops: the swap r2c3 -> r0c1
+  // draws both its sushi scaled up, the label ~3 px up and left of its
+  // anchor (`board-drop-swap-animating.png`, 120 ms after the drag), and
+  // reads as a Tier 80 ms later (`board-drop-swap-settled.png`). A click
+  // elsewhere right after a drag dims the last drag's two sushi below the
+  // label's fill V for a moment (`board-drop-dimmed.png`, r2c3 and r0c12).
+  // The hover is not it: the posted mouse stays on the drop target, which
+  // reads once the animation ends.
+  test("a drop animation hides the Tier labels of the drag's Slots; they read once it ends (#259)", async () => {
+    const sushiAt = (
+      reading: Awaited<ReturnType<typeof boardOf>>,
+      position: number
+    ) => {
+      const p = reading.board.positions[position];
+      return p?.kind === "slot" ? p.sushi : p?.kind;
+    };
+    const animating = await boardOf("board-drop-swap-animating.png");
+    expect(animating.unreadable.map((u) => u.position)).toEqual([at(2, 3)]);
+    const settled = await boardOf("board-drop-swap-settled.png");
+    expect(settled.unreadable).toEqual([]);
+    expect(sushiAt(settled, at(2, 3))).toBe(36);
+    const dimmed = await boardOf("board-drop-dimmed.png");
+    expect(dimmed.unreadable.map((u) => u.position)).toEqual([
+      at(0, 12),
+      at(2, 3),
+    ]);
   });
 
   test("the Sample Save, taken with the same board, agrees and gives the Plates", async () => {

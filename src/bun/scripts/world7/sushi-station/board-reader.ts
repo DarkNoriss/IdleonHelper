@@ -359,6 +359,17 @@ export const describeDisagreements = (d: Disagreements): string => {
   return parts.join("; ");
 };
 
+/**
+ * How long after the Script acts on a Slot the game may still be animating
+ * it (#259): a drop draws the drag's sushi scaled up, its Tier label ~3 px
+ * off its anchor, and a click right after dims them below the label's fill
+ * V. Measured on live park Frames: the label reads again 150-300 ms after
+ * the drag.
+ */
+export const DROP_ANIMATION_MS = 600;
+/** Waits for animating Slots in one read at most; a guard. */
+const DROP_WAITS = 4;
+
 /** An Unreadable Slot as the Run summary lists it, with its saved Frame. */
 export type UnreadableEntry = UnreadableSlot & { frame?: string };
 
@@ -463,6 +474,35 @@ export const createBoardReader = (options: BoardReaderOptions) => {
         actedAt: acted.length === 0 ? undefined : Math.max(...acted),
         retry: () => options.game.readSlots(waitRequest),
       });
+    }
+    // A Slot the Script just acted on that shows a sushi but no label is the
+    // game's drop animation (#259), not an Unreadable Slot: wait for its
+    // label, up to the end of the animation. Past it, it is Unreadable.
+    for (let wait = 0; wait < DROP_WAITS; wait++) {
+      const t = now();
+      const animating = result.slots.flatMap((slot, at) => {
+        const acted = lastAction.get(at);
+        return acted !== undefined &&
+          t - acted < DROP_ANIMATION_MS &&
+          slotState(slot).kind === "unreadable"
+          ? [{ at, left: acted + DROP_ANIMATION_MS - t }]
+          : [];
+      });
+      if (animating.length === 0) {
+        break;
+      }
+      const settled = await options.game.readSlots({
+        ...request,
+        until: {
+          previous: result.slots,
+          watch: animating.map((a) => a.at),
+          timeoutMs: Math.max(...animating.map((a) => a.left)),
+        },
+      });
+      result = settled;
+      if (settled.timedOut) {
+        break;
+      }
     }
     const save = withMoves(sushiSaveOf(options.save.latest()));
     let reading = boardFromRead(result, save, (at) => lastAction.get(at));
