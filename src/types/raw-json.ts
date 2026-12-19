@@ -2,11 +2,18 @@
 // document, and the companion document. This is the single source of truth
 // for raw save data across the renderer + parsers.
 //
+// What each key holds lives in the Game-data docs (`docs/game-data/`, key
+// index in its README). A key that has a doc keeps a one-line JSDoc, its
+// `Used by:` line and `@see docs/game-data/<feature>.md`; its index map is in
+// the doc only, not restated here. Keys of features without a doc keep their
+// index notes below until a doc maps them.
+//
 // Adding a new save key for a new feature?
 //   1. Add the field to `IdleonRawData` (or `CompanionRawData` if it lives in
 //      the companion doc).
-//   2. Write JSDoc that says: what the data is, the indices/keys we read, and
-//      a `Used by:` line listing the parsers/scripts that consume it.
+//   2. Write JSDoc that says what the data is and a `Used by:` line listing
+//      the parsers/scripts that consume it. Map its indices in the feature's
+//      Game-data doc and its key-index row (see CLAUDE.md, "Game data").
 //   3. The catch-all `[key: string]: unknown` index signature lets you access
 //      any not-yet-typed key — but typed fields give autocomplete and catch
 //      typos at compile time, so prefer adding the field properly.
@@ -162,28 +169,19 @@ export type IdleonRawData = {
    *  compass for cost-discount inputs (3MC redux flag, etc.). */
   Spelunk?: string;
   // ── Sushi station / world-7 ─────────────────────────────────────────────
-  /** Sushi-station state — JSON-encoded array.
+  /** Sushi Station state, a JSON-encoded array of 8 arrays (Board, Plates,
+   *  upgrade levels, Fires, fuel/bucks/Shakers, discovery, Knowledge).
    *
-   * Index map (after `tryToParse`):
-   * - `[0]` slot tiers per board slot (length up to 120).
-   * - `[1]` hot-plate flags per slot (1 = hot plate active).
-   * - `[2]` upgrade levels — index by `SUSHI_UPG` order
-   *   (`src/parsers/sushi-station-formulas.ts`).
-   * - `[3]` fireplace types per column (length 15; 0=red, 1=blue, etc.).
-   * - `[4]` misc state — `[0]`=fuel, `[1]`=overtuned SPA, `[2]`=sparks,
-   *   `[3]`=bucks, `[5..7]`=shaker uses.
-   * - `[5]` unique-sushi-discovered tracking (highest tier seen per sushi).
-   * - `[6]` knowledge XP per sushi.
-   * - `[7]` knowledge levels per sushi.
-   *
-   * Used by: sushi-station optimizer + sushi.merge / HOTEW scripts. */
+   * Used by: `parseSushiStation`, `src/parsers/alchemy.ts` (unique sushi),
+   * `boardFromSave` (`src/shared/sushi/board.ts`).
+   * @see docs/game-data/sushi-station.md */
   Sushi?: string;
 
   // ── Per-character ───────────────────────────────────────────────────────
-  /** Per-character Lv0 array — character N has key `Lv0_N` (N = 0..9).
-   *  Index `[20]` holds the character's research level. We read across all 10
-   *  slots and take the max as the account-wide research level for sushi
-   *  optimizer gating + HOTEW lock. */
+  /** Per-character skill levels, key `Lv0_<char>`; `[20]` is Research.
+   *
+   * Used by: `parseSushiStation` (Research level gating the shop).
+   * @see docs/game-data/sushi-station.md */
   [lv0Key: `Lv0_${number}`]: number[] | undefined;
 
   // Forward-compat catch-all: any not-yet-typed game key returns `unknown`.

@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import type { HsvMatcher, Point, Target } from "../../../game/game";
+import { bindSave, noSave } from "../../../save/run-save";
 import { createCancellationToken } from "../../../utils/cancellation-token";
 import { createFakeGame } from "../../_shared/testing/fake-game";
+import { noExit } from "../../define-script";
 import alchemyUpgrade from "./alchemy-upgrade";
 
 const PATH = "ui/map/world-2/alchemy";
@@ -47,8 +49,10 @@ const run = (
   }
 ) =>
   alchemyUpgrade.run({
+    onExit: noExit,
     token: createCancellationToken(),
     game,
+    save: bindSave(noSave, createCancellationToken()),
     args: [{ power: [], quicc: [], highIq: [], kazam: [], ...selections }, 60],
   });
 
@@ -112,8 +116,10 @@ describe("alchemy upgrade", () => {
 
     await expect(
       alchemyUpgrade.run({
+        onExit: noExit,
         token,
         game: fake.game,
+        save: bindSave(noSave, token),
         args: [
           { power: [], quicc: [], highIq: ["bubbles/missing"], kazam: [] },
           60,

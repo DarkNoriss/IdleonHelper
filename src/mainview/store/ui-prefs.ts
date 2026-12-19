@@ -1,14 +1,11 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import type { OptimizerGroupMode } from "@/parsers/optimizer-core";
 import type { Selections } from "@/types/alchemy";
 import type { CompassCategory, CompassRphRates } from "@/types/compass";
 import type { SolverFocus } from "@/types/construction";
 import type { GrimoireCategory, GrimoireRphRates } from "@/types/grimoire";
-import type {
-  OptimizerCategory,
-  OptimizerGroupMode,
-  OptimizerMaxSteps,
-} from "@/types/sushi-station";
+import type { SushiSettings } from "@/types/scripts";
 import type { TesseractCategory, TesseractRphRates } from "@/types/tesseract";
 
 type CandyPrefs = { duration: string };
@@ -25,17 +22,17 @@ type TrappingPrefs = {
   collect: TrappingCollectPrefs;
 };
 type FarmingPrefs = { overgrowth: string };
-type SushiPrefs = { shouldCook: boolean };
-type SushiHeatOfTheEastWindPrefs = {
-  shouldCook: boolean;
-  mergeAboveHotew: boolean;
-};
-type SushiOptimizerPrefs = {
-  category: OptimizerCategory;
-  maxSteps: OptimizerMaxSteps;
-  customMaxSteps: number;
-  onlyAffordable: boolean;
-  groupMode: OptimizerGroupMode;
+/** Auto's settings, owned by the Sushi Station Advisor (#240). */
+type SushiAutoPrefs = Required<SushiSettings>;
+
+/** Auto's settings as a new player gets them: every switch on, Priority Auto, no reserve. */
+export const SUSHI_AUTO_DEFAULTS: SushiAutoPrefs = {
+  letScriptPickCookTier: true,
+  priority: "auto",
+  letAutoBuyUpgrades: true,
+  reserveHours: 0,
+  letAutoSetFires: true,
+  letAutoUseShakers: true,
 };
 type CompassOptimizerPrefs = {
   category: CompassCategory;
@@ -81,9 +78,7 @@ type UiPrefsState = {
   construction: ConstructionPrefs;
   trapping: TrappingPrefs;
   farming: FarmingPrefs;
-  sushi: SushiPrefs;
-  sushiHeatOfTheEastWind: SushiHeatOfTheEastWindPrefs;
-  sushiOptimizer: SushiOptimizerPrefs;
+  sushiAuto: SushiAutoPrefs;
   sushiUpgraderRun: UpgraderRunState;
   compassOptimizer: CompassOptimizerPrefs;
   compassUpgraderRun: UpgraderRunState;
@@ -103,11 +98,7 @@ type UiPrefsState = {
   setTrappingPlace: (patch: Partial<TrappingPlacePrefs>) => void;
   setTrappingCollect: (patch: Partial<TrappingCollectPrefs>) => void;
   setFarming: (patch: Partial<FarmingPrefs>) => void;
-  setSushi: (patch: Partial<SushiPrefs>) => void;
-  setSushiHeatOfTheEastWind: (
-    patch: Partial<SushiHeatOfTheEastWindPrefs>
-  ) => void;
-  setSushiOptimizer: (patch: Partial<SushiOptimizerPrefs>) => void;
+  setSushiAuto: (patch: Partial<SushiAutoPrefs>) => void;
   setSushiUpgraderRun: (patch: Partial<UpgraderRunState>) => void;
   setCompassOptimizer: (patch: Partial<CompassOptimizerPrefs>) => void;
   setCompassUpgraderRun: (patch: Partial<UpgraderRunState>) => void;
@@ -143,15 +134,7 @@ export const useUiPrefsStore = create<UiPrefsState>()(
         collect: { trap: "", timer: "" },
       },
       farming: { overgrowth: "0" },
-      sushi: { shouldCook: true },
-      sushiHeatOfTheEastWind: { shouldCook: false, mergeAboveHotew: false },
-      sushiOptimizer: {
-        category: "all",
-        maxSteps: 25,
-        customMaxSteps: 25,
-        onlyAffordable: false,
-        groupMode: "none",
-      },
+      sushiAuto: SUSHI_AUTO_DEFAULTS,
       sushiUpgraderRun: { lastRunAt: null },
       compassOptimizer: {
         category: "all",
@@ -213,14 +196,9 @@ export const useUiPrefsStore = create<UiPrefsState>()(
         })),
       setFarming: (patch) =>
         set((s) => ({ farming: { ...s.farming, ...patch } })),
-      setSushi: (patch) => set((s) => ({ sushi: { ...s.sushi, ...patch } })),
-      setSushiHeatOfTheEastWind: (patch) =>
+      setSushiAuto: (patch) =>
         set((s) => ({
-          sushiHeatOfTheEastWind: { ...s.sushiHeatOfTheEastWind, ...patch },
-        })),
-      setSushiOptimizer: (patch) =>
-        set((s) => ({
-          sushiOptimizer: { ...s.sushiOptimizer, ...patch },
+          sushiAuto: { ...SUSHI_AUTO_DEFAULTS, ...s.sushiAuto, ...patch },
         })),
       setSushiUpgraderRun: (patch) =>
         set((s) => ({

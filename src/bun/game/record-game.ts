@@ -7,12 +7,17 @@
 
 import { existsSync } from "node:fs";
 import { copyFile, mkdir, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import type { RunSave } from "../save/run-save";
+import type { SaveSnapshot } from "../save/save-holder";
 import type { Game, Sighting, Target, Targets } from "./game";
-import { isTarget } from "./game";
+import { isTarget, perTarget } from "./game";
 import {
   type RecordedInput,
   type RecordedLook,
+  type RecordedSave,
+  type RecordedSaveAnswer,
+  type RecordedSaveRead,
   RECORDING_MANIFEST,
   RECORDING_VERSION,
   type Recording,
@@ -23,6 +28,8 @@ import {
 export type Recorder = {
   /** The Game to hand the Script: the wrapped Game, recording every call. */
   game: Game;
+  /** The Save to hand the Script, recording every read; when one was given. */
+  save?: RunSave;
   /** The Recording folder, absolute. */
   folder: string;
   /** The Recording so far. */
@@ -32,17 +39,30 @@ export type Recorder = {
 };
 
 const FRAMES = "frames";
+const SAVES = "saves";
 
 /** A copy that later changes to the caller's object cannot reach. */
 const copy = <T>(value: T): T => structuredClone(value);
 
 /**
  * Wraps `inner` so each call it answers is written to a Recording in
- * `folder` (created if missing). A call that throws is not recorded.
+ * `folder` (created if missing). A call that throws is not recorded. With
+ * `innerSave`, each Save read is recorded too, each distinct Save once as
+ * `saves/<n>.json`. With `resolveTarget`, each look also keeps the Targets
+ * as the Game searched for them (`searched`), so an agent can repeat the
+ * search on the look's Frame.
  */
-export const recordGame = (inner: Game, folder: string): Recorder => {
+export const recordGame = (
+  inner: Game,
+  folder: string,
+  innerSave?: RunSave,
+  resolveTarget?: (target: Target) => Target
+): Recorder => {
   const root = resolve(folder);
   const steps: RecordingStep[] = [{ looks: [] }];
+  const saves: RecordedSave[] = [];
+  /** The file each Save was written to, by the snapshot it came as. */
+  const saveFiles = new Map<SaveSnapshot, string>();
   let frames = 0;
   let writes: Promise<void> = Promise.resolve();
   let writeError: unknown = null;
@@ -53,6 +73,7 @@ export const recordGame = (inner: Game, folder: string): Recorder => {
     steps: steps.filter(
       (step) => step.looks.length > 0 || step.input !== undefined
     ),
+    ...(saves.length === 0 ? {} : { saves: copy(saves) }),
   });
 
   const write = async (): Promise<void> => {
@@ -78,16 +99,22 @@ export const recordGame = (inner: Game, folder: string): Recorder => {
 
   /**
    * Runs a look with a Frame path, then records it on the step that was
-   * showing when it started. The Frame is kept only if the Game wrote it.
+   * showing when it started. The Frame is kept only if the Game wrote it,
+   * and copied to `keepAt` too when the caller asked for it there.
    */
   const looked = async <R>(
     call: (saveFrameTo: string) => Promise<R>,
-    record: (result: R) => RecordedLook
+    record: (result: R) => RecordedLook,
+    keepAt?: string
   ): Promise<R> => {
     const step = steps[steps.length - 1]!;
     const frame = nextFrame();
     const result = await call(frame.absolute);
     const written = existsSync(frame.absolute) ? frame.relative : undefined;
+    if (written !== undefined && keepAt !== undefined) {
+      await mkdir(dirname(keepAt), { recursive: true });
+      await copyFile(frame.absolute, keepAt);
+    }
     step.frame ??= written;
     step.looks.push({
       ...record(result),
@@ -96,6 +123,59 @@ export const recordGame = (inner: Game, folder: string): Recorder => {
     save();
     return result;
   };
+
+  /** What a look searched for, in the Target's form; nothing without a resolver. */
+  const searched = (
+    target: Target | Targets
+  ): { searched?: Target | Targets } =>
+    resolveTarget === undefined
+      ? {}
+      : {
+          searched: copy(
+            perTarget(target, (t) => resolveTarget(t)) as Target | Targets
+          ),
+        };
+
+  /** Records one Save read, writing the Save's file the first time. */
+  const readSave = (
+    read: RecordedSaveRead,
+    snapshot: SaveSnapshot | null
+  ): SaveSnapshot | null => {
+    let answer: RecordedSaveAnswer | null = null;
+    if (snapshot !== null) {
+      let file = saveFiles.get(snapshot);
+      if (file === undefined) {
+        file = `${SAVES}/${String(saveFiles.size).padStart(3, "0")}.json`;
+        saveFiles.set(snapshot, file);
+        const absolute = join(root, file);
+        const json = JSON.stringify(snapshot.save);
+        const writeSave = async (): Promise<void> => {
+          await mkdir(join(root, SAVES), { recursive: true });
+          await writeFile(absolute, json);
+        };
+        writes = writes.then(writeSave).catch((error: unknown) => {
+          writeError = error;
+        });
+      }
+      const { lastUpdated, receivedAt, fromCache } = snapshot;
+      answer = { file, lastUpdated, receivedAt, fromCache };
+    }
+    saves.push({ ...read, answer });
+    save();
+    return snapshot;
+  };
+
+  const recordedSave: RunSave | undefined =
+    innerSave === undefined
+      ? undefined
+      : {
+          latest: () => readSave({ op: "latest" }, innerSave.latest()),
+          waitForNewer: async (after, options) =>
+            readSave(
+              { op: "waitForNewer", after, timeoutMs: options.timeoutMs },
+              await innerSave.waitForNewer(after, options)
+            ),
+        };
 
   /** Records an input once the Game sent it; the next step begins. */
   const sent = async (
@@ -109,7 +189,8 @@ export const recordGame = (inner: Game, folder: string): Recorder => {
   };
 
   const lookAs =
-    (op: "look" | "waitFor") => (target: Target | Targets, options?: object) =>
+    (op: "look" | "waitFor") =>
+    (target: Target | Targets, options?: { saveFrameTo?: string }) =>
       looked(
         (saveFrameTo) =>
           (inner[op] as (t: Target | Targets, o: object) => Promise<unknown>)(
@@ -121,13 +202,16 @@ export const recordGame = (inner: Game, folder: string): Recorder => {
             ? {
                 op,
                 target: copy(target),
+                ...(searched(target) as { searched?: Target }),
                 sightings: copy(sightings as Sighting[]),
               }
             : {
                 op,
                 targets: copy(target),
+                ...(searched(target) as { searched?: Targets }),
                 sightings: copy(sightings as Record<string, Sighting[]>),
-              }
+              },
+        options?.saveFrameTo
       );
 
   const game: Game = {
@@ -141,7 +225,19 @@ export const recordGame = (inner: Game, folder: string): Recorder => {
           op: "classify",
           request: copy(request),
           result: copy(result),
-        })
+        }),
+        options?.saveFrameTo
+      ),
+
+    readSlots: (request, options) =>
+      looked(
+        (saveFrameTo) => inner.readSlots(request, { ...options, saveFrameTo }),
+        (result) => ({
+          op: "readSlots",
+          request: copy(request),
+          result: copy(result),
+        }),
+        options?.saveFrameTo
       ),
 
     // Recorded as the replay adapter reads it: a `waitFor` look, then a
@@ -154,8 +250,10 @@ export const recordGame = (inner: Game, folder: string): Recorder => {
         (seen): RecordedLook => ({
           op: "waitFor",
           target: copy(target),
+          ...(searched(target) as { searched?: Target }),
           sightings: seen === null ? [] : [copy(seen)],
-        })
+        }),
+        options?.saveFrameTo
       );
       if (sighting !== null) {
         step.input = withOptions(
@@ -190,6 +288,14 @@ export const recordGame = (inner: Game, folder: string): Recorder => {
       return snapshot;
     },
 
+    // No Frame: the check takes none.
+    sessionLocked: async () => {
+      const locked = await inner.sessionLocked();
+      steps[steps.length - 1]!.looks.push({ op: "sessionLocked", locked });
+      save();
+      return locked;
+    },
+
     click: (point, options) =>
       sent(withOptions({ op: "click", point }, options), () =>
         inner.click(point, options)
@@ -221,6 +327,7 @@ export const recordGame = (inner: Game, folder: string): Recorder => {
 
   return {
     game,
+    ...(recordedSave === undefined ? {} : { save: recordedSave }),
     folder: root,
     recording,
     saved: async () => {

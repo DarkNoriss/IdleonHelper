@@ -21,8 +21,10 @@ import type {
   KeyOptions,
   Matcher,
   Point,
+  ReadSlotsRequest,
   ScrollOptions,
   Sighting,
+  SlotsRead,
   Target,
   Targets,
 } from "./game";
@@ -38,16 +40,32 @@ export const RECORDING_MANIFEST = "recording.json";
  * `clickWhenSeen` records its wait as a `waitFor` look and its click as a
  * `click` input. A Target is compared as data, so a changed threshold or
  * region no longer matches the Recording.
+ *
+ * `sessionLocked` records the answer of the Game's session check (#243); a
+ * step that recorded none answers unlocked in replay (older Recordings).
+ *
+ * `searched` (live Runs, #230) is the same Target(s) as the backend searched
+ * for them: image as an absolute path, every default filled in. With the
+ * look's `frame` it repeats the search offline: `POST /game/look` with
+ * `{ args: [searched], frame }`. Replay never reads it.
  */
 export type RecordedLook = (
-  | { op: "look" | "waitFor"; target: Target; sightings: Sighting[] }
+  | {
+      op: "look" | "waitFor";
+      target: Target;
+      searched?: Target;
+      sightings: Sighting[];
+    }
   | {
       op: "look" | "waitFor";
       targets: Targets;
+      searched?: Targets;
       sightings: Record<string, Sighting[]>;
     }
   | { op: "classify"; request: ClassifyRequest; result: Classification[] }
+  | { op: "readSlots"; request: ReadSlotsRequest; result: SlotsRead }
   | { op: "snapshot"; matcher?: Matcher; path: string }
+  | { op: "sessionLocked"; locked: boolean }
 ) & {
   /**
    * The Frame this look answered on, a PNG path relative to the manifest's
@@ -87,9 +105,36 @@ export type RecordingStep = {
   input?: RecordedInput;
 };
 
+/**
+ * A Save as a Run got it, without the Save itself: `file` is the JSON file
+ * holding the Save, relative to the manifest's folder.
+ */
+export type RecordedSaveAnswer = {
+  file: string;
+  lastUpdated: number | null;
+  receivedAt: number;
+  fromCache: boolean;
+};
+
+/**
+ * One read of the Save (`ctx.save`, ADR 0007) and its answer, null when there
+ * was no Save or a wait timed out. The Save is not part of the Game seam, so
+ * its reads are kept in their own list, in the order the Run made them.
+ */
+export type RecordedSave = RecordedSaveRead & {
+  answer: RecordedSaveAnswer | null;
+};
+
+/** A Save read as the Run called it. */
+export type RecordedSaveRead =
+  | { op: "latest" }
+  | { op: "waitForNewer"; after: number; timeoutMs: number };
+
 export type Recording = {
   version: typeof RECORDING_VERSION;
   steps: RecordingStep[];
+  /** The Save reads the Run made; absent when it read none. */
+  saves?: RecordedSave[];
 };
 
 /** Drops undefined options so recorded input reads like the call. */
@@ -139,11 +184,21 @@ export const parseRecording = (value: unknown, source: string): Recording => {
       fail(`step ${i} input needs an op`);
     }
   });
+  const { saves } = value;
+  if (
+    saves !== undefined &&
+    !(
+      Array.isArray(saves) &&
+      saves.every((read) => isObject(read) && typeof read.op === "string")
+    )
+  ) {
+    fail("saves needs a list of reads, each with an op");
+  }
   return value as Recording;
 };
 
 /**
- * Reads a Recording folder's manifest. Frame and snapshot paths come back
+ * Reads a Recording folder's manifest. Frame, snapshot and Save paths come back
  * resolved against the folder, so they can be opened directly.
  */
 export const loadRecording = async (folder: string): Promise<Recording> => {
@@ -164,6 +219,11 @@ export const loadRecording = async (folder: string): Promise<Recording> => {
       if (look.op === "snapshot") {
         look.path = resolve(folder, look.path);
       }
+    }
+  }
+  for (const read of recording.saves ?? []) {
+    if (read.answer !== null) {
+      read.answer.file = resolve(folder, read.answer.file);
     }
   }
   return recording;

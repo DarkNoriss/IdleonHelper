@@ -1,0 +1,48 @@
+{
+  "id": "req-1",
+  "runId": "run-1",
+  "op": "readSlots",
+  "deadlineMs": 12000,
+  "positions": [
+    { "x": 49, "y": 85 },
+    { "x": 96, "y": 85 }
+  ],
+  "label": {
+    "glyphs": [
+      { "value": 0, "image": "C:/assets/digits/0.png" },
+      { "value": 1, "image": "C:/assets/digits/1.png" }
+    ],
+    "fillV": 185,
+    "anchor": { "x": 19, "y": 9 },
+    "gap": 2,
+    "last": { "maxDistance": 2, "margin": 0 },
+    "more": { "maxDistance": 6, "margin": 5 },
+    "maxGlyphs": 2
+  },
+  "sample": { "x": -17, "y": -17 },
+  "region": { "width": 31, "height": 31, "brightV": 120 },
+  "until": {
+    "previous": [
+      {
+        "value": 10,
+        "best": 0,
+        "nextBest": 9,
+        "nearest": 0,
+        "hsv": { "h": 108, "s": 233, "v": 104 },
+        "bright": 500
+      },
+      {
+        "value": null,
+        "best": 30,
+        "nextBest": 31,
+        "nearest": 1,
+        "hsv": { "h": 64, "s": 84, "v": 70 },
+        "bright": 0
+      }
+    ],
+    "watch": [0],
+    "timeoutMs": 2000,
+    "intervalMs": 100
+  },
+  "frame": "C:/recordings/run-1/frames/000.png"
+}

@@ -1,0 +1,22 @@
+# Heavy work runs off the view thread and off the Bun main thread
+
+The app has two threads that must always answer: the view's thread, which paints the page and takes the click on Stop, and the Bun main thread, which receives that click over RPC, hears the panic hotkey, cancels a **Run** and forwards log lines. Work that computes for longer than 50 ms in one go (a named budget) does not run on either of them. It runs in a worker: a Web Worker in the view, a Bun `Worker` in the main process, or the backend when it is image work.
+
+A stopped Script is the reason. A **Run** is cancelled by a message that the Bun main thread has to read. While that thread computes, the message waits, the Script keeps the mouse button it holds, and the page shows the last state it was sent. While the view's thread computes, the player cannot press Stop at all. A Script that cannot be stopped at once is a defect, whatever it was doing.
+
+Most of a Script needs no worker. A Script waits on the backend through the **Game** seam, and a wait gives the thread back. The rule is about the pure code between the waits: planners, solvers, optimizers, simulators, parsing a whole **Save**.
+
+## Considered Options
+
+- **One worker per Script.** Rejected. A Script is mostly waits, and a worker per Script would put the Game seam, the Run's cancel and the log stream behind a second message hop for no gain. Only the computing part moves.
+- **Keep heavy work on the thread and cut it into slices that yield.** Allowed only for work that is already under the budget per slice. Rejected as the general rule: the planner's beam search has no natural point to yield at, and a missed yield brings the freeze back without a failing test.
+- **Leave it to each feature.** Rejected. The Sushi Station page ran the planner during render and stayed black for five seconds while a Run was active; Auto ran the same planner on the Bun main thread after every Merge. Neither was noticed until the live game.
+
+## Consequences
+
+- The view never runs a planner, solver or optimizer during render or in an effect. It asks a worker, paints at once with what the **Save** gives it, and shows that the answer is still coming. `plan-off-thread.ts` and `use-next-steps.ts` on the Sushi Station page are the pattern.
+- The Bun main process hands the same kind of work to a Bun `Worker`. `construction-solver-orchestrator.ts` is the pattern. A request to a worker carries the Run's cancel, so a stopped Run does not wait for an answer nobody needs.
+- Code that may run in a worker is pure and takes plain data: no **Game**, no RPC, no file handles. The shared modules under `src/shared` already are.
+- A worker that fails to start falls back to the thread, after the first paint in the view, and logs that it did. The feature still works; it is slow and says so.
+- A test guards each use: the page paints inside a bound while the answer is pending, and the thread is never held longer than the budget while a full **Board** is planned.
+- Stop and panic are checked in the live game for every new Script, with the heaviest input it can meet.

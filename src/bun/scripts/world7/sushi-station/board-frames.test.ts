@@ -1,0 +1,272 @@
+// The backend's readSlots on research Frames (#208, #207 and the Tier Vision
+// check), cropped to the Sushi Station panel so they hold no account values.
+// The panel crops start at Game y = 40, so Slot centres sit at
+// (49 + 47c, 45 + 47r). `tiers-1-63.png` is #208's one-Slot-per-Tier sheet at
+// Frame scale: 48 x 57 px tiles with the Slot centre at (23, 23).
+// `fires-green-blue-pink-orange.png` is a full-window Frame left black but for
+// the Fire row (y 442-481): #209's green Fires, with columns 2-4 pasted from
+// #208's Fire cycle (blue, pink, orange) and column 14 blanked (no Fire).
+// Needs the published backend (`bun run build:backend`); skipped without it.
+
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { join } from "node:path";
+import { parseBoard, position as at } from "@/shared/sushi/board";
+import type { RawJson } from "../../../../types/raw-json";
+import type { ReadSlotsRequest, SlotsRead } from "../../../game/game";
+import { resolveImagePath } from "../../../game/image-path";
+import {
+  hasBackend,
+  startTestBackend,
+  type TestBackend,
+} from "../../../game/test-backend";
+import {
+  boardFromRead,
+  boardRequest,
+  slotPositions,
+  sushiSaveOf,
+} from "./board-reader";
+import { fireRequest, firesOf } from "./fires";
+
+const ASSETS = join(import.meta.dir, "../../../../../resources/assets");
+const FRAMES = join(import.meta.dir, "frames");
+const SAMPLE_SAVE = join(
+  import.meta.dir,
+  "../../../../../docs/game-data/sample-save.json"
+);
+const PANEL_FIRST_SLOT = { x: 49, y: 45 };
+
+/** Rows 3 to 6 are regular Plates up to r6c9; r6c10 on and row 7 are locked. */
+const REGULAR_ROWS = [
+  ". . . . . . . . . . . . . . .",
+  ". . . . . . . . . . . . . . .",
+  ". . . . . . . . . . . . . . .",
+  ". . . . . . . . . . # # # # #",
+];
+
+describe.skipIf(!hasBackend())("readSlots on research Frames", () => {
+  let backend: TestBackend;
+
+  beforeAll(() => {
+    backend = startTestBackend();
+  });
+
+  afterAll(async () => {
+    await backend.stop();
+  });
+
+  /** The request as the live adapter sends it, on a fixture Frame. */
+  const send = (frame: string, request: ReadSlotsRequest) =>
+    backend.send("readSlots", {
+      ...request,
+      label: {
+        ...request.label,
+        glyphs: request.label.glyphs.map((g) => ({
+          ...g,
+          image: resolveImagePath(g.image, ASSETS),
+        })),
+      },
+      ...(request.until
+        ? { until: { intervalMs: 100, ...request.until } }
+        : {}),
+      frame: join(FRAMES, frame),
+    });
+
+  const read = async (
+    frame: string,
+    request: ReadSlotsRequest
+  ): Promise<SlotsRead> => {
+    const reply = await send(frame, request);
+    expect(reply.error).toBeUndefined();
+    return reply.result as SlotsRead;
+  };
+
+  const boardOf = async (frame: string) =>
+    boardFromRead(
+      await read(frame, boardRequest(slotPositions(PANEL_FIRST_SLOT))),
+      null
+    );
+
+  test("Tiers 35-60 on blue, gold and red Plates, an empty red Slot, regular and locked positions", async () => {
+    const reading = await boardOf("board-tiers-35-60.png");
+    expect(reading.board.positions).toEqual(
+      parseBoard([
+        "60 57 60 56 60 55 60 53 60 52 60 51 60 50 60",
+        "49 60 48 60 47 60 46 60 45 60 44 60 43 42 41",
+        "40 39 38 37 36 36 36 35 35 . . . . . .",
+        ...REGULAR_ROWS,
+      ]).positions
+    );
+    expect(reading.tierVisionOff).toBe(false);
+  });
+
+  // #259: the Slots of the last drag read as Unreadable for a few hundred ms
+  // after it. Live park Frames (#244), panel crops: the swap r2c3 -> r0c1
+  // draws both its sushi scaled up, the label ~3 px up and left of its
+  // anchor (`board-drop-swap-animating.png`, 120 ms after the drag), and
+  // reads as a Tier 80 ms later (`board-drop-swap-settled.png`). A click
+  // elsewhere right after a drag dims the last drag's two sushi below the
+  // label's fill V for a moment (`board-drop-dimmed.png`, r2c3 and r0c12).
+  // The hover is not it: the posted mouse stays on the drop target, which
+  // reads once the animation ends.
+  test("a drop animation hides the Tier labels of the drag's Slots; they read once it ends (#259)", async () => {
+    const sushiAt = (
+      reading: Awaited<ReturnType<typeof boardOf>>,
+      position: number
+    ) => {
+      const p = reading.board.positions[position];
+      return p?.kind === "slot" ? p.sushi : p?.kind;
+    };
+    const animating = await boardOf("board-drop-swap-animating.png");
+    expect(animating.unreadable.map((u) => u.position)).toEqual([at(2, 3)]);
+    const settled = await boardOf("board-drop-swap-settled.png");
+    expect(settled.unreadable).toEqual([]);
+    expect(sushiAt(settled, at(2, 3))).toBe(36);
+    const dimmed = await boardOf("board-drop-dimmed.png");
+    expect(dimmed.unreadable.map((u) => u.position)).toEqual([
+      at(0, 12),
+      at(2, 3),
+    ]);
+  });
+
+  test("the Sample Save, taken with the same board, agrees and gives the Plates", async () => {
+    const sample = (await Bun.file(SAMPLE_SAVE).json()) as RawJson;
+    const save = sushiSaveOf({
+      save: sample,
+      lastUpdated: null,
+      receivedAt: 1,
+      fromCache: false,
+    });
+    const reading = boardFromRead(
+      await read(
+        "board-tiers-35-60.png",
+        boardRequest(slotPositions(PANEL_FIRST_SLOT))
+      ),
+      save
+    );
+    expect(reading.disagreements).toEqual({
+      slotsNotInSave: [],
+      slotsOnlyInSave: [],
+      ownedCount: null,
+      tiers: [],
+    });
+    // Cold (2) r0c0-c7, Milktoast (3) to r1c4, Hot (1) to r2c9, then regular.
+    expect(reading.board.positions.slice(6, 10)).toEqual([
+      { kind: "slot", plate: 2, sushi: 60 },
+      { kind: "slot", plate: 2, sushi: 53 },
+      { kind: "slot", plate: 3, sushi: 60 },
+      { kind: "slot", plate: 3, sushi: 52 },
+    ]);
+    expect(reading.board.positions[39]).toEqual({
+      kind: "slot",
+      plate: 1,
+      sushi: null,
+    });
+  });
+
+  test("each read carries its Frame's hash: equal for the same Frame, different for another (Frozen Frames, #243)", async () => {
+    const request = boardRequest(slotPositions(PANEL_FIRST_SLOT));
+    const first = await read("board-tiers-35-60.png", request);
+    const again = await read("board-tiers-35-60.png", request);
+    const other = await read("board-tiers-9-61.png", request);
+    expect(first.frame).toMatch(/^[0-9a-f]{16}$/);
+    expect(again.frame).toBe(first.frame!);
+    expect(other.frame).not.toBe(first.frame!);
+  });
+
+  test("Tiers 9-61, with empty Cold (blue) Slots whose border glints", async () => {
+    const reading = await boardOf("board-tiers-9-61.png");
+    expect(reading.board.positions).toEqual(
+      parseBoard([
+        ". 57 61 56 . 55 61 53 60 52 60 51 60 50 60",
+        "49 60 48 60 47 60 46 60 45 60 44 60 43 42 12",
+        "42 37 36 35 12 11 10 9 . . . . . . .",
+        ...REGULAR_ROWS,
+      ]).positions
+    );
+  });
+
+  test("Tier Vision off: every sushi is unreadable, and the reading says so", async () => {
+    const reading = await boardOf("board-tier-vision-off.png");
+    expect(reading.board.positions).toEqual(
+      parseBoard([
+        "? ? ? ? ? ? ? ? ? ? ? ? ? ? ?",
+        "? ? ? ? ? ? ? ? ? ? ? ? ? ? .",
+        "? ? ? ? ? ? ? ? ? ? . . . . .",
+        ...REGULAR_ROWS,
+      ]).positions
+    );
+    expect(reading.tierVisionOff).toBe(true);
+  });
+
+  test("every Tier seen live, 1 to 63, the 20-29 band included", async () => {
+    const tiers = [
+      ...Array.from({ length: 34 }, (_, i) => i + 1),
+      37,
+      38,
+      39,
+      40,
+      45,
+      46,
+      47,
+      48,
+      49,
+      50,
+      51,
+      52,
+      53,
+      55,
+      56,
+      57,
+      60,
+      61,
+      62,
+      63,
+    ];
+    const positions = tiers.map((_, i) => ({
+      x: 48 * (i % 12) + 23,
+      y: 57 * Math.floor(i / 12) + 23,
+    }));
+    const { slots } = await read("tiers-1-63.png", {
+      ...boardRequest(positions),
+    });
+    expect(slots.map((s) => s.value)).toEqual(tiers);
+  });
+
+  test("until on a Frame file answers at once: changed when a watched position differs", async () => {
+    const request = boardRequest(slotPositions(PANEL_FIRST_SLOT));
+    const before = await read("board-tiers-35-60.png", request);
+    const same = await read("board-tiers-35-60.png", {
+      ...request,
+      until: { previous: before.slots, watch: [0, 1], timeoutMs: 5000 },
+    });
+    expect(same.timedOut).toBe(true);
+    expect(same.slots).toEqual(before.slots);
+
+    // r0c0 holds 60 in one Frame and is empty in the other.
+    const changed = await read("board-tiers-9-61.png", {
+      ...request,
+      until: { previous: before.slots, watch: [0], timeoutMs: 5000 },
+    });
+    expect(changed.timedOut).toBe(false);
+    expect(changed.slots[0]!.value).toBeNull();
+    expect(changed.slots).toHaveLength(120);
+  });
+
+  test("a previous read of the wrong length is a bad request", async () => {
+    const reply = await send("board-tiers-35-60.png", {
+      ...boardRequest([{ x: 49, y: 45 }]),
+      until: { previous: [], watch: [0], timeoutMs: 100 },
+    });
+    expect(reply.error?.code).toBe("bad-request");
+  });
+
+  test("the Fires by the colour of their flames: green, blue, pink, orange, and none where nothing burns", async () => {
+    const flames = await read(
+      "fires-green-blue-pink-orange.png",
+      fireRequest()
+    );
+    expect(firesOf(flames, 15)).toEqual([
+      1, 2, 3, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, 1,
+    ]);
+  });
+});

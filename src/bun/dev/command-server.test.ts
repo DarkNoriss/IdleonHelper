@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -15,7 +21,16 @@ const noActions: CommandActions = {
   panic: () => ({ cancelledItemIds: [] }),
   status: () => ({}),
   transcriptPath: () => "",
+  save: () => null,
+  probe: async () => ({ runId: "", result: null }),
 };
+
+/** What the template Probe answers for a cut written to `saveTo`. */
+const templateResult = (saveTo: string) => ({
+  path: saveTo,
+  frame: "/frames/000.png",
+  check: { sightings: [{ point: { x: 25, y: 40 }, score: 1 }], best: 1 },
+});
 
 const authed = (s: CommandServer, method = "GET", body?: unknown) => ({
   method,
@@ -228,6 +243,293 @@ describe("startCommandServer", () => {
     expect(await miss.json()).toEqual({ error: "transcript not found" });
   });
 
+  describe("POST /game/<op>", () => {
+    it("runs the Probe with the Game method's arguments and replies with its result", async () => {
+      const calls: unknown[] = [];
+      const s = start({
+        probe: async (op, args) => {
+          calls.push([op, args]);
+          return { runId: "probe-1", result: [{ point: { x: 1, y: 2 } }] };
+        },
+      });
+
+      const res = await fetch(
+        `http://127.0.0.1:${s.port}/game/click`,
+        authed(s, "POST", { args: [{ x: 1, y: 2 }, { times: 2 }] })
+      );
+
+      expect(res.status).toBe(200);
+      expect(res.headers.get("x-run-id")).toBe("probe-1");
+      expect(await res.json()).toEqual([{ point: { x: 1, y: 2 } }]);
+      expect(calls).toEqual([["click", [{ x: 1, y: 2 }, { times: 2 }]]]);
+    });
+
+    it("takes no arguments when the body has none", async () => {
+      const calls: unknown[] = [];
+      const s = start({
+        probe: async (op, args) => {
+          calls.push([op, args]);
+          return { runId: "probe-1", result: { path: "/frames/a.png" } };
+        },
+      });
+
+      const res = await fetch(
+        `http://127.0.0.1:${s.port}/game/snapshot`,
+        authed(s, "POST")
+      );
+
+      expect(await res.json()).toEqual({ path: "/frames/a.png" });
+      expect(calls).toEqual([["snapshot", []]]);
+    });
+
+    it("refuses with 409 and the running Run's id when the Probe is refused", async () => {
+      const s = start({
+        probe: async () => ({ refusedBy: "item-7" }),
+      });
+
+      const res = await fetch(
+        `http://127.0.0.1:${s.port}/game/drag`,
+        authed(s, "POST", {
+          args: [
+            { x: 0, y: 0 },
+            { x: 5, y: 5 },
+          ],
+        })
+      );
+
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({
+        error: "a Run is in progress",
+        runId: "item-7",
+      });
+    });
+
+    it("answers 404 for an op that is not a Probe", async () => {
+      const s = start({
+        probe: async () => {
+          throw new Error("must not be called");
+        },
+      });
+
+      const res = await fetch(
+        `http://127.0.0.1:${s.port}/game/dragFor`,
+        authed(s, "POST", { args: [] })
+      );
+
+      expect(res.status).toBe(404);
+    });
+
+    it("answers 400 when args is not a list", async () => {
+      const s = start();
+
+      const res = await fetch(
+        `http://127.0.0.1:${s.port}/game/look`,
+        authed(s, "POST", { args: { image: "x" } })
+      );
+
+      expect(res.status).toBe(400);
+    });
+
+    it("answers 400 with the code for a bad request from the Game", async () => {
+      const s = start({
+        probe: async () => {
+          throw Object.assign(new Error("Image file not found: x.png"), {
+            code: "not-found-file",
+          });
+        },
+      });
+
+      const res = await fetch(
+        `http://127.0.0.1:${s.port}/game/look`,
+        authed(s, "POST", { args: [{ image: "x" }] })
+      );
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        error: "Image file not found: x.png",
+        code: "not-found-file",
+      });
+    });
+
+    it("needs the bearer token", async () => {
+      const s = start();
+
+      const res = await fetch(`http://127.0.0.1:${s.port}/game/snapshot`, {
+        method: "POST",
+      });
+
+      expect(res.status).toBe(401);
+    });
+
+    it("runs a read Probe on the saved Frame named by `frame`", async () => {
+      const calls: unknown[] = [];
+      const s = start({
+        probe: async (op, args, options) => {
+          calls.push([op, args, options]);
+          return { runId: "probe-1", result: null };
+        },
+      });
+      const frame = path.join(root, "frames", "000.png");
+
+      await fetch(
+        `http://127.0.0.1:${s.port}/game/look`,
+        authed(s, "POST", { args: [{ image: "x" }], frame })
+      );
+      await fetch(
+        `http://127.0.0.1:${s.port}/game/snapshot`,
+        authed(s, "POST", {})
+      );
+      const readSlots = await fetch(
+        `http://127.0.0.1:${s.port}/game/readSlots`,
+        authed(s, "POST", { args: [{ positions: [] }], frame })
+      );
+
+      expect(readSlots.status).toBe(200);
+      expect(calls).toEqual([
+        ["look", [{ image: "x" }], { frame }],
+        ["snapshot", [], {}],
+        ["readSlots", [{ positions: [] }], { frame }],
+      ]);
+    });
+
+    it("answers 400 for a Frame on an input Probe or a Frame that is not an absolute path", async () => {
+      const s = start({
+        probe: async () => {
+          throw new Error("must not be called");
+        },
+      });
+
+      const input = await fetch(
+        `http://127.0.0.1:${s.port}/game/click`,
+        authed(s, "POST", {
+          args: [{ x: 1, y: 2 }],
+          frame: path.join(root, "f.png"),
+        })
+      );
+      const relative = await fetch(
+        `http://127.0.0.1:${s.port}/game/look`,
+        authed(s, "POST", { args: [{ image: "x" }], frame: "frames/000.png" })
+      );
+
+      expect(input.status).toBe(400);
+      expect(relative.status).toBe(400);
+    });
+  });
+
+  describe("POST /templates", () => {
+    const region = { x: 10, y: 20, width: 30, height: 40 };
+
+    it("cuts the region through the template Probe and answers the path and its self-check", async () => {
+      const calls: unknown[] = [];
+      const s = start({
+        probe: async (op, args, options) => {
+          calls.push([op, args, options]);
+          const [cut] = args as [{ saveTo: string }];
+          return { runId: "probe-2", result: templateResult(cut.saveTo) };
+        },
+      });
+      const saveTo = path.join(root, "assets", "new.png");
+      const frame = path.join(root, "frames", "000.png");
+      const matcher = {
+        kind: "hsv",
+        lower: { h: 0, s: 0, v: 200 },
+        upper: { h: 180, s: 40, v: 255 },
+      };
+
+      const res = await fetch(
+        `http://127.0.0.1:${s.port}/templates`,
+        authed(s, "POST", { frame, region, matcher, saveTo })
+      );
+
+      expect(res.status).toBe(200);
+      expect(res.headers.get("x-run-id")).toBe("probe-2");
+      expect(await res.json()).toEqual(templateResult(saveTo));
+      expect(calls).toEqual([
+        ["template", [{ region, saveTo, matcher }], { frame }],
+      ]);
+    });
+
+    it("cuts from a fresh Frame when no Frame file is given, and passes overwrite", async () => {
+      const calls: unknown[] = [];
+      const s = start({
+        probe: async (op, args, options) => {
+          calls.push([op, args, options]);
+          return { runId: "probe-3", result: null };
+        },
+      });
+      const saveTo = path.join(root, "new.png");
+      writeFileSync(saveTo, "old");
+
+      const res = await fetch(
+        `http://127.0.0.1:${s.port}/templates`,
+        authed(s, "POST", { region, saveTo, overwrite: true })
+      );
+
+      expect(res.status).toBe(200);
+      expect(calls).toEqual([
+        ["template", [{ region, saveTo, overwrite: true }], {}],
+      ]);
+    });
+
+    it("refuses a path that is not an absolute .png, an existing file, and a bad region, without a Run", async () => {
+      const s = start({
+        probe: async () => {
+          throw new Error("must not be called");
+        },
+      });
+      const existing = path.join(root, "old.png");
+      writeFileSync(existing, "old");
+
+      const refusals: [object, string][] = [
+        [
+          { region, saveTo: path.join(root, "new.jpg") },
+          "saveTo must be an absolute path to a .png file",
+        ],
+        [
+          { region, saveTo: "assets/new.png" },
+          "saveTo must be an absolute path to a .png file",
+        ],
+        [
+          { region, saveTo: existing },
+          `${existing} already exists; pass overwrite: true to replace it`,
+        ],
+        [
+          { region: { x: 0, y: 0 }, saveTo: path.join(root, "new.png") },
+          "region must be { x, y, width, height } with a positive size",
+        ],
+      ];
+      for (const [body, error] of refusals) {
+        const res = await fetch(
+          `http://127.0.0.1:${s.port}/templates`,
+          authed(s, "POST", body)
+        );
+        expect(res.status).toBe(400);
+        expect(await res.json()).toEqual({ error });
+      }
+    });
+
+    it("answers 400 with the code when the backend refuses the cut", async () => {
+      const s = start({
+        probe: async () => {
+          throw Object.assign(new Error("region is not inside the Frame"), {
+            code: "bad-request",
+          });
+        },
+      });
+
+      const res = await fetch(
+        `http://127.0.0.1:${s.port}/templates`,
+        authed(s, "POST", { region, saveTo: path.join(root, "new.png") })
+      );
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        error: "region is not inside the Frame",
+        code: "bad-request",
+      });
+    });
+  });
+
   it("answers 500 with the message when an action throws", async () => {
     const s = start({
       run: () => {
@@ -242,5 +544,96 @@ describe("startCommandServer", () => {
 
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: "unknown script" });
+  });
+
+  describe("GET /save", () => {
+    const snapshot = {
+      save: {
+        data: { Sushi: "[[1,2]]", OptLacc: [0, 1] },
+        companion: { l: ["27,1"] },
+        lastUpdated: 4000,
+      },
+      lastUpdated: 4000,
+      receivedAt: 5000,
+      fromCache: false,
+    };
+    const freshness = { lastUpdated: 4000, receivedAt: 5000, fromCache: false };
+
+    it("answers the latest Save with its freshness", async () => {
+      const s = start({ save: () => snapshot });
+
+      const res = await fetch(`http://127.0.0.1:${s.port}/save`, authed(s));
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual(snapshot);
+    });
+
+    it("answers one top-level key of the Save's data with the freshness", async () => {
+      const s = start({ save: () => snapshot });
+
+      const res = await fetch(
+        `http://127.0.0.1:${s.port}/save/Sushi`,
+        authed(s)
+      );
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({
+        key: "Sushi",
+        value: "[[1,2]]",
+        ...freshness,
+      });
+    });
+
+    it("answers the companion document under its envelope key", async () => {
+      const s = start({ save: () => snapshot });
+
+      const res = await fetch(
+        `http://127.0.0.1:${s.port}/save/companion`,
+        authed(s)
+      );
+
+      expect(await res.json()).toEqual({
+        key: "companion",
+        value: { l: ["27,1"] },
+        ...freshness,
+      });
+    });
+
+    it("answers 404 for a key the Save does not have", async () => {
+      const s = start({ save: () => snapshot });
+
+      const res = await fetch(
+        `http://127.0.0.1:${s.port}/save/Nope`,
+        authed(s)
+      );
+
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({
+        error: "the Save has no key Nope",
+        ...freshness,
+      });
+    });
+
+    it("answers 503 with a reason while there is no Save", async () => {
+      const s = start();
+
+      for (const route of ["/save", "/save/Sushi"]) {
+        const res = await fetch(
+          `http://127.0.0.1:${s.port}${route}`,
+          authed(s)
+        );
+        expect(res.status).toBe(503);
+        expect(await res.json()).toEqual({
+          error:
+            "no Save yet: the view has not sent one (signed out, or its first Save has not loaded)",
+        });
+      }
+    });
+
+    it("needs the bearer token", async () => {
+      const s = start({ save: () => snapshot });
+
+      expect((await fetch(`http://127.0.0.1:${s.port}/save`)).status).toBe(401);
+    });
   });
 });

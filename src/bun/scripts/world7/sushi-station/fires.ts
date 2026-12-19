@@ -1,0 +1,144 @@
+// The Fires under the Sushi Station grid (#209, #237): read from the flame's
+// colour, set by clicks that cycle each Fire through the owned types, each
+// click confirmed on screen.
+
+import { COLUMNS } from "@/shared/sushi/board";
+import { FIRE, fireName, nextFire } from "@/shared/sushi/optimizer";
+import type {
+  Game,
+  Hsv,
+  Point,
+  ReadSlotsRequest,
+  SlotsRead,
+} from "../../../game/game";
+import { TIER_LABEL } from "./board-reader";
+import type { StationLog } from "./station";
+import { SUSHI_CLICK_OPTIONS, SUSHI_GRID } from "./sushi-station-constants";
+
+/** The Fire under column `c` (#209): `(49 + 47c, 465)`; a click there cycles it. */
+export const FIRE_Y = 465;
+export const firePoint = (column: number): Point => ({
+  x: SUSHI_GRID.FIRST_POSITION.x + column * SUSHI_GRID.X_STEP,
+  y: FIRE_Y,
+});
+
+/**
+ * Pixels sampled on each flame: a 5 x 6 grid over its body. The flame is
+ * drawn in a few shades; only the bright, saturated ones vote.
+ */
+const FLAME_OFFSETS: readonly Point[] = [-12, -9, -6, -3, 0, 3].flatMap((y) =>
+  [-6, -3, 0, 3, 6].map((x) => ({ x, y }))
+);
+
+/** One readSlots over the flames of `columns`: only each point's HSV is used. */
+export const fireRequest = (
+  columns: readonly number[] = Array.from({ length: COLUMNS }, (_, c) => c)
+): ReadSlotsRequest => ({
+  positions: columns.flatMap((column) => {
+    const at = firePoint(column);
+    return FLAME_OFFSETS.map((o) => ({ x: at.x + o.x, y: at.y + o.y }));
+  }),
+  label: TIER_LABEL,
+  sample: { x: 0, y: 0 },
+  region: { width: 1, height: 1, brightV: 255 },
+});
+
+/**
+ * The Fire type one flame pixel shows (OpenCV HSV, H 0-179), null when it is
+ * too dark or grey to tell. Measured on the #208 and #209 Frames: green H 74,
+ * blue H 99-106, pink H 169, orange H 14-21. Purple (Potassium) was never
+ * seen; its band is a guess between blue and pink.
+ */
+export const fireOfHsv = (hsv: Hsv): number | null => {
+  if (hsv.s < 150 || hsv.v < 150) {
+    return null;
+  }
+  const h = hsv.h;
+  if (h <= 30) {
+    return FIRE.charcoal;
+  }
+  if (h >= 55 && h <= 90) {
+    return FIRE.barium;
+  }
+  if (h >= 95 && h <= 128) {
+    return FIRE.copper;
+  }
+  if (h >= 155) {
+    return FIRE.lithium;
+  }
+  if (h >= 130 && h < 155) {
+    return FIRE.potassium;
+  }
+  return null;
+};
+
+/** Each column's Fire by a majority of its flame's pixels; `-1` with no vote or a tie (no Fire seen). */
+export const firesOf = (read: SlotsRead, columns: number): number[] =>
+  Array.from({ length: columns }, (_, column) => {
+    const votes = new Map<number, number>();
+    for (let i = 0; i < FLAME_OFFSETS.length; i++) {
+      const slot = read.slots[column * FLAME_OFFSETS.length + i];
+      const type = slot === undefined ? null : fireOfHsv(slot.hsv);
+      if (type !== null) {
+        votes.set(type, (votes.get(type) ?? 0) + 1);
+      }
+    }
+    const ranked = [...votes.entries()].sort((a, b) => b[1] - a[1]);
+    const [first, second] = ranked;
+    if (
+      first === undefined ||
+      (second !== undefined && second[1] === first[1])
+    ) {
+      return FIRE.none;
+    }
+    return first[0];
+  });
+
+/** The 15 Fires as the screen shows them; `-1` where no Fire is seen. */
+export const readFires = async (game: Game): Promise<number[]> =>
+  firesOf(await game.readSlots(fireRequest()), COLUMNS);
+
+export { fireName };
+
+/**
+ * Turns each Fire from `current` to `target` (both as the screen shows
+ * them) by clicks, one at a time: after each click the column is read again
+ * and must show the next owned type. A column that does not is left there
+ * with one warn line. Returns the Fires as last seen.
+ */
+export const setFires = async (
+  game: Game,
+  current: readonly number[],
+  target: readonly number[],
+  owned: readonly number[],
+  log: StationLog
+): Promise<number[]> => {
+  const seen = [...current];
+  for (let column = 0; column < COLUMNS; column++) {
+    const want = target[column] ?? FIRE.none;
+    if (
+      seen[column] === FIRE.none ||
+      want === FIRE.none ||
+      seen[column] === want ||
+      !owned.includes(seen[column]!) ||
+      !owned.includes(want)
+    ) {
+      continue;
+    }
+    while (seen[column] !== want) {
+      const expected = nextFire(seen[column]!, owned);
+      await game.click(firePoint(column), SUSHI_CLICK_OPTIONS);
+      const [shown] = firesOf(await game.readSlots(fireRequest([column])), 1);
+      if (shown !== expected) {
+        log(
+          "warn",
+          `Fire under column ${column + 1} showed ${fireName(shown!)} after a click, expected ${fireName(expected)} — left as it is`
+        );
+        seen[column] = shown!;
+        break;
+      }
+      seen[column] = shown;
+    }
+  }
+  return seen;
+};

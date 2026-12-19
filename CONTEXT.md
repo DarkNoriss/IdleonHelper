@@ -14,7 +14,7 @@ _Avoid_: Job, task, macro
 The ordered list of **Queue items** waiting to run, one at a time.
 
 **Queue item**:
-One entry on the **Queue**: a **Script** with its arguments, which may recur on an interval.
+One entry on the **Queue**: a **Script** with its arguments, which may recur on an interval or at the time its last **Run** asked for.
 _Avoid_: Job
 
 **Run**:
@@ -35,6 +35,10 @@ _Avoid_: Backend, backend command
 One captured image of the **Game window**.
 _Avoid_: Screenshot
 
+**Frozen Frame**:
+A **Frame** that still shows the **Game window** as it was minutes ago while the game itself keeps running and taking input, as happens while the Windows screen is locked. A **Script** sends no input on a **Frozen Frame**.
+_Avoid_: Stale screenshot, stuck capture
+
 **Target**:
 Something a **Script** looks for on a **Frame**: a template image, how to match it (plain or colour-filtered), where on the window to look, and how close a match must be.
 _Avoid_: Image, template, needle
@@ -43,6 +47,182 @@ _Avoid_: Image, template, needle
 Where a **Target** was found on a **Frame**, and how closely it matched.
 _Avoid_: Match, hit, result
 
+**Probe**:
+One Game call an agent makes through the dev command server, outside any Script: take a Frame, look for a Target, classify, click, drag or press a key. Each Probe is its own short ad-hoc **Run**.
+_Avoid_: Debug call, test click
+
 **Recording**:
 The **Frames** a **Run** saw, the **Sightings** it got on each, and the input it sent, saved so the **Run** can be replayed without the **Game window**.
 _Avoid_: Fixture, capture
+
+**Save**:
+The account's game data as the app reads it: from the **Local save** first, else from the cloud save, with companions from the **Companion cache**. It lags the **Game window**: what the game shows now may not be in the **Save** yet.
+_Avoid_: Raw json, cloudsave data
+
+**Local save**:
+The game's own copy of the account on the PC it runs on (`mySave` in its LevelDB), written every few minutes. The app turns it into the **Save**'s shape with the game's own cloud-save builder, read from the installed game.
+_Avoid_: mySave, local file, LevelDB save
+
+**Companion cache**:
+The last companion list the app fetched from Firebase, kept on disk until the player refetches it. Companions are in neither the **Local save** nor the cloud save.
+_Avoid_: Companion doc, comp data
+
+**Game-data doc**:
+The written meaning of one game feature's fields in the **Save**: key, type, meaning, how we know and how sure we are.
+_Avoid_: Save schema, data notes
+
+**Sample Save**:
+A trimmed copy of one real **Save** kept in the repo: every top-level key is there, but only the values of keys a **Game-data doc** covers are kept, so no account details travel with it.
+_Avoid_: Save fixture, test save, dump
+
+### Sushi Station
+
+**Sushi Station**:
+The World 7 minigame where sushi are cooked onto a grid and merged into higher **Tiers** for bucks.
+
+**Slot**:
+One owned place on the Sushi Station grid that can hold one sushi. Grid positions the player does not own are locked, not **Slots**.
+_Avoid_: Cell, tile
+
+**Tier**:
+The level of one sushi, shown as a number on it when Sushi Tier Vision is on.
+_Avoid_: Level, rank
+
+**Top Tier**:
+Tier 64, the highest **Tier** the game has. Nothing is raised past it, and a **Merge** of two Tier 64 sushi leaves one Tier 64 and loses the other.
+_Avoid_: Max tier, cap
+
+**Tier label**:
+The number drawn on a sushi when Sushi Tier Vision is on; the board is read from it.
+_Avoid_: Tier text, tier digits
+
+**Unreadable Slot**:
+A **Slot** that holds a sushi whose **Tier label** cannot be read. It is never treated as empty.
+_Avoid_: Unknown cell, empty
+
+**Cook**:
+Spending fuel to put a new sushi of the **Cook tier** into an empty **Slot**.
+_Avoid_: Fire, produce, spawn
+
+**Cook tier**:
+The **Tier** a **Cook** makes, chosen on the fuel bar and capped by upgrades.
+
+**Merge**:
+Dragging a sushi onto another of the same **Tier**, leaving one sushi one **Tier** higher (at the **Top Tier**, one sushi of the same **Tier**).
+_Avoid_: Combine, upgrade
+
+**Move**:
+Dragging a sushi onto an empty **Slot**. Not a **Merge**: nothing tiers up, and a **Combo** goes on.
+
+**Swap**:
+Dragging a sushi onto one of a different **Tier**, so the two trade places. Not a **Merge**, and a **Combo** goes on.
+
+**MOVE mode**:
+The Movement Mittens toggle. While it is on, a drag makes a **Slot move** and nothing can **Merge**, **Move** or **Swap**.
+_Avoid_: Glove mode, mittens mode
+
+**Slot move**:
+Dragging an empty **Slot** in **MOVE mode**: onto another empty **Slot** the two trade places, onto a locked position the **Slot** goes there and its old position is locked. A **Slot** holding a sushi cannot be moved, and its **Plate** moves with it.
+_Avoid_: Move (that is the sushi), relocate
+
+**Slot layout**:
+Which positions of the **Board** are owned **Slots**, and which **Plate** each one sits on.
+_Avoid_: Plate layout, grid shape
+
+**Wind chain**:
+The tier-ups that Heat of the East Wind adds to the sushi on the right after a **Merge**.
+_Avoid_: Cascade, HOTEW chain
+
+**Tier limit**:
+The highest **Tier** a **Merge** may be of for Heat of the East Wind to start a **Wind chain**: the highest **Tier** ever made minus 6.
+_Avoid_: Buff cap, HOTEW cap
+
+**Combo**:
+A run of **Merges** with no **Cook** and no long pause between them; its score is the sum of the **Tiers** created. The best **Combo** ever (the record) multiplies all bucks for good.
+_Avoid_: Streak
+
+**Record hold**:
+**Auto** holding its **Burst** while it Cooks the **Board** full, because a **Burst** on the full **Board** is planned to beat the best **Combo**.
+_Avoid_: Combo build, saving up
+
+**Creation**:
+Any event that puts a sushi of a new **Tier** on a **Slot**: a **Cook**, the target of a **Merge**, a **Wind chain** lift or a Salt lift. Each one gives **Knowledge** EXP to the **Tier** it creates.
+_Avoid_: Spawn, tier-up event
+
+**Burst**:
+A planned, uninterrupted series of **Merges** made to build a **Combo**.
+
+**Board**:
+The whole 15 x 8 grid: every **Slot** with its sushi (or none), every locked position, the **Plates** and the **Fires**.
+_Avoid_: Grid state, cells
+
+**Prediction**:
+The **Board** the rules say an action will leave. After each action the Script compares the **Board** it reads with the **Prediction**, and plans again when they differ.
+_Avoid_: Expected state
+
+**Plate**:
+What a **Slot** sits on; its type changes what the sushi on it earns.
+_Avoid_: Tile
+
+**Fire**:
+The campfire under one grid column; its type gives every sushi in that column an effect.
+_Avoid_: Campfire, column bonus
+
+**Parked layout**:
+Where the sushi sit between **Bursts**, chosen so **Plates** and **Fires** earn the most.
+
+**Bottleneck**:
+What the next **Cook** waits on: fuel (an empty **Slot**, but less fuel than the **Cook tier** costs) or **Slots** (enough fuel, but no empty **Slot**). Bucks are not a **Bottleneck** of the **Board**; they only hold back the next upgrade.
+_Avoid_: Limit, constraint
+
+**Knowledge**:
+The per-**Tier** levels that give the station permanent bonuses (bucks, fuel, cheaper upgrades, Plate and Fire effects and more), one category per **Tier**. Each **Creation** earns EXP for its **Tier**, doubled in a Lithium column. Banked EXP becomes levels only while the **Knowledge tab** is open.
+_Avoid_: Sushi levels, research
+
+**Knowledge tab**:
+The station's BONUS tab, which lists every **Tier**'s **Knowledge** level. While it is open the game turns banked EXP into levels.
+_Avoid_: Bonus page
+
+**Knowledge worth**:
+What one **Knowledge** EXP on a **Tier** adds now: the gain of that **Tier**'s next level in bucks and **Progress** per hour, divided by the EXP the level needs. It is highest on the **Tiers** with the lowest levels for their bonus.
+_Avoid_: Knowledge value, XP value
+
+**Bonus horizon**:
+How many hours of **Progress** a permanent bonus (**Knowledge**, the best **Combo**) is counted for when **Auto** weighs it against **Progress**. Default 24 hours.
+_Avoid_: Payback time
+
+**Progress**:
+How many Tier-1 sushi the **Board** is worth (each sushi counts `2^t` for 0-based Tier `t`), with fuel counted at what the **Cook tier** turns it into. Auto plans to gain the most **Progress** per hour.
+_Avoid_: Score, value, worth
+
+**Priority**:
+The setting that picks what Auto plans for: Auto (**Progress**, plus **Knowledge** and the best **Combo** at the **Bonus horizon**), Push tier (the highest **Tier** first) or Combo record (beating the best **Combo** first).
+_Avoid_: Mode, goal
+
+**Upgrade**:
+One row of the Sushi Station shop, bought a level at a time with bucks. A row unlocks when the active character's Research level reaches the row's requirement and the row above it has at least one level.
+_Avoid_: Upg, shop item
+
+**Must-have upgrade**:
+An **Upgrade** that Auto buys before any other because a Script needs what it unlocks, not for what it adds to bucks or fuel: Sushi Tier Vision, Combo Meter, Movement Mittens, Barium Firelighter and Heat of the East Wind.
+_Avoid_: Priority upgrade, key upgrade
+
+**Auto**:
+The Sushi Station **Script** mode that plays the whole minigame for the player, one **Cycle** per **Run**, until the player stops it.
+_Avoid_: Autopilot, bot
+
+**Cycle**:
+One **Run** of **Auto**: open the station, shop, **Cook**, **Merge**, park, and pick the time of the next **Cycle** from what will next be worth doing.
+_Avoid_: Loop, tick, session
+
+**Cycle summary**:
+The record one **Cycle** leaves behind: what it did and why, the numbers before and after, and when the next **Cycle** comes. **Auto**'s summary log line and the session view are both made from it.
+_Avoid_: Cycle log, report
+
+**Auto session**:
+All the **Cycles** of one **Auto** **Queue item**, from its first **Run** until the player stops it, with their **Cycle summaries** kept on disk. The Sushi Station page shows the current or a past **Auto session**.
+_Avoid_: Run (that is one **Cycle**), stint
+
+**Advisor**:
+The page that tells the player what limits their Sushi Station now and what to do next, without clicking anything. Its body is **Auto**'s next steps in order, each with its reason in the words of **Auto**'s log, and under them the **Board** with a now / **Parked layout** toggle and the **Auto session**.
+_Avoid_: Dashboard, overview

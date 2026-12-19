@@ -35,13 +35,15 @@ public record ClickDto(int Times, int Interval, int HoldTime);
 
 // Request arguments, by op. They sit beside id, runId, op and deadlineMs.
 // SaveFrameTo (record mode, opt-in) is the absolute path to write the Frame a
-// look answered on as a PNG; absent, no Frame is written.
+// look answered on as a PNG; absent, no Frame is written. Frame (dev tooling
+// only, ADR 0006) is the absolute path of a saved Frame PNG to read instead of
+// capturing the Game window; absent, the window is captured.
 
-public record LookArgs(Dictionary<string, TargetDto> Targets, bool Debug, string? SaveFrameTo = null);
+public record LookArgs(Dictionary<string, TargetDto> Targets, bool Debug, string? SaveFrameTo = null, string? Frame = null);
 
 public record WaitForArgs(Dictionary<string, TargetDto> Targets, int TimeoutMs, int IntervalMs, bool Debug, string? SaveFrameTo = null);
 
-public record ClassifyArgs(List<RectDto> Regions, List<string> Templates, MatcherDto Matcher, double Threshold, bool Debug, string? SaveFrameTo = null);
+public record ClassifyArgs(List<RectDto> Regions, List<string> Templates, MatcherDto Matcher, double Threshold, bool Debug, string? SaveFrameTo = null, string? Frame = null);
 
 public record ClickArgs(PointDto Point, int Times, int Interval, int HoldTime);
 
@@ -57,7 +59,74 @@ public record ScrollArgs(PointDto Point, int Delta, int Times, int Interval);
 
 public record KeyArgs(int Key, int HoldTime);
 
-public record SnapshotArgs(MatcherDto? Matcher);
+public record SnapshotArgs(MatcherDto? Matcher, string? Frame = null);
+
+/// <summary>sessionLocked takes no arguments.</summary>
+public record SessionLockedArgs;
+
+/// <summary>
+/// Cuts Region out of a Frame (the Frame file, or a fresh Frame), filtered
+/// through Matcher when given, and writes it as a PNG to the absolute SaveTo.
+/// An existing file is refused unless Overwrite.
+/// </summary>
+public record TemplateArgs(
+  RectDto Region,
+  string SaveTo,
+  MatcherDto? Matcher = null,
+  string? Frame = null,
+  bool Overwrite = false);
+
+/// <summary>A glyph: the digit it stands for and its mask image (see ReadSlotsArgs).</summary>
+public record GlyphDto(int Value, string Image);
+
+/// <summary>A glyph is accepted at MaxDistance or less when the next-best glyph is at least Margin worse.</summary>
+public record GlyphAcceptDto(int MaxDistance, int Margin);
+
+/// <summary>
+/// How a right-aligned number label is read. A pixel is fill when its V is at
+/// least FillV. Anchor is the offset from a position to the right-most glyph's
+/// last fill column (x) and first fill row (y). Glyphs are read from the right,
+/// Gap columns apart; Last accepts the right-most one, More each one to its
+/// left (a leading 0 is never read), at most MaxGlyphs in all.
+/// </summary>
+public record LabelRuleDto(
+  List<GlyphDto> Glyphs,
+  int FillV,
+  PointDto Anchor,
+  int Gap,
+  GlyphAcceptDto Last,
+  GlyphAcceptDto More,
+  int MaxGlyphs);
+
+/// <summary>The region around a position, centred, whose pixels at V >= BrightV are counted.</summary>
+public record SlotRegionDto(int Width, int Height, int BrightV);
+
+/// <summary>
+/// Poll Frames until a watched position (an index into Positions) reads
+/// differently from Previous, or TimeoutMs passes. Compare "label" (the
+/// default): its number, or whether its region has bright pixels; "pixels":
+/// which pixels of its region are bright (Mask), for text that is no label.
+/// </summary>
+public record ReadSlotsUntilDto(
+  List<SlotReadDto> Previous,
+  List<int> Watch,
+  int TimeoutMs,
+  int IntervalMs,
+  string? Compare = null);
+
+/// <summary>
+/// Reads a number label, a sample colour and a bright-pixel count at each
+/// position of one Frame. A glyph image is gray: 255 fill, 0 must be dark, any
+/// other value ignored, with a one-pixel margin around its fill box.
+/// </summary>
+public record ReadSlotsArgs(
+  List<PointDto> Positions,
+  LabelRuleDto Label,
+  PointDto Sample,
+  SlotRegionDto Region,
+  ReadSlotsUntilDto? Until = null,
+  string? SaveFrameTo = null,
+  string? Frame = null);
 
 /// <summary>The envelope every request shares.</summary>
 public record RequestHeader(string Id, string RunId, string Op, int DeadlineMs);
@@ -66,7 +135,11 @@ public record RequestHeader(string Id, string RunId, string Op, int DeadlineMs);
 
 public record SightingDto(PointDto Point, double Score);
 
-public record LookResult(Dictionary<string, List<SightingDto>> Sightings, Dictionary<string, string>? DebugPaths);
+/// <summary>Best is each Target's best score on the Frame, even below its threshold (for Probes).</summary>
+public record LookResult(
+  Dictionary<string, List<SightingDto>> Sightings,
+  Dictionary<string, double> Best,
+  Dictionary<string, string>? DebugPaths);
 
 /// <summary>Image is the best template's name (file name without extension), or null.</summary>
 public record ClassificationDto(string? Image, double Score, int NonZeroPixels, string? DebugPath);
@@ -76,6 +149,36 @@ public record ClassifyResult(List<ClassificationDto> Results);
 public record ClickWhenSeenResult(SightingDto? Sighting, string? DebugPath);
 
 public record SnapshotResult(string Path);
+
+/// <summary>
+/// One position's read: the number on its label (null when none was accepted);
+/// the right-most glyph place's best and next-best distances and the best
+/// glyph's value there (even when rejected); the HSV at the sample point; and
+/// the bright pixels in its region: their count, and Mask, a hash of which
+/// pixels they are (0 when none).
+/// </summary>
+public record SlotReadDto(int? Value, int Best, int NextBest, int Nearest, HsvDto Hsv, int Bright, int Mask = 0);
+
+/// <summary>
+/// Every position's read, in order; TimedOut when an until passed its timeout
+/// unchanged. Frame is a hash of the whole Frame read (its pixels): equal
+/// hashes mean byte-identical Frames, which a live game does not show for
+/// long (Frozen Frames, #243).
+/// </summary>
+public record ReadSlotsResult(List<SlotReadDto> Slots, bool TimedOut, string Frame);
+
+/// <summary>Locked: the Windows session is locked, so Frames are Frozen Frames.</summary>
+public record SessionLockedResult(bool Locked);
+
+/// <summary>
+/// Path is the template written; Frame the source Frame it was cut from (the
+/// Frame file, or the fresh Frame saved beside snapshots); Check a look for
+/// the new template on that Frame, whose best score is about 1.
+/// </summary>
+public record TemplateResult(string Path, string Frame, TemplateCheck Check);
+
+/// <summary>The self-check look: its best Sightings (at most ten, best first) and best score.</summary>
+public record TemplateCheck(List<SightingDto> Sightings, double Best);
 
 public static class ErrorCodes
 {
@@ -115,6 +218,9 @@ internal static class Parser
     ["scroll"] = typeof(ScrollArgs),
     ["key"] = typeof(KeyArgs),
     ["snapshot"] = typeof(SnapshotArgs),
+    ["template"] = typeof(TemplateArgs),
+    ["readSlots"] = typeof(ReadSlotsArgs),
+    ["sessionLocked"] = typeof(SessionLockedArgs),
   };
 
   /// <summary>

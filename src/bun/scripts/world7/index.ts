@@ -1,15 +1,3 @@
-import {
-  sushiStationHeatOfTheEastWind,
-  sushiStationMerge,
-  sushiStationMergeDebug,
-  sushiStationSort,
-  sushiStationUpgrader,
-} from "./sushi-station";
+import { sushiStation } from "./sushi-station";
 
-export const world7Scripts = [
-  sushiStationMerge,
-  sushiStationSort,
-  sushiStationMergeDebug,
-  sushiStationHeatOfTheEastWind,
-  sushiStationUpgrader,
-];
+export const world7Scripts = [sushiStation];

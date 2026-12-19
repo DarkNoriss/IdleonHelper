@@ -5,8 +5,9 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { createCancellationToken } from "../utils/cancellation-token";
-import type { Game } from "./game";
+import type { Game, ReadSlotsRequest } from "./game";
 import { createLiveConnection } from "./live-game";
+import type { Probe } from "./probe";
 import { decodeIncoming } from "./protocol";
 
 const FIXTURES = join(import.meta.dir, "../../../protocol-fixtures");
@@ -41,6 +42,96 @@ const requestOf = async (
 };
 
 const hsv = (h: number, s: number, v: number) => ({ h, s, v });
+
+/** Runs one Probe call on a saved Frame and returns the request it wrote. */
+const probeRequestOf = async (
+  frame: string,
+  call: (probe: Probe) => Promise<unknown>
+): Promise<Record<string, unknown>> => {
+  const sent: Record<string, unknown>[] = [];
+  const connection = createLiveConnection({
+    send: (line) => sent.push(JSON.parse(line) as Record<string, unknown>),
+    resolveImage: (image) => `C:/assets/${image}.png`,
+    log: () => {},
+  });
+  const probe = connection.probe(
+    { runId: "run-1", token: createCancellationToken() },
+    { frame }
+  );
+  void call(probe).catch(() => {});
+  await new Promise((r) => setTimeout(r, 0));
+  connection.close("test over");
+  return { ...sent[0], id: "req-1" };
+};
+
+const RECORDED_FRAME = "C:/recordings/run-1/frames/000.png";
+
+describe("protocol fixtures: requests a Probe on a saved Frame writes", () => {
+  test("request-look-frame", async () => {
+    expect(
+      await probeRequestOf(RECORDED_FRAME, (p) =>
+        p.look({ image: "ui/codex", threshold: 0.9 })
+      )
+    ).toEqual(await fixture("request-look-frame"));
+  });
+
+  test("request-template", async () => {
+    expect(
+      await probeRequestOf(RECORDED_FRAME, (p) =>
+        p.template({
+          region: { x: 100, y: 50, width: 24, height: 20 },
+          saveTo: "C:/assets/sushi/new.png",
+          matcher: {
+            kind: "hsv",
+            lower: hsv(0, 0, 200),
+            upper: hsv(180, 40, 255),
+          },
+        })
+      )
+    ).toEqual(await fixture("request-template"));
+  });
+
+  test("request-read-slots", async () => {
+    const fixtureRequest = await fixture("request-read-slots");
+    const { until, positions, label, sample, region } =
+      fixtureRequest as unknown as Required<ReadSlotsRequest>;
+    expect(
+      await probeRequestOf(RECORDED_FRAME, (p) =>
+        p.readSlots({
+          positions,
+          label: {
+            ...label,
+            glyphs: [
+              { value: 0, image: "digits/0" },
+              { value: 1, image: "digits/1" },
+            ],
+          },
+          sample,
+          region,
+          until: { ...until, intervalMs: 100 },
+        })
+      )
+    ).toEqual(fixtureRequest);
+  });
+
+  test("a Probe without a Frame file captures the window: no frame field", async () => {
+    const sent: Record<string, unknown>[] = [];
+    const connection = createLiveConnection({
+      send: (line) => sent.push(JSON.parse(line) as Record<string, unknown>),
+      resolveImage: (image) => image,
+      log: () => {},
+    });
+    const probe = connection.probe({
+      runId: "run-1",
+      token: createCancellationToken(),
+    });
+    void probe.snapshot().catch(() => {});
+    void probe.look({ image: "a" }).catch(() => {});
+    await new Promise((r) => setTimeout(r, 0));
+    connection.close("test over");
+    expect(sent.map((r) => "frame" in r)).toEqual([false, false]);
+  });
+});
 
 describe("protocol fixtures: requests the live adapter writes", () => {
   const cases: [string, (game: Game) => Promise<unknown>][] = [
@@ -116,6 +207,7 @@ describe("protocol fixtures: requests the live adapter writes", () => {
     ],
     ["request-scroll", (g) => g.scroll({ x: 300, y: 200 }, -120, { times: 3 })],
     ["request-key", (g) => g.key(27)],
+    ["request-session-locked", (g) => g.sessionLocked()],
     [
       "request-snapshot",
       (g) =>
@@ -153,6 +245,9 @@ describe("protocol fixtures: messages the backend writes", () => {
     "reply-classify",
     "reply-click-when-seen",
     "reply-snapshot",
+    "reply-template",
+    "reply-read-slots",
+    "reply-session-locked",
     "reply-done",
     "reply-error",
     "event-log",

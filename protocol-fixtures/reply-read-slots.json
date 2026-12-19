@@ -1,0 +1,28 @@
+{
+  "id": "req-1",
+  "ok": true,
+  "result": {
+    "slots": [
+      {
+        "value": 11,
+        "best": 1,
+        "nextBest": 12,
+        "nearest": 1,
+        "hsv": { "h": 108, "s": 233, "v": 104 },
+        "bright": 480,
+        "mask": -1708493931
+      },
+      {
+        "value": null,
+        "best": 30,
+        "nextBest": 31,
+        "nearest": 1,
+        "hsv": { "h": 64, "s": 84, "v": 70 },
+        "bright": 0,
+        "mask": 0
+      }
+    ],
+    "timedOut": false,
+    "frame": "9f2c4e0a1b3d5f67"
+  }
+}

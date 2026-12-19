@@ -5,7 +5,14 @@
 // backend/Protocol/Wire.cs. Shared fixtures live in protocol-fixtures/.
 
 import { OperationCancelledError } from "../utils/cancellation-token";
-import type { Matcher, Point, Rect, Sighting } from "./game";
+import type {
+  Matcher,
+  Point,
+  ReadSlotsRequest,
+  Rect,
+  Sighting,
+  SlotsRead,
+} from "./game";
 
 /** A Target as sent: image resolved, every default filled in. */
 export type WireTarget = {
@@ -25,10 +32,41 @@ export type WireClick = { times: number; interval: number; holdTime: number };
  */
 export type SaveFrame = { saveFrameTo?: string };
 
+/**
+ * Dev tooling only (ADR 0006), on look, classify, readSlots, snapshot and
+ * template: the absolute path of a saved Frame PNG for the backend to read
+ * instead of capturing the Game window. It is not on the Game interface; only Probes
+ * send it.
+ */
+export type FrameFile = { frame?: string };
+
+/** What `template` cuts: a region of a Frame, written as a PNG to `saveTo`. */
+export type TemplateRequest = {
+  region: Rect;
+  /** Absolute path of the `.png` to write. */
+  saveTo: string;
+  /** Filter the crop as this matcher sees the Frame; colour when absent. */
+  matcher?: Matcher;
+  /** Replace an existing file; refused otherwise. */
+  overwrite?: boolean;
+};
+
+/**
+ * The template written, the source Frame it was cut from (the Frame file, or
+ * the fresh Frame the backend saved), and a look for it on that Frame: its
+ * best Sightings (at most ten) and best score, about 1.
+ */
+export type TemplateResult = {
+  path: string;
+  frame: string;
+  check: { sightings: Sighting[]; best: number };
+};
+
 /** Every request op with its arguments and the result it replies with. */
 export type Ops = {
   look: {
-    args: { targets: Record<string, WireTarget>; debug: boolean } & SaveFrame;
+    args: { targets: Record<string, WireTarget>; debug: boolean } & SaveFrame &
+      FrameFile;
     result: LookResult;
   };
   waitFor: {
@@ -47,8 +85,19 @@ export type Ops = {
       matcher: Matcher & { kind: "hsv" };
       threshold: number;
       debug: boolean;
-    } & SaveFrame;
+    } & SaveFrame &
+      FrameFile;
     result: { results: WireClassification[] };
+  };
+  readSlots: {
+    args: Omit<ReadSlotsRequest, "until"> & {
+      until?: Required<
+        Omit<NonNullable<ReadSlotsRequest["until"]>, "compare">
+      > &
+        Pick<NonNullable<ReadSlotsRequest["until"]>, "compare">;
+    } & SaveFrame &
+      FrameFile;
+    result: SlotsRead;
   };
   click: { args: { point: Point } & WireClick; result: null };
   clickAll: {
@@ -93,13 +142,29 @@ export type Ops = {
     result: null;
   };
   key: { args: { key: number; holdTime: number }; result: null };
-  snapshot: { args: { matcher: Matcher | null }; result: { path: string } };
+  snapshot: {
+    args: { matcher: Matcher | null } & FrameFile;
+    result: { path: string };
+  };
+  /** Whether the Windows session is locked (Frozen Frames, #243). */
+  sessionLocked: { args: Record<string, never>; result: { locked: boolean } };
+  template: {
+    args: Omit<TemplateRequest, "overwrite"> & {
+      overwrite: boolean;
+    } & FrameFile;
+    result: TemplateResult;
+  };
 };
 
 export type Op = keyof Ops;
 
 export type LookResult = {
   sightings: Record<string, Sighting[]>;
+  /**
+   * Each Target's best score on the Frame, even below its threshold
+   * (additive: a backend without it answers 0 through the Probe).
+   */
+  best?: Record<string, number>;
   /** Annotated Frames saved for `debug`, by Target name. */
   debugPaths: Record<string, string> | null;
 };

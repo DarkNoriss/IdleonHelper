@@ -6,7 +6,10 @@
 // stream; backend/backend-process.ts wires it to the real child process.
 
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { CancellationToken } from "../utils/cancellation-token";
+import {
+  type CancellationToken,
+  createCancellationToken,
+} from "../utils/cancellation-token";
 import {
   type Classification,
   type Game,
@@ -21,10 +24,12 @@ import {
   type WaitOptions,
 } from "./game";
 import { gameDefaults } from "./game-defaults";
-import type { GameAdapter } from "./game-run";
+import type { GameAdapter, RunBinding } from "./game-run";
+import type { Probe, ProbeLook, ProbeOptions } from "./probe";
 import {
   decodeIncoming,
   encodeCancel,
+  type FrameFile,
   encodeRequest,
   GameError,
   type LogEvent,
@@ -58,6 +63,11 @@ export type LiveConnectionDeps = {
 
 export type LiveConnection = {
   adapter: GameAdapter;
+  /**
+   * The Probe calls for a Run (ADR 0006): its Game's calls, with a look that
+   * answers what the wire answers (best scores, debug Frame paths).
+   */
+  probe: (run: RunBinding, options?: ProbeOptions) => Probe;
   /** Feeds one line the backend wrote to stdout. */
   receive: (line: string) => void;
   /** The backend went away: fails every pending request. */
@@ -210,24 +220,45 @@ export const createLiveConnection = (
     }
   };
 
-  const create: GameAdapter["create"] = ({ runId, token }) => {
+  /**
+   * A Target as the backend searches for it: image resolved to its absolute
+   * path, every default filled in; the region stays off for the whole window.
+   */
+  const resolveTarget = (
+    target: Target
+  ): Required<Omit<Target, "region">> & Pick<Target, "region"> => ({
+    image: deps.resolveImage(target.image),
+    matcher: target.matcher ?? { kind: "gray" },
+    ...(target.region === undefined ? {} : { region: target.region }),
+    threshold: target.threshold ?? gameDefaults.threshold,
+  });
+
+  /** A Target as sent on the wire: the whole window is a null region. */
+  const wireTarget = (target: Target): WireTarget => {
+    const resolved = resolveTarget(target);
+    return { ...resolved, region: resolved.region ?? null };
+  };
+
+  const wireTargets = (target: Target | Targets): Record<string, WireTarget> =>
+    perTarget(namedTargets(target), wireTarget) as Record<string, WireTarget>;
+
+  /**
+   * A Run's Game, and its look as a Probe answers it. With a Frame file (only
+   * Probes pass one), looks, classifies and snapshots read it instead of
+   * capturing the Game window.
+   */
+  const bind = (
+    { runId, token }: RunBinding,
+    frameFile?: string
+  ): { game: Game; probeLook: Probe["look"] } => {
+    const frame: FrameFile =
+      frameFile === undefined ? {} : { frame: frameFile };
+
     const send = <K extends Op>(
       op: K,
       args: Ops[K]["args"],
       workMs = 0
     ): Promise<Ops[K]["result"]> => request(runId, token, op, args, workMs);
-
-    const wireTarget = (target: Target): WireTarget => ({
-      image: deps.resolveImage(target.image),
-      matcher: target.matcher ?? { kind: "gray" },
-      region: target.region ?? null,
-      threshold: target.threshold ?? gameDefaults.threshold,
-    });
-
-    const wireTargets = (
-      target: Target | Targets
-    ): Record<string, WireTarget> =>
-      perTarget(namedTargets(target), wireTarget) as Record<string, WireTarget>;
 
     const logDebugPaths = (paths: Record<string, string> | null): void => {
       for (const [name, path] of Object.entries(paths ?? {})) {
@@ -248,18 +279,35 @@ export const createLiveConnection = (
       return perTarget(target, (_, name) => result.sightings[name] ?? []);
     };
 
+    const sendLook = (
+      target: Target | Targets,
+      options?: LookOptions
+    ): Promise<LookResult> =>
+      send("look", {
+        targets: wireTargets(target),
+        debug: options?.debug ?? false,
+        ...saveFrame(options),
+        ...frame,
+      });
+
     const look = async (
       target: Target | Targets,
       options?: LookOptions
     ): Promise<Sighting[] | Record<string, Sighting[]>> =>
-      unwrap(
-        target,
-        await send("look", {
-          targets: wireTargets(target),
-          debug: options?.debug ?? false,
-          ...saveFrame(options),
-        })
-      );
+      unwrap(target, await sendLook(target, options));
+
+    const probeLook = async (
+      target: Target | Targets,
+      options?: LookOptions
+    ): Promise<ProbeLook> => {
+      const result = await sendLook(target, options);
+      logDebugPaths(result.debugPaths);
+      return {
+        sightings: perTarget(target, (_, name) => result.sightings[name] ?? []),
+        best: perTarget(target, (_, name) => result.best?.[name] ?? 0),
+        debugPaths: result.debugPaths ?? null,
+      };
+    };
 
     const waitFor = async (
       target: Target | Targets,
@@ -294,6 +342,7 @@ export const createLiveConnection = (
           threshold: req.threshold ?? gameDefaults.threshold,
           debug: options?.debug ?? false,
           ...saveFrame(options),
+          ...frame,
         });
         return results.map((r): Classification => ({
           image: r.image,
@@ -301,6 +350,38 @@ export const createLiveConnection = (
           nonZeroPixels: r.nonZeroPixels,
           ...(r.debugPath ? { debugPath: r.debugPath } : {}),
         }));
+      },
+
+      readSlots: async (req, options) => {
+        const until =
+          req.until === undefined
+            ? {}
+            : {
+                until: {
+                  ...req.until,
+                  intervalMs:
+                    req.until.intervalMs ?? gameDefaults.waitFor.intervalMs,
+                },
+              };
+        return send(
+          "readSlots",
+          {
+            positions: req.positions,
+            label: {
+              ...req.label,
+              glyphs: req.label.glyphs.map((g) => ({
+                value: g.value,
+                image: deps.resolveImage(g.image),
+              })),
+            },
+            sample: req.sample,
+            region: req.region,
+            ...until,
+            ...saveFrame(options),
+            ...frame,
+          },
+          req.until?.timeoutMs ?? 0
+        );
       },
 
       click: async (point, options) => {
@@ -385,9 +466,59 @@ export const createLiveConnection = (
       },
 
       snapshot: async (options) =>
-        send("snapshot", { matcher: options?.matcher ?? null }),
+        send("snapshot", { matcher: options?.matcher ?? null, ...frame }),
+
+      sessionLocked: async () => (await send("sessionLocked", {})).locked,
     };
-    return game;
+    return { game, probeLook };
+  };
+
+  const create: GameAdapter["create"] = (run) => bind(run).game;
+
+  /**
+   * A Run's cleanup Game: its own Run id and a token nothing cancels, so the
+   * Run's cancel (and the grace that rejects the Run's requests) leaves it be.
+   */
+  const cleanup: NonNullable<GameAdapter["cleanup"]> = (run) => {
+    const { game } = bind({
+      runId: `${run.runId}:cleanup`,
+      token: createCancellationToken(),
+    });
+    return {
+      click: game.click,
+      readSlots: game.readSlots,
+      sessionLocked: game.sessionLocked,
+    };
+  };
+
+  const probe = (run: RunBinding, options?: ProbeOptions): Probe => {
+    const { game, probeLook } = bind(run, options?.frame);
+    const frame: FrameFile =
+      options?.frame === undefined ? {} : { frame: options.frame };
+    return {
+      snapshot: game.snapshot,
+      classify: game.classify,
+      readSlots: game.readSlots,
+      click: game.click,
+      drag: game.drag,
+      key: game.key,
+      scroll: game.scroll,
+      look: probeLook,
+      template: (cut) =>
+        request(
+          run.runId,
+          run.token,
+          "template",
+          {
+            region: cut.region,
+            saveTo: cut.saveTo,
+            ...(cut.matcher === undefined ? {} : { matcher: cut.matcher }),
+            overwrite: cut.overwrite ?? false,
+            ...frame,
+          },
+          0
+        ),
+    };
   };
 
   /**
@@ -412,5 +543,10 @@ export const createLiveConnection = (
     }, graceMs);
   };
 
-  return { adapter: { create, cancel }, receive, close };
+  return {
+    adapter: { create, cancel, resolveTarget, cleanup },
+    probe,
+    receive,
+    close,
+  };
 };

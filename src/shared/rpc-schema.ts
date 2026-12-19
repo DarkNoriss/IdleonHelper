@@ -17,6 +17,11 @@ import type {
 } from "../types/construction";
 import type { LogEntry } from "../types/logs";
 import type { AppState, ScriptMap, WeeklyBattleData } from "../types/scripts";
+import type {
+  CycleSummary,
+  CycleSummaryAdded,
+  SessionInfo,
+} from "./sushi/cycle-summary";
 
 /** One queue enqueue, with the args correlated to the script id. */
 export type EnqueueParams = {
@@ -38,6 +43,12 @@ export type AwaitingConsent = {
   expiresAt: number;
 };
 
+/**
+ * One new Save for the main process's Save holder (ADR 0007): the raw-json
+ * store's string, or null when the view's Save was cleared.
+ */
+export type SaveChanged = { json: string | null; fromCache: boolean };
+
 export type AppRPC = {
   bun: RPCSchema<{
     requests: {
@@ -47,6 +58,11 @@ export type AppRPC = {
       };
       queueEnqueue: { params: EnqueueParams; response: { itemId: string } };
       queueRemove: { params: { itemId: string }; response: void };
+      /** New args for a Queue item (Auto's settings, ADR 0012); false when it is gone. */
+      queueUpdateArgs: {
+        params: { itemId: string; args: unknown[] };
+        response: boolean;
+      };
       queueClear: { params: void; response: void };
       constructionSolve: {
         params: {
@@ -66,11 +82,19 @@ export type AppRPC = {
       appIsDev: { params: void; response: boolean };
       authSignIn: { params: void; response: SignInResult };
       authCancel: { params: void; response: { ok: true } };
+      /** Auto sessions kept on disk, newest first (#250). */
+      sushiSessionsList: { params: void; response: SessionInfo[] };
+      /** One Auto session's Cycle summaries in order; empty when unknown. */
+      sushiSessionRead: {
+        params: { sessionId: string };
+        response: CycleSummary[];
+      };
     };
     messages: {
       windowMinimize: void;
       windowToggleMaximize: void;
       windowClose: void;
+      saveChanged: SaveChanged;
     };
   }>;
   webview: RPCSchema<{
@@ -79,6 +103,8 @@ export type AppRPC = {
       stateChanged: StateChanged;
       logAppended: LogEntry;
       authAwaitingConsent: AwaitingConsent;
+      /** A Cycle summary as Auto's Cycle ends (#250). */
+      sushiCycleSummary: CycleSummaryAdded;
     };
   }>;
 };
