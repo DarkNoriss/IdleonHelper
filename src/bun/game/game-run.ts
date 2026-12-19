@@ -4,7 +4,7 @@ import {
   type CancellationToken,
   createCancellationToken,
 } from "../utils/cancellation-token";
-import type { Game } from "./game";
+import type { Game, Target } from "./game";
 import { recordGame } from "./record-game";
 
 /** What the Game is bound to: the Run's id and cancellation. */
@@ -21,6 +21,11 @@ export type GameAdapter = {
    * no Save.
    */
   save?: (run: RunBinding) => SaveSource;
+  /**
+   * A Target as this adapter searches for it (image resolved, defaults filled
+   * in); a recorded Run keeps it beside each look (#230).
+   */
+  resolveTarget?: (target: Target) => Target;
 };
 
 /** A Run's Game together with the handle to cancel the Run. */
@@ -61,7 +66,7 @@ export const openGameRun = (
   const recorder =
     options.recordTo === undefined
       ? undefined
-      : recordGame(game, options.recordTo, save);
+      : recordGame(game, options.recordTo, save, adapter.resolveTarget);
   return {
     runId,
     token,

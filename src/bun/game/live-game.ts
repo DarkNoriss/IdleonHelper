@@ -218,6 +218,19 @@ export const createLiveConnection = (
   };
 
   /**
+   * A Target as the backend searches for it: image resolved to its absolute
+   * path, every default filled in; the region stays off for the whole window.
+   */
+  const resolveTarget = (
+    target: Target
+  ): Required<Omit<Target, "region">> & Pick<Target, "region"> => ({
+    image: deps.resolveImage(target.image),
+    matcher: target.matcher ?? { kind: "gray" },
+    ...(target.region === undefined ? {} : { region: target.region }),
+    threshold: target.threshold ?? gameDefaults.threshold,
+  });
+
+  /**
    * A Run's Game, and its look as a Probe answers it. With a Frame file (only
    * Probes pass one), looks, classifies and snapshots read it instead of
    * capturing the Game window.
@@ -235,12 +248,10 @@ export const createLiveConnection = (
       workMs = 0
     ): Promise<Ops[K]["result"]> => request(runId, token, op, args, workMs);
 
-    const wireTarget = (target: Target): WireTarget => ({
-      image: deps.resolveImage(target.image),
-      matcher: target.matcher ?? { kind: "gray" },
-      region: target.region ?? null,
-      threshold: target.threshold ?? gameDefaults.threshold,
-    });
+    const wireTarget = (target: Target): WireTarget => {
+      const resolved = resolveTarget(target);
+      return { ...resolved, region: resolved.region ?? null };
+    };
 
     const wireTargets = (
       target: Target | Targets
@@ -479,5 +490,10 @@ export const createLiveConnection = (
     }, graceMs);
   };
 
-  return { adapter: { create, cancel }, probe, receive, close };
+  return {
+    adapter: { create, cancel, resolveTarget },
+    probe,
+    receive,
+    close,
+  };
 };
