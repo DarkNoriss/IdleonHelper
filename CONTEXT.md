@@ -59,6 +59,10 @@ _Avoid_: Raw json, cloudsave data
 The written meaning of one game feature's fields in the **Save**: key, type, meaning, how we know and how sure we are.
 _Avoid_: Save schema, data notes
 
+**Sample Save**:
+A trimmed copy of one real **Save** kept in the repo: every top-level key is there, but only the values of keys a **Game-data doc** covers are kept, so no account details travel with it.
+_Avoid_: Save fixture, test save, dump
+
 ### Sushi Station
 
 **Sushi Station**:
