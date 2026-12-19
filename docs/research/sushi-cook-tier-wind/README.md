@@ -170,5 +170,7 @@ Other checks:
   <shape> <policy index> <cap> [hours] [seeds] [width]` prints one JSON line.
 - `breakeven.ts`: the break-even lifts.
 - `table.ts`: the table from `runs/*.json`.
-- `runs/`, `runs-w64/`, `runs-deep/`: one JSON per run.
+- `runs/`, `runs-w64/`: one JSON per run. Runs stopped unfinished, for time: hold at c*-6 on the
+  late and early shapes, hold at c*-8 on all three, and merge-as-they-arrive at c*-8 (about 1,200
+  Cooks an hour, far past any time budget).
 - `sample-stats.ts`: the Sample Save's station numbers.
