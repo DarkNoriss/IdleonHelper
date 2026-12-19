@@ -1,4 +1,4 @@
-import type { HsvColor, Point } from "../../../backend/backend-types";
+import type { Hsv as HsvColor, Point } from "../../../game/game";
 
 /**
  * Static coordinates for the cloudsave flow.

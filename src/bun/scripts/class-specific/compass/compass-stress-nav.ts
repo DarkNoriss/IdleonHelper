@@ -1,5 +1,4 @@
 import { COMPASS_NODE_DEFS } from "@/shared/compass-config";
-import { backendCommand } from "../../../backend/index";
 import { logger } from "../../../utils/index";
 import { defineScript } from "../../define-script";
 import {
@@ -24,7 +23,7 @@ const shuffleInPlace = <T>(arr: T[]): void => {
 export default defineScript<[]>({
   id: "classSpecific.compass.stressTestNav",
   name: "Debug: Compass Nav Stress Test",
-  run: async ({ token }) => {
+  run: async ({ token, game }) => {
     const allNodeIds = COMPASS_NODE_DEFS.map((n) => n.id);
 
     const queue: string[] = [];
@@ -37,18 +36,13 @@ export default defineScript<[]>({
       `Stress test: ${allNodeIds.length} unique nodes x ${REPEATS_PER_NODE} = ${queue.length} navigations`
     );
 
-    await openCompass(token);
-    await scrollInAtCenter(token, COMPASS_CENTER);
-    await dismissPanel(token);
+    await openCompass(game);
+    await scrollInAtCenter(game, COMPASS_CENTER);
+    await dismissPanel(game);
 
-    const startNode = await findAnyNode(token);
+    const startNode = await findAnyNode(game, token);
     logger.log(`Starting from: ${startNode.id}`);
-    await backendCommand.drag(
-      startNode.point,
-      COMPASS_CENTER,
-      { instant: true },
-      token
-    );
+    await game.drag(startNode.point, COMPASS_CENTER, { instant: true });
 
     const graph = await loadGraph();
     const visits = new Map<string, number>();
@@ -76,6 +70,7 @@ export default defineScript<[]>({
           target,
           COMPASS_CENTER,
           graph,
+          game,
           token,
           { quiet: true }
         );

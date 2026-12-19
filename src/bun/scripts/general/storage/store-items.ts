@@ -1,32 +1,26 @@
-import { backendCommand } from "../../../backend/index";
 import { logger } from "../../../utils/index";
 import { defineScript } from "../../define-script";
 import { navigation } from "../../game-nav/index";
 
+const DEPOSIT_ALL = "ui/codex/quik-ref/storage/deposit_all";
+
 export default defineScript({
   id: "general.storeItems.run",
   name: "Store Items",
-  run: async ({ token }) => {
+  run: async ({ token, game }) => {
     token.throwIfCancelled();
     logger.log("Store items script: navigating to Storage...");
-    await navigation.quickRef.toStorage(token);
+    await navigation.quickRef.toStorage(game);
 
     // Check if deposit_all.png is visible (quick check with 100ms timeout)
     token.throwIfCancelled();
     logger.log("Checking if deposit_all button is visible...");
-    const isDepositAllVisible = await backendCommand.isVisible(
-      "ui/codex/quik-ref/storage/deposit_all",
-      undefined,
-      token
-    );
+    const isDepositAllVisible = await game.look({ image: DEPOSIT_ALL });
 
     if (isDepositAllVisible.length > 0) {
       logger.log("deposit_all button is visible, clicking it...");
-      const clicked = await backendCommand.findAndClick(
-        "ui/codex/quik-ref/storage/deposit_all",
-        undefined,
-        token
-      );
+      const clicked =
+        (await game.clickWhenSeen({ image: DEPOSIT_ALL })) !== null;
       if (!clicked) {
         logger.log("Failed to click deposit_all button");
       }
@@ -34,18 +28,14 @@ export default defineScript({
       logger.log(
         "deposit_all button not visible, clicking info.png to open info screen..."
       );
-      const infoClicked = await backendCommand.findAndClick(
-        "ui/codex/quik-ref/storage/info",
-        undefined,
-        token
-      );
+      const infoClicked =
+        (await game.clickWhenSeen({
+          image: "ui/codex/quik-ref/storage/info",
+        })) !== null;
       if (infoClicked) {
         logger.log("Info screen opened, now clicking deposit_all...");
-        const depositAllClicked = await backendCommand.findAndClick(
-          "ui/codex/quik-ref/storage/deposit_all",
-          undefined,
-          token
-        );
+        const depositAllClicked =
+          (await game.clickWhenSeen({ image: DEPOSIT_ALL })) !== null;
         if (!depositAllClicked) {
           logger.log("Failed to click deposit_all button after opening info");
         }
@@ -57,11 +47,10 @@ export default defineScript({
     // Click deposit_cash.png
     token.throwIfCancelled();
     logger.log("Clicking deposit_cash button...");
-    const depositCashClicked = await backendCommand.findAndClick(
-      "ui/codex/quik-ref/storage/deposit_cash",
-      undefined,
-      token
-    );
+    const depositCashClicked =
+      (await game.clickWhenSeen({
+        image: "ui/codex/quik-ref/storage/deposit_cash",
+      })) !== null;
     if (!depositCashClicked) {
       logger.log("Failed to click deposit_cash button");
     }
@@ -69,11 +58,10 @@ export default defineScript({
     // Click deposit_cash_max.png
     token.throwIfCancelled();
     logger.log("Clicking deposit_cash_max button...");
-    const depositCashMaxClicked = await backendCommand.findAndClick(
-      "ui/codex/quik-ref/storage/deposit_cash_max",
-      undefined,
-      token
-    );
+    const depositCashMaxClicked =
+      (await game.clickWhenSeen({
+        image: "ui/codex/quik-ref/storage/deposit_cash_max",
+      })) !== null;
     if (!depositCashMaxClicked) {
       logger.log("Failed to click deposit_cash_max button");
     }
@@ -81,11 +69,8 @@ export default defineScript({
     // Click ui/items.png
     token.throwIfCancelled();
     logger.log("Clicking ui/items button...");
-    const itemsClicked = await backendCommand.findAndClick(
-      "ui/items",
-      undefined,
-      token
-    );
+    const itemsClicked =
+      (await game.clickWhenSeen({ image: "ui/items" })) !== null;
     if (!itemsClicked) {
       logger.log("Failed to click ui/items button");
     }

@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "steps": [
+    {
+      "looks": [
+        {
+          "op": "waitFor",
+          "target": { "image": "items/candy_1", "threshold": 0.96 },
+          "sightings": [{ "point": { "x": 512, "y": 300 }, "score": 0.98 }]
+        }
+      ],
+      "input": {
+        "op": "click",
+        "point": { "x": 512, "y": 300 },
+        "options": { "holdTime": 300 }
+      }
+    },
+    {
+      "looks": [
+        {
+          "op": "waitFor",
+          "target": { "image": "items/candy_1", "threshold": 0.96 },
+          "sightings": [{ "point": { "x": 560, "y": 300 }, "score": 0.97 }]
+        }
+      ],
+      "input": {
+        "op": "click",
+        "point": { "x": 560, "y": 300 },
+        "options": { "holdTime": 300 }
+      }
+    },
+    {
+      "looks": [
+        {
+          "op": "waitFor",
+          "target": { "image": "items/candy_1", "threshold": 0.96 },
+          "sightings": []
+        }
+      ]
+    }
+  ]
+}

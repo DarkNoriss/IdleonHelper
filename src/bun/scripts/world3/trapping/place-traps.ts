@@ -1,8 +1,8 @@
 import { critters, trapConfigs } from "../../../../parsers/trapping";
-import type { Point } from "../../../backend/backend-types";
-import { backendCommand } from "../../../backend/index";
+import type { Game, Point } from "../../../game/game";
 import { setState } from "../../../state-hub";
-import { delay, logger } from "../../../utils/index";
+import { delay } from "../../../utils/cancellation-token";
+import { logger } from "../../../utils/logger";
 import { defineScript } from "../../define-script";
 import { closeMenu } from "../../keys";
 
@@ -20,21 +20,17 @@ const sortRowMajor = (points: Point[]): Point[] => {
   });
 };
 
-const clickFast = async (
-  image: string,
-  token: Parameters<Parameters<typeof defineScript>[0]["run"]>[0]["token"]
-): Promise<void> => {
-  const result = await backendCommand.find(image, undefined, token);
-  if (result.length === 0) {
+const clickFast = async (image: string, game: Game): Promise<void> => {
+  const clicked = await game.clickWhenSeen({ image }, { click: FAST_CLICK });
+  if (clicked === null) {
     throw new Error(`Could not find ${image}`);
   }
-  await backendCommand.click(result[0]!, FAST_CLICK, token);
 };
 
 export default defineScript<[string, string, string]>({
   id: "world3.trapping.placeTraps",
   name: "Place Traps",
-  run: async ({ token, args: [critter, trapType, timer] }) => {
+  run: async ({ token, game, args: [critter, trapType, timer] }) => {
     if (!critters.some((c) => c.value === critter)) {
       throw new Error(`Unknown critter: ${critter}`);
     }
@@ -59,24 +55,16 @@ export default defineScript<[string, string, string]>({
 
     try {
       // Open trapping UI
-      const isOpen = await backendCommand.isVisible(
-        "trapping/trapping_delete_trap",
-        undefined,
-        token
-      );
+      const isOpen = await game.look({
+        image: "trapping/trapping_delete_trap",
+      });
       if (isOpen.length === 0) {
         logger.log("Opening trapping UI...");
-        await backendCommand.findAndClick(
-          "trapping/trapping_drone",
-          undefined,
-          token
-        );
+        await game.clickWhenSeen({ image: "trapping/trapping_drone" });
         await delay(250, token);
-        const confirmed = await backendCommand.isVisible(
-          "trapping/trapping_delete_trap",
-          undefined,
-          token
-        );
+        const confirmed = await game.look({
+          image: "trapping/trapping_delete_trap",
+        });
         if (confirmed.length === 0) {
           throw new Error("Failed to open trapping UI");
         }
@@ -84,37 +72,23 @@ export default defineScript<[string, string, string]>({
 
       // Delete all existing traps
       logger.log("Deleting all traps...");
-      await backendCommand.findAndClick(
-        "trapping/trapping_delete_trap",
-        undefined,
-        token
-      );
+      await game.clickWhenSeen({ image: "trapping/trapping_delete_trap" });
       await delay(250, token);
-      await backendCommand.findAndClick(
-        "trapping/trapping_trash_all",
-        undefined,
-        token
-      );
-      await closeMenu(token);
+      await game.clickWhenSeen({ image: "trapping/trapping_trash_all" });
+      await closeMenu(game, token);
 
       // Reopen and select critter
       logger.log("Reopening UI, selecting critter...");
-      await backendCommand.findAndClick(
-        "trapping/trapping_drone",
-        undefined,
-        token
-      );
-      await backendCommand.findAndClick(critterImage, undefined, token);
+      await game.clickWhenSeen({ image: "trapping/trapping_drone" });
+      await game.clickWhenSeen({ image: critterImage });
 
       // Navigate to first character
-      const atFirstChar = await backendCommand.isVisible(
-        "trapping/trapping_char_back_off",
-        undefined,
-        token
-      );
+      const atFirstChar = await game.look({
+        image: "trapping/trapping_char_back_off",
+      });
       if (atFirstChar.length === 0) {
         logger.log("Navigating to first character...");
-        await clickFast("trapping/trapping_char_back", token);
+        await clickFast("trapping/trapping_char_back", game);
         await delay(NAV_DELAY, token);
       }
 
@@ -129,28 +103,22 @@ export default defineScript<[string, string, string]>({
         logger.log(`Character ${characterNum}: placing trap...`);
 
         // Click place trap
-        let placeTrapClicked = await backendCommand.findAndClick(
-          "trapping/trapping_place_trap",
-          undefined,
-          token
-        );
+        let placeTrapClicked = await game.clickWhenSeen({
+          image: "trapping/trapping_place_trap",
+        });
 
-        if (!placeTrapClicked) {
-          const needsCritter = await backendCommand.isVisible(
-            "trapping/trapping_select_critter",
-            undefined,
-            token
-          );
+        if (placeTrapClicked === null) {
+          const needsCritter = await game.look({
+            image: "trapping/trapping_select_critter",
+          });
           if (needsCritter.length > 0) {
             logger.log("Critter not selected, retrying...");
-            await backendCommand.findAndClick(critterImage, undefined, token);
-            placeTrapClicked = await backendCommand.findAndClick(
-              "trapping/trapping_place_trap",
-              undefined,
-              token
-            );
+            await game.clickWhenSeen({ image: critterImage });
+            placeTrapClicked = await game.clickWhenSeen({
+              image: "trapping/trapping_place_trap",
+            });
           }
-          if (!placeTrapClicked) {
+          if (placeTrapClicked === null) {
             throw new Error(
               `Place Trap button not found for character ${characterNum}`
             );
@@ -159,14 +127,12 @@ export default defineScript<[string, string, string]>({
 
         // Navigate to trap type page (first character only)
         if (isFirstCharacter) {
-          const atFirstTrap = await backendCommand.isVisible(
-            "trapping/trapping_trap_back_off",
-            undefined,
-            token
-          );
+          const atFirstTrap = await game.look({
+            image: "trapping/trapping_trap_back_off",
+          });
           if (atFirstTrap.length === 0) {
             logger.log("Navigating to first trap page...");
-            await clickFast("trapping/trapping_trap_back", token);
+            await clickFast("trapping/trapping_trap_back", game);
             await delay(NAV_DELAY, token);
           }
 
@@ -174,38 +140,26 @@ export default defineScript<[string, string, string]>({
             logger.log(
               `Navigating to ${trapType} page (${trapIndex} clicks)...`
             );
-            const nextBtn = await backendCommand.find(
-              "trapping/trapping_trap_next",
-              undefined,
-              token
+            const nextBtn = await game.clickWhenSeen(
+              { image: "trapping/trapping_trap_next" },
+              { click: { times: trapIndex } }
             );
-            if (nextBtn.length === 0) {
+            if (nextBtn === null) {
               throw new Error("Trap next button not found");
             }
-            await backendCommand.click(
-              nextBtn[0]!,
-              { times: trapIndex },
-              token
-            );
           }
         }
 
         // Verify trap type visible
-        const trapVisible = await backendCommand.isVisible(
-          trapImage,
-          undefined,
-          token
-        );
+        const trapVisible = await game.look({ image: trapImage });
         if (trapVisible.length === 0) {
           throw new Error(`Trap type ${trapType} not visible after navigation`);
         }
 
         // Select timer from grid
         if (isFirstCharacter || !savedTimerCoords) {
-          const findResult = await backendCommand.find(
-            trapImage,
-            undefined,
-            token
+          const findResult = (await game.waitFor({ image: trapImage })).map(
+            (s) => s.point
           );
           if (findResult.length === 0) {
             throw new Error(`No trap images found for ${trapType}`);
@@ -224,38 +178,28 @@ export default defineScript<[string, string, string]>({
           );
         }
 
-        await backendCommand.click(savedTimerCoords, FAST_CLICK, token);
+        await game.click(savedTimerCoords, FAST_CLICK);
 
         // Return to character select
-        await backendCommand.findAndClick(
-          "trapping/trapping_drone",
-          undefined,
-          token
-        );
+        await game.clickWhenSeen({ image: "trapping/trapping_drone" });
         await delay(300, token);
 
         // Check for next character
-        const noMoreCharacters = await backendCommand.isVisible(
-          "trapping/trapping_char_next_off",
-          undefined,
-          token
-        );
+        const noMoreCharacters = await game.look({
+          image: "trapping/trapping_char_next_off",
+        });
         if (noMoreCharacters.length > 0) {
           break;
         }
 
-        await backendCommand.findAndClick(
-          "trapping/trapping_char_next",
-          undefined,
-          token
-        );
+        await game.clickWhenSeen({ image: "trapping/trapping_char_next" });
 
         isFirstCharacter = false;
         characterNum++;
       }
 
       // Close
-      await closeMenu(token);
+      await closeMenu(game, token);
       logger.log(`Done! Placed traps for ${characterNum} characters.`);
     } finally {
       setState("placeTraps", { current: null });

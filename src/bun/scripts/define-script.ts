@@ -1,7 +1,10 @@
+import type { Game } from "../game/game";
 import type { CancellationToken } from "../utils/cancellation-token";
 
 export type ScriptContext<TArgs extends unknown[] = []> = {
   token: CancellationToken;
+  /** The Run's Game; its calls are bound to the Run and take no token. */
+  game: Game;
   args: TArgs;
 };
 
@@ -36,6 +39,7 @@ export const defineScript = <TArgs extends unknown[] = [], TResult = void>(
   run: (context) =>
     config.run({
       token: context.token,
+      game: context.game,
       args: context.args as TArgs,
     }),
 });

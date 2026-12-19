@@ -1,4 +1,4 @@
-import type { HsvColor, Point } from "../../../backend/backend-types";
+import type { Hsv, HsvMatcher, Point } from "../../../game/game";
 
 // Geometry shared across class-specific upgrader panels (tesseract, grimoire,
 // ...). All panels show 8 rows per page and snap per-row, but the total row
@@ -52,8 +52,13 @@ export const UPGRADER_CLICK_SETTLE_MS = 250;
 
 // HSV bounds for the panel header check - same shape used elsewhere for
 // bright UI text/icons on darker backgrounds.
-export const UPGRADER_UI_HSV_LOWER: HsvColor = { h: 0, s: 0, v: 128 };
-export const UPGRADER_UI_HSV_UPPER: HsvColor = { h: 192, s: 255, v: 255 };
+export const UPGRADER_UI_HSV_LOWER: Hsv = { h: 0, s: 0, v: 128 };
+export const UPGRADER_UI_HSV_UPPER: Hsv = { h: 192, s: 255, v: 255 };
+export const UPGRADER_UI_MATCHER: HsvMatcher = {
+  kind: "hsv",
+  lower: UPGRADER_UI_HSV_LOWER,
+  upper: UPGRADER_UI_HSV_UPPER,
+};
 
 // Computes scrollbar handle target and on-screen click point for the row at
 // `index`. For indices 0..maxTopRow the row sits at the top of the visible

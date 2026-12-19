@@ -11,7 +11,7 @@ const LOG_PREFIX = "tesseract-upgrader";
 export default defineScript<[UpgraderStep[], boolean]>({
   id: "classSpecific.tesseract.runUpgrader",
   name: "Tesseract - Run Upgrader",
-  run: ({ token, args: [steps, dryRun] }) =>
+  run: ({ token, game, args: [steps, dryRun] }) =>
     runUpgraderLoop(
       steps,
       {
@@ -27,6 +27,7 @@ export default defineScript<[UpgraderStep[], boolean]>({
         logPrefix: LOG_PREFIX,
       },
       dryRun,
+      game,
       token
     ),
 });

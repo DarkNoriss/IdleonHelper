@@ -1,99 +1,98 @@
-import { backendCommand } from "../../backend/index";
-import type { CancellationToken } from "../../utils/cancellation-token";
-import { delay, logger } from "../../utils/index";
+import type { Game, HsvMatcher, Rect, Targets } from "../../game/game";
+import { type CancellationToken, delay } from "../../utils/cancellation-token";
+import { logger } from "../../utils/logger";
 import { codex } from "./codex";
 import { navigateTo } from "./helpers";
 
-const PAGE_HSV_LOWER = { h: 0, s: 0, v: 128 } as const;
-const PAGE_HSV_UPPER = { h: 192, s: 255, v: 255 } as const;
+const PAGE_MATCHER: HsvMatcher = {
+  kind: "hsv",
+  lower: { h: 0, s: 0, v: 128 },
+  upper: { h: 192, s: 255, v: 255 },
+};
 const PAGE_DETECT_THRESHOLD = 0.99;
 // Restrict page detection to the left side of the screen (cogs panel).
 // The right side has a "characters" UI element that false-matches on page-1.
-const PAGE_DETECT_OFFSET = {
-  left: 0,
-  top: 0,
-  right: 500,
-  bottom: 600,
-} as const;
+const PAGE_DETECT_REGION: Rect = { x: 0, y: 0, width: 500, height: 600 };
 const TOTAL_PAGES = 8;
 const pagePath = (page: number): string =>
   `ui/codex/quik-ref/construction/page-${page}`;
 
 export const construction = {
-  toConstruction: async (token: CancellationToken): Promise<boolean> => {
+  toConstruction: async (game: Game): Promise<boolean> => {
     return await navigateTo(
       "ui/codex/quik-ref/construction/cogs_tab",
       "ui/codex/quik-ref/construction/construction",
       codex.toQuikRef,
-      token,
+      game,
       "Construction"
     );
   },
-  toCogsTab: async (token: CancellationToken): Promise<boolean> => {
+  toCogsTab: async (game: Game): Promise<boolean> => {
     return await navigateTo(
       "ui/codex/quik-ref/construction/flaggy-rate",
       "ui/codex/quik-ref/construction/cogs_tab",
       construction.toConstruction,
-      token,
+      game,
       "Cogs Tab"
     );
   },
-  ensureFirstPage: async (token: CancellationToken): Promise<boolean> => {
+  ensureFirstPage: async (game: Game): Promise<boolean> => {
     return await ensurePage(
       "ui/codex/quik-ref/construction/cogs-page-prev",
       "ui/codex/quik-ref/construction/cogs-page-prev-off",
       "first page",
       "previous button",
-      token
+      game
     );
   },
-  ensureLastPage: async (token: CancellationToken): Promise<boolean> => {
+  ensureLastPage: async (game: Game): Promise<boolean> => {
     return await ensurePage(
       "ui/codex/quik-ref/construction/cogs-page-next",
       "ui/codex/quik-ref/construction/cogs-page-next-off",
       "last page",
       "next button",
-      token
+      game
     );
   },
-  ensureCogShelfOff: async (token: CancellationToken): Promise<boolean> => {
+  ensureCogShelfOff: async (game: Game): Promise<boolean> => {
     return await ensureToggle(
       "ui/codex/quik-ref/construction/cogs-shelf-off",
       "ui/codex/quik-ref/construction/cogs-shelf",
       "cog shelf",
       "off",
-      token
+      game
     );
   },
-  ensureCogShelfOn: async (token: CancellationToken): Promise<boolean> => {
+  ensureCogShelfOn: async (game: Game): Promise<boolean> => {
     return await ensureToggle(
       "ui/codex/quik-ref/construction/cogs-shelf",
       "ui/codex/quik-ref/construction/cogs-shelf-off",
       "cog shelf",
       "on",
-      token
+      game
     );
   },
-  ensureTrashOff: async (token: CancellationToken): Promise<boolean> => {
+  ensureTrashOff: async (game: Game): Promise<boolean> => {
     return await ensureToggle(
       "ui/codex/quik-ref/construction/cogs-trash-off",
       "ui/codex/quik-ref/construction/cogs-trash",
       "trash",
       "off",
-      token
+      game
     );
   },
-  ensureTrashOn: async (token: CancellationToken): Promise<boolean> => {
+  ensureTrashOn: async (game: Game): Promise<boolean> => {
     return await ensureToggle(
       "ui/codex/quik-ref/construction/cogs-trash",
       "ui/codex/quik-ref/construction/cogs-trash-off",
       "trash",
       "on",
-      token
+      game
     );
   },
   navigateToPage: async (
     targetPage: number,
+    game: Game,
     token: CancellationToken
   ): Promise<number> => {
     if (targetPage < 1 || targetPage > TOTAL_PAGES) {
@@ -111,7 +110,7 @@ export const construction = {
     while (clicks < MAX_CLICK_ITERATIONS) {
       token.throwIfCancelled();
 
-      const detected = await detectCurrentPage(token);
+      const detected = await detectCurrentPage(game);
       if (detected === null) {
         throw new Error(
           `navigateToPage - cannot detect current page (target ${targetPage}, after ${clicks} clicks)`
@@ -131,7 +130,7 @@ export const construction = {
           ? "ui/codex/quik-ref/construction/cogs-page-next"
           : "ui/codex/quik-ref/construction/cogs-page-prev";
 
-      const result = await backendCommand.find(buttonImage, undefined, token);
+      const result = await game.waitFor({ image: buttonImage });
       if (result.length === 0) {
         throw new Error(
           `navigateToPage - ${direction} button not found (target ${targetPage}, detected ${detected})`
@@ -141,7 +140,7 @@ export const construction = {
       logger.log(
         `navigateToPage - on page ${detected}, target ${targetPage}, clicking ${direction}`
       );
-      await backendCommand.click(result[0]!, undefined, token);
+      await game.click(result[0]!.point);
       await delay(100, token);
 
       lastDetected = detected;
@@ -154,21 +153,18 @@ export const construction = {
   },
 } as const;
 
-const detectCurrentPage = async (
-  token: CancellationToken
-): Promise<number | null> => {
-  const images: Record<string, string> = {};
+const detectCurrentPage = async (game: Game): Promise<number | null> => {
+  const pages: Targets = {};
   for (let page = 1; page <= TOTAL_PAGES; page++) {
-    images[String(page)] = pagePath(page);
+    pages[String(page)] = {
+      image: pagePath(page),
+      matcher: PAGE_MATCHER,
+      threshold: PAGE_DETECT_THRESHOLD,
+      region: PAGE_DETECT_REGION,
+    };
   }
 
-  const results = await backendCommand.isVisibleHSVParallel(
-    images,
-    PAGE_HSV_LOWER,
-    PAGE_HSV_UPPER,
-    { threshold: PAGE_DETECT_THRESHOLD, offset: PAGE_DETECT_OFFSET },
-    token
-  );
+  const results = await game.look(pages);
 
   const matched: number[] = [];
   for (let page = 1; page <= TOTAL_PAGES; page++) {
@@ -191,45 +187,33 @@ const ensurePage = async (
   confirmationImage: string,
   pageName: string,
   buttonName: string,
-  token: CancellationToken
+  game: Game
 ): Promise<boolean> => {
   logger.log(`Ensuring we are on the ${pageName}...`);
 
-  const isOnTargetPage = await backendCommand.isVisible(
-    confirmationImage,
-    undefined,
-    token
-  );
+  const isOnTargetPage = await game.look({ image: confirmationImage });
   if (isOnTargetPage.length > 0) {
     logger.log(`Already on ${pageName}`);
     return true;
   }
 
-  const result = await backendCommand.find(buttonImage, undefined, token);
+  const result = await game.waitFor({ image: buttonImage });
 
   if (result.length === 0) {
     logger.log(`${buttonName} not found, assuming we're on ${pageName}`);
     return true;
   }
 
-  const buttonPoint = result[0]!;
+  const buttonPoint = result[0]!.point;
 
   logger.log(`Clicking ${buttonName} 12 times...`);
-  await backendCommand.click(
-    buttonPoint,
-    {
-      times: 12,
-      interval: 25,
-      holdTime: 10,
-    },
-    token
-  );
+  await game.click(buttonPoint, {
+    times: 12,
+    interval: 25,
+    holdTime: 10,
+  });
 
-  const finalCheck = await backendCommand.find(
-    confirmationImage,
-    undefined,
-    token
-  );
+  const finalCheck = await game.waitFor({ image: confirmationImage });
   if (finalCheck.length > 0) {
     logger.log(`Reached ${pageName}`);
     return true;
@@ -244,37 +228,25 @@ const ensureToggle = async (
   buttonImage: string,
   itemName: string,
   targetState: string,
-  token: CancellationToken
+  game: Game
 ): Promise<boolean> => {
   logger.log(`Ensuring ${itemName} is ${targetState}...`);
 
-  const isInTargetState = await backendCommand.isVisible(
-    confirmationImage,
-    undefined,
-    token
-  );
+  const isInTargetState = await game.look({ image: confirmationImage });
   if (isInTargetState.length > 0) {
     logger.log(`${itemName} is already ${targetState}`);
     return true;
   }
 
-  const clicked = await backendCommand.findAndClick(
-    buttonImage,
-    undefined,
-    token
-  );
-  if (!clicked) {
+  const clicked = await game.clickWhenSeen({ image: buttonImage });
+  if (clicked === null) {
     logger.log(
       `${itemName} button not found, assuming it's already ${targetState}`
     );
     return true;
   }
 
-  const finalCheck = await backendCommand.isVisible(
-    confirmationImage,
-    undefined,
-    token
-  );
+  const finalCheck = await game.look({ image: confirmationImage });
   if (finalCheck.length > 0) {
     logger.log(`${itemName} is now ${targetState}`);
     return true;

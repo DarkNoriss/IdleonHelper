@@ -1,0 +1,27 @@
+{
+  "id": "req-1",
+  "runId": "run-1",
+  "op": "waitFor",
+  "deadlineMs": 13000,
+  "targets": {
+    "open": {
+      "image": "C:/assets/ui/open.png",
+      "matcher": {
+        "kind": "hsv",
+        "lower": { "h": 10, "s": 20, "v": 30 },
+        "upper": { "h": 40, "s": 255, "v": 255 }
+      },
+      "region": null,
+      "threshold": 0.925
+    },
+    "closed": {
+      "image": "C:/assets/ui/closed.png",
+      "matcher": { "kind": "gray" },
+      "region": null,
+      "threshold": 0.925
+    }
+  },
+  "timeoutMs": 3000,
+  "intervalMs": 100,
+  "debug": true
+}

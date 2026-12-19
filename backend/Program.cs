@@ -1,65 +1,41 @@
-using System.Net.WebSockets;
 using System.Runtime.Versioning;
 using System.Text;
-using IdleonHelperBackend.Handlers;
+using IdleonHelperBackend.Protocol;
 
 [assembly: SupportedOSPlatform("windows10.0.19041.0")]
 
-var builder = WebApplication.CreateBuilder(args);
-var app = builder.Build();
+// The backend is a console app speaking the stdio protocol (ADR 0003):
+// requests and cancels on stdin, replies and log events on stdout, one JSON
+// message per line. stderr is left for crashes and native noise. A closed
+// stdin ends the process.
 
-app.UseWebSockets();
-
-app.Map("/ws", async context =>
+if (args is ["--check-fixtures", var fixturesDir])
 {
-    if (!context.WebSockets.IsWebSocketRequest)
-    {
-        context.Response.StatusCode = 400;
-        await context.Response.WriteAsync("WebSocket endpoint only");
-        return;
-    }
+  return FixtureCheck.Run(fixturesDir);
+}
 
-    using var ws = await context.WebSockets.AcceptWebSocketAsync();
-    var buffer = new byte[1024 * 64];
+if (args is ["--check-dispatcher"])
+{
+  return await DispatcherCheck.Run();
+}
 
-    try
-    {
-        while (ws.State == WebSocketState.Open)
-        {
-            using var ms = new MemoryStream();
-            WebSocketReceiveResult result;
+Output.Attach(Console.OpenStandardOutput());
+// Anything else that writes to the console lands on stderr, never in the protocol.
+Console.SetOut(Console.Error);
 
-            do
-            {
-                result = await ws.ReceiveAsync(new ArraySegment<byte>(buffer), context.RequestAborted);
-                ms.Write(buffer, 0, result.Count);
-            } while (!result.EndOfMessage);
+using var shutdown = new CancellationTokenSource();
+var dispatcher = Dispatcher.ForGame(shutdown.Token);
 
-            if (result.MessageType == WebSocketMessageType.Close)
-            {
-                await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "Closed by client", context.RequestAborted);
-                break;
-            }
+Log.Info("backend ready");
 
-            if (result.MessageType != WebSocketMessageType.Text) continue;
+using (var stdin = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false)))
+{
+  while (await stdin.ReadLineAsync() is { } line)
+  {
+    dispatcher.Accept(line);
+  }
+}
 
-            var messageJson = Encoding.UTF8.GetString(ms.ToArray());
-
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    await MessageHandler.HandleMessage(ws, messageJson, context.RequestAborted);
-                }
-                catch
-                {
-                }
-            }, context.RequestAborted);
-        }
-    }
-    catch
-    {
-    }
-});
-
-app.Run();
+shutdown.Cancel();
+await dispatcher.DrainAsync().WaitAsync(TimeSpan.FromSeconds(2)).ContinueWith(_ => { });
+return 0;

@@ -5,7 +5,7 @@ import { navigation } from "../../game-nav/index";
 export default defineScript<[string]>({
   id: "general.debug.findAttackSkill",
   name: "Debug: Find Attack Skill",
-  run: async ({ token, args: [skillImage] }) => {
+  run: async ({ game, args: [skillImage] }) => {
     if (!skillImage) {
       throw new Error("skillImage argument is required");
     }
@@ -13,7 +13,7 @@ export default defineScript<[string]>({
     const start = Date.now();
     const clicked = await navigation.findAttackSkill(
       skillImage,
-      token,
+      game,
       skillImage
     );
     const elapsed = Date.now() - start;

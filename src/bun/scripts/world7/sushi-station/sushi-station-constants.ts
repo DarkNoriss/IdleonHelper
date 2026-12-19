@@ -1,8 +1,8 @@
+import type { Classification, Point, Rect } from "../../../game/game";
 import {
   getClickOptionsFromPreset,
   getDragOptionsFromPreset,
-} from "../../../backend/backend-config";
-import type { Point, Rect, RegionResult } from "../../../backend/backend-types";
+} from "../../../game/game-defaults";
 
 export const SUSHI_GRID = {
   ROWS: 8,
@@ -112,15 +112,15 @@ export const parseTierNumber = (match: string): number | null => {
 };
 
 export const countEmptyCells = (
-  results: RegionResult[],
+  results: readonly Classification[],
   availableCells: ReadonlySet<number>
 ): number => {
   const occupied = new Set<number>();
-  for (const r of results) {
-    if (r.match !== null) {
-      occupied.add(r.regionIndex);
+  results.forEach((r, cell) => {
+    if (r.image !== null) {
+      occupied.add(cell);
     }
-  }
+  });
   let empty = 0;
   for (const cell of availableCells) {
     if (!occupied.has(cell)) {

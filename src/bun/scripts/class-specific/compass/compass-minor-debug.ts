@@ -1,5 +1,4 @@
 import { COMPASS_NODE_DEFS } from "@/shared/compass-config";
-import { backendCommand } from "../../../backend/index";
 import { logger } from "../../../utils/index";
 import { defineScript } from "../../define-script";
 import {
@@ -15,7 +14,7 @@ import {
 export default defineScript<[string]>({
   id: "classSpecific.compass.minorDebug",
   name: "Compass Minor Debug",
-  run: async ({ token, args: [nodeId] }) => {
+  run: async ({ token, game, args: [nodeId] }) => {
     const targetDef = COMPASS_NODE_DEFS.find((d) => d.id === nodeId);
     if (!targetDef) {
       throw new Error(`Unknown node: ${nodeId}`);
@@ -29,17 +28,12 @@ export default defineScript<[string]>({
 
     const graph = await loadGraph();
 
-    await openCompass(token);
-    await scrollInAtCenter(token, COMPASS_CENTER);
+    await openCompass(game);
+    await scrollInAtCenter(game, COMPASS_CENTER);
 
-    const startNode = await findAnyNode(token);
+    const startNode = await findAnyNode(game, token);
     logger.log(`Found start node: ${startNode.id}`);
-    await backendCommand.drag(
-      startNode.point,
-      COMPASS_CENTER,
-      { instant: true },
-      token
-    );
+    await game.drag(startNode.point, COMPASS_CENTER, { instant: true });
 
     if (startNode.id !== nodeId) {
       const path = findPath(startNode.id, nodeId, graph);
@@ -50,7 +44,7 @@ export default defineScript<[string]>({
       }
       logger.log(`Navigating: ${path.join(" -> ")}`);
       for (let i = 1; i < path.length; i++) {
-        await centerNodeOrThrow(path[i]!, COMPASS_CENTER, token);
+        await centerNodeOrThrow(path[i]!, COMPASS_CENTER, game);
       }
     }
 
@@ -67,24 +61,20 @@ export default defineScript<[string]>({
 
       token.throwIfCancelled();
       logger.log(`Scanning: ${minor.image}`);
-      const result = await backendCommand.findWithDebug(
-        minor.image,
-        undefined,
-        token
+      // The annotated Frame's path is logged to the Run by the Game.
+      const sightings = await game.waitFor(
+        { image: minor.image },
+        { debug: true }
       );
 
-      if (result.debugImagePath) {
-        logger.log(`Debug image: ${result.debugImagePath}`);
-      }
-
-      if (result.matches.length === 0) {
+      if (sightings.length === 0) {
         logger.log("  No matches found");
       } else {
-        for (const match of result.matches) {
-          const offsetX = match.point.x - COMPASS_CENTER.x;
-          const offsetY = match.point.y - COMPASS_CENTER.y;
+        for (const sighting of sightings) {
+          const offsetX = sighting.point.x - COMPASS_CENTER.x;
+          const offsetY = sighting.point.y - COMPASS_CENTER.y;
           logger.log(
-            `  Match: (${match.point.x}, ${match.point.y}) similarity=${match.similarity.toFixed(3)} offset=(${offsetX}, ${offsetY})`
+            `  Match: (${sighting.point.x}, ${sighting.point.y}) similarity=${sighting.score.toFixed(3)} offset=(${offsetX}, ${offsetY})`
           );
         }
       }

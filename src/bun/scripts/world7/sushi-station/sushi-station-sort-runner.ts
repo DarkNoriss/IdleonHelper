@@ -1,4 +1,4 @@
-import { backendCommand, type Rect } from "../../../backend/index";
+import type { Game, Rect } from "../../../game/game";
 import type { CancellationToken } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/index";
 import {
@@ -7,12 +7,8 @@ import {
   isBoardSorted,
   logBoardGrid,
 } from "./sushi-station-board";
-import {
-  SUSHI_DRAG_OPTIONS,
-  SUSHI_HSV_LOWER,
-  SUSHI_HSV_UPPER,
-  SUSHI_TEMPLATES,
-} from "./sushi-station-constants";
+import { SUSHI_DRAG_OPTIONS } from "./sushi-station-constants";
+import { readSushiCells } from "./sushi-station-game";
 import { planSortDrags } from "./sushi-station-sort-planner";
 
 const log = (msg: string): void => logger.log(`sushi-station-sort - ${msg}`);
@@ -56,6 +52,7 @@ export const runPlannedSort = async (
   regions: Rect[],
   availableCells: ReadonlySet<number>,
   priorityCells: number[],
+  game: Game,
   token: CancellationToken
 ): Promise<SortResult> => {
   let totalDrags = 0;
@@ -63,15 +60,7 @@ export const runPlannedSort = async (
 
   for (let pass = 1; pass <= MAX_SORT_PASSES; pass++) {
     token.throwIfCancelled();
-    const preResponse = await backendCommand.readRegions(
-      regions,
-      { ...SUSHI_HSV_LOWER },
-      { ...SUSHI_HSV_UPPER },
-      SUSHI_TEMPLATES,
-      undefined,
-      token
-    );
-    const preBoard = buildBoardFromResults(preResponse.results);
+    const preBoard = buildBoardFromResults(await readSushiCells(game, regions));
     if (firstPreCount === null) {
       firstPreCount = preBoard.length;
     }
@@ -112,20 +101,14 @@ export const runPlannedSort = async (
         `drag #${i + 1}: ${move.tier} [${move.fromRow},${move.fromCol}] -> [${move.toRow},${move.toCol}]`
       );
       token.throwIfCancelled();
-      await backendCommand.drag(move.from, move.to, SUSHI_DRAG_OPTIONS, token);
+      await game.drag(move.from, move.to, SUSHI_DRAG_OPTIONS);
     }
     totalDrags += moves.length;
 
     token.throwIfCancelled();
-    const postResponse = await backendCommand.readRegions(
-      regions,
-      { ...SUSHI_HSV_LOWER },
-      { ...SUSHI_HSV_UPPER },
-      SUSHI_TEMPLATES,
-      undefined,
-      token
+    const postBoard = buildBoardFromResults(
+      await readSushiCells(game, regions)
     );
-    const postBoard = buildBoardFromResults(postResponse.results);
     logBoardGrid(
       log,
       `board after sort (pass ${pass})`,

@@ -1,8 +1,4 @@
-import type {
-  HsvColor,
-  Point,
-  ScreenOffset,
-} from "../../../backend/backend-types";
+import type { Hsv, HsvMatcher, Point, Rect } from "../../../game/game";
 
 export const ALCHEMY_PATH = "ui/map/world-2/alchemy";
 
@@ -16,13 +12,23 @@ export const ALCHEMY_ARROW_DOWN = `${ALCHEMY_PATH}/arrow_down`;
 export const ALCHEMY_UPGRADE_BUTTON = `${ALCHEMY_PATH}/upgrade`;
 
 // Bubble search HSV bounds (stricter V floor - bubble silhouettes are bright).
-export const ALCHEMY_HSV_LOWER: HsvColor = { h: 0, s: 0, v: 128 };
-export const ALCHEMY_HSV_UPPER: HsvColor = { h: 192, s: 255, v: 255 };
+export const ALCHEMY_HSV_LOWER: Hsv = { h: 0, s: 0, v: 128 };
+export const ALCHEMY_HSV_UPPER: Hsv = { h: 192, s: 255, v: 255 };
+export const ALCHEMY_BUBBLE_MATCHER: HsvMatcher = {
+  kind: "hsv",
+  lower: ALCHEMY_HSV_LOWER,
+  upper: ALCHEMY_HSV_UPPER,
+};
 
 // UI element HSV bounds (looser V floor - preserves thin/dim shape details like
 // arrow outlines and the Upgrade button).
-export const ALCHEMY_UI_HSV_LOWER: HsvColor = { h: 0, s: 0, v: 1 };
-export const ALCHEMY_UI_HSV_UPPER: HsvColor = { h: 192, s: 255, v: 255 };
+export const ALCHEMY_UI_HSV_LOWER: Hsv = { h: 0, s: 0, v: 1 };
+export const ALCHEMY_UI_HSV_UPPER: Hsv = { h: 192, s: 255, v: 255 };
+export const ALCHEMY_UI_MATCHER: HsvMatcher = {
+  kind: "hsv",
+  lower: ALCHEMY_UI_HSV_LOWER,
+  upper: ALCHEMY_UI_HSV_UPPER,
+};
 
 export const ALCHEMY_CLICKS_PER_BUBBLE = 100;
 export const ALCHEMY_PAGES_PER_COLUMN = 8;
@@ -46,19 +52,23 @@ export const CAULDRON_ORDER: readonly CauldronKey[] = [
   "kazam",
 ] as const;
 
-// Per-cauldron x-range gates passed as ScreenOffset to HSV searches. Bubble
-// silhouettes can look identical across cauldrons (e.g. EXP-style bubbles in
-// kazam vs damage bubbles in power), so each search is constrained to the
-// owning column's x-band to prevent cross-column false matches.
-//
-// ScreenOffset semantics (per backend FilterMatchesByOffset):
-//   left  -> inclusive min X; 0 = no lower bound
-//   right -> inclusive max X; 0 = no upper bound
-export const CAULDRON_OFFSETS: Record<CauldronKey, ScreenOffset> = {
-  power: { left: 0, right: 200, top: 0, bottom: 0 },
-  quicc: { left: 200, right: 385, top: 0, bottom: 0 },
-  highIq: { left: 385, right: 570, top: 0, bottom: 0 },
-  kazam: { left: 570, right: 765, top: 0, bottom: 0 },
+// Per-cauldron x-range regions for bubble looks. Bubble silhouettes can look
+// identical across cauldrons (e.g. EXP-style bubbles in kazam vs damage
+// bubbles in power), so each look is constrained to the owning column's
+// x-band to prevent cross-column false matches. Columns run the full window
+// height: the bottom edge sits far past any window edge.
+const FULL_HEIGHT = 100_000;
+const column = (left: number, right: number): Rect => ({
+  x: left,
+  y: 0,
+  width: right - left,
+  height: FULL_HEIGHT,
+});
+export const CAULDRON_REGIONS: Record<CauldronKey, Rect> = {
+  power: column(0, 200),
+  quicc: column(200, 385),
+  highIq: column(385, 570),
+  kazam: column(570, 765),
 };
 
 // Runtime-detected per-cauldron up-arrow positions. Populated AFTER

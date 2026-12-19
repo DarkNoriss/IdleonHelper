@@ -5,8 +5,7 @@ import {
 import type { MinorNodeWithParent } from "@/types/compass";
 import type { UpgraderStep } from "@/types/upgrader";
 import { COMPASS_UPGRADE_DEFS } from "../../../../parsers/compass-data";
-import { getClickOptionsFromPreset } from "../../../backend/backend-config";
-import { backendCommand } from "../../../backend/index";
+import { getClickOptionsFromPreset } from "../../../game/game-defaults";
 import { logger } from "../../../utils/index";
 import { defineScript } from "../../define-script";
 import {
@@ -85,24 +84,19 @@ const resolveStep = (step: UpgraderStep): ResolvedUpgrade | null => {
 export default defineScript<[UpgraderStep[]]>({
   id: "classSpecific.compass.run",
   name: "Compass",
-  run: async ({ token, args: [steps] }) => {
+  run: async ({ token, game, args: [steps] }) => {
     logger.log(`Compass: processing ${steps.length} upgrades`);
 
     // Setup
-    await openCompass(token);
-    await scrollInAtCenter(token, COMPASS_CENTER);
+    await openCompass(game);
+    await scrollInAtCenter(game, COMPASS_CENTER);
 
-    await dismissPanel(token);
+    await dismissPanel(game);
 
     // Find starting position
-    const startNode = await findAnyNode(token);
+    const startNode = await findAnyNode(game, token);
     logger.log(`Starting from: ${startNode.id}`);
-    await backendCommand.drag(
-      startNode.point,
-      COMPASS_CENTER,
-      { instant: true },
-      token
-    );
+    await game.drag(startNode.point, COMPASS_CENTER, { instant: true });
 
     const graph = await loadGraph();
     let currentNode = startNode.id;
@@ -133,6 +127,7 @@ export default defineScript<[UpgraderStep[]]>({
           navTarget,
           COMPASS_CENTER,
           graph,
+          game,
           token
         );
 
@@ -148,44 +143,35 @@ export default defineScript<[UpgraderStep[]]>({
 
       let panelIntervalOpened = 0;
       while (panelIntervalOpened < 10) {
-        const hasCost = await backendCommand.isVisible(
-          "compass/compass_cost",
-          undefined,
-          token
-        );
+        const hasCost = await game.look({ image: "compass/compass_cost" });
 
         if (hasCost.length > 0) {
           break;
         }
 
-        await backendCommand.click(clickPoint, undefined, token);
+        await game.click(clickPoint);
         panelIntervalOpened++;
       }
 
       // Click upgrade button
-      const panelState = await backendCommand.findParallel(
-        {
-          upgrade: "compass/compass_upgrade",
-          upgradeOff: "compass/compass_upgrade_off",
-        },
-        { threshold: 0.995 },
-        token
-      );
+      const panelState = await game.waitFor({
+        upgrade: { image: "compass/compass_upgrade", threshold: 0.995 },
+        upgradeOff: { image: "compass/compass_upgrade_off", threshold: 0.995 },
+      });
 
-      if (panelState.upgrade!.length > 0) {
+      if (panelState.upgrade.length > 0) {
         const fastClick = getClickOptionsFromPreset("2x");
-        await backendCommand.click(
-          panelState.upgrade![0]!,
-          { times: resolved.levels, ...fastClick },
-          token
-        );
-      } else if (panelState.upgradeOff!.length > 0) {
+        await game.click(panelState.upgrade[0]!.point, {
+          times: resolved.levels,
+          ...fastClick,
+        });
+      } else if (panelState.upgradeOff.length > 0) {
         logger.log("  Upgrade not available");
       } else {
         logger.log("  ERROR: upgrade panel not detected");
       }
 
-      await dismissPanel(token);
+      await dismissPanel(game);
     }
 
     logger.log(`Compass: done (${steps.length} upgrades processed)`);

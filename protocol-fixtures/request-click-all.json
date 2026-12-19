@@ -1,0 +1,12 @@
+{
+  "id": "req-1",
+  "runId": "run-1",
+  "op": "clickAll",
+  "deadlineMs": 10160,
+  "points": [
+    { "x": 1, "y": 2 },
+    { "x": 3, "y": 4 }
+  ],
+  "interval": 40,
+  "holdTime": 40
+}

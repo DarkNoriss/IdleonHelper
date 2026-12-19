@@ -1,30 +1,24 @@
-import { backendCommand } from "../../../backend/index";
 import { logger } from "../../../utils/index";
 import { defineScript } from "../../define-script";
-import {
-  BOARD,
-  BOARD_HSV_LOWER,
-  BOARD_HSV_UPPER,
-  GAME_BOARD,
-} from "./summoning-constants";
+import { BOARD, BOARD_MATCHER, GAME_BOARD } from "./summoning-constants";
 import { filterBoardOutliers } from "./summoning-helpers";
 
 export const debugBoardRange = defineScript({
   id: "world6.summoning.debugBoardRange",
   name: "Debug - Summoning Board Range",
-  run: async ({ token }) => {
+  run: async ({ game }) => {
     logger.log("summoning-debug - capturing board matches");
-    const matches = await backendCommand.findHSV(
-      GAME_BOARD,
-      BOARD_HSV_LOWER,
-      BOARD_HSV_UPPER,
-      { debug: true },
-      token
+    const sightings = await game.waitFor(
+      { image: GAME_BOARD, matcher: BOARD_MATCHER },
+      { debug: true }
     );
+    const matches = sightings.map((s) => s.point);
 
     logger.log(`summoning-debug - raw: ${matches.length} board tile(s)`);
-    for (const m of matches) {
-      logger.log(`summoning-debug - raw tile at ${m.x},${m.y}`);
+    for (const { point: m, score } of sightings) {
+      logger.log(
+        `summoning-debug - raw tile at ${m.x},${m.y} score=${score.toFixed(4)}`
+      );
     }
 
     if (matches.length === 0) {
@@ -76,16 +70,14 @@ export const debugBoardRange = defineScript({
 export const debugBoardImage = defineScript({
   id: "world6.summoning.debugBoardImage",
   name: "Debug - Summoning Board Image",
-  run: async ({ token }) => {
+  run: async ({ game }) => {
     logger.log("summoning-debug - isVisible board.png with debug screenshot");
-    const matches = await backendCommand.isVisible(
-      BOARD,
-      { debug: true },
-      token
-    );
+    const matches = await game.look({ image: BOARD }, { debug: true });
     logger.log(`summoning-debug - board.png matched ${matches.length} time(s)`);
-    for (const m of matches) {
-      logger.log(`summoning-debug - board match at ${m.x},${m.y}`);
+    for (const { point: m, score } of matches) {
+      logger.log(
+        `summoning-debug - board match at ${m.x},${m.y} score=${score.toFixed(4)}`
+      );
     }
   },
 });

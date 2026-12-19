@@ -1,0 +1,10 @@
+{
+  "id": "req-1",
+  "runId": "run-1",
+  "op": "scroll",
+  "deadlineMs": 10300,
+  "point": { "x": 300, "y": 200 },
+  "delta": -120,
+  "times": 3,
+  "interval": 100
+}

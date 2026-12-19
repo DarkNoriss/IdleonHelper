@@ -6,12 +6,12 @@ import { cloudsave } from "./cloudsave";
 export default defineScript({
   id: "general.closeAndCloudsave",
   name: "Close & Cloudsave",
-  run: async ({ token }) => {
+  run: async ({ token, game }) => {
     logger.log(
       "close-and-cloudsave - pressing ESCAPE to close any open sub-screen"
     );
-    await closeMenu(token);
-    const ok = await cloudsave(token);
+    await closeMenu(game, token);
+    const ok = await cloudsave(token, game);
     if (!ok) {
       throw new Error("cloudsave flow failed");
     }

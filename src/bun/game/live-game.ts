@@ -1,0 +1,416 @@
+// Live Game adapter (#194): carries each Game call to the backend as one
+// request over its stdio (ADR 0003) and resolves it from the reply with the
+// same id. It owns pending replies and their deadlines, the per-Run cancel,
+// and the backend's log events. The transport is injected as `send` (a line
+// out) and `receive` (a line in), so tests drive it with an in-process fake
+// stream; backend/backend-process.ts wires it to the real child process.
+
+import { AsyncLocalStorage } from "node:async_hooks";
+import type { CancellationToken } from "../utils/cancellation-token";
+import {
+  type Classification,
+  type Game,
+  type LookOptions,
+  namedTargets,
+  perTarget,
+  type Point,
+  type Sighting,
+  SINGLE_TARGET,
+  type Target,
+  type Targets,
+  type WaitOptions,
+} from "./game";
+import { gameDefaults } from "./game-defaults";
+import type { GameAdapter } from "./game-run";
+import {
+  decodeIncoming,
+  encodeCancel,
+  encodeRequest,
+  GameError,
+  type LogEvent,
+  type LookResult,
+  type Op,
+  type Ops,
+  type Request,
+  type WireClick,
+  type WireTarget,
+} from "./protocol";
+
+/** Runs a callback in the async context captured when a request was sent. */
+type ContextRunner = (fn: () => void) => void;
+
+export type LiveConnectionDeps = {
+  /** Writes one line to the backend's stdin. */
+  send: (line: string) => void;
+  /** Resolves a Target image to the absolute path the backend reads. */
+  resolveImage: (image: string) => string;
+  /**
+   * Receives the backend's log events and the adapter's own notes. It is
+   * called inside the async context of the Run's latest request, so the
+   * logger tags the entry with the Run and it reaches the Run's transcript.
+   */
+  log: (event: LogEvent) => void;
+  /** Captures the current async context; defaults to AsyncLocalStorage's. */
+  captureContext?: () => ContextRunner;
+  /** Deadline budgets; tests shrink them. */
+  timing?: { baseMs?: number; graceMs?: number };
+};
+
+export type LiveConnection = {
+  adapter: GameAdapter;
+  /** Feeds one line the backend wrote to stdout. */
+  receive: (line: string) => void;
+  /** The backend went away: fails every pending request. */
+  close: (reason: string) => void;
+};
+
+type Pending = {
+  runId: string;
+  resolve: (result: unknown) => void;
+  reject: (error: Error) => void;
+  timer: ReturnType<typeof setTimeout>;
+};
+
+/** Windows timers tick at about 16 ms, so a short delay costs at least that. */
+const tick = (ms: number): number => Math.max(ms, 16);
+
+const clickArgs = (options: Partial<WireClick> | undefined): WireClick => ({
+  times: options?.times ?? gameDefaults.click.times,
+  interval: options?.interval ?? gameDefaults.click.interval,
+  holdTime: options?.holdTime ?? gameDefaults.click.holdTime,
+});
+
+const clickBudget = (click: WireClick): number =>
+  click.times * (tick(click.holdTime) + tick(click.interval));
+
+const dragSteps = (start: Point, end: Point, stepSize: number): number =>
+  Math.max(
+    5,
+    Math.ceil(Math.hypot(end.x - start.x, end.y - start.y) / stepSize)
+  );
+
+/** The opt-in `saveFrameTo` field, left off the request when not recording. */
+const saveFrame = (
+  options: LookOptions | undefined
+): { saveFrameTo?: string } =>
+  options?.saveFrameTo === undefined
+    ? {}
+    : { saveFrameTo: options.saveFrameTo };
+
+const defaultCapture = (): ContextRunner => {
+  const snapshot = AsyncLocalStorage.snapshot();
+  return (fn) => snapshot(fn);
+};
+
+export const createLiveConnection = (
+  deps: LiveConnectionDeps
+): LiveConnection => {
+  const baseMs = deps.timing?.baseMs ?? gameDefaults.deadline.baseMs;
+  const graceMs = deps.timing?.graceMs ?? gameDefaults.deadline.graceMs;
+  const capture = deps.captureContext ?? defaultCapture;
+  const pending = new Map<string, Pending>();
+  /** The async context of each Run's latest request, for its log events. */
+  const contexts = new Map<string, ContextRunner>();
+
+  const logFor = (event: LogEvent): void => {
+    const runner = event.runId ? contexts.get(event.runId) : undefined;
+    if (runner) {
+      runner(() => deps.log(event));
+    } else {
+      deps.log(event);
+    }
+  };
+
+  /** Forgets a Run's captured context once it has nothing in flight. */
+  const settle = (id: string, entry: Pending): void => {
+    pending.delete(id);
+    clearTimeout(entry.timer);
+    if (![...pending.values()].some((p) => p.runId === entry.runId)) {
+      contexts.delete(entry.runId);
+    }
+  };
+
+  const request = <K extends Op>(
+    runId: string,
+    token: CancellationToken,
+    op: K,
+    args: Ops[K]["args"],
+    workMs: number
+  ): Promise<Ops[K]["result"]> => {
+    token.throwIfCancelled();
+    contexts.set(runId, capture());
+    const id = crypto.randomUUID();
+    const deadlineMs = Math.ceil(workMs + baseMs);
+    const message = { id, runId, op, deadlineMs, ...args } as Request<K>;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        const entry = pending.get(id);
+        if (entry) {
+          settle(id, entry);
+        }
+        reject(
+          new GameError(
+            "timeout",
+            `game.${op}: no reply within ${deadlineMs + graceMs} ms`
+          )
+        );
+      }, deadlineMs + graceMs);
+      pending.set(id, {
+        runId,
+        resolve: resolve as (result: unknown) => void,
+        reject,
+        timer,
+      });
+      try {
+        deps.send(encodeRequest(message as Request));
+      } catch (error) {
+        settle(id, pending.get(id)!);
+        reject(error instanceof Error ? error : new Error(String(error)));
+      }
+    });
+  };
+
+  const receive = (line: string): void => {
+    if (line.trim() === "") {
+      return;
+    }
+    let incoming: ReturnType<typeof decodeIncoming>;
+    try {
+      incoming = decodeIncoming(line);
+    } catch {
+      deps.log({
+        event: "log",
+        level: "warn",
+        message: `[Backend] unexpected stdout line: ${line}`,
+      });
+      return;
+    }
+    if ("event" in incoming) {
+      logFor(incoming);
+      return;
+    }
+    const entry = pending.get(incoming.id);
+    if (!entry) {
+      return;
+    }
+    // The backend writes a request's log events before its reply, so once a
+    // Run has nothing in flight its captured context can go.
+    settle(incoming.id, entry);
+    if (incoming.ok) {
+      entry.resolve(incoming.result);
+    } else {
+      entry.reject(new GameError(incoming.error.code, incoming.error.message));
+    }
+  };
+
+  const close = (reason: string): void => {
+    for (const [id, entry] of pending) {
+      settle(id, entry);
+      entry.reject(new GameError("internal", reason));
+    }
+  };
+
+  const create: GameAdapter["create"] = ({ runId, token }) => {
+    const send = <K extends Op>(
+      op: K,
+      args: Ops[K]["args"],
+      workMs = 0
+    ): Promise<Ops[K]["result"]> => request(runId, token, op, args, workMs);
+
+    const wireTarget = (target: Target): WireTarget => ({
+      image: deps.resolveImage(target.image),
+      matcher: target.matcher ?? { kind: "gray" },
+      region: target.region ?? null,
+      threshold: target.threshold ?? gameDefaults.threshold,
+    });
+
+    const wireTargets = (
+      target: Target | Targets
+    ): Record<string, WireTarget> =>
+      perTarget(namedTargets(target), wireTarget) as Record<string, WireTarget>;
+
+    const logDebugPaths = (paths: Record<string, string> | null): void => {
+      for (const [name, path] of Object.entries(paths ?? {})) {
+        logFor({
+          event: "log",
+          runId,
+          level: "log",
+          message: `game: debug frame for ${name} - ${path}`,
+        });
+      }
+    };
+
+    const unwrap = (
+      target: Target | Targets,
+      result: LookResult
+    ): Sighting[] | Record<string, Sighting[]> => {
+      logDebugPaths(result.debugPaths);
+      return perTarget(target, (_, name) => result.sightings[name] ?? []);
+    };
+
+    const look = async (
+      target: Target | Targets,
+      options?: LookOptions
+    ): Promise<Sighting[] | Record<string, Sighting[]>> =>
+      unwrap(
+        target,
+        await send("look", {
+          targets: wireTargets(target),
+          debug: options?.debug ?? false,
+          ...saveFrame(options),
+        })
+      );
+
+    const waitFor = async (
+      target: Target | Targets,
+      options?: WaitOptions
+    ): Promise<Sighting[] | Record<string, Sighting[]>> => {
+      const timeoutMs = options?.timeoutMs ?? gameDefaults.waitFor.timeoutMs;
+      return unwrap(
+        target,
+        await send(
+          "waitFor",
+          {
+            targets: wireTargets(target),
+            timeoutMs,
+            intervalMs: options?.intervalMs ?? gameDefaults.waitFor.intervalMs,
+            debug: options?.debug ?? false,
+            ...saveFrame(options),
+          },
+          timeoutMs
+        )
+      );
+    };
+
+    const game: Game = {
+      look: look as Game["look"],
+      waitFor: waitFor as Game["waitFor"],
+
+      classify: async (req, options) => {
+        const { results } = await send("classify", {
+          regions: req.regions,
+          templates: req.templates.map(deps.resolveImage),
+          matcher: req.matcher,
+          threshold: req.threshold ?? gameDefaults.threshold,
+          debug: options?.debug ?? false,
+          ...saveFrame(options),
+        });
+        return results.map((r): Classification => ({
+          image: r.image,
+          score: r.score,
+          nonZeroPixels: r.nonZeroPixels,
+          ...(r.debugPath ? { debugPath: r.debugPath } : {}),
+        }));
+      },
+
+      click: async (point, options) => {
+        const click = clickArgs(options);
+        await send("click", { point, ...click }, clickBudget(click));
+      },
+
+      clickAll: async (points, options) => {
+        const click = clickArgs({ ...options, times: points.length });
+        await send(
+          "clickAll",
+          { points, interval: click.interval, holdTime: click.holdTime },
+          clickBudget(click)
+        );
+      },
+
+      clickWhenSeen: async (target, options) => {
+        const timeoutMs = options?.timeoutMs ?? gameDefaults.waitFor.timeoutMs;
+        const click = clickArgs(options?.click);
+        const result = await send(
+          "clickWhenSeen",
+          {
+            target: wireTarget(target),
+            timeoutMs,
+            intervalMs: options?.intervalMs ?? gameDefaults.waitFor.intervalMs,
+            debug: options?.debug ?? false,
+            click,
+            ...saveFrame(options),
+          },
+          timeoutMs + clickBudget(click)
+        );
+        logDebugPaths(
+          result.debugPath ? { [SINGLE_TARGET]: result.debugPath } : null
+        );
+        return result.sighting;
+      },
+
+      drag: async (start, end, options) => {
+        const args = {
+          start,
+          end,
+          interval: options?.interval ?? gameDefaults.click.interval,
+          stepSize: options?.stepSize ?? gameDefaults.drag.stepSize,
+          stepDelay: options?.stepDelay ?? gameDefaults.drag.stepDelay,
+          holdTime: options?.holdTime ?? gameDefaults.click.holdTime,
+          instant: options?.instant ?? false,
+        };
+        await send(
+          "drag",
+          args,
+          2 * tick(args.holdTime) +
+            tick(args.interval) +
+            dragSteps(start, end, args.stepSize) * tick(args.stepDelay)
+        );
+      },
+
+      dragFor: async (start, end, durationMs, options) => {
+        const args = {
+          start,
+          end,
+          durationMs,
+          stepSize: options?.stepSize ?? gameDefaults.drag.stepSize,
+          stepDelay: options?.stepDelay ?? gameDefaults.drag.stepDelay,
+          holdTime: options?.holdTime ?? gameDefaults.click.holdTime,
+        };
+        await send("dragFor", args, durationMs + 2 * tick(args.holdTime));
+      },
+
+      scroll: async (point, delta, options) => {
+        const times = options?.times ?? gameDefaults.scroll.times;
+        const interval = options?.interval ?? gameDefaults.scroll.interval;
+        await send(
+          "scroll",
+          { point, delta, times, interval },
+          times * tick(interval)
+        );
+      },
+
+      key: async (key, options) => {
+        const holdTime = options?.holdTime ?? gameDefaults.key.holdTime;
+        await send("key", { key, holdTime }, tick(holdTime));
+      },
+
+      snapshot: async (options) =>
+        send("snapshot", { matcher: options?.matcher ?? null }),
+    };
+    return game;
+  };
+
+  /**
+   * Asks the backend to stop the Run. Requests it has not answered within
+   * the grace fail as cancelled here, so a cancelled Run never waits out a
+   * long deadline; a late reply is then ignored.
+   */
+  const cancel = (runId: string): void => {
+    deps.send(encodeCancel(runId));
+    setTimeout(() => {
+      for (const [id, entry] of pending) {
+        if (entry.runId === runId) {
+          settle(id, entry);
+          entry.reject(
+            new GameError(
+              "cancelled",
+              `game: cancelled, no reply within ${graceMs} ms`
+            )
+          );
+        }
+      }
+    }, graceMs);
+  };
+
+  return { adapter: { create, cancel }, receive, close };
+};

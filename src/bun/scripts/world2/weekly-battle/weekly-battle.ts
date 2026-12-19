@@ -1,6 +1,5 @@
-import { backendCommand } from "../../../backend/backend-command";
 import { getState, setState } from "../../../state-hub";
-import { logger } from "../../../utils/index";
+import { logger } from "../../../utils/logger";
 import { defineScript } from "../../define-script";
 import {
   fetchWeeklyBattleData,
@@ -52,62 +51,40 @@ export const weeklyBattleOnChange = (
 export default defineScript<[number[]]>({
   id: "world2.weeklyBattle.run",
   name: "Weekly Battle Run",
-  run: async ({ args: [steps], token }) => {
+  run: async ({ args: [steps], game }) => {
     logger.log(`Weekly battle steps: ${steps.join(", ")}`);
 
-    // Note: do not run these concurrently. The backend window capture is not safe
-    // under parallel requests and can time out without producing a frame.
     logger.log("Checking weekly battle state (cooldown, restart, select)...");
-    const isOnCooldown = await backendCommand.isVisible(
-      "weekly-battle/wait",
-      undefined,
-      token
-    );
-    const needsRestart = await backendCommand.isVisible(
-      "weekly-battle/restart",
-      undefined,
-      token
-    );
-    const isSelectVisible = await backendCommand.isVisible(
-      "weekly-battle/select",
-      undefined,
-      token
-    );
+    const state = await game.look({
+      cooldown: { image: "weekly-battle/wait" },
+      restart: { image: "weekly-battle/restart" },
+      select: { image: "weekly-battle/select" },
+    });
 
     // Step 1: Check if weekly battle is on cooldown
-    if (isOnCooldown.length > 0) {
+    if (state.cooldown.length > 0) {
       logger.log("Weekly battle is on cooldown - cannot proceed");
       return;
     }
 
     // Step 2: Check if restart is needed
-    if (needsRestart.length > 0) {
+    if (state.restart.length > 0) {
       logger.log("Restarting weekly battle...");
 
-      const clicked = await backendCommand.click(
-        STEP_1_COORDS,
-        undefined,
-        token
-      );
-      if (clicked) {
-        logger.log("Weekly battle restarted successfully");
-        // Re-check select screen after restart
-        const isSelectVisibleAfterRestart = await backendCommand.isVisible(
-          "weekly-battle/select",
-          undefined,
-          token
-        );
-        if (isSelectVisibleAfterRestart.length === 0) {
-          logger.error("Weekly battle select screen not found after restart");
-          throw new Error("Weekly battle select screen not found");
-        }
-        logger.log("Select screen confirmed after restart");
-      } else {
-        logger.error("Restart image found but no matches returned");
+      await game.click(STEP_1_COORDS);
+      logger.log("Weekly battle restarted successfully");
+      // Re-check select screen after restart
+      const isSelectVisibleAfterRestart = await game.look({
+        image: "weekly-battle/select",
+      });
+      if (isSelectVisibleAfterRestart.length === 0) {
+        logger.error("Weekly battle select screen not found after restart");
+        throw new Error("Weekly battle select screen not found");
       }
+      logger.log("Select screen confirmed after restart");
     } else {
       // Step 3: Verify we're on the select screen (only if no restart was needed)
-      if (isSelectVisible.length === 0) {
+      if (state.select.length === 0) {
         logger.error("Weekly battle select screen not found");
         throw new Error("Weekly battle select screen not found");
       }
@@ -132,7 +109,7 @@ export default defineScript<[number[]]>({
         `Clicking step ${stepNumber} at coordinates (${coords.x}, ${coords.y})`
       );
 
-      await backendCommand.click(coords, undefined, token);
+      await game.click(coords);
     }
   },
 });

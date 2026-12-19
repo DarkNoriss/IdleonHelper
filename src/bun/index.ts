@@ -1,6 +1,6 @@
 import Electrobun, { BrowserWindow, BuildConfig, Utils } from "electrobun/bun";
 import { errorMessage } from "../shared/error-message";
-import { closeConnection, stopBackend } from "./backend/index";
+import { stopBackend } from "./backend/index";
 import { isDevBuild } from "./build-info";
 import { startDevTools, stopDevTools } from "./dev/index";
 import { externalUrlToOpen, type NewWindowDetail } from "./external-links";
@@ -93,7 +93,6 @@ Electrobun.events.on(
 // cleanup here must be synchronous and use static imports only.
 Electrobun.events.on("before-quit", () => {
   logger.log("App quitting...");
-  closeConnection();
   stopBackend();
   if (isDevBuild()) {
     stopDevTools();

@@ -1,17 +1,17 @@
 import type { UpgraderStep } from "@/types/upgrader";
+import type { Game } from "../../../game/game";
+import { getClickOptionsFromPreset } from "../../../game/game-defaults";
 import {
-  backendCommand,
-  getClickOptionsFromPreset,
-} from "../../../backend/index";
-import type { CancellationToken } from "../../../utils/cancellation-token";
-import { delay, logger } from "../../../utils/index";
+  type CancellationToken,
+  delay,
+} from "../../../utils/cancellation-token";
+import { logger } from "../../../utils/logger";
 import type { EnsureOpen } from "./openers";
 import {
   placementFor,
   UPGRADER_CLICK_SETTLE_MS,
   UPGRADER_SCROLL_SETTLE_MS,
-  UPGRADER_UI_HSV_LOWER,
-  UPGRADER_UI_HSV_UPPER,
+  UPGRADER_UI_MATCHER,
   type UpgraderGeometry,
 } from "./upgrader-constants";
 
@@ -32,6 +32,7 @@ export async function runUpgraderLoop(
   steps: readonly UpgraderStep[],
   config: UpgraderConfig,
   dryRun: boolean,
+  game: Game,
   token: CancellationToken
 ): Promise<void> {
   if (steps.length === 0) {
@@ -44,7 +45,7 @@ export async function runUpgraderLoop(
     `${config.logPrefix} - starting with ${steps.length} step(s)${dryLabel}`
   );
 
-  const opened = await config.ensureOpen(token);
+  const opened = await config.ensureOpen(game);
   if (!opened) {
     return;
   }
@@ -73,7 +74,7 @@ export async function runUpgraderLoop(
     );
 
     if (topRow !== currentTopRow) {
-      await backendCommand.click(scrollbar, undefined, token);
+      await game.click(scrollbar);
       // Required: without this settle, ~5% of consecutive scrolls fire
       // before the handle finishes animating and miss the target row.
       await delay(UPGRADER_SCROLL_SETTLE_MS, token);
@@ -81,23 +82,14 @@ export async function runUpgraderLoop(
     }
 
     if (dryRun) {
-      const shot = await backendCommand.captureHsvScreen(
-        UPGRADER_UI_HSV_LOWER,
-        UPGRADER_UI_HSV_UPPER,
-        undefined,
-        token
-      );
+      const shot = await game.snapshot({ matcher: UPGRADER_UI_MATCHER });
       logger.log(
-        `${config.logPrefix} - dry-run would click @ (${click.x}, ${click.y}) - screenshot ${shot.savedPath}`
+        `${config.logPrefix} - dry-run would click @ (${click.x}, ${click.y}) - screenshot ${shot.path}`
       );
       continue;
     }
 
-    await backendCommand.click(
-      click,
-      { ...CLICK_OPTIONS_125X, times: step.levels },
-      token
-    );
+    await game.click(click, { ...CLICK_OPTIONS_125X, times: step.levels });
     await delay(UPGRADER_CLICK_SETTLE_MS, token);
   }
 

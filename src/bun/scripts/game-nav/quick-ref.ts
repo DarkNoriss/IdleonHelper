@@ -1,14 +1,14 @@
-import type { CancellationToken } from "../../utils/cancellation-token";
+import type { Game } from "../../game/game";
 import { codex } from "./codex";
 import { navigateTo } from "./helpers";
 
 export const quickRef = {
-  toStorage: async (token: CancellationToken): Promise<boolean> => {
+  toStorage: async (game: Game): Promise<boolean> => {
     return await navigateTo(
       "ui/codex/quik-ref/storage/deposit_cash",
       "ui/codex/quik-ref/storage/storage",
       codex.toQuikRef,
-      token,
+      game,
       "Storage"
     );
   },

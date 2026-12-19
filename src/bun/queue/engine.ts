@@ -5,13 +5,9 @@ import type {
   QueueSnapshot,
   ScriptMap,
 } from "../../types/scripts";
-import { backendCommand } from "../backend/index";
+import { createGameRun, type GameRun, isCancellation } from "../game/index";
 import type { ScriptDescriptor } from "../scripts/define-script";
 import { setState } from "../state-hub";
-import {
-  type CancellationToken,
-  createCancellationToken,
-} from "../utils/cancellation-token";
 import {
   beginRun,
   endRun,
@@ -34,7 +30,11 @@ type ScriptResolver = {
 let engineState: EngineState = "idle";
 let queue: QueueItem[] = [];
 let resolver: ScriptResolver | null = null;
-let currentToken: CancellationToken | null = null;
+let currentRun: GameRun | null = null;
+/** Ad-hoc Runs (outside the Queue) by id, for cancel and panic. */
+const adhocRuns = new Map<string, GameRun>();
+/** Queue items whose next Run is recorded, with the Recording folder. */
+const recordTo = new Map<string, string>();
 let scriptRegistry: Map<string, ScriptDescriptor> = new Map();
 let tickScheduled = false;
 let tickTimer: NodeJS.Timeout | null = null;
@@ -54,12 +54,6 @@ const clearTickTimer = (): void => {
     clearTimeout(tickTimer);
     tickTimer = null;
   }
-};
-
-const sendBackendStop = (): void => {
-  backendCommand.stop().catch((error) => {
-    logger.error(`queue: backend stop failed - ${errorMessage(error)}`);
-  });
 };
 
 const scheduleTick = (): void => {
@@ -113,43 +107,24 @@ const tick = async (): Promise<void> => {
 
   item.status = "running";
   engineState = "running";
-  const token = createCancellationToken();
-  currentToken = token;
+  // One Game per Run, bound to the Queue item's id and cancellation. Only the
+  // next Run of an item asked to record is recorded.
+  const recordFolder = recordTo.get(item.itemId);
+  recordTo.delete(item.itemId);
+  const run = createGameRun(
+    { runId: item.itemId },
+    recordFolder === undefined ? {} : { recordTo: recordFolder }
+  );
+  currentRun = run;
   emit();
   logger.log(`queue: running ${item.scriptName}`);
 
-  const startedAt = Date.now();
-  const ctxStore: RunContextStore = {
-    runId: item.itemId,
-    scriptId: item.scriptId as string,
-    scriptName: item.scriptName,
-    startedAt,
-  };
-
   try {
-    await runContext.run(ctxStore, async () => {
-      beginRun(ctxStore, item.args);
-      try {
-        await descriptor.run({ token, args: item.args });
-        endRun(ctxStore, "completed");
-      } catch (err) {
-        const isCancellation =
-          err instanceof Error && err.message === "Operation was cancelled";
-        const message = errorMessage(err);
-        endRun(
-          ctxStore,
-          isCancellation ? "cancelled" : "failed",
-          isCancellation ? undefined : message
-        );
-        throw err;
-      }
-    });
+    await executeRun(item, descriptor, run);
     logger.log(`queue: completed ${item.scriptName}`);
     finalizeItem(item, readyIndex, { cancelled: false, errorMessage: null });
   } catch (error) {
-    const isCancellation =
-      error instanceof Error && error.message === "Operation was cancelled";
-    if (isCancellation) {
+    if (isCancellation(error)) {
       logger.log(`queue: cancelled ${item.scriptName}`);
       finalizeItem(item, readyIndex, { cancelled: true, errorMessage: null });
     } else {
@@ -161,12 +136,62 @@ const tick = async (): Promise<void> => {
       });
     }
   } finally {
-    currentToken = null;
+    currentRun = null;
     if (engineState === "running") {
       engineState = "idle";
     }
     emit();
     scheduleTick();
+  }
+};
+
+/**
+ * Runs a script on its Game inside the Run's context, writing the Run's
+ * transcript; rethrows what the script threw. A recorded Run's Recording is
+ * flushed before this returns.
+ */
+const executeRun = async (
+  item: Pick<QueueItem, "itemId" | "scriptId" | "scriptName" | "args">,
+  descriptor: ScriptDescriptor,
+  run: GameRun
+): Promise<void> => {
+  const ctxStore: RunContextStore = {
+    runId: item.itemId,
+    scriptId: item.scriptId as string,
+    scriptName: item.scriptName,
+    startedAt: Date.now(),
+  };
+  try {
+    await runContext.run(ctxStore, async () => {
+      beginRun(ctxStore, item.args);
+      try {
+        await descriptor.run({
+          token: run.token,
+          game: run.game,
+          args: item.args,
+        });
+        endRun(ctxStore, "completed");
+      } catch (err) {
+        const cancelled = isCancellation(err);
+        endRun(
+          ctxStore,
+          cancelled ? "cancelled" : "failed",
+          cancelled ? undefined : errorMessage(err)
+        );
+        throw err;
+      }
+    });
+  } finally {
+    if (run.recording !== undefined) {
+      try {
+        await run.saved();
+        logger.log(`queue: recorded ${item.scriptName} to ${run.recording}`);
+      } catch (error) {
+        logger.error(
+          `queue: recording ${item.scriptName} failed - ${errorMessage(error)}`
+        );
+      }
+    }
   }
 };
 
@@ -216,7 +241,12 @@ export const queueEngine = {
     };
   },
 
-  enqueue: (scriptId: keyof ScriptMap, args: unknown[]): { itemId: string } => {
+  /** `options.recordTo` records the item's next Run into that folder. */
+  enqueue: (
+    scriptId: keyof ScriptMap,
+    args: unknown[],
+    options: { recordTo?: string } = {}
+  ): { itemId: string } => {
     if (!resolver) {
       throw new Error("Queue engine: script resolver not configured");
     }
@@ -244,6 +274,9 @@ export const queueEngine = {
       status: "queued",
     };
 
+    if (options.recordTo !== undefined) {
+      recordTo.set(item.itemId, options.recordTo);
+    }
     queue.push(item);
     logger.log(`queue: enqueued ${meta.name} (${item.itemId})`);
     emit();
@@ -251,7 +284,60 @@ export const queueEngine = {
     return { itemId: item.itemId };
   },
 
+  /**
+   * Runs a script at once outside the Queue (dev command server, authoring
+   * bench), with its own Game. It does not wait for or block the Queue, so
+   * its input may interleave with a running Queue item's. Cancel it with
+   * `remove(itemId)`.
+   */
+  runAdhoc: (
+    scriptId: keyof ScriptMap,
+    args: unknown[],
+    options: { recordTo?: string } = {}
+  ): { itemId: string } => {
+    const descriptor = scriptRegistry.get(scriptId);
+    if (!descriptor) {
+      throw new Error(`Queue engine: unknown scriptId "${String(scriptId)}"`);
+    }
+    const run = createGameRun(undefined, options);
+    adhocRuns.set(run.runId, run);
+    logger.log(`queue: running ${descriptor.name} ad hoc (${run.runId})`);
+    const item = {
+      itemId: run.runId,
+      scriptId,
+      scriptName: descriptor.name,
+      args,
+    };
+    executeRun(item, descriptor, run)
+      .then(() => logger.log(`queue: completed ad-hoc ${descriptor.name}`))
+      .catch((error: unknown) =>
+        logger.error(
+          `queue: ad-hoc ${descriptor.name} ended - ${errorMessage(error)}`
+        )
+      )
+      .finally(() => adhocRuns.delete(run.runId));
+    return { itemId: run.runId };
+  },
+
+  isAdhocRunning: (itemId: string): boolean => adhocRuns.has(itemId),
+
+  /** Cancels every ad-hoc Run; returns their ids. */
+  cancelAdhoc: (): string[] => {
+    const ids = [...adhocRuns.keys()];
+    for (const run of adhocRuns.values()) {
+      run.cancel();
+    }
+    return ids;
+  },
+
   remove: (itemId: string): void => {
+    const adhoc = adhocRuns.get(itemId);
+    if (adhoc) {
+      adhoc.cancel();
+      logger.log(`queue: cancelled ad-hoc run ${itemId}`);
+      return;
+    }
+    recordTo.delete(itemId);
     const index = queue.findIndex((i) => i.itemId === itemId);
     if (index === -1) {
       return;
@@ -261,9 +347,8 @@ export const queueEngine = {
     // Splice first so tick's finalizeItem sees the item is gone and does not
     // re-schedule recurring items. The user clicked X - they mean remove.
     queue.splice(index, 1);
-    if (wasRunning && currentToken) {
-      currentToken.cancel();
-      sendBackendStop();
+    if (wasRunning && currentRun) {
+      currentRun.cancel();
       logger.log(`queue: cancelled and removed running ${item.scriptName}`);
     } else {
       logger.log(`queue: removed ${item.scriptName} (${itemId})`);
@@ -277,10 +362,7 @@ export const queueEngine = {
       return;
     }
     engineState = "paused";
-    if (currentToken) {
-      currentToken.cancel();
-      sendBackendStop();
-    }
+    currentRun?.cancel();
     clearTickTimer();
     logger.log("queue: paused");
     emit();

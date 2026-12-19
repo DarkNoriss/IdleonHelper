@@ -1,4 +1,4 @@
-import type { Point, RegionResult } from "../../../backend/index";
+import type { Classification, Point } from "../../../game/game";
 import { parseTierNumber, SUSHI_GRID } from "./sushi-station-constants";
 
 export const TOTAL_CELLS = SUSHI_GRID.ROWS * SUSHI_GRID.COLUMNS;
@@ -48,22 +48,21 @@ export const formatCell = (cell: number): string => {
 export const formatTierLabel = (tier: number | undefined): string =>
   tier === undefined ? "___" : `T${tier}`;
 
-export const buildBoardFromResults = (results: RegionResult[]): CellTier[] => {
+/** `results` holds one Classification per cell, in cell order. */
+export const buildBoardFromResults = (
+  results: readonly Classification[]
+): CellTier[] => {
   const board: CellTier[] = [];
-  for (const result of results) {
-    if (result.match === null) {
-      continue;
+  results.forEach((result, cell) => {
+    if (result.image === null) {
+      return;
     }
-    const tierNumber = parseTierNumber(result.match);
+    const tierNumber = parseTierNumber(result.image);
     if (tierNumber === null) {
-      continue;
+      return;
     }
-    board.push({
-      cell: result.regionIndex,
-      tier: result.match,
-      tierNumber,
-    });
-  }
+    board.push({ cell, tier: result.image, tierNumber });
+  });
   return board;
 };
 

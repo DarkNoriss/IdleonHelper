@@ -1,32 +1,33 @@
-import type { HsvColor } from "../../backend/backend-types";
-import { backendCommand } from "../../backend/index";
-import type { CancellationToken } from "../../utils/cancellation-token";
-import { logger } from "../../utils/index";
+import type { Game, HsvMatcher } from "../../game/game";
+import { logger } from "../../utils/logger";
 
-const AUTO_HSV: { hsvLower: HsvColor; hsvUpper: HsvColor } = {
-  hsvLower: { h: 0, s: 0, v: 128 },
-  hsvUpper: { h: 192, s: 255, v: 255 },
+const AUTO_MATCHER: HsvMatcher = {
+  kind: "hsv",
+  lower: { h: 0, s: 0, v: 128 },
+  upper: { h: 192, s: 255, v: 255 },
 };
 
 const AUTO_THRESHOLD = 0.85;
 
 export const setAuto = async (
   target: "on" | "off",
-  token: CancellationToken
+  game: Game
 ): Promise<void> => {
-  const visible = await backendCommand.isVisibleHSVParallel(
-    {
-      on: "ui/auto/auto_on",
-      off: "ui/auto/auto_off",
+  const visible = await game.look({
+    on: {
+      image: "ui/auto/auto_on",
+      matcher: AUTO_MATCHER,
+      threshold: AUTO_THRESHOLD,
     },
-    AUTO_HSV.hsvLower,
-    AUTO_HSV.hsvUpper,
-    { threshold: AUTO_THRESHOLD },
-    token
-  );
+    off: {
+      image: "ui/auto/auto_off",
+      matcher: AUTO_MATCHER,
+      threshold: AUTO_THRESHOLD,
+    },
+  });
 
-  const onVisible = (visible.on ?? []).length > 0;
-  const offVisible = (visible.off ?? []).length > 0;
+  const onVisible = visible.on.length > 0;
+  const offVisible = visible.off.length > 0;
 
   if (!(onVisible || offVisible)) {
     throw new Error(
@@ -42,7 +43,7 @@ export const setAuto = async (
     return;
   }
 
-  const clickPoint = onVisible ? visible.on![0]! : visible.off![0]!;
-  await backendCommand.click(clickPoint, undefined, token);
+  const clickAt = onVisible ? visible.on[0]! : visible.off[0]!;
+  await game.click(clickAt.point);
   logger.log(`Auto toggled to ${target}`);
 };

@@ -1,5 +1,4 @@
-import type { Point } from "../../../backend/backend-types";
-import { backendCommand } from "../../../backend/index";
+import type { Game, Point } from "../../../game/game";
 import type { CancellationToken } from "../../../utils/cancellation-token";
 import { delay, logger } from "../../../utils/index";
 import { defineScript } from "../../define-script";
@@ -20,13 +19,13 @@ const FARMING_PATH = "ui/map/world-6/town/farming";
 const SCROLL_DELTA = 120;
 const MAX_INVENTORY_PAGES = 10;
 
-const scrollToFirstPage = async (token: CancellationToken): Promise<void> => {
-  await backendCommand.scroll(
-    INVENTORY_CENTER,
-    SCROLL_DELTA,
-    { times: MAX_INVENTORY_PAGES, interval: 20 },
-    token
-  );
+const TICKET = { image: "game-items/crop_transfer_ticket" };
+
+const scrollToFirstPage = async (game: Game): Promise<void> => {
+  await game.scroll(INVENTORY_CENTER, SCROLL_DELTA, {
+    times: MAX_INVENTORY_PAGES,
+    interval: 20,
+  });
 };
 
 let currentPage = 0;
@@ -35,116 +34,92 @@ const resetPageTracking = (): void => {
   currentPage = 0;
 };
 
-const findTicket = async (token: CancellationToken): Promise<Point | null> => {
+const findTicket = async (
+  game: Game,
+  token: CancellationToken
+): Promise<Point | null> => {
   for (; currentPage < MAX_INVENTORY_PAGES; currentPage++) {
-    const ticket = await backendCommand.isVisible(
-      "game-items/crop_transfer_ticket",
-      undefined,
-      token
-    );
+    const ticket = await game.look(TICKET);
     if (ticket.length > 0) {
-      return ticket[0]!;
+      return ticket[0]!.point;
     }
 
-    await backendCommand.scroll(
-      INVENTORY_CENTER,
-      -SCROLL_DELTA,
-      undefined,
-      token
-    );
+    await game.scroll(INVENTORY_CENTER, -SCROLL_DELTA);
     await delay(200, token);
   }
 
   return null;
 };
 
-const teleportToTrader = async (token: CancellationToken): Promise<boolean> => {
+const teleportToTrader = async (game: Game): Promise<boolean> => {
   logger.log("bean-trading-trade-crops - teleporting to trader map");
-  const mapClicked = await backendCommand.findAndClick(
-    `${MAP_PATH}`,
-    undefined,
-    token
-  );
-  if (!mapClicked) {
+  const mapClicked = await game.clickWhenSeen({ image: MAP_PATH });
+  if (mapClicked === null) {
     logger.log("bean-trading-trade-crops - map button not found");
     return false;
   }
 
-  const world6Clicked = await backendCommand.findAndClick(
-    `${MAP_PATH}/world_6`,
-    undefined,
-    token
-  );
-  if (!world6Clicked) {
+  const world6Clicked = await game.clickWhenSeen({
+    image: `${MAP_PATH}/world_6`,
+  });
+  if (world6Clicked === null) {
     logger.log("bean-trading-trade-crops - world 6 tab not found");
     return false;
   }
 
-  const broodnest = await backendCommand.find(
-    `${WORLD6_PATH}/troll_broodnest`,
-    undefined,
-    token
+  const broodnest = await game.clickWhenSeen(
+    { image: `${WORLD6_PATH}/troll_broodnest` },
+    { click: { times: 2 } }
   );
-  if (broodnest.length === 0) {
+  if (broodnest === null) {
     logger.log("bean-trading-trade-crops - troll broodnest not found");
     return false;
   }
 
-  await backendCommand.click(broodnest[0]!, { times: 2 }, token);
   return true;
 };
 
-const walkToTrader = async (token: CancellationToken): Promise<boolean> => {
+const walkToTrader = async (game: Game): Promise<boolean> => {
   logger.log("bean-trading-trade-crops - walking to trader");
-  const feet = await backendCommand.find(
-    `${TRADER_PATH}/legumulyte_feet`,
-    undefined,
-    token
-  );
+  // Seen then clicked 15px below the match, so not a clickWhenSeen.
+  const feet = await game.waitFor({ image: `${TRADER_PATH}/legumulyte_feet` });
   if (feet.length === 0) {
     logger.log("bean-trading-trade-crops - legumulyte feet not found");
     return false;
   }
 
-  await backendCommand.click(
-    { x: feet[0]!.x, y: feet[0]!.y + 15 },
-    { times: 2 },
-    token
-  );
+  const { x, y } = feet[0]!.point;
+  await game.click({ x, y: y + 15 }, { times: 2 });
   return true;
 };
 
-const dropTicket = async (token: CancellationToken): Promise<boolean> => {
+const dropTicket = async (
+  token: CancellationToken,
+  game: Game
+): Promise<boolean> => {
   logger.log("bean-trading-trade-crops - dropping ticket");
   await delay(2000, token);
 
-  const itemsOpened = await navigation.ui.toItems(token);
+  const itemsOpened = await navigation.ui.toItems(game);
   if (!itemsOpened) {
     logger.log("bean-trading-trade-crops - failed to open inventory");
     return false;
   }
 
-  const ticket = await findTicket(token);
+  const ticket = await findTicket(game, token);
   if (!ticket) {
     logger.log("bean-trading-trade-crops - ticket not found in inventory");
     return false;
   }
 
-  await backendCommand.drag(
-    ticket,
-    TICKET_DROP_TARGET,
-    { instant: true },
-    token
-  );
+  await game.drag(ticket, TICKET_DROP_TARGET, { instant: true });
 
-  await closeMenu(token);
+  await closeMenu(game, token);
 
   logger.log("bean-trading-trade-crops - waiting for trade dialog");
-  const dialog = await backendCommand.find(
-    `${TRADER_PATH}/legumulyte_dialog`,
-    undefined,
-    token
-  );
+  const dialog = await game.waitFor({
+    image: `${TRADER_PATH}/legumulyte_dialog`,
+  });
   if (dialog.length === 0) {
     logger.log("bean-trading-trade-crops - trade dialog did not appear");
     return false;
@@ -153,55 +128,46 @@ const dropTicket = async (token: CancellationToken): Promise<boolean> => {
   return true;
 };
 
-const teleportToTown = async (token: CancellationToken): Promise<boolean> => {
+const teleportToTown = async (game: Game): Promise<boolean> => {
   logger.log("bean-trading-trade-crops - teleporting to town");
-  const mapClicked = await backendCommand.findAndClick(
-    `${MAP_PATH}`,
-    undefined,
-    token
-  );
-  if (!mapClicked) {
+  const mapClicked = await game.clickWhenSeen({ image: MAP_PATH });
+  if (mapClicked === null) {
     logger.log("bean-trading-trade-crops - map button not found");
     return false;
   }
 
-  const world6 = await backendCommand.find(
-    `${MAP_PATH}/world_6`,
-    undefined,
-    token
+  const world6 = await game.clickWhenSeen(
+    { image: `${MAP_PATH}/world_6` },
+    { click: { times: 2 } }
   );
-  if (world6.length === 0) {
+  if (world6 === null) {
     logger.log("bean-trading-trade-crops - world 6 not found");
     return false;
   }
 
-  await backendCommand.click(world6[0]!, { times: 2 }, token);
   return true;
 };
 
 const collectCrop = async (
   plotIndex: number,
+  game: Game,
   token: CancellationToken
 ): Promise<boolean> => {
   logger.log(
     `bean-trading-trade-crops - collecting crop plot ${plotIndex + 1}/36`
   );
 
-  const stationClicked = await backendCommand.findAndClick(
-    `${TOWN_PATH}/farming_station`,
-    undefined,
-    token
-  );
-  if (!stationClicked) {
+  const stationClicked = await game.clickWhenSeen({
+    image: `${TOWN_PATH}/farming_station`,
+  });
+  if (stationClicked === null) {
     logger.log("bean-trading-trade-crops - farming station not found");
     return false;
   }
 
-  const compostBag = await backendCommand.find(
-    `${FARMING_PATH}/compost_bag`,
-    undefined,
-    token
-  );
+  const compostBag = await game.waitFor({
+    image: `${FARMING_PATH}/compost_bag`,
+  });
   if (compostBag.length === 0) {
     logger.log("bean-trading-trade-crops - farming station did not open");
     return false;
@@ -216,25 +182,25 @@ const collectCrop = async (
     y: FARMING_GRID.FIRST_POSITION.y + row * FARMING_GRID.Y_STEP,
   };
 
-  await backendCommand.click(cropPosition, undefined, token);
+  await game.click(cropPosition);
   return true;
 };
 
 export default defineScript({
   id: "world6.farming.beanTradingTradeCrops",
   name: "Bean Trading - Trade Crops",
-  run: async ({ token }) => {
+  run: async ({ token, game }) => {
     // Verify at least one ticket exists in inventory
-    const itemsOpened = await navigation.ui.toItems(token);
+    const itemsOpened = await navigation.ui.toItems(game);
     if (!itemsOpened) {
       logger.log("bean-trading-trade-crops - failed to open inventory");
       return;
     }
 
-    await scrollToFirstPage(token);
+    await scrollToFirstPage(game);
     resetPageTracking();
 
-    const initialTicket = await findTicket(token);
+    const initialTicket = await findTicket(game, token);
     if (!initialTicket) {
       logger.log("bean-trading-trade-crops - no tickets found in inventory");
       return;
@@ -248,29 +214,29 @@ export default defineScript({
 
       // Collect crop (iterations 2-37)
       if (i > 1) {
-        const townOk = await teleportToTown(token);
+        const townOk = await teleportToTown(game);
         if (!townOk) {
           return;
         }
 
-        const cropOk = await collectCrop(i - 2, token);
+        const cropOk = await collectCrop(i - 2, game, token);
         if (!cropOk) {
           return;
         }
       }
 
       // Teleport to trader and trade
-      const traderOk = await teleportToTrader(token);
+      const traderOk = await teleportToTrader(game);
       if (!traderOk) {
         return;
       }
 
-      const walkOk = await walkToTrader(token);
+      const walkOk = await walkToTrader(game);
       if (!walkOk) {
         return;
       }
 
-      const dropOk = await dropTicket(token);
+      const dropOk = await dropTicket(token, game);
       if (!dropOk) {
         return;
       }

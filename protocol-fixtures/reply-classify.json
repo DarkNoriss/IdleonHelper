@@ -1,0 +1,10 @@
+{
+  "id": "req-1",
+  "ok": true,
+  "result": {
+    "results": [
+      { "image": "1", "score": 0.93, "nonZeroPixels": 120, "debugPath": null },
+      { "image": null, "score": 0, "nonZeroPixels": 3, "debugPath": null }
+    ]
+  }
+}

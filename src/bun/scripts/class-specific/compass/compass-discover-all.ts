@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { COMPASS_NODE_DEFS } from "@/shared/compass-config";
-import { backendCommand } from "../../../backend/index";
+import type { Game } from "../../../game/game";
 import { assetsDir } from "../../../paths";
 import type { CancellationToken } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/index";
@@ -10,32 +10,22 @@ import {
   centerNodeOrThrow,
   findAnyNode,
   findPath,
+  nodeTargets,
   openCompass,
   scrollInAtCenter,
 } from "./compass-utils";
 
 const visitNode = async (
   nodeId: string,
+  game: Game,
   token: CancellationToken
 ): Promise<string[]> => {
-  const images: Record<string, string> = {};
-  for (const def of COMPASS_NODE_DEFS) {
-    if (def.id === nodeId) {
-      continue;
-    }
-    images[def.id] = def.image;
-  }
-
   token.throwIfCancelled();
-  const results = await backendCommand.isVisibleParallel(
-    images,
-    undefined,
-    token
-  );
+  const results = await game.look(nodeTargets(nodeId));
 
   const neighbors: string[] = [];
-  for (const [id, matches] of Object.entries(results)) {
-    if (matches.length > 0) {
+  for (const [id, sightings] of Object.entries(results)) {
+    if (sightings.length > 0) {
       neighbors.push(id);
     }
   }
@@ -45,23 +35,18 @@ const visitNode = async (
 export default defineScript({
   id: "classSpecific.compass.discoverAll",
   name: "Compass Discover All",
-  run: async ({ token }) => {
+  run: async ({ token, game }) => {
     const graph: Record<string, string[]> = {};
     const visited = new Set<string>();
 
-    await openCompass(token);
-    await scrollInAtCenter(token, COMPASS_CENTER);
+    await openCompass(game);
+    await scrollInAtCenter(game, COMPASS_CENTER);
 
-    const startNode = await findAnyNode(token);
+    const startNode = await findAnyNode(game, token);
     logger.log(`Starting from: ${startNode.id}`);
-    await backendCommand.drag(
-      startNode.point,
-      COMPASS_CENTER,
-      { instant: true },
-      token
-    );
+    await game.drag(startNode.point, COMPASS_CENTER, { instant: true });
 
-    const startNeighbors = await visitNode(startNode.id, token);
+    const startNeighbors = await visitNode(startNode.id, game, token);
     graph[startNode.id] = startNeighbors;
     visited.add(startNode.id);
     let currentId = startNode.id;
@@ -77,8 +62,8 @@ export default defineScript({
       const next = neighbors.find((n) => !visited.has(n));
 
       if (next) {
-        await centerNodeOrThrow(next, COMPASS_CENTER, token);
-        const nextNeighbors = await visitNode(next, token);
+        await centerNodeOrThrow(next, COMPASS_CENTER, game);
+        const nextNeighbors = await visitNode(next, game, token);
         graph[next] = nextNeighbors;
         visited.add(next);
         currentId = next;
@@ -107,7 +92,7 @@ export default defineScript({
       }
 
       for (let i = 1; i < shortestPath.length; i++) {
-        await centerNodeOrThrow(shortestPath[i]!, COMPASS_CENTER, token);
+        await centerNodeOrThrow(shortestPath[i]!, COMPASS_CENTER, game);
       }
       currentId = backtrackTarget;
     }

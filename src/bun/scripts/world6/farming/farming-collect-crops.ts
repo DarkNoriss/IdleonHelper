@@ -1,15 +1,11 @@
-import {
-  backendCommand,
-  getClickOptionsFromPreset,
-} from "../../../backend/index";
+import { getClickOptionsFromPreset } from "../../../game/game-defaults";
 import { logger } from "../../../utils/index";
 import { defineScript } from "../../define-script";
 import {
   buildOvergrowthRegions,
   FARMING_GRID,
   MIN_OVERGROWTH_MULTIPLIER,
-  OVERGROWTH_HSV_LOWER,
-  OVERGROWTH_HSV_UPPER,
+  OVERGROWTH_MATCHER,
   OVERGROWTH_TEMPLATES,
 } from "./farming-constants";
 
@@ -22,7 +18,7 @@ const parseMultiplier = (match: string): number => {
 export default defineScript<[number]>({
   id: "world6.farming.farmingCollectCrops",
   name: "Farming - Collect Crops",
-  run: async ({ token, args }) => {
+  run: async ({ token, game, args }) => {
     const [minOvergrowth] = args;
     const minMultiplier =
       minOvergrowth === 0
@@ -37,18 +33,17 @@ export default defineScript<[number]>({
     while (true) {
       token.throwIfCancelled();
 
-      const response = await backendCommand.readRegions(
+      const results = await game.classify({
         regions,
-        { ...OVERGROWTH_HSV_LOWER },
-        { ...OVERGROWTH_HSV_UPPER },
-        OVERGROWTH_TEMPLATES,
-        undefined,
-        token
-      );
+        templates: OVERGROWTH_TEMPLATES,
+        matcher: OVERGROWTH_MATCHER,
+      });
 
-      const matches = response.results.filter(
-        (r) => r.match !== null && parseMultiplier(r.match) >= minMultiplier
-      );
+      const matches = results
+        .map((r, regionIndex) => ({ image: r.image, regionIndex }))
+        .filter(
+          (r) => r.image !== null && parseMultiplier(r.image) >= minMultiplier
+        );
 
       if (matches.length === 0) {
         continue;
@@ -66,9 +61,9 @@ export default defineScript<[number]>({
         const cropY = FARMING_GRID.FIRST_POSITION.y + row * FARMING_GRID.Y_STEP;
 
         logger.log(
-          `farming-collect-crops - clicking ${match.match!} at [${row},${col}]`
+          `farming-collect-crops - clicking ${match.image!} at [${row},${col}]`
         );
-        await backendCommand.click({ x: cropX, y: cropY }, clickOptions, token);
+        await game.click({ x: cropX, y: cropY }, clickOptions);
       }
     }
   },

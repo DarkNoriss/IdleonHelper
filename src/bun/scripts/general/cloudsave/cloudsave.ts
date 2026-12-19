@@ -1,7 +1,9 @@
-import type { Point } from "../../../backend/backend-types";
-import { backendCommand } from "../../../backend/index";
-import type { CancellationToken } from "../../../utils/cancellation-token";
-import { delay, logger } from "../../../utils/index";
+import type { Game, HsvMatcher, Point } from "../../../game/game";
+import {
+  type CancellationToken,
+  delay,
+} from "../../../utils/cancellation-token";
+import { logger } from "../../../utils/logger";
 import { navigateTo } from "../../game-nav/helpers";
 import {
   HSV_PLAY_LOWER,
@@ -16,6 +18,17 @@ import {
   SLOT_TOLERANCE_PX,
 } from "./cloudsave-constants";
 
+const WHITE: HsvMatcher = {
+  kind: "hsv",
+  lower: HSV_WHITE_LOWER,
+  upper: HSV_WHITE_UPPER,
+};
+const PLAY: HsvMatcher = {
+  kind: "hsv",
+  lower: HSV_PLAY_LOWER,
+  upper: HSV_PLAY_UPPER,
+};
+
 const matchSlotIndex = (point: Point): number | null => {
   for (let i = 0; i < PLAYER_SELECT_SLOTS.length; i++) {
     const slot = PLAYER_SELECT_SLOTS[i]!;
@@ -29,14 +42,9 @@ const matchSlotIndex = (point: Point): number | null => {
   return null;
 };
 
-const findCurrentPlayingSlot = async (
-  token: CancellationToken
-): Promise<number | null> => {
-  const matches = await backendCommand.isVisible(
-    "ui/players/currently_playing",
-    undefined,
-    token
-  );
+const findCurrentPlayingSlot = async (game: Game): Promise<number | null> => {
+  const sightings = await game.look({ image: "ui/players/currently_playing" });
+  const matches = sightings.map((s) => s.point);
   for (const m of matches) {
     const slot = matchSlotIndex(m);
     if (slot !== null) {
@@ -60,42 +68,33 @@ const findCurrentPlayingSlot = async (
  * Returns { page: 1|2, slot: 1..6 } or null if not located.
  */
 const locateActiveCharacter = async (
-  token: CancellationToken
+  game: Game
 ): Promise<{ page: 1 | 2; slot: number } | null> => {
   // Always start on page 1 - clicking page_back is a no-op if already there.
-  const backClicked = await backendCommand.findHSV(
-    "ui/players/page_back",
-    HSV_WHITE_LOWER,
-    HSV_WHITE_UPPER,
-    undefined,
-    token
-  );
-  if (backClicked.length > 0) {
-    await backendCommand.click(backClicked[0]!, undefined, token);
-  } else {
+  const backClicked = await game.clickWhenSeen({
+    image: "ui/players/page_back",
+    matcher: WHITE,
+  });
+  if (backClicked === null) {
     logger.log("cloudsave - players page_back not found, assuming page 1");
   }
 
-  const slotOnPage1 = await findCurrentPlayingSlot(token);
+  const slotOnPage1 = await findCurrentPlayingSlot(game);
   if (slotOnPage1 !== null) {
     return { page: 1, slot: slotOnPage1 };
   }
 
   logger.log("cloudsave - not on page 1, advancing to page 2");
-  const nextMatches = await backendCommand.findHSV(
-    "ui/players/page_next",
-    HSV_WHITE_LOWER,
-    HSV_WHITE_UPPER,
-    undefined,
-    token
-  );
-  if (nextMatches.length === 0) {
+  const nextClicked = await game.clickWhenSeen({
+    image: "ui/players/page_next",
+    matcher: WHITE,
+  });
+  if (nextClicked === null) {
     logger.error("cloudsave - players page_next not found");
     return null;
   }
-  await backendCommand.click(nextMatches[0]!, undefined, token);
 
-  const slotOnPage2 = await findCurrentPlayingSlot(token);
+  const slotOnPage2 = await findCurrentPlayingSlot(game);
   if (slotOnPage2 !== null) {
     return { page: 2, slot: slotOnPage2 };
   }
@@ -104,17 +103,14 @@ const locateActiveCharacter = async (
   return null;
 };
 
-const waitForMainMenu = async (token: CancellationToken): Promise<boolean> => {
+const waitForMainMenu = async (game: Game): Promise<boolean> => {
   // Wait on the main-menu Play button, not page_next - the Play button uses
   // the brighter HSV range (v >= 128) which is unique to the main menu, while
   // page_next can false-match against the player-select page_next button.
-  const matches = await backendCommand.findHSV(
-    "main-menu/play",
-    HSV_PLAY_LOWER,
-    HSV_PLAY_UPPER,
-    undefined,
-    token
-  );
+  const matches = await game.waitFor({
+    image: "main-menu/play",
+    matcher: PLAY,
+  });
   if (matches.length > 0) {
     logger.log("cloudsave - main menu reached");
     return true;
@@ -123,27 +119,25 @@ const waitForMainMenu = async (token: CancellationToken): Promise<boolean> => {
   return false;
 };
 
-const enterMainMenu = async (token: CancellationToken): Promise<boolean> => {
-  const clicked = await backendCommand.findAndClick(
-    "ui/players/player_menu_and_cloudsave",
-    undefined,
-    token
-  );
-  if (!clicked) {
+const enterMainMenu = async (
+  game: Game,
+  token: CancellationToken
+): Promise<boolean> => {
+  const clicked = await game.clickWhenSeen({
+    image: "ui/players/player_menu_and_cloudsave",
+  });
+  if (clicked === null) {
     logger.error("cloudsave - player_menu_and_cloudsave button not found");
     return false;
   }
   await delay(750, token);
 
-  return await waitForMainMenu(token);
+  return await waitForMainMenu(game);
 };
 
-const ensureMainMenuPage = async (
-  page: 1 | 2,
-  token: CancellationToken
-): Promise<void> => {
+const ensureMainMenuPage = async (page: 1 | 2, game: Game): Promise<void> => {
   const target = page === 2 ? MAIN_MENU_PAGE_NEXT : MAIN_MENU_PAGE_BACK;
-  await backendCommand.click(target, undefined, token);
+  await game.click(target);
 };
 
 /**
@@ -154,21 +148,24 @@ const ensureMainMenuPage = async (
  * Reusable across the app - call from any script that needs a forced cloudsave.
  * Requires the game to be in a state where the top-of-screen UI is visible.
  */
-export const cloudsave = async (token: CancellationToken): Promise<boolean> => {
+export const cloudsave = async (
+  token: CancellationToken,
+  game: Game
+): Promise<boolean> => {
   logger.log("cloudsave - start");
 
   const opened = await navigateTo(
     "ui/players/player_menu_and_cloudsave",
     "ui/players",
     undefined,
-    token,
+    game,
     "Players"
   );
   if (!opened) {
     return false;
   }
 
-  const located = await locateActiveCharacter(token);
+  const located = await locateActiveCharacter(game);
   if (!located) {
     return false;
   }
@@ -176,11 +173,11 @@ export const cloudsave = async (token: CancellationToken): Promise<boolean> => {
     `cloudsave - active character on page ${located.page}, slot ${located.slot}`
   );
 
-  if (!(await enterMainMenu(token))) {
+  if (!(await enterMainMenu(game, token))) {
     return false;
   }
 
-  await ensureMainMenuPage(located.page, token);
+  await ensureMainMenuPage(located.page, game);
 
   const slotIdx = located.slot - 1;
   const feet = MAIN_MENU_FEET[slotIdx];
@@ -190,9 +187,9 @@ export const cloudsave = async (token: CancellationToken): Promise<boolean> => {
     );
     return false;
   }
-  await backendCommand.click(feet, undefined, token);
+  await game.click(feet);
 
-  await backendCommand.click(MAIN_MENU_PLAY, undefined, token);
+  await game.click(MAIN_MENU_PLAY);
 
   logger.log("cloudsave - done");
   return true;

@@ -1,3 +1,11 @@
+/** What a cancelled token throws; recognise it with `instanceof`, not its message. */
+export class OperationCancelledError extends Error {
+  constructor() {
+    super("Operation was cancelled");
+    this.name = "OperationCancelledError";
+  }
+}
+
 export type CancellationToken = {
   isCancelled: () => boolean;
   cancel: () => void;
@@ -13,7 +21,7 @@ export const createCancellationToken = (): CancellationToken => {
     },
     throwIfCancelled: () => {
       if (cancelled) {
-        throw new Error("Operation was cancelled");
+        throw new OperationCancelledError();
       }
     },
   };
@@ -29,7 +37,7 @@ export const delay = async (
         clearInterval(checkIntervalId);
       }
       if (token.isCancelled()) {
-        reject(new Error("Operation was cancelled"));
+        reject(new OperationCancelledError());
       } else {
         resolve();
       }
@@ -39,7 +47,7 @@ export const delay = async (
       if (token.isCancelled()) {
         clearTimeout(timeoutId);
         clearInterval(checkIntervalId);
-        reject(new Error("Operation was cancelled"));
+        reject(new OperationCancelledError());
       }
     }, 100);
   });

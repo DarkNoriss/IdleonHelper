@@ -1,0 +1,6 @@
+{
+  "event": "log",
+  "runId": "run-1",
+  "level": "warn",
+  "message": "capture took 120 ms"
+}

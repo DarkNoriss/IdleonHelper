@@ -7,13 +7,25 @@ import type { PanicResult } from "./panic-exit";
 
 export type RegisteredScript = { id: string; name: string; recurring: boolean };
 
+/** How `POST /run` runs the script, from its body. */
+export type RunOptions = {
+  /**
+   * Record the Run (#196): `true` into a new folder the app picks, a string
+   * into that folder. The reply's `recordingPath` names the folder.
+   */
+  record: boolean | string;
+  /** Run at once outside the Queue instead of enqueueing it. */
+  adhoc: boolean;
+};
+
 /** What the endpoints act on; the app wires these to the queue engine. */
 export type CommandActions = {
   scripts: () => RegisteredScript[];
   run: (
     scriptId: string,
-    args: unknown[] | undefined
-  ) => { itemId: string; transcriptPath: string };
+    args: unknown[] | undefined,
+    options: RunOptions
+  ) => { itemId: string; transcriptPath: string; recordingPath?: string };
   /** Removes the item; true if it was queued or running. */
   cancel: (itemId: string) => boolean;
   panic: () => PanicResult;
@@ -72,8 +84,20 @@ export const startCommandServer = (options: {
       const body = (await req.json()) as {
         scriptId: string;
         args?: unknown[];
+        record?: unknown;
+        adhoc?: unknown;
       };
-      return json(200, actions.run(body.scriptId, body.args));
+      const record = body.record ?? false;
+      if (typeof record !== "boolean" && typeof record !== "string") {
+        return json(400, { error: "record must be true, false or a folder" });
+      }
+      return json(
+        200,
+        actions.run(body.scriptId, body.args, {
+          record,
+          adhoc: body.adhoc === true,
+        })
+      );
     }
 
     const cancelMatch = pathname.match(/^\/cancel\/([^/]+)$/);
