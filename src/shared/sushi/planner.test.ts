@@ -1,0 +1,369 @@
+import { describe, expect, it } from "bun:test";
+import {
+  type Board,
+  defaultContext,
+  formatBoard,
+  parseBoard,
+  type SushiContext,
+  sushiAt,
+} from "./board";
+import {
+  COMBO_WINDOW_MS,
+  comboObjective,
+  DEFAULT_TIMING,
+  plan,
+  progressObjective,
+  pushTierObjective,
+  REPLAN_MARGIN_MS,
+  withoutWind,
+} from "./planner";
+import { type DragOutcome, drag } from "./rules";
+
+describe("plan", () => {
+  it("picks the Merge whose Wind chain lifts the most", () => {
+    // Merging 0 onto 1 makes a 21 there and lifts 19, 18 and 17; merging
+    // 1 onto 0 stops at once on the emptied source.
+    const board = parseBoard(["20 20 19 18 17 ."]);
+    const result = plan(board, defaultContext(30), progressObjective(), {
+      depth: 3,
+      width: 8,
+    });
+
+    if (result.kind !== "plan") {
+      throw new Error(result.reason);
+    }
+    expect(result.steps.map((s) => [s.kind, s.from, s.to])).toEqual([
+      ["merge", 0, 1],
+    ]);
+    expect(formatBoard(result.steps[0]!.prediction)).toEqual([
+      ". 21 20 19 18 . # # # # # # # # #",
+    ]);
+    expect(result.progressGained).toBe(2 ** 18 + 2 ** 17 + 2 ** 16);
+  });
+});
+
+const BUDGET = { depth: 4, width: 64 };
+
+/** The best total over every sequence of legal drags (any two Slots), Top Tier pairs left out. */
+const exhaustiveBest = (
+  board: Board,
+  context: SushiContext,
+  depth: number,
+  gain: (
+    outcome: Extract<DragOutcome, { kind: "merge" | "move" | "swap" }>
+  ) => number
+): number => {
+  if (depth === 0) {
+    return 0;
+  }
+  let best = 0;
+  const slots = board.positions.flatMap((p, i) =>
+    p.kind === "slot" ? [i] : []
+  );
+  for (const from of slots) {
+    for (const to of slots) {
+      if (
+        sushiAt(board, from) === context.topTier &&
+        sushiAt(board, to) === context.topTier
+      ) {
+        continue;
+      }
+      const outcome = drag(board, context, from, to);
+      if (outcome.kind === "refused") {
+        continue;
+      }
+      best = Math.max(
+        best,
+        gain(outcome) +
+          exhaustiveBest(outcome.board, outcome.context, depth - 1, gain)
+      );
+    }
+  }
+  return best;
+};
+
+const stepsOf = (result: ReturnType<typeof plan>) => {
+  if (result.kind !== "plan") {
+    throw new Error(`no plan: ${result.reason}`);
+  }
+  return result.steps.map((s) => [s.kind, s.from, s.to]);
+};
+
+describe("plan: a Burst of more than one Merge", () => {
+  it("finds the best Burst on a staircase, a Move included", () => {
+    // Worked by hand and checked by exhaustive search: merge the 10s (lifts
+    // the 9), move an 11 next to the new 11, merge the 11s (lifts an 11 and
+    // the 10), merge the 12s (lifts the 11).
+    const board = parseBoard(["11 11 10 10 9"]);
+    const result = plan(board, defaultContext(20), progressObjective(), BUDGET);
+
+    expect(stepsOf(result)).toEqual([
+      ["merge", 2, 3],
+      ["move", 1, 2],
+      ["merge", 0, 2],
+      ["merge", 2, 3],
+    ]);
+    expect(result.kind === "plan" && result.progressGained).toBe(
+      2 ** 8 + (2 ** 10 + 2 ** 9) + 2 ** 10
+    );
+  });
+
+  it("returns no steps when nothing gains", () => {
+    const board = parseBoard(["12 11 10 9"]);
+    expect(
+      stepsOf(plan(board, defaultContext(20), progressObjective(), BUDGET))
+    ).toEqual([]);
+  });
+});
+
+describe("plan: plain Merging", () => {
+  it("is the same planner with the Wind off: Merges lift nothing", () => {
+    const board = parseBoard(["20 20 19 18 17 . 5 5"]);
+    const result = plan(
+      board,
+      withoutWind(defaultContext(30)),
+      progressObjective({ slotWorth: 1 }),
+      BUDGET
+    );
+
+    expect(
+      stepsOf(result).map(([kind, a, b]) => [kind, [a, b].sort()])
+    ).toEqual([
+      ["merge", [0, 1]],
+      ["merge", [6, 7]],
+    ]);
+    expect(
+      result.kind === "plan" && result.steps.flatMap((s) => s.lifts)
+    ).toEqual([]);
+  });
+});
+
+describe("plan: what it never does", () => {
+  it("never merges a Top Tier pair", () => {
+    const board = parseBoard(["64 64 63 . ."]);
+    const result = plan(
+      board,
+      defaultContext(64),
+      pushTierObjective({ slotWorth: 1 }),
+      BUDGET
+    );
+
+    expect(stepsOf(result)).toEqual([]);
+  });
+
+  it("never drags an Unreadable Slot and predicts a chain stopping before it", () => {
+    // Without the ? the chain would lift the 17 too. In one step the best is
+    // the Merge whose chain stops before it; with more steps the planner
+    // swaps the sushi around the ? instead, never touching it.
+    const board = parseBoard(["20 20 19 ? 17 ? ?"]);
+    const context = defaultContext(30);
+    const oneStep = plan(board, context, progressObjective(), {
+      ...BUDGET,
+      depth: 1,
+    });
+    const deeper = plan(board, context, progressObjective(), BUDGET);
+
+    expect(stepsOf(oneStep)).toEqual([["merge", 0, 1]]);
+    expect(oneStep.kind === "plan" && oneStep.steps[0]!.lifts).toEqual([
+      { position: 2, from: 19, to: 20 },
+    ]);
+    const touched =
+      deeper.kind === "plan"
+        ? deeper.steps.flatMap((s) =>
+            [s.from, s.to].concat(s.lifts.map((l) => l.position))
+          )
+        : [];
+    expect(touched.length).toBeGreaterThan(0);
+    expect(touched.filter((at) => [3, 5, 6].includes(at))).toEqual([]);
+  });
+});
+
+const progressOf = (o: { lifts: readonly { from: number }[] }) =>
+  o.lifts.reduce((sum, l) => sum + 2 ** (l.from - 1), 0);
+
+describe("plan: the best Burst an exhaustive search finds", () => {
+  const boards = [
+    ["11 11 10 10 9"],
+    ["14 14 13 13 12 12 11"],
+    ["9 10 9 8 . 8 7"],
+  ];
+
+  for (const rows of boards) {
+    for (const depth of [2, 3, 4]) {
+      it(`${rows.join(" / ")} at depth ${depth}`, () => {
+        const board = parseBoard(rows);
+        const context = defaultContext(25);
+        const budget = { ...BUDGET, depth };
+        const progress = plan(board, context, progressObjective(), budget);
+        const combo = plan(board, context, comboObjective(), budget);
+
+        expect(progress.kind === "plan" && progress.progressGained).toBe(
+          exhaustiveBest(board, context, depth, progressOf)
+        );
+        expect(combo.kind === "plan" && combo.comboScore).toBe(
+          exhaustiveBest(board, context, depth, (o) => o.comboScore)
+        );
+      });
+    }
+  }
+});
+
+describe("plan: Burst pacing", () => {
+  const timing = {
+    ...DEFAULT_TIMING,
+    comboWindowMs: 3000,
+    stepMs: 1000,
+    liftMs: 0,
+  };
+
+  it("keeps every Merge within the Combo window of the one before", () => {
+    // The best plan needs a Move between two Merges (see above). With a
+    // window of 3 s and 1 s per step, a Merge, a Move and a Merge fit.
+    const board = parseBoard(["11 11 10 10 9"]);
+    const result = plan(board, defaultContext(20), progressObjective(), {
+      ...BUDGET,
+      timing,
+    });
+
+    expect(result.kind === "plan" && result.steps.map((s) => s.gapMs)).toEqual([
+      null,
+      null,
+      2000,
+      1000,
+    ]);
+  });
+
+  it("drops plans whose Merges are too far apart", () => {
+    const board = parseBoard(["11 11 10 10 9"]);
+    const tight = { ...timing, comboWindowMs: 1500 };
+    const result = plan(board, defaultContext(20), progressObjective(), {
+      ...BUDGET,
+      timing: tight,
+    });
+
+    // A Move before the Burst's first Merge costs no window; after it, a
+    // Move and a Merge take 2 s, over the 1.5 s window.
+    expect(result.kind).toBe("plan");
+    if (result.kind === "plan") {
+      const first = result.steps.findIndex((s) => s.kind === "merge");
+      expect(first).toBeGreaterThanOrEqual(0);
+      expect(result.steps.slice(first).every((s) => s.kind === "merge")).toBe(
+        true
+      );
+    }
+  });
+
+  it("has no window without a Combo Meter", () => {
+    const board = parseBoard(["11 11 10 10 9"]);
+    const result = plan(
+      board,
+      defaultContext(20, { comboMeter: false }),
+      progressObjective(),
+      {
+        ...BUDGET,
+        timing: { ...timing, comboWindowMs: 1500 },
+        msSinceLastMerge: 1400,
+      }
+    );
+
+    expect(stepsOf(result)).toHaveLength(4);
+  });
+
+  it("ends the Burst when a re-plan cannot keep the margin", () => {
+    const board = parseBoard(["11 11 10 10 9"]);
+    const result = plan(board, defaultContext(20), progressObjective(), {
+      ...BUDGET,
+      msSinceLastMerge: COMBO_WINDOW_MS - REPLAN_MARGIN_MS + 1,
+    });
+
+    expect(result.kind).toBe("burst-ended");
+  });
+
+  it("re-plans inside a Burst with the margin kept, its first Merge in the window", () => {
+    const board = parseBoard(["11 11 10 10 9"]);
+    const result = plan(board, defaultContext(20), progressObjective(), {
+      ...BUDGET,
+      timing,
+      msSinceLastMerge: 1500,
+    });
+
+    expect(result.kind === "plan" && result.steps[0]).toMatchObject({
+      kind: "merge",
+      gapMs: 2500,
+    });
+  });
+});
+
+/** A seeded random Board: Tiers near the top, empty, Unreadable and locked Slots. */
+const randomBoard = (seed: number, rows: number): Board => {
+  let state = seed;
+  const next = () => {
+    state = (state * 1103515245 + 12345) % 2 ** 31;
+    return state / 2 ** 31;
+  };
+  const lines = Array.from({ length: rows }, () =>
+    Array.from({ length: 15 }, () => {
+      const r = next();
+      if (r < 0.05) {
+        return "#";
+      }
+      if (r < 0.1) {
+        return "?";
+      }
+      if (r < 0.2) {
+        return ".";
+      }
+      return String(58 + Math.floor(next() * 7));
+    }).join(" ")
+  );
+  return parseBoard(lines);
+};
+
+describe("plan: properties on random Boards", () => {
+  const timing = { ...DEFAULT_TIMING, comboWindowMs: 3000 };
+  const objectives = [
+    progressObjective({ slotWorth: 1 }),
+    pushTierObjective(),
+    comboObjective(),
+  ];
+
+  for (let seed = 1; seed <= 12; seed++) {
+    const objective = objectives[seed % objectives.length]!;
+    it(`seed ${seed}, ${objective.name}`, () => {
+      const board = randomBoard(seed, 2);
+      const context = defaultContext(64, { wind: seed % 2 === 0 });
+      const result = plan(board, context, objective, {
+        depth: 5,
+        width: 8,
+        timing,
+      });
+      expect(result.kind).toBe("plan");
+      if (result.kind !== "plan") {
+        return;
+      }
+
+      let current = board;
+      let currentContext = context;
+      for (const step of result.steps) {
+        const before = {
+          from: sushiAt(current, step.from),
+          to: sushiAt(current, step.to),
+        };
+        // Every step is legal and its Prediction is the simulator's.
+        const outcome = drag(current, currentContext, step.from, step.to);
+        expect(outcome.kind).toBe(step.kind);
+        if (outcome.kind === "refused") {
+          return;
+        }
+        expect(outcome.board).toEqual(step.prediction);
+        // No Top Tier pair is merged, no Unreadable Slot is dragged.
+        expect(step.kind === "merge" && before.from === 64).toBe(false);
+        expect([before.from, before.to]).not.toContain("unreadable");
+        // Each Merge lands within the Combo window of the one before.
+        expect(step.gapMs ?? 0).toBeLessThanOrEqual(timing.comboWindowMs);
+        current = outcome.board;
+        currentContext = outcome.context;
+      }
+    });
+  }
+});
