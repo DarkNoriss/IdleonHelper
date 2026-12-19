@@ -21,6 +21,7 @@ import {
   slotEffectBase,
   upgradeQTY,
 } from "@/parsers/sushi-station-formulas";
+import type { SushiPriority } from "@/types/scripts";
 import type { SushiStationData } from "@/types/sushi-station";
 import { type Board, COLUMNS, highestOn } from "./board";
 import {
@@ -39,6 +40,19 @@ export const FIRE = {
   lithium: 3,
   potassium: 4,
 } as const;
+
+const FIRE_NAMES: Readonly<Record<number, string>> = {
+  [FIRE.none]: "none",
+  [FIRE.charcoal]: "orange",
+  [FIRE.barium]: "green",
+  [FIRE.copper]: "blue",
+  [FIRE.lithium]: "pink",
+  [FIRE.potassium]: "purple",
+};
+
+/** A Fire type by its colour on screen (Charcoal is orange, Barium green). */
+export const fireName = (type: number): string =>
+  FIRE_NAMES[type] ?? `type ${type}`;
 
 /** Plates as the Save codes them (`Sushi[1]`). */
 export const PLATE = { regular: 0, hot: 1, cold: 2, milktoast: 3 } as const;
@@ -238,7 +252,7 @@ export const FUEL_LOSS_HORIZON_HOURS = 1;
 /** A part of the Auto objective in Progress units (#249 adds Knowledge and the Combo record). */
 export type ObjectiveTerm = (node: PlanNode) => number;
 
-export type SushiPriority = "auto" | "push-tier" | "combo-record";
+export type { SushiPriority };
 
 export type ObjectiveInputs = {
   /** The Board the plan starts from. */

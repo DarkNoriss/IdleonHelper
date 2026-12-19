@@ -1,51 +1,97 @@
-import { Tabs } from "@base-ui/react/tabs";
-import { useState } from "react";
-import { Block, PageHead, RunBtn, TermTabs } from "@/components/terminal";
+import { useMemo } from "react";
+import { PageHead, RunBtn } from "@/components/terminal";
+import { DisabledHint } from "@/components/terminal/disabled-hint";
+import { useTickingAge } from "@/hooks/use-ticking-age";
+import { useUpgraderFreshnessGate } from "@/hooks/use-upgrader-freshness-gate";
+import { useGameData } from "@/providers/game-data-provider";
+import { useConnectionStore } from "@/store/connection";
+import { SUSHI_AUTO_DEFAULTS, useUiPrefsStore } from "@/store/ui-prefs";
 import type { SushiMode } from "@/types/scripts";
-import { UpgradeOptimizer } from "./upgrade-optimizer";
+import { Advisor, type AdvisorButtonsContext } from "./advisor";
 
-const SUSHI_BUTTONS = [
-  { mode: "merge", label: "merge" },
-  { mode: "wind", label: "wind" },
-  { mode: "park", label: "park" },
-] as const satisfies readonly { mode: SushiMode; label: string }[];
+const SCRIPT_ID = "world7.sushiStation.sushi";
 
-type ActiveTab = "scripts" | "optimizer";
+const MODE_BUTTONS = [
+  "merge",
+  "wind",
+  "park",
+] as const satisfies readonly SushiMode[];
 
-const TABS = [
-  { value: "scripts", label: "scripts" },
-  { value: "optimizer", label: "optimizer" },
-] as const satisfies readonly { value: ActiveTab; label: string }[];
+/**
+ * The mode buttons. Each runs one mode of the Sushi Script with the
+ * Advisor's settings; `upgrade` buys the buy step's list once. Auto's own
+ * button lands with Auto (#241).
+ */
+const ModeButtons = ({ buys, windOwned }: AdvisorButtonsContext) => {
+  const settings = useSettings();
+  const lastRunAt = useUiPrefsStore((s) => s.sushiUpgraderRun.lastRunAt);
+  const setUpgraderRun = useUiPrefsStore((s) => s.setSushiUpgraderRun);
+  const { dataIsStale } = useUpgraderFreshnessGate({
+    scriptId: SCRIPT_ID,
+    lastRunAt,
+    setLastRunAt: (ms) => setUpgraderRun({ lastRunAt: ms }),
+  });
+  const upgradeHint = dataIsStale
+    ? "waiting for the Save to show the last run's purchases"
+    : buys.length === 0
+      ? "nothing to buy now"
+      : null;
+
+  return (
+    <>
+      {MODE_BUTTONS.map((mode) => {
+        const hint =
+          mode === "wind" && !windOwned
+            ? "Heat of the East Wind is not owned (Save): use merge"
+            : null;
+        return (
+          <DisabledHint disabled={hint !== null} key={mode} popover={hint}>
+            <RunBtn
+              disabled={hint !== null}
+              getArgs={() => [mode, settings]}
+              label={mode}
+              scriptId={SCRIPT_ID}
+              small
+            />
+          </DisabledHint>
+        );
+      })}
+      <DisabledHint disabled={upgradeHint !== null} popover={upgradeHint}>
+        <RunBtn
+          disabled={upgradeHint !== null}
+          getArgs={() => ["upgrade", settings, buys]}
+          label={`upgrade (${buys.length})`}
+          scriptId={SCRIPT_ID}
+          small
+        />
+      </DisabledHint>
+    </>
+  );
+};
+
+/** Auto's settings from the ui-prefs store, unset keys at their defaults. */
+const useSettings = () => {
+  const stored = useUiPrefsStore((s) => s.sushiAuto);
+  return useMemo(() => ({ ...SUSHI_AUTO_DEFAULTS, ...stored }), [stored]);
+};
 
 const SushiStation = () => {
-  const [activeTab, setActiveTab] = useState<ActiveTab>("scripts");
+  const { sushiStation } = useGameData();
+  const settings = useSettings();
+  const setSettings = useUiPrefsStore((s) => s.setSushiAuto);
+  const lastUpdated = useConnectionStore((s) => s.lastUpdated);
+  const saveAgeMs = useTickingAge(lastUpdated);
 
   return (
     <>
       <PageHead path="world-7 / sushi-station" title="sushi-station" />
-      <TermTabs onValueChange={setActiveTab} tabs={TABS} value={activeTab}>
-        <Tabs.Panel value="scripts">
-          <Block
-            note="opens the sushi station from anywhere, turns MOVE off and tier vision on, then reads the board from its tier labels and checks every drag against what it predicted. merge: merges every pair. wind: merges for heat of the east wind chains (needs it owned). park: sorts the board highest tier first, never merging."
-            tag="script"
-            title="sushi"
-          >
-            <div className="flex flex-wrap gap-2">
-              {SUSHI_BUTTONS.map(({ mode, label }) => (
-                <RunBtn
-                  getArgs={() => [mode]}
-                  key={mode}
-                  label={label}
-                  scriptId="world7.sushiStation.sushi"
-                />
-              ))}
-            </div>
-          </Block>
-        </Tabs.Panel>
-        <Tabs.Panel value="optimizer">
-          <UpgradeOptimizer />
-        </Tabs.Panel>
-      </TermTabs>
+      <Advisor
+        buttons={ModeButtons}
+        onSettings={setSettings}
+        saveAgeMs={saveAgeMs}
+        settings={settings}
+        station={sushiStation}
+      />
     </>
   );
 };

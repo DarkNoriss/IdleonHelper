@@ -6,8 +6,20 @@ import type { UpgraderStep } from "./upgrader";
 /** The Sushi Station Script's manual modes (#236, #239). */
 export type SushiMode = "merge" | "wind" | "park" | "upgrade";
 
-/** The Sushi Station settings a mode reads (#237, #239); each is on when unset. */
+/** What Auto ranks first: Progress, the highest Tier, or the Combo record. */
+export type SushiPriority = "auto" | "push-tier" | "combo-record";
+
+/**
+ * Auto's settings (#237, #239, #240): the Advisor owns them, Auto and the
+ * modes read them from the Run args. Each switch is on when unset; Priority
+ * defaults to Auto and the reserve to 0.
+ */
 export type SushiSettings = {
+  /** Let the script pick the Cook tier; off, Auto Cooks the player's own. */
+  letScriptPickCookTier?: boolean;
+  priority?: SushiPriority;
+  /** Let Auto use Shakers. */
+  letAutoUseShakers?: boolean;
   /** Let Auto set Fires: the Fire rule of ADR 0010 at each park. */
   letAutoSetFires?: boolean;
   /** Let Auto buy upgrades. */

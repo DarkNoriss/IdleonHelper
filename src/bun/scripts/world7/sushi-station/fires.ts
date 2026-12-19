@@ -3,7 +3,7 @@
 // click confirmed on screen.
 
 import { COLUMNS } from "@/shared/sushi/board";
-import { FIRE, nextFire } from "@/shared/sushi/optimizer";
+import { FIRE, fireName, nextFire } from "@/shared/sushi/optimizer";
 import type {
   Game,
   Hsv,
@@ -98,17 +98,7 @@ export const firesOf = (read: SlotsRead, columns: number): number[] =>
 export const readFires = async (game: Game): Promise<number[]> =>
   firesOf(await game.readSlots(fireRequest()), COLUMNS);
 
-const FIRE_NAMES: Readonly<Record<number, string>> = {
-  [FIRE.none]: "none",
-  [FIRE.charcoal]: "orange",
-  [FIRE.barium]: "green",
-  [FIRE.copper]: "blue",
-  [FIRE.lithium]: "pink",
-  [FIRE.potassium]: "purple",
-};
-
-export const fireName = (type: number): string =>
-  FIRE_NAMES[type] ?? `type ${type}`;
+export { fireName };
 
 /**
  * Turns each Fire from `current` to `target` (both as the screen shows
