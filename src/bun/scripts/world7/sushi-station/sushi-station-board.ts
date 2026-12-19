@@ -17,15 +17,6 @@ export type CascadeStep = {
   tierAfter: number;
 };
 
-export type MergePlan = {
-  fromCell: number;
-  toCell: number;
-  mergeTier: number;
-  resultTier: number;
-  cascade: CascadeStep[];
-  cascadeFired: boolean;
-};
-
 export type SortMove = {
   from: Point;
   to: Point;

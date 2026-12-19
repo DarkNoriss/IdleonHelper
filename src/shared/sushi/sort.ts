@@ -1,23 +1,21 @@
-import {
-  type CellTier,
-  cellToPoint,
-  type SortMove,
-} from "./sushi-station-board";
-import { SUSHI_GRID } from "./sushi-station-constants";
+/**
+ * Sort (the `park` drags, #215): descending by Tier over the owned Slots in
+ * row-major order, with Moves and Swaps only. The cycle-decomposition planner
+ * emits the fewest drags; every drag is checked through the simulator, which
+ * refuses one onto an equal Tier, so a sort never merges.
+ */
+import { type Board, type SushiContext } from "./board";
+import { drag, type DragOutcome } from "./rules";
 
-const buildSortMove = (
-  fromCell: number,
-  toCell: number,
-  tier: string
-): SortMove => ({
-  from: cellToPoint(fromCell),
-  to: cellToPoint(toCell),
-  tier,
-  fromRow: Math.floor(fromCell / SUSHI_GRID.COLUMNS),
-  fromCol: fromCell % SUSHI_GRID.COLUMNS,
-  toRow: Math.floor(toCell / SUSHI_GRID.COLUMNS),
-  toCol: toCell % SUSHI_GRID.COLUMNS,
-});
+/** A sushi at a position, for the sort core. */
+export type SortPiece = { readonly at: number; readonly tier: number };
+
+/** One sort drag: the piece of `tier` at `from` goes onto `to`. */
+export type SortDrag = {
+  readonly from: number;
+  readonly to: number;
+  readonly tier: number;
+};
 
 // A misplaced piece that sits on a slot wanting a different tier. These are
 // the only cells that can take part in a cycle: every cell in a cycle is both
@@ -140,34 +138,34 @@ const assignCycles = (
 // while P_{i+1} sits at S_{i+1} misplaced (tier != wanted(S_{i+1})). So
 // chained swaps and the final move into an empty target can never trigger
 // an in-game merge.
-export const planSortDrags = (
-  board: CellTier[],
-  priorityCells: number[]
-): SortMove[] => {
+export const sortDrags = (
+  board: readonly SortPiece[],
+  priorityCells: readonly number[]
+): SortDrag[] => {
   if (board.length === 0) {
     return [];
   }
 
   // 1. Each priority slot wants the i-th piece in tier-desc order.
-  const sortedDesc = [...board].sort((a, b) => b.tierNumber - a.tierNumber);
+  const sortedDesc = [...board].sort((a, b) => b.tier - a.tier);
   const slotWanted = new Map<number, number>();
   for (let i = 0; i < sortedDesc.length; i++) {
     const slot = priorityCells[i];
     if (slot === undefined) {
       break;
     }
-    slotWanted.set(slot, sortedDesc[i]!.tierNumber);
+    slotWanted.set(slot, sortedDesc[i]!.tier);
   }
 
   // 2. Pieces already at a correct-tier slot are fixed; they never move.
-  const cellToPiece = new Map<number, CellTier>();
+  const cellToPiece = new Map<number, SortPiece>();
   for (const piece of board) {
-    cellToPiece.set(piece.cell, piece);
+    cellToPiece.set(piece.at, piece);
   }
   const fixedCells = new Set<number>();
   for (const piece of board) {
-    if (slotWanted.get(piece.cell) === piece.tierNumber) {
-      fixedCells.add(piece.cell);
+    if (slotWanted.get(piece.at) === piece.tier) {
+      fixedCells.add(piece.at);
     }
   }
 
@@ -177,12 +175,12 @@ export const planSortDrags = (
   const pieceTarget = new Map<number, number>();
   const duals: DualCell[] = [];
   for (const piece of board) {
-    if (fixedCells.has(piece.cell)) {
+    if (fixedCells.has(piece.at)) {
       continue;
     }
-    const want = slotWanted.get(piece.cell);
+    const want = slotWanted.get(piece.at);
     if (want !== undefined) {
-      duals.push({ cell: piece.cell, want, have: piece.tierNumber });
+      duals.push({ cell: piece.at, want, have: piece.tier });
     }
   }
   const cycleCells = assignCycles(duals, pieceTarget);
@@ -194,14 +192,14 @@ export const planSortDrags = (
   // chains, all of equal drag cost.
   const misplacedByTier = new Map<number, number[]>();
   for (const piece of board) {
-    if (fixedCells.has(piece.cell) || cycleCells.has(piece.cell)) {
+    if (fixedCells.has(piece.at) || cycleCells.has(piece.at)) {
       continue;
     }
-    const list = misplacedByTier.get(piece.tierNumber);
+    const list = misplacedByTier.get(piece.tier);
     if (list) {
-      list.push(piece.cell);
+      list.push(piece.at);
     } else {
-      misplacedByTier.set(piece.tierNumber, [piece.cell]);
+      misplacedByTier.set(piece.tier, [piece.at]);
     }
   }
   const unfilledByTier = new Map<number, number[]>();
@@ -233,7 +231,7 @@ export const planSortDrags = (
   // 4. Decompose graph into chains then cycles, emit drags.
   const sourceCells = new Set(pieceTarget.keys());
   const targetCells = new Set(pieceTarget.values());
-  const moves: SortMove[] = [];
+  const moves: SortDrag[] = [];
   const visited = new Set<number>();
 
   // Chains: start at a source that is not anyone's target. Walk forward
@@ -261,7 +259,11 @@ export const planSortDrags = (
       if (carried === undefined) {
         continue;
       }
-      moves.push(buildSortMove(chainNodes[0]!, chainNodes[i]!, carried.tier));
+      moves.push({
+        from: chainNodes[0]!,
+        to: chainNodes[i]!,
+        tier: carried.tier,
+      });
     }
   }
 
@@ -285,9 +287,67 @@ export const planSortDrags = (
       if (carried === undefined) {
         continue;
       }
-      moves.push(buildSortMove(cycleNodes[0]!, cycleNodes[i]!, carried.tier));
+      moves.push({
+        from: cycleNodes[0]!,
+        to: cycleNodes[i]!,
+        tier: carried.tier,
+      });
     }
   }
 
   return moves;
+};
+
+/** One sort drag on the simulator: a Move or a Swap; onto an equal Tier, refused. */
+export const sortDrag = (
+  board: Board,
+  context: SushiContext,
+  from: number,
+  to: number
+): DragOutcome => {
+  const outcome = drag(board, context, from, to);
+  return outcome.kind === "merge"
+    ? { kind: "refused", reason: "a sort drag onto an equal Tier would Merge" }
+    : outcome;
+};
+
+export type SortStep = {
+  readonly kind: "move" | "swap";
+  readonly from: number;
+  readonly to: number;
+  /** The Board the rules say this step leaves. */
+  readonly prediction: Board;
+};
+
+/**
+ * The sort plan for a Board: descending by Tier over its owned Slots in
+ * row-major order. An Unreadable Slot is neither moved nor filled; the sort
+ * runs over the other Slots. Throws if the simulator refuses a drag (a bug in
+ * the sort, never a Merge on screen).
+ */
+export const planSort = (board: Board, context: SushiContext): SortStep[] => {
+  const order: number[] = [];
+  const pieces: SortPiece[] = [];
+  board.positions.forEach((p, at) => {
+    if (p.kind !== "slot" || p.sushi === "unreadable") {
+      return;
+    }
+    order.push(at);
+    if (p.sushi !== null) {
+      pieces.push({ at, tier: p.sushi });
+    }
+  });
+  const steps: SortStep[] = [];
+  let current = board;
+  for (const { from, to } of sortDrags(pieces, order)) {
+    const outcome = sortDrag(current, context, from, to);
+    if (outcome.kind !== "move" && outcome.kind !== "swap") {
+      throw new Error(
+        `sort drag ${from} -> ${to} refused: ${outcome.kind === "refused" ? outcome.reason : outcome.kind}`
+      );
+    }
+    steps.push({ kind: outcome.kind, from, to, prediction: outcome.board });
+    current = outcome.board;
+  }
+  return steps;
 };
