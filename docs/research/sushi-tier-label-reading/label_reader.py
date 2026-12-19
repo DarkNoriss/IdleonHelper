@@ -16,6 +16,8 @@ VTHR = 185  # fill pixels are V >= 185, outline pixels darker
 TOP, H = 9, 10  # glyph fill rows: centre y + 9 .. centre y + 18
 RIGHT = 19  # last fill column of the right-most glyph: centre x + 19
 GAP = 2
+TENS_MAXD = 6  # tens digit: art can show through its outline ring (Tiers 20-29)
+TENS_MARGIN = 5  # and the next-best glyph must be at least this much worse
 WIDTH = {d: 7 for d in range(10)} | {1: 6}
 TRUTH = {
     0: [60, 57, 60, 56, 60, 55, 60, 53, 60, 52, 60, 51, 60, 50, 60],
@@ -79,7 +81,7 @@ def read_slot(b, r, c, glyphs, maxd=2):
         return None, ones[:2]
     d1 = ones[0][1]
     tens = match_at(b, r, c, RIGHT - WIDTH[d1] - GAP, glyphs)
-    if tens[0][0] <= maxd and tens[0][1] != 0:
+    if tens[0][0] <= TENS_MAXD and tens[1][0] - tens[0][0] >= TENS_MARGIN and tens[0][1] != 0:
         return tens[0][1] * 10 + d1, ones[:2]
     return d1, ones[:2]
 
