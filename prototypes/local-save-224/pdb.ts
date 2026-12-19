@@ -1,0 +1,12 @@
+import { latest, localStorageString, readAll } from "./leveldb";
+import { HxMap, unserialize } from "./haxe";
+const g = readAll(process.argv[2]!);
+const at = unserialize(localStorageString(latest(g.entries, "mySave")[0]!.value!)) as any;
+const pdb = at.PlayerDATABASE as HxMap;
+const names = Object.keys(pdb.h);
+console.log("PlayerDATABASE chars", names.length, "GetPlayersUsernames", at.GetPlayersUsernames.length);
+const fieldSets = names.map((n) => Object.keys((pdb.h[n] as HxMap).h).sort().join(","));
+console.log("distinct field sets", new Set(fieldSets).size);
+console.log("fields:", Object.keys((pdb.h[names[0]!] as HxMap).h).sort().join(" "));
+console.log("NonCloudsave", Array.isArray(at.NonCloudsave) ? at.NonCloudsave.length : typeof at.NonCloudsave);
+console.log("companion-like attrs:", Object.keys(at).filter((k) => /comp/i.test(k)));
