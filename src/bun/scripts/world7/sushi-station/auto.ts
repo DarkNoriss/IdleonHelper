@@ -18,6 +18,11 @@ import {
   highestOn,
   type SushiContext,
 } from "@/shared/sushi/board";
+import type {
+  CycleBottleneck,
+  CycleResult,
+  CycleSummary,
+} from "@/shared/sushi/cycle-summary";
 import {
   knowledgeModelFromSave,
   knowledgeTerm,
@@ -29,6 +34,8 @@ import {
   stepLine,
 } from "@/shared/sushi/next-steps";
 import {
+  bottleneck,
+  emptySlots,
   fuelCost,
   fuelGen,
   objectiveFor,
@@ -49,6 +56,7 @@ import {
   type Objective,
   plan,
 } from "@/shared/sushi/planner";
+import { type Creation, cookCreation } from "@/shared/sushi/rules";
 import { planPark } from "@/shared/sushi/sort";
 import { shopMetrics } from "@/shared/sushi/upgrades";
 import type { SushiSettings } from "@/types/scripts";
@@ -131,31 +139,7 @@ export type AutoRun = {
   doubler?: Target | null;
 };
 
-export type CycleResult = "done" | "failed";
-
-/** What one Cycle did, the source of its summary line (#250 grows it). */
-export type CycleSummary = {
-  readonly start: number;
-  readonly end: number;
-  readonly result: CycleResult;
-  readonly progressBefore: number;
-  readonly progressAfter: number;
-  /** Bucks by the Save less what this Cycle spent, and bucks per hour. */
-  readonly bucks: number;
-  readonly bucksPerHour: number;
-  readonly upgradesBought: number;
-  readonly cooks: number;
-  readonly merges: number;
-  /** Tiers never made before this Cycle, now on the Board. */
-  readonly newTiers: readonly number[];
-  /** The best Combo of this Cycle; null without Combo Meter. */
-  readonly bestCombo: number | null;
-  /** The record (`Sushi[4][8]`). */
-  readonly comboRecord: number;
-  readonly unreadable: readonly { position: number; frame?: string }[];
-  readonly nextCycleAt: number;
-  readonly nextCycleWhy: string;
-};
+export type { CycleResult, CycleSummary };
 
 export type AutoCycle = NextRun & {
   readonly summary: CycleSummary;
@@ -191,15 +175,44 @@ const duration = (ms: number): string => {
 export const summaryLine = (s: CycleSummary): string =>
   [
     `Cycle ${s.result} in ${duration(s.end - s.start)}`,
-    `Progress ${amount(s.progressBefore)} -> ${amount(s.progressAfter)}`,
-    `bucks ${amount(s.bucks)} (${amount(s.bucksPerHour)}/h), ${plural(s.upgradesBought, "upgrade")} bought`,
-    `${plural(s.cooks, "Cook")}, ${plural(s.merges, "Merge")}`,
+    `Progress ${amount(s.progressBefore)} -> ${amount(s.progressAfter)}, highest Tier ${s.highestTier}`,
+    `bucks ${amount(s.bucks)} (${amount(s.bucksPerHour)}/h), ${plural(s.upgradesBought.length, "upgrade")} bought`,
+    s.fuel === null
+      ? "fuel not reached"
+      : `fuel ${amount(s.fuel)}${s.bottleneck === null || s.bottleneck === "none" ? "" : ` (${s.bottleneck === "fuel" ? "fuel" : "Slots"} is the Bottleneck)`}`,
+    `${plural(s.cooks, "Cook")}, ${plural(s.merges, "Merge")}, ${plural(s.windLifts, "Wind lift")}${s.saltLifts > 0 ? `, ${plural(s.saltLifts, "Salt lift")}` : ""}`,
+    s.creations.length === 0
+      ? "no Creation"
+      : `Creations ${s.creations.map((c) => `T${c.tier} x${c.count}`).join(" ")}`,
     s.newTiers.length === 0
       ? "no new Tier"
       : `new Tier${s.newTiers.length === 1 ? "" : "s"} ${s.newTiers.map((t) => `T${t}`).join(" ")}`,
-    s.bestCombo === null
+    s.cycleCombo === null
       ? "no Combo Meter"
-      : `best Combo ${s.bestCombo} (record ${s.comboRecord})`,
+      : `best Combo ${s.cycleCombo} (record ${s.bestComboBefore}${s.bestComboAfter === s.bestComboBefore ? "" : ` -> ${s.bestComboAfter}`})`,
+    ...(s.recordHold === null
+      ? []
+      : [
+          `Record hold: planned Combo ${s.recordHold.plannedCombo} against ${s.recordHold.record}`,
+        ]),
+    ...(s.knowledgeLevels.length === 0
+      ? []
+      : [
+          `Knowledge ${s.knowledgeLevels.map((k) => `T${k.tier} +${k.levels}`).join(" ")}`,
+        ]),
+    ...(s.fireChanges.length === 0
+      ? []
+      : [`${plural(s.fireChanges.length, "Fire")} changed`]),
+    ...(s.slotMoves.done + s.slotMoves.deferred === 0
+      ? []
+      : [
+          `${plural(s.slotMoves.done, "Slot move")}${s.slotMoves.deferred > 0 ? `, ${s.slotMoves.deferred} deferred` : ""}`,
+        ]),
+    ...(s.shakersUsed.length === 0
+      ? []
+      : [
+          `Shakers ${s.shakersUsed.map((u) => `${u.shaker} x${u.count}`).join(" ")}`,
+        ]),
     s.unreadable.length === 0
       ? "no Unreadable Slot"
       : `Unreadable Slots ${s.unreadable
@@ -280,10 +293,24 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
   let progressAfter = 0;
   let spent = 0;
   let purchases = 0;
+  const bought: { id: number; level: number }[] = [];
   let cooks = 0;
   let merges = 0;
+  let windLifts = 0;
+  const created = new Map<number, number>();
+  const create = (creations: readonly Creation[]): void => {
+    for (const c of creations) {
+      created.set(c.tier, (created.get(c.tier) ?? 0) + 1);
+    }
+  };
   let bestCombo: number | null = null;
+  let highestTier = 0;
   let newTiers: number[] = [];
+  let fuelLeft: number | null = null;
+  let bottleneckLeft: CycleBottleneck | null = null;
+  let fireChanges: CycleSummary["fireChanges"] = [];
+  let slotMoves: CycleSummary["slotMoves"] = { done: 0, deferred: 0 };
+  let priorityRefused = false;
   let reader: BoardReader | null = null;
   let levels: readonly number[] = [];
 
@@ -292,28 +319,46 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     nextCycleAt: number,
     nextCycleWhy: string
   ): AutoCycle => {
+    const record = Number(
+      (station?.rawSushiData as unknown[][] | undefined)?.[4]?.[8] ?? 0
+    );
     const summary: CycleSummary = {
       start,
       end: now(),
       result,
       progressBefore,
       progressAfter,
+      highestTier,
+      newTiers,
+      bestComboBefore: record,
+      bestComboAfter: Math.max(record, bestCombo ?? 0),
+      cycleCombo: bestCombo,
       bucks: (station?.bucks ?? 0) - spent,
       bucksPerHour:
         station === null ? 0 : shopMetrics(station).bucksPerHour(levels),
-      upgradesBought: purchases,
+      fuel: fuelLeft,
+      bottleneck: bottleneckLeft,
       cooks,
       merges,
-      newTiers,
-      bestCombo,
-      comboRecord: Number(
-        (station?.rawSushiData as unknown[][] | undefined)?.[4]?.[8] ?? 0
-      ),
+      windLifts,
+      // #242 counts Salt lifts.
+      saltLifts: 0,
+      creations: [...created]
+        .sort(([a], [b]) => a - b)
+        .map(([tier, count]) => ({ tier, count })),
+      upgradesBought: [...bought],
+      fireChanges,
+      slotMoves,
+      // #242 fills the Shakers used.
+      shakersUsed: [],
       unreadable: (reader?.unreadableSlots() ?? []).map((u) =>
         u.frame
           ? { position: u.position, frame: u.frame }
           : { position: u.position }
       ),
+      // #251 (Knowledge tab) and #252 (Record hold) fill these.
+      knowledgeLevels: [],
+      recordHold: null,
       nextCycleAt,
       nextCycleWhy,
     };
@@ -346,6 +391,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     levels = levelsNow();
     progressBefore = boardProgress(saveBoard(station));
     progressAfter = progressBefore;
+    highestTier = highestOn(saveBoard(station));
 
     // #243: the Frozen-Frame check goes here, before any input.
     need(await openStation(run.game, run.token, log), "station");
@@ -368,6 +414,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       });
       purchases += result.purchases;
       spent += result.spent;
+      bought.push(...result.bought);
       levels = levelsNow();
     };
 
@@ -386,7 +433,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       const sleep = steps.steps.find((s) => s.kind === "sleep")!;
       log("info", stepLine(sleep));
       return summarize(
-        "done",
+        priorityRefused ? "refused" : "done",
         now() + steps.nextCycleMinutes * 60_000,
         sleep.reason.replace(/^the next useful action: /, "")
       );
@@ -477,6 +524,11 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     need(laid !== null, "Slot layout");
     read = laid!.read;
     const fires = laid!.fires;
+    fireChanges = fires.flatMap((to, column) => {
+      const from = laid!.firesBefore[column];
+      return from === undefined || from === to ? [] : [{ column, from, to }];
+    });
+    slotMoves = { ...laid!.slotMoves };
     const onScreen = (board: Board): Board => ({ ...board, fires });
 
     if (cookTier !== onBar) {
@@ -502,6 +554,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       bestCombo = 0;
     }
     const refused = priority === "combo-record" && !comboMeter;
+    priorityRefused = refused;
     say("burst", refused ? "warn" : "info");
     const knowledge = knowledgeModelFromSave({
       ...theStation,
@@ -544,6 +597,9 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         }
         fuel -= cost;
         cooks++;
+        if (typeof sushi === "number") {
+          create([cookCreation(at, sushi)]);
+        }
         made.push(
           `${cellName(at)} ${sushi === "unreadable" ? "?" : `T${sushi}`}`
         );
@@ -634,6 +690,10 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         made += outcome.merges;
         for (const s of outcome.done) {
           combo += s.comboScore ?? 0;
+          if (s.kind === "merge") {
+            create(s.creations ?? []);
+            windLifts += s.lifts?.length ?? 0;
+          }
         }
         if (outcome.kind === "mismatch") {
           log("info", outcome.line);
@@ -709,11 +769,20 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     const end = onScreen(read.board);
     progressAfter = boardProgress(end);
     const highestAfter = highestOn(end);
+    highestTier = highestAfter;
     newTiers = Array.from(
       { length: Math.max(0, highestAfter - highestBefore) },
       (_, i) => highestBefore + 1 + i
     );
     memory.fuel = { fuel, at: now() };
+    fuelLeft = fuel;
+    bottleneckLeft = bottleneck({
+      fuel,
+      cost,
+      gen: fuelGen(model, end),
+      cap: model.fuelCap,
+      emptySlots: emptySlots(end),
+    }).kind;
 
     await shop();
     need(await turnMoveOff(run.game, log), "MOVE");

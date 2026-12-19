@@ -41,7 +41,7 @@ import {
   stepMs,
   sushiProgress,
 } from "@/shared/sushi/planner";
-import type { Lift } from "@/shared/sushi/rules";
+import type { Creation, Lift } from "@/shared/sushi/rules";
 import { hotColumnsOf, layoutFires } from "@/shared/sushi/slot-layout";
 import { planPark } from "@/shared/sushi/sort";
 import type {
@@ -64,7 +64,7 @@ import {
 } from "./board-reader";
 import { fireName, readFires, setFires } from "./fires";
 import { shopVisit } from "./shop";
-import { arrangeSlots } from "./slot-layout";
+import { arrangeSlots, type SlotMoveCount } from "./slot-layout";
 import {
   openStation,
   type StationLog,
@@ -107,6 +107,8 @@ export type CarriedStep = {
   readonly prediction: Board;
   /** What a Merge adds to the running Combo (the planner's step). */
   readonly comboScore?: number;
+  /** The Creations of a Merge: its target, then its lifts (the planner's step). */
+  readonly creations?: readonly Creation[];
 };
 
 /**
@@ -338,7 +340,12 @@ export const parkLayout = async (
   log: ModeLog,
   onExit: OnExit,
   inputs?: ParkInputs
-): Promise<{ read: BoardRead; fires: number[] } | null> => {
+): Promise<{
+  read: BoardRead;
+  fires: number[];
+  firesBefore: number[];
+  slotMoves: SlotMoveCount;
+} | null> => {
   const shown = await readFires(game);
   const onScreen: Board = { ...start.board, fires: shown };
   const mittens =
@@ -388,7 +395,9 @@ export const parkLayout = async (
     );
   }
 
+  const slotMoves: SlotMoveCount = { done: 0, deferred: 0 };
   const read = await arrangeSlots({
+    count: slotMoves,
     game,
     reader,
     read: start,
@@ -404,7 +413,7 @@ export const parkLayout = async (
   const fires = target.some((f, c) => f !== shown[c])
     ? await setFires(game, shown, [...target], model!.firesOwned, log)
     : shown;
-  return { read, fires };
+  return { read, fires, firesBefore: [...shown], slotMoves };
 };
 
 export const contextOf = (
