@@ -1,21 +1,12 @@
 import { logger } from "../../../utils/index";
 import { defineScript } from "../../define-script";
 import {
-  buildBoardFromResults,
-  formatCell,
-  getHighestTier,
-  logBoardGrid,
-} from "./sushi-station-board";
-import {
   buildSushiRegions,
   SUSHI_GRID,
   SUSHI_TIERS_OFF,
   SUSHI_TIERS_ON,
 } from "./sushi-station-constants";
-import { calibrateAvailableCells, readSushiCells } from "./sushi-station-game";
-import { planNextMerge } from "./sushi-station-planner";
-
-const log = (msg: string): void => logger.log(`sushi-station-debug - ${msg}`);
+import { readSushiCells } from "./sushi-station-game";
 
 export default defineScript({
   id: "world7.sushiStation.sushiStationMergeDebug",
@@ -99,45 +90,6 @@ export default defineScript({
     for (const [template, count] of matchCounts) {
       logger.log(
         `sushi-station-debug - ${template}: ${count} match${count > 1 ? "es" : ""}`
-      );
-    }
-
-    // 4. Board + planner debug: scan with real templates, log grid, plan a merge
-    log("step 3: board + planner debug");
-
-    const { availableCells, cells: boardScan } = await calibrateAvailableCells(
-      game,
-      regions
-    );
-
-    const board = buildBoardFromResults(boardScan);
-    logBoardGrid(log, "board:", board, availableCells);
-
-    const highest = getHighestTier(board);
-    if (highest === null) {
-      log("board empty, no plan");
-      return;
-    }
-    const buffCap = highest - 6;
-    log(
-      `highest T${highest}, buff cap T${buffCap}${buffCap < 1 ? " (buff inactive)" : ""}`
-    );
-
-    const plan = planNextMerge(board, buffCap, true);
-    if (!plan) {
-      log("no eligible 3+ merge in HOTEW range");
-      return;
-    }
-
-    const sourceLabel = plan.cascadeFired ? "buff-firing" : "no buff";
-    log(
-      `chosen merge (${sourceLabel}): T${plan.mergeTier} ${formatCell(plan.fromCell)} -> ${formatCell(plan.toCell)} (result T${plan.resultTier})`
-    );
-    const triggerWord = plan.cascade.length === 1 ? "trigger" : "triggers";
-    log(`predicted cascade: ${plan.cascade.length} ${triggerWord}`);
-    for (const step of plan.cascade) {
-      log(
-        `  ${formatCell(step.cell)} T${step.tierBefore} -> T${step.tierAfter}`
       );
     }
   },
