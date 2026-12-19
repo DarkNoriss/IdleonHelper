@@ -105,6 +105,18 @@ Dragging a sushi onto an empty **Slot**. Not a **Merge**: nothing tiers up, and 
 **Swap**:
 Dragging a sushi onto one of a different **Tier**, so the two trade places. Not a **Merge**, and a **Combo** goes on.
 
+**MOVE mode**:
+The Movement Mittens toggle. While it is on, a drag makes a **Slot move** and nothing can **Merge**, **Move** or **Swap**.
+_Avoid_: Glove mode, mittens mode
+
+**Slot move**:
+Dragging an empty **Slot** in **MOVE mode**: onto another empty **Slot** the two trade places, onto a locked position the **Slot** goes there and its old position is locked. A **Slot** holding a sushi cannot be moved, and its **Plate** moves with it.
+_Avoid_: Move (that is the sushi), relocate
+
+**Slot layout**:
+Which positions of the **Board** are owned **Slots**, and which **Plate** each one sits on.
+_Avoid_: Plate layout, grid shape
+
 **Wind chain**:
 The tier-ups that Heat of the East Wind adds to the sushi on the right after a **Merge**.
 _Avoid_: Cascade, HOTEW chain
