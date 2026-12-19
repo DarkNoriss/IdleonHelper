@@ -24,6 +24,12 @@ const station = (edit: (sushi: Sushi) => void = () => {}) => {
   })!;
 };
 
+/** The Sample Save's station with each character's Research level set. */
+const research = (levels: number[]) => ({
+  ...station(),
+  researchByCharacter: levels,
+});
+
 const run = (settings: SushiSettings = {}, edit?: (sushi: Sushi) => void) =>
   nextSteps({ station: station(edit), settings });
 
@@ -211,10 +217,6 @@ describe("nextUpgrade and the Must-have list", () => {
 
   it("names the character to switch to when only another one has the Research", () => {
     // Combo Meter (position 12) needs Research 33; give it to character 3 alone.
-    const research = (levels: number[]) => ({
-      ...station(),
-      researchByCharacter: levels,
-    });
     const combo = mustHaveRows(research([10, 10, 10, 40, 10])).find(
       (r) => r.name === "Combo Meter"
     )!;

@@ -121,6 +121,8 @@ export type NextStepsInput = {
 
 export type NextSteps = {
   readonly steps: readonly NextStep[];
+  /** The levels the buy step buys, in order (the `upgrade` mode's buy list). */
+  readonly picks: readonly UpgradePick[];
   /** When the next Cycle is worth running (the sleep step). */
   readonly nextCycleMinutes: number;
   /** The Board the steps start from. */
@@ -267,30 +269,32 @@ export const mustHaveRows = (
   station: SushiStationData,
   levels: readonly number[] = station.upgradeLevels
 ): MustHaveRow[] =>
-  MUST_HAVE_IDS.map((id) => {
+  MUST_HAVE_IDS.map((id): MustHaveRow => {
     const position = positionOf(id);
     const research = upgLvReq(position);
-    const base = { id, name: upgradeName(id), position, research };
-    if ((levels[id] ?? 0) >= 1) {
-      return { ...base, state: "owned" };
-    }
     const trained = station.researchByCharacter
       .map((level, character) => ({ level, character }))
       .filter((c) => c.level > 0);
     const has = trained.filter((c) => c.level >= research);
-    if (has.length === 0) {
-      return { ...base, state: "locked" };
-    }
-    return has.length < trained.length
-      ? { ...base, state: "unlocked", switchTo: has[0]!.character }
-      : { ...base, state: "unlocked" };
+    const owned = (levels[id] ?? 0) >= 1;
+    return {
+      id,
+      name: upgradeName(id),
+      position,
+      research,
+      state: owned ? "owned" : has.length === 0 ? "locked" : "unlocked",
+      switchTo:
+        !owned && has.length > 0 && has.length < trained.length
+          ? has[0]!.character
+          : undefined,
+    };
   });
 
 const buyStep = (
   shop: Shop,
   reserveHours: number,
   buying: boolean
-): { step: NextStep; next: NextUpgrade | null } => {
+): { step: NextStep; next: NextUpgrade | null; picks: UpgradePick[] } => {
   const { picks, end } = planShopping(shop, { reserveHours });
   const reserve = reserveOf(shop, reserveHours);
   const spent = picks.reduce((sum, p) => sum + p.cost, 0);
@@ -311,6 +315,7 @@ const buyStep = (
         sources,
       },
       next,
+      picks,
     };
   }
   const when =
@@ -327,6 +332,7 @@ const buyStep = (
       sources,
     },
     next,
+    picks,
   };
 };
 
@@ -419,7 +425,14 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
       [bucksWait],
       "; Sushi Tier Vision is not owned, so Auto only shops until it is"
     );
-    return { steps, nextCycleMinutes, now, parked: now, changed: [] };
+    return {
+      steps,
+      picks: buy.picks,
+      nextCycleMinutes,
+      now,
+      parked: now,
+      changed: [],
+    };
   }
 
   const model = stationModelFromSave({
@@ -665,6 +678,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
 
   return {
     steps,
+    picks: buy.picks,
     nextCycleMinutes,
     now,
     parked,
