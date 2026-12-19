@@ -130,6 +130,8 @@ export type ShopResult = {
   readonly purchases: number;
   /** Rows a click did not change, each clicked once. */
   readonly refused: number;
+  /** Bucks the confirmed purchases cost, by the Save's prices. */
+  readonly spent: number;
 };
 
 const amount = (n: number): string =>
@@ -240,7 +242,8 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
   const { game, token, log, station, overlay } = run;
   let purchases = 0;
   let refused = 0;
-  const result = (): ShopResult => ({ purchases, refused });
+  let spent = 0;
+  const result = (): ShopResult => ({ purchases, refused, spent });
 
   if (!(await openTab(game, "upgradeTab"))) {
     log("error", "stop shopping — the UPGRADE tab did not open");
@@ -290,7 +293,6 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
   });
 
   const exclude = new Set<number>();
-  let spent = 0;
   let clicks = 0;
   const queue = [...(run.list ?? [])];
 

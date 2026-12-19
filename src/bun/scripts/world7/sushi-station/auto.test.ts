@@ -1,0 +1,226 @@
+// Auto's Cycle on Recordings (#241, ADR 0012): a full Cycle, a Cycle
+// without Tier Vision (shop only), a Cook that comes out +1, and the
+// next-run time each returns.
+
+import { afterAll, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createUpgradeOverlay } from "@/shared/sushi/overlay";
+import { idAt } from "@/shared/sushi/upgrades";
+import type { SushiSettings } from "@/types/scripts";
+import type { RecordedInput, Recording } from "../../../game/recording";
+import { createReplayGame } from "../../../game/replay-game";
+import { bindSave } from "../../../save/run-save";
+import { createCancellationToken } from "../../../utils/cancellation-token";
+import {
+  COOK_BUTTON,
+  COOK_TIER_SUSHI,
+  COOK_WAIT_MS,
+  cookTierClicks,
+  createAutoMemory,
+  runAutoCycle,
+} from "./auto";
+import { scrollPoint } from "./shop";
+import {
+  bannerLook,
+  boardLook,
+  firesLook,
+  gloveLook,
+  readyLooks,
+  recording,
+  type SaveSpec,
+  SUSHI_TAB_POINT,
+  saveRead,
+  slotPoint,
+  stationLook,
+  UPGRADE_TAB_POINT,
+  verifyLook,
+} from "./sushi-recording";
+import {
+  SUSHI_CLICK_OPTIONS,
+  SUSHI_DRAG_OPTIONS,
+} from "./sushi-station-constants";
+
+const dir = mkdtempSync(join(tmpdir(), "sushi-auto-"));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+const NOW = 5_000;
+const MIN = 60_000;
+
+const run = async (rec: Recording, settings: SushiSettings = {}) => {
+  const token = createCancellationToken();
+  const replay = createReplayGame(rec, { token });
+  const lines: { level: string; msg: string }[] = [];
+  const cycle = await runAutoCycle({
+    game: replay.game,
+    save: bindSave(replay.save, token),
+    token,
+    settings,
+    overlay: createUpgradeOverlay(),
+    memory: createAutoMemory(),
+    log: (level, msg) => lines.push({ level, msg }),
+    now: () => NOW,
+  });
+  return { replay, lines, cycle };
+};
+
+const drag = (from: number, to: number): RecordedInput => ({
+  op: "drag",
+  start: slotPoint(from),
+  end: slotPoint(to),
+  options: SUSHI_DRAG_OPTIONS,
+});
+
+const click = (point: { x: number; y: number }, times = 1): RecordedInput => ({
+  op: "click",
+  point,
+  options:
+    times === 1 ? SUSHI_CLICK_OPTIONS : { ...SUSHI_CLICK_OPTIONS, times },
+});
+
+/** Shop rows 0-8 bought once; Research 40 opens rows 0-17; Tier Vision (row 9) not owned. */
+const noTierVision: SaveSpec = {
+  rows: [". . . . . . . . . ."],
+  upgrades: Object.fromEntries(
+    Array.from({ length: 9 }, (_, p) => [idAt(p), 1]).filter(([id]) => id !== 0)
+  ),
+  research: 40,
+  bucks: 100,
+};
+
+describe("cookTierClicks", () => {
+  test("steps +1 per click and wraps from the max to 1", () => {
+    expect(cookTierClicks(8, 10, 12)).toBe(2);
+    expect(cookTierClicks(11, 3, 12)).toBe(4);
+    expect(cookTierClicks(5, 5, 12)).toBe(0);
+  });
+});
+
+describe("a Cycle without Tier Vision", () => {
+  test("only shops: no Board read, no Cook, no drag; MOVE off; the next Cycle at the 60 min ceiling", async () => {
+    const { replay, lines, cycle } = await run(
+      recording(
+        [
+          {
+            looks: [
+              stationLook("sushi-tab"),
+              gloveLook("off"),
+              stationLook("sushi-tab"),
+            ],
+            input: { op: "click", point: UPGRADE_TAB_POINT },
+          },
+          {
+            looks: [stationLook("upgrade-tab")],
+            input: { op: "click", point: scrollPoint(17) },
+          },
+          {
+            looks: [bannerLook([1]), stationLook("upgrade-tab")],
+            input: { op: "click", point: SUSHI_TAB_POINT },
+          },
+          { looks: [stationLook("sushi-tab"), gloveLook("off")] },
+        ],
+        [saveRead(dir, noTierVision)]
+      )
+    );
+
+    expect(replay.input).toEqual([
+      { op: "click", point: UPGRADE_TAB_POINT },
+      { op: "click", point: scrollPoint(17) },
+      { op: "click", point: SUSHI_TAB_POINT },
+    ]);
+    expect(cycle.nextRunAt).toBe(NOW + 60 * MIN);
+    expect(cycle.summary.result).toBe("done");
+    expect(lines.map((l) => l.msg)).toEqual([
+      "sushi-auto: Research gate — rows from 18 (Fastburn Fuel III) show a RESEARCH LV 41 banner",
+      "sushi-auto: shop — saving for Must-have Sushi Tier Vision: 1808 bucks, 100 spendable; nothing else is bought until then",
+      "sushi-auto: sleep 60 min — the next useful action: 60 min at most; Sushi Tier Vision is not owned, so Auto only shops until it is",
+      expect.stringMatching(
+        /^sushi-auto: Cycle done in 0 s; Progress 0 -> 0; bucks 100 \(0\/h\), 0 upgrades bought; 0 Cooks, 0 Merges; no new Tier; no Combo Meter; no Unreadable Slot; next Cycle at \d\d:\d\d — 60 min at most; Sushi Tier Vision is not owned, so Auto only shops until it is$/
+      ),
+    ]);
+  });
+});
+
+/** The read after a Cook: waits on the first empty Slot `at` to show a sushi. */
+const cookLook = (
+  previous: readonly string[],
+  at: number,
+  rows: readonly string[]
+) => verifyLook(previous, [at], COOK_WAIT_MS, rows, rows === previous);
+
+/** A merge's first verify read waits 1 250 + 1 500 ms with no lifts. */
+const VERIFY = 2750;
+
+/** Tier Vision owned, max Cook tier 4 (Superior Sushi Skillz 3): Tier 4 costs 52.3 fuel, cap 200. */
+const playing = (spec: Partial<SaveSpec> & { rows: string[] }): SaveSpec => ({
+  upgrades: { 43: 1, 6: 3 },
+  highestTierEver: 5,
+  cookTier: 2,
+  ...spec,
+});
+
+/** Settings that keep the shop and the Fires out of a Recording. */
+const noShop: SushiSettings = {
+  letAutoBuyUpgrades: false,
+  letAutoSetFires: false,
+};
+
+describe("a full Cycle", () => {
+  test("Cook tier set, Cooks read, a Burst that frees a Slot for the last Cook, park, MOVE off; the next Cycle at the ceiling with the Board full", async () => {
+    const b0 = ["4 4 . ."];
+    const b1 = ["4 4 4 ."];
+    const b2 = ["4 4 4 4"];
+    const b3 = ["5 . 4 4"];
+    const b4 = ["5 4 4 4"];
+    const { replay, lines, cycle } = await run(
+      recording(
+        [
+          {
+            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            input: click(COOK_TIER_SUSHI, 2),
+          },
+          { looks: [], input: click(COOK_BUTTON) },
+          { looks: [cookLook(b0, 2, b1)], input: click(COOK_BUTTON) },
+          { looks: [cookLook(b1, 3, b2)], input: drag(1, 0) },
+          {
+            looks: [verifyLook(b2, [1, 0], VERIFY, b3)],
+            input: click(COOK_BUTTON),
+          },
+          { looks: [cookLook(b3, 1, b4), gloveLook("off")] },
+        ],
+        [saveRead(dir, playing({ rows: b0, fuel: 160 }))]
+      ),
+      noShop
+    );
+
+    expect(replay.input).toEqual([
+      click(COOK_TIER_SUSHI, 2),
+      click(COOK_BUTTON),
+      click(COOK_BUTTON),
+      drag(1, 0),
+      click(COOK_BUTTON),
+    ]);
+    expect(cycle.nextRunAt).toBe(NOW + 60 * MIN);
+    expect(cycle.summary).toMatchObject({
+      result: "done",
+      cooks: 3,
+      merges: 1,
+      progressBefore: 16,
+      progressAfter: 40,
+    });
+    expect(lines.map((l) => l.msg)).toEqual([
+      "sushi-auto: Fires left as they are — Let Auto set Fires is off",
+      "sushi-auto: set the Cook tier to Tier 4 — Tier 4 is the highest at or below the max Cook tier (Tier 4) whose cost, 52 fuel, fits under the cap of 200; the fuel bar shows Tier 2; 2 clicks on the fuel bar's sushi",
+      "sushi-auto: Cook Tier 4 into 2 empty Slots — nothing holds the next Cook: an empty Slot and 160 fuel of 52; each Cook's Tier is read, never predicted",
+      "sushi-auto: Burst of 1 Merge — Priority Auto: the Merges worth the most Progress, Knowledge counted: 1 Slot freed for Cooks; Heat of the East Wind is not owned, so no Wind chains",
+      "sushi-auto: cook — 2 Cooks of Tier 4, read: r0c2 T4, r0c3 T4",
+      "sushi-auto: plan — 1 Merge: 1 Slot freed for Cooks",
+      "sushi-auto: cook — 1 Cook of Tier 4, read: r0c1 T4",
+      "sushi-auto: sleep 60 min — the next useful action: 60 min at most",
+      expect.stringMatching(
+        /^sushi-auto: Cycle done in 0 s; Progress 16 -> 40; bucks 0 \(164\/h\), 0 upgrades bought; 3 Cooks, 1 Merge; no new Tier; no Combo Meter; no Unreadable Slot; next Cycle at \d\d:\d\d — 60 min at most$/
+      ),
+    ]);
+  });
+});

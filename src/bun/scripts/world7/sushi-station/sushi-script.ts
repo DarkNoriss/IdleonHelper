@@ -5,7 +5,8 @@ import { assetsDir } from "../../../paths";
 import { logger } from "../../../utils/index";
 import { runContext } from "../../../utils/run-context";
 import { transcriptPathFor } from "../../../utils/transcript-sink";
-import { defineScript } from "../../define-script";
+import { defineScript, type NextRun } from "../../define-script";
+import { runAutoCycle } from "./auto";
 import { DOUBLER_MODE_ON } from "./shop";
 import {
   runSushiMode,
@@ -32,35 +33,48 @@ const frameDirOfRun = (): string | undefined => {
   return dir;
 };
 
+const log = (level: "info" | "warn" | "error", msg: string): void =>
+  level === "error"
+    ? logger.error(msg)
+    : level === "warn"
+      ? logger.warn(msg)
+      : logger.log(msg);
+
 /**
  * The one Sushi Station Script; its mode is the first Run arg, the settings
- * the second, the `upgrade` mode's buy list the third.
+ * the second, the `upgrade` mode's buy list the third. `auto` plays one
+ * Cycle and returns when the next is due (ADR 0012); the other modes run once.
  */
-export default defineScript<[SushiMode, SushiSettings?, SushiUpgradeBuy[]?]>({
+export default defineScript<
+  [SushiMode, SushiSettings?, SushiUpgradeBuy[]?],
+  NextRun | undefined
+>({
   id: "world7.sushiStation.sushi",
   name: "Sushi Station",
   run: async ({ token, game, save, onExit, args: [mode, settings, buys] }) => {
     if (!SUSHI_MODES.includes(mode)) {
       logger.error(`sushi: unknown mode ${String(mode)}`);
-      return;
+      return undefined;
     }
     const frameDir = frameDirOfRun();
-    await runSushiMode({
+    const common = {
       game,
       save,
       token,
-      mode,
       onExit,
-      ...(settings === undefined ? {} : { settings }),
-      ...(buys === undefined ? {} : { buys }),
+      log,
       doubler: doublerTarget(),
-      log: (level, msg) =>
-        level === "error"
-          ? logger.error(msg)
-          : level === "warn"
-            ? logger.warn(msg)
-            : logger.log(msg),
+      ...(settings === undefined ? {} : { settings }),
       ...(frameDir === undefined ? {} : { frameDir }),
+    };
+    if (mode === "auto") {
+      return await runAutoCycle(common);
+    }
+    await runSushiMode({
+      ...common,
+      mode,
+      ...(buys === undefined ? {} : { buys }),
     });
+    return undefined;
   },
 });

@@ -1,0 +1,736 @@
+// Auto (#241, ADR 0012): one Cycle per Run. Open the station, MOVE off,
+// Tier Vision on (without Tier Vision only shop); read the Board and take
+// the Save; shop while parked; Slot layout and Fires; Cook and read; Merge
+// with the Priority's objective; Cook and Merge again while fuel and Slots
+// allow; park; shop again; MOVE off; return the next-run time.
+//
+// Seams for the tickets after this one: Frozen Frames (#243) check at the
+// top of `runAutoCycle` and on timed-out waits; Shakers (#242) go between
+// the last Burst and the park (`afterBursts`); the Knowledge tab (#251) and
+// the Record hold (#252) between the park and the second shop; the Cycle
+// summary (#250) grows from `CycleSummary`, the only source of the summary
+// line.
+
+import { parseSushiStation } from "@/parsers/sushi-station";
+import {
+  type Board,
+  contextFromSave,
+  highestOn,
+  type SushiContext,
+} from "@/shared/sushi/board";
+import {
+  knowledgeModelFromSave,
+  knowledgeTerm,
+} from "@/shared/sushi/knowledge";
+import {
+  nextSteps,
+  type NextStep,
+  saveBoard,
+  stepLine,
+} from "@/shared/sushi/next-steps";
+import {
+  fuelCost,
+  fuelGen,
+  objectiveFor,
+  parkedLayout,
+  pickCookTier,
+  progressPerHour,
+  type StationModel,
+  stationModelFromSave,
+} from "@/shared/sushi/optimizer";
+import {
+  CLOUD_WRITE_INTERVAL_MS,
+  type UpgradeOverlay,
+} from "@/shared/sushi/overlay";
+import {
+  boardProgress,
+  DEFAULT_BUDGET,
+  DEFAULT_TIMING,
+  type Objective,
+  plan,
+} from "@/shared/sushi/planner";
+import { planPark } from "@/shared/sushi/sort";
+import { shopMetrics } from "@/shared/sushi/upgrades";
+import type { SushiSettings } from "@/types/scripts";
+import type { SushiStationData } from "@/types/sushi-station";
+import type { Game, Point, Target } from "../../../game/game";
+import { isCancellation } from "../../../game/protocol";
+import type { RunSave } from "../../../save/run-save";
+import type { CancellationToken } from "../../../utils/cancellation-token";
+import { type NextRun, noExit, type OnExit } from "../../define-script";
+import {
+  type BoardRead,
+  type BoardReader,
+  createBoardReader,
+  type SushiSave,
+  sushiSaveOf,
+} from "./board-reader";
+import { shopVisit } from "./shop";
+import { openStation, turnMoveOff, turnTierVisionOn } from "./station";
+import {
+  type CarriedStep,
+  carryOut,
+  cellName,
+  DROPPED_DRAGS_LIMIT,
+  firstRead,
+  MAX_PLANS,
+  type ModeLog,
+  MOVEMENT_MITTENS,
+  parkLayout,
+  plural,
+  upgradeOverlay,
+} from "./sushi-modes";
+import { SUSHI_CLICK_OPTIONS } from "./sushi-station-constants";
+
+/** A failed Cycle comes back this long after it ends (ADR 0012). */
+export const FAILED_CYCLE_RETRY_MINUTES = 5;
+/** The sushi on the fuel bar: a click steps the Cook tier +1, wrapping from the max to 1 (#207, #209). */
+export const COOK_TIER_SUSHI: Point = { x: 778, y: 210 };
+/** The Cook button (#209). */
+export const COOK_BUTTON: Point = { x: 932, y: 203 };
+/** How long the read after a Cook waits for the cooked sushi (untested live; tune there). */
+export const COOK_WAIT_MS = 1500;
+/** Cook-then-Burst rounds in one Cycle at most; a guard. */
+export const MAX_ROUNDS = 50;
+/** Sushi Tier Vision (`Sushi[2][43]`). */
+const TIER_VISION_ID = 43;
+
+/**
+ * What Auto knows better than the Save between Cycles: the Cook tier it set
+ * on the fuel bar and the fuel it left. Each is dropped when a Save shows it
+ * or one received a cloud-write interval later still does not (the Save wins).
+ */
+export type AutoMemory = {
+  cookTier: { tier: number; at: number } | null;
+  fuel: { fuel: number; at: number } | null;
+};
+
+export const createAutoMemory = (): AutoMemory => ({
+  cookTier: null,
+  fuel: null,
+});
+
+/** The app's memory, kept across Runs (one Cycle is one Run). */
+export const autoMemory: AutoMemory = createAutoMemory();
+
+export type AutoRun = {
+  game: Game;
+  save: RunSave;
+  token: CancellationToken;
+  log: ModeLog;
+  now?: () => number;
+  /** Where Frames with Unreadable Slots are kept. */
+  frameDir?: string;
+  /** The Advisor's settings, read each Cycle from the Run args. */
+  settings?: SushiSettings;
+  onExit?: OnExit;
+  /** Defaults to the app's `upgradeOverlay`. */
+  overlay?: UpgradeOverlay;
+  /** Defaults to the app's `autoMemory`. */
+  memory?: AutoMemory;
+  doubler?: Target | null;
+};
+
+export type CycleResult = "done" | "failed";
+
+/** What one Cycle did, the source of its summary line (#250 grows it). */
+export type CycleSummary = {
+  readonly start: number;
+  readonly end: number;
+  readonly result: CycleResult;
+  readonly progressBefore: number;
+  readonly progressAfter: number;
+  /** Bucks by the Save less what this Cycle spent, and bucks per hour. */
+  readonly bucks: number;
+  readonly bucksPerHour: number;
+  readonly upgradesBought: number;
+  readonly cooks: number;
+  readonly merges: number;
+  /** Tiers never made before this Cycle, now on the Board. */
+  readonly newTiers: readonly number[];
+  /** The best Combo of this Cycle; null without Combo Meter. */
+  readonly bestCombo: number | null;
+  /** The record (`Sushi[4][8]`). */
+  readonly comboRecord: number;
+  readonly unreadable: readonly { position: number; frame?: string }[];
+  readonly nextCycleAt: number;
+  readonly nextCycleWhy: string;
+};
+
+export type AutoCycle = NextRun & {
+  readonly summary: CycleSummary;
+};
+
+/** A stop already logged by the step that met it: the Cycle fails. */
+class CycleStop extends Error {}
+
+const need = (ok: boolean, why: string): void => {
+  if (!ok) {
+    throw new CycleStop(why);
+  }
+};
+
+const amount = (n: number): string =>
+  !Number.isFinite(n)
+    ? String(n)
+    : Math.abs(n) >= 1e6
+      ? n.toExponential(2)
+      : `${Math.round(n)}`;
+
+const clock = (at: number): string => {
+  const d = new Date(at);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+};
+
+const duration = (ms: number): string => {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
+};
+
+/** The one summary line of a Cycle, rendered from its summary alone. */
+export const summaryLine = (s: CycleSummary): string =>
+  [
+    `Cycle ${s.result} in ${duration(s.end - s.start)}`,
+    `Progress ${amount(s.progressBefore)} -> ${amount(s.progressAfter)}`,
+    `bucks ${amount(s.bucks)} (${amount(s.bucksPerHour)}/h), ${plural(s.upgradesBought, "upgrade")} bought`,
+    `${plural(s.cooks, "Cook")}, ${plural(s.merges, "Merge")}`,
+    s.newTiers.length === 0
+      ? "no new Tier"
+      : `new Tier${s.newTiers.length === 1 ? "" : "s"} ${s.newTiers.map((t) => `T${t}`).join(" ")}`,
+    s.bestCombo === null
+      ? "no Combo Meter"
+      : `best Combo ${s.bestCombo} (record ${s.comboRecord})`,
+    s.unreadable.length === 0
+      ? "no Unreadable Slot"
+      : `Unreadable Slots ${s.unreadable
+          .map(
+            (u) => `${cellName(u.position)}${u.frame ? ` (${u.frame})` : ""}`
+          )
+          .join(" ")}`,
+    `next Cycle at ${clock(s.nextCycleAt)} — ${s.nextCycleWhy}`,
+  ].join("; ");
+
+/**
+ * How many clicks on the fuel bar's sushi take the Cook tier from `from` to
+ * `to`: each steps +1 and the max wraps to 1.
+ */
+export const cookTierClicks = (
+  from: number,
+  to: number,
+  max: number
+): number => (max <= 0 ? 0 : (((to - from) % max) + max) % max);
+
+/** The first empty Slot in row-major order: where a Cook lands (#207). */
+const firstEmpty = (board: Board): number =>
+  board.positions.findIndex((p) => p.kind === "slot" && p.sushi === null);
+
+/** The Cook tier the fuel bar shows: the Save's, or the one Auto set since. */
+const barTier = (save: SushiSave, memory: AutoMemory): number => {
+  const saved = Math.max(1, save.stats[4] ?? 1);
+  const set = memory.cookTier;
+  if (set === null) {
+    return saved;
+  }
+  if (
+    saved === set.tier ||
+    save.receivedAt > set.at + CLOUD_WRITE_INTERVAL_MS
+  ) {
+    memory.cookTier = null;
+    return saved;
+  }
+  return set.tier;
+};
+
+/**
+ * Fuel now, from the Save (or what Auto left, when that is newer) plus what
+ * the Board made since, at most the cap. The screen has the last word: a
+ * Cook that does not happen means less fuel than its cost.
+ */
+const fuelNow = (
+  save: SushiSave,
+  memory: AutoMemory,
+  model: StationModel,
+  board: Board,
+  now: number
+): number => {
+  const left = memory.fuel;
+  const from =
+    left !== null && left.at > save.receivedAt
+      ? left
+      : { fuel: save.stats[0] ?? 0, at: save.receivedAt };
+  if (from !== left) {
+    memory.fuel = null;
+  }
+  const hours = Math.max(0, now - from.at) / 3_600_000;
+  return Math.min(model.fuelCap, from.fuel + fuelGen(model, board) * hours);
+};
+
+/** Runs one Cycle and returns when the next is worth running. */
+export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
+  const now = run.now ?? Date.now;
+  const start = now();
+  const log: ModeLog = (level, msg) => run.log(level, `sushi-auto: ${msg}`);
+  const memory = run.memory ?? autoMemory;
+  const overlay = run.overlay ?? upgradeOverlay;
+  const settings = run.settings ?? {};
+  const buying = settings.letAutoBuyUpgrades !== false;
+
+  let station: SushiStationData | null = null;
+  let progressBefore = 0;
+  let progressAfter = 0;
+  let spent = 0;
+  let purchases = 0;
+  let cooks = 0;
+  let merges = 0;
+  let bestCombo: number | null = null;
+  let newTiers: number[] = [];
+  let reader: BoardReader | null = null;
+  let levels: readonly number[] = [];
+
+  const summarize = (
+    result: CycleResult,
+    nextCycleAt: number,
+    nextCycleWhy: string
+  ): AutoCycle => {
+    const summary: CycleSummary = {
+      start,
+      end: now(),
+      result,
+      progressBefore,
+      progressAfter,
+      bucks: (station?.bucks ?? 0) - spent,
+      bucksPerHour:
+        station === null ? 0 : shopMetrics(station).bucksPerHour(levels),
+      upgradesBought: purchases,
+      cooks,
+      merges,
+      newTiers,
+      bestCombo,
+      comboRecord: Number(
+        (station?.rawSushiData as unknown[][] | undefined)?.[4]?.[8] ?? 0
+      ),
+      unreadable: (reader?.unreadableSlots() ?? []).map((u) => ({
+        position: u.position,
+        ...(u.frame ? { frame: u.frame } : {}),
+      })),
+      nextCycleAt,
+      nextCycleWhy,
+    };
+    const unreadable = summary.unreadable.length > 0;
+    log(
+      result === "failed" ? "error" : unreadable ? "warn" : "info",
+      summaryLine(summary)
+    );
+    return { nextRunAt: nextCycleAt, summary };
+  };
+
+  try {
+    const snapshot = run.save.latest();
+    const save = sushiSaveOf(snapshot);
+    station = snapshot === null ? null : parseSushiStation(snapshot.save);
+    if (save === null || station === null) {
+      log(
+        "error",
+        "stop — no Save yet: Auto needs it for the upgrades, the fuel and the highest Tier ever"
+      );
+      throw new CycleStop("no Save");
+    }
+    const theStation: SushiStationData = station;
+    const receivedAt = snapshot!.receivedAt;
+    const levelsNow = (): number[] =>
+      overlay.levels(
+        { levels: theStation.upgradeLevels, receivedAt },
+        (level, msg) => log(level, msg)
+      );
+    levels = levelsNow();
+    progressBefore = boardProgress(saveBoard(station));
+    progressAfter = progressBefore;
+
+    // #243: the Frozen-Frame check goes here, before any input.
+    need(await openStation(run.game, run.token, log), "station");
+    need(await turnMoveOff(run.game, log), "MOVE");
+
+    const shop = async (): Promise<void> => {
+      if (!buying) {
+        return;
+      }
+      const result = await shopVisit({
+        game: run.game,
+        token: run.token,
+        log,
+        now,
+        station: { ...theStation, bucks: theStation.bucks - spent },
+        receivedAt,
+        overlay,
+        reserveHours: settings.reserveHours ?? 0,
+        doubler: run.doubler ?? null,
+      });
+      purchases += result.purchases;
+      spent += result.spent;
+      levels = levelsNow();
+    };
+
+    const finish = (board: Board | null, fuel?: number): AutoCycle => {
+      const steps = nextSteps({
+        station: {
+          ...theStation,
+          upgradeLevels: [...levels],
+          bucks: theStation.bucks - spent,
+        },
+        levels,
+        settings,
+        ...(board === null ? {} : { board }),
+        ...(fuel === undefined ? {} : { fuel }),
+      });
+      const sleep = steps.steps.find((s) => s.kind === "sleep")!;
+      log("info", stepLine(sleep));
+      return summarize(
+        "done",
+        now() + steps.nextCycleMinutes * 60_000,
+        sleep.reason.replace(/^the next useful action: /, "")
+      );
+    };
+
+    let shopped = false;
+    if ((levels[TIER_VISION_ID] ?? 0) < 1) {
+      await shop();
+      shopped = true;
+      if ((levels[TIER_VISION_ID] ?? 0) < 1) {
+        need(await turnMoveOff(run.game, log), "MOVE");
+        return finish(null);
+      }
+      log(
+        "info",
+        "Sushi Tier Vision bought — the Board can be read, so this Cycle plays on"
+      );
+    }
+
+    need(await turnTierVisionOn(run.game, log), "Tier Vision");
+    reader = createBoardReader({
+      game: run.game,
+      save: run.save,
+      log,
+      now,
+      ...(run.frameDir === undefined ? {} : { frameDir: run.frameDir }),
+    });
+    const theReader = reader;
+    const read0 = await firstRead(run.game, theReader, log);
+    need(read0 !== null, "Tier Vision");
+    let read: BoardRead = read0!;
+
+    if (!shopped) {
+      await shop();
+      if (purchases > 0) {
+        // An upgrade can change the Board (a Slot): read it fresh.
+        read = await theReader.read();
+      }
+    }
+
+    const modelNow = (): StationModel =>
+      stationModelFromSave({ ...theStation, upgradeLevels: [...levels] });
+    const model = modelNow();
+    const contextOf = (board: Board): SushiContext =>
+      contextFromSave({ upgrades: levels, discovery: save.discovery }, board);
+    const highestBefore = contextOf(read.board).highestTierEver;
+    progressBefore = boardProgress(read.board);
+
+    // Cook tier: the pick, or the player's on the bar.
+    const onBar = barTier(save, memory);
+    const picking = settings.letScriptPickCookTier !== false;
+    const cookTier = picking ? pickCookTier(model) : onBar;
+    let fuel = fuelNow(save, memory, model, read.board, now());
+
+    const plannedSteps = nextSteps({
+      station: { ...theStation, upgradeLevels: [...levels] },
+      board: read.board,
+      fuel,
+      levels,
+      settings,
+    }).steps;
+    const say = (
+      kind: NextStep["kind"],
+      level: "info" | "warn" = "info"
+    ): void => {
+      const step = plannedSteps.find((s) => s.kind === kind);
+      if (step !== undefined) {
+        log(level, stepLine(step));
+      }
+    };
+
+    // Slot layout and Fires (#218, ADR 0010, 0013).
+    const laid = await parkLayout(
+      run.game,
+      theReader,
+      read,
+      save,
+      model,
+      settings,
+      log,
+      run.onExit ?? noExit,
+      {
+        cookTier,
+        fuel,
+        mittens: (levels[MOVEMENT_MITTENS] ?? 0) >= 1,
+      }
+    );
+    need(laid !== null, "Slot layout");
+    read = laid!.read;
+    const fires = laid!.fires;
+    const onScreen = (board: Board): Board => ({ ...board, fires });
+
+    if (cookTier !== onBar) {
+      const clicks = cookTierClicks(onBar, cookTier, model.maxCookTier);
+      const step = plannedSteps.find((s) => s.kind === "cook-tier");
+      log(
+        "info",
+        `${step === undefined ? `set the Cook tier to Tier ${cookTier} — the fuel bar shows Tier ${onBar}` : stepLine(step)}; ${plural(clicks, "click")} on the fuel bar's sushi`
+      );
+      await run.game.click(COOK_TIER_SUSHI, {
+        ...SUSHI_CLICK_OPTIONS,
+        times: clicks,
+      });
+      memory.cookTier = { tier: cookTier, at: now() };
+    }
+    const cost = fuelCost(cookTier);
+    say("cook");
+
+    // Burst with the Priority's objective (ADR 0010, 0013).
+    const priority = settings.priority ?? "auto";
+    const comboMeter = contextOf(read.board).comboMeterOwned;
+    if (comboMeter) {
+      bestCombo = 0;
+    }
+    const refused = priority === "combo-record" && !comboMeter;
+    say("burst", refused ? "warn" : "info");
+    const knowledge = knowledgeModelFromSave({
+      ...theStation,
+      upgradeLevels: [...levels],
+    });
+    const objectiveOf = (board: Board): Objective =>
+      objectiveFor(priority, { board, model, cookTier, fuel }, [
+        knowledgeTerm(knowledge, progressPerHour(model, board, cookTier)),
+      ]);
+
+    let stopCooking = false;
+    /** Cooks into the empty Slots while the fuel lasts, each read. */
+    const cookRound = async (): Promise<number> => {
+      const made: string[] = [];
+      while (!stopCooking && fuel >= cost) {
+        run.token.throwIfCancelled();
+        const at = firstEmpty(read.board);
+        if (at < 0) {
+          break;
+        }
+        const before = read;
+        await run.game.click(COOK_BUTTON, SUSHI_CLICK_OPTIONS);
+        theReader.acted([at]);
+        read = await theReader.read({
+          until: {
+            previous: before.read,
+            watch: [at],
+            timeoutMs: COOK_WAIT_MS,
+          },
+        });
+        const p = read.board.positions[at];
+        const sushi = p?.kind === "slot" ? p.sushi : null;
+        if (sushi === null) {
+          log(
+            "warn",
+            `cook — the Cook at ${cellName(at)} showed no sushi in ${COOK_WAIT_MS} ms: fuel below cost on screen (${amount(fuel)} of ${amount(cost)} by the Save and generation); no more Cooks this Cycle`
+          );
+          fuel = 0;
+          break;
+        }
+        fuel -= cost;
+        cooks++;
+        made.push(
+          `${cellName(at)} ${sushi === "unreadable" ? "?" : `T${sushi}`}`
+        );
+        if (typeof sushi === "number" && sushi < cookTier) {
+          log(
+            "warn",
+            `cook — Tier ${sushi} came out at ${cellName(at)}, below the Cook tier ${cookTier}: the fuel bar is not on the Tier Auto counted on; no more Cooks this Cycle`
+          );
+          memory.cookTier = null;
+          stopCooking = true;
+        }
+      }
+      if (made.length > 0) {
+        const bonus = made.filter((m) => {
+          const t = Number(m.split(" T")[1]);
+          return Number.isFinite(t) && t > cookTier;
+        }).length;
+        log(
+          "info",
+          `cook — ${plural(made.length, "Cook")} of Tier ${cookTier}, read: ${made.join(", ")}${
+            bonus > 0
+              ? ` (${bonus} came out higher: the Cook bonus, read, never predicted)`
+              : ""
+          }`
+        );
+      }
+      return made.length;
+    };
+
+    let plans = 0;
+    let dropped = 0;
+    /** Plays Bursts until no Merge gains; returns the Merges made. */
+    const burstRound = async (): Promise<number> => {
+      let made = 0;
+      let lastMergeAt: number | null = null;
+      let combo = 0;
+      const endCombo = () => {
+        if (bestCombo !== null && combo > bestCombo) {
+          bestCombo = combo;
+        }
+        combo = 0;
+      };
+      for (;;) {
+        run.token.throwIfCancelled();
+        if (plans >= MAX_PLANS) {
+          log(
+            "error",
+            `stop — ${MAX_PLANS} plans and the Board is still not done`
+          );
+          throw new CycleStop("plans");
+        }
+        const board = onScreen(read.board);
+        const context = contextOf(board);
+        const objective = objectiveOf(board);
+        const since =
+          lastMergeAt !== null &&
+          now() - lastMergeAt < DEFAULT_TIMING.comboWindowMs
+            ? now() - lastMergeAt
+            : undefined;
+        let result = plan(board, context, objective, {
+          ...DEFAULT_BUDGET,
+          ...(since === undefined ? {} : { msSinceLastMerge: since }),
+        });
+        if (result.kind === "burst-ended") {
+          log("info", `Burst ended — ${result.reason}`);
+          endCombo();
+          lastMergeAt = null;
+          result = plan(board, context, objective, DEFAULT_BUDGET);
+        }
+        if (result.kind !== "plan" || result.steps.length === 0) {
+          break;
+        }
+        const steps: CarriedStep[] = [...result.steps];
+        const planned = steps.filter((s) => s.kind === "merge").length;
+        log(
+          "info",
+          `plan — ${plural(planned, "Merge")}${steps.length > planned ? ` and ${plural(steps.length - planned, "Move/Swap")}` : ""}: ${
+            result.progressGained > 0
+              ? `+${amount(result.progressGained)} Progress from Wind lifts`
+              : `${plural(planned, "Slot")} freed for Cooks`
+          }${comboMeter ? `, Combo ${result.comboScore}` : ""}`
+        );
+        plans++;
+        const outcome = await carryOut(steps, read, run.game, theReader, () => {
+          lastMergeAt = now();
+        });
+        read = outcome.read;
+        made += outcome.merges;
+        for (const s of outcome.done) {
+          combo += s.comboScore ?? 0;
+        }
+        if (outcome.kind === "mismatch") {
+          log("info", outcome.line);
+          dropped = outcome.dropped ? dropped + 1 : 0;
+          if (dropped >= DROPPED_DRAGS_LIMIT) {
+            log(
+              "error",
+              `stop — the game took none of the last ${DROPPED_DRAGS_LIMIT} drags`
+            );
+            throw new CycleStop("dropped");
+          }
+        } else {
+          dropped = 0;
+        }
+      }
+      endCombo();
+      merges += made;
+      return made;
+    };
+
+    // Cook and Merge repeat while fuel and Slots allow; never a Cook inside a Burst.
+    for (let round = 0; round < MAX_ROUNDS; round++) {
+      await cookRound();
+      if (refused || (await burstRound()) === 0) {
+        break;
+      }
+    }
+    // #242: Shakers go here (Salt and Pepper on a full Board).
+
+    // Park (ADR 0010).
+    for (;;) {
+      run.token.throwIfCancelled();
+      if (plans >= MAX_PLANS) {
+        log(
+          "error",
+          `stop — ${MAX_PLANS} plans and the Board is still not done`
+        );
+        throw new CycleStop("plans");
+      }
+      const board = onScreen(read.board);
+      const layout = parkedLayout(board, model);
+      const steps = planPark(board, contextOf(board), layout.order);
+      if (steps.length === 0) {
+        break;
+      }
+      log(
+        "info",
+        `park — ${plural(steps.length, "Move/Swap")} put the highest sushi on the best Plate x Fire Slots, the rest in the orange columns first`
+      );
+      plans++;
+      const outcome = await carryOut(
+        steps,
+        read,
+        run.game,
+        theReader,
+        () => {}
+      );
+      read = outcome.read;
+      if (outcome.kind === "mismatch") {
+        log("info", outcome.line);
+        dropped = outcome.dropped ? dropped + 1 : 0;
+        if (dropped >= DROPPED_DRAGS_LIMIT) {
+          log(
+            "error",
+            `stop — the game took none of the last ${DROPPED_DRAGS_LIMIT} drags`
+          );
+          throw new CycleStop("dropped");
+        }
+      }
+    }
+    // #251 (Knowledge tab) and #252 (Record hold) go here.
+
+    const end = onScreen(read.board);
+    progressAfter = boardProgress(end);
+    const highestAfter = highestOn(end);
+    newTiers = Array.from(
+      { length: Math.max(0, highestAfter - highestBefore) },
+      (_, i) => highestBefore + 1 + i
+    );
+    memory.fuel = { fuel, at: now() };
+
+    await shop();
+    need(await turnMoveOff(run.game, log), "MOVE");
+    return finish(end, fuel);
+  } catch (error) {
+    if (isCancellation(error)) {
+      throw error;
+    }
+    if (!(error instanceof CycleStop)) {
+      log(
+        "error",
+        `Cycle failed — ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+    return summarize(
+      "failed",
+      now() + FAILED_CYCLE_RETRY_MINUTES * 60_000,
+      `the Cycle failed, so it is tried again in ${FAILED_CYCLE_RETRY_MINUTES} min`
+    );
+  }
+};

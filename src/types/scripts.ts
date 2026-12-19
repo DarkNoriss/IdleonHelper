@@ -3,8 +3,8 @@ import type { OptimalStep, SolverProgress } from "./construction";
 import type { HsvColor } from "./hsv";
 import type { UpgraderStep } from "./upgrader";
 
-/** The Sushi Station Script's manual modes (#236, #239). */
-export type SushiMode = "merge" | "wind" | "park" | "upgrade";
+/** The Sushi Station Script's modes: Auto (#241) and the manual ones (#236, #239). */
+export type SushiMode = "auto" | "merge" | "wind" | "park" | "upgrade";
 
 /** What Auto ranks first: Progress, the highest Tier, or the Combo record. */
 export type SushiPriority = "auto" | "push-tier" | "combo-record";

@@ -50,7 +50,7 @@ const withSave = (steps: Recording["steps"], save: SaveSpec): Recording =>
   recording(steps, [saveRead(dir, save)]);
 
 const run = async (
-  mode: SushiMode,
+  mode: Exclude<SushiMode, "auto">,
   rec: Recording,
   token = createCancellationToken(),
   settings?: SushiSettings
