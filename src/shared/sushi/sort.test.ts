@@ -2,12 +2,23 @@ import { describe, expect, it } from "bun:test";
 import { type Board, defaultContext, formatBoard, parseBoard } from "./board";
 import { FIRE, parkedLayout } from "./optimizer";
 import { drag } from "./rules";
-import { planPark, planSort, sortDrag } from "./sort";
+import { planPark, sortDrag } from "./sort";
 
 const context = defaultContext(40);
 
+/** Park over Slots that are all alike (no Hot Plate, no green or orange Fire): descending, row-major. */
+const planSort = (board: Board, ctx: typeof context) =>
+  planPark(
+    board,
+    ctx,
+    parkedLayout(
+      { ...board, fires: board.fires.map(() => FIRE.none) },
+      { slotEffectBase: 1, fireEffectBase: 1 }
+    ).order
+  );
+
 /** Replays the plan through the simulator, checking each step's Prediction. */
-const replay = (board: Board, steps: ReturnType<typeof planSort>): Board => {
+const replay = (board: Board, steps: ReturnType<typeof planPark>): Board => {
   let current = board;
   for (const step of steps) {
     const outcome = drag(current, context, step.from, step.to);
@@ -30,7 +41,7 @@ describe("sortDrag", () => {
   });
 });
 
-describe("planSort", () => {
+describe("planPark over equal Slots", () => {
   it("sorts descending by Tier over the owned Slots in row-major order", () => {
     const board = parseBoard(["2 5 . 3 4", "1 # 6"]);
     const steps = planSort(board, context);

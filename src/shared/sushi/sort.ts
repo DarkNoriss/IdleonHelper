@@ -1,7 +1,7 @@
 /**
- * Sort (the `park` drags, #215): descending by Tier over the owned Slots in
- * row-major order, with Moves and Swaps only. The cycle-decomposition planner
- * emits the fewest drags; every drag is checked through the simulator, which
+ * Sort (the `park` drags, #215, #237): the sushi descending by Tier over a
+ * Slot order (the Parked layout's), with Moves and Swaps only. The
+ * cycle-decomposition planner emits the fewest drags; every drag is checked through the simulator, which
  * refuses one onto an equal Tier, so a sort never merges.
  */
 import { type Board, type SushiContext } from "./board";
@@ -317,22 +317,6 @@ export type SortStep = {
   readonly to: number;
   /** The Board the rules say this step leaves. */
   readonly prediction: Board;
-};
-
-/**
- * The sort plan for a Board: descending by Tier over its owned Slots in
- * row-major order. An Unreadable Slot is neither moved nor filled; the sort
- * runs over the other Slots. Throws if the simulator refuses a drag (a bug in
- * the sort, never a Merge on screen).
- */
-export const planSort = (board: Board, context: SushiContext): SortStep[] => {
-  const order: number[] = [];
-  board.positions.forEach((p, at) => {
-    if (p.kind === "slot" && p.sushi !== "unreadable") {
-      order.push(at);
-    }
-  });
-  return planPark(board, context, order);
 };
 
 /**
