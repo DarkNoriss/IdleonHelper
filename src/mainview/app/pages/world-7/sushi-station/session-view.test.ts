@@ -1,0 +1,172 @@
+import { describe, expect, it } from "bun:test";
+import { at, cycle, threeCycles } from "./session-fixtures";
+import {
+  milestones,
+  sessionStatus,
+  sessionTiles,
+  sessionsWithSummary,
+} from "./session-view";
+
+const slots = { used: 54, owned: 70 };
+
+describe("the status strip of a live Auto session", () => {
+  it("shows the Cycle number, then the next Cycle's time and reason", () => {
+    const status = sessionStatus({
+      summaries: [
+        cycle(),
+        cycle({ start: at(10, 30), end: at(10, 33), nextCycleAt: at(11, 0) }),
+      ],
+      running: false,
+      now: at(10, 40),
+      slots,
+    });
+    expect(status).toEqual({
+      tone: "info",
+      cycle: "Cycle 2 done",
+      text: "next Cycle at 11:00 (in 20 min) — fuel for the next Cook",
+    });
+  });
+
+  it("says a Cycle is running while Auto's item runs", () => {
+    const status = sessionStatus({
+      summaries: [cycle()],
+      running: true,
+      now: at(10, 31),
+      slots,
+    });
+    expect(status.cycle).toBe("Cycle 2 running");
+  });
+
+  it("shows a Record hold with the Board's fill and the planned score", () => {
+    const status = sessionStatus({
+      summaries: [cycle({ recordHold: { plannedCombo: 2610, record: 692 } })],
+      running: false,
+      now: at(10, 5),
+      slots,
+    });
+    expect(status.tone).toBe("hold");
+    expect(status.text).toBe(
+      "holding for a Combo record: 54 of 70 Slots, planned 2,610 vs best 692 — next Cycle at 10:30 (in 25 min)"
+    );
+  });
+
+  it("shows a Frozen-Frame back-off", () => {
+    const status = sessionStatus({
+      summaries: [
+        cycle({
+          result: "frozen",
+          nextCycleAt: at(10, 4),
+          nextCycleWhy: "Frozen Frames: the session is locked",
+        }),
+      ],
+      running: false,
+      now: at(10, 2),
+      slots,
+    });
+    expect(status).toEqual({
+      tone: "warn",
+      cycle: "Cycle 1 frozen",
+      text: "Frozen Frames, no input sent: backing off until 10:04 (in 2 min) — Frozen Frames: the session is locked",
+    });
+  });
+
+  it("shows a failed Cycle with its retry", () => {
+    const status = sessionStatus({
+      summaries: [
+        cycle({
+          result: "failed",
+          nextCycleAt: at(10, 7),
+          nextCycleWhy: "a failed Cycle tries again in 5 min",
+        }),
+      ],
+      running: false,
+      now: at(10, 2),
+      slots,
+    });
+    expect(status.tone).toBe("error");
+    expect(status.text).toBe(
+      "retry at 10:07 (in 5 min) — a failed Cycle tries again in 5 min"
+    );
+  });
+});
+
+describe("the session tiles", () => {
+  it("sum the session from its first Cycle's start to its last's end", () => {
+    const tiles = sessionTiles(threeCycles());
+    expect(tiles.runningMs).toBe(63 * 60_000);
+    expect(tiles.cycles).toBe(3);
+    expect(tiles.progressNow).toBe(2e6);
+    expect(tiles.progressGained).toBe(1e6);
+    // 1e6 over 63 minutes.
+    expect(tiles.progressPerHour).toBeCloseTo(952_381, 0);
+    expect(tiles.highestTier).toEqual({ start: 40, now: 41 });
+    expect(tiles.bucksPerHour).toEqual({ start: 2e8, now: 3e8 });
+    expect(tiles.knowledgeLevels).toBe(3);
+    expect(tiles.upgradesBought).toBe(2);
+  });
+
+  it("show the best Combo from start to now with its bucks multi", () => {
+    const { bestCombo } = sessionTiles(threeCycles());
+    expect(bestCombo.start).toBe(692);
+    expect(bestCombo.now).toBe(900);
+    // 1 + 692^0.3 and 1 + 900^0.3 (under 1,500 the multi is that alone).
+    expect(bestCombo.multiStart).toBeCloseTo(8.112, 2);
+    expect(bestCombo.multiNow).toBeCloseTo(8.696, 2);
+  });
+
+  it("take the highest Tier at the start from below the first Cycle's new Tiers", () => {
+    const tiles = sessionTiles([
+      cycle({ highestTier: 42, newTiers: [41, 42] }),
+    ]);
+    expect(tiles.highestTier).toEqual({ start: 40, now: 42 });
+  });
+});
+
+describe("the milestones", () => {
+  it("list new Tiers, Combo records, purchases and Knowledge levels, newest first", () => {
+    expect(milestones(threeCycles())).toEqual([
+      {
+        at: at(11, 3),
+        cycle: 3,
+        kind: "knowledge",
+        text: "Knowledge T60 +2, T61 +1",
+      },
+      { at: at(10, 33), cycle: 2, kind: "tier", text: "new Tier 41" },
+      {
+        at: at(10, 33),
+        cycle: 2,
+        kind: "combo",
+        text: "Combo record 692 -> 900",
+      },
+      {
+        at: at(10, 33),
+        cycle: 2,
+        kind: "purchase",
+        text: "bought Combo Meter Lv 1, Sushi Slot Lv 12",
+      },
+    ]);
+  });
+});
+
+describe("the session list as Cycle summaries land", () => {
+  const old = { id: "old", start: at(8, 0), end: at(9, 0), cycles: 4 };
+
+  it("adds a new session first", () => {
+    const summary = cycle();
+    expect(sessionsWithSummary([old], { sessionId: "new", summary })).toEqual([
+      { id: "new", start: at(10, 0), end: at(10, 2), cycles: 1 },
+      old,
+    ]);
+  });
+
+  it("counts a Cycle into its session and moves it first", () => {
+    const live = { id: "live", start: at(7, 0), end: at(7, 30), cycles: 2 };
+    const summary = cycle();
+    expect(
+      sessionsWithSummary([old, live], { sessionId: "live", summary })
+    ).toEqual([
+      { id: "live", start: at(7, 0), end: at(10, 2), cycles: 3 },
+      old,
+    ]);
+  });
+});

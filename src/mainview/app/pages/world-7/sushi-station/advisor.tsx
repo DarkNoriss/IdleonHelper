@@ -1,4 +1,4 @@
-import { type ComponentType, type ReactNode, useMemo } from "react";
+import { type ComponentType, useMemo } from "react";
 import { TermCheckbox } from "@/components/terminal/term-checkbox";
 import { TermInput } from "@/components/terminal/term-input";
 import { TermSelect } from "@/components/terminal/term-select";
@@ -23,6 +23,12 @@ import type {
   SushiUpgradeBuy,
 } from "@/types/scripts";
 import type { SushiStationData } from "@/types/sushi-station";
+import { Panel } from "./panel";
+import {
+  type AutoSessionView,
+  SessionPanel,
+  SessionStrip,
+} from "./session-panel";
 import { SushiBoard } from "./sushi-board";
 
 export type AdvisorSettings = Required<SushiSettings>;
@@ -44,6 +50,8 @@ type AdvisorProps = {
   cycles?: CycleHistory;
   /** The mode buttons (they run Scripts, so the page supplies them). */
   buttons?: ComponentType<AdvisorButtonsContext>;
+  /** The Auto session view (#254): a status strip and the session panel. */
+  session?: AutoSessionView;
 };
 
 const PRIORITY_OPTIONS: { value: SushiPriority; label: string }[] = [
@@ -70,27 +78,6 @@ const SourceChip = ({ source, age }: { source: AnswerSource; age: string }) => (
   >
     {source}
   </span>
-);
-
-const Panel = ({
-  title,
-  aside,
-  children,
-}: {
-  title: string;
-  aside?: ReactNode;
-  children: ReactNode;
-}) => (
-  <div className="rounded-[5px] border border-border bg-panel">
-    <div className="flex items-center gap-2 border-b border-border-soft px-3 py-1.5 font-mono text-[10.5px] text-foreground">
-      <span className="text-primary">#</span>
-      {title}
-      {aside && (
-        <span className="ml-auto text-[10px] text-text-muted">{aside}</span>
-      )}
-    </div>
-    {children}
-  </div>
 );
 
 const SettingsPanel = ({
@@ -245,6 +232,7 @@ export const Advisor = ({
   onSettings,
   cycles,
   buttons: Buttons,
+  session,
 }: AdvisorProps) => {
   const plan = useMemo(
     () => (station === null ? null : nextSteps({ station, settings, cycles })),
@@ -281,6 +269,12 @@ export const Advisor = ({
 
   return (
     <div className="flex flex-col gap-3">
+      {session && (
+        <SessionStrip
+          slots={{ used: strip.used, owned: strip.owned }}
+          view={session}
+        />
+      )}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[5px] border border-border bg-panel px-3 py-2">
         <span className="font-mono text-[10.5px] text-text-muted">manual:</span>
         <div className="flex flex-wrap gap-1.5">
@@ -361,7 +355,7 @@ export const Advisor = ({
           />
         </div>
       </Panel>
-      {/* The Auto session panel (#254) goes here, under the Board. */}
+      {session && <SessionPanel view={session} />}
     </div>
   );
 };

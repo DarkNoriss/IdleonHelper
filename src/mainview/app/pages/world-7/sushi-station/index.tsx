@@ -12,6 +12,7 @@ import type { SushiMode } from "@/types/scripts";
 import { Advisor, type AdvisorButtonsContext } from "./advisor";
 import { autoItemsToUpdate, isMode, SUSHI_SCRIPT_ID } from "./auto-item";
 import { useRecentCycles } from "./sessions";
+import { useAutoSessions } from "./use-auto-sessions";
 
 const SCRIPT_ID = SUSHI_SCRIPT_ID;
 
@@ -109,6 +110,7 @@ const SushiStation = () => {
   const saveAgeMs = useTickingAge(lastUpdated);
   // Auto's Cycle summaries of the last day: the Knowledge rate (#253).
   const cycles = useRecentCycles();
+  const session = useAutoSessions();
 
   return (
     <>
@@ -118,6 +120,7 @@ const SushiStation = () => {
         cycles={cycles}
         onSettings={setSettings}
         saveAgeMs={saveAgeMs}
+        session={session}
         settings={settings}
         station={sushiStation}
       />
