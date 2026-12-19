@@ -187,6 +187,8 @@ export const progressPerHour = (
  * (urgency: hours until fuel reaches the cap and generation is wasted);
  * `none`: the next Cook can happen now. With no empty Slot and too little
  * fuel, fuel is the Bottleneck: Merges free Slots, only time makes fuel.
+ * This goes past the glossary's "an empty Slot, but less fuel" on purpose:
+ * the call was put to the spec's owner in #237 (spec #227) and rubber-stamped.
  */
 export type Bottleneck =
   | { readonly kind: "fuel"; readonly etaHours: number }
