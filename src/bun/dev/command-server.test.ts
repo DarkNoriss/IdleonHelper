@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -346,6 +352,173 @@ describe("startCommandServer", () => {
       });
 
       expect(res.status).toBe(401);
+    });
+
+    it("runs a read Probe on the saved Frame named by `frame`", async () => {
+      const calls: unknown[] = [];
+      const s = start({
+        probe: async (op, args, options) => {
+          calls.push([op, args, options]);
+          return { runId: "probe-1", result: null };
+        },
+      });
+      const frame = path.join(root, "frames", "000.png");
+
+      await fetch(
+        `http://127.0.0.1:${s.port}/game/look`,
+        authed(s, "POST", { args: [{ image: "x" }], frame })
+      );
+      await fetch(
+        `http://127.0.0.1:${s.port}/game/snapshot`,
+        authed(s, "POST", {})
+      );
+
+      expect(calls).toEqual([
+        ["look", [{ image: "x" }], { frame }],
+        ["snapshot", [], {}],
+      ]);
+    });
+
+    it("answers 400 for a Frame on an input Probe or a Frame that is not an absolute path", async () => {
+      const s = start({
+        probe: async () => {
+          throw new Error("must not be called");
+        },
+      });
+
+      const input = await fetch(
+        `http://127.0.0.1:${s.port}/game/click`,
+        authed(s, "POST", {
+          args: [{ x: 1, y: 2 }],
+          frame: path.join(root, "f.png"),
+        })
+      );
+      const relative = await fetch(
+        `http://127.0.0.1:${s.port}/game/look`,
+        authed(s, "POST", { args: [{ image: "x" }], frame: "frames/000.png" })
+      );
+
+      expect(input.status).toBe(400);
+      expect(relative.status).toBe(400);
+    });
+  });
+
+  describe("POST /templates", () => {
+    const region = { x: 10, y: 20, width: 30, height: 40 };
+    const result = (saveTo: string) => ({
+      path: saveTo,
+      frame: "/frames/000.png",
+      check: { sightings: [{ point: { x: 25, y: 40 }, score: 1 }], best: 1 },
+    });
+
+    it("cuts the region through the template Probe and answers the path and its self-check", async () => {
+      const calls: unknown[] = [];
+      const s = start({
+        probe: async (op, args, options) => {
+          calls.push([op, args, options]);
+          const [cut] = args as [{ saveTo: string }];
+          return { runId: "probe-2", result: result(cut.saveTo) };
+        },
+      });
+      const saveTo = path.join(root, "assets", "new.png");
+      const frame = path.join(root, "frames", "000.png");
+      const matcher = {
+        kind: "hsv",
+        lower: { h: 0, s: 0, v: 200 },
+        upper: { h: 180, s: 40, v: 255 },
+      };
+
+      const res = await fetch(
+        `http://127.0.0.1:${s.port}/templates`,
+        authed(s, "POST", { frame, region, matcher, saveTo })
+      );
+
+      expect(res.status).toBe(200);
+      expect(res.headers.get("x-run-id")).toBe("probe-2");
+      expect(await res.json()).toEqual(result(saveTo));
+      expect(calls).toEqual([
+        ["template", [{ region, saveTo, matcher }], { frame }],
+      ]);
+    });
+
+    it("cuts from a fresh Frame when no Frame file is given, and passes overwrite", async () => {
+      const calls: unknown[] = [];
+      const s = start({
+        probe: async (op, args, options) => {
+          calls.push([op, args, options]);
+          return { runId: "probe-3", result: null };
+        },
+      });
+      const saveTo = path.join(root, "new.png");
+      writeFileSync(saveTo, "old");
+
+      const res = await fetch(
+        `http://127.0.0.1:${s.port}/templates`,
+        authed(s, "POST", { region, saveTo, overwrite: true })
+      );
+
+      expect(res.status).toBe(200);
+      expect(calls).toEqual([
+        ["template", [{ region, saveTo, overwrite: true }], {}],
+      ]);
+    });
+
+    it("refuses a path that is not an absolute .png, an existing file, and a bad region, without a Run", async () => {
+      const s = start({
+        probe: async () => {
+          throw new Error("must not be called");
+        },
+      });
+      const existing = path.join(root, "old.png");
+      writeFileSync(existing, "old");
+
+      const refusals: [object, string][] = [
+        [
+          { region, saveTo: path.join(root, "new.jpg") },
+          "saveTo must be an absolute path to a .png file",
+        ],
+        [
+          { region, saveTo: "assets/new.png" },
+          "saveTo must be an absolute path to a .png file",
+        ],
+        [
+          { region, saveTo: existing },
+          `${existing} already exists; pass overwrite: true to replace it`,
+        ],
+        [
+          { region: { x: 0, y: 0 }, saveTo: path.join(root, "new.png") },
+          "region must be { x, y, width, height } with a positive size",
+        ],
+      ];
+      for (const [body, error] of refusals) {
+        const res = await fetch(
+          `http://127.0.0.1:${s.port}/templates`,
+          authed(s, "POST", body)
+        );
+        expect(res.status).toBe(400);
+        expect(await res.json()).toEqual({ error });
+      }
+    });
+
+    it("answers 400 with the code when the backend refuses the cut", async () => {
+      const s = start({
+        probe: async () => {
+          throw Object.assign(new Error("region is not inside the Frame"), {
+            code: "bad-request",
+          });
+        },
+      });
+
+      const res = await fetch(
+        `http://127.0.0.1:${s.port}/templates`,
+        authed(s, "POST", { region, saveTo: path.join(root, "new.png") })
+      );
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        error: "region is not inside the Frame",
+        code: "bad-request",
+      });
     });
   });
 
