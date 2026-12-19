@@ -61,9 +61,11 @@ describe("pendingKnowledgeLevels", () => {
   });
 });
 
+/** Upgrade levels by id, 0 for the rest. */
+const upgrades = (levels: Record<number, number>): number[] =>
+  Array.from({ length: 50 }, (_, id) => levels[id] ?? 0);
+
 describe("knowledgeExpPerCreation", () => {
-  const upgrades = (levels: Record<number, number>): number[] =>
-    Array.from({ length: 50 }, (_, id) => levels[id] ?? 0);
   const noKnowledge = Array.from({ length: 11 }, () => 0);
 
   it("is nothing before Seared Knowledge", () => {
