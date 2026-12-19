@@ -145,3 +145,23 @@ export const formatBoard = (board: Board): string[] => {
   }
   return rows;
 };
+
+/**
+ * The Board as the Save stores it: `Sushi[0]` (0-based Tier, -1 for none),
+ * `Sushi[1]` (Plate, -1 for a locked position) and `Sushi[3]` (Fires).
+ */
+export const boardFromSave = (save: {
+  readonly tiers: readonly number[];
+  readonly plates: readonly number[];
+  readonly fires: readonly number[];
+}): Board => ({
+  fires: Array.from({ length: COLUMNS }, (_, i) => save.fires[i] ?? 0),
+  positions: Array.from({ length: POSITIONS }, (_, i): Position => {
+    const plate = save.plates[i] ?? -1;
+    if (plate < 0) {
+      return { kind: "locked" };
+    }
+    const t = save.tiers[i] ?? -1;
+    return { kind: "slot", plate, sushi: t < 0 ? null : t + 1 };
+  }),
+});

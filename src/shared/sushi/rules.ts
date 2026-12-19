@@ -15,6 +15,7 @@ import {
   type SushiContext,
   sushiAt,
   tierLimit,
+  TOP_TIER,
   withSushi,
 } from "./board";
 
@@ -167,4 +168,95 @@ const windChain = (
     left = sushi;
   }
   return lifts;
+};
+
+/** The bucks multi the best Combo ever gives (#222, game code). */
+export const comboMulti = (best: number): number => {
+  const over = Math.max(0, best - 1500);
+  return 1 + Math.min(10, best ** 0.3) + (90 * over) / (20000 + over);
+};
+
+/** Discovered Tiers past which Salt's cut-off stops rising (`MaxTier - 10`). */
+export const SALT_UNIQUE_CAP = 53;
+
+export type SaltLift = Lift & { readonly chance: number };
+
+export type SaltPrediction = {
+  /** The Board with the certain lifts applied; the others are left as they are. */
+  readonly board: Board;
+  /** Every sushi Salt may lift, with its chance, in position order. */
+  readonly lifts: readonly SaltLift[];
+  /** Expected score of Salt's own Combo: each lift's new Tier times its chance. */
+  readonly expectedComboScore: number;
+  /** Salt is one Combo of its own: it ends a running Combo. */
+  readonly endsCombo: true;
+};
+
+/**
+ * One Salt Shaker (#222): each sushi lifts one Tier with chance
+ * `0.5^max(0, t - (min(UniqueSushi, 53) - 8))` (0-based `t`), capped at the
+ * Top Tier, with no Wind chain. An expected-value Prediction: the Board is
+ * read after. An Unreadable sushi is left as it is.
+ */
+export const salt = (board: Board, uniqueSushi: number): SaltPrediction => {
+  const cutoff = Math.min(uniqueSushi, SALT_UNIQUE_CAP) - 8;
+  const lifts: SaltLift[] = [];
+  board.positions.forEach((p, at) => {
+    if (p.kind !== "slot" || typeof p.sushi !== "number") {
+      return;
+    }
+    const t = p.sushi - 1;
+    lifts.push({
+      position: at,
+      from: p.sushi,
+      to: Math.min(TOP_TIER, p.sushi + 1),
+      chance: 0.5 ** Math.max(0, t - cutoff),
+    });
+  });
+  const certain = new Map<number, Sushi>(
+    lifts.filter((l) => l.chance === 1).map((l) => [l.position, l.to])
+  );
+  return {
+    board: withSushi(board, certain),
+    lifts,
+    expectedComboScore: lifts.reduce((sum, l) => sum + l.chance * l.to, 0),
+    endsCombo: true,
+  };
+};
+
+export type SlotMoveOutcome =
+  | { readonly kind: "swap" | "move"; readonly board: Board }
+  | { readonly kind: "refused"; readonly reason: string };
+
+/**
+ * One drag in MOVE mode (#218): an empty Slot onto another empty Slot swaps
+ * them; onto a locked position it moves there and locks its old position.
+ * The Plate moves with the Slot. A Slot holding a sushi never moves.
+ */
+export const slotMove = (
+  board: Board,
+  from: number,
+  to: number
+): SlotMoveOutcome => {
+  const source = board.positions[from];
+  const target = board.positions[to];
+  if (source === undefined || target === undefined || from === to) {
+    return { kind: "refused", reason: "a Slot move needs two positions" };
+  }
+  if (source.kind !== "slot") {
+    return { kind: "refused", reason: "a locked position does not move" };
+  }
+  if (
+    source.sushi !== null ||
+    (target.kind === "slot" && target.sushi !== null)
+  ) {
+    return { kind: "refused", reason: "a Slot holding a sushi never moves" };
+  }
+  const positions = [...board.positions];
+  positions[from] = target;
+  positions[to] = source;
+  return {
+    kind: target.kind === "locked" ? "move" : "swap",
+    board: { fires: board.fires, positions },
+  };
 };

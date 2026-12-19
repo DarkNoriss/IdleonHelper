@@ -1,6 +1,13 @@
 import { describe, expect, it } from "bun:test";
-import { defaultContext, formatBoard, parseBoard, position } from "./board";
-import { drag } from "./rules";
+import {
+  boardFromSave,
+  defaultContext,
+  formatBoard,
+  parseBoard,
+  position,
+  POSITIONS,
+} from "./board";
+import { comboMulti, drag, salt, slotMove } from "./rules";
 
 // Boards transcribed from the #207 Frames (docs/research/sushi-live-drag-207/rules
 // on research/sushi-live-drag-207). The account owns rows 0-1 and r2c0-c9.
@@ -274,5 +281,109 @@ describe("the Top Tier", () => {
     expect(outcome.kind === "merge" && outcome.context.highestTierEver).toBe(
       61
     );
+  });
+});
+
+describe("the Combo multi", () => {
+  it("matches the multis seen live and the term past 1500 (#207, #222)", () => {
+    expect(comboMulti(46)).toBeCloseTo(4.15, 2);
+    expect(comboMulti(198)).toBeCloseTo(5.89, 2);
+    expect(comboMulti(449)).toBeCloseTo(7.25, 2);
+    expect(comboMulti(4700)).toBeCloseTo(23.41, 2);
+  });
+
+  it("stops the power term at 10", () => {
+    expect(comboMulti(2500)).toBeCloseTo(1 + 10 + 90_000 / 21_000, 9);
+  });
+});
+
+describe("Salt", () => {
+  // The #222 Save excerpts (research/sushi-shakers-222, sushi-saves.json):
+  // `Sushi[0]` before and after one Salt; 40 owned Slots; Tiers 1-63
+  // discovered. The best Combo went from 449 to 692.
+  const BEFORE = [
+    23, 56, 29, 55, 8, 54, 33, 52, 1, 51, 31, 50, 0, 49, 62, 48, 25, 33, 32, 48,
+    32, 46, 61, 45, 36, 44, 60, 24, 11, -1, 44, 39, 38, 37, 15, 11, 13, 8, 9,
+    19,
+  ];
+  const AFTER = [
+    24, 56, 30, 55, 9, 54, 34, 52, 2, 51, 32, 50, 1, 49, 62, 48, 26, 34, 33, 48,
+    33, 46, 61, 46, 37, 45, 60, 25, 12, -1, 45, 40, 39, 38, 16, 12, 14, 9, 10,
+    20,
+  ];
+  const fromSave = (owned: number[]) =>
+    boardFromSave({
+      tiers: [...owned, ...Array.from({ length: POSITIONS - 40 }, () => -1)],
+      plates: Array.from({ length: POSITIONS }, (_, i) => (i < 40 ? 0 : -1)),
+      fires: Array.from({ length: 15 }, () => 1),
+    });
+
+  it("predicts the certain lifts on the Board and scores them as one Combo (#222 live Salt)", () => {
+    const prediction = salt(fromSave(BEFORE), 63);
+
+    expect(formatBoard(prediction.board)).toEqual(formatBoard(fromSave(AFTER)));
+    const certain = prediction.lifts.filter((l) => l.chance === 1);
+    expect(certain).toHaveLength(26);
+    expect(certain.reduce((sum, l) => sum + l.to, 0)).toBe(692);
+    expect(prediction.endsCombo).toBe(true);
+  });
+
+  it("halves the lift chance per Tier above the cut-off", () => {
+    const prediction = salt(parseBoard(["46 47 48 50 64"]), 63);
+
+    expect(prediction.lifts.map((l) => [l.from, l.chance])).toEqual([
+      [46, 1],
+      [47, 0.5],
+      [48, 0.25],
+      [50, 0.0625],
+      [64, 0.5 ** 18],
+    ]);
+    expect(prediction.lifts.at(-1)!.to).toBe(64);
+    expect(prediction.expectedComboScore).toBeCloseTo(
+      47 + 0.5 * 48 + 0.25 * 49 + 0.0625 * 51 + 0.5 ** 18 * 64,
+      9
+    );
+    expect(formatBoard(prediction.board)[0]).toBe(
+      "47 47 48 50 64 # # # # # # # # # #"
+    );
+  });
+
+  it("moves the cut-off down while fewer Tiers are discovered", () => {
+    const prediction = salt(parseBoard(["13 14 . ?"]), 20);
+
+    expect(prediction.lifts.map((l) => [l.from, l.chance])).toEqual([
+      [13, 1],
+      [14, 0.5],
+    ]);
+  });
+});
+
+describe("Slot moves in MOVE mode", () => {
+  it("swaps an empty Slot with another empty Slot, Plates included", () => {
+    const outcome = slotMove(parseBoard(["5 .h . 4"]), 1, 2);
+
+    expect(outcome.kind).toBe("swap");
+    expect(outcome.kind !== "refused" && formatBoard(outcome.board)[0]).toBe(
+      "5 . .h 4 # # # # # # # # # # #"
+    );
+  });
+
+  it("moves an empty Slot onto a locked position and locks its old position", () => {
+    const outcome = slotMove(parseBoard(["5 .h 4"]), 1, position(0, 5));
+
+    expect(outcome.kind).toBe("move");
+    expect(outcome.kind !== "refused" && formatBoard(outcome.board)[0]).toBe(
+      "5 # 4 # # .h # # # # # # # # #"
+    );
+  });
+
+  it("never moves a Slot holding a sushi, Unreadable or not, nor a locked position", () => {
+    const board = parseBoard(["5 . ? ."]);
+
+    expect(slotMove(board, 0, 1).kind).toBe("refused");
+    expect(slotMove(board, 2, 1).kind).toBe("refused");
+    expect(slotMove(board, 1, 0).kind).toBe("refused");
+    expect(slotMove(board, 5, 1).kind).toBe("refused");
+    expect(slotMove(board, 1, 1).kind).toBe("refused");
   });
 });
