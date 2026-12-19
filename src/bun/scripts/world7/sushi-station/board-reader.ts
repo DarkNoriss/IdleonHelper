@@ -367,6 +367,25 @@ export const describeDisagreements = (d: Disagreements): string => {
  * the drag.
  */
 export const DROP_ANIMATION_MS = 600;
+/**
+ * The positions next to `at` (diagonals included) whose Tier labels a sushi
+ * drawn scaled up at `at` can cover: #244 live pass 2 kept a Frame where the
+ * sushi a Cook had just put on r2c10 hid r2c9's label.
+ */
+const nextTo = (at: number): number[] => {
+  const row = Math.floor(at / COLUMNS);
+  const column = at % COLUMNS;
+  const near: number[] = [];
+  for (let dr = -1; dr <= 1; dr++) {
+    for (let dc = -1; dc <= 1; dc++) {
+      const c = column + dc;
+      if ((dr !== 0 || dc !== 0) && c >= 0 && c < COLUMNS && row + dr >= 0) {
+        near.push((row + dr) * COLUMNS + c);
+      }
+    }
+  }
+  return near;
+};
 /** Waits for animating Slots in one read at most; a guard. */
 const DROP_WAITS = 4;
 
@@ -475,13 +494,20 @@ export const createBoardReader = (options: BoardReaderOptions) => {
         retry: () => options.game.readSlots(waitRequest),
       });
     }
-    // A Slot the Script just acted on that shows a sushi but no label is the
-    // game's drop animation (#259), not an Unreadable Slot: wait for its
-    // label, up to the end of the animation. Past it, it is Unreadable.
+    // A Slot the Script just acted on, or one next to it, that shows a sushi
+    // but no label is the game's drop animation (#259), not an Unreadable
+    // Slot: wait for its label, up to the end of the animation. Past it, it
+    // is Unreadable.
+    const actedNear = (at: number): number | undefined => {
+      const times = [at, ...nextTo(at)]
+        .map((p) => lastAction.get(p))
+        .filter((p): p is number => p !== undefined);
+      return times.length === 0 ? undefined : Math.max(...times);
+    };
     for (let wait = 0; wait < DROP_WAITS; wait++) {
       const t = now();
       const animating = result.slots.flatMap((slot, at) => {
-        const acted = lastAction.get(at);
+        const acted = actedNear(at);
         return acted !== undefined &&
           t - acted < DROP_ANIMATION_MS &&
           slotState(slot).kind === "unreadable"

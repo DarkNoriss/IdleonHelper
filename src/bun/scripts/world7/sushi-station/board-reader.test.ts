@@ -278,6 +278,39 @@ describe("the Run's Board reader", () => {
     expect(reader.unreadableSlots()).toEqual([]);
   });
 
+  test("a Slot next to one the Script just acted on is waited for too: the sushi drawn scaled up there covers its label (#244 live pass 2: a Cook at r2c10 hid r2c9)", async () => {
+    let reads = 0;
+    const fake = createFakeGame(undefined, () =>
+      reads++ === 0
+        ? board([unreadable(7), tier(3)])
+        : board([tier(12), tier(3)])
+    );
+    const logs: string[] = [];
+    let now = 2_000;
+    const reader = createBoardReader({
+      game: fake.game,
+      save: runSave(snapshot(save([12, 3]))),
+      log: (level, message) => logs.push(`${level}: ${message}`),
+      frameDir: "C:/runs/run-1",
+      now: () => now,
+    });
+
+    reader.acted([1]);
+    now = 2_100;
+    const result = await reader.read();
+
+    const sent = fake.calls.filter((c) => c.op === "readSlots");
+    expect(sent).toHaveLength(2);
+    expect(sent[1]!.op === "readSlots" && sent[1]!.request.until).toEqual({
+      previous: board([unreadable(7), tier(3)]).slots,
+      watch: [0],
+      timeoutMs: DROP_ANIMATION_MS - 100,
+    });
+    expect(result.board.positions[0]).toMatchObject({ sushi: 12 });
+    expect(logs).toEqual([]);
+    expect(reader.unreadableSlots()).toEqual([]);
+  });
+
   test("a Slot acted on that stays Unreadable past the drop animation is logged and kept as before", async () => {
     const fake = createFakeGame(undefined, (request) => ({
       ...board([unreadable(7), tier(3)]),

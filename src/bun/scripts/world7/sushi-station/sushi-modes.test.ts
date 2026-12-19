@@ -154,8 +154,9 @@ describe("merge", () => {
   });
 
   test("an Unreadable Slot after a drag: logged once, never dragged, listed in the summary", async () => {
-    const b0 = ["5 5 3 3 ."];
-    const covered = ["6 . ? 3 ."];
+    // Two Slots from the drag: one next to it is waited for (#259, #244).
+    const b0 = ["5 5 . 3 3 ."];
+    const covered = ["6 . . ? 3 ."];
     const { replay, lines, result } = await run(
       "merge",
       withSave(
@@ -164,7 +165,7 @@ describe("merge", () => {
           {
             looks: [
               verifyLook(b0, [1, 0], VERIFY, covered),
-              verifyLook(covered, [2], SETTLE, covered, true),
+              verifyLook(covered, [3], SETTLE, covered, true),
             ],
           },
         ],
@@ -181,15 +182,15 @@ describe("merge", () => {
       },
       {
         level: "warn",
-        msg: "sushi-merge: sushi board: Unreadable Slots r0c2 (Save T3, not touched)",
+        msg: "sushi-merge: sushi board: Unreadable Slots r0c3 (Save T3, not touched)",
       },
       {
         level: "info",
-        msg: "sushi-merge: re-plan — step 1 of 2 (merge r0c1 onto r0c0): the read differs from the Prediction at r0c2 ?/T3 (read/predicted)",
+        msg: "sushi-merge: re-plan — step 1 of 2 (merge r0c1 onto r0c0): the read differs from the Prediction at r0c3 ?/T3 (read/predicted)",
       },
       {
         level: "warn",
-        msg: "sushi-merge: done — 1 Merge and 0 Move/Swaps in 1 plan, 1 re-plan; no pair left to Merge; Unreadable Slots r0c2",
+        msg: "sushi-merge: done — 1 Merge and 0 Move/Swaps in 1 plan, 1 re-plan; no pair left to Merge; Unreadable Slots r0c3",
       },
     ]);
   });
