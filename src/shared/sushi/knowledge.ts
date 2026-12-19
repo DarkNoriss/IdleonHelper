@@ -62,6 +62,25 @@ const cookBonusFactor = (pct: number): number => {
   return 2 ** whole * (1 + (p - whole));
 };
 
+/** The Cook bonus in %: Quality Freshness and Knowledge category 2. */
+const cookBonusPct = (levels: readonly number[], totals: readonly number[]) =>
+  upgradeQTY(QUALITY_FRESHNESS, levels) + (totals[2] ?? 0);
+
+/**
+ * The most Tiers a Cook can come out above the Cook tier: one per whole
+ * 100 % of the Cook bonus, and one more for a part left over.
+ */
+export const cookBonusTiers = (station: SushiStationData): number =>
+  Math.ceil(
+    Math.max(
+      0,
+      cookBonusPct(
+        station.upgradeLevels,
+        knowledgeBonusTotals(station.rawSushiData)
+      )
+    ) / 100
+  );
+
 const lnRatio = (after: number, before: number): number =>
   after > 0 && before > 0 ? Math.log(after / before) : 0;
 
@@ -92,7 +111,7 @@ const stationTerms = (
       computeOrangeFireSum(sushi, fireBase),
       station.hasBundleV
     ),
-    cookBonusFactor(upgradeQTY(QUALITY_FRESHNESS, levels) + (totals[2] ?? 0)),
+    cookBonusFactor(cookBonusPct(levels, totals)),
     fuelCapacity(levels, totals, station.hasBundleV),
   ];
 };

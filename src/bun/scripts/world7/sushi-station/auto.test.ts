@@ -376,7 +376,7 @@ describe("a full Cycle", () => {
 });
 
 describe("Cooks", () => {
-  test("a Cook that comes out +1: the read Tier is what the Burst plans with, so the bonus sushi pairs up and frees a Slot", async () => {
+  test("a Cook that comes out +1 (Quality Freshness owned): the read Tier is what the Burst plans with, so the bonus sushi pairs up and frees a Slot", async () => {
     const b0 = ["5 . ."];
     const bonus = ["5 5 ."];
     const b2 = ["5 5 4"];
@@ -397,7 +397,17 @@ describe("Cooks", () => {
           },
           { looks: [cookLook(b3, 1, b4), gloveLook("off")] },
         ],
-        [saveRead(dir, playing({ rows: b0, fuel: 165, cookTier: 4 }))]
+        [
+          saveRead(
+            dir,
+            playing({
+              rows: b0,
+              fuel: 165,
+              cookTier: 4,
+              upgrades: { 43: 1, 6: 3, 7: 1 },
+            })
+          ),
+        ]
       ),
       noShop
     );
@@ -411,6 +421,36 @@ describe("Cooks", () => {
     expect(lines.map((l) => l.msg)).toContain(
       "sushi-auto: cook — 2 Cooks of Tier 4, read: r0c1 T5, r0c2 T4 (1 came out higher: the Cook bonus, read, never predicted)"
     );
+  });
+
+  test("a Cook above the Cook tier plus the Cook bonus: the fuel bar is not on the Tier Auto set, one warn line, no more Cooks this Cycle", async () => {
+    // No Quality Freshness, no Knowledge: a Tier-4 Cook makes Tier 4 only.
+    const b0 = ["5 . ."];
+    const { replay, lines } = await run(
+      recording(
+        [
+          {
+            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            input: click(COOK_BUTTON),
+          },
+          { looks: [cookLook(b0, 1, ["5 6 ."])], input: drag(0, 1) },
+          // The park puts the Tier 6 first.
+          {
+            looks: [
+              verifyLook(["5 6 ."], [0, 1], 1500, ["6 5 ."]),
+              gloveLook("off"),
+            ],
+          },
+        ],
+        [saveRead(dir, playing({ rows: b0, fuel: 165, cookTier: 4 }))]
+      ),
+      noShop
+    );
+
+    expect(replay.input).toEqual([click(COOK_BUTTON), drag(0, 1)]);
+    expect(lines.filter((l) => l.level === "warn").map((l) => l.msg)).toEqual([
+      "sushi-auto: cook — Tier 6 came out at r0c1, above the Cook tier 4 and its Cook bonus of 0 Tiers: the fuel bar is not on the Tier Auto counted on; no more Cooks this Cycle",
+    ]);
   });
 
   test("a Cook the screen does not show: one warn line, no more Cooks this Cycle", async () => {

@@ -28,6 +28,7 @@ import type {
   ShakerKind,
 } from "@/shared/sushi/cycle-summary";
 import {
+  cookBonusTiers,
   creationExp,
   type KnowledgeBank,
   type KnowledgeLevels,
@@ -701,6 +702,10 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       memory.cookTier = { tier: cookTier, at: now() };
     }
     const cost = fuelCost(cookTier);
+    const bonusTiers = cookBonusTiers({
+      ...theStation,
+      upgradeLevels: [...levels],
+    });
     say("cook");
 
     // Burst with the Priority's objective (ADR 0010, 0013).
@@ -801,10 +806,20 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         made.push(
           `${cellName(at)} ${sushi === "unreadable" ? "?" : `T${sushi}`}`
         );
+        // The Cook-tier clicks are counted, not seen (no screen read of the
+        // fuel bar's Tier): a Cook outside the Cook tier and its bonus says
+        // the bar is elsewhere.
         if (typeof sushi === "number" && sushi < cookTier) {
           log(
             "warn",
             `cook — Tier ${sushi} came out at ${cellName(at)}, below the Cook tier ${cookTier}: the fuel bar is not on the Tier Auto counted on; no more Cooks this Cycle`
+          );
+          memory.cookTier = null;
+          stopCooking = true;
+        } else if (typeof sushi === "number" && sushi > cookTier + bonusTiers) {
+          log(
+            "warn",
+            `cook — Tier ${sushi} came out at ${cellName(at)}, above the Cook tier ${cookTier} and its Cook bonus of ${plural(bonusTiers, "Tier")}: the fuel bar is not on the Tier Auto counted on; no more Cooks this Cycle`
           );
           memory.cookTier = null;
           stopCooking = true;
