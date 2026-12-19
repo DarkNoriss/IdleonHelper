@@ -5,7 +5,15 @@ import type {
   QueueSnapshot,
   ScriptMap,
 } from "../../types/scripts";
-import { createGameRun, type GameRun, isCancellation } from "../game/index";
+import {
+  callProbe,
+  createGameRun,
+  createProbeRun,
+  type GameRun,
+  isCancellation,
+  isInputProbe,
+  type ProbeOp,
+} from "../game/index";
 import type { ScriptDescriptor } from "../scripts/define-script";
 import { setState } from "../state-hub";
 import {
@@ -31,8 +39,22 @@ let engineState: EngineState = "idle";
 let queue: QueueItem[] = [];
 let resolver: ScriptResolver | null = null;
 let currentRun: GameRun | null = null;
-/** Ad-hoc Runs (outside the Queue) by id, for cancel and panic. */
-const adhocRuns = new Map<string, GameRun>();
+/** An ad-hoc Run (outside the Queue): a script's, or a Probe's. */
+type AdhocRun = {
+  run: GameRun;
+  scriptId: string;
+  scriptName: string;
+  probe: boolean;
+};
+
+/** What `/status` lists for an ad-hoc Run. */
+export type AdhocRunInfo = Pick<AdhocRun, "scriptId" | "scriptName"> & {
+  itemId: string;
+  probe: boolean;
+};
+
+/** Ad-hoc Runs by id, for status, cancel and panic. */
+const adhocRuns = new Map<string, AdhocRun>();
 /** Queue items whose next Run is recorded, with the Recording folder. */
 const recordTo = new Map<string, string>();
 let scriptRegistry: Map<string, ScriptDescriptor> = new Map();
@@ -155,32 +177,14 @@ const executeRun = async (
   descriptor: ScriptDescriptor,
   run: GameRun
 ): Promise<void> => {
-  const ctxStore: RunContextStore = {
-    runId: item.itemId,
-    scriptId: item.scriptId as string,
-    scriptName: item.scriptName,
-    startedAt: Date.now(),
-  };
   try {
-    await runContext.run(ctxStore, async () => {
-      beginRun(ctxStore, item.args);
-      try {
-        await descriptor.run({
-          token: run.token,
-          game: run.game,
-          args: item.args,
-        });
-        endRun(ctxStore, "completed");
-      } catch (err) {
-        const cancelled = isCancellation(err);
-        endRun(
-          ctxStore,
-          cancelled ? "cancelled" : "failed",
-          cancelled ? undefined : errorMessage(err)
-        );
-        throw err;
-      }
-    });
+    await inTranscript(item, () =>
+      descriptor.run({
+        token: run.token,
+        game: run.game,
+        args: item.args,
+      })
+    );
   } finally {
     if (run.recording !== undefined) {
       try {
@@ -194,6 +198,43 @@ const executeRun = async (
     }
   }
 };
+
+/** Runs work inside a Run's context, writing its transcript; rethrows. */
+const inTranscript = <T>(
+  item: Pick<QueueItem, "itemId" | "scriptName" | "args"> & {
+    scriptId: string;
+  },
+  work: () => Promise<T>
+): Promise<T> => {
+  const ctxStore: RunContextStore = {
+    runId: item.itemId,
+    scriptId: item.scriptId as string,
+    scriptName: item.scriptName,
+    startedAt: Date.now(),
+  };
+  return runContext.run(ctxStore, async () => {
+    beginRun(ctxStore, item.args);
+    try {
+      const result = await work();
+      endRun(ctxStore, "completed");
+      return result;
+    } catch (err) {
+      const cancelled = isCancellation(err);
+      endRun(
+        ctxStore,
+        cancelled ? "cancelled" : "failed",
+        cancelled ? undefined : errorMessage(err)
+      );
+      throw err;
+    }
+  });
+};
+
+/** The Run that is not a Probe in progress: the Queue's, else an ad-hoc one. */
+const nonProbeRunId = (): string | null =>
+  queue.find((i) => i.status === "running")?.itemId ??
+  [...adhocRuns].find(([, a]) => !a.probe)?.[0] ??
+  null;
 
 type FinalizeOutcome = {
   cancelled: boolean;
@@ -300,7 +341,12 @@ export const queueEngine = {
       throw new Error(`Queue engine: unknown scriptId "${String(scriptId)}"`);
     }
     const run = createGameRun(undefined, options);
-    adhocRuns.set(run.runId, run);
+    adhocRuns.set(run.runId, {
+      run,
+      scriptId,
+      scriptName: descriptor.name,
+      probe: false,
+    });
     logger.log(`queue: running ${descriptor.name} ad hoc (${run.runId})`);
     const item = {
       itemId: run.runId,
@@ -319,12 +365,53 @@ export const queueEngine = {
     return { itemId: run.runId };
   },
 
+  /**
+   * Runs one Probe (ADR 0006) as its own ad-hoc Run, seen by status, cancel
+   * and panic, with its log lines in its transcript. An input Probe is
+   * refused, with that Run's id, while a Run that is not a Probe is in
+   * progress; read-only Probes always run.
+   */
+  runProbe: async (
+    op: ProbeOp,
+    args: unknown[]
+  ): Promise<{ runId: string; result: unknown } | { refusedBy: string }> => {
+    const busy = isInputProbe(op) ? nonProbeRunId() : null;
+    if (busy !== null) {
+      return { refusedBy: busy };
+    }
+    const run = createProbeRun();
+    const item = {
+      itemId: run.runId,
+      scriptId: `probe:${op}`,
+      scriptName: `Probe ${op}`,
+      args,
+    };
+    adhocRuns.set(run.runId, { ...item, run, probe: true });
+    try {
+      const result = await inTranscript(item, () =>
+        callProbe(run.probe, op, args)
+      );
+      return { runId: run.runId, result };
+    } finally {
+      adhocRuns.delete(run.runId);
+    }
+  },
+
+  /** The ad-hoc Runs in progress, Probes included. */
+  adhoc: (): AdhocRunInfo[] =>
+    [...adhocRuns].map(([itemId, a]) => ({
+      itemId,
+      scriptId: a.scriptId,
+      scriptName: a.scriptName,
+      probe: a.probe,
+    })),
+
   isAdhocRunning: (itemId: string): boolean => adhocRuns.has(itemId),
 
   /** Cancels every ad-hoc Run; returns their ids. */
   cancelAdhoc: (): string[] => {
     const ids = [...adhocRuns.keys()];
-    for (const run of adhocRuns.values()) {
+    for (const { run } of adhocRuns.values()) {
       run.cancel();
     }
     return ids;
@@ -333,7 +420,7 @@ export const queueEngine = {
   remove: (itemId: string): void => {
     const adhoc = adhocRuns.get(itemId);
     if (adhoc) {
-      adhoc.cancel();
+      adhoc.run.cancel();
       logger.log(`queue: cancelled ad-hoc run ${itemId}`);
       return;
     }

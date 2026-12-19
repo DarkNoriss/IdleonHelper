@@ -378,13 +378,13 @@ describe("live Game: log events", () => {
   });
 });
 
-describe("live Game: Probes", () => {
-  const openProbe = (backend: ReturnType<typeof fakeBackend>) =>
-    backend.connection.probe({
-      runId: "probe-1",
-      token: createCancellationToken(),
-    });
+const openProbe = (backend: ReturnType<typeof fakeBackend>) =>
+  backend.connection.probe({
+    runId: "probe-1",
+    token: createCancellationToken(),
+  });
 
+describe("live Game: Probes", () => {
   test("a look carries each Target's best score, even below the threshold", async () => {
     const backend = fakeBackend();
     const probe = openProbe(backend);

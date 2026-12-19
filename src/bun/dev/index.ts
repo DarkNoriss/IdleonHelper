@@ -88,7 +88,8 @@ export const startDevTools = (scripts: RegisteredScript[]): void => {
           return exists;
         },
         panic: panicExit,
-        status: () => queueEngine.get(),
+        status: () => ({ ...queueEngine.get(), adhoc: queueEngine.adhoc() }),
+        probe: queueEngine.runProbe,
         transcriptPath: transcriptPathFor,
       },
     });
