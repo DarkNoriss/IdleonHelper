@@ -23,6 +23,7 @@ import {
   type Shop,
   shopFromSave,
   type UpgradePick,
+  type UpgradeTerm,
   upgradeName,
 } from "@/shared/sushi/upgrades";
 import type { SushiUpgradeBuy } from "@/types/scripts";
@@ -124,6 +125,8 @@ export type ShopRun = {
   list?: readonly SushiUpgradeBuy[];
   /** Doubler mode's Target, or null when there is no template for it. */
   doubler: Target | null;
+  /** Gains on top of bucks and Progress for Auto's picks: the Knowledge rate's term (#253). */
+  extraTerms?: readonly UpgradeTerm[];
 };
 
 export type ShopResult = {
@@ -372,6 +375,7 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
       const d = decideUpgrade(shop, {
         reserveHours: run.reserveHours,
         exclude,
+        ...(run.extraTerms === undefined ? {} : { extraTerms: run.extraTerms }),
       });
       if (d.kind !== "buy") {
         log("info", `shop — ${d.reason}`);

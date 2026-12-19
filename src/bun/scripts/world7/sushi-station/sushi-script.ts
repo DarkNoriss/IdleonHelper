@@ -69,7 +69,10 @@ export default defineScript<
       ...(frameDir === undefined ? {} : { frameDir }),
     };
     if (mode === "auto") {
-      const cycle = await runAutoCycle(common);
+      const cycle = await runAutoCycle({
+        ...common,
+        recentCycles: (since) => sushiSessions().recent(since),
+      });
       // One Auto session per Auto Queue item (#250).
       const itemId = runContext.getStore()?.runId;
       if (itemId !== undefined) {

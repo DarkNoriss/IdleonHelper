@@ -25,10 +25,12 @@ import type {
   CycleSummary,
   ShakerKind,
 } from "@/shared/sushi/cycle-summary";
+import { knowledgeTerm } from "@/shared/sushi/knowledge";
 import {
-  knowledgeModelFromSave,
-  knowledgeTerm,
-} from "@/shared/sushi/knowledge";
+  type CycleHistory,
+  KNOWLEDGE_RATE_WINDOW_HOURS,
+  knowledgeRateFromSave,
+} from "@/shared/sushi/knowledge-rate";
 import {
   nextSteps,
   type NextStep,
@@ -160,6 +162,11 @@ export type AutoRun = {
   /** Frozen Frames across Cycles (#243); defaults to the app's `frozenState`. */
   frozen?: FrozenState;
   doubler?: Target | null;
+  /**
+   * Auto's kept Cycle summaries of the sessions that ran since a time (any
+   * session): the Knowledge rate's Creations (#253). Absent: from Cooks.
+   */
+  recentCycles?: (since: number) => readonly CycleSummary[];
 };
 
 export type { CycleResult, CycleSummary };
@@ -464,6 +471,15 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         (level, msg) => log(level, msg)
       );
     levels = levelsNow();
+    const cycles: CycleHistory = {
+      now: now(),
+      summaries:
+        run.recentCycles?.(now() - KNOWLEDGE_RATE_WINDOW_HOURS * 3_600_000) ??
+        [],
+    };
+    // The Knowledge rate (#253): its term scores Auto's upgrades, its
+    // Knowledge worth the planner's Creations.
+    const knowledgeRate = knowledgeRateFromSave(theStation, cycles);
     progressBefore = boardProgress(saveBoard(station));
     progressAfter = progressBefore;
     highestTier = highestOn(saveBoard(station));
@@ -485,6 +501,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         overlay,
         reserveHours: settings.reserveHours ?? 0,
         doubler: run.doubler ?? null,
+        extraTerms: [knowledgeRate.term],
       });
       purchases += result.purchases;
       spent += result.spent;
@@ -501,6 +518,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         },
         levels,
         settings,
+        cycles,
         ...(board === null ? {} : { board }),
         ...(fuel === undefined ? {} : { fuel }),
       });
@@ -569,6 +587,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       fuel,
       levels,
       settings,
+      cycles,
     }).steps;
     const say = (
       kind: NextStep["kind"],
@@ -631,10 +650,10 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     const refused = priority === "combo-record" && !comboMeter;
     priorityRefused = refused;
     say("burst", refused ? "warn" : "info");
-    const knowledge = knowledgeModelFromSave({
-      ...theStation,
-      upgradeLevels: [...levels],
-    });
+    const { knowledge } = knowledgeRateFromSave(
+      { ...theStation, upgradeLevels: [...levels] },
+      cycles
+    );
     const objectiveOf = (board: Board): Objective =>
       objectiveFor(priority, { board, model, cookTier, fuel }, [
         knowledgeTerm(knowledge, progressPerHour(model, board, cookTier)),

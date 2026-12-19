@@ -79,6 +79,16 @@ export const createSessionStore = (options: {
       .sort((a, b) => b.end - a.end);
   };
 
+  /**
+   * Every Cycle summary of the sessions whose last Cycle ended at `since` or
+   * later, older Cycles of those sessions included (the Knowledge rate, #253,
+   * needs to see how far back they reach).
+   */
+  const recent = (since: number): CycleSummary[] =>
+    list()
+      .filter((s) => s.end >= since)
+      .flatMap((s) => read(s.id));
+
   const prune = (): void => {
     for (const old of list().slice(keep)) {
       rmSync(fileOf(old.id), { force: true });
@@ -96,5 +106,5 @@ export const createSessionStore = (options: {
     options.onAdded?.({ sessionId, summary });
   };
 
-  return { append, list, read } as const;
+  return { append, list, read, recent } as const;
 };
