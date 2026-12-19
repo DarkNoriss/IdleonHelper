@@ -143,6 +143,14 @@ Where the sushi sit between **Bursts**, chosen so **Plates** and **Fires** earn 
 What the next **Cook** waits on: fuel (an empty **Slot**, but less fuel than the **Cook tier** costs) or **Slots** (enough fuel, but no empty **Slot**). Bucks are not a **Bottleneck** of the **Board**; they only hold back the next upgrade.
 _Avoid_: Limit, constraint
 
+**Progress**:
+How many Tier-1 sushi the **Board** is worth (each sushi counts `2^t` for 0-based Tier `t`), with fuel counted at what the **Cook tier** turns it into. Auto plans to gain the most **Progress** per hour.
+_Avoid_: Score, value, worth
+
+**Priority**:
+The setting that picks what Auto plans for: Auto (**Progress**), Push tier (the highest **Tier** first) or Combo record (beating the best **Combo** first).
+_Avoid_: Mode, goal
+
 **Upgrade**:
 One row of the Sushi Station shop, bought a level at a time with bucks. A row unlocks when the active character's Research level reaches the row's requirement and the row above it has at least one level.
 _Avoid_: Upg, shop item
