@@ -193,7 +193,9 @@ const panelRead = (
     ...counts.map((n) =>
       n === null ? { ...slotRead(null), mask: 0 } : { ...slotRead(n), mask: n }
     ),
-    ...BUCKS_TILES.map(() => ({ ...slotRead(null), bright: 90, mask: bucks })),
+    ...BUCKS_TILES.map(() =>
+      Object.assign(slotRead(null), { bright: 90, mask: bucks })
+    ),
   ],
   timedOut,
 });

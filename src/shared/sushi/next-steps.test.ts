@@ -31,6 +31,13 @@ const research = (levels: number[]) => ({
   researchByCharacter: levels,
 });
 
+/** Every owned Slot holds a Top Tier sushi but r0c0, a Tier 10. */
+const full = (sushi: Sushi) => {
+  sushi[0] = (sushi[0] as number[]).map((t, at) =>
+    Number(sushi[1]![at]) < 0 ? t : at === 0 ? 9 : 63
+  );
+};
+
 const runs = new Map<string, NextSteps>();
 
 /** Auto's next steps on the Sample Save; unedited runs are shared (each plans a Burst). */
@@ -191,12 +198,6 @@ describe("nextSteps on the Sample Save", () => {
   });
 
   it("on a full Board uses Salt, then Pepper (Overtuned Fuel owned, so no fuel wait)", () => {
-    // Every owned Slot holds a Top Tier sushi but r0c0, a Tier 10.
-    const full = (sushi: Sushi) => {
-      sushi[0] = (sushi[0] as number[]).map((t, at) =>
-        Number(sushi[1]![at]) < 0 ? t : at === 0 ? 9 : 63
-      );
-    };
     const steps = run({}, full).steps;
     const shakers = step(steps, "shakers")!;
     expect(shakers.decision).toBe("use Salt, then Pepper");
