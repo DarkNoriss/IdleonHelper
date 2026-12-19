@@ -126,22 +126,23 @@ describe("Knowledge rate: Creations per hour", () => {
   });
 });
 
-describe("Knowledge rate: the upgrades it scores", () => {
-  const gainOf = (
-    station: SushiStationData,
-    id: number,
-    history?: CycleHistory
-  ): number => {
-    const rate = knowledgeRateFromSave(station, history);
-    const pick = candidateFor(
-      shopFromSave(station),
-      positionOf(id),
-      undefined,
-      [rate.term]
-    );
-    return pick?.gain ?? Number.NaN;
-  };
+/** 2nd Degree Searing's base EXP, `1 + Q/10`. */
+const base = (l: number[]) => 1 + upgradeQTY(SECOND_DEGREE_SEARING, l) / 10;
 
+/** A row's gain with the Knowledge rate's term. */
+const gainOf = (
+  station: SushiStationData,
+  id: number,
+  history?: CycleHistory
+): number => {
+  const rate = knowledgeRateFromSave(station, history);
+  const pick = candidateFor(shopFromSave(station), positionOf(id), undefined, [
+    rate.term,
+  ]);
+  return pick?.gain ?? Number.NaN;
+};
+
+describe("Knowledge rate: the upgrades it scores", () => {
   it("Seared Knowledge: from no EXP to the rate", () => {
     const station = sample({ [SEARED_KNOWLEDGE]: 0 });
     const rate = knowledgeRateFromSave(station);
@@ -159,7 +160,6 @@ describe("Knowledge rate: the upgrades it scores", () => {
     const station = sample();
     const rate = knowledgeRateFromSave(station);
     const levels = station.upgradeLevels;
-    const base = (l: number[]) => 1 + upgradeQTY(SECOND_DEGREE_SEARING, l) / 10;
     const next = [...levels];
     next[SECOND_DEGREE_SEARING] = (levels[SECOND_DEGREE_SEARING] ?? 0) + 1;
     const knowledgeGain =

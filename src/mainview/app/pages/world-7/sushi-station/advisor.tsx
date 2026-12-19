@@ -6,6 +6,7 @@ import { fmtAge } from "@/lib/format-age";
 import { formatDurationHours } from "@/lib/format-duration";
 import { notateNumber } from "@/lib/notateNumber";
 import { cn } from "@/lib/utils";
+import type { CycleHistory } from "@/shared/sushi/knowledge-rate";
 import {
   type AnswerSource,
   type MustHaveRow,
@@ -39,6 +40,8 @@ type AdvisorProps = {
   saveAgeMs: number | null;
   settings: AdvisorSettings;
   onSettings: (patch: Partial<AdvisorSettings>) => void;
+  /** Auto's Cycle summaries of the last day: the Knowledge rate's Creations (#253); absent, it counts Cooks. */
+  cycles?: CycleHistory;
   /** The mode buttons (they run Scripts, so the page supplies them). */
   buttons?: ComponentType<AdvisorButtonsContext>;
 };
@@ -158,15 +161,17 @@ const mustHaveText = (row: MustHaveRow): string =>
 const UpgradePanel = ({
   station,
   reserveHours,
+  cycles,
   age,
 }: {
   station: SushiStationData;
   reserveHours: number;
+  cycles: CycleHistory | undefined;
   age: string;
 }) => {
   const next = useMemo(
-    () => nextUpgrade(station, { reserveHours }),
-    [station, reserveHours]
+    () => nextUpgrade(station, { reserveHours, cycles }),
+    [station, reserveHours, cycles]
   );
   const rows = useMemo(() => mustHaveRows(station), [station]);
   return (
@@ -174,7 +179,7 @@ const UpgradePanel = ({
       <div className="flex flex-col gap-2 px-3 py-2.5 font-mono">
         {next === null ? (
           <div className="text-[12px] text-text-dim">
-            nothing in the shop adds bucks or Progress
+            nothing in the shop adds bucks, Progress or Knowledge
           </div>
         ) : (
           <div>
@@ -238,11 +243,12 @@ export const Advisor = ({
   saveAgeMs,
   settings,
   onSettings,
+  cycles,
   buttons: Buttons,
 }: AdvisorProps) => {
   const plan = useMemo(
-    () => (station === null ? null : nextSteps({ station, settings })),
-    [station, settings]
+    () => (station === null ? null : nextSteps({ station, settings, cycles })),
+    [station, settings, cycles]
   );
   const strip = useMemo(() => {
     if (station === null || plan === null) {
@@ -340,6 +346,7 @@ export const Advisor = ({
         <SettingsPanel onSettings={onSettings} settings={settings} />
         <UpgradePanel
           age={age}
+          cycles={cycles}
           reserveHours={settings.reserveHours}
           station={station}
         />
