@@ -4,8 +4,9 @@
 // with the Priority's objective; Cook and Merge again while fuel and Slots
 // allow; park; shop again; MOVE off; return the next-run time.
 //
-// Seams for the tickets after this one: Frozen Frames (#243) check at the
-// top of `runAutoCycle` and on timed-out waits; Shakers (#242) go between
+// Frozen Frames (#243, frozen.ts): the session check at the top of
+// `runAutoCycle` and on every Board wait that times out. Seams for the
+// tickets after this one: Shakers (#242) go between
 // the last Burst and the park (`afterBursts`); the Knowledge tab (#251) and
 // the Record hold (#252) between the park and the second shop; the Cycle
 // summary (#250) grows from `CycleSummary`, the only source of the summary
@@ -65,6 +66,14 @@ import {
   type SushiSave,
   sushiSaveOf,
 } from "./board-reader";
+import {
+  checkSession,
+  FrozenFrames,
+  type FrozenState,
+  frozenState,
+  frozenWait,
+  judgeTimedOutWait,
+} from "./frozen";
 import { shopVisit } from "./shop";
 import { openStation, turnMoveOff, turnTierVisionOn } from "./station";
 import {
@@ -128,10 +137,12 @@ export type AutoRun = {
   overlay?: UpgradeOverlay;
   /** Defaults to the app's `autoMemory`. */
   memory?: AutoMemory;
+  /** Frozen Frames across Cycles (#243); defaults to the app's `frozenState`. */
+  frozen?: FrozenState;
   doubler?: Target | null;
 };
 
-export type CycleResult = "done" | "failed";
+export type CycleResult = "done" | "failed" | "frozen";
 
 /** What one Cycle did, the source of its summary line (#250 grows it). */
 export type CycleSummary = {
@@ -271,6 +282,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
   const start = now();
   const log: ModeLog = (level, msg) => run.log(level, `sushi-auto: ${msg}`);
   const memory = run.memory ?? autoMemory;
+  const frozen = run.frozen ?? frozenState;
   const overlay = run.overlay ?? upgradeOverlay;
   const settings = run.settings ?? {};
   const buying = settings.letAutoBuyUpgrades !== false;
@@ -319,13 +331,28 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     };
     const unreadable = summary.unreadable.length > 0;
     log(
-      result === "failed" ? "error" : unreadable ? "warn" : "info",
+      result === "failed"
+        ? "error"
+        : result === "frozen" || unreadable
+          ? "warn"
+          : "info",
       summaryLine(summary)
     );
     return { nextRunAt: nextCycleAt, summary };
   };
 
   try {
+    // Frozen Frames (#243): no input while the session is locked.
+    await checkSession(run.game);
+    if (frozen.waitMinutes !== null) {
+      frozen.waitMinutes = null;
+      memory.cookTier = null;
+      memory.fuel = null;
+      log(
+        "info",
+        "the Frames are live again after Frozen Frames — the Cook tier and fuel Auto remembered are dropped; the Board is read and planned afresh"
+      );
+    }
     const snapshot = run.save.latest();
     const save = sushiSaveOf(snapshot);
     station = snapshot === null ? null : parseSushiStation(snapshot.save);
@@ -347,7 +374,6 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     progressBefore = boardProgress(saveBoard(station));
     progressAfter = progressBefore;
 
-    // #243: the Frozen-Frame check goes here, before any input.
     need(await openStation(run.game, run.token, log), "station");
     need(await turnMoveOff(run.game, log), "MOVE");
 
@@ -413,6 +439,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       log,
       now,
       ...(run.frameDir === undefined ? {} : { frameDir: run.frameDir }),
+      onTimedOut: (wait) => judgeTimedOutWait(run.game, run.save, wait),
     });
     const theReader = reader;
     const read0 = await firstRead(run.game, theReader, log);
@@ -721,6 +748,14 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
   } catch (error) {
     if (isCancellation(error)) {
       throw error;
+    }
+    if (error instanceof FrozenFrames) {
+      const wait = frozenWait(frozen);
+      return summarize(
+        "frozen",
+        now() + wait * 60_000,
+        `${error.message}; no input sent, tried again in ${wait} min`
+      );
     }
     if (!(error instanceof CycleStop)) {
       log(

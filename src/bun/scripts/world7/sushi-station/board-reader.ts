@@ -24,6 +24,7 @@ import type {
 } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
 import type { SaveSnapshot } from "../../../save/save-holder";
+import type { TimedOutWait } from "./frozen";
 import { SUSHI_GRID } from "./sushi-station-constants";
 
 const TIER_LABEL_PATH = "ui/map/world-7/sushi-station/tier-label";
@@ -367,6 +368,11 @@ export type BoardReaderOptions = {
   /** Where Frames with Unreadable Slots are kept (the Run's folder); none kept without it. */
   frameDir?: string;
   now?: () => number;
+  /**
+   * Judges a wait that timed out (Frozen Frames, #243): answers the read to
+   * go on with, or throws to end the Run. Without it the read is kept.
+   */
+  onTimedOut?: (wait: TimedOutWait) => Promise<SlotsRead>;
 };
 
 export type ReadBoardOptions = {
@@ -423,7 +429,7 @@ export const createBoardReader = (options: BoardReaderOptions) => {
   ): Promise<BoardRead> => {
     const request = boardRequest();
     const until = readOptions.until;
-    let result = await options.game.readSlots(
+    const waitRequest: ReadSlotsRequest =
       until === undefined
         ? request
         : {
@@ -433,8 +439,24 @@ export const createBoardReader = (options: BoardReaderOptions) => {
               watch: until.watch,
               timeoutMs: until.timeoutMs,
             },
-          }
-    );
+          };
+    let result = await options.game.readSlots(waitRequest);
+    if (
+      until !== undefined &&
+      result.timedOut &&
+      options.onTimedOut !== undefined
+    ) {
+      const acted = until.watch
+        .map((at) => lastAction.get(at))
+        .filter((at): at is number => at !== undefined);
+      result = await options.onTimedOut({
+        previous: until.previous,
+        result,
+        watch: until.watch,
+        actedAt: acted.length === 0 ? undefined : Math.max(...acted),
+        retry: () => options.game.readSlots(waitRequest),
+      });
+    }
     const save = withMoves(sushiSaveOf(options.save.latest()));
     let reading = boardFromRead(result, save, (at) => lastAction.get(at));
 
