@@ -467,6 +467,8 @@ export const createLiveConnection = (
 
       snapshot: async (options) =>
         send("snapshot", { matcher: options?.matcher ?? null, ...frame }),
+
+      sessionLocked: async () => (await send("sessionLocked", {})).locked,
     };
     return { game, probeLook };
   };

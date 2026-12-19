@@ -73,6 +73,8 @@ const keyOf = (look: RecordedLook): LookKey => {
       return { op: look.op, request: look.request };
     case "snapshot":
       return { op: look.op, matcher: look.matcher };
+    case "sessionLocked":
+      return { op: look.op };
     default:
       return "target" in look
         ? { op: look.op, target: look.target }
@@ -138,6 +140,19 @@ export const createReplayGame = (
 
   const waitFor = lookAs("waitFor");
 
+  /** The session check: unlocked when the step recorded none (older Recordings). */
+  const sessionLocked = async (): Promise<boolean> => {
+    checkCancelled();
+    const recorded = (recording.steps[step]?.looks ?? []).some(
+      (look) => look.op === "sessionLocked"
+    );
+    return recorded
+      ? answer<Extract<RecordedLook, { op: "sessionLocked" }>>({
+          op: "sessionLocked",
+        }).locked
+      : false;
+  };
+
   const game: Game = {
     look: lookAs("look"),
     waitFor,
@@ -178,6 +193,7 @@ export const createReplayGame = (
         matcher: snapshotOptions?.matcher,
       }).path,
     }),
+    sessionLocked,
   };
 
   const cleanup: CleanupGame = {

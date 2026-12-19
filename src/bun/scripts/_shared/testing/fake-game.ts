@@ -21,7 +21,8 @@ export type FakeCall =
   | { op: "click"; point: Point; options?: unknown }
   | { op: "clickAll"; points: Point[]; options?: unknown }
   | { op: "clickWhenSeen"; target: Target; options?: unknown }
-  | { op: "drag" | "dragFor" | "scroll" | "key" | "snapshot"; args: unknown[] };
+  | { op: "drag" | "dragFor" | "scroll" | "key" | "snapshot"; args: unknown[] }
+  | { op: "sessionLocked" };
 
 /** Answers one Target: the points it is seen at, or none. */
 export type Sees = (target: Target, op: "look" | "waitFor") => Point[];
@@ -102,6 +103,10 @@ export const createFakeGame = (
     snapshot: async (...args) => {
       calls.push({ op: "snapshot", args });
       return { path: "C:\\frames\\snapshot.png" };
+    },
+    sessionLocked: async () => {
+      calls.push({ op: "sessionLocked" });
+      return false;
     },
   };
 

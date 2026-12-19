@@ -146,6 +146,8 @@ export type Ops = {
     args: { matcher: Matcher | null } & FrameFile;
     result: { path: string };
   };
+  /** Whether the Windows session is locked (Frozen Frames, #243). */
+  sessionLocked: { args: Record<string, never>; result: { locked: boolean } };
   template: {
     args: Omit<TemplateRequest, "overwrite"> & {
       overwrite: boolean;

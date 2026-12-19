@@ -61,6 +61,9 @@ public record KeyArgs(int Key, int HoldTime);
 
 public record SnapshotArgs(MatcherDto? Matcher, string? Frame = null);
 
+/// <summary>sessionLocked takes no arguments.</summary>
+public record SessionLockedArgs;
+
 /// <summary>
 /// Cuts Region out of a Frame (the Frame file, or a fresh Frame), filtered
 /// through Matcher when given, and writes it as a PNG to the absolute SaveTo.
@@ -156,8 +159,16 @@ public record SnapshotResult(string Path);
 /// </summary>
 public record SlotReadDto(int? Value, int Best, int NextBest, int Nearest, HsvDto Hsv, int Bright, int Mask = 0);
 
-/// <summary>Every position's read, in order; TimedOut when an until passed its timeout unchanged.</summary>
-public record ReadSlotsResult(List<SlotReadDto> Slots, bool TimedOut);
+/// <summary>
+/// Every position's read, in order; TimedOut when an until passed its timeout
+/// unchanged. Frame is a hash of the whole Frame read (its pixels): equal
+/// hashes mean byte-identical Frames, which a live game does not show for
+/// long (Frozen Frames, #243).
+/// </summary>
+public record ReadSlotsResult(List<SlotReadDto> Slots, bool TimedOut, string Frame);
+
+/// <summary>Locked: the Windows session is locked, so Frames are Frozen Frames.</summary>
+public record SessionLockedResult(bool Locked);
 
 /// <summary>
 /// Path is the template written; Frame the source Frame it was cut from (the
@@ -209,6 +220,7 @@ internal static class Parser
     ["snapshot"] = typeof(SnapshotArgs),
     ["template"] = typeof(TemplateArgs),
     ["readSlots"] = typeof(ReadSlotsArgs),
+    ["sessionLocked"] = typeof(SessionLockedArgs),
   };
 
   /// <summary>

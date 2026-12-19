@@ -41,6 +41,9 @@ export const RECORDING_MANIFEST = "recording.json";
  * `click` input. A Target is compared as data, so a changed threshold or
  * region no longer matches the Recording.
  *
+ * `sessionLocked` records the answer of the Game's session check (#243); a
+ * step that recorded none answers unlocked in replay (older Recordings).
+ *
  * `searched` (live Runs, #230) is the same Target(s) as the backend searched
  * for them: image as an absolute path, every default filled in. With the
  * look's `frame` it repeats the search offline: `POST /game/look` with
@@ -62,6 +65,7 @@ export type RecordedLook = (
   | { op: "classify"; request: ClassifyRequest; result: Classification[] }
   | { op: "readSlots"; request: ReadSlotsRequest; result: SlotsRead }
   | { op: "snapshot"; matcher?: Matcher; path: string }
+  | { op: "sessionLocked"; locked: boolean }
 ) & {
   /**
    * The Frame this look answered on, a PNG path relative to the manifest's

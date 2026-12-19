@@ -18,6 +18,7 @@ internal static class FixtureCheck
     ["reply-snapshot"] = typeof(SnapshotResult),
     ["reply-template"] = typeof(TemplateResult),
     ["reply-read-slots"] = typeof(ReadSlotsResult),
+    ["reply-session-locked"] = typeof(SessionLockedResult),
     ["reply-done"] = null,
   };
 
