@@ -64,6 +64,7 @@ describe("nextSteps on the Sample Save", () => {
       "burst",
       "shakers",
       "park",
+      "saffron",
       "sleep",
     ];
     const got = kinds(run().steps);
@@ -169,9 +170,43 @@ describe("nextSteps on the Sample Save", () => {
   });
 
   it("greys the Shakers with 'Let Auto use Shakers' off", () => {
-    expect(
-      step(run({ letAutoUseShakers: false }).steps, "shakers")!.youDoThis
-    ).toBe(true);
+    const off = run({ letAutoUseShakers: false }).steps;
+    expect(step(off, "shakers")!.youDoThis).toBe(true);
+    expect(step(off, "saffron")!.youDoThis).toBe(true);
+  });
+
+  it("holds Salt and Pepper while the Board ends with empty Slots, and lists Saffron after the park", () => {
+    const steps = run().steps;
+    const shakers = step(steps, "shakers")!;
+    expect(shakers.decision).toBe("no Salt or Pepper this Cycle");
+    expect(shakers.reason).toMatch(
+      /^Salt waits for a full Board: \d+ Slots empty; Pepper waits for a full Board: \d+ Slots empty$/
+    );
+    expect(stepLine(step(steps, "saffron")!)).toBe(
+      "use Saffron — Saffron (12 left) on the parked Board: it pays hours of bucks at the parked Board's rate"
+    );
+    expect(kinds(steps).indexOf("saffron")).toBe(
+      kinds(steps).indexOf("park") + 1
+    );
+  });
+
+  it("on a full Board uses Salt, then Pepper (Overtuned Fuel owned, so no fuel wait)", () => {
+    // Every owned Slot holds a Top Tier sushi but r0c0, a Tier 10.
+    const full = (sushi: Sushi) => {
+      sushi[0] = (sushi[0] as number[]).map((t, at) =>
+        Number(sushi[1]![at]) < 0 ? t : at === 0 ? 9 : 63
+      );
+    };
+    const steps = run({}, full).steps;
+    const shakers = step(steps, "shakers")!;
+    expect(shakers.decision).toBe("use Salt, then Pepper");
+    expect(shakers.reason).toStartWith(
+      "Salt (11 left) on the full Board: 1 sushi at or below Tier 46 lift for sure"
+    );
+    expect(shakers.reason).toContain(
+      // Tier 10 is Perfecto on the Sample Save: no roll.
+      "Pepper (11 left) on the full Board: 99 rolls for a Perfecto on Tier 64"
+    );
   });
 
   it("parks: the parked layout outlines the Slots that change", () => {
