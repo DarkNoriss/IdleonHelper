@@ -76,6 +76,14 @@ _Avoid_: Cell, tile
 The level of one sushi, shown as a number on it when Sushi Tier Vision is on.
 _Avoid_: Level, rank
 
+**Tier label**:
+The number drawn on a sushi when Sushi Tier Vision is on; the board is read from it.
+_Avoid_: Tier text, tier digits
+
+**Unreadable Slot**:
+A **Slot** that holds a sushi whose **Tier label** cannot be read. It is never treated as empty.
+_Avoid_: Unknown cell, empty
+
 **Cook**:
 Spending fuel to put a new sushi of the **Cook tier** into an empty **Slot**.
 _Avoid_: Fire, produce, spawn
