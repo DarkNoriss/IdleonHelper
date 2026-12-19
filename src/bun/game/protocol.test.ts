@@ -207,6 +207,7 @@ describe("protocol fixtures: requests the live adapter writes", () => {
     ],
     ["request-scroll", (g) => g.scroll({ x: 300, y: 200 }, -120, { times: 3 })],
     ["request-key", (g) => g.key(27)],
+    ["request-session-locked", (g) => g.sessionLocked()],
     [
       "request-snapshot",
       (g) =>
@@ -246,6 +247,7 @@ describe("protocol fixtures: messages the backend writes", () => {
     "reply-snapshot",
     "reply-template",
     "reply-read-slots",
+    "reply-session-locked",
     "reply-done",
     "reply-error",
     "event-log",

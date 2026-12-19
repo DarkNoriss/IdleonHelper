@@ -277,6 +277,14 @@ export const recordGame = (
       return snapshot;
     },
 
+    // No Frame: the check takes none.
+    sessionLocked: async () => {
+      const locked = await inner.sessionLocked();
+      steps[steps.length - 1]!.looks.push({ op: "sessionLocked", locked });
+      save();
+      return locked;
+    },
+
     click: (point, options) =>
       sent(withOptions({ op: "click", point }, options), () =>
         inner.click(point, options)

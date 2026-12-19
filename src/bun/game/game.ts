@@ -167,8 +167,17 @@ export type SlotRead = {
   mask?: number;
 };
 
-/** Every position's read, in request order; `timedOut` when an `until` ran out unchanged. */
-export type SlotsRead = { slots: SlotRead[]; timedOut: boolean };
+/**
+ * Every position's read, in request order; `timedOut` when an `until` ran out
+ * unchanged. `frame` is a hash of the whole Frame the read answered on: two
+ * reads with the same hash saw byte-identical Frames, which a live game never
+ * shows for long (a Frozen Frame). Absent in older Recordings.
+ */
+export type SlotsRead = {
+  slots: SlotRead[];
+  timedOut: boolean;
+  frame?: string;
+};
 
 export type SnapshotOptions = { matcher?: Matcher };
 
@@ -219,6 +228,11 @@ export type Game = {
   key(key: number, options?: KeyOptions): Promise<void>;
   /** Take a Frame of the Game window, optionally colour-filtered. */
   snapshot(options?: SnapshotOptions): Promise<Snapshot>;
+  /**
+   * Whether the Windows session is locked: its Frames are then Frozen Frames
+   * while the game keeps running and taking input. Cheap: no Frame is taken.
+   */
+  sessionLocked(): Promise<boolean>;
 };
 
 /** Tells the single-Target form from the named multi-Target form. */

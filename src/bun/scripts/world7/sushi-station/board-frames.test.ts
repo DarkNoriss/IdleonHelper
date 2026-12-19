@@ -134,6 +134,16 @@ describe.skipIf(!hasBackend())("readSlots on research Frames", () => {
     });
   });
 
+  test("each read carries its Frame's hash: equal for the same Frame, different for another (Frozen Frames, #243)", async () => {
+    const request = boardRequest(slotPositions(PANEL_FIRST_SLOT));
+    const first = await read("board-tiers-35-60.png", request);
+    const again = await read("board-tiers-35-60.png", request);
+    const other = await read("board-tiers-9-61.png", request);
+    expect(first.frame).toMatch(/^[0-9a-f]{16}$/);
+    expect(again.frame).toBe(first.frame!);
+    expect(other.frame).not.toBe(first.frame!);
+  });
+
   test("Tiers 9-61, with empty Cold (blue) Slots whose border glints", async () => {
     const reading = await boardOf("board-tiers-9-61.png");
     expect(reading.board.positions).toEqual(

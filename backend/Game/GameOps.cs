@@ -34,6 +34,7 @@ internal static class GameOps
     ("snapshot", SnapshotArgs a) => Box(Snapshot(a, ct)),
     ("template", TemplateArgs a) => Box(Template(a, ct)),
     ("readSlots", ReadSlotsArgs a) => Box(ReadSlots(a, ct)),
+    ("sessionLocked", SessionLockedArgs) => Task.FromResult<object?>(new SessionLockedResult(Session.IsLocked())),
     ("click", ClickArgs a) => Input(c => MouseSimulator.Click(ToPoint(a.Point), c, a.Times, a.Interval, a.HoldTime), ct),
     ("clickAll", ClickAllArgs a) => Input(async c =>
     {
@@ -195,10 +196,24 @@ internal static class GameOps
       if (changed || last)
       {
         SaveFrame(frame, a.SaveFrameTo);
-        return new ReadSlotsResult(slots, !changed);
+        return new ReadSlotsResult(slots, !changed, FrameHash(frame));
       }
       await Task.Delay(Math.Max(until!.IntervalMs, 1), ct);
     }
+  }
+
+  /// <summary>A hash of the Frame's pixels (SHA-256, first 16 hex digits): equal for byte-identical Frames.</summary>
+  private static string FrameHash(Mat frame)
+  {
+    using var continuous = frame.IsContinuous() ? null : frame.Clone();
+    var source = continuous ?? frame;
+    var length = (int)(source.Total() * source.ElemSize());
+    byte[] hash;
+    unsafe
+    {
+      hash = System.Security.Cryptography.SHA256.HashData(new ReadOnlySpan<byte>((void*)source.Data, length));
+    }
+    return Convert.ToHexStringLower(hash, 0, 8);
   }
 
   private static bool Differs(SlotReadDto before, SlotReadDto now, bool pixels) =>
