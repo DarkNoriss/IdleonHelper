@@ -53,6 +53,11 @@ export type AppRPC = {
       };
       queueEnqueue: { params: EnqueueParams; response: { itemId: string } };
       queueRemove: { params: { itemId: string }; response: void };
+      /** New args for a Queue item (Auto's settings, ADR 0012); false when it is gone. */
+      queueUpdateArgs: {
+        params: { itemId: string; args: unknown[] };
+        response: boolean;
+      };
       queueClear: { params: void; response: void };
       constructionSolve: {
         params: {

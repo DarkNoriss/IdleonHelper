@@ -75,6 +75,7 @@ import { SUSHI_DRAG_OPTIONS } from "./sushi-station-constants";
 
 export type { SushiMode, SushiSettings, SushiUpgradeBuy };
 export const SUSHI_MODES: readonly SushiMode[] = [
+  "auto",
   "merge",
   "wind",
   "park",
@@ -104,6 +105,8 @@ export type CarriedStep = {
   /** The Wind chain of a Merge; none for a Move or a Swap. */
   readonly lifts?: readonly Lift[];
   readonly prediction: Board;
+  /** What a Merge adds to the running Combo (the planner's step). */
+  readonly comboScore?: number;
 };
 
 /**
@@ -140,7 +143,8 @@ export type ModeRun = {
   game: Game;
   save: RunSave;
   token: CancellationToken;
-  mode: SushiMode;
+  /** A manual mode; Auto's Cycle is `runAutoCycle`. */
+  mode: Exclude<SushiMode, "auto">;
   log: ModeLog;
   now?: () => number;
   /** Where Frames with Unreadable Slots are kept. */
@@ -177,7 +181,7 @@ const describeDiff = (diff: readonly BoardDifference[]): string =>
     )
     .join(" ")} (read/predicted)`;
 
-const plural = (n: number, word: string): string =>
+export const plural = (n: number, word: string): string =>
   `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** Merge mode's objective: as many Merges as the plan can make; Wind lifts count for nothing. */
@@ -187,12 +191,20 @@ const mergeObjective: Objective = {
 };
 
 type Outcome =
-  | { kind: "done"; read: BoardRead; merges: number; moves: number }
+  | {
+      kind: "done";
+      read: BoardRead;
+      merges: number;
+      moves: number;
+      /** The steps the game took (a mismatching one counts unless dropped). */
+      done: CarriedStep[];
+    }
   | {
       kind: "mismatch";
       read: BoardRead;
       merges: number;
       moves: number;
+      done: CarriedStep[];
       line: string;
       dropped: boolean;
     };
@@ -214,6 +226,7 @@ export const carryOut = async (
   let read = start;
   let merges = 0;
   let moves = 0;
+  const done: CarriedStep[] = [];
   for (const [i, step] of steps.entries()) {
     const before = read;
     await game.drag(points[step.from]!, points[step.to]!, SUSHI_DRAG_OPTIONS);
@@ -252,6 +265,9 @@ export const carryOut = async (
     }
     if (diff.length > 0) {
       const dropped = boardDiff(read.board, before.board).length === 0;
+      if (!dropped) {
+        done.push(step);
+      }
       if (dropped) {
         // The drag did nothing: not a Merge, nothing to count.
         if (step.kind === "merge") {
@@ -266,20 +282,22 @@ export const carryOut = async (
         read,
         merges,
         moves,
+        done,
         dropped,
         line: dropped
           ? `re-plan — ${what}: nothing on the Board changed, the drag was not taken`
           : `re-plan — ${what}: the read differs from the Prediction at ${describeDiff(diff)}`,
       };
     }
+    done.push(step);
   }
-  return { kind: "done", read, merges, moves };
+  return { kind: "done", read, merges, moves, done };
 };
 
 /** Plate and Fire effects at their base, for a park with no Save. */
 const BASE_EFFECTS = { slotEffectBase: 1, fireEffectBase: 1 } as const;
 
-const modelOf = (snapshot: SaveSnapshot | null): StationModel | null => {
+export const modelOf = (snapshot: SaveSnapshot | null): StationModel | null => {
   if (snapshot === null) {
     return null;
   }
@@ -293,7 +311,14 @@ const columnsText = (columns: readonly number[]): string =>
     : `column${columns.length === 1 ? "" : "s"} ${columns.map((c) => c + 1).join(", ")}`;
 
 /** Movement Mittens owned (`Sushi[2][42]`); null without a Save. */
-const MOVEMENT_MITTENS = 42;
+export const MOVEMENT_MITTENS = 42;
+
+/** What Auto knows better than the Save at a park: its Cook tier, fuel and levels. */
+export type ParkInputs = {
+  readonly cookTier: number;
+  readonly fuel: number;
+  readonly mittens: boolean;
+};
 
 /**
  * A park's Slot layout and Fires (#218, ADR 0010): the Fires read from the
@@ -303,7 +328,7 @@ const MOVEMENT_MITTENS = 42;
  * Fires, make the Slot moves, set the Fires. Returns the Board read after
  * and the Fires as last seen, or null when the Run should stop.
  */
-const parkLayout = async (
+export const parkLayout = async (
   game: Game,
   reader: BoardReader,
   start: BoardRead,
@@ -311,12 +336,14 @@ const parkLayout = async (
   model: StationModel | null,
   settings: SushiSettings,
   log: ModeLog,
-  onExit: OnExit
+  onExit: OnExit,
+  inputs?: ParkInputs
 ): Promise<{ read: BoardRead; fires: number[] } | null> => {
   const shown = await readFires(game);
   const onScreen: Board = { ...start.board, fires: shown };
   const mittens =
-    save === null ? null : (save.upgrades[MOVEMENT_MITTENS] ?? 0) >= 1;
+    inputs?.mittens ??
+    (save === null ? null : (save.upgrades[MOVEMENT_MITTENS] ?? 0) >= 1);
   let target: readonly number[] = shown;
   let hotColumns = hotColumnsOf(onScreen, shown);
   if (settings.letAutoSetFires === false) {
@@ -332,9 +359,9 @@ const parkLayout = async (
       "Fires left as they are — Barium Firelighter is not owned (Save), so no Fire can be green"
     );
   } else {
-    const cookTier = Math.max(1, save.stats[4] ?? 1);
+    const cookTier = inputs?.cookTier ?? Math.max(1, save.stats[4] ?? 1);
     const state = {
-      fuel: save.stats[0] ?? 0,
+      fuel: inputs?.fuel ?? save.stats[0] ?? 0,
       cost: fuelCost(cookTier),
       gen: fuelGen(model, onScreen),
       cap: model.fuelCap,
@@ -380,10 +407,47 @@ const parkLayout = async (
   return { read, fires };
 };
 
-const contextOf = (save: SushiSave | null, board: Board): SushiContext =>
+export const contextOf = (
+  save: SushiSave | null,
+  board: Board
+): SushiContext =>
   save === null
     ? defaultContext(highestOn(board), { wind: false, comboMeter: false })
     : contextFromSave(save, board);
+
+/**
+ * The first Board read of a Run: most labels missing means Tier Vision is
+ * off, so it is clicked on and the Board read again. Null when the labels
+ * still do not show (logged).
+ */
+export const firstRead = async (
+  game: Game,
+  reader: BoardReader,
+  log: ModeLog
+): Promise<BoardRead | null> => {
+  const read = await reader.read();
+  if (!read.tierVisionOff) {
+    return read;
+  }
+  if (
+    !(await turnTierVisionOn(
+      game,
+      log,
+      "most sushi on the Board showed no Tier label"
+    ))
+  ) {
+    return null;
+  }
+  const again = await reader.read();
+  if (again.tierVisionOff) {
+    log(
+      "error",
+      "stop — most sushi still show no readable Tier label with Tier Vision on"
+    );
+    return null;
+  }
+  return again;
+};
 
 /**
  * Runs one manual mode: `merge` (plain Merging, Wind lifts not planned for),
@@ -437,26 +501,11 @@ export const runSushiMode = async (run: ModeRun): Promise<void> => {
     ...(run.frameDir === undefined ? {} : { frameDir: run.frameDir }),
   });
 
-  let read = await reader.read();
-  if (read.tierVisionOff) {
-    if (
-      !(await turnTierVisionOn(
-        game,
-        log,
-        "most sushi on the Board showed no Tier label"
-      ))
-    ) {
-      return;
-    }
-    read = await reader.read();
-    if (read.tierVisionOff) {
-      log(
-        "error",
-        "stop — most sushi still show no readable Tier label with Tier Vision on"
-      );
-      return;
-    }
+  const first = await firstRead(game, reader, log);
+  if (first === null) {
+    return;
   }
+  let read = first;
 
   const model = modelOf(snapshot);
   let fires: number[] | null = null;
