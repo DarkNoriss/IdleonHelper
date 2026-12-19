@@ -12,7 +12,6 @@
  * @see docs/game-data/sushi-station.md
  */
 import {
-  fireplaceEffectBase,
   knowledgeExpPerCreation,
   LITHIUM_FIRELIGHTER,
   SEARED_KNOWLEDGE,
@@ -29,6 +28,7 @@ import {
   bottleneck,
   emptySlots,
   FIRE,
+  fireEffectBaseOf,
   fuelCost,
   fuelGen,
   greenColumns,
@@ -200,7 +200,7 @@ export const knowledgeRateFromSave = (
     totals: readonly number[],
     worth: (tier: number) => number
   ): number => {
-    const fireBase = fireplaceEffectBase([...totals], station.sparks);
+    const fireBase = fireEffectBaseOf([...totals], station.sparks);
     const s =
       owned(levels, SEARED_KNOWLEDGE) && owned(levels, LITHIUM_FIRELIGHTER)
         ? share

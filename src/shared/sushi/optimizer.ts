@@ -65,6 +65,16 @@ const FIRELIGHTER: Readonly<Record<number, number>> = {
   [FIRE.potassium]: 25,
 };
 
+/**
+ * What scales every Fire's effect: Knowledge category 9 and the sparks. The
+ * formulas module keeps the game's own name (`fireplaceEffectBase`); the
+ * Sushi code speaks of Fires.
+ */
+export const fireEffectBaseOf = (
+  knowledgeTotals: readonly number[],
+  sparks: number
+): number => fireplaceEffectBase(knowledgeTotals, sparks);
+
 /** Superior Sushi Skillz: the max Cook tier. */
 const SUPERIOR_SUSHI_SKILLZ = 6;
 
@@ -102,7 +112,7 @@ export const stationModelFromSave = (
       station.hasBundleV
     ),
     slotEffectBase: slotEffectBase(knowledge),
-    fireEffectBase: fireplaceEffectBase(knowledge, station.sparks),
+    fireEffectBase: fireEffectBaseOf(knowledge, station.sparks),
     firesOwned: [
       FIRE.charcoal,
       ...[FIRE.barium, FIRE.copper, FIRE.lithium, FIRE.potassium].filter(

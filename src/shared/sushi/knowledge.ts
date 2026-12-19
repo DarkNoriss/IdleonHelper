@@ -8,7 +8,6 @@
 import {
   computeOrangeFireSum,
   computeUniqueSushi,
-  fireplaceEffectBase,
   fuelCapacity,
   fuelGenPerHr,
   KNOWLEDGE_TIERS,
@@ -21,7 +20,7 @@ import {
 } from "@/parsers/sushi-station-formulas";
 import type { SushiStationData } from "@/types/sushi-station";
 import { COLUMNS } from "./board";
-import { FIRE, type ObjectiveTerm } from "./optimizer";
+import { FIRE, fireEffectBaseOf, type ObjectiveTerm } from "./optimizer";
 import type { Creation } from "./rules";
 
 /** Hours a permanent bonus is counted for against Progress (ADR 0013). */
@@ -93,7 +92,7 @@ const stationTerms = (
 ): readonly number[] => {
   const levels = station.upgradeLevels;
   const totals = knowledgeBonusTotals(sushi);
-  const fireBase = fireplaceEffectBase(totals, station.sparks);
+  const fireBase = fireEffectBaseOf(totals, station.sparks);
   return [
     totalBucksPerHr(
       sushi,
@@ -137,7 +136,7 @@ export const knowledgeModelFromSave = (
 ): KnowledgeModel => {
   const base = structuredClone(station.rawSushiData) as Sushi;
   const totals = knowledgeBonusTotals(base);
-  const fireEffectBase = fireplaceEffectBase(totals, station.sparks);
+  const fireEffectBase = fireEffectBaseOf(totals, station.sparks);
   const worths = Array.from({ length: KNOWLEDGE_TIERS }, (_, t) => {
     if (t === UNREAD_TIER) {
       return 0;
