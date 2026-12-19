@@ -1,3 +1,9 @@
+import {
+  type Board,
+  defaultContext,
+  type Position,
+} from "@/shared/sushi/board";
+import { drag } from "@/shared/sushi/rules";
 import type { Classification, Point } from "../../../game/game";
 import { parseTierNumber, SUSHI_GRID } from "./sushi-station-constants";
 
@@ -263,45 +269,6 @@ export const countEmpty = (
   return empty;
 };
 
-// True when the merge plan's cascade stopped at an empty cell on the
-// board (an empty hole on the cascade walk path), as opposed to a
-// natural break (tier-equality, above-buffCap, or end-of-board /
-// non-available).
-//
-// Used by the train as a lookahead: after each climb merge, run
-// planNextMerge against the post-merge board and check whether the
-// chosen tier's cascade would be capped by a hole. If yes the gap
-// matters and sortPhase should consolidate; if no (the planner picked
-// a tier whose leftmost-pair walks AROUND the gap, e.g. the
-// "T20 ___ T20 T20" row-break-spanning cluster), the gap is benign
-// and sorting wastes drags.
-//
-// Why structural heuristics weren't enough: a hole at cell C between
-// two occupied T pieces looks identical regardless of which tier the
-// planner picks next. If the planner's descending walk picks T (the
-// gap-spanning cluster), leftmost-pair skips C; if it picks a higher
-// tier T', T' climbs from r0 and its cascade walks rightward straight
-// into C. Only inspecting the actual chosen plan distinguishes them.
-export const cascadeBlockedByEmpty = (
-  plan: MergePlan,
-  board: CellTier[],
-  availableCells: ReadonlySet<number>
-): boolean => {
-  const endCell = plan.toCell + 1 + plan.cascade.length;
-  if (endCell >= TOTAL_CELLS) {
-    return false;
-  }
-  if (!availableCells.has(endCell)) {
-    return false;
-  }
-  for (const piece of board) {
-    if (piece.cell === endCell) {
-      return false;
-    }
-  }
-  return true;
-};
-
 // True when every priority slot holds the tier dictated by descending
 // piece order. Source of truth for "is the board sorted?" - do not infer
 // from planSortDrags returning 0 moves, because the planner can emit 0
@@ -325,77 +292,58 @@ export const isBoardSorted = (
   return true;
 };
 
-// Duplicated from sushi-station-planner.ts (private there). Pulling into
-// a shared module would either touch planner.ts (still owned by the
-// merge-debug tool) or create a circular import.
-export const simulateCascade = (
+const toRulesBoard = (cellToTier: ReadonlyMap<number, number>): Board => ({
+  fires: Array.from({ length: SUSHI_GRID.COLUMNS }, () => 0),
+  positions: Array.from({ length: TOTAL_CELLS }, () => null).map(
+    (_, cell): Position => ({
+      kind: "slot",
+      plate: 0,
+      sushi: cellToTier.get(cell) ?? null,
+    })
+  ),
+});
+
+// The Wind chain of one Merge, from the shared Sushi rules module. Cells
+// missing from `cellToTier` count as empty (an empty Slot and a locked
+// position both stop the chain).
+export const predictCascade = (
   cellToTier: ReadonlyMap<number, number>,
-  rightCell: number,
-  resultTier: number,
-  buffCap: number,
-  emptyCell?: number
+  fromCell: number,
+  toCell: number,
+  highestTier: number
 ): CascadeStep[] => {
-  // HOTEW only fires when the merge's pre-merge tier is in the buff range
-  // (mergeTier <= buffCap, equivalently resultTier - 1 <= buffCap). Above-
-  // buffCap merges are flat 2:1 swaps with no cascade regardless of what
-  // sits to the right of the merge target.
-  if (resultTier - 1 > buffCap) {
+  const outcome = drag(
+    toRulesBoard(cellToTier),
+    defaultContext(highestTier),
+    fromCell,
+    toCell
+  );
+  if (outcome.kind !== "merge") {
     return [];
   }
-  const cascade: CascadeStep[] = [];
-  let prevPreTier = resultTier;
-  let cursor = rightCell;
-  while (cursor < TOTAL_CELLS) {
-    if (cursor === emptyCell) {
-      break;
-    }
-    const currentTier = cellToTier.get(cursor);
-    if (currentTier === undefined) {
-      break;
-    }
-    if (currentTier > buffCap) {
-      break;
-    }
-    if (currentTier >= prevPreTier) {
-      break;
-    }
-    cascade.push({
-      cell: cursor,
-      tierBefore: currentTier,
-      tierAfter: currentTier + 1,
-    });
-    prevPreTier = currentTier;
-    cursor++;
-  }
-  return cascade;
+  return outcome.lifts.map((lift) => ({
+    cell: lift.position,
+    tierBefore: lift.from,
+    tierAfter: lift.to,
+  }));
 };
 
-// Predict the post-merge board for a leftmost-pair merge. Returns the
-// cascade list plus the projected board. Used by the heat-of-the-east-wind
-// script to log expected state and verify against the post-drag rescan.
-//
-// buffCap caps the cascade walk only; merging above buffCap is allowed
-// and just yields cascade=[] (flat 2:1 swap).
+// Predict the post-merge board for a merge, from the shared Sushi rules
+// module. Used by the heat-of-the-east-wind script to log expected state and
+// verify against the post-drag rescan.
 export const simulateMerge = (
   board: CellTier[],
   fromCell: number,
   toCell: number,
   mergeTier: number,
-  buffCap: number
+  highestTier: number
 ): { cascade: CascadeStep[]; postBoard: CellTier[] } => {
   const cellToTier = buildCellToTier(board);
-  const resultTier = mergeTier + 1;
-  const cascade = simulateCascade(
-    cellToTier,
-    toCell + 1,
-    resultTier,
-    buffCap,
-    fromCell
-  );
+  const cascade = predictCascade(cellToTier, fromCell, toCell, highestTier);
 
   const projected = new Map(cellToTier);
   projected.delete(fromCell);
-  projected.set(toCell, resultTier);
+  projected.set(toCell, mergeTier + 1);
   for (const step of cascade) {
     projected.set(step.cell, step.tierAfter);
   }
