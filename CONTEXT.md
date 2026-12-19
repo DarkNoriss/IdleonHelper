@@ -135,5 +135,9 @@ _Avoid_: Campfire, column bonus
 **Parked layout**:
 Where the sushi sit between **Bursts**, chosen so **Plates** and **Fires** earn the most.
 
+**Bottleneck**:
+What the next **Cook** waits on: fuel (an empty **Slot**, but less fuel than the **Cook tier** costs) or **Slots** (enough fuel, but no empty **Slot**). Bucks are not a **Bottleneck** of the **Board**; they only hold back the next upgrade.
+_Avoid_: Limit, constraint
+
 **Advisor**:
 The page that tells the player what limits their Sushi Station now and what to do next, without clicking anything.
