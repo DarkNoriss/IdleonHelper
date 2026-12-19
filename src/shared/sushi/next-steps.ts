@@ -76,6 +76,7 @@ import {
   planSlotLayout,
   type SlotLayoutPlan,
 } from "./slot-layout";
+import { upgradeTerms } from "./upgrade-terms";
 import {
   decideUpgrade,
   MUST_HAVE_IDS,
@@ -272,7 +273,7 @@ export const nextUpgrade = (
 ): NextUpgrade | null => {
   const shop = shopFromSave(station, options.levels);
   const reserveHours = options.reserveHours ?? 0;
-  const extraTerms = [knowledgeRateFromSave(station, options.cycles).term];
+  const extraTerms = upgradeTerms(station, options.cycles);
   return upgradeAfter(
     shop,
     decideUpgrade(shop, { reserveHours, extraTerms }),
@@ -445,7 +446,10 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   const shop = shopFromSave(station, levels);
   const buy = buyStep(
     shop,
-    { reserveHours, extraTerms: [knowledgeRate.term] },
+    {
+      reserveHours,
+      extraTerms: upgradeTerms(station, input.cycles, knowledgeRate),
+    },
     buying
   );
   const steps: NextStep[] = [buy.step];

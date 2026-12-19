@@ -115,34 +115,48 @@ export const creationsFromCooks = (
 };
 
 /**
+ * Whether Slots are the Bottleneck: the last Cycle summary's Bottleneck when
+ * one has it, else the Save's (fuel covers the Cook, no Slot empty).
+ */
+export const slotsAreTheBottleneck = (
+  station: SushiStationData,
+  history: CycleHistory | undefined
+): boolean => {
+  const last = history?.summaries.reduce<CycleSummary | null>(
+    (a, s) => (s.bottleneck !== null && (a === null || s.end > a.end) ? s : a),
+    null
+  );
+  if (last != null) {
+    return last.bottleneck === "slots";
+  }
+  const model = stationModelFromSave(station);
+  const board = saveBoard(station);
+  return (
+    bottleneck({
+      fuel: station.fuelCurrent,
+      cost: fuelCost(pickCookTier(model)),
+      gen: fuelGen(model, board),
+      cap: model.fuelCap,
+      emptySlots: emptySlots(board),
+    }).kind === "slots"
+  );
+};
+
+/**
  * The share of Creations in Lithium (pink) columns once Lithium Firelighter
  * and Seared Knowledge are owned: the off-green lit columns' share of the
- * Slots while Slots are the Bottleneck (the last Cycle's, else the Save's),
- * 0 otherwise (those columns are orange, ADR 0013).
+ * Slots while Slots are the Bottleneck, 0 otherwise (those columns are
+ * orange, ADR 0013).
  */
 const lithiumShareOf = (
   station: SushiStationData,
   history: CycleHistory | undefined
 ): number => {
-  const model = stationModelFromSave(station);
-  const board = saveBoard(station);
-  const last = history?.summaries.reduce<CycleSummary | null>(
-    (a, s) => (s.bottleneck !== null && (a === null || s.end > a.end) ? s : a),
-    null
-  );
-  const slotsBottleneck =
-    last != null
-      ? last.bottleneck === "slots"
-      : bottleneck({
-          fuel: station.fuelCurrent,
-          cost: fuelCost(pickCookTier(model)),
-          gen: fuelGen(model, board),
-          cap: model.fuelCap,
-          emptySlots: emptySlots(board),
-        }).kind === "slots";
-  if (!slotsBottleneck) {
+  if (!slotsAreTheBottleneck(station, history)) {
     return 0;
   }
+  const model = stationModelFromSave(station);
+  const board = saveBoard(station);
   const green = new Set(greenColumns(board, model).columns);
   let slots = 0;
   let pink = 0;
@@ -163,7 +177,7 @@ const lithiumShareOf = (
 };
 
 /** The Board as the Save holds it. */
-const saveBoard = (station: SushiStationData): Board => {
+export const saveBoard = (station: SushiStationData): Board => {
   const sushi = (
     Array.isArray(station.rawSushiData) ? station.rawSushiData : []
   ) as readonly (readonly unknown[] | undefined)[];
@@ -228,6 +242,9 @@ export const knowledgeRateFromSave = (
     source: fromSummaries === null ? "cooks" : "cycle summaries",
     knowledge,
     rate,
-    term: (before, after) => horizonHours * (rate(after) - rate(before)),
+    term: {
+      label: "Knowledge",
+      gain: (before, after) => horizonHours * (rate(after) - rate(before)),
+    },
   };
 };

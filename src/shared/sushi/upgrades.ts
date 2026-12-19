@@ -1,12 +1,15 @@
 /**
  * The Sushi Station upgrade optimizer (#217, #239): which shop row to buy
  * next. Greedy on `(Δln bucksPerHr + Δln ProgressPerHr + Bonus horizon x
- * Δ Knowledge rate) / cost` (ADR 0013), the Must-have upgrades first, gated as the game gates the shop, never spending
- * below a reserve of hours of bucks income. Pure; Auto, the `upgrade` mode and
+ * Δ Knowledge rate + the Slot, Plate, Shaker and cheaper-upgrade terms) /
+ * cost` (ADR 0013, #256), the Must-have upgrades first, gated as the game
+ * gates the shop, never spending below a reserve of hours of bucks income. Pure; Auto, the `upgrade` mode and
  * the Advisor share it.
  *
- * The Knowledge part comes in as `extraTerms` (gains in the same ln units):
- * callers pass `knowledgeRateFromSave(...).term` (#253, knowledge-rate.ts).
+ * The other parts come in as `extraTerms` (gains in the same ln units, each
+ * with a label for the reason text): callers pass `upgradeTerms(...)`
+ * (upgrade-terms.ts): the Knowledge rate (#253), Slots, Plates, Shakers and
+ * cheaper upgrades (#256).
  *
  * @see docs/game-data/sushi-station.md
  */
@@ -94,11 +97,22 @@ export const researchGateFromBanner = (firstLocked: number): ResearchGate => ({
       : upgLvReq(firstLocked) - 1,
 });
 
-/** A gain in ln units from the levels before a purchase to the levels after (the Knowledge rate's term, #253). */
-export type UpgradeTerm = (
-  before: readonly number[],
-  after: readonly number[]
-) => number;
+/**
+ * A gain in ln units from the levels before a purchase to the levels after,
+ * named for the reason text (the Knowledge rate's term, #253; the Slot,
+ * Plate, Shaker and cheaper-upgrade terms, #256).
+ */
+export type UpgradeTerm = {
+  /** What the gain is, in the reason text: "Knowledge", "Slots", ... */
+  readonly label: string;
+  readonly gain: (
+    before: readonly number[],
+    after: readonly number[]
+  ) => number;
+};
+
+/** One part of a pick's gain, in ln units. */
+export type GainPart = { readonly label: string; readonly gain: number };
 
 /** What the optimizer needs: the Save's station with upgrade levels by id. */
 export type Shop = {
@@ -174,6 +188,8 @@ export type UpgradePick = {
   readonly cost: number;
   /** The row's own gain in ln units (bucks/hr + Progress/hr + extra terms). */
   readonly gain: number;
+  /** The non-zero parts `gain` is the sum of: "bucks/hr", "Progress/hr" and each extra term's label. */
+  readonly parts: readonly GainPart[];
   /** `gain / cost`. */
   readonly score: number;
   readonly mustHave: boolean;
@@ -243,12 +259,24 @@ export const candidateFor = (
   const before = levels.slice();
   const id = idAt(position);
   before[id] = levelOf(before, id) - 1;
-  let gain =
-    lnRatio(metrics.bucksPerHour(levels), metrics.bucksPerHour(before)) +
-    lnRatio(metrics.progressPerHour(levels), metrics.progressPerHour(before));
-  for (const term of extraTerms) {
-    gain += term(before, levels);
-  }
+  const parts: GainPart[] = [
+    {
+      label: "bucks/hr",
+      gain: lnRatio(metrics.bucksPerHour(levels), metrics.bucksPerHour(before)),
+    },
+    {
+      label: "Progress/hr",
+      gain: lnRatio(
+        metrics.progressPerHour(levels),
+        metrics.progressPerHour(before)
+      ),
+    },
+    ...extraTerms.map((term) => ({
+      label: term.label,
+      gain: term.gain(before, levels),
+    })),
+  ].filter((p) => p.gain !== 0);
+  const gain = parts.reduce((sum, p) => sum + p.gain, 0);
   const cost = buys.reduce((sum, b) => sum + b.cost, 0);
   return {
     position,
@@ -258,6 +286,7 @@ export const candidateFor = (
     buys,
     cost,
     gain,
+    parts,
     score: cost > 0 ? gain / cost : 0,
     mustHave: MUST_HAVE_IDS.includes(id),
   };
@@ -327,6 +356,20 @@ const chainText = (pick: UpgradePick): string =>
         .join(", ")} first)`
     : "";
 
+const percent = (gain: number): string => `${(gain * 100).toFixed(3)}%`;
+
+/** What a pick's gain is made of, largest part first: "Progress/hr 0.120%, Slots 0.010%". */
+const partsText = (pick: UpgradePick): string =>
+  [...pick.parts]
+    .sort((a, b) => b.gain - a.gain)
+    .map((p) => `${p.label} ${percent(p.gain)}`)
+    .join(", ");
+
+const orList = (items: readonly string[]): string =>
+  items.length <= 1
+    ? (items[0] ?? "")
+    : `${items.slice(0, -1).join(", ")} or ${items.at(-1)}`;
+
 const best = (list: readonly UpgradePick[]): UpgradePick | null =>
   list.reduce<UpgradePick | null>(
     (a, c) => (a === null || c.score > a.score ? c : a),
@@ -367,17 +410,13 @@ export const decideUpgrade = (
     };
   }
 
-  const gains =
-    (options.extraTerms?.length ?? 0) > 0
-      ? "bucks/hr + Progress/hr + Knowledge"
-      : "bucks/hr + Progress/hr";
   const worth = candidates.filter((c) => c.score > 0);
   const pick = best(worth.filter((c) => c.cost <= spendable));
   if (pick !== null) {
     return {
       kind: "buy",
       pick,
-      reason: `${pick.name} Lv ${pick.level}${chainText(pick)}: best gain per cost, ${(pick.gain * 100).toFixed(3)}% ${gains} for ${amount(pick.cost)} bucks${reserveText}`,
+      reason: `${pick.name} Lv ${pick.level}${chainText(pick)}: best gain per cost, ${percent(pick.gain)} (${partsText(pick)}) for ${amount(pick.cost)} bucks${reserveText}`,
     };
   }
   const next = best(worth);
@@ -386,7 +425,7 @@ export const decideUpgrade = (
     next,
     reason:
       next === null
-        ? `nothing in the shop adds ${(options.extraTerms?.length ?? 0) > 0 ? "bucks, Progress or Knowledge" : "bucks or Progress"}`
+        ? `nothing in the shop adds ${orList(["bucks", "Progress", ...(options.extraTerms ?? []).map((t) => t.label)])}`
         : `nothing fits: the best pick, ${next.name} Lv ${next.level}, costs ${amount(next.cost)}, ${amount(Math.max(0, spendable))} spendable${reserveText}`,
   };
 };

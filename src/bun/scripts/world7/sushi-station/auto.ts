@@ -85,6 +85,7 @@ import {
   shakersOwned,
 } from "@/shared/sushi/shakers";
 import { planPark } from "@/shared/sushi/sort";
+import { upgradeTerms } from "@/shared/sushi/upgrade-terms";
 import { shopMetrics } from "@/shared/sushi/upgrades";
 import { plural } from "@/shared/sushi/words";
 import type { SushiSettings } from "@/types/scripts";
@@ -544,7 +545,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         overlay,
         reserveHours: settings.reserveHours ?? 0,
         doubler: run.doubler ?? null,
-        extraTerms: [knowledgeRate.term],
+        extraTerms: upgradeTerms(theStation, cycles, knowledgeRate),
       });
       purchases += result.purchases;
       spent += result.spent;
