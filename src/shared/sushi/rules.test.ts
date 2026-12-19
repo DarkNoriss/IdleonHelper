@@ -297,6 +297,14 @@ describe("the Combo multi", () => {
   });
 });
 
+/** A Board from a Save `Sushi[0]` excerpt of the 40 owned Slots. */
+const fromSave = (owned: number[]) =>
+  boardFromSave({
+    tiers: [...owned, ...Array.from({ length: POSITIONS - 40 }, () => -1)],
+    plates: Array.from({ length: POSITIONS }, (_, i) => (i < 40 ? 0 : -1)),
+    fires: Array.from({ length: 15 }, () => 1),
+  });
+
 describe("Salt", () => {
   // The #222 Save excerpts (research/sushi-shakers-222, sushi-saves.json):
   // `Sushi[0]` before and after one Salt; 40 owned Slots; Tiers 1-63
@@ -311,13 +319,6 @@ describe("Salt", () => {
     33, 46, 61, 46, 37, 45, 60, 25, 12, -1, 45, 40, 39, 38, 16, 12, 14, 9, 10,
     20,
   ];
-  const fromSave = (owned: number[]) =>
-    boardFromSave({
-      tiers: [...owned, ...Array.from({ length: POSITIONS - 40 }, () => -1)],
-      plates: Array.from({ length: POSITIONS }, (_, i) => (i < 40 ? 0 : -1)),
-      fires: Array.from({ length: 15 }, () => 1),
-    });
-
   it("predicts the certain lifts on the Board and scores them as one Combo (#222 live Salt)", () => {
     const prediction = salt(fromSave(BEFORE), 63);
 
