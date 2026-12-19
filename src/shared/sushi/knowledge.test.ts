@@ -6,7 +6,9 @@ import { defaultContext, parseBoard } from "./board";
 import {
   creationExp,
   knowledgeModelFromSave,
+  knowledgeBank,
   knowledgeTerm,
+  levelsTaken,
   pendingKnowledge,
 } from "./knowledge";
 import { FIRE, objectiveFor, type StationModel } from "./optimizer";
@@ -165,13 +167,15 @@ describe("pending Knowledge levels (#251)", () => {
   };
 
   it("finds none on the Sample Save", () => {
-    expect(pendingKnowledge(parseSushiStation(sampleSave)!)).toEqual([]);
+    expect(
+      pendingKnowledge(knowledgeBank(parseSushiStation(sampleSave)!))
+    ).toEqual([]);
   });
 
   it("counts the levels the banked EXP covers, one level's price at a time", () => {
     // Lv 0 costs 3 EXP, Lv 1 costs 5, Lv 2 costs 7.83.
     const station = withKnowledge({ 61: 8, 62: 7.9, 63: 2.9 }, { 62: 2 });
-    expect(pendingKnowledge(station)).toEqual([
+    expect(pendingKnowledge(knowledgeBank(station))).toEqual([
       { tier: 61, levels: 2 },
       { tier: 62, levels: 1 },
     ]);
@@ -180,7 +184,21 @@ describe("pending Knowledge levels (#251)", () => {
   it("adds the EXP of Auto's own Creations since the Save", () => {
     const station = withKnowledge({ 63: 2.9 });
     const extra = Array.from({ length: 64 }, (_, t) => (t === 62 ? 0.1 : 0));
-    expect(pendingKnowledge(station, extra)).toEqual([{ tier: 63, levels: 1 }]);
+    expect(pendingKnowledge(knowledgeBank(station), extra)).toEqual([
+      { tier: 63, levels: 1 },
+    ]);
+  });
+
+  it("after the tab took them: the levels gained, the EXP left over", () => {
+    const bank = knowledgeBank(withKnowledge({ 61: 9, 62: 1 }, { 62: 2 }));
+    const extra = Array.from({ length: 64 }, (_, t) => (t === 61 ? 2 : 0));
+    const after = levelsTaken(bank, extra);
+    expect(after.levels[60]).toBe(2);
+    expect(after.exp[60]).toBeCloseTo(1, 9);
+    // Tier 62 has 3 EXP of the 7.83 its Lv 2 costs: none taken, the EXP kept.
+    expect(after.levels[61]).toBe(2);
+    expect(after.exp[61]).toBeCloseTo(3, 9);
+    expect(pendingKnowledge(after)).toEqual([]);
   });
 });
 

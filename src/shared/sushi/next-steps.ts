@@ -24,6 +24,7 @@ import {
 } from "./board";
 import {
   type KnowledgeLevels,
+  knowledgeBank,
   knowledgeModelFromSave,
   knowledgeTerm,
   pendingKnowledge,
@@ -733,7 +734,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
 
   // The Knowledge tab (#251): banked EXP becomes levels while it is open.
   const knowledge = knowledgeStep(
-    pendingKnowledge(station, input.knowledgeExp)
+    pendingKnowledge(knowledgeBank(station), input.knowledgeExp)
   );
   if (knowledge !== null) {
     steps.push(knowledge);
