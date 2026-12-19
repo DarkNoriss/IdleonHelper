@@ -72,15 +72,20 @@ bun run format:check  # bun fmt --check
 ## Build
 
 ```bash
-# 1. The .NET backend into resources/backend (the bundle copies it in)
-bun run build:backend
-
-# 2. The gate build: typecheck, vite build, then an unpacked dev bundle in build/
+# The gate build: typecheck, vite build, then an unpacked dev bundle in build/
 bun run build
 
-# 3. The stable installer: typecheck, vite build, electrobun build --env=stable
+# The stable installer: typecheck, vite build, electrobun build --env=stable
 bun run package
+
+# Force a rebuild of the .NET backend into resources/backend
+bun run build:backend
 ```
+
+`dev`, `start`, `build` and `package` first run `scripts/ensure-backend.ts`,
+which publishes the .NET backend into `resources/backend` (the bundle copies it
+in) when it is missing or older than the sources under `backend/`. It needs the
+.NET SDK on PATH.
 
 `bun run package` writes `artifacts/win-x64-IdleonHelper-Setup.zip` (a
 Setup.exe plus its payload). That zip is the only artefact; the `.tar.zst`,
