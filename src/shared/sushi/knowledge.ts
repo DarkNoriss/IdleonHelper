@@ -1,0 +1,172 @@
+/**
+ * Knowledge in Auto's objective (ADR 0013, #245, #249): the Knowledge worth
+ * of each Tier from a Save, the EXP a Creation gives, and the objective term
+ * that turns a plan's Creations into Progress at the Bonus horizon.
+ *
+ * @see docs/game-data/sushi-station.md
+ */
+import {
+  computeOrangeFireSum,
+  computeUniqueSushi,
+  fireplaceEffectBase,
+  fuelCapacity,
+  fuelGenPerHr,
+  KNOWLEDGE_TIERS,
+  knowledgeBonusTotals,
+  knowledgeExpPerCreation,
+  knowledgeXpReq,
+  totalBucksPerHr,
+  upgradeQTY,
+} from "@/parsers/sushi-station-formulas";
+import type { SushiStationData } from "@/types/sushi-station";
+import { COLUMNS } from "./board";
+import { FIRE, type ObjectiveTerm } from "./optimizer";
+
+/** Hours a permanent bonus is counted for against Progress (ADR 0013). */
+export const BONUS_HORIZON_HOURS = 24;
+
+/**
+ * A fuel cap gain counts through the Cook-tier rule: 1.83x more cap buys one
+ * Cook tier more, which turns fuel into 1.09x more Progress (ADR 0013).
+ */
+export const FUEL_CAP_WEIGHT = Math.log(1.09) / Math.log(1.83);
+
+/** Quality Freshness: % chance of a Cook one Tier up. */
+const QUALITY_FRESHNESS = 7;
+
+/** Tier 58 (0-based 57): its "x faster Fuel generation" is never read by the game. */
+const UNREAD_TIER = 57;
+
+export type KnowledgeModel = {
+  /** Category totals (`KnowledgeBonusTOT`) of the Save. */
+  readonly totals: readonly number[];
+  readonly fireEffectBase: number;
+  /**
+   * Knowledge worth of 1-based `tier`: the next level's gain in
+   * `ln(bucks per hour) + ln(Progress per hour)` per EXP it needs.
+   */
+  readonly worth: (tier: number) => number;
+  /** EXP one Creation gives, in a Lithium (pink) column or not. */
+  readonly expPerCreation: (lithium: boolean) => number;
+};
+
+/**
+ * Progress multiplier of the Cook bonus: `pct` % chance of one Tier more
+ * doubles a Cook's Progress, past 100 % one more Tier is certain.
+ */
+const cookBonusFactor = (pct: number): number => {
+  const p = Math.max(0, pct) / 100;
+  const whole = Math.floor(p);
+  return 2 ** whole * (1 + (p - whole));
+};
+
+const lnRatio = (after: number, before: number): number =>
+  after > 0 && before > 0 ? Math.log(after / before) : 0;
+
+type Sushi = number[][];
+
+/** The parts of `ln(bucks/h) + ln(Progress/h)` Knowledge moves, for one Save state. */
+const stationTerms = (
+  sushi: Sushi,
+  station: SushiStationData
+): readonly number[] => {
+  const levels = station.upgradeLevels;
+  const totals = knowledgeBonusTotals(sushi);
+  const fireBase = fireplaceEffectBase(totals, station.sparks);
+  return [
+    totalBucksPerHr(
+      sushi,
+      levels,
+      computeUniqueSushi(sushi),
+      totals,
+      station.externalSources
+    ),
+    // Cheaper upgrades: the same bucks buy `1 + K6/100` more.
+    1 + (totals[6] ?? 0) / 100,
+    fuelGenPerHr(
+      levels,
+      sushi,
+      totals,
+      computeOrangeFireSum(sushi, fireBase),
+      station.hasBundleV
+    ),
+    cookBonusFactor(upgradeQTY(QUALITY_FRESHNESS, levels) + (totals[2] ?? 0)),
+    fuelCapacity(levels, totals, station.hasBundleV),
+  ];
+};
+
+const WEIGHTS = [1, 1, 1, 1, FUEL_CAP_WEIGHT];
+
+/**
+ * Knowledge worth of every Tier from the Save (ADR 0013): each level's gain
+ * runs through the station's own formulas, so bucks (0), Cook +1 (2), fuel cap
+ * (3), fuel gen (4, and 7 for Tiers 28, 37 and 46), cheaper upgrades (6),
+ * Plate (8) and Fire (9) effects count, and Knowledge EXP (1), free Shaker
+ * (5), Perfecto (10) and Tier 58 come out 0. A Tier not yet discovered is
+ * valued as discovered: the Creation that earns its EXP discovers it.
+ */
+export const knowledgeModelFromSave = (
+  station: SushiStationData
+): KnowledgeModel => {
+  const base = structuredClone(station.rawSushiData) as Sushi;
+  const totals = knowledgeBonusTotals(base);
+  const fireEffectBase = fireplaceEffectBase(totals, station.sparks);
+  const worths = Array.from({ length: KNOWLEDGE_TIERS }, (_, t) => {
+    if (t === UNREAD_TIER) {
+      return 0;
+    }
+    const before = structuredClone(base);
+    for (const i of [5, 7]) {
+      before[i] ??= [];
+    }
+    before[5]![t] = Math.max(0, Number(before[5]![t] ?? 0) || 0);
+    const level = Number(before[7]![t] ?? 0) || 0;
+    before[7]![t] = level;
+    const after = structuredClone(before);
+    after[7]![t] = level + 1;
+    const a = stationTerms(after, station);
+    const b = stationTerms(before, station);
+    const gain = WEIGHTS.reduce(
+      (sum, w, i) => sum + w * lnRatio(a[i]!, b[i]!),
+      0
+    );
+    return gain / knowledgeXpReq(level);
+  });
+  return {
+    totals,
+    fireEffectBase,
+    worth: (tier) => worths[tier - 1] ?? 0,
+    expPerCreation: (lithium) =>
+      knowledgeExpPerCreation(
+        station.upgradeLevels,
+        totals,
+        lithium,
+        fireEffectBase
+      ),
+  };
+};
+
+/**
+ * Knowledge in Auto's objective (ADR 0013): each Creation of the plan earns
+ * its EXP (doubled or more in a Lithium column) times its Tier's worth, turned
+ * into Progress at `Progress per hour x Bonus horizon`.
+ */
+export const knowledgeTerm = (
+  knowledge: Pick<KnowledgeModel, "worth" | "expPerCreation">,
+  progressPerHour: number,
+  horizonHours: number = BONUS_HORIZON_HOURS
+): ObjectiveTerm => {
+  const scale = progressPerHour * horizonHours;
+  const exp = [knowledge.expPerCreation(false), knowledge.expPerCreation(true)];
+  return (node) => {
+    let gain = 0;
+    for (const step of node.steps) {
+      const fires = step.prediction.fires;
+      for (const c of step.creations) {
+        const lithium = fires[c.position % COLUMNS] === FIRE.lithium;
+        gain += exp[lithium ? 1 : 0]! * knowledge.worth(c.tier);
+      }
+    }
+    return gain * scale;
+  };
+};
