@@ -1065,6 +1065,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       read,
       log,
       onScreen,
+      now,
       inputs: {
         owned: shakersOwned(levels),
         discovery: save.discovery,

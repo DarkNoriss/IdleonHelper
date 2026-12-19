@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { parseSushiStation } from "@/parsers/sushi-station";
 import { parseBoard } from "@/shared/sushi/board";
 import { createUpgradeOverlay } from "@/shared/sushi/overlay";
-import { LIFT_MS } from "@/shared/sushi/planner";
+import { CHAIN_BASE_MS, LIFT_MS } from "@/shared/sushi/planner";
 import { comboMulti } from "@/shared/sushi/rules";
 import { idAt, shopMetrics } from "@/shared/sushi/upgrades";
 import type { SushiSettings } from "@/types/scripts";
@@ -711,6 +711,8 @@ describe("Shakers", () => {
   // no Cook (no fuel), no Burst.
   const b0 = ["46 40 5"];
   const b1 = ["47 41 6"];
+  /** Salt's chain wait for its 3 sure lifts (#205). */
+  const SALT_CHAIN_WAIT = CHAIN_BASE_MS + 3 * LIFT_MS;
   const shakerSave = playing({
     rows: b0,
     cookTier: 4,
@@ -761,7 +763,7 @@ describe("Shakers", () => {
       .filter((m) => /^sushi-auto: (use |no )?(Salt|Pepper|Saffron)/.test(m));
     expect(shakerLines).toEqual([
       "sushi-auto: use Salt — Salt (3 left) on the full Board: 3 sushi at or below Tier 46 lift for sure, 3.0 lifts expected, one Combo of its own worth about 94",
-      "sushi-auto: Salt — count 3 -> 2; read 3 lifts: 3 of 3 sure, 0 of 0 by chance (3.0 expected); its Combo 94",
+      `sushi-auto: Salt — count 3 -> 2; read 3 lifts: 3 of 3 sure, 0 of 0 by chance (3.0 expected); its Combo 94; Salt wait ${SALT_CHAIN_WAIT} ms for 3 lifts, ended after 0 ms with 3 seen`,
       "sushi-auto: use Saffron — Saffron (2 left) on the parked Board: it pays hours of bucks at the parked Board's rate",
       "sushi-auto: Saffron — count 2 -> 1",
     ]);
@@ -775,6 +777,52 @@ describe("Shakers", () => {
         { shaker: "saffron", count: 1 },
       ],
     });
+  });
+
+  test("Salt's lifts that land after its first read are waited out before the next action (#205)", async () => {
+    // The first read answers on r0c0's lift; the wait read on the last
+    // sure lift, r0c2, sees the rest land.
+    const partly = ["47 40 5"];
+    const { replay, lines } = await run(
+      recording(
+        [
+          {
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              firesLook(),
+              panelLook([3, null, 2]),
+            ],
+            input: click(SHAKER_BUTTON.salt),
+          },
+          {
+            looks: [
+              panelConfirmLook([3, null, 2], 0, [2, null, 2]),
+              verifyLook(b0, [0, 1, 2], SALT_WAIT_MS, partly),
+              verifyLook(partly, [2], SALT_CHAIN_WAIT, b1),
+              panelLook([2, null, 2]),
+            ],
+            input: click(SHAKER_BUTTON.saffron),
+          },
+          {
+            looks: [
+              panelConfirmLook([2, null, 2], 2, [2, null, 1]),
+              gloveLook("off"),
+            ],
+          },
+        ],
+        [saveRead(dir, shakerSave)]
+      ),
+      noShop
+    );
+
+    expect(replay.input).toEqual([
+      click(SHAKER_BUTTON.salt),
+      click(SHAKER_BUTTON.saffron),
+    ]);
+    expect(lines.map((l) => l.msg)).toContain(
+      `sushi-auto: Salt — count 3 -> 2; read 3 lifts: 3 of 3 sure, 0 of 0 by chance (3.0 expected); its Combo 94; Salt wait ${SALT_CHAIN_WAIT} ms for 3 lifts, ended after 0 ms with 3 seen`
+    );
   });
 
   test("Saffron's bucks count for the shop (#244 live: 2e35 bucks sat unspent for 60 min): round(1 + Sasaphrax) hours at the bucks/hr, carried to the next Cycle on the same Save", async () => {
@@ -1504,7 +1552,14 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
           },
           // The park: the 7 and the 6 move left.
           {
-            looks: [verifyLook(b2, [1, 2, 3, 4], VERIFY + LIFT_MS, b3)],
+            looks: [
+              verifyLook(
+                b2,
+                [1, 2, 3, 4],
+                VERIFY + CHAIN_BASE_MS + LIFT_MS,
+                b3
+              ),
+            ],
             input: drag(3, 2),
           },
           { looks: [verifyLook(b3, [3, 2], VERIFY, b4)], input: drag(3, 1) },

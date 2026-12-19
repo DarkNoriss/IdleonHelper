@@ -35,6 +35,7 @@ import {
   type UpgradeOverlay,
 } from "@/shared/sushi/overlay";
 import {
+  chainWaitMs,
   DEFAULT_BUDGET,
   DEFAULT_TIMING,
   stepMs,
@@ -94,15 +95,24 @@ export const upgradeOverlay: UpgradeOverlay = createUpgradeOverlay();
 /** Time past a step's expected duration that its first verify read waits. */
 export const VERIFY_MARGIN_MS = 1500;
 /**
- * Further reads while the read still differs and keeps changing (an
- * animation), plus one per predicted Wind lift: a read answers on the first
- * watched Slot that changes, and a chain changes one Slot per lift (#265).
+ * Further reads, once a step's chain wait is over, while the read still
+ * differs and keeps changing (an animation), plus one per predicted Wind
+ * lift: a read answers on the first watched Slot that changes, and a chain
+ * slower than its wait changes one Slot per lift (#265).
  */
 export const SETTLE_READS = 3;
 
 /** How many settle reads a step may take: `SETTLE_READS` and one per predicted lift. */
 export const settleReadsOf = (step: Pick<CarriedStep, "lifts">): number =>
   SETTLE_READS + (step.lifts?.length ?? 0);
+
+/**
+ * How long after its drag a step's predicted Wind chain may still be
+ * landing (#205): nothing is sent before then unless a read already shows
+ * the whole Prediction. None for a step without a lift.
+ */
+export const chainWaitOf = (step: Pick<CarriedStep, "lifts">): number =>
+  chainWaitMs(DEFAULT_TIMING, step.lifts?.length ?? 0);
 /** Drags in a row the game takes no notice of before the Run stops. */
 export const DROPPED_DRAGS_LIMIT = 3;
 /** Plans in one Run at most; a guard against a Board that never settles. */
@@ -240,13 +250,30 @@ export type ChainCheck = {
   readonly sinceLastDragMs: number | null;
   /** From this drag to the read compared with the Prediction. */
   readonly readMs: number;
-  /** Reads it took: the verify read and the settle reads. */
+  /** Reads it took: the verify read, the chain wait's reads and the settle reads. */
   readonly reads: number;
+  /** The chain wait (#205); null when no lift was predicted. */
+  readonly wait: ChainWait | null;
   /** When the read differs: a Frame read right after, and the chain it shows. */
   readonly after?: {
     readonly frame: string;
     readonly read: readonly ChainSlot[];
   };
+};
+
+/**
+ * A Merge's chain wait as it went (#205): what the next live pass needs to
+ * measure the real time a lift takes.
+ */
+export type ChainWait = {
+  /** The wait planned: `CHAIN_BASE_MS + LIFT_MS x predicted lifts`. */
+  readonly ms: number;
+  /** From the drag to the end of the wait. */
+  readonly endedMs: number;
+  /** The lifts the read showed when the wait ended. */
+  readonly seen: number;
+  /** It ended before its time because a read showed the whole Prediction. */
+  readonly early: boolean;
 };
 
 export type CarryOptions = {
@@ -315,6 +342,10 @@ export const chainLine = (c: ChainCheck): string =>
       ? "as predicted"
       : `first differs at ${slotName(c.firstDiff.position)} (read ${sushiText(c.firstDiff.read)}, predicted ${sushiText(c.firstDiff.predicted)})`
   }; ${c.sinceLastDragMs === null ? "first drag" : `${seconds(c.sinceLastDragMs)} after the previous drag`}, read ${seconds(c.readMs)} after this one in ${plural(c.reads, "read")}${
+    c.wait === null
+      ? ""
+      : `; chain wait ${c.wait.ms} ms for ${plural(c.predicted.length, "lift")}, ended after ${c.wait.endedMs} ms with ${plural(c.wait.seen, "lift")} seen${c.wait.early ? " (the whole Prediction, early)" : ""}`
+  }${
     c.after === undefined
       ? ""
       : `; a read right after shows ${chainText(c.after.read)} (frame ${c.after.frame})`
@@ -323,8 +354,12 @@ export const chainLine = (c: ChainCheck): string =>
 /**
  * Carries steps out from the Board `start` was read as. After each drag the
  * read waits for a watched Slot to change, then is compared whole with the
- * step's Prediction; a read that still differs and keeps changing is read
- * again (an animation in progress) up to `settleReadsOf` times.
+ * step's Prediction. While it differs, a Merge's predicted Wind chain is
+ * waited out first (`chainWaitOf`, #205): reads that end early only when
+ * the furthest Slot still to change lands, so the next drag is never sent
+ * while predicted lifts may still be landing. Then a read that still
+ * differs and keeps changing is read again (an animation in progress) up to
+ * `settleReadsOf` times.
  */
 export const carryOut = async (
   steps: readonly CarriedStep[],
@@ -368,11 +403,53 @@ export const carryOut = async (
     });
     let diff = boardDiff(read.board, step.prediction);
     let reads = 1;
-    for (
-      let settle = 0;
-      diff.length > 0 && !read.read.timedOut && settle < settleReadsOf(step);
-      settle++
-    ) {
+    const chainWait = chainWaitOf(step);
+    const deadline = draggedAt + chainWait;
+    let wait: ChainWait | null = null;
+    const endWait = () => {
+      if (chainWait > 0 && wait === null) {
+        wait = {
+          ms: chainWait,
+          endedMs: now() - draggedAt,
+          seen: readChain(before.board, read.board, step.to).length,
+          early: diff.length === 0,
+        };
+      }
+    };
+    // A drag the game took no notice of (the verify read timed out) starts
+    // no chain to wait for.
+    let waiting = chainWait > 0 && !read.read.timedOut;
+    let settledOut = read.read.timedOut;
+    let settle = 0;
+    while (diff.length > 0) {
+      if (waiting) {
+        const left = deadline - now();
+        if (left <= 0) {
+          waiting = false;
+          endWait();
+          continue;
+        }
+        // The predicted chain may still be landing: wait on the Game seam
+        // until the furthest Slot still to change does, or the wait is out.
+        reads++;
+        read = await reader.read({
+          until: {
+            previous: read.read,
+            watch: [diff.at(-1)!.position],
+            timeoutMs: left,
+          },
+        });
+        diff = boardDiff(read.board, step.prediction);
+        if (read.read.timedOut) {
+          waiting = false;
+          endWait();
+        }
+        continue;
+      }
+      if (settledOut || settle >= settleReadsOf(step)) {
+        break;
+      }
+      settle++;
       reads++;
       read = await reader.read({
         until: {
@@ -381,8 +458,10 @@ export const carryOut = async (
           timeoutMs: settleTimeoutOf(step),
         },
       });
+      settledOut = read.read.timedOut;
       diff = boardDiff(read.board, step.prediction);
     }
+    endWait();
     if (step.kind === "merge" && options.onChain !== undefined) {
       const predicted = (step.lifts ?? []).map((l) => ({
         position: l.position,
@@ -409,6 +488,7 @@ export const carryOut = async (
           sinceLastDragMs,
           readMs: now() - draggedAt,
           reads,
+          wait,
           ...(kept === null
             ? {}
             : {

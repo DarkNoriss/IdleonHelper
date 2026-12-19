@@ -19,8 +19,8 @@ import {
   DEFAULT_TIMING,
   type Objective,
   type PlanStep,
+  msSinceMergeAfter,
   plan,
-  stepMs,
 } from "./planner";
 import { comboMulti } from "./rules";
 
@@ -60,8 +60,9 @@ export type BurstForecast = {
 
 /**
  * One whole Burst as Auto plays it: plans chained the way the Script
- * re-plans inside a Burst (each with the time since its last Merge), until a
- * plan makes no Merge or the Burst ends. Plan time is not counted, as live.
+ * re-plans inside a Burst (each with the time since its last Merge, its
+ * chain wait included), until a plan makes no Merge or the Burst ends. Plan
+ * time is not counted, as live.
  */
 export const planBurst = (
   board: Board,
@@ -94,11 +95,11 @@ export const planBurst = (
     const last = result.steps.at(-1)!;
     at = last.prediction;
     ctx = last.context;
-    let after = 0;
-    for (const s of result.steps) {
-      after = s.kind === "merge" ? 0 : after + stepMs(timing, s);
-    }
-    since = context.comboMeterOwned ? after : undefined;
+    // The plan has a Merge, so the time after it is a number: the last
+    // Merge's chain wait and the steps after it (#205).
+    since = context.comboMeterOwned
+      ? (msSinceMergeAfter(timing, result.steps) ?? 0)
+      : undefined;
   }
   return { steps, comboScore: combo, merges, board: at };
 };

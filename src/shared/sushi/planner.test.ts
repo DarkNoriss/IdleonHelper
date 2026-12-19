@@ -8,6 +8,7 @@ import {
   sushiAt,
 } from "./board";
 import {
+  chainWaitMs,
   COMBO_WINDOW_MS,
   comboObjective,
   DEFAULT_TIMING,
@@ -214,6 +215,7 @@ describe("plan: Burst pacing", () => {
     ...DEFAULT_TIMING,
     comboWindowMs: 3000,
     stepMs: 1000,
+    chainBaseMs: 0,
     liftMs: 0,
   };
 
@@ -278,6 +280,42 @@ describe("plan: Burst pacing", () => {
     });
 
     expect(result.kind).toBe("burst-ended");
+  });
+
+  it("counts a Merge's chain wait against the next Merge's window: the long chain does not go first, at a cost in Combo (#205)", () => {
+    // 3 onto 3 at r0c1 lifts the 2 and the 1. Without a chain wait the best
+    // Combo starts with it; a chain wait of 500 + 800 ms a lift leaves the
+    // next Merge 2.1 s + 1 s after it, past the 3 s window, so the plan
+    // keeps the Combo alive with another order and a smaller Combo.
+    const board = parseBoard(["3 3 2 1 . 5 5"]);
+    const budget = { depth: 6, width: 64 };
+    const fast = plan(board, defaultContext(20), comboObjective(), {
+      ...budget,
+      timing,
+    });
+    const slow = { ...timing, chainBaseMs: 500, liftMs: 800 };
+    const result = plan(board, defaultContext(20), comboObjective(), {
+      ...budget,
+      timing: slow,
+    });
+    if (fast.kind !== "plan" || result.kind !== "plan") {
+      throw new Error("no plan");
+    }
+
+    expect(fast.steps[0]).toMatchObject({ kind: "merge", from: 0, to: 1 });
+    expect(fast.steps[0]!.lifts).toHaveLength(2);
+    expect(fast.comboScore).toBe(27);
+    expect(result.comboScore).toBe(24);
+    const first = result.steps.find((s) => s.kind === "merge");
+    expect(first!.lifts.length).toBeLessThan(2);
+    for (const [i, s] of result.steps.entries()) {
+      const prev = result.steps[i - 1];
+      if (s.kind === "merge" && prev?.kind === "merge") {
+        // Back to back: the last Merge's chain wait, then this one's drag.
+        expect(s.gapMs).toBe(chainWaitMs(slow, prev.lifts.length) + 1000);
+      }
+      expect(s.gapMs ?? 0).toBeLessThanOrEqual(slow.comboWindowMs);
+    }
   });
 
   it("re-plans inside a Burst with the margin kept, its first Merge in the window", () => {

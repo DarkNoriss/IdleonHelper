@@ -1,13 +1,21 @@
-// A Merge's Wind chain carried out on a Recording (#265): the reads a long
-// chain takes, and the chain check Auto logs for each Merge.
+// A Merge's Wind chain carried out on a Recording (#265, #205): the chain
+// wait before the next drag, the reads a long chain takes, and the chain
+// check Auto logs for each Merge. A clock moves with the reads: a read that
+// times out takes its whole timeout, any other read `READ_MS`.
 
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defaultContext, formatBoard, parseBoard } from "@/shared/sushi/board";
+import { CHAIN_BASE_MS, LIFT_MS } from "@/shared/sushi/planner";
 import { drag } from "@/shared/sushi/rules";
-import type { RecordedInput, Recording } from "../../../game/recording";
+import type { Game } from "../../../game/game";
+import type {
+  RecordedInput,
+  RecordedLook,
+  Recording,
+} from "../../../game/recording";
 import { createReplayGame } from "../../../game/replay-game";
 import { bindSave } from "../../../save/run-save";
 import { createCancellationToken } from "../../../utils/cancellation-token";
@@ -17,6 +25,7 @@ import {
   type ChainCheck,
   carryOut,
   chainLine,
+  chainWaitOf,
   SETTLE_READS,
   settleReadsOf,
   settleTimeoutOf,
@@ -35,10 +44,17 @@ import {
 const dir = mkdtempSync(join(tmpdir(), "sushi-carry-out-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
+/** What a read that does not time out takes on the test clock. */
+const READ_MS = 50;
+/** When the first drag is sent on the test clock. */
+const T0 = 1_000;
+
 // 8 onto 8 at r0c1: the target goes to 9 and the Wind lifts the six sushi
 // right of it, each lower than its left neighbour, up to the empty r0c8.
 const b0 = ["8 8 7 6 5 4 3 2 ."];
 const done = [". 9 8 7 6 5 4 3 ."];
+// Then T3 at r0c7 moves onto the empty r0c8.
+const moved = [". 9 8 7 6 5 4 . 3"];
 
 /** The Board after the Merge with only the first `lifts` Wind lifts shown. */
 const partway = (lifts: number): string[] => {
@@ -48,8 +64,7 @@ const partway = (lifts: number): string[] => {
 };
 
 const context = defaultContext(20);
-const board = parseBoard(b0);
-const outcome = drag(board, context, 0, 1);
+const outcome = drag(parseBoard(b0), context, 0, 1);
 if (outcome.kind !== "merge") {
   throw new Error("the test Board must Merge");
 }
@@ -61,108 +76,325 @@ const step: CarriedStep = {
   prediction: outcome.board,
   creations: outcome.creations,
 };
-
-const dragInput: RecordedInput = {
-  op: "drag",
-  start: slotPoint(0),
-  end: slotPoint(1),
-  options: SUSHI_DRAG_OPTIONS,
+const moveOutcome = drag(outcome.board, outcome.context, 7, 8);
+if (moveOutcome.kind !== "move") {
+  throw new Error("the test Board must Move");
+}
+const move: CarriedStep = {
+  kind: "move",
+  from: 7,
+  to: 8,
+  prediction: moveOutcome.board,
 };
 
-/** Positions where the rows differ from the Prediction: a settle read's watch. */
-const differing = (rows: readonly string[]): number[] => {
+const dragOf = (from: number, to: number): RecordedInput => ({
+  op: "drag",
+  start: slotPoint(from),
+  end: slotPoint(to),
+  options: SUSHI_DRAG_OPTIONS,
+});
+
+/** Positions where the rows differ from `of`'s Prediction: a settle read's watch. */
+const differing = (
+  rows: readonly string[],
+  of: CarriedStep = step
+): number[] => {
   const read = parseBoard(rows).positions;
-  return step.prediction.positions.flatMap((p, at) =>
+  return of.prediction.positions.flatMap((p, at) =>
     JSON.stringify(p) === JSON.stringify(read[at]) ? [] : [at]
   );
 };
 
-/** The verify read, then one settle read per further Board until the last. */
-const reads = (boards: readonly (readonly string[])[], timedOut = false) =>
-  boards.map((rows, i) =>
-    i === 0
-      ? verifyLook(b0, watchOf(step), verifyTimeoutOf(step), rows)
-      : verifyLook(
-          boards[i - 1]!,
-          differing(boards[i - 1]!),
-          settleTimeoutOf(step),
-          rows,
-          timedOut && i === boards.length - 1
-        )
+/** The verify read after the Merge's drag. */
+const verify = (rows: readonly string[]): RecordedLook =>
+  verifyLook(b0, watchOf(step), verifyTimeoutOf(step), rows);
+
+/** A chain wait's read: the furthest Slot still to change, until the wait is out. */
+const waitRead = (
+  previous: readonly string[],
+  timeoutMs: number,
+  rows: readonly string[],
+  timedOut = false
+): RecordedLook =>
+  verifyLook(
+    previous,
+    [differing(previous).at(-1)!],
+    timeoutMs,
+    rows,
+    timedOut
   );
 
-const carry = async (rec: Recording, frameDir?: string) => {
+/** A settle read from `previous`. */
+const settleRead = (
+  previous: readonly string[],
+  rows: readonly string[],
+  timedOut = false
+): RecordedLook =>
+  verifyLook(
+    previous,
+    differing(previous),
+    settleTimeoutOf(step),
+    rows,
+    timedOut
+  );
+
+/** The Move's verify read, from the finished chain. */
+const moveVerify = verifyLook(
+  done,
+  watchOf(move),
+  verifyTimeoutOf(move),
+  moved
+);
+
+/** A Game whose reads and drags move the test clock; it notes when each drag is sent. */
+const clocked = (game: Game, clock: { t: number }, sent: number[]): Game => ({
+  ...game,
+  readSlots: async (request, options) => {
+    const result = await game.readSlots(request, options);
+    clock.t +=
+      result.timedOut && request.until !== undefined
+        ? request.until.timeoutMs
+        : READ_MS;
+    return result;
+  },
+  drag: async (start, end, options) => {
+    sent.push(clock.t);
+    await game.drag(start, end, options);
+  },
+});
+
+const carry = async (
+  rec: Recording,
+  steps: readonly CarriedStep[] = [step],
+  frameDir?: string
+) => {
   const token = createCancellationToken();
   const replay = createReplayGame(rec, { token });
+  const clock = { t: 0 };
+  const sent: number[] = [];
+  const game = clocked(replay.game, clock, sent);
   const lines: string[] = [];
   const reader = createBoardReader({
-    game: replay.game,
+    game,
     save: bindSave(replay.save, token),
     log: (_, msg) => lines.push(msg),
     now: () => 0,
     ...(frameDir === undefined ? {} : { frameDir }),
   });
   const start = await reader.read();
+  clock.t = T0;
   const checks: ChainCheck[] = [];
-  let t = 1_000;
-  const result = await carryOut([step], start, replay.game, reader, () => {}, {
-    now: () => (t += 100),
-    drags: { lastAt: 400 },
+  const result = await carryOut(steps, start, game, reader, () => {}, {
+    now: () => clock.t,
+    drags: { lastAt: T0 - 700 },
     onChain: (c) => checks.push(c),
   });
-  return { result, checks, replay };
+  return { result, checks, replay, sent };
 };
 
-describe("a long Wind chain carried out (#265)", () => {
-  test("the rules predict 6 lifts for the test Board", () => {
+const save = () => [saveRead(dir, { rows: b0, highestTierEver: 20 })];
+
+/** The chain wait of the test Merge: 6 predicted lifts. */
+const WAIT = CHAIN_BASE_MS + 6 * LIFT_MS;
+
+describe("the chain wait (#205)", () => {
+  test("is the base and the per-lift time for each predicted lift, none without a lift", () => {
     expect(formatBoard(step.prediction)[0]!.startsWith(done[0]!)).toBe(true);
     expect(step.lifts).toHaveLength(6);
+    expect(chainWaitOf(step)).toBe(WAIT);
+    expect(chainWaitOf(move)).toBe(0);
+    expect(chainWaitOf({ lifts: [] })).toBe(0);
     expect(settleReadsOf(step)).toBe(SETTLE_READS + 6);
   });
 
-  test("lifts that show one per read are waited out: the chain matches its Prediction and nothing is planned again", async () => {
-    // #244 pass 2: a read answers on the first watched Slot that changes,
-    // and a chain changes one Slot per lift. With 3 settle reads the tail
-    // of a long chain was read one Tier short, and later reads showed the
-    // lifts had landed after all.
-    const boards = [1, 2, 3, 4, 5, 6].map(partway);
-    expect(boards.length - 1).toBeGreaterThan(SETTLE_READS);
-    const { result, checks, replay } = await carry(
+  test("a long chain: the next drag is not sent before the chain wait is out", async () => {
+    // The verify read answers on the Merge itself, one lift shown; the wait
+    // read on the chain's tail runs to the end of the wait with five shown,
+    // and a settle read sees the sixth land.
+    const { result, checks, replay, sent } = await carry(
       recording(
         [
-          { looks: [boardLook(b0)], input: dragInput },
-          { looks: reads(boards) },
+          { looks: [boardLook(b0)], input: dragOf(0, 1) },
+          {
+            looks: [
+              verify(partway(1)),
+              waitRead(partway(1), WAIT - READ_MS, partway(5), true),
+              settleRead(partway(5), done),
+            ],
+            input: dragOf(7, 8),
+          },
+          { looks: [moveVerify] },
         ],
-        [saveRead(dir, { rows: b0, highestTierEver: 20 })]
-      )
+        save()
+      ),
+      [step, move]
     );
 
-    expect(replay.input).toEqual([dragInput]);
+    expect(replay.input).toEqual([dragOf(0, 1), dragOf(7, 8)]);
     expect(result.kind).toBe("done");
-    expect(checks).toHaveLength(1);
+    expect(sent).toHaveLength(2);
+    expect(sent[1]! - sent[0]!).toBeGreaterThanOrEqual(WAIT);
     const c = checks[0]!;
-    expect(c.predicted.map((s) => s.tier)).toEqual([8, 7, 6, 5, 4, 3]);
-    expect(c.read).toEqual(c.predicted);
-    expect(c.firstDiff).toBeNull();
-    expect(c.reads).toBe(6);
-    expect(c.sinceLastDragMs).toBe(700);
-    expect(chainLine(c)).toBe(
-      "Wind chain — step 1 of 1 (merge r0c0 onto r0c1): predicted 6 lifts r0c2 T8 r0c3 T7 r0c4 T6 r0c5 T5 r0c6 T4 r0c7 T3; read 6 lifts r0c2 T8 r0c3 T7 r0c4 T6 r0c5 T5 r0c6 T4 r0c7 T3; as predicted; 0.70 s after the previous drag, read 0.10 s after this one in 6 reads"
+    expect(c.wait).toEqual({ ms: WAIT, endedMs: WAIT, seen: 5, early: false });
+    expect(c.reads).toBe(3);
+    expect(chainLine(c)).toEndWith(
+      `in 3 reads; chain wait ${WAIT} ms for 6 lifts, ended after ${WAIT} ms with 5 lifts seen`
     );
   });
 
+  test("ends early only when a read shows the whole Prediction", async () => {
+    // The wait read on the tail answers when r0c7 lands: the whole chain
+    // shows, so the Move goes before the wait is out.
+    const { result, checks, sent } = await carry(
+      recording(
+        [
+          { looks: [boardLook(b0)], input: dragOf(0, 1) },
+          {
+            looks: [
+              verify(partway(1)),
+              waitRead(partway(1), WAIT - READ_MS, done),
+            ],
+            input: dragOf(7, 8),
+          },
+          { looks: [moveVerify] },
+        ],
+        save()
+      ),
+      [step, move]
+    );
+
+    expect(result.kind).toBe("done");
+    expect(sent[1]! - sent[0]!).toBe(2 * READ_MS);
+    const c = checks[0]!;
+    expect(c.wait).toEqual({
+      ms: WAIT,
+      endedMs: 2 * READ_MS,
+      seen: 6,
+      early: true,
+    });
+    expect(chainLine(c)).toBe(
+      `Wind chain — step 1 of 2 (merge r0c0 onto r0c1): predicted 6 lifts r0c2 T8 r0c3 T7 r0c4 T6 r0c5 T5 r0c6 T4 r0c7 T3; read 6 lifts r0c2 T8 r0c3 T7 r0c4 T6 r0c5 T5 r0c6 T4 r0c7 T3; as predicted; 0.70 s after the previous drag, read 0.10 s after this one in 2 reads; chain wait ${WAIT} ms for 6 lifts, ended after 100 ms with 6 lifts seen (the whole Prediction, early)`
+    );
+  });
+
+  test("a chain of 0 lifts adds no wait: a differing read goes straight to its settle reads", async () => {
+    // 8 onto 8 with a 9 right of the target: no Wind lift.
+    const flat = ["8 8 9 ."];
+    const merged = [". 9 9 ."];
+    const plain = drag(parseBoard(flat), context, 0, 1);
+    if (plain.kind !== "merge" || plain.lifts.length !== 0) {
+      throw new Error("the Board must Merge with no lift");
+    }
+    const noLift: CarriedStep = {
+      kind: "merge",
+      from: 0,
+      to: 1,
+      lifts: plain.lifts,
+      prediction: plain.board,
+    };
+    const after = drag(plain.board, plain.context, 2, 3);
+    if (after.kind !== "move") {
+      throw new Error("the Board must Move");
+    }
+    const next: CarriedStep = {
+      kind: "move",
+      from: 2,
+      to: 3,
+      prediction: after.board,
+    };
+    // The verify read shows the source gone, the target not yet lifted.
+    const halfway = [". 8 9 ."];
+    const { result, checks, sent } = await carry(
+      recording(
+        [
+          { looks: [boardLook(flat)], input: dragOf(0, 1) },
+          {
+            looks: [
+              verifyLook(
+                flat,
+                watchOf(noLift),
+                verifyTimeoutOf(noLift),
+                halfway
+              ),
+              verifyLook(
+                halfway,
+                differing(halfway, noLift),
+                settleTimeoutOf(noLift),
+                merged
+              ),
+            ],
+            input: dragOf(2, 3),
+          },
+          {
+            looks: [
+              verifyLook(merged, watchOf(next), verifyTimeoutOf(next), [
+                ". 9 . 9",
+              ]),
+            ],
+          },
+        ],
+        [saveRead(dir, { rows: flat, highestTierEver: 20 })]
+      ),
+      [noLift, next]
+    );
+
+    expect(result.kind).toBe("done");
+    expect(chainWaitOf(noLift)).toBe(0);
+    expect(sent[1]! - sent[0]!).toBe(2 * READ_MS);
+    expect(checks).toEqual([]);
+  });
+
+  test("a chain slower than its wait: settle reads after the wait see one lift each, and nothing is planned again", async () => {
+    // #244 pass 2: a read answers on the first watched Slot that changes,
+    // and a chain changes one Slot per lift. Past its wait the tail of a
+    // long chain is still read to its end.
+    const { result, checks } = await carry(
+      recording(
+        [
+          { looks: [boardLook(b0)], input: dragOf(0, 1) },
+          {
+            looks: [
+              verify(partway(1)),
+              waitRead(partway(1), WAIT - READ_MS, partway(3), true),
+              settleRead(partway(3), partway(4)),
+              settleRead(partway(4), partway(5)),
+              settleRead(partway(5), done),
+            ],
+          },
+        ],
+        save()
+      )
+    );
+
+    expect(result.kind).toBe("done");
+    const c = checks[0]!;
+    expect(c.read).toEqual(c.predicted);
+    expect(c.firstDiff).toBeNull();
+    expect(c.reads).toBe(5);
+    expect(c.sinceLastDragMs).toBe(700);
+    expect(c.wait).toEqual({ ms: WAIT, endedMs: WAIT, seen: 3, early: false });
+  });
+
   test("a chain that stops short: the check names where it first differs, and a Frame read right after is kept", async () => {
-    // Three lifts land, then nothing changes until the settle read times out.
-    const boards = [partway(1), partway(2), partway(3), partway(3)];
+    // Three lifts land in the wait, then nothing changes until the settle
+    // read times out.
     const frames = mkdtempSync(join(dir, "frames-"));
     const { result, checks } = await carry(
       recording(
         [
-          { looks: [boardLook(b0)], input: dragInput },
-          { looks: [...reads(boards, true), boardLook(partway(4))] },
+          { looks: [boardLook(b0)], input: dragOf(0, 1) },
+          {
+            looks: [
+              verify(partway(1)),
+              waitRead(partway(1), WAIT - READ_MS, partway(3), true),
+              settleRead(partway(3), partway(3), true),
+              boardLook(partway(4)),
+            ],
+          },
         ],
-        [saveRead(dir, { rows: b0, highestTierEver: 20 })]
+        save()
       ),
+      [step],
       frames
     );
 

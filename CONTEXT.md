@@ -137,6 +137,10 @@ _Avoid_: Plate layout, grid shape
 The tier-ups that Heat of the East Wind adds to the sushi on the right after a **Merge**.
 _Avoid_: Cascade, HOTEW chain
 
+**Chain wait**:
+How long the Script waits after a **Merge** (or a Salt) for its predicted lifts to land before it sends anything else: a fixed part plus a time per predicted lift, none without a lift. It ends early only when a read shows the whole **Prediction**. It spends the **Combo** window of the next **Merge**.
+_Avoid_: Cascade delay, animation sleep
+
 **Tier limit**:
 The highest **Tier** a **Merge** may be of for Heat of the East Wind to start a **Wind chain**: the highest **Tier** ever made minus 6.
 _Avoid_: Buff cap, HOTEW cap

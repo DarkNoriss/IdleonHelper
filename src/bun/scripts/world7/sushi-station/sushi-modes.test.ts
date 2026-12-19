@@ -327,8 +327,8 @@ describe("wind", () => {
       withSave(
         [
           { looks: [...readyLooks(), boardLook(b0)], input: drag(0, 1) },
-          // 1 250 ms + 100 per lift, + 1 500 margin
-          { looks: [verifyLook(b0, [0, 1, 2, 3], 2850, b1)] },
+          // 1 250 ms + the chain wait (300 + 100 per lift), + 1 500 margin
+          { looks: [verifyLook(b0, [0, 1, 2, 3], 3150, b1)] },
         ],
         { rows: b0, highestTierEver: 20, upgrades: { 29: 1 } }
       )

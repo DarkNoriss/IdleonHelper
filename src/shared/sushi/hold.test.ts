@@ -12,6 +12,7 @@ import { burstHold, comboRecordTerm, cookedFull, planBurst } from "./hold";
 import { saveBoard } from "./next-steps";
 import {
   COMBO_WINDOW_MS,
+  chainWaitMs,
   comboObjective,
   DEFAULT_TIMING,
   type PlanNode,
@@ -90,14 +91,17 @@ describe("planBurst", () => {
         expect(formatBoard(outcome.board)).toEqual(
           formatBoard(step.prediction)
         );
-        const took = stepMs(DEFAULT_TIMING, outcome);
         if (outcome.kind === "merge") {
+          // Its gap: the last Merge's chain wait, the steps since and its
+          // own drag; its chain wait counts against the next one (#205).
           if (sinceMerge !== null) {
-            expect(sinceMerge + took).toBeLessThanOrEqual(COMBO_WINDOW_MS);
+            expect(sinceMerge + DEFAULT_TIMING.stepMs).toBeLessThanOrEqual(
+              COMBO_WINDOW_MS
+            );
           }
-          sinceMerge = 0;
+          sinceMerge = chainWaitMs(DEFAULT_TIMING, outcome.lifts.length);
         } else if (sinceMerge !== null) {
-          sinceMerge += took;
+          sinceMerge += stepMs(DEFAULT_TIMING, outcome);
         }
         combo += outcome.comboScore;
         at = outcome.board;

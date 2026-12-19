@@ -56,25 +56,41 @@ export type Objective = {
 };
 
 /**
- * Burst pacing (#215). The Combo window is refilled by every Merge; a step
- * takes `stepMs` plus `liftMs` per Wind lift (the old Wind Script's waits).
+ * Burst pacing (#215, #205). The Combo window is refilled by every Merge; a
+ * step takes `stepMs`, and a Merge with a Wind chain is followed by its
+ * chain wait (`chainWaitMs`): the Script sends nothing until the chain's
+ * lifts can have landed. The chain wait spends the window of the next
+ * Merge, not of its own.
  */
 export type BurstTiming = {
   readonly comboWindowMs: number;
   readonly replanMarginMs: number;
   readonly stepMs: number;
+  /** The chain wait's fixed part, once per Merge with a Wind chain. */
+  readonly chainBaseMs: number;
+  /** The chain wait per Wind lift. */
   readonly liftMs: number;
 };
 
 export const COMBO_WINDOW_MS = 5600;
 export const REPLAN_MARGIN_MS = 1500;
 export const STEP_MS = 1250;
+/**
+ * The fixed part of a chain wait (guess, #205): the target's own Tier-up
+ * before the first lift. Tune from the `Wind chain —` log lines.
+ */
+export const CHAIN_BASE_MS = 300;
+/**
+ * The chain wait per Wind lift (guess, #205: the old Wind Script's waits;
+ * docs/game-data/sushi-station.md). Tune from the `Wind chain —` log lines.
+ */
 export const LIFT_MS = 100;
 
 export const DEFAULT_TIMING: BurstTiming = {
   comboWindowMs: COMBO_WINDOW_MS,
   replanMarginMs: REPLAN_MARGIN_MS,
   stepMs: STEP_MS,
+  chainBaseMs: CHAIN_BASE_MS,
   liftMs: LIFT_MS,
 };
 
@@ -165,12 +181,45 @@ const highestTier = (board: Board): number =>
     0
   );
 
-/** How long a step takes, from its drag to its outcome on screen. */
+/**
+ * How long the Script waits after an action for `lifts` predicted lifts to
+ * land (a Merge's Wind chain, Salt's lifts) before it sends the next one:
+ * `chainBaseMs + liftMs x lifts`, none without a lift (#205).
+ */
+export const chainWaitMs = (timing: BurstTiming, lifts: number): number =>
+  lifts === 0 ? 0 : timing.chainBaseMs + timing.liftMs * lifts;
+
+/** How long a step takes, from its drag to the next one: its chain wait included. */
 export const stepMs = (timing: BurstTiming, step: { lifts: readonly Lift[] }) =>
-  timing.stepMs + timing.liftMs * step.lifts.length;
+  timing.stepMs + chainWaitMs(timing, step.lifts.length);
+
+/**
+ * Milliseconds since the last Merge once `steps` are done, as the next
+ * Merge's gap counts them: a Merge's chain wait, then every later step's
+ * time. Null when no step is a Merge.
+ */
+export const msSinceMergeAfter = (
+  timing: BurstTiming,
+  steps: readonly { kind: PlanStep["kind"]; lifts: readonly Lift[] }[],
+  since: number | null = null
+): number | null => {
+  let after = since;
+  for (const s of steps) {
+    after =
+      s.kind === "merge"
+        ? chainWaitMs(timing, s.lifts.length)
+        : after === null
+          ? null
+          : after + stepMs(timing, s);
+  }
+  return after;
+};
 
 type Node = PlanNode & {
-  /** Milliseconds since the last Merge; null before a Burst's first Merge. */
+  /**
+   * Milliseconds since the last Merge, its chain wait included, when the
+   * next step's drag starts; null before a Burst's first Merge.
+   */
   readonly msSinceMerge: number | null;
 };
 
@@ -339,7 +388,9 @@ const expand = (
     }
     const isMerge = outcome.kind === "merge";
     const lifts = outcome.lifts;
-    const took = stepMs(timing, outcome);
+    // A Merge's gap is the time since the last Merge plus its own drag; its
+    // chain wait comes after it, so it counts against the next Merge (#205).
+    const took = isMerge ? timing.stepMs : stepMs(timing, outcome);
     let msSinceMerge: number | null = null;
     if (paced) {
       const gap =
@@ -348,7 +399,7 @@ const expand = (
         if (gap !== null && gap > timing.comboWindowMs) {
           continue;
         }
-        msSinceMerge = 0;
+        msSinceMerge = chainWaitMs(timing, lifts.length);
       } else {
         // A Move or Swap inside a Burst spends window without refilling it.
         if (gap !== null && gap >= timing.comboWindowMs) {

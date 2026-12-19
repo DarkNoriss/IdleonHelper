@@ -4,7 +4,8 @@
 // in `@/shared/sushi/shakers`; this module carries them out.
 
 import { type Board, slotName } from "@/shared/sushi/board";
-import type { Creation } from "@/shared/sushi/rules";
+import { chainWaitMs, DEFAULT_TIMING } from "@/shared/sushi/planner";
+import type { Creation, SaltLift } from "@/shared/sushi/rules";
 import {
   SHAKER_KINDS,
   type ShakerHold,
@@ -55,6 +56,15 @@ export const SHAKER_CONFIRM_MS = 1500;
 /** How long the Board gets to show Salt's lifts after its count read. */
 export const SALT_WAIT_MS = 2000;
 
+/**
+ * The lifts Salt is predicted to make: its sure ones and the expected number
+ * of the others, rounded. Its chain wait (`chainWaitMs`, #205) counts these.
+ */
+export const saltPredictedLifts = (lifts: readonly SaltLift[]): number =>
+  Math.round(
+    lifts.filter((l) => l.to > l.from).reduce((sum, l) => sum + l.chance, 0)
+  );
+
 const countIndex = (kind: ShakerKind): number => SHAKER_KINDS.indexOf(kind);
 const BUCKS_FROM = SHAKER_KINDS.length;
 
@@ -90,6 +100,7 @@ export type ShakerRun = {
   inputs: Omit<ShakerInputs, "uses" | "board">;
   /** The Board on screen (the read with the Fires Auto set). */
   onScreen: (board: Board) => Board;
+  now?: () => number;
 };
 
 export type ShakersDone = {
@@ -223,17 +234,44 @@ const saltOnce = async (
 ): Promise<Once> => {
   const lifts = (use.salt?.lifts ?? []).filter((l) => l.to > l.from);
   const watch = lifts.map((l) => l.position);
+  const now = run.now ?? Date.now;
+  const predicted = saltPredictedLifts(lifts);
+  const wait = chainWaitMs(DEFAULT_TIMING, predicted);
+  const clickedAt = now();
   const { after, counted, was, line } = await click(run, "salt", panel);
   run.reader.acted(watch);
-  const read = await run.reader.read({
+  let read = await run.reader.read({
     until: { previous: before.read, watch, timeoutMs: SALT_WAIT_MS },
   });
   const tierAt = (at: number) => {
     const p = read.board.positions[at];
     return p?.kind === "slot" ? p.sushi : null;
   };
-  const lifted = lifts.filter((l) => tierAt(l.position) === l.to);
   const sure = lifts.filter((l) => l.chance === 1);
+  const shown = () => lifts.filter((l) => tierAt(l.position) === l.to);
+  /** Every sure lift and as many as predicted show. */
+  const whole = () =>
+    sure.every((l) => tierAt(l.position) === l.to) &&
+    shown().length >= predicted;
+  // Salt's chain wait (#205): its lifts may still be landing, so nothing is
+  // sent until the wait is out, unless the read shows them all.
+  while (!read.read.timedOut && !whole()) {
+    const left = clickedAt + wait - now();
+    const outstanding = lifts.filter((l) => tierAt(l.position) !== l.to);
+    const tail =
+      outstanding.findLast((l) => l.chance === 1) ?? outstanding.at(-1);
+    if (left <= 0 || tail === undefined) {
+      break;
+    }
+    read = await run.reader.read({
+      until: { previous: read.read, watch: [tail.position], timeoutMs: left },
+    });
+  }
+  const waitText =
+    wait === 0
+      ? ""
+      : `; Salt wait ${wait} ms for ${predicted} lift${predicted === 1 ? "" : "s"}, ended after ${now() - clickedAt} ms with ${shown().length} seen`;
+  const lifted = shown();
   const sureLifted = lifted.filter((l) => l.chance === 1).length;
   const lucky = lifted.length - sureLifted;
   const combo = lifted.reduce((sum, l) => sum + l.to, 0);
@@ -243,7 +281,7 @@ const saltOnce = async (
   }
   run.log(
     "info",
-    `Salt — ${line}; read ${lifted.length} lift${lifted.length === 1 ? "" : "s"}: ${sureLifted} of ${sure.length} sure, ${lucky} of ${lifts.length - sure.length} by chance (${(use.salt?.lifts ?? []).reduce((s, l) => s + (l.to > l.from ? l.chance : 0), 0).toFixed(1)} expected); its Combo ${combo}`
+    `Salt — ${line}; read ${lifted.length} lift${lifted.length === 1 ? "" : "s"}: ${sureLifted} of ${sure.length} sure, ${lucky} of ${lifts.length - sure.length} by chance (${(use.salt?.lifts ?? []).reduce((s, l) => s + (l.to > l.from ? l.chance : 0), 0).toFixed(1)} expected); its Combo ${combo}${waitText}`
   );
   const missed = sure.filter((l) => tierAt(l.position) !== l.to);
   if (missed.length > 0) {
