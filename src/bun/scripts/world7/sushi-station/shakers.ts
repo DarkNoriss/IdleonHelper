@@ -3,7 +3,7 @@
 // Salt and compared with Salt's expected Prediction. The rules of when are
 // in `@/shared/sushi/shakers`; this module carries them out.
 
-import type { Board } from "@/shared/sushi/board";
+import { type Board, slotName } from "@/shared/sushi/board";
 import type { Creation } from "@/shared/sushi/rules";
 import {
   SHAKER_KINDS,
@@ -24,7 +24,7 @@ import type {
 } from "../../../game/game";
 import type { BoardRead, BoardReader } from "./board-reader";
 import { boardRequest, TIER_LABEL } from "./board-reader";
-import { cellName, type ModeLog } from "./sushi-modes";
+import type { ModeLog } from "./sushi-modes";
 import { SUSHI_CLICK_OPTIONS } from "./sushi-station-constants";
 
 /** The Shaker buttons (#209, #222 live clicks). */
@@ -250,7 +250,7 @@ const saltOnce = async (
     run.log(
       "warn",
       `Salt — the Board differs from the Prediction: ${missed
-        .map((l) => `${cellName(l.position)} T${l.from} -> T${l.to} not seen`)
+        .map((l) => `${slotName(l.position)} T${l.from} -> T${l.to} not seen`)
         .join(", ")}; the read Board is played on`
     );
   }

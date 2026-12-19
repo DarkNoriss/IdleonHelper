@@ -58,6 +58,10 @@ export const defaultContext = (
 export const tierLimit = (context: SushiContext): number =>
   context.highestTierEver - TIER_LIMIT_OFFSET;
 
+/** A Slot's name in log lines: its 0-based row and column (`r0c5`). */
+export const slotName = (at: number): string =>
+  `r${Math.floor(at / COLUMNS)}c${at % COLUMNS}`;
+
 export const position = (row: number, column: number): number =>
   row * COLUMNS + column;
 

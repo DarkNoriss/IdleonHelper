@@ -5,7 +5,7 @@
 // A Script that turned MOVE on registers an exit cleanup that turns it off
 // however the Run ends.
 
-import { type Board, COLUMNS } from "@/shared/sushi/board";
+import { type Board, slotName } from "@/shared/sushi/board";
 import { planSlotLayout, type SlotMoveStep } from "@/shared/sushi/slot-layout";
 import type { Game, Hsv, SlotsRead } from "../../../game/game";
 import type { OnExit } from "../../define-script";
@@ -35,9 +35,6 @@ export const UNCHANGED_SLOT_MOVES_LIMIT = 2;
  * the panel of a locked position.
  */
 export const CORNER_TOLERANCE = { h: 4, s: 10, v: 10 } as const;
-
-const cell = (at: number): string =>
-  `r${Math.floor(at / COLUMNS)}c${at % COLUMNS}`;
 
 const plural = (n: number, word: string): string =>
   `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -228,7 +225,7 @@ export const arrangeSlots = async (
           [move.to, plateAt(read.board, move.to)],
         ])
       );
-      const what = `Slot ${cell(move.from)} -> ${cell(move.to)}`;
+      const what = `Slot ${slotName(move.from)} -> ${slotName(move.to)}`;
       if (verdict === "unchanged") {
         unchanged++;
         if (unchanged >= UNCHANGED_SLOT_MOVES_LIMIT) {

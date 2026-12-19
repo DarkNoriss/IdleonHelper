@@ -20,6 +20,7 @@ import {
   contextFromSave,
   highestOn,
   type SushiContext,
+  slotName,
 } from "@/shared/sushi/board";
 import type {
   CycleBottleneck,
@@ -116,7 +117,6 @@ import { openStation, turnMoveOff, turnTierVisionOn } from "./station";
 import {
   type CarriedStep,
   carryOut,
-  cellName,
   DROPPED_DRAGS_LIMIT,
   firstRead,
   MAX_PLANS,
@@ -270,7 +270,7 @@ export const summaryLine = (s: CycleSummary): string =>
       ? "no Unreadable Slot"
       : `Unreadable Slots ${s.unreadable
           .map(
-            (u) => `${cellName(u.position)}${u.frame ? ` (${u.frame})` : ""}`
+            (u) => `${slotName(u.position)}${u.frame ? ` (${u.frame})` : ""}`
           )
           .join(" ")}`,
     `next Cycle at ${clock(s.nextCycleAt)} — ${s.nextCycleWhy}`,
@@ -793,7 +793,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         if (sushi === null) {
           log(
             "warn",
-            `cook — the Cook at ${cellName(at)} showed no sushi in ${COOK_WAIT_MS} ms: fuel below cost on screen, though the Save and generation counted ${amount(fuel)} for a cost of ${amount(cost)}; no more Cooks this Cycle`
+            `cook — the Cook at ${slotName(at)} showed no sushi in ${COOK_WAIT_MS} ms: fuel below cost on screen, though the Save and generation counted ${amount(fuel)} for a cost of ${amount(cost)}; no more Cooks this Cycle`
           );
           fuel = 0;
           break;
@@ -804,7 +804,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           create([cookCreation(at, sushi)]);
         }
         made.push(
-          `${cellName(at)} ${sushi === "unreadable" ? "?" : `T${sushi}`}`
+          `${slotName(at)} ${sushi === "unreadable" ? "?" : `T${sushi}`}`
         );
         // The Cook-tier clicks are counted, not seen (no screen read of the
         // fuel bar's Tier): a Cook outside the Cook tier and its bonus says
@@ -812,14 +812,14 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         if (typeof sushi === "number" && sushi < cookTier) {
           log(
             "warn",
-            `cook — Tier ${sushi} came out at ${cellName(at)}, below the Cook tier ${cookTier}: the fuel bar is not on the Tier Auto counted on; no more Cooks this Cycle`
+            `cook — Tier ${sushi} came out at ${slotName(at)}, below the Cook tier ${cookTier}: the fuel bar is not on the Tier Auto counted on; no more Cooks this Cycle`
           );
           memory.cookTier = null;
           stopCooking = true;
         } else if (typeof sushi === "number" && sushi > cookTier + bonusTiers) {
           log(
             "warn",
-            `cook — Tier ${sushi} came out at ${cellName(at)}, above the Cook tier ${cookTier} and its Cook bonus of ${plural(bonusTiers, "Tier")}: the fuel bar is not on the Tier Auto counted on; no more Cooks this Cycle`
+            `cook — Tier ${sushi} came out at ${slotName(at)}, above the Cook tier ${cookTier} and its Cook bonus of ${plural(bonusTiers, "Tier")}: the fuel bar is not on the Tier Auto counted on; no more Cooks this Cycle`
           );
           memory.cookTier = null;
           stopCooking = true;

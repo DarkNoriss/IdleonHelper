@@ -9,12 +9,12 @@ import {
   type Board,
   boardDiff,
   type BoardDifference,
-  COLUMNS,
   contextFromSave,
   defaultContext,
   highestOn,
   type Sushi,
   type SushiContext,
+  slotName,
 } from "@/shared/sushi/board";
 import {
   bottleneck,
@@ -163,9 +163,6 @@ export type ModeRun = {
   doubler?: Target | null;
 };
 
-export const cellName = (at: number): string =>
-  `r${Math.floor(at / COLUMNS)}c${at % COLUMNS}`;
-
 const sushiText = (s: Sushi | "locked"): string =>
   s === null
     ? "empty"
@@ -179,7 +176,7 @@ const describeDiff = (diff: readonly BoardDifference[]): string =>
   `${diff
     .map(
       (d) =>
-        `${cellName(d.position)} ${sushiText(d.read)}/${sushiText(d.predicted)}`
+        `${slotName(d.position)} ${sushiText(d.read)}/${sushiText(d.predicted)}`
     )
     .join(" ")} (read/predicted)`;
 
@@ -278,7 +275,7 @@ export const carryOut = async (
           moves--;
         }
       }
-      const what = `step ${i + 1} of ${steps.length} (${step.kind} ${cellName(step.from)} onto ${cellName(step.to)})`;
+      const what = `step ${i + 1} of ${steps.length} (${step.kind} ${slotName(step.from)} onto ${slotName(step.to)})`;
       return {
         kind: "mismatch",
         read,
@@ -638,7 +635,7 @@ export const runSushiMode = async (run: ModeRun): Promise<void> => {
       unreadable.length > 0
         ? `; Unreadable Slots ${unreadable
             .map(
-              (u) => `${cellName(u.position)}${u.frame ? ` (${u.frame})` : ""}`
+              (u) => `${slotName(u.position)}${u.frame ? ` (${u.frame})` : ""}`
             )
             .join(" ")}`
         : ""

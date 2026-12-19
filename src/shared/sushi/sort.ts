@@ -18,17 +18,17 @@ export type SortDrag = {
 };
 
 // A misplaced piece that sits on a slot wanting a different tier. These are
-// the only cells that can take part in a cycle: every cell in a cycle is both
+// the only Slots that can take part in a cycle: every Slot in a cycle is both
 // a source (its piece must leave) and a target (its slot wants another tier).
-type DualCell = { cell: number; want: number; have: number };
+type DualSlot = { at: number; want: number; have: number };
 
 // Shortest directed cycle in the tier multigraph spanned by the remaining dual
-// cells. Nodes are tier values; an edge want -> have exists when some dual cell
+// Slots. Nodes are tier values; an edge want -> have exists when some dual Slot
 // wants `want` and holds `have`. Returns the tier sequence [t0, t1, ..., tk-1]
 // of a minimal closed walk (t0 -> t1 -> ... -> tk-1 -> t0), or null when the
 // graph is acyclic. Shortest-first keeps cycles small, which maximizes their
 // count and therefore minimizes drags (drags = misplaced - cycles).
-const findShortestTierCycle = (duals: DualCell[]): number[] | null => {
+const findShortestTierCycle = (duals: DualSlot[]): number[] | null => {
   const adjacency = new Map<number, Set<number>>();
   for (const dual of duals) {
     const targets = adjacency.get(dual.want);
@@ -75,30 +75,30 @@ const findShortestTierCycle = (duals: DualCell[]): number[] | null => {
   return best;
 };
 
-// Greedily peel off the shortest tier cycle, realize it with concrete cells,
+// Greedily peel off the shortest tier cycle, realize it with concrete Slots,
 // and record each piece's target slot. Same-tier pieces are interchangeable,
-// so the cell chosen for a given want -> have edge is arbitrary. Returns the
-// set of cells consumed by cycles (both sources and targets) so the chain pass
+// so the Slot chosen for a given want -> have edge is arbitrary. Returns the
+// set of Slots consumed by cycles (both sources and targets) so the chain pass
 // can skip them.
 const assignCycles = (
-  duals: DualCell[],
+  duals: DualSlot[],
   pieceTarget: Map<number, number>
 ): Set<number> => {
   const used = new Set<number>();
-  // Index dual cells by their want -> have edge for O(1) realization.
+  // Index dual Slots by their want -> have edge for O(1) realization.
   const byEdge = new Map<string, number[]>();
   for (const dual of duals) {
     const key = `${dual.want}->${dual.have}`;
     const list = byEdge.get(key);
     if (list) {
-      list.push(dual.cell);
+      list.push(dual.at);
     } else {
-      byEdge.set(key, [dual.cell]);
+      byEdge.set(key, [dual.at]);
     }
   }
   const wantOf = new Map<number, number>();
   for (const dual of duals) {
-    wantOf.set(dual.cell, dual.want);
+    wantOf.set(dual.at, dual.want);
   }
 
   let remaining = duals;
@@ -107,22 +107,22 @@ const assignCycles = (
     if (tierCycle === null) {
       break;
     }
-    const cycleCells: number[] = [];
+    const cycleSlots: number[] = [];
     for (let i = 0; i < tierCycle.length; i++) {
       const want = tierCycle[i]!;
       const have = tierCycle[(i + 1) % tierCycle.length]!;
-      const cell = byEdge.get(`${want}->${have}`)!.pop()!;
-      cycleCells.push(cell);
-      used.add(cell);
+      const at = byEdge.get(`${want}->${have}`)!.pop()!;
+      cycleSlots.push(at);
+      used.add(at);
     }
-    // piece(cycleCells[i]) has tier have(i) = want(i+1), so it lands on the
-    // next cell's slot.
-    for (let i = 0; i < cycleCells.length; i++) {
-      const from = cycleCells[i]!;
-      const to = cycleCells[(i + 1) % cycleCells.length]!;
+    // piece(cycleSlots[i]) has tier have(i) = want(i+1), so it lands on the
+    // next Slot.
+    for (let i = 0; i < cycleSlots.length; i++) {
+      const from = cycleSlots[i]!;
+      const to = cycleSlots[(i + 1) % cycleSlots.length]!;
       pieceTarget.set(from, to);
     }
-    remaining = remaining.filter((dual) => !used.has(dual.cell));
+    remaining = remaining.filter((dual) => !used.has(dual.at));
   }
   return used;
 };
@@ -140,7 +140,7 @@ const assignCycles = (
 // an in-game merge.
 export const sortDrags = (
   board: readonly SortPiece[],
-  priorityCells: readonly number[]
+  prioritySlots: readonly number[]
 ): SortDrag[] => {
   if (board.length === 0) {
     return [];
@@ -150,7 +150,7 @@ export const sortDrags = (
   const sortedDesc = [...board].sort((a, b) => b.tier - a.tier);
   const slotWanted = new Map<number, number>();
   for (let i = 0; i < sortedDesc.length; i++) {
-    const slot = priorityCells[i];
+    const slot = prioritySlots[i];
     if (slot === undefined) {
       break;
     }
@@ -158,32 +158,32 @@ export const sortDrags = (
   }
 
   // 2. Pieces already at a correct-tier slot are fixed; they never move.
-  const cellToPiece = new Map<number, SortPiece>();
+  const pieceAt = new Map<number, SortPiece>();
   for (const piece of board) {
-    cellToPiece.set(piece.at, piece);
+    pieceAt.set(piece.at, piece);
   }
-  const fixedCells = new Set<number>();
+  const fixedSlots = new Set<number>();
   for (const piece of board) {
     if (slotWanted.get(piece.at) === piece.tier) {
-      fixedCells.add(piece.at);
+      fixedSlots.add(piece.at);
     }
   }
 
-  // 3a. Cycle assignment first: dual cells (misplaced piece on a slot wanting
-  // another tier) are the only cells that can form cycles. Assign them to
+  // 3a. Cycle assignment first: dual Slots (misplaced piece on a slot wanting
+  // another tier) are the only Slots that can form cycles. Assign them to
   // maximize the cycle count, which minimizes drags.
   const pieceTarget = new Map<number, number>();
-  const duals: DualCell[] = [];
+  const duals: DualSlot[] = [];
   for (const piece of board) {
-    if (fixedCells.has(piece.at)) {
+    if (fixedSlots.has(piece.at)) {
       continue;
     }
     const want = slotWanted.get(piece.at);
     if (want !== undefined) {
-      duals.push({ cell: piece.at, want, have: piece.tier });
+      duals.push({ at: piece.at, want, have: piece.tier });
     }
   }
-  const cycleCells = assignCycles(duals, pieceTarget);
+  const cycleSlots = assignCycles(duals, pieceTarget);
 
   // 3b. Chain assignment for everything left: misplaced pieces not consumed by
   // a cycle (pure sources + leftover duals) routed to unfilled slots not
@@ -192,7 +192,7 @@ export const sortDrags = (
   // chains, all of equal drag cost.
   const misplacedByTier = new Map<number, number[]>();
   for (const piece of board) {
-    if (fixedCells.has(piece.at) || cycleCells.has(piece.at)) {
+    if (fixedSlots.has(piece.at) || cycleSlots.has(piece.at)) {
       continue;
     }
     const list = misplacedByTier.get(piece.tier);
@@ -204,7 +204,7 @@ export const sortDrags = (
   }
   const unfilledByTier = new Map<number, number[]>();
   for (const [slot, wantedTier] of slotWanted) {
-    if (fixedCells.has(slot) || cycleCells.has(slot)) {
+    if (fixedSlots.has(slot) || cycleSlots.has(slot)) {
       continue;
     }
     const list = unfilledByTier.get(wantedTier);
@@ -229,17 +229,17 @@ export const sortDrags = (
   }
 
   // 4. Decompose graph into chains then cycles, emit drags.
-  const sourceCells = new Set(pieceTarget.keys());
-  const targetCells = new Set(pieceTarget.values());
+  const sourceSlots = new Set(pieceTarget.keys());
+  const targetSlots = new Set(pieceTarget.values());
   const moves: SortDrag[] = [];
   const visited = new Set<number>();
 
   // Chains: start at a source that is not anyone's target. Walk forward
-  // until the next cell is not a source (empty target = chain end).
-  // Forward emit keeps the source cell at chainNodes[0]; the carried
+  // until the next Slot is not a source (empty target = chain end).
+  // Forward emit keeps the source Slot at chainNodes[0]; the carried
   // piece's tier is the original piece at chainNodes[i-1].
-  for (const start of sourceCells) {
-    if (visited.has(start) || targetCells.has(start)) {
+  for (const start of sourceSlots) {
+    if (visited.has(start) || targetSlots.has(start)) {
       continue;
     }
     const chainNodes: number[] = [start];
@@ -248,14 +248,14 @@ export const sortDrags = (
     while (pieceTarget.has(curr)) {
       const next = pieceTarget.get(curr)!;
       chainNodes.push(next);
-      if (!sourceCells.has(next)) {
+      if (!sourceSlots.has(next)) {
         break;
       }
       visited.add(next);
       curr = next;
     }
     for (let i = 1; i < chainNodes.length; i++) {
-      const carried = cellToPiece.get(chainNodes[i - 1]!);
+      const carried = pieceAt.get(chainNodes[i - 1]!);
       if (carried === undefined) {
         continue;
       }
@@ -267,10 +267,10 @@ export const sortDrags = (
     }
   }
 
-  // Cycles: remaining unvisited source cells form pure cycles. Walk until
-  // we return to start. Same forward-emit pattern: source cell stays at
+  // Cycles: remaining unvisited source Slots form pure cycles. Walk until
+  // we return to start. Same forward-emit pattern: source Slot stays at
   // cycleNodes[0]; emit k-1 drags for a k-cycle.
-  for (const start of sourceCells) {
+  for (const start of sourceSlots) {
     if (visited.has(start)) {
       continue;
     }
@@ -283,7 +283,7 @@ export const sortDrags = (
       curr = pieceTarget.get(curr)!;
     }
     for (let i = 1; i < cycleNodes.length; i++) {
-      const carried = cellToPiece.get(cycleNodes[i - 1]!);
+      const carried = pieceAt.get(cycleNodes[i - 1]!);
       if (carried === undefined) {
         continue;
       }
