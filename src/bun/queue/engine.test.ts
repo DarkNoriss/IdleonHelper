@@ -39,16 +39,14 @@ const script = (
 ): ScriptDescriptor => ({ id, name: id, recurring: false, run, ...extra });
 
 /** A Queue on a fake Game; `runs` lists each Run's script id in order. */
-const fakeQueue = (scripts: (runs: string[]) => ScriptDescriptor[]) => {
+const fakeQueue = (
+  scripts: (runs: string[]) => ScriptDescriptor[],
+  adapter: GameAdapter = { create: () => ({}) as Game, cancel: () => {} }
+) => {
   const runs: string[] = [];
   const transcriptStarts: string[] = [];
   const engine = createQueueEngine({
-    openRun: (run, options) =>
-      openGameRun(
-        { create: () => ({}) as Game, cancel: () => {} },
-        run,
-        options
-      ),
+    openRun: (run, options) => openGameRun(adapter, run, options),
     openProbeRun: () => {
       throw new Error("no Probes in this test");
     },
@@ -219,6 +217,89 @@ describe("queue engine", () => {
 
     expect(q.runs).toEqual(["cycle", "cycle", "cycle"]);
     expect(q.engine.get().queue.map((i) => i.itemId)).toEqual([itemId]);
+  });
+});
+
+describe("exit cleanups", () => {
+  /** A Game whose clicks refuse once the Run is cancelled, and a cleanup Game that ignores it. */
+  const cleanupAdapter = () => {
+    const clicks: string[] = [];
+    const adapter: GameAdapter = {
+      create: ({ token }) =>
+        ({
+          click: async () => {
+            token.throwIfCancelled();
+            clicks.push("run");
+          },
+        }) as unknown as Game,
+      cancel: () => {},
+      cleanup: () => ({
+        click: async () => {
+          clicks.push("cleanup");
+        },
+        readSlots: async () => ({ slots: [], timedOut: false }),
+      }),
+    };
+    return { adapter, clicks };
+  };
+  const POINT = { x: 1, y: 1 };
+
+  test("a cancelled Run's cleanup still clicks, on a Game that ignores the cancel", async () => {
+    const { adapter, clicks } = cleanupAdapter();
+    const q = fakeQueue(
+      (runs) => [
+        script("move", async ({ token, onExit }) => {
+          runs.push("move");
+          onExit(async (game) => game.click(POINT));
+          return untilCancelled(token);
+        }),
+      ],
+      adapter
+    );
+
+    const itemId = q.enqueue("move");
+    await sleep(5);
+    q.engine.remove(itemId);
+    await sleep(30);
+
+    expect(clicks).toEqual(["cleanup"]);
+  });
+
+  test("a failed Run's cleanup runs too", async () => {
+    const { adapter, clicks } = cleanupAdapter();
+    const q = fakeQueue(
+      () => [
+        script("move", async ({ onExit }) => {
+          onExit(async (game) => game.click(POINT));
+          throw new Error("boom");
+        }),
+      ],
+      adapter
+    );
+
+    q.enqueue("move");
+    await sleep(20);
+
+    expect(clicks).toEqual(["cleanup"]);
+  });
+
+  test("a cleanup the Script removed itself does not run", async () => {
+    const { adapter, clicks } = cleanupAdapter();
+    const q = fakeQueue(
+      () => [
+        script("move", async ({ game, onExit }) => {
+          const remove = onExit(async (g) => g.click(POINT));
+          await game.click(POINT);
+          remove();
+        }),
+      ],
+      adapter
+    );
+
+    q.enqueue("move");
+    await sleep(20);
+
+    expect(clicks).toEqual(["run"]);
   });
 });
 

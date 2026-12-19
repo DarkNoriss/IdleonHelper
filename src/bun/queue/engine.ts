@@ -14,7 +14,11 @@ import {
   type ProbeOptions,
 } from "../game/probe";
 import { isCancellation } from "../game/protocol";
-import { nextRunAtOf, type ScriptDescriptor } from "../scripts/define-script";
+import {
+  type ExitCleanup,
+  nextRunAtOf,
+  type ScriptDescriptor,
+} from "../scripts/define-script";
 import { logger } from "../utils/logger";
 import { type RunContextStore, runContext } from "../utils/run-context";
 
@@ -199,15 +203,24 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
     descriptor: ScriptDescriptor,
     run: GameRun
   ): Promise<unknown> => {
+    const cleanups = new Set<ExitCleanup>();
     try {
-      return await inTranscript(item, () =>
-        descriptor.run({
-          token: run.token,
-          game: run.game,
-          save: run.save,
-          args: item.args,
-        })
-      );
+      return await inTranscript(item, async () => {
+        try {
+          return await descriptor.run({
+            token: run.token,
+            game: run.game,
+            save: run.save,
+            args: item.args,
+            onExit: (cleanup) => {
+              cleanups.add(cleanup);
+              return () => cleanups.delete(cleanup);
+            },
+          });
+        } finally {
+          await runCleanups(item.scriptName, run, cleanups);
+        }
+      });
     } finally {
       if (run.recording !== undefined) {
         try {
@@ -218,6 +231,32 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
             `queue: recording ${item.scriptName} failed - ${errorMessage(error)}`
           );
         }
+      }
+    }
+  };
+
+  /** Runs the exit cleanups a Run left registered, each on its own; never throws. */
+  const runCleanups = async (
+    scriptName: string,
+    run: GameRun,
+    cleanups: ReadonlySet<ExitCleanup>
+  ): Promise<void> => {
+    if (cleanups.size === 0) {
+      return;
+    }
+    if (run.cleanup === null) {
+      logger.warn(
+        `queue: ${scriptName} left ${cleanups.size} exit cleanup(s) and its Game has no cleanup Game`
+      );
+      return;
+    }
+    for (const cleanup of cleanups) {
+      try {
+        await cleanup(run.cleanup);
+      } catch (error) {
+        logger.error(
+          `queue: ${scriptName} exit cleanup failed - ${errorMessage(error)}`
+        );
       }
     }
   };

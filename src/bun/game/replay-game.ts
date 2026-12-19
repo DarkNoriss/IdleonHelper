@@ -16,7 +16,7 @@ import {
   type Target,
   type Targets,
 } from "./game";
-import type { GameAdapter } from "./game-run";
+import type { CleanupGame, GameAdapter } from "./game-run";
 import {
   type RecordedInput,
   type RecordedLook,
@@ -33,6 +33,11 @@ export type Replay = {
    * repeats its last answer and `waitForNewer` times out (null).
    */
   save: SaveSource;
+  /**
+   * The Run's cleanup Game: the same Recording and input list, but it
+   * answers after the Run is cancelled.
+   */
+  cleanup: CleanupGame;
   /** The input the Script sent, in order, as RecordedInput. */
   readonly input: RecordedInput[];
   /** The current step's index; it moves on after each input. */
@@ -92,8 +97,10 @@ export const createReplayGame = (
 
   const checkCancelled = () => options.token?.throwIfCancelled();
 
-  const answer = <L extends RecordedLook>(key: LookKey): L => {
-    checkCancelled();
+  const answer = <L extends RecordedLook>(key: LookKey, check = true): L => {
+    if (check) {
+      checkCancelled();
+    }
     const wanted = canonical(key);
     const matches = (recording.steps[step]?.looks ?? []).filter(
       (look) => canonical(keyOf(look)) === wanted
@@ -113,8 +120,10 @@ export const createReplayGame = (
     return matches[Math.min(times, matches.length - 1)] as L;
   };
 
-  const send = async (sent: RecordedInput): Promise<void> => {
-    checkCancelled();
+  const send = async (sent: RecordedInput, check = true): Promise<void> => {
+    if (check) {
+      checkCancelled();
+    }
     input.push(sent);
     step += 1;
     answered = new Map();
@@ -171,6 +180,16 @@ export const createReplayGame = (
     }),
   };
 
+  const cleanup: CleanupGame = {
+    click: (point, clickOptions) =>
+      send(withOptions({ op: "click", point }, clickOptions), false),
+    readSlots: async (request): Promise<SlotsRead> =>
+      answer<Extract<RecordedLook, { op: "readSlots" }>>(
+        { op: "readSlots", request },
+        false
+      ).result,
+  };
+
   let saveRead = 0;
   /** Each Save file parsed once; each read keeps its own freshness. */
   const saveFiles = new Map<string, RawJson>();
@@ -210,6 +229,7 @@ export const createReplayGame = (
 
   return {
     game,
+    cleanup,
     save,
     input,
     step: () => step,
@@ -233,6 +253,7 @@ export const createReplayAdapter = (
     },
     cancel: () => {},
     save: () => latest!.save,
+    cleanup: () => latest!.cleanup,
     latest: () => latest,
   };
 };

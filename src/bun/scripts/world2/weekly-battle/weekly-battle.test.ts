@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { bindSave, noSave } from "../../../save/run-save";
 import { createCancellationToken } from "../../../utils/cancellation-token";
 import { createFakeGame } from "../../_shared/testing/fake-game";
+import { noExit } from "../../define-script";
 import weeklyBattle from "./weekly-battle";
 
 const run = (
@@ -9,6 +10,7 @@ const run = (
   steps: number[]
 ) =>
   weeklyBattle.run({
+    onExit: noExit,
     token: createCancellationToken(),
     game,
     save: bindSave(noSave, createCancellationToken()),
