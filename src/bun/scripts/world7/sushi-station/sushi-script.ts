@@ -6,6 +6,7 @@ import { logger } from "../../../utils/index";
 import { runContext } from "../../../utils/run-context";
 import { transcriptPathFor } from "../../../utils/transcript-sink";
 import { defineScript, type NextRun } from "../../define-script";
+import { sushiSessions } from "./app-sessions";
 import { runAutoCycle } from "./auto";
 import { DOUBLER_MODE_ON } from "./shop";
 import {
@@ -68,7 +69,19 @@ export default defineScript<
       ...(frameDir === undefined ? {} : { frameDir }),
     };
     if (mode === "auto") {
-      return await runAutoCycle(common);
+      const cycle = await runAutoCycle(common);
+      // One Auto session per Auto Queue item (#250).
+      const itemId = runContext.getStore()?.runId;
+      if (itemId !== undefined) {
+        try {
+          sushiSessions().append(itemId, cycle.summary);
+        } catch (error) {
+          logger.warn(
+            `sushi: the Cycle summary was not kept - ${error instanceof Error ? error.message : String(error)}`
+          );
+        }
+      }
+      return cycle;
     }
     await runSushiMode({
       ...common,
