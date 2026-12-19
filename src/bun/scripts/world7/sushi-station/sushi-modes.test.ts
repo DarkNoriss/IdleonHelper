@@ -482,6 +482,10 @@ describe("park", () => {
   });
 });
 
+/** Where an input landed: a drag's two ends, a click's point. */
+const where = (i: RecordedInput) =>
+  i.op === "drag" ? [i.start, i.end] : i.op === "click" ? i.point : i.op;
+
 /** A Save with Movement Mittens owned. */
 const mittens = (rows: readonly string[]): SaveSpec => ({
   rows,
@@ -622,8 +626,6 @@ describe("Slot layout", () => {
     );
     await result.catch(() => undefined);
 
-    const where = (i: RecordedInput) =>
-      i.op === "drag" ? [i.start, i.end] : i.op === "click" ? i.point : i.op;
     expect(replay.input.slice(0, 5).map(where)).toEqual([
       [slotPoint(0), slotPoint(1)],
       GLOVE,
