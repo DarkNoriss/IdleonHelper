@@ -139,5 +139,13 @@ Where the sushi sit between **Bursts**, chosen so **Plates** and **Fires** earn 
 What the next **Cook** waits on: fuel (an empty **Slot**, but less fuel than the **Cook tier** costs) or **Slots** (enough fuel, but no empty **Slot**). Bucks are not a **Bottleneck** of the **Board**; they only hold back the next upgrade.
 _Avoid_: Limit, constraint
 
+**Upgrade**:
+One row of the Sushi Station shop, bought a level at a time with bucks. A row unlocks when the active character's Research level reaches the row's requirement and the row above it has at least one level.
+_Avoid_: Upg, shop item
+
+**Must-have upgrade**:
+An **Upgrade** that Auto buys before any other because a Script needs what it unlocks, not for what it adds to bucks or fuel: Sushi Tier Vision, Combo Meter, Movement Mittens, Barium Firelighter and Heat of the East Wind.
+_Avoid_: Priority upgrade, key upgrade
+
 **Advisor**:
 The page that tells the player what limits their Sushi Station now and what to do next, without clicking anything.
