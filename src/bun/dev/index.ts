@@ -4,6 +4,7 @@ import { version } from "../../../package.json";
 import { errorMessage } from "../../shared/error-message";
 import type { ScriptMap } from "../../types/scripts";
 import { queueEngine } from "../queue/index";
+import { saveHolder } from "../save/save-holder";
 import { getState, setState } from "../state-hub";
 import { logger, transcriptPathFor } from "../utils/index";
 import {
@@ -90,6 +91,7 @@ export const startDevTools = (scripts: RegisteredScript[]): void => {
         panic: panicExit,
         status: () => queueEngine.get(),
         transcriptPath: transcriptPathFor,
+        save: saveHolder.latest,
       },
     });
     setState("devServer", { port: commandServer.port, armed: true });

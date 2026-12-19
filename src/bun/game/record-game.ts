@@ -8,11 +8,16 @@
 import { existsSync } from "node:fs";
 import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import type { RunSave } from "../save/run-save";
+import type { SaveSnapshot } from "../save/save-holder";
 import type { Game, Sighting, Target, Targets } from "./game";
 import { isTarget } from "./game";
 import {
   type RecordedInput,
   type RecordedLook,
+  type RecordedSave,
+  type RecordedSaveAnswer,
+  type RecordedSaveRead,
   RECORDING_MANIFEST,
   RECORDING_VERSION,
   type Recording,
@@ -23,6 +28,8 @@ import {
 export type Recorder = {
   /** The Game to hand the Script: the wrapped Game, recording every call. */
   game: Game;
+  /** The Save to hand the Script, recording every read; when one was given. */
+  save?: RunSave;
   /** The Recording folder, absolute. */
   folder: string;
   /** The Recording so far. */
@@ -32,17 +39,27 @@ export type Recorder = {
 };
 
 const FRAMES = "frames";
+const SAVES = "saves";
 
 /** A copy that later changes to the caller's object cannot reach. */
 const copy = <T>(value: T): T => structuredClone(value);
 
 /**
  * Wraps `inner` so each call it answers is written to a Recording in
- * `folder` (created if missing). A call that throws is not recorded.
+ * `folder` (created if missing). A call that throws is not recorded. With
+ * `innerSave`, each Save read is recorded too, each distinct Save once as
+ * `saves/<n>.json`.
  */
-export const recordGame = (inner: Game, folder: string): Recorder => {
+export const recordGame = (
+  inner: Game,
+  folder: string,
+  innerSave?: RunSave
+): Recorder => {
   const root = resolve(folder);
   const steps: RecordingStep[] = [{ looks: [] }];
+  const saves: RecordedSave[] = [];
+  /** The file each Save was written to, by the snapshot it came as. */
+  const saveFiles = new Map<SaveSnapshot, string>();
   let frames = 0;
   let writes: Promise<void> = Promise.resolve();
   let writeError: unknown = null;
@@ -53,6 +70,7 @@ export const recordGame = (inner: Game, folder: string): Recorder => {
     steps: steps.filter(
       (step) => step.looks.length > 0 || step.input !== undefined
     ),
+    ...(saves.length === 0 ? {} : { saves: copy(saves) }),
   });
 
   const write = async (): Promise<void> => {
@@ -96,6 +114,47 @@ export const recordGame = (inner: Game, folder: string): Recorder => {
     save();
     return result;
   };
+
+  /** Records one Save read, writing the Save's file the first time. */
+  const readSave = (
+    read: RecordedSaveRead,
+    snapshot: SaveSnapshot | null
+  ): SaveSnapshot | null => {
+    let answer: RecordedSaveAnswer | null = null;
+    if (snapshot !== null) {
+      let file = saveFiles.get(snapshot);
+      if (file === undefined) {
+        file = `${SAVES}/${String(saveFiles.size).padStart(3, "0")}.json`;
+        saveFiles.set(snapshot, file);
+        const absolute = join(root, file);
+        const json = JSON.stringify(snapshot.save);
+        const writeSave = async (): Promise<void> => {
+          await mkdir(join(root, SAVES), { recursive: true });
+          await writeFile(absolute, json);
+        };
+        writes = writes.then(writeSave).catch((error: unknown) => {
+          writeError = error;
+        });
+      }
+      const { lastUpdated, receivedAt, fromCache } = snapshot;
+      answer = { file, lastUpdated, receivedAt, fromCache };
+    }
+    saves.push({ ...read, answer });
+    save();
+    return snapshot;
+  };
+
+  const recordedSave: RunSave | undefined =
+    innerSave === undefined
+      ? undefined
+      : {
+          latest: () => readSave({ op: "latest" }, innerSave.latest()),
+          waitForNewer: async (after, options) =>
+            readSave(
+              { op: "waitForNewer", after, timeoutMs: options.timeoutMs },
+              await innerSave.waitForNewer(after, options)
+            ),
+        };
 
   /** Records an input once the Game sent it; the next step begins. */
   const sent = async (
@@ -221,6 +280,7 @@ export const recordGame = (inner: Game, folder: string): Recorder => {
 
   return {
     game,
+    ...(recordedSave === undefined ? {} : { save: recordedSave }),
     folder: root,
     recording,
     saved: async () => {

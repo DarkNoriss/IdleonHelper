@@ -15,6 +15,7 @@ const noActions: CommandActions = {
   panic: () => ({ cancelledItemIds: [] }),
   status: () => ({}),
   transcriptPath: () => "",
+  save: () => null,
 };
 
 const authed = (s: CommandServer, method = "GET", body?: unknown) => ({
@@ -242,5 +243,96 @@ describe("startCommandServer", () => {
 
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: "unknown script" });
+  });
+
+  describe("GET /save", () => {
+    const snapshot = {
+      save: {
+        data: { Sushi: "[[1,2]]", OptLacc: [0, 1] },
+        companion: { l: ["27,1"] },
+        lastUpdated: 4000,
+      },
+      lastUpdated: 4000,
+      receivedAt: 5000,
+      fromCache: false,
+    };
+    const freshness = { lastUpdated: 4000, receivedAt: 5000, fromCache: false };
+
+    it("answers the latest Save with its freshness", async () => {
+      const s = start({ save: () => snapshot });
+
+      const res = await fetch(`http://127.0.0.1:${s.port}/save`, authed(s));
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual(snapshot);
+    });
+
+    it("answers one top-level key of the Save's data with the freshness", async () => {
+      const s = start({ save: () => snapshot });
+
+      const res = await fetch(
+        `http://127.0.0.1:${s.port}/save/Sushi`,
+        authed(s)
+      );
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({
+        key: "Sushi",
+        value: "[[1,2]]",
+        ...freshness,
+      });
+    });
+
+    it("answers the companion document under its envelope key", async () => {
+      const s = start({ save: () => snapshot });
+
+      const res = await fetch(
+        `http://127.0.0.1:${s.port}/save/companion`,
+        authed(s)
+      );
+
+      expect(await res.json()).toEqual({
+        key: "companion",
+        value: { l: ["27,1"] },
+        ...freshness,
+      });
+    });
+
+    it("answers 404 for a key the Save does not have", async () => {
+      const s = start({ save: () => snapshot });
+
+      const res = await fetch(
+        `http://127.0.0.1:${s.port}/save/Nope`,
+        authed(s)
+      );
+
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({
+        error: "the Save has no key Nope",
+        ...freshness,
+      });
+    });
+
+    it("answers 503 with a reason while there is no Save", async () => {
+      const s = start();
+
+      for (const route of ["/save", "/save/Sushi"]) {
+        const res = await fetch(
+          `http://127.0.0.1:${s.port}${route}`,
+          authed(s)
+        );
+        expect(res.status).toBe(503);
+        expect(await res.json()).toEqual({
+          error:
+            "no Save yet: the view has not sent one (signed out, or its first Save has not loaded)",
+        });
+      }
+    });
+
+    it("needs the bearer token", async () => {
+      const s = start({ save: () => snapshot });
+
+      expect((await fetch(`http://127.0.0.1:${s.port}/save`)).status).toBe(401);
+    });
   });
 });

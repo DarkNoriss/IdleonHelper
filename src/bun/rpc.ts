@@ -1,9 +1,11 @@
 import { BrowserView } from "electrobun/bun";
+import { errorMessage } from "../shared/error-message";
 import type { AppRPC } from "../shared/rpc-schema";
 import { cancelSignIn, signIn } from "./auth/auth-rpc";
 import { isDevBuild } from "./build-info";
 import { getMainWindow } from "./main-window";
 import { queueEngine } from "./queue/index";
+import { saveHolder } from "./save/save-holder";
 import { cancelSolver, solve, weeklyBattleFetch } from "./scripts/index";
 import { getState, setState } from "./state-hub";
 import { getLogs, logger } from "./utils/index";
@@ -70,6 +72,13 @@ export const createAppRpc = () =>
         },
         windowClose: () => {
           getMainWindow()?.close();
+        },
+        saveChanged: ({ json, fromCache }) => {
+          try {
+            saveHolder.put(json, { fromCache });
+          } catch (error) {
+            logger.warn(`save: kept the last Save - ${errorMessage(error)}`);
+          }
         },
       },
     },

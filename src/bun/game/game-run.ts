@@ -1,3 +1,5 @@
+import { bindSave, noSave, type RunSave } from "../save/run-save";
+import type { SaveSource } from "../save/save-holder";
 import {
   type CancellationToken,
   createCancellationToken,
@@ -13,11 +15,19 @@ export type GameAdapter = {
   create: (run: RunBinding) => Game;
   /** Stops the backend work of one Run. */
   cancel: (runId: string) => void;
+  /**
+   * Where the Run's Save comes from, called after `create` for the same Run.
+   * The Save is not part of the Game seam (ADR 0007); without it a Run has
+   * no Save.
+   */
+  save?: (run: RunBinding) => SaveSource;
 };
 
 /** A Run's Game together with the handle to cancel the Run. */
 export type GameRun = RunBinding & {
   game: Game;
+  /** The Run's Save (`ctx.save`), bound to its token. */
+  save: RunSave;
   cancel: () => void;
   /** The Recording folder when the Run is recorded (#196). */
   recording?: string;
@@ -28,7 +38,8 @@ export type GameRun = RunBinding & {
 export type GameRunOptions = {
   /**
    * Record the Run into this folder: each look's Frame as a PNG, its
-   * Sightings and the input sent, in the format the replay adapter reads.
+   * Sightings, the input sent and the Saves read, in the format the replay
+   * adapter reads.
    */
   recordTo?: string;
 };
@@ -46,14 +57,16 @@ export const openGameRun = (
   const runId = run.runId ?? crypto.randomUUID();
   const token = run.token ?? createCancellationToken();
   const game = adapter.create({ runId, token });
+  const save = bindSave(adapter.save?.({ runId, token }) ?? noSave, token);
   const recorder =
     options.recordTo === undefined
       ? undefined
-      : recordGame(game, options.recordTo);
+      : recordGame(game, options.recordTo, save);
   return {
     runId,
     token,
     game: recorder?.game ?? game,
+    save: recorder?.save ?? save,
     cancel: () => {
       token.cancel();
       adapter.cancel(runId);

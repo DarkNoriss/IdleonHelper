@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { bindSave, noSave } from "../../../save/run-save";
 import { createCancellationToken } from "../../../utils/cancellation-token";
 import { createFakeGame } from "../../_shared/testing/fake-game";
 import weeklyBattle from "./weekly-battle";
@@ -7,7 +8,12 @@ const run = (
   game: ReturnType<typeof createFakeGame>["game"],
   steps: number[]
 ) =>
-  weeklyBattle.run({ token: createCancellationToken(), game, args: [steps] });
+  weeklyBattle.run({
+    token: createCancellationToken(),
+    game,
+    save: bindSave(noSave, createCancellationToken()),
+    args: [steps],
+  });
 
 describe("weekly battle", () => {
   test("on the select screen, clicks each chosen step in order", async () => {

@@ -12,6 +12,7 @@ import {
   subscribeToCloudsave,
 } from "@/firebase/cloudsave-subscription";
 import { onMessage, rpc } from "@/lib/rpc";
+import { createSavePush } from "@/lib/save-push";
 import { errorMessage } from "@/shared/error-message";
 import { useConnectionStore } from "@/store/connection";
 import { useRawJsonStore } from "@/store/raw-json";
@@ -48,6 +49,23 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     return () => {
       unsubscribeAuth();
       unsubscribeSnapshot?.();
+    };
+  }, []);
+
+  // Push each new Save to the main process's Save holder (ADR 0007). The
+  // persisted copy counts as cached until a live snapshot lands.
+  useEffect(() => {
+    const push = createSavePush((save) => rpc.send.saveChanged(save));
+    const update = () => {
+      const { isStale, lastUpdated } = useConnectionStore.getState();
+      push(useRawJsonStore.getState().rawJson, isStale || lastUpdated === null);
+    };
+    update();
+    const unsubscribeSave = useRawJsonStore.subscribe(update);
+    const unsubscribeConnection = useConnectionStore.subscribe(update);
+    return () => {
+      unsubscribeSave();
+      unsubscribeConnection();
     };
   }, []);
 
