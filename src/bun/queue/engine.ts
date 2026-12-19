@@ -168,6 +168,7 @@ const executeRun = async (
         await descriptor.run({
           token: run.token,
           game: run.game,
+          save: run.save,
           args: item.args,
         });
         endRun(ctxStore, "completed");

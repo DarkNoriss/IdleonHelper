@@ -2,6 +2,7 @@
 // runs outside the Queue opens an ad-hoc Run with `createGameRun()`.
 
 import { liveGameAdapter } from "../backend/backend-client";
+import { saveHolder } from "../save/save-holder";
 import {
   type GameRun,
   type GameRunOptions,
@@ -22,9 +23,11 @@ export type {
 
 /**
  * Opens a Game for a Queue Run (pass its binding) or an ad-hoc Run (pass
- * nothing). Pass `recordTo` to record the Run into that folder.
+ * nothing). Its Save comes from the main process's Save holder. Pass
+ * `recordTo` to record the Run into that folder.
  */
 export const createGameRun = (
   run?: Partial<RunBinding>,
   options?: GameRunOptions
-): GameRun => openGameRun(liveGameAdapter, run, options);
+): GameRun =>
+  openGameRun({ ...liveGameAdapter, save: () => saveHolder }, run, options);

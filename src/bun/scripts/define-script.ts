@@ -1,10 +1,17 @@
 import type { Game } from "../game/game";
+import type { RunSave } from "../save/run-save";
 import type { CancellationToken } from "../utils/cancellation-token";
 
 export type ScriptContext<TArgs extends unknown[] = []> = {
   token: CancellationToken;
   /** The Run's Game; its calls are bound to the Run and take no token. */
   game: Game;
+  /**
+   * The latest Save the view sent (ADR 0007) and a wait for a newer one,
+   * bound to the Run. A Script that needs the Save and finds none logs why
+   * and stops.
+   */
+  save: RunSave;
   args: TArgs;
 };
 
@@ -40,6 +47,7 @@ export const defineScript = <TArgs extends unknown[] = [], TResult = void>(
     config.run({
       token: context.token,
       game: context.game,
+      save: context.save,
       args: context.args as TArgs,
     }),
 });

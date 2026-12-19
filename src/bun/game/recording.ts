@@ -87,9 +87,36 @@ export type RecordingStep = {
   input?: RecordedInput;
 };
 
+/**
+ * A Save as a Run got it, without the Save itself: `file` is the JSON file
+ * holding the Save, relative to the manifest's folder.
+ */
+export type RecordedSaveAnswer = {
+  file: string;
+  lastUpdated: number | null;
+  receivedAt: number;
+  fromCache: boolean;
+};
+
+/**
+ * One read of the Save (`ctx.save`, ADR 0007) and its answer, null when there
+ * was no Save or a wait timed out. The Save is not part of the Game seam, so
+ * its reads are kept in their own list, in the order the Run made them.
+ */
+export type RecordedSave = RecordedSaveRead & {
+  answer: RecordedSaveAnswer | null;
+};
+
+/** A Save read as the Run called it. */
+export type RecordedSaveRead =
+  | { op: "latest" }
+  | { op: "waitForNewer"; after: number; timeoutMs: number };
+
 export type Recording = {
   version: typeof RECORDING_VERSION;
   steps: RecordingStep[];
+  /** The Save reads the Run made; absent when it read none. */
+  saves?: RecordedSave[];
 };
 
 /** Drops undefined options so recorded input reads like the call. */
@@ -139,11 +166,21 @@ export const parseRecording = (value: unknown, source: string): Recording => {
       fail(`step ${i} input needs an op`);
     }
   });
+  const { saves } = value;
+  if (
+    saves !== undefined &&
+    !(
+      Array.isArray(saves) &&
+      saves.every((read) => isObject(read) && typeof read.op === "string")
+    )
+  ) {
+    fail("saves needs a list of reads, each with an op");
+  }
   return value as Recording;
 };
 
 /**
- * Reads a Recording folder's manifest. Frame and snapshot paths come back
+ * Reads a Recording folder's manifest. Frame, snapshot and Save paths come back
  * resolved against the folder, so they can be opened directly.
  */
 export const loadRecording = async (folder: string): Promise<Recording> => {
@@ -164,6 +201,11 @@ export const loadRecording = async (folder: string): Promise<Recording> => {
       if (look.op === "snapshot") {
         look.path = resolve(folder, look.path);
       }
+    }
+  }
+  for (const read of recording.saves ?? []) {
+    if (read.answer !== null) {
+      read.answer.file = resolve(folder, read.answer.file);
     }
   }
   return recording;
