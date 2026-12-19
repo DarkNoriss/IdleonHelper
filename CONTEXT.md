@@ -43,6 +43,10 @@ _Avoid_: Image, template, needle
 Where a **Target** was found on a **Frame**, and how closely it matched.
 _Avoid_: Match, hit, result
 
+**Probe**:
+One Game call an agent makes through the dev command server, outside any Script: take a Frame, look for a Target, classify, click, drag or press a key. Each Probe is its own short ad-hoc **Run**.
+_Avoid_: Debug call, test click
+
 **Recording**:
 The **Frames** a **Run** saw, the **Sightings** it got on each, and the input it sent, saved so the **Run** can be replayed without the **Game window**.
 _Avoid_: Fixture, capture
