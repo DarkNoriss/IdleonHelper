@@ -116,6 +116,10 @@ export type SushiSave = {
   upgrades: readonly number[];
   /** `Sushi[3]`: Fire per column. */
   fires: readonly number[];
+  /** `Sushi[4]`: fuel, bucks, Cook tier (`[4]`, 1-based), Shakers, best Combo. */
+  stats: readonly number[];
+  /** `Sushi[5]`: per Tier, -1 never made, 0 made, 1 Perfecto. */
+  discovery: readonly number[];
   /** When the main process got this Save (epoch ms). */
   receivedAt: number;
 };
@@ -148,6 +152,8 @@ export const sushiSaveOf = (
     plates: numbers(sushi[1]),
     upgrades: numbers(sushi[2]),
     fires: numbers(sushi[3]),
+    stats: numbers(sushi[4]),
+    discovery: numbers(sushi[5]),
     receivedAt: snapshot.receivedAt,
   };
 };
@@ -378,6 +384,7 @@ export const createBoardReader = (options: BoardReaderOptions) => {
   const lastAction = new Map<number, number>();
   const summary = new Map<number, UnreadableEntry>();
   let lastDisagreement = "";
+  let lastUnreadable = "";
   let frames = 0;
 
   const read = async (
@@ -401,7 +408,13 @@ export const createBoardReader = (options: BoardReaderOptions) => {
     let reading = boardFromRead(result, save, (at) => lastAction.get(at));
 
     let frame: string | undefined;
-    if (reading.unreadable.length > 0 && !reading.tierVisionOff) {
+    const unreadableKey = reading.tierVisionOff
+      ? ""
+      : reading.unreadable
+          .map((u) => `${u.position}:${u.saveTier}:${u.labelled}`)
+          .join(" ");
+    // Logged, and its Frame kept, once per change of the Unreadable Slots.
+    if (unreadableKey !== "" && unreadableKey !== lastUnreadable) {
       if (options.frameDir !== undefined) {
         // Read again keeping the Frame, so the fixture holds what was read.
         frame = join(
@@ -424,6 +437,7 @@ export const createBoardReader = (options: BoardReaderOptions) => {
           .join(" ")}${frame ? ` - frame ${frame}` : ""}`
       );
     }
+    lastUnreadable = unreadableKey;
 
     if (reading.disagreements !== null) {
       const line = agrees(reading.disagreements)

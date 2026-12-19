@@ -25,11 +25,6 @@ type TrappingPrefs = {
   collect: TrappingCollectPrefs;
 };
 type FarmingPrefs = { overgrowth: string };
-type SushiPrefs = { shouldCook: boolean };
-type SushiHeatOfTheEastWindPrefs = {
-  shouldCook: boolean;
-  mergeAboveHotew: boolean;
-};
 type SushiOptimizerPrefs = {
   category: OptimizerCategory;
   maxSteps: OptimizerMaxSteps;
@@ -81,8 +76,6 @@ type UiPrefsState = {
   construction: ConstructionPrefs;
   trapping: TrappingPrefs;
   farming: FarmingPrefs;
-  sushi: SushiPrefs;
-  sushiHeatOfTheEastWind: SushiHeatOfTheEastWindPrefs;
   sushiOptimizer: SushiOptimizerPrefs;
   sushiUpgraderRun: UpgraderRunState;
   compassOptimizer: CompassOptimizerPrefs;
@@ -103,10 +96,6 @@ type UiPrefsState = {
   setTrappingPlace: (patch: Partial<TrappingPlacePrefs>) => void;
   setTrappingCollect: (patch: Partial<TrappingCollectPrefs>) => void;
   setFarming: (patch: Partial<FarmingPrefs>) => void;
-  setSushi: (patch: Partial<SushiPrefs>) => void;
-  setSushiHeatOfTheEastWind: (
-    patch: Partial<SushiHeatOfTheEastWindPrefs>
-  ) => void;
   setSushiOptimizer: (patch: Partial<SushiOptimizerPrefs>) => void;
   setSushiUpgraderRun: (patch: Partial<UpgraderRunState>) => void;
   setCompassOptimizer: (patch: Partial<CompassOptimizerPrefs>) => void;
@@ -143,8 +132,6 @@ export const useUiPrefsStore = create<UiPrefsState>()(
         collect: { trap: "", timer: "" },
       },
       farming: { overgrowth: "0" },
-      sushi: { shouldCook: true },
-      sushiHeatOfTheEastWind: { shouldCook: false, mergeAboveHotew: false },
       sushiOptimizer: {
         category: "all",
         maxSteps: 25,
@@ -213,11 +200,6 @@ export const useUiPrefsStore = create<UiPrefsState>()(
         })),
       setFarming: (patch) =>
         set((s) => ({ farming: { ...s.farming, ...patch } })),
-      setSushi: (patch) => set((s) => ({ sushi: { ...s.sushi, ...patch } })),
-      setSushiHeatOfTheEastWind: (patch) =>
-        set((s) => ({
-          sushiHeatOfTheEastWind: { ...s.sushiHeatOfTheEastWind, ...patch },
-        })),
       setSushiOptimizer: (patch) =>
         set((s) => ({
           sushiOptimizer: { ...s.sushiOptimizer, ...patch },

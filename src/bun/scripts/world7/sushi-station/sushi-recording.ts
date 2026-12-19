@@ -1,0 +1,194 @@
+// Builds Sushi Station Recordings for tests (ADR 0003): the looks a Sushi
+// Script makes, answered from Boards written as text (`parseBoard` tokens),
+// so a test reads as the screens the Run saw and the input it sent.
+
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { COLUMNS, parseBoard } from "@/shared/sushi/board";
+import type { Point, SlotRead, SlotsRead } from "../../../game/game";
+import type {
+  RecordedLook,
+  RecordedSave,
+  Recording,
+  RecordingStep,
+} from "../../../game/recording";
+import { boardRequest, slotPositions } from "./board-reader";
+import {
+  GLOVE_REQUEST,
+  type MoveMode,
+  STATION_TABS,
+  TIER_VISION,
+} from "./station";
+
+const PANEL = { h: 64, s: 84, v: 70 };
+const REGULAR = { h: 65, s: 99, v: 49 };
+
+/** One Slot's read: a Tier label, an empty Slot, an Unreadable sushi or a locked position. */
+const slotRead = (token: number | null | "unreadable" | "locked"): SlotRead =>
+  token === "locked"
+    ? { value: null, best: 40, nextBest: 41, nearest: 0, hsv: PANEL, bright: 0 }
+    : token === null
+      ? {
+          value: null,
+          best: 40,
+          nextBest: 41,
+          nearest: 0,
+          hsv: REGULAR,
+          bright: 0,
+        }
+      : token === "unreadable"
+        ? {
+            value: null,
+            best: 9,
+            nextBest: 10,
+            nearest: 0,
+            hsv: REGULAR,
+            bright: 450,
+          }
+        : {
+            value: token,
+            best: 0,
+            nextBest: 9,
+            nearest: token % 10,
+            hsv: REGULAR,
+            bright: 500,
+          };
+
+/** The read of a Board written as `parseBoard` rows. */
+export const slotsOf = (
+  rows: readonly string[],
+  timedOut = false
+): SlotsRead => ({
+  slots: parseBoard(rows).positions.map((p) =>
+    slotRead(p.kind === "locked" ? "locked" : p.sushi)
+  ),
+  timedOut,
+});
+
+const sighting = (point: Point) => ({ point, score: 0.95 });
+
+/** The station's tabs: open on the SUSHI tab, open on another tab, or not open. */
+export const stationLook = (
+  state: "sushi-tab" | "other-tab" | "closed"
+): RecordedLook => ({
+  op: "look",
+  targets: STATION_TABS,
+  sightings: {
+    sushiTab: state === "other-tab" ? [sighting({ x: 787, y: 70 })] : [],
+    upgradeTab: state === "closed" ? [] : [sighting({ x: 857, y: 70 })],
+  },
+});
+
+export const gloveLook = (move: MoveMode): RecordedLook => ({
+  op: "readSlots",
+  request: GLOVE_REQUEST,
+  result: {
+    slots: [
+      {
+        ...slotRead(null),
+        hsv:
+          move === "on"
+            ? { h: 2, s: 125, v: 255 }
+            : move === "off"
+              ? { h: 2, s: 183, v: 239 }
+              : { h: 64, s: 84, v: 70 },
+      },
+    ],
+    timedOut: false,
+  },
+});
+
+export const TIER_BUTTON: Point = { x: 197, y: 48 };
+
+export const tiersLook = (on: boolean): RecordedLook => ({
+  op: "look",
+  targets: TIER_VISION,
+  sightings: {
+    tiersOn: on ? [sighting(TIER_BUTTON)] : [],
+    tiersOff: on ? [] : [sighting(TIER_BUTTON)],
+  },
+});
+
+/** A plain Board read. */
+export const boardLook = (rows: readonly string[]): RecordedLook => ({
+  op: "readSlots",
+  request: boardRequest(),
+  result: slotsOf(rows),
+});
+
+/** A verify read: waits on `watch` to change from the `previous` Board. */
+export const verifyLook = (
+  previous: readonly string[],
+  watch: number[],
+  timeoutMs: number,
+  rows: readonly string[],
+  timedOut = false
+): RecordedLook => ({
+  op: "readSlots",
+  request: {
+    ...boardRequest(),
+    until: { previous: slotsOf(previous).slots, watch, timeoutMs },
+  },
+  result: slotsOf(rows, timedOut),
+});
+
+/** The looks of a station already open on its SUSHI tab, MOVE off, Tier Vision on. */
+export const readyLooks = (): RecordedLook[] => [
+  stationLook("sushi-tab"),
+  gloveLook("off"),
+  tiersLook(true),
+];
+
+/** Where a drag on Slot `at` grabs. */
+export const slotPoint = (at: number): Point => slotPositions()[at]!;
+
+export const recording = (
+  steps: RecordingStep[],
+  saves?: RecordedSave[]
+): Recording => ({ version: 1, steps, ...(saves ? { saves } : {}) });
+
+export type SaveSpec = {
+  /** The Board as `parseBoard` rows: the Save's Tiers and owned Slots. */
+  rows: readonly string[];
+  /** Upgrade levels by id (`Sushi[2]`). */
+  upgrades?: Record<number, number>;
+  /** Tiers made from Tier 1 (`Sushi[5]`). */
+  highestTierEver?: number;
+  cookTier?: number;
+  receivedAt?: number;
+};
+
+/** Writes a Save holding this `Sushi` into `dir` and returns its recorded read. */
+export const saveRead = (dir: string, spec: SaveSpec): RecordedSave => {
+  const board = parseBoard(spec.rows);
+  const owned = board.positions.filter((p) => p.kind === "slot").length;
+  const upgrades = Array.from({ length: 50 }, (_, id) =>
+    id === 0 ? owned - 10 : (spec.upgrades?.[id] ?? 0)
+  );
+  const sushi = [
+    board.positions.map((p) =>
+      p.kind === "slot" && typeof p.sushi === "number" ? p.sushi - 1 : -1
+    ),
+    board.positions.map((p) => (p.kind === "slot" ? p.plate : -1)),
+    upgrades,
+    Array.from({ length: COLUMNS }, () => 1),
+    [0, 0, 0, 0, spec.cookTier ?? 1, 0, 0, 0, 0],
+    Array.from({ length: 100 }, (_, t) =>
+      t < (spec.highestTierEver ?? 1) ? 0 : -1
+    ),
+  ];
+  const file = join(dir, `save-${Math.random().toString(36).slice(2)}.json`);
+  writeFileSync(
+    file,
+    JSON.stringify({ data: { Sushi: JSON.stringify(sushi) } })
+  );
+  return {
+    op: "latest",
+    answer: {
+      file,
+      lastUpdated: null,
+      receivedAt: spec.receivedAt ?? 1_000,
+      fromCache: false,
+    },
+  };
+};

@@ -51,6 +51,8 @@ const save = (
   plates: Array.from({ length: POSITIONS }, (_, i) => (i < owned ? 1 : -1)),
   upgrades: [owned - 10],
   fires: Array.from({ length: 15 }, () => 1),
+  stats: [],
+  discovery: [],
   receivedAt,
 });
 

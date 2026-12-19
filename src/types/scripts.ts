@@ -3,6 +3,9 @@ import type { OptimalStep, SolverProgress } from "./construction";
 import type { HsvColor } from "./hsv";
 import type { UpgraderStep } from "./upgrader";
 
+/** The Sushi Station Script's manual modes (#236). */
+export type SushiMode = "merge" | "wind" | "park";
+
 export type WeeklyBattleStep = {
   stepName: string;
   steps: number[];
@@ -34,16 +37,8 @@ export type ScriptMap = {
     args: [number | null, boolean, number];
     result: undefined;
   };
-  "world7.sushiStation.sushiStationMerge": {
-    args: [boolean];
-    result: undefined;
-  };
-  "world7.sushiStation.sushiStationHeatOfTheEastWind": {
-    args: [boolean, boolean];
-    result: undefined;
-  };
-  "world7.sushiStation.sushiStationSort": {
-    args: [];
+  "world7.sushiStation.sushi": {
+    args: [SushiMode];
     result: undefined;
   };
   "world7.sushiStation.sushiUpgrader": {

@@ -165,3 +165,66 @@ export const boardFromSave = (save: {
     return { kind: "slot", plate, sushi: t < 0 ? null : t + 1 };
   }),
 });
+
+/** Upgrade ids (`Sushi[2][id]`) the context reads. @see docs/game-data/sushi-station.md */
+export const UPGRADE_ID = {
+  heatOfTheEastWind: 29,
+  comboMeter: 39,
+} as const;
+
+/**
+ * The rules context from the Save: Heat of the East Wind and Combo Meter
+ * owned from `Sushi[2]`, the highest Tier ever from `Sushi[5]` (consecutive
+ * Tiers made from Tier 1), raised by a higher Tier on `board` if given.
+ */
+export const contextFromSave = (
+  save: {
+    readonly upgrades: readonly number[];
+    readonly discovery: readonly number[];
+  },
+  board?: Board
+): SushiContext => {
+  let unique = 0;
+  while ((save.discovery[unique] ?? -1) >= 0) {
+    unique++;
+  }
+  return defaultContext(Math.max(unique, board ? highestOn(board) : 0), {
+    wind: (save.upgrades[UPGRADE_ID.heatOfTheEastWind] ?? 0) >= 1,
+    comboMeter: (save.upgrades[UPGRADE_ID.comboMeter] ?? 0) >= 1,
+  });
+};
+
+/** The highest readable Tier on the Board, 0 when it holds none. */
+export const highestOn = (board: Board): number =>
+  board.positions.reduce(
+    (best, p) =>
+      p.kind === "slot" && typeof p.sushi === "number"
+        ? Math.max(best, p.sushi)
+        : best,
+    0
+  );
+
+/** One position where a read Board and a Prediction differ. */
+export type BoardDifference = {
+  readonly position: number;
+  readonly read: Sushi | "locked";
+  readonly predicted: Sushi | "locked";
+};
+
+const contentAt = (board: Board, at: number): Sushi | "locked" => {
+  const p = board.positions[at];
+  return p === undefined || p.kind === "locked" ? "locked" : p.sushi;
+};
+
+/** Every position whose sushi (or lock) differs between `read` and `predicted`. */
+export const boardDiff = (read: Board, predicted: Board): BoardDifference[] => {
+  const diff: BoardDifference[] = [];
+  for (let at = 0; at < POSITIONS; at++) {
+    const r = contentAt(read, at);
+    const p = contentAt(predicted, at);
+    if (r !== p) {
+      diff.push({ position: at, read: r, predicted: p });
+    }
+  }
+  return diff;
+};
