@@ -218,6 +218,29 @@ describe("the Run's Board reader", () => {
     ]);
   });
 
+  test("an Unreadable Slot gone on the read that keeps the Frame (an animation that ended, #244 live) is not logged, kept or listed", async () => {
+    let reads = 0;
+    const fake = createFakeGame(undefined, () =>
+      reads++ === 0
+        ? board([unreadable(7), tier(3)])
+        : board([tier(12), tier(3)])
+    );
+    const logs: string[] = [];
+    const reader = createBoardReader({
+      game: fake.game,
+      save: runSave(snapshot(save([12, 3]))),
+      log: (level, message) => logs.push(`${level}: ${message}`),
+      frameDir: "C:/runs/run-1",
+    });
+
+    const result = await reader.read();
+
+    expect(result.board.positions[0]).toMatchObject({ sushi: 12 });
+    expect(result.frame).toBeUndefined();
+    expect(logs).toEqual([]);
+    expect(reader.unreadableSlots()).toEqual([]);
+  });
+
   test("a Save disagreement is logged once until it changes, and an action makes the Save stale there", async () => {
     let screen = board([tier(12), tier(6)]);
     const fake = createFakeGame(undefined, () => screen);

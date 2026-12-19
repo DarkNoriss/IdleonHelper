@@ -4,6 +4,7 @@
 // input; the Save gives Plates and Fires, labels an Unreadable Slot only when
 // it is newer than the Script's last action there, and is cross-checked.
 
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import {
   type Board,
@@ -467,22 +468,34 @@ export const createBoardReader = (options: BoardReaderOptions) => {
     let reading = boardFromRead(result, save, (at) => lastAction.get(at));
 
     let frame: string | undefined;
-    const unreadableKey = reading.tierVisionOff
-      ? ""
-      : reading.unreadable
-          .map((u) => `${u.position}:${u.saveTier}:${u.labelled}`)
-          .join(" ");
+    const keyOf = (r: BoardReading): string =>
+      r.tierVisionOff
+        ? ""
+        : r.unreadable
+            .map((u) => `${u.position}:${u.saveTier}:${u.labelled}`)
+            .join(" ");
+    let unreadableKey = keyOf(reading);
     // Logged, and its Frame kept, once per change of the Unreadable Slots.
-    if (unreadableKey !== "" && unreadableKey !== lastUnreadable) {
-      if (options.frameDir !== undefined) {
-        // Read again keeping the Frame, so the fixture holds what was read.
-        frame = join(
-          options.frameDir,
-          `unreadable-${String(frames++).padStart(3, "0")}.png`
-        );
-        result = await options.game.readSlots(request, { saveFrameTo: frame });
-        reading = boardFromRead(result, save, (at) => lastAction.get(at));
+    if (
+      unreadableKey !== "" &&
+      unreadableKey !== lastUnreadable &&
+      options.frameDir !== undefined
+    ) {
+      // Read again keeping the Frame, so the fixture holds what was read.
+      frame = join(
+        options.frameDir,
+        `unreadable-${String(frames++).padStart(3, "0")}.png`
+      );
+      result = await options.game.readSlots(request, { saveFrameTo: frame });
+      reading = boardFromRead(result, save, (at) => lastAction.get(at));
+      unreadableKey = keyOf(reading);
+      if (unreadableKey === "") {
+        // Gone on the second read (an animation that ended): nothing to keep.
+        rmSync(frame, { force: true });
+        frame = undefined;
       }
+    }
+    if (unreadableKey !== "" && unreadableKey !== lastUnreadable) {
       for (const slot of reading.unreadable) {
         summary.set(slot.position, { ...slot, ...(frame ? { frame } : {}) });
       }

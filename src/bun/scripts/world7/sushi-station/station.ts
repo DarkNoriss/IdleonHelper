@@ -89,6 +89,37 @@ export const readMove = async (game: CleanupGame): Promise<MoveMode> => {
 };
 
 /**
+ * How long the read after a glove click waits for the glove to change. Live
+ * (#244) the read right after the click still showed the old state, and the
+ * glove changed within ~300 ms.
+ */
+export const GLOVE_SETTLE_MS = 1500;
+
+/**
+ * MOVE mode after a click on the glove: read at once, and when that does not
+ * show `want` yet, wait up to `GLOVE_SETTLE_MS` for the glove pixel to change.
+ */
+export const readMoveAfterClick = async (
+  game: CleanupGame,
+  want: Exclude<MoveMode, "absent">
+): Promise<MoveMode> => {
+  const first = await game.readSlots(GLOVE_REQUEST);
+  const now = moveModeOf(first.slots[0]!);
+  if (now === want) {
+    return now;
+  }
+  const later = await game.readSlots({
+    ...GLOVE_REQUEST,
+    until: {
+      previous: first.slots,
+      watch: [0],
+      timeoutMs: GLOVE_SETTLE_MS,
+    },
+  });
+  return moveModeOf(later.slots[0]!);
+};
+
+/**
  * Opens the station on its SUSHI tab: already open; else the paper stack if
  * the World 7 town shows (after Escape closes open panels); else MAP, WORLD
  * 7, TELEPORT and the paper stack. Gives up after `OPEN_ATTEMPTS`.
@@ -169,7 +200,7 @@ export const turnMoveOff = async (
     return true;
   }
   await game.click(GLOVE, SUSHI_CLICK_OPTIONS);
-  if ((await readMove(game)) === "on") {
+  if ((await readMoveAfterClick(game, "off")) === "on") {
     log("error", "stop — MOVE mode stayed on after a click on the glove");
     return false;
   }

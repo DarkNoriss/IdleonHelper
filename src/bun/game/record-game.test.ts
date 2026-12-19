@@ -132,6 +132,37 @@ describe("record mode", () => {
     ).rejects.toThrow(/step 0 has no recorded readSlots/);
   });
 
+  test("a look that asks for its Frame at a path of its own gets it there too (#244: the Unreadable Slots' Frame)", async () => {
+    const read = { slots: [], timedOut: false };
+    const backend = scriptedBackend((request) =>
+      request.op === "readSlots" ? read : null
+    );
+    const folder = tempFolder();
+    const recorder = recordGame(backend.game, folder);
+    const own = join(tempFolder(), "kept", "unreadable-000.png");
+    const request = {
+      positions: [],
+      label: {
+        glyphs: [],
+        fillV: 185,
+        anchor: { x: 0, y: 0 },
+        gap: 2,
+        last: { maxDistance: 2, margin: 0 },
+        more: { maxDistance: 6, margin: 5 },
+        maxGlyphs: 2,
+      },
+      sample: { x: 0, y: 0 },
+      region: { width: 1, height: 1, brightV: 120 },
+    };
+
+    await recorder.game.readSlots(request, { saveFrameTo: own });
+    await recorder.saved();
+
+    expect(await isPng(own)).toBe(true);
+    const recording = await loadRecording(folder);
+    expect(await isPng(recording.steps[0]!.looks[0]!.frame!)).toBe(true);
+  });
+
   test("a script recorded against the game passes when replayed from the Recording", async () => {
     const seen = [sighting(512, 300), sighting(560, 300), null];
     const backend = scriptedBackend((request) =>

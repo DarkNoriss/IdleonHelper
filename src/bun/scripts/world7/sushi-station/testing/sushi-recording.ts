@@ -25,6 +25,7 @@ import { BUCKS_TILES, SHAKER_CONFIRM_MS, shakerPanelRequest } from "../shakers";
 import { lvRequest, PURCHASE_CONFIRM_MS, RESEARCH_BANNER, rowY } from "../shop";
 import {
   GLOVE_REQUEST,
+  GLOVE_SETTLE_MS,
   type MoveMode,
   STATION_TABS,
   TIER_VISION,
@@ -176,6 +177,33 @@ export const gloveLook = (move: MoveMode): RecordedLook => ({
     timedOut: false,
   },
 });
+
+/**
+ * The wait for the glove after a click that the first read did not show
+ * taken yet: it answers `after` (timed out when that is still `before`).
+ */
+export const gloveWaitLook = (
+  before: MoveMode,
+  after: MoveMode
+): RecordedLook => {
+  const first = gloveLook(before);
+  const later = gloveLook(after);
+  if (first.op !== "readSlots" || later.op !== "readSlots") {
+    throw new Error("unreachable");
+  }
+  return {
+    op: "readSlots",
+    request: {
+      ...GLOVE_REQUEST,
+      until: {
+        previous: first.result.slots,
+        watch: [0],
+        timeoutMs: GLOVE_SETTLE_MS,
+      },
+    },
+    result: { ...later.result, timedOut: before === after },
+  };
+};
 
 /** Salt, Pepper and Saffron use counts on the panel; null where none shows. */
 export type PanelCounts = readonly [

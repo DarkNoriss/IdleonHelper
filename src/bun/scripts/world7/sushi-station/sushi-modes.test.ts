@@ -31,6 +31,7 @@ import {
   firePointOf,
   firesLook,
   gloveLook,
+  gloveWaitLook,
   readyLooks,
   recording,
   type SaveSpec,
@@ -685,6 +686,70 @@ describe("Slot layout", () => {
       "sushi-park: Slot moves stopped — Slot r1c0 -> r0c2 changed nothing twice; parking goes on"
     );
     expect(lines.at(-1)!.msg).toStartWith("sushi-park: done");
+  });
+
+  test("the glove turns on late (#244 live): the read after the click waits for it, and the Slot moves are made with MOVE on", async () => {
+    const b0 = ["5 . # .", "."];
+    const untaken = verifyLook(b0, [15, 2], WAIT, b0, true);
+    const { replay, lines, result, cleanups } = runKeeping(
+      withSave(
+        [
+          {
+            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            input: gloveClick,
+          },
+          {
+            looks: [gloveLook("off"), gloveWaitLook("off", "on")],
+            input: drag(15, 2),
+          },
+          { looks: [untaken], input: drag(15, 2) },
+          { looks: [untaken, gloveLook("on")], input: gloveClick },
+          { looks: [gloveLook("off"), boardLook(b0)] },
+        ],
+        mittens(b0)
+      )
+    );
+    await result;
+
+    expect(drags(replay.input)).toHaveLength(2);
+    expect(cleanups.size).toBe(0);
+    expect(lines.map((l) => l.msg)).not.toContain(
+      "sushi-park: Slot moves skipped — MOVE mode did not turn on after a click on the glove"
+    );
+  });
+
+  test("the glove never shows MOVE on after the click: no drag, and the exit cleanup stays to turn it off if it comes on late", async () => {
+    const b0 = ["5 . # .", "."];
+    const { replay, lines, result, cleanups, exit } = runKeeping(
+      withSave(
+        [
+          {
+            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            input: gloveClick,
+          },
+          {
+            looks: [
+              gloveLook("off"),
+              gloveWaitLook("off", "off"),
+              // The engine's cleanup: MOVE came on after all.
+              gloveLook("on"),
+            ],
+            input: gloveClick,
+          },
+          { looks: [gloveLook("off")] },
+        ],
+        mittens(b0)
+      )
+    );
+    await result;
+
+    expect(drags(replay.input)).toEqual([]);
+    expect(lines.map((l) => l.msg)).toContain(
+      "sushi-park: Slot moves skipped — MOVE mode did not turn on after a click on the glove"
+    );
+    expect(cleanups.size).toBe(1);
+    await exit();
+    expect(replay.input.filter((i) => i.op === "click")).toHaveLength(2);
   });
 
   test("Movement Mittens not owned (Save): the layout is left with one line, no glove click", async () => {

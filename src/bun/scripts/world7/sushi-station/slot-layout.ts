@@ -15,7 +15,13 @@ import {
   type BoardReader,
   slotPositions,
 } from "./board-reader";
-import { GLOVE, readMove, type StationLog, turnMoveOff } from "./station";
+import {
+  GLOVE,
+  readMove,
+  readMoveAfterClick,
+  type StationLog,
+  turnMoveOff,
+} from "./station";
 import {
   SUSHI_CLICK_OPTIONS,
   SUSHI_DRAG_OPTIONS,
@@ -171,8 +177,8 @@ export const arrangeSlots = async (
       await turnMoveOff(cleanup, log, "the Run ended with MOVE on");
     });
     await game.click(GLOVE, SUSHI_CLICK_OPTIONS);
-    if ((await readMove(game)) !== "on") {
-      removeCleanup();
+    if ((await readMoveAfterClick(game, "on")) !== "on") {
+      // The exit cleanup stays: the glove may still come on late.
       log(
         "warn",
         "Slot moves skipped — MOVE mode did not turn on after a click on the glove"

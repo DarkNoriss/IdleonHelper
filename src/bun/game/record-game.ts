@@ -7,7 +7,7 @@
 
 import { existsSync } from "node:fs";
 import { copyFile, mkdir, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import type { RunSave } from "../save/run-save";
 import type { SaveSnapshot } from "../save/save-holder";
 import type { Game, Sighting, Target, Targets } from "./game";
@@ -99,16 +99,22 @@ export const recordGame = (
 
   /**
    * Runs a look with a Frame path, then records it on the step that was
-   * showing when it started. The Frame is kept only if the Game wrote it.
+   * showing when it started. The Frame is kept only if the Game wrote it,
+   * and copied to `keepAt` too when the caller asked for it there.
    */
   const looked = async <R>(
     call: (saveFrameTo: string) => Promise<R>,
-    record: (result: R) => RecordedLook
+    record: (result: R) => RecordedLook,
+    keepAt?: string
   ): Promise<R> => {
     const step = steps[steps.length - 1]!;
     const frame = nextFrame();
     const result = await call(frame.absolute);
     const written = existsSync(frame.absolute) ? frame.relative : undefined;
+    if (written !== undefined && keepAt !== undefined) {
+      await mkdir(dirname(keepAt), { recursive: true });
+      await copyFile(frame.absolute, keepAt);
+    }
     step.frame ??= written;
     step.looks.push({
       ...record(result),
@@ -183,7 +189,8 @@ export const recordGame = (
   };
 
   const lookAs =
-    (op: "look" | "waitFor") => (target: Target | Targets, options?: object) =>
+    (op: "look" | "waitFor") =>
+    (target: Target | Targets, options?: { saveFrameTo?: string }) =>
       looked(
         (saveFrameTo) =>
           (inner[op] as (t: Target | Targets, o: object) => Promise<unknown>)(
@@ -203,7 +210,8 @@ export const recordGame = (
                 targets: copy(target),
                 ...(searched(target) as { searched?: Targets }),
                 sightings: copy(sightings as Record<string, Sighting[]>),
-              }
+              },
+        options?.saveFrameTo
       );
 
   const game: Game = {
@@ -217,7 +225,8 @@ export const recordGame = (
           op: "classify",
           request: copy(request),
           result: copy(result),
-        })
+        }),
+        options?.saveFrameTo
       ),
 
     readSlots: (request, options) =>
@@ -227,7 +236,8 @@ export const recordGame = (
           op: "readSlots",
           request: copy(request),
           result: copy(result),
-        })
+        }),
+        options?.saveFrameTo
       ),
 
     // Recorded as the replay adapter reads it: a `waitFor` look, then a
@@ -242,7 +252,8 @@ export const recordGame = (
           target: copy(target),
           ...(searched(target) as { searched?: Target }),
           sightings: seen === null ? [] : [copy(seen)],
-        })
+        }),
+        options?.saveFrameTo
       );
       if (sighting !== null) {
         step.input = withOptions(
