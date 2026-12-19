@@ -2,6 +2,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { errorMessage } from "../../shared/error-message";
+import type { SaveSnapshot } from "../save/save-holder";
 import { logger } from "../utils/logger";
 import type { PanicResult } from "./panic-exit";
 
@@ -31,6 +32,41 @@ export type CommandActions = {
   panic: () => PanicResult;
   status: () => unknown;
   transcriptPath: (itemId: string) => string;
+  /** The Save holder's latest Save, or null when the view has sent none. */
+  save: () => SaveSnapshot | null;
+};
+
+const NO_SAVE =
+  "no Save yet: the view has not sent one (signed out, or its first Save has not loaded)";
+
+/** The envelope fields `/save/<key>` answers besides the keys of `data`. */
+const ENVELOPE_KEYS = new Set(["companion"]);
+
+/**
+ * `GET /save` and `GET /save/<key>`: the whole Save, or one top-level key of
+ * its `data` (or the envelope's `companion`), with the freshness fields.
+ */
+const saveReply = (snapshot: SaveSnapshot | null, key?: string): Response => {
+  if (snapshot === null) {
+    return json(503, { error: NO_SAVE });
+  }
+  if (key === undefined) {
+    return json(200, snapshot);
+  }
+  const { save, lastUpdated, receivedAt, fromCache } = snapshot;
+  const freshness = { lastUpdated, receivedAt, fromCache };
+  const data = save.data as Record<string, unknown> | undefined;
+  if (data !== undefined && Object.hasOwn(data, key)) {
+    return json(200, { key, value: data[key], ...freshness });
+  }
+  if (ENVELOPE_KEYS.has(key) && Object.hasOwn(save, key)) {
+    return json(200, {
+      key,
+      value: (save as Record<string, unknown>)[key],
+      ...freshness,
+    });
+  }
+  return json(404, { error: `the Save has no key ${key}`, ...freshness });
 };
 
 export type CommandServer = {
@@ -111,6 +147,15 @@ export const startCommandServer = (options: {
 
     if (pathname === "/status" && method === "GET") {
       return json(200, actions.status());
+    }
+
+    if (pathname === "/save" && method === "GET") {
+      return saveReply(actions.save());
+    }
+
+    const saveMatch = pathname.match(/^\/save\/([^/]+)$/);
+    if (saveMatch && method === "GET") {
+      return saveReply(actions.save(), decodeURIComponent(saveMatch[1]!));
     }
 
     const runMatch = pathname.match(/^\/runs\/([^/]+)$/);
