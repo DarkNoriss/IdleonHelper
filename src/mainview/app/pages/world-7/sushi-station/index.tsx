@@ -13,6 +13,7 @@ import { Advisor, type AdvisorButtonsContext } from "./advisor";
 import { autoItemsToUpdate, isMode, SUSHI_SCRIPT_ID } from "./auto-item";
 import { useRecentCycles } from "./sessions";
 import { useAutoSessions } from "./use-auto-sessions";
+import { useNextSteps } from "./use-next-steps";
 
 const SCRIPT_ID = SUSHI_SCRIPT_ID;
 
@@ -27,7 +28,7 @@ const MODE_BUTTONS = [
  * until stopped (ADR 0012); the others run one mode of the Sushi Script once
  * with the Advisor's settings; `upgrade` buys the buy step's list once.
  */
-const ModeButtons = ({ buys, windOwned }: AdvisorButtonsContext) => {
+const ModeButtons = ({ buys, windOwned, planning }: AdvisorButtonsContext) => {
   const settings = useSettings();
   const lastRunAt = useUiPrefsStore((s) => s.sushiUpgraderRun.lastRunAt);
   const setUpgraderRun = useUiPrefsStore((s) => s.setSushiUpgraderRun);
@@ -38,9 +39,11 @@ const ModeButtons = ({ buys, windOwned }: AdvisorButtonsContext) => {
   });
   const upgradeHint = dataIsStale
     ? "waiting for the Save to show the last run's purchases"
-    : buys.length === 0
-      ? "nothing to buy now"
-      : null;
+    : planning
+      ? "planning the buy list"
+      : buys.length === 0
+        ? "nothing to buy now"
+        : null;
 
   return (
     <>
@@ -111,6 +114,7 @@ const SushiStation = () => {
   // Auto's Cycle summaries of the last day: the Knowledge rate (#253).
   const cycles = useRecentCycles();
   const session = useAutoSessions();
+  const { plan, planning } = useNextSteps(sushiStation, settings, cycles);
 
   return (
     <>
@@ -119,6 +123,8 @@ const SushiStation = () => {
         buttons={ModeButtons}
         cycles={cycles}
         onSettings={setSettings}
+        plan={plan}
+        planning={planning}
         saveAgeMs={saveAgeMs}
         session={session}
         settings={settings}

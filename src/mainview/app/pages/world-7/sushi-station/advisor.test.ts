@@ -2,23 +2,33 @@ import { describe, expect, it } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { parseSushiStation } from "@/parsers/sushi-station";
+import { nextSteps } from "@/shared/sushi/next-steps";
 import { SUSHI_AUTO_DEFAULTS } from "@/store/ui-prefs";
 import type { SushiSettings } from "@/types/scripts";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
 import { Advisor } from "./advisor";
+import { fullBoardStation } from "./testing/station-fixtures";
 
 const render = (
   settings: SushiSettings = {},
-  station = parseSushiStation(sampleSave)
-) =>
-  renderToStaticMarkup(
+  station = parseSushiStation(sampleSave),
+  planned = true
+) => {
+  const all = { ...SUSHI_AUTO_DEFAULTS, ...settings };
+  return renderToStaticMarkup(
     createElement(Advisor, {
       station,
+      plan:
+        planned && station !== null
+          ? nextSteps({ station, settings: all })
+          : null,
+      planning: !planned,
       saveAgeMs: 3 * 60_000,
-      settings: { ...SUSHI_AUTO_DEFAULTS, ...settings },
+      settings: all,
       onSettings: () => {},
     })
   );
+};
 
 /** The markup's text, tags dropped and entities decoded enough to search. */
 const text = (html: string) =>
@@ -100,6 +110,24 @@ describe("the Advisor page on the Sample Save", () => {
       "because banked Knowledge EXP becomes levels only while the BONUS tab is open: Tier 61 +1"
     );
     expect(text(render())).not.toContain("Knowledge tab");
+  });
+
+  // #205: the page planned in its render, over a second on a full Board,
+  // so the window stayed black until the plan was done.
+  it("paints at once while the plan is still coming, Board and all", () => {
+    const station = fullBoardStation();
+    const start = performance.now();
+    const html = render({}, station, false);
+    const took = performance.now() - start;
+    expect(took).toBeLessThan(150);
+    const page = text(html);
+    expect(page).toContain("planning Auto's next steps");
+    expect(page).toContain("board now");
+    expect(page).toContain("parked layout: planning");
+    expect(page).not.toContain("Slots change");
+    expect(html.match(/data-position="/g)).toHaveLength(120);
+    expect(page).toContain("next upgrade");
+    expect(page).toContain("Let Auto buy upgrades");
   });
 
   it("asks for a Save when there is none", () => {

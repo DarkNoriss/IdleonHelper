@@ -12,8 +12,9 @@ import {
   type AnswerSource,
   type MustHaveRow,
   mustHaveRows,
-  nextSteps,
+  type NextSteps,
   nextUpgrade,
+  saveBoard,
   savedCookTier,
 } from "@/shared/sushi/next-steps";
 import { emptySlots, stationModelFromSave } from "@/shared/sushi/optimizer";
@@ -39,10 +40,19 @@ export type AdvisorButtonsContext = {
   /** The `upgrade` mode's buy list: the buy step's levels in order. */
   readonly buys: SushiUpgradeBuy[];
   readonly windOwned: boolean;
+  /** Auto's next steps are still being planned: the buy list is not known yet. */
+  readonly planning: boolean;
 };
 
 type AdvisorProps = {
   station: SushiStationData | null;
+  /**
+   * Auto's next steps for the Station (`nextSteps`), planned off the render
+   * (#205); null until the first plan lands.
+   */
+  plan: NextSteps | null;
+  /** A newer plan is on its way: the one shown is for an older Save or settings. */
+  planning?: boolean;
   /** How old the Save is, in ms; null when unknown. */
   saveAgeMs: number | null;
   settings: AdvisorSettings;
@@ -227,6 +237,8 @@ const UpgradePanel = ({
  */
 export const Advisor = ({
   station,
+  plan,
+  planning = false,
   saveAgeMs,
   settings,
   onSettings,
@@ -234,26 +246,26 @@ export const Advisor = ({
   buttons: Buttons,
   session,
 }: AdvisorProps) => {
-  const plan = useMemo(
-    () => (station === null ? null : nextSteps({ station, settings, cycles })),
-    [station, settings, cycles]
+  const now = useMemo(
+    () => (station === null ? null : saveBoard(station)),
+    [station]
   );
   const strip = useMemo(() => {
-    if (station === null || plan === null) {
+    if (station === null || now === null) {
       return null;
     }
     const model = stationModelFromSave(station);
-    const owned = plan.now.positions.filter((p) => p.kind === "slot").length;
+    const owned = now.positions.filter((p) => p.kind === "slot").length;
     return {
       bucksPerHour: shopMetrics(station).bucksPerHour(station.upgradeLevels),
       fuelCap: model.fuelCap,
-      used: owned - emptySlots(plan.now),
+      used: owned - emptySlots(now),
       owned,
       cookTier: savedCookTier(station),
     };
-  }, [station, plan]);
+  }, [station, now]);
 
-  if (station === null || plan === null || strip === null) {
+  if (station === null || now === null || strip === null) {
     return (
       <div className="rounded-[5px] border border-border bg-panel p-4 text-center font-mono text-[11px] text-text-dim">
         no sushi station data — load your save first via the cloudsave page
@@ -266,7 +278,7 @@ export const Advisor = ({
     station.upgradeLevels,
     SUSHI_UPGRADE.heatOfTheEastWind
   );
-  const buys = plan.picks.flatMap((p) =>
+  const buys = (plan?.picks ?? []).flatMap((p) =>
     p.buys.map((b) => ({ position: b.position, id: b.id }))
   );
 
@@ -276,7 +288,13 @@ export const Advisor = ({
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[5px] border border-border bg-panel px-3 py-2">
         <span className="font-mono text-[10.5px] text-text-muted">manual:</span>
         <div className="flex flex-wrap gap-1.5">
-          {Buttons && <Buttons buys={buys} windOwned={windOwned} />}
+          {Buttons && (
+            <Buttons
+              buys={buys}
+              planning={plan === null || planning}
+              windOwned={windOwned}
+            />
+          )}
         </div>
         <div className="ml-auto flex flex-wrap gap-x-4 gap-y-1 font-mono text-[10.5px] text-text-dim">
           <span>
@@ -297,9 +315,27 @@ export const Advisor = ({
         </div>
       </div>
 
-      <Panel aside={`as of the Save, ${age}`} title="what Auto would do next">
+      <Panel
+        aside={
+          plan === null
+            ? planning
+              ? "planning…"
+              : "no plan"
+            : planning
+              ? `replanning for the Save, ${age}…`
+              : `as of the Save, ${age}`
+        }
+        title="what Auto would do next"
+      >
+        {plan === null && (
+          <div className="px-3 py-2 font-mono text-[11px] text-text-dim">
+            {planning
+              ? "planning Auto's next steps…"
+              : "could not plan Auto's next steps: see the logs page"}
+          </div>
+        )}
         <ol className="flex flex-col">
-          {plan.steps.map((step, i) => (
+          {(plan?.steps ?? []).map((step, i) => (
             <li
               className={cn(
                 "flex gap-3 border-b border-border-soft px-3 py-2 font-mono last:border-b-0",
@@ -347,9 +383,9 @@ export const Advisor = ({
       <Panel title="board">
         <div className="px-3 py-2.5">
           <SushiBoard
-            changed={plan.changed}
-            now={plan.now}
-            parked={plan.parked}
+            changed={plan?.changed ?? []}
+            now={now}
+            parked={plan?.parked ?? null}
           />
         </div>
       </Panel>

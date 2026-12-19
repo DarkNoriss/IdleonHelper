@@ -82,7 +82,8 @@ const Grid = ({
 
 type SushiBoardProps = {
   now: Board;
-  parked: Board;
+  /** Null while Auto's next steps are still being planned. */
+  parked: Board | null;
   changed: readonly number[];
 };
 
@@ -92,7 +93,8 @@ type SushiBoardProps = {
  * change.
  */
 export const SushiBoard = ({ now, parked, changed }: SushiBoardProps) => {
-  const [show, setShow] = useState<"now" | "parked">("now");
+  const [picked, setShow] = useState<"now" | "parked">("now");
+  const show = parked === null ? "now" : picked;
   const outline = new Set(show === "parked" ? changed : []);
   return (
     <div className="flex flex-col gap-2">
@@ -100,16 +102,23 @@ export const SushiBoard = ({ now, parked, changed }: SushiBoardProps) => {
         <SmBtn onClick={() => setShow("now")} primary={show === "now"}>
           board now
         </SmBtn>
-        <SmBtn onClick={() => setShow("parked")} primary={show === "parked"}>
-          parked layout ({changed.length} Slots change)
-        </SmBtn>
+        {parked === null ? (
+          <span className="text-text-muted">parked layout: planning…</span>
+        ) : (
+          <SmBtn onClick={() => setShow("parked")} primary={show === "parked"}>
+            parked layout ({changed.length} Slots change)
+          </SmBtn>
+        )}
         <span className="text-text-muted">
           {show === "now"
             ? "from the Save"
             : "after Auto's next steps: Slot moves, Fires, Burst and park"}
         </span>
       </div>
-      <Grid board={show === "now" ? now : parked} outline={outline} />
+      <Grid
+        board={show === "parked" && parked !== null ? parked : now}
+        outline={outline}
+      />
       <div className="flex flex-wrap gap-3 font-mono text-[9.5px] text-text-muted">
         <span>top bar: Fire per column</span>
         <span style={{ color: PLATE_BORDER[PLATE.hot] }}>■ Hot</span>

@@ -33,7 +33,14 @@ export const App = () => {
               <AppSidebar />
               <div className="flex min-w-0 flex-1 flex-col">
                 <div className="flex-1 overflow-auto px-4 pt-3 pb-2">
-                  <Suspense fallback={null}>
+                  {/* A page's chunk can take a moment to load: never a blank window. */}
+                  <Suspense
+                    fallback={
+                      <div className="font-mono text-[11px] text-text-dim">
+                        loading…
+                      </div>
+                    }
+                  >
                     <ActivePage />
                   </Suspense>
                 </div>
