@@ -6,6 +6,7 @@ import {
   mustHaveRows,
   NEXT_CYCLE_MAX_MINUTES,
   type NextStep,
+  type NextSteps,
   nextSteps,
   nextUpgrade,
   stepLine,
@@ -30,8 +31,18 @@ const research = (levels: number[]) => ({
   researchByCharacter: levels,
 });
 
-const run = (settings: SushiSettings = {}, edit?: (sushi: Sushi) => void) =>
-  nextSteps({ station: station(edit), settings });
+const runs = new Map<string, NextSteps>();
+
+/** Auto's next steps on the Sample Save; unedited runs are shared (each plans a Burst). */
+const run = (settings: SushiSettings = {}, edit?: (sushi: Sushi) => void) => {
+  if (edit !== undefined) {
+    return nextSteps({ station: station(edit), settings });
+  }
+  const key = JSON.stringify(settings);
+  const hit = runs.get(key) ?? nextSteps({ station: station(), settings });
+  runs.set(key, hit);
+  return hit;
+};
 
 const step = (steps: readonly NextStep[], kind: NextStep["kind"]) =>
   steps.find((s) => s.kind === kind);
