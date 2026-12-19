@@ -30,6 +30,10 @@ import { createFrozenState, type FrozenState } from "./frozen";
 import { SLOT_MOVE_WAIT_MS } from "./slot-layout";
 import { GLOVE } from "./station";
 import {
+  SUSHI_CLICK_OPTIONS,
+  SUSHI_DRAG_OPTIONS,
+} from "./sushi-station-constants";
+import {
   boardLook,
   firesLook,
   gloveLook,
@@ -39,11 +43,7 @@ import {
   saveRead,
   slotPoint,
   verifyLook,
-} from "./sushi-recording";
-import {
-  SUSHI_CLICK_OPTIONS,
-  SUSHI_DRAG_OPTIONS,
-} from "./sushi-station-constants";
+} from "./testing/sushi-recording";
 
 const dir = mkdtempSync(join(tmpdir(), "sushi-frozen-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));

@@ -40,7 +40,7 @@ import {
   TIER_BUTTON,
   tiersLook,
   verifyLook,
-} from "./sushi-recording";
+} from "./testing/sushi-recording";
 
 const dir = mkdtempSync(join(tmpdir(), "sushi-modes-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));

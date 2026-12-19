@@ -11,24 +11,24 @@ import type {
   SlotRead,
   SlotsRead,
   Target,
-} from "../../../game/game";
+} from "../../../../game/game";
 import type {
   RecordedLook,
   RecordedSave,
   Recording,
   RecordingStep,
-} from "../../../game/recording";
-import { boardRequest, slotPositions } from "./board-reader";
-import { firePoint, fireRequest } from "./fires";
-import { LEVEL_UP_BADGE } from "./knowledge-tab";
-import { BUCKS_TILES, SHAKER_CONFIRM_MS, shakerPanelRequest } from "./shakers";
-import { lvRequest, PURCHASE_CONFIRM_MS, RESEARCH_BANNER, rowY } from "./shop";
+} from "../../../../game/recording";
+import { boardRequest, slotPositions } from "../board-reader";
+import { firePoint, fireRequest } from "../fires";
+import { LEVEL_UP_BADGE } from "../knowledge-tab";
+import { BUCKS_TILES, SHAKER_CONFIRM_MS, shakerPanelRequest } from "../shakers";
+import { lvRequest, PURCHASE_CONFIRM_MS, RESEARCH_BANNER, rowY } from "../shop";
 import {
   GLOVE_REQUEST,
   type MoveMode,
   STATION_TABS,
   TIER_VISION,
-} from "./station";
+} from "../station";
 
 const PANEL = { h: 64, s: 84, v: 70 };
 const REGULAR = { h: 65, s: 99, v: 49 };

@@ -31,6 +31,10 @@ import { SALT_WAIT_MS, SHAKER_BUTTON } from "./shakers";
 import { scrollPoint } from "./shop";
 import { MAP_BUTTON, PAPER_STACK } from "./station";
 import {
+  SUSHI_CLICK_OPTIONS,
+  SUSHI_DRAG_OPTIONS,
+} from "./sushi-station-constants";
+import {
   bannerLook,
   boardLook,
   firesLook,
@@ -46,11 +50,7 @@ import {
   stationLook,
   UPGRADE_TAB_POINT,
   verifyLook,
-} from "./sushi-recording";
-import {
-  SUSHI_CLICK_OPTIONS,
-  SUSHI_DRAG_OPTIONS,
-} from "./sushi-station-constants";
+} from "./testing/sushi-recording";
 
 const dir = mkdtempSync(join(tmpdir(), "sushi-auto-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));

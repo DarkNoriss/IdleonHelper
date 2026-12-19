@@ -20,6 +20,7 @@ import {
   runAutoCycle,
 } from "./auto";
 import { BONUS_TAB } from "./knowledge-tab";
+import { SUSHI_CLICK_OPTIONS } from "./sushi-station-constants";
 import {
   badgeLook,
   boardLook,
@@ -33,8 +34,7 @@ import {
   saveRead,
   stationLook,
   verifyLook,
-} from "./sushi-recording";
-import { SUSHI_CLICK_OPTIONS } from "./sushi-station-constants";
+} from "./testing/sushi-recording";
 
 const dir = mkdtempSync(join(tmpdir(), "sushi-auto-knowledge-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));

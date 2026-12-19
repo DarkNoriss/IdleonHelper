@@ -1,11 +1,11 @@
 import { describe, expect, it } from "bun:test";
-import { at, cycle, threeCycles } from "./session-fixtures";
 import {
   milestones,
   sessionStatus,
   sessionTiles,
   sessionsWithSummary,
 } from "./session-view";
+import { at, cycle, threeCycles } from "./testing/session-fixtures";
 
 describe("the status strip of a live Auto session", () => {
   it("shows the Cycle number, then the next Cycle's time and reason", () => {
