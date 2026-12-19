@@ -2,11 +2,11 @@
 // Tier Vision on (without Tier Vision only shop); read the Board and take
 // the Save; shop while parked; Slot layout and Fires; Cook and read; Merge
 // with the Priority's objective; Cook and Merge again while fuel and Slots
-// allow; park; shop again; MOVE off; return the next-run time.
+// allow; Salt and Pepper (#242); park; Saffron; shop again; MOVE off;
+// return the next-run time.
 //
 // Seams for the tickets after this one: Frozen Frames (#243) check at the
-// top of `runAutoCycle` and on timed-out waits; Shakers (#242) go between
-// the last Burst and the park (`afterBursts`); the Knowledge tab (#251) and
+// top of `runAutoCycle` and on timed-out waits; the Knowledge tab (#251) and
 // the Record hold (#252) between the park and the second shop; the Cycle
 // summary (#250) grows from `CycleSummary`, the only source of the summary
 // line.
@@ -49,6 +49,11 @@ import {
   type Objective,
   plan,
 } from "@/shared/sushi/planner";
+import {
+  SHAKER_UPGRADE_ID,
+  type ShakerFuel,
+  shakersOwned,
+} from "@/shared/sushi/shakers";
 import { planPark } from "@/shared/sushi/sort";
 import { shopMetrics } from "@/shared/sushi/upgrades";
 import type { SushiSettings } from "@/types/scripts";
@@ -65,6 +70,11 @@ import {
   type SushiSave,
   sushiSaveOf,
 } from "./board-reader";
+import {
+  type ShakerRun,
+  useSaffronAfterPark,
+  useShakersAfterBursts,
+} from "./shakers";
 import { shopVisit } from "./shop";
 import { openStation, turnMoveOff, turnTierVisionOn } from "./station";
 import {
@@ -263,6 +273,36 @@ const fuelNow = (
   }
   const hours = Math.max(0, now - from.at) / 3_600_000;
   return Math.min(model.fuelCap, from.fuel + fuelGen(model, board) * hours);
+};
+
+/** What the Shakers' fuel rule needs (Shake N' Bake, Overtuned Fuel). */
+const shakerFuelOf = (
+  levels: readonly number[],
+  model: StationModel,
+  board: Board,
+  fuel: number
+): ShakerFuel => ({
+  fuel,
+  cap: model.fuelCap,
+  gen: fuelGen(model, board),
+  shakeNBake: levels[SHAKER_UPGRADE_ID.shakeNBake] ?? 0,
+  overtuned: (levels[SHAKER_UPGRADE_ID.overtunedFuel] ?? 0) >= 1,
+});
+
+/**
+ * The Shakers' run, built fresh at each use; null when "Let Auto use
+ * Shakers" is off or no Shaker is owned (the panel is not even read).
+ */
+const shakerRun = (
+  settings: SushiSettings,
+  levels: readonly number[],
+  build: () => ShakerRun
+): (() => ShakerRun) | null => {
+  const owned = shakersOwned(levels);
+  return settings.letAutoUseShakers !== false &&
+    (owned.salt || owned.pepper || owned.saffron)
+    ? build
+    : null;
 };
 
 /** Runs one Cycle and returns when the next is worth running. */
@@ -661,7 +701,29 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         break;
       }
     }
-    // #242: Shakers go here (Salt and Pepper on a full Board).
+    // Shakers (#242): Salt, then Pepper, on the full Board after the Bursts.
+    const shakers = shakerRun(settings, levels, () => ({
+      game: run.game,
+      reader: theReader,
+      read,
+      log,
+      onScreen,
+      inputs: {
+        owned: shakersOwned(levels),
+        discovery: save.discovery,
+        fuel: shakerFuelOf(levels, model, onScreen(read.board), fuel),
+      },
+    }));
+    let shakersStopped = false;
+    if (shakers !== null) {
+      const done = await useShakersAfterBursts(shakers());
+      read = done.read;
+      fuel = done.fuel;
+      shakersStopped = done.stopped;
+      if (bestCombo !== null && (done.saltCombo ?? 0) > bestCombo) {
+        bestCombo = done.saltCombo;
+      }
+    }
 
     // Park (ADR 0010).
     for (;;) {
@@ -703,6 +765,10 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           throw new CycleStop("dropped");
         }
       }
+    }
+    // Saffron (#242) on the parked Board.
+    if (shakers !== null && !shakersStopped) {
+      fuel = (await useSaffronAfterPark(shakers())).fuel;
     }
     // #251 (Knowledge tab) and #252 (Record hold) go here.
 

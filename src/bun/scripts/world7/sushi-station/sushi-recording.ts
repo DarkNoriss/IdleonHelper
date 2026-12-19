@@ -20,6 +20,7 @@ import type {
 } from "../../../game/recording";
 import { boardRequest, slotPositions } from "./board-reader";
 import { firePoint, fireRequest } from "./fires";
+import { BUCKS_TILES, SHAKER_CONFIRM_MS, shakerPanelRequest } from "./shakers";
 import { lvRequest, PURCHASE_CONFIRM_MS, RESEARCH_BANNER, rowY } from "./shop";
 import {
   GLOVE_REQUEST,
@@ -175,6 +176,58 @@ export const gloveLook = (move: MoveMode): RecordedLook => ({
   },
 });
 
+/** Salt, Pepper and Saffron use counts on the panel; null where none shows. */
+export type PanelCounts = readonly [
+  number | null,
+  number | null,
+  number | null,
+];
+
+/** The panel read: the use counts, and `bucks` standing for the bucks text's pixels. */
+const panelRead = (
+  counts: PanelCounts,
+  bucks: number,
+  timedOut = false
+): SlotsRead => ({
+  slots: [
+    ...counts.map((n) =>
+      n === null ? { ...slotRead(null), mask: 0 } : { ...slotRead(n), mask: n }
+    ),
+    ...BUCKS_TILES.map(() => ({ ...slotRead(null), bright: 90, mask: bucks })),
+  ],
+  timedOut,
+});
+
+/** The Shaker panel read once. */
+export const panelLook = (counts: PanelCounts, bucks = 1): RecordedLook => ({
+  op: "readSlots",
+  request: shakerPanelRequest(),
+  result: panelRead(counts, bucks),
+});
+
+/** The read after a Shaker click: waits on the count at `watch` (0 Salt, 1 Pepper, 2 Saffron). */
+export const panelConfirmLook = (
+  before: PanelCounts,
+  watch: 0 | 1 | 2,
+  after: PanelCounts,
+  bucks: { before?: number; after?: number } = {}
+): RecordedLook => ({
+  op: "readSlots",
+  request: {
+    ...shakerPanelRequest(),
+    until: {
+      previous: panelRead(before, bucks.before ?? 1).slots,
+      watch: [watch],
+      timeoutMs: SHAKER_CONFIRM_MS,
+    },
+  },
+  result: panelRead(
+    after,
+    bucks.after ?? bucks.before ?? 1,
+    after[watch] === before[watch]
+  ),
+});
+
 export const TIER_BUTTON: Point = { x: 197, y: 48 };
 
 export const tiersLook = (on: boolean): RecordedLook => ({
@@ -277,6 +330,8 @@ export type SaveSpec = {
   fires?: readonly number[];
   /** `Sushi[4][3]`. */
   bucks?: number;
+  /** Salt, Pepper, Saffron uses (`Sushi[4][5..7]`). */
+  shakers?: readonly [number, number, number];
   /** One character's Research level (`Lv0_0[20]`); none when unset. */
   research?: number;
   receivedAt?: number;
@@ -296,7 +351,15 @@ export const saveRead = (dir: string, spec: SaveSpec): RecordedSave => {
     board.positions.map((p) => (p.kind === "slot" ? p.plate : -1)),
     upgrades,
     Array.from({ length: COLUMNS }, (_, c) => spec.fires?.[c] ?? 1),
-    [spec.fuel ?? 0, 0, 0, spec.bucks ?? 0, spec.cookTier ?? 1, 0, 0, 0, 0],
+    [
+      spec.fuel ?? 0,
+      0,
+      0,
+      spec.bucks ?? 0,
+      spec.cookTier ?? 1,
+      ...(spec.shakers ?? [0, 0, 0]),
+      0,
+    ],
     Array.from({ length: 100 }, (_, t) =>
       t < (spec.highestTierEver ?? 1) ? 0 : -1
     ),
