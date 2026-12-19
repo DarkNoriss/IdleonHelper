@@ -18,9 +18,16 @@ import {
   TELEPORT_BUTTON,
   WORLD_7_TAB,
 } from "./station";
-import { runSushiMode, type SushiMode } from "./sushi-modes";
+import {
+  runSushiMode,
+  type SushiMode,
+  type SushiSettings,
+} from "./sushi-modes";
 import {
   boardLook,
+  fireColumnLook,
+  firePointOf,
+  firesLook,
   gloveLook,
   readyLooks,
   recording,
@@ -43,7 +50,8 @@ const withSave = (steps: Recording["steps"], save: SaveSpec): Recording =>
 const run = async (
   mode: SushiMode,
   rec: Recording,
-  token = createCancellationToken()
+  token = createCancellationToken(),
+  settings?: SushiSettings
 ) => {
   const replay = createReplayGame(rec, { token });
   const lines: { level: string; msg: string }[] = [];
@@ -54,6 +62,7 @@ const run = async (
     mode,
     log: (level, msg) => lines.push({ level, msg }),
     now: () => 5_000,
+    ...(settings === undefined ? {} : { settings }),
   });
   return { replay, lines, result };
 };
@@ -281,14 +290,24 @@ describe("wind", () => {
   });
 });
 
+/** A click on column `column`'s Fire. */
+const fireClick = (column: number): RecordedInput => ({
+  op: "click",
+  point: firePointOf(column),
+  options: { interval: 27, holdTime: 27 },
+});
+
 describe("park", () => {
-  test("sorts descending with Moves and Swaps, never a Merge, with no Save needed", async () => {
+  test("with no Save: Fires left as they are, the sushi sorted over equal Slots with Moves and Swaps, never a Merge", async () => {
     const b0 = ["3 . 5 3"];
     const b1 = ["3 3 5 ."];
     const { replay, lines, result } = await run(
       "park",
       recording([
-        { looks: [...readyLooks(), boardLook(b0)], input: drag(3, 1) },
+        {
+          looks: [...readyLooks(), boardLook(b0), firesLook()],
+          input: drag(3, 1),
+        },
         { looks: [verifyLook(b0, [3, 1], VERIFY, b1)], input: drag(0, 2) },
         { looks: [verifyLook(b1, [0, 2], VERIFY, ["5 3 3 ."])] },
       ])
@@ -300,9 +319,163 @@ describe("park", () => {
       [slotPoint(0), slotPoint(2)],
     ]);
     expect(lines.map((l) => l.msg)).toEqual([
-      "sushi-park: park — 2 Move/Swaps sort the Board descending over its owned Slots",
-      "sushi-park: done — 0 Merges and 2 Move/Swaps in 1 plan, 0 re-plans; the Board is parked, highest Tier first",
+      "sushi-park: Fires left as they are — no Save, so no fuel and no Bottleneck to set them by",
+      "sushi-park: park — 2 Move/Swaps put the highest sushi on the best Plate x Fire Slots, the rest in the orange columns first",
+      "sushi-park: done — 0 Merges and 2 Move/Swaps in 1 plan, 0 re-plans; the Board is in the Parked layout",
     ]);
+  });
+
+  // Column 1 holds two Hot Plates; the 40s there earn nearly all the bucks.
+  const hot = ["30 . 2h", "3 . 40h", "5 . 40h"];
+  const save = (fuel: number): SaveSpec => ({
+    rows: hot,
+    highestTierEver: 40,
+    upgrades: { 27: 1 },
+    fuel,
+  });
+
+  test("fuel the Bottleneck: green kept under the Hot column, the others clicked orange and each click confirmed, then the sushi parked by Plate x Fire", async () => {
+    // Tier 1 costs 10 fuel; the Save has 4, made at 50/h with no Charcoal.
+    const clicked = [0, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
+    const { replay, lines, result } = await run(
+      "park",
+      withSave(
+        [
+          {
+            looks: [...readyLooks(), boardLook(hot), firesLook()],
+            input: fireClick(0),
+          },
+          ...clicked.slice(1).map((column, i) => ({
+            looks: [fireColumnLook(clicked[i]!, 0)],
+            input: fireClick(column),
+          })),
+          { looks: [fireColumnLook(14, 0)], input: drag(30, 0) },
+          {
+            looks: [
+              verifyLook(hot, [30, 0], VERIFY, [
+                "5 . 2h",
+                "3 . 40h",
+                "30 . 40h",
+              ]),
+            ],
+            input: drag(30, 32),
+          },
+          {
+            looks: [
+              verifyLook(["5 . 2h", "3 . 40h", "30 . 40h"], [30, 32], VERIFY, [
+                "5 . 2h",
+                "3 . 40h",
+                "40 . 30h",
+              ]),
+            ],
+            input: drag(30, 2),
+          },
+          {
+            looks: [
+              verifyLook(["5 . 2h", "3 . 40h", "40 . 30h"], [30, 2], VERIFY, [
+                "5 . 40h",
+                "3 . 40h",
+                "2 . 30h",
+              ]),
+            ],
+            input: drag(30, 15),
+          },
+          {
+            looks: [
+              verifyLook(["5 . 40h", "3 . 40h", "2 . 30h"], [30, 15], VERIFY, [
+                "5 . 40h",
+                "2 . 40h",
+                "3 . 30h",
+              ]),
+            ],
+            input: drag(30, 1),
+          },
+          {
+            looks: [
+              verifyLook(["5 . 40h", "2 . 40h", "3 . 30h"], [30, 1], VERIFY, [
+                "5 3 40h",
+                "2 . 40h",
+                ". . 30h",
+              ]),
+            ],
+          },
+        ],
+        save(4)
+      )
+    );
+    await result;
+
+    expect(
+      replay.input.flatMap((i) => (i.op === "click" ? [i.point] : []))
+    ).toEqual(clicked.map(firePointOf));
+    expect(drags(replay.input)).toHaveLength(5);
+    expect(lines.map((l) => l.msg)).toEqual([
+      "sushi-park: Fires — green under column 3 (100.0% of sushi bucks), orange under the rest: fuel is the Bottleneck: 4 of 10 for the next Cook, 7 min at 50/h; 14 Fires to change",
+      "sushi-park: park — 5 Move/Swaps put the highest sushi on the best Plate x Fire Slots, the rest in the orange columns first",
+      "sushi-park: done — 0 Merges and 5 Move/Swaps in 1 plan, 0 re-plans; the Board is in the Parked layout",
+    ]);
+  });
+
+  test("Slots the Bottleneck: every Fire stays green, nothing clicked", async () => {
+    const full = ["30 4 2h", "3 6 40h", "5 7 40h"];
+    const { replay, lines, result } = await run(
+      "park",
+      withSave([{ looks: [...readyLooks(), boardLook(full), firesLook()] }], {
+        ...save(50),
+        rows: full,
+      })
+    );
+    await result.catch(() => undefined);
+
+    expect(replay.input.filter((i) => i.op === "click")).toEqual([]);
+    expect(lines[0]!.msg).toBe(
+      "sushi-park: Fires — green under column 3 (100.0% of sushi bucks), green under the rest: Slots are the Bottleneck: no empty Slot, fuel reaches the cap in 3.0 h; already set"
+    );
+  });
+
+  test("Let Auto set Fires off: the Fires are left as they are", async () => {
+    const { replay, lines, result } = await run(
+      "park",
+      withSave(
+        [{ looks: [...readyLooks(), boardLook(hot), firesLook()] }],
+        save(4)
+      ),
+      createCancellationToken(),
+      { letAutoSetFires: false }
+    );
+    await result.catch(() => undefined);
+
+    expect(replay.input.filter((i) => i.op === "click")).toEqual([]);
+    expect(lines[0]!.msg).toBe(
+      "sushi-park: Fires left as they are — Let Auto set Fires is off"
+    );
+  });
+
+  test("a click the Fire does not show: one warn line, that column left as it is", async () => {
+    const { replay, lines, result } = await run(
+      "park",
+      withSave(
+        [
+          {
+            looks: [...readyLooks(), boardLook(hot), firesLook()],
+            input: fireClick(0),
+          },
+          // Column 1 stays green after its click.
+          { looks: [fireColumnLook(0, 1)], input: fireClick(1) },
+        ],
+        save(4)
+      )
+    );
+    await result.catch(() => undefined);
+
+    expect(replay.input[0]).toMatchObject({
+      op: "click",
+      point: firePointOf(0),
+    });
+    expect(lines[1]).toEqual({
+      level: "warn",
+      msg: "sushi-park: Fire under column 1 showed green after a click, expected orange — left as it is",
+    });
   });
 });
 

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { type Board, defaultContext, formatBoard, parseBoard } from "./board";
+import { FIRE, parkedLayout } from "./optimizer";
 import { drag } from "./rules";
-import { planSort, sortDrag } from "./sort";
+import { planPark, planSort, sortDrag } from "./sort";
 
 const context = defaultContext(40);
 
@@ -86,5 +87,19 @@ describe("planSort", () => {
       );
       expect(tiers).toEqual([...tiers].sort((a, b) => b - a));
     }
+  });
+});
+
+describe("planPark", () => {
+  it("reaches the Parked layout with Moves and Swaps only, never a Merge", () => {
+    const fires = [FIRE.charcoal, FIRE.barium, FIRE.charcoal, FIRE.none];
+    const board = parseBoard(["3 9 . 7h", "5 5 2 8"], fires);
+    const model = { slotEffectBase: 1, fireEffectBase: 1 };
+    const layout = parkedLayout(board, model);
+    const steps = planPark(board, context, layout.order);
+    expect(steps.length).toBeGreaterThan(0);
+    expect(formatBoard(replay(board, steps))).toEqual(
+      formatBoard(layout.board)
+    );
   });
 });

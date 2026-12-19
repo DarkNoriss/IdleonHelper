@@ -3,6 +3,9 @@
 // The panel crops start at Game y = 40, so Slot centres sit at
 // (49 + 47c, 45 + 47r). `tiers-1-63.png` is #208's one-Slot-per-Tier sheet at
 // Frame scale: 48 x 57 px tiles with the Slot centre at (23, 23).
+// `fires-green-blue-pink-orange.png` is a full-window Frame left black but for
+// the Fire row (y 442-481): #209's green Fires, with columns 2-4 pasted from
+// #208's Fire cycle (blue, pink, orange) and column 14 blanked (no Fire).
 // Needs the published backend (`bun run build:backend`); skipped without it.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
@@ -22,6 +25,7 @@ import {
   slotPositions,
   sushiSaveOf,
 } from "./board-reader";
+import { fireRequest, firesOf } from "./fires";
 
 const ASSETS = join(import.meta.dir, "../../../../../resources/assets");
 const FRAMES = join(import.meta.dir, "frames");
@@ -215,5 +219,15 @@ describe.skipIf(!hasBackend())("readSlots on research Frames", () => {
       until: { previous: [], watch: [0], timeoutMs: 100 },
     });
     expect(reply.error?.code).toBe("bad-request");
+  });
+
+  test("the Fires by the colour of their flames: green, blue, pink, orange, and none where nothing burns", async () => {
+    const flames = await read(
+      "fires-green-blue-pink-orange.png",
+      fireRequest()
+    );
+    expect(firesOf(flames, 15)).toEqual([
+      1, 2, 3, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, 1,
+    ]);
   });
 });

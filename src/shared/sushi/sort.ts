@@ -327,16 +327,33 @@ export type SortStep = {
  */
 export const planSort = (board: Board, context: SushiContext): SortStep[] => {
   const order: number[] = [];
-  const pieces: SortPiece[] = [];
   board.positions.forEach((p, at) => {
-    if (p.kind !== "slot" || p.sushi === "unreadable") {
-      return;
-    }
-    order.push(at);
-    if (p.sushi !== null) {
-      pieces.push({ at, tier: p.sushi });
+    if (p.kind === "slot" && p.sushi !== "unreadable") {
+      order.push(at);
     }
   });
+  return planPark(board, context, order);
+};
+
+/**
+ * The Moves and Swaps that put the sushi descending by Tier over `order`:
+ * the i-th Slot of `order` gets the i-th highest sushi, the Slots past the
+ * sushi are left empty. Every readable sushi must sit on a Slot of `order`
+ * (an Unreadable Slot is never in it). Throws if the simulator refuses a
+ * drag (a bug in the sort, never a Merge on screen).
+ */
+export const planPark = (
+  board: Board,
+  context: SushiContext,
+  order: readonly number[]
+): SortStep[] => {
+  const pieces: SortPiece[] = [];
+  for (const at of order) {
+    const p = board.positions[at];
+    if (p?.kind === "slot" && typeof p.sushi === "number") {
+      pieces.push({ at, tier: p.sushi });
+    }
+  }
   const steps: SortStep[] = [];
   let current = board;
   for (const { from, to } of sortDrags(pieces, order)) {

@@ -4,7 +4,12 @@ import { logger } from "../../../utils/index";
 import { runContext } from "../../../utils/run-context";
 import { transcriptPathFor } from "../../../utils/transcript-sink";
 import { defineScript } from "../../define-script";
-import { runSushiMode, SUSHI_MODES, type SushiMode } from "./sushi-modes";
+import {
+  runSushiMode,
+  SUSHI_MODES,
+  type SushiMode,
+  type SushiSettings,
+} from "./sushi-modes";
 
 /** Frames with Unreadable Slots go beside the Run's transcript. */
 const frameDirOfRun = (): string | undefined => {
@@ -17,11 +22,11 @@ const frameDirOfRun = (): string | undefined => {
   return dir;
 };
 
-/** The one Sushi Station Script; its mode is the first Run arg. */
-export default defineScript<[SushiMode]>({
+/** The one Sushi Station Script; its mode is the first Run arg, the settings the second. */
+export default defineScript<[SushiMode, SushiSettings?]>({
   id: "world7.sushiStation.sushi",
   name: "Sushi Station",
-  run: async ({ token, game, save, args: [mode] }) => {
+  run: async ({ token, game, save, args: [mode, settings] }) => {
     if (!SUSHI_MODES.includes(mode)) {
       logger.error(`sushi: unknown mode ${String(mode)}`);
       return;
@@ -32,6 +37,7 @@ export default defineScript<[SushiMode]>({
       save,
       token,
       mode,
+      ...(settings === undefined ? {} : { settings }),
       log: (level, msg) =>
         level === "error"
           ? logger.error(msg)
