@@ -42,6 +42,9 @@ const connection = createLiveConnection({
 /** The live Game adapter over the backend's stdio. */
 export const liveGameAdapter = connection.adapter;
 
+/** The live Probe calls for a Run (ADR 0006). */
+export const liveProbe = connection.probe;
+
 export const initializeBackend = async (): Promise<void> => {
   logger.log("Initializing backend...");
   setStatus("connecting", null);

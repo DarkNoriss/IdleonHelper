@@ -21,7 +21,8 @@ import {
   type WaitOptions,
 } from "./game";
 import { gameDefaults } from "./game-defaults";
-import type { GameAdapter } from "./game-run";
+import type { GameAdapter, RunBinding } from "./game-run";
+import type { Probe, ProbeLook } from "./probe";
 import {
   decodeIncoming,
   encodeCancel,
@@ -58,6 +59,11 @@ export type LiveConnectionDeps = {
 
 export type LiveConnection = {
   adapter: GameAdapter;
+  /**
+   * The Probe calls for a Run (ADR 0006): its Game's calls, with a look that
+   * answers what the wire answers (best scores, debug Frame paths).
+   */
+  probe: (run: RunBinding) => Probe;
   /** Feeds one line the backend wrote to stdout. */
   receive: (line: string) => void;
   /** The backend went away: fails every pending request. */
@@ -210,7 +216,11 @@ export const createLiveConnection = (
     }
   };
 
-  const create: GameAdapter["create"] = ({ runId, token }) => {
+  /** A Run's Game, and its look as a Probe answers it. */
+  const bind = ({
+    runId,
+    token,
+  }: RunBinding): { game: Game; probeLook: Probe["look"] } => {
     const send = <K extends Op>(
       op: K,
       args: Ops[K]["args"],
@@ -248,18 +258,34 @@ export const createLiveConnection = (
       return perTarget(target, (_, name) => result.sightings[name] ?? []);
     };
 
+    const sendLook = (
+      target: Target | Targets,
+      options?: LookOptions
+    ): Promise<LookResult> =>
+      send("look", {
+        targets: wireTargets(target),
+        debug: options?.debug ?? false,
+        ...saveFrame(options),
+      });
+
     const look = async (
       target: Target | Targets,
       options?: LookOptions
     ): Promise<Sighting[] | Record<string, Sighting[]>> =>
-      unwrap(
-        target,
-        await send("look", {
-          targets: wireTargets(target),
-          debug: options?.debug ?? false,
-          ...saveFrame(options),
-        })
-      );
+      unwrap(target, await sendLook(target, options));
+
+    const probeLook = async (
+      target: Target | Targets,
+      options?: LookOptions
+    ): Promise<ProbeLook> => {
+      const result = await sendLook(target, options);
+      logDebugPaths(result.debugPaths);
+      return {
+        sightings: perTarget(target, (_, name) => result.sightings[name] ?? []),
+        best: perTarget(target, (_, name) => result.best?.[name] ?? 0),
+        debugPaths: result.debugPaths ?? null,
+      };
+    };
 
     const waitFor = async (
       target: Target | Targets,
@@ -387,7 +413,22 @@ export const createLiveConnection = (
       snapshot: async (options) =>
         send("snapshot", { matcher: options?.matcher ?? null }),
     };
-    return game;
+    return { game, probeLook };
+  };
+
+  const create: GameAdapter["create"] = (run) => bind(run).game;
+
+  const probe = (run: RunBinding): Probe => {
+    const { game, probeLook } = bind(run);
+    return {
+      snapshot: game.snapshot,
+      classify: game.classify,
+      click: game.click,
+      drag: game.drag,
+      key: game.key,
+      scroll: game.scroll,
+      look: probeLook,
+    };
   };
 
   /**
@@ -412,5 +453,5 @@ export const createLiveConnection = (
     }, graceMs);
   };
 
-  return { adapter: { create, cancel }, receive, close };
+  return { adapter: { create, cancel }, probe, receive, close };
 };

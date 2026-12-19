@@ -1,10 +1,16 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { ScriptMap } from "../../types/scripts";
 import type { Game } from "../game/game";
-import { openGameRun } from "../game/game-run";
+import {
+  type GameAdapter,
+  openGameRun,
+  type RunBinding,
+} from "../game/game-run";
+import type { Probe } from "../game/probe";
 import type { ScriptDescriptor } from "../scripts/define-script";
 import {
   type CancellationToken,
+  delay,
   OperationCancelledError,
 } from "../utils/cancellation-token";
 import { createQueueEngine, type QueueEngine } from "./engine";
@@ -43,6 +49,9 @@ const fakeQueue = (scripts: (runs: string[]) => ScriptDescriptor[]) => {
         run,
         options
       ),
+    openProbeRun: () => {
+      throw new Error("no Probes in this test");
+    },
     emit: () => {},
     transcript: {
       begin: (ctx) => transcriptStarts.push(ctx.runId),
@@ -210,5 +219,146 @@ describe("queue engine", () => {
 
     expect(q.runs).toEqual(["cycle", "cycle", "cycle"]);
     expect(q.engine.get().queue.map((i) => i.itemId)).toEqual([itemId]);
+  });
+});
+
+/** Holds every Probe call until `release` lets them answer. */
+let release: () => void = () => {};
+let held = Promise.resolve();
+const hold = () => {
+  held = new Promise((resolve) => {
+    release = resolve;
+  });
+};
+
+/** Rejects a Run's held Probe calls, as the backend does on cancel. */
+const cancellers = new Map<string, () => void>();
+
+const fakeProbe = ({ runId }: RunBinding): Probe => {
+  const cancelled = new Promise<never>((_, reject) =>
+    cancellers.set(runId, () => reject(new OperationCancelledError()))
+  );
+  cancelled.catch(() => {});
+  const answer = async <T>(value: T): Promise<T> => {
+    await Promise.race([held, cancelled]);
+    return value;
+  };
+  return {
+    look: () => answer({ sightings: [], best: 0.5, debugPaths: null as null }),
+    snapshot: () => answer({ path: "/frames/a.png" }),
+    classify: () => answer([]),
+    click: () => answer(undefined),
+    drag: () => answer(undefined),
+    key: () => answer(undefined),
+    scroll: () => answer(undefined),
+  };
+};
+
+const probeAdapter: GameAdapter = {
+  create: () => ({}) as Game,
+  cancel: (runId) => cancellers.get(runId)?.(),
+};
+
+/** A Queue whose Probes answer from `fakeProbe`; `transcript` logs Runs. */
+const probeQueue = () => {
+  const transcript: string[][] = [];
+  const engine = createQueueEngine({
+    openRun: (run, options) => openGameRun(probeAdapter, run, options),
+    openProbeRun: () => {
+      const run = openGameRun(probeAdapter);
+      return { ...run, probe: fakeProbe(run) };
+    },
+    emit: () => {},
+    transcript: {
+      begin: (ctx) => transcript.push(["start", ctx.runId, ctx.scriptName]),
+      end: (ctx, outcome) => transcript.push(["end", ctx.runId, outcome]),
+    },
+  });
+  /** A script that runs until its Run is cancelled. */
+  engine.registerScripts([
+    script("waiting", ({ token }) => delay(60_000, token)),
+  ]);
+  engines.push(engine);
+  return { engine, transcript };
+};
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe("queue engine: Probes", () => {
+  afterEach(() => {
+    release();
+  });
+
+  test("runs a Probe as its own ad-hoc Run with a transcript", async () => {
+    const { engine, transcript } = probeQueue();
+    hold();
+    const pending = engine.runProbe("look", [{ image: "ui/codex" }]);
+    await flush();
+
+    const [running] = engine.adhoc();
+    expect(running).toMatchObject({ scriptName: "Probe look", probe: true });
+
+    release();
+    const outcome = await pending;
+
+    expect(outcome).toEqual({
+      runId: running!.itemId,
+      result: { sightings: [], best: 0.5, debugPaths: null },
+    });
+    expect(engine.adhoc()).toEqual([]);
+    expect(transcript).toEqual([
+      ["start", running!.itemId, "Probe look"],
+      ["end", running!.itemId, "completed"],
+    ]);
+  });
+
+  test("answers null for an input Probe", async () => {
+    const { engine } = probeQueue();
+    expect(await engine.runProbe("click", [{ x: 1, y: 2 }])).toMatchObject({
+      result: null,
+    });
+  });
+
+  test("refuses an input Probe while a Queue Run is in progress, and lets a look through", async () => {
+    const { engine } = probeQueue();
+    const { itemId } = engine.enqueue("waiting" as keyof ScriptMap, []);
+    await flush();
+
+    expect(await engine.runProbe("drag", [])).toEqual({ refusedBy: itemId });
+    expect(await engine.runProbe("snapshot", [])).toMatchObject({
+      result: { path: "/frames/a.png" },
+    });
+  });
+
+  test("refuses an input Probe while an ad-hoc script Run is in progress", async () => {
+    const { engine } = probeQueue();
+    const { itemId } = engine.runAdhoc("waiting" as keyof ScriptMap, []);
+
+    expect(await engine.runProbe("key", [27])).toEqual({ refusedBy: itemId });
+  });
+
+  test("does not refuse an input Probe while another Probe is in progress", async () => {
+    const { engine } = probeQueue();
+    hold();
+    const first = engine.runProbe("look", [{ image: "a" }]);
+    await flush();
+    const second = engine.runProbe("click", [{ x: 1, y: 2 }]);
+    release();
+
+    expect(await second).toMatchObject({ result: null });
+    expect(await first).toMatchObject({ result: { best: 0.5 } });
+  });
+
+  test("stops a running Probe on panic, ending its transcript as cancelled", async () => {
+    const { engine, transcript } = probeQueue();
+    hold();
+    const pending = engine.runProbe("scroll", [{ x: 0, y: 0 }, 1]);
+    await flush();
+    const [running] = engine.adhoc();
+
+    expect(engine.stopAll()).toEqual([running!.itemId]);
+    await expect(pending).rejects.toBeInstanceOf(OperationCancelledError);
+    await flush();
+    expect(transcript.at(-1)).toEqual(["end", running!.itemId, "cancelled"]);
   });
 });

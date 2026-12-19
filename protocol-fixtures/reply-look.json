@@ -5,6 +5,7 @@
     "sightings": {
       "target": [{ "point": { "x": 150, "y": 90 }, "score": 0.97 }]
     },
+    "best": { "target": 0.97 },
     "debugPaths": null
   }
 }
