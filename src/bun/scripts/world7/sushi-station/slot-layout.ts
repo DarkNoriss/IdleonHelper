@@ -81,7 +81,12 @@ export type ClearOutcome = {
   line?: string;
 };
 
+/** Slot moves made, and deferred for want of empty Slots (the Cycle summary). */
+export type SlotMoveCount = { done: number; deferred: number };
+
 export type ArrangeRun = {
+  /** Counts the Slot moves made and deferred into this, when given. */
+  count?: SlotMoveCount;
   game: Game;
   reader: BoardReader;
   read: BoardRead;
@@ -131,6 +136,9 @@ export const arrangeSlots = async (
     if (attempt === 0) {
       for (const line of plan.deferred) {
         log("warn", line);
+      }
+      if (run.count !== undefined) {
+        run.count.deferred += plan.deferred.length;
       }
     }
     if (plan.slotMoves.length === 0) {
@@ -197,6 +205,9 @@ export const arrangeSlots = async (
       });
       const verdict = cornersOf(read.read, after.read, move);
       if (verdict === "moved") {
+        if (run.count !== undefined) {
+          run.count.done++;
+        }
         read = after;
         unchanged = 0;
         i++;

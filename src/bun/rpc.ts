@@ -7,6 +7,7 @@ import { getMainWindow } from "./main-window";
 import { queueEngine } from "./queue/index";
 import { saveHolder } from "./save/save-holder";
 import { cancelSolver, solve, weeklyBattleFetch } from "./scripts/index";
+import { sushiSessions } from "./scripts/world7/sushi-station/app-sessions";
 import { getState, setState } from "./state-hub";
 import { getLogs, logger } from "./utils/index";
 
@@ -58,6 +59,8 @@ export const createAppRpc = () =>
         appIsDev: () => isDevBuild(),
         authSignIn: () => signIn(),
         authCancel: () => cancelSignIn(),
+        sushiSessionsList: () => sushiSessions().list(),
+        sushiSessionRead: ({ sessionId }) => sushiSessions().read(sessionId),
       },
       messages: {
         windowMinimize: () => {

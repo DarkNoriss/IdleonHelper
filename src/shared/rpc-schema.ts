@@ -17,6 +17,11 @@ import type {
 } from "../types/construction";
 import type { LogEntry } from "../types/logs";
 import type { AppState, ScriptMap, WeeklyBattleData } from "../types/scripts";
+import type {
+  CycleSummary,
+  CycleSummaryAdded,
+  SessionInfo,
+} from "./sushi/cycle-summary";
 
 /** One queue enqueue, with the args correlated to the script id. */
 export type EnqueueParams = {
@@ -77,6 +82,13 @@ export type AppRPC = {
       appIsDev: { params: void; response: boolean };
       authSignIn: { params: void; response: SignInResult };
       authCancel: { params: void; response: { ok: true } };
+      /** Auto sessions kept on disk, newest first (#250). */
+      sushiSessionsList: { params: void; response: SessionInfo[] };
+      /** One Auto session's Cycle summaries in order; empty when unknown. */
+      sushiSessionRead: {
+        params: { sessionId: string };
+        response: CycleSummary[];
+      };
     };
     messages: {
       windowMinimize: void;
@@ -91,6 +103,8 @@ export type AppRPC = {
       stateChanged: StateChanged;
       logAppended: LogEntry;
       authAwaitingConsent: AwaitingConsent;
+      /** A Cycle summary as Auto's Cycle ends (#250). */
+      sushiCycleSummary: CycleSummaryAdded;
     };
   }>;
 };

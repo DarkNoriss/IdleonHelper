@@ -132,6 +132,8 @@ export type ShopResult = {
   readonly refused: number;
   /** Bucks the confirmed purchases cost, by the Save's prices. */
   readonly spent: number;
+  /** The confirmed purchases in order: upgrade id and the level it reached. */
+  readonly bought: readonly { id: number; level: number }[];
 };
 
 const amount = (n: number): string =>
@@ -243,7 +245,13 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
   let purchases = 0;
   let refused = 0;
   let spent = 0;
-  const result = (): ShopResult => ({ purchases, refused, spent });
+  const bought: { id: number; level: number }[] = [];
+  const result = (): ShopResult => ({
+    purchases,
+    refused,
+    spent,
+    bought: [...bought],
+  });
 
   if (!(await openTab(game, "upgradeTab"))) {
     log("error", "stop shopping — the UPGRADE tab did not open");
@@ -320,6 +328,7 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
       overlay.record(b.id, level, run.now());
       spent += b.cost;
       purchases++;
+      bought.push({ id: b.id, level });
       log(
         "info",
         `bought ${upgradeName(b.id)} Lv ${level} — row ${b.position}'s Lv changed on screen; ${amount(b.cost)} bucks by the Save's prices`

@@ -23,6 +23,7 @@ import {
   cookTierClicks,
   createAutoMemory,
   runAutoCycle,
+  summaryLine,
 } from "./auto";
 import { scrollPoint } from "./shop";
 import { MAP_BUTTON, PAPER_STACK } from "./station";
@@ -102,6 +103,48 @@ describe("cookTierClicks", () => {
   });
 });
 
+describe("summaryLine", () => {
+  test("renders every part a summary holds", () => {
+    expect(
+      summaryLine({
+        start: 0,
+        end: 125_000,
+        result: "refused",
+        progressBefore: 2e6,
+        progressAfter: 3e6,
+        highestTier: 31,
+        newTiers: [30, 31],
+        bestComboBefore: 692,
+        bestComboAfter: 810,
+        cycleCombo: 810,
+        bucks: 1234.4,
+        bucksPerHour: 99.6,
+        fuel: 12,
+        bottleneck: "slots",
+        cooks: 4,
+        merges: 1,
+        windLifts: 2,
+        saltLifts: 3,
+        creations: [
+          { tier: 29, count: 4 },
+          { tier: 31, count: 1 },
+        ],
+        upgradesBought: [{ id: 6, level: 4 }],
+        fireChanges: [{ column: 2, from: 1, to: 3 }],
+        slotMoves: { done: 2, deferred: 1 },
+        shakersUsed: [{ shaker: "salt", count: 1 }],
+        unreadable: [{ position: 5, frame: "f.png" }],
+        knowledgeLevels: [{ tier: 60, levels: 2 }],
+        recordHold: { plannedCombo: 900, record: 810 },
+        nextCycleAt: new Date(2026, 0, 1, 9, 5).getTime(),
+        nextCycleWhy: "fuel",
+      })
+    ).toBe(
+      "Cycle refused in 2 min 5 s; Progress 2.00e+6 -> 3.00e+6, highest Tier 31; bucks 1234 (100/h), 1 upgrade bought; fuel 12 (Slots is the Bottleneck); 4 Cooks, 1 Merge, 2 Wind lifts, 3 Salt lifts; Creations T29 x4 T31 x1; new Tiers T30 T31; best Combo 810 (record 692 -> 810); Record hold: planned Combo 900 against 810; Knowledge T60 +2; 1 Fire changed; 2 Slot moves, 1 deferred; Shakers salt x1; Unreadable Slots r0c5 (f.png); next Cycle at 09:05 — fuel"
+    );
+  });
+});
+
 describe("a Cycle without Tier Vision", () => {
   test("only shops: no Board read, no Cook, no drag; MOVE off; the next Cycle at the 60 min ceiling", async () => {
     const { replay, lines, cycle } = await run(
@@ -141,7 +184,7 @@ describe("a Cycle without Tier Vision", () => {
       "sushi-auto: shop — saving for Must-have Sushi Tier Vision: 1808 bucks, 100 spendable; nothing else is bought until then",
       "sushi-auto: sleep 60 min — the next useful action: 60 min at most; Sushi Tier Vision is not owned, so Auto only shops until it is",
       expect.stringMatching(
-        /^sushi-auto: Cycle done in 0 s; Progress 0 -> 0; bucks 100 \(0\/h\), 0 upgrades bought; 0 Cooks, 0 Merges; no new Tier; no Combo Meter; no Unreadable Slot; next Cycle at \d\d:\d\d — 60 min at most; Sushi Tier Vision is not owned, so Auto only shops until it is$/
+        /^sushi-auto: Cycle done in 0 s; Progress 0 -> 0, highest Tier 0; bucks 100 \(0\/h\), 0 upgrades bought; fuel not reached; 0 Cooks, 0 Merges, 0 Wind lifts; no Creation; no new Tier; no Combo Meter; no Unreadable Slot; next Cycle at \d\d:\d\d — 60 min at most; Sushi Tier Vision is not owned, so Auto only shops until it is$/
       ),
     ]);
   });
@@ -208,12 +251,40 @@ describe("a full Cycle", () => {
     ]);
     expect(cycle.nextRunAt).toBe(NOW + 60 * MIN);
     expect(cycle.summary).toMatchObject({
+      start: NOW,
+      end: NOW,
       result: "done",
-      cooks: 3,
-      merges: 1,
       progressBefore: 16,
       progressAfter: 40,
+      highestTier: 5,
+      newTiers: [],
+      bestComboBefore: 0,
+      bestComboAfter: 0,
+      cycleCombo: null,
+      bucks: 0,
+      bottleneck: "fuel",
+      cooks: 3,
+      merges: 1,
+      windLifts: 0,
+      saltLifts: 0,
+      // Three Cooks of Tier 4, one Merge onto a Tier 5.
+      creations: [
+        { tier: 4, count: 3 },
+        { tier: 5, count: 1 },
+      ],
+      upgradesBought: [],
+      fireChanges: [],
+      slotMoves: { done: 0, deferred: 0 },
+      shakersUsed: [],
+      unreadable: [],
+      knowledgeLevels: [],
+      recordHold: null,
+      nextCycleAt: NOW + 60 * MIN,
+      nextCycleWhy: "60 min at most",
     });
+    // 160 fuel less three Tier-4 Cooks of 52.28 each.
+    expect(cycle.summary.fuel).toBeCloseTo(3.2, 0);
+    expect(lines.at(-1)!.msg).toBe(`sushi-auto: ${summaryLine(cycle.summary)}`);
     expect(lines.map((l) => l.msg)).toEqual([
       "sushi-auto: Fires left as they are — Let Auto set Fires is off",
       "sushi-auto: set the Cook tier to Tier 4 — Tier 4 is the highest at or below the max Cook tier (Tier 4) whose cost, 52 fuel, fits under the cap of 200; the fuel bar shows Tier 2; 2 clicks on the fuel bar's sushi",
@@ -224,7 +295,7 @@ describe("a full Cycle", () => {
       "sushi-auto: cook — 1 Cook of Tier 4, read: r0c1 T4",
       "sushi-auto: sleep 60 min — the next useful action: 60 min at most",
       expect.stringMatching(
-        /^sushi-auto: Cycle done in 0 s; Progress 16 -> 40; bucks 0 \(164\/h\), 0 upgrades bought; 3 Cooks, 1 Merge; no new Tier; no Combo Meter; no Unreadable Slot; next Cycle at \d\d:\d\d — 60 min at most$/
+        /^sushi-auto: Cycle done in 0 s; Progress 16 -> 40, highest Tier 5; bucks 0 \(164\/h\), 0 upgrades bought; fuel 3 \(fuel is the Bottleneck\); 3 Cooks, 1 Merge, 0 Wind lifts; Creations T4 x3 T5 x1; no new Tier; no Combo Meter; no Unreadable Slot; next Cycle at \d\d:\d\d — 60 min at most$/
       ),
     ]);
   });
