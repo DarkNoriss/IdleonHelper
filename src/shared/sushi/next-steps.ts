@@ -821,9 +821,15 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   // Sleep (ADR 0012): the earliest of the next Cook's fuel while a Slot is
   // empty, the next pick's bucks (buying on), and 60 min.
   // Shake N' Bake's fuel from the uses Auto makes counts toward the next Cook.
+  // Shake N' Bake's fuel stops at the cap (#244 live).
   const fuelLeft = usingShakers
-    ? afterBursts.fuel +
-      (saffron?.kind === "use" ? shakerFuel(shakerInputs(after, 0).fuel) : 0)
+    ? Math.min(
+        model.fuelCap,
+        afterBursts.fuel +
+          (saffron?.kind === "use"
+            ? shakerFuel(shakerInputs(after, 0).fuel)
+            : 0)
+      )
     : fuel - cooks * cost;
   const gen = fuelGen(model, parked);
   const fuelWait =

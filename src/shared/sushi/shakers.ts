@@ -226,7 +226,7 @@ export const shakersAfterBursts = (
       continue;
     }
     uses.push(choice);
-    fuel += shakerFuel(inputs.fuel);
+    fuel = Math.min(inputs.fuel.cap, fuel + shakerFuel(inputs.fuel));
   }
   return { uses, held, fuel };
 };

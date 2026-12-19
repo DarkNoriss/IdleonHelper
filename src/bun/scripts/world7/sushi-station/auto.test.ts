@@ -607,6 +607,39 @@ describe("Shakers", () => {
     expect(again.cycle.summary.bucks / bucks).toBeCloseTo(1, 9);
   });
 
+  test("Shake N' Bake's fuel stops at the fuel cap (#244 live: Auto counted 4e12 fuel under a 4.3e10 cap, so the Advisor filled the Board on paper and slept 60 min)", async () => {
+    const saffronCycle = (upgrades: Record<number, number>) =>
+      run(
+        recording(
+          [
+            {
+              looks: [
+                ...readyLooks(),
+                boardLook(b0),
+                firesLook(),
+                panelLook([0, null, 2]),
+                panelLook([0, null, 2]),
+              ],
+              input: click(SHAKER_BUTTON.saffron),
+            },
+            {
+              looks: [
+                panelConfirmLook([0, null, 2], 2, [0, null, 1]),
+                gloveLook("off"),
+              ],
+            },
+          ],
+          [saveRead(dir, { ...shakerSave, fuel: 1e30, upgrades })]
+        ),
+        noShop
+      );
+    const plain = await saffronCycle(shakerSave.upgrades!);
+    const baked = await saffronCycle({ ...shakerSave.upgrades, 20: 100 });
+
+    expect(plain.cycle.summary.fuel).toBeLessThan(1e30);
+    expect(baked.cycle.summary.fuel).toBe(plain.cycle.summary.fuel);
+  });
+
   test("a free Saffron: the count stays, the bucks change", async () => {
     const { lines } = await run(
       recording(

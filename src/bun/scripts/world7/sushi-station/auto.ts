@@ -987,7 +987,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         },
       });
       read = done.read;
-      fuel = done.fuel;
+      fuel = Math.min(model.fuelCap, done.fuel);
       shakersStopped = done.stopped;
       for (const kind of done.used) {
         useShaker(kind);
@@ -1077,7 +1077,8 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     // Saffron (#242) on the parked Board.
     if (shakers !== null && !shakersStopped) {
       const saffron = await useSaffronAfterPark(shakers());
-      fuel = saffron.fuel;
+      // Shake N' Bake's fuel stops at the cap (the rest is Overtuned, #244 live).
+      fuel = Math.min(model.fuelCap, saffron.fuel);
       if (saffron.used) {
         useShaker("saffron");
         gained += saffronBucks(theStation, levels);
