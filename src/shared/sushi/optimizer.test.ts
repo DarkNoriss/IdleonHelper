@@ -66,10 +66,11 @@ describe("pickCookTier", () => {
     expect(pickCookTier({ maxCookTier: 36, fuelCap: 12 })).toBe(1);
   });
 
-  it("on the Sample Save: Superior Sushi Skillz 35 allows Tier 36, and its 1.53e10 cost fits the 3.68e10 cap", () => {
+  it("on the Sample Save: Superior Sushi Skillz 35 allows Tier 36, and its 1.53e10 cost fits the 4.11e10 cap", () => {
     const { model, sushi } = sample();
     expect(model.maxCookTier).toBe(36);
-    expect(model.fuelCap).toBeCloseTo(3.684e10, -8);
+    // Tier 55 (Lv 14) counts as fuel cap (Research[33] has 59 entries, #249).
+    expect(model.fuelCap).toBeCloseTo(4.107e10, -8);
     expect(pickCookTier(model)).toBe(36);
     // The player's own Cook tier on the bar is 3.
     expect(sushi[4]![4]).toBe(3);
