@@ -1,15 +1,18 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { PageHead, RunBtn } from "@/components/terminal";
 import { DisabledHint } from "@/components/terminal/disabled-hint";
+import { useMainState } from "@/hooks/use-main-state";
 import { useTickingAge } from "@/hooks/use-ticking-age";
 import { useUpgraderFreshnessGate } from "@/hooks/use-upgrader-freshness-gate";
+import { rpc } from "@/lib/rpc";
 import { useGameData } from "@/providers/game-data-provider";
 import { useConnectionStore } from "@/store/connection";
 import { SUSHI_AUTO_DEFAULTS, useUiPrefsStore } from "@/store/ui-prefs";
 import type { SushiMode } from "@/types/scripts";
 import { Advisor, type AdvisorButtonsContext } from "./advisor";
+import { autoItemsToUpdate, isMode, SUSHI_SCRIPT_ID } from "./auto-item";
 
-const SCRIPT_ID = "world7.sushiStation.sushi";
+const SCRIPT_ID = SUSHI_SCRIPT_ID;
 
 const MODE_BUTTONS = [
   "merge",
@@ -18,9 +21,9 @@ const MODE_BUTTONS = [
 ] as const satisfies readonly SushiMode[];
 
 /**
- * The mode buttons. Each runs one mode of the Sushi Script with the
- * Advisor's settings; `upgrade` buys the buy step's list once. Auto's own
- * button lands with Auto (#241).
+ * The mode buttons. `auto` queues Auto, which comes back Cycle after Cycle
+ * until stopped (ADR 0012); the others run one mode of the Sushi Script once
+ * with the Advisor's settings; `upgrade` buys the buy step's list once.
  */
 const ModeButtons = ({ buys, windOwned }: AdvisorButtonsContext) => {
   const settings = useSettings();
@@ -39,6 +42,13 @@ const ModeButtons = ({ buys, windOwned }: AdvisorButtonsContext) => {
 
   return (
     <>
+      <RunBtn
+        argsMatch={isMode("auto")}
+        getArgs={() => ["auto", settings]}
+        label="auto"
+        scriptId={SCRIPT_ID}
+        small
+      />
       {MODE_BUTTONS.map((mode) => {
         const hint =
           mode === "wind" && !windOwned
@@ -47,6 +57,7 @@ const ModeButtons = ({ buys, windOwned }: AdvisorButtonsContext) => {
         return (
           <DisabledHint disabled={hint !== null} key={mode} popover={hint}>
             <RunBtn
+              argsMatch={isMode(mode)}
               disabled={hint !== null}
               getArgs={() => [mode, settings]}
               label={mode}
@@ -58,6 +69,7 @@ const ModeButtons = ({ buys, windOwned }: AdvisorButtonsContext) => {
       })}
       <DisabledHint disabled={upgradeHint !== null} popover={upgradeHint}>
         <RunBtn
+          argsMatch={isMode("upgrade")}
           disabled={upgradeHint !== null}
           getArgs={() => ["upgrade", settings, buys]}
           label={`upgrade (${buys.length})`}
@@ -75,9 +87,22 @@ const useSettings = () => {
   return useMemo(() => ({ ...SUSHI_AUTO_DEFAULTS, ...stored }), [stored]);
 };
 
+/** A settings change gives Auto's Queue item new args: its next Cycle takes them. */
+const useAutoSettingsSync = (settings: ReturnType<typeof useSettings>) => {
+  const queue = useMainState("queue");
+  const items = queue === null ? [] : queue.queue;
+  const stale = autoItemsToUpdate(items, settings).join(" ");
+  useEffect(() => {
+    for (const itemId of stale === "" ? [] : stale.split(" ")) {
+      void rpc.request.queueUpdateArgs({ itemId, args: ["auto", settings] });
+    }
+  }, [stale, settings]);
+};
+
 const SushiStation = () => {
   const { sushiStation } = useGameData();
   const settings = useSettings();
+  useAutoSettingsSync(settings);
   const setSettings = useUiPrefsStore((s) => s.setSushiAuto);
   const lastUpdated = useConnectionStore((s) => s.lastUpdated);
   const saveAgeMs = useTickingAge(lastUpdated);

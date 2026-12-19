@@ -309,10 +309,11 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       comboRecord: Number(
         (station?.rawSushiData as unknown[][] | undefined)?.[4]?.[8] ?? 0
       ),
-      unreadable: (reader?.unreadableSlots() ?? []).map((u) => ({
-        position: u.position,
-        ...(u.frame ? { frame: u.frame } : {}),
-      })),
+      unreadable: (reader?.unreadableSlots() ?? []).map((u) =>
+        u.frame
+          ? { position: u.position, frame: u.frame }
+          : { position: u.position }
+      ),
       nextCycleAt,
       nextCycleWhy,
     };

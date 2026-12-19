@@ -12,6 +12,11 @@ type RunBtnProps<T extends keyof ScriptMap = keyof ScriptMap> = {
   disabled?: boolean;
   small?: boolean;
   className?: string;
+  /**
+   * Which Queue items of the Script are this button's, by their args (one
+   * Script with modes has one button per mode); unset, every item is.
+   */
+  argsMatch?: (args: readonly unknown[]) => boolean;
 };
 
 type RunState = "idle" | "running" | "queued";
@@ -23,16 +28,17 @@ export const RunBtn = <T extends keyof ScriptMap>({
   disabled,
   small,
   className,
+  argsMatch,
 }: RunBtnProps<T>) => {
   const queue = useMainState("queue");
   const [error, setError] = useState<string | null>(null);
 
+  const mine = (item: { scriptId: string; args: unknown[] }) =>
+    item.scriptId === scriptId && (argsMatch?.(item.args) ?? true);
   const runningItem =
-    queue?.runningItem?.scriptId === scriptId ? queue.runningItem : null;
+    queue?.runningItem && mine(queue.runningItem) ? queue.runningItem : null;
   const queuedItem =
-    queue?.queue.find(
-      (i) => i.scriptId === scriptId && i.status === "queued"
-    ) ?? null;
+    queue?.queue.find((i) => mine(i) && i.status === "queued") ?? null;
 
   const state: RunState = runningItem
     ? "running"
