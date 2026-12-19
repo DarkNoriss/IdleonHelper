@@ -14,7 +14,7 @@ _Avoid_: Job, task, macro
 The ordered list of **Queue items** waiting to run, one at a time.
 
 **Queue item**:
-One entry on the **Queue**: a **Script** with its arguments, which may recur on an interval.
+One entry on the **Queue**: a **Script** with its arguments, which may recur on an interval or at the time its last **Run** asked for.
 _Avoid_: Job
 
 **Run**:
@@ -34,6 +34,10 @@ _Avoid_: Backend, backend command
 **Frame**:
 One captured image of the **Game window**.
 _Avoid_: Screenshot
+
+**Frozen Frame**:
+A **Frame** that still shows the **Game window** as it was minutes ago while the game itself keeps running and taking input, as happens while the Windows screen is locked. A **Script** sends no input on a **Frozen Frame**.
+_Avoid_: Stale screenshot, stuck capture
 
 **Target**:
 Something a **Script** looks for on a **Frame**: a template image, how to match it (plain or colour-filtered), where on the window to look, and how close a match must be.
@@ -178,6 +182,14 @@ _Avoid_: Upg, shop item
 **Must-have upgrade**:
 An **Upgrade** that Auto buys before any other because a Script needs what it unlocks, not for what it adds to bucks or fuel: Sushi Tier Vision, Combo Meter, Movement Mittens, Barium Firelighter and Heat of the East Wind.
 _Avoid_: Priority upgrade, key upgrade
+
+**Auto**:
+The Sushi Station **Script** mode that plays the whole minigame for the player, one **Cycle** per **Run**, until the player stops it.
+_Avoid_: Autopilot, bot
+
+**Cycle**:
+One **Run** of **Auto**: open the station, shop, **Cook**, **Merge**, park, and pick the time of the next **Cycle** from what will next be worth doing.
+_Avoid_: Loop, tick, session
 
 **Advisor**:
 The page that tells the player what limits their Sushi Station now and what to do next, without clicking anything.
