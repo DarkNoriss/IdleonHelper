@@ -13,7 +13,7 @@ import type { Recording } from "../../../game/recording";
 import { createReplayGame } from "../../../game/replay-game";
 import { bindSave } from "../../../save/run-save";
 import { createCancellationToken } from "../../../utils/cancellation-token";
-import { scrollPoint, upgradeButton } from "./shop";
+import { SHOP_MAX_TOP_ROW, scrollPoint, upgradeButton } from "./shop";
 import { runSushiMode } from "./sushi-modes";
 import {
   bannerLook,
@@ -96,6 +96,35 @@ const backToSushi = (
   },
   { looks: [stationLook("sushi-tab")] },
 ];
+
+/**
+ * The game's own scroll (N.js, #244): while the mouse holds the scrollbar the
+ * handle goes to game y `clamp(36, 379, mouseY - 11)` and the top row is
+ * `floor(40 * (handle - 36) / 343)`; the Frame's y is the game's + 32.
+ */
+const topRowAt = (frameY: number): number => {
+  const handle = Math.max(36, Math.min(379, Math.floor(frameY - 32 - 11)));
+  return Math.floor((SHOP_MAX_TOP_ROW * (handle - 36)) / 343);
+};
+
+describe("scrollPoint", () => {
+  test("the live clicks (#244): y 138 showed top row 6, 251 and 256 row 20, 300 row 25, 413 row 38", () => {
+    expect([138, 251, 256, 300, 413].map(topRowAt)).toEqual([
+      6, 20, 20, 25, 38,
+    ]);
+  });
+
+  test("lands every top row 0..40 on that row, away from its edges", () => {
+    for (let top = 0; top <= SHOP_MAX_TOP_ROW; top++) {
+      const { y } = scrollPoint(top);
+      expect(topRowAt(y)).toBe(top);
+      expect(topRowAt(y - 2)).toBe(top);
+      if (top < SHOP_MAX_TOP_ROW) {
+        expect(topRowAt(y + 2)).toBe(top);
+      }
+    }
+  });
+});
 
 describe("upgrade mode", () => {
   test("a confirmed purchase: one click on UPGRADE, the row's Lv changes, the overlay holds the new level", async () => {

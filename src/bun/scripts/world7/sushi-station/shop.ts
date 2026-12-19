@@ -5,8 +5,7 @@
 //
 // Geometry from the #209 Frames: 46 rows in shop order, 6 in view at 61 px
 // pitch (row centres y 95..400), UPGRADE at x 659, `Lv N` centred near
-// (550, row y - 7). The scrollbar is the old upgrader's (x 725, handle y
-// 80..413), here spread over 40 top rows: untested live, tune it there.
+// (550, row y - 7). The scrollbar's mapping is the game's own (#244).
 
 import { upgLvReq, upgradeOwned } from "@/parsers/sushi-station-formulas";
 import type { UpgradeOverlay } from "@/shared/sushi/overlay";
@@ -48,7 +47,20 @@ export const SHOP_MAX_TOP_ROW = SHOP_ROWS - SHOP_VISIBLE_ROWS;
 export const SHOP_FIRST_ROW_Y = 95;
 export const SHOP_ROW_PITCH = 61;
 export const UPGRADE_BUTTON_X = 659;
-export const SHOP_SCROLLBAR = { x: 725, top: 80, bottom: 413 } as const;
+/**
+ * The scrollbar, from the game's code (N.js, #244): while the mouse holds it
+ * the handle goes to game y `clamp(handleTop, handleBottom, mouseY - grab)`
+ * and the top row is `floor(SHOP_MAX_TOP_ROW * (handle - handleTop) /
+ * handleSpan)`. A Frame's y is the game's plus `frameY` (the title bar).
+ */
+export const SHOP_SCROLLBAR = {
+  x: 725,
+  handleTop: 36,
+  handleBottom: 379,
+  handleSpan: 343,
+  grab: 11,
+  frameY: 32,
+} as const;
 /** Time the scrollbar handle takes to settle (the old upgrader's). */
 export const SCROLL_SETTLE_MS = 250;
 /** How long a purchase's `Lv` text has to change. */
@@ -80,13 +92,16 @@ export const rowY = (visibleRow: number): number =>
 export const topRowFor = (position: number): number =>
   Math.max(0, Math.min(position, SHOP_MAX_TOP_ROW));
 
-export const scrollPoint = (topRow: number): Point => ({
-  x: SHOP_SCROLLBAR.x,
-  y: Math.round(
-    SHOP_SCROLLBAR.top +
-      (topRow * (SHOP_SCROLLBAR.bottom - SHOP_SCROLLBAR.top)) / SHOP_MAX_TOP_ROW
-  ),
-});
+/** Where a click on the scrollbar puts `topRow` on top: the middle of that row's handle band. */
+export const scrollPoint = (topRow: number): Point => {
+  const b = SHOP_SCROLLBAR;
+  // The last row needs the handle at the very bottom: aim a little past it (clamped).
+  const handle =
+    topRow >= SHOP_MAX_TOP_ROW
+      ? b.handleBottom + 4
+      : b.handleTop + ((topRow + 0.5) * b.handleSpan) / SHOP_MAX_TOP_ROW;
+  return { x: b.x, y: Math.round(handle + b.grab + b.frameY) };
+};
 
 export const upgradeButton = (visibleRow: number): Point => ({
   x: UPGRADE_BUTTON_X,
