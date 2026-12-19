@@ -66,7 +66,11 @@ public record RequestHeader(string Id, string RunId, string Op, int DeadlineMs);
 
 public record SightingDto(PointDto Point, double Score);
 
-public record LookResult(Dictionary<string, List<SightingDto>> Sightings, Dictionary<string, string>? DebugPaths);
+/// <summary>Best is each Target's best score on the Frame, even below its threshold (for Probes).</summary>
+public record LookResult(
+  Dictionary<string, List<SightingDto>> Sightings,
+  Dictionary<string, double> Best,
+  Dictionary<string, string>? DebugPaths);
 
 /// <summary>Image is the best template's name (file name without extension), or null.</summary>
 public record ClassificationDto(string? Image, double Score, int NonZeroPixels, string? DebugPath);

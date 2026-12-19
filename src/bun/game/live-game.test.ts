@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createCancellationToken } from "../utils/cancellation-token";
 import { createLiveConnection, type LiveConnectionDeps } from "./live-game";
+import { callProbe } from "./probe";
 import { isCancellation } from "./protocol";
 
 type Wire = Record<string, unknown>;
@@ -374,5 +375,83 @@ describe("live Game: log events", () => {
         message: "game: debug frame for target - C:\\debug\\a.png",
       },
     ]);
+  });
+});
+
+describe("live Game: Probes", () => {
+  const openProbe = (backend: ReturnType<typeof fakeBackend>) =>
+    backend.connection.probe({
+      runId: "probe-1",
+      token: createCancellationToken(),
+    });
+
+  test("a look carries each Target's best score, even below the threshold", async () => {
+    const backend = fakeBackend();
+    const probe = openProbe(backend);
+
+    const pending = callProbe(probe, "look", [
+      { open: { image: "ui/open" }, closed: { image: "ui/closed" } },
+    ]);
+    await backend.flush();
+    backend.push({
+      id: backend.sent[0]!.id,
+      ok: true,
+      result: {
+        sightings: { open: [sighting(5, 6, 0.97)], closed: [] },
+        best: { open: 0.97, closed: 0.41 },
+        debugPaths: null,
+      },
+    });
+
+    expect(await pending).toEqual({
+      sightings: { open: [sighting(5, 6, 0.97)], closed: [] },
+      best: { open: 0.97, closed: 0.41 },
+      debugPaths: null,
+    });
+    expect(backend.sent[0]).toMatchObject({ runId: "probe-1", op: "look" });
+  });
+
+  test("a single Target is answered unwrapped, with the debug Frame paths", async () => {
+    const backend = fakeBackend();
+    const probe = openProbe(backend);
+
+    const pending = callProbe(probe, "look", [
+      { image: "ui/codex" },
+      { debug: true },
+    ]);
+    await backend.flush();
+    backend.push({
+      id: backend.sent[0]!.id,
+      ok: true,
+      result: {
+        sightings: { target: [] },
+        best: { target: 0.62 },
+        debugPaths: { target: "C:\\frames\\target.png" },
+      },
+    });
+
+    expect(await pending).toEqual({
+      sightings: [],
+      best: 0.62,
+      debugPaths: { target: "C:\\frames\\target.png" },
+    });
+    expect(backend.sent[0]).toMatchObject({ debug: true });
+  });
+
+  test("an input Probe sends the Game method's request and answers null", async () => {
+    const backend = fakeBackend();
+    const probe = openProbe(backend);
+
+    const pending = callProbe(probe, "click", [{ x: 3, y: 4 }, { times: 2 }]);
+    await backend.flush();
+    backend.push({ id: backend.sent[0]!.id, ok: true, result: null });
+
+    expect(await pending).toBeNull();
+    expect(backend.sent[0]).toMatchObject({
+      runId: "probe-1",
+      op: "click",
+      point: { x: 3, y: 4 },
+      times: 2,
+    });
   });
 });

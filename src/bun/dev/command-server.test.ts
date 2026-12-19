@@ -15,6 +15,7 @@ const noActions: CommandActions = {
   panic: () => ({ cancelledItemIds: [] }),
   status: () => ({}),
   transcriptPath: () => "",
+  probe: async () => ({ runId: "", result: null }),
 };
 
 const authed = (s: CommandServer, method = "GET", body?: unknown) => ({
@@ -226,6 +227,125 @@ describe("startCommandServer", () => {
     const miss = await fetch(`http://127.0.0.1:${s.port}/runs/nope`, authed(s));
     expect(miss.status).toBe(404);
     expect(await miss.json()).toEqual({ error: "transcript not found" });
+  });
+
+  describe("POST /game/<op>", () => {
+    it("runs the Probe with the Game method's arguments and replies with its result", async () => {
+      const calls: unknown[] = [];
+      const s = start({
+        probe: async (op, args) => {
+          calls.push([op, args]);
+          return { runId: "probe-1", result: [{ point: { x: 1, y: 2 } }] };
+        },
+      });
+
+      const res = await fetch(
+        `http://127.0.0.1:${s.port}/game/click`,
+        authed(s, "POST", { args: [{ x: 1, y: 2 }, { times: 2 }] })
+      );
+
+      expect(res.status).toBe(200);
+      expect(res.headers.get("x-run-id")).toBe("probe-1");
+      expect(await res.json()).toEqual([{ point: { x: 1, y: 2 } }]);
+      expect(calls).toEqual([["click", [{ x: 1, y: 2 }, { times: 2 }]]]);
+    });
+
+    it("takes no arguments when the body has none", async () => {
+      const calls: unknown[] = [];
+      const s = start({
+        probe: async (op, args) => {
+          calls.push([op, args]);
+          return { runId: "probe-1", result: { path: "/frames/a.png" } };
+        },
+      });
+
+      const res = await fetch(
+        `http://127.0.0.1:${s.port}/game/snapshot`,
+        authed(s, "POST")
+      );
+
+      expect(await res.json()).toEqual({ path: "/frames/a.png" });
+      expect(calls).toEqual([["snapshot", []]]);
+    });
+
+    it("refuses with 409 and the running Run's id when the Probe is refused", async () => {
+      const s = start({
+        probe: async () => ({ refusedBy: "item-7" }),
+      });
+
+      const res = await fetch(
+        `http://127.0.0.1:${s.port}/game/drag`,
+        authed(s, "POST", {
+          args: [
+            { x: 0, y: 0 },
+            { x: 5, y: 5 },
+          ],
+        })
+      );
+
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({
+        error: "a Run is in progress",
+        runId: "item-7",
+      });
+    });
+
+    it("answers 404 for an op that is not a Probe", async () => {
+      const s = start({
+        probe: async () => {
+          throw new Error("must not be called");
+        },
+      });
+
+      const res = await fetch(
+        `http://127.0.0.1:${s.port}/game/dragFor`,
+        authed(s, "POST", { args: [] })
+      );
+
+      expect(res.status).toBe(404);
+    });
+
+    it("answers 400 when args is not a list", async () => {
+      const s = start();
+
+      const res = await fetch(
+        `http://127.0.0.1:${s.port}/game/look`,
+        authed(s, "POST", { args: { image: "x" } })
+      );
+
+      expect(res.status).toBe(400);
+    });
+
+    it("answers 400 with the code for a bad request from the Game", async () => {
+      const s = start({
+        probe: async () => {
+          throw Object.assign(new Error("Image file not found: x.png"), {
+            code: "not-found-file",
+          });
+        },
+      });
+
+      const res = await fetch(
+        `http://127.0.0.1:${s.port}/game/look`,
+        authed(s, "POST", { args: [{ image: "x" }] })
+      );
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        error: "Image file not found: x.png",
+        code: "not-found-file",
+      });
+    });
+
+    it("needs the bearer token", async () => {
+      const s = start();
+
+      const res = await fetch(`http://127.0.0.1:${s.port}/game/snapshot`, {
+        method: "POST",
+      });
+
+      expect(res.status).toBe(401);
+    });
   });
 
   it("answers 500 with the message when an action throws", async () => {
