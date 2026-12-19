@@ -40,6 +40,7 @@ import {
   stationModelFromSave,
 } from "./optimizer";
 import { type Budget, DEFAULT_BUDGET, plan } from "./planner";
+import { comboRecordTerm, cookedFull, recordHold } from "./record-hold";
 import {
   SHAKER_KINDS,
   SHAKER_STAT,
@@ -126,6 +127,8 @@ export type NextStepsInput = {
   readonly levels?: readonly number[];
   readonly settings?: SushiSettings;
   readonly budget?: Budget;
+  /** The best Combo with Auto's overlay (#252); else the Save's `Sushi[4][8]`. */
+  readonly bestCombo?: number;
 };
 
 export type NextSteps = {
@@ -573,8 +576,17 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   );
   let after = before;
   let merges = 0;
-  if (priority === "combo-record" && !context.comboMeterOwned) {
-    steps.push({
+  // Record hold (#252, ADR 0013): the best Combo is Auto's own when it has one.
+  const record = input.bestCombo ?? stats[8] ?? 0;
+  const refused = priority === "combo-record" && !context.comboMeterOwned;
+  const hold = refused
+    ? null
+    : recordHold({ board: before, context, cookTier, record, priority });
+  const holdCooks = b.kind === "fuel" ? 0 : Math.min(empty, affordable);
+  const recordBurst = hold?.holding === true && holdCooks === empty;
+  const burstSteps: NextStep[] = [];
+  if (refused) {
+    burstSteps.push({
       kind: "burst",
       decision: "no Burst: Combo record refused",
       reason:
@@ -582,15 +594,32 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
       youDoThis: false,
       sources: ["save"],
     });
+  } else if (hold?.holding === true && !recordBurst) {
+    burstSteps.push({
+      kind: "burst",
+      decision: `Hold for a Combo record: ${hold.filled + holdCooks} of ${hold.owned} Slots, planned ${hold.plannedCombo} vs best ${hold.record}`,
+      reason: `${hold.reason}; the fuel fills ${plural(holdCooks, "Slot")} this Cycle, so no Burst until the Board is full`,
+      youDoThis: false,
+      sources: ["save", "board read"],
+    });
+  } else if (hold !== null && recordBurst) {
+    merges = hold.forecast.merges;
+    after = hold.forecast.board;
+    burstSteps.push({
+      kind: "burst",
+      decision: "Burst for a Combo record",
+      reason: `${hold.reason}; ${plural(merges, "Merge")} in one Burst after ${plural(empty, "Cook")} fill the Board`,
+      youDoThis: false,
+      sources: ["board read"],
+    });
   } else {
+    const pph = progressPerHour(model, before, cookTier);
     const objective = objectiveFor(
       priority,
       { board: before, model, cookTier, fuel },
       [
-        knowledgeTerm(
-          knowledgeModelFromSave(station),
-          progressPerHour(model, before, cookTier)
-        ),
+        knowledgeTerm(knowledgeModelFromSave(station), pph),
+        ...(context.comboMeterOwned ? [comboRecordTerm(record, pph)] : []),
       ]
     );
     const result = plan(
@@ -603,7 +632,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
     merges = planned.filter((s) => s.kind === "merge").length;
     after = planned.at(-1)?.prediction ?? before;
     const moves = planned.length - merges;
-    steps.push({
+    burstSteps.push({
       kind: "burst",
       decision:
         merges === 0
@@ -650,10 +679,40 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   });
   const usingShakers = on(settings.letAutoUseShakers);
   const owned = shakersOwned(levels);
-  const filled = cookedInto(after, cookTier, cooks);
-  const afterBursts = shakersAfterBursts(
-    shakerInputs(filled, fuel - cooks * cost)
-  );
+  // A record Burst's Board was cooked full before it: the Cooks after it fill what it frees.
+  const cooksAfter = recordBurst ? cooks - empty : cooks;
+  const filled = cookedInto(after, cookTier, cooksAfter);
+  // Salt goes right before a record Burst, on its full Board (#252); Pepper after the Bursts.
+  const saltFirst = recordBurst
+    ? shakersAfterBursts({
+        ...shakerInputs(cookedFull(before, cookTier), fuel - empty * cost),
+        owned: { ...owned, pepper: false },
+      })
+    : null;
+  const rest = shakersAfterBursts({
+    ...shakerInputs(
+      filled,
+      (saltFirst?.fuel ?? fuel - empty * cost) - (cooks - empty) * cost
+    ),
+    ...(saltFirst === null ? {} : { owned: { ...owned, salt: false } }),
+  });
+  const afterBursts = {
+    uses: [
+      ...(saltFirst?.uses ?? []).map((u) => ({
+        ...u,
+        reason: u.reason.replace(
+          "on the full Board:",
+          "on the full Board right before the record Burst:"
+        ),
+      })),
+      ...rest.uses,
+    ],
+    held: [...(saltFirst?.held ?? []), ...rest.held],
+    fuel: rest.fuel,
+  };
+  if (!recordBurst) {
+    steps.push(...burstSteps);
+  }
   if (owned.salt || owned.pepper) {
     const names = afterBursts.uses.map((u) => shakerName(u.kind));
     steps.push({
@@ -671,6 +730,9 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
       youDoThis: !usingShakers,
       sources: ["save", "board read"],
     });
+  }
+  if (recordBurst) {
+    steps.push(...burstSteps);
   }
 
   // Park (ADR 0010).

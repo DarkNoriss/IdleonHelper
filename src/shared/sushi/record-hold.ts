@@ -128,6 +128,8 @@ export type RecordHold = {
   /** "Hold for a Combo record: ...", "Burst for a Combo record" or "Burst every Cycle". */
   readonly decision: string;
   readonly reason: string;
+  /** The forecast Burst on the Board cooked full. */
+  readonly forecast: BurstForecast;
 };
 
 /** The Board with every empty Slot holding a Cook of `tier`. */
@@ -154,12 +156,13 @@ export const recordHold = (inputs: RecordHoldInputs): RecordHold | null => {
   }
   const owned = board.positions.filter((p) => p.kind === "slot").length;
   const filled = owned - emptySlots(board);
-  const planned = planBurst(
+  const forecast = planBurst(
     cookedFull(board, cookTier),
     context,
     () => comboObjective(),
     inputs.budget ?? HOLD_BUDGET
-  ).comboScore;
+  );
+  const planned = forecast.comboScore;
   const beats = planned > record;
   const holding = beats || priority === "combo-record";
   const versus = `planned ${planned} vs best ${record}`;
@@ -172,6 +175,7 @@ export const recordHold = (inputs: RecordHoldInputs): RecordHold | null => {
     owned,
     plannedCombo: planned,
     record,
+    forecast,
     decision: !holding
       ? "Burst every Cycle"
       : filled < owned
