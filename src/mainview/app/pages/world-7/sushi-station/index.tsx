@@ -11,20 +11,26 @@ import { DisabledHint } from "@/components/terminal/disabled-hint";
 import { rpc } from "@/lib/rpc";
 import { useGameData } from "@/providers/game-data-provider";
 import { useUiPrefsStore } from "@/store/ui-prefs.ts";
+import { AdvisorPrototype } from "./advisor-prototype";
 import { UpgradeOptimizer } from "./upgrade-optimizer";
 
 const HOTEW_RESEARCH_LV_REQ = 49;
 
-type ActiveTab = "scripts" | "optimizer";
+type ActiveTab = "scripts" | "optimizer" | "advisor";
 
 const TABS = [
   { value: "scripts", label: "scripts" },
   { value: "optimizer", label: "optimizer" },
+  { value: "advisor", label: "advisor (prototype)" },
 ] as const satisfies readonly { value: ActiveTab; label: string }[];
 
 const SushiStation = () => {
   const [isDev, setIsDev] = useState(false);
-  const [activeTab, setActiveTab] = useState<ActiveTab>("scripts");
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() =>
+    new URLSearchParams(window.location.search).has("variant")
+      ? "advisor"
+      : "scripts"
+  );
 
   const shouldCook = useUiPrefsStore((s) => s.sushi.shouldCook);
   const setSushi = useUiPrefsStore((s) => s.setSushi);
@@ -147,6 +153,9 @@ const SushiStation = () => {
         </Tabs.Panel>
         <Tabs.Panel value="optimizer">
           <UpgradeOptimizer />
+        </Tabs.Panel>
+        <Tabs.Panel value="advisor">
+          <AdvisorPrototype />
         </Tabs.Panel>
       </TermTabs>
     </>
