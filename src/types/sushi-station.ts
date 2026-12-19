@@ -12,12 +12,16 @@ export type {
  * @see docs/game-data/sushi-station.md
  */
 export type SushiStationData = {
-  /** Length = SUSHI_UPG.length (typically ~45). Indexed by upgrade index. */
+  /** Length = SUSHI_UPG.length (46). Indexed by upgrade id. */
   upgradeLevels: number[];
   /** Current spendable currency. */
   bucks: number;
-  /** Player research level — gates upgrade unlocks. */
-  researchLevel: number;
+  /**
+   * Research skill level per character (`Lv0_<char>[20]`), by character
+   * index. The shop is gated by the active character's level, which the Save
+   * does not name: see `researchGateFromSave` in `@/shared/sushi/upgrades`.
+   */
+  researchByCharacter: number[];
   /** Knowledge category 6 % discount input to `upgCost`. */
   knowledgeCat6Total: number;
   /** Rest-of-Game bonus 26 % discount input to `upgCost`. */

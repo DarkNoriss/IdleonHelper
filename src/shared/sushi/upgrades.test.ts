@@ -1,0 +1,185 @@
+import { describe, expect, it } from "bun:test";
+import { parseSushiStation } from "@/parsers/sushi-station";
+import sampleSave from "../../../docs/game-data/sample-save.json";
+import {
+  candidateFor,
+  decideUpgrade,
+  idAt,
+  planShopping,
+  positionOf,
+  researchGateFromBanner,
+  researchGateFromSave,
+  type Shop,
+  shopFromSave,
+  upgradeCandidates,
+} from "./upgrades";
+
+const ID = {
+  hourlyWageMeter: 41,
+  superiorSushiSkillz: 6,
+  comboMeter: 39,
+  customerSurchargeIV: 33,
+  heatOfTheEastWind: 29,
+} as const;
+
+/** The Sample Save's shop with levels (by id), bucks and Research changed. */
+const sample = (
+  change: {
+    levels?: Record<number, number>;
+    bucks?: number;
+    research?: number;
+  } = {}
+): Shop => {
+  const station = parseSushiStation(sampleSave)!;
+  const shop = shopFromSave(station);
+  const levels = [...shop.levels];
+  for (const [id, level] of Object.entries(change.levels ?? {})) {
+    levels[Number(id)] = level;
+  }
+  return {
+    ...shop,
+    levels,
+    bucks: change.bucks ?? shop.bucks,
+    gate:
+      change.research === undefined ? shop.gate : { level: change.research },
+  };
+};
+
+describe("Research gate", () => {
+  it("from the Save: the highest character's level, with that character named (the Save names no active one)", () => {
+    // Characters 0-9 have Research 60 but character 2 has 67; character 10 has 0.
+    expect(researchGateFromSave(parseSushiStation(sampleSave)!)).toEqual({
+      level: 67,
+      character: 2,
+    });
+  });
+
+  it("from the first banner: every row above is open, so one under that row's requirement", () => {
+    // #209: the first banner (RESEARCH LV 68) sat on row 41 with Research 67.
+    expect(researchGateFromBanner(41)).toEqual({ level: 67 });
+    expect(researchGateFromBanner(46).level).toBe(Number.POSITIVE_INFINITY);
+  });
+
+  it("a row above the gate is no candidate: Potassium Firelighter (row 41, Research 68) at 67", () => {
+    const rows = upgradeCandidates(sample()).map((c) => c.position);
+    expect(rows).not.toContain(41);
+    expect(rows).toContain(40);
+  });
+});
+
+describe("Must-have upgrades", () => {
+  it("on the Sample Save, Combo Meter (row 12, not owned) is bought before anything else", () => {
+    const d = decideUpgrade(sample());
+    expect(d.kind).toBe("buy");
+    if (d.kind === "buy") {
+      expect(d.pick.id).toBe(ID.comboMeter);
+      expect(d.pick.position).toBe(12);
+      expect(d.pick.mustHave).toBe(true);
+      expect(d.reason).toStartWith("Must-have Combo Meter");
+    }
+  });
+
+  it("an open Must-have that does not fit is saved for: nothing else is bought, though Hourly Wage Meter would fit", () => {
+    const shop = sample({ levels: { [ID.hourlyWageMeter]: 0 }, bucks: 100 });
+    expect(
+      candidateFor(shop, positionOf(ID.hourlyWageMeter))!.cost
+    ).toBeLessThan(100);
+    const d = decideUpgrade(shop);
+    expect(d.kind).toBe("save");
+    if (d.kind === "save") {
+      expect(d.pick.id).toBe(ID.comboMeter);
+      expect(d.short).toBeGreaterThan(0);
+    }
+  });
+
+  it("a Research-locked Must-have blocks nothing", () => {
+    // Combo Meter needs Research 33.
+    const d = decideUpgrade(
+      sample({
+        levels: { [ID.hourlyWageMeter]: 0 },
+        bucks: 100,
+        research: 32,
+      })
+    );
+    expect(d.kind).toBe("buy");
+    if (d.kind === "buy") {
+      expect(d.pick.id).toBe(ID.hourlyWageMeter);
+    }
+  });
+
+  it("an owned Must-have is not saved for: Tier Vision's further levels are an ordinary row", () => {
+    const owned = sample({ levels: { [ID.comboMeter]: 1 } });
+    const d = decideUpgrade(owned);
+    expect(d.kind).toBe("buy");
+    if (d.kind === "buy") {
+      expect(d.pick.mustHave).toBe(false);
+    }
+  });
+});
+
+describe("gatekeepers", () => {
+  it("a row behind level-0 rows is one candidate: those rows to level 1, then the row, costs summed, scored by the row's own gain", () => {
+    // Rows 35 (Fastburn Fuel V) and 36 (Sasaphrax Saffron) at 0 gate row 37 (Customer Surcharge IV).
+    const gated = sample({
+      levels: { [idAt(35)]: 0, [idAt(36)]: 0, [ID.customerSurchargeIV]: 0 },
+    });
+    const c = candidateFor(gated, 37)!;
+    expect(c.buys.map((b) => b.position)).toEqual([35, 36, 37]);
+    expect(c.cost).toBeCloseTo(
+      c.buys.reduce((s, b) => s + b.cost, 0),
+      -10
+    );
+    // Its gain is Customer Surcharge IV's alone: what it adds with 35 and 36 already owned.
+    const open = sample({ levels: { [ID.customerSurchargeIV]: 0 } });
+    expect(c.gain).toBeCloseTo(candidateFor(open, 37)!.gain, 12);
+    // Row 36 is a candidate of its own behind row 35.
+    expect(candidateFor(gated, 36)!.buys.map((b) => b.position)).toEqual([
+      35, 36,
+    ]);
+  });
+});
+
+describe("greedy pick and reserve", () => {
+  const ready = () =>
+    sample({ levels: { [ID.comboMeter]: 1 }, bucks: 3.1e20 });
+
+  it("buys the affordable row with the best gain per cost", () => {
+    const shop = ready();
+    const d = decideUpgrade(shop);
+    expect(d.kind).toBe("buy");
+    if (d.kind !== "buy") {
+      return;
+    }
+    // Superior Sushi Skillz 36 raises the Cook tier: 3.08e20 bucks.
+    expect(d.pick.id).toBe(ID.superiorSushiSkillz);
+    const affordable = upgradeCandidates(shop).filter(
+      (c) => c.cost <= shop.bucks
+    );
+    expect(Math.max(...affordable.map((c) => c.score))).toBe(d.pick.score);
+  });
+
+  it("never spends below the reserve: one hour of income holds the same pick back", () => {
+    const d = decideUpgrade(ready(), { reserveHours: 1 });
+    expect(d.kind).toBe("wait");
+    if (d.kind === "wait") {
+      expect(d.next?.id).toBe(ID.superiorSushiSkillz);
+      expect(d.reason).toContain("reserve");
+    }
+  });
+
+  it("a shopping plan spends at most the bucks and ends on what stops it", () => {
+    const shop = ready();
+    const { picks, end } = planShopping(shop);
+    expect(picks.map((p) => p.id)).toEqual([ID.superiorSushiSkillz]);
+    expect(end.kind).toBe("wait");
+  });
+
+  it("a row refused this visit is not picked again", () => {
+    const d = decideUpgrade(ready(), {
+      exclude: new Set([positionOf(ID.superiorSushiSkillz)]),
+    });
+    expect(d.kind === "buy" ? d.pick.id : null).not.toBe(
+      ID.superiorSushiSkillz
+    );
+  });
+});

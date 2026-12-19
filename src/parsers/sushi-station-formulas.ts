@@ -48,7 +48,7 @@ export const SUSHI_UPG: readonly (readonly [
   ],
   [
     "Superior Sushi Skillz",
-    35,
+    45,
     3.8,
     1,
     0.2,
@@ -311,12 +311,12 @@ export const SUSHI_UPG: readonly (readonly [
     "Boosts all Sushi EXP gained from all sources by +{% . That includes newly created Sushi and EXP from Cold and Milktoast plates.",
   ],
   [
-    "Rift Guy's Upgrade",
-    0,
+    "Combo Meter",
+    1,
     1.1,
     1,
     0,
-    "I've got my hands in everything! Minehead, farming, the rift... so yea, of course I'm in the Sushi biz too, don't be so shocked.",
+    "Adds the COMBO METER: merging sushi in quick succession builds a Combo, and your best Combo gives a permanent Bucks multi.",
   ],
   ["No Tax on Tips", 9999, 1.2, 2, 0, "Multiplies all Bucks earned by }x"],
   [
@@ -351,17 +351,23 @@ export const SUSHI_UPG: readonly (readonly [
     0,
     "Creating a new sushi type gives a new IdleOn bonus for the REST of the game! Check them out in the BONUS tap, top right corner.",
   ],
+  [
+    "Rift Guy's Upgrade",
+    0,
+    1.1,
+    1,
+    0,
+    "I've got my hands in everything! Minehead, farming, the rift... so yea, of course I'm in the Sushi biz too, don't be so shocked.",
+  ],
 ] as const;
 
-// slot -> SUSHI_UPG index. 45 entries; _computePath iterates slot < SLOT_TO_UPG.length.
-// Source: the game's `Research[32]` save key (mirrored in the data tables as
-// research[32]). Earlier snapshot from research-optimizer's customlists.js was
-// a stale 32-entry subset that produced costs ~10^14x too high for late-slot
-// upgrades and incorrectly gated unlock checks.
+// Shop position -> SUSHI_UPG id: the game's `research[32]`, 46 rows (game
+// 2.3.562, docs/game-data/sushi-station.md; Combo Meter, id 39, sits at
+// position 12). Position sets the cost and the Research level, id the effect.
 export const SLOT_TO_UPG: readonly number[] = [
-  41, 8, 44, 1, 30, 9, 0, 6, 2, 43, 17, 31, 14, 42, 13, 23, 35, 10, 3, 20, 32,
-  7, 18, 16, 27, 29, 11, 36, 21, 4, 37, 24, 19, 15, 12, 22, 33, 28, 26, 5, 25,
-  40, 38, 34, 39,
+  41, 8, 44, 1, 30, 9, 0, 6, 2, 43, 17, 31, 39, 14, 42, 13, 23, 35, 10, 3, 20,
+  32, 7, 18, 16, 27, 29, 11, 36, 21, 4, 37, 24, 19, 15, 12, 22, 33, 28, 26, 5,
+  25, 40, 38, 34, 45,
 ] as const;
 
 // Maps sushi tier (0..53) to knowledge category index (0..10).
