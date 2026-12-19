@@ -134,6 +134,24 @@ export const COOK_TIER_SUSHI: Point = { x: 778, y: 210 };
 export const COOK_BUTTON: Point = { x: 932, y: 203 };
 /** How long the read after a Cook waits for the cooked sushi (untested live; tune there). */
 export const COOK_WAIT_MS = 1500;
+/**
+ * The Creations of a carried-out Merge the read Board shows: a Slot at or
+ * above the Tier created (a later lift only raises it). A predicted Wind
+ * lift the read does not show was not made.
+ */
+export const shownCreations = (
+  step: Pick<CarriedStep, "kind" | "creations">,
+  board: Board
+): Creation[] =>
+  step.kind !== "merge"
+    ? []
+    : (step.creations ?? []).filter((c) => {
+        const p = board.positions[c.position];
+        return (
+          p?.kind === "slot" && typeof p.sushi === "number" && p.sushi >= c.tier
+        );
+      });
+
 /** Cook-then-Burst rounds in one Cycle at most; a guard. */
 export const MAX_ROUNDS = 50;
 
@@ -963,7 +981,17 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         read = outcome.read;
         settled = outcome.kind !== "mismatch";
         made += outcome.merges;
-        for (const s of outcome.done) {
+        for (const [i, s] of outcome.done.entries()) {
+          if (outcome.kind === "mismatch" && i === outcome.done.length - 1) {
+            // The step whose read differs from its Prediction: only what the
+            // read shows was made (#244 live pass 2: counting its predicted
+            // Wind lifts put the Combo 14570 where the game kept 13123).
+            const made = shownCreations(s, read.board);
+            combo += made.reduce((sum, c) => sum + c.tier, 0);
+            create(made);
+            windLifts += made.filter((c) => c.position !== s.to).length;
+            continue;
+          }
           combo += s.comboScore ?? 0;
           if (s.kind === "merge") {
             create(s.creations ?? []);

@@ -6,6 +6,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseBoard } from "@/shared/sushi/board";
 import { createUpgradeOverlay } from "@/shared/sushi/overlay";
 import { LIFT_MS } from "@/shared/sushi/planner";
 import { idAt } from "@/shared/sushi/upgrades";
@@ -26,6 +27,7 @@ import {
   createAutoMemory,
   type AutoRun,
   runAutoCycle,
+  shownCreations,
   summaryLine,
 } from "./auto";
 import { createSushiPlanning, type SushiPlanning } from "./planning-thread";
@@ -135,6 +137,34 @@ describe("cookTierClicks", () => {
 /** A Save with only the stats `comboRecord` reads. */
 const recordSave = (record: number, receivedAt: number) =>
   ({ stats: [0, 0, 0, 0, 1, 0, 0, 0, record], receivedAt }) as never;
+
+describe("shownCreations", () => {
+  // #244 live pass 2: 87 Merges, about 40 of them re-planned at a Wind lift
+  // the read did not show; counting their predicted lifts put the Combo at
+  // 14570 where the game kept 13123, and T39-T41 at 8-10 Creations each
+  // over the Save's Knowledge EXP.
+  test("a mismatched Merge counts the Creations the read shows: the target and the lifts at or above their Tier, not a predicted lift the read lacks", () => {
+    const step = {
+      kind: "merge" as const,
+      creations: [
+        { tier: 40, position: 1 },
+        { tier: 39, position: 2 },
+        { tier: 38, position: 3 },
+      ],
+    };
+    // r0c2 lifted one more than predicted (still made); r0c3 not lifted.
+    const read = parseBoard([". 40 40 37"]);
+    expect(shownCreations(step, read)).toEqual([
+      { tier: 40, position: 1 },
+      { tier: 39, position: 2 },
+    ]);
+    expect(shownCreations({ kind: "move" }, read)).toEqual([]);
+    expect(shownCreations(step, parseBoard([". ? 39 38"]))).toEqual([
+      { tier: 39, position: 2 },
+      { tier: 38, position: 3 },
+    ]);
+  });
+});
 
 describe("comboRecord", () => {
   const save = recordSave;
