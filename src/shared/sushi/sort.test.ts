@@ -1,12 +1,24 @@
 import { describe, expect, it } from "bun:test";
 import { type Board, defaultContext, formatBoard, parseBoard } from "./board";
+import { FIRE, parkedLayout } from "./optimizer";
 import { drag } from "./rules";
-import { planSort, sortDrag } from "./sort";
+import { planPark, sortDrag } from "./sort";
 
 const context = defaultContext(40);
 
+/** Park over Slots that are all alike (no Hot Plate, no green or orange Fire): descending, row-major. */
+const planSort = (board: Board, ctx: typeof context) =>
+  planPark(
+    board,
+    ctx,
+    parkedLayout(
+      { ...board, fires: board.fires.map(() => FIRE.none) },
+      { slotEffectBase: 1, fireEffectBase: 1 }
+    ).order
+  );
+
 /** Replays the plan through the simulator, checking each step's Prediction. */
-const replay = (board: Board, steps: ReturnType<typeof planSort>): Board => {
+const replay = (board: Board, steps: ReturnType<typeof planPark>): Board => {
   let current = board;
   for (const step of steps) {
     const outcome = drag(current, context, step.from, step.to);
@@ -29,7 +41,7 @@ describe("sortDrag", () => {
   });
 });
 
-describe("planSort", () => {
+describe("planPark over equal Slots", () => {
   it("sorts descending by Tier over the owned Slots in row-major order", () => {
     const board = parseBoard(["2 5 . 3 4", "1 # 6"]);
     const steps = planSort(board, context);
@@ -86,5 +98,19 @@ describe("planSort", () => {
       );
       expect(tiers).toEqual([...tiers].sort((a, b) => b - a));
     }
+  });
+});
+
+describe("planPark", () => {
+  it("reaches the Parked layout with Moves and Swaps only, never a Merge", () => {
+    const fires = [FIRE.charcoal, FIRE.barium, FIRE.charcoal, FIRE.none];
+    const board = parseBoard(["3 9 . 7h", "5 5 2 8"], fires);
+    const model = { slotEffectBase: 1, fireEffectBase: 1 };
+    const layout = parkedLayout(board, model);
+    const steps = planPark(board, context, layout.order);
+    expect(steps.length).toBeGreaterThan(0);
+    expect(formatBoard(replay(board, steps))).toEqual(
+      formatBoard(layout.board)
+    );
   });
 });

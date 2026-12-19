@@ -1,7 +1,7 @@
 /**
- * Sort (the `park` drags, #215): descending by Tier over the owned Slots in
- * row-major order, with Moves and Swaps only. The cycle-decomposition planner
- * emits the fewest drags; every drag is checked through the simulator, which
+ * Sort (the `park` drags, #215, #237): the sushi descending by Tier over a
+ * Slot order (the Parked layout's), with Moves and Swaps only. The
+ * cycle-decomposition planner emits the fewest drags; every drag is checked through the simulator, which
  * refuses one onto an equal Tier, so a sort never merges.
  */
 import { type Board, type SushiContext } from "./board";
@@ -320,23 +320,24 @@ export type SortStep = {
 };
 
 /**
- * The sort plan for a Board: descending by Tier over its owned Slots in
- * row-major order. An Unreadable Slot is neither moved nor filled; the sort
- * runs over the other Slots. Throws if the simulator refuses a drag (a bug in
- * the sort, never a Merge on screen).
+ * The Moves and Swaps that put the sushi descending by Tier over `order`:
+ * the i-th Slot of `order` gets the i-th highest sushi, the Slots past the
+ * sushi are left empty. Every readable sushi must sit on a Slot of `order`
+ * (an Unreadable Slot is never in it). Throws if the simulator refuses a
+ * drag (a bug in the sort, never a Merge on screen).
  */
-export const planSort = (board: Board, context: SushiContext): SortStep[] => {
-  const order: number[] = [];
+export const planPark = (
+  board: Board,
+  context: SushiContext,
+  order: readonly number[]
+): SortStep[] => {
   const pieces: SortPiece[] = [];
-  board.positions.forEach((p, at) => {
-    if (p.kind !== "slot" || p.sushi === "unreadable") {
-      return;
-    }
-    order.push(at);
-    if (p.sushi !== null) {
+  for (const at of order) {
+    const p = board.positions[at];
+    if (p?.kind === "slot" && typeof p.sushi === "number") {
       pieces.push({ at, tier: p.sushi });
     }
-  });
+  }
   const steps: SortStep[] = [];
   let current = board;
   for (const { from, to } of sortDrags(pieces, order)) {

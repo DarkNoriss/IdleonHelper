@@ -5,7 +5,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { COLUMNS, parseBoard } from "@/shared/sushi/board";
-import type { Point, SlotRead, SlotsRead } from "../../../game/game";
+import type { Hsv, Point, SlotRead, SlotsRead } from "../../../game/game";
 import type {
   RecordedLook,
   RecordedSave,
@@ -13,6 +13,7 @@ import type {
   RecordingStep,
 } from "../../../game/recording";
 import { boardRequest, slotPositions } from "./board-reader";
+import { firePoint, fireRequest } from "./fires";
 import {
   GLOVE_REQUEST,
   type MoveMode,
@@ -132,6 +133,45 @@ export const verifyLook = (
   result: slotsOf(rows, timedOut),
 });
 
+/** A flame pixel of each Fire type as #208/#209 measured it; `-1` none (dark). */
+const FLAME_HSV: Readonly<Record<number, Hsv>> = {
+  [-1]: { h: 0, s: 0, v: 0 },
+  0: { h: 14, s: 216, v: 239 },
+  1: { h: 74, s: 212, v: 226 },
+  2: { h: 106, s: 216, v: 239 },
+  3: { h: 169, s: 185, v: 248 },
+};
+
+const flameReads = (fires: readonly number[]): SlotsRead => {
+  const points = fireRequest([0]).positions.length;
+  return {
+    slots: fires.flatMap((type) =>
+      Array.from({ length: points }, () => ({
+        ...slotRead(null),
+        hsv: FLAME_HSV[type]!,
+      }))
+    ),
+    timedOut: false,
+  };
+};
+
+/** The read of all 15 Fires (Save codes, `-1` none); missing columns are green. */
+export const firesLook = (fires: readonly number[] = []): RecordedLook => ({
+  op: "readSlots",
+  request: fireRequest(),
+  result: flameReads(Array.from({ length: COLUMNS }, (_, c) => fires[c] ?? 1)),
+});
+
+/** The read of one column's Fire after a click on it. */
+export const fireColumnLook = (column: number, type: number): RecordedLook => ({
+  op: "readSlots",
+  request: fireRequest([column]),
+  result: flameReads([type]),
+});
+
+/** Where a click on column `c`'s Fire lands. */
+export const firePointOf = (column: number): Point => firePoint(column);
+
 /** The looks of a station already open on its SUSHI tab, MOVE off, Tier Vision on. */
 export const readyLooks = (): RecordedLook[] => [
   stationLook("sushi-tab"),
@@ -155,6 +195,10 @@ export type SaveSpec = {
   /** Tiers made from Tier 1 (`Sushi[5]`). */
   highestTierEver?: number;
   cookTier?: number;
+  /** `Sushi[4][0]`. */
+  fuel?: number;
+  /** `Sushi[3]`; all green when unset. */
+  fires?: readonly number[];
   receivedAt?: number;
 };
 
@@ -171,8 +215,8 @@ export const saveRead = (dir: string, spec: SaveSpec): RecordedSave => {
     ),
     board.positions.map((p) => (p.kind === "slot" ? p.plate : -1)),
     upgrades,
-    Array.from({ length: COLUMNS }, () => 1),
-    [0, 0, 0, 0, spec.cookTier ?? 1, 0, 0, 0, 0],
+    Array.from({ length: COLUMNS }, (_, c) => spec.fires?.[c] ?? 1),
+    [spec.fuel ?? 0, 0, 0, 0, spec.cookTier ?? 1, 0, 0, 0, 0],
     Array.from({ length: 100 }, (_, t) =>
       t < (spec.highestTierEver ?? 1) ? 0 : -1
     ),

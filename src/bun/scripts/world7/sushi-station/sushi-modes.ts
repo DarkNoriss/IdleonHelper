@@ -4,6 +4,7 @@
 // touches, compares the whole read with the step's Prediction, goes on while
 // they agree and plans again from the read Board when they do not.
 
+import { parseSushiStation } from "@/parsers/sushi-station";
 import {
   type Board,
   boardDiff,
@@ -16,6 +17,18 @@ import {
   type SushiContext,
 } from "@/shared/sushi/board";
 import {
+  bottleneck,
+  describeBottleneck,
+  emptySlots,
+  FIRE,
+  fireRule,
+  fuelCost,
+  fuelGen,
+  parkedLayout,
+  type StationModel,
+  stationModelFromSave,
+} from "@/shared/sushi/optimizer";
+import {
   DEFAULT_BUDGET,
   DEFAULT_TIMING,
   type Objective,
@@ -25,10 +38,11 @@ import {
   sushiProgress,
 } from "@/shared/sushi/planner";
 import type { Lift } from "@/shared/sushi/rules";
-import { planSort } from "@/shared/sushi/sort";
-import type { SushiMode } from "@/types/scripts";
+import { planPark } from "@/shared/sushi/sort";
+import type { SushiMode, SushiSettings } from "@/types/scripts";
 import type { Game } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
+import type { SaveSnapshot } from "../../../save/save-holder";
 import type { CancellationToken } from "../../../utils/cancellation-token";
 import {
   type BoardRead,
@@ -38,6 +52,7 @@ import {
   type SushiSave,
   sushiSaveOf,
 } from "./board-reader";
+import { fireName, readFires, setFires } from "./fires";
 import {
   openStation,
   type StationLog,
@@ -46,7 +61,7 @@ import {
 } from "./station";
 import { SUSHI_DRAG_OPTIONS } from "./sushi-station-constants";
 
-export type { SushiMode };
+export type { SushiMode, SushiSettings };
 export const SUSHI_MODES: readonly SushiMode[] = ["merge", "wind", "park"];
 
 /** Time past a step's expected duration that its first verify read waits. */
@@ -107,6 +122,8 @@ export type ModeRun = {
   now?: () => number;
   /** Where Frames with Unreadable Slots are kept. */
   frameDir?: string;
+  /** The player's settings; each defaults to on. */
+  settings?: SushiSettings;
 };
 
 export const cellName = (at: number): string =>
@@ -228,6 +245,84 @@ const carryOut = async (
   return { kind: "done", read, merges, moves };
 };
 
+/** Plate and Fire effects at their base, for a park with no Save. */
+const BASE_EFFECTS = { slotEffectBase: 1, fireEffectBase: 1 } as const;
+
+const modelOf = (snapshot: SaveSnapshot | null): StationModel | null => {
+  if (snapshot === null) {
+    return null;
+  }
+  const station = parseSushiStation(snapshot.save);
+  return station === null ? null : stationModelFromSave(station);
+};
+
+const columnsText = (columns: readonly number[]): string =>
+  columns.length === 0
+    ? "no column"
+    : `column${columns.length === 1 ? "" : "s"} ${columns.map((c) => c + 1).join(", ")}`;
+
+/**
+ * The Fires of a park: read from the screen, then, with "Let Auto set
+ * Fires" on and a Save for the fuel, set by the Fire rule (ADR 0010).
+ * Returns the Fires as last seen.
+ */
+const parkFires = async (
+  game: Game,
+  board: Board,
+  save: SushiSave | null,
+  model: StationModel | null,
+  settings: SushiSettings,
+  log: ModeLog
+): Promise<number[]> => {
+  const shown = await readFires(game);
+  if (settings.letAutoSetFires === false) {
+    log("info", "Fires left as they are — Let Auto set Fires is off");
+    return shown;
+  }
+  if (save === null || model === null) {
+    log(
+      "info",
+      "Fires left as they are — no Save, so no fuel and no Bottleneck to set them by"
+    );
+    return shown;
+  }
+  if (!model.firesOwned.includes(FIRE.barium)) {
+    log(
+      "info",
+      "Fires left as they are — Barium Firelighter is not owned (Save), so no Fire can be green"
+    );
+    return shown;
+  }
+  const onScreen: Board = { ...board, fires: shown };
+  const cookTier = Math.max(1, save.stats[4] ?? 1);
+  const state = {
+    fuel: save.stats[0] ?? 0,
+    cost: fuelCost(cookTier),
+    gen: fuelGen(model, onScreen),
+    cap: model.fuelCap,
+    emptySlots: emptySlots(onScreen),
+  };
+  const b = bottleneck(state);
+  const plan = fireRule(onScreen, model, b);
+  const green = new Set(plan.green.columns);
+  const others = [
+    ...new Set(plan.fires.filter((f, c) => !green.has(c) && f !== FIRE.none)),
+  ];
+  const changes = plan.fires.filter((f, c) => f !== shown[c]).length;
+  log(
+    "info",
+    `Fires — green under ${columnsText(plan.green.columns)} (${(plan.green.share * 100).toFixed(1)}% of sushi bucks)${
+      others.length > 0
+        ? `, ${others.map(fireName).join("/")} under the rest`
+        : ""
+    }: ${describeBottleneck(b, state)}; ${changes === 0 ? "already set" : `${plural(changes, "Fire")} to change`}`
+  );
+  if (changes === 0) {
+    return shown;
+  }
+  return setFires(game, shown, plan.fires, model.firesOwned, log);
+};
+
 const contextOf = (save: SushiSave | null, board: Board): SushiContext =>
   save === null
     ? defaultContext(highestOn(board), { wind: false, comboMeter: false })
@@ -243,7 +338,8 @@ export const runSushiMode = async (run: ModeRun): Promise<void> => {
   const now = run.now ?? Date.now;
   const log: ModeLog = (level, msg) => run.log(level, `sushi-${mode}: ${msg}`);
 
-  const save = sushiSaveOf(run.save.latest());
+  const snapshot = run.save.latest();
+  const save = sushiSaveOf(snapshot);
   if (mode !== "park" && save === null) {
     log(
       "error",
@@ -298,6 +394,12 @@ export const runSushiMode = async (run: ModeRun): Promise<void> => {
     }
   }
 
+  const model = modelOf(snapshot);
+  const fires =
+    mode === "park"
+      ? await parkFires(game, read.board, save, model, run.settings ?? {}, log)
+      : null;
+
   const cookTier = Math.max(1, save?.stats[4] ?? 1);
   const objective =
     mode === "wind"
@@ -322,15 +424,17 @@ export const runSushiMode = async (run: ModeRun): Promise<void> => {
     const context = contextOf(save, read.board);
 
     let steps: readonly CarriedStep[];
-    if (mode === "park") {
-      steps = planSort(read.board, context);
+    if (fires !== null) {
+      const onScreen: Board = { ...read.board, fires };
+      const layout = parkedLayout(onScreen, model ?? BASE_EFFECTS);
+      steps = planPark(onScreen, context, layout.order);
       if (steps.length === 0) {
-        ending = "the Board is parked, highest Tier first";
+        ending = "the Board is in the Parked layout";
         break;
       }
       log(
         "info",
-        `park — ${plural(steps.length, "Move/Swap")} sort the Board descending over its owned Slots`
+        `park — ${plural(steps.length, "Move/Swap")} put the highest sushi on the best Plate x Fire Slots, the rest in the orange columns first`
       );
     } else {
       const since =

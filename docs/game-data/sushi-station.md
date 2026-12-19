@@ -192,6 +192,7 @@ Base cost = the cost at level 0 before discounts. "as II" = the same `+Q%`, `x(1
 | `4`        | Potassium | purple | +1 Spark/sec                                                                                                      | text       |
 
 - Clicking a Fire cycles its type through the owned colours (seen live in #208: green, blue, pink, orange, green). Pink = Lithium is **inferred** from the colour names.
+- On screen each Fire sits at `(49 + 47c, 465)` (#209). Its flame's bright, saturated pixels (S and V >= 150, OpenCV H 0-179) tell the type: orange H 14-21, green H 74, blue H 99-106, pink H 169 (measured on the #208 and #209 Frames; purple never seen). `src/bun/scripts/world7/sushi-station/fires.ts` reads them; the click order is taken as the owned types in `Sushi[3]` code order (inferred from the one live cycle).
 - Which column a new Charcoal Fireplace lights: **unknown**.
 
 ## Movement Mittens (MOVE)

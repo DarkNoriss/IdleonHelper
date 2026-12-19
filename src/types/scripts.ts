@@ -6,6 +6,12 @@ import type { UpgraderStep } from "./upgrader";
 /** The Sushi Station Script's manual modes (#236). */
 export type SushiMode = "merge" | "wind" | "park";
 
+/** The Sushi Station settings a mode reads (#237); each is on when unset. */
+export type SushiSettings = {
+  /** Let Auto set Fires: the Fire rule of ADR 0010 at each park. */
+  letAutoSetFires?: boolean;
+};
+
 export type WeeklyBattleStep = {
   stepName: string;
   steps: number[];
@@ -38,7 +44,7 @@ export type ScriptMap = {
     result: undefined;
   };
   "world7.sushiStation.sushi": {
-    args: [SushiMode];
+    args: [SushiMode, SushiSettings?];
     result: undefined;
   };
   "world7.sushiStation.sushiUpgrader": {
