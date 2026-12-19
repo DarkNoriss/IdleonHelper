@@ -13,6 +13,7 @@ import {
   type Sushi,
   TOP_TIER,
 } from "@/shared/sushi/board";
+import { CLOUD_WRITE_INTERVAL_MS } from "@/shared/sushi/overlay";
 import type {
   Game,
   Hsv,
@@ -213,6 +214,9 @@ const readAgrees = (read: SlotRead, tier: number): boolean =>
 /**
  * Turns one read into a Board with the Save beside it. `lastActionAt` gives
  * when the Script last acted on a position (epoch ms), undefined if never.
+ * A Save labels an Unreadable Slot only when it arrived a cloud-write
+ * interval after the last action there: one that arrived sooner may have been
+ * written before the action.
  */
 export const boardFromRead = (
   read: SlotsRead,
@@ -222,7 +226,10 @@ export const boardFromRead = (
   const states = read.slots.map(slotState);
   const saveIsNewer = (at: number): boolean => {
     const acted = lastActionAt(at);
-    return save !== null && (acted === undefined || save.receivedAt > acted);
+    return (
+      save !== null &&
+      (acted === undefined || save.receivedAt > acted + CLOUD_WRITE_INTERVAL_MS)
+    );
   };
 
   const unreadable: UnreadableSlot[] = [];
@@ -359,7 +366,7 @@ export type UnreadableEntry = UnreadableSlot & { frame?: string };
  * How long a Save may lag behind a Slot move the screen confirmed (one
  * cloud-write interval): a Save received later that still disagrees wins.
  */
-export const SLOT_OVERLAY_MS = 5 * 60_000;
+export const SLOT_OVERLAY_MS = CLOUD_WRITE_INTERVAL_MS;
 
 export type BoardReaderOptions = {
   game: Game;
