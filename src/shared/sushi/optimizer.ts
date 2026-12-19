@@ -4,9 +4,9 @@
  * Parked layout by `Plate x Fire`, the Fire rule and the planner objectives
  * for each Priority. Pure; the Scripts, the Advisor and Auto share it.
  *
- * Extension points for ADR 0013 (#249): `objectiveFor` takes extra
- * `ObjectiveTerm`s (Knowledge, the Combo record) in Progress units, and
- * `fireRule` takes the Fire for the columns outside the green set.
+ * ADR 0013: `objectiveFor` takes extra `ObjectiveTerm`s in Progress units
+ * (Knowledge from `./knowledge`, the Combo record), and the Fire rule puts
+ * Lithium outside the green set when fuel is not the Bottleneck.
  *
  * @see docs/game-data/sushi-station.md
  */
@@ -17,6 +17,7 @@ import {
   fuelCostPerTier,
   fuelGenPerHr,
   knowledgeBonusTotals,
+  SEARED_KNOWLEDGE,
   slotEffectBase,
   upgradeQTY,
 } from "@/parsers/sushi-station-formulas";
@@ -66,6 +67,8 @@ export type StationModel = {
   readonly fireEffectBase: number;
   /** The Fire types a Fire click can cycle through, in Save code order. */
   readonly firesOwned: readonly number[];
+  /** Seared Knowledge: Creations earn Knowledge EXP (unset: not owned). */
+  readonly searedKnowledgeOwned?: boolean;
 };
 
 /** The model from the parsed Save (`parseSushiStation`). */
@@ -92,6 +95,7 @@ export const stationModelFromSave = (
         (type) => (levels[FIRELIGHTER[type]!] ?? 0) >= 1
       ),
     ],
+    searedKnowledgeOwned: (levels[SEARED_KNOWLEDGE] ?? 0) >= 1,
   };
 };
 
@@ -497,12 +501,22 @@ export const greenColumns = (
   return last;
 };
 
-/** Chooses the Fire for a column outside the green set; #249 adds Lithium. */
+/** Chooses the Fire for a column outside the green set. */
 export type OtherFire = (b: Bottleneck, model: StationModel) => number;
 
-/** ADR 0010: orange while fuel is the Bottleneck (or nothing holds the next Cook, so fuel is next), else green. */
-export const defaultOtherFire: OtherFire = (b) =>
-  b.kind === "slots" ? FIRE.barium : FIRE.charcoal;
+/**
+ * ADR 0010 and 0013: orange while fuel is the Bottleneck (or nothing holds
+ * the next Cook, so fuel is next); otherwise Lithium (pink) once Lithium
+ * Firelighter and Seared Knowledge are owned, so Creations there earn more
+ * Knowledge; else green.
+ */
+export const defaultOtherFire: OtherFire = (b, model) =>
+  b.kind !== "slots"
+    ? FIRE.charcoal
+    : model.searedKnowledgeOwned === true &&
+        model.firesOwned.includes(FIRE.lithium)
+      ? FIRE.lithium
+      : FIRE.barium;
 
 export type FirePlan = {
   /** One Fire per column; unlit columns stay `-1`. */

@@ -178,6 +178,40 @@ describe("fireRule", () => {
     expect(plan.fires).toEqual(orange.fires);
   });
 
+  describe("Lithium (ADR 0013)", () => {
+    const knowing = { ...base, searedKnowledgeOwned: true };
+
+    it("pink outside the green set once Lithium Firelighter and Seared Knowledge are owned and fuel is not the Bottleneck", () => {
+      const plan = fireRule(board, knowing, { kind: "slots", urgencyHours: 1 });
+      expect(plan.fires.slice(0, 5)).toEqual([1, 3, 3, 3, -1]);
+    });
+
+    it("still orange there while fuel is the Bottleneck", () => {
+      const plan = fireRule(board, knowing, { kind: "fuel", etaHours: 1 });
+      expect(plan.fires.slice(0, 5)).toEqual([1, 0, 0, 0, -1]);
+    });
+
+    it("green there without Seared Knowledge or without Lithium Firelighter", () => {
+      const slots = { kind: "slots", urgencyHours: 1 } as const;
+      expect(fireRule(board, base, slots).fires.slice(0, 4)).toEqual([
+        1, 1, 1, 1,
+      ]);
+      const noLithium = {
+        ...knowing,
+        firesOwned: [FIRE.charcoal, FIRE.barium],
+      };
+      expect(fireRule(board, noLithium, slots).fires.slice(0, 4)).toEqual([
+        1, 1, 1, 1,
+      ]);
+    });
+
+    it("the Sample Save owns both", () => {
+      const { model } = sample();
+      expect(model.searedKnowledgeOwned).toBe(true);
+      expect(model.firesOwned).toContain(FIRE.lithium);
+    });
+  });
+
   it("takes the Fire for the other columns as a parameter", () => {
     const plan = fireRule(
       board,
