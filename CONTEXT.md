@@ -76,6 +76,10 @@ _Avoid_: Cell, tile
 The level of one sushi, shown as a number on it when Sushi Tier Vision is on.
 _Avoid_: Level, rank
 
+**Top Tier**:
+Tier 64, the highest **Tier** the game has. Nothing is raised past it, and a **Merge** of two Tier 64 sushi leaves one Tier 64 and loses the other.
+_Avoid_: Max tier, cap
+
 **Tier label**:
 The number drawn on a sushi when Sushi Tier Vision is on; the board is read from it.
 _Avoid_: Tier text, tier digits
@@ -92,7 +96,7 @@ _Avoid_: Fire, produce, spawn
 The **Tier** a **Cook** makes, chosen on the fuel bar and capped by upgrades.
 
 **Merge**:
-Dragging a sushi onto another of the same **Tier**, leaving one sushi one **Tier** higher.
+Dragging a sushi onto another of the same **Tier**, leaving one sushi one **Tier** higher (at the **Top Tier**, one sushi of the same **Tier**).
 _Avoid_: Combine, upgrade
 
 **Move**:
