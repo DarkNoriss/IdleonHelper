@@ -33,6 +33,7 @@ internal static class GameOps
     ("clickWhenSeen", ClickWhenSeenArgs a) => Box(ClickWhenSeen(a, ct)),
     ("snapshot", SnapshotArgs a) => Box(Snapshot(a, ct)),
     ("template", TemplateArgs a) => Box(Template(a, ct)),
+    ("readSlots", ReadSlotsArgs a) => Box(ReadSlots(a, ct)),
     ("click", ClickArgs a) => Input(c => MouseSimulator.Click(ToPoint(a.Point), c, a.Times, a.Interval, a.HoldTime), ct),
     ("clickAll", ClickAllArgs a) => Input(async c =>
     {
@@ -157,6 +158,47 @@ internal static class GameOps
       .Select(r => new ClassificationDto(r.MatchedTemplate, r.Similarity, r.NonZeroPixels, r.DebugImagePath))
       .ToList());
   }
+
+  /// <summary>
+  /// Reads every position on one Frame (ADR 0008). With until, polls Frames
+  /// like waitFor and answers the first read where a watched position differs
+  /// from the previous read (its number, or whether its region has bright
+  /// pixels), or the last read with timedOut. A Frame file never changes, so
+  /// it is read once.
+  /// </summary>
+  private static async Task<ReadSlotsResult> ReadSlots(ReadSlotsArgs a, CancellationToken ct)
+  {
+    var reader = LabelReader.Load(a);
+    var until = a.Until;
+    if (until != null)
+    {
+      if (until.Previous.Count != a.Positions.Count)
+        throw new ProtocolException(ErrorCodes.BadRequest,
+          $"until.previous has {until.Previous.Count} reads for {a.Positions.Count} positions");
+      if (until.Watch.Any(i => i < 0 || i >= a.Positions.Count))
+        throw new ProtocolException(ErrorCodes.BadRequest, "until.watch names a position that is not requested");
+    }
+
+    var stopwatch = Stopwatch.StartNew();
+    while (true)
+    {
+      ct.ThrowIfCancellationRequested();
+      using var frame = await SourceFrame(a.Frame, ct);
+      var slots = reader.Read(frame, a.Positions);
+      var changed = until == null || until.Watch.Any(i => Differs(until.Previous[i], slots[i]));
+      var last = until == null || a.Frame != null ||
+                 stopwatch.ElapsedMilliseconds + until.IntervalMs >= until.TimeoutMs;
+      if (changed || last)
+      {
+        SaveFrame(frame, a.SaveFrameTo);
+        return new ReadSlotsResult(slots, !changed);
+      }
+      await Task.Delay(Math.Max(until!.IntervalMs, 1), ct);
+    }
+  }
+
+  private static bool Differs(SlotReadDto before, SlotReadDto now) =>
+    before.Value != now.Value || (before.Bright > 0) != (now.Bright > 0);
 
   private static async Task<SnapshotResult> Snapshot(SnapshotArgs a, CancellationToken ct)
   {

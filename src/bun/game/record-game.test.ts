@@ -81,6 +81,57 @@ const isPng = async (path: string): Promise<boolean> => {
 };
 
 describe("record mode", () => {
+  test("readSlots is recorded with its answer and Frame, and replay serves it", async () => {
+    const read = {
+      slots: [
+        {
+          value: 12,
+          best: 0,
+          nextBest: 9,
+          nearest: 2,
+          hsv: { h: 175, s: 207, v: 106 },
+          bright: 400,
+        },
+      ],
+      timedOut: false,
+    };
+    const backend = scriptedBackend((request) =>
+      request.op === "readSlots" ? read : null
+    );
+    const folder = tempFolder();
+    const recorder = recordGame(backend.game, folder);
+    const request = {
+      positions: [{ x: 49, y: 85 }],
+      label: {
+        glyphs: [
+          { value: 1, image: "digits/1" },
+          { value: 2, image: "digits/2" },
+        ],
+        fillV: 185,
+        anchor: { x: 19, y: 9 },
+        gap: 2,
+        last: { maxDistance: 2, margin: 0 },
+        more: { maxDistance: 6, margin: 5 },
+        maxGlyphs: 2,
+      },
+      sample: { x: -17, y: -17 },
+      region: { width: 31, height: 31, brightV: 120 },
+    };
+
+    expect(await recorder.game.readSlots(request)).toEqual(read);
+    await recorder.saved();
+
+    const recording = await loadRecording(folder);
+    const [look] = recording.steps[0]!.looks;
+    expect(look).toMatchObject({ op: "readSlots", request, result: read });
+    expect(await isPng(look!.frame!)).toBe(true);
+    const replay = createReplayGame(recording);
+    expect(await replay.game.readSlots(request)).toEqual(read);
+    await expect(
+      replay.game.readSlots({ ...request, positions: [] })
+    ).rejects.toThrow(/step 0 has no recorded readSlots/);
+  });
+
   test("a script recorded against the game passes when replayed from the Recording", async () => {
     const seen = [sighting(512, 300), sighting(560, 300), null];
     const backend = scriptedBackend((request) =>

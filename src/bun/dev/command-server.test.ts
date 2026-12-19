@@ -379,10 +379,16 @@ describe("startCommandServer", () => {
         `http://127.0.0.1:${s.port}/game/snapshot`,
         authed(s, "POST", {})
       );
+      const readSlots = await fetch(
+        `http://127.0.0.1:${s.port}/game/readSlots`,
+        authed(s, "POST", { args: [{ positions: [] }], frame })
+      );
 
+      expect(readSlots.status).toBe(200);
       expect(calls).toEqual([
         ["look", [{ image: "x" }], { frame }],
         ["snapshot", [], {}],
+        ["readSlots", [{ positions: [] }], { frame }],
       ]);
     });
 

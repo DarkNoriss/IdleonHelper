@@ -6,7 +6,9 @@
 import type {
   Game,
   Point,
+  ReadSlotsRequest,
   Sighting,
+  SlotsRead,
   Target,
   Targets,
 } from "../../../game/game";
@@ -15,6 +17,7 @@ import { namedTargets, perTarget } from "../../../game/game";
 export type FakeCall =
   | { op: "look" | "waitFor"; targets: Targets; options?: unknown }
   | { op: "classify"; request: unknown }
+  | { op: "readSlots"; request: ReadSlotsRequest; options?: unknown }
   | { op: "click"; point: Point; options?: unknown }
   | { op: "clickAll"; points: Point[]; options?: unknown }
   | { op: "clickWhenSeen"; target: Target; options?: unknown }
@@ -26,7 +29,25 @@ export type Sees = (target: Target, op: "look" | "waitFor") => Point[];
 const sightingsOf = (points: Point[]): Sighting[] =>
   points.map((point) => ({ point, score: 1 }));
 
-export const createFakeGame = (sees: Sees = () => []) => {
+/** Answers a readSlots; by default every position reads as a blank panel. */
+export type Reads = (request: ReadSlotsRequest) => SlotsRead;
+
+const blankReads: Reads = (request) => ({
+  slots: request.positions.map(() => ({
+    value: null,
+    best: 99,
+    nextBest: 99,
+    nearest: 0,
+    hsv: { h: 64, s: 84, v: 70 },
+    bright: 0,
+  })),
+  timedOut: false,
+});
+
+export const createFakeGame = (
+  sees: Sees = () => [],
+  reads: Reads = blankReads
+) => {
   const calls: FakeCall[] = [];
 
   const answer = (
@@ -50,6 +71,10 @@ export const createFakeGame = (sees: Sees = () => []) => {
         score: 0,
         nonZeroPixels: 0,
       }));
+    },
+    readSlots: async (request, options) => {
+      calls.push({ op: "readSlots", request, options });
+      return reads(request);
     },
     click: async (point, options) => {
       calls.push({ op: "click", point, options });

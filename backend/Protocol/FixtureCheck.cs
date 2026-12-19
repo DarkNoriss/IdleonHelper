@@ -17,6 +17,7 @@ internal static class FixtureCheck
     ["reply-click-when-seen"] = typeof(ClickWhenSeenResult),
     ["reply-snapshot"] = typeof(SnapshotResult),
     ["reply-template"] = typeof(TemplateResult),
+    ["reply-read-slots"] = typeof(ReadSlotsResult),
     ["reply-done"] = null,
   };
 
@@ -66,6 +67,9 @@ internal static class FixtureCheck
       if (name == "request-template" &&
           parsed is not RequestMessage { Args: TemplateArgs { Frame: not null, Matcher: not null, SaveTo: not null } })
         throw new Exception("template arguments were not read");
+      if (name.StartsWith("request-read-slots") &&
+          parsed is not RequestMessage { Args: ReadSlotsArgs { Until: not null, Frame: not null } })
+        throw new Exception("readSlots until and frame were not read");
       return;
     }
 
