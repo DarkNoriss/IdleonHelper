@@ -211,20 +211,26 @@ export const plan = (
   let beam: Node[] = [root];
 
   for (let depth = 0; depth < budget.depth && beam.length > 0; depth++) {
-    const seen = new Set<string>();
     const children: { node: Node; score: readonly number[] }[] = [];
     for (const parent of beam) {
       for (const child of expand(parent, paced, timing, moveReach)) {
-        if (seen.has(child.key)) {
-          continue;
-        }
-        seen.add(child.key);
         children.push({ node: child, score: objective.score(child) });
       }
     }
     // Stable sort: equal scores keep the deterministic generation order.
+    // A Board reached twice keeps its best-scoring way there.
     children.sort((a, b) => compareScores(b.score, a.score));
-    beam = children.slice(0, budget.width).map((c) => c.node);
+    const seen = new Set<string>();
+    beam = [];
+    for (const { node } of children) {
+      if (beam.length >= budget.width) {
+        break;
+      }
+      if (!seen.has(node.key)) {
+        seen.add(node.key);
+        beam.push(node);
+      }
+    }
     const top = children[0];
     if (top !== undefined && compareScores(top.score, best.score) > 0) {
       best = top;
