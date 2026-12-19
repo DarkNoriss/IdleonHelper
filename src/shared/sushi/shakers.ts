@@ -16,7 +16,7 @@
  */
 import { SUSHI_UPGRADE, upgradeOwned } from "@/parsers/sushi-station-formulas";
 import { type Board, TOP_TIER } from "./board";
-import { emptySlots } from "./optimizer";
+import { emptySlots, fuelGen, type StationModel } from "./optimizer";
 import { SALT_UNIQUE_CAP, type SaltPrediction, salt } from "./rules";
 
 export type ShakerKind = "salt" | "pepper" | "saffron";
@@ -261,6 +261,20 @@ export const saffronAfterPark = (
     },
   };
 };
+
+/** What the Shakers' fuel rule needs (Shake N' Bake, Overtuned Fuel). */
+export const shakerFuelOf = (
+  levels: readonly number[],
+  model: StationModel,
+  board: Board,
+  fuel: number
+): ShakerFuel => ({
+  fuel,
+  cap: model.fuelCap,
+  gen: fuelGen(model, board),
+  shakeNBake: levels[SUSHI_UPGRADE.shakeNBake] ?? 0,
+  overtuned: upgradeOwned(levels, SUSHI_UPGRADE.overtunedFuel),
+});
 
 /** Which Shakers the upgrade levels own. */
 export const shakersOwned = (

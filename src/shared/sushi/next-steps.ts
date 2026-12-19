@@ -51,7 +51,13 @@ import {
   stationModelFromSave,
 } from "./optimizer";
 import { type Budget, DEFAULT_BUDGET, plan } from "./planner";
-import { comboRecordTerm, cookedFull, recordHold } from "./record-hold";
+import {
+  COMBO_RECORD_STAT,
+  comboRecordTerm,
+  cookedFull,
+  recordHold,
+} from "./record-hold";
+import { settingOn } from "./settings";
 import {
   SHAKER_KINDS,
   SHAKER_STAT,
@@ -59,6 +65,7 @@ import {
   type ShakerUse,
   saffronAfterPark,
   shakerFuel,
+  shakerFuelOf,
   shakerName,
   shakersAfterBursts,
   shakersOwned,
@@ -83,6 +90,7 @@ import {
   type UpgradePick,
   upgradeName,
 } from "./upgrades";
+import { plural } from "./words";
 
 export type NextStepKind =
   | "buy"
@@ -196,15 +204,10 @@ const hoursText = (h: number): string =>
       ? `${Math.max(0, Math.round(h * 60))} min`
       : `${h.toFixed(1)} h`;
 
-const plural = (n: number, word: string): string =>
-  `${n} ${word}${n === 1 ? "" : "s"}`;
-
 const columnsText = (columns: readonly number[]): string =>
   columns.length === 0
     ? "no column"
     : `column${columns.length === 1 ? "" : "s"} ${columns.map((c) => c + 1).join(", ")}`;
-
-const on = (flag: boolean | undefined): boolean => flag !== false;
 
 // ---------------------------------------------------------------------------
 // Upgrades
@@ -436,7 +439,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   const now = input.board ?? saveBoard(station);
   const fuel = input.fuel ?? station.fuelCurrent;
   const reserveHours = settings.reserveHours ?? 0;
-  const buying = on(settings.letAutoBuyUpgrades);
+  const buying = settingOn(settings.letAutoBuyUpgrades);
 
   const knowledgeRate = knowledgeRateFromSave(station, input.cycles);
   const shop = shopFromSave(station, levels);
@@ -511,7 +514,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   });
   const pick = pickCookTier(model);
   const onBar = savedCookTier(station);
-  const picking = on(settings.letScriptPickCookTier);
+  const picking = settingOn(settings.letScriptPickCookTier);
   const cookTier = picking ? pick : onBar;
   const cost = fuelCost(cookTier);
   const state = {
@@ -524,7 +527,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   const b = bottleneck(state);
 
   // Slot layout and Fires (#218, ADR 0010), as the park mode decides them.
-  const settingFires = on(settings.letAutoSetFires);
+  const settingFires = settingOn(settings.letAutoSetFires);
   const mittens = upgradeOwned(levels, SUSHI_UPGRADE.movementMittens);
   let firePlan: FirePlan | null = null;
   let layout: SlotLayoutPlan | null = null;
@@ -620,7 +623,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   let after = before;
   let merges = 0;
   // Record hold (#252, ADR 0013): the best Combo is Auto's own when it has one.
-  const record = input.bestCombo ?? stats[8] ?? 0;
+  const record = input.bestCombo ?? stats[COMBO_RECORD_STAT] ?? 0;
   const refused = priority === "combo-record" && !context.comboMeterOwned;
   const hold = refused
     ? null
@@ -712,15 +715,9 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
     },
     owned: shakersOwned(levels),
     discovery: numbers(sushi[5]),
-    fuel: {
-      fuel: fuelNow,
-      cap: model.fuelCap,
-      gen: fuelGen(model, board),
-      shakeNBake: levels[SUSHI_UPGRADE.shakeNBake] ?? 0,
-      overtuned: upgradeOwned(levels, SUSHI_UPGRADE.overtunedFuel),
-    },
+    fuel: shakerFuelOf(levels, model, board, fuelNow),
   });
-  const usingShakers = on(settings.letAutoUseShakers);
+  const usingShakers = settingOn(settings.letAutoUseShakers);
   const owned = shakersOwned(levels);
   // A record Burst's Board was cooked full before it: the Cooks after it fill what it frees.
   const cooksAfter = recordBurst ? cooks - empty : cooks;

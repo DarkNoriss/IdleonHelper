@@ -72,18 +72,21 @@ import {
   plan,
 } from "@/shared/sushi/planner";
 import {
+  COMBO_RECORD_STAT,
   comboRecordTerm,
   type RecordHold,
   recordHold,
 } from "@/shared/sushi/record-hold";
 import { type Creation, cookCreation } from "@/shared/sushi/rules";
+import { settingOn } from "@/shared/sushi/settings";
 import {
   SHAKER_KINDS,
-  type ShakerFuel,
+  shakerFuelOf,
   shakersOwned,
 } from "@/shared/sushi/shakers";
 import { planPark } from "@/shared/sushi/sort";
 import { shopMetrics } from "@/shared/sushi/upgrades";
+import { plural } from "@/shared/sushi/words";
 import type { SushiSettings } from "@/types/scripts";
 import type { SushiStationData } from "@/types/sushi-station";
 import type { Game, Point, Target } from "../../../game/game";
@@ -122,7 +125,6 @@ import {
   MAX_PLANS,
   type ModeLog,
   parkLayout,
-  plural,
   upgradeOverlay,
 } from "./sushi-modes";
 import { SUSHI_CLICK_OPTIONS } from "./sushi-station-constants";
@@ -304,9 +306,6 @@ const barTier = (save: SushiSave, memory: AutoMemory): number => {
   return set.tier;
 };
 
-/** Where the Save keeps the best Combo (`Sushi[4][8]`). */
-const COMBO_RECORD_STAT = 8;
-
 /** The best Combo: the Save's, or the higher one Auto made since. */
 export const comboRecord = (save: SushiSave, memory: AutoMemory): number => {
   const saved = save.stats[COMBO_RECORD_STAT] ?? 0;
@@ -348,20 +347,6 @@ const fuelNow = (
   return Math.min(model.fuelCap, from.fuel + fuelGen(model, board) * hours);
 };
 
-/** What the Shakers' fuel rule needs (Shake N' Bake, Overtuned Fuel). */
-const shakerFuelOf = (
-  levels: readonly number[],
-  model: StationModel,
-  board: Board,
-  fuel: number
-): ShakerFuel => ({
-  fuel,
-  cap: model.fuelCap,
-  gen: fuelGen(model, board),
-  shakeNBake: levels[SUSHI_UPGRADE.shakeNBake] ?? 0,
-  overtuned: upgradeOwned(levels, SUSHI_UPGRADE.overtunedFuel),
-});
-
 /**
  * The Shakers' run, built fresh at each use; null when "Let Auto use
  * Shakers" is off or no Shaker is owned (the panel is not even read).
@@ -372,7 +357,7 @@ const shakerRun = (
   build: () => ShakerRun
 ): (() => ShakerRun) | null => {
   const owned = shakersOwned(levels);
-  return settings.letAutoUseShakers !== false &&
+  return settingOn(settings.letAutoUseShakers) &&
     (owned.salt || owned.pepper || owned.saffron)
     ? build
     : null;
@@ -387,7 +372,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
   const frozen = run.frozen ?? frozenState;
   const overlay = run.overlay ?? upgradeOverlay;
   const settings = run.settings ?? {};
-  const buying = settings.letAutoBuyUpgrades !== false;
+  const buying = settingOn(settings.letAutoBuyUpgrades);
 
   let station: SushiStationData | null = null;
   let progressBefore = 0;
@@ -636,7 +621,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
 
     // Cook tier: the pick, or the player's on the bar.
     const onBar = barTier(save, memory);
-    const picking = settings.letScriptPickCookTier !== false;
+    const picking = settingOn(settings.letScriptPickCookTier);
     const cookTier = picking ? pickCookTier(model) : onBar;
     let fuel = fuelNow(save, memory, model, read.board, now());
 

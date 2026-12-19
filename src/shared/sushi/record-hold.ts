@@ -22,6 +22,9 @@ import {
 } from "./planner";
 import { comboMulti } from "./rules";
 
+/** Where the Save keeps the best Combo, the record (`Sushi[4][8]`). */
+export const COMBO_RECORD_STAT = 8;
+
 /** What beating `best` with `combo` is worth: `ln(ComboMulti(combo) / ComboMulti(best))`, 0 when it does not beat it. */
 export const comboGain = (best: number, combo: number): number =>
   combo <= best ? 0 : Math.log(comboMulti(combo) / comboMulti(best));

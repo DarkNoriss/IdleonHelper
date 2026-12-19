@@ -66,6 +66,10 @@ const FIRELIGHTER: Readonly<Record<number, number>> = {
   [FIRE.potassium]: SUSHI_UPGRADE.potassiumFirelighter,
 };
 
+/** `ln(after / before)`: a gain in the objective's units; 0 unless both are positive. */
+export const lnRatio = (after: number, before: number): number =>
+  after > 0 && before > 0 ? Math.log(after / before) : 0;
+
 /**
  * What scales every Fire's effect: Knowledge category 9 and the sparks. The
  * formulas module keeps the game's own name (`fireplaceEffectBase`); the

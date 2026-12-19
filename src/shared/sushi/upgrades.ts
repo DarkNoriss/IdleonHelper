@@ -23,6 +23,7 @@ import {
 import type { SushiStationData } from "@/types/sushi-station";
 import { type Board, boardFromSave } from "./board";
 import {
+  lnRatio,
   pickCookTier,
   progressPerHour,
   stationModelFromSave,
@@ -203,9 +204,6 @@ export const rowState = (shop: Shop, position: number): RowState => {
   return { kind: "open" };
 };
 
-const lnGain = (before: number, after: number): number =>
-  before > 0 && after > 0 ? Math.log(after / before) : 0;
-
 /**
  * The candidate for one more level of row `position`, or null when it is
  * locked or maxed. A row behind level-0 rows brings them along to level 1,
@@ -246,8 +244,8 @@ export const candidateFor = (
   const id = idAt(position);
   before[id] = levelOf(before, id) - 1;
   let gain =
-    lnGain(metrics.bucksPerHour(before), metrics.bucksPerHour(levels)) +
-    lnGain(metrics.progressPerHour(before), metrics.progressPerHour(levels));
+    lnRatio(metrics.bucksPerHour(levels), metrics.bucksPerHour(before)) +
+    lnRatio(metrics.progressPerHour(levels), metrics.progressPerHour(before));
   for (const term of extraTerms) {
     gain += term(before, levels);
   }

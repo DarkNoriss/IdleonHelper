@@ -43,8 +43,10 @@ import {
   sushiProgress,
 } from "@/shared/sushi/planner";
 import type { Creation, Lift } from "@/shared/sushi/rules";
+import { settingOn } from "@/shared/sushi/settings";
 import { hotColumnsOf, layoutFires } from "@/shared/sushi/slot-layout";
 import { planPark } from "@/shared/sushi/sort";
+import { plural } from "@/shared/sushi/words";
 import type {
   SushiMode,
   SushiSettings,
@@ -180,9 +182,6 @@ const describeDiff = (diff: readonly BoardDifference[]): string =>
         `${slotName(d.position)} ${sushiText(d.read)}/${sushiText(d.predicted)}`
     )
     .join(" ")} (read/predicted)`;
-
-export const plural = (n: number, word: string): string =>
-  `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** Merge mode's objective: as many Merges as the plan can make; Wind lifts count for nothing. */
 const mergeObjective: Objective = {
@@ -350,7 +349,7 @@ export const parkLayout = async (
       : upgradeOwned(save.upgrades, SUSHI_UPGRADE.movementMittens));
   let target: readonly number[] = shown;
   let hotColumns = hotColumnsOf(onScreen, shown);
-  if (settings.letAutoSetFires === false) {
+  if (!settingOn(settings.letAutoSetFires)) {
     log("info", "Fires left as they are — Let Auto set Fires is off");
   } else if (save === null || model === null) {
     log(

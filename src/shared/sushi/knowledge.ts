@@ -21,7 +21,12 @@ import {
 } from "@/parsers/sushi-station-formulas";
 import type { SushiStationData } from "@/types/sushi-station";
 import { COLUMNS } from "./board";
-import { FIRE, fireEffectBaseOf, type ObjectiveTerm } from "./optimizer";
+import {
+  FIRE,
+  fireEffectBaseOf,
+  lnRatio,
+  type ObjectiveTerm,
+} from "./optimizer";
 import type { Creation } from "./rules";
 
 /** Hours a permanent bonus is counted for against Progress (ADR 0013). */
@@ -77,9 +82,6 @@ export const cookBonusTiers = (station: SushiStationData): number =>
       )
     ) / 100
   );
-
-const lnRatio = (after: number, before: number): number =>
-  after > 0 && before > 0 ? Math.log(after / before) : 0;
 
 type Sushi = number[][];
 

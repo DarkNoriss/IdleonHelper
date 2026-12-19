@@ -7,6 +7,7 @@
 
 import { type Board, slotName } from "@/shared/sushi/board";
 import { planSlotLayout, type SlotMoveStep } from "@/shared/sushi/slot-layout";
+import { plural } from "@/shared/sushi/words";
 import type { Game, Hsv, SlotsRead } from "../../../game/game";
 import type { OnExit } from "../../define-script";
 import {
@@ -35,9 +36,6 @@ export const UNCHANGED_SLOT_MOVES_LIMIT = 2;
  * the panel of a locked position.
  */
 export const CORNER_TOLERANCE = { h: 4, s: 10, v: 10 } as const;
-
-const plural = (n: number, word: string): string =>
-  `${n} ${word}${n === 1 ? "" : "s"}`;
 
 const near = (a: Hsv, b: Hsv): boolean => {
   const dh = Math.abs(a.h - b.h);
