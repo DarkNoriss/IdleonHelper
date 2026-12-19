@@ -1,4 +1,4 @@
-import type { Game, Rect } from "../../../game/game";
+import type { Game } from "../../../game/game";
 import type { CancellationToken } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/index";
 import {
@@ -49,7 +49,6 @@ const MAX_SORT_PASSES = 5;
 // planner emits 0 drags while unsorted, which retrying cannot fix), throw so
 // the caller aborts rather than proceeding on a misplaced board.
 export const runPlannedSort = async (
-  regions: Rect[],
   availableCells: ReadonlySet<number>,
   priorityCells: number[],
   game: Game,
@@ -60,7 +59,7 @@ export const runPlannedSort = async (
 
   for (let pass = 1; pass <= MAX_SORT_PASSES; pass++) {
     token.throwIfCancelled();
-    const preBoard = buildBoardFromResults(await readSushiCells(game, regions));
+    const preBoard = buildBoardFromResults(await readSushiCells(game));
     if (firstPreCount === null) {
       firstPreCount = preBoard.length;
     }
@@ -91,7 +90,7 @@ export const runPlannedSort = async (
 
     if (moves.length === 0) {
       throw new Error(
-        `Sushi Station sort did not converge: planner emitted 0 drags but the board is not sorted (pass ${pass}). This usually means a template misread - please restart Legends of Idleon and re-run the script.`
+        `Sushi Station sort did not converge: planner emitted 0 drags but the board is not sorted (pass ${pass}). This usually means a Tier label misread - please restart Legends of Idleon and re-run the script.`
       );
     }
 
@@ -106,9 +105,7 @@ export const runPlannedSort = async (
     totalDrags += moves.length;
 
     token.throwIfCancelled();
-    const postBoard = buildBoardFromResults(
-      await readSushiCells(game, regions)
-    );
+    const postBoard = buildBoardFromResults(await readSushiCells(game));
     logBoardGrid(
       log,
       `board after sort (pass ${pass})`,

@@ -1,5 +1,5 @@
 import { Tabs } from "@base-ui/react/tabs";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   Block,
   PageHead,
@@ -8,7 +8,6 @@ import {
   TermTabs,
 } from "@/components/terminal";
 import { DisabledHint } from "@/components/terminal/disabled-hint";
-import { rpc } from "@/lib/rpc";
 import { useGameData } from "@/providers/game-data-provider";
 import { useUiPrefsStore } from "@/store/ui-prefs.ts";
 import { UpgradeOptimizer } from "./upgrade-optimizer";
@@ -23,7 +22,6 @@ const TABS = [
 ] as const satisfies readonly { value: ActiveTab; label: string }[];
 
 const SushiStation = () => {
-  const [isDev, setIsDev] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>("scripts");
 
   const shouldCook = useUiPrefsStore((s) => s.sushi.shouldCook);
@@ -43,13 +41,6 @@ const SushiStation = () => {
   const hotewLockHint = hotewLocked
     ? `locked - requires research level ${HOTEW_RESEARCH_LV_REQ} (current: ${researchLevel})`
     : null;
-
-  useEffect(() => {
-    rpc.request
-      .appIsDev()
-      .then(setIsDev)
-      .catch(() => setIsDev(false));
-  }, []);
 
   return (
     <>
@@ -124,26 +115,6 @@ const SushiStation = () => {
               scriptId="world7.sushiStation.sushiStationSort"
             />
           </Block>
-          {isDev && (
-            <div className="mt-1.5 rounded-[5px] border border-dashed border-border bg-black/20 px-2.5 pt-2 pb-1">
-              <div className="mb-1.5 flex items-center gap-2 px-1 font-mono text-[9.5px] tracking-[0.6px] text-text-muted uppercase">
-                <span>dev only</span>
-                <span className="h-px flex-1 bg-border-soft" />
-              </div>
-              <Block
-                dev
-                note="captures filtered cell images for new sushi tier templates."
-                tag="script"
-                title="sushi.merge-debug"
-              >
-                <RunBtn
-                  label="debug merge"
-                  scriptId="world7.sushiStation.sushiStationMergeDebug"
-                  small
-                />
-              </Block>
-            </div>
-          )}
         </Tabs.Panel>
         <Tabs.Panel value="optimizer">
           <UpgradeOptimizer />

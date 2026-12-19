@@ -1,32 +1,13 @@
 // Sushi Station steps on the Game, shared by the sushi scripts.
 
-import type {
-  Classification,
-  Game,
-  HsvMatcher,
-  LookOptions,
-  Point,
-  Rect,
-} from "../../../game/game";
+import type { Game, LookOptions } from "../../../game/game";
 import { UPGRADER_UI_MATCHER } from "../../_shared/upgrader/index";
+import { boardRequest, type SlotState, slotState } from "./board-reader";
 import {
-  GRID_SLOT,
-  GRID_SLOT_RED,
-  GRID_SLOT_YELLOW,
-  pointToCellIndex,
-  SUSHI_HSV_LOWER,
-  SUSHI_HSV_UPPER,
   SUSHI_TAB,
-  SUSHI_TEMPLATES,
   SUSHI_TIERS_OFF,
   SUSHI_TIERS_ON,
 } from "./sushi-station-constants";
-
-const SUSHI_MATCHER: HsvMatcher = {
-  kind: "hsv",
-  lower: { ...SUSHI_HSV_LOWER },
-  upper: { ...SUSHI_HSV_UPPER },
-};
 
 type Log = (msg: string) => void;
 
@@ -69,66 +50,41 @@ export const ensureTiersVisible = async (
 };
 
 /**
- * Reads what sits in each region through the sushi colour filter: one
- * Classification per region, in order, so a region's index is its cell.
+ * Reads the Board from its Tier labels (ADR 0008): one Slot state per
+ * position, row-major, so a position's index is its cell.
  */
-export const readSushiCells = (
+export const readSushiCells = async (
   game: Game,
-  regions: Rect[],
-  templates: string[] = SUSHI_TEMPLATES,
   options?: LookOptions
-): Promise<Classification[]> =>
-  game.classify({ regions, templates, matcher: SUSHI_MATCHER }, options);
+): Promise<SlotState[]> =>
+  (await game.readSlots(boardRequest(), options)).slots.map(slotState);
 
 export type Calibration = {
   availableCells: Set<number>;
-  /** The board as read during calibration, one Classification per cell. */
-  cells: Classification[];
-  /** Raw Sightings per slot colour, and occupied cells, for the log. */
-  counts: { normal: number; red: number; yellow: number; occupied: number };
+  /** The board as read during calibration, one Slot state per cell. */
+  cells: SlotState[];
+  /** Owned Slots and occupied ones, for the log. */
+  counts: { slots: number; occupied: number };
 };
 
-/**
- * The board's unlocked cells: every cell an empty slot (any colour) is seen
- * on, plus every cell a sushi already sits on.
- */
+/** The board's owned Slots (every position that is not locked), from one read. */
 export const calibrateAvailableCells = async (
-  game: Game,
-  regions: Rect[]
+  game: Game
 ): Promise<Calibration> => {
-  const slots = await game.look({
-    normal: { image: GRID_SLOT },
-    red: { image: GRID_SLOT_RED },
-    yellow: { image: GRID_SLOT_YELLOW },
-  });
-  const cells = await readSushiCells(game, regions);
-
+  const cells = await readSushiCells(game);
   const availableCells = new Set<number>();
-  const addPoint = (point: Point): void => {
-    const cell = pointToCellIndex(point);
-    if (cell !== null) {
-      availableCells.add(cell);
-    }
-  };
-  for (const sighting of [...slots.normal, ...slots.red, ...slots.yellow]) {
-    addPoint(sighting.point);
-  }
   let occupied = 0;
   cells.forEach((cell, index) => {
-    if (cell.image !== null) {
+    if (cell.kind !== "locked") {
       availableCells.add(index);
+    }
+    if (cell.kind === "tier" || cell.kind === "unreadable") {
       occupied++;
     }
   });
-
   return {
     availableCells,
     cells,
-    counts: {
-      normal: slots.normal.length,
-      red: slots.red.length,
-      yellow: slots.yellow.length,
-      occupied,
-    },
+    counts: { slots: availableCells.size, occupied },
   };
 };

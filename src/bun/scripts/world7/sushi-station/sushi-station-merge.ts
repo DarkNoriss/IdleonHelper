@@ -1,3 +1,4 @@
+import { TOP_TIER } from "@/shared/sushi/board";
 import { logger } from "../../../utils/index";
 import { defineScript } from "../../define-script";
 import {
@@ -6,14 +7,12 @@ import {
   isBoardSorted,
 } from "./sushi-station-board";
 import {
-  buildSushiRegions,
   countEmptyCells,
   getPriorityCells,
   SUSHI_CLICK_OPTIONS,
   SUSHI_COOK,
   SUSHI_DRAG_OPTIONS,
   SUSHI_GRID,
-  SUSHI_TEMPLATES,
 } from "./sushi-station-constants";
 import {
   activateSushiTab,
@@ -37,19 +36,14 @@ export default defineScript<[boolean]>({
       return;
     }
 
-    const regions = buildSushiRegions();
-
     log("calibrating available cells");
 
-    const { availableCells, counts } = await calibrateAvailableCells(
-      game,
-      regions
-    );
+    const { availableCells, counts } = await calibrateAvailableCells(game);
 
     const priorityCells = getPriorityCells(availableCells);
 
     log(
-      `calibrated ${availableCells.size} available cells (normal ${counts.normal}, red ${counts.red}, yellow ${counts.yellow}, occupied ${counts.occupied})`
+      `calibrated ${availableCells.size} available cells (occupied ${counts.occupied})`
     );
 
     if (availableCells.size === 0) {
@@ -62,31 +56,29 @@ export default defineScript<[boolean]>({
     while (true) {
       token.throwIfCancelled();
 
-      const cells = await readSushiCells(game, regions);
+      const cells = await readSushiCells(game);
 
-      const grouped = new Map<string, number[]>();
+      const grouped = new Map<number, number[]>();
       cells.forEach((result, cell) => {
-        if (result.image === null) {
+        if (result.kind !== "tier") {
           return;
         }
-        const indices = grouped.get(result.image);
+        const indices = grouped.get(result.tier);
         if (indices) {
           indices.push(cell);
         } else {
-          grouped.set(result.image, [cell]);
+          grouped.set(result.tier, [cell]);
         }
       });
-
-      const hardCapTemplate = SUSHI_TEMPLATES.at(-1)!;
 
       let actedThisIteration = false;
       for (const [tier, indices] of grouped) {
         if (indices.length < 2) {
           continue;
         }
-        if (tier === hardCapTemplate) {
+        if (tier === TOP_TIER) {
           logger.log(
-            `sushi-station-merge - skipping ${tier} hard cap (defensive)`
+            `sushi-station-merge - skipping T${tier} Top Tier (defensive)`
           );
           continue;
         }
@@ -99,7 +91,7 @@ export default defineScript<[boolean]>({
         const toRow = Math.floor(indices[1]! / SUSHI_GRID.COLUMNS);
 
         logger.log(
-          `sushi-station-merge - merging ${tier} [${fromRow},${fromCol}] -> [${toRow},${toCol}]`
+          `sushi-station-merge - merging T${tier} [${fromRow},${fromCol}] -> [${toRow},${toCol}]`
         );
 
         token.throwIfCancelled();

@@ -1,3 +1,4 @@
+import { TOP_TIER } from "@/shared/sushi/board";
 import { delay, logger } from "../../../utils/index";
 import { defineScript } from "../../define-script";
 import {
@@ -17,9 +18,7 @@ import {
   verifyMergeOutcome,
 } from "./sushi-station-board";
 import {
-  buildSushiRegions,
   getPriorityCells,
-  MAX_TEMPLATE_TIER,
   SUSHI_CLICK_OPTIONS,
   SUSHI_COOK,
   SUSHI_DRAG_OPTIONS,
@@ -57,19 +56,14 @@ export default defineScript<[boolean, boolean]>({
       return;
     }
 
-    const regions = buildSushiRegions();
-
     log("calibrating available cells");
 
-    const { availableCells, counts } = await calibrateAvailableCells(
-      game,
-      regions
-    );
+    const { availableCells, counts } = await calibrateAvailableCells(game);
 
     const priorityCells = getPriorityCells(availableCells);
 
     log(
-      `calibrated ${availableCells.size} available cells (normal ${counts.normal}, red ${counts.red}, yellow ${counts.yellow}, occupied ${counts.occupied})`
+      `calibrated ${availableCells.size} available cells (occupied ${counts.occupied})`
     );
 
     if (availableCells.size === 0) {
@@ -79,7 +73,7 @@ export default defineScript<[boolean, boolean]>({
 
     const scanBoard = async (): Promise<CellTier[]> => {
       token.throwIfCancelled();
-      return buildBoardFromResults(await readSushiCells(game, regions));
+      return buildBoardFromResults(await readSushiCells(game));
     };
 
     const executeMerge = async (
@@ -170,7 +164,6 @@ export default defineScript<[boolean, boolean]>({
       } else {
         log("sorting after merge");
         const sortResult = await runPlannedSort(
-          regions,
           availableCells,
           priorityCells,
           game,
@@ -223,7 +216,6 @@ export default defineScript<[boolean, boolean]>({
       // Seed step 2: sort the freshly cooked pieces
       log("seed phase: post-cook sort");
       const postCookSortResult = await runPlannedSort(
-        regions,
         availableCells,
         priorityCells,
         game,
@@ -250,10 +242,8 @@ export default defineScript<[boolean, boolean]>({
       const seedLowest = getLowestTier(seedBoard);
       if (seedLowest === null) {
         log("board empty, skipping seed");
-      } else if (seedLowest === MAX_TEMPLATE_TIER) {
-        log(
-          `seed lowest is T${MAX_TEMPLATE_TIER} hard cap, skipping seed (defensive)`
-        );
+      } else if (seedLowest === TOP_TIER) {
+        log(`seed lowest is T${TOP_TIER} hard cap, skipping seed (defensive)`);
       } else {
         const seedTarget = seedLowest + 1;
         const seedTargetCount = seedBoard.filter(
@@ -290,7 +280,6 @@ export default defineScript<[boolean, boolean]>({
       // count<=3 merge).
       log("seed phase: pre-merge sort");
       const preMergeSortResult = await runPlannedSort(
-        regions,
         availableCells,
         priorityCells,
         game,
@@ -326,7 +315,7 @@ export default defineScript<[boolean, boolean]>({
           board: drainBoard,
           peakTier: drainPeakTier,
           mergeAboveHotew,
-          maxTemplateTier: MAX_TEMPLATE_TIER,
+          maxTemplateTier: TOP_TIER,
         });
 
         if (decision.action === "stop") {

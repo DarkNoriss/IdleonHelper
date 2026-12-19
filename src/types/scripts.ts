@@ -42,10 +42,6 @@ export type ScriptMap = {
     args: [boolean, boolean];
     result: undefined;
   };
-  "world7.sushiStation.sushiStationMergeDebug": {
-    args: [];
-    result: undefined;
-  };
   "world7.sushiStation.sushiStationSort": {
     args: [];
     result: undefined;

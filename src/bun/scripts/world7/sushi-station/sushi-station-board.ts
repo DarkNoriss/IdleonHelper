@@ -4,8 +4,9 @@ import {
   type Position,
 } from "@/shared/sushi/board";
 import { drag } from "@/shared/sushi/rules";
-import type { Classification, Point } from "../../../game/game";
-import { parseTierNumber, SUSHI_GRID } from "./sushi-station-constants";
+import type { Point } from "../../../game/game";
+import type { SlotState } from "./board-reader";
+import { SUSHI_GRID } from "./sushi-station-constants";
 
 export const TOTAL_CELLS = SUSHI_GRID.ROWS * SUSHI_GRID.COLUMNS;
 
@@ -45,20 +46,18 @@ export const formatCell = (cell: number): string => {
 export const formatTierLabel = (tier: number | undefined): string =>
   tier === undefined ? "___" : `T${tier}`;
 
-/** `results` holds one Classification per cell, in cell order. */
+/**
+ * The readable sushi, one Slot state per cell in cell order. Unreadable Slots
+ * are left out: these Scripts never drag them.
+ */
 export const buildBoardFromResults = (
-  results: readonly Classification[]
+  results: readonly SlotState[]
 ): CellTier[] => {
   const board: CellTier[] = [];
   results.forEach((result, cell) => {
-    if (result.image === null) {
-      return;
+    if (result.kind === "tier") {
+      board.push({ cell, tier: `T${result.tier}`, tierNumber: result.tier });
     }
-    const tierNumber = parseTierNumber(result.image);
-    if (tierNumber === null) {
-      return;
-    }
-    board.push({ cell, tier: result.image, tierNumber });
   });
   return board;
 };

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "bun:test";
+import { TOP_TIER } from "@/shared/sushi/board";
 import {
   boardCompositionEqual,
   type CellTier,
   decideDrainCandidate,
 } from "./sushi-station-board";
-import { MAX_TEMPLATE_TIER } from "./sushi-station-constants";
 
 // Build a board from [tier, cell] pairs. Cells are arbitrary but unique.
 const board = (pairs: [number, number][]): CellTier[] =>
@@ -30,7 +30,7 @@ const decide = (
     board: b,
     peakTier,
     mergeAboveHotew,
-    maxTemplateTier: MAX_TEMPLATE_TIER,
+    maxTemplateTier: TOP_TIER,
   });
 
 describe("decideDrainCandidate", () => {
@@ -97,12 +97,12 @@ describe("decideDrainCandidate", () => {
     expect(decide(b, null)).toEqual({ action: "stop", reason: "no-candidate" });
   });
 
-  it("excludes the MAX_TEMPLATE_TIER hard cap from candidates", () => {
-    // Two MAX_TEMPLATE_TIER pieces must NOT be chosen; falls through to T33.
+  it("excludes the TOP_TIER hard cap from candidates", () => {
+    // Two TOP_TIER pieces must NOT be chosen; falls through to T33.
     const b = board([
       ...run(30, 3, 0),
       ...run(33, 2, 10),
-      ...run(MAX_TEMPLATE_TIER, 2, 20),
+      ...run(TOP_TIER, 2, 20),
     ]);
     expect(decide(b, null)).toEqual({
       action: "merge",
