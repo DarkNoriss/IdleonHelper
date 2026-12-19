@@ -136,14 +136,17 @@ export type ReadSlotsRequest = {
   region: { width: number; height: number; brightV: number };
   /**
    * Wait instead of reading once: poll Frames until a watched position (an
-   * index into `positions`) reads differently from `previous` (its number,
-   * or whether its region has bright pixels), or `timeoutMs` passes.
+   * index into `positions`) reads differently from `previous`, or
+   * `timeoutMs` passes. `compare` "label" (the default): its number, or
+   * whether its region has bright pixels; "pixels": which pixels of its
+   * region are bright (`mask`), for text that is no Tier label.
    */
   until?: {
     previous: SlotRead[];
     watch: number[];
     timeoutMs: number;
     intervalMs?: number;
+    compare?: "label" | "pixels";
   };
 };
 
@@ -160,6 +163,8 @@ export type SlotRead = {
   nearest: number;
   hsv: Hsv;
   bright: number;
+  /** A hash of which pixels of the region are bright; 0 when none (absent in older Recordings). */
+  mask?: number;
 };
 
 /** Every position's read, in request order; `timedOut` when an `until` ran out unchanged. */

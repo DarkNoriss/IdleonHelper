@@ -322,6 +322,12 @@ const chainText = (pick: UpgradePick): string =>
         .join(", ")} first)`
     : "";
 
+const best = (list: readonly UpgradePick[]): UpgradePick | null =>
+  list.reduce<UpgradePick | null>(
+    (a, c) => (a === null || c.score > a.score ? c : a),
+    null
+  );
+
 /** The next purchase: the first open Must-have, else the best gain per cost. */
 export const decideUpgrade = (
   shop: Shop,
@@ -357,11 +363,6 @@ export const decideUpgrade = (
   }
 
   const worth = candidates.filter((c) => c.score > 0);
-  const best = (list: readonly UpgradePick[]): UpgradePick | null =>
-    list.reduce<UpgradePick | null>(
-      (a, c) => (a === null || c.score > a.score ? c : a),
-      null
-    );
   const pick = best(worth.filter((c) => c.cost <= spendable));
   if (pick !== null) {
     return {

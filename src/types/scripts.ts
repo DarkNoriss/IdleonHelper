@@ -3,14 +3,25 @@ import type { OptimalStep, SolverProgress } from "./construction";
 import type { HsvColor } from "./hsv";
 import type { UpgraderStep } from "./upgrader";
 
-/** The Sushi Station Script's manual modes (#236). */
-export type SushiMode = "merge" | "wind" | "park";
+/** The Sushi Station Script's manual modes (#236, #239). */
+export type SushiMode = "merge" | "wind" | "park" | "upgrade";
 
-/** The Sushi Station settings a mode reads (#237); each is on when unset. */
+/** The Sushi Station settings a mode reads (#237, #239); each is on when unset. */
 export type SushiSettings = {
   /** Let Auto set Fires: the Fire rule of ADR 0010 at each park. */
   letAutoSetFires?: boolean;
+  /** Let Auto buy upgrades. */
+  letAutoBuyUpgrades?: boolean;
+  /** Bucks never spent on upgrades, in hours of bucks income (default 0). */
+  reserveHours?: number;
 };
+
+/**
+ * One level of one shop row for the `upgrade` mode's buy list: its position
+ * in shop order and its upgrade id (a stale list whose id no longer sits at
+ * that position is skipped).
+ */
+export type SushiUpgradeBuy = { position: number; id: number };
 
 export type WeeklyBattleStep = {
   stepName: string;
@@ -44,11 +55,7 @@ export type ScriptMap = {
     result: undefined;
   };
   "world7.sushiStation.sushi": {
-    args: [SushiMode, SushiSettings?];
-    result: undefined;
-  };
-  "world7.sushiStation.sushiUpgrader": {
-    args: [UpgraderStep[], boolean];
+    args: [SushiMode, SushiSettings?, SushiUpgradeBuy[]?];
     result: undefined;
   };
   "world3.construction.apply": { args: [OptimalStep[]]; result: undefined };

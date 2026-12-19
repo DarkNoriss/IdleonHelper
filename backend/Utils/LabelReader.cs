@@ -85,14 +85,21 @@ public sealed class LabelReader
     var s = view.At(sx, sy);
 
     var bright = 0;
+    // FNV-1a over the region offsets of the bright pixels: which pixels, not how many.
+    var mask = 0u;
     var x0 = p.X - _region.Width / 2;
     var y0 = p.Y - _region.Height / 2;
     for (var y = Math.Max(0, y0); y < Math.Min(view.Height, y0 + _region.Height); y++)
     for (var x = Math.Max(0, x0); x < Math.Min(view.Width, x0 + _region.Width); x++)
       if (view.At(x, y).Item2 >= _region.BrightV)
+      {
         bright++;
+        mask = (mask == 0 ? 2166136261u : mask) ^ (uint)((y - y0) * _region.Width + (x - x0));
+        mask *= 16777619u;
+      }
 
-    return new SlotReadDto(value, best, nextBest, nearest, new HsvDto(s.Item0, s.Item1, s.Item2), bright);
+    return new SlotReadDto(value, best, nextBest, nearest, new HsvDto(s.Item0, s.Item1, s.Item2), bright,
+      unchecked((int)mask));
   }
 
   /// <summary>

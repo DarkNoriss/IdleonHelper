@@ -52,7 +52,7 @@ The shop's gate is the Research skill, not a `Sushi` index. Only index 20 of `Lv
 | `Lv0_<char>[20]`                | int, level  | Research skill level of character `<char>` | ITB `parseMaps.ts` (skill index 20 = research) | game code  | 2.3.562 |
 | `Lv0_<char>[0..19]`, `[21..24]` | int         | Other skill levels: not mapped by this doc | -                                              | unknown    | -       |
 
-Whether the shop's gate uses the **active** character's Research level or the **max over all characters** is **unknown**. `src/parsers/sushi-station.ts` and ITB take the max; spec #227 plans for the active character. Settle it with a Save where another character's Research differs from the active one's (#209).
+Whether the shop's gate uses the **active** character's Research level or the **max over all characters** is **unknown**; spec #227 plans for the active character. Settle it with a Save where another character's Research differs from the active one's (#209). The Save names **no active character** in any mapped key (#239), so `src/parsers/sushi-station.ts` keeps every character's level (`researchByCharacter`) and the Save-only pick (`researchGateFromSave`) takes the highest with that character named; on screen, Auto reads the gate from the first "RESEARCH LV N REQUIRED" banner.
 
 ## Derived from the Save
 

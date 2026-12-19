@@ -1,14 +1,10 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import type { OptimizerGroupMode } from "@/parsers/optimizer-core";
 import type { Selections } from "@/types/alchemy";
 import type { CompassCategory, CompassRphRates } from "@/types/compass";
 import type { SolverFocus } from "@/types/construction";
 import type { GrimoireCategory, GrimoireRphRates } from "@/types/grimoire";
-import type {
-  OptimizerCategory,
-  OptimizerGroupMode,
-  OptimizerMaxSteps,
-} from "@/types/sushi-station";
 import type { TesseractCategory, TesseractRphRates } from "@/types/tesseract";
 
 type CandyPrefs = { duration: string };
@@ -25,13 +21,8 @@ type TrappingPrefs = {
   collect: TrappingCollectPrefs;
 };
 type FarmingPrefs = { overgrowth: string };
-type SushiOptimizerPrefs = {
-  category: OptimizerCategory;
-  maxSteps: OptimizerMaxSteps;
-  customMaxSteps: number;
-  onlyAffordable: boolean;
-  groupMode: OptimizerGroupMode;
-};
+/** The Sushi Station shop list (#239): bucks kept back, in hours of income. */
+type SushiOptimizerPrefs = { reserveHours: number };
 type CompassOptimizerPrefs = {
   category: CompassCategory;
   rph: CompassRphRates;
@@ -132,13 +123,7 @@ export const useUiPrefsStore = create<UiPrefsState>()(
         collect: { trap: "", timer: "" },
       },
       farming: { overgrowth: "0" },
-      sushiOptimizer: {
-        category: "all",
-        maxSteps: 25,
-        customMaxSteps: 25,
-        onlyAffordable: false,
-        groupMode: "none",
-      },
+      sushiOptimizer: { reserveHours: 0 },
       sushiUpgraderRun: { lastRunAt: null },
       compassOptimizer: {
         category: "all",

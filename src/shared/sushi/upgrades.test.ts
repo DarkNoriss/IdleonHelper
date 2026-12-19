@@ -139,10 +139,10 @@ describe("gatekeepers", () => {
   });
 });
 
-describe("greedy pick and reserve", () => {
-  const ready = () =>
-    sample({ levels: { [ID.comboMeter]: 1 }, bucks: 3.1e20 });
+/** Combo Meter owned, bucks for one Superior Sushi Skillz level. */
+const ready = () => sample({ levels: { [ID.comboMeter]: 1 }, bucks: 3.1e20 });
 
+describe("greedy pick and reserve", () => {
   it("buys the affordable row with the best gain per cost", () => {
     const shop = ready();
     const d = decideUpgrade(shop);

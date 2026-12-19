@@ -1,12 +1,5 @@
 import type { ExternalSources } from "@/parsers/sushi-station-formulas";
 
-// Re-export the optimizer-core types so existing imports keep working.
-export type {
-  OptimizerGroupMode,
-  OptimizerRow,
-  OptimizerStep,
-} from "@/parsers/optimizer-core";
-
 /**
  * The Sushi Station read from the Save by `parseSushiStation`.
  * @see docs/game-data/sushi-station.md
@@ -41,18 +34,4 @@ export type SushiStationData = {
   /** External multiplier inputs to bucks-per-hr metric. Most fields default
    *  to 0 in v1 (per port-source.md open issue #2). */
   externalSources: ExternalSources;
-};
-
-export type OptimizerCategory = "all" | "bucks" | "fuelRate" | "fuelCap";
-
-export const OPTIMIZER_MAX_STEPS_OPTIONS = [10, 25, 50, 100, 300] as const;
-// Toolbar accepts both presets and arbitrary user-typed positive integers
-// via its "custom" option, so this is `number` rather than the preset union.
-export type OptimizerMaxSteps = number;
-
-export type ComputePathInput = {
-  data: SushiStationData;
-  category: OptimizerCategory;
-  maxSteps: OptimizerMaxSteps;
-  onlyAffordable: boolean;
 };

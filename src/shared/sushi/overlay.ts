@@ -44,7 +44,7 @@ export const createUpgradeOverlay = (
     },
     levels: (save, log) => {
       const levels = [...save.levels];
-      for (const [id, entry] of [...entries]) {
+      for (const [id, entry] of entries) {
         const saved = save.levels[id] ?? 0;
         if (saved >= entry.level) {
           entries.delete(id);
