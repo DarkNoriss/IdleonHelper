@@ -58,6 +58,9 @@ import {
   fireRule,
   fuelCost,
   fuelGen,
+  HOLD_WAKE_CAP_SHARE,
+  NEXT_CYCLE_MAX_MINUTES,
+  NEXT_CYCLE_MIN_MINUTES,
   objectiveFor,
   parkedLayout,
   progressPerHour,
@@ -135,17 +138,8 @@ export type NextStep = {
 export const stepLine = (step: NextStep): string =>
   `${step.decision} — ${step.reason}`;
 
-/** The next Cycle comes at most this long after one ends (ADR 0012). */
-export const NEXT_CYCLE_MAX_MINUTES = 60;
-/** ... and never sooner than this. */
-export const NEXT_CYCLE_MIN_MINUTES = 1;
-/**
- * While a Fill hold waits for the Board to fill (ADR 0015), the next Cycle
- * comes when the fuel covers every empty Slot or reaches this share of the
- * cap, whichever is first: a Cook every half minute would otherwise wake a
- * Cycle a minute.
- */
-export const HOLD_WAKE_CAP_SHARE = 0.9;
+// The Cycle timing lives with the Cook tier pick, which counts held Cycles (#262).
+export { HOLD_WAKE_CAP_SHARE, NEXT_CYCLE_MAX_MINUTES, NEXT_CYCLE_MIN_MINUTES };
 
 export type NextStepsInput = {
   readonly station: SushiStationData;

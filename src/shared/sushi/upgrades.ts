@@ -28,9 +28,8 @@ import {
 import type { SushiStationData } from "@/types/sushi-station";
 import { type Board, boardFromSave } from "./board";
 import {
+  cookProgressPerHour,
   lnRatio,
-  pickCookTier,
-  progressPerHour,
   stationModelFromSave,
 } from "./optimizer";
 import { comboMulti } from "./rules";
@@ -168,13 +167,14 @@ export const shopMetrics = (station: SushiStationData): ShopMetrics => {
     bucksPerHour: (levels) =>
       totalBucksPerHr(raw, levels, unique, knowledge, station.externalSources) *
       (upgradeOwned(levels, SUSHI_UPGRADE.comboMeter) ? comboMulti(best) : 1),
-    progressPerHour: (levels) => {
-      const model = stationModelFromSave({
-        ...station,
-        upgradeLevels: [...levels],
-      });
-      return progressPerHour(model, board, pickCookTier(model));
-    },
+    // The Cooks Auto really makes an hour at the Tier it really cooks
+    // (ADR 0015, #263): fuel over the cap is worth nothing, and `c*` counts
+    // only when it changes the Tier cooked.
+    progressPerHour: (levels) =>
+      cookProgressPerHour(
+        stationModelFromSave({ ...station, upgradeLevels: [...levels] }),
+        board
+      ),
   };
 };
 
@@ -380,6 +380,14 @@ const chainText = (pick: UpgradePick): string =>
 
 const percent = (gain: number): string => `${(gain * 100).toFixed(3)}%`;
 
+/**
+ * The smallest gain worth bucks (#263): one that the reason text would show
+ * as 0.000%. Live (#244 pass 2) Fastburn Fuel I was bought seven times at a
+ * shown 0.000%: its fuel went over the cap, and the greedy pick took any
+ * positive gain that fit rather than keep the bucks.
+ */
+export const MIN_PICK_GAIN = 5e-6;
+
 /** What a pick's gain is made of, largest part first: "Progress/hr 0.120%, Slots 0.010%". */
 const partsText = (pick: UpgradePick): string =>
   [...pick.parts]
@@ -432,7 +440,9 @@ export const decideUpgrade = (
     };
   }
 
-  const worth = candidates.filter((c) => c.score > 0);
+  const worth = candidates.filter(
+    (c) => c.score > 0 && c.gain >= MIN_PICK_GAIN
+  );
   const pick = best(worth.filter((c) => c.cost <= spendable));
   if (pick !== null) {
     return {

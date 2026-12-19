@@ -167,6 +167,63 @@ export const highestAffordableTier = (
  */
 export const COOK_RATE_BUDGET = 120;
 
+/** The next Cycle comes at most this long after one ends (ADR 0012). */
+export const NEXT_CYCLE_MAX_MINUTES = 60;
+/** ... and never sooner than this. */
+export const NEXT_CYCLE_MIN_MINUTES = 1;
+/**
+ * While a Fill hold waits for the Board to fill (ADR 0015), the next Cycle
+ * comes when the fuel covers every empty Slot or reaches this share of the
+ * cap, whichever is first: a Cook every half minute would otherwise wake a
+ * Cycle a minute.
+ */
+export const HOLD_WAKE_CAP_SHARE = 0.9;
+/**
+ * How long a held Cycle itself takes on the Game window (#244 pass 2: 4-7 s
+ * for a Cook, the park and the shop): the time between two held Cycles is
+ * the sleep plus this.
+ */
+export const HELD_CYCLE_SECONDS = 5;
+
+/**
+ * Held Cycles an hour (ADR 0015, #262): the Fill hold wakes when the fuel
+ * reaches `HOLD_WAKE_CAP_SHARE` of the cap, never sooner than
+ * `NEXT_CYCLE_MIN_MINUTES` nor later than `NEXT_CYCLE_MAX_MINUTES`, and the
+ * Cycle takes `HELD_CYCLE_SECONDS`. 0 when nothing generates fuel.
+ */
+export const heldCyclesPerHour = (fuelGen: number, fuelCap: number): number => {
+  if (!(fuelGen > 0)) {
+    return 0;
+  }
+  const sleepMinutes = Math.max(
+    NEXT_CYCLE_MIN_MINUTES,
+    Math.min(
+      NEXT_CYCLE_MAX_MINUTES,
+      ((HOLD_WAKE_CAP_SHARE * fuelCap) / fuelGen) * 60
+    )
+  );
+  return 60 / (sleepMinutes + HELD_CYCLE_SECONDS / 60);
+};
+
+/**
+ * Cooks an hour at a Tier under the Fill hold (ADR 0015, #262): what the
+ * fuel generation pays for, but at most what the cap holds each Cycle times
+ * the Cycles an hour. Fuel past that goes over the cap and makes no Cook
+ * (#244 pass 2: the cap held 1.5 Cooks of `c*` and refilled inside the
+ * 1-minute floor, so a Cycle cooked one sushi and 75% of the fuel was lost).
+ */
+export const heldCooksPerHour = (
+  tier: number,
+  fuelGen: number,
+  fuelCap: number
+): number => {
+  const cost = fuelCost(tier);
+  return Math.min(
+    fuelGen / cost,
+    Math.floor(fuelCap / cost) * heldCyclesPerHour(fuelGen, fuelCap)
+  );
+};
+
 /** With Heat of the East Wind owned: the fuel generation the Cook tier is paced by. */
 export type WindPace = {
   /** Fuel per hour now (the formulas' rate with the Board's Charcoal). */
@@ -189,17 +246,25 @@ export type CookTierPick = {
   readonly highest: number;
   /** `k`, how many Tiers below `c*`; 0 without the Wind. */
   readonly offset: number;
-  /** Cooks per hour at `tier` at the fuel generation; null without the Wind. */
+  /**
+   * Cooks per hour at `tier`: the fuel generation's, at most what the cap
+   * holds a Cycle times the held Cycles an hour (`heldCooksPerHour`); null
+   * without the Wind.
+   */
   readonly cooksPerHour: number | null;
+  /** The cap, not the fuel generation, sets `cooksPerHour`: some fuel goes over the cap. */
+  readonly capBound?: boolean;
   /** The Cook rate budget; null without the Wind. */
   readonly budget: number | null;
 };
 
 /**
  * The Cook tier (ADR 0010, 0015). Without the Wind: `c*`. With the Wind:
- * `c* - k`, `k` the largest offset whose Cooks per hour (fuel generation
- * over the cost of `c* - k`) stay within the Cook rate budget; 0 when `c*`
- * alone is over it (or nothing generates fuel); never below Tier 1.
+ * `c* - k`, `k` the largest offset whose Cooks per hour (`heldCooksPerHour`:
+ * the fuel generation over the cost of `c* - k`, at most the Cooks the cap
+ * holds a Cycle times the held Cycles an hour, #262) stay within the Cook
+ * rate budget; 0 when `c*` alone is over it (or nothing generates fuel);
+ * never below Tier 1.
  */
 export const cookTierPick = (
   model: Pick<StationModel, "maxCookTier" | "fuelCap">,
@@ -216,19 +281,22 @@ export const cookTierPick = (
     };
   }
   const budget = wind.budget ?? COOK_RATE_BUDGET;
-  const rate = (tier: number): number => wind.fuelGen / fuelCost(tier);
+  const rate = (tier: number): number =>
+    heldCooksPerHour(tier, wind.fuelGen, model.fuelCap);
   let tier = highest;
   if (wind.fuelGen > 0) {
     while (tier > 1 && rate(tier - 1) <= budget) {
       tier--;
     }
   }
+  const cooksPerHour = rate(tier);
   return {
     tier,
     highest,
     offset: highest - tier,
-    cooksPerHour: rate(tier),
+    cooksPerHour,
     budget,
+    capBound: cooksPerHour < wind.fuelGen / fuelCost(tier),
   };
 };
 
@@ -241,6 +309,34 @@ export const pickCookTier = (
 /** The Cook tier Auto picks for a model on a Board: the Wind's pace when owned. */
 export const autoCookTier = (model: StationModel, board: Board): CookTierPick =>
   cookTierPick(model, windPaceOf(model, board));
+
+/**
+ * Cooks an hour at the Cook tier Auto picks on a Board: the pick's (cap-aware)
+ * with the Wind, else the fuel generation over the cost of `c*` (without the
+ * Wind a Cycle wakes for the next Cook's fuel, so none goes over the cap).
+ */
+export const cooksPerHourOf = (
+  model: StationModel,
+  board: Board,
+  pick: CookTierPick = autoCookTier(model, board)
+): number => pick.cooksPerHour ?? fuelGen(model, board) / fuelCost(pick.tier);
+
+/**
+ * Progress per hour from Cooks (ADR 0015, #263): the Cooks an hour Auto
+ * really makes at the Tier it really cooks (`cooksPerHourOf`), each worth
+ * `2^c`. Whatever sets that Tier (the max Cook tier, the cap or the Cook
+ * rate budget) and whatever bounds the Cooks (the fuel generation or the
+ * cap a Cycle), this follows it: fuel that goes over the cap is worth
+ * nothing, and a higher `c*` is worth something only when the Tier cooked
+ * changes. The upgrade optimizer scores Progress with it.
+ */
+export const cookProgressPerHour = (
+  model: StationModel,
+  board: Board
+): number => {
+  const pick = autoCookTier(model, board);
+  return cooksPerHourOf(model, board, pick) * sushiProgress(pick.tier);
+};
 
 /** "Cook tier 32 (c* - 4): 106 Cooks an hour within the budget of 120", or "Cook tier 36". */
 export const cookTierText = (pick: CookTierPick): string =>
@@ -262,9 +358,13 @@ export const cookTierReason = (
   }
   const wind =
     "with Heat of the East Wind a cheaper Cook fills the Board for less fuel and gets lifted by the Wind chains of the full-Board Burst";
+  const held =
+    pick.capBound === true
+      ? `; the cap holds ${plural(Math.floor(model.fuelCap / fuelCost(pick.tier)), "Cook")} of Tier ${pick.tier} a Cycle and the fuel comes faster than held Cycles cook it, so the Cooks an hour are what the cap holds a Cycle and the fuel past it is lost`
+      : "";
   return pick.offset === 0
-    ? `${cap}; ${wind}, but Tier ${pick.highest} alone makes ${Math.round(pick.cooksPerHour)} Cooks an hour, over the Cook rate budget of ${pick.budget}, so no lower`
-    : `${cap}; ${wind}, so Auto Cooks ${plural(pick.offset, "Tier")} lower, as low as stays within the Cook rate budget of ${pick.budget} Cooks an hour (${Math.round(pick.cooksPerHour)} at Tier ${pick.tier})`;
+    ? `${cap}; ${wind}, but Tier ${pick.highest} alone makes ${Math.round(pick.cooksPerHour)} Cooks an hour, over the Cook rate budget of ${pick.budget}, so no lower${held}`
+    : `${cap}; ${wind}, so Auto Cooks ${plural(pick.offset, "Tier")} lower, as low as stays within the Cook rate budget of ${pick.budget} Cooks an hour (${Math.round(pick.cooksPerHour)} at Tier ${pick.tier})${held}`;
 };
 
 /**

@@ -4,7 +4,12 @@ import { SUSHI_UPGRADE, upgradeQTY } from "@/parsers/sushi-station-formulas";
 import type { SushiStationData } from "@/types/sushi-station";
 import sampleSave from "../../../docs/game-data/sample-save.json";
 import type { CycleSummary } from "./cycle-summary";
-import { type CycleHistory, knowledgeRateFromSave } from "./knowledge-rate";
+import {
+  type CycleHistory,
+  knowledgeRateFromSave,
+  saveBoard,
+} from "./knowledge-rate";
+import { fuelGen, stationModelFromSave } from "./optimizer";
 import { upgradeTerms } from "./upgrade-terms";
 import { candidateFor, positionOf, shopFromSave } from "./upgrades";
 
@@ -14,6 +19,15 @@ const ID = {
   coldSlot: 15,
   milktoastSlot: 16,
 } as const;
+
+/** Fastburn Fuel I-V (ids 8-12) at level 0: a slow fuel generation. */
+const FASTBURN_OFF: Record<number, number> = {
+  8: 0,
+  9: 0,
+  10: 0,
+  11: 0,
+  12: 0,
+};
 
 const NOW = 1_800_000_000_000;
 const HOUR = 3_600_000;
@@ -157,7 +171,7 @@ describe("Plates: a Slot with a Plate effect is worth what the Plate adds", () =
 });
 
 describe("Plates: Cold and Milktoast add their daily Knowledge EXP", () => {
-  it("a Milktoast Slot on a full Board: it is parked last, under the lowest sushi (Tier 35), and adds its EXP a day at Tier 35's worth", () => {
+  it("a Milktoast Slot on a full Board: the new Slot holds a Cook of the Tier Auto cooks (Tier 32 with the Wind, ADR 0015), parked last under it, and adds its EXP a day at Tier 32's worth", () => {
     const station = full({ [ID.milktoastSlot]: 11 });
     const levels = station.upgradeLevels;
     // A Milktoast Plate gives 1 * slotEffectBase * (1 + Q38/100) * (1 + K1/100)
@@ -166,7 +180,7 @@ describe("Plates: Cold and Milktoast add their daily Knowledge EXP", () => {
       (1 + 55.213_333_333_333_34 / 100) *
       (1 + upgradeQTY(SUSHI_UPGRADE.thirdDegreeSearing, levels) / 100) *
       (1 + 617.466_666_666_666_7 / 100);
-    const worth = knowledgeRateFromSave(station).knowledge.worth(35);
+    const worth = knowledgeRateFromSave(station).knowledge.worth(32);
     expect(worth).toBeGreaterThan(0);
     const pick = pickOf(station, ID.milktoastSlot);
     expect(partOf(pick, "Plates")).toBeCloseTo(exp * worth, 12);
@@ -265,14 +279,30 @@ describe("Shakers: what their uses are worth (#222, #242)", () => {
     );
   });
 
-  it("Shake N' Bake 9 to 10: each use of Pepper and Saffron adds 1.9 hours of fuel instead of 1.81", () => {
-    const station = sample({ [SHAKER.salt]: 0, [SHAKER.shakeNBake]: 9 });
+  it("Shake N' Bake 9 to 10 on a cap that holds hours of fuel: each use of Pepper and Saffron adds 1.9 hours of fuel instead of 1.81", () => {
+    // Fastburn Fuel I-V at 0: the cap holds far more than 1.9 hours.
+    const station = sample({
+      [SHAKER.salt]: 0,
+      [SHAKER.shakeNBake]: 9,
+      ...FASTBURN_OFF,
+    });
     const u = usesPerDay(17);
     const pick = pickOf(station, SHAKER.shakeNBake, lastCycle("fuel"));
     expect(partOf(pick, "Shakers")).toBeCloseTo(
       Math.log(1 + (2 * u * 1.9) / 24) - Math.log(1 + (2 * u * 1.81) / 24),
       12
     );
+  });
+
+  it("Shake N' Bake's fuel stops at the cap (#263): on the Sample Save the cap holds 0.28 hours of fuel, so 9 to 10 adds nothing", () => {
+    const station = sample({ [SHAKER.salt]: 0, [SHAKER.shakeNBake]: 9 });
+    const model = stationModelFromSave(station);
+    expect(model.fuelCap / fuelGen(model, saveBoard(station))).toBeCloseTo(
+      0.283,
+      3
+    );
+    const pick = pickOf(station, SHAKER.shakeNBake, lastCycle("fuel"));
+    expect(partOf(pick, "Shakers")).toBe(0);
   });
 
   it("Shake N' Bake adds nothing while Slots are the Bottleneck: the fuel would not be used", () => {

@@ -46,12 +46,13 @@ import {
   slotsAreTheBottleneck,
 } from "./knowledge-rate";
 import {
+  autoCookTier,
+  cookProgressPerHour,
   FIRE,
+  fuelGen,
   lnRatio,
   PLATE,
   parkedLayout,
-  pickCookTier,
-  progressPerHour,
   type StationModel,
   slotMultiplier,
   stationModelFromSave,
@@ -201,7 +202,8 @@ const platesTerm = (
 ): UpgradeTerm => {
   const model = stationModelFromSave(station);
   const board = saveBoard(station);
-  const sushi = bottleneck ? pickCookTier(model) : null;
+  // A new Slot holds what Auto cooks: with the Wind, `c* - k` (ADR 0015).
+  const sushi = bottleneck ? autoCookTier(model, board).tier : null;
   const plain = withSlot(board, PLATE.regular, sushi, model);
   const value = new Map<number, number>();
   for (const id of SLOT_IDS) {
@@ -265,7 +267,7 @@ const shakersTerm = (
 ): UpgradeTerm => {
   const model = stationModelFromSave(station);
   const board = saveBoard(station);
-  const cookTier = pickCookTier(model);
+  const pick = autoCookTier(model, board);
   // Progress of one Salt use: each lift's chance times the Progress it adds.
   const saltProgress = salt(
     board,
@@ -277,7 +279,14 @@ const shakersTerm = (
         : sum,
     0
   );
-  const progress = progressPerHour(model, board, cookTier);
+  // Progress an hour from the Cooks Auto really makes (#263).
+  const progress = cookProgressPerHour(model, board);
+  // An hour of Shake N' Bake fuel is worth an hour of Cooks only while the
+  // fuel becomes Cooks: none while the cap sets the Cooks an hour (the cap
+  // refills within a held Cycle, so the extra fuel goes over it), and never
+  // more than the cap holds (#263).
+  const gen = fuelGen(model, board);
+  const capHours = gen > 0 ? model.fuelCap / gen : 0;
   const value = (levels: readonly number[]): number => {
     const owned = shakersOwned(levels);
     const free = Math.min(
@@ -288,15 +297,19 @@ const shakersTerm = (
     const perDay = 1 / (1 - free);
     const shakers = Object.values(owned).filter(Boolean).length;
     // Hours of fuel per use, as `shakerFuel` counts it with 1 fuel an hour.
-    const fuelHours = bottleneck
-      ? 0
-      : shakerFuel({
-          fuel: 0,
-          cap: 0,
-          gen: 1,
-          shakeNBake: Number(levels[SUSHI_UPGRADE.shakeNBake]) || 0,
-          overtuned: false,
-        });
+    const fuelHours =
+      bottleneck || pick.capBound === true
+        ? 0
+        : Math.min(
+            capHours,
+            shakerFuel({
+              fuel: 0,
+              cap: 0,
+              gen: 1,
+              shakeNBake: Number(levels[SUSHI_UPGRADE.shakeNBake]) || 0,
+              overtuned: false,
+            })
+          );
     const bucksHours = owned.saffron
       ? perDay * Math.round(1 + upgradeQTY(SASAPHRAX_SAFFRON, levels))
       : 0;

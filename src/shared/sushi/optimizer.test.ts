@@ -15,6 +15,7 @@ import {
   charcoalSum,
   cookTierOnBar,
   cookTierPick,
+  cookTierReason,
   cookTierText,
   FIRE,
   fireClicks,
@@ -22,6 +23,8 @@ import {
   fuelCost,
   fuelGen,
   greenColumns,
+  heldCooksPerHour,
+  heldCyclesPerHour,
   nextFire,
   objectiveFor,
   parkedLayout,
@@ -132,13 +135,52 @@ describe("cookTierPick with Heat of the East Wind (ADR 0015)", () => {
 
   it("a fuel-rich account whose c* alone is over the budget: k = 0", () => {
     const { model, board } = sample();
-    const rich = { ...model, fuelGenBase: fuelCost(36) * 500 };
+    // A cap that holds hundreds of Cooks, so the generation sets the rate.
+    const rich = { ...model, fuelGenBase: fuelCost(36) * 500, fuelCap: 1e13 };
     const pick = autoCookTier(rich, board);
     expect(pick.tier).toBe(36);
     expect(pick.offset).toBe(0);
     expect(pick.cooksPerHour!).toBeGreaterThan(COOK_RATE_BUDGET);
     expect(cookTierText(pick)).toBe(
       "Cook tier 36 (c*): 500 Cooks an hour over the budget of 120"
+    );
+  });
+
+  it("a cap that holds 1.5 Cooks of c* and refills inside the 1-minute floor counts what the cap holds (#244 pass 2, #262): k = 1, 2 Cooks a Cycle", () => {
+    // Live: c* = Tier 37 under a cap of 4.28e10 (1.52 Cooks), 157 Cooks an
+    // hour of generation. A held Cycle sleeps the 1-minute floor and takes
+    // about 5 s, so it cooks 1 sushi of Tier 37: 55 an hour, not 157.
+    const model = { maxCookTier: 37, fuelCap: 4.28e10 };
+    const gen = 157 * fuelCost(37);
+    expect(heldCyclesPerHour(gen, model.fuelCap)).toBeCloseTo(3600 / 65, 6);
+    expect(heldCooksPerHour(37, gen, model.fuelCap)).toBeCloseTo(55.4, 1);
+    const pick = cookTierPick(model, { fuelGen: gen });
+    expect(pick.highest).toBe(37);
+    expect(pick.offset).toBe(1);
+    expect(pick.tier).toBe(36);
+    // The cap holds 2 Cooks of Tier 36 a Cycle: about 110 an hour.
+    expect(Math.floor(model.fuelCap / fuelCost(36))).toBe(2);
+    expect(pick.cooksPerHour!).toBeCloseTo(110.8, 1);
+    expect(pick.capBound).toBe(true);
+    // Tier 35: 5 a Cycle, 277 an hour, over the budget.
+    expect(heldCooksPerHour(35, gen, model.fuelCap)).toBeGreaterThan(
+      COOK_RATE_BUDGET
+    );
+    expect(cookTierText(pick)).toBe(
+      "Cook tier 36 (c* - 1): 111 Cooks an hour within the budget of 120"
+    );
+    expect(cookTierReason(pick, model)).toContain(
+      "the cap holds 2 Cooks of Tier 36 a Cycle"
+    );
+  });
+
+  it("a cap that holds every Cook of the hour: the generation sets the rate, as before", () => {
+    const { model, board } = sample();
+    const pick = autoCookTier(model, board);
+    expect(pick.capBound).toBe(false);
+    expect(pick.cooksPerHour!).toBeCloseTo(
+      fuelGen(model, board) / fuelCost(32),
+      6
     );
   });
 

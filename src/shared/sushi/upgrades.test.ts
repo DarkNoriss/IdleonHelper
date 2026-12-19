@@ -7,6 +7,7 @@ import {
   candidateFor,
   decideUpgrade,
   idAt,
+  MIN_PICK_GAIN,
   planShopping,
   positionOf,
   researchGateFromBanner,
@@ -24,6 +25,8 @@ const ID = {
   comboMeter: 39,
   customerSurchargeIV: 33,
   heatOfTheEastWind: 29,
+  fuelCapacityI: 1,
+  fastburnFuelI: 8,
 } as const;
 
 /** The Sample Save's shop with levels (by id), bucks and Research changed. */
@@ -143,8 +146,17 @@ describe("gatekeepers", () => {
   });
 });
 
-/** Combo Meter owned, bucks for one Superior Sushi Skillz level. */
-const ready = () => sample({ levels: { [ID.comboMeter]: 1 }, bucks: 3.1e20 });
+/**
+ * Combo Meter owned, bucks for one Superior Sushi Skillz level, and no Heat
+ * of the East Wind (Research 49 keeps its Must-have locked): Auto cooks `c*`,
+ * so a higher max Cook tier changes the Tier cooked.
+ */
+const ready = () =>
+  sample({
+    levels: { [ID.comboMeter]: 1, [ID.heatOfTheEastWind]: 0 },
+    bucks: 3.1e20,
+    research: 49,
+  });
 
 describe("greedy pick and reserve", () => {
   it("buys the affordable row with the best gain per cost", () => {
@@ -185,6 +197,56 @@ describe("greedy pick and reserve", () => {
     expect(d.kind === "buy" ? d.pick.id : null).not.toBe(
       ID.superiorSushiSkillz
     );
+  });
+});
+
+/** Fuel Capacity I-V (ids 1-5) at 0: a cap that holds one Cook a Cycle. */
+const capBound = () =>
+  sample({
+    levels: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, [ID.comboMeter]: 1 },
+    bucks: 1e40,
+  });
+
+describe("Progress from the Cooks Auto really makes (ADR 0015, #263)", () => {
+  it("with the Wind and the Cook rate budget setting the Tier cooked (Tier 32, c* - 4), Superior Sushi Skillz adds no Progress: the Tier cooked does not change", () => {
+    const shop = sample({ levels: { [ID.comboMeter]: 1 }, bucks: 3.1e20 });
+    const c = candidateFor(shop, positionOf(ID.superiorSushiSkillz))!;
+    expect(c.gain).toBe(0);
+    expect(decideUpgrade(shop).kind).toBe("wait");
+  });
+
+  it("without the Wind it raises the Tier cooked: one Tier up is 2 / 1.83 the Progress per fuel", () => {
+    const c = candidateFor(ready(), positionOf(ID.superiorSushiSkillz))!;
+    expect(c.parts.map((p) => p.label)).toEqual(["Progress/hr"]);
+    expect(c.gain).toBeCloseTo(Math.log(2 / 1.83), 2);
+  });
+
+  it("while the cap sets the Cooks an hour, Fastburn Fuel adds no Progress (its fuel goes over the cap) and Fuel Capacity does", () => {
+    const shop = capBound();
+    const progress = (id: number) =>
+      candidateFor(shop, positionOf(id))!.parts.find(
+        (p) => p.label === "Progress/hr"
+      )?.gain ?? 0;
+    expect(progress(ID.fastburnFuelI)).toBe(0);
+    expect(progress(ID.fuelCapacityI)).toBeGreaterThan(0);
+    const { picks } = planShopping(shop);
+    expect(picks.map((p) => p.id)).not.toContain(ID.fastburnFuelI);
+  });
+
+  it("a gain the reason text would show as 0.000% is not bought: the bucks are kept", () => {
+    const shop = sample({ levels: { [ID.comboMeter]: 1 }, bucks: 3.1e20 });
+    // Superior Sushi Skillz is the one row that fits; give it a tiny gain.
+    const tiny = (gain: number) => ({
+      label: "tiny",
+      gain: (before: readonly number[], after: readonly number[]) =>
+        after[ID.superiorSushiSkillz] !== before[ID.superiorSushiSkillz]
+          ? gain
+          : 0,
+    });
+    expect(MIN_PICK_GAIN).toBe(5e-6);
+    expect(decideUpgrade(shop, { extraTerms: [tiny(1e-6)] }).kind).toBe("wait");
+    const d = decideUpgrade(shop, { extraTerms: [tiny(1e-4)] });
+    expect(d.kind === "buy" ? d.pick.id : null).toBe(ID.superiorSushiSkillz);
   });
 });
 

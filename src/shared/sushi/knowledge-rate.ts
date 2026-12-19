@@ -26,6 +26,7 @@ import {
 } from "./knowledge";
 import {
   bottleneck,
+  cooksPerHourOf,
   emptySlots,
   FIRE,
   fireEffectBaseOf,
@@ -94,9 +95,9 @@ export const creationsFromSummaries = (
 };
 
 /**
- * Creations per hour with no Cycle summaries: Cooks per hour (fuel
- * generation over the Cook cost) at the Cook tier, and one Merge per Cook at
- * the Tier above.
+ * Creations per hour with no Cycle summaries: Cooks per hour at the Cook
+ * tier (fuel generation over the Cook cost, at most what the cap holds a
+ * held Cycle, #262), and one Merge per Cook at the Tier above.
  */
 export const creationsFromCooks = (
   station: SushiStationData,
@@ -107,9 +108,11 @@ export const creationsFromCooks = (
     upgradeLevels: [...levels],
   });
   const board = saveBoard(station);
-  // With the Wind, the Cook tier Auto cooks (ADR 0015).
-  const cookTier = autoCookTier(model, board).tier;
-  const cooks = fuelGen(model, board) / fuelCost(cookTier);
+  // With the Wind, the Cook tier Auto cooks and the Cooks the cap lets it
+  // make an hour (ADR 0015, #262).
+  const pick = autoCookTier(model, board);
+  const cookTier = pick.tier;
+  const cooks = cooksPerHourOf(model, board, pick);
   return new Map([
     [cookTier, cooks],
     [cookTier + 1, cooks],
