@@ -28,6 +28,10 @@ import {
   GLOVE_SETTLE_MS,
   type MoveMode,
   STATION_TABS,
+  type StationTab,
+  TAB_POINTS,
+  TAB_REQUEST,
+  TAB_SETTLE_MS,
   TIER_VISION,
 } from "../station";
 
@@ -89,8 +93,51 @@ export const slotsOf = (
 const sighting = (point: Point) => ({ point, score: 0.95 });
 
 /** Where the inactive SUSHI and UPGRADE tab labels sit (#209). */
-export const SUSHI_TAB_POINT: Point = { x: 787, y: 70 };
-export const UPGRADE_TAB_POINT: Point = { x: 857, y: 70 };
+export const SUSHI_TAB_POINT: Point = TAB_POINTS.sushi;
+export const UPGRADE_TAB_POINT: Point = TAB_POINTS.upgrade;
+export const BONUS_TAB_POINT: Point = TAB_POINTS.bonus;
+
+const TAB_INDEX: Record<StationTab, number> = {
+  sushi: 0,
+  upgrade: 1,
+  bonus: 2,
+};
+
+/** The tab icons' read with `active` active (its outline dark), or none. */
+const tabRead = (active: StationTab | null, timedOut = false): SlotsRead => ({
+  slots: [0, 1, 2].map((i) => ({
+    ...slotRead(null),
+    bright: active !== null && TAB_INDEX[active] === i ? 930 : 1000,
+    mask: active !== null && TAB_INDEX[active] === i ? 7 : 1,
+  })),
+  timedOut,
+});
+
+/** One read of the tab icons: which tab is active. */
+export const tabLook = (active: StationTab | null): RecordedLook => ({
+  op: "readSlots",
+  request: TAB_REQUEST,
+  result: tabRead(active),
+});
+
+/** The wait after a click on `after`'s label, from `before` active; timed out when it stays. */
+export const tabWaitLook = (
+  before: StationTab | null,
+  after: StationTab | null,
+  clicked: StationTab = after ?? "sushi"
+): RecordedLook => ({
+  op: "readSlots",
+  request: {
+    ...TAB_REQUEST,
+    until: {
+      previous: tabRead(before).slots,
+      watch: [TAB_INDEX[clicked]],
+      timeoutMs: TAB_SETTLE_MS,
+      compare: "pixels",
+    },
+  },
+  result: tabRead(after, before === after),
+});
 
 /**
  * The station's tabs: open on the SUSHI tab, on the UPGRADE tab, on another
@@ -279,13 +326,6 @@ export const badgeLook = (n: number): RecordedLook => ({
   ),
 });
 
-/** The wait for the BONUS tab to open: the SUSHI label inactive, or not. */
-export const bonusOpenLook = (open: boolean): RecordedLook => ({
-  op: "waitFor",
-  targets: { sushiTab: STATION_TABS.sushiTab },
-  sightings: { sushiTab: open ? [sighting(SUSHI_TAB_POINT)] : [] },
-});
-
 /** A plain Board read. */
 export const boardLook = (rows: readonly string[]): RecordedLook => ({
   op: "readSlots",
@@ -351,6 +391,7 @@ export const firePointOf = (column: number): Point => firePoint(column);
 /** The looks of a station already open on its SUSHI tab, MOVE off, Tier Vision on. */
 export const readyLooks = (): RecordedLook[] => [
   stationLook("sushi-tab"),
+  tabLook("sushi"),
   gloveLook("off"),
   tiersLook(true),
 ];

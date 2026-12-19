@@ -39,7 +39,7 @@ import {
   delay,
 } from "../../../utils/cancellation-token";
 import { TIER_LABEL } from "./board-reader";
-import { STATION_TABS, type StationLog } from "./station";
+import { type StationLog, switchTab } from "./station";
 import { SUSHI_PATH } from "./sushi-station-constants";
 
 export const SHOP_VISIBLE_ROWS = 6;
@@ -205,21 +205,6 @@ const readFirstLocked = async (
   return null;
 };
 
-/** Switches the station to `tab` (its label shows inactive until it is open). */
-const openTab = async (
-  game: Game,
-  tab: "sushiTab" | "upgradeTab"
-): Promise<boolean> => {
-  const seen = await game.look(STATION_TABS);
-  const label = seen[tab][0];
-  if (label === undefined) {
-    return true; // already open
-  }
-  await game.click(label.point);
-  const after = await game.look(STATION_TABS);
-  return after[tab].length === 0;
-};
-
 const expectedFirstLocked = (level: number): number => {
   for (let p = 0; p < SHOP_ROWS; p++) {
     if (upgLvReq(p) > level) {
@@ -271,13 +256,13 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
     bought: [...bought],
   });
 
-  if (!(await openTab(game, "upgradeTab"))) {
+  if (!(await switchTab(game, "upgrade"))) {
     log("error", "stop shopping — the UPGRADE tab did not open");
     return result();
   }
   const view = createShopView(game, token);
   const done = async (): Promise<ShopResult> => {
-    if (!(await openTab(game, "sushiTab"))) {
+    if (!(await switchTab(game, "sushi"))) {
       log("error", "the SUSHI tab did not open after shopping");
     }
     return result();

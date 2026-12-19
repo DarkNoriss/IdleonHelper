@@ -26,7 +26,8 @@ import {
   type SaveSpec,
   SUSHI_TAB_POINT,
   saveRead,
-  stationLook,
+  tabLook,
+  tabWaitLook,
   UPGRADE_TAB_POINT,
 } from "./testing/sushi-recording";
 
@@ -79,9 +80,12 @@ const clicks = (rec: { input: { op: string; point?: unknown }[] }) =>
 const toShop = (
   extra: Recording["steps"][number]["looks"] = []
 ): Recording["steps"] => [
-  { looks: readyLooks(), input: { op: "click", point: UPGRADE_TAB_POINT } },
   {
-    looks: [stationLook("upgrade-tab"), ...extra],
+    looks: [...readyLooks(), tabLook("sushi")],
+    input: { op: "click", point: UPGRADE_TAB_POINT },
+  },
+  {
+    looks: [tabWaitLook("sushi", "upgrade"), ...extra],
     input: { op: "click", point: scrollPoint(17) },
   },
 ];
@@ -91,10 +95,10 @@ const backToSushi = (
   before: Recording["steps"][number]["looks"]
 ): Recording["steps"] => [
   {
-    looks: [...before, stationLook("upgrade-tab")],
+    looks: [...before, tabLook("upgrade")],
     input: { op: "click", point: SUSHI_TAB_POINT },
   },
-  { looks: [stationLook("sushi-tab")] },
+  { looks: [tabWaitLook("upgrade", "sushi")] },
 ];
 
 /**
@@ -222,11 +226,14 @@ describe("upgrade mode", () => {
       recording(
         [
           {
-            looks: readyLooks(),
+            looks: [...readyLooks(), tabLook("sushi")],
             input: { op: "click", point: UPGRADE_TAB_POINT },
           },
           {
-            looks: [stationLook("upgrade-tab"), doublerLook(DOUBLER, true)],
+            looks: [
+              tabWaitLook("sushi", "upgrade"),
+              doublerLook(DOUBLER, true),
+            ],
             input: { op: "click", point: DOUBLER_POINT },
           },
           {

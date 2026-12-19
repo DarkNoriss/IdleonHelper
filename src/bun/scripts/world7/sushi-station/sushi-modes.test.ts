@@ -38,6 +38,9 @@ import {
   saveRead,
   slotPoint,
   stationLook,
+  SUSHI_TAB_POINT,
+  tabLook,
+  tabWaitLook,
   TIER_BUTTON,
   tiersLook,
   verifyLook,
@@ -205,7 +208,11 @@ describe("MOVE mode", () => {
       withSave(
         [
           {
-            looks: [stationLook("sushi-tab"), gloveLook("on")],
+            looks: [
+              stationLook("sushi-tab"),
+              tabLook("sushi"),
+              gloveLook("on"),
+            ],
             input: gloveClick,
           },
           { looks: [gloveLook("off"), tiersLook(true), boardLook(b0)] },
@@ -229,7 +236,7 @@ describe("MOVE mode", () => {
     const rec = withSave(
       [
         {
-          looks: [stationLook("sushi-tab"), gloveLook("on")],
+          looks: [stationLook("sushi-tab"), tabLook("sushi"), gloveLook("on")],
           input: gloveClick,
         },
         {
@@ -905,10 +912,37 @@ describe("opening the station", () => {
       sightings: { sushiTab: [], upgradeTab: seen({ x: 857, y: 70 }) },
     },
     stationLook("sushi-tab"),
+    tabLook("sushi"),
     gloveLook("off"),
     tiersLook(true),
     boardLook(b0),
   ];
+
+  test("open on the UPGRADE tab (#244 live: an earlier upgrade Run left it there): the SUSHI tab is clicked and confirmed by its icon before the Board is read", async () => {
+    const { replay, result } = await run(
+      "merge",
+      withSave(
+        [
+          {
+            looks: [stationLook("upgrade-tab"), tabLook("upgrade")],
+            input: click(SUSHI_TAB_POINT),
+          },
+          {
+            looks: [
+              tabWaitLook("upgrade", "sushi"),
+              gloveLook("off"),
+              tiersLook(true),
+              boardLook(b0),
+            ],
+          },
+        ],
+        { rows: b0, highestTierEver: 4 }
+      )
+    );
+    await result;
+
+    expect(replay.input).toEqual([click(SUSHI_TAB_POINT)]);
+  });
 
   test("in the World 7 town: the paper stack, then its Sushi Station option", async () => {
     const { replay, lines, result } = await run(

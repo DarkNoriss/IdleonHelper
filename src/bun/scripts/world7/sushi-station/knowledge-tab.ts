@@ -11,15 +11,10 @@ import {
   pendingKnowledge,
 } from "@/shared/sushi/knowledge";
 import { knowledgeStep, stepLine } from "@/shared/sushi/next-steps";
-import type { Game, Point, Target } from "../../../game/game";
+import type { Game, Target } from "../../../game/game";
 import type { CancellationToken } from "../../../utils/cancellation-token";
-import { STATION_TABS, type StationLog } from "./station";
-import { SUSHI_CLICK_OPTIONS, SUSHI_PATH } from "./sushi-station-constants";
-
-/** The BONUS tab label (#209). */
-export const BONUS_TAB: Point = { x: 925, y: 70 };
-/** The SUSHI tab label, clicked when its Sighting is missing (#209). */
-export const SUSHI_TAB: Point = { x: 787, y: 70 };
+import { type StationLog, switchTab } from "./station";
+import { SUSHI_PATH } from "./sushi-station-constants";
 
 /**
  * The white "LEVEL UP" text of a badge, cut from the #209 Frame
@@ -41,7 +36,7 @@ export const LEVEL_UP_BADGE: Target = {
 export const KNOWLEDGE_WAIT_MS = 10_000;
 /** Between two looks for the badges, and for the tab strip. */
 export const KNOWLEDGE_POLL_MS = 250;
-/** Looks for the SUSHI tab after its click before the Cycle stops. */
+/** Tries to get the SUSHI tab back before the Cycle stops. */
 export const SUSHI_TAB_LOOKS = 4;
 
 export type KnowledgeTabRun = {
@@ -61,18 +56,10 @@ export type KnowledgeTabResult = {
   readonly backOnSushi: boolean;
 };
 
-const onSushiTab = async (game: Game): Promise<Point | null | true> => {
-  const seen = await game.look(STATION_TABS);
-  if (seen.sushiTab.length === 0 && seen.upgradeTab.length > 0) {
-    return true;
-  }
-  return seen.sushiTab[0]?.point ?? null;
-};
-
 /**
  * Opens the Knowledge tab, waits until no "LEVEL UP" badge is seen (at most
- * `KNOWLEDGE_WAIT_MS`), then clicks the SUSHI tab and confirms it from the
- * tab strip.
+ * `KNOWLEDGE_WAIT_MS`), then switches back to the SUSHI tab (confirmed by
+ * its icon).
  */
 export const takeKnowledgeLevels = async (
   run: KnowledgeTabRun
@@ -84,16 +71,11 @@ export const takeKnowledgeLevels = async (
     return { taken: [], backOnSushi: true };
   }
   log("info", stepLine(step));
-  await game.click(BONUS_TAB, SUSHI_CLICK_OPTIONS);
-  const opened = await game.waitFor(
-    { sushiTab: STATION_TABS.sushiTab },
-    { timeoutMs: 2000 }
-  );
   let taken: readonly KnowledgeLevels[] = [];
-  if (opened.sushiTab.length === 0) {
+  if (!(await switchTab(game, "bonus"))) {
     log(
       "warn",
-      "Knowledge tab — the BONUS tab did not open (the SUSHI tab label stayed active); the levels wait for the next Cycle"
+      "Knowledge tab — the BONUS tab did not open (its icon did not turn active); the levels wait for the next Cycle"
     );
   } else {
     const looks = Math.ceil(KNOWLEDGE_WAIT_MS / KNOWLEDGE_POLL_MS) + 1;
@@ -120,12 +102,8 @@ export const takeKnowledgeLevels = async (
 
   for (let i = 0; i < SUSHI_TAB_LOOKS; i++) {
     token.throwIfCancelled();
-    const tab = await onSushiTab(game);
-    if (tab === true) {
+    if (await switchTab(game, "sushi")) {
       return { taken, backOnSushi: true };
-    }
-    if (i === 0 || tab !== null) {
-      await game.click(tab ?? SUSHI_TAB, SUSHI_CLICK_OPTIONS);
     }
     await pause(KNOWLEDGE_POLL_MS);
   }

@@ -19,20 +19,20 @@ import {
   createAutoMemory,
   runAutoCycle,
 } from "./auto";
-import { BONUS_TAB } from "./knowledge-tab";
 import { SUSHI_CLICK_OPTIONS } from "./sushi-station-constants";
 import {
   badgeLook,
   boardLook,
-  bonusOpenLook,
   firesLook,
   gloveLook,
   readyLooks,
   recording,
   type SaveSpec,
+  BONUS_TAB_POINT,
   SUSHI_TAB_POINT,
   saveRead,
-  stationLook,
+  tabLook,
+  tabWaitLook,
   verifyLook,
 } from "./testing/sushi-recording";
 
@@ -71,6 +71,12 @@ const click = (point: { x: number; y: number }): RecordedInput => ({
   options: SUSHI_CLICK_OPTIONS,
 });
 
+/** A tab label click: a plain click. */
+const tabClick = (point: { x: number; y: number }): RecordedInput => ({
+  op: "click",
+  point,
+});
+
 /** Tier Vision owned, max Cook tier 4: a full Board with no pair, no fuel. */
 const parked = ["7 6 5"];
 const playing = (spec: Partial<SaveSpec>): SaveSpec => ({
@@ -85,12 +91,12 @@ const playing = (spec: Partial<SaveSpec>): SaveSpec => ({
 const knowledgeTab = (polls: number): Recording["steps"] => [
   {
     looks: [
-      bonusOpenLook(true),
+      tabWaitLook("sushi", "bonus"),
       ...Array.from({ length: polls }, () => badgeLook(2)),
       badgeLook(0),
-      stationLook("other-tab"),
+      tabLook("bonus"),
     ],
-    input: click(SUSHI_TAB_POINT),
+    input: tabClick(SUSHI_TAB_POINT),
   },
 ];
 
@@ -100,18 +106,26 @@ describe("the Knowledge tab", () => {
       recording(
         [
           {
-            looks: [...readyLooks(), boardLook(parked), firesLook()],
-            input: click(BONUS_TAB),
+            looks: [
+              ...readyLooks(),
+              boardLook(parked),
+              firesLook(),
+              tabLook("sushi"),
+            ],
+            input: tabClick(BONUS_TAB_POINT),
           },
           ...knowledgeTab(1),
-          { looks: [stationLook("sushi-tab"), gloveLook("off")] },
+          { looks: [tabWaitLook("bonus", "sushi"), gloveLook("off")] },
         ],
         // Lv 0 costs 3 EXP, Lv 1 costs 5: Tier 6 takes two levels, Tier 7 one.
         [saveRead(dir, playing({ knowledge: { exp: { 6: 8, 7: 3 } } }))]
       )
     );
 
-    expect(replay.input).toEqual([click(BONUS_TAB), click(SUSHI_TAB_POINT)]);
+    expect(replay.input).toEqual([
+      tabClick(BONUS_TAB_POINT),
+      tabClick(SUSHI_TAB_POINT),
+    ]);
     expect(lines.map((l) => l.msg)).toContain(
       "sushi-auto: Open the Knowledge tab: 3 levels pending on Tiers 6, 7 — banked Knowledge EXP becomes levels only while the BONUS tab is open: Tier 6 +2, Tier 7 +1"
     );
@@ -135,11 +149,11 @@ describe("the Knowledge tab", () => {
             input: click(COOK_BUTTON),
           },
           {
-            looks: [verifyLook(b0, [1], COOK_WAIT_MS, b1)],
-            input: click(BONUS_TAB),
+            looks: [verifyLook(b0, [1], COOK_WAIT_MS, b1), tabLook("sushi")],
+            input: tabClick(BONUS_TAB_POINT),
           },
           ...knowledgeTab(0),
-          { looks: [stationLook("sushi-tab"), gloveLook("off")] },
+          { looks: [tabWaitLook("bonus", "sushi"), gloveLook("off")] },
         ],
         [
           saveRead(
@@ -157,8 +171,8 @@ describe("the Knowledge tab", () => {
 
     expect(replay.input).toEqual([
       click(COOK_BUTTON),
-      click(BONUS_TAB),
-      click(SUSHI_TAB_POINT),
+      tabClick(BONUS_TAB_POINT),
+      tabClick(SUSHI_TAB_POINT),
     ]);
     expect(cycle.summary.knowledgeLevels).toEqual([{ tier: 4, levels: 1 }]);
   });
@@ -192,11 +206,16 @@ describe("the Knowledge tab", () => {
       recording(
         [
           {
-            looks: [...readyLooks(), boardLook(parked), firesLook()],
-            input: click(BONUS_TAB),
+            looks: [
+              ...readyLooks(),
+              boardLook(parked),
+              firesLook(),
+              tabLook("sushi"),
+            ],
+            input: tabClick(BONUS_TAB_POINT),
           },
           ...knowledgeTab(0),
-          { looks: [stationLook("sushi-tab"), gloveLook("off")] },
+          { looks: [tabWaitLook("bonus", "sushi"), gloveLook("off")] },
         ],
         [saveRead(dir, save)]
       ),
@@ -228,25 +247,33 @@ describe("the Knowledge tab", () => {
       recording(
         [
           {
-            looks: [...readyLooks(), boardLook(parked), firesLook()],
-            input: click(BONUS_TAB),
+            looks: [
+              ...readyLooks(),
+              boardLook(parked),
+              firesLook(),
+              tabLook("sushi"),
+            ],
+            input: tabClick(BONUS_TAB_POINT),
           },
           {
             looks: [
-              bonusOpenLook(true),
+              tabWaitLook("sushi", "bonus"),
               badgeLook(1),
-              stationLook("other-tab"),
+              tabLook("bonus"),
             ],
-            input: click(SUSHI_TAB_POINT),
+            input: tabClick(SUSHI_TAB_POINT),
           },
-          { looks: [stationLook("sushi-tab"), gloveLook("off")] },
+          { looks: [tabWaitLook("bonus", "sushi"), gloveLook("off")] },
         ],
         [saveRead(dir, playing({ knowledge: { exp: { 7: 3 } } }))]
       ),
       createAutoMemory()
     );
 
-    expect(replay.input).toEqual([click(BONUS_TAB), click(SUSHI_TAB_POINT)]);
+    expect(replay.input).toEqual([
+      tabClick(BONUS_TAB_POINT),
+      tabClick(SUSHI_TAB_POINT),
+    ]);
     expect(lines.filter((l) => l.level === "warn").map((l) => l.msg)).toEqual([
       'sushi-auto: Knowledge tab — "LEVEL UP" badges still showed after 10 s; no level counted as taken',
     ]);

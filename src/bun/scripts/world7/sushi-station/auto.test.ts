@@ -48,6 +48,8 @@ import {
   saveRead,
   slotPoint,
   stationLook,
+  tabLook,
+  tabWaitLook,
   UPGRADE_TAB_POINT,
   verifyLook,
 } from "./testing/sushi-recording";
@@ -193,20 +195,21 @@ describe("a Cycle without Tier Vision", () => {
           {
             looks: [
               stationLook("sushi-tab"),
+              tabLook("sushi"),
               gloveLook("off"),
-              stationLook("sushi-tab"),
+              tabLook("sushi"),
             ],
             input: { op: "click", point: UPGRADE_TAB_POINT },
           },
           {
-            looks: [stationLook("upgrade-tab")],
+            looks: [tabWaitLook("sushi", "upgrade")],
             input: { op: "click", point: scrollPoint(17) },
           },
           {
-            looks: [bannerLook([1]), stationLook("upgrade-tab")],
+            looks: [bannerLook([1]), tabLook("upgrade")],
             input: { op: "click", point: SUSHI_TAB_POINT },
           },
-          { looks: [stationLook("sushi-tab"), gloveLook("off")] },
+          { looks: [tabWaitLook("upgrade", "sushi"), gloveLook("off")] },
         ],
         [saveRead(dir, noTierVision)]
       )
@@ -237,20 +240,21 @@ describe("a Cycle without Tier Vision", () => {
           {
             looks: [
               stationLook("sushi-tab"),
+              tabLook("sushi"),
               gloveLook("off"),
-              stationLook("sushi-tab"),
+              tabLook("sushi"),
             ],
             input: { op: "click", point: UPGRADE_TAB_POINT },
           },
           {
-            looks: [stationLook("upgrade-tab")],
+            looks: [tabWaitLook("sushi", "upgrade")],
             input: { op: "click", point: scrollPoint(17) },
           },
           {
-            looks: [bannerLook([1]), stationLook("upgrade-tab")],
+            looks: [bannerLook([1]), tabLook("upgrade")],
             input: { op: "click", point: SUSHI_TAB_POINT },
           },
-          { looks: [stationLook("sushi-tab"), gloveLook("off")] },
+          { looks: [tabWaitLook("upgrade", "sushi"), gloveLook("off")] },
         ],
         [saveRead(dir, noTierVision)]
       ),
