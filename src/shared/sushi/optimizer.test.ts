@@ -11,9 +11,11 @@ import {
 import {
   bottleneck,
   charcoalSum,
+  cookTierOnBar,
   FIRE,
   fireClicks,
   fireRule,
+  fuelCost,
   fuelGen,
   greenColumns,
   nextFire,
@@ -52,6 +54,15 @@ const rowsOf = (board: Board, columns: number): string[] =>
 
 const fires = (spec: string): number[] =>
   spec.split("").map((c) => ({ g: 1, o: 0, b: 2, p: 3, "-": -1 })[c]!);
+
+describe("cookTierOnBar", () => {
+  it("is Sushi[4][4] + 1: live (#244) the Save held 13, the fuel bar showed 14 at a cost of 25,646 and a Cook made a Tier 14", () => {
+    expect(cookTierOnBar(13)).toBe(14);
+    expect(fuelCost(cookTierOnBar(13))).toBeCloseTo(25_645.5, 0);
+    expect(cookTierOnBar(0)).toBe(1);
+    expect(cookTierOnBar(undefined)).toBe(1);
+  });
+});
 
 describe("pickCookTier", () => {
   it("picks the highest Tier at or below the max Cook tier whose cost fits under the fuel cap", () => {

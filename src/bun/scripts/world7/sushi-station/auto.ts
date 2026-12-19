@@ -50,6 +50,7 @@ import {
 } from "@/shared/sushi/next-steps";
 import {
   bottleneck,
+  cookTierOnBar,
   emptySlots,
   fuelCost,
   fuelGen,
@@ -292,7 +293,7 @@ const firstEmpty = (board: Board): number =>
 
 /** The Cook tier the fuel bar shows: the Save's, or the one Auto set since. */
 const barTier = (save: SushiSave, memory: AutoMemory): number => {
-  const saved = Math.max(1, save.stats[4] ?? 1);
+  const saved = cookTierOnBar(save.stats[4]);
   const set = memory.cookTier;
   if (set === null) {
     return saved;

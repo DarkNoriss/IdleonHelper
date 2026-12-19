@@ -126,6 +126,15 @@ export const stationModelFromSave = (
   };
 };
 
+/**
+ * The Cook tier the fuel bar shows (1-based) from the Save's `Sushi[4][4]`:
+ * one more. A Cook writes index `Sushi[4][4] - 1` and the "i" lift raises it
+ * one Tier (#222); live (#244) the Save held 13, the bar showed 14 at a cost
+ * of 25,646 and a Cook made a Tier 14.
+ */
+export const cookTierOnBar = (stat: number | undefined): number =>
+  Math.max(1, Math.round(Number(stat ?? 0) || 0) + 1);
+
 /** Fuel per Cook of 1-based Tier `tier` (`10*1.83^t - t^2`, 0-based `t`). */
 export const fuelCost = (tier: number): number => fuelCostPerTier(tier - 1);
 

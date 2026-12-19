@@ -19,6 +19,7 @@ import {
 } from "@/shared/sushi/board";
 import {
   bottleneck,
+  cookTierOnBar,
   describeBottleneck,
   emptySlots,
   FIRE,
@@ -362,7 +363,7 @@ export const parkLayout = async (
       "Fires left as they are — Barium Firelighter is not owned (Save), so no Fire can be green"
     );
   } else {
-    const cookTier = inputs?.cookTier ?? Math.max(1, save.stats[4] ?? 1);
+    const cookTier = inputs?.cookTier ?? cookTierOnBar(save.stats[4]);
     const state = {
       fuel: inputs?.fuel ?? save.stats[0] ?? 0,
       cost: fuelCost(cookTier),
@@ -532,7 +533,7 @@ export const runSushiMode = async (run: ModeRun): Promise<void> => {
     fires = parked.fires;
   }
 
-  const cookTier = Math.max(1, save?.stats[4] ?? 1);
+  const cookTier = cookTierOnBar(save?.stats[4]);
   const objective =
     mode === "wind"
       ? progressObjective({ slotWorth: sushiProgress(cookTier) })

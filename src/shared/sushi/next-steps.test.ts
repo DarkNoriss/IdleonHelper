@@ -58,7 +58,7 @@ const step = (steps: readonly NextStep[], kind: NextStep["kind"]) =>
 const kinds = (steps: readonly NextStep[]) => steps.map((s) => s.kind);
 
 // The Sample Save (see docs/game-data/sushi-station.md): max Cook tier 36,
-// fuel 9.37e10 over a cap of 4.11e10, the fuel bar on Tier 3, 61 empty
+// fuel 9.37e10 over a cap of 4.11e10, the fuel bar on Tier 4 (Sushi[4][4] = 3), 61 empty
 // Slots, every Fire green, Combo Meter not owned, bucks 4.9e35.
 
 describe("nextSteps on the Sample Save", () => {
@@ -100,7 +100,7 @@ describe("nextSteps on the Sample Save", () => {
     expect(buy.sources).toEqual(["save"]);
   });
 
-  it("turns the fuel bar from Tier 3 to the picked Tier 36, then Cooks 6 (9.37e10 fuel at 1.53e10 a Cook)", () => {
+  it("turns the fuel bar from Tier 4 to the picked Tier 36, then Cooks 6 (9.37e10 fuel at 1.53e10 a Cook)", () => {
     const { steps } = run();
     expect(step(steps, "cook-tier")!.decision).toBe(
       "set the Cook tier to Tier 36"
@@ -110,11 +110,11 @@ describe("nextSteps on the Sample Save", () => {
     );
   });
 
-  it("with 'Let the script pick the Cook tier' off, Cooks the player's Tier 3 and greys the pick as 'you do this'", () => {
+  it("with 'Let the script pick the Cook tier' off, Cooks the player's Tier 4 and greys the pick as 'you do this'", () => {
     const { steps } = run({ letScriptPickCookTier: false });
     expect(step(steps, "cook-tier")!.youDoThis).toBe(true);
     expect(step(steps, "cook")!.decision).toBe(
-      "Cook Tier 3 into 61 empty Slots"
+      "Cook Tier 4 into 61 empty Slots"
     );
   });
 

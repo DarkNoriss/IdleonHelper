@@ -36,6 +36,7 @@ import {
 import { type CycleHistory, knowledgeRateFromSave } from "./knowledge-rate";
 import {
   bottleneck,
+  cookTierOnBar,
   describeBottleneck,
   emptySlots,
   FIRE,
@@ -185,7 +186,7 @@ export const saveBoard = (station: SushiStationData): Board => {
 
 /** The Cook tier on the fuel bar (`Sushi[4][4]`, 1-based). */
 export const savedCookTier = (station: SushiStationData): number =>
-  Math.max(1, Number(docOf(station)[4]?.[4] ?? 1) || 1);
+  cookTierOnBar(Number(docOf(station)[4]?.[4] ?? 0));
 
 // ---------------------------------------------------------------------------
 // Words

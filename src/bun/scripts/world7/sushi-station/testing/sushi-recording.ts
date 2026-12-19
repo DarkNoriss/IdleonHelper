@@ -370,6 +370,7 @@ export type SaveSpec = {
   upgrades?: Record<number, number>;
   /** Tiers made from Tier 1 (`Sushi[5]`). */
   highestTierEver?: number;
+  /** The Cook tier the fuel bar shows; the Save holds one less (`Sushi[4][4]`). */
   cookTier?: number;
   /** `Sushi[4][0]`. */
   fuel?: number;
@@ -410,7 +411,8 @@ export const saveRead = (dir: string, spec: SaveSpec): RecordedSave => {
       0,
       0,
       spec.bucks ?? 0,
-      spec.cookTier ?? 1,
+      // The Save holds one less than the bar shows (cookTierOnBar).
+      (spec.cookTier ?? 1) - 1,
       ...(spec.shakers ?? [0, 0, 0]),
       spec.bestCombo ?? 0,
     ],
