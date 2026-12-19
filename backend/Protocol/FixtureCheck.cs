@@ -16,6 +16,7 @@ internal static class FixtureCheck
     ["reply-classify"] = typeof(ClassifyResult),
     ["reply-click-when-seen"] = typeof(ClickWhenSeenResult),
     ["reply-snapshot"] = typeof(SnapshotResult),
+    ["reply-template"] = typeof(TemplateResult),
     ["reply-done"] = null,
   };
 
@@ -59,6 +60,12 @@ internal static class FixtureCheck
       // Optional fields are ignored when misspelt, so check the opt-in one is read.
       if (name.EndsWith("-save-frame") && parsed is RequestMessage { Args: LookArgs { SaveFrameTo: null } })
         throw new Exception("saveFrameTo was not read");
+      if (name.EndsWith("-frame") && !name.EndsWith("-save-frame") &&
+          parsed is RequestMessage { Args: LookArgs { Frame: null } })
+        throw new Exception("frame was not read");
+      if (name == "request-template" &&
+          parsed is not RequestMessage { Args: TemplateArgs { Frame: not null, Matcher: not null, SaveTo: not null } })
+        throw new Exception("template arguments were not read");
       return;
     }
 

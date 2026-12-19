@@ -7,7 +7,12 @@ import type {
 } from "../../types/scripts";
 import type { GameRun, GameRunOptions, RunBinding } from "../game/game-run";
 import type { ProbeRun } from "../game/index";
-import { callProbe, isInputProbe, type ProbeOp } from "../game/probe";
+import {
+  callProbe,
+  isInputProbe,
+  type ProbeOp,
+  type ProbeOptions,
+} from "../game/probe";
 import { isCancellation } from "../game/protocol";
 import { nextRunAtOf, type ScriptDescriptor } from "../scripts/define-script";
 import { logger } from "../utils/logger";
@@ -17,8 +22,8 @@ import { type RunContextStore, runContext } from "../utils/run-context";
 export type QueueEngineDeps = {
   /** Opens the Game of one Run (Queue or ad hoc). */
   openRun: (run?: Partial<RunBinding>, options?: GameRunOptions) => GameRun;
-  /** Opens the Game of one Probe's ad-hoc Run (ADR 0006). */
-  openProbeRun: () => ProbeRun;
+  /** Opens the Game of one Probe's ad-hoc Run (ADR 0006), maybe on a saved Frame. */
+  openProbeRun: (options: ProbeOptions) => ProbeRun;
   /** Publishes the Queue to the view. */
   emit: (snapshot: QueueSnapshot) => void;
   /** Writes a Run's start and end into its Queue item's transcript. */
@@ -404,17 +409,19 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
      * Runs one Probe (ADR 0006) as its own ad-hoc Run, seen by status, cancel
      * and panic, with its log lines in its transcript. An input Probe is
      * refused, with that Run's id, while a Run that is not a Probe is in
-     * progress; read-only Probes always run.
+     * progress; read-only Probes always run. `options.frame` makes the read
+     * Probes work on that saved Frame file.
      */
     runProbe: async (
       op: ProbeOp,
-      args: unknown[]
+      args: unknown[],
+      options: ProbeOptions = {}
     ): Promise<{ runId: string; result: unknown } | { refusedBy: string }> => {
       const busy = isInputProbe(op) ? nonProbeRunId() : null;
       if (busy !== null) {
         return { refusedBy: busy };
       }
-      const run = deps.openProbeRun();
+      const run = deps.openProbeRun(options);
       const item = {
         itemId: run.runId,
         scriptId: `probe:${op}`,

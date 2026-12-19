@@ -27,11 +27,12 @@ internal static class GameOps
   /// <summary>Runs one op; an input op's caller already holds its place in the input lane.</summary>
   public static Task<object?> Run(string op, object args, CancellationToken ct) => (op, args) switch
   {
-    ("look", LookArgs a) => Box(Look(a.Targets, a.Debug, a.SaveFrameTo, ct)),
+    ("look", LookArgs a) => Box(Look(a.Targets, a.Debug, a.SaveFrameTo, a.Frame, ct)),
     ("waitFor", WaitForArgs a) => Box(WaitFor(a.Targets, a.TimeoutMs, a.IntervalMs, a.Debug, a.SaveFrameTo, ct)),
     ("classify", ClassifyArgs a) => Box(Classify(a, ct)),
     ("clickWhenSeen", ClickWhenSeenArgs a) => Box(ClickWhenSeen(a, ct)),
     ("snapshot", SnapshotArgs a) => Box(Snapshot(a, ct)),
+    ("template", TemplateArgs a) => Box(Template(a, ct)),
     ("click", ClickArgs a) => Input(c => MouseSimulator.Click(ToPoint(a.Point), c, a.Times, a.Interval, a.HoldTime), ct),
     ("clickAll", ClickAllArgs a) => Input(async c =>
     {
@@ -68,11 +69,28 @@ internal static class GameOps
     }
   }
 
+  /// <summary>
+  /// The Frame a read works on: the saved Frame file when one is named (dev
+  /// tooling, ADR 0006), else a fresh capture of the Game window.
+  /// </summary>
+  private static async Task<Mat> SourceFrame(string? frameFile, CancellationToken ct)
+  {
+    if (frameFile == null) return await CaptureFrame(ct);
+    if (!Path.IsPathFullyQualified(frameFile))
+      throw new ProtocolException(ErrorCodes.BadRequest, $"frame must be an absolute path: {frameFile}");
+    if (!File.Exists(frameFile))
+      throw new FileNotFoundException($"Frame file not found: {frameFile}", frameFile);
+    var frame = Cv2.ImRead(frameFile, ImreadModes.Color);
+    if (!frame.Empty()) return frame;
+    frame.Dispose();
+    throw new ProtocolException(ErrorCodes.BadRequest, $"frame is not a readable image: {frameFile}");
+  }
+
   private static async Task<LookResult> Look(
-    Dictionary<string, TargetDto> targets, bool debug, string? saveFrameTo, CancellationToken ct)
+    Dictionary<string, TargetDto> targets, bool debug, string? saveFrameTo, string? frameFile, CancellationToken ct)
   {
     using var templates = Templates.Load(targets);
-    using var frame = await CaptureFrame(ct);
+    using var frame = await SourceFrame(frameFile, ct);
     SaveFrame(frame, saveFrameTo);
     return Match(frame, targets, templates, debug, ct);
   }
@@ -124,7 +142,7 @@ internal static class GameOps
   private static async Task<ClassifyResult> Classify(ClassifyArgs a, CancellationToken ct)
   {
     var (lower, upper) = HsvBounds(a.Matcher);
-    using var frame = await CaptureFrame(ct);
+    using var frame = await SourceFrame(a.Frame, ct);
     SaveFrame(frame, a.SaveFrameTo);
     var results = ImageProcessing.ReadRegions(
       frame,
@@ -142,14 +160,72 @@ internal static class GameOps
 
   private static async Task<SnapshotResult> Snapshot(SnapshotArgs a, CancellationToken ct)
   {
-    using var frame = await CaptureFrame(ct);
+    using var frame = await SourceFrame(a.Frame, ct);
     using var image = Filter(frame, a.Matcher);
+    return new SnapshotResult(WriteSnapshot(image, a.Matcher?.Kind ?? "color"));
+  }
+
+  /// <summary>Writes an image into the snapshots folder; returns its path.</summary>
+  private static string WriteSnapshot(Mat image, string kind)
+  {
     var dir = Path.Combine(AppContext.BaseDirectory, "frames");
     Directory.CreateDirectory(dir);
-    var kind = a.Matcher?.Kind ?? "color";
     var path = Path.Combine(dir, $"{kind}-{DateTime.UtcNow:yyyyMMdd-HHmmssfff}.png");
     Cv2.ImWrite(path, image);
-    return new SnapshotResult(path);
+    return path;
+  }
+
+  /// <summary>The self-check look keeps Sightings at or above this score.</summary>
+  private const double TemplateCheckThreshold = 0.9;
+
+  /// <summary>The self-check look answers at most this many Sightings.</summary>
+  private const int TemplateCheckSightings = 10;
+
+  /// <summary>
+  /// Cuts a template out of a Frame (dev tooling, ADR 0006): the region,
+  /// filtered through the matcher when given, is written as a PNG; then the new
+  /// template is looked for on the same Frame, which should score about 1.
+  /// </summary>
+  private static async Task<TemplateResult> Template(TemplateArgs a, CancellationToken ct)
+  {
+    if (!Path.IsPathFullyQualified(a.SaveTo))
+      throw new ProtocolException(ErrorCodes.BadRequest, $"saveTo must be an absolute path: {a.SaveTo}");
+    if (!a.SaveTo.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+      throw new ProtocolException(ErrorCodes.BadRequest, $"saveTo must be a .png file: {a.SaveTo}");
+    if (File.Exists(a.SaveTo) && !a.Overwrite)
+      throw new ProtocolException(ErrorCodes.BadRequest, $"{a.SaveTo} already exists; pass overwrite to replace it");
+    var matcher = a.Matcher ?? new MatcherDto("gray");
+    if (matcher.Kind is not ("gray" or "hsv"))
+      throw new ProtocolException(ErrorCodes.BadRequest, $"Unknown matcher: {matcher.Kind}");
+
+    using var frame = await SourceFrame(a.Frame, ct);
+    var r = a.Region;
+    if (r.Width <= 0 || r.Height <= 0 || r.X < 0 || r.Y < 0 || r.X + r.Width > frame.Width ||
+        r.Y + r.Height > frame.Height)
+      throw new ProtocolException(ErrorCodes.BadRequest,
+        $"region {r.X},{r.Y} {r.Width}x{r.Height} is not inside the {frame.Width}x{frame.Height} Frame");
+    var source = a.Frame ?? WriteSnapshot(frame, "color");
+
+    using (var view = Filter(frame, a.Matcher))
+    using (var crop = new Mat(view, new Rect(r.X, r.Y, r.Width, r.Height)))
+    {
+      var dir = Path.GetDirectoryName(a.SaveTo);
+      if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+      if (!Cv2.ImWrite(a.SaveTo, crop))
+        throw new ProtocolException(ErrorCodes.Internal, $"could not write {a.SaveTo}");
+    }
+
+    var targets = new Dictionary<string, TargetDto>
+    {
+      ["template"] = new(a.SaveTo, matcher, null, TemplateCheckThreshold),
+    };
+    using var templates = Templates.Load(targets);
+    var look = Match(frame, targets, templates, false, ct);
+    var sightings = look.Sightings["template"]
+      .OrderByDescending(s => s.Score)
+      .Take(TemplateCheckSightings)
+      .ToList();
+    return new TemplateResult(a.SaveTo, source, new TemplateCheck(sightings, look.Best["template"]));
   }
 
   /// <summary>Record mode: writes the Frame a look answered on, in colour, when asked.</summary>

@@ -22,10 +22,11 @@ import {
 } from "./game";
 import { gameDefaults } from "./game-defaults";
 import type { GameAdapter, RunBinding } from "./game-run";
-import type { Probe, ProbeLook } from "./probe";
+import type { Probe, ProbeLook, ProbeOptions } from "./probe";
 import {
   decodeIncoming,
   encodeCancel,
+  type FrameFile,
   encodeRequest,
   GameError,
   type LogEvent,
@@ -63,7 +64,7 @@ export type LiveConnection = {
    * The Probe calls for a Run (ADR 0006): its Game's calls, with a look that
    * answers what the wire answers (best scores, debug Frame paths).
    */
-  probe: (run: RunBinding) => Probe;
+  probe: (run: RunBinding, options?: ProbeOptions) => Probe;
   /** Feeds one line the backend wrote to stdout. */
   receive: (line: string) => void;
   /** The backend went away: fails every pending request. */
@@ -216,11 +217,18 @@ export const createLiveConnection = (
     }
   };
 
-  /** A Run's Game, and its look as a Probe answers it. */
-  const bind = ({
-    runId,
-    token,
-  }: RunBinding): { game: Game; probeLook: Probe["look"] } => {
+  /**
+   * A Run's Game, and its look as a Probe answers it. With a Frame file (only
+   * Probes pass one), looks, classifies and snapshots read it instead of
+   * capturing the Game window.
+   */
+  const bind = (
+    { runId, token }: RunBinding,
+    frameFile?: string
+  ): { game: Game; probeLook: Probe["look"] } => {
+    const frame: FrameFile =
+      frameFile === undefined ? {} : { frame: frameFile };
+
     const send = <K extends Op>(
       op: K,
       args: Ops[K]["args"],
@@ -266,6 +274,7 @@ export const createLiveConnection = (
         targets: wireTargets(target),
         debug: options?.debug ?? false,
         ...saveFrame(options),
+        ...frame,
       });
 
     const look = async (
@@ -320,6 +329,7 @@ export const createLiveConnection = (
           threshold: req.threshold ?? gameDefaults.threshold,
           debug: options?.debug ?? false,
           ...saveFrame(options),
+          ...frame,
         });
         return results.map((r): Classification => ({
           image: r.image,
@@ -411,15 +421,17 @@ export const createLiveConnection = (
       },
 
       snapshot: async (options) =>
-        send("snapshot", { matcher: options?.matcher ?? null }),
+        send("snapshot", { matcher: options?.matcher ?? null, ...frame }),
     };
     return { game, probeLook };
   };
 
   const create: GameAdapter["create"] = (run) => bind(run).game;
 
-  const probe = (run: RunBinding): Probe => {
-    const { game, probeLook } = bind(run);
+  const probe = (run: RunBinding, options?: ProbeOptions): Probe => {
+    const { game, probeLook } = bind(run, options?.frame);
+    const frame: FrameFile =
+      options?.frame === undefined ? {} : { frame: options.frame };
     return {
       snapshot: game.snapshot,
       classify: game.classify,
@@ -428,6 +440,20 @@ export const createLiveConnection = (
       key: game.key,
       scroll: game.scroll,
       look: probeLook,
+      template: (cut) =>
+        request(
+          run.runId,
+          run.token,
+          "template",
+          {
+            region: cut.region,
+            saveTo: cut.saveTo,
+            ...(cut.matcher === undefined ? {} : { matcher: cut.matcher }),
+            overwrite: cut.overwrite ?? false,
+            ...frame,
+          },
+          0
+        ),
     };
   };
 

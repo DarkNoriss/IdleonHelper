@@ -35,13 +35,15 @@ public record ClickDto(int Times, int Interval, int HoldTime);
 
 // Request arguments, by op. They sit beside id, runId, op and deadlineMs.
 // SaveFrameTo (record mode, opt-in) is the absolute path to write the Frame a
-// look answered on as a PNG; absent, no Frame is written.
+// look answered on as a PNG; absent, no Frame is written. Frame (dev tooling
+// only, ADR 0006) is the absolute path of a saved Frame PNG to read instead of
+// capturing the Game window; absent, the window is captured.
 
-public record LookArgs(Dictionary<string, TargetDto> Targets, bool Debug, string? SaveFrameTo = null);
+public record LookArgs(Dictionary<string, TargetDto> Targets, bool Debug, string? SaveFrameTo = null, string? Frame = null);
 
 public record WaitForArgs(Dictionary<string, TargetDto> Targets, int TimeoutMs, int IntervalMs, bool Debug, string? SaveFrameTo = null);
 
-public record ClassifyArgs(List<RectDto> Regions, List<string> Templates, MatcherDto Matcher, double Threshold, bool Debug, string? SaveFrameTo = null);
+public record ClassifyArgs(List<RectDto> Regions, List<string> Templates, MatcherDto Matcher, double Threshold, bool Debug, string? SaveFrameTo = null, string? Frame = null);
 
 public record ClickArgs(PointDto Point, int Times, int Interval, int HoldTime);
 
@@ -57,7 +59,19 @@ public record ScrollArgs(PointDto Point, int Delta, int Times, int Interval);
 
 public record KeyArgs(int Key, int HoldTime);
 
-public record SnapshotArgs(MatcherDto? Matcher);
+public record SnapshotArgs(MatcherDto? Matcher, string? Frame = null);
+
+/// <summary>
+/// Cuts Region out of a Frame (the Frame file, or a fresh Frame), filtered
+/// through Matcher when given, and writes it as a PNG to the absolute SaveTo.
+/// An existing file is refused unless Overwrite.
+/// </summary>
+public record TemplateArgs(
+  RectDto Region,
+  string SaveTo,
+  MatcherDto? Matcher = null,
+  string? Frame = null,
+  bool Overwrite = false);
 
 /// <summary>The envelope every request shares.</summary>
 public record RequestHeader(string Id, string RunId, string Op, int DeadlineMs);
@@ -80,6 +94,16 @@ public record ClassifyResult(List<ClassificationDto> Results);
 public record ClickWhenSeenResult(SightingDto? Sighting, string? DebugPath);
 
 public record SnapshotResult(string Path);
+
+/// <summary>
+/// Path is the template written; Frame the source Frame it was cut from (the
+/// Frame file, or the fresh Frame saved beside snapshots); Check a look for
+/// the new template on that Frame, whose best score is about 1.
+/// </summary>
+public record TemplateResult(string Path, string Frame, TemplateCheck Check);
+
+/// <summary>The self-check look: its best Sightings (at most ten, best first) and best score.</summary>
+public record TemplateCheck(List<SightingDto> Sightings, double Best);
 
 public static class ErrorCodes
 {
@@ -119,6 +143,7 @@ internal static class Parser
     ["scroll"] = typeof(ScrollArgs),
     ["key"] = typeof(KeyArgs),
     ["snapshot"] = typeof(SnapshotArgs),
+    ["template"] = typeof(TemplateArgs),
   };
 
   /// <summary>

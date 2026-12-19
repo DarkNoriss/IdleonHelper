@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { createCancellationToken } from "../utils/cancellation-token";
 import type { Game } from "./game";
 import { createLiveConnection } from "./live-game";
+import type { Probe } from "./probe";
 import { decodeIncoming } from "./protocol";
 
 const FIXTURES = join(import.meta.dir, "../../../protocol-fixtures");
@@ -41,6 +42,73 @@ const requestOf = async (
 };
 
 const hsv = (h: number, s: number, v: number) => ({ h, s, v });
+
+/** Runs one Probe call on a saved Frame and returns the request it wrote. */
+const probeRequestOf = async (
+  frame: string,
+  call: (probe: Probe) => Promise<unknown>
+): Promise<Record<string, unknown>> => {
+  const sent: Record<string, unknown>[] = [];
+  const connection = createLiveConnection({
+    send: (line) => sent.push(JSON.parse(line) as Record<string, unknown>),
+    resolveImage: (image) => `C:/assets/${image}.png`,
+    log: () => {},
+  });
+  const probe = connection.probe(
+    { runId: "run-1", token: createCancellationToken() },
+    { frame }
+  );
+  void call(probe).catch(() => {});
+  await new Promise((r) => setTimeout(r, 0));
+  connection.close("test over");
+  return { ...sent[0], id: "req-1" };
+};
+
+const RECORDED_FRAME = "C:/recordings/run-1/frames/000.png";
+
+describe("protocol fixtures: requests a Probe on a saved Frame writes", () => {
+  test("request-look-frame", async () => {
+    expect(
+      await probeRequestOf(RECORDED_FRAME, (p) =>
+        p.look({ image: "ui/codex", threshold: 0.9 })
+      )
+    ).toEqual(await fixture("request-look-frame"));
+  });
+
+  test("request-template", async () => {
+    expect(
+      await probeRequestOf(RECORDED_FRAME, (p) =>
+        p.template({
+          region: { x: 100, y: 50, width: 24, height: 20 },
+          saveTo: "C:/assets/sushi/new.png",
+          matcher: {
+            kind: "hsv",
+            lower: hsv(0, 0, 200),
+            upper: hsv(180, 40, 255),
+          },
+        })
+      )
+    ).toEqual(await fixture("request-template"));
+  });
+
+  test("a Probe without a Frame file captures the window: no frame field", async () => {
+    const sent: Record<string, unknown>[] = [];
+    const connection = createLiveConnection({
+      send: (line) => sent.push(JSON.parse(line) as Record<string, unknown>),
+      resolveImage: (image) => image,
+      log: () => {},
+    });
+    const probe = connection.probe({
+      runId: "run-1",
+      token: createCancellationToken(),
+    });
+    void probe.snapshot().catch(() => {});
+    void probe.look({ image: "a" }).catch(() => {});
+    await new Promise((r) => setTimeout(r, 0));
+    connection.close("test over");
+    expect(sent.map((r) => "frame" in r)).toEqual([false, false]);
+  });
+});
 
 describe("protocol fixtures: requests the live adapter writes", () => {
   const cases: [string, (game: Game) => Promise<unknown>][] = [
@@ -153,6 +221,7 @@ describe("protocol fixtures: messages the backend writes", () => {
     "reply-classify",
     "reply-click-when-seen",
     "reply-snapshot",
+    "reply-template",
     "reply-done",
     "reply-error",
     "event-log",
