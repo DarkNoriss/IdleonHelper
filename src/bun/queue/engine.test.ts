@@ -143,6 +143,34 @@ describe("queue engine", () => {
     expect(q.engine.get().queue.map((i) => i.itemId)).toEqual([itemId]);
   });
 
+  test("new args for a waiting item: the same item's next Run takes them, at its own time", async () => {
+    const seen: unknown[] = [];
+    const q = fakeQueue(() => [
+      script("cycle", async ({ args }) => {
+        seen.push(args[0]);
+        return seen.length < 2 ? { nextRunAt: Date.now() + 30 } : undefined;
+      }),
+    ]);
+
+    const itemId = q.enqueue("cycle", ["old"]);
+    await sleep(10);
+    const at = q.engine.get().queue[0]!.nextRunAt;
+    expect(q.engine.updateArgs(itemId, ["new"])).toBe(true);
+    expect(q.engine.get().queue[0]).toMatchObject({
+      itemId,
+      args: ["new"],
+      nextRunAt: at,
+    });
+    await sleep(60);
+
+    expect(seen).toEqual(["old", "new"]);
+  });
+
+  test("new args for an item not in the Queue: refused", () => {
+    const q = fakeQueue(() => []);
+    expect(q.engine.updateArgs("gone", [1])).toBe(false);
+  });
+
   test("removing the item while it waits stops it from coming back", async () => {
     const q = fakeQueue((runs) => [comesBack(runs, 30)]);
 

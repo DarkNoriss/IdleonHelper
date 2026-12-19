@@ -517,6 +517,23 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       scheduleTick();
     },
 
+    /**
+     * Gives a Queue item new args (a setting changed on a page, ADR 0012):
+     * the same item, id and transcript, waits for its own time and its next
+     * Run takes them; a Run in progress keeps the args it started with.
+     * False when the item is not in the Queue.
+     */
+    updateArgs: (itemId: string, args: unknown[]): boolean => {
+      const item = queue.find((i) => i.itemId === itemId);
+      if (item === undefined) {
+        return false;
+      }
+      item.args = args;
+      logger.log(`queue: new args for ${item.scriptName} (${itemId})`);
+      emit();
+      return true;
+    },
+
     pause: (): void => {
       if (engineState === "paused") {
         return;

@@ -28,6 +28,10 @@ export const createAppRpc = () =>
           logger.log(`RPC: queueRemove ${itemId}`);
           queueEngine.remove(itemId);
         },
+        queueUpdateArgs: ({ itemId, args }) => {
+          logger.log(`RPC: queueUpdateArgs ${itemId}`);
+          return queueEngine.updateArgs(itemId, args);
+        },
         queueClear: () => {
           logger.log("RPC: queueClear");
           queueEngine.clear();
