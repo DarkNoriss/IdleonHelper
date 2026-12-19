@@ -111,18 +111,28 @@ describe("the Auto session view", () => {
     expect(text(html)).not.toContain(" live");
   });
 
-  it("shows a Record hold on the strip with the Save's Slots", () => {
+  it("shows a Record hold on the strip with the Cycle's held Slots", () => {
     const page = text(
       render(
         view(
-          [cycle({ recordHold: { plannedCombo: 2610, record: 692 } })],
+          [
+            cycle({
+              recordHold: {
+                holding: true,
+                filled: 54,
+                owned: 70,
+                plannedCombo: 2610,
+                record: 692,
+              },
+            }),
+          ],
           { running: false },
           at(10, 5)
         )
       )
     );
-    expect(page).toMatch(
-      /holding for a Combo record: \d+ of \d+ Slots, planned 2,610 vs best 692/
+    expect(page).toContain(
+      "holding for a Combo record: 54 of 70 Slots, planned 2,610 vs best 692"
     );
   });
 

@@ -7,8 +7,6 @@ import {
   sessionsWithSummary,
 } from "./session-view";
 
-const slots = { used: 54, owned: 70 };
-
 describe("the status strip of a live Auto session", () => {
   it("shows the Cycle number, then the next Cycle's time and reason", () => {
     const status = sessionStatus({
@@ -18,7 +16,6 @@ describe("the status strip of a live Auto session", () => {
       ],
       running: false,
       now: at(10, 40),
-      slots,
     });
     expect(status).toEqual({
       tone: "info",
@@ -32,21 +29,51 @@ describe("the status strip of a live Auto session", () => {
       summaries: [cycle()],
       running: true,
       now: at(10, 31),
-      slots,
     });
     expect(status.cycle).toBe("Cycle 2 running");
   });
 
   it("shows a Record hold with the Board's fill and the planned score", () => {
     const status = sessionStatus({
-      summaries: [cycle({ recordHold: { plannedCombo: 2610, record: 692 } })],
+      summaries: [
+        cycle({
+          recordHold: {
+            holding: true,
+            filled: 54,
+            owned: 70,
+            plannedCombo: 2610,
+            record: 692,
+          },
+        }),
+      ],
       running: false,
       now: at(10, 5),
-      slots,
     });
     expect(status.tone).toBe("hold");
     expect(status.text).toBe(
       "holding for a Combo record: 54 of 70 Slots, planned 2,610 vs best 692 — next Cycle at 10:30 (in 25 min)"
+    );
+  });
+
+  it("shows the next Cycle once a Record hold is off (the record Burst went)", () => {
+    const status = sessionStatus({
+      summaries: [
+        cycle({
+          recordHold: {
+            holding: false,
+            filled: 70,
+            owned: 70,
+            plannedCombo: 2610,
+            record: 692,
+          },
+        }),
+      ],
+      running: false,
+      now: at(10, 5),
+    });
+    expect(status.tone).toBe("info");
+    expect(status.text).toBe(
+      "next Cycle at 10:30 (in 25 min) — fuel for the next Cook"
     );
   });
 
@@ -61,7 +88,6 @@ describe("the status strip of a live Auto session", () => {
       ],
       running: false,
       now: at(10, 2),
-      slots,
     });
     expect(status).toEqual({
       tone: "warn",
@@ -81,7 +107,6 @@ describe("the status strip of a live Auto session", () => {
       ],
       running: false,
       now: at(10, 2),
-      slots,
     });
     expect(status.tone).toBe("error");
     expect(status.text).toBe(

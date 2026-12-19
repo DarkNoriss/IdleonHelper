@@ -44,13 +44,7 @@ const STRIP_TONE: Record<SessionStatus["tone"], string> = {
 };
 
 /** The status strip at the top of the page while a session is live. */
-export const SessionStrip = ({
-  view,
-  slots,
-}: {
-  view: AutoSessionView;
-  slots: { used: number; owned: number };
-}) => {
+export const SessionStrip = ({ view }: { view: AutoSessionView }) => {
   if (view.live === null) {
     return null;
   }
@@ -58,7 +52,6 @@ export const SessionStrip = ({
     summaries: view.live.summaries,
     running: view.live.running,
     now: view.now,
-    slots,
   });
   return (
     <div

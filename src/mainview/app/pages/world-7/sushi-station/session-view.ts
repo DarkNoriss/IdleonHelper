@@ -43,14 +43,11 @@ export const sessionStatus = ({
   summaries,
   running,
   now,
-  slots,
 }: {
   summaries: readonly CycleSummary[];
   /** Whether Auto's Queue item is running a Cycle right now. */
   running: boolean;
   now: number;
-  /** The Save's Slots, used and owned: a Record hold's fill. */
-  slots: { used: number; owned: number };
 }): SessionStatus => {
   const last = summaries.at(-1);
   if (last === undefined || running) {
@@ -76,11 +73,11 @@ export const sessionStatus = ({
       text: `retry at ${when} — ${last.nextCycleWhy}`,
     };
   }
-  if (last.recordHold !== null) {
+  if (last.recordHold?.holding === true) {
     return {
       tone: "hold",
       cycle,
-      text: `holding for a Combo record: ${slots.used} of ${slots.owned} Slots, planned ${count(last.recordHold.plannedCombo)} vs best ${count(last.recordHold.record)} — next Cycle at ${when}`,
+      text: `holding for a Combo record: ${last.recordHold.filled} of ${last.recordHold.owned} Slots, planned ${count(last.recordHold.plannedCombo)} vs best ${count(last.recordHold.record)} — next Cycle at ${when}`,
     };
   }
   return {
