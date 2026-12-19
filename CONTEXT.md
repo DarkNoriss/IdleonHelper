@@ -138,8 +138,16 @@ The highest **Tier** a **Merge** may be of for Heat of the East Wind to start a 
 _Avoid_: Buff cap, HOTEW cap
 
 **Combo**:
-A run of **Merges** with no **Cook** and no long pause between them; its score is the sum of the **Tiers** created. The best **Combo** ever gives a permanent bucks bonus.
+A run of **Merges** with no **Cook** and no long pause between them; its score is the sum of the **Tiers** created. The best **Combo** ever (the record) multiplies all bucks for good.
 _Avoid_: Streak
+
+**Record hold**:
+**Auto** holding its **Burst** while it Cooks the **Board** full, because a **Burst** on the full **Board** is planned to beat the best **Combo**.
+_Avoid_: Combo build, saving up
+
+**Creation**:
+Any event that puts a sushi of a new **Tier** on a **Slot**: a **Cook**, the target of a **Merge**, a **Wind chain** lift or a Salt lift. Each one gives **Knowledge** EXP to the **Tier** it creates.
+_Avoid_: Spawn, tier-up event
 
 **Burst**:
 A planned, uninterrupted series of **Merges** made to build a **Combo**.
@@ -167,12 +175,28 @@ Where the sushi sit between **Bursts**, chosen so **Plates** and **Fires** earn 
 What the next **Cook** waits on: fuel (an empty **Slot**, but less fuel than the **Cook tier** costs) or **Slots** (enough fuel, but no empty **Slot**). Bucks are not a **Bottleneck** of the **Board**; they only hold back the next upgrade.
 _Avoid_: Limit, constraint
 
+**Knowledge**:
+The per-**Tier** levels that give the station permanent bonuses (bucks, fuel, cheaper upgrades, Plate and Fire effects and more), one category per **Tier**. Each **Creation** earns EXP for its **Tier**, doubled in a Lithium column. Banked EXP becomes levels only while the **Knowledge tab** is open.
+_Avoid_: Sushi levels, research
+
+**Knowledge tab**:
+The station's BONUS tab, which lists every **Tier**'s **Knowledge** level. While it is open the game turns banked EXP into levels.
+_Avoid_: Bonus page
+
+**Knowledge worth**:
+What one **Knowledge** EXP on a **Tier** adds now: the gain of that **Tier**'s next level in bucks and **Progress** per hour, divided by the EXP the level needs. It is highest on the **Tiers** with the lowest levels for their bonus.
+_Avoid_: Knowledge value, XP value
+
+**Bonus horizon**:
+How many hours of **Progress** a permanent bonus (**Knowledge**, the best **Combo**) is counted for when **Auto** weighs it against **Progress**. Default 24 hours.
+_Avoid_: Payback time
+
 **Progress**:
 How many Tier-1 sushi the **Board** is worth (each sushi counts `2^t` for 0-based Tier `t`), with fuel counted at what the **Cook tier** turns it into. Auto plans to gain the most **Progress** per hour.
 _Avoid_: Score, value, worth
 
 **Priority**:
-The setting that picks what Auto plans for: Auto (**Progress**), Push tier (the highest **Tier** first) or Combo record (beating the best **Combo** first).
+The setting that picks what Auto plans for: Auto (**Progress**, plus **Knowledge** and the best **Combo** at the **Bonus horizon**), Push tier (the highest **Tier** first) or Combo record (beating the best **Combo** first).
 _Avoid_: Mode, goal
 
 **Upgrade**:
@@ -191,6 +215,14 @@ _Avoid_: Autopilot, bot
 One **Run** of **Auto**: open the station, shop, **Cook**, **Merge**, park, and pick the time of the next **Cycle** from what will next be worth doing.
 _Avoid_: Loop, tick, session
 
+**Cycle summary**:
+The record one **Cycle** leaves behind: what it did and why, the numbers before and after, and when the next **Cycle** comes. **Auto**'s summary log line and the session view are both made from it.
+_Avoid_: Cycle log, report
+
+**Auto session**:
+All the **Cycles** of one **Auto** **Queue item**, from its first **Run** until the player stops it, with their **Cycle summaries** kept on disk. The Sushi Station page shows the current or a past **Auto session**.
+_Avoid_: Run (that is one **Cycle**), stint
+
 **Advisor**:
-The page that tells the player what limits their Sushi Station now and what to do next, without clicking anything. Its body is **Auto**'s next steps in order, each with its reason in the words of **Auto**'s log, and under them the **Board** with a now / **Parked layout** toggle.
+The page that tells the player what limits their Sushi Station now and what to do next, without clicking anything. Its body is **Auto**'s next steps in order, each with its reason in the words of **Auto**'s log, and under them the **Board** with a now / **Parked layout** toggle and the **Auto session**.
 _Avoid_: Dashboard, overview

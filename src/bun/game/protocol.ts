@@ -100,6 +100,11 @@ export type Op = keyof Ops;
 
 export type LookResult = {
   sightings: Record<string, Sighting[]>;
+  /**
+   * Each Target's best score on the Frame, even below its threshold
+   * (additive: a backend without it answers 0 through the Probe).
+   */
+  best?: Record<string, number>;
   /** Annotated Frames saved for `debug`, by Target name. */
   debugPaths: Record<string, string> | null;
 };
