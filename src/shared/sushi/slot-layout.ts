@@ -202,7 +202,7 @@ export const planSlotLayout = (
       if (from === undefined || to === undefined) {
         break;
       }
-      const reason = `Hot Plate ${cell(from)} -> ${cell(to)}: the Hot columns (${columnsText(hotColumns)}) need ${target} Hot Plates, have ${have}`;
+      const reason = `Hot Plate ${cell(from)} -> ${cell(to)}: the Hot columns (${columnsText(hotColumns)}) need ${target} Hot Plate${target === 1 ? "" : "s"}, have ${have}`;
       const fits = budget.fits([from, to]);
       if (fits !== true) {
         deferred.push(

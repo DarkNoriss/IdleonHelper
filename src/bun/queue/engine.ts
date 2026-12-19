@@ -68,6 +68,32 @@ export type AdhocRunInfo = Pick<AdhocRun, "scriptId" | "scriptName"> & {
   probe: boolean;
 };
 
+/** Runs the exit cleanups a Run left registered, each on its own; never throws. */
+const runCleanups = async (
+  scriptName: string,
+  run: GameRun,
+  cleanups: ReadonlySet<ExitCleanup>
+): Promise<void> => {
+  if (cleanups.size === 0) {
+    return;
+  }
+  if (run.cleanup === null) {
+    logger.warn(
+      `queue: ${scriptName} left ${cleanups.size} exit cleanup(s) and its Game has no cleanup Game`
+    );
+    return;
+  }
+  for (const cleanup of cleanups) {
+    try {
+      await cleanup(run.cleanup);
+    } catch (error) {
+      logger.error(
+        `queue: ${scriptName} exit cleanup failed - ${errorMessage(error)}`
+      );
+    }
+  }
+};
+
 export const createQueueEngine = (deps: QueueEngineDeps) => {
   let engineState: EngineState = "idle";
   let queue: QueueItem[] = [];
@@ -231,32 +257,6 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
             `queue: recording ${item.scriptName} failed - ${errorMessage(error)}`
           );
         }
-      }
-    }
-  };
-
-  /** Runs the exit cleanups a Run left registered, each on its own; never throws. */
-  const runCleanups = async (
-    scriptName: string,
-    run: GameRun,
-    cleanups: ReadonlySet<ExitCleanup>
-  ): Promise<void> => {
-    if (cleanups.size === 0) {
-      return;
-    }
-    if (run.cleanup === null) {
-      logger.warn(
-        `queue: ${scriptName} left ${cleanups.size} exit cleanup(s) and its Game has no cleanup Game`
-      );
-      return;
-    }
-    for (const cleanup of cleanups) {
-      try {
-        await cleanup(run.cleanup);
-      } catch (error) {
-        logger.error(
-          `queue: ${scriptName} exit cleanup failed - ${errorMessage(error)}`
-        );
       }
     }
   };

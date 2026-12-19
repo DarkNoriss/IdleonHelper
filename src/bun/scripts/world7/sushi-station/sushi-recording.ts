@@ -23,9 +23,19 @@ import {
 
 const PANEL = { h: 64, s: 84, v: 70 };
 const REGULAR = { h: 65, s: 99, v: 49 };
+/** The Hot Plate's corner as #208 measured it. */
+const HOT_PLATE = { h: 175, s: 207, v: 106 };
 
 /** One Slot's read: a Tier label, an empty Slot, an Unreadable sushi or a locked position. */
-const slotRead = (token: number | null | "unreadable" | "locked"): SlotRead =>
+const slotRead = (
+  token: number | null | "unreadable" | "locked",
+  hot = false
+): SlotRead => {
+  const read = plainRead(token);
+  return hot ? { ...read, hsv: HOT_PLATE } : read;
+};
+
+const plainRead = (token: number | null | "unreadable" | "locked"): SlotRead =>
   token === "locked"
     ? { value: null, best: 40, nextBest: 41, nearest: 0, hsv: PANEL, bright: 0 }
     : token === null
@@ -61,7 +71,7 @@ export const slotsOf = (
   timedOut = false
 ): SlotsRead => ({
   slots: parseBoard(rows).positions.map((p) =>
-    slotRead(p.kind === "locked" ? "locked" : p.sushi)
+    p.kind === "locked" ? slotRead("locked") : slotRead(p.sushi, p.plate === 1)
   ),
   timedOut,
 });

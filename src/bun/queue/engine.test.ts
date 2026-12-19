@@ -220,28 +220,29 @@ describe("queue engine", () => {
   });
 });
 
-describe("exit cleanups", () => {
-  /** A Game whose clicks refuse once the Run is cancelled, and a cleanup Game that ignores it. */
-  const cleanupAdapter = () => {
-    const clicks: string[] = [];
-    const adapter: GameAdapter = {
-      create: ({ token }) =>
-        ({
-          click: async () => {
-            token.throwIfCancelled();
-            clicks.push("run");
-          },
-        }) as unknown as Game,
-      cancel: () => {},
-      cleanup: () => ({
+/** A Game whose clicks refuse once the Run is cancelled, and a cleanup Game that ignores it. */
+const cleanupAdapter = () => {
+  const clicks: string[] = [];
+  const adapter: GameAdapter = {
+    create: ({ token }) =>
+      ({
         click: async () => {
-          clicks.push("cleanup");
+          token.throwIfCancelled();
+          clicks.push("run");
         },
-        readSlots: async () => ({ slots: [], timedOut: false }),
-      }),
-    };
-    return { adapter, clicks };
+      }) as unknown as Game,
+    cancel: () => {},
+    cleanup: () => ({
+      click: async () => {
+        clicks.push("cleanup");
+      },
+      readSlots: async () => ({ slots: [], timedOut: false }),
+    }),
   };
+  return { adapter, clicks };
+};
+
+describe("exit cleanups", () => {
   const POINT = { x: 1, y: 1 };
 
   test("a cancelled Run's cleanup still clicks, on a Game that ignores the cancel", async () => {

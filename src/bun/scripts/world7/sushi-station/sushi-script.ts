@@ -26,7 +26,7 @@ const frameDirOfRun = (): string | undefined => {
 export default defineScript<[SushiMode, SushiSettings?]>({
   id: "world7.sushiStation.sushi",
   name: "Sushi Station",
-  run: async ({ token, game, save, args: [mode, settings] }) => {
+  run: async ({ token, game, save, onExit, args: [mode, settings] }) => {
     if (!SUSHI_MODES.includes(mode)) {
       logger.error(`sushi: unknown mode ${String(mode)}`);
       return;
@@ -37,6 +37,7 @@ export default defineScript<[SushiMode, SushiSettings?]>({
       save,
       token,
       mode,
+      onExit,
       ...(settings === undefined ? {} : { settings }),
       log: (level, msg) =>
         level === "error"

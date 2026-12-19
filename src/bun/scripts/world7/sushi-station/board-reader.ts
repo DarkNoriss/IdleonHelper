@@ -354,6 +354,12 @@ export const describeDisagreements = (d: Disagreements): string => {
 /** An Unreadable Slot as the Run summary lists it, with its saved Frame. */
 export type UnreadableEntry = UnreadableSlot & { frame?: string };
 
+/**
+ * How long a Save may lag behind a Slot move the screen confirmed (one
+ * cloud-write interval): a Save received later that still disagrees wins.
+ */
+export const SLOT_OVERLAY_MS = 5 * 60_000;
+
 export type BoardReaderOptions = {
   game: Game;
   save: RunSave;
@@ -386,6 +392,31 @@ export const createBoardReader = (options: BoardReaderOptions) => {
   let lastDisagreement = "";
   let lastUnreadable = "";
   let frames = 0;
+  /** Plates of Slot moves the screen confirmed (-1 locked), until a Save shows them. */
+  const plates = new Map<number, { plate: number; at: number }>();
+
+  /** The Save with the confirmed Slot moves laid over its Plates. */
+  const withMoves = (save: SushiSave | null): SushiSave | null => {
+    if (save === null || plates.size === 0) {
+      return save;
+    }
+    const laid = [...save.plates];
+    for (const [at, move] of plates) {
+      const saved = save.plates[at] ?? -1;
+      if (saved === move.plate) {
+        plates.delete(at);
+      } else if (save.receivedAt > move.at + SLOT_OVERLAY_MS) {
+        plates.delete(at);
+        options.log(
+          "warn",
+          `sushi board: the Save wins at ${cell(at)} - received over ${SLOT_OVERLAY_MS / 60_000} min after a Slot move there and still without it`
+        );
+      } else {
+        laid[at] = move.plate;
+      }
+    }
+    return { ...save, plates: laid };
+  };
 
   const read = async (
     readOptions: ReadBoardOptions = {}
@@ -404,7 +435,7 @@ export const createBoardReader = (options: BoardReaderOptions) => {
             },
           }
     );
-    const save = sushiSaveOf(options.save.latest());
+    const save = withMoves(sushiSaveOf(options.save.latest()));
     let reading = boardFromRead(result, save, (at) => lastAction.get(at));
 
     let frame: string | undefined;
@@ -464,6 +495,17 @@ export const createBoardReader = (options: BoardReaderOptions) => {
       const at = now();
       for (const p of positions) {
         lastAction.set(p, at);
+      }
+    },
+    /**
+     * Notes Slot moves the screen confirmed: the Plate now at each position
+     * (-1 locked). The Board takes them over the Save's Plates until a Save
+     * shows them, or one received `SLOT_OVERLAY_MS` later still does not.
+     */
+    slotsMoved: (moved: ReadonlyMap<number, number>): void => {
+      const at = now();
+      for (const [position, plate] of moved) {
+        plates.set(position, { plate, at });
       }
     },
     /** Every Unreadable Slot this Run met, for its summary. */
