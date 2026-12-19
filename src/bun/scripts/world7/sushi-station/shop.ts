@@ -65,8 +65,14 @@ export const SHOP_SCROLLBAR = {
 export const SCROLL_SETTLE_MS = 250;
 /** How long a purchase's `Lv` text has to change. */
 export const PURCHASE_CONFIRM_MS = 1000;
-/** Clicks on UPGRADE in one visit at most. */
-export const MAX_SHOP_CLICKS = 100;
+/**
+ * How long one visit buys at most (#244): a rich account keeps buying the
+ * best pick, re-scored after each confirmed level, until nothing fits or
+ * this is up (about 0.6 s a purchase live, so some 500 levels).
+ */
+export const SHOP_VISIT_MS = 5 * 60_000;
+/** Clicks on UPGRADE in one visit at most: a guard, the time bound ends a visit first. */
+export const MAX_SHOP_CLICKS = 2000;
 /** Scrolls the banner search makes before it trusts the Save. */
 const MAX_BANNER_SCROLLS = 10;
 
@@ -356,8 +362,14 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
     return false;
   };
 
+  const started = run.now();
+  let timeUp = false;
   while (clicks < MAX_SHOP_CLICKS) {
     token.throwIfCancelled();
+    if (run.now() - started >= SHOP_VISIT_MS) {
+      timeUp = true;
+      break;
+    }
     const shop = shopNow(spent);
     let pick: UpgradePick;
     if (run.list !== undefined) {
@@ -394,7 +406,12 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
       now = applyPick(now, { ...pick, buys: [b], cost: b.cost });
     }
   }
-  if (clicks >= MAX_SHOP_CLICKS) {
+  if (timeUp) {
+    log(
+      "info",
+      `stop shopping — the visit's ${SHOP_VISIT_MS / 60_000} min are up; the rest waits for the next visit`
+    );
+  } else if (clicks >= MAX_SHOP_CLICKS) {
     log("warn", `stop shopping — ${MAX_SHOP_CLICKS} clicks this visit`);
   }
   return done();

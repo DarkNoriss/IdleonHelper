@@ -22,6 +22,7 @@ import {
   totalBucksPerHr,
   upgCost,
   upgLvReq,
+  upgradeQTY,
 } from "@/parsers/sushi-station-formulas";
 import type { SushiStationData } from "@/types/sushi-station";
 import { type Board, boardFromSave } from "./board";
@@ -170,6 +171,21 @@ export const shopMetrics = (station: SushiStationData): ShopMetrics => {
     },
   };
 };
+
+/** Sasaphrax Saffron: each of its Q adds an hour to a Saffron use. */
+const SASAPHRAX_SAFFRON = 22;
+
+/**
+ * What one Saffron use pays (#244): `round(1 + Q(Sasaphrax Saffron))` hours
+ * of bucks at the bucks per hour (docs/game-data/sushi-station.md; the game
+ * uses the current Board, this the Save's).
+ */
+export const saffronBucks = (
+  station: SushiStationData,
+  levels: readonly number[]
+): number =>
+  Math.round(1 + upgradeQTY(SASAPHRAX_SAFFRON, levels)) *
+  shopMetrics(station).bucksPerHour(levels);
 
 /** One level of one row, with the level-0 rows above it it needs first. */
 export type UpgradePick = {

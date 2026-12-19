@@ -13,7 +13,12 @@ import type { Recording } from "../../../game/recording";
 import { createReplayGame } from "../../../game/replay-game";
 import { bindSave } from "../../../save/run-save";
 import { createCancellationToken } from "../../../utils/cancellation-token";
-import { SHOP_MAX_TOP_ROW, scrollPoint, upgradeButton } from "./shop";
+import {
+  SHOP_MAX_TOP_ROW,
+  SHOP_VISIT_MS,
+  scrollPoint,
+  upgradeButton,
+} from "./shop";
 import { runSushiMode } from "./sushi-modes";
 import {
   bannerLook,
@@ -53,7 +58,8 @@ const DOUBLER: Target = { image: "test/doubler_mode_on" };
 const run = async (
   rec: Recording,
   buys: SushiUpgradeBuy[],
-  doubler: Target | null = null
+  doubler: Target | null = null,
+  now: () => number = () => 5_000
 ) => {
   const token = createCancellationToken();
   const replay = createReplayGame(rec, { token });
@@ -68,7 +74,7 @@ const run = async (
     overlay,
     doubler,
     log: (level, msg) => lines.push({ level, msg }),
-    now: () => 5_000,
+    now,
   });
   return { replay, lines, overlay };
 };
@@ -219,6 +225,39 @@ describe("upgrade mode", () => {
       ],
     ]);
     expect(overlay.size()).toBe(0);
+  });
+
+  test("a visit ends on its time bound, not on a click count (#244 live: a rich account stopped at 100 clicks): the purchase in progress finishes, the next is left for the next visit", async () => {
+    let t = 0;
+    const { replay, lines } = await run(
+      recording(
+        [
+          ...toShop(),
+          {
+            looks: [bannerLook([1])],
+            input: { op: "click", point: scrollPoint(12) },
+          },
+          {
+            looks: [lvLook(0, 11)],
+            input: { op: "click", point: upgradeButton(0) },
+          },
+          ...backToSushi([lvConfirmLook(0, 11, 12)]),
+        ],
+        [saveRead(dir, SAVE)]
+      ),
+      [COMBO_METER, { position: 13, id: idAt(13) }],
+      null,
+      () => (t += SHOP_VISIT_MS / 2)
+    );
+
+    expect(
+      clicks(replay).filter(
+        (p) => JSON.stringify(p) === JSON.stringify(upgradeButton(0))
+      )
+    ).toHaveLength(1);
+    expect(lines.at(-2)!.msg).toBe(
+      `sushi-upgrade: stop shopping — the visit's ${SHOP_VISIT_MS / 60_000} min are up; the rest waits for the next visit`
+    );
   });
 
   test("doubler mode on: turned off before anything is bought", async () => {

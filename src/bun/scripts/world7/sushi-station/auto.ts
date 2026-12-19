@@ -87,7 +87,7 @@ import {
 } from "@/shared/sushi/shakers";
 import { planPark } from "@/shared/sushi/sort";
 import { upgradeTerms } from "@/shared/sushi/upgrade-terms";
-import { shopMetrics } from "@/shared/sushi/upgrades";
+import { saffronBucks, shopMetrics } from "@/shared/sushi/upgrades";
 import { plural } from "@/shared/sushi/words";
 import type { SushiSettings } from "@/types/scripts";
 import type { SushiStationData } from "@/types/sushi-station";
@@ -154,6 +154,8 @@ export type AutoMemory = {
   /** The Knowledge bank Auto left (#251): its Creations' EXP and the levels it took. */
   knowledge: { bank: KnowledgeBank; at: number } | null;
   combo: { combo: number; at: number } | null;
+  /** The bucks Auto counted when its last Cycle ended: the Save less its purchases plus its Saffron uses (#244). */
+  bucks: { bucks: number; at: number } | null;
 };
 
 export const createAutoMemory = (): AutoMemory => ({
@@ -161,6 +163,7 @@ export const createAutoMemory = (): AutoMemory => ({
   fuel: null,
   knowledge: null,
   combo: null,
+  bucks: null,
 });
 
 /** The app's memory, kept across Runs (one Cycle is one Run). */
@@ -380,6 +383,12 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
   let progressBefore = 0;
   let progressAfter = 0;
   let spent = 0;
+  /** The bucks at the Cycle's start: the Save's, or Auto's own count when newer. */
+  let bucksFrom: number | null = null;
+  /** Saffron's bucks this Cycle, counted as `saffronBucks` (#244). */
+  let gained = 0;
+  const bucksLeft = (): number =>
+    (bucksFrom ?? station?.bucks ?? 0) - spent + gained;
   let purchases = 0;
   const bought: { id: number; level: number }[] = [];
   let cooks = 0;
@@ -432,6 +441,9 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     nextCycleAt: number,
     nextCycleWhy: string
   ): AutoCycle => {
+    if (station !== null) {
+      memory.bucks = { bucks: bucksLeft(), at: now() };
+    }
     const record = recordBefore;
     const summary: CycleSummary = {
       start,
@@ -444,7 +456,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       bestComboBefore: record,
       bestComboAfter: Math.max(record, bestCombo ?? 0),
       cycleCombo: bestCombo,
-      bucks: (station?.bucks ?? 0) - spent,
+      bucks: bucksLeft(),
       bucksPerHour:
         station === null ? 0 : shopMetrics(station).bucksPerHour(levels),
       fuel: fuelLeft,
@@ -510,6 +522,13 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     const theStation: SushiStationData = station;
     recordBefore = comboRecord(save, memory);
     const receivedAt = snapshot!.receivedAt;
+    // Auto's own count of bucks wins until a newer Save shows its purchases
+    // and Saffron uses (the Save can trail the game by minutes).
+    if (memory.bucks !== null && memory.bucks.at > receivedAt) {
+      bucksFrom = memory.bucks.bucks;
+    } else {
+      memory.bucks = null;
+    }
     const levelsNow = (): number[] =>
       overlay.levels(
         { levels: theStation.upgradeLevels, receivedAt },
@@ -541,7 +560,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         token: run.token,
         log,
         now,
-        station: { ...theStation, bucks: theStation.bucks - spent },
+        station: { ...theStation, bucks: bucksLeft() },
         receivedAt,
         overlay,
         reserveHours: settings.reserveHours ?? 0,
@@ -559,7 +578,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         station: {
           ...theStation,
           upgradeLevels: [...levels],
-          bucks: theStation.bucks - spent,
+          bucks: bucksLeft(),
         },
         levels,
         settings,
@@ -1061,6 +1080,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       fuel = saffron.fuel;
       if (saffron.used) {
         useShaker("saffron");
+        gained += saffronBucks(theStation, levels);
       }
     }
     // Knowledge tab (#251, ADR 0013): levels pending from the Save, or the

@@ -64,7 +64,8 @@ const MIN = 60_000;
 const run = async (
   rec: Recording,
   settings: SushiSettings = {},
-  recentCycles?: AutoRun["recentCycles"]
+  recentCycles?: AutoRun["recentCycles"],
+  memory = createAutoMemory()
 ) => {
   const token = createCancellationToken();
   const replay = createReplayGame(rec, { token });
@@ -75,7 +76,7 @@ const run = async (
     token,
     settings,
     overlay: createUpgradeOverlay(),
-    memory: createAutoMemory(),
+    memory,
     log: (level, msg) => lines.push({ level, msg }),
     now: () => NOW,
     ...(recentCycles === undefined ? {} : { recentCycles }),
@@ -550,6 +551,60 @@ describe("Shakers", () => {
         { shaker: "saffron", count: 1 },
       ],
     });
+  });
+
+  test("Saffron's bucks count for the shop (#244 live: 2e35 bucks sat unspent for 60 min): round(1 + Sasaphrax) hours at the bucks/hr, carried to the next Cycle on the same Save", async () => {
+    const memory = createAutoMemory();
+    const first = await run(
+      recording(
+        [
+          {
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              firesLook(),
+              panelLook([0, null, 2]),
+              panelLook([0, null, 2]),
+            ],
+            input: click(SHAKER_BUTTON.saffron),
+          },
+          {
+            looks: [
+              panelConfirmLook([0, null, 2], 2, [0, null, 1]),
+              gloveLook("off"),
+            ],
+          },
+        ],
+        [saveRead(dir, { ...shakerSave, bucks: 1000 })]
+      ),
+      noShop,
+      undefined,
+      memory
+    );
+    const { bucks, bucksPerHour } = first.cycle.summary;
+    expect(bucksPerHour).toBeGreaterThan(0);
+    // No Sasaphrax Saffron level: one hour of bucks.
+    expect(bucks / (1000 + bucksPerHour)).toBeCloseTo(1, 9);
+
+    const again = await run(
+      recording(
+        [
+          {
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              firesLook(),
+              gloveLook("off"),
+            ],
+          },
+        ],
+        [saveRead(dir, { ...shakerSave, bucks: 1000 })]
+      ),
+      { ...noShop, letAutoUseShakers: false },
+      undefined,
+      memory
+    );
+    expect(again.cycle.summary.bucks / bucks).toBeCloseTo(1, 9);
   });
 
   test("a free Saffron: the count stays, the bucks change", async () => {
