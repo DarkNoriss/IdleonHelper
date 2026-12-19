@@ -126,6 +126,53 @@ write time. `CloudsaveTimer` is the game's own clock, and it is in both saves.
   Today the app's pages work from any PC and while the game is closed (from the cloud or the
   persisted copy). A local-only app would show the last local save of whoever played last.
 
+## Where the game keeps companions (follow-up)
+
+The supervisor asked: the game computes every companion bonus, so does it keep companions
+anywhere on disk next to `mySave`? Read from the installed `N.js`, `lib/firebase.js` and
+`index.html` (Steam build of 2026-12-19), and from the game's profile folder. Values were never
+printed.
+
+- **Where they come from.** The wrapper's bridge (`lib/firebase.js`) subscribes to the
+  Realtime Database at `_comp/{uid}` with `.on("value")` when the account logs in. It keeps the
+  doc only in JS variables (`l`, the owned list of `"id,…,level"` strings, and `s`, `x`, `y`,
+  ...). The game reads it through bridge calls such as `getCompanionInfoMe()`. It uses the
+  Firebase v8 web SDK, loaded from gstatic, with no offline persistence, so the Realtime
+  Database keeps nothing on disk.
+- **How the bonuses are computed.** On scene setup the game turns `getCompanionInfoMe()` into
+  `DNSM.CompanionLVz` (levels) and `DNSM.CompanionBon` (id → `CompanionDB[id][2]`, or
+  `[11]` once levelled). Then it adds the ids in `OptionsListAccount[606]`: those are companions
+  unlocked with Pet Bonus Tokens through trades, and they are already in the local save and in
+  `OptLacc`. Every bonus lookup goes through `_customBlock_Companions(id)`, which reads
+  `DNSM.CompanionBon`.
+- **Why it is not in `mySave`.** `DNSM` stands for "do not save map". `_customEvent_LocalSave`
+  (and the save at character switch) moves `DNSM`, `CustomLists`, `DummyNumbersStatManager` and
+  the other derived maps aside, calls `saveGame("mySave")`, and then puts them back. The saved
+  `DNSM` holds only `SavePlDN`, measured on the live save: no `CompanionBon`, no
+  `CompanionLVz`. The cloud-save builder writes no companion key either.
+- **The rest of the profile.**
+  - Local Storage holds `mySave`, Firebase host and sentinel keys, and ~1.4k empty numeric
+    keys.
+  - Session Storage holds no companion data.
+  - IndexedDB holds only `firebase:authUser`, the game's Google sign-in with its refresh
+    token.
+  - No log or cache file has companion data: the bridge only `console.error`s the snapshot,
+    and the console is not kept on disk.
+- **Ways to get them without our own sign-in, all rejected:**
+  - Take the game's refresh token from its IndexedDB and query `_comp/{uid}` ourselves. That
+    reuses another app's credential.
+  - Read `DNSM.CompanionBon` from the running game through a remote-debugging port. That
+    needs a changed Steam launch option, and it means driving the game's process.
+
+So companions exist only in the Realtime Database and in the running game's memory. Nothing on
+disk is as reliable as `mySave` for them. Two things make this cheaper than it looks:
+
+- Companions change rarely, only when the player opens a companion box, trades or levels one.
+- The app already persists the last `_comp` doc with the Save in `raw-json-storage`.
+
+So "local save first" can take companions from the last Firebase copy, cached, and refresh
+them whenever sign-in is available.
+
 ## Options for the supervisor
 
 - **A. Keep Firebase as it is (ADR 0007 stands).** Nothing to build. Scripts get a Save as
