@@ -11,6 +11,7 @@ import { SUSHI_AUTO_DEFAULTS, useUiPrefsStore } from "@/store/ui-prefs";
 import type { SushiMode } from "@/types/scripts";
 import { Advisor, type AdvisorButtonsContext } from "./advisor";
 import { autoItemsToUpdate, isMode, SUSHI_SCRIPT_ID } from "./auto-item";
+import { useAutoSessions } from "./use-auto-sessions";
 
 const SCRIPT_ID = SUSHI_SCRIPT_ID;
 
@@ -106,6 +107,7 @@ const SushiStation = () => {
   const setSettings = useUiPrefsStore((s) => s.setSushiAuto);
   const lastUpdated = useConnectionStore((s) => s.lastUpdated);
   const saveAgeMs = useTickingAge(lastUpdated);
+  const session = useAutoSessions();
 
   return (
     <>
@@ -114,6 +116,7 @@ const SushiStation = () => {
         buttons={ModeButtons}
         onSettings={setSettings}
         saveAgeMs={saveAgeMs}
+        session={session}
         settings={settings}
         station={sushiStation}
       />

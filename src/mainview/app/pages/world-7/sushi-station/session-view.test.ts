@@ -1,42 +1,11 @@
 import { describe, expect, it } from "bun:test";
-import type { CycleSummary } from "@/shared/sushi/cycle-summary";
-import { milestones, sessionStatus, sessionTiles } from "./session-view";
-
-/** A local clock time on a fixed day, so the strip's times read the same anywhere. */
-const at = (h: number, m: number) => new Date(2026, 11, 19, h, m).getTime();
-
-/** One Cycle summary with quiet defaults; each fixture states what it tests. */
-const cycle = (over: Partial<CycleSummary> = {}): CycleSummary => ({
-  start: at(10, 0),
-  end: at(10, 2),
-  result: "done",
-  progressBefore: 1e6,
-  progressAfter: 1.2e6,
-  highestTier: 40,
-  newTiers: [],
-  bestComboBefore: 692,
-  bestComboAfter: 692,
-  cycleCombo: 310,
-  bucks: 5e9,
-  bucksPerHour: 2e8,
-  fuel: 1e9,
-  bottleneck: "fuel",
-  cooks: 6,
-  merges: 9,
-  windLifts: 3,
-  saltLifts: 0,
-  creations: [{ tier: 36, count: 6 }],
-  upgradesBought: [],
-  fireChanges: [],
-  slotMoves: { done: 0, deferred: 0 },
-  shakersUsed: [],
-  unreadable: [],
-  knowledgeLevels: [],
-  recordHold: null,
-  nextCycleAt: at(10, 30),
-  nextCycleWhy: "fuel for the next Cook",
-  ...over,
-});
+import { at, cycle, threeCycles } from "./session-fixtures";
+import {
+  milestones,
+  sessionStatus,
+  sessionTiles,
+  sessionsWithSummary,
+} from "./session-view";
 
 const slots = { used: 54, owned: 70 };
 
@@ -121,41 +90,6 @@ describe("the status strip of a live Auto session", () => {
   });
 });
 
-/** Three Cycles: a quiet one, one with a new Tier, a record and purchases, one with Knowledge. */
-const threeCycles = (): CycleSummary[] => [
-  cycle(),
-  cycle({
-    start: at(10, 30),
-    end: at(10, 33),
-    progressBefore: 1.2e6,
-    progressAfter: 1.5e6,
-    highestTier: 41,
-    newTiers: [41],
-    bestComboAfter: 900,
-    cycleCombo: 900,
-    upgradesBought: [
-      { id: 39, level: 1 },
-      { id: 0, level: 12 },
-    ],
-    nextCycleAt: at(11, 0),
-  }),
-  cycle({
-    start: at(11, 0),
-    end: at(11, 3),
-    progressBefore: 1.5e6,
-    progressAfter: 2e6,
-    highestTier: 41,
-    bestComboBefore: 900,
-    bestComboAfter: 900,
-    bucksPerHour: 3e8,
-    knowledgeLevels: [
-      { tier: 60, levels: 2 },
-      { tier: 61, levels: 1 },
-    ],
-    nextCycleAt: at(11, 30),
-  }),
-];
-
 describe("the session tiles", () => {
   it("sum the session from its first Cycle's start to its last's end", () => {
     const tiles = sessionTiles(threeCycles());
@@ -210,6 +144,29 @@ describe("the milestones", () => {
         kind: "purchase",
         text: "bought Combo Meter Lv 1, Sushi Slot Lv 12",
       },
+    ]);
+  });
+});
+
+describe("the session list as Cycle summaries land", () => {
+  const old = { id: "old", start: at(8, 0), end: at(9, 0), cycles: 4 };
+
+  it("adds a new session first", () => {
+    const summary = cycle();
+    expect(sessionsWithSummary([old], { sessionId: "new", summary })).toEqual([
+      { id: "new", start: at(10, 0), end: at(10, 2), cycles: 1 },
+      old,
+    ]);
+  });
+
+  it("counts a Cycle into its session and moves it first", () => {
+    const live = { id: "live", start: at(7, 0), end: at(7, 30), cycles: 2 };
+    const summary = cycle();
+    expect(
+      sessionsWithSummary([old, live], { sessionId: "live", summary })
+    ).toEqual([
+      { id: "live", start: at(7, 0), end: at(10, 2), cycles: 3 },
+      old,
     ]);
   });
 });

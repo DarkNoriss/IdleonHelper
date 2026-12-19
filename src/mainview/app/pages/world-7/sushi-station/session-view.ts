@@ -2,7 +2,11 @@
 // Cycle summaries (#250) alone: the status strip, the tiles, the milestones
 // and the chart's points. The components only lay these out.
 
-import type { CycleSummary } from "@/shared/sushi/cycle-summary";
+import type {
+  CycleSummary,
+  CycleSummaryAdded,
+  SessionInfo,
+} from "@/shared/sushi/cycle-summary";
 import { comboMulti } from "@/shared/sushi/rules";
 import { upgradeName } from "@/shared/sushi/upgrades";
 
@@ -224,3 +228,16 @@ export const chartPoints = (summaries: readonly CycleSummary[]): ChartPoint[] =>
       ),
     ],
   }));
+
+/** The session list (newest last Cycle first) after a Cycle summary lands. */
+export const sessionsWithSummary = (
+  sessions: readonly SessionInfo[],
+  { sessionId, summary }: CycleSummaryAdded
+): SessionInfo[] => {
+  const known = sessions.find((s) => s.id === sessionId);
+  const updated: SessionInfo =
+    known === undefined
+      ? { id: sessionId, start: summary.start, end: summary.end, cycles: 1 }
+      : { ...known, end: summary.end, cycles: known.cycles + 1 };
+  return [updated, ...sessions.filter((s) => s.id !== sessionId)];
+};
