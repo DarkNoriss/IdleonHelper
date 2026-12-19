@@ -6,12 +6,13 @@
 // return the next-run time.
 //
 // Frozen Frames (#243, frozen.ts): the session check at the top of
-// `runAutoCycle` and on every Board wait that times out. The Knowledge tab
-// (#251, knowledge-tab.ts) after the park and Saffron. Seam for the
-// tickets after this one: the Record hold (#252) between the park and the
-// second shop; the Cycle
-// summary (#250) grows from `CycleSummary`, the only source of the summary
-// line.
+// `runAutoCycle` and on every Board wait that times out. The Record hold
+// (#252, `@/shared/sushi/record-hold`): with Combo Meter, a full-Board Burst
+// that beats the best Combo makes the Cycle Cook and hold its Bursts while a
+// Slot is empty, then Salt and one Burst for the record on the full Board.
+// The Knowledge tab (#251, knowledge-tab.ts) after the park and Saffron. The
+// Cycle summary (#250) grows from `CycleSummary`, the only source of the
+// summary line.
 
 import { parseSushiStation } from "@/parsers/sushi-station";
 import {
@@ -67,6 +68,11 @@ import {
   type Objective,
   plan,
 } from "@/shared/sushi/planner";
+import {
+  comboRecordTerm,
+  type RecordHold,
+  recordHold,
+} from "@/shared/sushi/record-hold";
 import { type Creation, cookCreation } from "@/shared/sushi/rules";
 import {
   SHAKER_KINDS,
@@ -136,20 +142,23 @@ const TIER_VISION_ID = 43;
 
 /**
  * What Auto knows better than the Save between Cycles: the Cook tier it set
- * on the fuel bar and the fuel it left. Each is dropped when a Save shows it
- * or one received a cloud-write interval later still does not (the Save wins).
+ * on the fuel bar, the fuel it left and the best Combo its own Bursts and
+ * Salts made (#252). Each is dropped when a Save shows it or one received a
+ * cloud-write interval later still does not (the Save wins).
  */
 export type AutoMemory = {
   cookTier: { tier: number; at: number } | null;
   fuel: { fuel: number; at: number } | null;
   /** The Knowledge bank Auto left (#251): its Creations' EXP and the levels it took. */
   knowledge: { bank: KnowledgeBank; at: number } | null;
+  combo: { combo: number; at: number } | null;
 };
 
 export const createAutoMemory = (): AutoMemory => ({
   cookTier: null,
   fuel: null,
   knowledge: null,
+  combo: null,
 });
 
 /** The app's memory, kept across Runs (one Cycle is one Run). */
@@ -236,7 +245,7 @@ export const summaryLine = (s: CycleSummary): string =>
     ...(s.recordHold === null
       ? []
       : [
-          `Record hold: planned Combo ${s.recordHold.plannedCombo} against ${s.recordHold.record}`,
+          `Record hold ${s.recordHold.holding ? "on" : "off"}: ${s.recordHold.filled} of ${s.recordHold.owned} Slots, planned Combo ${s.recordHold.plannedCombo} against ${s.recordHold.record}`,
         ]),
     ...(s.knowledgeLevels.length === 0
       ? []
@@ -295,6 +304,26 @@ const barTier = (save: SushiSave, memory: AutoMemory): number => {
     return saved;
   }
   return set.tier;
+};
+
+/** Where the Save keeps the best Combo (`Sushi[4][8]`). */
+const COMBO_RECORD_STAT = 8;
+
+/** The best Combo: the Save's, or the higher one Auto made since. */
+export const comboRecord = (save: SushiSave, memory: AutoMemory): number => {
+  const saved = save.stats[COMBO_RECORD_STAT] ?? 0;
+  const own = memory.combo;
+  if (own === null) {
+    return saved;
+  }
+  if (
+    saved >= own.combo ||
+    save.receivedAt > own.at + CLOUD_WRITE_INTERVAL_MS
+  ) {
+    memory.combo = null;
+    return saved;
+  }
+  return own.combo;
 };
 
 /**
@@ -388,6 +417,8 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
   /** The last carried plan's Board read matched its Prediction. */
   let settled = true;
   let bestCombo: number | null = null;
+  let recordBefore = 0;
+  let holdEnd: CycleSummary["recordHold"] = null;
   let highestTier = 0;
   let newTiers: number[] = [];
   let fuelLeft: number | null = null;
@@ -403,9 +434,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     nextCycleAt: number,
     nextCycleWhy: string
   ): AutoCycle => {
-    const record = Number(
-      (station?.rawSushiData as unknown[][] | undefined)?.[4]?.[8] ?? 0
-    );
+    const record = recordBefore;
     const summary: CycleSummary = {
       start,
       end: now(),
@@ -442,8 +471,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           : { position: u.position }
       ),
       knowledgeLevels: [...knowledgeLevels],
-      // #252 (Record hold) fills this.
-      recordHold: null,
+      recordHold: holdEnd,
       nextCycleAt,
       nextCycleWhy,
     };
@@ -482,6 +510,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       throw new CycleStop("no Save");
     }
     const theStation: SushiStationData = station;
+    recordBefore = comboRecord(save, memory);
     const receivedAt = snapshot!.receivedAt;
     const levelsNow = (): number[] =>
       overlay.levels(
@@ -537,6 +566,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         levels,
         settings,
         cycles,
+        bestCombo: Math.max(recordBefore, bestCombo ?? 0),
         ...(board === null ? {} : { board }),
         ...(fuel === undefined ? {} : { fuel }),
       });
@@ -601,6 +631,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
 
     const plannedSteps = nextSteps({
       station: { ...theStation, upgradeLevels: [...levels] },
+      bestCombo: recordBefore,
       board: read.board,
       fuel,
       levels,
@@ -667,15 +698,57 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     }
     const refused = priority === "combo-record" && !comboMeter;
     priorityRefused = refused;
-    say("burst", refused ? "warn" : "info");
+    // Record hold (#252, ADR 0013): forecast a Burst on the Board cooked full.
+    const laidBoard = onScreen(read.board);
+    const hold: RecordHold | null = refused
+      ? null
+      : recordHold({
+          board: laidBoard,
+          context: contextOf(laidBoard),
+          cookTier,
+          record: recordBefore,
+          priority,
+        });
+    if (hold === null) {
+      say("burst", refused ? "warn" : "info");
+    } else {
+      log("info", `${hold.decision} — ${hold.reason}`);
+    }
+    let holding = hold?.holding === true;
     const { knowledge } = knowledgeRateFromSave(
       { ...theStation, upgradeLevels: [...levels] },
       cycles
     );
-    const objectiveOf = (board: Board): Objective =>
-      objectiveFor(priority, { board, model, cookTier, fuel }, [
-        knowledgeTerm(knowledge, progressPerHour(model, board, cookTier)),
-      ]);
+    /** The best Combo now: the record, or a higher one this Cycle made. */
+    const recordNow = (): number => Math.max(recordBefore, bestCombo ?? 0);
+    /** A Burst's or a Salt's Combo: kept as Auto's record when it beats it. */
+    const noteCombo = (combo: number): void => {
+      if (bestCombo === null) {
+        return;
+      }
+      if (combo > recordNow()) {
+        memory.combo = { combo, at: now() };
+      }
+      bestCombo = Math.max(bestCombo, combo);
+    };
+    /** The Priority's objective; `comboSoFar` is what the running Burst made. */
+    const objectiveOf = (
+      board: Board,
+      comboSoFar: number,
+      forRecord: boolean
+    ): Objective => {
+      const pph = progressPerHour(model, board, cookTier);
+      return objectiveFor(
+        forRecord ? "combo-record" : priority,
+        { board, model, cookTier, fuel },
+        [
+          knowledgeTerm(knowledge, pph),
+          ...(comboMeter
+            ? [comboRecordTerm(recordNow(), pph, comboSoFar)]
+            : []),
+        ]
+      );
+    };
 
     let stopCooking = false;
     /** Cooks into the empty Slots while the fuel lasts, each read. */
@@ -743,15 +816,16 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
 
     let plans = 0;
     let dropped = 0;
-    /** Plays Bursts until no Merge gains; returns the Merges made. */
-    const burstRound = async (): Promise<number> => {
+    /**
+     * Plays Bursts until no Merge gains; returns the Merges made. The record
+     * Burst (#252) is one Burst, Combo score first.
+     */
+    const burstRound = async (forRecord = false): Promise<number> => {
       let made = 0;
       let lastMergeAt: number | null = null;
       let combo = 0;
       const endCombo = () => {
-        if (bestCombo !== null && combo > bestCombo) {
-          bestCombo = combo;
-        }
+        noteCombo(combo);
         combo = 0;
       };
       for (;;) {
@@ -765,7 +839,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         }
         const board = onScreen(read.board);
         const context = contextOf(board);
-        const objective = objectiveOf(board);
+        const objective = objectiveOf(board, combo, forRecord);
         const since =
           lastMergeAt !== null &&
           now() - lastMergeAt < DEFAULT_TIMING.comboWindowMs
@@ -777,9 +851,17 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         });
         if (result.kind === "burst-ended") {
           log("info", `Burst ended — ${result.reason}`);
+          if (forRecord) {
+            break;
+          }
           endCombo();
           lastMergeAt = null;
-          result = plan(board, context, objective, DEFAULT_BUDGET);
+          result = plan(
+            board,
+            context,
+            objectiveOf(board, 0, forRecord),
+            DEFAULT_BUDGET
+          );
         }
         if (result.kind !== "plan" || result.steps.length === 0) {
           break;
@@ -827,14 +909,6 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       return made;
     };
 
-    // Cook and Merge repeat while fuel and Slots allow; never a Cook inside a Burst.
-    for (let round = 0; round < MAX_ROUNDS; round++) {
-      await cookRound();
-      if (refused || (await burstRound()) === 0) {
-        break;
-      }
-    }
-    // Shakers (#242): Salt, then Pepper, on the full Board after the Bursts.
     const shakers = shakerRun(settings, levels, () => ({
       game: run.game,
       reader: theReader,
@@ -848,8 +922,27 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       },
     }));
     let shakersStopped = false;
-    if (shakers !== null) {
-      const done = await useShakersAfterBursts(shakers());
+    let saltTried = false;
+    /** Salt and/or Pepper as the rules decide, on the Board as read now. */
+    const useShakers = async (kinds: {
+      salt: boolean;
+      pepper: boolean;
+    }): Promise<void> => {
+      if (shakers === null || shakersStopped) {
+        return;
+      }
+      const base = shakers();
+      const done = await useShakersAfterBursts({
+        ...base,
+        inputs: {
+          ...base.inputs,
+          owned: {
+            ...base.inputs.owned,
+            salt: base.inputs.owned.salt && kinds.salt,
+            pepper: base.inputs.owned.pepper && kinds.pepper,
+          },
+        },
+      });
       read = done.read;
       fuel = done.fuel;
       shakersStopped = done.stopped;
@@ -858,10 +951,43 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       }
       saltLifts += done.saltLifts.length;
       create(done.saltLifts);
-      if (bestCombo !== null && (done.saltCombo ?? 0) > bestCombo) {
-        bestCombo = done.saltCombo;
+      noteCombo(done.saltCombo ?? 0);
+    };
+
+    // Cook and Merge repeat while fuel and Slots allow; never a Cook inside a
+    // Burst. A Record hold Cooks and holds its Bursts while a Slot is empty;
+    // on the full Board Salt goes first, then one Burst for the record.
+    for (let round = 0; round < MAX_ROUNDS; round++) {
+      await cookRound();
+      if (refused) {
+        break;
+      }
+      if (holding) {
+        const empty = emptySlots(read.board);
+        if (empty > 0) {
+          log(
+            "info",
+            `hold — ${plural(empty, "Slot")} still empty: no Burst this Cycle, the Board fills for a Combo record`
+          );
+          break;
+        }
+        holding = false;
+        log(
+          "info",
+          `Burst for a Combo record — the Board is full: ${shakers === null ? "" : "Salt first, then "}one Burst, Combo score first`
+        );
+        saltTried = true;
+        await useShakers({ salt: true, pepper: false });
+        await burstRound(true);
+        continue;
+      }
+      if ((await burstRound()) === 0) {
+        break;
       }
     }
+    // Shakers (#242): Salt (unless it went before a record Burst), then
+    // Pepper, on the full Board after the Bursts.
+    await useShakers({ salt: !saltTried, pepper: true });
 
     // Park (ADR 0010).
     for (;;) {
@@ -932,9 +1058,18 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     need(knowledgeTab.backOnSushi, "Knowledge tab");
     knowledgeLevels = knowledgeTab.taken;
     memory.knowledge = { bank: knowledgeTab.bank, at: now() };
-    // #252 (Record hold) goes here.
 
     const end = onScreen(read.board);
+    if (hold !== null) {
+      const owned = end.positions.filter((p) => p.kind === "slot").length;
+      holdEnd = {
+        holding,
+        filled: owned - emptySlots(end),
+        owned,
+        plannedCombo: hold.plannedCombo,
+        record: hold.record,
+      };
+    }
     progressAfter = boardProgress(end);
     const highestAfter = highestOn(end);
     highestTier = highestAfter;

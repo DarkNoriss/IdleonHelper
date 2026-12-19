@@ -348,3 +348,69 @@ describe("nextUpgrade and the Must-have list", () => {
     expect(none.state).toBe("locked");
   });
 });
+
+/** Combo Meter owned and the best Combo `record` (`Sushi[4][8]`). */
+const comboMeter =
+  (record: number, more: (sushi: Sushi) => void = () => {}) =>
+  (sushi: Sushi) => {
+    sushi[2]![39] = 1;
+    sushi[4]![8] = record;
+    more(sushi);
+  };
+
+/** Every owned Slot but the first three holds a Tier 36 (the Cook tier): 3 empty, 6 Cooks of fuel. */
+const nearlyFull = (sushi: Sushi) => {
+  let left = 3;
+  sushi[0] = (sushi[0] as number[]).map((t, at) => {
+    if (Number(sushi[1]![at]) < 0) {
+      return t;
+    }
+    return left-- > 0 ? -1 : 35;
+  });
+};
+
+describe("nextSteps: the Record hold (#252)", () => {
+  it("holds the Burst while fuel leaves Slots empty: 6 Cooks fill 45 of 100 Slots", () => {
+    const steps = run({}, comboMeter(692)).steps;
+    const burst = step(steps, "burst")!;
+    expect(burst.decision).toMatch(
+      /^Hold for a Combo record: 45 of 100 Slots, planned \d+ vs best 692$/
+    );
+    expect(step(steps, "cook")!.decision).toBe(
+      "Cook Tier 36 into 6 empty Slots"
+    );
+  });
+
+  it("takes Auto's own record over the Save's", () => {
+    const burst = step(
+      nextSteps({
+        station: station(comboMeter(692)),
+        bestCombo: 1_000_000,
+      }).steps,
+      "burst"
+    )!;
+    expect(burst.decision).toStartWith("Burst of ");
+    expect(burst.reason).toContain("Combo");
+  });
+
+  it("Bursts for the record once the Cooks fill the Board, Salt first", () => {
+    const steps = run({}, comboMeter(692, nearlyFull)).steps;
+    const burst = step(steps, "burst")!;
+    expect(burst.decision).toBe("Burst for a Combo record");
+    expect(burst.reason).toMatch(
+      /^the Board cooked full with Tier 36 plans a Burst of Combo \d+, past the best 692/
+    );
+    const shakers = step(steps, "shakers")!;
+    // Pepper stays after the Bursts: the Board the record Burst leaves has Slots free.
+    expect(shakers.decision).toBe("use Salt");
+    expect(shakers.reason).toStartWith(
+      "Salt (11 left) on the full Board right before the record Burst:"
+    );
+    expect(shakers.reason).toMatch(
+      /Pepper waits for a full Board: \d+ Slots? empty$/
+    );
+    expect(kinds(steps).indexOf("shakers")).toBe(
+      kinds(steps).indexOf("burst") - 1
+    );
+  });
+});
