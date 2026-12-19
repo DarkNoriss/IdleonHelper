@@ -6,9 +6,10 @@
 // return the next-run time.
 //
 // Frozen Frames (#243, frozen.ts): the session check at the top of
-// `runAutoCycle` and on every Board wait that times out. Seams for the
-// tickets after this one: the Knowledge tab (#251) and
-// the Record hold (#252) between the park and the second shop; the Cycle
+// `runAutoCycle` and on every Board wait that times out. The Knowledge tab
+// (#251, knowledge-tab.ts) after the park and Saffron. Seam for the
+// tickets after this one: the Record hold (#252) between the park and the
+// second shop; the Cycle
 // summary (#250) grows from `CycleSummary`, the only source of the summary
 // line.
 
@@ -26,6 +27,10 @@ import type {
   ShakerKind,
 } from "@/shared/sushi/cycle-summary";
 import {
+  creationExp,
+  type KnowledgeBank,
+  type KnowledgeLevels,
+  knowledgeBank,
   knowledgeModelFromSave,
   knowledgeTerm,
 } from "@/shared/sushi/knowledge";
@@ -89,6 +94,7 @@ import {
   frozenWait,
   judgeTimedOutWait,
 } from "./frozen";
+import { knowledgeAfterPark } from "./knowledge-tab";
 import {
   type ShakerRun,
   useSaffronAfterPark,
@@ -132,11 +138,14 @@ const TIER_VISION_ID = 43;
 export type AutoMemory = {
   cookTier: { tier: number; at: number } | null;
   fuel: { fuel: number; at: number } | null;
+  /** The Knowledge bank Auto left (#251): its Creations' EXP and the levels it took. */
+  knowledge: { bank: KnowledgeBank; at: number } | null;
 };
 
 export const createAutoMemory = (): AutoMemory => ({
   cookTier: null,
   fuel: null,
+  knowledge: null,
 });
 
 /** The app's memory, kept across Runs (one Cycle is one Run). */
@@ -160,6 +169,8 @@ export type AutoRun = {
   /** Frozen Frames across Cycles (#243); defaults to the app's `frozenState`. */
   frozen?: FrozenState;
   doubler?: Target | null;
+  /** Waits between looks (the Knowledge tab); defaults to `Bun.sleep`. */
+  pause?: (ms: number) => Promise<void>;
 };
 
 export type { CycleResult, CycleSummary };
@@ -357,11 +368,16 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     shakersUsed.set(kind, (shakersUsed.get(kind) ?? 0) + 1);
   };
   const created = new Map<number, number>();
+  const creationsMade: Creation[] = [];
   const create = (creations: readonly Creation[]): void => {
     for (const c of creations) {
       created.set(c.tier, (created.get(c.tier) ?? 0) + 1);
+      creationsMade.push(c);
     }
   };
+  let knowledgeLevels: readonly KnowledgeLevels[] = [];
+  /** The last carried plan's Board read matched its Prediction. */
+  let settled = true;
   let bestCombo: number | null = null;
   let highestTier = 0;
   let newTiers: number[] = [];
@@ -416,8 +432,8 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           ? { position: u.position, frame: u.frame }
           : { position: u.position }
       ),
-      // #251 (Knowledge tab) and #252 (Record hold) fill these.
-      knowledgeLevels: [],
+      knowledgeLevels: [...knowledgeLevels],
+      // #252 (Record hold) fills this.
       recordHold: null,
       nextCycleAt,
       nextCycleWhy,
@@ -762,6 +778,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           lastMergeAt = now();
         });
         read = outcome.read;
+        settled = outcome.kind !== "mismatch";
         made += outcome.merges;
         for (const s of outcome.done) {
           combo += s.comboScore ?? 0;
@@ -854,6 +871,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         () => {}
       );
       read = outcome.read;
+      settled = outcome.kind !== "mismatch";
       if (outcome.kind === "mismatch") {
         log("info", outcome.line);
         dropped = outcome.dropped ? dropped + 1 : 0;
@@ -874,7 +892,26 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         useShaker("saffron");
       }
     }
-    // #251 (Knowledge tab) and #252 (Record hold) go here.
+    // Knowledge tab (#251, ADR 0013): levels pending from the Save, or the
+    // bank Auto left when newer, plus this Cycle's Creations.
+    const remembered = memory.knowledge;
+    const fromMemory = remembered !== null && remembered.at > receivedAt;
+    if (!fromMemory) {
+      memory.knowledge = null;
+    }
+    const knowledgeTab = await knowledgeAfterPark({
+      game: run.game,
+      token: run.token,
+      log,
+      ...(run.pause === undefined ? {} : { pause: run.pause }),
+      bank: fromMemory ? remembered.bank : knowledgeBank(theStation),
+      extraExp: creationExp(creationsMade, fires, knowledge.expPerCreation),
+      settled,
+    });
+    need(knowledgeTab.backOnSushi, "Knowledge tab");
+    knowledgeLevels = knowledgeTab.taken;
+    memory.knowledge = { bank: knowledgeTab.bank, at: now() };
+    // #252 (Record hold) goes here.
 
     const end = onScreen(read.board);
     progressAfter = boardProgress(end);

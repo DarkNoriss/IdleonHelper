@@ -4,9 +4,13 @@
 // pending, waits until no "LEVEL UP" badge is left and goes back to the
 // SUSHI tab. Never inside a Burst: Wind chains only advance on the SUSHI tab.
 
-import type { KnowledgeLevels } from "@/shared/sushi/knowledge";
-import { stepLine } from "@/shared/sushi/next-steps";
-import { knowledgeStep } from "@/shared/sushi/next-steps";
+import {
+  type KnowledgeBank,
+  type KnowledgeLevels,
+  levelsTaken,
+  pendingKnowledge,
+} from "@/shared/sushi/knowledge";
+import { knowledgeStep, stepLine } from "@/shared/sushi/next-steps";
 import type { Game, Point, Target } from "../../../game/game";
 import type { CancellationToken } from "../../../utils/cancellation-token";
 import { STATION_TABS, type StationLog } from "./station";
@@ -130,4 +134,37 @@ export const takeKnowledgeLevels = async (
     "stop — the SUSHI tab did not come back after the Knowledge tab"
   );
   return { taken, backOnSushi: false };
+};
+
+export type KnowledgeAfterPark = Omit<KnowledgeTabRun, "pending"> & {
+  /** The bank Auto counts from: the Save's, or the one it left when newer. */
+  bank: KnowledgeBank;
+  /** EXP of Auto's own Creations since `bank`, per 0-based Tier. */
+  extraExp: readonly number[];
+  /** The last Board read matched its Prediction: no Wind chain is moving. */
+  settled: boolean;
+};
+
+/**
+ * Auto's Knowledge step after the park (#251): the levels pending, taken on
+ * the Knowledge tab when the Board is settled; returns the bank after it.
+ */
+export const knowledgeAfterPark = async (
+  run: KnowledgeAfterPark
+): Promise<KnowledgeTabResult & { bank: KnowledgeBank }> => {
+  const pending = pendingKnowledge(run.bank, run.extraExp);
+  if (pending.length > 0 && !run.settled) {
+    run.log(
+      "info",
+      `Knowledge tab waits — the last Board read did not match its Prediction, and Wind chains only advance on the SUSHI tab; ${pending.length} Tier${pending.length === 1 ? "" : "s"} keep their EXP for the next Cycle`
+    );
+  }
+  const result =
+    pending.length > 0 && run.settled
+      ? await takeKnowledgeLevels({ ...run, pending })
+      : { taken: [], backOnSushi: true };
+  return {
+    ...result,
+    bank: levelsTaken(run.bank, run.extraExp, result.taken.length > 0),
+  };
 };

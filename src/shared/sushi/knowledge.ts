@@ -254,9 +254,11 @@ export const levelsTaken = (
   for (let t = 0; t < KNOWLEDGE_TIERS; t++) {
     let e = (bank.exp[t] ?? 0) + (extraExp[t] ?? 0);
     let lv = bank.levels[t] ?? 0;
-    while (take && e >= knowledgeXpReq(lv)) {
-      e -= knowledgeXpReq(lv);
-      lv++;
+    if (take) {
+      while (e >= knowledgeXpReq(lv)) {
+        e -= knowledgeXpReq(lv);
+        lv++;
+      }
     }
     exp.push(e);
     levels.push(lv);

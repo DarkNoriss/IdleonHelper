@@ -153,19 +153,19 @@ describe("Knowledge in the planner objective", () => {
   });
 });
 
-describe("pending Knowledge levels (#251)", () => {
-  /** The Sample Save with Tier EXP (`Sushi[6]`) and levels (`Sushi[7]`) set by 1-based Tier. */
-  const withKnowledge = (
-    exp: Record<number, number>,
-    levels: Record<number, number> = {}
-  ) => {
-    const station = parseSushiStation(sampleSave)!;
-    const sushi = structuredClone(station.rawSushiData) as number[][];
-    sushi[6] = Array.from({ length: 64 }, (_, t) => exp[t + 1] ?? 0);
-    sushi[7] = Array.from({ length: 64 }, (_, t) => levels[t + 1] ?? 0);
-    return { ...station, rawSushiData: sushi };
-  };
+/** The Sample Save with Tier EXP (`Sushi[6]`) and levels (`Sushi[7]`) set by 1-based Tier. */
+const withKnowledge = (
+  exp: Record<number, number>,
+  levels: Record<number, number> = {}
+) => {
+  const station = parseSushiStation(sampleSave)!;
+  const sushi = structuredClone(station.rawSushiData) as number[][];
+  sushi[6] = Array.from({ length: 64 }, (_, t) => exp[t + 1] ?? 0);
+  sushi[7] = Array.from({ length: 64 }, (_, t) => levels[t + 1] ?? 0);
+  return { ...station, rawSushiData: sushi };
+};
 
+describe("pending Knowledge levels (#251)", () => {
   it("finds none on the Sample Save", () => {
     expect(
       pendingKnowledge(knowledgeBank(parseSushiStation(sampleSave)!))
