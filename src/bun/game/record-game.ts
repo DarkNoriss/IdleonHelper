@@ -128,14 +128,13 @@ export const recordGame = (
         saveFiles.set(snapshot, file);
         const absolute = join(root, file);
         const json = JSON.stringify(snapshot.save);
-        writes = writes
-          .then(async () => {
-            await mkdir(join(root, SAVES), { recursive: true });
-            await writeFile(absolute, json);
-          })
-          .catch((error: unknown) => {
-            writeError = error;
-          });
+        const writeSave = async (): Promise<void> => {
+          await mkdir(join(root, SAVES), { recursive: true });
+          await writeFile(absolute, json);
+        };
+        writes = writes.then(writeSave).catch((error: unknown) => {
+          writeError = error;
+        });
       }
       const { lastUpdated, receivedAt, fromCache } = snapshot;
       answer = { file, lastUpdated, receivedAt, fromCache };

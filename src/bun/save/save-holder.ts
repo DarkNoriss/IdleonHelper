@@ -84,7 +84,8 @@ export const createSaveHolder = (
       fromCache,
     };
     const snapshot = latest;
-    for (const waiter of [...waiters]) {
+    // A waiter that resolves removes itself; a Set iterates safely past that.
+    for (const waiter of waiters) {
       waiter(snapshot);
     }
   };

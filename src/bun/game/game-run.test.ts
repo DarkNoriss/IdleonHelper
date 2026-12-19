@@ -8,6 +8,9 @@ import { type GameAdapter, openGameRun } from "./game-run";
 import { loadRecording } from "./recording";
 import { createReplayAdapter } from "./replay-game";
 
+const envelope = (lastUpdated: number) =>
+  JSON.stringify({ data: { Sushi: "[[3]]" }, lastUpdated });
+
 const recordingAdapter = () => {
   const created: string[] = [];
   const cancelled: string[] = [];
@@ -84,9 +87,6 @@ describe("openGameRun", () => {
   });
 
   describe("the Save", () => {
-    const envelope = (lastUpdated: number) =>
-      JSON.stringify({ data: { Sushi: "[[3]]" }, lastUpdated });
-
     test("a Run reads the adapter's Save through its token", async () => {
       const holder = createSaveHolder();
       holder.put(envelope(7), { fromCache: false });

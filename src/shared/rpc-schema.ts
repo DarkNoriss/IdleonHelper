@@ -38,6 +38,12 @@ export type AwaitingConsent = {
   expiresAt: number;
 };
 
+/**
+ * One new Save for the main process's Save holder (ADR 0007): the raw-json
+ * store's string, or null when the view's Save was cleared.
+ */
+export type SaveChanged = { json: string | null; fromCache: boolean };
+
 export type AppRPC = {
   bun: RPCSchema<{
     requests: {
@@ -71,6 +77,7 @@ export type AppRPC = {
       windowMinimize: void;
       windowToggleMaximize: void;
       windowClose: void;
+      saveChanged: SaveChanged;
     };
   }>;
   webview: RPCSchema<{
