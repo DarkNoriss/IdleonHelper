@@ -267,7 +267,7 @@ export const Advisor = ({
     );
   }
 
-  const age = fmtAge(saveAgeMs);
+  const age = saveAgeMs === null ? "age unknown" : fmtAge(saveAgeMs);
   const windOwned = (station.upgradeLevels[HEAT_OF_THE_EAST_WIND] ?? 0) >= 1;
   const buys = plan.picks.flatMap((p) =>
     p.buys.map((b) => ({ position: b.position, id: b.id }))

@@ -50,7 +50,8 @@ const Grid = ({
             p.kind === "locked"
               ? "border-transparent bg-black/40"
               : "border-border bg-surface",
-            outline.has(at) && "outline outline-1 outline-primary"
+            outline.has(at) &&
+              "outline-2 outline-offset-1 outline-amber outline-dashed"
           )}
           data-position={at}
           key={at}
@@ -100,7 +101,7 @@ export const SushiBoard = ({ now, parked, changed }: SushiBoardProps) => {
           board now
         </SmBtn>
         <SmBtn onClick={() => setShow("parked")} primary={show === "parked"}>
-          parked layout ({changed.length} change)
+          parked layout ({changed.length} Slots change)
         </SmBtn>
         <span className="text-text-muted">
           {show === "now"
@@ -116,7 +117,7 @@ export const SushiBoard = ({ now, parked, changed }: SushiBoardProps) => {
         <span style={{ color: PLATE_BORDER[PLATE.milktoast] }}>
           ■ Milktoast
         </span>
-        <span className="text-primary">□ changes when parked</span>
+        <span className="text-amber">┅ changes when parked</span>
       </div>
     </div>
   );
