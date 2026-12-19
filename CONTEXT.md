@@ -52,8 +52,16 @@ The **Frames** a **Run** saw, the **Sightings** it got on each, and the input it
 _Avoid_: Fixture, capture
 
 **Save**:
-The account's game data as the app reads it from the cloud save. It lags the **Game window**: what the game shows now may not be in the **Save** yet.
+The account's game data as the app reads it: from the **Local save** first, else from the cloud save, with companions from the **Companion cache**. It lags the **Game window**: what the game shows now may not be in the **Save** yet.
 _Avoid_: Raw json, cloudsave data
+
+**Local save**:
+The game's own copy of the account on the PC it runs on (`mySave` in its LevelDB), written every few minutes. The app turns it into the **Save**'s shape with the game's own cloud-save builder, read from the installed game.
+_Avoid_: mySave, local file, LevelDB save
+
+**Companion cache**:
+The last companion list the app fetched from Firebase, kept on disk until the player refetches it. Companions are in neither the **Local save** nor the cloud save.
+_Avoid_: Companion doc, comp data
 
 **Game-data doc**:
 The written meaning of one game feature's fields in the **Save**: key, type, meaning, how we know and how sure we are.
