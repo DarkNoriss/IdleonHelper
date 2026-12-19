@@ -46,3 +46,60 @@ _Avoid_: Match, hit, result
 **Recording**:
 The **Frames** a **Run** saw, the **Sightings** it got on each, and the input it sent, saved so the **Run** can be replayed without the **Game window**.
 _Avoid_: Fixture, capture
+
+**Save**:
+The account's game data as the app reads it from the cloud save. It lags the **Game window**: what the game shows now may not be in the **Save** yet.
+_Avoid_: Raw json, cloudsave data
+
+**Game-data doc**:
+The written meaning of one game feature's fields in the **Save**: key, type, meaning, how we know and how sure we are.
+_Avoid_: Save schema, data notes
+
+### Sushi Station
+
+**Sushi Station**:
+The World 7 minigame where sushi are cooked onto a grid and merged into higher **Tiers** for bucks.
+
+**Slot**:
+One owned place on the Sushi Station grid that can hold one sushi. Grid positions the player does not own are locked, not **Slots**.
+_Avoid_: Cell, tile
+
+**Tier**:
+The level of one sushi, shown as a number on it when Sushi Tier Vision is on.
+_Avoid_: Level, rank
+
+**Cook**:
+Spending fuel to put a new sushi of the **Cook tier** into an empty **Slot**.
+_Avoid_: Fire, produce, spawn
+
+**Cook tier**:
+The **Tier** a **Cook** makes, chosen on the fuel bar and capped by upgrades.
+
+**Merge**:
+Dragging a sushi onto another of the same **Tier**, leaving one sushi one **Tier** higher.
+_Avoid_: Combine, upgrade
+
+**Wind chain**:
+The tier-ups that Heat of the East Wind adds to the sushi on the right after a **Merge**.
+_Avoid_: Cascade, HOTEW chain
+
+**Combo**:
+A run of **Merges** with no **Cook** and no long pause between them; its score is the sum of the **Tiers** created. The best **Combo** ever gives a permanent bucks bonus.
+_Avoid_: Streak
+
+**Burst**:
+A planned, uninterrupted series of **Merges** made to build a **Combo**.
+
+**Plate**:
+What a **Slot** sits on; its type changes what the sushi on it earns.
+_Avoid_: Tile
+
+**Fire**:
+The campfire under one grid column; its type gives every sushi in that column an effect.
+_Avoid_: Campfire, column bonus
+
+**Parked layout**:
+Where the sushi sit between **Bursts**, chosen so **Plates** and **Fires** earn the most.
+
+**Advisor**:
+The page that tells the player what limits their Sushi Station now and what to do next, without clicking anything.
