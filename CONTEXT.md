@@ -105,7 +105,11 @@ Spending fuel to put a new sushi of the **Cook tier** into an empty **Slot**.
 _Avoid_: Fire, produce, spawn
 
 **Cook tier**:
-The **Tier** a **Cook** makes, chosen on the fuel bar and capped by upgrades.
+The **Tier** a **Cook** makes, chosen on the fuel bar and capped by upgrades. With Heat of the East Wind owned, **Auto** picks it below the highest Tier the fuel cap affords, as far as the **Cook rate budget** allows.
+
+**Cook rate budget**:
+The most **Cooks** per hour a lower **Cook tier** may take at the fuel generation now: it sets how many Tiers below the highest affordable one **Auto** cooks while the Wind is owned. Default 120 an hour.
+_Avoid_: Cook speed, cook cap
 
 **Merge**:
 Dragging a sushi onto another of the same **Tier**, leaving one sushi one **Tier** higher (at the **Top Tier**, one sushi of the same **Tier**).
@@ -142,8 +146,12 @@ A run of **Merges** with no **Cook** and no long pause between them; its score i
 _Avoid_: Streak
 
 **Record hold**:
-**Auto** holding its **Burst** while it Cooks the **Board** full, because a **Burst** on the full **Board** is planned to beat the best **Combo**.
+**Auto** holding its **Burst** while it Cooks the **Board** full, because a **Burst** on the full **Board** is planned to beat the best **Combo**. Only without Heat of the East Wind; with it, every Cycle is a **Fill hold**.
 _Avoid_: Combo build, saving up
+
+**Fill hold**:
+**Auto** holding its **Bursts** every Cycle while it Cooks the **Board** full, once Heat of the East Wind is owned, so the **Wind chains** run on a **Board** with no gaps.
+_Avoid_: Full-board mode, staircase build
 
 **Creation**:
 Any event that puts a sushi of a new **Tier** on a **Slot**: a **Cook**, the target of a **Merge**, a **Wind chain** lift or a Salt lift. Each one gives **Knowledge** EXP to the **Tier** it creates.
