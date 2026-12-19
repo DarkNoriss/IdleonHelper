@@ -192,4 +192,5 @@ One **Run** of **Auto**: open the station, shop, **Cook**, **Merge**, park, and 
 _Avoid_: Loop, tick, session
 
 **Advisor**:
-The page that tells the player what limits their Sushi Station now and what to do next, without clicking anything.
+The page that tells the player what limits their Sushi Station now and what to do next, without clicking anything. Its body is **Auto**'s next steps in order, each with its reason in the words of **Auto**'s log, and under them the **Board** with a now / **Parked layout** toggle.
+_Avoid_: Dashboard, overview
