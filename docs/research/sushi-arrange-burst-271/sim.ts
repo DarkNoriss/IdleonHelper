@@ -56,6 +56,8 @@ type CookPolicy = {
   arrange?: (tiers: number[]) => number[];
   /** Arrange by forecast: each candidate's whole Burst is forecast, the best Progress wins. */
   arrangeBest?: readonly ((tiers: number[]) => number[])[];
+  /** Rank the forecasts by the highest Tier they leave first, then Progress. */
+  arrangeByHighest?: boolean;
 };
 
 /** Owned Slots with a readable sushi, row-major. */
@@ -243,7 +245,8 @@ export const simulate = (
         let best = { board, drags: 0, gain: -Infinity, i: -1 };
         policy.arrangeBest.forEach((f, i) => {
           const a = arrangeBoard(board, ctx, f);
-          const gain = boardProgress(planBurst(a.board, ctx, objective, budget).board);
+          const end = planBurst(a.board, ctx, objective, budget).board;
+          const gain = (policy.arrangeByHighest ? highestOn(end) * 2 ** 70 : 0) + boardProgress(end);
           if (gain > best.gain) best = { ...a, gain, i };
         });
         board = best.board;
@@ -468,6 +471,7 @@ export const POLICIES: CookPolicy[] = [
   arranged(fixed(0, true), "sawtooth", sawtooth), // 18
   { ...fixed(4, true), name: "hold, Cook c*-4, arranged by forecast", arrangeBest: [(t) => t, descending, sawtooth] }, // 19
   { ...fixed(0, true), name: "hold, Cook c*-0, arranged by forecast", arrangeBest: [(t) => t, descending, sawtooth] }, // 20
+  { ...fixed(4, true), name: "hold, Cook c*-4, arranged by forecast, highest Tier first", arrangeBest: [(t) => t, descending, sawtooth], arrangeByHighest: true }, // 21
 ];
 
 const median = (xs: number[]) => {
