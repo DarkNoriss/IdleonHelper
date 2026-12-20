@@ -67,6 +67,16 @@ export type CycleSummary = {
     readonly record: number;
   } | null;
   /**
+   * The Consolidation after the Cycle's last held Burst (#275, ADR 0019):
+   * the Merges of Stranded sushi and the Tier limit before and after. Null
+   * when no held Burst played; absent in summaries kept before #275.
+   */
+  readonly consolidation?: {
+    readonly merges: number;
+    readonly limitBefore: number;
+    readonly limitAfter: number;
+  } | null;
+  /**
    * The Cook tier the fuel bar shows at the end of the Cycle, as Auto read
    * or set it (#264); null when the Cycle never got to the bar; absent in
    * summaries kept before #264.
