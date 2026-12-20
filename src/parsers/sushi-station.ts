@@ -55,13 +55,15 @@ export function parseSushiStation(
   const sparks = Array.isArray(meta) ? Number(meta[2] ?? 0) || 0 : 0;
   const fuelCurrent = Array.isArray(meta) ? Number(meta[0] ?? 0) || 0 : 0;
 
-  // Account-wide research level = max of `Lv0_<i>[20]` across all 10 chars.
-  let researchLevel = 0;
-  for (let i = 0; i < 10; i++) {
+  // Research skill level of every character (`Lv0_<char>[20]`). The shop is
+  // gated by the active character's, which the Save does not name (#239).
+  const researchByCharacter: number[] = [];
+  for (let i = 0; ; i++) {
     const lv0 = parseArrayValue(root[`Lv0_${i}`]);
-    if (Array.isArray(lv0)) {
-      researchLevel = Math.max(researchLevel, Number(lv0[20] ?? 0) || 0);
+    if (!Array.isArray(lv0)) {
+      break;
     }
+    researchByCharacter.push(Number(lv0[20] ?? 0) || 0);
   }
 
   const bundlesRaw = parsePassthrough(root.BundlesReceived);
@@ -105,7 +107,7 @@ export function parseSushiStation(
   return {
     upgradeLevels,
     bucks,
-    researchLevel,
+    researchByCharacter,
     knowledgeCat6Total,
     rogBonus26,
     rawSushiData,

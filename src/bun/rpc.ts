@@ -1,10 +1,13 @@
 import { BrowserView } from "electrobun/bun";
+import { errorMessage } from "../shared/error-message";
 import type { AppRPC } from "../shared/rpc-schema";
 import { cancelSignIn, signIn } from "./auth/auth-rpc";
 import { isDevBuild } from "./build-info";
 import { getMainWindow } from "./main-window";
 import { queueEngine } from "./queue/index";
+import { saveHolder } from "./save/save-holder";
 import { cancelSolver, solve, weeklyBattleFetch } from "./scripts/index";
+import { sushiSessions } from "./scripts/world7/sushi-station/app-sessions";
 import { getState, setState } from "./state-hub";
 import { getLogs, logger } from "./utils/index";
 
@@ -25,6 +28,10 @@ export const createAppRpc = () =>
         queueRemove: ({ itemId }) => {
           logger.log(`RPC: queueRemove ${itemId}`);
           queueEngine.remove(itemId);
+        },
+        queueUpdateArgs: ({ itemId, args }) => {
+          logger.log(`RPC: queueUpdateArgs ${itemId}`);
+          return queueEngine.updateArgs(itemId, args);
         },
         queueClear: () => {
           logger.log("RPC: queueClear");
@@ -52,6 +59,8 @@ export const createAppRpc = () =>
         appIsDev: () => isDevBuild(),
         authSignIn: () => signIn(),
         authCancel: () => cancelSignIn(),
+        sushiSessionsList: () => sushiSessions().list(),
+        sushiSessionRead: ({ sessionId }) => sushiSessions().read(sessionId),
       },
       messages: {
         windowMinimize: () => {
@@ -70,6 +79,13 @@ export const createAppRpc = () =>
         },
         windowClose: () => {
           getMainWindow()?.close();
+        },
+        saveChanged: ({ json, fromCache }) => {
+          try {
+            saveHolder.put(json, { fromCache });
+          } catch (error) {
+            logger.warn(`save: kept the last Save - ${errorMessage(error)}`);
+          }
         },
       },
     },

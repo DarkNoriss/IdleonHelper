@@ -18,7 +18,10 @@ internal static class GameOps
 {
   public static readonly InputLane Lane = new();
 
-  /// <summary>Window capture shares one capture session, so Frames are taken one at a time.</summary>
+  /// <summary>
+  /// Frames are taken one at a time: PrintWindow blocks until the game has
+  /// painted on its own UI thread (ADR 0016). Ops that take no Frame never wait here.
+  /// </summary>
   private static readonly SemaphoreSlim CaptureGate = new(1, 1);
 
   /// <summary>Ops that move the mouse or press keys; they run in the input lane.</summary>
@@ -27,11 +30,14 @@ internal static class GameOps
   /// <summary>Runs one op; an input op's caller already holds its place in the input lane.</summary>
   public static Task<object?> Run(string op, object args, CancellationToken ct) => (op, args) switch
   {
-    ("look", LookArgs a) => Box(Look(a.Targets, a.Debug, a.SaveFrameTo, ct)),
+    ("look", LookArgs a) => Box(Look(a.Targets, a.Debug, a.SaveFrameTo, a.Frame, ct)),
     ("waitFor", WaitForArgs a) => Box(WaitFor(a.Targets, a.TimeoutMs, a.IntervalMs, a.Debug, a.SaveFrameTo, ct)),
     ("classify", ClassifyArgs a) => Box(Classify(a, ct)),
     ("clickWhenSeen", ClickWhenSeenArgs a) => Box(ClickWhenSeen(a, ct)),
     ("snapshot", SnapshotArgs a) => Box(Snapshot(a, ct)),
+    ("template", TemplateArgs a) => Box(Template(a, ct)),
+    ("readSlots", ReadSlotsArgs a) => Box(ReadSlots(a, ct)),
+    ("sessionLocked", SessionLockedArgs) => Task.FromResult<object?>(new SessionLockedResult(Session.IsLocked())),
     ("click", ClickArgs a) => Input(c => MouseSimulator.Click(ToPoint(a.Point), c, a.Times, a.Interval, a.HoldTime), ct),
     ("clickAll", ClickAllArgs a) => Input(async c =>
     {
@@ -68,11 +74,28 @@ internal static class GameOps
     }
   }
 
+  /// <summary>
+  /// The Frame a read works on: the saved Frame file when one is named (dev
+  /// tooling, ADR 0006), else a fresh capture of the Game window.
+  /// </summary>
+  private static async Task<Mat> SourceFrame(string? frameFile, CancellationToken ct)
+  {
+    if (frameFile == null) return await CaptureFrame(ct);
+    if (!Path.IsPathFullyQualified(frameFile))
+      throw new ProtocolException(ErrorCodes.BadRequest, $"frame must be an absolute path: {frameFile}");
+    if (!File.Exists(frameFile))
+      throw new FileNotFoundException($"Frame file not found: {frameFile}", frameFile);
+    var frame = Cv2.ImRead(frameFile, ImreadModes.Color);
+    if (!frame.Empty()) return frame;
+    frame.Dispose();
+    throw new ProtocolException(ErrorCodes.BadRequest, $"frame is not a readable image: {frameFile}");
+  }
+
   private static async Task<LookResult> Look(
-    Dictionary<string, TargetDto> targets, bool debug, string? saveFrameTo, CancellationToken ct)
+    Dictionary<string, TargetDto> targets, bool debug, string? saveFrameTo, string? frameFile, CancellationToken ct)
   {
     using var templates = Templates.Load(targets);
-    using var frame = await CaptureFrame(ct);
+    using var frame = await SourceFrame(frameFile, ct);
     SaveFrame(frame, saveFrameTo);
     return Match(frame, targets, templates, debug, ct);
   }
@@ -124,7 +147,7 @@ internal static class GameOps
   private static async Task<ClassifyResult> Classify(ClassifyArgs a, CancellationToken ct)
   {
     var (lower, upper) = HsvBounds(a.Matcher);
-    using var frame = await CaptureFrame(ct);
+    using var frame = await SourceFrame(a.Frame, ct);
     SaveFrame(frame, a.SaveFrameTo);
     var results = ImageProcessing.ReadRegions(
       frame,
@@ -140,16 +163,135 @@ internal static class GameOps
       .ToList());
   }
 
+  /// <summary>
+  /// Reads every position on one Frame (ADR 0008). With until, polls Frames
+  /// like waitFor and answers the first read where a watched position differs
+  /// from the previous read (its number, or whether its region has bright
+  /// pixels; with compare "pixels", which pixels are bright), or the last read
+  /// with timedOut. A Frame file never changes, so
+  /// it is read once.
+  /// </summary>
+  private static async Task<ReadSlotsResult> ReadSlots(ReadSlotsArgs a, CancellationToken ct)
+  {
+    var reader = LabelReader.Load(a);
+    var until = a.Until;
+    if (until != null)
+    {
+      if (until.Previous.Count != a.Positions.Count)
+        throw new ProtocolException(ErrorCodes.BadRequest,
+          $"until.previous has {until.Previous.Count} reads for {a.Positions.Count} positions");
+      if (until.Watch.Any(i => i < 0 || i >= a.Positions.Count))
+        throw new ProtocolException(ErrorCodes.BadRequest, "until.watch names a position that is not requested");
+      if (until.Compare is not (null or "label" or "pixels"))
+        throw new ProtocolException(ErrorCodes.BadRequest, $"until.compare must be label or pixels: {until.Compare}");
+    }
+
+    var stopwatch = Stopwatch.StartNew();
+    while (true)
+    {
+      ct.ThrowIfCancellationRequested();
+      using var frame = await SourceFrame(a.Frame, ct);
+      var slots = reader.Read(frame, a.Positions);
+      var changed = until == null ||
+                    until.Watch.Any(i => Differs(until.Previous[i], slots[i], until.Compare == "pixels"));
+      var last = until == null || a.Frame != null ||
+                 stopwatch.ElapsedMilliseconds + until.IntervalMs >= until.TimeoutMs;
+      if (changed || last)
+      {
+        SaveFrame(frame, a.SaveFrameTo);
+        return new ReadSlotsResult(slots, !changed, FrameHash(frame));
+      }
+      await Task.Delay(Math.Max(until!.IntervalMs, 1), ct);
+    }
+  }
+
+  /// <summary>A hash of the Frame's pixels (SHA-256, first 16 hex digits): equal for byte-identical Frames.</summary>
+  private static string FrameHash(Mat frame)
+  {
+    using var continuous = frame.IsContinuous() ? null : frame.Clone();
+    var source = continuous ?? frame;
+    var length = (int)(source.Total() * source.ElemSize());
+    byte[] hash;
+    unsafe
+    {
+      hash = System.Security.Cryptography.SHA256.HashData(new ReadOnlySpan<byte>((void*)source.Data, length));
+    }
+    return Convert.ToHexStringLower(hash, 0, 8);
+  }
+
+  private static bool Differs(SlotReadDto before, SlotReadDto now, bool pixels) =>
+    pixels
+      ? before.Mask != now.Mask
+      : before.Value != now.Value || (before.Bright > 0) != (now.Bright > 0);
+
   private static async Task<SnapshotResult> Snapshot(SnapshotArgs a, CancellationToken ct)
   {
-    using var frame = await CaptureFrame(ct);
+    using var frame = await SourceFrame(a.Frame, ct);
     using var image = Filter(frame, a.Matcher);
+    return new SnapshotResult(WriteSnapshot(image, a.Matcher?.Kind ?? "color"));
+  }
+
+  /// <summary>Writes an image into the snapshots folder; returns its path.</summary>
+  private static string WriteSnapshot(Mat image, string kind)
+  {
     var dir = Path.Combine(AppContext.BaseDirectory, "frames");
     Directory.CreateDirectory(dir);
-    var kind = a.Matcher?.Kind ?? "color";
     var path = Path.Combine(dir, $"{kind}-{DateTime.UtcNow:yyyyMMdd-HHmmssfff}.png");
     Cv2.ImWrite(path, image);
-    return new SnapshotResult(path);
+    return path;
+  }
+
+  /// <summary>The self-check look keeps Sightings at or above this score.</summary>
+  private const double TemplateCheckThreshold = 0.9;
+
+  /// <summary>The self-check look answers at most this many Sightings.</summary>
+  private const int TemplateCheckSightings = 10;
+
+  /// <summary>
+  /// Cuts a template out of a Frame (dev tooling, ADR 0006): the region,
+  /// filtered through the matcher when given, is written as a PNG; then the new
+  /// template is looked for on the same Frame, which should score about 1.
+  /// </summary>
+  private static async Task<TemplateResult> Template(TemplateArgs a, CancellationToken ct)
+  {
+    if (!Path.IsPathFullyQualified(a.SaveTo))
+      throw new ProtocolException(ErrorCodes.BadRequest, $"saveTo must be an absolute path: {a.SaveTo}");
+    if (!a.SaveTo.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+      throw new ProtocolException(ErrorCodes.BadRequest, $"saveTo must be a .png file: {a.SaveTo}");
+    if (File.Exists(a.SaveTo) && !a.Overwrite)
+      throw new ProtocolException(ErrorCodes.BadRequest, $"{a.SaveTo} already exists; pass overwrite to replace it");
+    var matcher = a.Matcher ?? new MatcherDto("gray");
+    if (matcher.Kind is not ("gray" or "hsv"))
+      throw new ProtocolException(ErrorCodes.BadRequest, $"Unknown matcher: {matcher.Kind}");
+
+    using var frame = await SourceFrame(a.Frame, ct);
+    var r = a.Region;
+    if (r.Width <= 0 || r.Height <= 0 || r.X < 0 || r.Y < 0 || r.X + r.Width > frame.Width ||
+        r.Y + r.Height > frame.Height)
+      throw new ProtocolException(ErrorCodes.BadRequest,
+        $"region {r.X},{r.Y} {r.Width}x{r.Height} is not inside the {frame.Width}x{frame.Height} Frame");
+    var source = a.Frame ?? WriteSnapshot(frame, "color");
+
+    using (var view = Filter(frame, a.Matcher))
+    using (var crop = new Mat(view, new Rect(r.X, r.Y, r.Width, r.Height)))
+    {
+      var dir = Path.GetDirectoryName(a.SaveTo);
+      if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+      if (!Cv2.ImWrite(a.SaveTo, crop))
+        throw new ProtocolException(ErrorCodes.Internal, $"could not write {a.SaveTo}");
+    }
+
+    var targets = new Dictionary<string, TargetDto>
+    {
+      ["template"] = new(a.SaveTo, matcher, null, TemplateCheckThreshold),
+    };
+    using var templates = Templates.Load(targets);
+    var look = Match(frame, targets, templates, false, ct);
+    var sightings = look.Sightings["template"]
+      .OrderByDescending(s => s.Score)
+      .Take(TemplateCheckSightings)
+      .ToList();
+    return new TemplateResult(a.SaveTo, source, new TemplateCheck(sightings, look.Best["template"]));
   }
 
   /// <summary>Record mode: writes the Frame a look answered on, in colour, when asked.</summary>
@@ -228,6 +370,7 @@ internal static class GameOps
   {
     var filtered = new Dictionary<string, Mat>();
     var sightings = new Dictionary<string, List<SightingDto>>();
+    var bestScores = new Dictionary<string, double>();
     var debugPaths = debug ? new Dictionary<string, string>() : null;
     try
     {
@@ -251,6 +394,7 @@ internal static class GameOps
         sightings[name] = matches
           .Select(m => new SightingDto(new PointDto(m.Point.X, m.Point.Y), m.Similarity))
           .ToList();
+        bestScores[name] = best;
 
         if (debugPaths != null)
         {
@@ -264,6 +408,6 @@ internal static class GameOps
       foreach (var view in filtered.Values) view.Dispose();
     }
 
-    return new LookResult(sightings, debugPaths);
+    return new LookResult(sightings, bestScores, debugPaths);
   }
 }

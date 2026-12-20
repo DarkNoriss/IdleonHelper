@@ -97,6 +97,88 @@ export type Classification = {
   debugPath?: string;
 };
 
+/**
+ * A digit glyph of a number label: its value and its mask image (an asset
+ * path, as a Target image). The image is gray: 255 must be fill, 0 must be
+ * dark, anything else is ignored, with a one-pixel margin round the fill box.
+ */
+export type Glyph = { value: number; image: string };
+
+/** A glyph is accepted at `maxDistance` or less when the next-best is at least `margin` worse. */
+export type GlyphAccept = { maxDistance: number; margin: number };
+
+/**
+ * How a right-aligned number label is read: a pixel is fill when its V is at
+ * least `fillV`; `anchor` is the offset from a position to the right-most
+ * glyph's last fill column (x) and first fill row (y); glyphs sit `gap`
+ * columns apart. `last` accepts the right-most glyph, `more` each one to its
+ * left (a leading 0 is never read), at most `maxGlyphs` in all.
+ */
+export type LabelRule = {
+  glyphs: Glyph[];
+  fillV: number;
+  anchor: Point;
+  gap: number;
+  last: GlyphAccept;
+  more: GlyphAccept;
+  maxGlyphs: number;
+};
+
+/**
+ * What one Frame is read for at each position (ADR 0008): its number label,
+ * the HSV at `sample` (an offset from the position), and the pixels at V >=
+ * `brightV` in the region of that size centred on it.
+ */
+export type ReadSlotsRequest = {
+  positions: Point[];
+  label: LabelRule;
+  sample: Point;
+  region: { width: number; height: number; brightV: number };
+  /**
+   * Wait instead of reading once: poll Frames until a watched position (an
+   * index into `positions`) reads differently from `previous`, or
+   * `timeoutMs` passes. `compare` "label" (the default): its number, or
+   * whether its region has bright pixels; "pixels": which pixels of its
+   * region are bright (`mask`), for text that is no Tier label.
+   */
+  until?: {
+    previous: SlotRead[];
+    watch: number[];
+    timeoutMs: number;
+    intervalMs?: number;
+    compare?: "label" | "pixels";
+  };
+};
+
+/**
+ * One position's read: the number on its label, null when none was accepted;
+ * the right-most glyph place's best and next-best distances and the best
+ * glyph's value there (`nearest`, even when rejected); the HSV at the sample
+ * point; and the bright pixels in its region.
+ */
+export type SlotRead = {
+  value: number | null;
+  best: number;
+  nextBest: number;
+  nearest: number;
+  hsv: Hsv;
+  bright: number;
+  /** A hash of which pixels of the region are bright; 0 when none (absent in older Recordings). */
+  mask?: number;
+};
+
+/**
+ * Every position's read, in request order; `timedOut` when an `until` ran out
+ * unchanged. `frame` is a hash of the whole Frame the read answered on: two
+ * reads with the same hash saw byte-identical Frames, which a live game never
+ * shows for long (a Frozen Frame). Absent in older Recordings.
+ */
+export type SlotsRead = {
+  slots: SlotRead[];
+  timedOut: boolean;
+  frame?: string;
+};
+
 export type SnapshotOptions = { matcher?: Matcher };
 
 export type Snapshot = { path: string };
@@ -118,6 +200,11 @@ export type Game = {
     request: ClassifyRequest,
     options?: LookOptions
   ): Promise<Classification[]>;
+  /** Read number labels, a sample colour and bright pixels at positions of one Frame. */
+  readSlots(
+    request: ReadSlotsRequest,
+    options?: LookOptions
+  ): Promise<SlotsRead>;
   click(point: Point, options?: ClickOptions): Promise<void>;
   clickAll(
     points: Point[],
@@ -141,6 +228,12 @@ export type Game = {
   key(key: number, options?: KeyOptions): Promise<void>;
   /** Take a Frame of the Game window, optionally colour-filtered. */
   snapshot(options?: SnapshotOptions): Promise<Snapshot>;
+  /**
+   * Whether the Windows session is locked or its RDP client disconnected. For
+   * the log: Frames come from PrintWindow and stay fresh either way, so it
+   * does not end a Cycle (ADR 0016). Cheap: no Frame is taken.
+   */
+  sessionLocked(): Promise<boolean>;
 };
 
 /** Tells the single-Target form from the named multi-Target form. */

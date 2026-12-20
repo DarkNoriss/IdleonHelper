@@ -9,15 +9,9 @@ export type PanicResult = {
 };
 
 export const panicExit = (): PanicResult => {
-  const snapshot = queueEngine.get();
-  const cancelledItemIds = [
-    ...(snapshot.runningItem ? [snapshot.runningItem.itemId] : []),
-    ...snapshot.queue.filter((i) => i.status === "queued").map((i) => i.itemId),
-    ...queueEngine.cancelAdhoc(),
-  ];
-  queueEngine.pause();
-  queueEngine.clear();
-  queueEngine.resume();
+  // Stops the running Run and every ad-hoc Run and empties the Queue, so no
+  // Queue item comes back afterwards (ADR 0012).
+  const cancelledItemIds = queueEngine.stopAll();
   logger.log(
     `dev: panic triggered - cancelled ${cancelledItemIds.length} item(s)`
   );

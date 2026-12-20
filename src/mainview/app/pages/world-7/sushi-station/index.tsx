@@ -1,154 +1,135 @@
-import { Tabs } from "@base-ui/react/tabs";
-import { useEffect, useState } from "react";
-import {
-  Block,
-  PageHead,
-  RunBtn,
-  TermCheckbox,
-  TermTabs,
-} from "@/components/terminal";
+import { useEffect, useMemo } from "react";
+import { PageHead, RunBtn } from "@/components/terminal";
 import { DisabledHint } from "@/components/terminal/disabled-hint";
+import { useMainState } from "@/hooks/use-main-state";
+import { useTickingAge } from "@/hooks/use-ticking-age";
+import { useUpgraderFreshnessGate } from "@/hooks/use-upgrader-freshness-gate";
 import { rpc } from "@/lib/rpc";
 import { useGameData } from "@/providers/game-data-provider";
-import { useUiPrefsStore } from "@/store/ui-prefs.ts";
-import { UpgradeOptimizer } from "./upgrade-optimizer";
+import { useConnectionStore } from "@/store/connection";
+import { SUSHI_AUTO_DEFAULTS, useUiPrefsStore } from "@/store/ui-prefs";
+import type { SushiMode } from "@/types/scripts";
+import { Advisor, type AdvisorButtonsContext } from "./advisor";
+import { autoItemsToUpdate, isMode, SUSHI_SCRIPT_ID } from "./auto-item";
+import { useRecentCycles } from "./sessions";
+import { useAutoSessions } from "./use-auto-sessions";
+import { useNextSteps } from "./use-next-steps";
 
-const HOTEW_RESEARCH_LV_REQ = 49;
+const SCRIPT_ID = SUSHI_SCRIPT_ID;
 
-type ActiveTab = "scripts" | "optimizer";
+const MODE_BUTTONS = [
+  "merge",
+  "wind",
+  "park",
+] as const satisfies readonly SushiMode[];
 
-const TABS = [
-  { value: "scripts", label: "scripts" },
-  { value: "optimizer", label: "optimizer" },
-] as const satisfies readonly { value: ActiveTab; label: string }[];
+/**
+ * The mode buttons. `auto` queues Auto, which comes back Cycle after Cycle
+ * until stopped (ADR 0012); the others run one mode of the Sushi Script once
+ * with the Advisor's settings; `upgrade` buys the buy step's list once.
+ */
+const ModeButtons = ({ buys, windOwned, planning }: AdvisorButtonsContext) => {
+  const settings = useSettings();
+  const lastRunAt = useUiPrefsStore((s) => s.sushiUpgraderRun.lastRunAt);
+  const setUpgraderRun = useUiPrefsStore((s) => s.setSushiUpgraderRun);
+  const { dataIsStale } = useUpgraderFreshnessGate({
+    scriptId: SCRIPT_ID,
+    lastRunAt,
+    setLastRunAt: (ms) => setUpgraderRun({ lastRunAt: ms }),
+  });
+  const upgradeHint = dataIsStale
+    ? "waiting for the Save to show the last run's purchases"
+    : planning
+      ? "planning the buy list"
+      : buys.length === 0
+        ? "nothing to buy now"
+        : null;
+
+  return (
+    <>
+      <RunBtn
+        argsMatch={isMode("auto")}
+        getArgs={() => ["auto", settings]}
+        label="auto"
+        scriptId={SCRIPT_ID}
+        small
+      />
+      {MODE_BUTTONS.map((mode) => {
+        const hint =
+          mode === "wind" && !windOwned
+            ? "Heat of the East Wind is not owned (Save): use merge"
+            : null;
+        return (
+          <DisabledHint disabled={hint !== null} key={mode} popover={hint}>
+            <RunBtn
+              argsMatch={isMode(mode)}
+              disabled={hint !== null}
+              getArgs={() => [mode, settings]}
+              label={mode}
+              scriptId={SCRIPT_ID}
+              small
+            />
+          </DisabledHint>
+        );
+      })}
+      <DisabledHint disabled={upgradeHint !== null} popover={upgradeHint}>
+        <RunBtn
+          argsMatch={isMode("upgrade")}
+          disabled={upgradeHint !== null}
+          getArgs={() => ["upgrade", settings, buys]}
+          label={`upgrade (${buys.length})`}
+          scriptId={SCRIPT_ID}
+          small
+        />
+      </DisabledHint>
+    </>
+  );
+};
+
+/** Auto's settings from the ui-prefs store, unset keys at their defaults. */
+const useSettings = () => {
+  const stored = useUiPrefsStore((s) => s.sushiAuto);
+  return useMemo(() => ({ ...SUSHI_AUTO_DEFAULTS, ...stored }), [stored]);
+};
+
+/** A settings change gives Auto's Queue item new args: its next Cycle takes them. */
+const useAutoSettingsSync = (settings: ReturnType<typeof useSettings>) => {
+  const queue = useMainState("queue");
+  const items = queue === null ? [] : queue.queue;
+  const stale = autoItemsToUpdate(items, settings).join(" ");
+  useEffect(() => {
+    for (const itemId of stale === "" ? [] : stale.split(" ")) {
+      void rpc.request.queueUpdateArgs({ itemId, args: ["auto", settings] });
+    }
+  }, [stale, settings]);
+};
 
 const SushiStation = () => {
-  const [isDev, setIsDev] = useState(false);
-  const [activeTab, setActiveTab] = useState<ActiveTab>("scripts");
-
-  const shouldCook = useUiPrefsStore((s) => s.sushi.shouldCook);
-  const setSushi = useUiPrefsStore((s) => s.setSushi);
-
-  const sushiHeatOfTheEastWind = useUiPrefsStore(
-    (s) => s.sushiHeatOfTheEastWind
-  );
-  const setSushiHeatOfTheEastWind = useUiPrefsStore(
-    (s) => s.setSushiHeatOfTheEastWind
-  );
-
   const { sushiStation } = useGameData();
-  const researchLevel = sushiStation?.researchLevel;
-  const hotewLocked =
-    researchLevel !== undefined && researchLevel < HOTEW_RESEARCH_LV_REQ;
-  const hotewLockHint = hotewLocked
-    ? `locked - requires research level ${HOTEW_RESEARCH_LV_REQ} (current: ${researchLevel})`
-    : null;
-
-  useEffect(() => {
-    rpc.request
-      .appIsDev()
-      .then(setIsDev)
-      .catch(() => setIsDev(false));
-  }, []);
+  const settings = useSettings();
+  useAutoSettingsSync(settings);
+  const setSettings = useUiPrefsStore((s) => s.setSushiAuto);
+  const lastUpdated = useConnectionStore((s) => s.lastUpdated);
+  const saveAgeMs = useTickingAge(lastUpdated);
+  // Auto's Cycle summaries of the last day: the Knowledge rate (#253).
+  const cycles = useRecentCycles();
+  const session = useAutoSessions();
+  const { plan, planning } = useNextSteps(sushiStation, settings, cycles);
 
   return (
     <>
       <PageHead path="world-7 / sushi-station" title="sushi-station" />
-      <TermTabs onValueChange={setActiveTab} tabs={TABS} value={activeTab}>
-        <Tabs.Panel value="scripts">
-          <Block
-            note="open the sushi station in-game. the script reads the board visually and merges pairs it finds."
-            tag="script"
-            title="sushi.merge"
-          >
-            <div className="mb-3">
-              <TermCheckbox
-                checked={shouldCook}
-                label="auto-cook on empty board"
-                onChange={(v) => setSushi({ shouldCook: v })}
-              />
-            </div>
-            <RunBtn
-              getArgs={() => [shouldCook]}
-              label="start merge"
-              scriptId="world7.sushiStation.sushiStationMerge"
-            />
-          </Block>
-          <Block
-            note="in-game buff: combining a sushi tiers-up the one to its right, if it's lower tiered. this script feeds that chain - drains stuck high tiers and seeds merges from the bottom, optionally cooking new sushi between iterations. loops until stopped."
-            tag="script"
-            title="sushi.heat-of-the-east-wind"
-          >
-            <div className="mb-3 flex flex-col gap-2">
-              <TermCheckbox
-                checked={sushiHeatOfTheEastWind.shouldCook}
-                label="auto-cook on empty board"
-                onChange={(v) => setSushiHeatOfTheEastWind({ shouldCook: v })}
-              />
-              <TermCheckbox
-                checked={sushiHeatOfTheEastWind.mergeAboveHotew ?? false}
-                label="merge above HOTEW band"
-                onChange={(v) =>
-                  setSushiHeatOfTheEastWind({ mergeAboveHotew: v })
-                }
-              />
-            </div>
-            {(() => {
-              const button = (
-                <RunBtn
-                  disabled={hotewLocked}
-                  getArgs={() => [
-                    sushiHeatOfTheEastWind.shouldCook,
-                    sushiHeatOfTheEastWind.mergeAboveHotew ?? false,
-                  ]}
-                  label="start loop"
-                  scriptId="world7.sushiStation.sushiStationHeatOfTheEastWind"
-                />
-              );
-              return hotewLockHint ? (
-                <DisabledHint disabled popover={hotewLockHint}>
-                  {button}
-                </DisabledHint>
-              ) : (
-                button
-              );
-            })()}
-          </Block>
-          <Block
-            note="single sort pass: arranges sushi in descending tier order along the snake. no merging, no cooking."
-            tag="script"
-            title="sushi.sort"
-          >
-            <RunBtn
-              label="sort once"
-              scriptId="world7.sushiStation.sushiStationSort"
-            />
-          </Block>
-          {isDev && (
-            <div className="mt-1.5 rounded-[5px] border border-dashed border-border bg-black/20 px-2.5 pt-2 pb-1">
-              <div className="mb-1.5 flex items-center gap-2 px-1 font-mono text-[9.5px] tracking-[0.6px] text-text-muted uppercase">
-                <span>dev only</span>
-                <span className="h-px flex-1 bg-border-soft" />
-              </div>
-              <Block
-                dev
-                note="captures filtered cell images for new sushi tier templates."
-                tag="script"
-                title="sushi.merge-debug"
-              >
-                <RunBtn
-                  label="debug merge"
-                  scriptId="world7.sushiStation.sushiStationMergeDebug"
-                  small
-                />
-              </Block>
-            </div>
-          )}
-        </Tabs.Panel>
-        <Tabs.Panel value="optimizer">
-          <UpgradeOptimizer />
-        </Tabs.Panel>
-      </TermTabs>
+      <Advisor
+        buttons={ModeButtons}
+        cycles={cycles}
+        onSettings={setSettings}
+        plan={plan}
+        planning={planning}
+        saveAgeMs={saveAgeMs}
+        session={session}
+        settings={settings}
+        station={sushiStation}
+      />
     </>
   );
 };

@@ -1,0 +1,934 @@
+/**
+ * The Sushi Station optimizer's model (ADR 0010, #216, #237): the Cook tier,
+ * the Bottleneck, Progress per hour with fuel valued at the Cook tier, the
+ * Parked layout by `Plate x Fire`, the Fire rule and the planner objectives
+ * for each Priority. Pure; the Scripts, the Advisor and Auto share it.
+ *
+ * ADR 0013: `objectiveFor` takes extra `ObjectiveTerm`s in Progress units
+ * (Knowledge from `./knowledge`, the Combo record), and the Fire rule puts
+ * Lithium outside the green set when fuel is not the Bottleneck.
+ *
+ * @see docs/game-data/sushi-station.md
+ */
+import {
+  currencyPerTier,
+  fireplaceEffectBase,
+  fuelCapacity,
+  fuelCostPerTier,
+  fuelGenPerHr,
+  knowledgeBonusTotals,
+  SUSHI_UPGRADE,
+  upgradeOwned,
+  slotEffectBase,
+  upgradeQTY,
+} from "@/parsers/sushi-station-formulas";
+import type { SushiPriority } from "@/types/scripts";
+import type { SushiStationData } from "@/types/sushi-station";
+import { type Board, COLUMNS, highestOn } from "./board";
+import {
+  type Objective,
+  type PlanNode,
+  type PlanStep,
+  sushiProgress,
+} from "./planner";
+import { plural } from "./words";
+
+/** Fire types as the Save codes them (`Sushi[3]`). */
+export const FIRE = {
+  none: -1,
+  charcoal: 0,
+  barium: 1,
+  copper: 2,
+  lithium: 3,
+  potassium: 4,
+} as const;
+
+const FIRE_NAMES: Readonly<Record<number, string>> = {
+  [FIRE.none]: "none",
+  [FIRE.charcoal]: "orange",
+  [FIRE.barium]: "green",
+  [FIRE.copper]: "blue",
+  [FIRE.lithium]: "pink",
+  [FIRE.potassium]: "purple",
+};
+
+/** A Fire type by its colour on screen (Charcoal is orange, Barium green). */
+export const fireName = (type: number): string =>
+  FIRE_NAMES[type] ?? `type ${type}`;
+
+/** Plates as the Save codes them (`Sushi[1]`). */
+export const PLATE = { regular: 0, hot: 1, cold: 2, milktoast: 3 } as const;
+
+/** The Firelighter upgrade id (`Sushi[2]`) that lets a Fire take each type. */
+const FIRELIGHTER: Readonly<Record<number, number>> = {
+  [FIRE.barium]: SUSHI_UPGRADE.bariumFirelighter,
+  [FIRE.copper]: SUSHI_UPGRADE.copperFirelighter,
+  [FIRE.lithium]: SUSHI_UPGRADE.lithiumFirelighter,
+  [FIRE.potassium]: SUSHI_UPGRADE.potassiumFirelighter,
+};
+
+/** `ln(after / before)`: a gain in the objective's units; 0 unless both are positive. */
+export const lnRatio = (after: number, before: number): number =>
+  after > 0 && before > 0 ? Math.log(after / before) : 0;
+
+/**
+ * What scales every Fire's effect: Knowledge category 9 and the sparks. The
+ * formulas module keeps the game's own name (`fireplaceEffectBase`); the
+ * Sushi code speaks of Fires.
+ */
+export const fireEffectBaseOf = (
+  knowledgeTotals: readonly number[],
+  sparks: number
+): number => fireplaceEffectBase(knowledgeTotals, sparks);
+
+/** What the optimizer needs from the Save, in its own units. */
+export type StationModel = {
+  /** The highest Cook tier the upgrades allow (1-based). */
+  readonly maxCookTier: number;
+  readonly fuelCap: number;
+  /** Fuel per hour with no Charcoal in any column. */
+  readonly fuelGenBase: number;
+  /** Scales the Hot Plate's effect (`1 + Knowledge[8]/100`). */
+  readonly slotEffectBase: number;
+  /** Scales every Fire's effect, Charcoal and Barium included. */
+  readonly fireEffectBase: number;
+  /** The Fire types a Fire click can cycle through, in Save code order. */
+  readonly firesOwned: readonly number[];
+  /** Seared Knowledge: Creations earn Knowledge EXP (unset: not owned). */
+  readonly searedKnowledgeOwned?: boolean;
+  /** Heat of the East Wind: the Cook tier goes lower (ADR 0015; unset: not owned). */
+  readonly windOwned?: boolean;
+  /**
+   * The limited mode's Cook rate budget in Cooks an hour (#267): the
+   * player's setting, not the Save's. Null or unset: no budget, the default.
+   */
+  readonly cookRateBudget?: number | null;
+};
+
+/** The model from the parsed Save (`parseSushiStation`). */
+export const stationModelFromSave = (
+  station: SushiStationData
+): StationModel => {
+  const levels = station.upgradeLevels;
+  const knowledge = knowledgeBonusTotals(station.rawSushiData);
+  return {
+    maxCookTier:
+      Math.round(upgradeQTY(SUSHI_UPGRADE.superiorSushiSkillz, levels)) + 1,
+    fuelCap: fuelCapacity(levels, knowledge, station.hasBundleV),
+    fuelGenBase: fuelGenPerHr(
+      levels,
+      station.rawSushiData,
+      knowledge,
+      0,
+      station.hasBundleV
+    ),
+    slotEffectBase: slotEffectBase(knowledge),
+    fireEffectBase: fireEffectBaseOf(knowledge, station.sparks),
+    firesOwned: [
+      FIRE.charcoal,
+      ...[FIRE.barium, FIRE.copper, FIRE.lithium, FIRE.potassium].filter(
+        (type) => upgradeOwned(levels, FIRELIGHTER[type]!)
+      ),
+    ],
+    searedKnowledgeOwned: upgradeOwned(levels, SUSHI_UPGRADE.searedKnowledge),
+    windOwned: upgradeOwned(levels, SUSHI_UPGRADE.heatOfTheEastWind),
+    ...(station.cookRateBudget == null
+      ? {}
+      : { cookRateBudget: station.cookRateBudget }),
+  };
+};
+
+/**
+ * The Cook tier the fuel bar shows (1-based) from the Save's `Sushi[4][4]`:
+ * one more. A Cook writes index `Sushi[4][4] - 1` and the "i" lift raises it
+ * one Tier (#222); live (#244) the Save held 13, the bar showed 14 at a cost
+ * of 25,646 and a Cook made a Tier 14.
+ */
+export const cookTierOnBar = (stat: number | undefined): number =>
+  Math.max(1, Math.round(Number(stat ?? 0) || 0) + 1);
+
+/** Fuel per Cook of 1-based Tier `tier` (`10*1.83^t - t^2`, 0-based `t`). */
+export const fuelCost = (tier: number): number => fuelCostPerTier(tier - 1);
+
+/**
+ * The highest affordable Tier `c*` (ADR 0010): the highest at or below the
+ * max Cook tier whose cost is at most the fuel cap. Below that cost Auto
+ * waits for fuel. The Cook bonus is the same at every Tier, so it does not
+ * enter the pick.
+ */
+export const highestAffordableTier = (
+  model: Pick<StationModel, "maxCookTier" | "fuelCap">
+): number => {
+  for (let tier = Math.max(1, model.maxCookTier); tier > 1; tier--) {
+    if (fuelCost(tier) <= model.fuelCap) {
+      return tier;
+    }
+  }
+  return 1;
+};
+
+/**
+ * The Cook rate budget of the limited mode (ADR 0015, #267): the most Cooks
+ * per hour a lower Cook tier may take at the fuel generation now, for a PC
+ * the player also uses. The default is no budget (`GAME_WINDOW_COOKS_PER_HOUR`
+ * and `MAX_COOK_OFFSET` set the depth).
+ */
+export const COOK_RATE_BUDGET = 120;
+
+/**
+ * Seconds of the Game window one Cook takes with its share of the drags
+ * (#267): a Cook shows in 0.3-0.55 s (measured live), and each Cook needs
+ * about 2.3 drags (the study of #260), a drag with its read and chain wait
+ * about 1 s. A tunable for the live pass.
+ */
+export const GAME_WINDOW_SECONDS_PER_COOK = 3;
+
+/** The Cooks an hour the Game window can carry: 1,200 at 3 s a Cook. */
+export const GAME_WINDOW_COOKS_PER_HOUR = 3600 / GAME_WINDOW_SECONDS_PER_COOK;
+
+/**
+ * The deepest offset below `c*` with no Cook rate budget: the deepest the
+ * study of #260 measured (`c* - 6`), where Progress per unit of fuel was
+ * still rising. Deeper is untested.
+ */
+export const MAX_COOK_OFFSET = 6;
+
+/** The next Cycle comes at most this long after one ends (ADR 0012). */
+export const NEXT_CYCLE_MAX_MINUTES = 60;
+/** ... and never sooner than this. */
+export const NEXT_CYCLE_MIN_MINUTES = 1;
+/**
+ * While a Fill hold waits for the Board to fill (ADR 0015), the next Cycle
+ * comes when the fuel covers every empty Slot or reaches this share of the
+ * cap, whichever is first: a Cook every half minute would otherwise wake a
+ * Cycle a minute.
+ */
+export const HOLD_WAKE_CAP_SHARE = 0.9;
+/**
+ * How long a held Cycle itself takes on the Game window (#244 pass 2: 4-7 s
+ * for a Cook, the park and the shop): the time between two held Cycles is
+ * the sleep plus this.
+ */
+export const HELD_CYCLE_SECONDS = 5;
+
+/**
+ * Held Cycles an hour (ADR 0015, #262): the Fill hold wakes when the fuel
+ * reaches `HOLD_WAKE_CAP_SHARE` of the cap, never sooner than
+ * `NEXT_CYCLE_MIN_MINUTES` nor later than `NEXT_CYCLE_MAX_MINUTES`, and the
+ * Cycle takes `HELD_CYCLE_SECONDS`. 0 when nothing generates fuel.
+ */
+export const heldCyclesPerHour = (fuelGen: number, fuelCap: number): number => {
+  if (!(fuelGen > 0)) {
+    return 0;
+  }
+  const sleepMinutes = Math.max(
+    NEXT_CYCLE_MIN_MINUTES,
+    Math.min(
+      NEXT_CYCLE_MAX_MINUTES,
+      ((HOLD_WAKE_CAP_SHARE * fuelCap) / fuelGen) * 60
+    )
+  );
+  return 60 / (sleepMinutes + HELD_CYCLE_SECONDS / 60);
+};
+
+/**
+ * Cooks an hour at a Tier under the Fill hold (ADR 0015, #262): what the
+ * fuel generation pays for, but at most what the cap holds each Cycle times
+ * the Cycles an hour. Fuel past that goes over the cap and makes no Cook
+ * (#244 pass 2: the cap held 1.5 Cooks of `c*` and refilled inside the
+ * 1-minute floor, so a Cycle cooked one sushi and 75% of the fuel was lost).
+ */
+export const heldCooksPerHour = (
+  tier: number,
+  fuelGen: number,
+  fuelCap: number
+): number => {
+  const cost = fuelCost(tier);
+  return Math.min(
+    fuelGen / cost,
+    Math.floor(fuelCap / cost) * heldCyclesPerHour(fuelGen, fuelCap)
+  );
+};
+
+/** With Heat of the East Wind owned: the fuel generation the Cook tier is paced by. */
+export type WindPace = {
+  /** Fuel per hour now (the formulas' rate with the Board's Charcoal). */
+  readonly fuelGen: number;
+  /**
+   * The limited mode's Cook rate budget, Cooks per hour at most (#267);
+   * null or absent: no budget, the default.
+   */
+  readonly budget?: number | null;
+};
+
+/** The Wind pace of a model on a Board: null without the Wind. */
+export const windPaceOf = (
+  model: Pick<
+    StationModel,
+    "windOwned" | "fuelGenBase" | "fireEffectBase" | "cookRateBudget"
+  >,
+  board: Board
+): WindPace | null =>
+  model.windOwned === true
+    ? { fuelGen: fuelGen(model, board), budget: model.cookRateBudget ?? null }
+    : null;
+
+export type CookTierPick = {
+  /** The Cook tier Auto cooks: `c* - k`. */
+  readonly tier: number;
+  /** `c*`, the highest affordable Tier (ADR 0010). */
+  readonly highest: number;
+  /** `k`, how many Tiers below `c*`; 0 without the Wind. */
+  readonly offset: number;
+  /**
+   * Cooks per hour at `tier`: the fuel generation's, at most what the cap
+   * holds a Cycle times the held Cycles an hour (`heldCooksPerHour`); null
+   * without the Wind.
+   */
+  readonly cooksPerHour: number | null;
+  /** The cap, not the fuel generation, sets `cooksPerHour`: some fuel goes over the cap. */
+  readonly capBound?: boolean;
+  /** The Cook rate budget; null without the Wind or with no budget (#267). */
+  readonly budget: number | null;
+  /** With the Wind and no budget: the fuel per hour the pick was paced by. */
+  readonly fuelGen?: number;
+};
+
+/**
+ * The Cook tier (ADR 0010, 0015). Without the Wind: `c*`. With the Wind:
+ * `c* - k`, `k` the largest offset whose Cooks per hour (`heldCooksPerHour`:
+ * the fuel generation over the cost of `c* - k`, at most the Cooks the cap
+ * holds a Cycle times the held Cycles an hour, #262) stay within the Cook
+ * rate budget; 0 when `c*` alone is over it (or nothing generates fuel);
+ * never below Tier 1.
+ *
+ * With no budget (the default, #267) the Cycle stays in the station and
+ * Cooks as the fuel comes, so the cap loses nothing while the Game window
+ * keeps pace: `k` is the largest offset, at most `MAX_COOK_OFFSET`, whose
+ * Cooks per hour (the fuel generation over its cost) stay within
+ * `GAME_WINDOW_COOKS_PER_HOUR`. Within that, every Tier down is more
+ * Progress per unit of fuel and all the fuel is cooked; past it, one Tier
+ * down makes 1.83x the Cooks of which the window carries the same number,
+ * so the rest of the fuel waits at the cap.
+ */
+export const cookTierPick = (
+  model: Pick<StationModel, "maxCookTier" | "fuelCap">,
+  wind: WindPace | null = null
+): CookTierPick => {
+  const highest = highestAffordableTier(model);
+  if (wind === null) {
+    return {
+      tier: highest,
+      highest,
+      offset: 0,
+      cooksPerHour: null,
+      budget: null,
+    };
+  }
+  if (wind.budget == null) {
+    const generated = (tier: number): number => wind.fuelGen / fuelCost(tier);
+    let tier = highest;
+    if (wind.fuelGen > 0) {
+      while (
+        tier > 1 &&
+        highest - tier < MAX_COOK_OFFSET &&
+        generated(tier - 1) <= GAME_WINDOW_COOKS_PER_HOUR
+      ) {
+        tier--;
+      }
+    }
+    const made = generated(tier);
+    return {
+      tier,
+      highest,
+      offset: highest - tier,
+      cooksPerHour: Math.min(made, GAME_WINDOW_COOKS_PER_HOUR),
+      budget: null,
+      capBound: made > GAME_WINDOW_COOKS_PER_HOUR,
+      fuelGen: wind.fuelGen,
+    };
+  }
+  const budget = wind.budget;
+  const rate = (tier: number): number =>
+    heldCooksPerHour(tier, wind.fuelGen, model.fuelCap);
+  let tier = highest;
+  if (wind.fuelGen > 0) {
+    while (tier > 1 && rate(tier - 1) <= budget) {
+      tier--;
+    }
+  }
+  const cooksPerHour = rate(tier);
+  return {
+    tier,
+    highest,
+    offset: highest - tier,
+    cooksPerHour,
+    budget,
+    capBound: cooksPerHour < wind.fuelGen / fuelCost(tier),
+  };
+};
+
+/** The Cook tier (see `cookTierPick`). */
+export const pickCookTier = (
+  model: Pick<StationModel, "maxCookTier" | "fuelCap">,
+  wind: WindPace | null = null
+): number => cookTierPick(model, wind).tier;
+
+/** The Cook tier Auto picks for a model on a Board: the Wind's pace when owned. */
+export const autoCookTier = (model: StationModel, board: Board): CookTierPick =>
+  cookTierPick(model, windPaceOf(model, board));
+
+/**
+ * Cooks an hour at the Cook tier Auto picks on a Board: the pick's (cap-aware)
+ * with the Wind, else the fuel generation over the cost of `c*` (without the
+ * Wind a Cycle wakes for the next Cook's fuel, so none goes over the cap).
+ */
+export const cooksPerHourOf = (
+  model: StationModel,
+  board: Board,
+  pick: CookTierPick = autoCookTier(model, board)
+): number => pick.cooksPerHour ?? fuelGen(model, board) / fuelCost(pick.tier);
+
+/**
+ * Progress per hour from Cooks (ADR 0015, #263): the Cooks an hour Auto
+ * really makes at the Tier it really cooks (`cooksPerHourOf`), each worth
+ * `2^c`. Whatever sets that Tier (the max Cook tier, the cap or the Cook
+ * rate budget) and whatever bounds the Cooks (the fuel generation or the
+ * cap a Cycle), this follows it: fuel that goes over the cap is worth
+ * nothing, and a higher `c*` is worth something only when the Tier cooked
+ * changes. The upgrade optimizer scores Progress with it.
+ */
+export const cookProgressPerHour = (
+  model: StationModel,
+  board: Board
+): number => {
+  const pick = autoCookTier(model, board);
+  return cooksPerHourOf(model, board, pick) * sushiProgress(pick.tier);
+};
+
+/** "Cook tier 32 (c* - 4): 106 Cooks an hour within the budget of 120", or "Cook tier 36". */
+export const cookTierText = (pick: CookTierPick): string =>
+  pick.cooksPerHour === null
+    ? `Cook tier ${pick.tier}`
+    : `Cook tier ${pick.tier} (${pick.offset === 0 ? "c*" : `c* - ${pick.offset}`}): ${Math.round(pick.cooksPerHour)} Cooks an hour${
+        pick.budget === null
+          ? ", no Cook rate budget"
+          : ` ${pick.cooksPerHour <= pick.budget ? "within" : "over"} the budget of ${pick.budget}`
+      }`;
+
+/** "4.2 s" or "1 min 5 s": seconds between two fuel refills of a Cook. */
+const everySeconds = (cooksPerHour: number): string => {
+  const s = 3600 / cooksPerHour;
+  return s < 60
+    ? `${s.toFixed(1)} s`
+    : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`;
+};
+
+/** Why the Cook tier is as deep as it is with no Cook rate budget (#267). */
+const unbudgetedReason = (
+  pick: CookTierPick,
+  gen: number,
+  cap: string,
+  wind: string
+): string => {
+  const window = `${GAME_WINDOW_SECONDS_PER_COOK} s`;
+  if (pick.capBound === true) {
+    return `${cap}; ${wind}, but Tier ${pick.highest}'s fuel alone comes every ${everySeconds(gen / fuelCost(pick.highest))}, faster than a Cook and its drags take (${window}), so no lower, and the fuel past what the Game window cooks waits at the cap`;
+  }
+  const lower = pick.tier - 1;
+  const why =
+    pick.offset >= MAX_COOK_OFFSET || lower < 1
+      ? `no deeper than the ${MAX_COOK_OFFSET} Tiers the study measured`
+      : `as low as the Game window can carry: Tier ${pick.tier}'s fuel comes every ${everySeconds(gen / fuelCost(pick.tier))}, Tier ${lower}'s every ${everySeconds(gen / fuelCost(lower))}, faster than a Cook and its drags take (${window}), so its fuel would wait at the cap`;
+  return pick.offset === 0
+    ? `${cap}; ${wind}, but ${why}`
+    : `${cap}; ${wind}, so Auto Cooks ${plural(pick.offset, "Tier")} lower, ${why}`;
+};
+
+/**
+ * Why the Cook tier is what it is, in a player's words: the cap, and with
+ * the Wind the Cook rate budget.
+ */
+export const cookTierReason = (
+  pick: CookTierPick,
+  model: Pick<StationModel, "maxCookTier" | "fuelCap">
+): string => {
+  const cap = `Tier ${pick.highest} is the highest at or below the max Cook tier (Tier ${model.maxCookTier}) whose cost, ${amount(fuelCost(pick.highest))} fuel, fits under the cap of ${amount(model.fuelCap)}`;
+  if (pick.cooksPerHour === null) {
+    return cap;
+  }
+  const wind =
+    "with Heat of the East Wind a cheaper Cook fills the Board for less fuel and gets lifted by the Wind chains of the full-Board Burst";
+  if (pick.budget === null) {
+    return unbudgetedReason(pick, pick.fuelGen ?? 0, cap, wind);
+  }
+  const held =
+    pick.capBound === true
+      ? `; the cap holds ${plural(Math.floor(model.fuelCap / fuelCost(pick.tier)), "Cook")} of Tier ${pick.tier} a Cycle and the fuel comes faster than held Cycles cook it, so the Cooks an hour are what the cap holds a Cycle and the fuel past it is lost`
+      : "";
+  return pick.offset === 0
+    ? `${cap}; ${wind}, but Tier ${pick.highest} alone makes ${Math.round(pick.cooksPerHour)} Cooks an hour, over the Cook rate budget of ${pick.budget}, so no lower${held}`
+    : `${cap}; ${wind}, so Auto Cooks ${plural(pick.offset, "Tier")} lower, as low as stays within the Cook rate budget of ${pick.budget} Cooks an hour (${Math.round(pick.cooksPerHour)} at Tier ${pick.tier})${held}`;
+};
+
+/**
+ * The Tier a Cook of `cookTier` makes on average with a `bonusPct` % chance
+ * of one Tier more (`c + p`). For forecasts only: a Cook's Tier is read.
+ */
+export const expectedCookTier = (cookTier: number, bonusPct: number): number =>
+  cookTier + Math.min(1, Math.max(0, bonusPct / 100));
+
+/** How many Slots of the Board are empty. */
+export const emptySlots = (board: Board): number =>
+  board.positions.filter((p) => p.kind === "slot" && p.sushi === null).length;
+
+const isCharcoal = (board: Board, at: number): boolean =>
+  board.fires[at % COLUMNS] === FIRE.charcoal;
+
+/**
+ * The Charcoal sum of the Board: +1 % fuel generation per 1-based Tier of
+ * every sushi above a Charcoal (orange) Fire, times the Fire effect base.
+ */
+export const charcoalSum = (board: Board, fireEffectBase: number): number => {
+  let tiers = 0;
+  board.positions.forEach((p, at) => {
+    if (p.kind === "slot" && typeof p.sushi === "number") {
+      if (isCharcoal(board, at)) {
+        tiers += p.sushi;
+      }
+    }
+  });
+  return tiers * fireEffectBase;
+};
+
+/** Fuel per hour with the Charcoal of this Board. */
+export const fuelGen = (
+  model: Pick<StationModel, "fuelGenBase" | "fireEffectBase">,
+  board: Board
+): number =>
+  model.fuelGenBase * (1 + charcoalSum(board, model.fireEffectBase) / 100);
+
+/** Progress one unit of fuel is worth: what a Cook of `cookTier` turns it into. */
+export const fuelWorth = (cookTier: number): number =>
+  sushiProgress(cookTier) / fuelCost(cookTier);
+
+/** Progress per hour from fuel generation alone. */
+export const progressPerHour = (
+  model: Pick<StationModel, "fuelGenBase" | "fireEffectBase">,
+  board: Board,
+  cookTier: number
+): number => fuelGen(model, board) * fuelWorth(cookTier);
+
+/**
+ * What the next Cook waits on. `fuel`: less fuel than the Cook costs (ETA
+ * until it does); `slots`: the fuel covers the Cook but no Slot is empty
+ * (urgency: hours until fuel reaches the cap and generation is wasted);
+ * `none`: the next Cook can happen now. With no empty Slot and too little
+ * fuel, fuel is the Bottleneck: Merges free Slots, only time makes fuel.
+ * This goes past the glossary's "an empty Slot, but less fuel" on purpose:
+ * the call was put to the spec's owner in #237 (spec #227) and rubber-stamped.
+ */
+export type Bottleneck =
+  | { readonly kind: "fuel"; readonly etaHours: number }
+  | { readonly kind: "slots"; readonly urgencyHours: number }
+  | { readonly kind: "none" };
+
+export type FuelState = {
+  readonly fuel: number;
+  /** Fuel per Cook at the Cook tier on the fuel bar. */
+  readonly cost: number;
+  /** Fuel per hour. */
+  readonly gen: number;
+  readonly cap: number;
+  /** Empty Slots after the planned Merges. */
+  readonly emptySlots: number;
+};
+
+export const bottleneck = (state: FuelState): Bottleneck => {
+  if (state.fuel < state.cost) {
+    return {
+      kind: "fuel",
+      etaHours:
+        state.gen > 0 ? (state.cost - state.fuel) / state.gen : Infinity,
+    };
+  }
+  if (state.emptySlots === 0) {
+    return {
+      kind: "slots",
+      urgencyHours:
+        state.gen > 0
+          ? Math.max(0, state.cap - state.fuel) / state.gen
+          : Infinity,
+    };
+  }
+  return { kind: "none" };
+};
+
+const hours = (h: number): string =>
+  !Number.isFinite(h)
+    ? "never"
+    : h < 1
+      ? `${Math.round(h * 60)} min`
+      : `${h.toFixed(1)} h`;
+
+const amount = (n: number): string =>
+  n >= 1e6 ? n.toExponential(2) : `${Math.round(n)}`;
+
+/** The Bottleneck in the words of Auto's log. */
+export const describeBottleneck = (b: Bottleneck, state: FuelState): string =>
+  b.kind === "fuel"
+    ? `fuel is the Bottleneck: ${amount(state.fuel)} of ${amount(state.cost)} for the next Cook, ${hours(b.etaHours)} at ${amount(state.gen)}/h`
+    : b.kind === "slots"
+      ? `Slots are the Bottleneck: no empty Slot, fuel reaches the cap in ${hours(b.urgencyHours)}`
+      : `nothing holds the next Cook: an empty Slot and ${amount(state.fuel)} fuel of ${amount(state.cost)}`;
+
+// ---------------------------------------------------------------------------
+// Objectives
+// ---------------------------------------------------------------------------
+
+/** Hours an orange-column Merge's lost fuel generation is counted for: up to the next Cycle (60 min at most). */
+export const FUEL_LOSS_HORIZON_HOURS = 1;
+
+/** A part of the Auto objective in Progress units (#249 adds Knowledge and the Combo record). */
+export type ObjectiveTerm = (node: PlanNode) => number;
+
+export type { SushiPriority };
+
+export type ObjectiveInputs = {
+  /** The Board the plan starts from. */
+  readonly board: Board;
+  readonly model: Pick<StationModel, "fuelGenBase" | "fireEffectBase">;
+  readonly cookTier: number;
+  readonly fuel: number;
+  readonly fuelLossHorizonHours?: number;
+};
+
+const tierAt = (board: Board, at: number): number => {
+  const p = board.positions[at];
+  return p?.kind === "slot" && typeof p.sushi === "number" ? p.sushi : 0;
+};
+
+/**
+ * The Charcoal (in Tiers) one step changes. A Merge: its source leaves an
+ * orange column, its target and its Wind lifts rise one Tier in one. A Move
+ * or a Swap: the sushi trade columns.
+ */
+const charcoalTierDelta = (
+  step: PlanStep,
+  fires: readonly number[]
+): number => {
+  const orange = (at: number): boolean => fires[at % COLUMNS] === FIRE.charcoal;
+  const atTo = tierAt(step.prediction, step.to);
+  const atFrom = tierAt(step.prediction, step.from);
+  let delta = 0;
+  if (step.kind === "merge") {
+    if (orange(step.from)) {
+      delta -= atTo - 1;
+    }
+    if (orange(step.to)) {
+      delta += 1;
+    }
+    for (const lift of step.lifts) {
+      if (orange(lift.position)) {
+        delta += lift.to - lift.from;
+      }
+    }
+    return delta;
+  }
+  // `atTo` came from `from`, `atFrom` (0 for a Move) from `to`.
+  if (orange(step.from)) {
+    delta += atFrom - atTo;
+  }
+  if (orange(step.to)) {
+    delta += atTo - atFrom;
+  }
+  return delta;
+};
+
+/**
+ * Progress of a plan under Priority Auto (ADR 0010): the Wind lifts, each
+ * freed Slot the fuel can fill with a Cook (`2^c`), and the fuel generation
+ * the plan's Charcoal loses, valued at `2^c / cost(c)` over
+ * `FUEL_LOSS_HORIZON_HOURS`. A gain in Charcoal counts nothing: the park puts
+ * the leftover sushi in the orange columns anyway, and counting it would buy
+ * Moves into them. Extra terms are added as they are.
+ */
+export const autoProgress = (
+  inputs: ObjectiveInputs,
+  extra: readonly ObjectiveTerm[] = []
+): ObjectiveTerm => {
+  const { board, model, cookTier, fuel } = inputs;
+  const horizon = inputs.fuelLossHorizonHours ?? FUEL_LOSS_HORIZON_HOURS;
+  const cooks = Math.floor(fuel / fuelCost(cookTier));
+  const slotsWanted = Math.max(0, cooks - emptySlots(board));
+  const cookProgress = sushiProgress(cookTier);
+  const fuelPerCharcoalTier = (model.fuelGenBase * model.fireEffectBase) / 100;
+  const worth = fuelWorth(cookTier);
+  return (node) => {
+    let charcoalTiers = 0;
+    for (const step of node.steps) {
+      charcoalTiers += charcoalTierDelta(step, board.fires);
+    }
+    let total =
+      node.progressGained +
+      Math.min(node.merges, slotsWanted) * cookProgress +
+      Math.min(0, charcoalTiers) * fuelPerCharcoalTier * worth * horizon;
+    for (const term of extra) {
+      total += term(node);
+    }
+    return total;
+  };
+};
+
+/**
+ * The planner objective for a Priority: Auto ranks Progress alone; Push tier
+ * the highest Tier first, then Progress; Combo record the Combo score first,
+ * then Progress.
+ */
+export const objectiveFor = (
+  priority: SushiPriority,
+  inputs: ObjectiveInputs,
+  extra: readonly ObjectiveTerm[] = []
+): Objective => {
+  const progress = autoProgress(inputs, extra);
+  switch (priority) {
+    case "auto":
+      return { name: "auto", score: (node) => [progress(node)] };
+    case "push-tier":
+      return {
+        name: "push-tier",
+        score: (node) => [highestOn(node.board), progress(node)],
+      };
+    case "combo-record":
+      return {
+        name: "combo-record",
+        score: (node) => [node.comboScore, progress(node)],
+      };
+  }
+};
+
+// ---------------------------------------------------------------------------
+// Parked layout and Fires
+// ---------------------------------------------------------------------------
+
+/** The bucks multiplier of a Slot: Hot Plate and Barium (green) Fire; every other Plate and Fire counts x1. */
+export const slotMultiplier = (
+  plate: number,
+  fire: number,
+  model: Pick<StationModel, "slotEffectBase" | "fireEffectBase">
+): number =>
+  (plate === PLATE.hot ? 1 + 0.5 * model.slotEffectBase : 1) *
+  (fire === FIRE.barium ? 1 + 1.5 * model.fireEffectBase : 1);
+
+export type ParkedLayout = {
+  /** The readable Slots best first: the i-th gets the i-th sushi by bucks. */
+  readonly order: readonly number[];
+  /** The Board parked. */
+  readonly board: Board;
+};
+
+/**
+ * The Parked layout (ADR 0010): sushi sorted by bucks (by Tier) pair with
+ * Slots sorted by `m = Plate x Fire`; among equal `m` the orange (Charcoal)
+ * columns come first, so leftover sushi fill them and the empty Slots fall
+ * outside them; then row-major. Unreadable Slots stay as they are.
+ */
+export const parkedLayout = (
+  board: Board,
+  model: Pick<StationModel, "slotEffectBase" | "fireEffectBase">
+): ParkedLayout => {
+  const slots: { at: number; m: number; orange: boolean }[] = [];
+  const tiers: number[] = [];
+  board.positions.forEach((p, at) => {
+    if (p.kind !== "slot" || p.sushi === "unreadable") {
+      return;
+    }
+    const fire = board.fires[at % COLUMNS] ?? FIRE.none;
+    slots.push({
+      at,
+      m: slotMultiplier(p.plate, fire, model),
+      orange: fire === FIRE.charcoal,
+    });
+    if (p.sushi !== null) {
+      tiers.push(p.sushi);
+    }
+  });
+  slots.sort(
+    (a, b) => b.m - a.m || Number(b.orange) - Number(a.orange) || a.at - b.at
+  );
+  tiers.sort((a, b) => b - a);
+  const order = slots.map((s) => s.at);
+  const parked = new Map(order.map((at, i) => [at, tiers[i] ?? null]));
+  return {
+    order,
+    board: {
+      fires: board.fires,
+      positions: board.positions.map((p, at) =>
+        p.kind === "slot" && parked.has(at)
+          ? { ...p, sushi: parked.get(at)! }
+          : p
+      ),
+    },
+  };
+};
+
+/** Bucks of one sushi per hour before the currency multi: `perTier(t) x Plate x Fire`. */
+const sushiBucks = (
+  tier: number,
+  plate: number,
+  fire: number,
+  model: Pick<StationModel, "slotEffectBase" | "fireEffectBase">
+): number => currencyPerTier(tier - 1) * slotMultiplier(plate, fire, model);
+
+/** The share of sushi bucks the green columns hold (ADR 0010: 99 %). */
+export const GREEN_BUCKS_SHARE = 0.99;
+
+export type GreenColumns = {
+  readonly columns: readonly number[];
+  /** The share of the parked Board's sushi bucks they hold. */
+  readonly share: number;
+};
+
+/**
+ * The fewest columns that, green and with the Board parked on them, hold
+ * `share` of the sushi bucks. Columns are tried best first: most Hot Plates,
+ * then most readable Slots, then leftmost; only lit columns (a Fire) count.
+ */
+export const greenColumns = (
+  board: Board,
+  model: Pick<StationModel, "slotEffectBase" | "fireEffectBase">,
+  share: number = GREEN_BUCKS_SHARE
+): GreenColumns => {
+  const stats = Array.from({ length: COLUMNS }, (_, column) => ({
+    column,
+    hot: 0,
+    slots: 0,
+  }));
+  board.positions.forEach((p, at) => {
+    if (p.kind === "slot" && p.sushi !== "unreadable") {
+      const s = stats[at % COLUMNS]!;
+      s.slots++;
+      if (p.plate === PLATE.hot) {
+        s.hot++;
+      }
+    }
+  });
+  const ranked = stats
+    .filter((s) => (board.fires[s.column] ?? FIRE.none) !== FIRE.none)
+    .filter((s) => s.slots > 0)
+    .sort((a, b) => b.hot - a.hot || b.slots - a.slots || a.column - b.column)
+    .map((s) => s.column);
+  if (
+    !board.positions.some(
+      (p) => p.kind === "slot" && typeof p.sushi === "number"
+    )
+  ) {
+    return { columns: [], share: 1 };
+  }
+  let last: GreenColumns = { columns: [], share: 0 };
+  for (let k = 1; k <= ranked.length; k++) {
+    const green = new Set(ranked.slice(0, k));
+    const fires = board.fires.map((f, column) =>
+      green.has(column) ? FIRE.barium : f === FIRE.barium ? FIRE.charcoal : f
+    );
+    const parked = parkedLayout({ ...board, fires }, model).board;
+    let inGreen = 0;
+    let total = 0;
+    parked.positions.forEach((p, at) => {
+      if (p.kind !== "slot" || typeof p.sushi !== "number") {
+        return;
+      }
+      const bucks = sushiBucks(p.sushi, p.plate, fires[at % COLUMNS]!, model);
+      total += bucks;
+      if (green.has(at % COLUMNS)) {
+        inGreen += bucks;
+      }
+    });
+    last = {
+      columns: [...green].sort((a, b) => a - b),
+      share: inGreen / total,
+    };
+    if (last.share >= share) {
+      return last;
+    }
+  }
+  return last;
+};
+
+/** Chooses the Fire for a column outside the green set. */
+export type OtherFire = (b: Bottleneck, model: StationModel) => number;
+
+/**
+ * ADR 0010 and 0013: orange while fuel is the Bottleneck (or nothing holds
+ * the next Cook, so fuel is next); otherwise Lithium (pink) once Lithium
+ * Firelighter and Seared Knowledge are owned, so Creations there earn more
+ * Knowledge; else green.
+ */
+export const defaultOtherFire: OtherFire = (b, model) =>
+  b.kind !== "slots"
+    ? FIRE.charcoal
+    : model.searedKnowledgeOwned === true &&
+        model.firesOwned.includes(FIRE.lithium)
+      ? FIRE.lithium
+      : FIRE.barium;
+
+export type FirePlan = {
+  /** One Fire per column; unlit columns stay `-1`. */
+  readonly fires: readonly number[];
+  readonly green: GreenColumns;
+};
+
+/**
+ * The Fire rule ("Let Auto set Fires"): green under the fewest columns
+ * holding 99 % of the sushi bucks, `otherFire` elsewhere. Without Barium
+ * Firelighter no Fire can be green, so the Fires stay as they are; a type
+ * not owned is never chosen.
+ */
+export const fireRule = (
+  board: Board,
+  model: StationModel,
+  b: Bottleneck,
+  otherFire: OtherFire = defaultOtherFire,
+  share: number = GREEN_BUCKS_SHARE
+): FirePlan => {
+  const green = greenColumns(board, model, share);
+  if (!model.firesOwned.includes(FIRE.barium)) {
+    return { fires: board.fires, green };
+  }
+  const inGreen = new Set(green.columns);
+  const other = otherFire(b, model);
+  const fires = board.fires.map((f, column) => {
+    if (f === FIRE.none) {
+      return f;
+    }
+    const want = inGreen.has(column) ? FIRE.barium : other;
+    return model.firesOwned.includes(want) ? want : f;
+  });
+  return { fires, green };
+};
+
+/**
+ * Clicks that turn a Fire from `from` to `to`: a click cycles to the next
+ * owned type in Save code order (#207: green, blue, pink, orange, green).
+ * Null when either type is not owned.
+ */
+export const fireClicks = (
+  from: number,
+  to: number,
+  owned: readonly number[]
+): number | null => {
+  const cycle = [...owned].sort((a, b) => a - b);
+  const i = cycle.indexOf(from);
+  const j = cycle.indexOf(to);
+  if (i < 0 || j < 0) {
+    return null;
+  }
+  return (j - i + cycle.length) % cycle.length;
+};
+
+/** The Fire after one click on a Fire of `from`. */
+export const nextFire = (from: number, owned: readonly number[]): number => {
+  const cycle = [...owned].sort((a, b) => a - b);
+  const i = cycle.indexOf(from);
+  return cycle[(i + 1) % cycle.length] ?? from;
+};

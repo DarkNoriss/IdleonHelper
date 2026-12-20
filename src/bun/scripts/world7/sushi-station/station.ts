@@ -1,0 +1,345 @@
+// Getting the Sushi Station ready for a mode (#209, #220): open it from
+// wherever the character is, MOVE mode off, Tier Vision on.
+
+import type {
+  Game,
+  Point,
+  ReadSlotsRequest,
+  SlotRead,
+  SlotsRead,
+  Target,
+} from "../../../game/game";
+import type { CleanupGame } from "../../../game/game-run";
+import type { CancellationToken } from "../../../utils/cancellation-token";
+import { UPGRADER_UI_MATCHER } from "../../_shared/upgrader/index";
+import { closeMenu, Key } from "../../keys";
+import { TIER_LABEL } from "./board-reader";
+import {
+  SUSHI_CLICK_OPTIONS,
+  SUSHI_PATH,
+  SUSHI_TAB,
+  SUSHI_TIERS_OFF,
+  SUSHI_TIERS_ON,
+  SUSHI_UPGRADE_TAB,
+} from "./sushi-station-constants";
+
+export type StationLog = (
+  level: "info" | "warn" | "error",
+  msg: string
+) => void;
+
+/**
+ * The station is open when either tab label is seen. Which tab is active is
+ * read from the icons (`TAB_REQUEST`): the labels look alike either way.
+ */
+export const STATION_TABS = {
+  sushiTab: { image: SUSHI_TAB, matcher: UPGRADER_UI_MATCHER },
+  upgradeTab: { image: SUSHI_UPGRADE_TAB, matcher: UPGRADER_UI_MATCHER },
+} as const;
+
+export type StationTab = "sushi" | "upgrade" | "bonus";
+const TAB_ORDER: readonly StationTab[] = ["sushi", "upgrade", "bonus"];
+
+/** Each tab's label, where a click opens it (#209). */
+export const TAB_POINTS: Readonly<Record<StationTab, Point>> = {
+  sushi: { x: 787, y: 70 },
+  upgrade: { x: 857, y: 70 },
+  bonus: { x: 925, y: 70 },
+};
+
+/**
+ * One readSlots over the three tab icons (#244). The game draws the active
+ * tab's icon at alpha 1 and the others at 0.7 (N.js), so only the active
+ * icon has its black outline: pixels under V 40 in its region. The tab
+ * labels look alike in both states, so their Targets tell only that the
+ * station is open.
+ */
+export const TAB_REQUEST: ReadSlotsRequest = {
+  positions: [
+    { x: 789, y: 50 },
+    { x: 862, y: 50 },
+    { x: 930, y: 50 },
+  ],
+  label: TIER_LABEL,
+  sample: { x: 0, y: 0 },
+  region: { width: 50, height: 20, brightV: 40 },
+};
+const TAB_REGION_PIXELS = 50 * 20;
+/** Dark pixels that make an icon the active one; live 52-83 active (hovered or not), 0 inactive. */
+export const ACTIVE_TAB_DARK_PIXELS = 25;
+/** How long the read after a tab click waits for its icon to turn active. */
+export const TAB_SETTLE_MS = 1500;
+
+/** The active tab from a tab read: the icon with the most dark pixels; null when none has enough. */
+export const activeTabOf = (read: SlotsRead): StationTab | null => {
+  let active: StationTab | null = null;
+  let most = ACTIVE_TAB_DARK_PIXELS - 1;
+  read.slots.forEach((slot, i) => {
+    const dark = TAB_REGION_PIXELS - slot.bright;
+    if (dark > most) {
+      most = dark;
+      active = TAB_ORDER[i] ?? null;
+    }
+  });
+  return active;
+};
+
+/**
+ * Opens `tab` on the open station: nothing when it is already active, else
+ * a click on its label and a wait for its icon to turn active.
+ */
+export const switchTab = async (
+  game: Game,
+  tab: StationTab
+): Promise<boolean> => {
+  const first = await game.readSlots(TAB_REQUEST);
+  if (activeTabOf(first) === tab) {
+    return true;
+  }
+  await game.click(TAB_POINTS[tab]);
+  const after = await game.readSlots({
+    ...TAB_REQUEST,
+    until: {
+      previous: first.slots,
+      watch: [TAB_ORDER.indexOf(tab)],
+      timeoutMs: TAB_SETTLE_MS,
+      compare: "pixels",
+    },
+  });
+  return activeTabOf(after) === tab;
+};
+
+/** The paper stack in the World 7 town that opens the station (#209). */
+export const PAPER_STACK: Target = { image: `${SUSHI_PATH}/paper_stack` };
+/** The "Sushi Station" option the paper stack pops. */
+export const STATION_OPTION: Target = {
+  image: `${SUSHI_PATH}/sushi_station_option`,
+};
+export const MAP_BUTTON: Target = { image: "ui/map" };
+/**
+ * The game menu's CHANGE SERVER button (#244 pass 7). Escape with no panel
+ * open opens this menu, and the menu takes the arrow keys.
+ */
+export const GAME_MENU: Target = { image: "ui/menu/change_server" };
+/** On the world map (#209): the WORLD 7 tab, double-clicked, then TELEPORT. */
+export const WORLD_7_TAB: Point = { x: 38, y: 86 };
+export const TELEPORT_BUTTON: Point = { x: 316, y: 464 };
+
+export const TIER_VISION = {
+  tiersOn: { image: SUSHI_TIERS_ON },
+  tiersOff: { image: SUSHI_TIERS_OFF },
+} as const;
+
+/** The MOVE glove and the pixel that tells on from off (#209). */
+export const GLOVE: Point = { x: 780, y: 140 };
+const GLOVE_PIXEL: Point = { x: 770, y: 135 };
+
+/** One readSlots on the glove pixel: its HSV is all that is used. */
+export const GLOVE_REQUEST: ReadSlotsRequest = {
+  positions: [GLOVE_PIXEL],
+  label: TIER_LABEL,
+  sample: { x: 0, y: 0 },
+  region: { width: 1, height: 1, brightV: 255 },
+};
+
+export const OPEN_ATTEMPTS = 3;
+
+/**
+ * How long Left is held to walk the character off the paper stack (#244
+ * pass 6). An open walks it onto the stack, where it hides the stack once
+ * the station closes; 700 ms walked it clear onto the desk platform.
+ */
+export const STEP_OFF_MS = 700;
+/** How long the look after the step waits for the stack: the camera pans after the walk. */
+export const STEP_OFF_WAIT_MS = 2000;
+
+export type MoveMode = "on" | "off" | "absent";
+
+/**
+ * MOVE from the glove pixel: on `(255,137,130)` pale pink, off `(239,74,67)`
+ * saturated red (#209); anything else, no glove (Movement Mittens not owned).
+ * HSV in OpenCV's scale: on S ~125, off S ~183.
+ */
+export const moveModeOf = (read: SlotRead): MoveMode => {
+  const { h, s, v } = read.hsv;
+  const red = h <= 10 || h >= 170;
+  if (!red || v < 200 || s < 90) {
+    return "absent";
+  }
+  return s >= 155 ? "off" : "on";
+};
+
+/** MOVE mode as the glove pixel shows it now. */
+export const readMove = async (game: CleanupGame): Promise<MoveMode> => {
+  const read = await game.readSlots(GLOVE_REQUEST);
+  return moveModeOf(read.slots[0]!);
+};
+
+/**
+ * How long the read after a glove click waits for the glove to change. Live
+ * (#244) the read right after the click still showed the old state, and the
+ * glove changed within ~300 ms.
+ */
+export const GLOVE_SETTLE_MS = 1500;
+
+/**
+ * MOVE mode after a click on the glove: read at once, and when that does not
+ * show `want` yet, wait up to `GLOVE_SETTLE_MS` for the glove pixel to change.
+ */
+export const readMoveAfterClick = async (
+  game: CleanupGame,
+  want: Exclude<MoveMode, "absent">
+): Promise<MoveMode> => {
+  const first = await game.readSlots(GLOVE_REQUEST);
+  const now = moveModeOf(first.slots[0]!);
+  if (now === want) {
+    return now;
+  }
+  const later = await game.readSlots({
+    ...GLOVE_REQUEST,
+    until: {
+      previous: first.slots,
+      watch: [0],
+      timeoutMs: GLOVE_SETTLE_MS,
+    },
+  });
+  return moveModeOf(later.slots[0]!);
+};
+
+/**
+ * Opens the station on its SUSHI tab: already open; else the paper stack if
+ * the World 7 town shows (after Escape closes open panels); else MAP, WORLD
+ * 7, TELEPORT and the paper stack. Gives up after `OPEN_ATTEMPTS`.
+ */
+export const openStation = async (
+  game: Game,
+  token: CancellationToken,
+  log: StationLog
+): Promise<boolean> => {
+  const tabs = async (): Promise<boolean> => {
+    const seen = await game.look(STATION_TABS);
+    if (seen.sushiTab.length === 0 && seen.upgradeTab.length === 0) {
+      return false;
+    }
+    return switchTab(game, "sushi");
+  };
+
+  /** Escape closes an open panel; with none open it opens the game menu, closed again here. */
+  const closePanels = async (): Promise<void> => {
+    await closeMenu(game, token);
+    if ((await game.look(GAME_MENU)).length > 0) {
+      log(
+        "info",
+        "close the game menu — the Escape opened it: no panel was open"
+      );
+      await closeMenu(game, token);
+    }
+  };
+
+  const reasons: string[] = [];
+  for (let attempt = 1; attempt <= OPEN_ATTEMPTS; attempt++) {
+    if (await tabs()) {
+      return true;
+    }
+    let stack = await game.look(PAPER_STACK);
+    if (stack.length === 0) {
+      await closePanels();
+      stack = await game.look(PAPER_STACK);
+    }
+    // TELEPORT within the town does not move a character that hides the
+    // stack, so the first attempt walks it off first.
+    if (stack.length === 0 && attempt === 1) {
+      log(
+        "info",
+        "step left — the paper stack is not in view; the character may stand in front of it"
+      );
+      await game.key(Key.LEFT, { holdTime: STEP_OFF_MS });
+      stack = await game.waitFor(PAPER_STACK, { timeoutMs: STEP_OFF_WAIT_MS });
+    }
+    if (stack.length === 0) {
+      log(
+        "info",
+        "teleport to the World 7 town — the paper stack is not in view"
+      );
+      if ((await game.clickWhenSeen(MAP_BUTTON)) === null) {
+        reasons.push(`attempt ${attempt}: no MAP button`);
+        continue;
+      }
+      await game.click(WORLD_7_TAB, { times: 2 });
+      await game.click(TELEPORT_BUTTON);
+      stack = await game.waitFor(PAPER_STACK);
+    }
+    if (stack[0] === undefined) {
+      reasons.push(`attempt ${attempt}: no paper stack`);
+      continue;
+    }
+    await game.click(stack[0].point);
+    if ((await game.clickWhenSeen(STATION_OPTION)) === null) {
+      reasons.push(`attempt ${attempt}: no "Sushi Station" option`);
+      continue;
+    }
+    const opened = await game.waitFor(STATION_TABS);
+    if (
+      (opened.sushiTab.length > 0 || opened.upgradeTab.length > 0) &&
+      (await tabs())
+    ) {
+      log("info", `station opened — attempt ${attempt}`);
+      return true;
+    }
+    reasons.push(`attempt ${attempt}: the station did not open`);
+  }
+  log(
+    "error",
+    `stop — the Sushi Station did not open in ${OPEN_ATTEMPTS} attempts (${reasons.join("; ")})`
+  );
+  return false;
+};
+
+/**
+ * Turns MOVE mode off when the glove shows it on; false if it stays on.
+ * Takes a cleanup Game too, so a cancelled Run can still turn it off.
+ */
+export const turnMoveOff = async (
+  game: CleanupGame,
+  log: StationLog,
+  why = "the glove showed MOVE mode on"
+): Promise<boolean> => {
+  if ((await readMove(game)) !== "on") {
+    return true;
+  }
+  await game.click(GLOVE, SUSHI_CLICK_OPTIONS);
+  if ((await readMoveAfterClick(game, "off")) === "on") {
+    log("error", "stop — MOVE mode stayed on after a click on the glove");
+    return false;
+  }
+  log("info", `MOVE off — ${why}`);
+  return true;
+};
+
+/**
+ * Turns Tier Vision on when its button shows it off; false if it will not.
+ * `why` is the reason logged with the click.
+ */
+export const turnTierVisionOn = async (
+  game: Game,
+  log: StationLog,
+  why = "its button showed it off"
+): Promise<boolean> => {
+  const seen = await game.look(TIER_VISION);
+  const off = seen.tiersOff[0];
+  if (off === undefined) {
+    if (seen.tiersOn.length > 0) {
+      return true;
+    }
+    log("error", "stop — the Tier Vision button is not in view");
+    return false;
+  }
+  await game.click(off.point);
+  const confirm = await game.look(TIER_VISION);
+  if (confirm.tiersOn.length === 0) {
+    log("error", "stop — Tier Vision did not turn on");
+    return false;
+  }
+  log("info", `Tier Vision on — ${why}`);
+  return true;
+};
