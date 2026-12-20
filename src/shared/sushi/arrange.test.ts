@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { arrangementSteps, pickArrangement } from "./arrange";
+import { arrangementSteps, arrangementText, pickArrangement } from "./arrange";
 import { type Board, defaultContext, formatBoard, parseBoard } from "./board";
 import { progressObjective } from "./planner";
 
@@ -85,6 +85,27 @@ describe("pickArrangement", () => {
     // it is, the planner's own Swap within 3 Slots reaches 29 and 28 only.
     expect(pick.picked.progressGained).toBe(2 ** 28 + 2 ** 27 + 2 ** 26);
     expect(pick.asItIs.progressGained).toBe(2 ** 28 + 2 ** 27);
+  });
+
+  it("says the Arrangement picked, its forecast against as it is, and its Swaps", () => {
+    const board = parseBoard(["27 28 29 30 30 # # # # # # # # # #"]);
+    const pick = pickArrangement(board, ctx, objective, budget);
+    // 2^28 + 2^27 + 2^26 = 4.70e+8; 2^28 + 2^27 = 4.03e+8.
+    expect(arrangementText(pick, false)).toBe(
+      "descending: forecast Burst +4.70e+8 Progress, 1 Merge, against +4.03e+8 Progress, 1 Merge as it is; 2 Swaps"
+    );
+    expect(arrangementText(pick, true)).toMatch(
+      /^descending: forecast Burst \+4\.70e\+8 Progress, 1 Merge, Combo \d+, against \+4\.03e\+8 Progress, 1 Merge, Combo \d+ as it is; 2 Swaps$/
+    );
+    const flat = pickArrangement(
+      parseBoard(["1 2 3 4 5 # # # # # # # # # #"]),
+      ctx,
+      objective,
+      budget
+    );
+    expect(arrangementText(flat, false)).toBe(
+      "as it is: forecast Burst +0 Progress, 0 Merges; no Arrangement forecasts better"
+    );
   });
 
   it("keeps the Board as it is on a tie, the fewest drags", () => {

@@ -16,6 +16,7 @@ import {
   type PlanStep,
 } from "./planner";
 import { planPark, type SortStep } from "./sort";
+import { plural } from "./words";
 
 /** The Arrangements Auto forecasts, "as it is" first. */
 export type ArrangementKind = "as it is" | "descending" | "sawtooth";
@@ -158,4 +159,25 @@ export const pickArrangement = (
     return d > 0 || (d === 0 && c.steps.length < best.steps.length) ? c : best;
   });
   return { picked, asItIs: candidates[0]!, candidates };
+};
+
+const amount = (n: number): string =>
+  Math.abs(n) >= 1e6 ? n.toExponential(2) : `${Math.round(n)}`;
+
+/** One candidate's forecast Burst, in words. */
+const forecastText = (a: Arrangement, combo: boolean): string =>
+  `+${amount(a.progressGained)} Progress, ${plural(a.forecast.merges, "Merge")}${combo ? `, Combo ${a.forecast.comboScore}` : ""}`;
+
+/**
+ * The Arrangement picked, its forecast Burst against "as it is", and its
+ * Swaps: Auto's log line, the Advisor's step and the Cycle summary say it.
+ */
+export const arrangementText = (
+  pick: ArrangementPick,
+  combo: boolean
+): string => {
+  const { picked, asItIs } = pick;
+  return picked.kind === "as it is"
+    ? `as it is: forecast Burst ${forecastText(picked, combo)}; no Arrangement forecasts better`
+    : `${picked.kind}: forecast Burst ${forecastText(picked, combo)}, against ${forecastText(asItIs, combo)} as it is; ${plural(picked.steps.length, "Swap")}`;
 };
