@@ -101,6 +101,34 @@ describe("nextSteps on the Sample Save", () => {
     expect(got.indexOf("cook")).toBeLessThan(got.indexOf("shakers"));
   });
 
+  it("with the Wind the held Burst is followed by the Consolidation, then the park (#275, ADR 0019)", () => {
+    const steps = run().steps;
+    const got = kinds(steps);
+    expect(got.indexOf("consolidation")).toBe(got.indexOf("burst") + 1);
+    expect(got.indexOf("park")).toBe(got.indexOf("consolidation") + 1);
+    const c = step(steps, "consolidation")!;
+    expect(c.decision).toMatch(
+      /^(no Consolidation|Consolidation: \d+ Merges? of Stranded sushi)$/
+    );
+    expect(c.reason).toMatch(
+      /^after the held Burst every pair of Stranded sushi \(above the Tier limit \d+, below Tier 64\) Merges, lowest Tier first, /
+    );
+  });
+
+  it("on the Sample Save the Consolidation Merges the Stranded pairs the held Burst leaves, and their Slots wait for the next Cycle's Cooks", () => {
+    const { steps } = run();
+    const c = step(steps, "consolidation")!;
+    expect(c.decision).toBe("Consolidation: 3 Merges of Stranded sushi");
+    expect(c.reason).toEndWith(": 3 Slots freed, Tier limit 57");
+    expect(step(steps, "sleep")!.reason).toContain(
+      "fuel for the 4 empty Slots (4 Cooks of Tier 32)"
+    );
+  });
+
+  it("without the Wind no Consolidation", () => {
+    expect(kinds(run({}, noWind).steps)).not.toContain("consolidation");
+  });
+
   it("gives every step a reason and a log line `<decision> — <reason>`", () => {
     for (const s of run().steps) {
       expect(s.reason.length).toBeGreaterThan(0);
