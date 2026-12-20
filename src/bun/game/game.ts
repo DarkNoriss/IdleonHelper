@@ -229,8 +229,9 @@ export type Game = {
   /** Take a Frame of the Game window, optionally colour-filtered. */
   snapshot(options?: SnapshotOptions): Promise<Snapshot>;
   /**
-   * Whether the Windows session is locked: its Frames are then Frozen Frames
-   * while the game keeps running and taking input. Cheap: no Frame is taken.
+   * Whether the Windows session is locked or its RDP client disconnected. For
+   * the log: Frames come from PrintWindow and stay fresh either way, so it
+   * does not end a Cycle (ADR 0016). Cheap: no Frame is taken.
    */
   sessionLocked(): Promise<boolean>;
 };

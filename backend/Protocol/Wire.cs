@@ -167,7 +167,7 @@ public record SlotReadDto(int? Value, int Best, int NextBest, int Nearest, HsvDt
 /// </summary>
 public record ReadSlotsResult(List<SlotReadDto> Slots, bool TimedOut, string Frame);
 
-/// <summary>Locked: the Windows session is locked, so Frames are Frozen Frames.</summary>
+/// <summary>Locked: the Windows session is locked or disconnected (for the log; Frames stay fresh, ADR 0016).</summary>
 public record SessionLockedResult(bool Locked);
 
 /// <summary>

@@ -1,5 +1,7 @@
 // The backend's session check (#243): a cheap op, no Frame, that answers
-// whether the Windows session is locked. Tests run in an unlocked session.
+// whether the Windows session is locked or disconnected, for the log only
+// (ADR 0016). Tests may run in a locked or disconnected session (a server
+// with its RDP client closed), so only the answer's shape is checked.
 // Needs the published backend (`bun run build:backend`); skipped without it.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
@@ -16,9 +18,9 @@ describe.skipIf(!hasBackend())("sessionLocked", () => {
     await backend.stop();
   });
 
-  test("answers unlocked in the session the tests run in", async () => {
+  test("answers whether the session is locked, with no Frame", async () => {
     const reply = await backend.send("sessionLocked", {});
     expect(reply.error).toBeUndefined();
-    expect(reply.result).toEqual({ locked: false });
+    expect(reply.result).toEqual({ locked: expect.any(Boolean) });
   });
 });
