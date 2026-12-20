@@ -785,8 +785,9 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     // may have moved the bar while the Save still shows the pick (pass 6).
     const counted = barTier(save, memory);
     const picking = settingOn(settings.letScriptPickCookTier);
-    const pick = autoCookTier(model, read.board);
     const onBar = (await readFuelBar(run.game)) ?? counted;
+    // A deeper Tier on the bar stays near the Game window's pace (#298).
+    const pick = autoCookTier(model, read.board, onBar);
     const cookTier = picking ? pick.tier : onBar;
     // The fuel by the clock from here (#257): all the Cycle's time counts,
     // at the generation of the Board as read, with its Fires once laid.
