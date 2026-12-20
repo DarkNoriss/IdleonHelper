@@ -2061,69 +2061,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
   const FAST = { ...WIND, 11: 2 };
 
   test("no Cook rate budget (#267): the fuel for the next Cook comes inside the 1-minute floor, so the Cycle stays in the station, waits for it on the Run's cancel and Cooks the Board full, then Bursts", async () => {
-    const b0 = ["8 6 6 . ."];
-    const b1 = ["8 6 6 4 ."];
-    const full = ["8 6 6 4 4"];
-    const b2 = ["8 6 6 5 ."];
-    const b3 = ["8 . 7 6 ."];
-    const b4 = ["8 . 6 7 ."];
-    const parked = ["8 7 6 . ."];
-    const waits: number[] = [];
-    const { replay, lines, cycle } = await run(
-      recording(
-        [
-          {
-            looks: [
-              ...readyLooks(),
-              boardLook(b0),
-              fuelBarLook(4),
-              firesLook(),
-            ],
-            input: click(COOK_BUTTON),
-          },
-          { looks: [cookLook(b0, 3, b1)], input: click(COOK_BUTTON) },
-          { looks: [cookLook(b1, 4, full)], input: drag(4, 3) },
-          {
-            looks: [verifyLook(full, [4, 3], VERIFY, b2)],
-            input: drag(1, 2),
-          },
-          {
-            looks: [
-              verifyLook(
-                b2,
-                [1, 2, 3, 4],
-                VERIFY + CHAIN_BASE_MS + LIFT_MS,
-                b3
-              ),
-            ],
-            input: drag(3, 2),
-          },
-          { looks: [verifyLook(b3, [3, 2], VERIFY, b4)], input: drag(3, 1) },
-          { looks: [verifyLook(b4, [3, 1], VERIFY, parked), gloveLook("off")] },
-        ],
-        [
-          saveRead(
-            dir,
-            playing({
-              rows: b0,
-              fuel: 60,
-              cookTier: 4,
-              highestTierEver: 63,
-              upgrades: FAST,
-            })
-          ),
-        ]
-      ),
-      barTier,
-      undefined,
-      createAutoMemory(),
-      undefined,
-      {
-        wait: async (ms) => {
-          waits.push(ms);
-        },
-      }
-    );
+    const { replay, lines, cycle, waits, end: t } = await timed(twoCooks(), 0);
 
     expect(replay.input).toEqual([
       click(COOK_BUTTON),
@@ -2148,11 +2086,270 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     );
     expect(cycle.summary).toMatchObject({ cooks: 2, merges: 2, windLifts: 1 });
     // The next Cycle comes with the next Cook's fuel: no 1-minute floor.
-    expect(cycle.nextRunAt).toBeGreaterThan(NOW);
-    expect(cycle.nextRunAt).toBeLessThan(NOW + 1 * MIN);
+    expect(cycle.nextRunAt).toBeGreaterThan(t());
+    expect(cycle.nextRunAt).toBeLessThan(t() + 1 * MIN);
     expect(cycle.summary.nextCycleWhy).toMatch(
       /^fuel for the next Cook of Tier 4 in \d+ s$/
     );
+  });
+
+  /** One empty Slot, a Tier 4 Cook of 52.3 fuel, and `fuel` in the Save. */
+  const oneEmpty = (fuel: number) =>
+    saveRead(
+      dir,
+      playing({
+        rows: ["8 6 6 4 ."],
+        fuel,
+        cookTier: 4,
+        highestTierEver: 63,
+        upgrades: FAST,
+      })
+    );
+
+  /**
+   * Auto's Cycle on a Recording where each click and drag takes `stepMs` of
+   * the clock and each wait its own length (#257).
+   */
+  const timed = async (rec: Recording, stepMs: number) => {
+    const token = createCancellationToken();
+    const replay = createReplayGame(rec, { token });
+    let t = NOW;
+    const waits: number[] = [];
+    const lines: { level: string; msg: string }[] = [];
+    const game = {
+      ...replay.game,
+      click: async (...args: Parameters<typeof replay.game.click>) => {
+        t += stepMs;
+        return replay.game.click(...args);
+      },
+      drag: async (...args: Parameters<typeof replay.game.drag>) => {
+        t += stepMs;
+        return replay.game.drag(...args);
+      },
+    };
+    const cycle = await runAutoCycle({
+      game,
+      save: bindSave(replay.save, token),
+      token,
+      settings: barTier,
+      overlay: createUpgradeOverlay(),
+      memory: createAutoMemory(),
+      log: (level, msg) => lines.push({ level, msg }),
+      now: () => t,
+      wait: async (ms) => {
+        waits.push(ms);
+        t += ms;
+      },
+    });
+    return { replay, lines, cycle, waits, end: () => t };
+  };
+
+  /** The Recording of the #267 test: two Cooks fill the Board, then its Bursts. */
+  const twoCooks = () => {
+    const b0 = ["8 6 6 . ."];
+    const b1 = ["8 6 6 4 ."];
+    const full = ["8 6 6 4 4"];
+    const b2 = ["8 6 6 5 ."];
+    const b3 = ["8 . 7 6 ."];
+    const b4 = ["8 . 6 7 ."];
+    const parked = ["8 7 6 . ."];
+    return recording(
+      [
+        {
+          looks: [...readyLooks(), boardLook(b0), fuelBarLook(4), firesLook()],
+          input: click(COOK_BUTTON),
+        },
+        { looks: [cookLook(b0, 3, b1)], input: click(COOK_BUTTON) },
+        { looks: [cookLook(b1, 4, full)], input: drag(4, 3) },
+        {
+          looks: [verifyLook(full, [4, 3], VERIFY, b2)],
+          input: drag(1, 2),
+        },
+        {
+          looks: [
+            verifyLook(b2, [1, 2, 3, 4], VERIFY + CHAIN_BASE_MS + LIFT_MS, b3),
+          ],
+          input: drag(3, 2),
+        },
+        { looks: [verifyLook(b3, [3, 2], VERIFY, b4)], input: drag(3, 1) },
+        { looks: [verifyLook(b4, [3, 1], VERIFY, parked), gloveLook("off")] },
+      ],
+      [
+        saveRead(
+          dir,
+          playing({
+            rows: b0,
+            fuel: 60,
+            cookTier: 4,
+            highestTierEver: 63,
+            upgrades: FAST,
+          })
+        ),
+      ]
+    );
+  };
+
+  test("the fuel is counted by the clock (#257): the time a Cook's click and read take counts toward the next Cook's fuel, so the Fill hold waits only the rest", async () => {
+    const still = await timed(twoCooks(), 0);
+    const clicking = await timed(twoCooks(), 4_000);
+
+    expect(still.waits).toHaveLength(1);
+    expect(clicking.waits).toHaveLength(1);
+    // The first Cook's click took 4 s of the clock: 4 s less to wait.
+    expect(
+      Math.abs(clicking.waits[0]! - (still.waits[0]! - 4_000))
+    ).toBeLessThanOrEqual(1);
+    expect(clicking.replay.input).toEqual(still.replay.input);
+  });
+
+  test("the fuel is counted by the clock (#257): the Cycle's time is in the fuel Auto keeps for the next Cycle", async () => {
+    const memory = createAutoMemory();
+    const token = createCancellationToken();
+    const replay = createReplayGame(twoCooks(), { token });
+    let t = NOW;
+    await runAutoCycle({
+      game: {
+        ...replay.game,
+        drag: async (...args: Parameters<typeof replay.game.drag>) => {
+          t += 1_000;
+          return replay.game.drag(...args);
+        },
+      },
+      save: bindSave(replay.save, token),
+      token,
+      settings: barTier,
+      overlay: createUpgradeOverlay(),
+      memory,
+      log: () => {},
+      now: () => t,
+      wait: async (ms) => {
+        t += ms;
+      },
+    });
+    // Both Cooks took all the fuel there was at their clicks; the 4 drags
+    // after them took 4 s, and the fuel of those 4 s is kept.
+    const fuelOf4s = memory.fuel!.fuel;
+    expect(memory.fuel!.at).toBe(t);
+    expect(fuelOf4s).toBeGreaterThan(0);
+    // FAST makes a Tier 4 Cook's 52.3 fuel in about half a minute: 4 s of
+    // it is about 7.
+    expect(fuelOf4s).toBeGreaterThan(5);
+    expect(fuelOf4s).toBeLessThan(10);
+  });
+
+  test("a Cook with no sushi under the Fill hold's stay (#257): the fuel is counted from 0 at that Cook, the Fill hold waits a Cook's fuel and Cooks again", async () => {
+    const b0 = ["8 6 6 4 ."];
+    const full = ["8 6 6 4 4"];
+    const { replay, lines, waits } = await timed(
+      recording(
+        [
+          {
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(4),
+              firesLook(),
+            ],
+            input: click(COOK_BUTTON),
+          },
+          // No sushi: the fuel on screen was under the cost.
+          { looks: [cookLook(b0, 4, b0)], input: click(COOK_BUTTON) },
+          // The Board is full: what the Bursts do is not this test's.
+          { looks: [cookLook(b0, 4, full)] },
+        ],
+        [oneEmpty(60)]
+      ),
+      0
+    );
+
+    expect(replay.input.slice(0, 2)).toEqual([
+      click(COOK_BUTTON),
+      click(COOK_BUTTON),
+    ]);
+    // One wait, for a whole Cook's fuel from 0.
+    expect(waits).toHaveLength(1);
+    expect(waits[0]!).toBeGreaterThan(20_000);
+    expect(waits[0]!).toBeLessThanOrEqual(60_000);
+    expect(lines.filter((l) => l.level === "warn").map((l) => l.msg)).toEqual([
+      "sushi-auto: cook — the Cook at r0c4 showed no sushi in 1500 ms: fuel below cost on screen, though the Save and generation counted 66 for a cost of 52; the fuel is counted from 0 at this Cook and the Fill hold waits for a Cook's fuel",
+    ]);
+  });
+
+  test("two Cooks in a row with no sushi under the Fill hold's stay (#257): something other than fuel, no more Cooks this Cycle", async () => {
+    const b0 = ["8 6 6 4 ."];
+    const { replay, lines, waits } = await timed(
+      recording(
+        [
+          {
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(4),
+              firesLook(),
+            ],
+            input: click(COOK_BUTTON),
+          },
+          { looks: [cookLook(b0, 4, b0)], input: click(COOK_BUTTON) },
+          { looks: [cookLook(b0, 4, b0), gloveLook("off")] },
+        ],
+        [oneEmpty(60)]
+      ),
+      0
+    );
+
+    expect(replay.input).toEqual([click(COOK_BUTTON), click(COOK_BUTTON)]);
+    expect(waits).toHaveLength(1);
+    expect(lines.filter((l) => l.level === "warn").map((l) => l.msg)).toEqual([
+      "sushi-auto: cook — the Cook at r0c4 showed no sushi in 1500 ms: fuel below cost on screen, though the Save and generation counted 66 for a cost of 52; the fuel is counted from 0 at this Cook and the Fill hold waits for a Cook's fuel",
+      "sushi-auto: cook — the Cook at r0c4 showed no sushi in 1500 ms: fuel below cost on screen, though the Save and generation counted 52 for a cost of 52; no more Cooks this Cycle",
+    ]);
+  });
+
+  test("the Fill hold's stay logs its wait once a round, not once a Cook (#257)", async () => {
+    const { lines, waits } = await timed(
+      recording(
+        [
+          {
+            looks: [
+              ...readyLooks(),
+              boardLook(["8 6 . . ."]),
+              fuelBarLook(4),
+              firesLook(),
+            ],
+            input: click(COOK_BUTTON),
+          },
+          {
+            looks: [cookLook(["8 6 . . ."], 2, ["8 6 4 . ."])],
+            input: click(COOK_BUTTON),
+          },
+          {
+            looks: [cookLook(["8 6 4 . ."], 3, ["8 6 4 4 ."])],
+            input: click(COOK_BUTTON),
+          },
+          // The Board is full: what the Bursts do is not this test's.
+          { looks: [cookLook(["8 6 4 4 ."], 4, ["8 6 4 4 4"])] },
+        ],
+        [
+          saveRead(
+            dir,
+            playing({
+              rows: ["8 6 . . ."],
+              fuel: 60,
+              cookTier: 4,
+              highestTierEver: 63,
+              upgrades: FAST,
+            })
+          ),
+        ]
+      ),
+      0
+    );
+
+    // 60 fuel: the first Cook at once, a wait for each of the other two.
+    expect(waits).toHaveLength(2);
+    expect(
+      lines.filter((l) => l.msg.startsWith("sushi-auto: Fill hold — fuel for"))
+    ).toHaveLength(1);
   });
 
   test("limited mode (#267): the Cycle gives the Game window back instead of waiting for the next Cook's fuel", async () => {
