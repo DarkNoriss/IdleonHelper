@@ -184,6 +184,10 @@ _Avoid_: Tile
 The campfire under one grid column; its type gives every sushi in that column an effect.
 _Avoid_: Campfire, column bonus
 
+**Spark**:
+What a purple (Potassium) **Fire** makes, one a second, kept for good. Sparks make every **Fire**'s effect bigger; a purple **Fire** has no other effect.
+_Avoid_: Spark points, fireplace XP
+
 **Parked layout**:
 Where the sushi sit between **Bursts**, chosen so **Plates** and **Fires** earn the most.
 

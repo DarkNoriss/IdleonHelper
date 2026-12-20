@@ -9,7 +9,7 @@
  * The other parts come in as `extraTerms` (gains in the same ln units, each
  * with a label for the reason text): callers pass `upgradeTerms(...)`
  * (upgrade-terms.ts): the Knowledge rate (#253), Slots, Plates, Shakers and
- * cheaper upgrades (#256).
+ * cheaper upgrades (#256), Sparks (ADR 0022).
  *
  * @see docs/game-data/sushi-station.md
  */
@@ -166,14 +166,34 @@ export const savedBestCombo = (station: SushiStationData): number =>
   ) || 0;
 
 /**
+ * The Save with `sparks` Sparks (`Sushi[4][2]`, ADR 0022): the parsed count
+ * and the raw array the bucks formulas read both changed, nothing else.
+ */
+export const withSparks = (
+  station: SushiStationData,
+  sparks: number
+): SushiStationData => {
+  const raw = Array.isArray(station.rawSushiData)
+    ? [...(station.rawSushiData as unknown[])]
+    : [];
+  const stats = Array.isArray(raw[4]) ? [...(raw[4] as unknown[])] : [];
+  stats[2] = sparks;
+  raw[4] = stats;
+  return { ...station, sparks, rawSushiData: raw };
+};
+
+/**
  * Bucks and Progress per hour of the Save at some levels. `bestCombo`: a
  * best Combo Auto made on screen since the Save (#264); the higher of it and
- * the Save's sets the Combo multi.
+ * the Save's sets the Combo multi. `sparks`: the Sparks to count the Fire
+ * effects at (ADR 0022; unset: the Save's).
  */
 export const shopMetrics = (
-  station: SushiStationData,
-  bestCombo?: number
+  saved: SushiStationData,
+  bestCombo?: number,
+  sparks?: number
 ): ShopMetrics => {
+  const station = sparks === undefined ? saved : withSparks(saved, sparks);
   const raw = station.rawSushiData;
   const knowledge = knowledgeBonusTotals(raw);
   const unique = computeUniqueSushi(raw);

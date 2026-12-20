@@ -25,6 +25,7 @@ import {
   highestOn,
   type SushiContext,
   slotName,
+  stationWithBoard,
   tierLimit,
 } from "@/shared/sushi/board";
 import { consolidation } from "@/shared/sushi/consolidation";
@@ -50,6 +51,7 @@ import {
 import {
   type CycleHistory,
   KNOWLEDGE_RATE_WINDOW_HOURS,
+  fireModelFromSave,
   knowledgeRateFromSave,
 } from "@/shared/sushi/knowledge-rate";
 import {
@@ -69,7 +71,6 @@ import {
   autoCookTier,
   cookTierText,
   type StationModel,
-  stationModelFromSave,
 } from "@/shared/sushi/optimizer";
 import {
   CLOUD_WRITE_INTERVAL_MS,
@@ -501,6 +502,8 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
   let slotMoves: CycleSummary["slotMoves"] = { done: 0, deferred: 0 };
   let priorityRefused = false;
   let reader: BoardReader | null = null;
+  /** The Fires Auto read or set in its Slot layout, null before it ran. */
+  let firesOnScreen: readonly number[] | null = null;
   let levels: readonly number[] = [];
   /** The steps `finish()` planned: the Live Cycle's next Cycle (#278). */
   let endSteps: readonly NextStep[] | null = null;
@@ -533,6 +536,18 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     }
     const record = recordBefore;
     const recordAfter = Math.max(record, bestCombo ?? 0);
+    // The bucks of the Board Auto read last (#277): the Save trails it by
+    // minutes, so after a Burst its Board still holds the old sushi.
+    const lastRead = reader?.lastBoard() ?? null;
+    const shown =
+      station === null || lastRead === null
+        ? station
+        : stationWithBoard(
+            station,
+            firesOnScreen === null
+              ? lastRead
+              : { ...lastRead, fires: firesOnScreen }
+          );
     const summary: CycleSummary = {
       start,
       end: now(),
@@ -547,9 +562,9 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       bucks: bucksLeft(),
       // A record this Cycle made counts at once (#264).
       bucksPerHour:
-        station === null
+        shown === null
           ? 0
-          : shopMetrics(station, recordAfter).bucksPerHour(levels),
+          : shopMetrics(shown, recordAfter).bucksPerHour(levels),
       fuel: fuelLeft,
       bottleneck: bottleneckLeft,
       cooks,
@@ -749,7 +764,11 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     }
 
     const modelNow = (): StationModel =>
-      stationModelFromSave({ ...theStation, upgradeLevels: [...levels] });
+      fireModelFromSave(
+        { ...theStation, upgradeLevels: [...levels] },
+        cycles,
+        knowledgeRate
+      );
     const model = modelNow();
     const contextOf = (board: Board): SushiContext =>
       contextFromSave({ upgrades: levels, discovery: save.discovery }, board);
@@ -826,6 +845,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     // The generation from here is the laid Fires': the fuel so far at the old.
     const fuelLaid = fuelAt();
     firesNow = fires;
+    firesOnScreen = fires;
     clock.set(fuelLaid, now());
     fireChanges = fires.flatMap((to, column) => {
       const from = laid!.firesBefore[column];
