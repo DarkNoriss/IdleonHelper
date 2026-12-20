@@ -184,12 +184,20 @@ const carry = async (
   const start = await reader.read();
   clock.t = T0;
   const checks: ChainCheck[] = [];
-  const result = await carryOut(steps, start, game, reader, () => {}, {
-    now: () => clock.t,
-    drags: { lastAt: T0 - 700 },
-    onChain: (c) => checks.push(c),
-  });
-  return { result, checks, replay, sent };
+  const refills: number[] = [];
+  const result = await carryOut(
+    steps,
+    start,
+    game,
+    reader,
+    (at) => refills.push(at),
+    {
+      now: () => clock.t,
+      drags: { lastAt: T0 - 700 },
+      onChain: (c) => checks.push(c),
+    }
+  );
+  return { result, checks, replay, sent, refills };
 };
 
 const save = () => [saveRead(dir, { rows: b0, highestTierEver: 20 })];
@@ -245,7 +253,7 @@ describe("the chain wait (#205)", () => {
   test("ends early only when a read shows the whole Prediction", async () => {
     // The wait read on the tail answers when r0c7 lands: the whole chain
     // shows, so the Move goes before the wait is out.
-    const { result, checks, sent } = await carry(
+    const { result, checks, sent, refills } = await carry(
       recording(
         [
           { looks: [boardLook(b0)], input: dragOf(0, 1) },
@@ -265,6 +273,9 @@ describe("the chain wait (#205)", () => {
 
     expect(result.kind).toBe("done");
     expect(sent[1]! - sent[0]!).toBe(2 * READ_MS);
+    // Each lift refills the Combo window (game code): the Merge at its
+    // drag, then its sixth lift no earlier than 5 lift times after it.
+    expect(refills).toEqual([T0, T0 + 5 * LIFT_MS]);
     const c = checks[0]!;
     expect(c.wait).toEqual({
       ms: WAIT,

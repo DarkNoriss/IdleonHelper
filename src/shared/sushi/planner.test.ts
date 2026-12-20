@@ -11,7 +11,9 @@ import {
   chainWaitMs,
   COMBO_WINDOW_MS,
   comboObjective,
+  comboRefillMs,
   DEFAULT_TIMING,
+  msSinceRefillAfterWait,
   plan,
   progressObjective,
   pushTierObjective,
@@ -311,11 +313,44 @@ describe("plan: Burst pacing", () => {
     for (const [i, s] of result.steps.entries()) {
       const prev = result.steps[i - 1];
       if (s.kind === "merge" && prev?.kind === "merge") {
-        // Back to back: the last Merge's chain wait, then this one's drag.
-        expect(s.gapMs).toBe(chainWaitMs(slow, prev.lifts.length) + 1000);
+        // Back to back: the last Merge's chain wait after its last lift,
+        // then this one's drag.
+        expect(s.gapMs).toBe(
+          msSinceRefillAfterWait(slow, prev.lifts.length) + 1000
+        );
       }
       expect(s.gapMs ?? 0).toBeLessThanOrEqual(slow.comboWindowMs);
     }
+  });
+
+  it("counts each Wind lift as a refill of the Combo window (game code)", () => {
+    // With 1 s a lift, a chain of 3 waits 3 s, but its third lift refilled
+    // the window 2 s after the drag: the next Merge's drag is 1 s + 1 s in.
+    const lifting = { ...timing, liftMs: 1000 };
+    expect(chainWaitMs(lifting, 3)).toBe(3000);
+    expect(comboRefillMs(lifting, 3)).toBe(2000);
+    expect(msSinceRefillAfterWait(lifting, 3)).toBe(1000);
+    expect(comboRefillMs(lifting, 1)).toBe(0);
+    expect(msSinceRefillAfterWait(lifting, 0)).toBe(0);
+
+    // Counted from the drag, the third Merge would be 2 s + 2 s after the
+    // second, past the 3 s window; counted from the last lift, all three
+    // Merges and their 7 lifts fit in one Burst.
+    const board = parseBoard(["4 4 3 2 1 . 3"]);
+    const result = plan(board, defaultContext(20), comboObjective(), {
+      depth: 4,
+      width: 64,
+      timing: lifting,
+    });
+    if (result.kind !== "plan") {
+      throw new Error("no plan");
+    }
+    expect(result.steps.map((s) => [s.kind, s.lifts.length, s.gapMs])).toEqual([
+      ["merge", 2, null],
+      ["merge", 3, 2000],
+      ["merge", 2, 2000],
+    ]);
+    expect(result.comboScore).toBe(41);
   });
 
   it("re-plans inside a Burst with the margin kept, its first Merge in the window", () => {

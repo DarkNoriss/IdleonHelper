@@ -56,11 +56,12 @@ export type Objective = {
 };
 
 /**
- * Burst pacing (#215, #205). The Combo window is refilled by every Merge; a
- * step takes `stepMs`, and a Merge with a Wind chain is followed by its
- * chain wait (`chainWaitMs`): the Script sends nothing until the chain's
- * lifts can have landed. The chain wait spends the window of the next
- * Merge, not of its own.
+ * Burst pacing (#215, #205). The Combo window is refilled by every Tier-up:
+ * a Merge and each of its Wind lifts. A step takes `stepMs`, and a Merge
+ * with a Wind chain is followed by its chain wait (`chainWaitMs`): the
+ * Script sends nothing until the chain's lifts can have landed, as the next
+ * drag would cut it. The part of the chain wait after the last lift
+ * (`msSinceRefillAfterWait`) spends the window of the next Merge.
  */
 export type BurstTiming = {
   readonly comboWindowMs: number;
@@ -72,19 +73,28 @@ export type BurstTiming = {
   readonly liftMs: number;
 };
 
-export const COMBO_WINDOW_MS = 5600;
+/**
+ * The Combo window (game code, docs/game-data/sushi-station.md): every
+ * Tier-up sets the Combo timer to 180 and each 10 ms engine step takes 0.3
+ * off it, so 600 steps. Every Tier-up refills it: a Merge and each of its
+ * Wind lifts.
+ */
+export const COMBO_WINDOW_MS = 6000;
 export const REPLAN_MARGIN_MS = 1500;
 export const STEP_MS = 1250;
 /**
- * The fixed part of a chain wait (guess, #205): the target's own Tier-up
- * before the first lift. Tune from the `Wind chain —` log lines.
+ * The fixed part of a chain wait (guess): room for the drag's mouse-up to
+ * reach the game's next engine step. The lifts' own time is `LIFT_MS` each.
  */
-export const CHAIN_BASE_MS = 300;
+export const CHAIN_BASE_MS = 150;
 /**
- * The chain wait per Wind lift (guess, #205: the old Wind Script's waits;
- * docs/game-data/sushi-station.md). Tune from the `Wind chain —` log lines.
+ * The chain wait per Wind lift (game code): the game lifts the head of each
+ * queued chain once every 8 engine steps of 10 ms, one Slot at a time, left
+ * to right; the first lands 10-80 ms after the Merge. A mouse-down on a
+ * Board sushi drops every queued chain, so the next drag cuts a chain still
+ * running.
  */
-export const LIFT_MS = 100;
+export const LIFT_MS = 80;
 
 export const DEFAULT_TIMING: BurstTiming = {
   comboWindowMs: COMBO_WINDOW_MS,
@@ -189,6 +199,21 @@ const highestTier = (board: Board): number =>
 export const chainWaitMs = (timing: BurstTiming, lifts: number): number =>
   lifts === 0 ? 0 : timing.chainBaseMs + timing.liftMs * lifts;
 
+/**
+ * How long after a Merge's drag its Wind chain refills the Combo window at
+ * the latest it can be counted on: each lift is a Tier-up and refills it, and
+ * the last of `lifts` lands no earlier than `liftMs x (lifts - 1)` after the
+ * drag (game code). Zero without a chain.
+ */
+export const comboRefillMs = (timing: BurstTiming, lifts: number): number =>
+  lifts <= 1 ? 0 : timing.liftMs * (lifts - 1);
+
+/** Milliseconds since the Combo window's last refill once a Merge's chain wait is out. */
+export const msSinceRefillAfterWait = (
+  timing: BurstTiming,
+  lifts: number
+): number => chainWaitMs(timing, lifts) - comboRefillMs(timing, lifts);
+
 /** How long a step takes, from its drag to the next one: its chain wait included. */
 export const stepMs = (timing: BurstTiming, step: { lifts: readonly Lift[] }) =>
   timing.stepMs + chainWaitMs(timing, step.lifts.length);
@@ -207,7 +232,7 @@ export const msSinceMergeAfter = (
   for (const s of steps) {
     after =
       s.kind === "merge"
-        ? chainWaitMs(timing, s.lifts.length)
+        ? msSinceRefillAfterWait(timing, s.lifts.length)
         : after === null
           ? null
           : after + stepMs(timing, s);
@@ -399,7 +424,7 @@ const expand = (
         if (gap !== null && gap > timing.comboWindowMs) {
           continue;
         }
-        msSinceMerge = chainWaitMs(timing, lifts.length);
+        msSinceMerge = msSinceRefillAfterWait(timing, lifts.length);
       } else {
         // A Move or Swap inside a Burst spends window without refilling it.
         if (gap !== null && gap >= timing.comboWindowMs) {

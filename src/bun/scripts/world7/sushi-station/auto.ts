@@ -1015,8 +1015,8 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           read,
           run.game,
           theReader,
-          () => {
-            lastMergeAt = now();
+          (at) => {
+            lastMergeAt = at;
           },
           { now, drags, onChain: noteChain }
         );

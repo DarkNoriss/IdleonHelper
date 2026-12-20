@@ -36,6 +36,7 @@ import {
 } from "@/shared/sushi/overlay";
 import {
   chainWaitMs,
+  comboRefillMs,
   DEFAULT_BUDGET,
   DEFAULT_TIMING,
   stepMs,
@@ -366,7 +367,11 @@ export const carryOut = async (
   start: BoardRead,
   game: Game,
   reader: BoardReader,
-  onMerge: () => void,
+  /**
+   * A Merge refilled the Combo window at this time: its drag, then the last
+   * Wind lift the read shows (each lift is a Tier-up, game code).
+   */
+  onMerge: (at: number) => void,
   options: CarryOptions = {}
 ): Promise<Outcome> => {
   const points = slotPositions();
@@ -390,7 +395,7 @@ export const carryOut = async (
     ]);
     if (step.kind === "merge") {
       merges++;
-      onMerge();
+      onMerge(draggedAt);
     } else {
       moves++;
     }
@@ -462,6 +467,12 @@ export const carryOut = async (
       diff = boardDiff(read.board, step.prediction);
     }
     endWait();
+    if (step.kind === "merge") {
+      const landed = readChain(before.board, read.board, step.to).length;
+      if (landed > 1) {
+        onMerge(draggedAt + comboRefillMs(DEFAULT_TIMING, landed));
+      }
+    }
     if (step.kind === "merge" && options.onChain !== undefined) {
       const predicted = (step.lifts ?? []).map((l) => ({
         position: l.position,
@@ -858,8 +869,8 @@ export const runSushiMode = async (run: ModeRun): Promise<void> => {
     }
     plans++;
 
-    const outcome = await carryOut(steps, read, game, reader, () => {
-      lastMergeAt = now();
+    const outcome = await carryOut(steps, read, game, reader, (at) => {
+      lastMergeAt = at;
     });
     read = outcome.read;
     merges += outcome.merges;

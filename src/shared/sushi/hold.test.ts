@@ -12,7 +12,7 @@ import { burstHold, comboRecordTerm, cookedFull, planBurst } from "./hold";
 import { saveBoard } from "./next-steps";
 import {
   COMBO_WINDOW_MS,
-  chainWaitMs,
+  msSinceRefillAfterWait,
   comboObjective,
   DEFAULT_TIMING,
   type PlanNode,
@@ -99,7 +99,10 @@ describe("planBurst", () => {
               COMBO_WINDOW_MS
             );
           }
-          sinceMerge = chainWaitMs(DEFAULT_TIMING, outcome.lifts.length);
+          sinceMerge = msSinceRefillAfterWait(
+            DEFAULT_TIMING,
+            outcome.lifts.length
+          );
         } else if (sinceMerge !== null) {
           sinceMerge += stepMs(DEFAULT_TIMING, outcome);
         }

@@ -4,7 +4,7 @@
 // in `@/shared/sushi/shakers`; this module carries them out.
 
 import { type Board, slotName } from "@/shared/sushi/board";
-import { chainWaitMs, DEFAULT_TIMING } from "@/shared/sushi/planner";
+import { CHAIN_BASE_MS } from "@/shared/sushi/planner";
 import type { Creation, SaltLift } from "@/shared/sushi/rules";
 import {
   SHAKER_KINDS,
@@ -55,10 +55,19 @@ export const BUCKS_TILES: readonly Point[] = [780, 820, 860, 900, 940].map(
 export const SHAKER_CONFIRM_MS = 1500;
 /** How long the Board gets to show Salt's lifts after its count read. */
 export const SALT_WAIT_MS = 2000;
+/**
+ * How long after the Salt click nothing else is sent unless the read shows
+ * every predicted lift. Salt lifts every winning sushi in one engine step
+ * (game code), so this does not grow with the lifts: it is the new sprites'
+ * pop-in, which grows from 15% to 100% over 1.7 s with the engine's
+ * elasticOut and stays within 5% of its size from 0.70 s on (game code),
+ * plus `CHAIN_BASE_MS`.
+ */
+export const SALT_SETTLE_MS = 700 + CHAIN_BASE_MS;
 
 /**
  * The lifts Salt is predicted to make: its sure ones and the expected number
- * of the others, rounded. Its chain wait (`chainWaitMs`, #205) counts these.
+ * of the others, rounded. With any, Salt waits `SALT_SETTLE_MS`.
  */
 export const saltPredictedLifts = (lifts: readonly SaltLift[]): number =>
   Math.round(
@@ -236,7 +245,7 @@ const saltOnce = async (
   const watch = lifts.map((l) => l.position);
   const now = run.now ?? Date.now;
   const predicted = saltPredictedLifts(lifts);
-  const wait = chainWaitMs(DEFAULT_TIMING, predicted);
+  const wait = predicted === 0 ? 0 : SALT_SETTLE_MS;
   const clickedAt = now();
   const { after, counted, was, line } = await click(run, "salt", panel);
   run.reader.acted(watch);

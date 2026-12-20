@@ -138,7 +138,7 @@ The tier-ups that Heat of the East Wind adds to the sushi on the right after a *
 _Avoid_: Cascade, HOTEW chain
 
 **Chain wait**:
-How long the Script waits after a **Merge** (or a Salt) for its predicted lifts to land before it sends anything else: a fixed part plus a time per predicted lift, none without a lift. It ends early only when a read shows the whole **Prediction**. It spends the **Combo** window of the next **Merge**.
+How long the Script waits after a **Merge** for its predicted lifts to land before it sends anything else, as the next drag would cut the chain: a fixed part plus a time per predicted lift, none without a lift (Salt waits a fixed time, its lifts land at once). It ends early only when a read shows the whole **Prediction**. Each lift refills the **Combo** window, so only the wait after the last lift spends the window of the next **Merge**.
 _Avoid_: Cascade delay, animation sleep
 
 **Tier limit**:

@@ -33,7 +33,7 @@ import {
   summaryLine,
 } from "./auto";
 import { createSushiPlanning, type SushiPlanning } from "./planning-thread";
-import { SALT_WAIT_MS, SHAKER_BUTTON } from "./shakers";
+import { SALT_SETTLE_MS, SALT_WAIT_MS, SHAKER_BUTTON } from "./shakers";
 import { scrollPoint, upgradeButton } from "./shop";
 import { MAP_BUTTON, PAPER_STACK } from "./station";
 import {
@@ -711,8 +711,8 @@ describe("Shakers", () => {
   // no Cook (no fuel), no Burst.
   const b0 = ["46 40 5"];
   const b1 = ["47 41 6"];
-  /** Salt's chain wait for its 3 sure lifts (#205). */
-  const SALT_CHAIN_WAIT = CHAIN_BASE_MS + 3 * LIFT_MS;
+  /** Salt's wait for its 3 sure lifts: one engine step, then the pop-in. */
+  const SALT_CHAIN_WAIT = SALT_SETTLE_MS;
   const shakerSave = playing({
     rows: b0,
     cookTier: 4,
