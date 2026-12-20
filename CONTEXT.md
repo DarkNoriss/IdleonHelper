@@ -183,6 +183,10 @@ _Avoid_: Campfire, column bonus
 **Parked layout**:
 Where the sushi sit between **Bursts**, chosen so **Plates** and **Fires** earn the most.
 
+**Arrangement**:
+Where the sushi sit for the length of one **Burst**: under a **Fill hold**, **Auto** Swaps the full **Board** into the layout whose forecast **Burst** is best (as it is, descending along the **Wind chain**'s path, or sawtooth), plays the **Burst**, then parks.
+_Avoid_: Pre-sort, burst layout
+
 **Bottleneck**:
 What the next **Cook** waits on: fuel (an empty **Slot**, but less fuel than the **Cook tier** costs) or **Slots** (enough fuel, but no empty **Slot**). Bucks are not a **Bottleneck** of the **Board**; they only hold back the next upgrade.
 _Avoid_: Limit, constraint
