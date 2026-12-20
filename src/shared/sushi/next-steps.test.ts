@@ -463,13 +463,14 @@ describe("nextSteps: the Record hold (#252)", () => {
       /^the Board cooked full with Tier 36 plans a Burst of Combo \d+, past the best 692/
     );
     const shakers = step(steps, "shakers")!;
-    // Pepper stays after the Bursts: the Board the record Burst leaves has Slots free.
-    expect(shakers.decision).toBe("use Salt");
+    // Pepper goes on the same full Board (#244): the Board the record Burst
+    // leaves has Slots free, so after the Bursts it would never go.
+    expect(shakers.decision).toBe("use Salt, then Pepper");
     expect(shakers.reason).toStartWith(
       "Salt (11 left) on the full Board right before the record Burst:"
     );
     expect(shakers.reason).toMatch(
-      /Pepper waits for a full Board: \d+ Slots? empty$/
+      /; Pepper \(\d+ left\) on the full Board right before the record Burst: /
     );
     expect(kinds(steps).indexOf("shakers")).toBe(
       kinds(steps).indexOf("burst") - 1

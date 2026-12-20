@@ -8,9 +8,11 @@
  * a use waits for room for 10 h of fuel, unless the cap never holds that
  * much or a week of uses has stacked up.
  *
- * The Record hold (#252) moves Salt right before a held full Board's Burst:
- * Auto runs `shakersAfterBursts` with Salt alone there, and with Pepper alone
- * after the Bursts.
+ * The Record hold (#252) and the Fill hold move Salt and Pepper right before
+ * a held full Board's Burst: Auto runs `shakersAfterBursts` there, and not
+ * again after the Bursts. A held Burst leaves Slots empty, so a Fill-hold
+ * Cycle never ends on a full Board (#244: Pepper never went). Pepper leaves
+ * the Board's Tiers and labels as they are (seen live).
  *
  * @see docs/game-data/sushi-station.md (Shakers)
  */

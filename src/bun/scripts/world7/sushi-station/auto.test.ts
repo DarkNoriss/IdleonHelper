@@ -1819,6 +1819,86 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     });
   });
 
+  test("Pepper goes on the held full Board before its Burst (#244: a Fill-hold Cycle never ends on a full Board, so Pepper after the Bursts never went)", async () => {
+    const b0 = ["8 6 6 4 ."];
+    const full = ["8 6 6 4 4"];
+    const b2 = ["8 6 6 5 ."];
+    const b3 = ["8 . 7 6 ."];
+    const b4 = ["8 . 6 7 ."];
+    const parked = ["8 7 6 . ."];
+    const { replay, lines, cycle } = await run(
+      recording(
+        [
+          {
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(4),
+              firesLook(),
+            ],
+            input: click(COOK_BUTTON),
+          },
+          {
+            looks: [cookLook(b0, 4, full), panelLook([null, 2, null])],
+            input: click(SHAKER_BUTTON.pepper),
+          },
+          {
+            looks: [panelConfirmLook([null, 2, null], 1, [null, 1, null])],
+            input: drag(4, 3),
+          },
+          {
+            looks: [verifyLook(full, [4, 3], VERIFY, b2)],
+            input: drag(1, 2),
+          },
+          {
+            looks: [
+              verifyLook(
+                b2,
+                [1, 2, 3, 4],
+                VERIFY + CHAIN_BASE_MS + LIFT_MS,
+                b3
+              ),
+            ],
+            input: drag(3, 2),
+          },
+          { looks: [verifyLook(b3, [3, 2], VERIFY, b4)], input: drag(3, 1) },
+          { looks: [verifyLook(b4, [3, 1], VERIFY, parked), gloveLook("off")] },
+        ],
+        [
+          saveRead(
+            dir,
+            playing({
+              rows: b0,
+              fuel: 60,
+              cookTier: 4,
+              highestTierEver: 63,
+              upgrades: { ...WIND, 18: 1 },
+              shakers: [0, 2, 0],
+            })
+          ),
+        ]
+      ),
+      barTier
+    );
+
+    expect(replay.input).toEqual([
+      click(COOK_BUTTON),
+      click(SHAKER_BUTTON.pepper),
+      drag(4, 3),
+      drag(1, 2),
+      drag(3, 2),
+      drag(3, 1),
+    ]);
+    const msgs = lines.map((l) => l.msg);
+    expect(msgs).toContainEqual(
+      expect.stringMatching(/^sushi-auto: use Pepper — Pepper \(2 left\)/)
+    );
+    expect(msgs).toContain("sushi-auto: Pepper — count 2 -> 1");
+    expect(cycle.summary).toMatchObject({
+      shakersUsed: [{ shaker: "pepper", count: 1 }],
+    });
+  });
+
   test("the Consolidation (#275, ADR 0019): after the held Burst, the pair of Stranded 10s Merges (no chain) before the park", async () => {
     // As above, with the highest Tier ever 14 (limit 8) and a pair of 10s
     // the Burst leaves alone: a Merge of them frees a Slot no fuel fills.

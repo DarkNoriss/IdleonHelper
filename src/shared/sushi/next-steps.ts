@@ -937,14 +937,14 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   // A held Burst's Board was cooked full before it: the Cooks after it fill what it frees.
   const cooksAfter = heldBurst ? cooks - empty : cooks;
   const filled = cookedInto(after, cookTier, cooksAfter);
-  // Salt goes right before a held Burst, on its full Board (#252, #261); Pepper after the Bursts.
+  // Salt and Pepper go right before a held Burst, on its full Board (#252,
+  // #261, #244): the held Burst leaves Slots empty, so not again after it.
   const saltFirst = heldBurst
     ? shakersAfterBursts({
         ...shakerInputs(
           cookedFull(before, cookTier),
           Math.max(0, fuel - empty * cost)
         ),
-        owned: { ...owned, pepper: false },
       })
     : null;
   const rest = shakersAfterBursts({
@@ -954,7 +954,9 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
         ? Math.max(0, fuel - cooks * cost)
         : Math.max(0, saltFirst.fuel - (cooks - empty) * cost)
     ),
-    ...(saltFirst === null ? {} : { owned: { ...owned, salt: false } }),
+    ...(saltFirst === null
+      ? {}
+      : { owned: { ...owned, salt: false, pepper: false } }),
   });
   const afterBursts = {
     uses: [
