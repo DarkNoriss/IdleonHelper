@@ -25,6 +25,7 @@ import {
   highestOn,
   type SushiContext,
   slotName,
+  stationWithBoard,
   tierLimit,
 } from "@/shared/sushi/board";
 import { consolidation } from "@/shared/sushi/consolidation";
@@ -94,11 +95,7 @@ import {
 } from "@/shared/sushi/shakers";
 import { planPark } from "@/shared/sushi/sort";
 import { upgradeTerms } from "@/shared/sushi/upgrade-terms";
-import {
-  saffronBucks,
-  shopMetrics,
-  stationWithBoard,
-} from "@/shared/sushi/upgrades";
+import { saffronBucks, shopMetrics } from "@/shared/sushi/upgrades";
 import { plural } from "@/shared/sushi/words";
 import type { SushiSettings } from "@/types/scripts";
 import type { SushiStationData } from "@/types/sushi-station";

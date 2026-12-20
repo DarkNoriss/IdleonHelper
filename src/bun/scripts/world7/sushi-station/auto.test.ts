@@ -252,6 +252,43 @@ describe("summaryLine", () => {
 });
 
 describe("a Cycle without Tier Vision", () => {
+  test("no Board read: the Cycle summary's bucks per hour are the Save's Board's (#277)", async () => {
+    const spec = { ...noTierVision, rows: ["5 4 . . . . . . . ."] };
+    const save = saveRead(dir, spec);
+    const { cycle } = await run(
+      recording(
+        [
+          {
+            looks: [
+              stationLook("sushi-tab"),
+              tabLook("sushi"),
+              gloveLook("off"),
+              tabLook("sushi"),
+            ],
+            input: { op: "click", point: UPGRADE_TAB_POINT },
+          },
+          {
+            looks: [tabWaitLook("sushi", "upgrade")],
+            input: { op: "click", point: scrollPoint(17) },
+          },
+          {
+            looks: [bannerLook([1]), tabLook("upgrade")],
+            input: { op: "click", point: SUSHI_TAB_POINT },
+          },
+          { looks: [tabWaitLook("upgrade", "sushi"), gloveLook("off")] },
+        ],
+        [save]
+      )
+    );
+
+    const station = stationOf(save);
+    expect(cycle.summary.bucksPerHour).toBeGreaterThan(0);
+    expect(cycle.summary.bucksPerHour).toBeCloseTo(
+      shopMetrics(station).bucksPerHour(station.upgradeLevels),
+      9
+    );
+  });
+
   test("only shops: no Board read, no Cook, no drag; MOVE off; the next Cycle at the 60 min ceiling", async () => {
     const { replay, lines, cycle } = await run(
       recording(

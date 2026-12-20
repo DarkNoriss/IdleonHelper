@@ -223,55 +223,6 @@ export const shopMetrics = (
   };
 };
 
-/**
- * The station with a read Board laid over the Save's (#277): the Save trails
- * the screen by minutes, so after a Burst or a Consolidation its Board still
- * holds the old sushi. Each position takes the read's Plate and sushi; an
- * Unreadable Slot keeps the Save's Tier (none if the Save has it empty).
- * The Fires are the Board's. A Tier on the Board past the Save's unique
- * sushi counts as made, with every Tier below it (`Sushi[5]`).
- */
-export const stationWithBoard = (
-  station: SushiStationData,
-  board: Board
-): SushiStationData => {
-  const raw = (
-    Array.isArray(station.rawSushiData) ? station.rawSushiData : []
-  ) as readonly unknown[];
-  const saved = (index: number): number[] =>
-    Array.isArray(raw[index]) ? [...(raw[index] as number[])] : [];
-  const savedTiers = saved(0);
-  const tiers = savedTiers.slice();
-  const plates = saved(1);
-  board.positions.forEach((p, i) => {
-    if (p.kind === "locked") {
-      tiers[i] = -1;
-      plates[i] = -1;
-      return;
-    }
-    plates[i] = p.plate;
-    tiers[i] =
-      p.sushi === null
-        ? -1
-        : p.sushi === "unreadable"
-          ? (savedTiers[i] ?? -1)
-          : p.sushi - 1;
-  });
-  const highest = Math.max(0, ...tiers.map((t) => t + 1));
-  const discovery = saved(5);
-  for (let t = 0; t < highest; t++) {
-    if ((discovery[t] ?? -1) < 0) {
-      discovery[t] = 0;
-    }
-  }
-  const sushi = [...raw];
-  sushi[0] = tiers;
-  sushi[1] = plates;
-  sushi[3] = [...board.fires];
-  sushi[5] = discovery;
-  return { ...station, rawSushiData: sushi };
-};
-
 /** Sasaphrax Saffron: each of its Q adds an hour to a Saffron use. */
 const SASAPHRAX_SAFFRON = 22;
 

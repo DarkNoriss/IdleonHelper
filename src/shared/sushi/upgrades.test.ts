@@ -6,7 +6,7 @@ import {
   upgradeQTY,
 } from "@/parsers/sushi-station-formulas";
 import sampleSave from "../../../docs/game-data/sample-save.json";
-import { boardFromSave, parseBoard } from "./board";
+import { boardFromSave, parseBoard, stationWithBoard } from "./board";
 import { COOK_RATE_BUDGET } from "./optimizer";
 import { comboMulti } from "./rules";
 import { upgradeTerms } from "./upgrade-terms";
@@ -25,7 +25,6 @@ import {
   type Shop,
   shopMetrics,
   shopFromSave,
-  stationWithBoard,
   upgradeCandidates,
 } from "./upgrades";
 
@@ -369,9 +368,6 @@ describe("the read Board over a trailing Save (#277)", () => {
     }
     return { ...station, rawSushiData: raw };
   };
-  const levelsOf = (station: { upgradeLevels: readonly number[] }) => [
-    ...station.upgradeLevels,
-  ];
 
   it("a Save whose Board trails the screen: the bucks per hour are the read Board's, not the Save's (pass 6: 3.2e34/h shown, 1.42e35/hr in the game)", () => {
     const save = withBoard({ 0: -1, 1: -1, 2: -1 });
@@ -383,7 +379,7 @@ describe("the read Board over a trailing Save (#277)", () => {
       plates: screen.rawSushiData[1] as number[],
       fires: screen.rawSushiData[3] as number[],
     });
-    const levels = levelsOf(save);
+    const levels = save.upgradeLevels;
     const fromScreen = shopMetrics(screen).bucksPerHour(levels);
     expect(fromScreen).not.toBeCloseTo(
       shopMetrics(save).bucksPerHour(levels),
@@ -400,7 +396,7 @@ describe("the read Board over a trailing Save (#277)", () => {
       ["? ? 60h"],
       (save.rawSushiData[3] as number[]).slice()
     );
-    const levels = levelsOf(save);
+    const levels = save.upgradeLevels;
     // Slot 0 keeps the Save's Tier 60, Slot 1 (empty in the Save) nothing,
     // Slot 2 is read; positions past them are locked on this screen.
     const expected = withBoard(
