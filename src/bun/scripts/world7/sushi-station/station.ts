@@ -109,11 +109,21 @@ export const switchTab = async (
   return activeTabOf(after) === tab;
 };
 
-/** The paper stack in the World 7 town that opens the station (#209). */
-export const PAPER_STACK: Target = { image: `${SUSHI_PATH}/paper_stack` };
-/** The "Sushi Station" option the paper stack pops. */
-export const STATION_OPTION: Target = {
-  image: `${SUSHI_PATH}/sushi_station_option`,
+/**
+ * The "Sushi Station" label the World 7 town draws over the paper stack
+ * (#209, #294); a click on it opens the station. Only its white text is
+ * matched (pixels of S <= 30 and V >= 200): the sea and cliffs behind it
+ * change as the camera pans, and they broke the colour templates of the
+ * stack and its option. With the character on the stack the game draws a
+ * chat bubble there instead, and the label is not shown.
+ */
+export const STATION_LABEL: Target = {
+  image: `${SUSHI_PATH}/sushi_station_label`,
+  matcher: {
+    kind: "hsv",
+    lower: { h: 0, s: 0, v: 200 },
+    upper: { h: 180, s: 30, v: 255 },
+  },
 };
 export const MAP_BUTTON: Target = { image: "ui/map" };
 /**
@@ -146,47 +156,40 @@ export const OPEN_ATTEMPTS = 3;
 
 /**
  * How long Left is held to walk the character off the paper stack (#244
- * pass 6). An open walks it onto the stack, where it hides the stack once
+ * pass 6). An open leaves it by the stack, where it can hide the label once
  * the station closes; 700 ms walked it clear onto the desk platform.
  */
 export const STEP_OFF_MS = 700;
-/** How long the look after the step waits for the stack: the camera pans after the walk. */
+/** How long the look after a step waits for the label: the camera pans after the walk. */
 export const STEP_OFF_WAIT_MS = 2000;
 /**
- * The step right after a step left that did not show the stack (#294): back
- * past where the character stood. Left of the stack, the step left panned it
- * off screen to the right; this one brings it back from that side.
+ * The step right after a step left that did not show the label (#294): back
+ * past where the character stood. Far left of the stack, the label is cut
+ * by the window's right edge, and the step left only cut more of it.
  */
 export const STEP_BACK_MS = 2 * STEP_OFF_MS;
-/** One more step right, when the first did not show the stack either. */
-export const STEP_ON_MS = STEP_OFF_MS;
 
 /**
- * The walk that looks for the paper stack on either side (#294), from where
- * the character stands: left, then right past the start, then right again.
- * Each step ends with a look; when none shows it, `WALK_HOME` walks back to
- * the start, so a failed open does not move the character and every retry,
- * in this Cycle or a later one, walks the same bounded path.
+ * The walk that looks for the label on either side (#294): left, then right
+ * past the start. The stack stands at the right end of its platform, so the
+ * walk goes no further right. Each step ends with a look; when none shows
+ * the label, the character walks back to the start, so a failed open does
+ * not move it and every retry walks the same bounded path.
  */
-const STACK_WALK: readonly { key: number; holdTime: number; why: string }[] = [
+const LABEL_WALK: readonly { key: number; holdTime: number; why: string }[] = [
   {
     key: Key.LEFT,
     holdTime: STEP_OFF_MS,
-    why: "step left — the paper stack is not in view; the character may stand in front of it",
+    why: "step left — the Sushi Station label is not in view; the character may stand on the paper stack",
   },
   {
     key: Key.RIGHT,
     holdTime: STEP_BACK_MS,
-    why: "step right — the step left did not show the paper stack; the character may stand left of it",
-  },
-  {
-    key: Key.RIGHT,
-    holdTime: STEP_ON_MS,
-    why: "step right again — the paper stack is still not in view",
+    why: "step right — the step left did not show the Sushi Station label; the character may stand far left of the paper stack",
   },
 ];
-/** Left from the walk's end back to its start: -700 + 1400 + 700 ms right. */
-const WALK_HOME_MS = STEP_BACK_MS + STEP_ON_MS - STEP_OFF_MS;
+/** Left from the walk's end back to its start: -700 + 1400 ms. */
+const WALK_HOME_MS = STEP_BACK_MS - STEP_OFF_MS;
 
 export type MoveMode = "on" | "off" | "absent";
 
@@ -242,9 +245,10 @@ export const readMoveAfterClick = async (
 };
 
 /**
- * Opens the station on its SUSHI tab: already open; else the paper stack if
- * the World 7 town shows (after Escape closes open panels); else MAP, WORLD
- * 7, TELEPORT and the paper stack. Gives up after `OPEN_ATTEMPTS`.
+ * Opens the station on its SUSHI tab: already open; else a click on the
+ * Sushi Station label if the World 7 town shows it (after Escape closes open
+ * panels, and a walk to either side); else MAP, WORLD 7, TELEPORT and the
+ * label. Gives up after `OPEN_ATTEMPTS`.
  */
 export const openStation = async (
   game: Game,
@@ -276,36 +280,36 @@ export const openStation = async (
     if (await tabs()) {
       return true;
     }
-    let stack = await game.look(PAPER_STACK);
-    if (stack.length === 0) {
+    let label = await game.look(STATION_LABEL);
+    if (label.length === 0) {
       await closePanels();
-      stack = await game.look(PAPER_STACK);
+      label = await game.look(STATION_LABEL);
     }
     // TELEPORT within the town does not move a character that hides the
-    // stack, so the first attempt walks it off first, to either side (#294).
-    if (stack.length === 0 && attempt === 1) {
-      for (const step of STACK_WALK) {
+    // label, so the first attempt walks it off first, to either side (#294).
+    if (label.length === 0 && attempt === 1) {
+      for (const step of LABEL_WALK) {
         log("info", step.why);
         await game.key(step.key, { holdTime: step.holdTime });
-        stack = await game.waitFor(PAPER_STACK, {
+        label = await game.waitFor(STATION_LABEL, {
           timeoutMs: STEP_OFF_WAIT_MS,
         });
-        if (stack.length > 0) {
+        if (label.length > 0) {
           break;
         }
       }
-      if (stack.length === 0) {
+      if (label.length === 0) {
         log(
           "info",
-          "walk back left — the paper stack was on neither side; the character goes back where it stood"
+          "walk back left — the Sushi Station label was on neither side; the character goes back where it stood"
         );
         await game.key(Key.LEFT, { holdTime: WALK_HOME_MS });
       }
     }
-    if (stack.length === 0) {
+    if (label.length === 0) {
       log(
         "info",
-        "teleport to the World 7 town — the paper stack is not in view"
+        "teleport to the World 7 town — the Sushi Station label is not in view"
       );
       if ((await game.clickWhenSeen(MAP_BUTTON)) === null) {
         reasons.push(`attempt ${attempt}: no MAP button`);
@@ -313,17 +317,13 @@ export const openStation = async (
       }
       await game.click(WORLD_7_TAB, { times: 2 });
       await game.click(TELEPORT_BUTTON);
-      stack = await game.waitFor(PAPER_STACK);
+      label = await game.waitFor(STATION_LABEL);
     }
-    if (stack[0] === undefined) {
-      reasons.push(`attempt ${attempt}: no paper stack`);
+    if (label[0] === undefined) {
+      reasons.push(`attempt ${attempt}: no Sushi Station label`);
       continue;
     }
-    await game.click(stack[0].point);
-    if ((await game.clickWhenSeen(STATION_OPTION)) === null) {
-      reasons.push(`attempt ${attempt}: no "Sushi Station" option`);
-      continue;
-    }
+    await game.click(label[0].point);
     const opened = await game.waitFor(STATION_TABS);
     if (
       (opened.sushiTab.length > 0 || opened.upgradeTab.length > 0) &&

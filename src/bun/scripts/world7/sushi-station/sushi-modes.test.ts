@@ -17,12 +17,10 @@ import {
   GAME_MENU,
   GLOVE,
   MAP_BUTTON,
-  PAPER_STACK,
-  STATION_OPTION,
+  STATION_LABEL,
   STATION_TABS,
   STEP_BACK_MS,
   STEP_OFF_MS,
-  STEP_ON_MS,
   TELEPORT_BUTTON,
   WORLD_7_TAB,
 } from "./station";
@@ -1058,15 +1056,10 @@ const STEP_BACK: RecordedInput = {
   key: 0x27,
   options: { holdTime: STEP_BACK_MS },
 };
-const STEP_ON: RecordedInput = {
-  op: "key",
-  key: 0x27,
-  options: { holdTime: STEP_ON_MS },
-};
 const WALK_HOME: RecordedInput = {
   op: "key",
   key: 0x25,
-  options: { holdTime: STEP_BACK_MS },
+  options: { holdTime: STEP_OFF_MS },
 };
 const click = (
   point: { x: number; y: number },
@@ -1075,14 +1068,19 @@ const click = (
 
 describe("opening the station", () => {
   const b0 = ["4 3 ."];
-  const STACK = { x: 345, y: 140 };
-  const OPTION = { x: 455, y: 90 };
+  const LABEL = { x: 842, y: 240 };
   const MENU_BUTTON = { x: 887, y: 327 };
   const noMenu = { op: "look" as const, target: GAME_MENU, sightings: [] };
-  const stackGone = {
+  const noLabel = { op: "look" as const, target: STATION_LABEL, sightings: [] };
+  const labelGone = {
     op: "waitFor" as const,
-    target: PAPER_STACK,
+    target: STATION_LABEL,
     sightings: [],
+  };
+  const labelSeen = {
+    op: "waitFor" as const,
+    target: STATION_LABEL,
+    sightings: seen(LABEL),
   };
   const opened = [
     {
@@ -1096,6 +1094,10 @@ describe("opening the station", () => {
     tiersLook(true),
     boardLook(b0),
   ];
+  const STEP_LEFT_LINE =
+    "sushi-merge: step left — the Sushi Station label is not in view; the character may stand on the paper stack";
+  const STEP_RIGHT_LINE =
+    "sushi-merge: step right — the step left did not show the Sushi Station label; the character may stand far left of the paper stack";
 
   test("open on the UPGRADE tab (#244 live: an earlier upgrade Run left it there): the SUSHI tab is clicked and confirmed by its icon before the Board is read", async () => {
     const { replay, result } = await run(
@@ -1123,7 +1125,8 @@ describe("opening the station", () => {
     expect(replay.input).toEqual([click(SUSHI_TAB_POINT)]);
   });
 
-  test("in the World 7 town: the paper stack, then its Sushi Station option", async () => {
+  // #294 live: the label over the paper stack opens the station when clicked.
+  test("in the World 7 town: a click on the Sushi Station label", async () => {
     const { replay, lines, result } = await run(
       "merge",
       withSave(
@@ -1131,19 +1134,9 @@ describe("opening the station", () => {
           {
             looks: [
               stationLook("closed"),
-              { op: "look", target: PAPER_STACK, sightings: seen(STACK) },
+              { op: "look", target: STATION_LABEL, sightings: seen(LABEL) },
             ],
-            input: click(STACK),
-          },
-          {
-            looks: [
-              {
-                op: "waitFor",
-                target: STATION_OPTION,
-                sightings: seen(OPTION),
-              },
-            ],
-            input: click(OPTION),
+            input: click(LABEL),
           },
           { looks: opened },
         ],
@@ -1152,37 +1145,20 @@ describe("opening the station", () => {
     );
     await result;
 
-    expect(replay.input).toEqual([click(STACK), click(OPTION)]);
+    expect(replay.input).toEqual([click(LABEL)]);
     expect(lines[0]!.msg).toBe("sushi-merge: station opened — attempt 1");
   });
 
-  // #244 pass 6: an open walks the character to the stack, where it stays and
-  // hides the stack. After the station closed, TELEPORT within the town did
-  // not move it, so every attempt failed.
-  test("in the town with the character on the paper stack: Escape, a step left off it, then the stack", async () => {
-    const noStack = { op: "look" as const, target: PAPER_STACK, sightings: [] };
+  // #244 pass 6: an open leaves the character by the stack, where the game
+  // draws a chat bubble instead of the label once the station closes.
+  test("in the town with the character on the paper stack: Escape, a step left off it, then the label", async () => {
     const { replay, lines, result } = await run(
       "merge",
       withSave(
         [
-          { looks: [stationLook("closed"), noStack], input: ESCAPE },
-          { looks: [noMenu, noStack], input: STEP_OFF },
-          {
-            looks: [
-              { op: "waitFor", target: PAPER_STACK, sightings: seen(STACK) },
-            ],
-            input: click(STACK),
-          },
-          {
-            looks: [
-              {
-                op: "waitFor",
-                target: STATION_OPTION,
-                sightings: seen(OPTION),
-              },
-            ],
-            input: click(OPTION),
-          },
+          { looks: [stationLook("closed"), noLabel], input: ESCAPE },
+          { looks: [noMenu, noLabel], input: STEP_OFF },
+          { looks: [labelSeen], input: click(LABEL) },
           { looks: opened },
         ],
         { rows: b0, highestTierEver: 4 }
@@ -1190,14 +1166,9 @@ describe("opening the station", () => {
     );
     await result;
 
-    expect(replay.input).toEqual([
-      ESCAPE,
-      STEP_OFF,
-      click(STACK),
-      click(OPTION),
-    ]);
+    expect(replay.input).toEqual([ESCAPE, STEP_OFF, click(LABEL)]);
     expect(lines.map((l) => l.msg).slice(0, 2)).toEqual([
-      "sushi-merge: step left — the paper stack is not in view; the character may stand in front of it",
+      STEP_LEFT_LINE,
       "sushi-merge: station opened — attempt 1",
     ]);
   });
@@ -1205,35 +1176,19 @@ describe("opening the station", () => {
   // #244 pass 7: with no panel open, the Escape opened the game menu, and
   // the menu took the step left, so the character stayed on the stack.
   test("on the paper stack with no panel open: the Escape opens the game menu, a second Escape closes it, then the step left", async () => {
-    const noStack = { op: "look" as const, target: PAPER_STACK, sightings: [] };
     const { replay, lines, result } = await run(
       "merge",
       withSave(
         [
-          { looks: [stationLook("closed"), noStack], input: ESCAPE },
+          { looks: [stationLook("closed"), noLabel], input: ESCAPE },
           {
             looks: [
               { op: "look", target: GAME_MENU, sightings: seen(MENU_BUTTON) },
             ],
             input: ESCAPE,
           },
-          { looks: [noStack], input: STEP_OFF },
-          {
-            looks: [
-              { op: "waitFor", target: PAPER_STACK, sightings: seen(STACK) },
-            ],
-            input: click(STACK),
-          },
-          {
-            looks: [
-              {
-                op: "waitFor",
-                target: STATION_OPTION,
-                sightings: seen(OPTION),
-              },
-            ],
-            input: click(OPTION),
-          },
+          { looks: [noLabel], input: STEP_OFF },
+          { looks: [labelSeen], input: click(LABEL) },
           { looks: opened },
         ],
         { rows: b0, highestTierEver: 4 }
@@ -1241,48 +1196,25 @@ describe("opening the station", () => {
     );
     await result;
 
-    expect(replay.input).toEqual([
-      ESCAPE,
-      ESCAPE,
-      STEP_OFF,
-      click(STACK),
-      click(OPTION),
-    ]);
+    expect(replay.input).toEqual([ESCAPE, ESCAPE, STEP_OFF, click(LABEL)]);
     expect(lines.map((l) => l.msg).slice(0, 3)).toEqual([
       "sushi-merge: close the game menu — the Escape opened it: no panel was open",
-      "sushi-merge: step left — the paper stack is not in view; the character may stand in front of it",
+      STEP_LEFT_LINE,
       "sushi-merge: station opened — attempt 1",
     ]);
   });
 
-  // #294: with the character left of the stack, hiding its left edge, the
-  // step left pans the stack off screen to the right; a step right, past
-  // where it stood, brings it back.
-  test("left of the paper stack: the step left loses it, a step right finds it", async () => {
-    const noStack = { op: "look" as const, target: PAPER_STACK, sightings: [] };
+  // #294: far left of the stack the window's right edge cuts the label, and
+  // the step left cuts more of it; a step right, past where it stood, shows it.
+  test("far left of the paper stack: the step left does not show the label, a step right does", async () => {
     const { replay, lines, result } = await run(
       "merge",
       withSave(
         [
-          { looks: [stationLook("closed"), noStack], input: ESCAPE },
-          { looks: [noMenu, noStack], input: STEP_OFF },
-          { looks: [stackGone], input: STEP_BACK },
-          {
-            looks: [
-              { op: "waitFor", target: PAPER_STACK, sightings: seen(STACK) },
-            ],
-            input: click(STACK),
-          },
-          {
-            looks: [
-              {
-                op: "waitFor",
-                target: STATION_OPTION,
-                sightings: seen(OPTION),
-              },
-            ],
-            input: click(OPTION),
-          },
+          { looks: [stationLook("closed"), noLabel], input: ESCAPE },
+          { looks: [noMenu, noLabel], input: STEP_OFF },
+          { looks: [labelGone], input: STEP_BACK },
+          { looks: [labelSeen], input: click(LABEL) },
           { looks: opened },
         ],
         { rows: b0, highestTierEver: 4 }
@@ -1290,75 +1222,24 @@ describe("opening the station", () => {
     );
     await result;
 
-    expect(replay.input).toEqual([
-      ESCAPE,
-      STEP_OFF,
-      STEP_BACK,
-      click(STACK),
-      click(OPTION),
-    ]);
+    expect(replay.input).toEqual([ESCAPE, STEP_OFF, STEP_BACK, click(LABEL)]);
     expect(lines.map((l) => l.msg).slice(0, 3)).toEqual([
-      "sushi-merge: step left — the paper stack is not in view; the character may stand in front of it",
-      "sushi-merge: step right — the step left did not show the paper stack; the character may stand left of it",
+      STEP_LEFT_LINE,
+      STEP_RIGHT_LINE,
       "sushi-merge: station opened — attempt 1",
     ]);
   });
 
-  test("right of where it stood, a second step right finds the paper stack", async () => {
-    const noStack = { op: "look" as const, target: PAPER_STACK, sightings: [] };
-    const { replay, result } = await run(
-      "merge",
-      withSave(
-        [
-          { looks: [stationLook("closed"), noStack], input: ESCAPE },
-          { looks: [noMenu, noStack], input: STEP_OFF },
-          { looks: [stackGone], input: STEP_BACK },
-          { looks: [stackGone], input: STEP_ON },
-          {
-            looks: [
-              { op: "waitFor", target: PAPER_STACK, sightings: seen(STACK) },
-            ],
-            input: click(STACK),
-          },
-          {
-            looks: [
-              {
-                op: "waitFor",
-                target: STATION_OPTION,
-                sightings: seen(OPTION),
-              },
-            ],
-            input: click(OPTION),
-          },
-          { looks: opened },
-        ],
-        { rows: b0, highestTierEver: 4 }
-      )
-    );
-    await result;
-
-    expect(replay.input).toEqual([
-      ESCAPE,
-      STEP_OFF,
-      STEP_BACK,
-      STEP_ON,
-      click(STACK),
-      click(OPTION),
-    ]);
-  });
-
-  test("elsewhere: Escape and a step left, then MAP, WORLD 7 and TELEPORT before the paper stack", async () => {
+  test("elsewhere: Escape and the walk to either side and back, then MAP, WORLD 7 and TELEPORT before the label", async () => {
     const MAP = { x: 778, y: 540 };
-    const noStack = { op: "look" as const, target: PAPER_STACK, sightings: [] };
-    const { replay, result } = await run(
+    const { replay, lines, result } = await run(
       "merge",
       withSave(
         [
-          { looks: [stationLook("closed"), noStack], input: ESCAPE },
-          { looks: [noMenu, noStack], input: STEP_OFF },
-          { looks: [stackGone], input: STEP_BACK },
-          { looks: [stackGone], input: STEP_ON },
-          { looks: [stackGone], input: WALK_HOME },
+          { looks: [stationLook("closed"), noLabel], input: ESCAPE },
+          { looks: [noMenu, noLabel], input: STEP_OFF },
+          { looks: [labelGone], input: STEP_BACK },
+          { looks: [labelGone], input: WALK_HOME },
           {
             looks: [
               { op: "waitFor", target: MAP_BUTTON, sightings: seen(MAP) },
@@ -1367,22 +1248,7 @@ describe("opening the station", () => {
           },
           { looks: [], input: click(WORLD_7_TAB, { times: 2 }) },
           { looks: [], input: click(TELEPORT_BUTTON) },
-          {
-            looks: [
-              { op: "waitFor", target: PAPER_STACK, sightings: seen(STACK) },
-            ],
-            input: click(STACK),
-          },
-          {
-            looks: [
-              {
-                op: "waitFor",
-                target: STATION_OPTION,
-                sightings: seen(OPTION),
-              },
-            ],
-            input: click(OPTION),
-          },
+          { looks: [labelSeen], input: click(LABEL) },
           { looks: opened },
         ],
         { rows: b0, highestTierEver: 4 }
@@ -1394,46 +1260,48 @@ describe("opening the station", () => {
       ESCAPE,
       STEP_OFF,
       STEP_BACK,
-      STEP_ON,
       WALK_HOME,
       click(MAP),
       click(WORLD_7_TAB, { times: 2 }),
       click(TELEPORT_BUTTON),
-      click(STACK),
-      click(OPTION),
+      click(LABEL),
+    ]);
+    expect(lines.map((l) => l.msg).slice(0, 5)).toEqual([
+      STEP_LEFT_LINE,
+      STEP_RIGHT_LINE,
+      "sushi-merge: walk back left — the Sushi Station label was on neither side; the character goes back where it stood",
+      "sushi-merge: teleport to the World 7 town — the Sushi Station label is not in view",
+      "sushi-merge: station opened — attempt 1",
     ]);
   });
 
-  test("three failed attempts end the Run with a log line, before any drag", async () => {
+  test("three failed attempts end the Run with a log line, before any drag; the walk happens once and ends where it began (#294)", async () => {
     const none = [
       stationLook("closed"),
-      { op: "look" as const, target: PAPER_STACK, sightings: [] },
+      noLabel,
       { op: "waitFor" as const, target: MAP_BUTTON, sightings: [] },
     ];
     const { replay, lines, result } = await run(
       "merge",
       withSave(
         [
-          { looks: none, input: ESCAPE },
-          { looks: [noMenu, none[1]!], input: STEP_OFF },
-          { looks: [stackGone], input: STEP_BACK },
-          { looks: [stackGone], input: STEP_ON },
-          { looks: [stackGone], input: WALK_HOME },
+          { looks: [stationLook("closed"), noLabel], input: ESCAPE },
+          { looks: [noMenu, noLabel], input: STEP_OFF },
+          { looks: [labelGone], input: STEP_BACK },
+          { looks: [labelGone], input: WALK_HOME },
           { looks: none, input: ESCAPE },
           { looks: [noMenu, ...none], input: ESCAPE },
-          { looks: [noMenu, ...none] },
+          { looks: [noMenu, noLabel, none[2]!] },
         ],
         { rows: b0, highestTierEver: 4 }
       )
     );
     await result;
 
-    // The walk happens once, on attempt 1, and ends where it began (#294).
     expect(replay.input).toEqual([
       ESCAPE,
       STEP_OFF,
       STEP_BACK,
-      STEP_ON,
       WALK_HOME,
       ESCAPE,
       ESCAPE,
