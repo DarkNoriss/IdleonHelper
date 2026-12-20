@@ -52,3 +52,20 @@ The second live pass of #244 ran this ADR on a late account. Its cap held 1.52 C
 ## Amendment: the full-Board Burst goes for the record when the forecast says so (#244 pass 3)
 
 The third live pass played the full-Board Burst with Priority Auto's objective, as this ADR said. Its Combo-record term is 0 until the Burst's Combo passes the best, so a plan 8 steps deep cannot see the record and stops once no Wind lift adds Progress: Combo 8197 (39 Merges) where the Fill hold's own forecast, planned Combo score first, was 13701 against a best of 13123. Now, when the Fill hold's forecast beats the record, the first Burst on the full Board is played as ADR 0013's record Burst: Salt first, one Burst, Combo score first. Otherwise, and for the Bursts after it, the Priority's objective stays. This is a departure for the supervisor to confirm: it trades the Progress of the merges Priority Auto would have chosen for the record's permanent bucks multi.
+
+## Amendment: no Cook rate budget by default (#267)
+
+The supervisor, after pass 3: "no limit as default, if auto runs there should be no cycle per minute, if we can do something its good". The Cook rate budget is now a setting of a limited mode ("Limit Auto's time on the Game window", off by default) for a PC the player also uses; there it is 120 Cooks an hour as above, and every rule above holds unchanged (the held-Cycle cap count of #262, the wake at 90% of the cap).
+
+With no budget the Cycle stays in the station for fuel that comes within a minute (ADR 0012's amendment), so fuel waits at the cap only when the Game window cannot keep up. Two things then bound `k`:
+
+- **The Game window's pace.** A Cook and its share of the drags take `GAME_WINDOW_SECONDS_PER_COOK` (3 s: a Cook shows in 0.3-0.55 s, measured; the study's 2.3 drags a Cook at about 1 s with the read and chain wait), so the window carries `GAME_WINDOW_COOKS_PER_HOUR` (1,200). While the generation's Cooks an hour at `c* - k` (fuel per hour over the cost) stay within it, all the fuel is cooked and one Tier down is 1.3-1.6x the Progress per unit of fuel (the study), so deeper is better. Past it the window cooks the same number of Cooks a Tier lower, each worth half, and the rest of the fuel waits at the cap: 1.83x the Cooks for 1.3-1.6x the Progress per fuel is a loss. So `k` is the largest offset within the window.
+- **The study's range.** Never deeper than `MAX_COOK_OFFSET` (6): the study measured `c* - 6` and nothing deeper.
+
+On the live account (c* = Tier 37, cap 4.29e10, about 7.2e12 fuel an hour measured on screen) this is Tier 35 (`c* - 2`) at about 860 Cooks an hour, a Cook's fuel every 4.2 s; Tier 34 would need one every 2.3 s. On the Sample Save it is Tier 30 (`c* - 6`, about 355 an hour). When `c*` alone is faster than the window, `k` is 0 and the Cooks an hour are the window's; the step says the rest of the fuel waits at the cap.
+
+The pick is paced by the Save formulas' generation. Its figure for the live account could not be read on the server (no Save there yet: the view is not signed in), so the gap the supervisor saw between the Save's generation and the screen is not measured; a lower formula figure picks a deeper Tier than the screen would. Reading the fuel from the screen is #257.
+
+Upgrade scoring and the Knowledge rate count the Cooks an hour of whichever mode is set (the station carries the setting into every forecast). With no budget Superior Sushi Skillz is worth Progress again wherever `MAX_COOK_OFFSET` or the window sets the depth, since a higher `c*` raises the Tier cooked.
+
+Left for the live pass of #244: `GAME_WINDOW_SECONDS_PER_COOK` is an estimate from a Cook's time and the study's drags per Cook, not a measured fill; the fuel that goes over the cap while a full-Board Burst plays (a Burst of 40 Merges takes longer than the 21 s the cap holds) is not counted; the fill time, Cooks an hour and fuel lost at the cap are measured there.

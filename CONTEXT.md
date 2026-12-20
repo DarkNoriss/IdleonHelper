@@ -105,10 +105,10 @@ Spending fuel to put a new sushi of the **Cook tier** into an empty **Slot**.
 _Avoid_: Fire, produce, spawn
 
 **Cook tier**:
-The **Tier** a **Cook** makes, chosen on the fuel bar and capped by upgrades. With Heat of the East Wind owned, **Auto** picks it below the highest Tier the fuel cap affords, as far as the **Cook rate budget** allows.
+The **Tier** a **Cook** makes, chosen on the fuel bar and capped by upgrades. With Heat of the East Wind owned, **Auto** picks it below the highest Tier the fuel cap affords: as far as the **Game window** can Cook the fuel as it comes (at most 6 Tiers), or in the limited mode as far as the **Cook rate budget** allows.
 
 **Cook rate budget**:
-The most **Cooks** per hour a lower **Cook tier** may take at the fuel generation now: it sets how many Tiers below the highest affordable one **Auto** cooks while the Wind is owned. Default 120 an hour.
+A setting of the limited mode, for a PC the player also uses: the most **Cooks** per hour a lower **Cook tier** may take at the fuel generation now, which sets how many Tiers below the highest affordable one **Auto** cooks while the Wind is owned. 120 an hour when the limited mode is on; by default there is no budget.
 _Avoid_: Cook speed, cook cap
 
 **Merge**:
@@ -154,7 +154,7 @@ _Avoid_: Streak
 _Avoid_: Combo build, saving up
 
 **Fill hold**:
-**Auto** holding its **Bursts** every Cycle while it Cooks the **Board** full, once Heat of the East Wind is owned, so the **Wind chains** run on a **Board** with no gaps.
+**Auto** holding its **Bursts** every Cycle while it Cooks the **Board** full, once Heat of the East Wind is owned, so the **Wind chains** run on a **Board** with no gaps. With no **Cook rate budget** the Cycle stays in the station while the next **Cook**'s fuel comes within a minute, and plays its **Bursts** once the **Board** is full.
 _Avoid_: Full-board mode, staircase build
 
 **Creation**:
