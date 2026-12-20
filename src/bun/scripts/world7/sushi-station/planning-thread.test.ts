@@ -4,11 +4,13 @@
 
 import { afterAll, describe, expect, it } from "bun:test";
 import { contextFromSave } from "@/shared/sushi/board";
+import { HOLD_BUDGET } from "@/shared/sushi/hold";
 import { saveBoard } from "@/shared/sushi/next-steps";
 import { pickCookTier, stationModelFromSave } from "@/shared/sushi/optimizer";
 import { DEFAULT_BUDGET } from "@/shared/sushi/planner";
 import {
   answerPlanning,
+  type ArrangeRequest,
   type HoldRequest,
   type PlanRequest,
 } from "@/shared/sushi/planning";
@@ -60,6 +62,15 @@ const holdRequest: HoldRequest = {
   inputs: { board, context, cookTier, record: 100, priority: "auto" },
 };
 
+/** The Fill hold's Arrangement (#272): three whole-Burst forecasts. */
+const arrangeRequest: ArrangeRequest = {
+  kind: "arrange",
+  board,
+  context,
+  objective: planRequest.objective,
+  budget: HOLD_BUDGET,
+};
+
 const lines: { level: string; msg: string }[] = [];
 const planning = createSushiPlanning({
   workerPath: WORKER,
@@ -101,7 +112,9 @@ describe("Auto's planning off the Bun main thread", () => {
       answerPlanning(nextStepsRequest)
     );
     expect(lines).toEqual([]);
-  });
+    // Each answer is planned twice, in the worker and in place: past Bun's
+    // 5 s default on a slow machine, though no request holds the thread.
+  }, 20000);
 
   it("never holds the main thread longer than the budget while a full Board is planned", async () => {
     const token = createCancellationToken();
@@ -112,6 +125,20 @@ describe("Auto's planning off the Bun main thread", () => {
     });
     expect(held).toBeLessThan(BUDGET_MS);
   });
+
+  it("picks the Arrangement of a full 100-Slot Board in the worker within 5 s, the main thread free", async () => {
+    const token = createCancellationToken();
+    const owned = board.positions.filter((p) => p.kind === "slot").length;
+    expect(owned).toBe(100);
+    let answer: unknown;
+    const started = performance.now();
+    const held = await longestHold(async () => {
+      answer = await planning.answer(arrangeRequest, token);
+    });
+    expect(performance.now() - started).toBeLessThan(5000);
+    expect(held).toBeLessThan(BUDGET_MS);
+    expect(answer).toEqual(answerPlanning(arrangeRequest));
+  }, 20000);
 
   it("a cancel during planning ends the wait at once, and the next request is answered", async () => {
     const token = createCancellationToken();

@@ -18,6 +18,7 @@
 
 import { parseSushiStation } from "@/parsers/sushi-station";
 import { SUSHI_UPGRADE, upgradeOwned } from "@/parsers/sushi-station-formulas";
+import { type ArrangementKind, arrangementText } from "@/shared/sushi/arrange";
 import {
   type Board,
   contextFromSave,
@@ -31,7 +32,12 @@ import type {
   CycleSummary,
   ShakerKind,
 } from "@/shared/sushi/cycle-summary";
-import { COMBO_RECORD_STAT, type Hold, holdName } from "@/shared/sushi/hold";
+import {
+  COMBO_RECORD_STAT,
+  type Hold,
+  HOLD_BUDGET,
+  holdName,
+} from "@/shared/sushi/hold";
 import {
   cookBonusTiers,
   creationExp,
@@ -280,6 +286,7 @@ export const summaryLine = (s: CycleSummary): string =>
       : [
           `${holdName(s.hold.kind)} ${s.hold.holding ? "on" : "off"}: ${s.hold.filled} of ${s.hold.owned} Slots${s.hold.plannedCombo === null ? "" : `, planned Combo ${s.hold.plannedCombo} against ${s.hold.record}`}`,
         ]),
+    ...(s.arrangement == null ? [] : [`Arrangement ${s.arrangement}`]),
     ...(s.longestWindChain == null ||
     (s.longestWindChain.predicted === 0 && s.longestWindChain.read === 0)
       ? []
@@ -469,6 +476,8 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     log(check.firstDiff === null ? "info" : "warn", chainLine(check));
   };
   let holdEnd: CycleSummary["hold"] = null;
+  /** The Arrangement picked before the held Burst (#272). */
+  let arrangement: ArrangementKind | null = null;
   let highestTier = 0;
   let newTiers: number[] = [];
   let fuelLeft: number | null = null;
@@ -545,6 +554,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       ),
       knowledgeLevels: [...knowledgeLevels],
       hold: holdEnd,
+      arrangement,
       cookTier: barAtEnd,
       longestWindChain,
       nextCycleAt,
@@ -1142,6 +1152,46 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       noteCombo(done.saltCombo ?? 0);
     };
 
+    /**
+     * The Arrangement (#272, ADR 0018): right before the first Burst on the
+     * held full Board, the Swaps into the layout whose whole Burst forecasts
+     * best with the objective the Burst is played with, carried out
+     * predict-and-verify like a park. The Burst follows at once.
+     */
+    const arrange = async (forRecord: boolean): Promise<void> => {
+      run.token.throwIfCancelled();
+      const board = onScreen(read.board);
+      const pick = await planning.answer(
+        {
+          kind: "arrange",
+          board,
+          context: contextOf(board),
+          objective: objectiveOf(board, 0, forRecord),
+          budget: HOLD_BUDGET,
+        },
+        run.token
+      );
+      arrangement = pick.picked.kind;
+      log("info", `arrange — ${arrangementText(pick, comboMeter)}`);
+      if (pick.picked.steps.length === 0) {
+        return;
+      }
+      plans++;
+      const outcome = await carryOut(
+        pick.picked.steps,
+        read,
+        run.game,
+        theReader,
+        () => {}
+      );
+      read = outcome.read;
+      settled = outcome.kind !== "mismatch";
+      if (outcome.kind === "mismatch") {
+        // The Burst re-plans on the Board as read.
+        log("info", outcome.line);
+      }
+    };
+
     // Cook and Merge repeat while fuel and Slots allow; never a Cook inside a
     // Burst. A hold Cooks and holds its Bursts while a Slot is empty; on the
     // full Board Salt goes first. A Fill hold then plays its Bursts with the
@@ -1169,7 +1219,8 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         }
         if (hold.kind === "fill") {
           burstFull = true;
-          if (!saltTried) {
+          const first = !saltTried;
+          if (first) {
             log(
               "info",
               `Burst on the full Board — Fill hold: ${shakers === null ? "" : "Salt first, then "}Bursts with the Priority's objective`
@@ -1187,11 +1238,15 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           // (#244 pass 3: played with Priority Auto's objective, whose record
           // term is 0 until the record is passed, a depth-8 plan stopped at
           // Combo 8197 where the forecast was 13701 against 13123).
-          if (
+          const forRecord =
             !recordTried &&
             hold.plannedCombo !== null &&
-            hold.plannedCombo > hold.record
-          ) {
+            hold.plannedCombo > hold.record;
+          // Only the first Burst on the full Board is arranged (ADR 0018).
+          if (first) {
+            await arrange(forRecord);
+          }
+          if (forRecord) {
             recordTried = true;
             log(
               "info",

@@ -1,0 +1,183 @@
+/**
+ * The Arrangement (#272, ADR 0018): where the sushi sit for the length of one
+ * Burst. Under a Fill hold, right before the first Burst on the full Board,
+ * Auto Swaps the Board into the layout whose forecast Burst is best: as it
+ * is, descending along the Wind chain's path, or sawtooth.
+ *
+ * The Wind's path is the owned Slots row-major: a chain wraps from column 14
+ * into the next row's column 0.
+ */
+import type { Board, SushiContext } from "./board";
+import { type BurstForecast, planBurst } from "./hold";
+import {
+  boardProgress,
+  type Budget,
+  type Objective,
+  type PlanStep,
+} from "./planner";
+import { planPark, type SortStep } from "./sort";
+import { plural } from "./words";
+
+/** The Arrangements Auto forecasts, "as it is" first. */
+export type ArrangementKind = "as it is" | "descending" | "sawtooth";
+
+export const ARRANGEMENT_KINDS: readonly ArrangementKind[] = [
+  "as it is",
+  "descending",
+  "sawtooth",
+];
+
+/** One staircase over the whole Board: every sushi descending by Tier. */
+export const descending = (tiers: readonly number[]): number[] =>
+  [...tiers].sort((a, b) => b - a);
+
+/**
+ * Strictly descending runs, each taking one sushi of every Tier left,
+ * highest run first: many short staircases instead of one long one.
+ */
+export const sawtooth = (tiers: readonly number[]): number[] => {
+  const left = new Map<number, number>();
+  for (const t of tiers) {
+    left.set(t, (left.get(t) ?? 0) + 1);
+  }
+  const keys = [...left.keys()].sort((a, b) => b - a);
+  const out: number[] = [];
+  while (out.length < tiers.length) {
+    for (const k of keys) {
+      const n = left.get(k)!;
+      if (n > 0) {
+        out.push(k);
+        left.set(k, n - 1);
+      }
+    }
+  }
+  return out;
+};
+
+/** Owned Slots holding a readable sushi, in the Wind's order. */
+const filledSlots = (board: Board): number[] =>
+  board.positions.flatMap((p, at) =>
+    p.kind === "slot" && typeof p.sushi === "number" ? [at] : []
+  );
+
+const LAYOUT: Record<
+  Exclude<ArrangementKind, "as it is">,
+  (tiers: readonly number[]) => number[]
+> = {
+  descending,
+  sawtooth,
+};
+
+/**
+ * The Swaps that put the Board into an Arrangement, through the park sort:
+ * an order whose i-th Slot wants the i-th highest Tier. Unreadable Slots and
+ * locked positions are never in it, so they are left alone; on a full Board
+ * every drag is a Swap, and the sort never Merges.
+ */
+export const arrangementSteps = (
+  board: Board,
+  context: SushiContext,
+  kind: ArrangementKind
+): SortStep[] => {
+  if (kind === "as it is") {
+    return [];
+  }
+  const slots = filledSlots(board);
+  const tiers = slots.map((at) => {
+    const p = board.positions[at];
+    return p?.kind === "slot" && typeof p.sushi === "number" ? p.sushi : 0;
+  });
+  const want = LAYOUT[kind](tiers);
+  const order = slots
+    .map((at, i) => ({ at, tier: want[i]!, i }))
+    .sort((x, y) => y.tier - x.tier || x.i - y.i)
+    .map((x) => x.at);
+  return planPark(board, context, order);
+};
+
+/** One candidate: its Swaps and its whole Burst forecast. */
+export type Arrangement = {
+  readonly kind: ArrangementKind;
+  readonly steps: readonly SortStep[];
+  readonly forecast: BurstForecast;
+  /** The forecast Burst as the objective scores it, higher first. */
+  readonly score: readonly number[];
+  /** Progress the forecast Burst gains (its Wind lifts). */
+  readonly progressGained: number;
+};
+
+export type ArrangementPick = {
+  readonly picked: Arrangement;
+  readonly asItIs: Arrangement;
+  /** Every candidate, in `ARRANGEMENT_KINDS` order. */
+  readonly candidates: readonly Arrangement[];
+};
+
+/** Lexicographic, higher first: > 0 when `a` beats `b`. */
+const compareScores = (a: readonly number[], b: readonly number[]): number => {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const d = (a[i] ?? 0) - (b[i] ?? 0);
+    if (d !== 0) {
+      return d;
+    }
+  }
+  return 0;
+};
+
+/**
+ * The Arrangement whose whole Burst forecasts best (ADR 0018): each
+ * candidate is reached with Swaps, its Burst forecast with `planBurst` and
+ * `objective` (the one the Burst will be played with), and the whole Burst
+ * scored by the objective on the Board as it is, one yardstick for all. The
+ * best score wins; a tie goes to the fewest drags, so "as it is" wins a tie.
+ */
+export const pickArrangement = (
+  board: Board,
+  context: SushiContext,
+  objective: (board: Board) => Objective,
+  budget: Budget
+): ArrangementPick => {
+  const yardstick = objective(board);
+  const candidates = ARRANGEMENT_KINDS.map((kind): Arrangement => {
+    const steps = arrangementSteps(board, context, kind);
+    const start = steps.at(-1)?.prediction ?? board;
+    const forecast = planBurst(start, context, objective, budget);
+    const burst: readonly PlanStep[] = forecast.steps;
+    const progressGained = boardProgress(forecast.board) - boardProgress(start);
+    const score = yardstick.score({
+      board: forecast.board,
+      context: burst.at(-1)?.context ?? context,
+      steps: burst,
+      progressGained,
+      comboScore: forecast.comboScore,
+      merges: forecast.merges,
+    });
+    return { kind, steps, forecast, score, progressGained };
+  });
+  const picked = candidates.reduce((best, c) => {
+    const d = compareScores(c.score, best.score);
+    return d > 0 || (d === 0 && c.steps.length < best.steps.length) ? c : best;
+  });
+  return { picked, asItIs: candidates[0]!, candidates };
+};
+
+const amount = (n: number): string =>
+  Math.abs(n) >= 1e6 ? n.toExponential(2) : `${Math.round(n)}`;
+
+/** One candidate's forecast Burst, in words. */
+const forecastText = (a: Arrangement, combo: boolean): string =>
+  `+${amount(a.progressGained)} Progress, ${plural(a.forecast.merges, "Merge")}${combo ? `, Combo ${a.forecast.comboScore}` : ""}`;
+
+/**
+ * The Arrangement picked, its forecast Burst against "as it is", and its
+ * Swaps: Auto's log line, the Advisor's step and the Cycle summary say it.
+ */
+export const arrangementText = (
+  pick: ArrangementPick,
+  combo: boolean
+): string => {
+  const { picked, asItIs } = pick;
+  return picked.kind === "as it is"
+    ? `as it is: forecast Burst ${forecastText(picked, combo)}; no Arrangement forecasts better`
+    : `${picked.kind}: forecast Burst ${forecastText(picked, combo)}, against ${forecastText(asItIs, combo)} as it is; ${plural(picked.steps.length, "Swap")}`;
+};

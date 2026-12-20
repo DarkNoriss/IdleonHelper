@@ -511,6 +511,15 @@ describe("nextSteps: the Fill hold and the Wind's Cook tier in the limited mode 
     );
   });
 
+  it("names the Arrangement Auto Swaps the full Board into before the held Burst (#272, ADR 0018)", () => {
+    // Which Arrangement wins is the pick's own test (arrange.test.ts); the
+    // Advisor names it, with its forecast against as it is and its Swaps.
+    const burst = step(run().steps, "burst")!;
+    expect(burst.reason).toMatch(
+      /; arranged first — (descending|sawtooth): forecast Burst \+\S+ Progress, \d+ Merges, against \+\S+ Progress, \d+ Merges as it is; \d+ Swaps$/
+    );
+  });
+
   it("fuel for 10 Cooks: the Fill hold holds the Burst, and the next Cycle comes at 90% of the cap", () => {
     // Fires left green and no Shake N' Bake fuel: the Save's fuel generation alone.
     const { steps, nextCycleMinutes } = run(

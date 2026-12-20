@@ -9,6 +9,7 @@
  */
 import type { SushiPriority } from "@/types/scripts";
 import type { SushiStationData } from "@/types/sushi-station";
+import { type ArrangementPick, pickArrangement } from "./arrange";
 import type { Board, SushiContext } from "./board";
 import { burstHold, comboRecordTerm, type Hold, type HoldInputs } from "./hold";
 import { knowledgeTerm } from "./knowledge";
@@ -59,34 +60,48 @@ export type ObjectiveSpec =
       } | null;
     };
 
-export const objectiveOf = (spec: ObjectiveSpec): Objective => {
+/**
+ * The objective of a spec on any Board: a Priority objective is built on the
+ * Board it plans on (the spec's own when none is given), as Auto re-plans;
+ * its Knowledge rate, which no Board changes, is computed once.
+ */
+export const objectiveOnBoard = (
+  spec: ObjectiveSpec
+): ((board?: Board) => Objective) => {
   switch (spec.kind) {
     case "merges":
-      return mergeObjective;
-    case "progress":
-      return progressObjective({ slotWorth: spec.slotWorth });
+      return () => mergeObjective;
+    case "progress": {
+      const objective = progressObjective({ slotWorth: spec.slotWorth });
+      return () => objective;
+    }
     case "priority": {
-      const { board, model, cookTier, fuel } = spec;
-      const pph = progressPerHour(model, board, cookTier);
+      const { model, cookTier, fuel } = spec;
       const { knowledge } = knowledgeRateFromSave(
         spec.knowledge.station,
         spec.knowledge.cycles
       );
-      return objectiveFor(spec.priority, { board, model, cookTier, fuel }, [
-        knowledgeTerm(knowledge, pph),
-        ...(spec.comboRecord === null
-          ? []
-          : [
-              comboRecordTerm(
-                spec.comboRecord.best,
-                pph,
-                spec.comboRecord.comboSoFar
-              ),
-            ]),
-      ]);
+      return (board = spec.board) => {
+        const pph = progressPerHour(model, board, cookTier);
+        return objectiveFor(spec.priority, { board, model, cookTier, fuel }, [
+          knowledgeTerm(knowledge, pph),
+          ...(spec.comboRecord === null
+            ? []
+            : [
+                comboRecordTerm(
+                  spec.comboRecord.best,
+                  pph,
+                  spec.comboRecord.comboSoFar
+                ),
+              ]),
+        ]);
+      };
     }
   }
 };
+
+export const objectiveOf = (spec: ObjectiveSpec): Objective =>
+  objectiveOnBoard(spec)();
 
 export type PlanRequest = {
   readonly kind: "plan";
@@ -102,18 +117,37 @@ export type HoldRequest = {
   readonly inputs: HoldInputs;
 };
 
+/**
+ * The Fill hold's Arrangement (#272, ADR 0018): each candidate's whole Burst
+ * forecast with the objective the Burst will be played with. A Priority
+ * objective is rebuilt on each Board the forecast plans on, as Auto re-plans.
+ */
+export type ArrangeRequest = {
+  readonly kind: "arrange";
+  readonly board: Board;
+  readonly context: SushiContext;
+  readonly objective: ObjectiveSpec;
+  readonly budget: Budget;
+};
+
 export type NextStepsRequest = {
   readonly kind: "next-steps";
   readonly input: NextStepsInput;
 };
 
-export type PlanningRequest = PlanRequest | HoldRequest | NextStepsRequest;
+export type PlanningRequest =
+  | PlanRequest
+  | HoldRequest
+  | ArrangeRequest
+  | NextStepsRequest;
 
 export type PlanningAnswer<R extends PlanningRequest> = R extends PlanRequest
   ? Plan | BurstEnded
   : R extends HoldRequest
     ? Hold | null
-    : NextSteps;
+    : R extends ArrangeRequest
+      ? ArrangementPick
+      : NextSteps;
 
 /** Answers a request in place: what the worker runs. */
 export const answerPlanning = <R extends PlanningRequest>(
@@ -130,6 +164,13 @@ export const answerPlanning = <R extends PlanningRequest>(
       ) as PlanningAnswer<R>;
     case "hold":
       return burstHold(r.inputs) as PlanningAnswer<R>;
+    case "arrange":
+      return pickArrangement(
+        r.board,
+        r.context,
+        objectiveOnBoard(r.objective),
+        r.budget
+      ) as PlanningAnswer<R>;
     case "next-steps":
       return nextSteps(r.input) as PlanningAnswer<R>;
   }
