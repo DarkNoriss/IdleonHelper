@@ -712,6 +712,10 @@ describe("Cooks", () => {
     expect(lines.filter((l) => l.level === "warn").map((l) => l.msg)).toEqual([
       "sushi-auto: cook — Tier 6 came out at r0c1, above the Cook tier 4 and its Cook bonus of 0 Tiers: the fuel bar shows Tier 6; no more Cooks this Cycle",
     ]);
+    // #244 pass 6: the Cook's info line does not call it the Cook bonus.
+    expect(lines.map((l) => l.msg)).toContain(
+      "sushi-auto: cook — 1 Cook of Tier 4, read: r0c1 T6 (1 off the Cook tier: the fuel bar was not on it)"
+    );
     // #244 pass 4: the next Cycle counts from the bar, not the trailing Save's 4.
     expect(memory.cookTier).toEqual({ tier: 6, at: NOW });
   });

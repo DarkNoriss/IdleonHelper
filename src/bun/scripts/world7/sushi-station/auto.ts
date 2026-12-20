@@ -981,16 +981,31 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         }
       }
       if (made.length > 0) {
-        const bonus = made.filter((m) => {
-          const t = Number(m.split(" T")[1]);
-          return Number.isFinite(t) && t > cookTier;
-        }).length;
+        const tiers = made
+          .map((m) => Number(m.split(" T")[1]))
+          .filter(Number.isFinite);
+        // Only a Tier inside the Cook bonus is the bonus; one outside the
+        // Cook tier has its own warn line (#244 pass 6).
+        const bonus = tiers.filter(
+          (t) => t > cookTier && t <= cookTier + bonusTiers
+        ).length;
+        const offTier = tiers.filter(
+          (t) => t < cookTier || t > cookTier + bonusTiers
+        ).length;
+        const notes = [
+          ...(bonus > 0
+            ? [
+                `${bonus} came out higher: the Cook bonus, read, never predicted`,
+              ]
+            : []),
+          ...(offTier > 0
+            ? [`${offTier} off the Cook tier: the fuel bar was not on it`]
+            : []),
+        ];
         log(
           "info",
           `cook — ${plural(made.length, "Cook")} of Tier ${cookTier}, read: ${made.join(", ")}${
-            bonus > 0
-              ? ` (${bonus} came out higher: the Cook bonus, read, never predicted)`
-              : ""
+            notes.length > 0 ? ` (${notes.join("; ")})` : ""
           }`
         );
       }
