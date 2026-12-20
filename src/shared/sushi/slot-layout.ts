@@ -66,32 +66,43 @@ const slotAt = (board: Board, at: number): SlotAt | null => {
  */
 const createBudget = (board: Board) => {
   const involved = new Set<number>();
+  /** Occupied Slots the plan uses, and empty Slots it leaves alone. */
+  let occupied = 0;
+  let free = board.positions.filter(
+    (p) => p.kind === "slot" && p.sushi === null
+  ).length;
   const fits = (more: readonly number[]): true | string => {
-    for (const at of more) {
-      if (slotAt(board, at)?.sushi === "unreadable") {
+    let o = occupied;
+    let f = free;
+    for (const at of new Set(more)) {
+      const sushi = slotAt(board, at)?.sushi;
+      if (sushi === "unreadable") {
         return "it holds an Unreadable sushi";
       }
+      if (involved.has(at) || sushi === undefined) {
+        continue;
+      }
+      if (sushi === null) {
+        f--;
+      } else {
+        o++;
+      }
     }
-    const all = new Set([...involved, ...more]);
-    let occupied = 0;
-    let free = 0;
-    board.positions.forEach((p, at) => {
-      if (p.kind !== "slot") {
-        return;
-      }
-      if (all.has(at)) {
-        occupied += typeof p.sushi === "number" ? 1 : 0;
-      } else if (p.sushi === null) {
-        free++;
-      }
-    });
-    return occupied <= free || "its sushi has no empty Slot to go to";
+    return o <= f || "its sushi has no empty Slot to go to";
   };
   return {
     involved,
     fits,
     take: (more: readonly number[]) => {
-      for (const at of more) {
+      for (const at of new Set(more)) {
+        const sushi = slotAt(board, at)?.sushi;
+        if (!involved.has(at) && sushi !== undefined) {
+          if (sushi === null) {
+            free--;
+          } else {
+            occupied++;
+          }
+        }
         involved.add(at);
       }
     },
@@ -239,25 +250,38 @@ export const planSlotLayout = (
       plates.set(at, plateOf(at));
     }
   }
-  for (const from of ordered) {
+  const takeGap = (from: number): number => {
     const own = gaps.findIndex((g) => band(g) === plateOf(from));
-    const to = gaps.splice(own >= 0 ? own : 0, 1)[0]!;
-    const reason = `Slot ${slotName(from)} -> ${slotName(to)}: owned Slots must be one row-major block, ${slotName(to)} is a gap in the first ${n} (${bandText(to)})`;
+    return gaps.splice(own >= 0 ? own : 0, 1)[0]!;
+  };
+  /** Slots that cannot move now, with why; they name a gap once the rest took theirs. */
+  const stuck: { from: number; why: string }[] = [];
+  for (const from of ordered) {
     const fits = budget.fits([from]);
     if (fits !== true) {
-      deferred.push(
-        `Slot ${slotName(from)} -> ${slotName(to)} deferred: ${fits}`
-      );
+      stuck.push({ from, why: fits });
       continue;
     }
+    const to = takeGap(from);
     budget.take([from]);
-    moves.push({ kind: "move", from, to, reason });
+    moves.push({
+      kind: "move",
+      from,
+      to,
+      reason: `Slot ${slotName(from)} -> ${slotName(to)}: owned Slots must be one row-major block, ${slotName(to)} is a gap in the first ${n} (${bandText(to)})`,
+    });
     plates.set(to, plateOf(from));
+  }
+  for (const { from, why } of stuck) {
+    deferred.push(
+      `Slot ${slotName(from)} -> ${slotName(takeGap(from))} deferred: ${why}`
+    );
   }
 
   // The bands: swap two wrong Plates, the one at `from` going right at `to`.
   // Swaps that put both right first, then one that leaves such a pair,
-  // then the cheapest to clear. Hot Plates into the Hot columns go first.
+  // then the cheapest to clear. Hot Plates into the Hot columns go first,
+  // then every band; only swaps the empty Slots allow are made.
   const left = new Set(
     [...plates.keys()].filter((at) => plates.get(at) !== band(at))
   );
@@ -269,7 +293,10 @@ export const planSlotLayout = (
     }
     return typeof sushi === "number" && !budget.involved.has(at) ? 1 : 0;
   };
-  const best = (hotOnly: boolean): { from: number; to: number } | null => {
+  const best = (
+    hotOnly: boolean,
+    fitting: boolean
+  ): { from: number; to: number } | null => {
     // Wrong Plates by what they hold and what their band wants.
     const wrong = new Map<string, number>();
     for (const r of left) {
@@ -283,6 +310,9 @@ export const planSlotLayout = (
       }
       for (const from of left) {
         if (from === to || plateIn(from) !== band(to)) {
+          continue;
+        }
+        if (fitting && budget.fits([from, to]) !== true) {
           continue;
         }
         const both = plateIn(to) === band(from);
@@ -302,41 +332,61 @@ export const planSlotLayout = (
     }
     return found;
   };
+  /** Swaps `from` and `to` in the plan's Plates; whether `from` lands right too. */
+  const swapPlates = (from: number, to: number): boolean => {
+    const moved = plateIn(from);
+    const back = plateIn(to);
+    plates.set(to, moved);
+    plates.set(from, back);
+    left.delete(to);
+    if (back === band(from)) {
+      left.delete(from);
+    }
+    return back === band(from);
+  };
+  const hotText = columnsText([...hot].sort((a, b) => a - b));
   for (const hotOnly of [true, false]) {
-    for (let swap = best(hotOnly); swap !== null; swap = best(hotOnly)) {
+    for (
+      let swap = best(hotOnly, true);
+      swap !== null;
+      swap = best(hotOnly, true)
+    ) {
       const { from, to } = swap;
       const moved = plateIn(from);
       const back = plateIn(to);
-      const fits = budget.fits([from, to]);
-      if (fits !== true) {
-        deferred.push(
-          `${plateName(moved)} Plate ${slotName(from)} -> ${slotName(to)} deferred: ${fits}`
-        );
-        left.delete(from);
-        left.delete(to);
-        continue;
-      }
       budget.take([from, to]);
-      plates.set(to, moved);
-      plates.set(from, back);
-      left.delete(to);
-      if (back === band(from)) {
-        left.delete(from);
-      }
+      const both = swapPlates(from, to);
       const under =
         moved === PLATE.hot && inHot(to)
-          ? `, under the Hot columns (${columnsText([...hot].sort((a, b) => a - b))})`
+          ? `, under the Hot columns (${hotText})`
           : "";
-      const also =
-        back === band(from)
-          ? `; its ${plateName(back)} Plate goes to ${slotName(from)}, in ${bandText(from)}`
-          : "";
+      const also = both
+        ? `; its ${plateName(back)} Plate goes to ${slotName(from)}, in ${bandText(from)}`
+        : "";
       moves.push({
         kind: "swap",
         from,
         to,
         reason: `${plateName(moved)} Plate ${slotName(from)} -> ${slotName(to)}: ${slotName(to)} is in ${bandText(to)}${under}${also}`,
       });
+    }
+  }
+  // What the empty Slots do not allow yet: the swaps still to make, each
+  // deferred with why. None of them is planned, so none undoes a move made.
+  for (const hotOnly of [true, false]) {
+    for (
+      let swap = best(hotOnly, false);
+      swap !== null;
+      swap = best(hotOnly, false)
+    ) {
+      const { from, to } = swap;
+      const fits = budget.fits([from, to]);
+      deferred.push(
+        `${plateName(plateIn(from))} Plate ${slotName(from)} -> ${slotName(to)} deferred: ${
+          fits === true ? "it waits on a Slot move deferred before it" : fits
+        }`
+      );
+      swapPlates(from, to);
     }
   }
 
@@ -428,19 +478,17 @@ export const layoutFires = (
   lit: readonly number[] = litColumns(board)
 ): LayoutFires => {
   const order = [...lit].sort((x, y) => x - y);
-  let fires = fireRule(board, model, b, otherFire);
   let hotColumns: readonly number[] = [];
+  let layout = planSlotLayout(board, hotColumns, lit);
+  let fires = fireRule(layout.board, model, b, otherFire);
   for (let k = 1; k <= order.length; k++) {
-    const trial = planSlotLayout(board, order.slice(0, k), lit);
-    fires = fireRule(trial.board, model, b, otherFire);
-    hotColumns = order.slice(0, fires.green.columns.length);
+    // The Fires are picked on the Board this very plan makes.
+    hotColumns = order.slice(0, k);
+    layout = planSlotLayout(board, hotColumns, lit);
+    fires = fireRule(layout.board, model, b, otherFire);
     if (fires.green.columns.length <= k) {
       break;
     }
   }
-  return {
-    fires,
-    hotColumns,
-    layout: planSlotLayout(board, hotColumns, lit),
-  };
+  return { fires, hotColumns, layout };
 };
