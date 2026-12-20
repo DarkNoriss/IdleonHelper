@@ -38,7 +38,10 @@ const view = (
   sessions: [info("s-1", summaries)],
   selectedId: "s-1",
   summaries,
-  live: live === null ? null : { id: "s-1", running: live.running, summaries },
+  live:
+    live === null
+      ? null
+      : { id: "s-1", running: live.running, summaries, state: null },
   now,
   onSelect: () => {},
 });

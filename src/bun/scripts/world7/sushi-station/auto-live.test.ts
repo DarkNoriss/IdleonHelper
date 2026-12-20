@@ -146,9 +146,9 @@ describe("the Live Cycle of a full Cycle", () => {
       steps: [],
     });
     expect(sent.slice(0, -1).every((s) => s.phase === "running")).toBe(true);
-    expect(sent.find((s) => s.steps.length > 0)!.steps.map((s) => s.kind)).toEqual(
-      ["buy", "cook-tier", "cook", "burst", "park", "sleep"]
-    );
+    expect(
+      sent.find((s) => s.steps.length > 0)!.steps.map((s) => s.kind)
+    ).toEqual(["buy", "cook-tier", "cook", "burst", "park", "sleep"]);
     // The second Burst finds no Merge and the round ends.
     expect(nowSteps(sent)).toEqual([
       "cook-tier",
@@ -158,7 +158,9 @@ describe("the Live Cycle of a full Cycle", () => {
       "burst",
       "park",
     ]);
-    expect(Object.fromEntries(sent.at(-1)!.steps.map((s) => [s.kind, s.state]))).toEqual({
+    expect(
+      Object.fromEntries(sent.at(-1)!.steps.map((s) => [s.kind, s.state]))
+    ).toEqual({
       // Off in the settings: the player buys.
       buy: "skipped",
       "cook-tier": "done",
@@ -192,9 +194,7 @@ describe("the Live Cycle of a full Cycle", () => {
     const cooks = sent.map((s) => s.counters.cooks);
     expect(cooks).toContain(1);
     expect(cooks).toContain(2);
-    expect(
-      sent.find((s) => s.counters.merges === 1)!.counters.cooks
-    ).toBe(2);
+    expect(sent.find((s) => s.counters.merges === 1)!.counters.cooks).toBe(2);
   });
 
   test("plays exactly the same input as without a sink", async () => {
@@ -223,7 +223,11 @@ describe("the Live Cycle of a full Cycle", () => {
     const last = sent.at(-1)!;
     expect(last.phase).toBe("stopped");
     expect(last.steps.find((s) => s.state === "now")?.kind).toBe("burst");
-    expect(last.end).toMatchObject({ at: NOW, nextCycleAt: null, why: "Auto was stopped" });
+    expect(last.end).toMatchObject({
+      at: NOW,
+      nextCycleAt: null,
+      why: "Auto was stopped",
+    });
     expect(last.counters.cooks).toBe(2);
   });
 });

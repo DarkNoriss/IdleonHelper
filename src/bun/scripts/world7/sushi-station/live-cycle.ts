@@ -3,11 +3,7 @@
 // `LIVE_SEND_MS`, the last state always. No planning happens here.
 
 import type { Board } from "@/shared/sushi/board";
-import type {
-  LiveCycle,
-  LivePhase,
-  LiveStep,
-} from "@/shared/sushi/live-cycle";
+import type { LiveCycle, LivePhase, LiveStep } from "@/shared/sushi/live-cycle";
 import type { NextStep, NextStepKind } from "@/shared/sushi/next-steps";
 import { emptySlots } from "@/shared/sushi/optimizer";
 

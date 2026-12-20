@@ -4,6 +4,8 @@ import { formatDurationHours } from "@/lib/format-duration";
 import { notateNumber } from "@/lib/notateNumber";
 import { cn } from "@/lib/utils";
 import type { CycleSummary, SessionInfo } from "@/shared/sushi/cycle-summary";
+import type { LiveCycle } from "@/shared/sushi/live-cycle";
+import { liveStatus } from "./live-view";
 import { Panel } from "./panel";
 import { ProgressChart } from "./progress-chart";
 import {
@@ -29,6 +31,8 @@ export type AutoSessionView = {
     readonly id: string;
     readonly running: boolean;
     readonly summaries: readonly CycleSummary[];
+    /** Auto's Live Cycle of this session (#278); null when none is known. */
+    readonly state: LiveCycle | null;
   } | null;
   readonly now: number;
   readonly onSelect: (sessionId: string) => void;
@@ -48,11 +52,13 @@ export const SessionStrip = ({ view }: { view: AutoSessionView }) => {
   if (view.live === null) {
     return null;
   }
-  const status = sessionStatus({
-    summaries: view.live.summaries,
-    running: view.live.running,
-    now: view.now,
-  });
+  const status =
+    (view.live.state === null ? null : liveStatus(view.live.state, view.now)) ??
+    sessionStatus({
+      summaries: view.live.summaries,
+      running: view.live.running,
+      now: view.now,
+    });
   return (
     <div
       className={cn(

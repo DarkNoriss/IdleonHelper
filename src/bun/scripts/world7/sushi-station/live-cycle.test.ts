@@ -40,7 +40,11 @@ const recording = () => {
   const sent: LiveCycle[] = [];
   return {
     sent,
-    sink: { sessionId: "item-1", cycle: 3, publish: (s: LiveCycle) => sent.push(s) },
+    sink: {
+      sessionId: "item-1",
+      cycle: 3,
+      publish: (s: LiveCycle) => sent.push(s),
+    },
   };
 };
 
@@ -51,9 +55,24 @@ describe("the Live Cycle tracker", () => {
   it("marks the planned steps as Auto enters them, back to a Cook after a Burst", () => {
     const time = fakeTime();
     const { sent, sink } = recording();
-    const live = createLiveTracker({ sink, now: time.now, schedule: time.schedule });
+    const live = createLiveTracker({
+      sink,
+      now: time.now,
+      schedule: time.schedule,
+    });
     live.planned(
-      (["buy", "slots", "fires", "cook-tier", "cook", "burst", "park", "sleep"] as const).map(step)
+      (
+        [
+          "buy",
+          "slots",
+          "fires",
+          "cook-tier",
+          "cook",
+          "burst",
+          "park",
+          "sleep",
+        ] as const
+      ).map(step)
     );
     live.enter("slots", "fires");
     live.flush();
@@ -104,7 +123,11 @@ describe("the Live Cycle tracker", () => {
     const time = fakeTime();
     const { sent, sink } = recording();
     let merges = 0;
-    const live = createLiveTracker({ sink, now: time.now, schedule: time.schedule });
+    const live = createLiveTracker({
+      sink,
+      now: time.now,
+      schedule: time.schedule,
+    });
     live.counters(() => ({ cooks: 2, merges, board: null }));
     const before = sent.length;
     // A burst of Merges, one every 10 ms for a second.
@@ -117,7 +140,11 @@ describe("the Live Cycle tracker", () => {
     time.advance(LIVE_SEND_MS);
     expect(sent.at(-1)!.counters.merges).toBe(100);
     expect(sent.at(-1)!.now).toEqual({ text: "merge 100", warn: false });
-    live.end("between", { steps: [step("sleep")], nextCycleAt: 5, why: "fuel" });
+    live.end("between", {
+      steps: [step("sleep")],
+      nextCycleAt: 5,
+      why: "fuel",
+    });
     expect(sent.at(-1)).toMatchObject({
       phase: "between",
       end: { at: time.now(), nextCycleAt: 5, why: "fuel" },
@@ -127,15 +154,30 @@ describe("the Live Cycle tracker", () => {
   it("ends with the now step done and the steps never reached skipped", () => {
     const time = fakeTime();
     const { sent, sink } = recording();
-    const live = createLiveTracker({ sink, now: time.now, schedule: time.schedule });
+    const live = createLiveTracker({
+      sink,
+      now: time.now,
+      schedule: time.schedule,
+    });
     live.planned((["cook", "burst", "park"] as const).map(step));
     live.enter("cook");
     live.say("error", "stop — the game took none of the last drags");
-    live.end("failed", { steps: null, nextCycleAt: 9, why: "the Cycle failed" });
+    live.end("failed", {
+      steps: null,
+      nextCycleAt: 9,
+      why: "the Cycle failed",
+    });
     const last = sent.at(-1)!;
     expect(last.phase).toBe("failed");
-    expect(states(last)).toEqual({ cook: "now", burst: "skipped", park: "skipped" });
-    expect(last.now).toEqual({ text: "stop — the game took none of the last drags", warn: true });
+    expect(states(last)).toEqual({
+      cook: "now",
+      burst: "skipped",
+      park: "skipped",
+    });
+    expect(last.now).toEqual({
+      text: "stop — the game took none of the last drags",
+      warn: true,
+    });
   });
 
   it("does nothing without a sink", () => {

@@ -587,10 +587,11 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           : "info",
       summaryLine(summary)
     );
-    live.end(
-      result === "done" || result === "refused" ? "between" : result,
-      { steps: endSteps, nextCycleAt, why: nextCycleWhy }
-    );
+    live.end(result === "done" || result === "refused" ? "between" : result, {
+      steps: endSteps,
+      nextCycleAt,
+      why: nextCycleWhy,
+    });
     return { nextRunAt: nextCycleAt, summary };
   };
 
@@ -956,7 +957,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           live.fuelAt(now() + ms);
           await wait(ms);
           live.fuelAt(null);
-          fuel =Math.min(model.fuelCap, fuel + (gen * ms) / 3_600_000);
+          fuel = Math.min(model.fuelCap, fuel + (gen * ms) / 3_600_000);
           continue;
         }
         const before = read;
