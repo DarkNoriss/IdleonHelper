@@ -131,7 +131,13 @@ import {
   useSaffronAfterPark,
   useShakersAfterBursts,
 } from "./shakers";
-import { shopVisit } from "./shop";
+import {
+  type RememberedGate,
+  rememberGate,
+  type ShopRun,
+  shopSkip,
+  shopVisit,
+} from "./shop";
 import { openStation, turnMoveOff, turnTierVisionOn } from "./station";
 import {
   type CarriedStep,
@@ -201,6 +207,8 @@ export type AutoMemory = {
   combo: { combo: number; at: number } | null;
   /** The bucks Auto counted when its last Cycle ended: the Save less its purchases plus its Saffron uses (#244). */
   bucks: { bucks: number; at: number } | null;
+  /** The Research gate the last shop visit read from a banner (#305): a visit is skipped on it when nothing fits. */
+  shopGate: RememberedGate | null;
 };
 
 export const createAutoMemory = (): AutoMemory => ({
@@ -209,6 +217,7 @@ export const createAutoMemory = (): AutoMemory => ({
   knowledge: null,
   combo: null,
   bucks: null,
+  shopGate: null,
 });
 
 /** The app's memory, kept across Runs (one Cycle is one Run). */
@@ -631,9 +640,10 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     if (frozen.waitMinutes !== null) {
       memory.cookTier = null;
       memory.fuel = null;
+      memory.shopGate = null;
       log(
         "info",
-        "the Cycle after Frozen Frames — the Cook tier and fuel Auto remembered are dropped; the Board is read and planned afresh"
+        "the Cycle after Frozen Frames — the Cook tier, fuel and Research gate Auto remembered are dropped; the Board is read and planned afresh"
       );
     }
     const snapshot = run.save.latest();
@@ -685,8 +695,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       if (!buying) {
         return;
       }
-      live.enter("buy");
-      const result = await shopVisit({
+      const visit: ShopRun = {
         game: run.game,
         token: run.token,
         log,
@@ -698,7 +707,16 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         doubler: run.doubler ?? null,
         extraTerms: upgradeTerms(theStation, cycles, knowledgeRate),
         bestCombo: recordBefore,
-      });
+      };
+      // Nothing to buy on the gate the last visit read: the tab stays shut (#305).
+      const skip = shopSkip(visit, memory.shopGate);
+      if (skip !== null) {
+        log("info", `shop skipped — ${skip}`);
+        return;
+      }
+      live.enter("buy");
+      const result = await shopVisit(visit);
+      memory.shopGate = rememberGate(result.gateRead, theStation, now());
       purchases += result.purchases;
       spent += result.spent;
       shortfall += result.shortfall;

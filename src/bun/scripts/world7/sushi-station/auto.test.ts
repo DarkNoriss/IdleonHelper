@@ -455,6 +455,156 @@ describe("a Cycle without Tier Vision", () => {
   });
 });
 
+describe("the shop visit skipped on the remembered Research gate (#305)", () => {
+  /** A visit that reads the banner on row 18 (Research 41) and buys nothing. */
+  const visit = (): Recording["steps"] => [
+    {
+      looks: [
+        stationLook("sushi-tab"),
+        tabLook("sushi"),
+        gloveLook("off"),
+        tabLook("sushi"),
+      ],
+      input: { op: "click", point: UPGRADE_TAB_POINT },
+    },
+    {
+      looks: [tabWaitLook("sushi", "upgrade"), handleLook(0)],
+      input: { op: "click", point: scrollPoint(17) },
+    },
+    {
+      looks: [handleLook(17), bannerLook([1]), tabLook("upgrade")],
+      input: { op: "click", point: SUSHI_TAB_POINT },
+    },
+    { looks: [tabWaitLook("upgrade", "sushi"), gloveLook("off")] },
+  ];
+  /** A Cycle that does not open the tab: the station, MOVE off, MOVE off again. */
+  const noVisit = (): Recording["steps"] => [
+    {
+      looks: [
+        stationLook("sushi-tab"),
+        tabLook("sushi"),
+        gloveLook("off"),
+        gloveLook("off"),
+      ],
+    },
+  ];
+  const gate = (at: number, research = 40) => ({
+    firstLocked: 18,
+    research,
+    at,
+  });
+  const opened = (input: readonly RecordedInput[]) =>
+    input.some(
+      (i) =>
+        i.op === "click" &&
+        i.point.x === UPGRADE_TAB_POINT.x &&
+        i.point.y === UPGRADE_TAB_POINT.y
+    );
+
+  test("no gate remembered: the Cycle visits and remembers the banner's gate; the next Cycle on the same Save, with too few bucks, leaves the tab shut", async () => {
+    const memory = createAutoMemory();
+    const first = await run(
+      recording(visit(), [saveRead(dir, noTierVision)]),
+      {},
+      undefined,
+      memory
+    );
+    expect(opened(first.replay.input)).toBe(true);
+    expect(memory.shopGate).toEqual(gate(NOW));
+
+    const again = await run(
+      recording(noVisit(), [saveRead(dir, noTierVision)]),
+      {},
+      undefined,
+      memory,
+      undefined,
+      { now: () => NOW + 59 * MIN }
+    );
+    expect(again.replay.input).toEqual([]);
+    expect(again.lines.map((l) => l.msg).slice(0, 1)).toEqual([
+      "sushi-auto: shop skipped — saving for Must-have Sushi Tier Vision: 1808 bucks, 100 spendable; nothing else is bought until then; Research gate read 59 min ago, the UPGRADE tab stays shut",
+    ]);
+    expect(again.cycle.summary.result).toBe("done");
+    expect(memory.shopGate).toEqual(gate(NOW));
+  });
+
+  test("a remembered gate and bucks that fit the pick: the Cycle visits and clicks it", async () => {
+    const memory = createAutoMemory();
+    memory.shopGate = gate(NOW);
+    const { replay } = await run(
+      recording(
+        [
+          ...visit().slice(0, 2),
+          {
+            looks: [handleLook(17), bannerLook([1])],
+            input: { op: "click", point: scrollPoint(9) },
+          },
+          {
+            looks: [handleLook(9), lvLook(0, 0)],
+            input: { op: "click", point: upgradeButton(0) },
+          },
+          {
+            looks: [lvConfirmLook(0, 0, 0), bannerLook([]), tabLook("upgrade")],
+            input: { op: "click", point: SUSHI_TAB_POINT },
+          },
+          { looks: [tabWaitLook("upgrade", "sushi"), gloveLook("off")] },
+        ],
+        [saveRead(dir, { ...noTierVision, bucks: 2000 })]
+      ),
+      {},
+      undefined,
+      memory
+    );
+    expect(replay.input).toContainEqual({
+      op: "click",
+      point: upgradeButton(0),
+    });
+  });
+
+  test("the gate may have changed: a Save with higher Research, or a gate 60 min old, makes the Cycle visit", async () => {
+    for (const remembered of [gate(NOW, 39), gate(NOW - 60 * MIN)]) {
+      const memory = createAutoMemory();
+      memory.shopGate = remembered;
+      const { replay } = await run(
+        recording(visit(), [saveRead(dir, noTierVision)]),
+        {},
+        undefined,
+        memory
+      );
+      expect(opened(replay.input)).toBe(true);
+      expect(memory.shopGate).toEqual(gate(NOW));
+    }
+  });
+
+  test("a visit whose gate came from the Save leaves no gate remembered, so the next Cycle visits", async () => {
+    const memory = createAutoMemory();
+    memory.shopGate = gate(NOW - 60 * MIN);
+    const { replay } = await run(
+      recording(
+        [
+          ...visit().slice(0, 2),
+          {
+            // No banner where the Save puts one, nor on the last page.
+            looks: [handleLook(17), bannerLook([])],
+            input: { op: "click", point: scrollPoint(40) },
+          },
+          {
+            looks: [handleLook(40), bannerLook([]), tabLook("upgrade")],
+            input: { op: "click", point: SUSHI_TAB_POINT },
+          },
+          { looks: [tabWaitLook("upgrade", "sushi"), gloveLook("off")] },
+        ],
+        [saveRead(dir, noTierVision)]
+      ),
+      {},
+      undefined,
+      memory
+    );
+    expect(opened(replay.input)).toBe(true);
+    expect(memory.shopGate).toBeNull();
+  });
+});
+
 /** The read after a Cook: waits on the first empty Slot `at` to show a sushi. */
 const cookLook = (
   previous: readonly string[],

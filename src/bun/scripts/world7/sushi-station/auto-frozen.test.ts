@@ -291,6 +291,8 @@ describe("the back-off after Frozen Frames", () => {
     const memory = createAutoMemory();
     memory.cookTier = { tier: 4, at: 4_000 };
     memory.fuel = { fuel: 30, at: 4_000 };
+    // A gate Auto would skip the shop on (#305): the screen may have moved on.
+    memory.shopGate = { firstLocked: 18, research: 40, at: 4_000 };
 
     // Not frozen this time: the Cycle stops for want of a Save.
     const { lines } = await run(recording([{ looks: [] }]), frozen, memory);
@@ -298,7 +300,7 @@ describe("the back-off after Frozen Frames", () => {
     expect(memory).toEqual(createAutoMemory());
     expect(lines[0]).toEqual({
       level: "info",
-      msg: "sushi-auto: the Cycle after Frozen Frames — the Cook tier and fuel Auto remembered are dropped; the Board is read and planned afresh",
+      msg: "sushi-auto: the Cycle after Frozen Frames — the Cook tier, fuel and Research gate Auto remembered are dropped; the Board is read and planned afresh",
     });
     const { cycle } = await frozenCycle(frozen);
     expect(cycle.nextRunAt).toBe(NOW + 1 * MIN);

@@ -16,6 +16,7 @@ import {
   candidateFor,
   decideUpgrade,
   idAt,
+  type ResearchGate,
   researchGateFromBanner,
   researchGateFromSave,
   reserveOf,
@@ -191,6 +192,103 @@ export type ShopResult = {
    * a Cycle for five Cycles). 0 when every refusal had another reason.
    */
   readonly shortfall: number;
+  /**
+   * The Research gate this visit read from a banner (#305): the first locked
+   * row, `SHOP_ROWS` when none is locked. Null when the gate came from the
+   * Save (no banner seen, the banners did not settle, the list was lost) or
+   * the visit stopped before the banners.
+   */
+  readonly gateRead: GateRead | null;
+};
+
+/** The Research gate as a visit read it from the banners (#305). */
+export type GateRead = { readonly firstLocked: number };
+
+/**
+ * How long a remembered Research gate is trusted (#305): the gate is the
+ * active character's Research, which the Save cannot name (#239), so a
+ * character switch is only seen on screen. A visit costs seconds.
+ */
+export const SHOP_GATE_REFRESH_MS = 60 * 60_000;
+
+/** The Research gate Auto remembers from its last visit's banner (#305). */
+export type RememberedGate = {
+  readonly firstLocked: number;
+  /** The Save's Research level (max over characters) at that visit. */
+  readonly research: number;
+  readonly at: number;
+};
+
+/** What Auto remembers after a visit: the banner's gate, or nothing. */
+export const rememberGate = (
+  read: GateRead | null,
+  station: Pick<SushiStationData, "researchByCharacter">,
+  at: number
+): RememberedGate | null =>
+  read === null
+    ? null
+    : {
+        firstLocked: read.firstLocked,
+        research: researchGateFromSave(station).level,
+        at,
+      };
+
+/**
+ * The Shop a visit scores its picks on (#305): the Save's levels with the
+ * overlay laid over, the station's bucks less `spent`, and `gate`. The visit
+ * and Auto's pre-check both build it here, so they cannot drift apart.
+ */
+export const shopAt = (
+  run: Pick<
+    ShopRun,
+    "station" | "overlay" | "receivedAt" | "log" | "bestCombo"
+  >,
+  gate: ResearchGate,
+  spent = 0
+): Shop => ({
+  ...shopFromSave(
+    run.station,
+    run.overlay.levels(
+      { levels: run.station.upgradeLevels, receivedAt: run.receivedAt },
+      run.log
+    ),
+    run.bestCombo
+  ),
+  bucks: run.station.bucks - spent,
+  gate,
+});
+
+/**
+ * Before a visit (#305): the visit's own first decision, made on the gate the
+ * last visit read, without opening the tab. The reason to skip the visit, or
+ * null when it must happen: a buy-list, no gate remembered, a Save whose
+ * Research rose since, a gate older than `SHOP_GATE_REFRESH_MS`, or a pick
+ * the bucks can buy.
+ */
+export const shopSkip = (
+  run: ShopRun,
+  gate: RememberedGate | null
+): string | null => {
+  if (run.list !== undefined || gate === null) {
+    return null;
+  }
+  const age = run.now() - gate.at;
+  if (
+    researchGateFromSave(run.station).level > gate.research ||
+    age >= SHOP_GATE_REFRESH_MS
+  ) {
+    return null;
+  }
+  const d = decideUpgrade(
+    shopAt(run, researchGateFromBanner(gate.firstLocked)),
+    {
+      reserveHours: run.reserveHours,
+      ...(run.extraTerms === undefined ? {} : { extraTerms: run.extraTerms }),
+    }
+  );
+  return d.kind === "buy"
+    ? null
+    : `${d.reason}; Research gate read ${Math.round(age / 60_000)} min ago, the UPGRADE tab stays shut`;
 };
 
 /**
@@ -330,12 +428,14 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
   /** What the count is lowered by after refused clicks it could pay for. */
   let shortfall = 0;
   const bought: { id: number; level: number }[] = [];
+  let gateRead: GateRead | null = null;
   const result = (): ShopResult => ({
     purchases,
     refused,
     spent,
     bought: [...bought],
     shortfall,
+    gateRead,
   });
 
   if (!(await switchTab(game, "upgrade"))) {
@@ -363,6 +463,7 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
   // weaker evidence than a banner seen, and a missed one let a locked row in.
   const unseen = read === SHOP_ROWS && saveFirstLocked < SHOP_ROWS;
   const firstLocked = unseen ? null : read;
+  gateRead = firstLocked === null ? null : { firstLocked };
   const gate =
     firstLocked === null ? saveGate : researchGateFromBanner(firstLocked);
   if (unseen) {
@@ -382,18 +483,7 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
     );
   }
 
-  const shopNow = (spent: number): Shop => ({
-    ...shopFromSave(
-      station,
-      overlay.levels(
-        { levels: station.upgradeLevels, receivedAt: run.receivedAt },
-        log
-      ),
-      run.bestCombo
-    ),
-    bucks: station.bucks - spent - shortfall,
-    gate,
-  });
+  const shopNow = (spent: number): Shop => shopAt(run, gate, spent + shortfall);
 
   const exclude = new Set<number>();
   let clicks = 0;
