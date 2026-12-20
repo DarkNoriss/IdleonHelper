@@ -17,6 +17,7 @@ import {
   SHOP_MAX_TOP_ROW,
   SHOP_VISIT_MS,
   scrollPoint,
+  topRowAtHandle,
   upgradeButton,
 } from "./shop";
 import { runSushiMode } from "./sushi-modes";
@@ -24,6 +25,7 @@ import {
   bannerLook,
   DOUBLER_POINT,
   doublerLook,
+  handleLook,
   lvConfirmLook,
   lvLook,
   readyLooks,
@@ -91,7 +93,7 @@ const toShop = (
     input: { op: "click", point: UPGRADE_TAB_POINT },
   },
   {
-    looks: [tabWaitLook("sushi", "upgrade"), ...extra],
+    looks: [tabWaitLook("sushi", "upgrade"), handleLook(0), ...extra],
     input: { op: "click", point: scrollPoint(17) },
   },
 ];
@@ -136,6 +138,18 @@ describe("scrollPoint", () => {
   });
 });
 
+describe("topRowAtHandle", () => {
+  test("the handle's Sightings on the #244 Frames (#276, offline): y 83 showed top row 0, 126 row 5, 422 (the bottom) row 40", () => {
+    expect([83, 126, 422].map(topRowAtHandle)).toEqual([0, 5, 40]);
+  });
+
+  test("reads back every top row a scroll click aims at", () => {
+    for (let top = 0; top <= SHOP_MAX_TOP_ROW; top++) {
+      expect(topRowAtHandle(scrollPoint(top).y)).toBe(top);
+    }
+  });
+});
+
 describe("upgrade mode", () => {
   test("a confirmed purchase: one click on UPGRADE, the row's Lv changes, the overlay holds the new level", async () => {
     const { replay, lines, overlay } = await run(
@@ -143,11 +157,11 @@ describe("upgrade mode", () => {
         [
           ...toShop(),
           {
-            looks: [bannerLook([1])],
+            looks: [handleLook(17), bannerLook([1])],
             input: { op: "click", point: scrollPoint(12) },
           },
           {
-            looks: [lvLook(0, 11)],
+            looks: [handleLook(12), lvLook(0, 11)],
             input: { op: "click", point: upgradeButton(0) },
           },
           ...backToSushi([lvConfirmLook(0, 11, 12)]),
@@ -185,11 +199,11 @@ describe("upgrade mode", () => {
         [
           ...toShop(),
           {
-            looks: [bannerLook([1])],
+            looks: [handleLook(17), bannerLook([1])],
             input: { op: "click", point: scrollPoint(12) },
           },
           {
-            looks: [lvLook(0, 11)],
+            looks: [handleLook(12), lvLook(0, 11)],
             input: { op: "click", point: upgradeButton(0) },
           },
           ...backToSushi([lvConfirmLook(0, 11, 11), bannerLook([1])]),
@@ -234,11 +248,11 @@ describe("upgrade mode", () => {
         [
           ...toShop(),
           {
-            looks: [bannerLook([1])],
+            looks: [handleLook(17), bannerLook([1])],
             input: { op: "click", point: scrollPoint(12) },
           },
           {
-            looks: [lvLook(0, 11)],
+            looks: [handleLook(12), lvLook(0, 11)],
             input: { op: "click", point: upgradeButton(0) },
           },
           ...backToSushi([lvConfirmLook(0, 11, 12)]),
@@ -260,6 +274,121 @@ describe("upgrade mode", () => {
     );
   });
 
+  test("a scroll the list does not follow (#276 live: the list stayed on row 0 and a click bought Fastburn Fuel I): clicked again, then the visit stops with no click on UPGRADE", async () => {
+    const { replay, lines } = await run(
+      recording(
+        [
+          {
+            looks: [...readyLooks(), tabLook("sushi")],
+            input: { op: "click", point: UPGRADE_TAB_POINT },
+          },
+          {
+            looks: [tabWaitLook("sushi", "upgrade"), handleLook(0)],
+            input: { op: "click", point: scrollPoint(17) },
+          },
+          {
+            looks: [handleLook(0)],
+            input: { op: "click", point: scrollPoint(17) },
+          },
+          {
+            looks: [handleLook(0)],
+            input: { op: "click", point: scrollPoint(17) },
+          },
+          ...backToSushi([handleLook(0)]),
+        ],
+        [saveRead(dir, SAVE)]
+      ),
+      [COMBO_METER]
+    );
+
+    expect(clicks(replay)).toEqual([
+      UPGRADE_TAB_POINT,
+      scrollPoint(17),
+      scrollPoint(17),
+      scrollPoint(17),
+      SUSHI_TAB_POINT,
+    ]);
+    expect(lines.map((l) => [l.level, l.msg])).toContainEqual([
+      "error",
+      "sushi-upgrade: stop shopping — the list shows row 0 on top after 3 clicks on the scrollbar for row 17; no UPGRADE is clicked on a list whose rows are not known",
+    ]);
+  });
+
+  test("the row on top is read from the handle before every click on UPGRADE, never remembered: a list that moved is scrolled back first", async () => {
+    const SURCHARGE = { position: 11, id: idAt(11) };
+    const { replay, lines } = await run(
+      recording(
+        [
+          ...toShop(),
+          {
+            looks: [handleLook(17), bannerLook([1])],
+            input: { op: "click", point: scrollPoint(11) },
+          },
+          {
+            looks: [handleLook(11), lvLook(0, 11)],
+            input: { op: "click", point: upgradeButton(0) },
+          },
+          {
+            looks: [lvConfirmLook(0, 11, 12), handleLook(0)],
+            input: { op: "click", point: scrollPoint(11) },
+          },
+          {
+            looks: [handleLook(11), lvLook(0, 12)],
+            input: { op: "click", point: upgradeButton(0) },
+          },
+          ...backToSushi([lvConfirmLook(0, 12, 13)]),
+        ],
+        [saveRead(dir, { ...SAVE, bucks: 1e12 })]
+      ),
+      [SURCHARGE, SURCHARGE]
+    );
+
+    expect(clicks(replay)).toEqual([
+      UPGRADE_TAB_POINT,
+      scrollPoint(17),
+      scrollPoint(11),
+      upgradeButton(0),
+      scrollPoint(11),
+      upgradeButton(0),
+      SUSHI_TAB_POINT,
+    ]);
+    expect(lines.at(-1)!.msg).toBe(
+      "sushi-upgrade: done — 2 purchases of 2 listed levels"
+    );
+  });
+
+  test("no RESEARCH banner on the last page opens no row the Save keeps locked (#276 live: it opened every row, and No Tax on Tips was planned at Research 68)", async () => {
+    const { replay, lines } = await run(
+      recording(
+        [
+          ...toShop(),
+          {
+            looks: [handleLook(17), bannerLook([])],
+            input: { op: "click", point: scrollPoint(SHOP_MAX_TOP_ROW) },
+          },
+          ...backToSushi([handleLook(SHOP_MAX_TOP_ROW), bannerLook([])]),
+        ],
+        [saveRead(dir, SAVE)]
+      ),
+      [{ position: 20, id: idAt(20) }]
+    );
+
+    expect(clicks(replay)).toEqual([
+      UPGRADE_TAB_POINT,
+      scrollPoint(17),
+      scrollPoint(SHOP_MAX_TOP_ROW),
+      SUSHI_TAB_POINT,
+    ]);
+    expect(lines.map((l) => [l.level, l.msg])).toEqual([
+      [
+        "warn",
+        "sushi-upgrade: Research gate from the Save (40) — no RESEARCH banner on the last page, and the Save keeps rows from 18 locked",
+      ],
+      ["info", "sushi-upgrade: skip Shake N' Bake — row 20 needs Research 43"],
+      ["info", "sushi-upgrade: done — 0 purchases of 1 listed level"],
+    ]);
+  });
+
   test("doubler mode on: turned off before anything is bought", async () => {
     const { replay, lines } = await run(
       recording(
@@ -276,10 +405,10 @@ describe("upgrade mode", () => {
             input: { op: "click", point: DOUBLER_POINT },
           },
           {
-            looks: [doublerLook(DOUBLER, false)],
+            looks: [doublerLook(DOUBLER, false), handleLook(0)],
             input: { op: "click", point: scrollPoint(17) },
           },
-          ...backToSushi([bannerLook([1])]),
+          ...backToSushi([handleLook(17), bannerLook([1])]),
         ],
         [saveRead(dir, SAVE)]
       ),

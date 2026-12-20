@@ -49,6 +49,7 @@ import {
   fuelBarLook,
   fuelBarWaitLook,
   gloveLook,
+  handleLook,
   lvConfirmLook,
   lvLook,
   panelConfirmLook,
@@ -265,11 +266,11 @@ describe("a Cycle without Tier Vision", () => {
             input: { op: "click", point: UPGRADE_TAB_POINT },
           },
           {
-            looks: [tabWaitLook("sushi", "upgrade")],
+            looks: [tabWaitLook("sushi", "upgrade"), handleLook(0)],
             input: { op: "click", point: scrollPoint(17) },
           },
           {
-            looks: [bannerLook([1]), tabLook("upgrade")],
+            looks: [handleLook(17), bannerLook([1]), tabLook("upgrade")],
             input: { op: "click", point: SUSHI_TAB_POINT },
           },
           { looks: [tabWaitLook("upgrade", "sushi"), gloveLook("off")] },
@@ -307,7 +308,7 @@ describe("a Cycle without Tier Vision", () => {
         input: { op: "click", point: UPGRADE_TAB_POINT },
       },
       {
-        looks: [tabWaitLook("sushi", "upgrade")],
+        looks: [tabWaitLook("sushi", "upgrade"), handleLook(0)],
         input: { op: "click", point: scrollPoint(17) },
       },
     ];
@@ -317,11 +318,11 @@ describe("a Cycle without Tier Vision", () => {
         [
           ...shopSteps(),
           {
-            looks: [bannerLook([1])],
+            looks: [handleLook(17), bannerLook([1])],
             input: { op: "click", point: scrollPoint(9) },
           },
           {
-            looks: [lvLook(0, 0)],
+            looks: [handleLook(9), lvLook(0, 0)],
             input: { op: "click", point: upgradeButton(0) },
           },
           {
@@ -350,7 +351,7 @@ describe("a Cycle without Tier Vision", () => {
         [
           ...shopSteps(),
           {
-            looks: [bannerLook([1]), tabLook("upgrade")],
+            looks: [handleLook(17), bannerLook([1]), tabLook("upgrade")],
             input: { op: "click", point: SUSHI_TAB_POINT },
           },
           { looks: [tabWaitLook("upgrade", "sushi"), gloveLook("off")] },
@@ -383,11 +384,11 @@ describe("a Cycle without Tier Vision", () => {
             input: { op: "click", point: UPGRADE_TAB_POINT },
           },
           {
-            looks: [tabWaitLook("sushi", "upgrade")],
+            looks: [tabWaitLook("sushi", "upgrade"), handleLook(0)],
             input: { op: "click", point: scrollPoint(17) },
           },
           {
-            looks: [bannerLook([1]), tabLook("upgrade")],
+            looks: [handleLook(17), bannerLook([1]), tabLook("upgrade")],
             input: { op: "click", point: SUSHI_TAB_POINT },
           },
           { looks: [tabWaitLook("upgrade", "sushi"), gloveLook("off")] },
