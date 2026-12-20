@@ -344,9 +344,19 @@ export type CookTierPick = {
  * up, so each switch down was 36 clicks. A deeper Tier near the line is the
  * gain ADR 0015 measured (1.3-1.6x the Progress per unit of fuel a Tier), so
  * the bar keeps it until its fuel clearly comes faster than the window cooks
- * it. The same 1.25x as a purple Fire's `PURPLE_KEEP_MARGIN`.
+ * it.
+ *
+ * 1.5x is the break-even (#307): past the window the kept Tier cooks the
+ * window's Cooks and the rest of its fuel waits at the cap, while one Tier up
+ * cooks all the fuel at 1/1.83 the Cooks; so the deeper Tier wins until its
+ * Cooks reach `r` times the window, `r` the study's Progress per fuel a Tier
+ * (1.26 early, 1.44 late, 1.59 Sample). At 1.25x the Charcoal's swing between
+ * Cycles (#244 pass 5: Tier 35's fuel every 2.2-3.8 s, up to 1.36x) took the
+ * bar up and the next Cycle 36 clicks back down. The switch down is not made
+ * sticky: a deeper Tier within the window is 1.3-1.6x the Progress for the
+ * whole Cycle, far more than the 4 s of clicks.
  */
-export const COOK_TIER_KEEP_MARGIN = 1.25;
+export const COOK_TIER_KEEP_MARGIN = 1.5;
 
 /**
  * The Cook tier (ADR 0010, 0015). Without the Wind: `c*`. With the Wind:
