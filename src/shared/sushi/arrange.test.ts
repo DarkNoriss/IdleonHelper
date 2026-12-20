@@ -9,6 +9,16 @@ const ctx = defaultContext(40);
 const arranged = (board: Board, kind: "descending" | "sawtooth"): string[] =>
   formatBoard(arrangementSteps(board, ctx, kind).at(-1)?.prediction ?? board);
 
+/** The Tiers on a formatted Board, sorted. */
+const tiers = (rows: string[]) =>
+  rows
+    .join(" ")
+    .split(" ")
+    .filter((t) => /^\d+$/.test(t))
+    .sort();
+
+const objective = () => progressObjective();
+
 describe("arrangementSteps", () => {
   it("descending: every sushi sorted by Tier along the Wind's path, wrapping from column 14 into the next row's column 0", () => {
     const board = parseBoard([
@@ -48,12 +58,6 @@ describe("arrangementSteps", () => {
       expect(after[0]!.split(" ")[3]).toBe("?");
       expect(after[0]!.split(" ")[6]).toBe("#");
       // Same sushi, only moved: a Merge would change the count of a Tier.
-      const tiers = (rows: string[]) =>
-        rows
-          .join(" ")
-          .split(" ")
-          .filter((t) => /^\d+$/.test(t))
-          .sort();
       expect(tiers(after)).toEqual(tiers(formatBoard(board)));
     }
     expect(
@@ -67,7 +71,6 @@ describe("arrangementSteps", () => {
 });
 
 describe("pickArrangement", () => {
-  const objective = () => progressObjective();
   const budget = { depth: 8, width: 16 };
 
   it("picks the Arrangement whose forecast Burst gains the most", () => {

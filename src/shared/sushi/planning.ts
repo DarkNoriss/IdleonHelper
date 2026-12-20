@@ -60,34 +60,48 @@ export type ObjectiveSpec =
       } | null;
     };
 
-export const objectiveOf = (spec: ObjectiveSpec): Objective => {
+/**
+ * The objective of a spec on any Board: a Priority objective is built on the
+ * Board it plans on (the spec's own when none is given), as Auto re-plans;
+ * its Knowledge rate, which no Board changes, is computed once.
+ */
+export const objectiveOnBoard = (
+  spec: ObjectiveSpec
+): ((board?: Board) => Objective) => {
   switch (spec.kind) {
     case "merges":
-      return mergeObjective;
-    case "progress":
-      return progressObjective({ slotWorth: spec.slotWorth });
+      return () => mergeObjective;
+    case "progress": {
+      const objective = progressObjective({ slotWorth: spec.slotWorth });
+      return () => objective;
+    }
     case "priority": {
-      const { board, model, cookTier, fuel } = spec;
-      const pph = progressPerHour(model, board, cookTier);
+      const { model, cookTier, fuel } = spec;
       const { knowledge } = knowledgeRateFromSave(
         spec.knowledge.station,
         spec.knowledge.cycles
       );
-      return objectiveFor(spec.priority, { board, model, cookTier, fuel }, [
-        knowledgeTerm(knowledge, pph),
-        ...(spec.comboRecord === null
-          ? []
-          : [
-              comboRecordTerm(
-                spec.comboRecord.best,
-                pph,
-                spec.comboRecord.comboSoFar
-              ),
-            ]),
-      ]);
+      return (board = spec.board) => {
+        const pph = progressPerHour(model, board, cookTier);
+        return objectiveFor(spec.priority, { board, model, cookTier, fuel }, [
+          knowledgeTerm(knowledge, pph),
+          ...(spec.comboRecord === null
+            ? []
+            : [
+                comboRecordTerm(
+                  spec.comboRecord.best,
+                  pph,
+                  spec.comboRecord.comboSoFar
+                ),
+              ]),
+        ]);
+      };
     }
   }
 };
+
+export const objectiveOf = (spec: ObjectiveSpec): Objective =>
+  objectiveOnBoard(spec)();
 
 export type PlanRequest = {
   readonly kind: "plan";
@@ -150,16 +164,13 @@ export const answerPlanning = <R extends PlanningRequest>(
       ) as PlanningAnswer<R>;
     case "hold":
       return burstHold(r.inputs) as PlanningAnswer<R>;
-    case "arrange": {
-      const spec = r.objective;
+    case "arrange":
       return pickArrangement(
         r.board,
         r.context,
-        (board) =>
-          objectiveOf(spec.kind === "priority" ? { ...spec, board } : spec),
+        objectiveOnBoard(r.objective),
         r.budget
       ) as PlanningAnswer<R>;
-    }
     case "next-steps":
       return nextSteps(r.input) as PlanningAnswer<R>;
   }
