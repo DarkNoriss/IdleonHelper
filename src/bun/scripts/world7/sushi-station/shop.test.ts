@@ -2,11 +2,12 @@
 // that changes nothing, and doubler mode on.
 
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseSushiStation } from "@/parsers/sushi-station";
 import { createUpgradeOverlay } from "@/shared/sushi/overlay";
-import { idAt } from "@/shared/sushi/upgrades";
+import { idAt, researchGateFromBanner } from "@/shared/sushi/upgrades";
 import type { SushiUpgradeBuy } from "@/types/scripts";
 import type { Target } from "../../../game/game";
 import type { Recording } from "../../../game/recording";
@@ -14,9 +15,14 @@ import { createReplayGame } from "../../../game/replay-game";
 import { bindSave } from "../../../save/run-save";
 import { createCancellationToken } from "../../../utils/cancellation-token";
 import {
+  SHOP_GATE_REFRESH_MS,
   SHOP_MAX_TOP_ROW,
   SHOP_VISIT_MS,
+  type ShopRun,
   scrollPoint,
+  shopAt,
+  shopSkip,
+  shopVisit,
   topRowAtHandle,
   upgradeButton,
 } from "./shop";
@@ -147,6 +153,82 @@ describe("topRowAtHandle", () => {
     for (let top = 0; top <= SHOP_MAX_TOP_ROW; top++) {
       expect(topRowAtHandle(scrollPoint(top).y)).toBe(top);
     }
+  });
+});
+
+describe("the Shop a visit and Auto's pre-check build (#305)", () => {
+  const station = parseSushiStation(
+    JSON.parse(
+      readFileSync(saveRead(dir, { ...SAVE, bucks: 100 }).answer!.file, "utf8")
+    )
+  )!;
+  const shopRun = (
+    game: ShopRun["game"],
+    extra: Partial<ShopRun> = {}
+  ): ShopRun => ({
+    game,
+    token: createCancellationToken(),
+    log: () => {},
+    now: () => 5_000,
+    station,
+    receivedAt: 1_000,
+    overlay: createUpgradeOverlay(),
+    reserveHours: 0,
+    doubler: null,
+    ...extra,
+  });
+  const fresh = { firstLocked: 18, saveResearch: 40, at: 5_000 };
+
+  test("shopAt lays the overlay over the Save's levels, takes the spent bucks off and holds the gate given", () => {
+    const run = shopRun(createReplayGame(recording([]), {}).game);
+    run.overlay.record(COMBO_METER.id, 1, 2_000);
+    const gate = researchGateFromBanner(18);
+    const shop = shopAt(run, gate, 30);
+    expect(shop.levels[COMBO_METER.id]).toBe(1);
+    expect(shop.bucks).toBe(70);
+    expect(shop.gate).toEqual(gate);
+    expect(shopAt(run, gate)).toEqual({ ...shop, bucks: 100 });
+  });
+
+  test("a visit returns the gate its banner showed", async () => {
+    const replay = createReplayGame(
+      recording([
+        {
+          looks: [tabLook("sushi")],
+          input: { op: "click", point: UPGRADE_TAB_POINT },
+        },
+        {
+          looks: [tabWaitLook("sushi", "upgrade"), handleLook(0)],
+          input: { op: "click", point: scrollPoint(17) },
+        },
+        ...backToSushi([handleLook(17), bannerLook([1])]),
+      ]),
+      {}
+    );
+    const result = await shopVisit(shopRun(replay.game));
+    expect(result.gateRead).toEqual({ firstLocked: 18 });
+    expect(result.purchases).toBe(0);
+  });
+
+  test("the pre-check skips on a fresh gate with nothing to buy, with the visit's own reason", () => {
+    const run = shopRun(createReplayGame(recording([]), {}).game);
+    expect(shopSkip(run, fresh)).toMatch(
+      /; Research gate read 0 min ago, the UPGRADE tab stays shut$/
+    );
+  });
+
+  test("the pre-check never skips a buy-list, an unknown or stale gate, a Save whose Research rose, or a pick the bucks can buy", () => {
+    const game = createReplayGame(recording([]), {}).game;
+    const run = shopRun(game);
+    expect(shopSkip(shopRun(game, { list: [COMBO_METER] }), fresh)).toBeNull();
+    expect(shopSkip(run, null)).toBeNull();
+    expect(
+      shopSkip(run, { ...fresh, at: 5_000 - SHOP_GATE_REFRESH_MS })
+    ).toBeNull();
+    expect(shopSkip(run, { ...fresh, saveResearch: 39 })).toBeNull();
+    expect(
+      shopSkip(shopRun(game, { station: { ...station, bucks: 1e9 } }), fresh)
+    ).toBeNull();
   });
 });
 

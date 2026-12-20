@@ -235,6 +235,10 @@ _Avoid_: Mode, goal
 One row of the Sushi Station shop, bought a level at a time with bucks. A row unlocks when the active character's Research level reaches the row's requirement and the row above it has at least one level.
 _Avoid_: Upg, shop item
 
+**Research gate**:
+The Research level the shop's **Upgrade** rows are gated by, read from the first "RESEARCH LV N REQUIRED" banner on screen (the **Save** names no active character, so its Research is only a fallback). **Auto** remembers the last one it read, and leaves the UPGRADE tab shut when nothing would be bought on it.
+_Avoid_: Research lock, research level (alone)
+
 **Must-have upgrade**:
 An **Upgrade** that Auto buys before any other because a Script needs what it unlocks, not for what it adds to bucks or fuel: Sushi Tier Vision, Combo Meter, Movement Mittens, Barium Firelighter and Heat of the East Wind.
 _Avoid_: Priority upgrade, key upgrade
