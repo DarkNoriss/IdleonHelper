@@ -8,7 +8,7 @@
  * simulator refuses an Unreadable Slot as a source or a target and stops a
  * Wind chain before it.
  */
-import { type Board, type SushiContext, sushiAt } from "./board";
+import { type Board, type SushiContext, slotName, sushiAt } from "./board";
 import { type Creation, drag, type Lift } from "./rules";
 
 export type PlanStep = {
@@ -30,6 +30,8 @@ export type PlanStep = {
    * Merge. Null for a Burst's first Merge, a Move, a Swap, or no Combo Meter.
    */
   readonly gapMs: number | null;
+  /** A Move that fills a Path hole a Wind chain of the plan stops at (#308). */
+  readonly fillsPathHole?: boolean;
 };
 
 /** A partial plan as the objective sees it. */
@@ -255,13 +257,15 @@ type Node = PlanNode & {
  * re-plan inside a Burst (`budget.msSinceLastMerge`) that cannot keep the
  * re-plan margin ends the Burst instead.
  *
- * A hole in the Wind's path (#244 live pass 4): when a planned chain stops
- * at an empty Slot with sushi after it, the plan that first fills the hole
- * from the tail of a run anywhere on the Board is tried too. The search's
- * own Moves reach `moveReach` Slots, so its fill comes from a neighbour and
- * only moves the hole along the path. The fill wins when the plan after it
- * beats as many steps of the plan without it: the step the fill takes from
- * this plan is played in the next one, as Auto re-plans.
+ * A Path hole (#304, #308, ADR 0028): when a planned chain stops at an
+ * empty Slot with sushi after it, the plan that fills the hole is tried
+ * too: the steps before the hole was made (none when it was already empty),
+ * a Move into it from a Slot no Wind chain passes through, then the rest
+ * searched again. The search's own Moves reach `moveReach` Slots, so its
+ * fill comes from a neighbour and only moves the hole along the path. The
+ * fill wins when the plan with it beats as many other steps of the plan
+ * without it: the step the fill takes from this plan is played in the next
+ * one, as Auto re-plans.
  */
 export const plan = (
   board: Board,
@@ -277,7 +281,10 @@ export const plan = (
   if (fill === null) {
     return best;
   }
-  const moved = drag(board, context, fill.from, fill.to);
+  const prefix = best.steps.slice(0, fill.after + 1);
+  const at = prefix.at(-1)?.prediction ?? board;
+  const ctx = prefix.at(-1)?.context ?? context;
+  const moved = drag(at, ctx, fill.from, fill.to);
   if (moved.kind !== "move") {
     return best;
   }
@@ -291,23 +298,30 @@ export const plan = (
     prediction: moved.board,
     context: moved.context,
     gapMs: null,
+    fillsPathHole: true,
   };
   const timing = budget.timing ?? DEFAULT_TIMING;
-  const since = context.comboMeterOwned
-    ? (budget.msSinceLastMerge ?? null)
-    : null;
+  const since = msSinceMergeAfter(
+    timing,
+    [...prefix, move],
+    context.comboMeterOwned ? (budget.msSinceLastMerge ?? null) : null
+  );
   const rest = searchPlan(moved.board, moved.context, objective, {
     ...budget,
-    depth: budget.depth - 1,
-    msSinceLastMerge: since === null ? undefined : since + stepMs(timing, move),
+    depth: budget.depth - prefix.length - 1,
+    msSinceLastMerge: since === null ? undefined : since,
   });
   if (rest.kind !== "plan") {
     return best;
   }
-  const filled = nodeOf(board, context, [move, ...rest.steps]);
+  const filled = nodeOf(board, context, [...prefix, move, ...rest.steps]);
   const score = objective.score(filled);
   const without = objective.score(
-    nodeOf(board, context, best.steps.slice(0, rest.steps.length))
+    nodeOf(
+      board,
+      context,
+      best.steps.slice(0, prefix.length + rest.steps.length)
+    )
   );
   if (compareScores(score, without) <= 0) {
     return best;
@@ -340,17 +354,21 @@ const nodeOf = (
 });
 
 /**
- * The Move that closes the first hole a planned Wind chain stops at: an
- * empty Slot right after the chain's end, with sushi after it, empty on
- * `board` as well. Its sushi comes from the tail of a run (no sushi after
- * it), no neighbour of the hole and no Slot the plan drags or lifts: the
- * lowest Tier above the sushi after the hole, else the highest Tier at or
- * below it, no higher than the chain's end ever gets in the plan.
+ * The Move that fills the first Path hole a planned Wind chain stops at:
+ * an empty Slot right after the chain's end with sushi after it, empty on
+ * `board` or emptied by an earlier step (`after`, the index of that step;
+ * -1 when it was already empty). Its sushi comes from a Slot no Wind chain
+ * passes through, on the Board after step `after`: one no chain can lift
+ * (the position before it is locked or holds a sushi not higher) or the
+ * last sushi before an empty Slot. Never a neighbour of the hole, never a
+ * Slot the plan drags or lifts, and only a Tier below the one the chain
+ * compares at the hole: the lowest above the sushi after the hole, else the
+ * highest at or below it; one no chain can lift before a last sushi.
  */
 export const pathHoleFill = (
   board: Board,
   steps: readonly PlanStep[]
-): { from: number; to: number } | null => {
+): { from: number; to: number; after: number } | null => {
   const touched = new Set<number>();
   for (const s of steps) {
     touched.add(s.from);
@@ -359,7 +377,8 @@ export const pathHoleFill = (
       touched.add(l.position);
     }
   }
-  for (const s of steps) {
+  const tried = new Set<number>();
+  for (const [i, s] of steps.entries()) {
     if (s.kind !== "merge") {
       continue;
     }
@@ -367,43 +386,82 @@ export const pathHoleFill = (
     const hole = end + 1;
     const next = sushiAt(s.prediction, hole + 1);
     if (
+      tried.has(hole) ||
       sushiAt(s.prediction, hole) !== null ||
-      sushiAt(board, hole) !== null ||
       typeof next !== "number"
     ) {
       continue;
     }
-    const endTiers = steps.flatMap((t) => [
-      ...t.lifts.filter((l) => l.position === end).map((l) => l.to),
-      ...(t.kind === "merge" && t.to === end
-        ? [sushiAt(t.prediction, end)]
-        : []),
-    ]);
-    const ceiling = Math.max(
-      ...endTiers.filter((t): t is number => typeof t === "number")
-    );
-    let pick: { at: number; tier: number } | null = null;
-    const rank = (tier: number) => (tier > next ? [0, tier] : [1, -tier]);
-    for (let at = 0; at < board.positions.length; at++) {
-      const tier = sushiAt(board, at);
+    tried.add(hole);
+    // The last step at or before this one that emptied the hole.
+    let after = -1;
+    for (let k = i; k >= 0; k--) {
+      const before = k === 0 ? board : steps[k - 1]!.prediction;
+      if (sushiAt(before, hole) !== null) {
+        after = k;
+        break;
+      }
+    }
+    // The Tier each chain stopping here compares at the hole: the end's
+    // before its lift, or the Merge's new Tier when nothing was lifted.
+    const compared = steps.flatMap((t) => {
+      if (t.kind !== "merge" || (t.lifts.at(-1)?.position ?? t.to) !== end) {
+        return [];
+      }
+      const tier = t.lifts.at(-1)?.from ?? sushiAt(t.prediction, t.to);
+      return typeof tier === "number" ? [tier] : [];
+    });
+    const below = Math.max(...compared);
+    const from = after < 0 ? board : steps[after]!.prediction;
+    let pick: { at: number; rank: number[] } | null = null;
+    for (let at = 0; at < from.positions.length; at++) {
+      const tier = sushiAt(from, at);
       if (
         typeof tier !== "number" ||
-        tier > ceiling ||
-        typeof sushiAt(board, at + 1) === "number" ||
+        tier >= below ||
         at === hole - 1 ||
         at === hole + 1 ||
         touched.has(at)
       ) {
         continue;
       }
-      if (pick === null || compareScores(rank(pick.tier), rank(tier)) > 0) {
-        pick = { at, tier };
+      const left = at === 0 ? undefined : sushiAt(from, at - 1);
+      const unliftable =
+        left === undefined ||
+        left === "unreadable" ||
+        (typeof left === "number" && left <= tier);
+      const last = typeof sushiAt(from, at + 1) !== "number";
+      if (!unliftable && !last) {
+        continue;
+      }
+      const rank =
+        tier > next
+          ? [0, tier, unliftable ? 0 : 1]
+          : [1, -tier, unliftable ? 0 : 1];
+      if (pick === null || compareScores(pick.rank, rank) > 0) {
+        pick = { at, rank };
       }
     }
-    return pick === null ? null : { from: pick.at, to: hole };
+    if (pick !== null) {
+      return { from: pick.at, to: hole, after };
+    }
   }
   return null;
 };
+
+/** A plan's steps in the words of the Run's log, Moves and Swaps included. */
+export const planStepsText = (steps: readonly PlanStep[]): string =>
+  steps
+    .map((s, i) => {
+      const what =
+        s.kind === "merge"
+          ? `merge ${slotName(s.from)} onto ${slotName(s.to)}, ${s.lifts.length} lift${s.lifts.length === 1 ? "" : "s"}`
+          : s.kind === "move"
+            ? `move ${slotName(s.from)} onto ${slotName(s.to)}${s.fillsPathHole === true ? " (fills the Path hole a Wind chain stops at)" : ""}`
+            : `swap ${slotName(s.from)} with ${slotName(s.to)}`;
+      return `${i + 1}. ${what}`;
+    })
+    .join("; ");
 
 /** The beam search alone: the best plan within `budget.depth` steps. */
 export const searchPlan = (

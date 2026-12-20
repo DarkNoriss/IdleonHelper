@@ -80,6 +80,7 @@ import {
   boardProgress,
   DEFAULT_BUDGET,
   DEFAULT_TIMING,
+  planStepsText,
 } from "@/shared/sushi/planner";
 import type { ObjectiveSpec } from "@/shared/sushi/planning";
 import { type Creation, cookCreation } from "@/shared/sushi/rules";
@@ -1264,7 +1265,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
             result.progressGained > 0
               ? `+${amount(result.progressGained)} Progress from Wind lifts`
               : `${plural(planned, "Slot")} freed for Cooks`
-          }${comboMeter ? `, Combo ${result.comboScore}` : ""}`
+          }${comboMeter ? `, Combo ${result.comboScore}` : ""}; steps ${planStepsText(result.steps)}`
         );
         plans++;
         const outcome = await carryOut(

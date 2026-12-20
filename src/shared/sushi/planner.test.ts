@@ -16,7 +16,9 @@ import {
   DEFAULT_TIMING,
   msSinceRefillAfterWait,
   pathHoleFill,
+  type PlanStep,
   plan,
+  planStepsText,
   progressObjective,
   pushTierObjective,
   REPLAN_MARGIN_MS,
@@ -211,7 +213,97 @@ describe("plan: a hole in the Wind's path (#244 live pass 4)", () => {
       context: merge.context,
       gapMs: null,
     };
-    expect(pathHoleFill(board, [step])).toEqual({ from: 9, to: 5 });
+    expect(pathHoleFill(board, [step])).toEqual({ from: 9, to: 5, after: -1 });
+  });
+});
+
+describe("plan: a Path hole the Burst makes itself (#308)", () => {
+  const ctx = defaultContext(40);
+  /** The step `drag` makes, as the planner has it. */
+  const stepOf = (board: Board, from: number, to: number): PlanStep => {
+    const o = drag(board, ctx, from, to);
+    if (o.kind === "refused") {
+      throw new Error(o.reason);
+    }
+    return {
+      kind: o.kind,
+      from,
+      to,
+      lifts: o.lifts,
+      comboScore: o.comboScore,
+      creations: o.creations,
+      prediction: o.board,
+      context: o.context,
+      gapMs: null,
+    };
+  };
+
+  it("fills a Slot an earlier Merge of the plan emptied, right after that Merge", () => {
+    // Merging the 25s empties r0c5; the chain from the 30s then lifts 28,
+    // 27 and 26 and stops there, short of the 26 in r0c6. The 20 at the
+    // end of the row is the last sushi before an empty Slot.
+    const board = parseBoard(["30 30 28 27 26 25 25 24 23 22 . 20"]);
+    const first = stepOf(board, 5, 6);
+    const second = stepOf(first.prediction, 0, 1);
+    expect(second.lifts.map((l) => l.position)).toEqual([2, 3, 4]);
+    expect(pathHoleFill(board, [first, second])).toEqual({
+      from: 11,
+      to: 5,
+      after: 0,
+    });
+  });
+
+  it("takes a sushi no Wind chain can lift when it fits the hole better than a last sushi", () => {
+    // The chain compares 17 at the hole and 15 sits after it: a 16 lets it
+    // run on. The 16 after the locked position is never lifted; the 13 and
+    // the 11 are the last sushi before a locked position.
+    const board = parseBoard(["20 20 19 18 17 . 15 14 13 # 16 12 11"]);
+    expect(pathHoleFill(board, [stepOf(board, 0, 1)])).toEqual({
+      from: 10,
+      to: 5,
+      after: -1,
+    });
+  });
+
+  it("never fills with a sushi the chain would not lift", () => {
+    // The chain compares 17 at the hole: the 17 after the locked position
+    // would stop it there, so the 14, the highest under the 15, goes in.
+    const board = parseBoard(["20 20 19 18 17 . 15 14 # 17 12"]);
+    expect(pathHoleFill(board, [stepOf(board, 0, 1)])).toEqual({
+      from: 7,
+      to: 5,
+      after: -1,
+    });
+  });
+});
+
+describe("planStepsText", () => {
+  it("names every step of a plan with its Slots, and a fill with the Path hole it fills", () => {
+    const board = parseBoard(["20 20 19 . 17 # 16"]);
+    const ctx = defaultContext(40);
+    const merge = drag(board, ctx, 0, 1);
+    const move = drag(board, ctx, 6, 3);
+    if (merge.kind !== "merge" || move.kind !== "move") {
+      throw new Error("drags");
+    }
+    const base = { creations: [], context: ctx, gapMs: null, comboScore: 0 };
+    expect(
+      planStepsText([
+        {
+          ...base,
+          kind: "move",
+          from: 6,
+          to: 3,
+          lifts: [],
+          prediction: move.board,
+          fillsPathHole: true,
+        },
+        { ...base, kind: "merge", from: 0, to: 1, lifts: merge.lifts, prediction: merge.board },
+        { ...base, kind: "swap", from: 4, to: 6, lifts: [], prediction: board },
+      ])
+    ).toBe(
+      "1. move r0c6 onto r0c3 (fills the Path hole a Wind chain stops at); 2. merge r0c0 onto r0c1, 1 lift; 3. swap r0c4 with r0c6"
+    );
   });
 });
 
