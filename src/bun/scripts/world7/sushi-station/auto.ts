@@ -1074,6 +1074,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     }));
     let shakersStopped = false;
     let saltTried = false;
+    let recordTried = false;
     /** Salt and/or Pepper as the rules decide, on the Board as read now. */
     const useShakers = async (kinds: {
       salt: boolean;
@@ -1137,6 +1138,24 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
               "info",
               "Burst on the full Board — Fill hold: the Cooks filled the Slots the last Bursts freed"
             );
+          }
+          // The forecast that holds the Board plans the Burst Combo first;
+          // when it beats the record, the Burst is played the same way
+          // (#244 pass 3: played with Priority Auto's objective, whose record
+          // term is 0 until the record is passed, a depth-8 plan stopped at
+          // Combo 8197 where the forecast was 13701 against 13123).
+          if (
+            !recordTried &&
+            hold.plannedCombo !== null &&
+            hold.plannedCombo > hold.record
+          ) {
+            recordTried = true;
+            log(
+              "info",
+              `Burst for a Combo record — the Fill hold's forecast Combo ${hold.plannedCombo} beats the best ${hold.record}: one Burst, Combo score first`
+            );
+            await burstRound(true);
+            continue;
           }
           if ((await burstRound()) === 0) {
             break;

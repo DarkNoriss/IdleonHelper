@@ -1603,6 +1603,77 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     });
   });
 
+  test("the Cook fills the Board and the Fill hold's forecast beats the record: the Burst is played Combo score first (#244 pass 3)", async () => {
+    // As above, with Combo Meter owned and a best Combo of 3: the forecast
+    // on the Board cooked full plans a Combo past 3, so the Burst is the
+    // record's, not Priority Auto's (whose record term is 0 until passed).
+    const b0 = ["8 6 6 4 ."];
+    const full = ["8 6 6 4 4"];
+    const b2 = ["8 6 6 5 ."];
+    const b3 = ["8 . 7 6 ."];
+    const b4 = ["8 . 6 7 ."];
+    const parked = ["8 7 6 . ."];
+    const { replay, lines, cycle } = await run(
+      recording(
+        [
+          {
+            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            input: click(COOK_BUTTON),
+          },
+          { looks: [cookLook(b0, 4, full)], input: drag(4, 3) },
+          {
+            looks: [verifyLook(full, [4, 3], VERIFY, b2)],
+            input: drag(1, 2),
+          },
+          {
+            looks: [
+              verifyLook(
+                b2,
+                [1, 2, 3, 4],
+                VERIFY + CHAIN_BASE_MS + LIFT_MS,
+                b3
+              ),
+            ],
+            input: drag(3, 2),
+          },
+          { looks: [verifyLook(b3, [3, 2], VERIFY, b4)], input: drag(3, 1) },
+          { looks: [verifyLook(b4, [3, 1], VERIFY, parked), gloveLook("off")] },
+        ],
+        [
+          saveRead(
+            dir,
+            playing({
+              rows: b0,
+              fuel: 60,
+              cookTier: 4,
+              highestTierEver: 63,
+              upgrades: { ...WIND, 39: 1 },
+              bestCombo: 3,
+            })
+          ),
+        ]
+      ),
+      barTier
+    );
+
+    expect(replay.input).toEqual([
+      click(COOK_BUTTON),
+      drag(4, 3),
+      drag(1, 2),
+      drag(3, 2),
+      drag(3, 1),
+    ]);
+    const msgs = lines.map((l) => l.msg);
+    expect(
+      msgs.some((m) =>
+        /^sushi-auto: Burst for a Combo record — the Fill hold's forecast Combo \d+ beats the best 3: one Burst, Combo score first$/.test(
+          m
+        )
+      )
+    ).toBe(true);
+    expect(cycle.summary).toMatchObject({ merges: 2, windLifts: 1 });
+  });
+
   test("Let the script pick the Cook tier: c* - k within the Cook rate budget sets the fuel bar, and the Cooks are checked against it", async () => {
     // Max Cook tier 4 (c*), 50 fuel an hour: even Tier 1 (10 fuel) makes 5
     // Cooks an hour, so the pick goes down to Tier 1, one click from Tier 4.
