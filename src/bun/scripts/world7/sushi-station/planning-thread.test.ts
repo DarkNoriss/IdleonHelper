@@ -112,7 +112,9 @@ describe("Auto's planning off the Bun main thread", () => {
       answerPlanning(nextStepsRequest)
     );
     expect(lines).toEqual([]);
-  });
+    // Each answer is planned twice, in the worker and in place: past Bun's
+    // 5 s default on a slow machine, though no request holds the thread.
+  }, 20000);
 
   it("never holds the main thread longer than the budget while a full Board is planned", async () => {
     const token = createCancellationToken();
