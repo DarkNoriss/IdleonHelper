@@ -27,7 +27,7 @@ describe.skipIf(!hasBackend())("the Shaker panel on a research Frame", () => {
     await backend.stop();
   });
 
-  test("reads each Shaker's use count with the Tier label glyphs", async () => {
+  const readPanel = async (frame: string) => {
     const request = shakerPanelRequest();
     const reply = await backend.send("readSlots", {
       ...request,
@@ -38,14 +38,28 @@ describe.skipIf(!hasBackend())("the Shaker panel on a research Frame", () => {
           image: resolveImagePath(g.image, ASSETS),
         })),
       },
-      frame: join(FRAMES, "shakers-11-12-13.png"),
+      frame: join(FRAMES, frame),
     });
     expect(reply.error).toBeUndefined();
+    return shakerCounts(reply.result as SlotsRead);
+  };
 
-    expect(shakerCounts(reply.result as SlotsRead)).toEqual({
+  test("reads each Shaker's use count with the Tier label glyphs", async () => {
+    expect(await readPanel("shakers-11-12-13.png")).toEqual({
       salt: 11,
       pepper: 12,
       saffron: 13,
+    });
+  });
+
+  // #244 pass 6: over the bright sea behind the station the counts' outlines
+  // meet bright pixels; Salt's 8 read at distance 3 and Pepper's 2 at 5,
+  // so Auto held both for many Cycles with uses left.
+  test("reads the counts over the bright sea background", async () => {
+    expect(await readPanel("shakers-8-12-0-sea.png")).toEqual({
+      salt: 8,
+      pepper: 12,
+      saffron: 0,
     });
   });
 });

@@ -77,10 +77,22 @@ export const saltPredictedLifts = (lifts: readonly SaltLift[]): number =>
 const countIndex = (kind: ShakerKind): number => SHAKER_KINDS.indexOf(kind);
 const BUCKS_FROM = SHAKER_KINDS.length;
 
+/**
+ * The ones digit's accepted distance on the panel. The counts sit on the
+ * scene behind the station, not on a Slot: over the bright sea (#244 pass 6)
+ * their outlines meet bright pixels, and Salt's 8 read at distance 3 (next
+ * best 6), Pepper's 2 at 5 (next best 14). Over a dark scene both read at 0-2.
+ */
+export const SHAKER_COUNT_MAX_DISTANCE = 5;
+
 /** The panel read: the three use counts, then the bucks tiles. */
 export const shakerPanelRequest = (): ReadSlotsRequest => ({
   positions: [...SHAKER_KINDS.map((k) => SHAKER_COUNT[k]), ...BUCKS_TILES],
-  label: { ...TIER_LABEL, maxGlyphs: 3 },
+  label: {
+    ...TIER_LABEL,
+    last: { ...TIER_LABEL.last, maxDistance: SHAKER_COUNT_MAX_DISTANCE },
+    maxGlyphs: 3,
+  },
   sample: { x: 0, y: 0 },
   region: { width: 41, height: 41, brightV: 185 },
 });
