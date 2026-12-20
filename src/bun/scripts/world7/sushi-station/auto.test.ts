@@ -8,7 +8,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseSushiStation } from "@/parsers/sushi-station";
 import { parseBoard } from "@/shared/sushi/board";
-import { fuelGen, stationModelFromSave } from "@/shared/sushi/optimizer";
+import {
+  fuelCost,
+  fuelGen,
+  stationModelFromSave,
+} from "@/shared/sushi/optimizer";
 import { createUpgradeOverlay } from "@/shared/sushi/overlay";
 import { CHAIN_BASE_MS, LIFT_MS } from "@/shared/sushi/planner";
 import { comboMulti } from "@/shared/sushi/rules";
@@ -25,6 +29,7 @@ import {
 import {
   COOK_BUTTON,
   COOK_TIER_SUSHI,
+  COOK_FUEL_MARGIN,
   COOK_WAIT_MS,
   comboRecord,
   cookTierClicks,
@@ -2448,15 +2453,17 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
         t += ms;
       },
     });
-    // Both Cooks took all the fuel there was at their clicks; the 4 drags
-    // after them took 4 s, and the fuel of those 4 s is kept.
-    const fuelOf4s = memory.fuel!.fuel;
+    // The second Cook waited for its cost and the margin (#293), and the
+    // margin stays in the clock; the 4 drags after it took 4 s, and the
+    // fuel of those 4 s is kept too.
+    const kept = memory.fuel!.fuel;
     expect(memory.fuel!.at).toBe(t);
-    expect(fuelOf4s).toBeGreaterThan(0);
+    const margin = COOK_FUEL_MARGIN * fuelCost(4);
+    expect(COOK_FUEL_MARGIN).toBe(0.3);
     // FAST makes a Tier 4 Cook's 52.3 fuel in about half a minute: 4 s of
-    // it is about 7.
-    expect(fuelOf4s).toBeGreaterThan(5);
-    expect(fuelOf4s).toBeLessThan(10);
+    // it is about 7, on top of the margin's 15.7.
+    expect(kept - margin).toBeGreaterThan(5);
+    expect(kept - margin).toBeLessThan(10);
   });
 
   // #293: a Burst changes the Charcoal of the orange columns with each
@@ -2501,8 +2508,12 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
       gen(["8 . 6 7 ."]);
     // Column 3, the orange one, holds a 4, a 5, a 6 and a 7 in turn.
     expect(gen(["8 . 6 7 ."])).toBeGreaterThan(gen(["8 6 6 4 4"]));
-    // Within the Fill hold's last wait, rounded up to the ms.
-    expect(memory.fuel!.fuel).toBeCloseTo((perHour * 5_000) / 3_600_000, 2);
+    // Within the Fill hold's last wait, rounded up to the ms, on top of the
+    // margin the second Cook's wait left in the clock (#293).
+    expect(memory.fuel!.fuel).toBeCloseTo(
+      COOK_FUEL_MARGIN * fuelCost(4) + (perHour * 5_000) / 3_600_000,
+      2
+    );
   });
 
   test("a Cook with no sushi under the Fill hold's stay (#257): the fuel is counted from 0 at that Cook, the Fill hold waits a Cook's fuel and Cooks again", async () => {
@@ -2569,7 +2580,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     expect(waits).toHaveLength(1);
     expect(lines.filter((l) => l.level === "warn").map((l) => l.msg)).toEqual([
       "sushi-auto: cook — the Cook at r0c4 showed no sushi in 1500 ms: fuel below cost on screen, though the Save and generation counted 66 for a cost of 52; the fuel is counted from 0 at this Cook and the Fill hold waits for a Cook's fuel",
-      "sushi-auto: cook — the Cook at r0c4 showed no sushi in 1500 ms: fuel below cost on screen, though the Save and generation counted 52 for a cost of 52; no more Cooks this Cycle",
+      "sushi-auto: cook — the Cook at r0c4 showed no sushi in 1500 ms: fuel below cost on screen, though the Save and generation counted 68 for a cost of 52; no more Cooks this Cycle",
     ]);
   });
 

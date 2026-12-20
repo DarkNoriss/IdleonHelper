@@ -155,6 +155,18 @@ export const COOK_BUTTON: Point = { x: 932, y: 203 };
 /** How long the read after a Cook waits for the cooked sushi (untested live; tune there). */
 export const COOK_WAIT_MS = 1500;
 /**
+ * The share of a Cook's cost a Fill hold wait adds on top of it (#293, #244
+ * pass 4). On screen the game's generation matched the clock within 1 %,
+ * yet a Cook clicked the moment the clock reached its cost missed at the
+ * first wait of every Cycle: the game credits fuel in 0.1 s steps, and its
+ * time trails the wall clock a little while the window is captured. The
+ * margin is paid once a Cycle: the Cook after it leaves it in the clock, so
+ * the waits after it are a Cook's fuel each, 0.3 of a Cook ahead. The
+ * game trails the clock by about 1 % of the time (measured on screen), so the
+ * margin covers about 30 Cooks of a fill before a miss resets it.
+ */
+export const COOK_FUEL_MARGIN = 0.3;
+/**
  * The Creations of a carried-out Merge the read Board shows: a Slot at or
  * above the Tier created (a later lift only raises it). A predicted Wind
  * lift the read does not show was not made.
@@ -995,7 +1007,17 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         if (at < 0) {
           break;
         }
-        const ms = clock.msUntil(cost, now());
+        // A Cook goes at once while the clock holds its cost; a wait is for
+        // the cost and the margin (#293), the margin at most up to the cap.
+        const ms =
+          clock.at(now()) >= cost
+            ? 0
+            : clock.msUntil(
+                cost > model.fuelCap
+                  ? cost
+                  : Math.min(model.fuelCap, cost * (1 + COOK_FUEL_MARGIN)),
+                now()
+              );
         if (ms > 0) {
           // Never stay for a Cook the fuel cap cannot hold: the fuel stops at
           // the cap, so it would never come (the clock's wait is Infinity).
