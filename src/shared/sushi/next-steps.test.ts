@@ -564,6 +564,30 @@ describe("nextSteps: the Fill hold and the Wind's Cook tier in the limited mode 
   });
 });
 
+describe("nextSteps: no Cook rate budget (#267)", () => {
+  it("fuel for 10 Cooks, the next Cook's fuel every few seconds: the Cycle stays for the fuel and Cooks all 61 Slots, then Bursts on the full Board", () => {
+    const { steps } = run(
+      {
+        letAutoBuyUpgrades: false,
+        letAutoSetFires: false,
+        letAutoUseShakers: false,
+      },
+      (sushi) => {
+        sushi[4]![0] = 10.5 * fuelCost(30);
+      }
+    );
+    expect(step(steps, "cook")!.decision).toBe(
+      "Cook Tier 30 into 61 empty Slots"
+    );
+    const burst = step(steps, "burst")!;
+    expect(burst.decision).toMatch(/^Burst on the full Board: \d+ Merges/);
+    // Tier 30 costs 4.08e8 and the Save makes 1.45e11 an hour: 10 s a Cook.
+    expect(step(steps, "cook")!.reason).toContain(
+      "the fuel for each more Cook comes in 10 s, so the Cycle stays in the station and Cooks as it comes"
+    );
+  });
+});
+
 describe("fillHoldWait (ADR 0015)", () => {
   const base = { cookTier: 32, cost: 100, gen: 600, cap: 1000 };
 
