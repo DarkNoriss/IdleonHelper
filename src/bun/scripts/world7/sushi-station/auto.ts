@@ -1250,7 +1250,13 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       for (;;) {
         run.token.throwIfCancelled();
         const board = onScreen(read.board);
-        const steps = planPark(board, contextOf(board), pick.picked.order);
+        // Only Slots holding a readable sushi: a Slot the read shows empty or
+        // Unreadable is left alone, so the sort never drags onto it.
+        const order = pick.picked.order.filter((at) => {
+          const p = board.positions[at];
+          return p?.kind === "slot" && typeof p.sushi === "number";
+        });
+        const steps = planPark(board, contextOf(board), order);
         if (steps.length === 0) {
           break;
         }
