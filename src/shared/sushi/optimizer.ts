@@ -327,7 +327,26 @@ export type CookTierPick = {
   readonly budget: number | null;
   /** With the Wind and no budget: the fuel per hour the pick was paced by. */
   readonly fuelGen?: number;
+  /**
+   * The Tier is the fuel bar's, kept below the pick (#298): its Cooks stay
+   * within `COOK_TIER_KEEP_MARGIN` of the Game window's pace.
+   */
+  readonly kept?: true;
+  /** With `kept`: the Tier the pick would have set. */
+  readonly picked?: number;
 };
+
+/**
+ * How far past the Game window's pace a deeper Cook tier on the fuel bar may
+ * make its Cooks before the pick takes it up (#298, #244 pass 3): decided
+ * from scratch each Cycle, the pick flipped between Tier 35 and 36 with the
+ * Charcoal the Board held at the Cycle's start, and the fuel bar only counts
+ * up, so each switch down was 36 clicks. A deeper Tier near the line is the
+ * gain ADR 0015 measured (1.3-1.6x the Progress per unit of fuel a Tier), so
+ * the bar keeps it until its fuel clearly comes faster than the window cooks
+ * it. The same 1.25x as a purple Fire's `PURPLE_KEEP_MARGIN`.
+ */
+export const COOK_TIER_KEEP_MARGIN = 1.25;
 
 /**
  * The Cook tier (ADR 0010, 0015). Without the Wind: `c*`. With the Wind:
@@ -348,7 +367,8 @@ export type CookTierPick = {
  */
 export const cookTierPick = (
   model: Pick<StationModel, "maxCookTier" | "fuelCap">,
-  wind: WindPace | null = null
+  wind: WindPace | null = null,
+  onBar: number | null = null
 ): CookTierPick => {
   const highest = highestAffordableTier(model);
   if (wind === null) {
@@ -371,6 +391,27 @@ export const cookTierPick = (
       ) {
         tier--;
       }
+    }
+    // A deeper Tier on the fuel bar stays while the window nearly keeps
+    // pace with its fuel (#298); a higher one follows the pick down.
+    if (
+      onBar !== null &&
+      onBar >= 1 &&
+      onBar < tier &&
+      highest - onBar <= MAX_COOK_OFFSET &&
+      generated(onBar) <= GAME_WINDOW_COOKS_PER_HOUR * COOK_TIER_KEEP_MARGIN
+    ) {
+      return {
+        tier: onBar,
+        highest,
+        offset: highest - onBar,
+        cooksPerHour: Math.min(generated(onBar), GAME_WINDOW_COOKS_PER_HOUR),
+        budget: null,
+        capBound: generated(onBar) > GAME_WINDOW_COOKS_PER_HOUR,
+        fuelGen: wind.fuelGen,
+        kept: true,
+        picked: tier,
+      };
     }
     const made = generated(tier);
     return {
@@ -410,8 +451,11 @@ export const pickCookTier = (
 ): number => cookTierPick(model, wind).tier;
 
 /** The Cook tier Auto picks for a model on a Board: the Wind's pace when owned. */
-export const autoCookTier = (model: StationModel, board: Board): CookTierPick =>
-  cookTierPick(model, windPaceOf(model, board));
+export const autoCookTier = (
+  model: StationModel,
+  board: Board,
+  onBar: number | null = null
+): CookTierPick => cookTierPick(model, windPaceOf(model, board), onBar);
 
 /**
  * Cooks an hour at the Cook tier Auto picks on a Board: the pick's (cap-aware)
@@ -464,9 +508,15 @@ const unbudgetedReason = (
   pick: CookTierPick,
   gen: number,
   cap: string,
-  wind: string
+  wind: string,
+  maxCookTier: number
 ): string => {
   const window = `${GAME_WINDOW_SECONDS_PER_COOK} s`;
+  if (pick.kept === true && pick.picked !== undefined) {
+    // The fuel bar only counts up and wraps at the max Cook tier.
+    const back = maxCookTier - (pick.picked - pick.tier);
+    return `${cap}; ${wind}, so Auto Cooks ${plural(pick.offset, "Tier")} lower; the fuel bar shows Tier ${pick.tier} and it stays: its fuel comes every ${everySeconds(gen / fuelCost(pick.tier))}, within ${COOK_TIER_KEEP_MARGIN}x of the pace a Cook and its drags take (${window}), so the pick of Tier ${pick.picked} does not clearly beat it, and the way back down would be ${plural(back, "click")} on the fuel bar`;
+  }
   if (pick.capBound === true) {
     return `${cap}; ${wind}, but Tier ${pick.highest}'s fuel alone comes every ${everySeconds(gen / fuelCost(pick.highest))}, faster than a Cook and its drags take (${window}), so no lower, and the fuel past what the Game window cooks waits at the cap`;
   }
@@ -495,7 +545,13 @@ export const cookTierReason = (
   const wind =
     "with Heat of the East Wind a cheaper Cook fills the Board for less fuel and gets lifted by the Wind chains of the full-Board Burst";
   if (pick.budget === null) {
-    return unbudgetedReason(pick, pick.fuelGen ?? 0, cap, wind);
+    return unbudgetedReason(
+      pick,
+      pick.fuelGen ?? 0,
+      cap,
+      wind,
+      model.maxCookTier
+    );
   }
   const held =
     pick.capBound === true

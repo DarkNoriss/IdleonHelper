@@ -641,8 +641,9 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   );
   // With the Wind the Cook tier is paced by the fuel generation with the
   // Board's Charcoal (ADR 0015).
-  const pick = autoCookTier(model, now);
   const onBar = input.cookTierOnBar ?? savedCookTier(station);
+  // A deeper Tier on the fuel bar stays near the Game window's pace (#298).
+  const pick = autoCookTier(model, now, onBar);
   const picking = settingOn(settings.letScriptPickCookTier);
   const cookTier = picking ? pick.tier : onBar;
   const cost = fuelCost(cookTier);
