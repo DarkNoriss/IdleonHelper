@@ -46,6 +46,7 @@ import {
   GAME_MENU,
   MAP_BUTTON,
   STATION_LABEL,
+  TOWN_STATION,
   STEP_BACK_MS,
   STEP_OFF_MS,
 } from "./station";
@@ -1161,12 +1162,22 @@ describe("the next-run time", () => {
           {
             looks: [
               { op: "look", target: GAME_MENU, sightings: [] },
-              { op: "look", target: STATION_LABEL, sightings: [] },
+              {
+                op: "look",
+                targets: TOWN_STATION,
+                sightings: { label: [], stack: [] },
+              },
             ],
             input: STEP_OFF,
           },
           {
-            looks: [{ op: "waitFor", target: STATION_LABEL, sightings: [] }],
+            looks: [
+              {
+                op: "waitFor",
+                targets: TOWN_STATION,
+                sightings: { label: [], stack: [] },
+              },
+            ],
             input: {
               op: "key",
               key: 0x27,
@@ -1174,7 +1185,13 @@ describe("the next-run time", () => {
             },
           },
           {
-            looks: [{ op: "waitFor", target: STATION_LABEL, sightings: [] }],
+            looks: [
+              {
+                op: "waitFor",
+                targets: TOWN_STATION,
+                sightings: { label: [], stack: [] },
+              },
+            ],
             input: {
               op: "key",
               key: 0x25,
@@ -1184,6 +1201,11 @@ describe("the next-run time", () => {
           {
             looks: [
               { op: "look", target: GAME_MENU, sightings: [] },
+              {
+                op: "look",
+                targets: TOWN_STATION,
+                sightings: { label: [], stack: [] },
+              },
               stationLook("closed"),
               { op: "look", target: STATION_LABEL, sightings: [] },
               { op: "waitFor", target: MAP_BUTTON, sightings: [] },
@@ -1193,13 +1215,27 @@ describe("the next-run time", () => {
           {
             looks: [
               { op: "look", target: GAME_MENU, sightings: [] },
+              {
+                op: "look",
+                targets: TOWN_STATION,
+                sightings: { label: [], stack: [] },
+              },
               stationLook("closed"),
               { op: "look", target: STATION_LABEL, sightings: [] },
               { op: "waitFor", target: MAP_BUTTON, sightings: [] },
             ],
             input: ESCAPE,
           },
-          { looks: [{ op: "look", target: GAME_MENU, sightings: [] }] },
+          {
+            looks: [
+              { op: "look", target: GAME_MENU, sightings: [] },
+              {
+                op: "look",
+                targets: TOWN_STATION,
+                sightings: { label: [], stack: [] },
+              },
+            ],
+          },
         ],
         [saveRead(dir, playing({ rows: ["5 . ."] }))]
       ),

@@ -10,7 +10,7 @@ import {
   startTestBackend,
   type TestBackend,
 } from "../../../game/test-backend";
-import { STATION_LABEL } from "./station";
+import { PAPER_STACK, STATION_LABEL } from "./station";
 
 const ASSETS = join(import.meta.dir, "../../../../../resources/assets");
 const FRAMES = join(import.meta.dir, "frames");
@@ -63,5 +63,60 @@ describe.skipIf(!hasBackend())("the Sushi Station label in the town", () => {
 
   test("not seen on the open station", async () => {
     expect(await labels("tabs-sushi.png")).toEqual([]);
+  });
+
+  // #244 pass 4: after the station closed, the game hid the label behind a
+  // chat bubble with the character beside the stack; a click on the stack
+  // brought it back.
+  test("hidden beside the stack, shown again after a click on the stack", async () => {
+    expect(await labels("town-label-hidden-by-stack.png")).toEqual([]);
+    expect(await labels("town-label-after-stack-click.png")).toEqual([
+      { x: 763, y: 243 },
+    ]);
+  });
+});
+
+describe.skipIf(!hasBackend())("the paper stack in the town", () => {
+  let backend: TestBackend;
+
+  beforeAll(() => {
+    backend = startTestBackend();
+  });
+
+  afterAll(async () => {
+    await backend.stop();
+  });
+
+  const stacks = async (frame: string) => {
+    const reply = await backend.send("look", {
+      frame: join(FRAMES, frame),
+      debug: false,
+      targets: {
+        stack: {
+          image: resolveImagePath(PAPER_STACK.image!, ASSETS),
+          matcher: PAPER_STACK.matcher!,
+          region: null,
+          threshold: PAPER_STACK.threshold!,
+        },
+      },
+    });
+    expect(reply.error).toBeUndefined();
+    const result = reply.result as {
+      sightings: Record<string, { point: { x: number; y: number } }[]>;
+    };
+    return result.sightings.stack!.map((s) => s.point);
+  };
+
+  test("seen beside the character, with its bubble or its labels over it", async () => {
+    expect(await stacks("town-label-hidden-by-stack.png")).toEqual([
+      { x: 623, y: 268 },
+    ]);
+    expect(await stacks("town-on-paper-stack.png")).toHaveLength(1);
+    expect(await stacks("town-station-label.png")).toHaveLength(1);
+  });
+
+  test("not seen with the character standing on it, nor on the open station", async () => {
+    expect(await stacks("town-standing-on-stack.png")).toEqual([]);
+    expect(await stacks("tabs-sushi.png")).toEqual([]);
   });
 });

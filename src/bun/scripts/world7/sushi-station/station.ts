@@ -5,6 +5,8 @@ import type {
   Game,
   Point,
   ReadSlotsRequest,
+  Sighting,
+  SightingsOf,
   SlotRead,
   SlotsRead,
   Target,
@@ -125,6 +127,31 @@ export const STATION_LABEL: Target = {
     upper: { h: 180, s: 30, v: 255 },
   },
 };
+/**
+ * The paper stack under the label (#244 pass 4). The game hides the label
+ * (a chat bubble shows over the stack instead) until the stack is clicked,
+ * then shows it again with Mr. Minehead's: live, after the station closed,
+ * it was hidden whether the character stood on the stack or by it, and the
+ * walk never found it. Only the paper's white is matched (S <= 40, V >=
+ * 170), from its lower left: the bubble sits on its upper right, and the
+ * character hides it when standing on it (0.31-0.37 there, 0.94-1.0 in view).
+ */
+export const PAPER_STACK: Target = {
+  image: `${SUSHI_PATH}/paper_stack`,
+  matcher: {
+    kind: "hsv",
+    lower: { h: 0, s: 0, v: 170 },
+    upper: { h: 180, s: 40, v: 255 },
+  },
+  threshold: 0.9,
+};
+/** What the town shows of the way into the station: its label, or the stack. */
+export const TOWN_STATION = {
+  label: STATION_LABEL,
+  stack: PAPER_STACK,
+} as const;
+/** How long the look after a click on the paper stack waits for the label. */
+export const STACK_LABEL_WAIT_MS = 2000;
 export const MAP_BUTTON: Target = { image: "ui/map" };
 /**
  * The game menu's CHANGE SERVER button (#244 pass 7). Escape with no panel
@@ -275,6 +302,25 @@ export const openStation = async (
     }
   };
 
+  /**
+   * The label if the town shows it; else, with the paper stack in view, a
+   * click on the stack and the label it brings back (#244 pass 4).
+   */
+  const labelOf = async (
+    seen: SightingsOf<typeof TOWN_STATION>
+  ): Promise<Sighting[]> => {
+    const stack = seen.stack[0];
+    if (seen.label.length > 0 || stack === undefined) {
+      return seen.label;
+    }
+    log(
+      "info",
+      "click the paper stack — the Sushi Station label is hidden; a click on the stack shows it"
+    );
+    await game.click(stack.point);
+    return game.waitFor(STATION_LABEL, { timeoutMs: STACK_LABEL_WAIT_MS });
+  };
+
   const reasons: string[] = [];
   for (let attempt = 1; attempt <= OPEN_ATTEMPTS; attempt++) {
     if (await tabs()) {
@@ -283,7 +329,7 @@ export const openStation = async (
     let label = await game.look(STATION_LABEL);
     if (label.length === 0) {
       await closePanels();
-      label = await game.look(STATION_LABEL);
+      label = await labelOf(await game.look(TOWN_STATION));
     }
     // TELEPORT within the town does not move a character that hides the
     // label, so the first attempt walks it off first, to either side (#294).
@@ -291,9 +337,9 @@ export const openStation = async (
       for (const step of LABEL_WALK) {
         log("info", step.why);
         await game.key(step.key, { holdTime: step.holdTime });
-        label = await game.waitFor(STATION_LABEL, {
-          timeoutMs: STEP_OFF_WAIT_MS,
-        });
+        label = await labelOf(
+          await game.waitFor(TOWN_STATION, { timeoutMs: STEP_OFF_WAIT_MS })
+        );
         if (label.length > 0) {
           break;
         }
@@ -317,7 +363,7 @@ export const openStation = async (
       }
       await game.click(WORLD_7_TAB, { times: 2 });
       await game.click(TELEPORT_BUTTON);
-      label = await game.waitFor(STATION_LABEL);
+      label = await labelOf(await game.waitFor(TOWN_STATION));
     }
     if (label[0] === undefined) {
       reasons.push(`attempt ${attempt}: no Sushi Station label`);

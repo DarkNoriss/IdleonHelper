@@ -22,6 +22,7 @@ import {
   STEP_BACK_MS,
   STEP_OFF_MS,
   TELEPORT_BUTTON,
+  TOWN_STATION,
   WORLD_7_TAB,
 } from "./station";
 import {
@@ -1072,15 +1073,21 @@ describe("opening the station", () => {
   const MENU_BUTTON = { x: 887, y: 327 };
   const noMenu = { op: "look" as const, target: GAME_MENU, sightings: [] };
   const noLabel = { op: "look" as const, target: STATION_LABEL, sightings: [] };
+  /** The town after Escape: neither the label nor the paper stack. */
+  const noTown = {
+    op: "look" as const,
+    targets: TOWN_STATION,
+    sightings: { label: [], stack: [] },
+  };
   const labelGone = {
     op: "waitFor" as const,
-    target: STATION_LABEL,
-    sightings: [],
+    targets: TOWN_STATION,
+    sightings: { label: [], stack: [] },
   };
   const labelSeen = {
     op: "waitFor" as const,
-    target: STATION_LABEL,
-    sightings: seen(LABEL),
+    targets: TOWN_STATION,
+    sightings: { label: seen(LABEL), stack: [] },
   };
   const opened = [
     {
@@ -1157,7 +1164,7 @@ describe("opening the station", () => {
       withSave(
         [
           { looks: [stationLook("closed"), noLabel], input: ESCAPE },
-          { looks: [noMenu, noLabel], input: STEP_OFF },
+          { looks: [noMenu, noTown], input: STEP_OFF },
           { looks: [labelSeen], input: click(LABEL) },
           { looks: opened },
         ],
@@ -1170,6 +1177,87 @@ describe("opening the station", () => {
     expect(lines.map((l) => l.msg).slice(0, 2)).toEqual([
       STEP_LEFT_LINE,
       "sushi-merge: station opened — attempt 1",
+    ]);
+  });
+
+  // #244 pass 4: after the station closed the game hid the label behind a
+  // chat bubble, the character beside the stack; a click on the stack shows it.
+  test("the label hidden by the stack's bubble: a click on the paper stack, then the label", async () => {
+    const STACK = { x: 623, y: 268 };
+    const { replay, lines, result } = await run(
+      "merge",
+      withSave(
+        [
+          { looks: [stationLook("closed"), noLabel], input: ESCAPE },
+          {
+            looks: [
+              noMenu,
+              { ...noTown, sightings: { label: [], stack: seen(STACK) } },
+            ],
+            input: click(STACK),
+          },
+          {
+            looks: [
+              {
+                op: "waitFor",
+                target: STATION_LABEL,
+                sightings: seen(LABEL),
+              },
+            ],
+            input: click(LABEL),
+          },
+          { looks: opened },
+        ],
+        { rows: b0, highestTierEver: 4 }
+      )
+    );
+    await result;
+
+    expect(replay.input).toEqual([ESCAPE, click(STACK), click(LABEL)]);
+    expect(lines.map((l) => l.msg).slice(0, 2)).toEqual([
+      "sushi-merge: click the paper stack — the Sushi Station label is hidden; a click on the stack shows it",
+      "sushi-merge: station opened — attempt 1",
+    ]);
+  });
+
+  // #244 pass 4: on the stack the character hides it; the step left shows
+  // the stack, and its click the label.
+  test("on the paper stack with the label hidden: a step left, a click on the stack, then the label", async () => {
+    const STACK = { x: 635, y: 265 };
+    const { replay, result } = await run(
+      "merge",
+      withSave(
+        [
+          { looks: [stationLook("closed"), noLabel], input: ESCAPE },
+          { looks: [noMenu, noTown], input: STEP_OFF },
+          {
+            looks: [
+              { ...labelGone, sightings: { label: [], stack: seen(STACK) } },
+            ],
+            input: click(STACK),
+          },
+          {
+            looks: [
+              {
+                op: "waitFor",
+                target: STATION_LABEL,
+                sightings: seen(LABEL),
+              },
+            ],
+            input: click(LABEL),
+          },
+          { looks: opened },
+        ],
+        { rows: b0, highestTierEver: 4 }
+      )
+    );
+    await result;
+
+    expect(replay.input).toEqual([
+      ESCAPE,
+      STEP_OFF,
+      click(STACK),
+      click(LABEL),
     ]);
   });
 
@@ -1187,7 +1275,7 @@ describe("opening the station", () => {
             ],
             input: ESCAPE,
           },
-          { looks: [noLabel], input: STEP_OFF },
+          { looks: [noTown], input: STEP_OFF },
           { looks: [labelSeen], input: click(LABEL) },
           { looks: opened },
         ],
@@ -1212,7 +1300,7 @@ describe("opening the station", () => {
       withSave(
         [
           { looks: [stationLook("closed"), noLabel], input: ESCAPE },
-          { looks: [noMenu, noLabel], input: STEP_OFF },
+          { looks: [noMenu, noTown], input: STEP_OFF },
           { looks: [labelGone], input: STEP_BACK },
           { looks: [labelSeen], input: click(LABEL) },
           { looks: opened },
@@ -1237,7 +1325,7 @@ describe("opening the station", () => {
       withSave(
         [
           { looks: [stationLook("closed"), noLabel], input: ESCAPE },
-          { looks: [noMenu, noLabel], input: STEP_OFF },
+          { looks: [noMenu, noTown], input: STEP_OFF },
           { looks: [labelGone], input: STEP_BACK },
           { looks: [labelGone], input: WALK_HOME },
           {
@@ -1286,12 +1374,12 @@ describe("opening the station", () => {
       withSave(
         [
           { looks: [stationLook("closed"), noLabel], input: ESCAPE },
-          { looks: [noMenu, noLabel], input: STEP_OFF },
+          { looks: [noMenu, noTown], input: STEP_OFF },
           { looks: [labelGone], input: STEP_BACK },
           { looks: [labelGone], input: WALK_HOME },
           { looks: none, input: ESCAPE },
-          { looks: [noMenu, ...none], input: ESCAPE },
-          { looks: [noMenu, noLabel, none[2]!] },
+          { looks: [noMenu, noTown, ...none], input: ESCAPE },
+          { looks: [noMenu, noTown, none[2]!] },
         ],
         { rows: b0, highestTierEver: 4 }
       )
