@@ -367,6 +367,40 @@ describe("the Run's Board reader", () => {
     expect(logs).toHaveLength(1);
   });
 
+  test("while the Save trails, the Cooks shrinking the disagreement log nothing more; a new one logs once (#244)", async () => {
+    // The Save shows three Tiers the screen has emptied (a Burst it trails).
+    let screen = board([empty, empty, empty]);
+    const fake = createFakeGame(undefined, () => screen);
+    const logs: string[] = [];
+    let now = 500;
+    const reader = createBoardReader({
+      game: fake.game,
+      save: runSave(snapshot(save([5, 5, 5], 1_000))),
+      log: (_level, message) => logs.push(message),
+      now: () => now,
+    });
+
+    await reader.read();
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toContain("r0c0 empty/T5 r0c1 empty/T5 r0c2 empty/T5");
+
+    // Each Cook makes the Save stale at its Slot: the line shrinks.
+    now = 2_000;
+    reader.acted([0]);
+    screen = board([tier(3), empty, empty]);
+    await reader.read();
+    reader.acted([1]);
+    screen = board([tier(3), tier(3), empty]);
+    await reader.read();
+    expect(logs).toHaveLength(1);
+
+    // A disagreement not logged before is.
+    screen = board([tier(3), tier(3), tier(9)]);
+    await reader.read();
+    expect(logs).toHaveLength(2);
+    expect(logs[1]).toContain("r0c2 T9/T5");
+  });
+
   test("a confirmed Slot move overrides the Save's Plates until a Save five minutes later still disagrees", async () => {
     // The Save: Hot Plates at r0c0 and r0c1. On screen r0c1's Slot moved to r0c2.
     const fake = createFakeGame(undefined, () =>

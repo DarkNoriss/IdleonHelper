@@ -360,6 +360,23 @@ export const describeDisagreements = (d: Disagreements): string => {
 };
 
 /**
+ * One key per disagreement, so the Board reader logs the line only when one
+ * appears that it has not logged this Run (#244 live pass 9): while the Save
+ * trails the screen, every Cook made the Save stale at one more Slot and
+ * changed the line, which logged the whole Board on every Cook read.
+ */
+export const disagreementKeys = (d: Disagreements): string[] => [
+  ...d.slotsNotInSave.map((at) => `unlocked ${at}`),
+  ...d.slotsOnlyInSave.map((at) => `locked ${at}`),
+  ...(d.ownedCount === null
+    ? []
+    : [`owned ${d.ownedCount.screen}/${d.ownedCount.save}`]),
+  ...d.tiers.map(
+    (t) => `tier ${t.position} ${tierText(t.screen)}/${tierText(t.save)}`
+  ),
+];
+
+/**
  * How long after the Script acts on a Slot the game may still be animating
  * it (#259): a drop draws the drag's sushi scaled up, its Tier label ~3 px
  * off its anchor, and a click right after dims them below the label's fill
@@ -435,7 +452,8 @@ export const createBoardReader = (options: BoardReaderOptions) => {
   const now = options.now ?? Date.now;
   const lastAction = new Map<number, number>();
   const summary = new Map<number, UnreadableEntry>();
-  let lastDisagreement = "";
+  /** Each disagreement logged this Run (`disagreementKeys`). */
+  const disagreementsLogged = new Set<string>();
   let lastUnreadable = "";
   let frames = 0;
   /** Frames kept by `keepFrame` this Run. */
@@ -584,18 +602,16 @@ export const createBoardReader = (options: BoardReaderOptions) => {
     }
     lastUnreadable = unreadableKey;
 
-    if (reading.disagreements !== null) {
-      const line = agrees(reading.disagreements)
-        ? ""
-        : describeDisagreements(reading.disagreements);
-      if (line !== lastDisagreement) {
-        lastDisagreement = line;
-        if (line !== "") {
-          options.log(
-            "warn",
-            `sushi board: screen and Save disagree - ${line}`
-          );
+    if (reading.disagreements !== null && !agrees(reading.disagreements)) {
+      const keys = disagreementKeys(reading.disagreements);
+      if (keys.some((k) => !disagreementsLogged.has(k))) {
+        for (const k of keys) {
+          disagreementsLogged.add(k);
         }
+        options.log(
+          "warn",
+          `sushi board: screen and Save disagree - ${describeDisagreements(reading.disagreements)}`
+        );
       }
     }
 
