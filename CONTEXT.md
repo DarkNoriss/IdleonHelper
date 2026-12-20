@@ -187,6 +187,14 @@ Where the sushi sit between **Bursts**, chosen so **Plates** and **Fires** earn 
 Where the sushi sit for the length of one **Burst**: under a **Fill hold**, **Auto** Swaps the full **Board** into the layout whose forecast **Burst** is best (as it is, descending along the **Wind chain**'s path, or sawtooth), plays the **Burst**, then parks.
 _Avoid_: Pre-sort, burst layout
 
+**Stranded sushi**:
+A sushi above the **Tier limit**: no **Wind chain** lifts it and a pair of it starts none, so Merging it adds no Progress on its own. Every chain makes sushi of at most the **Tier limit** plus one, so they pile up there.
+_Avoid_: Dead sushi, plateau
+
+**Consolidation**:
+**Auto** Merging every pair of **Stranded sushi**, lowest **Tier** first, right after a held **Burst** and before it parks: it frees **Slots** for the next fill and, when it makes a new highest **Tier**, raises the **Tier limit**.
+_Avoid_: Merge-up, cleanup
+
 **Bottleneck**:
 What the next **Cook** waits on: fuel (an empty **Slot**, but less fuel than the **Cook tier** costs) or **Slots** (enough fuel, but no empty **Slot**). Bucks are not a **Bottleneck** of the **Board**; they only hold back the next upgrade.
 _Avoid_: Limit, constraint
