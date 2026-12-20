@@ -79,26 +79,44 @@ export const setFuelBar = async (
     if (clicks === 0) {
       break;
     }
-    const was: number = shown;
     await game.click(COOK_TIER_SUSHI, {
       ...SUSHI_CLICK_OPTIONS,
       times: clicks,
     });
     rounds.push(clicks);
-    const first = await game.readSlots(FUEL_BAR_REQUEST);
-    shown = tierOf(first.slots[0]);
-    // The label may still show the Tier before the clicks: wait for it.
-    if (shown === was) {
-      const later = await game.readSlots({
-        ...FUEL_BAR_REQUEST,
-        until: {
-          previous: first.slots,
-          watch: [0],
-          timeoutMs: FUEL_BAR_SETTLE_MS,
-        },
-      });
-      shown = tierOf(later.slots[0]);
-    }
+    shown = await settledTier(game, to, clicks);
   }
   return { shown, rounds };
+};
+
+/**
+ * The bar's Tier once the round's clicks have landed. The game works
+ * through a round's clicks after `click` returns, so a read right after can
+ * trail by a few Tiers (#244 pass 5: 34 clicks read as 3 short, and the 3
+ * made up wrapped the bar to Tier 1). `to` ends it at once: a round of fewer
+ * clicks than the max passes `to` only on its last click. Otherwise the label
+ * is read until it stops moving for `FUEL_BAR_SETTLE_MS`.
+ */
+const settledTier = async (
+  game: Pick<Game, "readSlots">,
+  to: number,
+  clicks: number
+): Promise<number | null> => {
+  let read = await game.readSlots(FUEL_BAR_REQUEST);
+  // One wait a Tier the label may still move through, and one to settle.
+  for (let waits = 0; waits <= clicks; waits++) {
+    const shown = tierOf(read.slots[0]);
+    if (shown === to || read.timedOut) {
+      return shown;
+    }
+    read = await game.readSlots({
+      ...FUEL_BAR_REQUEST,
+      until: {
+        previous: read.slots,
+        watch: [0],
+        timeoutMs: FUEL_BAR_SETTLE_MS,
+      },
+    });
+  }
+  return tierOf(read.slots[0]);
 };

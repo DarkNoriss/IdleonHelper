@@ -47,6 +47,7 @@ import {
   boardLook,
   firesLook,
   fuelBarLook,
+  fuelBarWaitLook,
   gloveLook,
   lvConfirmLook,
   lvLook,
@@ -2344,8 +2345,11 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
             // From the bar's 3: 3 -> 4 -> 1.
             input: clickTimes(COOK_TIER_SUSHI, 2),
           },
-          // One click landed: the bar shows 4; one more from there.
-          { looks: [fuelBarLook(4)], input: clickTimes(COOK_TIER_SUSHI, 1) },
+          // One click landed: the bar shows 4 and stays there; one more from there.
+          {
+            looks: [fuelBarLook(4), fuelBarWaitLook(4, 4)],
+            input: clickTimes(COOK_TIER_SUSHI, 1),
+          },
           { looks: [fuelBarLook(1)], input: click(COOK_BUTTON) },
           { looks: [cookLook(b0, 3, b1)], input: click(COOK_BUTTON) },
           { looks: [cookLook(b1, 4, b2), gloveLook("off")] },
@@ -2377,6 +2381,60 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     expect(msgs).toContain(
       "sushi-auto: the fuel bar reached Tier 1 in 2 + 1 clicks: a click was lost and the read Tier set it right"
     );
+    expect(msgs).toContain(
+      "sushi-auto: cook — 2 Cooks of Tier 1, read: r0c3 T1, r0c4 T1"
+    );
+    expect(memory.cookTier).toEqual({ tier: 1, at: NOW });
+  });
+
+  // #244 pass 5: 34 clicks from Tier 1 toward 35; the read right after showed
+  // Tier 32 while the game still worked through the clicks, so 3 more clicks
+  // went out and the bar wrapped to Tier 1.
+  test("a read that trails the clicks still landing is waited out, and no click is made up while the label still moves", async () => {
+    const b0 = ["4 4 4 . . ."];
+    const b1 = ["4 4 4 1 . ."];
+    const b2 = ["4 4 4 1 1 ."];
+    const memory = createAutoMemory();
+    const { replay, lines } = await run(
+      recording(
+        [
+          {
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(3),
+              firesLook(),
+            ],
+            // From the bar's 3: 3 -> 4 -> 1.
+            input: clickTimes(COOK_TIER_SUSHI, 2),
+          },
+          // The first read trails: 4, then the label moves on to 1.
+          {
+            looks: [fuelBarLook(4), fuelBarWaitLook(4, 1)],
+            input: click(COOK_BUTTON),
+          },
+          { looks: [cookLook(b0, 3, b1)], input: click(COOK_BUTTON) },
+          { looks: [cookLook(b1, 4, b2), gloveLook("off")] },
+        ],
+        [
+          saveRead(
+            dir,
+            playing({ rows: b0, fuel: 25, cookTier: 4, upgrades: WIND })
+          ),
+        ]
+      ),
+      { ...noShop, limitGameWindow: true },
+      undefined,
+      memory
+    );
+
+    expect(replay.input).toEqual([
+      clickTimes(COOK_TIER_SUSHI, 2),
+      click(COOK_BUTTON),
+      click(COOK_BUTTON),
+    ]);
+    const msgs = lines.map((l) => l.msg);
+    expect(msgs.filter((m) => m.includes("a click was lost"))).toEqual([]);
     expect(msgs).toContain(
       "sushi-auto: cook — 2 Cooks of Tier 1, read: r0c3 T1, r0c4 T1"
     );
