@@ -540,6 +540,72 @@ describe("park", () => {
     });
   });
 
+  test("the daily gift banner under the Fires: columns 4 and 5 are not clicked, one warn line (#244 live pass 2)", async () => {
+    const clicked = [0, 1, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
+    const { replay, lines, result } = await run(
+      "park",
+      withSave(
+        [
+          {
+            looks: [...readyLooks(), boardLook(hot), firesLook([], true)],
+            input: fireClick(0),
+          },
+          ...clicked.slice(1).map((column, i) => ({
+            looks: [fireColumnLook(clicked[i]!, 0)],
+            input: fireClick(column),
+          })),
+          { looks: [fireColumnLook(14, 0)] },
+        ],
+        save(4)
+      )
+    );
+    await result.catch(() => undefined);
+
+    expect(
+      replay.input.flatMap((i) => (i.op === "click" ? [i.point] : []))
+    ).toEqual(clicked.map(firePointOf));
+    expect(lines).toContainEqual({
+      level: "warn",
+      msg: "sushi-park: Fires under columns 4, 5 left as they are — the daily gift banner's CLAIM button covers them: a click there opens the gift panel; claim the gift to free them",
+    });
+  });
+
+  test("a Fire click that shows no Fire: no more Fire clicks, and with the station gone the park stops before any drag (#244 live pass 2)", async () => {
+    const { replay, lines, result } = await run(
+      "park",
+      withSave(
+        [
+          {
+            looks: [...readyLooks(), boardLook(hot), firesLook()],
+            input: fireClick(0),
+          },
+          { looks: [fireColumnLook(0, 0)], input: fireClick(1) },
+          // A panel opened over the station: no flame, no tab.
+          {
+            looks: [
+              ...Array.from({ length: FIRE_SETTLE_READS }, () =>
+                fireColumnLook(1, -1)
+              ),
+              stationLook("closed"),
+            ],
+          },
+        ],
+        save(4)
+      )
+    );
+    await result.catch(() => undefined);
+
+    expect(replay.input).toEqual([fireClick(0), fireClick(1)]);
+    expect(lines).toContainEqual({
+      level: "warn",
+      msg: "sushi-park: Fire under column 2 showed no Fire after a click, expected orange — something covers the station: no more Fire clicks",
+    });
+    expect(lines).toContainEqual({
+      level: "error",
+      msg: "sushi-park: stop — the station is not in view after a Fire click: a click opened something over it",
+    });
+  });
+
   test("a flame that changes a few reads after its click is read again until it shows, no warn (#244: the game draws it 150-250 ms late)", async () => {
     const { replay, lines, result } = await run(
       "park",
