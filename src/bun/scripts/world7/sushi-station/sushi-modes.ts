@@ -204,8 +204,8 @@ const describeDiff = (diff: readonly BoardDifference[]): string =>
     )
     .join(" ")} (read/predicted)`;
 
-/** Merge mode's objective: as many Merges as the plan can make; Wind lifts count for nothing. */
-type Outcome =
+/** What carrying a plan out came to: every step as predicted, or the read that differs. */
+export type CarryOutcome =
   | {
       kind: "done";
       read: BoardRead;
@@ -373,7 +373,7 @@ export const carryOut = async (
    */
   onMerge: (at: number) => void,
   options: CarryOptions = {}
-): Promise<Outcome> => {
+): Promise<CarryOutcome> => {
   const points = slotPositions();
   const now = options.now ?? Date.now;
   const drags = options.drags ?? { lastAt: null };
@@ -540,6 +540,169 @@ export const carryOut = async (
     done.push(step);
   }
   return { kind: "done", read, merges, moves, done };
+};
+
+/** How an Arrangement's batched Swaps went (ADR 0021), for its log line. */
+export type SwapsCarried = {
+  /** Drags sent. */
+  readonly sent: number;
+  /** Reads the Merge guard took before a Swap. */
+  readonly guardReads: number;
+  /** From the first drag to the end of the read compared with the Prediction. */
+  readonly ms: number;
+};
+
+/**
+ * Carries an Arrangement's Swaps out with no read between them (ADR 0021):
+ * each drag goes as soon as the one before returns, the Slots it touched
+ * marked acted (the drop animation, #259). One read after the last is
+ * compared whole with the last Prediction, with settle reads while it
+ * differs and keeps changing.
+ *
+ * The Merge guard: for each Slot touched since the last read, every Tier it
+ * could hold whichever drags the game took (a Swap gives both its Slots the
+ * union). Before a Swap whose two Slots could hold the same Tier (a dropped
+ * Swap would make it a Merge and start a Wind chain), the Board is read
+ * first: a read that differs from the Prediction so far ends the batch,
+ * one that matches starts the sets again from it.
+ *
+ * Only Swaps: a Merge, a Move or a step with lifts throws.
+ */
+export const carrySwaps = async (
+  steps: readonly CarriedStep[],
+  start: BoardRead,
+  game: Game,
+  reader: BoardReader,
+  options: { readonly now?: () => number } = {}
+): Promise<CarryOutcome & { swaps: SwapsCarried }> => {
+  const bad = steps.find(
+    (s) => s.kind !== "swap" || (s.lifts?.length ?? 0) > 0
+  );
+  if (bad !== undefined) {
+    throw new Error(
+      `carrySwaps takes only Swaps: ${bad.kind} ${slotName(bad.from)} onto ${slotName(bad.to)}${(bad.lifts?.length ?? 0) > 0 ? " with lifts" : ""}`
+    );
+  }
+  const points = slotPositions();
+  const now = options.now ?? Date.now;
+  /** The last read and the Prediction it was compared with. */
+  let base = start;
+  /** Positions dragged since `base`, in the order first touched. */
+  let touched: number[] = [];
+  /** Tiers each touched Slot could hold; an untouched Slot holds what `base` shows. */
+  let could = new Map<number, Set<number>>();
+  const tiersAt = (at: number): Set<number> => {
+    const known = could.get(at);
+    if (known !== undefined) {
+      return known;
+    }
+    const s = sushiOf(base.board, at);
+    return new Set(typeof s === "number" ? [s] : []);
+  };
+  let sent = 0;
+  let guardReads = 0;
+  let firstAt: number | null = null;
+
+  /** The read after the drags since `base`, compared with `prediction`. */
+  const readAgainst = async (prediction: Board, step: CarriedStep) => {
+    let read = await reader.read({
+      until: {
+        previous: base.read,
+        watch: touched,
+        timeoutMs: verifyTimeoutOf(step),
+      },
+    });
+    let diff = boardDiff(read.board, prediction);
+    let settledOut = read.read.timedOut;
+    for (let settle = 0; diff.length > 0 && !settledOut; settle++) {
+      if (settle >= settleReadsOf(step)) {
+        break;
+      }
+      read = await reader.read({
+        until: {
+          previous: read.read,
+          watch: diff.map((d) => d.position),
+          timeoutMs: settleTimeoutOf(step),
+        },
+      });
+      settledOut = read.read.timedOut;
+      diff = boardDiff(read.board, prediction);
+    }
+    return { read, diff };
+  };
+
+  const ended = (
+    read: BoardRead,
+    diff: readonly BoardDifference[]
+  ): CarryOutcome & { swaps: SwapsCarried } => {
+    const swaps: SwapsCarried = {
+      sent,
+      guardReads,
+      ms: firstAt === null ? 0 : now() - firstAt,
+    };
+    const done = steps.slice(0, sent);
+    if (diff.length === 0) {
+      return { kind: "done", read, merges: 0, moves: sent, done, swaps };
+    }
+    const dropped = boardDiff(read.board, base.board).length === 0;
+    const what = `${plural(sent, "Swap")} of ${steps.length} sent with no read between them`;
+    return {
+      kind: "mismatch",
+      read,
+      merges: 0,
+      moves: sent,
+      done,
+      dropped,
+      swaps,
+      line: dropped
+        ? `re-plan — ${what}: nothing on the Board changed, the drags were not taken`
+        : `re-plan — ${what}: the read differs from the Prediction at ${describeDiff(diff)}`,
+    };
+  };
+
+  for (const [i, step] of steps.entries()) {
+    const couldMerge = (): boolean => {
+      const to = tiersAt(step.to);
+      return [...tiersAt(step.from)].some((t) => to.has(t));
+    };
+    if (couldMerge() && touched.length > 0) {
+      // A dropped Swap could make this one a Merge: read first.
+      guardReads++;
+      const { read, diff } = await readAgainst(
+        steps[i - 1]!.prediction,
+        steps[i - 1]!
+      );
+      if (diff.length > 0) {
+        return ended(read, diff);
+      }
+      base = read;
+      touched = [];
+      could = new Map();
+    }
+    if (couldMerge()) {
+      throw new Error(
+        `a Swap ${slotName(step.from)} onto ${slotName(step.to)} would Merge on the Board as read`
+      );
+    }
+    const union = new Set([...tiersAt(step.from), ...tiersAt(step.to)]);
+    firstAt ??= now();
+    await game.drag(points[step.from]!, points[step.to]!, SUSHI_DRAG_OPTIONS);
+    sent++;
+    reader.acted([step.from, step.to]);
+    could.set(step.from, union);
+    could.set(step.to, new Set(union));
+    for (const at of [step.from, step.to]) {
+      if (!touched.includes(at)) {
+        touched.push(at);
+      }
+    }
+  }
+  const last = steps.at(-1);
+  if (last === undefined) {
+    return ended(start, []);
+  }
+  const { read, diff } = await readAgainst(last.prediction, last);
+  return ended(read, diff);
 };
 
 /** Plate and Fire effects at their base, for a park with no Save. */
