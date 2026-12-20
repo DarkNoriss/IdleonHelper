@@ -17,6 +17,16 @@ describe("fuel clock (#257)", () => {
     expect(clock.at(0)).toBe(10);
   });
 
+  test("a look at the anchor's own time takes the generation from then (#293): a Board read in the same ms as a Cook's count still counts from its read", () => {
+    let gen = 3_600;
+    const clock = createFuelClock({ fuel: 10, at: 0 }, () => gen, 100);
+    clock.set(2, 4_000);
+    gen = 7_200;
+    expect(clock.at(4_000)).toBe(2);
+    // 7,200 an hour: 2 a second from 4 s on.
+    expect(clock.at(6_000)).toBe(6);
+  });
+
   test("set re-anchors: a Cook's cost taken at the click, then the generation from there", () => {
     const clock = createFuelClock({ fuel: 10, at: 0 }, () => 3_600, 100);
     clock.set(clock.at(4_000) - 12, 4_000);

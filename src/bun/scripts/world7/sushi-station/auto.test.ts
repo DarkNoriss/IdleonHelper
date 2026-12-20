@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseSushiStation } from "@/parsers/sushi-station";
 import { parseBoard } from "@/shared/sushi/board";
+import { fuelGen, stationModelFromSave } from "@/shared/sushi/optimizer";
 import { createUpgradeOverlay } from "@/shared/sushi/overlay";
 import { CHAIN_BASE_MS, LIFT_MS } from "@/shared/sushi/planner";
 import { comboMulti } from "@/shared/sushi/rules";
@@ -2366,7 +2367,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
   };
 
   /** The Recording of the #267 test: two Cooks fill the Board, then its Bursts. */
-  const twoCooks = () => {
+  const twoCooks = (fires?: readonly number[]) => {
     const b0 = ["8 6 6 . ."];
     const b1 = ["8 6 6 4 ."];
     const full = ["8 6 6 4 4"];
@@ -2377,7 +2378,12 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     return recording(
       [
         {
-          looks: [...readyLooks(), boardLook(b0), fuelBarLook(4), firesLook()],
+          looks: [
+            ...readyLooks(),
+            boardLook(b0),
+            fuelBarLook(4),
+            firesLook(fires),
+          ],
           input: click(COOK_BUTTON),
         },
         { looks: [cookLook(b0, 3, b1)], input: click(COOK_BUTTON) },
@@ -2404,6 +2410,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
             cookTier: 4,
             highestTierEver: 63,
             upgrades: FAST,
+            ...(fires === undefined ? {} : { fires }),
           })
         ),
       ]
@@ -2456,6 +2463,52 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     // it is about 7.
     expect(fuelOf4s).toBeGreaterThan(5);
     expect(fuelOf4s).toBeLessThan(10);
+  });
+
+  // #293: a Burst changes the Charcoal of the orange columns with each
+  // Merge. The clock took the generation of the Board at its last count, the
+  // full Board's, for the whole Burst. Live, the Merges lower the Charcoal,
+  // so the clock ran ahead of the game by about one Cook a Cycle.
+  test("the fuel clock follows the Board through a Burst (#293): each drag's time counts at the generation of the Board read before it", async () => {
+    const ORANGE = Array.from({ length: 15 }, (_, c) => (c === 3 ? 0 : 1));
+    const memory = createAutoMemory();
+    const token = createCancellationToken();
+    const replay = createReplayGame(twoCooks(ORANGE), { token });
+    let t = NOW;
+    await runAutoCycle({
+      game: {
+        ...replay.game,
+        drag: async (...args: Parameters<typeof replay.game.drag>) => {
+          t += 5_000;
+          return replay.game.drag(...args);
+        },
+      },
+      save: bindSave(replay.save, token),
+      token,
+      settings: barTier,
+      overlay: createUpgradeOverlay(),
+      memory,
+      log: () => {},
+      now: () => t,
+      wait: async (ms) => {
+        t += ms;
+      },
+    });
+    const model = stationModelFromSave(
+      parseSushiStation(replay.save.latest()!.save)!
+    );
+    const gen = (rows: string[]): number =>
+      fuelGen(model, { ...parseBoard(rows), fires: ORANGE });
+    // The drags Burst the full Board: 8 6 6 4 4, 8 6 6 5, 8 7 6, 8 6 7.
+    const perHour =
+      gen(["8 6 6 4 4"]) +
+      gen(["8 6 6 5 ."]) +
+      gen(["8 . 7 6 ."]) +
+      gen(["8 . 6 7 ."]);
+    // Column 3, the orange one, holds a 4, a 5, a 6 and a 7 in turn.
+    expect(gen(["8 . 6 7 ."])).toBeGreaterThan(gen(["8 6 6 4 4"]));
+    // Within the Fill hold's last wait, rounded up to the ms.
+    expect(memory.fuel!.fuel).toBeCloseTo((perHour * 5_000) / 3_600_000, 2);
   });
 
   test("a Cook with no sushi under the Fill hold's stay (#257): the fuel is counted from 0 at that Cook, the Fill hold waits a Cook's fuel and Cooks again", async () => {

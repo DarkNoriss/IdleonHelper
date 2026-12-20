@@ -430,6 +430,11 @@ export type BoardReaderOptions = {
    * go on with, or throws to end the Run. Without it the read is kept.
    */
   onTimedOut?: (wait: TimedOutWait) => Promise<SlotsRead>;
+  /**
+   * Hears each Board this reader reads, as it is read (#293): Auto's fuel
+   * clock takes the generation of the Board on screen from then on.
+   */
+  onBoard?: (board: Board) => void;
 };
 
 export type ReadBoardOptions = {
@@ -616,6 +621,7 @@ export const createBoardReader = (options: BoardReaderOptions) => {
     }
 
     latest = reading.board;
+    options.onBoard?.(latest);
     return { ...reading, read: result, ...(frame ? { frame } : {}) };
   };
 
@@ -663,6 +669,7 @@ export const createBoardReader = (options: BoardReaderOptions) => {
       });
       const save = withMoves(sushiSaveOf(options.save.latest()));
       latest = boardFromRead(result, save, (at) => lastAction.get(at)).board;
+      options.onBoard?.(latest);
       return { frame, board: latest };
     },
   };

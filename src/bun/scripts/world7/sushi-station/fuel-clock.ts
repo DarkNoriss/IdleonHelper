@@ -35,6 +35,9 @@ export const createFuelClock = (
   let anchor = { fuel: clamp(start.fuel, cap), at: start.at, gen: gen() };
   const at = (t: number): number => {
     if (t <= anchor.at) {
+      // No time to count, but the Board may have changed (#293): its
+      // generation counts from the anchor on.
+      anchor = { ...anchor, gen: gen() };
       return anchor.fuel;
     }
     const fuel = Math.min(

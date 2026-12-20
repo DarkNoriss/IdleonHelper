@@ -737,6 +737,8 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     }
 
     need(await turnTierVisionOn(run.game, log), "Tier Vision");
+    /** Set once the fuel clock runs: it hears every Board read (#293). */
+    let boardRead: ((board: Board) => void) | null = null;
     reader = createBoardReader({
       game: run.game,
       save: run.save,
@@ -744,6 +746,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       now,
       ...(run.frameDir === undefined ? {} : { frameDir: run.frameDir }),
       onTimedOut: (wait) => judgeTimedOutWait(run.save, wait),
+      onBoard: (board) => boardRead?.(board),
     });
     const theReader = reader;
     const read0 = await firstRead(run.game, theReader, log);
@@ -787,16 +790,25 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     const cookTier = picking ? pick.tier : onBar;
     // The fuel by the clock from here (#257): all the Cycle's time counts,
     // at the generation of the Board as read, with its Fires once laid.
+    // Every Board the reader reads is counted from its read on (#293): a
+    // Burst's Merges change the Charcoal with each drag, and the clock must
+    // not keep the full Board's generation through them.
     let firesNow: Board["fires"] | null = null;
+    let clockBoard: Board = read.board;
     const clock = createFuelClock(
       { fuel: fuelNow(save, memory, model, read.board, now()), at: now() },
       () =>
         fuelGen(
           model,
-          firesNow === null ? read.board : { ...read.board, fires: firesNow }
+          firesNow === null ? clockBoard : { ...clockBoard, fires: firesNow }
         ),
       model.fuelCap
     );
+    boardRead = (board) => {
+      // The time up to this read at the Board before it, then this Board's.
+      clockBoard = board;
+      clock.at(now());
+    };
     const fuelAt = (): number => clock.at(now());
 
     const plannedSteps = (
