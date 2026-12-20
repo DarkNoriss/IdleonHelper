@@ -46,8 +46,8 @@ export const fireRequest = (
 /**
  * The Fire type one flame pixel shows (OpenCV HSV, H 0-179), null when it is
  * too dark or grey to tell. Measured on the #208 and #209 Frames: green H 74,
- * blue H 99-106, pink H 169, orange H 14-21. Purple (Potassium) was never
- * seen; its band is a guess between blue and pink.
+ * blue H 99-106, pink H 169, orange H 14-21. Purple (Potassium) measured
+ * H 134 live (#244).
  */
 export const fireOfHsv = (hsv: Hsv): number | null => {
   if (hsv.s < 150 || hsv.v < 150) {
@@ -94,6 +94,16 @@ export const firesOf = (read: SlotsRead, columns: number): number[] =>
     return first[0];
   });
 
+/**
+ * Reads of a Fire after its click before the click counts as not shown, and
+ * the wait between them. Live (#244), the flame changes 150-250 ms after the
+ * click: one read at about 190 ms still saw the old Fire, so Auto stopped a
+ * pink-to-purple path at its first step and counted the fuel from the wrong
+ * Fires.
+ */
+export const FIRE_SETTLE_READS = 8;
+export const FIRE_POLL_MS = 100;
+
 /** The 15 Fires as the screen shows them; `-1` where no Fire is seen. */
 export const readFires = async (game: Game): Promise<number[]> =>
   firesOf(await game.readSlots(fireRequest()), COLUMNS);
@@ -128,7 +138,17 @@ export const setFires = async (
     while (seen[column] !== want) {
       const expected = nextFire(seen[column]!, owned);
       await game.click(firePoint(column), SUSHI_CLICK_OPTIONS);
-      const [shown] = firesOf(await game.readSlots(fireRequest([column])), 1);
+      const readColumn = async (): Promise<number> =>
+        firesOf(await game.readSlots(fireRequest([column])), 1)[0]!;
+      let shown = await readColumn();
+      for (
+        let reads = 1;
+        shown !== expected && reads < FIRE_SETTLE_READS;
+        reads++
+      ) {
+        await Bun.sleep(FIRE_POLL_MS);
+        shown = await readColumn();
+      }
       if (shown !== expected) {
         log(
           "warn",
