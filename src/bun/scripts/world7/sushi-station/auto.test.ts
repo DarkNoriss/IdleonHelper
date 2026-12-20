@@ -40,10 +40,9 @@ import { scrollPoint, upgradeButton } from "./shop";
 import {
   GAME_MENU,
   MAP_BUTTON,
-  PAPER_STACK,
+  STATION_LABEL,
   STEP_BACK_MS,
   STEP_OFF_MS,
-  STEP_ON_MS,
 } from "./station";
 import { settleTimeoutOf } from "./sushi-modes";
 import {
@@ -1149,7 +1148,7 @@ describe("the next-run time", () => {
           {
             looks: [
               stationLook("closed"),
-              { op: "look", target: PAPER_STACK, sightings: [] },
+              { op: "look", target: STATION_LABEL, sightings: [] },
               { op: "waitFor", target: MAP_BUTTON, sightings: [] },
             ],
             input: ESCAPE,
@@ -1157,12 +1156,12 @@ describe("the next-run time", () => {
           {
             looks: [
               { op: "look", target: GAME_MENU, sightings: [] },
-              { op: "look", target: PAPER_STACK, sightings: [] },
+              { op: "look", target: STATION_LABEL, sightings: [] },
             ],
             input: STEP_OFF,
           },
           {
-            looks: [{ op: "waitFor", target: PAPER_STACK, sightings: [] }],
+            looks: [{ op: "waitFor", target: STATION_LABEL, sightings: [] }],
             input: {
               op: "key",
               key: 0x27,
@@ -1170,22 +1169,18 @@ describe("the next-run time", () => {
             },
           },
           {
-            looks: [{ op: "waitFor", target: PAPER_STACK, sightings: [] }],
-            input: { op: "key", key: 0x27, options: { holdTime: STEP_ON_MS } },
-          },
-          {
-            looks: [{ op: "waitFor", target: PAPER_STACK, sightings: [] }],
+            looks: [{ op: "waitFor", target: STATION_LABEL, sightings: [] }],
             input: {
               op: "key",
               key: 0x25,
-              options: { holdTime: STEP_BACK_MS },
+              options: { holdTime: STEP_OFF_MS },
             },
           },
           {
             looks: [
               { op: "look", target: GAME_MENU, sightings: [] },
               stationLook("closed"),
-              { op: "look", target: PAPER_STACK, sightings: [] },
+              { op: "look", target: STATION_LABEL, sightings: [] },
               { op: "waitFor", target: MAP_BUTTON, sightings: [] },
             ],
             input: ESCAPE,
@@ -1194,7 +1189,7 @@ describe("the next-run time", () => {
             looks: [
               { op: "look", target: GAME_MENU, sightings: [] },
               stationLook("closed"),
-              { op: "look", target: PAPER_STACK, sightings: [] },
+              { op: "look", target: STATION_LABEL, sightings: [] },
               { op: "waitFor", target: MAP_BUTTON, sightings: [] },
             ],
             input: ESCAPE,
@@ -1210,8 +1205,7 @@ describe("the next-run time", () => {
       ESCAPE,
       STEP_OFF,
       { op: "key", key: 0x27, options: { holdTime: STEP_BACK_MS } },
-      { op: "key", key: 0x27, options: { holdTime: STEP_ON_MS } },
-      { op: "key", key: 0x25, options: { holdTime: STEP_BACK_MS } },
+      { op: "key", key: 0x25, options: { holdTime: STEP_OFF_MS } },
       ESCAPE,
       ESCAPE,
     ]);
