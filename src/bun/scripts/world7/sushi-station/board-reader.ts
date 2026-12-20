@@ -440,6 +440,8 @@ export const createBoardReader = (options: BoardReaderOptions) => {
   let frames = 0;
   /** Frames kept by `keepFrame` this Run. */
   let kept = 0;
+  /** The Board of the latest read this Run (#277). */
+  let latest: Board | null = null;
   /** Plates of Slot moves the screen confirmed (-1 locked), until a Save shows them. */
   const plates = new Map<number, { plate: number; at: number }>();
 
@@ -597,6 +599,7 @@ export const createBoardReader = (options: BoardReaderOptions) => {
       }
     }
 
+    latest = reading.board;
     return { ...reading, read: result, ...(frame ? { frame } : {}) };
   };
 
@@ -620,6 +623,8 @@ export const createBoardReader = (options: BoardReaderOptions) => {
         plates.set(position, { plate, at });
       }
     },
+    /** The Board the latest read this Run found, null before the first (#277). */
+    lastBoard: (): Board | null => latest,
     /** Every Unreadable Slot this Run met, for its summary. */
     unreadableSlots: (): UnreadableEntry[] => [...summary.values()],
     /**
@@ -641,10 +646,8 @@ export const createBoardReader = (options: BoardReaderOptions) => {
         saveFrameTo: frame,
       });
       const save = withMoves(sushiSaveOf(options.save.latest()));
-      return {
-        frame,
-        board: boardFromRead(result, save, (at) => lastAction.get(at)).board,
-      };
+      latest = boardFromRead(result, save, (at) => lastAction.get(at)).board;
+      return { frame, board: latest };
     },
   };
 };

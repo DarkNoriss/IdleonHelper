@@ -1,7 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import { parseSushiStation } from "@/parsers/sushi-station";
-import { SUSHI_UPGRADE, upgradeQTY } from "@/parsers/sushi-station-formulas";
+import {
+  computeUniqueSushi,
+  SUSHI_UPGRADE,
+  upgradeQTY,
+} from "@/parsers/sushi-station-formulas";
 import sampleSave from "../../../docs/game-data/sample-save.json";
+import { boardFromSave, parseBoard, stationWithBoard } from "./board";
 import { COOK_RATE_BUDGET } from "./optimizer";
 import { comboMulti } from "./rules";
 import { upgradeTerms } from "./upgrade-terms";
@@ -349,5 +354,76 @@ describe("Potassium Firelighter on its own gain (ADR 0022)", () => {
 
   it("is not a Must-have", () => {
     expect(MUST_HAVE_IDS).not.toContain(SUSHI_UPGRADE.potassiumFirelighter);
+  });
+});
+
+describe("the read Board over a trailing Save (#277)", () => {
+  /** The Sample Save with its Board's Tiers (0-based, -1 none) and Fires replaced. */
+  const withBoard = (tiers: Record<number, number>, fires?: number[]) => {
+    const station = parseSushiStation(sampleSave)!;
+    const raw = structuredClone(station.rawSushiData) as number[][];
+    raw[0] = raw[0]!.map((t, i) => (i in tiers ? tiers[i]! : t));
+    if (fires !== undefined) {
+      raw[3] = fires;
+    }
+    return { ...station, rawSushiData: raw };
+  };
+
+  it("a Save whose Board trails the screen: the bucks per hour are the read Board's, not the Save's (pass 6: 3.2e34/h shown, 1.42e35/hr in the game)", () => {
+    const save = withBoard({ 0: -1, 1: -1, 2: -1 });
+    // The screen after a Burst the Save has not caught up with: Slots 0-2
+    // hold Tier 60, 57 and 60, and every Fire is Charcoal (0).
+    const screen = withBoard({ 0: 59, 1: 56, 2: 59 }, Array(15).fill(0));
+    const read = boardFromSave({
+      tiers: screen.rawSushiData[0] as number[],
+      plates: screen.rawSushiData[1] as number[],
+      fires: screen.rawSushiData[3] as number[],
+    });
+    const levels = save.upgradeLevels;
+    const fromScreen = shopMetrics(screen).bucksPerHour(levels);
+    expect(fromScreen).not.toBeCloseTo(
+      shopMetrics(save).bucksPerHour(levels),
+      0
+    );
+    expect(
+      shopMetrics(stationWithBoard(save, read)).bucksPerHour(levels)
+    ).toBeCloseTo(fromScreen, 6);
+  });
+
+  it("an Unreadable Slot keeps the Save's Tier, and one the Save has empty earns nothing", () => {
+    const save = withBoard({ 1: -1 });
+    const read = parseBoard(
+      ["? ? 60h"],
+      (save.rawSushiData[3] as number[]).slice()
+    );
+    const levels = save.upgradeLevels;
+    // Slot 0 keeps the Save's Tier 60, Slot 1 (empty in the Save) nothing,
+    // Slot 2 is read; positions past them are locked on this screen.
+    const expected = withBoard(
+      Object.fromEntries(
+        Array.from({ length: 120 }, (_, i) => [i, i === 0 || i === 2 ? 59 : -1])
+      )
+    );
+    const raw = expected.rawSushiData as number[][];
+    raw[1] = raw[1]!.map((_, i) => (i === 2 ? 1 : i < 2 ? 0 : -1));
+    expect(
+      shopMetrics(stationWithBoard(save, read)).bucksPerHour(levels)
+    ).toBeCloseTo(shopMetrics(expected).bucksPerHour(levels), 6);
+  });
+
+  it("a Tier on the read Board past the Save's unique sushi counts as made: 60 unique in the Save, a Tier 62 on screen makes 62", () => {
+    const save = withBoard({});
+    expect(computeUniqueSushi(save.rawSushiData)).toBe(60);
+    const read = boardFromSave({
+      tiers: (save.rawSushiData[0] as number[]).map((t, i) =>
+        i === 0 ? 61 : t
+      ),
+      plates: save.rawSushiData[1] as number[],
+      fires: save.rawSushiData[3] as number[],
+    });
+    const laid = stationWithBoard(save, read);
+    expect(computeUniqueSushi(laid.rawSushiData)).toBe(62);
+    // The Save itself is not changed.
+    expect(computeUniqueSushi(save.rawSushiData)).toBe(60);
   });
 });
