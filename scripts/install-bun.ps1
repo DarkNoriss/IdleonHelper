@@ -1,14 +1,14 @@
-# Installs the Bun canary pinned in package.json ("packageManager": "bun@<version>").
+# Installs the Bun pinned in package.json ("packageManager": "bun@<version>").
 #
 # Usage: powershell -ExecutionPolicy Bypass -File .\scripts\install-bun.ps1 [-InstallDir <dir>]
 #
-# Canary builds can only be pinned through npm's immutable daily versions, so this
+# npm versions are immutable, so this installs exactly the pinned build: it
 # downloads the @oven/bun-windows-x64 tarball at that version, checks its sha512
 # against the registry's integrity value and extracts bun.exe into a folder of its
 # own (not ~\.bun\bin, which Bun's install.ps1 overwrites). It needs no Node or Bun.
 
 param(
-    [string]$InstallDir = (Join-Path $env:LOCALAPPDATA "bun-canary")
+    [string]$InstallDir = (Join-Path $env:LOCALAPPDATA "bun-pinned")
 )
 
 $ErrorActionPreference = "Stop"

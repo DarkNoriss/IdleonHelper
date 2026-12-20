@@ -44,5 +44,5 @@
     "vite": "^8.4.4",
     "zustand": "^5.1.0"
   },
-  "packageManager": "bun@1.4.5-canary.20261216.1"
+  "packageManager": "bun@1.5.0"
 }

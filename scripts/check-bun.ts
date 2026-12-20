@@ -2,7 +2,7 @@
 //
 // Usage: bun scripts/check-bun.ts   (runs first in `bun run typecheck`)
 //
-// Fails unless the running Bun is the canary pinned in package.json's
+// Fails unless the running Bun is the Bun pinned in package.json's
 // "packageManager". Nothing in Bun enforces that field, so this check is the
 // only enforcement. Moving the pin means editing "packageManager" and
 // PINNED_REVISION together, then rerunning scripts/install-bun.ps1.
@@ -11,7 +11,7 @@ import pkg from "../package.json" with { type: "json" };
 
 // Bun.revision of the npm build named in packageManager (the binary reports
 // its own build commit, not the npm package's gitHead).
-const PINNED_REVISION = "20acd7811e188bf5ce7e920410a5e76b9d298722";
+const PINNED_REVISION = "9749a871ac9f4fec0bc51eea60116890314e5e37";
 
 if (Bun.revision !== PINNED_REVISION) {
   console.error(
