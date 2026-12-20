@@ -26,6 +26,7 @@ import type {
   SushiUpgradeBuy,
 } from "@/types/scripts";
 import type { SushiStationData } from "@/types/sushi-station";
+import { LiveCyclePanel } from "./live-cycle-panel";
 import { Panel } from "./panel";
 import { receivedAtOf } from "./received-at";
 import {
@@ -353,60 +354,64 @@ export const Advisor = ({
         </div>
       </div>
 
-      <Panel
-        aside={
-          plan === null
-            ? planning
-              ? "planning…"
-              : "no plan"
-            : planning
-              ? `replanning for the Save, ${age}…`
-              : `as of the Save, ${age}`
-        }
-        title="what Auto would do next"
-      >
-        {plan === null && (
-          <div className="px-3 py-2 font-mono text-[11px] text-text-dim">
-            {planning
-              ? "planning Auto's next steps…"
-              : "could not plan Auto's next steps: see the logs page"}
-          </div>
-        )}
-        <ol className="flex flex-col">
-          {(plan?.steps ?? []).map((step, i) => (
-            <li
-              className={cn(
-                "flex gap-3 border-b border-border-soft px-3 py-2 font-mono last:border-b-0",
-                step.youDoThis && "opacity-45"
-              )}
-              data-you-do-this={step.youDoThis}
-              key={step.kind}
-            >
-              <span className="w-4 text-[12px] text-text-muted">{i + 1}</span>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-start gap-2 text-[12px] text-foreground">
-                  <span>
-                    {step.decision}
-                    {step.youDoThis && (
-                      <span className="ml-2 text-[9.5px] text-text-muted">
-                        (off in settings: you do this)
-                      </span>
-                    )}
-                  </span>
-                  <span className="ml-auto flex shrink-0 gap-1">
-                    {step.sources.map((s) => (
-                      <SourceChip age={age} key={s} source={s} />
-                    ))}
-                  </span>
+      {session?.live?.liveCycle != null ? (
+        <LiveCyclePanel live={session.live.liveCycle} now={session.now} />
+      ) : (
+        <Panel
+          aside={
+            plan === null
+              ? planning
+                ? "planning…"
+                : "no plan"
+              : planning
+                ? `replanning for the Save, ${age}…`
+                : `as of the Save, ${age}`
+          }
+          title="what Auto would do next"
+        >
+          {plan === null && (
+            <div className="px-3 py-2 font-mono text-[11px] text-text-dim">
+              {planning
+                ? "planning Auto's next steps…"
+                : "could not plan Auto's next steps: see the logs page"}
+            </div>
+          )}
+          <ol className="flex flex-col">
+            {(plan?.steps ?? []).map((step, i) => (
+              <li
+                className={cn(
+                  "flex gap-3 border-b border-border-soft px-3 py-2 font-mono last:border-b-0",
+                  step.youDoThis && "opacity-45"
+                )}
+                data-you-do-this={step.youDoThis}
+                key={step.kind}
+              >
+                <span className="w-4 text-[12px] text-text-muted">{i + 1}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start gap-2 text-[12px] text-foreground">
+                    <span>
+                      {step.decision}
+                      {step.youDoThis && (
+                        <span className="ml-2 text-[9.5px] text-text-muted">
+                          (off in settings: you do this)
+                        </span>
+                      )}
+                    </span>
+                    <span className="ml-auto flex shrink-0 gap-1">
+                      {step.sources.map((s) => (
+                        <SourceChip age={age} key={s} source={s} />
+                      ))}
+                    </span>
+                  </div>
+                  <div className="text-[10.5px] leading-[1.5] break-words text-text-dim">
+                    because {step.reason}
+                  </div>
                 </div>
-                <div className="text-[10.5px] leading-[1.5] break-words text-text-dim">
-                  because {step.reason}
-                </div>
-              </div>
-            </li>
-          ))}
-        </ol>
-      </Panel>
+              </li>
+            ))}
+          </ol>
+        </Panel>
+      )}
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <SettingsPanel onSettings={onSettings} settings={settings} />

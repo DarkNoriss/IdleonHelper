@@ -124,6 +124,7 @@ import {
 import { cookTierClicks, readFuelBar, setFuelBar } from "./fuel-bar";
 import { createFuelClock } from "./fuel-clock";
 import { knowledgeAfterPark } from "./knowledge-tab";
+import { createLiveTracker, type LiveSink } from "./live-cycle";
 import { inPlacePlanning, type SushiPlanning } from "./planning-thread";
 import {
   type ShakerRun,
@@ -236,6 +237,8 @@ export type AutoRun = {
    * 0014): the Run's planning worker; defaults to the thread.
    */
   planning?: SushiPlanning;
+  /** Where the Live Cycle goes (#278); absent, nothing is published. */
+  live?: LiveSink;
 };
 
 export type { CycleResult, CycleSummary };
@@ -417,7 +420,15 @@ const shakerRun = (
 export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
   const now = run.now ?? Date.now;
   const start = now();
-  const log: ModeLog = (level, msg) => run.log(level, `sushi-auto: ${msg}`);
+  // The Live Cycle (#278): what Auto already decides and logs, published.
+  const live = createLiveTracker({
+    ...(run.live === undefined ? {} : { sink: run.live }),
+    now,
+  });
+  const log: ModeLog = (level, msg) => {
+    run.log(level, `sushi-auto: ${msg}`);
+    live.say(level, msg);
+  };
   const memory = run.memory ?? autoMemory;
   const frozen = run.frozen ?? frozenState;
   const overlay = run.overlay ?? upgradeOverlay;
@@ -494,6 +505,10 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
   /** The Fires Auto read or set in its Slot layout, null before it ran. */
   let firesOnScreen: readonly number[] | null = null;
   let levels: readonly number[] = [];
+  /** The steps `finish()` planned: the Live Cycle's next Cycle (#278). */
+  let endSteps: readonly NextStep[] | null = null;
+  /** The running Burst's Merges, not yet in `merges`: the Live Cycle's count. */
+  let burstMerges = 0;
   /** Set when the Cycle ends on Frozen Frames: its exit cleanups send no input. */
   let endedFrozen = false;
   const onExit: OnExit = (cleanup) =>
@@ -580,6 +595,12 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       nextCycleAt,
       nextCycleWhy,
     };
+    // Before the summary line: a failed Cycle's now line stays its error.
+    live.end(result === "done" || result === "refused" ? "between" : result, {
+      steps: endSteps,
+      nextCycleAt,
+      why: nextCycleWhy,
+    });
     const unreadable = summary.unreadable.length > 0;
     log(
       result === "failed"
@@ -652,6 +673,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       if (!buying) {
         return;
       }
+      live.enter("buy");
       const result = await shopVisit({
         game: run.game,
         token: run.token,
@@ -690,6 +712,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         ...(board === null ? {} : { board }),
         ...(fuel === undefined ? {} : { fuel }),
       });
+      endSteps = steps.steps;
       const sleep = steps.steps.find((s) => s.kind === "sleep")!;
       log("info", stepLine(sleep));
       return summarize(
@@ -726,6 +749,11 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     const read0 = await firstRead(run.game, theReader, log);
     need(read0 !== null, "Tier Vision");
     let read: BoardRead = read0!;
+    live.counters(() => ({
+      cooks,
+      merges: merges + burstMerges,
+      board: read.board,
+    }));
 
     if (!shopped) {
       await shop();
@@ -783,6 +811,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         cycles,
       })
     ).steps;
+    live.planned(plannedSteps);
     const say = (
       kind: NextStep["kind"],
       level: "info" | "warn" = "info"
@@ -794,6 +823,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     };
 
     // Slot layout and Fires (#218, ADR 0010, 0013).
+    live.enter("slots", "fires");
     const laid = await parkLayout(
       run.game,
       theReader,
@@ -824,6 +854,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     slotMoves = { ...laid!.slotMoves };
     const onScreen = (board: Board): Board => ({ ...board, fires });
 
+    live.enter("cook-tier");
     if (cookTier !== onBar) {
       const clicks = cookTierClicks(onBar, cookTier, model.maxCookTier);
       const step = plannedSteps.find((s) => s.kind === "cook-tier");
@@ -942,6 +973,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
      */
     const cookRound = async (stay = false): Promise<number> => {
       const made: string[] = [];
+      live.enter("cook");
       /** The wait is logged once a round, not once a Cook (#257). */
       let told = false;
       while (!stopCooking) {
@@ -964,7 +996,9 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
             );
             told = true;
           }
+          live.fuelAt(now() + ms);
           await wait(ms);
+          live.fuelAt(null);
         }
         const before = read;
         const clickAt = now();
@@ -1001,6 +1035,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         missed = false;
         clock.set(fuelAtClick - cost, clickAt);
         cooks++;
+        live.update();
         if (typeof sushi === "number") {
           create([cookCreation(at, sushi)]);
         }
@@ -1104,6 +1139,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
      */
     const burstRound = async (forRecord = false): Promise<number> => {
       let made = 0;
+      live.enter("burst");
       let lastMergeAt: number | null = null;
       let combo = 0;
       const endCombo = () => {
@@ -1189,6 +1225,8 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           { now, drags, onChain: noteChain }
         );
         made += outcome.merges;
+        burstMerges = made;
+        live.update();
         for (const [i, s] of outcome.done.entries()) {
           if (outcome.kind === "mismatch" && i === outcome.done.length - 1) {
             // The step whose read differs from its Prediction: only what the
@@ -1210,6 +1248,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       }
       endCombo();
       merges += made;
+      burstMerges = 0;
       return made;
     };
 
@@ -1237,6 +1276,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       if (shakers === null || shakersStopped) {
         return;
       }
+      live.enter("shakers");
       const base = shakers();
       const done = await useShakersAfterBursts({
         ...base,
@@ -1272,6 +1312,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
      */
     const arrange = async (forRecord: boolean): Promise<void> => {
       run.token.throwIfCancelled();
+      live.enter("burst");
       const board = onScreen(read.board);
       const pick = await planning.answer(
         {
@@ -1345,6 +1386,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       const made: string[] = [];
       /** Drags sent: the Merges the read shows took, and those it does not. */
       let tried = 0;
+      live.enter("consolidation");
       for (;;) {
         run.token.throwIfCancelled();
         checkPlans();
@@ -1386,6 +1428,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           made.push(`${slotName(s.from)} T${tier - 1} onto ${slotName(s.to)}`);
         }
         merges += outcome.merges;
+        live.update();
         carried(outcome);
       }
       const limitAfter = tierLimit(contextOf(read.board));
@@ -1505,6 +1548,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     await useShakers({ salt: !saltTried, pepper: true });
 
     // Park (ADR 0010).
+    live.enter("park");
     for (;;) {
       run.token.throwIfCancelled();
       checkPlans();
@@ -1530,6 +1574,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     }
     // Saffron (#242) on the parked Board.
     if (shakers !== null && !shakersStopped) {
+      live.enter("saffron");
       const base = shakers();
       const saffron = await useSaffronAfterPark(base);
       // Shake N' Bake's fuel stops at the cap (the rest is Overtuned, #244
@@ -1551,6 +1596,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     if (!fromMemory) {
       memory.knowledge = null;
     }
+    live.enter("knowledge");
     const knowledgeTab = await knowledgeAfterPark({
       game: run.game,
       token: run.token,
@@ -1601,6 +1647,11 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     return await finish(end, fuel);
   } catch (error) {
     if (isCancellation(error)) {
+      live.end("stopped", {
+        steps: null,
+        nextCycleAt: null,
+        why: "Auto was stopped",
+      });
       throw error;
     }
     if (error instanceof FrozenFrames) {

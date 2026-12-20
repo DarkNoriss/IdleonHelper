@@ -18,6 +18,7 @@ const NO_SUMMARIES: readonly CycleSummary[] = [];
 
 export const useAutoSessions = (): AutoSessionView => {
   const queue = useMainState("queue");
+  const liveCycle = useMainState("sushiAuto");
   const liveItem =
     queue?.queue.find(
       (i) => i.scriptId === SUSHI_SCRIPT_ID && isMode("auto")(i.args)
@@ -80,6 +81,9 @@ export const useAutoSessions = (): AutoSessionView => {
             id: liveItem.itemId,
             running: liveItem.status === "running",
             summaries: read[liveItem.itemId] ?? NO_SUMMARIES,
+            // Only this session's: a Live Cycle of an older item never shows.
+            liveCycle:
+              liveCycle?.sessionId === liveItem.itemId ? liveCycle : null,
           },
     now,
     onSelect: setPicked,

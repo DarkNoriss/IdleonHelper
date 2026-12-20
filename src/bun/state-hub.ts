@@ -43,6 +43,7 @@ const state: AppState = {
     armed: false,
   },
   scriptConfigs: {},
+  sushiAuto: null,
 };
 
 export function setState<K extends keyof AppState>(
