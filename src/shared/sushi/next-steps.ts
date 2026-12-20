@@ -23,6 +23,7 @@ import {
 } from "@/parsers/sushi-station-formulas";
 import type { SushiSettings } from "@/types/scripts";
 import type { SushiStationData } from "@/types/sushi-station";
+import { arrangementText, pickArrangement } from "./arrange";
 import {
   type Board,
   boardFromSave,
@@ -188,6 +189,14 @@ const numbers = (value: readonly unknown[] | undefined): number[] =>
 
 const docOf = (station: SushiStationData): SushiDoc =>
   (Array.isArray(station.rawSushiData) ? station.rawSushiData : []) as SushiDoc;
+
+/**
+ * The budget of the Advisor's Arrangement pick (#272): narrower than the
+ * one Auto picks with (`HOLD_BUDGET`), so the next steps stay quick. The
+ * Cooks' Tiers are read, never predicted, so Auto picks again on the full
+ * Board as read; the Advisor's pick is a preview.
+ */
+export const ADVISOR_ARRANGE_BUDGET: Budget = { depth: 8, width: 2 };
 
 /** The Board as the Save holds it (`Sushi[0]`, `[1]`, `[3]`). */
 export const saveBoard = (station: SushiStationData): Board => {
@@ -740,17 +749,20 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   /** The Board fills this Cycle, so the held Burst plays on it. */
   const heldBurst = holding && holdCooks === empty;
   const burstSteps: NextStep[] = [];
-  /** The Priority's plan on a Board. */
-  const priorityPlan = (board: Board) => {
+  /** The Priority's objective on a Board. */
+  const priorityObjective = (board: Board) => {
     const pph = progressPerHour(model, board, cookTier);
-    const objective = objectiveFor(priority, { board, model, cookTier, fuel }, [
+    return objectiveFor(priority, { board, model, cookTier, fuel }, [
       knowledgeTerm(knowledgeRate.knowledge, pph),
       ...(context.comboMeterOwned ? [comboRecordTerm(record, pph)] : []),
     ]);
+  };
+  /** The Priority's plan on a Board. */
+  const priorityPlan = (board: Board) => {
     const result = plan(
       board,
       context,
-      objective,
+      priorityObjective(board),
       input.budget ?? DEFAULT_BUDGET
     );
     const planned = result.kind === "plan" ? result.steps : [];
@@ -802,14 +814,24 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
       sources: ["board read"],
     });
   } else if (hold !== null && heldBurst) {
-    // Fill hold (ADR 0015): the Bursts play on the Board cooked full.
-    const full = priorityPlan(cookedFull(before, cookTier));
+    // Fill hold (ADR 0015): the Bursts play on the Board cooked full, Swapped
+    // first into the Arrangement whose Burst forecasts best (#272, ADR 0018).
+    const arrangement = pickArrangement(
+      cookedFull(before, cookTier),
+      context,
+      priorityObjective,
+      ADVISOR_ARRANGE_BUDGET
+    );
+    const full = priorityPlan(
+      arrangement.picked.steps.at(-1)?.prediction ??
+        cookedFull(before, cookTier)
+    );
     merges = full.merges;
     after = full.after;
     burstSteps.push({
       kind: "burst",
       decision: `Burst on the full Board: ${plural(merges, "Merge")}${full.moves > 0 ? ` and ${plural(full.moves, "Move/Swap")}` : ""}`,
-      reason: `Fill hold — ${hold.reason}; ${plural(empty, "Cook")} fill the Board, then ${PRIORITY_TEXT[priority]}${full.gained === null ? "; no Merge gains Progress or frees a Slot" : `: ${full.gained}`}`,
+      reason: `Fill hold — ${hold.reason}; ${plural(empty, "Cook")} fill the Board, then ${PRIORITY_TEXT[priority]}${full.gained === null ? "; no Merge gains Progress or frees a Slot" : `: ${full.gained}`}; arranged first — ${arrangementText(arrangement, context.comboMeterOwned)}`,
       youDoThis: false,
       sources: ["board read"],
     });
