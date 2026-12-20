@@ -940,8 +940,23 @@ export const fireRule = (
     const want = inGreen.has(column) ? FIRE.barium : other;
     return model.firesOwned.includes(want) ? want : f;
   });
-  return { fires: purpleFires(board, model, fires, inGreen), green };
+  const purpleNow = board.fires.flatMap((f, column) =>
+    f === FIRE.potassium && !inGreen.has(column) ? [column] : []
+  );
+  return {
+    fires: purpleFires(board, model, fires, inGreen, purpleNow),
+    green,
+  };
 };
+
+/**
+ * How much more than its Sparks a purple Fire's column must earn back before
+ * the Fire rule takes the purple away (#244 live pass 9): decided from
+ * scratch each Cycle, a column near the line flipped between orange and
+ * purple every Cycle, each flip up to 4 clicks. A purple Fire stays until
+ * the Fire it would get back clearly adds more.
+ */
+export const PURPLE_KEEP_MARGIN = 0.25;
 
 /** What a Board's Fires earn at a Fire effect base, for the purple step. */
 type FireEarnings = {
@@ -1002,13 +1017,16 @@ const withFire = (
  * horizon (each a Spark a second) are worth more than that column's Fire
  * adds now: Sparks raise every Fire's effect for good, the log makes each
  * purple Fire worth less than the one before. A pink column is weighed only
- * with `model.knowledgeRate`; a green column never goes purple.
+ * with `model.knowledgeRate`; a green column never goes purple. The
+ * columns in `purpleNow` (purple on screen) start purple and go back only
+ * past `PURPLE_KEEP_MARGIN`.
  */
 const purpleFires = (
   board: Board,
   model: StationModel,
   fires: readonly number[],
-  inGreen: ReadonlySet<number>
+  inGreen: ReadonlySet<number>,
+  purpleNow: readonly number[] = []
 ): readonly number[] => {
   if (!model.firesOwned.includes(FIRE.potassium)) {
     return fires;
@@ -1017,16 +1035,51 @@ const purpleFires = (
   const step = sparksOverHorizon();
   const baseAt = (k: number): number =>
     fireEffectBaseAtSparks(model.fireEffectBase, sparks, sparks + k * step);
-  let open = fires.flatMap((fire, column) =>
+  const canGoPurple = (fire: number, column: number): boolean =>
     fire !== FIRE.none &&
     fire !== FIRE.potassium &&
     !inGreen.has(column) &&
-    (fire !== FIRE.lithium || model.knowledgeRate !== undefined)
-      ? [column]
-      : []
+    (fire !== FIRE.lithium || model.knowledgeRate !== undefined);
+  // The purple Fires on screen stay purple to start with (hysteresis).
+  let kept = purpleNow.filter((column) =>
+    canGoPurple(fires[column] ?? FIRE.none, column)
   );
-  let out = [...fires];
-  let k = fires.filter((f) => f === FIRE.potassium).length;
+  let out = fires.map((f, column) =>
+    kept.includes(column) ? FIRE.potassium : f
+  );
+  let k = out.filter((f) => f === FIRE.potassium).length;
+  // A kept purple goes back, the one whose Fire adds most first, only when
+  // that Fire clearly adds more than the purple's Sparks are worth.
+  while (kept.length > 0) {
+    const now = fireEarnings(board, model, out, model.fireEffectBase);
+    const [dearest] = kept
+      .map((column) => {
+        const back = withFire(out, column, fires[column]!);
+        return {
+          column,
+          back,
+          adds: earningsGain(
+            fireEarnings(board, model, back, model.fireEffectBase),
+            now
+          ),
+        };
+      })
+      .sort((a, b) => b.adds - a.adds || a.column - b.column);
+    const { column, back, adds } = dearest!;
+    const sparksWorth = earningsGain(
+      fireEarnings(board, model, out, baseAt(k)),
+      fireEarnings(board, model, out, baseAt(k - 1))
+    );
+    if (!(adds > sparksWorth * (1 + PURPLE_KEEP_MARGIN))) {
+      break;
+    }
+    out = back;
+    k--;
+    kept = kept.filter((c) => c !== column);
+  }
+  let open = out.flatMap((fire, column) =>
+    canGoPurple(fire, column) ? [column] : []
+  );
   // Each round re-ranks on the Fires so far: once a column is purple, its
   // sushi park in the columns left, so what their Fires add changes.
   while (open.length > 0) {

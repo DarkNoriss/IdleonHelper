@@ -63,7 +63,7 @@ const rowsOf = (board: Board, columns: number): string[] =>
   formatBoard(board).map((row) => row.split(" ").slice(0, columns).join(" "));
 
 const fires = (spec: string): number[] =>
-  spec.split("").map((c) => ({ g: 1, o: 0, b: 2, p: 3, "-": -1 })[c]!);
+  spec.split("").map((c) => ({ g: 1, o: 0, b: 2, p: 3, k: 4, "-": -1 })[c]!);
 
 describe("cookTierOnBar", () => {
   it("is Sushi[4][4] + 1: live (#244) the Save held 13, the fuel bar showed 14 at a cost of 25,646 and a Cook made a Tier 14", () => {
@@ -450,6 +450,37 @@ describe("fireRule", () => {
       expect(purples(fireRule(board, potassium, slots).fires)).toEqual([
         1, 2, 3,
       ]);
+    });
+
+    describe("a purple Fire on screen stays until its Fire clearly adds more (#244)", () => {
+      // One Charcoal column beside the green one: Tier 4 there adds less
+      // than a purple Fire's Sparks, Tier 5 a little more, Tier 7 clearly
+      // more. purple: the column as it shows; "k" is purple in `fires`.
+      const column = (tier: number, fire: "o" | "k") =>
+        fireRule(
+          parseBoard([`40h ${tier}`, "40h ."], fires(`g${fire}-------------`)),
+          potassium,
+          fuel
+        ).fires[1];
+
+      it("from scratch the line falls between Tier 4 and Tier 5", () => {
+        expect(column(4, "o")).toBe(FIRE.potassium);
+        expect(column(5, "o")).toBe(FIRE.charcoal);
+      });
+
+      it("keeps the purple near the line, so the column does not flip back each Cycle", () => {
+        expect(column(5, "k")).toBe(FIRE.potassium);
+        expect(column(6, "k")).toBe(FIRE.potassium);
+      });
+
+      it("takes it away once the Charcoal clearly adds more", () => {
+        expect(column(7, "k")).toBe(FIRE.charcoal);
+      });
+
+      it("never keeps it on a green column", () => {
+        const wide = parseBoard(["40h 40h 40h 40h"], fires("gggk-----------"));
+        expect(purples(fireRule(wide, potassium, slots).fires)).toEqual([]);
+      });
     });
 
     it("weighs a pink column by the Knowledge rate, and leaves it pink without one", () => {
