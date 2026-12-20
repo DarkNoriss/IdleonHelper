@@ -24,10 +24,12 @@ describe("fuel clock (#257)", () => {
     expect(clock.at(6_000)).toBe(4);
   });
 
-  test("set above the cap stops at the cap", () => {
+  test("set stays between 0 and the cap", () => {
     const clock = createFuelClock({ fuel: 0, at: 0 }, () => 3_600, 100);
     clock.set(250, 0);
     expect(clock.at(0)).toBe(100);
+    clock.set(-0.5, 0);
+    expect(clock.at(0)).toBe(0);
   });
 
   test("the wait for an amount: 0 when it is there, the rest at the generation, never for more than the cap or with no generation", () => {
@@ -41,11 +43,14 @@ describe("fuel clock (#257)", () => {
     expect(still.msUntil(13, 0)).toBe(Infinity);
   });
 
-  test("the generation is asked at each read, over the whole time since the anchor", () => {
+  test("a new generation (the Board's Charcoal changed) counts from the look that sees it, not back over the time before", () => {
     let gen = 3_600;
     const clock = createFuelClock({ fuel: 0, at: 0 }, () => gen, 100);
     expect(clock.at(1_000)).toBe(1);
     gen = 7_200;
-    expect(clock.at(1_000)).toBe(2);
+    // The second before this look was at the old generation.
+    expect(clock.at(2_000)).toBe(2);
+    expect(clock.at(3_000)).toBe(4);
+    expect(clock.msUntil(10, 3_000)).toBe(3_000);
   });
 });

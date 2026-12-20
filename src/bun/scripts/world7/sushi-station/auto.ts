@@ -793,8 +793,9 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     read = laid!.read;
     const fires = laid!.fires;
     // The generation from here is the laid Fires': the fuel so far at the old.
-    clock.set(fuelAt(), now());
+    const fuelLaid = fuelAt();
     firesNow = fires;
+    clock.set(fuelLaid, now());
     fireChanges = fires.flatMap((to, column) => {
       const from = laid!.firesBefore[column];
       return from === undefined || from === to ? [] : [{ column, from, to }];
@@ -908,6 +909,8 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     });
 
     let stopCooking = false;
+    /** The last Cook showed no sushi (#257): a second in a row stops the Cooks. */
+    let missed = false;
     const wait = run.wait ?? ((ms: number) => delay(ms, run.token));
     /**
      * Cooks into the empty Slots while the fuel lasts, each read. `stay`
@@ -920,8 +923,6 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       const made: string[] = [];
       /** The wait is logged once a round, not once a Cook (#257). */
       let told = false;
-      /** The last Cook showed no sushi. */
-      let missed = false;
       while (!stopCooking) {
         run.token.throwIfCancelled();
         const at = firstEmpty(read.board);
@@ -931,7 +932,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         const ms = clock.msUntil(cost, now());
         if (ms > 0) {
           // Never stay for a Cook the fuel cap cannot hold: the fuel stops at
-          // the cap, so it would never come.
+          // the cap, so it would never come (the clock's wait is Infinity).
           if (!stay || !(ms <= NEXT_CYCLE_MIN_MINUTES * 60_000)) {
             break;
           }
@@ -946,7 +947,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         }
         const before = read;
         const clickAt = now();
-        const counted = clock.at(clickAt);
+        const fuelAtClick = clock.at(clickAt);
         await run.game.click(COOK_BUTTON, SUSHI_CLICK_OPTIONS);
         theReader.acted([at]);
         read = await theReader.read({
@@ -967,7 +968,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           const again = stay && !missed;
           log(
             "warn",
-            `cook — the Cook at ${slotName(at)} showed no sushi in ${COOK_WAIT_MS} ms: fuel below cost on screen, though the Save and generation counted ${amount(counted)} for a cost of ${amount(cost)}; ${again ? "the fuel is counted from 0 at this Cook and the Fill hold waits for a Cook's fuel" : "no more Cooks this Cycle"}`
+            `cook — the Cook at ${slotName(at)} showed no sushi in ${COOK_WAIT_MS} ms: fuel below cost on screen, though the Save and generation counted ${amount(fuelAtClick)} for a cost of ${amount(cost)}; ${again ? "the fuel is counted from 0 at this Cook and the Fill hold waits for a Cook's fuel" : "no more Cooks this Cycle"}`
           );
           if (!again) {
             stopCooking = true;
@@ -977,7 +978,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           continue;
         }
         missed = false;
-        clock.set(counted - cost, clickAt);
+        clock.set(fuelAtClick - cost, clickAt);
         cooks++;
         if (typeof sushi === "number") {
           create([cookCreation(at, sushi)]);
@@ -1228,7 +1229,9 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         },
       });
       read = done.read;
-      clock.set(done.fuel, now());
+      // The Shakers' fuel on top of the clock's: `done.fuel` is the fuel
+      // they were given plus theirs, and time went by since.
+      clock.set(fuelAt() + done.fuel - base.inputs.fuel.fuel, now());
       shakersStopped = done.stopped;
       for (const kind of done.used) {
         useShaker(kind);
@@ -1466,9 +1469,11 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     }
     // Saffron (#242) on the parked Board.
     if (shakers !== null && !shakersStopped) {
-      const saffron = await useSaffronAfterPark(shakers());
-      // Shake N' Bake's fuel stops at the cap (the rest is Overtuned, #244 live).
-      clock.set(saffron.fuel, now());
+      const base = shakers();
+      const saffron = await useSaffronAfterPark(base);
+      // Shake N' Bake's fuel stops at the cap (the rest is Overtuned, #244
+      // live), on top of the clock's as for the other Shakers.
+      clock.set(fuelAt() + saffron.fuel - base.inputs.fuel.fuel, now());
       if (saffron.used) {
         useShaker("saffron");
         gained += saffronBucks(

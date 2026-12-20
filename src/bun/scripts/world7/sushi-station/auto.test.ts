@@ -2060,73 +2060,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
   const FAST = { ...WIND, 11: 2 };
 
   test("no Cook rate budget (#267): the fuel for the next Cook comes inside the 1-minute floor, so the Cycle stays in the station, waits for it on the Run's cancel and Cooks the Board full, then Bursts", async () => {
-    const b0 = ["8 6 6 . ."];
-    const b1 = ["8 6 6 4 ."];
-    const full = ["8 6 6 4 4"];
-    const b2 = ["8 6 6 5 ."];
-    const b3 = ["8 . 7 6 ."];
-    const b4 = ["8 . 6 7 ."];
-    const parked = ["8 7 6 . ."];
-    const waits: number[] = [];
-    // The wait moves the clock the fuel is counted by (#257).
-    let t = NOW;
-    const { replay, lines, cycle } = await run(
-      recording(
-        [
-          {
-            looks: [
-              ...readyLooks(),
-              boardLook(b0),
-              fuelBarLook(4),
-              firesLook(),
-            ],
-            input: click(COOK_BUTTON),
-          },
-          { looks: [cookLook(b0, 3, b1)], input: click(COOK_BUTTON) },
-          { looks: [cookLook(b1, 4, full)], input: drag(4, 3) },
-          {
-            looks: [verifyLook(full, [4, 3], VERIFY, b2)],
-            input: drag(1, 2),
-          },
-          {
-            looks: [
-              verifyLook(
-                b2,
-                [1, 2, 3, 4],
-                VERIFY + CHAIN_BASE_MS + LIFT_MS,
-                b3
-              ),
-            ],
-            input: drag(3, 2),
-          },
-          { looks: [verifyLook(b3, [3, 2], VERIFY, b4)], input: drag(3, 1) },
-          { looks: [verifyLook(b4, [3, 1], VERIFY, parked), gloveLook("off")] },
-        ],
-        [
-          saveRead(
-            dir,
-            playing({
-              rows: b0,
-              fuel: 60,
-              cookTier: 4,
-              highestTierEver: 63,
-              upgrades: FAST,
-            })
-          ),
-        ]
-      ),
-      barTier,
-      undefined,
-      createAutoMemory(),
-      undefined,
-      {
-        now: () => t,
-        wait: async (ms) => {
-          waits.push(ms);
-          t += ms;
-        },
-      }
-    );
+    const { replay, lines, cycle, waits, end: t } = await timed(twoCooks(), 0);
 
     expect(replay.input).toEqual([
       click(COOK_BUTTON),
@@ -2151,8 +2085,8 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     );
     expect(cycle.summary).toMatchObject({ cooks: 2, merges: 2, windLifts: 1 });
     // The next Cycle comes with the next Cook's fuel: no 1-minute floor.
-    expect(cycle.nextRunAt).toBeGreaterThan(t);
-    expect(cycle.nextRunAt).toBeLessThan(t + 1 * MIN);
+    expect(cycle.nextRunAt).toBeGreaterThan(t());
+    expect(cycle.nextRunAt).toBeLessThan(t() + 1 * MIN);
     expect(cycle.summary.nextCycleWhy).toMatch(
       /^fuel for the next Cook of Tier 4 in \d+ s$/
     );
