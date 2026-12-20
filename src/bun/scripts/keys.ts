@@ -7,6 +7,7 @@ export const Key = {
   SPACE: 0x20,
   TAB: 0x09,
   LEFT: 0x25,
+  RIGHT: 0x27,
 } as const;
 
 export type KeyName = keyof typeof Key;

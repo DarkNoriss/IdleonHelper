@@ -20,7 +20,9 @@ import {
   PAPER_STACK,
   STATION_OPTION,
   STATION_TABS,
+  STEP_BACK_MS,
   STEP_OFF_MS,
+  STEP_ON_MS,
   TELEPORT_BUTTON,
   WORLD_7_TAB,
 } from "./station";
@@ -1051,6 +1053,21 @@ const STEP_OFF: RecordedInput = {
   key: 0x25,
   options: { holdTime: STEP_OFF_MS },
 };
+const STEP_BACK: RecordedInput = {
+  op: "key",
+  key: 0x27,
+  options: { holdTime: STEP_BACK_MS },
+};
+const STEP_ON: RecordedInput = {
+  op: "key",
+  key: 0x27,
+  options: { holdTime: STEP_ON_MS },
+};
+const WALK_HOME: RecordedInput = {
+  op: "key",
+  key: 0x25,
+  options: { holdTime: STEP_BACK_MS },
+};
 const click = (
   point: { x: number; y: number },
   options?: { times: number }
@@ -1062,6 +1079,11 @@ describe("opening the station", () => {
   const OPTION = { x: 455, y: 90 };
   const MENU_BUTTON = { x: 887, y: 327 };
   const noMenu = { op: "look" as const, target: GAME_MENU, sightings: [] };
+  const stackGone = {
+    op: "waitFor" as const,
+    target: PAPER_STACK,
+    sightings: [],
+  };
   const opened = [
     {
       op: "waitFor" as const,
@@ -1233,6 +1255,98 @@ describe("opening the station", () => {
     ]);
   });
 
+  // #294: with the character left of the stack, hiding its left edge, the
+  // step left pans the stack off screen to the right; a step right, past
+  // where it stood, brings it back.
+  test("left of the paper stack: the step left loses it, a step right finds it", async () => {
+    const noStack = { op: "look" as const, target: PAPER_STACK, sightings: [] };
+    const { replay, lines, result } = await run(
+      "merge",
+      withSave(
+        [
+          { looks: [stationLook("closed"), noStack], input: ESCAPE },
+          { looks: [noMenu, noStack], input: STEP_OFF },
+          { looks: [stackGone], input: STEP_BACK },
+          {
+            looks: [
+              { op: "waitFor", target: PAPER_STACK, sightings: seen(STACK) },
+            ],
+            input: click(STACK),
+          },
+          {
+            looks: [
+              {
+                op: "waitFor",
+                target: STATION_OPTION,
+                sightings: seen(OPTION),
+              },
+            ],
+            input: click(OPTION),
+          },
+          { looks: opened },
+        ],
+        { rows: b0, highestTierEver: 4 }
+      )
+    );
+    await result;
+
+    expect(replay.input).toEqual([
+      ESCAPE,
+      STEP_OFF,
+      STEP_BACK,
+      click(STACK),
+      click(OPTION),
+    ]);
+    expect(lines.map((l) => l.msg).slice(0, 3)).toEqual([
+      "sushi-merge: step left — the paper stack is not in view; the character may stand in front of it",
+      "sushi-merge: step right — the step left did not show the paper stack; the character may stand left of it",
+      "sushi-merge: station opened — attempt 1",
+    ]);
+  });
+
+  test("right of where it stood, a second step right finds the paper stack", async () => {
+    const noStack = { op: "look" as const, target: PAPER_STACK, sightings: [] };
+    const { replay, result } = await run(
+      "merge",
+      withSave(
+        [
+          { looks: [stationLook("closed"), noStack], input: ESCAPE },
+          { looks: [noMenu, noStack], input: STEP_OFF },
+          { looks: [stackGone], input: STEP_BACK },
+          { looks: [stackGone], input: STEP_ON },
+          {
+            looks: [
+              { op: "waitFor", target: PAPER_STACK, sightings: seen(STACK) },
+            ],
+            input: click(STACK),
+          },
+          {
+            looks: [
+              {
+                op: "waitFor",
+                target: STATION_OPTION,
+                sightings: seen(OPTION),
+              },
+            ],
+            input: click(OPTION),
+          },
+          { looks: opened },
+        ],
+        { rows: b0, highestTierEver: 4 }
+      )
+    );
+    await result;
+
+    expect(replay.input).toEqual([
+      ESCAPE,
+      STEP_OFF,
+      STEP_BACK,
+      STEP_ON,
+      click(STACK),
+      click(OPTION),
+    ]);
+  });
+
   test("elsewhere: Escape and a step left, then MAP, WORLD 7 and TELEPORT before the paper stack", async () => {
     const MAP = { x: 778, y: 540 };
     const noStack = { op: "look" as const, target: PAPER_STACK, sightings: [] };
@@ -1242,9 +1356,11 @@ describe("opening the station", () => {
         [
           { looks: [stationLook("closed"), noStack], input: ESCAPE },
           { looks: [noMenu, noStack], input: STEP_OFF },
+          { looks: [stackGone], input: STEP_BACK },
+          { looks: [stackGone], input: STEP_ON },
+          { looks: [stackGone], input: WALK_HOME },
           {
             looks: [
-              { op: "waitFor", target: PAPER_STACK, sightings: [] },
               { op: "waitFor", target: MAP_BUTTON, sightings: seen(MAP) },
             ],
             input: click(MAP),
@@ -1277,6 +1393,9 @@ describe("opening the station", () => {
     expect(replay.input).toEqual([
       ESCAPE,
       STEP_OFF,
+      STEP_BACK,
+      STEP_ON,
+      WALK_HOME,
       click(MAP),
       click(WORLD_7_TAB, { times: 2 }),
       click(TELEPORT_BUTTON),
@@ -1291,18 +1410,16 @@ describe("opening the station", () => {
       { op: "look" as const, target: PAPER_STACK, sightings: [] },
       { op: "waitFor" as const, target: MAP_BUTTON, sightings: [] },
     ];
-    const stackGone = {
-      op: "waitFor" as const,
-      target: PAPER_STACK,
-      sightings: [],
-    };
     const { replay, lines, result } = await run(
       "merge",
       withSave(
         [
           { looks: none, input: ESCAPE },
           { looks: [noMenu, none[1]!], input: STEP_OFF },
-          { looks: [stackGone, ...none], input: ESCAPE },
+          { looks: [stackGone], input: STEP_BACK },
+          { looks: [stackGone], input: STEP_ON },
+          { looks: [stackGone], input: WALK_HOME },
+          { looks: none, input: ESCAPE },
           { looks: [noMenu, ...none], input: ESCAPE },
           { looks: [noMenu, ...none] },
         ],
@@ -1311,10 +1428,22 @@ describe("opening the station", () => {
     );
     await result;
 
-    expect(replay.input).toEqual([ESCAPE, STEP_OFF, ESCAPE, ESCAPE]);
+    // The walk happens once, on attempt 1, and ends where it began (#294).
+    expect(replay.input).toEqual([
+      ESCAPE,
+      STEP_OFF,
+      STEP_BACK,
+      STEP_ON,
+      WALK_HOME,
+      ESCAPE,
+      ESCAPE,
+    ]);
     expect(
       lines.filter(
-        (l) => !l.msg.includes("teleport") && !l.msg.includes("step left")
+        (l) =>
+          !l.msg.includes("teleport") &&
+          !l.msg.includes("step ") &&
+          !l.msg.includes("walk back")
       )
     ).toEqual([
       {

@@ -36,7 +36,14 @@ import {
 import { createSushiPlanning, type SushiPlanning } from "./planning-thread";
 import { SALT_SETTLE_MS, SALT_WAIT_MS, SHAKER_BUTTON } from "./shakers";
 import { scrollPoint, upgradeButton } from "./shop";
-import { GAME_MENU, MAP_BUTTON, PAPER_STACK, STEP_OFF_MS } from "./station";
+import {
+  GAME_MENU,
+  MAP_BUTTON,
+  PAPER_STACK,
+  STEP_BACK_MS,
+  STEP_OFF_MS,
+  STEP_ON_MS,
+} from "./station";
 import { settleTimeoutOf } from "./sushi-modes";
 import {
   SUSHI_CLICK_OPTIONS,
@@ -1154,8 +1161,27 @@ describe("the next-run time", () => {
             input: STEP_OFF,
           },
           {
+            looks: [{ op: "waitFor", target: PAPER_STACK, sightings: [] }],
+            input: {
+              op: "key",
+              key: 0x27,
+              options: { holdTime: STEP_BACK_MS },
+            },
+          },
+          {
+            looks: [{ op: "waitFor", target: PAPER_STACK, sightings: [] }],
+            input: { op: "key", key: 0x27, options: { holdTime: STEP_ON_MS } },
+          },
+          {
+            looks: [{ op: "waitFor", target: PAPER_STACK, sightings: [] }],
+            input: {
+              op: "key",
+              key: 0x25,
+              options: { holdTime: STEP_BACK_MS },
+            },
+          },
+          {
             looks: [
-              { op: "waitFor", target: PAPER_STACK, sightings: [] },
               { op: "look", target: GAME_MENU, sightings: [] },
               stationLook("closed"),
               { op: "look", target: PAPER_STACK, sightings: [] },
@@ -1179,7 +1205,15 @@ describe("the next-run time", () => {
       noShop
     );
 
-    expect(replay.input).toEqual([ESCAPE, STEP_OFF, ESCAPE, ESCAPE]);
+    expect(replay.input).toEqual([
+      ESCAPE,
+      STEP_OFF,
+      { op: "key", key: 0x27, options: { holdTime: STEP_BACK_MS } },
+      { op: "key", key: 0x27, options: { holdTime: STEP_ON_MS } },
+      { op: "key", key: 0x25, options: { holdTime: STEP_BACK_MS } },
+      ESCAPE,
+      ESCAPE,
+    ]);
     expect(cycle.nextRunAt).toBe(NOW + 5 * MIN);
     expect(cycle.summary.result).toBe("failed");
     expect(lines.at(-1)).toEqual({

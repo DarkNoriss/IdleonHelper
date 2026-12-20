@@ -152,6 +152,41 @@ export const OPEN_ATTEMPTS = 3;
 export const STEP_OFF_MS = 700;
 /** How long the look after the step waits for the stack: the camera pans after the walk. */
 export const STEP_OFF_WAIT_MS = 2000;
+/**
+ * The step right after a step left that did not show the stack (#294): back
+ * past where the character stood. Left of the stack, the step left panned it
+ * off screen to the right; this one brings it back from that side.
+ */
+export const STEP_BACK_MS = 2 * STEP_OFF_MS;
+/** One more step right, when the first did not show the stack either. */
+export const STEP_ON_MS = STEP_OFF_MS;
+
+/**
+ * The walk that looks for the paper stack on either side (#294), from where
+ * the character stands: left, then right past the start, then right again.
+ * Each step ends with a look; when none shows it, `WALK_HOME` walks back to
+ * the start, so a failed open does not move the character and every retry,
+ * in this Cycle or a later one, walks the same bounded path.
+ */
+const STACK_WALK: readonly { key: number; holdTime: number; why: string }[] = [
+  {
+    key: Key.LEFT,
+    holdTime: STEP_OFF_MS,
+    why: "step left — the paper stack is not in view; the character may stand in front of it",
+  },
+  {
+    key: Key.RIGHT,
+    holdTime: STEP_BACK_MS,
+    why: "step right — the step left did not show the paper stack; the character may stand left of it",
+  },
+  {
+    key: Key.RIGHT,
+    holdTime: STEP_ON_MS,
+    why: "step right again — the paper stack is still not in view",
+  },
+];
+/** Left from the walk's end back to its start: -700 + 1400 + 700 ms right. */
+const WALK_HOME_MS = STEP_BACK_MS + STEP_ON_MS - STEP_OFF_MS;
 
 export type MoveMode = "on" | "off" | "absent";
 
@@ -247,14 +282,25 @@ export const openStation = async (
       stack = await game.look(PAPER_STACK);
     }
     // TELEPORT within the town does not move a character that hides the
-    // stack, so the first attempt walks it off first.
+    // stack, so the first attempt walks it off first, to either side (#294).
     if (stack.length === 0 && attempt === 1) {
-      log(
-        "info",
-        "step left — the paper stack is not in view; the character may stand in front of it"
-      );
-      await game.key(Key.LEFT, { holdTime: STEP_OFF_MS });
-      stack = await game.waitFor(PAPER_STACK, { timeoutMs: STEP_OFF_WAIT_MS });
+      for (const step of STACK_WALK) {
+        log("info", step.why);
+        await game.key(step.key, { holdTime: step.holdTime });
+        stack = await game.waitFor(PAPER_STACK, {
+          timeoutMs: STEP_OFF_WAIT_MS,
+        });
+        if (stack.length > 0) {
+          break;
+        }
+      }
+      if (stack.length === 0) {
+        log(
+          "info",
+          "walk back left — the paper stack was on neither side; the character goes back where it stood"
+        );
+        await game.key(Key.LEFT, { holdTime: WALK_HOME_MS });
+      }
     }
     if (stack.length === 0) {
       log(
