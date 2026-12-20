@@ -205,30 +205,49 @@ const amount = (n: number): string =>
 /**
  * The view of the shop list: which row is on top, read from the scrollbar
  * handle every time (#276: a remembered top row was wrong once, and a click
- * on row 41's UPGRADE bought row 1). True once `topRow` is on top; else the
- * row seen (null: no handle) after SCROLL_ATTEMPTS clicks.
+ * on row 41's UPGRADE bought row 1).
  */
-const createShopView = (game: Game, token: CancellationToken) => {
+const createShopView = (
+  game: Game,
+  token: CancellationToken,
+  log: StationLog
+) => {
   const seen = async (): Promise<number | null> => {
     const handle = (await game.look(SCROLL_HANDLE))[0];
     return handle === undefined ? null : topRowAtHandle(handle.point.y);
   };
   return {
-    scrollTo: async (topRow: number): Promise<true | number | null> => {
+    /**
+     * True once `topRow` is on top, after SCROLL_ATTEMPTS clicks at most;
+     * false (logged: the visit stops) when the list does not follow.
+     */
+    scrollTo: async (topRow: number): Promise<boolean> => {
       let top = await seen();
-      for (let i = 0; top !== topRow && i < SCROLL_ATTEMPTS; i++) {
+      let clicks = 0;
+      while (top !== topRow && clicks < SCROLL_ATTEMPTS) {
         await game.click(scrollPoint(topRow));
+        clicks++;
         await delay(SCROLL_SETTLE_MS, token);
         top = await seen();
       }
-      return top === topRow ? true : top;
+      const shown = top === null ? "no scrollbar handle" : `row ${top} on top`;
+      if (top !== topRow) {
+        log(
+          "error",
+          `stop shopping — the list shows ${shown} after ${clicks} clicks on the scrollbar for row ${topRow}; no UPGRADE is clicked on a list whose rows are not known`
+        );
+        return false;
+      }
+      if (clicks > 1) {
+        log(
+          "warn",
+          `row ${topRow} on top after ${clicks} clicks on the scrollbar — the list did not follow the first`
+        );
+      }
+      return true;
     },
   };
 };
-
-/** Why a visit stops when the list does not show `topRow` on top. */
-const lostView = (topRow: number, seen: number | null): string =>
-  `stop shopping — the list shows ${seen === null ? "no scrollbar handle" : `row ${seen} on top`} after ${SCROLL_ATTEMPTS} clicks on the scrollbar for row ${topRow}; no UPGRADE is clicked on a list whose rows are not known`;
 
 type ShopView = ReturnType<typeof createShopView>;
 
@@ -236,18 +255,17 @@ type ShopView = ReturnType<typeof createShopView>;
  * The first Research-locked row, from the banners: start where the Save's
  * Research says it is, scroll up while the top row shows one, jump to the
  * last page when none shows. Null when the search does not settle; `lost`
- * when the list would not show the row wanted.
+ * when the list would not show the row wanted (logged by the view).
  */
 const readFirstLocked = async (
   game: Game,
   view: ShopView,
   expected: number
-): Promise<number | null | { lost: string }> => {
+): Promise<number | null | "lost"> => {
   let topRow = topRowFor(Math.max(0, expected - 1));
   for (let i = 0; i < MAX_BANNER_SCROLLS; i++) {
-    const shown = await view.scrollTo(topRow);
-    if (shown !== true) {
-      return { lost: lostView(topRow, shown) };
+    if (!(await view.scrollTo(topRow))) {
+      return "lost";
     }
     const rows = bannerRows(await game.look(RESEARCH_BANNER));
     const first = rows[0];
@@ -324,7 +342,7 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
     log("error", "stop shopping — the UPGRADE tab did not open");
     return result();
   }
-  const view = createShopView(game, token);
+  const view = createShopView(game, token, log);
   const done = async (): Promise<ShopResult> => {
     if (!(await switchTab(game, "sushi"))) {
       log("error", "the SUSHI tab did not open after shopping");
@@ -338,8 +356,7 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
   const saveGate = researchGateFromSave(station);
   const saveFirstLocked = expectedFirstLocked(saveGate.level);
   const read = await readFirstLocked(game, view, saveFirstLocked);
-  if (read !== null && typeof read === "object") {
-    log("error", read.lost);
+  if (read === "lost") {
     return done();
   }
   // No banner anywhere opens only what the Save opens (#276): an absence is
@@ -392,9 +409,7 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
     b: { position: number; id: number; cost: number }
   ): Promise<"bought" | "refused" | "lost"> => {
     const top = topRowFor(b.position);
-    const shown = await view.scrollTo(top);
-    if (shown !== true) {
-      log("error", lostView(top, shown));
+    if (!(await view.scrollTo(top))) {
       return "lost";
     }
     const row = b.position - top;

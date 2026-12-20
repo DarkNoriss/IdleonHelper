@@ -314,6 +314,75 @@ describe("upgrade mode", () => {
     ]);
   });
 
+  test("a purchase whose row the list will not show: no click on UPGRADE, the visit stops", async () => {
+    const { replay, lines } = await run(
+      recording(
+        [
+          ...toShop(),
+          {
+            looks: [handleLook(17), bannerLook([1])],
+            input: { op: "click", point: scrollPoint(12) },
+          },
+          {
+            looks: [handleLook(null)],
+            input: { op: "click", point: scrollPoint(12) },
+          },
+          {
+            looks: [handleLook(null)],
+            input: { op: "click", point: scrollPoint(12) },
+          },
+          ...backToSushi([handleLook(null)]),
+        ],
+        [saveRead(dir, SAVE)]
+      ),
+      [COMBO_METER]
+    );
+
+    expect(clicks(replay)).toEqual([
+      UPGRADE_TAB_POINT,
+      scrollPoint(17),
+      scrollPoint(12),
+      scrollPoint(12),
+      scrollPoint(12),
+      SUSHI_TAB_POINT,
+    ]);
+    expect(lines.map((l) => [l.level, l.msg])).toContainEqual([
+      "error",
+      "sushi-upgrade: stop shopping — the list shows no scrollbar handle after 3 clicks on the scrollbar for row 12; no UPGRADE is clicked on a list whose rows are not known",
+    ]);
+  });
+
+  test("a scroll the list follows only on the second click is logged, and the purchase goes on", async () => {
+    const { replay, lines } = await run(
+      recording(
+        [
+          ...toShop(),
+          {
+            looks: [handleLook(17), bannerLook([1])],
+            input: { op: "click", point: scrollPoint(12) },
+          },
+          {
+            looks: [handleLook(17)],
+            input: { op: "click", point: scrollPoint(12) },
+          },
+          {
+            looks: [handleLook(12), lvLook(0, 11)],
+            input: { op: "click", point: upgradeButton(0) },
+          },
+          ...backToSushi([lvConfirmLook(0, 11, 12)]),
+        ],
+        [saveRead(dir, SAVE)]
+      ),
+      [COMBO_METER]
+    );
+
+    expect(clicks(replay)).toContainEqual(upgradeButton(0));
+    expect(lines.map((l) => [l.level, l.msg])).toContainEqual([
+      "warn",
+      "sushi-upgrade: row 12 on top after 2 clicks on the scrollbar — the list did not follow the first",
+    ]);
+  });
+
   test("the row on top is read from the handle before every click on UPGRADE, never remembered: a list that moved is scrolled back first", async () => {
     const SURCHARGE = { position: 11, id: idAt(11) };
     const { replay, lines } = await run(
