@@ -177,7 +177,7 @@ describe("the Shop a visit and Auto's pre-check build (#305)", () => {
     doubler: null,
     ...extra,
   });
-  const fresh = { firstLocked: 18, research: 40, at: 5_000 };
+  const fresh = { firstLocked: 18, saveResearch: 40, at: 5_000 };
 
   test("shopAt lays the overlay over the Save's levels, takes the spent bucks off and holds the gate given", () => {
     const run = shopRun(createReplayGame(recording([]), {}).game);
@@ -225,7 +225,7 @@ describe("the Shop a visit and Auto's pre-check build (#305)", () => {
     expect(
       shopSkip(run, { ...fresh, at: 5_000 - SHOP_GATE_REFRESH_MS })
     ).toBeNull();
-    expect(shopSkip(run, { ...fresh, research: 39 })).toBeNull();
+    expect(shopSkip(run, { ...fresh, saveResearch: 39 })).toBeNull();
     expect(
       shopSkip(shopRun(game, { station: { ...station, bucks: 1e9 } }), fresh)
     ).toBeNull();

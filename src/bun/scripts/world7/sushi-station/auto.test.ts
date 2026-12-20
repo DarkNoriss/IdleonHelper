@@ -490,7 +490,7 @@ describe("the shop visit skipped on the remembered Research gate (#305)", () => 
   ];
   const gate = (at: number, research = 40) => ({
     firstLocked: 18,
-    research,
+    saveResearch: research,
     at,
   });
   const opened = (input: readonly RecordedInput[]) =>

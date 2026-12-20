@@ -23,6 +23,7 @@ import {
   rowState,
   SHOP_ROWS,
   type Shop,
+  type ShopDecision,
   shopFromSave,
   type UpgradePick,
   type UpgradeTerm,
@@ -215,7 +216,7 @@ export const SHOP_GATE_REFRESH_MS = 60 * 60_000;
 export type RememberedGate = {
   readonly firstLocked: number;
   /** The Save's Research level (max over characters) at that visit. */
-  readonly research: number;
+  readonly saveResearch: number;
   readonly at: number;
 };
 
@@ -229,7 +230,7 @@ export const rememberGate = (
     ? null
     : {
         firstLocked: read.firstLocked,
-        research: researchGateFromSave(station).level,
+        saveResearch: researchGateFromSave(station).level,
         at,
       };
 
@@ -258,6 +259,18 @@ export const shopAt = (
   gate,
 });
 
+/** Auto's pick on `shop`, with the run's reserve and terms: the visit's and the pre-check's. */
+const autoDecision = (
+  run: Pick<ShopRun, "reserveHours" | "extraTerms">,
+  shop: Shop,
+  exclude: ReadonlySet<number> = new Set()
+): ShopDecision =>
+  decideUpgrade(shop, {
+    reserveHours: run.reserveHours,
+    exclude,
+    ...(run.extraTerms === undefined ? {} : { extraTerms: run.extraTerms }),
+  });
+
 /**
  * Before a visit (#305): the visit's own first decision, made on the gate the
  * last visit read, without opening the tab. The reason to skip the visit, or
@@ -274,17 +287,14 @@ export const shopSkip = (
   }
   const age = run.now() - gate.at;
   if (
-    researchGateFromSave(run.station).level > gate.research ||
+    researchGateFromSave(run.station).level > gate.saveResearch ||
     age >= SHOP_GATE_REFRESH_MS
   ) {
     return null;
   }
-  const d = decideUpgrade(
-    shopAt(run, researchGateFromBanner(gate.firstLocked)),
-    {
-      reserveHours: run.reserveHours,
-      ...(run.extraTerms === undefined ? {} : { extraTerms: run.extraTerms }),
-    }
+  const d = autoDecision(
+    run,
+    shopAt(run, researchGateFromBanner(gate.firstLocked))
   );
   return d.kind === "buy"
     ? null
@@ -576,11 +586,7 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
       }
       pick = skip;
     } else {
-      const d = decideUpgrade(shop, {
-        reserveHours: run.reserveHours,
-        exclude,
-        ...(run.extraTerms === undefined ? {} : { extraTerms: run.extraTerms }),
-      });
+      const d = autoDecision(run, shop, exclude);
       if (d.kind !== "buy") {
         log("info", `shop — ${d.reason}`);
         break;

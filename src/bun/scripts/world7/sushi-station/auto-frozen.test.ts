@@ -292,7 +292,7 @@ describe("the back-off after Frozen Frames", () => {
     memory.cookTier = { tier: 4, at: 4_000 };
     memory.fuel = { fuel: 30, at: 4_000 };
     // A gate Auto would skip the shop on (#305): the screen may have moved on.
-    memory.shopGate = { firstLocked: 18, research: 40, at: 4_000 };
+    memory.shopGate = { firstLocked: 18, saveResearch: 40, at: 4_000 };
 
     // Not frozen this time: the Cycle stops for want of a Save.
     const { lines } = await run(recording([{ looks: [] }]), frozen, memory);
