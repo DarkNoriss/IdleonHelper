@@ -82,7 +82,8 @@ export const useAutoSessions = (): AutoSessionView => {
             running: liveItem.status === "running",
             summaries: read[liveItem.itemId] ?? NO_SUMMARIES,
             // Only this session's: a Live Cycle of an older item never shows.
-            state: liveCycle?.sessionId === liveItem.itemId ? liveCycle : null,
+            liveCycle:
+              liveCycle?.sessionId === liveItem.itemId ? liveCycle : null,
           },
     now,
     onSelect: setPicked,

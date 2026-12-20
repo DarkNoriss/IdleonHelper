@@ -578,6 +578,12 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       nextCycleAt,
       nextCycleWhy,
     };
+    // Before the summary line: a failed Cycle's now line stays its error.
+    live.end(result === "done" || result === "refused" ? "between" : result, {
+      steps: endSteps,
+      nextCycleAt,
+      why: nextCycleWhy,
+    });
     const unreadable = summary.unreadable.length > 0;
     log(
       result === "failed"
@@ -587,11 +593,6 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           : "info",
       summaryLine(summary)
     );
-    live.end(result === "done" || result === "refused" ? "between" : result, {
-      steps: endSteps,
-      nextCycleAt,
-      why: nextCycleWhy,
-    });
     return { nextRunAt: nextCycleAt, summary };
   };
 

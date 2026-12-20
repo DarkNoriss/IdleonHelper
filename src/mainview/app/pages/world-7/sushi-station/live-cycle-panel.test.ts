@@ -81,7 +81,12 @@ const render = (state: LiveCycle | null, inQueue = true) => {
     selectedId: "s-1",
     summaries,
     live: inQueue
-      ? { id: "s-1", running: state?.phase === "running", summaries, state }
+      ? {
+          id: "s-1",
+          running: state?.phase === "running",
+          summaries,
+          liveCycle: state,
+        }
       : null,
     now: NOW,
     onSelect: () => {},
@@ -137,7 +142,7 @@ describe("the plan panel with Auto's Live Cycle", () => {
     );
     // The strip: the now step, the time in, the Slots and the fuel.
     expect(html).toContain('data-session-strip="hold"');
-    expect(page).toContain("Cycle 4 running");
+    expect(page).toContain("Cycle 4 Cook Tier 30 into 6 empty Slots");
     expect(page).toContain(
       "Cook Tier 30 into 6 empty Slots — 1 min 35 s in — Slots 58 of 61, next Cook's fuel in 25 s"
     );

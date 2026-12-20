@@ -83,7 +83,8 @@ export const livePanel = (live: LiveCycle, now: number): LivePanel => {
   }
   const at = live.steps.find((s) => s.state === "now");
   return {
-    title: "what Auto does next Cycle",
+    // These are the ended Cycle's own steps, not the next Cycle's.
+    title: `where Cycle ${live.cycle} ended`,
     chip: `screen, Cycle ${live.cycle} end`,
     steps: live.steps,
     empty:
@@ -113,7 +114,7 @@ export const liveStatus = (
   const waiting = live.counters.fuelAt !== null;
   return {
     tone: waiting ? "hold" : "info",
-    cycle: `Cycle ${live.cycle} running`,
+    cycle: `Cycle ${live.cycle}`,
     text: [
       `${step?.decision ?? "opening the station and reading the Board"} — ${elapsed(now - live.startedAt)} in`,
       ...(waiting ? [slotsText(live.counters, now).join(", ")] : []),

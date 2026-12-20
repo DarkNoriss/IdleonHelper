@@ -180,6 +180,48 @@ describe("the Live Cycle tracker", () => {
     });
   });
 
+  it("keeps a step Auto played before it planned as done", () => {
+    const time = fakeTime();
+    const { sent, sink } = recording();
+    const live = createLiveTracker({
+      sink,
+      now: time.now,
+      schedule: time.schedule,
+    });
+    live.enter("buy");
+    live.planned((["buy", "slots", "cook"] as const).map(step));
+    live.enter("slots");
+    live.flush();
+    expect(states(sent.at(-1)!)).toEqual({
+      buy: "done",
+      slots: "now",
+      cook: "next",
+    });
+  });
+
+  it("gives a failed Cycle its error line as the reason, and sends nothing after the end", () => {
+    const time = fakeTime();
+    const { sent, sink } = recording();
+    const live = createLiveTracker({
+      sink,
+      now: time.now,
+      schedule: time.schedule,
+    });
+    live.say("error", "stop — 30 plans and the Board is still not done");
+    live.end("failed", {
+      steps: null,
+      nextCycleAt: 9,
+      why: "tried again in 5 min",
+    });
+    const count = sent.length;
+    live.say("warn", "exit cleanup skipped");
+    time.advance(LIVE_SEND_MS * 2);
+    expect(sent).toHaveLength(count);
+    expect(sent.at(-1)!.end!.why).toBe(
+      "stop — 30 plans and the Board is still not done; tried again in 5 min"
+    );
+  });
+
   it("does nothing without a sink", () => {
     const live = createLiveTracker({});
     live.planned([step("cook")]);

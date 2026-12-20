@@ -81,6 +81,10 @@ export const createLiveTracker = (options: {
   let counts: LiveCounts = () => ({ cooks: 0, merges: 0, board: null });
   let fuelAt: number | null = null;
   let end: LiveCycle["end"] = null;
+  /** Steps entered before the plan existed. */
+  const early = new Set<NextStepKind>();
+  /** Auto's latest error line: a failed Cycle's reason. */
+  let problem: string | null = null;
 
   const state = (): LiveCycle => {
     const { cooks, merges, board } = counts();
@@ -116,7 +120,8 @@ export const createLiveTracker = (options: {
     sink.publish(state());
   };
   const send = (): void => {
-    if (cancelTrailing !== null) {
+    // After the end a later send could overwrite the next Cycle's state.
+    if (cancelTrailing !== null || end !== null) {
       return;
     }
     const wait = lastSent + (sink.sendMs ?? LIVE_SEND_MS) - now();
@@ -131,13 +136,25 @@ export const createLiveTracker = (options: {
   return {
     say: (level, text) => {
       line = { text, warn: level !== "info" };
+      if (level === "error") {
+        problem = text;
+      }
       send();
     },
     planned: (planned) => {
-      steps = planned.map((s) => ({ ...s, state: "next" }));
+      // A step Auto played before it planned (the first shop) is done.
+      steps = planned.map((s) => ({
+        ...s,
+        state: early.has(s.kind) ? "done" : "next",
+      }));
       send();
     },
     enter: (...kinds) => {
+      if (steps.length === 0) {
+        for (const k of kinds) {
+          early.add(k);
+        }
+      }
       const last = Math.max(
         ...kinds.map((k) => steps.findIndex((s) => s.kind === k))
       );
@@ -173,7 +190,11 @@ export const createLiveTracker = (options: {
             ? { ...s, state: "done" }
             : s
       );
-      end = { at: now(), ...e };
+      // A failed Cycle's own error line says why; the summary line that
+      // follows it does not.
+      const why =
+        ended === "failed" && problem !== null ? `${problem}; ${e.why}` : e.why;
+      end = { at: now(), ...e, why };
       flush();
     },
     flush,

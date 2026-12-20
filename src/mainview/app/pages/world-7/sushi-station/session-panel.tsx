@@ -32,7 +32,7 @@ export type AutoSessionView = {
     readonly running: boolean;
     readonly summaries: readonly CycleSummary[];
     /** Auto's Live Cycle of this session (#278); null when none is known. */
-    readonly state: LiveCycle | null;
+    readonly liveCycle: LiveCycle | null;
   } | null;
   readonly now: number;
   readonly onSelect: (sessionId: string) => void;
@@ -53,7 +53,9 @@ export const SessionStrip = ({ view }: { view: AutoSessionView }) => {
     return null;
   }
   const status =
-    (view.live.state === null ? null : liveStatus(view.live.state, view.now)) ??
+    (view.live.liveCycle === null
+      ? null
+      : liveStatus(view.live.liveCycle, view.now)) ??
     sessionStatus({
       summaries: view.live.summaries,
       running: view.live.running,

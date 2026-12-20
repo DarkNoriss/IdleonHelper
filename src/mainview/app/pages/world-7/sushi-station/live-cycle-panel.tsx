@@ -24,7 +24,7 @@ const LiveChip = ({ text }: { text: string }) => (
  * the steps Auto planned from the screen, each marked, with its latest log
  * line and its counts; between Cycles, the steps the last Cycle ended with.
  */
-export const LivePlanPanel = ({
+export const LiveCyclePanel = ({
   live,
   now,
 }: {

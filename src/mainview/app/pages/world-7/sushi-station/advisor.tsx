@@ -26,7 +26,7 @@ import type {
   SushiUpgradeBuy,
 } from "@/types/scripts";
 import type { SushiStationData } from "@/types/sushi-station";
-import { LivePlanPanel } from "./live-plan";
+import { LiveCyclePanel } from "./live-cycle-panel";
 import { Panel } from "./panel";
 import { receivedAtOf } from "./received-at";
 import {
@@ -354,8 +354,8 @@ export const Advisor = ({
         </div>
       </div>
 
-      {session?.live?.state != null ? (
-        <LivePlanPanel live={session.live.state} now={session.now} />
+      {session?.live?.liveCycle != null ? (
+        <LiveCyclePanel live={session.live.liveCycle} now={session.now} />
       ) : (
         <Panel
           aside={

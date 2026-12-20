@@ -184,8 +184,10 @@ describe("the Live Cycle of a full Cycle", () => {
       why: "60 min at most",
     });
     expect(last.end!.steps!.map((s) => s.kind)).toContain("sleep");
-    // The summary line is the last line Auto logged.
-    expect(last.now?.text).toMatch(/^Cycle done in 0 s/);
+    // The last line before the end: the sleep step.
+    expect(last.now?.text).toBe(
+      "sleep 60 min — the next useful action: 60 min at most"
+    );
     expect(cycle.summary.cooks).toBe(3);
   });
 

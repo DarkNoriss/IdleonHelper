@@ -41,7 +41,7 @@ const view = (
   live:
     live === null
       ? null
-      : { id: "s-1", running: live.running, summaries, state: null },
+      : { id: "s-1", running: live.running, summaries, liveCycle: null },
   now,
   onSelect: () => {},
 });
