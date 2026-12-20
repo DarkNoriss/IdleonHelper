@@ -902,7 +902,13 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           const gen = fuelGen(model, onScreen(read.board));
           const ms =
             gen > 0 ? Math.ceil(((cost - fuel) / gen) * 3_600_000) : Infinity;
-          if (!stay || !(ms <= NEXT_CYCLE_MIN_MINUTES * 60_000)) {
+          // Never stay for a Cook the fuel cap cannot hold: the fuel stops at
+          // the cap after each wait, so it would never come.
+          if (
+            !stay ||
+            cost > model.fuelCap ||
+            !(ms <= NEXT_CYCLE_MIN_MINUTES * 60_000)
+          ) {
             break;
           }
           log(
@@ -979,6 +985,38 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
 
     let plans = 0;
     let dropped = 0;
+    /** Stops the Cycle once it made `MAX_PLANS` plans: a guard. */
+    const checkPlans = (): void => {
+      if (plans >= MAX_PLANS) {
+        log(
+          "error",
+          `stop — ${MAX_PLANS} plans and the Board is still not done`
+        );
+        throw new CycleStop("plans");
+      }
+    };
+    /**
+     * Takes a carried plan's read. A read that differs from the Prediction
+     * is logged for the re-plan; `DROPPED_DRAGS_LIMIT` drags in a row the
+     * game did not take stop the Cycle.
+     */
+    const carried = (outcome: Awaited<ReturnType<typeof carryOut>>): void => {
+      read = outcome.read;
+      settled = outcome.kind !== "mismatch";
+      if (outcome.kind !== "mismatch") {
+        dropped = 0;
+        return;
+      }
+      log("info", outcome.line);
+      dropped = outcome.dropped ? dropped + 1 : 0;
+      if (dropped >= DROPPED_DRAGS_LIMIT) {
+        log(
+          "error",
+          `stop — the game took none of the last ${DROPPED_DRAGS_LIMIT} drags`
+        );
+        throw new CycleStop("dropped");
+      }
+    };
     /**
      * Plays Bursts until no Merge gains; returns the Merges made. The record
      * Burst (#252) is one Burst, Combo score first.
@@ -993,13 +1031,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       };
       for (;;) {
         run.token.throwIfCancelled();
-        if (plans >= MAX_PLANS) {
-          log(
-            "error",
-            `stop — ${MAX_PLANS} plans and the Board is still not done`
-          );
-          throw new CycleStop("plans");
-        }
+        checkPlans();
         const board = onScreen(read.board);
         const context = contextOf(board);
         if (
@@ -1075,15 +1107,13 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           },
           { now, drags, onChain: noteChain }
         );
-        read = outcome.read;
-        settled = outcome.kind !== "mismatch";
         made += outcome.merges;
         for (const [i, s] of outcome.done.entries()) {
           if (outcome.kind === "mismatch" && i === outcome.done.length - 1) {
             // The step whose read differs from its Prediction: only what the
             // read shows was made (#244 live pass 2: counting its predicted
             // Wind lifts put the Combo 14570 where the game kept 13123).
-            const made = shownCreations(s, read.board);
+            const made = shownCreations(s, outcome.read.board);
             combo += made.reduce((sum, c) => sum + c.tier, 0);
             create(made);
             windLifts += made.filter((c) => c.position !== s.to).length;
@@ -1095,19 +1125,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
             windLifts += s.lifts?.length ?? 0;
           }
         }
-        if (outcome.kind === "mismatch") {
-          log("info", outcome.line);
-          dropped = outcome.dropped ? dropped + 1 : 0;
-          if (dropped >= DROPPED_DRAGS_LIMIT) {
-            log(
-              "error",
-              `stop — the game took none of the last ${DROPPED_DRAGS_LIMIT} drags`
-            );
-            throw new CycleStop("dropped");
-          }
-        } else {
-          dropped = 0;
-        }
+        carried(outcome);
       }
       endCombo();
       merges += made;
@@ -1185,20 +1203,12 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       if (pick.picked.steps.length === 0) {
         return;
       }
+      checkPlans();
       plans++;
-      const outcome = await carryOut(
-        pick.picked.steps,
-        read,
-        run.game,
-        theReader,
-        () => {}
+      // A read that differs: the Burst re-plans on the Board as read.
+      carried(
+        await carryOut(pick.picked.steps, read, run.game, theReader, () => {})
       );
-      read = outcome.read;
-      settled = outcome.kind !== "mismatch";
-      if (outcome.kind === "mismatch") {
-        // The Burst re-plans on the Board as read.
-        log("info", outcome.line);
-      }
     };
 
     /**
@@ -1210,15 +1220,11 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     const consolidate = async (): Promise<void> => {
       const limitBefore = tierLimit(contextOf(read.board));
       const made: string[] = [];
+      /** Drags sent: the Merges the read shows took, and those it does not. */
+      let tried = 0;
       for (;;) {
         run.token.throwIfCancelled();
-        if (plans >= MAX_PLANS) {
-          log(
-            "error",
-            `stop — ${MAX_PLANS} plans and the Board is still not done`
-          );
-          throw new CycleStop("plans");
-        }
+        checkPlans();
         const board = onScreen(read.board);
         const { steps } = consolidation(board, contextOf(board));
         if (steps.length === 0) {
@@ -1233,32 +1239,31 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           () => {},
           { now, drags, onChain: noteChain }
         );
-        read = outcome.read;
-        settled = outcome.kind !== "mismatch";
+        tried +=
+          outcome.done.length +
+          (outcome.kind === "mismatch" && outcome.dropped ? 1 : 0);
         for (const [i, s] of outcome.done.entries()) {
           const mismatched =
             outcome.kind === "mismatch" && i === outcome.done.length - 1;
-          create(
-            mismatched ? shownCreations(s, read.board) : (s.creations ?? [])
-          );
-          made.push(
-            `${slotName(s.from)} T${(s.creations?.[0]?.tier ?? 1) - 1} onto ${slotName(s.to)}`
-          );
+          // A step whose read matched its Prediction shows what it predicts;
+          // the one that differs made only what the read shows.
+          const shown = mismatched
+            ? shownCreations(s, outcome.read.board)
+            : (s.creations ?? []);
+          create(shown);
+          if (shown.length === 0) {
+            continue;
+          }
+          const target = (mismatched ? outcome.read.board : s.prediction)
+            .positions[s.to];
+          const tier =
+            target?.kind === "slot" && typeof target.sushi === "number"
+              ? target.sushi
+              : shown[0]!.tier;
+          made.push(`${slotName(s.from)} T${tier - 1} onto ${slotName(s.to)}`);
         }
         merges += outcome.merges;
-        if (outcome.kind === "mismatch") {
-          log("info", outcome.line);
-          dropped = outcome.dropped ? dropped + 1 : 0;
-          if (dropped >= DROPPED_DRAGS_LIMIT) {
-            log(
-              "error",
-              `stop — the game took none of the last ${DROPPED_DRAGS_LIMIT} drags`
-            );
-            throw new CycleStop("dropped");
-          }
-        } else {
-          dropped = 0;
-        }
+        carried(outcome);
       }
       const limitAfter = tierLimit(contextOf(read.board));
       const first = consolidationEnd === null;
@@ -1267,14 +1272,16 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         limitBefore: consolidationEnd?.limitBefore ?? limitBefore,
         limitAfter,
       };
-      // One line a Consolidation that Merged, and one for the first held
-      // Burst's even when nothing was Stranded.
-      if (made.length > 0 || first) {
+      // A line for each Consolidation that sent a drag, and one for the
+      // first held Burst's even when nothing was Stranded.
+      if (tried > 0 || first) {
         log(
           "info",
-          made.length === 0
+          tried === 0
             ? `Consolidation — no pair of Stranded sushi above the Tier limit ${limitBefore}`
-            : `Consolidation — ${plural(made.length, "Merge")} of Stranded sushi: ${made.join(", ")}; ${plural(made.length, "Slot")} freed; Tier limit ${limitBefore} -> ${limitAfter}`
+            : made.length === 0
+              ? `Consolidation — no Merge of Stranded sushi took: the read after ${plural(tried, "drag")} differs from the Prediction; Tier limit ${limitBefore} -> ${limitAfter}`
+              : `Consolidation — ${plural(made.length, "Merge")} of Stranded sushi: ${made.join(", ")}; ${plural(made.length, "Slot")} freed${made.length < tried ? ` (${tried - made.length} more drag${tried - made.length === 1 ? "" : "s"} did not take)` : ""}; Tier limit ${limitBefore} -> ${limitAfter}`
         );
       }
     };
@@ -1377,13 +1384,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     // Park (ADR 0010).
     for (;;) {
       run.token.throwIfCancelled();
-      if (plans >= MAX_PLANS) {
-        log(
-          "error",
-          `stop — ${MAX_PLANS} plans and the Board is still not done`
-        );
-        throw new CycleStop("plans");
-      }
+      checkPlans();
       const board = onScreen(read.board);
       const layout = parkedLayout(board, model);
       const steps = planPark(board, contextOf(board), layout.order);
@@ -1402,19 +1403,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         theReader,
         () => {}
       );
-      read = outcome.read;
-      settled = outcome.kind !== "mismatch";
-      if (outcome.kind === "mismatch") {
-        log("info", outcome.line);
-        dropped = outcome.dropped ? dropped + 1 : 0;
-        if (dropped >= DROPPED_DRAGS_LIMIT) {
-          log(
-            "error",
-            `stop — the game took none of the last ${DROPPED_DRAGS_LIMIT} drags`
-          );
-          throw new CycleStop("dropped");
-        }
-      }
+      carried(outcome);
     }
     // Saffron (#242) on the parked Board.
     if (shakers !== null && !shakersStopped) {

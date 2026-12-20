@@ -158,7 +158,7 @@ export const verifyTimeoutOf = (step: CarriedStep): number =>
   stepMs(DEFAULT_TIMING, { lifts: step.lifts ?? [] }) + VERIFY_MARGIN_MS;
 
 /** How long each settle read waits for a still-differing Slot to change. */
-export const settleTimeoutOf = (step: CarriedStep): number =>
+export const settleTimeoutOf = (step: Pick<CarriedStep, "lifts">): number =>
   stepMs(DEFAULT_TIMING, { lifts: step.lifts ?? [] });
 
 export type ModeLog = StationLog;

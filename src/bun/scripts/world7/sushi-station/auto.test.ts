@@ -37,6 +37,7 @@ import { createSushiPlanning, type SushiPlanning } from "./planning-thread";
 import { SALT_SETTLE_MS, SALT_WAIT_MS, SHAKER_BUTTON } from "./shakers";
 import { scrollPoint, upgradeButton } from "./shop";
 import { MAP_BUTTON, PAPER_STACK } from "./station";
+import { settleTimeoutOf } from "./sushi-modes";
 import {
   SUSHI_CLICK_OPTIONS,
   SUSHI_DRAG_OPTIONS,
@@ -1691,6 +1692,89 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     });
   });
 
+  test("a Consolidation Merge the read shows did not take is not counted: the summary and the line count only the Merges that took", async () => {
+    // As the Consolidation above, but the read after the drag shows the 10
+    // gone from r0c6 and r0c5 still a 10: no 11 was made.
+    const b0 = ["8 6 6 4 . 10 10"];
+    const full = ["8 6 6 4 4 10 10"];
+    const b2 = ["8 6 6 5 . 10 10"];
+    const b3 = ["8 . 7 6 . 10 10"];
+    const b4 = ["8 . 7 6 . 10 ."];
+    const b5 = ["10 . 7 6 . 8 ."];
+    const parked = ["10 8 7 6 . . ."];
+    /** The Consolidation's step: a Merge with no Wind chain. */
+    const noLift = { lifts: [] };
+    const { replay, lines, cycle } = await run(
+      recording(
+        [
+          {
+            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            input: click(COOK_BUTTON),
+          },
+          { looks: [cookLook(b0, 4, full)], input: drag(4, 3) },
+          {
+            looks: [verifyLook(full, [4, 3], VERIFY, b2)],
+            input: drag(1, 2),
+          },
+          {
+            looks: [
+              verifyLook(
+                b2,
+                [1, 2, 3, 4],
+                VERIFY + CHAIN_BASE_MS + LIFT_MS,
+                b3
+              ),
+            ],
+            input: drag(6, 5),
+          },
+          {
+            looks: [
+              verifyLook(b3, [6, 5], VERIFY, b4),
+              // The settle read on r0c5, where the read differs: no change.
+              verifyLook(b4, [5], settleTimeoutOf(noLift), b4, true),
+            ],
+            input: drag(5, 0),
+          },
+          { looks: [verifyLook(b4, [5, 0], VERIFY, b5)], input: drag(5, 1) },
+          { looks: [verifyLook(b5, [5, 1], VERIFY, parked), gloveLook("off")] },
+        ],
+        [
+          saveRead(
+            dir,
+            playing({
+              rows: b0,
+              fuel: 60,
+              cookTier: 4,
+              highestTierEver: 14,
+              upgrades: WIND,
+            })
+          ),
+        ]
+      ),
+      barTier
+    );
+
+    expect(replay.input).toEqual([
+      click(COOK_BUTTON),
+      drag(4, 3),
+      drag(1, 2),
+      drag(6, 5),
+      drag(5, 0),
+      drag(5, 1),
+    ]);
+    const msgs = lines.map((l) => l.msg);
+    expect(msgs).toContain(
+      "sushi-auto: Consolidation — no Merge of Stranded sushi took: the read after 1 drag differs from the Prediction; Tier limit 8 -> 8"
+    );
+    expect(cycle.summary).toMatchObject({
+      result: "done",
+      consolidation: { merges: 0, limitBefore: 8, limitAfter: 8 },
+    });
+    expect(summaryLine(cycle.summary)).toContain(
+      "; Consolidation 0 Merges, Tier limit 8; "
+    );
+  });
+
   test("the Consolidation comes right after the held Burst, before any Cook: the fuel left Cooks into the Slots the Burst and the Consolidation freed (#275, ADR 0019)", async () => {
     // As above, with fuel for one more Cook after the Board is cooked full.
     const b0 = ["8 6 6 4 . 10 10"];
@@ -2032,6 +2116,56 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     await cycle.catch(() => {});
     expect(performance.now() - started).toBeLessThan(1000);
     expect(replay.input).toEqual([click(COOK_BUTTON)]);
+  });
+
+  test("no Cook rate budget, a Cook tier on the bar whose cost the fuel cap cannot hold: the Cycle does not stay waiting for fuel it can never have", async () => {
+    // Fastburn Fuel IV Lv 5: 15 813 fuel an hour, so the 140 fuel a Tier 7
+    // Cook (340) lacks over the cap of 200 comes inside the 1-minute floor
+    // every time; the fuel stops at the cap after each wait.
+    const b0 = ["8 6 6 . ."];
+    const waits: number[] = [];
+    const { replay, cycle } = await run(
+      recording(
+        [
+          {
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              firesLook(),
+              gloveLook("off"),
+            ],
+          },
+        ],
+        [
+          saveRead(
+            dir,
+            playing({
+              rows: b0,
+              fuel: 190,
+              cookTier: 7,
+              highestTierEver: 63,
+              upgrades: { ...WIND, 11: 5 },
+            })
+          ),
+        ]
+      ),
+      barTier,
+      undefined,
+      createAutoMemory(),
+      undefined,
+      {
+        wait: async (ms) => {
+          waits.push(ms);
+          if (waits.length > 5) {
+            throw new Error("still waiting for fuel the cap cannot hold");
+          }
+        },
+      }
+    );
+
+    expect(waits).toEqual([]);
+    expect(replay.input).toEqual([]);
+    expect(cycle.summary).toMatchObject({ result: "done", cooks: 0 });
   });
 
   test("the Cook fills the Board: Auto Swaps it into the Arrangement whose Burst forecasts best, Bursts at once, then parks (#272, ADR 0018)", async () => {
