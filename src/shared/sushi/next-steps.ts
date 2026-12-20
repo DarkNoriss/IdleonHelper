@@ -48,7 +48,11 @@ import {
   knowledgeTerm,
   pendingKnowledge,
 } from "./knowledge";
-import { type CycleHistory, knowledgeRateFromSave } from "./knowledge-rate";
+import {
+  type CycleHistory,
+  fireModelFromSave,
+  knowledgeRateFromSave,
+} from "./knowledge-rate";
 import {
   autoCookTier,
   bottleneck,
@@ -69,7 +73,6 @@ import {
   objectiveFor,
   parkedLayout,
   progressPerHour,
-  stationModelFromSave,
 } from "./optimizer";
 import { CLOUD_WRITE_INTERVAL_MS } from "./overlay";
 import { type Budget, DEFAULT_BUDGET, plan } from "./planner";
@@ -631,10 +634,11 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
     };
   }
 
-  const model = stationModelFromSave({
-    ...station,
-    upgradeLevels: [...levels],
-  });
+  const model = fireModelFromSave(
+    { ...station, upgradeLevels: [...levels] },
+    input.cycles,
+    knowledgeRate
+  );
   // With the Wind the Cook tier is paced by the fuel generation with the
   // Board's Charcoal (ADR 0015).
   const pick = autoCookTier(model, now);

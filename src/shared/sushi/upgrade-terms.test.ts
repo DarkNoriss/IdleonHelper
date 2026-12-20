@@ -1,6 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import { parseSushiStation } from "@/parsers/sushi-station";
-import { SUSHI_UPGRADE, upgradeQTY } from "@/parsers/sushi-station-formulas";
+import {
+  fireplaceEffectBase,
+  knowledgeBonusTotals,
+  SUSHI_UPGRADE,
+  upgradeQTY,
+} from "@/parsers/sushi-station-formulas";
 import type { SushiStationData } from "@/types/sushi-station";
 import sampleSave from "../../../docs/game-data/sample-save.json";
 import type { CycleSummary } from "./cycle-summary";
@@ -10,7 +15,7 @@ import {
   saveBoard,
 } from "./knowledge-rate";
 import { COOK_RATE_BUDGET, fuelGen, stationModelFromSave } from "./optimizer";
-import { upgradeTerms } from "./upgrade-terms";
+import { sparksTerm, upgradeTerms } from "./upgrade-terms";
 import { candidateFor, positionOf, shopFromSave } from "./upgrades";
 
 const ID = {
@@ -339,5 +344,84 @@ describe("Shakers: what their uses are worth (#222, #242)", () => {
       lastCycle("fuel")
     );
     expect(pick.gain).toBe(0);
+  });
+});
+
+describe("Sparks: what purple Fires add (ADR 0022)", () => {
+  const POTASSIUM = SUSHI_UPGRADE.potassiumFirelighter;
+
+  /** The Save with `sparks` Sparks, its Knowledge levels kept or all 0. */
+  const sparked = (
+    sparks: number,
+    knowledge: "kept" | "none" = "kept"
+  ): SushiStationData => {
+    const station = parseSushiStation(sampleSave)!;
+    const sushi = structuredClone(station.rawSushiData) as number[][];
+    sushi[4]![2] = sparks;
+    if (knowledge === "none") {
+      sushi[7] = sushi[7]!.map(() => 0);
+    }
+    return { ...station, sparks, rawSushiData: sushi };
+  };
+
+  /** Potassium Firelighter's candidate, with Research 68 to open its row. */
+  const potassiumPick = (station: SushiStationData) =>
+    candidateFor(
+      { ...shopFromSave(station), gate: { level: 68 } },
+      positionOf(POTASSIUM),
+      undefined,
+      upgradeTerms(station)
+    )!;
+
+  /** `ln` of green's bucks multi with `k` purple Fires' Sparks over its multi now. */
+  const greenGain = (station: SushiStationData, k: number): number => {
+    const totals = knowledgeBonusTotals(station.rawSushiData);
+    const now = fireplaceEffectBase(totals, station.sparks);
+    const then = fireplaceEffectBase(totals, station.sparks + k * 86_400);
+    return Math.log((1 + 1.5 * then) / (1 + 1.5 * now));
+  };
+
+  it("Potassium Firelighter on a Save with no Sparks and no Knowledge: one purple Fire, green's x2.5 bucks become x2.62", () => {
+    const station = sparked(0, "none");
+    const pick = potassiumPick(station);
+    expect(pick.buys.map((b) => b.id)).toEqual([POTASSIUM]);
+    expect(pick.parts.map((p) => p.label)).toEqual(["Sparks"]);
+    // Every Fire of the Sample Save is green, so all its bucks gain.
+    expect(greenGain(station, 1)).toBeCloseTo(Math.log(2.6233 / 2.5), 4);
+    expect(partOf(pick, "Sparks")).toBeGreaterThanOrEqual(
+      greenGain(station, 1) - 1e-9
+    );
+    expect(partOf(pick, "Sparks")).toBeLessThan(greenGain(station, 1) * 1.1);
+  });
+
+  it("on the Sample Save (Knowledge[9] 19.5): about 5.1 %, the bucks of one purple Fire's Sparks", () => {
+    const station = sparked(0);
+    expect(partOf(potassiumPick(station), "Sparks")).toBeCloseTo(
+      greenGain(station, 1),
+      3
+    );
+  });
+
+  it("shrinks as the Save's Sparks grow: 0 Sparks against 1e8", () => {
+    const fresh = partOf(potassiumPick(sparked(0)), "Sparks");
+    const rich = partOf(potassiumPick(sparked(1e8)), "Sparks");
+    expect(fresh).toBeGreaterThan(0);
+    expect(rich).toBeGreaterThanOrEqual(0);
+    expect(rich).toBeLessThan(fresh / 10);
+  });
+
+  it("is 0 for a row that does not change the purple Fires", () => {
+    const station = sparked(0);
+    const term = sparksTerm(station);
+    const levels = [...station.upgradeLevels];
+    const more = [...levels];
+    more[SHAKER.bottomless] = (more[SHAKER.bottomless] ?? 0) + 1;
+    expect(term.gain(levels, more)).toBe(0);
+    // With Potassium owned on both sides, the purple Fires stay as they are.
+    const owned = [...levels];
+    owned[POTASSIUM] = 1;
+    const ownedMore = [...owned];
+    ownedMore[SHAKER.bottomless] = (ownedMore[SHAKER.bottomless] ?? 0) + 1;
+    expect(term.gain(owned, ownedMore)).toBe(0);
   });
 });

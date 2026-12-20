@@ -403,6 +403,76 @@ describe("fireRule", () => {
     expect(plan.fires.slice(0, 4)).toEqual([1, 3, 3, 3]);
   });
 
+  describe("purple Fires (ADR 0022)", () => {
+    const potassium: StationModel = {
+      ...base,
+      firesOwned: [...base.firesOwned, FIRE.potassium],
+      sparks: 0,
+    };
+    const fuel = { kind: "fuel", etaHours: 1 } as const;
+    const slots = { kind: "slots", urgencyHours: 1 } as const;
+    const purples = (f: readonly number[]): number[] =>
+      f.flatMap((x, c) => (x === FIRE.potassium ? [c] : []));
+
+    it("purple on the column whose Charcoal adds least, while its Sparks beat that Charcoal", () => {
+      const plan = fireRule(board, potassium, fuel);
+      expect(plan.green.columns).toEqual([0]);
+      expect(purples(plan.fires)).toHaveLength(1);
+      expect(plan.fires[0]).toBe(FIRE.barium);
+      // The other two keep their Charcoal.
+      expect(plan.fires.filter((f) => f === FIRE.charcoal)).toHaveLength(2);
+    });
+
+    it("keeps Charcoal on columns full of high Tiers while fuel is the Bottleneck", () => {
+      const charcoal = parseBoard(
+        ["60h 30 30 30", "60h 30 30 30"],
+        fires("gggg-----------")
+      );
+      const plan = fireRule(charcoal, potassium, fuel);
+      expect(plan.fires.slice(0, 4)).toEqual([1, 0, 0, 0]);
+    });
+
+    it("never puts purple on a green column", () => {
+      const wide = parseBoard(["40h 40h 40h 40h"], fires("gggg-----------"));
+      const plan = fireRule(wide, potassium, slots);
+      expect(plan.green.columns).toEqual([0, 1, 2, 3]);
+      expect(purples(plan.fires)).toEqual([]);
+    });
+
+    it("sets no purple without Potassium Firelighter", () => {
+      expect(purples(fireRule(board, base, fuel).fires)).toEqual([]);
+      expect(purples(fireRule(board, base, slots).fires)).toEqual([]);
+    });
+
+    it("turns green columns that add nothing purple, more Sparks pay less", () => {
+      // Slots the Bottleneck, no Lithium: the other columns are green and add
+      // next to no bucks, so each purple Fire's Sparks beat them.
+      expect(purples(fireRule(board, potassium, slots).fires)).toEqual([
+        1, 2, 3,
+      ]);
+    });
+
+    it("weighs a pink column by the Knowledge rate, and leaves it pink without one", () => {
+      const knowing = { ...potassium, searedKnowledgeOwned: true };
+      expect(fireRule(board, knowing, slots).fires.slice(0, 4)).toEqual([
+        1, 3, 3, 3,
+      ]);
+      // Knowledge a pink column doubles is worth far more than the Sparks.
+      expect(
+        fireRule(board, { ...knowing, knowledgeRate: 1 }, slots).fires.slice(
+          0,
+          4
+        )
+      ).toEqual([1, 3, 3, 3]);
+      // Next to none: the Sparks win.
+      expect(
+        purples(
+          fireRule(board, { ...knowing, knowledgeRate: 1e-9 }, slots).fires
+        )
+      ).toEqual([1, 2, 3]);
+    });
+  });
+
   it("a click cycles to the next owned type: green, blue, pink, orange, green", () => {
     const owned = [0, 1, 2, 3];
     expect(nextFire(1, owned)).toBe(2);
@@ -412,6 +482,15 @@ describe("fireRule", () => {
     expect(fireClicks(0, 1, [0, 1])).toBe(1);
     expect(fireClicks(1, 0, [0, 1])).toBe(1);
     expect(fireClicks(0, 3, [0, 1])).toBeNull();
+  });
+
+  it("with Potassium owned purple comes between pink and orange", () => {
+    const owned = [0, 1, 2, 3, 4];
+    expect(nextFire(3, owned)).toBe(4);
+    expect(nextFire(4, owned)).toBe(0);
+    expect(fireClicks(3, 0, owned)).toBe(2);
+    expect(fireClicks(1, 4, owned)).toBe(3);
+    expect(fireClicks(4, 1, owned)).toBe(2);
   });
 });
 
