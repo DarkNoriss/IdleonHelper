@@ -9,10 +9,10 @@ bundle.
 
 ## Two Bun versions
 
-- **The dev toolchain is a pinned Bun canary.** It installs, runs Vite and the
-  Electrobun CLI, tests, lints, formats and typechecks. No Node or pnpm is
-  needed; `bunfig.toml` makes `bun run` start `vite` and `electrobun` on Bun even
-  when Node is on `PATH`. The pin is `packageManager` in `package.json`, and
+- **The dev toolchain is Bun 1.5.0, pinned exactly.** It installs, runs Vite
+  and the Electrobun CLI, tests, lints, formats and typechecks. No Node or pnpm
+  is needed; `bunfig.toml` makes `bun run` start `vite` and `electrobun` on Bun
+  even when Node is on `PATH`. The pin is `packageManager` in `package.json`, and
   `bun run typecheck` fails at once if a different Bun is running.
 - **The app runs on Electrobun's own Bun** (1.4.4 at `electrobun` 2.0.8), and
   Electrobun's CLI bundles `src/bun` with that same Bun. It moves only when the
@@ -21,20 +21,22 @@ bundle.
   typecheck rejects Bun APIs the packaged app cannot run. Moving the
   `electrobun` pin means moving `bun-types` with it.
 
-See [ADR 0001](docs/adr/0001-bun-canary-sole-js-toolchain.md) and
-[ADR 0002](docs/adr/0002-electrobun-replaces-electron.md).
+See [ADR 0001](docs/adr/0001-bun-canary-sole-js-toolchain.md),
+[ADR 0002](docs/adr/0002-electrobun-replaces-electron.md) and
+[ADR 0017](docs/adr/0017-bun-stable-dev-toolchain.md).
 
 ## Install
 
-Install the pinned Bun canary:
+Install the pinned Bun:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\install-bun.ps1
 ```
 
 The script downloads exactly the pinned build, checks its sha512 against the
-npm registry and puts `bun.exe` in `%LOCALAPPDATA%\bun-canary`. Add that folder
-to your `PATH` ahead of any other Bun.
+npm registry and puts `bun.exe` in `%LOCALAPPDATA%\bun-pinned`. Add that folder
+to your `PATH` ahead of any other Bun, and take an earlier
+`%LOCALAPPDATA%\bun-canary` off it.
 
 Then install the dependencies:
 
