@@ -1677,11 +1677,104 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     const consolidated = msgs.findIndex((m) =>
       m.startsWith("sushi-auto: Consolidation")
     );
-    expect(msgs[consolidated + 1]).toStartWith("sushi-auto: park —");
+    // Right after the held Burst; no fuel for a Cook, so the hold, then the park.
+    expect(msgs[consolidated - 1]).toStartWith("sushi-auto: Wind chain —");
+    expect(msgs[consolidated + 1]).toBe(
+      "sushi-auto: Fill hold — 3 Slots still empty: no Burst until the Board is full, so the Wind chains run on a Board with no gaps"
+    );
+    expect(msgs[consolidated + 2]).toStartWith("sushi-auto: park —");
     expect(cycle.summary).toMatchObject({
       result: "done",
       merges: 3,
       windLifts: 1,
+      consolidation: { merges: 1, limitBefore: 8, limitAfter: 8 },
+    });
+  });
+
+  test("the Consolidation comes right after the held Burst, before any Cook: the fuel left Cooks into the Slots the Burst and the Consolidation freed (#275, ADR 0019)", async () => {
+    // As above, with fuel for one more Cook after the Board is cooked full.
+    const b0 = ["8 6 6 4 . 10 10"];
+    const full = ["8 6 6 4 4 10 10"];
+    const b2 = ["8 6 6 5 . 10 10"];
+    const b3 = ["8 . 7 6 . 10 10"];
+    const b4 = ["8 . 7 6 . 11 ."];
+    const b5 = ["8 4 7 6 . 11 ."];
+    const p1 = ["11 4 7 6 . 8 ."];
+    const p2 = ["11 8 7 6 . 4 ."];
+    const parked = ["11 8 7 6 4 . ."];
+    const { replay, lines, cycle } = await run(
+      recording(
+        [
+          {
+            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            input: click(COOK_BUTTON),
+          },
+          { looks: [cookLook(b0, 4, full)], input: drag(4, 3) },
+          {
+            looks: [verifyLook(full, [4, 3], VERIFY, b2)],
+            input: drag(1, 2),
+          },
+          {
+            looks: [
+              verifyLook(
+                b2,
+                [1, 2, 3, 4],
+                VERIFY + CHAIN_BASE_MS + LIFT_MS,
+                b3
+              ),
+            ],
+            input: drag(6, 5),
+          },
+          {
+            looks: [verifyLook(b3, [6, 5], VERIFY, b4)],
+            input: click(COOK_BUTTON),
+          },
+          { looks: [cookLook(b4, 1, b5)], input: drag(5, 0) },
+          { looks: [verifyLook(b5, [5, 0], VERIFY, p1)], input: drag(5, 1) },
+          { looks: [verifyLook(p1, [5, 1], VERIFY, p2)], input: drag(5, 4) },
+          { looks: [verifyLook(p2, [5, 4], VERIFY, parked), gloveLook("off")] },
+        ],
+        [
+          saveRead(
+            dir,
+            playing({
+              rows: b0,
+              fuel: 120,
+              cookTier: 4,
+              highestTierEver: 14,
+              upgrades: WIND,
+            })
+          ),
+        ]
+      ),
+      barTier
+    );
+
+    // No Cook between the last held Burst's Merge and the Consolidation's;
+    // the Cook after it goes into the Slot the Burst freed, then the park.
+    expect(replay.input).toEqual([
+      click(COOK_BUTTON),
+      drag(4, 3),
+      drag(1, 2),
+      drag(6, 5),
+      click(COOK_BUTTON),
+      drag(5, 0),
+      drag(5, 1),
+      drag(5, 4),
+    ]);
+    const msgs = lines.map((l) => l.msg);
+    const consolidated = msgs.findIndex((m) =>
+      m.startsWith("sushi-auto: Consolidation —")
+    );
+    const cookedAfter = msgs.findIndex((m) =>
+      m.startsWith("sushi-auto: cook — 1 Cook of Tier 4, read: r0c1 T4")
+    );
+    expect(consolidated).toBeGreaterThan(-1);
+    expect(cookedAfter).toBeGreaterThan(consolidated);
+    expect(cycle.summary).toMatchObject({
+      result: "done",
+      cooks: 2,
+      merges: 3,
       consolidation: { merges: 1, limitBefore: 8, limitAfter: 8 },
     });
   });

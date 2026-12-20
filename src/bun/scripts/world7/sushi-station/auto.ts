@@ -1201,13 +1201,11 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       }
     };
 
-    /** A Fill hold's Burst played this Cycle: the Consolidation follows it. */
-    let heldBurst = false;
-
     /**
-     * The Consolidation (#275, ADR 0019): every pair of Stranded sushi
-     * Merges, lowest Tier first, carried out predict-and-verify; above the
-     * Tier limit no Wind chain starts, so there is no chain wait.
+     * The Consolidation (#275, ADR 0019), right after each held Burst and
+     * before any Cook: every pair of Stranded sushi Merges, lowest Tier
+     * first, carried out predict-and-verify; above the Tier limit no Wind
+     * chain starts, so there is no chain wait.
      */
     const consolidate = async (): Promise<void> => {
       const limitBefore = tierLimit(contextOf(read.board));
@@ -1263,20 +1261,30 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         }
       }
       const limitAfter = tierLimit(contextOf(read.board));
-      consolidationEnd = { merges: made.length, limitBefore, limitAfter };
-      log(
-        "info",
-        made.length === 0
-          ? `Consolidation — no pair of Stranded sushi above the Tier limit ${limitBefore}`
-          : `Consolidation — ${plural(made.length, "Merge")} of Stranded sushi: ${made.join(", ")}; ${plural(made.length, "Slot")} freed; Tier limit ${limitBefore} -> ${limitAfter}`
-      );
+      const first = consolidationEnd === null;
+      consolidationEnd = {
+        merges: (consolidationEnd?.merges ?? 0) + made.length,
+        limitBefore: consolidationEnd?.limitBefore ?? limitBefore,
+        limitAfter,
+      };
+      // One line a Consolidation that Merged, and one for the first held
+      // Burst's even when nothing was Stranded.
+      if (made.length > 0 || first) {
+        log(
+          "info",
+          made.length === 0
+            ? `Consolidation — no pair of Stranded sushi above the Tier limit ${limitBefore}`
+            : `Consolidation — ${plural(made.length, "Merge")} of Stranded sushi: ${made.join(", ")}; ${plural(made.length, "Slot")} freed; Tier limit ${limitBefore} -> ${limitAfter}`
+        );
+      }
     };
 
     // Cook and Merge repeat while fuel and Slots allow; never a Cook inside a
     // Burst. A hold Cooks and holds its Bursts while a Slot is empty; on the
     // full Board Salt goes first. A Fill hold then plays its Bursts with the
-    // Priority's objective and holds again once they free a Slot; a Record
-    // hold plays one Burst for the record and ends.
+    // Priority's objective, Consolidates right after each (ADR 0019, before
+    // any Cook) and holds again once they free a Slot; a Record hold plays
+    // one Burst for the record and ends.
     // With no Cook rate budget (#267) the Fill hold stays in the station for
     // fuel that comes inside the 1-minute floor until its full-Board Bursts;
     // the limited mode gives the Game window back, as ADR 0012 has it.
@@ -1332,12 +1340,15 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
               "info",
               `Burst for a Combo record — the Fill hold's forecast Combo ${hold.plannedCombo} beats the best ${hold.record}: one Burst, Combo score first`
             );
-            heldBurst = true;
             await burstRound(true);
+            await consolidate();
             continue;
           }
-          heldBurst = true;
-          if ((await burstRound()) === 0) {
+          const made = await burstRound();
+          // Right after the held Burst, before any Cook (ADR 0019): the
+          // Slots it frees are cooked into or parked.
+          await consolidate();
+          if (made === 0) {
             break;
           }
           continue;
@@ -1356,12 +1367,11 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         break;
       }
     }
-    // The Consolidation (#275, ADR 0019) right after the last held Burst.
-    if (heldBurst) {
-      await consolidate();
-    }
-    // Shakers (#242): Salt (unless it went before a record Burst), then
-    // Pepper, on the full Board after the Bursts.
+    // Shakers (#242) after the last round (its Bursts, the Consolidation and
+    // the Cooks after them), before the park: Salt unless it already went
+    // before a held full Board's Burst, then Pepper, each on the Board as
+    // read now and only when it is full. A held Burst usually leaves Slots
+    // empty, so Pepper then waits for a Cycle that ends on a full Board.
     await useShakers({ salt: !saltTried, pepper: true });
 
     // Park (ADR 0010).
