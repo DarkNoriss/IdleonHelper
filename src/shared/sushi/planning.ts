@@ -9,6 +9,7 @@
  */
 import type { SushiPriority } from "@/types/scripts";
 import type { SushiStationData } from "@/types/sushi-station";
+import { type ArrangementPick, pickArrangement } from "./arrange";
 import type { Board, SushiContext } from "./board";
 import { burstHold, comboRecordTerm, type Hold, type HoldInputs } from "./hold";
 import { knowledgeTerm } from "./knowledge";
@@ -102,18 +103,37 @@ export type HoldRequest = {
   readonly inputs: HoldInputs;
 };
 
+/**
+ * The Fill hold's Arrangement (#272, ADR 0018): each candidate's whole Burst
+ * forecast with the objective the Burst will be played with. A Priority
+ * objective is rebuilt on each Board the forecast plans on, as Auto re-plans.
+ */
+export type ArrangeRequest = {
+  readonly kind: "arrange";
+  readonly board: Board;
+  readonly context: SushiContext;
+  readonly objective: ObjectiveSpec;
+  readonly budget: Budget;
+};
+
 export type NextStepsRequest = {
   readonly kind: "next-steps";
   readonly input: NextStepsInput;
 };
 
-export type PlanningRequest = PlanRequest | HoldRequest | NextStepsRequest;
+export type PlanningRequest =
+  | PlanRequest
+  | HoldRequest
+  | ArrangeRequest
+  | NextStepsRequest;
 
 export type PlanningAnswer<R extends PlanningRequest> = R extends PlanRequest
   ? Plan | BurstEnded
   : R extends HoldRequest
     ? Hold | null
-    : NextSteps;
+    : R extends ArrangeRequest
+      ? ArrangementPick
+      : NextSteps;
 
 /** Answers a request in place: what the worker runs. */
 export const answerPlanning = <R extends PlanningRequest>(
@@ -130,6 +150,16 @@ export const answerPlanning = <R extends PlanningRequest>(
       ) as PlanningAnswer<R>;
     case "hold":
       return burstHold(r.inputs) as PlanningAnswer<R>;
+    case "arrange": {
+      const spec = r.objective;
+      return pickArrangement(
+        r.board,
+        r.context,
+        (board) =>
+          objectiveOf(spec.kind === "priority" ? { ...spec, board } : spec),
+        r.budget
+      ) as PlanningAnswer<R>;
+    }
     case "next-steps":
       return nextSteps(r.input) as PlanningAnswer<R>;
   }
