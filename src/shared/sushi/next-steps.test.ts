@@ -15,7 +15,7 @@ import {
   seenByRun,
   stepLine,
 } from "./next-steps";
-import { FIRE, fuelCost } from "./optimizer";
+import { COOK_RATE_BUDGET, FIRE, fuelCost } from "./optimizer";
 
 type Sushi = (number | string)[][];
 
@@ -167,7 +167,9 @@ describe("nextSteps on the Sample Save", () => {
       }
     );
     expect(nextCycleMinutes).toBeLessThanOrEqual(NEXT_CYCLE_MAX_MINUTES);
-    expect(step(steps, "sleep")!.decision).toContain("min");
+    // Under a minute it is said to the second (#267: no floor while the
+    // Fill hold stays for the fuel).
+    expect(step(steps, "sleep")!.decision).toMatch(/^sleep \d+ (s|min)$/);
   });
 
   it("refuses Combo record without Combo Meter", () => {
@@ -307,12 +309,21 @@ describe("nextUpgrade and the Must-have list", () => {
   });
 
   it("counts the Knowledge rate: Seared Knowledge, which adds no bucks or Progress, is the next upgrade", () => {
-    const next = nextUpgrade(unseared(), { reserveHours: 0 })!;
+    // The limited mode (#267): with no budget Superior Sushi Skillz raises
+    // the Tier cooked and comes first.
+    const limited = { ...unseared(), cookRateBudget: COOK_RATE_BUDGET };
+    const next = nextUpgrade(limited, { reserveHours: 0 })!;
     expect(next.pick.name).toBe("Seared Knowledge");
     expect(next.pick.gain).toBeGreaterThan(0);
     expect(next.reason).toContain("Knowledge");
     expect(
-      step(nextSteps({ station: unseared() }).steps, "buy")?.decision
+      step(
+        nextSteps({
+          station: unseared(),
+          settings: { limitGameWindow: true },
+        }).steps,
+        "buy"
+      )?.decision
     ).toBe("buy Seared Knowledge Lv 1");
   });
 
@@ -436,9 +447,12 @@ describe("nextSteps: the Record hold (#252)", () => {
   });
 });
 
-describe("nextSteps: the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
+describe("nextSteps: the Fill hold and the Wind's Cook tier in the limited mode (#261, ADR 0015, #267)", () => {
+  /** The limited mode: the Cook rate budget of 120 Cooks an hour. */
+  const LIMITED: SushiSettings = { limitGameWindow: true };
+
   it("turns the fuel bar from Tier 4 to Cook tier 32 (c* - 4), with the Cook rate budget as the reason, and Cooks all 61 empty Slots", () => {
-    const { steps } = run();
+    const { steps } = run(LIMITED);
     const tier = step(steps, "cook-tier")!;
     expect(tier.decision).toBe(
       "set the fuel bar to Cook tier 32 (c* - 4): 106 Cooks an hour within the budget of 120"
@@ -457,7 +471,11 @@ describe("nextSteps: the Fill hold and the Wind's Cook tier (#261, ADR 0015)", (
   });
 
   it("says the fuel bar Auto last saw, not the Save's, when it is given (#264)", () => {
-    const { steps } = nextSteps({ station: station(), cookTierOnBar: 32 });
+    const { steps } = nextSteps({
+      station: station(),
+      cookTierOnBar: 32,
+      settings: LIMITED,
+    });
     const tier = step(steps, "cook-tier")!;
     expect(tier.decision).toBe(
       "Cook tier 32 (c* - 4): 106 Cooks an hour within the budget of 120"
@@ -467,7 +485,7 @@ describe("nextSteps: the Fill hold and the Wind's Cook tier (#261, ADR 0015)", (
 
   it("shows the Cook tier with the Wind even when the fuel bar is on it already", () => {
     const tier = step(
-      run({}, (sushi) => {
+      run(LIMITED, (sushi) => {
         sushi[4]![4] = 31;
       }).steps,
       "cook-tier"
@@ -479,7 +497,7 @@ describe("nextSteps: the Fill hold and the Wind's Cook tier (#261, ADR 0015)", (
   });
 
   it("the fuel fills the Board: the Burst plays on the full Board with the Priority's objective, Salt right before it", () => {
-    const steps = run().steps;
+    const steps = run(LIMITED).steps;
     const burst = step(steps, "burst")!;
     expect(burst.decision).toMatch(/^Burst on the full Board: \d+ Merges/);
     expect(burst.reason).toStartWith(
@@ -497,6 +515,7 @@ describe("nextSteps: the Fill hold and the Wind's Cook tier (#261, ADR 0015)", (
     // Fires left green and no Shake N' Bake fuel: the Save's fuel generation alone.
     const { steps, nextCycleMinutes } = run(
       {
+        ...LIMITED,
         letAutoBuyUpgrades: false,
         letAutoSetFires: false,
         letAutoUseShakers: false,
@@ -524,7 +543,7 @@ describe("nextSteps: the Fill hold and the Wind's Cook tier (#261, ADR 0015)", (
 
   it("with Combo Meter the Fill hold still holds, the planned Combo against the record as information", () => {
     const burst = step(
-      run({ letAutoBuyUpgrades: false }, (sushi) => {
+      run({ ...LIMITED, letAutoBuyUpgrades: false }, (sushi) => {
         sushi[2]![39] = 1;
         sushi[4]![8] = 1_000_000_000;
         sushi[4]![0] = 10.5 * fuelCost(32);
@@ -537,10 +556,34 @@ describe("nextSteps: the Fill hold and the Wind's Cook tier (#261, ADR 0015)", (
   });
 
   it("Push tier Bursts every Cycle as before, at the Wind's Cook tier", () => {
-    const steps = run({ priority: "push-tier" }).steps;
+    const steps = run({ ...LIMITED, priority: "push-tier" }).steps;
     expect(step(steps, "burst")!.decision).toMatch(/^Burst of \d+ Merges/);
     expect(step(steps, "cook")!.decision).toBe(
       "Cook Tier 32 into 61 empty Slots"
+    );
+  });
+});
+
+describe("nextSteps: no Cook rate budget (#267)", () => {
+  it("fuel for 10 Cooks, the next Cook's fuel every few seconds: the Cycle stays for the fuel and Cooks all 61 Slots, then Bursts on the full Board", () => {
+    const { steps } = run(
+      {
+        letAutoBuyUpgrades: false,
+        letAutoSetFires: false,
+        letAutoUseShakers: false,
+      },
+      (sushi) => {
+        sushi[4]![0] = 10.5 * fuelCost(30);
+      }
+    );
+    expect(step(steps, "cook")!.decision).toBe(
+      "Cook Tier 30 into 61 empty Slots"
+    );
+    const burst = step(steps, "burst")!;
+    expect(burst.decision).toMatch(/^Burst on the full Board: \d+ Merges/);
+    // Tier 30 costs 4.08e8 and the Save makes 1.45e11 an hour: 10 s a Cook.
+    expect(step(steps, "cook")!.reason).toContain(
+      "the fuel for each more Cook comes in 10 s, so the Cycle stays in the station and Cooks as it comes"
     );
   });
 });

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { OptimizerGroupMode } from "@/parsers/optimizer-core";
+import { COOK_RATE_BUDGET } from "@/shared/sushi/optimizer";
 import type { Selections } from "@/types/alchemy";
 import type { CompassCategory, CompassRphRates } from "@/types/compass";
 import type { SolverFocus } from "@/types/construction";
@@ -25,7 +26,11 @@ type FarmingPrefs = { overgrowth: string };
 /** Auto's settings, owned by the Sushi Station Advisor (#240). */
 type SushiAutoPrefs = Required<SushiSettings>;
 
-/** Auto's settings as a new player gets them: every switch on, Priority Auto, no reserve. */
+/**
+ * Auto's settings as a new player gets them: every switch on, Priority Auto,
+ * no reserve, and the limited mode off (#267: no Cook rate budget; 120 Cooks
+ * an hour when it is turned on).
+ */
 export const SUSHI_AUTO_DEFAULTS: SushiAutoPrefs = {
   letScriptPickCookTier: true,
   priority: "auto",
@@ -33,6 +38,8 @@ export const SUSHI_AUTO_DEFAULTS: SushiAutoPrefs = {
   reserveHours: 0,
   letAutoSetFires: true,
   letAutoUseShakers: true,
+  limitGameWindow: false,
+  cookRateBudget: COOK_RATE_BUDGET,
 };
 type CompassOptimizerPrefs = {
   category: CompassCategory;

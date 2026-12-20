@@ -26,6 +26,14 @@ export type SushiSettings = {
   letAutoBuyUpgrades?: boolean;
   /** Bucks never spent on upgrades, in hours of bucks income (default 0). */
   reserveHours?: number;
+  /**
+   * The limited mode, for a PC the player also uses (#267; off by default):
+   * the Cook tier stays within `cookRateBudget`, and each Cycle gives the
+   * Game window back instead of staying in the station for the fuel.
+   */
+  limitGameWindow?: boolean;
+  /** The limited mode's Cook rate budget in Cooks an hour (default 120). */
+  cookRateBudget?: number;
 };
 
 /**

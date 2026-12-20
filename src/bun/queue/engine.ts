@@ -319,10 +319,14 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
     if (outcome.nextRunAt !== undefined) {
       // The Run asked to come back: the same item (same id, same transcript)
       // waits until then, and other items run in between.
+      // It goes behind the other items, so one that came due while it ran
+      // runs before it, even when it comes back at once (#267, ADR 0012).
       comingBack.add(item.itemId);
       item.status = "queued";
       item.nextRunAt = outcome.nextRunAt;
       item.lastError = undefined;
+      queue.splice(index, 1);
+      queue.push(item);
     } else if (outcome.cancelled && comingBack.has(item.itemId)) {
       // Cancelled by pause mid-Run, after an earlier Run asked to come back:
       // run again once the Queue resumes.

@@ -56,6 +56,7 @@ import {
   emptySlots,
   fuelCost,
   fuelGen,
+  NEXT_CYCLE_MIN_MINUTES,
   parkedLayout,
   autoCookTier,
   cookTierText,
@@ -73,7 +74,7 @@ import {
 } from "@/shared/sushi/planner";
 import type { ObjectiveSpec } from "@/shared/sushi/planning";
 import { type Creation, cookCreation } from "@/shared/sushi/rules";
-import { settingOn } from "@/shared/sushi/settings";
+import { cookRateBudgetOf, settingOn } from "@/shared/sushi/settings";
 import {
   SHAKER_KINDS,
   shakerFuelOf,
@@ -88,7 +89,10 @@ import type { SushiStationData } from "@/types/sushi-station";
 import type { Game, Point, Target } from "../../../game/game";
 import { isCancellation } from "../../../game/protocol";
 import type { RunSave } from "../../../save/run-save";
-import type { CancellationToken } from "../../../utils/cancellation-token";
+import {
+  type CancellationToken,
+  delay,
+} from "../../../utils/cancellation-token";
 import { type NextRun, noExit, type OnExit } from "../../define-script";
 import {
   type BoardRead,
@@ -208,6 +212,11 @@ export type AutoRun = {
   recentCycles?: (since: number) => readonly CycleSummary[];
   /** Waits between looks (the Knowledge tab); defaults to `Bun.sleep`. */
   pause?: (ms: number) => Promise<void>;
+  /**
+   * The Fill hold's wait for the next Cook's fuel (#267): ends early, by
+   * throwing, when the Run is cancelled. Defaults to `delay` on the Run's token.
+   */
+  wait?: (ms: number) => Promise<void>;
   /**
    * Where the planner, the Record hold and the next steps run (#258, ADR
    * 0014): the Run's planning worker; defaults to the thread.
@@ -566,7 +575,13 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     }
     const snapshot = run.save.latest();
     const save = sushiSaveOf(snapshot);
-    station = snapshot === null ? null : parseSushiStation(snapshot.save);
+    const parsed = snapshot === null ? null : parseSushiStation(snapshot.save);
+    // The Cook rate budget is the settings' (#267): every forecast built from
+    // the station counts the same Cook tier.
+    station =
+      parsed === null
+        ? null
+        : { ...parsed, cookRateBudget: cookRateBudgetOf(settings) };
     if (save === null || station === null) {
       log(
         "error",
@@ -850,14 +865,34 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     });
 
     let stopCooking = false;
-    /** Cooks into the empty Slots while the fuel lasts, each read. */
-    const cookRound = async (): Promise<number> => {
+    const wait = run.wait ?? ((ms: number) => delay(ms, run.token));
+    /**
+     * Cooks into the empty Slots while the fuel lasts, each read. `stay`
+     * (#267): when the next Cook's fuel comes inside the 1-minute floor, wait
+     * for it in the station instead of ending the Cycle.
+     */
+    const cookRound = async (stay = false): Promise<number> => {
       const made: string[] = [];
-      while (!stopCooking && fuel >= cost) {
+      while (!stopCooking) {
         run.token.throwIfCancelled();
         const at = firstEmpty(read.board);
         if (at < 0) {
           break;
+        }
+        if (fuel < cost) {
+          const gen = fuelGen(model, onScreen(read.board));
+          const ms =
+            gen > 0 ? Math.ceil(((cost - fuel) / gen) * 3_600_000) : Infinity;
+          if (!stay || !(ms <= NEXT_CYCLE_MIN_MINUTES * 60_000)) {
+            break;
+          }
+          log(
+            "info",
+            `Fill hold — fuel for the next Cook of Tier ${cookTier} in ${duration(ms)}, inside the ${NEXT_CYCLE_MIN_MINUTES} min floor: the Cycle stays in the station and waits for it`
+          );
+          await wait(ms);
+          fuel = Math.min(model.fuelCap, fuel + (gen * ms) / 3_600_000);
+          continue;
         }
         const before = read;
         await run.game.click(COOK_BUTTON, SUSHI_CLICK_OPTIONS);
@@ -1112,8 +1147,14 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     // full Board Salt goes first. A Fill hold then plays its Bursts with the
     // Priority's objective and holds again once they free a Slot; a Record
     // hold plays one Burst for the record and ends.
+    // With no Cook rate budget (#267) the Fill hold stays in the station for
+    // fuel that comes inside the 1-minute floor until its full-Board Bursts;
+    // the limited mode gives the Game window back, as ADR 0012 has it.
+    const staysForFuel =
+      hold?.kind === "fill" && cookRateBudgetOf(settings) === null;
+    let burstFull = false;
     for (let round = 0; round < MAX_ROUNDS; round++) {
-      await cookRound();
+      await cookRound(staysForFuel && holding && !burstFull);
       if (refused) {
         break;
       }
@@ -1127,6 +1168,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           break;
         }
         if (hold.kind === "fill") {
+          burstFull = true;
           if (!saltTried) {
             log(
               "info",

@@ -69,7 +69,7 @@ import {
 } from "./optimizer";
 import { CLOUD_WRITE_INTERVAL_MS } from "./overlay";
 import { type Budget, DEFAULT_BUDGET, plan } from "./planner";
-import { settingOn } from "./settings";
+import { cookRateBudgetOf, settingOn } from "./settings";
 import {
   SHAKER_KINDS,
   SHAKER_STAT,
@@ -258,9 +258,11 @@ const amount = (n: number): string =>
 const hoursText = (h: number): string =>
   !Number.isFinite(h)
     ? "never"
-    : h < 1
-      ? `${Math.max(0, Math.round(h * 60))} min`
-      : `${h.toFixed(1)} h`;
+    : h * 60 < 1
+      ? `${Math.max(0, Math.round(h * 3600))} s`
+      : h < 1
+        ? `${Math.round(h * 60)} min`
+        : `${h.toFixed(1)} h`;
 
 const columnsText = (columns: readonly number[]): string =>
   columns.length === 0
@@ -525,8 +527,14 @@ export const fillHoldWait = (state: {
 
 /** Auto's next steps over `input.board` (else the Save's Board). */
 export const nextSteps = (input: NextStepsInput): NextSteps => {
-  const { station } = input;
   const settings = input.settings ?? {};
+  // The Cook rate budget is the settings' (#267): every forecast below
+  // builds its model from this station, so they count the same Cook tier.
+  const budget = cookRateBudgetOf(settings);
+  const station: SushiStationData = {
+    ...input.station,
+    cookRateBudget: budget,
+  };
   const levels = input.levels ?? station.upgradeLevels;
   const sushi = docOf(station);
   const stats = numbers(sushi[4]);
@@ -562,7 +570,8 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
       : null;
   const sleep = (
     waits: readonly ({ minutes: number; why: string } | null)[],
-    note = ""
+    note = "",
+    floor: number = NEXT_CYCLE_MIN_MINUTES
   ): NextSteps["nextCycleMinutes"] => {
     let best = {
       minutes: NEXT_CYCLE_MAX_MINUTES,
@@ -573,17 +582,24 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
         best = w;
       }
     }
-    const minutes = Math.max(
-      NEXT_CYCLE_MIN_MINUTES,
-      Math.min(NEXT_CYCLE_MAX_MINUTES, Math.ceil(best.minutes))
-    );
+    // Under a minute with no floor (#267): to the second.
+    const seconds =
+      best.minutes < floor || best.minutes >= 1
+        ? null
+        : Math.max(0, Math.ceil(best.minutes * 60));
+    const minutes =
+      seconds !== null
+        ? seconds / 60
+        : Math.max(
+            floor,
+            Math.min(NEXT_CYCLE_MAX_MINUTES, Math.ceil(best.minutes))
+          );
     steps.push({
       kind: "sleep",
-      decision: `sleep ${minutes} min`,
+      decision:
+        seconds !== null ? `sleep ${seconds} s` : `sleep ${minutes} min`,
       reason: `the next useful action: ${best.why}${
-        best.minutes < NEXT_CYCLE_MIN_MINUTES
-          ? `, never under ${NEXT_CYCLE_MIN_MINUTES} min`
-          : ""
+        best.minutes < floor ? `, never under ${floor} min` : ""
       }${note}`,
       youDoThis: false,
       sources: ["save", "board read"],
@@ -703,29 +719,46 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
     });
   }
   const empty = emptySlots(before);
-  const affordable = cost > 0 ? Math.floor(fuel / cost) : 0;
+  const priority = settings.priority ?? "auto";
+  const context = contextFromSave(
+    { upgrades: levels, discovery: numbers(sushi[5]) },
+    before
+  );
+  // With no Cook rate budget (#267) a Fill hold's Cycle stays in the station
+  // while each more Cook's fuel comes within the 1-minute floor: it Cooks
+  // every empty Slot this Cycle, whatever the fuel on hand.
+  const refillHours = state.gen > 0 ? cost / state.gen : Infinity;
+  const staysForFuel =
+    budget === null &&
+    context.windOwned &&
+    priority !== "push-tier" &&
+    !(priority === "combo-record" && !context.comboMeterOwned) &&
+    refillHours * 60 <= NEXT_CYCLE_MIN_MINUTES;
+  const onHand = cost > 0 ? Math.floor(fuel / cost) : 0;
+  const affordable = staysForFuel ? Math.max(empty, onHand) : onHand;
   const cooksNow = Math.min(empty, affordable);
+  const short = b.kind === "fuel" && !staysForFuel;
   steps.push({
     kind: "cook",
-    decision:
-      b.kind === "fuel"
-        ? `wait for fuel, then Cook Tier ${cookTier}`
-        : b.kind === "slots"
-          ? `Cook nothing until a Merge frees a Slot`
-          : `Cook Tier ${cookTier} into ${plural(cooksNow, "empty Slot")}`,
+    decision: short
+      ? `wait for fuel, then Cook Tier ${cookTier}`
+      : b.kind === "slots"
+        ? `Cook nothing until a Merge frees a Slot`
+        : `Cook Tier ${cookTier} into ${plural(cooksNow, "empty Slot")}`,
     reason: `${describeBottleneck(b, state)}${
-      b.kind === "none" ? "; each Cook's Tier is read, never predicted" : ""
+      b.kind === "slots"
+        ? ""
+        : staysForFuel && onHand < empty
+          ? `; the fuel for each more Cook comes in ${hoursText(refillHours)}, so the Cycle stays in the station and Cooks as it comes`
+          : b.kind === "none"
+            ? "; each Cook's Tier is read, never predicted"
+            : ""
     }`,
     youDoThis: false,
     sources: ["save", "board read"],
   });
 
   // Burst with the Priority's objective (ADR 0010, 0013).
-  const priority = settings.priority ?? "auto";
-  const context = contextFromSave(
-    { upgrades: levels, discovery: numbers(sushi[5]) },
-    before
-  );
   let after = before;
   let merges = 0;
   // The hold (#252, #261): the Fill hold with the Wind, else the Record
@@ -735,7 +768,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   const hold = refused
     ? null
     : burstHold({ board: before, context, cookTier, record, priority });
-  const holdCooks = b.kind === "fuel" ? 0 : Math.min(empty, affordable);
+  const holdCooks = short ? 0 : Math.min(empty, affordable);
   const holding = hold?.holding === true;
   /** The Board fills this Cycle, so the held Burst plays on it. */
   const heldBurst = holding && holdCooks === empty;
@@ -834,7 +867,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
 
   // Cooks and Merges repeat while fuel and Slots allow: the Board ends full
   // when the fuel covers every Slot the Merges free.
-  const cooks = b.kind === "fuel" ? 0 : Math.min(empty + merges, affordable);
+  const cooks = short ? 0 : Math.min(empty + merges, affordable);
   const emptyAtEnd = empty + merges - cooks;
 
   // Shakers (#242): Salt, then Pepper, on the Board after the Bursts and
@@ -858,14 +891,19 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   // Salt goes right before a held Burst, on its full Board (#252, #261); Pepper after the Bursts.
   const saltFirst = heldBurst
     ? shakersAfterBursts({
-        ...shakerInputs(cookedFull(before, cookTier), fuel - empty * cost),
+        ...shakerInputs(
+          cookedFull(before, cookTier),
+          Math.max(0, fuel - empty * cost)
+        ),
         owned: { ...owned, pepper: false },
       })
     : null;
   const rest = shakersAfterBursts({
     ...shakerInputs(
       filled,
-      (saltFirst?.fuel ?? fuel - empty * cost) - (cooks - empty) * cost
+      saltFirst === null
+        ? Math.max(0, fuel - cooks * cost)
+        : Math.max(0, saltFirst.fuel - (cooks - empty) * cost)
     ),
     ...(saltFirst === null ? {} : { owned: { ...owned, salt: false } }),
   });
@@ -959,9 +997,20 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
             ? shakerFuel(shakerInputs(after, 0).fuel)
             : 0)
       )
-    : fuel - cooks * cost;
+    : Math.max(0, fuel - cooks * cost);
   const gen = fuelGen(model, parked);
-  const fillWait = hold?.kind === "fill" && emptyAtEnd > 0;
+  // With no Cook rate budget (#267) a Fill hold's Cycle stays for the fuel
+  // and the next one comes with the next Cook's fuel, with no 1-minute
+  // floor; the limited mode wakes for every empty Slot or the cap's share.
+  const staying = hold?.kind === "fill" && budget === null;
+  const fillWait = hold?.kind === "fill" && !staying && emptyAtEnd > 0;
+  const nextCookWait = (from: number) => {
+    const hours = gen > 0 ? Math.max(0, cost - from) / gen : Infinity;
+    return {
+      minutes: hours * 60,
+      why: `fuel for the next Cook of Tier ${cookTier} in ${hoursText(hours)}`,
+    };
+  };
   const fuelWait = fillWait
     ? fillHoldWait({
         emptySlots: emptyAtEnd,
@@ -971,16 +1020,18 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
         gen,
         cap: model.fuelCap,
       })
-    : emptyAtEnd > 0
-      ? {
-          minutes:
-            (gen > 0 ? Math.max(0, cost - fuelLeft) / gen : Infinity) * 60,
-          why: `fuel for the next Cook of Tier ${cookTier} in ${hoursText(
-            gen > 0 ? Math.max(0, cost - fuelLeft) / gen : Infinity
-          )}`,
-        }
-      : null;
-  const nextCycleMinutes = sleep([fuelWait, bucksWait]);
+    : // A staying Cycle's first action is its first Cook: from the fuel on
+      // hand while a Slot is empty now, else after the Bursts (#267).
+      staying && empty > 0
+      ? nextCookWait(fuel)
+      : emptyAtEnd > 0
+        ? nextCookWait(fuelLeft)
+        : null;
+  const nextCycleMinutes = sleep(
+    [fuelWait, bucksWait],
+    "",
+    staying ? 0 : NEXT_CYCLE_MIN_MINUTES
+  );
 
   return {
     steps,

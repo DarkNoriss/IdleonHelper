@@ -9,7 +9,7 @@ import {
   knowledgeRateFromSave,
   saveBoard,
 } from "./knowledge-rate";
-import { fuelGen, stationModelFromSave } from "./optimizer";
+import { COOK_RATE_BUDGET, fuelGen, stationModelFromSave } from "./optimizer";
 import { upgradeTerms } from "./upgrade-terms";
 import { candidateFor, positionOf, shopFromSave } from "./upgrades";
 
@@ -32,14 +32,17 @@ const FASTBURN_OFF: Record<number, number> = {
 const NOW = 1_800_000_000_000;
 const HOUR = 3_600_000;
 
-/** The Sample Save's station with some upgrade levels (by id) changed. */
+/**
+ * The Sample Save's station with some upgrade levels (by id) changed, in the
+ * limited mode's Cook rate budget (#267): the ADR 0015 figures (c* - 4).
+ */
 const sample = (levels: Record<number, number> = {}): SushiStationData => {
   const station = parseSushiStation(sampleSave)!;
   const upgradeLevels = [...station.upgradeLevels];
   for (const [id, level] of Object.entries(levels)) {
     upgradeLevels[Number(id)] = level;
   }
-  return { ...station, upgradeLevels };
+  return { ...station, upgradeLevels, cookRateBudget: COOK_RATE_BUDGET };
 };
 
 /** The Sample Save with every empty Slot holding a Cook-tier (36) sushi: Slots are the Bottleneck. */

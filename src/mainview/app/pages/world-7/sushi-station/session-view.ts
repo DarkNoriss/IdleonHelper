@@ -20,8 +20,13 @@ export const clock = (ms: number): string => {
   return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 };
 
-const minutesUntil = (at: number, now: number) =>
-  Math.max(0, Math.round((at - now) / MINUTE_MS));
+/** "in 25 min", or under a minute "in 25 s" (#267: a Fill hold comes back with the next Cook's fuel). */
+const inTime = (at: number, now: number): string => {
+  const ms = Math.max(0, at - now);
+  return ms < MINUTE_MS
+    ? `in ${Math.round(ms / 1000)} s`
+    : `in ${Math.round(ms / MINUTE_MS)} min`;
+};
 
 export type SessionStatus = {
   readonly tone: "info" | "hold" | "warn" | "error";
@@ -58,7 +63,7 @@ export const sessionStatus = ({
     };
   }
   const cycle = `Cycle ${summaries.length} ${last.result}`;
-  const when = `${clock(last.nextCycleAt)} (in ${minutesUntil(last.nextCycleAt, now)} min)`;
+  const when = `${clock(last.nextCycleAt)} (${inTime(last.nextCycleAt, now)})`;
   if (last.result === "frozen") {
     return {
       tone: "warn",
