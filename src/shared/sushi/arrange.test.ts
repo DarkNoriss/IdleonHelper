@@ -1,0 +1,66 @@
+import { describe, expect, it } from "bun:test";
+import { arrangementSteps } from "./arrange";
+import { type Board, defaultContext, formatBoard, parseBoard } from "./board";
+
+const ctx = defaultContext(40);
+
+/** The Board an Arrangement's Swaps leave. */
+const arranged = (board: Board, kind: "descending" | "sawtooth"): string[] =>
+  formatBoard(arrangementSteps(board, ctx, kind).at(-1)?.prediction ?? board);
+
+describe("arrangementSteps", () => {
+  it("descending: every sushi sorted by Tier along the Wind's path, wrapping from column 14 into the next row's column 0", () => {
+    const board = parseBoard([
+      "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15",
+      "16 17 18 19 20 # # # # # # # # # #",
+    ]);
+    expect(arranged(board, "descending")).toEqual([
+      "20 19 18 17 16 15 14 13 12 11 10 9 8 7 6",
+      "5 4 3 2 1 # # # # # # # # # #",
+    ]);
+  });
+
+  it("sawtooth: strictly descending runs, each taking one sushi of every Tier left, highest run first", () => {
+    const board = parseBoard([
+      "30 31 30 32 31 30 33 30 32 31 30 31 30 32 33",
+      "30 31 # # # # # # # # # # # # #",
+    ]);
+    // 7 T30, 5 T31, 3 T32, 2 T33.
+    expect(arranged(board, "sawtooth")).toEqual([
+      "33 32 31 30 33 32 31 30 32 31 30 31 30 31 30",
+      "30 30 # # # # # # # # # # # # #",
+    ]);
+  });
+
+  it("leaves Unreadable Slots and locked positions alone and plans only Swaps on a full Board, never a Merge", () => {
+    const board = parseBoard([
+      "30 31 30 ? 31 30 # 30 32 31 30 31 30 32 33",
+      "30 31 30 31 #",
+    ]);
+    for (const kind of ["descending", "sawtooth"] as const) {
+      const steps = arrangementSteps(board, ctx, kind);
+      expect(steps.length).toBeGreaterThan(0);
+      expect(steps.every((s) => s.kind === "swap")).toBe(true);
+      expect(steps.some((s) => [3, 6, 19].includes(s.from))).toBe(false);
+      expect(steps.some((s) => [3, 6, 19].includes(s.to))).toBe(false);
+      const after = formatBoard(steps.at(-1)!.prediction);
+      expect(after[0]!.split(" ")[3]).toBe("?");
+      expect(after[0]!.split(" ")[6]).toBe("#");
+      // Same sushi, only moved: a Merge would change the count of a Tier.
+      const tiers = (rows: string[]) =>
+        rows
+          .join(" ")
+          .split(" ")
+          .filter((t) => /^\d+$/.test(t))
+          .sort();
+      expect(tiers(after)).toEqual(tiers(formatBoard(board)));
+    }
+    expect(
+      formatBoard(arrangementSteps(board, ctx, "descending").at(-1)!.prediction)
+    ).toEqual([
+      // 1 T33, 2 T32, 6 T31, 8 T30, over the 17 readable Slots.
+      "33 32 32 ? 31 31 # 31 31 31 31 30 30 30 30",
+      "30 30 30 30 # # # # # # # # # # #",
+    ]);
+  });
+});
