@@ -258,9 +258,11 @@ const amount = (n: number): string =>
 const hoursText = (h: number): string =>
   !Number.isFinite(h)
     ? "never"
-    : h < 1
-      ? `${Math.max(0, Math.round(h * 60))} min`
-      : `${h.toFixed(1)} h`;
+    : h * 60 < 1
+      ? `${Math.max(0, Math.round(h * 3600))} s`
+      : h < 1
+        ? `${Math.round(h * 60)} min`
+        : `${h.toFixed(1)} h`;
 
 const columnsText = (columns: readonly number[]): string =>
   columns.length === 0
@@ -568,7 +570,8 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
       : null;
   const sleep = (
     waits: readonly ({ minutes: number; why: string } | null)[],
-    note = ""
+    note = "",
+    floor: number = NEXT_CYCLE_MIN_MINUTES
   ): NextSteps["nextCycleMinutes"] => {
     let best = {
       minutes: NEXT_CYCLE_MAX_MINUTES,
@@ -579,17 +582,24 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
         best = w;
       }
     }
-    const minutes = Math.max(
-      NEXT_CYCLE_MIN_MINUTES,
-      Math.min(NEXT_CYCLE_MAX_MINUTES, Math.ceil(best.minutes))
-    );
+    // Under a minute with no floor (#267): to the second.
+    const seconds =
+      best.minutes < floor || best.minutes >= 1
+        ? null
+        : Math.max(0, Math.ceil(best.minutes * 60));
+    const minutes =
+      seconds !== null
+        ? seconds / 60
+        : Math.max(
+            floor,
+            Math.min(NEXT_CYCLE_MAX_MINUTES, Math.ceil(best.minutes))
+          );
     steps.push({
       kind: "sleep",
-      decision: `sleep ${minutes} min`,
+      decision:
+        seconds !== null ? `sleep ${seconds} s` : `sleep ${minutes} min`,
       reason: `the next useful action: ${best.why}${
-        best.minutes < NEXT_CYCLE_MIN_MINUTES
-          ? `, never under ${NEXT_CYCLE_MIN_MINUTES} min`
-          : ""
+        best.minutes < floor ? `, never under ${floor} min` : ""
       }${note}`,
       youDoThis: false,
       sources: ["save", "board read"],
@@ -967,7 +977,11 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
       )
     : fuel - cooks * cost;
   const gen = fuelGen(model, parked);
-  const fillWait = hold?.kind === "fill" && emptyAtEnd > 0;
+  // With no Cook rate budget (#267) a Fill hold's Cycle stays for the fuel
+  // and the next one comes with the next Cook's fuel, with no 1-minute
+  // floor; the limited mode wakes for every empty Slot or the cap's share.
+  const staying = hold?.kind === "fill" && budget === null;
+  const fillWait = hold?.kind === "fill" && !staying && emptyAtEnd > 0;
   const fuelWait = fillWait
     ? fillHoldWait({
         emptySlots: emptyAtEnd,
@@ -986,7 +1000,11 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
           )}`,
         }
       : null;
-  const nextCycleMinutes = sleep([fuelWait, bucksWait]);
+  const nextCycleMinutes = sleep(
+    [fuelWait, bucksWait],
+    "",
+    staying ? 0 : NEXT_CYCLE_MIN_MINUTES
+  );
 
   return {
     steps,

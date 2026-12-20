@@ -54,7 +54,7 @@ describe("the Advisor page on the Sample Save", () => {
     expect(page).toContain(
       "because Fill hold — with Heat of the East Wind owned"
     );
-    expect(page).toMatch(/sleep \d+ min/);
+    expect(page).toMatch(/sleep \d+ (s|min)/);
     expect(page).not.toContain("you do this");
   });
 

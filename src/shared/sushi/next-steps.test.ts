@@ -167,7 +167,9 @@ describe("nextSteps on the Sample Save", () => {
       }
     );
     expect(nextCycleMinutes).toBeLessThanOrEqual(NEXT_CYCLE_MAX_MINUTES);
-    expect(step(steps, "sleep")!.decision).toContain("min");
+    // Under a minute it is said to the second (#267: no floor while the
+    // Fill hold stays for the fuel).
+    expect(step(steps, "sleep")!.decision).toMatch(/^sleep \d+ (s|min)$/);
   });
 
   it("refuses Combo record without Combo Meter", () => {
