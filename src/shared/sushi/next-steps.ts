@@ -11,6 +11,7 @@
  * (#261, ADR 0015: "Fill hold: N of M Slots", then "Burst on the full
  * Board"), the Record hold without it (#252: "Record hold: N of M Slots",
  * "Burst for a Combo record"); the Shakers step goes before a held Burst.
+ * A Fill hold's held Burst is followed by the Consolidation (#275, ADR 0019).
  * The Cook tier with the Wind is `c* - k` within the Cook rate budget.
  * #241 reads `nextCycleMinutes` for the Queue.
  *
@@ -30,7 +31,9 @@ import {
   contextFromSave,
   POSITIONS,
   type Position,
+  TOP_TIER,
 } from "./board";
+import { consolidation } from "./consolidation";
 import type { CycleSummary } from "./cycle-summary";
 import {
   burstHold,
@@ -114,6 +117,7 @@ export type NextStepKind =
   | "cook-tier"
   | "cook"
   | "burst"
+  | "consolidation"
   | "shakers"
   | "park"
   | "saffron"
@@ -770,6 +774,8 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   // Burst with the Priority's objective (ADR 0010, 0013).
   let after = before;
   let merges = 0;
+  /** Slots the Consolidation frees after the held Burst; no Cook fills them this Cycle. */
+  let consolidated = 0;
   // The hold (#252, #261): the Fill hold with the Wind, else the Record
   // hold; the best Combo is Auto's own when it has one.
   const record = input.bestCombo ?? stats[COMBO_RECORD_STAT] ?? 0;
@@ -868,6 +874,27 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
       youDoThis: false,
       sources: ["board read"],
     });
+    // The Consolidation (#275, ADR 0019) right after the held Burst.
+    const c = consolidation(
+      after,
+      contextFromSave({ upgrades: levels, discovery: numbers(sushi[5]) }, after)
+    );
+    consolidated = c.freed;
+    after = c.steps.at(-1)?.prediction ?? after;
+    burstSteps.push({
+      kind: "consolidation",
+      decision:
+        c.freed === 0
+          ? "no Consolidation"
+          : `Consolidation: ${plural(c.freed, "Merge")} of Stranded sushi`,
+      reason: `after the held Burst every pair of Stranded sushi (above the Tier limit ${c.limitBefore}, below Tier ${TOP_TIER}) Merges, lowest Tier first, so the Slots free up for the next fill: ${
+        c.freed === 0
+          ? "none has a pair"
+          : `${plural(c.freed, "Slot")} freed, Tier limit ${c.limitBefore}${c.limitAfter === c.limitBefore ? "" : ` -> ${c.limitAfter}`}`
+      }`,
+      youDoThis: false,
+      sources: ["board read"],
+    });
   } else {
     const result = priorityPlan(before);
     merges = result.merges;
@@ -890,7 +917,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   // Cooks and Merges repeat while fuel and Slots allow: the Board ends full
   // when the fuel covers every Slot the Merges free.
   const cooks = short ? 0 : Math.min(empty + merges, affordable);
-  const emptyAtEnd = empty + merges - cooks;
+  const emptyAtEnd = empty + merges - cooks + consolidated;
 
   // Shakers (#242): Salt, then Pepper, on the Board after the Bursts and
   // Cooks when it is full; Saffron after the park.

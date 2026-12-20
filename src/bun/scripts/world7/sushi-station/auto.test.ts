@@ -1608,6 +1608,84 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     });
   });
 
+  test("the Consolidation (#275, ADR 0019): after the held Burst, the pair of Stranded 10s Merges (no chain) before the park", async () => {
+    // As above, with the highest Tier ever 14 (limit 8) and a pair of 10s
+    // the Burst leaves alone: a Merge of them frees a Slot no fuel fills.
+    const b0 = ["8 6 6 4 . 10 10"];
+    const full = ["8 6 6 4 4 10 10"];
+    const b2 = ["8 6 6 5 . 10 10"];
+    const b3 = ["8 . 7 6 . 10 10"];
+    const b4 = ["8 . 7 6 . 11 ."];
+    const b5 = ["11 . 7 6 . 8 ."];
+    const parked = ["11 8 7 6 . . ."];
+    const { replay, lines, cycle } = await run(
+      recording(
+        [
+          {
+            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            input: click(COOK_BUTTON),
+          },
+          { looks: [cookLook(b0, 4, full)], input: drag(4, 3) },
+          {
+            looks: [verifyLook(full, [4, 3], VERIFY, b2)],
+            input: drag(1, 2),
+          },
+          {
+            looks: [
+              verifyLook(
+                b2,
+                [1, 2, 3, 4],
+                VERIFY + CHAIN_BASE_MS + LIFT_MS,
+                b3
+              ),
+            ],
+            input: drag(6, 5),
+          },
+          // The park after it: the 11 goes first, the 8 next to it.
+          { looks: [verifyLook(b3, [6, 5], VERIFY, b4)], input: drag(5, 0) },
+          { looks: [verifyLook(b4, [5, 0], VERIFY, b5)], input: drag(5, 1) },
+          { looks: [verifyLook(b5, [5, 1], VERIFY, parked), gloveLook("off")] },
+        ],
+        [
+          saveRead(
+            dir,
+            playing({
+              rows: b0,
+              fuel: 60,
+              cookTier: 4,
+              highestTierEver: 14,
+              upgrades: WIND,
+            })
+          ),
+        ]
+      ),
+      barTier
+    );
+
+    expect(replay.input).toEqual([
+      click(COOK_BUTTON),
+      drag(4, 3),
+      drag(1, 2),
+      drag(6, 5),
+      drag(5, 0),
+      drag(5, 1),
+    ]);
+    const msgs = lines.map((l) => l.msg);
+    expect(msgs).toContain(
+      "sushi-auto: Consolidation — 1 Merge of Stranded sushi: r0c6 T10 onto r0c5; 1 Slot freed; Tier limit 8 -> 8"
+    );
+    const consolidated = msgs.findIndex((m) =>
+      m.startsWith("sushi-auto: Consolidation")
+    );
+    expect(msgs[consolidated + 1]).toStartWith("sushi-auto: park —");
+    expect(cycle.summary).toMatchObject({
+      result: "done",
+      merges: 3,
+      windLifts: 1,
+      consolidation: { merges: 1, limitBefore: 8, limitAfter: 8 },
+    });
+  });
+
   test("the Cook fills the Board and the Fill hold's forecast beats the record: the Burst is played Combo score first (#244 pass 3)", async () => {
     // As above, with Combo Meter owned and a best Combo of 3: the forecast
     // on the Board cooked full plans a Combo past 3, so the Burst is the

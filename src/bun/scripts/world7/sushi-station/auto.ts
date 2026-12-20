@@ -25,7 +25,9 @@ import {
   highestOn,
   type SushiContext,
   slotName,
+  tierLimit,
 } from "@/shared/sushi/board";
+import { consolidation } from "@/shared/sushi/consolidation";
 import type {
   CycleBottleneck,
   CycleResult,
@@ -287,6 +289,11 @@ export const summaryLine = (s: CycleSummary): string =>
           `${holdName(s.hold.kind)} ${s.hold.holding ? "on" : "off"}: ${s.hold.filled} of ${s.hold.owned} Slots${s.hold.plannedCombo === null ? "" : `, planned Combo ${s.hold.plannedCombo} against ${s.hold.record}`}`,
         ]),
     ...(s.arrangement == null ? [] : [`Arrangement ${s.arrangement}`]),
+    ...(s.consolidation == null
+      ? []
+      : [
+          `Consolidation ${plural(s.consolidation.merges, "Merge")}, Tier limit ${s.consolidation.limitBefore}${s.consolidation.limitAfter === s.consolidation.limitBefore ? "" : ` -> ${s.consolidation.limitAfter}`}`,
+        ]),
     ...(s.longestWindChain == null ||
     (s.longestWindChain.predicted === 0 && s.longestWindChain.read === 0)
       ? []
@@ -478,6 +485,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
   let holdEnd: CycleSummary["hold"] = null;
   /** The Arrangement picked before the held Burst (#272). */
   let arrangement: ArrangementKind | null = null;
+  let consolidationEnd: CycleSummary["consolidation"] = null;
   let highestTier = 0;
   let newTiers: number[] = [];
   let fuelLeft: number | null = null;
@@ -555,6 +563,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       knowledgeLevels: [...knowledgeLevels],
       hold: holdEnd,
       arrangement,
+      consolidation: consolidationEnd,
       cookTier: barAtEnd,
       longestWindChain,
       nextCycleAt,
@@ -1192,6 +1201,77 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       }
     };
 
+    /** A Fill hold's Burst played this Cycle: the Consolidation follows it. */
+    let heldBurst = false;
+
+    /**
+     * The Consolidation (#275, ADR 0019): every pair of Stranded sushi
+     * Merges, lowest Tier first, carried out predict-and-verify; above the
+     * Tier limit no Wind chain starts, so there is no chain wait.
+     */
+    const consolidate = async (): Promise<void> => {
+      const limitBefore = tierLimit(contextOf(read.board));
+      const made: string[] = [];
+      for (;;) {
+        run.token.throwIfCancelled();
+        if (plans >= MAX_PLANS) {
+          log(
+            "error",
+            `stop — ${MAX_PLANS} plans and the Board is still not done`
+          );
+          throw new CycleStop("plans");
+        }
+        const board = onScreen(read.board);
+        const { steps } = consolidation(board, contextOf(board));
+        if (steps.length === 0) {
+          break;
+        }
+        plans++;
+        const outcome = await carryOut(
+          steps,
+          read,
+          run.game,
+          theReader,
+          () => {},
+          { now, drags, onChain: noteChain }
+        );
+        read = outcome.read;
+        settled = outcome.kind !== "mismatch";
+        for (const [i, s] of outcome.done.entries()) {
+          const mismatched =
+            outcome.kind === "mismatch" && i === outcome.done.length - 1;
+          create(
+            mismatched ? shownCreations(s, read.board) : (s.creations ?? [])
+          );
+          made.push(
+            `${slotName(s.from)} T${(s.creations?.[0]?.tier ?? 1) - 1} onto ${slotName(s.to)}`
+          );
+        }
+        merges += outcome.merges;
+        if (outcome.kind === "mismatch") {
+          log("info", outcome.line);
+          dropped = outcome.dropped ? dropped + 1 : 0;
+          if (dropped >= DROPPED_DRAGS_LIMIT) {
+            log(
+              "error",
+              `stop — the game took none of the last ${DROPPED_DRAGS_LIMIT} drags`
+            );
+            throw new CycleStop("dropped");
+          }
+        } else {
+          dropped = 0;
+        }
+      }
+      const limitAfter = tierLimit(contextOf(read.board));
+      consolidationEnd = { merges: made.length, limitBefore, limitAfter };
+      log(
+        "info",
+        made.length === 0
+          ? `Consolidation — no pair of Stranded sushi above the Tier limit ${limitBefore}`
+          : `Consolidation — ${plural(made.length, "Merge")} of Stranded sushi: ${made.join(", ")}; ${plural(made.length, "Slot")} freed; Tier limit ${limitBefore} -> ${limitAfter}`
+      );
+    };
+
     // Cook and Merge repeat while fuel and Slots allow; never a Cook inside a
     // Burst. A hold Cooks and holds its Bursts while a Slot is empty; on the
     // full Board Salt goes first. A Fill hold then plays its Bursts with the
@@ -1252,9 +1332,11 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
               "info",
               `Burst for a Combo record — the Fill hold's forecast Combo ${hold.plannedCombo} beats the best ${hold.record}: one Burst, Combo score first`
             );
+            heldBurst = true;
             await burstRound(true);
             continue;
           }
+          heldBurst = true;
           if ((await burstRound()) === 0) {
             break;
           }
@@ -1273,6 +1355,10 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       if ((await burstRound()) === 0) {
         break;
       }
+    }
+    // The Consolidation (#275, ADR 0019) right after the last held Burst.
+    if (heldBurst) {
+      await consolidate();
     }
     // Shakers (#242): Salt (unless it went before a record Burst), then
     // Pepper, on the full Board after the Bursts.
