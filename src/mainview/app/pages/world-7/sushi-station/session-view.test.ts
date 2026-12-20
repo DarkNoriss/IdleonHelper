@@ -79,6 +79,30 @@ describe("the status strip of a live Auto session", () => {
     );
   });
 
+  it("a Fill hold that comes back with the next Cook's fuel, under a minute (#267): the wait in seconds", () => {
+    const status = sessionStatus({
+      summaries: [
+        cycle({
+          nextCycleAt: at(10, 5) + 25_000,
+          nextCycleWhy: "fuel for the next Cook of Tier 35 in 25 s",
+          hold: {
+            kind: "fill",
+            holding: true,
+            filled: 54,
+            owned: 70,
+            plannedCombo: null,
+            record: 0,
+          },
+        }),
+      ],
+      running: false,
+      now: at(10, 5),
+    });
+    expect(status.text).toBe(
+      "Fill hold: 54 of 70 Slots — with Heat of the East Wind, Auto Cooks the Board full before every Burst so the Wind chains have no gaps — next Cycle at 10:05 (in 25 s)"
+    );
+  });
+
   it("a Fill hold with Combo Meter adds its planned Combo against the record", () => {
     const status = sessionStatus({
       summaries: [
