@@ -1,5 +1,7 @@
 # Bun canary is the only JS toolchain
 
+Status: superseded by ADR 0017 (the canary channel only; Bun as the sole JS toolchain stands).
+
 We develop, test, lint, format and build with a pinned Bun canary and no Node or pnpm on the dev machine: `bun install`, `bun test` (Vitest dropped), `bun lint` and `bun fmt` (oxlint/oxfmt-compatible, replacing Biome/Ultracite), and Bun running the Vite and Electrobun build steps. One fast tool replaces four, and Bun's built-in linter and formatter make a separate lint stack unnecessary. We take the canary channel on purpose, pinned to one build, to get those built-ins; the cost is tracking a pre-release and moving the pin deliberately.
 
 ## Consequences
