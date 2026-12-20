@@ -219,7 +219,7 @@ From #222 (code and live):
 - **Free use** chance = `min(0.6, (Q(21) + Knowledge[5] + Grid_Bonus(188,0)) / 100)`.
 - **Shake N' Bake**: each use adds one hour of fuel gen (10 h with chance `Q(20)` %), not capped on the spot.
 - **Salt**: each occupied Slot lifts one Tier with `P = 0.5 ^ max(0, t - (min(uniqueSushi, 53) - 8))`, all in one engine step (2026-12-20 code); it is one Combo of its own (ends a running one and leaves no window), never starts a Wind chain, and updates `Sushi[4][8]`.
-- **Pepper**: one Perfecto roll per occupied piece whose Tier is not yet Perfecto (`PerfectOdds(t)`), sets `Sushi[5][t] = 1`.
+- **Pepper**: one Perfecto roll per occupied piece whose Tier is not yet Perfecto (`PerfectOdds(t)`), sets `Sushi[5][t] = 1`. Seen live (#244, 2026-12-20): one use on a full Board took the count from 12 to 11 and left every Tier label reading as before, from 34 ms to 4.5 s after the click. Auto uses it on the held full Board right before its Burst, with Salt: a Fill-hold Cycle never ends on a full Board.
 - **Saffron**: bucks `+= round(1 + Q(22)) * CurrencyPerHour` (current board, best Combo multi). Verified live in #244 pass 2: Sasaphrax Saffron Lv 14 (`Sushi[2][22] = 14`), the game showing 1.53e34 bucks/hr; the Save written 5 s after one use held 2.31e35 bucks: 13-15 hours' worth (the bucks before the use were not read), against 15 by the formula.
 
 ## Knowledge

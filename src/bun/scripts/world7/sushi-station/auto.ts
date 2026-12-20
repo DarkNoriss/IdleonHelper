@@ -1267,13 +1267,19 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     }));
     let shakersStopped = false;
     let saltTried = false;
+    /** Pepper went on a held full Board (#244): not again after the Bursts. */
+    let pepperTried = false;
     let recordTried = false;
     /** Salt and/or Pepper as the rules decide, on the Board as read now. */
     const useShakers = async (kinds: {
       salt: boolean;
       pepper: boolean;
     }): Promise<void> => {
-      if (shakers === null || shakersStopped) {
+      if (
+        shakers === null ||
+        shakersStopped ||
+        (!kinds.salt && !kinds.pepper)
+      ) {
         return;
       }
       live.enter("shakers");
@@ -1487,7 +1493,8 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
               `Burst on the full Board — Fill hold: ${shakers === null ? "" : "Salt first, then "}Bursts with the Priority's objective`
             );
             saltTried = true;
-            await useShakers({ salt: true, pepper: false });
+            pepperTried = true;
+            await useShakers({ salt: true, pepper: true });
           } else {
             log(
               "info",
@@ -1532,7 +1539,8 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           `Burst for a Combo record — the Board is full: ${shakers === null ? "" : "Salt first, then "}one Burst, Combo score first`
         );
         saltTried = true;
-        await useShakers({ salt: true, pepper: false });
+        pepperTried = true;
+        await useShakers({ salt: true, pepper: true });
         await burstRound(true);
         continue;
       }
@@ -1541,11 +1549,12 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       }
     }
     // Shakers (#242) after the last round (its Bursts, the Consolidation and
-    // the Cooks after them), before the park: Salt unless it already went
-    // before a held full Board's Burst, then Pepper, each on the Board as
-    // read now and only when it is full. A held Burst usually leaves Slots
-    // empty, so Pepper then waits for a Cycle that ends on a full Board.
-    await useShakers({ salt: !saltTried, pepper: true });
+    // the Cooks after them), before the park: Salt and Pepper unless they
+    // already went before a held full Board's Burst, each on the Board as
+    // read now and only when it is full. A held Burst leaves Slots empty, so
+    // both go on the held full Board (#244: a Fill-hold Cycle never ends on
+    // a full Board, and Pepper never went); Pepper leaves the Board as it is.
+    await useShakers({ salt: !saltTried, pepper: !pepperTried });
 
     // Park (ADR 0010).
     live.enter("park");
