@@ -9,7 +9,7 @@
  * The other parts come in as `extraTerms` (gains in the same ln units, each
  * with a label for the reason text): callers pass `upgradeTerms(...)`
  * (upgrade-terms.ts): the Knowledge rate (#253), Slots, Plates, Shakers and
- * cheaper upgrades (#256).
+ * cheaper upgrades (#256), Sparks (ADR 0022).
  *
  * @see docs/game-data/sushi-station.md
  */

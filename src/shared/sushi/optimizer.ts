@@ -8,6 +8,9 @@
  * (Knowledge from `./knowledge`, the Combo record), and the Fire rule puts
  * Lithium outside the green set when fuel is not the Bottleneck.
  *
+ * ADR 0022: with Potassium Firelighter owned the Fire rule sets purple Fires
+ * where their Sparks over the Bonus horizon beat the column's other Fire.
+ *
  * @see docs/game-data/sushi-station.md
  */
 import {
@@ -912,9 +915,10 @@ export type FirePlan = {
 
 /**
  * The Fire rule ("Let Auto set Fires"): green under the fewest columns
- * holding 99 % of the sushi bucks, `otherFire` elsewhere. Without Barium
- * Firelighter no Fire can be green, so the Fires stay as they are; a type
- * not owned is never chosen.
+ * holding 99 % of the sushi bucks, `otherFire` elsewhere, then purple where
+ * its Sparks pay more (ADR 0022, `purpleFires`). Without Barium Firelighter
+ * no Fire can be green, so the Fires stay as they are; a type not owned is
+ * never chosen.
  */
 export const fireRule = (
   board: Board,
