@@ -5,8 +5,8 @@
 // allow; Salt and Pepper (#242); park; Saffron; shop again; MOVE off;
 // return the next-run time.
 //
-// Frozen Frames (#243, frozen.ts): the session check at the top of
-// `runAutoCycle` and on every Board wait that times out. The hold
+// Frozen Frames (#243, frozen.ts): judged on every Board wait that times
+// out; a locked or disconnected session plays on (ADR 0016). The hold
 // (`@/shared/sushi/hold`): with Heat of the East Wind every Cycle Cooks and
 // holds its Bursts while a Slot is empty, then Salts and Bursts on the full
 // Board (the Fill hold, #261, ADR 0015), and Cooks `c* - k` within the Cook
@@ -98,7 +98,6 @@ import {
   sushiSaveOf,
 } from "./board-reader";
 import {
-  checkSession,
   FrozenFrames,
   type FrozenState,
   frozenState,
@@ -489,6 +488,9 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     nextCycleAt: number,
     nextCycleWhy: string
   ): AutoCycle => {
+    if (result !== "frozen") {
+      frozen.waitMinutes = null;
+    }
     if (station !== null) {
       memory.bucks = { bucks: bucksLeft(), at: now() };
     }
@@ -552,15 +554,14 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
   };
 
   try {
-    // Frozen Frames (#243): no input while the session is locked.
-    await checkSession(run.game);
+    // After Frozen Frames (#243) what Auto remembered may be stale. The wait
+    // starts over only once a Cycle ends other than frozen (`summarize`).
     if (frozen.waitMinutes !== null) {
-      frozen.waitMinutes = null;
       memory.cookTier = null;
       memory.fuel = null;
       log(
         "info",
-        "the Frames are live again after Frozen Frames — the Cook tier and fuel Auto remembered are dropped; the Board is read and planned afresh"
+        "the Cycle after Frozen Frames — the Cook tier and fuel Auto remembered are dropped; the Board is read and planned afresh"
       );
     }
     const snapshot = run.save.latest();
@@ -677,7 +678,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       log,
       now,
       ...(run.frameDir === undefined ? {} : { frameDir: run.frameDir }),
-      onTimedOut: (wait) => judgeTimedOutWait(run.game, run.save, wait),
+      onTimedOut: (wait) => judgeTimedOutWait(run.save, wait),
     });
     const theReader = reader;
     const read0 = await firstRead(run.game, theReader, log);

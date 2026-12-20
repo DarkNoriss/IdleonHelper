@@ -1,16 +1,17 @@
-// Frozen Frames (#243, ADR 0012): while the Windows session is locked the
-// Game window's Frames stay as they were, though the game keeps running and
-// taking input. Auto sends no input on them: it ends the Cycle and comes back
-// after 1 min, doubling to 10 min while the Frames stay frozen.
+// Frozen Frames (#243, ADR 0012, ADR 0016): Frames that stay as they were
+// though the game keeps running and taking input. Auto sends no input on
+// them: it ends the Cycle and comes back after 1 min, doubling to 10 min
+// while the Frames stay frozen.
 //
-// Two signs: the backend's session check, asked at the start of a Cycle and
-// on every Board wait that times out; and, after an action, a timed-out wait
-// whose Frame is byte-identical to the one before it. That one is read again
-// once; still identical, a Save newer than the action that shows it changed
-// the watched Slots means the game took the input the Frame does not show
-// (frozen), and otherwise the input was dropped (the caller replans).
+// Frames come from PrintWindow (ADR 0016), fresh while the Windows session is
+// locked or disconnected, so the session is not a sign. The one sign: after
+// an action, a timed-out wait whose Frame is byte-identical to the one before
+// it. That one is read again once; still identical, a Save newer than the
+// action that shows it changed the watched Slots means the game took the
+// input the Frame does not show (frozen), and otherwise the input was dropped
+// (the caller replans).
 
-import type { Game, SlotsRead } from "../../../game/game";
+import type { SlotsRead } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
 import { slotState, sushiSaveOf } from "./board-reader";
 
@@ -41,13 +42,6 @@ export const frozenWait = (state: FrozenState): number => {
       ? FROZEN_FIRST_MINUTES
       : Math.min(FROZEN_MAX_MINUTES, state.waitMinutes * 2);
   return state.waitMinutes;
-};
-
-/** Throws `FrozenFrames` when the Windows session is locked. */
-export const checkSession = async (game: Game): Promise<void> => {
-  if (await game.sessionLocked()) {
-    throw new FrozenFrames("the Windows session is locked");
-  }
 };
 
 /** A Board wait that ran out with no watched Slot changed. */
@@ -95,16 +89,14 @@ const saveShowsAction = (save: RunSave, wait: TimedOutWait): boolean => {
 };
 
 /**
- * Judges a timed-out Board wait: throws `FrozenFrames` on a locked session or
- * a Frozen Frame, else answers the read to go on with (the retry's, when the
- * Frame was byte-identical and was read again).
+ * Judges a timed-out Board wait: throws `FrozenFrames` on a Frozen Frame,
+ * else answers the read to go on with (the retry's, when the Frame was
+ * byte-identical and was read again).
  */
 export const judgeTimedOutWait = async (
-  game: Game,
   save: RunSave,
   wait: TimedOutWait
 ): Promise<SlotsRead> => {
-  await checkSession(game);
   if (!sameFrame(wait.previous, wait.result)) {
     return wait.result;
   }

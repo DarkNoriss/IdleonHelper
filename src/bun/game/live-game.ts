@@ -487,7 +487,6 @@ export const createLiveConnection = (
     return {
       click: game.click,
       readSlots: game.readSlots,
-      sessionLocked: game.sessionLocked,
     };
   };
 

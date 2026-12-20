@@ -18,7 +18,10 @@ internal static class GameOps
 {
   public static readonly InputLane Lane = new();
 
-  /// <summary>Window capture shares one capture session, so Frames are taken one at a time.</summary>
+  /// <summary>
+  /// Frames are taken one at a time: PrintWindow blocks until the game has
+  /// painted on its own UI thread (ADR 0016). Ops that take no Frame never wait here.
+  /// </summary>
   private static readonly SemaphoreSlim CaptureGate = new(1, 1);
 
   /// <summary>Ops that move the mouse or press keys; they run in the input lane.</summary>

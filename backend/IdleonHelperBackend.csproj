@@ -13,8 +13,6 @@
   <ItemGroup>
     <PackageReference Include="OpenCvSharp4.Extensions" Version="4.11.0.20250507" />
     <PackageReference Include="OpenCvSharp4.Windows" Version="4.11.0.20250507" />
-    <PackageReference Include="Vortice.Direct3D11" Version="3.8.1" />
-    <PackageReference Include="Vortice.DXGI" Version="3.8.1" />
   </ItemGroup>
 
   <ItemGroup>

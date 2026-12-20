@@ -141,10 +141,8 @@ export const createReplayGame = (
   const waitFor = lookAs("waitFor");
 
   /** The session check: unlocked when the step recorded none (older Recordings). */
-  const sessionLocked = async (check = true): Promise<boolean> => {
-    if (check) {
-      checkCancelled();
-    }
+  const sessionLocked = async (): Promise<boolean> => {
+    checkCancelled();
     const recorded = (recording.steps[step]?.looks ?? []).some(
       (look) => look.op === "sessionLocked"
     );
@@ -200,7 +198,6 @@ export const createReplayGame = (
   };
 
   const cleanup: CleanupGame = {
-    sessionLocked: () => sessionLocked(false),
     click: (point, clickOptions) =>
       send(withOptions({ op: "click", point }, clickOptions), false),
     readSlots: async (request): Promise<SlotsRead> =>
