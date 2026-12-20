@@ -204,7 +204,7 @@ Base cost = the cost at level 0 before discounts. "as II" = the same `+Q%`, `x(1
 
 - **Sparks** (`N.js` of 2026-12-20, `_customEvent_ResearchStuffs`): every Research tick, for each column with `Sushi[3][c] == 4`, `Sushi[4][2] += Research[7][3]`, the seconds since the last tick (offline time at the AFK rate). So each purple Fire adds 1 Spark a second; the game never subtracts Sparks. With no Sparks, one purple Fire for 24 h gives 86,400 Sparks: sparkMulti 8.2 %, green's bucks x2.5 to x2.62. Auto values them over the Bonus horizon (ADR 0022).
 - Clicking a Fire cycles its type by a count, not a set (game code): a click sets `type + 1` if `type < FireTypesUnlocked`, else `0`, with `FireTypesUnlocked = min(1,Q24) + min(1,Q25) + min(1,Q26) + min(1,Q27)`. The shop gates those rows in order (Barium, Copper, Lithium, Potassium), so the owned types are `0..count`: with Potassium, orange, green, blue, pink, purple, orange. Seen live in #208 without Potassium: green, blue, pink, orange, green. Pink = Lithium is **inferred** from the colour names.
-- On screen each Fire sits at `(49 + 47c, 465)` (#209). Its flame's bright, saturated pixels (S and V >= 150, OpenCV H 0-179) tell the type: orange H 14-21, green H 74, blue H 99-106, pink H 169 (measured on the #208 and #209 Frames; purple never seen: its band, H 130-155, is a guess for the next live pass). `src/bun/scripts/world7/sushi-station/fires.ts` reads them; the click order is taken as the owned types in `Sushi[3]` code order (inferred from the one live cycle).
+- On screen each Fire sits at `(49 + 47c, 465)` (#209). Its flame's bright, saturated pixels (S and V >= 150, OpenCV H 0-179) tell the type: orange H 14-21, green H 74, blue H 99-106, pink H 169 (measured on the #208 and #209 Frames), purple H 134 (measured live in #244 on 2026-12-20, inside the band H 130-155). A click shows on the flame 150-250 ms later (measured live in #244): a read at about 190 ms still saw the old type, so `setFires` reads a clicked Fire again until it shows the next type, up to 8 reads 100 ms apart. `src/bun/scripts/world7/sushi-station/fires.ts` reads them; the click order is taken as the owned types in `Sushi[3]` code order (inferred from the one live cycle).
 - Which column a new Charcoal Fireplace lights: **unknown**.
 
 ## Movement Mittens (MOVE)
@@ -254,5 +254,4 @@ From #245 (game code, build of 2026-12-19). Read by `src/parsers/sushi-station-f
 1. `Sushi[2][46..49]`, `Sushi[4][9..19]` and the Tier arrays past index 63.
 2. Whether the Research gate uses the active character or the max over characters.
 3. Which column a new Charcoal Fireplace lights.
-4. Purple's on-screen hue (OpenCV H), for `fireOfHsv`.
-5. The Fuel-per-Cook formula against the screen.
+4. The Fuel-per-Cook formula against the screen.

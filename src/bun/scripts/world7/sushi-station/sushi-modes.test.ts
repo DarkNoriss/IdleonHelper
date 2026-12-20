@@ -10,6 +10,7 @@ import {
   OperationCancelledError,
 } from "../../../utils/cancellation-token";
 import type { ExitCleanup } from "../../define-script";
+import { FIRE_SETTLE_READS } from "./fires";
 import type { SushiPlanning } from "./planning-thread";
 import { SLOT_MOVE_WAIT_MS } from "./slot-layout";
 import {
@@ -516,8 +517,13 @@ describe("park", () => {
             looks: [...readyLooks(), boardLook(hot), firesLook()],
             input: fireClick(0),
           },
-          // Column 1 stays green after its click.
-          { looks: [fireColumnLook(0, 1)], input: fireClick(1) },
+          // Column 1 stays green after its click, read after read.
+          {
+            looks: Array.from({ length: FIRE_SETTLE_READS }, () =>
+              fireColumnLook(0, 1)
+            ),
+            input: fireClick(1),
+          },
         ],
         save(4)
       )
@@ -532,6 +538,37 @@ describe("park", () => {
       level: "warn",
       msg: "sushi-park: Fire under column 1 showed green after a click, expected orange — left as it is",
     });
+  });
+
+  test("a flame that changes a few reads after its click is read again until it shows, no warn (#244: the game draws it 150-250 ms late)", async () => {
+    const { replay, lines, result } = await run(
+      "park",
+      withSave(
+        [
+          {
+            looks: [...readyLooks(), boardLook(hot), firesLook()],
+            input: fireClick(0),
+          },
+          // Column 1 still shows green twice, then orange.
+          {
+            looks: [
+              fireColumnLook(0, 1),
+              fireColumnLook(0, 1),
+              fireColumnLook(0, 0),
+            ],
+            input: fireClick(1),
+          },
+        ],
+        save(4)
+      )
+    );
+    await result.catch(() => undefined);
+
+    expect(replay.input.slice(0, 2)).toMatchObject([
+      { op: "click", point: firePointOf(0) },
+      { op: "click", point: firePointOf(1) },
+    ]);
+    expect(lines.filter((l) => l.msg.includes("after a click"))).toEqual([]);
   });
 });
 
