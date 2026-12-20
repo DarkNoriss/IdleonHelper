@@ -7,7 +7,9 @@ import { runContext } from "../../../utils/run-context";
 import { transcriptPathFor } from "../../../utils/transcript-sink";
 import { defineScript, type NextRun } from "../../define-script";
 import { sushiSessions } from "./app-sessions";
+import { setState } from "../../../state-hub";
 import { runAutoCycle } from "./auto";
+import type { LiveSink } from "./live-cycle";
 import { createSushiPlanning, PLANNING_WORKER_FILE } from "./planning-thread";
 import { DOUBLER_MODE_ON } from "./shop";
 import {
@@ -41,6 +43,21 @@ const log = (level: "info" | "warn" | "error", msg: string): void =>
     : level === "warn"
       ? logger.warn(msg)
       : logger.log(msg);
+
+/** The Live Cycle of the session's next Cycle goes to the app's state (#278). */
+const liveSink = (sessionId: string): LiveSink => {
+  let kept = 0;
+  try {
+    kept = sushiSessions().read(sessionId).length;
+  } catch {
+    // The number only labels the panel: the Cycle plays on.
+  }
+  return {
+    sessionId,
+    cycle: kept + 1,
+    publish: (state) => setState("sushiAuto", state),
+  };
+};
 
 /**
  * The one Sushi Station Script; its mode is the first Run arg, the settings
@@ -78,12 +95,13 @@ export default defineScript<
     };
     try {
       if (mode === "auto") {
+        // One Auto session per Auto Queue item (#250).
+        const itemId = runContext.getStore()?.runId;
         const cycle = await runAutoCycle({
           ...common,
           recentCycles: (since) => sushiSessions().recent(since),
+          ...(itemId === undefined ? {} : { live: liveSink(itemId) }),
         });
-        // One Auto session per Auto Queue item (#250).
-        const itemId = runContext.getStore()?.runId;
         if (itemId !== undefined) {
           try {
             sushiSessions().append(itemId, cycle.summary);

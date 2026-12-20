@@ -1,3 +1,4 @@
+import type { LiveCycle } from "@/shared/sushi/live-cycle";
 import type { Selections } from "./alchemy";
 import type { OptimalStep, SolverProgress } from "./construction";
 import type { HsvColor } from "./hsv";
@@ -209,4 +210,6 @@ export type AppState = {
     armed: boolean;
   };
   scriptConfigs: Record<string, unknown[]>;
+  /** Auto's Live Cycle (#278): the Cycle it plays or just ended; null until one starts. */
+  sushiAuto: LiveCycle | null;
 };
