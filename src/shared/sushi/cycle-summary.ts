@@ -67,6 +67,12 @@ export type CycleSummary = {
     readonly record: number;
   } | null;
   /**
+   * The Arrangement Auto picked right before the first Burst on the held
+   * full Board (#272, ADR 0018); null when no held Burst was arranged this
+   * Cycle; absent in summaries kept before #272.
+   */
+  readonly arrangement?: "as it is" | "descending" | "sawtooth" | null;
+  /**
    * The Cook tier the fuel bar shows at the end of the Cycle, as Auto read
    * or set it (#264); null when the Cycle never got to the bar; absent in
    * summaries kept before #264.

@@ -1674,6 +1674,95 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     expect(cycle.summary).toMatchObject({ merges: 2, windLifts: 1 });
   });
 
+  test("the Cook fills the Board: Auto Swaps it into the Arrangement whose Burst forecasts best, Bursts at once, then parks (#272, ADR 0018)", async () => {
+    // As it is, the pair of 4s sits at the end of the row, with nothing to
+    // its right for the Wind to lift. Descending puts the pair first and the
+    // lower sushi after it, in the Wind's path: two Swaps.
+    const b0 = ["1 2 3 4 ."];
+    const full = ["1 2 3 4 4"];
+    const a1 = ["4 2 3 4 1"];
+    const arranged = ["4 4 3 2 1"];
+    // The Merge 0 -> 1 makes a 5; the Wind lifts the 3, the 2 and the 1.
+    const burst = [". 5 4 3 2"];
+    const p1 = [". 5 4 2 3"];
+    const p2 = [". 5 3 2 4"];
+    const p3 = [". 4 3 2 5"];
+    const parked = ["5 4 3 2 ."];
+    const { replay, lines, cycle } = await run(
+      recording(
+        [
+          {
+            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            input: click(COOK_BUTTON),
+          },
+          { looks: [cookLook(b0, 4, full)], input: drag(0, 4) },
+          { looks: [verifyLook(full, [0, 4], VERIFY, a1)], input: drag(1, 3) },
+          {
+            looks: [verifyLook(a1, [1, 3], VERIFY, arranged)],
+            input: drag(0, 1),
+          },
+          {
+            looks: [
+              verifyLook(
+                arranged,
+                [0, 1, 2, 3, 4, 5],
+                VERIFY + CHAIN_BASE_MS + 3 * LIFT_MS,
+                burst
+              ),
+            ],
+            input: drag(4, 3),
+          },
+          // The park after it: the Parked layout is back.
+          { looks: [verifyLook(burst, [4, 3], VERIFY, p1)], input: drag(4, 2) },
+          { looks: [verifyLook(p1, [4, 2], VERIFY, p2)], input: drag(4, 1) },
+          { looks: [verifyLook(p2, [4, 1], VERIFY, p3)], input: drag(4, 0) },
+          { looks: [verifyLook(p3, [4, 0], VERIFY, parked), gloveLook("off")] },
+        ],
+        [
+          saveRead(
+            dir,
+            playing({
+              rows: b0,
+              fuel: 60,
+              cookTier: 4,
+              highestTierEver: 63,
+              upgrades: WIND,
+            })
+          ),
+        ]
+      ),
+      barTier
+    );
+
+    // The Swaps come between the Cook and the Burst's Merge; the park after.
+    expect(replay.input).toEqual([
+      click(COOK_BUTTON),
+      drag(0, 4),
+      drag(1, 3),
+      drag(0, 1),
+      drag(4, 3),
+      drag(4, 2),
+      drag(4, 1),
+      drag(4, 0),
+    ]);
+    const msgs = lines.map((l) => l.msg);
+    const arrange = msgs.findIndex((m) =>
+      m.startsWith(
+        "sushi-auto: arrange — descending: forecast Burst +7 Progress, 1 Merge, against "
+      )
+    );
+    expect(arrange).toBeGreaterThan(-1);
+    expect(msgs[arrange]).toEndWith(" as it is; 2 Swaps");
+    expect(cycle.summary).toMatchObject({
+      result: "done",
+      cooks: 1,
+      merges: 1,
+      windLifts: 3,
+      arrangement: "descending",
+    });
+    expect(summaryLine(cycle.summary)).toContain("; Arrangement descending; ");
+  });
+
   test("Let the script pick the Cook tier: c* - k within the Cook rate budget sets the fuel bar, and the Cooks are checked against it", async () => {
     // Max Cook tier 4 (c*), 50 fuel an hour: even Tier 1 (10 fuel) makes 5
     // Cooks an hour, so the pick goes down to Tier 1, one click from Tier 4.
