@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
-import { arrangementSteps } from "./arrange";
+import { arrangementSteps, pickArrangement } from "./arrange";
 import { type Board, defaultContext, formatBoard, parseBoard } from "./board";
+import { progressObjective } from "./planner";
 
 const ctx = defaultContext(40);
 
@@ -61,6 +62,41 @@ describe("arrangementSteps", () => {
       // 1 T33, 2 T32, 6 T31, 8 T30, over the 17 readable Slots.
       "33 32 32 ? 31 31 # 31 31 31 31 30 30 30 30",
       "30 30 30 30 # # # # # # # # # # #",
+    ]);
+  });
+});
+
+describe("pickArrangement", () => {
+  const objective = () => progressObjective();
+  const budget = { depth: 8, width: 16 };
+
+  it("picks the Arrangement whose forecast Burst gains the most", () => {
+    // As it is, the pair of T30 sits at the end of the row: its Merge has
+    // nothing to its right to lift. Descending puts the pair first and the
+    // lower sushi after it, in the Wind's path.
+    const board = parseBoard(["27 28 29 30 30 # # # # # # # # # #"]);
+    const pick = pickArrangement(board, ctx, objective, budget);
+    expect(pick.picked.kind).toBe("descending");
+    expect(pick.asItIs.forecast.board).not.toEqual(pick.picked.forecast.board);
+    expect(formatBoard(pick.picked.steps.at(-1)!.prediction)).toEqual([
+      "30 30 29 28 27 # # # # # # # # # #",
+    ]);
+    // Each lift of Tier T adds 2^(T-1). Descending lifts 29, 28 and 27; as
+    // it is, the planner's own Swap within 3 Slots reaches 29 and 28 only.
+    expect(pick.picked.progressGained).toBe(2 ** 28 + 2 ** 27 + 2 ** 26);
+    expect(pick.asItIs.progressGained).toBe(2 ** 28 + 2 ** 27);
+  });
+
+  it("keeps the Board as it is on a tie, the fewest drags", () => {
+    // No pair: no Burst on any Arrangement, so every forecast is the same.
+    const board = parseBoard(["1 2 3 4 5 # # # # # # # # # #"]);
+    const pick = pickArrangement(board, ctx, objective, budget);
+    expect(pick.picked.kind).toBe("as it is");
+    expect(pick.picked.steps).toEqual([]);
+    expect(pick.candidates.map((c) => c.kind)).toEqual([
+      "as it is",
+      "descending",
+      "sawtooth",
     ]);
   });
 });

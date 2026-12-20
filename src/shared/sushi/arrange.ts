@@ -8,10 +8,23 @@
  * into the next row's column 0.
  */
 import type { Board, SushiContext } from "./board";
+import { type BurstForecast, planBurst } from "./hold";
+import {
+  boardProgress,
+  type Budget,
+  type Objective,
+  type PlanStep,
+} from "./planner";
 import { planPark, type SortStep } from "./sort";
 
 /** The Arrangements Auto forecasts, "as it is" first. */
 export type ArrangementKind = "as it is" | "descending" | "sawtooth";
+
+export const ARRANGEMENT_KINDS: readonly ArrangementKind[] = [
+  "as it is",
+  "descending",
+  "sawtooth",
+];
 
 /** One staircase over the whole Board: every sushi descending by Tier. */
 export const descending = (tiers: readonly number[]): number[] =>
@@ -79,4 +92,70 @@ export const arrangementSteps = (
     .sort((x, y) => y.tier - x.tier || x.i - y.i)
     .map((x) => x.at);
   return planPark(board, context, order);
+};
+
+/** One candidate: its Swaps and its whole Burst forecast. */
+export type Arrangement = {
+  readonly kind: ArrangementKind;
+  readonly steps: readonly SortStep[];
+  readonly forecast: BurstForecast;
+  /** The forecast Burst as the objective scores it, higher first. */
+  readonly score: readonly number[];
+  /** Progress the forecast Burst gains (its Wind lifts). */
+  readonly progressGained: number;
+};
+
+export type ArrangementPick = {
+  readonly picked: Arrangement;
+  readonly asItIs: Arrangement;
+  /** Every candidate, in `ARRANGEMENT_KINDS` order. */
+  readonly candidates: readonly Arrangement[];
+};
+
+/** Lexicographic, higher first: > 0 when `a` beats `b`. */
+const compareScores = (a: readonly number[], b: readonly number[]): number => {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const d = (a[i] ?? 0) - (b[i] ?? 0);
+    if (d !== 0) {
+      return d;
+    }
+  }
+  return 0;
+};
+
+/**
+ * The Arrangement whose whole Burst forecasts best (ADR 0018): each
+ * candidate is reached with Swaps, its Burst forecast with `planBurst` and
+ * `objective` (the one the Burst will be played with), and the whole Burst
+ * scored by the objective on the Board as it is, one yardstick for all. The
+ * best score wins; a tie goes to the fewest drags, so "as it is" wins a tie.
+ */
+export const pickArrangement = (
+  board: Board,
+  context: SushiContext,
+  objective: (board: Board) => Objective,
+  budget: Budget
+): ArrangementPick => {
+  const yardstick = objective(board);
+  const candidates = ARRANGEMENT_KINDS.map((kind): Arrangement => {
+    const steps = arrangementSteps(board, context, kind);
+    const start = steps.at(-1)?.prediction ?? board;
+    const forecast = planBurst(start, context, objective, budget);
+    const burst: readonly PlanStep[] = forecast.steps;
+    const progressGained = boardProgress(forecast.board) - boardProgress(start);
+    const score = yardstick.score({
+      board: forecast.board,
+      context: burst.at(-1)?.context ?? context,
+      steps: burst,
+      progressGained,
+      comboScore: forecast.comboScore,
+      merges: forecast.merges,
+    });
+    return { kind, steps, forecast, score, progressGained };
+  });
+  const picked = candidates.reduce((best, c) => {
+    const d = compareScores(c.score, best.score);
+    return d > 0 || (d === 0 && c.steps.length < best.steps.length) ? c : best;
+  });
+  return { picked, asItIs: candidates[0]!, candidates };
 };
