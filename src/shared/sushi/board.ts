@@ -87,11 +87,15 @@ export const withSushi = (
   return { fires: board.fires, positions };
 };
 
+/** The token suffix of each Plate code: none (regular), `h` Hot, `c` Cold, `m` Milktoast. */
+const PLATE_SUFFIXES: readonly string[] = ["", "h", "c", "m"];
+
 /**
  * Parses a Board written one row per string, tokens separated by spaces:
  * a Tier number, `.` an empty Slot, `?` an Unreadable Slot, `#` a locked
- * position. A Slot token may end in `h` for a Hot Plate (`60h`, `.h`).
- * Missing rows and columns are locked; Fires default to 0.
+ * position. A Slot token may end in `h` for a Hot Plate (`60h`, `.h`), `c`
+ * for a Cold one or `m` for a Milktoast one. Missing rows and columns are
+ * locked; Fires default to 0.
  */
 export const parseBoard = (
   rows: readonly string[],
@@ -109,8 +113,9 @@ export const parseBoard = (
       if (raw === "#") {
         return;
       }
-      const hot = raw.endsWith("h");
-      const token = hot ? raw.slice(0, -1) : raw;
+      const suffix = PLATE_SUFFIXES.indexOf(raw.at(-1) ?? "");
+      const plate = suffix > 0 ? suffix : 0;
+      const token = suffix > 0 ? raw.slice(0, -1) : raw;
       const sushi: Sushi =
         token === "." ? null : token === "?" ? "unreadable" : Number(token);
       if (typeof sushi === "number" && !Number.isInteger(sushi)) {
@@ -118,7 +123,7 @@ export const parseBoard = (
       }
       positions[position(row, column)] = {
         kind: "slot",
-        plate: hot ? 1 : 0,
+        plate,
         sushi,
       };
     });
@@ -139,7 +144,7 @@ export const formatBoard = (board: Board): string[] => {
       }
       const s =
         p.sushi === null ? "." : p.sushi === "unreadable" ? "?" : `${p.sushi}`;
-      tokens.push(p.plate === 1 ? `${s}h` : s);
+      tokens.push(`${s}${PLATE_SUFFIXES[p.plate] ?? ""}`);
     }
     rows.push(tokens.join(" "));
   }
