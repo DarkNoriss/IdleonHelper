@@ -134,6 +134,7 @@ import {
   type CarriedStep,
   type ChainCheck,
   carryOut,
+  carrySwaps,
   chainLine,
   DROPPED_DRAGS_LIMIT,
   firstRead,
@@ -1211,8 +1212,10 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     /**
      * The Arrangement (#272, ADR 0018): right before the first Burst on the
      * held full Board, the Swaps into the layout whose whole Burst forecasts
-     * best with the objective the Burst is played with, carried out
-     * predict-and-verify like a park. The Burst follows at once.
+     * best with the objective the Burst is played with. The Swaps go back
+     * to back with one read at the end (ADR 0021); where the read is not the
+     * Arrangement, the sort towards it is planned again from the read and
+     * carried out one read per drag, like a park. The Burst follows at once.
      */
     const arrange = async (forRecord: boolean): Promise<void> => {
       run.token.throwIfCancelled();
@@ -1234,9 +1237,41 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       }
       checkPlans();
       plans++;
-      // A read that differs: the Burst re-plans on the Board as read.
-      carried(
-        await carryOut(pick.picked.steps, read, run.game, theReader, () => {})
+      const batch = await carrySwaps(
+        pick.picked.steps,
+        read,
+        run.game,
+        theReader,
+        { now }
+      );
+      carried(batch);
+      // Redo: the sort towards the same Slot order, from the Board as read.
+      let redone = 0;
+      for (;;) {
+        run.token.throwIfCancelled();
+        const board = onScreen(read.board);
+        const steps = planPark(board, contextOf(board), pick.picked.order);
+        if (steps.length === 0) {
+          break;
+        }
+        checkPlans();
+        plans++;
+        const outcome = await carryOut(
+          steps,
+          read,
+          run.game,
+          theReader,
+          () => {}
+        );
+        redone +=
+          outcome.done.length +
+          (outcome.kind === "mismatch" && outcome.dropped ? 1 : 0);
+        carried(outcome);
+      }
+      const { sent, guardReads, ms } = batch.swaps;
+      log(
+        "info",
+        `arrange — ${plural(sent, "Swap")} sent back to back, read ${(ms / 1000).toFixed(2)} s after the first drag; ${plural(guardReads, "guard read")}; ${plural(redone, "Swap")} redone`
       );
     };
 

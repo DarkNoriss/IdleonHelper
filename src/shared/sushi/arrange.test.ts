@@ -2,6 +2,8 @@ import { describe, expect, it } from "bun:test";
 import { arrangementSteps, arrangementText, pickArrangement } from "./arrange";
 import { type Board, defaultContext, formatBoard, parseBoard } from "./board";
 import { progressObjective } from "./planner";
+import { drag } from "./rules";
+import { planPark } from "./sort";
 
 const ctx = defaultContext(40);
 
@@ -109,6 +111,26 @@ describe("pickArrangement", () => {
     expect(arrangementText(flat, false)).toBe(
       "as it is: forecast Burst +0 Progress, 0 Merges; no Arrangement forecasts better"
     );
+  });
+
+  it("carries the picked Arrangement's Slot order: the sort towards it from a Board a Swap was dropped on ends on the same Arrangement (ADR 0021)", () => {
+    const board = parseBoard(["27 28 29 30 30 # # # # # # # # # #"]);
+    const pick = pickArrangement(board, ctx, objective, budget);
+    const want = pick.picked.steps.at(-1)!.prediction;
+    expect(planPark(board, ctx, pick.picked.order)).toEqual([
+      ...pick.picked.steps,
+    ]);
+    // The first Swap was dropped and the second taken: the sort planned
+    // again from the Board as read still ends on the Arrangement.
+    const second = pick.picked.steps[1]!;
+    const dropped = drag(board, ctx, second.from, second.to);
+    if (dropped.kind !== "swap") {
+      throw new Error("the second Swap must be a Swap on the Board as it is");
+    }
+    const redo = planPark(dropped.board, ctx, pick.picked.order);
+    expect(redo.length).toBeGreaterThan(0);
+    expect(redo.at(-1)!.prediction.positions).toEqual(want.positions);
+    expect(pick.asItIs.order).toEqual([]);
   });
 
   it("keeps the Board as it is on a tie, the fewest drags", () => {

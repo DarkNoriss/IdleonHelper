@@ -2307,7 +2307,6 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     // lower sushi after it, in the Wind's path: two Swaps.
     const b0 = ["1 2 3 4 ."];
     const full = ["1 2 3 4 4"];
-    const a1 = ["4 2 3 4 1"];
     const arranged = ["4 4 3 2 1"];
     // The Merge 0 -> 1 makes a 5; the Wind lifts the 3, the 2 and the 1.
     const burst = [". 5 4 3 2"];
@@ -2328,9 +2327,10 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
             input: click(COOK_BUTTON),
           },
           { looks: [cookLook(b0, 4, full)], input: drag(0, 4) },
-          { looks: [verifyLook(full, [0, 4], VERIFY, a1)], input: drag(1, 3) },
+          // The Swaps go back to back, one read after the last (ADR 0021).
+          { looks: [], input: drag(1, 3) },
           {
-            looks: [verifyLook(a1, [1, 3], VERIFY, arranged)],
+            looks: [verifyLook(full, [0, 4, 1, 3], VERIFY, arranged)],
             input: drag(0, 1),
           },
           {
@@ -2385,6 +2385,9 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     );
     expect(arrange).toBeGreaterThan(-1);
     expect(msgs[arrange]).toEndWith(" as it is; 2 Swaps");
+    expect(msgs[arrange + 1]).toBe(
+      "sushi-auto: arrange — 2 Swaps sent back to back, read 0.00 s after the first drag; 0 guard reads; 0 Swaps redone"
+    );
     expect(cycle.summary).toMatchObject({
       result: "done",
       cooks: 1,
@@ -2393,6 +2396,96 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
       arrangement: "descending",
     });
     expect(summaryLine(cycle.summary)).toContain("; Arrangement descending; ");
+  });
+
+  test("a Swap the game did not take: the end read shows it, and the sort towards the Arrangement is redone one read per drag (#279, ADR 0021)", async () => {
+    const b0 = ["1 2 3 4 ."];
+    const full = ["1 2 3 4 4"];
+    const a1 = ["4 2 3 4 1"];
+    const arranged = ["4 4 3 2 1"];
+    const burst = [". 5 4 3 2"];
+    const p1 = [". 5 4 2 3"];
+    const p2 = [". 5 3 2 4"];
+    const p3 = [". 4 3 2 5"];
+    const parked = ["5 4 3 2 ."];
+    const { replay, lines } = await run(
+      recording(
+        [
+          {
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(4),
+              firesLook(),
+            ],
+            input: click(COOK_BUTTON),
+          },
+          { looks: [cookLook(b0, 4, full)], input: drag(0, 4) },
+          { looks: [], input: drag(1, 3) },
+          // The second Swap was not taken: the end read shows the first only,
+          // and stays so.
+          {
+            looks: [
+              verifyLook(full, [0, 4, 1, 3], VERIFY, a1),
+              verifyLook(a1, [1, 3], settleTimeoutOf({}), a1, true),
+            ],
+            input: drag(1, 3),
+          },
+          {
+            looks: [verifyLook(a1, [1, 3], VERIFY, arranged)],
+            input: drag(0, 1),
+          },
+          {
+            looks: [
+              verifyLook(
+                arranged,
+                [0, 1, 2, 3, 4, 5],
+                VERIFY + CHAIN_BASE_MS + 3 * LIFT_MS,
+                burst
+              ),
+            ],
+            input: drag(4, 3),
+          },
+          { looks: [verifyLook(burst, [4, 3], VERIFY, p1)], input: drag(4, 2) },
+          { looks: [verifyLook(p1, [4, 2], VERIFY, p2)], input: drag(4, 1) },
+          { looks: [verifyLook(p2, [4, 1], VERIFY, p3)], input: drag(4, 0) },
+          { looks: [verifyLook(p3, [4, 0], VERIFY, parked), gloveLook("off")] },
+        ],
+        [
+          saveRead(
+            dir,
+            playing({
+              rows: b0,
+              fuel: 60,
+              cookTier: 4,
+              highestTierEver: 63,
+              upgrades: WIND,
+            })
+          ),
+        ]
+      ),
+      barTier
+    );
+
+    // The redo comes before the Burst's Merge; no Merge during the Arrangement.
+    expect(replay.input).toEqual([
+      click(COOK_BUTTON),
+      drag(0, 4),
+      drag(1, 3),
+      drag(1, 3),
+      drag(0, 1),
+      drag(4, 3),
+      drag(4, 2),
+      drag(4, 1),
+      drag(4, 0),
+    ]);
+    const msgs = lines.map((l) => l.msg);
+    expect(msgs).toContain(
+      "sushi-auto: re-plan — 2 Swaps of 2 sent with no read between them: the read differs from the Prediction at r0c1 T2/T4 r0c3 T4/T2 (read/predicted)"
+    );
+    expect(msgs).toContain(
+      "sushi-auto: arrange — 2 Swaps sent back to back, read 0.00 s after the first drag; 0 guard reads; 1 Swap redone"
+    );
   });
 
   test("limited mode, Let the script pick the Cook tier: c* - k within the Cook rate budget sets the fuel bar, and the Cooks are checked against it", async () => {
