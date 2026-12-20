@@ -110,6 +110,33 @@ describe("queue engine", () => {
     expect(q.runs).toEqual(["cycle", "other", "cycle"]);
   });
 
+  test("a Run that comes back at once goes behind the Queue items already due, so they run between its Runs (#267)", async () => {
+    let block = true;
+    const q = fakeQueue((runs) => [
+      script("cycle", async () => {
+        runs.push("cycle");
+        // The first Run holds the Game window while "other" comes due.
+        while (block && runs.length === 1) {
+          await sleep(2);
+        }
+        return runs.filter((r) => r === "cycle").length < 3
+          ? { nextRunAt: Date.now() }
+          : undefined;
+      }),
+      script("other", async () => {
+        runs.push("other");
+      }),
+    ]);
+
+    q.enqueue("cycle");
+    await sleep(5);
+    q.enqueue("other");
+    block = false;
+    await sleep(40);
+
+    expect(q.runs).toEqual(["cycle", "other", "cycle", "cycle"]);
+  });
+
   test("a Run that returns no next-run time runs once", async () => {
     const q = fakeQueue((runs) => [
       script("once", async () => {
