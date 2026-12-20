@@ -12,12 +12,15 @@ import {
   COMBO_WINDOW_MS,
   comboObjective,
   comboRefillMs,
+  DEFAULT_BUDGET,
   DEFAULT_TIMING,
   msSinceRefillAfterWait,
+  pathHoleFill,
   plan,
   progressObjective,
   pushTierObjective,
   REPLAN_MARGIN_MS,
+  searchPlan,
   withoutWind,
 } from "./planner";
 import { type DragOutcome, drag } from "./rules";
@@ -119,6 +122,99 @@ describe("plan: a Burst of more than one Merge", () => {
   });
 });
 
+describe("plan: a hole in the Wind's path (#244 live pass 4)", () => {
+  // The Board of run 5f34bf94's Burst (Frame wind-chain-001): the chains
+  // onto r5c1 lift r5c2 to r5c13 and stop at the empty r5c14, short of the
+  // ten Tier 36 sushi in row 6. A neighbour Move into the hole only moves it
+  // to r6c0 (what Auto did live); a Move from a run's tail closes it.
+  const live = parseBoard([
+    ". 62 61 64 59 . . . . . . . . . .",
+    ". . . . . . . . . 38 37 36 35 . .",
+    "36 35 59 59 58 57 56 55 54 53 52 51 50 49 48",
+    "47 46 45 . . . . . . 38 37 36 37 36 37",
+    "36 37 37 37 36 37 36 36 37 37 37 37 36 . 36",
+    ". 45 45 44 43 42 41 40 39 38 37 36 37 36 .",
+    "36 36 36 36 36 36 36 36 36 36 # # # # #",
+  ]);
+  const hole = 5 * 15 + 14;
+  const objective = progressObjective({ slotWorth: 2 ** 35 });
+
+  it("fills the hole from a run's tail before the chains reach it, and the chains run on into row 6", () => {
+    const result = plan(live, defaultContext(64), objective);
+    if (result.kind !== "plan") {
+      throw new Error(result.reason);
+    }
+    const fill = result.steps.findIndex(
+      (s) => s.kind === "move" && s.to === hole
+    );
+    expect(fill).toBeGreaterThanOrEqual(0);
+    const from = result.steps[fill]!.from;
+    // Not a neighbour: that only moves the hole along the path.
+    expect([hole - 1, hole + 1]).not.toContain(from);
+    // Nothing else leaves a hole in the path ahead of the target.
+    const after = result.steps[fill]!.prediction;
+    expect(sushiAt(after, hole + 1)).toBe(36);
+    // A later chain runs past the filled Slot into row 6.
+    expect(
+      result.steps
+        .slice(fill + 1)
+        .some((s) => s.lifts.some((l) => l.position > hole))
+    ).toBe(true);
+  });
+
+  it("fills it inside a Burst too, with the Move counted against the Combo window", () => {
+    const result = plan(live, defaultContext(64), objective, {
+      ...DEFAULT_BUDGET,
+      msSinceLastMerge: 1000,
+    });
+    if (result.kind !== "plan") {
+      throw new Error(result.reason);
+    }
+    expect(result.steps.some((s) => s.kind === "move" && s.to === hole)).toBe(
+      true
+    );
+    for (const s of result.steps) {
+      expect(s.gapMs ?? 0).toBeLessThanOrEqual(COMBO_WINDOW_MS);
+    }
+  });
+
+  it("tries no fill when no chain stops at a hole", () => {
+    // The chain from the 20s stops at the 30, not at the hole after it.
+    const board = parseBoard(["20 20 19 18 17 30 . 16"]);
+    const result = plan(board, defaultContext(40), progressObjective(), {
+      depth: 1,
+      width: 8,
+    });
+    if (result.kind !== "plan") {
+      throw new Error(result.reason);
+    }
+    expect(stepsOf(result)).toEqual([["merge", 0, 1]]);
+    expect(pathHoleFill(board, result.steps)).toBeNull();
+  });
+
+  it("fills a hole a chain stops at from the tail of a run, never from its neighbours", () => {
+    // Merging the 20s lifts 19, 18 and 17 and stops at the hole; the 16
+    // comes from the tail of the run on the right.
+    const board = parseBoard(["20 20 19 18 17 . 15 14 . 16"]);
+    const merge = drag(board, defaultContext(40), 0, 1);
+    if (merge.kind !== "merge") {
+      throw new Error(merge.kind);
+    }
+    const step = {
+      kind: "merge" as const,
+      from: 0,
+      to: 1,
+      lifts: merge.lifts,
+      comboScore: merge.comboScore,
+      creations: merge.creations,
+      prediction: merge.board,
+      context: merge.context,
+      gapMs: null,
+    };
+    expect(pathHoleFill(board, [step])).toEqual({ from: 9, to: 5 });
+  });
+});
+
 describe("plan: plain Merging", () => {
   it("is the same planner with the Wind off: Merges lift nothing", () => {
     const board = parseBoard(["20 20 19 18 17 . 5 5"]);
@@ -184,8 +280,10 @@ describe("plan: what it never does", () => {
 const progressOf = (o: { lifts: readonly { from: number }[] }) =>
   o.lifts.reduce((sum, l) => sum + 2 ** (l.from - 1), 0);
 
-describe("plan: the best Burst an exhaustive search finds", () => {
+describe("searchPlan: the best Burst an exhaustive search finds", () => {
   // The exhaustive search grows as (Slots^2)^depth: depth 4 only on 5 Slots.
+  // The beam search alone: `plan`'s fill of a hole in the Wind's path
+  // trades a step of this plan for the chains of the next one.
   const boards = [
     { rows: ["11 11 10 10 9"], depths: [2, 3, 4] },
     { rows: ["14 14 13 13 12 12 11"], depths: [2, 3] },
@@ -198,8 +296,13 @@ describe("plan: the best Burst an exhaustive search finds", () => {
         const board = parseBoard(rows);
         const context = defaultContext(25);
         const budget = { ...BUDGET, depth };
-        const progress = plan(board, context, progressObjective(), budget);
-        const combo = plan(board, context, comboObjective(), budget);
+        const progress = searchPlan(
+          board,
+          context,
+          progressObjective(),
+          budget
+        );
+        const combo = searchPlan(board, context, comboObjective(), budget);
 
         expect(progress.kind === "plan" && progress.progressGained).toBe(
           exhaustiveBest(board, context, depth, progressOf)

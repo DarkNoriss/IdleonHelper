@@ -254,12 +254,163 @@ type Node = PlanNode & {
  * Burst: every Merge lands within the Combo window of the one before. A
  * re-plan inside a Burst (`budget.msSinceLastMerge`) that cannot keep the
  * re-plan margin ends the Burst instead.
+ *
+ * A hole in the Wind's path (#244 live pass 4): when a planned chain stops
+ * at an empty Slot with sushi after it, the plan that first fills the hole
+ * from the tail of a run anywhere on the Board is tried too. The search's
+ * own Moves reach `moveReach` Slots, so its fill comes from a neighbour and
+ * only moves the hole along the path. The fill wins when the plan after it
+ * beats as many steps of the plan without it: the step the fill takes from
+ * this plan is played in the next one, as Auto re-plans.
  */
 export const plan = (
   board: Board,
   context: SushiContext,
   objective: Objective,
   budget: Budget = DEFAULT_BUDGET
+): Plan | BurstEnded => {
+  const best = searchPlan(board, context, objective, budget);
+  if (best.kind !== "plan" || budget.depth < 2) {
+    return best;
+  }
+  const fill = pathHoleFill(board, best.steps);
+  if (fill === null) {
+    return best;
+  }
+  const moved = drag(board, context, fill.from, fill.to);
+  if (moved.kind !== "move") {
+    return best;
+  }
+  const move: PlanStep = {
+    kind: "move",
+    from: fill.from,
+    to: fill.to,
+    lifts: [],
+    comboScore: 0,
+    creations: [],
+    prediction: moved.board,
+    context: moved.context,
+    gapMs: null,
+  };
+  const timing = budget.timing ?? DEFAULT_TIMING;
+  const since = context.comboMeterOwned
+    ? (budget.msSinceLastMerge ?? null)
+    : null;
+  const rest = searchPlan(moved.board, moved.context, objective, {
+    ...budget,
+    depth: budget.depth - 1,
+    msSinceLastMerge: since === null ? undefined : since + stepMs(timing, move),
+  });
+  if (rest.kind !== "plan") {
+    return best;
+  }
+  const filled = nodeOf(board, context, [move, ...rest.steps]);
+  const score = objective.score(filled);
+  const without = objective.score(
+    nodeOf(board, context, best.steps.slice(0, rest.steps.length))
+  );
+  if (compareScores(score, without) <= 0) {
+    return best;
+  }
+  return {
+    kind: "plan",
+    steps: filled.steps,
+    score,
+    progressGained: filled.progressGained,
+    comboScore: filled.comboScore,
+  };
+};
+
+/** The node `steps` lead to from `board`, as the objective scores it. */
+const nodeOf = (
+  board: Board,
+  context: SushiContext,
+  steps: readonly PlanStep[]
+): PlanNode => ({
+  board: steps.at(-1)?.prediction ?? board,
+  context: steps.at(-1)?.context ?? context,
+  steps,
+  progressGained: steps.reduce(
+    (sum, s) =>
+      sum + s.lifts.reduce((lifted, l) => lifted + sushiProgress(l.from), 0),
+    0
+  ),
+  comboScore: steps.reduce((sum, s) => sum + s.comboScore, 0),
+  merges: steps.filter((s) => s.kind === "merge").length,
+});
+
+/**
+ * The Move that closes the first hole a planned Wind chain stops at: an
+ * empty Slot right after the chain's end, with sushi after it, empty on
+ * `board` as well. Its sushi comes from the tail of a run (no sushi after
+ * it), no neighbour of the hole and no Slot the plan drags or lifts: the
+ * lowest Tier above the sushi after the hole, else the highest Tier at or
+ * below it, no higher than the chain's end ever gets in the plan.
+ */
+export const pathHoleFill = (
+  board: Board,
+  steps: readonly PlanStep[]
+): { from: number; to: number } | null => {
+  const touched = new Set<number>();
+  for (const s of steps) {
+    touched.add(s.from);
+    touched.add(s.to);
+    for (const l of s.lifts) {
+      touched.add(l.position);
+    }
+  }
+  for (const s of steps) {
+    if (s.kind !== "merge") {
+      continue;
+    }
+    const end = s.lifts.at(-1)?.position ?? s.to;
+    const hole = end + 1;
+    const next = sushiAt(s.prediction, hole + 1);
+    if (
+      sushiAt(s.prediction, hole) !== null ||
+      sushiAt(board, hole) !== null ||
+      typeof next !== "number"
+    ) {
+      continue;
+    }
+    const endTiers = steps.flatMap((t) => [
+      ...t.lifts.filter((l) => l.position === end).map((l) => l.to),
+      ...(t.kind === "merge" && t.to === end
+        ? [sushiAt(t.prediction, end)]
+        : []),
+    ]);
+    const ceiling = Math.max(
+      ...endTiers.filter((t): t is number => typeof t === "number")
+    );
+    let pick: { at: number; tier: number } | null = null;
+    const rank = (tier: number) => (tier > next ? [0, tier] : [1, -tier]);
+    for (let at = 0; at < board.positions.length; at++) {
+      const tier = sushiAt(board, at);
+      if (
+        typeof tier !== "number" ||
+        tier > ceiling ||
+        typeof sushiAt(board, at + 1) === "number" ||
+        at === hole - 1 ||
+        at === hole + 1 ||
+        touched.has(at)
+      ) {
+        continue;
+      }
+      if (pick === null || compareScores(rank(pick.tier), rank(tier)) > 0) {
+        pick = { at, tier };
+      }
+    }
+    return pick === null ? null : { from: pick.at, to: hole };
+  }
+  return null;
+};
+
+/** The beam search alone: the best plan within `budget.depth` steps. */
+export const searchPlan = (
+  board: Board,
+  context: SushiContext,
+  objective: Objective,
+  budget: Budget
 ): Plan | BurstEnded => {
   const timing = budget.timing ?? DEFAULT_TIMING;
   const moveReach = budget.moveReach ?? MOVE_REACH;
