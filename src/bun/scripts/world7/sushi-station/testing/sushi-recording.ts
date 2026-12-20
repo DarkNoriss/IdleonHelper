@@ -23,7 +23,14 @@ import { firePoint, fireRequest } from "../fires";
 import { FUEL_BAR_REQUEST, FUEL_BAR_SETTLE_MS } from "../fuel-bar";
 import { LEVEL_UP_BADGE } from "../knowledge-tab";
 import { BUCKS_TILES, SHAKER_CONFIRM_MS, shakerPanelRequest } from "../shakers";
-import { lvRequest, PURCHASE_CONFIRM_MS, RESEARCH_BANNER, rowY } from "../shop";
+import {
+  lvRequest,
+  PURCHASE_CONFIRM_MS,
+  RESEARCH_BANNER,
+  rowY,
+  SCROLL_HANDLE,
+  scrollPoint,
+} from "../shop";
 import {
   GLOVE_REQUEST,
   GLOVE_SETTLE_MS,
@@ -159,6 +166,16 @@ export const stationLook = (
         ? []
         : [sighting(UPGRADE_TAB_POINT)],
   },
+});
+
+/**
+ * The shop's scrollbar handle with `top` on top (the handle's centre sits
+ * where a click puts that row on top, #276), or no handle seen.
+ */
+export const handleLook = (top: number | null): RecordedLook => ({
+  op: "look",
+  target: SCROLL_HANDLE,
+  sightings: top === null ? [] : [sighting(scrollPoint(top))],
 });
 
 /** The RESEARCH banners on the shop's visible rows (0-5). */

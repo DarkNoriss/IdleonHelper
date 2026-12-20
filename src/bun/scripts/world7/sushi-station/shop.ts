@@ -1,7 +1,9 @@
 // The Sushi Station shop on screen (#209, #217, #239): the UPGRADE tab, the
 // Research gate read from its first "RESEARCH LV N REQUIRED" banner, and
-// purchases confirmed by the row's `Lv` text changing. Shopping happens only
-// between Bursts (the board is parked): the tab covers the Board.
+// purchases confirmed by the row's `Lv` text changing. Which rows are on
+// screen is read from the scrollbar handle before each look and click (#276).
+// Shopping happens only between Bursts (the board is parked): the tab covers
+// the Board.
 //
 // Geometry from the #209 Frames: 46 rows in shop order, 6 in view at 61 px
 // pitch (row centres y 95..400), UPGRADE at x 659, `Lv N` centred near
@@ -63,6 +65,28 @@ export const SHOP_SCROLLBAR = {
 } as const;
 /** Time the scrollbar handle takes to settle (the old upgrader's). */
 export const SCROLL_SETTLE_MS = 250;
+/** Clicks on the scrollbar for one row at most before the visit stops (#276). */
+export const SCROLL_ATTEMPTS = 3;
+
+/**
+ * The scrollbar handle (#276), cut from the #244 Frames. Its Sighting's
+ * centre is where a click puts the handle: the click's y, offline on every
+ * recorded scroll. The region keeps the orange UPGRADE buttons out.
+ */
+export const SCROLL_HANDLE: Target = {
+  image: `${SUSHI_PATH}/scroll_handle`,
+  region: { x: 712, y: 60, width: 28, height: 385 },
+};
+
+/** The top row the handle shows when its Sighting's centre is at Frame y `frameY`. */
+export const topRowAtHandle = (frameY: number): number => {
+  const b = SHOP_SCROLLBAR;
+  const handle = Math.max(
+    b.handleTop,
+    Math.min(b.handleBottom, Math.floor(frameY - b.frameY - b.grab))
+  );
+  return Math.floor((SHOP_MAX_TOP_ROW * (handle - b.handleTop)) / b.handleSpan);
+};
 /** How long a purchase's `Lv` text has to change. */
 export const PURCHASE_CONFIRM_MS = 1000;
 /**
@@ -178,18 +202,49 @@ export const BELOW_COST = 0.999;
 const amount = (n: number): string =>
   Math.abs(n) >= 1e6 ? n.toExponential(2) : `${Math.round(n)}`;
 
-/** The view of the shop list: which row is on top. */
-const createShopView = (game: Game, token: CancellationToken) => {
-  let top: number | null = null;
+/**
+ * The view of the shop list: which row is on top, read from the scrollbar
+ * handle every time (#276: a remembered top row was wrong once, and a click
+ * on row 41's UPGRADE bought row 1).
+ */
+const createShopView = (
+  game: Game,
+  token: CancellationToken,
+  log: StationLog
+) => {
+  const seen = async (): Promise<number | null> => {
+    const handle = (await game.look(SCROLL_HANDLE))[0];
+    return handle === undefined ? null : topRowAtHandle(handle.point.y);
+  };
   return {
-    top: () => top,
-    scrollTo: async (topRow: number): Promise<void> => {
-      if (top === topRow) {
-        return;
+    /**
+     * True once `topRow` is on top, after SCROLL_ATTEMPTS clicks at most;
+     * false (logged: the visit stops) when the list does not follow.
+     */
+    scrollTo: async (topRow: number): Promise<boolean> => {
+      let top = await seen();
+      let clicks = 0;
+      while (top !== topRow && clicks < SCROLL_ATTEMPTS) {
+        await game.click(scrollPoint(topRow));
+        clicks++;
+        await delay(SCROLL_SETTLE_MS, token);
+        top = await seen();
       }
-      await game.click(scrollPoint(topRow));
-      await delay(SCROLL_SETTLE_MS, token);
-      top = topRow;
+      const shown = top === null ? "no scrollbar handle" : `row ${top} on top`;
+      if (top !== topRow) {
+        log(
+          "error",
+          `stop shopping — the list shows ${shown} after ${clicks} clicks on the scrollbar for row ${topRow}; no UPGRADE is clicked on a list whose rows are not known`
+        );
+        return false;
+      }
+      if (clicks > 1) {
+        log(
+          "warn",
+          `row ${topRow} on top after ${clicks} clicks on the scrollbar — the list did not follow the first`
+        );
+      }
+      return true;
     },
   };
 };
@@ -199,16 +254,19 @@ type ShopView = ReturnType<typeof createShopView>;
 /**
  * The first Research-locked row, from the banners: start where the Save's
  * Research says it is, scroll up while the top row shows one, jump to the
- * last page when none shows. Null when the search does not settle.
+ * last page when none shows. Null when the search does not settle; `lost`
+ * when the list would not show the row wanted (logged by the view).
  */
 const readFirstLocked = async (
   game: Game,
   view: ShopView,
   expected: number
-): Promise<number | null> => {
+): Promise<number | null | "lost"> => {
   let topRow = topRowFor(Math.max(0, expected - 1));
   for (let i = 0; i < MAX_BANNER_SCROLLS; i++) {
-    await view.scrollTo(topRow);
+    if (!(await view.scrollTo(topRow))) {
+      return "lost";
+    }
     const rows = bannerRows(await game.look(RESEARCH_BANNER));
     const first = rows[0];
     if (first === undefined) {
@@ -284,7 +342,7 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
     log("error", "stop shopping — the UPGRADE tab did not open");
     return result();
   }
-  const view = createShopView(game, token);
+  const view = createShopView(game, token, log);
   const done = async (): Promise<ShopResult> => {
     if (!(await switchTab(game, "sushi"))) {
       log("error", "the SUSHI tab did not open after shopping");
@@ -296,14 +354,23 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
   }
 
   const saveGate = researchGateFromSave(station);
-  const firstLocked = await readFirstLocked(
-    game,
-    view,
-    expectedFirstLocked(saveGate.level)
-  );
+  const saveFirstLocked = expectedFirstLocked(saveGate.level);
+  const read = await readFirstLocked(game, view, saveFirstLocked);
+  if (read === "lost") {
+    return done();
+  }
+  // No banner anywhere opens only what the Save opens (#276): an absence is
+  // weaker evidence than a banner seen, and a missed one let a locked row in.
+  const unseen = read === SHOP_ROWS && saveFirstLocked < SHOP_ROWS;
+  const firstLocked = unseen ? null : read;
   const gate =
     firstLocked === null ? saveGate : researchGateFromBanner(firstLocked);
-  if (firstLocked === null) {
+  if (unseen) {
+    log(
+      "warn",
+      `Research gate from the Save (${saveGate.level}) — no RESEARCH banner on the last page, and the Save keeps rows from ${saveFirstLocked} locked`
+    );
+  } else if (firstLocked === null) {
     log(
       "warn",
       `Research gate from the Save (${saveGate.level}) — the shop's banners did not settle`
@@ -332,13 +399,19 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
   let clicks = 0;
   const queue = [...(run.list ?? [])];
 
-  /** One click on one row; true when its `Lv` changed. */
+  /**
+   * One click on one row, made only with the row's page verified on screen:
+   * bought when its `Lv` changed, refused when not, lost when the list would
+   * not show the row (no click).
+   */
   const buy = async (
     shop: Shop,
     b: { position: number; id: number; cost: number }
-  ): Promise<boolean> => {
+  ): Promise<"bought" | "refused" | "lost"> => {
     const top = topRowFor(b.position);
-    await view.scrollTo(top);
+    if (!(await view.scrollTo(top))) {
+      return "lost";
+    }
     const row = b.position - top;
     const before = await game.readSlots(lvRequest(row));
     await game.click(upgradeButton(row));
@@ -361,7 +434,7 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
         "info",
         `bought ${upgradeName(b.id)} Lv ${level} — row ${b.position}'s Lv changed on screen; ${amount(b.cost)} bucks by the Save's prices`
       );
-      return true;
+      return "bought";
     }
     exclude.add(b.position);
     refused++;
@@ -387,12 +460,13 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
       "warn",
       `re-plan — ${upgradeName(b.id)} Lv ${level}: one click on row ${b.position}'s UPGRADE changed nothing in ${PURCHASE_CONFIRM_MS} ms; ${reason}; not clicked again this visit`
     );
-    return false;
+    return "refused";
   };
 
   const started = run.now();
   let timeUp = false;
-  while (clicks < MAX_SHOP_CLICKS) {
+  let lost = false;
+  while (clicks < MAX_SHOP_CLICKS && !lost) {
     token.throwIfCancelled();
     if (run.now() - started >= SHOP_VISIT_MS) {
       timeUp = true;
@@ -427,8 +501,13 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
     // A refused row ends the pick; the next pass plans again without it.
     let now = shop;
     for (const b of pick.buys) {
+      const outcome = await buy(now, b);
+      if (outcome === "lost") {
+        lost = true;
+        break;
+      }
       clicks++;
-      if (!(await buy(now, b))) {
+      if (outcome === "refused") {
         break;
       }
       now = applyPick(now, { ...pick, buys: [b], cost: b.cost });
