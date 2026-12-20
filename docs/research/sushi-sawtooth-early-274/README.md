@@ -76,7 +76,7 @@ seeds of 24 h (the 30:18 row is the #271 early shape with 4 seeds):
 | 60, 14               | 0.84x    | 28.8x         |                             |
 | 60, 18               | 0.93x    | 28.3x         |                             |
 | 60, 26               | 0.59x    | 5.0x          |                             |
-| 100, 14              | (running) | 34.9x        |                             |
+| 100, 14              | (stopped) | 34.9x        |                             |
 | 100, 18              | 0.76x    | 34.8x         |                             |
 | 100, 26              | 0.63x    | 7.9x          |                             |
 
@@ -93,12 +93,13 @@ seeds of 24 h (the 30:18 row is the #271 early shape with 4 seeds):
 
 ## Can a forecast over more Bursts see sawtooth?
 
-No, not at two Bursts. `forecastBursts: 2` forecasts each candidate's Burst, parks, Cooks the Board
+No, not at two or three Bursts. `forecastBursts: 2` forecasts each candidate's Burst, parks, Cooks the Board
 full at the Cook tier and forecasts a second Burst on the same Arrangement. On the early shape (2
 seeds, 12 h, `runs-12h/`): 1.60x against no arranging, against sawtooth's 4.35x, and it still picks
 "as it is" in 95% of Bursts. The wall forms over several hours of Bursts, and two Bursts with the
-objective's Progress cannot show it. Three Bursts and the 24 h runs of both are in `runs/` when
-they finish (see "Left open").
+objective's Progress cannot show it. Over three Bursts (`forecastBursts: 3`) it is 1.24x and picks
+"as it is" in 97% of Bursts. The 24 h, 6-seed runs of both were stopped unfinished: at 23 Bursts an
+hour with 6-9 Burst forecasts each they ran for hours, and the 12 h runs had already settled it.
 
 Valuing a freed Slot as a Cook whatever the fuel (`slotWorth`) gets 8.2x on the early shape: it
 fixes blind spot 1 but Merges every pair, cheap ones too, and does not aim at the limit. A Push tier
@@ -131,4 +132,5 @@ Knowledge are not in the headline number; the Consolidation only adds to both.
 - **Live.** The rule rests on the Tier limit being checked on the merged pair (#207, game code) and
   on a pair above it starting no chain; both are confirmed. One Consolidation is still to be seen on
   the real Board in live pass 4 of #244.
-- The 24 h, 6-seed runs of the 2- and 3-Burst forecasts.
+- The 24 h, 6-seed runs of the 2- and 3-Burst forecasts, and sawtooth on `early:100:14:10`
+  (stopped unfinished).
