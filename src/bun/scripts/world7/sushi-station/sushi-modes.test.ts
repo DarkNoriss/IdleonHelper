@@ -840,7 +840,7 @@ describe("Slot layout", () => {
     );
   });
 
-  test("a locked session when the Run ends: the cleanup sends no input (Frozen Frames) and leaves MOVE for the next Run", async () => {
+  test("a locked session when the Run ends: the cleanup still turns MOVE off (ADR 0016)", async () => {
     const token = createCancellationToken();
     const b0 = ["5 . # .", "."];
     const { replay, lines, result, exit } = runKeeping(
@@ -851,10 +851,12 @@ describe("Slot layout", () => {
             input: gloveClick,
           },
           { looks: [gloveLook("on")], input: drag(15, 2) },
-          // The engine's cleanup: the session is locked.
+          // The engine's cleanup: the session reads locked.
           {
             looks: [{ op: "sessionLocked", locked: true }, gloveLook("on")],
+            input: gloveClick,
           },
+          { looks: [{ op: "sessionLocked", locked: true }, gloveLook("off")] },
         ],
         mittens(b0)
       ),
@@ -869,11 +871,11 @@ describe("Slot layout", () => {
     await expect(result).rejects.toBeInstanceOf(OperationCancelledError);
     await exit();
 
-    expect(replay.input.map((i) => i.op)).toEqual(["click", "drag"]);
-    expect(lines.at(-1)).toEqual({
-      level: "warn",
-      msg: "sushi-park: MOVE left on — the Windows session is locked (Frozen Frames): no input sent; the next Run turns it off",
-    });
+    expect(replay.input.map((i) => i.op)).toEqual(["click", "drag", "click"]);
+    expect(replay.input.at(-1)).toMatchObject({ op: "click", point: GLOVE });
+    expect(lines.at(-1)!.msg).toBe(
+      "sushi-park: MOVE off — the Run ended with MOVE on"
+    );
   });
 
   test("MOVE off after an error: the same cleanup runs", async () => {

@@ -1,6 +1,7 @@
-// Auto on Frozen Frames (#243, ADR 0012): a locked session or a Frame that
-// stays byte-identical after an action ends the Cycle with no more input and
-// backs off, 1 min doubling to 10 while frozen.
+// Auto on Frozen Frames (#243, ADR 0012, ADR 0016): a Frame that stays
+// byte-identical after an action a newer Save shows ends the Cycle with no
+// more input and backs off, 1 min doubling to 10 while frozen. A locked or
+// disconnected session alone no longer stops a Cycle.
 
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -18,7 +19,6 @@ import { createReplayGame, type Replay } from "../../../game/replay-game";
 import { bindSave, type RunSave } from "../../../save/run-save";
 import type { SaveSnapshot } from "../../../save/save-holder";
 import { createCancellationToken } from "../../../utils/cancellation-token";
-import type { ExitCleanup } from "../../define-script";
 import {
   type AutoMemory,
   COOK_BUTTON,
@@ -27,8 +27,6 @@ import {
   runAutoCycle,
 } from "./auto";
 import { createFrozenState, type FrozenState } from "./frozen";
-import { SLOT_MOVE_WAIT_MS } from "./slot-layout";
-import { GLOVE } from "./station";
 import {
   SUSHI_CLICK_OPTIONS,
   SUSHI_DRAG_OPTIONS,
@@ -105,65 +103,6 @@ const run = async (
   return { replay, lines, cycle };
 };
 
-describe("a locked session at the start of a Cycle", () => {
-  test("no input, one warn line, the next Cycle in 1 min", async () => {
-    const { replay, lines, cycle } = await run(
-      recording(
-        [{ looks: [locked(true)] }],
-        [saveRead(dir, playing({ rows: ["5 . ."] }))]
-      ),
-      createFrozenState()
-    );
-
-    expect(replay.input).toEqual([]);
-    expect(cycle.nextRunAt).toBe(NOW + 1 * MIN);
-    expect(cycle.summary.result).toBe("frozen");
-    expect(lines).toEqual([
-      {
-        level: "warn",
-        msg: expect.stringMatching(
-          /^sushi-auto: Cycle frozen in 0 s; .*; next Cycle at \d\d:\d\d — Frozen Frames: the Windows session is locked; no input sent, tried again in 1 min$/
-        ),
-      },
-    ]);
-  });
-
-  test("the wait doubles while the Frames stay frozen, up to 10 min", async () => {
-    const frozen = createFrozenState();
-    const waits: number[] = [];
-    for (let i = 0; i < 6; i++) {
-      const { cycle } = await run(
-        recording(
-          [{ looks: [locked(true)] }],
-          [saveRead(dir, playing({ rows: ["5 . ."] }))]
-        ),
-        frozen
-      );
-      waits.push((cycle.nextRunAt - NOW) / MIN);
-    }
-    expect(waits).toEqual([1, 2, 4, 8, 10, 10]);
-  });
-
-  test("the first Cycle after drops what Auto remembered and starts the wait over", async () => {
-    const frozen = createFrozenState();
-    await run(recording([{ looks: [locked(true)] }]), frozen);
-    const memory = createAutoMemory();
-    memory.cookTier = { tier: 4, at: 4_000 };
-    memory.fuel = { fuel: 30, at: 4_000 };
-
-    // Unlocked now; the Cycle then stops for want of a Save.
-    const { lines } = await run(recording([{ looks: [] }]), frozen, memory);
-
-    expect(memory).toEqual(createAutoMemory());
-    expect(lines[0]).toEqual({
-      level: "info",
-      msg: "sushi-auto: the Frames are live again after Frozen Frames — the Cook tier and fuel Auto remembered are dropped; the Board is read and planned afresh",
-    });
-    const { cycle } = await run(recording([{ looks: [locked(true)] }]), frozen);
-    expect(cycle.nextRunAt).toBe(NOW + 1 * MIN);
-  });
-});
-
 /** A readSlots look whose result carries the hash of the Frame it read. */
 const framed = (look: RecordedLook, frame: string): RecordedLook =>
   look.op === "readSlots"
@@ -200,18 +139,40 @@ const saveFrom = (from: number, spec: SaveSpec) => {
   };
 };
 
-describe("a Board wait that times out", () => {
-  const b0 = ["5 . ."];
+const b0 = ["5 . ."];
 
-  test("a locked session: no more input after the Cook, the next Cycle in 1 min", async () => {
+/** A Cycle whose Cook wait shows the same Frame twice while a newer Save shows the Cook. */
+const frozenCycle = (frozen: FrozenState, memory = createAutoMemory()) =>
+  run(
+    recording(
+      [
+        {
+          looks: [...readyLooks(), framed(boardLook(b0), "a1"), firesLook()],
+          input: cook,
+        },
+        { looks: [framed(cookLook(b0, 1, b0), "a1")] },
+      ],
+      [saveRead(dir, playing({ rows: b0, fuel: 165, cookTier: 4 }))]
+    ),
+    frozen,
+    memory,
+    saveFrom(
+      1,
+      playing({ rows: ["5 4 ."], fuel: 113, cookTier: 4, receivedAt: 6_000 })
+    )
+  );
+
+describe("a locked or disconnected session plays on (ADR 0016)", () => {
+  test("a Cycle with the session reported locked throughout runs to its end", async () => {
     const { replay, lines, cycle } = await run(
       recording(
         [
           {
-            looks: [locked(false), ...readyLooks(), boardLook(b0), firesLook()],
+            looks: [locked(true), ...readyLooks(), boardLook(b0), firesLook()],
             input: cook,
           },
-          { looks: [cookLook(b0, 1, b0), locked(true)] },
+          // The Cook's wait times out with the session still reported locked.
+          { looks: [locked(true), cookLook(b0, 1, b0), gloveLook("off")] },
         ],
         [saveRead(dir, playing({ rows: b0, fuel: 165, cookTier: 4 }))]
       ),
@@ -219,37 +180,46 @@ describe("a Board wait that times out", () => {
     );
 
     expect(replay.input).toEqual([cook]);
-    expect(cycle.summary.result).toBe("frozen");
-    expect(cycle.nextRunAt).toBe(NOW + 1 * MIN);
-    expect(lines.filter((l) => l.level === "warn")).toEqual([
-      {
-        level: "warn",
-        msg: expect.stringMatching(
-          /; next Cycle at \d\d:\d\d — Frozen Frames: the Windows session is locked; no input sent, tried again in 1 min$/
-        ),
-      },
-    ]);
+    expect(cycle.summary.result).toBe("done");
+    expect(lines.map((l) => l.msg).join("\n")).not.toContain("Frozen Frames");
+  });
+});
+
+describe("the back-off after Frozen Frames", () => {
+  test("the wait doubles while the Frames stay frozen, up to 10 min", async () => {
+    const frozen = createFrozenState();
+    const waits: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      const { cycle } = await frozenCycle(frozen);
+      expect(cycle.summary.result).toBe("frozen");
+      waits.push((cycle.nextRunAt - NOW) / MIN);
+    }
+    expect(waits).toEqual([1, 2, 4, 8, 10, 10]);
   });
 
+  test("the Cycle after drops what Auto remembered; one that does not end frozen starts the wait over", async () => {
+    const frozen = createFrozenState();
+    await frozenCycle(frozen);
+    const memory = createAutoMemory();
+    memory.cookTier = { tier: 4, at: 4_000 };
+    memory.fuel = { fuel: 30, at: 4_000 };
+
+    // Not frozen this time: the Cycle stops for want of a Save.
+    const { lines } = await run(recording([{ looks: [] }]), frozen, memory);
+
+    expect(memory).toEqual(createAutoMemory());
+    expect(lines[0]).toEqual({
+      level: "info",
+      msg: "sushi-auto: the Cycle after Frozen Frames — the Cook tier and fuel Auto remembered are dropped; the Board is read and planned afresh",
+    });
+    const { cycle } = await frozenCycle(frozen);
+    expect(cycle.nextRunAt).toBe(NOW + 1 * MIN);
+  });
+});
+
+describe("a Board wait that times out", () => {
   test("a byte-identical Frame twice and a newer Save that shows the Cook: Frozen Frames, no more input", async () => {
-    const { replay, lines, cycle } = await run(
-      recording(
-        [
-          {
-            looks: [...readyLooks(), framed(boardLook(b0), "a1"), firesLook()],
-            input: cook,
-          },
-          { looks: [framed(cookLook(b0, 1, b0), "a1")] },
-        ],
-        [saveRead(dir, playing({ rows: b0, fuel: 165, cookTier: 4 }))]
-      ),
-      createFrozenState(),
-      createAutoMemory(),
-      saveFrom(
-        1,
-        playing({ rows: ["5 4 ."], fuel: 113, cookTier: 4, receivedAt: 6_000 })
-      )
-    );
+    const { replay, lines, cycle } = await frozenCycle(createFrozenState());
 
     expect(replay.input).toEqual([cook]);
     expect(cycle.summary.result).toBe("frozen");
@@ -318,62 +288,5 @@ describe("a Board wait that times out", () => {
     expect(lines.map((l) => l.msg)).toContain(
       "sushi-auto: re-plan — step 1 of 1 (merge r0c1 onto r0c0): nothing on the Board changed, the drag was not taken"
     );
-  });
-});
-
-describe("Frozen Frames during Slot moves", () => {
-  test("the Cycle ends frozen with MOVE on: the exit cleanup sends no input, though the session is unlocked again by then", async () => {
-    const b0 = ["5 . # .", "."];
-    const token = createCancellationToken();
-    const replay = createReplayGame(
-      recording(
-        [
-          {
-            looks: [locked(false), ...readyLooks(), boardLook(b0), firesLook()],
-            input: click(GLOVE),
-          },
-          { looks: [gloveLook("on")], input: drag(15, 2) },
-          {
-            looks: [
-              verifyLook(b0, [15, 2], SLOT_MOVE_WAIT_MS, b0, true),
-              // The wait's session check, then the cleanup's: unlocked again.
-              locked(true),
-              locked(false),
-              gloveLook("on"),
-            ],
-          },
-        ],
-        [
-          saveRead(
-            dir,
-            playing({ rows: b0, cookTier: 4, upgrades: { 43: 1, 6: 3, 42: 1 } })
-          ),
-        ]
-      ),
-      { token }
-    );
-    const cleanups = new Set<ExitCleanup>();
-    const cycle = await runAutoCycle({
-      game: replay.game,
-      save: bindSave(replay.save, token),
-      token,
-      settings: noShop,
-      overlay: createUpgradeOverlay(),
-      memory: createAutoMemory(),
-      frozen: createFrozenState(),
-      log: () => {},
-      now: () => NOW,
-      onExit: (cleanup) => {
-        cleanups.add(cleanup);
-        return () => cleanups.delete(cleanup);
-      },
-    });
-    // What the engine does when the Run ends.
-    for (const cleanup of cleanups) {
-      await cleanup(replay.cleanup);
-    }
-
-    expect(cycle.summary.result).toBe("frozen");
-    expect(replay.input).toEqual([click(GLOVE), drag(15, 2)]);
   });
 });
