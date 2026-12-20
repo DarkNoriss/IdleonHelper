@@ -423,6 +423,10 @@ const playing = (spec: Partial<SaveSpec> & { rows: string[] }): SaveSpec => ({
   ...spec,
 });
 
+/** The station a recorded Save holds. */
+const stationOf = (save: ReturnType<typeof saveRead>) =>
+  parseSushiStation(JSON.parse(readFileSync(save.answer!.file, "utf8")))!;
+
 /** Settings that keep the shop and the Fires out of a Recording. */
 const noShop: SushiSettings = {
   letAutoBuyUpgrades: false,
@@ -502,6 +506,13 @@ describe("a full Cycle", () => {
       nextCycleAt: NOW + 60 * MIN,
       nextCycleWhy: "60 min at most",
     });
+    // The bucks per hour of the Board read last, not the Save's (#277).
+    expect(cycle.summary.bucksPerHour).toBeCloseTo(
+      shopMetrics(stationOf(saveRead(dir, playing({ rows: b4 })))).bucksPerHour(
+        stationOf(saveRead(dir, playing({ rows: b0 }))).upgradeLevels
+      ),
+      9
+    );
     // 160 fuel less three Tier-4 Cooks of 52.28 each.
     expect(cycle.summary.fuel).toBeCloseTo(3.2, 0);
     expect(lines.at(-1)!.msg).toBe(`sushi-auto: ${summaryLine(cycle.summary)}`);
@@ -515,7 +526,7 @@ describe("a full Cycle", () => {
       "sushi-auto: cook — 1 Cook of Tier 4, read: r0c1 T4",
       "sushi-auto: sleep 60 min — the next useful action: 60 min at most",
       expect.stringMatching(
-        /^sushi-auto: Cycle done in 0 s; Progress 16 -> 40, highest Tier 5; bucks 0 \(164\/h\), 0 upgrades bought; fuel 3 \(fuel is the Bottleneck\); 3 Cooks, 1 Merge, 0 Wind lifts; Creations T4 x3 T5 x1; no new Tier; no Combo Meter; no Unreadable Slot; next Cycle at \d\d:\d\d — 60 min at most$/
+        /^sushi-auto: Cycle done in 0 s; Progress 16 -> 40, highest Tier 5; bucks 0 \(452\/h\), 0 upgrades bought; fuel 3 \(fuel is the Bottleneck\); 3 Cooks, 1 Merge, 0 Wind lifts; Creations T4 x3 T5 x1; no new Tier; no Combo Meter; no Unreadable Slot; next Cycle at \d\d:\d\d — 60 min at most$/
       ),
     ]);
   });
@@ -1331,9 +1342,19 @@ describe("a record Auto just made (#264)", () => {
       cycleCombo: 6,
       cookTier: 4,
     });
-    const station = parseSushiStation(
-      JSON.parse(readFileSync(save.answer!.file, "utf8"))
-    )!;
+    // The bucks are the read Board's (#277): the 6 the Merge made, a Tier
+    // past the Save's highest 5.
+    const station = stationOf(
+      saveRead(
+        dir,
+        playing({
+          rows: b1,
+          upgrades: { 43: 1, 6: 3, 39: 1 },
+          highestTierEver: 6,
+          bestCombo: 3,
+        })
+      )
+    );
     const levels = station.upgradeLevels;
     expect(cycle.summary.bucksPerHour).toBeCloseTo(
       shopMetrics(station, 6).bucksPerHour(levels),
@@ -1342,6 +1363,55 @@ describe("a record Auto just made (#264)", () => {
     expect(
       cycle.summary.bucksPerHour / shopMetrics(station).bucksPerHour(levels)
     ).toBeCloseTo(comboMulti(6) / comboMulti(3), 9);
+  });
+});
+
+describe("the bucks per hour of a Save that trails the screen (#277)", () => {
+  test("the Cycle summary's bucks per hour are the read Board's, not the Save's (pass 6: 3.2e34/h shown, 1.42e35/hr in the game)", async () => {
+    // No fuel: one Merge of 5 + 5 leaves a 6 the Save never shows this
+    // Cycle (its Combo of 6 is under the best of 700).
+    const b0 = ["5 5 . . ."];
+    const b1 = ["6 . . . ."];
+    const spec = {
+      fuel: 0,
+      cookTier: 4,
+      upgrades: { 43: 1, 6: 3, 39: 1 },
+      bestCombo: 700,
+    };
+    const save = saveRead(dir, playing({ rows: b0, ...spec }));
+    const { replay, cycle } = await run(
+      recording(
+        [
+          {
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(4),
+              firesLook(),
+            ],
+            input: drag(1, 0),
+          },
+          { looks: [verifyLook(b0, [1, 0], VERIFY, b1), gloveLook("off")] },
+        ],
+        [save]
+      ),
+      { ...noShop, priority: "push-tier" }
+    );
+
+    expect(replay.input).toEqual([drag(1, 0)]);
+    const trailing = stationOf(save);
+    const shown = stationOf(
+      saveRead(dir, playing({ rows: b1, ...spec, highestTierEver: 6 }))
+    );
+    const levels = trailing.upgradeLevels;
+    expect(cycle.summary.bucksPerHour).toBeCloseTo(
+      shopMetrics(shown).bucksPerHour(levels),
+      9
+    );
+    expect(cycle.summary.bucksPerHour).not.toBeCloseTo(
+      shopMetrics(trailing).bucksPerHour(levels),
+      9
+    );
   });
 });
 
