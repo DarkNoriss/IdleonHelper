@@ -34,4 +34,11 @@ export type SushiStationData = {
   /** External multiplier inputs to bucks-per-hr metric. Most fields default
    *  to 0 in v1 (per port-source.md open issue #2). */
   externalSources: ExternalSources;
+  /**
+   * Not from the Save: the player's Cook rate budget in Cooks an hour,
+   * laid on by Auto and the Advisor in the limited mode (#267) so every
+   * forecast built from the station counts the same Cook tier. Null or
+   * absent: no budget, the default.
+   */
+  cookRateBudget?: number | null;
 };

@@ -19,6 +19,8 @@ import {
   cookTierText,
   FIRE,
   fireClicks,
+  GAME_WINDOW_COOKS_PER_HOUR,
+  MAX_COOK_OFFSET,
   fireRule,
   fuelCost,
   fuelGen,
@@ -96,9 +98,17 @@ describe("pickCookTier", () => {
   });
 });
 
+/** The limited mode (#267): the Cook rate budget of ADR 0015. */
+const limited = (m: StationModel): StationModel => ({
+  ...m,
+  cookRateBudget: COOK_RATE_BUDGET,
+});
+
 describe("cookTierPick with Heat of the East Wind (ADR 0015)", () => {
-  it("on the Sample Save, Wind owned: 4 Tiers below c*, Tier 32 at about 107 Cooks an hour", () => {
-    const { model, board } = sample();
+  it("limited mode, on the Sample Save, Wind owned: 4 Tiers below c*, Tier 32 at about 107 Cooks an hour", () => {
+    const sampled = sample();
+    const board = sampled.board;
+    const model = limited(sampled.model);
     expect(model.windOwned).toBe(true);
     const pick = autoCookTier(model, board);
     expect(pick.highest).toBe(36);
@@ -113,6 +123,8 @@ describe("cookTierPick with Heat of the East Wind (ADR 0015)", () => {
       COOK_RATE_BUDGET
     );
     expect(pickCookTier(model, windPaceOf(model, board))).toBe(32);
+    // The default has no budget: as deep as the study measured, c* - 6.
+    expect(autoCookTier(sampled.model, board).tier).toBe(30);
     expect(cookTierText(pick)).toBe(
       "Cook tier 32 (c* - 4): 106 Cooks an hour within the budget of 120"
     );
@@ -133,8 +145,9 @@ describe("cookTierPick with Heat of the East Wind (ADR 0015)", () => {
     expect(cookTierText(pick)).toBe("Cook tier 36");
   });
 
-  it("a fuel-rich account whose c* alone is over the budget: k = 0", () => {
-    const { model, board } = sample();
+  it("limited mode, a fuel-rich account whose c* alone is over the budget: k = 0", () => {
+    const { board, model: sampled } = sample();
+    const model = limited(sampled);
     // A cap that holds hundreds of Cooks, so the generation sets the rate.
     const rich = { ...model, fuelGenBase: fuelCost(36) * 500, fuelCap: 1e13 };
     const pick = autoCookTier(rich, board);
@@ -154,7 +167,10 @@ describe("cookTierPick with Heat of the East Wind (ADR 0015)", () => {
     const gen = 157 * fuelCost(37);
     expect(heldCyclesPerHour(gen, model.fuelCap)).toBeCloseTo(3600 / 65, 6);
     expect(heldCooksPerHour(37, gen, model.fuelCap)).toBeCloseTo(55.4, 1);
-    const pick = cookTierPick(model, { fuelGen: gen });
+    const pick = cookTierPick(model, {
+      fuelGen: gen,
+      budget: COOK_RATE_BUDGET,
+    });
     expect(pick.highest).toBe(37);
     expect(pick.offset).toBe(1);
     expect(pick.tier).toBe(36);
@@ -174,8 +190,9 @@ describe("cookTierPick with Heat of the East Wind (ADR 0015)", () => {
     );
   });
 
-  it("a cap that holds every Cook of the hour: the generation sets the rate, as before", () => {
-    const { model, board } = sample();
+  it("limited mode, a cap that holds every Cook of the hour: the generation sets the rate, as before", () => {
+    const { board, model: sampled } = sample();
+    const model = limited(sampled);
     const pick = autoCookTier(model, board);
     expect(pick.capBound).toBe(false);
     expect(pick.cooksPerHour!).toBeCloseTo(
@@ -186,8 +203,52 @@ describe("cookTierPick with Heat of the East Wind (ADR 0015)", () => {
 
   it("never below Tier 1, and no offset when nothing generates fuel", () => {
     const model = { maxCookTier: 5, fuelCap: 1e6 };
-    expect(cookTierPick(model, { fuelGen: 1 }).tier).toBe(1);
-    expect(cookTierPick(model, { fuelGen: 0 }).tier).toBe(5);
+    const budget = COOK_RATE_BUDGET;
+    expect(cookTierPick(model, { fuelGen: 1, budget }).tier).toBe(1);
+    expect(cookTierPick(model, { fuelGen: 0, budget }).tier).toBe(5);
+    expect(cookTierPick(model, { fuelGen: 0, budget: null }).tier).toBe(5);
+  });
+
+  it("no Cook rate budget (the default, #267): as deep as the Game window carries the Cooks, so no fuel waits at the cap", () => {
+    // Measured live (#267): c* = Tier 37 under a cap of 4.29e10, fuel
+    // refilling about 2.0e9 a second (7.2e12 an hour). Tier 35 makes 860
+    // Cooks an hour, one every 4.2 s; Tier 34 would make 1,575, one every
+    // 2.3 s, faster than a Cook and its drags take on the Game window (3 s).
+    const model = { maxCookTier: 37, fuelCap: 4.29e10 };
+    const pick = cookTierPick(model, { fuelGen: 7.2e12, budget: null });
+    expect(pick.highest).toBe(37);
+    expect(pick.tier).toBe(35);
+    expect(pick.offset).toBe(2);
+    expect(pick.budget).toBeNull();
+    expect(pick.capBound).toBe(false);
+    expect(Math.round(pick.cooksPerHour!)).toBe(859);
+    expect(GAME_WINDOW_COOKS_PER_HOUR).toBe(1200);
+    expect(7.2e12 / fuelCost(34)).toBeGreaterThan(GAME_WINDOW_COOKS_PER_HOUR);
+    expect(cookTierText(pick)).toBe(
+      "Cook tier 35 (c* - 2): 859 Cooks an hour, no Cook rate budget"
+    );
+    expect(cookTierReason(pick, model)).toBe(
+      "Tier 37 is the highest at or below the max Cook tier (Tier 37) whose cost, 2.81e+10 fuel, fits under the cap of 4.29e+10; with Heat of the East Wind a cheaper Cook fills the Board for less fuel and gets lifted by the Wind chains of the full-Board Burst, so Auto Cooks 2 Tiers lower, as low as the Game window can carry: Tier 35's fuel comes every 4.2 s, Tier 34's every 2.3 s, faster than a Cook and its drags take (3 s), so its fuel would wait at the cap"
+    );
+  });
+
+  it("no Cook rate budget and little fuel: never deeper than the study measured, c* - 6", () => {
+    const model = { maxCookTier: 37, fuelCap: 4.29e10 };
+    const pick = cookTierPick(model, { fuelGen: 1e9, budget: null });
+    expect(pick.offset).toBe(MAX_COOK_OFFSET);
+    expect(MAX_COOK_OFFSET).toBe(6);
+    expect(pick.tier).toBe(31);
+  });
+
+  it("no Cook rate budget and c* alone faster than the Game window: c*, and the fuel past the window waits at the cap", () => {
+    const model = { maxCookTier: 20, fuelCap: 1e12 };
+    const pick = cookTierPick(model, {
+      fuelGen: fuelCost(20) * 3000,
+      budget: null,
+    });
+    expect(pick.tier).toBe(20);
+    expect(pick.cooksPerHour).toBe(GAME_WINDOW_COOKS_PER_HOUR);
+    expect(pick.capBound).toBe(true);
   });
 
   it("the budget is a parameter: a bigger one goes deeper", () => {

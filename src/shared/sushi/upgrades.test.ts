@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { parseSushiStation } from "@/parsers/sushi-station";
 import { upgradeQTY } from "@/parsers/sushi-station-formulas";
 import sampleSave from "../../../docs/game-data/sample-save.json";
+import { COOK_RATE_BUDGET } from "./optimizer";
 import { comboMulti } from "./rules";
 import {
   candidateFor,
@@ -35,10 +36,16 @@ const sample = (
     levels?: Record<number, number>;
     bucks?: number;
     research?: number;
+    /** The limited mode's Cook rate budget (#267), ADR 0015's 120. */
+    limited?: boolean;
   } = {}
 ): Shop => {
   const station = parseSushiStation(sampleSave)!;
-  const shop = shopFromSave(station);
+  const shop = shopFromSave(
+    change.limited === true
+      ? { ...station, cookRateBudget: COOK_RATE_BUDGET }
+      : station
+  );
   const levels = [...shop.levels];
   for (const [id, level] of Object.entries(change.levels ?? {})) {
     levels[Number(id)] = level;
@@ -208,11 +215,21 @@ const capBound = () =>
   });
 
 describe("Progress from the Cooks Auto really makes (ADR 0015, #263)", () => {
-  it("with the Wind and the Cook rate budget setting the Tier cooked (Tier 32, c* - 4), Superior Sushi Skillz adds no Progress: the Tier cooked does not change", () => {
-    const shop = sample({ levels: { [ID.comboMeter]: 1 }, bucks: 3.1e20 });
+  it("limited mode: with the Wind and the Cook rate budget setting the Tier cooked (Tier 32, c* - 4), Superior Sushi Skillz adds no Progress: the Tier cooked does not change", () => {
+    const shop = sample({
+      levels: { [ID.comboMeter]: 1 },
+      bucks: 3.1e20,
+      limited: true,
+    });
     const c = candidateFor(shop, positionOf(ID.superiorSushiSkillz))!;
     expect(c.gain).toBe(0);
     expect(decideUpgrade(shop).kind).toBe("wait");
+  });
+
+  it("with no Cook rate budget (the default, #267) the depth below c* is the study's 6 Tiers on the Sample Save, so Superior Sushi Skillz raises the Tier cooked: one Tier up is 2 / 1.83 the Progress per fuel", () => {
+    const shop = sample({ levels: { [ID.comboMeter]: 1 }, bucks: 3.1e20 });
+    const c = candidateFor(shop, positionOf(ID.superiorSushiSkillz))!;
+    expect(c.gain).toBeCloseTo(Math.log(2 / 1.83), 2);
   });
 
   it("without the Wind it raises the Tier cooked: one Tier up is 2 / 1.83 the Progress per fuel", () => {
@@ -234,7 +251,11 @@ describe("Progress from the Cooks Auto really makes (ADR 0015, #263)", () => {
   });
 
   it("a gain the reason text would show as 0.000% is not bought: the bucks are kept", () => {
-    const shop = sample({ levels: { [ID.comboMeter]: 1 }, bucks: 3.1e20 });
+    const shop = sample({
+      levels: { [ID.comboMeter]: 1 },
+      bucks: 3.1e20,
+      limited: true,
+    });
     // Superior Sushi Skillz is the one row that fits; give it a tiny gain.
     const tiny = (gain: number) => ({
       label: "tiny",

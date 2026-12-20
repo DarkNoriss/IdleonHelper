@@ -73,7 +73,7 @@ import {
 } from "@/shared/sushi/planner";
 import type { ObjectiveSpec } from "@/shared/sushi/planning";
 import { type Creation, cookCreation } from "@/shared/sushi/rules";
-import { settingOn } from "@/shared/sushi/settings";
+import { cookRateBudgetOf, settingOn } from "@/shared/sushi/settings";
 import {
   SHAKER_KINDS,
   shakerFuelOf,
@@ -565,7 +565,13 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     }
     const snapshot = run.save.latest();
     const save = sushiSaveOf(snapshot);
-    station = snapshot === null ? null : parseSushiStation(snapshot.save);
+    const parsed = snapshot === null ? null : parseSushiStation(snapshot.save);
+    // The Cook rate budget is the settings' (#267): every forecast built from
+    // the station counts the same Cook tier.
+    station =
+      parsed === null
+        ? null
+        : { ...parsed, cookRateBudget: cookRateBudgetOf(settings) };
     if (save === null || station === null) {
       log(
         "error",

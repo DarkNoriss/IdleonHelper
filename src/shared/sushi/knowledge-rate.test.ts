@@ -14,19 +14,23 @@ import {
   creationsFromCooks,
   knowledgeRateFromSave,
 } from "./knowledge-rate";
+import { COOK_RATE_BUDGET } from "./optimizer";
 import { candidateFor, positionOf, shopFromSave } from "./upgrades";
 
 const HOUR = 3_600_000;
 const NOW = 1_800_000_000_000;
 
-/** The Sample Save's station with some upgrade levels (by id) changed. */
+/**
+ * The Sample Save's station with some upgrade levels (by id) changed, in the
+ * limited mode's Cook rate budget (#267): the ADR 0015 figures (c* - 4).
+ */
 const sample = (levels: Record<number, number> = {}): SushiStationData => {
   const station = parseSushiStation(sampleSave)!;
   const upgradeLevels = [...station.upgradeLevels];
   for (const [id, level] of Object.entries(levels)) {
     upgradeLevels[Number(id)] = level;
   }
-  return { ...station, upgradeLevels };
+  return { ...station, upgradeLevels, cookRateBudget: COOK_RATE_BUDGET };
 };
 
 /** A Cycle summary of `hours` ending `endsAgo` hours before NOW. */

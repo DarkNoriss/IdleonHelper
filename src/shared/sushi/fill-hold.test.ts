@@ -17,6 +17,7 @@ import { cookedFull } from "./hold";
 import { saveBoard } from "./next-steps";
 import {
   autoCookTier,
+  COOK_RATE_BUDGET,
   emptySlots,
   fuelCost,
   objectiveFor,
@@ -31,7 +32,11 @@ const BUDGET: Budget = { depth: 8, width: 16 };
 const MAX_PLANS = 60;
 
 const sample = () => {
-  const station = parseSushiStation(sampleSave)!;
+  // The limited mode's Cook rate budget (#267): the ADR 0015 figures (c* - 4).
+  const station = {
+    ...parseSushiStation(sampleSave)!,
+    cookRateBudget: COOK_RATE_BUDGET,
+  };
   const board = saveBoard(station);
   const discovery = (JSON.parse(sampleSave.data.Sushi) as number[][])[5]!;
   const model = stationModelFromSave(station);

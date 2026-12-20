@@ -1674,7 +1674,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     expect(cycle.summary).toMatchObject({ merges: 2, windLifts: 1 });
   });
 
-  test("Let the script pick the Cook tier: c* - k within the Cook rate budget sets the fuel bar, and the Cooks are checked against it", async () => {
+  test("limited mode, Let the script pick the Cook tier: c* - k within the Cook rate budget sets the fuel bar, and the Cooks are checked against it", async () => {
     // Max Cook tier 4 (c*), 50 fuel an hour: even Tier 1 (10 fuel) makes 5
     // Cooks an hour, so the pick goes down to Tier 1, one click from Tier 4.
     const b0 = ["4 4 4 . . ."];
@@ -1698,7 +1698,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
           ),
         ]
       ),
-      noShop
+      { ...noShop, limitGameWindow: true }
     );
 
     expect(replay.input).toEqual([

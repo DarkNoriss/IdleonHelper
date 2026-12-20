@@ -17,7 +17,11 @@ import {
   saveBoard,
   seenByRun,
 } from "@/shared/sushi/next-steps";
-import { emptySlots, stationModelFromSave } from "@/shared/sushi/optimizer";
+import {
+  COOK_RATE_BUDGET,
+  emptySlots,
+  stationModelFromSave,
+} from "@/shared/sushi/optimizer";
 import { shopMetrics } from "@/shared/sushi/upgrades";
 import type {
   SushiPriority,
@@ -142,6 +146,36 @@ const SettingsPanel = ({
         </div>
         <span className="text-text-muted">hours of income</span>
       </div>
+      <TermCheckbox
+        checked={settings.limitGameWindow}
+        label="Limit Auto's time on the Game window (a PC you also use)"
+        onChange={(v) => onSettings({ limitGameWindow: v })}
+      />
+      {settings.limitGameWindow ? (
+        <div className="flex items-center gap-2">
+          <span className="w-[110px] text-text-dim">Cook rate budget</span>
+          <div className="w-[70px]">
+            <TermInput
+              onChange={(v) => {
+                const n = Number(v);
+                onSettings({
+                  cookRateBudget:
+                    Number.isFinite(n) && n > 0 ? n : COOK_RATE_BUDGET,
+                });
+              }}
+              value={String(settings.cookRateBudget)}
+            />
+          </div>
+          <span className="text-text-muted">
+            Cooks an hour; each Cycle gives the Game window back
+          </span>
+        </div>
+      ) : (
+        <span className="text-text-muted">
+          no Cook rate budget: under the Fill hold Auto stays in the station and
+          Cooks as the fuel comes
+        </span>
+      )}
     </div>
   </Panel>
 );

@@ -69,7 +69,7 @@ import {
 } from "./optimizer";
 import { CLOUD_WRITE_INTERVAL_MS } from "./overlay";
 import { type Budget, DEFAULT_BUDGET, plan } from "./planner";
-import { settingOn } from "./settings";
+import { cookRateBudgetOf, settingOn } from "./settings";
 import {
   SHAKER_KINDS,
   SHAKER_STAT,
@@ -525,8 +525,14 @@ export const fillHoldWait = (state: {
 
 /** Auto's next steps over `input.board` (else the Save's Board). */
 export const nextSteps = (input: NextStepsInput): NextSteps => {
-  const { station } = input;
   const settings = input.settings ?? {};
+  // The Cook rate budget is the settings' (#267): every forecast below
+  // builds its model from this station, so they count the same Cook tier.
+  const budget = cookRateBudgetOf(settings);
+  const station: SushiStationData = {
+    ...input.station,
+    cookRateBudget: budget,
+  };
   const levels = input.levels ?? station.upgradeLevels;
   const sushi = docOf(station);
   const stats = numbers(sushi[4]);
