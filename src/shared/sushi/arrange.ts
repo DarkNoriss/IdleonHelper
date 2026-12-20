@@ -69,16 +69,14 @@ const LAYOUT: Record<
 };
 
 /**
- * The Swaps that put the Board into an Arrangement, through the park sort:
- * an order whose i-th Slot wants the i-th highest Tier. Unreadable Slots and
- * locked positions are never in it, so they are left alone; on a full Board
- * every drag is a Swap, and the sort never Merges.
+ * The Slot order of an Arrangement, for the park sort: its i-th Slot wants
+ * the i-th highest Tier. Unreadable Slots and locked positions are never in
+ * it. None for "as it is", which moves nothing.
  */
-export const arrangementSteps = (
+export const arrangementOrder = (
   board: Board,
-  context: SushiContext,
   kind: ArrangementKind
-): SortStep[] => {
+): number[] => {
   if (kind === "as it is") {
     return [];
   }
@@ -88,17 +86,32 @@ export const arrangementSteps = (
     return p?.kind === "slot" && typeof p.sushi === "number" ? p.sushi : 0;
   });
   const want = LAYOUT[kind](tiers);
-  const order = slots
+  return slots
     .map((at, i) => ({ at, tier: want[i]!, i }))
     .sort((x, y) => y.tier - x.tier || x.i - y.i)
     .map((x) => x.at);
-  return planPark(board, context, order);
 };
+
+/**
+ * The Swaps that put the Board into an Arrangement, through the park sort
+ * over its `arrangementOrder`: Unreadable Slots and locked positions are left
+ * alone; on a full Board every drag is a Swap, and the sort never Merges.
+ */
+export const arrangementSteps = (
+  board: Board,
+  context: SushiContext,
+  kind: ArrangementKind
+): SortStep[] => planPark(board, context, arrangementOrder(board, kind));
 
 /** One candidate: its Swaps and its whole Burst forecast. */
 export type Arrangement = {
   readonly kind: ArrangementKind;
   readonly steps: readonly SortStep[];
+  /**
+   * Its Slot order (`arrangementOrder`): the redo plans the sort towards it
+   * from the Board as read when a Swap was not taken (ADR 0021).
+   */
+  readonly order: readonly number[];
   readonly forecast: BurstForecast;
   /** The forecast Burst as the objective scores it, higher first. */
   readonly score: readonly number[];
@@ -139,7 +152,8 @@ export const pickArrangement = (
 ): ArrangementPick => {
   const yardstick = objective(board);
   const candidates = ARRANGEMENT_KINDS.map((kind): Arrangement => {
-    const steps = arrangementSteps(board, context, kind);
+    const order = arrangementOrder(board, kind);
+    const steps = planPark(board, context, order);
     const start = steps.at(-1)?.prediction ?? board;
     const forecast = planBurst(start, context, objective, budget);
     const burst: readonly PlanStep[] = forecast.steps;
@@ -152,7 +166,7 @@ export const pickArrangement = (
       comboScore: forecast.comboScore,
       merges: forecast.merges,
     });
-    return { kind, steps, forecast, score, progressGained };
+    return { kind, steps, order, forecast, score, progressGained };
   });
   const picked = candidates.reduce((best, c) => {
     const d = compareScores(c.score, best.score);
