@@ -18,6 +18,7 @@ import {
   PAPER_STACK,
   STATION_OPTION,
   STATION_TABS,
+  STEP_OFF_MS,
   TELEPORT_BUTTON,
   WORLD_7_TAB,
 } from "./station";
@@ -941,6 +942,11 @@ describe("Tier Vision", () => {
 
 const seen = (point: { x: number; y: number }) => [{ point, score: 0.95 }];
 const ESCAPE: RecordedInput = { op: "key", key: 0x1b };
+const STEP_OFF: RecordedInput = {
+  op: "key",
+  key: 0x25,
+  options: { holdTime: STEP_OFF_MS },
+};
 const click = (
   point: { x: number; y: number },
   options?: { times: number }
@@ -1022,7 +1028,53 @@ describe("opening the station", () => {
     expect(lines[0]!.msg).toBe("sushi-merge: station opened — attempt 1");
   });
 
-  test("elsewhere: Escape, then MAP, WORLD 7 and TELEPORT before the paper stack", async () => {
+  // #244 pass 6: an open walks the character to the stack, where it stays and
+  // hides the stack. After the station closed, TELEPORT within the town did
+  // not move it, so every attempt failed.
+  test("in the town with the character on the paper stack: Escape, a step left off it, then the stack", async () => {
+    const noStack = { op: "look" as const, target: PAPER_STACK, sightings: [] };
+    const { replay, lines, result } = await run(
+      "merge",
+      withSave(
+        [
+          { looks: [stationLook("closed"), noStack], input: ESCAPE },
+          { looks: [noStack], input: STEP_OFF },
+          {
+            looks: [
+              { op: "waitFor", target: PAPER_STACK, sightings: seen(STACK) },
+            ],
+            input: click(STACK),
+          },
+          {
+            looks: [
+              {
+                op: "waitFor",
+                target: STATION_OPTION,
+                sightings: seen(OPTION),
+              },
+            ],
+            input: click(OPTION),
+          },
+          { looks: opened },
+        ],
+        { rows: b0, highestTierEver: 4 }
+      )
+    );
+    await result;
+
+    expect(replay.input).toEqual([
+      ESCAPE,
+      STEP_OFF,
+      click(STACK),
+      click(OPTION),
+    ]);
+    expect(lines.map((l) => l.msg).slice(0, 2)).toEqual([
+      "sushi-merge: step left — the paper stack is not in view; the character may stand in front of it",
+      "sushi-merge: station opened — attempt 1",
+    ]);
+  });
+
+  test("elsewhere: Escape and a step left, then MAP, WORLD 7 and TELEPORT before the paper stack", async () => {
     const MAP = { x: 778, y: 540 };
     const noStack = { op: "look" as const, target: PAPER_STACK, sightings: [] };
     const { replay, result } = await run(
@@ -1030,9 +1082,10 @@ describe("opening the station", () => {
       withSave(
         [
           { looks: [stationLook("closed"), noStack], input: ESCAPE },
+          { looks: [noStack], input: STEP_OFF },
           {
             looks: [
-              noStack,
+              { op: "waitFor", target: PAPER_STACK, sightings: [] },
               { op: "waitFor", target: MAP_BUTTON, sightings: seen(MAP) },
             ],
             input: click(MAP),
@@ -1064,6 +1117,7 @@ describe("opening the station", () => {
 
     expect(replay.input).toEqual([
       ESCAPE,
+      STEP_OFF,
       click(MAP),
       click(WORLD_7_TAB, { times: 2 }),
       click(TELEPORT_BUTTON),
@@ -1078,12 +1132,18 @@ describe("opening the station", () => {
       { op: "look" as const, target: PAPER_STACK, sightings: [] },
       { op: "waitFor" as const, target: MAP_BUTTON, sightings: [] },
     ];
+    const stackGone = {
+      op: "waitFor" as const,
+      target: PAPER_STACK,
+      sightings: [],
+    };
     const { replay, lines, result } = await run(
       "merge",
       withSave(
         [
           { looks: none, input: ESCAPE },
-          { looks: none, input: ESCAPE },
+          { looks: [none[1]!], input: STEP_OFF },
+          { looks: [stackGone, ...none], input: ESCAPE },
           { looks: none, input: ESCAPE },
           { looks: none },
         ],
@@ -1092,8 +1152,12 @@ describe("opening the station", () => {
     );
     await result;
 
-    expect(replay.input).toEqual([ESCAPE, ESCAPE, ESCAPE]);
-    expect(lines.filter((l) => !l.msg.includes("teleport"))).toEqual([
+    expect(replay.input).toEqual([ESCAPE, STEP_OFF, ESCAPE, ESCAPE]);
+    expect(
+      lines.filter(
+        (l) => !l.msg.includes("teleport") && !l.msg.includes("step left")
+      )
+    ).toEqual([
       {
         level: "error",
         msg: "sushi-merge: stop — the Sushi Station did not open in 3 attempts (attempt 1: no MAP button; attempt 2: no MAP button; attempt 3: no MAP button)",

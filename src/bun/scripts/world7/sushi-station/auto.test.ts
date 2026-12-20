@@ -36,7 +36,7 @@ import {
 import { createSushiPlanning, type SushiPlanning } from "./planning-thread";
 import { SALT_SETTLE_MS, SALT_WAIT_MS, SHAKER_BUTTON } from "./shakers";
 import { scrollPoint, upgradeButton } from "./shop";
-import { MAP_BUTTON, PAPER_STACK } from "./station";
+import { MAP_BUTTON, PAPER_STACK, STEP_OFF_MS } from "./station";
 import { settleTimeoutOf } from "./sushi-modes";
 import {
   SUSHI_CLICK_OPTIONS,
@@ -71,6 +71,11 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 const NOW = 5_000;
 const ESCAPE: RecordedInput = { op: "key", key: 27 };
+const STEP_OFF: RecordedInput = {
+  op: "key",
+  key: 0x25,
+  options: { holdTime: STEP_OFF_MS },
+};
 const MIN = 60_000;
 
 const run = async (
@@ -1089,7 +1094,12 @@ describe("the next-run time", () => {
             input: ESCAPE,
           },
           {
+            looks: [{ op: "look", target: PAPER_STACK, sightings: [] }],
+            input: STEP_OFF,
+          },
+          {
             looks: [
+              { op: "waitFor", target: PAPER_STACK, sightings: [] },
               stationLook("closed"),
               { op: "look", target: PAPER_STACK, sightings: [] },
               { op: "waitFor", target: MAP_BUTTON, sightings: [] },
@@ -1111,7 +1121,7 @@ describe("the next-run time", () => {
       noShop
     );
 
-    expect(replay.input).toEqual([ESCAPE, ESCAPE, ESCAPE]);
+    expect(replay.input).toEqual([ESCAPE, STEP_OFF, ESCAPE, ESCAPE]);
     expect(cycle.nextRunAt).toBe(NOW + 5 * MIN);
     expect(cycle.summary.result).toBe("failed");
     expect(lines.at(-1)).toEqual({

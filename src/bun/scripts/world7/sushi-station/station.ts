@@ -12,7 +12,7 @@ import type {
 import type { CleanupGame } from "../../../game/game-run";
 import type { CancellationToken } from "../../../utils/cancellation-token";
 import { UPGRADER_UI_MATCHER } from "../../_shared/upgrader/index";
-import { closeMenu } from "../../keys";
+import { closeMenu, Key } from "../../keys";
 import { TIER_LABEL } from "./board-reader";
 import {
   SUSHI_CLICK_OPTIONS,
@@ -139,6 +139,15 @@ export const GLOVE_REQUEST: ReadSlotsRequest = {
 
 export const OPEN_ATTEMPTS = 3;
 
+/**
+ * How long Left is held to walk the character off the paper stack (#244
+ * pass 6). An open walks it onto the stack, where it hides the stack once
+ * the station closes; 700 ms walked it clear onto the desk platform.
+ */
+export const STEP_OFF_MS = 700;
+/** How long the look after the step waits for the stack: the camera pans after the walk. */
+export const STEP_OFF_WAIT_MS = 2000;
+
 export type MoveMode = "on" | "off" | "absent";
 
 /**
@@ -219,6 +228,16 @@ export const openStation = async (
     if (stack.length === 0) {
       await closeMenu(game, token);
       stack = await game.look(PAPER_STACK);
+    }
+    // TELEPORT within the town does not move a character that hides the
+    // stack, so the first attempt walks it off first.
+    if (stack.length === 0 && attempt === 1) {
+      log(
+        "info",
+        "step left — the paper stack is not in view; the character may stand in front of it"
+      );
+      await game.key(Key.LEFT, { holdTime: STEP_OFF_MS });
+      stack = await game.waitFor(PAPER_STACK, { timeoutMs: STEP_OFF_WAIT_MS });
     }
     if (stack.length === 0) {
       log(

@@ -6,6 +6,7 @@ export const Key = {
   ENTER: 0x0d,
   SPACE: 0x20,
   TAB: 0x09,
+  LEFT: 0x25,
 } as const;
 
 export type KeyName = keyof typeof Key;
