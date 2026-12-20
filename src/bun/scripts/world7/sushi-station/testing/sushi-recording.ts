@@ -20,6 +20,7 @@ import type {
 } from "../../../../game/recording";
 import { boardRequest, slotPositions } from "../board-reader";
 import { firePoint, fireRequest } from "../fires";
+import { FUEL_BAR_REQUEST, FUEL_BAR_SETTLE_MS } from "../fuel-bar";
 import { LEVEL_UP_BADGE } from "../knowledge-tab";
 import { BUCKS_TILES, SHAKER_CONFIRM_MS, shakerPanelRequest } from "../shakers";
 import { lvRequest, PURCHASE_CONFIRM_MS, RESEARCH_BANNER, rowY } from "../shop";
@@ -204,6 +205,33 @@ export const lvConfirmLook = (
     },
   },
   result: lvRead(after, after === before),
+});
+
+/** The fuel bar's Tier label read once: `tier`, or null when it does not read. */
+export const fuelBarLook = (tier: number | null): RecordedLook => ({
+  op: "readSlots",
+  request: FUEL_BAR_REQUEST,
+  result: {
+    slots: [slotRead(tier === null ? "unreadable" : tier)],
+    timedOut: false,
+  },
+});
+
+/** The wait for the fuel bar's label after clicks the first read did not show yet. */
+export const fuelBarWaitLook = (
+  before: number,
+  after: number
+): RecordedLook => ({
+  op: "readSlots",
+  request: {
+    ...FUEL_BAR_REQUEST,
+    until: {
+      previous: [slotRead(before)],
+      watch: [0],
+      timeoutMs: FUEL_BAR_SETTLE_MS,
+    },
+  },
+  result: { slots: [slotRead(after)], timedOut: before === after },
 });
 
 export const gloveLook = (move: MoveMode): RecordedLook => ({

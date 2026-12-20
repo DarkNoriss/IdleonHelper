@@ -120,6 +120,7 @@ import {
   frozenWait,
   judgeTimedOutWait,
 } from "./frozen";
+import { cookTierClicks, readFuelBar, setFuelBar } from "./fuel-bar";
 import { knowledgeAfterPark } from "./knowledge-tab";
 import { inPlacePlanning, type SushiPlanning } from "./planning-thread";
 import {
@@ -145,8 +146,6 @@ import { SUSHI_CLICK_OPTIONS } from "./sushi-station-constants";
 
 /** A failed Cycle comes back this long after it ends (ADR 0012). */
 export const FAILED_CYCLE_RETRY_MINUTES = 5;
-/** The sushi on the fuel bar: a click steps the Cook tier +1, wrapping from the max to 1 (#207, #209). */
-export const COOK_TIER_SUSHI: Point = { x: 778, y: 210 };
 /** The Cook button (#209). */
 export const COOK_BUTTON: Point = { x: 932, y: 203 };
 /** How long the read after a Cook waits for the cooked sushi (untested live; tune there). */
@@ -237,6 +236,7 @@ export type AutoRun = {
 };
 
 export type { CycleResult, CycleSummary };
+export { COOK_TIER_SUSHI, cookTierClicks } from "./fuel-bar";
 
 export type AutoCycle = NextRun & {
   readonly summary: CycleSummary;
@@ -331,16 +331,6 @@ export const summaryLine = (s: CycleSummary): string =>
           .join(" ")}`,
     `next Cycle at ${clock(s.nextCycleAt)} — ${s.nextCycleWhy}`,
   ].join("; ");
-
-/**
- * How many clicks on the fuel bar's sushi take the Cook tier from `from` to
- * `to`: each steps +1 and the max wraps to 1.
- */
-export const cookTierClicks = (
-  from: number,
-  to: number,
-  max: number
-): number => (max <= 0 ? 0 : (((to - from) % max) + max) % max);
 
 /** The first empty Slot in row-major order: where a Cook lands (#207). */
 const firstEmpty = (board: Board): number =>
@@ -738,9 +728,15 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
 
     // Cook tier: the pick, or the player's on the bar. With the Wind it is
     // paced by the fuel generation with the read Board's Charcoal (ADR 0015).
-    const onBar = barTier(save, memory);
+    // Before any click the screen wins over the counted Tier: a lost click
+    // or a trailing Save leaves the count off (#244 pass 4).
+    const counted = barTier(save, memory);
     const picking = settingOn(settings.letScriptPickCookTier);
     const pick = autoCookTier(model, read.board);
+    const onBar =
+      picking && pick.tier !== counted
+        ? ((await readFuelBar(run.game)) ?? counted)
+        : counted;
     const cookTier = picking ? pick.tier : onBar;
     let fuel = fuelNow(save, memory, model, read.board, now());
 
@@ -799,11 +795,24 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         "info",
         `${step === undefined ? `set the fuel bar to ${cookTierText(pick)} — the fuel bar shows Tier ${onBar}` : stepLine(step)}; ${plural(clicks, "click")} on the fuel bar's sushi`
       );
-      await run.game.click(COOK_TIER_SUSHI, {
-        ...SUSHI_CLICK_OPTIONS,
-        times: clicks,
-      });
-      memory.cookTier = { tier: cookTier, at: now() };
+      const set = await setFuelBar(
+        run.game,
+        onBar,
+        cookTier,
+        model.maxCookTier
+      );
+      if (set.shown !== null && set.shown !== cookTier) {
+        log(
+          "warn",
+          `the fuel bar shows Tier ${set.shown} after ${set.rounds.join(" + ")} clicks toward Tier ${cookTier}; each Cook is read against Tier ${cookTier}`
+        );
+      } else if (set.rounds.length > 1) {
+        log(
+          "info",
+          `the fuel bar reached Tier ${cookTier} in ${set.rounds.join(" + ")} clicks: a click was lost and the read Tier set it right`
+        );
+      }
+      memory.cookTier = { tier: set.shown ?? cookTier, at: now() };
     } else if (picking) {
       say("cook-tier");
     }
@@ -948,22 +957,28 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         made.push(
           `${slotName(at)} ${sushi === "unreadable" ? "?" : `T${sushi}`}`
         );
-        // The Cook-tier clicks are counted, not seen (no screen read of the
-        // fuel bar's Tier): a Cook outside the Cook tier and its bonus says
-        // the bar is elsewhere.
-        if (typeof sushi === "number" && sushi < cookTier) {
+        // A Cook outside the Cook tier and its bonus says the bar is
+        // elsewhere: Auto keeps the Tier the bar shows, not a trailing Save's
+        // (#244 pass 4: from the Save, the next Cycles clicked it further off).
+        const off =
+          typeof sushi !== "number"
+            ? null
+            : sushi < cookTier
+              ? `below the Cook tier ${cookTier}`
+              : sushi > cookTier + bonusTiers
+                ? `above the Cook tier ${cookTier} and its Cook bonus of ${plural(bonusTiers, "Tier")}`
+                : null;
+        if (off !== null) {
+          const shown = await readFuelBar(run.game);
           log(
             "warn",
-            `cook — Tier ${sushi} came out at ${slotName(at)}, below the Cook tier ${cookTier}: the fuel bar is not on the Tier Auto counted on; no more Cooks this Cycle`
+            `cook — Tier ${String(sushi)} came out at ${slotName(at)}, ${off}: ${
+              shown === null
+                ? "the fuel bar's Tier does not read"
+                : `the fuel bar shows Tier ${shown}`
+            }; no more Cooks this Cycle`
           );
-          memory.cookTier = null;
-          stopCooking = true;
-        } else if (typeof sushi === "number" && sushi > cookTier + bonusTiers) {
-          log(
-            "warn",
-            `cook — Tier ${sushi} came out at ${slotName(at)}, above the Cook tier ${cookTier} and its Cook bonus of ${plural(bonusTiers, "Tier")}: the fuel bar is not on the Tier Auto counted on; no more Cooks this Cycle`
-          );
-          memory.cookTier = null;
+          memory.cookTier = shown === null ? null : { tier: shown, at: now() };
           stopCooking = true;
         }
       }

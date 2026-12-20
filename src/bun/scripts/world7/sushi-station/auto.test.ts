@@ -46,6 +46,7 @@ import {
   bannerLook,
   boardLook,
   firesLook,
+  fuelBarLook,
   gloveLook,
   lvConfirmLook,
   lvLook,
@@ -432,10 +433,15 @@ describe("a full Cycle", () => {
       recording(
         [
           {
-            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(2),
+              firesLook(),
+            ],
             input: click(COOK_TIER_SUSHI, 2),
           },
-          { looks: [], input: click(COOK_BUTTON) },
+          { looks: [fuelBarLook(4)], input: click(COOK_BUTTON) },
           { looks: [cookLook(b0, 2, b1)], input: click(COOK_BUTTON) },
           { looks: [cookLook(b1, 3, b2)], input: drag(1, 0) },
           {
@@ -519,10 +525,10 @@ describe("planning off the Bun main thread (#258, ADR 0014)", () => {
     return recording(
       [
         {
-          looks: [...readyLooks(), boardLook(b0), firesLook()],
+          looks: [...readyLooks(), boardLook(b0), fuelBarLook(2), firesLook()],
           input: click(COOK_TIER_SUSHI, 2),
         },
-        { looks: [], input: click(COOK_BUTTON) },
+        { looks: [fuelBarLook(4)], input: click(COOK_BUTTON) },
         { looks: [cookLook(b0, 2, b1)], input: click(COOK_BUTTON) },
         { looks: [cookLook(b1, 3, b2)], input: drag(1, 0) },
         {
@@ -656,9 +662,10 @@ describe("Cooks", () => {
     );
   });
 
-  test("a Cook above the Cook tier plus the Cook bonus: the fuel bar is not on the Tier Auto set, one warn line, no more Cooks this Cycle", async () => {
+  test("a Cook above the Cook tier plus the Cook bonus: the fuel bar is not on the Tier Auto set, one warn line with the Tier the bar shows, kept for the next Cycle, no more Cooks this Cycle", async () => {
     // No Quality Freshness, no Knowledge: a Tier-4 Cook makes Tier 4 only.
     const b0 = ["5 . ."];
+    const memory = createAutoMemory();
     const { replay, lines } = await run(
       recording(
         [
@@ -666,7 +673,10 @@ describe("Cooks", () => {
             looks: [...readyLooks(), boardLook(b0), firesLook()],
             input: click(COOK_BUTTON),
           },
-          { looks: [cookLook(b0, 1, ["5 6 ."])], input: drag(0, 1) },
+          {
+            looks: [cookLook(b0, 1, ["5 6 ."]), fuelBarLook(6)],
+            input: drag(0, 1),
+          },
           // The park puts the Tier 6 first.
           {
             looks: [
@@ -677,13 +687,17 @@ describe("Cooks", () => {
         ],
         [saveRead(dir, playing({ rows: b0, fuel: 165, cookTier: 4 }))]
       ),
-      noShop
+      noShop,
+      undefined,
+      memory
     );
 
     expect(replay.input).toEqual([click(COOK_BUTTON), drag(0, 1)]);
     expect(lines.filter((l) => l.level === "warn").map((l) => l.msg)).toEqual([
-      "sushi-auto: cook — Tier 6 came out at r0c1, above the Cook tier 4 and its Cook bonus of 0 Tiers: the fuel bar is not on the Tier Auto counted on; no more Cooks this Cycle",
+      "sushi-auto: cook — Tier 6 came out at r0c1, above the Cook tier 4 and its Cook bonus of 0 Tiers: the fuel bar shows Tier 6; no more Cooks this Cycle",
     ]);
+    // #244 pass 4: the next Cycle counts from the bar, not the trailing Save's 4.
+    expect(memory.cookTier).toEqual({ tier: 6, at: NOW });
   });
 
   test("a Cook the screen does not show: one warn line, no more Cooks this Cycle", async () => {
@@ -2267,10 +2281,15 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
       recording(
         [
           {
-            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(4),
+              firesLook(),
+            ],
             input: clickTimes(COOK_TIER_SUSHI, 1),
           },
-          { looks: [], input: click(COOK_BUTTON) },
+          { looks: [fuelBarLook(1)], input: click(COOK_BUTTON) },
           { looks: [cookLook(b0, 3, b1)], input: click(COOK_BUTTON) },
           { looks: [cookLook(b1, 4, b2), gloveLook("off")] },
         ],
@@ -2303,5 +2322,64 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
       merges: 0,
       hold: { kind: "fill", holding: true, filled: 5, owned: 6 },
     });
+  });
+
+  // #244 pass 4: the Save trailed at Tier 4 while the bar showed 3, and one
+  // of the clicks was lost; counted, the bar went further off each Cycle.
+  test("the fuel bar is set from the Tier it shows, not the trailing Save's, and a lost click is made up from the Tier read after", async () => {
+    const b0 = ["4 4 4 . . ."];
+    const b1 = ["4 4 4 1 . ."];
+    const b2 = ["4 4 4 1 1 ."];
+    const memory = createAutoMemory();
+    const { replay, lines } = await run(
+      recording(
+        [
+          {
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(3),
+              firesLook(),
+            ],
+            // From the bar's 3: 3 -> 4 -> 1.
+            input: clickTimes(COOK_TIER_SUSHI, 2),
+          },
+          // One click landed: the bar shows 4; one more from there.
+          { looks: [fuelBarLook(4)], input: clickTimes(COOK_TIER_SUSHI, 1) },
+          { looks: [fuelBarLook(1)], input: click(COOK_BUTTON) },
+          { looks: [cookLook(b0, 3, b1)], input: click(COOK_BUTTON) },
+          { looks: [cookLook(b1, 4, b2), gloveLook("off")] },
+        ],
+        [
+          saveRead(
+            dir,
+            playing({ rows: b0, fuel: 25, cookTier: 4, upgrades: WIND })
+          ),
+        ]
+      ),
+      { ...noShop, limitGameWindow: true },
+      undefined,
+      memory
+    );
+
+    expect(replay.input).toEqual([
+      clickTimes(COOK_TIER_SUSHI, 2),
+      clickTimes(COOK_TIER_SUSHI, 1),
+      click(COOK_BUTTON),
+      click(COOK_BUTTON),
+    ]);
+    const msgs = lines.map((l) => l.msg);
+    expect(msgs).toContainEqual(
+      expect.stringMatching(
+        /; the fuel bar shows Tier 3; 2 clicks on the fuel bar's sushi$/
+      )
+    );
+    expect(msgs).toContain(
+      "sushi-auto: the fuel bar reached Tier 1 in 2 + 1 clicks: a click was lost and the read Tier set it right"
+    );
+    expect(msgs).toContain(
+      "sushi-auto: cook — 2 Cooks of Tier 1, read: r0c3 T1, r0c4 T1"
+    );
+    expect(memory.cookTier).toEqual({ tier: 1, at: NOW });
   });
 });
