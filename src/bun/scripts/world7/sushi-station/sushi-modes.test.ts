@@ -20,6 +20,7 @@ import {
   STATION_LABEL,
   STATION_TABS,
   STEP_BACK_MS,
+  STACK_TAP_MS,
   STEP_OFF_MS,
   TELEPORT_BUTTON,
   TOWN_STATION,
@@ -1258,6 +1259,62 @@ describe("opening the station", () => {
       STEP_OFF,
       click(STACK),
       click(LABEL),
+    ]);
+  });
+
+  // #244 pass 4: far left the step right brought the stack in at the
+  // window's right edge, its label cut; taps right bring it near.
+  test("far left: the step right shows the stack at the right edge, taps right bring it near, then the label", async () => {
+    const town = (label: typeof LABEL | null, x: number) => ({
+      op: "look" as const,
+      targets: TOWN_STATION,
+      sightings: {
+        label: label === null ? [] : seen(label),
+        stack: seen({ x, y: 268 }),
+      },
+    });
+    const TAP: RecordedInput = {
+      op: "key",
+      key: 0x27,
+      options: { holdTime: STACK_TAP_MS },
+    };
+    const { replay, lines, result } = await run(
+      "merge",
+      withSave(
+        [
+          { looks: [stationLook("closed"), noLabel], input: ESCAPE },
+          { looks: [noMenu, noTown], input: STEP_OFF },
+          {
+            looks: [
+              {
+                ...labelGone,
+                sightings: { label: [], stack: seen({ x: 916, y: 272 }) },
+              },
+            ],
+            input: TAP,
+          },
+          { looks: [town(null, 852)], input: TAP },
+          { looks: [town(null, 752)], input: TAP },
+          { looks: [town(LABEL, 705)], input: click(LABEL) },
+          { looks: opened },
+        ],
+        { rows: b0, highestTierEver: 4 }
+      )
+    );
+    await result;
+
+    expect(replay.input).toEqual([
+      ESCAPE,
+      STEP_OFF,
+      TAP,
+      TAP,
+      TAP,
+      click(LABEL),
+    ]);
+    expect(lines.map((l) => l.msg).slice(0, 3)).toEqual([
+      STEP_LEFT_LINE,
+      "sushi-merge: walk right — the paper stack is at x 916, too far right for its label to be in view",
+      "sushi-merge: station opened — attempt 1",
     ]);
   });
 

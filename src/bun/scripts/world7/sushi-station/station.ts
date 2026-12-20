@@ -12,7 +12,10 @@ import type {
   Target,
 } from "../../../game/game";
 import type { CleanupGame } from "../../../game/game-run";
-import type { CancellationToken } from "../../../utils/cancellation-token";
+import {
+  type CancellationToken,
+  delay,
+} from "../../../utils/cancellation-token";
 import { UPGRADER_UI_MATCHER } from "../../_shared/upgrader/index";
 import { closeMenu, Key } from "../../keys";
 import { TIER_LABEL } from "./board-reader";
@@ -152,6 +155,19 @@ export const TOWN_STATION = {
 } as const;
 /** How long the look after a click on the paper stack waits for the label. */
 export const STACK_LABEL_WAIT_MS = 2000;
+/**
+ * The paper stack's x at or left of which its label is in full view (#244
+ * pass 4): the label sits about 150 px right of the stack, and live it was
+ * whole with the stack at x 622-705 and hidden or cut by the window's right
+ * edge with the stack at 752-916.
+ */
+export const STACK_NEAR_X = 700;
+/** One tap right toward a paper stack seen right of `STACK_NEAR_X`. */
+export const STACK_TAP_MS = 150;
+/** How long after a tap the stack is looked for: the camera pans after the walk. */
+export const STACK_TAP_SETTLE_MS = 600;
+/** Taps toward the stack at most: live, 4 of 150 ms took it from x 916 to 705. */
+export const STACK_TAPS = 8;
 export const MAP_BUTTON: Target = { image: "ui/map" };
 /**
  * The game menu's CHANGE SERVER button (#244 pass 7). Escape with no panel
@@ -307,8 +323,28 @@ export const openStation = async (
    * click on the stack and the label it brings back (#244 pass 4).
    */
   const labelOf = async (
-    seen: SightingsOf<typeof TOWN_STATION>
+    first: SightingsOf<typeof TOWN_STATION>
   ): Promise<Sighting[]> => {
+    let seen = first;
+    // Far left of the stack the label is hidden or cut by the window's
+    // right edge: tap right until the stack is near (#244 pass 4).
+    for (
+      let tap = 0;
+      tap < STACK_TAPS &&
+      seen.label.length === 0 &&
+      (seen.stack[0]?.point.x ?? 0) > STACK_NEAR_X;
+      tap++
+    ) {
+      if (tap === 0) {
+        log(
+          "info",
+          `walk right — the paper stack is at x ${seen.stack[0]!.point.x}, too far right for its label to be in view`
+        );
+      }
+      await game.key(Key.RIGHT, { holdTime: STACK_TAP_MS });
+      await delay(STACK_TAP_SETTLE_MS, token);
+      seen = await game.look(TOWN_STATION);
+    }
     const stack = seen.stack[0];
     if (seen.label.length > 0 || stack === undefined) {
       return seen.label;
