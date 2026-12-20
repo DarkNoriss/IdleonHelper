@@ -947,7 +947,7 @@ export const fireRule = (
 type FireEarnings = {
   readonly bucks: number;
   readonly progress: number;
-  /** Knowledge worth an hour (0 without `model.knowledgeRate`). */
+  /** The Knowledge rate (0 without `model.knowledgeRate`). */
   readonly knowledge: number;
 };
 

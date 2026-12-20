@@ -43,7 +43,7 @@ import {
 } from "@/parsers/sushi-station-formulas";
 import type { SushiStationData } from "@/types/sushi-station";
 import { type Board, COLUMNS, type Position, TOP_TIER } from "./board";
-import { BONUS_HORIZON_HOURS, type KnowledgeModel } from "./knowledge";
+import type { KnowledgeModel } from "./knowledge";
 import {
   type CycleHistory,
   fireModelFromSave,
@@ -54,6 +54,7 @@ import {
 } from "./knowledge-rate";
 import {
   autoCookTier,
+  BONUS_HORIZON_HOURS,
   type Bottleneck,
   cookProgressPerHour,
   FIRE,
@@ -343,7 +344,9 @@ const shakersTerm = (
  * Sparks (ADR 0022): what the purple Fires a pick lets the Fire rule set
  * add over the Bonus horizon. `k` purple Fires make `k x 3600 x horizon`
  * Sparks; the gain is bucks, Progress and the Knowledge rate at those Sparks
- * against the Save's, in ln units. 0 for a pick that leaves `k` as it is.
+ * against the Save's, in ln units, on the Save's Fires. 0 for a pick that
+ * leaves `k` as it is. Not net of what a purple column's other Fire gave:
+ * the Fire rule sets a purple Fire only where its Sparks beat that.
  */
 export const sparksTerm = (
   station: SushiStationData,
@@ -352,7 +355,7 @@ export const sparksTerm = (
   horizonHours: number = BONUS_HORIZON_HOURS
 ): UpgradeTerm => {
   const board = saveBoard(station);
-  const b: Bottleneck = slotsAreTheBottleneck(station, history)
+  const bottleneckNow: Bottleneck = slotsAreTheBottleneck(station, history)
     ? { kind: "slots", urgencyHours: 0 }
     : { kind: "fuel", etaHours: 0 };
   const purple = (levels: readonly number[]): number =>
@@ -363,7 +366,7 @@ export const sparksTerm = (
         history,
         knowledgeRate
       ),
-      b
+      bottleneckNow
     ).fires.filter((f) => f === FIRE.potassium).length;
   const sparks = station.sparks;
   const step = sparksOverHorizon(horizonHours);
