@@ -13,6 +13,7 @@ import type { ExitCleanup } from "../../define-script";
 import type { SushiPlanning } from "./planning-thread";
 import { SLOT_MOVE_WAIT_MS } from "./slot-layout";
 import {
+  GAME_MENU,
   GLOVE,
   MAP_BUTTON,
   PAPER_STACK,
@@ -956,6 +957,8 @@ describe("opening the station", () => {
   const b0 = ["4 3 ."];
   const STACK = { x: 345, y: 140 };
   const OPTION = { x: 455, y: 90 };
+  const MENU_BUTTON = { x: 887, y: 327 };
+  const noMenu = { op: "look" as const, target: GAME_MENU, sightings: [] };
   const opened = [
     {
       op: "waitFor" as const,
@@ -1038,7 +1041,7 @@ describe("opening the station", () => {
       withSave(
         [
           { looks: [stationLook("closed"), noStack], input: ESCAPE },
-          { looks: [noStack], input: STEP_OFF },
+          { looks: [noMenu, noStack], input: STEP_OFF },
           {
             looks: [
               { op: "waitFor", target: PAPER_STACK, sightings: seen(STACK) },
@@ -1074,6 +1077,59 @@ describe("opening the station", () => {
     ]);
   });
 
+  // #244 pass 7: with no panel open, the Escape opened the game menu, and
+  // the menu took the step left, so the character stayed on the stack.
+  test("on the paper stack with no panel open: the Escape opens the game menu, a second Escape closes it, then the step left", async () => {
+    const noStack = { op: "look" as const, target: PAPER_STACK, sightings: [] };
+    const { replay, lines, result } = await run(
+      "merge",
+      withSave(
+        [
+          { looks: [stationLook("closed"), noStack], input: ESCAPE },
+          {
+            looks: [
+              { op: "look", target: GAME_MENU, sightings: seen(MENU_BUTTON) },
+            ],
+            input: ESCAPE,
+          },
+          { looks: [noStack], input: STEP_OFF },
+          {
+            looks: [
+              { op: "waitFor", target: PAPER_STACK, sightings: seen(STACK) },
+            ],
+            input: click(STACK),
+          },
+          {
+            looks: [
+              {
+                op: "waitFor",
+                target: STATION_OPTION,
+                sightings: seen(OPTION),
+              },
+            ],
+            input: click(OPTION),
+          },
+          { looks: opened },
+        ],
+        { rows: b0, highestTierEver: 4 }
+      )
+    );
+    await result;
+
+    expect(replay.input).toEqual([
+      ESCAPE,
+      ESCAPE,
+      STEP_OFF,
+      click(STACK),
+      click(OPTION),
+    ]);
+    expect(lines.map((l) => l.msg).slice(0, 3)).toEqual([
+      "sushi-merge: close the game menu — the Escape opened it: no panel was open",
+      "sushi-merge: step left — the paper stack is not in view; the character may stand in front of it",
+      "sushi-merge: station opened — attempt 1",
+    ]);
+  });
+
   test("elsewhere: Escape and a step left, then MAP, WORLD 7 and TELEPORT before the paper stack", async () => {
     const MAP = { x: 778, y: 540 };
     const noStack = { op: "look" as const, target: PAPER_STACK, sightings: [] };
@@ -1082,7 +1138,7 @@ describe("opening the station", () => {
       withSave(
         [
           { looks: [stationLook("closed"), noStack], input: ESCAPE },
-          { looks: [noStack], input: STEP_OFF },
+          { looks: [noMenu, noStack], input: STEP_OFF },
           {
             looks: [
               { op: "waitFor", target: PAPER_STACK, sightings: [] },
@@ -1142,10 +1198,10 @@ describe("opening the station", () => {
       withSave(
         [
           { looks: none, input: ESCAPE },
-          { looks: [none[1]!], input: STEP_OFF },
+          { looks: [noMenu, none[1]!], input: STEP_OFF },
           { looks: [stackGone, ...none], input: ESCAPE },
-          { looks: none, input: ESCAPE },
-          { looks: none },
+          { looks: [noMenu, ...none], input: ESCAPE },
+          { looks: [noMenu, ...none] },
         ],
         { rows: b0, highestTierEver: 4 }
       )

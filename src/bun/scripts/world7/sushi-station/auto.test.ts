@@ -36,7 +36,7 @@ import {
 import { createSushiPlanning, type SushiPlanning } from "./planning-thread";
 import { SALT_SETTLE_MS, SALT_WAIT_MS, SHAKER_BUTTON } from "./shakers";
 import { scrollPoint, upgradeButton } from "./shop";
-import { MAP_BUTTON, PAPER_STACK, STEP_OFF_MS } from "./station";
+import { GAME_MENU, MAP_BUTTON, PAPER_STACK, STEP_OFF_MS } from "./station";
 import { settleTimeoutOf } from "./sushi-modes";
 import {
   SUSHI_CLICK_OPTIONS,
@@ -1094,12 +1094,16 @@ describe("the next-run time", () => {
             input: ESCAPE,
           },
           {
-            looks: [{ op: "look", target: PAPER_STACK, sightings: [] }],
+            looks: [
+              { op: "look", target: GAME_MENU, sightings: [] },
+              { op: "look", target: PAPER_STACK, sightings: [] },
+            ],
             input: STEP_OFF,
           },
           {
             looks: [
               { op: "waitFor", target: PAPER_STACK, sightings: [] },
+              { op: "look", target: GAME_MENU, sightings: [] },
               stationLook("closed"),
               { op: "look", target: PAPER_STACK, sightings: [] },
               { op: "waitFor", target: MAP_BUTTON, sightings: [] },
@@ -1108,13 +1112,14 @@ describe("the next-run time", () => {
           },
           {
             looks: [
+              { op: "look", target: GAME_MENU, sightings: [] },
               stationLook("closed"),
               { op: "look", target: PAPER_STACK, sightings: [] },
               { op: "waitFor", target: MAP_BUTTON, sightings: [] },
             ],
             input: ESCAPE,
           },
-          { looks: [] },
+          { looks: [{ op: "look", target: GAME_MENU, sightings: [] }] },
         ],
         [saveRead(dir, playing({ rows: ["5 . ."] }))]
       ),

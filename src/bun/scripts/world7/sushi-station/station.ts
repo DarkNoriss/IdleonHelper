@@ -116,6 +116,11 @@ export const STATION_OPTION: Target = {
   image: `${SUSHI_PATH}/sushi_station_option`,
 };
 export const MAP_BUTTON: Target = { image: "ui/map" };
+/**
+ * The game menu's CHANGE SERVER button (#244 pass 7). Escape with no panel
+ * open opens this menu, and the menu takes the arrow keys.
+ */
+export const GAME_MENU: Target = { image: "ui/menu/change_server" };
 /** On the world map (#209): the WORLD 7 tab, double-clicked, then TELEPORT. */
 export const WORLD_7_TAB: Point = { x: 38, y: 86 };
 export const TELEPORT_BUTTON: Point = { x: 316, y: 464 };
@@ -219,6 +224,18 @@ export const openStation = async (
     return switchTab(game, "sushi");
   };
 
+  /** Escape closes an open panel; with none open it opens the game menu, closed again here. */
+  const closePanels = async (): Promise<void> => {
+    await closeMenu(game, token);
+    if ((await game.look(GAME_MENU)).length > 0) {
+      log(
+        "info",
+        "close the game menu — the Escape opened it: no panel was open"
+      );
+      await closeMenu(game, token);
+    }
+  };
+
   const reasons: string[] = [];
   for (let attempt = 1; attempt <= OPEN_ATTEMPTS; attempt++) {
     if (await tabs()) {
@@ -226,7 +243,7 @@ export const openStation = async (
     }
     let stack = await game.look(PAPER_STACK);
     if (stack.length === 0) {
-      await closeMenu(game, token);
+      await closePanels();
       stack = await game.look(PAPER_STACK);
     }
     // TELEPORT within the town does not move a character that hides the
