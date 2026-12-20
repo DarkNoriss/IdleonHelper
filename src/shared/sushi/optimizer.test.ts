@@ -269,21 +269,32 @@ describe("cookTierPick with Heat of the East Wind (ADR 0015)", () => {
       expect(cookTierPick(model, at35(0.9)).tier).toBe(35);
     });
 
-    it("keeps Tier 35 on the bar while its Cooks stay within 1.25x of the window", () => {
-      expect(COOK_TIER_KEEP_MARGIN).toBe(1.25);
-      const pick = cookTierPick(model, at35(1.2), 35);
+    it("keeps Tier 35 on the bar while its Cooks stay within 1.5x of the window (#307)", () => {
+      // Live (#244 pass 5): Tier 35's fuel came every 2.2-3.8 s; at 2.2 s
+      // (1.36x the window) the 1.25x margin took the bar up and the next
+      // Cycle took it 36 clicks back down.
+      expect(COOK_TIER_KEEP_MARGIN).toBe(1.5);
+      const pick = cookTierPick(model, at35(3 / 2.2), 35);
       expect(pick.tier).toBe(35);
       expect(pick.offset).toBe(2);
       expect(pick.kept).toBe(true);
       expect(pick.capBound).toBe(true);
       expect(pick.cooksPerHour).toBe(GAME_WINDOW_COOKS_PER_HOUR);
       expect(cookTierReason(pick, model)).toBe(
-        "Tier 37 is the highest at or below the max Cook tier (Tier 37) whose cost, 2.81e+10 fuel, fits under the cap of 4.31e+10; with Heat of the East Wind a cheaper Cook fills the Board for less fuel and gets lifted by the Wind chains of the full-Board Burst, so Auto Cooks 2 Tiers lower; the fuel bar shows Tier 35 and it stays: its fuel comes every 2.5 s, within 1.25x of the pace a Cook and its drags take (3 s), so the pick of Tier 36 does not clearly beat it, and the way back down would be 36 clicks on the fuel bar"
+        "Tier 37 is the highest at or below the max Cook tier (Tier 37) whose cost, 2.81e+10 fuel, fits under the cap of 4.31e+10; with Heat of the East Wind a cheaper Cook fills the Board for less fuel and gets lifted by the Wind chains of the full-Board Burst, so Auto Cooks 2 Tiers lower; the fuel bar shows Tier 35 and it stays: its fuel comes every 2.2 s, within 1.5x of the pace a Cook and its drags take (3 s), so the pick of Tier 36 does not clearly beat it, and the way back down would be 36 clicks on the fuel bar"
       );
     });
 
+    it("stays at Tier 35 through the live pass's swing of 2.2-3.8 s", () => {
+      let bar = 35;
+      for (const every of [3.4, 2.4, 2.6, 2.2, 3.8, 2.5, 2.8, 3.0]) {
+        bar = cookTierPick(model, at35(3 / every), bar).tier;
+        expect(bar).toBe(35);
+      }
+    });
+
     it("goes up once Tier 35's Cooks are clearly past the window", () => {
-      const pick = cookTierPick(model, at35(1.3), 35);
+      const pick = cookTierPick(model, at35(1.6), 35);
       expect(pick.tier).toBe(36);
       expect(pick.kept).toBeUndefined();
     });
