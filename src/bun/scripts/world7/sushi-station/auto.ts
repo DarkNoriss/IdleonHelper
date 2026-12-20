@@ -50,6 +50,7 @@ import {
 import {
   type CycleHistory,
   KNOWLEDGE_RATE_WINDOW_HOURS,
+  fireModelFromSave,
   knowledgeRateFromSave,
 } from "@/shared/sushi/knowledge-rate";
 import {
@@ -69,7 +70,6 @@ import {
   autoCookTier,
   cookTierText,
   type StationModel,
-  stationModelFromSave,
 } from "@/shared/sushi/optimizer";
 import {
   CLOUD_WRITE_INTERVAL_MS,
@@ -721,7 +721,11 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     }
 
     const modelNow = (): StationModel =>
-      stationModelFromSave({ ...theStation, upgradeLevels: [...levels] });
+      fireModelFromSave(
+        { ...theStation, upgradeLevels: [...levels] },
+        cycles,
+        knowledgeRate
+      );
     const model = modelNow();
     const contextOf = (board: Board): SushiContext =>
       contextFromSave({ upgrades: levels, discovery: save.discovery }, board);

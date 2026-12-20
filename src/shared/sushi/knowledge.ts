@@ -22,6 +22,7 @@ import {
 import type { SushiStationData } from "@/types/sushi-station";
 import { COLUMNS } from "./board";
 import {
+  BONUS_HORIZON_HOURS,
   FIRE,
   fireEffectBaseOf,
   lnRatio,
@@ -29,8 +30,7 @@ import {
 } from "./optimizer";
 import type { Creation } from "./rules";
 
-/** Hours a permanent bonus is counted for against Progress (ADR 0013). */
-export const BONUS_HORIZON_HOURS = 24;
+export { BONUS_HORIZON_HOURS } from "./optimizer";
 
 /**
  * A fuel cap gain counts through the Cook-tier rule: 1.83x more cap buys one

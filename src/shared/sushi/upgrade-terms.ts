@@ -24,6 +24,11 @@
  *   lifts on the Save's Board. A Perfecto (Pepper's roll) is worth nothing
  *   (spec #227), so Salt, Saffron, Shake N' Bake, Bottomless Shakers and
  *   Sasaphrax Saffron get a gain, and Pepper only through Shake N' Bake.
+ * - **Sparks** (ADR 0022): a purple Fire adds a Spark a second, and Sparks
+ *   raise every Fire's effect for good. A pick that changes how many purple
+ *   Fires the Fire rule sets on the Save's Board (Potassium Firelighter) is
+ *   worth Δln bucks/hr + Δln Progress/hr + Bonus horizon x Δ Knowledge rate
+ *   at the Save's Sparks plus a Bonus horizon of each purple Fire's.
  *
  * @see docs/game-data/sushi-station.md
  */
@@ -33,6 +38,7 @@ import {
   computeUniqueSushi,
   KNOWLEDGE_TIERS,
   SUSHI_UPGRADE,
+  upgradeOwned,
   upgradeQTY,
 } from "@/parsers/sushi-station-formulas";
 import type { SushiStationData } from "@/types/sushi-station";
@@ -40,6 +46,7 @@ import { type Board, COLUMNS, type Position, TOP_TIER } from "./board";
 import { BONUS_HORIZON_HOURS, type KnowledgeModel } from "./knowledge";
 import {
   type CycleHistory,
+  fireModelFromSave,
   type KnowledgeRate,
   knowledgeRateFromSave,
   saveBoard,
@@ -47,20 +54,28 @@ import {
 } from "./knowledge-rate";
 import {
   autoCookTier,
+  type Bottleneck,
   cookProgressPerHour,
   FIRE,
+  fireRule,
   fuelGen,
   lnRatio,
   PLATE,
   parkedLayout,
   type StationModel,
   slotMultiplier,
+  sparksOverHorizon,
   stationModelFromSave,
 } from "./optimizer";
 import { sushiProgress } from "./planner";
 import { salt } from "./rules";
 import { shakerFuel, shakersOwned } from "./shakers";
-import type { UpgradeTerm } from "./upgrades";
+import {
+  type ShopMetrics,
+  shopMetrics,
+  type UpgradeTerm,
+  withSparks,
+} from "./upgrades";
 
 /** The upgrade ids that add a Slot, by the Plate it comes with. */
 export const SLOT_UPGRADE = {
@@ -325,8 +340,89 @@ const shakersTerm = (
 };
 
 /**
+ * Sparks (ADR 0022): what the purple Fires a pick lets the Fire rule set
+ * add over the Bonus horizon. `k` purple Fires make `k x 3600 x horizon`
+ * Sparks; the gain is bucks, Progress and the Knowledge rate at those Sparks
+ * against the Save's, in ln units. 0 for a pick that leaves `k` as it is.
+ */
+export const sparksTerm = (
+  station: SushiStationData,
+  history?: CycleHistory,
+  knowledgeRate: KnowledgeRate = knowledgeRateFromSave(station, history),
+  horizonHours: number = BONUS_HORIZON_HOURS
+): UpgradeTerm => {
+  const board = saveBoard(station);
+  const b: Bottleneck = slotsAreTheBottleneck(station, history)
+    ? { kind: "slots", urgencyHours: 0 }
+    : { kind: "fuel", etaHours: 0 };
+  const purple = (levels: readonly number[]): number =>
+    fireRule(
+      board,
+      fireModelFromSave(
+        { ...station, upgradeLevels: [...levels] },
+        history,
+        knowledgeRate
+      ),
+      b
+    ).fires.filter((f) => f === FIRE.potassium).length;
+  const sparks = station.sparks;
+  const step = sparksOverHorizon(horizonHours);
+  const earnings = new Map<
+    number,
+    { metrics: ShopMetrics; rate: KnowledgeRate }
+  >();
+  const at = (s: number) => {
+    let e = earnings.get(s);
+    if (e === undefined) {
+      e = {
+        metrics: shopMetrics(station, undefined, s),
+        rate: knowledgeRateFromSave(withSparks(station, s), history),
+      };
+      earnings.set(s, e);
+    }
+    return e;
+  };
+  // What `k` purple Fires' Sparks add at some levels, in ln units.
+  const added = (levels: readonly number[], k: number): number => {
+    if (k === 0) {
+      return 0;
+    }
+    const now = at(sparks);
+    const then = at(sparks + k * step);
+    return (
+      lnRatio(
+        then.metrics.bucksPerHour(levels),
+        now.metrics.bucksPerHour(levels)
+      ) +
+      lnRatio(
+        then.metrics.progressPerHour(levels),
+        now.metrics.progressPerHour(levels)
+      ) +
+      horizonHours * (then.rate.rate(levels) - now.rate.rate(levels))
+    );
+  };
+  return {
+    label: "Sparks",
+    gain: (before, after) => {
+      if (
+        !upgradeOwned(before, SUSHI_UPGRADE.potassiumFirelighter) &&
+        !upgradeOwned(after, SUSHI_UPGRADE.potassiumFirelighter)
+      ) {
+        return 0;
+      }
+      const kBefore = purple(before);
+      const kAfter = purple(after);
+      return kBefore === kAfter
+        ? 0
+        : added(after, kAfter) - added(before, kBefore);
+    },
+  };
+};
+
+/**
  * Every term the optimizer adds to bucks and Progress per hour: the
- * Knowledge rate (#253), Slots, Plates, Shakers and cheaper upgrades (#256).
+ * Knowledge rate (#253), Slots, Plates, Shakers and cheaper upgrades (#256),
+ * Sparks (ADR 0022).
  */
 export const upgradeTerms = (
   station: SushiStationData,
@@ -340,5 +436,6 @@ export const upgradeTerms = (
     platesTerm(station, bottleneck, knowledgeRate.knowledge),
     cheaperUpgradesTerm,
     shakersTerm(station, bottleneck, knowledgeRate.knowledge),
+    sparksTerm(station, history, knowledgeRate),
   ];
 };

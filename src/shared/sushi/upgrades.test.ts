@@ -1,19 +1,22 @@
 import { describe, expect, it } from "bun:test";
 import { parseSushiStation } from "@/parsers/sushi-station";
-import { upgradeQTY } from "@/parsers/sushi-station-formulas";
+import { SUSHI_UPGRADE, upgradeQTY } from "@/parsers/sushi-station-formulas";
 import sampleSave from "../../../docs/game-data/sample-save.json";
 import { COOK_RATE_BUDGET } from "./optimizer";
 import { comboMulti } from "./rules";
+import { upgradeTerms } from "./upgrade-terms";
 import {
   candidateFor,
   decideUpgrade,
   idAt,
   MIN_PICK_GAIN,
+  MUST_HAVE_IDS,
   planShopping,
   positionOf,
   researchGateFromBanner,
   researchGateFromSave,
   saffronBucks,
+  SHOP_ROWS,
   type Shop,
   shopMetrics,
   shopFromSave,
@@ -313,5 +316,38 @@ describe("bucks per hour and Saffron (#244 live)", () => {
       saffronBucks(station, levels) / shopMetrics(station).bucksPerHour(levels)
     ).toBeCloseTo(Math.round(1 + upgradeQTY(22, levels)), 9);
     expect(Math.round(1 + upgradeQTY(22, levels))).toBe(15);
+  });
+});
+
+describe("Potassium Firelighter on its own gain (ADR 0022)", () => {
+  it("is bought on gain per cost for its Sparks, not only as the way to No Tax on Tips", () => {
+    const shop = sample({
+      levels: { [ID.comboMeter]: 1 },
+      research: 68,
+      bucks: 1e30,
+    });
+    const potassium = positionOf(SUSHI_UPGRADE.potassiumFirelighter);
+    const exclude = new Set(
+      Array.from({ length: SHOP_ROWS }, (_, p) => p).filter(
+        (p) => p !== potassium
+      )
+    );
+    const d = decideUpgrade(shop, {
+      exclude,
+      extraTerms: upgradeTerms(shop.station),
+    });
+    expect(d.kind).toBe("buy");
+    if (d.kind !== "buy") {
+      return;
+    }
+    expect(d.pick.buys.map((b) => b.id)).toEqual([
+      SUSHI_UPGRADE.potassiumFirelighter,
+    ]);
+    expect(d.pick.gain).toBeGreaterThan(MIN_PICK_GAIN);
+    expect(d.reason).toContain("Sparks");
+  });
+
+  it("is not a Must-have", () => {
+    expect(MUST_HAVE_IDS).not.toContain(SUSHI_UPGRADE.potassiumFirelighter);
   });
 });

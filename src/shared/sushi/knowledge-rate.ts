@@ -34,6 +34,7 @@ import {
   fuelGen,
   greenColumns,
   autoCookTier,
+  type StationModel,
   stationModelFromSave,
 } from "./optimizer";
 import type { UpgradeTerm } from "./upgrades";
@@ -61,6 +62,12 @@ export type KnowledgeRate = {
   readonly knowledge: KnowledgeModel;
   /** Knowledge worth earned per hour (ln units per hour) at these upgrade levels. */
   readonly rate: (levels: readonly number[]) => number;
+  /**
+   * The rate with no Lithium Fire at these levels: a Creation in a Lithium
+   * column earns `1 + fireEffectBase` times its EXP (the Fire rule's
+   * `knowledgeRate`, ADR 0022).
+   */
+  readonly plain: (levels: readonly number[]) => number;
   /** `Bonus horizon x Δ Knowledge rate`, the upgrade optimizer's extra term. */
   readonly term: UpgradeTerm;
 };
@@ -214,13 +221,14 @@ export const knowledgeRateFromSave = (
   const rateWith = (
     levels: readonly number[],
     totals: readonly number[],
-    worth: (tier: number) => number
+    worth: (tier: number) => number,
+    lithiumShare: number = share
   ): number => {
     const fireBase = fireEffectBaseOf([...totals], station.sparks);
     const s =
       upgradeOwned(levels, SUSHI_UPGRADE.searedKnowledge) &&
       upgradeOwned(levels, SUSHI_UPGRADE.lithiumFirelighter)
-        ? share
+        ? lithiumShare
         : 0;
     const exp =
       (1 - s) * knowledgeExpPerCreation(levels, totals, false, fireBase) +
@@ -247,9 +255,34 @@ export const knowledgeRateFromSave = (
     source: fromSummaries === null ? "cooks" : "cycle summaries",
     knowledge,
     rate,
+    plain: (levels) => rateWith(levels, knowledge.totals, knowledge.worth, 0),
     term: {
       label: "Knowledge",
       gain: (before, after) => horizonHours * (rate(after) - rate(before)),
     },
   };
+};
+
+/**
+ * The model the Fire rule takes (ADR 0022): the Save's, with the Knowledge
+ * rate it weighs a Lithium (pink) column against a purple one by. That rate
+ * is read only when both can be set and Lithium is worth Knowledge
+ * (Potassium and Lithium Firelighter, Seared Knowledge).
+ */
+export const fireModelFromSave = (
+  station: SushiStationData,
+  history?: CycleHistory,
+  knowledgeRate?: KnowledgeRate
+): StationModel => {
+  const model = stationModelFromSave(station);
+  const levels = station.upgradeLevels;
+  if (
+    !upgradeOwned(levels, SUSHI_UPGRADE.potassiumFirelighter) ||
+    !upgradeOwned(levels, SUSHI_UPGRADE.lithiumFirelighter) ||
+    !upgradeOwned(levels, SUSHI_UPGRADE.searedKnowledge)
+  ) {
+    return model;
+  }
+  const rate = knowledgeRate ?? knowledgeRateFromSave(station, history);
+  return { ...model, knowledgeRate: rate.plain(levels) };
 };

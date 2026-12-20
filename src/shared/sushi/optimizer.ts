@@ -81,6 +81,28 @@ export const fireEffectBaseOf = (
   sparks: number
 ): number => fireplaceEffectBase(knowledgeTotals, sparks);
 
+/** Hours a permanent bonus is counted for against Progress (ADR 0013). */
+export const BONUS_HORIZON_HOURS = 24;
+
+/**
+ * Sparks one purple (Potassium) Fire adds over the Bonus horizon (ADR 0022):
+ * the game adds the seconds elapsed to `Sushi[4][2]` per purple column.
+ */
+export const sparksOverHorizon = (
+  horizonHours: number = BONUS_HORIZON_HOURS
+): number => 3600 * horizonHours;
+
+/**
+ * The Fire effect base at `sparks` when it is `base` at `from` Sparks: only
+ * the Spark multi `(1 + sparkMulti/100)` changes, Knowledge[9] stays.
+ */
+export const fireEffectBaseAtSparks = (
+  base: number,
+  from: number,
+  sparks: number
+): number =>
+  (base * fireplaceEffectBase([], sparks)) / fireplaceEffectBase([], from);
+
 /** What the optimizer needs from the Save, in its own units. */
 export type StationModel = {
   /** The highest Cook tier the upgrades allow (1-based). */
@@ -103,6 +125,15 @@ export type StationModel = {
    * player's setting, not the Save's. Null or unset: no budget, the default.
    */
   readonly cookRateBudget?: number | null;
+  /** The Save's Sparks (`Sushi[4][2]`; unset: 0): where purple Fires add to (ADR 0022). */
+  readonly sparks?: number;
+  /**
+   * The Knowledge rate with no Lithium Fire (ln units an hour, ADR 0013,
+   * 0022): Creations in a Lithium column earn `1 + fireEffectBase` times it.
+   * The Fire rule weighs a pink column against purple by it. Unset: Knowledge
+   * is not weighed, so the Fire rule never turns a pink column purple.
+   */
+  readonly knowledgeRate?: number;
 };
 
 /** The model from the parsed Save (`parseSushiStation`). */
@@ -132,6 +163,7 @@ export const stationModelFromSave = (
     ],
     searedKnowledgeOwned: upgradeOwned(levels, SUSHI_UPGRADE.searedKnowledge),
     windOwned: upgradeOwned(levels, SUSHI_UPGRADE.heatOfTheEastWind),
+    sparks: station.sparks,
     ...(station.cookRateBudget == null
       ? {}
       : { cookRateBudget: station.cookRateBudget }),
@@ -904,7 +936,123 @@ export const fireRule = (
     const want = inGreen.has(column) ? FIRE.barium : other;
     return model.firesOwned.includes(want) ? want : f;
   });
-  return { fires, green };
+  return { fires: purpleFires(board, model, fires, inGreen), green };
+};
+
+/** What a Board's Fires earn at a Fire effect base, for the purple step. */
+type FireEarnings = {
+  readonly bucks: number;
+  readonly progress: number;
+  /** Knowledge worth an hour (0 without `model.knowledgeRate`). */
+  readonly knowledge: number;
+};
+
+const fireEarnings = (
+  board: Board,
+  model: StationModel,
+  fires: readonly number[],
+  fireEffectBase: number
+): FireEarnings => {
+  const at: StationModel = { ...model, fireEffectBase };
+  const parked = parkedLayout({ ...board, fires: [...fires] }, at).board;
+  let bucks = 0;
+  let slots = 0;
+  let pink = 0;
+  parked.positions.forEach((p, i) => {
+    if (p.kind !== "slot") {
+      return;
+    }
+    const fire = fires[i % COLUMNS] ?? FIRE.none;
+    slots++;
+    if (fire === FIRE.lithium) {
+      pink++;
+    }
+    if (typeof p.sushi === "number") {
+      bucks += sushiBucks(p.sushi, p.plate, fire, at);
+    }
+  });
+  const share = slots > 0 ? pink / slots : 0;
+  return {
+    bucks,
+    progress: cookProgressPerHour(at, parked),
+    knowledge: (model.knowledgeRate ?? 0) * (1 + share * fireEffectBase),
+  };
+};
+
+/** `a` over `b` in ln units: Δln bucks + Δln Progress + Bonus horizon x Δ Knowledge. */
+const earningsGain = (a: FireEarnings, b: FireEarnings): number =>
+  lnRatio(a.bucks, b.bucks) +
+  lnRatio(a.progress, b.progress) +
+  BONUS_HORIZON_HOURS * (a.knowledge - b.knowledge);
+
+const withFire = (
+  fires: readonly number[],
+  column: number,
+  fire: number
+): number[] => fires.map((f, c) => (c === column ? fire : f));
+
+/**
+ * The purple step of the Fire rule (ADR 0022). With Potassium Firelighter
+ * owned, the lit columns outside the green set go purple, the one whose
+ * Fire adds least first, while the k-th purple Fire's Sparks over the Bonus
+ * horizon (each a Spark a second) are worth more than that column's Fire
+ * adds now: Sparks raise every Fire's effect for good, the log makes each
+ * purple Fire worth less than the one before. A pink column is weighed only
+ * with `model.knowledgeRate`; a green column never goes purple.
+ */
+const purpleFires = (
+  board: Board,
+  model: StationModel,
+  fires: readonly number[],
+  inGreen: ReadonlySet<number>
+): readonly number[] => {
+  if (!model.firesOwned.includes(FIRE.potassium)) {
+    return fires;
+  }
+  const sparks = model.sparks ?? 0;
+  const step = sparksOverHorizon();
+  const baseAt = (k: number): number =>
+    fireEffectBaseAtSparks(model.fireEffectBase, sparks, sparks + k * step);
+  let open = fires.flatMap((fire, column) =>
+    fire !== FIRE.none &&
+    fire !== FIRE.potassium &&
+    !inGreen.has(column) &&
+    (fire !== FIRE.lithium || model.knowledgeRate !== undefined)
+      ? [column]
+      : []
+  );
+  let out = [...fires];
+  let k = fires.filter((f) => f === FIRE.potassium).length;
+  // Each round re-ranks on the Fires so far: once a column is purple, its
+  // sushi park in the columns left, so what their Fires add changes.
+  while (open.length > 0) {
+    const now = fireEarnings(board, model, out, model.fireEffectBase);
+    const [cheapest] = open
+      .map((column) => {
+        const next = withFire(out, column, FIRE.potassium);
+        return {
+          column,
+          next,
+          adds: earningsGain(
+            now,
+            fireEarnings(board, model, next, model.fireEffectBase)
+          ),
+        };
+      })
+      .sort((a, b) => a.adds - b.adds || a.column - b.column);
+    const { column, next, adds } = cheapest!;
+    const sparksGain = earningsGain(
+      fireEarnings(board, model, next, baseAt(k + 1)),
+      fireEarnings(board, model, next, baseAt(k))
+    );
+    if (!(sparksGain > adds)) {
+      break;
+    }
+    out = next;
+    k++;
+    open = open.filter((c) => c !== column);
+  }
+  return out;
 };
 
 /**

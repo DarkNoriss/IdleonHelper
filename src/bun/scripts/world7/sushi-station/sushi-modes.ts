@@ -17,6 +17,7 @@ import {
   type SushiContext,
   slotName,
 } from "@/shared/sushi/board";
+import { fireModelFromSave } from "@/shared/sushi/knowledge-rate";
 import {
   bottleneck,
   cookTierOnBar,
@@ -28,7 +29,6 @@ import {
   fuelGen,
   parkedLayout,
   type StationModel,
-  stationModelFromSave,
 } from "@/shared/sushi/optimizer";
 import {
   createUpgradeOverlay,
@@ -713,7 +713,7 @@ export const modelOf = (snapshot: SaveSnapshot | null): StationModel | null => {
     return null;
   }
   const station = parseSushiStation(snapshot.save);
-  return station === null ? null : stationModelFromSave(station);
+  return station === null ? null : fireModelFromSave(station);
 };
 
 const columnsText = (columns: readonly number[]): string =>
