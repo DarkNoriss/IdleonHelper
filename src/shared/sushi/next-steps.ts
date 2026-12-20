@@ -73,7 +73,7 @@ import {
 } from "./optimizer";
 import { CLOUD_WRITE_INTERVAL_MS } from "./overlay";
 import { type Budget, DEFAULT_BUDGET, plan } from "./planner";
-import { cookRateBudgetOf, settingOn } from "./settings";
+import { settingOn, withCookRateBudget } from "./settings";
 import {
   SHAKER_KINDS,
   SHAKER_STAT,
@@ -543,11 +543,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   const settings = input.settings ?? {};
   // The Cook rate budget is the settings' (#267): every forecast below
   // builds its model from this station, so they count the same Cook tier.
-  const budget = cookRateBudgetOf(settings);
-  const station: SushiStationData = {
-    ...input.station,
-    cookRateBudget: budget,
-  };
+  const station = withCookRateBudget(input.station, settings);
   const levels = input.levels ?? station.upgradeLevels;
   const sushi = docOf(station);
   const stats = numbers(sushi[4]);
@@ -742,7 +738,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   // every empty Slot this Cycle, whatever the fuel on hand.
   const refillHours = state.gen > 0 ? cost / state.gen : Infinity;
   const staysForFuel =
-    budget === null &&
+    station.cookRateBudget === null &&
     context.windOwned &&
     priority !== "push-tier" &&
     !(priority === "combo-record" && !context.comboMeterOwned) &&
@@ -1051,7 +1047,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   // With no Cook rate budget (#267) a Fill hold's Cycle stays for the fuel
   // and the next one comes with the next Cook's fuel, with no 1-minute
   // floor; the limited mode wakes for every empty Slot or the cap's share.
-  const staying = hold?.kind === "fill" && budget === null;
+  const staying = hold?.kind === "fill" && station.cookRateBudget === null;
   const fillWait = hold?.kind === "fill" && !staying && emptyAtEnd > 0;
   const nextCookWait = (from: number) => {
     const hours = gen > 0 ? Math.max(0, cost - from) / gen : Infinity;

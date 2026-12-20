@@ -82,7 +82,11 @@ import {
 } from "@/shared/sushi/planner";
 import type { ObjectiveSpec } from "@/shared/sushi/planning";
 import { type Creation, cookCreation } from "@/shared/sushi/rules";
-import { cookRateBudgetOf, settingOn } from "@/shared/sushi/settings";
+import {
+  cookRateBudgetOf,
+  settingOn,
+  withCookRateBudget,
+} from "@/shared/sushi/settings";
 import {
   SHAKER_KINDS,
   shakerFuelOf,
@@ -597,10 +601,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     const parsed = snapshot === null ? null : parseSushiStation(snapshot.save);
     // The Cook rate budget is the settings' (#267): every forecast built from
     // the station counts the same Cook tier.
-    station =
-      parsed === null
-        ? null
-        : { ...parsed, cookRateBudget: cookRateBudgetOf(settings) };
+    station = parsed === null ? null : withCookRateBudget(parsed, settings);
     if (save === null || station === null) {
       log(
         "error",
@@ -1477,6 +1478,21 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     }
     if (error instanceof FrozenFrames) {
       endedFrozen = true;
+      // For the log only (ADR 0016): a locked or disconnected session plays
+      // on, so whatever the check answers, or if it fails, the Cycle ends
+      // frozen the same way.
+      try {
+        const locked = await run.game.sessionLocked();
+        log(
+          "info",
+          `Frozen Frames — the Windows session reports ${locked ? "locked or disconnected" : "unlocked"} (for the log: a locked session plays on, ADR 0016)`
+        );
+      } catch (sessionError) {
+        log(
+          "info",
+          `Frozen Frames — the Windows session state could not be read: ${sessionError instanceof Error ? sessionError.message : String(sessionError)}`
+        );
+      }
       const wait = frozenWait(frozen);
       return summarize(
         "frozen",

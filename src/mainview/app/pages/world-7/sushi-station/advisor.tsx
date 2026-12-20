@@ -17,11 +17,8 @@ import {
   saveBoard,
   seenByRun,
 } from "@/shared/sushi/next-steps";
-import {
-  COOK_RATE_BUDGET,
-  emptySlots,
-  stationModelFromSave,
-} from "@/shared/sushi/optimizer";
+import { emptySlots, stationModelFromSave } from "@/shared/sushi/optimizer";
+import { validCookRateBudget } from "@/shared/sushi/settings";
 import { shopMetrics } from "@/shared/sushi/upgrades";
 import type {
   SushiPriority,
@@ -158,10 +155,7 @@ const SettingsPanel = ({
             <TermInput
               onChange={(v) => {
                 const n = Number(v);
-                onSettings({
-                  cookRateBudget:
-                    Number.isFinite(n) && n > 0 ? n : COOK_RATE_BUDGET,
-                });
+                onSettings({ cookRateBudget: validCookRateBudget(n) });
               }}
               value={String(settings.cookRateBudget)}
             />

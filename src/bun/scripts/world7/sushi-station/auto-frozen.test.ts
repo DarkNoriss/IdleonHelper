@@ -1,7 +1,8 @@
 // Auto on Frozen Frames (#243, ADR 0012, ADR 0016): a Frame that stays
 // byte-identical after an action a newer Save shows ends the Cycle with no
 // more input and backs off, 1 min doubling to 10 while frozen. A locked or
-// disconnected session alone no longer stops a Cycle.
+// disconnected session alone no longer stops a Cycle; on Frozen Frames the
+// session state is logged.
 
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -182,6 +183,76 @@ describe("a locked or disconnected session plays on (ADR 0016)", () => {
     expect(replay.input).toEqual([cook]);
     expect(cycle.summary.result).toBe("done");
     expect(lines.map((l) => l.msg).join("\n")).not.toContain("Frozen Frames");
+  });
+});
+
+/** The frozen Cycle, its Cook's wait on a session the Game reports as `session`. */
+const frozenOn = async (session: () => Promise<boolean>) => {
+  const token = createCancellationToken();
+  const replay = createReplayGame(
+    recording(
+      [
+        {
+          looks: [...readyLooks(), framed(boardLook(b0), "a1"), firesLook()],
+          input: cook,
+        },
+        { looks: [framed(cookLook(b0, 1, b0), "a1")] },
+      ],
+      [saveRead(dir, playing({ rows: b0, fuel: 165, cookTier: 4 }))]
+    ),
+    { token }
+  );
+  const lines: { level: string; msg: string }[] = [];
+  const cycle = await runAutoCycle({
+    game: { ...replay.game, sessionLocked: session },
+    save: saveFrom(
+      1,
+      playing({ rows: ["5 4 ."], fuel: 113, cookTier: 4, receivedAt: 6_000 })
+    )(replay),
+    token,
+    settings: noShop,
+    overlay: createUpgradeOverlay(),
+    memory: createAutoMemory(),
+    frozen: createFrozenState(),
+    log: (level, msg) => lines.push({ level, msg }),
+    now: () => NOW,
+  });
+  return { replay, lines, cycle };
+};
+
+describe("the session state in the log on Frozen Frames (#273, ADR 0016)", () => {
+  test("a locked or disconnected session is logged", async () => {
+    const { replay, lines, cycle } = await frozenOn(async () => true);
+
+    expect(replay.input).toEqual([cook]);
+    expect(cycle.summary.result).toBe("frozen");
+    expect(lines).toContainEqual({
+      level: "info",
+      msg: "sushi-auto: Frozen Frames — the Windows session reports locked or disconnected (for the log: a locked session plays on, ADR 0016)",
+    });
+  });
+
+  test("an unlocked session is logged as such", async () => {
+    const { lines } = await frozenOn(async () => false);
+
+    expect(lines).toContainEqual({
+      level: "info",
+      msg: "sushi-auto: Frozen Frames — the Windows session reports unlocked (for the log: a locked session plays on, ADR 0016)",
+    });
+  });
+
+  test("a session check that fails changes nothing: the Cycle still ends frozen with its back-off", async () => {
+    const { replay, lines, cycle } = await frozenOn(async () => {
+      throw new Error("no session");
+    });
+
+    expect(replay.input).toEqual([cook]);
+    expect(cycle.summary.result).toBe("frozen");
+    expect(cycle.nextRunAt).toBe(NOW + 1 * MIN);
+    expect(lines).toContainEqual({
+      level: "info",
+      msg: "sushi-auto: Frozen Frames — the Windows session state could not be read: no session",
+    });
   });
 });
 

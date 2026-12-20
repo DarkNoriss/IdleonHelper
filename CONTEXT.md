@@ -107,8 +107,12 @@ _Avoid_: Fire, produce, spawn
 **Cook tier**:
 The **Tier** a **Cook** makes, chosen on the fuel bar and capped by upgrades. With Heat of the East Wind owned, **Auto** picks it below the highest Tier the fuel cap affords: as far as the **Game window** can Cook the fuel as it comes (at most 6 Tiers), or in the limited mode as far as the **Cook rate budget** allows.
 
+**Limited mode**:
+The Advisor's setting "Limit Auto's time on the **Game window**", for a PC the player also uses: **Auto** cooks within the **Cook rate budget** and every **Cycle** gives the **Game window** back, with the 1-minute floor before the next (ADR 0012). Off by default: then there is no **Cook rate budget**, and under the **Fill hold** **Auto** stays in the station for the fuel of a **Cook** that comes inside the floor.
+_Avoid_: Background mode, shared-PC mode
+
 **Cook rate budget**:
-A setting of the limited mode, for a PC the player also uses: the most **Cooks** per hour a lower **Cook tier** may take at the fuel generation now, which sets how many Tiers below the highest affordable one **Auto** cooks while the Wind is owned. 120 an hour when the limited mode is on; by default there is no budget.
+A setting of the **Limited mode**, for a PC the player also uses: the most **Cooks** per hour a lower **Cook tier** may take at the fuel generation now, which sets how many Tiers below the highest affordable one **Auto** cooks while the Wind is owned. 120 an hour when the limited mode is on; by default there is no budget.
 _Avoid_: Cook speed, cook cap
 
 **Merge**:
