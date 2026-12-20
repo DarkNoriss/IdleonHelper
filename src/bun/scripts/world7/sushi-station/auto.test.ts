@@ -626,7 +626,12 @@ describe("Cooks", () => {
       recording(
         [
           {
-            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(4),
+              firesLook(),
+            ],
             input: click(COOK_BUTTON),
           },
           { looks: [cookLook(b0, 1, bonus)], input: click(COOK_BUTTON) },
@@ -671,7 +676,12 @@ describe("Cooks", () => {
       recording(
         [
           {
-            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(4),
+              firesLook(),
+            ],
             input: click(COOK_BUTTON),
           },
           {
@@ -707,7 +717,12 @@ describe("Cooks", () => {
       recording(
         [
           {
-            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(4),
+              firesLook(),
+            ],
             input: click(COOK_BUTTON),
           },
           { looks: [cookLook(b0, 1, b0), gloveLook("off")] },
@@ -748,6 +763,7 @@ describe("Shakers", () => {
             looks: [
               ...readyLooks(),
               boardLook(b0),
+              fuelBarLook(4),
               firesLook(),
               panelLook([3, null, 2]),
             ],
@@ -809,6 +825,7 @@ describe("Shakers", () => {
             looks: [
               ...readyLooks(),
               boardLook(b0),
+              fuelBarLook(4),
               firesLook(),
               panelLook([3, null, 2]),
             ],
@@ -853,6 +870,7 @@ describe("Shakers", () => {
             looks: [
               ...readyLooks(),
               boardLook(b0),
+              fuelBarLook(4),
               firesLook(),
               panelLook([0, null, 2]),
               panelLook([0, null, 2]),
@@ -884,6 +902,7 @@ describe("Shakers", () => {
             looks: [
               ...readyLooks(),
               boardLook(b0),
+              fuelBarLook(4),
               firesLook(),
               gloveLook("off"),
             ],
@@ -907,6 +926,7 @@ describe("Shakers", () => {
               looks: [
                 ...readyLooks(),
                 boardLook(b0),
+                fuelBarLook(4),
                 firesLook(),
                 panelLook([0, null, 2]),
                 panelLook([0, null, 2]),
@@ -939,6 +959,7 @@ describe("Shakers", () => {
             looks: [
               ...readyLooks(),
               boardLook(b0),
+              fuelBarLook(4),
               firesLook(),
               panelLook([0, null, 2]),
               panelLook([0, null, 2]),
@@ -976,6 +997,7 @@ describe("Shakers", () => {
             looks: [
               ...readyLooks(),
               boardLook(b0),
+              fuelBarLook(4),
               firesLook(),
               panelLook([3, null, 2]),
             ],
@@ -1008,6 +1030,7 @@ describe("Shakers", () => {
             looks: [
               ...readyLooks(),
               boardLook(b0),
+              fuelBarLook(4),
               firesLook(),
               gloveLook("off"),
             ],
@@ -1032,7 +1055,12 @@ describe("the next-run time", () => {
       recording(
         [
           {
-            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(4),
+              firesLook(),
+            ],
             input: click(COOK_BUTTON),
           },
           { looks: [cookLook(b0, 1, b1), gloveLook("off")] },
@@ -1109,7 +1137,12 @@ describe("the next-run time", () => {
       recording(
         [
           {
-            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(4),
+              firesLook(),
+            ],
             input: click(COOK_BUTTON),
           },
           { looks: [cookLook(b0, 1, ["5 4 ."]), gloveLook("off")] },
@@ -1149,7 +1182,12 @@ describe("the Combo window", () => {
       recording(
         [
           {
-            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(4),
+              firesLook(),
+            ],
             input: drag(1, 0),
           },
           {
@@ -1251,7 +1289,12 @@ describe("a record Auto just made (#264)", () => {
       recording(
         [
           {
-            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(4),
+              firesLook(),
+            ],
             input: drag(1, 0),
           },
           { looks: [verifyLook(b0, [1, 0], VERIFY, b1), gloveLook("off")] },
@@ -1292,7 +1335,12 @@ describe("the Record hold (#252)", () => {
       recording(
         [
           {
-            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(4),
+              firesLook(),
+            ],
             input: click(COOK_BUTTON),
           },
           { looks: [cookLook(b0, 3, b1), gloveLook("off")] },
@@ -1349,7 +1397,12 @@ describe("the Record hold (#252)", () => {
       recording(
         [
           {
-            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(4),
+              firesLook(),
+            ],
             input: click(COOK_BUTTON),
           },
           { looks: [cookLook(b0, 3, b1)], input: click(COOK_BUTTON) },
@@ -1403,7 +1456,12 @@ describe("the Record hold (#252)", () => {
       recording(
         [
           {
-            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(4),
+              firesLook(),
+            ],
             input: click(COOK_BUTTON),
           },
           {
@@ -1504,7 +1562,12 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
       recording(
         [
           {
-            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(4),
+              firesLook(),
+            ],
             input: click(COOK_BUTTON),
           },
           { looks: [cookLook(b0, 3, b1), gloveLook("off")] },
@@ -1563,7 +1626,12 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
       recording(
         [
           {
-            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(4),
+              firesLook(),
+            ],
             input: click(COOK_BUTTON),
           },
           { looks: [cookLook(b0, 4, full)], input: drag(4, 3) },
@@ -1638,7 +1706,12 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
       recording(
         [
           {
-            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(4),
+              firesLook(),
+            ],
             input: click(COOK_BUTTON),
           },
           { looks: [cookLook(b0, 4, full)], input: drag(4, 3) },
@@ -1723,7 +1796,12 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
       recording(
         [
           {
-            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(4),
+              firesLook(),
+            ],
             input: click(COOK_BUTTON),
           },
           { looks: [cookLook(b0, 4, full)], input: drag(4, 3) },
@@ -1805,7 +1883,12 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
       recording(
         [
           {
-            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(4),
+              firesLook(),
+            ],
             input: click(COOK_BUTTON),
           },
           { looks: [cookLook(b0, 4, full)], input: drag(4, 3) },
@@ -1892,7 +1975,12 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
       recording(
         [
           {
-            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(4),
+              firesLook(),
+            ],
             input: click(COOK_BUTTON),
           },
           { looks: [cookLook(b0, 4, full)], input: drag(4, 3) },
@@ -1965,7 +2053,12 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
       recording(
         [
           {
-            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(4),
+              firesLook(),
+            ],
             input: click(COOK_BUTTON),
           },
           { looks: [cookLook(b0, 3, b1)], input: click(COOK_BUTTON) },
@@ -2050,7 +2143,12 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
       recording(
         [
           {
-            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(4),
+              firesLook(),
+            ],
             input: click(COOK_BUTTON),
           },
           { looks: [cookLook(b0, 3, b1), gloveLook("off")] },
@@ -2092,7 +2190,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     const rec = recording(
       [
         {
-          looks: [...readyLooks(), boardLook(b0), firesLook()],
+          looks: [...readyLooks(), boardLook(b0), fuelBarLook(4), firesLook()],
           input: click(COOK_BUTTON),
         },
         { looks: [cookLook(b0, 3, b1)] },
@@ -2146,6 +2244,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
             looks: [
               ...readyLooks(),
               boardLook(b0),
+              fuelBarLook(7),
               firesLook(),
               gloveLook("off"),
             ],
@@ -2201,7 +2300,12 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
       recording(
         [
           {
-            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(4),
+              firesLook(),
+            ],
             input: click(COOK_BUTTON),
           },
           { looks: [cookLook(b0, 4, full)], input: drag(0, 4) },
@@ -2439,5 +2543,55 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
       "sushi-auto: cook — 2 Cooks of Tier 1, read: r0c3 T1, r0c4 T1"
     );
     expect(memory.cookTier).toEqual({ tier: 1, at: NOW });
+  });
+
+  // #244 pass 6: the player clicked the bar from 35 to 37 between Runs. The
+  // Save still said 35, the pick was 35, so Auto did not read the bar and
+  // the first Cook came out Tier 38.
+  test("a bar moved by hand since the Save is read before the first Cook, even when the Save shows the pick", async () => {
+    const b0 = ["4 4 4 . . ."];
+    const b1 = ["4 4 4 1 . ."];
+    const b2 = ["4 4 4 1 1 ."];
+    const { replay, lines } = await run(
+      recording(
+        [
+          {
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(3),
+              firesLook(),
+            ],
+            // From the bar's 3: 3 -> 4 -> 1.
+            input: clickTimes(COOK_TIER_SUSHI, 2),
+          },
+          { looks: [fuelBarLook(1)], input: click(COOK_BUTTON) },
+          { looks: [cookLook(b0, 3, b1)], input: click(COOK_BUTTON) },
+          { looks: [cookLook(b1, 4, b2), gloveLook("off")] },
+        ],
+        [
+          saveRead(
+            dir,
+            playing({ rows: b0, fuel: 25, cookTier: 1, upgrades: WIND })
+          ),
+        ]
+      ),
+      { ...noShop, limitGameWindow: true }
+    );
+
+    expect(replay.input).toEqual([
+      clickTimes(COOK_TIER_SUSHI, 2),
+      click(COOK_BUTTON),
+      click(COOK_BUTTON),
+    ]);
+    const msgs = lines.map((l) => l.msg);
+    expect(msgs).toContainEqual(
+      expect.stringMatching(
+        /; the fuel bar shows Tier 3; 2 clicks on the fuel bar's sushi$/
+      )
+    );
+    expect(msgs).toContain(
+      "sushi-auto: cook — 2 Cooks of Tier 1, read: r0c3 T1, r0c4 T1"
+    );
   });
 });

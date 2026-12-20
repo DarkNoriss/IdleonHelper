@@ -728,15 +728,13 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
 
     // Cook tier: the pick, or the player's on the bar. With the Wind it is
     // paced by the fuel generation with the read Board's Charcoal (ADR 0015).
-    // Before any click the screen wins over the counted Tier: a lost click
-    // or a trailing Save leaves the count off (#244 pass 4).
+    // The screen wins over the counted Tier, read every Cycle: a lost click
+    // or a trailing Save leaves the count off (#244 pass 4), and the player
+    // may have moved the bar while the Save still shows the pick (pass 6).
     const counted = barTier(save, memory);
     const picking = settingOn(settings.letScriptPickCookTier);
     const pick = autoCookTier(model, read.board);
-    const onBar =
-      picking && pick.tier !== counted
-        ? ((await readFuelBar(run.game)) ?? counted)
-        : counted;
+    const onBar = (await readFuelBar(run.game)) ?? counted;
     const cookTier = picking ? pick.tier : onBar;
     let fuel = fuelNow(save, memory, model, read.board, now());
 

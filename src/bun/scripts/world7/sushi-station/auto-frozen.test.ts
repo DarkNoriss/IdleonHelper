@@ -35,6 +35,7 @@ import {
 import {
   boardLook,
   firesLook,
+  fuelBarLook,
   gloveLook,
   readyLooks,
   recording,
@@ -148,7 +149,12 @@ const frozenCycle = (frozen: FrozenState, memory = createAutoMemory()) =>
     recording(
       [
         {
-          looks: [...readyLooks(), framed(boardLook(b0), "a1"), firesLook()],
+          looks: [
+            ...readyLooks(),
+            framed(boardLook(b0), "a1"),
+            fuelBarLook(4),
+            firesLook(),
+          ],
           input: cook,
         },
         { looks: [framed(cookLook(b0, 1, b0), "a1")] },
@@ -169,7 +175,13 @@ describe("a locked or disconnected session plays on (ADR 0016)", () => {
       recording(
         [
           {
-            looks: [locked(true), ...readyLooks(), boardLook(b0), firesLook()],
+            looks: [
+              locked(true),
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(4),
+              firesLook(),
+            ],
             input: cook,
           },
           // The Cook's wait times out with the session still reported locked.
@@ -193,7 +205,12 @@ const frozenOn = async (session: () => Promise<boolean>) => {
     recording(
       [
         {
-          looks: [...readyLooks(), framed(boardLook(b0), "a1"), firesLook()],
+          looks: [
+            ...readyLooks(),
+            framed(boardLook(b0), "a1"),
+            fuelBarLook(4),
+            firesLook(),
+          ],
           input: cook,
         },
         { looks: [framed(cookLook(b0, 1, b0), "a1")] },
@@ -307,7 +324,12 @@ describe("a Board wait that times out", () => {
       recording(
         [
           {
-            looks: [...readyLooks(), framed(boardLook(b0), "a1"), firesLook()],
+            looks: [
+              ...readyLooks(),
+              framed(boardLook(b0), "a1"),
+              fuelBarLook(4),
+              firesLook(),
+            ],
             input: cook,
           },
           { looks: [framed(cookLook(b0, 1, b0), "a1"), gloveLook("off")] },
@@ -335,6 +357,7 @@ describe("a Board wait that times out", () => {
             looks: [
               ...readyLooks(),
               framed(boardLook(pair), "a1"),
+              fuelBarLook(4),
               firesLook(),
             ],
             input: drag(1, 0),

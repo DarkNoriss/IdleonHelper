@@ -24,6 +24,7 @@ import {
   badgeLook,
   boardLook,
   firesLook,
+  fuelBarLook,
   gloveLook,
   readyLooks,
   recording,
@@ -109,6 +110,7 @@ describe("the Knowledge tab", () => {
             looks: [
               ...readyLooks(),
               boardLook(parked),
+              fuelBarLook(4),
               firesLook(),
               tabLook("sushi"),
             ],
@@ -145,7 +147,12 @@ describe("the Knowledge tab", () => {
       recording(
         [
           {
-            looks: [...readyLooks(), boardLook(b0), firesLook()],
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(4),
+              firesLook(),
+            ],
             input: click(COOK_BUTTON),
           },
           {
@@ -185,6 +192,7 @@ describe("the Knowledge tab", () => {
             looks: [
               ...readyLooks(),
               boardLook(parked),
+              fuelBarLook(4),
               firesLook(),
               gloveLook("off"),
             ],
@@ -209,6 +217,7 @@ describe("the Knowledge tab", () => {
             looks: [
               ...readyLooks(),
               boardLook(parked),
+              fuelBarLook(4),
               firesLook(),
               tabLook("sushi"),
             ],
@@ -228,6 +237,7 @@ describe("the Knowledge tab", () => {
             looks: [
               ...readyLooks(),
               boardLook(parked),
+              fuelBarLook(4),
               firesLook(),
               gloveLook("off"),
             ],
@@ -250,6 +260,7 @@ describe("the Knowledge tab", () => {
             looks: [
               ...readyLooks(),
               boardLook(parked),
+              fuelBarLook(4),
               firesLook(),
               tabLook("sushi"),
             ],
