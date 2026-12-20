@@ -19,7 +19,7 @@ import type {
   RecordingStep,
 } from "../../../../game/recording";
 import { boardRequest, slotPositions } from "../board-reader";
-import { firePoint, fireRequest } from "../fires";
+import { firePoint, fireRequest, firesReadRequest } from "../fires";
 import { FUEL_BAR_REQUEST, FUEL_BAR_SETTLE_MS } from "../fuel-bar";
 import { LEVEL_UP_BADGE } from "../knowledge-tab";
 import { BUCKS_TILES, SHAKER_CONFIRM_MS, shakerPanelRequest } from "../shakers";
@@ -416,12 +416,40 @@ const flameReads = (fires: readonly number[]): SlotsRead => {
   };
 };
 
-/** The read of all 15 Fires (Save codes, `-1` none); missing columns are green. */
-export const firesLook = (fires: readonly number[] = []): RecordedLook => ({
-  op: "readSlots",
-  request: fireRequest(),
-  result: flameReads(Array.from({ length: COLUMNS }, (_, c) => fires[c] ?? 1)),
-});
+/** The daily gift banner's points as read live (#244), and with no banner. */
+const GIFT_BANNER_HSV = [
+  { h: 23, s: 156, v: 255 },
+  { h: 17, s: 181, v: 220 },
+  { h: 162, s: 105, v: 208 },
+  { h: 157, s: 110, v: 149 },
+];
+
+/**
+ * The read of all 15 Fires (Save codes, `-1` none; missing columns are
+ * green), and the daily gift banner when `giftBanner`.
+ */
+export const firesLook = (
+  fires: readonly number[] = [],
+  giftBanner = false
+): RecordedLook => {
+  const flames = flameReads(
+    Array.from({ length: COLUMNS }, (_, c) => fires[c] ?? 1)
+  );
+  return {
+    op: "readSlots",
+    request: firesReadRequest(),
+    result: {
+      ...flames,
+      slots: [
+        ...flames.slots,
+        ...GIFT_BANNER_HSV.map((hsv) => ({
+          ...slotRead(null),
+          ...(giftBanner ? { hsv } : {}),
+        })),
+      ],
+    },
+  };
+};
 
 /** The read of one column's Fire after a click on it. */
 export const fireColumnLook = (column: number, type: number): RecordedLook => ({

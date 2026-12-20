@@ -66,12 +66,13 @@ import {
   type SushiSave,
   sushiSaveOf,
 } from "./board-reader";
-import { fireName, readFires, setFires } from "./fires";
+import { fireName, GIFT_CLAIM_COLUMNS, readFires, setFires } from "./fires";
 import { inPlacePlanning, type SushiPlanning } from "./planning-thread";
 import { shopVisit } from "./shop";
 import { arrangeSlots, type SlotMoveCount } from "./slot-layout";
 import {
   openStation,
+  STATION_TABS,
   type StationLog,
   turnMoveOff,
   turnTierVisionOn,
@@ -752,7 +753,7 @@ export const parkLayout = async (
   firesBefore: number[];
   slotMoves: SlotMoveCount;
 } | null> => {
-  const shown = await readFires(game);
+  const { fires: shown, giftBanner } = await readFires(game);
   const onScreen: Board = { ...start.board, fires: shown };
   const mittens =
     inputs?.mittens ??
@@ -819,8 +820,27 @@ export const parkLayout = async (
     return null;
   }
   const fires = target.some((f, c) => f !== shown[c])
-    ? await setFires(game, shown, [...target], model!.firesOwned, log)
+    ? await setFires(
+        game,
+        shown,
+        [...target],
+        model!.firesOwned,
+        log,
+        giftBanner ? GIFT_CLAIM_COLUMNS : []
+      )
     : shown;
+  // A lit Fire gone after a click: a click opened something over the station
+  // (#244 live pass 2: the daily gift panel). Drags and Cooks would land there.
+  if (fires.some((f, c) => f === FIRE.none && shown[c] !== FIRE.none)) {
+    const tabs = await game.look(STATION_TABS);
+    if (tabs.sushiTab.length === 0 && tabs.upgradeTab.length === 0) {
+      log(
+        "error",
+        "stop — the station is not in view after a Fire click: a click opened something over it"
+      );
+      return null;
+    }
+  }
   return { read, fires, firesBefore: [...shown], slotMoves };
 };
 

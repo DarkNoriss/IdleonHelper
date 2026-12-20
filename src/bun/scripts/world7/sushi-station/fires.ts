@@ -104,9 +104,68 @@ export const firesOf = (read: SlotsRead, columns: number): number[] =>
 export const FIRE_SETTLE_READS = 8;
 export const FIRE_POLL_MS = 100;
 
-/** The 15 Fires as the screen shows them; `-1` where no Fire is seen. */
-export const readFires = async (game: Game): Promise<number[]> =>
-  firesOf(await game.readSlots(fireRequest()), COLUMNS);
+/**
+ * The daily gift banner (#244 live pass 2): "Your daily gift is ready!
+ * CLAIM" under the Fires of columns 1-5 while a gift waits. Its CLAIM
+ * button takes clicks well above where it is drawn: a click on column 4's
+ * Fire opened the gift panel over the station, and the Cycle went on
+ * clicking and dragging there. Two points on the button's orange and two on
+ * the banner's pink around it tell it is there (live H 17-23, H 157-162).
+ */
+const GIFT_BANNER_POINTS: readonly {
+  at: Point;
+  h: readonly [number, number];
+  s: readonly [number, number];
+}[] = [
+  { at: { x: 189, y: 488 }, h: [10, 30], s: [130, 220] },
+  { at: { x: 213, y: 501 }, h: [10, 30], s: [130, 220] },
+  { at: { x: 180, y: 490 }, h: [150, 170], s: [80, 140] },
+  { at: { x: 234, y: 494 }, h: [150, 170], s: [80, 140] },
+];
+const GIFT_BANNER_MIN_V = 120;
+
+/**
+ * The Fires a click opens the gift panel from while the banner shows: column
+ * 4's (x 190) did live; column 5's (x 237) is as near the CLAIM button's
+ * right edge as column 4's is to its left, so it is left alone too.
+ */
+export const GIFT_CLAIM_COLUMNS: readonly number[] = [3, 4];
+
+/** The read of all 15 Fires, then the daily gift banner's points. */
+export const firesReadRequest = (): ReadSlotsRequest => {
+  const fires = fireRequest();
+  return {
+    ...fires,
+    positions: [...fires.positions, ...GIFT_BANNER_POINTS.map((p) => p.at)],
+  };
+};
+
+/** Whether the banner's points of a `firesReadRequest` read show it. */
+export const giftBannerOf = (read: SlotsRead): boolean => {
+  const first = COLUMNS * FLAME_OFFSETS.length;
+  return GIFT_BANNER_POINTS.every((p, i) => {
+    const hsv = read.slots[first + i]?.hsv;
+    return (
+      hsv !== undefined &&
+      hsv.h >= p.h[0] &&
+      hsv.h <= p.h[1] &&
+      hsv.s >= p.s[0] &&
+      hsv.s <= p.s[1] &&
+      hsv.v >= GIFT_BANNER_MIN_V
+    );
+  });
+};
+
+/**
+ * The 15 Fires as the screen shows them (`-1` where no Fire is seen), and
+ * whether the daily gift banner shows under them.
+ */
+export const readFires = async (
+  game: Game
+): Promise<{ fires: number[]; giftBanner: boolean }> => {
+  const read = await game.readSlots(firesReadRequest());
+  return { fires: firesOf(read, COLUMNS), giftBanner: giftBannerOf(read) };
+};
 
 export { fireName };
 
@@ -114,25 +173,39 @@ export { fireName };
  * Turns each Fire from `current` to `target` (both as the screen shows
  * them) by clicks, one at a time: after each click the column is read again
  * and must show the next owned type. A column that does not is left there
- * with one warn line. Returns the Fires as last seen.
+ * with one warn line; one that shows no Fire at all stops the clicks, since
+ * something covers the station. The `covered` columns are not clicked.
+ * Returns the Fires as last seen.
  */
 export const setFires = async (
   game: Game,
   current: readonly number[],
   target: readonly number[],
   owned: readonly number[],
-  log: StationLog
+  log: StationLog,
+  covered: readonly number[] = []
 ): Promise<number[]> => {
   const seen = [...current];
-  for (let column = 0; column < COLUMNS; column++) {
+  const needs = (column: number): boolean => {
     const want = target[column] ?? FIRE.none;
-    if (
+    return !(
       seen[column] === FIRE.none ||
       want === FIRE.none ||
       seen[column] === want ||
       !owned.includes(seen[column]!) ||
       !owned.includes(want)
-    ) {
+    );
+  };
+  const left = covered.filter(needs);
+  if (left.length > 0) {
+    log(
+      "warn",
+      `Fire${left.length === 1 ? "" : "s"} under column${left.length === 1 ? "" : "s"} ${left.map((c) => c + 1).join(", ")} left as ${left.length === 1 ? "it is" : "they are"} — the daily gift banner's CLAIM button covers ${left.length === 1 ? "it" : "them"}: a click there opens the gift panel; claim the gift to free ${left.length === 1 ? "it" : "them"}`
+    );
+  }
+  for (let column = 0; column < COLUMNS; column++) {
+    const want = target[column] ?? FIRE.none;
+    if (!needs(column) || covered.includes(column)) {
       continue;
     }
     while (seen[column] !== want) {
@@ -148,6 +221,14 @@ export const setFires = async (
       ) {
         await Bun.sleep(FIRE_POLL_MS);
         shown = await readColumn();
+      }
+      if (shown === FIRE.none) {
+        log(
+          "warn",
+          `Fire under column ${column + 1} showed no Fire after a click, expected ${fireName(expected)} — something covers the station: no more Fire clicks`
+        );
+        seen[column] = shown;
+        return seen;
       }
       if (shown !== expected) {
         log(

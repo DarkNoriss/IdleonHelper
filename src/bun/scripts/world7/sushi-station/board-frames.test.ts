@@ -25,7 +25,7 @@ import {
   slotPositions,
   sushiSaveOf,
 } from "./board-reader";
-import { fireRequest, firesOf } from "./fires";
+import { fireRequest, firesOf, firesReadRequest, giftBannerOf } from "./fires";
 
 const ASSETS = join(import.meta.dir, "../../../../../resources/assets");
 const FRAMES = join(import.meta.dir, "frames");
@@ -268,5 +268,25 @@ describe.skipIf(!hasBackend())("readSlots on research Frames", () => {
     expect(firesOf(flames, 15)).toEqual([
       1, 2, 3, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, 1,
     ]);
+  });
+
+  test("the daily gift banner under the Fires (#244 live pass 2), and none with the chat tab there", async () => {
+    // Both Frames are the strip x 0-400, y 430-512 of a live Frame; the
+    // flames right of it are read at its corner.
+    const strip = (): ReadSlotsRequest => {
+      const request = firesReadRequest();
+      return {
+        ...request,
+        positions: request.positions.map((p) =>
+          p.x < 380 ? { x: p.x, y: p.y - 430 } : { x: 0, y: 0 }
+        ),
+      };
+    };
+    const banner = await read("fires-daily-gift-banner.png", strip());
+    expect(giftBannerOf(banner)).toBe(true);
+    // Column 3 caught mid-way through its clicks to pink.
+    expect(firesOf(banner, 4)).toEqual([1, 3, 2, 0]);
+    const none = await read("fires-no-gift-banner.png", strip());
+    expect(giftBannerOf(none)).toBe(false);
   });
 });
