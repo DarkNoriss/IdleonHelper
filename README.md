@@ -35,7 +35,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\install-bun.ps1
 
 The script downloads exactly the pinned build, checks its sha512 against the
 npm registry and puts `bun.exe` in `%LOCALAPPDATA%\bun-pinned`. Add that folder
-to your `PATH` ahead of any other Bun.
+to your `PATH` ahead of any other Bun, and take an earlier
+`%LOCALAPPDATA%\bun-canary` off it.
 
 Then install the dependencies:
 

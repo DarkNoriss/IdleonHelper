@@ -2,7 +2,7 @@
 //
 // Usage: bun scripts/check-bun.ts   (runs first in `bun run typecheck`)
 //
-// Fails unless the running Bun is the Bun pinned in package.json's
+// Fails unless the running Bun is the stable Bun pinned in package.json's
 // "packageManager". Nothing in Bun enforces that field, so this check is the
 // only enforcement. Moving the pin means editing "packageManager" and
 // PINNED_REVISION together, then rerunning scripts/install-bun.ps1.
