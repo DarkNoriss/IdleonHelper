@@ -173,7 +173,7 @@ The whole 15 x 8 grid: every **Slot** with its sushi (or none), every locked pos
 _Avoid_: Grid state, cells
 
 **Prediction**:
-The **Board** the rules say an action will leave. After each action the Script compares the **Board** it reads with the **Prediction**, and plans again when they differ.
+The **Board** the rules say an action will leave. After each action the Script compares the **Board** it reads with the **Prediction**, and plans again when they differ. An **Arrangement**'s Swaps are the exception: they are read once, after the last, against the last Swap's **Prediction**.
 _Avoid_: Expected state
 
 **Plate**:
