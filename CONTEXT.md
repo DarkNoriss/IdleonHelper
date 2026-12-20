@@ -251,6 +251,10 @@ _Avoid_: Cycle log, report
 All the **Cycles** of one **Auto** **Queue item**, from its first **Run** until the player stops it, with their **Cycle summaries** kept on disk. The Sushi Station page shows the current or a past **Auto session**.
 _Avoid_: Run (that is one **Cycle**), stint
 
+**Live Cycle**:
+What **Auto** publishes of the **Cycle** it is playing, or the one that just ended: the steps it planned from the screen at the **Cycle**'s start, each done, now, next or skipped, its latest log line, its **Cook** and **Merge** counts, and, once the **Cycle** ends, the steps it ended with. Kept in memory only; while **Auto**'s **Queue item** is in the Queue the **Advisor** shows it in place of the plan from the **Save**.
+_Avoid_: Live plan, live state, progress
+
 **Advisor**:
 The page that tells the player what limits their Sushi Station now and what to do next, without clicking anything. Its body is **Auto**'s next steps in order, each with its reason in the words of **Auto**'s log, and under them the **Board** with a now / **Parked layout** toggle and the **Auto session**.
 _Avoid_: Dashboard, overview
