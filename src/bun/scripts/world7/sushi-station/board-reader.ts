@@ -36,7 +36,9 @@ const TIER_LABEL_PATH = "ui/map/world-7/sushi-station/tier-label";
  * The Tier label as #208 measured it: fill V >= 185; the ones digit's last
  * fill column at centre x + 19, fill rows from centre y + 9; digits 2 px
  * apart; ones accepted at distance <= 2, tens at <= 6 when the next-best is
- * at least 5 worse.
+ * at least 5 worse. Each glyph mask cares for its fill and the dark ring
+ * 4-adjacent to it, no more: a neighbour's drop bounce draws over the outer
+ * corners and still leaves the label whole (#319).
  */
 export const TIER_LABEL: LabelRule = {
   glyphs: Array.from({ length: 10 }, (_, value) => ({
