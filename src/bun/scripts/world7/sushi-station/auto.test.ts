@@ -65,6 +65,7 @@ import {
   firesLook,
   fuelBarLook,
   fuelBarWaitLook,
+  fuelTextLook,
   gloveLook,
   handleLook,
   lvConfirmLook,
@@ -2855,6 +2856,165 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     expect(waits[0]!).toBeLessThanOrEqual(60_000);
     expect(lines.filter((l) => l.level === "warn").map((l) => l.msg)).toEqual([
       "sushi-auto: cook — the Cook at r0c4 showed no sushi in 1500 ms: fuel below cost on screen, though the Save and generation counted 66 for a cost of 52; the fuel is counted from 0 at this Cook and the Fill hold waits for a Cook's fuel",
+    ]);
+  });
+
+  test("the fuel on screen wins where a Cycle starts (#293, ADR 0041): the clock counts from it, not from the Save", async () => {
+    const b0 = ["8 6 6 4 ."];
+    const full = ["8 6 6 4 4"];
+    const { replay, lines, waits } = await timed(
+      recording(
+        [
+          {
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(4),
+              firesLook(),
+              fuelTextLook("20"),
+            ],
+            input: click(COOK_BUTTON),
+          },
+          { looks: [cookLook(b0, 4, full)] },
+        ],
+        [oneEmpty(60)]
+      ),
+      0
+    );
+
+    expect(replay.input[0]).toEqual(click(COOK_BUTTON));
+    expect(lines.map((l) => l.msg)).toContainEqual(
+      expect.stringMatching(
+        /^sushi-auto: fuel — the screen shows 20; the Save and the fuel clock counted 6\d: the clock counts from the screen$/
+      )
+    );
+    // The Save's 60 covered the Cook at once; the screen's 20 (at least 19)
+    // waits for the cost and the read's margin: about 36 fuel at FAST's
+    // 52.3 a half minute.
+    expect(waits).toHaveLength(1);
+    expect(waits[0]!).toBeGreaterThan(15_000);
+    expect(waits[0]!).toBeLessThan(30_000);
+  });
+
+  test("a Cook the clock says must wait reads the fuel on screen first (ADR 0041): enough there, it goes at once", async () => {
+    const b0 = ["8 6 6 . ."];
+    const b1 = ["8 6 6 4 ."];
+    const full = ["8 6 6 4 4"];
+    const { replay, waits } = await timed(
+      recording(
+        [
+          {
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(4),
+              firesLook(),
+            ],
+            input: click(COOK_BUTTON),
+          },
+          {
+            looks: [cookLook(b0, 3, b1), fuelTextLook("55")],
+            input: click(COOK_BUTTON),
+          },
+          { looks: [cookLook(b1, 4, full)] },
+        ],
+        [
+          saveRead(
+            dir,
+            playing({
+              rows: b0,
+              fuel: 60,
+              cookTier: 4,
+              highestTierEver: 63,
+              upgrades: FAST,
+            })
+          ),
+        ]
+      ),
+      0
+    );
+
+    expect(replay.input.slice(0, 2)).toEqual([
+      click(COOK_BUTTON),
+      click(COOK_BUTTON),
+    ]);
+    // By the clock 8 fuel was left; the screen's 55 covers the cost.
+    expect(waits).toEqual([]);
+  });
+
+  test("a miss reads the fuel on screen (ADR 0041): under the cost, the clock counts from it and the Cook goes when the fuel covers its cost", async () => {
+    const b0 = ["8 6 6 4 ."];
+    const full = ["8 6 6 4 4"];
+    const { replay, lines, waits } = await timed(
+      recording(
+        [
+          {
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(4),
+              firesLook(),
+            ],
+            input: click(COOK_BUTTON),
+          },
+          {
+            looks: [cookLook(b0, 4, b0), fuelTextLook("30")],
+            input: click(COOK_BUTTON),
+          },
+          { looks: [cookLook(b0, 4, full)] },
+        ],
+        [oneEmpty(60)]
+      ),
+      0
+    );
+
+    expect(replay.input.slice(0, 2)).toEqual([
+      click(COOK_BUTTON),
+      click(COOK_BUTTON),
+    ]);
+    // From the screen's 30 (at least 29) to the cost and the read's margin:
+    // under half a Cook's time, where a count from 0 waits a whole one.
+    expect(waits).toHaveLength(1);
+    expect(waits[0]!).toBeGreaterThan(5_000);
+    expect(waits[0]!).toBeLessThan(20_000);
+    expect(lines.filter((l) => l.level === "warn").map((l) => l.msg)).toEqual([
+      "sushi-auto: cook — the Cook at r0c4 showed no sushi in 1500 ms: fuel below cost on screen, though the Save and generation counted 66 for a cost of 52; the screen shows 30 fuel, and the Cook is tried again when the fuel covers its cost",
+    ]);
+  });
+
+  test("a miss with the fuel on screen over the cost (ADR 0041): the click was lost, and the Cook is tried again at once", async () => {
+    const b0 = ["8 6 6 4 ."];
+    const full = ["8 6 6 4 4"];
+    const { replay, lines, waits } = await timed(
+      recording(
+        [
+          {
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(4),
+              firesLook(),
+            ],
+            input: click(COOK_BUTTON),
+          },
+          {
+            looks: [cookLook(b0, 4, b0), fuelTextLook("60")],
+            input: click(COOK_BUTTON),
+          },
+          { looks: [cookLook(b0, 4, full)] },
+        ],
+        [oneEmpty(60)]
+      ),
+      0
+    );
+
+    expect(replay.input.slice(0, 2)).toEqual([
+      click(COOK_BUTTON),
+      click(COOK_BUTTON),
+    ]);
+    expect(waits).toEqual([]);
+    expect(lines.filter((l) => l.level === "warn").map((l) => l.msg)).toEqual([
+      "sushi-auto: cook — the Cook at r0c4 showed no sushi in 1500 ms, though the screen shows 60 fuel for a cost of 52: the click was lost or the sushi came late; the Cook is tried again at once",
     ]);
   });
 

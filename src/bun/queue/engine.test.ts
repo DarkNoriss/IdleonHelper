@@ -385,6 +385,7 @@ const fakeProbe = ({ runId }: RunBinding): Probe => {
     snapshot: () => answer({ path: "/frames/a.png" }),
     classify: () => answer([]),
     readSlots: () => answer({ slots: [], timedOut: false }),
+    readText: () => answer({ text: "", places: [] }),
     click: () => answer(undefined),
     drag: () => answer(undefined),
     key: () => answer(undefined),
