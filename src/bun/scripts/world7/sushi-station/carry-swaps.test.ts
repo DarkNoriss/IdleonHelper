@@ -19,7 +19,7 @@ import {
   type CarriedStep,
   carrySwaps,
   settleTimeoutOf,
-  verifyTimeoutOf,
+  VERIFY_TIMEOUT_MS,
 } from "./sushi-modes";
 import { SUSHI_DRAG_OPTIONS } from "./sushi-station-constants";
 import {
@@ -60,13 +60,8 @@ const dragOf = (from: number, to: number): RecordedInput => ({
   options: SUSHI_DRAG_OPTIONS,
 });
 
-/** Every Swap's verify timeout is the same: no lift. */
-const VERIFY = verifyTimeoutOf({
-  kind: "swap",
-  from: 0,
-  to: 1,
-  prediction: parseBoard(["1"]),
-});
+/** The first-change read waits a fixed time (ADR 0037). */
+const VERIFY = VERIFY_TIMEOUT_MS;
 const SETTLE = settleTimeoutOf({});
 
 const clocked = (game: Game, clock: { t: number }): Game => ({

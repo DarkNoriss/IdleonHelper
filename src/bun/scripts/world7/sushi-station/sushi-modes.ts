@@ -98,8 +98,13 @@ export const SUSHI_MODES: readonly SushiMode[] = [
  */
 export const upgradeOverlay: UpgradeOverlay = createUpgradeOverlay();
 
-/** Time past a step's expected duration that its first verify read waits. */
-export const VERIFY_MARGIN_MS = 1500;
+/**
+ * How long a step's first verify read waits for a watched Slot to change,
+ * whatever its Wind chain (ADR 0037): a drag the game takes changes its
+ * source and target at mouse-up, 0.06-0.55 s after it at 100 % CPU (#337),
+ * and the chain has its own wait. Past this the drag counts as not taken.
+ */
+export const VERIFY_TIMEOUT_MS = 1500;
 /**
  * Further reads, once a step's chain wait is over, while the read still
  * differs and keeps changing (an animation), plus one per predicted Wind
@@ -179,10 +184,6 @@ export const watchOf = (step: CarriedStep): number[] => {
   }
   return [...new Set(watch)];
 };
-
-/** How long a step's first verify read waits for a watched Slot to change. */
-export const verifyTimeoutOf = (step: CarriedStep): number =>
-  stepMs(DEFAULT_TIMING, { lifts: step.lifts ?? [] }) + VERIFY_MARGIN_MS;
 
 /** How long each settle read waits for a still-differing Slot to change. */
 export const settleTimeoutOf = (step: Pick<CarriedStep, "lifts">): number =>
@@ -432,7 +433,7 @@ export const carryOut = async (
         until: {
           previous: before.read,
           watch: watchOf(step),
-          timeoutMs: verifyTimeoutOf(step),
+          timeoutMs: VERIFY_TIMEOUT_MS,
         },
       });
       return at;
@@ -654,7 +655,7 @@ export const carrySwaps = async (
       until: {
         previous: base.read,
         watch: touched,
-        timeoutMs: verifyTimeoutOf(step),
+        timeoutMs: VERIFY_TIMEOUT_MS,
       },
     });
     let diff = boardDiff(read.board, prediction);

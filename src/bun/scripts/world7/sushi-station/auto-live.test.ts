@@ -19,6 +19,7 @@ import {
   createAutoMemory,
   runAutoCycle,
 } from "./auto";
+import { VERIFY_TIMEOUT_MS } from "./sushi-modes";
 import {
   SUSHI_CLICK_OPTIONS,
   SUSHI_DRAG_OPTIONS,
@@ -41,7 +42,7 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 const NOW = 5_000;
 const MIN = 60_000;
-const VERIFY = 2750;
+const VERIFY = VERIFY_TIMEOUT_MS;
 
 const click = (point: { x: number; y: number }, times = 1): RecordedInput => ({
   op: "click",
