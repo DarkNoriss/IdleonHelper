@@ -9,6 +9,7 @@
 import type { Board, SushiContext } from "./board";
 import { BONUS_HORIZON_HOURS } from "./knowledge";
 import {
+  cookedFull,
   emptySlots,
   type ObjectiveTerm,
   type SushiPriority,
@@ -165,13 +166,8 @@ export type Hold = {
 export const isHeld = (hold: Pick<Hold, "kind"> | null): boolean =>
   hold?.kind === "fill";
 
-/** The Board with every empty Slot holding a Cook of `tier`. */
-export const cookedFull = (board: Board, tier: number): Board => ({
-  ...board,
-  positions: board.positions.map((p) =>
-    p.kind === "slot" && p.sushi === null ? { ...p, sushi: tier } : p
-  ),
-});
+/** The Board with every empty Slot holding a Cook of `tier` (it lives with the Cook tier pick, ADR 0040). */
+export { cookedFull };
 
 /**
  * Sushi at or under the Cook band (the Cook tier and the Tier its Cook bonus

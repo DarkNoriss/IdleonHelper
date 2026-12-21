@@ -640,8 +640,8 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
     input.cycles,
     knowledgeRate
   );
-  // With the Wind the Cook tier is paced by the fuel generation with the
-  // Board's Charcoal (ADR 0015).
+  // With the Wind the Cook tier is paced by the fill's fuel generation, from
+  // the Board now to that Board cooked full (ADR 0015, 0040).
   const onBar = input.cookTierOnBar ?? savedCookTier(station);
   // A deeper Tier on the fuel bar stays near the Game window's pace (#298).
   const pick = autoCookTier(model, now, onBar);

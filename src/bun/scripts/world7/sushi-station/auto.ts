@@ -861,7 +861,8 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     progressBefore = boardProgress(read.board);
 
     // Cook tier: the pick, or the player's on the bar. With the Wind it is
-    // paced by the fuel generation with the read Board's Charcoal (ADR 0015).
+    // paced by the fill's fuel generation, from the read Board to that Board
+    // cooked full at the bar's Tier (ADR 0015, 0040).
     // The screen wins over the counted Tier, read every Cycle: a lost click
     // or a trailing Save leaves the count off (#244 pass 4), and the player
     // may have moved the bar while the Save still shows the pick (pass 6).
