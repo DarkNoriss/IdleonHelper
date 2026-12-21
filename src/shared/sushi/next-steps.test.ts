@@ -120,10 +120,12 @@ describe("nextSteps on the Sample Save", () => {
     // fuel of every empty Slot rather than staying for it.
     const { steps } = run({ limitGameWindow: true });
     const c = step(steps, "consolidation")!;
-    expect(c.decision).toBe("Consolidation: 3 Merges of Stranded sushi");
-    expect(c.reason).toEndWith(": 3 Slots freed, Tier limit 57");
+    // The held Burst is played Combo first (ADR 0039); on the Sample Save it
+    // leaves 11 pairs of Stranded sushi (3 with Priority Auto's objective).
+    expect(c.decision).toBe("Consolidation: 11 Merges of Stranded sushi");
+    expect(c.reason).toEndWith(": 11 Slots freed, Tier limit 54 -> 57");
     expect(step(steps, "sleep")!.reason).toContain(
-      "fuel for the 4 empty Slots (4 Cooks of Tier 32)"
+      "fuel for the 12 empty Slots (12 Cooks of Tier 32)"
     );
   });
 
@@ -527,7 +529,7 @@ describe("nextSteps: the Fill hold and the Wind's Cook tier in the limited mode 
     expect(tier.youDoThis).toBe(false);
   });
 
-  it("the fuel fills the Board: the Burst plays on the full Board with the Priority's objective, Salt right before it", () => {
+  it("the fuel fills the Board: the Burst plays on the full Board Combo score first (ADR 0039), Salt right before it", () => {
     const steps = run(LIMITED).steps;
     const burst = step(steps, "burst")!;
     expect(burst.decision).toMatch(/^Burst on the full Board: \d+ Merges/);
@@ -535,7 +537,7 @@ describe("nextSteps: the Fill hold and the Wind's Cook tier in the limited mode 
       "Fill hold — with Heat of the East Wind owned, a Burst on a full Board has no empty Slot to cut a Wind chain"
     );
     expect(burst.reason).toContain(
-      "61 Cooks fill the Board, then Priority Auto"
+      "61 Cooks fill the Board, then Priority Auto, held Burst: the highest Combo score first, then the Merges worth the most Progress, Knowledge counted"
     );
     expect(step(steps, "shakers")!.reason).toStartWith(
       "Salt (11 left) on the full Board right before the held Burst:"

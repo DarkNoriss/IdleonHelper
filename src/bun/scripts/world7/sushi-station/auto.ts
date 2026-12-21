@@ -36,6 +36,8 @@ import type {
   ShakerKind,
 } from "@/shared/sushi/cycle-summary";
 import {
+  type BurstMode,
+  burstPriority,
   COMBO_RECORD_STAT,
   cookBandLeft,
   type Hold,
@@ -1068,17 +1070,18 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       bestCombo = Math.max(bestCombo, combo);
     };
     /**
-     * The Priority's objective; `comboSoFar` is what the running Burst made.
-     * Under the Fill hold every Burst is held, and no Merge is charged for
-     * the Charcoal it frees (ADR 0035).
+     * The objective a Burst played as `mode` is planned with; `comboSoFar` is
+     * what the running Burst made. A held Burst and the record Burst are
+     * played Combo first (ADR 0039, #252). Under the Fill hold every Burst is
+     * held, and no Merge is charged for the Charcoal it frees (ADR 0035).
      */
     const objectiveOf = (
       board: Board,
       comboSoFar: number,
-      forRecord: boolean
+      mode: BurstMode
     ): ObjectiveSpec => ({
       kind: "priority",
-      priority: forRecord ? "combo-record" : priority,
+      priority: burstPriority(priority, mode),
       board,
       model,
       cookTier,
@@ -1380,9 +1383,11 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     };
     /**
      * Plays Bursts until no Merge gains; returns the Merges made. The record
-     * Burst (#252) is one Burst, Combo score first.
+     * Burst (#252) is one Burst, Combo score first; a held Burst is played
+     * Combo first too (ADR 0039) and keeps going past a "Burst ended".
      */
-    const burstRound = async (forRecord = false): Promise<number> => {
+    const burstRound = async (mode: BurstMode = "free"): Promise<number> => {
+      const oneBurst = mode === "record";
       let made = 0;
       live.enter("burst");
       let lastMergeAt: number | null = null;
@@ -1429,13 +1434,13 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
             "info",
             "Burst ended — the Combo window ran out before the re-plan"
           );
-          if (forRecord) {
+          if (oneBurst) {
             break;
           }
           endBurst();
           lastMergeAt = null;
         }
-        const objective = objectiveOf(board, combo, forRecord);
+        const objective = objectiveOf(board, combo, mode);
         const since = lastMergeAt === null ? undefined : now() - lastMergeAt;
         let result = await planning.answer(
           {
@@ -1452,7 +1457,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         );
         if (result.kind === "burst-ended") {
           log("info", `Burst ended — ${result.reason}`);
-          if (forRecord) {
+          if (oneBurst) {
             break;
           }
           endBurst();
@@ -1462,7 +1467,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
               kind: "plan",
               board,
               context,
-              objective: objectiveOf(board, 0, forRecord),
+              objective: objectiveOf(board, 0, mode),
               budget: DEFAULT_BUDGET,
             },
             run.token
@@ -1537,7 +1542,6 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     let saltTried = false;
     /** Pepper went on a held full Board (#244): not again after the Bursts. */
     let pepperTried = false;
-    let recordTried = false;
     /** Salt and/or Pepper as the rules decide, on the Board as read now. */
     const useShakers = async (kinds: {
       salt: boolean;
@@ -1584,7 +1588,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
      * Arrangement, the sort towards it is planned again from the read and
      * carried out one read per drag, like a park. The Burst follows at once.
      */
-    const arrange = async (forRecord: boolean): Promise<void> => {
+    const arrange = async (): Promise<void> => {
       run.token.throwIfCancelled();
       live.enter("burst");
       const board = onScreen(read.board);
@@ -1593,7 +1597,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           kind: "arrange",
           board,
           context: contextOf(board),
-          objective: objectiveOf(board, 0, forRecord),
+          objective: objectiveOf(board, 0, "held"),
           budget: HOLD_BUDGET,
         },
         run.token
@@ -1728,8 +1732,8 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
 
     // Cook and Merge repeat while fuel and Slots allow; never a Cook inside a
     // Burst. A hold Cooks and holds its Bursts while a Slot is empty; on the
-    // full Board Salt goes first. A Fill hold then plays its Bursts with the
-    // Priority's objective, Consolidates right after each (ADR 0019, before
+    // full Board Salt goes first. A Fill hold then plays its Bursts Combo
+    // score first (ADR 0039), Consolidates right after each (ADR 0019, before
     // any Cook) and holds again once they free a Slot; a Record hold plays
     // one Burst for the record and ends.
     // With no Cook rate budget (#267) the Fill hold stays in the station for
@@ -1758,7 +1762,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           if (first) {
             log(
               "info",
-              `Burst on the full Board — Fill hold: ${shakers === null ? "" : "Salt first, then "}Bursts with the Priority's objective`
+              `Burst on the full Board — Fill hold: ${shakers === null ? "" : "Salt first, then "}Bursts Combo score first, the Priority's objective as the tie-break`
             );
             saltTried = true;
             pepperTried = true;
@@ -1769,30 +1773,13 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
               "Burst on the full Board — Fill hold: the Cooks filled the Slots the last Bursts freed"
             );
           }
-          // The forecast that holds the Board plans the Burst Combo first;
-          // when it beats the record, the Burst is played the same way
-          // (#244 pass 3: played with Priority Auto's objective, whose record
-          // term is 0 until the record is passed, a depth-8 plan stopped at
-          // Combo 8197 where the forecast was 13701 against 13123).
-          const forRecord =
-            !recordTried &&
-            hold.plannedCombo !== null &&
-            hold.plannedCombo > hold.record;
           // Only the first Burst on the full Board is arranged (ADR 0018).
           if (first) {
-            await arrange(forRecord);
+            await arrange();
           }
-          if (forRecord) {
-            recordTried = true;
-            log(
-              "info",
-              `Burst for a Combo record — the Fill hold's forecast Combo ${hold.plannedCombo} beats the best ${hold.record}: one Burst, Combo score first`
-            );
-            await burstRound(true);
-            await consolidate();
-            continue;
-          }
-          const made = await burstRound();
+          // Every held Burst is played Combo first (ADR 0039), as the Fill
+          // hold's forecast plans it, until a plan makes no Merge.
+          const made = await burstRound("held");
           // Right after the held Burst, before any Cook (ADR 0019): the
           // Slots it frees are cooked into or parked.
           await consolidate();
@@ -1809,7 +1796,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         saltTried = true;
         pepperTried = true;
         await useShakers({ salt: true, pepper: true });
-        await burstRound(true);
+        await burstRound("record");
         continue;
       }
       if ((await burstRound()) === 0) {
