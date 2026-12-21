@@ -146,6 +146,7 @@ import {
   carrySwaps,
   chainLine,
   DROPPED_DRAGS_LIMIT,
+  droppedInARow,
   firstRead,
   MAX_PLANS,
   type ModeLog,
@@ -1244,14 +1245,14 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
      * game did not take stop the Cycle.
      */
     const carried = (outcome: Awaited<ReturnType<typeof carryOut>>): void => {
+      // Every plan is carried out from `read`: it is still the plan's start.
+      dropped = droppedInARow(dropped, read.board, outcome);
       read = outcome.read;
       settled = outcome.kind !== "mismatch";
       if (outcome.kind !== "mismatch") {
-        dropped = 0;
         return;
       }
       log("info", outcome.line);
-      dropped = outcome.dropped ? dropped + 1 : 0;
       if (dropped >= DROPPED_DRAGS_LIMIT) {
         log(
           "error",
