@@ -109,6 +109,15 @@ const differing = (
 const verify = (rows: readonly string[]): RecordedLook =>
   verifyLook(b0, watchOf(step), verifyTimeoutOf(step), rows);
 
+/** The verify read after a drag the game took no notice of: it times out on the Board as it was. */
+const notTaken: RecordedLook = verifyLook(
+  b0,
+  watchOf(step),
+  verifyTimeoutOf(step),
+  b0,
+  true
+);
+
 /** A chain wait's read: the furthest Slot still to change, until the wait is out. */
 const waitRead = (
   previous: readonly string[],
@@ -384,6 +393,60 @@ describe("the chain wait (#205)", () => {
     expect(c.reads).toBe(5);
     expect(c.sinceLastDragMs).toBe(700);
     expect(c.wait).toEqual({ ms: WAIT, endedMs: WAIT, seen: 3, early: false });
+  });
+
+  test("a drag the game took no notice of is sent once more at once, and only the taken one refills the Combo window", async () => {
+    // #244 soak 5: a dropped drag, a re-plan of the same plan and its drag
+    // left 7 s with no Tier-up, and the game's Combo meter broke.
+    const { result, checks, replay, sent, refills } = await carry(
+      recording(
+        [
+          { looks: [boardLook(b0)], input: dragOf(0, 1) },
+          { looks: [notTaken], input: dragOf(0, 1) },
+          { looks: [verify(done)] },
+        ],
+        save()
+      )
+    );
+
+    expect(replay.input).toEqual([dragOf(0, 1), dragOf(0, 1)]);
+    expect(result.kind).toBe("done");
+    expect(result.merges).toBe(1);
+    const resentAt = T0 + verifyTimeoutOf(step);
+    expect(sent).toEqual([T0, resentAt]);
+    expect(refills).toEqual([resentAt, resentAt + 5 * LIFT_MS]);
+    const c = checks[0]!;
+    expect(c.resent).toBe(true);
+    expect(c.sinceLastDragMs).toBe(700);
+    expect(chainLine(c)).toContain(
+      "; as predicted; 0.70 s after the previous drag, sent again: the game took no notice of the first drag, read "
+    );
+  });
+
+  test("a drag the game took no notice of twice: no Merge, no Combo refill, and the plan is dropped", async () => {
+    const { result, replay, refills } = await carry(
+      recording(
+        [
+          { looks: [boardLook(b0)], input: dragOf(0, 1) },
+          { looks: [notTaken], input: dragOf(0, 1) },
+          { looks: [notTaken] },
+        ],
+        save()
+      )
+    );
+
+    expect(replay.input).toEqual([dragOf(0, 1), dragOf(0, 1)]);
+    expect(result.kind).toBe("mismatch");
+    if (result.kind !== "mismatch") {
+      return;
+    }
+    expect(result.dropped).toBe(true);
+    expect(result.merges).toBe(0);
+    expect(result.done).toEqual([]);
+    expect(refills).toEqual([]);
+    expect(result.line).toEndWith(
+      "nothing on the Board changed, the drag was not taken, sent twice"
+    );
   });
 
   test("a chain that stops short: the check names where it first differs, and a Frame read right after is kept", async () => {
