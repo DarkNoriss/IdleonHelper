@@ -128,6 +128,70 @@ describe.skipIf(!hasBackend())("readSlots on research Frames", () => {
     ]);
   });
 
+  // #319: Kept Frames of live Unreadable Slots (b5cb6769 and c879cfec),
+  // panel crops. A neighbour's drop bounce draws its sushi scaled up over
+  // the label's outer outline: the T38 at r3c9 (the 37 beside it), the T41
+  // at r4c4 (the 40), the T32 at r1c6 (the 33). The label itself is whole,
+  // so it reads: the glyph masks care only for the dark ring next to the fill.
+  test("a neighbour's drop bounce over a Tier label's outline: the label still reads (#319)", async () => {
+    const t38 = await boardOf("board-t38-sprite-on-label.png");
+    const t41 = await boardOf("board-t41-sprite-on-label.png");
+    const t32 = await boardOf("board-t32-sprite-on-label.png");
+    for (const reading of [t38, t41, t32]) {
+      expect(reading.unreadable).toEqual([]);
+    }
+    const sushi = (reading: typeof t38, position: number) => {
+      const p = reading.board.positions[position];
+      return p?.kind === "slot" ? p.sushi : p?.kind;
+    };
+    expect([8, 9, 10, 11].map((c) => sushi(t38, at(3, c)))).toEqual([
+      39, 38, 37, 36,
+    ]);
+    expect([3, 4, 5].map((c) => sushi(t41, at(4, c)))).toEqual([42, 41, 40]);
+    expect([5, 6].map((c) => sushi(t32, at(1, c)))).toEqual([33, 32]);
+  });
+
+  // #319: in `board-drop-bounce-green-50.png` the T34 at r2c3 is drawn 2 px
+  // up and 1 left of its anchor (a drop bounce: it reads there), and r3c10 is
+  // a fading drag source. Both stay Unreadable until the animation ends
+  // (#259). The T50 with a green label at r3c11 reads.
+  test("a label off its anchor and a fading drag source stay Unreadable; a green label reads (#319)", async () => {
+    const reading = await boardOf("board-drop-bounce-green-50.png");
+    expect(reading.unreadable.map((u) => u.position)).toEqual([
+      at(2, 3),
+      at(3, 10),
+    ]);
+    const p = (position: number) => reading.board.positions[position];
+    expect(p(at(3, 11))).toMatchObject({ sushi: 50 });
+    expect(p(at(3, 12))).toMatchObject({ sushi: 49 });
+    // The same bounce on a T52 at r2c14 (`board-drop-bounce-52.png`).
+    const t52 = await boardOf("board-drop-bounce-52.png");
+    expect(t52.unreadable.map((u) => u.position)).toEqual([at(2, 14)]);
+  });
+
+  // #319: trimming the masks to the ring next to the fill must not bring two
+  // glyphs closer than the read rule can tell apart: the tens accept needs
+  // the next-best at least 5 worse, so every read ones digit keeps that too.
+  test("every Tier read on the research boards keeps its next-best glyph at least 5 worse", async () => {
+    for (const frame of [
+      "board-tiers-35-60.png",
+      "board-tiers-9-61.png",
+      "board-drop-swap-settled.png",
+      "board-t38-sprite-on-label.png",
+      "board-t41-sprite-on-label.png",
+      "board-t32-sprite-on-label.png",
+      "board-drop-bounce-green-50.png",
+    ]) {
+      const { slots } = await read(
+        frame,
+        boardRequest(slotPositions(PANEL_FIRST_SLOT))
+      );
+      for (const slot of slots.filter((s) => s.value !== null)) {
+        expect(slot.nextBest - slot.best).toBeGreaterThanOrEqual(5);
+      }
+    }
+  });
+
   test("the Sample Save, taken with the same board, agrees and gives the Plates", async () => {
     const sample = (await Bun.file(SAMPLE_SAVE).json()) as RawJson;
     const save = sushiSaveOf({
@@ -230,6 +294,10 @@ describe.skipIf(!hasBackend())("readSlots on research Frames", () => {
       ...boardRequest(positions),
     });
     expect(slots.map((s) => s.value)).toEqual(tiers);
+    // Each Tier's glyphs stay at least 5 apart (#319: the trimmed masks).
+    for (const slot of slots) {
+      expect(slot.nextBest - slot.best).toBeGreaterThanOrEqual(5);
+    }
   });
 
   test("until on a Frame file answers at once: changed when a watched position differs", async () => {

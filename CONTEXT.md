@@ -35,6 +35,10 @@ _Avoid_: Backend, backend command
 One captured image of the **Game window**.
 _Avoid_: Screenshot
 
+**Kept Frame**:
+A **Frame** a **Script** saves to disk beside its **Queue item**'s transcripts because something on it needs a look later, such as an **Unreadable Slot**. Each keeps its own name for as long as the **Queue item** lasts; a later **Run** never writes over it.
+_Avoid_: Debug screenshot, saved frame
+
 **Frozen Frame**:
 A **Frame** that still shows the **Game window** as it was minutes ago while the game itself keeps running and taking input. It is known by a timed-out wait whose **Frame** is byte-identical to the one before, while a newer **Save** shows the input was taken. A locked or disconnected Windows session no longer causes one: **Frames** are painted by the game on request (ADR 0016). A **Script** sends no input on a **Frozen Frame**.
 _Avoid_: Stale screenshot, stuck capture
