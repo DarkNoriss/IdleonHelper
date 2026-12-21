@@ -717,6 +717,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         doubler: run.doubler ?? null,
         extraTerms: upgradeTerms(theStation, cycles, knowledgeRate),
         bestCombo: recordBefore,
+        ...(run.pause === undefined ? {} : { pause: run.pause }),
       };
       // Nothing to buy on the gate the last visit read: the tab stays shut (#305).
       const skip = shopSkip(visit, memory.shopGate);
@@ -732,6 +733,8 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       shortfall += result.shortfall;
       bought.push(...result.bought);
       levels = levelsNow();
+      // No Fire, Cook, Shaker or drag on a tab that is not the Board (#314).
+      need(result.backOnSushi, "SUSHI tab after shopping");
     };
 
     const finish = async (

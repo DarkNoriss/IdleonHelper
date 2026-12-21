@@ -13,7 +13,12 @@ import {
 import { knowledgeStep, stepLine } from "@/shared/sushi/next-steps";
 import type { Game, Target } from "../../../game/game";
 import type { CancellationToken } from "../../../utils/cancellation-token";
-import { type StationLog, switchTab } from "./station";
+import {
+  returnToSushi,
+  type StationLog,
+  switchTab,
+  TAB_POLL_MS,
+} from "./station";
 import { SUSHI_PATH } from "./sushi-station-constants";
 
 /**
@@ -34,10 +39,8 @@ export const LEVEL_UP_BADGE: Target = {
 
 /** How long Auto waits for the badges to go (ADR 0013). */
 export const KNOWLEDGE_WAIT_MS = 10_000;
-/** Between two looks for the badges, and for the tab strip. */
-export const KNOWLEDGE_POLL_MS = 250;
-/** Tries to get the SUSHI tab back before the Cycle stops. */
-export const SUSHI_TAB_LOOKS = 4;
+/** Between two looks for the badges. */
+export const KNOWLEDGE_POLL_MS = TAB_POLL_MS;
 
 export type KnowledgeTabRun = {
   game: Game;
@@ -100,12 +103,8 @@ export const takeKnowledgeLevels = async (
     }
   }
 
-  for (let i = 0; i < SUSHI_TAB_LOOKS; i++) {
-    token.throwIfCancelled();
-    if (await switchTab(game, "sushi")) {
-      return { taken, backOnSushi: true };
-    }
-    await pause(KNOWLEDGE_POLL_MS);
+  if (await returnToSushi(game, token, pause)) {
+    return { taken, backOnSushi: true };
   }
   log(
     "error",

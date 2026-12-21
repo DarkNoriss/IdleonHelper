@@ -50,6 +50,7 @@ import {
   TOWN_STATION,
   STEP_BACK_MS,
   STEP_OFF_MS,
+  SUSHI_TAB_LOOKS,
 } from "./station";
 import { settleTimeoutOf } from "./sushi-modes";
 import {
@@ -75,6 +76,7 @@ import {
   saveRead,
   slotPoint,
   stationLook,
+  tabLateLook,
   tabLook,
   tabWaitLook,
   UPGRADE_TAB_POINT,
@@ -300,6 +302,65 @@ describe("a Cycle without Tier Vision", () => {
     expect(cycle.summary.bucksPerHour).toBeCloseTo(
       shopMetrics(station).bucksPerHour(station.upgradeLevels),
       9
+    );
+  });
+
+  test("a shop visit that cannot get the SUSHI tab back fails the Cycle: no input after it, the next Cycle in 5 min (#314 live: the UPGRADE tab opened late and Auto played the Cycle on it)", async () => {
+    /** Each try: the UPGRADE tab shows, a click on SUSHI, its icon never turns. */
+    const sushiWaits = [
+      tabWaitLook("upgrade", "upgrade", "sushi"),
+      tabLateLook("upgrade", "upgrade", "sushi"),
+    ];
+    const stuckOnUpgrade: Recording["steps"] = Array.from(
+      { length: SUSHI_TAB_LOOKS },
+      (_, i) => ({
+        looks: [...(i === 0 ? [] : sushiWaits), tabLook("upgrade")],
+        input: { op: "click", point: SUSHI_TAB_POINT },
+      })
+    );
+    const { replay, lines, cycle } = await run(
+      recording(
+        [
+          {
+            looks: [
+              stationLook("sushi-tab"),
+              tabLook("sushi"),
+              gloveLook("off"),
+              tabLook("sushi"),
+            ],
+            input: { op: "click", point: UPGRADE_TAB_POINT },
+          },
+          {
+            looks: [
+              tabWaitLook("sushi", "sushi", "upgrade"),
+              tabLateLook("sushi", "sushi", "upgrade"),
+              tabLook("upgrade"),
+            ],
+            input: { op: "click", point: SUSHI_TAB_POINT },
+          },
+          ...stuckOnUpgrade.slice(1),
+          { looks: sushiWaits },
+        ],
+        [saveRead(dir, noTierVision)]
+      ),
+      {},
+      undefined,
+      createAutoMemory(),
+      undefined,
+      { pause: async () => {} }
+    );
+
+    expect(replay.input).toEqual([
+      { op: "click", point: UPGRADE_TAB_POINT },
+      ...Array.from({ length: SUSHI_TAB_LOOKS }, (): RecordedInput => ({
+        op: "click",
+        point: SUSHI_TAB_POINT,
+      })),
+    ]);
+    expect(cycle.summary.result).toBe("failed");
+    expect(cycle.nextRunAt).toBe(NOW + 5 * MIN);
+    expect(lines.map((l) => l.msg)).toContain(
+      "sushi-auto: the SUSHI tab did not come back after shopping"
     );
   });
 

@@ -39,6 +39,7 @@ import {
   type SaveSpec,
   SUSHI_TAB_POINT,
   saveRead,
+  tabLateLook,
   tabLook,
   tabWaitLook,
   UPGRADE_TAB_POINT,
@@ -580,5 +581,96 @@ describe("upgrade mode", () => {
       "sushi-upgrade: skip Shake N' Bake — row 20 needs Research 43",
       "sushi-upgrade: done — 0 purchases of 1 listed level",
     ]);
+  });
+});
+
+// #314 live: a game slowed by CPU load opened the UPGRADE tab after the
+// visit gave up on it, and Auto played the Cycle on that tab.
+describe("an UPGRADE tab slow to open (#314)", () => {
+  /** Row 20 needs Research 43: the visit reads the gate and clicks no row. */
+  const LOCKED_ROW = [{ position: 20, id: idAt(20) }];
+  const clickUpgrade: Recording["steps"][number] = {
+    looks: [...readyLooks(), tabLook("sushi")],
+    input: { op: "click", point: UPGRADE_TAB_POINT },
+  };
+
+  test("it opens after the first wait: the longer wait sees it, and the visit shops", async () => {
+    const { replay, lines } = await run(
+      recording(
+        [
+          clickUpgrade,
+          {
+            looks: [
+              tabWaitLook("sushi", "sushi", "upgrade"),
+              tabLateLook("sushi", "upgrade"),
+              handleLook(0),
+            ],
+            input: { op: "click", point: scrollPoint(17) },
+          },
+          ...backToSushi([handleLook(17), bannerLook([1])]),
+        ],
+        [saveRead(dir, SAVE)]
+      ),
+      LOCKED_ROW
+    );
+
+    expect(clicks(replay)).toEqual([
+      UPGRADE_TAB_POINT,
+      scrollPoint(17),
+      SUSHI_TAB_POINT,
+    ]);
+    expect(lines.map((l) => l.msg)).toEqual([
+      "sushi-upgrade: Research gate — rows from 18 (Fastburn Fuel III) show a RESEARCH LV 41 banner",
+      "sushi-upgrade: skip Shake N' Bake — row 20 needs Research 43",
+      "sushi-upgrade: done — 0 purchases of 1 listed level",
+    ]);
+  });
+
+  test("it never opens: no shop click, the SUSHI tab confirmed by its icon", async () => {
+    const { replay, lines } = await run(
+      recording(
+        [
+          clickUpgrade,
+          {
+            looks: [
+              tabWaitLook("sushi", "sushi", "upgrade"),
+              tabLateLook("sushi", "sushi", "upgrade"),
+              tabLook("sushi"),
+            ],
+          },
+        ],
+        [saveRead(dir, SAVE)]
+      ),
+      LOCKED_ROW
+    );
+
+    expect(clicks(replay)).toEqual([UPGRADE_TAB_POINT]);
+    expect(lines.map((l) => l.msg)).toEqual([
+      "sushi-upgrade: stop shopping — the UPGRADE tab did not open",
+      "sushi-upgrade: done — 0 purchases of 1 listed level",
+    ]);
+  });
+
+  test("it opens after the visit gave up on it: the visit clicks the SUSHI tab back", async () => {
+    const { replay } = await run(
+      recording(
+        [
+          clickUpgrade,
+          {
+            looks: [
+              tabWaitLook("sushi", "sushi", "upgrade"),
+              tabLateLook("sushi", "sushi", "upgrade"),
+              tabLook("upgrade"),
+            ],
+            input: { op: "click", point: SUSHI_TAB_POINT },
+          },
+          { looks: [tabWaitLook("upgrade", "sushi")] },
+        ],
+        [saveRead(dir, SAVE)]
+      ),
+      LOCKED_ROW
+    );
+
+    expect(clicks(replay)).toEqual([UPGRADE_TAB_POINT, SUSHI_TAB_POINT]);
   });
 });
