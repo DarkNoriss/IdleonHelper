@@ -435,6 +435,25 @@ export type BoardReaderOptions = {
    * clock takes the generation of the Board on screen from then on.
    */
   onBoard?: (board: Board) => void;
+  /**
+   * Asked before a read that may not be of the Board is used (#314): most
+   * sushi unlabelled, or more owned Slots on screen than the Save gives.
+   * Throws to end the Run when the screen is not the Board (Auto reads the
+   * station's tabs); returns to go on with the read.
+   */
+  checkScreen?: (reading: BoardReading) => Promise<void>;
+};
+
+/**
+ * A read that may show another screen than the Board (#314 live: the
+ * UPGRADE tab read as 120 owned Slots, every one `?`).
+ */
+export const mayNotBeBoard = (reading: BoardReading): boolean => {
+  const owned = reading.disagreements?.ownedCount;
+  return (
+    reading.tierVisionOff ||
+    (owned !== null && owned !== undefined && owned.screen > owned.save)
+  );
 };
 
 export type ReadBoardOptions = {
@@ -563,6 +582,36 @@ export const createBoardReader = (options: BoardReaderOptions) => {
     const save = withMoves(sushiSaveOf(options.save.latest()));
     let reading = boardFromRead(result, save, (at) => lastAction.get(at));
 
+    if (reading.disagreements !== null && !agrees(reading.disagreements)) {
+      const keys = disagreementKeys(reading.disagreements);
+      if (keys.some((k) => !disagreementsLogged.has(k))) {
+        for (const k of keys) {
+          disagreementsLogged.add(k);
+        }
+        // A disagreement on the owned count keeps its Frame (#314): the
+        // screen may not be the Board at all.
+        let ownedFrame: string | undefined;
+        if (
+          reading.disagreements.ownedCount !== null &&
+          options.frameDir !== undefined &&
+          kept < KEPT_FRAMES_MAX
+        ) {
+          ownedFrame = join(
+            options.frameDir,
+            `owned-slots-${String(kept++).padStart(3, "0")}.png`
+          );
+          await options.game.readSlots(request, { saveFrameTo: ownedFrame });
+        }
+        options.log(
+          "warn",
+          `sushi board: screen and Save disagree - ${describeDisagreements(reading.disagreements)}${ownedFrame ? ` - frame ${ownedFrame}` : ""}`
+        );
+      }
+    }
+    if (options.checkScreen !== undefined && mayNotBeBoard(reading)) {
+      await options.checkScreen(reading);
+    }
+
     let frame: string | undefined;
     const keyOf = (r: BoardReading): string =>
       r.tierVisionOff
@@ -606,19 +655,6 @@ export const createBoardReader = (options: BoardReaderOptions) => {
       );
     }
     lastUnreadable = unreadableKey;
-
-    if (reading.disagreements !== null && !agrees(reading.disagreements)) {
-      const keys = disagreementKeys(reading.disagreements);
-      if (keys.some((k) => !disagreementsLogged.has(k))) {
-        for (const k of keys) {
-          disagreementsLogged.add(k);
-        }
-        options.log(
-          "warn",
-          `sushi board: screen and Save disagree - ${describeDisagreements(reading.disagreements)}`
-        );
-      }
-    }
 
     latest = reading.board;
     options.onBoard?.(latest);
