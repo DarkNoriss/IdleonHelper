@@ -137,6 +137,10 @@ _Avoid_: Move (that is the sushi), relocate
 Which positions of the **Board** are owned **Slots**, and which **Plate** each one sits on.
 _Avoid_: Plate layout, grid shape
 
+**Plate bands**:
+The **Slot layout** **Auto** keeps with Movement Mittens: the owned **Slots** one row-major block, and the **Plates** in bands down the columns from the left (Hot, then Cold, then Milktoast, then regular), the Hot band under the green **Fires**. Reached once, then left alone whatever the **Fires** do.
+_Avoid_: Tidy layout, plate sort
+
 **Wind chain**:
 The tier-ups that Heat of the East Wind adds to the sushi on the right after a **Merge**.
 _Avoid_: Cascade, HOTEW chain

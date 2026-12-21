@@ -469,7 +469,7 @@ describe("park", () => {
     expect(drags(replay.input)).toHaveLength(5);
     expect(lines.map((l) => l.msg)).toEqual([
       "sushi-park: Fires — green under column 3 (100.0% of sushi bucks), orange under the rest: fuel is the Bottleneck: 4 of 10 for the next Cook, 7 min at 50/h; 14 Fires to change",
-      "sushi-park: Slot layout left as it is — 6 Slot moves would fix it, but Movement Mittens is not owned (Save)",
+      "sushi-park: Slot layout left as it is — 8 Slot moves would fix it, but Movement Mittens is not owned (Save)",
       "sushi-park: park — 5 Move/Swaps put the highest sushi on the best Plate x Fire Slots, the rest in the orange columns first",
       "sushi-park: done — 0 Merges and 5 Move/Swaps in 1 plan, 0 re-plans; the Board is in the Parked layout",
     ]);
@@ -741,8 +741,8 @@ describe("Slot layout", () => {
     expect(cleanups.size).toBe(0);
     expect(lines.map((l) => l.msg)).toEqual([
       "sushi-park: Fires left as they are — Let Auto set Fires is off",
-      "sushi-park: Slot r1c0 -> r0c2: owned Slots must be one row-major block, r0c2 is a gap in the first 4",
-      "sushi-park: Hot Plate r0c3 -> r0c0: the Hot columns (1) need 1 Hot Plate, have 0",
+      "sushi-park: Slot r1c0 -> r0c2: owned Slots must be one row-major block, r0c2 is a gap in the first 4 (the regular band)",
+      "sushi-park: Hot Plate r0c3 -> r0c0: r0c0 is in the Hot band, under the Hot columns (1); its regular Plate goes to r0c3, in the regular band",
       "sushi-park: MOVE on — 2 Slot moves, 1 sushi cleared off them first",
       "sushi-park: MOVE off — the Slot moves are done",
       "sushi-park: park — 1 Move/Swap put the highest sushi on the best Plate x Fire Slots, the rest in the orange columns first",
@@ -793,7 +793,7 @@ describe("Slot layout", () => {
     ]);
     expect(lines.map((l) => l.msg).slice(0, 2)).toEqual([
       "sushi-park: Fires — green under column 1 (100.0% of sushi bucks), orange under the rest: fuel is the Bottleneck: 4 of 10 for the next Cook, 7 min at 50/h; 14 Fires to change",
-      "sushi-park: Hot Plate r0c2 -> r0c0: the Hot columns (1) need 2 Hot Plates, have 1",
+      "sushi-park: Hot Plate r0c2 -> r0c0: r0c0 is in the Hot band, under the Hot columns (1); its regular Plate goes to r0c2, in the regular band",
     ]);
   });
 

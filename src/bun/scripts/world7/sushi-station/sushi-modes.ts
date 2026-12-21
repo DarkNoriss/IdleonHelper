@@ -45,7 +45,11 @@ import {
 import type { ObjectiveSpec } from "@/shared/sushi/planning";
 import type { Creation, Lift } from "@/shared/sushi/rules";
 import { settingOn } from "@/shared/sushi/settings";
-import { hotColumnsOf, layoutFires } from "@/shared/sushi/slot-layout";
+import {
+  hotColumnsOf,
+  layoutFires,
+  litColumns,
+} from "@/shared/sushi/slot-layout";
 import { planPark } from "@/shared/sushi/sort";
 import { plural } from "@/shared/sushi/words";
 import type {
@@ -784,8 +788,10 @@ export const parkLayout = async (
       emptySlots: emptySlots(onScreen),
     };
     const b = bottleneck(state);
+    // The Plate bands go by the Save's lit set, as the Slot moves do
+    // (arrangeSlots plans on the read Board, whose Fires are the Save's).
     const plan = mittens
-      ? layoutFires(onScreen, model, b)
+      ? layoutFires(onScreen, model, b, undefined, litColumns(start.board))
       : { fires: fireRule(onScreen, model, b), hotColumns: [] };
     target = plan.fires.fires;
     hotColumns = [...plan.hotColumns];

@@ -34,6 +34,7 @@ import {
   comboRecord,
   cookTierClicks,
   createAutoMemory,
+  type AutoMemory,
   type AutoRun,
   runAutoCycle,
   shownCreations,
@@ -2517,7 +2518,11 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
    * Auto's Cycle on a Recording where each click and drag takes `stepMs` of
    * the clock and each wait its own length (#257).
    */
-  const timed = async (rec: Recording, stepMs: number) => {
+  const timed = async (
+    rec: Recording,
+    stepMs: number,
+    memory: AutoMemory = createAutoMemory()
+  ) => {
     const token = createCancellationToken();
     const replay = createReplayGame(rec, { token });
     let t = NOW;
@@ -2540,7 +2545,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
       token,
       settings: barTier,
       overlay: createUpgradeOverlay(),
-      memory: createAutoMemory(),
+      memory,
       log: (level, msg) => lines.push({ level, msg }),
       now: () => t,
       wait: async (ms) => {
@@ -2768,6 +2773,161 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
       "sushi-auto: cook — the Cook at r0c4 showed no sushi in 1500 ms: fuel below cost on screen, though the Save and generation counted 66 for a cost of 52; the fuel is counted from 0 at this Cook and the Fill hold waits for a Cook's fuel",
       "sushi-auto: cook — the Cook at r0c4 showed no sushi in 1500 ms: fuel below cost on screen, though the Save and generation counted 68 for a cost of 52; no more Cooks this Cycle",
     ]);
+  });
+
+  /** A Cook that lands into `b0`'s Slot 3, then the Cooks at Slot 4 with these results. */
+  const missAfterCook = (
+    results: readonly (readonly string[])[],
+    end = false
+  ) => {
+    const b0 = ["8 6 6 . ."];
+    const b1 = ["8 6 6 4 ."];
+    return recording(
+      [
+        {
+          looks: [...readyLooks(), boardLook(b0), fuelBarLook(4), firesLook()],
+          input: click(COOK_BUTTON),
+        },
+        {
+          looks: [cookLook(b0, 3, b1)],
+          input: click(COOK_BUTTON),
+        },
+        ...results.map((rows, i) => ({
+          looks: [
+            cookLook(b1, 4, rows),
+            ...(end && i === results.length - 1 ? [gloveLook("off")] : []),
+          ],
+          ...(i === results.length - 1 ? {} : { input: click(COOK_BUTTON) }),
+        })),
+      ],
+      [
+        saveRead(
+          dir,
+          playing({
+            rows: b0,
+            fuel: 60,
+            cookTier: 4,
+            highestTierEver: 63,
+            upgrades: FAST,
+          })
+        ),
+      ]
+    );
+  };
+
+  test("a miss after a Cook that showed sushi (#293): the fuel is counted from what the generation since that Cook proves, and the Cook is tried again at its cost, not after a whole Cook's fuel", async () => {
+    const b1 = ["8 6 6 4 ."];
+    const { replay, lines, waits } = await timed(
+      missAfterCook([b1, ["8 6 6 4 4"]]),
+      0
+    );
+
+    expect(replay.input.slice(0, 3)).toEqual([
+      click(COOK_BUTTON),
+      click(COOK_BUTTON),
+      click(COOK_BUTTON),
+    ]);
+    // The wait for the cost and the margin, then a short one for the rest
+    // of the cost: 0.05 of it, a twentieth of a Cook's time.
+    expect(waits).toHaveLength(2);
+    expect(waits[1]!).toBeGreaterThan(0);
+    expect(waits[1]!).toBeLessThan(waits[0]! / 10);
+    expect(lines.filter((l) => l.level === "warn").map((l) => l.msg)).toEqual([
+      "sushi-auto: cook — the Cook at r0c4 showed no sushi in 1500 ms: fuel below cost on screen, though the Save and generation counted 68 for a cost of 52; the fuel is counted from 50 at this Cook, what the generation since the last Cook that showed sushi proves, and the Cook is tried again at its cost",
+    ]);
+  });
+
+  test("a miss when the Cook is tried again (#293): the fuel is counted from 0 and the Fill hold waits a Cook's fuel; a miss after that is something other than fuel", async () => {
+    const b1 = ["8 6 6 4 ."];
+    const { replay, lines, waits } = await timed(
+      missAfterCook([b1, b1, b1], true),
+      0
+    );
+
+    expect(replay.input).toEqual([
+      click(COOK_BUTTON),
+      click(COOK_BUTTON),
+      click(COOK_BUTTON),
+      click(COOK_BUTTON),
+    ]);
+    expect(waits).toHaveLength(3);
+    // The third wait is a whole Cook's fuel and the margin from 0.
+    expect(waits[2]!).toBeGreaterThan(waits[0]!);
+    expect(lines.filter((l) => l.level === "warn").map((l) => l.msg)).toEqual([
+      "sushi-auto: cook — the Cook at r0c4 showed no sushi in 1500 ms: fuel below cost on screen, though the Save and generation counted 68 for a cost of 52; the fuel is counted from 50 at this Cook, what the generation since the last Cook that showed sushi proves, and the Cook is tried again at its cost",
+      "sushi-auto: cook — the Cook at r0c4 showed no sushi in 1500 ms: fuel below cost on screen, though the Save and generation counted 52 for a cost of 52; the fuel is counted from 0 at this Cook and the Fill hold waits for a Cook's fuel",
+      "sushi-auto: cook — the Cook at r0c4 showed no sushi in 1500 ms: fuel below cost on screen, though the Save and generation counted 68 for a cost of 52; no more Cooks this Cycle",
+    ]);
+  });
+
+  test("a miss at the end of a long fill teaches the fuel clock the game's pace (#293): it is kept for the next Cycles, and the Cook is tried again at once", async () => {
+    // 12 empty Slots: 11 Cooks show sushi, the 12th misses, the retry fills.
+    const row = (filled: number): string[] => [
+      [
+        "8",
+        "6",
+        "6",
+        ...Array.from({ length: 12 }, (_, i) => (i < filled ? "4" : ".")),
+      ].join(" "),
+    ];
+    const steps = [
+      {
+        looks: [
+          ...readyLooks(),
+          boardLook(row(0)),
+          fuelBarLook(4),
+          firesLook(),
+        ],
+        input: click(COOK_BUTTON),
+      },
+      ...Array.from({ length: 11 }, (_, i) => ({
+        looks: [cookLook(row(i), 3 + i, row(i + 1))],
+        input: click(COOK_BUTTON),
+      })),
+      { looks: [cookLook(row(11), 14, row(11))], input: click(COOK_BUTTON) },
+      { looks: [cookLook(row(11), 14, row(12))] },
+    ];
+    const memory = createAutoMemory();
+    const { lines } = await timed(
+      recording(steps, [
+        saveRead(
+          dir,
+          playing({
+            rows: row(0),
+            fuel: 60,
+            cookTier: 4,
+            highestTierEver: 63,
+            upgrades: FAST,
+          })
+        ),
+      ]),
+      0,
+      memory
+    );
+
+    // The clock counted the margin, 0.3 of a Cook, over about 11.3 Cooks of
+    // generation: the game gave about 2.7 % less.
+    expect(memory.pace).not.toBeNull();
+    expect(memory.pace!).toBeGreaterThan(0.97);
+    expect(memory.pace!).toBeLessThan(0.98);
+    expect(lines.filter((l) => l.level === "warn").map((l) => l.msg)).toEqual([
+      expect.stringMatching(
+        /^sushi-auto: cook — the Cook at r0c14 showed no sushi in 1500 ms: .*; the fuel is counted from \d+ at this Cook, .* and the Cook is tried again at its cost; the fuel clock now counts 97\.\d\d % of the formulas' generation$/
+      ),
+    ]);
+  });
+
+  test("the pace a miss taught counts in the next Cycle's clock (#293): its waits are longer by it", async () => {
+    const plain = await timed(twoCooks(), 0);
+    const memory = createAutoMemory();
+    memory.pace = 0.9;
+    const paced = await timed(twoCooks(), 0, memory);
+
+    expect(paced.waits).toHaveLength(1);
+    expect(
+      Math.abs(paced.waits[0]! - plain.waits[0]! / 0.9)
+    ).toBeLessThanOrEqual(2);
+    expect(memory.pace).toBe(0.9);
   });
 
   test("the Fill hold's stay logs its wait once a round, not once a Cook (#257)", async () => {

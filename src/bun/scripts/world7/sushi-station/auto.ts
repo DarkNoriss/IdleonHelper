@@ -123,7 +123,7 @@ import {
   judgeTimedOutWait,
 } from "./frozen";
 import { cookTierClicks, readFuelBar, setFuelBar } from "./fuel-bar";
-import { createFuelClock } from "./fuel-clock";
+import { createFuelClock, fuelFloorAtMiss, paceAfterMiss } from "./fuel-clock";
 import { knowledgeAfterPark } from "./knowledge-tab";
 import { createLiveTracker, type LiveSink } from "./live-cycle";
 import { inPlacePlanning, type SushiPlanning } from "./planning-thread";
@@ -169,8 +169,10 @@ export const COOK_WAIT_MS = 1500;
  * time trails the wall clock a little while the window is captured. The
  * margin is paid once a Cycle: the Cook after it leaves it in the clock, so
  * the waits after it are a Cook's fuel each, 0.3 of a Cook ahead. The
- * game trails the clock by about 1 % of the time (measured on screen), so the
- * margin covers about 30 Cooks of a fill before a miss resets it.
+ * game trails the formulas by about 1-3 % while Auto works the window, so
+ * the margin alone covered about 30 Cooks of a fill (#244 pass 5): the miss
+ * it delays teaches the clock that pace (`paceAfterMiss`), and the clock
+ * keeps the margin from there on.
  */
 export const COOK_FUEL_MARGIN = 0.3;
 /**
@@ -210,6 +212,12 @@ export type AutoMemory = {
   bucks: { bucks: number; at: number } | null;
   /** The Research gate the last shop visit read from a banner (#305): a visit is skipped on it when nothing fits. */
   shopGate: RememberedGate | null;
+  /**
+   * The fuel clock's pace a miss taught (#293): the share of the formulas'
+   * generation the game gives while Auto works the window. Kept until the
+   * app restarts; the next miss it causes teaches it again.
+   */
+  pace: number | null;
 };
 
 export const createAutoMemory = (): AutoMemory => ({
@@ -219,6 +227,7 @@ export const createAutoMemory = (): AutoMemory => ({
   combo: null,
   bucks: null,
   shopGate: null,
+  pace: null,
 });
 
 /** The app's memory, kept across Runs (one Cycle is one Run). */
@@ -834,7 +843,8 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           model,
           firesNow === null ? clockBoard : { ...clockBoard, fires: firesNow }
         ),
-      model.fuelCap
+      model.fuelCap,
+      memory.pace ?? 1
     );
     boardRead = (board) => {
       // The time up to this read at the Board before it, then this Board's.
@@ -1005,8 +1015,22 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     });
 
     let stopCooking = false;
-    /** The last Cook showed no sushi (#257): a second in a row stops the Cooks. */
-    let missed = false;
+    /**
+     * The last Cook showed no sushi (#257, #293): "floor" when the clock was
+     * set to the fuel the Cooks before it prove, and the Cook is tried again
+     * at its cost; "zero" when it was set to 0 and waits a Cook's fuel. A
+     * miss after a "zero" is something other than fuel: no more Cooks.
+     */
+    let missed: "floor" | "zero" | null = null;
+    /** `clock.generated()` at the last Cook that showed sushi this Cycle. */
+    let lastCook: number | null = null;
+    /**
+     * `clock.generated()` where the clock last agreed with the screen: the
+     * Cycle's start, or a Cook that showed sushi when tried again on the
+     * fuel a miss proved; Infinity when none since a count from 0. A miss
+     * teaches the pace over the span since (#293).
+     */
+    let agreedAt = 0;
     const wait = run.wait ?? ((ms: number) => delay(ms, run.token));
     /**
      * Cooks into the empty Slots while the fuel lasts, each read. `stay`
@@ -1028,11 +1052,13 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         }
         // A Cook goes at once while the clock holds its cost; a wait is for
         // the cost and the margin (#293), the margin at most up to the cap.
+        // A Cook tried again on the fuel a miss proves waits for its cost
+        // alone: the floor already is the screen's least.
         const ms =
           clock.at(now()) >= cost
             ? 0
             : clock.msUntil(
-                cost > model.fuelCap
+                cost > model.fuelCap || missed === "floor"
                   ? cost
                   : Math.min(model.fuelCap, cost * (1 + COOK_FUEL_MARGIN)),
                 now()
@@ -1057,6 +1083,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         const before = read;
         const clickAt = now();
         const fuelAtClick = clock.at(clickAt);
+        const generatedAtClick = clock.generated();
         await run.game.click(COOK_BUTTON, SUSHI_CLICK_OPTIONS);
         theReader.acted([at]);
         read = await theReader.read({
@@ -1069,24 +1096,71 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         const p = read.board.positions[at];
         const sushi = p?.kind === "slot" ? p.sushi : null;
         if (sushi === null) {
-          // The screen says the fuel was under the cost at the click.
-          clock.set(0, clickAt);
-          // Under the stay one miss is the count running ahead of the
-          // screen: wait a Cook's fuel from 0 and Cook again. A second in a
-          // row is something other than fuel (#257).
-          const again = stay && !missed;
+          // The screen says the fuel was under the cost at the click: the
+          // clock ran ahead of the game since it last agreed with it. That
+          // span teaches the clock the game's pace (#293).
+          const pace =
+            missed === null
+              ? paceAfterMiss({
+                  pace: clock.pace(),
+                  counted: fuelAtClick,
+                  cost,
+                  generated:
+                    generatedAtClick - Math.max(agreedAt, clock.cappedAt()),
+                })
+              : null;
+          if (pace !== null) {
+            clock.setPace(pace, clickAt);
+            memory.pace = pace;
+          }
+          // The Cook that last showed sushi proved its cost, so the fuel at
+          // this one is at least most of the generation since: a first miss
+          // is tried again when the clock holds the cost from there. A miss
+          // after that, or with no Cook before it this Cycle, counts from 0
+          // and waits a Cook's fuel; a miss after that is something other
+          // than fuel (#257).
+          const floor =
+            missed === null
+              ? fuelFloorAtMiss(
+                  lastCook === null
+                    ? null
+                    : clock.pace() * (generatedAtClick - lastCook),
+                  cost
+                )
+              : 0;
+          clock.set(floor, clickAt);
+          const again = stay && missed !== "zero";
+          const next = !again
+            ? "no more Cooks this Cycle"
+            : floor > 0
+              ? `the fuel is counted from ${amount(floor)} at this Cook, what the generation since the last Cook that showed sushi proves, and the Cook is tried again at its cost`
+              : "the fuel is counted from 0 at this Cook and the Fill hold waits for a Cook's fuel";
           log(
             "warn",
-            `cook — the Cook at ${slotName(at)} showed no sushi in ${COOK_WAIT_MS} ms: fuel below cost on screen, though the Save and generation counted ${amount(fuelAtClick)} for a cost of ${amount(cost)}; ${again ? "the fuel is counted from 0 at this Cook and the Fill hold waits for a Cook's fuel" : "no more Cooks this Cycle"}`
+            `cook — the Cook at ${slotName(at)} showed no sushi in ${COOK_WAIT_MS} ms: fuel below cost on screen, though the Save and generation counted ${amount(fuelAtClick)} for a cost of ${amount(cost)}; ${next}${
+              pace === null
+                ? ""
+                : `; the fuel clock now counts ${(pace * 100).toFixed(2)} % of the formulas' generation`
+            }`
           );
           if (!again) {
             stopCooking = true;
             break;
           }
-          missed = true;
+          missed = floor > 0 ? "floor" : "zero";
           continue;
         }
-        missed = false;
+        if (missed === "floor") {
+          // Tried again on the fuel the miss proved: the fuel was just over
+          // its cost at the click, so the clock agrees with the screen here.
+          agreedAt = generatedAtClick;
+        } else if (missed === "zero") {
+          // A Cook's fuel from 0 left the screen's lead uncounted: no span
+          // from here teaches the pace, until a Cook agrees again.
+          agreedAt = Infinity;
+        }
+        missed = null;
+        lastCook = generatedAtClick;
         clock.set(fuelAtClick - cost, clickAt);
         cooks++;
         live.update();

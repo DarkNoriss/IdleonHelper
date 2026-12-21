@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { createFuelClock } from "./fuel-clock";
+import {
+  createFuelClock,
+  fuelFloorAtMiss,
+  MISS_FLOOR_SHARE,
+  PACE_MIN_COOKS,
+  paceAfterMiss,
+} from "./fuel-clock";
 
 const HOUR = 3_600_000;
 
@@ -62,5 +68,85 @@ describe("fuel clock (#257)", () => {
     expect(clock.at(2_000)).toBe(2);
     expect(clock.at(3_000)).toBe(4);
     expect(clock.msUntil(10, 3_000)).toBe(3_000);
+  });
+});
+
+describe("fuel clock pace (#293)", () => {
+  test("a pace counts that share of the generation, and the waits are longer by it", () => {
+    const clock = createFuelClock({ fuel: 0, at: 0 }, () => 3_600, 100, 0.5);
+    expect(clock.pace()).toBe(0.5);
+    expect(clock.at(4_000)).toBe(2);
+    expect(clock.msUntil(4, 4_000)).toBe(4_000);
+  });
+
+  test("a new pace counts from its time on, the time before at the old one", () => {
+    const clock = createFuelClock({ fuel: 0, at: 0 }, () => 3_600, 100);
+    clock.setPace(0.5, 4_000);
+    expect(clock.at(4_000)).toBe(4);
+    expect(clock.at(8_000)).toBe(6);
+  });
+
+  test("generated is the generation before the pace, after the cap, and runs on through sets", () => {
+    const clock = createFuelClock({ fuel: 0, at: 0 }, () => 3_600, 10, 0.5);
+    clock.at(4_000);
+    expect(clock.generated()).toBe(4);
+    clock.set(0, 4_000);
+    clock.at(8_000);
+    expect(clock.generated()).toBe(8);
+    expect(clock.cappedAt()).toBe(-Infinity);
+    // 20 s at half pace would be 10 more fuel, but the cap stops it at 8
+    // more: 16 of generation before the pace.
+    expect(clock.at(28_000)).toBe(10);
+    expect(clock.generated()).toBe(24);
+    expect(clock.cappedAt()).toBe(24);
+  });
+
+  test("a clock that starts or is set at the cap stands at it from there", () => {
+    expect(
+      createFuelClock({ fuel: 10, at: 0 }, () => 3_600, 10).cappedAt()
+    ).toBe(0);
+    const clock = createFuelClock({ fuel: 0, at: 0 }, () => 3_600, 10);
+    clock.at(2_000);
+    clock.set(50, 2_000);
+    expect(clock.cappedAt()).toBe(2);
+  });
+
+  test("a miss teaches the pace the span since the clock agreed with the screen proves", () => {
+    // 40 Cooks of 10 counted at pace 1, the miss at 13 (the margin): the
+    // game gave 3 fewer over the 400, so 99.25 %.
+    expect(
+      paceAfterMiss({ pace: 1, counted: 13, cost: 10, generated: 400 })
+    ).toBeCloseTo(0.9925, 6);
+    // From a learned pace the next miss corrects it further.
+    expect(
+      paceAfterMiss({ pace: 0.99, counted: 12, cost: 10, generated: 1_000 })
+    ).toBeCloseTo(0.988, 6);
+  });
+
+  test("a miss teaches nothing over a span shorter than PACE_MIN_COOKS Cooks, or outside the pace's range", () => {
+    expect(PACE_MIN_COOKS).toBe(10);
+    expect(
+      paceAfterMiss({ pace: 1, counted: 13, cost: 10, generated: 99 })
+    ).toBeNull();
+    // A Cook tier off the bar, not the drift: 4.66e9 counted for 2.50e9.
+    expect(
+      paceAfterMiss({
+        pace: 1,
+        counted: 4.66e9,
+        cost: 2.5e9,
+        generated: 2.5e10,
+      })
+    ).toBeNull();
+    expect(
+      paceAfterMiss({ pace: 1, counted: 13, cost: 0, generated: 400 })
+    ).toBeNull();
+  });
+
+  test("the fuel a miss proves: most of the generation since the last Cook that showed sushi, under the cost; 0 with no such Cook", () => {
+    expect(MISS_FLOOR_SHARE).toBe(0.95);
+    expect(fuelFloorAtMiss(null, 10)).toBe(0);
+    expect(fuelFloorAtMiss(4, 10)).toBeCloseTo(3.8, 9);
+    expect(fuelFloorAtMiss(13, 10)).toBeCloseTo(9.5, 9);
+    expect(fuelFloorAtMiss(-1, 10)).toBe(0);
   });
 });
