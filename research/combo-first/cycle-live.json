@@ -1,0 +1,335 @@
+[
+  {
+    "id": "2026-12-20T14-44-10-732Z#0",
+    "cookTier": 35,
+    "options": {
+      "live": {
+        "rounds": 13,
+        "merges": 1100,
+        "cooks": 1100,
+        "recordBursts": 0,
+        "combos": [
+          17018,
+          21614,
+          27204,
+          38693,
+          34421,
+          20272,
+          27666,
+          23008,
+          24819,
+          38109,
+          34449,
+          24864,
+          25353
+        ],
+        "bestCombo": 38693,
+        "hours": 1.0239583333333258,
+        "progressPerHour": 6335456220344028000,
+        "liftProgressPerHour": 6335426808687617000,
+        "knowledgePerHour": 33416913707705450000,
+        "recordPerHour": 2871343631961010000,
+        "totalPerHour": 42623713560010480000,
+        "cookBandLeftPerBurst": 0.5384615384615384,
+        "underLimitLeftPerBurst": 11.615384615384615,
+        "ms": 207914
+      }
+    }
+  },
+  {
+    "id": "2026-12-20T14-57-56-645Z#0",
+    "cookTier": 35,
+    "options": {
+      "live": {
+        "rounds": 13,
+        "merges": 1125,
+        "cooks": 1125,
+        "recordBursts": 0,
+        "combos": [
+          16395,
+          19835,
+          22519,
+          23678,
+          30686,
+          41086,
+          38226,
+          29349,
+          26287,
+          27056,
+          21045,
+          17058,
+          23667
+        ],
+        "bestCombo": 41086,
+        "hours": 1.0418749999999968,
+        "progressPerHour": 5168059073206596000,
+        "liftProgressPerHour": 5168029524243833000,
+        "knowledgePerHour": 4692371258413576000,
+        "recordPerHour": 4618917759249212000,
+        "totalPerHour": 14479348090869385000,
+        "cookBandLeftPerBurst": 0.38461538461538464,
+        "underLimitLeftPerBurst": 10.76923076923077,
+        "ms": 226734
+      }
+    }
+  },
+  {
+    "id": "2026-12-20T15-06-06-374Z#0",
+    "cookTier": 35,
+    "options": {
+      "live": {
+        "rounds": 13,
+        "merges": 1110,
+        "cooks": 1110,
+        "recordBursts": 0,
+        "combos": [
+          17223,
+          24450,
+          39582,
+          24010,
+          24304,
+          25618,
+          40357,
+          22748,
+          21723,
+          24455,
+          35092,
+          26111,
+          23191
+        ],
+        "bestCombo": 40357,
+        "hours": 1.0325138888888832,
+        "progressPerHour": 5682061471199662000,
+        "liftProgressPerHour": 5682032070308134000,
+        "knowledgePerHour": 5081878501969164000,
+        "recordPerHour": 4127423065751950300,
+        "totalPerHour": 14891363038920776000,
+        "cookBandLeftPerBurst": 0.23076923076923078,
+        "underLimitLeftPerBurst": 11.615384615384615,
+        "ms": 214047
+      }
+    }
+  },
+  {
+    "id": "2026-12-20T19-20-38-887Z#0",
+    "cookTier": 34,
+    "options": {
+      "live": {
+        "rounds": 13,
+        "merges": 1082,
+        "cooks": 1082,
+        "recordBursts": 1,
+        "combos": [
+          47703,
+          25268,
+          24796,
+          24700,
+          39776,
+          33102,
+          40217,
+          25314,
+          23323,
+          21610,
+          23977,
+          30907,
+          19489
+        ],
+        "bestCombo": 47703,
+        "hours": 1.0072388888888781,
+        "progressPerHour": 7977688896504979000,
+        "liftProgressPerHour": 7977674202416551000,
+        "knowledgePerHour": 6367952512748770000,
+        "recordPerHour": 9086941167585160000,
+        "totalPerHour": 23432582576838910000,
+        "cookBandLeftPerBurst": 0.38461538461538464,
+        "underLimitLeftPerBurst": 12.76923076923077,
+        "ms": 196046
+      }
+    }
+  },
+  {
+    "id": "2026-12-20T19-30-12-752Z#0",
+    "cookTier": 35,
+    "options": {
+      "live": {
+        "rounds": 13,
+        "merges": 1104,
+        "cooks": 1104,
+        "recordBursts": 0,
+        "combos": [
+          40795,
+          20633,
+          20255,
+          25515,
+          34961,
+          23631,
+          19498,
+          17839,
+          31087,
+          36300,
+          23096,
+          23389,
+          31207
+        ],
+        "bestCombo": 40795,
+        "hours": 1.029602777777772,
+        "progressPerHour": 7138348807077873000,
+        "liftProgressPerHour": 7138319473231192000,
+        "knowledgePerHour": 6023413208001741000,
+        "recordPerHour": 4462376947621363700,
+        "totalPerHour": 17624138962700976000,
+        "cookBandLeftPerBurst": 0.23076923076923078,
+        "underLimitLeftPerBurst": 11.23076923076923,
+        "ms": 220536
+      }
+    }
+  },
+  {
+    "id": "2026-12-20T19-53-38-084Z#0",
+    "cookTier": 35,
+    "options": {
+      "live": {
+        "rounds": 13,
+        "merges": 1112,
+        "cooks": 1112,
+        "recordBursts": 0,
+        "combos": [
+          21969,
+          28042,
+          19352,
+          16830,
+          19211,
+          15871,
+          15385,
+          21545,
+          21778,
+          20121,
+          24795,
+          23481,
+          22072
+        ],
+        "bestCombo": 28042,
+        "hours": 1.0429749999999969,
+        "progressPerHour": 3600031642545903000,
+        "liftProgressPerHour": 3600002503603372000,
+        "knowledgePerHour": 6516526362893930000,
+        "recordPerHour": 0,
+        "totalPerHour": 10116558005439834000,
+        "cookBandLeftPerBurst": 0.3076923076923077,
+        "underLimitLeftPerBurst": 11.076923076923077,
+        "ms": 306251
+      }
+    }
+  },
+  {
+    "id": "2026-12-20T20-15-44-643Z#0",
+    "cookTier": 35,
+    "options": {
+      "live": {
+        "rounds": 13,
+        "merges": 1116,
+        "cooks": 1116,
+        "recordBursts": 0,
+        "combos": [
+          19543,
+          29950,
+          25008,
+          30659,
+          25762,
+          20564,
+          23867,
+          42506,
+          23635,
+          17331,
+          24977,
+          27853,
+          27870
+        ],
+        "bestCombo": 42506,
+        "hours": 1.0347305555555504,
+        "progressPerHour": 4561354094926536700,
+        "liftProgressPerHour": 4561323727619251700,
+        "knowledgePerHour": 4006651427390644000,
+        "recordPerHour": 5643437629887048000,
+        "totalPerHour": 14211443152204229000,
+        "cookBandLeftPerBurst": 0.46153846153846156,
+        "underLimitLeftPerBurst": 10.461538461538462,
+        "ms": 319938
+      }
+    }
+  },
+  {
+    "id": "2026-12-20T21-07-04-570Z#0",
+    "cookTier": 36,
+    "options": {
+      "live": {
+        "rounds": 13,
+        "merges": 1158,
+        "cooks": 1158,
+        "recordBursts": 0,
+        "combos": [
+          15292,
+          17388,
+          25984,
+          19207,
+          27412,
+          25592,
+          29949,
+          19774,
+          25570,
+          19717,
+          27354,
+          26028,
+          20645
+        ],
+        "bestCombo": 29949,
+        "hours": 1.0627472222222187,
+        "progressPerHour": 4102095039623551000,
+        "liftProgressPerHour": 4102033481295771000,
+        "knowledgePerHour": 3979439396456375300,
+        "recordPerHour": 0,
+        "totalPerHour": 8081534436079925000,
+        "cookBandLeftPerBurst": 0.38461538461538464,
+        "underLimitLeftPerBurst": 7.384615384615385,
+        "ms": 293061
+      }
+    }
+  },
+  {
+    "id": "2026-12-20T21-44-20-689Z#0",
+    "cookTier": 36,
+    "options": {
+      "live": {
+        "rounds": 13,
+        "merges": 1111,
+        "cooks": 1111,
+        "recordBursts": 0,
+        "combos": [
+          17921,
+          25994,
+          20055,
+          19207,
+          26934,
+          27018,
+          21756,
+          18712,
+          22712,
+          31376,
+          28067,
+          27069,
+          31269
+        ],
+        "bestCombo": 31376,
+        "hours": 1.0301055555555498,
+        "progressPerHour": 6574430564794574000,
+        "liftProgressPerHour": 6574369824336249000,
+        "knowledgePerHour": 6525530501675899000,
+        "recordPerHour": 0,
+        "totalPerHour": 13099961066470474000,
+        "cookBandLeftPerBurst": 0.5384615384615384,
+        "underLimitLeftPerBurst": 10.846153846153847,
+        "ms": 241537
+      }
+    }
+  }
+]

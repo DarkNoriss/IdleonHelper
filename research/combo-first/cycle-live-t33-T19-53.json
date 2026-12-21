@@ -1,0 +1,39 @@
+[
+  {
+    "id": "2026-12-20T19-53-38-084Z#0",
+    "cookTier": 33,
+    "options": {
+      "live": {
+        "rounds": 13,
+        "merges": 1119,
+        "cooks": 1119,
+        "recordBursts": 0,
+        "combos": [
+          21969,
+          14555,
+          16458,
+          22139,
+          27045,
+          15719,
+          19071,
+          21178,
+          25210,
+          12675,
+          23234,
+          19649,
+          15366
+        ],
+        "bestCombo": 27045,
+        "hours": 1.0441722222222183,
+        "progressPerHour": 1129864486674100600,
+        "liftProgressPerHour": 1129857160931669100,
+        "knowledgePerHour": 3416482070633891000,
+        "recordPerHour": 0,
+        "totalPerHour": 4546346557307991600,
+        "cookBandLeftPerBurst": 0.6153846153846154,
+        "underLimitLeftPerBurst": 10.461538461538462,
+        "ms": 328635
+      }
+    }
+  }
+]
