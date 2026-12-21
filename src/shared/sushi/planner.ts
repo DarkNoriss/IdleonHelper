@@ -361,9 +361,9 @@ const nodeOf = (
  * passes through, on the Board after step `after`: one no chain can lift
  * (the position before it is locked or holds a sushi not higher) or the
  * last sushi before an empty Slot. Never a neighbour of the hole, never a
- * Slot the plan drags or lifts, and only a Tier below the one the chain
- * compares at the hole: the lowest above the sushi after the hole, else the
- * highest at or below it; one no chain can lift before a last sushi.
+ * Slot the plan drags or lifts, and no higher than the chain's end ever
+ * gets in the plan: the lowest Tier above the sushi after the hole, else
+ * the highest at or below it; one no chain can lift before a last sushi.
  */
 export const pathHoleFill = (
   board: Board,
@@ -402,23 +402,27 @@ export const pathHoleFill = (
         break;
       }
     }
-    // The Tier each chain stopping here compares at the hole: the end's
-    // before its lift, or the Merge's new Tier when nothing was lifted.
-    const compared = steps.flatMap((t) => {
-      if (t.kind !== "merge" || (t.lifts.at(-1)?.position ?? t.to) !== end) {
-        return [];
-      }
-      const tier = t.lifts.at(-1)?.from ?? sushiAt(t.prediction, t.to);
-      return typeof tier === "number" ? [tier] : [];
-    });
-    const below = Math.max(...compared);
+    // No higher than the chain's end ever gets in the plan: a fill as high
+    // as the end's new Tier is no lift, but it makes a pair with the end,
+    // and that Merge carries the chain on (#308: Burst forecasts on full
+    // Boards gain more than with a fill below the Tier the chain compares).
+    const ceiling = Math.max(
+      ...steps
+        .flatMap((t) => [
+          ...t.lifts.filter((l) => l.position === end).map((l) => l.to),
+          ...(t.kind === "merge" && t.to === end
+            ? [sushiAt(t.prediction, end)]
+            : []),
+        ])
+        .filter((t): t is number => typeof t === "number")
+    );
     const from = after < 0 ? board : steps[after]!.prediction;
     let pick: { at: number; rank: number[] } | null = null;
     for (let at = 0; at < from.positions.length; at++) {
       const tier = sushiAt(from, at);
       if (
         typeof tier !== "number" ||
-        tier >= below ||
+        tier > ceiling ||
         at === hole - 1 ||
         at === hole + 1 ||
         touched.has(at)

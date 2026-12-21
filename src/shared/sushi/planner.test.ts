@@ -265,10 +265,10 @@ describe("plan: a Path hole the Burst makes itself (#308)", () => {
     });
   });
 
-  it("never fills with a sushi the chain would not lift", () => {
-    // The chain compares 17 at the hole: the 17 after the locked position
-    // would stop it there, so the 14, the highest under the 15, goes in.
-    const board = parseBoard(["20 20 19 18 17 . 15 14 # 17 12"]);
+  it("never fills with a sushi above the Tier the chain's end gets", () => {
+    // The chain lifts the 17 to 18: the 19 after the locked position is
+    // higher, so the 14, the highest under the 15 after the hole, goes in.
+    const board = parseBoard(["20 20 19 18 17 . 15 14 # 19 12"]);
     expect(pathHoleFill(board, [stepOf(board, 0, 1)])).toEqual({
       from: 7,
       to: 5,
@@ -298,7 +298,14 @@ describe("planStepsText", () => {
           prediction: move.board,
           fillsPathHole: true,
         },
-        { ...base, kind: "merge", from: 0, to: 1, lifts: merge.lifts, prediction: merge.board },
+        {
+          ...base,
+          kind: "merge",
+          from: 0,
+          to: 1,
+          lifts: merge.lifts,
+          prediction: merge.board,
+        },
         { ...base, kind: "swap", from: 4, to: 6, lifts: [], prediction: board },
       ])
     ).toBe(
