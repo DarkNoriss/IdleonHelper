@@ -1,6 +1,6 @@
 # Auto fills Path holes inside a Burst, from Slots no Wind chain passes through
 
-_Extends #304's fill; #308._
+_Extends #304's fill; #308. Confirmed for low-Tier chain stops by ADR 0032 (#317)._
 
 Every **Merge** empties its source **Slot**. On a **Board** arranged descending along the **Wind chain**'s path, the source of an adjacent pair always sits in the path of the chains onto **Slots** left of it, so a **Burst** keeps making **Path holes** of its own. #304 filled only a **Path hole** that was already empty when a plan started; live pass 5 of #244 saw a plan Merge a **Slot** away and four of its own chains stop there (Cycle 8), and a hole from plan 1 stop five chains of plans 2 and 3 for good (Cycle 1).
 
