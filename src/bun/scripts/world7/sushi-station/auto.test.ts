@@ -809,7 +809,7 @@ describe("a full Cycle", () => {
       "sushi-auto: Cook Tier 4 into 2 empty Slots — nothing holds the next Cook: an empty Slot and 160 fuel of 52; each Cook's Tier is read, never predicted",
       "sushi-auto: Burst of 1 Merge — Priority Auto: the Merges worth the most Progress, Knowledge counted: 1 Slot freed for Cooks; Heat of the East Wind is not owned, so no Wind chains",
       "sushi-auto: cook — 2 Cooks of Tier 4, read: r0c2 T4, r0c3 T4",
-      "sushi-auto: plan — 1 Merge: 1 Slot freed for Cooks",
+      "sushi-auto: plan — 1 Merge: 1 Slot freed for Cooks; steps 1. merge r0c1 onto r0c0, 0 lifts",
       "sushi-auto: cook — 1 Cook of Tier 4, read: r0c1 T4",
       "sushi-auto: sleep 60 min — the next useful action: 60 min at most",
       expect.stringMatching(
