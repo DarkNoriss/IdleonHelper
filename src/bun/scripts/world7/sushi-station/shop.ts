@@ -43,7 +43,7 @@ import {
   delay,
 } from "../../../utils/cancellation-token";
 import { TIER_LABEL } from "./board-reader";
-import { type StationLog, switchTab } from "./station";
+import { returnToSushi, type StationLog, switchTab } from "./station";
 import { SUSHI_PATH } from "./sushi-station-constants";
 
 export const SHOP_VISIBLE_ROWS = 6;
@@ -176,6 +176,8 @@ export type ShopRun = {
   extraTerms?: readonly UpgradeTerm[];
   /** The best Combo Auto made since the Save, when higher (#264): bucks per hour carry its multi. */
   bestCombo?: number;
+  /** Waits between tries for the SUSHI tab; tests pass a no-op. */
+  pause?: (ms: number) => Promise<void>;
 };
 
 export type ShopResult = {
@@ -200,6 +202,12 @@ export type ShopResult = {
    * the visit stopped before the banners.
    */
   readonly gateRead: GateRead | null;
+  /**
+   * The SUSHI tab showed when the visit ended, confirmed by its icon, also
+   * after an UPGRADE tab that did not open (#314). False: Auto stops the
+   * Cycle rather than act on a screen that is not the Board.
+   */
+  readonly backOnSushi: boolean;
 };
 
 /** The Research gate as a visit read it from the banners (#305). */
@@ -439,6 +447,7 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
   let shortfall = 0;
   const bought: { id: number; level: number }[] = [];
   let gateRead: GateRead | null = null;
+  let backOnSushi = false;
   const result = (): ShopResult => ({
     purchases,
     refused,
@@ -446,19 +455,23 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
     bought: [...bought],
     shortfall,
     gateRead,
+    backOnSushi,
   });
-
-  if (!(await switchTab(game, "upgrade"))) {
-    log("error", "stop shopping — the UPGRADE tab did not open");
-    return result();
-  }
-  const view = createShopView(game, token, log);
   const done = async (): Promise<ShopResult> => {
-    if (!(await switchTab(game, "sushi"))) {
-      log("error", "the SUSHI tab did not open after shopping");
+    backOnSushi = await returnToSushi(game, token, run.pause);
+    if (!backOnSushi) {
+      log("error", "the SUSHI tab did not come back after shopping");
     }
     return result();
   };
+
+  if (!(await switchTab(game, "upgrade"))) {
+    // It may still open later than switchTab waits: done() goes back to the
+    // SUSHI tab whichever shows (#314).
+    log("error", "stop shopping — the UPGRADE tab did not open");
+    return done();
+  }
+  const view = createShopView(game, token, log);
   if (!(await turnDoublerOff(game, run.doubler, log))) {
     return done();
   }

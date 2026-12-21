@@ -39,6 +39,7 @@ import {
   type StationTab,
   TAB_POINTS,
   TAB_REQUEST,
+  TAB_LATE_MS,
   TAB_SETTLE_MS,
   TIER_VISION,
 } from "../station";
@@ -145,6 +146,28 @@ export const tabWaitLook = (
     },
   },
   result: tabRead(after, before === after),
+});
+
+/**
+ * The longer wait after a tab click the first wait did not see (#314):
+ * from `stillActive`, to `after`; timed out when it stays.
+ */
+export const tabLateLook = (
+  stillActive: StationTab | null,
+  after: StationTab | null,
+  clicked: StationTab = after ?? "sushi"
+): RecordedLook => ({
+  op: "readSlots",
+  request: {
+    ...TAB_REQUEST,
+    until: {
+      previous: tabRead(stillActive).slots,
+      watch: [TAB_INDEX[clicked]],
+      timeoutMs: TAB_LATE_MS,
+      compare: "pixels",
+    },
+  },
+  result: tabRead(after, stillActive === after),
 });
 
 /**

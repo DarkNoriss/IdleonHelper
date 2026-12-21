@@ -1504,4 +1504,36 @@ describe("stops", () => {
       "sushi-merge: ended — 0 Merges and 0 Move/Swaps in 3 plans, 3 re-plans",
     ]);
   });
+
+  test("a plan whose first drag the game took starts the count of drops again: two drops, a taken drag, a drop, and the Run goes on (#244 live)", async () => {
+    const b0 = ["5 5 3 3 ."];
+    const b1 = ["6 . 3 3 ."];
+    const b2 = ["6 . 4 . ."];
+    const untaken = verifyLook(b0, [1, 0], VERIFY, b0, true);
+    const { replay, lines, result } = await run(
+      "merge",
+      withSave(
+        [
+          { looks: [...readyLooks(), boardLook(b0)], input: drag(1, 0) },
+          { looks: [untaken], input: drag(1, 0) },
+          { looks: [untaken], input: drag(1, 0) },
+          { looks: [verifyLook(b0, [1, 0], VERIFY, b1)], input: drag(3, 2) },
+          {
+            looks: [verifyLook(b1, [3, 2], VERIFY, b1, true)],
+            input: drag(3, 2),
+          },
+          { looks: [verifyLook(b1, [3, 2], VERIFY, b2)] },
+        ],
+        { rows: b0, highestTierEver: 5 }
+      )
+    );
+    await result;
+
+    expect(drags(replay.input)).toHaveLength(5);
+    const msgs = lines.map((l) => l.msg);
+    expect(msgs).not.toContain(
+      "sushi-merge: stop — the game took none of the last 3 drags"
+    );
+    expect(msgs.at(-1)).toStartWith("sushi-merge: done — 2 Merges");
+  });
 });

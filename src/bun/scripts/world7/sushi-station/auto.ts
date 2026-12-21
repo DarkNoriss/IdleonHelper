@@ -139,7 +139,12 @@ import {
   shopSkip,
   shopVisit,
 } from "./shop";
-import { openStation, turnMoveOff, turnTierVisionOn } from "./station";
+import {
+  activeTab,
+  openStation,
+  turnMoveOff,
+  turnTierVisionOn,
+} from "./station";
 import {
   type CarriedStep,
   type ChainCheck,
@@ -147,6 +152,7 @@ import {
   carrySwaps,
   chainLine,
   DROPPED_DRAGS_LIMIT,
+  droppedInARow,
   firstRead,
   MAX_PLANS,
   type ModeLog,
@@ -717,6 +723,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         doubler: run.doubler ?? null,
         extraTerms: upgradeTerms(theStation, cycles, knowledgeRate),
         bestCombo: recordBefore,
+        ...(run.pause === undefined ? {} : { pause: run.pause }),
       };
       // Nothing to buy on the gate the last visit read: the tab stays shut (#305).
       const skip = shopSkip(visit, memory.shopGate);
@@ -732,6 +739,8 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       shortfall += result.shortfall;
       bought.push(...result.bought);
       levels = levelsNow();
+      // No Fire, Cook, Shaker or drag on a tab that is not the Board (#314).
+      need(result.backOnSushi, "SUSHI tab after shopping");
     };
 
     const finish = async (
@@ -787,6 +796,18 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       ...(run.frameDir === undefined ? {} : { frameDir: run.frameDir }),
       onTimedOut: (wait) => judgeTimedOutWait(run.save, wait),
       onBoard: (board) => boardRead?.(board),
+      // A read that may be of another tab ends the Cycle before any input
+      // on it (#314); on the SUSHI tab the read goes on as before.
+      checkScreen: async () => {
+        const tab = await activeTab(run.game);
+        if (tab !== "sushi") {
+          log(
+            "error",
+            `stop — the Board read came from ${tab === null ? "no station tab" : `the ${tab.toUpperCase()} tab`}, not the SUSHI tab`
+          );
+          throw new CycleStop("SUSHI tab");
+        }
+      },
     });
     const theReader = reader;
     const read0 = await firstRead(run.game, theReader, log);
@@ -1245,14 +1266,14 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
      * game did not take stop the Cycle.
      */
     const carried = (outcome: Awaited<ReturnType<typeof carryOut>>): void => {
+      // Every plan is carried out from `read`: it is still the plan's start.
+      dropped = droppedInARow(dropped, read.board, outcome);
       read = outcome.read;
       settled = outcome.kind !== "mismatch";
       if (outcome.kind !== "mismatch") {
-        dropped = 0;
         return;
       }
       log("info", outcome.line);
-      dropped = outcome.dropped ? dropped + 1 : 0;
       if (dropped >= DROPPED_DRAGS_LIMIT) {
         log(
           "error",

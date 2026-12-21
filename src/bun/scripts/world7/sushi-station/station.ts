@@ -74,6 +74,16 @@ const TAB_REGION_PIXELS = 50 * 20;
 export const ACTIVE_TAB_DARK_PIXELS = 25;
 /** How long the read after a tab click waits for its icon to turn active. */
 export const TAB_SETTLE_MS = 1500;
+/**
+ * How much longer a tab click not seen in `TAB_SETTLE_MS` is waited for: a
+ * game slowed by CPU load opened the UPGRADE tab after Auto had given up on
+ * it, and Auto played a Cycle on that tab (#314).
+ */
+export const TAB_LATE_MS = 2000;
+/** Tries to get the SUSHI tab back before the Cycle stops. */
+export const SUSHI_TAB_LOOKS = 4;
+/** Between two tries for the SUSHI tab. */
+export const TAB_POLL_MS = 250;
 
 /** The active tab from a tab read: the icon with the most dark pixels; null when none has enough. */
 export const activeTabOf = (read: SlotsRead): StationTab | null => {
@@ -89,9 +99,14 @@ export const activeTabOf = (read: SlotsRead): StationTab | null => {
   return active;
 };
 
+/** The tab the open station shows now: one read of the tab icons. */
+export const activeTab = async (game: Game): Promise<StationTab | null> =>
+  activeTabOf(await game.readSlots(TAB_REQUEST));
+
 /**
  * Opens `tab` on the open station: nothing when it is already active, else
- * a click on its label and a wait for its icon to turn active.
+ * a click on its label and a wait for its icon to turn active, waited for
+ * `TAB_LATE_MS` more when it does not turn in `TAB_SETTLE_MS` (#314).
  */
 export const switchTab = async (
   game: Game,
@@ -102,16 +117,43 @@ export const switchTab = async (
     return true;
   }
   await game.click(TAB_POINTS[tab]);
-  const after = await game.readSlots({
-    ...TAB_REQUEST,
-    until: {
-      previous: first.slots,
-      watch: [TAB_ORDER.indexOf(tab)],
-      timeoutMs: TAB_SETTLE_MS,
-      compare: "pixels",
-    },
-  });
-  return activeTabOf(after) === tab;
+  const waitFrom = (previous: SlotsRead, timeoutMs: number) =>
+    game.readSlots({
+      ...TAB_REQUEST,
+      until: {
+        previous: previous.slots,
+        watch: [TAB_ORDER.indexOf(tab)],
+        timeoutMs,
+        compare: "pixels",
+      },
+    });
+  const after = await waitFrom(first, TAB_SETTLE_MS);
+  if (activeTabOf(after) === tab) {
+    return true;
+  }
+  return activeTabOf(await waitFrom(after, TAB_LATE_MS)) === tab;
+};
+
+/**
+ * Gets the SUSHI tab back, confirmed by its icon: up to `SUSHI_TAB_LOOKS`
+ * tries. False when it did not come back: the Cycle stops rather than act
+ * on a screen that is not the Board (#314).
+ */
+export const returnToSushi = async (
+  game: Game,
+  token: CancellationToken,
+  pause: (ms: number) => Promise<void> = (ms) => Bun.sleep(ms)
+): Promise<boolean> => {
+  for (let i = 0; i < SUSHI_TAB_LOOKS; i++) {
+    token.throwIfCancelled();
+    if (await switchTab(game, "sushi")) {
+      return true;
+    }
+    if (i < SUSHI_TAB_LOOKS - 1) {
+      await pause(TAB_POLL_MS);
+    }
+  }
+  return false;
 };
 
 /**
