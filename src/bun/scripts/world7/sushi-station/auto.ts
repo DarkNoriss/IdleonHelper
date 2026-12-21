@@ -41,6 +41,7 @@ import {
   type Hold,
   HOLD_BUDGET,
   holdName,
+  isHeld,
 } from "@/shared/sushi/hold";
 import {
   cookBonusTiers,
@@ -1055,7 +1056,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       model,
       cookTier,
       fuel: fuelAt(),
-      held: hold?.kind === "fill",
+      held: isHeld(hold),
       knowledge: knowledgeInputs,
       comboRecord: comboMeter ? { best: recordNow(), comboSoFar } : null,
     });
@@ -1327,10 +1328,11 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         const burst = made - burstFrom.made;
         if (burst > 0) {
           const board = onScreen(read.board);
-          const wind = contextOf(board).windOwned
+          const windOwned = contextOf(board).windOwned;
+          const wind = windOwned
             ? `, ${plural(windLifts - burstFrom.lifts, "Wind lift")}`
             : "";
-          const left = contextOf(board).windOwned
+          const left = windOwned
             ? `; ${cookBandLeft(board, cookTier)} sushi left unlifted at or under the Cook band (Tier ${cookTier + 1})`
             : "";
           log(

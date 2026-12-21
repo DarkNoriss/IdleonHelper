@@ -13,6 +13,7 @@ import {
   comboRecordTerm,
   cookBandLeft,
   cookedFull,
+  isHeld,
   planBurst,
 } from "./hold";
 import { saveBoard } from "./next-steps";
@@ -252,5 +253,13 @@ describe("cookBandLeft (map #323)", () => {
     const board = parseBoard(["35 36 37 .", "34 60 2 ."]);
     expect(cookBandLeft(board, 35)).toBe(4);
     expect(cookBandLeft(board, 1)).toBe(1);
+  });
+});
+
+describe("isHeld (ADR 0035)", () => {
+  it("the Fill hold's Bursts are held; a Record hold's, or none, are not", () => {
+    expect(isHeld({ kind: "fill" })).toBe(true);
+    expect(isHeld({ kind: "record" })).toBe(false);
+    expect(isHeld(null)).toBe(false);
   });
 });

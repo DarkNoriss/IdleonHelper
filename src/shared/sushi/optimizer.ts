@@ -705,9 +705,11 @@ export type ObjectiveInputs = {
    * The Burst is held: played under the Fill hold, or forecast for it (the
    * Arrangement's forecasts, the Advisor's held Burst). No Merge is charged
    * for the Charcoal it frees (ADR 0035): the fuel cap holds about 5 Cooks
-   * and the next Cycle Cooks the freed Slots full.
+   * and the next Cycle Cooks the freed Slots full. Wins over
+   * `fuelLossHorizonHours`.
    */
   readonly held?: boolean;
+  /** The charge's hours when not held; `FUEL_LOSS_HORIZON_HOURS` by default. */
   readonly fuelLossHorizonHours?: number;
 };
 

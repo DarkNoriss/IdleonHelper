@@ -41,6 +41,7 @@ import {
   comboRecordTerm,
   cookedFull,
   holdName,
+  isHeld,
 } from "./hold";
 import {
   type KnowledgeLevels,
@@ -793,7 +794,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
    * The Priority's objective on a Board. The Fill hold's Burst is held: no
    * Merge is charged for the Charcoal it frees (ADR 0035).
    */
-  const held = hold?.kind === "fill";
+  const held = isHeld(hold);
   const priorityObjective = (board: Board) => {
     const pph = progressPerHour(model, board, cookTier);
     return objectiveFor(priority, { board, model, cookTier, fuel, held }, [

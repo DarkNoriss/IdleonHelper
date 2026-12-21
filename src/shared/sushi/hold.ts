@@ -157,6 +157,14 @@ export type Hold = {
   readonly forecast: BurstForecast | null;
 };
 
+/**
+ * Whether a Cycle's Bursts are held (ADR 0035): every Burst played or
+ * forecast under the Fill hold, the Arrangement's included. A Record hold's
+ * Burst is not: without the Wind, fuel can still be the Bottleneck.
+ */
+export const isHeld = (hold: Pick<Hold, "kind"> | null): boolean =>
+  hold?.kind === "fill";
+
 /** The Board with every empty Slot holding a Cook of `tier`. */
 export const cookedFull = (board: Board, tier: number): Board => ({
   ...board,
