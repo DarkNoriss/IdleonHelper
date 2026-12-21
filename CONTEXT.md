@@ -153,6 +153,10 @@ _Avoid_: Cascade, HOTEW chain
 An empty **Slot** a **Wind chain** stops at while sushi it could lift sit right after it: an empty **Slot** on the **Board**, or one a **Merge** of the same **Burst** emptied as its source. A **Move** that puts a sushi into it is a fill; the sushi comes from a **Slot** no **Wind chain** passes through.
 _Avoid_: Gap, space, hole in the chain
 
+**Cook band**:
+The **Tiers** a **Cook** comes out at: the **Cook tier**, and one **Tier** higher when the Cook bonus hits. **Auto**'s per-**Burst** log line counts the sushi a **Burst** left at or under it.
+_Avoid_: Cook range, filler tier
+
 **Unreached sushi**:
 A sushi a held **Burst** left unlifted though the Wind could have lifted it: at or below the **Tier limit**, it was never the next sushi of a **Wind chain** that could take it. What exactly counts, and the reasons **Auto** names for each, are being decided on #323.
 _Avoid_: Outside HOTEW range, missed lift, wasted sushi
