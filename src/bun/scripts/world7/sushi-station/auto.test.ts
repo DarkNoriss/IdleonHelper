@@ -17,7 +17,6 @@ import {
   CLOUD_WRITE_INTERVAL_MS,
   createUpgradeOverlay,
 } from "@/shared/sushi/overlay";
-import { CHAIN_BASE_MS, LIFT_MS } from "@/shared/sushi/planner";
 import { comboMulti } from "@/shared/sushi/rules";
 import { idAt, shopMetrics } from "@/shared/sushi/upgrades";
 import type { SushiSettings } from "@/types/scripts";
@@ -55,7 +54,7 @@ import {
   STEP_OFF_MS,
   SUSHI_TAB_LOOKS,
 } from "./station";
-import { settleTimeoutOf } from "./sushi-modes";
+import { settleTimeoutOf, VERIFY_TIMEOUT_MS } from "./sushi-modes";
 import {
   SUSHI_CLICK_OPTIONS,
   SUSHI_DRAG_OPTIONS,
@@ -739,7 +738,7 @@ const cookLook = (
 ) => verifyLook(previous, [at], COOK_WAIT_MS, rows, rows === previous);
 
 /** A merge's first verify read waits 1 250 + 1 500 ms with no lifts. */
-const VERIFY = 2750;
+const VERIFY = VERIFY_TIMEOUT_MS;
 
 /** Tier Vision owned, max Cook tier 4 (Superior Sushi Skillz 3): Tier 4 costs 52.3 fuel, cap 200. */
 const playing = (spec: Partial<SaveSpec> & { rows: string[] }): SaveSpec => ({
@@ -2142,14 +2141,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
           },
           // The park: the 7 and the 6 move left.
           {
-            looks: [
-              verifyLook(
-                b2,
-                [1, 2, 3, 4],
-                VERIFY + CHAIN_BASE_MS + LIFT_MS,
-                b3
-              ),
-            ],
+            looks: [verifyLook(b2, [1, 2, 3, 4], VERIFY, b3)],
             input: drag(3, 2),
           },
           { looks: [verifyLook(b3, [3, 2], VERIFY, b4)], input: drag(3, 1) },
@@ -2225,14 +2217,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
             input: drag(1, 2),
           },
           {
-            looks: [
-              verifyLook(
-                b2,
-                [1, 2, 3, 4],
-                VERIFY + CHAIN_BASE_MS + LIFT_MS,
-                b3
-              ),
-            ],
+            looks: [verifyLook(b2, [1, 2, 3, 4], VERIFY, b3)],
             input: drag(3, 2),
           },
           { looks: [verifyLook(b3, [3, 2], VERIFY, b4)], input: drag(3, 1) },
@@ -2301,14 +2286,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
             input: drag(1, 2),
           },
           {
-            looks: [
-              verifyLook(
-                b2,
-                [1, 2, 3, 4],
-                VERIFY + CHAIN_BASE_MS + LIFT_MS,
-                b3
-              ),
-            ],
+            looks: [verifyLook(b2, [1, 2, 3, 4], VERIFY, b3)],
             input: drag(6, 5),
           },
           // The park after it: the 11 goes first, the 8 next to it.
@@ -2396,14 +2374,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
             input: drag(1, 2),
           },
           {
-            looks: [
-              verifyLook(
-                b2,
-                [1, 2, 3, 4],
-                VERIFY + CHAIN_BASE_MS + LIFT_MS,
-                b3
-              ),
-            ],
+            looks: [verifyLook(b2, [1, 2, 3, 4], VERIFY, b3)],
             input: drag(6, 5),
           },
           {
@@ -2483,14 +2454,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
             input: drag(1, 2),
           },
           {
-            looks: [
-              verifyLook(
-                b2,
-                [1, 2, 3, 4],
-                VERIFY + CHAIN_BASE_MS + LIFT_MS,
-                b3
-              ),
-            ],
+            looks: [verifyLook(b2, [1, 2, 3, 4], VERIFY, b3)],
             input: drag(6, 5),
           },
           {
@@ -2575,14 +2539,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
             input: drag(1, 2),
           },
           {
-            looks: [
-              verifyLook(
-                b2,
-                [1, 2, 3, 4],
-                VERIFY + CHAIN_BASE_MS + LIFT_MS,
-                b3
-              ),
-            ],
+            looks: [verifyLook(b2, [1, 2, 3, 4], VERIFY, b3)],
             input: drag(3, 2),
           },
           { looks: [verifyLook(b3, [3, 2], VERIFY, b4)], input: drag(3, 1) },
@@ -2741,9 +2698,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
           input: drag(1, 2),
         },
         {
-          looks: [
-            verifyLook(b2, [1, 2, 3, 4], VERIFY + CHAIN_BASE_MS + LIFT_MS, b3),
-          ],
+          looks: [verifyLook(b2, [1, 2, 3, 4], VERIFY, b3)],
           input: drag(3, 2),
         },
         { looks: [verifyLook(b3, [3, 2], VERIFY, b4)], input: drag(3, 1) },
@@ -3315,14 +3270,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
             input: drag(0, 1),
           },
           {
-            looks: [
-              verifyLook(
-                arranged,
-                [0, 1, 2, 3, 4, 5],
-                VERIFY + CHAIN_BASE_MS + 3 * LIFT_MS,
-                burst
-              ),
-            ],
+            looks: [verifyLook(arranged, [0, 1, 2, 3, 4, 5], VERIFY, burst)],
             input: drag(4, 3),
           },
           // The park after it: the Parked layout is back.
@@ -3417,14 +3365,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
             input: drag(0, 1),
           },
           {
-            looks: [
-              verifyLook(
-                arranged,
-                [0, 1, 2, 3, 4, 5],
-                VERIFY + CHAIN_BASE_MS + 3 * LIFT_MS,
-                burst
-              ),
-            ],
+            looks: [verifyLook(arranged, [0, 1, 2, 3, 4, 5], VERIFY, burst)],
             input: drag(4, 3),
           },
           { looks: [verifyLook(burst, [4, 3], VERIFY, p1)], input: drag(4, 2) },

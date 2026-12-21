@@ -28,6 +28,7 @@ import {
   runAutoCycle,
 } from "./auto";
 import { createFrozenState, type FrozenState } from "./frozen";
+import { VERIFY_TIMEOUT_MS } from "./sushi-modes";
 import {
   SUSHI_CLICK_OPTIONS,
   SUSHI_DRAG_OPTIONS,
@@ -119,7 +120,7 @@ const cookLook = (
 ) => verifyLook(previous, [at], COOK_WAIT_MS, rows, rows === previous);
 
 /** A merge's first verify read waits 1 250 + 1 500 ms with no lifts. */
-const VERIFY = 2750;
+const VERIFY = VERIFY_TIMEOUT_MS;
 
 const cook = click(COOK_BUTTON);
 
