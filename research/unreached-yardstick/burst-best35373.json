@@ -1,0 +1,209 @@
+[
+  {
+    "id": "2026-12-20T14-44-10-732Z#0",
+    "fuel": {
+      "combo": 17018,
+      "merges": 89,
+      "lifts": 317,
+      "liftProgress": 110217656908382200,
+      "cookLeft": 0,
+      "recordGainLn": 0,
+      "knowledgeLn": 0.0009201470849636143,
+      "ms": 4657
+    },
+    "realized": {
+      "combo": 14770,
+      "merges": 84,
+      "lifts": 274,
+      "liftProgress": 1844362036117504,
+      "cookLeft": 0,
+      "recordGainLn": 0,
+      "knowledgeLn": 0.0007166166883610647,
+      "ms": 4594
+    }
+  },
+  {
+    "id": "2026-12-20T14-57-56-645Z#0",
+    "fuel": {
+      "combo": 16395,
+      "merges": 89,
+      "lifts": 309,
+      "liftProgress": 6197277030875136,
+      "cookLeft": 1,
+      "recordGainLn": 0,
+      "knowledgeLn": 0.0008186931867091377,
+      "ms": 6034
+    },
+    "realized": {
+      "combo": 14301,
+      "merges": 88,
+      "lifts": 264,
+      "liftProgress": 545478026461184,
+      "cookLeft": 0,
+      "recordGainLn": 0,
+      "knowledgeLn": 0.0006351179449533932,
+      "ms": 12474
+    }
+  },
+  {
+    "id": "2026-12-20T15-06-06-374Z#0",
+    "fuel": {
+      "combo": 17223,
+      "merges": 86,
+      "lifts": 324,
+      "liftProgress": 12268247663509504,
+      "cookLeft": 0,
+      "recordGainLn": 0,
+      "knowledgeLn": 0.0008419654937946807,
+      "ms": 9315
+    },
+    "realized": {
+      "combo": 21510,
+      "merges": 92,
+      "lifts": 402,
+      "liftProgress": 99947909067309060,
+      "cookLeft": 0,
+      "recordGainLn": 0,
+      "knowledgeLn": 0.0012950278637683687,
+      "ms": 7638
+    }
+  },
+  {
+    "id": "2026-12-20T19-20-38-887Z#0",
+    "fuel": {
+      "combo": 43995,
+      "merges": 78,
+      "lifts": 909,
+      "liftProgress": 1152812326538182700,
+      "cookLeft": 1,
+      "recordGainLn": 0.06597639477829231,
+      "knowledgeLn": 0.0061032368304083555,
+      "ms": 4338
+    },
+    "realized": {
+      "combo": 25628,
+      "merges": 90,
+      "lifts": 500,
+      "liftProgress": 270169454556479500,
+      "cookLeft": 0,
+      "recordGainLn": 0,
+      "knowledgeLn": 0.0016979260389414555,
+      "ms": 3819
+    }
+  },
+  {
+    "id": "2026-12-20T19-30-12-752Z#0",
+    "fuel": {
+      "combo": 40795,
+      "merges": 92,
+      "lifts": 806,
+      "liftProgress": 1855409739974836200,
+      "cookLeft": 0,
+      "recordGainLn": 0.04421165993805285,
+      "knowledgeLn": 0.011697321996756294,
+      "ms": 3702
+    },
+    "realized": {
+      "combo": 36807,
+      "merges": 90,
+      "lifts": 721,
+      "liftProgress": 1260933678628864000,
+      "cookLeft": 2,
+      "recordGainLn": 0.012735961187937433,
+      "knowledgeLn": 0.005703691686146542,
+      "ms": 3427
+    }
+  },
+  {
+    "id": "2026-12-20T19-53-38-084Z#0",
+    "fuel": {
+      "combo": 21969,
+      "merges": 85,
+      "lifts": 449,
+      "liftProgress": 8592210924666880,
+      "cookLeft": 0,
+      "recordGainLn": 0,
+      "knowledgeLn": 0.0014737104652222837,
+      "ms": 3282
+    },
+    "realized": {
+      "combo": 14847,
+      "merges": 87,
+      "lifts": 283,
+      "liftProgress": 999327220629504,
+      "cookLeft": 0,
+      "recordGainLn": 0,
+      "knowledgeLn": 0.000992914076245706,
+      "ms": 4190
+    }
+  },
+  {
+    "id": "2026-12-20T20-15-44-643Z#0",
+    "fuel": {
+      "combo": 19543,
+      "merges": 82,
+      "lifts": 404,
+      "liftProgress": 2239374473297920,
+      "cookLeft": 1,
+      "recordGainLn": 0,
+      "knowledgeLn": 0.001047882603346657,
+      "ms": 4110
+    },
+    "realized": {
+      "combo": 18541,
+      "merges": 83,
+      "lifts": 378,
+      "liftProgress": 1122030141308928,
+      "cookLeft": 0,
+      "recordGainLn": 0,
+      "knowledgeLn": 0.0009861395550847388,
+      "ms": 4268
+    }
+  },
+  {
+    "id": "2026-12-20T21-07-04-570Z#0",
+    "fuel": {
+      "combo": 15292,
+      "merges": 92,
+      "lifts": 271,
+      "liftProgress": 36060304899047420,
+      "cookLeft": 1,
+      "recordGainLn": 0,
+      "knowledgeLn": 0.0008607946316779462,
+      "ms": 4936
+    },
+    "realized": {
+      "combo": 12612,
+      "merges": 77,
+      "lifts": 223,
+      "liftProgress": 35989455118532610,
+      "cookLeft": 2,
+      "recordGainLn": 0,
+      "knowledgeLn": 0.00066143197212629,
+      "ms": 4982
+    }
+  },
+  {
+    "id": "2026-12-20T21-44-20-689Z#0",
+    "fuel": {
+      "combo": 17921,
+      "merges": 89,
+      "lifts": 355,
+      "liftProgress": 3574598201245696,
+      "cookLeft": 3,
+      "recordGainLn": 0,
+      "knowledgeLn": 0.0008888966627567485,
+      "ms": 4131
+    },
+    "realized": {
+      "combo": 26834,
+      "merges": 88,
+      "lifts": 554,
+      "liftProgress": 34897365194244096,
+      "cookLeft": 0,
+      "recordGainLn": 0,
+      "knowledgeLn": 0.0015080095203282254,
+      "ms": 4275
+    }
+  }
+]

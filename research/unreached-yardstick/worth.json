@@ -1,0 +1,920 @@
+[
+  {
+    "id": "2026-12-20T14-44-10-732Z#0",
+    "cookTier": 35,
+    "limit": 57,
+    "best": 35373,
+    "pph": 21640219546265.863,
+    "scale": 519365269110380.75,
+    "marginalComboPoint": 4765658093.130886,
+    "units": {
+      "35": {
+        "progress": 17179869184,
+        "knowledge": 172743000.5753044,
+        "knowledgeLithium": 379090272.8625246,
+        "comboPastRecord": 171563691352.7119
+      },
+      "36": {
+        "progress": 34359738368,
+        "knowledge": 2860732200.9426894,
+        "knowledgeLithium": 6277972172.708763,
+        "comboPastRecord": 176329349445.84277
+      },
+      "40": {
+        "progress": 549755813888,
+        "knowledge": 32041844.423347708,
+        "knowledgeLithium": 70316895.64851734,
+        "comboPastRecord": 195391981818.36633
+      },
+      "45": {
+        "progress": 17592186044416,
+        "knowledge": 8194630744.243361,
+        "knowledgeLithium": 17983390322.6002,
+        "comboPastRecord": 219220272284.02075
+      },
+      "50": {
+        "progress": 562949953421312,
+        "knowledge": 5749694610.776077,
+        "knowledgeLithium": 12617896479.835127,
+        "comboPastRecord": 243048562749.6752
+      },
+      "55": {
+        "progress": 18014398509481984,
+        "knowledge": 0,
+        "knowledgeLithium": 0,
+        "comboPastRecord": 266876853215.32962
+      },
+      "57": {
+        "progress": 72057594037927940,
+        "knowledge": 0,
+        "knowledgeLithium": 0,
+        "comboPastRecord": 276408169401.5914
+      },
+      "60": {
+        "progress": 576460752303423500,
+        "knowledge": 979814335717.4755,
+        "knowledgeLithium": 2150235220209.857,
+        "comboPastRecord": 290705143680.9841
+      }
+    },
+    "burst": {
+      "combo": 17018,
+      "merges": 89,
+      "pastRecord": false,
+      "liftProgress": 110217656908382200,
+      "ms": 9436
+    },
+    "recordGain": 0,
+    "left": [
+      {
+        "band": "Cook band T35-36",
+        "n": 0,
+        "progress": 0,
+        "knowledge": 0,
+        "comboIfPast": 0
+      },
+      {
+        "band": "T37-45",
+        "n": 3,
+        "progress": 7696581394432,
+        "knowledge": 3989186306.5263867,
+        "comboIfPast": 614769894013.8843
+      },
+      {
+        "band": "T46-55",
+        "n": 0,
+        "progress": 0,
+        "knowledge": 0,
+        "comboIfPast": 0
+      },
+      {
+        "band": "T56-57",
+        "n": 2,
+        "progress": 108086391056891900,
+        "knowledge": 16354668779.183437,
+        "comboIfPast": 548050680710.0519
+      }
+    ],
+    "leftShare": {
+      "progressOfBurst": 0.9807329485160342,
+      "knowledgeOfBurst": 1.8457891100534406e-7,
+      "comboIfPastOfBurst": 0.000010550220421493118
+    }
+  },
+  {
+    "id": "2026-12-20T14-57-56-645Z#0",
+    "cookTier": 35,
+    "limit": 58,
+    "best": 35373,
+    "pph": 21164108942432.168,
+    "scale": 507938614618372,
+    "marginalComboPoint": 4660807939.113987,
+    "units": {
+      "35": {
+        "progress": 17179869184,
+        "knowledge": 168942448.82322454,
+        "knowledgeLithium": 370749835.357527,
+        "comboPastRecord": 167789085808.10352
+      },
+      "36": {
+        "progress": 34359738368,
+        "knowledge": 2797792685.348313,
+        "knowledgeLithium": 6139849307.753051,
+        "comboPastRecord": 172449893747.21753
+      },
+      "40": {
+        "progress": 549755813888,
+        "knowledge": 25292896.284459513,
+        "knowledgeLithium": 55506103.99278921,
+        "comboPastRecord": 191093125503.67346
+      },
+      "45": {
+        "progress": 17592186044416,
+        "knowledge": 8014339107.945747,
+        "knowledgeLithium": 17587734317.023872,
+        "comboPastRecord": 214397165199.2434
+      },
+      "50": {
+        "progress": 562949953421312,
+        "knowledge": 5623194481.369196,
+        "knowledgeLithium": 12340287729.180746,
+        "comboPastRecord": 237701204894.81332
+      },
+      "55": {
+        "progress": 18014398509481984,
+        "knowledge": 0,
+        "knowledgeLithium": 0,
+        "comboPastRecord": 261005244590.38327
+      },
+      "58": {
+        "progress": 144115188075855870,
+        "knowledge": 0,
+        "knowledgeLithium": 0,
+        "comboPastRecord": 274987668407.7252
+      },
+      "60": {
+        "progress": 576460752303423500,
+        "knowledge": 913628990419.8071,
+        "knowledgeLithium": 2004989273775.9475,
+        "comboPastRecord": 284309284285.9532
+      }
+    },
+    "burst": {
+      "combo": 16395,
+      "merges": 89,
+      "pastRecord": false,
+      "liftProgress": 6197277030875136,
+      "ms": 10461
+    },
+    "recordGain": 0,
+    "left": [
+      {
+        "band": "Cook band T35-36",
+        "n": 1,
+        "progress": 34359738368,
+        "knowledge": 2797792685.348313,
+        "comboIfPast": 172449893747.21753
+      },
+      {
+        "band": "T37-45",
+        "n": 4,
+        "progress": 15668040695808,
+        "knowledge": 4279389160.5874214,
+        "comboIfPast": 801658965527.6058
+      },
+      {
+        "band": "T46-55",
+        "n": 3,
+        "progress": 7881299347898368,
+        "knowledge": 8217037037.097438,
+        "comboIfPast": 741068462319.124
+      },
+      {
+        "band": "T56-58",
+        "n": 2,
+        "progress": 180143985094819840,
+        "knowledge": 15971783717.541164,
+        "comboIfPast": 540653720937.2225
+      }
+    ],
+    "leftShare": {
+      "progressOfBurst": 30.342517513146987,
+      "knowledgeOfBurst": 0.000005045119404023023,
+      "comboIfPastOfBurst": 0.00036400358274973183
+    }
+  },
+  {
+    "id": "2026-12-20T15-06-06-374Z#0",
+    "cookTier": 35,
+    "limit": 58,
+    "best": 35373,
+    "pph": 22315211794738.945,
+    "scale": 535565083073734.7,
+    "marginalComboPoint": 4914306412.74978,
+    "units": {
+      "35": {
+        "progress": 17179869184,
+        "knowledge": 178131124.57825294,
+        "knowledgeLithium": 390914690.59112865,
+        "comboPastRecord": 176915030858.99207
+      },
+      "36": {
+        "progress": 34359738368,
+        "knowledge": 2949962906.5954356,
+        "knowledgeLithium": 6473791930.620569,
+        "comboPastRecord": 181829337271.74185
+      },
+      "40": {
+        "progress": 549755813888,
+        "knowledge": 28167213.206518978,
+        "knowledgeLithium": 61813888.28881278,
+        "comboPastRecord": 201486562922.74097
+      },
+      "45": {
+        "progress": 17592186044416,
+        "knowledge": 8450234076.715925,
+        "knowledgeLithium": 18544320355.822323,
+        "comboPastRecord": 226058094986.48987
+      },
+      "50": {
+        "progress": 562949953421312,
+        "knowledge": 5929036566.390894,
+        "knowledgeLithium": 13011468379.49703,
+        "comboPastRecord": 250629627050.23877
+      },
+      "55": {
+        "progress": 18014398509481984,
+        "knowledge": 0,
+        "knowledgeLithium": 0,
+        "comboPastRecord": 275201159113.9877
+      },
+      "58": {
+        "progress": 144115188075855870,
+        "knowledge": 0,
+        "knowledgeLithium": 0,
+        "comboPastRecord": 289944078352.237
+      },
+      "60": {
+        "progress": 576460752303423500,
+        "knowledge": 963320708587.3346,
+        "knowledgeLithium": 2114039405685.192,
+        "comboPastRecord": 299772691177.7366
+      }
+    },
+    "burst": {
+      "combo": 17223,
+      "merges": 86,
+      "pastRecord": false,
+      "liftProgress": 12268247663509504,
+      "ms": 8653
+    },
+    "recordGain": 0,
+    "left": [
+      {
+        "band": "Cook band T35-36",
+        "n": 0,
+        "progress": 0,
+        "knowledge": 0,
+        "comboIfPast": 0
+      },
+      {
+        "band": "T37-45",
+        "n": 8,
+        "progress": 34978213658624,
+        "knowledge": 13276772771.195288,
+        "comboIfPast": 1665949873922.1753
+      },
+      {
+        "band": "T46-55",
+        "n": 3,
+        "progress": 18119951625748480,
+        "knowledge": 493482290.7281528,
+        "comboIfPast": 742060268325.2168
+      },
+      {
+        "band": "T56-58",
+        "n": 2,
+        "progress": 180143985094819840,
+        "knowledge": 16840479183.235355,
+        "comboIfPast": 570059543878.9744
+      }
+    ],
+    "leftShare": {
+      "progressOfBurst": 16.163589159032412,
+      "knowledgeOfBurst": 0.000002495118706822892,
+      "comboIfPastOfBurst": 0.00024274613358061666
+    }
+  },
+  {
+    "id": "2026-12-20T19-20-38-887Z#0",
+    "cookTier": 34,
+    "limit": 58,
+    "best": 35373,
+    "pph": 20526857100843.14,
+    "scale": 492644570420235.4,
+    "marginalComboPoint": 4520470897.2582655,
+    "units": {
+      "34": {
+        "progress": 8589934592,
+        "knowledge": 294037425.5915307,
+        "knowledgeLithium": 645274931.7081337,
+        "comboPastRecord": 158216481404.0393
+      },
+      "35": {
+        "progress": 17179869184,
+        "knowledge": 163855587.5276227,
+        "knowledgeLithium": 359586548.68228555,
+        "comboPastRecord": 162736952301.29755
+      },
+      "40": {
+        "progress": 549755813888,
+        "knowledge": 107025517.27086778,
+        "knowledgeLithium": 234871065.16816166,
+        "comboPastRecord": 185339306787.5889
+      },
+      "45": {
+        "progress": 17592186044416,
+        "knowledge": 7773027159.989529,
+        "knowledgeLithium": 17058167203.50235,
+        "comboPastRecord": 207941661273.88022
+      },
+      "50": {
+        "progress": 562949953421312,
+        "knowledge": 3355072791.3377485,
+        "knowledgeLithium": 7362819076.3504,
+        "comboPastRecord": 230544015760.17154
+      },
+      "55": {
+        "progress": 18014398509481984,
+        "knowledge": 0,
+        "knowledgeLithium": 0,
+        "comboPastRecord": 253146370246.46286
+      },
+      "58": {
+        "progress": 144115188075855870,
+        "knowledge": 0,
+        "knowledgeLithium": 0,
+        "comboPastRecord": 266707782938.23767
+      },
+      "60": {
+        "progress": 576460752303423500,
+        "knowledge": 886119599013.2489,
+        "knowledgeLithium": 1944618997354.5415,
+        "comboPastRecord": 275748724732.7542
+      }
+    },
+    "burst": {
+      "combo": 43995,
+      "merges": 78,
+      "pastRecord": true,
+      "liftProgress": 1152812326538182700,
+      "ms": 7877
+    },
+    "recordGain": 32502912663427.676,
+    "left": [
+      {
+        "band": "Cook band T34-35",
+        "n": 1,
+        "progress": 17179869184,
+        "knowledge": 163855587.5276227,
+        "comboIfPast": 162736952301.29755
+      },
+      {
+        "band": "T36-45",
+        "n": 5,
+        "progress": 34084860461056,
+        "knowledge": 11994730510.360308,
+        "comboIfPast": 994503597396.8184
+      },
+      {
+        "band": "T46-55",
+        "n": 10,
+        "progress": 35993612646875136,
+        "knowledge": 15593575404.801422,
+        "comboIfPast": 2328042512088.007
+      },
+      {
+        "band": "T56-58",
+        "n": 3,
+        "progress": 252201579132747780,
+        "knowledge": 15490872917.2305,
+        "comboIfPast": 786561936122.9382
+      }
+    ],
+    "leftShare": {
+      "progressOfBurst": 0.25002273759987126,
+      "knowledgeOfBurst": 3.751090565606264e-8,
+      "comboIfPastOfBurst": 0.0000037055858092159047
+    }
+  },
+  {
+    "id": "2026-12-20T19-30-12-752Z#0",
+    "cookTier": 35,
+    "limit": 58,
+    "best": 35373,
+    "pph": 22166384477420.414,
+    "scale": 531993227458089.94,
+    "marginalComboPoint": 4881531324.320494,
+    "units": {
+      "35": {
+        "progress": 17179869184,
+        "knowledge": 179334233.99498817,
+        "knowledgeLithium": 401261213.1398443,
+        "comboPastRecord": 175735127675.53778
+      },
+      "36": {
+        "progress": 34359738368,
+        "knowledge": 2969887151.504053,
+        "knowledgeLithium": 6645136819.410939,
+        "comboPastRecord": 180616658999.85828
+      },
+      "40": {
+        "progress": 549755813888,
+        "knowledge": 34086459.42655424,
+        "knowledgeLithium": 76268617.2988225,
+        "comboPastRecord": 200142784297.14023
+      },
+      "45": {
+        "progress": 17592186044416,
+        "knowledge": 8507307517.505031,
+        "knowledgeLithium": 19035141584.418217,
+        "comboPastRecord": 224550440918.7427
+      },
+      "50": {
+        "progress": 562949953421312,
+        "knowledge": 3672010323.9112983,
+        "knowledgeLithium": 8216140802.630346,
+        "comboPastRecord": 248958097540.34518
+      },
+      "55": {
+        "progress": 18014398509481984,
+        "knowledge": 0,
+        "knowledgeLithium": 0,
+        "comboPastRecord": 273365754161.94763
+      },
+      "58": {
+        "progress": 144115188075855870,
+        "knowledge": 0,
+        "knowledgeLithium": 0,
+        "comboPastRecord": 288010348134.9091
+      },
+      "60": {
+        "progress": 576460752303423500,
+        "knowledge": 969827040473.8905,
+        "knowledgeLithium": 2169992678627.4053,
+        "comboPastRecord": 297773410783.5501
+      }
+    },
+    "burst": {
+      "combo": 40795,
+      "merges": 92,
+      "pastRecord": true,
+      "liftProgress": 1855409739974836200,
+      "ms": 7185
+    },
+    "recordGain": 23520303661724.273,
+    "left": [
+      {
+        "band": "Cook band T35-36",
+        "n": 0,
+        "progress": 0,
+        "knowledge": 0,
+        "comboIfPast": 0
+      },
+      {
+        "band": "T37-45",
+        "n": 1,
+        "progress": 1099511627776,
+        "knowledge": 285627118.167503,
+        "comboIfPast": 205024315621.46072
+      },
+      {
+        "band": "T46-55",
+        "n": 1,
+        "progress": 18014398509481984,
+        "knowledge": 0,
+        "comboIfPast": 273365754161.94763
+      },
+      {
+        "band": "T56-58",
+        "n": 3,
+        "progress": 252201579132747780,
+        "knowledge": 16954220899.267118,
+        "comboIfPast": 849386450431.7659
+      }
+    ],
+    "leftShare": {
+      "progressOfBurst": 0.14563741438455655,
+      "knowledgeOfBurst": 9.291666226603097e-9,
+      "comboIfPastOfBurst": 7.156244206377736e-7
+    }
+  },
+  {
+    "id": "2026-12-20T19-53-38-084Z#0",
+    "cookTier": 35,
+    "limit": 58,
+    "best": 35373,
+    "pph": 16903832730779.549,
+    "scale": 405691985538709.2,
+    "marginalComboPoint": 3722600276.126636,
+    "units": {
+      "35": {
+        "progress": 17179869184,
+        "knowledge": 136758247.49145284,
+        "knowledgeLithium": 309777624.2185944,
+        "comboPastRecord": 134013609940.5589
+      },
+      "36": {
+        "progress": 34359738368,
+        "knowledge": 2264802168.7729287,
+        "knowledgeLithium": 5130111331.760418,
+        "comboPastRecord": 137736210216.68555
+      },
+      "40": {
+        "progress": 549755813888,
+        "knowledge": 50003153.28629198,
+        "knowledgeLithium": 113264525.6326045,
+        "comboPastRecord": 152626611321.19208
+      },
+      "45": {
+        "progress": 17592186044416,
+        "knowledge": 6487575969.445828,
+        "knowledgeLithium": 14695317522.829302,
+        "comboPastRecord": 171239612701.82526
+      },
+      "50": {
+        "progress": 562949953421312,
+        "knowledge": 2800233315.646055,
+        "knowledgeLithium": 6342941940.907853,
+        "comboPastRecord": 189852614082.45844
+      },
+      "55": {
+        "progress": 18014398509481984,
+        "knowledge": 0,
+        "knowledgeLithium": 0,
+        "comboPastRecord": 208465615463.0916
+      },
+      "58": {
+        "progress": 144115188075855870,
+        "knowledge": 0,
+        "knowledgeLithium": 0,
+        "comboPastRecord": 219633416291.47153
+      },
+      "60": {
+        "progress": 576460752303423500,
+        "knowledge": 422389858143.18225,
+        "knowledgeLithium": 956775398557.2375,
+        "comboPastRecord": 227078616843.7248
+      }
+    },
+    "burst": {
+      "combo": 21969,
+      "merges": 85,
+      "pastRecord": false,
+      "liftProgress": 8592210924666880,
+      "ms": 4018
+    },
+    "recordGain": 0,
+    "left": [
+      {
+        "band": "Cook band T35-36",
+        "n": 0,
+        "progress": 0,
+        "knowledge": 0,
+        "comboIfPast": 0
+      },
+      {
+        "band": "T37-45",
+        "n": 1,
+        "progress": 2199023255552,
+        "knowledge": 1215378573.24213,
+        "comboIfPast": 160071811873.44534
+      },
+      {
+        "band": "T46-55",
+        "n": 7,
+        "progress": 35747322042253310,
+        "knowledge": 10553553421.578321,
+        "comboIfPast": 1381084702442.982
+      },
+      {
+        "band": "T56-58",
+        "n": 3,
+        "progress": 252201579132747780,
+        "knowledge": 12909273561.805933,
+        "comboIfPast": 647732448046.0347
+      }
+    ],
+    "leftShare": {
+      "progressOfBurst": 33.51303904465317,
+      "knowledgeOfBurst": 0.00000287216011955423,
+      "comboIfPastOfBurst": 0.00025475270353041585
+    }
+  },
+  {
+    "id": "2026-12-20T20-15-44-643Z#0",
+    "cookTier": 35,
+    "limit": 58,
+    "best": 35373,
+    "pph": 19825290808514.3,
+    "scale": 475806979404343.25,
+    "marginalComboPoint": 4365970381.5977545,
+    "units": {
+      "35": {
+        "progress": 17179869184,
+        "knowledge": 311432059.69256777,
+        "knowledgeLithium": 707554446.509753,
+        "comboPastRecord": 157174933737.51917
+      },
+      "36": {
+        "progress": 34359738368,
+        "knowledge": 2656223729.540307,
+        "knowledgeLithium": 6034776614.251753,
+        "comboPastRecord": 161540904119.1169
+      },
+      "40": {
+        "progress": 549755813888,
+        "knowledge": 29353208.791010376,
+        "knowledgeLithium": 66688681.376961686,
+        "comboPastRecord": 179004785645.50793
+      },
+      "45": {
+        "progress": 17592186044416,
+        "knowledge": 7608811698.804533,
+        "knowledgeLithium": 17286751259.517338,
+        "comboPastRecord": 200834637553.4967
+      },
+      "50": {
+        "progress": 562949953421312,
+        "knowledge": 3284192449.046618,
+        "knowledgeLithium": 7461482844.157374,
+        "comboPastRecord": 222664489461.48547
+      },
+      "55": {
+        "progress": 18014398509481984,
+        "knowledge": 0,
+        "knowledgeLithium": 0,
+        "comboPastRecord": 244494341369.47424
+      },
+      "58": {
+        "progress": 144115188075855870,
+        "knowledge": 0,
+        "knowledgeLithium": 0,
+        "comboPastRecord": 257592252514.26752
+      },
+      "60": {
+        "progress": 576460752303423500,
+        "knowledge": 492182568619.43585,
+        "knowledgeLithium": 1118208463396.6292,
+        "comboPastRecord": 266324193277.463
+      }
+    },
+    "burst": {
+      "combo": 19543,
+      "merges": 82,
+      "pastRecord": false,
+      "liftProgress": 2239374473297920,
+      "ms": 4201
+    },
+    "recordGain": 0,
+    "left": [
+      {
+        "band": "Cook band T35-36",
+        "n": 1,
+        "progress": 34359738368,
+        "knowledge": 2656223729.540307,
+        "comboIfPast": 161540904119.1169
+      },
+      {
+        "band": "T37-45",
+        "n": 6,
+        "progress": 26113401159680,
+        "knowledge": 10730882974.800741,
+        "comboIfPast": 1117688417689.0251
+      },
+      {
+        "band": "T46-55",
+        "n": 6,
+        "progress": 2216615441596416,
+        "knowledge": 9995838761.74966,
+        "comboIfPast": 1296693203334.533
+      },
+      {
+        "band": "T56-58",
+        "n": 1,
+        "progress": 144115188075855870,
+        "knowledge": 0,
+        "comboIfPast": 257592252514.26752
+      }
+    ],
+    "leftShare": {
+      "progressOfBurst": 65.35662213868564,
+      "knowledgeOfBurst": 0.000010441730824793549,
+      "comboIfPastOfBurst": 0.0012653152973937556
+    }
+  },
+  {
+    "id": "2026-12-20T21-07-04-570Z#0",
+    "cookTier": 36,
+    "limit": 58,
+    "best": 35373,
+    "pph": 34059524982175.3,
+    "scale": 817428599572207.2,
+    "marginalComboPoint": 7500665625.525312,
+    "units": {
+      "36": {
+        "progress": 34359738368,
+        "knowledge": 6094868631.44983,
+        "knowledgeLithium": 13894653338.355202,
+        "comboPastRecord": 277524628144.4366
+      },
+      "37": {
+        "progress": 68719476736,
+        "knowledge": 0,
+        "knowledgeLithium": 0,
+        "comboPastRecord": 285025293769.96185
+      },
+      "40": {
+        "progress": 549755813888,
+        "knowledge": 344506507.2186067,
+        "knowledgeLithium": 785381733.3994669,
+        "comboPastRecord": 307527290646.5378
+      },
+      "45": {
+        "progress": 17592186044416,
+        "knowledge": 13071813908.969524,
+        "knowledgeLithium": 29800203048.08705,
+        "comboPastRecord": 345030618774.16437
+      },
+      "50": {
+        "progress": 562949953421312,
+        "knowledge": 5610600539.980234,
+        "knowledgeLithium": 12790652963.502775,
+        "comboPastRecord": 382533946901.79095
+      },
+      "55": {
+        "progress": 18014398509481984,
+        "knowledge": 0,
+        "knowledgeLithium": 0,
+        "comboPastRecord": 420037275029.4175
+      },
+      "58": {
+        "progress": 144115188075855870,
+        "knowledge": 0,
+        "knowledgeLithium": 0,
+        "comboPastRecord": 442539271905.9934
+      },
+      "60": {
+        "progress": 576460752303423500,
+        "knowledge": 845561593703.6974,
+        "knowledgeLithium": 1927651920193.2751,
+        "comboPastRecord": 457540603157.04407
+      }
+    },
+    "burst": {
+      "combo": 15292,
+      "merges": 92,
+      "pastRecord": false,
+      "liftProgress": 36060304899047420,
+      "ms": 5134
+    },
+    "recordGain": 0,
+    "left": [
+      {
+        "band": "Cook band T36-37",
+        "n": 1,
+        "progress": 68719476736,
+        "knowledge": 0,
+        "comboIfPast": 285025293769.96185
+      },
+      {
+        "band": "T38-45",
+        "n": 0,
+        "progress": 0,
+        "knowledge": 0,
+        "comboIfPast": 0
+      },
+      {
+        "band": "T46-55",
+        "n": 1,
+        "progress": 35184372088832,
+        "knowledge": 0,
+        "comboIfPast": 352531284399.6897
+      },
+      {
+        "band": "T56-58",
+        "n": 2,
+        "progress": 216172782113783800,
+        "knowledge": 0,
+        "comboIfPast": 877577878186.4615
+      }
+    ],
+    "leftShare": {
+      "progressOfBurst": 5.995735083511753,
+      "knowledgeOfBurst": 0,
+      "comboIfPastOfBurst": 0.00004201668456763762
+    }
+  },
+  {
+    "id": "2026-12-20T21-44-20-689Z#0",
+    "cookTier": 36,
+    "limit": 58,
+    "best": 35373,
+    "pph": 33017512020290.246,
+    "scale": 792420288486965.9,
+    "marginalComboPoint": 7271191174.291674,
+    "units": {
+      "36": {
+        "progress": 34359738368,
+        "knowledge": 5987181668.516598,
+        "knowledgeLithium": 13667008065.266722,
+        "comboPastRecord": 269034073448.79193
+      },
+      "37": {
+        "progress": 68719476736,
+        "knowledge": 0,
+        "knowledgeLithium": 0,
+        "comboPastRecord": 276305264623.0836
+      },
+      "40": {
+        "progress": 549755813888,
+        "knowledge": 341384177.879301,
+        "knowledgeLithium": 779281566.9792168,
+        "comboPastRecord": 298118838145.9586
+      },
+      "45": {
+        "progress": 17592186044416,
+        "knowledge": 12840855044.225313,
+        "knowledgeLithium": 29311966659.904224,
+        "comboPastRecord": 334474794017.417
+      },
+      "50": {
+        "progress": 562949953421312,
+        "knowledge": 5511469850.064435,
+        "knowledgeLithium": 12581095256.955488,
+        "comboPastRecord": 370830749888.87537
+      },
+      "55": {
+        "progress": 18014398509481984,
+        "knowledge": 0,
+        "knowledgeLithium": 0,
+        "comboPastRecord": 407186705760.33374
+      },
+      "58": {
+        "progress": 144115188075855870,
+        "knowledge": 0,
+        "knowledgeLithium": 0,
+        "comboPastRecord": 429000279283.20874
+      },
+      "60": {
+        "progress": 576460752303423500,
+        "knowledge": 830621819690.0374,
+        "knowledgeLithium": 1896069926954.9468,
+        "comboPastRecord": 443542661631.7921
+      }
+    },
+    "burst": {
+      "combo": 17921,
+      "merges": 89,
+      "pastRecord": false,
+      "liftProgress": 3574598201245696,
+      "ms": 3301
+    },
+    "recordGain": 0,
+    "left": [
+      {
+        "band": "Cook band T36-37",
+        "n": 3,
+        "progress": 120259084288,
+        "knowledge": 6512763598.118702,
+        "comboIfPast": 807102220346.3757
+      },
+      {
+        "band": "T38-45",
+        "n": 2,
+        "progress": 26388279066624,
+        "knowledge": 13608700172.37864,
+        "comboIfPast": 661678396860.5422
+      },
+      {
+        "band": "T46-55",
+        "n": 2,
+        "progress": 4538783999459328,
+        "knowledge": 0,
+        "comboIfPast": 734390308603.459
+      },
+      {
+        "band": "T56-58",
+        "n": 1,
+        "progress": 144115188075855870,
+        "knowledge": 0,
+        "comboIfPast": 429000279283.20874
+      }
+    ],
+    "leftShare": {
+      "progressOfBurst": 41.59362038554518,
+      "knowledgeOfBurst": 0.00000562901412625489,
+      "comboIfPastOfBurst": 0.0007363544255620987
+    }
+  }
+]
