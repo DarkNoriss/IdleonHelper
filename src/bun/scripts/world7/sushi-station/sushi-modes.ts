@@ -98,8 +98,13 @@ export const SUSHI_MODES: readonly SushiMode[] = [
  */
 export const upgradeOverlay: UpgradeOverlay = createUpgradeOverlay();
 
-/** Time past a step's expected duration that its first verify read waits. */
-export const VERIFY_MARGIN_MS = 1500;
+/**
+ * How long a step's first verify read waits for a watched Slot to change,
+ * whatever its Wind chain (ADR 0037): a drag the game takes changes its
+ * source and target at mouse-up, 0.06-0.55 s after it at 100 % CPU (#337),
+ * and the chain has its own wait. Past this the drag counts as not taken.
+ */
+export const VERIFY_TIMEOUT_MS = 1500;
 /**
  * Further reads, once a step's chain wait is over, while the read still
  * differs and keeps changing (an animation), plus one per predicted Wind
@@ -124,10 +129,11 @@ export const DROPPED_DRAGS_LIMIT = 3;
 
 /**
  * The drags in a row the game dropped, after a carried plan that started on
- * `start`: 0 when its last drag was taken; one more on a drop, unless a drag
- * of the same plan was taken before it, which makes this drop the first in a
- * row (#244 live: a plan that took a drag and dropped the next counted as a
- * third drop, and a Cycle the game was taking drags in stopped).
+ * `start`: 0 when its last drag was taken; the dropped step's drags more on
+ * a drop (`carryOut` sends one again), unless a drag of the same plan was
+ * taken before it, which makes this drop the first in a row (#244 live: a
+ * plan that took a drag and dropped the next counted as a third drop, and a
+ * Cycle the game was taking drags in stopped).
  */
 export const droppedInARow = (
   count: number,
@@ -137,7 +143,10 @@ export const droppedInARow = (
   if (outcome.kind !== "mismatch" || !outcome.dropped) {
     return 0;
   }
-  return boardDiff(outcome.read.board, start).length > 0 ? 1 : count + 1;
+  const drops = outcome.droppedDrags ?? 1;
+  return boardDiff(outcome.read.board, start).length > 0
+    ? drops
+    : count + drops;
 };
 /** Plans in one Run at most; a guard against a Board that never settles. */
 export const MAX_PLANS = 200;
@@ -175,10 +184,6 @@ export const watchOf = (step: CarriedStep): number[] => {
   }
   return [...new Set(watch)];
 };
-
-/** How long a step's first verify read waits for a watched Slot to change. */
-export const verifyTimeoutOf = (step: CarriedStep): number =>
-  stepMs(DEFAULT_TIMING, { lifts: step.lifts ?? [] }) + VERIFY_MARGIN_MS;
 
 /** How long each settle read waits for a still-differing Slot to change. */
 export const settleTimeoutOf = (step: Pick<CarriedStep, "lifts">): number =>
@@ -245,6 +250,8 @@ export type CarryOutcome =
       done: CarriedStep[];
       line: string;
       dropped: boolean;
+      /** The drags of a dropped step the game took no notice of; 1 if not said. */
+      droppedDrags?: number;
     };
 
 /** A Slot of a Wind chain and the Tier it shows (or is predicted to). */
@@ -270,8 +277,13 @@ export type ChainCheck = {
     readonly read: Sushi | "locked";
     readonly predicted: Sushi | "locked";
   } | null;
-  /** Since the drag before this one, in this Run; null for the first. */
+  /**
+   * Since the drag before this one, in this Run; null for the first. A drag
+   * sent again counts from the drag before its first send.
+   */
   readonly sinceLastDragMs: number | null;
+  /** The game took no notice of the first drag, and it was sent once more. */
+  readonly resent?: boolean;
   /** From this drag to the read compared with the Prediction. */
   readonly readMs: number;
   /** Reads it took: the verify read, the chain wait's reads and the settle reads. */
@@ -365,7 +377,7 @@ export const chainLine = (c: ChainCheck): string =>
     c.firstDiff === null
       ? "as predicted"
       : `first differs at ${slotName(c.firstDiff.position)} (read ${sushiText(c.firstDiff.read)}, predicted ${sushiText(c.firstDiff.predicted)})`
-  }; ${c.sinceLastDragMs === null ? "first drag" : `${seconds(c.sinceLastDragMs)} after the previous drag`}, read ${seconds(c.readMs)} after this one in ${plural(c.reads, "read")}${
+  }; ${c.sinceLastDragMs === null ? "first drag" : `${seconds(c.sinceLastDragMs)} after the previous drag`}${c.resent === true ? ", sent again: the game took no notice of the first drag" : ""}, read ${seconds(c.readMs)} after this one in ${plural(c.reads, "read")}${
     c.wait === null
       ? ""
       : `; chain wait ${c.wait.ms} ms for ${plural(c.predicted.length, "lift")}, ended after ${c.wait.endedMs} ms with ${plural(c.wait.seen, "lift")} seen${c.wait.early ? " (the whole Prediction, early)" : ""}`
@@ -406,29 +418,39 @@ export const carryOut = async (
   const done: CarriedStep[] = [];
   for (const [i, step] of steps.entries()) {
     const before = read;
-    await game.drag(points[step.from]!, points[step.to]!, SUSHI_DRAG_OPTIONS);
-    const draggedAt = now();
+    const previousDragAt = drags.lastAt;
+    /** Sends the step's drag and reads until a watched Slot changes. */
+    const send = async (): Promise<number> => {
+      await game.drag(points[step.from]!, points[step.to]!, SUSHI_DRAG_OPTIONS);
+      const at = now();
+      drags.lastAt = at;
+      reader.acted([
+        step.from,
+        step.to,
+        ...(step.lifts ?? []).map((l) => l.position),
+      ]);
+      read = await reader.read({
+        until: {
+          previous: before.read,
+          watch: watchOf(step),
+          timeoutMs: VERIFY_TIMEOUT_MS,
+        },
+      });
+      return at;
+    };
+    let draggedAt = await send();
     const sinceLastDragMs =
-      drags.lastAt === null ? null : draggedAt - drags.lastAt;
-    drags.lastAt = draggedAt;
-    reader.acted([
-      step.from,
-      step.to,
-      ...(step.lifts ?? []).map((l) => l.position),
-    ]);
-    if (step.kind === "merge") {
-      merges++;
-      onMerge(draggedAt);
-    } else {
-      moves++;
+      previousDragAt === null ? null : draggedAt - previousDragAt;
+    const notTaken = () =>
+      read.read.timedOut && boardDiff(read.board, before.board).length === 0;
+    // A drag the game took no notice of is sent once more at once: the
+    // Board is as the plan's step expects it, and a re-plan would spend the
+    // Combo window on the same plan (#244 soak 5: the meter broke after a
+    // drop and a re-plan, 7 s with no Tier-up).
+    const resent = notTaken();
+    if (resent) {
+      draggedAt = await send();
     }
-    read = await reader.read({
-      until: {
-        previous: before.read,
-        watch: watchOf(step),
-        timeoutMs: verifyTimeoutOf(step),
-      },
-    });
     let diff = boardDiff(read.board, step.prediction);
     let reads = 1;
     const chainWait = chainWaitOf(step);
@@ -490,11 +512,18 @@ export const carryOut = async (
       diff = boardDiff(read.board, step.prediction);
     }
     endWait();
-    if (step.kind === "merge") {
+    const dropped = boardDiff(read.board, before.board).length === 0;
+    if (step.kind === "merge" && !dropped) {
+      merges++;
+      // Only a Merge the game took refills the Combo window: a dropped
+      // drag's time counted as one let the Burst plan on a window already out.
+      onMerge(draggedAt);
       const landed = readChain(before.board, read.board, step.to).length;
       if (landed > 1) {
         onMerge(draggedAt + comboRefillMs(DEFAULT_TIMING, landed));
       }
+    } else if (!dropped) {
+      moves++;
     }
     if (step.kind === "merge" && options.onChain !== undefined) {
       const predicted = (step.lifts ?? []).map((l) => ({
@@ -520,6 +549,7 @@ export const carryOut = async (
           read: shown,
           firstDiff,
           sinceLastDragMs,
+          ...(resent ? { resent } : {}),
           readMs: now() - draggedAt,
           reads,
           wait,
@@ -535,17 +565,9 @@ export const carryOut = async (
       }
     }
     if (diff.length > 0) {
-      const dropped = boardDiff(read.board, before.board).length === 0;
+      // A dropped drag did nothing: not a Merge, nothing to count.
       if (!dropped) {
         done.push(step);
-      }
-      if (dropped) {
-        // The drag did nothing: not a Merge, nothing to count.
-        if (step.kind === "merge") {
-          merges--;
-        } else {
-          moves--;
-        }
       }
       const what = `step ${i + 1} of ${steps.length} (${step.kind} ${slotName(step.from)} onto ${slotName(step.to)})`;
       return {
@@ -555,8 +577,9 @@ export const carryOut = async (
         moves,
         done,
         dropped,
+        ...(dropped ? { droppedDrags: resent ? 2 : 1 } : {}),
         line: dropped
-          ? `re-plan — ${what}: nothing on the Board changed, the drag was not taken`
+          ? `re-plan — ${what}: nothing on the Board changed, the drag was not taken${resent ? ", sent twice" : ""}`
           : `re-plan — ${what}: the read differs from the Prediction at ${describeDiff(diff)}`,
       };
     }
@@ -632,7 +655,7 @@ export const carrySwaps = async (
       until: {
         previous: base.read,
         watch: touched,
-        timeoutMs: verifyTimeoutOf(step),
+        timeoutMs: VERIFY_TIMEOUT_MS,
       },
     });
     let diff = boardDiff(read.board, prediction);
@@ -1088,10 +1111,7 @@ export const runSushiMode = async (run: ModeRun): Promise<void> => {
       replans++;
       log("info", outcome.line);
       if (dropped >= DROPPED_DRAGS_LIMIT) {
-        log(
-          "error",
-          `stop — the game took none of the last ${DROPPED_DRAGS_LIMIT} drags`
-        );
+        log("error", `stop — the game took none of the last ${dropped} drags`);
         break;
       }
     }

@@ -28,6 +28,7 @@ import {
   runAutoCycle,
 } from "./auto";
 import { createFrozenState, type FrozenState } from "./frozen";
+import { VERIFY_TIMEOUT_MS } from "./sushi-modes";
 import {
   SUSHI_CLICK_OPTIONS,
   SUSHI_DRAG_OPTIONS,
@@ -119,7 +120,7 @@ const cookLook = (
 ) => verifyLook(previous, [at], COOK_WAIT_MS, rows, rows === previous);
 
 /** A merge's first verify read waits 1 250 + 1 500 ms with no lifts. */
-const VERIFY = 2750;
+const VERIFY = VERIFY_TIMEOUT_MS;
 
 const cook = click(COOK_BUTTON);
 
@@ -348,7 +349,7 @@ describe("a Board wait that times out", () => {
     ]);
   });
 
-  test("a drag on a byte-identical Frame and no newer Save: the drag was dropped and Auto replans", async () => {
+  test("a drag on a byte-identical Frame and no newer Save: the drag was dropped and Auto sends it again", async () => {
     const pair = ["4 4 4 4"];
     const merged = ["5 . 4 4"];
     const refilled = ["5 4 4 4"];
@@ -381,8 +382,9 @@ describe("a Board wait that times out", () => {
 
     expect(replay.input).toEqual([drag(1, 0), drag(1, 0), cook]);
     expect(cycle.summary).toMatchObject({ result: "done", merges: 1 });
-    expect(lines.map((l) => l.msg)).toContain(
-      "sushi-auto: re-plan — step 1 of 1 (merge r0c1 onto r0c0): nothing on the Board changed, the drag was not taken"
-    );
+    // Sent again at once (#244 soak 5): no re-plan, and no Frozen Frames.
+    expect(
+      lines.map((l) => l.msg).filter((m) => /re-plan|Frozen/.test(m))
+    ).toEqual([]);
   });
 });

@@ -701,6 +701,15 @@ export type ObjectiveInputs = {
   readonly model: Pick<StationModel, "fuelGenBase" | "fireEffectBase">;
   readonly cookTier: number;
   readonly fuel: number;
+  /**
+   * The Burst is held: played under the Fill hold, or forecast for it (the
+   * Arrangement's forecasts, the Advisor's held Burst). No Merge is charged
+   * for the Charcoal it frees (ADR 0035): the fuel cap holds about 5 Cooks
+   * and the next Cycle Cooks the freed Slots full. Wins over
+   * `fuelLossHorizonHours`.
+   */
+  readonly held?: boolean;
+  /** The charge's hours when not held; `FUEL_LOSS_HORIZON_HOURS` by default. */
   readonly fuelLossHorizonHours?: number;
 };
 
@@ -750,16 +759,20 @@ const charcoalTierDelta = (
  * Progress of a plan under Priority Auto (ADR 0010): the Wind lifts, each
  * freed Slot the fuel can fill with a Cook (`2^c`), and the fuel generation
  * the plan's Charcoal loses, valued at `2^c / cost(c)` over
- * `FUEL_LOSS_HORIZON_HOURS`. A gain in Charcoal counts nothing: the park puts
- * the leftover sushi in the orange columns anyway, and counting it would buy
- * Moves into them. Extra terms are added as they are.
+ * `FUEL_LOSS_HORIZON_HOURS`, but not in a held Burst (ADR 0035). A gain in
+ * Charcoal counts nothing: the park puts the leftover sushi in the orange
+ * columns anyway, and counting it would buy Moves into them. Extra terms are
+ * added as they are.
  */
 export const autoProgress = (
   inputs: ObjectiveInputs,
   extra: readonly ObjectiveTerm[] = []
 ): ObjectiveTerm => {
   const { board, model, cookTier, fuel } = inputs;
-  const horizon = inputs.fuelLossHorizonHours ?? FUEL_LOSS_HORIZON_HOURS;
+  const horizon =
+    inputs.held === true
+      ? 0
+      : (inputs.fuelLossHorizonHours ?? FUEL_LOSS_HORIZON_HOURS);
   const cooks = Math.floor(fuel / fuelCost(cookTier));
   const slotsWanted = Math.max(0, cooks - emptySlots(board));
   const cookProgress = sushiProgress(cookTier);

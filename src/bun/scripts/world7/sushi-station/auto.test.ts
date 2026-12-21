@@ -17,7 +17,6 @@ import {
   CLOUD_WRITE_INTERVAL_MS,
   createUpgradeOverlay,
 } from "@/shared/sushi/overlay";
-import { CHAIN_BASE_MS, LIFT_MS } from "@/shared/sushi/planner";
 import { comboMulti } from "@/shared/sushi/rules";
 import { idAt, shopMetrics } from "@/shared/sushi/upgrades";
 import type { SushiSettings } from "@/types/scripts";
@@ -55,7 +54,7 @@ import {
   STEP_OFF_MS,
   SUSHI_TAB_LOOKS,
 } from "./station";
-import { settleTimeoutOf } from "./sushi-modes";
+import { settleTimeoutOf, VERIFY_TIMEOUT_MS } from "./sushi-modes";
 import {
   SUSHI_CLICK_OPTIONS,
   SUSHI_DRAG_OPTIONS,
@@ -739,7 +738,7 @@ const cookLook = (
 ) => verifyLook(previous, [at], COOK_WAIT_MS, rows, rows === previous);
 
 /** A merge's first verify read waits 1 250 + 1 500 ms with no lifts. */
-const VERIFY = 2750;
+const VERIFY = VERIFY_TIMEOUT_MS;
 
 /** Tier Vision owned, max Cook tier 4 (Superior Sushi Skillz 3): Tier 4 costs 52.3 fuel, cap 200. */
 const playing = (spec: Partial<SaveSpec> & { rows: string[] }): SaveSpec => ({
@@ -874,6 +873,7 @@ describe("a full Cycle", () => {
       "sushi-auto: Burst of 1 Merge — Priority Auto: the Merges worth the most Progress, Knowledge counted: 1 Slot freed for Cooks; Heat of the East Wind is not owned, so no Wind chains",
       "sushi-auto: cook — 2 Cooks of Tier 4, read: r0c2 T4, r0c3 T4",
       "sushi-auto: plan — 1 Merge: 1 Slot freed for Cooks; steps 1. merge r0c1 onto r0c0, 0 lifts",
+      "sushi-auto: Burst — 1 Merge",
       "sushi-auto: cook — 1 Cook of Tier 4, read: r0c1 T4",
       "sushi-auto: sleep 60 min — the next useful action: 60 min at most",
       expect.stringMatching(
@@ -1698,6 +1698,8 @@ describe("the Combo window", () => {
     expect(lines).toContain(
       "sushi-auto: Burst ended — the Combo window ran out before the re-plan"
     );
+    // Each Burst's line (map #323): the first Burst's Merge and its Combo.
+    expect(lines).toContain("sushi-auto: Burst — 1 Merge, Combo 6");
     expect(cycle.summary).toMatchObject({
       bestComboBefore: 7,
       bestComboAfter: 7,
@@ -2139,14 +2141,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
           },
           // The park: the 7 and the 6 move left.
           {
-            looks: [
-              verifyLook(
-                b2,
-                [1, 2, 3, 4],
-                VERIFY + CHAIN_BASE_MS + LIFT_MS,
-                b3
-              ),
-            ],
+            looks: [verifyLook(b2, [1, 2, 3, 4], VERIFY, b3)],
             input: drag(3, 2),
           },
           { looks: [verifyLook(b3, [3, 2], VERIFY, b4)], input: drag(3, 1) },
@@ -2222,14 +2217,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
             input: drag(1, 2),
           },
           {
-            looks: [
-              verifyLook(
-                b2,
-                [1, 2, 3, 4],
-                VERIFY + CHAIN_BASE_MS + LIFT_MS,
-                b3
-              ),
-            ],
+            looks: [verifyLook(b2, [1, 2, 3, 4], VERIFY, b3)],
             input: drag(3, 2),
           },
           { looks: [verifyLook(b3, [3, 2], VERIFY, b4)], input: drag(3, 1) },
@@ -2298,14 +2286,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
             input: drag(1, 2),
           },
           {
-            looks: [
-              verifyLook(
-                b2,
-                [1, 2, 3, 4],
-                VERIFY + CHAIN_BASE_MS + LIFT_MS,
-                b3
-              ),
-            ],
+            looks: [verifyLook(b2, [1, 2, 3, 4], VERIFY, b3)],
             input: drag(6, 5),
           },
           // The park after it: the 11 goes first, the 8 next to it.
@@ -2344,8 +2325,13 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     const consolidated = msgs.findIndex((m) =>
       m.startsWith("sushi-auto: Consolidation")
     );
-    // Right after the held Burst; no fuel for a Cook, so the hold, then the park.
-    expect(msgs[consolidated - 1]).toStartWith("sushi-auto: Wind chain —");
+    // Right after the held Burst and its line, which counts the sushi it left
+    // unlifted at or under the Cook band (map #323); no fuel for a Cook, so
+    // the hold, then the park.
+    expect(msgs[consolidated - 1]).toBe(
+      "sushi-auto: Burst — 2 Merges, 1 Wind lift; 0 sushi left unlifted at or under the Cook band (Tier 5)"
+    );
+    expect(msgs[consolidated - 2]).toStartWith("sushi-auto: Wind chain —");
     expect(msgs[consolidated + 1]).toBe(
       "sushi-auto: Fill hold — 3 Slots still empty: no Burst until the Board is full, so the Wind chains run on a Board with no gaps"
     );
@@ -2388,14 +2374,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
             input: drag(1, 2),
           },
           {
-            looks: [
-              verifyLook(
-                b2,
-                [1, 2, 3, 4],
-                VERIFY + CHAIN_BASE_MS + LIFT_MS,
-                b3
-              ),
-            ],
+            looks: [verifyLook(b2, [1, 2, 3, 4], VERIFY, b3)],
             input: drag(6, 5),
           },
           {
@@ -2475,14 +2454,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
             input: drag(1, 2),
           },
           {
-            looks: [
-              verifyLook(
-                b2,
-                [1, 2, 3, 4],
-                VERIFY + CHAIN_BASE_MS + LIFT_MS,
-                b3
-              ),
-            ],
+            looks: [verifyLook(b2, [1, 2, 3, 4], VERIFY, b3)],
             input: drag(6, 5),
           },
           {
@@ -2567,14 +2539,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
             input: drag(1, 2),
           },
           {
-            looks: [
-              verifyLook(
-                b2,
-                [1, 2, 3, 4],
-                VERIFY + CHAIN_BASE_MS + LIFT_MS,
-                b3
-              ),
-            ],
+            looks: [verifyLook(b2, [1, 2, 3, 4], VERIFY, b3)],
             input: drag(3, 2),
           },
           { looks: [verifyLook(b3, [3, 2], VERIFY, b4)], input: drag(3, 1) },
@@ -2733,9 +2698,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
           input: drag(1, 2),
         },
         {
-          looks: [
-            verifyLook(b2, [1, 2, 3, 4], VERIFY + CHAIN_BASE_MS + LIFT_MS, b3),
-          ],
+          looks: [verifyLook(b2, [1, 2, 3, 4], VERIFY, b3)],
           input: drag(3, 2),
         },
         { looks: [verifyLook(b3, [3, 2], VERIFY, b4)], input: drag(3, 1) },
@@ -3307,14 +3270,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
             input: drag(0, 1),
           },
           {
-            looks: [
-              verifyLook(
-                arranged,
-                [0, 1, 2, 3, 4, 5],
-                VERIFY + CHAIN_BASE_MS + 3 * LIFT_MS,
-                burst
-              ),
-            ],
+            looks: [verifyLook(arranged, [0, 1, 2, 3, 4, 5], VERIFY, burst)],
             input: drag(4, 3),
           },
           // The park after it: the Parked layout is back.
@@ -3409,14 +3365,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
             input: drag(0, 1),
           },
           {
-            looks: [
-              verifyLook(
-                arranged,
-                [0, 1, 2, 3, 4, 5],
-                VERIFY + CHAIN_BASE_MS + 3 * LIFT_MS,
-                burst
-              ),
-            ],
+            looks: [verifyLook(arranged, [0, 1, 2, 3, 4, 5], VERIFY, burst)],
             input: drag(4, 3),
           },
           { looks: [verifyLook(burst, [4, 3], VERIFY, p1)], input: drag(4, 2) },

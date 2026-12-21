@@ -157,6 +157,14 @@ export type Hold = {
   readonly forecast: BurstForecast | null;
 };
 
+/**
+ * Whether a Cycle's Bursts are held (ADR 0035): every Burst played or
+ * forecast under the Fill hold, the Arrangement's included. A Record hold's
+ * Burst is not: without the Wind, fuel can still be the Bottleneck.
+ */
+export const isHeld = (hold: Pick<Hold, "kind"> | null): boolean =>
+  hold?.kind === "fill";
+
 /** The Board with every empty Slot holding a Cook of `tier`. */
 export const cookedFull = (board: Board, tier: number): Board => ({
   ...board,
@@ -164,6 +172,19 @@ export const cookedFull = (board: Board, tier: number): Board => ({
     p.kind === "slot" && p.sushi === null ? { ...p, sushi: tier } : p
   ),
 });
+
+/**
+ * Sushi at or under the Cook band (the Cook tier and the Tier its Cook bonus
+ * makes): on the Board a Burst leaves, the Cook-band sushi it left unlifted
+ * (map #323).
+ */
+export const cookBandLeft = (board: Board, cookTier: number): number =>
+  board.positions.filter(
+    (p) =>
+      p.kind === "slot" &&
+      typeof p.sushi === "number" &&
+      p.sushi <= cookTier + 1
+  ).length;
 
 /** Why the Fill hold holds, in a player's words. */
 export const FILL_HOLD_REASON =
