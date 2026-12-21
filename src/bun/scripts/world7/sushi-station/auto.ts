@@ -1301,10 +1301,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       }
       log("info", outcome.line);
       if (dropped >= DROPPED_DRAGS_LIMIT) {
-        log(
-          "error",
-          `stop — the game took none of the last ${DROPPED_DRAGS_LIMIT} drags`
-        );
+        log("error", `stop — the game took none of the last ${dropped} drags`);
         throw new CycleStop("dropped");
       }
     };

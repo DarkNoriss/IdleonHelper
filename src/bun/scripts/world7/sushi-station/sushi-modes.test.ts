@@ -1481,6 +1481,8 @@ describe("stops", () => {
   });
 
   test("the game takes no drag three times in a row: the Run stops", async () => {
+    // Each dropped step is sent once more at once (#244 soak 5): two plans,
+    // four drags the game took no notice of.
     const b0 = ["5 5 3 3 ."];
     const untaken = verifyLook(b0, [1, 0], VERIFY, b0, true);
     const { replay, lines, result } = await run(
@@ -1488,6 +1490,7 @@ describe("stops", () => {
       withSave(
         [
           { looks: [...readyLooks(), boardLook(b0)], input: drag(1, 0) },
+          { looks: [untaken], input: drag(1, 0) },
           { looks: [untaken], input: drag(1, 0) },
           { looks: [untaken], input: drag(1, 0) },
           { looks: [untaken] },
@@ -1497,19 +1500,20 @@ describe("stops", () => {
     );
     await result;
 
-    expect(drags(replay.input)).toHaveLength(3);
+    expect(drags(replay.input)).toHaveLength(4);
     expect(lines.map((l) => l.msg).slice(-3)).toEqual([
-      "sushi-merge: re-plan — step 1 of 2 (merge r0c1 onto r0c0): nothing on the Board changed, the drag was not taken",
-      "sushi-merge: stop — the game took none of the last 3 drags",
-      "sushi-merge: ended — 0 Merges and 0 Move/Swaps in 3 plans, 3 re-plans",
+      "sushi-merge: re-plan — step 1 of 2 (merge r0c1 onto r0c0): nothing on the Board changed, the drag was not taken, sent twice",
+      "sushi-merge: stop — the game took none of the last 4 drags",
+      "sushi-merge: ended — 0 Merges and 0 Move/Swaps in 2 plans, 2 re-plans",
     ]);
   });
 
-  test("a plan whose first drag the game took starts the count of drops again: two drops, a taken drag, a drop, and the Run goes on (#244 live)", async () => {
+  test("a plan whose first drag the game took starts the count of drops again: two drops, a taken drag, two drops, and the Run goes on (#244 live)", async () => {
     const b0 = ["5 5 3 3 ."];
     const b1 = ["6 . 3 3 ."];
     const b2 = ["6 . 4 . ."];
     const untaken = verifyLook(b0, [1, 0], VERIFY, b0, true);
+    const untakenB1 = verifyLook(b1, [3, 2], VERIFY, b1, true);
     const { replay, lines, result } = await run(
       "merge",
       withSave(
@@ -1518,10 +1522,8 @@ describe("stops", () => {
           { looks: [untaken], input: drag(1, 0) },
           { looks: [untaken], input: drag(1, 0) },
           { looks: [verifyLook(b0, [1, 0], VERIFY, b1)], input: drag(3, 2) },
-          {
-            looks: [verifyLook(b1, [3, 2], VERIFY, b1, true)],
-            input: drag(3, 2),
-          },
+          { looks: [untakenB1], input: drag(3, 2) },
+          { looks: [untakenB1], input: drag(3, 2) },
           { looks: [verifyLook(b1, [3, 2], VERIFY, b2)] },
         ],
         { rows: b0, highestTierEver: 5 }
@@ -1529,7 +1531,7 @@ describe("stops", () => {
     );
     await result;
 
-    expect(drags(replay.input)).toHaveLength(5);
+    expect(drags(replay.input)).toHaveLength(6);
     const msgs = lines.map((l) => l.msg);
     expect(msgs).not.toContain(
       "sushi-merge: stop — the game took none of the last 3 drags"
