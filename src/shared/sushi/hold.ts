@@ -48,6 +48,23 @@ export const comboRecordTerm = (
   return (node) => comboGain(base, comboSoFar + node.comboScore) * scale;
 };
 
+/**
+ * How a Burst is played: `free` when nothing holds it, `held` under the Fill
+ * hold, `record` as the Record hold's one Burst for the Combo record.
+ */
+export type BurstMode = "free" | "held" | "record";
+
+/**
+ * The Priority whose objective plans a Burst (ADR 0039): a held Burst and
+ * the record Burst are played Combo first, with the Combo record Priority's
+ * objective (the Combo score, then Priority Auto's objective as the
+ * tie-break); a free Burst with the player's Priority.
+ */
+export const burstPriority = (
+  priority: SushiPriority,
+  mode: BurstMode
+): SushiPriority => (mode === "free" ? priority : "combo-record");
+
 /** Plans in one Burst at most; a guard (a full Board holds 120 sushi). */
 export const MAX_BURST_PLANS = 30;
 
