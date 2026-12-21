@@ -21,6 +21,7 @@ import type {
 import { boardRequest, slotPositions } from "../board-reader";
 import { firePoint, fireRequest, firesReadRequest } from "../fires";
 import { FUEL_BAR_REQUEST, FUEL_BAR_SETTLE_MS } from "../fuel-bar";
+import { FUEL_TEXT_REQUEST } from "../fuel-text";
 import { LEVEL_UP_BADGE } from "../knowledge-tab";
 import { BUCKS_TILES, SHAKER_CONFIRM_MS, shakerPanelRequest } from "../shakers";
 import {
@@ -255,6 +256,39 @@ export const fuelBarLook = (tier: number | null): RecordedLook => ({
     slots: [slotRead(tier === null ? "unreadable" : tier)],
     timedOut: false,
   },
+});
+
+/**
+ * The fuel line read (ADR 0041): "Fuel:", `shown` ("20", "28.4B") and the
+ * flame, each glyph its own place; null, a line that does not read.
+ */
+export const fuelTextLook = (shown: string | null): RecordedLook => ({
+  op: "readText",
+  request: FUEL_TEXT_REQUEST,
+  result:
+    shown === null
+      ? { text: "?", places: [] }
+      : {
+          text: `Fuel:${shown}?`,
+          places: [
+            ...[..."Fuel:", ...shown].map((text, i) => ({
+              x: 812 + 7 * i,
+              width: 6,
+              text,
+              nearest: text,
+              best: 0,
+              nextBest: 9,
+            })),
+            {
+              x: 812 + 7 * (5 + shown.length) + 3,
+              width: 11,
+              text: null,
+              nearest: "l",
+              best: 15,
+              nextBest: 17,
+            },
+          ],
+        },
 });
 
 /** The wait for the fuel bar's label after clicks the first read did not show yet. */
