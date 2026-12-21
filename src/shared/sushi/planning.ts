@@ -48,6 +48,11 @@ export type ObjectiveSpec =
       readonly model: StationModel;
       readonly cookTier: number;
       readonly fuel: number;
+      /**
+       * Played or forecast under the Fill hold: no Merge is charged for the
+       * Charcoal it frees (ADR 0035).
+       */
+      readonly held: boolean;
       /** The station at Auto's levels and its Cycle history: the Knowledge model. */
       readonly knowledge: {
         readonly station: SushiStationData;
@@ -76,25 +81,29 @@ export const objectiveOnBoard = (
       return () => objective;
     }
     case "priority": {
-      const { model, cookTier, fuel } = spec;
+      const { model, cookTier, fuel, held } = spec;
       const { knowledge } = knowledgeRateFromSave(
         spec.knowledge.station,
         spec.knowledge.cycles
       );
       return (board = spec.board) => {
         const pph = progressPerHour(model, board, cookTier);
-        return objectiveFor(spec.priority, { board, model, cookTier, fuel }, [
-          knowledgeTerm(knowledge, pph),
-          ...(spec.comboRecord === null
-            ? []
-            : [
-                comboRecordTerm(
-                  spec.comboRecord.best,
-                  pph,
-                  spec.comboRecord.comboSoFar
-                ),
-              ]),
-        ]);
+        return objectiveFor(
+          spec.priority,
+          { board, model, cookTier, fuel, held },
+          [
+            knowledgeTerm(knowledge, pph),
+            ...(spec.comboRecord === null
+              ? []
+              : [
+                  comboRecordTerm(
+                    spec.comboRecord.best,
+                    pph,
+                    spec.comboRecord.comboSoFar
+                  ),
+                ]),
+          ]
+        );
       };
     }
   }

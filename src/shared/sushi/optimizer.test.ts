@@ -644,6 +644,40 @@ describe("objectiveFor", () => {
     expect(combo.kind === "plan" && combo.comboScore).toBe(21);
   });
 
+  describe("under the Fill hold no Merge is charged for the Charcoal it frees (ADR 0035)", () => {
+    const windy = defaultContext(40, { wind: true, comboMeter: false });
+    // Column 0 orange: either 20 Merges onto the other out of the Charcoal,
+    // and onto the top one the Wind lifts the 19 beside it, a lift worth far
+    // less than an hour of the Charcoal the source's Tier 20 gave.
+    const board = parseBoard(["20 19 .", "20 . ."], fires("o--------------"));
+    // Fuel generation of 1e8/h: a Tier of Charcoal is worth 2.4e5 Progress an
+    // hour at Cook Tier 10, so the source's 19 Tiers outweigh the 2.6e5 lift.
+    const model = { ...base, fuelGenBase: 1e8 };
+    const merged = (held: boolean) => {
+      const result = plan(
+        board,
+        windy,
+        objectiveFor("auto", {
+          board,
+          model,
+          cookTier: 10,
+          fuel: 0,
+          held,
+        }),
+        { depth: 2, width: 8 }
+      );
+      return result.kind === "plan" ? result.steps.length : 0;
+    };
+
+    it("a held Burst Merges for the lift", () => {
+      expect(merged(true)).toBe(1);
+    });
+
+    it("a Burst that is not held keeps ADR 0010's charge and leaves the pair", () => {
+      expect(merged(false)).toBe(0);
+    });
+  });
+
   it("extra terms join the Auto objective in Progress units", () => {
     const board = parseBoard(["20 .", "20 ."], fires("og-------------"));
     const result = plan(
