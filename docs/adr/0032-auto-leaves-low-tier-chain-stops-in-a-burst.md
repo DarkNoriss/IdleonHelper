@@ -44,7 +44,7 @@ Variants against main. Geometric mean of the ratio of each **Burst**'s Progress,
 | up to 3 **Path holes** tried per plan, best kept                | 160, unarranged | 1.057x ± 0.028 | 8 / 1 / 151                      |
 | up to 3 **Path holes** tried, the first fill that beats is kept | 160, arranged   | 1.003x ± 0.004 | 2 / 1 / 157                      |
 
-Ties are common: 594 of the 1,121 fills found in these runs (the Arrangement forecasts included) were dropped on a tie, because the plan's later chains never pass the hole again. Taking them changes nothing measurable. Trying more holes gains on unarranged **Boards**. On an arranged **Board**, which is what a held **Burst** plays on, the gain is within noise. Each extra try is a beam search of up to about 1 s on a full **Board**, inside the **Combo** window. The bench does not count plan time, so it cannot see that cost.
+Ties are common: 594 of the 1,121 fills found in these runs (the Arrangement forecasts included) were dropped on a tie, because the fill adds no lift within the plan. Taking them changes nothing measurable. Trying more holes gains on unarranged **Boards**. On an arranged **Board**, which is what a held **Burst** plays on, the gain is within noise. Each extra try is a beam search of up to about 1 s on a full **Board**, inside the **Combo** window. The bench does not count plan time, so it cannot see that cost.
 
 ## Considered Options
 
