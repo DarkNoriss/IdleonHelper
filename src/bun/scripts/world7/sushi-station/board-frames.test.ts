@@ -164,6 +164,9 @@ describe.skipIf(!hasBackend())("readSlots on research Frames", () => {
     const p = (position: number) => reading.board.positions[position];
     expect(p(at(3, 11))).toMatchObject({ sushi: 50 });
     expect(p(at(3, 12))).toMatchObject({ sushi: 49 });
+    // The same bounce on a T52 at r2c14 (`board-drop-bounce-52.png`).
+    const t52 = await boardOf("board-drop-bounce-52.png");
+    expect(t52.unreadable.map((u) => u.position)).toEqual([at(2, 14)]);
   });
 
   // #319: trimming the masks to the ring next to the fill must not bring two
@@ -174,6 +177,10 @@ describe.skipIf(!hasBackend())("readSlots on research Frames", () => {
       "board-tiers-35-60.png",
       "board-tiers-9-61.png",
       "board-drop-swap-settled.png",
+      "board-t38-sprite-on-label.png",
+      "board-t41-sprite-on-label.png",
+      "board-t32-sprite-on-label.png",
+      "board-drop-bounce-green-50.png",
     ]) {
       const { slots } = await read(
         frame,
@@ -287,6 +294,10 @@ describe.skipIf(!hasBackend())("readSlots on research Frames", () => {
       ...boardRequest(positions),
     });
     expect(slots.map((s) => s.value)).toEqual(tiers);
+    // Each Tier's glyphs stay at least 5 apart (#319: the trimmed masks).
+    for (const slot of slots) {
+      expect(slot.nextBest - slot.best).toBeGreaterThanOrEqual(5);
+    }
   });
 
   test("until on a Frame file answers at once: changed when a watched position differs", async () => {

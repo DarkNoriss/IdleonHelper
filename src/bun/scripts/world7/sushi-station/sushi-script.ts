@@ -26,7 +26,11 @@ const doublerTarget = () =>
     ? DOUBLER_MODE_ON
     : null;
 
-/** Frames with Unreadable Slots go beside the Run's transcript. */
+/**
+ * Kept Frames go beside the Run's transcript, in a folder named by the
+ * Queue item: the engine's `runId` is the item's id, so every Cycle of an
+ * Auto session shares it.
+ */
 const frameDirOfRun = (): string | undefined => {
   const runId = runContext.getStore()?.runId;
   if (runId === undefined) {

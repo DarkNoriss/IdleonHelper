@@ -418,8 +418,8 @@ export type UnreadableEntry = UnreadableSlot & { frame?: string };
 export const SLOT_OVERLAY_MS = CLOUD_WRITE_INTERVAL_MS;
 
 /**
- * At most this many Kept Frames of one kind (`unreadable`, `wind-chain`, ...)
- * in one folder. The folder is the Queue item's, so the cap holds across its
+ * At most this many Kept Frames of one kind (`unreadable`, `owned-slots`,
+ * `wind-chain`) in one folder. The folder is the Queue item's, so the cap holds across its
  * Cycles (#319).
  */
 export const KEPT_FRAMES_MAX = 50;
@@ -430,7 +430,7 @@ export const KEPT_FRAMES_MAX = 50;
  * over an earlier Cycle's Frame (#319). Null once the folder holds the cap.
  */
 export const nextKeptFrame = (dir: string, kind: string): string | null => {
-  const name = new RegExp(`^${kind}-(\\d+)\\.png$`);
+  const prefix = `${kind}-`;
   let next = 0;
   let names: string[] = [];
   try {
@@ -439,9 +439,11 @@ export const nextKeptFrame = (dir: string, kind: string): string | null => {
     // No folder yet: the first Frame is 000.
   }
   for (const file of names) {
-    const n = name.exec(file);
-    if (n !== null) {
-      next = Math.max(next, Number(n[1]) + 1);
+    const digits = file.startsWith(prefix)
+      ? file.slice(prefix.length, -".png".length)
+      : "";
+    if (file.endsWith(".png") && /^\d+$/.test(digits)) {
+      next = Math.max(next, Number(digits) + 1);
     }
   }
   return next >= KEPT_FRAMES_MAX
@@ -453,7 +455,7 @@ export type BoardReaderOptions = {
   game: Game;
   save: RunSave;
   log: (level: "info" | "warn", message: string) => void;
-  /** Where Frames with Unreadable Slots are kept (the Run's folder); none kept without it. */
+  /** Where Frames with Unreadable Slots are kept (the Queue item's folder, shared by its Cycles); none kept without it. */
   frameDir?: string;
   now?: () => number;
   /**
@@ -724,7 +726,7 @@ export const createBoardReader = (options: BoardReaderOptions) => {
     unreadableSlots: (): UnreadableEntry[] => [...summary.values()],
     /**
      * Reads the Board once more and keeps that Frame as `<name>-NNN.png` in
-     * the Run's folder (#265: a Wind chain that differs from its
+     * the Queue item's folder (#265: a Wind chain that differs from its
      * Prediction). Null without a folder, or once the folder holds
      * `KEPT_FRAMES_MAX` of that name.
      */
