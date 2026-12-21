@@ -4,7 +4,7 @@
 // input; the Save gives Plates and Fires, labels an Unreadable Slot only when
 // it is newer than the Script's last action there, and is cross-checked.
 
-import { rmSync } from "node:fs";
+import { readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import {
   type Board,
@@ -415,8 +415,37 @@ export type UnreadableEntry = UnreadableSlot & { frame?: string };
  */
 export const SLOT_OVERLAY_MS = CLOUD_WRITE_INTERVAL_MS;
 
-/** At most this many Frames a Run keeps with `keepFrame` (#265). */
-export const KEPT_FRAMES_MAX = 20;
+/**
+ * At most this many Kept Frames of one kind (`unreadable`, `wind-chain`, ...)
+ * in one folder. The folder is the Queue item's, so the cap holds across its
+ * Cycles (#319).
+ */
+export const KEPT_FRAMES_MAX = 50;
+
+/**
+ * The path for the next Kept Frame of `kind` in `dir`: numbered after the
+ * highest one already there, so a later Cycle (a new reader) never writes
+ * over an earlier Cycle's Frame (#319). Null once the folder holds the cap.
+ */
+export const nextKeptFrame = (dir: string, kind: string): string | null => {
+  const name = new RegExp(`^${kind}-(\\d+)\\.png$`);
+  let next = 0;
+  let names: string[] = [];
+  try {
+    names = readdirSync(dir);
+  } catch {
+    // No folder yet: the first Frame is 000.
+  }
+  for (const file of names) {
+    const n = name.exec(file);
+    if (n !== null) {
+      next = Math.max(next, Number(n[1]) + 1);
+    }
+  }
+  return next >= KEPT_FRAMES_MAX
+    ? null
+    : join(dir, `${kind}-${String(next).padStart(3, "0")}.png`);
+};
 
 export type BoardReaderOptions = {
   game: Game;
@@ -479,9 +508,23 @@ export const createBoardReader = (options: BoardReaderOptions) => {
   /** Each disagreement logged this Run (`disagreementKeys`). */
   const disagreementsLogged = new Set<string>();
   let lastUnreadable = "";
-  let frames = 0;
-  /** Frames kept by `keepFrame` this Run. */
-  let kept = 0;
+  /** Kinds whose cap this reader has logged. */
+  const capped = new Set<string>();
+  /** The next Kept Frame of `kind`, or null (no folder, or the cap, logged once). */
+  const keptFrame = (kind: string): string | null => {
+    if (options.frameDir === undefined) {
+      return null;
+    }
+    const frame = nextKeptFrame(options.frameDir, kind);
+    if (frame === null && !capped.has(kind)) {
+      capped.add(kind);
+      options.log(
+        "info",
+        `sushi board: ${KEPT_FRAMES_MAX} Kept Frames of ${kind} in this folder already; no more are kept`
+      );
+    }
+    return frame;
+  };
   /** The Board of the latest read this Run (#277). */
   let latest: Board | null = null;
   /** Plates of Slot moves the screen confirmed (-1 locked), until a Save shows them. */
@@ -590,16 +633,11 @@ export const createBoardReader = (options: BoardReaderOptions) => {
         }
         // A disagreement on the owned count keeps its Frame (#314): the
         // screen may not be the Board at all.
-        let ownedFrame: string | undefined;
-        if (
-          reading.disagreements.ownedCount !== null &&
-          options.frameDir !== undefined &&
-          kept < KEPT_FRAMES_MAX
-        ) {
-          ownedFrame = join(
-            options.frameDir,
-            `owned-slots-${String(kept++).padStart(3, "0")}.png`
-          );
+        const ownedFrame =
+          reading.disagreements.ownedCount !== null
+            ? keptFrame("owned-slots")
+            : null;
+        if (ownedFrame !== null) {
           await options.game.readSlots(request, { saveFrameTo: ownedFrame });
         }
         options.log(
@@ -621,16 +659,13 @@ export const createBoardReader = (options: BoardReaderOptions) => {
             .join(" ");
     let unreadableKey = keyOf(reading);
     // Logged, and its Frame kept, once per change of the Unreadable Slots.
-    if (
-      unreadableKey !== "" &&
-      unreadableKey !== lastUnreadable &&
-      options.frameDir !== undefined
-    ) {
+    const unreadableFrame =
+      unreadableKey !== "" && unreadableKey !== lastUnreadable
+        ? keptFrame("unreadable")
+        : null;
+    if (unreadableFrame !== null) {
       // Read again keeping the Frame, so the fixture holds what was read.
-      frame = join(
-        options.frameDir,
-        `unreadable-${String(frames++).padStart(3, "0")}.png`
-      );
+      frame = unreadableFrame;
       result = await options.game.readSlots(request, { saveFrameTo: frame });
       reading = boardFromRead(result, save, (at) => lastAction.get(at));
       unreadableKey = keyOf(reading);
@@ -688,18 +723,16 @@ export const createBoardReader = (options: BoardReaderOptions) => {
     /**
      * Reads the Board once more and keeps that Frame as `<name>-NNN.png` in
      * the Run's folder (#265: a Wind chain that differs from its
-     * Prediction). Null without a folder, or once `KEPT_FRAMES_MAX` are kept.
+     * Prediction). Null without a folder, or once the folder holds
+     * `KEPT_FRAMES_MAX` of that name.
      */
     keepFrame: async (
       name: string
     ): Promise<{ frame: string; board: Board } | null> => {
-      if (options.frameDir === undefined || kept >= KEPT_FRAMES_MAX) {
+      const frame = keptFrame(name);
+      if (frame === null) {
         return null;
       }
-      const frame = join(
-        options.frameDir,
-        `${name}-${String(kept++).padStart(3, "0")}.png`
-      );
       const result = await options.game.readSlots(boardRequest(), {
         saveFrameTo: frame,
       });

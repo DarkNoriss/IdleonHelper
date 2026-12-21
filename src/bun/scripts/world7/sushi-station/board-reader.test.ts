@@ -1,4 +1,12 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { POSITIONS } from "@/shared/sushi/board";
 import { CLOUD_WRITE_INTERVAL_MS } from "@/shared/sushi/overlay";
@@ -11,6 +19,7 @@ import {
   boardFromRead,
   createBoardReader,
   DROP_ANIMATION_MS,
+  KEPT_FRAMES_MAX,
   type SushiSave,
   slotState,
 } from "./board-reader";
@@ -544,5 +553,101 @@ describe("a read that may not be of the Board (#314)", () => {
     ).toEqual([undefined, { saveFrameTo: frame }, undefined]);
     expect(logs).toHaveLength(1);
     expect(logs[0]).toEndWith(`- frame ${frame}`);
+  });
+});
+
+// #319: each Cycle is its own Run with its own reader, but every Cycle of a
+// Queue item keeps its Frames in the one folder.
+describe("Kept Frames across the Cycles of one Queue item (#319)", () => {
+  const folders: string[] = [];
+  afterAll(() => {
+    for (const f of folders) {
+      rmSync(f, { recursive: true, force: true });
+    }
+  });
+  const folder = (): string => {
+    const dir = mkdtempSync(join(tmpdir(), "kept-frames-"));
+    folders.push(dir);
+    return dir;
+  };
+
+  /** A reader on a Game that writes each Frame it is asked to keep. */
+  const cycleReader = (frameDir: string, screen: () => SlotsRead) => {
+    const fake = createFakeGame(undefined, screen);
+    const readSlots = fake.game.readSlots;
+    fake.game.readSlots = async (request, options) => {
+      if (options?.saveFrameTo !== undefined) {
+        writeFileSync(options.saveFrameTo, "frame");
+      }
+      return readSlots(request, options);
+    };
+    const logs: string[] = [];
+    const reader = createBoardReader({
+      game: fake.game,
+      save: runSave(snapshot(save([12, 3]))),
+      log: (level, message) => logs.push(`${level}: ${message}`),
+      frameDir,
+    });
+    return { reader, logs };
+  };
+
+  test("a later Cycle numbers its Frames after the earlier Cycle's, so none is written over or deleted", async () => {
+    const dir = folder();
+    const first = cycleReader(dir, () => board([unreadable(7), tier(3)]));
+    const kept1 = await first.reader.read();
+    const wind1 = await first.reader.keepFrame("wind-chain");
+
+    let reads = 0;
+    // The second Cycle's Unreadable Slot is gone on the read that keeps the
+    // Frame: only its own file is deleted.
+    const second = cycleReader(dir, () =>
+      reads++ % 2 === 0
+        ? board([unreadable(7), tier(3)])
+        : board([tier(12), tier(3)])
+    );
+    await second.reader.read();
+    const third = cycleReader(dir, () => board([unreadable(7), tier(3)]));
+    const kept3 = await third.reader.read();
+    const wind3 = await third.reader.keepFrame("wind-chain");
+
+    expect(kept1.frame).toBe(join(dir, "unreadable-000.png"));
+    expect(kept3.frame).toBe(join(dir, "unreadable-001.png"));
+    expect(wind1?.frame).toBe(join(dir, "wind-chain-000.png"));
+    expect(wind3?.frame).toBe(join(dir, "wind-chain-001.png"));
+    expect(readdirSync(dir).sort()).toEqual([
+      "unreadable-000.png",
+      "unreadable-001.png",
+      "wind-chain-000.png",
+      "wind-chain-001.png",
+    ]);
+    expect(third.logs[0]).toContain("unreadable-001.png");
+  });
+
+  test("once the folder holds the cap of one kind, no more of it is kept: the warn still goes out, and the cap is logged once", async () => {
+    const dir = folder();
+    const last = String(KEPT_FRAMES_MAX - 1).padStart(3, "0");
+    writeFileSync(join(dir, `unreadable-${last}.png`), "frame");
+    let reads = 0;
+    const cycle = cycleReader(dir, () =>
+      reads++ < 1
+        ? board([unreadable(7), tier(3)])
+        : board([tier(12), unreadable(4)])
+    );
+
+    const result = await cycle.reader.read();
+    await cycle.reader.read();
+
+    expect(result.frame).toBeUndefined();
+    expect(
+      existsSync(
+        join(dir, `unreadable-${String(KEPT_FRAMES_MAX).padStart(3, "0")}.png`)
+      )
+    ).toBe(false);
+    expect(
+      cycle.logs.filter((l) => l.includes("Unreadable Slots"))
+    ).toHaveLength(2);
+    expect(cycle.logs.filter((l) => l.includes("Kept Frames"))).toEqual([
+      `info: sushi board: ${KEPT_FRAMES_MAX} Kept Frames of unreadable in this folder already; no more are kept`,
+    ]);
   });
 });
