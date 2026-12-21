@@ -2,6 +2,8 @@
 
 _Amended by ADR 0013: under the Auto Priority the objective also counts Knowledge and the Combo record at a Bonus horizon, off-Bottleneck columns get Lithium (pink) instead of green, and Auto holds its Burst for a reachable Combo record. "How, still open on the map" for Combo record is settled there._
 
+_Amended by ADR 0035: under the Fill hold, a Merge's Charcoal loss counts nothing (the fuel cap holds a few Cooks and the next Cycle Cooks the freed Slots full), so the last bullet below holds only for Bursts that are not held._
+
 _Amended by ADR 0015: with Heat of the East Wind owned, the Cook tier is the Tier below chosen here by as many Tiers as the Cook rate budget allows, and Auto fills the Board before every Burst. The rule below stays for an account without the Wind._
 
 The planner (ADR 0009) takes its objective as a parameter. Under the **Auto** Priority that objective is **Progress**: how many Tier-1 sushi the **Board** is worth (the sum of `2^t` over every sushi of 0-based Tier `t`) gained per hour. Fuel counts at what the **Cook tier** turns it into, `2^c / cost(c)` per unit of fuel, so fuel generation from Charcoal (orange) **Fires** is worth something, and every Wind lift adds `2^t`. Bucks do not enter the objective: between **Bursts** the sushi sit in the **Parked layout**, which is chosen for bucks on its own. **Push tier** ranks the highest Tier first and Progress second; **Combo record** ranks beating the best **Combo** first (how, still open on the map).
