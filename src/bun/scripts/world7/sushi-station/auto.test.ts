@@ -696,6 +696,31 @@ const noShop: SushiSettings = {
 };
 
 describe("a full Cycle", () => {
+  test("a Board read with most sushi unlabelled while the UPGRADE tab shows ends the Cycle before any input (#314 live: 13 Fires, 2 Cooks and a Saffron went to the UPGRADE tab)", async () => {
+    const { replay, lines, cycle } = await run(
+      recording(
+        [
+          {
+            looks: [
+              ...readyLooks(),
+              boardLook(["? ? . ."]),
+              tabLook("upgrade"),
+            ],
+          },
+        ],
+        [saveRead(dir, playing({ rows: ["5 4 . ."] }))]
+      ),
+      noShop
+    );
+
+    expect(replay.input).toEqual([]);
+    expect(cycle.summary.result).toBe("failed");
+    expect(cycle.nextRunAt).toBe(NOW + 5 * MIN);
+    expect(lines.map((l) => l.msg)).toContain(
+      "sushi-auto: stop — the Board read came from the UPGRADE tab, not the SUSHI tab"
+    );
+  });
+
   test("Cook tier set, Cooks read, a Burst that frees a Slot for the last Cook, park, MOVE off; the next Cycle at the ceiling with the Board full", async () => {
     const b0 = ["4 4 . ."];
     const b1 = ["4 4 4 ."];

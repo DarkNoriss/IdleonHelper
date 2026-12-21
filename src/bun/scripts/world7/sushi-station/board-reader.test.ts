@@ -477,3 +477,72 @@ describe("the Run's Board reader", () => {
     });
   });
 });
+
+// #314 live: the UPGRADE tab opened late and was read as the Board: 120
+// owned Slots against 100 by the upgrades, every one `?`.
+describe("a read that may not be of the Board (#314)", () => {
+  const readerOn = (screen: SlotsRead, frameDir?: string) => {
+    const fake = createFakeGame(undefined, () => screen);
+    const checked: string[] = [];
+    const boards: unknown[] = [];
+    const logs: string[] = [];
+    const reader = createBoardReader({
+      game: fake.game,
+      save: runSave(snapshot(save([12, 3]))),
+      log: (_level, message) => logs.push(message),
+      ...(frameDir === undefined ? {} : { frameDir }),
+      onBoard: (b) => boards.push(b),
+      checkScreen: async (reading) => {
+        checked.push(reading.tierVisionOff ? "labels" : "owned");
+        throw new Error("not the Board");
+      },
+    });
+    return { fake, reader, checked, boards, logs };
+  };
+
+  test("more owned Slots on screen than the Save gives: the screen check is asked, and its error ends the read before the Board is heard", async () => {
+    const { reader, checked, boards } = readerOn(
+      board([tier(12), tier(3), empty])
+    );
+    await expect(reader.read()).rejects.toThrow("not the Board");
+    expect(checked).toEqual(["owned"]);
+    expect(boards).toEqual([]);
+  });
+
+  test("most sushi unlabelled: the screen check is asked", async () => {
+    const { reader, checked } = readerOn(board([unreadable(7), unreadable(3)]));
+    await expect(reader.read()).rejects.toThrow("not the Board");
+    expect(checked).toEqual(["labels"]);
+  });
+
+  test("a read that agrees with the Save, or owns fewer Slots than it, never asks", async () => {
+    for (const screen of [board([tier(12), tier(3)]), board([tier(12)])]) {
+      const { reader, checked } = readerOn(screen);
+      await reader.read();
+      expect(checked).toEqual([]);
+    }
+  });
+
+  test("an owned-count disagreement keeps its Frame once, named in the line", async () => {
+    const fake = createFakeGame(undefined, () =>
+      board([tier(12), tier(3), empty])
+    );
+    const logs: string[] = [];
+    const reader = createBoardReader({
+      game: fake.game,
+      save: runSave(snapshot(save([12, 3]))),
+      log: (_level, message) => logs.push(message),
+      frameDir: "C:/runs/run-1",
+    });
+
+    await reader.read();
+    await reader.read();
+
+    const frame = join("C:/runs/run-1", "owned-slots-000.png");
+    expect(
+      fake.calls.flatMap((c) => (c.op === "readSlots" ? [c.options] : []))
+    ).toEqual([undefined, { saveFrameTo: frame }, undefined]);
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toEndWith(`- frame ${frame}`);
+  });
+});

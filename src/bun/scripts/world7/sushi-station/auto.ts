@@ -138,7 +138,12 @@ import {
   shopSkip,
   shopVisit,
 } from "./shop";
-import { openStation, turnMoveOff, turnTierVisionOn } from "./station";
+import {
+  activeTab,
+  openStation,
+  turnMoveOff,
+  turnTierVisionOn,
+} from "./station";
 import {
   type CarriedStep,
   type ChainCheck,
@@ -790,6 +795,18 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       ...(run.frameDir === undefined ? {} : { frameDir: run.frameDir }),
       onTimedOut: (wait) => judgeTimedOutWait(run.save, wait),
       onBoard: (board) => boardRead?.(board),
+      // A read that may be of another tab ends the Cycle before any input
+      // on it (#314); on the SUSHI tab the read goes on as before.
+      checkScreen: async () => {
+        const tab = await activeTab(run.game);
+        if (tab !== "sushi") {
+          log(
+            "error",
+            `stop — the Board read came from ${tab === null ? "no station tab" : `the ${tab.toUpperCase()} tab`}, not the SUSHI tab`
+          );
+          throw new CycleStop("SUSHI tab");
+        }
+      },
     });
     const theReader = reader;
     const read0 = await firstRead(run.game, theReader, log);
