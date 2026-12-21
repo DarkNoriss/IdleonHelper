@@ -121,6 +121,24 @@ export const chainWaitOf = (step: Pick<CarriedStep, "lifts">): number =>
   chainWaitMs(DEFAULT_TIMING, step.lifts?.length ?? 0);
 /** Drags in a row the game takes no notice of before the Run stops. */
 export const DROPPED_DRAGS_LIMIT = 3;
+
+/**
+ * The drags in a row the game dropped, after a carried plan that started on
+ * `start`: 0 when its last drag was taken; one more on a drop, unless a drag
+ * of the same plan was taken before it, which makes this drop the first in a
+ * row (#244 live: a plan that took a drag and dropped the next counted as a
+ * third drop, and a Cycle the game was taking drags in stopped).
+ */
+export const droppedInARow = (
+  count: number,
+  start: Board,
+  outcome: CarryOutcome
+): number => {
+  if (outcome.kind !== "mismatch" || !outcome.dropped) {
+    return 0;
+  }
+  return boardDiff(outcome.read.board, start).length > 0 ? 1 : count + 1;
+};
 /** Plans in one Run at most; a guard against a Board that never settles. */
 export const MAX_PLANS = 200;
 
@@ -1058,16 +1076,17 @@ export const runSushiMode = async (run: ModeRun): Promise<void> => {
     }
     plans++;
 
+    const start = read.board;
     const outcome = await carryOut(steps, read, game, reader, (at) => {
       lastMergeAt = at;
     });
     read = outcome.read;
     merges += outcome.merges;
     moves += outcome.moves;
+    dropped = droppedInARow(dropped, start, outcome);
     if (outcome.kind === "mismatch") {
       replans++;
       log("info", outcome.line);
-      dropped = outcome.dropped ? dropped + 1 : 0;
       if (dropped >= DROPPED_DRAGS_LIMIT) {
         log(
           "error",
@@ -1075,8 +1094,6 @@ export const runSushiMode = async (run: ModeRun): Promise<void> => {
         );
         break;
       }
-    } else {
-      dropped = 0;
     }
   }
 
