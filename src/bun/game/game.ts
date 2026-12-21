@@ -179,6 +179,43 @@ export type SlotsRead = {
   frame?: string;
 };
 
+/** A glyph of a text read: the text it stands for and its mask image (an asset path, as a Target image). */
+export type TextGlyph = { text: string; image: string };
+
+/**
+ * One line of text read off one Frame (ADR 0041): a pixel is fill when its V
+ * is at least `fillV`; every run of columns with a fill pixel in `region`'s
+ * rows is one glyph place, matched with its first fill column on the run's
+ * first and its top row on `region`'s top. A glyph image is gray like a
+ * label glyph's, with a one-pixel margin left and right of its fill.
+ */
+export type ReadTextRequest = {
+  region: Rect;
+  glyphs: TextGlyph[];
+  fillV: number;
+  accept: GlyphAccept;
+};
+
+/**
+ * One glyph place: its first column and width, the glyph accepted there
+ * (`text`, null when none was), the best glyph even when rejected
+ * (`nearest`), and the best and next-best distances.
+ */
+export type TextPlace = {
+  x: number;
+  width: number;
+  text: string | null;
+  nearest: string;
+  best: number;
+  nextBest: number;
+};
+
+/**
+ * A text read: `text` joins every place's glyph, "?" where none was
+ * accepted; `places` lists them left to right. `frame` as in `SlotsRead`.
+ */
+export type TextRead = { text: string; places: TextPlace[]; frame?: string };
+
 export type SnapshotOptions = { matcher?: Matcher };
 
 export type Snapshot = { path: string };
@@ -205,6 +242,8 @@ export type Game = {
     request: ReadSlotsRequest,
     options?: LookOptions
   ): Promise<SlotsRead>;
+  /** Read one line of text in a region of one Frame (ADR 0041). */
+  readText(request: ReadTextRequest, options?: LookOptions): Promise<TextRead>;
   click(point: Point, options?: ClickOptions): Promise<void>;
   clickAll(
     points: Point[],

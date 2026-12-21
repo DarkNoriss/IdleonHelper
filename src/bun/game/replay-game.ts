@@ -9,12 +9,14 @@ import type { CancellationToken } from "../utils/cancellation-token";
 import {
   type Classification,
   type Game,
+  type ReadTextRequest,
   isTarget,
   type Sighting,
   type SlotsRead,
   type Snapshot,
   type Target,
   type Targets,
+  type TextRead,
 } from "./game";
 import type { CleanupGame, GameAdapter } from "./game-run";
 import {
@@ -70,6 +72,7 @@ const keyOf = (look: RecordedLook): LookKey => {
   switch (look.op) {
     case "classify":
     case "readSlots":
+    case "readText":
       return { op: look.op, request: look.request };
     case "snapshot":
       return { op: look.op, matcher: look.matcher };
@@ -154,6 +157,24 @@ export const createReplayGame = (
       : false;
   };
 
+  /**
+   * A text read: the recorded answer, or, when the step recorded none (older
+   * Recordings), no text at all, so the Script falls back as on a read that
+   * does not read.
+   */
+  const readText = async (request: ReadTextRequest): Promise<TextRead> => {
+    checkCancelled();
+    const recorded = (recording.steps[step]?.looks ?? []).some(
+      (look) => look.op === "readText"
+    );
+    return recorded
+      ? answer<Extract<RecordedLook, { op: "readText" }>>(
+          { op: "readText", request },
+          false
+        ).result
+      : { text: "", places: [] };
+  };
+
   const game: Game = {
     look: lookAs("look"),
     waitFor,
@@ -167,6 +188,7 @@ export const createReplayGame = (
         op: "readSlots",
         request,
       }).result,
+    readText: (request) => readText(request),
     click: (point, clickOptions) =>
       send(withOptions({ op: "click", point }, clickOptions)),
     clickAll: (points, clickOptions) =>

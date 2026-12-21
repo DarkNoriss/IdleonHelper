@@ -1,0 +1,34 @@
+{
+  "id": "req-1",
+  "ok": true,
+  "result": {
+    "text": "4.?",
+    "places": [
+      {
+        "x": 850,
+        "width": 7,
+        "text": "4",
+        "nearest": "4",
+        "best": 0,
+        "nextBest": 30
+      },
+      {
+        "x": 859,
+        "width": 2,
+        "text": ".",
+        "nearest": ".",
+        "best": 0,
+        "nextBest": 30
+      },
+      {
+        "x": 885,
+        "width": 12,
+        "text": null,
+        "nearest": "4",
+        "best": 61,
+        "nextBest": 70
+      }
+    ],
+    "frame": "9f2c4e0a1b3d5f67"
+  }
+}
