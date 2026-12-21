@@ -29,7 +29,7 @@ import {
   SETTLE_READS,
   settleReadsOf,
   settleTimeoutOf,
-  verifyTimeoutOf,
+  VERIFY_TIMEOUT_MS,
   watchOf,
 } from "./sushi-modes";
 import { SUSHI_DRAG_OPTIONS } from "./sushi-station-constants";
@@ -107,13 +107,13 @@ const differing = (
 
 /** The verify read after the Merge's drag. */
 const verify = (rows: readonly string[]): RecordedLook =>
-  verifyLook(b0, watchOf(step), verifyTimeoutOf(step), rows);
+  verifyLook(b0, watchOf(step), VERIFY_TIMEOUT_MS, rows);
 
 /** The verify read after a drag the game took no notice of: it times out on the Board as it was. */
 const notTaken: RecordedLook = verifyLook(
   b0,
   watchOf(step),
-  verifyTimeoutOf(step),
+  VERIFY_TIMEOUT_MS,
   b0,
   true
 );
@@ -148,12 +148,7 @@ const settleRead = (
   );
 
 /** The Move's verify read, from the finished chain. */
-const moveVerify = verifyLook(
-  done,
-  watchOf(move),
-  verifyTimeoutOf(move),
-  moved
-);
+const moveVerify = verifyLook(done, watchOf(move), VERIFY_TIMEOUT_MS, moved);
 
 /** A Game whose reads and drags move the test clock; it notes when each drag is sent. */
 const clocked = (game: Game, clock: { t: number }, sent: number[]): Game => ({
@@ -330,12 +325,7 @@ describe("the chain wait (#205)", () => {
           { looks: [boardLook(flat)], input: dragOf(0, 1) },
           {
             looks: [
-              verifyLook(
-                flat,
-                watchOf(noLift),
-                verifyTimeoutOf(noLift),
-                halfway
-              ),
+              verifyLook(flat, watchOf(noLift), VERIFY_TIMEOUT_MS, halfway),
               verifyLook(
                 halfway,
                 differing(halfway, noLift),
@@ -347,9 +337,7 @@ describe("the chain wait (#205)", () => {
           },
           {
             looks: [
-              verifyLook(merged, watchOf(next), verifyTimeoutOf(next), [
-                ". 9 . 9",
-              ]),
+              verifyLook(merged, watchOf(next), VERIFY_TIMEOUT_MS, [". 9 . 9"]),
             ],
           },
         ],
@@ -412,7 +400,8 @@ describe("the chain wait (#205)", () => {
     expect(replay.input).toEqual([dragOf(0, 1), dragOf(0, 1)]);
     expect(result.kind).toBe("done");
     expect(result.merges).toBe(1);
-    const resentAt = T0 + verifyTimeoutOf(step);
+    // Noticed in a fixed time, not one that grows with the 6 lifts (ADR 0037).
+    const resentAt = T0 + 1500;
     expect(sent).toEqual([T0, resentAt]);
     expect(refills).toEqual([resentAt, resentAt + 5 * LIFT_MS]);
     const c = checks[0]!;

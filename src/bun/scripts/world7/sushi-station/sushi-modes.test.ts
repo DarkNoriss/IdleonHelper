@@ -30,6 +30,7 @@ import {
   runSushiMode,
   type SushiMode,
   type SushiSettings,
+  VERIFY_TIMEOUT_MS,
 } from "./sushi-modes";
 import {
   boardLook,
@@ -89,7 +90,7 @@ const drag = (from: number, to: number): RecordedInput => ({
 });
 
 /** Merge timing: a step without lifts waits 1 250 + 1 500 ms on its first verify read. */
-const VERIFY = 2750;
+const VERIFY = VERIFY_TIMEOUT_MS;
 const SETTLE = 1250;
 
 describe("merge", () => {
@@ -332,8 +333,8 @@ describe("wind", () => {
       withSave(
         [
           { looks: [...readyLooks(), boardLook(b0)], input: drag(0, 1) },
-          // 1 250 ms + the chain wait (150 + 80 per lift), + 1 500 margin
-          { looks: [verifyLook(b0, [0, 1, 2, 3], 2980, b1)] },
+          // The first-change read waits a fixed time, whatever the chain (ADR 0037).
+          { looks: [verifyLook(b0, [0, 1, 2, 3], VERIFY, b1)] },
         ],
         { rows: b0, highestTierEver: 20, upgrades: { 29: 1 } }
       )
