@@ -37,6 +37,7 @@ import type {
 } from "@/shared/sushi/cycle-summary";
 import {
   COMBO_RECORD_STAT,
+  cookBandLeft,
   type Hold,
   HOLD_BUDGET,
   holdName,
@@ -1038,7 +1039,11 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       }
       bestCombo = Math.max(bestCombo, combo);
     };
-    /** The Priority's objective; `comboSoFar` is what the running Burst made. */
+    /**
+     * The Priority's objective; `comboSoFar` is what the running Burst made.
+     * Under the Fill hold every Burst is held, and no Merge is charged for
+     * the Charcoal it frees (ADR 0035).
+     */
     const objectiveOf = (
       board: Board,
       comboSoFar: number,
@@ -1050,6 +1055,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       model,
       cookTier,
       fuel: fuelAt(),
+      held: hold?.kind === "fill",
       knowledge: knowledgeInputs,
       comboRecord: comboMeter ? { best: recordNow(), comboSoFar } : null,
     });
@@ -1310,7 +1316,29 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       live.enter("burst");
       let lastMergeAt: number | null = null;
       let combo = 0;
-      const endCombo = () => {
+      /** `made` and `windLifts` when the running Burst began. */
+      let burstFrom = { made: 0, lifts: windLifts };
+      /**
+       * The Burst ends: its Combo is noted, and a line says what it made;
+       * with the Wind, also how many sushi it left unlifted at or under the
+       * Cook band (map #323).
+       */
+      const endBurst = () => {
+        const burst = made - burstFrom.made;
+        if (burst > 0) {
+          const board = onScreen(read.board);
+          const wind = contextOf(board).windOwned
+            ? `, ${plural(windLifts - burstFrom.lifts, "Wind lift")}`
+            : "";
+          const left = contextOf(board).windOwned
+            ? `; ${cookBandLeft(board, cookTier)} sushi left unlifted at or under the Cook band (Tier ${cookTier + 1})`
+            : "";
+          log(
+            "info",
+            `Burst — ${plural(burst, "Merge")}${wind}${comboMeter ? `, Combo ${combo}` : ""}${left}`
+          );
+        }
+        burstFrom = { made, lifts: windLifts };
         noteCombo(combo);
         combo = 0;
       };
@@ -1332,7 +1360,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           if (forRecord) {
             break;
           }
-          endCombo();
+          endBurst();
           lastMergeAt = null;
         }
         const objective = objectiveOf(board, combo, forRecord);
@@ -1355,7 +1383,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           if (forRecord) {
             break;
           }
-          endCombo();
+          endBurst();
           lastMergeAt = null;
           result = await planning.answer(
             {
@@ -1414,7 +1442,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         }
         carried(outcome);
       }
-      endCombo();
+      endBurst();
       merges += made;
       burstMerges = 0;
       return made;

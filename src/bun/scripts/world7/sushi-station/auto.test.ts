@@ -874,6 +874,7 @@ describe("a full Cycle", () => {
       "sushi-auto: Burst of 1 Merge — Priority Auto: the Merges worth the most Progress, Knowledge counted: 1 Slot freed for Cooks; Heat of the East Wind is not owned, so no Wind chains",
       "sushi-auto: cook — 2 Cooks of Tier 4, read: r0c2 T4, r0c3 T4",
       "sushi-auto: plan — 1 Merge: 1 Slot freed for Cooks; steps 1. merge r0c1 onto r0c0, 0 lifts",
+      "sushi-auto: Burst — 1 Merge",
       "sushi-auto: cook — 1 Cook of Tier 4, read: r0c1 T4",
       "sushi-auto: sleep 60 min — the next useful action: 60 min at most",
       expect.stringMatching(
@@ -1698,6 +1699,8 @@ describe("the Combo window", () => {
     expect(lines).toContain(
       "sushi-auto: Burst ended — the Combo window ran out before the re-plan"
     );
+    // Each Burst's line (map #323): the first Burst's Merge and its Combo.
+    expect(lines).toContain("sushi-auto: Burst — 1 Merge, Combo 6");
     expect(cycle.summary).toMatchObject({
       bestComboBefore: 7,
       bestComboAfter: 7,
@@ -2344,8 +2347,13 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     const consolidated = msgs.findIndex((m) =>
       m.startsWith("sushi-auto: Consolidation")
     );
-    // Right after the held Burst; no fuel for a Cook, so the hold, then the park.
-    expect(msgs[consolidated - 1]).toStartWith("sushi-auto: Wind chain —");
+    // Right after the held Burst and its line, which counts the sushi it left
+    // unlifted at or under the Cook band (map #323); no fuel for a Cook, so
+    // the hold, then the park.
+    expect(msgs[consolidated - 1]).toBe(
+      "sushi-auto: Burst — 2 Merges, 1 Wind lift; 0 sushi left unlifted at or under the Cook band (Tier 5)"
+    );
+    expect(msgs[consolidated - 2]).toStartWith("sushi-auto: Wind chain —");
     expect(msgs[consolidated + 1]).toBe(
       "sushi-auto: Fill hold — 3 Slots still empty: no Burst until the Board is full, so the Wind chains run on a Board with no gaps"
     );

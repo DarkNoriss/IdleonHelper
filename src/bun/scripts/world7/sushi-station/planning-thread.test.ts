@@ -53,6 +53,7 @@ const planRequest: PlanRequest = {
     model,
     cookTier,
     fuel: 1e12,
+    held: true,
     knowledge: { station, cycles: { now: 0, summaries: [] } },
     comboRecord: { best: 100, comboSoFar: 3 },
   },

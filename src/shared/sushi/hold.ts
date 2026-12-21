@@ -165,6 +165,19 @@ export const cookedFull = (board: Board, tier: number): Board => ({
   ),
 });
 
+/**
+ * Sushi at or under the Cook band (the Cook tier and the Tier its Cook bonus
+ * makes): on the Board a Burst leaves, the Cook-band sushi it left unlifted
+ * (map #323).
+ */
+export const cookBandLeft = (board: Board, cookTier: number): number =>
+  board.positions.filter(
+    (p) =>
+      p.kind === "slot" &&
+      typeof p.sushi === "number" &&
+      p.sushi <= cookTier + 1
+  ).length;
+
 /** Why the Fill hold holds, in a player's words. */
 export const FILL_HOLD_REASON =
   "with Heat of the East Wind owned, a Burst on a full Board has no empty Slot to cut a Wind chain, so the chains reach the high Tiers: Auto Cooks the Board full before every Burst";

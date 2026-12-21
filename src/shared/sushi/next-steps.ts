@@ -789,10 +789,14 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   /** The Board fills this Cycle, so the held Burst plays on it. */
   const heldBurst = holding && holdCooks === empty;
   const burstSteps: NextStep[] = [];
-  /** The Priority's objective on a Board. */
+  /**
+   * The Priority's objective on a Board. The Fill hold's Burst is held: no
+   * Merge is charged for the Charcoal it frees (ADR 0035).
+   */
+  const held = hold?.kind === "fill";
   const priorityObjective = (board: Board) => {
     const pph = progressPerHour(model, board, cookTier);
-    return objectiveFor(priority, { board, model, cookTier, fuel }, [
+    return objectiveFor(priority, { board, model, cookTier, fuel, held }, [
       knowledgeTerm(knowledgeRate.knowledge, pph),
       ...(context.comboMeterOwned ? [comboRecordTerm(record, pph)] : []),
     ]);

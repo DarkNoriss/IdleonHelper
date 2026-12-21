@@ -8,7 +8,13 @@ import {
   formatBoard,
   parseBoard,
 } from "./board";
-import { burstHold, comboRecordTerm, cookedFull, planBurst } from "./hold";
+import {
+  burstHold,
+  comboRecordTerm,
+  cookBandLeft,
+  cookedFull,
+  planBurst,
+} from "./hold";
 import { saveBoard } from "./next-steps";
 import {
   COMBO_WINDOW_MS,
@@ -238,5 +244,13 @@ describe("burstHold with the Wind: the Fill hold (ADR 0015, Sample Save, Cook ti
         priority: "push-tier",
       })
     ).toBeNull();
+  });
+});
+
+describe("cookBandLeft (map #323)", () => {
+  it("counts the sushi at or under the Cook band (the Cook tier and its Cook bonus) a Burst left", () => {
+    const board = parseBoard(["35 36 37 .", "34 60 2 ."]);
+    expect(cookBandLeft(board, 35)).toBe(4);
+    expect(cookBandLeft(board, 1)).toBe(1);
   });
 });
