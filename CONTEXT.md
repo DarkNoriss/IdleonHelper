@@ -158,7 +158,7 @@ The **Tiers** a **Cook** comes out at: the **Cook tier**, and one **Tier** highe
 _Avoid_: Cook range, filler tier
 
 **Unreached sushi**:
-A sushi a held **Burst** left unlifted though the Wind could have lifted it: at or below the **Tier limit**, it was never the next sushi of a **Wind chain** that could take it. What exactly counts, and the reasons **Auto** names for each, are being decided on #323.
+A sushi a held **Burst** left unlifted though the Wind could have lifted it: at or below the **Tier limit**, it was never the next sushi of a **Wind chain** that could take it. Its worth is one lift under the **Priority**'s objective at the station's realized Progress per hour; a **Burst**'s **Unreached sushi** are not waste while they add under 1 % of what the **Burst** gained (ADR 0038). What exactly counts, and the reasons **Auto** names for each, are being decided on #323.
 _Avoid_: Outside HOTEW range, missed lift, wasted sushi
 
 **Chain wait**:
@@ -240,7 +240,7 @@ What one **Knowledge** EXP on a **Tier** adds now: the gain of that **Tier**'s n
 _Avoid_: Knowledge value, XP value
 
 **Bonus horizon**:
-How many hours of **Progress** a permanent bonus (**Knowledge**, the best **Combo**) is counted for when **Auto** weighs it against **Progress**. Default 24 hours.
+How many hours of **Progress** a permanent bonus (**Knowledge**, the best **Combo**) is counted for when **Auto** weighs it against **Progress**. Default 24 hours. The planner counts those hours at the fuel's Progress per hour; a measurement counts them at the station's realized Progress per hour (ADR 0038).
 _Avoid_: Payback time
 
 **Progress**:
