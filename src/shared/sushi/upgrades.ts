@@ -460,10 +460,20 @@ const best = (list: readonly UpgradePick[]): UpgradePick | null =>
 export const decideUpgrade = (
   shop: Shop,
   options: ShopOptions = {}
+): ShopDecision => decideAmong(shop, upgradeCandidates(shop, options), options);
+
+/**
+ * `decideUpgrade` on candidates scored beforehand: `shop`'s open rows, or a
+ * subset of a wider gate's rows that `shop.gate` opens (#318: one scoring
+ * serves every gate a refresh could show).
+ */
+export const decideAmong = (
+  shop: Shop,
+  candidates: readonly UpgradePick[],
+  options: Pick<ShopOptions, "reserveHours" | "extraTerms"> = {}
 ): ShopDecision => {
   const reserve = reserveOf(shop, options.reserveHours);
   const spendable = shop.bucks - reserve;
-  const candidates = upgradeCandidates(shop, options);
   const reserveText =
     reserve > 0 ? ` above the ${amount(reserve)} reserve` : "";
 

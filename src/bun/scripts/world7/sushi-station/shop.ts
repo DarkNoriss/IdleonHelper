@@ -14,6 +14,7 @@ import type { UpgradeOverlay } from "@/shared/sushi/overlay";
 import {
   applyPick,
   candidateFor,
+  decideAmong,
   decideUpgrade,
   idAt,
   type ResearchGate,
@@ -27,6 +28,7 @@ import {
   shopFromSave,
   type UpgradePick,
   type UpgradeTerm,
+  upgradeCandidates,
   upgradeName,
 } from "@/shared/sushi/upgrades";
 import type { SushiUpgradeBuy } from "@/types/scripts";
@@ -216,7 +218,8 @@ export type GateRead = { readonly firstLocked: number };
 /**
  * How long a remembered Research gate is trusted (#305): the gate is the
  * active character's Research, which the Save cannot name (#239), so a
- * character switch is only seen on screen. A visit costs seconds.
+ * character switch is only seen on screen. A visit costs seconds. An older
+ * gate is read again only when a row it locks would be bought (#318).
  */
 export const SHOP_GATE_REFRESH_MS = 60 * 60_000;
 
@@ -279,34 +282,95 @@ const autoDecision = (
     ...(run.extraTerms === undefined ? {} : { extraTerms: run.extraTerms }),
   });
 
+/** Whether a visit opens the UPGRADE tab, and why: one log line before it (#318). */
+export type ShopPreCheck = {
+  readonly visit: boolean;
+  readonly why: string;
+};
+
+/**
+ * The first gate wider than the remembered one on which Auto's pick is a buy
+ * (#318), or null. Each wider gate opens rows `firstLocked..k-1`; the rows
+ * are scored once on the fully open shop, and a gate's candidates are the
+ * ones above its first locked row (a candidate's score does not depend on
+ * the gate).
+ */
+const widerGateBuy = (
+  run: ShopRun,
+  firstLocked: number
+): { firstLocked: number; decision: ShopDecision } | null => {
+  const open = shopAt(run, researchGateFromBanner(SHOP_ROWS));
+  const options = {
+    reserveHours: run.reserveHours,
+    ...(run.extraTerms === undefined ? {} : { extraTerms: run.extraTerms }),
+  };
+  const all = upgradeCandidates(open, options);
+  for (let k = firstLocked + 1; k <= SHOP_ROWS; k++) {
+    const decision = decideAmong(
+      { ...open, gate: researchGateFromBanner(k) },
+      all.filter((c) => c.position < k),
+      options
+    );
+    if (decision.kind === "buy") {
+      return { firstLocked: k, decision };
+    }
+  }
+  return null;
+};
+
 /**
  * Before a visit (#305): the visit's own first decision, made on the gate the
- * last visit read, without opening the tab. The reason to skip the visit, or
- * null when it must happen: a buy-list, no gate remembered, a Save whose
- * Research rose since, a gate older than `SHOP_GATE_REFRESH_MS`, or a pick
- * the bucks can buy.
+ * last visit read, without opening the tab. A visit happens for a buy-list,
+ * no gate remembered, a Save whose Research rose since, or a pick the bucks
+ * can buy. A gate older than `SHOP_GATE_REFRESH_MS` is read again only when
+ * a wider gate would make a buy (#318): a character switch can lock rows or
+ * open them, and only opened rows can add a buy.
  */
-export const shopSkip = (
+export const shopPreCheck = (
   run: ShopRun,
   gate: RememberedGate | null
-): string | null => {
-  if (run.list !== undefined || gate === null) {
-    return null;
+): ShopPreCheck => {
+  if (run.list !== undefined) {
+    return { visit: true, why: "a buy-list" };
   }
-  const age = run.now() - gate.at;
-  if (
-    researchGateFromSave(run.station).level > gate.saveResearch ||
-    age >= SHOP_GATE_REFRESH_MS
-  ) {
-    return null;
+  if (gate === null) {
+    return { visit: true, why: "no Research gate remembered" };
+  }
+  const minutes = Math.round((run.now() - gate.at) / 60_000);
+  const saveResearch = researchGateFromSave(run.station).level;
+  if (saveResearch > gate.saveResearch) {
+    return {
+      visit: true,
+      why: `the Save's Research rose from ${gate.saveResearch} to ${saveResearch} since the gate was read ${minutes} min ago`,
+    };
   }
   const d = autoDecision(
     run,
     shopAt(run, researchGateFromBanner(gate.firstLocked))
   );
-  return d.kind === "buy"
-    ? null
-    : `${d.reason}; Research gate read ${Math.round(age / 60_000)} min ago, the UPGRADE tab stays shut`;
+  if (d.kind === "buy") {
+    return {
+      visit: true,
+      why: `${d.reason}, on the Research gate read ${minutes} min ago (${amount(run.station.bucks)} bucks counted)`,
+    };
+  }
+  if (run.now() - gate.at < SHOP_GATE_REFRESH_MS) {
+    return {
+      visit: false,
+      why: `${d.reason}; Research gate read ${minutes} min ago, the UPGRADE tab stays shut`,
+    };
+  }
+  const wider = widerGateBuy(run, gate.firstLocked);
+  if (wider === null) {
+    return {
+      visit: false,
+      why: `${d.reason}; Research gate read ${minutes} min ago, and no row it locks would be bought either: the UPGRADE tab stays shut`,
+    };
+  }
+  return {
+    visit: true,
+    why: `Research gate read ${minutes} min ago, and Research ${upgLvReq(wider.firstLocked - 1)} would open a buy: ${wider.decision.reason}; the gate is read again`,
+  };
 };
 
 /**

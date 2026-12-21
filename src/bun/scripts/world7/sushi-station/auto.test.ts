@@ -13,7 +13,10 @@ import {
   fuelGen,
   stationModelFromSave,
 } from "@/shared/sushi/optimizer";
-import { createUpgradeOverlay } from "@/shared/sushi/overlay";
+import {
+  CLOUD_WRITE_INTERVAL_MS,
+  createUpgradeOverlay,
+} from "@/shared/sushi/overlay";
 import { CHAIN_BASE_MS, LIFT_MS } from "@/shared/sushi/planner";
 import { comboMulti } from "@/shared/sushi/rules";
 import { idAt, shopMetrics } from "@/shared/sushi/upgrades";
@@ -399,6 +402,7 @@ describe("a Cycle without Tier Vision", () => {
     expect(cycle.nextRunAt).toBe(NOW + 60 * MIN);
     expect(cycle.summary.result).toBe("done");
     expect(lines.map((l) => l.msg)).toEqual([
+      "sushi-auto: shop — no Research gate remembered: the UPGRADE tab opens",
       "sushi-auto: Research gate — rows from 18 (Fastburn Fuel III) show a RESEARCH LV 41 banner",
       "sushi-auto: shop — saving for Must-have Sushi Tier Vision: 1808 bucks, 100 spendable; nothing else is bought until then",
       "sushi-auto: sleep 60 min — the next useful action: 60 min at most; Sushi Tier Vision is not owned, so Auto only shops until it is",
@@ -450,7 +454,7 @@ describe("a Cycle without Tier Vision", () => {
       memory
     );
 
-    expect(first.lines.map((l) => l.msg).slice(1, 4)).toEqual([
+    expect(first.lines.map((l) => l.msg).slice(2, 5)).toEqual([
       "sushi-auto: buy — Must-have Sushi Tier Vision for 1808 of 2000 bucks",
       "sushi-auto: re-plan — Sushi Tier Vision Lv 1: one click on row 9's UPGRADE changed nothing in 1000 ms; no banner or max seen, so the bucks are below its cost: Auto counts 1806 until a newer Save (the Save trails the game); not clicked again this visit",
       "sushi-auto: shop — saving for Must-have Combo Meter (with Sushi Tier Vision, Salt Shaker, Customer Surcharge II first): 72001 bucks, 1806 spendable; nothing else is bought until then",
@@ -479,6 +483,49 @@ describe("a Cycle without Tier Vision", () => {
       point: upgradeButton(0),
     });
     expect(again.cycle.summary.bucks).toBeLessThan(1808);
+    // A Cycle that changes nothing keeps the count's time: its change's,
+    // not the Cycle's end (#318).
+    const noVisit = (): Recording["steps"] => [
+      {
+        looks: [
+          stationLook("sushi-tab"),
+          tabLook("sushi"),
+          gloveLook("off"),
+          gloveLook("off"),
+        ],
+      },
+    ];
+    await run(
+      recording(noVisit(), [saveRead(dir, { ...noTierVision, bucks: 2000 })]),
+      {},
+      undefined,
+      memory,
+      undefined,
+      { now: () => NOW + 10 * MIN }
+    );
+    expect(memory.bucks).toEqual({ bucks: expect.any(Number), at: NOW });
+
+    // A Save received a cloud-write interval after that change wins, though
+    // it came during a later Cycle: the count would otherwise never hear of
+    // the bucks the Board earns (#318 live: 1.49e+34 for an hour of
+    // back-to-back Cycles).
+    const later = await run(
+      recording(noVisit(), [
+        saveRead(dir, {
+          ...noTierVision,
+          bucks: 100,
+          receivedAt: NOW + CLOUD_WRITE_INTERVAL_MS + 1,
+        }),
+      ]),
+      {},
+      undefined,
+      memory,
+      undefined,
+      { now: () => NOW + 11 * MIN }
+    );
+    expect(later.replay.input).toEqual([]);
+    expect(later.cycle.summary.bucks).toBe(100);
+    expect(memory.bucks).toBeNull();
   });
 
   test("the Knowledge rate reads the Cycle summaries of the last 24 h", async () => {
@@ -623,24 +670,41 @@ describe("the shop visit skipped on the remembered Research gate (#305)", () => 
     });
   });
 
-  test("the gate may have changed: a Save with higher Research, or a gate 60 min old, makes the Cycle visit", async () => {
-    for (const remembered of [gate(NOW, 39), gate(NOW - 60 * MIN)]) {
-      const memory = createAutoMemory();
-      memory.shopGate = remembered;
-      const { replay } = await run(
-        recording(visit(), [saveRead(dir, noTierVision)]),
-        {},
-        undefined,
-        memory
-      );
-      expect(opened(replay.input)).toBe(true);
-      expect(memory.shopGate).toEqual(gate(NOW));
-    }
+  test("the gate may have changed: a Save with higher Research makes the Cycle visit", async () => {
+    const memory = createAutoMemory();
+    memory.shopGate = gate(NOW, 39);
+    const { replay, lines } = await run(
+      recording(visit(), [saveRead(dir, noTierVision)]),
+      {},
+      undefined,
+      memory
+    );
+    expect(opened(replay.input)).toBe(true);
+    expect(lines[0]?.msg).toBe(
+      "sushi-auto: shop — the Save's Research rose from 39 to 40 since the gate was read 0 min ago: the UPGRADE tab opens"
+    );
+    expect(memory.shopGate).toEqual(gate(NOW));
+  });
+
+  test("a gate 60 min old stays shut when no row it locks would be bought (#318 live: the refresh opened the tab and did nothing)", async () => {
+    const memory = createAutoMemory();
+    memory.shopGate = gate(NOW - 60 * MIN);
+    const { replay, lines } = await run(
+      recording(noVisit(), [saveRead(dir, noTierVision)]),
+      {},
+      undefined,
+      memory
+    );
+    expect(replay.input).toEqual([]);
+    expect(lines[0]?.msg).toBe(
+      "sushi-auto: shop skipped — saving for Must-have Sushi Tier Vision: 1808 bucks, 100 spendable; nothing else is bought until then; Research gate read 60 min ago, and no row it locks would be bought either: the UPGRADE tab stays shut"
+    );
+    expect(memory.shopGate).toEqual(gate(NOW - 60 * MIN));
   });
 
   test("a visit whose gate came from the Save leaves no gate remembered, so the next Cycle visits", async () => {
     const memory = createAutoMemory();
-    memory.shopGate = gate(NOW - 60 * MIN);
+    memory.shopGate = gate(NOW, 39);
     const { replay } = await run(
       recording(
         [

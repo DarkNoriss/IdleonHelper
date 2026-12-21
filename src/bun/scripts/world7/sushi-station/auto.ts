@@ -136,7 +136,7 @@ import {
   type RememberedGate,
   rememberGate,
   type ShopRun,
-  shopSkip,
+  shopPreCheck,
   shopVisit,
 } from "./shop";
 import {
@@ -485,6 +485,11 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
   let gained = 0;
   /** What refused clicks showed the count to be short by (#244 live). */
   let shortfall = 0;
+  /**
+   * When Auto last changed its count away from the Save's (a purchase, a
+   * refused click, a Saffron use), carried from the last Cycle (#318).
+   */
+  let countChangedAt: number | null = null;
   const bucksLeft = (): number =>
     (bucksFrom ?? station?.bucks ?? 0) - spent - shortfall + gained;
   let purchases = 0;
@@ -569,7 +574,10 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       frozen.waitMinutes = null;
     }
     if (station !== null) {
-      memory.bucks = { bucks: bucksLeft(), at: now() };
+      memory.bucks =
+        countChangedAt === null
+          ? null
+          : { bucks: bucksLeft(), at: countChangedAt };
     }
     const record = recordBefore;
     const recordAfter = Math.max(record, bestCombo ?? 0);
@@ -678,10 +686,17 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     const theStation: SushiStationData = station;
     recordBefore = comboRecord(save, memory);
     const receivedAt = snapshot!.receivedAt;
-    // Auto's own count of bucks wins until a newer Save shows its purchases
-    // and Saffron uses (the Save can trail the game by minutes).
-    if (memory.bucks !== null && memory.bucks.at > receivedAt) {
+    // Auto's own count of bucks wins until a Save received a cloud-write
+    // interval after its last change, which shows its purchases and Saffron
+    // uses (the Save can trail the game by minutes). Kept longer, the count
+    // never hears of the bucks the Board earns (#318 live: 1.49e+34 for an
+    // hour of back-to-back Cycles, at 4e35 bucks an hour).
+    if (
+      memory.bucks !== null &&
+      receivedAt <= memory.bucks.at + CLOUD_WRITE_INTERVAL_MS
+    ) {
       bucksFrom = memory.bucks.bucks;
+      countChangedAt = memory.bucks.at;
     } else {
       memory.bucks = null;
     }
@@ -726,17 +741,21 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         ...(run.pause === undefined ? {} : { pause: run.pause }),
       };
       // Nothing to buy on the gate the last visit read: the tab stays shut (#305).
-      const skip = shopSkip(visit, memory.shopGate);
-      if (skip !== null) {
-        log("info", `shop skipped — ${skip}`);
+      const check = shopPreCheck(visit, memory.shopGate);
+      if (!check.visit) {
+        log("info", `shop skipped — ${check.why}`);
         return;
       }
+      log("info", `shop — ${check.why}: the UPGRADE tab opens`);
       live.enter("buy");
       const result = await shopVisit(visit);
       memory.shopGate = rememberGate(result.gateRead, theStation, now());
       purchases += result.purchases;
       spent += result.spent;
       shortfall += result.shortfall;
+      if (result.spent > 0 || result.shortfall > 0) {
+        countChangedAt = now();
+      }
       bought.push(...result.bought);
       levels = levelsNow();
       // No Fire, Cook, Shaker or drag on a tab that is not the Board (#314).
@@ -1745,6 +1764,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           levels,
           Math.max(recordBefore, bestCombo ?? 0)
         );
+        countChangedAt = now();
       }
     }
     // Knowledge tab (#251, ADR 0013): levels pending from the Save, or the
