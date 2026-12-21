@@ -1,0 +1,252 @@
+[
+  {
+    "id": "2026-12-20T14-44-10-732Z#0",
+    "options": {
+      "combo": {
+        "rounds": 6,
+        "merges": 516,
+        "combos": [
+          17200,
+          15343,
+          17893,
+          18097,
+          21567,
+          17168
+        ],
+        "bestCombo": 21567,
+        "progress": 290074858446913540,
+        "progressPerHour": 249737856577515840,
+        "cookProgress": 13984413515776,
+        "hours": 1.1615173703425998,
+        "refillHours": 0.9102312592314874,
+        "cookBandLeft": 90,
+        "underLimitLeft": 99,
+        "parkedCharcoal": 4000.492133333333,
+        "parkedCooksPerHour": 1204.1999922715172,
+        "ms": 50237
+      }
+    }
+  },
+  {
+    "id": "2026-12-20T14-57-56-645Z#0",
+    "options": {
+      "combo": {
+        "rounds": 5,
+        "merges": 438,
+        "combos": [
+          18452,
+          16440,
+          15782,
+          16136,
+          14132
+        ],
+        "bestCombo": 18452,
+        "progress": 32611291541536770,
+        "progressPerHour": 32490127328202030,
+        "cookProgress": 11922829213696,
+        "hours": 1.0037292624959817,
+        "refillHours": 0.7961209291626482,
+        "cookBandLeft": 86,
+        "underLimitLeft": 99,
+        "parkedCharcoal": 4033.9390666666663,
+        "parkedCooksPerHour": 1214.0224222511026,
+        "ms": 35756
+      }
+    }
+  },
+  {
+    "id": "2026-12-20T15-06-06-374Z#0",
+    "options": {
+      "combo": {
+        "rounds": 6,
+        "merges": 495,
+        "combos": [
+          30757,
+          32289,
+          20159,
+          19899,
+          22931,
+          18409
+        ],
+        "bestCombo": 32289,
+        "progress": 2694031361836056600,
+        "progressPerHour": 2673089280941750300,
+        "cookProgress": 13417477832704,
+        "hours": 1.0078344113096471,
+        "refillHours": 0.7479510779763142,
+        "cookBandLeft": 86,
+        "underLimitLeft": 97,
+        "parkedCharcoal": 4037.5226666666663,
+        "parkedCooksPerHour": 1215.0748254632006,
+        "ms": 35272
+      }
+    }
+  },
+  {
+    "id": "2026-12-20T19-20-38-887Z#0",
+    "options": {
+      "combo": {
+        "rounds": 9,
+        "merges": 753,
+        "combos": [
+          47703,
+          23598,
+          19504,
+          18796,
+          16099,
+          26027,
+          18789,
+          16847,
+          15869
+        ],
+        "bestCombo": 47703,
+        "progress": 3444874331887239000,
+        "progressPerHour": 3358255679846579000,
+        "cookProgress": 10247791968256,
+        "hours": 1.0257927508499345,
+        "refillHours": 0.6370594175166,
+        "cookBandLeft": 85,
+        "underLimitLeft": 96,
+        "parkedCharcoal": 3964.656133333333,
+        "parkedCooksPerHour": 2204.362797226938,
+        "ms": 48915
+      }
+    }
+  },
+  {
+    "id": "2026-12-20T19-30-12-752Z#0",
+    "options": {
+      "combo": {
+        "rounds": 5,
+        "merges": 442,
+        "combos": [
+          45800,
+          20391,
+          18912,
+          20971,
+          16797
+        ],
+        "bestCombo": 45800,
+        "progress": 2306333133701644300,
+        "progressPerHour": 2260146175699159600,
+        "cookProgress": 12025908428800,
+        "hours": 1.0204353853299764,
+        "refillHours": 0.7915826075521993,
+        "cookBandLeft": 85,
+        "underLimitLeft": 96,
+        "parkedCharcoal": 3919.1777682079464,
+        "parkedCooksPerHour": 1192.5794646613747,
+        "ms": 26944
+      }
+    }
+  },
+  {
+    "id": "2026-12-20T19-53-38-084Z#0",
+    "options": {
+      "combo": {
+        "rounds": 5,
+        "merges": 419,
+        "combos": [
+          23366,
+          28311,
+          14954,
+          19591,
+          22504
+        ],
+        "bestCombo": 28311,
+        "progress": 1666202231424155600,
+        "progressPerHour": 1421744802618390300,
+        "cookProgress": 11390253268992,
+        "hours": 1.1719418480416137,
+        "refillHours": 0.9572140702638359,
+        "cookBandLeft": 91,
+        "underLimitLeft": 96,
+        "parkedCharcoal": 3028.7634967731237,
+        "parkedCooksPerHour": 928.3737399098518,
+        "ms": 25132
+      }
+    }
+  },
+  {
+    "id": "2026-12-20T20-15-44-643Z#0",
+    "options": {
+      "combo": {
+        "rounds": 6,
+        "merges": 496,
+        "combos": [
+          26516,
+          23762,
+          18134,
+          18671,
+          29601,
+          17518
+        ],
+        "bestCombo": 29601,
+        "progress": 1577371265381957600,
+        "progressPerHour": 1518063965828776700,
+        "cookProgress": 13846974562304,
+        "hours": 1.0390677210500827,
+        "refillHours": 0.7840954988278609,
+        "cookBandLeft": 82,
+        "underLimitLeft": 98,
+        "parkedCharcoal": 3792.9202236112505,
+        "parkedCooksPerHour": 1155.1160421336062,
+        "ms": 27451
+      }
+    }
+  },
+  {
+    "id": "2026-12-20T21-07-04-570Z#0",
+    "options": {
+      "combo": {
+        "rounds": 5,
+        "merges": 426,
+        "combos": [
+          21676,
+          19884,
+          22264,
+          15738,
+          18668
+        ],
+        "bestCombo": 22264,
+        "progress": 1494077353997893600,
+        "progressPerHour": 1343758975880216800,
+        "cookProgress": 23948737642496,
+        "hours": 1.111864092308081,
+        "refillHours": 0.902166870085858,
+        "cookBandLeft": 89,
+        "underLimitLeft": 98,
+        "parkedCharcoal": 3845.587897220221,
+        "parkedCooksPerHour": 954.4247136852275,
+        "ms": 25549
+      }
+    }
+  },
+  {
+    "id": "2026-12-20T21-44-20-689Z#0",
+    "options": {
+      "combo": {
+        "rounds": 5,
+        "merges": 429,
+        "combos": [
+          24517,
+          19319,
+          20606,
+          18620,
+          16821
+        ],
+        "bestCombo": 24517,
+        "progress": 396246054867042300,
+        "progressPerHour": 373050799198494140,
+        "cookProgress": 24154896072704,
+        "hours": 1.0621772040654611,
+        "refillHours": 0.8503327596210161,
+        "cookBandLeft": 90,
+        "underLimitLeft": 96,
+        "parkedCharcoal": 3867.3749801112194,
+        "parkedCooksPerHour": 959.6949372594958,
+        "ms": 22387
+      }
+    }
+  }
+]

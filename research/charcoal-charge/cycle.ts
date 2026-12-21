@@ -34,6 +34,8 @@ import {
   type PlanStep,
 } from "../../src/shared/sushi/planner";
 import { consolidation } from "../../src/shared/sushi/consolidation";
+import { pickArrangement } from "../../src/shared/sushi/arrange";
+import { HOLD_BUDGET } from "../../src/shared/sushi/hold";
 import { isComplete, loadCorpus } from "../burst-corpus/load";
 import { parseSushiStation } from "../../src/parsers/sushi-station";
 import { sushiSaveOf } from "../../src/bun/scripts/world7/sushi-station/board-reader";
@@ -47,7 +49,14 @@ const only = process.argv[3];
 const RECORD = 35373;
 const MAX_ROUNDS = 50;
 /** The wall time compared: a Cycle's rounds stop once this much has passed (rates are per hour of it). */
-const HORIZON_HOURS = 1;
+const HORIZON_HOURS = Number(process.env.HORIZON_HOURS ?? 1);
+/**
+ * ARRANGE=1: each round is a real held Cycle: the Arrangement picked by
+ * forecast (`pickArrangement`, HOLD_BUDGET, the option's own objective),
+ * the Burst, the Consolidation, the park (`parkedLayout`), then the Cooks.
+ * Unset: no Arrangement after the first Burst and no park.
+ */
+const ARRANGE = process.env.ARRANGE === "1";
 /**
  * `fuel` (default): drags by the planner's timing, Cooks wait for the Board's fuel.
  * `actions`: the time the 64 real held Cycles of 2026-12-20/21 took, fitted
@@ -111,7 +120,7 @@ const left = (b: Board, max: number) => b.positions.filter((p) => p.kind === "sl
 const liftProgress = (steps: readonly { lifts: readonly { from: number }[] }[]) => steps.reduce((n, s) => n + s.lifts.reduce((m, l) => m + 2 ** (l.from - 1), 0), 0);
 
 const rows: unknown[] = [];
-for (const rb of corpus.recorded.filter(isComplete)) {
+for (const rb of process.env.REVERSE ? corpus.recorded.filter(isComplete).reverse() : corpus.recorded.filter(isComplete)) {
   if (only !== undefined && !rb.id.includes(only)) continue;
   const cookTier = rb.context.cookTier ?? rb.session?.cookTier ?? 35;
   const ctx0 = defaultContext(rb.context.highestTierEver, { wind: true, comboMeter: true });
@@ -148,7 +157,15 @@ for (const rb of corpus.recorded.filter(isComplete)) {
     let merges = 0;
     const combos: number[] = [];
     let rounds = 0;
+    let leftAfterBurst = 0;
+    let underLimitAfterBurst = 0;
+    const objectiveFn = opt === "combo" ? () => comboObjective() : priority(opt === "live" || opt === "wide" ? 1 : 0);
     for (; rounds < MAX_ROUNDS && hours < HORIZON_HOURS; rounds++) {
+      if (ARRANGE && rounds > 0) {
+        // The first round's Board is already the recorded Arrangement's.
+        const pick = pickArrangement(board, ctx, objectiveFn, HOLD_BUDGET).picked;
+        board = pick.steps.at(-1)?.prediction ?? board;
+      }
       let burst: Burst;
       if (opt === "endplan") {
         burst = burstEndPlan(board, ctx, priority(0), priority(1), DEFAULT_BUDGET);
@@ -174,6 +191,11 @@ for (const rb of corpus.recorded.filter(isComplete)) {
         hours += TIME_MODEL === "actions" ? (MERGE_S * c.steps.length) / 3600 : (c.steps.length * (DEFAULT_TIMING.stepMs + DEFAULT_TIMING.chainBaseMs)) / 3.6e6;
         board = c.steps.at(-1)!.prediction;
         ctx = c.steps.at(-1)!.context;
+      }
+      leftAfterBurst += left(board, cookTier + 1);
+      underLimitAfterBurst += left(board, tierLimit(ctx));
+      if (ARRANGE) {
+        board = parkedLayout(board, model).board;
       }
       // Cooks the Board full from fuel 0: first empty Slot first.
       const positions = [...board.positions];
@@ -201,8 +223,8 @@ for (const rb of corpus.recorded.filter(isComplete)) {
       cookProgress,
       hours,
       refillHours,
-      cookBandLeft: left(board, cookTier + 1),
-      underLimitLeft: left(board, tierLimit(ctx)),
+      cookBandLeftPerBurst: leftAfterBurst / Math.max(1, rounds),
+      underLimitLeftPerBurst: underLimitAfterBurst / Math.max(1, rounds),
       parkedCharcoal: charcoalSum(parked, model.fireEffectBase),
       parkedCooksPerHour: fuelGen(model, parked) / cost,
       ms: Math.round(performance.now() - t0),
@@ -211,4 +233,4 @@ for (const rb of corpus.recorded.filter(isComplete)) {
   }
   rows.push({ id: rb.id, options: out });
 }
-await Bun.write(new URL(`./cycle${TIME_MODEL === "actions" ? `-actions${MERGE_S}` : ""}-${options.join("+")}${only ? "-" + only.replace(/[^0-9A-Za-z-]/g, "") : ""}.json`, import.meta.url), JSON.stringify(rows, null, 2));
+await Bun.write(new URL(`./cycle${ARRANGE ? "-arranged" : ""}${TIME_MODEL === "actions" ? `-actions${MERGE_S}` : ""}${process.env.REVERSE ? "-rev" : ""}-${options.join("+")}${only ? "-" + only.replace(/[^0-9A-Za-z-]/g, "") : ""}.json`, import.meta.url), JSON.stringify(rows, null, 2));

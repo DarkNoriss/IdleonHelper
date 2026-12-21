@@ -1,0 +1,26 @@
+[
+  {
+    "id": "2026-12-20T21-44-20-689Z#0",
+    "options": {
+      "live": {
+        "rounds": 2,
+        "merges": 82,
+        "combos": [
+          3974,
+          11966
+        ],
+        "bestCombo": 11966,
+        "progress": 5770262792372224,
+        "progressPerHour": 60288327294346550,
+        "cookProgress": 4535485464576,
+        "hours": 0.09571111111111091,
+        "refillHours": 0.040088888888888854,
+        "cookBandLeftPerBurst": 44,
+        "underLimitLeftPerBurst": 56,
+        "parkedCharcoal": 3800.6739854293673,
+        "parkedCooksPerHour": 943.5601863909121,
+        "ms": 7406
+      }
+    }
+  }
+]
