@@ -42,6 +42,7 @@ import { sushiSaveOf } from "../../src/bun/scripts/world7/sushi-station/board-re
 import { fireModelFromSave, knowledgeRateFromSave } from "../../src/shared/sushi/knowledge-rate";
 import { charcoalSum, fuelCost, fuelGen, objectiveFor, parkedLayout, progressPerHour } from "../../src/shared/sushi/optimizer";
 import { knowledgeTerm } from "../../src/shared/sushi/knowledge";
+import { objectiveOnBoard } from "../../src/shared/sushi/planning";
 import { upgradeQTY, SUSHI_UPGRADE, knowledgeBonusTotals } from "../../src/parsers/sushi-station-formulas";
 
 const options = (process.argv[2] ?? "live,nocharge").split(",");
@@ -144,6 +145,19 @@ for (const rb of process.env.REVERSE ? corpus.recorded.filter(isComplete).revers
       comboRecordTerm(best, pph, 0),
     ]);
   };
+  // #335: the shipped path, Auto's ObjectiveSpec with held: true (no horizon given).
+  const built = objectiveOnBoard({
+    kind: "priority",
+    priority: "auto",
+    board: start,
+    model,
+    cookTier,
+    fuel: 0,
+    held: true,
+    knowledge: { station, cycles },
+    comboRecord: { best, comboSoFar: 0 },
+  });
+  const builtFn = (board: Board): Objective => built(board);
   const out: Record<string, unknown> = {};
   for (const opt of options) {
     const t0 = performance.now();
@@ -159,7 +173,7 @@ for (const rb of process.env.REVERSE ? corpus.recorded.filter(isComplete).revers
     let rounds = 0;
     let leftAfterBurst = 0;
     let underLimitAfterBurst = 0;
-    const objectiveFn = opt === "combo" ? () => comboObjective() : priority(opt === "live" || opt === "wide" ? 1 : 0);
+    const objectiveFn = opt === "built" ? builtFn : opt === "combo" ? () => comboObjective() : priority(opt === "live" || opt === "wide" ? 1 : 0);
     for (; rounds < MAX_ROUNDS && hours < HORIZON_HOURS; rounds++) {
       if (ARRANGE && rounds > 0) {
         // The first round's Board is already the recorded Arrangement's.
@@ -170,7 +184,7 @@ for (const rb of process.env.REVERSE ? corpus.recorded.filter(isComplete).revers
       if (opt === "endplan") {
         burst = burstEndPlan(board, ctx, priority(0), priority(1), DEFAULT_BUDGET);
       } else {
-        const f = planBurst(board, ctx, opt === "combo" ? () => comboObjective() : priority(opt === "nocharge" ? 0 : 1), opt === "wide" ? { depth: 8, width: 256 } : DEFAULT_BUDGET);
+        const f = planBurst(board, ctx, opt === "built" ? builtFn : opt === "combo" ? () => comboObjective() : priority(opt === "nocharge" ? 0 : 1), opt === "wide" ? { depth: 8, width: 256 } : DEFAULT_BUDGET);
         burst = { steps: [...f.steps], combo: f.comboScore, merges: f.merges, board: f.board, context: f.steps.at(-1)?.context ?? ctx };
       }
       if (burst.merges === 0) break;
