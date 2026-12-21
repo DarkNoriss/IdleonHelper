@@ -178,7 +178,7 @@ _Avoid_: Streak
 _Avoid_: Combo build, saving up
 
 **Fill hold**:
-**Auto** holding its **Bursts** every Cycle while it Cooks the **Board** full, once Heat of the East Wind is owned, so the **Wind chains** run on a **Board** with no gaps. With no **Cook rate budget** the Cycle stays in the station while the next **Cook**'s fuel comes within a minute, and plays its **Bursts** once the **Board** is full.
+**Auto** holding its **Bursts** every Cycle while it Cooks the **Board** full, once Heat of the East Wind is owned, so the **Wind chains** run on a **Board** with no gaps. With no **Cook rate budget** the Cycle stays in the station while the next **Cook**'s fuel comes within a minute, and plays its **Bursts** once the **Board** is full. Under **Priority** Auto each held **Burst** is played Combo first: the **Combo** score first, then Auto's objective (ADR 0039).
 _Avoid_: Full-board mode, staircase build
 
 **Creation**:
