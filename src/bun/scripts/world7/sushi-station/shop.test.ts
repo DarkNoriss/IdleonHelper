@@ -21,7 +21,7 @@ import {
   type ShopRun,
   scrollPoint,
   shopAt,
-  shopSkip,
+  shopPreCheck,
   shopVisit,
   topRowAtHandle,
   upgradeButton,
@@ -213,23 +213,76 @@ describe("the Shop a visit and Auto's pre-check build (#305)", () => {
 
   test("the pre-check skips on a fresh gate with nothing to buy, with the visit's own reason", () => {
     const run = shopRun(createReplayGame(recording([]), {}).game);
-    expect(shopSkip(run, fresh)).toMatch(
-      /; Research gate read 0 min ago, the UPGRADE tab stays shut$/
-    );
+    expect(shopPreCheck(run, fresh)).toEqual({
+      visit: false,
+      why: expect.stringMatching(
+        /; Research gate read 0 min ago, the UPGRADE tab stays shut$/
+      ),
+    });
   });
 
-  test("the pre-check never skips a buy-list, an unknown or stale gate, a Save whose Research rose, or a pick the bucks can buy", () => {
+  test("the pre-check visits for a buy-list, an unknown gate, a Save whose Research rose, or a pick the bucks can buy", () => {
     const game = createReplayGame(recording([]), {}).game;
     const run = shopRun(game);
-    expect(shopSkip(shopRun(game, { list: [COMBO_METER] }), fresh)).toBeNull();
-    expect(shopSkip(run, null)).toBeNull();
+    const visits = (r: ShopRun, gate: typeof fresh | null) =>
+      shopPreCheck(r, gate).visit;
+    expect(visits(shopRun(game, { list: [COMBO_METER] }), fresh)).toBe(true);
+    expect(visits(run, null)).toBe(true);
+    expect(shopPreCheck(run, { ...fresh, saveResearch: 39 }).why).toBe(
+      "the Save's Research rose from 39 to 40 since the gate was read 0 min ago"
+    );
     expect(
-      shopSkip(run, { ...fresh, at: 5_000 - SHOP_GATE_REFRESH_MS })
-    ).toBeNull();
-    expect(shopSkip(run, { ...fresh, saveResearch: 39 })).toBeNull();
+      shopPreCheck(
+        shopRun(game, { station: { ...station, bucks: 1e9 } }),
+        fresh
+      )
+    ).toEqual({
+      visit: true,
+      why: expect.stringMatching(
+        /, on the Research gate read 0 min ago \(1\.00e\+9 bucks counted\)$/
+      ),
+    });
+  });
+
+  test("a stale gate whose locked rows the bucks cannot buy stays shut (#318 live: 4.32e+36 for the best pick, 1.49e+34 bucks)", () => {
+    const run = shopRun(createReplayGame(recording([]), {}).game);
+    const stale = { ...fresh, at: 5_000 - SHOP_GATE_REFRESH_MS };
+    expect(shopPreCheck(run, stale)).toEqual({
+      visit: false,
+      why: expect.stringMatching(
+        /; Research gate read 60 min ago, and no row it locks would be bought either: the UPGRADE tab stays shut$/
+      ),
+    });
+  });
+
+  test("a stale gate is read again when a row it locks would be bought, and only then", () => {
+    // Fastburn Fuel I (row 1) is dear; Fastburn Fuel II (row 5) Lv 2 costs
+    // 47 bucks. The remembered gate locks rows from 5.
+    const dear = parseSushiStation(
+      JSON.parse(
+        readFileSync(
+          saveRead(dir, {
+            ...SAVE,
+            upgrades: { ...SAVE.upgrades, [idAt(1)]: 60 },
+            bucks: 100,
+          }).answer!.file,
+          "utf8"
+        )
+      )
+    )!;
+    const run = shopRun(createReplayGame(recording([]), {}).game, {
+      station: dear,
+    });
+    const low = { firstLocked: 5, saveResearch: 40 };
+    expect(shopPreCheck(run, { ...low, at: 5_000 }).visit).toBe(false);
     expect(
-      shopSkip(shopRun(game, { station: { ...station, bucks: 1e9 } }), fresh)
-    ).toBeNull();
+      shopPreCheck(run, { ...low, at: 5_000 - SHOP_GATE_REFRESH_MS })
+    ).toEqual({
+      visit: true,
+      why: expect.stringMatching(
+        /^Research gate read 60 min ago, and Research \d+ would open a buy: Fastburn Fuel II Lv 2: .*; the gate is read again$/
+      ),
+    });
   });
 });
 

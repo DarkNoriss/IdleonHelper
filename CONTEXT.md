@@ -244,7 +244,7 @@ One row of the Sushi Station shop, bought a level at a time with bucks. A row un
 _Avoid_: Upg, shop item
 
 **Research gate**:
-The Research level the shop's **Upgrade** rows are gated by, read from the first "RESEARCH LV N REQUIRED" banner on screen (the **Save** names no active character, so its Research is only a fallback). **Auto** remembers the last one it read, and leaves the UPGRADE tab shut when nothing would be bought on it.
+The Research level the shop's **Upgrade** rows are gated by, read from the first "RESEARCH LV N REQUIRED" banner on screen (the **Save** names no active character, so its Research is only a fallback). **Auto** remembers the last one it read, and leaves the UPGRADE tab shut when nothing would be bought on it. After an hour it reads the gate again, but only when a row the gate locks would be bought were it open.
 _Avoid_: Research lock, research level (alone)
 
 **Must-have upgrade**:
