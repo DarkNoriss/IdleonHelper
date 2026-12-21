@@ -2,7 +2,7 @@
   "id": "req-1",
   "runId": "run-1",
   "op": "readText",
-  "deadlineMs": 12000,
+  "deadlineMs": 10000,
   "region": { "x": 802, "y": 209, "width": 110, "height": 11 },
   "glyphs": [
     { "text": "4", "image": "C:/assets/fuel-text/digit_4.png" },
