@@ -190,7 +190,8 @@ describe.skipIf(!hasBackend())("offline matching on a saved Frame", () => {
     expect(reply.ok).toBe(true);
     const { path } = reply.result as { path: string };
     expect(existsSync(path)).toBe(true);
-    rmSync(path);
+    // Windows may hold a just-written file a moment (EBUSY) on a busy machine.
+    rmSync(path, { maxRetries: 10, retryDelay: 50 });
   });
 
   test("template refuses a path that is not a .png, and an existing file unless told to overwrite", async () => {

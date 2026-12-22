@@ -211,14 +211,15 @@ export const highestAffordableTier = (
 export const COOK_RATE_BUDGET = 120;
 
 /**
- * Seconds of the Game window one Cook takes with its share of the drags
- * (#267): a Cook shows in 0.3-0.55 s (measured live), and each Cook needs
- * about 2.3 drags (the study of #260), a drag with its read and chain wait
- * about 1 s. A tunable for the live pass.
+ * Seconds of the Game window one Cook takes in a fill (ADR 0040): under the
+ * Fill hold the drags wait for the Burst, so the fill is Cooks back to back.
+ * A Cook took 1.76 s in ADR 0035's fit of 64 held Cycles and 1.4 s in the
+ * fastest fill of the #244 soak 6; 2 s keeps a margin for Cook misses (#293)
+ * and a busy machine. It was 3 s, "a Cook and its drags" (#267), before.
  */
-export const GAME_WINDOW_SECONDS_PER_COOK = 3;
+export const GAME_WINDOW_SECONDS_PER_COOK = 2;
 
-/** The Cooks an hour the Game window can carry: 1,200 at 3 s a Cook. */
+/** The Cooks an hour the Game window can carry in a fill: 1,800 at 2 s a Cook. */
 export const GAME_WINDOW_COOKS_PER_HOUR = 3600 / GAME_WINDOW_SECONDS_PER_COOK;
 
 /**
@@ -287,7 +288,10 @@ export const heldCooksPerHour = (
 
 /** With Heat of the East Wind owned: the fuel generation the Cook tier is paced by. */
 export type WindPace = {
-  /** Fuel per hour now (the formulas' rate with the Board's Charcoal). */
+  /**
+   * Fuel per hour the pick is paced by: with no budget the fill's
+   * (`fillFuelGen`, ADR 0040), with a budget the Board's now.
+   */
   readonly fuelGen: number;
   /**
    * The limited mode's Cook rate budget, Cooks per hour at most (#267);
@@ -296,17 +300,66 @@ export type WindPace = {
   readonly budget?: number | null;
 };
 
-/** The Wind pace of a model on a Board: null without the Wind. */
+/** The Board with every empty Slot holding a Cook of `tier`. */
+export const cookedFull = (board: Board, tier: number): Board => ({
+  ...board,
+  positions: board.positions.map((p) =>
+    p.kind === "slot" && p.sushi === null ? { ...p, sushi: tier } : p
+  ),
+});
+
+/**
+ * The generation a fuel-paced fill makes on average (ADR 0040): the log mean
+ * of `g0`, the Board as read, and `g1`, the same Board cooked full,
+ * `(g1 - g0) / ln(g1 / g0)`. A fill that waits on fuel takes `cost / g` a
+ * Cook, so its time is the cost over the harmonic mean of the generation,
+ * and that is the log mean when each Cook adds the same Charcoal. `g0` when
+ * the two are equal (a full Board) or either is not positive.
+ */
+export const fillFuelGen = (g0: number, g1: number): number => {
+  if (!(g0 > 0) || !(g1 > 0) || Math.abs(g1 - g0) <= g0 * 1e-12) {
+    return g0;
+  }
+  return (g1 - g0) / Math.log(g1 / g0);
+};
+
+/**
+ * The Wind pace of a model on a Board: null without the Wind. With no Cook
+ * rate budget Auto is always under the Fill hold, so the pace is the fill's
+ * (ADR 0040): the Board as read and the same Board cooked full at the Tier on
+ * the fuel bar, or without one at the pick from the Board's own generation.
+ * The limited mode is paced by the Board as read (ADR 0015).
+ */
 export const windPaceOf = (
   model: Pick<
     StationModel,
-    "windOwned" | "fuelGenBase" | "fireEffectBase" | "cookRateBudget"
+    | "windOwned"
+    | "fuelGenBase"
+    | "fireEffectBase"
+    | "cookRateBudget"
+    | "maxCookTier"
+    | "fuelCap"
   >,
-  board: Board
-): WindPace | null =>
-  model.windOwned === true
-    ? { fuelGen: fuelGen(model, board), budget: model.cookRateBudget ?? null }
-    : null;
+  board: Board,
+  onBar: number | null = null
+): WindPace | null => {
+  if (model.windOwned !== true) {
+    return null;
+  }
+  const g0 = fuelGen(model, board);
+  const budget = model.cookRateBudget ?? null;
+  if (budget !== null) {
+    return { fuelGen: g0, budget };
+  }
+  const tier =
+    onBar !== null && onBar >= 1
+      ? onBar
+      : cookTierPick(model, { fuelGen: g0, budget: null }).tier;
+  return {
+    fuelGen: fillFuelGen(g0, fuelGen(model, cookedFull(board, tier))),
+    budget: null,
+  };
+};
 
 export type CookTierPick = {
   /** The Cook tier Auto cooks: `c* - k`. */
@@ -325,7 +378,7 @@ export type CookTierPick = {
   readonly capBound?: boolean;
   /** The Cook rate budget; null without the Wind or with no budget (#267). */
   readonly budget: number | null;
-  /** With the Wind and no budget: the fuel per hour the pick was paced by. */
+  /** With the Wind and no budget: the fuel per hour the pick was paced by, the fill's (ADR 0040). */
   readonly fuelGen?: number;
   /**
    * The Tier is the fuel bar's, kept below the pick (#298): its Cooks stay
@@ -369,8 +422,8 @@ export const COOK_TIER_KEEP_MARGIN = 1.5;
  * With no budget (the default, #267) the Cycle stays in the station and
  * Cooks as the fuel comes, so the cap loses nothing while the Game window
  * keeps pace: `k` is the largest offset, at most `MAX_COOK_OFFSET`, whose
- * Cooks per hour (the fuel generation over its cost) stay within
- * `GAME_WINDOW_COOKS_PER_HOUR`. Within that, every Tier down is more
+ * Cooks per hour (the fill's fuel generation over its cost, ADR 0040) stay
+ * within `GAME_WINDOW_COOKS_PER_HOUR`, a Cook every 2 s in a fill. Within that, every Tier down is more
  * Progress per unit of fuel and all the fuel is cooked; past it, one Tier
  * down makes 1.83x the Cooks of which the window carries the same number,
  * so the rest of the fuel waits at the cap.
@@ -465,7 +518,7 @@ export const autoCookTier = (
   model: StationModel,
   board: Board,
   onBar: number | null = null
-): CookTierPick => cookTierPick(model, windPaceOf(model, board), onBar);
+): CookTierPick => cookTierPick(model, windPaceOf(model, board, onBar), onBar);
 
 /**
  * Cooks an hour at the Cook tier Auto picks on a Board: the pick's (cap-aware)
@@ -513,7 +566,7 @@ const everySeconds = (cooksPerHour: number): string => {
     : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`;
 };
 
-/** Why the Cook tier is as deep as it is with no Cook rate budget (#267). */
+/** Why the Cook tier is as deep as it is with no Cook rate budget (#267, ADR 0040). */
 const unbudgetedReason = (
   pick: CookTierPick,
   gen: number,
@@ -521,20 +574,22 @@ const unbudgetedReason = (
   wind: string,
   maxCookTier: number
 ): string => {
-  const window = `${GAME_WINDOW_SECONDS_PER_COOK} s`;
+  const window = `a Cook every ${GAME_WINDOW_SECONDS_PER_COOK} s in a fill`;
+  // The pick is paced by the fill's generation, not the Board's now (ADR 0040).
+  const atFill = `at the fill's fuel generation, ${amount(gen / 3600)} fuel a second, `;
   if (pick.kept === true && pick.picked !== undefined) {
     // The fuel bar only counts up and wraps at the max Cook tier.
     const back = maxCookTier - (pick.picked - pick.tier);
-    return `${cap}; ${wind}, so Auto Cooks ${plural(pick.offset, "Tier")} lower; the fuel bar shows Tier ${pick.tier} and it stays: its fuel comes every ${everySeconds(gen / fuelCost(pick.tier))}, within ${COOK_TIER_KEEP_MARGIN}x of the pace a Cook and its drags take (${window}), so the pick of Tier ${pick.picked} does not clearly beat it, and the way back down would be ${plural(back, "click")} on the fuel bar`;
+    return `${cap}; ${wind}, so Auto Cooks ${plural(pick.offset, "Tier")} lower; the fuel bar shows Tier ${pick.tier} and it stays: ${atFill}its fuel comes every ${everySeconds(gen / fuelCost(pick.tier))}, within ${COOK_TIER_KEEP_MARGIN}x of ${window}, so the pick of Tier ${pick.picked} does not clearly beat it, and the way back down would be ${plural(back, "click")} on the fuel bar`;
   }
   if (pick.capBound === true) {
-    return `${cap}; ${wind}, but Tier ${pick.highest}'s fuel alone comes every ${everySeconds(gen / fuelCost(pick.highest))}, faster than a Cook and its drags take (${window}), so no lower, and the fuel past what the Game window cooks waits at the cap`;
+    return `${cap}; ${wind}, but ${atFill}Tier ${pick.highest}'s fuel alone comes every ${everySeconds(gen / fuelCost(pick.highest))}, faster than ${window}, so no lower, and the fuel past what the Game window cooks waits at the cap`;
   }
   const lower = pick.tier - 1;
   const why =
     pick.offset >= MAX_COOK_OFFSET || lower < 1
       ? `no deeper than the ${MAX_COOK_OFFSET} Tiers the study measured`
-      : `as low as the Game window can carry: Tier ${pick.tier}'s fuel comes every ${everySeconds(gen / fuelCost(pick.tier))}, Tier ${lower}'s every ${everySeconds(gen / fuelCost(lower))}, faster than a Cook and its drags take (${window}), so its fuel would wait at the cap`;
+      : `as low as the Game window can carry: ${atFill}Tier ${pick.tier}'s fuel comes every ${everySeconds(gen / fuelCost(pick.tier))}, Tier ${lower}'s every ${everySeconds(gen / fuelCost(lower))}, faster than ${window}, so its fuel would wait at the cap`;
   return pick.offset === 0
     ? `${cap}; ${wind}, but ${why}`
     : `${cap}; ${wind}, so Auto Cooks ${plural(pick.offset, "Tier")} lower, ${why}`;

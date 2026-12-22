@@ -15,6 +15,7 @@ const PROBE_OPS = {
   look: "read",
   classify: "read",
   readSlots: "read",
+  readText: "read",
   template: "read",
   click: "input",
   drag: "input",
@@ -32,8 +33,8 @@ export const isInputProbe = (op: ProbeOp): boolean => PROBE_OPS[op] === "input";
 
 /**
  * How a Probe Run reads the Game window: `frame` is the absolute path of a
- * saved Frame PNG that look, classify, readSlots, snapshot and template read
- * instead of capturing the window. Input Probes cannot take one.
+ * saved Frame PNG that look, classify, readSlots, readText, snapshot and
+ * template read instead of capturing the window. Input Probes cannot take one.
  */
 export type ProbeOptions = { frame?: string };
 

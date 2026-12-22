@@ -128,6 +128,25 @@ public record ReadSlotsArgs(
   string? SaveFrameTo = null,
   string? Frame = null);
 
+/// <summary>A text glyph: the text it stands for and its mask image (see ReadTextArgs).</summary>
+public record TextGlyphDto(string Text, string Image);
+
+/// <summary>
+/// Reads one line of text in Region of one Frame (ADR 0041). A pixel is fill
+/// when its V is at least FillV. Every run of columns with a fill pixel in the
+/// Region's rows is one glyph place, matched against each glyph with its first
+/// fill column on the run's first and its top row on the Region's top. A glyph
+/// image is gray: 255 fill, 0 must be dark, any other value ignored, with a
+/// one-pixel margin left and right of its fill.
+/// </summary>
+public record ReadTextArgs(
+  RectDto Region,
+  List<TextGlyphDto> Glyphs,
+  int FillV,
+  GlyphAcceptDto Accept,
+  string? SaveFrameTo = null,
+  string? Frame = null);
+
 /// <summary>The envelope every request shares.</summary>
 public record RequestHeader(string Id, string RunId, string Op, int DeadlineMs);
 
@@ -166,6 +185,19 @@ public record SlotReadDto(int? Value, int Best, int NextBest, int Nearest, HsvDt
 /// long (Frozen Frames, #243).
 /// </summary>
 public record ReadSlotsResult(List<SlotReadDto> Slots, bool TimedOut, string Frame);
+
+/// <summary>
+/// One glyph place of a text read: its first column (X) and width; the glyph
+/// accepted there (Text, null when none was); the best glyph's text even when
+/// rejected (Nearest), and the best and next-best distances.
+/// </summary>
+public record TextPlaceDto(int X, int Width, string? Text, string Nearest, int Best, int NextBest);
+
+/// <summary>
+/// A text read: Text joins every place's glyph, "?" for a place none was
+/// accepted at; Places lists them left to right. Frame as in ReadSlotsResult.
+/// </summary>
+public record ReadTextResult(string Text, List<TextPlaceDto> Places, string Frame);
 
 /// <summary>Locked: the Windows session is locked or disconnected (for the log; Frames stay fresh, ADR 0016).</summary>
 public record SessionLockedResult(bool Locked);
@@ -220,6 +252,7 @@ internal static class Parser
     ["snapshot"] = typeof(SnapshotArgs),
     ["template"] = typeof(TemplateArgs),
     ["readSlots"] = typeof(ReadSlotsArgs),
+    ["readText"] = typeof(ReadTextArgs),
     ["sessionLocked"] = typeof(SessionLockedArgs),
   };
 

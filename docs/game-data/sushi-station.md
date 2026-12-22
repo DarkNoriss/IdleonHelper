@@ -167,6 +167,8 @@ Base cost = the cost at level 0 before discounts. "as II" = the same `+Q%`, `x(1
 - **Generation per hour** (verified): `50 * (1 + bundle bon_v) * (1 + (Q8+Q9+Q10+Q11+Q12)/100) * (1 + Charcoal/100) * (1 + Knowledge[4]/100) * (1 + KS(27)/100) * (1 + KS(36)/100) * (1 + KS(45)/100) * prod over 9..12 of (1 + L/100)`.
 - **Charcoal** = sum over every occupied position above a Charcoal Fire of `(t + 1) * (1 + Knowledge[9]/100) * (1 + sparkMulti/100)`: +1 % fuel gen per 1-based Tier in the column.
 - **Cap** (verified): `(200 + Knowledge[3]) * (1 + bon_v) * (1 + 9 * eventShop(66)) * (1 + (Q1+...+Q5)/100) * prod over 2..5 of (1 + L/100)`.
+- **On screen** (soak 6 Frames, 2026-12-21): the panel under the Cook cost shows "Fuel: 28.4B" and a flame, centred, glyph tops on row 210 of the 960x572 Frame, between x 812 and 897. Seen: three significant digits with the point ("43.7B", "15.6B") and "39B" with none. The cap showed 43.7B for a cap of 4.3645e10 in the Save, so the game rounds up or the cap is a little higher than the formula: `guess`. Units other than "B" were never seen; that a fuel under 1000 shows with no unit is a `guess`. Auto reads it (ADR 0041). During full-Board Bursts the fuel sat at the cap on 16 of 27 Frames.
+- **`Sushi[4][0]` as a fuel count** (#293): the value is the fuel at the game's last cloud write, not at the time the Save is received. Taken as the fuel at receipt, it was 0.5 of a Cook above the screen at one Cycle start of soak 6.
 - **Overtuned**: with Overtuned Fuel owned, fuel generated at the cap goes to `Sushi[4][1]`; its bucks multi is `5*log2(x/1e6) + 10*log10(x/1e6)` percent when `x > 1e6` (verified).
 
 ## Bucks
@@ -255,4 +257,5 @@ From #245 (game code, build of 2026-12-19). Read by `src/parsers/sushi-station-f
 1. `Sushi[2][46..49]`, `Sushi[4][9..19]` and the Tier arrays past index 63.
 2. Whether the Research gate uses the active character or the max over characters.
 3. Which column a new Charcoal Fireplace lights.
-4. The Fuel-per-Cook formula against the screen.
+4. The Fuel-per-Cook formula against the screen. (The cost line matches it to three digits: "Cost: 2.51B" for Tier 33 and "4.59B" for Tier 34.)
+5. The fuel line's units below 1B and its rounding.

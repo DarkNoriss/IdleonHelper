@@ -1,27 +1,45 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { parseSushiStation } from "@/parsers/sushi-station";
-import { nextSteps } from "@/shared/sushi/next-steps";
+import * as arrangeModule from "@/shared/sushi/arrange";
+import * as nextStepsModule from "@/shared/sushi/next-steps";
+import { type NextSteps, nextSteps } from "@/shared/sushi/next-steps";
+import * as plannerModule from "@/shared/sushi/planner";
 import { SUSHI_AUTO_DEFAULTS } from "@/store/ui-prefs";
 import type { SushiSettings } from "@/types/scripts";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
 import { Advisor } from "./advisor";
 import { fullBoardStation } from "./testing/station-fixtures";
 
+const sampleStation = parseSushiStation(sampleSave);
+
+/** The Sample Save's plans by settings: each is planned once for every test that renders it. */
+const samplePlans = new Map<string, NextSteps>();
+
+const planOf = (
+  station: NonNullable<typeof sampleStation>,
+  settings: typeof SUSHI_AUTO_DEFAULTS
+) => {
+  if (station !== sampleStation) {
+    return nextSteps({ station, settings });
+  }
+  const key = JSON.stringify(settings);
+  const plan = samplePlans.get(key) ?? nextSteps({ station, settings });
+  samplePlans.set(key, plan);
+  return plan;
+};
+
 const render = (
   settings: SushiSettings = {},
-  station = parseSushiStation(sampleSave),
+  station = sampleStation,
   planned = true
 ) => {
   const all = { ...SUSHI_AUTO_DEFAULTS, ...settings };
   return renderToStaticMarkup(
     createElement(Advisor, {
       station,
-      plan:
-        planned && station !== null
-          ? nextSteps({ station, settings: all })
-          : null,
+      plan: planned && station !== null ? planOf(station, all) : null,
       planning: !planned,
       saveAgeMs: 3 * 60_000,
       settings: all,
@@ -121,13 +139,26 @@ describe("the Advisor page on the Sample Save", () => {
   });
 
   // #205: the page planned in its render, over a second on a full Board,
-  // so the window stayed black until the plan was done.
-  it("paints at once while the plan is still coming, Board and all", () => {
+  // so the window stayed black until the plan was done. Its time bound is
+  // advisor.perf.test.ts (ADR 0043); here, the render plans nothing.
+  it("paints while the plan is still coming, Board and all, planning nothing", () => {
     const station = fullBoardStation();
-    const start = performance.now();
-    const html = render({}, station, false);
-    const took = performance.now() - start;
-    expect(took).toBeLessThan(150);
+    const spies = [
+      spyOn(nextStepsModule, "nextSteps"),
+      spyOn(plannerModule, "plan"),
+      spyOn(arrangeModule, "pickArrangement"),
+    ];
+    let html: string;
+    try {
+      html = render({}, station, false);
+      for (const spy of spies) {
+        expect(spy).not.toHaveBeenCalled();
+      }
+    } finally {
+      for (const spy of spies) {
+        spy.mockRestore();
+      }
+    }
     const page = text(html);
     expect(page).toContain("planning Auto's next steps");
     expect(page).toContain("board now");

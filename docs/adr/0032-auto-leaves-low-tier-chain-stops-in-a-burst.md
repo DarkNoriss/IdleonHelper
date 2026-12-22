@@ -2,6 +2,8 @@
 
 _Confirms ADR 0028's rule for keeping a fill; #317, soak 3 of #244._
 
+_Amended by ADR 0038: a chain stop is measured by the Priority's objective at the station's realized Progress per hour, not as a share of Progress. A Cook-band stop costs up to about 1 % of a Burst, so a few cost nothing and dozens are waste. The rules below stand._
+
 In soak 3, 691 simulated **Wind chains** stopped like this:
 
 - 349 at a sushi of equal **Tier**, mostly in rows of T34/T35 **Cooks**;

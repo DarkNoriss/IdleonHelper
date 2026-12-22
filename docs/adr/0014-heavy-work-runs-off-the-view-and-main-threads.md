@@ -18,5 +18,5 @@ Most of a Script needs no worker. A Script waits on the backend through the **Ga
 - The Bun main process hands the same kind of work to a Bun `Worker`. `construction-solver-orchestrator.ts` is the pattern. A request to a worker carries the Run's cancel, so a stopped Run does not wait for an answer nobody needs.
 - Code that may run in a worker is pure and takes plain data: no **Game**, no RPC, no file handles. The shared modules under `src/shared` already are.
 - A worker that fails to start falls back to the thread, after the first paint in the view, and logs that it did. The feature still works; it is slow and says so.
-- A test guards each use: the page paints inside a bound while the answer is pending, and the thread is never held longer than the budget while a full **Board** is planned.
+- A test guards each use, in two parts (ADR 0043). In the gate, without a clock: the page paints while the answer is pending and its render plans nothing, and while the worker answers the calling thread plans nothing (a spy on the in-place planner counts zero calls). In `bun run test:perf` (`*.perf.test.ts`), timed: the page paints inside a bound, and the thread is never held longer than the budget while a full **Board** is planned.
 - Stop and panic are checked in the live game for every new Script, with the heaviest input it can meet.

@@ -109,7 +109,7 @@ Spending fuel to put a new sushi of the **Cook tier** into an empty **Slot**.
 _Avoid_: Fire, produce, spawn
 
 **Cook tier**:
-The **Tier** a **Cook** makes, chosen on the fuel bar and capped by upgrades. With Heat of the East Wind owned, **Auto** picks it below the highest Tier the fuel cap affords: as far as the **Game window** can Cook the fuel as it comes (at most 6 Tiers), or in the limited mode as far as the **Cook rate budget** allows.
+The **Tier** a **Cook** makes, chosen on the fuel bar and capped by upgrades. With Heat of the East Wind owned, **Auto** picks it below the highest Tier the fuel cap affords: as far as the **Game window** can Cook the fuel as it comes over the **Fill hold**'s fill, from the **Board** as read to the same **Board** cooked full, at a **Cook** every 2 s (at most 6 Tiers; ADR 0040), or in the limited mode as far as the **Cook rate budget** allows.
 
 **Limited mode**:
 The Advisor's setting "Limit Auto's time on the **Game window**", for a PC the player also uses: **Auto** cooks within the **Cook rate budget** and every **Cycle** gives the **Game window** back, with the 1-minute floor before the next (ADR 0012). Off by default: then there is no **Cook rate budget**, and under the **Fill hold** **Auto** stays in the station for the fuel of a **Cook** that comes inside the floor.
@@ -158,7 +158,7 @@ The **Tiers** a **Cook** comes out at: the **Cook tier**, and one **Tier** highe
 _Avoid_: Cook range, filler tier
 
 **Unreached sushi**:
-A sushi a held **Burst** left unlifted though the Wind could have lifted it: at or below the **Tier limit**, it was never the next sushi of a **Wind chain** that could take it. What exactly counts, and the reasons **Auto** names for each, are being decided on #323.
+A sushi a held **Burst** left unlifted though the Wind could have lifted it: at or below the **Tier limit**, it was never the next sushi of a **Wind chain** that could take it. Its worth is one lift under the **Priority**'s objective at the station's realized Progress per hour; a **Burst**'s **Unreached sushi** are not waste while they add under 1 % of what the **Burst** gained (ADR 0038). What exactly counts, and the reasons **Auto** names for each, are being decided on #323.
 _Avoid_: Outside HOTEW range, missed lift, wasted sushi
 
 **Chain wait**:
@@ -178,7 +178,7 @@ _Avoid_: Streak
 _Avoid_: Combo build, saving up
 
 **Fill hold**:
-**Auto** holding its **Bursts** every Cycle while it Cooks the **Board** full, once Heat of the East Wind is owned, so the **Wind chains** run on a **Board** with no gaps. With no **Cook rate budget** the Cycle stays in the station while the next **Cook**'s fuel comes within a minute, and plays its **Bursts** once the **Board** is full.
+**Auto** holding its **Bursts** every Cycle while it Cooks the **Board** full, once Heat of the East Wind is owned, so the **Wind chains** run on a **Board** with no gaps. With no **Cook rate budget** the Cycle stays in the station while the next **Cook**'s fuel comes within a minute, and plays its **Bursts** once the **Board** is full. Under **Priority** Auto each held **Burst** is played Combo first: the **Combo** score first, then Auto's objective (ADR 0039).
 _Avoid_: Full-board mode, staircase build
 
 **Creation**:
@@ -240,7 +240,7 @@ What one **Knowledge** EXP on a **Tier** adds now: the gain of that **Tier**'s n
 _Avoid_: Knowledge value, XP value
 
 **Bonus horizon**:
-How many hours of **Progress** a permanent bonus (**Knowledge**, the best **Combo**) is counted for when **Auto** weighs it against **Progress**. Default 24 hours.
+How many hours of **Progress** a permanent bonus (**Knowledge**, the best **Combo**) is counted for when **Auto** weighs it against **Progress**. Default 24 hours. The planner counts those hours at the fuel's Progress per hour; a measurement counts them at the station's realized Progress per hour (ADR 0038).
 _Avoid_: Payback time
 
 **Progress**:

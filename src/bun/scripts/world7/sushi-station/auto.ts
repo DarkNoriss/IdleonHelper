@@ -36,6 +36,8 @@ import type {
   ShakerKind,
 } from "@/shared/sushi/cycle-summary";
 import {
+  type BurstMode,
+  burstPriority,
   COMBO_RECORD_STAT,
   cookBandLeft,
   type Hold,
@@ -126,6 +128,7 @@ import {
 } from "./frozen";
 import { cookTierClicks, readFuelBar, setFuelBar } from "./fuel-bar";
 import { createFuelClock, fuelFloorAtMiss, paceAfterMiss } from "./fuel-clock";
+import { fuelAtLeast, readFuel } from "./fuel-text";
 import { knowledgeAfterPark } from "./knowledge-tab";
 import { createLiveTracker, type LiveSink } from "./live-cycle";
 import { inPlacePlanning, type SushiPlanning } from "./planning-thread";
@@ -180,9 +183,18 @@ export const COOK_WAIT_MS = 1500;
  * game trails the formulas by about 1-3 % while Auto works the window, so
  * the margin alone covered about 30 Cooks of a fill (#244 pass 5): the miss
  * it delays teaches the clock that pace (`paceAfterMiss`), and the clock
- * keeps the margin from there on.
+ * keeps the margin from there on. Since ADR 0041 a Cook the clock holds less
+ * than this for reads the fuel on screen first; the margin and the pace are
+ * the fallback when the line does not read.
  */
 export const COOK_FUEL_MARGIN = 0.3;
+/**
+ * The share of a Cook's cost a wait adds on top of it when the clock counts
+ * from the fuel just read on screen (ADR 0041): only the drift of the wait
+ * itself, at most one Cook's generation, which the game gave 1-3 % short of
+ * the formulas in soaks 5 and 6.
+ */
+export const READ_FUEL_MARGIN = 0.05;
 /**
  * The Creations of a carried-out Merge the read Board shows: a Slot at or
  * above the Tier created (a later lift only raises it). A predicted Wind
@@ -861,7 +873,8 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     progressBefore = boardProgress(read.board);
 
     // Cook tier: the pick, or the player's on the bar. With the Wind it is
-    // paced by the fuel generation with the read Board's Charcoal (ADR 0015).
+    // paced by the fill's fuel generation, from the read Board to that Board
+    // cooked full at the bar's Tier (ADR 0015, 0040).
     // The screen wins over the counted Tier, read every Cycle: a lost click
     // or a trailing Save leaves the count off (#244 pass 4), and the player
     // may have moved the bar while the Save still shows the pick (pass 6).
@@ -878,8 +891,24 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     // not keep the full Board's generation through them.
     let firesNow: Board["fires"] | null = null;
     let clockBoard: Board = read.board;
+    // The fuel on screen wins over the Save's and the clock's count (ADR
+    // 0041): where a Cycle starts those were off by up to two Cooks (#293).
+    const fuelCounted = fuelNow(save, memory, model, read.board, now());
+    const shownAtStart = await readFuel(run.game);
+    if (shownAtStart !== null) {
+      log(
+        "info",
+        `fuel — the screen shows ${shownAtStart.text}; the Save and the fuel clock counted ${amount(fuelCounted)}: the clock counts from the screen`
+      );
+    }
     const clock = createFuelClock(
-      { fuel: fuelNow(save, memory, model, read.board, now()), at: now() },
+      {
+        fuel:
+          shownAtStart === null
+            ? fuelCounted
+            : Math.min(model.fuelCap, fuelAtLeast(shownAtStart)),
+        at: now(),
+      },
       () =>
         fuelGen(
           model,
@@ -1041,17 +1070,18 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       bestCombo = Math.max(bestCombo, combo);
     };
     /**
-     * The Priority's objective; `comboSoFar` is what the running Burst made.
-     * Under the Fill hold every Burst is held, and no Merge is charged for
-     * the Charcoal it frees (ADR 0035).
+     * The objective a Burst played as `mode` is planned with; `comboSoFar` is
+     * what the running Burst made. A held Burst and the record Burst are
+     * played Combo first (ADR 0039, #252). Under the Fill hold every Burst is
+     * held, and no Merge is charged for the Charcoal it frees (ADR 0035).
      */
     const objectiveOf = (
       board: Board,
       comboSoFar: number,
-      forRecord: boolean
+      mode: BurstMode
     ): ObjectiveSpec => ({
       kind: "priority",
-      priority: forRecord ? "combo-record" : priority,
+      priority: burstPriority(priority, mode),
       board,
       model,
       cookTier,
@@ -1078,6 +1108,20 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
      * teaches the pace over the span since (#293).
      */
     let agreedAt = 0;
+    /**
+     * Sets the clock to the fuel read on screen, at least it: there the
+     * clock agrees with the game. False when the line did not read.
+     */
+    const screenFuel = (
+      shown: Awaited<ReturnType<typeof readFuel>>
+    ): boolean => {
+      if (shown === null) {
+        return false;
+      }
+      clock.set(Math.min(model.fuelCap, fuelAtLeast(shown)), now());
+      agreedAt = clock.generated();
+      return true;
+    };
     const wait = run.wait ?? ((ms: number) => delay(ms, run.token));
     /**
      * Cooks into the empty Slots while the fuel lasts, each read. `stay`
@@ -1097,17 +1141,28 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         if (at < 0) {
           break;
         }
+        // Short of the cost and the margin by the clock, the fuel is read on
+        // screen first, and the clock counts from it (ADR 0041); a line that
+        // does not read leaves the clock's count.
+        const fresh =
+          clock.at(now()) <
+            Math.min(model.fuelCap, cost * (1 + COOK_FUEL_MARGIN)) &&
+          screenFuel(await readFuel(run.game));
         // A Cook goes at once while the clock holds its cost; a wait is for
         // the cost and the margin (#293), the margin at most up to the cap.
-        // A Cook tried again on the fuel a miss proves waits for its cost
-        // alone: the floor already is the screen's least.
+        // From a fresh read the margin is the wait's own drift. A Cook tried
+        // again on the fuel a miss proves waits for its cost alone: the floor
+        // already is the screen's least.
         const ms =
           clock.at(now()) >= cost
             ? 0
             : clock.msUntil(
-                cost > model.fuelCap || missed === "floor"
+                cost > model.fuelCap || (missed === "floor" && !fresh)
                   ? cost
-                  : Math.min(model.fuelCap, cost * (1 + COOK_FUEL_MARGIN)),
+                  : Math.min(
+                      model.fuelCap,
+                      cost * (1 + (fresh ? READ_FUEL_MARGIN : COOK_FUEL_MARGIN))
+                    ),
                 now()
               );
         if (ms > 0) {
@@ -1143,11 +1198,14 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         const p = read.board.positions[at];
         const sushi = p?.kind === "slot" ? p.sushi : null;
         if (sushi === null) {
-          // The screen says the fuel was under the cost at the click: the
-          // clock ran ahead of the game since it last agreed with it. That
-          // span teaches the clock the game's pace (#293).
+          // The fuel on screen says what the miss was (ADR 0041): over the
+          // cost, the click was lost or the sushi came late; under it, the
+          // clock ran ahead of the game since it last agreed with it, and
+          // that span teaches the clock the game's pace (#293).
+          const shown = await readFuel(run.game);
+          const lost = shown !== null && fuelAtLeast(shown) >= cost;
           const pace =
-            missed === null
+            missed === null && !lost
               ? paceAfterMiss({
                   pace: clock.pace(),
                   counted: fuelAtClick,
@@ -1160,31 +1218,45 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
             clock.setPace(pace, clickAt);
             memory.pace = pace;
           }
-          // The Cook that last showed sushi proved its cost, so the fuel at
-          // this one is at least most of the generation since: a first miss
-          // is tried again when the clock holds the cost from there. A miss
-          // after that, or with no Cook before it this Cycle, counts from 0
-          // and waits a Cook's fuel; a miss after that is something other
-          // than fuel (#257).
+          // The clock counts from the screen. With no read: the Cook that
+          // last showed sushi proved its cost, so the fuel at this one is at
+          // least most of the generation since, and a first miss is tried
+          // again when the clock holds the cost from there. A miss after
+          // that, or with no Cook before it this Cycle, counts from 0 and
+          // waits a Cook's fuel; a miss after that is something other than
+          // fuel (#257).
           const floor =
-            missed === null
-              ? fuelFloorAtMiss(
-                  lastCook === null
-                    ? null
-                    : clock.pace() * (generatedAtClick - lastCook),
-                  cost
-                )
-              : 0;
-          clock.set(floor, clickAt);
+            shown !== null
+              ? null
+              : missed === null
+                ? fuelFloorAtMiss(
+                    lastCook === null
+                      ? null
+                      : clock.pace() * (generatedAtClick - lastCook),
+                    cost
+                  )
+                : 0;
+          if (floor === null) {
+            screenFuel(shown);
+          } else {
+            clock.set(floor, clickAt);
+          }
           const again = stay && missed !== "zero";
           const next = !again
             ? "no more Cooks this Cycle"
-            : floor > 0
-              ? `the fuel is counted from ${amount(floor)} at this Cook, what the generation since the last Cook that showed sushi proves, and the Cook is tried again at its cost`
-              : "the fuel is counted from 0 at this Cook and the Fill hold waits for a Cook's fuel";
+            : lost
+              ? "the Cook is tried again at once"
+              : shown !== null
+                ? `the screen shows ${shown.text} fuel, and the Cook is tried again when the fuel covers its cost`
+                : floor! > 0
+                  ? `the fuel is counted from ${amount(floor!)} at this Cook, what the generation since the last Cook that showed sushi proves, and the Cook is tried again at its cost`
+                  : "the fuel is counted from 0 at this Cook and the Fill hold waits for a Cook's fuel";
+          const why = lost
+            ? `, though the screen shows ${shown.text} fuel for a cost of ${amount(cost)}: the click was lost or the sushi came late`
+            : `: fuel below cost on screen, though the Save and generation counted ${amount(fuelAtClick)} for a cost of ${amount(cost)}`;
           log(
             "warn",
-            `cook — the Cook at ${slotName(at)} showed no sushi in ${COOK_WAIT_MS} ms: fuel below cost on screen, though the Save and generation counted ${amount(fuelAtClick)} for a cost of ${amount(cost)}; ${next}${
+            `cook — the Cook at ${slotName(at)} showed no sushi in ${COOK_WAIT_MS} ms${why}; ${next}${
               pace === null
                 ? ""
                 : `; the fuel clock now counts ${(pace * 100).toFixed(2)} % of the formulas' generation`
@@ -1194,10 +1266,14 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
             stopCooking = true;
             break;
           }
-          missed = floor > 0 ? "floor" : "zero";
+          missed =
+            missed === null && (floor === null || floor > 0) ? "floor" : "zero";
           continue;
         }
-        if (missed === "floor") {
+        if (fresh) {
+          // The clock counted from the screen just before this Cook: the
+          // span from that read stands.
+        } else if (missed === "floor") {
           // Tried again on the fuel the miss proved: the fuel was just over
           // its cost at the click, so the clock agrees with the screen here.
           agreedAt = generatedAtClick;
@@ -1307,9 +1383,11 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     };
     /**
      * Plays Bursts until no Merge gains; returns the Merges made. The record
-     * Burst (#252) is one Burst, Combo score first.
+     * Burst (#252) is one Burst, Combo score first; a held Burst is played
+     * Combo first too (ADR 0039) and keeps going past a "Burst ended".
      */
-    const burstRound = async (forRecord = false): Promise<number> => {
+    const burstRound = async (mode: BurstMode = "free"): Promise<number> => {
+      const oneBurst = mode === "record";
       let made = 0;
       live.enter("burst");
       let lastMergeAt: number | null = null;
@@ -1356,13 +1434,13 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
             "info",
             "Burst ended — the Combo window ran out before the re-plan"
           );
-          if (forRecord) {
+          if (oneBurst) {
             break;
           }
           endBurst();
           lastMergeAt = null;
         }
-        const objective = objectiveOf(board, combo, forRecord);
+        const objective = objectiveOf(board, combo, mode);
         const since = lastMergeAt === null ? undefined : now() - lastMergeAt;
         let result = await planning.answer(
           {
@@ -1379,7 +1457,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         );
         if (result.kind === "burst-ended") {
           log("info", `Burst ended — ${result.reason}`);
-          if (forRecord) {
+          if (oneBurst) {
             break;
           }
           endBurst();
@@ -1389,7 +1467,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
               kind: "plan",
               board,
               context,
-              objective: objectiveOf(board, 0, forRecord),
+              objective: objectiveOf(board, 0, mode),
               budget: DEFAULT_BUDGET,
             },
             run.token
@@ -1464,7 +1542,6 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     let saltTried = false;
     /** Pepper went on a held full Board (#244): not again after the Bursts. */
     let pepperTried = false;
-    let recordTried = false;
     /** Salt and/or Pepper as the rules decide, on the Board as read now. */
     const useShakers = async (kinds: {
       salt: boolean;
@@ -1511,7 +1588,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
      * Arrangement, the sort towards it is planned again from the read and
      * carried out one read per drag, like a park. The Burst follows at once.
      */
-    const arrange = async (forRecord: boolean): Promise<void> => {
+    const arrange = async (): Promise<void> => {
       run.token.throwIfCancelled();
       live.enter("burst");
       const board = onScreen(read.board);
@@ -1520,7 +1597,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           kind: "arrange",
           board,
           context: contextOf(board),
-          objective: objectiveOf(board, 0, forRecord),
+          objective: objectiveOf(board, 0, "held"),
           budget: HOLD_BUDGET,
         },
         run.token
@@ -1655,8 +1732,8 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
 
     // Cook and Merge repeat while fuel and Slots allow; never a Cook inside a
     // Burst. A hold Cooks and holds its Bursts while a Slot is empty; on the
-    // full Board Salt goes first. A Fill hold then plays its Bursts with the
-    // Priority's objective, Consolidates right after each (ADR 0019, before
+    // full Board Salt goes first. A Fill hold then plays its Bursts Combo
+    // score first (ADR 0039), Consolidates right after each (ADR 0019, before
     // any Cook) and holds again once they free a Slot; a Record hold plays
     // one Burst for the record and ends.
     // With no Cook rate budget (#267) the Fill hold stays in the station for
@@ -1685,7 +1762,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           if (first) {
             log(
               "info",
-              `Burst on the full Board — Fill hold: ${shakers === null ? "" : "Salt first, then "}Bursts with the Priority's objective`
+              `Burst on the full Board — Fill hold: ${shakers === null ? "" : "Salt first, then "}Bursts Combo score first, the Priority's objective as the tie-break`
             );
             saltTried = true;
             pepperTried = true;
@@ -1696,30 +1773,13 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
               "Burst on the full Board — Fill hold: the Cooks filled the Slots the last Bursts freed"
             );
           }
-          // The forecast that holds the Board plans the Burst Combo first;
-          // when it beats the record, the Burst is played the same way
-          // (#244 pass 3: played with Priority Auto's objective, whose record
-          // term is 0 until the record is passed, a depth-8 plan stopped at
-          // Combo 8197 where the forecast was 13701 against 13123).
-          const forRecord =
-            !recordTried &&
-            hold.plannedCombo !== null &&
-            hold.plannedCombo > hold.record;
           // Only the first Burst on the full Board is arranged (ADR 0018).
           if (first) {
-            await arrange(forRecord);
+            await arrange();
           }
-          if (forRecord) {
-            recordTried = true;
-            log(
-              "info",
-              `Burst for a Combo record — the Fill hold's forecast Combo ${hold.plannedCombo} beats the best ${hold.record}: one Burst, Combo score first`
-            );
-            await burstRound(true);
-            await consolidate();
-            continue;
-          }
-          const made = await burstRound();
+          // Every held Burst is played Combo first (ADR 0039), as the Fill
+          // hold's forecast plans it, until a plan makes no Merge.
+          const made = await burstRound("held");
           // Right after the held Burst, before any Cook (ADR 0019): the
           // Slots it frees are cooked into or parked.
           await consolidate();
@@ -1736,7 +1796,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         saltTried = true;
         pepperTried = true;
         await useShakers({ salt: true, pepper: true });
-        await burstRound(true);
+        await burstRound("record");
         continue;
       }
       if ((await burstRound()) === 0) {
