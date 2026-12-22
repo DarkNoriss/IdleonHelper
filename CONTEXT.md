@@ -374,5 +374,13 @@ A shape the player drags over the **Research grid** to raise the bonus of every 
 _Avoid_: Plate, overlay
 
 **Research Auto**:
-The mode of the Research **Script** that does all of its jobs in turn. **Auto** alone always means the Sushi Station's.
+The mode of the Research **Script** that does all of its jobs in turn, one **Research Cycle** per **Run**, until the player stops it. **Auto** alone always means the Sushi Station's.
 _Avoid_: Auto (alone), Research bot
+
+**Research Cycle**:
+One **Run** of **Research Auto** in which something was due: the **Observation trip**, the buys, the **Lenses** and the **Grid shapes**, and then the way back to the character's map. A **Run** that finds nothing due sends no input and is not one. **Cycle** alone always means the Sushi Station's.
+_Avoid_: Cycle (alone), visit, daily run
+
+**Research session**:
+All the **Research Cycles** of one **Research Auto** **Queue item**, each with the summary it left. **Auto session** and **Cycle summary** stay the Sushi Station's.
+_Avoid_: Auto session, history
