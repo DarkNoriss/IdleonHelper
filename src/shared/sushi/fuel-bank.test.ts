@@ -196,6 +196,19 @@ describe("Fuel cap: what a bigger cap is worth in the shop (ADR 0052)", () => {
     );
   });
 
+  it("counts a doubled Fuel Capacity V twice, in the cap and in what a level adds (#384)", () => {
+    const doubled = { ...station, doubledUpgrades: [CAP_V] };
+    const doubledModel = stationModelFromSave(doubled);
+    expect(doubledModel.fuelCap).toBeGreaterThan(model.fuelCap);
+    const after = up(levels, CAP_V);
+    const g = windPaceOf(doubledModel, board, 34)!.fuelGen / 3600;
+    const seconds = (cap: number) => 110 + (need - cap) / g;
+    expect(fuelCapTerm(doubled).gain(levels, after)).toBeCloseTo(
+      Math.log(seconds(doubledModel.fuelCap) / seconds(capOf(doubled, after))),
+      12
+    );
+  });
+
   it("the shop buys Fuel Capacity V before any Fastburn row, and stops buying cap once the bank covers 60 Cooks", () => {
     const options = { extraTerms: upgradeTerms(station) };
     let shop: Shop = {

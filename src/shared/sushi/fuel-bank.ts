@@ -112,7 +112,12 @@ export const fuelCapTerm = (
   const stats = (station.rawSushiData as readonly (readonly unknown[])[])[4];
   const onBar = cookTierOnBar(Number(stats?.[4] ?? 0));
   const capAt = (levels: readonly number[]): number =>
-    fuelCapacity([...levels], knowledge, station.hasBundleV);
+    fuelCapacity(
+      [...levels],
+      station.doubledUpgrades,
+      knowledge,
+      station.hasBundleV
+    );
   return {
     label: "Fuel cap",
     gain: (before, after) => {
