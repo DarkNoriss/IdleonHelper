@@ -1,0 +1,67 @@
+as placed over 2160 h: 28.81G, end rate 13.35M, level 70, Insight levels +1, plans 0, Lens moves 0, plan 0 ms avg 0 max, 0 max cpu, found 26
+    at 48 h: 0.64G, rate 13.31M, level 68
+    at 168 h: 2.24G, rate 13.31M, level 68
+    at 336 h: 4.47G, rate 13.31M, level 68
+    at 720 h: 9.58G, rate 13.35M, level 69
+    at 1080 h: 14.39G, rate 13.35M, level 69
+    at 1440 h: 19.20G, rate 13.35M, level 70
+    at 1800 h: 24.00G, rate 13.35M, level 70
+moving 30 days, finds over 2160 h: 110.95G, end rate 86.01M, level 74, Insight levels +112, plans 90, Lens moves 299, plan 1090 ms avg 1669 max, 1344 max cpu, found 34
+    at 48 h: 0.29G, rate 5.08M, level 68
+    at 168 h: 1.46G, rate 12.66M, level 68
+    at 336 h: 5.09G, rate 31.21M, level 68
+    at 720 h: 17.01G, rate 24.32M, level 70
+    at 1080 h: 35.06G, rate 68.08M, level 71
+    at 1440 h: 59.94G, rate 70.13M, level 72
+    at 1800 h: 81.06G, rate 53.99M, level 73
+   [98 s elapsed]
+fixed 30-day periods, finds over 2160 h: 109.38G, end rate 71.25M, level 73, Insight levels +101, plans 90, Lens moves 249, plan 1360 ms avg 15334 max, 2297 max cpu, found 34
+    at 48 h: 0.29G, rate 5.08M, level 68
+    at 168 h: 1.78G, rate 25.92M, level 68
+    at 336 h: 6.47G, rate 29.09M, level 69
+    at 720 h: 18.60G, rate 41.80M, level 70
+    at 1080 h: 37.20G, rate 64.49M, level 71
+    at 1440 h: 60.79G, rate 66.48M, level 72
+    at 1800 h: 83.94G, rate 69.95M, level 73
+   [221 s elapsed]
+moving 30 days over 2160 h: 55.50G, end rate 33.15M, level 72, Insight levels +89, plans 90, Lens moves 219, plan 1169 ms avg 17451 max, 1500 max cpu, found 26
+    at 48 h: 0.28G, rate 5.06M, level 68
+    at 168 h: 1.12G, rate 7.20M, level 68
+    at 336 h: 4.02G, rate 20.65M, level 68
+    at 720 h: 11.96G, rate 21.96M, level 69
+    at 1080 h: 20.55G, rate 30.59M, level 70
+    at 1440 h: 31.96G, rate 32.15M, level 71
+    at 1800 h: 43.64G, rate 32.69M, level 71
+   [326 s elapsed]
+fixed 30-day periods over 2160 h: 54.57G, end rate 32.97M, level 72, Insight levels +87, plans 90, Lens moves 231, plan 784 ms avg 1439 max, 1219 max cpu, found 26
+    at 48 h: 0.28G, rate 5.06M, level 68
+    at 168 h: 1.31G, rate 15.00M, level 68
+    at 336 h: 4.51G, rate 20.13M, level 68
+    at 720 h: 12.45G, rate 21.17M, level 69
+    at 1080 h: 19.93G, rate 30.79M, level 70
+    at 1440 h: 31.22G, rate 31.69M, level 71
+    at 1800 h: 42.78G, rate 32.51M, level 71
+   [396 s elapsed]
+moving, finds, least gain 0.1% over 2160 h: 110.79G, end rate 53.68M, level 74, Insight levels +117, plans 90, Lens moves 311, plan 2018 ms avg 17849 max, 2641 max cpu, found 34
+    at 48 h: 0.29G, rate 5.08M, level 68
+    at 168 h: 1.46G, rate 12.66M, level 68
+    at 336 h: 4.43G, rate 31.70M, level 68
+    at 720 h: 16.68G, rate 31.99M, level 70
+    at 1080 h: 33.83G, rate 68.64M, level 71
+    at 1440 h: 58.87G, rate 70.51M, level 72
+    at 1800 h: 81.79G, rate 82.19M, level 73
+   [578 s elapsed]
+moving, finds, least gain 0.5% over 2160 h: 109.79G, end rate 86.45M, level 74, Insight levels +114, plans 90, Lens moves 307, plan 2140 ms avg 7261 max, 2641 max cpu, found 34
+    at 48 h: 0.29G, rate 5.08M, level 68
+    at 168 h: 1.46G, rate 12.66M, level 68
+    at 336 h: 4.43G, rate 31.70M, level 68
+    at 720 h: 16.67G, rate 31.89M, level 70
+    at 1080 h: 33.59G, rate 68.46M, level 71
+    at 1440 h: 58.61G, rate 70.32M, level 72
+    at 1800 h: 79.81G, rate 64.37M, level 73
+   [771 s elapsed]
+level 100, Lenses 6/4/4 cpu ms 1828 tables 16
+   [772 s elapsed]
+level 100, Lenses 7/4/5 cpu ms 18188 tables 29
+   [792 s elapsed]
+exit 0
