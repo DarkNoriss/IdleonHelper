@@ -1,20 +1,23 @@
-// Auto's planning off the Bun main thread (#258, ADR 0014): on a full Board
-// one plan, the hold's full-Board forecast and the next steps each take hundreds
-// of ms, and the main thread is the one that hears Stop.
+// Auto's planning off the Bun main thread (#258, ADR 0014), checked without a
+// clock (ADR 0043): a spy on the in-place planning counts what the main thread
+// plans. The requests are the Sample Save's Board at a small budget, so each
+// answer is cheap; the timed full-Board checks are planning-thread.perf.test.ts.
 
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, afterEach, describe, expect, it, spyOn } from "bun:test";
+import { parseSushiStation } from "@/parsers/sushi-station";
 import { contextFromSave } from "@/shared/sushi/board";
-import { HOLD_BUDGET } from "@/shared/sushi/hold";
 import { saveBoard } from "@/shared/sushi/next-steps";
 import { pickCookTier, stationModelFromSave } from "@/shared/sushi/optimizer";
-import { DEFAULT_BUDGET } from "@/shared/sushi/planner";
+import type { Budget } from "@/shared/sushi/planner";
+import * as planningModule from "@/shared/sushi/planning";
 import {
   answerPlanning,
   type ArrangeRequest,
   type HoldRequest,
+  type NextStepsRequest,
   type PlanRequest,
 } from "@/shared/sushi/planning";
-import { fullBoardStation } from "../../../../mainview/app/pages/world-7/sushi-station/testing/station-fixtures";
+import sampleSave from "../../../../../docs/game-data/sample-save.json";
 import {
   createCancellationToken,
   OperationCancelledError,
@@ -26,10 +29,10 @@ const WORKER = new URL(
   import.meta.url
 );
 
-/** ADR 0014: the most the Bun main thread computes in one go. */
-const BUDGET_MS = 50;
+/** Enough search to plan real steps, little enough to answer in ms. */
+const SMALL: Budget = { depth: 3, width: 2 };
 
-const station = fullBoardStation();
+const station = parseSushiStation(sampleSave)!;
 const board = saveBoard(station);
 const context = {
   ...contextFromSave(
@@ -45,7 +48,7 @@ const planRequest: PlanRequest = {
   kind: "plan",
   board,
   context,
-  budget: DEFAULT_BUDGET,
+  budget: SMALL,
   objective: {
     kind: "priority",
     priority: "auto",
@@ -60,17 +63,48 @@ const planRequest: PlanRequest = {
 };
 const holdRequest: HoldRequest = {
   kind: "hold",
-  inputs: { board, context, cookTier, record: 100, priority: "auto" },
+  inputs: {
+    board,
+    context,
+    cookTier,
+    record: 100,
+    priority: "auto",
+    budget: SMALL,
+  },
 };
-
 /** The Fill hold's Arrangement (#272): three whole-Burst forecasts. */
 const arrangeRequest: ArrangeRequest = {
   kind: "arrange",
   board,
   context,
   objective: planRequest.objective,
-  budget: HOLD_BUDGET,
+  budget: SMALL,
 };
+/** The Sample Save without Heat of the East Wind: no Fill hold, so no Arrangement to forecast. */
+const noWind = (() => {
+  const sushi = JSON.parse(sampleSave.data.Sushi) as number[][];
+  sushi[2]![29] = 0;
+  return parseSushiStation({
+    ...sampleSave,
+    data: { ...sampleSave.data, Sushi: JSON.stringify(sushi) },
+  })!;
+})();
+const nextStepsRequest: NextStepsRequest = {
+  kind: "next-steps",
+  input: { station: noWind, settings: {}, budget: SMALL },
+};
+
+const requests = [planRequest, holdRequest, arrangeRequest, nextStepsRequest];
+
+/** Each request answered in place, once, before any spy. */
+const planHere = answerPlanning(planRequest);
+const holdHere = answerPlanning(holdRequest);
+const inPlace = [
+  planHere,
+  holdHere,
+  answerPlanning(arrangeRequest),
+  answerPlanning(nextStepsRequest),
+];
 
 const lines: { level: string; msg: string }[] = [];
 const planning = createSushiPlanning({
@@ -79,89 +113,64 @@ const planning = createSushiPlanning({
 });
 afterAll(() => planning.dispose());
 
-/** The longest gap between 5 ms timer ticks while `work` runs: how long the thread was held. */
-const longestHold = async (work: () => Promise<unknown>) => {
-  let last = performance.now();
-  let longest = 0;
-  const tick = setInterval(() => {
-    const t = performance.now();
-    longest = Math.max(longest, t - last);
-    last = t;
-  }, 5);
-  try {
-    await work();
-  } finally {
-    clearInterval(tick);
-  }
-  return Math.max(longest, performance.now() - last);
-};
+/** Counts every plan the calling thread makes; the worker's own module is not this one. */
+const spyOnThread = () => spyOn(planningModule, "answerPlanning");
+let spy: ReturnType<typeof spyOnThread> | undefined;
+afterEach(() => {
+  spy?.mockRestore();
+  spy = undefined;
+});
 
 describe("Auto's planning off the Bun main thread", () => {
-  it("answers as planning in place: the plan, the Record hold and the next steps", async () => {
+  it("answers as planning in place: the plan, the Record hold, the Arrangement and the next steps", async () => {
     const token = createCancellationToken();
-    const nextStepsRequest = {
-      kind: "next-steps",
-      input: { station, settings: {} },
-    } as const;
-    expect(await planning.answer(planRequest, token)).toEqual(
-      answerPlanning(planRequest)
-    );
-    expect(await planning.answer(holdRequest, token)).toEqual(
-      answerPlanning(holdRequest)
-    );
-    expect(await planning.answer(nextStepsRequest, token)).toEqual(
-      answerPlanning(nextStepsRequest)
-    );
+    for (const [i, request] of requests.entries()) {
+      expect(await planning.answer(request, token)).toEqual(inPlace[i]!);
+    }
     expect(lines).toEqual([]);
-    // Each answer is planned twice, in the worker and in place: past Bun's
-    // 5 s default on a slow machine, though no request holds the thread.
-  }, 20000);
-
-  it("never holds the main thread longer than the budget while a full Board is planned", async () => {
-    const token = createCancellationToken();
-    await planning.answer(planRequest, token); // warm
-    const held = await longestHold(async () => {
-      await planning.answer(planRequest, token);
-      await planning.answer(holdRequest, token);
-    });
-    expect(held).toBeLessThan(BUDGET_MS);
   });
 
-  it("picks the Arrangement of a full 100-Slot Board in the worker within 5 s, the main thread free", async () => {
+  it("plans nothing on the main thread while the worker answers", async () => {
     const token = createCancellationToken();
-    const owned = board.positions.filter((p) => p.kind === "slot").length;
-    expect(owned).toBe(100);
-    let answer: unknown;
-    const started = performance.now();
-    const held = await longestHold(async () => {
-      answer = await planning.answer(arrangeRequest, token);
-    });
-    expect(performance.now() - started).toBeLessThan(5000);
-    expect(held).toBeLessThan(BUDGET_MS);
-    expect(answer).toEqual(answerPlanning(arrangeRequest));
-  }, 20000);
+    await planning.answer(planRequest, token); // the worker is up
+    spy = spyOnThread();
+    await Promise.all(requests.map((r) => planning.answer(r, token)));
+    expect(spy).not.toHaveBeenCalled();
+  });
 
   it("a cancel during planning ends the wait at once, and the next request is answered", async () => {
+    // A full-budget Arrangement takes the worker a while: the cancel, sent
+    // before any reply can come, rejects without waiting for it.
     const token = createCancellationToken();
-    const started = performance.now();
-    const pending = planning.answer(holdRequest, token);
-    setTimeout(() => token.cancel(), 20);
-    await expect(pending).rejects.toBeInstanceOf(OperationCancelledError);
-    // The forecast alone takes hundreds of ms; the cancel does not wait for it.
-    expect(performance.now() - started).toBeLessThan(20 + BUDGET_MS);
-
-    const again = createCancellationToken();
-    expect(await planning.answer(planRequest, again)).toEqual(
-      answerPlanning(planRequest)
+    const pending = planning.answer(
+      { ...arrangeRequest, budget: { depth: 8, width: 64 } },
+      token
     );
+    const settled: string[] = [];
+    pending.then(
+      () => settled.push("answer"),
+      () => settled.push("cancelled")
+    );
+    token.cancel();
+    await Promise.resolve();
+    expect(settled).toEqual(["cancelled"]);
+    await expect(pending).rejects.toBeInstanceOf(OperationCancelledError);
+
+    spy = spyOnThread();
+    const again = createCancellationToken();
+    expect(await planning.answer(planRequest, again)).toEqual(planHere);
+    // The worker that was busy was replaced, not given up for the thread.
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it("a request on a cancelled token is refused before any planning", async () => {
+    spy = spyOnThread();
     const token = createCancellationToken();
     token.cancel();
     await expect(planning.answer(planRequest, token)).rejects.toBeInstanceOf(
       OperationCancelledError
     );
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it("a worker that cannot start: planning falls back to the thread and says so once", async () => {
@@ -171,16 +180,14 @@ describe("Auto's planning off the Bun main thread", () => {
       log: (level, msg) => said.push({ level, msg }),
     });
     const token = createCancellationToken();
+    spy = spyOnThread();
     try {
-      expect(await fallback.answer(planRequest, token)).toEqual(
-        answerPlanning(planRequest)
-      );
-      expect(await fallback.answer(holdRequest, token)).toEqual(
-        answerPlanning(holdRequest)
-      );
+      expect(await fallback.answer(planRequest, token)).toEqual(planHere);
+      expect(await fallback.answer(holdRequest, token)).toEqual(holdHere);
     } finally {
       fallback.dispose();
     }
+    expect(spy).toHaveBeenCalledTimes(2);
     expect(said).toHaveLength(1);
     expect(said[0]!.level).toBe("warn");
     expect(said[0]!.msg).toMatch(
