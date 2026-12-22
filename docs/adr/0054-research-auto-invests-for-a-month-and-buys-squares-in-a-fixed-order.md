@@ -23,6 +23,6 @@ _#368, on the findings of #363 and #367. Not built yet. The order itself is in #
 ## Consequences
 
 - Whoever stops Research Auto in the first days of an investment has lost EXP.
-- The +30% was modelled with a fixed last day. A plan that looks 30 days ahead again every day was not measured, and may invest for too long (#371).
+- The +30% was modelled with a fixed last day. A plan that looks 30 days ahead again every day was measured later and chosen: +25% after 30 days, +93% after 90 (ADR 0056).
 - A buy cannot be undone. A change to the Buy order reaches only points not spent yet.
 - A Grid square the list does not know, after a game update, is not bought until the list has it. The log and the page name it.
