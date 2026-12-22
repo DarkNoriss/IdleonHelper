@@ -190,6 +190,23 @@ export type Hold = {
 export const isHeld = (hold: Pick<Hold, "kind"> | null): boolean =>
   hold?.kind === "fill";
 
+/**
+ * Whether every Burst of Auto's is under the Fill hold with no Cook rate
+ * budget (#267, ADR 0052): the Cycle stays in the station for fuel, holds one
+ * Burst, and fuel stays the Bottleneck. Known before the hold is forecast.
+ */
+export const fillHoldOnly = (auto: {
+  readonly windOwned: boolean;
+  readonly comboMeterOwned: boolean;
+  readonly priority: SushiPriority;
+  readonly cookRateBudget: number | null;
+}): boolean =>
+  auto.windOwned &&
+  auto.cookRateBudget === null &&
+  auto.priority !== "push-tier" &&
+  // The Combo record Priority without Combo Meter is refused: no Burst.
+  !(auto.priority === "combo-record" && !auto.comboMeterOwned);
+
 /** The Board with every empty Slot holding a Cook of `tier` (it lives with the Cook tier pick, ADR 0040). */
 export { cookedFull };
 

@@ -11,6 +11,7 @@ import {
 import {
   autoCookTier,
   bottleneck,
+  describeBottleneck,
   COOK_RATE_BUDGET,
   charcoalSum,
   cookTierOnBar,
@@ -522,6 +523,22 @@ describe("bottleneck", () => {
     expect(
       bottleneck({ fuel: 100, cost: 1000, gen: 300, cap: 5000, emptySlots: 0 })
     ).toEqual({ kind: "fuel", etaHours: 3 });
+  });
+
+  it("a full Board under the Fill hold with no Cook rate budget: fuel, since the next Burst frees the Slots at once (ADR 0052)", () => {
+    const state = {
+      fuel: 2000,
+      cost: 1000,
+      gen: 300,
+      cap: 5000,
+      emptySlots: 0,
+      fillHold: true,
+    };
+    expect(bottleneck(state)).toEqual({ kind: "fuel", etaHours: 0 });
+    expect(describeBottleneck(bottleneck(state), state)).toBe(
+      "fuel is the Bottleneck: the Board is full, the Fill hold's next Burst frees its Slots and the fill after it waits on fuel"
+    );
+    expect(bottleneck({ ...state, emptySlots: 1 })).toEqual({ kind: "none" });
   });
 
   it("generation counts the Charcoal of the read Board: +1 % per Tier above an orange Fire", () => {
