@@ -207,6 +207,15 @@ export const READ_FUEL_MARGIN = 0.05;
  */
 export const COOK_CHECK_READS = 3;
 /**
+ * The share of the generation counted since the fuel line was last read that
+ * the clock may have run ahead of the screen (ADR 0046). A Cook the clock
+ * covers with its margin still reads first when its lead over the cost is
+ * less than this share of that span: the game gave 1-3 % less than the
+ * formulas in soaks 5 and 6, more on a starved machine (soak 8, a `guess`),
+ * and its pause about every 30 s takes about 1-2 % more (ADR 0044).
+ */
+export const STALE_FUEL_DRIFT = 0.1;
+/**
  * The Creations of a carried-out Merge the read Board shows: a Slot at or
  * above the Tier created (a later lift only raises it). A predicted Wind
  * lift the read does not show was not made.
@@ -1138,6 +1147,19 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
      */
     let agreedAt = 0;
     /**
+     * `clock.generated()` at the last read of the fuel line, whether it read
+     * or not: the Cycle's start, then each read below (ADR 0046).
+     */
+    let readAt = 0;
+    const fuelOnScreen = async (): Promise<
+      Awaited<ReturnType<typeof readFuel>>
+    > => {
+      const shown = await readFuel(run.game);
+      clock.at(now());
+      readAt = clock.generated();
+      return shown;
+    };
+    /**
      * Sets the clock to the fuel read on screen, at least it: there the
      * clock agrees with the game. False when the line did not read.
      */
@@ -1172,11 +1194,14 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         }
         // Short of the cost and the margin by the clock, the fuel is read on
         // screen first, and the clock counts from it (ADR 0041); a line that
-        // does not read leaves the clock's count.
+        // does not read leaves the clock's count. A Cook the clock covers
+        // reads first too when its lead over the cost would not outlast the
+        // drift since the last read (ADR 0046).
+        const counted = clock.at(now());
         const firstRead =
-          clock.at(now()) <
-          Math.min(model.fuelCap, cost * (1 + COOK_FUEL_MARGIN))
-            ? await readFuel(run.game)
+          counted < Math.min(model.fuelCap, cost * (1 + COOK_FUEL_MARGIN)) ||
+          counted - cost < STALE_FUEL_DRIFT * (clock.generated() - readAt)
+            ? await fuelOnScreen()
             : null;
         const fresh = screenFuel(firstRead);
         // A Cook goes at once while the clock holds its cost; a wait is for
@@ -1225,7 +1250,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
             break;
           }
           checks++;
-          const check = await readFuel(run.game);
+          const check = await fuelOnScreen();
           if (!screenFuel(check)) {
             break;
           }
@@ -1264,8 +1289,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           // The read after the wait holds the generation since the click,
           // so that is taken off it (ADR 0044); a click on a read that
           // showed the cost was lost.
-          const shown = await readFuel(run.game);
-          clock.at(now());
+          const shown = await fuelOnScreen();
           const atClick =
             shown === null
               ? null

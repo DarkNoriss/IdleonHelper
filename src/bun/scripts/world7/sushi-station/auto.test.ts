@@ -38,6 +38,7 @@ import {
   COOK_BUTTON,
   COOK_TIER_SUSHI,
   COOK_CHECK_READS,
+  STALE_FUEL_DRIFT,
   COOK_FUEL_MARGIN,
   COOK_WAIT_MS,
   comboRecord,
@@ -3313,6 +3314,74 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     expect(lines.filter((l) => l.level === "warn").map((l) => l.msg)).toEqual([
       "sushi-auto: cook — the Cook at r0c4 showed no sushi in 1500 ms, though the screen showed 55 fuel at the click for a cost of 52: the click was lost or the sushi came late; the Cook is tried again at once",
     ]);
+  });
+
+  /**
+   * Nine Cooks into an empty row, each click taking 37 s: about a Cook's
+   * generation, so the clock's lead over the
+   * cost stays where the Save put it while the span since the Cycle's start
+   * read grows. `reads` are the fuel lines in the step of Cook `at`.
+   */
+  const staleCooks = (at: number, reads: readonly string[]) => {
+    const row = (filled: number) => [
+      `8 ${Array.from({ length: 9 }, (_, i) => (i < filled ? "4" : ".")).join(" ")}`,
+    ];
+    return recording(
+      [
+        {
+          looks: [
+            ...readyLooks(),
+            boardLook(row(0)),
+            fuelBarLook(4),
+            firesLook(),
+          ],
+          input: click(COOK_BUTTON),
+        },
+        ...Array.from({ length: 8 }, (_, i) => ({
+          looks: [
+            cookLook(row(i), i + 1, row(i + 1)),
+            ...(i + 2 === at ? reads.map((r) => fuelTextLook(r)) : []),
+          ],
+          input: click(COOK_BUTTON),
+        })),
+        { looks: [cookLook(row(8), 9, row(9))] },
+      ],
+      [
+        saveRead(
+          dir,
+          playing({
+            rows: row(0),
+            fuel: 75,
+            cookTier: 4,
+            highestTierEver: 63,
+            upgrades: FAST,
+          })
+        ),
+      ]
+    );
+  };
+
+  test("a Cook the clock covers reads the fuel first when its lead over the cost is under STALE_FUEL_DRIFT of the generation since the last read (ADR 0046): short there, it waits", async () => {
+    expect(STALE_FUEL_DRIFT).toBe(0.1);
+    const { replay, lines, waits } = await timed(
+      staleCooks(8, ["20", "55"]),
+      37_000
+    );
+
+    expect(replay.input.slice(0, 9)).toEqual(Array(9).fill(click(COOK_BUTTON)));
+    // The clock keeps a lead of about 29-33 over the cost. Cooks 1-7 go on
+    // it; at the 8th, a tenth of the 7 Cooks' generation since the start
+    // read (about 37) passes it, so it reads 20, waits, and reads 55.
+    expect(waits).toHaveLength(1);
+    expect(lines.filter((l) => l.level === "warn")).toEqual([]);
+  });
+
+  test("a Cook the clock covers goes without a read while the span since the last read is short (ADR 0046)", async () => {
+    const { replay, waits } = await timed(staleCooks(7, ["20", "55"]), 37_000);
+
+    // At the 7th, a tenth of 6 Cooks' generation (about 32) is under the lead.
+    expect(replay.input.slice(0, 9)).toEqual(Array(9).fill(click(COOK_BUTTON)));
+    expect(waits).toEqual([]);
   });
 
   test("two Cooks in a row with no sushi under the Fill hold's stay (#257): something other than fuel, no more Cooks this Cycle", async () => {
