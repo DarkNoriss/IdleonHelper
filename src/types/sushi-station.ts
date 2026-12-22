@@ -7,6 +7,11 @@ import type { ExternalSources } from "@/parsers/sushi-station-formulas";
 export type SushiStationData = {
   /** Length = SUSHI_UPG.length (46). Indexed by upgrade id. */
   upgradeLevels: number[];
+  /**
+   * The upgrade ids that hold a Doubler (`Spelunk[52]`): `upgradeQTY` counts
+   * them twice. Any id can be here, not only those that take a Doubler.
+   */
+  doubledUpgrades: readonly number[];
   /** Current spendable currency. */
   bucks: number;
   /**

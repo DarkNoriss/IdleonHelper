@@ -186,7 +186,7 @@ describe("Plates: Cold and Milktoast add their daily Knowledge EXP", () => {
     // EXP a day to the Tier on it (no Lithium: every Fire is green).
     const exp =
       (1 + 55.213_333_333_333_34 / 100) *
-      (1 + upgradeQTY(SUSHI_UPGRADE.thirdDegreeSearing, levels) / 100) *
+      (1 + upgradeQTY(SUSHI_UPGRADE.thirdDegreeSearing, levels, []) / 100) *
       (1 + 617.466_666_666_666_7 / 100);
     const worth = knowledgeRateFromSave(station).knowledge.worth(32);
     expect(worth).toBeGreaterThan(0);

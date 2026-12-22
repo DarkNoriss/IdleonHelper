@@ -50,6 +50,8 @@ export function parseSushiStation(
     (_, i) => Number(ulRaw[i] ?? 0) || 0
   );
 
+  const doubledUpgrades = readDoubledUpgrades(root);
+
   const meta = sushi[4];
   const bucks = Array.isArray(meta) ? Number(meta[3] ?? 0) || 0 : 0;
   const sparks = Array.isArray(meta) ? Number(meta[2] ?? 0) || 0 : 0;
@@ -106,6 +108,7 @@ export function parseSushiStation(
 
   return {
     upgradeLevels,
+    doubledUpgrades,
     bucks,
     researchByCharacter,
     knowledgeCat6Total,
@@ -116,6 +119,21 @@ export function parseSushiStation(
     fuelCurrent,
     externalSources,
   };
+}
+
+// The upgrade ids that hold a Doubler (`Spelunk[52]`), none when the key or the
+// list is missing or malformed. Anything but a whole number of 0 or more is
+// left out, so a `null` never reads as id 0.
+function readDoubledUpgrades(root: IdleonRawData): number[] {
+  const spelunk = parseArrayValue(root.Spelunk);
+  const list: unknown = Array.isArray(spelunk) ? spelunk[52] : null;
+  if (!Array.isArray(list)) {
+    return [];
+  }
+  return list
+    .filter((id) => id !== null && id !== "")
+    .map(Number)
+    .filter((id) => Number.isInteger(id) && id >= 0);
 }
 
 // Parses a value that may be a JSON string or an already-parsed array.

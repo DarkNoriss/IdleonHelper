@@ -1896,7 +1896,13 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       inputs: {
         owned: shakersOwned(levels),
         discovery: save.discovery,
-        fuel: shakerFuelOf(levels, model, onScreen(read.board), fuelAt()),
+        fuel: shakerFuelOf(
+          levels,
+          theStation.doubledUpgrades,
+          model,
+          onScreen(read.board),
+          fuelAt()
+        ),
       },
     }));
     let shakersStopped = false;

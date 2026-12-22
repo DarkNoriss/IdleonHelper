@@ -16,7 +16,11 @@
  *
  * @see docs/game-data/sushi-station.md (Shakers)
  */
-import { SUSHI_UPGRADE, upgradeOwned } from "@/parsers/sushi-station-formulas";
+import {
+  SUSHI_UPGRADE,
+  upgradeOwned,
+  upgradeQTY,
+} from "@/parsers/sushi-station-formulas";
 import { type Board, TOP_TIER } from "./board";
 import { emptySlots, fuelGen, type StationModel } from "./optimizer";
 import { SALT_UNIQUE_CAP, type SaltPrediction, salt } from "./rules";
@@ -52,7 +56,7 @@ export type ShakerFuel = {
   readonly cap: number;
   /** Fuel per hour. */
   readonly gen: number;
-  /** Shake N' Bake's level: 1 h of fuel per use, 10 h with `level` % chance. */
+  /** Shake N' Bake's quantity `Q(20)`: 1 h of fuel per use, 10 h with `Q` % chance. */
   readonly shakeNBake: number;
   readonly overtuned: boolean;
 };
@@ -267,6 +271,7 @@ export const saffronAfterPark = (
 /** What the Shakers' fuel rule needs (Shake N' Bake, Overtuned Fuel). */
 export const shakerFuelOf = (
   levels: readonly number[],
+  doubled: readonly number[],
   model: StationModel,
   board: Board,
   fuel: number
@@ -274,7 +279,7 @@ export const shakerFuelOf = (
   fuel,
   cap: model.fuelCap,
   gen: fuelGen(model, board),
-  shakeNBake: levels[SUSHI_UPGRADE.shakeNBake] ?? 0,
+  shakeNBake: upgradeQTY(SUSHI_UPGRADE.shakeNBake, levels, doubled),
   overtuned: upgradeOwned(levels, SUSHI_UPGRADE.overtunedFuel),
 });
 

@@ -319,8 +319,8 @@ describe("bucks per hour and Saffron (#244 live)", () => {
     levels[22] = 14;
     expect(
       saffronBucks(station, levels) / shopMetrics(station).bucksPerHour(levels)
-    ).toBeCloseTo(Math.round(1 + upgradeQTY(22, levels)), 9);
-    expect(Math.round(1 + upgradeQTY(22, levels))).toBe(15);
+    ).toBeCloseTo(Math.round(1 + upgradeQTY(22, levels, [])), 9);
+    expect(Math.round(1 + upgradeQTY(22, levels, []))).toBe(15);
   });
 });
 

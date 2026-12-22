@@ -166,7 +166,9 @@ export type IdleonRawData = {
   WeeklyBoss?: string | Record<string, unknown>;
 
   /** Spelunking save data — JSON-encoded. Read by grimoire / tesseract /
-   *  compass for cost-discount inputs (3MC redux flag, etc.). */
+   *  compass for cost-discount inputs (3MC redux flag, etc.), and by
+   *  `parseSushiStation`: `[52]` lists the upgrades that hold a Doubler.
+   * @see docs/game-data/sushi-station.md */
   Spelunk?: string;
   // ── Sushi station / world-7 ─────────────────────────────────────────────
   /** Sushi Station state, a JSON-encoded array of 8 arrays (Board, Plates,
