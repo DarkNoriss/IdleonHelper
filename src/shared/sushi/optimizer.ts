@@ -229,8 +229,8 @@ export const GAME_WINDOW_COOKS_PER_HOUR = 3600 / GAME_WINDOW_SECONDS_PER_COOK;
 /**
  * Seconds a Cook the Cook tier's fuel must pay for in a fill, with no Cook
  * rate budget (ADR 0050): the pick is the highest Tier whose fuel comes this
- * often or faster. Live the Game window Cooks every 0.75-0.9 s, and the fuel
- * at the cap pays the fill's first Cooks; on the bench a Tier up ties at
+ * often or faster. Live a Cook the fuel holds for takes 0.08 s and the rest
+ * come at the fuel's pace (#361); on the bench a Tier up ties at
  * 1.0-1.3 s and loses from 1.6 s. Only the pick uses it:
  * `GAME_WINDOW_SECONDS_PER_COOK` still sets the Cooks an hour the pick
  * reports.

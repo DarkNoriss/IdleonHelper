@@ -2207,8 +2207,8 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     // the Cooks after them), before the park: Salt and Pepper unless they
     // already went before a held full Board's Burst, each on the Board as
     // read now and only when it is full. A held Burst leaves Slots empty, so
-    // both go on the held full Board (#244: a Fill-hold Cycle never ends on
-    // a full Board, and Pepper never went); Pepper leaves the Board as it is.
+    // both go on the held full Board (#244: waiting for a full Board at the
+    // Cycle's end, Pepper never went); Pepper leaves the Board as it is.
     await useShakers({ salt: !saltTried, pepper: !pepperTried });
 
     // Park (ADR 0010).

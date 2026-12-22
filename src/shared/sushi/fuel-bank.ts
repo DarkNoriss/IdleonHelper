@@ -3,7 +3,9 @@
  * The fuel on hand when a fill starts pays its first Cooks with no wait, so
  * a cap level is worth the fill time it saves, until the bank pays for the
  * whole fill. Only with Heat of the East Wind and no Cook rate budget, where
- * Auto is always under the Fill hold.
+ * Auto is under the Fill hold (the term knows no Priority or Cook tier
+ * setting: under Push tier it buys the cap too, and it prices the Cook tier
+ * the pick would take).
  *
  * @see docs/adr/0052-the-shop-buys-fuel-cap-until-the-bank-pays-the-fill.md
  */
