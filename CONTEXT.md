@@ -43,6 +43,10 @@ _Avoid_: Debug screenshot, saved frame
 A **Frame** that still shows the **Game window** as it was minutes ago while the game itself keeps running and taking input. It is known by a timed-out wait whose **Frame** is byte-identical to the one before, while a newer **Save** shows the input was taken. A locked or disconnected Windows session no longer causes one: **Frames** are painted by the game on request (ADR 0016). A **Script** sends no input on a **Frozen Frame**.
 _Avoid_: Stale screenshot, stuck capture
 
+**Lava message**:
+The box titled "A MESSAGE FROM LAVA" that the game puts at the top of the **Game window**, over whatever is there. It stays until its X is clicked; Escape does not close it.
+_Avoid_: Popup, banner
+
 **Target**:
 Something a **Script** looks for on a **Frame**: a template image, how to match it (plain or colour-filtered), where on the window to look, and how close a match must be.
 _Avoid_: Image, template, needle

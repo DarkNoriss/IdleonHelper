@@ -4,12 +4,14 @@
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
+import { gameDefaults } from "../../../game/game-defaults";
 import { resolveImagePath } from "../../../game/image-path";
 import {
   hasBackend,
   startTestBackend,
   type TestBackend,
 } from "../../../game/test-backend";
+import { LAVA_MESSAGE, lavaMessageX } from "../../game-nav/lava-message";
 import { PAPER_STACK, STATION_LABEL } from "./station";
 
 const ASSETS = join(import.meta.dir, "../../../../../resources/assets");
@@ -118,5 +120,50 @@ describe.skipIf(!hasBackend())("the paper stack in the town", () => {
   test("not seen with the character standing on it, nor on the open station", async () => {
     expect(await stacks("town-standing-on-stack.png")).toEqual([]);
     expect(await stacks("tabs-sushi.png")).toEqual([]);
+  });
+});
+
+// #393, soak 13: the message sat over the Sushi Station label.
+describe.skipIf(!hasBackend())("the Lava message", () => {
+  let backend: TestBackend;
+
+  beforeAll(() => {
+    backend = startTestBackend();
+  });
+
+  afterAll(async () => {
+    await backend.stop();
+  });
+
+  const messages = async (frame: string) => {
+    const reply = await backend.send("look", {
+      frame: join(FRAMES, frame),
+      debug: false,
+      targets: {
+        message: {
+          image: resolveImagePath(LAVA_MESSAGE.image, ASSETS),
+          matcher: { kind: "gray" },
+          region: null,
+          threshold: gameDefaults.threshold,
+        },
+      },
+    });
+    expect(reply.error).toBeUndefined();
+    const result = reply.result as {
+      sightings: Record<string, { point: { x: number; y: number } }[]>;
+    };
+    return result.sightings.message!.map((s) => s.point);
+  };
+
+  test("seen over the town, its X where soak 13 clicked it", async () => {
+    const [point, ...more] = await messages("town-lava-message.png");
+    expect(more).toEqual([]);
+    expect(lavaMessageX(point!)).toEqual({ x: 613, y: 52 });
+  });
+
+  test("not seen once closed, nor on the open station", async () => {
+    expect(await messages("town-lava-message-closed.png")).toEqual([]);
+    expect(await messages("board-tiers-35-60.png")).toEqual([]);
+    expect(await messages("shop-research-banners.png")).toEqual([]);
   });
 });

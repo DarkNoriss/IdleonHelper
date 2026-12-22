@@ -17,6 +17,7 @@ import {
   delay,
 } from "../../../utils/cancellation-token";
 import { UPGRADER_UI_MATCHER } from "../../_shared/upgrader/index";
+import { closeLavaMessage } from "../../game-nav/lava-message";
 import { closeMenu, Key } from "../../keys";
 import { TIER_LABEL } from "./board-reader";
 import {
@@ -330,7 +331,8 @@ export const readMoveAfterClick = async (
 };
 
 /**
- * Opens the station on its SUSHI tab: already open; else a click on the
+ * Opens the station on its SUSHI tab, the message from Lava closed first
+ * (#393: it sits over the label): already open; else a click on the
  * Sushi Station label if the World 7 town shows it (after Escape closes open
  * panels, and a walk to either side); else MAP, WORLD 7, TELEPORT and the
  * label. Gives up after `OPEN_ATTEMPTS`.
@@ -401,12 +403,15 @@ export const openStation = async (
 
   const reasons: string[] = [];
   for (let attempt = 1; attempt <= OPEN_ATTEMPTS; attempt++) {
+    await closeLavaMessage(game, token, log);
     if (await tabs()) {
       return true;
     }
     let label = await game.look(STATION_LABEL);
     if (label.length === 0) {
       await closePanels();
+      // A world map left open hid the message's X until now (#393).
+      await closeLavaMessage(game, token, log);
       label = await labelOf(await game.look(TOWN_STATION));
     }
     // TELEPORT within the town does not move a character that hides the

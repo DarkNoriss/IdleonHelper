@@ -38,6 +38,7 @@ import {
   firePointOf,
   firesLook,
   gloveLook,
+  lavaMessageLook,
   gloveWaitLook,
   readyLooks,
   recording,
@@ -1076,6 +1077,8 @@ const click = (
 describe("opening the station", () => {
   const b0 = ["4 3 ."];
   const LABEL = { x: 842, y: 240 };
+  /** The Lava message's X, as soak 13 clicked it. */
+  const MESSAGE_X = { x: 613, y: 52 };
   const MENU_BUTTON = { x: 887, y: 327 };
   const noMenu = { op: "look" as const, target: GAME_MENU, sightings: [] };
   const noLabel = { op: "look" as const, target: STATION_LABEL, sightings: [] };
@@ -1160,6 +1163,92 @@ describe("opening the station", () => {
 
     expect(replay.input).toEqual([click(LABEL)]);
     expect(lines[0]!.msg).toBe("sushi-merge: station opened — attempt 1");
+  });
+
+  // #393: the Lava message sits over the label and stays until its X is clicked.
+  test("the Lava message over the label: its X is clicked first, then the label", async () => {
+    const { replay, lines, result } = await run(
+      "merge",
+      withSave(
+        [
+          { looks: [lavaMessageLook(true)], input: click(MESSAGE_X) },
+          {
+            looks: [
+              stationLook("closed"),
+              { op: "look", target: STATION_LABEL, sightings: seen(LABEL) },
+            ],
+            input: click(LABEL),
+          },
+          { looks: opened },
+        ],
+        { rows: b0, highestTierEver: 4 }
+      )
+    );
+    await result;
+
+    expect(replay.input).toEqual([click(MESSAGE_X), click(LABEL)]);
+    expect(lines.map((l) => l.msg).slice(0, 2)).toEqual([
+      "sushi-merge: close the message from Lava — it covers what is under it, and stays until its X is clicked",
+      "sushi-merge: station opened — attempt 1",
+    ]);
+  });
+
+  test("the Lava message under the open world map: Escape closes the map, then its X is clicked, then the label", async () => {
+    const { replay, result } = await run(
+      "merge",
+      withSave(
+        [
+          { looks: [stationLook("closed"), noLabel], input: ESCAPE },
+          { looks: [noMenu, lavaMessageLook(true)], input: click(MESSAGE_X) },
+          {
+            looks: [
+              { ...noTown, sightings: { label: seen(LABEL), stack: [] } },
+            ],
+            input: click(LABEL),
+          },
+          { looks: opened },
+        ],
+        { rows: b0, highestTierEver: 4 }
+      )
+    );
+    await result;
+
+    expect(replay.input).toEqual([ESCAPE, click(MESSAGE_X), click(LABEL)]);
+  });
+
+  test("a Lava message that does not close: 3 clicks and a warning, then the open goes on", async () => {
+    const stuck = { looks: [lavaMessageLook(true)], input: click(MESSAGE_X) };
+    const { replay, lines, result } = await run(
+      "merge",
+      withSave(
+        [
+          stuck,
+          stuck,
+          stuck,
+          {
+            looks: [
+              lavaMessageLook(true),
+              stationLook("closed"),
+              { op: "look", target: STATION_LABEL, sightings: seen(LABEL) },
+            ],
+            input: click(LABEL),
+          },
+          { looks: opened },
+        ],
+        { rows: b0, highestTierEver: 4 }
+      )
+    );
+    await result;
+
+    expect(replay.input).toEqual([
+      click(MESSAGE_X),
+      click(MESSAGE_X),
+      click(MESSAGE_X),
+      click(LABEL),
+    ]);
+    expect(lines.find((l) => l.level === "warn")?.msg).toBe(
+      "sushi-merge: the message from Lava is still there after 3 clicks on its X"
+    );
   });
 
   // #244 pass 6: an open leaves the character by the stack, where the game
