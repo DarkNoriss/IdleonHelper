@@ -18,5 +18,6 @@ _#369, on the findings of #364, #366 and #367. Not built yet._
 ## Consequences
 
 - The active character leaves its map while nobody is looking.
-- Not every Observation can be found this way yet. Two of the 43 are on maps without a point on the world map, and of the three missing on the real account only one was in view on arrival. For those the page names the map, and the player clicks.
-- No roll has been made by a Script yet.
+- Nearly every **Observation** can be found this way (#394). By the game's code, 25 of the 43 are in view after the teleport, 15 after teleporting through a neighbouring map first, and one needs a walk. Two are on maps without a point on the world map: for those the page names the map, and the player clicks. Three of these were seen live.
+- A trip may take one more teleport per map than this ADR counted.
+- One roll has been made in the background, a miss (#394). A find has not been seen yet.
