@@ -120,6 +120,7 @@ import {
   type SushiSave,
   sushiSaveOf,
 } from "./board-reader";
+import { bucksAtLeast, readBucks } from "./bucks-text";
 import {
   FrozenFrames,
   type FrozenState,
@@ -599,6 +600,45 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       await cleanup(game);
     });
 
+  /**
+   * The station with the Board Auto read last (#277): the Save trails it by
+   * minutes, so after a Burst its Board still holds the old sushi.
+   */
+  const stationShown = (): SushiStationData | null => {
+    const lastRead = reader?.lastBoard() ?? null;
+    return station === null || lastRead === null
+      ? station
+      : stationWithBoard(
+          station,
+          firesOnScreen === null
+            ? lastRead
+            : { ...lastRead, fires: firesOnScreen }
+        );
+  };
+
+  /**
+   * The bucks on screen win over the count (ADR 0047): when the line reads,
+   * the count starts from it and drops what the Save, memory, the purchases
+   * and the Saffron had counted. Read on the SUSHI tab only. A line that
+   * does not read leaves the count as it was.
+   */
+  const countFromScreen = async (where: string): Promise<void> => {
+    const shown = await readBucks(run.game);
+    if (shown === null) {
+      return;
+    }
+    const counted = bucksLeft();
+    bucksFrom = bucksAtLeast(shown);
+    spent = 0;
+    shortfall = 0;
+    gained = 0;
+    countChangedAt = now();
+    log(
+      "info",
+      `bucks — the screen shows ${shown.text} ${where}; Auto had counted ${amount(counted)}: the count starts from the screen`
+    );
+  };
+
   const summarize = (
     result: CycleResult,
     nextCycleAt: number,
@@ -615,18 +655,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     }
     const record = recordBefore;
     const recordAfter = Math.max(record, bestCombo ?? 0);
-    // The bucks of the Board Auto read last (#277): the Save trails it by
-    // minutes, so after a Burst its Board still holds the old sushi.
-    const lastRead = reader?.lastBoard() ?? null;
-    const shown =
-      station === null || lastRead === null
-        ? station
-        : stationWithBoard(
-            station,
-            firesOnScreen === null
-              ? lastRead
-              : { ...lastRead, fires: firesOnScreen }
-          );
+    const shown = stationShown();
     const summary: CycleSummary = {
       start,
       end: now(),
@@ -760,6 +789,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       if (!buying) {
         return;
       }
+      await countFromScreen("before the shop");
       const visit: ShopRun = {
         game: run.game,
         token: run.token,
@@ -800,6 +830,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       board: Board | null,
       fuel?: number
     ): Promise<AutoCycle> => {
+      await countFromScreen("at the Cycle's end");
       const steps = await nextStepsOf({
         station: {
           ...theStation,
@@ -1943,8 +1974,9 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       clock.set(fuelAt() + saffron.fuel - base.inputs.fuel.fuel, now());
       if (saffron.used) {
         useShaker("saffron");
+        // The game pays at the rate of the Board it holds: the parked one.
         gained += saffronBucks(
-          theStation,
+          stationShown() ?? theStation,
           levels,
           Math.max(recordBefore, bestCombo ?? 0)
         );

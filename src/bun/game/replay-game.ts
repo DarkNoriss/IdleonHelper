@@ -158,14 +158,15 @@ export const createReplayGame = (
   };
 
   /**
-   * A text read: the recorded answer, or, when the step recorded none (older
-   * Recordings), no text at all, so the Script falls back as on a read that
-   * does not read.
+   * A text read: the recorded answer, or, when the step recorded none for
+   * this request (older Recordings, or a read of another line), no text at
+   * all, so the Script falls back as on a read that does not read.
    */
   const readText = async (request: ReadTextRequest): Promise<TextRead> => {
     checkCancelled();
+    const wanted = canonical({ op: "readText", request });
     const recorded = (recording.steps[step]?.looks ?? []).some(
-      (look) => look.op === "readText"
+      (look) => look.op === "readText" && canonical(keyOf(look)) === wanted
     );
     return recorded
       ? answer<Extract<RecordedLook, { op: "readText" }>>(

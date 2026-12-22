@@ -74,6 +74,7 @@ import {
 import {
   bannerLook,
   boardLook,
+  bucksTextLook,
   firesLook,
   fuelBarLook,
   fuelBarWaitLook,
@@ -434,6 +435,59 @@ describe("a Cycle without Tier Vision", () => {
     expect(lines.map((l) => l.msg)).toContain(
       "sushi-auto: the SUSHI tab did not come back after shopping"
     );
+  });
+
+  test("the bucks on screen win over the Save's (ADR 0047): the shop spends from the read, the summary and memory keep the end read", async () => {
+    const memory = createAutoMemory();
+    const { lines, cycle } = await run(
+      recording(
+        [
+          {
+            looks: [
+              stationLook("sushi-tab"),
+              tabLook("sushi"),
+              gloveLook("off"),
+              tabLook("sushi"),
+              bucksTextLook("1.5e3"),
+            ],
+            input: { op: "click", point: UPGRADE_TAB_POINT },
+          },
+          {
+            looks: [tabWaitLook("sushi", "upgrade"), handleLook(0)],
+            input: { op: "click", point: scrollPoint(17) },
+          },
+          {
+            looks: [handleLook(17), bannerLook([1]), tabLook("upgrade")],
+            input: { op: "click", point: SUSHI_TAB_POINT },
+          },
+          {
+            looks: [
+              tabWaitLook("upgrade", "sushi"),
+              gloveLook("off"),
+              bucksTextLook("1.51e3"),
+            ],
+          },
+        ],
+        [saveRead(dir, noTierVision)]
+      ),
+      {},
+      undefined,
+      memory
+    );
+
+    const msgs = lines.map((l) => l.msg);
+    expect(msgs).toContain(
+      "sushi-auto: bucks — the screen shows 1.5e3 before the shop; Auto had counted 100: the count starts from the screen"
+    );
+    // At least the number shown less its third digit's place.
+    expect(msgs).toContain(
+      "sushi-auto: shop — saving for Must-have Sushi Tier Vision: 1808 bucks, 1490 spendable; nothing else is bought until then"
+    );
+    expect(msgs).toContain(
+      "sushi-auto: bucks — the screen shows 1.51e3 at the Cycle's end; Auto had counted 1490: the count starts from the screen"
+    );
+    expect(cycle.summary.bucks).toBe(1500);
+    expect(memory.bucks).toEqual({ bucks: 1500, at: NOW });
   });
 
   test("only shops: no Board read, no Cook, no drag; MOVE off; the next Cycle at the 60 min ceiling", async () => {
@@ -1361,6 +1415,40 @@ describe("Shakers", () => {
       memory
     );
     expect(again.cycle.summary.bucks / bucks).toBeCloseTo(1, 9);
+  });
+
+  test("Saffron's bucks are rated on the parked Board on screen, not the Save's Board (ADR 0047: the game pays by the Board it holds)", async () => {
+    const { cycle } = await run(
+      recording(
+        [
+          {
+            looks: [
+              ...readyLooks(),
+              boardLook(b1),
+              fuelBarLook(4),
+              firesLook(),
+              panelLook([0, null, 2]),
+              panelLook([0, null, 2]),
+            ],
+            input: click(SHAKER_BUTTON.saffron),
+          },
+          {
+            looks: [
+              panelConfirmLook([0, null, 2], 2, [0, null, 1]),
+              gloveLook("off"),
+            ],
+          },
+        ],
+        [saveRead(dir, { ...shakerSave, bucks: 1000 })]
+      ),
+      noShop
+    );
+    const station = stationOf(saveRead(dir, { ...shakerSave, bucks: 1000 }));
+    const saveRate = shopMetrics(station).bucksPerHour(station.upgradeLevels);
+    const { bucks, bucksPerHour } = cycle.summary;
+    // The summary's rate is the Board on screen's; it is not the Save's.
+    expect(bucksPerHour / saveRate).not.toBeCloseTo(1, 3);
+    expect(bucks / (1000 + bucksPerHour)).toBeCloseTo(1, 9);
   });
 
   test("Shake N' Bake's fuel stops at the fuel cap (#244 live: Auto counted 4e12 fuel under a 4.3e10 cap, so the Advisor filled the Board on paper and slept 60 min)", async () => {
