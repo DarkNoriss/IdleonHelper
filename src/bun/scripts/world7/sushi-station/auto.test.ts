@@ -37,6 +37,7 @@ import {
 import {
   COOK_BUTTON,
   COOK_TIER_SUSHI,
+  COOK_CHECK_READS,
   COOK_FUEL_MARGIN,
   COOK_WAIT_MS,
   comboRecord,
@@ -3027,7 +3028,10 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
               boardLook(b0),
               fuelBarLook(4),
               firesLook(),
+              // At the Cycle's start, before the Cook, and after its wait.
               fuelTextLook("20"),
+              fuelTextLook("20"),
+              fuelTextLook("55"),
             ],
             input: click(COOK_BUTTON),
           },
@@ -3114,7 +3118,13 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
             input: click(COOK_BUTTON),
           },
           {
-            looks: [cookLook(b0, 4, b0), fuelTextLook("30")],
+            // At the miss, before the Cook again, and after its wait.
+            looks: [
+              cookLook(b0, 4, b0),
+              fuelTextLook("30"),
+              fuelTextLook("30"),
+              fuelTextLook("55"),
+            ],
             input: click(COOK_BUTTON),
           },
           { looks: [cookLook(b0, 4, full)] },
@@ -3170,7 +3180,138 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     ]);
     expect(waits).toEqual([]);
     expect(lines.filter((l) => l.level === "warn").map((l) => l.msg)).toEqual([
-      "sushi-auto: cook — the Cook at r0c4 showed no sushi in 1500 ms, though the screen shows 60 fuel for a cost of 52: the click was lost or the sushi came late; the Cook is tried again at once",
+      "sushi-auto: cook — the Cook at r0c4 showed no sushi in 1500 ms, though the screen shows 60 fuel, at least 59 at the click, for a cost of 52: the click was lost or the sushi came late; the Cook is tried again at once",
+    ]);
+  });
+
+  test("a miss whose fuel on screen came after the click (ADR 0044): the generation since is taken off the read, and the miss is a short Cook, not a lost click", async () => {
+    const b0 = ["8 6 6 4 ."];
+    const full = ["8 6 6 4 4"];
+    // Each click takes 10 s: about 17 fuel at FAST's 52.3 a half minute.
+    const { lines } = await timed(
+      recording(
+        [
+          {
+            looks: [
+              ...readyLooks(),
+              boardLook(b0),
+              fuelBarLook(4),
+              firesLook(),
+            ],
+            input: click(COOK_BUTTON),
+          },
+          {
+            looks: [cookLook(b0, 4, b0), fuelTextLook("60")],
+            input: click(COOK_BUTTON),
+          },
+          { looks: [cookLook(b0, 4, full)] },
+        ],
+        [oneEmpty(60)]
+      ),
+      10_000
+    );
+
+    const warns = lines.filter((l) => l.level === "warn").map((l) => l.msg);
+    expect(warns).toHaveLength(1);
+    expect(warns[0]).toMatch(
+      /^sushi-auto: cook — the Cook at r0c4 showed no sushi in 1500 ms: fuel below cost on screen, .*; the screen shows 60 fuel, and the Cook is tried again when the fuel covers its cost$/
+    );
+  });
+
+  /**
+   * A Cook into `b0`'s Slot 3, then one into Slot 4 that waits on the fuel:
+   * `reads` are the fuel lines read after the first Cook, `then` the steps
+   * after the second Cook's click.
+   */
+  const waitedCook = (
+    reads: readonly string[],
+    then: Recording["steps"] = [
+      { looks: [cookLook(["8 6 6 4 ."], 4, ["8 6 6 4 4"])] },
+    ]
+  ) => {
+    const b0 = ["8 6 6 . ."];
+    const b1 = ["8 6 6 4 ."];
+    return recording(
+      [
+        {
+          looks: [...readyLooks(), boardLook(b0), fuelBarLook(4), firesLook()],
+          input: click(COOK_BUTTON),
+        },
+        {
+          looks: [cookLook(b0, 3, b1), ...reads.map((r) => fuelTextLook(r))],
+          input: click(COOK_BUTTON),
+        },
+        ...then,
+      ],
+      [
+        saveRead(
+          dir,
+          playing({
+            rows: b0,
+            fuel: 60,
+            cookTier: 4,
+            highestTierEver: 63,
+            upgrades: FAST,
+          })
+        ),
+      ]
+    );
+  };
+
+  test("a Cook that waited on the fuel reads it again before its click (ADR 0044): short of the cost there, the clock waits the rest and reads again, and the click goes on the read that shows the cost", async () => {
+    // 8 after the first Cook; after the wait the game paused, and shows 40.
+    const { replay, lines, waits } = await timed(
+      waitedCook(["8", "40", "55"]),
+      0
+    );
+
+    expect(replay.input.slice(0, 2)).toEqual([
+      click(COOK_BUTTON),
+      click(COOK_BUTTON),
+    ]);
+    // A Cook's fuel from 7, then from 39 the rest of the cost and margin.
+    expect(waits).toHaveLength(2);
+    expect(waits[1]!).toBeGreaterThan(0);
+    expect(waits[1]!).toBeLessThan(waits[0]! / 2);
+    expect(lines.filter((l) => l.level === "warn")).toEqual([]);
+  });
+
+  test("a Cook that waited reads again at most COOK_CHECK_READS times (ADR 0044): then the clock alone decides", async () => {
+    const { replay, waits } = await timed(waitedCook(["8", "40"]), 0);
+
+    expect(COOK_CHECK_READS).toBe(3);
+    expect(replay.input.slice(0, 2)).toEqual([
+      click(COOK_BUTTON),
+      click(COOK_BUTTON),
+    ]);
+    // The first wait, then one after each of the 3 reads that showed 40.
+    expect(waits).toHaveLength(1 + COOK_CHECK_READS);
+  });
+
+  test("a miss on a click whose read showed the cost (ADR 0044): the click was lost, and the Cook is tried again at once", async () => {
+    const b1 = ["8 6 6 4 ."];
+    const { replay, lines, waits } = await timed(
+      waitedCook(
+        ["8", "55"],
+        [
+          {
+            looks: [cookLook(b1, 4, b1), fuelTextLook("58")],
+            input: click(COOK_BUTTON),
+          },
+          { looks: [cookLook(b1, 4, ["8 6 6 4 4"])] },
+        ]
+      ),
+      0
+    );
+
+    expect(replay.input.slice(0, 3)).toEqual([
+      click(COOK_BUTTON),
+      click(COOK_BUTTON),
+      click(COOK_BUTTON),
+    ]);
+    expect(waits).toHaveLength(1);
+    expect(lines.filter((l) => l.level === "warn").map((l) => l.msg)).toEqual([
+      "sushi-auto: cook — the Cook at r0c4 showed no sushi in 1500 ms, though the screen showed 55 fuel at the click for a cost of 52: the click was lost or the sushi came late; the Cook is tried again at once",
     ]);
   });
 
