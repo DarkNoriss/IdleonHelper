@@ -18,7 +18,7 @@ Infer the repo from `git remote -v`; `gh` does this automatically when run insid
 Integration branch: main
 
 - **Branch**: an issue's branch is named `<type>/<slug>`, with a conventional-commit type, e.g. `chore/migrate-to-bun`, `fix/sushi-fuel-stop`.
-- **Gate**: the `typecheck`, `test` and `build` scripts in `package.json` are all green before a PR opens, along with the lint and format-check scripts where `package.json` has them. Run them with the package manager the lockfile names.
+- **Gate**: the `typecheck`, `test` and `build` scripts in `package.json` are all green before a PR opens, along with the lint and format-check scripts where `package.json` has them. Run them with the package manager the lockfile names. `test` runs the files in parallel and asserts no wall-clock speed (ADR 0043): a failure in it is a defect, not load, so do not re-run it alone or on main to tell a flake. `test:perf` (the `*.perf.test.ts` files: timed planner and off-thread bounds) is not part of the gate; run it on a quiet machine when the change touches a planner, solver, optimizer, simulator or the worker that runs one.
 - **Merge**: PRs are squash-merged into `main` and the branch deleted (`gh pr merge <number> --squash --delete-branch`).
 
 ## Pull requests as a triage surface

@@ -1044,10 +1044,14 @@ describe("planning off the Bun main thread (#258, ADR 0014)", () => {
       planning: stuck,
     });
     await Bun.sleep(50);
-    const stopped = performance.now();
+    // At once, without a clock (ADR 0043): the Run ends before any timer due
+    // at the cancel gets to run.
+    const order: string[] = [];
+    setTimeout(() => order.push("a timer"), 0);
     token.cancel();
     await expect(cycle).rejects.toBeInstanceOf(OperationCancelledError);
-    expect(performance.now() - stopped).toBeLessThan(50);
+    order.push("the end");
+    expect(order[0]).toBe("the end");
   });
 });
 
