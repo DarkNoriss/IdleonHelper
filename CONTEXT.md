@@ -361,6 +361,10 @@ _Avoid_: base, S
 What a **Grid square** level costs, earned mostly by levelling **Research**.
 _Avoid_: PTS, grid point
 
+**Buy order**:
+The fixed order in which **Research Auto** spends **Research Points** on **Grid squares** once the best **EXP squares** are bought. It is the same for every player.
+_Avoid_: tier list, wish list, route
+
 **Grid shape**:
 A shape the player drags over the **Research grid** to raise the bonus of every **Grid square** it touches. A square is raised by one shape at a time.
 _Avoid_: Plate, overlay
