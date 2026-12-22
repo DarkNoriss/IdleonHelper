@@ -109,7 +109,7 @@ Spending fuel to put a new sushi of the **Cook tier** into an empty **Slot**.
 _Avoid_: Fire, produce, spawn
 
 **Cook tier**:
-The **Tier** a **Cook** makes, chosen on the fuel bar and capped by upgrades. With Heat of the East Wind owned, **Auto** picks it below the highest Tier the fuel cap affords: as far as the **Game window** can Cook the fuel as it comes over the **Fill hold**'s fill, from the **Board** as read to the same **Board** cooked full, at a **Cook** every 2 s (at most 6 Tiers; ADR 0040), or in the limited mode as far as the **Cook rate budget** allows.
+The **Tier** a **Cook** makes, chosen on the fuel bar and capped by upgrades. With Heat of the East Wind owned, **Auto** picks it below the highest Tier the fuel cap affords: the highest Tier whose fuel keeps the **Fill hold**'s fill at the **Game window**'s pace of a **Cook** every 2 s, at the fill's fuel generation from the **Board** as read, with the Fires on screen, to the same **Board** cooked full (at most 6 Tiers; ADR 0040, 0045), or in the limited mode as far as the **Cook rate budget** allows.
 
 **Limited mode**:
 The Advisor's setting "Limit Auto's time on the **Game window**", for a PC the player also uses: **Auto** cooks within the **Cook rate budget** and every **Cycle** gives the **Game window** back, with the 1-minute floor before the next (ADR 0012). Off by default: then there is no **Cook rate budget**, and under the **Fill hold** **Auto** stays in the station for the fuel of a **Cook** that comes inside the floor.
