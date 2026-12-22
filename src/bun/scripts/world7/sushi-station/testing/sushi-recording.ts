@@ -19,6 +19,7 @@ import type {
   RecordingStep,
 } from "../../../../game/recording";
 import { boardRequest, slotPositions } from "../board-reader";
+import { BUCKS_TEXT_REQUEST } from "../bucks-text";
 import { firePoint, fireRequest, firesReadRequest } from "../fires";
 import { FUEL_BAR_REQUEST, FUEL_BAR_SETTLE_MS } from "../fuel-bar";
 import { FUEL_TEXT_REQUEST } from "../fuel-text";
@@ -288,6 +289,29 @@ export const fuelTextLook = (shown: string | null): RecordedLook => ({
               nextBest: 17,
             },
           ],
+        },
+});
+
+/**
+ * The bucks line read (ADR 0047): `shown` ("2.16e35"), each glyph its own
+ * place; null, a line that does not read.
+ */
+export const bucksTextLook = (shown: string | null): RecordedLook => ({
+  op: "readText",
+  request: BUCKS_TEXT_REQUEST,
+  result:
+    shown === null
+      ? { text: "?", places: [] }
+      : {
+          text: shown,
+          places: [...shown].map((text, i) => ({
+            x: 850 + 15 * i,
+            width: 14,
+            text,
+            nearest: text,
+            best: 0,
+            nextBest: 9,
+          })),
         },
 });
 

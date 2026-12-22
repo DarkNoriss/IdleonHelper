@@ -5,16 +5,14 @@ import { bucksAtLeast, bucksOfText } from "./bucks-text";
 /** A read of `text`, each character its own place. */
 const readOf = (text: string): TextRead => ({
   text,
-  places: [...text].map(
-    (c, i): TextPlace => ({
-      x: 850 + 15 * i,
-      width: 14,
-      text: c === "?" ? null : c,
-      nearest: c,
-      best: 0,
-      nextBest: 9,
-    })
-  ),
+  places: [...text].map((c, i): TextPlace => ({
+    x: 850 + 15 * i,
+    width: 14,
+    text: c === "?" ? null : c,
+    nearest: c,
+    best: 0,
+    nextBest: 9,
+  })),
 });
 
 describe("the bucks line's number (ADR 0047)", () => {

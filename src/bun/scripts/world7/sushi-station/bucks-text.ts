@@ -59,8 +59,7 @@ export const bucksOfText = (read: TextRead): BucksShown | null => {
   return {
     bucks:
       Number(`${whole}${decimals === "" ? "" : `.${decimals}`}`) * 10 ** power,
-    step:
-      10 ** (power - Math.max(SHOWN_DIGITS - 1, decimals.length)),
+    step: 10 ** (power - Math.max(SHOWN_DIGITS - 1, decimals.length)),
     text: read.text,
   };
 };
