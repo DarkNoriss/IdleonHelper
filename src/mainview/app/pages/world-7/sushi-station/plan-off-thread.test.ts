@@ -3,24 +3,21 @@
 // thread plans. The Sample Save without the Wind at a small budget keeps each
 // plan cheap; the timed full-Board check is plan-off-thread.perf.test.ts.
 import { afterAll, afterEach, describe, expect, it, spyOn } from "bun:test";
-import { parseSushiStation } from "@/parsers/sushi-station";
 import * as nextStepsModule from "@/shared/sushi/next-steps";
 import { nextSteps } from "@/shared/sushi/next-steps";
+import type { Budget } from "@/shared/sushi/planner";
+import {
+  noWind,
+  station as sampleStation,
+} from "@/shared/sushi/testing/sample-next-steps";
 import { SUSHI_AUTO_DEFAULTS } from "@/store/ui-prefs";
-import sampleSave from "../../../../../../docs/game-data/sample-save.json";
 import { createPlanner } from "./plan-off-thread";
 
 /** The Sample Save without Heat of the East Wind: no Fill hold, so no Arrangement to forecast. */
-const station = (() => {
-  const sushi = JSON.parse(sampleSave.data.Sushi) as number[][];
-  sushi[2]![29] = 0;
-  return parseSushiStation({
-    ...sampleSave,
-    data: { ...sampleSave.data, Sushi: JSON.stringify(sushi) },
-  })!;
-})();
+const station = sampleStation(noWind);
 const settings = { ...SUSHI_AUTO_DEFAULTS };
-const budget = { depth: 3, width: 2 };
+/** Enough search to plan real steps, little enough to answer in ms. */
+const budget: Budget = { depth: 3, width: 2 };
 const planner = createPlanner();
 afterAll(() => planner.dispose());
 

@@ -4,11 +4,10 @@
 // answer is cheap; the timed full-Board checks are planning-thread.perf.test.ts.
 
 import { afterAll, afterEach, describe, expect, it, spyOn } from "bun:test";
-import { parseSushiStation } from "@/parsers/sushi-station";
 import { contextFromSave } from "@/shared/sushi/board";
 import { saveBoard } from "@/shared/sushi/next-steps";
 import { pickCookTier, stationModelFromSave } from "@/shared/sushi/optimizer";
-import type { Budget } from "@/shared/sushi/planner";
+import { type Budget, DEFAULT_BUDGET } from "@/shared/sushi/planner";
 import * as planningModule from "@/shared/sushi/planning";
 import {
   answerPlanning,
@@ -17,7 +16,7 @@ import {
   type NextStepsRequest,
   type PlanRequest,
 } from "@/shared/sushi/planning";
-import sampleSave from "../../../../../docs/game-data/sample-save.json";
+import { noWind, station } from "@/shared/sushi/testing/sample-next-steps";
 import {
   createCancellationToken,
   OperationCancelledError,
@@ -32,16 +31,16 @@ const WORKER = new URL(
 /** Enough search to plan real steps, little enough to answer in ms. */
 const SMALL: Budget = { depth: 3, width: 2 };
 
-const station = parseSushiStation(sampleSave)!;
-const board = saveBoard(station);
+const sample = station();
+const board = saveBoard(sample);
 const context = {
   ...contextFromSave(
-    { upgrades: station.upgradeLevels, discovery: [] } as never,
+    { upgrades: sample.upgradeLevels, discovery: [] } as never,
     board
   ),
   comboMeterOwned: true,
 };
-const model = stationModelFromSave(station);
+const model = stationModelFromSave(sample);
 const cookTier = pickCookTier(model);
 
 const planRequest: PlanRequest = {
@@ -57,7 +56,7 @@ const planRequest: PlanRequest = {
     cookTier,
     fuel: 1e12,
     held: true,
-    knowledge: { station, cycles: { now: 0, summaries: [] } },
+    knowledge: { station: sample, cycles: { now: 0, summaries: [] } },
     comboRecord: { best: 100, comboSoFar: 3 },
   },
 };
@@ -81,17 +80,10 @@ const arrangeRequest: ArrangeRequest = {
   budget: SMALL,
 };
 /** The Sample Save without Heat of the East Wind: no Fill hold, so no Arrangement to forecast. */
-const noWind = (() => {
-  const sushi = JSON.parse(sampleSave.data.Sushi) as number[][];
-  sushi[2]![29] = 0;
-  return parseSushiStation({
-    ...sampleSave,
-    data: { ...sampleSave.data, Sushi: JSON.stringify(sushi) },
-  })!;
-})();
+const noWindStation = station(noWind);
 const nextStepsRequest: NextStepsRequest = {
   kind: "next-steps",
-  input: { station: noWind, settings: {}, budget: SMALL },
+  input: { station: noWindStation, settings: {}, budget: SMALL },
 };
 
 const requests = [planRequest, holdRequest, arrangeRequest, nextStepsRequest];
@@ -143,7 +135,7 @@ describe("Auto's planning off the Bun main thread", () => {
     // before any reply can come, rejects without waiting for it.
     const token = createCancellationToken();
     const pending = planning.answer(
-      { ...arrangeRequest, budget: { depth: 8, width: 64 } },
+      { ...arrangeRequest, budget: DEFAULT_BUDGET },
       token
     );
     const settled: string[] = [];
