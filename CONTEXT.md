@@ -345,6 +345,10 @@ _Avoid_: Grid (alone), Board
 One upgrade of the **Research grid**, bought a level at a time with **Research Points**; many unlock something in another part of the game. It can be bought once a square beside it has a level.
 _Avoid_: Node, tile, Slot
 
+**EXP square**:
+A **Grid square** that raises Research EXP, straight away or through **Insight**, while the game is open. Every other square is a non-EXP square, also the ones that only raise what time away earns.
+_Avoid_: Research square, EXP node
+
 **Research Point**:
 What a **Grid square** level costs, earned mostly by levelling **Research**.
 _Avoid_: PTS, grid point
