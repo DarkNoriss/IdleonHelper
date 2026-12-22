@@ -1,0 +1,238 @@
+[
+  {
+    "id": "2026-12-20T21-07-04-570Z#0",
+    "cookTier": 36,
+    "options": {
+      "look": {
+        "rounds": 16,
+        "merges": 1087,
+        "cooks": 1087,
+        "recordBursts": 0,
+        "combos": [
+          16804,
+          37872,
+          42944,
+          44189,
+          27864,
+          42841,
+          31043,
+          35334,
+          39288,
+          40931,
+          36284,
+          39326,
+          42334,
+          31492,
+          34500,
+          37123
+        ],
+        "bestCombo": 44189,
+        "hours": 1.063461111111105,
+        "progressPerHour": 19615963541414117000,
+        "liftProgressPerHour": 19615905966150545000,
+        "knowledgePerHour": 14949996175567639000,
+        "recordPerHour": 6567690941056062000,
+        "totalPerHour": 41133650658037826000,
+        "cookBandLeftPerBurst": 5.5,
+        "underLimitLeftPerBurst": 27.375,
+        "ms": 686072,
+        "trace": [
+          {
+            "round": 0,
+            "combo": 16804,
+            "merges": 72,
+            "liftProgress": 36588036120641540,
+            "topLift": 55,
+            "topMade": 56,
+            "pairBefore": 39,
+            "profileBefore": "60 59 58 55 54 53 52 51 50 49 48 47 46 45 44 43 42 41",
+            "profileAfter": "60 59 58 56 55 54 53 52 51 50x2 49 48 47 46 45 44 43 42 41 40"
+          },
+          {
+            "round": 1,
+            "combo": 37872,
+            "merges": 64,
+            "liftProgress": 1224447312974053400,
+            "topLift": 58,
+            "topMade": 59,
+            "pairBefore": 50,
+            "profileBefore": "60 59 58 56 55 54 53 52 51 50x2 49 48 47 46 45 44 43 42 41 40",
+            "profileAfter": "60 59x5 58 57 56 55 54 53 52 51 50 49 48 47 46 45x3 44 43 42 41 40"
+          },
+          {
+            "round": 2,
+            "combo": 42944,
+            "merges": 73,
+            "liftProgress": 1729343258607222800,
+            "topLift": 58,
+            "topMade": 63,
+            "pairBefore": 45,
+            "profileBefore": "60 59 58 57 56 55 54 53 52 51 50 49 48 47 46 45x3 44 43 42 41 40",
+            "profileAfter": "59 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43 42 41 40"
+          },
+          {
+            "round": 3,
+            "combo": 44189,
+            "merges": 77,
+            "liftProgress": 1729376965510561800,
+            "topLift": 58,
+            "topMade": 62,
+            "pairBefore": 37,
+            "profileBefore": "59 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43 42 41 40",
+            "profileAfter": "60 59 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43 42 41"
+          },
+          {
+            "round": 4,
+            "combo": 27864,
+            "merges": 56,
+            "liftProgress": 864723701487108100,
+            "topLift": 58,
+            "topMade": 59,
+            "pairBefore": 37,
+            "profileBefore": "60 59 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43 42 41",
+            "profileAfter": "60 59x4 58 57 56 55 54 53 52 51 50 49 48 47 46 45x3 44 43 42 41 40"
+          },
+          {
+            "round": 5,
+            "combo": 42841,
+            "merges": 79,
+            "liftProgress": 1729339822633386000,
+            "topLift": 58,
+            "topMade": 64,
+            "pairBefore": 45,
+            "profileBefore": "60 58 57 56 55 54 53 52 51 50 49 48 47 46 45x3 44 43 42 41 40",
+            "profileAfter": "58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43 40"
+          },
+          {
+            "round": 6,
+            "combo": 31043,
+            "merges": 64,
+            "liftProgress": 864831144388984800,
+            "topLift": 58,
+            "topMade": 59,
+            "pairBefore": 37,
+            "profileBefore": "58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43 40",
+            "profileAfter": "59x3 58 57 56 55 54 53 52 51 50 49 48 47x3 46 45 44 43 42 41 40"
+          },
+          {
+            "round": 7,
+            "combo": 35334,
+            "merges": 56,
+            "liftProgress": 1161784667838349300,
+            "topLift": 58,
+            "topMade": 59,
+            "pairBefore": 47,
+            "profileBefore": "60 59 58 57 56 55 54 53 52 51 50 49 48 47x3 46 45 44 43 42 41 40",
+            "profileAfter": "60 59x5 58 57 56 55 54 53x3 52 51 50 49 48 47 46 45 44 43 42 41 40"
+          },
+          {
+            "round": 8,
+            "combo": 39288,
+            "merges": 64,
+            "liftProgress": 1720406187578491000,
+            "topLift": 58,
+            "topMade": 59,
+            "pairBefore": 53,
+            "profileBefore": "60 59 58 57 56 55 54 53x3 52 51 50 49 48 47 46 45 44 43 42 41 40",
+            "profileAfter": "60 59x7 58 57 56 55 54 53 52 51 50 49 48 47 46 45x3 44 43 42 41 40"
+          },
+          {
+            "round": 9,
+            "combo": 40931,
+            "merges": 64,
+            "liftProgress": 1441112951174987800,
+            "topLift": 58,
+            "topMade": 59,
+            "pairBefore": 45,
+            "profileBefore": "59 58 57 56 55 54 53 52 51 50 49 48 47 46 45x3 44 43 42 41 40",
+            "profileAfter": "59x6 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43 42 41 40"
+          },
+          {
+            "round": 10,
+            "combo": 36284,
+            "merges": 64,
+            "liftProgress": 1161924718131937300,
+            "topLift": 58,
+            "topMade": 59,
+            "pairBefore": 37,
+            "profileBefore": "60 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43 42 41 40",
+            "profileAfter": "60 59x4 58 57 56 55 54 53x3 52 51 50 49 48 47 46 45 44 43 42 41 40"
+          },
+          {
+            "round": 11,
+            "combo": 39326,
+            "merges": 64,
+            "liftProgress": 1720406256297967600,
+            "topLift": 58,
+            "topMade": 59,
+            "pairBefore": 53,
+            "profileBefore": "60 58 57 56 55 54 53x3 52 51 50 49 48 47 46 45 44 43 42 41 40",
+            "profileAfter": "60 59x6 58 57 56 55 54 53 52 51 50 49 48 47 46 45x3 44 43 42 41 40"
+          },
+          {
+            "round": 12,
+            "combo": 42334,
+            "merges": 64,
+            "liftProgress": 1729343224247484400,
+            "topLift": 58,
+            "topMade": 59,
+            "pairBefore": 45,
+            "profileBefore": "58 57 56 55 54 53 52 51 50 49 48 47 46 45x3 44 43 42 41 40",
+            "profileAfter": "59x6 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43 42 41 40"
+          },
+          {
+            "round": 13,
+            "combo": 31492,
+            "merges": 56,
+            "liftProgress": 1152953253005099000,
+            "topLift": 58,
+            "topMade": 59,
+            "pairBefore": 37,
+            "profileBefore": "60 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43 42 41 40",
+            "profileAfter": "60 59x4 58 57 56 55 54 53 52 51 50 49 48 47 46 45x3 44 43 42 41 40"
+          },
+          {
+            "round": 14,
+            "combo": 34500,
+            "merges": 56,
+            "liftProgress": 1161890220954615800,
+            "topLift": 58,
+            "topMade": 59,
+            "pairBefore": 45,
+            "profileBefore": "60 58 57 56 55 54 53 52 51 50 49 48 47 46 45x3 44 43 42 41 40",
+            "profileAfter": "60 59x4 58 57 56 55 54 53x3 52 51 50 49 48 47 46 45 44 43 42 41 40"
+          },
+          {
+            "round": 15,
+            "combo": 37123,
+            "merges": 64,
+            "liftProgress": 1432281433262522400,
+            "topLift": 58,
+            "topMade": 59,
+            "pairBefore": 53,
+            "profileBefore": "60 58 57 56 55 54 53x3 52 51 50 49 48 47 46 45 44 43 42 41 40",
+            "profileAfter": "60 59x5 58 57 56 55 54 53 52 51 50 49 48 47x3 46 45 44 43 42 41 40"
+          }
+        ],
+        "plansCut": [
+          2,
+          4,
+          0,
+          0,
+          4,
+          0,
+          3,
+          5,
+          4,
+          4,
+          2,
+          4,
+          4,
+          4,
+          3,
+          3
+        ]
+      }
+    }
+  }
+]

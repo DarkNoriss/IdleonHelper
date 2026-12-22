@@ -1,0 +1,372 @@
+[
+  {
+    "id": "2026-12-20T19-20-38-887Z#0",
+    "cookTier": 34,
+    "options": {
+      "comborec": {
+        "rounds": 14,
+        "merges": 1160,
+        "cooks": 1160,
+        "recordBursts": 0,
+        "combos": [
+          47703,
+          36802,
+          38005,
+          23065,
+          31277,
+          30496,
+          21834,
+          22599,
+          17730,
+          31199,
+          36108,
+          28631,
+          26719,
+          33647
+        ],
+        "bestCombo": 47703,
+        "hours": 1.0826527777777744,
+        "progressPerHour": 8519135116670533000,
+        "liftProgressPerHour": 8519120422616084000,
+        "knowledgePerHour": 8514704861133435000,
+        "recordPerHour": 8453975931067875000,
+        "totalPerHour": 25487815908871840000,
+        "cookBandLeftPerBurst": 0.14285714285714285,
+        "underLimitLeftPerBurst": 12.714285714285714,
+        "ms": 141551,
+        "trace": [
+          {
+            "round": 0,
+            "combo": 47703,
+            "merges": 83,
+            "liftProgress": 1152795816683896800,
+            "topLift": 58,
+            "topMade": 61,
+            "pairBefore": 49,
+            "profileBefore": "60 58 57 56 55 54 53 52 51 50 49x2 47 45 44 43 42 40",
+            "profileAfter": "60 58 57 56 55 54 53 52 51 50 49 48 47 46 45"
+          },
+          {
+            "round": 1,
+            "combo": 36802,
+            "merges": 80,
+            "liftProgress": 1152935789668073500,
+            "topLift": 58,
+            "topMade": 62,
+            "pairBefore": 35,
+            "profileBefore": "60 58 57 56 55 54 53 52 51 50 49 48 47 46 45",
+            "profileAfter": "60 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43 42"
+          },
+          {
+            "round": 2,
+            "combo": 38005,
+            "merges": 93,
+            "liftProgress": 1369095386232258600,
+            "topLift": 58,
+            "topMade": 61,
+            "pairBefore": 35,
+            "profileBefore": "60 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43 42",
+            "profileAfter": "60 59 58 57"
+          },
+          {
+            "round": 3,
+            "combo": 23065,
+            "merges": 81,
+            "liftProgress": 2249978747551744,
+            "topLift": 50,
+            "topMade": 51,
+            "pairBefore": 35,
+            "profileBefore": "60 59 58 57",
+            "profileAfter": "60 59 58 57 51 50 49 48 47 46 45 44 43 42 41 40"
+          },
+          {
+            "round": 4,
+            "combo": 31277,
+            "merges": 76,
+            "liftProgress": 69804703302549500,
+            "topLift": 55,
+            "topMade": 56,
+            "pairBefore": 35,
+            "profileBefore": "60 59 58 57 51 50 49 48 47 46 45 44 43 42 41 40",
+            "profileAfter": "60 59 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43 42 41 40"
+          },
+          {
+            "round": 5,
+            "combo": 30496,
+            "merges": 81,
+            "liftProgress": 1152784392070889500,
+            "topLift": 59,
+            "topMade": 63,
+            "pairBefore": 35,
+            "profileBefore": "60 59 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43 42 41 40",
+            "profileAfter": "60 59 58 57 56 55 54 53 52 51 50 49 48 42 41 40"
+          },
+          {
+            "round": 6,
+            "combo": 21834,
+            "merges": 89,
+            "liftProgress": 567592383571558400,
+            "topLift": 58,
+            "topMade": 61,
+            "pairBefore": 35,
+            "profileBefore": "60 59 58 57 56 55 54 53 52 51 50 49 48 42 41 40",
+            "profileAfter": "59 58 57 56 55 54 42 41"
+          },
+          {
+            "round": 7,
+            "combo": 22599,
+            "merges": 85,
+            "liftProgress": 4358386783092736,
+            "topLift": 51,
+            "topMade": 52,
+            "pairBefore": 35,
+            "profileBefore": "59 58 57 56 55 54 42 41",
+            "profileAfter": "59 58 57 56 55 54 52 51 50 49 48"
+          },
+          {
+            "round": 8,
+            "combo": 17730,
+            "merges": 79,
+            "liftProgress": 4576399323037696,
+            "topLift": 52,
+            "topMade": 53,
+            "pairBefore": 35,
+            "profileBefore": "59 58 57 56 55 54 52 51 50 49 48",
+            "profileAfter": "59 58 57 56 55 54 53 52 51 50 49 48 47 42 41"
+          },
+          {
+            "round": 9,
+            "combo": 31199,
+            "merges": 81,
+            "liftProgress": 576508821577400300,
+            "topLift": 58,
+            "topMade": 60,
+            "pairBefore": 35,
+            "profileBefore": "59 58 57 56 55 54 53 52 51 50 49 48 47 42 41",
+            "profileAfter": "60 59 58 57 56 55 54 53 52 51 50 49 48 47 46 45"
+          },
+          {
+            "round": 10,
+            "combo": 36108,
+            "merges": 80,
+            "liftProgress": 1152929201188241400,
+            "topLift": 58,
+            "topMade": 62,
+            "pairBefore": 35,
+            "profileBefore": "60 59 58 57 56 55 54 53 52 51 50 49 48 47 46 45",
+            "profileAfter": "60 59 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44"
+          },
+          {
+            "round": 11,
+            "combo": 28631,
+            "merges": 83,
+            "liftProgress": 864137799228457000,
+            "topLift": 59,
+            "topMade": 61,
+            "pairBefore": 35,
+            "profileBefore": "60 59 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44",
+            "profileAfter": "60 58 57 56 55 54 53 52 51 50 41 40"
+          },
+          {
+            "round": 12,
+            "combo": 26719,
+            "merges": 74,
+            "liftProgress": 288789726922539000,
+            "topLift": 58,
+            "topMade": 59,
+            "pairBefore": 35,
+            "profileBefore": "60 58 57 56 55 54 53 52 51 50 41 40",
+            "profileAfter": "60 59 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43 42 41 40"
+          },
+          {
+            "round": 13,
+            "combo": 33647,
+            "merges": 95,
+            "liftProgress": 864690604469125100,
+            "topLift": 58,
+            "topMade": 64,
+            "pairBefore": 35,
+            "profileBefore": "60 59 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43 42 41 40",
+            "profileAfter": "60 59"
+          }
+        ]
+      },
+      "auto": {
+        "rounds": 13,
+        "merges": 1095,
+        "cooks": 1095,
+        "recordBursts": 0,
+        "combos": [
+          43995,
+          28930,
+          24576,
+          26357,
+          23823,
+          14558,
+          18376,
+          32280,
+          42056,
+          32723,
+          40420,
+          20251,
+          20538
+        ],
+        "bestCombo": 43995,
+        "hours": 1.0203749999999916,
+        "progressPerHour": 7622167326682871000,
+        "liftProgressPerHour": 7622152644976706000,
+        "knowledgePerHour": 6165993867970721000,
+        "recordPerHour": 6719359985652524000,
+        "totalPerHour": 20507521180306113000,
+        "cookBandLeftPerBurst": 0.5384615384615384,
+        "underLimitLeftPerBurst": 12.076923076923077,
+        "ms": 153322,
+        "trace": [
+          {
+            "round": 0,
+            "combo": 43995,
+            "merges": 78,
+            "liftProgress": 1152812326538182700,
+            "topLift": 58,
+            "topMade": 61,
+            "pairBefore": 49,
+            "profileBefore": "60 58 57 56 55 54 53 52 51 50 49x2 47 45 44 43 42 40",
+            "profileAfter": "60 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43 42 41"
+          },
+          {
+            "round": 1,
+            "combo": 28930,
+            "merges": 81,
+            "liftProgress": 864554685934075900,
+            "topLift": 59,
+            "topMade": 62,
+            "pairBefore": 35,
+            "profileBefore": "60 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43 42 41",
+            "profileAfter": "59 58 57 56 55 54 53 52 51 50 49 48 42 41 40"
+          },
+          {
+            "round": 2,
+            "combo": 24576,
+            "merges": 95,
+            "liftProgress": 576597778940035100,
+            "topLift": 59,
+            "topMade": 61,
+            "pairBefore": 35,
+            "profileBefore": "59 58 57 56 55 54 53 52 51 50 49 48 42 41 40",
+            "profileAfter": "41 40"
+          },
+          {
+            "round": 3,
+            "combo": 26357,
+            "merges": 88,
+            "liftProgress": 8969077125021696,
+            "topLift": 52,
+            "topMade": 53,
+            "pairBefore": 35,
+            "profileBefore": "41 40",
+            "profileAfter": "53 52 51 50 49 48 47 46"
+          },
+          {
+            "round": 4,
+            "combo": 23823,
+            "merges": 90,
+            "liftProgress": 132890187968544770,
+            "topLift": 56,
+            "topMade": 57,
+            "pairBefore": 35,
+            "profileBefore": "53 52 51 50 49 48 47 46",
+            "profileAfter": "57 56 55 54 53 52"
+          },
+          {
+            "round": 5,
+            "combo": 14558,
+            "merges": 87,
+            "liftProgress": 209929411493888,
+            "topLift": 47,
+            "topMade": 48,
+            "pairBefore": 35,
+            "profileBefore": "57 56 55 54 53 52",
+            "profileAfter": "57 56 55 54 53 52 48 47"
+          },
+          {
+            "round": 6,
+            "combo": 18376,
+            "merges": 84,
+            "liftProgress": 2004289438351360,
+            "topLift": 50,
+            "topMade": 51,
+            "pairBefore": 35,
+            "profileBefore": "57 56 55 54 53 52 48 47",
+            "profileAfter": "57 56 55 54 53 52 51 50 49 48 47 46"
+          },
+          {
+            "round": 7,
+            "combo": 32280,
+            "merges": 73,
+            "liftProgress": 720609930750459900,
+            "topLift": 59,
+            "topMade": 60,
+            "pairBefore": 35,
+            "profileBefore": "57 56 55 54 53 52 51 50 49 48 47 46",
+            "profileAfter": "60 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43 42 41 40"
+          },
+          {
+            "round": 8,
+            "combo": 42056,
+            "merges": 83,
+            "liftProgress": 1729346170595049500,
+            "topLift": 59,
+            "topMade": 63,
+            "pairBefore": 35,
+            "profileBefore": "60 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43 42 41 40",
+            "profileAfter": "58 57 56 55 54 53 52 51 50 49 48 47 46"
+          },
+          {
+            "round": 9,
+            "combo": 32723,
+            "merges": 76,
+            "liftProgress": 864724010724753400,
+            "topLift": 59,
+            "topMade": 60,
+            "pairBefore": 35,
+            "profileBefore": "58 57 56 55 54 53 52 51 50 49 48 47 46",
+            "profileAfter": "60 59 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43 42 41"
+          },
+          {
+            "round": 10,
+            "combo": 40420,
+            "merges": 89,
+            "liftProgress": 1720375160734744600,
+            "topLift": 59,
+            "topMade": 62,
+            "pairBefore": 35,
+            "profileBefore": "60 59 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43 42 41",
+            "profileAfter": "59 58 57 56 55 54"
+          },
+          {
+            "round": 11,
+            "combo": 20251,
+            "merges": 88,
+            "liftProgress": 2250614402711552,
+            "topLift": 51,
+            "topMade": 52,
+            "pairBefore": 35,
+            "profileBefore": "59 58 57 56 55 54",
+            "profileAfter": "59 58 57 56 55 54 52"
+          },
+          {
+            "round": 12,
+            "combo": 20538,
+            "merges": 83,
+            "liftProgress": 2109842554617856,
+            "topLift": 50,
+            "topMade": 51,
+            "pairBefore": 35,
+            "profileBefore": "59 58 57 56 55 54 52",
+            "profileAfter": "59 58 57 56 55 54 52 51 50 49 48"
+          }
+        ]
+      }
+    }
+  }
+]

@@ -1,0 +1,251 @@
+[
+  {
+    "id": "2026-12-20T19-20-38-887Z#0",
+    "cookTier": 34,
+    "options": {
+      "look1": {
+        "rounds": 17,
+        "merges": 1022,
+        "cooks": 1022,
+        "recordBursts": 0,
+        "combos": [
+          40806,
+          38182,
+          32790,
+          44954,
+          31016,
+          43104,
+          17503,
+          31404,
+          29320,
+          29320,
+          29320,
+          29320,
+          43136,
+          20501,
+          40355,
+          31016,
+          43253
+        ],
+        "bestCombo": 44954,
+        "hours": 1.035697222222218,
+        "progressPerHour": 19202319342859944000,
+        "liftProgressPerHour": 19202305865326727000,
+        "knowledgePerHour": 16393256816912257000,
+        "recordPerHour": 7223100976082395000,
+        "totalPerHour": 42818677135854600000,
+        "cookBandLeftPerBurst": 11.823529411764707,
+        "underLimitLeftPerBurst": 35.705882352941174,
+        "ms": 375453,
+        "trace": [
+          {
+            "round": 0,
+            "combo": 40806,
+            "merges": 72,
+            "liftProgress": 612381384866005000,
+            "topLift": 58,
+            "topMade": 59,
+            "pairBefore": 49,
+            "profileBefore": "60 58 57 56 55 54 53 52 51 50 49x2 47 45 44 43 42 40",
+            "profileAfter": "60 59x2 58 57 56 55x3 54 53 52 51 50 49 48 47 46 45 44 43 42 41 40"
+          },
+          {
+            "round": 1,
+            "combo": 38182,
+            "merges": 64,
+            "liftProgress": 1405126571253039000,
+            "topLift": 59,
+            "topMade": 59,
+            "pairBefore": 55,
+            "profileBefore": "58 57 56 55x3 54 53 52 51 50 49 48 47 46 45 44 43 42 41 40",
+            "profileAfter": "59x5 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43 42x3 41 40"
+          },
+          {
+            "round": 2,
+            "combo": 32790,
+            "merges": 56,
+            "liftProgress": 865248890088063000,
+            "topLift": 58,
+            "topMade": 59,
+            "pairBefore": 42,
+            "profileBefore": "59 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43 42x3 41 40",
+            "profileAfter": "59x4 58 57 56 55 54 53 52 51 50 49x3 48 47 46 45 44 43 42 41 40"
+          },
+          {
+            "round": 3,
+            "combo": 44954,
+            "merges": 64,
+            "liftProgress": 1728818379243913200,
+            "topLift": 59,
+            "topMade": 59,
+            "pairBefore": 49,
+            "profileBefore": "58 57 56 55 54 53 52 51 50 49x3 48 47 46 45 44 43 42 41 40",
+            "profileAfter": "59x6 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43 42 41 40"
+          },
+          {
+            "round": 4,
+            "combo": 31016,
+            "merges": 56,
+            "liftProgress": 1152929441706410000,
+            "topLift": 59,
+            "topMade": 59,
+            "pairBefore": 35,
+            "profileBefore": "60 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43 42 41 40",
+            "profileAfter": "60 59x4 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43x3 42 41 40"
+          },
+          {
+            "round": 5,
+            "combo": 43104,
+            "merges": 75,
+            "liftProgress": 1729371571031638000,
+            "topLift": 59,
+            "topMade": 62,
+            "pairBefore": 43,
+            "profileBefore": "60 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43x3 42 41 40",
+            "profileAfter": "58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43 42 41"
+          },
+          {
+            "round": 6,
+            "combo": 17503,
+            "merges": 40,
+            "liftProgress": 288371319798497300,
+            "topLift": 58,
+            "topMade": 59,
+            "pairBefore": 35,
+            "profileBefore": "58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43 42 41",
+            "profileAfter": "59 58 57 56 55 54 53 52 51 50 49 48 47x3 46 45 44 43 42 41 40"
+          },
+          {
+            "round": 7,
+            "combo": 31404,
+            "merges": 48,
+            "liftProgress": 1152788876016746500,
+            "topLift": 59,
+            "topMade": 59,
+            "pairBefore": 47,
+            "profileBefore": "59 58 57 56 55 54 53 52 51 50 49 48 47x3 46 45 44 43 42 41 40",
+            "profileAfter": "59x5 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43x3 42 41 40"
+          },
+          {
+            "round": 8,
+            "combo": 29320,
+            "merges": 48,
+            "liftProgress": 1152920817412079600,
+            "topLift": 59,
+            "topMade": 59,
+            "pairBefore": 43,
+            "profileBefore": "59 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43x3 42 41 40",
+            "profileAfter": "59x5 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43x3 42 41 40"
+          },
+          {
+            "round": 9,
+            "combo": 29320,
+            "merges": 48,
+            "liftProgress": 1152920817412079600,
+            "topLift": 59,
+            "topMade": 59,
+            "pairBefore": 43,
+            "profileBefore": "59 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43x3 42 41 40",
+            "profileAfter": "59x5 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43x3 42 41 40"
+          },
+          {
+            "round": 10,
+            "combo": 29320,
+            "merges": 48,
+            "liftProgress": 1152920817412079600,
+            "topLift": 59,
+            "topMade": 59,
+            "pairBefore": 43,
+            "profileBefore": "59 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43x3 42 41 40",
+            "profileAfter": "59x5 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43x3 42 41 40"
+          },
+          {
+            "round": 11,
+            "combo": 29320,
+            "merges": 48,
+            "liftProgress": 1152920817412079600,
+            "topLift": 59,
+            "topMade": 59,
+            "pairBefore": 43,
+            "profileBefore": "59 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43x3 42 41 40",
+            "profileAfter": "59x5 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43x3 42 41 40"
+          },
+          {
+            "round": 12,
+            "combo": 43136,
+            "merges": 73,
+            "liftProgress": 1729372095017648000,
+            "topLift": 59,
+            "topMade": 61,
+            "pairBefore": 43,
+            "profileBefore": "59 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43x3 42 41 40",
+            "profileAfter": "60 59 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43 42 41 40"
+          },
+          {
+            "round": 13,
+            "combo": 20501,
+            "merges": 40,
+            "liftProgress": 576469187619192800,
+            "topLift": 58,
+            "topMade": 59,
+            "pairBefore": 35,
+            "profileBefore": "60 59 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43 42 41 40",
+            "profileAfter": "60 59x3 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43x3 42 41 40"
+          },
+          {
+            "round": 14,
+            "combo": 40355,
+            "merges": 64,
+            "liftProgress": 1152911978369384400,
+            "topLift": 59,
+            "topMade": 59,
+            "pairBefore": 43,
+            "profileBefore": "59 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43x3 42 41 40",
+            "profileAfter": "59x5 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43 42 41 40"
+          },
+          {
+            "round": 15,
+            "combo": 31016,
+            "merges": 56,
+            "liftProgress": 1152929441706410000,
+            "topLift": 59,
+            "topMade": 59,
+            "pairBefore": 35,
+            "profileBefore": "59 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43 42 41 40",
+            "profileAfter": "59x5 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43x3 42 41 40"
+          },
+          {
+            "round": 16,
+            "combo": 43253,
+            "merges": 71,
+            "liftProgress": 1729372438615031800,
+            "topLift": 59,
+            "topMade": 61,
+            "pairBefore": 43,
+            "profileBefore": "59 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43x3 42 41 40",
+            "profileAfter": "60 59 58 57 56 55 54 53 52 51 50 49 48 47 46 45 44 43 42 41 40"
+          }
+        ],
+        "plansCut": [
+          2,
+          4,
+          3,
+          4,
+          4,
+          0,
+          5,
+          5,
+          5,
+          5,
+          4,
+          4,
+          0,
+          6,
+          4,
+          4,
+          0
+        ]
+      }
+    }
+  }
+]
