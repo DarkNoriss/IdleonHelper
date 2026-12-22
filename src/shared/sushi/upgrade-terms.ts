@@ -29,6 +29,8 @@
  *   Fires the Fire rule sets on the Save's Board (Potassium Firelighter) is
  *   worth Δln bucks/hr + Δln Progress/hr + Bonus horizon x Δ Knowledge rate
  *   at the Save's Sparks plus a Bonus horizon of each purple Fire's.
+ * - **Fuel cap** (ADR 0052, fuel-bank.ts): the fill time a bigger cap saves
+ *   a held Cycle, until the Fuel bank pays for the whole fill.
  *
  * @see docs/game-data/sushi-station.md
  */
@@ -43,6 +45,7 @@ import {
 } from "@/parsers/sushi-station-formulas";
 import type { SushiStationData } from "@/types/sushi-station";
 import { type Board, COLUMNS, type Position, TOP_TIER } from "./board";
+import { fuelCapTerm } from "./fuel-bank";
 import type { KnowledgeModel } from "./knowledge";
 import {
   type CycleHistory,
@@ -361,16 +364,25 @@ export const sparksTerm = (
   const bottleneckNow: Bottleneck = slotsAreTheBottleneck(station, history)
     ? { kind: "slots", urgencyHours: 0 }
     : { kind: "fuel", etaHours: 0 };
-  const purple = (levels: readonly number[]): number =>
-    fireRule(
-      board,
-      fireModelFromSave(
-        { ...station, upgradeLevels: [...levels] },
-        history,
-        knowledgeRate
-      ),
-      bottleneckNow
-    ).fires.filter((f) => f === FIRE.potassium).length;
+  // The Fire rule is over a ms a run and most rows leave its model as it is,
+  // so each model runs it once: a shop decision stays under 50 ms (ADR 0014).
+  const purpleOf = new Map<string, number>();
+  const purple = (levels: readonly number[]): number => {
+    const model = fireModelFromSave(
+      { ...station, upgradeLevels: [...levels] },
+      history,
+      knowledgeRate
+    );
+    const key = JSON.stringify(model);
+    let k = purpleOf.get(key);
+    if (k === undefined) {
+      k = fireRule(board, model, bottleneckNow).fires.filter(
+        (f) => f === FIRE.potassium
+      ).length;
+      purpleOf.set(key, k);
+    }
+    return k;
+  };
   const sparks = station.sparks;
   const step = sparksOverHorizon(horizonHours);
   const earnings = new Map<
@@ -428,7 +440,7 @@ export const sparksTerm = (
 /**
  * Every term the optimizer adds to bucks and Progress per hour: the
  * Knowledge rate (#253), Slots, Plates, Shakers and cheaper upgrades (#256),
- * Sparks (ADR 0022).
+ * Sparks (ADR 0022), the fuel cap (ADR 0052).
  */
 export const upgradeTerms = (
   station: SushiStationData,
@@ -443,5 +455,6 @@ export const upgradeTerms = (
     cheaperUpgradesTerm(station.doubledUpgrades),
     shakersTerm(station, bottleneck, knowledgeRate.knowledge),
     sparksTerm(station, history, knowledgeRate),
+    fuelCapTerm(station, history),
   ];
 };

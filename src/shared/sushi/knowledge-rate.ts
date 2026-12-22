@@ -128,20 +128,31 @@ export const creationsFromCooks = (
 
 /**
  * Whether Slots are the Bottleneck: the last Cycle summary's Bottleneck when
- * one has it, else the Save's (fuel covers the Cook, no Slot empty).
+ * one has it, else the Save's (fuel covers the Cook, no Slot empty). Never
+ * under the Fill hold with no Cook rate budget (ADR 0052): the next Burst
+ * frees the Slots and the fill after it waits on fuel. A summary says so by
+ * its hold; the Save alone knows no Priority, so the Wind is taken for it.
  */
 export const slotsAreTheBottleneck = (
   station: SushiStationData,
   history: CycleHistory | undefined
 ): boolean => {
+  const model = stationModelFromSave(station);
+  const windNoBudget =
+    model.windOwned === true && (model.cookRateBudget ?? null) === null;
   const last = history?.summaries.reduce<CycleSummary | null>(
     (a, s) => (s.bottleneck !== null && (a === null || s.end > a.end) ? s : a),
     null
   );
   if (last != null) {
-    return last.bottleneck === "slots";
+    return (
+      last.bottleneck === "slots" &&
+      !(windNoBudget && last.hold?.kind === "fill")
+    );
   }
-  const model = stationModelFromSave(station);
+  if (windNoBudget) {
+    return false;
+  }
   const board = saveBoard(station);
   return (
     bottleneck({

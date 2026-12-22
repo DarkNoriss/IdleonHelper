@@ -1,6 +1,8 @@
 // The fuel line read on soak 6's Frames (#293, ADR 0041), black but for the
 // fuel panel: 28.4B with the UPGRADE tab open, 39B (no point), 15.6B and the
-// cap's 43.7B. Needs the published backend (`bun run build:backend`);
+// cap's 43.7B. "288B" (ADR 0052: the bigger cap shows three digits and no
+// point) was not seen live yet: it is composed from the 28.4B Frame's own
+// glyphs at their 8 px pitch, recentred. Needs the published backend (`bun run build:backend`);
 // skipped without it.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
@@ -49,6 +51,7 @@ describe.skipIf(!hasBackend())("the fuel line on soak 6's Frames", () => {
     ["fuel-39B.png", "Fuel:39B?", 39e9, 1e9],
     ["fuel-15.6B.png", "Fuel:15.6B?", 15.6e9, 0.1e9],
     ["fuel-43.7B-cap.png", "Fuel:43.7B?", 43.7e9, 0.1e9],
+    ["fuel-288B-composed.png", "Fuel:288B?", 288e9, 1e9],
   ])("%s reads %s", async (frame, text, fuel, step) => {
     const got = await read(frame);
     expect(got.text).toBe(text);
@@ -66,6 +69,7 @@ describe.skipIf(!hasBackend())("the fuel line on soak 6's Frames", () => {
       "fuel-39B.png",
       "fuel-15.6B.png",
       "fuel-43.7B-cap.png",
+      "fuel-288B-composed.png",
     ]) {
       const got = await read(frame);
       for (const place of got.places.slice(0, -1)) {

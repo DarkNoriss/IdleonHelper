@@ -30,6 +30,12 @@ describe("the fuel line's number (ADR 0041)", () => {
     expect(shown.step).toBe(1e9);
   });
 
+  test("three digits before the B, as a bigger cap shows (ADR 0052)", () => {
+    const shown = fuelOfText(readOf("Fuel:288B?"))!;
+    expect(shown.fuel).toBe(288e9);
+    expect(shown.step).toBe(1e9);
+  });
+
   test("a bare number reads as itself (guess: no unit under 1000)", () => {
     expect(fuelOfText(readOf("Fuel:20?"))).toEqual({
       fuel: 20,

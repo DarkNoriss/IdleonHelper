@@ -37,6 +37,7 @@ import { consolidation } from "./consolidation";
 import type { CycleSummary } from "./cycle-summary";
 import {
   burstHold,
+  fillHoldOnly,
   type BurstMode,
   burstPriority,
   COMBO_RECORD_STAT,
@@ -654,12 +655,21 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   const picking = settingOn(settings.letScriptPickCookTier);
   const cookTier = picking ? pick.tier : onBar;
   const cost = fuelCost(cookTier);
+  const priority = settings.priority ?? "auto";
+  /** Every Burst is held with no Cook rate budget: one a Cycle, fuel the Bottleneck (ADR 0052). */
+  const fillHold = fillHoldOnly({
+    windOwned: model.windOwned === true,
+    comboMeterOwned: upgradeOwned(levels, SUSHI_UPGRADE.comboMeter),
+    priority,
+    cookRateBudget: station.cookRateBudget ?? null,
+  });
   const state = {
     fuel,
     cost,
     gen: fuelGen(model, now),
     cap: model.fuelCap,
     emptySlots: emptySlots(now),
+    fillHold,
   };
   const b = bottleneck(state);
 
@@ -740,7 +750,6 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
     });
   }
   const empty = emptySlots(before);
-  const priority = settings.priority ?? "auto";
   const context = contextFromSave(
     { upgrades: levels, discovery: numbers(sushi[5]) },
     before
@@ -749,25 +758,22 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   // while each more Cook's fuel comes within the 1-minute floor: it Cooks
   // every empty Slot this Cycle, whatever the fuel on hand.
   const refillHours = state.gen > 0 ? cost / state.gen : Infinity;
-  const staysForFuel =
-    station.cookRateBudget === null &&
-    context.windOwned &&
-    priority !== "push-tier" &&
-    !(priority === "combo-record" && !context.comboMeterOwned) &&
-    refillHours * 60 <= NEXT_CYCLE_MIN_MINUTES;
+  const staysForFuel = fillHold && refillHours * 60 <= NEXT_CYCLE_MIN_MINUTES;
   const onHand = cost > 0 ? Math.floor(fuel / cost) : 0;
   const affordable = staysForFuel ? Math.max(empty, onHand) : onHand;
   const cooksNow = Math.min(empty, affordable);
-  const short = b.kind === "fuel" && !staysForFuel;
+  const short = fuel < cost && !staysForFuel;
+  /** No Slot for the Cook the fuel covers: a Merge goes first. */
+  const noSlot = fuel >= cost && empty === 0;
   steps.push({
     kind: "cook",
     decision: short
       ? `wait for fuel, then Cook Tier ${cookTier}`
-      : b.kind === "slots"
+      : noSlot
         ? `Cook nothing until a Merge frees a Slot`
         : `Cook Tier ${cookTier} into ${plural(cooksNow, "empty Slot")}`,
     reason: `${describeBottleneck(b, state)}${
-      b.kind === "slots"
+      noSlot
         ? ""
         : staysForFuel && onHand < empty
           ? `; the fuel for each more Cook comes in ${hoursText(refillHours)}, so the Cycle stays in the station and Cooks as it comes`
@@ -1072,7 +1078,8 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   // With no Cook rate budget (#267) a Fill hold's Cycle stays for the fuel
   // and the next one comes with the next Cook's fuel, with no 1-minute
   // floor; the limited mode wakes for every empty Slot or the cap's share.
-  const staying = hold?.kind === "fill" && station.cookRateBudget === null;
+  // On a full Board that action is the held Burst, at once (ADR 0052).
+  const staying = hold?.kind === "fill" && fillHold;
   const fillWait = hold?.kind === "fill" && !staying && emptyAtEnd > 0;
   const nextCookWait = (from: number) => {
     const hours = gen > 0 ? Math.max(0, cost - from) / gen : Infinity;
@@ -1094,9 +1101,14 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
       // hand while a Slot is empty now, else after the Bursts (#267).
       staying && empty > 0
       ? nextCookWait(fuel)
-      : emptyAtEnd > 0
-        ? nextCookWait(fuelLeft)
-        : null;
+      : staying && merges > 0
+        ? {
+            minutes: 0,
+            why: "the Board is full, so the held Burst goes at once: arranged, and with its stop",
+          }
+        : emptyAtEnd > 0
+          ? nextCookWait(fuelLeft)
+          : null;
   const nextCycleMinutes = sleep(
     [fuelWait, bucksWait],
     "",

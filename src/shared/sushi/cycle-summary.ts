@@ -106,6 +106,13 @@ export type CycleSummary = {
     readonly predicted: number;
     readonly read: number;
   } | null;
+  /**
+   * Milliseconds the Cycle's fill waited on fuel, past what the Fuel bank
+   * paid for (ADR 0052): from each round's first wait to its last Cook. Null
+   * when the Cycle does not stay for fuel (no Fill hold, the limited mode);
+   * absent in summaries kept before #374.
+   */
+  readonly fillWaitMs?: number | null;
   readonly nextCycleAt: number;
   readonly nextCycleWhy: string;
 };

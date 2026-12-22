@@ -9,7 +9,8 @@
 // out; a locked or disconnected session plays on (ADR 0016). The hold
 // (`@/shared/sushi/hold`): with Heat of the East Wind every Cycle Cooks and
 // holds its Bursts while a Slot is empty, then Salts and Bursts on the full
-// Board (the Fill hold, #261, ADR 0015), and Cooks `c* - k` within the Cook
+// Board (the Fill hold, #261, ADR 0015; one held Burst a Cycle with no Cook
+// rate budget, ADR 0052), and Cooks `c* - k` within the Cook
 // rate budget; without the Wind, with Combo Meter, a full-Board Burst that
 // beats the best Combo does the same for one Burst (the Record hold, #252).
 // The Knowledge tab (#251, knowledge-tab.ts) after the park and Saffron. The
@@ -46,6 +47,7 @@ import {
   burstPriority,
   COMBO_RECORD_STAT,
   cookBandLeft,
+  fillHoldOnly,
   type Hold,
   HOLD_BUDGET,
   holdName,
@@ -433,6 +435,9 @@ export const summaryLine = (s: CycleSummary): string =>
     s.cycleCombo === null
       ? "no Combo Meter"
       : `best Combo ${s.cycleCombo} (record ${s.bestComboBefore}${s.bestComboAfter === s.bestComboBefore ? "" : ` -> ${s.bestComboAfter}`})`,
+    ...(s.fillWaitMs == null
+      ? []
+      : [`fill waited ${duration(s.fillWaitMs)} on fuel`]),
     ...(s.hold == null
       ? []
       : [
@@ -648,6 +653,8 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
   /** Where each held Burst stopped (ADR 0048). */
   const burstStops: BurstStopEnd[] = [];
   let consolidationEnd: CycleSummary["consolidation"] = null;
+  /** How long the fill waited on fuel; null when the Cycle does not stay for it (ADR 0052). */
+  let fillWaitMs: number | null = null;
   let highestTier = 0;
   let newTiers: number[] = [];
   let fuelLeft: number | null = null;
@@ -778,6 +785,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       burstStops: [...burstStops],
       cookTier: barAtEnd,
       longestWindChain,
+      fillWaitMs,
       nextCycleAt,
       nextCycleWhy,
     };
@@ -1009,6 +1017,14 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     // may have moved the bar while the Save still shows the pick (pass 6).
     const counted = barTier(save, memory);
     const picking = settingOn(settings.letScriptPickCookTier);
+    const priority = settings.priority ?? "auto";
+    /** Every Burst is held with no Cook rate budget: one a Cycle, fuel the Bottleneck (ADR 0052). */
+    const fillHold = fillHoldOnly({
+      windOwned: contextOf(read.board).windOwned,
+      comboMeterOwned: contextOf(read.board).comboMeterOwned,
+      priority,
+      cookRateBudget: cookRateBudgetOf(settings),
+    });
     const onBar = (await readFuelBar(run.game)) ?? counted;
     // A higher Tier on the bar stays near the pick's pace (#298, ADR 0050).
     // This first pick is on the Save's Fires, which trail the screen by
@@ -1094,6 +1110,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         cookTier: parkTier,
         fuel: fuelAt(),
         mittens: upgradeOwned(levels, SUSHI_UPGRADE.movementMittens),
+        fillHold,
       }
     );
     need(laid !== null, "Slot layout");
@@ -1164,7 +1181,6 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     say("cook");
 
     // Burst with the Priority's objective (ADR 0010, 0013).
-    const priority = settings.priority ?? "auto";
     const comboMeter = contextOf(read.board).comboMeterOwned;
     if (comboMeter) {
       bestCombo = 0;
@@ -1295,6 +1311,8 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       live.enter("cook");
       /** The wait is logged once a round, not once a Cook (#257). */
       let told = false;
+      /** The round's first wait for fuel: from there the fuel paces it. */
+      let waitedFrom: number | null = null;
       while (!stopCooking) {
         run.token.throwIfCancelled();
         const at = firstEmpty(read.board);
@@ -1371,6 +1389,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
             );
             told = true;
           }
+          waitedFrom ??= now();
           live.fuelAt(now() + ms);
           await wait(ms);
           live.fuelAt(null);
@@ -1561,6 +1580,9 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           memory.cookTier = shown === null ? null : { tier: shown, at: now() };
           stopCooking = true;
         }
+      }
+      if (waitedFrom !== null) {
+        fillWaitMs = (fillWaitMs ?? 0) + now() - waitedFrom;
       }
       if (made.length > 0) {
         const tiers = made
@@ -2105,13 +2127,16 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     // any Cook) and holds again once they free a Slot; a Record hold plays
     // one Burst for the record and ends.
     // With no Cook rate budget (#267) the Fill hold stays in the station for
-    // fuel that comes inside the 1-minute floor until its full-Board Bursts;
-    // the limited mode gives the Game window back, as ADR 0012 has it.
-    const staysForFuel =
-      hold?.kind === "fill" && cookRateBudgetOf(settings) === null;
+    // fuel that comes inside the 1-minute floor until its full-Board Burst,
+    // and plays one a Cycle (ADR 0052): the Cooks after it may fill the Board
+    // again, and the next Cycle arranges that Burst and gives it a stop. The
+    // limited mode gives the Game window back, as ADR 0012 has it.
+    if (fillHold) {
+      fillWaitMs = 0;
+    }
     let burstFull = false;
     for (let round = 0; round < MAX_ROUNDS; round++) {
-      await cookRound(staysForFuel && holding && !burstFull);
+      await cookRound(fillHold && holding && !burstFull);
       if (refused) {
         break;
       }
@@ -2121,6 +2146,13 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           log(
             "info",
             `${holdName(hold.kind)} — ${plural(empty, "Slot")} still empty: no Burst ${hold.kind === "fill" ? "until the Board is full, so the Wind chains run on a Board with no gaps" : "this Cycle, the Board fills for a Combo record"}`
+          );
+          break;
+        }
+        if (fillHold && burstFull) {
+          log(
+            "info",
+            "Fill hold — the Cooks after the held Burst filled the Board: one held Burst a Cycle, so the Cycle parks, and the next one starts at once, arranges its Burst and gives it a stop"
           );
           break;
         }
@@ -2175,8 +2207,8 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     // the Cooks after them), before the park: Salt and Pepper unless they
     // already went before a held full Board's Burst, each on the Board as
     // read now and only when it is full. A held Burst leaves Slots empty, so
-    // both go on the held full Board (#244: a Fill-hold Cycle never ends on
-    // a full Board, and Pepper never went); Pepper leaves the Board as it is.
+    // both go on the held full Board (#244: waiting for a full Board at the
+    // Cycle's end, Pepper never went); Pepper leaves the Board as it is.
     await useShakers({ salt: !saltTried, pepper: !pepperTried });
 
     // Park (ADR 0010).
@@ -2274,6 +2306,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       gen: fuelGen(model, end),
       cap: model.fuelCap,
       emptySlots: emptySlots(end),
+      fillHold,
     }).kind;
 
     await shop();
