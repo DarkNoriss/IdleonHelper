@@ -65,8 +65,15 @@ const cookBonusFactor = (pct: number): number => {
 };
 
 /** The Cook bonus in %: Quality Freshness and Knowledge category 2. */
-const cookBonusPct = (levels: readonly number[], totals: readonly number[]) =>
-  upgradeQTY(SUSHI_UPGRADE.qualityFreshness, levels) + (totals[2] ?? 0);
+const cookBonusPct = (
+  station: SushiStationData,
+  totals: readonly number[]
+): number =>
+  upgradeQTY(
+    SUSHI_UPGRADE.qualityFreshness,
+    station.upgradeLevels,
+    station.doubledUpgrades
+  ) + (totals[2] ?? 0);
 
 /**
  * The most Tiers a Cook can come out above the Cook tier: one per whole
@@ -76,10 +83,7 @@ export const cookBonusTiers = (station: SushiStationData): number =>
   Math.ceil(
     Math.max(
       0,
-      cookBonusPct(
-        station.upgradeLevels,
-        knowledgeBonusTotals(station.rawSushiData)
-      )
+      cookBonusPct(station, knowledgeBonusTotals(station.rawSushiData))
     ) / 100
   );
 
@@ -91,12 +95,14 @@ const stationTerms = (
   station: SushiStationData
 ): readonly number[] => {
   const levels = station.upgradeLevels;
+  const doubled = station.doubledUpgrades;
   const totals = knowledgeBonusTotals(sushi);
   const fireBase = fireEffectBaseOf(totals, station.sparks);
   return [
     totalBucksPerHr(
       sushi,
       levels,
+      doubled,
       computeUniqueSushi(sushi),
       totals,
       station.externalSources
@@ -105,13 +111,14 @@ const stationTerms = (
     1 + (totals[6] ?? 0) / 100,
     fuelGenPerHr(
       levels,
+      doubled,
       sushi,
       totals,
       computeOrangeFireSum(sushi, fireBase),
       station.hasBundleV
     ),
-    cookBonusFactor(cookBonusPct(levels, totals)),
-    fuelCapacity(levels, totals, station.hasBundleV),
+    cookBonusFactor(cookBonusPct(station, totals)),
+    fuelCapacity(levels, doubled, totals, station.hasBundleV),
   ];
 };
 
@@ -174,6 +181,7 @@ export const knowledgeModelFromSave = (
     expPerCreation: (lithium) =>
       knowledgeExpPerCreation(
         station.upgradeLevels,
+        station.doubledUpgrades,
         totals,
         lithium,
         fireEffectBase

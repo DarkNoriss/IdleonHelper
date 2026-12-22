@@ -949,7 +949,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
     },
     owned: shakersOwned(levels),
     discovery: numbers(sushi[5]),
-    fuel: shakerFuelOf(levels, model, board, fuelNow),
+    fuel: shakerFuelOf(levels, station.doubledUpgrades, model, board, fuelNow),
   });
   const usingShakers = settingOn(settings.letAutoUseShakers);
   const owned = shakersOwned(levels);

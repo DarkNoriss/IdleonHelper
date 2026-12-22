@@ -144,13 +144,17 @@ export const stationModelFromSave = (
   station: SushiStationData
 ): StationModel => {
   const levels = station.upgradeLevels;
+  const doubled = station.doubledUpgrades;
   const knowledge = knowledgeBonusTotals(station.rawSushiData);
   return {
     maxCookTier:
-      Math.round(upgradeQTY(SUSHI_UPGRADE.superiorSushiSkillz, levels)) + 1,
-    fuelCap: fuelCapacity(levels, knowledge, station.hasBundleV),
+      Math.round(
+        upgradeQTY(SUSHI_UPGRADE.superiorSushiSkillz, levels, doubled)
+      ) + 1,
+    fuelCap: fuelCapacity(levels, doubled, knowledge, station.hasBundleV),
     fuelGenBase: fuelGenPerHr(
       levels,
+      doubled,
       station.rawSushiData,
       knowledge,
       0,

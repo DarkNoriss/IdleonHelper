@@ -140,7 +140,7 @@ describe("Knowledge rate: Creations per hour", () => {
 
 /** 2nd Degree Searing's base EXP, `1 + Q/10`. */
 const base = (l: number[]) =>
-  1 + upgradeQTY(SUSHI_UPGRADE.secondDegreeSearing, l) / 10;
+  1 + upgradeQTY(SUSHI_UPGRADE.secondDegreeSearing, l, []) / 10;
 
 /** A row's gain with the Knowledge rate's term. */
 const gainOf = (
