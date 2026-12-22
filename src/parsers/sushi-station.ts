@@ -122,8 +122,8 @@ export function parseSushiStation(
 }
 
 // The upgrade ids that hold a Doubler (`Spelunk[52]`), none when the key or the
-// list is missing or malformed. Anything but a whole number of 0 or more is
-// left out, so a `null` never reads as id 0.
+// list is missing or malformed. Only whole numbers of 0 or more count, as
+// numbers or as text, so a `null` or a blank never reads as id 0.
 function readDoubledUpgrades(root: IdleonRawData): number[] {
   const spelunk = parseArrayValue(root.Spelunk);
   const list: unknown = Array.isArray(spelunk) ? spelunk[52] : null;
@@ -131,7 +131,10 @@ function readDoubledUpgrades(root: IdleonRawData): number[] {
     return [];
   }
   return list
-    .filter((id) => id !== null && id !== "")
+    .filter(
+      (id) =>
+        typeof id === "number" || (typeof id === "string" && id.trim() !== "")
+    )
     .map(Number)
     .filter((id) => Number.isInteger(id) && id >= 0);
 }

@@ -264,8 +264,8 @@ describe("the Doublers a Save holds", () => {
   });
 
   it("leaves out an entry that is no id: a null is not id 0", () => {
-    expect(doubledIn(withList([null, "", -1, 2.5, "33", 22]))).toEqual([
-      33, 22,
-    ]);
+    expect(
+      doubledIn(withList([null, "", " ", true, [], -1, 2.5, "33", 22]))
+    ).toEqual([33, 22]);
   });
 });

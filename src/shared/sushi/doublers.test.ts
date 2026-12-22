@@ -119,12 +119,9 @@ describe("a Doubler in the shop's picks", () => {
   });
 
   it("one more level of a doubled Sasaphrax Saffron adds 2 hours a Saffron use", () => {
-    // No free uses: Bottomless Shakers 0 and the Save's Knowledge[5] alone.
+    // Bottomless Shakers at 0: free uses come from Knowledge[5] = 17.425 alone.
     const levels = { 19: 1, 21: 0, 22: 5 };
-    const free = Math.min(
-      0.6,
-      (knowledgeModelFromSave(sample()).totals[5] ?? 0) / 100
-    );
+    const free = 0.17425;
     const day = (hours: number) => Math.log1p(hours / (1 - free) / 24);
     expect(partOf(sample([], levels), 22, "Shakers")).toBeCloseTo(
       day(7) - day(6),
@@ -132,6 +129,39 @@ describe("a Doubler in the shop's picks", () => {
     );
     expect(partOf(sample([22], levels), 22, "Shakers")).toBeCloseTo(
       day(13) - day(11),
+      9
+    );
+  });
+
+  it("one more level of a doubled Bottomless Shakers adds 2 % of free uses", () => {
+    // Saffron alone, 2 hours of bucks a use; Q21 goes 10 to 12 %, not 5 to 6 %.
+    const levels = { 17: 0, 18: 0, 19: 1, 20: 0, 21: 5, 22: 1 };
+    const day = (bottomless: number) =>
+      Math.log1p(2 / (1 - (bottomless + 17.425) / 100) / 24);
+    expect(partOf(sample([21], levels), 21, "Shakers")).toBeCloseTo(
+      day(12) - day(10),
+      9
+    );
+  });
+
+  it("one more level of a doubled Shake N' Bake adds 0.18 hours of fuel a use", () => {
+    // Pepper alone; Fastburn Fuel at 0, so the cap holds hours of fuel.
+    const levels = {
+      8: 0,
+      9: 0,
+      10: 0,
+      11: 0,
+      12: 0,
+      17: 0,
+      18: 1,
+      19: 0,
+      20: 4,
+      21: 0,
+    };
+    const day = (hours: number) => Math.log1p(hours / (1 - 0.17425) / 24);
+    // 1 + 9 * Q/100 hours at Q = 8 and 10.
+    expect(partOf(sample([20], levels), 20, "Shakers")).toBeCloseTo(
+      day(1.9) - day(1.72),
       9
     );
   });
