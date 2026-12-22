@@ -22,6 +22,7 @@ const info = (id: string, summaries: readonly CycleSummary[]): SessionInfo => ({
 const render = (session: AutoSessionView) =>
   renderToStaticMarkup(
     createElement(Advisor, {
+      doublers: { ranking: null, pending: true },
       station,
       saveAgeMs: 60_000,
       settings: SUSHI_AUTO_DEFAULTS,

@@ -63,8 +63,8 @@ export const DOUBLER_UPGRADES: readonly number[] = [
   38, 40, 41, 43,
 ];
 
-const FUEL_CAPACITY: readonly number[] = [1, 2, 3, 4, 5];
-const FASTBURN_FUEL: readonly number[] = [8, 9, 10, 11, 12];
+const FUEL_CAPACITY: ReadonlySet<number> = new Set([1, 2, 3, 4, 5]);
+const FASTBURN_FUEL: ReadonlySet<number> = new Set([8, 9, 10, 11, 12]);
 /** The game reads its quantity only to draw the row's text (#377). */
 const QUICKPAY_FEE = 35;
 
@@ -417,7 +417,7 @@ const reasonOf = (s: Scored, wind: boolean): string => {
     default:
       break;
   }
-  if (FASTBURN_FUEL.includes(s.id) || FUEL_CAPACITY.includes(s.id)) {
+  if (FASTBURN_FUEL.has(s.id) || FUEL_CAPACITY.has(s.id)) {
     const progress = more(partOf(s, "Progress/h"));
     return wind
       ? `+${progress} Cycles an hour: the fill waits less on fuel`
@@ -435,7 +435,7 @@ const noGainReason = (
   if (s.id === QUICKPAY_FEE) {
     return "the game never reads its quantity";
   }
-  if (FUEL_CAPACITY.includes(s.id)) {
+  if (FUEL_CAPACITY.has(s.id)) {
     return scorer.wind
       ? "the shop buys the cap for seconds of bucks"
       : "a bigger cap cooks no higher Tier";
@@ -443,7 +443,7 @@ const noGainReason = (
   if (s.scoredAt === 0) {
     return "still at Lv 0, and one level costs over 15 minutes of bucks";
   }
-  if (FASTBURN_FUEL.includes(s.id)) {
+  if (FASTBURN_FUEL.has(s.id)) {
     return scorer.wind && !scorer.fillWaits(station)
       ? "the fill no longer waits on fuel"
       : "too small a part of the fuel generation";
@@ -469,6 +469,9 @@ const noGainReason = (
   }
 };
 
+/** The Research level row `id` needs. */
+const needs = (id: number): number => upgLvReq(positionOf(id));
+
 const byGain = (a: Scored, b: Scored): number => b.gain - a.gain;
 
 /**
@@ -485,7 +488,6 @@ export const rankDoublers = ({
   const saved: SushiStationData = { ...station, cookRateBudget: null };
   const scorer = scorerOf(saved, cycles);
   const gate = researchGateFromSave(saved).level;
-  const needs = (id: number): number => upgLvReq(positionOf(id));
   const isLocked = (id: number): boolean => needs(id) > gate;
 
   let now = saved;

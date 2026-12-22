@@ -19,6 +19,7 @@ describe("the Advisor page, timed", () => {
         station,
         plan: null,
         planning: true,
+        doublers: { ranking: null, pending: true },
         saveAgeMs: 3 * 60_000,
         settings: { ...SUSHI_AUTO_DEFAULTS },
         onSettings: () => {},

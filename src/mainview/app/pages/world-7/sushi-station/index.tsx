@@ -13,6 +13,7 @@ import { Advisor, type AdvisorButtonsContext } from "./advisor";
 import { autoItemsToUpdate, isMode, SUSHI_SCRIPT_ID } from "./auto-item";
 import { useRecentCycles } from "./sessions";
 import { useAutoSessions } from "./use-auto-sessions";
+import { useDoublerRanking } from "./use-doubler-ranking";
 import { useNextSteps } from "./use-next-steps";
 
 const SCRIPT_ID = SUSHI_SCRIPT_ID;
@@ -114,6 +115,9 @@ const SushiStation = () => {
   // Auto's Cycle summaries of the last day: the Knowledge rate (#253).
   const cycles = useRecentCycles();
   const session = useAutoSessions();
+  // Asked before the next steps: the worker answers in order, and the plan
+  // takes far longer.
+  const doublers = useDoublerRanking(sushiStation, cycles);
   const { plan, planning } = useNextSteps(sushiStation, settings, cycles);
 
   return (
@@ -122,6 +126,7 @@ const SushiStation = () => {
       <Advisor
         buttons={ModeButtons}
         cycles={cycles}
+        doublers={doublers}
         onSettings={setSettings}
         plan={plan}
         planning={planning}

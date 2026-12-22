@@ -37,3 +37,12 @@ describe("Auto's next steps planned off the page's thread, timed", () => {
     expect(frozen).toBeLessThan(100);
   });
 });
+
+describe("the Doubler ranking off the page's thread, timed (#383)", () => {
+  // ADR 0014's budget: the ranking takes about 50 ms where it runs.
+  it("never holds the thread for 50 ms while the Doublers are ranked", async () => {
+    await planner.rankDoublers({ station }); // the worker is up
+    const frozen = await longestFreeze(() => planner.rankDoublers({ station }));
+    expect(frozen).toBeLessThan(50);
+  });
+});

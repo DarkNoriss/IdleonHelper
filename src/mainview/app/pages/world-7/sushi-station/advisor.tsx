@@ -29,6 +29,7 @@ import type {
   SushiUpgradeBuy,
 } from "@/types/scripts";
 import type { SushiStationData } from "@/types/sushi-station";
+import { type DoublersState, DoublersPanel } from "./doublers-panel";
 import { LiveCyclePanel } from "./live-cycle-panel";
 import { Panel } from "./panel";
 import { receivedAtOf } from "./received-at";
@@ -65,6 +66,8 @@ type AdvisorProps = {
   onSettings: (patch: Partial<AdvisorSettings>) => void;
   /** Auto's Cycle summaries of the last day: the Knowledge rate's Creations (#253); absent, it counts Cooks. */
   cycles?: CycleHistory;
+  /** The Doubler ranking, worked out off the render (#383). */
+  doublers: DoublersState;
   /** The mode buttons (they run Scripts, so the page supplies them). */
   buttons?: ComponentType<AdvisorButtonsContext>;
   /** The Auto session view (#254): a status strip and the session panel. */
@@ -281,6 +284,7 @@ export const Advisor = ({
   settings,
   onSettings,
   cycles,
+  doublers,
   buttons: Buttons,
   session,
 }: AdvisorProps) => {
@@ -425,6 +429,8 @@ export const Advisor = ({
           station={station}
         />
       </div>
+
+      <DoublersPanel age={age} state={doublers} station={station} />
 
       <Panel title="board">
         <div className="px-3 py-2.5">
