@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { parseSushiStation } from "@/parsers/sushi-station";
 import * as arrangeModule from "@/shared/sushi/arrange";
+import * as doublersModule from "@/shared/sushi/doublers";
 import * as nextStepsModule from "@/shared/sushi/next-steps";
 import { type NextSteps, nextSteps } from "@/shared/sushi/next-steps";
 import * as plannerModule from "@/shared/sushi/planner";
@@ -41,6 +42,7 @@ const render = (
       station,
       plan: planned && station !== null ? planOf(station, all) : null,
       planning: !planned,
+      doublers: { ranking: null, pending: true },
       saveAgeMs: 3 * 60_000,
       settings: all,
       onSettings: () => {},
@@ -147,6 +149,7 @@ describe("the Advisor page on the Sample Save", () => {
       spyOn(nextStepsModule, "nextSteps"),
       spyOn(plannerModule, "plan"),
       spyOn(arrangeModule, "pickArrangement"),
+      spyOn(doublersModule, "rankDoublers"),
     ];
     let html: string;
     try {
@@ -161,6 +164,8 @@ describe("the Advisor page on the Sample Save", () => {
     }
     const page = text(html);
     expect(page).toContain("planning Auto's next steps");
+    expect(page).toContain("0 doublers available");
+    expect(page).toContain("ranking…");
     expect(page).toContain("board now");
     expect(page).toContain("parked layout: planning");
     expect(page).not.toContain("Slots change");

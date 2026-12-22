@@ -125,6 +125,22 @@ const stationTerms = (
 const WEIGHTS = [1, 1, 1, 1, FUEL_CAP_WEIGHT];
 
 /**
+ * What the Knowledge of `after` adds over that of `before`, in
+ * `ln(bucks per hour) + ln(Progress per hour)`: two `Sushi` documents of one
+ * station, at the station's own Upgrades and Doublers. A level may be a
+ * fraction (the EXP banked towards the next).
+ */
+export const knowledgeGain = (
+  after: Sushi,
+  before: Sushi,
+  station: SushiStationData
+): number => {
+  const a = stationTerms(after, station);
+  const b = stationTerms(before, station);
+  return WEIGHTS.reduce((sum, w, i) => sum + w * lnRatio(a[i]!, b[i]!), 0);
+};
+
+/**
  * Knowledge worth of every Tier from the Save (ADR 0013): each level's gain
  * runs through the station's own formulas, so bucks (0), Cook +1 (2), fuel cap
  * (3), fuel gen (4, and 7 for Tiers 28, 37 and 46), cheaper upgrades (6),
@@ -157,12 +173,7 @@ export const knowledgeModelFromSave = (
     before[7]![t] = level;
     const after = structuredClone(before);
     after[7]![t] = level + 1;
-    const a = stationTerms(after, station);
-    const b = stationTerms(before, station);
-    let gain = WEIGHTS.reduce(
-      (sum, w, i) => sum + w * lnRatio(a[i]!, b[i]!),
-      0
-    );
+    let gain = knowledgeGain(after, before, station);
     if (expRate !== undefined) {
       const totalsAfter = knowledgeBonusTotals(after);
       if (totalsAfter[1] !== totals[1]) {

@@ -12,6 +12,11 @@ export type SushiStationData = {
    * them twice. Any id can be here, not only those that take a Doubler.
    */
   doubledUpgrades: readonly number[];
+  /**
+   * Doublers owned, placed or not: the Menagerie boost, bundle `ban_l` and
+   * companion 149. See `doublerCounts` in `@/shared/sushi/doublers`.
+   */
+  doublersOwned: number;
   /** Current spendable currency. */
   bucks: number;
   /**

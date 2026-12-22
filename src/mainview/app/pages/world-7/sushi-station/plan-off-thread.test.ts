@@ -3,6 +3,8 @@
 // thread plans. The Sample Save without the Wind at a small budget keeps each
 // plan cheap; the timed full-Board check is plan-off-thread.perf.test.ts.
 import { afterAll, afterEach, describe, expect, it, spyOn } from "bun:test";
+import * as doublersModule from "@/shared/sushi/doublers";
+import { rankDoublers } from "@/shared/sushi/doublers";
 import * as nextStepsModule from "@/shared/sushi/next-steps";
 import { nextSteps } from "@/shared/sushi/next-steps";
 import type { Budget } from "@/shared/sushi/planner";
@@ -56,5 +58,40 @@ describe("Auto's next steps planned off the page's thread", () => {
     ]);
     expect(a.steps[0]?.youDoThis).toBe(false);
     expect(b.steps[0]?.youDoThis).toBe(true);
+  });
+});
+
+describe("the Doubler ranking off the page's thread (#383)", () => {
+  it("gives the same ranking as in place", async () => {
+    expect(await planner.rankDoublers({ station })).toEqual(
+      rankDoublers({ station })
+    );
+  });
+
+  it("ranks nothing on the page's thread while the worker ranks", async () => {
+    await planner.rankDoublers({ station }); // the worker is up
+    spy = spyOn(doublersModule, "rankDoublers");
+    const ranking = await planner.rankDoublers({ station });
+    expect(ranking.rows.length).toBeGreaterThan(0);
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("answers a ranking and a plan in flight each with its own kind", async () => {
+    const [ranking, plan] = await Promise.all([
+      planner.rankDoublers({ station }),
+      planner.plan({ station, settings, budget }),
+    ]);
+    expect(ranking.rows[0]?.place).toBe(1);
+    expect(plan.steps.length).toBeGreaterThan(0);
+  });
+
+  it("a ranking that fails leaves the next steps alone", async () => {
+    const broken = { ...station, rawSushiData: null };
+    const [ranking, plan] = await Promise.allSettled([
+      planner.rankDoublers({ station: broken }),
+      planner.plan({ station, settings, budget }),
+    ]);
+    expect(ranking.status).toBe("rejected");
+    expect(plan.status).toBe("fulfilled");
   });
 });

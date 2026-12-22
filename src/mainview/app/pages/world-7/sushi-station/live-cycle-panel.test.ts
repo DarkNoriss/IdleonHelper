@@ -95,6 +95,7 @@ const render = (state: LiveCycle | null, inQueue = true) => {
     createElement(Advisor, {
       station,
       plan,
+      doublers: { ranking: null, pending: true },
       saveAgeMs: 60_000,
       settings: SUSHI_AUTO_DEFAULTS,
       onSettings: () => {},
@@ -130,6 +131,7 @@ describe("the plan panel with Auto's Live Cycle", () => {
     expect(page).toContain("what Auto is doing");
     expect(page).toContain("screen, Cycle 4");
     expect(page).not.toContain("what Auto would do next");
+    expect(page).toContain("0 doublers available");
     expect(html).toContain('data-step-state="now"');
     expect(
       html.match(
@@ -270,6 +272,7 @@ describe("the plan panel with Auto's Live Cycle", () => {
       createElement(Advisor, {
         station,
         plan,
+        doublers: { ranking: null, pending: true },
         saveAgeMs: 60_000,
         settings: SUSHI_AUTO_DEFAULTS,
         onSettings: () => {},

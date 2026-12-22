@@ -75,6 +75,7 @@ import { sushiProgress } from "./planner";
 import { salt } from "./rules";
 import { shakerFuel, shakersOwned } from "./shakers";
 import {
+  SASAPHRAX_SAFFRON,
   type ShopMetrics,
   shopMetrics,
   type UpgradeTerm,
@@ -273,11 +274,10 @@ const cheaperUpgradesTerm = (doubled: readonly number[]): UpgradeTerm => ({
     ),
 });
 
-/** Bottomless Shakers' and Sasaphrax Saffron's upgrade ids. */
-const BOTTOMLESS_SHAKERS = 21;
-const SASAPHRAX_SAFFRON = 22;
+/** Bottomless Shakers' upgrade id. */
+export const BOTTOMLESS_SHAKERS = 21;
 /** The free-use chance never passes this (#222). */
-const FREE_USE_CAP = 0.6;
+export const FREE_USE_CAP = 0.6;
 
 /** Shakers: what a day of Shaker uses is worth at some upgrade levels. */
 const shakersTerm = (

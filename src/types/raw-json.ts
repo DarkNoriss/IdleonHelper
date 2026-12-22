@@ -130,6 +130,8 @@ export type IdleonRawData = {
    * - `[358..362]` compass dust counts; `[363]` total dusts collected.
    * - `[388..393]` tesseract tachyons.
    * - `[594]` button total presses (used by sushi-station for button bonus 2).
+   * - `[606]` comma list of companion ids a pet bonus token turns on (used by
+   *   sushi-station for companion 149's Doubler).
    * - daily-discount-uses + first-3MC-redux indices for grimoire / tesseract /
    *   compass cost calc.
    *
@@ -171,6 +173,13 @@ export type IdleonRawData = {
    * grimoire, tesseract and compass (cost-discount inputs).
    * @see docs/game-data/sushi-station.md */
   Spelunk?: string;
+
+  /** Menagerie state, a JSON-encoded array of arrays.
+   *
+   * Used by: `parseSushiStation` (Doublers owned).
+   * @see docs/game-data/sushi-station.md */
+  Menagerie?: string;
+
   // ── Sushi station / world-7 ─────────────────────────────────────────────
   /** Sushi Station state, a JSON-encoded array of 8 arrays (Board, Plates,
    *  upgrade levels, Fires, fuel/bucks/Shakers, discovery, Knowledge).
@@ -210,7 +219,8 @@ export type IdleonRawData = {
  * - `p`   Max storage.
  *
  * Used by: sushi-station — companion 27 doubles the arcade67 sushi-bucks bonus,
- * companion 147 contributes to the button-bonus-2 multiplier.
+ * companion 147 contributes to the button-bonus-2 multiplier, companion 149
+ * gives Doublers (2 when the fifth field of its `l` entry is 1).
  */
 export type CompanionRawData = {
   d?: number;

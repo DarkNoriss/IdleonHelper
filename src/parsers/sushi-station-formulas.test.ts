@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { doublerCounts } from "@/shared/sushi/doublers";
 import sampleSave from "../../docs/game-data/sample-save.json";
 import { parseSushiStation } from "./sushi-station";
 import {
@@ -267,5 +268,99 @@ describe("the Doublers a Save holds", () => {
     expect(
       doubledIn(withList([null, "", " ", true, [], -1, 2.5, "33", 22]))
     ).toEqual([33, 22]);
+  });
+});
+
+describe("the Doublers a Save owns (#383)", () => {
+  type Edit = {
+    menagerie?: unknown;
+    bundles?: unknown;
+    companions?: unknown;
+    tokens?: unknown;
+    placed?: number[];
+  };
+  /** The Sample Save, which owns none, with some of the sources filled. */
+  const station = (edit: Edit) => {
+    const spelunk = JSON.parse(sampleSave.data.Spelunk) as unknown[];
+    spelunk[52] = edit.placed ?? [];
+    const opt = Array.from({ length: 607 }, () => 0 as unknown);
+    opt[606] = edit.tokens ?? 0;
+    return parseSushiStation({
+      ...sampleSave,
+      data: {
+        ...sampleSave.data,
+        Spelunk: JSON.stringify(spelunk),
+        OptLacc: opt,
+        BundlesReceived: edit.bundles ?? {},
+        ...("menagerie" in edit ? { Menagerie: edit.menagerie } : {}),
+      },
+      companion: { l: edit.companions ?? [] },
+    })!;
+  };
+  const boost = (level: unknown) => {
+    const row: unknown[] = [];
+    row[10] = level;
+    return JSON.stringify([[], [], [], row]);
+  };
+
+  it("are none on the Sample Save", () => {
+    expect(doublerCounts(parseSushiStation(sampleSave)!)).toEqual({
+      owned: 0,
+      placed: 0,
+      available: 0,
+    });
+  });
+
+  it("one a level of the Menagerie boost", () => {
+    expect(station({ menagerie: boost(2) }).doublersOwned).toBe(2);
+  });
+
+  it("three with bundle ban_l", () => {
+    expect(station({ bundles: { ban_l: 1 } }).doublersOwned).toBe(3);
+    expect(station({ bundles: '{"ban_l":1}' }).doublersOwned).toBe(3);
+    expect(station({ bundles: { ban_l: 0, bon_v: 1 } }).doublersOwned).toBe(0);
+  });
+
+  it("one with companion 149, two at companion level 2", () => {
+    expect(station({ companions: ["149,0,0,387,0"] }).doublersOwned).toBe(1);
+    expect(station({ companions: ["149,0,0,387,1"] }).doublersOwned).toBe(2);
+    expect(station({ companions: ["14,0,0,149,1"] }).doublersOwned).toBe(0);
+  });
+
+  it("one when only a pet bonus token turns companion 149 on", () => {
+    expect(station({ tokens: "27,149" }).doublersOwned).toBe(1);
+    expect(station({ tokens: 149 }).doublersOwned).toBe(1);
+    expect(station({ tokens: "1490,14" }).doublersOwned).toBe(0);
+    // Owned too: the companion's own count, not both.
+    expect(
+      station({ tokens: "149", companions: ["149,0,0,0,1"] }).doublersOwned
+    ).toBe(2);
+  });
+
+  it("adds the sources up", () => {
+    const all = station({
+      menagerie: boost(1),
+      bundles: { ban_l: 1 },
+      companions: ["149,0,0,0,1"],
+      placed: [36],
+    });
+    expect(doublerCounts(all)).toEqual({ owned: 6, placed: 1, available: 5 });
+  });
+
+  it("available is never under 0", () => {
+    const given = station({ placed: [36, 41] });
+    expect(doublerCounts(given)).toEqual({ owned: 0, placed: 2, available: 0 });
+  });
+
+  it("a missing or malformed key counts as 0", () => {
+    for (const menagerie of [undefined, "", "[[1,", "{}", "[]", boost(null)]) {
+      expect(station({ menagerie }).doublersOwned).toBe(0);
+    }
+    expect(station({ menagerie: boost("x") }).doublersOwned).toBe(0);
+    expect(station({ bundles: "[[" }).doublersOwned).toBe(0);
+    expect(station({ companions: "149" }).doublersOwned).toBe(0);
+    expect(
+      parseSushiStation({ Sushi: sampleSave.data.Sushi })!.doublersOwned
+    ).toBe(0);
   });
 });
