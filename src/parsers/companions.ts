@@ -44,6 +44,12 @@ export const COMPANIONS = {
     bonus: 50,
     effect: "+50% to all W7 Button per-press bonuses (`bonusMulti` factor).",
   },
+  149: {
+    name: "Ancientfish",
+    bonus: 1,
+    effect:
+      "+1 Sushi Station Doubler, +2 at companion level 2 (fifth field of its entry is 1).",
+  },
 } as const satisfies Record<
   number,
   { name: string; bonus: number; effect: string }

@@ -113,7 +113,7 @@ import {
   savedBestCombo,
   shopFromSave,
   type UpgradePick,
-  upgradeName,
+  upgradeNameOn,
 } from "./upgrades";
 import { plural } from "./words";
 
@@ -391,7 +391,7 @@ export const mustHaveRows = (
     const owned = upgradeOwned(levels, id);
     return {
       id,
-      name: upgradeName(id),
+      name: upgradeNameOn(station, id),
       position,
       research,
       state: owned ? "owned" : has.length === 0 ? "locked" : "unlocked",

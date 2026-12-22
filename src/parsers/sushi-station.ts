@@ -51,6 +51,7 @@ export function parseSushiStation(
   );
 
   const doubledUpgrades = readDoubledUpgrades(root);
+  const doublersOwned = readDoublersOwned(root, companion);
 
   const meta = sushi[4];
   const bucks = Array.isArray(meta) ? Number(meta[3] ?? 0) || 0 : 0;
@@ -109,6 +110,7 @@ export function parseSushiStation(
   return {
     upgradeLevels,
     doubledUpgrades,
+    doublersOwned,
     bucks,
     researchByCharacter,
     knowledgeCat6Total,
@@ -137,6 +139,46 @@ function readDoubledUpgrades(root: IdleonRawData): number[] {
     )
     .map(Number)
     .filter((id) => Number.isInteger(id) && id >= 0);
+}
+
+// Doublers owned (`SushiDoublersOwned`): a Menagerie boost level each, 3 from
+// bundle `ban_l`, and companion 149's. A missing or malformed key counts as 0.
+function readDoublersOwned(
+  root: IdleonRawData,
+  companion: CompanionRawData | null
+): number {
+  const menagerie = parseArrayValue(root.Menagerie);
+  const boosts: unknown = Array.isArray(menagerie) ? menagerie[3] : null;
+  const level = Array.isArray(boosts) ? Number(boosts[10] ?? 0) : 0;
+  const bundles = parsePassthrough(root.BundlesReceived);
+  const bundle =
+    bundles !== null &&
+    typeof bundles === "object" &&
+    Number((bundles as Record<string, unknown>).ban_l) === 1;
+  return (
+    (Number.isInteger(level) && level > 0 ? level : 0) +
+    (bundle ? 3 : 0) +
+    companion149Doublers(root, companion)
+  );
+}
+
+// Companion 149 (Ancientfish): 2 Doublers at companion level 2 (the fifth
+// field of its entry is 1), else 1; 1 too when only a pet bonus token turns
+// its bonus on (the comma list `OptLacc[606]`).
+function companion149Doublers(
+  root: IdleonRawData,
+  companion: CompanionRawData | null
+): number {
+  const list: unknown = companion?.l;
+  const owned = (Array.isArray(list) ? list : [])
+    .map((entry) => String(entry ?? "").split(","))
+    .filter((fields) => Number(fields[0]) === 149);
+  if (owned.length > 0) {
+    return owned.some((fields) => Number(fields[4]) === 1) ? 2 : 1;
+  }
+  const opt = parseArrayValue(root.OptLacc);
+  const tokens = Array.isArray(opt) ? String(opt[606] ?? "") : "";
+  return tokens.split(",").some((id) => Number(id) === 149) ? 1 : 0;
 }
 
 // Parses a value that may be a JSON string or an already-parsed array.

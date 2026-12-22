@@ -171,6 +171,13 @@ export type IdleonRawData = {
    * grimoire, tesseract and compass (cost-discount inputs).
    * @see docs/game-data/sushi-station.md */
   Spelunk?: string;
+
+  /** Menagerie state, a JSON-encoded array of arrays.
+   *
+   * Used by: `parseSushiStation` (Doublers owned).
+   * @see docs/game-data/sushi-station.md */
+  Menagerie?: string;
+
   // ── Sushi station / world-7 ─────────────────────────────────────────────
   /** Sushi Station state, a JSON-encoded array of 8 arrays (Board, Plates,
    *  upgrade levels, Fires, fuel/bucks/Shakers, discovery, Knowledge).

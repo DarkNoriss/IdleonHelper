@@ -55,6 +55,15 @@ export const idAt = (position: number): number => SLOT_TO_UPG[position] ?? -1;
 export const upgradeName = (id: number): string =>
   SUSHI_UPG[id]?.[0] ?? `upgrade ${id}`;
 
+/** The upgrade's name on this station: "(doubled)" after it once it holds a Doubler. */
+export const upgradeNameOn = (
+  station: Pick<SushiStationData, "doubledUpgrades">,
+  id: number
+): string =>
+  station.doubledUpgrades.includes(id)
+    ? `${upgradeName(id)} (doubled)`
+    : upgradeName(id);
+
 const maxLevel = (id: number): number => SUSHI_UPG[id]?.[1] ?? 0;
 
 /** The Research level the shop is gated by, and whose it is. */
@@ -363,7 +372,7 @@ export const candidateFor = (
   return {
     position,
     id,
-    name: upgradeName(id),
+    name: upgradeNameOn(shop.station, id),
     level: levelOf(shop.levels, id) + 1,
     buys,
     cost,
