@@ -345,7 +345,7 @@ describe("a Board wait that times out", () => {
     expect(replay.input).toEqual([cook]);
     expect(cycle.summary.result).toBe("done");
     expect(lines.filter((l) => l.level === "warn").map((l) => l.msg)).toEqual([
-      "sushi-auto: cook — the Cook at r0c1 showed no sushi in 1500 ms: fuel below cost on screen, though the Save and generation counted 165 for a cost of 52; no more Cooks this Cycle",
+      "sushi-auto: cook — the Cook at r0c1 showed no sushi in 1500 ms: fuel below cost on screen, though the Save and generation counted 165 for a cost of 52, 0 generated since the last fuel read; no more Cooks this Cycle",
     ]);
   });
 

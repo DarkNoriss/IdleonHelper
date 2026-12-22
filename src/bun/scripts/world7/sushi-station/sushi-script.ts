@@ -101,11 +101,23 @@ export default defineScript<
       if (mode === "auto") {
         // One Auto session per Auto Queue item (#250).
         const itemId = runContext.getStore()?.runId;
-        const cycle = await runAutoCycle({
-          ...common,
-          recentCycles: (since) => sushiSessions().recent(since),
-          ...(itemId === undefined ? {} : { live: liveSink(itemId) }),
+        // A second worker for a held Burst's stop (ADR 0048): its seconds of
+        // forecasts run while the Burst's own re-plans go to `planning`.
+        const forecasting = createSushiPlanning({
+          workerPath: join(workersDir(), PLANNING_WORKER_FILE),
+          log: (level, msg) => log(level, `sushi: forecasting ${msg}`),
         });
+        let cycle: Awaited<ReturnType<typeof runAutoCycle>>;
+        try {
+          cycle = await runAutoCycle({
+            ...common,
+            forecasting,
+            recentCycles: (since) => sushiSessions().recent(since),
+            ...(itemId === undefined ? {} : { live: liveSink(itemId) }),
+          });
+        } finally {
+          forecasting.dispose();
+        }
         if (itemId !== undefined) {
           try {
             sushiSessions().append(itemId, cycle.summary);

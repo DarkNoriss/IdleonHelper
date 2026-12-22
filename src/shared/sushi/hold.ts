@@ -74,6 +74,11 @@ export type BurstForecast = {
   readonly merges: number;
   /** The Board the Burst leaves. */
   readonly board: Board;
+  /**
+   * Where each plan ends: the steps played by then, one entry per plan, in
+   * order (ADR 0048 weighs a stop at each).
+   */
+  readonly planEnds: readonly number[];
 };
 
 /**
@@ -90,6 +95,7 @@ export const planBurst = (
 ): BurstForecast => {
   const timing = budget.timing ?? DEFAULT_TIMING;
   const steps: PlanStep[] = [];
+  const planEnds: number[] = [];
   let at = board;
   let ctx = context;
   let combo = 0;
@@ -108,6 +114,7 @@ export const planBurst = (
       break;
     }
     steps.push(...result.steps);
+    planEnds.push(steps.length);
     combo += result.comboScore;
     merges += made;
     const last = result.steps.at(-1)!;
@@ -119,7 +126,7 @@ export const planBurst = (
       ? (msSinceMergeAfter(timing, result.steps) ?? 0)
       : undefined;
   }
-  return { steps, comboScore: combo, merges, board: at };
+  return { steps, comboScore: combo, merges, board: at, planEnds };
 };
 
 /**

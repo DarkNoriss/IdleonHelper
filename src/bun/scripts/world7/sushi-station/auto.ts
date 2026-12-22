@@ -28,8 +28,14 @@ import {
   stationWithBoard,
   tierLimit,
 } from "@/shared/sushi/board";
+import {
+  type BurstStop,
+  type PlanEnd,
+  planEndsOf,
+} from "@/shared/sushi/burst-stop";
 import { consolidation } from "@/shared/sushi/consolidation";
 import type {
+  BurstStopEnd,
   CycleBottleneck,
   CycleResult,
   CycleSummary,
@@ -110,7 +116,9 @@ import { isCancellation } from "../../../game/protocol";
 import type { RunSave } from "../../../save/run-save";
 import {
   type CancellationToken,
+  createCancellationToken,
   delay,
+  OperationCancelledError,
 } from "../../../utils/cancellation-token";
 import { type NextRun, noExit, type OnExit } from "../../define-script";
 import {
@@ -130,7 +138,7 @@ import {
 } from "./frozen";
 import { cookTierClicks, readFuelBar, setFuelBar } from "./fuel-bar";
 import { createFuelClock, fuelFloorAtMiss, paceAfterMiss } from "./fuel-clock";
-import { fuelAtLeast, readFuel } from "./fuel-text";
+import { type FuelShown, fuelAtLeast, readFuel } from "./fuel-text";
 import { knowledgeAfterPark } from "./knowledge-tab";
 import { createLiveTracker, type LiveSink } from "./live-cycle";
 import { inPlacePlanning, type SushiPlanning } from "./planning-thread";
@@ -216,6 +224,44 @@ export const COOK_CHECK_READS = 3;
  * and its pause about every 30 s takes about 1-2 % more (ADR 0044).
  */
 export const STALE_FUEL_DRIFT = 0.1;
+/**
+ * The generation the game's pause about every 30.5 s (ADR 0044) may take
+ * from the span between a missed Cook's click and the fuel read after it,
+ * in ms of generation: about twice the longest measured (about 0.5 s, soak
+ * 7). With `STALE_FUEL_DRIFT` of the span's generation, it bounds how much
+ * less than the clock counted the game may have given there (ADR 0049).
+ */
+export const GAME_PAUSE_MS = 1000;
+
+/**
+ * The fuel a missed Cook had at its click, from the fuel `shown` after the
+ * miss and the generation `since` the click (before the pace) over `spanMs`
+ * (ADR 0049). The game gives at most the formulas' generation, and at least
+ * that less its pause and the drift, so the fuel at the click lies between
+ * `low` and `high`. A lost click when `low` covers the cost, a short Cook
+ * when `high` does not; in between the read cannot tell.
+ */
+export const fuelAtMissedClick = (miss: {
+  shown: FuelShown;
+  since: number;
+  spanMs: number;
+  pace: number;
+}): { low: number; high: number } => {
+  const share =
+    miss.spanMs > 0
+      ? Math.min(1, GAME_PAUSE_MS / miss.spanMs + STALE_FUEL_DRIFT)
+      : 1;
+  return {
+    low: Math.max(
+      0,
+      fuelAtLeast(miss.shown) - Math.max(1, miss.pace) * miss.since
+    ),
+    high: Math.max(
+      0,
+      miss.shown.fuel + miss.shown.step - miss.pace * miss.since * (1 - share)
+    ),
+  };
+};
 /**
  * The Creations of a carried-out Merge the read Board shows: a Slot at or
  * above the Tier created (a later lift only raises it). A predicted Wind
@@ -309,6 +355,12 @@ export type AutoRun = {
    * 0014): the Run's planning worker; defaults to the thread.
    */
   planning?: SushiPlanning;
+  /**
+   * Where a held Burst's stop is forecast while the Burst plays (ADR 0048,
+   * 0014): a worker of its own, so the Burst's re-plans never wait behind
+   * its seconds of forecasts; defaults to `planning`.
+   */
+  forecasting?: SushiPlanning;
   /** Where the Live Cycle goes (#278); absent, nothing is published. */
   live?: LiveSink;
 };
@@ -346,6 +398,22 @@ const duration = (ms: number): string => {
   return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
 };
 
+/**
+ * Where a held Burst stopped and why (ADR 0048): its lift Progress at the
+ * stop picked plus the next Burst's forecast, against both played to the
+ * forecast's end.
+ */
+export const burstStopText = (s: BurstStopEnd): string => {
+  const against = `against +${amount(s.fullNow)} and +${amount(s.fullNext)} played to the end`;
+  const why = `+${amount(s.now)} now and +${amount(s.next)} forecast next`;
+  if (s.played < s.plans) {
+    return `ran out of Merges after plan ${s.played}, before its stop after plan ${s.plans} of ${s.of} (${why}, ${against})`;
+  }
+  return s.plans < s.of
+    ? `stopped after plan ${s.plans} of ${s.of}: ${why}, ${against}`
+    : `played to its end, plan ${s.of} of ${s.of}: ${why}, more than a stop after any of the plans before`;
+};
+
 /** The one summary line of a Cycle, rendered from its summary alone. */
 export const summaryLine = (s: CycleSummary): string =>
   [
@@ -371,6 +439,7 @@ export const summaryLine = (s: CycleSummary): string =>
           `${holdName(s.hold.kind)} ${s.hold.holding ? "on" : "off"}: ${s.hold.filled} of ${s.hold.owned} Slots${s.hold.plannedCombo === null ? "" : `, planned Combo ${s.hold.plannedCombo} against ${s.hold.record}`}`,
         ]),
     ...(s.arrangement == null ? [] : [`Arrangement ${s.arrangement}`]),
+    ...(s.burstStops ?? []).map((b) => `held Burst ${burstStopText(b)}`),
     ...(s.consolidation == null
       ? []
       : [
@@ -507,6 +576,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
   const settings = run.settings ?? {};
   const buying = settingOn(settings.letAutoBuyUpgrades);
   const planning = run.planning ?? inPlacePlanning;
+  const forecasting = run.forecasting ?? planning;
   const nextStepsOf = (input: NextStepsInput) =>
     planning.answer({ kind: "next-steps", input }, run.token);
 
@@ -570,6 +640,13 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
   let holdEnd: CycleSummary["hold"] = null;
   /** The Arrangement picked before the held Burst (#272). */
   let arrangement: ArrangementKind | null = null;
+  /**
+   * The Arrangement's forecast Burst, split at its plan ends: the next held
+   * Burst's stop is weighed on it (ADR 0048); used once.
+   */
+  let arrangedEnds: readonly PlanEnd[] | null = null;
+  /** Where each held Burst stopped (ADR 0048). */
+  const burstStops: BurstStopEnd[] = [];
   let consolidationEnd: CycleSummary["consolidation"] = null;
   let highestTier = 0;
   let newTiers: number[] = [];
@@ -698,6 +775,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       hold: holdEnd,
       arrangement,
       consolidation: consolidationEnd,
+      burstStops: [...burstStops],
       cookTier: barAtEnd,
       longestWindChain,
       nextCycleAt,
@@ -1229,11 +1307,35 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         // reads first too when its lead over the cost would not outlast the
         // drift since the last read (ADR 0046).
         const counted = clock.at(now());
+        const lastReadAt = readAt;
+        const stale =
+          counted >= Math.min(model.fuelCap, cost * (1 + COOK_FUEL_MARGIN)) &&
+          counted - cost < STALE_FUEL_DRIFT * (clock.generated() - readAt);
         const firstRead =
-          counted < Math.min(model.fuelCap, cost * (1 + COOK_FUEL_MARGIN)) ||
-          counted - cost < STALE_FUEL_DRIFT * (clock.generated() - readAt)
+          stale ||
+          counted < Math.min(model.fuelCap, cost * (1 + COOK_FUEL_MARGIN))
             ? await fuelOnScreen()
             : null;
+        if (stale) {
+          // Each read the stale rule causes says how far the clock ran from
+          // the screen over the span it counted (ADR 0049), so that
+          // STALE_FUEL_DRIFT can be tuned from a Run log.
+          const atRead = clock.at(now());
+          const since = clock.generated() - lastReadAt;
+          const drift = firstRead === null ? 0 : atRead - firstRead.fuel;
+          log(
+            "info",
+            `fuel — a stale count read first: the fuel clock counted ${amount(atRead)} with ${amount(since)} generated since the last fuel read; ${
+              firstRead === null
+                ? "the line did not read, and the clock decides"
+                : `the screen shows ${firstRead.text}, the clock ${drift >= 0 ? "over" : "under"} it by ${amount(Math.abs(drift))}, ${
+                    since > 0
+                      ? ((Math.abs(drift) / since) * 100).toFixed(1)
+                      : "-"
+                  } % of that generation (STALE_FUEL_DRIFT ${STALE_FUEL_DRIFT * 100} %)`
+            }`
+          );
+        }
         const fresh = screenFuel(firstRead);
         // A Cook goes at once while the clock holds its cost; a wait is for
         // the cost and the margin (#293), the margin at most up to the cap.
@@ -1301,6 +1403,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         const clickAt = now();
         const fuelAtClick = clock.at(clickAt);
         const generatedAtClick = clock.generated();
+        const readAtClick = readAt;
         await run.game.click(COOK_BUTTON, SUSHI_CLICK_OPTIONS);
         theReader.acted([at]);
         read = await theReader.read({
@@ -1319,16 +1422,25 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           // with it, and that span teaches the clock the game's pace (#293).
           // The read after the wait holds the generation since the click,
           // so that is taken off it (ADR 0044); a click on a read that
-          // showed the cost was lost.
+          // showed the cost was lost. The game may have given less than the
+          // clock counted there, by its pause and drift: when the read
+          // cannot tell a lost click from a short Cook, the miss teaches
+          // nothing and the Cook goes again on the screen's fuel (ADR 0049).
           const shown = await fuelOnScreen();
           const atClick =
             shown === null
               ? null
-              : fuelAtLeast(shown) -
-                clock.pace() * (clock.generated() - generatedAtClick);
-          const lost = proof !== null || (atClick !== null && atClick >= cost);
+              : fuelAtMissedClick({
+                  shown,
+                  since: clock.generated() - generatedAtClick,
+                  spanMs: now() - clickAt,
+                  pace: clock.pace(),
+                });
+          const lost =
+            proof !== null || (atClick !== null && atClick.low >= cost);
+          const unsure = !lost && atClick !== null && atClick.high >= cost;
           const pace =
-            missed === null && !lost
+            missed === null && !lost && !unsure
               ? paceAfterMiss({
                   pace: clock.pace(),
                   counted: fuelAtClick,
@@ -1371,17 +1483,21 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
             ? "no more Cooks this Cycle"
             : lost
               ? "the Cook is tried again at once"
-              : shown !== null
-                ? `the screen shows ${shown.text} fuel, and the Cook is tried again when the fuel covers its cost`
-                : floor! > 0
-                  ? `the fuel is counted from ${amount(floor!)} at this Cook, what the generation since the last Cook that showed sushi proves, and the Cook is tried again at its cost`
-                  : "the fuel is counted from 0 at this Cook and the Fill hold waits for a Cook's fuel";
+              : unsure
+                ? "the clock counts from the screen, and the Cook is tried again when the fuel covers its cost"
+                : shown !== null
+                  ? `the screen shows ${shown.text} fuel, and the Cook is tried again when the fuel covers its cost`
+                  : floor! > 0
+                    ? `the fuel is counted from ${amount(floor!)} at this Cook, what the generation since the last Cook that showed sushi proves, and the Cook is tried again at its cost`
+                    : "the fuel is counted from 0 at this Cook and the Fill hold waits for a Cook's fuel";
           const why =
             proof !== null
               ? `, though the screen showed ${proof.text} fuel at the click for a cost of ${amount(cost)}: the click was lost or the sushi came late`
               : lost
-                ? `, though the screen shows ${shown!.text} fuel, at least ${amount(atClick!)} at the click, for a cost of ${amount(cost)}: the click was lost or the sushi came late`
-                : `: fuel below cost on screen, though the Save and generation counted ${amount(fuelAtClick)} for a cost of ${amount(cost)}`;
+                ? `, though the screen shows ${shown!.text} fuel, at least ${amount(atClick!.low)} at the click, for a cost of ${amount(cost)}: the click was lost or the sushi came late`
+                : unsure
+                  ? `, and the screen shows ${shown!.text} fuel, ${amount(atClick!.low)} to ${amount(atClick!.high)} at the click for a cost of ${amount(cost)}: a lost click or a short Cook, the read cannot tell; the Save and generation counted ${amount(fuelAtClick)}, ${amount(generatedAtClick - readAtClick)} generated since the last fuel read`
+                  : `: fuel below cost on screen, though the Save and generation counted ${amount(fuelAtClick)} for a cost of ${amount(cost)}, ${amount(generatedAtClick - readAtClick)} generated since the last fuel read`;
           log(
             "warn",
             `cook — the Cook at ${slotName(at)} showed no sushi in ${COOK_WAIT_MS} ms${why}; ${next}${
@@ -1510,14 +1626,98 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       }
     };
     /**
+     * A held Burst's stop (ADR 0048), asked of the forecasting worker as the
+     * Burst starts, on the Arrangement's forecast when this Burst was
+     * arranged, else on a forecast of the Board as read. `stop()` is the
+     * answer once it came: null for none (a forecast of one plan, or the
+     * forecast failed); `wait()` waits for it; `from` is the first plan end
+     * the stop weighs, before which no wait is needed; `drop()` cancels
+     * forecasts the Burst no longer needs, so the worker is free for the
+     * next Burst's.
+     */
+    const askStop = () => {
+      const board = onScreen(read.board);
+      const ends = arrangedEnds;
+      arrangedEnds = null;
+      let answer: BurstStop | null | undefined;
+      const token = createCancellationToken();
+      const unlink = run.token.onCancel(() => token.cancel());
+      const asked = forecasting
+        .answer(
+          {
+            kind: "burst-stop",
+            cookTier,
+            burst:
+              ends === null
+                ? {
+                    kind: "forecast",
+                    board,
+                    context: contextOf(board),
+                    objective: objectiveOf(board, 0, "held"),
+                  }
+                : { kind: "ends", ends },
+          },
+          token
+        )
+        .then(
+          (stop) => {
+            answer = stop;
+          },
+          (error: unknown) => {
+            answer = null;
+            if (!(error instanceof OperationCancelledError)) {
+              log(
+                "warn",
+                `Burst stop — the next Burst's forecast failed (${error instanceof Error ? error.message : String(error)}): the Burst plays to its end`
+              );
+            }
+          }
+        );
+      return {
+        from: ends?.[0]?.plans ?? 1,
+        stop: () => answer,
+        wait: async (): Promise<number> => {
+          const t = now();
+          await asked;
+          run.token.throwIfCancelled();
+          return now() - t;
+        },
+        drop: () => {
+          unlink();
+          if (answer === undefined) {
+            token.cancel();
+          }
+        },
+      };
+    };
+
+    /** A held Burst's stop as the Cycle summary keeps it, after `played` plans. */
+    const endOf = (stop: BurstStop, played: number): BurstStopEnd => ({
+      played,
+      plans: stop.plans,
+      of: stop.of,
+      now: stop.picked.now,
+      next: stop.picked.next,
+      fullNow: stop.full.now,
+      fullNext: stop.full.next,
+    });
+    /**
      * Plays Bursts until no Merge gains; returns the Merges made. The record
      * Burst (#252) is one Burst, Combo score first; a held Burst is played
-     * Combo first too (ADR 0039) and keeps going past a "Burst ended".
+     * Combo first too (ADR 0039) and keeps going past a "Burst ended", until
+     * the plan its stop picked (ADR 0048).
      */
     const burstRound = async (mode: BurstMode = "free"): Promise<number> => {
       const oneBurst = mode === "record";
       let made = 0;
       live.enter("burst");
+      const stopping = mode === "held" ? askStop() : null;
+      /** The held Burst's plans with a Merge, carried out. */
+      let heldPlans = 0;
+      /** Where the held Burst stopped, once it did; for its Burst line. */
+      let stopped: BurstStopEnd | null = null;
+      /** Waited at a plan end for the stop's answer, ms. */
+      let waitedMs = 0;
       let lastMergeAt: number | null = null;
       let combo = 0;
       /** `made` and `windLifts` when the running Burst began. */
@@ -1535,12 +1735,14 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           const wind = windOwned
             ? `, ${plural(windLifts - burstFrom.lifts, "Wind lift")}`
             : "";
+          const cut = stopped !== null && stopped.plans < stopped.of;
           const left = windOwned
-            ? `; ${cookBandLeft(board, cookTier)} sushi left unlifted at or under the Cook band (Tier ${cookTier + 1})`
+            ? `; ${cookBandLeft(board, cookTier)} sushi left unlifted at or under the Cook band (Tier ${cookTier + 1})${cut ? ", kept for the next Burst" : ""}`
             : "";
+          const stop = stopped === null ? "" : `; ${burstStopText(stopped)}`;
           log(
             "info",
-            `Burst — ${plural(burst, "Merge")}${wind}${comboMeter ? `, Combo ${combo}` : ""}${left}`
+            `Burst — ${plural(burst, "Merge")}${wind}${comboMeter ? `, Combo ${combo}` : ""}${stop}${left}`
           );
         }
         burstFrom = { made, lifts: windLifts };
@@ -1646,6 +1848,37 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           }
         }
         carried(outcome);
+        if (stopping !== null && planned > 0) {
+          heldPlans++;
+          if (heldPlans >= stopping.from && stopping.stop() === undefined) {
+            // The forecasts are still running at a plan end the stop
+            // weighs: playing on could pass it, so the Burst waits.
+            waitedMs += await stopping.wait();
+          }
+          const stop = stopping.stop();
+          // A stop at the forecast's last plan end is no cut: the Burst
+          // plays on while its plans make Merges.
+          if (stop != null && stop.plans < stop.of && heldPlans >= stop.plans) {
+            stopped = endOf(stop, heldPlans);
+            break;
+          }
+        }
+      }
+      stopping?.drop();
+      if (stopping !== null && stopped === null) {
+        const stop = stopping.stop();
+        if (stop != null) {
+          stopped = endOf(stop, heldPlans);
+        }
+      }
+      if (stopped !== null) {
+        burstStops.push(stopped);
+        if (waitedMs > 0) {
+          log(
+            "info",
+            `Burst stop — waited ${(waitedMs / 1000).toFixed(1)} s at a plan end for the next Burst's forecasts`
+          );
+        }
       }
       endBurst();
       merges += made;
@@ -1731,6 +1964,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         run.token
       );
       arrangement = pick.picked.kind;
+      arrangedEnds = planEndsOf(pick.picked.forecast, contextOf(board));
       log("info", `arrange — ${arrangementText(pick, comboMeter)}`);
       if (pick.picked.steps.length === 0) {
         return;
