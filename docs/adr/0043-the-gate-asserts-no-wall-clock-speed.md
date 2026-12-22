@@ -1,0 +1,22 @@
+# The gate asserts no wall-clock speed
+
+_#345. Amends the test consequence of ADR 0014._
+
+`bun run test`, the gate's test step, asserts behaviour only. No test in it fails because the machine is slow or busy: none bounds how long a plan, a render or a worker answer takes. Those bounds live in `*.perf.test.ts` files beside the code they measure, and `bun run test:perf` runs them, one file at a time, at Bun's default 5 s timeout.
+
+- **The gate** is `bun test --parallel` with `*.perf.test.ts` ignored. Files run in Bun worker processes, each in a fresh global (`--parallel` implies `--isolate`). Its per-test timeout is 30 s: in the gate a timeout catches a hang, not a slow machine.
+- **ADR 0014's guard** for each use of heavy work stays in the gate, without a clock. The calling thread is watched by a spy on the in-place planner entry (`answerPlanning`, `nextSteps`, `plan`): while a worker answers, the calling thread calls it zero times; a page that paints with the plan pending calls it zero times; a worker that cannot start falls back, and the spy counts the calls. The clock-based guards (the thread held under 50 ms while a full **Board** is planned, the Arrangement of a full 100-Slot **Board** within 5 s, a cancel ending the wait within 50 ms, the Advisor painting within 150 ms) are the perf script's.
+- **Heavy tests in the gate are cheap.** A test that checks that the worker answers as planning in place sends a small budget. A test that plans the **Sample Save** shares each plan with every other test that asks the same question, keyed by the **Save** edit and the settings. The exact numbers asserted on the **Sample Save** stay at the production budgets.
+- **Stop answered at once** tests that bound microtask work after a cancel on a plan or a request that never answers (`auto.test.ts`, `sushi-modes.test.ts`, `live-game.test.ts`) stay in the gate. They time no computation: nothing they wait on answers, and the bound only tells "went through the cancel" from "waited for a timer".
+
+Run `bun run test:perf` when a change touches a planner, solver, optimizer, simulator or a worker that runs one, on a quiet machine. It is not part of the gate.
+
+## Why
+
+On main d2f0528 the suite took 103-107 s, 860 tests in 77 files, half of it in four Sushi Station files that planned full **Boards** again and again. Tests bounding a full **Board**'s plan at 5 s took 3-4 s alone. They failed under any load (6 failures in one run at 19 % CPU, none in the next two), and every building agent then re-ran files alone and on main to tell a flake from a defect.
+
+## Considered Options
+
+- **Raise the bounds.** Rejected: any bound on a shared machine is a flake rate, and a loose one no longer catches the regression it was written for.
+- **Delete the speed tests.** Rejected: ADR 0014's freezes were found only in the live game; the perf script keeps them measurable.
+- **Run the gate serially, only cheaper.** Rejected: the planner tests that must assert exact Sample Save numbers cost seconds each at the production budget, so the floor stays near a minute. `--parallel` spreads them over the machine's cores.
