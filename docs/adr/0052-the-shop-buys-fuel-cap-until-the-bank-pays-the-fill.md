@@ -9,7 +9,7 @@ With Heat of the East Wind owned and no **Cook rate budget**, **Auto** is always
   - fuel banked: `bank = min(cap, g * R)`, `g` the fill's generation (ADR 0040) and `R` the Cycle's seconds outside the fill;
   - seconds a Cycle: `R + max(0, need - bank) / g`.
 
-  `N` and `R` come from the recent **Cycle summaries**, else 60 **Cooks** and 110 s. The term is 0 once the bank covers the need, so the shop stops there by itself. It is 0 without the Wind and in the limited mode.
+  `N` and `R` are the medians of the last 10 held Cycles in the recent **Cycle summaries**, else (under 3 of them) 60 **Cooks** and 110 s. A summary keeps how long its fill waited on fuel (`fillWaitMs`), and `R` is the rest of the Cycle. The term is 0 once the bank covers the need, so the shop stops there by itself. It is 0 without the Wind and in the limited mode.
 
 - **One held Burst a Cycle.** The **Cooks** right after a held **Burst** still go in, as far as the fuel pays for them. When they fill the **Board**, the Cycle goes on to its park and shop, and the next Cycle starts at once and plays the next **Burst**, arranged and with its stop (ADR 0018, 0048).
 - **Fuel stays the Bottleneck under the Fill hold,** for the Fires and the shop's terms, also when a Cycle ends on a full **Board**: the next **Burst** frees about 60 **Slots**.
@@ -26,7 +26,7 @@ With Heat of the East Wind owned and no **Cook rate budget**, **Auto** is always
 **A bigger cap alone gives half the gain.** Two of today's rules never see a **Board** that is full right after a **Burst**:
 
 - **The Cycle's loop would Burst again at once.** Only a Cycle's first full-**Board** **Burst** is arranged, and only that one gets a stop. With 6x the cap and today's loop, the bench makes 1.19x today instead of 1.41x, with 20 low **Bursts** on 3 **Boards** against 2.
-- **The Bottleneck would read Slots,** and the Fire rule would turn the orange Fires pink. The orange Fires' Charcoal makes most of the generation the bank fills from. This part follows from the code (`bottleneck`, `defaultOtherFire`) and was not benched.
+- **The Bottleneck would read Slots,** and the Fire rule would turn the orange Fires pink. The orange Fires' Charcoal makes most of the generation the bank fills from. This part follows from the code (`bottleneck`, `defaultOtherFire`) and was not benched. The build (#374) ran the Fire rule on the Saves of four recordings, their **Boards** cooked full at Tier 34: with fuel the Bottleneck it lays one green and 14 orange Fires and the **Board** generates 3.4e9 to 5.3e9 fuel a second; with **Slots** it lays the 14 pink (one purple in one Save) and the **Board** generates 0.8e8 to 1.2e8, 41 to 43 times less, and the **Cook tier** pick falls to 31.
 
 ## Measured
 
@@ -76,4 +76,5 @@ The noise is 3-7 % on 3 **Boards** (#359's reseeded runs). The runs with **Cooks
 - **On this account** the first shop visit buys about 140 levels of Fuel Capacity rows, mostly V, at 0.6 s a buy: about 1.5 minutes, once, for about 2e34 bucks. The visit's 5-minute bound holds.
 - **Live check:** Cycles of about 110-120 s against soak 12's 154 s, no fill past a few seconds once the cap is up, one arranged **Burst** a Cycle, and the orange Fires stay.
 - **About 2.3e11 fuel a Cycle is still lost** at 6x the cap. That is generation the **Slots** cannot use at Tier 34, not a cap too small. When upgrades raise the generation, the pick moves to Tier 35, the need doubles, and the term buys on.
-- **Nothing heavy is added** (ADR 0014): the term is a closed formula per candidate.
+- **Nothing heavy is added** (ADR 0014): the term is a closed formula per candidate. The first visit makes about 175 decisions instead of about 8, each on the Bun main thread, and the Sparks term (ADR 0022) took 118 ms of one: it now runs the Fire rule once per model, with the same picks, so a decision takes about 4 ms, and about 30 ms after a cap level.
+- **A Cycle now starts on a full Board,** so a Slot move that needs an empty **Slot** stays deferred until one is there. Once the Plates are in bands nothing moves, and a **Slot** bought comes empty.
