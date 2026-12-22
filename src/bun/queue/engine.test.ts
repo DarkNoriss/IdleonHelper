@@ -22,7 +22,13 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * the wait moves them on `ms` and runs every timer and Run it brings due,
  * however busy the machine is.
  */
-const advance = (ms: number) => jest.advanceTimersByTimeAsync(ms);
+const advance = (ms: number) =>
+  // Bun 1.5 has it; the pinned bun-types (1.4.4) do not declare it yet.
+  (
+    jest as unknown as {
+      advanceTimersByTimeAsync: (ms: number) => Promise<void>;
+    }
+  ).advanceTimersByTimeAsync(ms);
 
 /** Fake timers and `Date.now()` for a describe's tests. */
 const onFakeClock = () => {
