@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import type { ScriptMap } from "../../types/scripts";
 import type { Game } from "../game/game";
 import {
@@ -16,6 +16,23 @@ import {
 import { createQueueEngine, type QueueEngine } from "./engine";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * The test's own wait: the Queue's timers and clock are fake (ADR 0043), so
+ * the wait moves them on `ms` and runs every timer and Run it brings due,
+ * however busy the machine is.
+ */
+const advance = (ms: number) => jest.advanceTimersByTimeAsync(ms);
+
+/** Fake timers and `Date.now()` for a describe's tests. */
+const onFakeClock = () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+};
 
 /** Waits until the Run is cancelled, then throws like a cancelled Game call. */
 const untilCancelled = async (token: CancellationToken): Promise<never> => {
@@ -74,11 +91,13 @@ const comesBack = (runs: string[], ms: number, times = Infinity) => {
 };
 
 describe("queue engine", () => {
+  onFakeClock();
+
   test("a Run that returns a next-run time puts the same Queue item back at that time", async () => {
     const q = fakeQueue((runs) => [comesBack(runs, 40, 2)]);
 
     const itemId = q.enqueue("cycle");
-    await sleep(10);
+    await advance(10);
     expect(q.runs).toEqual(["cycle"]);
     const waiting = q.engine.get().queue;
     expect(waiting.map((i) => [i.itemId, i.status])).toEqual([
@@ -86,7 +105,7 @@ describe("queue engine", () => {
     ]);
     expect(waiting[0]!.nextRunAt).toBeGreaterThan(Date.now());
 
-    await sleep(120);
+    await advance(120);
     expect(q.runs).toEqual(["cycle", "cycle", "cycle"]);
     expect(q.transcriptStarts).toEqual([itemId, itemId, itemId]);
     expect(q.engine.get().queue).toEqual([]);
@@ -101,12 +120,12 @@ describe("queue engine", () => {
     ]);
 
     q.enqueue("cycle");
-    await sleep(10);
+    await advance(10);
     q.enqueue("other");
-    await sleep(10);
+    await advance(10);
     expect(q.runs).toEqual(["cycle", "other"]);
 
-    await sleep(60);
+    await advance(60);
     expect(q.runs).toEqual(["cycle", "other", "cycle"]);
   });
 
@@ -129,10 +148,10 @@ describe("queue engine", () => {
     ]);
 
     q.enqueue("cycle");
-    await sleep(5);
+    await advance(5);
     q.enqueue("other");
     block = false;
-    await sleep(40);
+    await advance(40);
 
     expect(q.runs).toEqual(["cycle", "other", "cycle", "cycle"]);
   });
@@ -146,7 +165,7 @@ describe("queue engine", () => {
     ]);
 
     q.enqueue("once");
-    await sleep(30);
+    await advance(30);
 
     expect(q.runs).toEqual(["once"]);
     expect(q.engine.get().queue).toEqual([]);
@@ -164,7 +183,7 @@ describe("queue engine", () => {
     ]);
 
     const itemId = q.enqueue("traps", [30]);
-    await sleep(80);
+    await advance(80);
 
     expect(q.runs).toEqual(["traps", "traps", "traps"]);
     expect(q.engine.get().queue.map((i) => i.itemId)).toEqual([itemId]);
@@ -180,7 +199,7 @@ describe("queue engine", () => {
     ]);
 
     const itemId = q.enqueue("cycle", ["old"]);
-    await sleep(10);
+    await advance(10);
     const at = q.engine.get().queue[0]!.nextRunAt;
     expect(q.engine.updateArgs(itemId, ["new"])).toBe(true);
     expect(q.engine.get().queue[0]).toMatchObject({
@@ -188,7 +207,7 @@ describe("queue engine", () => {
       args: ["new"],
       nextRunAt: at,
     });
-    await sleep(60);
+    await advance(60);
 
     expect(seen).toEqual(["old", "new"]);
   });
@@ -202,9 +221,9 @@ describe("queue engine", () => {
     const q = fakeQueue((runs) => [comesBack(runs, 30)]);
 
     const itemId = q.enqueue("cycle");
-    await sleep(10);
+    await advance(10);
     q.engine.remove(itemId);
-    await sleep(60);
+    await advance(60);
 
     expect(q.runs).toEqual(["cycle"]);
     expect(q.engine.get().queue).toEqual([]);
@@ -221,9 +240,9 @@ describe("queue engine", () => {
     ]);
 
     const itemId = q.enqueue("cycle");
-    await sleep(5);
+    await advance(5);
     q.engine.remove(itemId);
-    await sleep(60);
+    await advance(60);
 
     expect(q.runs).toEqual(["cycle"]);
     expect(q.engine.get().queue).toEqual([]);
@@ -242,9 +261,9 @@ describe("queue engine", () => {
 
     const cycleId = q.enqueue("cycle");
     const otherId = q.enqueue("other");
-    await sleep(5);
+    await advance(5);
     const stopped = q.engine.stopAll();
-    await sleep(60);
+    await advance(60);
 
     expect(stopped.sort()).toEqual([cycleId, otherId].sort());
     expect(q.runs).toEqual(["cycle"]);
@@ -263,12 +282,12 @@ describe("queue engine", () => {
     ]);
 
     const itemId = q.enqueue("cycle");
-    await sleep(20);
+    await advance(20);
     expect(q.runs).toEqual(["cycle", "cycle"]);
     q.engine.pause();
-    await sleep(20);
+    await advance(20);
     q.engine.resume();
-    await sleep(20);
+    await advance(20);
 
     expect(q.runs).toEqual(["cycle", "cycle", "cycle"]);
     expect(q.engine.get().queue.map((i) => i.itemId)).toEqual([itemId]);
@@ -298,6 +317,8 @@ const cleanupAdapter = () => {
 };
 
 describe("exit cleanups", () => {
+  onFakeClock();
+
   const POINT = { x: 1, y: 1 };
 
   test("a cancelled Run's cleanup still clicks, on a Game that ignores the cancel", async () => {
@@ -314,9 +335,9 @@ describe("exit cleanups", () => {
     );
 
     const itemId = q.enqueue("move");
-    await sleep(5);
+    await advance(5);
     q.engine.remove(itemId);
-    await sleep(30);
+    await advance(30);
 
     expect(clicks).toEqual(["cleanup"]);
   });
@@ -334,7 +355,7 @@ describe("exit cleanups", () => {
     );
 
     q.enqueue("move");
-    await sleep(20);
+    await advance(20);
 
     expect(clicks).toEqual(["cleanup"]);
   });
@@ -353,7 +374,7 @@ describe("exit cleanups", () => {
     );
 
     q.enqueue("move");
-    await sleep(20);
+    await advance(20);
 
     expect(clicks).toEqual(["run"]);
   });
