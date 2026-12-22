@@ -279,6 +279,14 @@ _Avoid_: Sushi doubler token, x2, multiplier
 The UPGRADE tab's toggle under which a click on a row's UPGRADE button places a **Doubler** on it instead of buying a level.
 _Avoid_: Doubler tab
 
+**Doubler ranking**:
+The order in which the next **Doublers** gain the most on this player's **Save**, each scored with the ones before it placed. It counts what a **Doubler** adds for good to **buying power**, **Progress** per hour and **Knowledge** (ADR 0053).
+_Avoid_: Doubler list, tier list, best Doublers
+
+**Buying power**:
+How many **Upgrade** levels an hour of the station's bucks buys, against another state of the station: more bucks per hour and cheaper **Upgrades** raise it alike.
+_Avoid_: Income, economy
+
 **Auto**:
 The Sushi Station **Script** mode that plays the whole minigame for the player, one **Cycle** per **Run**, until the player stops it.
 _Avoid_: Autopilot, bot
