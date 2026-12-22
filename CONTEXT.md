@@ -267,6 +267,14 @@ _Avoid_: Research lock, research level (alone)
 An **Upgrade** that Auto buys before any other because a Script needs what it unlocks, not for what it adds to bucks or fuel: Sushi Tier Vision, Combo Meter, Movement Mittens, Barium Firelighter and Heat of the East Wind.
 _Avoid_: Priority upgrade, key upgrade
 
+**Doubler**:
+A Menagerie reward the player puts on one **Upgrade**, which then counts twice its quantity at every level. Only some **Upgrades** take one, and each takes at most one. A **Doubler** owned but not yet on an **Upgrade** is an **available Doubler**.
+_Avoid_: Sushi doubler token, x2, multiplier
+
+**Doubler mode**:
+The UPGRADE tab's toggle under which a click on a row's UPGRADE button places a **Doubler** on it instead of buying a level.
+_Avoid_: Doubler tab
+
 **Auto**:
 The Sushi Station **Script** mode that plays the whole minigame for the player, one **Cycle** per **Run**, until the player stops it.
 _Avoid_: Autopilot, bot
