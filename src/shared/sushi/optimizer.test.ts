@@ -237,7 +237,7 @@ describe("cookTierPick with Heat of the East Wind (ADR 0015)", () => {
     );
   });
 
-  it("the Cooks an hour the pick reports stay the Game window's 2 s a Cook (ADR 0050): the Knowledge rate from Cooks does not move", () => {
+  it("the Cooks an hour the pick reports stay the Game window's 2 s a Cook (ADR 0050): so do the Cooks behind the Knowledge rate from Cooks", () => {
     const model = { maxCookTier: 37, fuelCap: 4.29e10 };
     const pick = cookTierPick(model, { fuelGen: 7.2e12, budget: null });
     expect(GAME_WINDOW_SECONDS_PER_COOK).toBe(2);

@@ -549,12 +549,12 @@ export const cooksPerHourOf = (
  *
  * With no budget the pick below `c*` is the highest Tier whose fuel pays for
  * a Cook every 1.25 s (ADR 0045, 0050), so its fuel comes faster than the
- * window's 2 s a Cook counts it. That fuel counts at the pick's Tier, uncapped: one Tier up would
- * cook it at 1/1.83 the Cooks, each worth 2x (within 9 %), and ADR 0045's
- * bench scores the two Tiers alike. So the Fire rule and the shop keep
- * pricing Charcoal and fuel by the Progress a unit of fuel makes, as under
- * ADR 0040; capped, every orange Fire under a window-paced pick would be
- * worth no Progress.
+ * window's 2 s a Cook counts it. That fuel counts at the pick's Tier,
+ * uncapped: one Tier up would cook it at 1/1.83 the Cooks, each worth 2x
+ * (within 9 %), and ADR 0045's bench scores the two Tiers alike. So the Fire
+ * rule and the shop keep pricing Charcoal and fuel by the Progress a unit of
+ * fuel makes, as under ADR 0040; capped, every orange Fire under a paced pick
+ * would be worth no Progress.
  */
 export const cookProgressPerHour = (
   model: StationModel,

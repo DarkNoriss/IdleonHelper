@@ -1,5 +1,7 @@
 # The Cook tier is the highest the fuel keeps at the Game window's pace, read on the Fires on screen
 
+_Amended by ADR 0050: the pick's pace is a Cook every 1.25 s, not 2 s, and a higher bar is kept within 1.1x of it, not 1.25x; the Cooks an hour the pick reports keep the 2 s._
+
 _Amends ADR 0040 (and ADR 0015's no-budget pick, which it amended) on which Tier the fill's pace picks, and #298 / #307 on which way the fuel bar's Tier is kept. #348, from the #244 soak 7._
 
 With Heat of the East Wind owned and no **Cook rate budget**, **Auto** is always under the **Fill hold**. For this case:
