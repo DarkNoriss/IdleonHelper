@@ -13,6 +13,7 @@ import { DEFAULT_BUDGET } from "@/shared/sushi/planner";
 import {
   answerPlanning,
   type ArrangeRequest,
+  type BurstStopRequest,
   type HoldRequest,
   type PlanRequest,
 } from "@/shared/sushi/planning";
@@ -74,6 +75,13 @@ const arrangeRequest: ArrangeRequest = {
   budget: HOLD_BUDGET,
 };
 
+/** A held Burst's stop (ADR 0048): its forecast and 8 next-Burst forecasts. */
+const burstStopRequest: BurstStopRequest = {
+  kind: "burst-stop",
+  cookTier,
+  burst: { kind: "forecast", board, context, objective: planRequest.objective },
+};
+
 const planning = createSushiPlanning({
   workerPath: WORKER,
   log: () => {},
@@ -121,6 +129,16 @@ describe("Auto's planning off the Bun main thread, timed", () => {
     expect(held).toBeLessThan(BUDGET_MS);
     expect(answer).toEqual(answerPlanning(arrangeRequest));
   }, 20000);
+
+  it("weighs a held Burst's stop on a full 100-Slot Board in the worker, the main thread free", async () => {
+    const token = createCancellationToken();
+    let answer: unknown;
+    const held = await longestHold(async () => {
+      answer = await planning.answer(burstStopRequest, token);
+    });
+    expect(held).toBeLessThan(BUDGET_MS);
+    expect(answer).toEqual(answerPlanning(burstStopRequest));
+  }, 60000);
 
   it("a cancel during planning ends the wait at once, and the next request is answered", async () => {
     const token = createCancellationToken();

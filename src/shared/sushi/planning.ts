@@ -165,6 +165,8 @@ export type NextStepsRequest = {
 export type BurstStopRequest = {
   readonly kind: "burst-stop";
   readonly cookTier: number;
+  /** The forecasts' beam; `HOLD_BUDGET` when absent, as Auto asks. */
+  readonly budget?: Budget;
   readonly burst:
     | { readonly kind: "ends"; readonly ends: readonly PlanEnd[] }
     | {
@@ -201,11 +203,15 @@ const burstStopOf = (r: BurstStopRequest): BurstStop | null => {
             r.burst.board,
             r.burst.context,
             objectiveOnBoard(r.burst.objective),
-            HOLD_BUDGET
+            r.budget ?? HOLD_BUDGET
           ),
           r.burst.context
         );
-  return burstStop({ ends, cookTier: r.cookTier });
+  return burstStop({
+    ends,
+    cookTier: r.cookTier,
+    ...(r.budget === undefined ? {} : { budget: r.budget }),
+  });
 };
 
 /** Answers a request in place: what the worker runs. */

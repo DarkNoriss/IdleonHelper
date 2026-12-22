@@ -89,6 +89,15 @@ export type CycleSummary = {
    */
   readonly cookTier?: number | null;
   /**
+   * Where each held Burst of the Cycle stopped (ADR 0048): `played` plans of
+   * the `of` its forecast had, its lift Progress at the stop picked (`now`)
+   * and the next Burst's forecast after it (`next`), against both at the
+   * forecast's end. `played` is below `plans` when the Burst ran out of
+   * Merges first. Empty when no held Burst asked for a stop; absent in
+   * summaries kept before #356.
+   */
+  readonly burstStops?: readonly BurstStopEnd[];
+  /**
    * The longest Wind chain of the Cycle's Bursts, as planned and as read
    * (#265); null when no Merge was carried out; absent in summaries kept
    * before #265.
@@ -99,6 +108,19 @@ export type CycleSummary = {
   } | null;
   readonly nextCycleAt: number;
   readonly nextCycleWhy: string;
+};
+
+/** A held Burst's stop, as the Cycle summary keeps it (ADR 0048). */
+export type BurstStopEnd = {
+  /** The plans the Burst played. */
+  readonly played: number;
+  /** The plans the stop picked, of the forecast's `of`. */
+  readonly plans: number;
+  readonly of: number;
+  readonly now: number;
+  readonly next: number;
+  readonly fullNow: number;
+  readonly fullNext: number;
 };
 
 /** One Auto session (one Auto Queue item) as the store lists it. */
