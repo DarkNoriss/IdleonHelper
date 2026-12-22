@@ -37,6 +37,7 @@ import {
   stationModelFromSave,
   windPaceOf,
   cookedFull,
+  cookProgressPerHour,
   emptySlots as emptySlotsOf,
   fillFuelGen,
 } from "./optimizer";
@@ -214,27 +215,28 @@ describe("cookTierPick with Heat of the East Wind (ADR 0015)", () => {
     expect(cookTierPick(model, { fuelGen: 0, budget: null }).tier).toBe(5);
   });
 
-  it("no Cook rate budget (the default, #267): as deep as a fill carries the Cooks, so no fuel waits at the cap", () => {
+  it("no Cook rate budget (the default, #267): as high as the fuel keeps the fill at the Game window's pace (ADR 0045)", () => {
     // c* = Tier 37 under a cap of 4.29e10, the fill's fuel 2.0e9 a second
-    // (7.2e12 an hour). Tier 34 makes 1,572 Cooks an hour, one every 2.3 s;
-    // Tier 33 would make 2,877, one every 1.3 s, faster than a Cook in a
-    // fill takes on the Game window (2 s, ADR 0040).
+    // (7.2e12 an hour). Tier 34's fuel comes every 2.3 s, slower than a Cook
+    // every 2 s in a fill, so its fill would wait on fuel; Tier 33's comes
+    // every 1.3 s and the window sets the pace.
     const model = { maxCookTier: 37, fuelCap: 4.29e10 };
     const pick = cookTierPick(model, { fuelGen: 7.2e12, budget: null });
     expect(pick.highest).toBe(37);
-    expect(pick.tier).toBe(34);
-    expect(pick.offset).toBe(3);
+    expect(pick.tier).toBe(33);
+    expect(pick.offset).toBe(4);
     expect(pick.budget).toBeNull();
-    expect(pick.capBound).toBe(false);
-    expect(Math.round(pick.cooksPerHour!)).toBe(1572);
+    expect(pick.capBound).toBe(true);
+    expect(pick.cooksPerHour).toBe(GAME_WINDOW_COOKS_PER_HOUR);
     expect(GAME_WINDOW_SECONDS_PER_COOK).toBe(2);
     expect(GAME_WINDOW_COOKS_PER_HOUR).toBe(1800);
+    expect(7.2e12 / fuelCost(34)).toBeLessThan(GAME_WINDOW_COOKS_PER_HOUR);
     expect(7.2e12 / fuelCost(33)).toBeGreaterThan(GAME_WINDOW_COOKS_PER_HOUR);
     expect(cookTierText(pick)).toBe(
-      "Cook tier 34 (c* - 3): 1572 Cooks an hour, no Cook rate budget"
+      "Cook tier 33 (c* - 4): 1800 Cooks an hour, no Cook rate budget"
     );
     expect(cookTierReason(pick, model)).toBe(
-      "Tier 37 is the highest at or below the max Cook tier (Tier 37) whose cost, 2.81e+10 fuel, fits under the cap of 4.29e+10; with Heat of the East Wind a cheaper Cook fills the Board for less fuel and gets lifted by the Wind chains of the full-Board Burst, so Auto Cooks 3 Tiers lower, as low as the Game window can carry: at the fill's fuel generation, 2.00e+9 fuel a second, Tier 34's fuel comes every 2.3 s, Tier 33's every 1.3 s, faster than a Cook every 2 s in a fill, so its fuel would wait at the cap"
+      "Tier 37 is the highest at or below the max Cook tier (Tier 37) whose cost, 2.81e+10 fuel, fits under the cap of 4.29e+10; with Heat of the East Wind a cheaper Cook fills the Board for less fuel and gets lifted by the Wind chains of the full-Board Burst, so Auto Cooks 4 Tiers lower, as high as the fuel keeps the fill at the Game window's pace: at the fill's fuel generation, 2.00e+9 fuel a second, Tier 33's fuel comes every 1.3 s, within a Cook every 2 s in a fill; Tier 34's every 2.3 s, so its fill would wait on fuel"
     );
   });
 
@@ -244,6 +246,10 @@ describe("cookTierPick with Heat of the East Wind (ADR 0015)", () => {
     expect(pick.offset).toBe(MAX_COOK_OFFSET);
     expect(MAX_COOK_OFFSET).toBe(6);
     expect(pick.tier).toBe(31);
+    expect(pick.capBound).toBe(false);
+    expect(cookTierReason(pick, model)).toContain(
+      "no deeper than the 6 Tiers the study measured"
+    );
   });
 
   it("no Cook rate budget and c* alone faster than the Game window: c*, and the fuel past the window waits at the cap", () => {
@@ -255,66 +261,83 @@ describe("cookTierPick with Heat of the East Wind (ADR 0015)", () => {
     expect(pick.tier).toBe(20);
     expect(pick.cooksPerHour).toBe(GAME_WINDOW_COOKS_PER_HOUR);
     expect(pick.capBound).toBe(true);
+    expect(cookTierReason(pick, model)).toContain("so no lower");
   });
 
-  describe("the Tier on the fuel bar stays until the pick clearly beats it (#298)", () => {
-    // Live (#244 pass 3): c* = Tier 37, and Tier 35's fuel came every 2.4-3.4
-    // s with the Charcoal the Board held, either side of the Game window's
-    // 3 s. The pick flipped between 35 and 36, and each switch down is 36
-    // clicks on the wrapping fuel bar.
-    const model = { maxCookTier: 37, fuelCap: 4.31e10 };
-    /** The fuel generation at which Tier 35 makes `share` of the window's Cooks. */
-    const at35 = (share: number) => ({
-      fuelGen: share * GAME_WINDOW_COOKS_PER_HOUR * fuelCost(35),
+  describe("a higher Tier on the fuel bar stays while its fuel nearly keeps the window's pace (#298, ADR 0045)", () => {
+    // The live account of the #244 soak 7: c* = Tier 37 under a cap of 4.36e10.
+    const model = { maxCookTier: 37, fuelCap: 4.36e10 };
+    /** The fuel generation at which Tier 34's fuel pays `share` of the window's Cooks. */
+    const at34 = (share: number) => ({
+      fuelGen: share * GAME_WINDOW_COOKS_PER_HOUR * fuelCost(34),
+      budget: null,
+    });
+    /** The fill's generation, fuel a second, as the soak logged it. */
+    const perSecond = (fuel: number) => ({
+      fuelGen: fuel * 3600,
       budget: null,
     });
 
-    it("from scratch the line is the Game window: Tier 35 just over it picks 36", () => {
-      expect(cookTierPick(model, at35(1.1)).tier).toBe(36);
-      expect(cookTierPick(model, at35(0.9)).tier).toBe(35);
+    it("from scratch the line is the Game window: Tier 34 at its pace or faster, else 33", () => {
+      expect(cookTierPick(model, at34(1.1)).tier).toBe(34);
+      expect(cookTierPick(model, at34(1)).tier).toBe(34);
+      expect(cookTierPick(model, at34(0.9)).tier).toBe(33);
+      // Tier 35 needs 1.83x Tier 34's fuel.
+      expect(cookTierPick(model, at34(1.8)).tier).toBe(34);
+      expect(cookTierPick(model, at34(1.84)).tier).toBe(35);
     });
 
-    it("keeps Tier 35 on the bar while its Cooks stay within 1.5x of the window (#307)", () => {
-      // Live (#244 pass 5): Tier 35's fuel came every 2.2-3.8 s against the
-      // 3 s window of then; at 2.2 s (1.36x the window) the 1.25x margin
-      // took the bar up and the next Cycle took it 36 clicks back down.
-      expect(COOK_TIER_KEEP_MARGIN).toBe(1.5);
-      const pick = cookTierPick(model, at35(3 / 2.2), 35);
-      expect(pick.tier).toBe(35);
-      expect(pick.offset).toBe(2);
+    it("keeps Tier 34 on the bar while its fuel comes within 1.25x of the window's pace", () => {
+      expect(COOK_TIER_KEEP_MARGIN).toBe(1.25);
+      const pick = cookTierPick(model, at34(0.85), 34);
+      expect(pick.tier).toBe(34);
+      expect(pick.offset).toBe(3);
       expect(pick.kept).toBe(true);
-      expect(pick.capBound).toBe(true);
-      expect(pick.cooksPerHour).toBe(GAME_WINDOW_COOKS_PER_HOUR);
+      expect(pick.picked).toBe(33);
+      expect(pick.capBound).toBe(false);
+      expect(pick.cooksPerHour).toBeCloseTo(
+        0.85 * GAME_WINDOW_COOKS_PER_HOUR,
+        6
+      );
       expect(cookTierReason(pick, model)).toBe(
-        "Tier 37 is the highest at or below the max Cook tier (Tier 37) whose cost, 2.81e+10 fuel, fits under the cap of 4.31e+10; with Heat of the East Wind a cheaper Cook fills the Board for less fuel and gets lifted by the Wind chains of the full-Board Burst, so Auto Cooks 2 Tiers lower; the fuel bar shows Tier 35 and it stays: at the fill's fuel generation, 5.71e+9 fuel a second, its fuel comes every 1.5 s, within 1.5x of a Cook every 2 s in a fill, so the pick of Tier 36 does not clearly beat it, and the way back down would be 36 clicks on the fuel bar"
+        "Tier 37 is the highest at or below the max Cook tier (Tier 37) whose cost, 2.81e+10 fuel, fits under the cap of 4.36e+10; with Heat of the East Wind a cheaper Cook fills the Board for less fuel and gets lifted by the Wind chains of the full-Board Burst, so Auto Cooks 3 Tiers lower; the fuel bar shows Tier 34 and it stays: at the fill's fuel generation, 1.95e+9 fuel a second, its fuel comes every 2.4 s, within 1.25x of a Cook every 2 s in a fill, so the pick of Tier 33 does not clearly beat it, and the way down would be 36 clicks on the fuel bar"
       );
     });
 
-    it("stays at Tier 35 through the live pass's swing of 1.36x-0.79x the window", () => {
-      let bar = 35;
-      for (const every of [3.4, 2.4, 2.6, 2.2, 3.8, 2.5, 2.8, 3.0]) {
-        bar = cookTierPick(model, at35(3 / every), bar).tier;
-        expect(bar).toBe(35);
-      }
-    });
-
-    it("goes up once Tier 35's Cooks are clearly past the window", () => {
-      const pick = cookTierPick(model, at35(1.6), 35);
-      expect(pick.tier).toBe(36);
+    it("goes down once Tier 34's fuel is clearly slower than the window", () => {
+      const pick = cookTierPick(model, at34(0.75), 34);
+      expect(pick.tier).toBe(33);
       expect(pick.kept).toBeUndefined();
     });
 
-    it("follows the pick down: a deeper Tier within the window is the gain the ADR measured", () => {
-      expect(cookTierPick(model, at35(0.9), 36).tier).toBe(35);
+    it("follows the pick up: a lower bar makes the same Cooks, each worth less", () => {
+      expect(cookTierPick(model, at34(1.1), 33).tier).toBe(34);
     });
 
-    it("keeps only a bar one Tier below the pick", () => {
-      expect(cookTierPick(model, at35(1.1), 34).tier).toBe(36);
-      expect(cookTierPick(model, at35(1.1), 37).tier).toBe(36);
+    it("keeps only a bar within the margin, never above c*", () => {
+      expect(cookTierPick(model, at34(1.1), 36).tier).toBe(34);
+      expect(cookTierPick(model, at34(1.84), 38).tier).toBe(35);
+    });
+
+    it("holds Tier 34 through soak 7's fills (2.44e9-3.27e9 fuel a second), from the bar the soak left at 35 too", () => {
+      const fills = [
+        2.74e9, 2.63e9, 2.44e9, 3.01e9, 3.27e9, 2.99e9, 3.25e9, 2.44e9,
+      ];
+      for (const start of [34, 35, 33]) {
+        let bar = start;
+        const cooked = fills.map((g) => {
+          bar = cookTierPick(model, perSecond(g), bar).tier;
+          return bar;
+        });
+        expect(cooked).toEqual(fills.map(() => 34));
+      }
+      // Soak 7's Cycles 1-2 read 1.1e9 on the Save's purple Fires: there
+      // even Tier 33's fuel comes every 2.3 s, and the pick is 32.
+      expect(cookTierPick(model, perSecond(1.1e9), 34).tier).toBe(32);
     });
 
     it("leaves the limited mode's budget alone", () => {
-      const budget = { ...at35(1.1), budget: 120 };
+      const budget = { ...at34(1.1), budget: 120 };
       expect(cookTierPick(model, budget, 30).tier).toBe(
         cookTierPick(model, budget).tier
       );
@@ -337,25 +360,23 @@ describe("cookTierPick with Heat of the East Wind (ADR 0015)", () => {
       firesOwned: [FIRE.charcoal, FIRE.barium],
       windOwned: true,
     };
-    const leftOn = (rows: string[]): Board => {
+    const leftOn = (rows: string[], fireRow = "ooooogggggggggg"): Board => {
       const empty = ". . . . . . . . . . . . . . .";
       const filled = [...rows, ...Array<string>(6).fill(empty)].slice(0, 6);
-      return parseBoard(
-        [...filled, ". . . . . . . . . ."],
-        fires("ooooogggggggggg")
-      );
+      return parseBoard([...filled, ". . . . . . . . . ."], fires(fireRow));
     };
     const row = (n: number): string =>
       Array.from({ length: 15 }, (_, i) => (i < n ? "40" : ".")).join(" ");
     /** Cycle 10: a long held Burst left 15 sushi, 5 on Charcoal. */
     const cycle10 = leftOn([row(15)]);
     /** Cycle 9: the Burst left 38 sushi, 16 on Charcoal. */
-    const cycle9 = leftOn([
+    const cycle9Rows = [
       row(15),
       row(15),
       "40 40 40 40 40 40 40 . . . . . . . .",
       "40 . . . . . . . . . . . . . .",
-    ]);
+    ];
+    const cycle9 = leftOn(cycle9Rows);
     const perSecond = (board: Board): number => fuelGen(model, board) / 3600;
 
     it("the Boards read as the soak logged them, 100 Slots each", () => {
@@ -365,38 +386,31 @@ describe("cookTierPick with Heat of the East Wind (ADR 0015)", () => {
       expect(perSecond(cycle9)).toBeCloseTo(1.8e9, -7);
     });
 
-    it("a Board a long held Burst left, as in Cycle 10, picks Tier 34 with the bar at 34: on the read Board's generation it picked 33", () => {
+    it("the pace is the fill's, between the Board as read and the same Board cooked full", () => {
       const pick = autoCookTier(model, cycle10, 34);
-      expect(pick.tier).toBe(34);
-      // The fill's generation, between the Board as read and cooked full.
       const full = perSecond(cookedFull(cycle10, 34));
       expect(pick.fuelGen! / 3600).toBeGreaterThan(perSecond(cycle10));
       expect(pick.fuelGen! / 3600).toBeLessThan(full);
       expect(pick.fuelGen! / 3600).toBeCloseTo(1.63e9, -7);
-      // The read Board's generation drops the bar: to 33 at the 3 s window
-      // of before (the same pick as 1.5x the generation at 2 s), to 32 at 2 s.
-      const read = (times: number) => ({
-        fuelGen: times * fuelGen(model, cycle10),
-        budget: null,
-      });
-      expect(cookTierPick(model, read(3 / 2), 34).tier).toBe(33);
-      expect(cookTierPick(model, read(1), 34).tier).toBe(32);
+      // Tier 34's fuel every 2.8 s: past the 1.25x margin, so 33.
+      expect(pick.tier).toBe(33);
     });
 
-    it("so does a Board as Cycle 9 left it, kept at 34 though the pick from scratch is 35", () => {
+    it("a Board as Cycle 9 left it keeps the fill at Tier 34's pace", () => {
       const pick = autoCookTier(model, cycle9, 34);
       expect(pick.tier).toBe(34);
-      expect(pick.kept).toBe(true);
-      expect(pick.picked).toBe(35);
+      expect(pick.kept).toBeUndefined();
       expect(pick.fuelGen! / 3600).toBeCloseTo(2.56e9, -7);
     });
 
-    it("holds Tier 34 Cycle after Cycle through the soak's swing of leftovers", () => {
-      let bar = 34;
-      for (const board of [cycle10, cycle9, cycle10, cycle9, cycle9, cycle10]) {
-        bar = autoCookTier(model, board, bar).tier;
-        expect(bar).toBe(34);
-      }
+    it("reads the Fires it is given: the same Board with every column but one orange picks higher (ADR 0045, soak 7)", () => {
+      // Soak 7: Cycle 1 set 12 Fires orange, and the pick of Cycle 2 still
+      // read the Save's purple ones.
+      const orange = leftOn(cycle9Rows, "ogooooooooooooo");
+      expect(perSecond(orange)).toBeGreaterThan(2 * perSecond(cycle9));
+      expect(autoCookTier(model, orange, 34).tier).toBeGreaterThan(
+        autoCookTier(model, cycle9, 34).tier
+      );
     });
 
     it("without a Tier on the bar, cooks full at the pick from the read Board's generation", () => {
@@ -404,7 +418,7 @@ describe("cookTierPick with Heat of the East Wind (ADR 0015)", () => {
         fuelGen: fuelGen(model, cycle10),
         budget: null,
       }).tier;
-      expect(own).toBe(32);
+      expect(own).toBe(31);
       expect(windPaceOf(model, cycle10)!.fuelGen).toBeCloseTo(
         windPaceOf(model, cycle10, own)!.fuelGen,
         0
@@ -434,9 +448,13 @@ describe("cookTierPick with Heat of the East Wind (ADR 0015)", () => {
       );
     });
 
-    it("the Advisor names the fill's generation and a Cook every 2 s in a fill", () => {
-      expect(cookTierReason(autoCookTier(model, cycle9, 34), model)).toContain(
-        "the fuel bar shows Tier 34 and it stays: at the fill's fuel generation, 2.56e+9 fuel a second, its fuel comes every 1.8 s, within 1.5x of a Cook every 2 s in a fill"
+    it("Progress from the Cooks still grows with the fuel under a window-paced pick, so Charcoal keeps its worth (ADR 0045)", () => {
+      const pick = autoCookTier(model, cycle9);
+      expect(pick.tier).toBe(34);
+      expect(pick.capBound).toBe(true);
+      expect(cookProgressPerHour(model, cycle9)).toBeCloseTo(
+        (pick.fuelGen! / fuelCost(34)) * 2 ** 33,
+        -10
       );
     });
   });

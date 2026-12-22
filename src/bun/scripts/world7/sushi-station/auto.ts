@@ -73,6 +73,7 @@ import {
   NEXT_CYCLE_MIN_MINUTES,
   parkedLayout,
   autoCookTier,
+  cookTierReason,
   cookTierText,
   type StationModel,
 } from "@/shared/sushi/optimizer";
@@ -891,9 +892,12 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     const counted = barTier(save, memory);
     const picking = settingOn(settings.letScriptPickCookTier);
     const onBar = (await readFuelBar(run.game)) ?? counted;
-    // A deeper Tier on the bar stays near the Game window's pace (#298).
-    const pick = autoCookTier(model, read.board, onBar);
-    const cookTier = picking ? pick.tier : onBar;
+    // A higher Tier on the bar stays near the Game window's pace (#298).
+    // This first pick is on the Save's Fires, which trail the screen by
+    // minutes: it serves the park's Bottleneck only. The bar is set by the
+    // pick on the Fires the park leaves on screen (ADR 0045).
+    const pickBeforePark = autoCookTier(model, read.board, onBar);
+    const parkTier = picking ? pickBeforePark.tier : onBar;
     // The fuel by the clock from here (#257): all the Cycle's time counts,
     // at the generation of the Board as read, with its Fires once laid.
     // Every Board the reader reads is counted from its read on (#293): a
@@ -969,7 +973,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       log,
       onExit,
       {
-        cookTier,
+        cookTier: parkTier,
         fuel: fuelAt(),
         mittens: upgradeOwned(levels, SUSHI_UPGRADE.movementMittens),
       }
@@ -988,14 +992,25 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     });
     slotMoves = { ...laid!.slotMoves };
     const onScreen = (board: Board): Board => ({ ...board, fires });
+    // The Cook tier on the Fires as laid (ADR 0045): a Fire changed this
+    // Cycle or one the Save has not caught up with changes the Charcoal, and
+    // with it the fill's fuel generation the pick is paced by.
+    const pick = autoCookTier(model, onScreen(read.board), onBar);
+    const cookTier = picking ? pick.tier : onBar;
+    /** The Advisor's step planned on the Save's Fires: its line only when its Tier is this pick's. */
+    const stepAgrees = !picking || pick.tier === pickBeforePark.tier;
+    const pickLine = (): string =>
+      `${cookTierText(pick)} — ${cookTierReason(pick, model)}; on the Fires on screen, the Save's trail them`;
 
     live.enter("cook-tier");
     if (cookTier !== onBar) {
       const clicks = cookTierClicks(onBar, cookTier, model.maxCookTier);
-      const step = plannedSteps.find((s) => s.kind === "cook-tier");
+      const step = stepAgrees
+        ? plannedSteps.find((s) => s.kind === "cook-tier")
+        : undefined;
       log(
         "info",
-        `${step === undefined ? `set the fuel bar to ${cookTierText(pick)} — the fuel bar shows Tier ${onBar}` : stepLine(step)}; ${plural(clicks, "click")} on the fuel bar's sushi`
+        `${step === undefined ? `set the fuel bar to ${stepAgrees ? cookTierText(pick) : pickLine()} — the fuel bar shows Tier ${onBar}` : stepLine(step)}; ${plural(clicks, "click")} on the fuel bar's sushi`
       );
       const set = await setFuelBar(
         run.game,
@@ -1016,7 +1031,11 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       }
       memory.cookTier = { tier: set.shown ?? cookTier, at: now() };
     } else if (picking) {
-      say("cook-tier");
+      if (stepAgrees) {
+        say("cook-tier");
+      } else {
+        log("info", pickLine());
+      }
     }
     barAtEnd = cookTier;
     const cost = fuelCost(cookTier);

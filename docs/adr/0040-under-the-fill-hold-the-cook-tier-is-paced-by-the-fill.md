@@ -1,5 +1,7 @@
 # Under the Fill hold the Cook tier is paced by the fill
 
+_Amended by ADR 0045: the pick is the highest Tier the fill's fuel keeps at the window's pace, read on the Fires on screen, and the bar is kept on the way down; the fill's generation and the 2 s window stand._
+
 _Amends ADR 0015 (the no-budget Cook tier: "as far as the Game window can Cook the fuel as it comes"). Reopens #307's rejected "steadier fuel generation" with the live data it lacked. #340, from the #244 soak 6._
 
 With Heat of the East Wind owned and no **Cook rate budget**, **Auto** is always under the **Fill hold**. For this case, the **Cook tier** pick (`cookTierPick`, and its keep of a deeper Tier on the fuel bar, #298) changes two inputs:
