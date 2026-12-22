@@ -2,6 +2,8 @@
 
 _Amends ADR 0010. Amended by ADR 0015: with Heat of the East Wind owned, Auto holds for a full Board every Cycle (the Fill hold), and Cooks below the highest affordable Tier; the Record hold below stays for an account without the Wind._
 
+_Amended by ADR 0038: a measurement (a bench, the worth of an Unreached sushi) turns the permanent bonuses into Progress at the station's realized Progress per hour, from the last 24 h of Cycle summaries. The planner keeps `progressPerHour` (fuel x Cook tier worth): at the realized scale its Bursts measured 0.62x by geo-mean._
+
 Under the **Auto** Priority the planner's objective (ADR 0009) adds two permanent bonuses to **Progress**: **Knowledge** and the best **Combo**. A permanent bonus is measured in the units the upgrade optimizer already scores in (#217): the gain in `ln(bucks per hour) + ln(Progress per hour)`. It turns into Progress at `Progress per hour x Bonus horizon`, a named parameter of 24 hours. So a bonus that adds 1% to bucks for good counts like 1% of a day's Progress.
 
 - **Knowledge.** Every **Creation** (a Cook, a Merge target, a Wind lift, a Salt lift) gives Knowledge EXP to the Tier it creates, and twice that (more with Fire Knowledge) in a Lithium (pink) column (#245). One EXP on Tier `t` is worth that Tier's **Knowledge worth**: the gain of its next level, divided by the EXP that level needs. The level price grows 1.5x per level and is the same curve for every Tier, so this favours the Tiers with the lowest levels for their bonus on its own. Auto never tries to "even out" Knowledge by hand. On the live Save, Tiers 60-63 are worth 30-350x more per EXP than any other.

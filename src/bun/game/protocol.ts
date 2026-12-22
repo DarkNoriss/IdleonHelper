@@ -9,9 +9,11 @@ import type {
   Matcher,
   Point,
   ReadSlotsRequest,
+  ReadTextRequest,
   Rect,
   Sighting,
   SlotsRead,
+  TextRead,
 } from "./game";
 
 /** A Target as sent: image resolved, every default filled in. */
@@ -98,6 +100,10 @@ export type Ops = {
     } & SaveFrame &
       FrameFile;
     result: SlotsRead;
+  };
+  readText: {
+    args: ReadTextRequest & SaveFrame & FrameFile;
+    result: TextRead;
   };
   click: { args: { point: Point } & WireClick; result: null };
   clickAll: {

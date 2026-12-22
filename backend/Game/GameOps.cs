@@ -37,6 +37,7 @@ internal static class GameOps
     ("snapshot", SnapshotArgs a) => Box(Snapshot(a, ct)),
     ("template", TemplateArgs a) => Box(Template(a, ct)),
     ("readSlots", ReadSlotsArgs a) => Box(ReadSlots(a, ct)),
+    ("readText", ReadTextArgs a) => Box(ReadText(a, ct)),
     ("sessionLocked", SessionLockedArgs) => Task.FromResult<object?>(new SessionLockedResult(Session.IsLocked())),
     ("click", ClickArgs a) => Input(c => MouseSimulator.Click(ToPoint(a.Point), c, a.Times, a.Interval, a.HoldTime), ct),
     ("clickAll", ClickAllArgs a) => Input(async c =>
@@ -203,6 +204,16 @@ internal static class GameOps
       }
       await Task.Delay(Math.Max(until!.IntervalMs, 1), ct);
     }
+  }
+
+  /// <summary>Reads one line of text on one Frame (ADR 0041).</summary>
+  private static async Task<ReadTextResult> ReadText(ReadTextArgs a, CancellationToken ct)
+  {
+    var reader = LineReader.Load(a);
+    using var frame = await SourceFrame(a.Frame, ct);
+    var (text, places) = reader.Read(frame);
+    SaveFrame(frame, a.SaveFrameTo);
+    return new ReadTextResult(text, places, FrameHash(frame));
   }
 
   /// <summary>A hash of the Frame's pixels (SHA-256, first 16 hex digits): equal for byte-identical Frames.</summary>
