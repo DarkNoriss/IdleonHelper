@@ -1691,12 +1691,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       };
     };
 
-    /**
-     * Plays Bursts until no Merge gains; returns the Merges made. The record
-     * Burst (#252) is one Burst, Combo score first; a held Burst is played
-     * Combo first too (ADR 0039) and keeps going past a "Burst ended", until
-     * the plan its stop picked (ADR 0048).
-     */
+    /** A held Burst's stop as the Cycle summary keeps it, after `played` plans. */
     const endOf = (stop: BurstStop, played: number): BurstStopEnd => ({
       played,
       plans: stop.plans,
@@ -1706,6 +1701,12 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       fullNow: stop.full.now,
       fullNext: stop.full.next,
     });
+    /**
+     * Plays Bursts until no Merge gains; returns the Merges made. The record
+     * Burst (#252) is one Burst, Combo score first; a held Burst is played
+     * Combo first too (ADR 0039) and keeps going past a "Burst ended", until
+     * the plan its stop picked (ADR 0048).
+     */
     const burstRound = async (mode: BurstMode = "free"): Promise<number> => {
       const oneBurst = mode === "record";
       let made = 0;

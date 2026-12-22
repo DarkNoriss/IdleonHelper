@@ -64,9 +64,8 @@ export const planEndsOf = (
 
 /**
  * The next Burst after a stop at `end`: its Board cooked full at the Cook
- * tier with no Cook bonus, put in the
- * descending Arrangement, played Combo first under `budget`; its lift
- * Progress.
+ * tier with no Cook bonus, put in the descending Arrangement and played
+ * Combo first under `budget`; its lift Progress.
  */
 export const nextBurstProgress = (
   end: Pick<PlanEnd, "board" | "context">,
