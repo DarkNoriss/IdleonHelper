@@ -18,6 +18,7 @@ import type {
   Recording,
   RecordingStep,
 } from "../../../../game/recording";
+import { LAVA_MESSAGE } from "../../../game-nav/lava-message";
 import { boardRequest, slotPositions } from "../board-reader";
 import { BUCKS_TEXT_REQUEST } from "../bucks-text";
 import { firePoint, fireRequest, firesReadRequest } from "../fires";
@@ -542,8 +543,9 @@ export const fireColumnLook = (column: number, type: number): RecordedLook => ({
 /** Where a click on column `c`'s Fire lands. */
 export const firePointOf = (column: number): Point => firePoint(column);
 
-/** The looks of a station already open on its SUSHI tab, MOVE off, Tier Vision on. */
+/** The looks of a station already open on its SUSHI tab, no Lava message, MOVE off, Tier Vision on. */
 export const readyLooks = (): RecordedLook[] => [
+  lavaMessageLook(false),
   stationLook("sushi-tab"),
   tabLook("sushi"),
   gloveLook("off"),
@@ -553,10 +555,29 @@ export const readyLooks = (): RecordedLook[] => [
 /** Where a drag on Slot `at` grabs. */
 export const slotPoint = (at: number): Point => slotPositions()[at]!;
 
+/** The Lava message (#393) at the place soak 13 showed it, or not shown. */
+export const lavaMessageLook = (shown: boolean): RecordedLook => ({
+  op: "look",
+  target: LAVA_MESSAGE,
+  sightings: shown ? [sighting({ x: 552, y: 52 })] : [],
+});
+
+const looksForLavaMessage = (look: RecordedLook): boolean =>
+  look.op === "look" && "target" in look && look.target === LAVA_MESSAGE;
+
+/** A Recording of `steps`; a step that does not say so shows no Lava message. */
 export const recording = (
   steps: RecordingStep[],
   saves?: RecordedSave[]
-): Recording => ({ version: 1, steps, ...(saves ? { saves } : {}) });
+): Recording => ({
+  version: 1,
+  steps: steps.map((step) =>
+    step.looks.some(looksForLavaMessage)
+      ? step
+      : { ...step, looks: [...step.looks, lavaMessageLook(false)] }
+  ),
+  ...(saves ? { saves } : {}),
+});
 
 export type SaveSpec = {
   /** The Board as `parseBoard` rows: the Save's Tiers and owned Slots. */
