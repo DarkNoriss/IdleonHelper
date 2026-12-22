@@ -329,6 +329,10 @@ _Avoid_: Occurrence, note
 One click on an **Observation**'s sparkles on its map: a random number that finds the **Observation** when it is high enough. A player has a few each day.
 _Avoid_: Dice, attempt
 
+**Observation trip**:
+**Research Auto** taking the active character to the map of a missing **Observation**, spending the day's **Observation rolls** there, and bringing it back.
+_Avoid_: Travel, expedition
+
 **Lens**:
 A piece the player places on an **Observation**: a Magnifying Glass earns Research EXP, an Optical Monocle earns **Insight**, a Kaleidoscope strengthens the Lenses on the **Observations** next to it.
 _Avoid_: Magnifier (for all three), tool
