@@ -349,6 +349,14 @@ _Avoid_: Node, tile, Slot
 A **Grid square** that raises Research EXP, straight away or through **Insight**, while the game is open. Every other square is a non-EXP square, also the ones that only raise what time away earns.
 _Avoid_: Research square, EXP node
 
+**Research multiplier**:
+What every bonus together multiplies the Research EXP of the **Lenses** by. It is measured, not added up from its sources.
+_Avoid_: EXP multi, total bonus
+
+**Additive part**:
+The one sum inside the **Research multiplier** that most of its bonuses share. The larger it is, the less one more bonus in it adds.
+_Avoid_: base, S
+
 **Research Point**:
 What a **Grid square** level costs, earned mostly by levelling **Research**.
 _Avoid_: PTS, grid point
