@@ -36,9 +36,9 @@ The other envelope fields (`charNames`, `accountCreateTime`, `guildData`, `tourn
 
 ## Docs
 
-| Doc                                  | Feature               | Keys                      |
-| ------------------------------------ | --------------------- | ------------------------- |
-| [sushi-station.md](sushi-station.md) | World 7 Sushi Station | `Sushi`, `Lv0_<char>[20]` |
+| Doc                                  | Feature               | Keys                                                                            |
+| ------------------------------------ | --------------------- | ------------------------------------------------------------------------------- |
+| [sushi-station.md](sushi-station.md) | World 7 Sushi Station | `Sushi`, `Lv0_<char>[20]`, `Spelunk[52]`, `Menagerie[3][10]`, `Menagerie[0][2]` |
 
 ## Key index
 
@@ -528,7 +528,7 @@ A key changes from `unknown` to `mapped` or `partly` in the same change that doc
 | `MaxCarryCap_9`             | unknown | -                                                   |
 | `MaxCarryCap_10`            | unknown | -                                                   |
 | `Meals`                     | unknown | -                                                   |
-| `Menagerie`                 | unknown | -                                                   |
+| `Menagerie`                 | partly  | [sushi-station.md](sushi-station.md)                |
 | `Money_0`                   | unknown | -                                                   |
 | `Money_1`                   | unknown | -                                                   |
 | `Money_2`                   | unknown | -                                                   |
@@ -839,7 +839,7 @@ A key changes from `unknown` to `mapped` or `partly` in the same change that doc
 | `SM_8`                      | unknown | -                                                   |
 | `SM_9`                      | unknown | -                                                   |
 | `SM_10`                     | unknown | -                                                   |
-| `Spelunk`                   | unknown | -                                                   |
+| `Spelunk`                   | partly  | [sushi-station.md](sushi-station.md)                |
 | `SSprog`                    | unknown | -                                                   |
 | `StampLv`                   | unknown | -                                                   |
 | `StampLvM`                  | unknown | -                                                   |

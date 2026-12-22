@@ -6,7 +6,7 @@ What the Save's `Sushi` key holds, the Research level that gates the shop, and t
 
 - **ITB**: IdleonToolbox at commit `3a8c7cab2b` (2026-12-18): [`parsers/world-7/sushiStation.ts`](https://github.com/Morta1/IdleonToolbox/blob/3a8c7cab2b/parsers/world-7/sushiStation.ts), its data [`shared-data.json`](https://github.com/Morta1/IdleonToolbox/blob/3a8c7cab2b/data/website-data/shared-data.json) (`sushiUpgrades`) and [`research.json`](https://github.com/Morta1/IdleonToolbox/blob/3a8c7cab2b/data/website-data/research.json) (rows 30-37), and its live test [`live-verified-sushi.test.js`](https://github.com/Morta1/IdleonToolbox/blob/3a8c7cab2b/__test__/parsers/live-verified-sushi.test.js). ITB transcribes the game's `customBlock_SushiStuff`; its live test ran on 2026-10-11 against game **2.3.562**.
 - **Wiki**: [idleon.wiki Sushi_Station](https://idleon.wiki/wiki/Sushi_Station), oldid 100942 (2026-10-04). Agrees with ITB on every Research level and effect text checked.
-- **Game code**: the installed Steam game's `resources/app.asar`, `distBuild/static/game/N.js`, read on 2026-12-19 (build of that day) for #222, #223, #245 and #249: the Shaker handlers, the `"i"` tier-up trigger, the mouse-up Merge handler, `_customBlock_SushiStuff`, `SushiUPG`, `Research[33..35]`. Read again on 2026-12-20 for #244 pass 3 (the Wind chain's timing): the station's `_event_Sushi` (registered on `whenUpdated`), the chain queue `_GenINFO[157]`, its pass counter `_GenINFO[159]`, the Combo timer `_GenINFO[211]`, the mouse-down handler, the Cook (`"A"`) and Shaker (`"D"`) handlers, and the engine's step loop.
+- **Game code**: the installed Steam game's `resources/app.asar`, `distBuild/static/game/N.js`, read on 2026-12-19 (build of that day) for #222, #223, #245 and #249: the Shaker handlers, the `"i"` tier-up trigger, the mouse-up Merge handler, `_customBlock_SushiStuff`, `SushiUPG`, `Research[33..35]`. Read again on 2026-12-20 for #244 pass 3 (the Wind chain's timing): the station's `_event_Sushi` (registered on `whenUpdated`), the chain queue `_GenINFO[157]`, its pass counter `_GenINFO[159]`, the Combo timer `_GenINFO[211]`, the mouse-down handler, the Cook (`"A"`) and Shaker (`"D"`) handlers, and the engine's step loop. Read again on 2026-12-22 for #377 (Doublers; the app files installed on 2026-12-20): every use of `Spelunk[52]`, `Menagerie[3]` and `_GenINFO[244]`, the station's click and draw code, and the glyphs it draws from fonts 746, 336, 472 and 789.
 - **Live**: the #207, #208 and #209 sessions (2026-12-19) on the supervisor's account, and the game's local save read in #222 and #223.
 - **Coujak**: [fan Combo optimizer](https://github.com/Coujak/Idleon-Sushi-Combo-Optimizer) at `da9791dfec`, `src/board-geometry.mjs`. Not game-verified; used only where it adds a reading.
 - Research write-ups (branches `research/sushi-*`): #206 `sushi-station-save-and-formulas.md`, #208 `sushi-tier-label-reading.md`, #209 `sushi-station-screens-209/`, #222 `sushi-shakers-222/`, #223 `sushi-top-tier-223/`, #245 `sushi-knowledge-245/`.
@@ -85,7 +85,7 @@ max(0.1, costMulti || 1)
   * costRate ^ level
 ```
 
-`Q(id) = perLevel * level * doubler`, the upgrade's quantity; `doubler` is 2 when a Menagerie doubler sits on it (`Spelunk[52]`).
+`Q(id) = perLevel * level * doubler`, the upgrade's quantity; `doubler` is 2 when a Doubler sits on it, else 1 (see [Doublers](#doublers)).
 
 | Pos | Id  | Name                   | Max | Rate | Per lv | Research lv | Base cost | Effect                                               |
 | --- | --- | ---------------------- | --- | ---- | ------ | ----------- | --------- | ---------------------------------------------------- |
@@ -138,6 +138,33 @@ max(0.1, costMulti || 1)
 
 Base cost = the cost at level 0 before discounts. "as II" = the same `+Q%`, `x(1+L/100)` pair; ids 2-5 and 9-12 carry that extra multiplier (`gameTables.sushiJoinedIds`). Buying one level is one click on the row's UPGRADE button, with no confirm; `Lv` changes in the next Frame (#209).
 
+## Doublers
+
+From #377: game code of 2026-12-22 unless a line says otherwise. **Nothing here is checked live**: no Save seen so far owns a Doubler.
+
+| Key                | Type / unit       | Meaning                                                                                                                          | How we know                                                   | Confidence | Checked    |
+| ------------------ | ----------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ---------- | ---------- |
+| `Spelunk[52]`      | int[], any length | The upgrade ids (`Sushi[2]` ids, not shop positions) that hold a Doubler, in the order placed. `[]` with none                    | The click pushes the id, `UpgradeQTY` looks it up; ITB agrees | game code  | 2026-12-22 |
+| `Menagerie[3][10]` | int, level        | Level of the Menagerie boost "+{ Sushi Station Upgrade Doublers": 1 Doubler a level (`Research[58][10]` = 1)                     | `MenagerieStuff("BoostQTY", 10)`; ITB agrees                  | game code  | 2026-12-22 |
+| `Menagerie[0][2]`  | int, rank         | Menagerie rank (ITB's name). It opens the boost rows: `min(6, r) + floor(max(0, r - 6) / 2)` of them, so row 10 opens at rank 16 | `MenagerieStuff("UpgUnlocked", 2)`                            | game code  | 2026-12-22 |
+
+- **Owned** (`SushiDoublersOwned`) = `Menagerie[3][10] + 3 * bundle ban_l + companion 149`. The bundle counts when `BundlesReceived.ban_l == 1`. Companion 149 (Ancientfish, `w7b9`) gives 1, or 2 when it is a level 2 companion (the fifth field of its `companion.l` entry is 1); the player can also turn its bonus on without owning it, by a pet bonus token, which lists the id in the comma list `OptLacc[606]` and gives 1. `BundlesReceived`, `companion.l` and `OptLacc` stay unmapped in the key index, so the Sample Save carries no purchases.
+- **Available** (`SushiDoublersLEFT`) = owned - length of `Spelunk[52]`. It can go below 0 if a companion is given away; the Doublers placed keep working, since `UpgradeQTY` reads only the list.
+- **Cost of the boost** in Lumi at level `L` = `3L + L^1.5 + (5 + 10^1.5) * 1.875^10 * 35^L`: 19,668 for the first, about 688,000 for the second, 35 times more each.
+- **Which upgrades take one**: the 25 ids of `Research[60]`: 1-5, 8-12, 20-22, 30-38, 40, 41, 43.
+- **Doubler mode** (`_GenINFO[244]`, not saved): a toggle on the UPGRADE tab, drawn and clickable only when **owned** is 1 or more, even with none available. Opening the station always sets it off. Changing tab does not touch it, nor does placing the last Doubler. While it is on no click buys a level, and an UPGRADE click with none available does nothing.
+- **Placing**: with the mode on, a mouse-up on a row's UPGRADE button at once pushes that row's id on `Spelunk[52]`. There is **no confirm**. It is refused, with no message, when none is available, when the Research level is too low for the row, or when the id already holds one. **Level 0 is not refused**: the Doubler sits there and gains nothing until a level is bought.
+- **The eligible list does not protect every row** (a slip in the game's condition): the id is checked against the list only when the row above is at level 1 or more. When the row above is at level 0, so this row says "LOCKED, Buy the previous upgrade first" and draws no button, a click where its button would be places a Doubler on it whatever its id is, a one-level unlock or a Slot included.
+- **A placement is permanent**: nothing in the game code takes an id out of `Spelunk[52]`. The list is used in six places: the count, `UpgradeQTY`, the row's name, the row's button and the click's check and push. A second click on a doubled row does nothing. No reset, item or menu names Sushi Doublers (the Lamp resets Summoning's). Whether a later game version adds one is unknown.
+- **Effect**: `UpgradeQTY = 2 * perLevel * level`, at every level, for every formula that reads `Q(id)`, and the row's text shows the doubled number. The `x(1 + L/100)` of ids 2-5 and 9-12 reads the level itself (`Sushi[2]`), so it is **not** doubled. A Doubler does not change a level, a cost, or a max level.
+  - Shake N' Bake (20): twice the chance of 10 h. Bottomless Shakers (21): twice its part of the free-use chance, still capped at 60 %. Sasaphrax Saffron (22): `round(1 + 2L)` hours, and the bucks at each tier-up above under [Bucks](#bucks). Quickpay Fee (35): nothing, as the game never reads it.
+- **On screen** (positions and glyphs from the draw code, not yet seen on a Frame; #380 captures them):
+  - The toggle panel is drawn at `(23, 1)`, 139 x 31, and says "SPEND" beside a switch: a **red** pill at x 103 when off, a **green** pill at x 122 when on, both 16 x 11 at y 14. It takes clicks at x 81-157, y 5-39.
+  - The number available stands in the panel at `(39, 6)`, after a golden ticket.
+  - With the mode on every row's button says **DOUBLE** instead of UPGRADE, in the same place: yellow when it can be placed, darker while pressed, grey when the row holds one or none is available, grey with red letters when the id takes none. The yellow face does not look at the level.
+  - A doubled row's **name** is drawn in yellow instead of white, mode on or off (font 789 instead of 472).
+- **The supervisor's account** (the Saves of 2026-12-22 that ended soaks 10, 11 and 12): **0 owned, 0 placed, 0 available**. `Menagerie[3][10]` is 0, `ban_l` is not received and companion 149 is in neither `companion.l` nor `OptLacc[606]`. The rank is 11, so the boost's row is not open yet.
+
 ## Cooking
 
 - **Max Cook tier** (game `MaxCookTier`, verified) = `round(Q(6))`, 0-based. Shown as Tier `level + 1`; without the upgrade the Cook tier is Tier 1.
@@ -178,7 +205,7 @@ Base cost = the cost at level 0 before discounts. "as II" = the same `+Q%`, `x(1
 - **CurrencyMulti** (verified): the product of arcade, ore muncher, event shop, **ComboMulti**, `1.1^uniqueSushi`, bundles, `(1 + (Q30..Q34 + 100*superbit67)/100)`, `(1 + Knowledge[0]/100)`, research grid 189, `(1 + Q40/100)`, minehead (max 1.25x), `(1 + (Q41 + Q43)/100)`, Overtuned, atom 14, button 2, artifact 39 (ITB `currencyMulti`). Those inputs come from other Save keys (`ArcadeUpg`, `Atoms`, `BundlesReceived`, `Gaming`, `OptLacc`, `Research`, `Sailing`, `WeeklyBoss`, the `companion` document), which this doc does not map; their JSDoc in `src/types/raw-json.ts` says what is read.
 - **ComboMulti** (#222 code) = `1 + min(10, best^0.3) + 90 * o/(20000 + o)` with `o = max(0, best - 1500)`, `best` = `Sushi[4][8]`. Tends to 101x. Verified live in #244 pass 2: the Combo Meter showed 8.11x at best 692 and 44.08x at best 13123, as the formula gives.
 - **On screen** (#349, ADR 0047): the side panel shows the bucks owned over the Shakers (x 849-944, rows 91-110, white on green, right-aligned) in e-notation, "2.16e35". Trailing zeros are dropped ("9.3e34", "3e34", "1e35"), so the game shows three significant digits (`guess`: from those forms; whether it rounds or truncates is unknown). Only e-notation has been seen, at 1e34 and over; the form under that is unknown. The Save's `Sushi[4][3]` trails it by a cloud write, so Auto reads the screen (glyphs in `resources/assets/ui/map/world-7/sushi-station/bucks-text`).
-- **Quickpay Fee**: a created sushi pays `Q(35)` minutes of its own bucks at once (text). The game's `NewSushiInstaMoney` reads `Q(22)` (Sasaphrax) instead (#222 code; looks like a game-side slip, do not copy it blindly).
+- **Quickpay Fee**: a created sushi pays `Q(35)` minutes of its own bucks at once (text). The game never reads `Q(35)` but to draw the row's text, so by the code the upgrade pays nothing (#377). What is paid at each tier-up is `NewSushiInstaMoney` = `round(Q(22) / 60)` **hours** of the new sushi's own bucks (`CurrencyPerSlot`, an hourly rate), with `Q(22)` Sasaphrax Saffron (#222, #377 code; looks like a game-side slip). Sasaphrax stops at Lv 23, so this is `round(23/60) = 0` for everyone without a Doubler on it; with one, from Lv 15 up `Q(22) >= 30` and it is **1**: every tier-up (Merge, Wind lift, Salt lift, Cook) would pay a whole hour of that sushi's bucks. Game code only, not seen live.
 
 ## Plates
 
@@ -261,3 +288,4 @@ From #245 (game code, build of 2026-12-19). Read by `src/parsers/sushi-station-f
 3. Which column a new Charcoal Fireplace lights.
 4. The Fuel-per-Cook formula against the screen. (The cost line matches it to three digits: "Cost: 2.51B" for Tier 33 and "4.59B" for Tier 34.)
 5. The fuel line's units below 1B and its rounding.
+6. Everything about Doublers on the live game: no account seen owns one.
