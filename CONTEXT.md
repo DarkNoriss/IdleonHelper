@@ -162,7 +162,7 @@ The **Tiers** a **Cook** comes out at: the **Cook tier**, and one **Tier** highe
 _Avoid_: Cook range, filler tier
 
 **Unreached sushi**:
-A sushi a held **Burst** left unlifted though the Wind could have lifted it: at or below the **Tier limit**, it was never the next sushi of a **Wind chain** that could take it. Its worth is one lift under the **Priority**'s objective at the station's realized Progress per hour; a **Burst**'s **Unreached sushi** are not waste while they add under 1 % of what the **Burst** gained (ADR 0038). What exactly counts, and the reasons **Auto** names for each, are being decided on #323.
+A sushi a held **Burst** left unlifted though the Wind could have lifted it: at or below the **Tier limit**, it was never the next sushi of a **Wind chain** that could take it. Its worth is one lift under the **Priority**'s objective at the station's realized Progress per hour; a **Burst**'s **Unreached sushi** are not waste while they add under 1 % of what the **Burst** gained (ADR 0038). What exactly counts, and the reasons **Auto** names for each, are being decided on #323. Those a held **Burst** leaves where its stop cut it (ADR 0048) are left on purpose, and **Auto** says so: "kept for the next Burst".
 _Avoid_: Outside HOTEW range, missed lift, wasted sushi
 
 **Chain wait**:
