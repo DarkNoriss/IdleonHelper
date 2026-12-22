@@ -28,8 +28,14 @@ import {
   stationWithBoard,
   tierLimit,
 } from "@/shared/sushi/board";
+import {
+  type BurstStop,
+  type PlanEnd,
+  planEndsOf,
+} from "@/shared/sushi/burst-stop";
 import { consolidation } from "@/shared/sushi/consolidation";
 import type {
+  BurstStopEnd,
   CycleBottleneck,
   CycleResult,
   CycleSummary,
@@ -110,7 +116,9 @@ import { isCancellation } from "../../../game/protocol";
 import type { RunSave } from "../../../save/run-save";
 import {
   type CancellationToken,
+  createCancellationToken,
   delay,
+  OperationCancelledError,
 } from "../../../utils/cancellation-token";
 import { type NextRun, noExit, type OnExit } from "../../define-script";
 import {
@@ -347,6 +355,12 @@ export type AutoRun = {
    * 0014): the Run's planning worker; defaults to the thread.
    */
   planning?: SushiPlanning;
+  /**
+   * Where a held Burst's stop is forecast while the Burst plays (ADR 0048,
+   * 0014): a worker of its own, so the Burst's re-plans never wait behind
+   * its seconds of forecasts; defaults to `planning`.
+   */
+  forecasting?: SushiPlanning;
   /** Where the Live Cycle goes (#278); absent, nothing is published. */
   live?: LiveSink;
 };
@@ -384,6 +398,22 @@ const duration = (ms: number): string => {
   return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
 };
 
+/**
+ * Where a held Burst stopped and why (ADR 0048): its lift Progress at the
+ * stop picked plus the next Burst's forecast, against both played to the
+ * forecast's end.
+ */
+export const burstStopText = (s: BurstStopEnd): string => {
+  const against = `against +${amount(s.fullNow)} and +${amount(s.fullNext)} played to the end`;
+  const why = `+${amount(s.now)} now and +${amount(s.next)} forecast next`;
+  if (s.played < s.plans) {
+    return `ran out of Merges after plan ${s.played}, before its stop after plan ${s.plans} of ${s.of} (${why}, ${against})`;
+  }
+  return s.plans < s.of
+    ? `stopped after plan ${s.plans} of ${s.of}: ${why}, ${against}`
+    : `played to its end, plan ${s.of} of ${s.of}: ${why}, more than a stop after any of the plans before`;
+};
+
 /** The one summary line of a Cycle, rendered from its summary alone. */
 export const summaryLine = (s: CycleSummary): string =>
   [
@@ -409,6 +439,7 @@ export const summaryLine = (s: CycleSummary): string =>
           `${holdName(s.hold.kind)} ${s.hold.holding ? "on" : "off"}: ${s.hold.filled} of ${s.hold.owned} Slots${s.hold.plannedCombo === null ? "" : `, planned Combo ${s.hold.plannedCombo} against ${s.hold.record}`}`,
         ]),
     ...(s.arrangement == null ? [] : [`Arrangement ${s.arrangement}`]),
+    ...(s.burstStops ?? []).map((b) => `held Burst ${burstStopText(b)}`),
     ...(s.consolidation == null
       ? []
       : [
@@ -545,6 +576,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
   const settings = run.settings ?? {};
   const buying = settingOn(settings.letAutoBuyUpgrades);
   const planning = run.planning ?? inPlacePlanning;
+  const forecasting = run.forecasting ?? planning;
   const nextStepsOf = (input: NextStepsInput) =>
     planning.answer({ kind: "next-steps", input }, run.token);
 
@@ -608,6 +640,13 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
   let holdEnd: CycleSummary["hold"] = null;
   /** The Arrangement picked before the held Burst (#272). */
   let arrangement: ArrangementKind | null = null;
+  /**
+   * The Arrangement's forecast Burst, split at its plan ends: the next held
+   * Burst's stop is weighed on it (ADR 0048); used once.
+   */
+  let arrangedEnds: readonly PlanEnd[] | null = null;
+  /** Where each held Burst stopped (ADR 0048). */
+  const burstStops: BurstStopEnd[] = [];
   let consolidationEnd: CycleSummary["consolidation"] = null;
   let highestTier = 0;
   let newTiers: number[] = [];
@@ -736,6 +775,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       hold: holdEnd,
       arrangement,
       consolidation: consolidationEnd,
+      burstStops: [...burstStops],
       cookTier: barAtEnd,
       longestWindChain,
       nextCycleAt,
@@ -1586,14 +1626,98 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       }
     };
     /**
+     * A held Burst's stop (ADR 0048), asked of the forecasting worker as the
+     * Burst starts, on the Arrangement's forecast when this Burst was
+     * arranged, else on a forecast of the Board as read. `stop()` is the
+     * answer once it came: null for none (a forecast of one plan, or the
+     * forecast failed); `wait()` waits for it; `from` is the first plan end
+     * the stop weighs, before which no wait is needed; `drop()` cancels
+     * forecasts the Burst no longer needs, so the worker is free for the
+     * next Burst's.
+     */
+    const askStop = () => {
+      const board = onScreen(read.board);
+      const ends = arrangedEnds;
+      arrangedEnds = null;
+      let answer: BurstStop | null | undefined;
+      const token = createCancellationToken();
+      const unlink = run.token.onCancel(() => token.cancel());
+      const asked = forecasting
+        .answer(
+          {
+            kind: "burst-stop",
+            cookTier,
+            burst:
+              ends === null
+                ? {
+                    kind: "forecast",
+                    board,
+                    context: contextOf(board),
+                    objective: objectiveOf(board, 0, "held"),
+                  }
+                : { kind: "ends", ends },
+          },
+          token
+        )
+        .then(
+          (stop) => {
+            answer = stop;
+          },
+          (error: unknown) => {
+            answer = null;
+            if (!(error instanceof OperationCancelledError)) {
+              log(
+                "warn",
+                `Burst stop — the next Burst's forecast failed (${error instanceof Error ? error.message : String(error)}): the Burst plays to its end`
+              );
+            }
+          }
+        );
+      return {
+        from: ends?.[0]?.plans ?? 1,
+        stop: () => answer,
+        wait: async (): Promise<number> => {
+          const t = now();
+          await asked;
+          run.token.throwIfCancelled();
+          return now() - t;
+        },
+        drop: () => {
+          unlink();
+          if (answer === undefined) {
+            token.cancel();
+          }
+        },
+      };
+    };
+
+    /** A held Burst's stop as the Cycle summary keeps it, after `played` plans. */
+    const endOf = (stop: BurstStop, played: number): BurstStopEnd => ({
+      played,
+      plans: stop.plans,
+      of: stop.of,
+      now: stop.picked.now,
+      next: stop.picked.next,
+      fullNow: stop.full.now,
+      fullNext: stop.full.next,
+    });
+    /**
      * Plays Bursts until no Merge gains; returns the Merges made. The record
      * Burst (#252) is one Burst, Combo score first; a held Burst is played
-     * Combo first too (ADR 0039) and keeps going past a "Burst ended".
+     * Combo first too (ADR 0039) and keeps going past a "Burst ended", until
+     * the plan its stop picked (ADR 0048).
      */
     const burstRound = async (mode: BurstMode = "free"): Promise<number> => {
       const oneBurst = mode === "record";
       let made = 0;
       live.enter("burst");
+      const stopping = mode === "held" ? askStop() : null;
+      /** The held Burst's plans with a Merge, carried out. */
+      let heldPlans = 0;
+      /** Where the held Burst stopped, once it did; for its Burst line. */
+      let stopped: BurstStopEnd | null = null;
+      /** Waited at a plan end for the stop's answer, ms. */
+      let waitedMs = 0;
       let lastMergeAt: number | null = null;
       let combo = 0;
       /** `made` and `windLifts` when the running Burst began. */
@@ -1611,12 +1735,14 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           const wind = windOwned
             ? `, ${plural(windLifts - burstFrom.lifts, "Wind lift")}`
             : "";
+          const cut = stopped !== null && stopped.plans < stopped.of;
           const left = windOwned
-            ? `; ${cookBandLeft(board, cookTier)} sushi left unlifted at or under the Cook band (Tier ${cookTier + 1})`
+            ? `; ${cookBandLeft(board, cookTier)} sushi left unlifted at or under the Cook band (Tier ${cookTier + 1})${cut ? ", kept for the next Burst" : ""}`
             : "";
+          const stop = stopped === null ? "" : `; ${burstStopText(stopped)}`;
           log(
             "info",
-            `Burst — ${plural(burst, "Merge")}${wind}${comboMeter ? `, Combo ${combo}` : ""}${left}`
+            `Burst — ${plural(burst, "Merge")}${wind}${comboMeter ? `, Combo ${combo}` : ""}${stop}${left}`
           );
         }
         burstFrom = { made, lifts: windLifts };
@@ -1722,6 +1848,37 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           }
         }
         carried(outcome);
+        if (stopping !== null && planned > 0) {
+          heldPlans++;
+          if (heldPlans >= stopping.from && stopping.stop() === undefined) {
+            // The forecasts are still running at a plan end the stop
+            // weighs: playing on could pass it, so the Burst waits.
+            waitedMs += await stopping.wait();
+          }
+          const stop = stopping.stop();
+          // A stop at the forecast's last plan end is no cut: the Burst
+          // plays on while its plans make Merges.
+          if (stop != null && stop.plans < stop.of && heldPlans >= stop.plans) {
+            stopped = endOf(stop, heldPlans);
+            break;
+          }
+        }
+      }
+      stopping?.drop();
+      if (stopping !== null && stopped === null) {
+        const stop = stopping.stop();
+        if (stop != null) {
+          stopped = endOf(stop, heldPlans);
+        }
+      }
+      if (stopped !== null) {
+        burstStops.push(stopped);
+        if (waitedMs > 0) {
+          log(
+            "info",
+            `Burst stop — waited ${(waitedMs / 1000).toFixed(1)} s at a plan end for the next Burst's forecasts`
+          );
+        }
       }
       endBurst();
       merges += made;
@@ -1807,6 +1964,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         run.token
       );
       arrangement = pick.picked.kind;
+      arrangedEnds = planEndsOf(pick.picked.forecast, contextOf(board));
       log("info", `arrange — ${arrangementText(pick, comboMeter)}`);
       if (pick.picked.steps.length === 0) {
         return;

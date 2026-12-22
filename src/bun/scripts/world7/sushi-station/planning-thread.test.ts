@@ -12,6 +12,7 @@ import * as planningModule from "@/shared/sushi/planning";
 import {
   answerPlanning,
   type ArrangeRequest,
+  type BurstStopRequest,
   type HoldRequest,
   type NextStepsRequest,
   type PlanRequest,
@@ -86,7 +87,21 @@ const nextStepsRequest: NextStepsRequest = {
   input: { station: noWindStation, settings: {}, budget: SMALL },
 };
 
-const requests = [planRequest, holdRequest, arrangeRequest, nextStepsRequest];
+/** A held Burst's stop (ADR 0048): its forecast and a next Burst per plan end. */
+const burstStopRequest: BurstStopRequest = {
+  kind: "burst-stop",
+  cookTier,
+  budget: SMALL,
+  burst: { kind: "forecast", board, context, objective: planRequest.objective },
+};
+
+const requests = [
+  planRequest,
+  holdRequest,
+  arrangeRequest,
+  nextStepsRequest,
+  burstStopRequest,
+];
 
 /** Each request answered in place, once, before any spy. */
 const planHere = answerPlanning(planRequest);
@@ -96,6 +111,7 @@ const inPlace = [
   holdHere,
   answerPlanning(arrangeRequest),
   answerPlanning(nextStepsRequest),
+  answerPlanning(burstStopRequest),
 ];
 
 const lines: { level: string; msg: string }[] = [];
@@ -114,7 +130,7 @@ afterEach(() => {
 });
 
 describe("Auto's planning off the Bun main thread", () => {
-  it("answers as planning in place: the plan, the Record hold, the Arrangement and the next steps", async () => {
+  it("answers as planning in place: the plan, the Record hold, the Arrangement, the next steps and a held Burst's stop", async () => {
     const token = createCancellationToken();
     for (const [i, request] of requests.entries()) {
       expect(await planning.answer(request, token)).toEqual(inPlace[i]!);

@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseSushiStation } from "@/parsers/sushi-station";
 import { parseBoard } from "@/shared/sushi/board";
+import type { BurstStop } from "@/shared/sushi/burst-stop";
 import {
   fuelCost,
   fuelGen,
@@ -2299,6 +2300,51 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     expect(msgs.at(-1)).toContain("; Fill hold on: 4 of 5 Slots; ");
   });
 
+  /** The held Cycle below, its Burst played to its end and parked. */
+  const heldCycle = () => {
+    const b0 = ["8 6 6 4 ."];
+    const full = ["8 6 6 4 4"];
+    const b2 = ["8 6 6 5 ."];
+    const b3 = ["8 . 7 6 ."];
+    const b4 = ["8 . 6 7 ."];
+    const parked = ["8 7 6 . ."];
+    return recording(
+      [
+        {
+          looks: [...readyLooks(), boardLook(b0), fuelBarLook(4), firesLook()],
+          input: click(COOK_BUTTON),
+        },
+        { looks: [cookLook(b0, 4, full)], input: drag(4, 3) },
+        { looks: [verifyLook(full, [4, 3], VERIFY, b2)], input: drag(1, 2) },
+        {
+          looks: [verifyLook(b2, [1, 2, 3, 4], VERIFY, b3)],
+          input: drag(3, 2),
+        },
+        { looks: [verifyLook(b3, [3, 2], VERIFY, b4)], input: drag(3, 1) },
+        { looks: [verifyLook(b4, [3, 1], VERIFY, parked), gloveLook("off")] },
+      ],
+      [
+        saveRead(
+          dir,
+          playing({
+            rows: b0,
+            fuel: 60,
+            cookTier: 4,
+            highestTierEver: 63,
+            upgrades: WIND,
+          })
+        ),
+      ]
+    );
+  };
+  const HELD_INPUT = [
+    click(COOK_BUTTON),
+    drag(4, 3),
+    drag(1, 2),
+    drag(3, 2),
+    drag(3, 1),
+  ];
+
   test("the Cook fills the Board: the Bursts play with the Priority's objective, the Wind lifts, then the Cycle holds again", async () => {
     const b0 = ["8 6 6 4 ."];
     const full = ["8 6 6 4 4"];
@@ -2366,6 +2412,214 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
       merges: 2,
       windLifts: 1,
       hold: { kind: "fill", holding: true, filled: 3, owned: 5 },
+    });
+  });
+
+  describe("the two-Burst stop (ADR 0048)", () => {
+    const b0 = ["8 6 6 4 ."];
+    const full = ["8 6 6 4 4"];
+    const b2 = ["8 6 6 5 ."];
+    const save = () =>
+      saveRead(
+        dir,
+        playing({
+          rows: b0,
+          fuel: 60,
+          cookTier: 4,
+          highestTierEver: 63,
+          upgrades: WIND,
+        })
+      );
+    /** A forecasting worker that answers each held Burst's stop with `stop`. */
+    const forecastingWith = (stop: BurstStop | null) => {
+      const asked: PlanningRequest[] = [];
+      const forecasting: SushiPlanning = {
+        answer: (request) => {
+          asked.push(request);
+          return Promise.resolve(stop) as never;
+        },
+        dispose: () => {},
+      };
+      return { asked, forecasting };
+    };
+    /** The Burst's first plan is its first Merge alone, so it has a second. */
+    const firstMergeAlone = () =>
+      keptPlanning((request, n, token) =>
+        n === 1
+          ? inPlacePlanning
+              .answer(request, token)
+              .then((r) =>
+                r.kind === "plan" ? { ...r, steps: r.steps.slice(0, 1) } : r
+              )
+          : undefined
+      ).planning;
+    const stopAt = (plans: number, of: number): BurstStop => ({
+      plans,
+      of,
+      picked: { plans, now: 1.15e18, next: 1.7e18 },
+      full: { plans: of, now: 1.16e18, next: 5e15 },
+    });
+
+    test("the held Burst stops after the plan its stop picked: the sushi it leaves are kept for the next Burst", async () => {
+      const { asked, forecasting } = forecastingWith(stopAt(1, 2));
+      const planning = firstMergeAlone();
+      const { replay, lines, cycle } = await run(
+        recording(
+          [
+            {
+              looks: [
+                ...readyLooks(),
+                boardLook(b0),
+                fuelBarLook(4),
+                firesLook(),
+              ],
+              input: click(COOK_BUTTON),
+            },
+            { looks: [cookLook(b0, 4, full)], input: drag(4, 3) },
+            { looks: [verifyLook(full, [4, 3], VERIFY, b2), gloveLook("off")] },
+          ],
+          [save()]
+        ),
+        barTier,
+        undefined,
+        createAutoMemory(),
+        planning,
+        { forecasting }
+      );
+
+      // The pair of 6s the whole Burst would Merge stays on the Board.
+      expect(replay.input).toEqual([click(COOK_BUTTON), drag(4, 3)]);
+      // Asked once, as the Burst started, on the Arrangement's forecast.
+      expect(asked).toHaveLength(1);
+      expect(asked[0]).toMatchObject({
+        kind: "burst-stop",
+        cookTier: 4,
+        burst: { kind: "ends" },
+      });
+      const msgs = lines.map((l) => l.msg);
+      expect(msgs).toContainEqual(
+        expect.stringMatching(
+          /^sushi-auto: Burst — 1 Merge, \d+ Wind lifts?; stopped after plan 1 of 2: \+1\.15e\+18 now and \+1\.70e\+18 forecast next, against \+1\.16e\+18 and \+5\.00e\+15 played to the end; \d+ sushi left unlifted at or under the Cook band \(Tier 5\), kept for the next Burst$/
+        )
+      );
+      expect(cycle.summary.burstStops).toEqual([
+        {
+          played: 1,
+          plans: 1,
+          of: 2,
+          now: 1.15e18,
+          next: 1.7e18,
+          fullNow: 1.16e18,
+          fullNext: 5e15,
+        },
+      ]);
+      expect(msgs.at(-1)).toContain(
+        "; held Burst stopped after plan 1 of 2: +1.15e+18 now and +1.70e+18 forecast next, against +1.16e+18 and +5.00e+15 played to the end; "
+      );
+    });
+
+    test("a stop still forecast at a plan end it weighs: the Burst waits for it rather than play past it", async () => {
+      const forecasting: SushiPlanning = {
+        answer: () =>
+          new Promise((resolve) =>
+            setTimeout(() => resolve(stopAt(1, 2) as never), 20)
+          ),
+        dispose: () => {},
+      };
+      const { replay, cycle } = await run(
+        recording(
+          [
+            {
+              looks: [
+                ...readyLooks(),
+                boardLook(b0),
+                fuelBarLook(4),
+                firesLook(),
+              ],
+              input: click(COOK_BUTTON),
+            },
+            { looks: [cookLook(b0, 4, full)], input: drag(4, 3) },
+            {
+              looks: [verifyLook(full, [4, 3], VERIFY, b2), gloveLook("off")],
+            },
+          ],
+          [save()]
+        ),
+        barTier,
+        undefined,
+        createAutoMemory(),
+        firstMergeAlone(),
+        { forecasting }
+      );
+      expect(replay.input).toEqual([click(COOK_BUTTON), drag(4, 3)]);
+      expect(cycle.summary.burstStops).toMatchObject([
+        { played: 1, plans: 1, of: 2 },
+      ]);
+    });
+
+    test("a stop at the forecast's last plan end cuts nothing: the Burst plays on while its plans Merge", async () => {
+      const { forecasting } = forecastingWith(stopAt(1, 1));
+      const { replay, lines, cycle } = await run(
+        heldCycle(),
+        barTier,
+        undefined,
+        createAutoMemory(),
+        firstMergeAlone(),
+        { forecasting }
+      );
+      expect(replay.input).toEqual(HELD_INPUT);
+      expect(lines.map((l) => l.msg)).toContainEqual(
+        expect.stringContaining(
+          "; played to its end, plan 1 of 1: +1.15e+18 now and +1.70e+18 forecast next, more than a stop after any of the plans before"
+        )
+      );
+      expect(cycle.summary.burstStops).toMatchObject([
+        { played: 2, plans: 1, of: 1 },
+      ]);
+    });
+
+    test("no stop (a forecast of one plan): the Burst plays to its end, as before", async () => {
+      const { forecasting } = forecastingWith(null);
+      const { replay, cycle } = await run(
+        heldCycle(),
+        barTier,
+        undefined,
+        createAutoMemory(),
+        undefined,
+        { forecasting }
+      );
+      expect(replay.input).toEqual(HELD_INPUT);
+      expect(cycle.summary.burstStops).toEqual([]);
+    });
+
+    test("a forecast that fails: the Burst plays to its end and says so", async () => {
+      const forecasting: SushiPlanning = {
+        answer: () => Promise.reject(new Error("worker gone")),
+        dispose: () => {},
+      };
+      const { replay, lines } = await run(
+        heldCycle(),
+        barTier,
+        undefined,
+        createAutoMemory(),
+        undefined,
+        { forecasting }
+      );
+      expect(replay.input).toEqual(HELD_INPUT);
+      expect(lines).toContainEqual({
+        level: "warn",
+        msg: "sushi-auto: Burst stop — the next Burst's forecast failed (worker gone): the Burst plays to its end",
+      });
+    });
+
+    test("the stop's forecasts go to the forecasting worker, never the Burst's planning (ADR 0014)", async () => {
+      const { planning, requests } = keptPlanning();
+      const { forecasting, asked } = forecastingWith(null);
+      await run(heldCycle(), barTier, undefined, createAutoMemory(), planning, {
+        forecasting,
+      });
+      expect(requests.map((r) => r.kind)).not.toContain("burst-stop");
+      expect(asked.map((r) => r.kind)).toEqual(["burst-stop"]);
     });
   });
 

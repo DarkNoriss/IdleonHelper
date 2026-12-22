@@ -11,7 +11,20 @@ import type { SushiPriority } from "@/types/scripts";
 import type { SushiStationData } from "@/types/sushi-station";
 import { type ArrangementPick, pickArrangement } from "./arrange";
 import type { Board, SushiContext } from "./board";
-import { burstHold, comboRecordTerm, type Hold, type HoldInputs } from "./hold";
+import {
+  type BurstStop,
+  burstStop,
+  type PlanEnd,
+  planEndsOf,
+} from "./burst-stop";
+import {
+  burstHold,
+  comboRecordTerm,
+  HOLD_BUDGET,
+  type Hold,
+  type HoldInputs,
+  planBurst,
+} from "./hold";
 import { knowledgeTerm } from "./knowledge";
 import { type CycleHistory, knowledgeRateFromSave } from "./knowledge-rate";
 import { type NextSteps, type NextStepsInput, nextSteps } from "./next-steps";
@@ -144,11 +157,32 @@ export type NextStepsRequest = {
   readonly input: NextStepsInput;
 };
 
+/**
+ * Where a held Burst stops (ADR 0048): the plan ends of its forecast, as
+ * the Arrangement's pick forecast it, or the Board to forecast it on with
+ * the objective it is played with.
+ */
+export type BurstStopRequest = {
+  readonly kind: "burst-stop";
+  readonly cookTier: number;
+  /** The forecasts' beam; `HOLD_BUDGET` when absent, as Auto asks. */
+  readonly budget?: Budget;
+  readonly burst:
+    | { readonly kind: "ends"; readonly ends: readonly PlanEnd[] }
+    | {
+        readonly kind: "forecast";
+        readonly board: Board;
+        readonly context: SushiContext;
+        readonly objective: ObjectiveSpec;
+      };
+};
+
 export type PlanningRequest =
   | PlanRequest
   | HoldRequest
   | ArrangeRequest
-  | NextStepsRequest;
+  | NextStepsRequest
+  | BurstStopRequest;
 
 export type PlanningAnswer<R extends PlanningRequest> = R extends PlanRequest
   ? Plan | BurstEnded
@@ -156,7 +190,29 @@ export type PlanningAnswer<R extends PlanningRequest> = R extends PlanRequest
     ? Hold | null
     : R extends ArrangeRequest
       ? ArrangementPick
-      : NextSteps;
+      : R extends BurstStopRequest
+        ? BurstStop | null
+        : NextSteps;
+
+const burstStopOf = (r: BurstStopRequest): BurstStop | null => {
+  const ends =
+    r.burst.kind === "ends"
+      ? r.burst.ends
+      : planEndsOf(
+          planBurst(
+            r.burst.board,
+            r.burst.context,
+            objectiveOnBoard(r.burst.objective),
+            r.budget ?? HOLD_BUDGET
+          ),
+          r.burst.context
+        );
+  return burstStop({
+    ends,
+    cookTier: r.cookTier,
+    ...(r.budget === undefined ? {} : { budget: r.budget }),
+  });
+};
 
 /** Answers a request in place: what the worker runs. */
 export const answerPlanning = <R extends PlanningRequest>(
@@ -182,5 +238,7 @@ export const answerPlanning = <R extends PlanningRequest>(
       ) as PlanningAnswer<R>;
     case "next-steps":
       return nextSteps(r.input) as PlanningAnswer<R>;
+    case "burst-stop":
+      return burstStopOf(r) as PlanningAnswer<R>;
   }
 };
