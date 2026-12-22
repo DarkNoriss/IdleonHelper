@@ -101,6 +101,16 @@ describe("fuel clock pace (#293)", () => {
     expect(clock.cappedAt()).toBe(24);
   });
 
+  test("a set back at a Cook's click takes back the generation counted after it (ADR 0046): each second counts once", () => {
+    const clock = createFuelClock({ fuel: 0, at: 0 }, () => 3_600, 100);
+    const atClick = clock.at(4_000);
+    // The Board read after the click counts on to 6 s.
+    clock.at(6_000);
+    clock.set(atClick - 3, 4_000);
+    expect(clock.at(6_000)).toBe(3);
+    expect(clock.generated()).toBe(6);
+  });
+
   test("a clock that starts or is set at the cap stands at it from there", () => {
     expect(
       createFuelClock({ fuel: 10, at: 0 }, () => 3_600, 10).cappedAt()
