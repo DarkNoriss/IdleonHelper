@@ -116,6 +116,7 @@ import { isCancellation } from "../../../game/protocol";
 import type { RunSave } from "../../../save/run-save";
 import {
   type CancellationToken,
+  createCancellationToken,
   delay,
   OperationCancelledError,
 } from "../../../utils/cancellation-token";
@@ -1630,13 +1631,17 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
      * arranged, else on a forecast of the Board as read. `stop()` is the
      * answer once it came: null for none (a forecast of one plan, or the
      * forecast failed); `wait()` waits for it; `from` is the first plan end
-     * the stop weighs, before which no wait is needed.
+     * the stop weighs, before which no wait is needed; `drop()` cancels
+     * forecasts the Burst no longer needs, so the worker is free for the
+     * next Burst's.
      */
     const askStop = () => {
       const board = onScreen(read.board);
       const ends = arrangedEnds;
       arrangedEnds = null;
       let answer: BurstStop | null | undefined;
+      const token = createCancellationToken();
+      const unlink = run.token.onCancel(() => token.cancel());
       const asked = forecasting
         .answer(
           {
@@ -1652,7 +1657,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
                   }
                 : { kind: "ends", ends },
           },
-          run.token
+          token
         )
         .then(
           (stop) => {
@@ -1676,6 +1681,12 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           await asked;
           run.token.throwIfCancelled();
           return now() - t;
+        },
+        drop: () => {
+          unlink();
+          if (answer === undefined) {
+            token.cancel();
+          }
         },
       };
     };
@@ -1852,6 +1863,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           }
         }
       }
+      stopping?.drop();
       if (stopping !== null && stopped === null) {
         const stop = stopping.stop();
         if (stop != null) {
