@@ -36,3 +36,7 @@ one Salt use lifts 5.63e+14 Progress; realized 2.50e+19/h
 greedy (a) cap bought: Wholesale Pricing 0.580; Sasaphrax Saffron 0.494; Hourly Wage Meter 0.426; Bottomless Shakers 0.270; Customer Surcharge III 0.260; Sushi Tier Vision 0.242; Customer Surcharge IV 0.191; 2nd Degree Searing 0.171; Customer Surcharge II 0.135; Customer Surcharge I 0.099; Fastburn Fuel V 0.044
 greedy (b) shop: 2nd Degree Searing 0.952; Fastburn Fuel V 0.643; Wholesale Pricing 0.580; Bottomless Shakers 0.482; Sasaphrax Saffron 0.467; Hourly Wage Meter 0.426; Customer Surcharge III 0.260; Sushi Tier Vision 0.242; Customer Surcharge IV 0.191; Customer Surcharge II 0.135; Fastburn Fuel IV 0.118; Customer Surcharge I 0.099; Fastburn Fuel III 0.024; Fastburn Fuel II 0.004; Fastburn Fuel I 0.001
 shop 168 h: base 163 buys, ln gain 0.2075 (8184 ms)
+| Hourly Wage Meter (41) | 196 | 0.4695 | 0.0064 | 0.4760 | +29 (base +21) |
+| Customer Surcharge III (32) | 179 | 0.2837 | 0.0064 | 0.2901 | +16 (base +12) |
+| Wholesale Pricing (36) | 210 | 0.0537 | 0.0129 | 0.0666 | +19 (base +14) |
+| Sasaphrax Saffron (22) | 178 | 0.0226 | 0.0064 | 0.0290 | +0 (base +0) |
