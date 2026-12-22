@@ -1010,7 +1010,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     const counted = barTier(save, memory);
     const picking = settingOn(settings.letScriptPickCookTier);
     const onBar = (await readFuelBar(run.game)) ?? counted;
-    // A higher Tier on the bar stays near the Game window's pace (#298).
+    // A higher Tier on the bar stays near the pick's pace (#298, ADR 0050).
     // This first pick is on the Save's Fires, which trail the screen by
     // minutes: it serves the park's Bottleneck only. The bar is set by the
     // pick on the Fires the park leaves on screen (ADR 0045).
