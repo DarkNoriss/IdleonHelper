@@ -97,7 +97,7 @@ The screen has three modes. The bottom left panel shows which one is on.
 
 ## A drag can fall short
 
-One of 9 slow shape drags stopped early, at 114,242 instead of 268,97 (`17`). The game wrote its Local save during that drag: the save holds the shape at 103,253, mid-way. **Guess**: the write stalled the game, and part of the drag was lost. Every drag needs a check. "Located at" gives the exact place to drag from again.
+One of 8 slow shape drags stopped early, at 114,242 instead of 268,97 (`17`). The game wrote its Local save during that drag: the save holds the shape at 103,253, mid-way. **Guess**: the write stalled the game, and part of the drag was lost. Every drag needs a check. "Located at" gives the exact place to drag from again.
 
 ## The Local save
 
@@ -119,7 +119,7 @@ One of 9 slow shape drags stopped early, at 114,242 instead of 268,97 (`17`). Th
 
 The last three need Emporium 46 counted as owned (+6 points of Kaleidoscope effect).
 
-**The additive part can be measured from two layouts.** With the cyan shape on 90, 110 and 112 the rate was 13,095,199, without it 12,721,648. The shape's share of those three squares is 49.6 points. So the sum is **1 + 1639/100**, and everything outside the sum multiplies by 44.8. The green shape test did not go into this number and agrees with it to 1 in 13 million, so it holds. This answers what #363 left open, without adding up 40 sources.
+**The additive part can be measured from two layouts.** With the cyan shape on 90, 110 and 112 the rate was 13,095,199, without it 12,721,648. The shape's share of those three squares is 49.6 points. So the sum is **1 + 1639/100**, and everything outside the sum multiplies by 44.8. The green shape test did not go into this number and agrees with it to about 1 in 7 million, so it holds. This answers what #363 left open, without adding up 40 sources.
 
 ## The game's clock
 
