@@ -543,8 +543,9 @@ export const fireColumnLook = (column: number, type: number): RecordedLook => ({
 /** Where a click on column `c`'s Fire lands. */
 export const firePointOf = (column: number): Point => firePoint(column);
 
-/** The looks of a station already open on its SUSHI tab, MOVE off, Tier Vision on. */
+/** The looks of a station already open on its SUSHI tab, no Lava message, MOVE off, Tier Vision on. */
 export const readyLooks = (): RecordedLook[] => [
+  lavaMessageLook(false),
   stationLook("sushi-tab"),
   tabLook("sushi"),
   gloveLook("off"),
