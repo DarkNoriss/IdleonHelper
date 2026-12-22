@@ -268,7 +268,7 @@ An **Upgrade** that Auto buys before any other because a Script needs what it un
 _Avoid_: Priority upgrade, key upgrade
 
 **Doubler**:
-A Menagerie reward the player puts on one **Upgrade**, which then counts twice its quantity at every level. Only some **Upgrades** take one, and each takes at most one. A **Doubler** owned but not yet on an **Upgrade** is an **available Doubler**.
+A Menagerie reward the player puts on one **Upgrade**, which then counts twice its quantity at every level. Only some **Upgrades** take one, each takes at most one, and it can never be taken back. A **Doubler** owned but not yet on an **Upgrade** is an **available Doubler**.
 _Avoid_: Sushi doubler token, x2, multiplier
 
 **Doubler mode**:
