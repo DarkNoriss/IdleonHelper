@@ -108,6 +108,10 @@ _Avoid_: Unknown cell, empty
 Spending fuel to put a new sushi of the **Cook tier** into an empty **Slot**.
 _Avoid_: Fire, produce, spawn
 
+**Cook miss**:
+A **Cook** click after which no sushi shows within 1.5 s. Either a **short Cook**, where the fuel at the click was under the cost, or a **lost click**, where the cost was there but the game took no Cook. **Auto** tells them apart by the fuel at the click: the read the click went on, or the read after the miss less the generation since (ADR 0044).
+_Avoid_: Clock miss, failed Cook
+
 **Cook tier**:
 The **Tier** a **Cook** makes, chosen on the fuel bar and capped by upgrades. With Heat of the East Wind owned, **Auto** picks it below the highest Tier the fuel cap affords: as far as the **Game window** can Cook the fuel as it comes over the **Fill hold**'s fill, from the **Board** as read to the same **Board** cooked full, at a **Cook** every 2 s (at most 6 Tiers; ADR 0040), or in the limited mode as far as the **Cook rate budget** allows.
 

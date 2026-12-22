@@ -192,9 +192,19 @@ export const COOK_FUEL_MARGIN = 0.3;
  * The share of a Cook's cost a wait adds on top of it when the clock counts
  * from the fuel just read on screen (ADR 0041): only the drift of the wait
  * itself, at most one Cook's generation, which the game gave 1-3 % short of
- * the formulas in soaks 5 and 6.
+ * the formulas in soaks 5 and 6. It does not cover the game's pause about
+ * every 30 s (ADR 0044): a Cook that waited reads the fuel again before its
+ * click instead.
  */
 export const READ_FUEL_MARGIN = 0.05;
+/**
+ * The reads a Cook that waited on the fuel makes before its click, each one
+ * after the clock's wait for the cost and `READ_FUEL_MARGIN` from the read
+ * before it (ADR 0044). The click goes on the first that shows the cost;
+ * after the last, the clock alone decides, as in ADR 0041 (a fuel within a
+ * displayed step of the cap may never read as the cost).
+ */
+export const COOK_CHECK_READS = 3;
 /**
  * The Creations of a carried-out Merge the read Board shows: a Slot at or
  * above the Tier created (a later lift only raises it). A predicted Wind
@@ -1144,16 +1154,18 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         // Short of the cost and the margin by the clock, the fuel is read on
         // screen first, and the clock counts from it (ADR 0041); a line that
         // does not read leaves the clock's count.
-        const fresh =
+        const firstRead =
           clock.at(now()) <
-            Math.min(model.fuelCap, cost * (1 + COOK_FUEL_MARGIN)) &&
-          screenFuel(await readFuel(run.game));
+          Math.min(model.fuelCap, cost * (1 + COOK_FUEL_MARGIN))
+            ? await readFuel(run.game)
+            : null;
+        const fresh = screenFuel(firstRead);
         // A Cook goes at once while the clock holds its cost; a wait is for
         // the cost and the margin (#293), the margin at most up to the cap.
         // From a fresh read the margin is the wait's own drift. A Cook tried
         // again on the fuel a miss proves waits for its cost alone: the floor
         // already is the screen's least.
-        const ms =
+        let ms =
           clock.at(now()) >= cost
             ? 0
             : clock.msUntil(
@@ -1165,10 +1177,14 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
                     ),
                 now()
               );
-        if (ms > 0) {
+        /** The read the click goes on, when it showed the Cook's cost (ADR 0044). */
+        let proof = fresh && ms === 0 ? firstRead : null;
+        let short = false;
+        for (let checks = 0; ms > 0;) {
           // Never stay for a Cook the fuel cap cannot hold: the fuel stops at
           // the cap, so it would never come (the clock's wait is Infinity).
           if (!stay || !(ms <= NEXT_CYCLE_MIN_MINUTES * 60_000)) {
+            short = true;
             break;
           }
           if (!told) {
@@ -1181,6 +1197,30 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           live.fuelAt(now() + ms);
           await wait(ms);
           live.fuelAt(null);
+          // A wait from a read spans about a Cook's fuel, and the game's
+          // pause about every 30 s takes some of it from the screen (ADR
+          // 0044): the click goes on a read that shows the cost. Short of it
+          // there, the clock waits the rest from that read and reads again.
+          // A line that does not read leaves the click to the clock.
+          if (!fresh || checks >= COOK_CHECK_READS) {
+            break;
+          }
+          checks++;
+          const check = await readFuel(run.game);
+          if (!screenFuel(check)) {
+            break;
+          }
+          if (fuelAtLeast(check!) >= cost) {
+            proof = check;
+            break;
+          }
+          ms = clock.msUntil(
+            Math.min(model.fuelCap, cost * (1 + READ_FUEL_MARGIN)),
+            now()
+          );
+        }
+        if (short) {
+          break;
         }
         const before = read;
         const clickAt = now();
@@ -1199,11 +1239,20 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         const sushi = p?.kind === "slot" ? p.sushi : null;
         if (sushi === null) {
           // The fuel on screen says what the miss was (ADR 0041): over the
-          // cost, the click was lost or the sushi came late; under it, the
-          // clock ran ahead of the game since it last agreed with it, and
-          // that span teaches the clock the game's pace (#293).
+          // cost at the click, the click was lost or the sushi came late;
+          // under it, the clock ran ahead of the game since it last agreed
+          // with it, and that span teaches the clock the game's pace (#293).
+          // The read after the wait holds the generation since the click,
+          // so that is taken off it (ADR 0044); a click on a read that
+          // showed the cost was lost.
           const shown = await readFuel(run.game);
-          const lost = shown !== null && fuelAtLeast(shown) >= cost;
+          clock.at(now());
+          const atClick =
+            shown === null
+              ? null
+              : fuelAtLeast(shown) -
+                clock.pace() * (clock.generated() - generatedAtClick);
+          const lost = proof !== null || (atClick !== null && atClick >= cost);
           const pace =
             missed === null && !lost
               ? paceAfterMiss({
@@ -1224,9 +1273,11 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           // again when the clock holds the cost from there. A miss after
           // that, or with no Cook before it this Cycle, counts from 0 and
           // waits a Cook's fuel; a miss after that is something other than
-          // fuel (#257).
+          // fuel (#257). A click on a read that showed the cost spent none
+          // of it: the fuel is still at least that read.
+          const seen = shown ?? proof;
           const floor =
-            shown !== null
+            seen !== null
               ? null
               : missed === null
                 ? fuelFloorAtMiss(
@@ -1237,7 +1288,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
                   )
                 : 0;
           if (floor === null) {
-            screenFuel(shown);
+            screenFuel(seen);
           } else {
             clock.set(floor, clickAt);
           }
@@ -1251,9 +1302,12 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
                 : floor! > 0
                   ? `the fuel is counted from ${amount(floor!)} at this Cook, what the generation since the last Cook that showed sushi proves, and the Cook is tried again at its cost`
                   : "the fuel is counted from 0 at this Cook and the Fill hold waits for a Cook's fuel";
-          const why = lost
-            ? `, though the screen shows ${shown.text} fuel for a cost of ${amount(cost)}: the click was lost or the sushi came late`
-            : `: fuel below cost on screen, though the Save and generation counted ${amount(fuelAtClick)} for a cost of ${amount(cost)}`;
+          const why =
+            proof !== null
+              ? `, though the screen showed ${proof.text} fuel at the click for a cost of ${amount(cost)}: the click was lost or the sushi came late`
+              : lost
+                ? `, though the screen shows ${shown!.text} fuel, at least ${amount(atClick!)} at the click, for a cost of ${amount(cost)}: the click was lost or the sushi came late`
+                : `: fuel below cost on screen, though the Save and generation counted ${amount(fuelAtClick)} for a cost of ${amount(cost)}`;
           log(
             "warn",
             `cook — the Cook at ${slotName(at)} showed no sushi in ${COOK_WAIT_MS} ms${why}; ${next}${
