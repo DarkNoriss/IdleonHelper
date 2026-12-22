@@ -1,0 +1,37 @@
+# soak12/save-end.json
+cycles 14 hours 0.60 mean 154s cooks 61.3; model today 167s, cap bought 109s, Tier 34, fill gen 4.09e+9/s, cap 4.475e+10; bucks/h 2.89e+36; Knowledge source cycle summaries, rate x24h 1.0166 of Progress/h; free use Q21 20 + K5 18.93; mean slot mult 1.67; K1 626.8
+| Upgrade (id) | Lv | bucks/h % | fuel gen % | cap % | Cook tier | shop Progress/h % | EXP rate % | Knowledge 24h linear % | Knowledge 7 d, level prices % | costs % | Shakers (shop) % | Shaker + tier-up bucks a day % | realized Progress today % | with cap bought % | (a) today | (a) cap bought | (b) | hourly only % | rank a / aCap / b |
+| Wholesale Pricing (36) | 366 | 0.0 | 0.0 | 0.0 | 34>34 | 0.0 | 0.0 | 0.0 | 0.0 | 58.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.5796 | 0.5796 | 0.5796 | 0.0 | 1 / 1 / 3 |
+| Sasaphrax Saffron (22) | 16 | 0.0 | 0.0 | 0.0 | 34>34 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 40.9 | 72.8 | 0.0 | 0.0 | 0.5471 | 0.5471 | 0.4091 | 0.0 | 2 / 2 / 6 |
+| Hourly Wage Meter (41) | 1093 | 53.2 | 0.0 | 0.0 | 34>34 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.4265 | 0.4265 | 0.4265 | 0.0 | 3 / 3 / 5 |
+| Sushi Tier Vision (43) | 431 | 41.9 | 0.0 | 0.0 | 34>34 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.3503 | 0.3503 | 0.3503 | 0.0 | 4 / 4 / 7 |
+| Customer Surcharge III (32) | 402 | 29.7 | 0.0 | 0.0 | 34>34 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.2604 | 0.2604 | 0.2604 | 0.0 | 5 / 5 / 8 |
+| Customer Surcharge IV (33) | 185 | 27.4 | 0.0 | 0.0 | 34>34 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.2420 | 0.2420 | 0.2420 | 0.0 | 6 / 6 / 9 |
+| Bottomless Shakers (21) | 20 | 0.0 | 0.0 | 0.0 | 34>34 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 48.2 | 26.1 | 0.0 | 0.0 | 0.2323 | 0.2323 | 0.4818 | 0.0 | 7 / 7 / 4 |
+| Customer Surcharge II (31) | 512 | 22.7 | 0.0 | 0.0 | 34>34 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.2048 | 0.2048 | 0.2048 | 0.0 | 8 / 8 / 10 |
+| Customer Surcharge I (30) | 631 | 18.7 | 0.0 | 0.0 | 34>34 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.1712 | 0.1712 | 0.1712 | 0.0 | 9 / 9 / 12 |
+| 2nd Degree Searing (37) | 148 | 0.0 | 0.0 | 0.0 | 34>34 | 0.0 | 93.7 | 95.2 | 17.1 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.1711 | 0.1711 | 0.9523 | 47.2 | 10 / 10 / 1 |
+| Fastburn Fuel V (12) | 242 | 0.0 | 72.7 | 0.0 | 34>35 | 90.3 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | -0.4 | 4.5 | -0.0037 | 0.0440 | 0.6433 | 4.5 | - / 11 / 2 |
+| Fuel Capacity I (1) | 977 | 0.0 | 0.0 | 1.1 | 34>34 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0718 | 0.0 | 0.0007 | 0.0000 | 0.0000 | 0.0 | 18 / - / - |
+| Fuel Capacity II (2) | 746 | 0.0 | 0.0 | 3.3 | 34>34 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.2 | 0.0 | 0.0022 | 0.0000 | 0.0000 | 0.0 | 17 / - / - |
+| Fuel Capacity III (3) | 525 | 0.0 | 0.0 | 17.6 | 34>34 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 1.2 | 0.0 | 0.0116 | 0.0000 | 0.0000 | 0.0 | 14 / - / - |
+| Fuel Capacity IV (4) | 328 | 0.0 | 0.0 | 73.4 | 34>34 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 5.1 | 0.0 | 0.0494 | 0.0000 | 0.0000 | 0.0 | 12 / - / - |
+| Fuel Capacity V (5) | 4 | 0.0 | 0.0 | 4.5 | 34>34 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.3 | 0.0 | 0.0029 | 0.0000 | 0.0000 | 0.0 | 16 / - / - |
+| Fastburn Fuel I (8) | 835 | 0.0 | 0.2 | 0.0 | 34>34 | 0.2 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0520 | 0.0 | 0.0005 | 0.0000 | 0.0015 | 0.0 | 19 / - / 15 |
+| Fastburn Fuel II (9) | 728 | 0.0 | 0.9 | 0.0 | 34>34 | 0.9 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.3 | 0.0 | 0.0030 | 0.0000 | 0.0087 | 0.0 | 15 / - / 14 |
+| Fastburn Fuel III (10) | 521 | 0.0 | 4.7 | 0.0 | 34>34 | 4.7 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 1.6 | 0.0 | 0.0156 | 0.0000 | 0.0459 | 0.0 | 13 / - / 13 |
+| Fastburn Fuel IV (11) | 360 | 0.0 | 21.6 | 0.0 | 34>34 | 21.6 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 6.5 | 0.0 | 0.0634 | 0.0000 | 0.1957 | 0.0 | 11 / - / 11 |
+| Shake N' Bake (20) | 10 | 0.0 | 0.0 | 0.0 | 34>34 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0000 | 0.0000 | 0.0000 | 0.0 | - / - / - |
+| Customer Surcharge V (34) | 0 | 0.0 | 0.0 | 0.0 | 34>34 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0000 | 0.0000 | 0.0000 | 0.0 | - / - / - |
+| Quickpay Fee (35) | 90 | 0.0 | 0.0 | 0.0 | 34>34 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0000 | 0.0000 | 0.0000 | 0.0 | - / - / - |
+| 3rd Degree Searing (38) | 0 | 0.0 | 0.0 | 0.0 | 34>34 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0000 | 0.0000 | 0.0000 | 0.0 | - / - / - |
+| No Tax on Tips (40) | 0 | 0.0 | 0.0 | 0.0 | 34>34 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0000 | 0.0000 | 0.0000 | 0.0 | - / - / - |
+tier-up bucks if doubled, an hour: 8.33e+35 at slot x1, 1.39e+36 at the mean slot
+knowledge after 1 d of play (base +0.3972): 2nd 0.1454, 3rd 0.0000, both 0.1454
+knowledge after 7 d of play (base +0.8610): 2nd 0.1711, 3rd 0.0000, both 0.1711
+knowledge after 30 d of play (base +1.2369): 2nd 0.1674, 3rd 0.0000, both 0.1674
+once Research opens them (Surcharge V Lv 90, 3rd Searing Lv 134, No Tax Lv 115), (a) cap bought: Wholesale Pricing 0.580; Sasaphrax Saffron 0.547; No Tax on Tips 0.529; Hourly Wage Meter 0.426; Sushi Tier Vision 0.350; Bottomless Shakers 0.232; Customer Surcharge III 0.211; Customer Surcharge IV 0.196; Customer Surcharge V 0.191; 2nd Degree Searing 0.173; Customer Surcharge II 0.165; Customer Surcharge I 0.138; 3rd Degree Searing 0.117; Fastburn Fuel V 0.044
+free use: now 38.9 %, every category 5 Tier Perfecto 48.9 % (Perfecto T14:1 T22:1 T30:1 T38:0 T47:0 T56:0 T59:0)
+one Salt use lifts 5.63e+14 Progress; realized 2.50e+19/h
+greedy (a) cap bought: Wholesale Pricing 0.580; Sasaphrax Saffron 0.547; Hourly Wage Meter 0.426; Customer Surcharge III 0.260; Bottomless Shakers 0.257; Sushi Tier Vision 0.242; Customer Surcharge IV 0.191; 2nd Degree Searing 0.171; Customer Surcharge II 0.135; Customer Surcharge I 0.099; Fastburn Fuel V 0.044
+greedy (b) shop: 2nd Degree Searing 0.952; Fastburn Fuel V 0.643; Wholesale Pricing 0.580; Bottomless Shakers 0.482; Sasaphrax Saffron 0.467; Hourly Wage Meter 0.426; Customer Surcharge III 0.260; Sushi Tier Vision 0.242; Customer Surcharge IV 0.191; Customer Surcharge II 0.135; Fastburn Fuel IV 0.118; Customer Surcharge I 0.099; Fastburn Fuel III 0.024; Fastburn Fuel II 0.004; Fastburn Fuel I 0.001

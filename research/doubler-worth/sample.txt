@@ -1,0 +1,34 @@
+# game-data/sample-save.json
+cycles 0 hours 0.00 mean 154s cooks 61.0; model today 618s, cap bought 618s, Tier 30, fill gen 4.03e+7/s, cap 4.107e+10; bucks/h 8.43e+30; Knowledge source cooks, rate x24h 0.0000 of Progress/h; free use Q21 17 + K5 17.43; mean slot mult 3.23; K1 617.4666666666667
+| Upgrade (id) | Lv | bucks/h % | fuel gen % | cap % | Cook tier | shop Progress/h % | EXP rate % | Knowledge 24h linear % | Knowledge 7 d, level prices % | costs % | Shakers (shop) % | Shaker + tier-up bucks a day % | realized Progress today % | with cap bought % | (a) today | (a) cap bought | (b) | hourly only % | rank a / aCap / b |
+| Wholesale Pricing (36) | 315 | 0.0 | 0.0 | 0.0 | 30>30 | 0.0 | 0.0 | 0.0 | 0.0 | 56.5 | 0.0 | 0.0 | 0.0 | 0.0 | 0.5648 | 0.5648 | 0.5648 | 0.0 | 1 / 1 / 1 |
+| Fastburn Fuel V (12) | 192 | 0.0 | 70.9 | 0.0 | 30>30 | 70.9 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 70.9 | 70.9 | 0.5359 | 0.5359 | 0.5359 | 70.9 | 2 / 2 / 2 |
+| Hourly Wage Meter (41) | 988 | 53.2 | 0.0 | 0.0 | 30>30 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.4264 | 0.4264 | 0.4264 | 0.0 | 3 / 3 / 3 |
+| Sushi Tier Vision (43) | 385 | 41.4 | 0.0 | 0.0 | 30>30 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.3467 | 0.3467 | 0.3467 | 0.0 | 4 / 4 / 4 |
+| Customer Surcharge III (32) | 361 | 40.7 | 0.0 | 0.0 | 30>30 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.3415 | 0.3415 | 0.3415 | 0.0 | 5 / 5 / 5 |
+| Customer Surcharge II (31) | 459 | 31.1 | 0.0 | 0.0 | 30>30 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.2705 | 0.2705 | 0.2705 | 0.0 | 6 / 6 / 7 |
+| Customer Surcharge I (30) | 571 | 25.8 | 0.0 | 0.0 | 30>30 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.2292 | 0.2292 | 0.2292 | 0.0 | 7 / 7 / 8 |
+| Fastburn Fuel IV (11) | 309 | 0.0 | 22.8 | 0.0 | 30>30 | 22.8 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 22.8 | 22.8 | 0.2056 | 0.2056 | 0.2056 | 22.8 | 8 / 8 / 9 |
+| Sasaphrax Saffron (22) | 1 | 0.0 | 0.0 | 0.0 | 30>30 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 5.5 | 5.6 | 0.0 | 0.0 | 0.0548 | 0.0548 | 0.0548 | 0.0 | 9 / 9 / 10 |
+| Fastburn Fuel III (10) | 464 | 0.0 | 5.1 | 0.0 | 30>30 | 5.1 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 5.1 | 5.1 | 0.0501 | 0.0501 | 0.0501 | 5.1 | 10 / 10 / 11 |
+| Bottomless Shakers (21) | 17 | 0.0 | 0.0 | 0.0 | 30>30 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 33.8 | 3.9 | 0.0 | 0.0 | 0.0387 | 0.0387 | 0.3379 | 0.0 | 11 / 11 / 6 |
+| Fastburn Fuel II (9) | 652 | 0.0 | 1.0 | 0.0 | 30>30 | 1.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 1.0 | 1.0 | 0.0096 | 0.0096 | 0.0096 | 1.0 | 12 / 12 / 12 |
+| Customer Surcharge IV (33) | 1 | 0.2 | 0.0 | 0.0 | 30>30 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0023 | 0.0023 | 0.0023 | 0.0 | 13 / 13 / 13 |
+| Fastburn Fuel I (8) | 796 | 0.0 | 0.2 | 0.0 | 30>30 | 0.2 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.2 | 0.2 | 0.0018 | 0.0018 | 0.0018 | 0.2 | 14 / 14 / 14 |
+| Fuel Capacity I (1) | 977 | 0.0 | 0.0 | 1.1 | 30>30 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0000 | 0.0000 | 0.0000 | 0.0 | - / - / - |
+| Fuel Capacity II (2) | 746 | 0.0 | 0.0 | 3.4 | 30>30 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0000 | 0.0000 | 0.0000 | 0.0 | - / - / - |
+| Fuel Capacity III (3) | 525 | 0.0 | 0.0 | 18.0 | 30>30 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0000 | 0.0000 | 0.0000 | 0.0 | - / - / - |
+| Fuel Capacity IV (4) | 328 | 0.0 | 0.0 | 75.1 | 30>30 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0000 | 0.0000 | 0.0000 | 0.0 | - / - / - |
+| Fuel Capacity V (5) | 2 | 0.0 | 0.0 | 2.3 | 30>30 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0000 | 0.0000 | 0.0000 | 0.0 | - / - / - |
+| Shake N' Bake (20) | 10 | 0.0 | 0.0 | 0.0 | 30>30 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0000 | 0.0000 | 0.0000 | 0.0 | - / - / - |
+| Customer Surcharge V (34) | 0 | 0.0 | 0.0 | 0.0 | 30>30 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0000 | 0.0000 | 0.0000 | 0.0 | - / - / - |
+| Quickpay Fee (35) | 90 | 0.0 | 0.0 | 0.0 | 30>30 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0000 | 0.0000 | 0.0000 | 0.0 | - / - / - |
+| 2nd Degree Searing (37) | 127 | 0.0 | 0.0 | 0.0 | 30>30 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0000 | 0.0000 | 0.0000 | 0.0 | - / - / - |
+| 3rd Degree Searing (38) | 0 | 0.0 | 0.0 | 0.0 | 30>30 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0000 | 0.0000 | 0.0000 | 0.0 | - / - / - |
+| No Tax on Tips (40) | 0 | 0.0 | 0.0 | 0.0 | 30>30 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0000 | 0.0000 | 0.0000 | 0.0 | - / - / - |
+tier-up bucks if doubled, an hour: 0.00e+0 at slot x1, 0.00e+0 at the mean slot
+once Research opens them (Surcharge V Lv 19, 3rd Searing Lv 41, No Tax Lv 44), (a) cap bought: Wholesale Pricing 0.565; Fastburn Fuel V 0.536; Hourly Wage Meter 0.426; No Tax on Tips 0.384; Sushi Tier Vision 0.347; Customer Surcharge III 0.318; Customer Surcharge II 0.252; Customer Surcharge I 0.213; Fastburn Fuel IV 0.206; Customer Surcharge V 0.076; Sasaphrax Saffron 0.055; Fastburn Fuel III 0.050; Bottomless Shakers 0.039; Fastburn Fuel II 0.010; Customer Surcharge IV 0.002; Fastburn Fuel I 0.002
+free use: now 34.4 %, every category 5 Tier Perfecto 43.0 % (Perfecto T14:1 T22:1 T30:1 T38:0 T47:0 T56:0 T59:0)
+one Salt use lifts 9.15e+14 Progress; realized 0.00e+0/h
+greedy (a) cap bought: Wholesale Pricing 0.565; Fastburn Fuel V 0.536; Hourly Wage Meter 0.426; Customer Surcharge III 0.342; Sushi Tier Vision 0.239; Customer Surcharge II 0.199; Customer Surcharge I 0.140; Fastburn Fuel IV 0.125; Sasaphrax Saffron 0.055; Bottomless Shakers 0.055; Fastburn Fuel III 0.026; Fastburn Fuel II 0.005; Customer Surcharge IV 0.001; Fastburn Fuel I 0.001
+greedy (b) shop: Wholesale Pricing 0.565; Fastburn Fuel V 0.536; Hourly Wage Meter 0.426; Customer Surcharge III 0.342; Bottomless Shakers 0.338; Sushi Tier Vision 0.239; Customer Surcharge II 0.199; Customer Surcharge I 0.140; Fastburn Fuel IV 0.125; Sasaphrax Saffron 0.071; Fastburn Fuel III 0.026; Fastburn Fuel II 0.005; Customer Surcharge IV 0.001; Fastburn Fuel I 0.001

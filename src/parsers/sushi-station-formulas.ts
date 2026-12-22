@@ -426,13 +426,18 @@ export function getLOG(x: number): number {
   return Math.log(Math.max(x, 1)) / 2.302_59;
 }
 
+/** RESEARCH ONLY (#378): added to a level, it marks a Doubler on that upgrade. */
+export const DOUBLED = 2 ** -24;
+
 // Returns the total bonus quantity provided by upgrade at upgIdx given current levels (sushi.js:84-87).
 export function upgradeQTY(
   upgIdx: number,
   upgLevels: readonly number[]
 ): number {
-  const lv = Number(upgLevels[upgIdx]) || 0;
-  return (SUSHI_UPG[upgIdx]?.[3] || 0) * lv;
+  // RESEARCH ONLY (#378): a level with DOUBLED added holds a Doubler.
+  const raw = Number(upgLevels[upgIdx]) || 0;
+  const lv = Math.floor(raw);
+  return (SUSHI_UPG[upgIdx]?.[3] || 0) * lv * (raw > lv ? 2 : 1);
 }
 
 // Returns the SUSHI_UPG index for a given slot (sushi.js:92-94).

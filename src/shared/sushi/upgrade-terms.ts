@@ -322,7 +322,7 @@ const shakersTerm = (
               fuel: 0,
               cap: 0,
               gen: 1,
-              shakeNBake: Number(levels[SUSHI_UPGRADE.shakeNBake]) || 0,
+              shakeNBake: upgradeQTY(SUSHI_UPGRADE.shakeNBake, levels),
               overtuned: false,
             })
           );
