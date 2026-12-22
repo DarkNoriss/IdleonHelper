@@ -1,0 +1,32 @@
+[
+  {
+    "id": "2026-12-20T14-44-10-732Z#0",
+    "fill35AtSave": 2932758485.9344606,
+    "options": {
+      "35": {
+        "rounds": 1,
+        "merges": 76,
+        "cooks": 76,
+        "combos": [
+          17200
+        ],
+        "bestCombo": 17200,
+        "hours": 0.13474156681074692,
+        "progressPerHour": 15741952681258256,
+        "knowledgePerHour": 1161334228641828900,
+        "recordPerHour": 0,
+        "totalPerHour": 1177076181323087400,
+        "cycleSecondsMean": 485.0696405186889,
+        "fillSecondsPerCook": 4.7039426384038014,
+        "fuelWaitShare": 0.46125261576758864,
+        "cappedShare": 0.2666215099788689,
+        "fillGenRange": [
+          1558622205.4616227,
+          1558622205.4616227
+        ],
+        "scale": 1,
+        "ms": 3120
+      }
+    }
+  }
+]
