@@ -90,7 +90,7 @@ export const cookBonusTiers = (station: SushiStationData): number =>
 type Sushi = number[][];
 
 /** The parts of `ln(bucks/h) + ln(Progress/h)` Knowledge moves, for one Save state. */
-const stationTerms = (
+export const stationTerms = (
   sushi: Sushi,
   station: SushiStationData
 ): readonly number[] => {
@@ -122,7 +122,7 @@ const stationTerms = (
   ];
 };
 
-const WEIGHTS = [1, 1, 1, 1, FUEL_CAP_WEIGHT];
+export const WEIGHTS = [1, 1, 1, 1, FUEL_CAP_WEIGHT];
 
 /**
  * Knowledge worth of every Tier from the Save (ADR 0013): each level's gain

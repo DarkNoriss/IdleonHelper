@@ -1,0 +1,82 @@
+# soak12/save-end.json play 24 h; fillHold true Tier 34 held {"cooks":60,"otherSeconds":110}; Research 68; realized 2.50e+19; Creations from summaries
+ Wholesale Pricing Lv 366>366: 0.5796
+  (locked) No Tax on Tips Lv 0>115: 0.5288
+ Hourly Wage Meter Lv 1093>1100: 0.4275
+ Sasaphrax Saffron Lv 16>16: 0.4091
+ Sushi Tier Vision Lv 431>432: 0.3507
+ Customer Surcharge III Lv 402>405: 0.2616
+ Customer Surcharge IV Lv 185>185: 0.2420
+ Bottomless Shakers Lv 20>20: 0.2323
+ Customer Surcharge II Lv 512>517: 0.2062
+  (locked) Customer Surcharge V Lv 0>90: 0.1909
+ Customer Surcharge I Lv 631>636: 0.1722
+ 2nd Degree Searing Lv 148>149: 0.1710
+  (locked) 3rd Degree Searing Lv 0>134: 0.1166
+one pass 23 ms
+greedy: Wholesale Pricing 0.580; Hourly Wage Meter 0.429; Sasaphrax Saffron 0.409; Bottomless Shakers 0.291; Customer Surcharge III 0.263; Sushi Tier Vision 0.243 (36 ms)
+best 2: Wholesale Pricing, Hourly Wage Meter 1.0072; greedy 1.0072
+best 3: Wholesale Pricing, Hourly Wage Meter, Sasaphrax Saffron 1.4162; greedy 1.4162
+best 4: Wholesale Pricing, Hourly Wage Meter, Sasaphrax Saffron, Bottomless Shakers 1.7068; greedy 1.7068
+
+# soak11/save-end.json play 24 h; fillHold true Tier 34 held {"cooks":60,"otherSeconds":110}; Research 68; realized 1.80e+19; Creations from summaries
+ Wholesale Pricing Lv 365>365: 0.5794
+  (locked) No Tax on Tips Lv 0>114: 0.5278
+ Hourly Wage Meter Lv 1091>1097: 0.4274
+ Sasaphrax Saffron Lv 16>16: 0.4087
+ Sushi Tier Vision Lv 430>431: 0.3506
+ Customer Surcharge III Lv 401>403: 0.2608
+ Customer Surcharge IV Lv 185>185: 0.2422
+ Bottomless Shakers Lv 20>20: 0.2313
+ Customer Surcharge II Lv 512>515: 0.2058
+  (locked) Customer Surcharge V Lv 0>89: 0.1895
+ Customer Surcharge I Lv 630>635: 0.1721
+ 2nd Degree Searing Lv 148>148: 0.1624
+  (locked) 3rd Degree Searing Lv 0>132: 0.1135
+one pass 22 ms
+greedy: Wholesale Pricing 0.579; Hourly Wage Meter 0.428; Sasaphrax Saffron 0.409; Bottomless Shakers 0.289; Customer Surcharge III 0.262; Sushi Tier Vision 0.243 (34 ms)
+best 2: Wholesale Pricing, Hourly Wage Meter 1.0068; greedy 1.0068
+best 3: Wholesale Pricing, Hourly Wage Meter, Sasaphrax Saffron 1.4155; greedy 1.4155
+best 4: Wholesale Pricing, Hourly Wage Meter, Sasaphrax Saffron, Bottomless Shakers 1.7050; greedy 1.7050
+
+# soak10/save-end.json play 24 h; fillHold true Tier 34 held {"cooks":60,"otherSeconds":110}; Research 68; realized 8.87e+18; Creations from summaries
+ Wholesale Pricing Lv 365>365: 0.5794
+  (locked) No Tax on Tips Lv 0>112: 0.5255
+ Hourly Wage Meter Lv 1089>1093: 0.4268
+ Sasaphrax Saffron Lv 16>16: 0.4087
+ Sushi Tier Vision Lv 430>430: 0.3505
+ Customer Surcharge III Lv 401>402: 0.2611
+ Customer Surcharge IV Lv 184>184: 0.2416
+ Bottomless Shakers Lv 20>20: 0.2313
+ Customer Surcharge II Lv 510>513: 0.2056
+  (locked) Customer Surcharge V Lv 0>87: 0.1868
+ Customer Surcharge I Lv 629>632: 0.1719
+ 2nd Degree Searing Lv 148>148: 0.1586
+  (locked) 3rd Degree Searing Lv 0>130: 0.1090
+one pass 25 ms
+greedy: Wholesale Pricing 0.579; Hourly Wage Meter 0.428; Sasaphrax Saffron 0.409; Bottomless Shakers 0.290; Customer Surcharge III 0.262; Sushi Tier Vision 0.243 (44 ms)
+best 2: Wholesale Pricing, Hourly Wage Meter 1.0062; greedy 1.0062
+best 3: Wholesale Pricing, Hourly Wage Meter, Sasaphrax Saffron 1.4149; greedy 1.4149
+best 4: Wholesale Pricing, Hourly Wage Meter, Sasaphrax Saffron, Bottomless Shakers 1.7044; greedy 1.7044
+
+# game-data/sample-save.json play 24 h; fillHold true Tier 30 held {"cooks":60,"otherSeconds":110}; Research 67; realized undefined; Creations from cooks
+ Wholesale Pricing Lv 315>315: 0.5648
+ Fastburn Fuel V Lv 192>192: 0.5359
+ Hourly Wage Meter Lv 988>988: 0.4264
+  (locked) No Tax on Tips Lv 0>44: 0.3840
+ Sushi Tier Vision Lv 385>385: 0.3467
+ Customer Surcharge III Lv 361>361: 0.3415
+ Sasaphrax Saffron Lv 1>9: 0.2999
+ Customer Surcharge II Lv 459>459: 0.2705
+ Customer Surcharge I Lv 571>571: 0.2292
+ Fastburn Fuel IV Lv 309>309: 0.2056
+ Customer Surcharge IV Lv 1>111: 0.1828
+  (locked) Customer Surcharge V Lv 0>19: 0.0760
+ Fastburn Fuel III Lv 464>464: 0.0501
+ Bottomless Shakers Lv 17>17: 0.0387
+ Fastburn Fuel II Lv 652>652: 0.0096
+ Fastburn Fuel I Lv 796>796: 0.0018
+one pass 20 ms
+greedy: Wholesale Pricing 0.565; Fastburn Fuel V 0.536; Hourly Wage Meter 0.426; Customer Surcharge III 0.342; Sasaphrax Saffron 0.318; Sushi Tier Vision 0.239 (33 ms)
+best 2: Wholesale Pricing, Fastburn Fuel V 1.1007; greedy 1.1007
+best 3: Wholesale Pricing, Fastburn Fuel V, Hourly Wage Meter 1.5271; greedy 1.5271
+best 4: Wholesale Pricing, Fastburn Fuel V, Hourly Wage Meter, Customer Surcharge III 1.8686; greedy 1.8686
