@@ -165,8 +165,11 @@ export type IdleonRawData = {
    *  to compound research-grid bonuses (e.g. grid 189 sushi-bucks). */
   WeeklyBoss?: string | Record<string, unknown>;
 
-  /** Spelunking save data — JSON-encoded. Read by grimoire / tesseract /
-   *  compass for cost-discount inputs (3MC redux flag, etc.). */
+  /** Spelunking save data, a JSON-encoded array of arrays.
+   *
+   * Used by: `parseSushiStation` (Doublers), `src/parsers/alchemy.ts`,
+   * grimoire, tesseract and compass (cost-discount inputs).
+   * @see docs/game-data/sushi-station.md */
   Spelunk?: string;
   // ── Sushi station / world-7 ─────────────────────────────────────────────
   /** Sushi Station state, a JSON-encoded array of 8 arrays (Board, Plates,

@@ -217,6 +217,7 @@ export const knowledgeRateFromSave = (
   const creations = (levels: readonly number[]): CreationsPerHour =>
     fromSummaries ?? creationsFromCooks(station, levels);
   const share = lithiumShareOf(station, history);
+  const doubled = station.doubledUpgrades;
 
   const rateWith = (
     levels: readonly number[],
@@ -231,8 +232,9 @@ export const knowledgeRateFromSave = (
         ? lithiumShare
         : 0;
     const exp =
-      (1 - s) * knowledgeExpPerCreation(levels, totals, false, fireBase) +
-      s * knowledgeExpPerCreation(levels, totals, true, fireBase);
+      (1 - s) *
+        knowledgeExpPerCreation(levels, doubled, totals, false, fireBase) +
+      s * knowledgeExpPerCreation(levels, doubled, totals, true, fireBase);
     if (exp === 0) {
       return 0;
     }

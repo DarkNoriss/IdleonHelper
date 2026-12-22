@@ -210,7 +210,14 @@ export const shopMetrics = (
   const best = Math.max(savedBestCombo(station), bestCombo ?? 0);
   return {
     bucksPerHour: (levels) =>
-      totalBucksPerHr(raw, levels, unique, knowledge, station.externalSources) *
+      totalBucksPerHr(
+        raw,
+        levels,
+        station.doubledUpgrades,
+        unique,
+        knowledge,
+        station.externalSources
+      ) *
       (upgradeOwned(levels, SUSHI_UPGRADE.comboMeter) ? comboMulti(best) : 1),
     // The Cooks Auto really makes an hour at the Tier it really cooks
     // (ADR 0015, #263): fuel over the cap is worth nothing, and `c*` counts
@@ -236,8 +243,9 @@ export const saffronBucks = (
   levels: readonly number[],
   bestCombo?: number
 ): number =>
-  Math.round(1 + upgradeQTY(SASAPHRAX_SAFFRON, levels)) *
-  shopMetrics(station, bestCombo).bucksPerHour(levels);
+  Math.round(
+    1 + upgradeQTY(SASAPHRAX_SAFFRON, levels, station.doubledUpgrades)
+  ) * shopMetrics(station, bestCombo).bucksPerHour(levels);
 
 /** One level of one row, with the level-0 rows above it it needs first. */
 export type UpgradePick = {
@@ -319,7 +327,13 @@ export const candidateFor = (
   const buys: { position: number; id: number; cost: number }[] = [];
   for (const q of [...chain, position]) {
     const id = idAt(q);
-    const cost = upgCost(q, levels, knowledge, unique);
+    const cost = upgCost(
+      q,
+      levels,
+      shop.station.doubledUpgrades,
+      knowledge,
+      unique
+    );
     buys.push({ position: q, id, cost });
     levels = levels.slice();
     levels[id] = levelOf(levels, id) + 1;

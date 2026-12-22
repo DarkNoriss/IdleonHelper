@@ -196,6 +196,7 @@ const plateKnowledgePerDay = (
   const exp = dailyPlateExp(
     { 0: tiers, 1: plates, 3: board.fires },
     station.upgradeLevels,
+    station.doubledUpgrades,
     knowledge.totals,
     knowledge.fireEffectBase
   );
@@ -260,14 +261,14 @@ const platesTerm = (
 export const WHOLESALE_PRICING = 36;
 
 /** Cheaper upgrades: Wholesale Pricing's `Δln (1 + Q36/100)`. */
-const cheaperUpgradesTerm: UpgradeTerm = {
+const cheaperUpgradesTerm = (doubled: readonly number[]): UpgradeTerm => ({
   label: "cheaper upgrades",
   gain: (before, after) =>
     lnRatio(
-      1 + upgradeQTY(WHOLESALE_PRICING, after) / 100,
-      1 + upgradeQTY(WHOLESALE_PRICING, before) / 100
+      1 + upgradeQTY(WHOLESALE_PRICING, after, doubled) / 100,
+      1 + upgradeQTY(WHOLESALE_PRICING, before, doubled) / 100
     ),
-};
+});
 
 /** Bottomless Shakers' and Sasaphrax Saffron's upgrade ids. */
 const BOTTOMLESS_SHAKERS = 21;
@@ -282,6 +283,7 @@ const shakersTerm = (
   knowledge: KnowledgeModel
 ): UpgradeTerm => {
   const model = stationModelFromSave(station);
+  const doubled = station.doubledUpgrades;
   const board = saveBoard(station);
   const pick = autoCookTier(model, board);
   // Progress of one Salt use: each lift's chance times the Progress it adds.
@@ -307,7 +309,8 @@ const shakersTerm = (
     const owned = shakersOwned(levels);
     const free = Math.min(
       FREE_USE_CAP,
-      (upgradeQTY(BOTTOMLESS_SHAKERS, levels) + (knowledge.totals[5] ?? 0)) /
+      (upgradeQTY(BOTTOMLESS_SHAKERS, levels, doubled) +
+        (knowledge.totals[5] ?? 0)) /
         100
     );
     const perDay = 1 / (1 - free);
@@ -322,12 +325,12 @@ const shakersTerm = (
               fuel: 0,
               cap: 0,
               gen: 1,
-              shakeNBake: Number(levels[SUSHI_UPGRADE.shakeNBake]) || 0,
+              shakeNBake: upgradeQTY(SUSHI_UPGRADE.shakeNBake, levels, doubled),
               overtuned: false,
             })
           );
     const bucksHours = owned.saffron
-      ? perDay * Math.round(1 + upgradeQTY(SASAPHRAX_SAFFRON, levels))
+      ? perDay * Math.round(1 + upgradeQTY(SASAPHRAX_SAFFRON, levels, doubled))
       : 0;
     const progressHours =
       shakers * perDay * fuelHours +
@@ -437,7 +440,7 @@ export const upgradeTerms = (
     knowledgeRate.term,
     slotsTerm(bottleneck),
     platesTerm(station, bottleneck, knowledgeRate.knowledge),
-    cheaperUpgradesTerm,
+    cheaperUpgradesTerm(station.doubledUpgrades),
     shakersTerm(station, bottleneck, knowledgeRate.knowledge),
     sparksTerm(station, history, knowledgeRate),
   ];

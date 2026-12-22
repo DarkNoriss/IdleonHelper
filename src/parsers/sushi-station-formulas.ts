@@ -426,13 +426,18 @@ export function getLOG(x: number): number {
   return Math.log(Math.max(x, 1)) / 2.302_59;
 }
 
-// Returns the total bonus quantity provided by upgrade at upgIdx given current levels (sushi.js:84-87).
+// The game's `UpgradeQTY`: an upgrade's quantity at its level, twice that when
+// `doubled` (the ids of `Spelunk[52]`) lists it. Like the game it does not ask
+// whether the id takes a Doubler (docs/game-data/sushi-station.md, "Doublers").
 export function upgradeQTY(
   upgIdx: number,
-  upgLevels: readonly number[]
+  upgLevels: readonly number[],
+  doubled: readonly number[]
 ): number {
   const lv = Number(upgLevels[upgIdx]) || 0;
-  return (SUSHI_UPG[upgIdx]?.[3] || 0) * lv;
+  return (
+    (SUSHI_UPG[upgIdx]?.[3] || 0) * lv * (doubled.includes(upgIdx) ? 2 : 1)
+  );
 }
 
 // Returns the SUSHI_UPG index for a given slot (sushi.js:92-94).
@@ -637,6 +642,7 @@ export function computeOvertunedMulti(sushiData: unknown): number {
 // uniqueSushi is the scalar count from computeUniqueSushi(), not an array.
 export function computeCurrencyMulti(
   upgLevels: readonly number[],
+  doubled: readonly number[],
   sushiData: unknown,
   uniqueSushi: number,
   knowledgeTotals: readonly number[],
@@ -654,11 +660,11 @@ export function computeCurrencyMulti(
   const eventShopBonus45 = externalSources?.eventShopBonus45 || 0;
 
   const surchargeSum =
-    upgradeQTY(30, upgLevels) +
-    upgradeQTY(31, upgLevels) +
-    upgradeQTY(32, upgLevels) +
-    upgradeQTY(33, upgLevels) +
-    upgradeQTY(34, upgLevels) +
+    upgradeQTY(30, upgLevels, doubled) +
+    upgradeQTY(31, upgLevels, doubled) +
+    upgradeQTY(32, upgLevels, doubled) +
+    upgradeQTY(33, upgLevels, doubled) +
+    upgradeQTY(34, upgLevels, doubled) +
     100 * gamingSuperBit67;
 
   return (
@@ -670,9 +676,12 @@ export function computeCurrencyMulti(
     (1 + (knowledgeTotals?.[0] || 0) / 100) *
     (1 + buttonBonus2 / 100) *
     (1 + gridBonus189 / 100) *
-    (1 + upgradeQTY(40, upgLevels) / 100) *
+    (1 + upgradeQTY(40, upgLevels, doubled) / 100) *
     Math.max(1, Math.min(1.25, 1 + mineheadBonus11 / 100)) *
-    (1 + (upgradeQTY(41, upgLevels) + upgradeQTY(43, upgLevels)) / 100) *
+    (1 +
+      (upgradeQTY(41, upgLevels, doubled) +
+        upgradeQTY(43, upgLevels, doubled)) /
+        100) *
     (1 + overtunedMulti / 100) *
     (1 + atom14 / 100) *
     (1 + (100 * sailing39) / 100)
@@ -684,12 +693,14 @@ export function computeCurrencyMulti(
 export function totalBucksPerHr(
   sushiData: unknown,
   upgLevels: readonly number[],
+  doubled: readonly number[],
   uniqueSushi: number,
   knowledgeTotals: readonly number[],
   externalSources: ExternalSources
 ): number {
   const multi = computeCurrencyMulti(
     upgLevels,
+    doubled,
     sushiData,
     uniqueSushi,
     knowledgeTotals,
@@ -707,6 +718,7 @@ export function totalBucksPerHr(
 export function upgCost(
   slot: number,
   upgLevels: readonly number[],
+  doubled: readonly number[],
   knowledgeTotals: readonly number[],
   uniqueSushi: number
 ): number {
@@ -717,7 +729,7 @@ export function upgCost(
   }
   const costDN = upg[4] === 0 ? 1 : Math.max(0.1, upg[4]);
   const t = slot;
-  const wholesaleReduction = 1 / (1 + upgradeQTY(36, upgLevels) / 100);
+  const wholesaleReduction = 1 / (1 + upgradeQTY(36, upgLevels, doubled) / 100);
   const rogCheaper = Math.max(
     0.1,
     1 -
@@ -771,6 +783,7 @@ export function computeOrangeFireSum(
 // Calls knowledgeBonusSpecific for tiers 27, 36, 45 -- tiers 36/45 return 0 per open issue #7.
 export function fuelGenPerHr(
   upgLevels: readonly number[],
+  doubled: readonly number[],
   sushiData: unknown,
   knowledgeTotals: readonly number[],
   orangeFireSum: number,
@@ -778,11 +791,11 @@ export function fuelGenPerHr(
 ): number {
   const bundleMult = 1 + Math.min(1, hasBundleV ? 1 : 0);
   const upgFuel =
-    upgradeQTY(8, upgLevels) +
-    upgradeQTY(9, upgLevels) +
-    upgradeQTY(10, upgLevels) +
-    upgradeQTY(11, upgLevels) +
-    upgradeQTY(12, upgLevels);
+    upgradeQTY(8, upgLevels, doubled) +
+    upgradeQTY(9, upgLevels, doubled) +
+    upgradeQTY(10, upgLevels, doubled) +
+    upgradeQTY(11, upgLevels, doubled) +
+    upgradeQTY(12, upgLevels, doubled);
   const knowledgeFuel = knowledgeTotals?.[4] || 0;
   const knowledgeSpec27 = knowledgeBonusSpecific(27, sushiData);
   const knowledgeSpec36 = knowledgeBonusSpecific(36, sushiData);
@@ -810,16 +823,17 @@ export function fuelGenPerHr(
 // Returns maximum fuel capacity from upgrades, knowledge category 3, and bundle multiplier (sushi.js:177-189).
 export function fuelCapacity(
   upgLevels: readonly number[],
+  doubled: readonly number[],
   knowledgeTotals: readonly number[],
   hasBundleV: boolean
 ): number {
   const bundleMult = 1 + Math.min(1, hasBundleV ? 1 : 0);
   const upgCap =
-    upgradeQTY(1, upgLevels) +
-    upgradeQTY(2, upgLevels) +
-    upgradeQTY(3, upgLevels) +
-    upgradeQTY(4, upgLevels) +
-    upgradeQTY(5, upgLevels);
+    upgradeQTY(1, upgLevels, doubled) +
+    upgradeQTY(2, upgLevels, doubled) +
+    upgradeQTY(3, upgLevels, doubled) +
+    upgradeQTY(4, upgLevels, doubled) +
+    upgradeQTY(5, upgLevels, doubled);
   const knowledgeCap = knowledgeTotals?.[3] || 0;
   const capMulti2 = 1 + (Number(upgLevels[2]) || 0) / 100;
   const capMulti3 = 1 + (Number(upgLevels[3]) || 0) / 100;
@@ -894,12 +908,14 @@ export function pendingKnowledgeLevels(exp: number, level: number): number {
 // (`FireplaceEffect(3)` = 100 x Fire effect base percent) and Knowledge EXP.
 function knowledgeExpMulti(
   upgLevels: readonly number[],
+  doubled: readonly number[],
   knowledgeTotals: readonly number[],
   lithiumColumn: boolean,
   fireEffectBase: number
 ): number {
   return (
-    (1 + upgradeQTY(SUSHI_UPGRADE.thirdDegreeSearing, upgLevels) / 100) *
+    (1 +
+      upgradeQTY(SUSHI_UPGRADE.thirdDegreeSearing, upgLevels, doubled) / 100) *
     (1 + (lithiumColumn ? fireEffectBase : 0)) *
     (1 + (knowledgeTotals?.[1] || 0) / 100)
   );
@@ -909,6 +925,7 @@ function knowledgeExpMulti(
 // Tier: `(1 + Q37/10) * KnowledgeXP_multi`, nothing before Seared Knowledge.
 export function knowledgeExpPerCreation(
   upgLevels: readonly number[],
+  doubled: readonly number[],
   knowledgeTotals: readonly number[],
   lithiumColumn: boolean,
   fireEffectBase: number
@@ -917,8 +934,15 @@ export function knowledgeExpPerCreation(
     return 0;
   }
   return (
-    (1 + upgradeQTY(SUSHI_UPGRADE.secondDegreeSearing, upgLevels) / 10) *
-    knowledgeExpMulti(upgLevels, knowledgeTotals, lithiumColumn, fireEffectBase)
+    (1 +
+      upgradeQTY(SUSHI_UPGRADE.secondDegreeSearing, upgLevels, doubled) / 10) *
+    knowledgeExpMulti(
+      upgLevels,
+      doubled,
+      knowledgeTotals,
+      lithiumColumn,
+      fireEffectBase
+    )
   );
 }
 
@@ -928,6 +952,7 @@ export function knowledgeExpPerCreation(
 export function dailyPlateExp(
   sushiData: unknown,
   upgLevels: readonly number[],
+  doubled: readonly number[],
   knowledgeTotals: readonly number[],
   fireEffectBase: number
 ): number[] {
@@ -946,7 +971,13 @@ export function dailyPlateExp(
     const lithium = Number(fires[s % 15] ?? -1) === LITHIUM_FIRE;
     const each =
       slotBase *
-      knowledgeExpMulti(upgLevels, knowledgeTotals, lithium, fireEffectBase);
+      knowledgeExpMulti(
+        upgLevels,
+        doubled,
+        knowledgeTotals,
+        lithium,
+        fireEffectBase
+      );
     if (plate === 3) {
       exp[tier] = (exp[tier] ?? 0) + each;
     } else {
