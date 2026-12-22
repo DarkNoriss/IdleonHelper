@@ -5,7 +5,7 @@ Research for wayfinder ticket #363 (map #362). Raw material for `docs/game-data/
 ## Sources and versions
 
 - **N.js**: the installed Steam game, `resources/app.asar` (file dated 2026-12-20), `distBuild/static/game/N.js`, read 2026-12-22. Functions are named where used; `ResearchStuff` is `_customBlock_ResearchStuff`.
-- **ITB**: IdleonToolbox at `62db782f00`, `parsers/world-7/research.ts` and its live test (game 2.3.561). Every ITB formula used below was compared with N.js and agrees, except where noted.
+- **ITB**: IdleonToolbox at `62db782f00`, `parsers/world-7/research.ts` and its live test (game 2.3.561). Its Research formulas were compared with N.js and agree.
 - **Save**: the supervisor's Local save, read-only with the #224 prototype: five copies the game wrote 150 to 180 s apart on 2026-12-22, and companions from the app's stored copy.
 
 Confidence: **verified** = the formula reproduces a number the running game wrote to its own save; **game code** = read in N.js; **guess**, **unknown** as stated. Nothing here was read from the screen: the app was not running, so no Probe could run.
@@ -49,7 +49,7 @@ A JSON string: an array of 21 arrays.
 | `[10]` | int, 36 | Farming, set to 0 per plot: meaning **unknown** | - |
 | `[11]` | string[] | Rat King crowns, one entry each | game code |
 | `[12]` | int, 40 | Glimbo trades per item | game code |
-| `[13]` | int, 150 | Written with tournament data (`OptLacc[498]`, `[519]`): meaning **unknown** | - |
+| `[13]` | int, 150 | Tournaments, one entry each: decides how many `TournyRewards` show. Exact meaning **unknown** | - |
 | `[14]` | int, 180 | Jelly Operator board, 18 wide, `-1` empty | game code |
 | `[15]`, `[16]` | 10 each | Jelly cell EXP, level | game code |
 | `[17]`, `[18]` | int | Jelly upgrade levels; board plots bought | game code |
@@ -120,7 +120,7 @@ EXP/h    = multi * sum over o of glasses(o) * base(o) * (1 + G93*Insight(o)/100)
 
 **AFK rate**, at most 100%: `1 + Comp28 + Gambit 15 + Minehead 1, 10 + G71 + G111 + min(6, Sailing[3][36]) + min(10, card w7b11) + 20*Comp153 + 10*Comp153up + 2*GemItemsPurchased[45] + Sushi 4, 24` (game code). About 73% here, not measured. Time with the game open counts at 100%.
 
-**Which squares can be bought**: the start squares (columns 9 and 10 of rows 5 to 7: 109, 110, 129, 130; 100 to 140 in the code), any square with a level, and any named square with a bought neighbour left, right, above or below. Buying needs a level under the square's maximum and a point left.
+**Which squares can be bought**: the four start squares (109, 110, 129, 130), any square with a level, and any named square with a bought neighbour left, right, above or below. Buying needs a level under the square's maximum and a point left.
 
 **Skill mastery** (`RiftSkillBonus,19`): needs `Rift[0] >= 15`. The rank comes from the **sum** of all characters' Research levels: 1 at 150, 2 at 200, 3 at 300, 4 at 400, 5 at 500, 6 at 750, 7 at 1000. Tier `t` is on when rank > `t`: 0 = +10% and 3 = +15% (in the sum), 5 = EXP x1.10, 1 = +1 lowest roll, 6 = highest roll, 2 and 4 = +1 point. The sum here is 608, rank 5.
 
@@ -144,7 +144,7 @@ EXP/h    = multi * sum over o of glasses(o) * base(o) * (1 + G93*Insight(o)/100)
 | Cards w7b1, w7b4, w7a11, w7b8 | `Cards0` | no |
 | Prehistoric set | equipment, or `OptLacc[379..381]` | no |
 | Spelunking shop 63 | `Spelunk[5]` | no |
-| Pet arena 2, 8 | `Breeding`/pet arena wave (**guess**: read through a computed map) | no |
+| Pet arena 2, 8 | `OptLacc[628]`, only with Menagerie unlock 8 | no |
 | Skill mastery 0, 3 | `Rift[0]`, `Lv0_*[20]` | no |
 | Ore Muncher 1/3 | `Research[20]` | no |
 
