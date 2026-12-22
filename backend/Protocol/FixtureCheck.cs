@@ -18,6 +18,7 @@ internal static class FixtureCheck
     ["reply-snapshot"] = typeof(SnapshotResult),
     ["reply-template"] = typeof(TemplateResult),
     ["reply-read-slots"] = typeof(ReadSlotsResult),
+    ["reply-read-text"] = typeof(ReadTextResult),
     ["reply-session-locked"] = typeof(SessionLockedResult),
     ["reply-done"] = null,
   };
@@ -71,6 +72,9 @@ internal static class FixtureCheck
       if (name.StartsWith("request-read-slots") &&
           parsed is not RequestMessage { Args: ReadSlotsArgs { Until: not null, Frame: not null } })
         throw new Exception("readSlots until and frame were not read");
+      if (name.StartsWith("request-read-text") &&
+          parsed is not RequestMessage { Args: ReadTextArgs { Frame: not null, Accept: not null } })
+        throw new Exception("readText frame and accept were not read");
       return;
     }
 

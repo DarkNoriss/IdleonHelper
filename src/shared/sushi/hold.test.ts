@@ -70,15 +70,20 @@ const rng = (seed: number) => () => {
 };
 
 describe("planBurst", () => {
-  it("plans one Burst on a full Board whose every step is a legal drag and every Merge lands inside the Combo window", () => {
-    const random = rng(252);
-    for (let n = 0; n < 12; n++) {
-      const rows = Array.from({ length: 3 }, () =>
-        Array.from({ length: 15 }, () =>
-          String(1 + Math.floor(random() * 8))
-        ).join(" ")
-      );
-      const board = parseBoard(rows);
+  // Twelve random full Boards, one test each: each stays well inside the
+  // gate's per-test timeout however busy the machine is (ADR 0043).
+  const random = rng(252);
+  const boards = Array.from({ length: 12 }, () =>
+    Array.from({ length: 3 }, () =>
+      Array.from({ length: 15 }, () =>
+        String(1 + Math.floor(random() * 8))
+      ).join(" ")
+    )
+  );
+  it.each(boards.map((rows, n) => [n + 1, rows] as const))(
+    "plans one Burst on full Board %i whose every step is a legal drag and every Merge lands inside the Combo window",
+    (_, rows) => {
+      const board = parseBoard([...rows]);
       const context = defaultContext(20);
       const burst = planBurst(board, context, () => comboObjective(), {
         depth: 6,
@@ -121,7 +126,7 @@ describe("planBurst", () => {
       expect(burst.merges).toBeGreaterThan(0);
       expect(formatBoard(burst.board)).toEqual(formatBoard(at));
     }
-  });
+  );
 });
 
 /** The Sample Save's Board and context, Combo Meter owned or not (the Save does not own it); the Save owns the Wind. */

@@ -55,10 +55,27 @@ export const createFuelClock = (
   let anchor = { fuel: clamp(start.fuel, cap), at: start.at, gen: gen() };
   let generated = 0;
   let cappedAt = anchor.fuel >= cap ? 0 : -Infinity;
+  /**
+   * `generated` at the last few counts: a set back in time (a Cook's cost at
+   * its click, after the Board read that followed it) takes back what was
+   * counted after it, so each second counts once (ADR 0046).
+   */
+  const marks: { at: number; generated: number }[] = [
+    { at: anchor.at, generated },
+  ];
+  const mark = (t: number): void => {
+    marks.push({ at: t, generated });
+    if (marks.length > 16) {
+      marks.shift();
+    }
+  };
   const at = (t: number): number => {
     if (t <= anchor.at) {
       // No time to count, but the Board may have changed (#293): its
       // generation counts from the anchor on.
+      if (t === anchor.at) {
+        mark(t);
+      }
       anchor = { ...anchor, gen: gen() };
       return anchor.fuel;
     }
@@ -73,11 +90,22 @@ export const createFuelClock = (
       cappedAt = generated;
     }
     anchor = { fuel, at: t, gen: gen() };
+    mark(t);
     return fuel;
   };
   return {
     at,
     set: (fuel, t) => {
+      if (t < anchor.at) {
+        const before = marks.findLast((m) => m.at <= t);
+        if (before !== undefined) {
+          generated = before.generated;
+          cappedAt = Math.min(cappedAt, generated);
+        }
+        while (marks.length > 0 && marks[marks.length - 1]!.at > t) {
+          marks.pop();
+        }
+      }
       anchor = { fuel: clamp(fuel, cap), at: t, gen: gen() };
       if (anchor.fuel >= cap) {
         cappedAt = generated;

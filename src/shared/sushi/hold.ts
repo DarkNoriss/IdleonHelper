@@ -9,6 +9,7 @@
 import type { Board, SushiContext } from "./board";
 import { BONUS_HORIZON_HOURS } from "./knowledge";
 import {
+  cookedFull,
   emptySlots,
   type ObjectiveTerm,
   type SushiPriority,
@@ -46,6 +47,23 @@ export const comboRecordTerm = (
   const scale = progressPerHour * horizonHours;
   return (node) => comboGain(base, comboSoFar + node.comboScore) * scale;
 };
+
+/**
+ * How a Burst is played: `free` when nothing holds it, `held` under the Fill
+ * hold, `record` as the Record hold's one Burst for the Combo record.
+ */
+export type BurstMode = "free" | "held" | "record";
+
+/**
+ * The Priority whose objective plans a Burst (ADR 0039): a held Burst and
+ * the record Burst are played Combo first, with the Combo record Priority's
+ * objective (the Combo score, then Priority Auto's objective as the
+ * tie-break); a free Burst with the player's Priority.
+ */
+export const burstPriority = (
+  priority: SushiPriority,
+  mode: BurstMode
+): SushiPriority => (mode === "free" ? priority : "combo-record");
 
 /** Plans in one Burst at most; a guard (a full Board holds 120 sushi). */
 export const MAX_BURST_PLANS = 30;
@@ -165,13 +183,8 @@ export type Hold = {
 export const isHeld = (hold: Pick<Hold, "kind"> | null): boolean =>
   hold?.kind === "fill";
 
-/** The Board with every empty Slot holding a Cook of `tier`. */
-export const cookedFull = (board: Board, tier: number): Board => ({
-  ...board,
-  positions: board.positions.map((p) =>
-    p.kind === "slot" && p.sushi === null ? { ...p, sushi: tier } : p
-  ),
-});
+/** The Board with every empty Slot holding a Cook of `tier` (it lives with the Cook tier pick, ADR 0040). */
+export { cookedFull };
 
 /**
  * Sushi at or under the Cook band (the Cook tier and the Tier its Cook bonus

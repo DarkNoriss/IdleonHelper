@@ -37,6 +37,8 @@ import { consolidation } from "./consolidation";
 import type { CycleSummary } from "./cycle-summary";
 import {
   burstHold,
+  type BurstMode,
+  burstPriority,
   COMBO_RECORD_STAT,
   comboRecordTerm,
   cookedFull,
@@ -507,6 +509,10 @@ const PRIORITY_TEXT = {
   "combo-record": "Priority Combo record: the highest Combo score first",
 } as const;
 
+/** Priority Auto's held Burst (ADR 0039). */
+const HELD_AUTO_TEXT =
+  "Priority Auto, held Burst: the highest Combo score first, then the Merges worth the most Progress, Knowledge counted";
+
 /**
  * When a Fill hold's next Cycle comes (ADR 0015): the earlier of the fuel
  * covering every empty Slot at the Cook tier and the fuel at
@@ -640,8 +646,8 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
     input.cycles,
     knowledgeRate
   );
-  // With the Wind the Cook tier is paced by the fuel generation with the
-  // Board's Charcoal (ADR 0015).
+  // With the Wind the Cook tier is paced by the fill's fuel generation, from
+  // the Board now to that Board cooked full (ADR 0015, 0040).
   const onBar = input.cookTierOnBar ?? savedCookTier(station);
   // A deeper Tier on the fuel bar stays near the Game window's pace (#298).
   const pick = autoCookTier(model, now, onBar);
@@ -791,23 +797,28 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   const heldBurst = holding && holdCooks === empty;
   const burstSteps: NextStep[] = [];
   /**
-   * The Priority's objective on a Board. The Fill hold's Burst is held: no
+   * The objective of a Burst played as `mode` on a Board, as Auto plans it:
+   * the Fill hold's Burst is held, played Combo first (ADR 0039), and no
    * Merge is charged for the Charcoal it frees (ADR 0035).
    */
   const held = isHeld(hold);
-  const priorityObjective = (board: Board) => {
+  const burstObjective = (mode: BurstMode) => (board: Board) => {
     const pph = progressPerHour(model, board, cookTier);
-    return objectiveFor(priority, { board, model, cookTier, fuel, held }, [
-      knowledgeTerm(knowledgeRate.knowledge, pph),
-      ...(context.comboMeterOwned ? [comboRecordTerm(record, pph)] : []),
-    ]);
+    return objectiveFor(
+      burstPriority(priority, mode),
+      { board, model, cookTier, fuel, held },
+      [
+        knowledgeTerm(knowledgeRate.knowledge, pph),
+        ...(context.comboMeterOwned ? [comboRecordTerm(record, pph)] : []),
+      ]
+    );
   };
-  /** The Priority's plan on a Board. */
-  const priorityPlan = (board: Board) => {
+  /** The plan on a Board of a Burst played as `mode`. */
+  const priorityPlan = (board: Board, mode: BurstMode = "free") => {
     const result = plan(
       board,
       context,
-      priorityObjective(board),
+      burstObjective(mode)(board),
       input.budget ?? DEFAULT_BUDGET
     );
     const planned = result.kind === "plan" ? result.steps : [];
@@ -861,22 +872,24 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   } else if (hold !== null && heldBurst) {
     // Fill hold (ADR 0015): the Bursts play on the Board cooked full, Swapped
     // first into the Arrangement whose Burst forecasts best (#272, ADR 0018).
+    // Every held Burst is played Combo first (ADR 0039).
     const arrangement = pickArrangement(
       cookedFull(before, cookTier),
       context,
-      priorityObjective,
+      burstObjective("held"),
       ADVISOR_ARRANGE_BUDGET
     );
     const full = priorityPlan(
       arrangement.picked.steps.at(-1)?.prediction ??
-        cookedFull(before, cookTier)
+        cookedFull(before, cookTier),
+      "held"
     );
     merges = full.merges;
     after = full.after;
     burstSteps.push({
       kind: "burst",
       decision: `Burst on the full Board: ${plural(merges, "Merge")}${full.moves > 0 ? ` and ${plural(full.moves, "Move/Swap")}` : ""}`,
-      reason: `Fill hold — ${hold.reason}; ${plural(empty, "Cook")} fill the Board, then ${PRIORITY_TEXT[priority]}${full.gained === null ? "; no Merge gains Progress or frees a Slot" : `: ${full.gained}`}; arranged first — ${arrangementText(arrangement, context.comboMeterOwned)}`,
+      reason: `Fill hold — ${hold.reason}; ${plural(empty, "Cook")} fill the Board, then ${priority === "auto" ? HELD_AUTO_TEXT : PRIORITY_TEXT[priority]}${full.gained === null ? "; no Merge gains Progress or frees a Slot" : `: ${full.gained}`}; arranged first — ${arrangementText(arrangement, context.comboMeterOwned)}`,
       youDoThis: false,
       sources: ["board read"],
     });
