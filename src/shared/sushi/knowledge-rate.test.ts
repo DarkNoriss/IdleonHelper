@@ -13,6 +13,7 @@ import {
   type CycleHistory,
   creationsFromCooks,
   knowledgeRateFromSave,
+  slotsAreTheBottleneck,
 } from "./knowledge-rate";
 import { COOK_RATE_BUDGET } from "./optimizer";
 import { candidateFor, positionOf, shopFromSave } from "./upgrades";
@@ -207,5 +208,44 @@ describe("Knowledge rate: the upgrades it scores", () => {
     }
     // The other Tiers keep their worth.
     expect(knowledge.worth(28)).toBe(plain.worth(28));
+  });
+});
+
+describe("whether Slots are the Bottleneck", () => {
+  const FILL_HOLD: CycleSummary["hold"] = {
+    kind: "fill",
+    holding: true,
+    filled: 100,
+    owned: 100,
+    plannedCombo: null,
+    record: 0,
+  };
+  const history = (hold: CycleSummary["hold"]): CycleHistory => ({
+    now: NOW,
+    summaries: [{ ...cycle(1, [], "slots"), hold }],
+  });
+  /** No Cook rate budget: the default. */
+  const free = (levels: Record<number, number> = {}): SushiStationData => ({
+    ...sample(levels),
+    cookRateBudget: null,
+  });
+
+  it("never under the Fill hold with no Cook rate budget, whatever a kept summary says (ADR 0052)", () => {
+    expect(slotsAreTheBottleneck(free(), history(FILL_HOLD))).toBe(false);
+  });
+
+  it("as the last summary says in the limited mode, and with no Fill hold (Push tier)", () => {
+    expect(slotsAreTheBottleneck(sample(), history(FILL_HOLD))).toBe(true);
+    expect(slotsAreTheBottleneck(free(), history(null))).toBe(true);
+  });
+
+  it("with no summary, a full Board with fuel: Slots without the Wind, fuel with it", () => {
+    const full = (station: SushiStationData): SushiStationData => {
+      const sushi = structuredClone(station.rawSushiData) as number[][];
+      sushi[0] = sushi[0]!.map((t, i) => (sushi[1]![i]! >= 0 ? 35 : t));
+      return { ...station, rawSushiData: sushi };
+    };
+    expect(slotsAreTheBottleneck(full(free({ 29: 0 })), undefined)).toBe(true);
+    expect(slotsAreTheBottleneck(full(free()), undefined)).toBe(false);
   });
 });

@@ -772,6 +772,8 @@ export type ParkInputs = {
   readonly cookTier: number;
   readonly fuel: number;
   readonly mittens: boolean;
+  /** The Fill hold with no Cook rate budget: fuel stays the Bottleneck (ADR 0052). */
+  readonly fillHold: boolean;
 };
 
 /**
@@ -827,6 +829,7 @@ export const parkLayout = async (
       gen: fuelGen(model, onScreen),
       cap: model.fuelCap,
       emptySlots: emptySlots(onScreen),
+      fillHold: inputs?.fillHold === true,
     };
     const b = bottleneck(state);
     // The Plate bands go by the Save's lit set, as the Slot moves do

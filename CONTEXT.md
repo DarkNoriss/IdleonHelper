@@ -113,7 +113,11 @@ A **Cook** click after which no sushi shows within 1.5 s. Either a **short Cook*
 _Avoid_: Clock miss, failed Cook
 
 **Cook tier**:
-The **Tier** a **Cook** makes, chosen on the fuel bar and capped by upgrades. With Heat of the East Wind owned, **Auto** picks it below the highest Tier the fuel cap affords: the highest Tier whose fuel pays for a **Cook** every 1.25 s in the **Fill hold**'s fill, at the fill's fuel generation from the **Board** as read, with the Fires on screen, to the same **Board** cooked full (at most 6 Tiers; ADR 0040, 0045, 0050), or in the limited mode as far as the **Cook rate budget** allows. The game takes a **Cook** every 0.75-0.9 s on the **Game window**, and the fuel at the cap pays the fill's first **Cooks**.
+The **Tier** a **Cook** makes, chosen on the fuel bar and capped by upgrades. With Heat of the East Wind owned, **Auto** picks it below the highest Tier the fuel cap affords: the highest Tier whose fuel pays for a **Cook** every 1.25 s in the **Fill hold**'s fill, at the fill's fuel generation from the **Board** as read, with the Fires on screen, to the same **Board** cooked full (at most 6 Tiers; ADR 0040, 0045, 0050), or in the limited mode as far as the **Cook rate budget** allows. With the fuel there, **Auto** makes a **Cook** every 0.08 s, so a fill takes as long as its fuel does past the **Fuel bank**.
+
+**Fuel bank**:
+The fuel on hand when a fill starts, at most the fuel cap. It pays the fill's first **Cooks** with no wait. The **Fill hold** banks no more than the cap while the **Burst** plays, and the fuel past it is lost (ADR 0052).
+_Avoid_: Stock, reserve, fuel tank
 
 **Limited mode**:
 The Advisor's setting "Limit Auto's time on the **Game window**", for a PC the player also uses: **Auto** cooks within the **Cook rate budget** and every **Cycle** gives the **Game window** back, with the 1-minute floor before the next (ADR 0012). Off by default: then there is no **Cook rate budget**, and under the **Fill hold** **Auto** stays in the station for the fuel of a **Cook** that comes inside the floor.
@@ -182,7 +186,7 @@ _Avoid_: Streak
 _Avoid_: Combo build, saving up
 
 **Fill hold**:
-**Auto** holding its **Bursts** every Cycle while it Cooks the **Board** full, once Heat of the East Wind is owned, so the **Wind chains** run on a **Board** with no gaps. With no **Cook rate budget** the Cycle stays in the station while the next **Cook**'s fuel comes within a minute, and plays its **Bursts** once the **Board** is full. Under **Priority** Auto each held **Burst** is played Combo first: the **Combo** score first, then Auto's objective (ADR 0039). It stops at the end of the plan where its own lifts plus the next **Burst**'s forecast lifts are highest, so that it leaves the next **Burst** a staircase to climb (ADR 0048).
+**Auto** holding its **Bursts** every Cycle while it Cooks the **Board** full, once Heat of the East Wind is owned, so the **Wind chains** run on a **Board** with no gaps. With no **Cook rate budget** the Cycle stays in the station while the next **Cook**'s fuel comes within a minute, and plays one held **Burst** once the **Board** is full: when the **Cooks** after it fill the **Board** again, the next Cycle starts at once and plays the next (ADR 0052). Under **Priority** Auto each held **Burst** is played Combo first: the **Combo** score first, then Auto's objective (ADR 0039). It stops at the end of the plan where its own lifts plus the next **Burst**'s forecast lifts are highest, so that it leaves the next **Burst** a staircase to climb (ADR 0048).
 _Avoid_: Full-board mode, staircase build
 
 **Creation**:
@@ -228,7 +232,7 @@ _Avoid_: Dead sushi, plateau
 _Avoid_: Merge-up, cleanup
 
 **Bottleneck**:
-What the next **Cook** waits on: fuel (an empty **Slot**, but less fuel than the **Cook tier** costs) or **Slots** (enough fuel, but no empty **Slot**). Bucks are not a **Bottleneck** of the **Board**; they only hold back the next upgrade.
+What the next **Cook** waits on: fuel (an empty **Slot**, but less fuel than the **Cook tier** costs) or **Slots** (enough fuel, but no empty **Slot**). Under the **Fill hold** with no **Cook rate budget** it is never **Slots**: the next **Burst** frees them at once, and the fill after it waits on fuel (ADR 0052). Bucks are not a **Bottleneck** of the **Board**; they only hold back the next upgrade.
 _Avoid_: Limit, constraint
 
 **Knowledge**:

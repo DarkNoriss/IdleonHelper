@@ -229,8 +229,8 @@ export const GAME_WINDOW_COOKS_PER_HOUR = 3600 / GAME_WINDOW_SECONDS_PER_COOK;
 /**
  * Seconds a Cook the Cook tier's fuel must pay for in a fill, with no Cook
  * rate budget (ADR 0050): the pick is the highest Tier whose fuel comes this
- * often or faster. Live the Game window Cooks every 0.75-0.9 s, and the fuel
- * at the cap pays the fill's first Cooks; on the bench a Tier up ties at
+ * often or faster. Live a Cook the fuel holds for takes 0.08 s and the rest
+ * come at the fuel's pace (#361); on the bench a Tier up ties at
  * 1.0-1.3 s and loses from 1.6 s. Only the pick uses it:
  * `GAME_WINDOW_SECONDS_PER_COOK` still sets the Cooks an hour the pick
  * reports.
@@ -712,6 +712,9 @@ export const progressPerHour = (
  * fuel, fuel is the Bottleneck: Merges free Slots, only time makes fuel.
  * This goes past the glossary's "an empty Slot, but less fuel" on purpose:
  * the call was put to the spec's owner in #237 (spec #227) and rubber-stamped.
+ * Under the Fill hold with no Cook rate budget (`fillHold`) Slots are never
+ * the Bottleneck (ADR 0052): the next Burst frees a full Board's Slots at
+ * once, and the fill after it waits on fuel.
  */
 export type Bottleneck =
   | { readonly kind: "fuel"; readonly etaHours: number }
@@ -727,6 +730,8 @@ export type FuelState = {
   readonly cap: number;
   /** Empty Slots after the planned Merges. */
   readonly emptySlots: number;
+  /** Auto is under the Fill hold with no Cook rate budget (`fillHoldOnly`; unset: not). */
+  readonly fillHold?: boolean;
 };
 
 export const bottleneck = (state: FuelState): Bottleneck => {
@@ -738,6 +743,9 @@ export const bottleneck = (state: FuelState): Bottleneck => {
     };
   }
   if (state.emptySlots === 0) {
+    if (state.fillHold === true) {
+      return { kind: "fuel", etaHours: 0 };
+    }
     return {
       kind: "slots",
       urgencyHours:
@@ -761,11 +769,13 @@ const amount = (n: number): string =>
 
 /** The Bottleneck in the words of Auto's log. */
 export const describeBottleneck = (b: Bottleneck, state: FuelState): string =>
-  b.kind === "fuel"
-    ? `fuel is the Bottleneck: ${amount(state.fuel)} of ${amount(state.cost)} for the next Cook, ${hours(b.etaHours)} at ${amount(state.gen)}/h`
-    : b.kind === "slots"
-      ? `Slots are the Bottleneck: no empty Slot, fuel reaches the cap in ${hours(b.urgencyHours)}`
-      : `nothing holds the next Cook: an empty Slot and ${amount(state.fuel)} fuel of ${amount(state.cost)}`;
+  b.kind === "fuel" && state.fuel >= state.cost
+    ? "fuel is the Bottleneck: the Board is full, the Fill hold's next Burst frees its Slots and the fill after it waits on fuel"
+    : b.kind === "fuel"
+      ? `fuel is the Bottleneck: ${amount(state.fuel)} of ${amount(state.cost)} for the next Cook, ${hours(b.etaHours)} at ${amount(state.gen)}/h`
+      : b.kind === "slots"
+        ? `Slots are the Bottleneck: no empty Slot, fuel reaches the cap in ${hours(b.urgencyHours)}`
+        : `nothing holds the next Cook: an empty Slot and ${amount(state.fuel)} fuel of ${amount(state.cost)}`;
 
 // ---------------------------------------------------------------------------
 // Objectives

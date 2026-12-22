@@ -18,7 +18,10 @@ import {
   seenByRun,
 } from "@/shared/sushi/next-steps";
 import { emptySlots, stationModelFromSave } from "@/shared/sushi/optimizer";
-import { validCookRateBudget } from "@/shared/sushi/settings";
+import {
+  validCookRateBudget,
+  withCookRateBudget,
+} from "@/shared/sushi/settings";
 import { shopMetrics } from "@/shared/sushi/upgrades";
 import type {
   SushiPriority,
@@ -186,23 +189,23 @@ const mustHaveText = (row: MustHaveRow): string =>
 
 const UpgradePanel = ({
   station,
-  reserveHours,
+  settings,
   cycles,
   age,
 }: {
   station: SushiStationData;
-  reserveHours: number;
+  settings: SushiSettings;
   cycles: CycleHistory | undefined;
   age: string;
 }) => {
   const next = useMemo(
     () =>
-      nextUpgrade(station, {
-        reserveHours,
+      nextUpgrade(withCookRateBudget(station, settings), {
+        reserveHours: settings.reserveHours ?? 0,
         cycles,
         bestCombo: seenByRun(station, cycles, receivedAtOf(station)).bestCombo,
       }),
-    [station, reserveHours, cycles]
+    [station, settings, cycles]
   );
   const rows = useMemo(() => mustHaveRows(station), [station]);
   return (
@@ -211,7 +214,7 @@ const UpgradePanel = ({
         {next === null ? (
           <div className="text-[12px] text-text-dim">
             nothing in the shop adds bucks, Progress, Knowledge, Slots, Plates,
-            cheaper upgrades or Shakers
+            cheaper upgrades, Shakers or fuel cap
           </div>
         ) : (
           <div>
@@ -418,7 +421,7 @@ export const Advisor = ({
         <UpgradePanel
           age={age}
           cycles={cycles}
-          reserveHours={settings.reserveHours}
+          settings={settings}
           station={station}
         />
       </div>
