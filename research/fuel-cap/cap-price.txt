@@ -1,0 +1,34 @@
+cap 4.475e+10 bucks/h undefined
+Fastburn Fuel I Lv 835 cap x 1.0000 {"kind":"open"}
+Fuel Capacity I Lv 977 cap x 1.0000 {"kind":"open"}
+Fastburn Fuel II Lv 728 cap x 1.0000 {"kind":"open"}
+Superior Sushi Skillz Lv 36 cap x 1.0000 {"kind":"open"}
+Fuel Capacity II Lv 746 cap x 1.0012 {"kind":"open"}
+Fastburn Fuel III Lv 521 cap x 1.0000 {"kind":"open"}
+Fuel Capacity III Lv 525 cap x 1.0019 {"kind":"open"}
+Quality Freshness Lv 25 cap x 1.0000 {"kind":"maxed"}
+Fastburn Fuel IV Lv 360 cap x 1.0000 {"kind":"open"}
+Fuel Capacity IV Lv 328 cap x 1.0046 {"kind":"open"}
+Fastburn Fuel V Lv 242 cap x 1.0000 {"kind":"open"}
+Fuel Capacity V Lv 4 cap x 1.0209 {"kind":"open"}
+Fuel Capacity II 1.33e+32 hours of bucks 0.000
+Fuel Capacity III 5.88e+32 hours of bucks 0.000
+Fuel Capacity IV 1.00e+33 hours of bucks 0.000
+Fuel Capacity V 1.15e+25 hours of bucks 0.000
+Fastburn Fuel II 7.52e+35 hours of bucks 0.313
+Fastburn Fuel III 9.51e+35 hours of bucks 0.396
+Fastburn Fuel IV 1.76e+36 hours of bucks 0.734
+Fastburn Fuel V 3.74e+36 hours of bucks 1.560
+cap x1.05 costs 3.98e+25 bucks = 1.7e-11 h of bucks; levels 977,746,525,328,7
+cap x1.1 costs 7.73e+25 bucks = 3.2e-11 h of bucks; levels 977,746,525,328,9
+cap x1.25 costs 3.33e+26 bucks = 1.4e-10 h of bucks; levels 977,746,525,328,16
+cap x1.5 costs 1.58e+27 bucks = 6.6e-10 h of bucks; levels 977,746,525,328,26
+cap x2 costs 2.04e+28 bucks = 8.5e-9 h of bucks; levels 977,746,525,328,44
+cap x3 costs 1.56e+30 bucks = 6.5e-7 h of bucks; levels 977,746,525,328,75
+cap x4 costs 5.90e+31 bucks = 0.000025 h of bucks; levels 977,746,525,328,101
+cap x6 costs 2.06e+34 bucks = 0.0086 h of bucks; levels 977,757,525,328,142
+cap x8 costs 4.61e+35 bucks = 0.19 h of bucks; levels 977,784,548,349,161
+cap x10 costs 3.95e+36 bucks = 1.6 h of bucks; levels 977,807,566,367,176
+cap x12 costs 2.48e+37 bucks = 10 h of bucks; levels 1001,826,583,382,189
+cap x16 costs 5.39e+38 bucks = 2.2e+2 h of bucks; levels 1041,859,610,407,211
+cap x24 costs 5.53e+40 bucks = 2.3e+4 h of bucks; levels 1100,908,651,445,244

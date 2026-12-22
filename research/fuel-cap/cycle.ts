@@ -14,13 +14,15 @@
 //     hi1      only the fill-start bank
 //     nocap    no fuel cap: the bound on what the lost fuel is worth
 //     cap<x>   the cap times x
+//     again    today's loop: when the Cooks after a Burst fill the Board, the
+//              next Burst plays at once, not arranged and with no stop
 //     cut<n>   the stop n plans earlier
 //   SEED, FILL_GEN (5.5e9 at Tier 35: fills at about soak 12's 4.0e9), FUEL_CAP (4.48e10), BEST0 (42772)
 //
 // Time model: soak 12's phases (14 Cycles): arrange 10.1 s; a drag 0.27 s +
 // 80 ms a lift (0.28 s at 2 lifts, 1.07 at 10, 1.85 at 20); a plan 0.3 s; after
-// the Burst about 1 s and the Cooks the fuel then holds at 0.3 s each; park,
-// shop and the next Cycle's start 23.2 s; the fill at 0.3 s a Cook or the
+// the Burst about 1 s and the Cooks the fuel then holds at 0.09 s each (0.081 s live); park,
+// shop and the next Cycle's start 23.2 s; the fill at 0.09 s a Cook or the
 // fuel's pace. Fuel accrues at the Board's generation at every step.
 
 import { readFileSync } from "node:fs";
@@ -59,7 +61,7 @@ const only = process.argv[3];
 const RECORD = 35373;
 const MAX_ROUNDS = 60;
 const HORIZON_HOURS = Number(process.env.HORIZON_HOURS ?? 1);
-const COOK_S = Number(process.env.COOK_S ?? 0.3);
+const COOK_S = Number(process.env.COOK_S ?? 0.09);
 const FILL_GEN = Number(process.env.FILL_GEN ?? 5.5e9);
 const FUEL_CAP = Number(process.env.FUEL_CAP ?? 4.48e10);
 const REALIZED = Number(process.env.REALIZED ?? 4.33e18);
@@ -104,6 +106,9 @@ for (const rb of corpus.recorded.filter(isComplete)) {
     const hi = opts.includes("hi");
     const hi1 = opts.includes("hi1");
     const capX = Number(opts.find((o) => /^cap[\d.]+$/.test(o))?.slice(3) ?? 1);
+    const again = opts.includes("again");
+    let chained = false;
+    let againBursts = 0;
     const cutX = Number(opts.find((o) => /^cut\d+$/.test(o))?.slice(3) ?? 0);
     const model = { ...baseModel, fuelCap: opts.includes("nocap") ? 1e15 : baseModel.fuelCap * capX };
     const t0 = performance.now();
@@ -156,7 +161,7 @@ for (const rb of corpus.recorded.filter(isComplete)) {
       let stopAt: number | null = null;
       let forecastCombo = 0;
       let mergesToStop: number | null = null;
-      if (rounds > 0) {
+      if (rounds > 0 && !chained) {
         const pick = pickArrangement(board, ctx, objectiveAt(0), HOLD_BUDGET).picked;
         const tS = performance.now();
         const ends = planEndsOf(pick.forecast, ctx);
@@ -277,6 +282,13 @@ for (const rb of corpus.recorded.filter(isComplete)) {
         if (hi) hiCooks++;
         accrue(COOK_S, genPerS(board));
       }
+      chained = again && !chained && !board.positions.some((p) => p.kind === "slot" && p.sushi === null);
+      if (chained) {
+        againBursts++;
+        bookCooks();
+        cycleSeconds.push(seconds - s0);
+        continue;
+      }
       board = parkedLayout(board, model).board;
       accrue(REST_S, genPerS(board));
       fillGens.push(fillFuelGen(fuelGen(model, board), fuelGen(model, holdCookedFull(board, cookTier))) / 3600);
@@ -322,6 +334,7 @@ for (const rb of corpus.recorded.filter(isComplete)) {
       midCooksPerCycle: midCooks / rounds,
       hiCooksPerCycle: hiCooks / rounds,
       midBursts,
+      againBursts,
       replans,
       fillCooksPerCycle: fillCooks / rounds,
       playSMean: playS.reduce((a, b) => a + b, 0) / playS.length,
@@ -346,5 +359,5 @@ for (const rb of corpus.recorded.filter(isComplete)) {
   }
   rows.push({ id: rb.id, options: out });
 }
-const tag = `${stops.join("+")}${process.env.SEED ? `-seed${process.env.SEED}` : ""}${process.env.FILL_GEN ? `-g${FILL_GEN}` : ""}${process.env.TAG ?? ""}${only ? "-" + only.replace(/[^0-9A-Za-z-]/g, "") : ""}`;
+const tag = `${stops.join("+")}${process.env.SEED ? `-seed${process.env.SEED}` : ""}${process.env.FILL_GEN ? `-g${FILL_GEN}` : ""}${`-w${COOK_S}`}${only ? "-" + only.replace(/[^0-9A-Za-z-]/g, "") : ""}`;
 await Bun.write(new URL(`./cycle-${tag}.json`, import.meta.url), JSON.stringify(rows, null, 2));
