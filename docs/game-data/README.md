@@ -58,7 +58,7 @@ A new top-level key gets a row here even if it stays `unknown`. `src/shared/game
 2. Run `bun scripts/trim-save.ts <raw save file>`. It prints the keys missing from this index.
 3. Add a row for each new key, run the script again, and run `bun test`.
 
-A key changes from `unknown` to `mapped` or `partly` in the same change that documents it; trim again so the Sample Save carries its value.
+A key changes from `unknown` to `mapped` or `partly` in the same change that documents it; trim again so the Sample Save carries its value. The exception: `BundlesReceived`, `companion.l` and `OptLacc` stay `unknown` though [sushi-station.md](sushi-station.md#doublers) says what it reads of them, so the Sample Save carries no purchases.
 
 ### `data`
 

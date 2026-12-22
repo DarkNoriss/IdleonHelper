@@ -46,13 +46,13 @@ import { salt } from "./rules";
 import {
   BOTTOMLESS_SHAKERS,
   FREE_USE_CAP,
-  SASAPHRAX_SAFFRON,
   WHOLESALE_PRICING,
 } from "./upgrade-terms";
 import {
   type GainPart,
   positionOf,
   researchGateFromSave,
+  SASAPHRAX_SAFFRON,
   shopMetrics,
   upgradeName,
 } from "./upgrades";
@@ -390,7 +390,7 @@ type Scored = {
 };
 
 /** "53%" of a gain in ln units or of a ratio's logarithm. */
-const more = (gain: number): string => {
+const percentMore = (gain: number): string => {
   const pct = Math.expm1(gain) * 100;
   return `${pct < 10 ? pct.toFixed(1) : Math.round(pct)}%`;
 };
@@ -413,17 +413,17 @@ const reasonOf = (s: Scored, wind: boolean): string => {
       return `a Saffron use pays ${after.saffronHours} h of bucks, not ${before.saffronHours} h`;
     case SUSHI_UPGRADE.secondDegreeSearing:
     case SUSHI_UPGRADE.thirdDegreeSearing:
-      return `${(after.expPerCreation / before.expPerCreation).toFixed(2)}x Knowledge EXP a Creation: after ${DOUBLER_KNOWLEDGE_DAYS} days its extra levels are worth ${more(partOf(s, "Knowledge"))}`;
+      return `${(after.expPerCreation / before.expPerCreation).toFixed(2)}x Knowledge EXP a Creation: after ${DOUBLER_KNOWLEDGE_DAYS} days its extra levels are worth ${percentMore(partOf(s, "Knowledge"))}`;
     default:
       break;
   }
   if (FASTBURN_FUEL.has(s.id) || FUEL_CAPACITY.has(s.id)) {
-    const progress = more(partOf(s, "Progress/h"));
+    const progress = percentMore(partOf(s, "Progress/h"));
     return wind
       ? `+${progress} Cycles an hour: the fill waits less on fuel`
       : `+${progress} Progress/h from Cooks`;
   }
-  return `+${more(partOf(s, "bucks/h"))} bucks/h`;
+  return `+${percentMore(partOf(s, "bucks/h"))} bucks/h`;
 };
 
 /** Why a row is not worth a Doubler. */
@@ -450,7 +450,7 @@ const noGainReason = (
   }
   switch (s.id) {
     case SUSHI_UPGRADE.shakeNBake:
-      return "its fuel goes over the cap";
+      return "its fuel is not counted: it comes only with a Shaker use";
     case SASAPHRAX_SAFFRON:
       return s.after.saffronHours === 0
         ? "the Saffron Shaker is not owned"
@@ -470,7 +470,7 @@ const noGainReason = (
 };
 
 /** The Research level row `id` needs. */
-const needs = (id: number): number => upgLvReq(positionOf(id));
+const researchNeeded = (id: number): number => upgLvReq(positionOf(id));
 
 const byGain = (a: Scored, b: Scored): number => b.gain - a.gain;
 
@@ -488,7 +488,7 @@ export const rankDoublers = ({
   const saved: SushiStationData = { ...station, cookRateBudget: null };
   const scorer = scorerOf(saved, cycles);
   const gate = researchGateFromSave(saved).level;
-  const isLocked = (id: number): boolean => needs(id) > gate;
+  const isLocked = (id: number): boolean => researchNeeded(id) > gate;
 
   let now = saved;
   let left = DOUBLER_UPGRADES.filter(
@@ -501,7 +501,7 @@ export const rankDoublers = ({
       id: s.id,
       name: upgradeName(s.id),
       place,
-      ...(place === null ? { research: needs(s.id) } : {}),
+      ...(place === null ? { research: researchNeeded(s.id) } : {}),
       level: saved.upgradeLevels[s.id] ?? 0,
       scoredAt: s.scoredAt,
       gain: s.gain,

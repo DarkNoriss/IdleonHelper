@@ -1,7 +1,8 @@
 // Auto's next steps and the Doubler ranking (#383) for the Advisor, worked
-// out off the page's thread (#205). The planner's beam search takes over a second on a full Board; run in the
-// render it froze the window before the page painted. A worker plans
-// instead; where no worker can start, the plan runs after the page paints.
+// out off the page's thread (#205). The planner's beam search takes over a
+// second on a full Board; run in the render it froze the window before the
+// page painted. A worker does the job instead; where no worker can start, it
+// runs after the page paints.
 import type { DoublerInput, DoublerRanking } from "@/shared/sushi/doublers";
 import type { NextSteps, NextStepsInput } from "@/shared/sushi/next-steps";
 import {
@@ -35,7 +36,8 @@ const startWorker = (): Worker | null => {
     return new Worker(new URL("./plan-worker.ts", import.meta.url), {
       type: "module",
     });
-  } catch {
+  } catch (error) {
+    console.warn("No planner worker: planning on the page's thread:", error);
     return null;
   }
 };
@@ -59,6 +61,7 @@ export const createPlanner = (): Planner => {
 
   /** The worker failed: its requests, and every later one, plan in place. */
   const fallBack = () => {
+    console.warn("The planner worker failed: planning on the page's thread");
     worker?.terminate();
     worker = null;
     const left = [...pending.values()];

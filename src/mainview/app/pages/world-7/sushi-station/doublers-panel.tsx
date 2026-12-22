@@ -65,7 +65,7 @@ const Row = ({ row }: { row: DoublerRow }) => (
         <span className="text-text-dim">
           Lv {row.level}
           {row.scoredAt > row.level &&
-            ` · counted at Lv ${row.scoredAt}, minutes of bucks away`}
+            ` · counted at Lv ${row.scoredAt}: each level there costs under 15 min of bucks`}
         </span>
         {row.place === null && (
           <span className="ml-2 text-warn">needs Research {row.research}</span>

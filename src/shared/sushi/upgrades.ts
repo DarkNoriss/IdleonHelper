@@ -240,7 +240,7 @@ export const shopMetrics = (
 };
 
 /** Sasaphrax Saffron: each of its Q adds an hour to a Saffron use. */
-const SASAPHRAX_SAFFRON = 22;
+export const SASAPHRAX_SAFFRON = 22;
 
 /**
  * What one Saffron use pays (#244): `round(1 + Q(Sasaphrax Saffron))` hours
@@ -443,11 +443,11 @@ const amount = (n: number): string =>
       ? n.toExponential(2)
       : `${Math.round(n)}`;
 
-const chainText = (pick: UpgradePick): string =>
+const chainText = (shop: Shop, pick: UpgradePick): string =>
   pick.buys.length > 1
     ? ` (with ${pick.buys
         .slice(0, -1)
-        .map((b) => upgradeName(b.id))
+        .map((b) => upgradeNameOn(shop.station, b.id))
         .join(", ")} first)`
     : "";
 
@@ -512,14 +512,14 @@ export const decideAmong = (
       return {
         kind: "buy",
         pick: must,
-        reason: `Must-have ${must.name}${chainText(must)} for ${amount(must.cost)} of ${amount(shop.bucks)} bucks${reserveText}`,
+        reason: `Must-have ${must.name}${chainText(shop, must)} for ${amount(must.cost)} of ${amount(shop.bucks)} bucks${reserveText}`,
       };
     }
     return {
       kind: "save",
       pick: must,
       short: must.cost - spendable,
-      reason: `saving for Must-have ${must.name}${chainText(must)}: ${amount(must.cost)} bucks, ${amount(Math.max(0, spendable))} spendable${reserveText}; nothing else is bought until then`,
+      reason: `saving for Must-have ${must.name}${chainText(shop, must)}: ${amount(must.cost)} bucks, ${amount(Math.max(0, spendable))} spendable${reserveText}; nothing else is bought until then`,
     };
   }
 
@@ -531,7 +531,7 @@ export const decideAmong = (
     return {
       kind: "buy",
       pick,
-      reason: `${pick.name} Lv ${pick.level}${chainText(pick)}: best gain per cost, ${percent(pick.gain)} (${partsText(pick)}) for ${amount(pick.cost)} bucks${reserveText}`,
+      reason: `${pick.name} Lv ${pick.level}${chainText(shop, pick)}: best gain per cost, ${percent(pick.gain)} (${partsText(pick)}) for ${amount(pick.cost)} bucks${reserveText}`,
     };
   }
   const next = best(worth);

@@ -82,7 +82,9 @@ describe("the Doubler ranking on the Sample Save", () => {
         "the shop buys the cap for seconds of bucks"
       );
     }
-    expect(noGainOf(ranked, 20)).toBe("its fuel goes over the cap");
+    expect(noGainOf(ranked, 20)).toBe(
+      "its fuel is not counted: it comes only with a Shaker use"
+    );
   });
 
   it("ranks as many places as Doublers are available, 5 at least", () => {
