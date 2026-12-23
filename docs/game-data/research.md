@@ -118,7 +118,14 @@ Both stay `unknown` in the key index, so the Sample Save does not carry a player
 
 ## Maps of the Observations
 
-Not in the Save: from the game's `MapDispName` and `MapDetails` (N.js, 2026-12-23), kept in `src/shared/research/maps.ts`. The world is `floor(map / 50) + 1`. `MapDetails[map][2]` is the place on the world map, and the point on the Frame is that plus `(15, 47)`: clicked live for maps 311, 315, 163 and 263 (#366). Maps 69 and 70 have no point there and are entered by portal from maps 64 and 67 (#366). Which maps a character can reach is not read yet.
+Not in the Save: which map an Observation is on is in `src/shared/research/tables.ts`. Where the maps are, and which of them a character can reach, is in [world-map.md](world-map.md).
+
+**The sparkles after an arrival** (worked out from the game's own maps in #394; seen live for Observations 26, 27 and 28). Where the character arrives depends on the map it comes from, and the camera follows it, so the same sparkles are in view after one way and not after another. `src/shared/research/arrivals.ts` holds each Observation's point on the Frame by the map before it.
+
+- The panel stands above the sparkles: its first line 84 pixels up, its right end 91 pixels to the right. Observation 33's panel is always behind the top of the Game window, so its number cannot be read and it is left to the player, like 13 and 17, which are on maps without a point.
+- Observation 4 is never in view on arrival: the character has to go down a rope. The click for it is worked out, not tried (`guess`).
+
+**The panel** (game code, and seen live): `OBSERVATION #<o + 1>`, the roll it needs, and `ROLLS LEFT: <Research[7][2]>`, or `NO ROLLS LEFT` at 0. It is there while the mouse is on the sparkles and no menu is open.
 
 ## Companions
 

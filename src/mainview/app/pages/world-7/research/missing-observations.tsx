@@ -1,4 +1,5 @@
-import type { ObservationMap, Point } from "@/shared/research/maps";
+import type { ObservationMap } from "@/shared/research/maps";
+import type { Point } from "@/shared/research/tables";
 import type { MissingObservation } from "./glance";
 
 const FRAME = { width: 960, height: 572 };
