@@ -27,5 +27,5 @@ On a Save of 2026-12-23 this lets 41 of the 73 spare Cogs that are not **Small c
 ## Consequences
 
 - A **Cog** that a later game version makes useful may be gone by then.
-- Under this rule nearly every **Cog** with a boost stays, so those fill the places in time. The planner (#474) needs a stricter rule for them; until it has one, they stay and the hunt slows down.
-- Once the hunt has found such Cogs, the weights of ADR 0061 are to be weighed again.
+- Under this rule nearly every **Cog** with a boost stays, so those would fill the places in time. ADR 0063 adds the stricter rule for them.
+- The weights of ADR 0061 were weighed again for such Cogs and kept.

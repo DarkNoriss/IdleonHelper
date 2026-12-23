@@ -30,5 +30,14 @@ The supervisor wants the slots unlocked, sees worth in a **Flag** on a slot that
 
 ## Consequences
 
-- With the Cogs of 1,000 Ulti Cogs, 4 : 1 : 1 fills about 17% less than Flags alone in a year. Weigh it again if the account gets such Cogs.
+- With the Cogs of 1,000 Ulti Cogs, 4 : 1 : 1 fills about 20% less than Flags alone in a year. Weighed again for #474, with 8 : 1 : 1 and 16 : 1 : 1 beside it, and kept: the weights are fixed and do not follow the Cogs owned.
+
+  | Flaggy : EXP : build | Filled in a year, Cogs owned | With 1,000 Ulti Cogs | Building levels in that year, with 1,000 | Best Construction level, with 1,000 |
+  | -------------------- | ---------------------------- | -------------------- | ---------------------------------------- | ----------------------------------- |
+  | almost only Flags    | 100%                         | 100%                 | +177                                     | 4,618                               |
+  | 16 : 1 : 1           | 102%                         | 98%                  | +208                                     | 4,802                               |
+  | 8 : 1 : 1            | 99%                          | 90%                  | +230                                     | 4,920                               |
+  | **4 : 1 : 1**        | 94%                          | 80%                  | +245                                     | 5,004                               |
+
+  What the Flags gain at 8 or 16, the other two rates lose. The next slot comes on day 54 instead of 46 to 50. It is one line to change if the slots are to come first at any price.
 - All of it is modelled from one Save, with salts free and **Buildings** finished at once. A young account was not modelled. No board was laid in the game.

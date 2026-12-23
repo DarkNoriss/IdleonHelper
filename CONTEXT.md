@@ -440,7 +440,7 @@ A place for a **Cog** that lies neither on the **Cog board** nor in a **Side col
 _Avoid_: Spare slot, inventory, shelf
 
 **Surplus Cog**:
-A **Cog** on a **Spare place** that can never be used again, because enough other **Cogs** that stay are at least as good in everything it gives.
+A **Cog** on a **Spare place** that no good **Cog board** would use, because enough other **Cogs** that stay are at least as good in everything it gives.
 _Avoid_: Spare (that is any **Cog** off the board), junk, bad cog
 
 **Side column**:
