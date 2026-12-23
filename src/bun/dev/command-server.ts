@@ -154,6 +154,12 @@ const BAD_REQUEST_CODES: ReadonlySet<unknown> = new Set([
   "not-found-file",
 ]);
 
+/** The engine takes no ad-hoc Run now: the game is being restarted (#457). */
+const REFUSED_CODE = "adhoc-refused";
+
+const codeOf = (error: unknown): unknown =>
+  (error as { code?: unknown } | null)?.code;
+
 export type CommandServer = {
   port: number;
   token: string;
@@ -317,8 +323,13 @@ export const startCommandServer = (options: {
         headers: { "X-Run-Id": outcome.runId },
       });
     } catch (error) {
-      const code = (error as { code?: unknown }).code;
-      return json(BAD_REQUEST_CODES.has(code) ? 400 : 500, {
+      const code = codeOf(error);
+      const status = BAD_REQUEST_CODES.has(code)
+        ? 400
+        : code === REFUSED_CODE
+          ? 409
+          : 500;
+      return json(status, {
         error: errorMessage(error),
         ...(typeof code === "string" ? { code } : {}),
       });
@@ -333,6 +344,9 @@ export const startCommandServer = (options: {
         return await handle(req);
       } catch (error) {
         const message = errorMessage(error);
+        if (codeOf(error) === REFUSED_CODE) {
+          return json(409, { error: message, code: REFUSED_CODE });
+        }
         logger.error(`dev: unhandled request error - ${message}`);
         return json(500, { error: message });
       }

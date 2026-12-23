@@ -62,6 +62,8 @@ export type AppRPC = {
         response: boolean;
       };
       queueClear: { params: void; response: void };
+      /** The player closed a notice about a frozen game (#480). */
+      freezeNoticeClose: { params: { id: string }; response: void };
       constructionSolve: {
         params: {
           inventory: ParsedConstructionData;

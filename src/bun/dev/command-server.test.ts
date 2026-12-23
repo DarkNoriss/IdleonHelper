@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { AdhocRefusedError } from "../queue/engine";
 import {
   type CommandActions,
   type CommandServer,
@@ -302,6 +303,25 @@ describe("startCommandServer", () => {
         error: "a Run is in progress",
         runId: "item-7",
       });
+    });
+
+    it("refuses a Probe and a Run with 409 while the game is being restarted", async () => {
+      const refuse = () => {
+        throw new AdhocRefusedError();
+      };
+      const s = start({ probe: async () => refuse(), run: refuse });
+
+      for (const [path, body] of [
+        ["game/click", { args: [{ x: 0, y: 0 }] }],
+        ["run", { scriptId: "s1", adhoc: true }],
+      ] as const) {
+        const res = await fetch(
+          `http://127.0.0.1:${s.port}/${path}`,
+          authed(s, "POST", body)
+        );
+        expect(res.status).toBe(409);
+        expect(await res.json()).toMatchObject({ code: "adhoc-refused" });
+      }
     });
 
     it("answers 404 for an op that is not a Probe", async () => {

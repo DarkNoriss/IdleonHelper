@@ -74,6 +74,7 @@ const fakeQueue = (
       throw new Error("no Probes in this test");
     },
     emit: () => {},
+    addNotice: () => {},
     transcript: {
       begin: (ctx) => transcriptStarts.push(ctx.runId),
       end: () => {},
@@ -446,6 +447,7 @@ const probeQueue = () => {
       return { ...run, probe: fakeProbe(run) };
     },
     emit: () => {},
+    addNotice: () => {},
     transcript: {
       begin: (ctx) => transcript.push(["start", ctx.runId, ctx.scriptName]),
       end: (ctx, outcome) => transcript.push(["end", ctx.runId, outcome]),
