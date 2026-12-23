@@ -35,7 +35,11 @@ import type {
   PlanAnswer,
   PlanJobInput,
 } from "../../../../shared/research/plan";
-import { lensSum, type SavedAccount } from "../../../../shared/research/rules";
+import {
+  lensSum,
+  type OutsideMultiplier,
+  type SavedAccount,
+} from "../../../../shared/research/rules";
 import type {
   ShapeJob,
   ShapeJobRequest,
@@ -81,6 +85,12 @@ export type AutoDeps = VisitDeps & {
   isLocked: () => Promise<boolean | null>;
   keep: (summary: ResearchCycleSummary) => void;
 };
+
+/** Whether the Additive part moved so much that the plan may be another: by
+ *  more than 5%. */
+const hasMoved = (planned: OutsideMultiplier, now: OutsideMultiplier) =>
+  Math.abs(now.otherAdditive - planned.otherAdditive) >
+  0.05 * (100 + planned.otherAdditive);
 
 const JOB_NAMES: Record<ResearchJob, string> = {
   observations: "Observation trip",
@@ -182,6 +192,7 @@ export const runResearchAuto = async (
 
   let answer: PlanAnswer | "failed" | null = null;
   let plannedFor = "";
+  let plannedWith: OutsideMultiplier | null = null;
   const outside = () => {
     const account = research.account();
     return outsideOf(
@@ -204,10 +215,15 @@ export const runResearchAuto = async (
   };
   const makePlan = async (): Promise<PlanAnswer | "failed"> => {
     const of = basis();
-    if (answer !== null && plannedFor === of) {
+    const { outside: multiplier, measured } = outside();
+    if (
+      answer !== null &&
+      plannedFor === of &&
+      plannedWith !== null &&
+      !hasMoved(plannedWith, multiplier)
+    ) {
       return answer;
     }
-    const { outside: multiplier, measured } = outside();
     const input: PlanJobInput = {
       account: research.account(),
       multiplier,
@@ -220,6 +236,7 @@ export const runResearchAuto = async (
       hiddenPoints: memories.buys.hidden(character),
     };
     plannedFor = of;
+    plannedWith = multiplier;
     try {
       const made = await deps.plan(input);
       answer = made;

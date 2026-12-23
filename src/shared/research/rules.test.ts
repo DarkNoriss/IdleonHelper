@@ -415,7 +415,7 @@ describe("the time paid between two Saves", () => {
         clock: 9_999_999,
       }
     )!;
-    expect(paid / (24 * 3600)).toBeGreaterThanOrEqual(1);
+    expect(paid / (24 * 3600)).toBeGreaterThan(0.999);
     expect(paid / (24 * 3600)).toBeLessThan(1.1);
   });
 

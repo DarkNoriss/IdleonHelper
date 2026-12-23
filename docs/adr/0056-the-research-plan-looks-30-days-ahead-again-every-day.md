@@ -1,6 +1,6 @@
 # The Research plan looks 30 days ahead again every day, in three searches with one score
 
-_#371, on the findings of #367, #368, #370 and #388 and a model run of its own. The searches for the **Lenses** (#410), the buys (#412) and the **Grid shapes** (#414) are built._
+_#371, on the findings of #367, #368, #370 and #388 and a model run of its own. The searches for the **Lenses** (#410), the buys (#412) and the **Grid shapes** (#414) are built, and **Research Auto** carries them out (#420)._
 
 Each time **Research Auto** plans, it looks a full 30 days ahead. There is no fixed last day it works towards. **Buys**, **Lenses** and **Grid shapes** are three searches in that order, and all three compare layouts by one score: Research EXP per hour now, plus what the **Insight** gained per hour is worth over those 30 days (for the shapes, see also below). The formulas and the game's rules live in one pure module that the Script, its worker and the page share (as ADR 0009 did for the Sushi Station).
 

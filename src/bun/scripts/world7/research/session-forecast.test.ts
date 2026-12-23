@@ -27,8 +27,7 @@ const INPUT: PlanJobInput = {
 const ANSWER = { shapes: { squares: KNOWN.squares } } as unknown as PlanAnswer;
 
 const session = (
-  ask = (_: ForecastInput): Promise<ResearchForecast> =>
-    Promise.resolve(FORECAST)
+  ask: () => Promise<ResearchForecast> = () => Promise.resolve(FORECAST)
 ) => {
   const kept = new Map<string, KeptForecast>();
   const asked: ForecastInput[] = [];
@@ -46,7 +45,7 @@ const session = (
       },
       ask: (input) => {
         asked.push(input);
-        return ask(input);
+        return ask();
       },
       onKept: (forecast) => told.push(forecast),
       log: (_, line) => lines.push(line),
