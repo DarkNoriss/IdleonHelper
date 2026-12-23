@@ -1,0 +1,285 @@
+import { describe, expect, test } from "bun:test";
+import sampleSave from "../../../../../docs/game-data/sample-save.json";
+import type { RawJson } from "../../../../types/raw-json";
+import { OperationCancelledError } from "../../../utils/cancellation-token";
+import { createSim, type SimOptions, type SimState } from "./testing/game-sim";
+import { runObservationTrip } from "./trip";
+
+/** The Sample Save with the sim's map, rolls and Observations in it. */
+const saveOf =
+  (missing: readonly number[]) =>
+  ({ map, rolls, found }: SimState): RawJson => {
+    const research = JSON.parse(sampleSave.data.Research) as number[][];
+    research[2] = research[2]!.map((_, o) =>
+      missing.includes(o) && !found.includes(o) ? 0 : 1
+    );
+    research[7]![2] = rolls;
+    return {
+      ...sampleSave,
+      data: {
+        ...sampleSave.data,
+        Research: JSON.stringify(research),
+        CurrentMap_2: map,
+      },
+    } as unknown as RawJson;
+  };
+
+const sim = (options: Partial<SimOptions> = {}) => {
+  const all = { map: 305, rolls: 3, missing: [26], ...options };
+  return createSim(all, saveOf(all.missing));
+};
+
+const clicksOn = (
+  { calls }: ReturnType<typeof sim>,
+  point: { x: number; y: number }
+) =>
+  calls.filter(
+    (call) =>
+      call.op === "click" &&
+      call.point.x === point.x &&
+      call.point.y === point.y
+  ).length;
+
+describe("a trip", () => {
+  test("uses every roll and brings the character back with AUTO on", async () => {
+    const run = sim();
+    await runObservationTrip(run.deps);
+    expect(run.state).toMatchObject({
+      map: 305,
+      auto: "on",
+      rolls: 0,
+      rolled: [26, 26, 26],
+      teleportedTo: [311, 305],
+    });
+    expect(run.logs.at(-2)).toContain("no roll left today");
+  });
+
+  test("leaves AUTO off when it was off", async () => {
+    const run = sim({ auto: "off" });
+    await runObservationTrip(run.deps);
+    expect(run.state).toMatchObject({ map: 305, auto: "off" });
+  });
+
+  test("has AUTO off whenever it rolls, and clicks the HP bars before each hover", async () => {
+    const autoAtHover: string[] = [];
+    const run = sim({
+      onCall: (op, { auto }) => op === "hover" && autoAtHover.push(auto),
+    });
+    await runObservationTrip(run.deps);
+    expect(new Set(autoAtHover)).toEqual(new Set(["off"]));
+    const input = run.input();
+    const hovers = input.flatMap(({ op }, i) => (op === "hover" ? [i] : []));
+    expect(hovers.length).toBeGreaterThan(0);
+    for (const i of hovers) {
+      expect(input[i - 1]).toMatchObject({
+        op: "click",
+        point: { x: 280, y: 540 },
+      });
+    }
+  });
+
+  test("goes through the neighbour from which the sparkles are in view", async () => {
+    const run = sim({ map: 300, missing: [28] });
+    await runObservationTrip(run.deps);
+    expect(run.state.teleportedTo).toEqual([305, 315, 300]);
+    expect(run.state.rolled).toEqual([28, 28, 28]);
+  });
+
+  test("leaves its own map and comes back when it stands on the sparkles' map", async () => {
+    const run = sim({ map: 311 });
+    await runObservationTrip(run.deps);
+    expect(run.state.teleportedTo).toEqual([300, 311]);
+    expect(run.state.rolled).toHaveLength(3);
+    expect(run.state.map).toBe(311);
+  });
+
+  test("goes to another world by its tab, clicked once", async () => {
+    const run = sim({ missing: [27] });
+    await runObservationTrip(run.deps);
+    expect(run.state.teleportedTo).toEqual([163, 305]);
+    expect(clicksOn(run, { x: 38, y: 86 + 3 * 32 })).toBe(1);
+  });
+
+  test("uses a scroll of nothing when the game does not take the hover", async () => {
+    const run = sim({ ignoresHover: true });
+    await runObservationTrip(run.deps);
+    expect(run.state.rolled).toHaveLength(3);
+    expect(run.logs.join("\n")).toContain("not by the hover");
+  });
+});
+
+describe("a roll that takes the panel away", () => {
+  test("is a find once a Save says so, and the next Observation follows", async () => {
+    const run = sim({ missing: [26, 27], outcomes: ["find", "miss", "miss"] });
+    run.saves.push(60_000);
+    await runObservationTrip(run.deps);
+    // 27 earns more, so it is first.
+    expect(run.state.found).toEqual([27]);
+    expect(run.state.rolled).toEqual([27, 26, 26]);
+    expect(run.logs.join("\n")).toContain("found Unblinking Eye, 2 rolls left");
+    expect(run.state.map).toBe(305);
+  });
+
+  test("a Save that does not count it yet is no answer", async () => {
+    const run = sim({ missing: [26, 27], outcomes: ["find"], rolls: 2 });
+    const { waitForNewer } = run.deps.save;
+    let saves = 0;
+    run.saves.push(1000, 1000);
+    run.deps.save.waitForNewer = async (...args) => {
+      const newer = await waitForNewer(...args);
+      saves++;
+      if (saves === 1) {
+        run.saveSays({ rolls: 2, found: [] });
+        return run.deps.save.latest();
+      }
+      return newer;
+    };
+    await runObservationTrip(run.deps);
+    expect(saves).toBe(2);
+    expect(run.state.rolled).toEqual([27, 26]);
+  });
+
+  test("with no Save to answer, no other roll is sent", async () => {
+    const run = sim({ missing: [26, 27], outcomes: ["find"] });
+    await runObservationTrip(run.deps);
+    expect(run.state.rolled).toEqual([27]);
+    expect(run.state.map).toBe(305);
+    expect(run.logs.join("\n")).toContain("no other was sent");
+  });
+});
+
+describe("clicks the game does not count", () => {
+  test("one is sent again, three end the trip", async () => {
+    const once = sim({ rolls: 1, outcomes: ["lost", "miss"] });
+    await runObservationTrip(once.deps);
+    expect(once.state.rolled).toHaveLength(1);
+
+    const never = sim({ outcomes: ["lost", "lost", "lost"] });
+    await runObservationTrip(never.deps);
+    expect(never.state).toMatchObject({ rolls: 3, map: 305, auto: "on" });
+    expect(never.logs.join("\n")).toContain("stopped counting");
+  });
+});
+
+describe("sparkles that do not come into view", () => {
+  test("cost no roll, name the map and are not tried again before the reset", async () => {
+    const run = sim({ missing: [26, 27], hidden: [163] });
+    await runObservationTrip(run.deps);
+    expect(run.state.rolled).toEqual([26, 26, 26]);
+    expect(run.logs.join("\n")).toContain(
+      "Unblinking Eye did not come into view on Enclave of Eyes"
+    );
+    expect(run.deps.memory.trip(run.deps.now()).notSeen).toEqual([27]);
+    const day = 25 * 60 * 60_000;
+    expect(run.deps.memory.trip(run.deps.now() + day).notSeen).toEqual([]);
+  });
+});
+
+describe("no trip", () => {
+  const silent = async (run: ReturnType<typeof sim>): Promise<string> => {
+    await runObservationTrip(run.deps);
+    expect(run.input()).toEqual([]);
+    return run.logs.at(-1)!;
+  };
+
+  test("sends no input and says why", async () => {
+    expect(await silent(sim({ rolls: 0 }))).toContain("no roll left today");
+    expect(await silent(sim({ missing: [] }))).toContain("is missing");
+    expect(await silent(sim({ missing: [13] }))).toContain(
+      "can be reached now"
+    );
+  });
+
+  test("a second press after the last roll, though the Save is still old", async () => {
+    const run = sim();
+    await runObservationTrip(run.deps);
+    const sent = run.input().length;
+    run.saveSays({ rolls: 3 });
+    await runObservationTrip(run.deps);
+    expect(run.input()).toHaveLength(sent);
+    expect(run.logs.at(-1)).toBe("info: no trip: no roll left today");
+  });
+});
+
+describe("the map to come back to", () => {
+  test("is confirmed on the world map; an old Save waits for a newer one", async () => {
+    const run = sim();
+    run.saveSays({ map: 304 });
+    run.saves.push(60_000);
+    await runObservationTrip(run.deps);
+    expect(run.logs.join("\n")).toContain("the Save is old");
+    expect(run.state.teleportedTo).toEqual([311, 305]);
+  });
+
+  test("without a newer Save there is no trip", async () => {
+    const run = sim();
+    run.saveSays({ map: 304 });
+    await runObservationTrip(run.deps);
+    expect(run.state.teleportedTo).toEqual([]);
+    expect(run.logs.at(-1)).toContain("not certain");
+    expect(run.state.auto).toBe("on");
+  });
+
+  test("one without a point is announced before leaving", async () => {
+    const run = sim({ map: 69 });
+    await runObservationTrip(run.deps);
+    const announced = run.logs.findIndex((line) =>
+      line.includes("cannot bring the character back there")
+    );
+    const left = run.logs.findIndex((line) => line.includes("go to"));
+    expect(announced).toBeGreaterThanOrEqual(0);
+    expect(announced).toBeLessThan(left);
+    expect(run.state).toMatchObject({ map: 300, auto: "on" });
+  });
+});
+
+describe("a trip that does not end by itself", () => {
+  const stopAfterArrival = (error: () => Error) => {
+    let done = false;
+    return sim({
+      onCall: (op, { map }) => {
+        if (op === "hover" && map === 311 && !done) {
+          done = true;
+          throw error();
+        }
+      },
+    });
+  };
+
+  test("a stop sends nothing more and names the character's map", async () => {
+    const run = stopAfterArrival(() => new OperationCancelledError());
+    let sent = 0;
+    const stop = runObservationTrip(run.deps).catch((error: unknown) => {
+      sent = run.input().length;
+      throw error;
+    });
+    await expect(stop).rejects.toBeInstanceOf(OperationCancelledError);
+    expect(run.input()).toHaveLength(sent);
+    expect(run.input().at(-1)).toMatchObject({ op: "click" });
+    expect(run.state).toMatchObject({ map: 311, auto: "off" });
+    expect(run.logs.at(-1)).toContain("on Coralcave Outskirts");
+    expect(run.logs.at(-1)).toContain("its own map is Balloon Bay");
+  });
+
+  test("a failure brings the character back and still fails", async () => {
+    const run = stopAfterArrival(() => new Error("the backend is gone"));
+    await expect(runObservationTrip(run.deps)).rejects.toThrow(
+      "the backend is gone"
+    );
+    expect(run.state).toMatchObject({ map: 305, auto: "on" });
+  });
+
+  test("no teleport left ends it where it is", async () => {
+    const run = sim({ teleports: 0 });
+    await runObservationTrip(run.deps);
+    expect(run.state).toMatchObject({ map: 305, auto: "on", rolled: [] });
+    expect(run.logs.join("\n")).toContain("no teleport left");
+  });
+
+  test("a point that takes no click is left out and TELEPORT never pressed for it", async () => {
+    const run = sim({ missing: [26, 27], closed: [163] });
+    await runObservationTrip(run.deps);
+    expect(run.state.teleportedTo).toEqual([311, 305]);
+    expect(run.logs.join("\n")).toContain("Enclave of Eyes cannot be selected");
+  });
+});
