@@ -70,17 +70,18 @@ const maxLevel = (id: number): number => SUSHI_UPG[id]?.[1] ?? 0;
 export type ResearchGate = {
   readonly level: number;
   /**
-   * The character (index) the level is from when the Save names no active
-   * character: the one to switch to for the rows it unlocks. Absent when the
+   * The character (index) the level is from when it comes from the Save: the
+   * one to switch to for the rows it unlocks, active or not. Absent when the
    * level was read on screen.
    */
   readonly character?: number;
 };
 
 /**
- * The Research gate from the Save. The Save names no active character (no
- * mapped key does, #239), so the gate is the highest level, with the
- * character who has it named so the player can switch to them.
+ * The Research gate from the Save: the highest level of any character, with
+ * the character who has it named so the player can switch to them. The active
+ * character (the largest `PTimeAway_<c>`, docs/game-data/research.md) is not
+ * read here.
  */
 export const researchGateFromSave = (
   station: Pick<SushiStationData, "researchByCharacter">

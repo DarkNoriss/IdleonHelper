@@ -68,10 +68,10 @@ const sample = (
 };
 
 describe("Research gate", () => {
-  it("from the Save: the highest character's level, with that character named (the Save names no active one)", () => {
-    // Characters 0-9 have Research 60 but character 2 has 67; character 10 has 0.
+  it("from the Save: the highest character's level, with that character named (not the active one)", () => {
+    // Characters 0-9 have Research 60 but character 2 has 68; character 10 has 0.
     expect(researchGateFromSave(parseSushiStation(sampleSave)!)).toEqual({
-      level: 67,
+      level: 68,
       character: 2,
     });
   });
@@ -83,7 +83,9 @@ describe("Research gate", () => {
   });
 
   it("a row above the gate is no candidate: Potassium Firelighter (row 41, Research 68) at 67", () => {
-    const rows = upgradeCandidates(sample()).map((c) => c.position);
+    const rows = upgradeCandidates(sample({ research: 67 })).map(
+      (c) => c.position
+    );
     expect(rows).not.toContain(41);
     expect(rows).toContain(40);
   });

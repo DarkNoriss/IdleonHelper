@@ -1,0 +1,98 @@
+import type { Lens, LensKind, ResearchData } from "@/types/research";
+import { activeCharacterIndex, researchOfCharacters } from "./characters";
+import {
+  companionBonus,
+  RESEARCH_COMPANION_IDS,
+  type ResearchCompanionId,
+} from "./companions";
+import { readGridSquares } from "./research-grid";
+import { openSave, readArray, readNumber, readRecord } from "./save-values";
+
+const LENS_KINDS = [
+  "magnifyingGlass",
+  "opticalMonocle",
+  "kaleidoscope",
+] as const satisfies readonly LensKind[];
+
+/**
+ * Reads Research from a Save envelope. null when the Save has no readable
+ * `Research` key; a number the Save lacks beside it is null, never a made-up
+ * 0.
+ * @see docs/game-data/research.md
+ */
+export const parseResearch = (save: unknown): ResearchData | null => {
+  const opened = openSave(save);
+  if (opened === null) {
+    return null;
+  }
+  const { root, companion } = opened;
+  const research = readArray(root.Research);
+  const squares = readGridSquares(root);
+  const [, , found, insightExp, insightLevel, lensSlots, shapeSlots, meta] = (
+    research ?? []
+  ).map(readArray);
+  const lensCount = readNumber(meta?.[7]);
+  if (
+    !squares ||
+    !found ||
+    !insightExp ||
+    !insightLevel ||
+    !lensSlots ||
+    !shapeSlots ||
+    !meta ||
+    lensCount === null
+  ) {
+    return null;
+  }
+
+  const characters = researchOfCharacters(root);
+  const active = activeCharacterIndex(root);
+  return {
+    squares,
+    observations: found.map((_, o) => ({
+      found: numberAt(found, o) >= 1,
+      insightLevel: numberAt(insightLevel, o),
+      insightExp: numberAt(insightExp, o),
+    })),
+    lenses: readLenses(lensSlots, lensCount),
+    shapes: groupsOfFour(shapeSlots).map(([x, y, angle]) => ({ x, y, angle })),
+    rollsLeft: readNumber(meta[2]),
+    missesInARow: readNumber(readArray(root.OptLacc)?.[514]),
+    secondsToReset: readNumber(readRecord(root.TimeAway)?.ShopRestock),
+    activeCharacter:
+      characters.find(({ character }) => character === active) ?? null,
+    characters,
+    companions:
+      readArray(companion?.l) === null
+        ? null
+        : (Object.fromEntries(
+            RESEARCH_COMPANION_IDS.map((id) => [
+              id,
+              companionBonus(root, companion, id),
+            ])
+          ) as Record<ResearchCompanionId, ReturnType<typeof companionBonus>>),
+  };
+};
+
+const numberAt = (values: unknown[], index: number): number =>
+  readNumber(values[index]) ?? 0;
+
+type Four = [number, number, number, number];
+
+const groupsOfFour = (values: unknown[]): Four[] =>
+  Array.from({ length: Math.floor(values.length / 4) }, (_, i) => [
+    numberAt(values, 4 * i),
+    numberAt(values, 4 * i + 1),
+    numberAt(values, 4 * i + 2),
+    numberAt(values, 4 * i + 3),
+  ]);
+
+const readLenses = (slots: unknown[], count: number): Lens[] =>
+  groupsOfFour(slots)
+    .slice(0, count)
+    .map(([x, y, observation, kind]) => ({
+      kind: LENS_KINDS[kind] ?? null,
+      observation: observation >= 0 ? observation : null,
+      x,
+      y,
+    }));
