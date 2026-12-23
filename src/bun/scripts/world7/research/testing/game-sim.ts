@@ -279,12 +279,16 @@ export const createSim = (
     },
   };
 
-  const snapshot = (): SaveSnapshot => ({
-    save: saveOf(state),
-    lastUpdated: clock,
-    receivedAt: clock,
-    fromCache: false,
-  });
+  const snapshot = (): SaveSnapshot => {
+    const saved = saveOf(state);
+    return {
+      // The game's clock goes on, so no two Saves it writes are the same.
+      save: { ...saved, data: { ...saved.data, CloudsaveTimer: clock / 1000 } },
+      lastUpdated: clock,
+      receivedAt: clock,
+      fromCache: false,
+    };
+  };
   let latest = snapshot();
   /** When the next Saves come, ms from the wait; none left, none comes. */
   const saves: number[] = [];
