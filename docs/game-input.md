@@ -1,0 +1,74 @@
+# Input to the game can be lost
+
+For whoever writes a **Script** or sends a **Probe** that clicks or drags. The decision behind it is [ADR 0070](adr/0070-a-lost-drag-is-read-back-and-sent-again.md), the measurements are in [the drag timing write-up](research/drag-timing-292/README.md) (#292).
+
+## The rule
+
+**Never assume that input landed. Read the result, and redo what did not land.** `game.drag` and `game.click` return when the input is sent. They do not know whether the game took it.
+
+1. **Read back** something that only the input can have changed: the Slot is empty, the panel is open, the number is the predicted one.
+2. **Give it time.** The game can show a change late. Poll until it shows or a time is over; one look right after the input is not enough.
+3. **Redo only when the read shows that nothing changed.** Sending again blindly can undo the first one: a second click turns AUTO back, a second Swap swaps back.
+4. **If something else changed, plan again** from what the read shows. Do not repeat the old input.
+5. **Set a limit** on the redos, then stop and say so in the log. A game that takes no input at all may be frozen (below).
+
+Drags may be sent back to back with one read at the end when a lost one can do no harm to the later ones. The **Arrangement** does this with its Swaps (ADR 0021).
+
+## Why input is lost
+
+- **The game reads the mouse once per drawn frame** (game code). A mouse event only sets a flag and a position. The next frame handles the press first, then the release.
+- **Its main thread stalls.** In a long stall no frame is drawn, and what arrives meanwhile falls together. The longest unbroken busy stretch measured was about 1 s.
+
+| Inside one stall             | What the game does                                                 | Lost             |
+| ---------------------------- | ------------------------------------------------------------------ | ---------------- |
+| a press and its release      | picks the thing up at the end point and drops it there             | 1 drag           |
+| a release and the next press | the new press replaces what was held, which goes back to its place | 2 drags in a row |
+
+Losses come in bursts, up to 7 drags in a row. In all the measured batches of Swaps no sushi landed on a wrong Slot. The Research Scripts also check for a drag that lost only its end, which leaves the thing off its place and not at its target.
+
+## How often
+
+Sushi's Swaps, sent back to back at about 95 ms a drag, 2026-12-23:
+
+|                              | lost              | busy stretches over 62 ms |
+| ---------------------------- | ----------------- | ------------------------- |
+| game open for about two days | 7.1 % (51 of 720) | 2.75 a second             |
+| about 1.3 h after a restart  | 2.4 % (21 of 864) | 0.71 a second             |
+
+- After the restart all 58 lost drags of the sitting (three timings) overlapped a busy stretch over 62 ms, against 15 to 28 % of the drags that landed.
+- **Not proven:** that the hours the game has been open cause the stalls. It is one restart, and the display scaling and the backend build changed too.
+- **Not known:** what the game is busy with, and how often other Scripts lose input. They use the same drag, so they are probably affected. Only Sushi's was measured.
+
+## Clicks
+
+- **A click can show late.** Two clicks on AUTO did not show within half a second (seen live, #411). `keepAuto` in `world7/research/away.ts` waits up to 2 s before it clicks again, and is the pattern for a toggle.
+- A single click should survive a stall where the game acts on the release, because press and release are at the same point (from the game code; 849 Cook clicks in one soak had no miss). A target that acts while the button is held can miss it.
+- **Fast repeated clicks can merge into fewer** (from the game code, not measured). Do not count clicks sent; read the count.
+- For `hover`, see its comment in `src/bun/game/game.ts`.
+
+## What does not help
+
+Tried live in #292. Do not try these again without a new reason:
+
+| Tried                                                   | Result                                                                                                                        |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| a longer hold (155 ms)                                  | no clear gain: 6.3 % lost against 7.9 %                                                                                       |
+| a longer gap between drags (about 155 ms)               | fewer losses on the old game (2.6 % against 7.9 %), none fewer after the restart (2.4 % against 2.4 %), at 125 ms more a drag |
+| press and move sent together, with a gap of about 55 ms | failed the mark set beforehand: 3.1 % against 7.1 % on the old game, 1.9 % against 2.4 % after the restart (may be chance)    |
+| fewer captures                                          | captures do not raise the losses: 6.1 % with about 5 a second, 9.3 % without, in the same run                                 |
+
+No fixed timing removes the losses, so a redo is needed with every one of them. A drag that waits for a pause in the game's main thread was not tried.
+
+## What to use
+
+There is no shared helper for a drag yet; #483 is to build one. Until then, copy the nearest pattern:
+
+- **One drag, one read:** `carryOut` in `world7/sushi-station/sushi-modes.ts`. It waits 1.5 s at most for a change (ADR 0037), sends the drag once more if nothing changed, then plans again.
+- **Many drags, one read:** the batched Swaps in the same file (ADR 0021).
+- **A drag that may end beside its target:** `world7/research/shape-player.ts`. It drags on from where the thing now lies.
+
+Drags with no check of their own today: `world3/construction/construction-apply.ts` (see #475), `world6/farming/bean-trading-get-tickets.ts`, and the first drag of the Compass Scripts.
+
+## A frozen game is something else
+
+A stall ends by itself after a second at most, as far as measured, and the game takes input again. In a frozen game the game's own loop has stopped, and no redo helps. Noticing that and restarting the game is the work of #451 (a Freeze check, then a Game restart; in build as of 2026-12-23). A Script does not restart the game, and nothing restarts a running game to lose fewer drags. After a restart for a freeze, losses should be back at about 2 %, as in the one restart measured. They do not go to zero.
