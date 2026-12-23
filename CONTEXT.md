@@ -47,6 +47,14 @@ _Avoid_: Stale screenshot, stuck capture
 The game no longer runs: the **Game window** stays as it is, input does nothing, and it does not come back by itself. Windows may still report it as responding. Unlike with a **Frozen Frame**, no newer **Save** shows that input was taken. The file of the **Local save** may still be rewritten; the game's clock inside it stands still.
 _Avoid_: Crash (that leaves a **Closed game**), hang, stall (that one ends by itself)
 
+**Heartbeat**:
+The PC's clock as the game last wrote it into the **Local save**. It moves on while a character is in play and stands still in a **Frozen game**; it reaches the disk a few minutes late.
+_Avoid_: Timestamp, last save time, sign of life
+
+**Freeze check**:
+What the app does when the **Frames** of a **Queue item**'s **Run** stand still: it holds back that **Run**'s input until the picture moves again, a newer **Heartbeat** shows that the game runs, or both have stood still long enough to prove a **Frozen game**.
+_Avoid_: Watchdog, hang check, health check
+
 **Closed game**:
 The game is not there at all: no **Game window**, whether the player closed it, an update did or it crashed. The app cannot tell these apart and leaves a **Closed game** closed; only a **Game restart** starts the game.
 _Avoid_: Frozen game, gone game
@@ -60,7 +68,7 @@ What a **Script** does after a **Game restart** cut off its **Run**: the same **
 _Avoid_: Resume (that is the player's, after a pause), retry, continue
 
 **Blocked Queue**:
-The **Queue** while the game is a **Frozen game** and no **Game restart** is under way, because the player turned that off or it has to wait. No **Run** starts and no **Queue item** is lost. The app takes a look now and then, and the **Queue** goes on once a character is in play again.
+The **Queue** while the game is a **Frozen game**, or its **Freeze check** ended without proof, and no **Game restart** is under way: the player turned that off, it has to wait, or it is not allowed without proof. No **Run** starts and no **Queue item** is lost. The app takes a look now and then, and the **Queue** goes on once a character is in play again.
 _Avoid_: Paused (that is the player's), held Queue, stuck
 
 **Lava message**:
