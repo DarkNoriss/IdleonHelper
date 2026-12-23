@@ -1,6 +1,6 @@
 # Research (World 7)
 
-What the Save's `Research` key holds, the per-character keys behind it, what the companions add, and the game's formulas. Read by `src/parsers/research.ts`, `src/parsers/research-grid.ts`, `src/parsers/square-conditions.ts` and `src/parsers/chest.ts`; the formulas are `src/shared/research/rules.ts`, where the Lenses are on screen `src/shared/research/lens-moves.ts`, the rule for who owns a square `src/shared/research/shapes.ts` and the game's tables `src/shared/research/tables.ts`. Format: [README](README.md).
+What the Save's `Research` key holds, the per-character keys behind it, what the companions add, and the game's formulas. Read by `src/parsers/research.ts`, `src/parsers/research-grid.ts`, `src/parsers/square-conditions.ts` and `src/parsers/chest.ts`; the formulas are `src/shared/research/rules.ts`, where the Lenses are on screen `src/shared/research/lens-moves.ts`, the rule for who owns a square `src/shared/research/shapes.ts` (the Grid shape plan and its moves build on it: `shape-plan.ts` and `shape-moves.ts` beside it) and the game's tables `src/shared/research/tables.ts`. Format: [README](README.md).
 
 ## Sources
 
@@ -227,6 +227,8 @@ From N.js, step `f` of `_customEvent_ResearchStuffs`, read for #388 and #404 on 
   2. A square it no longer touches goes to the highest-numbered shape on its bottom right point, or to none.
   3. The next pass that looks at that square offers it once more, to every shape by all four points: the last point any shape touches decides, and the highest number wins there. If none touches it, it keeps what it had. The Save does not show which squares are due for this.
 - So a square just bought, and those it opens, have no shape until the one on them is pressed.
+- **Selecting** (game code): a press selects the shape whose outline holds the mouse, and the highest number where several do. So a shape wholly under higher-numbered ones cannot be pressed.
+- **Limits of a drag** (game code): x from 10, x plus the picture's width up to 616, y from 20, y plus its height up to 375, with the size of the picture as it lies unturned, also for a turned shape. A step over a limit is ignored on that axis.
 
 ## Lenses on the Research screen
 
@@ -243,4 +245,4 @@ From N.js (#411), which the Frames of #365 agree with where they show it. The ga
 1. What `[6][4s+3]`, `[7][0]`, `[7][15..19]`, `[10]` and `[13]` hold.
 2. What fields 1 to 3 of a `companion.l` entry hold, what an upgraded companion 27 gives, and whether a pet bonus token turns 27's Arcade doubling on: the Research parser says yes, the Sushi Station and alchemy parsers no.
 3. The real AFK rate: about 73% by the formula on the supervisor's account, not measured.
-4. Whether the game makes a pass over the Grid squares at a shape's old place between the press and an `instant` drag.
+4. Whether the game makes a pass over the Grid squares at a shape's old place between the press and an `instant` drag. The Grid shape plan (#414) plays every move both ways: an order is as planned only when both end that way, and is worth the lower of the two. It also takes no square as still due for another offer when it starts, since the Save does not say.

@@ -3,6 +3,7 @@ import { Alert } from "@/components/terminal/alert";
 import { Block } from "@/components/terminal/block";
 import { useTickingAge } from "@/hooks/use-ticking-age";
 import { fmtAge } from "@/lib/format-age";
+import type { GridShape } from "@/types/research";
 import type { ResearchRate } from "@/types/scripts";
 import type { ResearchGlance } from "./glance";
 import { type JobKey, Jobs, type MainProps } from "./jobs";
@@ -115,6 +116,8 @@ export const ResearchView = ({
   );
 };
 
+const NO_SHAPES: readonly GridShape[] = [];
+
 /** The Research page of a Save's text; "" for no Save. */
 export const ResearchPage = ({
   rawJson,
@@ -133,7 +136,8 @@ export const ResearchPage = ({
     screen?.multiplier ??
       (state.kind === "ready"
         ? (state.rate.measured?.multiplier ?? null)
-        : null)
+        : null),
+    state.kind === "ready" ? state.glance.shapePlaces : NO_SHAPES
   );
   return <ResearchView plan={plan} screen={screen} state={state} {...main} />;
 };

@@ -4,6 +4,7 @@
 import { afterAll, describe, expect, it } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { parseResearch } from "@/parsers/research";
 import { assumedMultiplier } from "@/shared/research/lens-plan";
 import { OBSERVATIONS } from "@/shared/research/tables";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
@@ -72,8 +73,10 @@ describe("the Research page, timed", () => {
     const input = {
       account: large,
       multiplier: assumedMultiplier(large, null),
+      // Ten shapes: the most an account can own.
+      shapes: parseResearch(sampleSave)!.shapes.slice(0, 10),
     };
     await planner.ask(input); // the worker is up
     expect(await longestHold(() => planner.ask(input))).toBeLessThan(50);
-  });
+  }, 60_000);
 });

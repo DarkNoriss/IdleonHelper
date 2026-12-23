@@ -26,7 +26,7 @@ import {
   type TripCharacter,
   characterOf,
 } from "@/shared/research/trip";
-import type { LensKind, ResearchData } from "@/types/research";
+import type { GridShape, LensKind, ResearchData } from "@/types/research";
 import type { Whereabouts } from "@/types/whereabouts";
 
 export type ObservationGlance = {
@@ -98,6 +98,8 @@ export type ResearchGlance = {
   lensesWaiting: number;
   squares: SquareGlance[];
   shapes: ShapeGlance[];
+  /** Where those Grid shapes lie. */
+  shapePlaces: GridShape[];
   /** With each of `countedAsZero` at 0, so there may be more. */
   pointsLeft: number | null;
   countedAsZero: ResearchBonus[];
@@ -234,6 +236,7 @@ export const glanceOf = (
         expSquares: raised.filter(({ isExp }) => isExp).length,
       };
     }),
+    shapePlaces: research.shapes.slice(0, shapesSeen),
     pointsLeft: account?.value.pointsLeft ?? null,
     countedAsZero: account?.missing ?? [],
     canTurnShapes: level !== null && canTurnShapes(level),

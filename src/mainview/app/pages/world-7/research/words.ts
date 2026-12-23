@@ -19,8 +19,8 @@ export const lensName = (kind: LensKind | null, n = 1): string =>
     : LENS_NAMES[kind][n === 1 ? 0 : 1];
 
 /** A change given as a share: 0.297 is "+29.7%". */
-export const percentText = (share: number): string => {
-  const percent = Math.round(share * 1000) / 10;
+export const percentText = (share: number, decimals = 1): string => {
+  const percent = Number((share * 100).toFixed(decimals));
   return `${percent < 0 ? "−" : "+"}${Math.abs(percent)}%`;
 };
 
