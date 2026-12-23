@@ -59,7 +59,7 @@ On soak 13's **Board**, whole-**Burst** forecasts, with only the number of T34 c
 ## Consequences
 
 - A held **Burst**'s **Combo** can be lower than the planner's own would be: 40,682 against 44,325 with 25 T34. A player who wants the record picks the Combo record **Priority**.
-- Two more whole-**Burst** forecasts per held Cycle, about 0.4 s on soak 13's **Board**, in the planning worker with the **Arrangement**'s (ADR 0014).
+- Two more whole-**Burst** forecasts per held Cycle, about 0.4 s on soak 13's **Board** and 1 s on the Sample **Save**'s, in the planning worker with the **Arrangement**'s (ADR 0014).
 - **Auto** replays the forecast's drags on the **Board** as read, so a cut chain or a dropped drag does not end the line. When a drag is no longer the **Merge** it was, the planner plays the rest of the **Burst**, and the log says so. The log also names the start picked, the planner's, and both **Bursts**' Progress.
 - The Advisor still shows the planner's own **Burst**, and ADR 0048's forecast of the next **Burst** does not move its **Staircase**.
 - Only the **Arrangement** picked gets the look; the pick itself still weighs the planner's own **Bursts**.
