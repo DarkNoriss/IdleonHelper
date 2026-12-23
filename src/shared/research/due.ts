@@ -188,7 +188,7 @@ const missingOf = (account: ResearchAccount): number[] =>
 /** Whether the first Lens was placed. The game's own mark for it
  *  (`OptLacc[512]`) is not read yet: a Lens on an Observation, or a square
  *  bought, shows it. One taken off again before any buy does not. */
-const wasLensPlaced = ({ lenses, squares }: ResearchAccount): boolean =>
+export const wasLensPlaced = ({ lenses, squares }: ResearchAccount): boolean =>
   lenses.some(({ observation }) => observation !== null) ||
   squares.some(({ level }) => level > 0);
 

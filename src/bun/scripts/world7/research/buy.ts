@@ -1,0 +1,368 @@
+// The `buy` mode (#413): spends Research Points on the Grid squares of the
+// list the page showed when its button was pressed, one level at a time and
+// nothing else. The list is the plan's, whose order is one table
+// (`src/shared/research/buy-order.ts`); this file orders and adds nothing.
+//
+// A point cannot be taken back, so UPGRADE is clicked only right after the
+// screen said that the listed square is selected, one level below the listed
+// one, with a point left. After it the level must be one up and the points
+// must have fallen as the rules say, or the Run buys no more. The game can
+// lose a click (#292): UPGRADE is clicked again only after both reads said
+// that nothing was bought.
+
+import { pointsToSpend } from "../../../../shared/research/buy-plan";
+import { wasLensPlaced } from "../../../../shared/research/due";
+import { owned, type ResearchAccount } from "../../../../shared/research/rules";
+import { SQUARES, squareAt } from "../../../../shared/research/tables";
+import type { ResearchBuy } from "../../../../types/scripts";
+import { FrozenFrames } from "../../_shared/back-off";
+import {
+  nameOnScreen,
+  readSquare,
+  type SelectedSquare,
+  squarePoint,
+  UPGRADE,
+} from "./grid-screen";
+import { isResearchOpen, readLevel, readPoints } from "./research-screen";
+import {
+  openResearch,
+  type VisitDeps,
+  visitorOf,
+  visitResearch,
+} from "./visit";
+
+const POLL_MS = 150;
+/** How long the screen may take to show what a click did. */
+const SHOWS_MS = 3000;
+/** A click that selects a square, or lets go of it, is harmless to repeat. */
+const SELECT_CLICKS = 3;
+/** With a read between them that says the first did nothing. */
+const UPGRADE_CLICKS = 2;
+
+const stepText = ({ square, level }: ResearchBuy): string =>
+  `${squareAt(square)} ${SQUARES.get(square)?.name ?? ""} to ${level}`;
+
+const pointsText = (points: number): string =>
+  `${points} Research Point${points === 1 ? "" : "s"}`;
+
+/** Why a list is none the plan could have made; null when it may be one. Each
+ *  level of a square follows the one before it. */
+const listProblem = (list: readonly ResearchBuy[]): string | null => {
+  const levels = new Map<number, number>();
+  for (const { square, level } of list) {
+    const info = SQUARES.get(square);
+    if (info === undefined) {
+      return `square ${square} is none this app knows`;
+    }
+    const before = levels.get(square);
+    if (
+      !Number.isInteger(level) ||
+      level < 1 ||
+      level > info.maxLevel ||
+      (before !== undefined && level !== before + 1)
+    ) {
+      return `level ${level} of ${squareAt(square)} does not follow`;
+    }
+    levels.set(square, level);
+  }
+  return null;
+};
+
+/** What the screen shows with no square selected. */
+type Count = { points: number; level: number };
+
+export const runBuys = async (
+  deps: VisitDeps,
+  list: readonly ResearchBuy[]
+): Promise<void> => {
+  const { game, save, log, wait, now } = deps;
+
+  const problem = Array.isArray(list) ? listProblem(list) : "it is no list";
+  if (problem !== null) {
+    throw new Error(`nothing bought: the list is not valid, ${problem}`);
+  }
+  const snapshot = save.latest();
+  const visitor =
+    snapshot === null
+      ? "no Save yet, sign in to sync one"
+      : visitorOf(snapshot);
+  if (snapshot === null || typeof visitor === "string") {
+    log("warn", `nothing bought: ${String(visitor)}`);
+    return;
+  }
+
+  /** As the Save has it, with what the screen has shown since. */
+  let account: ResearchAccount = visitor.account;
+  const levelOf = (square: number): number =>
+    account.squares[square]?.level ?? 0;
+  const withSquare = (square: number, level: number): ResearchAccount => ({
+    ...account,
+    squares: account.squares.map((one, i) =>
+      i === square ? { ...one, level } : one
+    ),
+  });
+
+  const nothingToDo = (): string | null => {
+    if (list.length === 0) {
+      return "the list is empty";
+    }
+    if (!wasLensPlaced(account)) {
+      return "no Lens lies on an Observation yet, and the game sells no Grid square before the first one does";
+    }
+    if (list.every(({ square, level }) => levelOf(square) >= level)) {
+      return "every level on the list is bought already, by the last Save";
+    }
+    return pointsToSpend(account) === 0
+      ? "no Research Point is left, by the last Save"
+      : null;
+  };
+  const reason = nothingToDo();
+  if (reason !== null) {
+    log("info", `nothing bought: ${reason}`);
+    return;
+  }
+
+  // ── Reading and clicking the grid ────────────────────────────────────────
+
+  /** Reads until there is an answer or the time is over. */
+  const until = async <T>(read: () => Promise<T | null>): Promise<T | null> => {
+    const end = now() + SHOWS_MS;
+    for (;;) {
+      const answer = await read();
+      if (answer !== null || now() >= end) {
+        return answer;
+      }
+      await wait(POLL_MS);
+    }
+  };
+
+  /** Clicks a square until `read` has an answer: null when it never has. */
+  const clickSquare = async <T>(
+    square: number,
+    read: (selected: SelectedSquare | null) => Promise<T | null>
+  ): Promise<T | null> => {
+    const frames = new Set<string | undefined>();
+    for (let clicks = 0; clicks < SELECT_CLICKS; clicks++) {
+      await game.click(squarePoint(square));
+      const answer = await until(async () => {
+        const { selected, frame } = await readSquare(game);
+        frames.add(frame);
+        return read(selected);
+      });
+      if (answer !== null) {
+        return answer;
+      }
+    }
+    if (frames.size === 1 && !frames.has(undefined)) {
+      throw new FrozenFrames(
+        `the Frame stays byte-identical after ${SELECT_CLICKS} clicks on ${squareAt(square)}`
+      );
+    }
+    return null;
+  };
+
+  /** The panel's square when it is the one asked for, by its name. */
+  const ifIt = (
+    square: number,
+    selected: SelectedSquare | null
+  ): SelectedSquare | null =>
+    selected?.name === nameOnScreen(square) ? selected : null;
+
+  /** Selects a square; its panel must say so. */
+  const select = async (square: number): Promise<SelectedSquare> => {
+    let last = (await readSquare(game)).selected;
+    const selected =
+      ifIt(square, last) ??
+      (await clickSquare(square, async (seen) => {
+        last = seen ?? last;
+        return ifIt(square, seen);
+      }));
+    if (selected === null) {
+      throw new Error(
+        `${squareAt(square)} could not be selected: the panel should say ${SQUARES.get(square)!.name}, and reads ${last === null ? "nothing" : last.name}`
+      );
+    }
+    const { maxLevel } = SQUARES.get(square)!;
+    if (selected.maxLevel !== maxLevel) {
+      throw new Error(
+        `${squareAt(square)} goes to level ${selected.maxLevel} in the game and to ${maxLevel} in this app: the game has changed`
+      );
+    }
+    return selected;
+  };
+
+  const readCount = async (): Promise<Count | null> => {
+    const level = await readLevel(game);
+    const points = await readPoints(game);
+    return points !== null &&
+      level !== null &&
+      level === (await readLevel(game))
+      ? { points, level }
+      : null;
+  };
+
+  /** Lets go of a square; the points show only then, so a read of them is
+   *  from after every click before it. */
+  const letGo = async (square: number): Promise<Count> => {
+    const count = await clickSquare(square, (selected) =>
+      selected === null ? readCount() : Promise.resolve(null)
+    );
+    if (count === null) {
+      throw new Error(
+        "the Research Points left do not read on the Research screen"
+      );
+    }
+    return count;
+  };
+
+  /** The points the rules give, at the Research level on screen. */
+  const pointsOf = (of: ResearchAccount, level: number): number =>
+    owned({ ...of, level }).value.pointsLeft;
+
+  // ── The buys ─────────────────────────────────────────────────────────────
+
+  const bought: ResearchBuy[] = [];
+  /** UPGRADE was clicked and what it did is not known yet. */
+  let open: ResearchBuy | null = null;
+
+  /** Makes sure that no point was spent since the last Save. Bonuses that
+   *  count as 0 only hide points, so the Save's number is the least there is. */
+  const checkPoints = ({ points, level }: Count): void => {
+    const least = pointsOf(account, level);
+    if (points < least) {
+      throw new Error(
+        `the screen has ${pointsText(points)} left and the last Save ${least}: some were spent since`
+      );
+    }
+    if (owned(account).missing.length > 0) {
+      log(
+        "info",
+        `${pointsText(points)} left on screen; how many the Save has is not known`
+      );
+    } else if (points > least) {
+      log(
+        "info",
+        `${pointsText(points)} left on screen, ${points - least} more than in the last Save: only the list is bought`
+      );
+    }
+  };
+
+  /** Clicks UPGRADE with the square selected; the level the panel then has. */
+  const upgrade = async ({ square, level }: ResearchBuy): Promise<number> => {
+    await game.click(UPGRADE);
+    const risen = await until(async () => {
+      const { selected } = await readSquare(game);
+      return ifIt(square, selected)?.level === level ? level : null;
+    });
+    if (risen !== null) {
+      return risen;
+    }
+    // The game closes the screen after a buy that gives a Lens (72 and 91).
+    if (!(await isResearchOpen(game))) {
+      await openResearch(deps);
+    }
+    return (await select(square)).level;
+  };
+
+  /** Buys one level; the count after it. */
+  const buy = async (step: ResearchBuy, first: Count): Promise<Count> => {
+    const { square, level } = step;
+    const after = withSquare(square, level);
+    let before = first;
+    for (let clicks = 1; ; clicks++) {
+      open = step;
+      const shown = await upgrade(step);
+      const count = await letGo(square);
+      const gain = (of: ResearchAccount): number =>
+        pointsOf(of, count.level) - pointsOf(account, before.level);
+      const said = `${squareAt(square)} reads level ${shown}, and ${pointsText(before.points)} became ${count.points}`;
+      if (shown === level && count.points === before.points + gain(after)) {
+        open = null;
+        account = after;
+        bought.push(step);
+        log(
+          "info",
+          `bought ${stepText(step)}: ${pointsText(count.points)} left`
+        );
+        return count;
+      }
+      const isUntouched =
+        shown === level - 1 && count.points === before.points + gain(account);
+      if (!isUntouched) {
+        throw new Error(
+          `buying stops: after UPGRADE on ${stepText(step)}, ${said} where ${before.points + gain(after)} were expected`
+        );
+      }
+      open = null;
+      if (clicks === UPGRADE_CLICKS) {
+        throw new Error(
+          `buying stops: the game took none of ${UPGRADE_CLICKS} clicks on UPGRADE for ${stepText(step)}`
+        );
+      }
+      log("warn", `the click on UPGRADE did nothing (${said}): once more`);
+      before = count;
+      const again = await select(square);
+      if (again.level !== level - 1) {
+        throw new Error(
+          `buying stops: ${squareAt(square)} now reads level ${again.level}, and no point was spent`
+        );
+      }
+    }
+  };
+
+  const buyList = async (): Promise<void> => {
+    let count = await until(readCount);
+    if (count === null) {
+      throw new Error(
+        "the Research Points left do not read on the Research screen"
+      );
+    }
+    let isChecked = false;
+    for (const step of list) {
+      const { square, level } = step;
+      const seen = await select(square);
+      if (seen.level >= level) {
+        account = withSquare(square, seen.level);
+        log("info", `${stepText(step)} is bought already`);
+        count = await letGo(square);
+        continue;
+      }
+      if (seen.level !== level - 1) {
+        throw new Error(
+          `${squareAt(square)} is at level ${seen.level}, so level ${level} is not its next: the list is old`
+        );
+      }
+      if (count.points < 1) {
+        log("info", `no Research Point is left for ${stepText(step)}`);
+        return;
+      }
+      if (!isChecked) {
+        checkPoints(count);
+        isChecked = true;
+      }
+      count = await buy(step, count);
+    }
+  };
+
+  const buyAndTell = async (): Promise<void> => {
+    try {
+      await buyList();
+    } finally {
+      if (open !== null) {
+        log(
+          "warn",
+          `whether ${stepText(open)} was bought is not known: UPGRADE was clicked and the screen did not say`
+        );
+      }
+      log(
+        "info",
+        `bought ${bought.length} of the ${list.length} levels on the list${bought.length === 0 ? "" : `: ${bought.map(stepText).join(", ")}`}`
+      );
+    }
+  };
+
+  const stays = await visitResearch(deps, { snapshot, visitor }, buyAndTell);
+  if (stays !== null) {
+    log("warn", `nothing bought: ${stays}`);
+  }
+};

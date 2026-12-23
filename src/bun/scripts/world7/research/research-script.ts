@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { ResearchMode } from "../../../../types/scripts";
+import type { ResearchArgs } from "../../../../types/scripts";
 import { workersDir } from "../../../paths";
 import { setState } from "../../../state-hub";
 import { delay } from "../../../utils/cancellation-token";
@@ -7,6 +7,7 @@ import { logger } from "../../../utils/index";
 import { defineScript } from "../../define-script";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { closePanels } from "../../game-nav/world-map";
+import { runBuys } from "./buy";
 import { createLensMemory } from "./lens-memory";
 import { runLenses } from "./lenses";
 import { createTripMemory } from "./memory";
@@ -32,10 +33,10 @@ const tripMemory = createTripMemory((state) => setState("researchTrip", state));
 const lensMemory = createLensMemory((rate) => setState("researchRate", rate));
 
 /** The one Research Script (#372); its mode is the first Run arg. */
-export default defineScript<[ResearchMode]>({
+export default defineScript<ResearchArgs>({
   id: "world7.research.research",
   name: "Research",
-  run: async ({ game, token, save, args: [mode] }) => {
+  run: async ({ game, token, save, args }) => {
     const common = {
       game,
       save,
@@ -47,9 +48,12 @@ export default defineScript<[ResearchMode]>({
         await closePanels(game, token, log);
       },
     };
-    switch (mode) {
+    switch (args[0]) {
       case "observations":
         await runObservationTrip({ ...common, memory: tripMemory });
+        return;
+      case "buy":
+        await runBuys(common, args[1]);
         return;
       case "lenses": {
         const planning = createResearchPlanning({
@@ -68,7 +72,7 @@ export default defineScript<[ResearchMode]>({
         return;
       }
       default:
-        log("error", `unknown mode ${String(mode)}`);
+        log("error", `unknown mode ${String(args[0])}`);
     }
   },
 });

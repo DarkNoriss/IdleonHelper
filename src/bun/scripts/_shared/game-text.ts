@@ -1,8 +1,8 @@
 // The game's fonts of small text the Scripts read (ADR 0041). Every glyph
-// is cut from the game's own font images (fonts 109 and 80) with the rule of
-// `readText`: fill is V >= 200. On Frames the text matched them exactly, and
-// some letters differ in a single pixel ("h" and "k"), so only an exact match
-// is accepted.
+// is cut from the game's own font images (109, 80 and those named below) with
+// the rule of `readText`: fill is V >= 200. On Frames the text matched them
+// exactly, and some letters differ in a single pixel ("h" and "k"), so only an
+// exact match is accepted.
 
 import type { ReadTextRequest, Rect, TextGlyph } from "../../game/game";
 
@@ -55,6 +55,19 @@ const LEVEL_GLYPHS: TextGlyph[] = [
   ...named("bold_tall", { level: "Lv." }),
 ];
 
+// Font 472. Its "0" is its "O", and its "j" is an "i" with a tail.
+const HEADING_GLYPHS: TextGlyph[] = [
+  ...each("heading", "upper", LOWER.toUpperCase()),
+  ...each("heading", "lower", LOWER.replace("j", "")),
+  ...each("heading", "digit", "123456789"),
+  ...named("heading", {
+    apostrophe: "'",
+    hyphen: "-",
+    comma: ",",
+    exclamation: "!",
+  }),
+];
+
 const EXACT = { maxDistance: 0, margin: 1 };
 const FILL_V = 200;
 
@@ -96,6 +109,27 @@ export const boldText = (region: Omit<Rect, "height">): ReadTextRequest => ({
   fillV: BOLD_FILL_V,
   accept: EXACT,
 });
+
+/**
+ * A heading in white (font 472), such as the name of the selected Grid square;
+ * `region` starts on the top row of its capitals. The tails are left out, as
+ * lines may stand right under them. A "0" reads as "O" and a "j" as "i".
+ */
+export const headingText = (region: Omit<Rect, "height">): ReadTextRequest => ({
+  region: { ...region, height: 11 },
+  glyphs: HEADING_GLYPHS,
+  fillV: FILL_V,
+  accept: EXACT,
+});
+
+/**
+ * The "Lv 1/2" of the selected Grid square, white, green or gold (fonts 319,
+ * 323 and 324): the digits are the bold ones, and "Lv" reads as one "?".
+ * `region` starts on the row above it.
+ */
+export const squareLevelText = (
+  region: Omit<Rect, "height">
+): ReadTextRequest => ({ ...boldText(region), fillV: FILL_V });
 
 /** The "Lv. 68" of the bottom bar (font 108 as it is made); `region` starts
  *  on the row above it. */

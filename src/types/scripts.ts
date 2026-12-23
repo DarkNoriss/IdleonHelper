@@ -44,9 +44,16 @@ export type SushiSettings = {
  */
 export type SushiUpgradeBuy = { position: number; id: number };
 
-/** The Research Script's modes; `observations` makes one Observation trip and
- *  `lenses` places the Lenses once. */
-export type ResearchMode = "observations" | "lenses";
+/** One level of one Grid square, for one Research Point: the square by its
+ *  index, and the level the point brings it to. */
+export type ResearchBuy = { square: number; level: number };
+
+/** The Research Script's modes with their args; `observations` makes one
+ *  Observation trip, `lenses` places the Lenses once, and `buy` buys the list
+ *  it is given, in its order and nothing else. */
+export type ResearchArgs =
+  | ["observations" | "lenses"]
+  | ["buy", readonly ResearchBuy[]];
 
 /** The total rate as last read on the Research screen. */
 export type ResearchRate = {
@@ -104,7 +111,7 @@ export type ScriptMap = {
     args: [SushiMode, SushiSettings?, SushiUpgradeBuy[]?];
     result: undefined;
   };
-  "world7.research.research": { args: [ResearchMode]; result: undefined };
+  "world7.research.research": { args: ResearchArgs; result: undefined };
   "world3.construction.apply": { args: [OptimalStep[]]; result: undefined };
   "world3.construction.collectCogs": { args: []; result: undefined };
   "world3.construction.trashCogs": { args: []; result: undefined };
