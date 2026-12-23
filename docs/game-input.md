@@ -61,13 +61,22 @@ No fixed timing removes the losses, so a redo is needed with every one of them. 
 
 ## What to use
 
-There is no shared helper for a drag yet; #483 is to build one. Until then, copy the nearest pattern:
+**For one drag, use `checkedDrag`** in `src/bun/scripts/_shared/checked-drag.ts`. Give it the drag, a read of the result, and a judge that says `landed`, `unchanged` or `other`. It reads until the drag landed or 1.5 s are over, and sends it again only on `unchanged`, 3 times at most. It returns the outcome and how often it sent; what to do on `unchanged` or `other` is the Script's to decide.
 
-- **One drag, one read:** `carryOut` in `world7/sushi-station/sushi-modes.ts`. It waits 1.5 s at most for a change (ADR 0037), sends the drag once more if nothing changed, then plans again.
+- **The judge compares with a read from before the drag**, and names what only this drag can have changed. `general/cards/card-navigation.ts` (where a header lies) and `world6/farming/bean-trading-get-tickets.ts` (which inventory slots are empty) are the examples. Both were built on a fake Game and not yet checked in the live game (2026-12-23, #483).
+- **A drag that cannot change anything looks lost**, such as one on a list that is at its end. Do not make `unchanged` an error where that can happen.
+
+Some Scripts have their own loop, because their read does more than check the drag:
+
+- **A read that also carries a plan's timing:** `carryOut` in `world7/sushi-station/sushi-modes.ts`. It waits 1.5 s at most for a change (ADR 0037), sends the drag once more if nothing changed, then plans again.
 - **Many drags, one read:** the batched Swaps in the same file (ADR 0021).
 - **A drag that may end beside its target:** `world7/research/shape-player.ts`. It drags on from where the thing now lies.
 
-Drags with no check of their own today: `world3/construction/construction-apply.ts` (see #475), `world6/farming/bean-trading-get-tickets.ts`, and the first drag of the Compass Scripts.
+Drags whose result is not checked today:
+
+- `world3/construction/construction-apply.ts` (see #475)
+- the first drag of the Compass Scripts, and the second one of `centerNode` in `class-specific/compass/compass-utils.ts`
+- `world6/farming/bean-trading-trade-crops.ts`, which only waits for the trade dialog and stops when it does not come
 
 ## A frozen game is something else
 

@@ -1,13 +1,25 @@
-import type { Game, Point, Target } from "../../../game/game";
+import type {
+  Game,
+  Point,
+  SightingsOf,
+  Target,
+  Targets,
+} from "../../../game/game";
 import type { CancellationToken } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/logger";
+import { checkedDrag } from "../../_shared/checked-drag";
 import {
   CARD_CATEGORIES,
   CARD_CATEGORY_BOTTOM,
   CARD_CATEGORY_TOP,
 } from "./card-categories";
 
-const MAX_SCROLL_ATTEMPTS = 20;
+/** The list is held this far above the middle of a category's header. */
+const GRAB_ABOVE_HEADER = 7;
+/** A header this close to where it was aimed at is there. */
+const AT_ANCHOR_PX = 8;
+/** A header that moved no further than this did not move. */
+const STILL_PX = 2;
 
 const categoryTarget = (index: number): Target => ({
   image: CARD_CATEGORIES[index]!.categoryImage,
@@ -30,22 +42,68 @@ const findCurrentCategory = async (game: Game): Promise<number> => {
   return index;
 };
 
-// Find a category's position and drag it to the anchor point
+/**
+ * Drags a category's header to the anchor and reads where it went. With
+ * `next`, the drag is there to bring that category into view; answers whether
+ * it is. At an end of the list the header cannot move, which looks like a
+ * lost drag, so a header that stays where it was is logged and no error.
+ */
 const dragCategory = async (
   index: number,
   anchor: Point,
-  game: Game
-): Promise<void> => {
-  const category = CARD_CATEGORIES[index]!;
+  game: Game,
+  token: CancellationToken,
+  next?: number
+): Promise<boolean> => {
+  const { categoryName } = CARD_CATEGORIES[index]!;
   const found = await game.waitFor(categoryTarget(index));
   if (found.length === 0) {
-    throw new Error(`Category ${category.categoryName} not found on screen`);
+    throw new Error(`Category ${categoryName} not found on screen`);
   }
-  const point = { x: 410, y: found[0]!.point.y - 7 };
+  const headerY = found[0]!.point.y;
+  const from = { x: 410, y: headerY - GRAB_ABOVE_HEADER };
   logger.log(
-    `Dragging ${category.categoryName} from (${point.x}, ${point.y}) to anchor`
+    `Dragging ${categoryName} from (${from.x}, ${from.y}) to (${anchor.x}, ${anchor.y})`
   );
-  await game.drag(point, anchor, { instant: true });
+
+  const targets: Targets = {
+    header: categoryTarget(index),
+    ...(next === undefined ? {} : { next: categoryTarget(next) }),
+  };
+  const isNextIn = (seen: SightingsOf<Targets>) =>
+    next === undefined || (seen.next?.length ?? 0) > 0;
+  const { outcome, sends, read } = await checkedDrag(game, token, {
+    from,
+    to: anchor,
+    options: { instant: true },
+    read: () => game.look(targets),
+    judge: (seen) => {
+      const y = seen.header?.[0]?.point.y;
+      const isAtAnchor =
+        y !== undefined &&
+        Math.abs(y - GRAB_ABOVE_HEADER - anchor.y) <= AT_ANCHOR_PX;
+      const isStill = y !== undefined && Math.abs(y - headerY) <= STILL_PX;
+      // A step has done its work once the list moved and the next one shows.
+      const isDone = isAtAnchor || (next !== undefined && !isStill);
+      if (isDone && isNextIn(seen)) {
+        return "landed";
+      }
+      return isStill ? "unchanged" : "other";
+    },
+  });
+
+  if (outcome === "unchanged") {
+    logger.log(
+      `${categoryName} did not move in ${sends} drags: lost, or the list is at its end`
+    );
+  } else if (outcome === "other") {
+    logger.log(`The drag of ${categoryName} did not end where it should`);
+  } else if (sends > 1) {
+    logger.log(
+      `${categoryName} moved on drag ${sends}; the game lost the ones before`
+    );
+  }
+  return isNextIn(read);
 };
 
 export const navigateToCategory = async (
@@ -69,7 +127,7 @@ export const navigateToCategory = async (
 
   if (currentIndex === targetIndex) {
     if (knownIndex === undefined) {
-      await dragCategory(targetIndex, CARD_CATEGORY_TOP, game);
+      await dragCategory(targetIndex, CARD_CATEGORY_TOP, game, token);
     }
     return targetIndex;
   }
@@ -82,33 +140,22 @@ export const navigateToCategory = async (
     token.throwIfCancelled();
 
     // Drag current category out of the way to reveal the next one
-    await dragCategory(
+    const nextIndex = i + step;
+    const isNextIn = await dragCategory(
       i,
       scrollDown ? CARD_CATEGORY_TOP : CARD_CATEGORY_BOTTOM,
-      game
+      game,
+      token,
+      nextIndex
     );
-
-    // Wait for next category to appear
-    const nextIndex = i + step;
-    const nextCategory = CARD_CATEGORIES[nextIndex]!;
-    let found = false;
-
-    for (let attempt = 0; attempt < MAX_SCROLL_ATTEMPTS; attempt++) {
-      const visible = await game.look(categoryTarget(nextIndex));
-      if (visible.length > 0) {
-        found = true;
-        break;
-      }
-    }
-
-    if (!found) {
+    if (!isNextIn) {
       throw new Error(
-        `Failed to find ${nextCategory.categoryName} after scrolling`
+        `Failed to find ${CARD_CATEGORIES[nextIndex]!.categoryName} after scrolling`
       );
     }
   }
 
   // Target is now visible, drag to top
-  await dragCategory(targetIndex, CARD_CATEGORY_TOP, game);
+  await dragCategory(targetIndex, CARD_CATEGORY_TOP, game, token);
   return targetIndex;
 };
