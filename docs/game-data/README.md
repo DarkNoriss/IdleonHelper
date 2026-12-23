@@ -11,6 +11,8 @@ The other envelope fields (`charNames`, `accountCreateTime`, `guildData`, `tourn
 
 ## Writing a Game-data doc
 
+Other people's calculators and parsers are good leads: see [outside-tools.md](../agents/outside-tools.md) for which ones, how current they are and what their licences allow.
+
 - One file per feature, named like its parser: `docs/game-data/<feature>.md`. Add it to the list below.
 - The header names the sources with their commit or revision (a repo at a commit, a wiki page at an `oldid`, the game build read, a live check with its date).
 - One table row per key and index (`Sushi[4][3]`), with these columns:
@@ -36,10 +38,11 @@ The other envelope fields (`charNames`, `accountCreateTime`, `guildData`, `tourn
 
 ## Docs
 
-| Doc                                  | Feature                                         | Keys                                                                                                                                                         |
-| ------------------------------------ | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [research.md](research.md)           | World 7 Research, and which character is active | `Research`, `Lv0_<char>[14]`, `[20]`, `Exp0_<char>[20]`, `ExpReq0_<char>[20]`, `PTimeAway_<char>`, `TimeAway.ShopRestock`, `WeeklyBoss.d_71`, `d_72`, `d_76` |
-| [sushi-station.md](sushi-station.md) | World 7 Sushi Station                           | `Sushi`, `Lv0_<char>[20]`, `Spelunk[52]`, `Menagerie[3][10]`, `Menagerie[0][2]`                                                                              |
+| Doc                                  | Feature                                                 | Keys                                                                                                                                                                                                                              |
+| ------------------------------------ | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [research.md](research.md)           | World 7 Research, and which character is active         | `Research`, `Lv0_<char>[14]`, `[20]`, `Exp0_<char>[20]`, `ExpReq0_<char>[20]`, `PTimeAway_<char>`, `TimeAway.GlobalTime`, `TimeAway.ShopRestock`, `Spelunk[0][6]`, `WeeklyBoss.d_71`, `d_72`, `d_76`, `Ninja[102][9]`, `Sushi[5]` |
+| [sushi-station.md](sushi-station.md) | World 7 Sushi Station                                   | `Sushi`, `Lv0_<char>[20]`, `Spelunk[52]`, `Menagerie[3][10]`, `Menagerie[0][2]`                                                                                                                                                   |
+| [world-map.md](world-map.md)         | Where a character is, and which maps it can teleport to | `CurrentMap_<char>`, `KLA_<char>`, `BuffsActive_<char>`                                                                                                                                                                           |
 
 ## Key index
 
@@ -55,7 +58,7 @@ A new top-level key gets a row here even if it stays `unknown`. `src/shared/game
 
 `sample-save.json` is a real Save trimmed by allow-list: every key name of `data` and `companion` stays, only `mapped` and `partly` keys keep their values, every other value is an empty value of the same JSON type (`""`, `0`, `[]`, `{}`, `false`, `null`), and the envelope fields other than `data` and `companion` are `null`.
 
-Today it holds two Saves of one account: `Sushi`, `Spelunk` and `Menagerie` are from an earlier day than the rest, because the Sushi Station's tests are pinned to that Board.
+Today it holds three Saves of one account: `Sushi`, `Spelunk` and `Menagerie` are from an earlier day than the rest, because the Sushi Station's tests are pinned to that Board, and `KLA_<char>`, `CurrentMap_<char>` and `BuffsActive_<char>` are from a day later.
 
 To refresh it:
 
@@ -63,7 +66,7 @@ To refresh it:
 2. Run `bun scripts/trim-save.ts <raw save file>`. It prints the keys missing from this index.
 3. Add a row for each new key, run the script again, and run `bun test`.
 
-A key changes from `unknown` to `mapped` or `partly` in the same change that documents it; trim again so the Sample Save carries its value. The exception: `BundlesReceived`, `companion.l` and `OptLacc` stay `unknown` though [sushi-station.md](sushi-station.md#doublers) and [research.md](research.md#companions) say what they read of them, so the Sample Save carries no purchases.
+A key changes from `unknown` to `mapped` or `partly` in the same change that documents it; trim again so the Sample Save carries its value. The exceptions: `BundlesReceived`, `companion.l` and `OptLacc` stay `unknown` though [sushi-station.md](sushi-station.md#doublers) and [research.md](research.md#companions) say what they read of them, so the Sample Save carries no purchases; so do `ChestOrder` and `ChestQuantity` ([research.md](research.md#the-storage-chest)), so it carries no one's chest; and `QuestComplete_<char>` and `InventoryOrder_<char>` ([world-map.md](world-map.md#keys)), so it carries no one's items. `Boats` and `Rift` stay `unknown` too until the next refresh from a raw Save: [research.md](research.md#what-some-grid-squares-wait-for) says what is read of them. `Ninja` is `partly`, but its value in the Sample Save is still empty: trimming again needs a raw Save, and none was at hand in #411.
 
 ### `data`
 
@@ -164,17 +167,17 @@ A key changes from `unknown` to `mapped` or `partly` in the same change that doc
 | `Breeding`                  | unknown | -                                     |
 | `BribeStatus`               | unknown | -                                     |
 | `Bubba`                     | unknown | -                                     |
-| `BuffsActive_0`             | unknown | -                                     |
-| `BuffsActive_1`             | unknown | -                                     |
-| `BuffsActive_2`             | unknown | -                                     |
-| `BuffsActive_3`             | unknown | -                                     |
-| `BuffsActive_4`             | unknown | -                                     |
-| `BuffsActive_5`             | unknown | -                                     |
-| `BuffsActive_6`             | unknown | -                                     |
-| `BuffsActive_7`             | unknown | -                                     |
-| `BuffsActive_8`             | unknown | -                                     |
-| `BuffsActive_9`             | unknown | -                                     |
-| `BuffsActive_10`            | unknown | -                                     |
+| `BuffsActive_0`             | mapped  | [world-map.md](world-map.md#keys)     |
+| `BuffsActive_1`             | mapped  | [world-map.md](world-map.md#keys)     |
+| `BuffsActive_2`             | mapped  | [world-map.md](world-map.md#keys)     |
+| `BuffsActive_3`             | mapped  | [world-map.md](world-map.md#keys)     |
+| `BuffsActive_4`             | mapped  | [world-map.md](world-map.md#keys)     |
+| `BuffsActive_5`             | mapped  | [world-map.md](world-map.md#keys)     |
+| `BuffsActive_6`             | mapped  | [world-map.md](world-map.md#keys)     |
+| `BuffsActive_7`             | mapped  | [world-map.md](world-map.md#keys)     |
+| `BuffsActive_8`             | mapped  | [world-map.md](world-map.md#keys)     |
+| `BuffsActive_9`             | mapped  | [world-map.md](world-map.md#keys)     |
+| `BuffsActive_10`            | mapped  | [world-map.md](world-map.md#keys)     |
 | `BugInfo`                   | unknown | -                                     |
 | `bun_c`                     | unknown | -                                     |
 | `bun_i`                     | unknown | -                                     |
@@ -262,17 +265,17 @@ A key changes from `unknown` to `mapped` or `partly` in the same change that doc
 | `CSetEq_9`                  | unknown | -                                     |
 | `CSetEq_10`                 | unknown | -                                     |
 | `CSver`                     | unknown | -                                     |
-| `CurrentMap_0`              | unknown | -                                     |
-| `CurrentMap_1`              | unknown | -                                     |
-| `CurrentMap_2`              | unknown | -                                     |
-| `CurrentMap_3`              | unknown | -                                     |
-| `CurrentMap_4`              | unknown | -                                     |
-| `CurrentMap_5`              | unknown | -                                     |
-| `CurrentMap_6`              | unknown | -                                     |
-| `CurrentMap_7`              | unknown | -                                     |
-| `CurrentMap_8`              | unknown | -                                     |
-| `CurrentMap_9`              | unknown | -                                     |
-| `CurrentMap_10`             | unknown | -                                     |
+| `CurrentMap_0`              | mapped  | [world-map.md](world-map.md#keys)     |
+| `CurrentMap_1`              | mapped  | [world-map.md](world-map.md#keys)     |
+| `CurrentMap_2`              | mapped  | [world-map.md](world-map.md#keys)     |
+| `CurrentMap_3`              | mapped  | [world-map.md](world-map.md#keys)     |
+| `CurrentMap_4`              | mapped  | [world-map.md](world-map.md#keys)     |
+| `CurrentMap_5`              | mapped  | [world-map.md](world-map.md#keys)     |
+| `CurrentMap_6`              | mapped  | [world-map.md](world-map.md#keys)     |
+| `CurrentMap_7`              | mapped  | [world-map.md](world-map.md#keys)     |
+| `CurrentMap_8`              | mapped  | [world-map.md](world-map.md#keys)     |
+| `CurrentMap_9`              | mapped  | [world-map.md](world-map.md#keys)     |
+| `CurrentMap_10`             | mapped  | [world-map.md](world-map.md#keys)     |
 | `CYAFKdoubles`              | unknown | -                                     |
 | `CYAnvilTabsOwned`          | unknown | -                                     |
 | `CYCharSlotsMTX`            | unknown | -                                     |
@@ -485,17 +488,17 @@ A key changes from `unknown` to `mapped` or `partly` in the same change that doc
 | `ItemQTY_9`                 | unknown | -                                     |
 | `ItemQTY_10`                | unknown | -                                     |
 | `Jars`                      | unknown | -                                     |
-| `KLA_0`                     | unknown | -                                     |
-| `KLA_1`                     | unknown | -                                     |
-| `KLA_2`                     | unknown | -                                     |
-| `KLA_3`                     | unknown | -                                     |
-| `KLA_4`                     | unknown | -                                     |
-| `KLA_5`                     | unknown | -                                     |
-| `KLA_6`                     | unknown | -                                     |
-| `KLA_7`                     | unknown | -                                     |
-| `KLA_8`                     | unknown | -                                     |
-| `KLA_9`                     | unknown | -                                     |
-| `KLA_10`                    | unknown | -                                     |
+| `KLA_0`                     | mapped  | [world-map.md](world-map.md#keys)     |
+| `KLA_1`                     | mapped  | [world-map.md](world-map.md#keys)     |
+| `KLA_2`                     | mapped  | [world-map.md](world-map.md#keys)     |
+| `KLA_3`                     | mapped  | [world-map.md](world-map.md#keys)     |
+| `KLA_4`                     | mapped  | [world-map.md](world-map.md#keys)     |
+| `KLA_5`                     | mapped  | [world-map.md](world-map.md#keys)     |
+| `KLA_6`                     | mapped  | [world-map.md](world-map.md#keys)     |
+| `KLA_7`                     | mapped  | [world-map.md](world-map.md#keys)     |
+| `KLA_8`                     | mapped  | [world-map.md](world-map.md#keys)     |
+| `KLA_9`                     | mapped  | [world-map.md](world-map.md#keys)     |
+| `KLA_10`                    | mapped  | [world-map.md](world-map.md#keys)     |
 | `KRbest`                    | unknown | -                                     |
 | `Lab`                       | unknown | -                                     |
 | `LockedSlots_0`             | unknown | -                                     |
@@ -546,7 +549,7 @@ A key changes from `unknown` to `mapped` or `partly` in the same change that doc
 | `Money_9`                   | unknown | -                                     |
 | `Money_10`                  | unknown | -                                     |
 | `MoneyBANK`                 | unknown | -                                     |
-| `Ninja`                     | unknown | -                                     |
+| `Ninja`                     | partly  | [research.md](research.md#emporium)   |
 | `NPCdialogue_0`             | unknown | -                                     |
 | `NPCdialogue_1`             | unknown | -                                     |
 | `NPCdialogue_2`             | unknown | -                                     |

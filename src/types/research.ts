@@ -17,14 +17,53 @@ export type ResearchData = {
   rollsLeft: number | null;
   /** Failed Observation rolls since the last find. */
   missesInARow: number | null;
+  /** The game's clock when it wrote the Save, Unix time in seconds. It can lag
+   *  behind real time. */
+  gameClock: number | null;
   /** Seconds of the game's clock to the daily reset. */
   secondsToReset: number | null;
   /** The character played last; null when the Save does not name one. */
   activeCharacter: ResearchCharacter | null;
   characters: ResearchCharacter[];
+  /** `Quest115` items in the storage chest, two hours of Research each; null
+   *  when the Save lacks the chest. */
+  hourItemsInChest: number | null;
   /** null without a companion list: unknown, not none. */
   companions: Record<ResearchCompanionId, CompanionBonus> | null;
+  /** What the Lenses' rates need of other features, by the rules' names; null
+   *  when the Save lacks it. */
+  bonuses: Record<ResearchOutsideBonus, number | null>;
+  conditions: SquareConditions;
 };
+
+/** What the player must have elsewhere in the game before some Grid squares do
+ *  anything. */
+export type SquareCondition =
+  /** One of the Rat King's crowns. */
+  | "firstCrown"
+  /** Lore Boss 7 beaten in Spelunking. */
+  | "loreBoss7"
+  /** A Sailing boat at level 400. */
+  | "boat400"
+  /** The World 7 Button pressed at least once. */
+  | "button"
+  /** Cooking Mastery opened, by the Rift or companion 87. */
+  | "cookingMastery";
+
+/** Whether each is met; null when the Save does not say. */
+export type SquareConditions = Readonly<
+  Record<SquareCondition, boolean | null>
+>;
+
+/** Clouds, the Emporium, the Jelly Operator and the Sushi Station. */
+export type ResearchOutsideBonus =
+  | "cloud71"
+  | "cloud72"
+  | "cloud76"
+  | "sushi53"
+  | "emporium46"
+  | "jelly7"
+  | "jelly25";
 
 export type GridSquare = {
   level: number;

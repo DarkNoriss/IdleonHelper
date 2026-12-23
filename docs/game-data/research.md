@@ -1,10 +1,10 @@
 # Research (World 7)
 
-What the Save's `Research` key holds, the per-character keys behind it, what the companions add, and the game's formulas. Read by `src/parsers/research.ts` and `src/parsers/research-grid.ts`. Format: [README](README.md).
+What the Save's `Research` key holds, the per-character keys behind it, what the companions add, and the game's formulas. Read by `src/parsers/research.ts`, `src/parsers/research-grid.ts`, `src/parsers/square-conditions.ts` and `src/parsers/chest.ts`; the formulas are `src/shared/research/rules.ts`, where the Lenses are on screen `src/shared/research/lens-moves.ts`, the rule for who owns a square `src/shared/research/shapes.ts` (the Grid shape plan and its moves build on it: `shape-plan.ts` and `shape-moves.ts` beside it) and the game's tables `src/shared/research/tables.ts`. Format: [README](README.md).
 
 ## Sources
 
-- **N.js**: the installed Steam game's `resources/app.asar`, `distBuild/static/game/N.js` (file dated 2026-12-20), read on 2026-12-22 for #363 and #364 and on 2026-12-23 for #402 (companions, `PTimeAway`). Research is `_customBlock_ResearchStuff`.
+- **N.js**: the installed Steam game's `resources/app.asar`, `distBuild/static/game/N.js` (file dated 2026-12-20), read on 2026-12-22 for #363 and #364 and on 2026-12-23 for #402 (companions, `PTimeAway`) and #403 (Stickers, Button, Jelly bonuses, the tables), and #404 (Grid shapes: `CustomLists.Research[0]`, `[1]` and step `f` of `_customEvent_ResearchStuffs`), and #411 (how the Research screen takes Lenses, `EmporiumBonus`). Research is `_customBlock_ResearchStuff`.
 - **ITB**: IdleonToolbox at commit `62db782f00`, `parsers/world-7/research.ts` and its live test (game 2.3.561). Its Research formulas agree with N.js.
 - **Saves**: Local saves the running game wrote about 3 minutes apart on 2026-12-22 (#363, #364). `verified` here means that a number of the running game agrees: one it wrote to its Save, or one on its screen.
 - **Live**: the Research screens (#365), the Observation panel and one roll (#366, #394), all on 2026-12-22.
@@ -52,10 +52,12 @@ A JSON string: an array of 21 arrays. Minehead, Stickers, the Jelly Operator and
 | `[15]`, `[16]`  | number, 10; int, 10 | Jelly cell EXP; level                                                                                                                                     | N.js                                                         | game code  | 2026-12-22 |
 | `[17]`          | int, 100            | Jelly Operator upgrade levels                                                                                                                             | N.js                                                         | game code  | 2026-12-22 |
 | `[18]`          | int, 3              | Jelly Operator board plots bought                                                                                                                         | N.js                                                         | game code  | 2026-12-22 |
-| `[19]`          | int, 14             | Ore Munchers, 2 values each: rank first; the second is **unknown**                                                                                        | N.js                                                         | game code  | 2026-12-22 |
+| `[19]`          | int, 14             | Ore Munchers, 2 values each: rank, then EXP towards the next rank                                                                                         | N.js: a claim adds the hourly EXP, a rank takes its cost off | game code  | 2026-12-23 |
 | `[20]`          | int, 35             | Ore Munchers, 5 upgrade levels each                                                                                                                       | N.js                                                         | game code  | 2026-12-22 |
 
 A Grid square's level says what was bought; which squares can be bought, and how many Lenses and Grid shapes are owned, follow from the level (below). Places in `[5]` and `[6]` are Frame points with y smaller by 32, the title bar.
+
+**Two totals are counted late** (game code, 2026-12-23): square 94 multiplies by the Insight levels in `[4]` and square 112 by the finds in `[2]`, but the game keeps both sums in memory, not in the Save. It counts them on first use after a start (inferred), when the Research screen opens, and the finds also when square 112 is bought. So a new Insight level or a new find raises Research EXP through these two squares only once the screen was opened. The Insight level's own part (square 93) counts at once. Not checked on screen.
 
 ## Characters
 
@@ -92,17 +94,66 @@ A character is one with a `Lv0_<char>` key. The Sample Save has 11, `Lv0_0` to `
 
 `WeeklyBoss` is a JSON string of an object.
 
+## Emporium
+
+| Key                    | Type / unit | Meaning                                                                                                                                                     | How we know                                                                        | Confidence | Checked    |
+| ---------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ---------- | ---------- |
+| `Ninja[102][9]`        | string      | The Jade Emporium bonuses bought, one character each: bonus `t` is bought when the game's `Number2Letter[t]` is in it. Research reads bonus 46, a capital T | N.js (`EmporiumBonus`); the letter from ITB's `number2letter`, `_` at 0, `S` at 45 | game code  | 2026-12-23 |
+| `Ninja`, other indices | -           | Not mapped                                                                                                                                                  | -                                                                                  | unknown    | -          |
+
+`Ninja` is a JSON string of an array. The rates on screen in #365 need bonus 46 on that account, but its `Ninja` was not kept, so the letter was **not** checked against them.
+
+**Sushi bonus 53** is on with more than 53 kinds of Sushi found, by `Sushi[5]` ([sushi-station.md](sushi-station.md)).
+
 ## Options
 
-`OptLacc` stays `unknown` in the key index, so the Sample Save carries none of it (it also holds purchases). Of these, the parsers read the two marked rows for Research.
+`OptLacc` stays `unknown` in the key index, so the Sample Save carries none of it (it also holds purchases). Of these, the parsers read the three marked rows for Research.
 
-| Key                     | Type / unit | Meaning                                                                                                    | How we know                               | Confidence | Checked    |
-| ----------------------- | ----------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------- | ---------- | ---------- |
-| `OptLacc[499]`, `[500]` | number      | Totals that squares 150 and 151 add to daily: Masterclass cost cut, Spelunking POW                         | N.js                                      | game code  | 2026-12-22 |
-| `OptLacc[501]`          | int         | 1 once today's boosted "All Quick" is used (square 170)                                                    | N.js                                      | game code  | 2026-12-22 |
-| `OptLacc[512]`          | int         | Tutorial step: 1 found an Observation, 2 placed a Lens, 3 bought a square. No square can be bought below 2 | N.js                                      | game code  | 2026-12-22 |
-| `OptLacc[514]` (read)   | int         | Failed rolls in a row. A find sets it to 0                                                                 | N.js; one miss took it from 0 to 1 (#394) | verified   | 2026-12-22 |
-| `OptLacc[606]` (read)   | string      | Companion ids that a pet bonus token turns on, a comma list; empty or 0 for none                           | N.js                                      | game code  | 2026-12-22 |
+| Key                     | Type / unit | Meaning                                                                                                     | How we know                               | Confidence | Checked    |
+| ----------------------- | ----------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------- | ---------- | ---------- |
+| `OptLacc[499]`, `[500]` | number      | Totals that squares 150 and 151 add to daily: Masterclass cost cut, Spelunking POW                          | N.js                                      | game code  | 2026-12-22 |
+| `OptLacc[501]`          | int         | 1 once today's boosted "All Quick" is used (square 170)                                                     | N.js                                      | game code  | 2026-12-22 |
+| `OptLacc[512]`          | int         | Tutorial step: 1 found an Observation, 2 placed a Lens, 3 bought a square. No square can be bought below 2  | N.js                                      | game code  | 2026-12-22 |
+| `OptLacc[514]` (read)   | int         | Failed rolls in a row. A find sets it to 0                                                                  | N.js; one miss took it from 0 to 1 (#394) | verified   | 2026-12-22 |
+| `OptLacc[594]` (read)   | int         | Presses of the Button on the Mantaray map, 5 for each of its 9 bonuses in turn. Bonus 0 raises Research EXP | N.js                                      | game code  | 2026-12-23 |
+| `OptLacc[606]` (read)   | string      | Companion ids that a pet bonus token turns on, a comma list; empty or 0 for none                            | N.js                                      | game code  | 2026-12-22 |
+
+## What some Grid squares wait for
+
+These squares do nothing before the player has something elsewhere, so the buy list passes them over until then (#412). All read in N.js on 2026-12-23. `src/parsers/square-conditions.ts` reads them; a missing key is "not known", not "not met".
+
+| Key                           | Type / unit | Meaning                                                                                                                                           | Squares     | How we know                                          | Confidence | Checked    |
+| ----------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ---------------------------------------------------- | ---------- | ---------- |
+| `Research[11]`                | string[]    | Rat King crowns: the bonus of these squares is multiplied by how many there are                                                                   | 67, 68, 107 | N.js, `Grid_Bonus`                                   | game code  | 2026-12-23 |
+| `Spelunk[0][6]`               | int         | `>= 1`: Lore Boss 7 is beaten, which opens the Eclectic Sigils                                                                                    | 127, 128    | N.js, `DoWeHaveLoreN1` 6 in `GreenSigilsUnlocked`    | game code  | 2026-12-23 |
+| `Boats[b][3]`, `[5]`          | int, levels | The two levels of boat `b`. The boat's level is their sum, and the square asks for 400                                                            | 105         | N.js, `BoatFrame` and the factor at 100,000 - 99,600 | game code  | 2026-12-23 |
+| `OptLacc[594]`                | int         | Presses of the Button. That none makes these squares useless follows from what they raise                                                         | 125, 126    | N.js                                                 | inferred   | 2026-12-23 |
+| `Rift[0]`                     | int         | Rift progress. Above 58, or with companion 87, Cooking Mastery is open. The game's texts call that Rift 61; why the numbers differ is **unknown** | 190         | N.js, `isMasteryUnlocked`                            | game code  | 2026-12-23 |
+| `Boats`, `Rift`, other fields | -           | Not mapped                                                                                                                                        | -           | -                                                    | unknown    | -          |
+
+That the first is its loot level and the second its speed level is a `guess`; only the sum is used. `Boats` is a JSON string of an array of arrays, `Rift` an array. Both stay `unknown` in the key index until the Sample Save is trimmed again from a raw Save, so it does not carry their values.
+
+## The storage chest
+
+| Key                | Type / unit | Meaning                                                                                                                                  | How we know                      | Confidence | Checked    |
+| ------------------ | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | ---------- | ---------- |
+| `ChestOrder[s]`    | string      | The item in chest slot `s`, by the game's own name. `Blank` for an empty slot, `LockedInvSpace` for one not owned                        | N.js                             | game code  | 2026-12-23 |
+| `ChestQuantity[s]` | number      | How many of it. `Quest115` items ("2 Hours of Research progress") each add 7,200 s to `Research[7][3]` when used, which cannot be undone | N.js; 4 on the known Save (#364) | game code  | 2026-12-23 |
+
+Both stay `unknown` in the key index, so the Sample Save does not carry a player's whole chest: its two lists are empty.
+
+## Maps of the Observations
+
+Not in the Save: which map an Observation is on is in `src/shared/research/tables.ts`. Where the maps are, and which of them a character can reach, is in [world-map.md](world-map.md).
+
+**The sparkles after an arrival** (worked out from the game's own maps in #394; seen live for Observations 26, 27 and 28). Where the character arrives depends on the map it comes from, and the camera follows it, so the same sparkles are in view after one way and not after another. `src/shared/research/arrivals.ts` holds each Observation's point on the Frame by the map before it.
+
+- The panel stands above the sparkles: its first line 84 pixels up, its right end 91 pixels to the right. Observation 33's panel is always behind the top of the Game window, so its number cannot be read and it is left to the player, like 13 and 17, which are on maps without a point.
+- Observation 4 is never in view on arrival: the character has to go down a rope. The click for it is worked out, not tried (`guess`).
+
+**The panel** (game code, and seen live): `OBSERVATION #<o + 1>`, the roll it needs, and `ROLLS LEFT: <Research[7][2]>`, or `NO ROLLS LEFT` at 0. It is there while the mouse is on the sparkles and no menu is open.
+
+**A roll and its answer** (game code, and seen live 2026-12-23, #408): the click takes 1 off `[7][2]` at once, whatever the roll gives. The answer comes later: a miss shows its number, and a find shows "OBSERVATION FOUND!" while the panel stays for about 4 s more and takes no other click. So a count that dropped does not tell a miss from a find; the panel going does, or `[2][o]` in a Save. At 0 a miss leaves the panel there, with "COME BACK TOMORROW" under it.
 
 ## Companions
 
@@ -126,6 +177,7 @@ The `companion` document's `l` lists the owned companions, one string a copy. It
 | 52  | `w7b5`                    | 0.5                          | 0.8               | EXP x1.5 / x1.8                                      | -                                              |
 | 54  | `w7b6b`                   | 1                            | 1                 | One more Grid shape from level 20                    | EXP x1.5                                       |
 | 55  | Pirate Deckhand (`w7b11`) | 15                           | 25                | +15 / +25 to the all-grid percent                    | -                                              |
+| 87  | `rift1`                   | 1                            | 1.5               | Opens Cooking Mastery, so square 190 does something  | **unknown** for Research                       |
 | 147 | Mantaray (`w7b7`)         | 50                           | 75                | Button bonuses x1.5 / x1.75, so Button 0             | -                                              |
 | 153 | `rift5`                   | 1                            | 1                 | +10 points, +20% AFK rate, EXP x2, +1 Lens           | +5 points, +10% AFK rate, EXP x3 instead of x2 |
 
@@ -149,6 +201,10 @@ From N.js. `L` is the active character's Research level, `o` an Observation, `G5
   EXP/h    = multiplier * sum over o of glasses(o) * base(o) * (1 + G93*Insight(o)/100) * kalei(o)
   ```
 
+- **The parts of the multiplier a plan can change** (game code; the grid's share verified at four layouts on screen): in the Additive part, `G31 + G50 + G51 + G90 + G110 + G94 * (Insight levels of the open Observations) + G112 * (those found) + Sticker 1`; as factors, `1 + G70/100` and `1 + Button0/100`. On the known Save the Additive part is 1639.056 percent points, and the multiplier 779.668.
+- **Sticker 1** (game code): `5 * Research[9][1] * (1 + (G68 * crowns + 30*Event 37)/100) * (1 + 20*Superbit 62/100)`, with the crowns counted in `Research[11]`. With Menagerie unlock 22 it leaves the Additive part and is a factor of its own.
+- **Button 0** (game code): what the presses give (`OptLacc[594]`) `* (1 + Comp147/100) * (1 + G125/100)`.
+- **Jelly bonus** `b` (game code) is on when `Research[7][9]` is above `b`: Jelly 7 gives 40, Jelly 25 gives 1. The known Save has 10 bosses beaten, so Jelly 7 counts there, and the Insight rates need it.
 - **Insight EXP per hour** (verified, all digits): `3 * monocles(o) * (1 + (G91 + G92)/100) * (1 + 0.35*Emporium46) * (1 + Jelly7/100) * kalei(o)`. The Research multiplier does not touch it, though the screen's "Insight rate" shows it multiplied.
 - **Insight EXP to level** (game code): `(2 + 0.7*o) * (1.75 + o/200)^lv * (1 + o^2/100) + lv`.
 - **Research EXP to level** (verified at 60, 67 and 68): `10*max(0, L-1) + 10*(1 + L^(1 + 0.04*L)/10) * 1.1^L * A^max(0, L-20)`, with the server variable `A_ResXP = 1.01`.
@@ -156,14 +212,40 @@ From N.js. `L` is the active character's Research level, `o` an Observation, `G5
 - **Lenses owned** (game code): `min(80, 1 + Kaleidoscopes + Monocles + Minehead 2, 12, 20 + Event 34 + Comp153 + Sushi 8 + min1(L/10) + min1(L/100) + min1(L/130) + min1(L/140))`; Monocles = level of 91; Kaleidoscopes = level of 72 + Event 33. One fits on an Observation, and one more at levels 40, 70 and 120; at most 4.
 - **Grid shapes owned** (game code): one each at levels 20, 30, 50, 80 and 110, plus `ban_m`, Event 36, Comp54 (from 20), Spelunking lore boss 7 (from 20); at most 10. They turn from level 90.
 - **Rolls** (game code): a day `3 + level of 90 + 3*Event 35 + Sushi 2`; highest `100 + level of 51 + Sushi 30 + Jelly 12 + Mastery 6`; lowest `1 + min(OptLacc[514] * level of 31, 25 * level of 31) + Mastery 1`. A roll finds the Observation when it is at least the number needed.
-- **Observations open** (game code): `min(43, 5*floor((L+10)/10) - floor(L/20) - floor(L/30) - floor(L/50))`. A Lens also needs the Observation's own level.
+- **Observations open** (game code): `min(43, 5*floor((L+10)/10) - floor(L/20) - floor(L/30) - floor(L/50))`. None at level 0, and only the first until that one is found (`Research[2][0]`). A Lens also needs the Observation's own level.
 - **AFK rate** (game code), at most 1: `0.01 + (Comp28 + Gambit 15 + Minehead 1, 10 + G71 + G111 + min(6, Sailing[3][36]) + min(10, card w7b11) + 20*Comp153 + 10*Comp153 upgraded + 2*GemItemsPurchased[45] + Sushi 4, 24)/100`. With the game open, time counts in full.
 - **What can be bought** (game code): the start squares 109, 110, 129 and 130, a square with a level, and a named square with a bought neighbour left, right, above or below; under its maximum, with a point left.
 
 **EXP squares**: 31, 50, 51, 52, 68, 70, 72, 90, 91, 92, 93, 94, 110, 112 and 125, with 173 raising them all.
 
+### Which Grid shape owns a square
+
+From N.js, step `f` of `_customEvent_ResearchStuffs`, read for #388 and #404 on 2026-12-23. `src/shared/research/shapes.ts` gave the same owners as that code on 1,500 random grids (35,000 passes). On the known Save it gives the rates seen on screen while the hexagon was moved (#365): 12,109,129 after the drag, 12,721,648 after a press on it, 13,095,199 once it was back.
+
+- **Outline** (game code): `CustomLists.Research[0]` has each shape's corners and `[1]` the size of its picture. The shape turns about the middle of the picture, and each corner is rounded to a whole number.
+- **Touching** (game code): square `i` has four points, at x `18 + 30*(i mod 20)` and 21 more, y `27 + 30*floor(i/20)` and 21 more. A shape touches it when one of them is inside the outline.
+- **A pass** (game code): at most every 10 of the game's frames while a shape is held, and once more after a drop. It looks only at squares that can be bought or have a level, and of those only at the ones with no shape (`-1`) or with the shape pressed last.
+  1. The pressed shape takes every such square it touches.
+  2. A square it no longer touches goes to the highest-numbered shape on its bottom right point, or to none.
+  3. The next pass that looks at that square offers it once more, to every shape by all four points: the last point any shape touches decides, and the highest number wins there. If none touches it, it keeps what it had. The Save does not show which squares are due for this.
+- So a square just bought, and those it opens, have no shape until the one on them is pressed.
+- **Selecting** (game code): a press selects the shape whose outline holds the mouse, and the highest number where several do. So a shape wholly under higher-numbered ones cannot be pressed.
+- **Limits of a drag** (game code): x from 10, x plus the picture's width up to 616, y from 20, y plus its height up to 375, with the size of the picture as it lies unturned, also for a turned shape. A step over a limit is ignored on that axis.
+
+## Lenses on the Research screen
+
+From N.js (#411), which the Frames of #365 agree with where they show it. The game's own points; on the Frame `y` is 32 more. A Script reads and moves by them (`src/shared/research/lens-moves.ts`).
+
+- **Drawn at** `640 + dx + 38*(o%8)`, `37 + dy + 40*floor(o/8)`, its upper left corner, which is also the `x`, `y` of `Research[5]`. With more Lenses on one Observation, by slot order: 2 at `-6,-6` and `6,6` (82% of the size); 3 at `-8,-4`, `7,-6` and `6,7` (74%); 4 at `-9,-8`, `7,-8`, `-9,8` and `7,8` (70%). Three and four were not seen live.
+- **A press takes** the first Lens by slot whose middle (`x + 18`, `y + 18`) is within 17 pixels, times the size. It is off its Observation from that moment.
+- **A drop** is placed by the mouse, inside `x` 642 to 942 and `y` 39 to 365: on `floor((x-642)/38) + 8*floor((y-39)/40)`. A full Observation pushes out a random other Lens; one that is not found, or above the character's level, sends the Lens to a random empty spot. Anywhere else it stays, on no Observation.
+- A held Lens follows the mouse only as the game draws, so one dropped at once on the empty clipboard may stay near where it was taken (`guess`: from the code). Live, six of six lay where they were dropped (2026-12-23, #411).
+- **The panel of an Observation** opens for the mouse move before the last one: after a click, one move alone opened it 2 times of 24, the same point twice 6 of 24, and a move one pixel beside it first 72 of 72 (seen live 2026-12-23, #411; why is not known).
+- **The rates on screen** are whole numbers with commas under 1e9 and a short form above. The panel's "Insight rate" is what is paid times the Research multiplier.
+
 ## Open questions
 
-1. What `[6][4s+3]`, `[7][0]`, `[7][15..19]`, `[10]`, `[13]` and the second value of `[19]` hold.
+1. What `[6][4s+3]`, `[7][0]`, `[7][15..19]`, `[10]` and `[13]` hold.
 2. What fields 1 to 3 of a `companion.l` entry hold, what an upgraded companion 27 gives, and whether a pet bonus token turns 27's Arcade doubling on: the Research parser says yes, the Sushi Station and alchemy parsers no.
 3. The real AFK rate: about 73% by the formula on the supervisor's account, not measured.
+4. Whether the game makes a pass over the Grid squares at a shape's old place between the press and an `instant` drag. The Grid shape plan (#414) plays every move both ways: an order is as planned only when both end that way, and is worth the lower of the two. It also takes no square as still due for another offer when it starts, since the Save does not say.

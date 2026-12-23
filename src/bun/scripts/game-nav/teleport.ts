@@ -1,0 +1,229 @@
+// Teleporting to any map by the world map, sure of where it goes (#408).
+//
+// On the world map a click can teleport by itself: one on the tab that is
+// already shown, or on the point that is already selected, goes to the map
+// that is selected. So a tab is clicked only while another one is shown, a
+// point only while the title names another map, and neither is clicked a
+// second time. The world map can open with another map selected than the
+// one the character is on, so the title is read before anything is clicked.
+// TELEPORT is clicked only once the title names the map wanted.
+// See docs/game-data/world-map.md.
+
+import { GAME_MAPS, WORLDS } from "../../../shared/research/world-map";
+import type { ClassifyRequest, Game, Point } from "../../game/game";
+import { titleText } from "../_shared/game-text";
+import { MAP_BUTTON, TELEPORT_BUTTON } from "./world-map";
+
+export type Teleporter = {
+  game: Game;
+  /** Waits; throws when the Run is cancelled. */
+  wait: (ms: number) => Promise<void>;
+  now: () => number;
+  /** Closes whatever panel or message is open. */
+  clearScreen: () => Promise<void>;
+  /** How many tabs the world map has for this character. */
+  worlds: number;
+};
+
+/** The highest world's tab, and the way down to the next. */
+const TOP_TAB: Point = { x: 38, y: 86 };
+const TAB_STEP = 32;
+
+const TITLE_REQUEST = titleText({ x: 95, y: 49, width: 330 });
+
+/** The bright pixels of each tab: about 300 or more on the one that is shown,
+ *  none on the others, which the game darkens. */
+const TABS_REQUEST: ClassifyRequest = {
+  regions: Array.from({ length: WORLDS }, (_, i) => ({
+    x: 6,
+    y: TOP_TAB.y - 8 + i * TAB_STEP,
+    width: 64,
+    height: 17,
+  })),
+  templates: [],
+  matcher: {
+    kind: "hsv",
+    lower: { h: 0, s: 0, v: 225 },
+    upper: { h: 180, s: 255, v: 255 },
+  },
+};
+const SHOWN_TAB_PIXELS = 150;
+
+const POLL_MS = 150;
+const MAP_OPENS_MS = 3000;
+const CLICK_SHOWS_MS = 2000;
+const MAP_CLOSES_MS = 3000;
+/** From the closed world map until the new map stands still. */
+const ARRIVAL_SETTLE_MS = 2500;
+const ARRIVAL_MS = 15_000;
+const SELECT_TRIES = 3;
+
+/** The world map's title: the map the character is on, or another one that is
+ *  selected. */
+export type MapTitle = { kind: "current" | "selected"; name: string };
+
+/** The title leaves out what a read has no glyph for: the spaces. */
+const asRead = (name: string): string => name.replaceAll(" ", "");
+
+/** The title now; null while the world map is closed. */
+export const readMapTitle = async (
+  game: Pick<Game, "readText">
+): Promise<MapTitle | null> => {
+  const { text } = await game.readText(TITLE_REQUEST);
+  const match = /^(Current|Selected)Map:([^?]+)$/.exec(text);
+  return match === null
+    ? null
+    : {
+        kind: match[1] === "Current" ? "current" : "selected",
+        name: match[2]!,
+      };
+};
+
+const names = (title: MapTitle | null, map: number): boolean => {
+  const name = GAME_MAPS.get(map)?.name;
+  return title !== null && name !== undefined && title.name === asRead(name);
+};
+
+/** The world whose tab is shown; null when not just one is. */
+export const shownWorld = async ({
+  game,
+  worlds,
+}: Pick<Teleporter, "game" | "worlds">): Promise<number | null> => {
+  const tabs = await game.classify(TABS_REQUEST);
+  const shown = tabs.flatMap(({ nonZeroPixels }, i) =>
+    nonZeroPixels >= SHOWN_TAB_PIXELS ? [i] : []
+  );
+  return shown.length === 1 ? worlds - shown[0]! : null;
+};
+
+/** Asks until it is answered with something, or null after `forMs`. */
+const until = async <T>(
+  { wait, now }: Teleporter,
+  forMs: number,
+  ask: () => Promise<T | null>
+): Promise<T | null> => {
+  const end = now() + forMs;
+  for (;;) {
+    const answer = await ask();
+    if (answer !== null || now() >= end) {
+      return answer;
+    }
+    await wait(POLL_MS);
+  }
+};
+
+const openWorldMap = async (
+  teleporter: Teleporter
+): Promise<MapTitle | null> => {
+  const { game, clearScreen } = teleporter;
+  await clearScreen();
+  if ((await game.clickWhenSeen(MAP_BUTTON)) === null) {
+    return null;
+  }
+  return until(teleporter, MAP_OPENS_MS, () => readMapTitle(game));
+};
+
+const selectOnce = async (
+  teleporter: Teleporter,
+  map: number
+): Promise<MapTitle["kind"] | null> => {
+  const { game, worlds } = teleporter;
+  const target = GAME_MAPS.get(map);
+  const title = await openWorldMap(teleporter);
+  if (title === null || !target?.point || target.world > worlds) {
+    return null;
+  }
+  if (names(title, map)) {
+    return title.kind;
+  }
+  const wanted = () =>
+    until(teleporter, CLICK_SHOWS_MS, async () => {
+      const now = await readMapTitle(game);
+      return names(now, map) ? now : null;
+    });
+  const shown = await shownWorld(teleporter);
+  if (shown === null) {
+    return null;
+  }
+  if (shown !== target.world) {
+    await game.click({
+      x: TOP_TAB.x,
+      y: TOP_TAB.y + (worlds - target.world) * TAB_STEP,
+    });
+    const isShown = await until(teleporter, CLICK_SHOWS_MS, async () =>
+      (await shownWorld(teleporter)) === target.world ? true : null
+    );
+    if (isShown === null) {
+      return null;
+    }
+    // The tab selected its town, and the title may be a Frame behind.
+    await teleporter.wait(POLL_MS);
+    const now = await readMapTitle(game);
+    if (names(now, map)) {
+      return now!.kind;
+    }
+  }
+  await game.click(target.point);
+  return (await wanted())?.kind ?? null;
+};
+
+/**
+ * Opens the world map and selects a map: "current" when the character is on
+ * it, "selected" when it is elsewhere, "closed" when the map cannot be
+ * selected. The world map stays open.
+ */
+export const selectMap = async (
+  teleporter: Teleporter,
+  map: number
+): Promise<"current" | "selected" | "closed"> => {
+  if (!GAME_MAPS.get(map)?.point) {
+    return "closed";
+  }
+  // A new try opens the world map anew instead of clicking again.
+  for (let tries = 0; tries < SELECT_TRIES; tries++) {
+    const kind = await selectOnce(teleporter, map);
+    if (kind !== null) {
+      return kind;
+    }
+  }
+  return "closed";
+};
+
+/** Whether the character is on a map, by the world map's title. */
+export const isOnMap = async (
+  teleporter: Teleporter,
+  map: number
+): Promise<boolean> => {
+  const title = await openWorldMap(teleporter);
+  await teleporter.clearScreen();
+  return title?.kind === "current" && names(title, map);
+};
+
+/** "here" when it was there already; "stayed" when TELEPORT did nothing, as
+ *  with no teleport left. */
+export type TeleportResult = "arrived" | "here" | "closed" | "stayed";
+
+/** Teleports to a map. "arrived" means the world map has closed and a map is
+ *  on screen: which one is the caller's to check. */
+export const teleportTo = async (
+  teleporter: Teleporter,
+  map: number
+): Promise<TeleportResult> => {
+  const { game, wait, clearScreen } = teleporter;
+  const selected = await selectMap(teleporter, map);
+  if (selected !== "selected") {
+    await clearScreen();
+    return selected === "current" ? "here" : "closed";
+  }
+  await game.click(TELEPORT_BUTTON);
+  const closed = await until(teleporter, MAP_CLOSES_MS, async () =>
+    (await readMapTitle(game)) === null ? true : null
+  );
+  if (closed === null) {
+    await clearScreen();
+    return "stayed";
+  }
+  await wait(ARRIVAL_SETTLE_MS);
+  await game.waitFor(MAP_BUTTON, { timeoutMs: ARRIVAL_MS });
+  return "arrived";
+};

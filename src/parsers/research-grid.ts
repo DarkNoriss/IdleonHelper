@@ -1,11 +1,9 @@
+import { allGridFactor, gridBonus } from "@/shared/research/rules";
+import { ALL_GRID_SQUARE } from "@/shared/research/tables";
 import type { CompanionRawData, IdleonRawData } from "@/types/raw-json";
 import type { GridSquare } from "@/types/research";
 import { companionBonus } from "./companions";
 import { readArray, readNumber, readRecord } from "./save-values";
-
-// What each Grid shape adds to the squares it owns, in percent, by shape
-// number.
-const SHAPE_BONUS_PCT = [25, 15, 50, 20, 20, 35, 25, 30, 35, 60] as const;
 
 /** Every Grid square's level and owning Grid shape (`Research[0]`, `[1]`);
  *  null when the Save has no readable Research grid. */
@@ -36,19 +34,18 @@ export function computeGridAllMulti(
   companion: CompanionRawData | null,
   extraAdditive = 0
 ): number {
-  const square173 = readGridSquares(root)?.[173]?.level ?? 0;
+  const square173 = readGridSquares(root)?.[ALL_GRID_SQUARE]?.level ?? 0;
   const kingDoot = companionBonus(root, companion, 0).bonus;
   const clouds = readRecord(root.WeeklyBoss);
   const cloud = (idx: number): number => (clouds?.[`d_${idx}`] === -1 ? 1 : 0);
-  return (
-    1 +
-    (companionBonus(root, companion, 55).bonus +
-      5 * Math.min(1, square173 * kingDoot) +
+  return allGridFactor(
+    square173,
+    kingDoot,
+    companionBonus(root, companion, 55).bonus +
       cloud(71) +
       cloud(72) +
       cloud(76) +
-      extraAdditive) /
-      100
+      extraAdditive
   );
 }
 
@@ -61,12 +58,5 @@ export function readGridBonus(
   allMulti: number
 ): number {
   const square = readGridSquares(root)?.[gridIdx];
-  if (!square || square.level <= 0) {
-    return 0;
-  }
-  const shapePct =
-    square.shape === null ? 0 : (SHAPE_BONUS_PCT[square.shape] ?? 0);
-  return (
-    baseBonus * square.level * (1 + shapePct / 100) * Math.max(1, allMulti)
-  );
+  return square ? gridBonus(square, baseBonus, allMulti) : 0;
 }

@@ -1,0 +1,261 @@
+// The Research screen for the `lenses` mode's tests, on top of the trip's
+// stand-in for the game: the desk, the clipboard with its Lenses as the
+// game's code moves them (docs/game-data/research.md), and the rates it
+// shows. The rates come from the rules, with the multiplier the test gives.
+
+import { planLensJob } from "../../../../../shared/research/lens-job";
+import {
+  insightPerHour,
+  lensesPerObservation,
+  lensSum,
+  type ResearchAccount,
+} from "../../../../../shared/research/rules";
+import type { RawJson } from "../../../../../types/raw-json";
+import type { Lens } from "../../../../../types/research";
+import type { Point, Target } from "../../../../game/game";
+import { namedTargets, perTarget } from "../../../../game/game";
+import { createLensMemory } from "../lens-memory";
+import type { LensesDeps } from "../lenses";
+import { createSim } from "./game-sim";
+
+const TOWN = 300;
+const DESK: Point = { x: 235, y: 160 };
+const LENS_KINDS = ["magnifyingGlass", "opticalMonocle", "kaleidoscope"];
+
+/** What a drag does; it works when the list runs out. */
+export type DragOutcome = "works" | "lost" | "dropped-short" | "frozen";
+
+export type LensSimOptions = {
+  account: ResearchAccount;
+  lenses: Lens[];
+  /** What the game's Research multiplier is now. */
+  multiplier: number;
+  save: (lenses: readonly Lens[], map: number) => RawJson;
+  drags?: DragOutcome[];
+  map?: number;
+  auto?: "on" | "off";
+  teleports?: number;
+  level?: number;
+  onCall?: (op: string, sim: LensSimState) => void;
+};
+
+export type LensSimState = {
+  lenses: Lens[];
+  open: boolean;
+  multiplier: number;
+  /** Lenses the game took hold of, by slot. */
+  grabbed: number[];
+  /** Lenses a drop on a full Observation pushed out. */
+  pushedOut: number;
+};
+
+export const createLensSim = (options: LensSimOptions) => {
+  const state: LensSimState = {
+    lenses: options.lenses.map((lens) => ({ ...lens })),
+    open: false,
+    multiplier: options.multiplier,
+    grabbed: [],
+    pushedOut: 0,
+  };
+  const drags = [...(options.drags ?? [])];
+  let mouse: Point = { x: 0, y: 0 };
+  /** The game goes by the move before the last one (seen live). */
+  let lastMove = mouse;
+  let frame = 0;
+  let frozen = false;
+  const base = createSim(
+    {
+      map: options.map ?? 251,
+      rolls: 0,
+      missing: [],
+      auto: options.auto ?? "on",
+      teleports: options.teleports ?? 100,
+      onCall: (op) => options.onCall?.(op, state),
+    },
+    ({ map }) => options.save(state.lenses, map)
+  );
+  const inner = base.deps.game;
+
+  const capacity = lensesPerObservation(options.account.level);
+  const placedOn = (o: number) =>
+    state.lenses.filter(({ observation }) => observation === o);
+  /** The game's own arithmetic, in Frame points. */
+  const middleOf = ({ observation, x, y }: Lens, slot: number): Point => {
+    if (observation === null) {
+      return { x: x + 18, y: y + 50 };
+    }
+    const here = state.lenses.flatMap((lens, i) =>
+      lens.observation === observation ? [i] : []
+    );
+    const by = here.length === 1 ? 0 : here.indexOf(slot) === 0 ? -6 : 6;
+    return {
+      x: 658 + 38 * (observation % 8) + by,
+      y: 87 + 40 * Math.floor(observation / 8) + by,
+    };
+  };
+  const observationAt = ({ x, y }: Point): number | null => {
+    const [column, row] = [
+      Math.floor((x - 642) / 38),
+      Math.floor((y - 71) / 40),
+    ];
+    const o = column + 8 * row;
+    return column >= 0 && column < 8 && row >= 0 && row < 8 && o < 43
+      ? o
+      : null;
+  };
+  const drop = (slot: number, to: Point) => {
+    const o = observationAt(to);
+    const lens = state.lenses[slot]!;
+    if (o === null || !options.account.observations[o]?.found) {
+      lens.observation = null;
+      lens.x = to.x - 18;
+      lens.y = to.y - 50;
+      return;
+    }
+    const others = placedOn(o).filter((other) => other !== lens);
+    if (others.length >= capacity) {
+      others[0]!.observation = null;
+      state.pushedOut++;
+    }
+    lens.observation = o;
+  };
+
+  const account = (lenses: Lens[]) => ({ ...options.account, lenses });
+  const text = (y: number): string => {
+    const over = observationAt(mouse);
+    const found =
+      over !== null && Boolean(options.account.observations[over]?.found);
+    const show = (value: number) =>
+      value * state.multiplier < 1e9
+        ? Math.round(value * state.multiplier).toLocaleString("en-US")
+        : "1?23?";
+    if (y === 552) {
+      return `Lv.${options.level ?? options.account.level}`;
+    }
+    if (y === 449) {
+      return "AvailablePoints:11";
+    }
+    if (y === 432 && !found) {
+      return `CURRENTRESEARCH:${show(lensSum(account(state.lenses)).value)}XP/HR??`;
+    }
+    if (y === 454 && found) {
+      const here = state.lenses.filter(
+        ({ kind, observation }) =>
+          kind === "kaleidoscope" || observation === over
+      );
+      return `RESEARCHRATE:${show(lensSum(account(here)).value)}XP/HR?`;
+    }
+    return y === 472 && found
+      ? `INSIGHTRATE:${show(insightPerHour(account(state.lenses)).value[over] ?? 0)}/HR?`
+      : "";
+  };
+
+  const memory = createLensMemory();
+  let shown: { text: Map<number, string>; id: string } | null = null;
+  const deps: LensesDeps = {
+    ...base.deps,
+    memory,
+    plan: async (request) => planLensJob(structuredClone(request)),
+    clearScreen: async () => {
+      state.open = false;
+      await base.deps.clearScreen();
+    },
+    game: {
+      ...inner,
+      look: (async (target: Target) => {
+        const isOurs = Object.values(namedTargets(target)).some(({ image }) =>
+          image.includes("world-7/research/")
+        );
+        if (!isOurs) {
+          return inner.look(target);
+        }
+        return perTarget(target, ({ image }) => {
+          const at = image.endsWith("exit")
+            ? state.open && { x: 922, y: 53 }
+            : image.endsWith("desk_left") &&
+              !state.open &&
+              base.state.map === TOWN && { x: DESK.x - 31, y: DESK.y - 30 };
+          return at ? [{ point: at, score: 1 }] : [];
+        });
+      }) as typeof inner.look,
+      click: async (point, o) => {
+        await inner.click(point, o);
+        mouse = point;
+        lastMove = point;
+        if (
+          base.state.map === TOWN &&
+          point.x === DESK.x &&
+          point.y === DESK.y
+        ) {
+          state.open = true;
+        }
+      },
+      hover: async (point) => {
+        await inner.hover(point);
+        if (point.x !== lastMove.x || point.y !== lastMove.y) {
+          mouse = lastMove;
+          lastMove = point;
+        }
+      },
+      drag: async (from, to, o) => {
+        options.onCall?.("drag", state);
+        await inner.drag(from, to, o);
+        const outcome = drags.shift() ?? "works";
+        const slot = state.lenses.findIndex((lens, i) => {
+          const { x, y } = middleOf(lens, i);
+          const reach = placedOn(lens.observation ?? -1).length > 1 ? 13 : 17;
+          return Math.hypot(from.x - x, from.y - y) < reach;
+        });
+        mouse = to;
+        if (outcome === "lost" || slot < 0) {
+          return;
+        }
+        state.grabbed.push(slot);
+        if (outcome === "dropped-short") {
+          drop(slot, { x: 860, y: 380 });
+          return;
+        }
+        frozen ||= outcome === "frozen";
+        drop(slot, to);
+      },
+      readText: async (request, o) => {
+        const { y } = request.region;
+        if (!state.open || y === 49) {
+          return inner.readText(request, o);
+        }
+        if (frozen && shown) {
+          return { text: shown.text.get(y) ?? "", places: [], frame: shown.id };
+        }
+        shown = {
+          text: new Map(
+            [432, 449, 454, 472, 552].map((line) => [line, text(line)])
+          ),
+          id: `frame-${++frame}`,
+        };
+        return { text: shown.text.get(y) ?? "", places: [], frame: shown.id };
+      },
+    },
+  };
+  return {
+    deps,
+    state,
+    logs: base.logs,
+    saves: base.saves,
+    memory,
+    character: base.state,
+    drags: () => base.calls.filter(({ op }) => op === "drag"),
+    where: () =>
+      state.lenses
+        .map(({ kind, observation }) => `${kind![0]}${observation ?? "-"}`)
+        .sort(),
+  };
+};
+
+/** The Save's `Research[5]` of Lenses. */
+export const lensSlots = (lenses: readonly Lens[]): number[] =>
+  lenses.flatMap(({ kind, observation, x, y }) => [
+    x,
+    y,
+    observation ?? -1,
+    LENS_KINDS.indexOf(kind ?? ""),
+  ]);

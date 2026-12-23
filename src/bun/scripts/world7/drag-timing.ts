@@ -1,6 +1,6 @@
 // Experiment for #292 (not for main): Swaps on disjoint pairs of unequal
 // Tiers, so one read tells exactly which drags the game lost.
-import { slotName } from "@/shared/sushi/board";
+import { COLUMNS, slotName } from "@/shared/sushi/board";
 import type { DragOptions } from "../../game/game";
 import { logger } from "../../utils/index";
 import { defineScript } from "../define-script";
@@ -174,7 +174,38 @@ export const dragTiming = defineScript<[number, string[]]>({
       }
     };
 
+    /** Tiers at a Slot and around it: a drag one Slot off cannot Merge. */
+    const around = (at: number): Set<number> => {
+      const near = new Set<number>();
+      for (let row = -1; row <= 1; row++) {
+        for (let column = -1; column <= 1; column++) {
+          const c = (at % COLUMNS) + column;
+          const tier = current[at + row * COLUMNS + column];
+          if (c >= 0 && c < COLUMNS && typeof tier === "number") {
+            near.add(tier);
+          }
+        }
+      }
+      return near;
+    };
+
     try {
+      if (rounds === 0) {
+        // The first drag on a new build: one Swap there and back.
+        const full = current.flatMap((t, i) => (t === null ? [] : [i]));
+        const pair = full
+          .flatMap((a) => full.map((b): [number, number] => [a, b]))
+          .find(
+            ([a, b]) =>
+              Math.abs((a % COLUMNS) - (b % COLUMNS)) >= 3 &&
+              [...around(a)].every((t) => !around(b).has(t))
+          );
+        if (pair === undefined) {
+          throw new Error("no pair that is safe one Slot off");
+        }
+        await pass("first", conditionOf("t:80:120"), [pair]);
+        await pass("first", conditionOf("t:80:120"), [pair]);
+      }
       for (let round = 0; round < rounds; round++) {
         for (const name of shuffled(names)) {
           const free = shuffled(

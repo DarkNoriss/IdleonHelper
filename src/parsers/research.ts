@@ -1,5 +1,7 @@
+import type { IdleonRawData } from "@/types/raw-json";
 import type { Lens, LensKind, ResearchData } from "@/types/research";
 import { activeCharacterIndex, researchOfCharacters } from "./characters";
+import { itemsInChest } from "./chest";
 import {
   companionBonus,
   RESEARCH_COMPANION_IDS,
@@ -7,12 +9,17 @@ import {
 } from "./companions";
 import { readGridSquares } from "./research-grid";
 import { openSave, readArray, readNumber, readRecord } from "./save-values";
+import { readSquareConditions } from "./square-conditions";
+import { computeUniqueSushi, rogBonusQTY } from "./sushi-station-formulas";
 
 const LENS_KINDS = [
   "magnifyingGlass",
   "opticalMonocle",
   "kaleidoscope",
 ] as const satisfies readonly LensKind[];
+
+/** "2 Hours of Research progress". */
+const RESEARCH_HOURS_ITEM = "Quest115";
 
 /**
  * Reads Research from a Save envelope. null when the Save has no readable
@@ -47,6 +54,7 @@ export const parseResearch = (save: unknown): ResearchData | null => {
 
   const characters = researchOfCharacters(root);
   const active = activeCharacterIndex(root);
+  const clocks = readRecord(root.TimeAway);
   return {
     squares,
     observations: found.map((_, o) => ({
@@ -58,10 +66,12 @@ export const parseResearch = (save: unknown): ResearchData | null => {
     shapes: groupsOfFour(shapeSlots).map(([x, y, angle]) => ({ x, y, angle })),
     rollsLeft: readNumber(meta[2]),
     missesInARow: readNumber(readArray(root.OptLacc)?.[514]),
-    secondsToReset: readNumber(readRecord(root.TimeAway)?.ShopRestock),
+    gameClock: readNumber(clocks?.GlobalTime),
+    secondsToReset: readNumber(clocks?.ShopRestock),
     activeCharacter:
       characters.find(({ character }) => character === active) ?? null,
     characters,
+    hourItemsInChest: itemsInChest(root, RESEARCH_HOURS_ITEM),
     companions:
       readArray(companion?.l) === null
         ? null
@@ -71,6 +81,36 @@ export const parseResearch = (save: unknown): ResearchData | null => {
               companionBonus(root, companion, id),
             ])
           ) as Record<ResearchCompanionId, ReturnType<typeof companionBonus>>),
+    conditions: readSquareConditions(root, companion),
+    bonuses: readBonuses(root, readNumber(meta[9])),
+  };
+};
+
+/** The game's letter for Emporium bonus 46 (`Number2Letter[46]`). */
+const EMPORIUM_46 = "T";
+
+const readBonuses = (
+  root: IdleonRawData,
+  jellyBosses: number | null
+): ResearchData["bonuses"] => {
+  const clouds = readRecord(root.WeeklyBoss);
+  const cloud = (index: number): number | null =>
+    clouds === null ? null : Number(readNumber(clouds[`d_${index}`]) === -1);
+  const emporium = readArray(readArray(root.Ninja)?.[102])?.[9];
+  const sushi = readArray(root.Sushi);
+  const jelly = (index: number, bonus: number): number | null =>
+    jellyBosses === null ? null : jellyBosses > index ? bonus : 0;
+  return {
+    cloud71: cloud(71),
+    cloud72: cloud(72),
+    cloud76: cloud(76),
+    sushi53: sushi === null ? null : rogBonusQTY(53, computeUniqueSushi(sushi)),
+    emporium46:
+      typeof emporium === "string"
+        ? Number(emporium.includes(EMPORIUM_46))
+        : null,
+    jelly7: jelly(7, 40),
+    jelly25: jelly(25, 1),
   };
 };
 

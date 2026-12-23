@@ -44,6 +44,31 @@ export type SushiSettings = {
  */
 export type SushiUpgradeBuy = { position: number; id: number };
 
+/** The Research Script's modes; `observations` makes one Observation trip and
+ *  `lenses` places the Lenses once. */
+export type ResearchMode = "observations" | "lenses";
+
+/** The total rate as last read on the Research screen. */
+export type ResearchRate = {
+  /** The character it was read with: its gear is a part of it. */
+  character: number;
+  perHour: number;
+  /** The Research multiplier it shows. */
+  multiplier: number;
+  /** Epoch ms. */
+  at: number;
+};
+
+/** What an Observation trip saw in the game and a Save may not show yet.
+ *  Times are epoch ms. */
+export type ResearchTripState = {
+  /** The rolls left on the panel; the next daily reset sets them anew. */
+  rolls: { left: number; seenAt: number; until: number } | null;
+  /** Sparkles that did not come into view: not tried again before `until`. */
+  notSeen: { observation: number; until: number }[];
+  found: number[];
+};
+
 export type WeeklyBattleStep = {
   stepName: string;
   steps: number[];
@@ -79,6 +104,7 @@ export type ScriptMap = {
     args: [SushiMode, SushiSettings?, SushiUpgradeBuy[]?];
     result: undefined;
   };
+  "world7.research.research": { args: [ResearchMode]; result: undefined };
   "world3.construction.apply": { args: [OptimalStep[]]; result: undefined };
   "world3.construction.collectCogs": { args: []; result: undefined };
   "world3.construction.trashCogs": { args: []; result: undefined };
@@ -212,4 +238,7 @@ export type AppState = {
   scriptConfigs: Record<string, unknown[]>;
   /** Auto's Live Cycle (#278): the Cycle it plays or just ended; null until one starts. */
   sushiAuto: LiveCycle | null;
+  researchTrip: ResearchTripState;
+  /** null until a Run has read it. */
+  researchRate: ResearchRate | null;
 };

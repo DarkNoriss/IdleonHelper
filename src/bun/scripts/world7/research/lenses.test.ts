@@ -1,0 +1,454 @@
+import { describe, expect, test } from "bun:test";
+import sampleSave from "../../../../../docs/game-data/sample-save.json";
+import { parseResearch } from "../../../../parsers/research";
+import { savedAccountOf } from "../../../../shared/research/saved-account";
+import type { RawJson } from "../../../../types/raw-json";
+import type { Lens } from "../../../../types/research";
+import type { Point } from "../../../game/game";
+import type { SaveSnapshot } from "../../../save/save-holder";
+import { OperationCancelledError } from "../../../utils/cancellation-token";
+import { FrozenFrames } from "../../_shared/back-off";
+import { runLenses } from "./lenses";
+import {
+  createLensSim,
+  lensSlots,
+  type LensSimOptions,
+} from "./testing/lens-sim";
+
+const RESEARCH = parseResearch(sampleSave)!;
+const { account: ACCOUNT, character: CHARACTER } = savedAccountOf(RESEARCH)!;
+const MULTIPLIER = 779.67;
+
+const saveOf = (
+  lenses: readonly Lens[],
+  map: number,
+  change: (research: number[][]) => void = () => {}
+): RawJson => {
+  const research = JSON.parse(sampleSave.data.Research) as number[][];
+  research[5] = [
+    ...lensSlots(lenses),
+    ...research[5]!.slice(4 * lenses.length),
+  ];
+  change(research);
+  return {
+    ...sampleSave,
+    data: {
+      ...sampleSave.data,
+      Research: JSON.stringify(research),
+      CurrentMap_2: map,
+    },
+  } as unknown as RawJson;
+};
+
+const sim = (options: Partial<LensSimOptions> = {}) => {
+  const made = createLensSim({
+    account: ACCOUNT,
+    lenses: RESEARCH.lenses,
+    multiplier: MULTIPLIER,
+    save: saveOf,
+    ...options,
+  });
+  // The first Run knows no rate, so it asks for one Save before it moves.
+  made.saves.push(60_000);
+  return made;
+};
+
+/** The one-use plan of the Sample Save: its four Monocles on 6 and 10 go to 1
+ *  and 25, and no EXP per hour changes. */
+const PLANNED = "k14 k14 k21 k21 m13 m13 m20 m20 m22 m22 o1 o1 o25 o25".split(
+  " "
+);
+
+const swapped = (a: number, b: number): Lens[] =>
+  RESEARCH.lenses.map((lens, i) =>
+    i === a || i === b
+      ? { ...lens, observation: RESEARCH.lenses[i === a ? b : a]!.observation }
+      : lens
+  );
+
+const warnings = ({ logs }: ReturnType<typeof sim>) =>
+  logs.filter((line) => line.startsWith("warn"));
+
+describe("a Run", () => {
+  test("puts every Lens in its place and brings the character back", async () => {
+    const run = sim();
+    await runLenses(run.deps);
+    expect(run.where()).toEqual(PLANNED);
+    expect(run.drags()).toHaveLength(4);
+    expect(run.character).toMatchObject({
+      map: 251,
+      auto: "on",
+      teleportedTo: [300, 251],
+    });
+    expect(run.state.open).toBe(false);
+    expect(warnings(run)).toEqual([]);
+  });
+
+  test("moves nothing before a Save written after it began", async () => {
+    const run = sim();
+    run.saves.length = 0;
+    await expect(runLenses(run.deps)).rejects.toThrow("no newer Save");
+    expect(run.drags()).toEqual([]);
+    expect(run.character.map).toBe(251);
+  });
+
+  test("asks for no Save when the rate is the one an earlier Run read", async () => {
+    const run = sim();
+    await runLenses(run.deps);
+    // The Lenses go back by hand, and a Save shows it.
+    run.state.lenses = RESEARCH.lenses.map((lens) => ({ ...lens }));
+    run.saves.push(60_000);
+    await run.deps.save.waitForNewer(0, { timeoutMs: 60_000 });
+    await runLenses(run.deps);
+    expect(run.where()).toEqual(PLANNED);
+    expect(warnings(run)).toEqual([]);
+  });
+
+  test("goes nowhere when every Lens is in its place", async () => {
+    const run = sim();
+    await runLenses(run.deps);
+    await runLenses(run.deps);
+    expect(run.character.teleportedTo).toHaveLength(2);
+    expect(run.logs.at(-1)).toContain("every Lens is where the plan wants it");
+  });
+
+  test("ends with the reason when no Observation is found yet", async () => {
+    const run = sim({
+      save: (lenses, map) =>
+        saveOf(lenses, map, (research) => {
+          research[2] = research[2]!.map(() => 0);
+        }),
+    });
+    await runLenses(run.deps);
+    expect(run.logs.at(-1)).toContain("no Observation is found yet");
+    expect(run.character.teleportedTo).toEqual([]);
+  });
+
+  test("never teleports a character that a teleport would kill, or in its form", async () => {
+    const holds = {
+      InventoryOrder_2: ["Quest105"],
+      BuffsActive_2: [{ "0": 585, "1": 500, "2": 900, length: 3 }],
+    };
+    const words = ["kills it when it teleports", "Arcanist form"];
+    for (const [i, [key, value]] of Object.entries(holds).entries()) {
+      const run = sim({
+        save: (lenses, map) => {
+          const save = saveOf(lenses, map);
+          return { ...save, data: { ...save.data, [key]: value } } as RawJson;
+        },
+      });
+      await runLenses(run.deps);
+      expect(run.logs.at(-1)).toContain(words[i]!);
+      expect(run.character.teleportedTo).toEqual([]);
+      expect(run.drags()).toEqual([]);
+    }
+  });
+
+  test("parks a Lens on the clipboard when every target is full", async () => {
+    // A Glass and a Kaleidoscope changed places: 13 and 14 are both full.
+    const run = sim({ lenses: swapped(1, 3) });
+    await runLenses(run.deps);
+    expect(run.where()).toEqual(PLANNED);
+    const parked = run
+      .drags()
+      .filter(
+        (call) => call.op === "drag" && (call.args[1] as Point).y === 380
+      );
+    expect(parked).toHaveLength(1);
+  });
+
+  test("keeps the rate it read for the page and the next Run", async () => {
+    const run = sim();
+    await runLenses(run.deps);
+    expect(run.memory.multiplier(CHARACTER, ACCOUNT)).toBeCloseTo(
+      MULTIPLIER,
+      3
+    );
+  });
+
+  test("moves by the Save alone when the rate is over 1e9", async () => {
+    const run = sim({ multiplier: MULTIPLIER * 1e4 });
+    run.saves.push(60_000);
+    await runLenses(run.deps);
+    expect(run.where()).toEqual(PLANNED);
+    expect(warnings(run)).toEqual([]);
+  });
+});
+
+describe("a Save that is old", () => {
+  test("a Lens moved by hand is seen by the rate, and the plan is new", async () => {
+    const run = sim();
+    await runLenses(run.deps);
+    run.saves.push(60_000);
+    // Back by hand in a Save, then a Glass goes off by hand after it.
+    run.state.lenses = RESEARCH.lenses.map((lens) => ({ ...lens }));
+    await run.deps.save.waitForNewer(0, { timeoutMs: 60_000 });
+    run.state.lenses[1]!.observation = 0;
+    run.saves.push(60_000);
+    await runLenses(run.deps);
+    expect(run.where()).toEqual(PLANNED);
+    expect(warnings(run)).toHaveLength(1);
+    expect(warnings(run)[0]).toMatch(/predicted [\d,]+, read [\d,]+/);
+  });
+
+  test("an old Save that is received again does not count as a newer one", async () => {
+    for (const again of [
+      (now: number) => ({ receivedAt: now }),
+      (now: number) => ({ receivedAt: now, lastUpdated: now, fromCache: true }),
+      // Built again from the same game data, as for a companion update.
+      (now: number, { save }: SaveSnapshot) => ({
+        receivedAt: now,
+        lastUpdated: now,
+        save: structuredClone(save),
+      }),
+    ]) {
+      const run = sim();
+      run.saves.length = 0;
+      const old = run.deps.save.latest()!;
+      let handed = false;
+      const { waitForNewer } = run.deps.save;
+      run.deps.save.waitForNewer = async (after, options) => {
+        if (handed) {
+          return waitForNewer(after, options);
+        }
+        handed = true;
+        await run.deps.wait(60_000);
+        return { ...old, ...again(run.deps.now(), old) };
+      };
+      await expect(runLenses(run.deps)).rejects.toThrow("no newer Save");
+      expect(run.drags()).toEqual([]);
+    }
+  });
+
+  test("an old Save that is built again between two Runs does not show the moves", async () => {
+    const run = sim();
+    await runLenses(run.deps);
+    const old = run.deps.save.latest()!;
+    await run.deps.wait(60_000);
+    const now = run.deps.now();
+    run.deps.save.latest = () => ({
+      ...old,
+      save: structuredClone(old.save),
+      lastUpdated: now,
+      receivedAt: now,
+    });
+    await runLenses(run.deps);
+    expect(run.drags()).toHaveLength(4);
+    expect(run.logs.at(-1)).toContain("every Lens is where the plan wants it");
+  });
+
+  test("another level on screen than in the newer Save stops the Run", async () => {
+    const run = sim({ level: 69 });
+    await expect(runLenses(run.deps)).rejects.toThrow("Research level");
+    expect(run.drags()).toEqual([]);
+  });
+});
+
+describe("a drag the game loses", () => {
+  test("is sent once more", async () => {
+    const run = sim({ drags: ["lost"] });
+    await runLenses(run.deps);
+    expect(run.where()).toEqual(PLANNED);
+    expect(run.drags()).toHaveLength(5);
+  });
+
+  test("twice makes it plan again from a newer Save, once", async () => {
+    const run = sim({ drags: ["works", "lost", "lost"] });
+    run.saves.push(60_000);
+    await runLenses(run.deps);
+    expect(run.where()).toEqual(PLANNED);
+    expect(run.logs.join()).toContain("took none of 2 drags");
+  });
+
+  test("four times ends the Run by name, with the character back", async () => {
+    const run = sim({ drags: ["lost", "lost", "lost", "lost"] });
+    run.saves.push(60_000);
+    await expect(runLenses(run.deps)).rejects.toThrow("took none of 2 drags");
+    expect(run.character).toMatchObject({ map: 251, auto: "on" });
+  });
+
+  test("half way stops the moves until a Save says where the Lens is", async () => {
+    const run = sim({ drags: ["dropped-short"] });
+    run.saves.push(60_000);
+    await runLenses(run.deps);
+    expect(run.where()).toEqual(PLANNED);
+    expect(run.logs.join()).toContain("off its place and not at its target");
+    expect(run.logs.join()).toContain("plan again");
+  });
+
+  test("with no Save after it leaves the Lenses as they are", async () => {
+    const run = sim({ drags: ["dropped-short"] });
+    await expect(runLenses(run.deps)).rejects.toThrow("no newer Save came");
+    expect(run.drags()).toHaveLength(1);
+    expect(run.character.map).toBe(251);
+  });
+});
+
+describe("a rate that is not the predicted one", () => {
+  test("is taken from the screen when the Save shows the moves", async () => {
+    // The game has Emporium 46, which the Save does not show.
+    const run = sim({
+      account: { ...ACCOUNT, bonuses: { ...ACCOUNT.bonuses, emporium46: 1 } },
+      lenses: RESEARCH.lenses.map((lens, i) =>
+        i === 3 ? { ...lens, observation: 0 } : lens
+      ),
+    });
+    run.saves.push(60_000, 60_000);
+    await runLenses(run.deps).catch(() => {});
+    expect(run.logs.join()).toContain("the formula is off");
+  });
+
+  test("on byte-identical Frames is a Frozen Frame first", async () => {
+    const run = sim({ drags: ["frozen"] });
+    run.saves.push(60_000);
+    await expect(runLenses(run.deps)).rejects.toThrow(FrozenFrames);
+  });
+});
+
+describe("a stop", () => {
+  const stopAt = (drag: number) => {
+    let sent = 0;
+    return (op: string) => {
+      if (op === "drag" && ++sent === drag) {
+        throw new OperationCancelledError();
+      }
+    };
+  };
+
+  test("acts at once, and the next Run goes on from there", async () => {
+    let stops = true;
+    const stop = stopAt(2);
+    const run = sim({ onCall: (op) => stops && stop(op) });
+    await expect(runLenses(run.deps)).rejects.toThrow(OperationCancelledError);
+    expect(run.state.open).toBe(true);
+    expect(run.logs.at(-1)).toContain("stopped with the character on");
+    const left = run.where();
+    expect(left).not.toEqual(PLANNED);
+
+    stops = false;
+    run.saves.push(60_000, 60_000);
+    await runLenses(run.deps);
+    expect(run.where()).toEqual(PLANNED);
+    expect(run.state.grabbed).toHaveLength(4);
+  });
+});
+
+describe("a Run in which something goes wrong elsewhere", () => {
+  test("TELEPORT that worked and then failed still brings the character back", async () => {
+    const run = sim();
+    const { game } = run.deps;
+    const { waitFor } = game;
+    let failed = false;
+    game.waitFor = (async (...args: Parameters<typeof waitFor>) => {
+      if (!failed && run.character.map === 300) {
+        failed = true;
+        throw new Error("the backend is busy");
+      }
+      return waitFor(...args);
+    }) as typeof waitFor;
+    await expect(runLenses(run.deps)).rejects.toThrow("the backend is busy");
+    expect(run.character).toMatchObject({ map: 251, auto: "on" });
+  });
+
+  test("a lost drag from the clipboard never takes another Lens on the retry", async () => {
+    const clean = sim({ lenses: swapped(1, 3) });
+    await runLenses(clean.deps);
+    const drags = clean.drags().length;
+    const parked = clean
+      .drags()
+      .findIndex(
+        (call) => call.op === "drag" && (call.args[0] as Point).y === 380
+      );
+    expect(parked).toBeGreaterThan(0);
+
+    const run = sim({
+      lenses: swapped(1, 3),
+      drags: [
+        ...Array.from({ length: parked }, () => "works" as const),
+        "lost",
+      ],
+    });
+    await runLenses(run.deps);
+    expect(run.where()).toEqual(PLANNED);
+    expect(run.drags()).toHaveLength(drags + 1);
+    expect(run.logs.join()).not.toContain("plan again");
+  });
+
+  test("over 1e9 the panels under it still tell a lost drag", async () => {
+    const run = sim({ multiplier: MULTIPLIER * 100, drags: ["lost"] });
+    await runLenses(run.deps);
+    expect(run.where()).toEqual(PLANNED);
+    expect(run.drags()).toHaveLength(5);
+  });
+
+  test("a move no line can tell is seen in a Save before one builds on it", async () => {
+    // Whichever drag is lost, the park among them.
+    for (let lost = 0; lost < 7; lost++) {
+      const run = sim({
+        multiplier: MULTIPLIER * 1e9,
+        lenses: swapped(1, 3),
+        drags: Array.from({ length: lost + 1 }, (_, i) =>
+          i === lost ? "lost" : "works"
+        ),
+      });
+      run.saves.push(60_000, 60_000, 60_000, 60_000, 60_000, 60_000);
+      await runLenses(run.deps);
+      expect(run.state.pushedOut).toBe(0);
+      expect(run.where()).toEqual(PLANNED);
+      expect(run.logs.join()).toContain("plan again");
+    }
+  });
+
+  test("a Monocle moved by hand is seen by its Insight rate", async () => {
+    const run = sim();
+    await runLenses(run.deps);
+    // A Glass goes off by hand, so there is work, and a Save shows it.
+    run.state.lenses[1]!.observation = 0;
+    run.saves.push(60_000);
+    await run.deps.save.waitForNewer(0, { timeoutMs: 60_000 });
+    // Then a Monocle, which no Save shows yet.
+    run.state.lenses.find(
+      ({ kind }) => kind === "opticalMonocle"
+    )!.observation = 0;
+    const sent = run.drags().length;
+    run.saves.length = 0;
+    await expect(runLenses(run.deps)).rejects.toThrow("no newer Save");
+    expect(run.drags()).toHaveLength(sent);
+  });
+
+  test("a layout left undone is dropped once it lies, and when a better one is open", async () => {
+    const run = sim();
+    const layout = RESEARCH.lenses.map(({ kind, observation }) => ({
+      kind,
+      observation,
+    }));
+    // It is where the Lenses lie, and the plan has better places.
+    run.memory.startsOn(CHARACTER, layout, run.deps.now());
+    await runLenses(run.deps);
+    expect(run.where()).toEqual(PLANNED);
+
+    const low = sim();
+    low.memory.startsOn(
+      CHARACTER,
+      layout.map((lens) =>
+        lens.kind === "opticalMonocle" ? lens : { ...lens, observation: null }
+      ),
+      low.deps.now()
+    );
+    await runLenses(low.deps);
+    expect(low.where()).toEqual(PLANNED);
+  });
+
+  test("a stop says how many moves are left", async () => {
+    let sent = 0;
+    const run = sim({
+      onCall: (op) => {
+        if (op === "drag" && ++sent === 2) {
+          throw new OperationCancelledError();
+        }
+      },
+    });
+    await expect(runLenses(run.deps)).rejects.toThrow(OperationCancelledError);
+    expect(run.logs.at(-1)).toContain("3 moves of the plan are left");
+  });
+});

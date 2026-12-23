@@ -102,6 +102,7 @@ describe("Observation rolls", () => {
     expect(research.rollsLeft).toBe(8);
     expect(research.missesInARow).toBe(4);
     expect(research.secondsToReset).toBeCloseTo(8886.15, 2);
+    expect(research.gameClock).toBeCloseTo(1_797_982_642.08, 2);
   });
 
   it("are absent, not 0, when the Save lacks the key", () => {
@@ -109,6 +110,24 @@ describe("Observation rolls", () => {
     const research = parsed({ TimeAway: undefined });
     expect(research.missesInARow).toBeNull();
     expect(research.secondsToReset).toBeNull();
+    expect(research.gameClock).toBeNull();
+  });
+});
+
+describe("items with hours of Research in the chest", () => {
+  it("are counted over every chest slot that holds them", () => {
+    const { hourItemsInChest } = parsed({
+      ChestOrder: ["Quest115", "Blank", "Quest114", "Quest115"],
+      ChestQuantity: [3, 0, 9, 1],
+    });
+    expect(hourItemsInChest).toBe(4);
+  });
+
+  it("are none in a chest without them, unknown in a Save without a chest", () => {
+    // The Sample Save's chest is emptied.
+    expect(parsed().hourItemsInChest).toBe(0);
+    expect(parsed({ ChestOrder: undefined }).hourItemsInChest).toBeNull();
+    expect(parsed({ ChestQuantity: undefined }).hourItemsInChest).toBeNull();
   });
 });
 
@@ -192,6 +211,65 @@ describe("companions", () => {
   });
 });
 
+describe("what some Grid squares wait for", () => {
+  const conditions = (...args: Parameters<typeof save>) =>
+    parsed(...args).conditions;
+  /** The Sample Save's `Research` with this list of crowns. */
+  const crowns = (list: unknown) => {
+    const key = JSON.parse(save().data.Research as string) as unknown[];
+    key[11] = list;
+    return { Research: JSON.stringify(key) };
+  };
+
+  it("is met as the game's code tests it", () => {
+    expect(conditions(crowns(["0c"])).firstCrown).toBe(true);
+    expect(conditions(crowns([])).firstCrown).toBe(false);
+    const lore = (beaten: number) => ({
+      Spelunk: JSON.stringify([[1, 1, 1, 1, 1, 1, beaten]]),
+    });
+    expect(conditions(lore(1)).loreBoss7).toBe(true);
+    expect(conditions(lore(0)).loreBoss7).toBe(false);
+    // A boat's level is its two levels together.
+    const boats = (level: number) => ({
+      Boats: JSON.stringify([
+        [-1, 0, 0, 90, 0, 80],
+        [2, 5, 0, level, 0, 150],
+      ]),
+    });
+    expect(conditions(boats(250)).boat400).toBe(true);
+    expect(conditions(boats(249)).boat400).toBe(false);
+    expect(conditions({ OptLacc: options({ 594: 1 }) }).button).toBe(true);
+    expect(conditions({ OptLacc: options({}) }).button).toBe(false);
+  });
+
+  it("opens Cooking Mastery by the Rift or by companion 87", () => {
+    const mastery = (...args: Parameters<typeof save>) =>
+      conditions(...args).cookingMastery;
+    expect(mastery({ Rift: [59, 0] }, [])).toBe(true);
+    expect(mastery({ Rift: [58, 0] }, [])).toBe(false);
+    expect(mastery({ Rift: [58, 0] }, ["87,0,0,0,0"])).toBe(true);
+    expect(mastery({ Rift: [58, 0] }, null)).toBeNull();
+    expect(mastery({ Rift: [59, 0] }, null)).toBe(true);
+  });
+
+  it("is not known, rather than not met, when the Save lacks the key", () => {
+    const lacking = {
+      ...crowns(null),
+      Spelunk: undefined,
+      Boats: undefined,
+      OptLacc: undefined,
+      Rift: undefined,
+    };
+    expect(conditions(lacking, [])).toEqual({
+      firstCrown: null,
+      loreBoss7: null,
+      boat400: null,
+      button: null,
+      cookingMastery: null,
+    });
+  });
+});
+
 describe("a Save without Research", () => {
   it("gives null", () => {
     expect(parseResearch(save({ Research: undefined }))).toBeNull();
@@ -199,5 +277,50 @@ describe("a Save without Research", () => {
     expect(parseResearch(save({ Research: "not json" }))).toBeNull();
     expect(parseResearch(save({ Research: "[]" }))).toBeNull();
     expect(parseResearch(null)).toBeNull();
+  });
+});
+
+describe("bonuses of other features", () => {
+  const bosses = (beaten: number) => {
+    const key = JSON.parse(String(save().data.Research)) as number[][];
+    key[7]![9] = beaten;
+    return { Research: JSON.stringify(key) };
+  };
+
+  it("has a cloud when it is finished", () => {
+    const { bonuses } = parsed({
+      WeeklyBoss: JSON.stringify({ d_71: -1, d_72: 5 }),
+    });
+    expect(bonuses).toMatchObject({ cloud71: 1, cloud72: 0, cloud76: 0 });
+  });
+
+  it("has Jelly bonus 7 from the 8th boss and 25 from the 26th", () => {
+    expect(parsed(bosses(7)).bonuses).toMatchObject({ jelly7: 0, jelly25: 0 });
+    expect(parsed(bosses(8)).bonuses).toMatchObject({ jelly7: 40, jelly25: 0 });
+    expect(parsed(bosses(26)).bonuses).toMatchObject({ jelly25: 1 });
+  });
+
+  it("has Emporium 46 by its letter in Ninja[102][9]", () => {
+    const ninja = (unlocked: string) => {
+      const key: unknown[] = Array.from({ length: 103 }, () => []);
+      key[102] = [...Array.from({ length: 9 }, () => 0), unlocked];
+      return { Ninja: JSON.stringify(key) };
+    };
+    expect(parsed(ninja("abT")).bonuses.emporium46).toBe(1);
+    expect(parsed(ninja("abt")).bonuses.emporium46).toBe(0);
+  });
+
+  it("has Sushi bonus 53 with 54 kinds of Sushi found", () => {
+    const sushi = (found: number) => ({
+      Sushi: [[], [], [], [], [], Array.from({ length: found }, () => 1)],
+    });
+    expect(parsed(sushi(53)).bonuses.sushi53).toBe(0);
+    expect(parsed(sushi(54)).bonuses.sushi53).toBeGreaterThan(0);
+  });
+
+  it("does not know what the Save lacks", () => {
+    expect(
+      parsed({ Ninja: "", WeeklyBoss: undefined, Sushi: undefined }).bonuses
+    ).toMatchObject({ emporium46: null, cloud71: null, sushi53: null });
   });
 });
