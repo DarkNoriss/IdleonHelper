@@ -102,6 +102,7 @@ describe("Observation rolls", () => {
     expect(research.rollsLeft).toBe(8);
     expect(research.missesInARow).toBe(4);
     expect(research.secondsToReset).toBeCloseTo(8886.15, 2);
+    expect(research.gameClock).toBeCloseTo(1_797_982_642.08, 2);
   });
 
   it("are absent, not 0, when the Save lacks the key", () => {
@@ -109,6 +110,24 @@ describe("Observation rolls", () => {
     const research = parsed({ TimeAway: undefined });
     expect(research.missesInARow).toBeNull();
     expect(research.secondsToReset).toBeNull();
+    expect(research.gameClock).toBeNull();
+  });
+});
+
+describe("items with hours of Research in the chest", () => {
+  it("are counted over every chest slot that holds them", () => {
+    const { hourItemsInChest } = parsed({
+      ChestOrder: ["Quest115", "Blank", "Quest114", "Quest115"],
+      ChestQuantity: [3, 0, 9, 1],
+    });
+    expect(hourItemsInChest).toBe(4);
+  });
+
+  it("are none in a chest without them, unknown in a Save without a chest", () => {
+    // The Sample Save's chest is emptied.
+    expect(parsed().hourItemsInChest).toBe(0);
+    expect(parsed({ ChestOrder: undefined }).hourItemsInChest).toBeNull();
+    expect(parsed({ ChestQuantity: undefined }).hourItemsInChest).toBeNull();
   });
 });
 

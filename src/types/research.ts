@@ -17,11 +17,17 @@ export type ResearchData = {
   rollsLeft: number | null;
   /** Failed Observation rolls since the last find. */
   missesInARow: number | null;
+  /** The game's clock when it wrote the Save, Unix time in seconds. It can lag
+   *  behind real time. */
+  gameClock: number | null;
   /** Seconds of the game's clock to the daily reset. */
   secondsToReset: number | null;
   /** The character played last; null when the Save does not name one. */
   activeCharacter: ResearchCharacter | null;
   characters: ResearchCharacter[];
+  /** `Quest115` items in the storage chest, two hours of Research each; null
+   *  when the Save lacks the chest. */
+  hourItemsInChest: number | null;
   /** null without a companion list: unknown, not none. */
   companions: Record<ResearchCompanionId, CompanionBonus> | null;
 };

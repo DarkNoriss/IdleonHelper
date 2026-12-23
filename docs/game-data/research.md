@@ -1,6 +1,6 @@
 # Research (World 7)
 
-What the Save's `Research` key holds, the per-character keys behind it, what the companions add, and the game's formulas. Read by `src/parsers/research.ts` and `src/parsers/research-grid.ts`; the formulas are `src/shared/research/rules.ts`, the rule for who owns a square `src/shared/research/shapes.ts` and the game's tables `src/shared/research/tables.ts`. Format: [README](README.md).
+What the Save's `Research` key holds, the per-character keys behind it, what the companions add, and the game's formulas. Read by `src/parsers/research.ts`, `src/parsers/research-grid.ts` and `src/parsers/chest.ts`; the formulas are `src/shared/research/rules.ts`, the rule for who owns a square `src/shared/research/shapes.ts` and the game's tables `src/shared/research/tables.ts`. Format: [README](README.md).
 
 ## Sources
 
@@ -106,6 +106,19 @@ A character is one with a `Lv0_<char>` key. The Sample Save has 11, `Lv0_0` to `
 | `OptLacc[514]` (read)   | int         | Failed rolls in a row. A find sets it to 0                                                                  | N.js; one miss took it from 0 to 1 (#394) | verified   | 2026-12-22 |
 | `OptLacc[594]`          | int         | Presses of the Button on the Mantaray map, 5 for each of its 9 bonuses in turn. Bonus 0 raises Research EXP | N.js                                      | game code  | 2026-12-23 |
 | `OptLacc[606]` (read)   | string      | Companion ids that a pet bonus token turns on, a comma list; empty or 0 for none                            | N.js                                      | game code  | 2026-12-22 |
+
+## The storage chest
+
+| Key                | Type / unit | Meaning                                                                                                                                  | How we know                      | Confidence | Checked    |
+| ------------------ | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | ---------- | ---------- |
+| `ChestOrder[s]`    | string      | The item in chest slot `s`, by the game's own name. `Blank` for an empty slot, `LockedInvSpace` for one not owned                        | N.js                             | game code  | 2026-12-23 |
+| `ChestQuantity[s]` | number      | How many of it. `Quest115` items ("2 Hours of Research progress") each add 7,200 s to `Research[7][3]` when used, which cannot be undone | N.js; 4 on the known Save (#364) | game code  | 2026-12-23 |
+
+Both stay `unknown` in the key index, so the Sample Save does not carry a player's whole chest: its two lists are empty.
+
+## Maps of the Observations
+
+Not in the Save: from the game's `MapDispName` and `MapDetails` (N.js, 2026-12-23), kept in `src/shared/research/maps.ts`. The world is `floor(map / 50) + 1`. `MapDetails[map][2]` is the place on the world map, and the point on the Frame is that plus `(15, 47)`: clicked live for maps 311, 315, 163 and 263 (#366). Maps 69 and 70 have no point there and are entered by portal from maps 64 and 67 (#366). Which maps a character can reach is not read yet.
 
 ## Companions
 
