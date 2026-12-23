@@ -3,8 +3,11 @@
 // with the Script (#408 and later).
 import type { ReactNode } from "react";
 import { useTickingAge } from "@/hooks/use-ticking-age";
+import type { ResearchJob } from "@/shared/research/due";
 import { BuyBoard } from "./buy-row";
 import { buyRowText } from "./buy-words";
+import { DueLine } from "./due-line";
+import { dueNow } from "./due-now";
 import type { ResearchGlance } from "./glance";
 import type { LayoutView } from "./layout-switch";
 import { LensBoard } from "./lens-row";
@@ -15,7 +18,7 @@ import { shapePlanText, shapeText } from "./shape-words";
 import type { LensPlanState } from "./use-lens-plan";
 import { count, lensName, resetText } from "./words";
 
-export type JobKey = "observations" | "buy" | "lenses" | "shapes";
+export type JobKey = ResearchJob;
 
 const Rolls = ({ glance }: { glance: ResearchGlance }) => {
   const saveAgeMs = useTickingAge(glance.savedAt);
@@ -158,44 +161,48 @@ export const Jobs = ({
   planned: Planned;
   open: JobKey | null;
   onOpen: (job: JobKey | null) => void;
-}) => (
-  <div className="overflow-hidden rounded-[5px] border border-border bg-panel">
-    {JOBS.map(({ key, title, now, more, board }) => {
-      const isOpen = open === key;
-      return (
-        <section
-          className="border-b border-border-soft last:border-b-0"
-          data-job={key}
-          key={key}
-        >
-          <button
-            aria-expanded={isOpen}
-            className="flex w-full items-start gap-2 px-3 py-2.5 text-left font-mono hover:bg-surface"
-            onClick={() => onOpen(isOpen ? null : key)}
-            type="button"
+}) => {
+  const verdicts = dueNow(glance, planned.lenses);
+  return (
+    <div className="overflow-hidden rounded-[5px] border border-border bg-panel">
+      {JOBS.map(({ key, title, now, more, board }) => {
+        const isOpen = open === key;
+        return (
+          <section
+            className="border-b border-border-soft last:border-b-0"
+            data-job={key}
+            key={key}
           >
-            <span className="w-3 shrink-0 text-[12px] text-text-muted">
-              {isOpen ? "▾" : "▸"}
-            </span>
-            <span className="w-[130px] shrink-0 text-[12px] text-foreground">
-              {title}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[12px] text-foreground">
-                {now(glance, planned)}
+            <button
+              aria-expanded={isOpen}
+              className="flex w-full items-start gap-2 px-3 py-2.5 text-left font-mono hover:bg-surface"
+              onClick={() => onOpen(isOpen ? null : key)}
+              type="button"
+            >
+              <span className="w-3 shrink-0 text-[12px] text-text-muted">
+                {isOpen ? "▾" : "▸"}
               </span>
-              <span className="block text-[10.5px] leading-[1.5] text-text-dim">
-                {more(glance, planned)}
+              <span className="w-[130px] shrink-0 text-[12px] text-foreground">
+                {title}
               </span>
-            </span>
-          </button>
-          {isOpen && (
-            <div className="border-t border-border-soft bg-panel-2/40 px-4 py-3">
-              {board(glance, planned)}
-            </div>
-          )}
-        </section>
-      );
-    })}
-  </div>
-);
+              <span className="min-w-0 flex-1">
+                <span className="block text-[12px] text-foreground">
+                  {now(glance, planned)}
+                </span>
+                <span className="block text-[10.5px] leading-[1.5] text-text-dim">
+                  {more(glance, planned)}
+                </span>
+                <DueLine verdict={verdicts[key]} />
+              </span>
+            </button>
+            {isOpen && (
+              <div className="border-t border-border-soft bg-panel-2/40 px-4 py-3">
+                {board(glance, planned)}
+              </div>
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
+};
