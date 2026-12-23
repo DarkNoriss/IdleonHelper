@@ -44,6 +44,7 @@ const state: AppState = {
   },
   scriptConfigs: {},
   sushiAuto: null,
+  researchTrip: { rolls: null, notSeen: [], found: [] },
 };
 
 export function setState<K extends keyof AppState>(

@@ -1,4 +1,4 @@
-import type { Game, HsvMatcher } from "../../game/game";
+import type { Game, HsvMatcher, Point } from "../../game/game";
 import { logger } from "../../utils/logger";
 
 const AUTO_MATCHER: HsvMatcher = {
@@ -9,10 +9,9 @@ const AUTO_MATCHER: HsvMatcher = {
 
 const AUTO_THRESHOLD = 0.85;
 
-export const setAuto = async (
-  target: "on" | "off",
-  game: Game
-): Promise<void> => {
+type AutoSeen = { state: "on" | "off"; at: Point };
+
+const seeAuto = async (game: Game): Promise<AutoSeen> => {
   const visible = await game.look({
     on: {
       image: "ui/auto/auto_on",
@@ -26,24 +25,32 @@ export const setAuto = async (
     },
   });
 
-  const onVisible = visible.on.length > 0;
-  const offVisible = visible.off.length > 0;
-
-  if (!(onVisible || offVisible)) {
-    throw new Error(
-      "auto button not visible - neither auto_on nor auto_off found"
-    );
+  const [on] = visible.on;
+  const [off] = visible.off;
+  if (on) {
+    return { state: "on", at: on.point };
   }
+  if (off) {
+    return { state: "off", at: off.point };
+  }
+  throw new Error(
+    "auto button not visible - neither auto_on nor auto_off found"
+  );
+};
 
-  const currentlyOn = onVisible;
-  const desiredOn = target === "on";
+/** Whether AUTO is on; throws when its button is not visible. */
+export const readAuto = async (game: Game): Promise<"on" | "off"> =>
+  (await seeAuto(game)).state;
 
-  if (currentlyOn === desiredOn) {
+export const setAuto = async (
+  target: "on" | "off",
+  game: Game
+): Promise<void> => {
+  const { state, at } = await seeAuto(game);
+  if (state === target) {
     logger.log(`Auto already ${target}`);
     return;
   }
-
-  const clickAt = onVisible ? visible.on[0]! : visible.off[0]!;
-  await game.click(clickAt.point);
+  await game.click(at);
   logger.log(`Auto toggled to ${target}`);
 };

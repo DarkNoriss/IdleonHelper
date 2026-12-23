@@ -1,9 +1,10 @@
 // The page's four rows, one per job of Research Auto, in the order it plays
-// them. A row opens to its board. The on/off switches and the buttons come
-// with the Script (#408 and later).
+// them. A row opens to its board. The trip has its button (#408); the other
+// buttons, the switches and the gains come with the modes after it.
 import type { ReactNode } from "react";
 import { useTickingAge } from "@/hooks/use-ticking-age";
 import type { ResearchJob } from "@/shared/research/due";
+import type { ResearchTripState } from "@/types/scripts";
 import { BuyBoard } from "./buy-row";
 import { buyRowText } from "./buy-words";
 import { DueLine } from "./due-line";
@@ -15,6 +16,8 @@ import { lensPlanText } from "./lens-words";
 import { MissingObservations } from "./missing-observations";
 import { ShapeBoard } from "./shape-row";
 import { shapePlanText, shapeText } from "./shape-words";
+import { TripAction } from "./trip-action";
+import { type TripNow, tripNow } from "./trip-now";
 import type { LensPlanState } from "./use-lens-plan";
 import { count, lensName, resetText } from "./words";
 
@@ -80,6 +83,8 @@ type Job = {
   title: string;
   now: (glance: ResearchGlance, planned: Planned) => string;
   more: (glance: ResearchGlance, planned: Planned) => ReactNode;
+  /** Its button, with what it would do now. */
+  action?: (trip: TripNow, button: ReactNode) => ReactNode;
   board: (glance: ResearchGlance, planned: Planned) => ReactNode;
 };
 
@@ -89,6 +94,7 @@ const JOBS: readonly Job[] = [
     title: "Observation trip",
     now: missingText,
     more: (glance) => <Rolls glance={glance} />,
+    action: (trip, button) => <TripAction button={button} trip={trip} />,
     board: ({ missing }) =>
       missing.length === 0 ? (
         <span className="font-mono text-[11px] text-text-dim">
@@ -151,21 +157,39 @@ const JOBS: readonly Job[] = [
   },
 ];
 
+/** What the page has from the main process. */
+export type TripProps = {
+  /** What the last trips saw in the game; null until it is known. */
+  seen: ResearchTripState | null;
+  tripButton: ReactNode;
+};
+
 export const Jobs = ({
-  glance,
+  glance: saved,
   planned,
   open,
   onOpen,
+  seen,
+  tripButton,
 }: {
   glance: ResearchGlance;
   planned: Planned;
   open: JobKey | null;
   onOpen: (job: JobKey | null) => void;
-}) => {
-  const verdicts = dueNow(glance, planned.lenses);
+} & TripProps) => {
+  const saveAgeMs = useTickingAge(saved.receivedAt);
+  const trip = tripNow(
+    saved,
+    seen,
+    saved.receivedAt === null || saveAgeMs === null
+      ? null
+      : saved.receivedAt + saveAgeMs
+  );
+  const glance = { ...saved, rollsLeft: trip.rollsLeft, missing: trip.missing };
+  const verdicts = dueNow(glance, planned.lenses, trip);
   return (
     <div className="overflow-hidden rounded-[5px] border border-border bg-panel">
-      {JOBS.map(({ key, title, now, more, board }) => {
+      {JOBS.map(({ key, title, now, more, action, board }) => {
         const isOpen = open === key;
         return (
           <section
@@ -195,6 +219,7 @@ export const Jobs = ({
                 <DueLine verdict={verdicts[key]} />
               </span>
             </button>
+            {action?.(trip, tripButton)}
             {isOpen && (
               <div className="border-t border-border-soft bg-panel-2/40 px-4 py-3">
                 {board(glance, planned)}

@@ -7,7 +7,7 @@ import type { GridShape } from "@/types/research";
 import type { ReadyForecast } from "./daily-forecast";
 import { ForecastPanel } from "./forecast-panel";
 import type { ResearchGlance } from "./glance";
-import { type JobKey, Jobs } from "./jobs";
+import { type JobKey, Jobs, type TripProps } from "./jobs";
 import type { LayoutView } from "./layout-switch";
 import type { RateWatch } from "./measured-rate";
 import { Notes } from "./notes";
@@ -76,13 +76,14 @@ export const ResearchView = ({
   forecast = WORKING,
   opened = "lenses",
   viewed = "changes",
+  ...trip
 }: {
   state: GlanceState;
   plan: LensPlanState;
   forecast?: ForecastState;
   opened?: JobKey;
   viewed?: LayoutView;
-}) => {
+} & TripProps) => {
   const [open, setOpen] = useState<JobKey | null>(opened);
   const [view, setView] = useState<LayoutView>(viewed);
   if (state.kind !== "ready") {
@@ -101,6 +102,7 @@ export const ResearchView = ({
         onOpen={setOpen}
         open={open}
         planned={{ lenses: plan, view, onView: setView }}
+        {...trip}
       />
     </div>
   );
@@ -113,10 +115,11 @@ const NO_SHAPES: readonly GridShape[] = [];
 export const ResearchPage = ({
   rawJson,
   onForecast,
+  ...trip
 }: {
   rawJson: string;
   onForecast?: (shown: ReadyForecast | null) => void;
-}) => {
+} & TripProps) => {
   const state = useGlance(rawJson);
   const glance = state.kind === "ready" ? state.glance : null;
   const measured =
@@ -130,5 +133,7 @@ export const ResearchPage = ({
   useEffect(() => {
     onForecast?.(forecast.kind === "ready" ? forecast : null);
   }, [forecast, onForecast]);
-  return <ResearchView forecast={forecast} plan={plan} state={state} />;
+  return (
+    <ResearchView forecast={forecast} plan={plan} state={state} {...trip} />
+  );
 };

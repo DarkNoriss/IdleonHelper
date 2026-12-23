@@ -1,4 +1,6 @@
-import type { ObservationMap, Point } from "@/shared/research/maps";
+import type { ObservationMap } from "@/shared/research/maps";
+import type { Point } from "@/shared/research/tables";
+import { NOT_ON_TRIP_TEXT } from "@/shared/research/trip";
 import type { MissingObservation } from "./glance";
 
 const FRAME = { width: 960, height: 572 };
@@ -47,7 +49,7 @@ export const MissingObservations = ({
   <div className="font-mono text-[11px] text-text-dim">
     <table className="w-full">
       <tbody>
-        {missing.map(({ observation, name, roll, map }) => (
+        {missing.map(({ observation, name, roll, map, notOnTrip }) => (
           <tr
             className="border-b border-border-soft last:border-b-0"
             key={observation}
@@ -56,14 +58,15 @@ export const MissingObservations = ({
             <td className="pr-3">roll {roll} or more</td>
             <td className="py-1.5">
               <Place map={map} />
+              {notOnTrip !== null && (
+                <div className="text-[10px] text-warn">
+                  left out: {NOT_ON_TRIP_TEXT[notOnTrip]}
+                </div>
+              )}
             </td>
           </tr>
         ))}
       </tbody>
     </table>
-    <div className="mt-2 text-[10px]">
-      A map has its point only once the active character has opened the way to
-      it. The app does not check that yet.
-    </div>
   </div>
 );
