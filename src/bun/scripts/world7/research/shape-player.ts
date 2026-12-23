@@ -239,7 +239,7 @@ export const createShapePlayer = (deps: ShapePlayerDeps) => {
         ({ where } = seen);
         log(
           "warn",
-          `${moveText(move)}: the drag ${seen.isLost ? "did nothing" : "fell short"} (predicted ${placeText(to)}, read ${where})${drags < DRAGS ? ": drag it on" : ""}`
+          `${moveText(move)}: the drag ${seen.isLost ? "did nothing" : "ended beside it"} (predicted ${placeText(to)}, read ${where})${drags < DRAGS ? ": drag it on" : ""}`
         );
       }
       return `${DRAGS} drags did not bring it there: predicted ${placeText(to)}${where === "" ? "" : `, read ${where}`}`;

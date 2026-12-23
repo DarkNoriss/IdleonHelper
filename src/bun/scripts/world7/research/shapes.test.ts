@@ -258,7 +258,7 @@ describe("a drag the game does not play as sent", () => {
     expect(run.owners()).toEqual(OWNERS);
     expect(run.drags()).toHaveLength(3);
     expect(warnings(run).join()).toMatch(
-      /fell short.*read Located at \d+, \d+/
+      /ended beside it.*read Located at \d+, \d+/
     );
   });
 
