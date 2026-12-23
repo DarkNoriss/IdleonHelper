@@ -47,9 +47,12 @@ for n in names:
                 hit=any(v-u>lim and u<b and v>a for u,v in B); k=(i in p['lost'],hit); t[k]=t.get(k,0)+1
         g=lambda a,b:t.get((a,b),0)
         print(f"   busy stretch >{lim} ms overlaps: lost {g(1,1)}/{g(1,1)+g(1,0)}, taken {g(0,1)}/{g(0,1)+g(0,0)}, batches skipped {t.get('skipped',0)}")
-a,b=names if names[0]=='base' else names[::-1]
-diff=[sum(len(p['lost']) for p in R if p['name']==a)-sum(len(p['lost']) for p in R if p['name']==b) for R in rounds]
-random.seed(1); obs=sum(diff); K=200000
-print('per round base-candidate',diff,'p one-sided',sum(sum(x if random.random()<.5 else -x for x in diff if x)>=obs for _ in range(K))/K)
-print('start>stop gaps ok; busy stretches >300ms',sum(v-u>300 for u,v in B),'longest',round(max(v-u for u,v in B)),'sampled s',round(sum(x[1]-x[0] for x in r)/1000))
+for b in [n for n in names if n!='base']:
+    diff=[sum(len(p['lost']) for p in R if p['name']=='base')-sum(len(p['lost']) for p in R if p['name']==b) for R in rounds if len(R)==2*len(names)]
+    random.seed(1); obs=sum(diff); K=100000
+    print('base minus',b,'per round',diff,'p one-sided',sum(sum(x if random.random()<.5 else -x for x in diff if x)>=obs for _ in range(K))/K)
+print('busy stretches >300ms',sum(v-u>300 for u,v in B),'longest',round(max(v-u for u,v in B)),'sampled s',round(sum(x[1]-x[0] for x in r)/1000))
 print(*tail,sep='\n')
+
+w=sum(x[1]-x[0] for x in r)/1000
+print({f'>{k}ms per s':round(sum(v-u>k for u,v in B)/w,2) for k in (31,62,100,150,300,500)})
