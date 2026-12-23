@@ -9,23 +9,27 @@ import { COLUMNS, type Point, SHAPES, SQUARES } from "./tables";
 
 /** The four points of a Grid square the game tests, in its order: top left,
  *  top right, bottom left, bottom right. */
-const pointsOf = (square: number): Point[] => {
-  const x = 18 + 30 * (square % COLUMNS);
-  const y = 27 + 30 * Math.floor(square / COLUMNS);
-  return [
-    { x, y },
-    { x: x + 21, y },
-    { x, y: y + 21 },
-    { x: x + 21, y: y + 21 },
-  ];
-};
+const POINTS: readonly (readonly Point[])[] = Array.from(
+  { length: 240 },
+  (_, square) => {
+    const x = 18 + 30 * (square % COLUMNS);
+    const y = 27 + 30 * Math.floor(square / COLUMNS);
+    return [
+      { x, y },
+      { x: x + 21, y },
+      { x, y: y + 21 },
+      { x: x + 21, y: y + 21 },
+    ];
+  }
+);
+const pointsOf = (square: number): readonly Point[] => POINTS[square] ?? [];
 
 /** The game's own rounding of a degree: a corner is rounded to a whole
  *  number, so the last digits can count. */
 const DEGREE = 0.01745329251994278;
 
 /** The corners of a Grid shape where it lies on the grid. */
-const cornersAt = (shape: number, place: GridShape): Point[] => {
+export const cornersAt = (shape: number, place: GridShape): Point[] => {
   const info = SHAPES[shape];
   if (!info) {
     return [];
@@ -45,15 +49,16 @@ const cornersAt = (shape: number, place: GridShape): Point[] => {
 
 const isInside = (point: Point, corners: readonly Point[]): boolean => {
   let inside = false;
-  corners.forEach((a, i) => {
-    const b = corners.at(i - 1)!;
+  let b = corners.at(-1)!;
+  for (const a of corners) {
     if (
       a.y > point.y !== b.y > point.y &&
       point.x < (b.x - a.x) * ((point.y - a.y) / (b.y - a.y)) + a.x
     ) {
       inside = !inside;
     }
-  });
+    b = a;
+  }
   return inside;
 };
 
@@ -65,7 +70,60 @@ const touches = (corners: readonly Point[], square: number): boolean =>
 /** The Grid squares in use that a Grid shape touches at a place. */
 export const touchedSquares = (shape: number, place: GridShape): number[] => {
   const corners = cornersAt(shape, place);
-  return [...SQUARES.keys()].filter((square) => touches(corners, square));
+  const xs = corners.map(({ x }) => x);
+  const ys = corners.map(({ y }) => y);
+  // Only the squares near its outline: a search asks for many places.
+  const firstColumn = Math.max(0, Math.floor((Math.min(...xs) - 39) / 30));
+  const lastColumn = Math.min(
+    COLUMNS - 1,
+    Math.floor((Math.max(...xs) - 18) / 30)
+  );
+  const firstRow = Math.max(0, Math.floor((Math.min(...ys) - 48) / 30));
+  const lastRow = Math.floor((Math.max(...ys) - 27) / 30);
+  const touched: number[] = [];
+  for (let row = firstRow; row <= lastRow; row++) {
+    for (let column = firstColumn; column <= lastColumn; column++) {
+      const square = row * COLUMNS + column;
+      if (SQUARES.has(square) && touches(corners, square)) {
+        touched.push(square);
+      }
+    }
+  }
+  return touched;
+};
+
+/** Where the game lets a Grid shape be dragged: the picture as it lies
+ *  unturned stays inside these, in the coordinates of its place. */
+export const SHAPE_LIMITS = { left: 10, top: 20, right: 616, bottom: 375 };
+
+/** Whether the player can press a Grid shape where it lies: where shapes lie
+ *  on top of each other, the game selects the highest number. */
+export const canPress = (
+  shapes: readonly GridShape[],
+  shape: number
+): boolean => {
+  const place = shapes[shape];
+  if (!place) {
+    return false;
+  }
+  const own = cornersAt(shape, place);
+  const above = shapes
+    .map((other, i) => (i > shape ? cornersAt(i, other) : []))
+    .slice(shape + 1);
+  const xs = own.map(({ x }) => x);
+  const ys = own.map(({ y }) => y);
+  for (let y = Math.min(...ys) + 2; y < Math.max(...ys); y += 4) {
+    for (let x = Math.min(...xs) + 2; x < Math.max(...xs); x += 4) {
+      const point = { x, y };
+      if (
+        isInside(point, own) &&
+        !above.some((corners) => isInside(point, corners))
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
 };
 
 /** The Research grid as the game has it in memory. */
