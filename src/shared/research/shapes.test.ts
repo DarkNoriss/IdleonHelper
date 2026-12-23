@@ -1,5 +1,13 @@
 import { describe, expect, it } from "bun:test";
-import { playSteps, type ShapeGrid, touchedSquares } from "./shapes";
+import {
+  boxAround,
+  canPress,
+  cornersAt,
+  playSteps,
+  pressPoint,
+  type ShapeGrid,
+  touchedSquares,
+} from "./shapes";
 import { KNOWN, rate, RESEARCH, withSquares } from "./testing/known-account";
 
 const BLUE_CIRCLE = 1;
@@ -253,5 +261,35 @@ describe("A shared square", () => {
     expect(owner(covered)).toBe(CYAN_HEXAGON);
     const pressed = playSteps(covered, [press(CYAN_HEXAGON)]);
     expect(owner(pressed)).toBe(GOLDEN_RECTANGLE);
+  });
+});
+
+describe("Where to press a Grid shape", () => {
+  const at = (x: number, y: number) => ({ x, y, angle: 0 });
+  // The circle's picture is 59 by 59, the microsquare's 33 by 33.
+  const DIAMOND_AWAY = at(500, 300);
+
+  it("is well inside it when nothing lies on it", () => {
+    const { x, y } = pressPoint([DIAMOND_AWAY, at(100, 100)], BLUE_CIRCLE)!;
+    expect(Math.hypot(x - 129, y - 129)).toBeLessThan(6);
+  });
+
+  it("is outside every higher number that lies on it", () => {
+    const shapes = [DIAMOND_AWAY, at(100, 100), at(113, 113)];
+    const { x, y } = pressPoint(shapes, BLUE_CIRCLE)!;
+    const { left, right, top, bottom } = boxAround(
+      cornersAt(GREEN_MICROSQUARE, shapes[2]!)
+    );
+    expect(x < left || x > right || y < top || y > bottom).toBe(true);
+    // The higher one is pressed as if it lay alone.
+    expect(pressPoint(shapes, GREEN_MICROSQUARE)).toEqual(
+      pressPoint([DIAMOND_AWAY, at(500, 200), at(113, 113)], GREEN_MICROSQUARE)
+    );
+  });
+
+  it("is nowhere for one wholly under a higher number", () => {
+    const shapes = [at(120, 104), at(40, 200), at(40, 300), at(98, 100)];
+    expect(pressPoint(shapes, 0)).toBeNull();
+    expect(canPress(shapes, 0)).toBe(false);
   });
 });

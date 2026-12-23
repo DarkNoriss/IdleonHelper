@@ -38,8 +38,8 @@ const SETTLING_PASSES = 3;
  * The passes one move can make. By the game's code it makes one at the old
  * place when it draws a frame between the press and an `instant` drag, and
  * none when it does not (docs/game-data/research.md), so every move is played
- * both ways. An order is as planned only by both, and is worth the lower of
- * the two.
+ * both ways: first without that pass, then with it. An order is as planned
+ * only by both, and is worth the lower of the two.
  */
 export const READINGS: readonly ((move: ShapeMove) => ShapeStep[])[] = [
   ({ shape, to }) => [

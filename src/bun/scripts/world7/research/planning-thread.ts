@@ -6,6 +6,10 @@ import type {
   LensJob,
   LensJobRequest,
 } from "../../../../shared/research/lens-job";
+import type {
+  ShapeJob,
+  ShapeJobRequest,
+} from "../../../../shared/research/shape-job";
 import {
   createPlanningThread,
   type PlanningThread,
@@ -14,13 +18,24 @@ import {
 /** The bundled worker's file name under the app's workers folder (scripts/build-worker.ts). */
 export const PLANNING_WORKER_FILE = "research-planning.worker.js";
 
-export type ResearchPlanning = PlanningThread<LensJobRequest, LensJob>;
-
-export const createResearchPlanning = (options: {
+type Options = {
   readonly workerPath: string | URL;
   readonly log: (level: "warn", msg: string) => void;
-}): ResearchPlanning =>
+};
+
+export type ResearchPlanning = PlanningThread<LensJobRequest, LensJob>;
+
+export const createResearchPlanning = (options: Options): ResearchPlanning =>
   createPlanningThread<LensJobRequest, LensJob>({
+    ...options,
+    answerInPlace: null,
+  });
+
+/** The same worker, for the `shapes` mode (#415). */
+export const createShapePlanning = (
+  options: Options
+): PlanningThread<ShapeJobRequest, ShapeJob> =>
+  createPlanningThread<ShapeJobRequest, ShapeJob>({
     ...options,
     answerInPlace: null,
   });

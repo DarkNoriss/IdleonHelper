@@ -57,14 +57,12 @@ export const outsideFromRates = (
     return null;
   }
   // The share of the one whole sum in the other.
-  const share =
-    (before.perHour * b.factors) / (after.perHour * a.factors);
+  const share = (before.perHour * b.factors) / (after.perHour * a.factors);
   const rounding = 0.5 / before.perHour + 0.5 / after.perHour;
   if (rounding > MOST_ERROR * Math.abs(1 - share)) {
     return null;
   }
-  const otherAdditive =
-    (share * b.additive - a.additive) / (1 - share) - 100;
+  const otherAdditive = (share * b.additive - a.additive) / (1 - share) - 100;
   if (!Number.isFinite(otherAdditive) || otherAdditive < -1) {
     return null;
   }
