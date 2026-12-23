@@ -35,12 +35,13 @@ export const MOVE_LIMIT = 3000;
 const SETTLING_PASSES = 3;
 
 /**
- * The passes one move can make. Whether the game makes one at the old place
- * between the press and an `instant` drag is not known (an open question in
- * docs/game-data/research.md), so every move is played both ways. An order
- * is as planned only by both, and is worth the lower of the two.
+ * The passes one move can make. By the game's code it makes one at the old
+ * place when it draws a frame between the press and an `instant` drag, and
+ * none when it does not (docs/game-data/research.md), so every move is played
+ * both ways. An order is as planned only by both, and is worth the lower of
+ * the two.
  */
-const READINGS: readonly ((move: ShapeMove) => ShapeStep[])[] = [
+export const READINGS: readonly ((move: ShapeMove) => ShapeStep[])[] = [
   ({ shape, to }) => [
     { shape, to, passes: 1 },
     { shape, passes: SETTLING_PASSES },
@@ -102,7 +103,7 @@ const overlap = (a: Box, b: Box): boolean =>
  * on the fewest that the plan needs. Clear of every other shape when there is
  * room, so that each can still be pressed, and near where it lies.
  */
-const waitingPlaces = (
+export const waitingPlaces = (
   squares: readonly GridSquare[],
   from: readonly GridShape[],
   to: readonly GridShape[],
@@ -238,15 +239,20 @@ export const findMoves = (
     squares,
     from,
     to,
+    offeredAgain,
+    owners = plannedOwners(squares, to),
   }: {
     squares: readonly GridSquare[];
     from: readonly GridShape[];
     to: readonly GridShape[];
+    /** Squares known to be due for another offer. Left out: none. */
+    offeredAgain?: ReadonlySet<number>;
+    /** The shapes that may own each square afterwards. */
+    owners?: ReadonlyMap<number, readonly (number | null)[]>;
   },
   score: (squares: readonly GridSquare[]) => number,
   limit = MOVE_LIMIT
 ): MovesFound => {
-  const owners = plannedOwners(squares, to);
   const shapes = involved(squares, from, to, owners);
   const waiting = waitingPlaces(squares, from, to, shapes);
   let played = 0;
@@ -291,7 +297,7 @@ export const findMoves = (
   });
 
   const start: State = {
-    grids: READINGS.map(() => ({ squares, shapes: from })),
+    grids: READINGS.map(() => ({ squares, shapes: from, offeredAgain })),
     moves: [],
   };
   if (isPlanned(start)) {
