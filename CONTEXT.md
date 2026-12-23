@@ -404,3 +404,57 @@ _Avoid_: Forecast (alone, that is a **Burst**'s), prediction, projection
 **Research session**:
 All the **Research Cycles** of one **Research Auto** **Queue item**, each with the summary it left. **Auto session** and **Cycle summary** stay the Sushi Station's.
 _Avoid_: Auto session, history
+
+### Construction
+
+**Construction**:
+The World 3 feature with two parts: the **Cog board**, which makes the build rate, and the **Buildings** the build rate is spent on. The game opens both from the Codex, on any map.
+_Avoid_: Workbench, W3
+
+**Cog board**:
+The 12 by 8 grid of places for **Cogs** on the Construction screen. A **Cog** counts only while it lies on the board.
+_Avoid_: Board (alone, that is the Sushi Station's), grid
+
+**Cog**:
+A piece that lies on the **Cog board** and adds to the build rate, the **Flaggy rate** or the Construction EXP, by itself or by boosting the **Cogs** around it.
+_Avoid_: Gear, item
+
+**Player cog**:
+A character placed as a **Cog**. It is the only kind that earns Construction EXP, and off the board the same character makes new **Cogs**.
+_Avoid_: Character cog, player
+
+**Small cog**:
+A **Cog** that lies only in a **Side column** and raises the whole of one of the board's three rates.
+_Avoid_: Tiny cog, side cog
+
+**Side column**:
+One of the two columns of 12 places left and right of the **Cog board**, for **Small cogs**.
+_Avoid_: Left slots, right slots, new slots
+
+**Cog slot**:
+One place on the **Cog board** or in a **Side column**. It is locked until a **Flag** has filled it.
+_Avoid_: Slot (alone, that is the Sushi Station's), cell, tile
+
+**Flag**:
+A marker the player puts on a locked **Cog slot**, which fills at the **Flaggy rate** until the slot unlocks. Only a few can stand at once.
+_Avoid_: Unlock, pole
+
+**Flaggy rate**:
+How fast the **Cog board** fills the **Flags**.
+_Avoid_: Flag speed, flags
+
+**Building**:
+Something **Construction** levels up with materials and build rate: a machine, a wizard tower or a shrine.
+_Avoid_: Tower (for all three), upgrade (alone)
+
+**Build slot**:
+One of the places a **Building** must hold for the build rate to reach it. Each one gets the full build rate.
+_Avoid_: Queue, Slot
+
+**Trimmed slot**:
+A **Build slot** that builds several times faster than the others. They are always the first ones.
+_Avoid_: Gilded slot, golden slot
+
+**Construction Auto**:
+The mode of the Construction **Script** that does all of its jobs in turn until the player stops it. **Auto** alone always means the Sushi Station's.
+_Avoid_: Auto (alone), Construction bot
