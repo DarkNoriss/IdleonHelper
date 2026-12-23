@@ -103,7 +103,8 @@ const answer = <T>(
 
 const percent = (value: number): number => 1 + value / 100;
 
-const reached = (level: number, step: number): number => (level >= step ? 1 : 0);
+const reached = (level: number, step: number): number =>
+  level >= step ? 1 : 0;
 
 const sum = (values: readonly number[]): number =>
   values.reduce((total, value) => total + value, 0);
@@ -638,8 +639,7 @@ export const multiplierFromSaves = (
   }
   return {
     ok: true,
-    multiplier:
-      (expGained * SECONDS_PER_HOUR) / paidSeconds / lenses.value,
+    multiplier: (expGained * SECONDS_PER_HOUR) / paidSeconds / lenses.value,
     paidSeconds,
     missing: [...new Set([...lenses.missing, ...insight.missing])],
   };
@@ -697,7 +697,9 @@ export const playForward = (
     const rate = known(expPerHour(account, multiplier));
     const insight = known(insightPerHour(account));
     const untilLevel =
-      rate > 0 ? (expToNextLevel(account.level) - account.exp) / rate : Infinity;
+      rate > 0
+        ? (expToNextLevel(account.level) - account.exp) / rate
+        : Infinity;
     const untilInsight = account.observations.map((observation, o) =>
       (insight[o] ?? 0) > 0
         ? (insightToNextLevel(o, observation.insightLevel) -

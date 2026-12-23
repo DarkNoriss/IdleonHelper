@@ -49,10 +49,7 @@ const KNOWN_BONUSES: ResearchBonuses = {
 const RESEARCH = parseResearch(
   JSON.parse(
     readFileSync(
-      path.resolve(
-        import.meta.dir,
-        "../../../docs/game-data/sample-save.json"
-      ),
+      path.resolve(import.meta.dir, "../../../docs/game-data/sample-save.json"),
       "utf8"
     )
   )
@@ -238,10 +235,9 @@ describe("a Grid square's bonus", () => {
       value: 50 * 2 * 1.2 * 1.06,
       missing: [],
     });
-    expect(squareBonus(withOwners(KNOWN, { 110: null }), 110).value).toBeCloseTo(
-      106,
-      10
-    );
+    expect(
+      squareBonus(withOwners(KNOWN, { 110: null }), 110).value
+    ).toBeCloseTo(106, 10);
     expect(squareBonus(KNOWN, 188).value).toBe(0);
     expect(squareBonus(KNOWN, 0).value).toBe(0);
   });
@@ -488,9 +484,9 @@ describe("the Research multiplier from two Saves", () => {
     expect(refused({ ...later(150), character: 3 })).toBe("character");
     expect(refused(later(150, { level: 69 }))).toBe("level");
     expect(refused(later(150, withOwners(KNOWN, { 70: 1 })))).toBe("squares");
-    expect(
-      refused(later(150, withSquares(KNOWN, { 129: { level: 2 } })))
-    ).toBe("squares");
+    expect(refused(later(150, withSquares(KNOWN, { 129: { level: 2 } })))).toBe(
+      "squares"
+    );
     expect(
       refused(later(150, { observations: observations({ insightLevel: 17 }) }))
     ).toBe("observations");
