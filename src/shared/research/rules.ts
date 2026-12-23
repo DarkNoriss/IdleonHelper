@@ -84,6 +84,20 @@ export type ResearchAccount = {
   readonly observations: readonly Observation[];
   readonly lenses: readonly PlacedLens[];
   readonly bonuses: ResearchBonuses;
+  /** What the game last counted for squares 94 and 112, when that is known.
+   *  Left out: as if the Research screen had just been opened. */
+  readonly counted?: CountedTotals;
+};
+
+/** The game keeps these two totals in memory and counts them again only when
+ *  the Research screen opens, the finds also when square 112 is bought. The
+ *  Save does not hold them, so new Insight levels and finds may be in it
+ *  while squares 94 and 112 do not pay for them yet. */
+export type CountedTotals = {
+  /** Insight levels of all open Observations, for square 94. */
+  readonly insightLevels: number;
+  /** Open Observations found, for square 112. */
+  readonly finds: number;
 };
 
 /** An answer, with the bonuses it needed and had to count as 0. */
@@ -460,6 +474,10 @@ const multiplierParts = (
   read: Read
 ): MultiplierParts => {
   const open = account.observations.slice(0, openObservations(account));
+  const { insightLevels, finds } = account.counted ?? {
+    insightLevels: sum(open.map((observation) => observation.insightLevel)),
+    finds: open.filter((observation) => observation.found).length,
+  };
   // The game's worth of one type 1 Sticker is 5%.
   const stickers =
     5 *
@@ -477,8 +495,8 @@ const multiplierParts = (
       grid(51) +
       grid(90) +
       grid(110) +
-      grid(94) * sum(open.map((observation) => observation.insightLevel)) +
-      grid(112) * open.filter((observation) => observation.found).length,
+      grid(94) * insightLevels +
+      grid(112) * finds,
     factors:
       (ownFactor ? percent(stickers) : 1) *
       percent(grid(70)) *
@@ -551,6 +569,8 @@ export type MultiplierRefusal =
   | "observations"
   | "lenses"
   | "bonuses"
+  /** The Research screen was opened between them and counted anew. */
+  | "counted"
   /** No Research EXP can be earned with this layout. */
   | "nothingEarned"
   /** The second Save is not later, or how much later cannot be told. */
@@ -611,6 +631,12 @@ const difference = (
   if (!sameList(placement(a), placement(b), (x, y) => x === y)) {
     return "lenses";
   }
+  if (
+    a.counted?.insightLevels !== b.counted?.insightLevels ||
+    a.counted?.finds !== b.counted?.finds
+  ) {
+    return "counted";
+  }
   const named = new Set(
     [a, b].flatMap(({ bonuses }) => Object.keys(bonuses) as ResearchBonus[])
   );
@@ -629,6 +655,11 @@ const SECONDS_PER_HOUR = 3600;
  * gained, or from the clock when no Optical Monocle earns or a bonus of the
  * Insight rate is missing: Jelly 7 alone would make the time 1.4 times too
  * long. Refused when anything that changes the rate differs.
+ *
+ * It is right for the time between the two Saves. Two Saves cannot tell
+ * whether an Insight level or a find from before them was counted yet
+ * (CountedTotals): without `counted`, a rate predicted from it can be too
+ * low for the time after the Research screen next opens.
  */
 export const multiplierFromSaves = (
   before: SavedAccount,
@@ -701,7 +732,9 @@ export type Played = {
 /**
  * The account after `hours` paid hours in which nobody changes a thing: its
  * Insight and its level grow, and the rate with them. What a new level would
- * let the player do is left undone.
+ * let the player do is left undone. With `counted` the Research screen stays
+ * shut the whole time, so squares 94 and 112 do not grow; without it they
+ * count each new Insight level at once.
  */
 export const playForward = (
   start: ResearchAccount,

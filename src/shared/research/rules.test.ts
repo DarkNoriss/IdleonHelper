@@ -199,6 +199,37 @@ describe("Research EXP per hour", () => {
   });
 });
 
+describe("the totals the game counts only when the Research screen opens", () => {
+  const LEVELS = 145;
+  const FINDS = 26;
+
+  it("are taken as counted just now when nothing is known", () => {
+    const counted = { insightLevels: LEVELS, finds: FINDS };
+    expect(rate({ ...KNOWN, counted })).toBeCloseTo(SCREEN_RATE, 3);
+  });
+
+  it("leave new levels and finds out of squares 94 and 112 until then", () => {
+    const late = rate({
+      ...KNOWN,
+      counted: { insightLevels: LEVELS - 1, finds: FINDS - 1 },
+    });
+    // Square 94 gives 4 x 1.5 x 1.06 a level, square 112 5 x 1.2 x 1.06 a find.
+    expect(late / SCREEN_RATE).toBeCloseTo(
+      1 - (6.36 + 6.36) / (100 + ADDITIVE_PART),
+      8
+    );
+  });
+
+  it("stay as they are while an account is played forward", () => {
+    const counted = { insightLevels: LEVELS, finds: FINDS };
+    const shut = playForward({ ...KNOWN, counted }, MULTIPLIER, 720).value;
+    const open = playForward(KNOWN, MULTIPLIER, 720).value;
+    expect(shut.account.counted).toEqual(counted);
+    expect(shut.earned).toBeLessThan(open.earned);
+    expect(shut.earned).toBeGreaterThan(SCREEN_RATE * 720 * 0.999);
+  });
+});
+
 describe("Insight", () => {
   it("rises per hour as the game's own Saves show", () => {
     const { value, missing } = insightPerHour(KNOWN);
@@ -508,6 +539,9 @@ describe("the Research multiplier from two Saves", () => {
     expect(refused(later(150, { lenses: KNOWN.lenses.slice(1) }))).toBe(
       "lenses"
     );
+    expect(
+      refused(later(150, { counted: { insightLevels: 145, finds: 26 } }))
+    ).toBe("counted");
     expect(
       refused(later(150, { bonuses: { ...KNOWN_BONUSES, crowns: 27 } }))
     ).toBe("bonuses");
