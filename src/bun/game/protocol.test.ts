@@ -1,6 +1,6 @@
 // The shared protocol fixtures (protocol-fixtures/, one per message kind) are
 // what the live adapter writes and reads. The C# backend decodes the same
-// files with `IdleonHelperBackend.exe --check-fixtures protocol-fixtures`.
+// files in backend-fixtures.test.ts.
 
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";

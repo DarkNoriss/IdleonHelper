@@ -34,8 +34,14 @@ public static class WindowCapture
         return PrintClient(hwnd);
     }
 
+    /// <summary>
+    /// The Game window, for Frames and input alike: the only place that looks for
+    /// it. Without the live switch there is none.
+    /// </summary>
     public static IntPtr GetWindowHandle()
     {
+        LiveGame.Require();
+
         if (_cachedWindowHandle != IntPtr.Zero && IsWindow(_cachedWindowHandle))
             return _cachedWindowHandle;
 
