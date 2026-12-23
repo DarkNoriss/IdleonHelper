@@ -9,8 +9,11 @@ export const LENSES_LABEL = "place the Lenses once";
 export const LensesAction = ({
   plan,
   button,
+  isInvesting = false,
 }: {
   plan: LensPlanState;
+  /** Whether Research Auto's Lenses earn less now, for more later. */
+  isInvesting?: boolean;
   button: ReactNode;
 }) => (
   <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 pb-2.5 pl-[33px]">
@@ -19,6 +22,12 @@ export const LensesAction = ({
       {plan.kind === "ready" && plan.answer.once.moves === 0 && (
         <span className="block">
           nothing to do now: by its rule every Lens stays
+        </span>
+      )}
+      {isInvesting && (
+        <span className="block text-warn">
+          an investment is running: pressing this ends it, and Research Auto
+          starts one again with its next plan
         </span>
       )}
       its rule is not Research Auto's: today's EXP per hour never drops, and

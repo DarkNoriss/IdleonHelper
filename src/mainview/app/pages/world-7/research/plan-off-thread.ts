@@ -1,7 +1,11 @@
 // The Research page's plans, worked out off its thread (ADR 0014). They have
 // a worker of their own, so a newer Save is read while one is on its way.
 import { createOffThread, type OffThread } from "@/lib/off-thread";
-import { type PlanAnswer, planJob, type PlanJobInput } from "./plan-job";
+import {
+  type PlanAnswer,
+  planJob,
+  type PlanJobInput,
+} from "@/shared/research/plan";
 
 export type ResearchPlanner = OffThread<PlanJobInput, PlanAnswer>;
 

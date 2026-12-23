@@ -78,6 +78,7 @@ const followResearch = (
 ) => {
   const { trips, buys, lenses, shapes } = memories;
   const { character } = start;
+  trips.belongsTo(character);
   let builtAt = lenses.builtAt(first);
   let snapshot = first;
   let saved = start;

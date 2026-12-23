@@ -263,13 +263,13 @@ export const createBuyWork = (
       }
       if (isBought || (shown === level - 1 && count.points === expected)) {
         unsettled = null;
-        memory.sawAll(character);
       }
       if (unsettled !== null || count.points !== expected) {
         throw new ScreenDisagrees(
           `buying stops: after UPGRADE on ${stepText(step)}, ${said} where ${pointsWith(after)} were expected`
         );
       }
+      memory.sawAll(character);
       if (isBought) {
         account = after;
         memory.sawPoints(

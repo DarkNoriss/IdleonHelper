@@ -1,3 +1,4 @@
+import type { BuyAnswer } from "@/shared/research/plan";
 // The open buys row: the numbered list, and the grid with those buys and the
 // today / changes / after switch.
 import {
@@ -10,7 +11,6 @@ import {
 import type { ResearchGlance, SquareGlance } from "./glance";
 import { GridBoard, GridLegend, type SquareBuys } from "./grid-board";
 import { LayoutSwitch, type LayoutView } from "./layout-switch";
-import type { BuyAnswer } from "./plan-job";
 import type { LensPlanState } from "./use-lens-plan";
 import { unsureText, count, squareAt } from "./words";
 

@@ -1,3 +1,4 @@
+import type { LensAnswer } from "@/shared/research/plan";
 // The open Lenses row: the board with the today / changes / after switch, and
 // why the plan moves what it moves.
 import type { PlacedLens } from "@/shared/research/rules";
@@ -6,7 +7,6 @@ import { LayoutSwitch, type LayoutView } from "./layout-switch";
 import { lensMarks } from "./lens-changes";
 import { onceText, whyText } from "./lens-words";
 import { ObservationBoard } from "./observation-board";
-import type { LensAnswer } from "./plan-job";
 import type { LensPlanState } from "./use-lens-plan";
 import { unsureText } from "./words";
 

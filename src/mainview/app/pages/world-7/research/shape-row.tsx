@@ -1,3 +1,4 @@
+import type { LensAnswer } from "@/shared/research/plan";
 // The open Grid shapes row: the Research grid with the today / changes / after switch,
 // the steps in their order, and what they cost (#414).
 import { samePlace } from "@/shared/research/shape-moves";
@@ -7,7 +8,6 @@ import { shapeColor } from "./colors";
 import type { ResearchGlance } from "./glance";
 import { GridBoard, GridLegend, PITCH, SIZE } from "./grid-board";
 import { LayoutSwitch, type LayoutView } from "./layout-switch";
-import type { LensAnswer } from "./plan-job";
 import {
   type BoostChange,
   boostChanges,

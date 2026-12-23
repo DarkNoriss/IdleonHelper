@@ -47,6 +47,8 @@ const state: AppState = {
   researchTrip: { rolls: null, notSeen: [], found: [] },
   researchRate: null,
   researchAdditive: null,
+  researchHiddenPoints: null,
+  researchAuto: null,
 };
 
 export function setState<K extends keyof AppState>(

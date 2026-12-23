@@ -3,11 +3,11 @@
 // bonuses the app does not read give.
 
 import { owned, type ResearchAccount } from "../../../../shared/research/rules";
-import type { ResearchBuy } from "../../../../types/scripts";
+import type {
+  ResearchBuy,
+  ResearchHiddenPoints,
+} from "../../../../types/scripts";
 import { SAVE_TRAVEL_MS } from "./lens-memory";
-
-/** The points on screen that the formula does not give, by character. */
-export type HiddenPoints = { character: number; points: number };
 
 type State = {
   character: number;
@@ -19,7 +19,7 @@ type State = {
 };
 
 export const createBuyMemory = (
-  publish: (hidden: HiddenPoints | null) => void = () => {}
+  publish: (hidden: ResearchHiddenPoints) => void = () => {}
 ) => {
   let state: State | null = null;
   const own = (character: number): State =>

@@ -10,6 +10,7 @@ import {
   HORIZON_DAYS,
   type LensPlanInput,
   PLAN_EVERY_HOURS,
+  type PlannedDay,
   playPlannedDays,
 } from "./lens-plan";
 import { playForward, type ResearchBonus } from "./rules";
@@ -19,6 +20,8 @@ export type ForecastInput = LensPlanInput & {
   additiveMeasured?: boolean;
   /** The Grid squares with their owners after the planned Grid shape moves. */
   squares: readonly GridSquare[];
+  /** The Lenses are left to the player, so no plan moves them. */
+  lensesStay?: boolean;
 };
 
 /** Research EXP earned in total since the start, by the end of a day. Until the
@@ -77,11 +80,30 @@ export const landmarksOf = (days: readonly ForecastDay[]): Landmarks => {
   };
 };
 
+/** The same days with the Lenses left where they lie. */
+const playLeftDays = (
+  { account, multiplier }: LensPlanInput,
+  days: number
+): PlannedDay[] => {
+  let now = account;
+  return Array.from({ length: days }, () => {
+    const { value, missing } = playForward(now, multiplier, PLAN_EVERY_HOURS);
+    now = value.account;
+    return { earned: value.earned, proven: true, missing };
+  });
+};
+
 export const forecastResearch = (
-  { account, multiplier, additiveMeasured, squares }: ForecastInput,
+  {
+    account,
+    multiplier,
+    additiveMeasured,
+    squares,
+    lensesStay = false,
+  }: ForecastInput,
   length = HORIZON_DAYS
 ): ResearchForecast => {
-  const planned = playPlannedDays(
+  const planned = (lensesStay ? playLeftDays : playPlannedDays)(
     { account: { ...account, squares }, multiplier },
     length
   );

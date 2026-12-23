@@ -1,8 +1,8 @@
+import type { LensAnswer } from "@/shared/research/plan";
 // The Research page's words for the Grid shape plan (#414).
 import { percentOf, type ShapeMove } from "@/shared/research/shape-moves";
 import type { ResearchGlance, SquareGlance } from "./glance";
 import { gainText } from "./lens-words";
-import type { LensAnswer } from "./plan-job";
 import type { LensPlanState } from "./use-lens-plan";
 import { bonusName, count, squareAt } from "./words";
 

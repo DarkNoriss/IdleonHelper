@@ -263,6 +263,10 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       );
       memory.rollSent(roll);
       const answer = await settleRoll(roll);
+      if (answer !== null && saved().rollsLeft === roll.before) {
+        // The one before had found it, and the game never took this one.
+        rolls--;
+      }
       if (answer !== "missed") {
         return answer ?? "unanswered";
       }

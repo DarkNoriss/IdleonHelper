@@ -17,7 +17,7 @@ import type {
 } from "../types/construction";
 import type { LogEntry } from "../types/logs";
 import type { AppState, ScriptMap, WeeklyBattleData } from "../types/scripts";
-import type { KeptForecast } from "./research/forecast";
+import type { ResearchCycleLine } from "./research/cycle-summary";
 import type { SessionInfo } from "./sessions";
 import type { CycleSummary, CycleSummaryAdded } from "./sushi/cycle-summary";
 
@@ -87,12 +87,8 @@ export type AppRPC = {
         params: { sessionId: string };
         response: CycleSummary[];
       };
-      /** Keeps a Research session's first forecast (#421); false when it has
-       *  one already. */
-      researchForecastKeep: {
-        params: { sessionId: string; forecast: KeptForecast };
-        response: boolean;
-      };
+      /** The last Research Cycles kept on disk, newest first (#420). */
+      researchCyclesList: { params: void; response: ResearchCycleLine[] };
     };
     messages: {
       windowMinimize: void;
@@ -109,6 +105,8 @@ export type AppRPC = {
       authAwaitingConsent: AwaitingConsent;
       /** A Cycle summary as Auto's Cycle ends (#250). */
       sushiCycleSummary: CycleSummaryAdded;
+      /** A Research Cycle as it ends (#420). */
+      researchCycleAdded: ResearchCycleLine;
     };
   }>;
 };
