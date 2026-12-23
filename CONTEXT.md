@@ -382,7 +382,7 @@ One **Run** of **Research Auto** in which something was due: the **Observation t
 _Avoid_: Cycle (alone), visit, daily run
 
 **Research page**:
-The app's page for the Research **Script**: what is due and why, one row per job of **Research Auto** with its switch, its reason, its gains and the button that runs it once. It clicks nothing in the game itself.
+The app's page for the Research **Script**: what is due and why, one row per job of **Research Auto** with its switch, its reason, its gains and the button that runs it once, and the past **Research Cycles**. It clicks nothing in the game itself.
 _Avoid_: Advisor (that is the Sushi Station's), Research screen (that is the game's)
 
 **Research session**:
