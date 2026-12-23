@@ -1,6 +1,6 @@
 # The Research plan looks 30 days ahead again every day, in three searches with one score
 
-_#371, on the findings of #367, #368, #370 and #388 and a model run of its own. Not built yet._
+_#371, on the findings of #367, #368, #370 and #388 and a model run of its own. The **Lenses** search is built (#410), the other two are not._
 
 Each time **Research Auto** plans, it looks a full 30 days ahead. There is no fixed last day it works towards. **Buys**, **Lenses** and **Grid shapes** are three searches in that order, and all three compare layouts by one score: Research EXP per hour now, plus what the **Insight** gained per hour is worth over those 30 days. The formulas and the game's rules live in one pure module that the Script, its worker and the page share (as ADR 0009 did for the Sushi Station).
 
@@ -17,6 +17,8 @@ Modelled on the real account over 90 days, planned daily. EXP in total, against 
 - **The gain holds**, which is what ADR 0054 asked to be checked. Looking ahead again is behind at day 30 and slightly ahead at day 90, though day 90 is where a fixed period has just harvested. The two are close.
 - **It needs no memory.** Fixed periods need a start date that survives restarts, and stop investing near the end of each one.
 - **Three searches gave the joint answer.** The exact joint search found the same layout for today, for about 7 s of CPU (#367).
+
+**Recomputed with the built rules (#410).** The model above left out Jelly 7, which multiplies **Insight** EXP by 1.4 on that account. The same daily plans, without finds, played forward by `src/shared/research/lens-plan.ts`: **+30% at day 30, +80% at day 60 and +105% at day 90**; the total passes the unmoved layout between day 14 and day 30. The fixed periods, the finds and the least gain were not measured again. Still modelled, not seen in the game.
 
 ## Considered
 

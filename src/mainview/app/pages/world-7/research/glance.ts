@@ -12,6 +12,7 @@ import {
   owned,
   type ResearchBonus,
   type ResearchBonuses,
+  type SavedAccount,
 } from "@/shared/research/rules";
 import {
   EXP_SQUARES,
@@ -72,6 +73,9 @@ export type ShapeGlance = {
 };
 
 export type ResearchGlance = {
+  /** What the plans and the measuring start from; null when the active
+   *  character's Research level is not known. */
+  saved: SavedAccount | null;
   /** When the game wrote the Save by its own clock, ms (the envelope's
    *  `lastUpdated` is only when the app got it, ADR 0011). */
   savedAt: number | null;
@@ -195,15 +199,22 @@ export const glanceOf = (
         square.level < maxLevel && isSquareOpen(research.squares, index),
     };
   });
-  const account =
-    level === null
+  const saved: SavedAccount | null =
+    activeCharacter === null || level === null
       ? null
-      : owned({
-          ...research,
-          level,
-          exp: exp ?? 0,
-          bonuses: bonusesOf(research),
-        });
+      : {
+          character: activeCharacter.character,
+          clock: research.gameClock,
+          account: {
+            level,
+            exp: exp ?? 0,
+            squares: research.squares,
+            observations,
+            lenses: research.lenses,
+            bonuses: bonusesOf(research),
+          },
+        };
+  const account = saved === null ? null : owned(saved.account);
   const shapesSeen = Math.max(
     account?.value.shapes ?? 0,
     ...squares.map(({ shape }) => (shape ?? -1) + 1)
@@ -220,6 +231,7 @@ export const glanceOf = (
     0
   );
   return {
+    saved,
     savedAt: research.gameClock === null ? null : research.gameClock * 1000,
     level,
     levelProgress:

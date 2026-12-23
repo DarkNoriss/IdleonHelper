@@ -345,6 +345,10 @@ _Avoid_: Magnifier (for all three), tool
 The level of one **Observation**, raised by the Optical Monocles on it.
 _Avoid_: Observation level, Knowledge
 
+**Lens plan**:
+Where every **Lens** should lie. **Research Auto**'s counts the Research EXP of the next 30 days; the one-use `lenses` mode's never lowers today's.
+_Avoid_: Lens layout (that is where they lie now), optimizer
+
 **Research grid**:
 The board of **Grid squares** on the **Research** screen.
 _Avoid_: Grid (alone), Board

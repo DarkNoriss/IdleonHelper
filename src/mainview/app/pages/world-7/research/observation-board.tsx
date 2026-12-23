@@ -1,6 +1,7 @@
 import { cn } from "@/lib/utils";
 import type { LensKind } from "@/types/research";
 import type { ObservationGlance } from "./glance";
+import type { LensMark } from "./lens-changes";
 import { lensName } from "./words";
 
 const LENS_LOOK: Record<LensKind, { letter: string; tone: string }> = {
@@ -10,23 +11,42 @@ const LENS_LOOK: Record<LensKind, { letter: string; tone: string }> = {
 };
 const KINDS = Object.keys(LENS_LOOK) as LensKind[];
 
-const LensChip = ({ kind }: { kind: LensKind | null }) => {
-  const look = kind === null ? null : LENS_LOOK[kind];
+const CHANGES: Record<LensMark["change"], { look: string; text: string }> = {
+  stays: { look: "", text: "" },
+  leaves: { look: "border-dashed opacity-40 line-through", text: ", leaves" },
+  arrives: {
+    look: "ring-1 ring-primary ring-offset-1 ring-offset-panel-2",
+    text: ", arrives",
+  },
+};
+
+const LensChip = ({ kind, change = "stays" }: Partial<LensMark>) => {
+  const look = kind ? LENS_LOOK[kind] : null;
   return (
     <span
       className={cn(
         "inline-flex h-[17px] w-[17px] items-center justify-center rounded-full border text-[9px] leading-none font-bold",
-        look?.tone ?? "border-border text-text-dim"
+        look?.tone ?? "border-border text-text-dim",
+        CHANGES[change].look
       )}
-      title={lensName(kind)}
+      data-lens={change}
+      title={`${lensName(kind ?? null)}${CHANGES[change].text}`}
     >
       {look?.letter ?? "?"}
     </span>
   );
 };
 
-const Tile = ({ tile, roll }: { tile: ObservationGlance; roll?: number }) => {
-  const { name, found, open, insightLevel, insightProgress, lenses } = tile;
+const Tile = ({
+  tile,
+  roll,
+  marks,
+}: {
+  tile: ObservationGlance;
+  roll?: number;
+  marks: readonly LensMark[];
+}) => {
+  const { name, found, open, insightLevel, insightProgress } = tile;
   const missing = open === true && !found;
   const state = found
     ? `Insight ${insightLevel}, ${Math.floor(insightProgress * 100)}% to the next`
@@ -72,8 +92,8 @@ const Tile = ({ tile, roll }: { tile: ObservationGlance; roll?: number }) => {
         </span>
       )}
       <span className="mt-auto flex flex-wrap gap-[2px]">
-        {lenses.map((kind, k) => (
-          <LensChip key={`${kind}${k}`} kind={kind} />
+        {marks.map(({ kind, change }, k) => (
+          <LensChip change={change} key={`${kind}${k}`} kind={kind} />
         ))}
       </span>
     </div>
@@ -85,16 +105,23 @@ const Tile = ({ tile, roll }: { tile: ObservationGlance; roll?: number }) => {
 export const ObservationBoard = ({
   observations,
   rolls,
+  marks,
+  withChanges,
 }: {
   observations: readonly ObservationGlance[];
   /** The roll each missing Observation needs. */
   rolls: ReadonlyMap<number, number>;
+  /** The Lenses to draw on each Observation. */
+  marks: ReadonlyMap<number, readonly LensMark[]>;
+  /** Some of them leave or arrive. */
+  withChanges: boolean;
 }) => (
   <div className="flex flex-col gap-2 font-mono">
     <div className="grid grid-cols-8 gap-1">
       {observations.map((tile) => (
         <Tile
           key={tile.observation}
+          marks={marks.get(tile.observation) ?? []}
           roll={rolls.get(tile.observation)}
           tile={tile}
         />
@@ -107,6 +134,7 @@ export const ObservationBoard = ({
         </span>
       ))}
       <span>number and bar: Insight</span>
+      {withChanges && <span>ringed: arrives · dashed and faded: leaves</span>}
     </div>
   </div>
 );
