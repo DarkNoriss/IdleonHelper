@@ -39,7 +39,7 @@ describe.skipIf(!hasBackend())("the shapes mode's panel", () => {
   });
 
   test("tells that no shape is selected from a screen without the mode", async () => {
-    expect(await readShapePanel(on("shapes-none-selected"))).toEqual({
+    expect(await readShapePanel(on("shapes-none-selected"))).toMatchObject({
       kind: "none",
     });
     expect(await readShapePanel(on("research-total"))).toBeNull();

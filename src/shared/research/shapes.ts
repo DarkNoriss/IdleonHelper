@@ -146,6 +146,17 @@ function* pressPoints(
   }
 }
 
+/** The Grid shape a press at a point takes; null when none lies there. */
+export const shapeAt = (
+  shapes: readonly GridShape[],
+  point: Point
+): number | null => {
+  const shape = shapes.findLastIndex((place, i) =>
+    isInside(point, cornersAt(i, place))
+  );
+  return shape < 0 ? null : shape;
+};
+
 /** Whether the player can press a Grid shape where it lies. */
 export const canPress = (
   shapes: readonly GridShape[],

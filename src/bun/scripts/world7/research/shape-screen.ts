@@ -29,7 +29,7 @@ const NONE = /^Dragshapesaroundtoboost/;
 
 export type ShapePanel =
   /** The shapes mode with no Grid shape selected yet. */
-  | { kind: "none" }
+  | { kind: "none"; frame: string | undefined }
   | {
       kind: "selected";
       /** By its name; null when that does not read. */
@@ -38,7 +38,7 @@ export type ShapePanel =
       y: number;
       /** 0 to 359. */
       angle: number;
-      /** The Frame the place was read on, by its pixels. */
+      /** The Frame it was read on, by its pixels. */
       frame: string | undefined;
     };
 
@@ -84,5 +84,5 @@ export const readShapePanel = async (
     };
   }
   const none = await game.readText(NONE_LINE);
-  return NONE.test(none.text) ? { kind: "none" } : null;
+  return NONE.test(none.text) ? { kind: "none", frame: none.frame } : null;
 };

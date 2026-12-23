@@ -403,20 +403,30 @@ export const runShapes = async (deps: ShapesDeps): Promise<void> => {
     let total: Total =
       multiplier === null ? "short" : multiplier * lensSum(account).value;
     movesLeft = moves.length;
+    await player.openShapes();
     for (const [i, move] of moves.entries()) {
       log("info", `move ${i + 1} of ${moves.length}: ${moveText(move)}`);
       const { shapes, owners, offeredAgain } = layoutNow();
-      memory.moved(character, { shapes, owners, offeredAgain }, now(), false);
-      const result = await player.play({
-        shapes,
-        move,
-        before: possible,
-        rateOf: (of) =>
-          outside === null || multiplier === null
-            ? null
-            : Math.round(expPerHour(accountWith(of), outside).value),
-      });
+      const doubt = () =>
+        memory.moved(character, { shapes, owners, offeredAgain }, now(), false);
+      doubt();
+      const result = await player
+        .play({
+          shapes,
+          move,
+          before: possible,
+          rateOf: (of) =>
+            outside === null || multiplier === null
+              ? null
+              : Math.round(expPerHour(accountWith(of), outside).value),
+        })
+        .catch((error: unknown) => {
+          // Only a Save after the last input tells.
+          doubt();
+          throw error;
+        });
       if (!result.ok) {
+        doubt();
         return {
           ...result,
           reason: `${result.reason}. Research level ${account.level}, ${outside === null ? "the Additive part is not measured" : additiveText(outside)}`,
@@ -619,9 +629,10 @@ export const runShapes = async (deps: ShapesDeps): Promise<void> => {
   };
 
   const work = async (): Promise<void> => {
-    await player.openShapes();
+    // Before the shapes mode, which hides the Points left.
     const multiplier = await checkStart();
-    const placed = await placeAll(multiplier, true);
+    // From 1e9 up the screen is too short to measure by.
+    const placed = await placeAll(multiplier, multiplier !== null);
     if (placed.ok) {
       return;
     }

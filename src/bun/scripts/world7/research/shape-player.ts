@@ -190,7 +190,7 @@ export const createShapePlayer = (deps: ShapePlayerDeps) => {
         if (panel === null) {
           return fail("the screen does not say where it lies");
         }
-        frames.add(panel.kind === "selected" ? panel.frame : undefined);
+        frames.add(panel.frame);
         if (isThere(panel, to)) {
           if (panel.kind === "selected" && panel.angle !== turned(angle)) {
             return fail(

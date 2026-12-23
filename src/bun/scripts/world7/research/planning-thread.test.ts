@@ -4,15 +4,18 @@
 import { afterAll, describe, expect, spyOn, test } from "bun:test";
 import * as jobModule from "../../../../shared/research/lens-job";
 import type { LensJobRequest } from "../../../../shared/research/lens-job";
+import * as shapeJobModule from "../../../../shared/research/shape-job";
+import type { ShapeJobRequest } from "../../../../shared/research/shape-job";
 import {
   KNOWN,
+  MULTIPLIER,
   RESEARCH,
 } from "../../../../shared/research/testing/known-account";
 import {
   createCancellationToken,
   OperationCancelledError,
 } from "../../../utils/cancellation-token";
-import { createResearchPlanning } from "./planning-thread";
+import { createResearchPlanning, createShapePlanning } from "./planning-thread";
 
 const request: LensJobRequest = {
   account: KNOWN,
@@ -23,14 +26,19 @@ const request: LensJobRequest = {
 const here = jobModule.planLensJob(request);
 
 const lines: string[] = [];
-const planning = createResearchPlanning({
+const options = {
   workerPath: new URL(
     "../../../workers/research-planning.worker.ts",
     import.meta.url
   ),
-  log: (_, msg) => lines.push(msg),
+  log: (_: "warn", msg: string) => lines.push(msg),
+};
+const planning = createResearchPlanning(options);
+const shapePlanning = createShapePlanning(options);
+afterAll(() => {
+  planning.dispose();
+  shapePlanning.dispose();
 });
-afterAll(() => planning.dispose());
 
 describe("the Lens planning off the Bun main thread", () => {
   test("answers as planning in place, and the thread plans nothing", async () => {
@@ -65,5 +73,40 @@ describe("the Lens planning off the Bun main thread", () => {
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
     broken.dispose();
+  });
+});
+
+describe("the Grid shape planning off the Bun main thread", () => {
+  const shapeRequest: ShapeJobRequest = {
+    job: "shapes",
+    account: KNOWN,
+    shapes: RESEARCH.shapes.slice(0, 4),
+    offeredAgain: [],
+    multiplier: 779.67,
+    known: MULTIPLIER,
+    mayMeasure: true,
+    layout: null,
+  };
+
+  test("answers as planning in place, and the thread plans nothing", async () => {
+    const inPlace = shapeJobModule.planShapeJob(shapeRequest);
+    const spy = spyOn(shapeJobModule, "planShapeJob");
+    expect(
+      await shapePlanning.answer(shapeRequest, createCancellationToken())
+    ).toEqual(inPlace);
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  test("a stop ends the wait, and the next plan is answered", async () => {
+    const token = createCancellationToken();
+    const answer = shapePlanning.answer(shapeRequest, token);
+    token.cancel();
+    await expect(answer).rejects.toBeInstanceOf(OperationCancelledError);
+    const job = await shapePlanning.answer(
+      shapeRequest,
+      createCancellationToken()
+    );
+    expect(job.moves).toHaveLength(1);
   });
 });
