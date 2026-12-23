@@ -33,6 +33,7 @@ import {
   delay,
   OperationCancelledError,
 } from "../../../utils/cancellation-token";
+import { GAME_MENU, MAP_BUTTON } from "../../game-nav/world-map";
 import {
   COOK_BUTTON,
   COOK_TIER_SUSHI,
@@ -59,8 +60,6 @@ import {
 import { SALT_SETTLE_MS, SALT_WAIT_MS, SHAKER_BUTTON } from "./shakers";
 import { scrollPoint, upgradeButton } from "./shop";
 import {
-  GAME_MENU,
-  MAP_BUTTON,
   STATION_LABEL,
   TOWN_STATION,
   STEP_BACK_MS,
