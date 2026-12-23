@@ -244,6 +244,10 @@ export type Game = {
   ): Promise<SlotsRead>;
   /** Read one line of text in a region of one Frame (ADR 0041). */
   readText(request: ReadTextRequest, options?: LookOptions): Promise<TextRead>;
+  /**
+   * Returns when the click is sent, not when it landed: a stalled game can
+   * show it late or lose it. Read the result (docs/game-input.md).
+   */
   click(point: Point, options?: ClickOptions): Promise<void>;
   clickAll(
     points: Point[],
@@ -254,6 +258,11 @@ export type Game = {
     target: Target,
     options?: ClickWhenSeenOptions
   ): Promise<Sighting | null>;
+  /**
+   * Returns when the drag is sent, not when it landed: the game loses drags
+   * when it stalls. Read the result and send again what did not land
+   * (docs/game-input.md, ADR 0070).
+   */
   drag(start: Point, end: Point, options?: DragOptions): Promise<void>;
   /** Drag back and forth between two points for a duration. */
   dragFor(
