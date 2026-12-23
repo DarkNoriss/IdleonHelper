@@ -52,8 +52,16 @@ The game is not there at all: no **Game window**, whether the player closed it, 
 _Avoid_: Frozen game, gone game
 
 **Game restart**:
-The app closing a **Frozen game**, starting it again through Steam and picking the character that was in play, so that the **Script** that was running can go on from its opening step. Only the **Run** of a **Queue item** can set one off, never an ad-hoc **Run** or a **Probe**. What the game had not saved is lost.
+The app closing a **Frozen game**, starting it again through Steam and picking the character that was in play, so that the **Queue** can go on: the **Script** that was running **starts over** or ends. Only the **Run** of a **Queue item** can set one off, never an ad-hoc **Run** or a **Probe**. What the game had not saved is lost.
 _Avoid_: Restart (alone), relaunch, app restart
+
+**Start over**:
+What a **Script** does after a **Game restart** cut off its **Run**: the same **Queue item** runs again, first in line, from its opening step. Only a **Script** that sees on screen or in the **Save** what is left to do, or does no harm by repeating itself, starts over. The others end, and the player starts them again.
+_Avoid_: Resume (that is the player's, after a pause), retry, continue
+
+**Blocked Queue**:
+The **Queue** while the game is a **Frozen game** and no **Game restart** is under way, because the player turned that off or it has to wait. No **Run** starts and no **Queue item** is lost. The app takes a look now and then, and the **Queue** goes on once a character is in play again.
+_Avoid_: Paused (that is the player's), held Queue, stuck
 
 **Lava message**:
 The box titled "A MESSAGE FROM LAVA" that the game puts at the top of the **Game window**, over whatever is there. It stays until its X is clicked; Escape does not close it.
