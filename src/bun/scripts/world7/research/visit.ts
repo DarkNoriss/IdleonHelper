@@ -6,11 +6,12 @@ import { errorMessage } from "../../../../shared/error-message";
 import { NO_TRIP_TEXT, openWorlds } from "../../../../shared/research/trip";
 import { townOf } from "../../../../shared/research/world-map";
 import type { Whereabouts } from "../../../../types/whereabouts";
-import type { Game } from "../../../game/game";
+import type { Game, Point } from "../../../game/game";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { FrozenFrames } from "../../_shared/back-off";
 import { readAuto } from "../../game-nav/auto";
 import { teleportTo, type Teleporter } from "../../game-nav/teleport";
+import { Key } from "../../keys";
 import {
   type AwayLog,
   bringBack,
@@ -36,19 +37,43 @@ export const RESEARCH_WORLD = 7;
 const OPEN_TRIES = 3;
 const DESK_POLL_MS = 500;
 const DESK_POLLS = 10;
+/** From map 301, the next one, the character arrives at the town's right end,
+ *  with the desk out of view: five steps showed it (seen live, #413). */
+const WALK_STEPS = 10;
+const WALK_STEP_MS = 1000;
+/** The camera goes on after the character stands. */
+const WALK_SETTLE_MS = 1500;
+
+/** Walks left until the desk is in view; null when it never is. */
+const walkToDesk = async ({
+  game,
+  log,
+  wait,
+}: VisitDeps): Promise<Point | null> => {
+  log("info", "walk left: the desk is not in view");
+  for (let steps = 0; steps < WALK_STEPS; steps++) {
+    await game.key(Key.LEFT, { holdTime: WALK_STEP_MS });
+    await wait(WALK_SETTLE_MS);
+    const desk = await findDesk(game);
+    if (desk !== null) {
+      return desk;
+    }
+  }
+  return null;
+};
 
 /** In the World 7 town, a click on the desk. */
-const openResearch = async ({
-  game,
-  wait,
-  clearScreen,
-}: VisitDeps): Promise<void> => {
+const openResearch = async (deps: VisitDeps): Promise<void> => {
+  const { game, wait, clearScreen } = deps;
   for (let tries = 0; tries < OPEN_TRIES; tries++) {
     await clearScreen();
     let desk = await findDesk(game);
     for (let polls = 0; desk === null && polls < DESK_POLLS; polls++) {
       await wait(DESK_POLL_MS);
       desk = await findDesk(game);
+    }
+    if (desk === null && tries === 0) {
+      desk = await walkToDesk(deps);
     }
     if (desk === null) {
       continue;

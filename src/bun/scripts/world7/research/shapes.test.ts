@@ -360,6 +360,27 @@ describe("a screen that does not say what it should", () => {
   });
 });
 
+describe("a character that arrives far from the desk", () => {
+  test("walks to it", async () => {
+    const run = sim({ map: 301, stepsToDesk: 3 });
+    await runShapes(run.deps);
+    expect(run.where()).toEqual(names(HOME));
+    expect(run.drags()).toHaveLength(2);
+    expect(run.character).toMatchObject({
+      map: 301,
+      auto: "on",
+      teleportedTo: [300, 301],
+    });
+  });
+
+  test("moves nothing and comes back when no walk shows it", async () => {
+    const run = sim({ map: 301, stepsToDesk: 100 });
+    await expect(runShapes(run.deps)).rejects.toThrow("not in view");
+    expect(run.drags()).toEqual([]);
+    expect(run.character).toMatchObject({ map: 301, auto: "on" });
+  });
+});
+
 describe("an old Save", () => {
   test("that is received again does not count as a newer one", async () => {
     for (const again of [

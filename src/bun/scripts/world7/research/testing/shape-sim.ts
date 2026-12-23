@@ -23,6 +23,7 @@ import type { RawJson } from "../../../../../types/raw-json";
 import type { GridShape } from "../../../../../types/research";
 import type { Point, Target } from "../../../../game/game";
 import { namedTargets, perTarget } from "../../../../game/game";
+import { Key } from "../../../keys";
 import { createLensMemory } from "../lens-memory";
 import { createShapeMemory } from "../shape-memory";
 import type { ShapesDeps } from "../shapes";
@@ -57,6 +58,8 @@ export type ShapeSimOptions = {
   lostAdjusts?: number;
   given?: unknown;
   map?: number;
+  /** Steps to the left until the desk is in view; none by default. */
+  stepsToDesk?: number;
   onCall?: (op: string, sim: ShapeSimState) => void;
 };
 
@@ -85,6 +88,7 @@ export const createShapeSim = (options: ShapeSimOptions) => {
   };
   const drags = [...(options.drags ?? [])];
   let { weakPresses = 0, lostPresses = 0, lostAdjusts = 0 } = options;
+  let { stepsToDesk = 0 } = options;
   let selected: number | null = null;
   let frame = 0;
   let isFrozen = false;
@@ -185,6 +189,7 @@ export const createShapeSim = (options: ShapeSimOptions) => {
             ? state.open && { x: 922, y: 53 }
             : image.endsWith("desk_left") &&
               !state.open &&
+              stepsToDesk === 0 &&
               base.state.map === TOWN && { x: DESK.x - 31, y: DESK.y - 30 };
           return at ? [{ point: at, score: 1 }] : [];
         });
@@ -219,6 +224,17 @@ export const createShapeSim = (options: ShapeSimOptions) => {
           weakPresses--;
         } else if (shape !== null) {
           play(shape, 3);
+        }
+      },
+      key: async (key, o) => {
+        await inner.key(key, o);
+        if (
+          key === Key.LEFT &&
+          base.state.map === TOWN &&
+          !state.open &&
+          stepsToDesk > 0
+        ) {
+          stepsToDesk--;
         }
       },
       drag: async (from, to, o) => {
