@@ -7,6 +7,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseSushiStation } from "@/parsers/sushi-station";
+import { CLOUD_WRITE_INTERVAL_MS } from "@/shared/save-lag";
 import { parseBoard } from "@/shared/sushi/board";
 import type { BurstStop } from "@/shared/sushi/burst-stop";
 import {
@@ -14,10 +15,7 @@ import {
   fuelGen,
   stationModelFromSave,
 } from "@/shared/sushi/optimizer";
-import {
-  CLOUD_WRITE_INTERVAL_MS,
-  createUpgradeOverlay,
-} from "@/shared/sushi/overlay";
+import { createUpgradeOverlay } from "@/shared/sushi/overlay";
 import type {
   PlanningAnswer,
   PlanningRequest,
