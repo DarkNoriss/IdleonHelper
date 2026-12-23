@@ -335,16 +335,21 @@ describe("a Run in which something goes wrong elsewhere", () => {
   });
 
   test("a move no line can tell is seen in a Save before one builds on it", async () => {
-    const run = sim({
-      multiplier: MULTIPLIER * 1e9,
-      lenses: swapped(1, 3),
-      drags: ["lost"],
-    });
-    run.saves.push(60_000, 60_000, 60_000);
-    await runLenses(run.deps).catch(() => {});
-    expect(run.state.pushedOut).toBe(0);
-    expect(run.where()).toEqual(PLANNED);
-    expect(run.logs.join()).toContain("plan again");
+    // Whichever drag is lost, the park among them.
+    for (let lost = 0; lost < 7; lost++) {
+      const run = sim({
+        multiplier: MULTIPLIER * 1e9,
+        lenses: swapped(1, 3),
+        drags: Array.from({ length: lost + 1 }, (_, i) =>
+          i === lost ? "lost" : "works"
+        ),
+      });
+      run.saves.push(60_000, 60_000, 60_000, 60_000, 60_000, 60_000);
+      await runLenses(run.deps);
+      expect(run.state.pushedOut).toBe(0);
+      expect(run.where()).toEqual(PLANNED);
+      expect(run.logs.join()).toContain("plan again");
+    }
   });
 
   test("a Monocle moved by hand is seen by its Insight rate", async () => {
