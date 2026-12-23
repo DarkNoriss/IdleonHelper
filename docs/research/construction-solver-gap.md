@@ -18,7 +18,7 @@ Research for wayfinder ticket #468 (map #462). Formulas from `construction-cog-b
 2. **What it leaves out is the loss**: a goal that balances, the **Side columns**, and the nine characters at the makers. It maximizes one rate and gives the rest away: its build board is x1.54 build and x0.77 EXP.
 3. **The best first move is five Small cogs**: x1.48 build rate, with EXP and Flaggy rate unchanged.
 4. **The Flaggy rate cannot be raised by moving Cogs**, only by characters (up to x1.33 with one left making Ultis) or Small cogs (x1.17, at the cost of nearly all build rate and EXP).
-5. **Most of its drags do nothing.** It asks for 154 to 157 drags where 18 give the same rate.
+5. **Most of its drags do nothing.** In 4 of 6 build runs it asks for 154 to 157 drags (40 in the others); 18 are enough for the best rate.
 
 ## Our solver against the best
 
