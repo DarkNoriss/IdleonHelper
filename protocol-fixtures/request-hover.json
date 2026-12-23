@@ -1,0 +1,7 @@
+{
+  "id": "req-1",
+  "runId": "run-1",
+  "op": "hover",
+  "deadlineMs": 10000,
+  "point": { "x": 604, "y": 307 }
+}

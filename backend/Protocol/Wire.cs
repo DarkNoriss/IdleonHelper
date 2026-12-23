@@ -57,6 +57,9 @@ public record DragForArgs(PointDto Start, PointDto End, int DurationMs, int Step
 
 public record ScrollArgs(PointDto Point, int Delta, int Times, int Interval);
 
+/// <summary>Puts the mouse over Point; no button is pressed or released.</summary>
+public record HoverArgs(PointDto Point);
+
 public record KeyArgs(int Key, int HoldTime);
 
 public record SnapshotArgs(MatcherDto? Matcher, string? Frame = null);
@@ -248,6 +251,7 @@ internal static class Parser
     ["drag"] = typeof(DragArgs),
     ["dragFor"] = typeof(DragForArgs),
     ["scroll"] = typeof(ScrollArgs),
+    ["hover"] = typeof(HoverArgs),
     ["key"] = typeof(KeyArgs),
     ["snapshot"] = typeof(SnapshotArgs),
     ["template"] = typeof(TemplateArgs),

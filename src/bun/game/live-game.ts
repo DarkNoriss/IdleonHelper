@@ -473,6 +473,10 @@ export const createLiveConnection = (
         );
       },
 
+      hover: async (point) => {
+        await send("hover", { point });
+      },
+
       key: async (key, options) => {
         const holdTime = options?.holdTime ?? gameDefaults.key.holdTime;
         await send("key", { key, holdTime }, tick(holdTime));
@@ -516,6 +520,7 @@ export const createLiveConnection = (
       drag: game.drag,
       key: game.key,
       scroll: game.scroll,
+      hover: game.hover,
       look: probeLook,
       template: (cut) =>
         request(

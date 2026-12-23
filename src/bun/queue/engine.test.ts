@@ -417,6 +417,7 @@ const fakeProbe = ({ runId }: RunBinding): Probe => {
     drag: () => answer(undefined),
     key: () => answer(undefined),
     scroll: () => answer(undefined),
+    hover: () => answer(undefined),
     template: (cut) =>
       answer({
         path: cut.saveTo,

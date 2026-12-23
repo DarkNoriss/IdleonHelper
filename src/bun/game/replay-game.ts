@@ -210,6 +210,7 @@ export const createReplayGame = (
       send(withOptions({ op: "dragFor", start, end, durationMs }, dragOptions)),
     scroll: (point, delta, scrollOptions) =>
       send(withOptions({ op: "scroll", point, delta }, scrollOptions)),
+    hover: (point) => send({ op: "hover", point }),
     key: (key, keyOptions) => send(withOptions({ op: "key", key }, keyOptions)),
     snapshot: async (snapshotOptions): Promise<Snapshot> => ({
       path: answer<Extract<RecordedLook, { op: "snapshot" }>>({
