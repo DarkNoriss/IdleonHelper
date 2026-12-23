@@ -3,6 +3,7 @@ import { Alert } from "@/components/terminal/alert";
 import { Block } from "@/components/terminal/block";
 import { useTickingAge } from "@/hooks/use-ticking-age";
 import { fmtAge } from "@/lib/format-age";
+import type { GridShape } from "@/types/research";
 import type { ResearchGlance } from "./glance";
 import { type JobKey, Jobs } from "./jobs";
 import type { LayoutView } from "./layout-switch";
@@ -95,12 +96,15 @@ export const ResearchView = ({
   );
 };
 
+const NO_SHAPES: readonly GridShape[] = [];
+
 /** The Research page of a Save's text; "" for no Save. */
 export const ResearchPage = ({ rawJson }: { rawJson: string }) => {
   const state = useGlance(rawJson);
   const plan = useLensPlan(
     state.kind === "ready" ? (state.glance.saved?.account ?? null) : null,
-    state.kind === "ready" ? (state.rate.measured?.multiplier ?? null) : null
+    state.kind === "ready" ? (state.rate.measured?.multiplier ?? null) : null,
+    state.kind === "ready" ? state.glance.shapePlaces : NO_SHAPES
   );
   return <ResearchView plan={plan} state={state} />;
 };

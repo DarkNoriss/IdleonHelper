@@ -1,8 +1,9 @@
-// The Lens plan, kept off the render (ADR 0014): the page paints today's
+// The Lens and Grid shape plans, kept off the render (ADR 0014): the page paints today's
 // layout at once and the plan lands when the worker answers.
 import { useEffect, useState } from "react";
 import { assumedMultiplier } from "@/shared/research/lens-plan";
 import type { ResearchAccount } from "@/shared/research/rules";
+import type { GridShape } from "@/types/research";
 import type { LensAnswer } from "./plan-job";
 import { pageResearchPlanner } from "./plan-off-thread";
 
@@ -25,7 +26,9 @@ let last: Planned | null = null;
 export const useLensPlan = (
   account: ResearchAccount | null,
   /** The Research multiplier two Saves gave. */
-  measured: number | null
+  measured: number | null,
+  /** Where the Grid shapes lie in the Save that `account` is of. */
+  shapes: readonly GridShape[]
 ): LensPlanState => {
   const [planned, setPlanned] = useState<Planned | null>(last);
 
@@ -44,15 +47,19 @@ export const useLensPlan = (
       }
     };
     void pageResearchPlanner()
-      .ask({ account, multiplier: assumedMultiplier(account, measured) })
+      .ask({
+        account,
+        multiplier: assumedMultiplier(account, measured),
+        shapes,
+      })
       .then(land, (error: unknown) => {
-        console.error("Failed to plan the Lenses:", error);
+        console.error("Failed to plan the Research layout:", error);
         land(null);
       });
     return () => {
       live = false;
     };
-  }, [account, measured]);
+  }, [account, measured, shapes]);
 
   if (account === null) {
     return { kind: "none" };

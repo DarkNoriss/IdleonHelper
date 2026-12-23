@@ -268,8 +268,13 @@ describe("what shows only when it applies", () => {
 });
 
 const inputOf = (rawJson = saveText()) => {
-  const { account } = readGlance(rawJson)!.saved!;
-  return { account, multiplier: assumedMultiplier(account, null) };
+  const { saved, shapePlaces } = readGlance(rawJson)!;
+  const { account } = saved!;
+  return {
+    account,
+    multiplier: assumedMultiplier(account, null),
+    shapes: shapePlaces,
+  };
 };
 const ANSWER = planJob(inputOf());
 const planned = (edit: Partial<LensAnswer> = {}): LensPlanState => ({
@@ -423,9 +428,9 @@ describe("planning off the page's thread", () => {
 
   it("gives the same plan as in place, and plans nothing here", async () => {
     // Three Observations and three Lenses, so each of its plans is cheap.
-    const { account, multiplier } = inputOf();
+    const { account, ...rest } = inputOf();
     const small = {
-      multiplier,
+      ...rest,
       account: {
         ...account,
         observations: account.observations.map((observation, o) => ({
