@@ -12,7 +12,6 @@ import {
   createLensSim,
   lensSlots,
   type LensSimOptions,
-  type LensSimState,
 } from "./testing/lens-sim";
 
 const RESEARCH = parseResearch(sampleSave)!;
@@ -242,7 +241,7 @@ describe("a rate that is not the predicted one", () => {
 describe("a stop", () => {
   const stopAt = (drag: number) => {
     let sent = 0;
-    return (op: string, _: LensSimState) => {
+    return (op: string) => {
       if (op === "drag" && ++sent === drag) {
         throw new OperationCancelledError();
       }
@@ -252,7 +251,7 @@ describe("a stop", () => {
   test("acts at once, and the next Run goes on from there", async () => {
     let stops = true;
     const stop = stopAt(2);
-    const run = sim({ onCall: (op, state) => stops && stop(op, state) });
+    const run = sim({ onCall: (op) => stops && stop(op) });
     await expect(runLenses(run.deps)).rejects.toThrow(OperationCancelledError);
     expect(run.state.open).toBe(true);
     expect(run.logs.at(-1)).toContain("stopped with the character on");

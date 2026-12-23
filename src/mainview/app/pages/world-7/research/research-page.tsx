@@ -3,31 +3,47 @@ import { Alert } from "@/components/terminal/alert";
 import { Block } from "@/components/terminal/block";
 import { useTickingAge } from "@/hooks/use-ticking-age";
 import { fmtAge } from "@/lib/format-age";
+import type { ResearchRate } from "@/types/scripts";
 import type { ResearchGlance } from "./glance";
-import { type JobKey, Jobs, type TripProps } from "./jobs";
+import { type JobKey, Jobs, type MainProps } from "./jobs";
 import type { LayoutView } from "./layout-switch";
 import type { RateWatch } from "./measured-rate";
 import { Notes } from "./notes";
+import { type ScreenRate, screenRate } from "./screen-rate";
 import { type GlanceState, useGlance } from "./use-glance";
 import { type LensPlanState, useLensPlan } from "./use-lens-plan";
 import { hoursAndMinutes } from "./words";
 
-const Rate = ({ rate: { measured, changedSince } }: { rate: RateWatch }) => {
-  const age = useTickingAge(measured?.at ?? null);
+const perHourText = (value: number): string =>
+  Math.round(value).toLocaleString("en-US");
+
+const Rate = ({
+  rate: { measured, changedSince },
+  screen,
+}: {
+  rate: RateWatch;
+  screen: ScreenRate | null;
+}) => {
+  const age = useTickingAge((screen ?? measured)?.at ?? null);
+  if (screen !== null) {
+    return `EXP per hour: ${perHourText(screen.perHour)}, read on the Research screen ${fmtAge(Math.max(0, age ?? 0))}${screen.now === null ? "" : `. The Save has changed since: about ${perHourText(screen.now)} now`}`;
+  }
   if (measured === null) {
     return "EXP per hour: not measured yet. It takes two Saves with the same layout, a few minutes apart";
   }
-  return `EXP per hour: ${Math.round(measured.perHour).toLocaleString("en-US")}, from two Saves ${hoursAndMinutes(measured.seconds)} apart, the later written ${fmtAge(Math.max(0, age ?? 0))}${changedSince ? ". The Save has changed since, so it may be different now" : ""}`;
+  return `EXP per hour: ${perHourText(measured.perHour)}, from two Saves ${hoursAndMinutes(measured.seconds)} apart, the later written ${fmtAge(Math.max(0, age ?? 0))}${changedSince ? ". The Save has changed since, so it may be different now" : ""}`;
 };
 
 const Status = ({
   glance,
   newer,
   rate,
+  screen,
 }: {
   glance: ResearchGlance;
   newer: boolean;
   rate: RateWatch;
+  screen: ScreenRate | null;
 }) => {
   const age = useTickingAge(glance.savedAt);
   const { level, levelProgress } = glance;
@@ -43,7 +59,7 @@ const Status = ({
           `, ${Math.floor(levelProgress * 100)}% to the next`}
       </div>
       <div className="mt-1">
-        <Rate rate={rate} />
+        <Rate rate={rate} screen={screen} />
       </div>
       <div className="mt-1">
         {age === null
@@ -69,13 +85,15 @@ export const ResearchView = ({
   plan,
   opened = "lenses",
   viewed = "changes",
-  ...trip
+  screen,
+  ...main
 }: {
   state: GlanceState;
   plan: LensPlanState;
   opened?: JobKey;
   viewed?: LayoutView;
-} & TripProps) => {
+  screen: ScreenRate | null;
+} & MainProps) => {
   const [open, setOpen] = useState<JobKey | null>(opened);
   const [view, setView] = useState<LayoutView>(viewed);
   if (state.kind !== "ready") {
@@ -84,14 +102,14 @@ export const ResearchView = ({
   const { glance, newer, rate } = state;
   return (
     <div className="flex flex-col gap-3">
-      <Status glance={glance} newer={newer} rate={rate} />
+      <Status glance={glance} newer={newer} rate={rate} screen={screen} />
       <Notes glance={glance} />
       <Jobs
         glance={glance}
         onOpen={setOpen}
         open={open}
         planned={{ lenses: plan, view, onView: setView }}
-        {...trip}
+        {...main}
       />
     </div>
   );
@@ -100,12 +118,22 @@ export const ResearchView = ({
 /** The Research page of a Save's text; "" for no Save. */
 export const ResearchPage = ({
   rawJson,
-  ...trip
-}: { rawJson: string } & TripProps) => {
+  read,
+  ...main
+}: {
+  rawJson: string;
+  /** The rate a Run read last; null until one has. */
+  read: ResearchRate | null;
+} & MainProps) => {
   const state = useGlance(rawJson);
+  const saved = state.kind === "ready" ? state.glance.saved : null;
+  const screen = screenRate(read, saved);
   const plan = useLensPlan(
-    state.kind === "ready" ? (state.glance.saved?.account ?? null) : null,
-    state.kind === "ready" ? (state.rate.measured?.multiplier ?? null) : null
+    saved?.account ?? null,
+    screen?.multiplier ??
+      (state.kind === "ready"
+        ? (state.rate.measured?.multiplier ?? null)
+        : null)
   );
-  return <ResearchView plan={plan} state={state} {...trip} />;
+  return <ResearchView plan={plan} screen={screen} state={state} {...main} />;
 };
