@@ -488,5 +488,13 @@ The order in which **Buildings** get the **Build slots**, the **Trimmed slots** 
 _Avoid_: Buy order (that is Research's), priority
 
 **Construction Auto**:
-The mode of the Construction **Script** that does all of its jobs in turn until the player stops it. **Auto** alone always means the Sushi Station's.
+The mode of the Construction **Script** that does all of its jobs in turn, one **Construction Cycle** per **Run**, until the player stops it. **Auto** alone always means the Sushi Station's.
 _Avoid_: Auto (alone), Construction bot
+
+**Construction Cycle**:
+One **Run** of **Construction Auto** in which something was due: the **Buildings**, the **Flags**, the trashing of **Surplus Cogs**, the **Cog board** and the collecting of new **Cogs**. A **Run** that finds nothing due sends no input and is not one. **Cycle** alone always means the Sushi Station's.
+_Avoid_: Cycle (alone), visit
+
+**Construction session**:
+All the **Construction Cycles** of one **Construction Auto** **Queue item**, each with the summary it left.
+_Avoid_: Auto session, history
