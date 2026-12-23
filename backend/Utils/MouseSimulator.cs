@@ -54,7 +54,33 @@ public static class MouseSimulator
 
     var hwnd = WindowCapture.GetWindowHandle();
     var current = start;
+    var probe = DragProbe.Begin(hwnd);
 
+    // Experiment (#292): stepSize -1 = press, hold, move, stepDelay, release;
+    // stepSize -2 = press and move together, hold, release.
+    if (instant && stepSize < 0)
+    {
+      probe.Mark("d");
+      PostMessage(hwnd, (uint)MouseMessages.WmLbuttondown, 1, MakeLong(start.X, start.Y));
+      try
+      {
+        if (stepSize == -1) await Task.Delay(holdTime, ct);
+        probe.Mark("m");
+        PostMessage(hwnd, (uint)MouseMessages.WmMousemove, 1, MakeLong(end.X, end.Y));
+        current = end;
+        await Task.Delay(stepSize == -1 ? stepDelay : holdTime, ct);
+      }
+      finally
+      {
+        probe.Mark("u");
+        PostMessage(hwnd, (uint)MouseMessages.WmLbuttonup, 0, MakeLong(current.X, current.Y));
+      }
+      await Task.Delay(interval, ct);
+      probe.End();
+      return;
+    }
+
+    probe.Mark("d");
     PostMessage(hwnd, (uint)MouseMessages.WmLbuttondown, 1, MakeLong(start.X, start.Y));
     try
     {
@@ -82,17 +108,20 @@ public static class MouseSimulator
         }
       }
 
+      probe.Mark("m");
       PostMessage(hwnd, (uint)MouseMessages.WmMousemove, 1, MakeLong(end.X, end.Y));
       current = end;
       await Task.Delay(holdTime, ct);
     }
     finally
     {
+      probe.Mark("u");
       // Released where the cursor is, also when cancelled mid-drag.
       PostMessage(hwnd, (uint)MouseMessages.WmLbuttonup, 0, MakeLong(current.X, current.Y));
     }
 
     await Task.Delay(interval, ct);
+    probe.End();
   }
 
   /// <summary>Drags back and forth between two points until the duration passes.</summary>
