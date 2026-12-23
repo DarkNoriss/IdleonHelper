@@ -22,7 +22,7 @@ import {
   type Way,
   wayTo,
 } from "../../../../shared/research/trip";
-import { GAME_MAPS, townOf } from "../../../../shared/research/world-map";
+import { townOf } from "../../../../shared/research/world-map";
 import { CLOUD_WRITE_INTERVAL_MS } from "../../../../shared/save-lag";
 import type { ResearchData } from "../../../../types/research";
 import type { Whereabouts } from "../../../../types/whereabouts";
@@ -30,13 +30,9 @@ import type { Game, Point } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
 import type { SaveSnapshot } from "../../../save/save-holder";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
-import { readAuto, setAuto } from "../../game-nav/auto";
-import {
-  isOnMap,
-  selectMap,
-  teleportTo,
-  type Teleporter,
-} from "../../game-nav/teleport";
+import { readAuto } from "../../game-nav/auto";
+import { isOnMap, teleportTo, type Teleporter } from "../../game-nav/teleport";
+import { bringBack, findHome, keepAuto, mapName, NEWER_SAVE_MS } from "./away";
 import {
   nextReset,
   type OpenRoll,
@@ -89,22 +85,6 @@ const LOST_CLICKS = 3;
 /** The walk to sparkles that are never in view on arrival. */
 const WALK_MS = 6000;
 
-/** A Save for a change made now: the game writes one every few minutes. */
-const NEWER_SAVE_MS = CLOUD_WRITE_INTERVAL_MS + 60_000;
-
-/** A character that died gets up within ten minutes (game code, #394). */
-const HOME_TRIES = 25;
-/** A game or backend that is gone does not come back by waiting. */
-const HOME_ERRORS = 3;
-const HOME_RETRY_MS = 30_000;
-const AUTO_CLICKS = 3;
-/** How long the button may take to show a click. Seen live (#411): two clicks
- *  did not show within half a second. */
-const AUTO_SHOWS_MS = 2000;
-const AUTO_POLL_MS = 150;
-
-const mapName = (map: number): string =>
-  GAME_MAPS.get(map)?.name ?? `map ${map}`;
 const nameOf = (observation: number): string =>
   OBSERVATIONS[observation]?.name ?? `Observation ${observation + 1}`;
 
@@ -275,45 +255,15 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
 
   // ── The character's own map ──────────────────────────────────────────────
 
-  /** The map to come back to, confirmed on the world map; null when the Save
-   *  is old and no newer one came. */
-  const findHome = async (): Promise<{
-    map: number;
-    hasPoint: boolean;
-  } | null> => {
-    for (let tries = 0; ; tries++) {
-      const map = known.whereabouts?.currentMap ?? null;
-      if (map === null) {
-        return null;
-      }
-      const hasPoint = Boolean(GAME_MAPS.get(map)?.point);
-      const seen = hasPoint ? await selectMap(teleporter, map) : "closed";
-      await clearScreen();
-      if (seen === "current") {
-        return { map, hasPoint };
-      }
-      if (seen === "closed" && (await isOnMap(teleporter, map))) {
-        return { map, hasPoint: false };
-      }
-      if (tries > 0) {
-        return null;
-      }
-      log(
-        "info",
-        `the character is not on ${mapName(map)}, where the Save has it: the Save is old, wait for a newer one`
-      );
-      const newer = await save.waitForNewer(snapshot.receivedAt, {
-        timeoutMs: NEWER_SAVE_MS,
-      });
-      if (
-        newer === null ||
-        take(newer) === null ||
-        known.whereabouts === null
-      ) {
-        return null;
-      }
-      teleporter.worlds = openWorlds(known.whereabouts);
+  const newerSave = async (): Promise<boolean> => {
+    const newer = await save.waitForNewer(snapshot.receivedAt, {
+      timeoutMs: NEWER_SAVE_MS,
+    });
+    if (newer === null || take(newer) === null || known.whereabouts === null) {
+      return false;
     }
+    teleporter.worlds = openWorlds(known.whereabouts);
+    return true;
   };
 
   /** A stop before the trip has left says where the character is too. */
@@ -332,7 +282,14 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
     }
   };
 
-  const home = await beforeLeaving(findHome);
+  const home = await beforeLeaving(() =>
+    findHome({
+      teleporter,
+      log,
+      savedMap: () => known.whereabouts?.currentMap ?? null,
+      newerSave,
+    })
+  );
   if (home === null) {
     log(
       "warn",
@@ -353,29 +310,6 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
       `${mapName(home.map)} is not a map the world map can teleport to: the trip cannot bring the character back there and ends on ${mapName(end)}`
     );
   }
-
-  // ── AUTO ─────────────────────────────────────────────────────────────────
-
-  /** Sets AUTO and looks that it is so. A click switches AUTO over, and the
-   *  button may show it late: another click too soon would undo the first. */
-  const keepAuto = async (state: "on" | "off"): Promise<void> => {
-    if ((await readAuto(game)) === state) {
-      return;
-    }
-    for (let clicks = 0; clicks < AUTO_CLICKS; clicks++) {
-      await setAuto(state, game);
-      const end = now() + AUTO_SHOWS_MS;
-      do {
-        await wait(AUTO_POLL_MS);
-        if ((await readAuto(game)) === state) {
-          return;
-        }
-      } while (now() < end);
-    }
-    throw new Error(
-      `AUTO could not be turned ${state}: ${AUTO_CLICKS} clicks did not show`
-    );
-  };
 
   // ── Rolling ──────────────────────────────────────────────────────────────
 
@@ -570,7 +504,7 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
     }
     standsOn = map;
     place = mapName(standsOn);
-    await keepAuto("off");
+    await keepAuto(deps, "off");
     return null;
   };
 
@@ -604,46 +538,15 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
   const goHome = async (): Promise<void> => {
     if (hasLeft) {
       place = `${mapName(standsOn)} or ${mapName(end)}`;
-      let errors = 0;
-      const isHome = async (): Promise<boolean> => {
-        try {
-          const result = await teleportTo(teleporter, end);
-          return (
-            result === "here" ||
-            (result === "arrived" && (await isOnMap(teleporter, end)))
-          );
-        } catch (error) {
-          if (error instanceof OperationCancelledError) {
-            throw error;
-          }
-          errors++;
-          log("warn", `the way home failed: ${errorMessage(error)}`);
-          return false;
-        }
-      };
-      for (let tries = 1; !(await isHome()); tries++) {
-        if (tries >= HOME_TRIES || errors >= HOME_ERRORS) {
-          const auto = await keepAuto(autoBefore).then(
-            () => `AUTO is ${autoBefore} again`,
-            (error: unknown) => {
-              if (error instanceof OperationCancelledError) {
-                throw error;
-              }
-              return errorMessage(error);
-            }
-          );
-          throw new Error(
-            `the character could not be brought back to ${mapName(end)}: it is on ${mapName(standsOn)}, and ${auto}`
-          );
-        }
-        log("warn", `not back on ${mapName(end)} yet: try again`);
-        await wait(HOME_RETRY_MS);
-      }
+      await bringBack(teleporter, log, {
+        to: end,
+        from: standsOn,
+        auto: autoBefore,
+      });
       standsOn = end;
       place = mapName(standsOn);
-      log("info", `the character is on ${mapName(end)}`);
     }
-    await keepAuto(autoBefore);
+    await keepAuto(deps, autoBefore);
   };
 
   const makeTrip = async (): Promise<string> => {
@@ -698,7 +601,7 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
   const autoBefore = await beforeLeaving(() => readAuto(game));
   try {
     try {
-      await keepAuto("off");
+      await keepAuto(deps, "off");
       log("info", `the trip is over: ${await makeTrip()}`);
     } catch (error) {
       if (error instanceof OperationCancelledError) {

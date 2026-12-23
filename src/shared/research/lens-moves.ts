@@ -1,0 +1,338 @@
+/**
+ * The drags that bring the Lenses from where they are to a layout (#411): the
+ * fewest, each to an Observation with a free place, since a Lens dropped on a
+ * full one pushes a random other out. With every target full, one Lens waits
+ * on the empty bottom row of the clipboard. Pure, for a worker (ADR 0014).
+ *
+ * Lenses of one kind are the same, so slots do not matter. Points are Frame
+ * coordinates; a Lens's `x` and `y` are the Save's.
+ *
+ * @see docs/game-data/research.md, "Lenses on the Research screen"
+ */
+import type { Lens, LensKind } from "@/types/research";
+import type { PlacedLens } from "./rules";
+
+type Point = { x: number; y: number };
+
+export type LensStep = {
+  slot: number;
+  kind: LensKind;
+  /** null for a Lens on the empty clipboard. */
+  from: number | null;
+  to: number | null;
+};
+
+// ── Where things are ────────────────────────────────────────────────────────
+
+const PER_ROW = 8;
+const COLUMN = 38;
+const ROW = 40;
+/** The title bar: the game's y is the Frame's less this. */
+const TITLE_BAR = 32;
+
+const columnOf = (observation: number): number =>
+  COLUMN * (observation % PER_ROW);
+const rowOf = (observation: number): number =>
+  ROW * Math.floor(observation / PER_ROW);
+
+/** The middle of an Observation: where a Lens is dropped, and where the mouse
+ *  shows its panel. */
+export const observationPoint = (observation: number): Point => ({
+  x: 661 + columnOf(observation),
+  y: 91 + rowOf(observation),
+});
+
+/** How the game draws the Lenses that share an Observation, in slot order. */
+const SHARED: readonly { scale: number; offsets: readonly Point[] }[] = [
+  { scale: 1, offsets: [{ x: 0, y: 0 }] },
+  {
+    scale: 0.82,
+    offsets: [
+      { x: -6, y: -6 },
+      { x: 6, y: 6 },
+    ],
+  },
+  {
+    scale: 0.74,
+    offsets: [
+      { x: -8, y: -4 },
+      { x: 7, y: -6 },
+      { x: 6, y: 7 },
+    ],
+  },
+  {
+    scale: 0.7,
+    offsets: [
+      { x: -9, y: -8 },
+      { x: 7, y: -8 },
+      { x: -9, y: 8 },
+      { x: 7, y: 8 },
+    ],
+  },
+];
+
+/** From a Lens's own corner to its middle on the Frame. */
+const MIDDLE = { x: 18, y: 18 + TITLE_BAR };
+/** The game takes a press this close to the middle of a full-sized Lens. */
+const REACH = 17;
+
+type Drawn = Point & { reach: number };
+
+/** The middle of every Lens, and how far from it a press takes it. */
+const drawn = (lenses: readonly Lens[]): Drawn[] => {
+  const shared = new Map<number, number[]>();
+  lenses.forEach(({ observation }, slot) => {
+    if (observation !== null) {
+      shared.set(observation, [...(shared.get(observation) ?? []), slot]);
+    }
+  });
+  return lenses.map(({ observation, x, y }, slot) => {
+    if (observation === null) {
+      return { x: x + MIDDLE.x, y: y + MIDDLE.y, reach: REACH };
+    }
+    const here = shared.get(observation)!;
+    const { scale, offsets } =
+      SHARED[Math.min(here.length, SHARED.length) - 1]!;
+    const offset = offsets[Math.min(here.indexOf(slot), offsets.length - 1)]!;
+    return {
+      x: 640 + columnOf(observation) + offset.x + MIDDLE.x,
+      y: 37 + rowOf(observation) + offset.y + MIDDLE.y,
+      reach: REACH * scale,
+    };
+  });
+};
+
+/** Tried around the middle of a Lens that lies under another one. */
+const BESIDE: readonly Point[] = [
+  { x: 0, y: 0 },
+  ...[8, 11, 14].flatMap((by) => [
+    { x: by, y: 0 },
+    { x: -by, y: 0 },
+    { x: 0, y: by },
+    { x: 0, y: -by },
+  ]),
+];
+
+const isIn = (at: Point, { x, y, reach }: Drawn): boolean =>
+  Math.hypot(at.x - x, at.y - y) < reach;
+
+/** The slot of the Lens a press takes, the first in reach; null for none. */
+export const lensAt = (lenses: readonly Lens[], at: Point): number | null => {
+  const slot = drawn(lenses).findIndex((lens) => isIn(at, lens));
+  return slot < 0 ? null : slot;
+};
+
+/** Where a press takes the Lens of `slot`: the game takes the first slot in
+ *  reach. Its middle when no point has it alone. */
+export const grabPoint = (lenses: readonly Lens[], slot: number): Point => {
+  const own = drawn(lenses)[slot]!;
+  const points = BESIDE.map(({ x, y }) => ({ x: own.x + x, y: own.y + y }));
+  return points.find((at) => lensAt(lenses, at) === slot) ?? points[0]!;
+};
+
+/** The empty bottom row of the clipboard. */
+const PARK_Y = 380;
+const PARK_X = [700, 740, 780, 820];
+
+/** Where a Lens is put down on the empty clipboard, off the ones there. */
+export const parkPoint = (lenses: readonly Lens[]): Point => {
+  const lying = drawn(lenses).filter((_, i) => lenses[i]!.observation === null);
+  const x =
+    PARK_X.find((at) =>
+      lying.every(
+        (other) => Math.hypot(at - other.x, PARK_Y - other.y) > 2 * REACH
+      )
+    ) ?? PARK_X[0]!;
+  return { x, y: PARK_Y };
+};
+
+/** Where a step's drag ends. */
+export const dropPoint = (lenses: readonly Lens[], step: LensStep): Point =>
+  step.to === null ? parkPoint(lenses) : observationPoint(step.to);
+
+/** The Lenses after a step the game took. */
+export const played = (lenses: readonly Lens[], step: LensStep): Lens[] => {
+  const at = dropPoint(lenses, step);
+  return lenses.map((lens, slot) =>
+    slot === step.slot
+      ? {
+          ...lens,
+          observation: step.to,
+          x: at.x - MIDDLE.x,
+          y: at.y - MIDDLE.y,
+        }
+      : lens
+  );
+};
+
+// ── The steps ───────────────────────────────────────────────────────────────
+
+/** A Lens that is not where the layout wants one of its kind. */
+type Loose = { slot: number; kind: LensKind; from: number | null };
+/** A place the layout wants a Lens of this kind in. */
+type Wanted = { kind: LensKind; to: number | null };
+
+type State = {
+  loose: readonly Loose[];
+  wanted: readonly Wanted[];
+  /** Lenses on each Observation. */
+  on: ReadonlyMap<number, number>;
+};
+
+type Choice = { step: LensStep; parks: boolean; next: State };
+
+const split = (
+  lenses: readonly Lens[],
+  layout: readonly PlacedLens[]
+): { loose: Loose[]; wanted: Wanted[] } => {
+  const wanted = layout.flatMap(({ kind, observation }) =>
+    kind === null ? [] : [{ kind, to: observation }]
+  );
+  const loose = lenses.flatMap(({ kind, observation }, slot) => {
+    const at = wanted.findIndex(
+      (place) => place.kind === kind && place.to === observation
+    );
+    if (at >= 0) {
+      wanted.splice(at, 1);
+      return [];
+    }
+    return kind === null ? [] : [{ slot, kind, from: observation }];
+  });
+  return { loose, wanted };
+};
+
+const withOne = <T>(list: readonly T[], at: number, value: T): T[] =>
+  list.map((item, i) => (i === at ? value : item));
+
+/** Every step from here, one of each sort: first those that also free a place
+ *  another Lens waits for, last the ones to the empty clipboard. */
+const choices = ({ loose, wanted, on }: State, capacity: number): Choice[] => {
+  const isFull = (o: number): boolean => (on.get(o) ?? 0) >= capacity;
+  const isAwaited = (from: number | null): boolean =>
+    from !== null && wanted.some(({ to }) => to === from);
+  const moved = (from: number | null, to: number | null) => {
+    const after = new Map(on);
+    if (from !== null) {
+      after.set(from, (after.get(from) ?? 0) - 1);
+    }
+    if (to !== null) {
+      after.set(to, (after.get(to) ?? 0) + 1);
+    }
+    return after;
+  };
+  const seen = new Set<string>();
+  const isNew = (key: string): boolean =>
+    seen.has(key) ? false : Boolean(seen.add(key));
+  const direct = wanted.flatMap(({ kind, to }, w) =>
+    to !== null && isFull(to)
+      ? []
+      : loose.flatMap((lens, l): Choice[] =>
+          lens.kind === kind && isNew(`${kind} ${lens.from} ${to}`)
+            ? [
+                {
+                  step: { slot: lens.slot, kind, from: lens.from, to },
+                  parks: false,
+                  next: {
+                    loose: loose.filter((_, i) => i !== l),
+                    wanted: wanted.filter((_, i) => i !== w),
+                    on: moved(lens.from, to),
+                  },
+                },
+              ]
+            : []
+        )
+  );
+  const parks = loose.flatMap((lens, l): Choice[] =>
+    isAwaited(lens.from) && isNew(`${lens.kind} ${lens.from} park`)
+      ? [
+          {
+            step: { ...lens, to: null },
+            parks: true,
+            next: {
+              loose: withOne(loose, l, { ...lens, from: null }),
+              wanted,
+              on: moved(lens.from, null),
+            },
+          },
+        ]
+      : []
+  );
+  return [
+    ...direct.sort(
+      (a, b) => Number(isAwaited(b.step.from)) - Number(isAwaited(a.step.from))
+    ),
+    ...parks,
+  ];
+};
+
+const keyOf = ({ loose, wanted }: State): string =>
+  [
+    ...loose.map(({ kind, from }) => `${kind} ${from}`).sort(),
+    "to",
+    ...wanted.map(({ kind, to }) => `${kind} ${to}`).sort(),
+  ].join();
+
+/** States a search looks at before it takes the first way that ends. A count,
+ *  not a time: the same Lenses give the same steps anywhere. */
+const STATE_LIMIT = 20_000;
+
+/** The drags to `layout`, which has the same Lenses by kind and no more than
+ *  `capacity` on an Observation. A Lens of an unknown kind stays. */
+export const lensSteps = (
+  lenses: readonly Lens[],
+  layout: readonly PlacedLens[],
+  capacity: number,
+  limit = STATE_LIMIT
+): LensStep[] => {
+  const on = new Map<number, number>();
+  for (const { observation } of lenses) {
+    if (observation !== null) {
+      on.set(observation, (on.get(observation) ?? 0) + 1);
+    }
+  }
+  const start: State = { ...split(lenses, layout), on };
+
+  let looked = 0;
+  const search = (
+    state: State,
+    parks: number,
+    dead: Set<string>
+  ): LensStep[] | null => {
+    if (state.wanted.length === 0) {
+      return [];
+    }
+    const key = `${parks} ${keyOf(state)}`;
+    if (dead.has(key) || ++looked > limit) {
+      return null;
+    }
+    for (const choice of choices(state, capacity)) {
+      if (choice.parks && parks === 0) {
+        break;
+      }
+      const rest = search(choice.next, parks - (choice.parks ? 1 : 0), dead);
+      if (rest !== null) {
+        return [choice.step, ...rest];
+      }
+    }
+    dead.add(key);
+    return null;
+  };
+  for (let parks = 0; parks <= start.loose.length && looked <= limit; parks++) {
+    const found = search(start, parks, new Set());
+    if (found !== null) {
+      return found;
+    }
+  }
+
+  // Too many ways to try them all: the first choice each time also ends.
+  const steps: LensStep[] = [];
+  for (let state = start; state.wanted.length > 0;) {
+    const choice = choices(state, capacity)[0];
+    if (choice === undefined) {
+      throw new Error("the layout has more Lenses than its places hold");
+    }
+    steps.push(choice.step);
+    state = choice.next;
+  }
+  return steps;
+};

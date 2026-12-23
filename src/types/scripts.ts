@@ -44,8 +44,20 @@ export type SushiSettings = {
  */
 export type SushiUpgradeBuy = { position: number; id: number };
 
-/** The Research Script's modes; `observations` makes one Observation trip. */
-export type ResearchMode = "observations";
+/** The Research Script's modes; `observations` makes one Observation trip and
+ *  `lenses` places the Lenses once. */
+export type ResearchMode = "observations" | "lenses";
+
+/** The total rate as last read on the Research screen. */
+export type ResearchRate = {
+  /** The character it was read with: its gear is a part of it. */
+  character: number;
+  perHour: number;
+  /** The Research multiplier it shows. */
+  multiplier: number;
+  /** Epoch ms. */
+  at: number;
+};
 
 /** What an Observation trip saw in the game and a Save may not show yet.
  *  Times are epoch ms. */
@@ -227,4 +239,6 @@ export type AppState = {
   /** Auto's Live Cycle (#278): the Cycle it plays or just ended; null until one starts. */
   sushiAuto: LiveCycle | null;
   researchTrip: ResearchTripState;
+  /** null until a Run has read it. */
+  researchRate: ResearchRate | null;
 };

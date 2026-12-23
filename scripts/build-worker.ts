@@ -4,7 +4,7 @@
 //
 // Electrobun bundles one Bun entrypoint, and Bun does not follow
 // `new Worker(path)`, so the workers (the construction solver, the Sushi
-// Station's planning) are bundled here into out/workers/. build.copy ships
+// Station's and the Research Script's planning) are bundled here into out/workers/. build.copy ships
 // them to Resources/app/workers/, where their orchestrators load them from.
 
 import path from "node:path";
@@ -15,6 +15,7 @@ const result = await Bun.build({
   entrypoints: [
     path.join(root, "src/bun/workers/construction-solver.worker.ts"),
     path.join(root, "src/bun/workers/sushi-planning.worker.ts"),
+    path.join(root, "src/bun/workers/research-planning.worker.ts"),
   ],
   outdir: path.join(root, "out/workers"),
   target: "bun",

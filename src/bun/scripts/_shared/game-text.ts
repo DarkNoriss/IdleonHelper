@@ -1,4 +1,4 @@
-// The game's two fonts of small text the Scripts read (ADR 0041). Every glyph
+// The game's fonts of small text the Scripts read (ADR 0041). Every glyph
 // is cut from the game's own font images (fonts 109 and 80) with the rule of
 // `readText`: fill is V >= 200. On Frames the text matched them exactly, and
 // some letters differ in a single pixel ("h" and "k"), so only an exact match
@@ -43,6 +43,18 @@ const SMALL_GLYPHS: TextGlyph[] = [
   }),
 ];
 
+const BOLD_GLYPHS: TextGlyph[] = [
+  ...each("bold", "digit", DIGITS),
+  ...each("bold", "upper", "ACEGHINPRSTUX"),
+  ...named("bold", { colon: ":", comma: ",", slash: "/" }),
+];
+
+const LEVEL_GLYPHS: TextGlyph[] = [
+  ...each("bold_tall", "digit", DIGITS),
+  // Drawn without a gap between them.
+  ...named("bold_tall", { level: "Lv." }),
+];
+
 const EXACT = { maxDistance: 0, margin: 1 };
 const FILL_V = 200;
 
@@ -65,6 +77,31 @@ export const titleText = (
 export const smallText = (region: Omit<Rect, "height">): ReadTextRequest => ({
   region: { ...region, height: 10 },
   glyphs: SMALL_GLYPHS,
+  fillV: FILL_V,
+  accept: EXACT,
+});
+
+/** Of the bold lines on the Research clipboard: under it is the paper, V 211,
+ *  and over it the darkest pixel of the text, 241. */
+const BOLD_FILL_V = 235;
+
+/**
+ * A "CURRENT RESEARCH: 13,305,367 XP/HR" line in white or blue on the
+ * Research clipboard (fonts 651 and 108, drawn a row lower than they are
+ * made); `region` starts on the row above it.
+ */
+export const boldText = (region: Omit<Rect, "height">): ReadTextRequest => ({
+  region: { ...region, height: 10 },
+  glyphs: BOLD_GLYPHS,
+  fillV: BOLD_FILL_V,
+  accept: EXACT,
+});
+
+/** The "Lv. 68" of the bottom bar (font 108 as it is made); `region` starts
+ *  on the row above it. */
+export const levelText = (region: Omit<Rect, "height">): ReadTextRequest => ({
+  region: { ...region, height: 11 },
+  glyphs: LEVEL_GLYPHS,
   fillV: FILL_V,
   accept: EXACT,
 });

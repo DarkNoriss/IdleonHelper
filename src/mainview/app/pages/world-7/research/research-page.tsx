@@ -4,34 +4,50 @@ import { Block } from "@/components/terminal/block";
 import { useTickingAge } from "@/hooks/use-ticking-age";
 import { fmtAge } from "@/lib/format-age";
 import type { GridShape } from "@/types/research";
+import type { ResearchRate } from "@/types/scripts";
 import type { ReadyForecast } from "./daily-forecast";
 import { ForecastPanel } from "./forecast-panel";
 import type { ResearchGlance } from "./glance";
-import { type JobKey, Jobs, type TripProps } from "./jobs";
+import { type JobKey, Jobs, type MainProps } from "./jobs";
 import type { LayoutView } from "./layout-switch";
 import type { RateWatch } from "./measured-rate";
 import { Notes } from "./notes";
+import { type ScreenRate, screenRate } from "./screen-rate";
 import { type ForecastState, useForecast } from "./use-forecast";
 import { type GlanceState, useGlance } from "./use-glance";
 import { type LensPlanState, useLensPlan } from "./use-lens-plan";
 import { hoursAndMinutes } from "./words";
 
-const Rate = ({ rate: { measured, changedSince } }: { rate: RateWatch }) => {
-  const age = useTickingAge(measured?.at ?? null);
+const perHourText = (value: number): string =>
+  Math.round(value).toLocaleString("en-US");
+
+const Rate = ({
+  rate: { measured, changedSince },
+  screen,
+}: {
+  rate: RateWatch;
+  screen: ScreenRate | null;
+}) => {
+  const age = useTickingAge((screen ?? measured)?.at ?? null);
+  if (screen !== null) {
+    return `EXP per hour: ${perHourText(screen.perHour)}, read on the Research screen ${fmtAge(Math.max(0, age ?? 0))}${screen.now === null ? "" : `. The Save has changed since: about ${perHourText(screen.now)} now`}`;
+  }
   if (measured === null) {
     return "EXP per hour: not measured yet. It takes two Saves with the same layout, a few minutes apart";
   }
-  return `EXP per hour: ${Math.round(measured.perHour).toLocaleString("en-US")}, from two Saves ${hoursAndMinutes(measured.seconds)} apart, the later written ${fmtAge(Math.max(0, age ?? 0))}${changedSince ? ". The Save has changed since, so it may be different now" : ""}`;
+  return `EXP per hour: ${perHourText(measured.perHour)}, from two Saves ${hoursAndMinutes(measured.seconds)} apart, the later written ${fmtAge(Math.max(0, age ?? 0))}${changedSince ? ". The Save has changed since, so it may be different now" : ""}`;
 };
 
 const Status = ({
   glance,
   newer,
   rate,
+  screen,
 }: {
   glance: ResearchGlance;
   newer: boolean;
   rate: RateWatch;
+  screen: ScreenRate | null;
 }) => {
   const age = useTickingAge(glance.savedAt);
   const { level, levelProgress } = glance;
@@ -47,7 +63,7 @@ const Status = ({
           `, ${Math.floor(levelProgress * 100)}% to the next`}
       </div>
       <div className="mt-1">
-        <Rate rate={rate} />
+        <Rate rate={rate} screen={screen} />
       </div>
       <div className="mt-1">
         {age === null
@@ -76,14 +92,16 @@ export const ResearchView = ({
   forecast = WORKING,
   opened = "lenses",
   viewed = "changes",
-  ...trip
+  screen = null,
+  ...main
 }: {
   state: GlanceState;
   plan: LensPlanState;
   forecast?: ForecastState;
   opened?: JobKey;
   viewed?: LayoutView;
-} & TripProps) => {
+  screen?: ScreenRate | null;
+} & MainProps) => {
   const [open, setOpen] = useState<JobKey | null>(opened);
   const [view, setView] = useState<LayoutView>(viewed);
   if (state.kind !== "ready") {
@@ -93,7 +111,7 @@ export const ResearchView = ({
   return (
     <div className="flex flex-col gap-3">
       <div className="grid items-start gap-3 lg:grid-cols-[1fr_400px]">
-        <Status glance={glance} newer={newer} rate={rate} />
+        <Status glance={glance} newer={newer} rate={rate} screen={screen} />
         <ForecastPanel state={forecast} />
       </div>
       <Notes glance={glance} />
@@ -102,7 +120,7 @@ export const ResearchView = ({
         onOpen={setOpen}
         open={open}
         planned={{ lenses: plan, view, onView: setView }}
-        {...trip}
+        {...main}
       />
     </div>
   );
@@ -114,16 +132,21 @@ const NO_SHAPES: readonly GridShape[] = [];
  *  the forecast it shows, null while it shows none. */
 export const ResearchPage = ({
   rawJson,
+  read = null,
   onForecast,
-  ...trip
+  ...main
 }: {
   rawJson: string;
+  /** The rate a Run read last; null until one has. */
+  read?: ResearchRate | null;
   onForecast?: (shown: ReadyForecast | null) => void;
-} & TripProps) => {
+} & MainProps) => {
   const state = useGlance(rawJson);
   const glance = state.kind === "ready" ? state.glance : null;
+  const screen = screenRate(read, glance?.saved ?? null);
   const measured =
-    state.kind === "ready" ? (state.rate.measured?.multiplier ?? null) : null;
+    screen?.multiplier ??
+    (state.kind === "ready" ? (state.rate.measured?.multiplier ?? null) : null);
   const plan = useLensPlan(
     glance?.saved?.account ?? null,
     measured,
@@ -134,6 +157,12 @@ export const ResearchPage = ({
     onForecast?.(forecast.kind === "ready" ? forecast : null);
   }, [forecast, onForecast]);
   return (
-    <ResearchView forecast={forecast} plan={plan} state={state} {...trip} />
+    <ResearchView
+      forecast={forecast}
+      plan={plan}
+      screen={screen}
+      state={state}
+      {...main}
+    />
   );
 };

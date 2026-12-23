@@ -1,6 +1,7 @@
 // The page's four rows, one per job of Research Auto, in the order it plays
-// them. A row opens to its board. The trip has its button (#408); the other
-// buttons, the switches and the gains come with the modes after it.
+// them. A row opens to its board. The trip (#408) and the Lenses (#411) have
+// their buttons; the others, the switches and the gains come with the modes
+// after them.
 import type { ReactNode } from "react";
 import { useTickingAge } from "@/hooks/use-ticking-age";
 import type { ResearchJob } from "@/shared/research/due";
@@ -13,6 +14,7 @@ import type { ResearchGlance } from "./glance";
 import type { LayoutView } from "./layout-switch";
 import { LensBoard } from "./lens-row";
 import { lensPlanText } from "./lens-words";
+import { LensesAction } from "./lenses-action";
 import { MissingObservations } from "./missing-observations";
 import { ShapeBoard } from "./shape-row";
 import { shapePlanText, shapeText } from "./shape-words";
@@ -78,13 +80,15 @@ export type Planned = {
   onView: (view: LayoutView) => void;
 };
 
+type Buttons = { tripButton: ReactNode; lensesButton: ReactNode };
+
 type Job = {
   key: JobKey;
   title: string;
   now: (glance: ResearchGlance, planned: Planned) => string;
   more: (glance: ResearchGlance, planned: Planned) => ReactNode;
   /** Its button, with what it would do now. */
-  action?: (trip: TripNow, button: ReactNode) => ReactNode;
+  action?: (props: { trip: TripNow; planned: Planned } & Buttons) => ReactNode;
   board: (glance: ResearchGlance, planned: Planned) => ReactNode;
 };
 
@@ -94,7 +98,9 @@ const JOBS: readonly Job[] = [
     title: "Observation trip",
     now: missingText,
     more: (glance) => <Rolls glance={glance} />,
-    action: (trip, button) => <TripAction button={button} trip={trip} />,
+    action: ({ trip, tripButton }) => (
+      <TripAction button={tripButton} trip={trip} />
+    ),
     board: ({ missing }) =>
       missing.length === 0 ? (
         <span className="font-mono text-[11px] text-text-dim">
@@ -130,6 +136,9 @@ const JOBS: readonly Job[] = [
         </>
       );
     },
+    action: ({ planned, lensesButton }) => (
+      <LensesAction button={lensesButton} plan={planned.lenses} />
+    ),
     board: (glance, { lenses, view, onView }) => (
       <LensBoard glance={glance} onView={onView} plan={lenses} view={view} />
     ),
@@ -158,11 +167,10 @@ const JOBS: readonly Job[] = [
 ];
 
 /** What the page has from the main process. */
-export type TripProps = {
+export type MainProps = {
   /** What the last trips saw in the game; null until it is known. */
   seen: ResearchTripState | null;
-  tripButton: ReactNode;
-};
+} & Buttons;
 
 export const Jobs = ({
   glance: saved,
@@ -170,13 +178,13 @@ export const Jobs = ({
   open,
   onOpen,
   seen,
-  tripButton,
+  ...buttons
 }: {
   glance: ResearchGlance;
   planned: Planned;
   open: JobKey | null;
   onOpen: (job: JobKey | null) => void;
-} & TripProps) => {
+} & MainProps) => {
   const saveAgeMs = useTickingAge(saved.receivedAt);
   const trip = tripNow(
     saved,
@@ -219,7 +227,7 @@ export const Jobs = ({
                 <DueLine verdict={verdicts[key]} />
               </span>
             </button>
-            {action?.(trip, tripButton)}
+            {action?.({ trip, planned, ...buttons })}
             {isOpen && (
               <div className="border-t border-border-soft bg-panel-2/40 px-4 py-3">
                 {board(glance, planned)}

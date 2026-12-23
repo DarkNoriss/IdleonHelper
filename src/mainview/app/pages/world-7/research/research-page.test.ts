@@ -7,6 +7,7 @@ import * as parserModule from "@/parsers/research";
 import * as buyModule from "@/shared/research/buy-plan";
 import * as planModule from "@/shared/research/lens-plan";
 import { assumedMultiplier } from "@/shared/research/lens-plan";
+import { lensSum } from "@/shared/research/rules";
 import { SQUARES } from "@/shared/research/tables";
 import type { ResearchTripState } from "@/types/scripts";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
@@ -14,10 +15,12 @@ import { readGlance } from "./glance";
 import { createGlanceReader } from "./glance-off-thread";
 import type { JobKey } from "./jobs";
 import type { LayoutView } from "./layout-switch";
+import { LENSES_LABEL } from "./lenses-action";
 import { NO_RATE, type RateWatch } from "./measured-rate";
 import { type BuyAnswer, type PlanAnswer, planJob } from "./plan-job";
 import { createResearchPlanner } from "./plan-off-thread";
 import { ResearchPage, ResearchView } from "./research-page";
+import { type ScreenRate, screenRate } from "./screen-rate";
 import { TRIP_LABEL, TripAction } from "./trip-action";
 import { tripNow } from "./trip-now";
 import type { LensPlanState } from "./use-lens-plan";
@@ -49,9 +52,12 @@ const atLevel = (level: number, character = 2) => {
 };
 
 /** What the page gets from the main process: nothing seen yet. */
-const TRIP = {
+const MAIN = {
   seen: null,
   tripButton: createElement("button", null, TRIP_LABEL),
+  lensesButton: createElement("button", null, LENSES_LABEL),
+  read: null,
+  screen: null,
 };
 
 const render = (
@@ -60,8 +66,14 @@ const render = (
   {
     plan = { kind: "planning" },
     rate = NO_RATE,
+    screen = null,
     viewed,
-  }: { plan?: LensPlanState; rate?: RateWatch; viewed?: LayoutView } = {}
+  }: {
+    plan?: LensPlanState;
+    rate?: RateWatch;
+    screen?: ScreenRate | null;
+    viewed?: LayoutView;
+  } = {}
 ): string => {
   const glance = readGlance(rawJson);
   return renderToStaticMarkup(
@@ -72,8 +84,9 @@ const render = (
           : { kind: "ready", glance, newer: false, rate },
       plan,
       opened,
-      ...TRIP,
+      ...MAIN,
       viewed,
+      screen,
     })
   );
 };
@@ -100,11 +113,11 @@ describe("the four rows", () => {
     ]);
   });
 
-  it("are the page's only buttons, with the trip's and the open board's three layouts", () => {
-    expect(render().match(/<button/g)).toHaveLength(4 + 1 + 3);
-    expect(render(saveText(), "buy").match(/<button/g)).toHaveLength(4 + 1 + 3);
+  it("are the page's only buttons, with the trip's, the Lenses' and the open board's three layouts", () => {
+    expect(render().match(/<button/g)).toHaveLength(4 + 2 + 3);
+    expect(render(saveText(), "buy").match(/<button/g)).toHaveLength(4 + 2 + 3);
     expect(render(saveText(), "shapes").match(/<button/g)).toHaveLength(
-      4 + 1 + 3
+      4 + 2 + 3
     );
     expect(render()).not.toContain("<input");
   });
@@ -316,7 +329,7 @@ describe("what shows only when it applies", () => {
           newer: false,
           rate: NO_RATE,
         },
-        ...TRIP,
+        ...MAIN,
         plan: { kind: "planning" },
       })
     );
@@ -561,7 +574,7 @@ describe("the buys", () => {
       lines(html).some((line) => /EXP square · .*% EXP a point/.test(line))
     ).toBe(true);
     expect(text(html)).toContain("the order is an estimate");
-    expect(text(html)).toMatch(/\d+ bonuses count as 0: .*Sushi 53/);
+    expect(text(html)).toMatch(/\d+ bonuses count as 0: .*Emporium 46/);
     // With every EXP square at its maximum no gain orders anything.
     expect(text(withPoints(11))).not.toContain("an estimate");
   });
@@ -632,7 +645,7 @@ describe("planning off the page's thread", () => {
       render(saveText(), "lenses", { plan: planned() });
       render(saveText(), "buy", { plan: planned() });
       renderToStaticMarkup(
-        createElement(ResearchPage, { rawJson: saveText(), ...TRIP })
+        createElement(ResearchPage, { rawJson: saveText(), ...MAIN })
       );
       expect(plan).not.toHaveBeenCalled();
       expect(buy).not.toHaveBeenCalled();
@@ -677,7 +690,7 @@ describe("planning off the page's thread", () => {
 describe("without anything to show", () => {
   const page = (rawJson: string) =>
     text(
-      renderToStaticMarkup(createElement(ResearchPage, { rawJson, ...TRIP }))
+      renderToStaticMarkup(createElement(ResearchPage, { rawJson, ...MAIN }))
     );
 
   it("says that there is no Save", () => {
@@ -706,7 +719,7 @@ describe("reading the Save off the page's thread", () => {
     const parse = spyOn(JSON, "parse");
     try {
       const html = renderToStaticMarkup(
-        createElement(ResearchPage, { rawJson: save, ...TRIP })
+        createElement(ResearchPage, { rawJson: save, ...MAIN })
       );
       expect(html).toContain("reading Research from the Save");
       expect(parse).not.toHaveBeenCalled();
@@ -750,5 +763,61 @@ describe("reading the Save off the page's thread", () => {
 
   it("refuses a Save that is not JSON", async () => {
     await expect(reader.ask("{")).rejects.toThrow();
+  });
+});
+
+describe("the lenses mode's button", () => {
+  it("says how its rule differs from Research Auto's", () => {
+    const row = text(render()).replace(/\s+/g, " ");
+    expect(row).toContain(LENSES_LABEL);
+    expect(row).toContain("its rule is not Research Auto's");
+    expect(row).toContain("today's EXP per hour never drops");
+    expect(row).toContain("pressing this ends that until its next plan");
+  });
+
+  it("says when it would do nothing", () => {
+    const stays = planned({ once: { ...ANSWER.once, moves: 0 } });
+    const page = (plan: LensPlanState) =>
+      text(render(saveText(), "lenses", { plan }));
+    expect(page(stays)).toContain("by its rule every Lens stays");
+    expect(page(planned())).not.toContain("by its rule every Lens stays");
+  });
+});
+
+describe("the rate read on the Research screen", () => {
+  const { saved } = readGlance(saveText())!;
+  const read = {
+    character: 2,
+    perHour: 13_305_367,
+    multiplier: 13_305_367 / lensSum(saved!.account).value,
+    at: Date.now(),
+  };
+
+  it("is what the page shows from then on", () => {
+    const page = text(
+      render(saveText(), undefined, { screen: screenRate(read, saved) })
+    );
+    expect(page).toContain(
+      "EXP per hour: 13,305,367, read on the Research screen"
+    );
+    expect(page).not.toContain("not measured yet");
+  });
+
+  it("is not another character's", () => {
+    expect(screenRate({ ...read, character: 3 }, saved)).toBeNull();
+    expect(screenRate(null, saved)).toBeNull();
+  });
+
+  it("follows a later Save with other Lenses", () => {
+    const later = {
+      ...saved!,
+      clock: read.at / 1000 + 60,
+      account: { ...saved!.account, lenses: saved!.account.lenses.slice(1) },
+    };
+    const now = screenRate(read, later)!.now!;
+    expect(now).toBeLessThan(read.perHour);
+    expect(screenRate(read, { ...later, account: saved!.account })!.now).toBe(
+      null
+    );
   });
 });

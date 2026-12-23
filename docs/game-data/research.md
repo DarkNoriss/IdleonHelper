@@ -1,10 +1,10 @@
 # Research (World 7)
 
-What the Save's `Research` key holds, the per-character keys behind it, what the companions add, and the game's formulas. Read by `src/parsers/research.ts`, `src/parsers/research-grid.ts`, `src/parsers/square-conditions.ts` and `src/parsers/chest.ts`; the formulas are `src/shared/research/rules.ts`, the rule for who owns a square `src/shared/research/shapes.ts` (the Grid shape plan and its moves build on it: `shape-plan.ts` and `shape-moves.ts` beside it) and the game's tables `src/shared/research/tables.ts`. Format: [README](README.md).
+What the Save's `Research` key holds, the per-character keys behind it, what the companions add, and the game's formulas. Read by `src/parsers/research.ts`, `src/parsers/research-grid.ts`, `src/parsers/square-conditions.ts` and `src/parsers/chest.ts`; the formulas are `src/shared/research/rules.ts`, where the Lenses are on screen `src/shared/research/lens-moves.ts`, the rule for who owns a square `src/shared/research/shapes.ts` (the Grid shape plan and its moves build on it: `shape-plan.ts` and `shape-moves.ts` beside it) and the game's tables `src/shared/research/tables.ts`. Format: [README](README.md).
 
 ## Sources
 
-- **N.js**: the installed Steam game's `resources/app.asar`, `distBuild/static/game/N.js` (file dated 2026-12-20), read on 2026-12-22 for #363 and #364 and on 2026-12-23 for #402 (companions, `PTimeAway`) and #403 (Stickers, Button, Jelly bonuses, the tables), and #404 (Grid shapes: `CustomLists.Research[0]`, `[1]` and step `f` of `_customEvent_ResearchStuffs`). Research is `_customBlock_ResearchStuff`.
+- **N.js**: the installed Steam game's `resources/app.asar`, `distBuild/static/game/N.js` (file dated 2026-12-20), read on 2026-12-22 for #363 and #364 and on 2026-12-23 for #402 (companions, `PTimeAway`) and #403 (Stickers, Button, Jelly bonuses, the tables), and #404 (Grid shapes: `CustomLists.Research[0]`, `[1]` and step `f` of `_customEvent_ResearchStuffs`), and #411 (how the Research screen takes Lenses, `EmporiumBonus`). Research is `_customBlock_ResearchStuff`.
 - **ITB**: IdleonToolbox at commit `62db782f00`, `parsers/world-7/research.ts` and its live test (game 2.3.561). Its Research formulas agree with N.js.
 - **Saves**: Local saves the running game wrote about 3 minutes apart on 2026-12-22 (#363, #364). `verified` here means that a number of the running game agrees: one it wrote to its Save, or one on its screen.
 - **Live**: the Research screens (#365), the Observation panel and one roll (#366, #394), all on 2026-12-22.
@@ -93,6 +93,17 @@ A character is one with a `Lv0_<char>` key. The Sample Save has 11, `Lv0_0` to `
 | `WeeklyBoss`, other fields        | -           | Not mapped                                                                                              | -           | unknown    | -          |
 
 `WeeklyBoss` is a JSON string of an object.
+
+## Emporium
+
+| Key                    | Type / unit | Meaning                                                                                                                                                     | How we know                                                                        | Confidence | Checked    |
+| ---------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ---------- | ---------- |
+| `Ninja[102][9]`        | string      | The Jade Emporium bonuses bought, one character each: bonus `t` is bought when the game's `Number2Letter[t]` is in it. Research reads bonus 46, a capital T | N.js (`EmporiumBonus`); the letter from ITB's `number2letter`, `_` at 0, `S` at 45 | game code  | 2026-12-23 |
+| `Ninja`, other indices | -           | Not mapped                                                                                                                                                  | -                                                                                  | unknown    | -          |
+
+`Ninja` is a JSON string of an array. The rates on screen in #365 need bonus 46 on that account, but its `Ninja` was not kept, so the letter was **not** checked against them.
+
+**Sushi bonus 53** is on with more than 53 kinds of Sushi found, by `Sushi[5]` ([sushi-station.md](sushi-station.md)).
 
 ## Options
 
@@ -220,6 +231,17 @@ From N.js, step `f` of `_customEvent_ResearchStuffs`, read for #388 and #404 on 
 - So a square just bought, and those it opens, have no shape until the one on them is pressed.
 - **Selecting** (game code): a press selects the shape whose outline holds the mouse, and the highest number where several do. So a shape wholly under higher-numbered ones cannot be pressed.
 - **Limits of a drag** (game code): x from 10, x plus the picture's width up to 616, y from 20, y plus its height up to 375, with the size of the picture as it lies unturned, also for a turned shape. A step over a limit is ignored on that axis.
+
+## Lenses on the Research screen
+
+From N.js (#411), which the Frames of #365 agree with where they show it. The game's own points; on the Frame `y` is 32 more. A Script reads and moves by them (`src/shared/research/lens-moves.ts`).
+
+- **Drawn at** `640 + dx + 38*(o%8)`, `37 + dy + 40*floor(o/8)`, its upper left corner, which is also the `x`, `y` of `Research[5]`. With more Lenses on one Observation, by slot order: 2 at `-6,-6` and `6,6` (82% of the size); 3 at `-8,-4`, `7,-6` and `6,7` (74%); 4 at `-9,-8`, `7,-8`, `-9,8` and `7,8` (70%). Three and four were not seen live.
+- **A press takes** the first Lens by slot whose middle (`x + 18`, `y + 18`) is within 17 pixels, times the size. It is off its Observation from that moment.
+- **A drop** is placed by the mouse, inside `x` 642 to 942 and `y` 39 to 365: on `floor((x-642)/38) + 8*floor((y-39)/40)`. A full Observation pushes out a random other Lens; one that is not found, or above the character's level, sends the Lens to a random empty spot. Anywhere else it stays, on no Observation.
+- A held Lens follows the mouse only as the game draws, so one dropped at once on the empty clipboard may stay near where it was taken (`guess`: from the code). Live, six of six lay where they were dropped (2026-12-23, #411).
+- **The panel of an Observation** opens for the mouse move before the last one: after a click, one move alone opened it 2 times of 24, the same point twice 6 of 24, and a move one pixel beside it first 72 of 72 (seen live 2026-12-23, #411; why is not known).
+- **The rates on screen** are whole numbers with commas under 1e9 and a short form above. The panel's "Insight rate" is what is paid times the Research multiplier.
 
 ## Open questions
 

@@ -279,3 +279,48 @@ describe("a Save without Research", () => {
     expect(parseResearch(null)).toBeNull();
   });
 });
+
+describe("bonuses of other features", () => {
+  const bosses = (beaten: number) => {
+    const key = JSON.parse(String(save().data.Research)) as number[][];
+    key[7]![9] = beaten;
+    return { Research: JSON.stringify(key) };
+  };
+
+  it("has a cloud when it is finished", () => {
+    const { bonuses } = parsed({
+      WeeklyBoss: JSON.stringify({ d_71: -1, d_72: 5 }),
+    });
+    expect(bonuses).toMatchObject({ cloud71: 1, cloud72: 0, cloud76: 0 });
+  });
+
+  it("has Jelly bonus 7 from the 8th boss and 25 from the 26th", () => {
+    expect(parsed(bosses(7)).bonuses).toMatchObject({ jelly7: 0, jelly25: 0 });
+    expect(parsed(bosses(8)).bonuses).toMatchObject({ jelly7: 40, jelly25: 0 });
+    expect(parsed(bosses(26)).bonuses).toMatchObject({ jelly25: 1 });
+  });
+
+  it("has Emporium 46 by its letter in Ninja[102][9]", () => {
+    const ninja = (unlocked: string) => {
+      const key: unknown[] = Array.from({ length: 103 }, () => []);
+      key[102] = [...Array.from({ length: 9 }, () => 0), unlocked];
+      return { Ninja: JSON.stringify(key) };
+    };
+    expect(parsed(ninja("abT")).bonuses.emporium46).toBe(1);
+    expect(parsed(ninja("abt")).bonuses.emporium46).toBe(0);
+  });
+
+  it("has Sushi bonus 53 with 54 kinds of Sushi found", () => {
+    const sushi = (found: number) => ({
+      Sushi: [[], [], [], [], [], Array.from({ length: found }, () => 1)],
+    });
+    expect(parsed(sushi(53)).bonuses.sushi53).toBe(0);
+    expect(parsed(sushi(54)).bonuses.sushi53).toBeGreaterThan(0);
+  });
+
+  it("does not know what the Save lacks", () => {
+    expect(
+      parsed({ Ninja: "", WeeklyBoss: undefined, Sushi: undefined }).bonuses
+    ).toMatchObject({ emporium46: null, cloud71: null, sushi53: null });
+  });
+});

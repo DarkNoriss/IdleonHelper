@@ -44,7 +44,13 @@ describe("the Research page, timed", () => {
   it("paints within 50 ms while the Save is still being read", () => {
     const start = performance.now();
     renderToStaticMarkup(
-      createElement(ResearchPage, { rawJson, seen: null, tripButton: null })
+      createElement(ResearchPage, {
+        rawJson,
+        read: null,
+        seen: null,
+        tripButton: null,
+        lensesButton: null,
+      })
     );
     expect(performance.now() - start).toBeLessThan(50);
   });

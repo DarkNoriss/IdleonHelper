@@ -12,9 +12,9 @@ import {
   openObservations,
   owned,
   type ResearchBonus,
-  type ResearchBonuses,
   type SavedAccount,
 } from "@/shared/research/rules";
+import { savedAccountOf } from "@/shared/research/saved-account";
 import {
   EXP_SQUARES,
   OBSERVATIONS,
@@ -114,18 +114,6 @@ export type ResearchGlance = {
   hourItemsInChest: number | null;
 };
 
-/** What the Save gives the rules so far; they name the rest as missing. */
-const bonusesOf = ({ companions }: ResearchData): ResearchBonuses =>
-  companions === null
-    ? {}
-    : {
-        kingDoot: companions[0].bonus,
-        companion54: companions[54].bonus,
-        companion55: companions[55].bonus,
-        companion153: companions[153].bonus,
-        companion153Upgraded: companions[153].upgraded ? 1 : 0,
-      };
-
 const share = (part: number, whole: number): number =>
   whole > 0 ? Math.min(1, Math.max(0, part / whole)) : 0;
 
@@ -208,22 +196,7 @@ export const glanceOf = (
         square.level < maxLevel && isSquareOpen(research.squares, index),
     };
   });
-  const saved: SavedAccount | null =
-    activeCharacter === null || level === null
-      ? null
-      : {
-          character: activeCharacter.character,
-          clock: research.gameClock,
-          account: {
-            level,
-            exp: exp ?? 0,
-            squares: research.squares,
-            observations,
-            lenses: research.lenses,
-            bonuses: bonusesOf(research),
-            conditions: research.conditions,
-          },
-        };
+  const saved = savedAccountOf(research);
   const account = saved === null ? null : owned(saved.account);
   const shapesSeen = Math.max(
     account?.value.shapes ?? 0,
