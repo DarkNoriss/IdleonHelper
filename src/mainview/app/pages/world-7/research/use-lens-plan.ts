@@ -1,9 +1,9 @@
-// The Lens plan, kept off the render (ADR 0014): the page paints today's
+// The plans for the Lenses and the buys, kept off the render (ADR 0014): the page paints today's
 // layout at once and the plan lands when the worker answers.
 import { useEffect, useState } from "react";
 import { assumedMultiplier } from "@/shared/research/lens-plan";
 import type { ResearchAccount } from "@/shared/research/rules";
-import type { LensAnswer } from "./plan-job";
+import type { PlanAnswer } from "./plan-job";
 import { pageResearchPlanner } from "./plan-off-thread";
 
 export type LensPlanState =
@@ -11,12 +11,12 @@ export type LensPlanState =
   | { readonly kind: "none" }
   | { readonly kind: "planning" }
   | { readonly kind: "failed" }
-  | { readonly kind: "ready"; readonly answer: LensAnswer };
+  | { readonly kind: "ready"; readonly answer: PlanAnswer };
 
 type Planned = {
   readonly account: ResearchAccount;
   readonly measured: number | null;
-  readonly answer: LensAnswer | null;
+  readonly answer: PlanAnswer | null;
 };
 
 /** The last plan made, so coming back to the page shows it at once. */
@@ -37,7 +37,7 @@ export const useLensPlan = (
       return;
     }
     let live = true;
-    const land = (answer: LensAnswer | null) => {
+    const land = (answer: PlanAnswer | null) => {
       if (live) {
         last = { account, measured, answer };
         setPlanned(last);

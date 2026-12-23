@@ -9,7 +9,13 @@
  *
  * @see docs/game-data/research.md
  */
-import type { GridSquare, Lens, LensKind, Observation } from "@/types/research";
+import type {
+  GridSquare,
+  Lens,
+  LensKind,
+  Observation,
+  SquareConditions,
+} from "@/types/research";
 import {
   ALL_GRID_SQUARE,
   COLUMNS,
@@ -88,6 +94,8 @@ export type ResearchAccount = {
   /** What the game last counted for squares 94 and 112, when that is known.
    *  Left out: as if the Research screen had just been opened. */
   readonly counted?: CountedTotals;
+  /** Left out: not known. */
+  readonly conditions?: SquareConditions;
 };
 
 /** The game keeps these two totals in memory and counts them again only when

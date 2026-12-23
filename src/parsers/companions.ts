@@ -58,6 +58,13 @@ export const COMPANIONS = {
     upgradedBonus: 25,
     effect: "Percent added to all Research grid bonuses.",
   },
+  87: {
+    name: "rift1",
+    bonus: 1,
+    upgradedBonus: 1.5,
+    effect:
+      "Opens Cooking Mastery without the Rift, with more of its EXP and points.",
+  },
   147: {
     name: "Mantaray",
     bonus: 50,

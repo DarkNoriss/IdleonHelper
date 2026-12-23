@@ -211,6 +211,65 @@ describe("companions", () => {
   });
 });
 
+describe("what some Grid squares wait for", () => {
+  const conditions = (...args: Parameters<typeof save>) =>
+    parsed(...args).conditions;
+  /** The Sample Save's `Research` with this list of crowns. */
+  const crowns = (list: unknown) => {
+    const key = JSON.parse(save().data.Research as string) as unknown[];
+    key[11] = list;
+    return { Research: JSON.stringify(key) };
+  };
+
+  it("is met as the game's code tests it", () => {
+    expect(conditions(crowns(["0c"])).firstCrown).toBe(true);
+    expect(conditions(crowns([])).firstCrown).toBe(false);
+    const lore = (beaten: number) => ({
+      Spelunk: JSON.stringify([[1, 1, 1, 1, 1, 1, beaten]]),
+    });
+    expect(conditions(lore(1)).loreBoss7).toBe(true);
+    expect(conditions(lore(0)).loreBoss7).toBe(false);
+    // A boat's level is its loot and its speed level together.
+    const boats = (loot: number) => ({
+      Boats: JSON.stringify([
+        [-1, 0, 0, 90, 0, 80],
+        [2, 5, 0, loot, 0, 150],
+      ]),
+    });
+    expect(conditions(boats(250)).boat400).toBe(true);
+    expect(conditions(boats(249)).boat400).toBe(false);
+    expect(conditions({ OptLacc: options({ 594: 1 }) }).button).toBe(true);
+    expect(conditions({ OptLacc: options({}) }).button).toBe(false);
+  });
+
+  it("opens Cooking Mastery by the Rift or by companion 87", () => {
+    const mastery = (...args: Parameters<typeof save>) =>
+      conditions(...args).cookingMastery;
+    expect(mastery({ Rift: [59, 0] }, [])).toBe(true);
+    expect(mastery({ Rift: [58, 0] }, [])).toBe(false);
+    expect(mastery({ Rift: [58, 0] }, ["87,0,0,0,0"])).toBe(true);
+    expect(mastery({ Rift: [58, 0] }, null)).toBeNull();
+    expect(mastery({ Rift: [59, 0] }, null)).toBe(true);
+  });
+
+  it("is not known, rather than not met, when the Save lacks the key", () => {
+    const lacking = {
+      ...crowns(null),
+      Spelunk: undefined,
+      Boats: undefined,
+      OptLacc: undefined,
+      Rift: undefined,
+    };
+    expect(conditions(lacking, [])).toEqual({
+      firstCrown: null,
+      loreBoss7: null,
+      boat400: null,
+      button: null,
+      cookingMastery: null,
+    });
+  });
+});
+
 describe("a Save without Research", () => {
   it("gives null", () => {
     expect(parseResearch(save({ Research: undefined }))).toBeNull();

@@ -5,14 +5,47 @@ import { COLUMNS, squareAt } from "./words";
 const PITCH = 30;
 const SIZE = 27;
 
+const Numbers = ({ text }: { text: string }) => {
+  const width = 4 + 4 * text.length;
+  return (
+    <g data-numbers={text}>
+      <rect
+        fill="var(--amber)"
+        height={8.5}
+        rx={2}
+        width={width}
+        x={SIZE + 1.5 - width}
+        y={-2}
+      />
+      <text
+        fill="var(--background)"
+        fontSize={6.5}
+        fontWeight={700}
+        textAnchor="middle"
+        x={SIZE + 1.5 - width / 2}
+        y={4.5}
+      >
+        {text}
+      </text>
+    </g>
+  );
+};
+
+/** What a list of buys does to a square: its places in the list, and the level
+ *  it ends at. */
+export type SquareBuys = { numbers: string; to: number };
+
 /** The Research grid's squares in use: levels, the Grid shape that raises
- *  each, and with `showOpen` those that take a Research Point. */
+ *  each, with `showOpen` those that take a Research Point, and the numbers of
+ *  the `buys`. */
 export const GridBoard = ({
   squares,
   showOpen = false,
+  buys,
 }: {
   squares: readonly SquareGlance[];
   showOpen?: boolean;
+  buys?: ReadonlyMap<number, SquareBuys>;
 }) => {
   const columns = squares.map(({ index }) => index % COLUMNS);
   const rows = squares.map(({ index }) => Math.floor(index / COLUMNS));
@@ -27,6 +60,7 @@ export const GridBoard = ({
       <title>Research grid</title>
       {squares.map((square) => {
         const { index, level, maxLevel, shape } = square;
+        const bought = buys?.get(index);
         const fill = ((SIZE - 2) * Math.min(level, maxLevel)) / maxLevel;
         return (
           <g
@@ -70,8 +104,9 @@ export const GridBoard = ({
               x={SIZE / 2}
               y={22}
             >
-              {`${level}/${maxLevel}`}
+              {bought ? `${level}→${bought.to}` : `${level}/${maxLevel}`}
             </text>
+            {bought && <Numbers text={bought.numbers} />}
             {showOpen && square.takesPoint && (
               <circle cx={SIZE - 1} cy={1} fill="var(--amber)" r={3.5} />
             )}
@@ -82,7 +117,13 @@ export const GridBoard = ({
   );
 };
 
-export const GridLegend = ({ showOpen = false }: { showOpen?: boolean }) => (
+export const GridLegend = ({
+  showOpen = false,
+  showBuys = false,
+}: {
+  showOpen?: boolean;
+  showBuys?: boolean;
+}) => (
   <div className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-[10px] text-text-dim">
     <span>
       <span className="text-primary-dim">■</span> EXP square
@@ -91,6 +132,11 @@ export const GridLegend = ({ showOpen = false }: { showOpen?: boolean }) => (
     {showOpen && (
       <span>
         <span className="text-amber">●</span> takes a level
+      </span>
+    )}
+    {showBuys && (
+      <span>
+        <span className="text-amber">■</span> place in the list of buys
       </span>
     )}
   </div>

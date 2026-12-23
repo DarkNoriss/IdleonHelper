@@ -3,15 +3,17 @@
 // with the Script (#408 and later).
 import type { ReactNode } from "react";
 import { useTickingAge } from "@/hooks/use-ticking-age";
+import { BuyBoard } from "./buy-row";
+import { buyRowText } from "./buy-words";
 import { shapeColor } from "./colors";
-import type { ResearchGlance, SquareGlance } from "./glance";
+import type { ResearchGlance } from "./glance";
 import { GridBoard, GridLegend } from "./grid-board";
 import type { LayoutView } from "./layout-switch";
 import { LensBoard } from "./lens-row";
 import { lensPlanText } from "./lens-words";
 import { MissingObservations } from "./missing-observations";
 import type { LensPlanState } from "./use-lens-plan";
-import { count, lensName, resetText, squareAt } from "./words";
+import { count, lensName, resetText } from "./words";
 
 export type JobKey = "observations" | "buy" | "lenses" | "shapes";
 
@@ -34,26 +36,6 @@ const missingText = ({ level, missing }: ResearchGlance): string =>
     : missing.length === 0
       ? "Every open Observation is found"
       : `${count(missing.length, "open Observation")} missing: ${missing.map(({ name }) => name).join(", ")}`;
-
-const pointsText = ({ pointsLeft, countedAsZero }: ResearchGlance): string => {
-  if (pointsLeft === null) {
-    return "Research Points left: not known";
-  }
-  if (countedAsZero.length === 0) {
-    return `${count(pointsLeft, "Research Point")} left`;
-  }
-  return pointsLeft > 0
-    ? `at least ${count(pointsLeft, "Research Point")} left`
-    : "Research Points left: not known while bonuses count as 0";
-};
-
-const takers = ({ squares }: ResearchGlance): SquareGlance[] =>
-  squares.filter(({ takesPoint }) => takesPoint);
-
-/** The game sells no square before the player's first Lens is placed. */
-const firstLensToPlace = ({ observations, squares }: ResearchGlance) =>
-  observations.every(({ lenses }) => lenses.length === 0) &&
-  squares.every(({ level }) => level === 0);
 
 const lensText = ({ lenses }: ResearchGlance): string => {
   const total = [...lenses.values()].reduce((sum, n) => sum + n, 0);
@@ -88,23 +70,6 @@ const shapeText = ({ shapes }: ResearchGlance): string => {
     ? "No Grid shape yet"
     : `${count(shapes.length, "Grid shape")} on ${count(total("squares"), "Grid square")}, ${count(total("expSquares"), "EXP square")} among them`;
 };
-
-const OpenSquares = ({ glance }: { glance: ResearchGlance }) => (
-  <div className="grid gap-4 md:grid-cols-[1fr_1.3fr]">
-    <ul className="font-mono text-[11px] leading-[1.7] text-text-dim">
-      {takers(glance).map(({ index, name, level, maxLevel }) => (
-        <li key={index}>
-          <span className="inline-block w-8 text-amber">{squareAt(index)}</span>
-          <span className="text-foreground">{name}</span> {level}/{maxLevel}
-        </li>
-      ))}
-    </ul>
-    <div className="flex flex-col gap-2">
-      <GridBoard showOpen squares={glance.squares} />
-      <GridLegend showOpen />
-    </div>
-  </div>
-);
 
 const Shapes = ({ glance }: { glance: ResearchGlance }) => (
   <div className="grid gap-4 md:grid-cols-[1fr_1.3fr]">
@@ -160,13 +125,11 @@ const JOBS: readonly Job[] = [
   {
     key: "buy",
     title: "Grid squares",
-    now: (glance) =>
-      `${count(takers(glance).length, "Grid square takes", "Grid squares take")} another level`,
-    more: (glance) =>
-      firstLensToPlace(glance)
-        ? `${pointsText(glance)} · the game sells none before the first Lens is placed`
-        : pointsText(glance),
-    board: (glance) => <OpenSquares glance={glance} />,
+    now: (glance, { lenses }) => buyRowText(glance, lenses).now,
+    more: (glance, { lenses }) => buyRowText(glance, lenses).more,
+    board: (glance, { lenses, view, onView }) => (
+      <BuyBoard glance={glance} onView={onView} plan={lenses} view={view} />
+    ),
   },
   {
     key: "lenses",

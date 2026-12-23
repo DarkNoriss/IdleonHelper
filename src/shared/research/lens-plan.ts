@@ -554,6 +554,32 @@ const gain = (after: number, before: number): number | null =>
 const worthMoving = (change: number | null, after: number): boolean =>
   change === null ? after > 0 : change >= LEAST_GAIN;
 
+/**
+ * The score of ADR 0056 with the Lenses placed best for it: Research EXP per
+ * hour now plus what the Insight gained per hour is worth over 30 days.
+ */
+export const bestLensScore = ({
+  account,
+  multiplier,
+}: LensPlanInput): { value: number; proven: boolean } => {
+  const places = placesOf(account);
+  const values = lensValues(account, multiplier).value;
+  const { worth, proven } = insightWorth({ account, multiplier });
+  const found = search({
+    places,
+    glass: byPlace(places, values.glass),
+    monocle: byPlace(
+      places,
+      worth.map((value) => value * values.monocle)
+    ),
+    share: values.kaleidoscopeShare,
+    lenses: countKinds(account),
+    stay: 0,
+    limit: LAYOUT_LIMIT,
+  });
+  return { value: found.value, proven: proven && found.proven };
+};
+
 /** Both Lens plans of an account. */
 export const planLenses = (
   { account: given, multiplier }: LensPlanInput,
