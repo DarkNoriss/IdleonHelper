@@ -42,7 +42,9 @@ const longestHold = async (work: () => Promise<unknown>): Promise<number> => {
 describe("the Research page, timed", () => {
   it("paints within 50 ms while the Save is still being read", () => {
     const start = performance.now();
-    renderToStaticMarkup(createElement(ResearchPage, { rawJson }));
+    renderToStaticMarkup(
+      createElement(ResearchPage, { rawJson, seen: null, tripButton: null })
+    );
     expect(performance.now() - start).toBeLessThan(50);
   });
 

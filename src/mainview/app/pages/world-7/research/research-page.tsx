@@ -4,7 +4,7 @@ import { Block } from "@/components/terminal/block";
 import { useTickingAge } from "@/hooks/use-ticking-age";
 import { fmtAge } from "@/lib/format-age";
 import type { ResearchGlance } from "./glance";
-import { type JobKey, Jobs } from "./jobs";
+import { type JobKey, Jobs, type TripProps } from "./jobs";
 import type { LayoutView } from "./layout-switch";
 import type { RateWatch } from "./measured-rate";
 import { Notes } from "./notes";
@@ -69,12 +69,13 @@ export const ResearchView = ({
   plan,
   opened = "lenses",
   viewed = "changes",
+  ...trip
 }: {
   state: GlanceState;
   plan: LensPlanState;
   opened?: JobKey;
   viewed?: LayoutView;
-}) => {
+} & TripProps) => {
   const [open, setOpen] = useState<JobKey | null>(opened);
   const [view, setView] = useState<LayoutView>(viewed);
   if (state.kind !== "ready") {
@@ -90,17 +91,21 @@ export const ResearchView = ({
         onOpen={setOpen}
         open={open}
         planned={{ lenses: plan, view, onView: setView }}
+        {...trip}
       />
     </div>
   );
 };
 
 /** The Research page of a Save's text; "" for no Save. */
-export const ResearchPage = ({ rawJson }: { rawJson: string }) => {
+export const ResearchPage = ({
+  rawJson,
+  ...trip
+}: { rawJson: string } & TripProps) => {
   const state = useGlance(rawJson);
   const plan = useLensPlan(
     state.kind === "ready" ? (state.glance.saved?.account ?? null) : null,
     state.kind === "ready" ? (state.rate.measured?.multiplier ?? null) : null
   );
-  return <ResearchView plan={plan} state={state} />;
+  return <ResearchView plan={plan} state={state} {...trip} />;
 };

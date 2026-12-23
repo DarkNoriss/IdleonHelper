@@ -1,8 +1,9 @@
 // The page's four rows, one per job of Research Auto, in the order it plays
-// them. A row opens to its board. The on/off switches and the buttons come
-// with the Script (#408 and later).
+// them. A row opens to its board. The trip has its button (#408); the other
+// buttons, the switches and the gains come with the modes after it.
 import type { ReactNode } from "react";
 import { useTickingAge } from "@/hooks/use-ticking-age";
+import type { ResearchTripState } from "@/types/scripts";
 import { shapeColor } from "./colors";
 import type { ResearchGlance, SquareGlance } from "./glance";
 import { GridBoard, GridLegend } from "./grid-board";
@@ -10,6 +11,8 @@ import type { LayoutView } from "./layout-switch";
 import { LensBoard } from "./lens-row";
 import { lensPlanText } from "./lens-words";
 import { MissingObservations } from "./missing-observations";
+import { TripAction } from "./trip-action";
+import { type TripNow, tripNow } from "./trip-now";
 import type { LensPlanState } from "./use-lens-plan";
 import { count, lensName, resetText, squareAt } from "./words";
 
@@ -139,6 +142,8 @@ type Job = {
   title: string;
   now: (glance: ResearchGlance, planned: Planned) => string;
   more: (glance: ResearchGlance, planned: Planned) => ReactNode;
+  /** Its button, with what it would do now. */
+  action?: (trip: TripNow, button: ReactNode) => ReactNode;
   board: (glance: ResearchGlance, planned: Planned) => ReactNode;
 };
 
@@ -148,6 +153,7 @@ const JOBS: readonly Job[] = [
     title: "Observation trip",
     now: missingText,
     more: (glance) => <Rolls glance={glance} />,
+    action: (trip, button) => <TripAction button={button} trip={trip} />,
     board: ({ missing }) =>
       missing.length === 0 ? (
         <span className="font-mono text-[11px] text-text-dim">
@@ -198,54 +204,75 @@ const JOBS: readonly Job[] = [
   },
 ];
 
+/** What the page has from the main process. */
+export type TripProps = {
+  /** What the last trips saw in the game; null until it is known. */
+  seen: ResearchTripState | null;
+  tripButton: ReactNode;
+};
+
 export const Jobs = ({
-  glance,
+  glance: saved,
   planned,
   open,
   onOpen,
+  seen,
+  tripButton,
 }: {
   glance: ResearchGlance;
   planned: Planned;
   open: JobKey | null;
   onOpen: (job: JobKey | null) => void;
-}) => (
-  <div className="overflow-hidden rounded-[5px] border border-border bg-panel">
-    {JOBS.map(({ key, title, now, more, board }) => {
-      const isOpen = open === key;
-      return (
-        <section
-          className="border-b border-border-soft last:border-b-0"
-          data-job={key}
-          key={key}
-        >
-          <button
-            aria-expanded={isOpen}
-            className="flex w-full items-start gap-2 px-3 py-2.5 text-left font-mono hover:bg-surface"
-            onClick={() => onOpen(isOpen ? null : key)}
-            type="button"
+} & TripProps) => {
+  const saveAgeMs = useTickingAge(saved.savedAt);
+  const trip = tripNow(
+    saved,
+    seen,
+    saved.savedAt === null || saveAgeMs === null
+      ? null
+      : saved.savedAt + saveAgeMs
+  );
+  const glance = { ...saved, rollsLeft: trip.rollsLeft, missing: trip.missing };
+  return (
+    <div className="overflow-hidden rounded-[5px] border border-border bg-panel">
+      {JOBS.map(({ key, title, now, more, action, board }) => {
+        const isOpen = open === key;
+        return (
+          <section
+            className="border-b border-border-soft last:border-b-0"
+            data-job={key}
+            key={key}
           >
-            <span className="w-3 shrink-0 text-[12px] text-text-muted">
-              {isOpen ? "▾" : "▸"}
-            </span>
-            <span className="w-[130px] shrink-0 text-[12px] text-foreground">
-              {title}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[12px] text-foreground">
-                {now(glance, planned)}
+            <button
+              aria-expanded={isOpen}
+              className="flex w-full items-start gap-2 px-3 py-2.5 text-left font-mono hover:bg-surface"
+              onClick={() => onOpen(isOpen ? null : key)}
+              type="button"
+            >
+              <span className="w-3 shrink-0 text-[12px] text-text-muted">
+                {isOpen ? "▾" : "▸"}
               </span>
-              <span className="block text-[10.5px] leading-[1.5] text-text-dim">
-                {more(glance, planned)}
+              <span className="w-[130px] shrink-0 text-[12px] text-foreground">
+                {title}
               </span>
-            </span>
-          </button>
-          {isOpen && (
-            <div className="border-t border-border-soft bg-panel-2/40 px-4 py-3">
-              {board(glance, planned)}
-            </div>
-          )}
-        </section>
-      );
-    })}
-  </div>
-);
+              <span className="min-w-0 flex-1">
+                <span className="block text-[12px] text-foreground">
+                  {now(glance, planned)}
+                </span>
+                <span className="block text-[10.5px] leading-[1.5] text-text-dim">
+                  {more(glance, planned)}
+                </span>
+              </span>
+            </button>
+            {action?.(trip, tripButton)}
+            {isOpen && (
+              <div className="border-t border-border-soft bg-panel-2/40 px-4 py-3">
+                {board(glance, planned)}
+              </div>
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
+};

@@ -38,10 +38,11 @@ Other people's calculators and parsers are good leads: see [outside-tools.md](..
 
 ## Docs
 
-| Doc                                  | Feature                                         | Keys                                                                                                                                                                                |
-| ------------------------------------ | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [research.md](research.md)           | World 7 Research, and which character is active | `Research`, `Lv0_<char>[14]`, `[20]`, `Exp0_<char>[20]`, `ExpReq0_<char>[20]`, `PTimeAway_<char>`, `TimeAway.GlobalTime`, `TimeAway.ShopRestock`, `WeeklyBoss.d_71`, `d_72`, `d_76` |
-| [sushi-station.md](sushi-station.md) | World 7 Sushi Station                           | `Sushi`, `Lv0_<char>[20]`, `Spelunk[52]`, `Menagerie[3][10]`, `Menagerie[0][2]`                                                                                                     |
+| Doc                                  | Feature                                                 | Keys                                                                                                                                                                                |
+| ------------------------------------ | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [research.md](research.md)           | World 7 Research, and which character is active         | `Research`, `Lv0_<char>[14]`, `[20]`, `Exp0_<char>[20]`, `ExpReq0_<char>[20]`, `PTimeAway_<char>`, `TimeAway.GlobalTime`, `TimeAway.ShopRestock`, `WeeklyBoss.d_71`, `d_72`, `d_76` |
+| [sushi-station.md](sushi-station.md) | World 7 Sushi Station                                   | `Sushi`, `Lv0_<char>[20]`, `Spelunk[52]`, `Menagerie[3][10]`, `Menagerie[0][2]`                                                                                                     |
+| [world-map.md](world-map.md)         | Where a character is, and which maps it can teleport to | `CurrentMap_<char>`, `KLA_<char>`                                                                                                                                                   |
 
 ## Key index
 
@@ -57,7 +58,7 @@ A new top-level key gets a row here even if it stays `unknown`. `src/shared/game
 
 `sample-save.json` is a real Save trimmed by allow-list: every key name of `data` and `companion` stays, only `mapped` and `partly` keys keep their values, every other value is an empty value of the same JSON type (`""`, `0`, `[]`, `{}`, `false`, `null`), and the envelope fields other than `data` and `companion` are `null`.
 
-Today it holds two Saves of one account: `Sushi`, `Spelunk` and `Menagerie` are from an earlier day than the rest, because the Sushi Station's tests are pinned to that Board.
+Today it holds three Saves of one account: `Sushi`, `Spelunk` and `Menagerie` are from an earlier day than the rest, because the Sushi Station's tests are pinned to that Board, and `KLA_<char>` and `CurrentMap_<char>` are from a day later.
 
 To refresh it:
 
@@ -65,7 +66,7 @@ To refresh it:
 2. Run `bun scripts/trim-save.ts <raw save file>`. It prints the keys missing from this index.
 3. Add a row for each new key, run the script again, and run `bun test`.
 
-A key changes from `unknown` to `mapped` or `partly` in the same change that documents it; trim again so the Sample Save carries its value. The exceptions: `BundlesReceived`, `companion.l` and `OptLacc` stay `unknown` though [sushi-station.md](sushi-station.md#doublers) and [research.md](research.md#companions) say what they read of them, so the Sample Save carries no purchases; so do `ChestOrder` and `ChestQuantity` ([research.md](research.md#the-storage-chest)), so it carries no one's chest.
+A key changes from `unknown` to `mapped` or `partly` in the same change that documents it; trim again so the Sample Save carries its value. The exceptions: `BundlesReceived`, `companion.l` and `OptLacc` stay `unknown` though [sushi-station.md](sushi-station.md#doublers) and [research.md](research.md#companions) say what they read of them, so the Sample Save carries no purchases; so do `ChestOrder` and `ChestQuantity` ([research.md](research.md#the-storage-chest)), so it carries no one's chest; and `QuestComplete_<char>` and `InventoryOrder_<char>` ([world-map.md](world-map.md#keys)), so it carries no one's items.
 
 ### `data`
 
@@ -264,17 +265,17 @@ A key changes from `unknown` to `mapped` or `partly` in the same change that doc
 | `CSetEq_9`                  | unknown | -                                     |
 | `CSetEq_10`                 | unknown | -                                     |
 | `CSver`                     | unknown | -                                     |
-| `CurrentMap_0`              | unknown | -                                     |
-| `CurrentMap_1`              | unknown | -                                     |
-| `CurrentMap_2`              | unknown | -                                     |
-| `CurrentMap_3`              | unknown | -                                     |
-| `CurrentMap_4`              | unknown | -                                     |
-| `CurrentMap_5`              | unknown | -                                     |
-| `CurrentMap_6`              | unknown | -                                     |
-| `CurrentMap_7`              | unknown | -                                     |
-| `CurrentMap_8`              | unknown | -                                     |
-| `CurrentMap_9`              | unknown | -                                     |
-| `CurrentMap_10`             | unknown | -                                     |
+| `CurrentMap_0`              | mapped  | [world-map.md](world-map.md#keys)     |
+| `CurrentMap_1`              | mapped  | [world-map.md](world-map.md#keys)     |
+| `CurrentMap_2`              | mapped  | [world-map.md](world-map.md#keys)     |
+| `CurrentMap_3`              | mapped  | [world-map.md](world-map.md#keys)     |
+| `CurrentMap_4`              | mapped  | [world-map.md](world-map.md#keys)     |
+| `CurrentMap_5`              | mapped  | [world-map.md](world-map.md#keys)     |
+| `CurrentMap_6`              | mapped  | [world-map.md](world-map.md#keys)     |
+| `CurrentMap_7`              | mapped  | [world-map.md](world-map.md#keys)     |
+| `CurrentMap_8`              | mapped  | [world-map.md](world-map.md#keys)     |
+| `CurrentMap_9`              | mapped  | [world-map.md](world-map.md#keys)     |
+| `CurrentMap_10`             | mapped  | [world-map.md](world-map.md#keys)     |
 | `CYAFKdoubles`              | unknown | -                                     |
 | `CYAnvilTabsOwned`          | unknown | -                                     |
 | `CYCharSlotsMTX`            | unknown | -                                     |
@@ -487,17 +488,17 @@ A key changes from `unknown` to `mapped` or `partly` in the same change that doc
 | `ItemQTY_9`                 | unknown | -                                     |
 | `ItemQTY_10`                | unknown | -                                     |
 | `Jars`                      | unknown | -                                     |
-| `KLA_0`                     | unknown | -                                     |
-| `KLA_1`                     | unknown | -                                     |
-| `KLA_2`                     | unknown | -                                     |
-| `KLA_3`                     | unknown | -                                     |
-| `KLA_4`                     | unknown | -                                     |
-| `KLA_5`                     | unknown | -                                     |
-| `KLA_6`                     | unknown | -                                     |
-| `KLA_7`                     | unknown | -                                     |
-| `KLA_8`                     | unknown | -                                     |
-| `KLA_9`                     | unknown | -                                     |
-| `KLA_10`                    | unknown | -                                     |
+| `KLA_0`                     | mapped  | [world-map.md](world-map.md#keys)     |
+| `KLA_1`                     | mapped  | [world-map.md](world-map.md#keys)     |
+| `KLA_2`                     | mapped  | [world-map.md](world-map.md#keys)     |
+| `KLA_3`                     | mapped  | [world-map.md](world-map.md#keys)     |
+| `KLA_4`                     | mapped  | [world-map.md](world-map.md#keys)     |
+| `KLA_5`                     | mapped  | [world-map.md](world-map.md#keys)     |
+| `KLA_6`                     | mapped  | [world-map.md](world-map.md#keys)     |
+| `KLA_7`                     | mapped  | [world-map.md](world-map.md#keys)     |
+| `KLA_8`                     | mapped  | [world-map.md](world-map.md#keys)     |
+| `KLA_9`                     | mapped  | [world-map.md](world-map.md#keys)     |
+| `KLA_10`                    | mapped  | [world-map.md](world-map.md#keys)     |
 | `KRbest`                    | unknown | -                                     |
 | `Lab`                       | unknown | -                                     |
 | `LockedSlots_0`             | unknown | -                                     |
