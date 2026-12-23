@@ -5,7 +5,6 @@ import { savedAccountOf } from "../../../../shared/research/saved-account";
 import type { RawJson } from "../../../../types/raw-json";
 import type { ResearchBuy } from "../../../../types/scripts";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
-import { FrozenFrames } from "../../_shared/back-off";
 import { runBuys } from "./buy";
 import { type BuySimOptions, createBuySim } from "./testing/buy-sim";
 
@@ -225,9 +224,8 @@ describe("the buying stops", () => {
     await expect(runBuys(run.deps, LIST)).rejects.toThrow(words);
     expect(run.state.upgraded).toEqual([48]);
     expect(run.character).toMatchObject({ map: 251, auto: "on" });
-    expect(run.logs.join("\n")).toContain(
-      "whether I10 Materials Science to 1 was bought is not known"
-    );
+    expect(run.logs.join("\n")).toContain("bought 1 of the 4 levels");
+    expect(run.logs.join("\n")).not.toContain("was bought is not known");
   });
 
   test("before any buy when the square on screen has another name", async () => {
@@ -267,16 +265,16 @@ describe("the buying stops", () => {
     expect(run.state.upgraded).toEqual([]);
   });
 
-  test("with no more input while the Frame stays byte-identical", async () => {
+  test("with no more UPGRADE while the Frame stays byte-identical", async () => {
     const run = sim({
       onCall: (op, state) => {
         state.frozen ||= op === "click" && state.upgraded.length === 1;
       },
     });
-    await expect(runBuys(run.deps, LIST)).rejects.toThrow(FrozenFrames);
+    await expect(runBuys(run.deps, LIST)).rejects.toThrow("byte-identical");
     expect(run.state.upgraded).toEqual([48]);
     expect(run.logs.join("\n")).toContain("was bought is not known");
-    expect(run.logs.join("\n")).toContain("stopped with the character on");
+    expect(run.character).toMatchObject({ map: 251, auto: "on" });
   });
 });
 

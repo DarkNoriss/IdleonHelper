@@ -345,7 +345,7 @@ export const SQUARES: ReadonlyMap<number, SquareInfo> = new Map([
   [210, square("Oresome Munchers", 4, 25)],
 ]);
 
-const ROWS = 12;
+export const ROWS = 12;
 
 /** A Grid square's place as the game's screen names it: column letter, and row
  *  number from the bottom. */

@@ -15,7 +15,6 @@ import { wasLensPlaced } from "../../../../shared/research/due";
 import { owned, type ResearchAccount } from "../../../../shared/research/rules";
 import { SQUARES, squareAt } from "../../../../shared/research/tables";
 import type { ResearchBuy } from "../../../../types/scripts";
-import { FrozenFrames } from "../../_shared/back-off";
 import {
   nameOnScreen,
   readSquare,
@@ -26,10 +25,10 @@ import {
 import { isResearchOpen, readLevel, readPoints } from "./research-screen";
 import {
   openResearch,
-  type VisitDeps,
-  visitorOf,
-  visitResearch,
-} from "./visit";
+  type AwayDeps,
+  savedCharacterOf,
+  onResearchScreen,
+} from "./there-and-back";
 
 const POLL_MS = 150;
 /** How long the screen may take to show what a click did. */
@@ -69,10 +68,10 @@ const listProblem = (list: readonly ResearchBuy[]): string | null => {
 };
 
 /** What the screen shows with no square selected. */
-type Count = { points: number; level: number };
+type Count = { points: number; researchLevel: number };
 
 export const runBuys = async (
-  deps: VisitDeps,
+  deps: AwayDeps,
   list: readonly ResearchBuy[]
 ): Promise<void> => {
   const { game, save, log, wait, now } = deps;
@@ -82,17 +81,17 @@ export const runBuys = async (
     throw new Error(`nothing bought: the list is not valid, ${problem}`);
   }
   const snapshot = save.latest();
-  const visitor =
+  const character =
     snapshot === null
       ? "no Save yet, sign in to sync one"
-      : visitorOf(snapshot);
-  if (snapshot === null || typeof visitor === "string") {
-    log("warn", `nothing bought: ${String(visitor)}`);
+      : savedCharacterOf(snapshot);
+  if (snapshot === null || typeof character === "string") {
+    log("warn", `nothing bought: ${String(character)}`);
     return;
   }
 
   /** As the Save has it, with what the screen has shown since. */
-  let account: ResearchAccount = visitor.account;
+  let account: ResearchAccount = character.account;
   const levelOf = (square: number): number =>
     account.squares[square]?.level ?? 0;
   const withSquare = (square: number, level: number): ResearchAccount => ({
@@ -122,7 +121,7 @@ export const runBuys = async (
     return;
   }
 
-  // ── Reading and clicking the grid ────────────────────────────────────────
+  // ── Reading and clicking the squares ───────────────────────────────────────
 
   /** Reads until there is an answer or the time is over. */
   const until = async <T>(read: () => Promise<T | null>): Promise<T | null> => {
@@ -154,7 +153,7 @@ export const runBuys = async (
       }
     }
     if (frames.size === 1 && !frames.has(undefined)) {
-      throw new FrozenFrames(
+      throw new Error(
         `the Frame stays byte-identical after ${SELECT_CLICKS} clicks on ${squareAt(square)}`
       );
     }
@@ -192,12 +191,12 @@ export const runBuys = async (
   };
 
   const readCount = async (): Promise<Count | null> => {
-    const level = await readLevel(game);
+    const researchLevel = await readLevel(game);
     const points = await readPoints(game);
     return points !== null &&
-      level !== null &&
-      level === (await readLevel(game))
-      ? { points, level }
+      researchLevel !== null &&
+      researchLevel === (await readLevel(game))
+      ? { points, researchLevel }
       : null;
   };
 
@@ -216,19 +215,19 @@ export const runBuys = async (
   };
 
   /** The points the rules give, at the Research level on screen. */
-  const pointsOf = (of: ResearchAccount, level: number): number =>
-    owned({ ...of, level }).value.pointsLeft;
+  const pointsOf = (of: ResearchAccount, researchLevel: number): number =>
+    owned({ ...of, level: researchLevel }).value.pointsLeft;
 
   // ── The buys ─────────────────────────────────────────────────────────────
 
   const bought: ResearchBuy[] = [];
-  /** UPGRADE was clicked and what it did is not known yet. */
-  let open: ResearchBuy | null = null;
+  /** A buy whose UPGRADE is on its way, or did what is not known yet. */
+  let unsettled: ResearchBuy | null = null;
 
   /** Makes sure that no point was spent since the last Save. Bonuses that
    *  count as 0 only hide points, so the Save's number is the least there is. */
-  const checkPoints = ({ points, level }: Count): void => {
-    const least = pointsOf(account, level);
+  const checkPoints = ({ points, researchLevel }: Count): void => {
+    const least = pointsOf(account, researchLevel);
     if (points < least) {
       throw new Error(
         `the screen has ${pointsText(points)} left and the last Save ${least}: some were spent since`
@@ -270,30 +269,35 @@ export const runBuys = async (
     const after = withSquare(square, level);
     let before = first;
     for (let clicks = 1; ; clicks++) {
-      open = step;
+      unsettled = step;
       const shown = await upgrade(step);
       const count = await letGo(square);
-      const gain = (of: ResearchAccount): number =>
-        pointsOf(of, count.level) - pointsOf(account, before.level);
+      const pointsWith = (of: ResearchAccount): number =>
+        before.points +
+        pointsOf(of, count.researchLevel) -
+        pointsOf(account, before.researchLevel);
       const said = `${squareAt(square)} reads level ${shown}, and ${pointsText(before.points)} became ${count.points}`;
-      if (shown === level && count.points === before.points + gain(after)) {
-        open = null;
-        account = after;
+      const isBought = shown === level;
+      const expected = pointsWith(isBought ? after : account);
+      if (isBought) {
         bought.push(step);
+      }
+      if (isBought || (shown === level - 1 && count.points === expected)) {
+        unsettled = null;
+      }
+      if (unsettled !== null || count.points !== expected) {
+        throw new Error(
+          `buying stops: after UPGRADE on ${stepText(step)}, ${said} where ${pointsWith(after)} were expected`
+        );
+      }
+      if (isBought) {
+        account = after;
         log(
           "info",
           `bought ${stepText(step)}: ${pointsText(count.points)} left`
         );
         return count;
       }
-      const isUntouched =
-        shown === level - 1 && count.points === before.points + gain(account);
-      if (!isUntouched) {
-        throw new Error(
-          `buying stops: after UPGRADE on ${stepText(step)}, ${said} where ${before.points + gain(after)} were expected`
-        );
-      }
-      open = null;
       if (clicks === UPGRADE_CLICKS) {
         throw new Error(
           `buying stops: the game took none of ${UPGRADE_CLICKS} clicks on UPGRADE for ${stepText(step)}`
@@ -348,10 +352,10 @@ export const runBuys = async (
     try {
       await buyList();
     } finally {
-      if (open !== null) {
+      if (unsettled !== null) {
         log(
           "warn",
-          `whether ${stepText(open)} was bought is not known: UPGRADE was clicked and the screen did not say`
+          `whether ${stepText(unsettled)} was bought is not known: UPGRADE may have been clicked, and the screen did not say`
         );
       }
       log(
@@ -361,7 +365,11 @@ export const runBuys = async (
     }
   };
 
-  const stays = await visitResearch(deps, { snapshot, visitor }, buyAndTell);
+  const stays = await onResearchScreen(
+    deps,
+    { snapshot, character },
+    buyAndTell
+  );
   if (stays !== null) {
     log("warn", `nothing bought: ${stays}`);
   }

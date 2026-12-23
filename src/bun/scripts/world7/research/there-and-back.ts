@@ -1,4 +1,4 @@
-// One visit to the Research screen (ADR 0055): the active character goes to
+// The way to the Research screen and back (ADR 0055): the active character goes to
 // the World 7 town, the desk opens the screen, the work is done there, and
 // the character goes back to its map with AUTO as it was.
 //
@@ -12,7 +12,7 @@ import { savedAccountOf } from "../../../../shared/research/saved-account";
 import { NO_TRIP_TEXT, openWorlds } from "../../../../shared/research/trip";
 import { townOf } from "../../../../shared/research/world-map";
 import type { Whereabouts } from "../../../../types/whereabouts";
-import type { Game } from "../../../game/game";
+import type { Game, Targets } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
 import type { SaveSnapshot } from "../../../save/save-holder";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
@@ -29,7 +29,7 @@ import {
 } from "./away";
 import { findDesk, isResearchOpen } from "./research-screen";
 
-export type VisitDeps = {
+export type AwayDeps = {
   game: Game;
   save: RunSave;
   log: AwayLog;
@@ -46,7 +46,7 @@ const DESK_POLL_MS = 500;
 const DESK_SHOWS_MS = 5000;
 
 /** What a Save says of the character that would go. */
-export type Visitor = {
+export type SavedCharacter = {
   character: number;
   account: ResearchAccount;
   whereabouts: Whereabouts;
@@ -54,7 +54,9 @@ export type Visitor = {
 
 /** What the Save holds, or why it is not enough. A few milliseconds' work:
  *  only Research and the whereabouts keys are parsed. */
-export const visitorOf = ({ save }: SaveSnapshot): Visitor | string => {
+export const savedCharacterOf = ({
+  save,
+}: SaveSnapshot): SavedCharacter | string => {
   const research = parseResearch(save);
   if (research === null) {
     return "the Save holds no Research";
@@ -69,28 +71,23 @@ export const visitorOf = ({ save }: SaveSnapshot): Visitor | string => {
 /** Opens the Research screen from the town, whatever is open there now. */
 export const openResearch = async ({
   game,
-  wait,
-  now,
   clearScreen,
-}: VisitDeps): Promise<void> => {
-  const until = async <T>(look: () => Promise<T | null>): Promise<T | null> => {
-    const end = now() + DESK_SHOWS_MS;
-    for (;;) {
-      const seen = await look();
-      if (seen !== null || now() >= end) {
-        return seen;
-      }
-      await wait(DESK_POLL_MS);
-    }
+}: AwayDeps): Promise<void> => {
+  const soon = {
+    look: ((target: Targets) =>
+      game.waitFor(target, {
+        timeoutMs: DESK_SHOWS_MS,
+        intervalMs: DESK_POLL_MS,
+      })) as Game["look"],
   };
   for (let tries = 0; tries < OPEN_TRIES; tries++) {
     await clearScreen();
-    const desk = await until(() => findDesk(game));
+    const desk = await findDesk(soon);
     if (desk === null) {
       continue;
     }
     await game.click(desk);
-    if (await until(async () => ((await isResearchOpen(game)) ? true : null))) {
+    if (await isResearchOpen(soon)) {
       return;
     }
   }
@@ -108,14 +105,14 @@ const endsInPlace = (error: unknown): boolean =>
  * when the work fails. Returns why the character stays where it is, with no
  * input that changes anything, or null when the work was done.
  */
-export const visitResearch = async (
-  deps: VisitDeps,
-  start: { snapshot: SaveSnapshot; visitor: Visitor },
+export const onResearchScreen = async (
+  deps: AwayDeps,
+  start: { snapshot: SaveSnapshot; character: SavedCharacter },
   work: () => Promise<void>
 ): Promise<string | null> => {
   const { game, save, log, wait, now, clearScreen } = deps;
-  let { snapshot, visitor } = start;
-  if (openWorlds(visitor.whereabouts) < TOWN_WORLD) {
+  let { snapshot, character } = start;
+  if (openWorlds(character.whereabouts) < TOWN_WORLD) {
     return "World 7 is not open to the active character";
   }
   const teleporter: Teleporter = {
@@ -123,27 +120,27 @@ export const visitResearch = async (
     wait,
     now,
     clearScreen,
-    worlds: openWorlds(visitor.whereabouts),
+    worlds: openWorlds(character.whereabouts),
   };
   const home = await findHome({
     teleporter,
     log,
-    savedMap: () => visitor.whereabouts.currentMap,
+    savedMap: () => character.whereabouts.currentMap,
     newerSave: async () => {
       const newer = await save.waitForNewer(snapshot.receivedAt, {
         timeoutMs: NEWER_SAVE_MS,
       });
-      const read = newer === null ? null : visitorOf(newer);
+      const read = newer === null ? null : savedCharacterOf(newer);
       if (
         newer === null ||
         read === null ||
         typeof read === "string" ||
-        read.character !== visitor.character
+        read.character !== character.character
       ) {
         return false;
       }
       snapshot = newer;
-      visitor = read;
+      character = read;
       teleporter.worlds = openWorlds(read.whereabouts);
       return true;
     },
@@ -152,7 +149,7 @@ export const visitResearch = async (
     return "which map the character is on is not certain, so it could not be brought back";
   }
   const town = townOf(TOWN_WORLD);
-  const { carriesTeleportBane, isInForm } = visitor.whereabouts;
+  const { carriesTeleportBane, isInForm } = character.whereabouts;
   if (home.map !== town && (carriesTeleportBane || isInForm)) {
     return NO_TRIP_TEXT[carriesTeleportBane ? "teleport-bane" : "in-form"];
   }

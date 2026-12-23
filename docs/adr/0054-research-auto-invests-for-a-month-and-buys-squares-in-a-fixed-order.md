@@ -27,6 +27,6 @@ The table began as the one in #368's resolution and differs from it in two place
 - Whoever stops Research Auto in the first days of an investment has lost EXP.
 - The +30% was modelled with a fixed last day. A plan that looks 30 days ahead again every day was measured later and chosen: +25% after 30 days, +93% after 90 (ADR 0056).
 - A square that does nothing yet waits until its condition is met, and so does one whose condition the Save does not say. It is not bought as a way either, so K2 waits behind K3: waiting costs time, a wrong buy a point.
-- **Before every buy** the screen must name the listed square, one level below the listed one, with a point left. After it the level must be one up and the points must have fallen as the rules say: by one, but for what a new Research level or a level of square 50 gives. Otherwise the Run buys no more (#413).
+- **Before every buy** the screen must name the listed square, one level below the listed one, with a point left. After it the level must be one up and the points must have fallen as the rules say: by one, but for what a new Research level or a level of square 50 gives. Otherwise the Run buys no more (#413). The one exception is a click the game lost (#292): when both reads say that nothing was bought, UPGRADE is clicked once more.
 - A buy cannot be undone. A change to the Buy order reaches only points not spent yet.
 - A Grid square the list does not know, after a game update, is not bought until the list has it. The log and the page name it.

@@ -11,7 +11,7 @@ import type { RawJson } from "../../../../../types/raw-json";
 import type { Point, Target } from "../../../../game/game";
 import { namedTargets, perTarget } from "../../../../game/game";
 import { nameOnScreen } from "../grid-screen";
-import type { VisitDeps } from "../visit";
+import type { AwayDeps } from "../there-and-back";
 import { createSim } from "./game-sim";
 
 const TOWN = 300;
@@ -123,8 +123,24 @@ export const createBuySim = (options: BuySimOptions) => {
         : "";
   };
   let shown: { text: Map<number, string>; id: string } | null = null;
+  const look = (async (target: Target) => {
+    const isOurs = Object.values(namedTargets(target)).some(({ image }) =>
+      image.includes("world-7/research/")
+    );
+    if (!isOurs) {
+      return inner.look(target);
+    }
+    return perTarget(target, ({ image }) => {
+      const at = image.endsWith("exit")
+        ? state.open && { x: 922, y: 53 }
+        : image.endsWith("desk_left") &&
+          !state.open &&
+          base.state.map === TOWN && { x: DESK.x - 31, y: DESK.y - 30 };
+      return at ? [{ point: at, score: 1 }] : [];
+    });
+  }) as typeof inner.look;
 
-  const deps: VisitDeps = {
+  const deps: AwayDeps = {
     ...base.deps,
     clearScreen: async () => {
       state.open = false;
@@ -132,22 +148,8 @@ export const createBuySim = (options: BuySimOptions) => {
     },
     game: {
       ...inner,
-      look: (async (target: Target) => {
-        const isOurs = Object.values(namedTargets(target)).some(({ image }) =>
-          image.includes("world-7/research/")
-        );
-        if (!isOurs) {
-          return inner.look(target);
-        }
-        return perTarget(target, ({ image }) => {
-          const at = image.endsWith("exit")
-            ? state.open && { x: 922, y: 53 }
-            : image.endsWith("desk_left") &&
-              !state.open &&
-              base.state.map === TOWN && { x: DESK.x - 31, y: DESK.y - 30 };
-          return at ? [{ point: at, score: 1 }] : [];
-        });
-      }) as typeof inner.look,
+      look,
+      waitFor: look as typeof inner.waitFor,
       click: async (point, o) => {
         await inner.click(point, o);
         if (state.open) {
