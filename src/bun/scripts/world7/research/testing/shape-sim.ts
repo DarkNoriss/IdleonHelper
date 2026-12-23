@@ -6,6 +6,7 @@
 
 import {
   expPerHour,
+  openObservations,
   type OutsideMultiplier,
   type ResearchAccount,
 } from "../../../../../shared/research/rules";
@@ -66,6 +67,7 @@ export type ShapeSimOptions = {
 export type ShapeSimState = {
   grid: ShapeGrid;
   outside: OutsideMultiplier;
+  /** Its Insight levels may rise; the game counts them when the screen opens. */
   account: ResearchAccount;
   open: boolean;
   shapesMode: boolean;
@@ -91,6 +93,21 @@ export const createShapeSim = (options: ShapeSimOptions) => {
   let { stepsToDesk = 0 } = options;
   let selected: number | null = null;
   let frame = 0;
+  let counted = options.account.counted;
+  const countAnew = (): void => {
+    const { observations, level } = state.account;
+    const open = observations.slice(
+      0,
+      openObservations({ level, observations })
+    );
+    counted = {
+      insightLevels: open.reduce(
+        (sum, { insightLevel }) => sum + insightLevel,
+        0
+      ),
+      finds: open.filter(({ found }) => found).length,
+    };
+  };
   let isFrozen = false;
   const base = createSim(
     {
@@ -133,7 +150,7 @@ export const createShapeSim = (options: ShapeSimOptions) => {
     if (y === 432) {
       const rate = Math.round(
         expPerHour(
-          { ...state.account, squares: state.grid.squares },
+          { ...state.account, squares: state.grid.squares, counted },
           state.outside
         ).value
       );
@@ -204,6 +221,7 @@ export const createShapeSim = (options: ShapeSimOptions) => {
         ) {
           state.open = true;
           state.shapesMode = false;
+          countAnew();
           return;
         }
         if (state.open && point.x === 100 && point.y === 450) {

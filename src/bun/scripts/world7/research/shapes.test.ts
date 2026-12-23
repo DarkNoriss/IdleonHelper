@@ -360,6 +360,47 @@ describe("a screen that does not say what it should", () => {
   });
 });
 
+test("an Insight level gained while the screen is open does not blur what is measured", async () => {
+  let gained = 0;
+  const run = sim({
+    save: (grid, map) =>
+      saveOf(grid, map, (research) => {
+        research[4]![1]! += gained;
+      }),
+  });
+  const { waitForNewer } = run.deps.save;
+  run.deps.save.waitForNewer = async (...args) => {
+    gained = 1;
+    const { account } = run.state;
+    run.state.account = {
+      ...account,
+      observations: ACCOUNT.observations.map((one, i) =>
+        i === 1 ? { ...one, insightLevel: one.insightLevel + 1 } : one
+      ),
+    };
+    return waitForNewer(...args);
+  };
+  await runShapes(run.deps);
+  expect(run.memory.outside(CHARACTER)!.otherAdditive).toBeCloseTo(
+    MULTIPLIER.otherAdditive,
+    1
+  );
+});
+
+test("a Grid shape that has no square still counts as owned", async () => {
+  const aside = playSteps({ squares: ACCOUNT.squares, shapes: HOME }, [
+    { shape: 3, to: { x: 396, y: 320 }, passes: 4 },
+  ]);
+  expect(aside.squares.some(({ shape }) => shape === 3)).toBe(false);
+  const run = sim({
+    account: { ...GAME, squares: aside.squares },
+    shapes: aside.shapes,
+    given: places(HOME),
+  });
+  await runShapes(run.deps);
+  expect(run.where()).toEqual(names(HOME));
+});
+
 describe("a character that arrives far from the desk", () => {
   test("walks to it", async () => {
     const run = sim({ map: 301, stepsToDesk: 3 });

@@ -107,10 +107,11 @@ A character is one with a `Lv0_<char>` key. The Sample Save has 11, `Lv0_0` to `
 
 ## Options
 
-`OptLacc` stays `unknown` in the key index, so the Sample Save carries none of it (it also holds purchases). Of these, the parsers read the three marked rows for Research.
+`OptLacc` stays `unknown` in the key index, so the Sample Save carries none of it (it also holds purchases). Of these, the parsers read the marked rows for Research.
 
 | Key                     | Type / unit | Meaning                                                                                                     | How we know                               | Confidence | Checked    |
 | ----------------------- | ----------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------- | ---------- | ---------- |
+| `OptLacc[311]` (read)   | string      | A letter for each Event Shop bonus owned; `J` is bonus 36, a Grid shape                                     | N.js, `EventShopOwned`                    | game code  | 2026-12-23 |
 | `OptLacc[499]`, `[500]` | number      | Totals that squares 150 and 151 add to daily: Masterclass cost cut, Spelunking POW                          | N.js                                      | game code  | 2026-12-22 |
 | `OptLacc[501]`          | int         | 1 once today's boosted "All Quick" is used (square 170)                                                     | N.js                                      | game code  | 2026-12-22 |
 | `OptLacc[512]`          | int         | Tutorial step: 1 found an Observation, 2 placed a Lens, 3 bought a square. No square can be bought below 2  | N.js                                      | game code  | 2026-12-22 |
@@ -210,7 +211,7 @@ From N.js. `L` is the active character's Research level, `o` an Observation, `G5
 - **Research EXP to level** (verified at 60, 67 and 68): `10*max(0, L-1) + 10*(1 + L^(1 + 0.04*L)/10) * 1.1^L * A^max(0, L-20)`, with the server variable `A_ResXP = 1.01`.
 - **Research Points earned** (game code; 11 left agrees with the screen): `L + floor(L/10) * (1 + min1(L/60) + level of square 50) + 10*Comp153 + 5*Comp153 upgraded + Sushi 3 + Sushi 13 + min(10, Sailing[3][37]) + TaskZZ2[6][3] + Jelly 4 + Jelly 57 + 5*ban_k + Event 64 + Mastery 2 + Mastery 4`. Points left are these less the sum of `Research[0]`.
 - **Lenses owned** (game code): `min(80, 1 + Kaleidoscopes + Monocles + Minehead 2, 12, 20 + Event 34 + Comp153 + Sushi 8 + min1(L/10) + min1(L/100) + min1(L/130) + min1(L/140))`; Monocles = level of 91; Kaleidoscopes = level of 72 + Event 33. One fits on an Observation, and one more at levels 40, 70 and 120; at most 4.
-- **Grid shapes owned** (game code): one each at levels 20, 30, 50, 80 and 110, plus `ban_m`, Event 36, Comp54 (from 20), Spelunking lore boss 7 (from 20); at most 10. They turn from level 90.
+- **Grid shapes owned** (game code): one each at levels 20, 30, 50, 80 and 110, plus `ban_m` (`BundlesReceived.ban_m == 1`), Event 36 (`OptLacc[311]` holds the letter `J`), Comp54 (from 20), `DoWeHaveLoreN1` 7 (from 20; `Spelunk[0][7] >= 1`, one further than the Lore Boss 7 above); at most 10. The parser reads all of these. `[6]` has a place for every shape, owned or not, so it does not tell which are. On the known account the fourth comes from `Spelunk[0][7]` (verified 2026-12-23, #415: owned with no square under it). They turn from level 90.
 - **Rolls** (game code): a day `3 + level of 90 + 3*Event 35 + Sushi 2`; highest `100 + level of 51 + Sushi 30 + Jelly 12 + Mastery 6`; lowest `1 + min(OptLacc[514] * level of 31, 25 * level of 31) + Mastery 1`. A roll finds the Observation when it is at least the number needed.
 - **Observations open** (game code): `min(43, 5*floor((L+10)/10) - floor(L/20) - floor(L/30) - floor(L/50))`. None at level 0, and only the first until that one is found (`Research[2][0]`). A Lens also needs the Observation's own level.
 - **AFK rate** (game code), at most 1: `0.01 + (Comp28 + Gambit 15 + Minehead 1, 10 + G71 + G111 + min(6, Sailing[3][36]) + min(10, card w7b11) + 20*Comp153 + 10*Comp153 upgraded + 2*GemItemsPurchased[45] + Sushi 4, 24)/100`. With the game open, time counts in full.

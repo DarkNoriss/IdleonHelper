@@ -248,6 +248,20 @@ export const runShapes = async (deps: ShapesDeps): Promise<void> => {
 
   // ── On the Research screen ───────────────────────────────────────────────
 
+  /** Set once the Research screen is open. */
+  let reopen = async (): Promise<void> => {};
+
+  /** Waits for a newer Save with the Research screen open, and opens it anew.
+   *  The game counts the Insight levels and the finds only then: one gained
+   *  since is in the Save and not in the rate (seen live, #415). */
+  const newerSaveOnScreen = async (after: number): Promise<boolean> => {
+    if (!(await newerSave(after, CLOUD_WRITE_INTERVAL_MS))) {
+      return false;
+    }
+    await reopen();
+    return true;
+  };
+
   /** The total rate; "short" from 1e9 up. */
   const readTotal = async (
     expected: number | null
@@ -364,7 +378,7 @@ export const runShapes = async (deps: ShapesDeps): Promise<void> => {
         "wait for a newer Save, at most 5 minutes: nothing moves before it"
       );
       const after = Math.max(startedAt + SAVE_TRAVEL_MS, shownFrom());
-      if (!(await newerSave(after, CLOUD_WRITE_INTERVAL_MS))) {
+      if (!(await newerSaveOnScreen(after))) {
         throw new Error(
           "no newer Save came in 5 minutes, so no Grid shape was moved"
         );
@@ -515,9 +529,7 @@ export const runShapes = async (deps: ShapesDeps): Promise<void> => {
       shapes: layoutNow().shapes,
       owners: possible.map((i) => job.moves.at(-1)!.states[i]!.owners),
     };
-    if (
-      !(await newerSave(memory.shownFrom(character), CLOUD_WRITE_INTERVAL_MS))
-    ) {
+    if (!(await newerSaveOnScreen(memory.shownFrom(character)))) {
       throw new Error(
         "no Save showed the moves in 5 minutes: the Grid shapes stay as they are"
       );
@@ -628,7 +640,7 @@ export const runShapes = async (deps: ShapesDeps): Promise<void> => {
     );
     if (
       !failed.inSave &&
-      !(await newerSave(memory.shownFrom(character), CLOUD_WRITE_INTERVAL_MS))
+      !(await newerSaveOnScreen(memory.shownFrom(character)))
     ) {
       throw new Error(
         `${failed.reason}, and no newer Save came in 5 minutes: the Grid shapes stay as they are`
@@ -655,7 +667,8 @@ export const runShapes = async (deps: ShapesDeps): Promise<void> => {
     return takeRate(await readTotal(null));
   };
 
-  const work = async (): Promise<void> => {
+  const work = async (openAnew: () => Promise<void>): Promise<void> => {
+    reopen = openAnew;
     // Before the shapes mode, which hides the Points left.
     const multiplier = await checkStart();
     // From 1e9 up the screen is too short to measure by.

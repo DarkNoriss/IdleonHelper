@@ -117,7 +117,9 @@ export const visitResearch = async (
     nothingDone: string;
     /** What a stop leaves undone, for the log; "" for nothing. */
     left: () => string;
-    work: () => Promise<void>;
+    /** `reopen` opens the Research screen anew, so that the game counts its
+     *  totals again (`CountedTotals`). */
+    work: (reopen: () => Promise<void>) => Promise<void>;
   }
 ): Promise<void> => {
   const { game, log, clearScreen } = deps;
@@ -196,7 +198,7 @@ export const visitResearch = async (
         await keepAuto(deps, "off");
       }
       await openResearch(deps);
-      await work();
+      await work(() => openResearch(deps));
     } catch (error) {
       if (endsHere(error)) {
         throw error;
