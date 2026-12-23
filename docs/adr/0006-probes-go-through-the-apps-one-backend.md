@@ -13,3 +13,4 @@ An agent working on Targets reaches the Game window through the dev command serv
 - Probes need the app running in dev mode. The scratchpad backend helpers are retired.
 - While a Run that is not a Probe is in progress, input Probes are refused with the Run's id; looks and Frames are not, since they change nothing on the Game window.
 - The Frame-file field is additive on the wire (ADR 0003): a request without it captures the window as before.
+- A Frame committed for a test must not show a real character, account or player name (name plate, bottom bar, party list, chat, players list): paint it over or use a made-up name, and keep the pixels the test reads.
