@@ -66,6 +66,8 @@ export type AppRPC = {
       freezeNoticeClose: { params: { id: string }; response: void };
       /** A Blocked Queue's look at the game, now instead of later (#480). */
       freezeLookNow: { params: void; response: void };
+      /** A Blocked Queue goes on with the character in play, whoever it is (#461). */
+      freezeGoOn: { params: void; response: void };
       constructionSolve: {
         params: {
           inventory: ParsedConstructionData;

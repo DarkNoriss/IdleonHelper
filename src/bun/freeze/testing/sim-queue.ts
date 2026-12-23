@@ -6,6 +6,7 @@ import { openGameRun } from "../../game/game-run";
 import { createQueueEngine } from "../../queue/engine";
 import { createFreezeBoard } from "../../queue/freeze-board";
 import type { ScriptDescriptor } from "../../scripts/define-script";
+import type { BackInPlay } from "../queue-block";
 import { createQueueFreeze } from "../queue-freeze";
 import type { GameSim } from "./game-sim";
 
@@ -22,6 +23,7 @@ export const createSimQueue = (
   const starts: string[] = [];
   const ends: SimRunEnd[] = [];
   const published: string[] = [];
+  const backs: (BackInPlay | null)[] = [];
   const board = createFreezeBoard(({ activity }) =>
     published.push(activity?.kind ?? "none")
   );
@@ -31,6 +33,7 @@ export const createSimQueue = (
     openLocalSave: sim.openLocalSave,
     publish: board.setActivity,
     engine: () => engine,
+    onBack: (back) => backs.push(back),
   });
   const engine = createQueueEngine({
     openRun: (run, options) => openGameRun(sim.adapter, run, options),
@@ -41,9 +44,10 @@ export const createSimQueue = (
         Parameters<typeof createQueueEngine>[0]["openProbeRun"]
       >;
     },
-    emit: () => {},
+    emit: freeze.queueChanged,
     addNotice: board.addNotice,
     isBlocked: freeze.block.isBlocked,
+    onResume: freeze.block.goOnWithAnyone,
     watchRun: freeze.watchRun,
     transcript: {
       begin: ({ scriptId }) => starts.push(scriptId),
@@ -67,6 +71,8 @@ export const createSimQueue = (
     ends,
     /** What the player was shown, one word per change. */
     published,
+    /** With what the Queue went on after each block. */
+    backs,
     activity: () => board.get().activity,
     notices: () => board.get().notices,
     enqueue: (id: string, recordTo?: string): string =>

@@ -308,9 +308,8 @@ test("protocol fixtures: request-compare-name sends the name as reply-keep-name 
   await answer("reply-keep-name");
   const compared = control.compareName((await kept)!, "panel");
   await Promise.resolve();
-  expect({ ...sent[1], id: "req-1" }).toEqual(
-    await fixture("request-compare-name")
-  );
+  const request: Record<string, unknown> = { ...sent[1], id: "req-1" };
+  expect(request).toEqual(await fixture("request-compare-name"));
   await answer("reply-compare-name");
   expect(await compared).toBe("other");
 });

@@ -40,9 +40,13 @@ export const queueBlock = queueFreeze.block;
 export const queueEngine = createQueueEngine({
   openRun: createGameRun,
   openProbeRun: createProbeRun,
-  emit: (snapshot) => setState("queue", snapshot),
+  emit: (snapshot) => {
+    setState("queue", snapshot);
+    queueFreeze.queueChanged(snapshot);
+  },
   addNotice: freezeBoard.addNotice,
   isBlocked: queueBlock.isBlocked,
+  onResume: queueBlock.goOnWithAnyone,
   watchRun: queueFreeze.watchRun,
   transcript: { begin: beginRun, end: endRun },
 });

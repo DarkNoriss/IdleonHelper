@@ -25,17 +25,25 @@ export type NoProofCause =
 
 /**
  * Why the Queue is blocked, with the facts its words need. A cause that comes
- * later (a failed step of the restart, another character in play) is one more
- * kind here, with its own facts.
+ * later (a failed step of the restart) is one more kind here, with its own
+ * facts.
  */
 export type BlockReason =
   /** The game is a Frozen game; since when its picture stands still, epoch ms. */
   | { readonly kind: "frozen"; readonly since: number }
   /** The Freeze check ended without proof: the game may be frozen. */
-  | { readonly kind: "no-proof"; readonly because: NoProofCause };
+  | { readonly kind: "no-proof"; readonly because: NoProofCause }
+  /**
+   * Another character is in play than the one the game froze with, or it is
+   * not sure. `frozeWith` is that one's name as the Local save had it.
+   */
+  | { readonly kind: "other-character"; readonly frozeWith: string | null };
 
 /** What the player can press on a Blocked Queue; the main process says which. */
-export type BlockButton = "look-now";
+export type BlockButton =
+  | "look-now"
+  /** Goes on with the character in play, whoever it is. */
+  | "go-on";
 
 /** No Run starts and no Queue item is lost until a character is in play. */
 export type BlockedQueue = {

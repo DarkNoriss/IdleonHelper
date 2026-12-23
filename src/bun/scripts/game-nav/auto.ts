@@ -11,7 +11,7 @@ const AUTO_THRESHOLD = 0.85;
 
 type AutoSeen = { state: "on" | "off"; at: Point };
 
-const seeAuto = async (game: Game): Promise<AutoSeen> => {
+const seeAuto = async (game: Pick<Game, "look">): Promise<AutoSeen> => {
   const visible = await game.look({
     on: {
       image: "ui/auto/auto_on",
@@ -39,8 +39,9 @@ const seeAuto = async (game: Game): Promise<AutoSeen> => {
 };
 
 /** Whether AUTO is on; throws when its button is not visible. */
-export const readAuto = async (game: Game): Promise<"on" | "off"> =>
-  (await seeAuto(game)).state;
+export const readAuto = async (
+  game: Pick<Game, "look">
+): Promise<"on" | "off"> => (await seeAuto(game)).state;
 
 export const setAuto = async (
   target: "on" | "off",

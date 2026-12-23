@@ -8,6 +8,7 @@ import { clock } from "./clock";
 
 export const BUTTON_TEXT: Record<BlockButton, string> = {
   "look-now": "look now",
+  "go-on": "go on with this character",
 };
 
 const NO_PROOF_TEXT: Record<NoProofCause, string> = {
@@ -22,6 +23,8 @@ const reasonText = (reason: BlockReason): string => {
       return `the game is frozen since ${clock(reason.since)}; restart it yourself`;
     case "no-proof":
       return `the game may be frozen, the app cannot be sure (${NO_PROOF_TEXT[reason.because]}); restart it yourself`;
+    case "other-character":
+      return `another character is in play than the one the game froze with${reason.frozeWith === null ? "" : ` (${reason.frozeWith})`}`;
   }
 };
 

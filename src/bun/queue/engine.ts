@@ -37,6 +37,9 @@ export type QueueEngineDeps = {
   addNotice: (notice: Omit<FreezeNotice, "id">) => void;
   /** Whether the Queue is blocked: no Run of it starts until `goOn`. */
   isBlocked: () => boolean;
+  /** The player resumed the Queue: on a Blocked Queue that means to go on with
+   *  whoever is in play (#461). */
+  onResume?: () => void;
   /**
    * Puts the Run of a Queue item under the Freeze check (#459); called inside
    * the Run's context. An ad-hoc Run and a Probe never are. Without it no Run is.
@@ -753,6 +756,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       engineState = "idle";
       logger.log("queue: resumed");
       emit();
+      deps.onResume?.();
       scheduleTick();
     },
 

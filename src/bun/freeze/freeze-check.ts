@@ -74,7 +74,11 @@ export type FreezeCheckDeps = {
    */
   onProof: (proof: FreezeProof) => Promise<void>;
   /** The time is over and there can be no proof. Held and shown as in `onProof`. */
-  onNoProof: (because: NoProofCause, since: number) => Promise<void>;
+  onNoProof: (
+    because: NoProofCause,
+    picture: StillPicture,
+    since: number
+  ) => Promise<void>;
 };
 
 /** The Run of a Queue item under the Freeze check. */
@@ -390,7 +394,7 @@ export const createFreezeCheck = (deps: FreezeCheckDeps) => {
       }
       case "no-proof":
         log("warn", `no proof possible, ${end.because}, ${stood}`);
-        return deps.onNoProof(end.because, first.since);
+        return deps.onNoProof(end.because, first, first.since);
     }
     deps.publish(null);
   };

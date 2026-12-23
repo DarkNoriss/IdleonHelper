@@ -14,6 +14,7 @@ import { namedTargets, perTarget } from "../../game/game";
 import type {
   GameControl,
   GameProcess,
+  NamePicture,
   PictureStillEvent,
   StillPicture,
 } from "../../game/game-control";
@@ -36,6 +37,10 @@ const HICCUP_MS = 1100;
 
 type Scene = "map" | "main-menu";
 
+/** The account's characters, in the order of the main menu; made up. */
+export const SIM_NAMES = ["Mudkip", "Pebble", "Mudkid"] as const;
+export type SimName = (typeof SIM_NAMES)[number];
+
 const BUTTONS: Record<Scene, readonly string[]> = {
   map: ["ui/items", "ui/map", "ui/codex"],
   "main-menu": ["main-menu/play"],
@@ -49,6 +54,14 @@ export type SimOptions = {
   /** Why the Local save cannot be read; it can when left out. */
   localSave?: LocalSaveProblem;
   saveBytes?: number;
+  /** Who is in play; the first of `SIM_NAMES` when left out. */
+  inPlay?: SimName;
+  /** Who the Local save says is in play, when that is not who is. */
+  inSave?: string;
+  /** The bar at the bottom cannot be seen on the map. */
+  noBar?: boolean;
+  /** AUTO of the character in play; off when left out. */
+  auto?: "on" | "off";
   /** The game was started and nobody picked a character since. */
   nobodyPicked?: boolean;
 };
@@ -87,6 +100,11 @@ export const createGameSim = (options: SimOptions = {}) => {
     startedAt: bornAt - 3 * HOUR,
   };
   let scene: Scene = "map";
+  /** On the map: who is in play. On the main menu: who is picked there. */
+  let shownName: SimName | null = options.inPlay ?? SIM_NAMES[0];
+  let auto = options.auto ?? "off";
+  let hasBar = options.noBar !== true;
+  const namePictures = new WeakMap<NamePicture, SimName>();
   let isThere = true;
   let resizes = 0;
   let openReaders = 0;
@@ -192,7 +210,18 @@ export const createGameSim = (options: SimOptions = {}) => {
   };
 
   const sees = ({ image }: Target) =>
-    BUTTONS[scene].includes(image) ? [{ x: 1, y: 1 }] : [];
+    BUTTONS[scene].includes(image) ||
+    (scene === "map" && image === `ui/auto/auto_${auto}`)
+      ? [{ x: 1, y: 1 }]
+      : [];
+
+  /** The name a place shows; null when it is not on the Frame. */
+  const nameAt = (place: "bar" | "panel"): SimName | null => {
+    takeFrame();
+    const isThere =
+      place === "bar" ? scene === "map" && hasBar : scene === "main-menu";
+    return isThere ? shownName : null;
+  };
 
   const create = (runId: string, isCleanup = false): Game => {
     const { game } = createFakeGame(sees);
@@ -258,6 +287,23 @@ export const createGameSim = (options: SimOptions = {}) => {
       return () => listeners.delete(listener);
     },
     stillPicture: async () => takeFrame(),
+    keepName: async () => {
+      const name = nameAt("bar");
+      if (name === null) {
+        return null;
+      }
+      const picture: NamePicture = { kind: "name-picture" };
+      namePictures.set(picture, name);
+      return picture;
+    },
+    compareName: async (picture, place) => {
+      const kept = namePictures.get(picture);
+      if (kept === undefined) {
+        throw new Error("game sim: this name was not kept here");
+      }
+      const name = nameAt(place);
+      return name === null ? "none" : name === kept ? "same" : "other";
+    },
     resizeWindow: async () => {
       resizes++;
       if (options.resize === "fails") {
@@ -295,8 +341,8 @@ export const createGameSim = (options: SimOptions = {}) => {
       save: {
         heartbeat,
         cloudsaveTimer: 1,
-        character: "Mudkip",
-        names: ["Mudkip", "Pebble"],
+        character: options.inSave ?? shownName,
+        names: SIM_NAMES,
         bytes: options.saveBytes ?? SAVE_BYTES,
       },
     };
@@ -337,6 +383,7 @@ export const createGameSim = (options: SimOptions = {}) => {
     /** Now on the main menu, where no loop writes the Heartbeat. */
     toMainMenu: (): void => {
       scene = "main-menu";
+      shownName = null;
       stops.push({ from: Date.now(), until: Number.POSITIVE_INFINITY });
     },
     /** Whether the Local save can be read from now on. */
@@ -347,11 +394,24 @@ export const createGameSim = (options: SimOptions = {}) => {
     vanish: (): void => {
       isThere = false;
     },
-    /** The player starts the game anew and picks a character. */
-    playerRestarts: (): void => {
+    /** The player picks another character; the game is the same one. */
+    playerSwitchesTo: (name: SimName): void => {
+      scene = "map";
+      shownName = name;
+      auto = "off";
+    },
+    /** The bar at the bottom of the map comes or goes. */
+    showBar: (isShown: boolean): void => {
+      hasBar = isShown;
+    },
+    /** The player starts the game anew and picks a character: the one that was
+     *  in play when nobody is named. */
+    playerRestarts: (name: SimName = options.inPlay ?? SIM_NAMES[0]): void => {
       wake();
       isThere = true;
       scene = "map";
+      shownName = name;
+      auto = "off";
       process = { id: process.id + 1, startedAt: Date.now() };
       isSuspect = false;
     },

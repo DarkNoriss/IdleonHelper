@@ -43,6 +43,10 @@ export const createAppRpc = () =>
           logger.log("RPC: freezeLookNow");
           queueBlock.lookNow();
         },
+        freezeGoOn: () => {
+          logger.log("RPC: freezeGoOn");
+          queueBlock.goOnWithAnyone();
+        },
         constructionSolve: async ({ inventory, weights, solveTime }) => {
           logger.log(
             `RPC: constructionSolve (solveTime: ${solveTime ?? 1000})`

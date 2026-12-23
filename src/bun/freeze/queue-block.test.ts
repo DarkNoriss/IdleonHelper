@@ -11,7 +11,7 @@ import { createQueueEngine } from "../queue/engine";
 import { createFreezeBoard } from "../queue/freeze-board";
 import type { ScriptDescriptor } from "../scripts/define-script";
 import { delay } from "../utils/cancellation-token";
-import type { InPlayLook } from "./in-play";
+import type { BlockedLook } from "./blocked-look";
 import { createQueueBlock } from "./queue-block";
 
 const MIN = 60_000;
@@ -31,8 +31,12 @@ const picture: StillPicture = {
   since: 1,
   process: { id: 7, startedAt: 1 },
 };
-const IN_PLAY: InPlayLook = { inPlay: true, picture };
-const STILL: InPlayLook = { inPlay: false, because: "still", picture };
+const IN_PLAY: BlockedLook = {
+  inPlay: true,
+  picture,
+  character: "unknown",
+};
+const STILL: BlockedLook = { inPlay: false, because: "still", picture };
 
 /** Runs until its Run is cancelled; starts over when it was cut off. */
 const long = (id: string): ScriptDescriptor => ({
@@ -44,7 +48,7 @@ const long = (id: string): ScriptDescriptor => ({
 });
 
 /** The Queue, its block and what they publish; `look` answers each look. */
-const blockable = (look: () => Promise<InPlayLook>) => {
+const blockable = (look: () => Promise<BlockedLook>) => {
   const runs: string[] = [];
   const looksAt: number[] = [];
   const published: FreezeState[] = [];
@@ -95,7 +99,7 @@ const blockable = (look: () => Promise<InPlayLook>) => {
 
 describe("a Blocked Queue", () => {
   const open: ReturnType<typeof blockable>[] = [];
-  const queueWith = (look: () => Promise<InPlayLook>) => {
+  const queueWith = (look: () => Promise<BlockedLook>) => {
     const q = blockable(look);
     open.push(q);
     return q;
@@ -112,7 +116,7 @@ describe("a Blocked Queue", () => {
   });
 
   test("starts no Run and loses no item; the cut-off one runs first when a character is in play", async () => {
-    let answer: InPlayLook = STILL;
+    let answer: BlockedLook = STILL;
     const q = queueWith(async () => answer);
     const frozen = q.enqueue("frozen");
     await advance(5);
@@ -169,7 +173,7 @@ describe("a Blocked Queue", () => {
   });
 
   test("look now is the same look, sooner; the next one counts from it and is no later for it", async () => {
-    let answer: InPlayLook = STILL;
+    let answer: BlockedLook = STILL;
     const q = queueWith(async () => answer);
     q.enqueue("b");
     q.block.block(FROZEN);
@@ -250,7 +254,7 @@ describe("a Blocked Queue", () => {
   });
 
   test("a new reason starts the looks anew and drops the look under way", async () => {
-    const answers: ((look: InPlayLook) => void)[] = [];
+    const answers: ((look: BlockedLook) => void)[] = [];
     const q = queueWith(() => new Promise((resolve) => answers.push(resolve)));
     q.block.block(FROZEN);
     await advance(MIN);

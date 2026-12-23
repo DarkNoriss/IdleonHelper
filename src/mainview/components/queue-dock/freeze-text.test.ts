@@ -57,8 +57,22 @@ describe("freeze text", () => {
     ).toEndWith("· looking");
   });
 
-  test("the button reads look now", () => {
+  test("another character in play: which one the game froze with, if known", () => {
+    expect(
+      activityLine(blocked({ kind: "other-character", frozeWith: "Mudkip" }))
+    ).toBe(
+      "queue blocked · another character is in play than the one the game froze with (Mudkip) · next look 19:12"
+    );
+    expect(
+      activityLine(blocked({ kind: "other-character", frozeWith: null }))
+    ).toBe(
+      "queue blocked · another character is in play than the one the game froze with · next look 19:12"
+    );
+  });
+
+  test("the buttons read what they do", () => {
     expect(BUTTON_TEXT["look-now"]).toBe("look now");
+    expect(BUTTON_TEXT["go-on"]).toBe("go on with this character");
   });
 
   test("the engine tile says blocked where it would say idle or running", () => {
