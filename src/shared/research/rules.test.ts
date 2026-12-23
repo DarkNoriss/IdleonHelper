@@ -1,8 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { readFileSync } from "node:fs";
-import path from "node:path";
-import { parseResearch } from "@/parsers/research";
-import type { GridSquare, Observation } from "@/types/research";
+import type { Observation } from "@/types/research";
 import {
   canBuySquare,
   canTurnShapes,
@@ -22,80 +19,20 @@ import {
   type ResearchBonuses,
   type OutsideMultiplier,
   type SavedAccount,
-  splitMultiplier,
   squareBonus,
 } from "./rules";
 import { ALL_GRID_SQUARE, EXP_SQUARES, OBSERVATIONS, SQUARES } from "./tables";
-
-/** Every bonus the known account's rates use, 0 where it has none. */
-const KNOWN_BONUSES: ResearchBonuses = {
-  kingDoot: 1,
-  companion55: 0,
-  cloud71: 1,
-  cloud72: 0,
-  cloud76: 0,
-  sushi53: 0,
-  emporium46: 1,
-  jelly7: 40,
-  jelly25: 0,
-  stickers: 12,
-  crowns: 26,
-  event37: 0,
-  superbit62: 0,
-  menagerie22: 0,
-  button0: 40,
-};
-
-const RESEARCH = parseResearch(
-  JSON.parse(
-    readFileSync(
-      path.resolve(import.meta.dir, "../../../docs/game-data/sample-save.json"),
-      "utf8"
-    )
-  )
-)!;
-
-/** The account of the known Save, whose rates were read on screen. */
-const KNOWN: ResearchAccount = {
-  level: RESEARCH.activeCharacter!.level!,
-  exp: RESEARCH.activeCharacter!.exp!,
-  squares: RESEARCH.squares,
-  observations: RESEARCH.observations,
-  lenses: RESEARCH.lenses,
-  bonuses: KNOWN_BONUSES,
-};
-
-/** `account` with some Grid squares changed. */
-const withSquares = (
-  account: ResearchAccount,
-  changes: Record<number, Partial<GridSquare>>
-): ResearchAccount => ({
-  ...account,
-  squares: account.squares.map((square, i) => ({ ...square, ...changes[i] })),
-});
-
-/** `account` with the Grid shape that owns each square changed. */
-const withOwners = (
-  account: ResearchAccount,
-  owners: Record<number, number | null>
-): ResearchAccount =>
-  withSquares(
-    account,
-    Object.fromEntries(
-      Object.entries(owners).map(([i, shape]) => [i, { shape }])
-    )
-  );
-
-/** The rate on screen, and the Additive part two shape layouts gave (#365). */
-const SCREEN_RATE = 13_305_367;
-const ADDITIVE_PART = 1639.0564;
-const MULTIPLIER: OutsideMultiplier = splitMultiplier(KNOWN, {
-  multiplier: SCREEN_RATE / lensSum(KNOWN).value,
-  additivePart: ADDITIVE_PART,
-}).value;
-
-const rate = (account: ResearchAccount): number =>
-  expPerHour(account, MULTIPLIER).value;
+import {
+  ADDITIVE_PART,
+  KNOWN,
+  KNOWN_BONUSES,
+  MULTIPLIER,
+  rate,
+  RESEARCH,
+  SCREEN_RATE,
+  withOwners,
+  withSquares,
+} from "./testing/known-account";
 
 /** A made-up account: the first `found` Observations are found. */
 const account = (edit: {
