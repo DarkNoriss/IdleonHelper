@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { ResearchGlance } from "./glance";
 import { pageGlanceReader } from "./glance-off-thread";
+import { NO_RATE, type RateWatch, watchRate } from "./measured-rate";
 
 export type GlanceState =
   | { readonly kind: "no-save" }
@@ -15,11 +16,13 @@ export type GlanceState =
       readonly glance: ResearchGlance;
       /** A newer Save is being read; the glance is of the one before. */
       readonly newer: boolean;
+      readonly rate: RateWatch;
     };
 
 type Read = {
   readonly rawJson: string;
   readonly result: ResearchGlance | null | "failed";
+  readonly rate: RateWatch;
 };
 
 /** The last Save read, so coming back to the page shows it at once. */
@@ -29,13 +32,20 @@ export const useGlance = (rawJson: string): GlanceState => {
   const [read, setRead] = useState<Read | null>(last);
 
   useEffect(() => {
-    if (rawJson === "" || last?.rawJson === rawJson) {
+    if (rawJson === "") {
+      // The next Save may be another account's.
+      last = null;
+      return;
+    }
+    if (last?.rawJson === rawJson) {
       return;
     }
     let live = true;
     const land = (result: Read["result"]) => {
       if (live) {
-        last = { rawJson, result };
+        const seen = last?.rate ?? NO_RATE;
+        const saved = typeof result === "object" ? result?.saved : null;
+        last = { rawJson, result, rate: saved ? watchRate(seen, saved) : seen };
         setRead(last);
       }
     };
@@ -62,5 +72,5 @@ export const useGlance = (rawJson: string): GlanceState => {
       ? { kind: "reading" }
       : { kind: read.result === null ? "no-research" : "failed" };
   }
-  return { kind: "ready", glance: read.result, newer };
+  return { kind: "ready", glance: read.result, newer, rate: read.rate };
 };

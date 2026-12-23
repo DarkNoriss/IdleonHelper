@@ -117,6 +117,8 @@ const fill = (
   return total;
 };
 
+const zeros = (size: number): number[] => Array.from({ length: size }, () => 0);
+
 /**
  * The best layout of the Lenses. It goes through the Kaleidoscope layouts,
  * the places that strengthen most first, and leaves out every branch that
@@ -127,8 +129,8 @@ const search = (task: Search): Found => {
   const { places, share, lenses, stay, limit } = task;
   const size = places.length;
   const room = places.map((place) => place.room);
-  const kaleidoscopes = new Array<number>(size).fill(0);
-  const beside = new Array<number>(size).fill(0);
+  const kaleidoscopes = zeros(size);
+  const beside = zeros(size);
   const glass = new Float64Array(size);
   const monocle = new Float64Array(size);
   const { magnifyingGlass, opticalMonocle, kaleidoscope } = lenses;
@@ -157,9 +159,9 @@ const search = (task: Search): Found => {
 
   const best: Found = {
     value: -1,
-    glasses: new Array<number>(size).fill(0),
-    monocles: new Array<number>(size).fill(0),
-    kaleidoscopes: new Array<number>(size).fill(0),
+    glasses: zeros(size),
+    monocles: zeros(size),
+    kaleidoscopes: zeros(size),
     proven: true,
     tried: 0,
   };
@@ -392,7 +394,7 @@ export const insightWorth = ({
     return {
       value: found.value,
       first: found.kaleidoscopes.flatMap((n, i) =>
-        new Array<number>(n).fill(i)
+        Array.from({ length: n }, () => i)
       ),
     };
   };
@@ -460,7 +462,8 @@ export type LensPlans = {
   /** The one-use `lenses` mode's: the most Research EXP per hour today, and
    *  only the Monocles are placed for later. */
   once: LensPlan;
-  /** Bonuses counted as 0 on the way. */
+  /** Bonuses counted as 0 that the gain at once rests on. A forecast names
+   *  those that count over time. */
   missing: ResearchBonus[];
 };
 
@@ -559,7 +562,7 @@ export const planLenses = (
   const { counted: _, ...account } = given;
   const places = placesOf(account);
   const lenses = countKinds(account);
-  const { value: values, missing } = lensValues(account, multiplier);
+  const values = lensValues(account, multiplier).value;
   const { worth, proven } = insightWorth({ account, multiplier });
 
   const measure = (layout: readonly PlacedLens[]) => {
@@ -618,7 +621,7 @@ export const planLenses = (
   return {
     invest: orStay(invest.plan, invest.scorePays),
     once: orStay(once.plan, !once.drops && (once.ratePays || once.scorePays)),
-    missing,
+    missing: lensSum(account).missing,
   };
 };
 

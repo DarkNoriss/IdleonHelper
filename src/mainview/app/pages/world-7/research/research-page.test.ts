@@ -4,12 +4,19 @@ import { afterAll, afterEach, describe, expect, it, spyOn } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import * as parserModule from "@/parsers/research";
+import * as planModule from "@/shared/research/lens-plan";
+import { assumedMultiplier } from "@/shared/research/lens-plan";
 import { SQUARES } from "@/shared/research/tables";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
 import { readGlance } from "./glance";
 import { createGlanceReader } from "./glance-off-thread";
 import type { JobKey } from "./jobs";
+import type { LayoutView } from "./layout-switch";
+import { NO_RATE, type RateWatch } from "./measured-rate";
+import { type LensAnswer, planJob } from "./plan-job";
+import { createResearchPlanner } from "./plan-off-thread";
 import { ResearchPage, ResearchView } from "./research-page";
+import type { LensPlanState } from "./use-lens-plan";
 
 /** The Sample Save's text, with keys of `data` or the envelope replaced. */
 const saveText = (
@@ -37,15 +44,25 @@ const atLevel = (level: number, character = 2) => {
   return { [key]: levels };
 };
 
-const render = (rawJson = saveText(), opened?: JobKey): string => {
+const render = (
+  rawJson = saveText(),
+  opened?: JobKey,
+  {
+    plan = { kind: "planning" },
+    rate = NO_RATE,
+    viewed,
+  }: { plan?: LensPlanState; rate?: RateWatch; viewed?: LayoutView } = {}
+): string => {
   const glance = readGlance(rawJson);
   return renderToStaticMarkup(
     createElement(ResearchView, {
       state:
         glance === null
           ? { kind: "no-research" }
-          : { kind: "ready", glance, newer: false },
+          : { kind: "ready", glance, newer: false, rate },
+      plan,
       opened,
+      viewed,
     })
   );
 };
@@ -72,8 +89,9 @@ describe("the four rows", () => {
     ]);
   });
 
-  it("are the page's only buttons: none does nothing", () => {
-    expect(render().match(/<button/g)).toHaveLength(4);
+  it("are the page's only buttons, with the open board's three layouts", () => {
+    expect(render().match(/<button/g)).toHaveLength(4 + 3);
+    expect(render(saveText(), "buy").match(/<button/g)).toHaveLength(4);
     expect(render()).not.toContain("<input");
   });
 });
@@ -220,7 +238,9 @@ describe("what shows only when it applies", () => {
           kind: "ready",
           glance: { ...glance, countedAsZero: [], pointsLeft: 11 },
           newer: false,
+          rate: NO_RATE,
         },
+        plan: { kind: "planning" },
       })
     );
     expect(text(known)).not.toContain("counted as 0");
@@ -244,6 +264,172 @@ describe("what shows only when it applies", () => {
     expect(text(render(saveText({ ChestOrder: undefined })))).toContain(
       "The chest is not in the Save"
     );
+  });
+});
+
+const inputOf = (rawJson = saveText()) => {
+  const { account } = readGlance(rawJson)!.saved!;
+  return { account, multiplier: assumedMultiplier(account, null) };
+};
+const ANSWER = planJob(inputOf());
+const planned = (edit: Partial<LensAnswer> = {}): LensPlanState => ({
+  kind: "ready",
+  answer: { ...ANSWER, ...edit },
+});
+
+describe("the Lens plan", () => {
+  const views = (html: string) =>
+    [
+      ...html.matchAll(
+        /<button aria-pressed="(\w+)"[^>]*data-view="(\w+)"( disabled="")?/g
+      ),
+    ].map(([, pressed, view, disabled]) => [
+      view,
+      pressed === "true",
+      disabled === undefined,
+    ]);
+  const chips = (html: string, change: string) =>
+    html.match(new RegExp(`data-lens="${change}"`, "g"))?.length ?? 0;
+
+  it("is pending at first: the board shows today, and nothing else can be picked", () => {
+    const html = render();
+    expect(views(html)).toEqual([
+      ["today", true, true],
+      ["changes", false, false],
+      ["after", false, false],
+    ]);
+    expect(text(html)).toContain("planning…");
+    expect(chips(html, "leaves") + chips(html, "arrives")).toBe(0);
+  });
+
+  it("starts on the changes: what stays, leaves and arrives", () => {
+    const html = render(saveText(), "lenses", { plan: planned() });
+    expect(views(html)).toEqual([
+      ["today", false, true],
+      ["changes", true, true],
+      ["after", false, true],
+    ]);
+    const { moves } = ANSWER.invest;
+    expect(moves).toBeGreaterThan(0);
+    expect(chips(html, "arrives")).toBe(moves);
+    expect(chips(html, "leaves")).toBe(moves);
+    // The legend has one of each kind.
+    expect(chips(html, "stays")).toBe(14 - moves + 3);
+  });
+
+  it("shows either layout alone", () => {
+    const on = (viewed: LayoutView, name: string) =>
+      render(saveText(), "lenses", { plan: planned(), viewed })
+        .split("data-observation=")
+        .find((tile) => tile.includes(`title="${name}:`))!
+        .match(/title="Optical Monocle"/g)?.length ?? 0;
+    expect(on("today", "Shopping Oyseter")).toBe(0);
+    expect(on("after", "Shopping Oyseter")).toBe(2);
+    expect(on("today", "Ominous Signage")).toBe(2);
+    expect(on("after", "Ominous Signage")).toBe(0);
+  });
+
+  it("gives its gains at once and in 30 days, why, and how one press differs", () => {
+    const page = text(
+      render(saveText(), "lenses", {
+        plan: planned({
+          missing: [],
+          in30Days: { invest: 0.2971, once: 0.048, missing: ["jelly7"] },
+        }),
+      })
+    );
+    expect(page).toContain("Move 12 of 14 Lenses");
+    expect(page).toMatch(
+      /at once −4\d(\.\d)?% EXP · in 30 days \+29\.7% EXP \(estimate\)/
+    );
+    expect(page).toContain("lower at first on purpose");
+    expect(page).toContain(
+      "Placed only once, 4 Lenses move instead: today's EXP per hour never drops"
+    );
+    expect(page).toContain("at once +0% EXP · in 30 days +4.8% EXP (estimate)");
+    expect(page).toContain("1 bonus counts as 0: Jelly 7");
+    expect(page).not.toContain("Not proven best");
+  });
+
+  it("marks today's gain as an estimate too while a bonus it needs is missing", () => {
+    const page = text(render(saveText(), "lenses", { plan: planned() }));
+    expect(ANSWER.missing).toContain("emporium46");
+    expect(page).toMatch(/at once −[\d.]+% EXP \(estimate\)/);
+  });
+
+  it("says that it is not proven best when the search stopped", () => {
+    const invest = { ...ANSWER.invest, proven: false };
+    expect(
+      text(render(saveText(), "lenses", { plan: planned({ invest }) }))
+    ).toContain("Not proven best");
+  });
+
+  it("says that every Lens stays when nothing is worth a move", () => {
+    const stay = {
+      ...ANSWER.invest,
+      lenses: inputOf().account.lenses,
+      moves: 0,
+    };
+    const page = text(
+      render(saveText(), "lenses", {
+        plan: planned({ invest: { ...stay, lenses: [...stay.lenses] } }),
+      })
+    );
+    expect(page).toContain("Every Lens stays");
+  });
+});
+
+describe("EXP per hour", () => {
+  it("is not measured before two Saves fit", () => {
+    expect(text(render())).toContain("EXP per hour: not measured yet");
+  });
+
+  it("is shown with how and when it was measured", () => {
+    const rate: RateWatch = {
+      ...NO_RATE,
+      measured: {
+        perHour: 13_305_367,
+        multiplier: 779.668,
+        at: Date.now() - 120_000,
+        seconds: 240,
+      },
+    };
+    const page = (watch: RateWatch) =>
+      text(render(saveText(), undefined, { rate: watch }));
+    expect(page(rate)).toContain(
+      "EXP per hour: 13.4M, from two Saves 4 min apart, the later written 2m ago"
+    );
+    expect(page(rate)).not.toContain("changed since");
+    expect(page({ ...rate, changedSince: true })).toContain("changed since");
+  });
+});
+
+describe("planning off the page's thread", () => {
+  const planner = createResearchPlanner();
+  afterAll(() => planner.dispose());
+
+  it("plans nothing in the render", () => {
+    const plan = spyOn(planModule, "planLenses");
+    try {
+      render(saveText(), "lenses", { plan: planned() });
+      renderToStaticMarkup(
+        createElement(ResearchPage, { rawJson: saveText() })
+      );
+      expect(plan).not.toHaveBeenCalled();
+    } finally {
+      plan.mockRestore();
+    }
+  });
+
+  it("gives the same plan as in place, and plans nothing here", async () => {
+    await planner.ask(inputOf()); // the worker is up
+    const plan = spyOn(planModule, "planLenses");
+    try {
+      expect(await planner.ask(inputOf())).toEqual(ANSWER);
+      expect(plan).not.toHaveBeenCalled();
+    } finally {
+      plan.mockRestore();
+    }
   });
 });
 

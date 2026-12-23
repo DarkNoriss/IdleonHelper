@@ -25,7 +25,10 @@ import { KNOWN, MULTIPLIER, rate, SCREEN_RATE } from "./testing/known-account";
 const plansOf = (account: ResearchAccount, limit?: number) =>
   planLenses({ account, multiplier: MULTIPLIER }, limit);
 
-const placesOf = ({ lenses }: Pick<LensPlan, "lenses">, kind: LensKind) =>
+const placesOf = (
+  { lenses }: { readonly lenses: readonly PlacedLens[] },
+  kind: LensKind
+) =>
   lenses
     .filter((lens) => lens.kind === kind)
     .map(({ observation }) => observation)
@@ -239,7 +242,7 @@ describe("the Lens plan of the known account", () => {
     expect(once.moves).toBe(4);
     expect(once.atOnce).toBeCloseTo(0, 9);
     for (const kind of ["magnifyingGlass", "kaleidoscope"] as const) {
-      expect(placesOf(once, kind)).toEqual(placesOf(KNOWN as LensPlan, kind));
+      expect(placesOf(once, kind)).toEqual(placesOf(KNOWN, kind));
     }
   });
 
@@ -348,7 +351,11 @@ describe("a Lens plan with little to go by", () => {
 
   it("names what it counted as 0", () => {
     const bonuses = { ...KNOWN.bonuses, jelly7: null, emporium46: null };
-    expect(plansOf({ ...KNOWN, bonuses }).missing.sort()).toEqual([
+    const input = { account: { ...KNOWN, bonuses }, multiplier: MULTIPLIER };
+    const plans = planLenses(input);
+    // Today's gain rests on what a Kaleidoscope adds, not on the Insight rate.
+    expect(plans.missing).toEqual(["emporium46"]);
+    expect(forecastLenses(input, plans).missing.sort()).toEqual([
       "emporium46",
       "jelly7",
     ]);

@@ -1,0 +1,66 @@
+// The Lens plan, kept off the render (ADR 0014): the page paints today's
+// layout at once and the plan lands when the worker answers.
+import { useEffect, useState } from "react";
+import { assumedMultiplier } from "@/shared/research/lens-plan";
+import type { ResearchAccount } from "@/shared/research/rules";
+import type { LensAnswer } from "./plan-job";
+import { pageResearchPlanner } from "./plan-off-thread";
+
+export type LensPlanState =
+  /** Nothing to plan for: the Research level is not known. */
+  | { readonly kind: "none" }
+  | { readonly kind: "planning" }
+  | { readonly kind: "failed" }
+  | { readonly kind: "ready"; readonly answer: LensAnswer };
+
+type Planned = {
+  readonly account: ResearchAccount;
+  readonly multiplier: number | null;
+  readonly answer: LensAnswer | null;
+};
+
+/** The last plan made, so coming back to the page shows it at once. */
+let last: Planned | null = null;
+
+export const useLensPlan = (
+  account: ResearchAccount | null,
+  /** The Research multiplier two Saves gave. */
+  multiplier: number | null
+): LensPlanState => {
+  const [planned, setPlanned] = useState<Planned | null>(last);
+
+  useEffect(() => {
+    if (
+      account === null ||
+      (last?.account === account && last.multiplier === multiplier)
+    ) {
+      return;
+    }
+    let live = true;
+    const land = (answer: LensAnswer | null) => {
+      if (live) {
+        last = { account, multiplier, answer };
+        setPlanned(last);
+      }
+    };
+    void pageResearchPlanner()
+      .ask({ account, multiplier: assumedMultiplier(account, multiplier) })
+      .then(land, (error: unknown) => {
+        console.error("Failed to plan the Lenses:", error);
+        land(null);
+      });
+    return () => {
+      live = false;
+    };
+  }, [account, multiplier]);
+
+  if (account === null) {
+    return { kind: "none" };
+  }
+  if (planned?.account !== account || planned.multiplier !== multiplier) {
+    return { kind: "planning" };
+  }
+  return planned.answer === null
+    ? { kind: "failed" }
+    : { kind: "ready", answer: planned.answer };
+};
