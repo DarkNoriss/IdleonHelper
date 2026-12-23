@@ -7,51 +7,29 @@
 // Observation expected is in view with a roll left, and never again before the
 // last one is accounted for.
 
-import { parseResearch } from "../../../../parsers/research";
-import { parseWhereabouts } from "../../../../parsers/whereabouts";
-import { errorMessage } from "../../../../shared/error-message";
 import { OBSERVATIONS } from "../../../../shared/research/tables";
 import {
+  characterOf,
   type MissingOne,
   missingOnes,
   NO_TRIP_TEXT,
   NOT_ON_TRIP_TEXT,
   noTripReason,
-  openWorlds,
-  characterOf,
   type Way,
   wayTo,
 } from "../../../../shared/research/trip";
-import { townOf } from "../../../../shared/research/world-map";
 import { CLOUD_WRITE_INTERVAL_MS } from "../../../../shared/save-lag";
-import type { ResearchData } from "../../../../types/research";
-import type { Whereabouts } from "../../../../types/whereabouts";
-import type { Game, Point } from "../../../game/game";
+import type { Point } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
-import type { SaveSnapshot } from "../../../save/save-holder";
-import { OperationCancelledError } from "../../../utils/cancellation-token";
-import { readAuto } from "../../game-nav/auto";
-import { isOnMap, teleportTo, type Teleporter } from "../../game-nav/teleport";
-import { bringBack, findHome, keepAuto, mapName, NEWER_SAVE_MS } from "./away";
-import {
-  nextReset,
-  type OpenRoll,
-  type ResearchTripMemory,
-  type SavedRolls,
-} from "./memory";
+import { mapName, NEWER_SAVE_MS } from "./away";
+import { nextReset, type OpenRoll } from "./memory";
 import { type ObservationPanel, readPanel } from "./panel";
+import { type Memories, type ResearchNow, researchNow } from "./research-now";
+import { type Away, goAway, type VisitDeps } from "./visit";
 
-export type TripDeps = {
-  game: Game;
-  save: RunSave;
-  memory: ResearchTripMemory;
-  log: (level: "info" | "warn" | "error", msg: string) => void;
-  /** Waits; throws when the Run is cancelled. */
-  wait: (ms: number) => Promise<void>;
-  now: () => number;
-  /** Closes whatever panel or message is open. */
-  clearScreen: () => Promise<void>;
-};
+export type TripWorkDeps = VisitDeps & { memories: Memories };
+
+export type TripDeps = TripWorkDeps & { save: RunSave };
 
 /** On the HP bars, where a click does nothing. The game took a mouse move
  *  over the sparkles only after a click (#394). */
@@ -88,75 +66,53 @@ const WALK_MS = 6000;
 const nameOf = (observation: number): string =>
   OBSERVATIONS[observation]?.name ?? `Observation ${observation + 1}`;
 
-type Known = {
-  research: ResearchData;
-  whereabouts: Whereabouts | null;
-  saved: SavedRolls;
-};
-
-/** A few milliseconds' work: only Research and the whereabouts keys are parsed. */
-const knownFrom = ({ save, receivedAt }: SaveSnapshot): Known | null => {
-  const research = parseResearch(save);
-  return research === null
-    ? null
-    : {
-        research,
-        whereabouts: parseWhereabouts(save),
-        saved: {
-          left: research.rollsLeft,
-          receivedAt,
-        },
-      };
-};
-
 /** How the rolls at one Observation ended. */
 type RollsEnd = "found" | "no-rolls" | "unanswered" | "stuck" | "not-seen";
 
-export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
-  const { game, save, memory, log, wait, now, clearScreen } = deps;
+/** What a trip came to. */
+export type TripEnd = {
+  /** Why it is over. */
+  why: string;
+  /** Whether something went wrong that another try may not meet. */
+  failed: boolean;
+  /** By a Save. */
+  found: number[];
+  rolls: number;
+  /** The last roll may have found one: the next Save says. */
+  mayHaveFound: boolean;
+};
 
-  const first = save.latest();
-  const start = first && knownFrom(first);
-  if (!first || !start) {
-    log(
-      "warn",
-      first
-        ? "no trip: the Save holds no Research"
-        : "no trip: no Save yet, sign in to sync one"
-    );
-    return;
-  }
+/** An Observation trip from what is known now. */
+export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
+  const { game, log, wait, now } = deps;
+  const memory = deps.memories.trips;
+  const saved = () => research.saved().research;
+  const whereabouts = () => research.saved().whereabouts;
 
-  let snapshot = first;
-  let known = start;
-  const take = (newer: SaveSnapshot): Known | null => {
-    const read = knownFrom(newer);
-    if (read !== null) {
-      snapshot = newer;
-      known = read;
-    }
-    return read;
-  };
+  const found: number[] = [];
+  let rolls = 0;
+  let mayHaveFound = false;
+
   /** The next reset from now: one may pass during the trip. */
   const resetAt = () =>
-    nextReset(
-      snapshot.lastUpdated ?? snapshot.receivedAt,
-      known.research.secondsToReset,
+    nextReset(research.savedAt(), saved().secondsToReset, now());
+  const rollsLeft = () =>
+    memory.rollsLeft(
+      { left: saved().rollsLeft, receivedAt: research.builtAt() },
       now()
     );
-  const rollsLeft = () => memory.rollsLeft(known.saved, now());
   /** Not tried again in this trip, whatever the memory keeps. */
   const givenUp = new Set<number>();
   const missingFrom = (map: number | null): MissingOne[] =>
     missingOnes(
-      known.research,
-      known.whereabouts && { ...known.whereabouts, currentMap: map },
+      saved(),
+      { ...whereabouts(), currentMap: map },
       memory.trip(now())
     ).filter(({ observation }) => !givenUp.has(observation));
   /** Why there is nothing to do now; null when there is. */
   const nothingToDo = (missing: readonly MissingOne[]): string | null => {
     const reason = noTripReason(
-      characterOf(known.research, known.whereabouts),
+      characterOf(saved(), whereabouts()),
       missing,
       rollsLeft()
     );
@@ -169,16 +125,16 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
     before,
     sentAt,
   }: OpenRoll): "found" | "missed" | null => {
-    if (snapshot.receivedAt <= sentAt) {
+    if (research.builtAt() <= sentAt) {
       return null;
     }
-    if (known.research.observations[observation]?.found) {
+    if (saved().observations[observation]?.found) {
       return "found";
     }
-    const { rollsLeft: left } = known.research;
+    const { rollsLeft: left } = saved();
     // Written long after it with as many rolls: the game never took the roll.
     return (left !== null && left < before) ||
-      snapshot.receivedAt >= sentAt + CLOUD_WRITE_INTERVAL_MS
+      research.builtAt() >= sentAt + CLOUD_WRITE_INTERVAL_MS
       ? "missed"
       : null;
   };
@@ -191,26 +147,15 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
     const deadline = now() + NEWER_SAVE_MS;
     let answer = answerTo(roll);
     while (answer === null && now() < deadline) {
-      const newer = await save.waitForNewer(snapshot.receivedAt, {
-        timeoutMs: deadline - now(),
-      });
-      if (newer === null) {
+      if (!(await research.newer(roll.sentAt, deadline - now()))) {
         return null;
-      }
-      if (take(newer) === null) {
-        snapshot = newer;
-        continue;
       }
       answer = answerTo(roll);
     }
     if (answer === null) {
       return null;
     }
-    memory.sawRolls(
-      known.research.rollsLeft ?? roll.before - 1,
-      now(),
-      resetAt()
-    );
+    memory.sawRolls(saved().rollsLeft ?? roll.before - 1, now(), resetAt());
     if (answer === "found") {
       memory.foundOne(roll.observation, now());
     }
@@ -218,98 +163,31 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
     return answer;
   };
 
-  let plan = missingFrom(known.whereabouts?.currentMap ?? null);
-  const open = memory.openRoll();
-  if (open !== null && nothingToDo(plan) === null) {
-    log(
-      "info",
-      "what became of the last roll is not known: wait for a Save to say"
-    );
-    if ((await settleRoll(open)) === null) {
-      log("warn", "no trip: no Save says yet what became of the last roll");
-      return;
-    }
-    plan = missingFrom(known.whereabouts?.currentMap ?? null);
-  }
-  for (const { observation, map, notOnTrip } of plan) {
-    if (notOnTrip !== null) {
+  /** Settles the last roll of an earlier Run and says why there is no trip to
+   *  make; null when there is one. */
+  const prepare = async (): Promise<string | null> => {
+    let plan = missingFrom(whereabouts().currentMap);
+    const open = memory.openRoll();
+    if (open !== null && nothingToDo(plan) === null) {
       log(
         "info",
-        `leave out ${nameOf(observation)} on ${mapName(map)}: ${NOT_ON_TRIP_TEXT[notOnTrip]}`
+        "what became of the last roll is not known: wait for a Save to say"
       );
+      if ((await settleRoll(open)) === null) {
+        return "no Save says yet what became of the last roll";
+      }
+      plan = missingFrom(whereabouts().currentMap);
     }
-  }
-  const reason = nothingToDo(plan);
-  if (reason !== null) {
-    log("info", `no trip: ${reason}`);
-    return;
-  }
-
-  const teleporter: Teleporter = {
-    game,
-    wait,
-    now,
-    clearScreen,
-    worlds: openWorlds(known.whereabouts!),
-  };
-
-  // ── The character's own map ──────────────────────────────────────────────
-
-  const newerSave = async (): Promise<boolean> => {
-    const newer = await save.waitForNewer(snapshot.receivedAt, {
-      timeoutMs: NEWER_SAVE_MS,
-    });
-    if (newer === null || take(newer) === null || known.whereabouts === null) {
-      return false;
-    }
-    teleporter.worlds = openWorlds(known.whereabouts);
-    return true;
-  };
-
-  /** A stop before the trip has left says where the character is too. */
-  const beforeLeaving = async <T>(ask: () => Promise<T>): Promise<T> => {
-    try {
-      return await ask();
-    } catch (error) {
-      if (error instanceof OperationCancelledError) {
-        const map = known.whereabouts?.currentMap ?? null;
+    for (const { observation, map, notOnTrip } of plan) {
+      if (notOnTrip !== null) {
         log(
-          "warn",
-          `stopped before the trip left: the character is where it was, on ${map === null ? "a map the Save does not name" : mapName(map)} by the Save`
+          "info",
+          `leave out ${nameOf(observation)} on ${mapName(map)}: ${NOT_ON_TRIP_TEXT[notOnTrip]}`
         );
       }
-      throw error;
     }
+    return nothingToDo(plan);
   };
-
-  const home = await beforeLeaving(() =>
-    findHome({
-      teleporter,
-      log,
-      savedMap: () => known.whereabouts?.currentMap ?? null,
-      newerSave,
-    })
-  );
-  if (home === null) {
-    log(
-      "warn",
-      "no trip: which map the character is on is not certain, so it could not be brought back"
-    );
-    return;
-  }
-  const changed = nothingToDo(missingFrom(home.map));
-  if (changed !== null) {
-    log("info", `no trip: ${changed}`);
-    return;
-  }
-  /** Where the trip ends. */
-  const end = home.hasPoint ? home.map : townOf(teleporter.worlds);
-  if (!home.hasPoint) {
-    log(
-      "warn",
-      `${mapName(home.map)} is not a map the world map can teleport to: the trip cannot bring the character back there and ends on ${mapName(end)}`
-    );
-  }
 
   // ── Rolling ──────────────────────────────────────────────────────────────
 
@@ -398,6 +276,7 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
       if (before < 1) {
         if (counted !== null && (await panelGoes(FIND_SHOWS_MS))) {
           memory.rollSent(counted);
+          mayHaveFound = true;
           log(
             "info",
             `the panel went away after the last roll: it may have found ${nameOf(observation)}, the next Save says`
@@ -462,6 +341,7 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
       if (after !== null) {
         lost = 0;
         rolled++;
+        rolls++;
         memory.sawRolls(after.rollsLeft, now(), resetAt());
         log(
           "info",
@@ -476,6 +356,7 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
       // The panel is gone: this roll or the one before found it, or something
       // else took it away.
       memory.sawRolls(before - 1, now(), resetAt());
+      rolls++;
       const end = await afterPanel(roll);
       if (end !== null) {
         return end;
@@ -489,45 +370,25 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
 
   // ── The way ──────────────────────────────────────────────────────────────
 
-  let standsOn = home.map;
-  /** For the log, also while it is between two maps. */
-  let place = mapName(standsOn);
-  let hasLeft = false;
-
-  /** Teleports one step; null when the character now stands on `map`. */
-  const step = async (map: number): Promise<"closed" | "stayed" | null> => {
-    hasLeft = true;
-    place = `${mapName(standsOn)} or ${mapName(map)}`;
-    const result = await teleportTo(teleporter, map);
-    if (result === "closed" || result === "stayed") {
-      return result;
-    }
-    standsOn = map;
-    place = mapName(standsOn);
-    await keepAuto(deps, "off");
-    return null;
-  };
-
-  const goTo = async ({
-    stop,
-    map,
-    walk,
-  }: Way): Promise<"closed" | "stayed" | null> => {
+  const goTo = async (
+    { go, isOn }: Away,
+    { stop, map, walk }: Way
+  ): Promise<"closed" | "stayed" | null> => {
     if (stop !== null) {
       log(
         "info",
         `go to ${mapName(stop)} first: from there the sparkles are in view`
       );
-      const failed = await step(stop);
+      const failed = await go(stop);
       if (failed !== null) {
         return failed;
       }
-      if (!(await isOnMap(teleporter, stop))) {
+      if (!(await isOn(stop))) {
         return "stayed";
       }
     }
     log("info", `go to ${mapName(map)}`);
-    const failed = await step(map);
+    const failed = await go(map);
     if (failed === null && walk !== null) {
       await game.click(walk);
       await wait(WALK_MS);
@@ -535,34 +396,27 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
     return failed;
   };
 
-  const goHome = async (): Promise<void> => {
-    if (hasLeft) {
-      place = `${mapName(standsOn)} or ${mapName(end)}`;
-      await bringBack(teleporter, log, {
-        to: end,
-        from: standsOn,
-        auto: autoBefore,
-      });
-      standsOn = end;
-      place = mapName(standsOn);
-    }
-    await keepAuto(deps, autoBefore);
-  };
-
-  const makeTrip = async (): Promise<string> => {
+  const make = async (away: Away): Promise<TripEnd> => {
+    const over = (why: string, failed = false): TripEnd => {
+      log(failed ? "warn" : "info", `the trip is over: ${why}`);
+      return { why, failed, found, rolls, mayHaveFound };
+    };
     for (;;) {
-      const missing = missingFrom(standsOn);
-      const over = nothingToDo(missing);
-      if (over !== null) {
-        return over;
+      const missing = missingFrom(away.map());
+      const reason = nothingToDo(missing);
+      if (reason !== null) {
+        return over(reason);
       }
       const next = missing.find(({ notOnTrip }) => notOnTrip === null)!;
-      const way = wayTo(known.whereabouts!, next.observation, standsOn)!;
+      const way = wayTo(whereabouts(), next.observation, away.map())!;
       const name = nameOf(next.observation);
       log("info", `for ${name}, which a roll of ${next.roll} finds`);
-      const failed = await goTo(way);
+      const failed = await goTo(away, way);
       if (failed === "stayed") {
-        return `TELEPORT did not take the character to ${mapName(way.map)}: no teleport left, or the game is not answering`;
+        return over(
+          `TELEPORT did not take the character to ${mapName(way.map)}: no teleport left, or the game is not answering`,
+          true
+        );
       }
       if (failed === "closed") {
         givenUp.add(next.observation);
@@ -577,10 +431,11 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
         at: way.at,
       });
       if (result === "found") {
+        found.push(next.observation);
         log("info", `found ${name}, ${rollsLeft()} rolls left`);
       } else if (result === "not-seen") {
-        if (!(await isOnMap(teleporter, way.map))) {
-          return `the character did not get to ${mapName(way.map)}`;
+        if (!(await away.isOn(way.map))) {
+          return over(`the character did not get to ${mapName(way.map)}`, true);
         }
         givenUp.add(next.observation);
         memory.didNotSee(next.observation, now(), resetAt());
@@ -589,40 +444,52 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
           `the sparkles of ${name} did not come into view on ${mapName(way.map)}: no roll spent, not tried again before the reset`
         );
       } else if (result === "no-rolls") {
-        return NO_TRIP_TEXT["no-rolls"];
+        return over(NO_TRIP_TEXT["no-rolls"]);
       } else if (result === "unanswered") {
-        return "no Save said what became of the last roll, so no other was sent";
+        return over(
+          "no Save said what became of the last roll, so no other was sent",
+          true
+        );
       } else if (result === "stuck") {
-        return `the rolls for ${name} stopped counting`;
+        return over(`the rolls for ${name} stopped counting`, true);
       }
     }
   };
 
-  const autoBefore = await beforeLeaving(() => readAuto(game));
-  try {
-    try {
-      await keepAuto(deps, "off");
-      log("info", `the trip is over: ${await makeTrip()}`);
-    } catch (error) {
-      if (error instanceof OperationCancelledError) {
-        throw error;
-      }
-      log(
-        "error",
-        `the trip failed on ${place}, bring the character back: ${errorMessage(error)}`
-      );
-      await goHome();
-      throw error;
+  return {
+    prepare,
+    /** Why there is no trip to make from a map; null when there is one. */
+    changed: (map: number): string | null => nothingToDo(missingFrom(map)),
+    make,
+  };
+};
+
+export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
+  const { log } = deps;
+  const research = researchNow(deps);
+  if (typeof research === "string") {
+    log("warn", `no trip: ${research}`);
+    return;
+  }
+  const trip = createTrip(deps, research);
+  const reason = await trip.prepare();
+  if (reason !== null) {
+    log("info", `no trip: ${reason}`);
+    return;
+  }
+  const stays = await goAway(
+    deps,
+    {
+      character: research.character,
+      whereabouts: () => research.saved().whereabouts,
+      newerSave: (timeoutMs) => research.newer(0, timeoutMs),
+      changed: trip.changed,
+    },
+    async (away) => {
+      await trip.make(away);
     }
-    await goHome();
-  } catch (error) {
-    // A stop sends no more input: the log says how things were left.
-    if (error instanceof OperationCancelledError) {
-      log(
-        "warn",
-        `stopped with the character on ${place}: its own map is ${mapName(home.map)}, and AUTO was ${autoBefore}`
-      );
-    }
-    throw error;
+  );
+  if (stays !== null) {
+    log("warn", `no trip: ${stays}`);
   }
 };

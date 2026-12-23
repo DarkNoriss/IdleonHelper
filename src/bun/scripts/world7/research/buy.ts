@@ -14,7 +14,9 @@ import { pointsToSpend } from "../../../../shared/research/buy-plan";
 import { wasLensPlaced } from "../../../../shared/research/due";
 import { owned, type ResearchAccount } from "../../../../shared/research/rules";
 import { SQUARES, squareAt } from "../../../../shared/research/tables";
+import { openWorlds } from "../../../../shared/research/trip";
 import type { ResearchBuy } from "../../../../types/scripts";
+import type { RunSave } from "../../../save/run-save";
 import {
   nameOnScreen,
   readSquare,
@@ -22,13 +24,14 @@ import {
   squarePoint,
   UPGRADE,
 } from "./grid-screen";
+import { ScreenDisagrees } from "./research-check";
+import { type Memories, type ResearchNow, researchNow } from "./research-now";
 import { isResearchOpen, readLevel, readPoints } from "./research-screen";
-import {
-  openResearch,
-  type AwayDeps,
-  savedCharacterOf,
-  onResearchScreen,
-} from "./there-and-back";
+import { RESEARCH_WORLD, type VisitDeps, visitResearch } from "./visit";
+
+export type BuyWorkDeps = VisitDeps & { memories: Memories };
+
+export type BuysDeps = BuyWorkDeps & { save: RunSave };
 
 const POLL_MS = 150;
 /** How long the screen may take to show what a click did. */
@@ -70,56 +73,30 @@ const listProblem = (list: readonly ResearchBuy[]): string | null => {
 /** What the screen shows with no square selected. */
 type Count = { points: number; researchLevel: number };
 
-export const runBuys = async (
-  deps: AwayDeps,
-  list: readonly ResearchBuy[]
-): Promise<void> => {
-  const { game, save, log, wait, now } = deps;
+/** What buying needs on the open Research screen. `bought` says what it did,
+ *  also after a failure. */
+export const createBuyWork = (
+  deps: BuyWorkDeps,
+  research: ResearchNow,
+  /** Opens the Research screen, whatever is open. */
+  open: () => Promise<void>
+) => {
+  const { game, log, wait, now } = deps;
+  const { character } = research;
+  const memory = deps.memories.buys;
 
-  const problem = Array.isArray(list) ? listProblem(list) : "it is no list";
-  if (problem !== null) {
-    throw new Error(`nothing bought: the list is not valid, ${problem}`);
-  }
-  const snapshot = save.latest();
-  const character =
-    snapshot === null
-      ? "no Save yet, sign in to sync one"
-      : savedCharacterOf(snapshot);
-  if (snapshot === null || typeof character === "string") {
-    log("warn", `nothing bought: ${String(character)}`);
-    return;
-  }
-
-  /** As the Save has it, with what the screen has shown since. */
-  let account: ResearchAccount = character.account;
-  const levelOf = (square: number): number =>
-    account.squares[square]?.level ?? 0;
+  /** As it is known, with what the screen has shown since. */
+  let account: ResearchAccount = research.account();
   const withSquare = (square: number, level: number): ResearchAccount => ({
     ...account,
     squares: account.squares.map((one, i) =>
       i === square ? { ...one, level } : one
     ),
   });
-
-  const nothingToDo = (): string | null => {
-    if (list.length === 0) {
-      return "the list is empty";
-    }
-    if (!wasLensPlaced(account)) {
-      return "no Lens lies on an Observation yet, and the game sells no Grid square before the first one does";
-    }
-    if (list.every(({ square, level }) => levelOf(square) >= level)) {
-      return "every level on the list is bought already, by the last Save";
-    }
-    return pointsToSpend(account) === 0
-      ? "no Research Point is left, by the last Save"
-      : null;
+  const isAt = (step: ResearchBuy): void => {
+    account = withSquare(step.square, step.level);
+    memory.bought(character, step, now());
   };
-  const reason = nothingToDo();
-  if (reason !== null) {
-    log("info", `nothing bought: ${reason}`);
-    return;
-  }
 
   // ── Reading and clicking the squares ───────────────────────────────────────
 
@@ -229,7 +206,7 @@ export const runBuys = async (
   const checkPoints = ({ points, researchLevel }: Count): void => {
     const least = pointsOf(account, researchLevel);
     if (points < least) {
-      throw new Error(
+      throw new ScreenDisagrees(
         `the screen has ${pointsText(points)} left and the last Save ${least}: some were spent since`
       );
     }
@@ -258,7 +235,7 @@ export const runBuys = async (
     }
     // The game closes the screen after a buy that gives a Lens (72 and 91).
     if (!(await isResearchOpen(game))) {
-      await openResearch(deps);
+      await open();
     }
     return (await select(square)).level;
   };
@@ -270,6 +247,7 @@ export const runBuys = async (
     let before = first;
     for (let clicks = 1; ; clicks++) {
       unsettled = step;
+      memory.lostSight(character, now());
       const shown = await upgrade(step);
       const count = await letGo(square);
       const pointsWith = (of: ResearchAccount): number =>
@@ -281,17 +259,24 @@ export const runBuys = async (
       const expected = pointsWith(isBought ? after : account);
       if (isBought) {
         bought.push(step);
+        memory.bought(character, step, now());
       }
       if (isBought || (shown === level - 1 && count.points === expected)) {
         unsettled = null;
+        memory.sawAll(character);
       }
       if (unsettled !== null || count.points !== expected) {
-        throw new Error(
+        throw new ScreenDisagrees(
           `buying stops: after UPGRADE on ${stepText(step)}, ${said} where ${pointsWith(after)} were expected`
         );
       }
       if (isBought) {
         account = after;
+        memory.sawPoints(
+          character,
+          { ...account, level: count.researchLevel },
+          count.points
+        );
         log(
           "info",
           `bought ${stepText(step)}: ${pointsText(count.points)} left`
@@ -299,7 +284,7 @@ export const runBuys = async (
         return count;
       }
       if (clicks === UPGRADE_CLICKS) {
-        throw new Error(
+        throw new ScreenDisagrees(
           `buying stops: the game took none of ${UPGRADE_CLICKS} clicks on UPGRADE for ${stepText(step)}`
         );
       }
@@ -307,14 +292,14 @@ export const runBuys = async (
       before = count;
       const again = await select(square);
       if (again.level !== level - 1) {
-        throw new Error(
+        throw new ScreenDisagrees(
           `buying stops: ${squareAt(square)} now reads level ${again.level}, and no point was spent`
         );
       }
     }
   };
 
-  const buyList = async (): Promise<void> => {
+  const buyList = async (list: readonly ResearchBuy[]): Promise<void> => {
     let count = await until(readCount);
     if (count === null) {
       throw new Error(
@@ -326,13 +311,13 @@ export const runBuys = async (
       const { square, level } = step;
       const seen = await select(square);
       if (seen.level >= level) {
-        account = withSquare(square, seen.level);
+        isAt({ square, level: seen.level });
         log("info", `${stepText(step)} is bought already`);
         count = await letGo(square);
         continue;
       }
       if (seen.level !== level - 1) {
-        throw new Error(
+        throw new ScreenDisagrees(
           `${squareAt(square)} is at level ${seen.level}, so level ${level} is not its next: the list is old`
         );
       }
@@ -348,27 +333,81 @@ export const runBuys = async (
     }
   };
 
-  const buyAndTell = async (): Promise<void> => {
-    try {
-      await buyList();
-    } finally {
-      if (unsettled !== null) {
+  return {
+    bought: (): readonly ResearchBuy[] => bought,
+    /** Buys the list in its order. */
+    buy: async (list: readonly ResearchBuy[]): Promise<void> => {
+      try {
+        await buyList(list);
+      } finally {
+        if (unsettled !== null) {
+          log(
+            "warn",
+            `whether ${stepText(unsettled)} was bought is not known: UPGRADE may have been clicked, and the screen did not say`
+          );
+        }
         log(
-          "warn",
-          `whether ${stepText(unsettled)} was bought is not known: UPGRADE may have been clicked, and the screen did not say`
+          "info",
+          `bought ${bought.length} of the ${list.length} levels on the list${bought.length === 0 ? "" : `: ${bought.map(stepText).join(", ")}`}`
         );
       }
-      log(
-        "info",
-        `bought ${bought.length} of the ${list.length} levels on the list${bought.length === 0 ? "" : `: ${bought.map(stepText).join(", ")}`}`
-      );
-    }
+    },
   };
+};
 
-  const stays = await onResearchScreen(
+export const runBuys = async (
+  deps: BuysDeps,
+  list: readonly ResearchBuy[]
+): Promise<void> => {
+  const { log, memories } = deps;
+
+  const problem = Array.isArray(list) ? listProblem(list) : "it is no list";
+  if (problem !== null) {
+    throw new Error(`nothing bought: the list is not valid, ${problem}`);
+  }
+  const research = researchNow(deps);
+  if (typeof research === "string") {
+    log("warn", `nothing bought: ${research}`);
+    return;
+  }
+
+  const nothingToDo = (): string | null => {
+    const account = research.account();
+    if (list.length === 0) {
+      return "the list is empty";
+    }
+    if (!wasLensPlaced(account)) {
+      return "no Lens lies on an Observation yet, and the game sells no Grid square before the first one does";
+    }
+    if (
+      list.every(
+        ({ square, level }) => (account.squares[square]?.level ?? 0) >= level
+      )
+    ) {
+      return "every level on the list is bought already, by the last Save";
+    }
+    if (openWorlds(research.saved().whereabouts) < RESEARCH_WORLD) {
+      return "World 7 is not open to the active character";
+    }
+    return pointsToSpend(account, memories.buys.hidden(research.character)) ===
+      0
+      ? "no Research Point is left, by the last Save"
+      : null;
+  };
+  const reason = nothingToDo();
+  if (reason !== null) {
+    log("info", `nothing bought: ${reason}`);
+    return;
+  }
+
+  const stays = await visitResearch(
     deps,
-    { snapshot, character },
-    buyAndTell
+    {
+      character: research.character,
+      whereabouts: () => research.saved().whereabouts,
+      newerSave: (timeoutMs) => research.newer(0, timeoutMs),
+    },
+    (reopen) => createBuyWork(deps, research, reopen).buy(list)
   );
   if (stays !== null) {
     log("warn", `nothing bought: ${stays}`);

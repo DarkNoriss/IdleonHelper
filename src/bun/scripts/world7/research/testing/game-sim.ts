@@ -14,7 +14,11 @@ import type { Point, ReadTextRequest } from "../../../../game/game";
 import type { RunSave } from "../../../../save/run-save";
 import type { SaveSnapshot } from "../../../../save/save-holder";
 import { createFakeGame } from "../../../_shared/testing/fake-game";
+import { createBuyMemory } from "../buy-memory";
+import { createLensMemory } from "../lens-memory";
 import { createTripMemory } from "../memory";
+import type { Memories } from "../research-now";
+import { createShapeMemory } from "../shape-memory";
 import type { TripDeps } from "../trip";
 
 type Roll = "miss" | "find" | "lost";
@@ -307,11 +311,16 @@ export const createSim = (
   };
 
   const logs: string[] = [];
-  const memory = createTripMemory();
+  const memories: Memories = {
+    trips: createTripMemory(),
+    buys: createBuyMemory(),
+    lenses: createLensMemory(),
+    shapes: createShapeMemory(),
+  };
   const deps: TripDeps = {
     game: sim,
     save,
-    memory,
+    memories,
     log: (level, msg) => logs.push(`${level}: ${msg}`),
     wait: async (ms) => {
       clock += ms;

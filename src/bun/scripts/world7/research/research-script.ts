@@ -8,6 +8,7 @@ import { defineScript } from "../../define-script";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { closePanels } from "../../game-nav/world-map";
 import { runBuys } from "./buy";
+import { createBuyMemory } from "./buy-memory";
 import { createLensMemory } from "./lens-memory";
 import { runLenses } from "./lenses";
 import { createTripMemory } from "./memory";
@@ -16,6 +17,7 @@ import {
   createShapePlanning,
   PLANNING_WORKER_FILE,
 } from "./planning-thread";
+import type { Memories } from "./research-now";
 import { createShapeMemory } from "./shape-memory";
 import { runShapes } from "./shapes";
 import { runObservationTrip } from "./trip";
@@ -32,11 +34,14 @@ const log = (level: "info" | "warn" | "error", msg: string): void => {
 };
 
 /** Kept while the app runs, and shown on the Research page. */
-const tripMemory = createTripMemory((state) => setState("researchTrip", state));
-const lensMemory = createLensMemory((rate) => setState("researchRate", rate));
-const shapeMemory = createShapeMemory((additive) =>
-  setState("researchAdditive", additive)
-);
+const memories: Memories = {
+  trips: createTripMemory((state) => setState("researchTrip", state)),
+  buys: createBuyMemory(),
+  lenses: createLensMemory((rate) => setState("researchRate", rate)),
+  shapes: createShapeMemory((additive) =>
+    setState("researchAdditive", additive)
+  ),
+};
 
 /** The one Research Script (#372); its mode is the first Run arg. */
 export default defineScript<ResearchArgs>({
@@ -46,6 +51,7 @@ export default defineScript<ResearchArgs>({
     const common = {
       game,
       save,
+      memories,
       log,
       wait: (ms: number) => delay(ms, token),
       now: Date.now,
@@ -56,7 +62,7 @@ export default defineScript<ResearchArgs>({
     };
     switch (args[0]) {
       case "observations":
-        await runObservationTrip({ ...common, memory: tripMemory });
+        await runObservationTrip(common);
         return;
       case "buy":
         await runBuys(common, args[1]);
@@ -69,7 +75,6 @@ export default defineScript<ResearchArgs>({
         try {
           await runLenses({
             ...common,
-            memory: lensMemory,
             plan: (request) => planning.answer(request, token),
           });
         } finally {
@@ -85,8 +90,6 @@ export default defineScript<ResearchArgs>({
         try {
           await runShapes({
             ...common,
-            memory: shapeMemory,
-            lenses: lensMemory,
             plan: (request) => planning.answer(request, token),
             given: args[1],
           });

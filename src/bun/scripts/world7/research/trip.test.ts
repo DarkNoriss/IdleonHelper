@@ -189,7 +189,7 @@ describe("a roll no Save has answered yet", () => {
     run.saves.push(1000);
     await runObservationTrip(run.deps);
     expect(run.state.rolled).toEqual([27, 26, 26]);
-    expect(run.deps.memory.trip(run.deps.now())).toEqual({
+    expect(run.deps.memories.trips.trip(run.deps.now())).toEqual({
       notSeen: [],
       found: [27],
     });
@@ -244,7 +244,7 @@ describe("the daily reset passing during a trip", () => {
     } as typeof saved;
     run.deps.save.latest = () => cached;
     await runObservationTrip(run.deps);
-    const notSeen = (at: number) => run.deps.memory.trip(at).notSeen;
+    const notSeen = (at: number) => run.deps.memories.trips.trip(at).notSeen;
     expect(notSeen(saved.receivedAt + 0.9 * hour)).toEqual([26]);
     expect(notSeen(saved.receivedAt + 1.1 * hour)).toEqual([]);
   });
@@ -343,9 +343,11 @@ describe("sparkles that do not come into view", () => {
     expect(run.logs.join("\n")).toContain(
       "Unblinking Eye did not come into view on Enclave of Eyes"
     );
-    expect(run.deps.memory.trip(run.deps.now()).notSeen).toEqual([27]);
+    expect(run.deps.memories.trips.trip(run.deps.now()).notSeen).toEqual([27]);
     const day = 25 * 60 * 60_000;
-    expect(run.deps.memory.trip(run.deps.now() + day).notSeen).toEqual([]);
+    expect(run.deps.memories.trips.trip(run.deps.now() + day).notSeen).toEqual(
+      []
+    );
   });
 });
 

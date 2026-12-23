@@ -46,6 +46,8 @@ export type LensJobRequest = {
   multiplier: number | null;
   /** What an earlier Run left undone; null for a new plan. */
   layout: PlacedLens[] | null;
+  /** Whether that layout is played whatever it earns: Research Auto's own. */
+  given?: boolean;
 };
 
 export type LensJob = {
@@ -209,10 +211,17 @@ export const planLensJob = ({
   lenses,
   multiplier,
   layout: leftOver,
+  given: isGiven = false,
 }: LensJobRequest): LensJob => {
   // The Research screen is open, so its totals are counted anew.
   const { counted: _, ...rest } = given;
   const account: ResearchAccount = { ...rest, lenses };
+  if (isGiven && leftOver !== null) {
+    if (!isStillGood(account, lenses, leftOver)) {
+      throw new Error("the Lens layout does not fit the account");
+    }
+    return jobTo(leftOver, { account, lenses, multiplier });
+  }
   // Only the Lenses move, so the whole multiplier is outside the plan: it
   // scales every layout alike.
   const fresh = planLenses({
