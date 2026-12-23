@@ -1,10 +1,10 @@
 # Research (World 7)
 
-What the Save's `Research` key holds, the per-character keys behind it, what the companions add, and the game's formulas. Read by `src/parsers/research.ts`, `src/parsers/research-grid.ts` and `src/parsers/chest.ts`; the formulas are `src/shared/research/rules.ts` and the game's tables `src/shared/research/tables.ts`. Format: [README](README.md).
+What the Save's `Research` key holds, the per-character keys behind it, what the companions add, and the game's formulas. Read by `src/parsers/research.ts`, `src/parsers/research-grid.ts` and `src/parsers/chest.ts`; the formulas are `src/shared/research/rules.ts`, the rule for who owns a square `src/shared/research/shapes.ts` and the game's tables `src/shared/research/tables.ts`. Format: [README](README.md).
 
 ## Sources
 
-- **N.js**: the installed Steam game's `resources/app.asar`, `distBuild/static/game/N.js` (file dated 2026-12-20), read on 2026-12-22 for #363 and #364 and on 2026-12-23 for #402 (companions, `PTimeAway`) and #403 (Stickers, Button, Jelly bonuses, the tables). Research is `_customBlock_ResearchStuff`.
+- **N.js**: the installed Steam game's `resources/app.asar`, `distBuild/static/game/N.js` (file dated 2026-12-20), read on 2026-12-22 for #363 and #364 and on 2026-12-23 for #402 (companions, `PTimeAway`) and #403 (Stickers, Button, Jelly bonuses, the tables), and #404 (Grid shapes: `CustomLists.Research[0]`, `[1]` and step `f` of `_customEvent_ResearchStuffs`). Research is `_customBlock_ResearchStuff`.
 - **ITB**: IdleonToolbox at commit `62db782f00`, `parsers/world-7/research.ts` and its live test (game 2.3.561). Its Research formulas agree with N.js.
 - **Saves**: Local saves the running game wrote about 3 minutes apart on 2026-12-22 (#363, #364). `verified` here means that a number of the running game agrees: one it wrote to its Save, or one on its screen.
 - **Live**: the Research screens (#365), the Observation panel and one roll (#366, #394), all on 2026-12-22.
@@ -182,8 +182,21 @@ From N.js. `L` is the active character's Research level, `o` an Observation, `G5
 
 **EXP squares**: 31, 50, 51, 52, 68, 70, 72, 90, 91, 92, 93, 94, 110, 112 and 125, with 173 raising them all.
 
+### Which Grid shape owns a square
+
+From N.js, step `f` of `_customEvent_ResearchStuffs`, read for #388 and #404 on 2026-12-23. `src/shared/research/shapes.ts` gave the same owners as that code on 1,500 random grids (35,000 passes). On the known Save it gives the rates seen on screen while the hexagon was moved (#365): 12,109,129 after the drag, 12,721,648 after a press on it, 13,095,199 once it was back.
+
+- **Outline** (game code): `CustomLists.Research[0]` has each shape's corners and `[1]` the size of its picture. The shape turns about the middle of the picture, and each corner is rounded to a whole number.
+- **Touching** (game code): square `i` has four points, at x `18 + 30*(i mod 20)` and 21 more, y `27 + 30*floor(i/20)` and 21 more. A shape touches it when one of them is inside the outline.
+- **A pass** (game code): at most every 10 of the game's frames while a shape is held, and once more after a drop. It looks only at squares that can be bought or have a level, and of those only at the ones with no shape (`-1`) or with the shape pressed last.
+  1. The pressed shape takes every such square it touches.
+  2. A square it no longer touches goes to the highest-numbered shape on its bottom right point, or to none.
+  3. The next pass that looks at that square offers it once more, to every shape by all four points: the last point any shape touches decides, and the highest number wins there. If none touches it, it keeps what it had. The Save does not show which squares are due for this.
+- So a square just bought, and those it opens, have no shape until the one on them is pressed.
+
 ## Open questions
 
 1. What `[6][4s+3]`, `[7][0]`, `[7][15..19]`, `[10]` and `[13]` hold.
 2. What fields 1 to 3 of a `companion.l` entry hold, what an upgraded companion 27 gives, and whether a pet bonus token turns 27's Arcade doubling on: the Research parser says yes, the Sushi Station and alchemy parsers no.
 3. The real AFK rate: about 73% by the formula on the supervisor's account, not measured.
+4. Whether the game makes a pass over the Grid squares at a shape's old place between the press and an `instant` drag.
