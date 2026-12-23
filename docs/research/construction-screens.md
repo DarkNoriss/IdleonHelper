@@ -60,7 +60,7 @@ Confidence: **game code** unless a line says **derived** (follows from the code,
 - **A lost drag shows by both places staying as they were.** A drag that counts redraws both at once.
 - A place that is taken swaps. Refused in silence: a Small cog on the board, another Cog in a Side column, a locked place, a spare place not owned, a character too low for a maker.
 - **Trash on: a click trashes the Cog**, at once and for good. A drag still moves it. So a lost drag is harmless, a click on the wrong screen state is not.
-- **Flags** (placing on): a click on a free locked place puts one there while fewer than 4 stand. A click on a placed Flag selects it, and the next click takes it away. No drag starts while placing is on.
+- **Flags** (placing on): a click on a free locked place puts one there while fewer than 4 stand. A click on a placed Flag selects it, and the next click takes it away. A Flag just placed is selected already, so a second click removes it. No drag starts while placing is on.
 - **Pages**: one step a click; at either end a click does nothing. So 7 clicks back always reach page 1, from any page, if none is lost. A button held down also steps once a second.
 - **The shelf slides for 500 ms**, and clicks on its switch are ignored until it stands still.
 - **Collecting** needs the shelf open, a waiting Cog and a free spare place. Otherwise the click does nothing.
@@ -83,7 +83,7 @@ Faults of the old one, from the code:
 2. `collect-cogs`, `trash-cogs` and `construction-apply` drop the result of every `ensure...` call. A false is lost too.
 3. `ensureToggle` looks once, right after the click, while the switch still slides. It can say "failed" when it worked (derived).
 4. `ensureFirstPage` sends 12 clicks blind. 7 are enough, and more do no harm.
-5. The page is looked for in an area about 80 times larger than the text, though the text always stands in one place.
+5. The page is looked for in an area hundreds of times larger than the text, though the text always stands in one place.
 
 The game gives the new way all it needs here: fixed places, a darker inactive tab, and state that can be read before each click. Which pixels tell the states apart is **unknown** until there are Frames.
 
