@@ -13,7 +13,7 @@ The planner still scores each 8-**Merge** plan Combo first (ADR 0039), and the s
 
 ## Why
 
-A plan is 8 **Merges** deep. In a run of equal **Cook band** sushi a **Merge** lifts one; at the step between the two **Cook band** Tiers it lifts two. So the planner starts the second **Staircase** at that step, wherever it lies. Soak 13's lay 20 **Slots** before the end of the **Board**: the chain ran out of sushi after 7 **Merges**, and 35 T35 lay before it, out of the Wind's reach. The higher start only pays about 25 **Merges** later, and a wider or deeper beam does not find it (#397).
+A plan is 8 **Merges** deep. In a run of equal **Cook band** sushi a **Merge** lifts one; at the step between the two **Cook band** Tiers it lifts two. So the planner starts the second **Staircase** at that step, wherever it lies. Soak 13's lay 20 **Slots** before the end of the **Board**: the chain ran out of sushi at 18 lifts, and 35 T35 lay before it, out of the Wind's reach. The higher start only pays about 25 **Merges** later, and a wider or deeper beam does not find it (#397).
 
 The user's ruling on what "best" means: the **Combo** gives nothing in regular pushing unless the record is the target, so it must not decide there. ADR 0039 took Combo first as a stand-in for long chains. Over a whole **Burst** the lifts can be counted themselves, so the stand-in is not needed for the start. Inside a plan it still is, as measured below.
 
