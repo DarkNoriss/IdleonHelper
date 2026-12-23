@@ -5,13 +5,13 @@ import type { ReactNode } from "react";
 import { useTickingAge } from "@/hooks/use-ticking-age";
 import { BuyBoard } from "./buy-row";
 import { buyRowText } from "./buy-words";
-import { shapeColor } from "./colors";
 import type { ResearchGlance } from "./glance";
-import { GridBoard, GridLegend } from "./grid-board";
 import type { LayoutView } from "./layout-switch";
 import { LensBoard } from "./lens-row";
 import { lensPlanText } from "./lens-words";
 import { MissingObservations } from "./missing-observations";
+import { ShapeBoard } from "./shape-row";
+import { shapePlanText, shapeText } from "./shape-words";
 import type { LensPlanState } from "./use-lens-plan";
 import { count, lensName, resetText } from "./words";
 
@@ -63,36 +63,9 @@ const lensPlaces = ({
   return `on ${count(used, "Observation")}${beside}${waiting}`;
 };
 
-const shapeText = ({ shapes }: ResearchGlance): string => {
-  const total = (key: "squares" | "expSquares") =>
-    shapes.reduce((sum, shape) => sum + shape[key], 0);
-  return shapes.length === 0
-    ? "No Grid shape yet"
-    : `${count(shapes.length, "Grid shape")} on ${count(total("squares"), "Grid square")}, ${count(total("expSquares"), "EXP square")} among them`;
-};
-
-const Shapes = ({ glance }: { glance: ResearchGlance }) => (
-  <div className="grid gap-4 md:grid-cols-[1fr_1.3fr]">
-    <ul className="font-mono text-[11px] leading-[1.7] text-text-dim">
-      {glance.shapes.map(({ shape, name, percent, squares, expSquares }) => (
-        <li key={shape}>
-          <span style={{ color: shapeColor(shape) }}>■</span>{" "}
-          <span className="text-foreground">{name}</span> +{percent}% ·{" "}
-          {squares === 0
-            ? "raises no Grid square"
-            : `${count(squares, "Grid square")}, ${count(expSquares, "EXP square")}`}
-        </li>
-      ))}
-    </ul>
-    <div className="flex flex-col gap-2">
-      <GridBoard squares={glance.squares} />
-      <GridLegend />
-    </div>
-  </div>
-);
-
 /** What the rows know beside the Save. */
 export type Planned = {
+  /** The Lens plan, and with it that of the Grid shapes. */
   lenses: LensPlanState;
   /** One choice for every board with a layout. */
   view: LayoutView;
@@ -155,9 +128,23 @@ const JOBS: readonly Job[] = [
   {
     key: "shapes",
     title: "Grid shapes",
-    now: shapeText,
-    more: () => "each raises the bonus of the Grid squares it touches",
-    board: (glance) => <Shapes glance={glance} />,
+    now: (glance, { lenses }) =>
+      shapePlanText(glance, lenses)?.now ?? shapeText(glance),
+    more: (glance, { lenses }) => {
+      const plan = shapePlanText(glance, lenses);
+      if (plan === null) {
+        return `${lenses.kind === "planning" && glance.shapes.length > 0 ? "planning… · " : ""}each raises the bonus of the Grid squares it touches`;
+      }
+      return (
+        <>
+          <span className="block text-foreground">{plan.more}</span>
+          {`now ${shapeText(glance)}`}
+        </>
+      );
+    },
+    board: (glance, { lenses, view, onView }) => (
+      <ShapeBoard glance={glance} onView={onView} plan={lenses} view={view} />
+    ),
   },
 ];
 
