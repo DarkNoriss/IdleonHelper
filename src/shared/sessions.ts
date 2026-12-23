@@ -2,7 +2,7 @@
 // summary per Run: what the store lists, and a summary as it lands.
 
 /** What the store needs of a summary: when its Run started and ended. */
-export type SessionSummary = {
+export type RunSummary = {
   readonly start: number;
   readonly end: number;
 };
@@ -17,7 +17,7 @@ export type SessionInfo = {
 };
 
 /** A summary as it lands, with its session. */
-export type SummaryAdded<Summary extends SessionSummary> = {
+export type SummaryAdded<Summary extends RunSummary> = {
   readonly sessionId: string;
   readonly summary: Summary;
 };

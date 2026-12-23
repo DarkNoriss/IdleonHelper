@@ -13,11 +13,7 @@ import {
   rmSync,
 } from "node:fs";
 import { join } from "node:path";
-import type {
-  SessionInfo,
-  SessionSummary,
-  SummaryAdded,
-} from "@/shared/sessions";
+import type { RunSummary, SessionInfo, SummaryAdded } from "@/shared/sessions";
 
 /** Auto sessions kept on disk; older ones are deleted. */
 export const KEPT_SESSIONS = 20;
@@ -26,11 +22,11 @@ const EXT = ".jsonl";
 /** A Queue item id is a UUID: a plain file name, never a path. */
 const SESSION_ID = /^[\w-]+$/;
 
-export type SessionStore<Summary extends SessionSummary> = ReturnType<
+export type SessionStore<Summary extends RunSummary> = ReturnType<
   typeof createSessionStore<Summary>
 >;
 
-export const createSessionStore = <Summary extends SessionSummary>(options: {
+export const createSessionStore = <Summary extends RunSummary>(options: {
   dir: string;
   keep?: number;
   onAdded?: (added: SummaryAdded<Summary>) => void;
