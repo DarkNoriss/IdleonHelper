@@ -500,5 +500,5 @@ All the **Construction Cycles** of one **Construction Auto** **Queue item**, eac
 _Avoid_: Auto session, history
 
 **Construction page**:
-The page that shows the **Cog board**, the **Flags**, the **Buildings** and the new **Cogs** as the **Save** has them, what **Construction Auto** would do next and why, and starts its modes.
+The page that shows the **Cog board**, the **Flags**, the **Buildings** and the new **Cogs** as the **Save** has them, with one row per job of **Construction Auto**: its switch, its reason, its gain and the button that runs it once. Below them is what comes later and the past **Construction Cycles**. It clicks nothing in the game itself.
 _Avoid_: Construction advisor (**Advisor** is the Sushi Station's), solver page
