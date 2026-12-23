@@ -19,15 +19,6 @@ import type { LensPlanState } from "./use-lens-plan";
 const SAVE = JSON.stringify(sampleSave);
 const GLANCE = readGlance(SAVE)!;
 
-/** What the page gets from the main process: nothing yet. */
-const MAIN = {
-  seen: null,
-  tripButton: null,
-  lensesButton: null,
-  read: null,
-  screen: null,
-};
-
 /** The Sample Save's account with every bonus its rate uses known. */
 const INPUT = {
   account: { ...GLANCE.saved!.account, bonuses: KNOWN_BONUSES },
@@ -51,7 +42,6 @@ const render = (
     createElement(ResearchView, {
       state: { kind: "ready", glance, newer: false, rate: NO_RATE },
       plan,
-      ...MAIN,
       opened: "shapes",
       viewed,
     })
@@ -215,9 +205,7 @@ describe("planning the Grid shapes off the page's thread", () => {
     const plan = spyOn(planModule, "planLayout");
     try {
       render(planned());
-      renderToStaticMarkup(
-        createElement(ResearchPage, { rawJson: SAVE, ...MAIN })
-      );
+      renderToStaticMarkup(createElement(ResearchPage, { rawJson: SAVE }));
       expect(plan).not.toHaveBeenCalled();
     } finally {
       plan.mockRestore();

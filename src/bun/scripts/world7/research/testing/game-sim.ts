@@ -26,6 +26,10 @@ export type SimOptions = {
   /** What each roll does; a miss when it runs out. */
   outcomes?: Roll[];
   auto?: "on" | "off";
+  /** How long the AUTO button goes on showing what it was after a click. */
+  autoShowsMs?: number;
+  /** Clicks on AUTO the game does not take, the first ones. */
+  lostAutoClicks?: number;
   teleports?: number;
   /** Maps whose point does not take a click. */
   closed?: readonly number[];
@@ -142,10 +146,22 @@ export const createSim = (
       selected = hit;
     }
   };
+  let { lostAutoClicks = 0 } = options;
+  let autoShown: { was: "on" | "off"; until: number } | null = null;
+  const autoButton = (): "on" | "off" =>
+    autoShown !== null && clock < autoShown.until ? autoShown.was : state.auto;
   const clickWorld = (point: Point) => {
     const sparkles = panel();
     mouse = point;
     if (point.y > 505 && point.x > 415 && point.x < 470) {
+      if (lostAutoClicks > 0) {
+        lostAutoClicks--;
+        return;
+      }
+      autoShown = {
+        was: autoButton(),
+        until: clock + (options.autoShowsMs ?? 0),
+      };
       state.auto = state.auto === "on" ? "off" : "on";
     }
     if (!sparkles || state.rolls < 1) {
@@ -187,7 +203,7 @@ export const createSim = (
       if (image === "ui/map") {
         return [{ x: 780, y: 540 }];
       }
-      if (image === `ui/auto/auto_${state.auto}`) {
+      if (image === `ui/auto/auto_${autoButton()}`) {
         return [{ x: 443, y: 540 }];
       }
       const sparkles = image.endsWith("observation_panel") ? panel() : null;

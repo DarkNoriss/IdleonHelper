@@ -92,7 +92,7 @@ export const ResearchView = ({
   forecast = WORKING,
   opened = "lenses",
   viewed = "changes",
-  screen,
+  screen = null,
   ...main
 }: {
   state: GlanceState;
@@ -100,7 +100,7 @@ export const ResearchView = ({
   forecast?: ForecastState;
   opened?: JobKey;
   viewed?: LayoutView;
-  screen: ScreenRate | null;
+  screen?: ScreenRate | null;
 } & MainProps) => {
   const [open, setOpen] = useState<JobKey | null>(opened);
   const [view, setView] = useState<LayoutView>(viewed);
@@ -132,24 +132,23 @@ const NO_SHAPES: readonly GridShape[] = [];
  *  the forecast it shows, null while it shows none. */
 export const ResearchPage = ({
   rawJson,
-  read,
+  read = null,
   onForecast,
   ...main
 }: {
   rawJson: string;
   /** The rate a Run read last; null until one has. */
-  read: ResearchRate | null;
+  read?: ResearchRate | null;
   onForecast?: (shown: ReadyForecast | null) => void;
 } & MainProps) => {
   const state = useGlance(rawJson);
   const glance = state.kind === "ready" ? state.glance : null;
-  const saved = glance?.saved ?? null;
-  const screen = screenRate(read, saved);
+  const screen = screenRate(read, glance?.saved ?? null);
   const measured =
     screen?.multiplier ??
     (state.kind === "ready" ? (state.rate.measured?.multiplier ?? null) : null);
   const plan = useLensPlan(
-    saved?.account ?? null,
+    glance?.saved?.account ?? null,
     measured,
     glance?.shapePlaces ?? NO_SHAPES
   );
