@@ -21,7 +21,7 @@ Captured live on 2026-12-23, 22:48 to 23:00 (UTC+1), with the supervisor's go-ah
 
 So `hover` changes nothing in a frozen game. That alone proves nothing: #453 found it no reliable check in a healthy one.
 
-CPU is **not a sign**. This frozen game used more than the healthy one did later (renderer 5 to 27 % of a core).
+CPU is **not a sign**. This frozen game used more than the healthy one did later (renderer 3 to 27 % of a core, but in a connected session; the new game used about 36 to 41 % while disconnected and black).
 
 ## Closing
 
