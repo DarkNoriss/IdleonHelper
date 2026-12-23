@@ -1,10 +1,10 @@
 # Research (World 7)
 
-What the Save's `Research` key holds, the per-character keys behind it, what the companions add, and the game's formulas. Read by `src/parsers/research.ts` and `src/parsers/research-grid.ts`. Format: [README](README.md).
+What the Save's `Research` key holds, the per-character keys behind it, what the companions add, and the game's formulas. Read by `src/parsers/research.ts` and `src/parsers/research-grid.ts`; the formulas are `src/shared/research/rules.ts` and the game's tables `src/shared/research/tables.ts`. Format: [README](README.md).
 
 ## Sources
 
-- **N.js**: the installed Steam game's `resources/app.asar`, `distBuild/static/game/N.js` (file dated 2026-12-20), read on 2026-12-22 for #363 and #364 and on 2026-12-23 for #402 (companions, `PTimeAway`). Research is `_customBlock_ResearchStuff`.
+- **N.js**: the installed Steam game's `resources/app.asar`, `distBuild/static/game/N.js` (file dated 2026-12-20), read on 2026-12-22 for #363 and #364 and on 2026-12-23 for #402 (companions, `PTimeAway`) and #403 (Stickers, Button, Jelly bonuses, the tables). Research is `_customBlock_ResearchStuff`.
 - **ITB**: IdleonToolbox at commit `62db782f00`, `parsers/world-7/research.ts` and its live test (game 2.3.561). Its Research formulas agree with N.js.
 - **Saves**: Local saves the running game wrote about 3 minutes apart on 2026-12-22 (#363, #364). `verified` here means that a number of the running game agrees: one it wrote to its Save, or one on its screen.
 - **Live**: the Research screens (#365), the Observation panel and one roll (#366, #394), all on 2026-12-22.
@@ -149,6 +149,10 @@ From N.js. `L` is the active character's Research level, `o` an Observation, `G5
   EXP/h    = multiplier * sum over o of glasses(o) * base(o) * (1 + G93*Insight(o)/100) * kalei(o)
   ```
 
+- **The parts of the multiplier a plan can change** (game code; the grid's share verified at four layouts on screen): in the Additive part, `G31 + G50 + G51 + G90 + G110 + G94 * (Insight levels of the open Observations) + G112 * (those found) + Sticker 1`; as factors, `1 + G70/100` and `1 + Button0/100`. On the known Save the Additive part is 1639.056 percent points, and the multiplier 779.668.
+- **Sticker 1** (game code): `5 * Research[9][1] * (1 + (G68 * crowns + 30*Event 37)/100) * (1 + 20*Superbit 62/100)`, with the crowns counted in `Research[11]`. With Menagerie unlock 22 it leaves the Additive part and is a factor of its own.
+- **Button 0** (game code): what the presses give (`OptLacc[594]`) `* (1 + Comp147/100) * (1 + G125/100)`.
+- **Jelly bonus** `b` (game code) is on when `Research[7][9]` is above `b`: Jelly 7 gives 40, Jelly 25 gives 1. The known Save has 10 bosses beaten, so Jelly 7 counts there, and the Insight rates need it.
 - **Insight EXP per hour** (verified, all digits): `3 * monocles(o) * (1 + (G91 + G92)/100) * (1 + 0.35*Emporium46) * (1 + Jelly7/100) * kalei(o)`. The Research multiplier does not touch it, though the screen's "Insight rate" shows it multiplied.
 - **Insight EXP to level** (game code): `(2 + 0.7*o) * (1.75 + o/200)^lv * (1 + o^2/100) + lv`.
 - **Research EXP to level** (verified at 60, 67 and 68): `10*max(0, L-1) + 10*(1 + L^(1 + 0.04*L)/10) * 1.1^L * A^max(0, L-20)`, with the server variable `A_ResXP = 1.01`.
@@ -156,7 +160,7 @@ From N.js. `L` is the active character's Research level, `o` an Observation, `G5
 - **Lenses owned** (game code): `min(80, 1 + Kaleidoscopes + Monocles + Minehead 2, 12, 20 + Event 34 + Comp153 + Sushi 8 + min1(L/10) + min1(L/100) + min1(L/130) + min1(L/140))`; Monocles = level of 91; Kaleidoscopes = level of 72 + Event 33. One fits on an Observation, and one more at levels 40, 70 and 120; at most 4.
 - **Grid shapes owned** (game code): one each at levels 20, 30, 50, 80 and 110, plus `ban_m`, Event 36, Comp54 (from 20), Spelunking lore boss 7 (from 20); at most 10. They turn from level 90.
 - **Rolls** (game code): a day `3 + level of 90 + 3*Event 35 + Sushi 2`; highest `100 + level of 51 + Sushi 30 + Jelly 12 + Mastery 6`; lowest `1 + min(OptLacc[514] * level of 31, 25 * level of 31) + Mastery 1`. A roll finds the Observation when it is at least the number needed.
-- **Observations open** (game code): `min(43, 5*floor((L+10)/10) - floor(L/20) - floor(L/30) - floor(L/50))`. A Lens also needs the Observation's own level.
+- **Observations open** (game code): `min(43, 5*floor((L+10)/10) - floor(L/20) - floor(L/30) - floor(L/50))`. None at level 0, and only the first until that one is found (`Research[2][0]`). A Lens also needs the Observation's own level.
 - **AFK rate** (game code), at most 1: `0.01 + (Comp28 + Gambit 15 + Minehead 1, 10 + G71 + G111 + min(6, Sailing[3][36]) + min(10, card w7b11) + 20*Comp153 + 10*Comp153 upgraded + 2*GemItemsPurchased[45] + Sushi 4, 24)/100`. With the game open, time counts in full.
 - **What can be bought** (game code): the start squares 109, 110, 129 and 130, a square with a level, and a named square with a bought neighbour left, right, above or below; under its maximum, with a point left.
 
