@@ -136,7 +136,7 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
     log("warn", `no Lens moved: ${String(start)}`);
     return;
   }
-  let snapshot = first;
+  let builtAt = memory.builtAt(first);
   let known = start;
   const { character } = start;
 
@@ -144,7 +144,7 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
   const lensesNow = () =>
     memory.lenses(character, {
       lenses: known.lenses,
-      receivedAt: snapshot.receivedAt,
+      builtAt,
     });
   const accountNow = (): ResearchAccount => ({
     ...known.account,
@@ -199,7 +199,8 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
     timeoutMs: number
   ): Promise<boolean> => {
     const deadline = now() + timeoutMs;
-    for (let since = Math.max(after, snapshot.receivedAt); now() < deadline;) {
+    const from = Math.max(after, builtAt);
+    for (let since = from; now() < deadline;) {
       const newer = await save.waitForNewer(since, {
         timeoutMs: deadline - now(),
       });
@@ -207,6 +208,10 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
         return false;
       }
       since = newer.receivedAt;
+      const newerBuiltAt = memory.builtAt(newer);
+      if (newerBuiltAt <= from) {
+        continue;
+      }
       const read = knownFrom(newer);
       if (typeof read === "string") {
         continue;
@@ -214,7 +219,7 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
       if (read.character !== character) {
         throw new LensesFailed("another character is active now");
       }
-      snapshot = newer;
+      builtAt = newerBuiltAt;
       known = read;
       return true;
     }
@@ -573,7 +578,7 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
       ]);
       log(
         "warn",
-        `the Save shows the Lenses as planned, so the formula is off: the layout stays, and the rate on screen is taken${zeros.size > 0 ? `. Counted as 0: ${[...zeros].join(", ")}` : ""}`
+        `the Save shows the Lenses as planned, so the line did not read or the formula is off: the layout stays, and the rate on screen is taken${zeros.size > 0 ? `. Counted as 0: ${[...zeros].join(", ")}` : ""}`
       );
     } else {
       log("info", "plan again from the Lenses in the newer Save");
@@ -602,7 +607,7 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
     log,
     savedMap: () => known.whereabouts.currentMap,
     newerSave: async () => {
-      const came = await newerSave(snapshot.receivedAt, NEWER_SAVE_MS);
+      const came = await newerSave(builtAt, NEWER_SAVE_MS);
       teleporter.worlds = openWorlds(known.whereabouts);
       return came;
     },

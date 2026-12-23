@@ -2,6 +2,7 @@
 import { describe, expect, it } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import type { ResearchTripState } from "@/types/scripts";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
 import { dueWords } from "./due-words";
 import { readGlance } from "./glance";
@@ -25,7 +26,11 @@ const saveText = (change: (key: Research) => void = () => {}, level = 68) => {
 };
 
 /** Each row's words on what is due. */
-const rows = (rawJson = saveText(), plan: LensPlanState = PLANNING) => {
+const rows = (
+  rawJson = saveText(),
+  plan: LensPlanState = PLANNING,
+  seen: ResearchTripState | null = null
+) => {
   const html = renderToStaticMarkup(
     createElement(ResearchView, {
       buyButton: () => null,
@@ -36,6 +41,8 @@ const rows = (rawJson = saveText(), plan: LensPlanState = PLANNING) => {
         rate: NO_RATE,
       },
       plan,
+      seen,
+      tripButton: null,
     })
   );
   return Object.fromEntries(
@@ -88,7 +95,7 @@ describe("each row says whether its job is due, and why", () => {
   it("what cannot be told yet, and what it waits for", () => {
     expect(rows()).toEqual({
       observations:
-        "not known: 8 Observation rolls left, but the app does not read yet whether the way is open to Coralcave Coral, Unblinking Eye, Monster Decoy",
+        "due: 8 Observation rolls left, and the way is open to Coralcave Coral, Unblinking Eye, Monster Decoy",
       buy: "not known: whether a Research Point is left takes bonuses the app does not read yet",
       lenses: "not known: it waits for the plan",
       shapes: "not known: it waits for the plan",
@@ -103,7 +110,7 @@ describe("each row says whether its job is due, and why", () => {
     });
   });
 
-  it("a trip without a roll, and to a map no teleport goes to", () => {
+  it("a trip without a roll, and one that is left to the player", () => {
     expect(rows(saveText((key) => (key[7]![2] = 0))).observations).toBe(
       "not due: no Observation roll is left before the daily reset"
     );
@@ -111,8 +118,41 @@ describe("each row says whether its job is due, and why", () => {
       key[2] = key[2]!.map((_, o) => (o === 13 ? 0 : 1));
     });
     expect(rows(found).observations).toBe(
-      "not due: no teleport goes to the map of Meenie Cactus"
+      "not due: no trip goes to the map of Meenie Cactus"
     );
+  });
+
+  it("a trip whose way the Save does not tell", () => {
+    const { data } = JSON.parse(saveText());
+    const lost = JSON.stringify({
+      ...sampleSave,
+      data: { ...data, KLA_2: undefined },
+    });
+    expect(rows(lost).observations).toStartWith(
+      "not known: 8 Observation rolls left"
+    );
+  });
+
+  it("a trip after what the last one saw, though the Save is older", () => {
+    const trip = (seen: Partial<ResearchTripState>) =>
+      rows(saveText(), PLANNING, {
+        rolls: null,
+        notSeen: [],
+        found: [],
+        ...seen,
+      }).observations;
+    const until = Date.now() + 60_000;
+    expect(trip({ rolls: { left: 0, seenAt: Date.now(), until } })).toBe(
+      "not due: no Observation roll is left before the daily reset"
+    );
+    expect(trip({ found: [26, 27, 28] })).toBe(
+      "not due: every open Observation is found"
+    );
+    expect(trip({ notSeen: [{ observation: 27, until }] })).toBe(
+      "due: 8 Observation rolls left, and the way is open to Coralcave Coral, Monster Decoy"
+    );
+    const hidden = [26, 27, 28].map((observation) => ({ observation, until }));
+    expect(trip({ notSeen: hidden })).toContain("did not come into view");
   });
 
   it("level 0", () => {
@@ -133,9 +173,7 @@ describe("each row says whether its job is due, and why", () => {
       key[7]![7] = 0;
     }, 1);
     expect(rows(start)).toEqual({
-      observations: expect.stringContaining(
-        "not known: 8 Observation rolls left"
-      ),
+      observations: expect.stringContaining("due: 8 Observation rolls left"),
       buy: "not due: the game sells none before the first Lens is placed",
       lenses: "not due: no Observation found is open, so nothing can earn yet",
       shapes:

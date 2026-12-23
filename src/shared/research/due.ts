@@ -6,7 +6,6 @@
 import type { GridShape } from "@/types/research";
 import { CLOUD_WRITE_INTERVAL_MS } from "../save-lag";
 import { pointsToSpend } from "./buy-plan";
-import { OBSERVATION_MAPS } from "./maps";
 import {
   openObservations,
   owned,
@@ -27,17 +26,9 @@ const LENS_WAIT_MS = 5 * MINUTE_MS;
 /** Research Auto's jobs, in the order it plays them. */
 export type ResearchJob = "observations" | "buy" | "lenses" | "shapes";
 
-/** Whether an Observation's map can be reached, by Observation. One left out
- *  is not known. */
+/** Whether an Observation trip can go for an Observation, by Observation
+ *  (`reachOf` in trip.ts). One left out is not known. */
 export type Reach = ReadonlyMap<number, boolean>;
-
-/** What is known without the character: no teleport goes to a map without a
- *  point on the world map (ADR 0055). */
-export const KNOWN_REACH: Reach = new Map(
-  OBSERVATIONS.flatMap(({ map }, observation) =>
-    OBSERVATION_MAPS.get(map)?.point === null ? [[observation, false]] : []
-  )
-);
 
 /** What the Save says that the decision needs. */
 export type DueSave = {

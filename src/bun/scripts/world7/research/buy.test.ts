@@ -70,6 +70,30 @@ describe("a Run", () => {
     expect(run.logs.join("\n")).toContain("bought 4 of the 4 levels");
   });
 
+  test("with an old Save waits for new game data, not for the old one again", async () => {
+    const run = sim();
+    const old = run.deps.save.latest()!;
+    run.character.map = 300;
+    const comes = [
+      // Built again from the same game data, as for a companion update.
+      { save: structuredClone(old.save) },
+      { save: saveOf(run.state.levels, 251), fromCache: true },
+      { save: saveOf(run.state.levels, 300) },
+    ];
+    run.deps.save.waitForNewer = async () => {
+      await run.deps.wait(60_000);
+      const now = run.deps.now();
+      const next = comes.shift();
+      return next === undefined
+        ? null
+        : { ...old, lastUpdated: now, receivedAt: now, ...next };
+    };
+    await runBuys(run.deps, LIST);
+    expect(comes).toEqual([]);
+    expect(run.logs.join("\n")).toContain("bought 4 of the 4 levels");
+    expect(run.character).toMatchObject({ map: 300, teleportedTo: [] });
+  });
+
   test("buys a square that the buy before it opened", async () => {
     // N4 has no bought neighbour until M4 has a level.
     const levels = ACCOUNT.squares.map(({ level }, square) =>

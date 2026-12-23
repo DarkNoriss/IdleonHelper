@@ -30,6 +30,8 @@ export type SimOptions = {
   autoShowsMs?: number;
   /** Clicks on AUTO the game does not take, the first ones. */
   lostAutoClicks?: number;
+  /** How long the panel stays after the click that found it. */
+  findShowsMs?: number;
   teleports?: number;
   /** Maps whose point does not take a click. */
   closed?: readonly number[];
@@ -95,7 +97,22 @@ export const createSim = (
       ? null
       : { observation, at: arrival.at };
   };
+  let lastFind: {
+    map: number;
+    observation: number;
+    at: Point;
+    until: number;
+  } | null = null;
   const panel = () => {
+    if (
+      lastFind &&
+      mouse &&
+      lastFind.map === state.map &&
+      !isMapOpen &&
+      clock < lastFind.until
+    ) {
+      return lastFind;
+    }
     const sparkles = here();
     return sparkles &&
       mouse &&
@@ -164,7 +181,8 @@ export const createSim = (
       };
       state.auto = state.auto === "on" ? "off" : "on";
     }
-    if (!sparkles || state.rolls < 1) {
+    // Nothing takes a click while a find shows.
+    if (!sparkles || sparkles === lastFind || state.rolls < 1) {
       return;
     }
     const outcome = outcomes.shift() ?? "miss";
@@ -175,6 +193,11 @@ export const createSim = (
     state.rolled.push(sparkles.observation);
     if (outcome === "find") {
       state.found.push(sparkles.observation);
+      lastFind = {
+        map: state.map,
+        ...sparkles,
+        until: clock + (options.findShowsMs ?? 4300),
+      };
     }
   };
 
@@ -256,12 +279,16 @@ export const createSim = (
     },
   };
 
-  const snapshot = (): SaveSnapshot => ({
-    save: saveOf(state),
-    lastUpdated: clock,
-    receivedAt: clock,
-    fromCache: false,
-  });
+  const snapshot = (): SaveSnapshot => {
+    const saved = saveOf(state);
+    return {
+      // The game's clock goes on, so no two Saves it writes are the same.
+      save: { ...saved, data: { ...saved.data, CloudsaveTimer: clock / 1000 } },
+      lastUpdated: clock,
+      receivedAt: clock,
+      fromCache: false,
+    };
+  };
   let latest = snapshot();
   /** When the next Saves come, ms from the wait; none left, none comes. */
   const saves: number[] = [];

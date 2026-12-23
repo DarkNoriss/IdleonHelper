@@ -8,6 +8,7 @@ import type { ResearchData } from "@/types/research";
 import type { KillsLeft, Whereabouts } from "@/types/whereabouts";
 import { CLOUD_WRITE_INTERVAL_MS } from "../save-lag";
 import { ARRIVALS, type Arrival, LEFT_TO_THE_PLAYER } from "./arrivals";
+import type { Reach } from "./due";
 import { lensSum, openObservations } from "./rules";
 import { OBSERVATIONS } from "./tables";
 import { PORTALS_TO, townOf, worldOf, WORLDS } from "./world-map";
@@ -233,6 +234,36 @@ export const missingOnes = (
       map,
       notOnTrip,
     }));
+};
+
+/** Which missing Observations a trip could go for, whatever the rolls and what
+ *  the last trips saw. One is left out while the Save does not say. */
+export const reachOf = (
+  research: ResearchData,
+  whereabouts: Whereabouts | null
+): Reach => {
+  const { currentMap, carriesTeleportBane, isInForm } = characterOf(
+    research,
+    whereabouts
+  );
+  const nothing = { notSeen: [], found: [] };
+  return new Map(
+    missingOnes(research, whereabouts, nothing).flatMap(
+      ({ observation, notOnTrip }): [number, boolean][] => {
+        if (LEFT_TO_THE_PLAYER.has(observation)) {
+          return [[observation, false]];
+        }
+        return currentMap === null
+          ? []
+          : [
+              [
+                observation,
+                notOnTrip === null && !carriesTeleportBane && !isInForm,
+              ],
+            ];
+      }
+    )
+  );
 };
 
 /** The rolls left: the panel's count while a Save may not show it yet. */

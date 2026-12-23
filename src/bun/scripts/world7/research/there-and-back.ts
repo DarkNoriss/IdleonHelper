@@ -100,6 +100,30 @@ export const openResearch = async ({
 const endsInPlace = (error: unknown): boolean =>
   error instanceof OperationCancelledError || error instanceof FrozenFrames;
 
+/** Waits for a Save with other game data. The app can receive an old one again,
+ *  or build it again from the same data; one from the cache has no known age
+ *  (#408, #411). */
+const waitForNewData = async (
+  { save, now }: AwayDeps,
+  old: SaveSnapshot
+): Promise<SaveSnapshot | null> => {
+  const deadline = now() + NEWER_SAVE_MS;
+  for (let since = old.receivedAt; now() < deadline;) {
+    const newer = await save.waitForNewer(since, {
+      timeoutMs: deadline - now(),
+    });
+    if (newer === null) {
+      return null;
+    }
+    // About 1 ms for a real Save.
+    if (!newer.fromCache && !Bun.deepEquals(newer.save.data, old.save.data)) {
+      return newer;
+    }
+    since = newer.receivedAt;
+  }
+  return null;
+};
+
 /**
  * Does `work` on the open Research screen and brings the character back, also
  * when the work fails. Returns why the character stays where it is, with no
@@ -110,7 +134,7 @@ export const onResearchScreen = async (
   start: { snapshot: SaveSnapshot; character: SavedCharacter },
   work: () => Promise<void>
 ): Promise<string | null> => {
-  const { game, save, log, wait, now, clearScreen } = deps;
+  const { game, log, wait, now, clearScreen } = deps;
   let { snapshot, character } = start;
   if (openWorlds(character.whereabouts) < TOWN_WORLD) {
     return "World 7 is not open to the active character";
@@ -127,9 +151,7 @@ export const onResearchScreen = async (
     log,
     savedMap: () => character.whereabouts.currentMap,
     newerSave: async () => {
-      const newer = await save.waitForNewer(snapshot.receivedAt, {
-        timeoutMs: NEWER_SAVE_MS,
-      });
+      const newer = await waitForNewData(deps, snapshot);
       const read = newer === null ? null : savedCharacterOf(newer);
       if (
         newer === null ||

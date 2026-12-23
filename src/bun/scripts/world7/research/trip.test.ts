@@ -120,6 +120,35 @@ describe("a roll that takes the panel away", () => {
     expect(run.state.map).toBe(305);
   });
 
+  test("is seen before the next click too, when the panel goes that soon", async () => {
+    for (const findShowsMs of [0, 700, 1300, 2500]) {
+      const run = sim({
+        missing: [26, 27],
+        outcomes: ["miss", "find", "miss"],
+        findShowsMs,
+      });
+      run.saves.push(60_000);
+      await runObservationTrip(run.deps);
+      expect(run.state.found).toEqual([27]);
+      expect(run.state.rolled).toEqual([27, 27, 26]);
+      expect(run.state).toMatchObject({ map: 305, auto: "on" });
+      expect(run.logs.join("\n")).toContain("found Unblinking Eye, 1 rolls");
+    }
+  });
+
+  test("the day's last roll can be a find: the log says so, and no Save is waited for", async () => {
+    const run = sim({ rolls: 2, outcomes: ["miss", "find"] });
+    const start = run.deps.now();
+    await runObservationTrip(run.deps);
+    expect(run.logs.join("\n")).toContain("may have found Coralcave Coral");
+    expect(run.logs.join("\n")).not.toContain("missed");
+    expect(run.state).toMatchObject({ rolls: 0, map: 305, auto: "on" });
+    expect(run.deps.now() - start).toBeLessThan(60_000);
+    const missed = sim({ rolls: 2 });
+    await runObservationTrip(missed.deps);
+    expect(missed.logs.join("\n")).not.toContain("may have found");
+  });
+
   test("a Save that does not count it yet is no answer", async () => {
     const run = sim({ missing: [26, 27], outcomes: ["find"], rolls: 2 });
     const { waitForNewer } = run.deps.save;
@@ -193,14 +222,32 @@ describe("the daily reset passing during a trip", () => {
     const data = {
       ...saved.save.data,
       TimeAway: {
-        GlobalTime: run.deps.now() / 1000 - 86_400 + 4,
-        ShopRestock: 86_400,
+        // The game's clock is far behind ours: it does not count.
+        GlobalTime: run.deps.now() / 1000 - 5600,
+        ShopRestock: 4,
       },
     };
     run.deps.save.latest = () =>
       ({ ...saved, save: { ...saved.save, data } }) as typeof saved;
     return run;
   };
+
+  test("is counted from when a cached Save was built, not from its receipt", async () => {
+    const run = sim({ hidden: [311] });
+    const saved = run.deps.save.latest()!;
+    const hour = 60 * 60_000;
+    const TimeAway = { GlobalTime: 0, ShopRestock: 5 * 3600 };
+    const cached = {
+      ...saved,
+      lastUpdated: saved.receivedAt - 4 * hour,
+      save: { ...saved.save, data: { ...saved.save.data, TimeAway } },
+    } as typeof saved;
+    run.deps.save.latest = () => cached;
+    await runObservationTrip(run.deps);
+    const notSeen = (at: number) => run.deps.memory.trip(at).notSeen;
+    expect(notSeen(saved.receivedAt + 0.9 * hour)).toEqual([26]);
+    expect(notSeen(saved.receivedAt + 1.1 * hour)).toEqual([]);
+  });
 
   test("does not send the character out again once the panel says none is left", async () => {
     const run = atReset({});
@@ -213,6 +260,49 @@ describe("the daily reset passing during a trip", () => {
     const run = atReset({ hidden: [311] });
     await runObservationTrip(run.deps);
     expect(run.state.teleportedTo).toEqual([311, 305]);
+  });
+});
+
+describe("switching AUTO", () => {
+  const autoClicks = (run: ReturnType<typeof sim>) =>
+    clicksOn(run, { x: 443, y: 540 });
+
+  test("a change the button shows late gets no second click", async () => {
+    for (const autoShowsMs of [0, 700, 1200, 1900]) {
+      const run = sim({ autoShowsMs });
+      await runObservationTrip(run.deps);
+      expect(run.state).toMatchObject({ map: 305, auto: "on" });
+      expect(autoClicks(run)).toBe(2); // off, and on again at home
+    }
+  });
+
+  test("a click the game does not take is sent again", async () => {
+    const run = sim({ lostAutoClicks: 2 });
+    await runObservationTrip(run.deps);
+    expect(run.state).toMatchObject({ rolls: 0, map: 305, auto: "on" });
+    expect(autoClicks(run)).toBe(3 + 1);
+  });
+
+  test("three clicks that do not show end it by name, before it leaves", async () => {
+    const run = sim({ lostAutoClicks: 3 });
+    await expect(runObservationTrip(run.deps)).rejects.toThrow(
+      "AUTO could not be turned off: 3 clicks did not show"
+    );
+    expect(autoClicks(run)).toBe(3);
+    expect(run.state).toMatchObject({ teleportedTo: [], auto: "on" });
+  });
+
+  test("the two seconds are by the clock, slow looks included", async () => {
+    const run = sim({ lostAutoClicks: 3, lookMs: 500 });
+    const start = run.deps.now();
+    await expect(runObservationTrip(run.deps)).rejects.toThrow("3 clicks");
+    expect(run.deps.now() - start).toBeLessThan(16_000);
+  });
+
+  test("AUTO that is right already gets no click", async () => {
+    const run = sim({ auto: "off" });
+    await runObservationTrip(run.deps);
+    expect(autoClicks(run)).toBe(0);
   });
 });
 

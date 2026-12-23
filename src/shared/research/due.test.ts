@@ -4,7 +4,6 @@ import {
   type DuePlan,
   type DueSave,
   decideDue,
-  KNOWN_REACH,
   layoutBasis,
   type News,
   nextLook,
@@ -150,13 +149,6 @@ describe("an Observation trip", () => {
       due: null,
       why: { kind: "wayUnknown", rolls: 8, observations: [26, 27, 28] },
     });
-  });
-
-  it("knows the two maps without a point on the world map as out of reach", () => {
-    expect([...KNOWN_REACH]).toEqual([
-      [13, false],
-      [17, false],
-    ]);
   });
 
   it("leaves out one that did not come into view, until the reset by the game's clock", () => {
