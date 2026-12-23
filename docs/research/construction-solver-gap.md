@@ -6,7 +6,7 @@ Research for wayfinder ticket #468 (map #462). Formulas from `construction-cog-b
 
 - **Save**: the supervisor's Local save of 2026-12-23, read only. One Save, one day. The Save itself is not committed.
 - **Our solver**: `src/bun/scripts/world3/construction/construction-solver.ts` at `61a4eb13`, called directly, unchanged.
-- **Tools**: [`construction-solver-gap/`](construction-solver-gap/): `model.ts` (the formulas), `anneal.ts` (the throwaway search), `ours.ts`, `bound.ts`, `balance.ts`, `side.ts`, `drags.ts`, `short.ts`, `time.ts`. Each takes the Save's path.
+- **Tools**: [`construction-solver-gap/`](construction-solver-gap/): `model.ts` (the formulas), `anneal.ts` (the throwaway search), `ours.ts`, `bound.ts`, `balance.ts`, `side.ts`, `drags.ts`, `short.ts`, `time.ts`, `gap.ts`. Each takes the Save's path.
 - **Check**: the model gives 1.03775e18 build rate and 1.58566e16 Flaggy rate for today's board, the numbers #463 matched to the running game.
 - **Nothing was laid in the game.** All gains are calculated. Times are from a PC that ran up to eight searches and other sessions at once, so they are too long rather than too short.
 
