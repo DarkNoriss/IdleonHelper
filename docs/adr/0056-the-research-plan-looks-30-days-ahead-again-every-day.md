@@ -8,10 +8,10 @@ Each time **Research Auto** plans, it looks a full 30 days ahead. There is no fi
 
 Modelled on the real account over 90 days, planned daily. EXP in total, against Lenses never moved:
 
-| | Day 30 | Day 60 | Day 90 |
-|---|---|---|---|
-| Again 30 days ahead every day | +25% | +66% | +93% |
-| Fixed 30-day periods | +30% | +63% | +89% |
+|                                                   | Day 30      | Day 60        | Day 90        |
+| ------------------------------------------------- | ----------- | ------------- | ------------- |
+| Again 30 days ahead every day                     | +25%        | +66%          | +93%          |
+| Fixed 30-day periods                              | +30%        | +63%          | +89%          |
 | The same two, with missing **Observations** found | +78% / +94% | +212% / +217% | +285% / +280% |
 
 - **The gain holds**, which is what ADR 0054 asked to be checked. Looking ahead again is behind at day 30 and slightly ahead at day 90, though day 90 is where a fixed period has just harvested. The two are close.
