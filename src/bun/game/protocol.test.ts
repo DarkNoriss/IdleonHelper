@@ -274,7 +274,8 @@ describe("protocol fixtures: requests the Game control writes", () => {
       const pending = call(createGameControl(connection)).catch(() => {});
       connection.close("test over");
       await pending;
-      expect({ ...sent[0], id: "req-1" }).toEqual(await fixture(name));
+      const request: Record<string, unknown> = { ...sent[0], id: "req-1" };
+      expect(request).toEqual(await fixture(name));
     });
   }
 });
