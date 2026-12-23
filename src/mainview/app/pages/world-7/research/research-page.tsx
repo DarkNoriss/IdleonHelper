@@ -1,14 +1,17 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert } from "@/components/terminal/alert";
 import { Block } from "@/components/terminal/block";
 import { useTickingAge } from "@/hooks/use-ticking-age";
 import { fmtAge } from "@/lib/format-age";
 import type { GridShape } from "@/types/research";
+import type { ReadyForecast } from "./daily-forecast";
+import { ForecastPanel } from "./forecast-panel";
 import type { ResearchGlance } from "./glance";
 import { type JobKey, Jobs } from "./jobs";
 import type { LayoutView } from "./layout-switch";
 import type { RateWatch } from "./measured-rate";
 import { Notes } from "./notes";
+import { type ForecastState, useForecast } from "./use-forecast";
 import { type GlanceState, useGlance } from "./use-glance";
 import { type LensPlanState, useLensPlan } from "./use-lens-plan";
 import { hoursAndMinutes } from "./words";
@@ -34,7 +37,7 @@ const Status = ({
   const { level, levelProgress } = glance;
   return (
     <Block
-      className="mb-0 font-mono text-[11px] text-text-dim"
+      className="mb-0 self-start font-mono text-[11px] text-text-dim"
       tag="save"
       title="research"
     >
@@ -63,16 +66,20 @@ const MESSAGES: Record<Exclude<GlanceState["kind"], "ready">, string> = {
   "no-research": "this Save holds no Research",
 };
 
+const WORKING: ForecastState = { kind: "working" };
+
 /** The Research page of a state; `opened` is the row open at first and
  *  `viewed` the layout its board shows once there is a plan. */
 export const ResearchView = ({
   state,
   plan,
+  forecast = WORKING,
   opened = "lenses",
   viewed = "changes",
 }: {
   state: GlanceState;
   plan: LensPlanState;
+  forecast?: ForecastState;
   opened?: JobKey;
   viewed?: LayoutView;
 }) => {
@@ -84,7 +91,10 @@ export const ResearchView = ({
   const { glance, newer, rate } = state;
   return (
     <div className="flex flex-col gap-3">
-      <Status glance={glance} newer={newer} rate={rate} />
+      <div className="grid items-start gap-3 lg:grid-cols-[1fr_400px]">
+        <Status glance={glance} newer={newer} rate={rate} />
+        <ForecastPanel state={forecast} />
+      </div>
       <Notes glance={glance} />
       <Jobs
         glance={glance}
@@ -98,13 +108,27 @@ export const ResearchView = ({
 
 const NO_SHAPES: readonly GridShape[] = [];
 
-/** The Research page of a Save's text; "" for no Save. */
-export const ResearchPage = ({ rawJson }: { rawJson: string }) => {
+/** The Research page of a Save's text; "" for no Save. `onForecast` is told
+ *  the forecast it shows, null while it shows none. */
+export const ResearchPage = ({
+  rawJson,
+  onForecast,
+}: {
+  rawJson: string;
+  onForecast?: (shown: ReadyForecast | null) => void;
+}) => {
   const state = useGlance(rawJson);
+  const glance = state.kind === "ready" ? state.glance : null;
+  const measured =
+    state.kind === "ready" ? (state.rate.measured?.multiplier ?? null) : null;
   const plan = useLensPlan(
-    state.kind === "ready" ? (state.glance.saved?.account ?? null) : null,
-    state.kind === "ready" ? (state.rate.measured?.multiplier ?? null) : null,
-    state.kind === "ready" ? state.glance.shapePlaces : NO_SHAPES
+    glance?.saved?.account ?? null,
+    measured,
+    glance?.shapePlaces ?? NO_SHAPES
   );
-  return <ResearchView plan={plan} state={state} />;
+  const forecast = useForecast(glance, measured, plan);
+  useEffect(() => {
+    onForecast?.(forecast.kind === "ready" ? forecast : null);
+  }, [forecast, onForecast]);
+  return <ResearchView forecast={forecast} plan={plan} state={state} />;
 };
