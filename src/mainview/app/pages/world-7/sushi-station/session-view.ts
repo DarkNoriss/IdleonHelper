@@ -2,10 +2,10 @@
 // Cycle summaries (#250) alone: the status strip, the tiles, the milestones
 // and the chart's points. The components only lay these out.
 
+import type { SessionInfo } from "@/shared/sessions";
 import type {
   CycleSummary,
   CycleSummaryAdded,
-  SessionInfo,
 } from "@/shared/sushi/cycle-summary";
 import { comboMulti } from "@/shared/sushi/rules";
 import { upgradeName } from "@/shared/sushi/upgrades";
