@@ -58,10 +58,10 @@ export const createLensMemory = (
      *  tell. */
     lenses: (
       character: number,
-      saved: { lenses: Lens[]; receivedAt: number }
+      saved: { lenses: Lens[]; builtAt: number }
     ): { lenses: Lens[]; sure: boolean } => {
       const { drags } = own(character);
-      return drags === null || saved.receivedAt > drags.at + SAVE_TRAVEL_MS
+      return drags === null || saved.builtAt > drags.at + SAVE_TRAVEL_MS
         ? { lenses: saved.lenses, sure: true }
         : drags;
     },

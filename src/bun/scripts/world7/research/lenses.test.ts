@@ -190,6 +190,29 @@ describe("a Save that is old", () => {
     expect(warnings(run)[0]).toMatch(/predicted [\d,]+, read [\d,]+/);
   });
 
+  test("an old Save that is received again does not count as a newer one", async () => {
+    for (const again of [
+      (now: number) => ({ receivedAt: now }),
+      (now: number) => ({ receivedAt: now, lastUpdated: now, fromCache: true }),
+    ]) {
+      const run = sim();
+      run.saves.length = 0;
+      const old = run.deps.save.latest()!;
+      let handed = false;
+      const { waitForNewer } = run.deps.save;
+      run.deps.save.waitForNewer = async (after, options) => {
+        if (handed) {
+          return waitForNewer(after, options);
+        }
+        handed = true;
+        await run.deps.wait(60_000);
+        return { ...old, ...again(run.deps.now()) };
+      };
+      await expect(runLenses(run.deps)).rejects.toThrow("no newer Save");
+      expect(run.drags()).toEqual([]);
+    }
+  });
+
   test("another level on screen than in the newer Save stops the Run", async () => {
     const run = sim({ level: 69 });
     await expect(runLenses(run.deps)).rejects.toThrow("Research level");

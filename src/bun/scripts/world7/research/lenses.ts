@@ -90,6 +90,15 @@ type Known = {
 /** Ends the Run as failed, once the character is back. */
 class LensesFailed extends Error {}
 
+/** Until when a Save can show what was done in the game: when it was built, not
+ *  received, since an old one can be received again hours later (#408). 0 for
+ *  one from the cache, whose age is not known. */
+const builtAt = ({
+  lastUpdated,
+  receivedAt,
+  fromCache,
+}: SaveSnapshot): number => (fromCache ? 0 : (lastUpdated ?? receivedAt));
+
 /** What the Save holds, or why it is not enough. A few milliseconds' work:
  *  only Research and the whereabouts keys are parsed. */
 const knownFrom = ({ save }: SaveSnapshot): Known | string => {
@@ -144,7 +153,7 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
   const lensesNow = () =>
     memory.lenses(character, {
       lenses: known.lenses,
-      receivedAt: snapshot.receivedAt,
+      builtAt: builtAt(snapshot),
     });
   const accountNow = (): ResearchAccount => ({
     ...known.account,
@@ -199,7 +208,8 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
     timeoutMs: number
   ): Promise<boolean> => {
     const deadline = now() + timeoutMs;
-    for (let since = Math.max(after, snapshot.receivedAt); now() < deadline;) {
+    const from = Math.max(after, builtAt(snapshot));
+    for (let since = from; now() < deadline;) {
       const newer = await save.waitForNewer(since, {
         timeoutMs: deadline - now(),
       });
@@ -207,6 +217,9 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
         return false;
       }
       since = newer.receivedAt;
+      if (builtAt(newer) <= from) {
+        continue;
+      }
       const read = knownFrom(newer);
       if (typeof read === "string") {
         continue;
@@ -602,7 +615,7 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
     log,
     savedMap: () => known.whereabouts.currentMap,
     newerSave: async () => {
-      const came = await newerSave(snapshot.receivedAt, NEWER_SAVE_MS);
+      const came = await newerSave(builtAt(snapshot), NEWER_SAVE_MS);
       teleporter.worlds = openWorlds(known.whereabouts);
       return came;
     },
