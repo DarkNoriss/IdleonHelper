@@ -1,6 +1,7 @@
 import type { Point } from "../../../game/game";
 import { gameDefaults } from "../../../game/game-defaults";
-import { logger } from "../../../utils/index";
+import { logger } from "../../../utils/logger";
+import { checkedDrag, type DragOutcome } from "../../_shared/checked-drag";
 import { defineScript } from "../../define-script";
 import { navigation } from "../../game-nav/index";
 import { closeMenu } from "../../keys";
@@ -13,7 +14,38 @@ import {
 const SCROLL_DELTA = 120;
 const STORAGE_PATH = "ui/codex/quik-ref/storage";
 const TICKET = { image: "game-items/crop_transfer_ticket" };
-const EMPTY_SLOT = { image: `${STORAGE_PATH}/storage_empty` };
+/** Right of the middle between storage and inventory: an empty storage slot looks the same. */
+const EMPTY_SLOT = {
+  image: `${STORAGE_PATH}/storage_empty`,
+  region: {
+    x: Math.round((STORAGE_CENTER.x + INVENTORY_CENTER.x) / 2),
+    y: 0,
+    width: 100_000,
+    height: 100_000,
+  },
+};
+
+/** Two Sightings this close together are the same inventory slot; slots lie much further apart. */
+const SAME_SLOT_PX = 10;
+
+const hasSlot = (slots: Point[], slot: Point): boolean =>
+  slots.some(
+    (s) =>
+      Math.abs(s.x - slot.x) <= SAME_SLOT_PX &&
+      Math.abs(s.y - slot.y) <= SAME_SLOT_PX
+  );
+
+/** What the empty slots say about a ticket dragged to `target`. */
+const judgeTicket = (
+  before: Point[],
+  after: Point[],
+  target: Point
+): DragOutcome => {
+  if (!hasSlot(after, target)) {
+    return "landed";
+  }
+  return before.every((slot) => hasSlot(after, slot)) ? "unchanged" : "other";
+};
 
 export default defineScript({
   id: "world6.farming.beanTradingGetTickets",
@@ -89,25 +121,21 @@ export default defineScript({
       interval: 20,
     });
 
-    // 9. Loop: split and drag tickets to empty inventory slots
-    const usedSlots: Point[] = [];
+    // 9. Loop: split and drag tickets to empty inventory slots, each checked
+    // A slot that took a ticket is no longer empty, so the first empty one is free.
+    const lookEmpty = async () =>
+      (await game.look(EMPTY_SLOT)).map((s) => s.point);
     for (let i = 1; i <= BEAN_TRADING_TICKET_COUNT; i++) {
-      // Find empty inventory slots and pick one we haven't used yet
-      const emptySlots = (await game.look(EMPTY_SLOT)).map((s) => s.point);
-      let targetSlot = emptySlots.find(
-        (slot) =>
-          !usedSlots.some((used) => used.x === slot.x && used.y === slot.y)
-      );
-
-      if (!targetSlot) {
+      let emptySlots = await lookEmpty();
+      if (emptySlots.length === 0) {
         logger.log(
           "bean-trading-get-tickets - no empty slot, scrolling inventory"
         );
         await game.scroll(INVENTORY_CENTER, -SCROLL_DELTA);
-        usedSlots.length = 0;
-        targetSlot = (await game.waitFor(EMPTY_SLOT))[0]?.point;
+        emptySlots = (await game.waitFor(EMPTY_SLOT)).map((s) => s.point);
       }
 
+      const targetSlot = emptySlots[0];
       if (!targetSlot) {
         logger.log(
           "bean-trading-get-tickets - no empty slots available, stopping"
@@ -115,10 +143,22 @@ export default defineScript({
         break;
       }
 
-      usedSlots.push(targetSlot);
-      await game.drag(okPosition, targetSlot, { instant: true });
+      const { outcome, sends } = await checkedDrag(game, token, {
+        from: okPosition,
+        to: targetSlot,
+        options: { instant: true },
+        read: lookEmpty,
+        judge: (after) => judgeTicket(emptySlots, after, targetSlot),
+      });
+      if (outcome === "unchanged") {
+        logger.log(
+          `bean-trading-get-tickets - no ticket arrived in ${sends} drags, stopping after ${i - 1}/${BEAN_TRADING_TICKET_COUNT}`
+        );
+        break;
+      }
+      // "other": the ticket lies on another slot, which is as good.
       logger.log(
-        `bean-trading-get-tickets - ticket ${i}/${BEAN_TRADING_TICKET_COUNT}`
+        `bean-trading-get-tickets - ticket ${i}/${BEAN_TRADING_TICKET_COUNT}${sends > 1 ? ` (drag ${sends})` : ""}`
       );
     }
 

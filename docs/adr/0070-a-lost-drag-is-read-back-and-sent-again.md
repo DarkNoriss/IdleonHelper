@@ -23,7 +23,7 @@ What a Script has to do, and what is not proven, is in [`docs/game-input.md`](..
 ## Consequences
 
 - A Script that drags without reading the result is a defect, even if it works on a fresh game.
-- The redo is written per Script today. #483 is to build one shared helper for a single drag and use it where there is none.
+- A single drag goes through the shared `checkedDrag` (#483). Sushi's and Research's loops stay their own, as their reads do more than check the drag.
 - A lost drag costs its read time: up to 1.5 s in Sushi (ADR 0037), and one redo round after a batch of Swaps (ADR 0021). Both stay as they are.
 - Input that is still lost after the last redo can mean a frozen game. Telling the two apart belongs to #451, not to the Script.
 - Look at this again if a Script cannot read its result, or if losses on a fresh game rise well above 2 %. The waiting drag is then the first thing to try.

@@ -1,143 +1,182 @@
-import { describe, expect, test } from "bun:test";
-import type { Target } from "../../../game/game";
-import { createCancellationToken } from "../../../utils/cancellation-token";
+import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
+import {
+  createCancellationToken,
+  OperationCancelledError,
+} from "../../../utils/cancellation-token";
 import { createFakeGame } from "../../_shared/testing/fake-game";
+import { CARD_CATEGORIES } from "./card-categories";
 import { navigateToCategory } from "./card-navigation";
 
-const DIR = "ui/codex/cards";
 const TOP = { x: 410, y: 173 };
 const BOTTOM = { x: 410, y: 491 };
+/** The list is held 7 px above the middle of a header. */
+const HOLD = 7;
+const LOOK_MS = 500;
+
+afterEach(() => {
+  setSystemTime();
+});
+
+/**
+ * The card list as a strip of headers `gap` px apart, with the first at
+ * `firstY`; a header shows while it is inside the window. A drag moves the
+ * strip with it, down to `minFirstY`, unless `loses` says the game lost it.
+ * Each look takes 500 ms on a clock that stands still otherwise.
+ */
+const cardList = (options: {
+  firstY: number;
+  gap?: number;
+  minFirstY?: number;
+  loses?: (drag: number) => boolean;
+  onDrag?: () => void;
+}) => {
+  const { gap = 150, minFirstY = Number.NEGATIVE_INFINITY } = options;
+  let { firstY } = options;
+  let now = Date.now();
+  setSystemTime(now);
+  const yOf = (index: number) => firstY + index * gap;
+  const fake = createFakeGame(({ image }) => {
+    const index = CARD_CATEGORIES.findIndex((c) => c.categoryImage === image);
+    const y = yOf(index);
+    return y >= 100 && y <= 520 ? [{ x: 300, y }] : [];
+  });
+  const { drag, look } = fake.game;
+  let drags = 0;
+  fake.game.look = (async (...args: Parameters<typeof look>) => {
+    now += LOOK_MS;
+    setSystemTime(now);
+    return look(...args);
+  }) as typeof look;
+  fake.game.drag = async (...args) => {
+    await drag(...args);
+    drags++;
+    if (!options.loses?.(drags)) {
+      firstY = Math.max(minFirstY, firstY + args[1].y - args[0].y);
+    }
+    options.onDrag?.();
+  };
+  const sent = () =>
+    fake.calls.flatMap((call) => (call.op === "drag" ? [call.args] : []));
+  return { ...fake, yOf, sent };
+};
+
+const go = (
+  list: ReturnType<typeof cardList>,
+  category: string,
+  knownIndex?: number,
+  token = createCancellationToken()
+) => navigateToCategory(category, list.game, token, knownIndex);
+
+const INSTANT = { instant: true };
 
 describe("navigateToCategory", () => {
-  test("from an unknown start, finds the visible category in one look and drags it to the top", async () => {
-    const fake = createFakeGame((t) =>
-      t.image === `${DIR}/cards_easy_resources` ? [{ x: 300, y: 250 }] : []
-    );
+  test("the wanted category is the one in view: found in one look and dragged to the top", async () => {
+    const list = cardList({ firstY: -60 });
 
-    const index = await navigateToCategory(
-      "Easy Resources",
-      fake.game,
-      createCancellationToken()
-    );
+    expect(await go(list, "Easy Resources")).toBe(2);
 
-    expect(index).toBe(2);
-    expect(fake.ops()).toEqual(["look", "waitFor", "drag"]);
-    const detect = fake.calls[0] as { targets: Record<string, Target> };
-    expect(detect.targets["0"]).toEqual({
-      image: `${DIR}/cards_blunder_hills`,
-    });
-    expect(fake.calls[2]).toEqual({
-      op: "drag",
-      args: [{ x: 410, y: 243 }, TOP, { instant: true }],
-    });
+    expect(list.sent()).toEqual([[{ x: 410, y: 233 }, TOP, INSTANT]]);
+    expect(list.ops()).toEqual(["look", "waitFor", "drag", "look"]);
+    expect(list.yOf(2)).toBe(TOP.y + HOLD);
   });
 
-  test("prefers the earliest category when several are visible", async () => {
-    const fake = createFakeGame((t) =>
-      t.image === `${DIR}/cards_yum_yum_desert` ||
-      t.image === `${DIR}/cards_easy_resources`
-        ? [{ x: 300, y: 250 }]
-        : []
-    );
+  test("the wanted category is the one in view and its drag is lost: sent again", async () => {
+    const list = cardList({ firstY: -60, loses: (drag) => drag === 1 });
 
-    const index = await navigateToCategory(
-      "Easy Resources",
-      fake.game,
-      createCancellationToken()
-    );
+    await go(list, "Easy Resources");
 
-    expect(index).toBe(2);
-    // Started on Yum-Yum Desert (1): drag it up, see Easy Resources, drag that up.
-    expect(fake.ops()).toEqual([
-      "look",
-      "waitFor",
-      "drag",
-      "look",
-      "waitFor",
-      "drag",
+    expect(list.sent()).toHaveLength(2);
+    expect(list.sent()[1]).toEqual(list.sent()[0]!);
+    expect(list.yOf(2)).toBe(TOP.y + HOLD);
+  });
+
+  test("starts from the earliest category when several are visible", async () => {
+    const list = cardList({ firstY: 0 });
+
+    await go(list, "Easy Resources");
+
+    // Yum-Yum Desert (1) to the top, then Easy Resources from below it.
+    expect(list.sent()).toEqual([
+      [{ x: 410, y: 143 }, TOP, INSTANT],
+      [{ x: 410, y: 323 }, TOP, INSTANT],
     ]);
   });
 
   test("steps down from a known category, dragging each to the top", async () => {
-    const fake = createFakeGame((t) =>
-      t.image.startsWith(`${DIR}/cards_`) ? [{ x: 300, y: 100 }] : []
-    );
+    const list = cardList({ firstY: 200 });
 
-    const index = await navigateToCategory(
-      "Easy Resources",
-      fake.game,
-      createCancellationToken(),
-      0
-    );
+    expect(await go(list, "Easy Resources", 0)).toBe(2);
 
-    expect(index).toBe(2);
-    expect(fake.ops()).toEqual([
-      "waitFor",
-      "drag",
-      "look",
-      "waitFor",
-      "drag",
-      "look",
-      "waitFor",
-      "drag",
-    ]);
-    expect(fake.calls[2]).toMatchObject({
-      targets: { target: { image: `${DIR}/cards_yum_yum_desert` } },
-    });
-    expect(fake.calls[7]).toEqual({
-      op: "drag",
-      args: [{ x: 410, y: 93 }, TOP, { instant: true }],
-    });
+    expect(list.sent().map((args) => args[1])).toEqual([TOP, TOP, TOP]);
+    expect(list.yOf(2)).toBe(TOP.y + HOLD);
   });
 
   test("steps up toward an earlier category by dragging to the bottom", async () => {
-    const fake = createFakeGame((t) =>
-      t.image.startsWith(`${DIR}/cards_`) ? [{ x: 300, y: 100 }] : []
-    );
+    const list = cardList({ firstY: 30, gap: 150 });
 
-    await navigateToCategory(
-      "Blunder Hills",
-      fake.game,
-      createCancellationToken(),
-      1
-    );
+    expect(await go(list, "Blunder Hills", 1)).toBe(0);
 
-    expect(fake.calls[1]).toEqual({
-      op: "drag",
-      args: [{ x: 410, y: 93 }, BOTTOM, { instant: true }],
+    expect(list.sent().map((args) => args[1])).toEqual([BOTTOM, TOP]);
+    expect(list.yOf(0)).toBe(TOP.y + HOLD);
+  });
+
+  test("a lost step is sent again and the way goes on", async () => {
+    const list = cardList({
+      firstY: 400,
+      gap: 200,
+      loses: (drag) => drag === 1,
     });
-    expect(fake.calls[4]).toEqual({
-      op: "drag",
-      args: [{ x: 410, y: 93 }, TOP, { instant: true }],
-    });
+
+    await go(list, "Easy Resources", 0);
+
+    expect(list.sent()).toHaveLength(4);
+    expect(list.yOf(2)).toBe(TOP.y + HOLD);
   });
 
   test("on an already known target, does nothing", async () => {
-    const fake = createFakeGame(() => [{ x: 300, y: 100 }]);
+    const list = cardList({ firstY: 0 });
 
-    await navigateToCategory(
-      "Easy Resources",
-      fake.game,
-      createCancellationToken(),
-      2
-    );
+    await go(list, "Easy Resources", 2);
 
-    expect(fake.ops()).toEqual([]);
+    expect(list.ops()).toEqual([]);
   });
 
-  test("gives up after 20 looks when the next category never shows", async () => {
-    const fake = createFakeGame((t) =>
-      t.image === `${DIR}/cards_blunder_hills` ? [{ x: 300, y: 100 }] : []
+  test("a list at its end cannot move: three drags and no error", async () => {
+    const list = cardList({ firstY: -60, minFirstY: -60 });
+
+    expect(await go(list, "Easy Resources")).toBe(2);
+
+    expect(list.sent()).toHaveLength(3);
+  });
+
+  test("a list that ends on the way: not dragged again and no error", async () => {
+    const list = cardList({ firstY: -60, minFirstY: -80 });
+
+    expect(await go(list, "Easy Resources")).toBe(2);
+
+    expect(list.yOf(2)).toBe(220);
+    expect(list.sent()).toHaveLength(1);
+  });
+
+  test("gives up when the next category never shows", async () => {
+    const list = cardList({ firstY: 300, gap: 1000 });
+
+    await expect(go(list, "Easy Resources", 0)).rejects.toThrow(
+      "Failed to find Yum-Yum Desert after scrolling"
     );
+  });
+
+  test("a stop while it waits for a drag ends it without another drag", async () => {
+    const token = createCancellationToken();
+    const list = cardList({
+      firstY: -60,
+      loses: () => true,
+      onDrag: token.cancel,
+    });
 
     await expect(
-      navigateToCategory(
-        "Easy Resources",
-        fake.game,
-        createCancellationToken(),
-        0
-      )
-    ).rejects.toThrow("Failed to find Yum-Yum Desert after scrolling");
-    expect(fake.ops().filter((op) => op === "look")).toHaveLength(20);
+      go(list, "Easy Resources", undefined, token)
+    ).rejects.toBeInstanceOf(OperationCancelledError);
+    expect(list.sent()).toHaveLength(1);
   });
 });
