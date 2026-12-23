@@ -119,7 +119,9 @@ export const createPlanningThread = <Request, Answer>(options: {
       log(
         "warn",
         `planning request not sent to the worker (${messageOf(error)}) — ${
-          answerInPlace === null ? "not planned" : "planned on the Bun main thread"
+          answerInPlace === null
+            ? "not planned"
+            : "planned on the Bun main thread"
         }`
       );
       answerHere(p);
