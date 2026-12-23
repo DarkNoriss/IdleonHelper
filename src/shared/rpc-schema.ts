@@ -17,11 +17,8 @@ import type {
 } from "../types/construction";
 import type { LogEntry } from "../types/logs";
 import type { AppState, ScriptMap, WeeklyBattleData } from "../types/scripts";
-import type {
-  CycleSummary,
-  CycleSummaryAdded,
-  SessionInfo,
-} from "./sushi/cycle-summary";
+import type { SessionInfo } from "./sessions";
+import type { CycleSummary, CycleSummaryAdded } from "./sushi/cycle-summary";
 
 /** One queue enqueue, with the args correlated to the script id. */
 export type EnqueueParams = {
