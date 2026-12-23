@@ -3,10 +3,10 @@
 
 import { useEffect, useState } from "react";
 import { onMessage, rpc } from "@/lib/rpc";
+import type { SessionInfo } from "@/shared/sessions";
 import type {
   CycleSummary,
   CycleSummaryAdded,
-  SessionInfo,
 } from "@/shared/sushi/cycle-summary";
 import {
   type CycleHistory,

@@ -2,6 +2,8 @@
 // data. Auto renders its summary log line from it, the main process keeps
 // one Auto session's summaries per Queue item, and the view reads them.
 
+import type { SummaryAdded } from "../sessions";
+
 /** How a Cycle ended: `frozen` (#243) and `refused` (a Priority refused). */
 export type CycleResult = "done" | "failed" | "frozen" | "refused";
 
@@ -130,17 +132,5 @@ export type BurstStopEnd = {
   readonly fullNext: number;
 };
 
-/** One Auto session (one Auto Queue item) as the store lists it. */
-export type SessionInfo = {
-  /** The Queue item's id. */
-  readonly id: string;
-  readonly start: number;
-  readonly end: number;
-  readonly cycles: number;
-};
-
 /** A Cycle summary as it lands, with its session. */
-export type CycleSummaryAdded = {
-  readonly sessionId: string;
-  readonly summary: CycleSummary;
-};
+export type CycleSummaryAdded = SummaryAdded<CycleSummary>;
