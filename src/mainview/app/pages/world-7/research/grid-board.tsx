@@ -11,11 +11,11 @@ const Numbers = ({ text }: { text: string }) => {
     <g data-numbers={text}>
       <rect
         fill="var(--amber)"
-        height={8.5}
+        height={7.5}
         rx={2}
         width={width}
         x={SIZE + 1.5 - width}
-        y={-2}
+        y={-4.5}
       />
       <text
         fill="var(--background)"
@@ -23,7 +23,7 @@ const Numbers = ({ text }: { text: string }) => {
         fontWeight={700}
         textAnchor="middle"
         x={SIZE + 1.5 - width / 2}
-        y={4.5}
+        y={1.6}
       >
         {text}
       </text>
@@ -55,7 +55,7 @@ export const GridBoard = ({
   return (
     <svg
       className="w-full max-w-[460px] font-mono"
-      viewBox={`-2 -2 ${width + 1} ${height + 1}`}
+      viewBox={`-2 -5 ${width + 1} ${height + 4}`}
     >
       <title>Research grid</title>
       {squares.map((square) => {

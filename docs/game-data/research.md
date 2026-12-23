@@ -1,6 +1,6 @@
 # Research (World 7)
 
-What the Save's `Research` key holds, the per-character keys behind it, what the companions add, and the game's formulas. Read by `src/parsers/research.ts`, `src/parsers/research-grid.ts` and `src/parsers/chest.ts`; the formulas are `src/shared/research/rules.ts`, the rule for who owns a square `src/shared/research/shapes.ts` and the game's tables `src/shared/research/tables.ts`. Format: [README](README.md).
+What the Save's `Research` key holds, the per-character keys behind it, what the companions add, and the game's formulas. Read by `src/parsers/research.ts`, `src/parsers/research-grid.ts`, `src/parsers/square-conditions.ts` and `src/parsers/chest.ts`; the formulas are `src/shared/research/rules.ts`, the rule for who owns a square `src/shared/research/shapes.ts` and the game's tables `src/shared/research/tables.ts`. Format: [README](README.md).
 
 ## Sources
 
@@ -96,7 +96,7 @@ A character is one with a `Lv0_<char>` key. The Sample Save has 11, `Lv0_0` to `
 
 ## Options
 
-`OptLacc` stays `unknown` in the key index, so the Sample Save carries none of it (it also holds purchases). Of these, the parsers read the two marked rows for Research.
+`OptLacc` stays `unknown` in the key index, so the Sample Save carries none of it (it also holds purchases). Of these, the parsers read the three marked rows for Research.
 
 | Key                     | Type / unit | Meaning                                                                                                     | How we know                               | Confidence | Checked    |
 | ----------------------- | ----------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------- | ---------- | ---------- |
@@ -104,8 +104,23 @@ A character is one with a `Lv0_<char>` key. The Sample Save has 11, `Lv0_0` to `
 | `OptLacc[501]`          | int         | 1 once today's boosted "All Quick" is used (square 170)                                                     | N.js                                      | game code  | 2026-12-22 |
 | `OptLacc[512]`          | int         | Tutorial step: 1 found an Observation, 2 placed a Lens, 3 bought a square. No square can be bought below 2  | N.js                                      | game code  | 2026-12-22 |
 | `OptLacc[514]` (read)   | int         | Failed rolls in a row. A find sets it to 0                                                                  | N.js; one miss took it from 0 to 1 (#394) | verified   | 2026-12-22 |
-| `OptLacc[594]`          | int         | Presses of the Button on the Mantaray map, 5 for each of its 9 bonuses in turn. Bonus 0 raises Research EXP | N.js                                      | game code  | 2026-12-23 |
+| `OptLacc[594]` (read)   | int         | Presses of the Button on the Mantaray map, 5 for each of its 9 bonuses in turn. Bonus 0 raises Research EXP | N.js                                      | game code  | 2026-12-23 |
 | `OptLacc[606]` (read)   | string      | Companion ids that a pet bonus token turns on, a comma list; empty or 0 for none                            | N.js                                      | game code  | 2026-12-22 |
+
+## What some Grid squares wait for
+
+These squares do nothing before the player has something elsewhere, so the buy list passes them over until then (#412). All read in N.js on 2026-12-23. `src/parsers/square-conditions.ts` reads them; a missing key is "not known", not "not met".
+
+| Key                           | Type / unit | Meaning                                                                                                                                           | Squares     | How we know                                          | Confidence | Checked    |
+| ----------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ---------------------------------------------------- | ---------- | ---------- |
+| `Research[11]`                | string[]    | Rat King crowns: the bonus of these squares is multiplied by how many there are                                                                   | 67, 68, 107 | N.js, `Grid_Bonus`                                   | game code  | 2026-12-23 |
+| `Spelunk[0][6]`               | int         | `>= 1`: Lore Boss 7 is beaten, which opens the Eclectic Sigils                                                                                    | 127, 128    | N.js, `DoWeHaveLoreN1` 6 in `GreenSigilsUnlocked`    | game code  | 2026-12-23 |
+| `Boats[b][3]`, `[5]`          | int, levels | The two levels of boat `b` (loot and speed). The boat's level is their sum, and the square asks for 400                                           | 105         | N.js, `BoatFrame` and the factor at 100,000 - 99,600 | game code  | 2026-12-23 |
+| `OptLacc[594]`                | int         | Presses of the Button. That none makes these squares useless follows from what they raise                                                         | 125, 126    | N.js                                                 | inferred   | 2026-12-23 |
+| `Rift[0]`                     | int         | Rift progress. Above 58, or with companion 87, Cooking Mastery is open. The game's texts call that Rift 61; why the numbers differ is **unknown** | 190         | N.js, `isMasteryUnlocked`                            | game code  | 2026-12-23 |
+| `Boats`, `Rift`, other fields | -           | Not mapped                                                                                                                                        | -           | -                                                    | unknown    | -          |
+
+Which of `Boats[b][3]` and `[5]` is loot and which is speed is a `guess`; only the sum is used. `Boats` is a JSON string of an array of arrays, `Rift` an array. Both stay `unknown` in the key index until the Sample Save is trimmed again from a raw Save, so it does not carry their values.
 
 ## The storage chest
 
@@ -142,6 +157,7 @@ The `companion` document's `l` lists the owned companions, one string a copy. It
 | 52  | `w7b5`                    | 0.5                          | 0.8               | EXP x1.5 / x1.8                                      | -                                              |
 | 54  | `w7b6b`                   | 1                            | 1                 | One more Grid shape from level 20                    | EXP x1.5                                       |
 | 55  | Pirate Deckhand (`w7b11`) | 15                           | 25                | +15 / +25 to the all-grid percent                    | -                                              |
+| 87  | `rift1`                   | 1                            | 1.5               | Opens Cooking Mastery, so square 190 does something  | **unknown** for Research                       |
 | 147 | Mantaray (`w7b7`)         | 50                           | 75                | Button bonuses x1.5 / x1.75, so Button 0             | -                                              |
 | 153 | `rift5`                   | 1                            | 1                 | +10 points, +20% AFK rate, EXP x2, +1 Lens           | +5 points, +10% AFK rate, EXP x3 instead of x2 |
 

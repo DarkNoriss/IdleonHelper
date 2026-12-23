@@ -423,10 +423,10 @@ describe("the buys", () => {
     expect(lines(html)).toEqual([
       "1 I10 Materials Science 0 → 1 opens something, or its bonus grows every day · no EXP",
       "2 L9 Powered Down Research 1 → 2 more Research while the game is closed · no EXP",
-      "3–5 J6 Mr Minehead Linguistics 1 → 4 helps a World 7 minigame that pays back into Research · no EXP",
-      "6–8 J3 Sushi Station Linguistics 1 → 4 helps a World 7 minigame that pays back into Research · no EXP",
-      "9–10 I3 Shakin' It 0 → 2 helps a World 7 minigame that pays back into Research · no EXP",
-      "11 I5 More of that Minehead Money Pls 0 → 1 helps a World 7 minigame that pays back into Research · no EXP",
+      "3–5 J6 Mr Minehead Linguistics 1 → 4 World 7 minigame that pays back into Research · no EXP",
+      "6–8 J3 Sushi Station Linguistics 1 → 4 World 7 minigame that pays back into Research · no EXP",
+      "9–10 I3 Shakin' It 0 → 2 World 7 minigame that pays back into Research · no EXP",
+      "11 I5 More of that Minehead Money Pls 0 → 1 World 7 minigame that pays back into Research · no EXP",
     ]);
   });
 

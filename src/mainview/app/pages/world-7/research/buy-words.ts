@@ -25,7 +25,7 @@ const REASONS: Record<Buy["why"], string> = {
   exp: "EXP square",
   opener: "opens something, or its bonus grows every day",
   timeAway: "more Research while the game is closed",
-  minigame: "helps a World 7 minigame that pays back into Research",
+  minigame: "World 7 minigame that pays back into Research",
   rest: "its turn in the Buy order",
 };
 
