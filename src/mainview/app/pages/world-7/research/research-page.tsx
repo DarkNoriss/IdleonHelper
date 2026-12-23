@@ -3,7 +3,6 @@ import { Alert } from "@/components/terminal/alert";
 import { Block } from "@/components/terminal/block";
 import { useTickingAge } from "@/hooks/use-ticking-age";
 import { fmtAge } from "@/lib/format-age";
-import { notateNumber } from "@/lib/notateNumber";
 import type { ResearchGlance } from "./glance";
 import { type JobKey, Jobs } from "./jobs";
 import type { LayoutView } from "./layout-switch";
@@ -18,7 +17,7 @@ const Rate = ({ rate: { measured, changedSince } }: { rate: RateWatch }) => {
   if (measured === null) {
     return "EXP per hour: not measured yet. It takes two Saves with the same layout, a few minutes apart";
   }
-  return `EXP per hour: ${notateNumber(measured.perHour)}, from two Saves ${hoursAndMinutes(measured.seconds)} apart, the later written ${fmtAge(Math.max(0, age ?? 0))}${changedSince ? ". The Save has changed since, so it may be different now" : ""}`;
+  return `EXP per hour: ${Math.round(measured.perHour).toLocaleString("en-US")}, from two Saves ${hoursAndMinutes(measured.seconds)} apart, the later written ${fmtAge(Math.max(0, age ?? 0))}${changedSince ? ". The Save has changed since, so it may be different now" : ""}`;
 };
 
 const Status = ({

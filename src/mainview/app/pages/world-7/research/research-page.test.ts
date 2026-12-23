@@ -397,7 +397,7 @@ describe("EXP per hour", () => {
     const page = (watch: RateWatch) =>
       text(render(saveText(), undefined, { rate: watch }));
     expect(page(rate)).toContain(
-      "EXP per hour: 13.4M, from two Saves 4 min apart, the later written 2m ago"
+      "EXP per hour: 13,305,367, from two Saves 4 min apart, the later written 2m ago"
     );
     expect(page(rate)).not.toContain("changed since");
     expect(page({ ...rate, changedSince: true })).toContain("changed since");
