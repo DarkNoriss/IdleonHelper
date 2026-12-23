@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useMainState } from "@/hooks/use-main-state";
 import { rpc } from "@/lib/rpc";
 import type { QueueItem } from "@/types/scripts";
+import { noticeText } from "./notice-text";
 
 const formatElapsed = (ms: number): string => {
   const total = Math.max(0, Math.floor(ms / 1000));
@@ -12,6 +13,7 @@ const formatElapsed = (ms: number): string => {
 
 export const QueueDock = () => {
   const queue = useMainState("queue");
+  const notices = useMainState("freeze")?.notices ?? [];
   const running = queue?.runningItem ?? null;
   const queued = (queue?.queue ?? []).filter((i) => i.status === "queued");
   const total = (running ? 1 : 0) + queued.length;
@@ -48,6 +50,12 @@ export const QueueDock = () => {
     });
   };
 
+  const handleCloseNotice = (id: string) => {
+    rpc.request.freezeNoticeClose({ id }).catch(() => {
+      // same — the freeze state subscription reconciles next tick.
+    });
+  };
+
   return (
     <div className="flex min-h-[78px] shrink-0 flex-col border-t border-border bg-panel font-mono">
       <div className="flex h-[22px] items-center justify-between border-b border-border-soft px-2.5 text-[10px]">
@@ -68,6 +76,23 @@ export const QueueDock = () => {
           )}
         </div>
       </div>
+
+      {notices.map((notice) => (
+        <div
+          className="flex items-center gap-2 border-b border-border-soft px-2.5 py-1 text-[10px] text-amber"
+          key={notice.id}
+        >
+          <span className="min-w-0 flex-1">{noticeText(notice)}</span>
+          <button
+            aria-label="close notice"
+            className="shrink-0 cursor-pointer border-none bg-transparent px-1 font-mono text-[10px] leading-none text-text-muted hover:text-foreground"
+            onClick={() => handleCloseNotice(notice.id)}
+            type="button"
+          >
+            ×
+          </button>
+        </div>
+      ))}
 
       <div className="flex min-h-[56px] flex-1 items-center gap-2 px-2.5">
         {running ? (

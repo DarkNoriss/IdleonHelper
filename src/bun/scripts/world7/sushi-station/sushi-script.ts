@@ -74,6 +74,14 @@ export default defineScript<
 >({
   id: "world7.sushiStation.sushi",
   name: "Sushi Station",
+  // The `upgrade` list says "one more level", not which: it would buy again.
+  startsOver: ([mode]) => SUSHI_MODES.includes(mode) && mode !== "upgrade",
+  // A Cycle that was cut off never ends: the page goes back to the plan.
+  onCutOff: ([mode]) => {
+    if (mode === "auto") {
+      setState("sushiAuto", null);
+    }
+  },
   run: async ({ token, game, save, onExit, args: [mode, settings, buys] }) => {
     if (!SUSHI_MODES.includes(mode)) {
       logger.error(`sushi: unknown mode ${String(mode)}`);

@@ -4,7 +4,7 @@ import { workersDir } from "../../../paths";
 import { setState } from "../../../state-hub";
 import { delay } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/index";
-import { defineScript } from "../../define-script";
+import { always, defineScript } from "../../define-script";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { closePanels } from "../../game-nav/world-map";
 import { runBuys } from "./buy";
@@ -42,6 +42,7 @@ const shapeMemory = createShapeMemory((additive) =>
 export default defineScript<ResearchArgs>({
   id: "world7.research.research",
   name: "Research",
+  startsOver: always,
   run: async ({ game, token, save, args }) => {
     const common = {
       game,
