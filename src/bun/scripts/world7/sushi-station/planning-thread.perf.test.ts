@@ -66,13 +66,14 @@ const holdRequest: HoldRequest = {
   inputs: { board, context, cookTier, record: 100, priority: "auto" },
 };
 
-/** The Fill hold's Arrangement (#272): three whole-Burst forecasts. */
+/** The Fill hold's Arrangement (#272): three whole-Burst forecasts, and two of other staircase starts (ADR 0060). */
 const arrangeRequest: ArrangeRequest = {
   kind: "arrange",
   board,
   context,
   objective: planRequest.objective,
   budget: HOLD_BUDGET,
+  staircase: { cookTier },
 };
 
 /** A held Burst's stop (ADR 0048): its forecast and 8 next-Burst forecasts. */

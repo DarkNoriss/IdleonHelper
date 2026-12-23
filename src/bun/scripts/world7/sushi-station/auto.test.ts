@@ -8,7 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseSushiStation } from "@/parsers/sushi-station";
 import { CLOUD_WRITE_INTERVAL_MS } from "@/shared/save-lag";
-import { parseBoard } from "@/shared/sushi/board";
+import type { ArrangementPick } from "@/shared/sushi/arrange";
+import { formatBoard, parseBoard } from "@/shared/sushi/board";
 import type { BurstStop } from "@/shared/sushi/burst-stop";
 import {
   fuelCost,
@@ -2620,6 +2621,199 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     });
   });
 
+  describe("the second staircase's start (ADR 0060)", () => {
+    const b0 = ["8 6 6 4 ."];
+    const full = ["8 6 6 4 4"];
+    const save = (rows: string[]) =>
+      saveRead(
+        dir,
+        playing({
+          rows,
+          fuel: 60,
+          cookTier: 4,
+          highestTierEver: 63,
+          upgrades: WIND,
+        })
+      );
+    /** Planning whose Arrangement moved the staircase: its Burst is `drags`, one plan. */
+    const movedTo = (drags: readonly (readonly [number, number])[]) => {
+      const kept: PlanningRequest[] = [];
+      const planning: SushiPlanning = {
+        answer: async (request, token) => {
+          kept.push(request);
+          const answer = await inPlacePlanning.answer(request, token);
+          if (request.kind !== "arrange") {
+            return answer as never;
+          }
+          const pick = answer as ArrangementPick;
+          const steps = drags.map(([from, to]) => ({
+            ...pick.picked.forecast.steps[0]!,
+            from,
+            to,
+          }));
+          return {
+            ...pick,
+            picked: {
+              ...pick.picked,
+              forecast: {
+                ...pick.picked.forecast,
+                steps,
+                planEnds: [steps.length],
+              },
+            },
+            staircase: {
+              planned: 3,
+              start: 2,
+              progress: 1.73e18,
+              plannedProgress: 1.42e18,
+            },
+          } as never;
+        },
+        dispose: () => {},
+      };
+      return { planning, kept };
+    };
+    const noStop: SushiPlanning = {
+      answer: () => Promise.resolve(null) as never,
+      dispose: () => {},
+    };
+    const play = (
+      rec: Recording,
+      planning: SushiPlanning,
+      settings = barTier
+    ) =>
+      run(rec, settings, undefined, createAutoMemory(), planning, {
+        forecasting: noStop,
+      });
+    const plansAsked = (kept: readonly PlanningRequest[]) =>
+      kept.flatMap((r) => (r.kind === "plan" ? [formatBoard(r.board)] : []));
+
+    test("a moved start: the held Burst plays the forecast's Merges, not the planner's, and says why", async () => {
+      // The planner Merges the 4s first; the forecast only the 6s.
+      const b2 = ["8 . 7 5 4"];
+      const { planning, kept } = movedTo([[1, 2]]);
+      const { replay, lines } = await play(
+        recording(
+          [
+            {
+              looks: [
+                ...readyLooks(),
+                boardLook(b0),
+                fuelBarLook(4),
+                firesLook(),
+              ],
+              input: click(COOK_BUTTON),
+            },
+            { looks: [cookLook(b0, 4, full)], input: drag(1, 2) },
+            {
+              looks: [verifyLook(full, [1, 2, 3, 4], VERIFY, b2)],
+              input: drag(2, 1),
+            },
+            {
+              looks: [verifyLook(b2, [2, 1], VERIFY, ["8 7 . 5 4"])],
+              input: drag(3, 2),
+            },
+            {
+              looks: [verifyLook(["8 7 . 5 4"], [3, 2], VERIFY, ["8 7 5 . 4"])],
+              input: drag(4, 3),
+            },
+            {
+              looks: [
+                verifyLook(["8 7 5 . 4"], [4, 3], VERIFY, ["8 7 5 4 ."]),
+                gloveLook("off"),
+              ],
+            },
+          ],
+          [save(b0)]
+        ),
+        planning
+      );
+      expect(replay.input[1]).toEqual(drag(1, 2));
+      // The planner is asked only once the forecast's Merges are made.
+      expect(plansAsked(kept)[0]).toEqual(formatBoard(parseBoard(b2)));
+      expect(lines.map((l) => l.msg)).toContain(
+        "sushi-auto: arrange — the second staircase starts at r0c2, not r0c3: +1.73e+18 Progress over the whole Burst, against +1.42e+18"
+      );
+    });
+
+    test("a read that differs from the forecast: the rest of its Merges is played on the Board as read", async () => {
+      const { planning, kept } = movedTo([
+        [4, 3],
+        [1, 2],
+      ]);
+      // The first Merge shows an 9 where the 8 was: a mismatch, not a drop.
+      const b2 = ["9 6 6 5 ."];
+      const b3 = ["9 . 7 6 ."];
+      const { replay, lines } = await play(
+        recording(
+          [
+            {
+              looks: [
+                ...readyLooks(),
+                boardLook(b0),
+                fuelBarLook(4),
+                firesLook(),
+              ],
+              input: click(COOK_BUTTON),
+            },
+            { looks: [cookLook(b0, 4, full)], input: drag(4, 3) },
+            {
+              looks: [
+                verifyLook(full, [4, 3], VERIFY, b2),
+                verifyLook(b2, [0], settleTimeoutOf({ lifts: [] }), b2, true),
+              ],
+              input: drag(1, 2),
+            },
+            {
+              looks: [verifyLook(b2, [1, 2, 3, 4], VERIFY, b3)],
+              input: drag(3, 2),
+            },
+            {
+              looks: [verifyLook(b3, [3, 2], VERIFY, ["9 . 6 7 ."])],
+              input: drag(3, 1),
+            },
+            {
+              looks: [
+                verifyLook(["9 . 6 7 ."], [3, 1], VERIFY, ["9 7 6 . ."]),
+                gloveLook("off"),
+              ],
+            },
+          ],
+          [save(b0)]
+        ),
+        planning
+      );
+      expect(replay.input.slice(1, 3)).toEqual([drag(4, 3), drag(1, 2)]);
+      expect(lines.map((l) => l.msg)).toContainEqual(
+        expect.stringContaining("the read differs from the Prediction at r0c0")
+      );
+      expect(plansAsked(kept)[0]).toEqual(formatBoard(parseBoard(b3)));
+    });
+
+    test("a forecast the Board no longer takes: the planner plays the Burst, as before", async () => {
+      const { planning } = movedTo([[0, 1]]);
+      const { replay, lines } = await play(heldCycle(), planning);
+      expect(replay.input).toEqual(HELD_INPUT);
+      expect(lines.map((l) => l.msg)).toContain(
+        "sushi-auto: Burst — the Board as read no longer takes the forecast's next Merges: the planner plays the rest of the Burst"
+      );
+    });
+
+    test("only Priority Auto asks for it: the Combo record Priority keeps the planner's own Burst", async () => {
+      const asked = async (settings: SushiSettings) => {
+        const { planning, requests } = keptPlanning();
+        await heldFull(planning, settings);
+        return requests.filter((r) => r.kind === "arrange");
+      };
+      expect(await asked(barTier)).toMatchObject([
+        { staircase: { cookTier: 4 } },
+      ]);
+      const [record] = await asked({ ...barTier, priority: "combo-record" });
+      expect(record).toBeDefined();
+      expect(record).not.toHaveProperty("staircase");
+    });
+  });
+
   test("Pepper goes on the held full Board before its Burst (#244: a Fill-hold Cycle never ends on a full Board, so Pepper after the Bursts never went)", async () => {
     const b0 = ["8 6 6 4 ."];
     const full = ["8 6 6 4 4"];
@@ -2959,7 +3153,10 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
    * As above, with Combo Meter owned and a best Combo of 3, which the Fill
    * hold's forecast on the Board cooked full beats; `planning` answers.
    */
-  const heldFull = (planning: SushiPlanning) => {
+  const heldFull = (
+    planning: SushiPlanning,
+    settings: SushiSettings = barTier
+  ) => {
     const b0 = ["8 6 6 4 ."];
     const full = ["8 6 6 4 4"];
     const b2 = ["8 6 6 5 ."];
@@ -3004,7 +3201,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
           ),
         ]
       ),
-      barTier,
+      settings,
       undefined,
       createAutoMemory(),
       planning

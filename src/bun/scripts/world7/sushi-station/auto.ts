@@ -20,7 +20,11 @@
 import { parseSushiStation } from "@/parsers/sushi-station";
 import { SUSHI_UPGRADE, upgradeOwned } from "@/parsers/sushi-station-formulas";
 import { CLOUD_WRITE_INTERVAL_MS } from "@/shared/save-lag";
-import { type ArrangementKind, arrangementText } from "@/shared/sushi/arrange";
+import {
+  type ArrangementKind,
+  arrangementText,
+  staircaseText,
+} from "@/shared/sushi/arrange";
 import {
   type Board,
   contextFromSave,
@@ -44,6 +48,7 @@ import type {
   ShakerKind,
 } from "@/shared/sushi/cycle-summary";
 import {
+  type BurstForecast,
   type BurstMode,
   burstPriority,
   COMBO_RECORD_STAT,
@@ -89,8 +94,11 @@ import {
 import type { UpgradeOverlay } from "@/shared/sushi/overlay";
 import {
   boardProgress,
+  type BurstEnded,
   DEFAULT_BUDGET,
   DEFAULT_TIMING,
+  type Plan,
+  type PlanStep,
   planStepsText,
 } from "@/shared/sushi/planner";
 import type { ObjectiveSpec } from "@/shared/sushi/planning";
@@ -106,6 +114,7 @@ import {
   shakersOwned,
 } from "@/shared/sushi/shakers";
 import { planPark } from "@/shared/sushi/sort";
+import { planOfSteps, plansOf, replayLine } from "@/shared/sushi/staircase";
 import { upgradeTerms } from "@/shared/sushi/upgrade-terms";
 import { saffronBucks, shopMetrics } from "@/shared/sushi/upgrades";
 import { plural } from "@/shared/sushi/words";
@@ -648,6 +657,11 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
    * Burst's stop is weighed on it (ADR 0048); used once.
    */
   let arrangedEnds: readonly PlanEnd[] | null = null;
+  /**
+   * The Arrangement's forecast Burst when its second staircase was moved: the
+   * next held Burst plays its steps (ADR 0060); used once.
+   */
+  let arrangedLine: Pick<BurstForecast, "steps" | "planEnds"> | null = null;
   /** Where each held Burst stopped (ADR 0048). */
   const burstStops: BurstStopEnd[] = [];
   let consolidationEnd: CycleSummary["consolidation"] = null;
@@ -1732,6 +1746,10 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       let made = 0;
       live.enter("burst");
       const stopping = mode === "held" ? askStop() : null;
+      /** The forecast's plans still to play, each as its drags (ADR 0060). */
+      let line: (readonly PlanStep[])[] =
+        mode === "held" && arrangedLine !== null ? plansOf(arrangedLine) : [];
+      arrangedLine = null;
       /** The held Burst's plans with a Merge, carried out. */
       let heldPlans = 0;
       /** Where the held Burst stopped, once it did; for its Burst line. */
@@ -1792,19 +1810,31 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         }
         const objective = objectiveOf(board, combo, mode);
         const since = lastMergeAt === null ? undefined : now() - lastMergeAt;
-        let result = await planning.answer(
-          {
-            kind: "plan",
-            board,
-            context,
-            objective,
-            budget: {
-              ...DEFAULT_BUDGET,
-              ...(since === undefined ? {} : { msSinceLastMerge: since }),
-            },
-          },
-          run.token
-        );
+        const next =
+          line.length === 0 ? null : replayLine(board, context, line[0]!);
+        if (line.length > 0 && next === null) {
+          log(
+            "info",
+            "Burst — the Board as read no longer takes the forecast's next Merges: the planner plays the rest of the Burst"
+          );
+          line = [];
+        }
+        let result: Plan | BurstEnded =
+          next !== null
+            ? planOfSteps(next)
+            : await planning.answer(
+                {
+                  kind: "plan",
+                  board,
+                  context,
+                  objective,
+                  budget: {
+                    ...DEFAULT_BUDGET,
+                    ...(since === undefined ? {} : { msSinceLastMerge: since }),
+                  },
+                },
+                run.token
+              );
         if (result.kind === "burst-ended") {
           log("info", `Burst ended — ${result.reason}`);
           if (oneBurst) {
@@ -1847,6 +1877,15 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           },
           { now, drags, onChain: noteChain }
         );
+        if (next !== null) {
+          // What a mismatch left of this plan is played next, on the Board
+          // as read; a dropped drag is in it.
+          const rest = steps.length - outcome.done.length;
+          line = [
+            ...(rest > 0 ? [line[0]!.slice(-rest)] : []),
+            ...line.slice(1),
+          ];
+        }
         made += outcome.merges;
         burstMerges = made;
         live.update();
@@ -1986,12 +2025,18 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           context: contextOf(board),
           objective: objectiveOf(board, 0, "held"),
           budget: HOLD_BUDGET,
+          // The Combo record Priority keeps the planner's own Burst.
+          ...(priority === "auto" ? { staircase: { cookTier } } : {}),
         },
         run.token
       );
       arrangement = pick.picked.kind;
       arrangedEnds = planEndsOf(pick.picked.forecast, contextOf(board));
       log("info", `arrange — ${arrangementText(pick, comboMeter)}`);
+      if (pick.staircase !== undefined) {
+        arrangedLine = pick.picked.forecast;
+        log("info", `arrange — ${staircaseText(pick.staircase)}`);
+      }
       if (pick.picked.steps.length === 0) {
         return;
       }

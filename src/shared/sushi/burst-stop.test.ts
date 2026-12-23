@@ -2,13 +2,12 @@ import { describe, expect, it } from "bun:test";
 import { defaultContext, parseBoard } from "./board";
 import {
   burstStop,
-  liftProgress,
   type PlanEnd,
   planEndsOf,
   STOP_PLAN_ENDS,
 } from "./burst-stop";
 import { HOLD_BUDGET, planBurst } from "./hold";
-import { comboObjective, type PlanStep } from "./planner";
+import { comboObjective, liftProgress, type PlanStep } from "./planner";
 
 const context = defaultContext(60, { wind: true, comboMeter: true });
 const board = parseBoard(["35 35"]);

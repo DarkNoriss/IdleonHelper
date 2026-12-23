@@ -79,6 +79,7 @@ const arrangeRequest: ArrangeRequest = {
   context,
   objective: planRequest.objective,
   budget: SMALL,
+  staircase: { cookTier },
 };
 /** The Sample Save without Heat of the East Wind: no Fill hold, so no Arrangement to forecast. */
 const noWindStation = station(noWind);
