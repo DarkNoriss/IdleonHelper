@@ -5,9 +5,7 @@
  */
 import type { GridShape, GridSquare } from "@/types/research";
 import { isSquareOpen } from "./rules";
-import { type Point, SHAPES, SQUARES } from "./tables";
-
-const COLUMNS = 20;
+import { COLUMNS, type Point, SHAPES, SQUARES } from "./tables";
 
 /** The four points of a Grid square the game tests, in its order: top left,
  *  top right, bottom left, bottom right. */
@@ -59,13 +57,15 @@ const isInside = (point: Point, corners: readonly Point[]): boolean => {
   return inside;
 };
 
-/** The Grid squares in use that a Grid shape touches at a place: those with
- *  one of their four points inside it. */
+/** Whether a shape with these corners touches a Grid square: one of the
+ *  four points is inside. */
+const touches = (corners: readonly Point[], square: number): boolean =>
+  pointsOf(square).some((point) => isInside(point, corners));
+
+/** The Grid squares in use that a Grid shape touches at a place. */
 export const touchedSquares = (shape: number, place: GridShape): number[] => {
   const corners = cornersAt(shape, place);
-  return [...SQUARES.keys()].filter((square) =>
-    pointsOf(square).some((point) => isInside(point, corners))
-  );
+  return [...SQUARES.keys()].filter((square) => touches(corners, square));
 };
 
 /** The Research grid as the game has it in memory. */
@@ -102,12 +102,13 @@ const playPass = (grid: ShapeGrid, selected: number): ShapeGrid => {
     corners.findLastIndex((outline) => isInside(point, outline));
   const offeredAgain = new Set(grid.offeredAgain);
 
-  const ownerOf = (index: number, owner: number | null): number | null => {
+  /** The new owner; also keeps `offeredAgain` up to date. */
+  const settleOwner = (index: number, owner: number | null): number | null => {
     const points = pointsOf(index);
     if (offeredAgain.delete(index)) {
       return points.map(highestAt).findLast((shape) => shape >= 0) ?? owner;
     }
-    if (points.some((point) => isInside(point, corners[selected] ?? []))) {
+    if (touches(corners[selected] ?? [], index)) {
       return selected;
     }
     if (owner === null) {
@@ -121,7 +122,7 @@ const playPass = (grid: ShapeGrid, selected: number): ShapeGrid => {
   const squares = grid.squares.map((square, index) =>
     (square.shape === null || square.shape === selected) &&
     isSquareOpen(grid.squares, index)
-      ? { ...square, shape: ownerOf(index, square.shape) }
+      ? { ...square, shape: settleOwner(index, square.shape) }
       : square
   );
   return { ...grid, squares, offeredAgain };

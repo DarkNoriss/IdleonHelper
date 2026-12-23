@@ -6,6 +6,7 @@ const BLUE_CIRCLE = 1;
 const GREEN_MICROSQUARE = 2;
 const CYAN_HEXAGON = 3;
 const GOLDEN_RECTANGLE = 4;
+const MAROON_TRIANGLE = 6;
 
 describe("The Grid squares a Grid shape touches", () => {
   // The Golden Rectangle's outline is 111 wide and 80 high. A square's four
@@ -24,6 +25,13 @@ describe("The Grid squares a Grid shape touches", () => {
     expect(
       touchedSquares(GOLDEN_RECTANGLE, { x: 300, y: 90, angle: 90 })
     ).toEqual([31, 50, 51, 52, 70, 71, 72, 90, 91, 92, 110, 111, 112]);
+  });
+
+  it("turn clockwise", () => {
+    // Its corners are then at (325, 71), (383, 181) and (320, 212).
+    expect(
+      touchedSquares(MAROON_TRIANGLE, { x: 280, y: 110, angle: 90 })
+    ).toEqual([50, 70, 71, 90, 91, 110, 111, 112]);
   });
 });
 
@@ -68,8 +76,9 @@ const withoutOwners = (grid: ShapeGrid): ShapeGrid => ({
 const press = (shape: number, passes = 1) => ({ shape, passes });
 
 describe("The owners in the known Save", () => {
-  it("follow from the places of its Grid shapes", () => {
-    // The hexagon before the circle: they share squares 70 and 89.
+  it("come out of a press on each Grid shape where the Save has it", () => {
+    // The first shape pressed keeps a shared square: the diamond before the
+    // hexagon (71), and the hexagon before the circle (70 and 89).
     const owners = ownersOf(
       playSteps(withoutOwners(KNOWN_GRID), [
         press(0),

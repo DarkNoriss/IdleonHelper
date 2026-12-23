@@ -4,7 +4,7 @@ What the Save's `Research` key holds, the per-character keys behind it, what the
 
 ## Sources
 
-- **N.js**: the installed Steam game's `resources/app.asar`, `distBuild/static/game/N.js` (file dated 2026-12-20), read on 2026-12-22 for #363 and #364 and on 2026-12-23 for #402 (companions, `PTimeAway`) and #403 (Stickers, Button, Jelly bonuses, the tables). Research is `_customBlock_ResearchStuff`.
+- **N.js**: the installed Steam game's `resources/app.asar`, `distBuild/static/game/N.js` (file dated 2026-12-20), read on 2026-12-22 for #363 and #364 and on 2026-12-23 for #402 (companions, `PTimeAway`) and #403 (Stickers, Button, Jelly bonuses, the tables), and #404 (Grid shapes: `CustomLists.Research[0]`, `[1]` and step `f` of `_customEvent_ResearchStuffs`). Research is `_customBlock_ResearchStuff`.
 - **ITB**: IdleonToolbox at commit `62db782f00`, `parsers/world-7/research.ts` and its live test (game 2.3.561). Its Research formulas agree with N.js.
 - **Saves**: Local saves the running game wrote about 3 minutes apart on 2026-12-22 (#363, #364). `verified` here means that a number of the running game agrees: one it wrote to its Save, or one on its screen.
 - **Live**: the Research screens (#365), the Observation panel and one roll (#366, #394), all on 2026-12-22.
@@ -180,10 +180,10 @@ From N.js, step `f` of `_customEvent_ResearchStuffs`, read for #388 and #404 on 
   2. A square it no longer touches goes to the highest-numbered shape on its bottom right point, or to none.
   3. The next pass that looks at that square offers it once more, to every shape by all four points: the last point any shape touches decides, and the highest number wins there. If none touches it, it keeps what it had. The Save does not show which squares are due for this.
 - So a square just bought, and those it opens, have no shape until the one on them is pressed.
-- **unknown**: whether the game makes a pass at the old place between the press and an `instant` drag.
 
 ## Open questions
 
 1. What `[6][4s+3]`, `[7][0]`, `[7][15..19]`, `[10]` and `[13]` hold.
 2. What fields 1 to 3 of a `companion.l` entry hold, what an upgraded companion 27 gives, and whether a pet bonus token turns 27's Arcade doubling on: the Research parser says yes, the Sushi Station and alchemy parsers no.
 3. The real AFK rate: about 73% by the formula on the supervisor's account, not measured.
+4. Whether the game makes a pass over the Grid squares at a shape's old place between the press and an `instant` drag.

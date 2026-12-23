@@ -274,6 +274,9 @@ const square = (name: string, maxLevel: number, base: number): SquareInfo => ({
   base,
 });
 
+/** Grid squares a row. */
+export const COLUMNS = 20;
+
 /** The Grid squares in use, by index, 20 a row from the top left. The game
  *  has no bonus on the others and never sells them. */
 export const SQUARES: ReadonlyMap<number, SquareInfo> = new Map([
