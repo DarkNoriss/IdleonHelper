@@ -2,12 +2,12 @@
 // a worker of their own, so a newer Save is read while one is on its way.
 import { createOffThread, type OffThread } from "@/lib/off-thread";
 import type { LensPlanInput } from "@/shared/research/lens-plan";
-import { type LensAnswer, planJob } from "./plan-job";
+import { type PlanAnswer, planJob } from "./plan-job";
 
-export type ResearchPlanner = OffThread<LensPlanInput, LensAnswer>;
+export type ResearchPlanner = OffThread<LensPlanInput, PlanAnswer>;
 
 export const createResearchPlanner = (): ResearchPlanner =>
-  createOffThread<LensPlanInput, LensAnswer>({
+  createOffThread<LensPlanInput, PlanAnswer>({
     startWorker: () =>
       new Worker(new URL("./plan-worker.ts", import.meta.url), {
         type: "module",
