@@ -45,14 +45,14 @@ A JSON string holding an array of 8 arrays. Lengths seen: `[120, 120, 50, 15, 20
 
 ## Research level
 
-The shop's gate is the Research skill, not a `Sushi` index. Only index 20 of `Lv0_<char>` is mapped here. `<char>` is the character's index; the Sample Save has 11 characters, `Lv0_0` to `Lv0_10`, each an array of 25.
+The shop's gate is the Research skill, not a `Sushi` index. [research.md](research.md#characters) maps the per-character keys. `<char>` is the character's index; the Sample Save has 11 characters, `Lv0_0` to `Lv0_10`, each an array of 25.
 
 | Key                             | Type / unit | Meaning                                    | How we know                                    | Confidence | Checked |
 | ------------------------------- | ----------- | ------------------------------------------ | ---------------------------------------------- | ---------- | ------- |
 | `Lv0_<char>[20]`                | int, level  | Research skill level of character `<char>` | ITB `parseMaps.ts` (skill index 20 = research) | game code  | 2.3.562 |
 | `Lv0_<char>[0..19]`, `[21..24]` | int         | Other skill levels: not mapped by this doc | -                                              | unknown    | -       |
 
-Whether the shop's gate uses the **active** character's Research level or the **max over all characters** is **unknown**; spec #227 plans for the active character. Settle it with a Save where another character's Research differs from the active one's (#209). The Save names **no active character** in any mapped key (#239), so `src/parsers/sushi-station.ts` keeps every character's level (`researchByCharacter`) and the Save-only pick (`researchGateFromSave`) takes the highest with that character named; on screen, Auto reads the gate from the first "RESEARCH LV N REQUIRED" banner.
+Whether the shop's gate uses the **active** character's Research level or the **max over all characters** is **unknown**; spec #227 plans for the active character. Settle it with a Save where another character's Research differs from the active one's (#209). The largest `PTimeAway_<char>` names the active character ([research.md](research.md#characters)), but the Sushi Station does not read it yet: `src/parsers/sushi-station.ts` keeps every character's level (`researchByCharacter`) and the Save-only pick (`researchGateFromSave`) takes the highest with that character named; on screen, Auto reads the gate from the first "RESEARCH LV N REQUIRED" banner.
 
 ## Derived from the Save
 

@@ -1,0 +1,169 @@
+# Research (World 7)
+
+What the Save's `Research` key holds, the per-character keys behind it, what the companions add, and the game's formulas. Read by `src/parsers/research.ts` and `src/parsers/research-grid.ts`. Format: [README](README.md).
+
+## Sources
+
+- **N.js**: the installed Steam game's `resources/app.asar`, `distBuild/static/game/N.js` (file dated 2026-12-20), read on 2026-12-22 for #363 and #364 and on 2026-12-23 for #402 (companions, `PTimeAway`). Research is `_customBlock_ResearchStuff`.
+- **ITB**: IdleonToolbox at commit `62db782f00`, `parsers/world-7/research.ts` and its live test (game 2.3.561). Its Research formulas agree with N.js.
+- **Saves**: Local saves the running game wrote about 3 minutes apart on 2026-12-22 (#363, #364). `verified` here means that a number of the running game agrees: one it wrote to its Save, or one on its screen.
+- **Live**: the Research screens (#365), the Observation panel and one roll (#366, #394), all on 2026-12-22.
+- Research write-ups, on the branches `research/research-save-and-formulas`, `research-accrual`, `research-screens`, `research-observations` and `research-sparkles`.
+
+The game also has its own data list called `Research` (`CustomLists.Research`), which [sushi-station.md](sushi-station.md) cites as `Research[33]` and the like. That is not the Save key.
+
+## `Research`
+
+A JSON string: an array of 21 arrays. Minehead, Stickers, the Jelly Operator and other minigames share it.
+
+| Key             | Type / unit         | Meaning                                                                                                                                                   | How we know                                                  | Confidence | Checked    |
+| --------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ---------- | ---------- |
+| `[0][i]`        | int, 240            | Level of **Grid square** `i`, 20 a row from the top left                                                                                                  | The rates on screen follow from it (#365)                    | verified   | 2026-12-22 |
+| `[1][i]`        | int, 240            | Number of the **Grid shape** that boosts square `i`, `-1` none                                                                                            | As above; moving a shape changed the rate by its share       | verified   | 2026-12-22 |
+| `[2][o]`        | int, 80             | `>= 1`: **Observation** `o` is found. The game has 43 (0 to 42); the rest are spare                                                                       | The screen's count agrees: 26                                | verified   | 2026-12-22 |
+| `[3][o]`        | number, 80          | **Insight** EXP towards the next level                                                                                                                    | Its rise between two Saves matches the formula to all digits | verified   | 2026-12-22 |
+| `[4][o]`        | int, 80             | **Insight** level                                                                                                                                         | N.js; the rates on screen follow from it                     | verified   | 2026-12-22 |
+| `[5][4k..4k+3]` | int, 80 x 4         | **Lens** slot `k`: x, y, Observation (`-1` beside all of them), kind (0 Magnifying Glass, 1 Optical Monocle, 2 Kaleidoscope). A payout reads all 80 slots | The rates on screen; Lenses moved live (#365)                | verified   | 2026-12-22 |
+| `[6][4s..4s+2]` | int, 20 x 4         | **Grid shape** `s`: x, y, angle in degrees                                                                                                                | The screen's "Located at (416,145) with a 0° rotation"       | verified   | 2026-12-22 |
+| `[6][4s+3]`     | int                 | **unknown**, 0 in every Save seen                                                                                                                         | No use found                                                 | unknown    | -          |
+| `[7][0]`        | int                 | **unknown**                                                                                                                                               | No use found                                                 | unknown    | -          |
+| `[7][1]`        | 0 to 100            | Opacity of the shapes on screen (a slider)                                                                                                                | N.js                                                         | game code  | 2026-12-22 |
+| `[7][2]`        | int                 | **Observation rolls** left today                                                                                                                          | The panel over the sparkles; one roll took 1 off (#394)      | verified   | 2026-12-22 |
+| `[7][3]`        | number, s           | Research time earned and not paid yet. 0 while the game runs: it pays each second                                                                         | N.js; 0 in every live Save (#364)                            | game code  | 2026-12-22 |
+| `[7][4]`        | int                 | Minehead opponents beaten                                                                                                                                 | N.js                                                         | game code  | 2026-12-22 |
+| `[7][5]`        | number              | Minehead currency                                                                                                                                         | N.js                                                         | game code  | 2026-12-22 |
+| `[7][6]`        | number              | Best Minehead hit                                                                                                                                         | N.js                                                         | game code  | 2026-12-22 |
+| `[7][7]`        | int                 | How many **Lens** slots have a kind. A new Lens gets one when the Research screen opens, so it is counted late                                            | N.js; 14, as many as the formula gives                       | game code  | 2026-12-22 |
+| `[7][8]`        | int                 | Minehead games left today                                                                                                                                 | N.js                                                         | game code  | 2026-12-22 |
+| `[7][9]`        | int                 | Jelly Operator bosses beaten                                                                                                                              | N.js                                                         | game code  | 2026-12-22 |
+| `[7][10]`       | int                 | Jelly operations left today                                                                                                                               | N.js                                                         | game code  | 2026-12-22 |
+| `[7][11]`       | number              | Jelly Operator currency (Bloodcells)                                                                                                                      | N.js                                                         | game code  | 2026-12-22 |
+| `[7][12]`       | number              | Best Jelly Operator damage                                                                                                                                | N.js                                                         | game code  | 2026-12-22 |
+| `[7][13]`       | int                 | Jelly Operator fever chosen                                                                                                                               | N.js                                                         | game code  | 2026-12-22 |
+| `[7][14]`       | number              | Best Bloodcell run                                                                                                                                        | N.js                                                         | game code  | 2026-12-22 |
+| `[7][15..19]`   | int                 | **unknown**, 0 here                                                                                                                                       | No use found                                                 | unknown    | -          |
+| `[8]`           | int, 50             | Minehead upgrade levels                                                                                                                                   | N.js                                                         | game code  | 2026-12-22 |
+| `[9][t]`        | int, 12             | Stickers owned per type; type 1 raises Research EXP                                                                                                       | N.js                                                         | game code  | 2026-12-22 |
+| `[10]`          | int, 36             | **unknown**. Set to 0 per farming plot; all 0 here                                                                                                        | N.js shows only the reset                                    | unknown    | -          |
+| `[11]`          | string[]            | Rat King crowns, one entry each                                                                                                                           | N.js                                                         | game code  | 2026-12-22 |
+| `[12]`          | int, 40             | Glimbo trades per item                                                                                                                                    | N.js                                                         | game code  | 2026-12-22 |
+| `[13]`          | int, 150            | One entry per tournament; decides how many rewards show. What a value means is **unknown**                                                                | N.js, in part                                                | unknown    | -          |
+| `[14]`          | int, 180            | Jelly Operator board, 18 a row, `-1` empty                                                                                                                | N.js                                                         | game code  | 2026-12-22 |
+| `[15]`, `[16]`  | number, 10; int, 10 | Jelly cell EXP; level                                                                                                                                     | N.js                                                         | game code  | 2026-12-22 |
+| `[17]`          | int, 100            | Jelly Operator upgrade levels                                                                                                                             | N.js                                                         | game code  | 2026-12-22 |
+| `[18]`          | int, 3              | Jelly Operator board plots bought                                                                                                                         | N.js                                                         | game code  | 2026-12-22 |
+| `[19]`          | int, 14             | Ore Munchers, 2 values each: rank first; the second is **unknown**                                                                                        | N.js                                                         | game code  | 2026-12-22 |
+| `[20]`          | int, 35             | Ore Munchers, 5 upgrade levels each                                                                                                                       | N.js                                                         | game code  | 2026-12-22 |
+
+A Grid square's level says what was bought; which squares can be bought, and how many Lenses and Grid shapes are owned, follow from the level (below). Places in `[5]` and `[6]` are Frame points with y smaller by 32, the title bar.
+
+## Characters
+
+| Key                                            | Type / unit    | Meaning                                                                                                                   | How we know                                                                   | Confidence | Checked    |
+| ---------------------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ---------- | ---------- |
+| `PTimeAway_<char>`                             | number, 1000 s | The game's clock (Unix time / 1000) when the character was last saved in play. The **largest marks the active character** | N.js writes `TimeAway.Player / 1e3`; the level on screen was that character's | verified   | 2026-12-22 |
+| `Lv0_<char>[14]`                               | int, level     | Divinity level. King Doot needs 2 on the active character                                                                 | N.js                                                                          | game code  | 2026-12-22 |
+| `Lv0_<char>[20]`                               | int, level     | Research level. The game reads only the active character's                                                                | "Lv. 68" on the Research screen                                               | verified   | 2026-12-22 |
+| `Lv0_<char>[0..13]`, `[15..19]`, `[21..24]`    | int            | Other skill levels: not mapped                                                                                            | -                                                                             | unknown    | -          |
+| `Exp0_<char>[20]`                              | number         | Research EXP towards the next level. Every character gets the same EXP; only the active one turns it into levels          | All 11 rose by the same amount                                                | verified   | 2026-12-22 |
+| `ExpReq0_<char>[20]`                           | number         | Research EXP the level needs, as last worked out for that character                                                       | Matches the formula at levels 60, 67 and 68                                   | verified   | 2026-12-22 |
+| `Exp0_<char>`, `ExpReq0_<char>`, other indices | number         | The same for other skills: not mapped                                                                                     | Same layout as `Lv0_<char>`                                                   | guess      | -          |
+
+A character is one with a `Lv0_<char>` key. The Sample Save has 11, `Lv0_0` to `Lv0_10`, each an array of 25.
+
+## Clocks
+
+| Key                      | Type / unit | Meaning                                                                                                              | How we know                                     | Confidence | Checked    |
+| ------------------------ | ----------- | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- | ---------- | ---------- |
+| `TimeAway.ShopRestock`   | number, s   | Seconds of the game's clock to the daily reset. The rolls are then **set** to the daily number; unused ones are lost | N.js: the shops' "resets in" text and the reset | game code  | 2026-12-22 |
+| `TimeAway.Player`        | number, s   | The game's clock when last saved in play (see `PTimeAway`)                                                           | N.js                                            | game code  | 2026-12-22 |
+| `TimeAway.Sailing`       | number, s   | Research's clock for time away: the gap to now is paid at the AFK rate after a login                                 | N.js (#364)                                     | game code  | 2026-12-22 |
+| `TimeAway.GlobalTime`    | number, s   | The game's clock, Unix time. It can run slower than real time                                                        | Seen at 76% and 88% of real time (#364, #365)   | verified   | 2026-12-22 |
+| `TimeAway`, other fields | number      | Not mapped                                                                                                           | -                                               | unknown    | -          |
+
+`TimeAway` is a JSON string of an object.
+
+## Clouds
+
+| Key                               | Type / unit | Meaning                                                                                                 | How we know | Confidence | Checked    |
+| --------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------- | ----------- | ---------- | ---------- |
+| `WeeklyBoss.d_71`, `d_72`, `d_76` | int         | Equinox clouds: `-1` when finished, else its progress. Each finished one adds 1 to the all-grid percent | N.js; ITB   | game code  | 2026-12-22 |
+| `WeeklyBoss`, other fields        | -           | Not mapped                                                                                              | -           | unknown    | -          |
+
+`WeeklyBoss` is a JSON string of an object.
+
+## Options
+
+`OptLacc` stays `unknown` in the key index, so the Sample Save carries none of it (it also holds purchases). Of these, the parsers read the two marked rows for Research.
+
+| Key                     | Type / unit | Meaning                                                                                                    | How we know                               | Confidence | Checked    |
+| ----------------------- | ----------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------- | ---------- | ---------- |
+| `OptLacc[499]`, `[500]` | number      | Totals that squares 150 and 151 add to daily: Masterclass cost cut, Spelunking POW                         | N.js                                      | game code  | 2026-12-22 |
+| `OptLacc[501]`          | int         | 1 once today's boosted "All Quick" is used (square 170)                                                    | N.js                                      | game code  | 2026-12-22 |
+| `OptLacc[512]`          | int         | Tutorial step: 1 found an Observation, 2 placed a Lens, 3 bought a square. No square can be bought below 2 | N.js                                      | game code  | 2026-12-22 |
+| `OptLacc[514]` (read)   | int         | Failed rolls in a row. A find sets it to 0                                                                 | N.js; one miss took it from 0 to 1 (#394) | verified   | 2026-12-22 |
+| `OptLacc[606]` (read)   | string      | Companion ids that a pet bonus token turns on, a comma list; empty or 0 for none                           | N.js                                      | game code  | 2026-12-22 |
+
+## Companions
+
+The `companion` document's `l` lists the owned companions, one string a copy. It stays `unknown` in the key index, so the Sample Save carries no purchases.
+
+| Key               | Type / unit | Meaning                    | How we know           | Confidence | Checked    |
+| ----------------- | ----------- | -------------------------- | --------------------- | ---------- | ---------- |
+| `l[i]` field 0    | int         | Companion id               | N.js                  | game code  | 2026-12-23 |
+| `l[i]` fields 1-3 | int         | **unknown**                | Not looked for        | unknown    | -          |
+| `l[i]` field 4    | int         | Level: 0 plain, 1 upgraded | N.js (`CompanionLVz`) | game code  | 2026-12-23 |
+
+- **Upgraded** (game code): the game takes the highest field 4 over all copies of an id. At 1 the companion gives its upgraded bonus.
+- **Tokens** (game code): an id in `OptLacc[606]` gives the plain bonus without being owned. By the code a token on an owned, upgraded companion would give the plain bonus too, since the tokens are read last. That was never seen, and `companionBonus` keeps the upgraded one.
+- **King Doot** (game code): companion 0 gives nothing below Divinity level 2 on the active character.
+
+| Id  | Name                      | Plain (`CompanionDB[id][2]`) | Upgraded (`[11]`) | What Research takes from it                          | Upgraded adds                                  |
+| --- | ------------------------- | ---------------------------- | ----------------- | ---------------------------------------------------- | ---------------------------------------------- |
+| 0   | King Doot                 | 1                            | 1                 | +5 to the all-grid percent if square 173 has a level | -                                              |
+| 27  | Spirit Reindeer           | 1                            | 1.5               | Arcade bonuses x2, so Arcade 63                      | **unknown**, see below                         |
+| 28  | `w7d1`                    | 30                           | 40                | AFK rate +30% / +40%                                 | -                                              |
+| 52  | `w7b5`                    | 0.5                          | 0.8               | EXP x1.5 / x1.8                                      | -                                              |
+| 54  | `w7b6b`                   | 1                            | 1                 | One more Grid shape from level 20                    | EXP x1.5                                       |
+| 55  | Pirate Deckhand (`w7b11`) | 15                           | 25                | +15 / +25 to the all-grid percent                    | -                                              |
+| 147 | Mantaray (`w7b7`)         | 50                           | 75                | Button bonuses x1.5 / x1.75, so Button 0             | -                                              |
+| 153 | `rift5`                   | 1                            | 1                 | +10 points, +20% AFK rate, EXP x2, +1 Lens           | +5 points, +10% AFK rate, EXP x3 instead of x2 |
+
+**An upgraded 27**: its text says the Arcade bonuses are 2.5x, but `ArcadeBonus` doubles only when the bonus is exactly 1, and the upgraded one is 1.5. By the code it would then give no doubling at all. What the running game does is **unknown**; the Sushi Station and alchemy parsers keep x2.
+
+**A token on 27**: the parsers differ here, and which is right in the running game is **unknown**. `companionBonus`, which the Research parser uses, counts 27 when only a token turns it on, as the game code does. The Sushi Station and alchemy parsers count it only when a copy is owned (`isCompanionAcquired`). No Save with such a token was seen.
+
+The supervisor's account has 0, 27 and 153, all plain.
+
+## Formulas
+
+From N.js. `L` is the active character's Research level, `o` an Observation, `G52` the bonus of square 52, `min1(x) = min(1, floor(x))`.
+
+- **Grid bonus** (verified through the rates): `base * level * (1 + shapePct/100) * allGrid`. `shapePct` by shape: 25, 15, 50, 20, 20, 35, 25, 30, 35, 60. `allGrid = 1 + (Comp55 + 5 * min(1, level of 173 * King Doot) + clouds 71, 72, 76 + Sushi bonus 53) / 100`.
+- **Research EXP per hour** (verified on screen, with the multiplier measured, ADR 0051):
+
+  ```
+  base(o)  = (4 + o/2 + floor(o/4)) * (1 + o^(1 + 0.4*o/15)/10) + o^1.5 + 1.5*o
+  kaleiB   = (30 + G52 + G72 + 6*Emporium46 + Jelly25)/100
+  kalei(o) = 1 + kaleiB * (Kaleidoscopes on the Observations left, right, above, below; 8 a row)
+  EXP/h    = multiplier * sum over o of glasses(o) * base(o) * (1 + G93*Insight(o)/100) * kalei(o)
+  ```
+
+- **Insight EXP per hour** (verified, all digits): `3 * monocles(o) * (1 + (G91 + G92)/100) * (1 + 0.35*Emporium46) * (1 + Jelly7/100) * kalei(o)`. The Research multiplier does not touch it, though the screen's "Insight rate" shows it multiplied.
+- **Insight EXP to level** (game code): `(2 + 0.7*o) * (1.75 + o/200)^lv * (1 + o^2/100) + lv`.
+- **Research EXP to level** (verified at 60, 67 and 68): `10*max(0, L-1) + 10*(1 + L^(1 + 0.04*L)/10) * 1.1^L * A^max(0, L-20)`, with the server variable `A_ResXP = 1.01`.
+- **Research Points earned** (game code; 11 left agrees with the screen): `L + floor(L/10) * (1 + min1(L/60) + level of square 50) + 10*Comp153 + 5*Comp153 upgraded + Sushi 3 + Sushi 13 + min(10, Sailing[3][37]) + TaskZZ2[6][3] + Jelly 4 + Jelly 57 + 5*ban_k + Event 64 + Mastery 2 + Mastery 4`. Points left are these less the sum of `Research[0]`.
+- **Lenses owned** (game code): `min(80, 1 + Kaleidoscopes + Monocles + Minehead 2, 12, 20 + Event 34 + Comp153 + Sushi 8 + min1(L/10) + min1(L/100) + min1(L/130) + min1(L/140))`; Monocles = level of 91; Kaleidoscopes = level of 72 + Event 33. One fits on an Observation, and one more at levels 40, 70 and 120; at most 4.
+- **Grid shapes owned** (game code): one each at levels 20, 30, 50, 80 and 110, plus `ban_m`, Event 36, Comp54 (from 20), Spelunking lore boss 7 (from 20); at most 10. They turn from level 90.
+- **Rolls** (game code): a day `3 + level of 90 + 3*Event 35 + Sushi 2`; highest `100 + level of 51 + Sushi 30 + Jelly 12 + Mastery 6`; lowest `1 + min(OptLacc[514] * level of 31, 25 * level of 31) + Mastery 1`. A roll finds the Observation when it is at least the number needed.
+- **Observations open** (game code): `min(43, 5*floor((L+10)/10) - floor(L/20) - floor(L/30) - floor(L/50))`. A Lens also needs the Observation's own level.
+- **AFK rate** (game code), at most 1: `0.01 + (Comp28 + Gambit 15 + Minehead 1, 10 + G71 + G111 + min(6, Sailing[3][36]) + min(10, card w7b11) + 20*Comp153 + 10*Comp153 upgraded + 2*GemItemsPurchased[45] + Sushi 4, 24)/100`. With the game open, time counts in full.
+- **What can be bought** (game code): the start squares 109, 110, 129 and 130, a square with a level, and a named square with a bought neighbour left, right, above or below; under its maximum, with a point left.
+
+**EXP squares**: 31, 50, 51, 52, 68, 70, 72, 90, 91, 92, 93, 94, 110, 112 and 125, with 173 raising them all.
+
+## Open questions
+
+1. What `[6][4s+3]`, `[7][0]`, `[7][15..19]`, `[10]`, `[13]` and the second value of `[19]` hold.
+2. What fields 1 to 3 of a `companion.l` entry hold, what an upgraded companion 27 gives, and whether a pet bonus token turns 27's Arcade doubling on: the Research parser says yes, the Sushi Station and alchemy parsers no.
+3. The real AFK rate: about 73% by the formula on the supervisor's account, not measured.

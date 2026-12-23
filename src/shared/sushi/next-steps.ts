@@ -370,8 +370,8 @@ export type MustHaveRow = {
   readonly research: number;
   /**
    * The character (index) to switch to: set when some character who trained
-   * Research lacks the level and another has it. The Save names no active
-   * character, so this is the first who has it.
+   * Research lacks the level and another has it. The first who has it: the
+   * active character is not read here.
    */
   readonly switchTo?: number;
 };
