@@ -143,6 +143,15 @@ export type BurstEnded = {
 /** The worth of one sushi of 1-based Tier `tier`, in Tier-1 sushi. */
 export const sushiProgress = (tier: number): number => 2 ** (tier - 1);
 
+/** Progress the steps' Wind lifts add: `2^(from-1)` each. */
+export const liftProgress = (
+  steps: readonly Pick<PlanStep, "lifts">[]
+): number =>
+  steps.reduce(
+    (sum, s) => sum + s.lifts.reduce((n, l) => n + sushiProgress(l.from), 0),
+    0
+  );
+
 /** The Board's Progress: `sum of 2^t` over its sushi (0-based `t`). */
 export const boardProgress = (board: Board): number =>
   board.positions.reduce(
@@ -344,11 +353,7 @@ const nodeOf = (
   board: steps.at(-1)?.prediction ?? board,
   context: steps.at(-1)?.context ?? context,
   steps,
-  progressGained: steps.reduce(
-    (sum, s) =>
-      sum + s.lifts.reduce((lifted, l) => lifted + sushiProgress(l.from), 0),
-    0
-  ),
+  progressGained: liftProgress(steps),
   comboScore: steps.reduce((sum, s) => sum + s.comboScore, 0),
   merges: steps.filter((s) => s.kind === "merge").length,
 });

@@ -165,6 +165,10 @@ _Avoid_: Cascade, HOTEW chain
 An empty **Slot** a **Wind chain** stops at while sushi it could lift sit right after it: an empty **Slot** on the **Board**, or one a **Merge** of the same **Burst** emptied as its source. A **Move** that puts a sushi into it is a fill; the sushi comes from a **Slot** no **Wind chain** passes through.
 _Avoid_: Gap, space, hole in the chain
 
+**Staircase**:
+Sushi in strictly descending **Tiers** along the **Wind chain**'s path. A **Burst** climbs one by Merging its sushi, lowest first, onto one **Slot** after it, the start; each of those **Merges** lifts the sushi behind the start, which become the next **Staircase**. Only sushi behind a start are in its chains' reach. Under **Priority** Auto a held **Burst**'s second **Staircase** starts where the whole **Burst** gains the most Progress (ADR 0060).
+_Avoid_: Ladder, chain (that is the **Wind chain**)
+
 **Cook band**:
 The **Tiers** a **Cook** comes out at: the **Cook tier**, and one **Tier** higher when the Cook bonus hits. **Auto**'s per-**Burst** log line counts the sushi a **Burst** left at or under it.
 _Avoid_: Cook range, filler tier
@@ -190,7 +194,7 @@ _Avoid_: Streak
 _Avoid_: Combo build, saving up
 
 **Fill hold**:
-**Auto** holding its **Bursts** every Cycle while it Cooks the **Board** full, once Heat of the East Wind is owned, so the **Wind chains** run on a **Board** with no gaps. With no **Cook rate budget** the Cycle stays in the station while the next **Cook**'s fuel comes within a minute, and plays one held **Burst** once the **Board** is full: when the **Cooks** after it fill the **Board** again, the next Cycle starts at once and plays the next (ADR 0052). Under **Priority** Auto each held **Burst** is played Combo first: the **Combo** score first, then Auto's objective (ADR 0039). It stops at the end of the plan where its own lifts plus the next **Burst**'s forecast lifts are highest, so that it leaves the next **Burst** a staircase to climb (ADR 0048).
+**Auto** holding its **Bursts** every Cycle while it Cooks the **Board** full, once Heat of the East Wind is owned, so the **Wind chains** run on a **Board** with no gaps. With no **Cook rate budget** the Cycle stays in the station while the next **Cook**'s fuel comes within a minute, and plays one held **Burst** once the **Board** is full: when the **Cooks** after it fill the **Board** again, the next Cycle starts at once and plays the next (ADR 0052). Under **Priority** Auto each held **Burst** is played Combo first: the **Combo** score first, then Auto's objective (ADR 0039), as the longest **Wind chains** come from it; where its second **Staircase** starts is picked by Progress alone (ADR 0060). It stops at the end of the plan where its own lifts plus the next **Burst**'s forecast lifts are highest, so that it leaves the next **Burst** a **Staircase** to climb (ADR 0048).
 _Avoid_: Full-board mode, staircase build
 
 **Creation**:

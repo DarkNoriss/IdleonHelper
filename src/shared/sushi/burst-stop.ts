@@ -12,20 +12,11 @@
 import { arrangementOrder } from "./arrange";
 import type { Board, SushiContext } from "./board";
 import { type BurstForecast, cookedFull, HOLD_BUDGET, planBurst } from "./hold";
-import { type Budget, comboObjective, type PlanStep } from "./planner";
+import { type Budget, comboObjective, liftProgress } from "./planner";
 import { planPark } from "./sort";
 
 /** Only the last 8 plan ends are weighed (ADR 0048). */
 export const STOP_PLAN_ENDS = 8;
-
-/** Progress a step's Wind lifts add: `2^(from-1)` each. */
-export const liftProgress = (
-  steps: readonly Pick<PlanStep, "lifts">[]
-): number =>
-  steps.reduce(
-    (sum, s) => sum + s.lifts.reduce((n, l) => n + 2 ** (l.from - 1), 0),
-    0
-  );
 
 /** One plan end of the forecast Burst: what a stop there leaves. */
 export type PlanEnd = {

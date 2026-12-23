@@ -2,6 +2,8 @@
 
 _Amends ADR 0010 and 0013 on which objective plays a held **Burst** under **Priority** Auto, and ADR 0035, which left this question to map #323. Supersedes the `forRecord` switch of #252 for held **Bursts**. #334 of map #323._
 
+_Amended by ADR 0060: where a held **Burst**'s second **Staircase** starts is picked by the whole **Burst**'s Progress, not by the **Combo**. Inside each plan Combo first stands._
+
 Under the **Fill hold**, **Priority** Auto plays every held **Burst** Combo first: each plan is searched with the Combo record **Priority**'s objective, the **Burst**'s **Combo** score first and Priority Auto's objective (ADR 0035, no Charcoal charge) as the tie-break. The held **Burst**'s **Arrangement** forecasts with the same objective (ADR 0018). Everything else about the Cycle stays:
 
 - the **Consolidation**, the park and the Cooks;
