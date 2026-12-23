@@ -200,6 +200,7 @@ export const glanceOf = (research: ResearchData): ResearchGlance => {
             observations,
             lenses: research.lenses,
             bonuses: bonusesOf(research),
+            conditions: research.conditions,
           },
         };
   const account = saved === null ? null : owned(saved.account);

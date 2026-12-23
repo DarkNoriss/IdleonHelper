@@ -175,8 +175,10 @@ export type IdleonRawData = {
   /** Spelunking save data, a JSON-encoded array of arrays.
    *
    * Used by: `parseSushiStation` (Doublers), `src/parsers/alchemy.ts`,
-   * grimoire, tesseract and compass (cost-discount inputs).
-   * @see docs/game-data/sushi-station.md */
+   * grimoire, tesseract and compass (cost-discount inputs),
+   * `readSquareConditions` (Lore Boss 7).
+   * @see docs/game-data/sushi-station.md
+   * @see docs/game-data/research.md#what-some-grid-squares-wait-for */
   Spelunk?: string;
 
   /** Menagerie state, a JSON-encoded array of arrays.
