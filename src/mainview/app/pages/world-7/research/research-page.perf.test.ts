@@ -4,8 +4,12 @@
 import { afterAll, describe, expect, it } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { assumedMultiplier } from "@/shared/research/lens-plan";
+import { OBSERVATIONS } from "@/shared/research/tables";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
+import { readGlance } from "./glance";
 import { createGlanceReader } from "./glance-off-thread";
+import { createResearchPlanner } from "./plan-off-thread";
 import { ResearchPage } from "./research-page";
 
 /** The Sample Save, padded to 5 MB: a real Save holds far more than Research. */
@@ -14,7 +18,26 @@ const rawJson = JSON.stringify({
   data: { ...sampleSave.data, Padding: Array(1_000_000).fill(1234) },
 });
 const reader = createGlanceReader();
-afterAll(() => reader.dispose());
+const planner = createResearchPlanner();
+afterAll(() => {
+  reader.dispose();
+  planner.dispose();
+});
+
+/** The longest gap between 5 ms timer ticks while `work` runs: how long the
+ *  thread was held. */
+const longestHold = async (work: () => Promise<unknown>): Promise<number> => {
+  let last = performance.now();
+  let longest = 0;
+  const tick = setInterval(() => {
+    const now = performance.now();
+    longest = Math.max(longest, now - last);
+    last = now;
+  }, 5);
+  await work();
+  clearInterval(tick);
+  return longest;
+};
 
 describe("the Research page, timed", () => {
   it("paints within 50 ms while the Save is still being read", () => {
@@ -25,15 +48,24 @@ describe("the Research page, timed", () => {
 
   it("never holds the thread for 50 ms while the Save is read", async () => {
     await reader.ask(rawJson); // the worker is up
-    let last = performance.now();
-    let longest = 0;
-    const tick = setInterval(() => {
-      const now = performance.now();
-      longest = Math.max(longest, now - last);
-      last = now;
-    }, 5);
-    await reader.ask(rawJson);
-    clearInterval(tick);
-    expect(longest).toBeLessThan(50);
+    expect(await longestHold(() => reader.ask(rawJson))).toBeLessThan(50);
+  });
+
+  it("never holds the thread for 50 ms while a large account is planned", async () => {
+    const { account } = readGlance(JSON.stringify(sampleSave))!.saved!;
+    const large = {
+      ...account,
+      level: 100,
+      observations: account.observations.map((observation, o) => ({
+        ...observation,
+        found: o < OBSERVATIONS.length,
+      })),
+    };
+    const input = {
+      account: large,
+      multiplier: assumedMultiplier(large, null),
+    };
+    await planner.ask(input); // the worker is up
+    expect(await longestHold(() => planner.ask(input))).toBeLessThan(50);
   });
 });

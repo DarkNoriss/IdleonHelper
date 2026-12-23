@@ -400,6 +400,14 @@ const countLenses = (account: ResearchAccount): LensCounts[] => {
 const kaleidoscopeShare = (grid: GridBonuses, read: Read): number =>
   (30 + grid(52) + grid(72) + 6 * read("emporium46") + read("jelly25")) / 100;
 
+/** What one Magnifying Glass on an open Observation counts with its Insight. */
+const glassOf = (
+  { observations }: ResearchAccount,
+  grid: GridBonuses,
+  o: number
+): number =>
+  observationBase(o) * percent(grid(93) * (observations[o]?.insightLevel ?? 0));
+
 const lensSumOf = (
   account: ResearchAccount,
   grid: GridBonuses,
@@ -409,10 +417,7 @@ const lensSumOf = (
   return sum(
     countLenses(account).map(
       ({ glasses, kaleidoscopes }, o) =>
-        glasses *
-        observationBase(o) *
-        percent(grid(93) * (account.observations[o]?.insightLevel ?? 0)) *
-        (1 + share * kaleidoscopes)
+        glasses * glassOf(account, grid, o) * (1 + share * kaleidoscopes)
     )
   );
 };
@@ -424,17 +429,20 @@ export const lensSum = (account: ResearchAccount): Answer<number> =>
     lensSumOf(account, gridOf(account, read), read)
   );
 
+/** Insight EXP per hour of one Optical Monocle, the same everywhere. */
+const monocleOf = (grid: GridBonuses, read: Read): number =>
+  3 *
+  percent(grid(91) + grid(92)) *
+  percent(35 * read("emporium46")) *
+  percent(read("jelly7"));
+
 const insightOf = (
   account: ResearchAccount,
   grid: GridBonuses,
   read: Read
 ): number[] => {
   const share = kaleidoscopeShare(grid, read);
-  const perMonocle =
-    3 *
-    percent(grid(91) + grid(92)) *
-    percent(35 * read("emporium46")) *
-    percent(read("jelly7"));
+  const perMonocle = monocleOf(grid, read);
   return countLenses(account).map(
     ({ monocles, kaleidoscopes }) =>
       monocles * perMonocle * (1 + share * kaleidoscopes)
@@ -549,6 +557,36 @@ export const expPerHour = (
   answer(account.bonuses, (read) =>
     expOf(account, multiplier, gridOf(account, read), read)
   );
+
+/** What each Lens gives on its own. A layout's rates are their sum: every
+ *  Kaleidoscope beside a Lens adds `kaleidoscopeShare` of it. */
+export type LensValues = {
+  /** Research EXP per hour of one Magnifying Glass, by open Observation. */
+  glass: number[];
+  /** Insight EXP per hour of one Optical Monocle, on any Observation. */
+  monocle: number;
+  kaleidoscopeShare: number;
+};
+
+/** What a planner needs to compare layouts of the account's Lenses. */
+export const lensValues = (
+  account: ResearchAccount,
+  { otherAdditive, otherFactors }: OutsideMultiplier
+): Answer<LensValues> =>
+  answer(account.bonuses, (read) => {
+    const grid = gridOf(account, read);
+    const { additive, factors } = multiplierParts(account, grid, read);
+    const multiplier =
+      percent(otherAdditive + additive) * factors * otherFactors;
+    return {
+      glass: Array.from(
+        { length: openObservations(account) },
+        (_, o) => glassOf(account, grid, o) * multiplier
+      ),
+      monocle: monocleOf(grid, read),
+      kaleidoscopeShare: kaleidoscopeShare(grid, read),
+    };
+  });
 
 // ── The multiplier from two Saves ───────────────────────────────────────────
 

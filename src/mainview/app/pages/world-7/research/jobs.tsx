@@ -1,13 +1,16 @@
 // The page's four rows, one per job of Research Auto, in the order it plays
-// them. A row opens to its board. Its switch, gains and button come with the
-// Script (#408 and later).
+// them. A row opens to its board. The on/off switches and the buttons come
+// with the Script (#408 and later).
 import type { ReactNode } from "react";
 import { useTickingAge } from "@/hooks/use-ticking-age";
 import { shapeColor } from "./colors";
 import type { ResearchGlance, SquareGlance } from "./glance";
 import { GridBoard, GridLegend } from "./grid-board";
+import type { LayoutView } from "./layout-switch";
+import { LensBoard } from "./lens-row";
+import { lensPlanText } from "./lens-words";
 import { MissingObservations } from "./missing-observations";
-import { ObservationBoard } from "./observation-board";
+import type { LensPlanState } from "./use-lens-plan";
 import { count, lensName, resetText, squareAt } from "./words";
 
 export type JobKey = "observations" | "buy" | "lenses" | "shapes";
@@ -123,12 +126,20 @@ const Shapes = ({ glance }: { glance: ResearchGlance }) => (
   </div>
 );
 
+/** What the rows know beside the Save. */
+export type Planned = {
+  lenses: LensPlanState;
+  /** One choice for every board with a layout. */
+  view: LayoutView;
+  onView: (view: LayoutView) => void;
+};
+
 type Job = {
   key: JobKey;
   title: string;
-  now: (glance: ResearchGlance) => string;
-  more: (glance: ResearchGlance) => ReactNode;
-  board: (glance: ResearchGlance) => ReactNode;
+  now: (glance: ResearchGlance, planned: Planned) => string;
+  more: (glance: ResearchGlance, planned: Planned) => ReactNode;
+  board: (glance: ResearchGlance, planned: Planned) => ReactNode;
 };
 
 const JOBS: readonly Job[] = [
@@ -160,21 +171,23 @@ const JOBS: readonly Job[] = [
   {
     key: "lenses",
     title: "Lenses",
-    now: lensText,
-    more: lensPlaces,
-    board: ({ observations, missing }) =>
-      observations.length === 0 ? (
-        <span className="font-mono text-[11px] text-text-dim">
-          no Observation to show
-        </span>
-      ) : (
-        <ObservationBoard
-          observations={observations}
-          rolls={
-            new Map(missing.map(({ observation, roll }) => [observation, roll]))
-          }
-        />
-      ),
+    now: (glance, { lenses }) =>
+      lensPlanText(glance, lenses)?.now ?? lensText(glance),
+    more: (glance, { lenses }) => {
+      const plan = lensPlanText(glance, lenses);
+      if (plan === null) {
+        return `${lenses.kind === "planning" ? "planning… · " : ""}${lensPlaces(glance)}`;
+      }
+      return (
+        <>
+          <span className="block text-foreground">{plan.more}</span>
+          {`now ${lensText(glance)}, ${lensPlaces(glance)}`}
+        </>
+      );
+    },
+    board: (glance, { lenses, view, onView }) => (
+      <LensBoard glance={glance} onView={onView} plan={lenses} view={view} />
+    ),
   },
   {
     key: "shapes",
@@ -187,10 +200,12 @@ const JOBS: readonly Job[] = [
 
 export const Jobs = ({
   glance,
+  planned,
   open,
   onOpen,
 }: {
   glance: ResearchGlance;
+  planned: Planned;
   open: JobKey | null;
   onOpen: (job: JobKey | null) => void;
 }) => (
@@ -217,16 +232,16 @@ export const Jobs = ({
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-[12px] text-foreground">
-                {now(glance)}
+                {now(glance, planned)}
               </span>
               <span className="block text-[10.5px] leading-[1.5] text-text-dim">
-                {more(glance)}
+                {more(glance, planned)}
               </span>
             </span>
           </button>
           {isOpen && (
             <div className="border-t border-border-soft bg-panel-2/40 px-4 py-3">
-              {board(glance)}
+              {board(glance, planned)}
             </div>
           )}
         </section>
