@@ -578,7 +578,7 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
       ]);
       log(
         "warn",
-        `the Save shows the Lenses as planned, so the formula is off: the layout stays, and the rate on screen is taken${zeros.size > 0 ? `. Counted as 0: ${[...zeros].join(", ")}` : ""}`
+        `the Save shows the Lenses as planned, so the line did not read or the formula is off: the layout stays, and the rate on screen is taken${zeros.size > 0 ? `. Counted as 0: ${[...zeros].join(", ")}` : ""}`
       );
     } else {
       log("info", "plan again from the Lenses in the newer Save");

@@ -32,6 +32,8 @@ export type LensSimOptions = {
   multiplier: number;
   save: (lenses: readonly Lens[], map: number) => RawJson;
   drags?: DragOutcome[];
+  /** Whether the game takes a mouse move; it does when the list runs out. */
+  hovers?: ("works" | "lost")[];
   map?: number;
   auto?: "on" | "off";
   teleports?: number;
@@ -58,6 +60,7 @@ export const createLensSim = (options: LensSimOptions) => {
     pushedOut: 0,
   };
   const drags = [...(options.drags ?? [])];
+  const hovers = [...(options.hovers ?? [])];
   let mouse: Point = { x: 0, y: 0 };
   let frame = 0;
   let frozen = false;
@@ -189,7 +192,7 @@ export const createLensSim = (options: LensSimOptions) => {
       },
       hover: async (point) => {
         await inner.hover(point);
-        mouse = point;
+        mouse = hovers.shift() === "lost" ? mouse : point;
       },
       drag: async (from, to, o) => {
         options.onCall?.("drag", state);

@@ -36,6 +36,8 @@ const CLICK_SETTLE_MS = 300;
 const POLL_MS = 150;
 /** How long a line may take to say what is expected. */
 const LINE_SHOWS_MS = 1500;
+/** The game can lose a mouse move, and then shows no panel (seen live). */
+const HOVERS = 3;
 /** A drag that did nothing is sent once more. */
 const DRAGS = 2;
 
@@ -76,22 +78,36 @@ export const readRate = async (
   observation: number | null,
   expected: number | null
 ): Promise<LineRead> => {
-  // The game takes a mouse move only after a click (#394).
-  await game.click(EMPTY_SPOT);
-  await wait(CLICK_SETTLE_MS);
-  if (observation !== null) {
-    await game.hover(observationPoint(observation));
-  }
-  for (let waited = 0; ; waited += POLL_MS) {
-    const read = await readLine(game, line);
-    const isIt =
-      read.value !== null &&
-      (expected === null || agrees(read.value, expected));
-    if (isIt || waited >= LINE_SHOWS_MS) {
-      return read;
+  const readOnce = async (): Promise<LineRead> => {
+    // The game takes a mouse move only after a click (#394).
+    await game.click(EMPTY_SPOT);
+    await wait(CLICK_SETTLE_MS);
+    if (observation !== null) {
+      await game.hover(observationPoint(observation));
     }
-    await wait(POLL_MS);
+    for (let waited = 0; ; waited += POLL_MS) {
+      const read = await readLine(game, line);
+      const isIt =
+        read.value !== null &&
+        (expected === null || agrees(read.value, expected));
+      if (isIt || waited >= LINE_SHOWS_MS) {
+        return read;
+      }
+      await wait(POLL_MS);
+    }
+  };
+  let read = await readOnce();
+  for (
+    let hovers = 1;
+    observation !== null &&
+    read.value === null &&
+    !read.short &&
+    hovers < HOVERS;
+    hovers++
+  ) {
+    read = await readOnce();
   }
+  return read;
 };
 
 /** What the lines say of a drag. */

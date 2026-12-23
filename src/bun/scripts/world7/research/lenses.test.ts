@@ -244,6 +244,25 @@ describe("a Save that is old", () => {
   });
 });
 
+describe("a mouse move the game loses", () => {
+  test("is sent again, and the move counts as made", async () => {
+    const run = sim({ hovers: ["lost", "works", "lost", "lost", "works"] });
+    await runLenses(run.deps);
+    expect(run.where()).toEqual(PLANNED);
+    expect(run.drags()).toHaveLength(4);
+    expect(warnings(run)).toEqual([]);
+  });
+
+  test("again and again ends in a check by the Save", async () => {
+    const run = sim({ hovers: ["lost", "lost", "lost"] });
+    run.saves.push(60_000);
+    await runLenses(run.deps);
+    expect(run.where()).toEqual(PLANNED);
+    expect(run.drags()).toHaveLength(4);
+    expect(warnings(run)[0]).toContain("read no number");
+  });
+});
+
 describe("a drag the game loses", () => {
   test("is sent once more", async () => {
     const run = sim({ drags: ["lost"] });
