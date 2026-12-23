@@ -314,3 +314,81 @@ _Avoid_: Live plan, live state, progress
 **Advisor**:
 The page that tells the player what limits their Sushi Station now and what to do next, without clicking anything. Its body is **Auto**'s next steps in order, each with its reason in the words of **Auto**'s log, and under them the **Board** with a now / **Parked layout** toggle and the **Auto session**.
 _Avoid_: Dashboard, overview
+
+### Research
+
+**Research**:
+The World 7 skill whose EXP comes from **Lenses** placed on **Observations**, and whose levels give **Research Points** for the **Research grid**.
+_Avoid_: Knowledge (that is the Sushi Station's), study
+
+**Observation**:
+One of the things to study on the **Research** screen. It must first be found on its own map with an **Observation roll**; a **Lens** on it then earns Research EXP or **Insight**.
+_Avoid_: Occurrence, note
+
+**Observation roll**:
+One click on an **Observation**'s sparkles on its map: a random number that finds the **Observation** when it is high enough. A player has a few each day.
+_Avoid_: Dice, attempt
+
+**Observation trip**:
+**Research Auto** taking the active character to the map of a missing **Observation**, spending the day's **Observation rolls** there, and bringing it back.
+_Avoid_: Travel, expedition
+
+**Lens**:
+A piece the player places on an **Observation**: a Magnifying Glass earns Research EXP, an Optical Monocle earns **Insight**, a Kaleidoscope strengthens the Lenses on the **Observations** next to it.
+_Avoid_: Magnifier (for all three), tool
+
+**Insight**:
+The level of one **Observation**, raised by the Optical Monocles on it.
+_Avoid_: Observation level, Knowledge
+
+**Research grid**:
+The board of **Grid squares** on the **Research** screen.
+_Avoid_: Grid (alone), Board
+
+**Grid square**:
+One upgrade of the **Research grid**, bought a level at a time with **Research Points**; many unlock something in another part of the game. It can be bought once a square beside it has a level.
+_Avoid_: Node, tile, Slot
+
+**EXP square**:
+A **Grid square** that raises Research EXP, straight away or through **Insight**, while the game is open. Every other square is a non-EXP square, also the ones that only raise what time away earns.
+_Avoid_: Research square, EXP node
+
+**Research multiplier**:
+What every bonus together multiplies the Research EXP of the **Lenses** by. It is measured, not added up from its sources.
+_Avoid_: EXP multi, total bonus
+
+**Additive part**:
+The one sum inside the **Research multiplier** that most of its bonuses share. The larger it is, the less one more bonus in it adds.
+_Avoid_: base, S
+
+**Research Point**:
+What a **Grid square** level costs, earned mostly by levelling **Research**.
+_Avoid_: PTS, grid point
+
+**Buy order**:
+The fixed order in which **Research Auto** spends **Research Points** on **Grid squares** once the best **EXP squares** are bought. It is the same for every player.
+_Avoid_: tier list, wish list, route
+
+**Grid shape**:
+A shape the player drags over the **Research grid** to raise the bonus of every **Grid square** it touches. A square is raised by one shape at a time.
+_Avoid_: Plate, overlay
+
+**Research Auto**:
+The mode of the Research **Script** that does all of its jobs in turn, one **Research Cycle** per **Run**, until the player stops it. **Auto** alone always means the Sushi Station's.
+_Avoid_: Auto (alone), Research bot
+
+**Research Cycle**:
+One **Run** of **Research Auto** in which something was due: the **Observation trip**, the buys, the **Lenses** and the **Grid shapes**, and then the way back to the character's map. A **Run** that finds nothing due sends no input and is not one. **Cycle** alone always means the Sushi Station's.
+_Avoid_: Cycle (alone), visit, daily run
+
+**Untouched layout**:
+The **Lenses**, **Grid shapes**, **Grid squares** and found **Observations** as they were when **Research Auto** began, played on as if nobody changed them. The gain of **Research Auto** is what was really earned against what this would have earned in the same time.
+_Avoid_: baseline, old layout, control
+
+**Research page**:
+The app's page for the Research **Script**: what is due and why, one row per job of **Research Auto** with its switch, its reason, its gains and the button that runs it once, and the past **Research Cycles**. It clicks nothing in the game itself.
+_Avoid_: Advisor (that is the Sushi Station's), Research screen (that is the game's)
+
+**Research session**:
+All the **Research Cycles** of one **Research Auto** **Queue item**, each with the summary it left. **Auto session** and **Cycle summary** stay the Sushi Station's.
+_Avoid_: Auto session, history
