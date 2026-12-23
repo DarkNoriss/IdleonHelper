@@ -24,6 +24,7 @@ import {
 } from "@/parsers/sushi-station-formulas";
 import type { SushiSettings } from "@/types/scripts";
 import type { SushiStationData } from "@/types/sushi-station";
+import { CLOUD_WRITE_INTERVAL_MS } from "../save-lag";
 import { arrangementText, pickArrangement } from "./arrange";
 import {
   type Board,
@@ -78,7 +79,6 @@ import {
   parkedLayout,
   progressPerHour,
 } from "./optimizer";
-import { CLOUD_WRITE_INTERVAL_MS } from "./overlay";
 import { type Budget, DEFAULT_BUDGET, plan } from "./planner";
 import { settingOn, withCookRateBudget } from "./settings";
 import {
