@@ -2,7 +2,7 @@
 
 _#345. Amends the test consequence of ADR 0014._
 
-`bun run test`, the gate's test step, asserts behaviour only. No test in it bounds how long a plan, a render or a worker answer takes, and none counts on a timer firing in time. Those bounds live in `*.perf.test.ts` files beside the code they measure, and `bun run test:perf` runs them, one file at a time, at Bun's default 5 s timeout.
+`bun run test`, the gate's test step, asserts behaviour only. No test in it bounds how long a plan, a render or a worker answer takes, and none counts on a timer firing in time. Those bounds live in `*.perf.test.ts` files beside the code they measure, and `bun run test:perf` runs them, one file at a time, at the gate's 30 s timeout (ADR 0072).
 
 - **The gate** is `bun test --parallel` with `*.perf.test.ts` ignored. Files run in Bun worker processes, each in a fresh global (`--parallel` implies `--isolate`). Its per-test timeout is 30 s: in the gate a timeout catches a hang, not a slow machine.
 - **ADR 0014's guard** for each use of heavy work stays in the gate, without a clock. The calling thread is watched by a spy on the in-place planner entry (`answerPlanning`, `nextSteps`, `plan`): while a worker answers, the calling thread calls it zero times; a page that paints with the plan pending calls it zero times; a worker that cannot start falls back, and the spy counts the calls. The clock-based guards (the thread held under 50 ms while a full **Board** is planned, the Arrangement of a full 100-Slot **Board** within 5 s, a cancel ending the wait within 50 ms, the Advisor painting within 150 ms) are the perf script's.
