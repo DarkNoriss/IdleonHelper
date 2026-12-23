@@ -1,6 +1,7 @@
 // The doubling wait: a Script that cannot go on ends its Run and comes back
 // after a first wait, doubling to a longest one while the cause lasts. Each
 // Script keeps its own state, so one never changes when the other comes back.
+// Frozen Frames are the cause Scripts share, so their error is here too.
 
 /** Ends the Run: no more input. `why` finishes "Frozen Frames: ...". */
 export class FrozenFrames extends Error {
