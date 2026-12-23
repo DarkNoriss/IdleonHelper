@@ -28,6 +28,7 @@ const saveText = (change: (key: Research) => void = () => {}, level = 68) => {
 const rows = (rawJson = saveText(), plan: LensPlanState = PLANNING) => {
   const html = renderToStaticMarkup(
     createElement(ResearchView, {
+      buyButton: () => null,
       state: {
         kind: "ready",
         glance: readGlance(rawJson)!,

@@ -40,6 +40,7 @@ const render = (
 ): string =>
   renderToStaticMarkup(
     createElement(ResearchView, {
+      buyButton: () => null,
       state: { kind: "ready", glance, newer: false, rate: NO_RATE },
       plan,
       opened: "shapes",
@@ -205,7 +206,9 @@ describe("planning the Grid shapes off the page's thread", () => {
     const plan = spyOn(planModule, "planLayout");
     try {
       render(planned());
-      renderToStaticMarkup(createElement(ResearchPage, { rawJson: SAVE }));
+      renderToStaticMarkup(
+        createElement(ResearchPage, { buyButton: () => null, rawJson: SAVE })
+      );
       expect(plan).not.toHaveBeenCalled();
     } finally {
       plan.mockRestore();

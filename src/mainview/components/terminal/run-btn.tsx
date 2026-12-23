@@ -17,6 +17,11 @@ type RunBtnProps<T extends keyof ScriptMap = keyof ScriptMap> = {
    * Script with modes has one button per mode); unset, every item is.
    */
   argsMatch?: (args: readonly unknown[]) => boolean;
+  /**
+   * Whether the dev command server runs the Script with this button's args
+   * when it is given none. False where a Run spends what cannot be taken back.
+   */
+  isDevDefault?: boolean;
 };
 
 type RunState = "idle" | "running" | "queued";
@@ -29,6 +34,7 @@ export const RunBtn = <T extends keyof ScriptMap>({
   small,
   className,
   argsMatch,
+  isDevDefault = true,
 }: RunBtnProps<T>) => {
   const queue = useMainState("queue");
   const [error, setError] = useState<string | null>(null);
@@ -61,8 +67,13 @@ export const RunBtn = <T extends keyof ScriptMap>({
   const argsKey = JSON.stringify(rawArgs);
 
   useEffect(() => {
-    rpc.request.scriptConfigsPublish({ scriptId, args: rawArgs as unknown[] });
-  }, [scriptId, argsKey]);
+    if (isDevDefault) {
+      rpc.request.scriptConfigsPublish({
+        scriptId,
+        args: rawArgs as unknown[],
+      });
+    }
+  }, [scriptId, argsKey, isDevDefault]);
 
   const handleClick = async () => {
     setError(null);
