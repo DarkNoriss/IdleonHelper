@@ -318,6 +318,22 @@ describe("bonuses of other features", () => {
     expect(parsed(sushi(54)).bonuses.sushi53).toBeGreaterThan(0);
   });
 
+  it("counts the type 1 Stickers and the Rat King crowns", () => {
+    expect(parsed().bonuses).toMatchObject({ stickers: 12, crowns: 26 });
+    const key = JSON.parse(String(save().data.Research)) as unknown[];
+    key[9] = [13, 0];
+    key[11] = [];
+    expect(parsed({ Research: JSON.stringify(key) }).bonuses).toMatchObject({
+      stickers: 0,
+      crowns: 0,
+    });
+    const old = JSON.stringify(key.slice(0, 9));
+    expect(parsed({ Research: old }).bonuses).toMatchObject({
+      stickers: null,
+      crowns: null,
+    });
+  });
+
   it("does not know what the Save lacks", () => {
     expect(
       parsed({ Ninja: "", WeeklyBoss: undefined, Sushi: undefined }).bonuses

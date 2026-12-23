@@ -1,9 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import sampleSave from "../../../../../docs/game-data/sample-save.json";
 import { parseResearch } from "../../../../parsers/research";
+import { expPerHour } from "../../../../shared/research/rules";
 import { savedAccountOf } from "../../../../shared/research/saved-account";
 import { playSteps, type ShapeGrid } from "../../../../shared/research/shapes";
-import { MULTIPLIER } from "../../../../shared/research/testing/known-account";
+import {
+  KNOWN_BONUSES,
+  MULTIPLIER,
+} from "../../../../shared/research/testing/known-account";
 import type { RawJson } from "../../../../types/raw-json";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { FrozenFrames } from "../../_shared/back-off";
@@ -12,6 +16,27 @@ import { createShapeSim, type ShapeSimOptions } from "./testing/shape-sim";
 
 const RESEARCH = parseResearch(sampleSave)!;
 const { account: ACCOUNT, character: CHARACTER } = savedAccountOf(RESEARCH)!;
+/** What the game has: the parsed bonuses by the known account's own numbers, so
+ *  that one the parser loses is seen, and those the Save does not show. */
+const GAME = {
+  ...ACCOUNT,
+  bonuses: {
+    ...ACCOUNT.bonuses,
+    stickers: KNOWN_BONUSES.stickers,
+    crowns: KNOWN_BONUSES.crowns,
+    button0: KNOWN_BONUSES.button0,
+  },
+};
+/** `MULTIPLIER` as a Run measures it: with the Button in the other factors. */
+const MEASURED = {
+  ...MULTIPLIER,
+  otherFactors:
+    (MULTIPLIER.otherFactors * expPerHour(GAME, MULTIPLIER).value) /
+    expPerHour(
+      { ...GAME, bonuses: { ...GAME.bonuses, button0: 0 } },
+      MULTIPLIER
+    ).value,
+};
 const HOME = RESEARCH.shapes.slice(0, 4);
 const MICROSQUARE = 2;
 
@@ -38,7 +63,7 @@ const saveOf = (
 
 const sim = (options: Partial<ShapeSimOptions> = {}) => {
   const made = createShapeSim({
-    account: ACCOUNT,
+    account: GAME,
     shapes: HOME,
     outside: MULTIPLIER,
     save: saveOf,
@@ -55,14 +80,14 @@ const MOVED = playSteps({ squares: ACCOUNT.squares, shapes: HOME }, [
 ]);
 const moved = (options: Partial<ShapeSimOptions> = {}) =>
   sim({
-    account: { ...ACCOUNT, squares: MOVED.squares },
+    account: { ...GAME, squares: MOVED.squares },
     shapes: MOVED.shapes,
     ...options,
   });
 /** The Additive part is known, so the first drag is the planned one. */
 const known = (options: Partial<ShapeSimOptions> = {}) => {
   const run = moved(options);
-  run.memory.measured(CHARACTER, MULTIPLIER, 0);
+  run.memory.measured(CHARACTER, MEASURED, 0);
   return run;
 };
 
@@ -143,7 +168,7 @@ describe("a Run", () => {
   test("ends with the reason when no Grid shape is owned", async () => {
     const run = sim({
       account: {
-        ...ACCOUNT,
+        ...GAME,
         squares: ACCOUNT.squares.map((square) => ({ ...square, shape: null })),
       },
       save: (grid, map) => {
@@ -199,6 +224,22 @@ describe("a layout given for the live check", () => {
     expect(run.logs.at(-1)).toContain("the layout given cannot be played");
     expect(run.character.teleportedTo).toEqual([]);
   });
+});
+
+test("the rate is predicted for a shape that leaves the square of the crowns", async () => {
+  // Square 68 is multiplied by the Rat King crowns, and raises the Stickers.
+  const run = known({
+    account: GAME,
+    shapes: HOME,
+    given: places(HOME).map((place, i) =>
+      i === 1 ? { x: 281, y: 98 } : place
+    ),
+  });
+  await runShapes(run.deps);
+  expect(OWNERS[68]).toBe(1);
+  expect(run.owners()[68]).toBeNull();
+  expect(warnings(run)).toEqual([]);
+  expect(run.logs.at(-1)).toContain("Blue Circle 1");
 });
 
 describe("a drag the game does not play as sent", () => {
@@ -301,7 +342,7 @@ describe("a screen that does not say what it should", () => {
     // The squares of the microsquare were just bought: a press where it lies.
     const run = sim({
       account: {
-        ...ACCOUNT,
+        ...GAME,
         squares: ACCOUNT.squares.map((square) =>
           square.shape === MICROSQUARE ? { ...square, shape: null } : square
         ),
@@ -309,7 +350,7 @@ describe("a screen that does not say what it should", () => {
       given: places(HOME),
       lostPresses: 1,
     });
-    run.memory.measured(CHARACTER, MULTIPLIER, 0);
+    run.memory.measured(CHARACTER, MEASURED, 0);
     await runShapes(run.deps);
     expect(run.drags()).toEqual([]);
     expect(run.owners()).toEqual(OWNERS);

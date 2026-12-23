@@ -55,7 +55,8 @@ export type SquareConditions = Readonly<
   Record<SquareCondition, boolean | null>
 >;
 
-/** Clouds, the Emporium, the Jelly Operator and the Sushi Station. */
+/** Clouds, the Emporium, the Jelly Operator, the Sushi Station, the type 1
+ *  Stickers owned and the Rat King's crowns. */
 export type ResearchOutsideBonus =
   | "cloud71"
   | "cloud72"
@@ -63,7 +64,9 @@ export type ResearchOutsideBonus =
   | "sushi53"
   | "emporium46"
   | "jelly7"
-  | "jelly25";
+  | "jelly25"
+  | "stickers"
+  | "crowns";
 
 export type GridSquare = {
   level: number;

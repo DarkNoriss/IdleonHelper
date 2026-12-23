@@ -82,7 +82,7 @@ export const parseResearch = (save: unknown): ResearchData | null => {
             ])
           ) as Record<ResearchCompanionId, ReturnType<typeof companionBonus>>),
     conditions: readSquareConditions(root, companion),
-    bonuses: readBonuses(root, readNumber(meta[9])),
+    bonuses: readBonuses(root, readNumber(meta[9]), research ?? []),
   };
 };
 
@@ -91,7 +91,8 @@ const EMPORIUM_46 = "T";
 
 const readBonuses = (
   root: IdleonRawData,
-  jellyBosses: number | null
+  jellyBosses: number | null,
+  research: readonly unknown[]
 ): ResearchData["bonuses"] => {
   const clouds = readRecord(root.WeeklyBoss);
   const cloud = (index: number): number | null =>
@@ -111,6 +112,8 @@ const readBonuses = (
         : null,
     jelly7: jelly(7, 40),
     jelly25: jelly(25, 1),
+    stickers: readNumber(readArray(research[9])?.[1]),
+    crowns: readArray(research[11])?.length ?? null,
   };
 };
 
