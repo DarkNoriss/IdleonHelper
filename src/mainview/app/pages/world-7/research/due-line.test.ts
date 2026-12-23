@@ -87,7 +87,7 @@ describe("each row says whether its job is due, and why", () => {
   it("what cannot be told yet, and what it waits for", () => {
     expect(rows()).toEqual({
       observations:
-        "not known: 8 rolls left, but the app does not read yet whether the way is open to Coralcave Coral, Unblinking Eye, Monster Decoy",
+        "not known: 8 Observation rolls left, but the app does not read yet whether the way is open to Coralcave Coral, Unblinking Eye, Monster Decoy",
       buy: "not known: whether a Research Point is left takes bonuses the app does not read yet",
       lenses: "not known: it waits for the plan",
       shapes: "not known: it waits for the plan",
@@ -132,7 +132,9 @@ describe("each row says whether its job is due, and why", () => {
       key[7]![7] = 0;
     }, 1);
     expect(rows(start)).toEqual({
-      observations: expect.stringContaining("not known: 8 rolls left"),
+      observations: expect.stringContaining(
+        "not known: 8 Observation rolls left"
+      ),
       buy: "not due: the game sells none before the first Lens is placed",
       lenses: "not due: no Observation found is open, so nothing can earn yet",
       shapes:

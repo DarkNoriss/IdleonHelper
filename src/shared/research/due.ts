@@ -78,7 +78,8 @@ export type LayoutBasis = {
 /** A job that ran and had nothing to do, or that the screen contradicted. */
 export type Settled = {
   found: "nothing" | "contradicted";
-  at: number;
+  /** The next daily plan, by our clock. */
+  until: number;
   /** What the Save said of all that the job depends on. */
   on: string;
   /** For a trip: when new rolls come, by the game's clock. */
@@ -86,10 +87,10 @@ export type Settled = {
 };
 
 /** What the last Runs left. */
-export type DueLeft = {
+export type LastRuns = {
   /** The character they were played on; for another one nothing of it counts. */
   character: number;
-  /** The last plan that was carried out, or that held no move. */
+  /** The last daily plan: carried out, given up, or without a move. */
   plan: { at: number; basis: LayoutBasis } | null;
   /** Observations whose sparkles could not be brought into view. `until` is
    *  the next reset, by the game's clock. */
@@ -103,6 +104,9 @@ export type News = "level" | "square" | "lens" | "shape" | "observation";
 export type DueReason =
   | { kind: "trip"; rolls: number; observations: number[] }
   | { kind: "buys"; count: number }
+  /** The Save holds no Lens before the Research screen was opened, so no plan
+   *  can place the first one: it takes the visit. */
+  | { kind: "firstLens" }
   | {
       kind: "moves";
       moves: number;
@@ -123,8 +127,6 @@ export type NotDueReason =
         | "idleSquares"
         | "allBought"
         | "nothingFound"
-        /** None is in the Save yet. */
-        | "noLens"
         | "noShape"
         | "noMove";
     }
@@ -183,8 +185,9 @@ const missingOf = (account: ResearchAccount): number[] =>
     .sort((a, b) => a.roll - b.roll)
     .map(({ observation }) => observation);
 
-/** The Save does not say whether a Lens ever lay on an Observation. One that
- *  lies there, or a square bought, shows it. */
+/** Whether the first Lens was placed. The game's own mark for it
+ *  (`OptLacc[512]`) is not read yet: a Lens on an Observation, or a square
+ *  bought, shows it. One taken off again before any buy does not. */
 const wasLensPlaced = ({ lenses, squares }: ResearchAccount): boolean =>
   lenses.some(({ observation }) => observation !== null) ||
   squares.some(({ level }) => level > 0);
@@ -248,42 +251,49 @@ const dependsOn = (job: ResearchJob, save: DueSave): string => {
   ]);
 };
 
-/** For a Run to leave: the job had nothing to do, or the screen contradicted
- *  it, so it waits for a change of the Save that the Run went by. */
+/**
+ * For a Run to leave: the job had nothing to do, or the screen contradicted
+ * it, so it waits for a change of the Save. `save` must hold what the Run
+ * itself did (rolls used, squares bought, Lenses moved); else the next Save
+ * shows that as a change, and the job is due again at once.
+ */
 export const settle = (
   job: ResearchJob,
-  found: Settled["found"],
-  save: DueSave,
-  now: number
-): Settled => ({
-  found,
-  at: now,
-  on: dependsOn(job, save),
-  reset: job === "observations" ? resetAt(save) : null,
-});
-
-/** The next daily plan after `at`. */
-const nextPlan = (at: number, plan: DueLeft["plan"]): number => {
-  const ends = (plan?.at ?? -Infinity) + PLAN_HOLDS_MS;
-  return ends > at ? Math.min(ends, at + PLAN_HOLDS_MS) : at + PLAN_HOLDS_MS;
+  {
+    found,
+    save,
+    plan,
+    now,
+  }: {
+    found: Settled["found"];
+    save: DueSave;
+    plan: LastRuns["plan"];
+    now: number;
+  }
+): Settled => {
+  const planEnds = plan === null ? now : plan.at + PLAN_HOLDS_MS;
+  return {
+    found,
+    until: planEnds > now ? planEnds : now + PLAN_HOLDS_MS,
+    on: dependsOn(job, save),
+    reset: job === "observations" ? resetAt(save) : null,
+  };
 };
 
-const settledUntil = (
+/** Why a job that ran for nothing is not due yet; null when it may be. */
+const settledReason = (
   job: ResearchJob,
   save: DueSave,
-  left: DueLeft | null,
+  lastRuns: LastRuns | null,
   now: number
 ): NotDueReason | null => {
-  const settled = left?.settled[job];
-  if (!left || !settled) {
-    return null;
-  }
-  const until = nextPlan(settled.at, left.plan);
-  return now >= until ||
+  const settled = lastRuns?.settled[job];
+  return !settled ||
+    now >= settled.until ||
     (settled.reset !== null && isAfter(save, settled.reset, now)) ||
     settled.on !== dependsOn(job, save)
     ? null
-    : { kind: "settled", found: settled.found, until };
+    : { kind: "settled", found: settled.found, until: settled.until };
 };
 
 // ── The jobs ────────────────────────────────────────────────────────────────
@@ -292,14 +302,17 @@ export type DueInput = {
   save: DueSave;
   plan: DuePlan;
   /** null before the first Run. */
-  left: DueLeft | null;
+  lastRuns: LastRuns | null;
   now: number;
 };
 
 /** The input with the account at hand. */
 type Known = DueInput & { account: ResearchAccount };
 
-const tripDue = ({ account, save, left, now }: Known): Verdict => {
+const withoutPlan = (plan: Extract<DuePlan, string>): Verdict =>
+  unknown({ kind: plan === "pending" ? "planning" : "noPlan" });
+
+const tripDue = ({ account, save, lastRuns, now }: Known): Verdict => {
   const { rollsLeft: rolls, reach } = save;
   const missing = missingOf(account);
   if (missing.length === 0) {
@@ -316,7 +329,7 @@ const tripDue = ({ account, save, left, now }: Known): Verdict => {
     return notDue({ kind: "noWay", observations: missing });
   }
   const hidden = new Set(
-    left?.outOfView
+    lastRuns?.outOfView
       .filter(({ until }) => !isAfter(save, until, now))
       .map(({ observation }) => observation)
   );
@@ -324,7 +337,7 @@ const tripDue = ({ account, save, left, now }: Known): Verdict => {
   if (open.length === 0) {
     return notDue({ kind: "outOfView", observations: notOut });
   }
-  const settled = settledUntil("observations", save, left, now);
+  const settled = settledReason("observations", save, lastRuns, now);
   if (settled !== null) {
     return notDue(settled);
   }
@@ -334,7 +347,7 @@ const tripDue = ({ account, save, left, now }: Known): Verdict => {
     : unknown({ kind: "wayUnknown", rolls, observations: open });
 };
 
-const buyDue = ({ account, save, plan, left, now }: Known): Verdict => {
+const buyDue = ({ account, save, plan, lastRuns, now }: Known): Verdict => {
   if (!wasLensPlaced(account)) {
     return notDue({ kind: "noLensPlaced" });
   }
@@ -345,12 +358,12 @@ const buyDue = ({ account, save, plan, left, now }: Known): Verdict => {
   if (points === 0) {
     return notDue({ kind: "noPoint" });
   }
-  const settled = settledUntil("buy", save, left, now);
+  const settled = settledReason("buy", save, lastRuns, now);
   if (settled !== null) {
     return notDue(settled);
   }
   if (typeof plan === "string") {
-    return unknown({ kind: plan === "pending" ? "planning" : "noPlan" });
+    return withoutPlan(plan);
   }
   const { buys, passedOver } = plan.buys;
   if (buys.length > 0) {
@@ -361,7 +374,7 @@ const buyDue = ({ account, save, plan, left, now }: Known): Verdict => {
 
 const layoutDue = (
   job: "lenses" | "shapes",
-  { account, save, plan, left, now }: Known
+  { account, save, plan, lastRuns, now }: Known
 ): Verdict => {
   if (job === "shapes" && save.shapes.length === 0) {
     return notDue({ kind: "noShape" });
@@ -370,15 +383,15 @@ const layoutDue = (
   if (!account.observations.some(({ found }, o) => found && o < open)) {
     return notDue({ kind: "nothingFound" });
   }
-  if (job === "lenses" && account.lenses.length === 0) {
-    return notDue({ kind: "noLens" });
-  }
-  const settled = settledUntil(job, save, left, now);
+  const settled = settledReason(job, save, lastRuns, now);
   if (settled !== null) {
     return notDue(settled);
   }
+  if (job === "lenses" && account.lenses.length === 0) {
+    return due({ kind: "firstLens" });
+  }
   const basis = layoutBasis(save);
-  const last = left?.plan ?? null;
+  const last = lastRuns?.plan ?? null;
   const news = last && basis ? newsSince(last.basis, basis) : [];
   if (last && news.length === 0 && now < last.at + PLAN_HOLDS_MS) {
     return notDue({
@@ -388,7 +401,7 @@ const layoutDue = (
     });
   }
   if (typeof plan === "string") {
-    return unknown({ kind: plan === "pending" ? "planning" : "noPlan" });
+    return withoutPlan(plan);
   }
   const moves = job === "lenses" ? plan.invest.moves : plan.shapes.moves.length;
   return moves === 0
@@ -401,8 +414,13 @@ const layoutDue = (
 };
 
 /** What counts of the last Runs: nothing after a change of the character. */
-const leftFor = ({ saved }: DueSave, left: DueLeft | null): DueLeft | null =>
-  left !== null && left.character === saved?.character ? left : null;
+const leftFor = (
+  { saved }: DueSave,
+  lastRuns: LastRuns | null
+): LastRuns | null =>
+  lastRuns !== null && lastRuns.character === saved?.character
+    ? lastRuns
+    : null;
 
 const everyJob = (verdict: Verdict): Verdicts => ({
   observations: verdict,
@@ -421,7 +439,7 @@ export const decideDue = (input: DueInput): Verdicts => {
   if (account.level < 1) {
     return everyJob(notDue({ kind: "levelZero" }));
   }
-  const known = { ...input, account, left: leftFor(save, input.left) };
+  const known = { ...input, account, lastRuns: leftFor(save, input.lastRuns) };
   return {
     observations: tripDue(known),
     buy: buyDue(known),
@@ -435,20 +453,28 @@ export const decideDue = (input: DueInput): Verdicts => {
 /** When Research Auto looks at the Save again. */
 export const nextLook = ({
   save,
-  left: anyLeft,
+  receivedAt,
+  lastRuns: anyRuns,
   now,
-}: Omit<DueInput, "plan">): number => {
+}: Omit<DueInput, "plan"> & {
+  /** When the app got the Save, by our clock. The game's runs slower, so the
+   *  seconds to the reset count from here. */
+  receivedAt: number;
+}): number => {
   const account = save.saved?.account;
-  const left = leftFor(save, anyLeft);
+  const lastRuns = leftFor(save, anyRuns);
   const looks = [now + LONGEST_WAIT_MS];
   // An end that has passed was this look's to act on.
-  const planEnds = left?.plan ? left.plan.at + PLAN_HOLDS_MS : now;
+  const planEnds = lastRuns?.plan ? lastRuns.plan.at + PLAN_HOLDS_MS : now;
   if (planEnds > now) {
     looks.push(planEnds);
   }
   // A reset just passed is in a Save that is still on its way. After that no
   // newer one is coming: the game is closed.
-  const reset = resetAt(save);
+  const reset =
+    save.secondsToReset === null
+      ? null
+      : receivedAt + save.secondsToReset * 1000;
   if (
     account &&
     reset !== null &&

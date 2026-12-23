@@ -32,9 +32,11 @@ const sinceText = (
 const dueText = (why: DueReason): string => {
   switch (why.kind) {
     case "trip":
-      return `${count(why.rolls, "roll")} left, and the way is open to ${names(why.observations)}`;
+      return `${count(why.rolls, "Observation roll")} left, and the way is open to ${names(why.observations)}`;
     case "buys":
       return "a Research Point is left, and a Grid square can be bought";
+    case "firstLens":
+      return "the first Lens is yours once the Research screen was opened";
     case "moves":
       return `${sinceText(why.since)}, and the plan has a move worth making`;
   }
@@ -51,15 +53,13 @@ const PLAIN: Record<Plain, string> = {
   noRoll: "no Observation roll is left before the daily reset",
   noLensPlaced: "the game sells none before the first Lens is placed",
   noPoint: "no Research Point is left",
-  idleSquares: "every Grid square left does nothing yet",
+  idleSquares: "no Grid square left is known to do something yet",
   allBought: "every Grid square is bought",
   nothingFound: "no Observation found is open, so nothing can earn yet",
-  noLens:
-    "no Lens is in the Save: it shows one once the Research screen was opened",
   noShape: "there is no Grid shape yet: the first normally comes at level 20",
   noMove: "no move is worth making now",
   levelUnknown: "the Save does not say the active character's Research level",
-  rollsUnknown: "the Save does not say how many rolls are left",
+  rollsUnknown: "the Save does not say how many Observation rolls are left",
   pointsUnknown:
     "whether a Research Point is left takes bonuses the app does not read yet",
   planning: "it waits for the plan",
@@ -84,7 +84,7 @@ const otherText = (why: NotDueReason | UnknownReason): string => {
     case "settled":
       return `${why.found === "nothing" ? "the last Run found nothing to do" : "the screen did not agree with the Save"}: it waits for a change in the Save, until ${timeText(why.until)} at the latest`;
     case "wayUnknown":
-      return `${count(why.rolls, "roll")} left, but the app does not read yet whether the way is open to ${names(why.observations)}`;
+      return `${count(why.rolls, "Observation roll")} left, but the app does not read yet whether the way is open to ${names(why.observations)}`;
     default:
       return PLAIN[why.kind];
   }

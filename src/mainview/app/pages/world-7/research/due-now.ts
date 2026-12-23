@@ -32,6 +32,6 @@ export const dueNow = (
     plan: planOf(plan),
     // No Run leaves anything yet (#420), and without that the time plays no
     // part.
-    left: null,
+    lastRuns: null,
     now: savedAt ?? 0,
   });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import {
-  type DueLeft,
+  type LastRuns,
   type DuePlan,
   type DueSave,
   decideDue,
@@ -86,7 +86,7 @@ const plan = (edit: Partial<Extract<DuePlan, object>> = {}): DuePlan => ({
   ...edit,
 });
 
-const left = (edit: Partial<DueLeft> = {}): DueLeft => ({
+const runs = (edit: Partial<LastRuns> = {}): LastRuns => ({
   character: 2,
   plan: { at: NOW - HOUR, basis: layoutBasis(save())! },
   outOfView: [],
@@ -96,9 +96,9 @@ const left = (edit: Partial<DueLeft> = {}): DueLeft => ({
 
 const decide = (
   of: DueSave = save(),
-  { by = plan(), from = null }: { by?: DuePlan; from?: DueLeft | null } = {},
+  { by = plan(), from = null }: { by?: DuePlan; from?: LastRuns | null } = {},
   now = NOW
-) => decideDue({ save: of, plan: by, left: from, now });
+) => decideDue({ save: of, plan: by, lastRuns: from, now });
 
 const allFound = KNOWN.observations.map((one) => ({ ...one, found: true }));
 const noneFound = KNOWN.observations.map((one) => ({ ...one, found: false }));
@@ -162,7 +162,7 @@ describe("an Observation trip", () => {
   it("leaves out one that did not come into view, until the reset by the game's clock", () => {
     const until = (CLOCK + 7200) * 1000;
     const hidden = (observations: number[]) => ({
-      from: left({
+      from: runs({
         outOfView: observations.map((observation) => ({ observation, until })),
       }),
     });
@@ -259,7 +259,7 @@ describe("the layout", () => {
   it("is due again 24 hours after the last plan, not before", () => {
     const at = NOW - HOUR;
     const why = { kind: "planned", at, until: at + 24 * HOUR } as const;
-    const from = left();
+    const from = runs();
     expect(both(save(), { from })).toEqual([
       { due: false, why },
       { due: false, why },
@@ -274,7 +274,7 @@ describe("the layout", () => {
   });
 
   it("is due earlier with a new level, square, Lens, shape or Observation", () => {
-    const since = (of: DueSave) => both(of, { from: left() })[0];
+    const since = (of: DueSave) => both(of, { from: runs() })[0];
     const news = (...parts: News[]): Verdict => ({
       due: true,
       why: { kind: "moves", moves: 12, since: parts },
@@ -302,7 +302,7 @@ describe("the layout", () => {
   });
 
   it("is not due for an older Save that does not show the last buys yet", () => {
-    const from = left({ plan: { at: NOW, basis: layoutBasis(save())! } });
+    const from = runs({ plan: { at: NOW, basis: layoutBasis(save())! } });
     const older = save({
       squares: withSquares(KNOWN, { 129: { level: 0 } }).squares,
     });
@@ -319,9 +319,23 @@ describe("the layout", () => {
     expect(decide(save(), { by: "pending" }).buy).toEqual(unknown("planning"));
   });
 
-  it("waits for the first Lens to be in the Save, and for the first shape", () => {
-    const { lenses } = decide(save({ lenses: [] }));
-    expect(lenses).toEqual({ due: false, why: { kind: "noLens" } });
+  it("is due for the first Lens, which the Save lacks until the screen is opened", () => {
+    const none = save({ lenses: [] });
+    const { lenses } = decide(none, { by: "pending" });
+    expect(lenses).toEqual({ due: true, why: { kind: "firstLens" } });
+    // The screen was opened, and the Save does not show the Lens yet.
+    const lensRan = settle("lenses", {
+      found: "nothing",
+      save: none,
+      plan: null,
+      now: NOW,
+    });
+    const from = runs({ plan: null, settled: { lenses: lensRan } });
+    expect(decide(none, { from }).lenses.due).toBe(false);
+    expect(decide(save(), { from }).lenses.due).toBe(true);
+  });
+
+  it("waits for the first Grid shape", () => {
     const { shapes } = decide(save({}, { shapes: [] }));
     expect(shapes).toEqual({ due: false, why: { kind: "noShape" } });
   });
@@ -330,13 +344,20 @@ describe("the layout", () => {
 describe("a job that found nothing to do, or that the screen contradicted", () => {
   const ran = (
     job: "observations" | "buy" | "lenses" | "shapes",
-    planAt: number | null = null
+    planAt: LastRuns["plan"] = null
   ) =>
-    left({
-      plan:
-        planAt === null ? null : { at: planAt, basis: layoutBasis(save())! },
-      settled: { [job]: settle(job, "contradicted", save(), NOW) },
+    runs({
+      plan: planAt,
+      settled: {
+        [job]: settle(job, {
+          found: "contradicted",
+          save: save(),
+          plan: planAt,
+          now: NOW,
+        }),
+      },
     });
+  const plannedAt = (at: number) => ({ at, basis: layoutBasis(save())! });
 
   it("is not due again for the same Save", () => {
     for (const job of ["observations", "buy", "lenses", "shapes"] as const) {
@@ -382,13 +403,16 @@ describe("a job that found nothing to do, or that the screen contradicted", () =
   });
 
   it("is with the next daily plan", () => {
-    const due = (from: DueLeft, now: number) =>
+    const due = (from: LastRuns, now: number) =>
       decide(save(), { from }, now).buy.due;
-    const early = ran("buy", NOW - HOUR);
+    const early = ran("buy", plannedAt(NOW - HOUR));
     expect(due(early, NOW + 23 * HOUR - 1)).toBe(false);
     expect(due(early, NOW + 23 * HOUR)).toBe(true);
+    // The plan made then does not bring it back.
+    const again = { ...early, plan: plannedAt(NOW + 23 * HOUR) };
+    expect(due(again, NOW + 23 * HOUR + MINUTE)).toBe(true);
     // That plan was due when it ran, so the next one is a day later.
-    const late = ran("buy", NOW - 30 * HOUR);
+    const late = ran("buy", plannedAt(NOW - 30 * HOUR));
     expect(due(late, NOW + HOUR)).toBe(false);
     expect(due(late, NOW + 24 * HOUR)).toBe(true);
   });
@@ -403,9 +427,16 @@ describe("a job that found nothing to do, or that the screen contradicted", () =
 
 describe("what the last Runs left", () => {
   it("does not count for another character", () => {
-    const from = left({
+    const from = runs({
       character: 5,
-      settled: { buy: settle("buy", "nothing", save(), NOW) },
+      settled: {
+        buy: settle("buy", {
+          found: "nothing",
+          save: save(),
+          plan: null,
+          now: NOW,
+        }),
+      },
     });
     const { lenses, buy } = decide(save(), { from });
     expect([lenses.due, buy.due]).toEqual([true, true]);
@@ -445,11 +476,12 @@ describe("an account that is not ready", () => {
 });
 
 describe("the next look", () => {
-  const inMinutes = (of: DueSave, from: DueLeft | null = null, now = NOW) =>
-    (nextLook({ save: of, left: from, now }) - now) / MINUTE;
+  const inMinutes = (of: DueSave, from: LastRuns | null = null, now = NOW) =>
+    (nextLook({ save: of, receivedAt: SAVED, lastRuns: from, now }) - now) /
+    MINUTE;
   /** The daily plan ends, or the reset comes, this many minutes from NOW. */
   const plannedFor = (minutes: number) =>
-    left({
+    runs({
       plan: {
         at: NOW - 24 * HOUR + minutes * MINUTE,
         basis: layoutBasis(save())!,
@@ -469,6 +501,12 @@ describe("the next look", () => {
     expect(inMinutes(resetIn(30))).toBe(30);
     expect(inMinutes(resetIn(30), plannedFor(40))).toBe(30);
     expect(inMinutes(resetIn(50), plannedFor(40))).toBe(40);
+  });
+
+  it("counts the seconds to the reset by our clock, however late the game's is", () => {
+    const { saved, ...rest } = resetIn(30);
+    const late = { ...rest, saved: { ...saved!, clock: CLOCK - 43 * 60 } };
+    expect(inMinutes(late)).toBe(30);
   });
 
   it("minds the reset only when an Observation is missing that can be reached", () => {
