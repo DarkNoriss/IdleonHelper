@@ -66,9 +66,14 @@ const NUMBERS: Record<RateLine, RegExp> = {
   insight: /RATE:(\d{1,3}(?:,\d{3})*)\/HR/,
 };
 
+/** "1.23B XP/HR": the letter does not read, and it is right before the unit. */
+const SHORT = /(?:RESEARCH|RATE):\d[\d,?]{0,5}\?(?:XP)?\/HR/;
+
 export type LineRead = {
   /** null when the line is not there or does not read. */
   value: number | null;
+  /** The line is there, but not in whole numbers: 1e9 or more (game code). */
+  short: boolean;
   /** The Frame it was read on, by its pixels. */
   frame: TextRead["frame"];
 };
@@ -81,6 +86,7 @@ export const readLine = async (
   const number = NUMBERS[line].exec(text)?.[1];
   return {
     value: number === undefined ? null : Number(number.replaceAll(",", "")),
+    short: number === undefined && SHORT.test(text),
     frame,
   };
 };
