@@ -44,6 +44,8 @@ const BUTTONS: Record<Scene, readonly string[]> = {
 export type SimOptions = {
   /** What one resize does to a Frozen game. */
   resize?: "nothing" | "changes-one-frame" | "wakes" | "fails";
+  /** Called while the Local save is being read. */
+  onRead?: () => void;
   /** Why the Local save cannot be read; it can when left out. */
   localSave?: LocalSaveProblem;
   saveBytes?: number;
@@ -283,6 +285,7 @@ export const createGameSim = (options: SimOptions = {}) => {
       return { ok: false, problem: save.problem, detail: "made up" };
     }
     const heartbeat = heartbeatOnDisk();
+    options.onRead?.();
     if (seen !== null && heartbeat > seen.since + 5000) {
       isSuspect = false;
       isCleared = true;

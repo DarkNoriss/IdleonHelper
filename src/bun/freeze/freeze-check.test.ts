@@ -239,6 +239,7 @@ describe("the check ends and the Run goes on", () => {
     await advance(6 * MIN + 2 * SEC);
     expect(queue.ends).toMatchObject([{ outcome: "failed" }]);
     expect(queue.ends[0]!.at - ends).toBeLessThan(1.5 * SEC);
+    expect(said("the picture stands still since")).toBe(1);
   });
 
   test("no Frame any more: the Run goes on and meets that itself", async () => {
@@ -333,6 +334,23 @@ describe("a Frozen game", () => {
     await advance(MIN);
     expect(sim.resizes()).toBe(2);
     expect(queue.activity()?.kind).toBe("blocked");
+  });
+
+  test("a PC that sleeps in the very last read proves nothing", async () => {
+    let slept = false;
+    const { sim, queue } = await during((s) => s.freeze(), {
+      onRead: () => {
+        if (sim.resizes() === 1 && !slept) {
+          slept = true;
+          sim.sleepPc(8 * HOUR);
+          sim.wake();
+        }
+      },
+    });
+    await advance(PROVEN_BY + 10 * SEC);
+    expect(slept).toBe(true);
+    expect(queue.activity()).toBeNull();
+    expect(queue.ends).toEqual([]);
   });
 
   test("the resize wakes it: the Run goes on", async () => {
