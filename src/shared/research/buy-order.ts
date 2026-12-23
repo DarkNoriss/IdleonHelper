@@ -27,8 +27,8 @@ export type BuyStep =
 /** The least an EXP square must add for a point to come before the rest. */
 export const LEAST_EXP_A_POINT = 0.01;
 
-/** Bought before everything while no Grid shape is there to move: a level of it
- *  is what measures the Additive part then (#370). */
+/** Bought before everything while no Grid shape could measure the Additive
+ *  part: a level of it does that then (#370). */
 export const MEASURING_SQUARE = 110;
 
 export const BUY_ORDER: readonly BuyStep[] = [

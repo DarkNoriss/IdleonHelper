@@ -229,11 +229,11 @@ describe("what some Grid squares wait for", () => {
     });
     expect(conditions(lore(1)).loreBoss7).toBe(true);
     expect(conditions(lore(0)).loreBoss7).toBe(false);
-    // A boat's level is its loot and its speed level together.
-    const boats = (loot: number) => ({
+    // A boat's level is its two levels together.
+    const boats = (level: number) => ({
       Boats: JSON.stringify([
         [-1, 0, 0, 90, 0, 80],
-        [2, 5, 0, loot, 0, 150],
+        [2, 5, 0, level, 0, 150],
       ]),
     });
     expect(conditions(boats(250)).boat400).toBe(true);

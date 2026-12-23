@@ -66,9 +66,9 @@ const BuyWords = ({
 }) => {
   const { buys, points, passedOver, unknown, missing } = answer;
   // The gains order nothing once every EXP square is at its maximum.
-  const byGain = squares.some(
-    ({ isExp, level, maxLevel }) => isExp && level < maxLevel
-  );
+  const byGain =
+    buys.some(({ gain }) => gain !== null) ||
+    squares.some(({ isExp, level, maxLevel }) => isExp && level < maxLevel);
   return (
     <div className="flex flex-col gap-1 font-mono text-[11px] leading-[1.5] text-text-dim">
       {points === null && buys.length > 0 && (

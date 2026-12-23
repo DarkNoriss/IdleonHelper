@@ -39,8 +39,8 @@ export const readSquareConditions = (
         ? null
         : boats.some((boat) => {
             const levels = readArray(boat);
-            const [loot, speed] = [levels?.[3], levels?.[5]].map(readNumber);
-            return (loot ?? 0) + (speed ?? 0) >= BOAT_LEVEL;
+            const [one, other] = [levels?.[3], levels?.[5]].map(readNumber);
+            return (one ?? 0) + (other ?? 0) >= BOAT_LEVEL;
           }),
     button: atLeast(readArray(root.OptLacc)?.[594], 1),
     cookingMastery: cookingMastery(root, companion),

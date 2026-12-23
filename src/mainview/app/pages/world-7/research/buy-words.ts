@@ -45,7 +45,11 @@ export const buyLines = (buys: readonly Buy[]): BuyLine[] => {
   buys.forEach((buy, i) => {
     const run = runs.at(-1);
     const before = run?.buys[0];
-    if (before?.square === buy.square && before.wayTo === buy.wayTo) {
+    if (
+      before?.square === buy.square &&
+      before.wayTo === buy.wayTo &&
+      before.why === buy.why
+    ) {
       run?.buys.push(buy);
     } else {
       runs.push({ first: i + 1, buys: [buy] });

@@ -430,6 +430,18 @@ describe("the buys", () => {
     ]);
   });
 
+  it("give each reason a line of its own", () => {
+    const buy = { square: 129, wayTo: null, gain: null };
+    const html = withPoints(2, {
+      buys: [
+        { ...buy, level: 1, why: "opensMinehead" },
+        { ...buy, level: 2, why: "minigame" },
+      ],
+    });
+    expect(lines(html)).toHaveLength(2);
+    expect(numbers(html)).toEqual([[129, "1, 2"]]);
+  });
+
   it("are numbered on the grid, and done on the grid after them", () => {
     expect(numbers(withPoints(11))).toEqual([
       [48, "1"],

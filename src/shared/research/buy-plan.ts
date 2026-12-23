@@ -26,7 +26,8 @@ import { ALL_GRID_SQUARE, COLUMNS, EXP_SQUARES, SQUARES } from "./tables";
 export type BuyPlanInput = LensPlanInput & {
   /** Whether `multiplier` rests on a measured Additive part. */
   additiveMeasured: boolean;
-  /** How many levels to plan. */
+  /** How many levels to plan. A level of square 50 gives more points; those
+   *  are for the next plan. */
   points: number;
 };
 
@@ -114,10 +115,20 @@ const beside = (index: number): number[] => [
   ...(index % COLUMNS === COLUMNS - 1 ? [] : [index + 1]),
 ];
 
-/** What a square costs as a part of a way: a point, and for ways of as many
- *  points a little more when it does nothing yet or gives no EXP. */
-const wayCost = (index: number, idle: boolean): number =>
-  1 + (idle ? 0.01 : 0) + (EXP_SQUARES.includes(index) ? 0 : 0.0001);
+/** What a square costs as a part of a way: a point, and of ways with as many
+ *  points the one with more EXP squares is cheaper. */
+const wayCost = (index: number): number =>
+  EXP_SQUARES.includes(index) ? 1 : 1.001;
+
+/** The squares in the Additive part, whichever gives how much. */
+const ADDITIVE_SQUARES = [31, 50, 51, 90, 94, 110, 112];
+
+/** Whether moving a Grid shape away would change the Additive part (#370). */
+const canMeasure = ({ squares }: ResearchAccount): boolean =>
+  ADDITIVE_SQUARES.some((index) => {
+    const square = squares[index];
+    return square !== undefined && square.level > 0 && square.shape !== null;
+  });
 
 export const planBuys = (
   { account: given, multiplier, additiveMeasured, points }: BuyPlanInput,
@@ -156,22 +167,24 @@ export const planBuys = (
   };
 
   /** The squares to buy before `target` can be, the first one first, for the
-   *  fewest points; null when no way leads there. */
+   *  fewest points; null when no way leads there but through a square that
+   *  does nothing yet: a point cannot be taken back. */
   const wayTo = (target: number): number[] | null => {
     const costs = new Map<number, number>();
     const from = new Map<number, number>();
-    const due = [...listed].filter((index) =>
+    const usable = new Set(
+      [...listed].filter((index) => conditionOf(index) === null)
+    );
+    const due = [...usable].filter((index) =>
       isSquareOpen(account.squares, index)
     );
     for (const index of due) {
-      costs.set(index, wayCost(index, conditionOf(index) !== null));
+      costs.set(index, wayCost(index));
     }
     for (let index = due.shift(); index !== undefined; index = due.shift()) {
       for (const next of beside(index)) {
-        const cost =
-          (costs.get(index) as number) +
-          wayCost(next, conditionOf(next) !== null);
-        if (listed.has(next) && cost < (costs.get(next) ?? Infinity)) {
+        const cost = (costs.get(index) as number) + wayCost(next);
+        if (usable.has(next) && cost < (costs.get(next) ?? Infinity)) {
           costs.set(next, cost);
           from.set(next, index);
           due.push(next);
@@ -316,7 +329,7 @@ export const planBuys = (
 
   if (
     !additiveMeasured &&
-    owned(account).value.shapes === 0 &&
+    !canMeasure(account) &&
     levelOf(account, MEASURING_SQUARE) === 0 &&
     canGrow(MEASURING_SQUARE)
   ) {
@@ -347,7 +360,6 @@ export const planBuys = (
 
   return {
     buys,
-    // One bought as the way to another is not passed over any more.
     passedOver: [...passedOver.values()],
     unknown: account.squares.flatMap(({ level }, index) =>
       !listed.has(index) && (level > 0 || SQUARES.has(index)) ? [index] : []

@@ -46,7 +46,7 @@ export const useLensPlan = (
     void pageResearchPlanner()
       .ask({ account, multiplier: assumedMultiplier(account, measured) })
       .then(land, (error: unknown) => {
-        console.error("Failed to plan the Lenses:", error);
+        console.error("Failed to plan the Lenses and the buys:", error);
         land(null);
       });
     return () => {
