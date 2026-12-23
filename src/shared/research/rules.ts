@@ -9,7 +9,12 @@
  *
  * @see docs/game-data/research.md
  */
-import type { GridSquare, Lens, Observation } from "@/types/research";
+import type {
+  GridSquare,
+  Lens,
+  LensKind,
+  Observation,
+} from "@/types/research";
 import { ALL_GRID_SQUARE, OBSERVATIONS, SHAPES, SQUARES } from "./tables";
 
 /**
@@ -154,16 +159,17 @@ export const gridBonus = (
   percent(square.shape === null ? 0 : (SHAPES[square.shape]?.percent ?? 0)) *
   allGrid;
 
-type GridAnswers = (index: number) => number;
+type GridBonuses = (index: number) => number;
 
 /** Every Grid square's bonus on this account, by index. */
 const gridOf = (
   { squares }: Pick<ResearchAccount, "squares">,
   read: Read
-): GridAnswers => {
+): GridBonuses => {
+  const allGridLevel = squares[ALL_GRID_SQUARE]?.level ?? 0;
   const allGrid = allGridFactor(
-    squares[ALL_GRID_SQUARE]?.level ?? 0,
-    read("kingDoot"),
+    allGridLevel,
+    allGridLevel >= 1 ? read("kingDoot") : 0,
     read("companion55") +
       read("cloud71") +
       read("cloud72") +
@@ -251,7 +257,7 @@ export const lensesPerObservation = (level: number): number =>
 export const canTurnShapes = (level: number): boolean => level >= 90;
 
 export type Owned = {
-  lenses: Record<NonNullable<Lens["kind"]>, number>;
+  lenses: Record<LensKind, number>;
   shapes: number;
   /** Research Points left to spend, as the formula has them. Below 0 when a
    *  missing bonus gave points that are spent. */
@@ -378,12 +384,12 @@ const countLenses = (account: ResearchAccount): LensCounts[] => {
 };
 
 /** What one Kaleidoscope adds to a neighbour, as a share. */
-const kaleidoscopeShare = (grid: GridAnswers, read: Read): number =>
+const kaleidoscopeShare = (grid: GridBonuses, read: Read): number =>
   (30 + grid(52) + grid(72) + 6 * read("emporium46") + read("jelly25")) / 100;
 
 const lensSumOf = (
   account: ResearchAccount,
-  grid: GridAnswers,
+  grid: GridBonuses,
   read: Read
 ): number => {
   const share = kaleidoscopeShare(grid, read);
@@ -405,22 +411,29 @@ export const lensSum = (account: ResearchAccount): Answer<number> =>
     lensSumOf(account, gridOf(account, read), read)
   );
 
+const insightOf = (
+  account: ResearchAccount,
+  grid: GridBonuses,
+  read: Read
+): number[] => {
+  const share = kaleidoscopeShare(grid, read);
+  const perMonocle =
+    3 *
+    percent(grid(91) + grid(92)) *
+    percent(35 * read("emporium46")) *
+    percent(read("jelly7"));
+  return countLenses(account).map(
+    ({ monocles, kaleidoscopes }) =>
+      monocles * perMonocle * (1 + share * kaleidoscopes)
+  );
+};
+
 /** Insight EXP per hour, by open Observation. The Research multiplier does
  *  not touch it. */
 export const insightPerHour = (account: ResearchAccount): Answer<number[]> =>
-  answer(account.bonuses, (read) => {
-    const grid = gridOf(account, read);
-    const share = kaleidoscopeShare(grid, read);
-    const perMonocle =
-      3 *
-      percent(grid(91) + grid(92)) *
-      percent(35 * read("emporium46")) *
-      percent(read("jelly7"));
-    return countLenses(account).map(
-      ({ monocles, kaleidoscopes }) =>
-        monocles * perMonocle * (1 + share * kaleidoscopes)
-    );
-  });
+  answer(account.bonuses, (read) =>
+    insightOf(account, gridOf(account, read), read)
+  );
 
 // ── The Research multiplier ─────────────────────────────────────────────────
 
@@ -436,14 +449,14 @@ export type MeasuredMultiplier = {
 /** The parts of the Research multiplier a plan can change, worked out. */
 type MultiplierParts = {
   /** Percent points in the Additive part. */
-  inSum: number;
+  additive: number;
   /** Factors of their own, multiplied. */
   factors: number;
 };
 
 const multiplierParts = (
   account: ResearchAccount,
-  grid: GridAnswers,
+  grid: GridBonuses,
   read: Read
 ): MultiplierParts => {
   const open = account.observations.slice(0, openObservations(account));
@@ -451,11 +464,13 @@ const multiplierParts = (
   const stickers =
     5 *
     read("stickers") *
-    percent(grid(68) * read("crowns") + 30 * read("event37")) *
+    percent(
+      (grid(68) > 0 ? grid(68) * read("crowns") : 0) + 30 * read("event37")
+    ) *
     percent(20 * read("superbit62"));
   const ownFactor = read("menagerie22") >= 1;
   return {
-    inSum:
+    additive:
       (ownFactor ? 0 : stickers) +
       grid(31) +
       grid(50) +
@@ -471,11 +486,11 @@ const multiplierParts = (
   };
 };
 
-/** The Research multiplier without the parts a plan can change, so it holds
- *  for any other Lenses, Grid shapes, squares and Insight. */
-export type ResearchMultiplier = {
+/** What is left of the Research multiplier without the parts a plan can
+ *  change, so it holds for any other Lenses, Grid shapes, squares and Insight. */
+export type OutsideMultiplier = {
   /** Percent points of the Additive part from outside a plan. */
-  otherSum: number;
+  otherAdditive: number;
   /** Every other factor, multiplied. */
   otherFactors: number;
 };
@@ -485,30 +500,38 @@ export type ResearchMultiplier = {
 export const splitMultiplier = (
   account: ResearchAccount,
   { multiplier, additivePart }: MeasuredMultiplier
-): Answer<ResearchMultiplier> =>
+): Answer<OutsideMultiplier> =>
   answer(account.bonuses, (read) => {
     const parts = multiplierParts(account, gridOf(account, read), read);
     return {
-      otherSum: additivePart - parts.inSum,
+      otherAdditive: additivePart - parts.additive,
       otherFactors: multiplier / (percent(additivePart) * parts.factors),
     };
   });
 
+const expOf = (
+  account: ResearchAccount,
+  { otherAdditive, otherFactors }: OutsideMultiplier,
+  grid: GridBonuses,
+  read: Read
+): number => {
+  const parts = multiplierParts(account, grid, read);
+  return (
+    lensSumOf(account, grid, read) *
+    percent(otherAdditive + parts.additive) *
+    parts.factors *
+    otherFactors
+  );
+};
+
 /** Research EXP per hour of an account with its layout. */
 export const expPerHour = (
   account: ResearchAccount,
-  { otherSum, otherFactors }: ResearchMultiplier
+  multiplier: OutsideMultiplier
 ): Answer<number> =>
-  answer(account.bonuses, (read) => {
-    const grid = gridOf(account, read);
-    const parts = multiplierParts(account, grid, read);
-    return (
-      lensSumOf(account, grid, read) *
-      percent(otherSum + parts.inSum) *
-      parts.factors *
-      otherFactors
-    );
-  });
+  answer(account.bonuses, (read) =>
+    expOf(account, multiplier, gridOf(account, read), read)
+  );
 
 // ── The multiplier from two Saves ───────────────────────────────────────────
 
@@ -517,7 +540,7 @@ export type SavedAccount = {
   character: number;
   account: ResearchAccount;
   /** The game's clock at the Save, in seconds; null when it is not known.
-   *  Used only when no Optical Monocle earns, since it can run slow. */
+   *  Used only when the Insight EXP cannot tell the paid time. */
   clock: number | null;
 };
 
@@ -603,7 +626,9 @@ const SECONDS_PER_HOUR = 3600;
 /**
  * The Research multiplier from two Saves of one layout: the Research EXP
  * gained over the time paid. The paid time comes from the Insight EXP
- * gained. Refused when anything that changes the rate differs.
+ * gained, or from the clock when no Optical Monocle earns or a bonus of the
+ * Insight rate is missing: Jelly 7 alone would make the time 1.4 times too
+ * long. Refused when anything that changes the rate differs.
  */
 export const multiplierFromSaves = (
   before: SavedAccount,
@@ -628,7 +653,7 @@ export const multiplierFromSaves = (
     )
   );
   const paidSeconds =
-    insightRate > 0
+    insightRate > 0 && insight.missing.length === 0
       ? (insightGained / insightRate) * SECONDS_PER_HOUR
       : before.clock === null || after.clock === null
         ? 0
@@ -641,7 +666,7 @@ export const multiplierFromSaves = (
     ok: true,
     multiplier: (expGained * SECONDS_PER_HOUR) / paidSeconds / lenses.value,
     paidSeconds,
-    missing: [...new Set([...lenses.missing, ...insight.missing])],
+    missing: lenses.missing,
   };
 };
 
@@ -680,52 +705,43 @@ export type Played = {
  */
 export const playForward = (
   start: ResearchAccount,
-  multiplier: ResearchMultiplier,
+  multiplier: OutsideMultiplier,
   hours: number
-): Answer<Played> => {
-  const missing = new Set<ResearchBonus>();
-  const known = <T>({ value, missing: names }: Answer<T>): T => {
-    for (const name of names) {
-      missing.add(name);
+): Answer<Played> =>
+  answer(start.bonuses, (read) => {
+    let account = settle(start);
+    let earned = 0;
+    let left = hours;
+    while (left > 0) {
+      const { level, exp, observations } = account;
+      const grid = gridOf(account, read);
+      const rate = expOf(account, multiplier, grid, read);
+      const insight = insightOf(account, grid, read);
+      const untilLevel =
+        rate > 0 ? (expToNextLevel(level) - exp) / rate : Infinity;
+      const untilInsight = observations.map((observation, o) =>
+        (insight[o] ?? 0) > 0
+          ? (insightToNextLevel(o, observation.insightLevel) -
+              observation.insightExp) /
+            (insight[o] ?? 0)
+          : Infinity
+      );
+      const step = Math.min(left, untilLevel, ...untilInsight);
+      // A level reached is set, not added up: a sum just below its cost would
+      // never get there.
+      account = settle({
+        ...account,
+        exp: untilLevel <= step ? expToNextLevel(level) : exp + rate * step,
+        observations: observations.map((observation, o) => ({
+          ...observation,
+          insightExp:
+            (untilInsight[o] ?? Infinity) <= step
+              ? insightToNextLevel(o, observation.insightLevel)
+              : observation.insightExp + (insight[o] ?? 0) * step,
+        })),
+      });
+      earned += rate * step;
+      left -= step;
     }
-    return value;
-  };
-  let account = settle(start);
-  let earned = 0;
-  let left = hours;
-  while (left > 0) {
-    const rate = known(expPerHour(account, multiplier));
-    const insight = known(insightPerHour(account));
-    const untilLevel =
-      rate > 0
-        ? (expToNextLevel(account.level) - account.exp) / rate
-        : Infinity;
-    const untilInsight = account.observations.map((observation, o) =>
-      (insight[o] ?? 0) > 0
-        ? (insightToNextLevel(o, observation.insightLevel) -
-            observation.insightExp) /
-          (insight[o] ?? 0)
-        : Infinity
-    );
-    const step = Math.min(left, untilLevel, ...untilInsight);
-    // A level reached is set, not added up: a sum just below its cost would
-    // never get there.
-    account = settle({
-      ...account,
-      exp:
-        untilLevel <= step
-          ? expToNextLevel(account.level)
-          : account.exp + rate * step,
-      observations: account.observations.map((observation, o) => ({
-        ...observation,
-        insightExp:
-          (untilInsight[o] ?? Infinity) <= step
-            ? insightToNextLevel(o, observation.insightLevel)
-            : observation.insightExp + (insight[o] ?? 0) * step,
-      })),
-    });
-    earned += rate * step;
-    left -= step;
-  }
-  return { value: { account, earned }, missing: [...missing] };
-};
+    return { account, earned };
+  });

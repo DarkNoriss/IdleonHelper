@@ -58,5 +58,5 @@ export function readGridBonus(
   allMulti: number
 ): number {
   const square = readGridSquares(root)?.[gridIdx];
-  return square ? gridBonus(square, baseBonus, Math.max(1, allMulti)) : 0;
+  return square ? gridBonus(square, baseBonus, allMulti) : 0;
 }

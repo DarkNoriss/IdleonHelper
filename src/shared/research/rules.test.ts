@@ -20,7 +20,7 @@ import {
   type PlacedLens,
   type ResearchAccount,
   type ResearchBonuses,
-  type ResearchMultiplier,
+  type OutsideMultiplier,
   type SavedAccount,
   splitMultiplier,
   squareBonus,
@@ -89,7 +89,7 @@ const withOwners = (
 /** The rate on screen, and the Additive part two shape layouts gave (#365). */
 const SCREEN_RATE = 13_305_367;
 const ADDITIVE_PART = 1639.0564;
-const MULTIPLIER: ResearchMultiplier = splitMultiplier(KNOWN, {
+const MULTIPLIER: OutsideMultiplier = splitMultiplier(KNOWN, {
   multiplier: SCREEN_RATE / lensSum(KNOWN).value,
   additivePart: ADDITIVE_PART,
 }).value;
@@ -136,7 +136,7 @@ const kaleidoscope = (observation: number): PlacedLens => ({
   observation,
 });
 
-const PLAIN: ResearchMultiplier = { otherSum: 0, otherFactors: 1 };
+const PLAIN: OutsideMultiplier = { otherAdditive: 0, otherFactors: 1 };
 
 describe("Research EXP per hour", () => {
   it("is what the screen showed for each layout seen", () => {
@@ -193,7 +193,7 @@ describe("Research EXP per hour", () => {
       bonuses: { stickers: 10 },
     });
     const own = { ...stickers, bonuses: { stickers: 10, menagerie22: 1 } };
-    const others = { otherSum: 100, otherFactors: 1 };
+    const others = { otherAdditive: 100, otherFactors: 1 };
     expect(expPerHour(stickers, others).value).toBeCloseTo(4 * 2.5, 10);
     expect(expPerHour(own, others).value).toBeCloseTo(4 * 2 * 1.5, 10);
   });
@@ -216,12 +216,10 @@ describe("Insight", () => {
 });
 
 describe("Research EXP to the next level", () => {
-  it("is what the Save says for every character", () => {
-    const seen = RESEARCH.characters.filter(({ level }) =>
-      [60, 67, 68].includes(level ?? 0)
-    );
-    expect(new Set(seen.map(({ level }) => level))).toContain(60);
-    expect(new Set(seen.map(({ level }) => level))).toContain(68);
+  it("is what the Save says at levels 60 and 68", () => {
+    // #363 also found it exact at 67, but no Save kept here has that number.
+    const seen = RESEARCH.characters.filter(({ level }) => level! >= 60);
+    expect(new Set(seen.map(({ level }) => level))).toEqual(new Set([60, 68]));
     for (const { level, expNeeded } of seen) {
       expect(expToNextLevel(level!) / expNeeded!).toBeCloseTo(1, 12);
     }
@@ -296,6 +294,13 @@ describe("a missing bonus", () => {
     expect(insightPerHour(poor).missing).toEqual(["jelly7"]);
     expect(insightPerHour(poor).value).toEqual(insightPerHour(asZero).value);
     expect(lensSum(poor).missing).toEqual([]);
+  });
+
+  it("is not named while the square that would use it has no level", () => {
+    const { missing } = expPerHour(account({ lenses: [glass(0)] }), PLAIN);
+    expect(missing).toContain("button0");
+    expect(missing).not.toContain("kingDoot");
+    expect(missing).not.toContain("crowns");
   });
 });
 
@@ -465,6 +470,16 @@ describe("the Research multiplier from two Saves", () => {
     expect(
       multiplierFromSaves({ ...from, clock: null }, later(150, {}, from))
     ).toEqual({ ok: false, refused: "noTimePassed" });
+  });
+
+  it("takes the clock when a bonus of the Insight rate is missing", () => {
+    // Jelly 7 as 0 would make the paid time 1.4 times too long.
+    const bonuses = { ...KNOWN_BONUSES, jelly7: null };
+    const measured = multiplierFromSaves(
+      { ...first, account: { ...KNOWN, bonuses } },
+      later(150, { bonuses })
+    );
+    expect(measured).toMatchObject({ ok: true, paidSeconds: 150 });
   });
 
   it("does not mind Lenses of one kind that changed slots", () => {
