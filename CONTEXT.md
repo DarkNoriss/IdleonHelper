@@ -45,10 +45,14 @@ _Avoid_: Stale screenshot, stuck capture
 
 **Frozen game**:
 The game no longer runs: the **Game window** stays as it is, input does nothing, and it does not come back by itself. Windows may still report it as responding. Unlike with a **Frozen Frame**, no newer **Save** shows that input was taken. The file of the **Local save** may still be rewritten; the game's clock inside it stands still.
-_Avoid_: Crash (the game is gone then), hang, stall (that one ends by itself)
+_Avoid_: Crash (that leaves a **Closed game**), hang, stall (that one ends by itself)
+
+**Closed game**:
+The game is not there at all: no **Game window**, whether the player closed it, an update did or it crashed. The app cannot tell these apart and leaves a **Closed game** closed; only a **Game restart** starts the game.
+_Avoid_: Frozen game, gone game
 
 **Game restart**:
-The app closing a **Frozen game**, starting it again through Steam and picking the character that was in play, so that the **Script** that was running can go on from its opening step. What the game had not saved is lost.
+The app closing a **Frozen game**, starting it again through Steam and picking the character that was in play, so that the **Script** that was running can go on from its opening step. Only the **Run** of a **Queue item** can set one off, never an ad-hoc **Run** or a **Probe**. What the game had not saved is lost.
 _Avoid_: Restart (alone), relaunch, app restart
 
 **Lava message**:
