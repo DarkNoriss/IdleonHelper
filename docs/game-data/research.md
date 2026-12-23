@@ -1,10 +1,10 @@
 # Research (World 7)
 
-What the Save's `Research` key holds, the per-character keys behind it, what the companions add, and the game's formulas. Read by `src/parsers/research.ts`, `src/parsers/research-grid.ts` and `src/parsers/chest.ts`; the formulas are `src/shared/research/rules.ts`, the rule for who owns a square `src/shared/research/shapes.ts` and the game's tables `src/shared/research/tables.ts`. Format: [README](README.md).
+What the Save's `Research` key holds, the per-character keys behind it, what the companions add, and the game's formulas. Read by `src/parsers/research.ts`, `src/parsers/research-grid.ts` and `src/parsers/chest.ts`; the formulas are `src/shared/research/rules.ts`, where the Lenses are on screen `src/shared/research/lens-moves.ts`, the rule for who owns a square `src/shared/research/shapes.ts` and the game's tables `src/shared/research/tables.ts`. Format: [README](README.md).
 
 ## Sources
 
-- **N.js**: the installed Steam game's `resources/app.asar`, `distBuild/static/game/N.js` (file dated 2026-12-20), read on 2026-12-22 for #363 and #364 and on 2026-12-23 for #402 (companions, `PTimeAway`) and #403 (Stickers, Button, Jelly bonuses, the tables), and #404 (Grid shapes: `CustomLists.Research[0]`, `[1]` and step `f` of `_customEvent_ResearchStuffs`). Research is `_customBlock_ResearchStuff`.
+- **N.js**: the installed Steam game's `resources/app.asar`, `distBuild/static/game/N.js` (file dated 2026-12-20), read on 2026-12-22 for #363 and #364 and on 2026-12-23 for #402 (companions, `PTimeAway`) and #403 (Stickers, Button, Jelly bonuses, the tables), and #404 (Grid shapes: `CustomLists.Research[0]`, `[1]` and step `f` of `_customEvent_ResearchStuffs`), and #411 (how the Research screen takes Lenses, `EmporiumBonus`). Research is `_customBlock_ResearchStuff`.
 - **ITB**: IdleonToolbox at commit `62db782f00`, `parsers/world-7/research.ts` and its live test (game 2.3.561). Its Research formulas agree with N.js.
 - **Saves**: Local saves the running game wrote about 3 minutes apart on 2026-12-22 (#363, #364). `verified` here means that a number of the running game agrees: one it wrote to its Save, or one on its screen.
 - **Live**: the Research screens (#365), the Observation panel and one roll (#366, #394), all on 2026-12-22.
@@ -93,6 +93,17 @@ A character is one with a `Lv0_<char>` key. The Sample Save has 11, `Lv0_0` to `
 | `WeeklyBoss`, other fields        | -           | Not mapped                                                                                              | -           | unknown    | -          |
 
 `WeeklyBoss` is a JSON string of an object.
+
+## Emporium
+
+| Key                    | Type / unit | Meaning                                                                                                                                                     | How we know                                                                        | Confidence | Checked    |
+| ---------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ---------- | ---------- |
+| `Ninja[102][9]`        | string      | The Jade Emporium bonuses bought, one character each: bonus `t` is bought when the game's `Number2Letter[t]` is in it. Research reads bonus 46, a capital T | N.js (`EmporiumBonus`); the letter from ITB's `number2letter`, `_` at 0, `S` at 45 | game code  | 2026-12-23 |
+| `Ninja`, other indices | -           | Not mapped                                                                                                                                                  | -                                                                                  | unknown    | -          |
+
+`Ninja` is a JSON string of an array. The rates on screen in #365 need bonus 46 on that account, but its `Ninja` was not kept, so the letter was **not** checked against them.
+
+**Sushi bonus 53** is on with more than 53 kinds of Sushi found, by `Sushi[5]` ([sushi-station.md](sushi-station.md)).
 
 ## Options
 
@@ -186,6 +197,16 @@ From N.js. `L` is the active character's Research level, `o` an Observation, `G5
 - **Observations open** (game code): `min(43, 5*floor((L+10)/10) - floor(L/20) - floor(L/30) - floor(L/50))`. None at level 0, and only the first until that one is found (`Research[2][0]`). A Lens also needs the Observation's own level.
 - **AFK rate** (game code), at most 1: `0.01 + (Comp28 + Gambit 15 + Minehead 1, 10 + G71 + G111 + min(6, Sailing[3][36]) + min(10, card w7b11) + 20*Comp153 + 10*Comp153 upgraded + 2*GemItemsPurchased[45] + Sushi 4, 24)/100`. With the game open, time counts in full.
 - **What can be bought** (game code): the start squares 109, 110, 129 and 130, a square with a level, and a named square with a bought neighbour left, right, above or below; under its maximum, with a point left.
+
+## Lenses on the Research screen
+
+From N.js (#411), which the Frames of #365 agree with where they show it. The game's own points; on the Frame `y` is 32 more. A Script reads and moves by them (`src/shared/research/lens-moves.ts`).
+
+- **Drawn at** `640 + dx + 38*(o%8)`, `37 + dy + 40*floor(o/8)`, its upper left corner, which is also the `x`, `y` of `Research[5]`. With more Lenses on one Observation, by slot order: 2 at `-6,-6` and `6,6` (82% of the size); 3 at `-8,-4`, `7,-6` and `6,7` (74%); 4 at `-9,-8`, `7,-8`, `-9,8` and `7,8` (70%). Three and four were not seen live.
+- **A press takes** the first Lens by slot whose middle (`x + 18`, `y + 18`) is within 17 pixels, times the size. It is off its Observation from that moment.
+- **A drop** is placed by the mouse, inside `x` 642 to 942 and `y` 39 to 365: on `floor((x-642)/38) + 8*floor((y-39)/40)`. A full Observation pushes out a random other Lens; one that is not found, or above the character's level, sends the Lens to a random empty spot. Anywhere else it stays, on no Observation.
+- A held Lens follows the mouse only as the game draws, so one dropped at once on the empty clipboard may stay near where it was taken (`guess`: from the code, not seen).
+- **The rates on screen** are whole numbers with commas under 1e9 and a short form above. The panel's "Insight rate" is what is paid times the Research multiplier.
 
 **EXP squares**: 31, 50, 51, 52, 68, 70, 72, 90, 91, 92, 93, 94, 110, 112 and 125, with 173 raising them all.
 
