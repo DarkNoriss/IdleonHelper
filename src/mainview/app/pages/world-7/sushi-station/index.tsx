@@ -1,16 +1,15 @@
-import { useEffect, useMemo } from "react";
+import { useMemo } from "react";
 import { PageHead, RunBtn } from "@/components/terminal";
 import { DisabledHint } from "@/components/terminal/disabled-hint";
-import { useMainState } from "@/hooks/use-main-state";
+import { useAutoSettingsSync } from "@/hooks/use-auto-settings-sync";
 import { useTickingAge } from "@/hooks/use-ticking-age";
 import { useUpgraderFreshnessGate } from "@/hooks/use-upgrader-freshness-gate";
-import { rpc } from "@/lib/rpc";
 import { useGameData } from "@/providers/game-data-provider";
 import { useConnectionStore } from "@/store/connection";
 import { SUSHI_AUTO_DEFAULTS, useUiPrefsStore } from "@/store/ui-prefs";
 import type { SushiMode } from "@/types/scripts";
 import { Advisor, type AdvisorButtonsContext } from "./advisor";
-import { autoItemsToUpdate, isMode, SUSHI_SCRIPT_ID } from "./auto-item";
+import { isMode, SUSHI_SCRIPT_ID } from "./auto-item";
 import { useRecentCycles } from "./sessions";
 import { useAutoSessions } from "./use-auto-sessions";
 import { useDoublerRanking } from "./use-doubler-ranking";
@@ -93,22 +92,10 @@ const useSettings = () => {
   return useMemo(() => ({ ...SUSHI_AUTO_DEFAULTS, ...stored }), [stored]);
 };
 
-/** A settings change gives Auto's Queue item new args: its next Cycle takes them. */
-const useAutoSettingsSync = (settings: ReturnType<typeof useSettings>) => {
-  const queue = useMainState("queue");
-  const items = queue === null ? [] : queue.queue;
-  const stale = autoItemsToUpdate(items, settings).join(" ");
-  useEffect(() => {
-    for (const itemId of stale === "" ? [] : stale.split(" ")) {
-      void rpc.request.queueUpdateArgs({ itemId, args: ["auto", settings] });
-    }
-  }, [stale, settings]);
-};
-
 const SushiStation = () => {
   const { sushiStation } = useGameData();
   const settings = useSettings();
-  useAutoSettingsSync(settings);
+  useAutoSettingsSync(SCRIPT_ID, settings);
   const setSettings = useUiPrefsStore((s) => s.setSushiAuto);
   const lastUpdated = useConnectionStore((s) => s.lastUpdated);
   const saveAgeMs = useTickingAge(lastUpdated);

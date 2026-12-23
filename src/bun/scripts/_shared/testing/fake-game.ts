@@ -25,6 +25,7 @@ export type FakeCall =
   | { op: "clickAll"; points: Point[]; options?: unknown }
   | { op: "clickWhenSeen"; target: Target; options?: unknown }
   | { op: "drag" | "dragFor" | "scroll" | "key" | "snapshot"; args: unknown[] }
+  | { op: "hover"; point: Point }
   | { op: "sessionLocked" };
 
 /** Answers one Target: the points it is seen at, or none. */
@@ -107,6 +108,9 @@ export const createFakeGame = (
     },
     scroll: async (...args) => {
       calls.push({ op: "scroll", args });
+    },
+    hover: async (point) => {
+      calls.push({ op: "hover", point });
     },
     key: async (...args) => {
       calls.push({ op: "key", args });
