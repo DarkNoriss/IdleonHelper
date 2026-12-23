@@ -381,6 +381,10 @@ _Avoid_: Auto (alone), Research bot
 One **Run** of **Research Auto** in which something was due: the **Observation trip**, the buys, the **Lenses** and the **Grid shapes**, and then the way back to the character's map. A **Run** that finds nothing due sends no input and is not one. **Cycle** alone always means the Sushi Station's.
 _Avoid_: Cycle (alone), visit, daily run
 
+**Untouched layout**:
+The **Lenses**, **Grid shapes**, **Grid squares** and found **Observations** as they were when **Research Auto** began, played on as if nobody changed them. The gain of **Research Auto** is what was really earned against what this would have earned in the same time.
+_Avoid_: baseline, old layout, control
+
 **Research page**:
 The app's page for the Research **Script**: what is due and why, one row per job of **Research Auto** with its switch, its reason, its gains and the button that runs it once, and the past **Research Cycles**. It clicks nothing in the game itself.
 _Avoid_: Advisor (that is the Sushi Station's), Research screen (that is the game's)
