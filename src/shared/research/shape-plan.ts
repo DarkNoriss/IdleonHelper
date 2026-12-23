@@ -537,30 +537,32 @@ export const planShapes = (
 
 // ── Lenses and shapes in turn ───────────────────────────────────────────────
 
+export type LongShapePlan = ShapePlan & {
+  /** The change of the Research EXP earned in 30 days by the shapes alone,
+   *  as a share: with and without them the Lenses are planned again every
+   *  day. Null when nothing is earned without them. */
+  in30Days: number | null;
+};
+
 export type LayoutPlans = {
   lenses: LensPlans;
   /** For the Lenses of `lenses.invest`. */
-  shapes: ShapePlan & {
-    /** The change of the Research EXP earned in 30 days by the shapes alone,
-     *  as a share: with and without them the Lenses are planned again every
-     *  day. Null when nothing is earned without them. */
-    in30Days: number | null;
-  };
+  shapes: LongShapePlan;
 };
 
 /**
- * Lenses first, for the shapes as they lie, then the shapes for those Lenses.
- * When square 52, 72 or 93 changed its owner, both are planned again.
+ * Plans the Grid shapes for some Lenses.
  *
  * Shapes stay for long, while the score sees only the first day of the Lenses,
  * when an investment has just begun. So the layout that is best by the score
  * and the one that is best for today's EXP are both played over the 30 days,
  * and the one that earns more is the plan (ADR 0056).
  */
-export const planLayout = (input: ShapePlanInput): LayoutPlans => {
+const longPlanner = (
+  input: ShapePlanInput
+): ((lenses: readonly PlacedLens[]) => LongShapePlan) => {
   const { counted: _, ...account } = input.account;
   const { multiplier, shapes: lying } = input;
-  const lenses = planLenses(input);
   const known = new Map<string, number>();
   const earned = (squares: readonly GridSquare[]): number => {
     const name = EXP_SQUARES.map((i) => squares[i]?.shape).join();
@@ -573,9 +575,9 @@ export const planLayout = (input: ShapePlanInput): LayoutPlans => {
     known.set(name, found);
     return found;
   };
-  const planFor = (placed: LensPlan): LayoutPlans["shapes"] => {
+  return (placed) => {
     const of = {
-      account: { ...account, lenses: placed.lenses },
+      account: { ...account, lenses: placed },
       multiplier,
       shapes: lying,
     };
@@ -583,7 +585,7 @@ export const planLayout = (input: ShapePlanInput): LayoutPlans => {
       planShapes(of, goal)
     );
     const proven = plans.every((plan) => plan.proven);
-    let best: LayoutPlans["shapes"] | null = null;
+    let best: LongShapePlan | null = null;
     for (const plan of plans) {
       if (plan.moves.length > 0) {
         const in30Days = gain(earned(plan.squares), earned(account.squares));
@@ -604,6 +606,22 @@ export const planLayout = (input: ShapePlanInput): LayoutPlans => {
       }
     );
   };
+};
+
+/** The Grid shape plan for the Lenses as they lie: what the one-use `shapes`
+ *  mode plays (#415). */
+export const planShapesAlone = (input: ShapePlanInput): LongShapePlan =>
+  longPlanner(input)(input.account.lenses);
+
+/**
+ * Lenses first, for the shapes as they lie, then the shapes for those Lenses.
+ * When square 52, 72 or 93 changed its owner, both are planned again.
+ */
+export const planLayout = (input: ShapePlanInput): LayoutPlans => {
+  const { counted: _, ...account } = input.account;
+  const { multiplier } = input;
+  const lenses = planLenses(input);
+  const planFor = longPlanner(input);
 
   const sameForLenses = (
     a: readonly GridSquare[],
@@ -617,7 +635,7 @@ export const planLayout = (input: ShapePlanInput): LayoutPlans => {
   let plannedFor: readonly GridSquare[] = account.squares;
   let best: LayoutPlans["shapes"] | null = null;
   for (let round = 0; round < ROUNDS; round++) {
-    const shapes = planFor(lensesFor(plannedFor));
+    const shapes = planFor(lensesFor(plannedFor).lenses);
     if (best === null || (shapes.in30Days ?? 0) > (best.in30Days ?? 0)) {
       best = shapes;
     }

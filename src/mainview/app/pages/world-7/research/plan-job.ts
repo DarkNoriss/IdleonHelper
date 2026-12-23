@@ -21,6 +21,8 @@ export type LensAnswer = LensPlans & {
   in30Days: LensForecast;
   /** The Grid shapes for the Lenses of `invest`. */
   shapes: LayoutPlans["shapes"];
+  /** Whether the Additive part is measured (#415). */
+  additiveMeasured: boolean;
 };
 
 export type BuyAnswer = BuyPlan & {
@@ -29,24 +31,28 @@ export type BuyAnswer = BuyPlan & {
   points: number | null;
 };
 
+export type PlanJobInput = ShapePlanInput & {
+  /** Whether `multiplier` rests on a measured Additive part. */
+  additiveMeasured: boolean;
+};
+
 export type PlanAnswer = LensAnswer & { buys: BuyAnswer };
 
 /** How many levels to show while the Research Points are not known. */
 const LEVELS_AHEAD = 10;
 
-export const planJob = (input: ShapePlanInput): PlanAnswer => {
+export const planJob = (input: PlanJobInput): PlanAnswer => {
   const { lenses, shapes } = planLayout(input);
   const points = pointsToSpend(input.account);
   return {
     ...lenses,
     in30Days: forecastLenses(input, lenses),
     shapes,
+    additiveMeasured: input.additiveMeasured,
     buys: {
       points,
       ...planBuys({
         ...input,
-        // Nothing measures it yet (#415).
-        additiveMeasured: false,
         points: points ?? LEVELS_AHEAD,
       }),
     },

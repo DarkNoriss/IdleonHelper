@@ -11,6 +11,17 @@ import type { PlanAnswer } from "./plan-job";
 import { ResearchView } from "./research-page";
 import type { LensPlanState } from "./use-lens-plan";
 
+/** What the page gets from the main process: nothing yet. */
+const MAIN = {
+  seen: null,
+  tripButton: null,
+  buyButton: () => null,
+  lensesButton: null,
+  shapesButton: null,
+  read: null,
+  screen: null,
+};
+
 type Research = (number | number[])[][];
 
 /** The Sample Save with `change` made to its `Research`, and at a level. */
@@ -33,7 +44,6 @@ const rows = (
 ) => {
   const html = renderToStaticMarkup(
     createElement(ResearchView, {
-      buyButton: () => null,
       state: {
         kind: "ready",
         glance: readGlance(rawJson)!,
@@ -41,8 +51,8 @@ const rows = (
         rate: NO_RATE,
       },
       plan,
+      ...MAIN,
       seen,
-      tripButton: null,
     })
   );
   return Object.fromEntries(

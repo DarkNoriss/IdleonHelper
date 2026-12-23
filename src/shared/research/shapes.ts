@@ -115,15 +115,16 @@ export const touchedSquares = (shape: number, place: GridShape): number[] => {
  *  unturned stays inside these, in the coordinates of its place. */
 export const SHAPE_LIMITS = { left: 10, top: 20, right: 616, bottom: 375 };
 
-/** Whether the player can press a Grid shape where it lies: where shapes lie
- *  on top of each other, the game selects the highest number. */
-export const canPress = (
+/** The points at which a press takes a Grid shape: inside it and outside every
+ *  higher number, since the game selects the highest where shapes lie on top of
+ *  each other. */
+function* pressPoints(
   shapes: readonly GridShape[],
   shape: number
-): boolean => {
+): Generator<Point> {
   const place = shapes[shape];
   if (!place) {
-    return false;
+    return;
   }
   const own = cornersAt(shape, place);
   const above = shapes
@@ -138,11 +139,58 @@ export const canPress = (
         isInside(point, own) &&
         !above.some((corners) => isInside(point, corners))
       ) {
-        return true;
+        yield point;
       }
     }
   }
-  return false;
+}
+
+/** The Grid shape a press at a point takes; null when none lies there. */
+export const shapeAt = (
+  shapes: readonly GridShape[],
+  point: Point
+): number | null => {
+  const shape = shapes.findLastIndex((place, i) =>
+    isInside(point, cornersAt(i, place))
+  );
+  return shape < 0 ? null : shape;
+};
+
+/** Whether the player can press a Grid shape where it lies. */
+export const canPress = (
+  shapes: readonly GridShape[],
+  shape: number
+): boolean => !pressPoints(shapes, shape).next().done;
+
+/** Where to press a Grid shape, in the coordinates of its place: of the points
+ *  that take it, the one farthest from every one that does not. Null when no
+ *  point does. */
+export const pressPoint = (
+  shapes: readonly GridShape[],
+  shape: number
+): Point | null => {
+  const points = [...pressPoints(shapes, shape)];
+  const taken = new Set(points.map(({ x, y }) => `${x},${y}`));
+  /** How many steps around a point take the shape too. */
+  const roomAt = ({ x, y }: Point): number => {
+    for (let by = 4; ; by += 4) {
+      for (const dx of [-by, 0, by]) {
+        for (const dy of [-by, 0, by]) {
+          if (!taken.has(`${x + dx},${y + dy}`)) {
+            return by;
+          }
+        }
+      }
+    }
+  };
+  let best: { point: Point; room: number } | null = null;
+  for (const point of points) {
+    const room = roomAt(point);
+    if (best === null || room > best.room) {
+      best = { point, room };
+    }
+  }
+  return best?.point ?? null;
 };
 
 /** The Research grid as the game has it in memory. */

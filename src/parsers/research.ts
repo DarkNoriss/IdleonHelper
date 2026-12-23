@@ -82,22 +82,28 @@ export const parseResearch = (save: unknown): ResearchData | null => {
             ])
           ) as Record<ResearchCompanionId, ReturnType<typeof companionBonus>>),
     conditions: readSquareConditions(root, companion),
-    bonuses: readBonuses(root, readNumber(meta[9])),
+    bonuses: readBonuses(root, readNumber(meta[9]), research ?? []),
   };
 };
 
 /** The game's letter for Emporium bonus 46 (`Number2Letter[46]`). */
 const EMPORIUM_46 = "T";
+/** The one for Event Shop bonus 36, a Grid shape. */
+const EVENT_36 = "J";
 
 const readBonuses = (
   root: IdleonRawData,
-  jellyBosses: number | null
+  jellyBosses: number | null,
+  research: readonly unknown[]
 ): ResearchData["bonuses"] => {
   const clouds = readRecord(root.WeeklyBoss);
   const cloud = (index: number): number | null =>
     clouds === null ? null : Number(readNumber(clouds[`d_${index}`]) === -1);
   const emporium = readArray(readArray(root.Ninja)?.[102])?.[9];
   const sushi = readArray(root.Sushi);
+  const bundles = readRecord(root.BundlesReceived);
+  const eventShop = readArray(root.OptLacc)?.[311];
+  const lore = readNumber(readArray(readArray(root.Spelunk)?.[0])?.[7]);
   const jelly = (index: number, bonus: number): number | null =>
     jellyBosses === null ? null : jellyBosses > index ? bonus : 0;
   return {
@@ -111,6 +117,14 @@ const readBonuses = (
         : null,
     jelly7: jelly(7, 40),
     jelly25: jelly(25, 1),
+    stickers: readNumber(readArray(research[9])?.[1]),
+    crowns: readArray(research[11])?.length ?? null,
+    banM: bundles === null ? null : Number(readNumber(bundles["ban_m"]) === 1),
+    event36:
+      typeof eventShop === "string"
+        ? Number(eventShop.includes(EVENT_36))
+        : null,
+    loreBoss7: lore === null ? null : Number(lore >= 1),
   };
 };
 

@@ -25,6 +25,17 @@ import { ResearchPage, ResearchView } from "./research-page";
 import { researchSessionOf } from "./session-id";
 import type { ForecastState } from "./use-forecast";
 
+/** What the page gets from the main process: nothing yet. */
+const MAIN = {
+  seen: null,
+  tripButton: null,
+  buyButton: () => null,
+  lensesButton: null,
+  shapesButton: null,
+  read: null,
+  screen: null,
+};
+
 const INPUT: ForecastInput = {
   account: KNOWN,
   multiplier: MULTIPLIER,
@@ -50,10 +61,10 @@ const GLANCE = readGlance(SAVE)!;
 const page = (forecast: ForecastState): string =>
   renderToStaticMarkup(
     createElement(ResearchView, {
-      buyButton: () => null,
       state: { kind: "ready", glance: GLANCE, newer: false, rate: NO_RATE },
       plan: { kind: "planning" },
       forecast,
+      ...MAIN,
     })
   );
 const text = (html: string): string =>
@@ -225,7 +236,7 @@ describe("the forecast's own thread", () => {
     try {
       expect(await forecaster.ask(small)).toEqual(here);
       renderToStaticMarkup(
-        createElement(ResearchPage, { buyButton: () => null, rawJson: SAVE })
+        createElement(ResearchPage, { rawJson: SAVE, ...MAIN })
       );
       shown();
       expect(spy).not.toHaveBeenCalled();

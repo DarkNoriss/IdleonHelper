@@ -8,7 +8,7 @@ import { onceText, whyText } from "./lens-words";
 import { ObservationBoard } from "./observation-board";
 import type { LensAnswer } from "./plan-job";
 import type { LensPlanState } from "./use-lens-plan";
-import { bonusName, count } from "./words";
+import { unsureText } from "./words";
 
 const PlanWords = ({
   answer,
@@ -17,7 +17,8 @@ const PlanWords = ({
   answer: LensAnswer;
   before: readonly PlacedLens[];
 }) => {
-  const { invest, once, in30Days } = answer;
+  const { invest, once, in30Days, additiveMeasured } = answer;
+  const unsure = unsureText(additiveMeasured, in30Days.missing);
   return (
     <div className="flex flex-col gap-1 font-mono text-[11px] leading-[1.5] text-text-dim">
       {invest.moves > 0 && (
@@ -36,14 +37,8 @@ const PlanWords = ({
           layout it found.
         </p>
       )}
-      {invest.moves + once.moves > 0 && (
-        <p>
-          Over 30 days it is an estimate: the Additive part of the Research
-          multiplier is not measured yet
-          {in30Days.missing.length > 0 &&
-            `, and ${count(in30Days.missing.length, "bonus counts", "bonuses count")} as 0: ${in30Days.missing.map(bonusName).join(", ")}`}
-          .
-        </p>
+      {invest.moves + once.moves > 0 && unsure !== "" && (
+        <p>Over 30 days it is an estimate: {unsure}.</p>
       )}
     </div>
   );

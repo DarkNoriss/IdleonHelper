@@ -63,6 +63,7 @@ const MAIN = {
       BUY_LABEL
     ),
   lensesButton: createElement("button", null, LENSES_LABEL),
+  shapesButton: null,
   read: null,
   screen: null,
 };
@@ -324,7 +325,7 @@ describe("what shows only when it applies", () => {
 
   it("a value counted as 0, by name", () => {
     const page = text(render());
-    expect(page).toContain("19 bonuses counted as 0");
+    expect(page).toContain("18 bonuses counted as 0");
     expect(page).toContain("Event 33, Minehead 2,");
     expect(page).toContain("Research Points left: not known");
     const glance = readGlance(saveText())!;
@@ -346,7 +347,7 @@ describe("what shows only when it applies", () => {
 
   it("companions as 0 only without a companion list", () => {
     const unlisted = text(render(saveText({}, { companion: null })));
-    expect(unlisted).toContain("22 bonuses counted as 0");
+    expect(unlisted).toContain("21 bonuses counted as 0");
     expect(unlisted).toContain("Companion 153, ");
     // The Sample Save's list is empty: none is owned.
     expect(text(render())).not.toContain("Companion 153");

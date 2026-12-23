@@ -51,6 +51,7 @@ describe("the Research page, timed", () => {
         tripButton: null,
         buyButton: () => null,
         lensesButton: null,
+        shapesButton: null,
       })
     );
     expect(performance.now() - start).toBeLessThan(50);

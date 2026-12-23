@@ -70,3 +70,20 @@ export const resetText = (
     ? `new rolls in about ${hoursAndMinutes(left)}`
     : "the daily reset may have passed since this Save: a newer one shows the new rolls";
 };
+
+/** Why a gain over 30 days is an estimate, joined for one sentence; "" when
+ *  it is not. */
+export const unsureText = (
+  additiveMeasured: boolean,
+  missing: readonly ResearchBonus[]
+): string =>
+  [
+    additiveMeasured
+      ? ""
+      : "the Additive part of the Research multiplier is not measured yet",
+    missing.length > 0
+      ? `${count(missing.length, "bonus counts", "bonuses count")} as 0: ${missing.map(bonusName).join(", ")}`
+      : "",
+  ]
+    .filter((reason) => reason !== "")
+    .join(", and ");

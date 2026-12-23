@@ -183,7 +183,11 @@ export const ShapeBoard = ({
       </div>
       {answer !== null && shapes.length > 0 && (
         <div className="flex flex-col gap-1 font-mono text-[11px] leading-[1.5] text-text-dim">
-          {shapeNotes(answer, changes).map(({ warn, text }) => (
+          {shapeNotes(
+            answer,
+            changes,
+            plan.kind === "ready" && plan.answer.additiveMeasured
+          ).map(({ warn, text }) => (
             <p className={warn ? "text-warn" : undefined} key={text}>
               {text}
             </p>

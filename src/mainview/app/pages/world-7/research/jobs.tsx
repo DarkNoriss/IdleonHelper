@@ -1,7 +1,7 @@
 // The page's four rows, one per job of Research Auto, in the order it plays
-// them. A row opens to its board. The trip (#408), the buys (#413) and the
-// Lenses (#411) have their buttons; that of the shapes, the switches and the
-// gains come with the modes after them.
+// them. A row opens to its board. The trip (#408), the buys (#413), the
+// Lenses (#411) and the Grid shapes (#415) have their buttons; the switches and
+// the gains come with the modes after them.
 import type { ReactNode } from "react";
 import { useTickingAge } from "@/hooks/use-ticking-age";
 import type { ResearchJob } from "@/shared/research/due";
@@ -19,6 +19,7 @@ import { LensesAction } from "./lenses-action";
 import { MissingObservations } from "./missing-observations";
 import { ShapeBoard } from "./shape-row";
 import { shapePlanText, shapeText } from "./shape-words";
+import { ShapesAction } from "./shapes-action";
 import { TripAction } from "./trip-action";
 import { type TripNow, tripNow } from "./trip-now";
 import type { LensPlanState } from "./use-lens-plan";
@@ -85,6 +86,7 @@ type Buttons = {
   tripButton: ReactNode;
   buyButton: BuyButton;
   lensesButton: ReactNode;
+  shapesButton: ReactNode;
 };
 
 type Job = {
@@ -93,7 +95,9 @@ type Job = {
   now: (glance: ResearchGlance, planned: Planned) => string;
   more: (glance: ResearchGlance, planned: Planned) => ReactNode;
   /** Its button, with what it would do now. */
-  action?: (props: { trip: TripNow; planned: Planned } & Buttons) => ReactNode;
+  action?: (
+    props: { glance: ResearchGlance; trip: TripNow; planned: Planned } & Buttons
+  ) => ReactNode;
   board: (glance: ResearchGlance, planned: Planned) => ReactNode;
 };
 
@@ -168,6 +172,13 @@ const JOBS: readonly Job[] = [
         </>
       );
     },
+    action: ({ glance, planned, shapesButton }) => (
+      <ShapesAction
+        button={shapesButton}
+        glance={glance}
+        plan={planned.lenses}
+      />
+    ),
     board: (glance, { lenses, view, onView }) => (
       <ShapeBoard glance={glance} onView={onView} plan={lenses} view={view} />
     ),
@@ -235,7 +246,7 @@ export const Jobs = ({
                 <DueLine verdict={verdicts[key]} />
               </span>
             </button>
-            {action?.({ trip, planned, ...buttons })}
+            {action?.({ glance, trip, planned, ...buttons })}
             {isOpen && (
               <div className="border-t border-border-soft bg-panel-2/40 px-4 py-3">
                 {board(glance, planned)}

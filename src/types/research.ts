@@ -55,7 +55,9 @@ export type SquareConditions = Readonly<
   Record<SquareCondition, boolean | null>
 >;
 
-/** Clouds, the Emporium, the Jelly Operator and the Sushi Station. */
+/** Clouds, the Emporium, the Jelly Operator, the Sushi Station, the type 1
+ *  Stickers owned and the Rat King's crowns; then what gives a Grid shape: a bundle,
+ *  Event Shop bonus 36 and a Spelunking lore boss (`Spelunk[0][7]`). */
 export type ResearchOutsideBonus =
   | "cloud71"
   | "cloud72"
@@ -63,7 +65,12 @@ export type ResearchOutsideBonus =
   | "sushi53"
   | "emporium46"
   | "jelly7"
-  | "jelly25";
+  | "jelly25"
+  | "stickers"
+  | "crowns"
+  | "banM"
+  | "event36"
+  | "loreBoss7";
 
 export type GridSquare = {
   level: number;

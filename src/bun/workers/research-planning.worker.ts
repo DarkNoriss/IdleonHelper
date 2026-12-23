@@ -1,8 +1,13 @@
-// The Research Script's planning thread (ADR 0014, #411): the Lens layout,
-// the drags to it and what the screen should say after each, asked by
+// The Research Script's planning thread (ADR 0014, #411, #415): the Lens
+// layout or that of the Grid shapes, the drags to it and what the screen should
+// say after each, asked by
 // `planning-thread.ts` so the Bun main thread stays free to hear Stop.
 import { errorMessage } from "@/shared/error-message";
 import { type LensJobRequest, planLensJob } from "@/shared/research/lens-job";
+import {
+  planShapeJob,
+  type ShapeJobRequest,
+} from "@/shared/research/shape-job";
 import type {
   PlanningMessage,
   PlanningReply,
@@ -19,10 +24,13 @@ self.addEventListener(
   "message",
   ({
     data: { id, request },
-  }: MessageEvent<PlanningMessage<LensJobRequest>>) => {
+  }: MessageEvent<PlanningMessage<LensJobRequest | ShapeJobRequest>>) => {
     let reply: PlanningReply<unknown>;
     try {
-      reply = { id, answer: planLensJob(request) };
+      reply = {
+        id,
+        answer: "job" in request ? planShapeJob(request) : planLensJob(request),
+      };
     } catch (error) {
       reply = {
         id,

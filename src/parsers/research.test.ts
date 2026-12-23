@@ -281,6 +281,33 @@ describe("a Save without Research", () => {
 });
 
 describe("bonuses of other features", () => {
+  it("reads what gives a Grid shape", () => {
+    const shapes = (change: Record<string, unknown>) => {
+      const { banM, event36, loreBoss7 } = parsed(change).bonuses;
+      return [banM, event36, loreBoss7];
+    };
+    const options = (letters: unknown) =>
+      Array.from({ length: 312 }, (_, i) => (i === 311 ? letters : 0));
+    const lore = (beaten: number) => [[1, 1, 1, 1, 1, 1, 1, beaten]];
+    expect(
+      shapes({
+        BundlesReceived: '{"ban_m":1}',
+        OptLacc: options("_aJ"),
+        Spelunk: lore(1),
+      })
+    ).toEqual([1, 1, 1]);
+    expect(
+      shapes({
+        BundlesReceived: '{"bun_m":1}',
+        OptLacc: options("_aj"),
+        Spelunk: lore(0),
+      })
+    ).toEqual([0, 0, 0]);
+    expect(
+      shapes({ BundlesReceived: undefined, OptLacc: [], Spelunk: [] })
+    ).toEqual([null, null, null]);
+  });
+
   const bosses = (beaten: number) => {
     const key = JSON.parse(String(save().data.Research)) as number[][];
     key[7]![9] = beaten;
@@ -316,6 +343,22 @@ describe("bonuses of other features", () => {
     });
     expect(parsed(sushi(53)).bonuses.sushi53).toBe(0);
     expect(parsed(sushi(54)).bonuses.sushi53).toBeGreaterThan(0);
+  });
+
+  it("counts the type 1 Stickers and the Rat King crowns", () => {
+    expect(parsed().bonuses).toMatchObject({ stickers: 12, crowns: 26 });
+    const key = JSON.parse(String(save().data.Research)) as unknown[];
+    key[9] = [13, 0];
+    key[11] = [];
+    expect(parsed({ Research: JSON.stringify(key) }).bonuses).toMatchObject({
+      stickers: 0,
+      crowns: 0,
+    });
+    const old = JSON.stringify(key.slice(0, 9));
+    expect(parsed({ Research: old }).bonuses).toMatchObject({
+      stickers: null,
+      crowns: null,
+    });
   });
 
   it("does not know what the Save lacks", () => {

@@ -49,7 +49,8 @@ export const shapePlanText = (
   if (plan.kind !== "ready" || shapes.length === 0) {
     return null;
   }
-  const { moves, atOnce, in30Days, missing } = plan.answer.shapes;
+  const { additiveMeasured, shapes: planned } = plan.answer;
+  const { moves, atOnce, in30Days, missing } = planned;
   if (moves.length === 0) {
     return {
       now: "Every Grid shape stays",
@@ -59,7 +60,7 @@ export const shapePlanText = (
   const touched = new Set(moves.map(({ shape }) => shape)).size;
   return {
     now: `Move ${touched} of ${count(shapes.length, "Grid shape")}, in ${count(moves.length, "step")}`,
-    more: `at once ${gainText(atOnce, missing.length > 0, decimals(atOnce))} · in 30 days ${gainText(in30Days, true, decimals(in30Days))}`,
+    more: `at once ${gainText(atOnce, missing.length > 0, decimals(atOnce))} · in 30 days ${gainText(in30Days, !additiveMeasured || missing.length > 0, decimals(in30Days))}`,
   };
 };
 
@@ -74,7 +75,8 @@ const lossText = ({ square, before, after }: BoostChange): string =>
 /** What the player should know about the plan, one sentence each. */
 export const shapeNotes = (
   plan: ShapeAnswer,
-  changes: readonly BoostChange[]
+  changes: readonly BoostChange[],
+  additiveMeasured: boolean
 ): { warn: boolean; text: string }[] => {
   const { moves, asPlanned, proven, shortest, missing } = plan;
   const lost = changes.filter(({ before, after }) => after < before);
@@ -119,7 +121,7 @@ export const shapeNotes = (
     true
   );
   note(
-    moving,
+    moving && !additiveMeasured,
     "Over 30 days it is an estimate: the Additive part of the Research multiplier is not measured yet."
   );
   note(

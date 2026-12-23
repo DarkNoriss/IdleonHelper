@@ -38,10 +38,13 @@ export const forecastText = (forecast: ResearchForecast): string => {
 export const forecastNotes = ({
   missing,
   proven,
+  additiveMeasured,
 }: ResearchForecast): string => {
   const notes = [
     "Modelled, not seen in the game: a day is 24 hours with the game open, the Lenses are planned again every day, the Grid shapes lie as planned today, and no Observation is found and no Grid square bought on the way",
-    "The Additive part of the Research multiplier is not measured yet",
+    additiveMeasured
+      ? ""
+      : "The Additive part of the Research multiplier is not measured yet",
     missing.length > 0
       ? `${count(missing.length, "bonus counts", "bonuses count")} as 0: ${missing.map(bonusName).join(", ")}`
       : "",

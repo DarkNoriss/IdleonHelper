@@ -12,7 +12,7 @@ import { GridBoard, GridLegend, type SquareBuys } from "./grid-board";
 import { LayoutSwitch, type LayoutView } from "./layout-switch";
 import type { BuyAnswer } from "./plan-job";
 import type { LensPlanState } from "./use-lens-plan";
-import { bonusName, count, squareAt } from "./words";
+import { unsureText, count, squareAt } from "./words";
 
 const LIST = "font-mono text-[11px] leading-[1.7] text-text-dim";
 
@@ -69,6 +69,7 @@ const BuyWords = ({
   const byGain =
     buys.some(({ gain }) => gain !== null) ||
     squares.some(({ isExp, level, maxLevel }) => isExp && level < maxLevel);
+  const unsure = unsureText(!answer.estimate, missing);
   return (
     <div className="flex flex-col gap-1 font-mono text-[11px] leading-[1.5] text-text-dim">
       {points === null && buys.length > 0 && (
@@ -95,13 +96,10 @@ const BuyWords = ({
           {unknownText(square)}.
         </p>
       ))}
-      {byGain && answer.estimate && (
+      {byGain && (
         <p>
-          The gains count the next 30 days, and the order is an estimate: the
-          Additive part of the Research multiplier is not measured yet
-          {missing.length > 0 &&
-            `, and ${count(missing.length, "bonus counts", "bonuses count")} as 0: ${missing.map(bonusName).join(", ")}`}
-          .
+          The gains count the next 30 days
+          {unsure !== "" && `, and the order is an estimate: ${unsure}`}.
         </p>
       )}
       {byGain && !answer.proven && (
