@@ -40,4 +40,5 @@ The supervisor wants the slots unlocked, sees worth in a **Flag** on a slot that
   | **4 : 1 : 1**        | 94%                          | 80%                  | +245                                     | 5,004                               |
 
   What the Flags gain at 8 or 16, the other two rates lose. The next slot comes on day 54 instead of 46 to 50. It is one line to change if the slots are to come first at any price.
+
 - All of it is modelled from one Save, with salts free and **Buildings** finished at once. A young account was not modelled. No board was laid in the game.

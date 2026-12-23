@@ -27,11 +27,11 @@ The boost on **Flags** (`j`) counts only while a place on the **Cog board** itse
 
 Simulated on a Save of 2026-12-23 with new Cogs added by the game's rules, best board against the one from keeping 12 of every shape:
 
-| Kept, `row` and `column` / others | Boosted spares kept of 257 | Flags first | Build rate | EXP | Build rate and EXP |
-| --- | --- | --- | --- | --- | --- |
-| **8 / 4** | 70 | +0.1% | -0.1% | 0.0% | +0.4% |
-| 6 / 4 | 63 | -0.8% | -3.8% | -0.4% | -1.1% |
-| 4 / 4 | 55 | -0.2% | -8.7% | -3.2% | -2.6% |
+| Kept, `row` and `column` / others | Boosted spares kept of 257 | Flags first | Build rate | EXP   | Build rate and EXP |
+| --------------------------------- | -------------------------- | ----------- | ---------- | ----- | ------------------ |
+| **8 / 4**                         | 70                         | +0.1%       | -0.1%      | 0.0%  | +0.4%              |
+| 6 / 4                             | 63                         | -0.8%       | -3.8%      | -0.4% | -1.1%              |
+| 4 / 4                             | 55                         | -0.2%       | -8.7%      | -3.2% | -2.6%              |
 
 That is 1,000 Ulti Cogs and 150 **Jewel Cogs**. A second draw says the same. With 4,000 and 300, 96 of 712 stay. Differences up to about 1% are noise of the search. Only the limits by shape were simulated, not the second condition, which can only keep more.
 
