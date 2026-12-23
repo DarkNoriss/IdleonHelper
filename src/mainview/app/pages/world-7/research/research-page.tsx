@@ -94,7 +94,7 @@ export const ResearchView = ({
   const { glance, newer, rate } = state;
   return (
     <div className="flex flex-col gap-3">
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid items-start gap-3 lg:grid-cols-[1fr_400px]">
         <Status glance={glance} newer={newer} rate={rate} />
         <ForecastPanel state={forecast} />
       </div>
