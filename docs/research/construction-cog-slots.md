@@ -106,7 +106,7 @@ A day is one step. Ten characters on the board and one left making Ultis, unless
 | Build rate first | 3.13 / 0.61 / 3.84 | 112 | +127 / +177 | 4,499 / 4,570 |
 | Build and EXP, one Flaggy cog | 2.67 / 1.28 / 0.71 | 467 | +121 / +170 | 4,524 / 4,786 |
 
-- **The order is the same at 30 and at 90 days.** Flags first ends about 6 Building levels behind balanced and 19 behind build rate first, and up to 94 character levels behind the plan with one Flaggy cog.
+- **The order is the same at 30 and at 90 days.** Flags first ends about 7 Building levels behind balanced and 19 behind build rate first, and up to 94 character levels behind the plan with one Flaggy cog.
 - **The opened place does not pay that back**: it gives one Building level in 90 days.
 - **All differences are small, for each rate goes into steep prices.** From the worst plan to the best is 50 levels over ten Buildings in 90 days. Laying the board better at all (from "as today" to "balanced") is worth more than the choice between balanced and Flags.
 - With today's two characters the order is the same; every number is somewhat lower.
