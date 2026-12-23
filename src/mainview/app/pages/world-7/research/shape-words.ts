@@ -1,5 +1,5 @@
-import type { LensAnswer } from "@/shared/research/plan";
 // The Research page's words for the Grid shape plan (#414).
+import type { LensAnswer } from "@/shared/research/plan";
 import { percentOf, type ShapeMove } from "@/shared/research/shape-moves";
 import type { ResearchGlance, SquareGlance } from "./glance";
 import { gainText } from "./lens-words";

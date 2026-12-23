@@ -5,7 +5,7 @@
 
 import { errorMessage } from "../../../../shared/error-message";
 import { NO_TRIP_TEXT, openWorlds } from "../../../../shared/research/trip";
-import { townOf } from "../../../../shared/research/world-map";
+import { GAME_MAPS, townOf } from "../../../../shared/research/world-map";
 import type { Whereabouts } from "../../../../types/whereabouts";
 import type { Game, Point } from "../../../game/game";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
@@ -17,6 +17,7 @@ import {
   type AwayLog,
   bringBack,
   findHome,
+  type Home,
   keepAuto,
   mapName,
   NEWER_SAVE_MS,
@@ -134,7 +135,8 @@ export type Journey = {
   /** The character an earlier Run could not bring back: when it still stands
    *  there, this one brings it home. */
   stranded?: Stranded | null;
-  /** Told while the character is off its map, and null once it is back. */
+  /** Told while the character is off its map or its AUTO is off for the work,
+   *  and null once both are as they were. */
   onStranded?: (stranded: Stranded | null) => void;
 };
 
@@ -171,17 +173,32 @@ export const goAway = async (
     }
   };
 
-  const found = await beforeLeaving(() =>
-    findHome({
-      teleporter,
-      log,
-      savedMap: () => whereabouts().currentMap,
-      newerSave: async () => {
-        const came = await newerSave(NEWER_SAVE_MS);
-        teleporter.worlds = openWorlds(whereabouts());
-        return came;
-      },
-    })
+  /** Where an earlier Run left it: the Save may still have it at home, and no
+   *  newer one is needed to see that. */
+  const whereLeft = async (): Promise<Home | null> => {
+    if (stranded === null || stranded.character !== journey.character) {
+      return null;
+    }
+    for (const map of stranded.on) {
+      if (await isOnMap(teleporter, map)) {
+        return { map, hasPoint: Boolean(GAME_MAPS.get(map)?.point) };
+      }
+    }
+    return null;
+  };
+  const found = await beforeLeaving(
+    async () =>
+      (await whereLeft()) ??
+      (await findHome({
+        teleporter,
+        log,
+        savedMap: () => whereabouts().currentMap,
+        newerSave: async () => {
+          const came = await newerSave(NEWER_SAVE_MS);
+          teleporter.worlds = openWorlds(whereabouts());
+          return came;
+        },
+      }))
   );
   if (found === null) {
     return "which map the character is on is not certain, so it could not be brought back";
@@ -194,6 +211,10 @@ export const goAway = async (
     stranded !== null &&
     stranded.character === journey.character &&
     stranded.on.includes(found.map);
+  if (stranded !== null && !isStranded) {
+    // It was moved since: where it stands now is its own map.
+    journey.onStranded?.(null);
+  }
   if (isStranded) {
     log(
       "info",
@@ -227,14 +248,12 @@ export const goAway = async (
   let hasLeft = isStranded;
   const nowOn = (maps: number[]): void => {
     on = maps;
-    if (hasLeft) {
-      journey.onStranded?.({
-        character: journey.character,
-        on,
-        home: end,
-        auto: autoBefore,
-      });
-    }
+    journey.onStranded?.({
+      character: journey.character,
+      on,
+      home: end,
+      auto: autoBefore,
+    });
   };
   const place = (): string => on.map(mapName).join(" or ");
 
@@ -281,6 +300,8 @@ export const goAway = async (
 
   try {
     try {
+      // AUTO off is to be put right too, on its own map as well.
+      nowOn([at]);
       await keepAuto(deps, "off");
       await work({
         map: () => at,

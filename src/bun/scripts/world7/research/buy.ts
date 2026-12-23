@@ -17,6 +17,7 @@ import { SQUARES, squareAt } from "../../../../shared/research/tables";
 import { openWorlds } from "../../../../shared/research/trip";
 import type { ResearchBuy } from "../../../../types/scripts";
 import type { RunSave } from "../../../save/run-save";
+import { FrozenFrames } from "../../_shared/back-off";
 import {
   nameOnScreen,
   readSquare,
@@ -130,7 +131,7 @@ export const createBuyWork = (
       }
     }
     if (frames.size === 1 && !frames.has(undefined)) {
-      throw new Error(
+      throw new FrozenFrames(
         `the Frame stays byte-identical after ${SELECT_CLICKS} clicks on ${squareAt(square)}`
       );
     }

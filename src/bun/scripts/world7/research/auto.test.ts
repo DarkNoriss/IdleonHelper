@@ -224,6 +224,58 @@ describe("a job that fails", () => {
   });
 });
 
+test("points the Save has and the screen does not are looked for once", async () => {
+  const run = sim({
+    points: 0,
+    account: {
+      level: 10,
+      squares: ACCOUNT.squares.map(() => ({ level: 0, shape: null })),
+      lenses: [{ kind: "magnifyingGlass", observation: 0 }],
+    },
+    switches: { lenses: false, shapes: false },
+  });
+  await runResearchAuto(run.deps);
+  expect(run.input().length).toBeGreaterThan(0);
+  for (let hours = 0; hours < 3; hours++) {
+    await run.later(HOUR);
+    const sent = run.input().length;
+    await runResearchAuto(run.deps);
+    expect(run.input()).toHaveLength(sent);
+  }
+  expect(run.state.bought).toEqual([]);
+});
+
+test("a trip brings a layout planned less than a day ago with it", async () => {
+  const run = sim({ map: 305, missing: [26], rolls: 0, points: 0 });
+  await runResearchAuto(run.deps);
+  const { lastRuns } = run.auto.state()!;
+  await run.later(20 * HOUR);
+  run.character.rolls = 1;
+  await run.later(MINUTE);
+  await runResearchAuto(run.deps);
+  expect(run.character.rolled).toEqual([26]);
+  expect(run.auto.state()!.lastRuns!.plan!.at).toBeGreaterThan(
+    lastRuns!.plan!.at
+  );
+});
+
+test("the one-use Lenses end an investment also before the first start", () => {
+  const investment = { since: 1, perHour: 5 };
+  const memory = createAutoMemory(
+    () => {},
+    () => investment
+  );
+  memory.endInvestment();
+  memory.begin("one");
+  expect(memory.state()!.investment).toBeNull();
+  const other = createAutoMemory(
+    () => {},
+    () => investment
+  );
+  other.begin("one");
+  expect(other.state()!.investment).toEqual(investment);
+});
+
 describe("the switches", () => {
   test("Lenses left to the player stay, and the shapes are planned for them", async () => {
     const run = sim({ points: 0, switches: { lenses: false } });
@@ -305,7 +357,7 @@ test("a new account places its first Lens before it buys, square 110 first", asy
   expect(run.state.bought[0]).toBe(110);
 });
 
-describe("a Cycle that ends where it is", () => {
+describe("a Research Cycle that ends where it is", () => {
   const breaking = (error: () => Error) => {
     const run = sim({ points: 0 });
     const { drag } = run.deps.game;
@@ -326,6 +378,30 @@ describe("a Cycle that ends where it is", () => {
     await runResearchAuto(run.deps);
     expect(run.character).toMatchObject({ map: 251, auto: "on" });
     expect(run.auto.state()!.leftFrom).toBeNull();
+  });
+
+  test("the way back is not forgotten while no newer Save comes", async () => {
+    const run = breaking(() => new FrozenFrames("nothing changes"));
+    await runResearchAuto(run.deps);
+    run.saves.length = 0;
+    // The Save still has it at home.
+    await runResearchAuto(run.deps);
+    expect(run.character).toMatchObject({ map: 251, auto: "on" });
+  });
+
+  test("AUTO is put right too when its own map is the town", async () => {
+    const run = sim({ points: 0, map: 300 });
+    const { drag } = run.deps.game;
+    run.deps.game.drag = async () => {
+      run.deps.game.drag = drag;
+      throw new FrozenFrames("nothing changes");
+    };
+    await runResearchAuto(run.deps);
+    expect(run.character.auto).toBe("off");
+    expect(run.auto.state()!.leftFrom).toBeNull();
+    await run.later(MINUTE);
+    await runResearchAuto(run.deps);
+    expect(run.character).toMatchObject({ map: 300, auto: "on" });
   });
 
   test("a stop sends nothing more, and the page has the map it came from", async () => {

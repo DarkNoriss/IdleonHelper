@@ -1,6 +1,6 @@
-import type { LensAnswer } from "@/shared/research/plan";
 // The open Lenses row: the board with the today / changes / after switch, and
 // why the plan moves what it moves.
+import type { LensAnswer } from "@/shared/research/plan";
 import type { PlacedLens } from "@/shared/research/rules";
 import type { ResearchGlance } from "./glance";
 import { LayoutSwitch, type LayoutView } from "./layout-switch";

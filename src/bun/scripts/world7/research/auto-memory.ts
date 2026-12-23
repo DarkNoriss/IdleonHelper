@@ -1,6 +1,6 @@
 // What Research Auto keeps between its Runs while the app runs (#420): when it
 // planned last, which jobs have nothing to do, what stopped it, and how much
-// was paid since its last Cycle. After a restart of the app it starts anew.
+// was paid since its last Research Cycle. After a restart of the app it starts anew.
 
 import {
   type LastRuns,
@@ -25,6 +25,21 @@ const FAILED = { firstMinutes: 5, maxMinutes: 60 };
 const FROZEN = { firstMinutes: 1, maxMinutes: 10 };
 
 type Paid = { seconds: number; ofSeconds: number };
+
+const fresh = (
+  sessionId: string,
+  investment: ResearchAutoState["investment"]
+): ResearchAutoState => ({
+  sessionId,
+  running: null,
+  nextLookAt: null,
+  lastRuns: null,
+  formulaOff: null,
+  investment,
+  forecast: null,
+  leftFrom: null,
+  failure: null,
+});
 
 export const createAutoMemory = (
   publish: (state: ResearchAutoState) => void = () => {},
@@ -59,17 +74,10 @@ export const createAutoMemory = (
       if (state?.sessionId !== sessionId) {
         failed = createBackOffState();
         frozen = createBackOffState();
-        state = {
+        state = fresh(
           sessionId,
-          running: "look",
-          nextLookAt: null,
-          lastRuns: null,
-          formulaOff: null,
-          investment: state === null ? keptInvestment() : state.investment,
-          forecast: null,
-          leftFrom: null,
-          failure: null,
-        };
+          state === null ? keptInvestment() : state.investment
+        );
       }
       set({ running: "look", nextLookAt: null });
     },
@@ -114,13 +122,18 @@ export const createAutoMemory = (
       }
     },
     /** The one-use `lenses` mode placed them for today. */
-    endInvestment: (): void => set({ investment: null }),
+    endInvestment: (): void => {
+      // Before the first start too, since the last Research Cycle knows of one.
+      state ??= fresh("", null);
+      set({ investment: null });
+    },
 
     // ── The way back ───────────────────────────────────────────────────────
     stranded: (): Stranded | null => stranded,
     strand: (left: Stranded | null): void => {
       stranded = left;
-      set({ leftFrom: left?.home ?? null });
+      const isAway = left !== null && left.on.some((map) => map !== left.home);
+      set({ leftFrom: isAway ? left.home : null });
     },
     /** The player stopped it: where the character stays is theirs. */
     forgetStranded: (): void => {

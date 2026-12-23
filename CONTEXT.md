@@ -389,6 +389,10 @@ _Avoid_: Auto (alone), Research bot
 One **Run** of **Research Auto** in which something was due: the **Observation trip**, the buys, the **Lenses** and the **Grid shapes**, and then the way back to the character's map. A **Run** that finds nothing due sends no input and is not one. **Cycle** alone always means the Sushi Station's.
 _Avoid_: Cycle (alone), visit, daily run
 
+**Investment**:
+The days in which **Research Auto**'s **Lenses** earn less Research EXP per hour than before, on purpose, since they collect **Insight** first. It ends when the rate is back, or when the one-use `lenses` mode places the **Lenses** for today.
+_Avoid_: Loss, dip
+
 **Untouched layout**:
 The **Lenses**, **Grid shapes**, **Grid squares** and found **Observations** as they were when **Research Auto** began, played on as if nobody changed them. The gain of **Research Auto** is what was really earned against what this would have earned in the same time.
 _Avoid_: baseline, old layout, control

@@ -320,7 +320,8 @@ describe("the buying stops", () => {
     await expect(runBuys(run.deps, LIST)).rejects.toThrow("byte-identical");
     expect(run.state.upgraded).toEqual([48]);
     expect(run.logs.join("\n")).toContain("was bought is not known");
-    expect(run.character).toMatchObject({ map: 251, auto: "on" });
+    // Frozen Frames take no more input, the way home included.
+    expect(run.character).toMatchObject({ map: 300, auto: "off" });
   });
 });
 

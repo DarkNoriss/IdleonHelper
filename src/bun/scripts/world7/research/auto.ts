@@ -4,10 +4,11 @@
 // again. The jobs are those of the one-use modes, with one plan for all.
 //
 // A job that fails does not stop the ones after it, unless they need a Save
-// that shows what it did. A stop and Frozen Frames end the Cycle where it is.
+// that shows what it did. A stop and Frozen Frames end it where it is.
 
 import { errorMessage } from "../../../../shared/error-message";
 import {
+  MOST_DRIFT,
   outsideFromRates,
   outsideOf,
 } from "../../../../shared/research/additive-part";
@@ -86,11 +87,15 @@ export type AutoDeps = VisitDeps & {
   keep: (summary: ResearchCycleSummary) => void;
 };
 
-/** Whether the Additive part moved so much that the plan may be another: by
- *  more than 5%. */
+/** Whether the Additive part moved so much that the plan may be another. */
 const hasMoved = (planned: OutsideMultiplier, now: OutsideMultiplier) =>
   Math.abs(now.otherAdditive - planned.otherAdditive) >
-  0.05 * (100 + planned.otherAdditive);
+  MOST_DRIFT * (100 + planned.otherAdditive);
+
+/** Whether the plan says that the layout is as it should be. */
+const hasNoMove = ({ lenses, shapes }: Verdicts): boolean =>
+  [lenses, shapes].some(({ why }) => why.kind === "noMove") &&
+  [lenses, shapes].every(({ due }) => due === false);
 
 const JOB_NAMES: Record<ResearchJob, string> = {
   observations: "Observation trip",
@@ -271,11 +276,7 @@ export const runResearchAuto = async (
   };
 
   const verdicts = await decideNow();
-  const layouts = [verdicts.lenses, verdicts.shapes];
-  if (
-    layouts.some(({ why }) => why.kind === "noMove") &&
-    layouts.every(({ due }) => due === false)
-  ) {
+  if (hasNoMove(verdicts)) {
     holdPlan();
   }
   const lookAgain = (): number =>
@@ -552,6 +553,8 @@ export const runResearchAuto = async (
   let stop: unknown = null;
   try {
     if (goesOnTrip) {
+      // The town comes after the trip, so its plan is made before it too.
+      await decideNow(true);
       auto.does("observations");
       const reason = await trip.prepare();
       if (reason !== null) {
@@ -600,20 +603,22 @@ export const runResearchAuto = async (
             }
           });
         }
-        if (isDue(await decideNow(), AT_DESK)) {
+        // Off its map anyway: the layout is planned again, and its day starts
+        // anew.
+        const wentOut = played.has("observations");
+        const verdictsNow = await decideNow(wentOut);
+        if (isDue(verdictsNow, AT_DESK)) {
           await atDesk(away);
+        } else if (hasNoMove(verdictsNow)) {
+          holdPlan();
         }
         auto.does("home");
       }
     );
     if (stays !== null) {
       log("warn", `nothing done: ${stays}`);
-      auto.strand(null);
       const wait = auto.waitAfter("failed");
       return comeBack(now() + wait * MINUTE_MS, stays);
-    }
-    if (stranded !== null) {
-      auto.strand(null);
     }
   } catch (error) {
     if (error instanceof OperationCancelledError) {
@@ -652,7 +657,8 @@ export const runResearchAuto = async (
       const isIdle =
         played.has(job) &&
         !failures.has(job) &&
-        still[job].due === true &&
+        // Without a plan at hand the buys do not say.
+        (still[job].due === true || (job === "buy" && bought.length === 0)) &&
         !mayHaveFound;
       if (isContradicted || isIdle) {
         auto.settled(

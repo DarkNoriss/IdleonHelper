@@ -1,6 +1,6 @@
-import type { LensAnswer } from "@/shared/research/plan";
 // The open Grid shapes row: the Research grid with the today / changes / after switch,
 // the steps in their order, and what they cost (#414).
+import type { LensAnswer } from "@/shared/research/plan";
 import { samePlace } from "@/shared/research/shape-moves";
 import { cornersAt } from "@/shared/research/shapes";
 import type { GridShape } from "@/types/research";

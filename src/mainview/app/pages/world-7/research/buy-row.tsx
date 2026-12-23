@@ -1,6 +1,6 @@
-import type { BuyAnswer } from "@/shared/research/plan";
 // The open buys row: the numbered list, and the grid with those buys and the
 // today / changes / after switch.
+import type { BuyAnswer } from "@/shared/research/plan";
 import {
   buyLines,
   numbersText,

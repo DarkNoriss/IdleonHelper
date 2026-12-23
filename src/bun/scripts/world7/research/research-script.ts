@@ -59,7 +59,10 @@ const auto = createAutoMemory(
     try {
       return pastCycles(researchCycles())[0]?.investment ?? null;
     } catch (error) {
-      log("warn", `the past Cycles do not read: ${errorMessage(error)}`);
+      log(
+        "warn",
+        `the past Research Cycles do not read: ${errorMessage(error)}`
+      );
       return null;
     }
   }
@@ -141,11 +144,13 @@ export default defineScript<ResearchArgs, NextRun | undefined>({
       case "lenses": {
         const planning = createResearchPlanning(thread);
         try {
-          await runLenses({
+          const isPlaced = await runLenses({
             ...common,
             plan: (request) => planning.answer(request, token),
           });
-          auto.endInvestment();
+          if (isPlaced) {
+            auto.endInvestment();
+          }
         } finally {
           planning.dispose();
         }

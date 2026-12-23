@@ -25,7 +25,7 @@ export type ResearchCycleSummary = RunSummary & {
   ended: CycleEnd;
   /** What went wrong; null when nothing did. */
   why: string | null;
-  /** The Research part of the Save the Cycle started from. */
+  /** The Research part of the Save the Research Cycle started from. */
   saved: SavedAccount;
   shapes: GridShape[];
   rollsLeft: number | null;
@@ -33,7 +33,7 @@ export type ResearchCycleSummary = RunSummary & {
   multiplier: number | null;
   /** The same, split by the Additive part; null while that is not measured. */
   outside: OutsideMultiplier | null;
-  /** What was paid since the last Cycle, and of how much real time: only the
+  /** What was paid since the last Research Cycle, and of how much real time: only the
    *  time between two Saves of one layout counts. Null when none did. */
   paid: { seconds: number; ofSeconds: number } | null;
   isLocked: boolean | null;

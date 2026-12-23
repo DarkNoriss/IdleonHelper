@@ -218,7 +218,7 @@ export const planLensJob = ({
   const account: ResearchAccount = { ...rest, lenses };
   if (isGiven && leftOver !== null) {
     if (!isStillGood(account, lenses, leftOver)) {
-      throw new Error("the Lens layout does not fit the account");
+      throw new Error("the planned Lenses do not fit the account");
     }
     return jobTo(leftOver, { account, lenses, multiplier });
   }

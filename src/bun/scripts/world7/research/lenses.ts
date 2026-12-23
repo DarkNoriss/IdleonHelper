@@ -102,7 +102,10 @@ export const createLensWork = (
       given: given !== null,
     });
 
-  type Played = { ok: true } | StepFailure;
+  type Played =
+    | { ok: true }
+    /** With every move seen to work, `off` is what the rate says. */
+    | (StepFailure & { off?: FormulaOff | null });
 
   /** Waits for a Save that shows the moves no line could tell; null when it
    *  shows them. */
@@ -178,6 +181,7 @@ export const createLensWork = (
         reason: `the total rate after the moves: predicted ${digits(rateAfter)}, read ${total === "short" ? "1e9 or more" : digits(total)}`,
         expected: lenses,
         sameFrames: false,
+        off: untold.length === 0 ? formulaOff(rateAfter, total) : null,
       };
     }
     if (untold.length > 0) {
@@ -269,6 +273,10 @@ export const createLensWork = (
         return { moved, off };
       }
       const again = await playPlan(then);
+      if (!again.ok && again.off) {
+        memory.finished(character);
+        return { moved, off: again.off };
+      }
       if (!again.ok) {
         throw new ScreenDisagrees(
           `${again.reason}, after a second plan: the Lenses stay as they are`
@@ -279,13 +287,14 @@ export const createLensWork = (
   };
 };
 
-export const runLenses = async (deps: LensesDeps): Promise<void> => {
+/** Whether the Lenses are where its plan wants them. */
+export const runLenses = async (deps: LensesDeps): Promise<boolean> => {
   const { log, now, memories } = deps;
   const memory = memories.lenses;
   const research = researchNow(deps);
   if (typeof research === "string") {
     log("warn", `no Lens moved: ${research}`);
-    return;
+    return false;
   }
   const { character } = research;
   let reopen = async (): Promise<void> => {};
@@ -295,6 +304,7 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
   });
   const work = createLensWork(deps, research, check);
 
+  let isPlaced = false;
   /** Whether there is a reason to stay; null when there may be work. */
   const nothingToDo = async (): Promise<string | null> => {
     if (!research.account().observations.some(({ found }) => found)) {
@@ -317,12 +327,13 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
         return null;
       }
     }
+    isPlaced = true;
     return "every Lens is where the plan wants it, by the last Save";
   };
   const reason = await nothingToDo();
   if (reason !== null) {
     log("info", `no Lens moved: ${reason}`);
-    return;
+    return isPlaced;
   }
 
   const stays = await visitResearch(
@@ -336,10 +347,11 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
     async (openAnew) => {
       reopen = openAnew;
       const { total } = await check.makeSure({ withPanels: true });
-      await work.place(total);
+      isPlaced = (await work.place(total)).off === null;
     }
   );
   if (stays !== null) {
     log("warn", `no Lens moved: ${stays}`);
   }
+  return isPlaced;
 };
