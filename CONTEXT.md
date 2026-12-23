@@ -459,6 +459,18 @@ _Avoid_: Queue, Slot
 A **Build slot** that builds several times faster than the others. They are always the first ones.
 _Avoid_: Gilded slot, golden slot
 
+**Full Building**:
+A **Building** whose next level has all the build rate it needs. It holds its **Build slot** and takes nothing more in until the player finishes the level.
+_Avoid_: Ready, done
+
+**Unpaid level**:
+A finished level of a **Building** whose salts are not paid yet. It gives nothing until then, and the **Building** cannot go back into a **Build slot**.
+_Avoid_: Built, pending level
+
+**Building order**:
+The order in which **Buildings** get the **Build slots**, the **Trimmed slots** first: one fixed list of goals for every player, and past those the quickest next level.
+_Avoid_: Buy order (that is Research's), priority
+
 **Construction Auto**:
 The mode of the Construction **Script** that does all of its jobs in turn until the player stops it. **Auto** alone always means the Sushi Station's.
 _Avoid_: Auto (alone), Construction bot
