@@ -4,7 +4,8 @@
 import { useEffect, useState } from "react";
 import { useMainState } from "@/hooks/use-main-state";
 import { useNow } from "@/hooks/use-now";
-import type { CycleSummary, SessionInfo } from "@/shared/sushi/cycle-summary";
+import type { SessionInfo } from "@/shared/sessions";
+import type { CycleSummary } from "@/shared/sushi/cycle-summary";
 import { isMode, SUSHI_SCRIPT_ID } from "./auto-item";
 import type { AutoSessionView } from "./session-panel";
 import { sessionsWithSummary } from "./session-view";

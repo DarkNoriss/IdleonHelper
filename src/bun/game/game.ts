@@ -263,6 +263,13 @@ export type Game = {
     options?: DragForOptions
   ): Promise<void>;
   scroll(point: Point, delta: number, options?: ScrollOptions): Promise<void>;
+  /**
+   * Put the mouse over a point; no button is pressed or released. With a
+   * scroll of delta 0 in its place, the game took only the first hover after a
+   * click (#394). Not yet tried in the game with this call: until it is, a
+   * Script that hovers more than once clicks somewhere harmless in between.
+   */
+  hover(point: Point): Promise<void>;
   /** Press a key by its virtual-key code. */
   key(key: number, options?: KeyOptions): Promise<void>;
   /** Take a Frame of the Game window, optionally colour-filtered. */

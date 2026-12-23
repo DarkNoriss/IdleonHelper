@@ -147,6 +147,7 @@ export type Ops = {
     args: { point: Point; delta: number; times: number; interval: number };
     result: null;
   };
+  hover: { args: { point: Point }; result: null };
   key: { args: { key: number; holdTime: number }; result: null };
   snapshot: {
     args: { matcher: Matcher | null } & FrameFile;

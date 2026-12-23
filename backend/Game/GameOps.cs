@@ -25,7 +25,7 @@ internal static class GameOps
   private static readonly SemaphoreSlim CaptureGate = new(1, 1);
 
   /// <summary>Ops that move the mouse or press keys; they run in the input lane.</summary>
-  public static bool IsInput(string op) => op is "click" or "clickAll" or "drag" or "dragFor" or "scroll" or "key";
+  public static bool IsInput(string op) => op is "click" or "clickAll" or "drag" or "dragFor" or "scroll" or "hover" or "key";
 
   /// <summary>Runs one op; an input op's caller already holds its place in the input lane.</summary>
   public static Task<object?> Run(string op, object args, CancellationToken ct) => (op, args) switch
@@ -48,6 +48,7 @@ internal static class GameOps
     ("drag", DragArgs a) => Input(c => MouseSimulator.Drag(ToPoint(a.Start), ToPoint(a.End), c, a.Interval, a.StepSize, a.StepDelay, a.HoldTime, a.Instant), ct),
     ("dragFor", DragForArgs a) => Input(c => MouseSimulator.DragFor(ToPoint(a.Start), ToPoint(a.End), a.DurationMs, c, a.StepSize, a.StepDelay, a.HoldTime), ct),
     ("scroll", ScrollArgs a) => Input(c => MouseSimulator.Scroll(ToPoint(a.Point), a.Delta, a.Times, c, a.Interval), ct),
+    ("hover", HoverArgs a) => Input(c => MouseSimulator.Hover(ToPoint(a.Point), c), ct),
     ("key", KeyArgs a) => Input(c => KeyboardSimulator.KeyPress(a.Key, c, a.HoldTime), ct),
     _ => throw new ProtocolException(ErrorCodes.BadRequest, $"Unknown op: {op}"),
   };

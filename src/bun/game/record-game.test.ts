@@ -248,6 +248,33 @@ describe("record mode", () => {
     });
   });
 
+  test("a hover is recorded as the input that ends its step, and replay takes it", async () => {
+    const backend = scriptedBackend((request) =>
+      request.op === "look"
+        ? { sightings: { target: [sighting(5, 6)] }, debugPaths: null }
+        : null
+    );
+    const folder = tempFolder();
+    const recorder = recordGame(backend.game, folder);
+    const panel = { image: "ui/panel" };
+
+    await recorder.game.hover({ x: 604, y: 307 });
+    await recorder.game.look(panel);
+    await recorder.saved();
+
+    const recording = await loadRecording(folder);
+    expect(recording.steps).toHaveLength(2);
+    expect(recording.steps[0]!.input).toEqual({
+      op: "hover",
+      point: { x: 604, y: 307 },
+    });
+
+    const replay = createReplayGame(recording);
+    await replay.game.hover({ x: 604, y: 307 });
+    expect(await replay.game.look(panel)).toEqual([sighting(5, 6)]);
+    expect(replay.input).toEqual([{ op: "hover", point: { x: 604, y: 307 } }]);
+  });
+
   test("a snapshot is copied into the Recording", async () => {
     const backend = scriptedBackend(() => null);
     const shot = join(tempFolder(), "shot.png");

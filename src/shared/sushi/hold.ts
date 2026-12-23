@@ -210,6 +210,9 @@ export const fillHoldOnly = (auto: {
 /** The Board with every empty Slot holding a Cook of `tier` (it lives with the Cook tier pick, ADR 0040). */
 export { cookedFull };
 
+/** The highest Tier of the Cook band: the Tier the Cook bonus makes. */
+export const cookBandTop = (cookTier: number): number => cookTier + 1;
+
 /**
  * Sushi at or under the Cook band (the Cook tier and the Tier its Cook bonus
  * makes): on the Board a Burst leaves, the Cook-band sushi it left unlifted
@@ -220,7 +223,7 @@ export const cookBandLeft = (board: Board, cookTier: number): number =>
     (p) =>
       p.kind === "slot" &&
       typeof p.sushi === "number" &&
-      p.sushi <= cookTier + 1
+      p.sushi <= cookBandTop(cookTier)
   ).length;
 
 /** Why the Fill hold holds, in a player's words. */

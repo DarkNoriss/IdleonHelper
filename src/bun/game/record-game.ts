@@ -328,6 +328,7 @@ export const recordGame = (
       sent(withOptions({ op: "scroll", point, delta }, options), () =>
         inner.scroll(point, delta, options)
       ),
+    hover: (point) => sent({ op: "hover", point }, () => inner.hover(point)),
     key: (key, options) =>
       sent(withOptions({ op: "key", key }, options), () =>
         inner.key(key, options)

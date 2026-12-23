@@ -222,6 +222,7 @@ describe("protocol fixtures: requests the live adapter writes", () => {
       (g) => g.dragFor({ x: 0, y: 0 }, { x: 100, y: 0 }, 30_000),
     ],
     ["request-scroll", (g) => g.scroll({ x: 300, y: 200 }, -120, { times: 3 })],
+    ["request-hover", (g) => g.hover({ x: 604, y: 307 })],
     ["request-key", (g) => g.key(27)],
     ["request-session-locked", (g) => g.sessionLocked()],
     [

@@ -7,7 +7,7 @@
  * The Wind's path is the owned Slots row-major: a chain wraps from column 14
  * into the next row's column 0.
  */
-import type { Board, SushiContext } from "./board";
+import { type Board, slotName, type SushiContext } from "./board";
 import { type BurstForecast, planBurst } from "./hold";
 import {
   boardProgress,
@@ -16,6 +16,7 @@ import {
   type PlanStep,
 } from "./planner";
 import { planPark, type SortStep } from "./sort";
+import { pickStaircaseStart, type StaircaseStart } from "./staircase";
 import { plural } from "./words";
 
 /** The Arrangements Auto forecasts, "as it is" first. */
@@ -124,6 +125,12 @@ export type ArrangementPick = {
   readonly asItIs: Arrangement;
   /** Every candidate, in `ARRANGEMENT_KINDS` order. */
   readonly candidates: readonly Arrangement[];
+  /**
+   * Set by `withStaircase` when the picked forecast's second staircase
+   * starts elsewhere than the planner put it: `picked.forecast` is then that
+   * Burst, and the Script plays its steps (ADR 0060).
+   */
+  readonly staircase?: StaircaseStart;
 };
 
 /** Lexicographic, higher first: > 0 when `a` beats `b`. */
@@ -175,6 +182,36 @@ export const pickArrangement = (
   return { picked, asItIs: candidates[0]!, candidates };
 };
 
+/**
+ * The pick with its forecast Burst's second staircase where the whole Burst
+ * gains the most Progress (ADR 0060); the pick as it is when the planner's
+ * start stands.
+ */
+export const withStaircase = (
+  pick: ArrangementPick,
+  cookTier: number,
+  objective: (board: Board) => Objective,
+  budget: Budget
+): ArrangementPick => {
+  const moved = pickStaircaseStart(
+    pick.picked.forecast,
+    cookTier,
+    objective,
+    budget
+  );
+  return moved === null
+    ? pick
+    : {
+        ...pick,
+        picked: {
+          ...pick.picked,
+          forecast: moved.forecast,
+          progressGained: moved.staircase.progress,
+        },
+        staircase: moved.staircase,
+      };
+};
+
 const amount = (n: number): string =>
   Math.abs(n) >= 1e6 ? n.toExponential(2) : `${Math.round(n)}`;
 
@@ -195,3 +232,7 @@ export const arrangementText = (
     ? `as it is: forecast Burst ${forecastText(picked, combo)}; no Arrangement forecasts better`
     : `${picked.kind}: forecast Burst ${forecastText(picked, combo)}, against ${forecastText(asItIs, combo)} as it is; ${plural(picked.steps.length, "Swap")}`;
 };
+
+/** A moved second staircase in words, for Auto's log (ADR 0060). */
+export const staircaseText = (staircase: StaircaseStart): string =>
+  `the second staircase starts at ${slotName(staircase.start)}, not ${slotName(staircase.planned)}: +${amount(staircase.progress)} Progress over the whole Burst, against +${amount(staircase.plannedProgress)}`;

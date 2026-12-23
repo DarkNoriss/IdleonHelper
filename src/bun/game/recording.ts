@@ -94,6 +94,7 @@ export type RecordedInput =
       options?: DragForOptions;
     }
   | { op: "scroll"; point: Point; delta: number; options?: ScrollOptions }
+  | { op: "hover"; point: Point }
   | { op: "key"; key: number; options?: KeyOptions };
 
 export type RecordingStep = {

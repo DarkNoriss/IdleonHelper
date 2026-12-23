@@ -21,6 +21,7 @@ const PROBE_OPS = {
   drag: "input",
   key: "input",
   scroll: "input",
+  hover: "input",
 } as const;
 
 export type ProbeOp = keyof typeof PROBE_OPS;

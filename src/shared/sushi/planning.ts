@@ -9,7 +9,11 @@
  */
 import type { SushiPriority } from "@/types/scripts";
 import type { SushiStationData } from "@/types/sushi-station";
-import { type ArrangementPick, pickArrangement } from "./arrange";
+import {
+  type ArrangementPick,
+  pickArrangement,
+  withStaircase,
+} from "./arrange";
 import type { Board, SushiContext } from "./board";
 import {
   type BurstStop,
@@ -150,6 +154,12 @@ export type ArrangeRequest = {
   readonly context: SushiContext;
   readonly objective: ObjectiveSpec;
   readonly budget: Budget;
+  /**
+   * Set under Priority Auto: the picked forecast's second staircase starts
+   * where the whole Burst gains the most Progress (ADR 0060). Absent, the
+   * forecast is the planner's own.
+   */
+  readonly staircase?: { readonly cookTier: number };
 };
 
 export type NextStepsRequest = {
@@ -229,13 +239,15 @@ export const answerPlanning = <R extends PlanningRequest>(
       ) as PlanningAnswer<R>;
     case "hold":
       return burstHold(r.inputs) as PlanningAnswer<R>;
-    case "arrange":
-      return pickArrangement(
-        r.board,
-        r.context,
-        objectiveOnBoard(r.objective),
-        r.budget
+    case "arrange": {
+      const objective = objectiveOnBoard(r.objective);
+      const pick = pickArrangement(r.board, r.context, objective, r.budget);
+      return (
+        r.staircase === undefined
+          ? pick
+          : withStaircase(pick, r.staircase.cookTier, objective, r.budget)
       ) as PlanningAnswer<R>;
+    }
     case "next-steps":
       return nextSteps(r.input) as PlanningAnswer<R>;
     case "burst-stop":
