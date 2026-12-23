@@ -129,7 +129,9 @@ The `companion` document's `l` lists the owned companions, one string a copy. It
 | 147 | Mantaray (`w7b7`)         | 50                           | 75                | Button bonuses x1.5 / x1.75, so Button 0             | -                                              |
 | 153 | `rift5`                   | 1                            | 1                 | +10 points, +20% AFK rate, EXP x2, +1 Lens           | +5 points, +10% AFK rate, EXP x3 instead of x2 |
 
-**An upgraded 27**: its text says the Arcade bonuses are 2.5x, but `ArcadeBonus` doubles only when the bonus is exactly 1, and the upgraded one is 1.5. By the code it would then give no doubling at all. What the running game does is **unknown**; the parsers keep x2.
+**An upgraded 27**: its text says the Arcade bonuses are 2.5x, but `ArcadeBonus` doubles only when the bonus is exactly 1, and the upgraded one is 1.5. By the code it would then give no doubling at all. What the running game does is **unknown**; the Sushi Station and alchemy parsers keep x2.
+
+**A token on 27**: the parsers differ here, and which is right in the running game is **unknown**. `companionBonus`, which the Research parser uses, counts 27 when only a token turns it on, as the game code does. The Sushi Station and alchemy parsers count it only when a copy is owned (`isCompanionAcquired`). No Save with such a token was seen.
 
 The supervisor's account has 0, 27 and 153, all plain.
 
@@ -163,5 +165,5 @@ From N.js. `L` is the active character's Research level, `o` an Observation, `G5
 ## Open questions
 
 1. What `[6][4s+3]`, `[7][0]`, `[7][15..19]`, `[10]`, `[13]` and the second value of `[19]` hold.
-2. What fields 1 to 3 of a `companion.l` entry hold, and what an upgraded companion 27 gives.
+2. What fields 1 to 3 of a `companion.l` entry hold, what an upgraded companion 27 gives, and whether a pet bonus token turns 27's Arcade doubling on: the Research parser says yes, the Sushi Station and alchemy parsers no.
 3. The real AFK rate: about 73% by the formula on the supervisor's account, not measured.

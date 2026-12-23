@@ -217,8 +217,8 @@ export type GateRead = { readonly firstLocked: number };
 
 /**
  * How long a remembered Research gate is trusted (#305): the gate is the
- * active character's Research, which the Save cannot name (#239), so a
- * character switch is only seen on screen. A visit costs seconds. An older
+ * active character's Research, and Auto reads that from the screen only, so a
+ * character switch is only seen there. A visit costs seconds. An older
  * gate is read again only when a row it locks would be bought (#318).
  */
 export const SHOP_GATE_REFRESH_MS = 60 * 60_000;
