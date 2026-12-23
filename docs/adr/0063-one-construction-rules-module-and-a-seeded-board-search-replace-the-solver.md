@@ -45,7 +45,7 @@ That is 1,000 Ulti Cogs and 150 **Jewel Cogs**. A second draw says the same. Wit
 
 - **Repairing the solver.** It is within 1% of the best for one rate, but knows one rate only, no **Side columns** and no makers, moves up to 157 **Cogs** where 18 do, and overruns its time. Nothing of it would be left.
 - **One search over everything.** Not needed: the **Side columns** multiply the rates of the **Player cogs**, so their logarithm adds to the board's and they can be settled alone. On a young account, where a plain **Cog**'s own rate counts, that is only nearly true.
-- **A limit on drags.** The other tools have one because a person makes the drags. Pruning already takes a plan from about 137 drags to about 50 for 0.1 to 0.5 points of a 31% gain.
+- **A limit on drags.** The other tools have one because a person makes the drags. Pruning already takes a plan from about 137 drags to about 50 and costs at most 0.5 points of a gain of 27 to 31%.
 - **Weights that follow the Cogs owned.** See ADR 0061.
 - **Keeping every Cog with a boost.** They fill the **Spare places**, and the hunt stops.
 
