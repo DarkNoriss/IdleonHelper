@@ -9,12 +9,7 @@
  *
  * @see docs/game-data/research.md
  */
-import type {
-  GridSquare,
-  Lens,
-  LensKind,
-  Observation,
-} from "@/types/research";
+import type { GridSquare, Lens, LensKind, Observation } from "@/types/research";
 import { ALL_GRID_SQUARE, OBSERVATIONS, SHAPES, SQUARES } from "./tables";
 
 /**

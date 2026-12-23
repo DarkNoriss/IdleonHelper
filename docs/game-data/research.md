@@ -96,14 +96,14 @@ A character is one with a `Lv0_<char>` key. The Sample Save has 11, `Lv0_0` to `
 
 `OptLacc` stays `unknown` in the key index, so the Sample Save carries none of it (it also holds purchases). Of these, the parsers read the two marked rows for Research.
 
-| Key                     | Type / unit | Meaning                                                                                                    | How we know                               | Confidence | Checked    |
-| ----------------------- | ----------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------- | ---------- | ---------- |
-| `OptLacc[499]`, `[500]` | number      | Totals that squares 150 and 151 add to daily: Masterclass cost cut, Spelunking POW                         | N.js                                      | game code  | 2026-12-22 |
-| `OptLacc[501]`          | int         | 1 once today's boosted "All Quick" is used (square 170)                                                    | N.js                                      | game code  | 2026-12-22 |
-| `OptLacc[512]`          | int         | Tutorial step: 1 found an Observation, 2 placed a Lens, 3 bought a square. No square can be bought below 2 | N.js                                      | game code  | 2026-12-22 |
-| `OptLacc[514]` (read)   | int         | Failed rolls in a row. A find sets it to 0                                                                 | N.js; one miss took it from 0 to 1 (#394) | verified   | 2026-12-22 |
+| Key                     | Type / unit | Meaning                                                                                                     | How we know                               | Confidence | Checked    |
+| ----------------------- | ----------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------- | ---------- | ---------- |
+| `OptLacc[499]`, `[500]` | number      | Totals that squares 150 and 151 add to daily: Masterclass cost cut, Spelunking POW                          | N.js                                      | game code  | 2026-12-22 |
+| `OptLacc[501]`          | int         | 1 once today's boosted "All Quick" is used (square 170)                                                     | N.js                                      | game code  | 2026-12-22 |
+| `OptLacc[512]`          | int         | Tutorial step: 1 found an Observation, 2 placed a Lens, 3 bought a square. No square can be bought below 2  | N.js                                      | game code  | 2026-12-22 |
+| `OptLacc[514]` (read)   | int         | Failed rolls in a row. A find sets it to 0                                                                  | N.js; one miss took it from 0 to 1 (#394) | verified   | 2026-12-22 |
 | `OptLacc[594]`          | int         | Presses of the Button on the Mantaray map, 5 for each of its 9 bonuses in turn. Bonus 0 raises Research EXP | N.js                                      | game code  | 2026-12-23 |
-| `OptLacc[606]` (read)   | string      | Companion ids that a pet bonus token turns on, a comma list; empty or 0 for none                           | N.js                                      | game code  | 2026-12-22 |
+| `OptLacc[606]` (read)   | string      | Companion ids that a pet bonus token turns on, a comma list; empty or 0 for none                            | N.js                                      | game code  | 2026-12-22 |
 
 ## Companions
 
