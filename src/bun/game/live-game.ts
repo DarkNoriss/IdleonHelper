@@ -207,7 +207,8 @@ export const createLiveConnection = (
       deps.log({
         event: "log",
         level: "warn",
-        message: `[Backend] unexpected stdout line: ${line}`,
+        // A broken reply may hold the picture of a player's name.
+        message: `[Backend] unexpected stdout line: ${line.includes('"name"') ? "(left out: it may show a name)" : line}`,
       });
       return;
     }

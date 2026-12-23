@@ -74,6 +74,53 @@ describe("the Game control", () => {
     expect(sent).toHaveLength(2);
   });
 
+  test("a kept name shows nothing, wherever it is written", async () => {
+    const LETTERS = "AwOqAQ==";
+    const logged: string[] = [];
+    const sent: { id: string; op: string }[] = [];
+    const connection = createLiveConnection({
+      send: (line) => sent.push(JSON.parse(line) as (typeof sent)[number]),
+      resolveImage: (image) => image,
+      log: ({ message }) => logged.push(message),
+    });
+    const control = createGameControl(connection);
+    const reply = (rest: object): string =>
+      JSON.stringify({ id: sent.at(-1)!.id, ...rest });
+
+    const keeping = control.keepName();
+    connection.receive(reply({ ok: true, result: { name: LETTERS } }));
+    const name = (await keeping)!;
+    expect(
+      [JSON.stringify(name), Bun.inspect(name), String(name)].join()
+    ).not.toContain(LETTERS);
+    expect(Bun.inspect(structuredClone(name))).not.toContain(LETTERS);
+
+    // A reply the app cannot read is logged, but not what stands in it.
+    connection.receive(reply({ result: { name: LETTERS } }));
+    connection.receive(reply({ ok: true, result: { name: LETTERS } }) + "x");
+    expect(logged).toHaveLength(2);
+    expect(logged.join()).not.toContain(LETTERS);
+
+    const comparing = control.compareName(name, "bar");
+    await Promise.resolve();
+    connection.receive(
+      reply({ ok: false, error: { code: "no-game-window", message: "gone" } })
+    );
+    await expect(comparing).rejects.toMatchObject({ message: "gone" });
+    // Only the one that was kept here can be compared.
+    await expect(
+      control.compareName(structuredClone(name), "bar")
+    ).rejects.toThrow("not kept here");
+  });
+
+  test("without a bar no name is kept", async () => {
+    const { control } = controlOver(() => ({
+      ok: true,
+      result: { name: null },
+    }));
+    expect(await control.keepName()).toBeNull();
+  });
+
   test("fails with the backend's error code", async () => {
     const { control } = controlOver(() => ({
       ok: false,

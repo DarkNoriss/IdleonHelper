@@ -79,6 +79,16 @@ export type StillPicture = {
   process: GameProcess;
 };
 
+/**
+ * Where the game shows a character's name in the letters of the bar: the bar
+ * at the bottom while it is in play, the panel at the top right of the main
+ * menu once it is picked there.
+ */
+export type NamePlace = "bar" | "panel";
+
+/** A place next to a kept name; `none` when the place is not on the Frame. */
+export type NameSeen = "same" | "other" | "none";
+
 /** What a proof of a Frozen game names: that start of the game, still showing that Frame's hash. */
 export type ProvenFreeze = { process: GameProcess; frame: string };
 
@@ -202,6 +212,13 @@ export type Ops = {
   sessionLocked: { args: Record<string, never>; result: { locked: boolean } };
   /** A fresh Frame's hash and since when it is the same (game-control.ts). */
   stillPicture: { args: Record<string, never>; result: StillPicture };
+  /** The picture of the name in the bar; it shows a player's name (game-control.ts). */
+  keepName: { args: FrameFile; result: { name: string | null } };
+  /** That name next to the one on a fresh Frame (game-control.ts). */
+  compareName: {
+    args: { name: string; place: NamePlace } & FrameFile;
+    result: { seen: NameSeen };
+  };
   /** The window a little larger, then back to its size (game-control.ts). */
   resizeWindow: { args: Record<string, never>; result: null };
   /** Closes the Frozen game of a proof (game-control.ts). */

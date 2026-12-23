@@ -261,6 +261,7 @@ describe("protocol fixtures: requests the Game control writes", () => {
   const restart = { runId: "run-1", token: createCancellationToken() };
   const cases: [string, (control: GameControl) => Promise<unknown>][] = [
     ["request-still-picture", (c) => c.stillPicture()],
+    ["request-keep-name", (c) => c.keepName()],
     ["request-resize-window", (c) => c.resizeWindow()],
     [
       "request-close-game",
@@ -290,6 +291,30 @@ describe("protocol fixtures: requests the Game control writes", () => {
   }
 });
 
+test("protocol fixtures: request-compare-name sends the name as reply-keep-name has it", async () => {
+  const sent: Record<string, unknown>[] = [];
+  const connection = createLiveConnection({
+    send: (line) => sent.push(JSON.parse(line) as Record<string, unknown>),
+    resolveImage: (image) => image,
+    log: () => {},
+  });
+  const control = createGameControl(connection);
+  const answer = async (name: string): Promise<void> =>
+    connection.receive(
+      JSON.stringify({ ...(await fixture(name)), id: sent.at(-1)!.id })
+    );
+
+  const kept = control.keepName();
+  await answer("reply-keep-name");
+  const compared = control.compareName((await kept)!, "panel");
+  await Promise.resolve();
+  expect({ ...sent[1], id: "req-1" }).toEqual(
+    await fixture("request-compare-name")
+  );
+  await answer("reply-compare-name");
+  expect(await compared).toBe("other");
+});
+
 describe("protocol fixtures: messages the backend writes", () => {
   for (const name of [
     "reply-look",
@@ -301,6 +326,8 @@ describe("protocol fixtures: messages the backend writes", () => {
     "reply-read-text",
     "reply-session-locked",
     "reply-still-picture",
+    "reply-keep-name",
+    "reply-compare-name",
     "reply-close-game",
     "reply-start-game",
     "reply-done",

@@ -70,6 +70,16 @@ public record SessionLockedArgs;
 /// <summary>stillPicture takes no arguments: it always looks at a fresh Frame.</summary>
 public record StillPictureArgs;
 
+/// <summary>The picture of the name in the bar at the bottom of one Frame (CharacterName).</summary>
+public record KeepNameArgs(string? Frame = null);
+
+/// <summary>
+/// Compares a kept picture of a name (Name, as keepName answered it) with the
+/// name on one Frame: Place "bar" is the bar at the bottom of the window,
+/// "panel" the one at the top right of the main menu.
+/// </summary>
+public record CompareNameArgs(string Name, string Place, string? Frame = null);
+
 /// <summary>resizeWindow takes no arguments: a little larger, then back to its size.</summary>
 public record ResizeWindowArgs;
 
@@ -227,6 +237,15 @@ public record GameProcessDto(int Id, long StartedAt);
 public record StillPictureResult(string Frame, long Since, GameProcessDto Process);
 
 /// <summary>
+/// The picture of the name, for compareName; null when the Frame shows no bar.
+/// It shows a player's name: it is never logged.
+/// </summary>
+public record KeepNameResult(string? Name);
+
+/// <summary>Seen: "same", "other", or "none" when that place is not on the Frame.</summary>
+public record CompareNameResult(string Seen);
+
+/// <summary>
 /// The game is closed. AskMs: how long it had to go by itself; ForceMs: how
 /// long forcing it took after that, null when asking was enough;
 /// ForcedChildren: the child processes that had to be ended one by one.
@@ -314,6 +333,8 @@ internal static class Parser
     ["readText"] = typeof(ReadTextArgs),
     ["sessionLocked"] = typeof(SessionLockedArgs),
     ["stillPicture"] = typeof(StillPictureArgs),
+    ["keepName"] = typeof(KeepNameArgs),
+    ["compareName"] = typeof(CompareNameArgs),
     ["resizeWindow"] = typeof(ResizeWindowArgs),
     ["closeGame"] = typeof(CloseGameArgs),
     ["startGame"] = typeof(StartGameArgs),

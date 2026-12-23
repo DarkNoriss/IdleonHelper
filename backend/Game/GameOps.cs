@@ -42,6 +42,8 @@ internal static class GameOps
     ("readText", ReadTextArgs a) => Box(ReadText(a, ct)),
     ("sessionLocked", SessionLockedArgs) => Task.FromResult<object?>(new SessionLockedResult(Session.IsLocked())),
     ("stillPicture", StillPictureArgs) => Box(LookAtStillPicture(ct)),
+    ("keepName", KeepNameArgs a) => Box(KeepName(a, ct)),
+    ("compareName", CompareNameArgs a) => Box(CompareName(a, ct)),
     ("resizeWindow", ResizeWindowArgs) => ResizeWindow(ct),
     ("closeGame", CloseGameArgs a) => Box(CloseGame(a, ct)),
     ("startGame", StartGameArgs) => Box(StartGame(ct)),
@@ -81,6 +83,22 @@ internal static class GameOps
     var process = GameProcess.Of(frame.ProcessId);
     return new StillPictureResult(
       frame.Still.Frame, ToUnixMs(frame.Still.Since), new GameProcessDto(process.Id, ToUnixMs(process.StartedAt)));
+  }
+
+  private static async Task<KeepNameResult> KeepName(KeepNameArgs a, CancellationToken ct)
+  {
+    using var frame = await SourceFrame(a.Frame, ct);
+    return new KeepNameResult(CharacterName.InBar(frame)?.Encode());
+  }
+
+  private static async Task<CompareNameResult> CompareName(CompareNameArgs a, CancellationToken ct)
+  {
+    if (a.Place is not ("bar" or "panel"))
+      throw new ProtocolException(ErrorCodes.BadRequest, $"place must be bar or panel: {a.Place}");
+    var name = CharacterName.Decode(a.Name);
+    using var frame = await SourceFrame(a.Frame, ct);
+    var seen = a.Place == "bar" ? name.CompareInBar(frame) : name.CompareInPanel(frame);
+    return new CompareNameResult(seen.ToString().ToLowerInvariant());
   }
 
   private static async Task<object?> ResizeWindow(CancellationToken ct)

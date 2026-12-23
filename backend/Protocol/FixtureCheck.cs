@@ -21,6 +21,8 @@ internal static class FixtureCheck
     ["reply-read-text"] = typeof(ReadTextResult),
     ["reply-session-locked"] = typeof(SessionLockedResult),
     ["reply-still-picture"] = typeof(StillPictureResult),
+    ["reply-keep-name"] = typeof(KeepNameResult),
+    ["reply-compare-name"] = typeof(CompareNameResult),
     ["reply-close-game"] = typeof(CloseGameResult),
     ["reply-start-game"] = typeof(StartGameResult),
     ["reply-done"] = null,

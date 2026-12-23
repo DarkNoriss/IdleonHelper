@@ -8,6 +8,8 @@ import type { RunBinding } from "./game-run";
 import type { LiveConnection, PictureStillListener } from "./live-game";
 import type {
   ClosedGame,
+  NamePlace,
+  NameSeen,
   ProvenFreeze,
   StartedGame,
   StillPicture,
@@ -17,11 +19,21 @@ export type { PictureStillListener } from "./live-game";
 export type {
   ClosedGame,
   GameProcess,
+  NamePlace,
+  NameSeen,
   PictureStillEvent,
   ProvenFreeze,
   StartedGame,
   StillPicture,
 } from "./protocol";
+
+/**
+ * The picture of a character's name, kept to compare it later. It shows a
+ * player's name, so it holds nothing itself: what the backend needs stays in
+ * this module, and logging, publishing or copying one gives nothing away. It
+ * holds over a restart of the backend, and is gone with the app.
+ */
+export type NamePicture = { readonly kind: "name-picture" };
 
 /** None of these uses the input lane; each fails with a `GameError`. */
 export type GameControl = {
@@ -32,6 +44,10 @@ export type GameControl = {
   onPictureStill: (listener: PictureStillListener) => () => void;
   /** Takes a fresh Frame: its hash, since when it is the same, and the process. */
   stillPicture: () => Promise<StillPicture>;
+  /** The name in the bar at the bottom, on a fresh Frame; null when no bar is there. */
+  keepName: () => Promise<NamePicture | null>;
+  /** Whether that place shows this very name, on a fresh Frame. */
+  compareName: (name: NamePicture, place: NamePlace) => Promise<NameSeen>;
   /** Makes the Game window a little larger and puts it back to its size. */
   resizeWindow: () => Promise<void>;
   /**
@@ -66,9 +82,31 @@ export const createGameControl = (
   backend: Pick<LiveConnection, "request" | "onPictureStill">
 ): GameControl => {
   const run = { runId: RUN_ID, token: createCancellationToken() };
+  /** What each picture shows, as the backend answered it. */
+  const shown = new WeakMap<NamePicture, string>();
   return {
     onPictureStill: backend.onPictureStill,
     stillPicture: () => backend.request(run, "stillPicture", {}),
+    keepName: async () => {
+      const { name } = await backend.request(run, "keepName", {});
+      if (name === null) {
+        return null;
+      }
+      const picture: NamePicture = { kind: "name-picture" };
+      shown.set(picture, name);
+      return picture;
+    },
+    compareName: async (picture, place) => {
+      const name = shown.get(picture);
+      if (name === undefined) {
+        throw new Error("this picture of a name was not kept here");
+      }
+      const { seen } = await backend.request(run, "compareName", {
+        name,
+        place,
+      });
+      return seen;
+    },
     resizeWindow: async () => {
       await backend.request(run, "resizeWindow", {});
     },
