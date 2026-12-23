@@ -128,3 +128,12 @@ A day is one step. Ten characters on the board and one left making Ultis, unless
 - The search gives a little different boards each time: about 1 or 2 Building levels between runs. Differences below that mean nothing, such as one Flaggy cog against none.
 - What a Construction level gives outside Construction was not looked at.
 - That opening every place gives a reward of its own (an achievement, for example) was not found in the reads of `FlagUnlock` in N.js, but achievements were not searched one by one: **unknown**.
+
+## Added for #470: does Construction EXP pay in Flags later?
+
+`conv.ts` turns the app's Save into the shape the tools read, `sched.ts` plays constant weights and "EXP first, Flags later", `sweep.ts` tries weights around 4 : 1 : 1. Up to 5 years, ten characters on the board, **six** Trimmed slots (#466), so Building levels are higher than above. Save of 2026-12-23. `conv.ts` pairs characters and levels by the order of their build rate.
+
+- Flaggy 1, EXP 0.1 to 0.25, build 0.05 fills the Flags fastest with the Cogs owned: 1 to 4% more than Flags alone in 90 days, 4 to 6% more in a year.
+- 4 : 1 : 1 fills 3% less than Flags alone in 90 days and 5% less in a year, for 10 Building levels and about 190 character levels more at day 90.
+- EXP first for 30, 90, 180, 365 or 730 days, then Flags, stays behind Flags with a little EXP for all five years.
+- With the Cogs of 1,000 Ultis Flags alone is fastest for a year; every Flags plan fills about 5 times as fast.
