@@ -10,21 +10,23 @@ import {
   OperationCancelledError,
 } from "../../../utils/cancellation-token";
 import type { ExitCleanup } from "../../define-script";
+import {
+  GAME_MENU,
+  MAP_BUTTON,
+  TELEPORT_BUTTON,
+  WORLD_7_TAB,
+} from "../../game-nav/world-map";
 import { FIRE_SETTLE_READS } from "./fires";
 import type { SushiPlanning } from "./planning-thread";
 import { SLOT_MOVE_WAIT_MS } from "./slot-layout";
 import {
-  GAME_MENU,
   GLOVE,
-  MAP_BUTTON,
   STATION_LABEL,
   STATION_TABS,
   STEP_BACK_MS,
   STACK_TAP_MS,
   STEP_OFF_MS,
-  TELEPORT_BUTTON,
   TOWN_STATION,
-  WORLD_7_TAB,
 } from "./station";
 import {
   runSushiMode,

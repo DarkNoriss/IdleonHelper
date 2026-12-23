@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { CLOUD_WRITE_INTERVAL_MS, createUpgradeOverlay } from "./overlay";
+import { CLOUD_WRITE_INTERVAL_MS } from "../save-lag";
+import { createUpgradeOverlay } from "./overlay";
 
 const COMBO_METER = 39;
 const MIN = 60_000;

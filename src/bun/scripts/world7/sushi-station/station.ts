@@ -18,7 +18,8 @@ import {
 } from "../../../utils/cancellation-token";
 import { UPGRADER_UI_MATCHER } from "../../_shared/upgrader/index";
 import { closeLavaMessage } from "../../game-nav/lava-message";
-import { closeMenu, Key } from "../../keys";
+import { closePanels, teleportToWorld7 } from "../../game-nav/world-map";
+import { Key } from "../../keys";
 import { TIER_LABEL } from "./board-reader";
 import {
   SUSHI_CLICK_OPTIONS,
@@ -211,15 +212,6 @@ export const STACK_TAP_MS = 150;
 export const STACK_TAP_SETTLE_MS = 600;
 /** Taps toward the stack at most: live, 4 of 150 ms took it from x 916 to 705. */
 export const STACK_TAPS = 8;
-export const MAP_BUTTON: Target = { image: "ui/map" };
-/**
- * The game menu's CHANGE SERVER button (#244 pass 7). Escape with no panel
- * open opens this menu, and the menu takes the arrow keys.
- */
-export const GAME_MENU: Target = { image: "ui/menu/change_server" };
-/** On the world map (#209): the WORLD 7 tab, double-clicked, then TELEPORT. */
-export const WORLD_7_TAB: Point = { x: 38, y: 86 };
-export const TELEPORT_BUTTON: Point = { x: 316, y: 464 };
 
 export const TIER_VISION = {
   tiersOn: { image: SUSHI_TIERS_ON },
@@ -350,18 +342,6 @@ export const openStation = async (
     return switchTab(game, "sushi");
   };
 
-  /** Escape closes an open panel; with none open it opens the game menu, closed again here. */
-  const closePanels = async (): Promise<void> => {
-    await closeMenu(game, token);
-    if ((await game.look(GAME_MENU)).length > 0) {
-      log(
-        "info",
-        "close the game menu — the Escape opened it: no panel was open"
-      );
-      await closeMenu(game, token);
-    }
-  };
-
   /**
    * The label if the town shows it; else, with the paper stack in view, a
    * click on the stack and the label it brings back (#244 pass 4).
@@ -409,7 +389,7 @@ export const openStation = async (
     }
     let label = await game.look(STATION_LABEL);
     if (label.length === 0) {
-      await closePanels();
+      await closePanels(game, token, log);
       // A world map left open hid the message's X until now (#393).
       await closeLavaMessage(game, token, log);
       label = await labelOf(await game.look(TOWN_STATION));
@@ -440,12 +420,10 @@ export const openStation = async (
         "info",
         "teleport to the World 7 town — the Sushi Station label is not in view"
       );
-      if ((await game.clickWhenSeen(MAP_BUTTON)) === null) {
+      if (!(await teleportToWorld7(game))) {
         reasons.push(`attempt ${attempt}: no MAP button`);
         continue;
       }
-      await game.click(WORLD_7_TAB, { times: 2 });
-      await game.click(TELEPORT_BUTTON);
       label = await labelOf(await game.waitFor(TOWN_STATION));
     }
     if (label[0] === undefined) {
