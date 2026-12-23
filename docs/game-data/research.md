@@ -239,7 +239,8 @@ From N.js (#411), which the Frames of #365 agree with where they show it. The ga
 - **Drawn at** `640 + dx + 38*(o%8)`, `37 + dy + 40*floor(o/8)`, its upper left corner, which is also the `x`, `y` of `Research[5]`. With more Lenses on one Observation, by slot order: 2 at `-6,-6` and `6,6` (82% of the size); 3 at `-8,-4`, `7,-6` and `6,7` (74%); 4 at `-9,-8`, `7,-8`, `-9,8` and `7,8` (70%). Three and four were not seen live.
 - **A press takes** the first Lens by slot whose middle (`x + 18`, `y + 18`) is within 17 pixels, times the size. It is off its Observation from that moment.
 - **A drop** is placed by the mouse, inside `x` 642 to 942 and `y` 39 to 365: on `floor((x-642)/38) + 8*floor((y-39)/40)`. A full Observation pushes out a random other Lens; one that is not found, or above the character's level, sends the Lens to a random empty spot. Anywhere else it stays, on no Observation.
-- A held Lens follows the mouse only as the game draws, so one dropped at once on the empty clipboard may stay near where it was taken (`guess`: from the code, not seen).
+- A held Lens follows the mouse only as the game draws, so one dropped at once on the empty clipboard may stay near where it was taken (`guess`: from the code). Live, six of six lay where they were dropped (2026-12-23, #411).
+- **The panel of an Observation** opens for the mouse move before the last one: after a click, one move alone opened it 2 times of 24, the same point twice 6 of 24, and a move one pixel beside it first 72 of 72 (seen live 2026-12-23, #411; why is not known).
 - **The rates on screen** are whole numbers with commas under 1e9 and a short form above. The panel's "Insight rate" is what is paid times the Research multiplier.
 
 ## Open questions
