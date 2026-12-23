@@ -19,6 +19,11 @@ if (args is ["--check-dispatcher"])
   return await DispatcherCheck.Run();
 }
 
+if (args is ["--check-dpi"])
+{
+  return DpiCheck.Run();
+}
+
 Output.Attach(Console.OpenStandardOutput());
 // Anything else that writes to the console lands on stderr, never in the protocol.
 Console.SetOut(Console.Error);

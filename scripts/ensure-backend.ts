@@ -24,7 +24,7 @@ const staleReason = async (): Promise<string | undefined> => {
   if (builtAt === undefined) {
     return "resources/backend is missing";
   }
-  const sources = new Glob("**/*.{cs,csproj}");
+  const sources = new Glob("**/*.{cs,csproj,manifest}");
   for await (const file of sources.scan({ cwd: backendDir })) {
     if (/^(bin|obj|publish)[\\/]/.test(file)) {
       continue;
