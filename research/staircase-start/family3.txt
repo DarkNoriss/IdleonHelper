@@ -1,0 +1,16 @@
+T34 x0 built: combo 43450 prog 1.441e+18 two 2.59e+18 | progress planner: combo 39625 prog 1.729e+18 two 2.59e+18
+   by prog: r3c0>r3c1 combo 40049 prog 1.729e+18 two 3.10e+18
+T34 x8 built: combo 26376 prog 8.600e+17 two 1.15e+18 | progress planner: combo 25245 prog 8.634e+17 two 1.58e+18
+   by prog: r6c0>r4c14 combo 40329 prog 1.729e+18 two 3.10e+18
+T34 x17 built: combo 34185 prog 1.423e+18 two 2.02e+18 | progress planner: combo 36684 prog 1.441e+18 two 2.59e+18
+   by prog: r5c6>r4c14 combo 40644 prog 1.729e+18 two 3.10e+18
+T34 x25 built: combo 44325 prog 1.441e+18 two 2.59e+18 | progress planner: combo 38185 prog 1.441e+18 two 2.85e+18
+   by prog: r4c13>r3c1 combo 40682 prog 1.585e+18 two 2.85e+18
+T34 x33 built: combo 42755 prog 1.441e+18 two 2.59e+18 | progress planner: combo 38015 prog 1.441e+18 two 2.59e+18
+   by prog: r4c5>r3c1 combo 39787 prog 1.441e+18 two 3.10e+18
+T34 x41 built: combo 38582 prog 1.436e+18 two 2.56e+18 | progress planner: combo 36001 prog 1.441e+18 two 2.59e+18
+   by prog: r3c12>r3c1 combo 40067 prog 1.441e+18 two 3.10e+18
+T34 x49 built: combo 42486 prog 1.297e+18 two 2.31e+18 | progress planner: combo 31064 prog 1.369e+18 two 2.02e+18
+   by prog: r3c4>r3c1 combo 40347 prog 1.441e+18 two 3.10e+18
+T34 x57 built: combo 43442 prog 1.441e+18 two 2.59e+18 | progress planner: combo 39270 prog 1.441e+18 two 2.59e+18
+   by prog: r3c1>r3c2 combo 40592 prog 1.441e+18 two 2.86e+18

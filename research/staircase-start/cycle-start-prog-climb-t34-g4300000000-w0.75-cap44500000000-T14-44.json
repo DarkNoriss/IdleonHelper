@@ -1,0 +1,50 @@
+[
+  {
+    "id": "2026-12-20T14-44-10-732Z#0",
+    "options": {
+      "start-prog-climb": {
+        "rounds": 1,
+        "merges": 76,
+        "cooks": 76,
+        "hours": 0.06884530133919238,
+        "progressPerHour": 30794615399198228,
+        "knowledgePerHour": 1528814536318661600,
+        "recordPerHour": 0,
+        "totalPerHour": 1559609151717859800,
+        "progressPerCycle": 2120064576782336,
+        "totalPerCycle": 107371762021378270,
+        "cycleSecondsMean": 247.8430848210926,
+        "fillSecondsMean": 120.2730848210926,
+        "fillSecondsPerCook": 1.5825405897512184,
+        "cooksPerCycle": 76,
+        "cappedShare": 0.5177469449778224,
+        "fillGenMedian": 2255087357.119389,
+        "bestCombo": 17200,
+        "lowBursts": 0,
+        "combos": [
+          17200
+        ],
+        "lifts": [
+          2119033784631296
+        ],
+        "tops": [
+          50
+        ],
+        "cut": [],
+        "stopMs": [],
+        "startMs": [],
+        "moved": [],
+        "arrSwitched": [],
+        "playS": [
+          63.56999999999999
+        ],
+        "plansPlayed": [
+          null
+        ],
+        "forecastNext": [],
+        "scale": 1.466196422454438,
+        "ms": 2835
+      }
+    }
+  }
+]
