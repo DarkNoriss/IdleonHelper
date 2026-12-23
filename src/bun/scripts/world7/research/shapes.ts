@@ -2,8 +2,7 @@
 // character to the World 7 town, opens the Research screen, makes sure the
 // Save is true, measures the Additive part when it is not known, plays the
 // plan's moves with a check after each, and brings the character back. How it
-// reads the Save and the screen at the start repeats the `lenses` mode (#411),
-// for now: that one is not merged yet.
+// reads the Save and the screen at the start repeats the `lenses` mode (#411).
 
 import { parseResearch } from "../../../../parsers/research";
 import { parseWhereabouts } from "../../../../parsers/whereabouts";
@@ -121,7 +120,7 @@ export const runShapes = async (deps: ShapesDeps): Promise<void> => {
     log("warn", `${NOTHING_DONE}: ${String(start)}`);
     return;
   }
-  let snapshot = first;
+  let builtAt = lenses.builtAt(first);
   let known = start;
   const { character } = start;
 
@@ -131,12 +130,12 @@ export const runShapes = async (deps: ShapesDeps): Promise<void> => {
     memory.layout(character, {
       shapes: known.shapes,
       squares: known.account.squares,
-      receivedAt: snapshot.receivedAt,
+      builtAt,
     });
   const lensesNow = () =>
     lenses.lenses(character, {
       lenses: known.lenses,
-      receivedAt: snapshot.receivedAt,
+      builtAt,
     });
   const accountWith = (owners: Owners): ResearchAccount => ({
     ...known.account,
@@ -218,7 +217,8 @@ export const runShapes = async (deps: ShapesDeps): Promise<void> => {
     timeoutMs: number
   ): Promise<boolean> => {
     const deadline = now() + timeoutMs;
-    for (let since = Math.max(after, snapshot.receivedAt); now() < deadline;) {
+    const from = Math.max(after, builtAt);
+    for (let since = from; now() < deadline;) {
       const newer = await save.waitForNewer(since, {
         timeoutMs: deadline - now(),
       });
@@ -226,6 +226,12 @@ export const runShapes = async (deps: ShapesDeps): Promise<void> => {
         return false;
       }
       since = newer.receivedAt;
+      // One built again from the same game data, or from the cache, shows
+      // nothing new.
+      const newerBuiltAt = lenses.builtAt(newer);
+      if (newerBuiltAt <= from) {
+        continue;
+      }
       const read = knownFrom(newer);
       if (typeof read === "string") {
         continue;
@@ -233,7 +239,7 @@ export const runShapes = async (deps: ShapesDeps): Promise<void> => {
       if (read.character !== character) {
         throw new Error("another character is active now");
       }
-      snapshot = newer;
+      builtAt = newerBuiltAt;
       known = read;
       return true;
     }
@@ -668,7 +674,7 @@ export const runShapes = async (deps: ShapesDeps): Promise<void> => {
   try {
     await visitResearch(deps, {
       whereabouts: () => known.whereabouts,
-      newerSave: (timeoutMs) => newerSave(snapshot.receivedAt, timeoutMs),
+      newerSave: (timeoutMs) => newerSave(builtAt, timeoutMs),
       nothingDone: NOTHING_DONE,
       left: () =>
         movesLeft > 0

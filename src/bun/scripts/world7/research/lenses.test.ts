@@ -5,6 +5,7 @@ import { savedAccountOf } from "../../../../shared/research/saved-account";
 import type { RawJson } from "../../../../types/raw-json";
 import type { Lens } from "../../../../types/research";
 import type { Point } from "../../../game/game";
+import type { SaveSnapshot } from "../../../save/save-holder";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { FrozenFrames } from "../../_shared/back-off";
 import { runLenses } from "./lenses";
@@ -188,6 +189,52 @@ describe("a Save that is old", () => {
     expect(run.where()).toEqual(PLANNED);
     expect(warnings(run)).toHaveLength(1);
     expect(warnings(run)[0]).toMatch(/predicted [\d,]+, read [\d,]+/);
+  });
+
+  test("an old Save that is received again does not count as a newer one", async () => {
+    for (const again of [
+      (now: number) => ({ receivedAt: now }),
+      (now: number) => ({ receivedAt: now, lastUpdated: now, fromCache: true }),
+      // Built again from the same game data, as for a companion update.
+      (now: number, { save }: SaveSnapshot) => ({
+        receivedAt: now,
+        lastUpdated: now,
+        save: structuredClone(save),
+      }),
+    ]) {
+      const run = sim();
+      run.saves.length = 0;
+      const old = run.deps.save.latest()!;
+      let handed = false;
+      const { waitForNewer } = run.deps.save;
+      run.deps.save.waitForNewer = async (after, options) => {
+        if (handed) {
+          return waitForNewer(after, options);
+        }
+        handed = true;
+        await run.deps.wait(60_000);
+        return { ...old, ...again(run.deps.now(), old) };
+      };
+      await expect(runLenses(run.deps)).rejects.toThrow("no newer Save");
+      expect(run.drags()).toEqual([]);
+    }
+  });
+
+  test("an old Save that is built again between two Runs does not show the moves", async () => {
+    const run = sim();
+    await runLenses(run.deps);
+    const old = run.deps.save.latest()!;
+    await run.deps.wait(60_000);
+    const now = run.deps.now();
+    run.deps.save.latest = () => ({
+      ...old,
+      save: structuredClone(old.save),
+      lastUpdated: now,
+      receivedAt: now,
+    });
+    await runLenses(run.deps);
+    expect(run.drags()).toHaveLength(4);
+    expect(run.logs.at(-1)).toContain("every Lens is where the plan wants it");
   });
 
   test("another level on screen than in the newer Save stops the Run", async () => {

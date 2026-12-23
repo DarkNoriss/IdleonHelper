@@ -59,6 +59,8 @@ export const createLensSim = (options: LensSimOptions) => {
   };
   const drags = [...(options.drags ?? [])];
   let mouse: Point = { x: 0, y: 0 };
+  /** The game goes by the move before the last one (seen live). */
+  let lastMove = mouse;
   let frame = 0;
   let frozen = false;
   const base = createSim(
@@ -179,6 +181,7 @@ export const createLensSim = (options: LensSimOptions) => {
       click: async (point, o) => {
         await inner.click(point, o);
         mouse = point;
+        lastMove = point;
         if (
           base.state.map === TOWN &&
           point.x === DESK.x &&
@@ -189,7 +192,10 @@ export const createLensSim = (options: LensSimOptions) => {
       },
       hover: async (point) => {
         await inner.hover(point);
-        mouse = point;
+        if (point.x !== lastMove.x || point.y !== lastMove.y) {
+          mouse = lastMove;
+          lastMove = point;
+        }
       },
       drag: async (from, to, o) => {
         options.onCall?.("drag", state);

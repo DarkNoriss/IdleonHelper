@@ -12,6 +12,7 @@ import {
   noTripReason,
   openWorlds,
   characterOf,
+  reachOf,
   type TripMemory,
   wayTo,
 } from "./trip";
@@ -54,6 +55,39 @@ const missing = (
 
 const order = (...args: Parameters<typeof missingOnes>) =>
   missingOnes(...args).map(({ observation }) => observation);
+
+describe("which Observations a trip can go for", () => {
+  const research = missing([13, 26, 27, 28, 33], 90);
+  const reach = (whereabouts: Whereabouts | null) =>
+    [...reachOf(research, whereabouts)].sort(([a], [b]) => a - b);
+
+  it("those with an open way; the ones left to the player never", () => {
+    expect(reach(closed("310.0"))).toEqual([
+      [13, false],
+      [26, false],
+      [27, true],
+      [28, true],
+      [33, false],
+    ]);
+  });
+
+  it("is not known while the Save does not say where the character is", () => {
+    const player = [
+      [13, false],
+      [33, false],
+    ] as [number, boolean][];
+    expect(reach(null)).toEqual(player);
+    expect(reach({ ...TRAVEL, currentMap: null })).toEqual(player);
+  });
+
+  it("none in a form, or with the item a teleport kills by", () => {
+    for (const no of [{ isInForm: true }, { carriesTeleportBane: true }]) {
+      const all = reach({ ...TRAVEL, ...no });
+      expect(all).toHaveLength(5);
+      expect(all.every(([, can]) => !can)).toBe(true);
+    }
+  });
+});
 
 describe("which maps can be reached", () => {
   it("those behind a portal whose kills are done", () => {

@@ -80,7 +80,12 @@ export const readRate = async (
   await game.click(EMPTY_SPOT);
   await wait(CLICK_SETTLE_MS);
   if (observation !== null) {
-    await game.hover(observationPoint(observation));
+    // The game goes by the move before the last one, and a second move to the
+    // same point does not count: one move alone opened the panel 2 times of
+    // 24, with one a pixel beside it first 72 of 72 (seen live, 2026-12-23).
+    const at = observationPoint(observation);
+    await game.hover({ x: at.x - 1, y: at.y - 1 });
+    await game.hover(at);
   }
   for (let waited = 0; ; waited += POLL_MS) {
     const read = await readLine(game, line);

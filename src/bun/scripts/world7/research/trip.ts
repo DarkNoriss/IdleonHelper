@@ -72,6 +72,12 @@ const AROUND: readonly Point[] = [
 
 /** The count drops about 0.7 s after a roll (seen, #394). */
 const ROLL_COUNTS_MS = 4000;
+/** A find leaves the count like a miss does. It shows "OBSERVATION FOUND!" and
+ *  the panel goes about 4.3 s after the click (seen, #408). */
+const FIND_SHOWS_MS = 6000;
+/** Reads in a row without the panel before it counts as gone. */
+const GONE_READS = 3;
+
 /** After a miss the sparkles take no roll for 0.75 s (game code, #394). */
 const AFTER_MISS_MS = 1000;
 const LOST_CLICKS = 3;
@@ -133,7 +139,11 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
   };
   /** The next reset from now: one may pass during the trip. */
   const resetAt = () =>
-    nextReset(known.research.gameClock, known.research.secondsToReset, now());
+    nextReset(
+      snapshot.lastUpdated ?? snapshot.receivedAt,
+      known.research.secondsToReset,
+      now()
+    );
   const rollsLeft = () => memory.rollsLeft(known.saved, now());
   /** Not tried again in this trip, whatever the memory keeps. */
   const givenUp = new Set<number>();
@@ -345,6 +355,19 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
     return null;
   };
 
+  /** Whether the panel goes within a time. */
+  const panelGoes = async (forMs: number): Promise<boolean> => {
+    const until = now() + forMs;
+    for (let gone = 0; now() < until;) {
+      await wait(POLL_MS);
+      gone = (await readPanel(game)) === null ? gone + 1 : 0;
+      if (gone >= GONE_READS) {
+        return true;
+      }
+    }
+    return false;
+  };
+
   const rollFor = async ({
     observation,
     at: middle,
@@ -352,15 +375,51 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
     let shown = await showPanel(observation, middle);
     let lost = 0;
     let rolled = 0;
+    /** The last roll that left the count: a miss, or a find that shows late. */
+    let counted: OpenRoll | null = null;
+    /** A roll after which the panel went: null when it missed. */
+    const afterPanel = async (roll: OpenRoll): Promise<RollsEnd | null> => {
+      log(
+        "info",
+        "the panel went away after the roll: wait for a Save to say what it was"
+      );
+      memory.rollSent(roll);
+      const answer = await settleRoll(roll);
+      if (answer !== "missed") {
+        return answer ?? "unanswered";
+      }
+      log("info", `the Save says the roll missed, ${rollsLeft()} left`);
+      return null;
+    };
     while (shown !== null) {
       const { at } = shown;
       const before = shown.panel.rollsLeft;
       memory.sawRolls(before, now(), resetAt());
       if (before < 1) {
+        if (counted !== null && (await panelGoes(FIND_SHOWS_MS))) {
+          memory.rollSent(counted);
+          log(
+            "info",
+            `the panel went away after the last roll: it may have found ${nameOf(observation)}, the next Save says`
+          );
+        }
         return "no-rolls";
       }
       // One look right before the click: the panel is still this one.
       const still = await readPanel(game);
+      if (
+        still === null &&
+        counted !== null &&
+        (await panelGoes(FIND_SHOWS_MS))
+      ) {
+        const end = await afterPanel(counted);
+        if (end !== null) {
+          return end;
+        }
+        counted = null;
+        shown = await showPanel(observation, middle);
+        continue;
+      }
       if (still?.observation !== observation || still.rollsLeft !== before) {
         if (++lost >= LOST_CLICKS) {
           return "stuck";
@@ -379,7 +438,10 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
         await wait(POLL_MS);
         after = await readPanel(game);
         gone = after === null ? gone + 1 : 0;
-        if (gone >= 3 || (after !== null && after.rollsLeft !== before)) {
+        if (
+          gone >= GONE_READS ||
+          (after !== null && after.rollsLeft !== before)
+        ) {
           break;
         }
       }
@@ -403,28 +465,23 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
         memory.sawRolls(after.rollsLeft, now(), resetAt());
         log(
           "info",
-          `roll ${rolled} for ${nameOf(observation)} missed, ${after.rollsLeft} left`
+          `roll ${rolled} for ${nameOf(observation)} sent, ${after.rollsLeft} left`
         );
+        counted = roll;
         shown = { panel: after, at };
         await wait(AFTER_MISS_MS);
         continue;
       }
 
-      // The panel is gone: a find, or something else took it away.
+      // The panel is gone: this roll or the one before found it, or something
+      // else took it away.
       memory.sawRolls(before - 1, now(), resetAt());
-      log(
-        "info",
-        "the panel went away after the roll: wait for a Save to say what it was"
-      );
-      const answer = await settleRoll(roll);
-      if (answer === null) {
-        return "unanswered";
-      }
-      if (answer === "found") {
-        return "found";
+      const end = await afterPanel(roll);
+      if (end !== null) {
+        return end;
       }
       rolled++;
-      log("info", `the Save says the roll missed, ${rollsLeft()} left`);
+      counted = null;
       shown = await showPanel(observation, middle);
     }
     return rolled > 0 ? "stuck" : "not-seen";

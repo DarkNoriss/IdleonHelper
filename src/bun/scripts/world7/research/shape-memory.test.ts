@@ -7,10 +7,10 @@ import type { ResearchAdditive } from "../../../../types/scripts";
 import { SAVE_TRAVEL_MS } from "./lens-memory";
 import { createShapeMemory } from "./shape-memory";
 
-const saved = (receivedAt: number) => ({
+const saved = (builtAt: number) => ({
   shapes: RESEARCH.shapes.slice(0, 4),
   squares: RESEARCH.squares,
-  receivedAt,
+  builtAt,
 });
 const LAYOUT = {
   shapes: [{ x: 60, y: 60, angle: 0 }],

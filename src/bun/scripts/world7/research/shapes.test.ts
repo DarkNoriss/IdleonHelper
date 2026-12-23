@@ -9,6 +9,7 @@ import {
   MULTIPLIER,
 } from "../../../../shared/research/testing/known-account";
 import type { RawJson } from "../../../../types/raw-json";
+import type { SaveSnapshot } from "../../../save/save-holder";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { FrozenFrames } from "../../_shared/back-off";
 import { runShapes } from "./shapes";
@@ -356,6 +357,58 @@ describe("a screen that does not say what it should", () => {
     expect(run.owners()).toEqual(OWNERS);
     expect(run.logs.join()).toContain("press it again");
     expect(run.logs.at(-1)).toContain("Green Microsquare 2");
+  });
+});
+
+describe("an old Save", () => {
+  test("that is received again does not count as a newer one", async () => {
+    for (const again of [
+      (now: number) => ({ receivedAt: now }),
+      (now: number) => ({ receivedAt: now, lastUpdated: now, fromCache: true }),
+      // Built again from the same game data, as for a companion update.
+      (now: number, { save }: SaveSnapshot) => ({
+        receivedAt: now,
+        lastUpdated: now,
+        save: structuredClone(save),
+      }),
+    ]) {
+      const run = sim();
+      run.saves.length = 0;
+      const old = run.deps.save.latest()!;
+      let handed = false;
+      const { waitForNewer } = run.deps.save;
+      run.deps.save.waitForNewer = async (after, options) => {
+        if (handed) {
+          return waitForNewer(after, options);
+        }
+        handed = true;
+        await run.deps.wait(60_000);
+        return { ...old, ...again(run.deps.now(), old) };
+      };
+      await expect(runShapes(run.deps)).rejects.toThrow("no newer Save");
+      expect(run.drags()).toEqual([]);
+    }
+  });
+
+  test("that is built again between two Runs does not show the moves", async () => {
+    const run = known();
+    await runShapes(run.deps);
+    const put = run.where();
+    const sent = run.drags().length;
+    expect(sent).toBeGreaterThan(0);
+    const old = run.deps.save.latest()!;
+    await run.deps.wait(60_000);
+    const now = run.deps.now();
+    run.deps.save.latest = () => ({
+      ...old,
+      save: structuredClone(old.save),
+      lastUpdated: now,
+      receivedAt: now,
+    });
+    await runShapes(run.deps);
+    expect(run.where()).toEqual(put);
+    expect(run.drags()).toHaveLength(sent);
+    expect(run.logs.at(-1)).toContain("every Grid shape is where the plan");
   });
 });
 

@@ -199,16 +199,16 @@ export const Jobs = ({
   open: JobKey | null;
   onOpen: (job: JobKey | null) => void;
 } & MainProps) => {
-  const saveAgeMs = useTickingAge(saved.savedAt);
+  const saveAgeMs = useTickingAge(saved.receivedAt);
   const trip = tripNow(
     saved,
     seen,
-    saved.savedAt === null || saveAgeMs === null
+    saved.receivedAt === null || saveAgeMs === null
       ? null
-      : saved.savedAt + saveAgeMs
+      : saved.receivedAt + saveAgeMs
   );
   const glance = { ...saved, rollsLeft: trip.rollsLeft, missing: trip.missing };
-  const verdicts = dueNow(glance, planned.lenses);
+  const verdicts = dueNow(glance, planned.lenses, trip);
   return (
     <div className="overflow-hidden rounded-[5px] border border-border bg-panel">
       {JOBS.map(({ key, title, now, more, action, board }) => {

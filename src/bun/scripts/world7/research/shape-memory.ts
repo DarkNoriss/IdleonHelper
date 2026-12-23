@@ -57,11 +57,12 @@ export const createShapeMemory = (
       saved: {
         shapes: GridShape[];
         squares: readonly GridSquare[];
-        receivedAt: number;
+        /** When the Save was first built (`builtAt` of the Lens memory). */
+        builtAt: number;
       }
     ): ShapeLayout & { sure: boolean } => {
       const { moved } = own(character);
-      return moved === null || saved.receivedAt > moved.at + SAVE_TRAVEL_MS
+      return moved === null || saved.builtAt > moved.at + SAVE_TRAVEL_MS
         ? {
             shapes: saved.shapes,
             owners: saved.squares.map(({ shape }) => shape),
