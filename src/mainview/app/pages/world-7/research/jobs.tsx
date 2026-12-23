@@ -202,7 +202,7 @@ export const Jobs = ({
             <span className="w-3 shrink-0 text-[12px] text-text-muted">
               {isOpen ? "▾" : "▸"}
             </span>
-            <span className="w-[120px] shrink-0 text-[12px] text-foreground">
+            <span className="w-[130px] shrink-0 text-[12px] text-foreground">
               {title}
             </span>
             <span className="min-w-0 flex-1">
