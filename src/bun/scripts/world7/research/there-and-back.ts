@@ -12,13 +12,14 @@ import { savedAccountOf } from "../../../../shared/research/saved-account";
 import { NO_TRIP_TEXT, openWorlds } from "../../../../shared/research/trip";
 import { townOf } from "../../../../shared/research/world-map";
 import type { Whereabouts } from "../../../../types/whereabouts";
-import type { Game, Targets } from "../../../game/game";
+import type { Game, Point, Targets } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
 import type { SaveSnapshot } from "../../../save/save-holder";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { FrozenFrames } from "../../_shared/back-off";
 import { readAuto } from "../../game-nav/auto";
 import { teleportTo, type Teleporter } from "../../game-nav/teleport";
+import { Key } from "../../keys";
 import {
   type AwayLog,
   bringBack,
@@ -44,6 +45,12 @@ const TOWN_WORLD = 7;
 const OPEN_TRIES = 3;
 const DESK_POLL_MS = 500;
 const DESK_SHOWS_MS = 5000;
+/** From map 301, the next one, the character arrives at the town's right end,
+ *  with the desk out of view: five steps showed it (seen live, #413). */
+const WALK_STEPS = 10;
+const WALK_STEP_MS = 1000;
+/** The camera goes on after the character stands. */
+const WALK_SETTLE_MS = 1500;
 
 /** What a Save says of the character that would go. */
 export type SavedCharacter = {
@@ -68,11 +75,27 @@ export const savedCharacterOf = ({
     : { character: saved.character, account: saved.account, whereabouts };
 };
 
-/** Opens the Research screen from the town, whatever is open there now. */
-export const openResearch = async ({
+/** Walks left until the desk is in view; null when it never is. */
+const walkToDesk = async ({
   game,
-  clearScreen,
-}: AwayDeps): Promise<void> => {
+  log,
+  wait,
+}: AwayDeps): Promise<Point | null> => {
+  log("info", "walk left: the desk is not in view");
+  for (let steps = 0; steps < WALK_STEPS; steps++) {
+    await game.key(Key.LEFT, { holdTime: WALK_STEP_MS });
+    await wait(WALK_SETTLE_MS);
+    const desk = await findDesk(game);
+    if (desk !== null) {
+      return desk;
+    }
+  }
+  return null;
+};
+
+/** Opens the Research screen from the town, whatever is open there now. */
+export const openResearch = async (deps: AwayDeps): Promise<void> => {
+  const { game, clearScreen } = deps;
   const soon = {
     look: ((target: Targets) =>
       game.waitFor(target, {
@@ -82,7 +105,8 @@ export const openResearch = async ({
   };
   for (let tries = 0; tries < OPEN_TRIES; tries++) {
     await clearScreen();
-    const desk = await findDesk(soon);
+    const desk =
+      (await findDesk(soon)) ?? (tries === 0 ? await walkToDesk(deps) : null);
     if (desk === null) {
       continue;
     }

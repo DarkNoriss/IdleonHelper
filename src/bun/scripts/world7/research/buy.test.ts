@@ -70,6 +70,28 @@ describe("a Run", () => {
     expect(run.logs.join("\n")).toContain("bought 4 of the 4 levels");
   });
 
+  test("walks to the desk when the character arrives far from it", async () => {
+    const run = sim({ map: 301, stepsToDesk: 3 });
+    await runBuys(run.deps, LIST);
+    expect(changed(run)).toEqual({ 48: 1, 71: 2, 129: 3 });
+    expect(run.character).toMatchObject({
+      map: 301,
+      auto: "on",
+      teleportedTo: [300, 301],
+    });
+  });
+
+  test("buys nothing and comes back when no walk shows the desk", async () => {
+    const run = sim({ map: 301, stepsToDesk: 100 });
+    await expect(runBuys(run.deps, LIST)).rejects.toThrow("not in view");
+    expect(run.state.upgraded).toEqual([]);
+    const steps = run
+      .input()
+      .filter((call) => JSON.stringify(call).includes('"holdTime":1000'));
+    expect(steps).toHaveLength(10);
+    expect(run.character).toMatchObject({ map: 301, auto: "on" });
+  });
+
   test("with an old Save waits for new game data, not for the old one again", async () => {
     const run = sim();
     const old = run.deps.save.latest()!;

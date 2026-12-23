@@ -10,6 +10,7 @@ import { SQUARES } from "../../../../../shared/research/tables";
 import type { RawJson } from "../../../../../types/raw-json";
 import type { Point, Target } from "../../../../game/game";
 import { namedTargets, perTarget } from "../../../../game/game";
+import { Key } from "../../../keys";
 import { nameOnScreen } from "../grid-screen";
 import type { AwayDeps } from "../there-and-back";
 import { createSim } from "./game-sim";
@@ -30,6 +31,8 @@ export type BuySimOptions = {
   /** Clicks on a square that do nothing, by their place, from 0. */
   lostSelects?: readonly number[];
   map?: number;
+  /** Steps to the left until the desk is in view; none by default. */
+  stepsToDesk?: number;
   /** Called before every call to the game. */
   onCall?: (op: string, sim: BuySimState) => void;
 };
@@ -61,6 +64,7 @@ export const createBuySim = (options: BuySimOptions) => {
   };
   const outcomes = [...(options.upgrades ?? [])];
   let selects = 0;
+  let stepsToDesk = options.stepsToDesk ?? 0;
   let frame = 0;
   const base = createSim(
     {
@@ -135,6 +139,7 @@ export const createBuySim = (options: BuySimOptions) => {
         ? state.open && { x: 922, y: 53 }
         : image.endsWith("desk_left") &&
           !state.open &&
+          stepsToDesk <= 0 &&
           base.state.map === TOWN && { x: DESK.x - 31, y: DESK.y - 30 };
       return at ? [{ point: at, score: 1 }] : [];
     });
@@ -150,12 +155,19 @@ export const createBuySim = (options: BuySimOptions) => {
       ...inner,
       look,
       waitFor: look as typeof inner.waitFor,
+      key: async (key, o) => {
+        await inner.key(key, o);
+        if (key === Key.LEFT && base.state.map === TOWN && !state.open) {
+          stepsToDesk--;
+        }
+      },
       click: async (point, o) => {
         await inner.click(point, o);
         if (state.open) {
           clickGrid(point);
         } else if (
           base.state.map === TOWN &&
+          stepsToDesk <= 0 &&
           point.x === DESK.x &&
           point.y === DESK.y
         ) {
