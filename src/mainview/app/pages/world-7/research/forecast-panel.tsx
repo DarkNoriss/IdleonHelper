@@ -7,10 +7,10 @@ import { forecastNotes, forecastText, lengthOf } from "./forecast-words";
 import type { ForecastState } from "./use-forecast";
 
 const MESSAGES: Record<Exclude<ForecastState["kind"], "ready">, string> = {
-  none: "no forecast: there is no plan to start from",
+  none: "no 30-day forecast: there is no plan to start from",
   working: "the next 30 days are being worked out…",
   unavailable:
-    "the 30-day forecast is not available: its worker did not start, and here it would freeze the page",
+    "the 30-day forecast is not available: no worker can work it out, and here it would freeze the page",
   failed: "the next 30 days could not be worked out",
 };
 
@@ -34,13 +34,13 @@ const Ready = ({
           {`an estimate, worked out once per daily plan${age === null ? "" : `, from the Save written ${fmtAge(Math.max(0, age))}`}: what it counts`}
         </summary>
         <p className="mt-1">{forecastNotes(forecast)}</p>
-        {last.untouched > 0 && (
+        {last.leftAlone > 0 && (
           <p className="mt-1">
             In total against the layout as it is:{" "}
             {days
               .map(
-                ({ at, planned, untouched }) =>
-                  `about day ${at} ${Math.round((planned / untouched) * 100)}%`
+                ({ at, planned, leftAlone }) =>
+                  `about day ${at} ${Math.round((planned / leftAlone) * 100)}%`
               )
               .join(", ")}
             .

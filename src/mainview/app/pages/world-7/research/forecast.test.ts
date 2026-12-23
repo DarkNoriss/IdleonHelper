@@ -31,15 +31,14 @@ const INPUT: ForecastInput = {
   squares: KNOWN.squares,
 };
 
-/** 30 days of 10 EXP untouched; planned, half of it for 10 days, then twice. */
+/** 30 days of 10 EXP left alone; planned, half of it for 10 days, then twice. */
 const FORECAST: ResearchForecast = {
   days: Array.from({ length: 31 }, (_, day) => ({
     planned: day <= 10 ? 5 * day : 50 + 20 * (day - 10),
-    untouched: 10 * day,
+    leftAlone: 10 * day,
   })),
   rateBack: 10,
   totalAhead: 16,
-  perHourNow: 10 / 24,
   gain: 0.5,
   proven: true,
   missing: ["jelly7"],
@@ -120,8 +119,8 @@ describe("the forecast beside the status", () => {
   it("draws nothing where nothing is earned", () => {
     const html = shown({
       days: [
-        { planned: 0, untouched: 0 },
-        { planned: 0, untouched: 0 },
+        { planned: 0, leftAlone: 0 },
+        { planned: 0, leftAlone: 0 },
       ],
       gain: null,
     });
@@ -180,7 +179,7 @@ describe("one forecast a daily plan", () => {
     const of = (change: (glance: typeof GLANCE) => void) => {
       const glance = structuredClone(GLANCE);
       change(glance);
-      return dailyPlanOf(glance, false)!.owned;
+      return dailyPlanOf(glance)!.owned;
     };
     const now = of(() => {});
     expect(
@@ -198,7 +197,6 @@ describe("one forecast a daily plan", () => {
         saved!.account.observations[26]!.found = true;
       })
     ).not.toBe(now);
-    expect(dailyPlanOf(GLANCE, true)!.owned).not.toBe(now);
   });
 });
 
@@ -207,10 +205,24 @@ describe("the forecast's own thread", () => {
   afterAll(() => forecaster.dispose());
 
   it("gives the same forecast as in place, and works out nothing here", async () => {
-    const here = forecastResearch(INPUT);
+    // Three Observations and three Lenses, so each day's plan is cheap.
+    const small = {
+      ...INPUT,
+      account: {
+        ...KNOWN,
+        observations: KNOWN.observations.map((observation, o) => ({
+          ...observation,
+          found: o < 3,
+        })),
+        lenses: (
+          ["magnifyingGlass", "opticalMonocle", "kaleidoscope"] as const
+        ).map((kind) => ({ kind, observation: 0 })),
+      },
+    };
+    const here = forecastResearch(small);
     const spy = spyOn(forecastModule, "forecastResearch");
     try {
-      expect(await forecaster.ask(INPUT)).toEqual(here);
+      expect(await forecaster.ask(small)).toEqual(here);
       renderToStaticMarkup(createElement(ResearchPage, { rawJson: SAVE }));
       shown();
       expect(spy).not.toHaveBeenCalled();

@@ -13,11 +13,11 @@ const PLOT_H = H - PAD.top - PAD.bottom;
 
 const SERIES = [
   { key: "planned", name: "a plan every day", dash: undefined },
-  { key: "untouched", name: "the layout as it is", dash: "5 4" },
+  { key: "leftAlone", name: "the layout as it is", dash: "5 4" },
 ] as const;
 
 /** The plan stands out; what it is compared with stays in the background. */
-const COLOR = { planned: "var(--primary)", untouched: "var(--text-dim)" };
+const COLOR = { planned: "var(--primary)", leftAlone: "var(--text-dim)" };
 
 /** Round steps, at most five of them. */
 const ticksTo = (top: number): number[] => {
@@ -48,10 +48,10 @@ export const ForecastChart = ({ forecast }: { forecast: ResearchForecast }) => {
   const { days } = forecast;
   const length = lengthOf(forecast);
   const last = days.at(-1)!;
-  const whole = last.untouched > 0 ? last.untouched : last.planned;
-  const shares = days.map(({ planned, untouched }) => ({
+  const whole = last.leftAlone > 0 ? last.leftAlone : last.planned;
+  const shares = days.map(({ planned, leftAlone }) => ({
     planned: planned / whole,
-    untouched: untouched / whole,
+    leftAlone: leftAlone / whole,
   }));
   const top = 1.05 * Math.max(...shares.flatMap((day) => Object.values(day)));
   const x = (day: number) => PAD.left + (day / length) * PLOT_W;
@@ -72,7 +72,7 @@ export const ForecastChart = ({ forecast }: { forecast: ResearchForecast }) => {
       </div>
       <div className="relative">
         <svg className="block w-full" viewBox={`0 0 ${W} ${H}`}>
-          <title>{`Research EXP in total over ${length} days: ${percent(shares.at(-1)!.planned)} with a plan every day, ${percent(shares.at(-1)!.untouched)} with the layout as it is`}</title>
+          <title>{`Research EXP in total over ${length} days: ${percent(shares.at(-1)!.planned)} with a plan every day, ${percent(shares.at(-1)!.leftAlone)} with the layout as it is`}</title>
           {ticksTo(top).map((tick) => (
             <g key={tick}>
               <line
@@ -185,7 +185,7 @@ export const ForecastChart = ({ forecast }: { forecast: ResearchForecast }) => {
         )}
       </div>
       <div className="text-[10px] text-text-dim">
-        {`Research EXP in total. 100% is what ${last.untouched > 0 ? "the layout as it is" : "a plan every day"} earns in ${length} days`}
+        {`Research EXP in total. 100% is what ${last.leftAlone > 0 ? "the layout as it is" : "a plan every day"} earns in ${length} days`}
       </div>
     </div>
   );

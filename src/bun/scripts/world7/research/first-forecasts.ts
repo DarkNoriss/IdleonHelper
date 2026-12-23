@@ -7,6 +7,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -49,7 +50,10 @@ export const createFirstForecasts = ({
         return false;
       }
       mkdirSync(dir, { recursive: true });
-      writeFileSync(fileOf(sessionId), JSON.stringify(forecast));
+      // Renamed into place, so that a half written one is never the first.
+      const half = `${fileOf(sessionId)}.tmp`;
+      writeFileSync(half, JSON.stringify(forecast));
+      renameSync(half, fileOf(sessionId));
       prune(sessionId);
       return true;
     },

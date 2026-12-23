@@ -1,5 +1,5 @@
-import type { ResearchForecast } from "@/shared/research/forecast";
 // The Research page's words for the 30-day forecast (#421).
+import type { ResearchForecast } from "@/shared/research/forecast";
 import { LEAST_GAIN } from "@/shared/research/lens-plan";
 import { bonusName, count, percentText } from "./words";
 

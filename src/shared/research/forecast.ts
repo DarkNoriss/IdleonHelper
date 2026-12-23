@@ -12,20 +12,21 @@ import {
   PLAN_EVERY_HOURS,
   playPlannedDays,
 } from "./lens-plan";
-import { expPerHour, playForward, type ResearchBonus } from "./rules";
+import { playForward, type ResearchBonus } from "./rules";
 
 export type ForecastInput = LensPlanInput & {
   /** The Grid squares with their owners after the planned Grid shape moves. */
   squares: readonly GridSquare[];
 };
 
-/** Research EXP earned in total since the start, by the end of a day. */
-export type ForecastDay = { planned: number; untouched: number };
+/** Research EXP earned in total since the start, by the end of a day. Until the
+ *  Research multiplier is measured, only the two against each other count. */
+export type ForecastDay = { planned: number; leftAlone: number };
 
 /** Both count days of 24 paid hours; null when it is not within the
  *  forecast, 0 when it is so from the start. */
 export type Landmarks = {
-  /** When a day earns as much as the untouched layout's again: where the
+  /** When a day earns as much as the layout left alone again: where the
    *  total stops falling behind. */
   rateBack: number | null;
   /** From when the total stays ahead. */
@@ -35,8 +36,6 @@ export type Landmarks = {
 export type ResearchForecast = Landmarks & {
   /** The start, then the end of each day. */
   days: ForecastDay[];
-  /** The layout's EXP per hour at the start. */
-  perHourNow: number;
   /** What the plans add to the total at the end, as a share; null when the
    *  layout earns nothing by itself. */
   gain: number | null;
@@ -57,9 +56,9 @@ export type KeptForecast = ResearchForecast & {
 const SAME = 1e-9;
 
 export const landmarksOf = (days: readonly ForecastDay[]): Landmarks => {
-  const ahead = days.map(({ planned, untouched }) => {
-    const by = planned - untouched;
-    return Math.abs(by) <= untouched * SAME ? 0 : by;
+  const ahead = days.map(({ planned, leftAlone }) => {
+    const by = planned - leftAlone;
+    return Math.abs(by) <= leftAlone * SAME ? 0 : by;
   });
   const end = days.length - 1;
   // The rate can be higher for a day and fall again with the next plan, so
@@ -83,7 +82,7 @@ export const forecastResearch = (
     length
   );
   const missing = new Set<ResearchBonus>();
-  const days: ForecastDay[] = [{ planned: 0, untouched: 0 }];
+  const days: ForecastDay[] = [{ planned: 0, leftAlone: 0 }];
   let alone = account;
   for (const day of planned) {
     const played = playForward(alone, multiplier, PLAN_EVERY_HOURS);
@@ -91,18 +90,17 @@ export const forecastResearch = (
     const last = days.at(-1)!;
     days.push({
       planned: last.planned + day.earned,
-      untouched: last.untouched + played.value.earned,
+      leftAlone: last.leftAlone + played.value.earned,
     });
     for (const bonus of [...played.missing, ...day.missing]) {
       missing.add(bonus);
     }
   }
-  const { planned: withPlans, untouched } = days.at(-1)!;
+  const { planned: withPlans, leftAlone } = days.at(-1)!;
   return {
     days,
     ...landmarksOf(days),
-    perHourNow: expPerHour(account, multiplier).value,
-    gain: untouched > 0 ? withPlans / untouched - 1 : null,
+    gain: leftAlone > 0 ? withPlans / leftAlone - 1 : null,
     proven: planned.every(({ proven }) => proven),
     missing: [...missing],
   };

@@ -14,8 +14,6 @@ import { createForecaster } from "./forecast-off-thread";
 import type { ResearchGlance } from "./glance";
 import type { LensPlanState } from "./use-lens-plan";
 
-export type { ReadyForecast } from "./daily-forecast";
-
 export type ForecastState =
   | SettledForecast
   /** Nothing to forecast: there is no plan. */
@@ -41,7 +39,7 @@ export const useForecast = (
   );
 
   useEffect(() => {
-    const daily = glance && dailyPlanOf(glance, measured !== null);
+    const daily = glance && dailyPlanOf(glance);
     const account = glance?.saved?.account;
     if (!daily || !account || plan.kind !== "ready") {
       return;
@@ -63,7 +61,7 @@ export const useForecast = (
     };
   }, [glance, measured, plan]);
 
-  const daily = glance && dailyPlanOf(glance, measured !== null);
+  const daily = glance && dailyPlanOf(glance);
   if (!daily) {
     return { kind: "none" };
   }

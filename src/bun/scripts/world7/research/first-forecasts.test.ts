@@ -15,12 +15,11 @@ const freshDir = (): string => join(root, "app", `f${dirs++}`);
 const forecast = (gain: number): KeptForecast => ({
   savedAt: 1_700_000_000_000,
   days: [
-    { planned: 0, untouched: 0 },
-    { planned: 130, untouched: 100 },
+    { planned: 0, leftAlone: 0 },
+    { planned: 130, leftAlone: 100 },
   ],
   rateBack: 0,
   totalAhead: 0,
-  perHourNow: 4,
   gain,
   proven: true,
   missing: ["jelly7"],

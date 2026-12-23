@@ -1,7 +1,7 @@
 // The 30-day forecast (#421): daily plans against the layout left alone.
 import { describe, expect, it } from "bun:test";
 import { forecastResearch, landmarksOf } from "./forecast";
-import { expPerHour, playForward } from "./rules";
+import { playForward } from "./rules";
 import { KNOWN, MULTIPLIER } from "./testing/known-account";
 
 describe("the known account's forecast", () => {
@@ -14,22 +14,18 @@ describe("the known account's forecast", () => {
 
   it("has a point for today and for each of the 30 days", () => {
     expect(days).toHaveLength(31);
-    expect(days[0]).toEqual({ planned: 0, untouched: 0 });
+    expect(days[0]).toEqual({ planned: 0, leftAlone: 0 });
   });
 
-  it("plays the untouched layout as the rules do in one go", () => {
+  it("plays the layout left alone as the rules do in one go", () => {
     const { earned } = playForward(KNOWN, MULTIPLIER, 720).value;
-    expect(days[30]!.untouched / earned).toBeCloseTo(1, 9);
-    expect(forecast.perHourNow).toBeCloseTo(
-      expPerHour(KNOWN, MULTIPLIER).value,
-      3
-    );
+    expect(days[30]!.leftAlone / earned).toBeCloseTo(1, 9);
   });
 
   // The model of ADR 0056, recomputed in #410: about half the EXP per hour at
   // first, ahead in total between day 14 and day 30, and +30% then.
   it("falls behind at first and is ahead between day 14 and day 30", () => {
-    expect(days[1]!.planned / days[1]!.untouched).toBeLessThan(0.6);
+    expect(days[1]!.planned / days[1]!.leftAlone).toBeLessThan(0.6);
     expect(forecast.rateBack).toBeGreaterThan(3);
     expect(forecast.rateBack).toBeLessThan(14);
     expect(forecast.totalAhead).toBeGreaterThanOrEqual(14);
@@ -64,18 +60,18 @@ it("has no gain in percent for a layout that earns nothing", () => {
     2
   );
   expect(forecast.gain).toBeNull();
-  expect(forecast.days.at(-1)).toEqual({ planned: 0, untouched: 0 });
+  expect(forecast.days.at(-1)).toEqual({ planned: 0, leftAlone: 0 });
 });
 
 describe("when the rate is back and the total ahead", () => {
   /** Days from what each layout earns on each of them. */
-  const daysOf = (planned: number[], untouched: number) => {
-    const days = [{ planned: 0, untouched: 0 }];
+  const daysOf = (planned: number[], leftAlone: number) => {
+    const days = [{ planned: 0, leftAlone: 0 }];
     for (const earned of planned) {
       const last = days.at(-1)!;
       days.push({
         planned: last.planned + earned,
-        untouched: last.untouched + untouched,
+        leftAlone: last.leftAlone + leftAlone,
       });
     }
     return days;

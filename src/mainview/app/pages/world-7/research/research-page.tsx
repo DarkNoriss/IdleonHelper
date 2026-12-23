@@ -4,17 +4,14 @@ import { Block } from "@/components/terminal/block";
 import { useTickingAge } from "@/hooks/use-ticking-age";
 import { fmtAge } from "@/lib/format-age";
 import type { GridShape } from "@/types/research";
+import type { ReadyForecast } from "./daily-forecast";
 import { ForecastPanel } from "./forecast-panel";
 import type { ResearchGlance } from "./glance";
 import { type JobKey, Jobs } from "./jobs";
 import type { LayoutView } from "./layout-switch";
 import type { RateWatch } from "./measured-rate";
 import { Notes } from "./notes";
-import {
-  type ForecastState,
-  type ReadyForecast,
-  useForecast,
-} from "./use-forecast";
+import { type ForecastState, useForecast } from "./use-forecast";
 import { type GlanceState, useGlance } from "./use-glance";
 import { type LensPlanState, useLensPlan } from "./use-lens-plan";
 import { hoursAndMinutes } from "./words";
@@ -40,7 +37,7 @@ const Status = ({
   const { level, levelProgress } = glance;
   return (
     <Block
-      className="mb-0 font-mono text-[11px] text-text-dim"
+      className="mb-0 self-start font-mono text-[11px] text-text-dim"
       tag="save"
       title="research"
     >
@@ -112,13 +109,13 @@ export const ResearchView = ({
 const NO_SHAPES: readonly GridShape[] = [];
 
 /** The Research page of a Save's text; "" for no Save. `onForecast` is told
- *  each forecast it shows. */
+ *  the forecast it shows, null while it shows none. */
 export const ResearchPage = ({
   rawJson,
   onForecast,
 }: {
   rawJson: string;
-  onForecast?: (shown: ReadyForecast) => void;
+  onForecast?: (shown: ReadyForecast | null) => void;
 }) => {
   const state = useGlance(rawJson);
   const glance = state.kind === "ready" ? state.glance : null;
@@ -131,9 +128,7 @@ export const ResearchPage = ({
   );
   const forecast = useForecast(glance, measured, plan);
   useEffect(() => {
-    if (forecast.kind === "ready") {
-      onForecast?.(forecast);
-    }
+    onForecast?.(forecast.kind === "ready" ? forecast : null);
   }, [forecast, onForecast]);
   return <ResearchView forecast={forecast} plan={plan} state={state} />;
 };

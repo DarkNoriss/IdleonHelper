@@ -19,11 +19,11 @@ export type DailyPlan = {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export const dailyPlanOf = (
-  { saved, savedAt, shapePlaces }: ResearchGlance,
-  /** The Research multiplier was measured, which every gain rests on. */
-  measured: boolean
-): DailyPlan | null => {
+export const dailyPlanOf = ({
+  saved,
+  savedAt,
+  shapePlaces,
+}: ResearchGlance): DailyPlan | null => {
   if (saved === null) {
     return null;
   }
@@ -34,7 +34,6 @@ export const dailyPlanOf = (
     owned: JSON.stringify([
       character,
       level,
-      measured,
       squares.map((square) => square.level),
       lenses.map(({ kind }) => kind).sort(),
       observations.map(({ found }) => found),

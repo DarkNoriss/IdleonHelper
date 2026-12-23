@@ -6,9 +6,9 @@ import { rpc } from "@/lib/rpc";
 import type { ReadyForecast } from "./daily-forecast";
 import { researchSessionOf } from "./session-id";
 
-/** Takes the forecasts the page shows. The main process keeps only the first
+/** Takes the forecast the page shows, null for none. The main process keeps only the first
  *  one of a session. */
-export const useFirstForecast = (): ((shown: ReadyForecast) => void) => {
+export const useFirstForecast = (): ((shown: ReadyForecast | null) => void) => {
   const [shown, setShown] = useState<ReadyForecast | null>(null);
   const queue = useMainState("queue");
   const sessionId = researchSessionOf(queue?.queue ?? []);
