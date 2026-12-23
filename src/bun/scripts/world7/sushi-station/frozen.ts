@@ -13,36 +13,29 @@
 
 import type { SlotsRead } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
+import {
+  type BackOffLimits,
+  type BackOffState,
+  backOffWait,
+  createBackOffState,
+  FrozenFrames,
+} from "../../_shared/back-off";
 import { slotState, sushiSaveOf } from "./board-reader";
 
 /** The first wait after Frozen Frames, and the most it doubles to. */
-export const FROZEN_FIRST_MINUTES = 1;
-export const FROZEN_MAX_MINUTES = 10;
-
-/** Ends the Cycle: no more input. `why` finishes "Frozen Frames: ...". */
-export class FrozenFrames extends Error {
-  constructor(readonly why: string) {
-    super(`Frozen Frames: ${why}`);
-    this.name = "FrozenFrames";
-  }
-}
+const FROZEN_WAIT: BackOffLimits = { firstMinutes: 1, maxMinutes: 10 };
 
 /** Kept across Cycles: the last wait while frozen, null when the Frames are live. */
-export type FrozenState = { waitMinutes: number | null };
+export type FrozenState = BackOffState;
 
-export const createFrozenState = (): FrozenState => ({ waitMinutes: null });
+export const createFrozenState = createBackOffState;
 
 /** The app's state, kept across Runs (one Cycle is one Run). */
 export const frozenState: FrozenState = createFrozenState();
 
 /** Records one more frozen Cycle; returns its wait in minutes. */
-export const frozenWait = (state: FrozenState): number => {
-  state.waitMinutes =
-    state.waitMinutes === null
-      ? FROZEN_FIRST_MINUTES
-      : Math.min(FROZEN_MAX_MINUTES, state.waitMinutes * 2);
-  return state.waitMinutes;
-};
+export const frozenWait = (state: FrozenState): number =>
+  backOffWait(state, FROZEN_WAIT);
 
 /** A Board wait that ran out with no watched Slot changed. */
 export type TimedOutWait = {

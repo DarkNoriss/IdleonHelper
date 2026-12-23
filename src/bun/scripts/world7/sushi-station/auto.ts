@@ -19,6 +19,7 @@
 
 import { parseSushiStation } from "@/parsers/sushi-station";
 import { SUSHI_UPGRADE, upgradeOwned } from "@/parsers/sushi-station-formulas";
+import { CLOUD_WRITE_INTERVAL_MS } from "@/shared/save-lag";
 import { type ArrangementKind, arrangementText } from "@/shared/sushi/arrange";
 import {
   type Board,
@@ -85,10 +86,7 @@ import {
   cookTierText,
   type StationModel,
 } from "@/shared/sushi/optimizer";
-import {
-  CLOUD_WRITE_INTERVAL_MS,
-  type UpgradeOverlay,
-} from "@/shared/sushi/overlay";
+import type { UpgradeOverlay } from "@/shared/sushi/overlay";
 import {
   boardProgress,
   DEFAULT_BUDGET,
@@ -122,6 +120,7 @@ import {
   delay,
   OperationCancelledError,
 } from "../../../utils/cancellation-token";
+import { FrozenFrames } from "../../_shared/back-off";
 import { type NextRun, noExit, type OnExit } from "../../define-script";
 import {
   type BoardRead,
@@ -132,7 +131,6 @@ import {
 } from "./board-reader";
 import { bucksAtLeast, readBucks } from "./bucks-text";
 import {
-  FrozenFrames,
   type FrozenState,
   frozenState,
   frozenWait,
