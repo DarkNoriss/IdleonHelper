@@ -43,6 +43,14 @@ _Avoid_: Debug screenshot, saved frame
 A **Frame** that still shows the **Game window** as it was minutes ago while the game itself keeps running and taking input. It is known by a timed-out wait whose **Frame** is byte-identical to the one before, while a newer **Save** shows the input was taken. A locked or disconnected Windows session no longer causes one: **Frames** are painted by the game on request (ADR 0016). A **Script** sends no input on a **Frozen Frame**.
 _Avoid_: Stale screenshot, stuck capture
 
+**Frozen game**:
+The game no longer runs: the **Game window** stays as it is, input does nothing, and it does not come back by itself. Windows may still report it as responding. Unlike with a **Frozen Frame**, no newer **Save** shows that input was taken.
+_Avoid_: Crash (the game is gone then), hang, stall (that one ends by itself)
+
+**Game restart**:
+The app closing a **Frozen game**, starting it again through Steam and picking the character that was in play, so that the **Script** that was running can go on from its opening step. What the game had not saved is lost.
+_Avoid_: Restart (alone), relaunch, app restart
+
 **Lava message**:
 The box titled "A MESSAGE FROM LAVA" that the game puts at the top of the **Game window**, over whatever is there. It stays until its X is clicked; Escape does not close it.
 _Avoid_: Popup, banner
@@ -272,7 +280,7 @@ One row of the Sushi Station shop, bought a level at a time with bucks. A row un
 _Avoid_: Upg, shop item
 
 **Research gate**:
-The Research level the shop's **Upgrade** rows are gated by, read from the first "RESEARCH LV N REQUIRED" banner on screen (the **Save** names no active character, so its Research is only a fallback). **Auto** remembers the last one it read, and leaves the UPGRADE tab shut when nothing would be bought on it. After an hour it reads the gate again, but only when a row the gate locks would be bought were it open.
+The Research level the shop's **Upgrade** rows are gated by, read from the first "RESEARCH LV N REQUIRED" banner on screen (the **Save** lags a character switch, so its Research is only a fallback). **Auto** remembers the last one it read, and leaves the UPGRADE tab shut when nothing would be bought on it. After an hour it reads the gate again, but only when a row the gate locks would be bought were it open.
 _Avoid_: Research lock, research level (alone)
 
 **Must-have upgrade**:
