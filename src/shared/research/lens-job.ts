@@ -41,8 +41,9 @@ export type LensJobRequest = {
   account: ResearchAccount;
   /** The account's Lenses by slot, where they are now. */
   lenses: Lens[];
-  /** The rate on screen divided by the Lenses' sum. */
-  multiplier: number;
+  /** The rate on screen divided by the Lenses' sum; null when it is not
+   *  known, and then no line is predicted. */
+  multiplier: number | null;
   /** What an earlier Run left undone; null for a new plan. */
   layout: PlacedLens[] | null;
 };
@@ -50,15 +51,18 @@ export type LensJobRequest = {
 export type LensJob = {
   layout: PlacedLens[];
   steps: CheckedStep[];
-  /** Research EXP per hour as the screen should show it. */
-  rateNow: number;
-  rateAfter: number;
+  /** Research EXP per hour as the screen should show it; null when the
+   *  multiplier is not known. */
+  rateNow: number | null;
+  rateAfter: number | null;
 };
 
 /** Whether a number on screen is the predicted one: within 0.01% and half of
  *  the last digit it shows. */
 export const agrees = (read: number, predicted: number): boolean =>
-  Math.abs(read - predicted) <= Math.abs(predicted) * 1e-4 + 0.5;
+  Math.abs(read - predicted) <= slackOf(predicted);
+
+const slackOf = (predicted: number): number => Math.abs(predicted) * 1e-4 + 0.5;
 
 type Line = Pick<LineCheck, "line" | "observation">;
 
@@ -70,21 +74,34 @@ const lineValue = (
   { line, observation }: Line
 ): number => {
   if (line === "insight") {
-    return Math.round(
-      (insightPerHour(account).value[observation!] ?? 0) * multiplier
-    );
+    return Math.round(insightRate(account, multiplier, observation!));
   }
-  // A Kaleidoscope strengthens from where it is; Glasses elsewhere add
-  // nothing to the panel of this Observation.
-  const lenses =
-    observation === null
-      ? account.lenses
-      : account.lenses.filter(
-          (lens) =>
-            lens.kind === "kaleidoscope" || lens.observation === observation
-        );
-  return Math.round(lensSum({ ...account, lenses }).value * multiplier);
+  return Math.round(
+    (observation === null
+      ? lensSum(account).value
+      : panelSum(account, observation)) * multiplier
+  );
 };
+
+/** What the "Research rate" of an Observation is, without the multiplier. A
+ *  Kaleidoscope strengthens from where it is; Glasses elsewhere add nothing. */
+export const panelSum = (
+  account: ResearchAccount,
+  observation: number
+): number =>
+  lensSum({
+    ...account,
+    lenses: account.lenses.filter(
+      (lens) => lens.kind === "kaleidoscope" || lens.observation === observation
+    ),
+  }).value;
+
+/** The "Insight rate" of an Observation on screen. */
+export const insightRate = (
+  account: ResearchAccount,
+  multiplier: number,
+  observation: number
+): number => (insightPerHour(account).value[observation] ?? 0) * multiplier;
 
 /** The total rate on screen of an account with these Lenses. */
 export const totalRate = (
@@ -111,15 +128,18 @@ const linesOf = (kind: LensKind, observation: number): Line[] => {
 };
 
 const canTell = (a: number, b: number): boolean =>
-  Math.abs(a - b) > 2 * (Math.max(a, b) * 1e-4 + 0.5);
+  Math.abs(a - b) > 2 * slackOf(Math.max(a, b));
 
 const checksOf = (
   account: ResearchAccount,
-  multiplier: number,
+  multiplier: number | null,
   now: readonly Lens[],
   after: readonly Lens[],
   step: LensStep
 ): Pick<CheckedStep, "arrives" | "leaves"> => {
+  if (multiplier === null) {
+    return { arrives: null, leaves: null };
+  }
   const nowhere = now.map((lens, slot) =>
     slot === step.slot ? { ...lens, observation: null } : lens
   );
@@ -193,16 +213,34 @@ export const planLensJob = ({
   // The Research screen is open, so its totals are counted anew.
   const { counted: _, ...rest } = given;
   const account: ResearchAccount = { ...rest, lenses };
+  // Only the Lenses move, so the whole multiplier is outside the plan: it
+  // scales every layout alike.
+  const fresh = planLenses({
+    account,
+    multiplier: { otherAdditive: 0, otherFactors: 1 },
+  }).once.lenses;
+  const sumOf = (list: readonly PlacedLens[]): number =>
+    lensSum({ ...account, lenses: list }).value;
+  // An earlier Run's layout is finished unless something better is open since:
+  // a find, a level, or Lenses the player moved.
   const layout =
-    leftOver !== null && isStillGood(account, lenses, leftOver)
+    leftOver !== null &&
+    isStillGood(account, lenses, leftOver) &&
+    sumOf(leftOver) >= sumOf(fresh) * (1 - 1e-9)
       ? leftOver
-      : // Only the Lenses move, so the whole multiplier is outside the plan:
-        // it scales every layout alike.
-        planLenses({
-          account,
-          multiplier: { otherAdditive: 0, otherFactors: 1 },
-        }).once.lenses;
+      : fresh;
+  return jobTo(layout, { account, lenses, multiplier });
+};
 
+/** The job of one layout, whatever it earns; `account` holds the Lenses. */
+export const jobTo = (
+  layout: readonly PlacedLens[],
+  {
+    account,
+    lenses,
+    multiplier,
+  }: Pick<LensJobRequest, "account" | "lenses" | "multiplier">
+): LensJob => {
   let now = [...lenses];
   const steps = lensSteps(
     lenses,
@@ -217,7 +255,10 @@ export const planLensJob = ({
   return {
     layout: layout.map(({ kind, observation }) => ({ kind, observation })),
     steps,
-    rateNow: totalRate(account, multiplier),
-    rateAfter: totalRate({ ...account, lenses: now }, multiplier),
+    rateNow: multiplier === null ? null : totalRate(account, multiplier),
+    rateAfter:
+      multiplier === null
+        ? null
+        : totalRate({ ...account, lenses: now }, multiplier),
   };
 };

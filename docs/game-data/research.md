@@ -198,16 +198,6 @@ From N.js. `L` is the active character's Research level, `o` an Observation, `G5
 - **AFK rate** (game code), at most 1: `0.01 + (Comp28 + Gambit 15 + Minehead 1, 10 + G71 + G111 + min(6, Sailing[3][36]) + min(10, card w7b11) + 20*Comp153 + 10*Comp153 upgraded + 2*GemItemsPurchased[45] + Sushi 4, 24)/100`. With the game open, time counts in full.
 - **What can be bought** (game code): the start squares 109, 110, 129 and 130, a square with a level, and a named square with a bought neighbour left, right, above or below; under its maximum, with a point left.
 
-## Lenses on the Research screen
-
-From N.js (#411), which the Frames of #365 agree with where they show it. The game's own points; on the Frame `y` is 32 more. A Script reads and moves by them (`src/shared/research/lens-moves.ts`).
-
-- **Drawn at** `640 + dx + 38*(o%8)`, `37 + dy + 40*floor(o/8)`, its upper left corner, which is also the `x`, `y` of `Research[5]`. With more Lenses on one Observation, by slot order: 2 at `-6,-6` and `6,6` (82% of the size); 3 at `-8,-4`, `7,-6` and `6,7` (74%); 4 at `-9,-8`, `7,-8`, `-9,8` and `7,8` (70%). Three and four were not seen live.
-- **A press takes** the first Lens by slot whose middle (`x + 18`, `y + 18`) is within 17 pixels, times the size. It is off its Observation from that moment.
-- **A drop** is placed by the mouse, inside `x` 642 to 942 and `y` 39 to 365: on `floor((x-642)/38) + 8*floor((y-39)/40)`. A full Observation pushes out a random other Lens; one that is not found, or above the character's level, sends the Lens to a random empty spot. Anywhere else it stays, on no Observation.
-- A held Lens follows the mouse only as the game draws, so one dropped at once on the empty clipboard may stay near where it was taken (`guess`: from the code, not seen).
-- **The rates on screen** are whole numbers with commas under 1e9 and a short form above. The panel's "Insight rate" is what is paid times the Research multiplier.
-
 **EXP squares**: 31, 50, 51, 52, 68, 70, 72, 90, 91, 92, 93, 94, 110, 112 and 125, with 173 raising them all.
 
 ### Which Grid shape owns a square
@@ -221,6 +211,16 @@ From N.js, step `f` of `_customEvent_ResearchStuffs`, read for #388 and #404 on 
   2. A square it no longer touches goes to the highest-numbered shape on its bottom right point, or to none.
   3. The next pass that looks at that square offers it once more, to every shape by all four points: the last point any shape touches decides, and the highest number wins there. If none touches it, it keeps what it had. The Save does not show which squares are due for this.
 - So a square just bought, and those it opens, have no shape until the one on them is pressed.
+
+## Lenses on the Research screen
+
+From N.js (#411), which the Frames of #365 agree with where they show it. The game's own points; on the Frame `y` is 32 more. A Script reads and moves by them (`src/shared/research/lens-moves.ts`).
+
+- **Drawn at** `640 + dx + 38*(o%8)`, `37 + dy + 40*floor(o/8)`, its upper left corner, which is also the `x`, `y` of `Research[5]`. With more Lenses on one Observation, by slot order: 2 at `-6,-6` and `6,6` (82% of the size); 3 at `-8,-4`, `7,-6` and `6,7` (74%); 4 at `-9,-8`, `7,-8`, `-9,8` and `7,8` (70%). Three and four were not seen live.
+- **A press takes** the first Lens by slot whose middle (`x + 18`, `y + 18`) is within 17 pixels, times the size. It is off its Observation from that moment.
+- **A drop** is placed by the mouse, inside `x` 642 to 942 and `y` 39 to 365: on `floor((x-642)/38) + 8*floor((y-39)/40)`. A full Observation pushes out a random other Lens; one that is not found, or above the character's level, sends the Lens to a random empty spot. Anywhere else it stays, on no Observation.
+- A held Lens follows the mouse only as the game draws, so one dropped at once on the empty clipboard may stay near where it was taken (`guess`: from the code, not seen).
+- **The rates on screen** are whole numbers with commas under 1e9 and a short form above. The panel's "Insight rate" is what is paid times the Research multiplier.
 
 ## Open questions
 

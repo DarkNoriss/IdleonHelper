@@ -10,12 +10,14 @@ import {
 import {
   dropPoint,
   grabPoint,
+  lensAt,
   observationPoint,
   played,
 } from "../../../../shared/research/lens-moves";
 import { OBSERVATIONS } from "../../../../shared/research/tables";
 import type { Lens } from "../../../../types/research";
 import type { Game, Point } from "../../../game/game";
+import type { AwayLog } from "./away";
 import {
   EMPTY_SPOT,
   type LineRead,
@@ -25,7 +27,7 @@ import {
 
 export type PlayerDeps = {
   game: Game;
-  log: (level: "info" | "warn" | "error", msg: string) => void;
+  log: AwayLog;
   /** Waits; throws when the Run is cancelled. */
   wait: (ms: number) => Promise<void>;
 };
@@ -37,7 +39,7 @@ const LINE_SHOWS_MS = 1500;
 /** A drag that did nothing is sent once more. */
 const DRAGS = 2;
 
-export const nameOf = (observation: number): string =>
+const nameOf = (observation: number): string =>
   OBSERVATIONS[observation]?.name ?? `Observation ${observation + 1}`;
 
 const KIND_NAMES = {
@@ -63,7 +65,7 @@ const lineText = ({ line, observation }: LineCheck): string =>
     ? LINE_TEXT[line]
     : `${LINE_TEXT[line]} of ${nameOf(observation)}`;
 
-const number = (value: number | null): string =>
+const digits = (value: number | null): string =>
   value === null ? "no number" : value.toLocaleString("en-US");
 
 /** Puts the mouse on an Observation, or off all of them, and reads a line
@@ -93,7 +95,7 @@ export const readRate = async (
 };
 
 /** What the lines say of a drag. */
-type Told =
+type Outcome =
   | "arrived"
   /** The Lens is where it was. */
   | "unchanged"
@@ -104,16 +106,21 @@ type Told =
   /** No line could tell. */
   | "untold";
 
+/** With the line that said so, as predicted and as read; "" when none did. */
+type Told = { outcome: Outcome; line: string };
+
 export type StepResult =
   | { ok: true; lenses: Lens[]; told: boolean }
-  | {
-      ok: false;
-      reason: string;
-      /** The Lenses should the drag have worked all the same. */
-      expected: Lens[];
-      /** Every Frame since the drag was byte-identical to the one before. */
-      sameFrames: boolean;
-    };
+  | StepFailure;
+
+export type StepFailure = {
+  ok: false;
+  reason: string;
+  /** The Lenses should the drag have worked all the same. */
+  expected: Lens[];
+  /** Every Frame since the drag was byte-identical to the one before. */
+  sameFrames: boolean;
+};
 
 export const createPlayer = (
   deps: PlayerDeps,
@@ -145,34 +152,33 @@ export const createPlayer = (
     const tell = async (): Promise<Told> => {
       const { arrives, leaves } = step;
       if (arrives === null) {
-        return "untold";
+        return { outcome: "untold", line: "" };
       }
       const value = await read(arrives, arrives.after);
+      const told = (
+        outcome: Outcome,
+        check: LineCheck,
+        now: number | null
+      ): Told => ({
+        outcome,
+        line: `${lineText(check)}: predicted ${digits(check === arrives ? check.after : check.before)}, read ${digits(now)}`,
+      });
       if (value !== null && agrees(value, arrives.after)) {
-        return "arrived";
+        return told("arrived", arrives, value);
       }
-      const differs = (check: LineCheck, now: number | null): Told => {
-        log(
-          "warn",
-          `${lineText(check)}: predicted ${number(check === arrives ? check.after : check.before)}, read ${number(now)}`
-        );
-        return "differs";
-      };
       if (value === null || !agrees(value, arrives.before)) {
-        return value !== null && agrees(value, arrives.gone)
-          ? "gone"
-          : differs(arrives, value);
+        const isGone = value !== null && agrees(value, arrives.gone);
+        return told(isGone ? "gone" : "differs", arrives, value);
       }
       if (leaves === null) {
-        return "unchanged";
+        return told("unchanged", arrives, value);
       }
       const left = await read(leaves, leaves.before);
       if (left !== null && agrees(left, leaves.before)) {
-        return "unchanged";
+        return told("unchanged", arrives, value);
       }
-      return left !== null && agrees(left, leaves.gone)
-        ? "gone"
-        : differs(leaves, left);
+      const isGone = left !== null && agrees(left, leaves.gone);
+      return told(isGone ? "gone" : "differs", leaves, left);
     };
 
     const fail = (reason: string): StepResult => ({
@@ -185,33 +191,39 @@ export const createPlayer = (
     frames.add((await readRate(deps, "total", null, null)).frame);
     const grab = grabPoint(lenses, step.slot);
     for (let drags = 1; ; drags++) {
-      const start = drags === 1 ? grab : (before.get(step.slot) ?? grab);
+      // A press at its old place must not take a Lens that lies there now.
+      const old = before.get(step.slot);
+      const start =
+        drags > 1 && old && lensAt(lenses, old) === null ? old : grab;
       onDrag(lenses, false);
       await game.drag(start, dropPoint(lenses, step), { instant: true });
-      const told = await tell();
-      if (told === "arrived" || told === "untold") {
-        onDrag(after, told === "arrived");
+      const { outcome, line } = await tell();
+      if (outcome === "arrived" || outcome === "untold") {
+        onDrag(after, outcome === "arrived");
         if (step.to === null) {
           before.set(step.slot, grab);
         } else {
           before.delete(step.slot);
         }
-        return { ok: true, lenses: after, told: told === "arrived" };
+        return { ok: true, lenses: after, told: outcome === "arrived" };
       }
-      if (told !== "unchanged") {
+      if (outcome !== "unchanged") {
         return fail(
-          told === "gone"
-            ? `the ${stepText(step)} is off its place and not at its target`
-            : `what became of the ${stepText(step)} does not read`
+          outcome === "gone"
+            ? `the ${stepText(step)} is off its place and not at its target (${line})`
+            : `what became of the ${stepText(step)} does not read (${line})`
         );
       }
       onDrag(lenses, true);
       if (drags === DRAGS) {
         return fail(
-          `the game took none of ${DRAGS} drags of the ${stepText(step)}`
+          `the game took none of ${DRAGS} drags of the ${stepText(step)} (${line})`
         );
       }
-      log("warn", `the drag of the ${stepText(step)} did nothing: once more`);
+      log(
+        "warn",
+        `the drag of the ${stepText(step)} did nothing (${line}): once more`
+      );
     }
   };
 

@@ -285,3 +285,118 @@ describe("a stop", () => {
     expect(run.state.grabbed).toHaveLength(4);
   });
 });
+
+describe("a Run in which something goes wrong elsewhere", () => {
+  test("TELEPORT that worked and then failed still brings the character back", async () => {
+    const run = sim();
+    const { game } = run.deps;
+    const { waitFor } = game;
+    let failed = false;
+    game.waitFor = (async (...args: Parameters<typeof waitFor>) => {
+      if (!failed && run.character.map === 300) {
+        failed = true;
+        throw new Error("the backend is busy");
+      }
+      return waitFor(...args);
+    }) as typeof waitFor;
+    await expect(runLenses(run.deps)).rejects.toThrow("the backend is busy");
+    expect(run.character).toMatchObject({ map: 251, auto: "on" });
+  });
+
+  test("a lost drag from the clipboard never takes another Lens on the retry", async () => {
+    const clean = sim({ lenses: swapped(1, 3) });
+    await runLenses(clean.deps);
+    const drags = clean.drags().length;
+    const parked = clean
+      .drags()
+      .findIndex(
+        (call) => call.op === "drag" && (call.args[0] as Point).y === 380
+      );
+    expect(parked).toBeGreaterThan(0);
+
+    const run = sim({
+      lenses: swapped(1, 3),
+      drags: [
+        ...Array.from({ length: parked }, () => "works" as const),
+        "lost",
+      ],
+    });
+    await runLenses(run.deps);
+    expect(run.where()).toEqual(PLANNED);
+    expect(run.drags()).toHaveLength(drags + 1);
+    expect(run.logs.join()).not.toContain("plan again");
+  });
+
+  test("over 1e9 the panels under it still tell a lost drag", async () => {
+    const run = sim({ multiplier: MULTIPLIER * 100, drags: ["lost"] });
+    await runLenses(run.deps);
+    expect(run.where()).toEqual(PLANNED);
+    expect(run.drags()).toHaveLength(5);
+  });
+
+  test("a move no line can tell is seen in a Save before one builds on it", async () => {
+    const run = sim({
+      multiplier: MULTIPLIER * 1e9,
+      lenses: swapped(1, 3),
+      drags: ["lost"],
+    });
+    run.saves.push(60_000, 60_000, 60_000);
+    await runLenses(run.deps).catch(() => {});
+    expect(run.state.pushedOut).toBe(0);
+    expect(run.where()).toEqual(PLANNED);
+    expect(run.logs.join()).toContain("plan again");
+  });
+
+  test("a Monocle moved by hand is seen by its Insight rate", async () => {
+    const run = sim();
+    await runLenses(run.deps);
+    // A Glass goes off by hand, so there is work, and a Save shows it.
+    run.state.lenses[1]!.observation = 0;
+    run.saves.push(60_000);
+    await run.deps.save.waitForNewer(0, { timeoutMs: 60_000 });
+    // Then a Monocle, which no Save shows yet.
+    run.state.lenses.find(
+      ({ kind }) => kind === "opticalMonocle"
+    )!.observation = 0;
+    const sent = run.drags().length;
+    run.saves.length = 0;
+    await expect(runLenses(run.deps)).rejects.toThrow("no newer Save");
+    expect(run.drags()).toHaveLength(sent);
+  });
+
+  test("a layout left undone is dropped once it lies, and when a better one is open", async () => {
+    const run = sim();
+    const layout = RESEARCH.lenses.map(({ kind, observation }) => ({
+      kind,
+      observation,
+    }));
+    // It is where the Lenses lie, and the plan has better places.
+    run.memory.startsOn(CHARACTER, layout, run.deps.now());
+    await runLenses(run.deps);
+    expect(run.where()).toEqual(PLANNED);
+
+    const low = sim();
+    low.memory.startsOn(
+      CHARACTER,
+      layout.map((lens) =>
+        lens.kind === "opticalMonocle" ? lens : { ...lens, observation: null }
+      ),
+      low.deps.now()
+    );
+    await runLenses(low.deps);
+    expect(low.where()).toEqual(PLANNED);
+  });
+
+  test("a stop says how many moves are left", async () => {
+    let sent = 0;
+    const run = sim({
+      onCall: (op) => {
+        if (op === "drag" && ++sent === 2) {
+          throw new OperationCancelledError();
+        }
+      },
+    });
+    await expect(runLenses(run.deps)).rejects.toThrow(OperationCancelledError);
+    expect(run.logs.at(-1)).toContain("3 moves of the plan are left");
+  });
+});

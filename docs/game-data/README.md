@@ -66,7 +66,7 @@ To refresh it:
 2. Run `bun scripts/trim-save.ts <raw save file>`. It prints the keys missing from this index.
 3. Add a row for each new key, run the script again, and run `bun test`.
 
-A key changes from `unknown` to `mapped` or `partly` in the same change that documents it; trim again so the Sample Save carries its value. The exceptions: `BundlesReceived`, `companion.l` and `OptLacc` stay `unknown` though [sushi-station.md](sushi-station.md#doublers) and [research.md](research.md#companions) say what they read of them, so the Sample Save carries no purchases; so do `ChestOrder` and `ChestQuantity` ([research.md](research.md#the-storage-chest)), so it carries no one's chest; and `QuestComplete_<char>` and `InventoryOrder_<char>` ([world-map.md](world-map.md#keys)), so it carries no one's items. `Ninja` is `partly`, but the Sample Save was not trimmed again for it (#411): its value there is still empty.
+A key changes from `unknown` to `mapped` or `partly` in the same change that documents it; trim again so the Sample Save carries its value. The exceptions: `BundlesReceived`, `companion.l` and `OptLacc` stay `unknown` though [sushi-station.md](sushi-station.md#doublers) and [research.md](research.md#companions) say what they read of them, so the Sample Save carries no purchases; so do `ChestOrder` and `ChestQuantity` ([research.md](research.md#the-storage-chest)), so it carries no one's chest; and `QuestComplete_<char>` and `InventoryOrder_<char>` ([world-map.md](world-map.md#keys)), so it carries no one's items. `Ninja` is `partly`, but its value in the Sample Save is still empty: trimming again needs a raw Save, and none was at hand in #411.
 
 ### `data`
 

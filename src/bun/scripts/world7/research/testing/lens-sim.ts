@@ -45,6 +45,8 @@ export type LensSimState = {
   multiplier: number;
   /** Lenses the game took hold of, by slot. */
   grabbed: number[];
+  /** Lenses a drop on a full Observation pushed out. */
+  pushedOut: number;
 };
 
 export const createLensSim = (options: LensSimOptions) => {
@@ -53,6 +55,7 @@ export const createLensSim = (options: LensSimOptions) => {
     open: false,
     multiplier: options.multiplier,
     grabbed: [],
+    pushedOut: 0,
   };
   const drags = [...(options.drags ?? [])];
   let mouse: Point = { x: 0, y: 0 };
@@ -110,6 +113,7 @@ export const createLensSim = (options: LensSimOptions) => {
     const others = placedOn(o).filter((other) => other !== lens);
     if (others.length >= capacity) {
       others[0]!.observation = null;
+      state.pushedOut++;
     }
     lens.observation = o;
   };
@@ -125,6 +129,9 @@ export const createLensSim = (options: LensSimOptions) => {
         : "1?23?";
     if (y === 552) {
       return `Lv.${options.level ?? options.account.level}`;
+    }
+    if (y === 449) {
+      return "AvailablePoints:11";
     }
     if (y === 432 && !found) {
       return `CURRENTRESEARCH:${show(lensSum(account(state.lenses)).value)}XP/HR??`;
@@ -214,7 +221,9 @@ export const createLensSim = (options: LensSimOptions) => {
           return { text: shown.text.get(y) ?? "", places: [], frame: shown.id };
         }
         shown = {
-          text: new Map([432, 454, 472, 552].map((line) => [line, text(line)])),
+          text: new Map(
+            [432, 449, 454, 472, 552].map((line) => [line, text(line)])
+          ),
           id: `frame-${++frame}`,
         };
         return { text: shown.text.get(y) ?? "", places: [], frame: shown.id };

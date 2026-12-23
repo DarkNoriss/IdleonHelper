@@ -116,16 +116,18 @@ const BESIDE: readonly Point[] = [
 const isIn = (at: Point, { x, y, reach }: Drawn): boolean =>
   Math.hypot(at.x - x, at.y - y) < reach;
 
+/** The slot of the Lens a press takes, the first in reach; null for none. */
+export const lensAt = (lenses: readonly Lens[], at: Point): number | null => {
+  const slot = drawn(lenses).findIndex((lens) => isIn(at, lens));
+  return slot < 0 ? null : slot;
+};
+
 /** Where a press takes the Lens of `slot`: the game takes the first slot in
  *  reach. Its middle when no point has it alone. */
 export const grabPoint = (lenses: readonly Lens[], slot: number): Point => {
-  const all = drawn(lenses);
-  const own = all[slot]!;
+  const own = drawn(lenses)[slot]!;
   const points = BESIDE.map(({ x, y }) => ({ x: own.x + x, y: own.y + y }));
-  return (
-    points.find((at) => all.findIndex((other) => isIn(at, other)) === slot) ??
-    points[0]!
-  );
+  return points.find((at) => lensAt(lenses, at) === slot) ?? points[0]!;
 };
 
 /** The empty bottom row of the clipboard. */

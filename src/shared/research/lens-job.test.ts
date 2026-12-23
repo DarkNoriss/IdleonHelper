@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Lens } from "@/types/research";
-import { agrees, planLensJob, type LensJob } from "./lens-job";
+import { agrees, jobTo, planLensJob, type LensJob } from "./lens-job";
 import { lensSum } from "./rules";
 import { KNOWN, RESEARCH, SCREEN_RATE } from "./testing/known-account";
 
@@ -17,11 +17,10 @@ const job = (
   layout: readonly Lens[],
   lenses: readonly Lens[] = RESEARCH.lenses
 ): LensJob =>
-  planLensJob({
-    account: KNOWN,
+  jobTo(layout, {
+    account: { ...KNOWN, counted: undefined, lenses },
     lenses: [...lenses],
     multiplier: MULTIPLIER,
-    layout: [...layout],
   });
 
 const slotOf = (kind: string, observation: number): number =>
@@ -73,17 +72,24 @@ describe("what the Research screen should say", () => {
   });
 
   test("a step whose lines are over 1e9 has no check", () => {
-    const [step] = planLensJob({
+    const [step] = jobTo(place(slotOf("magnifyingGlass", 13), 0), {
       account: KNOWN,
       lenses: RESEARCH.lenses,
       multiplier: MULTIPLIER * 1e9,
-      layout: place(slotOf("magnifyingGlass", 13), 0),
     }).steps;
     expect(step!.arrives).toBeNull();
   });
 });
 
 describe("the layout", () => {
+  const left = (layout: Lens[]): LensJob =>
+    planLensJob({
+      account: KNOWN,
+      lenses: RESEARCH.lenses,
+      multiplier: MULTIPLIER,
+      layout,
+    });
+
   test("is the one-use plan's when none is left over", () => {
     const planned = planLensJob({
       account: KNOWN,
@@ -91,15 +97,28 @@ describe("the layout", () => {
       multiplier: MULTIPLIER,
       layout: null,
     });
-    expect(planned.rateAfter).toBeGreaterThanOrEqual(planned.rateNow);
+    expect(planned.rateAfter).toBeGreaterThanOrEqual(planned.rateNow!);
   });
 
   test("left over is dropped when it no longer fits the account", () => {
     const unfound = KNOWN.observations.findIndex(({ found }) => !found);
-    const old = place(0, unfound);
-    expect(
-      job(old).layout.some(({ observation }) => observation === unfound)
-    ).toBe(false);
+    const { layout } = left(place(0, unfound));
+    expect(layout.some(({ observation }) => observation === unfound)).toBe(
+      false
+    );
+  });
+
+  test("left over goes on while nothing earns more, and else is dropped", () => {
+    const monocle = RESEARCH.lenses.findIndex(
+      ({ kind }) => kind === "opticalMonocle"
+    );
+    const asGood = place(monocle, 0);
+    expect(left(asGood).steps).toMatchObject([
+      { kind: "opticalMonocle", to: 0 },
+    ]);
+    const worse = place(slotOf("magnifyingGlass", 13), 0);
+    const { rateNow, rateAfter } = left(worse);
+    expect(rateAfter).toBeGreaterThanOrEqual(rateNow!);
   });
 });
 

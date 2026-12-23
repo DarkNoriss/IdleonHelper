@@ -1,6 +1,7 @@
 // The Research Script's planning thread (ADR 0014, #411): the Lens layout,
 // the drags to it and what the screen should say after each, asked by
 // `planning-thread.ts` so the Bun main thread stays free to hear Stop.
+import { errorMessage } from "@/shared/error-message";
 import { type LensJobRequest, planLensJob } from "@/shared/research/lens-job";
 import type {
   PlanningMessage,
@@ -25,7 +26,7 @@ self.addEventListener(
     } catch (error) {
       reply = {
         id,
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage(error),
       };
     }
     self.postMessage(reply);

@@ -3,25 +3,30 @@
 // Save is true, plays the plan's drags with a check after each, reads the
 // rate they give, and brings the character back.
 //
-// The plan is the one-use one (ADR 0054): today's EXP per hour never drops.
+// The plan is the one-use one (ADR 0056): today's EXP per hour never drops.
 
 import { parseResearch } from "../../../../parsers/research";
 import { parseWhereabouts } from "../../../../parsers/whereabouts";
 import { errorMessage } from "../../../../shared/error-message";
 import {
   agrees,
+  insightRate,
   type LensJob,
   type LensJobRequest,
   MOST_DIGITS,
+  panelSum,
   totalRate,
 } from "../../../../shared/research/lens-job";
+import type { LensStep } from "../../../../shared/research/lens-moves";
 import {
   insightPerHour,
+  lensesPerObservation,
   lensSum,
   owned,
   type ResearchAccount,
 } from "../../../../shared/research/rules";
 import { savedAccountOf } from "../../../../shared/research/saved-account";
+import { OBSERVATIONS } from "../../../../shared/research/tables";
 import { NO_TRIP_TEXT, openWorlds } from "../../../../shared/research/trip";
 import { townOf } from "../../../../shared/research/world-map";
 import { CLOUD_WRITE_INTERVAL_MS } from "../../../../shared/save-lag";
@@ -34,9 +39,21 @@ import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { FrozenFrames } from "../../_shared/back-off";
 import { readAuto } from "../../game-nav/auto";
 import { teleportTo, type Teleporter } from "../../game-nav/teleport";
-import { bringBack, findHome, keepAuto, mapName, NEWER_SAVE_MS } from "./away";
+import {
+  type AwayLog,
+  bringBack,
+  findHome,
+  keepAuto,
+  mapName,
+  NEWER_SAVE_MS,
+} from "./away";
 import { type LensMemory, SAVE_TRAVEL_MS } from "./lens-memory";
-import { createPlayer, readRate, stepText } from "./lens-player";
+import {
+  createPlayer,
+  readRate,
+  type StepFailure,
+  stepText,
+} from "./lens-player";
 import {
   findDesk,
   isResearchOpen,
@@ -50,7 +67,7 @@ export type LensesDeps = {
   memory: LensMemory;
   /** Plans off the Bun main thread (ADR 0014). */
   plan: (request: LensJobRequest) => Promise<LensJob>;
-  log: (level: "info" | "warn" | "error", msg: string) => void;
+  log: AwayLog;
   /** Waits; throws when the Run is cancelled. */
   wait: (ms: number) => Promise<void>;
   now: () => number;
@@ -62,10 +79,6 @@ const TOWN_WORLD = 7;
 const OPEN_TRIES = 3;
 const DESK_POLL_MS = 500;
 const DESK_POLLS = 10;
-
-/** For a rate the screen does not give in whole numbers: every line it would
- *  predict is over what can be checked. */
-const UNKNOWN_MULTIPLIER = 1e300;
 
 type Known = {
   character: number;
@@ -154,15 +167,26 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
     if (!sure || lensesWaiting() > 0) {
       return null;
     }
-    const { steps } = await plan({
-      account: known.account,
-      lenses,
-      multiplier: 1,
-      layout: memory.undone(character, now()),
-    });
-    return steps.length > 0
-      ? null
-      : "every Lens is where the plan wants it, by the last Save";
+    const hasSteps = async (): Promise<boolean> => {
+      const { steps } = await plan({
+        account: known.account,
+        lenses,
+        multiplier: null,
+        layout: memory.undone(character, now()),
+      });
+      return steps.length > 0;
+    };
+    if (await hasSteps()) {
+      return null;
+    }
+    // What an earlier Run left undone lies by now: plan anew.
+    if (memory.undone(character, now()) !== null) {
+      memory.finished(character);
+      if (await hasSteps()) {
+        return null;
+      }
+    }
+    return "every Lens is where the plan wants it, by the last Save";
   };
   const reason = await nothingToDo();
   if (reason !== null) {
@@ -245,6 +269,32 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
     );
   };
 
+  /** Whether every Observation with an Optical Monocle earns its Insight. */
+  const isInsightAsSaved = async (multiplier: number): Promise<boolean> => {
+    const account = accountNow();
+    const studied = new Set(
+      account.lenses.flatMap(({ kind, observation }) =>
+        kind === "opticalMonocle" && observation !== null ? [observation] : []
+      )
+    );
+    let agree = true;
+    for (const observation of studied) {
+      const predicted = insightRate(account, multiplier, observation);
+      if (predicted >= MOST_DIGITS) {
+        continue;
+      }
+      const { value } = await readRate(deps, "insight", observation, predicted);
+      if (value === null || !agrees(value, predicted)) {
+        agree = false;
+        log(
+          "warn",
+          `the Insight rate of ${OBSERVATIONS[observation]!.name}: predicted ${digits(predicted)}, read ${value === null ? "no number" : digits(value)}`
+        );
+      }
+    }
+    return agree;
+  };
+
   /** Whether the screen shows the account of the Save; one warning line for
    *  each difference. */
   const isAsSaved = async (): Promise<{
@@ -255,7 +305,9 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
     const { account } = known;
     const level = await readLevel(game);
     const levelAgrees = level === null || level === account.level;
-    if (!levelAgrees) {
+    if (level === null) {
+      log("warn", "the Research level on screen does not read");
+    } else if (!levelAgrees) {
       log(
         "warn",
         `the Research level: predicted ${account.level}, read ${level}`
@@ -265,7 +317,9 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
     const points = await readPoints(game);
     const pointsAgree =
       points === null || missing.length > 0 || points === value.pointsLeft;
-    if (!pointsAgree) {
+    if (points === null) {
+      log("warn", "the Research Points left on screen do not read");
+    } else if (!pointsAgree) {
       log(
         "warn",
         `the Research Points left: predicted ${value.pointsLeft}, read ${points}`
@@ -293,15 +347,20 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
         `the total rate: predicted ${digits(predicted)}, read ${digits(total)}`
       );
     }
+    // Monocles do not touch the total rate, so their panels are read.
+    const monoclesAgree =
+      multiplier === null ||
+      !rateAgrees ||
+      (await isInsightAsSaved(multiplier));
     return {
       total,
       levelAgrees,
-      allAgree: levelAgrees && pointsAgree && rateAgrees,
+      allAgree: levelAgrees && pointsAgree && rateAgrees && monoclesAgree,
     };
   };
 
   /** Makes sure where the Lenses are and what the multiplier is. */
-  const measure = async (): Promise<number> => {
+  const measure = async (): Promise<number | null> => {
     let seen = await isAsSaved();
     if (!lensesNow().sure) {
       log("info", "the last Run ended in the middle of a move");
@@ -342,32 +401,89 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
   };
 
   /** Keeps a rate read with the Lenses where they are now; returns the
-   *  multiplier. */
-  const takeRate = (total: number | null): number => {
+   *  multiplier, null when no line gives it. */
+  const takeRate = async (total: number | null): Promise<number | null> => {
     const account = accountNow();
     if (total === null) {
-      return UNKNOWN_MULTIPLIER;
+      return multiplierOfPanel(account);
     }
     memory.readRate(character, account, total, now());
     const sum = lensSum(account).value;
-    return sum > 0 && total > 0 ? total / sum : UNKNOWN_MULTIPLIER;
+    return sum > 0 && total > 0 ? total / sum : null;
   };
 
+  /** With the total too short to use, by the highest rate of one Observation
+   *  that is still written in full. */
+  const multiplierOfPanel = async (
+    account: ResearchAccount
+  ): Promise<number | null> => {
+    const panels = account.observations
+      .map((_, observation) => ({
+        observation,
+        sum: panelSum(account, observation),
+      }))
+      .filter(({ sum }) => sum > 0)
+      .sort((a, b) => b.sum - a.sum);
+    for (const { observation, sum } of panels) {
+      const { value } = await readRate(deps, "research", observation, null);
+      if (value !== null && value > 0) {
+        return value / sum;
+      }
+    }
+    return null;
+  };
+
+  /** Moves no line on screen could tell, until a Save shows them. */
+  let untold: LensStep[] = [];
+  /** Moves of the plan not made yet, for the log. */
+  let movesLeft = 0;
+
   const player = createPlayer(deps, (lenses, sure) =>
-    memory.dragged(character, lenses, now(), sure)
+    memory.dragged(character, lenses, now(), sure && untold.length === 0)
   );
 
-  type Played =
-    | { ok: true }
-    | {
-        ok: false;
-        reason: string;
-        expected: Lens[];
-        sameFrames: boolean;
-      };
+  type Played = { ok: true } | StepFailure;
+
+  /** Waits for a Save that shows the moves no line could tell; null when it
+   *  shows them. */
+  const seeUntold = async (lenses: Lens[]): Promise<StepFailure | null> => {
+    log(
+      "info",
+      "the screen cannot tell every move: wait for a Save that shows them"
+    );
+    const came = await newerSave(
+      memory.shownFrom(character),
+      CLOUD_WRITE_INTERVAL_MS
+    );
+    if (came && sameLenses(known.lenses, lenses)) {
+      untold = [];
+      return null;
+    }
+    return {
+      ok: false,
+      reason: came
+        ? "the Save does not show every Lens where it was put"
+        : "no Save showed the moves in 5 minutes",
+      expected: lenses,
+      sameFrames: false,
+    };
+  };
+
+  /** Whether a step goes wrong when a move no line could tell did nothing:
+   *  its Lens is not there, or its target is still full. */
+  const buildsOnUntold = (lenses: Lens[], { slot, to }: LensStep): boolean => {
+    const stillOn = untold.filter(({ from }) => to !== null && from === to);
+    const on = lenses.filter(({ observation }) => observation === to).length;
+    return (
+      untold.some((move) => move.slot === slot) ||
+      (stillOn.length > 0 &&
+        on + stillOn.length >= lensesPerObservation(known.account.level))
+    );
+  };
 
   /** Plays the way to the layout. */
-  const playPlan = async (multiplier: number): Promise<Played> => {
+  const playPlan = async (multiplier: number | null): Promise<Played> => {
+    untold = [];
     const job = await plan({
       account: known.account,
       lenses: lensesNow().lenses,
@@ -381,65 +497,57 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
     }
     memory.startsOn(character, job.layout, now());
     let { lenses } = lensesNow();
-    let allTold = true;
+    movesLeft = job.steps.length;
     for (const [i, step] of job.steps.entries()) {
       log("info", `move ${i + 1} of ${job.steps.length}: ${stepText(step)}`);
+      if (buildsOnUntold(lenses, step)) {
+        const failed = await seeUntold(lenses);
+        if (failed !== null) {
+          return failed;
+        }
+      }
       const result = await player.play(lenses, step);
       if (!result.ok) {
         return result;
       }
       ({ lenses } = result);
-      allTold &&= result.told;
+      movesLeft--;
+      if (!result.told) {
+        untold.push(step);
+      }
     }
-    const isChecked = job.rateAfter < MOST_DIGITS;
-    const total = await readTotal(isChecked ? job.rateAfter : null);
-    if (isChecked && (total === null || !agrees(total, job.rateAfter))) {
-      log(
-        "warn",
-        `the total rate after the moves: predicted ${digits(job.rateAfter)}, read ${total === null ? "1e9 or more" : digits(total)}`
-      );
+    const { rateAfter } = job;
+    const isChecked = rateAfter !== null && rateAfter < MOST_DIGITS;
+    const total = await readTotal(isChecked ? rateAfter : null);
+    if (isChecked && (total === null || !agrees(total, rateAfter))) {
       return {
         ok: false,
-        reason: "the total rate after the moves is not the predicted one",
+        reason: `the total rate after the moves: predicted ${digits(rateAfter)}, read ${total === null ? "1e9 or more" : digits(total)}`,
         expected: lenses,
         sameFrames: false,
       };
     }
-    if (!allTold) {
-      log(
-        "info",
-        "the screen cannot tell every move: wait for a Save that shows them"
-      );
-      const came = await newerSave(
-        memory.shownFrom(character),
-        CLOUD_WRITE_INTERVAL_MS
-      );
-      if (!came || !sameLenses(known.lenses, lenses)) {
-        return {
-          ok: false,
-          reason: came
-            ? "the Save does not show every Lens where it was put"
-            : "no Save showed the moves in 5 minutes",
-          expected: lenses,
-          sameFrames: false,
-        };
+    if (untold.length > 0) {
+      const failed = await seeUntold(lenses);
+      if (failed !== null) {
+        return failed;
       }
     }
-    takeRate(total);
+    if (total !== null) {
+      await takeRate(total);
+    }
     memory.finished(character);
     log(
       "info",
       total === null
         ? "every Lens is in its place"
-        : `every Lens is in its place: ${digits(total)} EXP per hour, ${digits(job.rateNow)} before`
+        : `every Lens is in its place: ${digits(total)} EXP per hour${job.rateNow === null ? "" : `, ${digits(job.rateNow)} before`}`
     );
     return { ok: true };
   };
 
   /** Finds out from a newer Save what the game has, once a Run. */
-  const recover = async (
-    failed: Extract<Played, { ok: false }>
-  ): Promise<number> => {
+  const recover = async (failed: StepFailure): Promise<number | null> => {
     log(
       "warn",
       `${failed.reason}: wait for a Save written after the last move, at most 5 minutes`
@@ -527,10 +635,12 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
   let at = home.map;
   /** For the log, also while it is between two maps. */
   let place = mapName(at);
+  /** From the first TELEPORT on, whether or not it was seen to work. */
+  let hasLeft = false;
 
   const goHome = async (): Promise<void> => {
     await clearScreen();
-    if (at !== end) {
+    if (hasLeft) {
       place = `${mapName(at)} or ${mapName(end)}`;
       await bringBack(teleporter, log, { to: end, from: at, auto: autoBefore });
       at = end;
@@ -545,9 +655,9 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
       if (at !== town) {
         log("info", `go to ${mapName(town)}`);
         place = `${mapName(at)} or ${mapName(town)}`;
+        hasLeft = true;
         const went = await teleportTo(teleporter, town);
         if (went === "closed" || went === "stayed") {
-          place = mapName(at);
           throw new LensesFailed(
             `TELEPORT did not take the character to ${mapName(town)}`
           );
@@ -577,7 +687,7 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
     ) {
       log(
         "warn",
-        `stopped with the character on ${place}: its own map is ${mapName(home.map)}, and AUTO was ${autoBefore}`
+        `stopped with the character on ${place}: its own map is ${mapName(home.map)}, and AUTO was ${autoBefore}${movesLeft > 0 ? `. ${movesLeft} moves of the plan are left: the next Run goes on from there` : ""}`
       );
     }
     throw error;
