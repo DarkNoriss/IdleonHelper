@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "bun scripts/ensure-backend.ts && vite build && bun run --parallel dev:view dev:app",
     "dev:view": "vite",
+    "prototype:research": "vite --config prototypes/research-page-373/vite.config.ts",
     "dev:app": "electrobun dev --watch",
     "start": "bun scripts/ensure-backend.ts && vite build && electrobun dev",
     "test": "bun test --parallel --timeout=30000 --path-ignore-patterns='**/*.perf.test.ts'",

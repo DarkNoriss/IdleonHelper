@@ -25,6 +25,7 @@ export const pageRegistry = {
   "world6/summoning": () => import("./pages/world-6/summoning/index"),
   "world6/emperor": () => import("./pages/world-6/emperor/index"),
   "world7/sushi-station": () => import("./pages/world-7/sushi-station/index"),
+  "world7/research": () => import("./pages/world-7/research/prototype-index"),
 } as const satisfies Record<
   NavigationPage,
   () => Promise<{ default: React.ComponentType }>

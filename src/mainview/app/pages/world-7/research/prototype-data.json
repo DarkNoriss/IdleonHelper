@@ -1,0 +1,1812 @@
+{
+  "seen": "2026-12-22T18:02:25.281Z",
+  "open": 29,
+  "perObservation": 2,
+  "points": 11,
+  "rolls": 9,
+  "observations": [
+    {
+      "o": 0,
+      "name": "Bored Tree",
+      "need": 1,
+      "map": 14,
+      "roll": 1,
+      "found": true,
+      "base": 4
+    },
+    {
+      "o": 1,
+      "name": "Shopping Oyseter",
+      "need": 3,
+      "map": 300,
+      "roll": 30,
+      "found": true,
+      "base": 7.45
+    },
+    {
+      "o": 2,
+      "name": "Bridge Plank",
+      "need": 5,
+      "map": 51,
+      "roll": 50,
+      "found": true,
+      "base": 11.866086783905939
+    },
+    {
+      "o": 3,
+      "name": "Carrot Patch",
+      "need": 6,
+      "map": 24,
+      "roll": 60,
+      "found": true,
+      "base": 16.997732807069553
+    },
+    {
+      "o": 4,
+      "name": "Salty Seawebs",
+      "need": 8,
+      "map": 301,
+      "roll": 70,
+      "found": true,
+      "base": 24.24621861445165
+    },
+    {
+      "o": 5,
+      "name": "Dogbone Tombstone",
+      "need": 10,
+      "map": 27,
+      "roll": 75,
+      "found": true,
+      "base": 30.82792410573377
+    },
+    {
+      "o": 6,
+      "name": "Ominous Signage",
+      "need": 11,
+      "map": 19,
+      "roll": 80,
+      "found": true,
+      "base": 38.09053809199722
+    },
+    {
+      "o": 7,
+      "name": "Canyon Pointerino",
+      "need": 13,
+      "map": 59,
+      "roll": 82,
+      "found": true,
+      "base": 46.07621630767338
+    },
+    {
+      "o": 8,
+      "name": "Corange Coral",
+      "need": 15,
+      "map": 302,
+      "roll": 85,
+      "found": true,
+      "base": 57.094050272537515
+    },
+    {
+      "o": 9,
+      "name": "Oasis Erosion",
+      "need": 17,
+      "map": 73,
+      "roll": 90,
+      "found": true,
+      "base": 67.01216330619627
+    },
+    {
+      "o": 10,
+      "name": "Barnacle Brothers",
+      "need": 20,
+      "map": 304,
+      "roll": 92,
+      "found": true,
+      "base": 77.949124373329
+    },
+    {
+      "o": 11,
+      "name": "Green Shallowrock",
+      "need": 22,
+      "map": 303,
+      "roll": 93,
+      "found": true,
+      "base": 90.04315894242214
+    },
+    {
+      "o": 12,
+      "name": "Broken Spacerocks",
+      "need": 24,
+      "map": 154,
+      "roll": 93,
+      "found": true,
+      "base": 107.12037654873161
+    },
+    {
+      "o": 13,
+      "name": "Meenie Cactus",
+      "need": 27,
+      "map": 69,
+      "roll": 94,
+      "found": true,
+      "base": 122.57376673361793
+    },
+    {
+      "o": 14,
+      "name": "Coraltree Branch",
+      "need": 30,
+      "map": 305,
+      "roll": 95,
+      "found": true,
+      "base": 139.88133793198006
+    },
+    {
+      "o": 15,
+      "name": "Useless Anchor",
+      "need": 31,
+      "map": 61,
+      "roll": 95,
+      "found": true,
+      "base": 159.34809861772663
+    },
+    {
+      "o": 16,
+      "name": "Oboe Coral Trio",
+      "need": 34,
+      "map": 308,
+      "roll": 96,
+      "found": true,
+      "base": 187.55988326281684
+    },
+    {
+      "o": 17,
+      "name": "Spadespire",
+      "need": 37,
+      "map": 70,
+      "roll": 96,
+      "found": true,
+      "base": 213.42240691551478
+    },
+    {
+      "o": 18,
+      "name": "Seaswept Ruins",
+      "need": 40,
+      "map": 307,
+      "roll": 97,
+      "found": true,
+      "base": 242.90029603738213
+    },
+    {
+      "o": 19,
+      "name": "Tetrino Stones",
+      "need": 42,
+      "map": 65,
+      "roll": 97,
+      "found": true,
+      "base": 276.62555982312534
+    },
+    {
+      "o": 20,
+      "name": "Stalagtite",
+      "need": 45,
+      "map": 118,
+      "roll": 97,
+      "found": true,
+      "base": 326.2300378037618
+    },
+    {
+      "o": 21,
+      "name": "OG Secret Rock",
+      "need": 48,
+      "map": 64,
+      "roll": 98,
+      "found": true,
+      "base": 372.50064133244456
+    },
+    {
+      "o": 22,
+      "name": "Happy Piggy",
+      "need": 50,
+      "map": 157,
+      "roll": 98,
+      "found": true,
+      "base": 425.9676344722345
+    },
+    {
+      "o": 23,
+      "name": "Treeception",
+      "need": 52,
+      "map": 18,
+      "roll": 99,
+      "found": true,
+      "base": 487.9118554285923
+    },
+    {
+      "o": 24,
+      "name": "Keymaster",
+      "need": 55,
+      "map": 12,
+      "roll": 100,
+      "found": true,
+      "base": 579.1921983340392
+    },
+    {
+      "o": 25,
+      "name": "Space Drip",
+      "need": 57,
+      "map": 159,
+      "roll": 100,
+      "found": true,
+      "base": 665.9307350028212
+    },
+    {
+      "o": 26,
+      "name": "Coralcave Coral",
+      "need": 60,
+      "map": 311,
+      "roll": 100,
+      "found": false,
+      "base": 767.0400774123058
+    },
+    {
+      "o": 27,
+      "name": "Unblinking Eye",
+      "need": 63,
+      "map": 163,
+      "roll": 100,
+      "found": false,
+      "base": 885.0866934951742
+    },
+    {
+      "o": 28,
+      "name": "Monster Decoy",
+      "need": 66,
+      "map": 315,
+      "roll": 101,
+      "found": false,
+      "base": 1057.8033001233716
+    },
+    {
+      "o": 29,
+      "name": "Standard Stump",
+      "need": 70,
+      "map": 16,
+      "roll": 101,
+      "found": false,
+      "base": 1224.845850580721
+    },
+    {
+      "o": 30,
+      "name": "Big Ol Reef",
+      "need": 72,
+      "map": 309,
+      "roll": 101,
+      "found": false,
+      "base": 1420.5166680739067
+    },
+    {
+      "o": 31,
+      "name": "Oasis Palm",
+      "need": 74,
+      "map": 53,
+      "roll": 101,
+      "found": false,
+      "base": 1649.9222699789004
+    },
+    {
+      "o": 32,
+      "name": "Stalagmite",
+      "need": 76,
+      "map": 110,
+      "roll": 102,
+      "found": false,
+      "base": 1981.6760277110798
+    },
+    {
+      "o": 33,
+      "name": "Rope Lamp",
+      "need": 78,
+      "map": 62,
+      "roll": 102,
+      "found": false,
+      "base": 2307.6687406164638
+    },
+    {
+      "o": 34,
+      "name": "Unremarkable Rock",
+      "need": 80,
+      "map": 312,
+      "roll": 102,
+      "found": false,
+      "base": 2690.477284456396
+    },
+    {
+      "o": 35,
+      "name": "Standard Mine",
+      "need": 82,
+      "map": 316,
+      "roll": 103,
+      "found": false,
+      "base": 3140.2139003211364
+    },
+    {
+      "o": 36,
+      "name": "Ancient Chainrope",
+      "need": 84,
+      "map": 11,
+      "roll": 103,
+      "found": false,
+      "base": 3782.0847392011124
+    },
+    {
+      "o": 37,
+      "name": "Birchtree Bitty",
+      "need": 87,
+      "map": 17,
+      "roll": 104,
+      "found": false,
+      "base": 4421.7104063787365
+    },
+    {
+      "o": 38,
+      "name": "Unreachable Grate",
+      "need": 90,
+      "map": 15,
+      "roll": 104,
+      "found": false,
+      "base": 5173.685678382401
+    },
+    {
+      "o": 39,
+      "name": "Genuine Deadwood",
+      "need": 92,
+      "map": 26,
+      "roll": 104,
+      "found": false,
+      "base": 6057.968893156929
+    },
+    {
+      "o": 40,
+      "name": "Rifty Crystals",
+      "need": 94,
+      "map": 166,
+      "roll": 105,
+      "found": false,
+      "base": 7303.676187148055
+    },
+    {
+      "o": 41,
+      "name": "Pirate Flag",
+      "need": 97,
+      "map": 316,
+      "roll": 105,
+      "found": false,
+      "base": 8560.406032962504
+    },
+    {
+      "o": 42,
+      "name": "Happy Tree",
+      "need": 100,
+      "map": 1,
+      "roll": 105,
+      "found": false,
+      "base": 10038.634082420687
+    }
+  ],
+  "squares": [
+    {
+      "i": 31,
+      "name": "Smart Eye",
+      "max": 3,
+      "lv": 3,
+      "owner": 0,
+      "exp": true,
+      "text": "Raises the minimum possible Roll by +1 for each failed Roll, up to +5. This resets back to 0 upon a successful Roll. Also +{% Research EXP Gain."
+    },
+    {
+      "i": 47,
+      "name": "Sticker-it To Em!",
+      "max": 2,
+      "lv": 2,
+      "owner": -1,
+      "exp": false,
+      "text": "Unlocks a new TRUE Damage Multiplier as shown in the Sticker Depot, which goes up by +1% for every Sticker you find!"
+    },
+    {
+      "i": 48,
+      "name": "Materials Science",
+      "max": 4,
+      "lv": 0,
+      "owner": 1,
+      "exp": false,
+      "text": "Reduces the Cycle Time for the Polymerization tab in the Refinery by 25%"
+    },
+    {
+      "i": 49,
+      "name": "Polymer Refinery",
+      "max": 2,
+      "lv": 1,
+      "owner": 1,
+      "exp": false,
+      "text": "Unlocks a new tab in the Refinery, POLYMERIZATION! Also, +5% faster refinery cycles for ALL tabs!"
+    },
+    {
+      "i": 50,
+      "name": "Pts Every Ten",
+      "max": 1,
+      "lv": 1,
+      "owner": 1,
+      "exp": true,
+      "text": "Get +5 extra Research PTS every 10 Research LVs! Also, +{% Research EXP Gain!"
+    },
+    {
+      "i": 51,
+      "name": "Sharp Eye",
+      "max": 4,
+      "lv": 4,
+      "owner": 0,
+      "exp": true,
+      "text": "Increase the max possible Roll while searching for new observations by +5, and +{% Research EXP gain!"
+    },
+    {
+      "i": 52,
+      "name": "Holding Onto You",
+      "max": 3,
+      "lv": 3,
+      "owner": 0,
+      "exp": true,
+      "text": "Twists the Kaleidoscope behind both of your eyes, increasing their effect by +10%"
+    },
+    {
+      "i": 67,
+      "name": "Stickery Crowns",
+      "max": 3,
+      "lv": 3,
+      "owner": -1,
+      "exp": false,
+      "text": "For every King Rat Crown you reclaim, your Megacrop growth chance goes up by 25%. Total Bonus:^x"
+    },
+    {
+      "i": 68,
+      "name": "Boony Crowns",
+      "max": 1,
+      "lv": 1,
+      "owner": 1,
+      "exp": true,
+      "text": "For every King Rat Crown you reclaim, all your stickers gives 1% higher bonuses. Total Bonus:$%"
+    },
+    {
+      "i": 69,
+      "name": "Adequate Sized, Actually",
+      "max": 2,
+      "lv": 1,
+      "owner": 1,
+      "exp": false,
+      "text": "All Tiny Cogs you get have a 50% chance be 1 Tier higher than they otherwise would've been! Huge, honestly!"
+    },
+    {
+      "i": 70,
+      "name": "Takin' Notes",
+      "max": 4,
+      "lv": 4,
+      "owner": 3,
+      "exp": true,
+      "text": "Multiplies Research EXP gain by 12x, TRUE multiplier style! So this bonus will never be additive!"
+    },
+    {
+      "i": 71,
+      "name": "Powered Down Research",
+      "max": 2,
+      "lv": 1,
+      "owner": 0,
+      "exp": false,
+      "text": "Further increases your Research AFK Gains rate by +1%, in your unending quest for 100%"
+    },
+    {
+      "i": 72,
+      "name": "Kaleidoscope",
+      "max": 4,
+      "lv": 4,
+      "owner": 0,
+      "exp": true,
+      "text": "Gives +5 Kaleidoscopes to use for Observations! Also, +{% Kaleidoscope effect!"
+    },
+    {
+      "i": 86,
+      "name": "Equinox Nightmares",
+      "max": 3,
+      "lv": 1,
+      "owner": -1,
+      "exp": false,
+      "text": "Unlocks new dreams to complete at the Equinox Valley in World 3! Also boosts Equinox Bar Fill Rate by 20x"
+    },
+    {
+      "i": 87,
+      "name": "Gaming Zuperbits",
+      "max": 2,
+      "lv": 2,
+      "owner": -1,
+      "exp": false,
+      "text": "Unlocks the Zuperbits page of Superbits in Gaming! Yea, you ain't done with those just yet! Also gives 200x Gaming Bit Multi!"
+    },
+    {
+      "i": 88,
+      "name": "Sticker Depot",
+      "max": 3,
+      "lv": 2,
+      "owner": 1,
+      "exp": false,
+      "text": "Unlocks the Sticker mechanic for Farming! Also, boosts Megacrop growth chance by 50x"
+    },
+    {
+      "i": 89,
+      "name": "Tiny Cogs",
+      "max": 4,
+      "lv": 4,
+      "owner": 3,
+      "exp": false,
+      "text": "Unlocks the Tiny Cog board, and generates a single Tiny Cog per day! Also boosts Flaggy Rate by 200x"
+    },
+    {
+      "i": 90,
+      "name": "Observationalistic",
+      "max": 4,
+      "lv": 4,
+      "owner": 3,
+      "exp": true,
+      "text": "Gives you +1 more Daily Rolls for getting new Observations! Also, +{% Research EXP gain!"
+    },
+    {
+      "i": 91,
+      "name": "Optical Monocle",
+      "max": 4,
+      "lv": 4,
+      "owner": 3,
+      "exp": true,
+      "text": "Gives +1 Optical Monocles to use for Observations! Also +{% Insight EXP gain, to level up your Observations faster with!"
+    },
+    {
+      "i": 92,
+      "name": "Oracular Spectacular",
+      "max": 2,
+      "lv": 2,
+      "owner": 3,
+      "exp": true,
+      "text": "Taking only what you need from it, your Optical Monocles generate +25% more Insight!"
+    },
+    {
+      "i": 93,
+      "name": "Game Design 101",
+      "max": 3,
+      "lv": 3,
+      "owner": 2,
+      "exp": true,
+      "text": "Psst... you forgot to give Observation LV a purpose while helping Lava research new content! How about you do... Observations give 4x more EXP per LV!"
+    },
+    {
+      "i": 94,
+      "name": "Game Design 102",
+      "max": 4,
+      "lv": 4,
+      "owner": 2,
+      "exp": true,
+      "text": "Design problem, why would players level up old Observations? How about... +1% Research EXP per TOTAL Observation LV! Total Bonus:$%"
+    },
+    {
+      "i": 105,
+      "name": "Revival of the Undead Battalion",
+      "max": 1,
+      "lv": 1,
+      "owner": -1,
+      "exp": false,
+      "text": "Your Sailing Boats turn into the Undead Battalion at LV 400+ These boats find 3x more Treasure, are 3x faster, and have 3x higher Artifact Find Chance!"
+    },
+    {
+      "i": 106,
+      "name": "The Maw",
+      "max": 4,
+      "lv": 4,
+      "owner": -1,
+      "exp": false,
+      "text": "Unlocks a new island in Sailing, THE MAW! Also, 25x Artifact Find Chance. You'll need it."
+    },
+    {
+      "i": 107,
+      "name": "Palettable Crowns",
+      "max": 1,
+      "lv": 1,
+      "owner": -1,
+      "exp": false,
+      "text": "+3% Palette Luck for every King Rat Crown you reclaim. Total Bonus:$%"
+    },
+    {
+      "i": 108,
+      "name": "Rat King of Olde",
+      "max": 2,
+      "lv": 1,
+      "owner": -1,
+      "exp": false,
+      "text": "You can now buy the Rat King from the Import Shop in Gaming! Also, +25% King Tokens per hour!"
+    },
+    {
+      "i": 109,
+      "name": "Transcendent Artifacts",
+      "max": 1,
+      "lv": 1,
+      "owner": -1,
+      "exp": false,
+      "text": "Unlocks Transcendent Sailing Artifacts tier, and boosts Artifact Find Chance by a smol +25%"
+    },
+    {
+      "i": 110,
+      "name": "All Night Studying",
+      "max": 2,
+      "lv": 2,
+      "owner": 3,
+      "exp": true,
+      "text": "Boosts Research EXP gain by +50% You'll be filling out this Grid in no time at all!"
+    },
+    {
+      "i": 111,
+      "name": "Research AFK Gains",
+      "max": 2,
+      "lv": 2,
+      "owner": 3,
+      "exp": false,
+      "text": "+5% Research AFK Gains. This affects OFFLINE gains for Research, Minehead, Insight... everything Research related!"
+    },
+    {
+      "i": 112,
+      "name": "See 'Em All",
+      "max": 1,
+      "lv": 1,
+      "owner": 3,
+      "exp": true,
+      "text": "+5% Research EXP gain per Observation found! Total Bonus:+$%"
+    },
+    {
+      "i": 125,
+      "name": "Better Button",
+      "max": 3,
+      "lv": 3,
+      "owner": -1,
+      "exp": true,
+      "text": "All button bonuses are +5% bigger, which is ballin' since all button upgrades sans Class EXP are multiplicative!"
+    },
+    {
+      "i": 126,
+      "name": "Insta Skips",
+      "max": 2,
+      "lv": 2,
+      "owner": -1,
+      "exp": false,
+      "text": "Every week, you get +3 Insta uses for The Button on the Mantaray map, which let you skip the current demand. Also, +{% chance for +1 use every day"
+    },
+    {
+      "i": 127,
+      "name": "Eclectoplasmaticism",
+      "max": 1,
+      "lv": 1,
+      "owner": -1,
+      "exp": false,
+      "text": "What kind of word is Eclectopl... whatever, this gives you +1% TRUE DMG Multi per Eclectic Sigil!"
+    },
+    {
+      "i": 128,
+      "name": "Eclectic Sigils",
+      "max": 1,
+      "lv": 1,
+      "owner": -1,
+      "exp": false,
+      "text": "Sigils can be upgraded a 5th time to Eclectic! NOTE:You must defeat Lore Boss 7 in Spelunking first!"
+    },
+    {
+      "i": 129,
+      "name": "Mr Minehead Linguistics",
+      "max": 4,
+      "lv": 1,
+      "owner": -1,
+      "exp": false,
+      "text": "You can now speak to Mr Minehead and play his Depth Charge game! Also, +10 base Minehead Currency/hr"
+    },
+    {
+      "i": 130,
+      "name": "Legendary Yellow Fever",
+      "max": 3,
+      "lv": 3,
+      "owner": -1,
+      "exp": false,
+      "text": "Raises the Max LV of certain Yellow Legend Talents by +5. Also, }x Class EXP gain!"
+    },
+    {
+      "i": 131,
+      "name": "Legendary Red Fever",
+      "max": 3,
+      "lv": 1,
+      "owner": -1,
+      "exp": false,
+      "text": "Raises the Max LV of certain Red Legend Talents by +5. Also, }x Class EXP gain!"
+    },
+    {
+      "i": 132,
+      "name": "Legendary Brown Fever",
+      "max": 3,
+      "lv": 1,
+      "owner": -1,
+      "exp": false,
+      "text": "Raises the Max LV of certain Brown Legend Talents by +5. Also, }x Class EXP gain!"
+    },
+    {
+      "i": 146,
+      "name": "Risky Strategy",
+      "max": 2,
+      "lv": 0,
+      "owner": -1,
+      "exp": false,
+      "text": "Your Minehead Damage is boosted by +10% for every tile revealed in a single turn. This resets at the start of every turn."
+    },
+    {
+      "i": 147,
+      "name": "Depth Charge Rematch!",
+      "max": 4,
+      "lv": 0,
+      "owner": -1,
+      "exp": false,
+      "text": "Gives you +25 more tries every day at Mr Minehead's Depth Charge! Also, +{% Minehead Currency/hr"
+    },
+    {
+      "i": 148,
+      "name": "More of that Minehead Money Pls",
+      "max": 4,
+      "lv": 0,
+      "owner": -1,
+      "exp": false,
+      "text": "Multiplies Minehead Currency/hr by 25x"
+    },
+    {
+      "i": 149,
+      "name": "Glimbo Linguistics",
+      "max": 1,
+      "lv": 1,
+      "owner": -1,
+      "exp": false,
+      "text": "You can now speak to Glimbo, and make trades with him! Also boosts coins dropped by monsters by 15x!"
+    },
+    {
+      "i": 150,
+      "name": "Masterclass Research",
+      "max": 2,
+      "lv": 2,
+      "owner": -1,
+      "exp": false,
+      "text": "Reduces the cost of all OG Masterclass upgrades (DB, WW, AC) by 10% every day, FOREVER! Total Reduction:-&%"
+    },
+    {
+      "i": 151,
+      "name": "Spelunking Research",
+      "max": 2,
+      "lv": 2,
+      "owner": -1,
+      "exp": false,
+      "text": "Boosts Spelunking POW by +25% every day, FOREVER! Total Boost:^x POW"
+    },
+    {
+      "i": 152,
+      "name": "Legendary Green Fever",
+      "max": 3,
+      "lv": 1,
+      "owner": -1,
+      "exp": false,
+      "text": "Raises the Max LV of certain Green Legend Talents by +5. Also, }x Class EXP gain!"
+    },
+    {
+      "i": 164,
+      "name": "Menagerie Missionary",
+      "max": 4,
+      "lv": 0,
+      "owner": -1,
+      "exp": false,
+      "text": "Unlocks +8 more Missions for the Luminous Menagerie, so you can claim more shells and rank up! Also, +{% hourly Lumi Gains"
+    },
+    {
+      "i": 165,
+      "name": "Lil' Baby Menagerie",
+      "max": 4,
+      "lv": 0,
+      "owner": -1,
+      "exp": false,
+      "text": "Adds a baby menagerie jellyfish here in town for quick access to the Luminous Menagerie! Also boosts hourly Lumi Gains by 5x"
+    },
+    {
+      "i": 166,
+      "name": "Minehead Copium",
+      "max": 4,
+      "lv": 0,
+      "owner": -1,
+      "exp": false,
+      "text": "If your 1st click is on a depth charge, 50% chance it wiggles and doesn't count! Happens up to 15 times per game. Also, +{% Minehead Currency gain!"
+    },
+    {
+      "i": 167,
+      "name": "Minehead Damagio",
+      "max": 3,
+      "lv": 0,
+      "owner": -1,
+      "exp": false,
+      "text": "Multiplies all damage you deal in Mr Minehead's Depth Charge by 15x"
+    },
+    {
+      "i": 168,
+      "name": "Glimbo Insider Trading Secrets",
+      "max": 1,
+      "lv": 1,
+      "owner": -1,
+      "exp": false,
+      "text": "+1% Drop Rate TRUE Multi per 100 Glimbo Trades! Total Bonus:^x DR"
+    },
+    {
+      "i": 169,
+      "name": "Glimbo BOGO Offer",
+      "max": 2,
+      "lv": 1,
+      "owner": -1,
+      "exp": false,
+      "text": "Some of Glimbo's trades give +10 additional LVs! This works retroactively. Also, }x Coin gain"
+    },
+    {
+      "i": 170,
+      "name": "All Quick All Done",
+      "max": 3,
+      "lv": 0,
+      "owner": -1,
+      "exp": false,
+      "text": "Every day, the first 'All Quick' use at the MSA in World 3 gives 50x more Souls and EXP!"
+    },
+    {
+      "i": 171,
+      "name": "Day 'N' Nite",
+      "max": 4,
+      "lv": 4,
+      "owner": -1,
+      "exp": false,
+      "text": "Increases the Max LV of all Day and Night Market upgrades by +50"
+    },
+    {
+      "i": 172,
+      "name": "Well Dressed",
+      "max": 2,
+      "lv": 2,
+      "owner": -1,
+      "exp": false,
+      "text": "The first MISC Bonus on your Attire Equipment (i.e. Clothing) gives 25x more bonus!"
+    },
+    {
+      "i": 173,
+      "name": "Divine Design",
+      "max": 1,
+      "lv": 1,
+      "owner": -1,
+      "exp": false,
+      "text": "<. Also, +25% Drop Rate."
+    },
+    {
+      "i": 185,
+      "name": "Cellular Warfare",
+      "max": 4,
+      "lv": 0,
+      "owner": -1,
+      "exp": false,
+      "text": "Multiplies all damage dealt by your cells during operations by 5x A true operator must consider the indirect bloodcell gain..."
+    },
+    {
+      "i": 186,
+      "name": "Daily Operating Procedure",
+      "max": 4,
+      "lv": 0,
+      "owner": -1,
+      "exp": false,
+      "text": "Gives you +2 more operations to start every day at the Jelly Operator game!"
+    },
+    {
+      "i": 187,
+      "name": "Jelly Operator Linguistics",
+      "max": 4,
+      "lv": 0,
+      "owner": -1,
+      "exp": false,
+      "text": "You can now speak to the Jelly found in the Jellofish map to play the Jelly Operator game! Also, 10x more Bloodcells gained from operations!"
+    },
+    {
+      "i": 188,
+      "name": "Shakin' It",
+      "max": 2,
+      "lv": 0,
+      "owner": -1,
+      "exp": false,
+      "text": "Every day, you get another +1 extra uses for ALL your shakers at the Sushi Station! And +{% chance for free use when using Shakers!"
+    },
+    {
+      "i": 189,
+      "name": "Sushi Station Linguistics",
+      "max": 4,
+      "lv": 1,
+      "owner": -1,
+      "exp": false,
+      "text": "You can now speak to the knife found in the map past Glimbo to play the Sushi Station game! Also, 25x more Bucks gained from your Sushi!"
+    },
+    {
+      "i": 190,
+      "name": "Masterius Cookerius",
+      "max": 4,
+      "lv": 0,
+      "owner": -1,
+      "exp": false,
+      "text": "Multiplies your EXP gain for Cooking Mastery, a feature unlocked at Rift 61, by a massive 75x Also gives +| Yellow PTS to spend on Meals!"
+    },
+    {
+      "i": 191,
+      "name": "Royal Rewards",
+      "max": 4,
+      "lv": 0,
+      "owner": -1,
+      "exp": false,
+      "text": "Regal Mobs now have a 10% chance to give +3 kills for your Royal Guardian's Orb of Virisimilitude instead of simply +2 kills"
+    },
+    {
+      "i": 210,
+      "name": "Oresome Munchers",
+      "max": 4,
+      "lv": 0,
+      "owner": -1,
+      "exp": false,
+      "text": "All of Mining's Ore Munchers now earn 25x more EXP for Rank up! More ranks, lower costs, bigger bonuses, better pizza papa jon"
+    }
+  ],
+  "shapes": [
+    {
+      "s": 0,
+      "x": 357,
+      "y": 68,
+      "r": 0,
+      "w": 33,
+      "h": 60,
+      "poly": [
+        [16, 0],
+        [32, 29],
+        [16, 59],
+        [0, 30]
+      ],
+      "touches": [31, 51, 52, 71, 72]
+    },
+    {
+      "s": 1,
+      "x": 268,
+      "y": 97,
+      "r": 0,
+      "w": 59,
+      "h": 59,
+      "poly": [
+        [29, 0],
+        [45, 5],
+        [55, 16],
+        [58, 28],
+        [54, 44],
+        [47, 52],
+        [31, 58],
+        [15, 54],
+        [4, 44],
+        [0, 30],
+        [3, 16],
+        [14, 4]
+      ],
+      "touches": [48, 49, 50, 68, 69, 70, 88, 89]
+    },
+    {
+      "s": 2,
+      "x": 416,
+      "y": 145,
+      "r": 0,
+      "w": 33,
+      "h": 33,
+      "poly": [
+        [1, 1],
+        [31, 1],
+        [31, 31],
+        [1, 31]
+      ],
+      "touches": [93, 94]
+    },
+    {
+      "s": 3,
+      "x": 308,
+      "y": 135,
+      "r": 0,
+      "w": 76,
+      "h": 68,
+      "poly": [
+        [17, 0],
+        [58, 0],
+        [75, 33],
+        [58, 67],
+        [17, 67],
+        [0, 34]
+      ],
+      "touches": [70, 71, 89, 90, 91, 92, 110, 111, 112]
+    }
+  ],
+  "proposedShapes": [
+    {
+      "s": 0,
+      "x": 357,
+      "y": 68,
+      "r": 0,
+      "w": 33,
+      "h": 60,
+      "poly": [
+        [16, 0],
+        [32, 29],
+        [16, 59],
+        [0, 30]
+      ],
+      "touches": [31, 51, 52, 71, 72]
+    },
+    {
+      "s": 1,
+      "x": 174,
+      "y": 164,
+      "r": 0,
+      "w": 59,
+      "h": 59,
+      "poly": [
+        [29, 0],
+        [45, 5],
+        [55, 16],
+        [58, 28],
+        [54, 44],
+        [47, 52],
+        [31, 58],
+        [15, 54],
+        [4, 44],
+        [0, 30],
+        [3, 16],
+        [14, 4]
+      ],
+      "touches": [48, 49, 50, 68, 69, 70, 88, 89]
+    },
+    {
+      "s": 2,
+      "x": 416,
+      "y": 145,
+      "r": 0,
+      "w": 33,
+      "h": 33,
+      "poly": [
+        [1, 1],
+        [31, 1],
+        [31, 31],
+        [1, 31]
+      ],
+      "touches": [93, 94]
+    },
+    {
+      "s": 3,
+      "x": 308,
+      "y": 135,
+      "r": 0,
+      "w": 76,
+      "h": 68,
+      "poly": [
+        [17, 0],
+        [58, 0],
+        [75, 33],
+        [58, 67],
+        [17, 67],
+        [0, 34]
+      ],
+      "touches": [70, 71, 89, 90, 91, 92, 110, 111, 112]
+    }
+  ],
+  "shapeGain": 0.004622401145308652,
+  "once": {
+    "lenses": [
+      { "o": 25, "t": 1 },
+      { "o": 25, "t": 1 },
+      { "o": 22, "t": 0 },
+      { "o": 22, "t": 0 },
+      { "o": 20, "t": 0 },
+      { "o": 20, "t": 0 },
+      { "o": 15, "t": 1 },
+      { "o": 15, "t": 1 },
+      { "o": 13, "t": 0 },
+      { "o": 13, "t": 0 },
+      { "o": 14, "t": 2 },
+      { "o": 14, "t": 2 },
+      { "o": 21, "t": 2 },
+      { "o": 21, "t": 2 }
+    ],
+    "rate": 13305366.999999998
+  },
+  "snaps": [
+    {
+      "lv": 68,
+      "exp": 561801923.5117495,
+      "need": 6903389723.824761,
+      "rate": 13305366.999999998,
+      "planRate": 6713837.05017849,
+      "gain": 3.5331923485793144,
+      "ins": [
+        9, 4, 6, 8, 8, 8, 16, 5, 5, 8, 13, 10, 1, 6, 3, 5, 5, 0, 5, 4, 6, 3, 7,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+      ],
+      "insPct": [
+        0.03006519015704857, 0.3290656176762382, 0.4318768194031082,
+        0.720702126584834, 0.8733645816962476, 0.9392482266693645,
+        0.6642146756586276, 0.30459767204028493, 0.6281903745827031,
+        0.49921759870639715, 0.1096807751524405, 0.4122359672095234,
+        0.05169026560737853, 0.07746427658478998, 0.024231542578318496,
+        0.30926332386629046, 0.000718283541318054, 0, 0.05276037181070687,
+        0.4792654221215057, 0.16363466412751052, 0.23380260499521036,
+        0.3035550421496823, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0
+      ],
+      "lenses": [
+        { "o": 22, "t": 0 },
+        { "o": 13, "t": 0 },
+        { "o": 20, "t": 0 },
+        { "o": 14, "t": 2 },
+        { "o": 22, "t": 0 },
+        { "o": 10, "t": 1 },
+        { "o": 13, "t": 0 },
+        { "o": 6, "t": 1 },
+        { "o": 10, "t": 1 },
+        { "o": 6, "t": 1 },
+        { "o": 14, "t": 2 },
+        { "o": 20, "t": 0 },
+        { "o": 21, "t": 2 },
+        { "o": 21, "t": 2 }
+      ],
+      "proposed": [
+        { "o": 25, "t": 1 },
+        { "o": 25, "t": 1 },
+        { "o": 22, "t": 0 },
+        { "o": 22, "t": 0 },
+        { "o": 18, "t": 0 },
+        { "o": 18, "t": 0 },
+        { "o": 16, "t": 0 },
+        { "o": 16, "t": 0 },
+        { "o": 1, "t": 1 },
+        { "o": 1, "t": 1 },
+        { "o": 17, "t": 2 },
+        { "o": 17, "t": 2 },
+        { "o": 24, "t": 2 },
+        { "o": 24, "t": 2 }
+      ]
+    },
+    {
+      "lv": 68,
+      "exp": 725557748.603417,
+      "need": 6903389723.824761,
+      "rate": 6885717.455856436,
+      "planRate": 5021390.317562423,
+      "gain": 0.22151867678169213,
+      "ins": [
+        9, 8, 6, 8, 8, 8, 16, 5, 5, 8, 13, 10, 1, 6, 3, 5, 5, 0, 5, 4, 6, 3, 7,
+        0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+      ],
+      "insPct": [
+        0.03006519015704857, 0.09853205735218645, 0.4318768194031082,
+        0.720702126584834, 0.8733645816962476, 0.9392482266693645,
+        0.6642146756586276, 0.30459767204028493, 0.6281903745827031,
+        0.49921759870639715, 0.1096807751524405, 0.4122359672095234,
+        0.05169026560737853, 0.07746427658478998, 0.024231542578318496,
+        0.30926332386629046, 0.000718283541318054, 0, 0.05276037181070687,
+        0.4792654221215057, 0.16363466412751052, 0.23380260499521036,
+        0.3035550421496823, 0, 0, 0.8157812978433192, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0
+      ],
+      "lenses": [
+        { "o": 25, "t": 1 },
+        { "o": 25, "t": 1 },
+        { "o": 22, "t": 0 },
+        { "o": 22, "t": 0 },
+        { "o": 18, "t": 0 },
+        { "o": 18, "t": 0 },
+        { "o": 16, "t": 0 },
+        { "o": 16, "t": 0 },
+        { "o": 1, "t": 1 },
+        { "o": 1, "t": 1 },
+        { "o": 17, "t": 2 },
+        { "o": 17, "t": 2 },
+        { "o": 24, "t": 2 },
+        { "o": 24, "t": 2 }
+      ],
+      "proposed": [
+        { "o": 25, "t": 1 },
+        { "o": 25, "t": 1 },
+        { "o": 22, "t": 0 },
+        { "o": 22, "t": 0 },
+        { "o": 20, "t": 0 },
+        { "o": 20, "t": 0 },
+        { "o": 18, "t": 0 },
+        { "o": 18, "t": 0 },
+        { "o": 16, "t": 1 },
+        { "o": 16, "t": 1 },
+        { "o": 17, "t": 2 },
+        { "o": 17, "t": 2 },
+        { "o": 24, "t": 2 },
+        { "o": 24, "t": 2 }
+      ]
+    },
+    {
+      "lv": 68,
+      "exp": 846636851.7241104,
+      "need": 6903389723.824761,
+      "rate": 5057202.6913173525,
+      "planRate": 5057202.6913173525,
+      "gain": 0,
+      "ins": [
+        9, 8, 6, 8, 8, 8, 16, 5, 5, 8, 13, 10, 1, 6, 3, 5, 6, 0, 5, 4, 6, 3, 7,
+        0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+      ],
+      "insPct": [
+        0.03006519015704857, 0.09853205735218645, 0.4318768194031082,
+        0.720702126584834, 0.8733645816962476, 0.9392482266693645,
+        0.6642146756586276, 0.30459767204028493, 0.6281903745827031,
+        0.49921759870639715, 0.1096807751524405, 0.4122359672095234,
+        0.05169026560737853, 0.07746427658478998, 0.024231542578318496,
+        0.30926332386629046, 0.39550028100453577, 0, 0.05276037181070687,
+        0.4792654221215057, 0.16363466412751052, 0.23380260499521036,
+        0.3035550421496823, 0, 0, 0.8547347427132959, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0
+      ],
+      "lenses": [
+        { "o": 25, "t": 1 },
+        { "o": 25, "t": 1 },
+        { "o": 22, "t": 0 },
+        { "o": 22, "t": 0 },
+        { "o": 20, "t": 0 },
+        { "o": 20, "t": 0 },
+        { "o": 18, "t": 0 },
+        { "o": 18, "t": 0 },
+        { "o": 16, "t": 1 },
+        { "o": 16, "t": 1 },
+        { "o": 17, "t": 2 },
+        { "o": 17, "t": 2 },
+        { "o": 24, "t": 2 },
+        { "o": 24, "t": 2 }
+      ],
+      "proposed": [
+        { "o": 25, "t": 1 },
+        { "o": 25, "t": 1 },
+        { "o": 22, "t": 0 },
+        { "o": 22, "t": 0 },
+        { "o": 20, "t": 0 },
+        { "o": 20, "t": 0 },
+        { "o": 18, "t": 0 },
+        { "o": 18, "t": 0 },
+        { "o": 16, "t": 1 },
+        { "o": 16, "t": 1 },
+        { "o": 17, "t": 2 },
+        { "o": 17, "t": 2 },
+        { "o": 24, "t": 2 },
+        { "o": 24, "t": 2 }
+      ]
+    },
+    {
+      "lv": 68,
+      "exp": 968528088.4579327,
+      "need": 6903389723.824761,
+      "rate": 5093015.065072285,
+      "planRate": 6365544.4293146245,
+      "gain": 0.0458030113751986,
+      "ins": [
+        9, 8, 6, 8, 8, 8, 16, 5, 5, 8, 13, 10, 1, 6, 3, 5, 7, 0, 5, 4, 6, 3, 7,
+        0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+      ],
+      "insPct": [
+        0.03006519015704857, 0.09853205735218645, 0.4318768194031082,
+        0.720702126584834, 0.8733645816962476, 0.9392482266693645,
+        0.6642146756586276, 0.30459767204028493, 0.6281903745827031,
+        0.49921759870639715, 0.1096807751524405, 0.4122359672095234,
+        0.05169026560737853, 0.07746427658478998, 0.024231542578318496,
+        0.30926332386629046, 0.18494156157926717, 0, 0.05276037181070687,
+        0.4792654221215057, 0.16363466412751052, 0.23380260499521036,
+        0.3035550421496823, 0, 0, 0.43116058355913717, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0
+      ],
+      "lenses": [
+        { "o": 25, "t": 1 },
+        { "o": 25, "t": 1 },
+        { "o": 22, "t": 0 },
+        { "o": 22, "t": 0 },
+        { "o": 20, "t": 0 },
+        { "o": 20, "t": 0 },
+        { "o": 18, "t": 0 },
+        { "o": 18, "t": 0 },
+        { "o": 16, "t": 1 },
+        { "o": 16, "t": 1 },
+        { "o": 17, "t": 2 },
+        { "o": 17, "t": 2 },
+        { "o": 24, "t": 2 },
+        { "o": 24, "t": 2 }
+      ],
+      "proposed": [
+        { "o": 25, "t": 1 },
+        { "o": 25, "t": 1 },
+        { "o": 22, "t": 0 },
+        { "o": 22, "t": 0 },
+        { "o": 20, "t": 0 },
+        { "o": 20, "t": 0 },
+        { "o": 18, "t": 1 },
+        { "o": 18, "t": 1 },
+        { "o": 16, "t": 0 },
+        { "o": 16, "t": 0 },
+        { "o": 17, "t": 2 },
+        { "o": 17, "t": 2 },
+        { "o": 24, "t": 2 },
+        { "o": 24, "t": 2 }
+      ]
+    },
+    {
+      "lv": 68,
+      "exp": 1121301154.7614837,
+      "need": 6903389723.824761,
+      "rate": 6365544.4293146245,
+      "planRate": 6365544.4293146245,
+      "gain": 0,
+      "ins": [
+        9, 8, 6, 8, 8, 8, 16, 5, 5, 8, 13, 10, 1, 6, 3, 5, 7, 0, 5, 4, 6, 3, 7,
+        0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+      ],
+      "insPct": [
+        0.03006519015704857, 0.09853205735218645, 0.4318768194031082,
+        0.720702126584834, 0.8733645816962476, 0.9392482266693645,
+        0.6642146756586276, 0.30459767204028493, 0.6281903745827031,
+        0.49921759870639715, 0.1096807751524405, 0.4122359672095234,
+        0.05169026560737853, 0.07746427658478998, 0.024231542578318496,
+        0.30926332386629046, 0.18494156157926717, 0, 0.8146637308466476,
+        0.4792654221215057, 0.16363466412751052, 0.23380260499521036,
+        0.3035550421496823, 0, 0, 0.9398549991626634, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0
+      ],
+      "lenses": [
+        { "o": 25, "t": 1 },
+        { "o": 25, "t": 1 },
+        { "o": 22, "t": 0 },
+        { "o": 22, "t": 0 },
+        { "o": 20, "t": 0 },
+        { "o": 20, "t": 0 },
+        { "o": 18, "t": 1 },
+        { "o": 18, "t": 1 },
+        { "o": 16, "t": 0 },
+        { "o": 16, "t": 0 },
+        { "o": 17, "t": 2 },
+        { "o": 17, "t": 2 },
+        { "o": 24, "t": 2 },
+        { "o": 24, "t": 2 }
+      ],
+      "proposed": [
+        { "o": 25, "t": 1 },
+        { "o": 25, "t": 1 },
+        { "o": 22, "t": 0 },
+        { "o": 22, "t": 0 },
+        { "o": 20, "t": 0 },
+        { "o": 20, "t": 0 },
+        { "o": 18, "t": 1 },
+        { "o": 18, "t": 1 },
+        { "o": 16, "t": 0 },
+        { "o": 16, "t": 0 },
+        { "o": 17, "t": 2 },
+        { "o": 17, "t": 2 },
+        { "o": 24, "t": 2 },
+        { "o": 24, "t": 2 }
+      ]
+    },
+    {
+      "lv": 68,
+      "exp": 1274954305.7846596,
+      "need": 6903389723.824761,
+      "rate": 6410304.802756203,
+      "planRate": 9628986.784620594,
+      "gain": 0.30800079899003374,
+      "ins": [
+        9, 8, 6, 8, 8, 8, 16, 5, 5, 8, 13, 10, 1, 6, 3, 5, 7, 0, 6, 4, 6, 3, 7,
+        0, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+      ],
+      "insPct": [
+        0.03006519015704857, 0.09853205735218645, 0.4318768194031082,
+        0.720702126584834, 0.8733645816962476, 0.9392482266693645,
+        0.6642146756586276, 0.30459767204028493, 0.6281903745827031,
+        0.49921759870639715, 0.1096807751524405, 0.4122359672095234,
+        0.05169026560737853, 0.07746427658478998, 0.024231542578318496,
+        0.30926332386629046, 0.18494156157926717, 0, 0.3137680431247435,
+        0.4792654221215057, 0.16363466412751052, 0.23380260499521036,
+        0.3035550421496823, 0, 0, 0.23935765872781295, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0
+      ],
+      "lenses": [
+        { "o": 25, "t": 1 },
+        { "o": 25, "t": 1 },
+        { "o": 22, "t": 0 },
+        { "o": 22, "t": 0 },
+        { "o": 20, "t": 0 },
+        { "o": 20, "t": 0 },
+        { "o": 18, "t": 1 },
+        { "o": 18, "t": 1 },
+        { "o": 16, "t": 0 },
+        { "o": 16, "t": 0 },
+        { "o": 17, "t": 2 },
+        { "o": 17, "t": 2 },
+        { "o": 24, "t": 2 },
+        { "o": 24, "t": 2 }
+      ],
+      "proposed": [
+        { "o": 25, "t": 0 },
+        { "o": 25, "t": 0 },
+        { "o": 21, "t": 0 },
+        { "o": 21, "t": 0 },
+        { "o": 19, "t": 0 },
+        { "o": 19, "t": 0 },
+        { "o": 14, "t": 1 },
+        { "o": 14, "t": 1 },
+        { "o": 12, "t": 1 },
+        { "o": 12, "t": 1 },
+        { "o": 13, "t": 2 },
+        { "o": 13, "t": 2 },
+        { "o": 20, "t": 2 },
+        { "o": 20, "t": 2 }
+      ]
+    },
+    {
+      "lv": 68,
+      "exp": 1510045510.265927,
+      "need": 6903389723.824761,
+      "rate": 9864309.394327736,
+      "planRate": 7006198.934138062,
+      "gain": 0.7483765103659432,
+      "ins": [
+        9, 8, 6, 8, 8, 8, 16, 5, 5, 8, 13, 10, 6, 6, 5, 5, 7, 0, 6, 4, 6, 3, 7,
+        0, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+      ],
+      "insPct": [
+        0.03006519015704857, 0.09853205735218645, 0.4318768194031082,
+        0.720702126584834, 0.8733645816962476, 0.9392482266693645,
+        0.6642146756586276, 0.30459767204028493, 0.6281903745827031,
+        0.49921759870639715, 0.1096807751524405, 0.4122359672095234,
+        0.6810090032819787, 0.07746427658478998, 0.5735759939741546,
+        0.30926332386629046, 0.18494156157926717, 0, 0.3137680431247435,
+        0.4792654221215057, 0.16363466412751052, 0.23380260499521036,
+        0.3035550421496823, 0, 0, 0.23935765872781295, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0
+      ],
+      "lenses": [
+        { "o": 25, "t": 0 },
+        { "o": 25, "t": 0 },
+        { "o": 21, "t": 0 },
+        { "o": 21, "t": 0 },
+        { "o": 19, "t": 0 },
+        { "o": 19, "t": 0 },
+        { "o": 14, "t": 1 },
+        { "o": 14, "t": 1 },
+        { "o": 12, "t": 1 },
+        { "o": 12, "t": 1 },
+        { "o": 13, "t": 2 },
+        { "o": 13, "t": 2 },
+        { "o": 20, "t": 2 },
+        { "o": 20, "t": 2 }
+      ],
+      "proposed": [
+        { "o": 25, "t": 0 },
+        { "o": 25, "t": 0 },
+        { "o": 24, "t": 0 },
+        { "o": 24, "t": 0 },
+        { "o": 22, "t": 0 },
+        { "o": 22, "t": 0 },
+        { "o": 17, "t": 1 },
+        { "o": 17, "t": 1 },
+        { "o": 8, "t": 1 },
+        { "o": 8, "t": 1 },
+        { "o": 9, "t": 2 },
+        { "o": 9, "t": 2 },
+        { "o": 16, "t": 2 },
+        { "o": 16, "t": 2 }
+      ]
+    },
+    {
+      "lv": 68,
+      "exp": 1681285727.6912985,
+      "need": 6903389723.824761,
+      "rate": 7197215.6535512805,
+      "planRate": 15410264.874734111,
+      "gain": 1.0349040412989252,
+      "ins": [
+        9, 8, 6, 8, 8, 8, 16, 5, 8, 8, 13, 10, 6, 6, 5, 5, 7, 5, 6, 4, 6, 3, 7,
+        0, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+      ],
+      "insPct": [
+        0.03006519015704857, 0.09853205735218645, 0.4318768194031082,
+        0.720702126584834, 0.8733645816962476, 0.9392482266693645,
+        0.6642146756586276, 0.30459767204028493, 0.32176460790050665,
+        0.49921759870639715, 0.1096807751524405, 0.4122359672095234,
+        0.6810090032819787, 0.07746427658478998, 0.5735759939741546,
+        0.30926332386629046, 0.18494156157926717, 0.3333116429369881,
+        0.3137680431247435, 0.4792654221215057, 0.16363466412751052,
+        0.23380260499521036, 0.3035550421496823, 0, 0, 0.23935765872781295, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+      ],
+      "lenses": [
+        { "o": 25, "t": 0 },
+        { "o": 25, "t": 0 },
+        { "o": 24, "t": 0 },
+        { "o": 24, "t": 0 },
+        { "o": 22, "t": 0 },
+        { "o": 22, "t": 0 },
+        { "o": 17, "t": 1 },
+        { "o": 17, "t": 1 },
+        { "o": 8, "t": 1 },
+        { "o": 8, "t": 1 },
+        { "o": 9, "t": 2 },
+        { "o": 9, "t": 2 },
+        { "o": 16, "t": 2 },
+        { "o": 16, "t": 2 }
+      ],
+      "proposed": [
+        { "o": 25, "t": 0 },
+        { "o": 25, "t": 0 },
+        { "o": 22, "t": 0 },
+        { "o": 22, "t": 0 },
+        { "o": 20, "t": 0 },
+        { "o": 20, "t": 0 },
+        { "o": 18, "t": 1 },
+        { "o": 18, "t": 1 },
+        { "o": 16, "t": 1 },
+        { "o": 16, "t": 1 },
+        { "o": 17, "t": 2 },
+        { "o": 17, "t": 2 },
+        { "o": 24, "t": 2 },
+        { "o": 24, "t": 2 }
+      ]
+    },
+    {
+      "lv": 68,
+      "exp": 2051132084.6849172,
+      "need": 6903389723.824761,
+      "rate": 15410264.874734111,
+      "planRate": 15410264.874734111,
+      "gain": 0,
+      "ins": [
+        9, 8, 6, 8, 8, 8, 16, 5, 8, 8, 13, 10, 6, 6, 5, 5, 7, 5, 6, 4, 6, 3, 7,
+        0, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+      ],
+      "insPct": [
+        0.03006519015704857, 0.09853205735218645, 0.4318768194031082,
+        0.720702126584834, 0.8733645816962476, 0.9392482266693645,
+        0.6642146756586276, 0.30459767204028493, 0.32176460790050665,
+        0.49921759870639715, 0.1096807751524405, 0.4122359672095234,
+        0.6810090032819787, 0.07746427658478998, 0.5735759939741546,
+        0.30926332386629046, 0.7006170070191354, 0.3333116429369881,
+        0.7283961587592277, 0.4792654221215057, 0.16363466412751052,
+        0.23380260499521036, 0.3035550421496823, 0, 0, 0.23935765872781295, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+      ],
+      "lenses": [
+        { "o": 25, "t": 0 },
+        { "o": 25, "t": 0 },
+        { "o": 22, "t": 0 },
+        { "o": 22, "t": 0 },
+        { "o": 20, "t": 0 },
+        { "o": 20, "t": 0 },
+        { "o": 18, "t": 1 },
+        { "o": 18, "t": 1 },
+        { "o": 16, "t": 1 },
+        { "o": 16, "t": 1 },
+        { "o": 17, "t": 2 },
+        { "o": 17, "t": 2 },
+        { "o": 24, "t": 2 },
+        { "o": 24, "t": 2 }
+      ],
+      "proposed": [
+        { "o": 25, "t": 0 },
+        { "o": 25, "t": 0 },
+        { "o": 22, "t": 0 },
+        { "o": 22, "t": 0 },
+        { "o": 20, "t": 0 },
+        { "o": 20, "t": 0 },
+        { "o": 18, "t": 1 },
+        { "o": 18, "t": 1 },
+        { "o": 16, "t": 1 },
+        { "o": 16, "t": 1 },
+        { "o": 17, "t": 2 },
+        { "o": 17, "t": 2 },
+        { "o": 24, "t": 2 },
+        { "o": 24, "t": 2 }
+      ]
+    }
+  ],
+  "curve": [
+    { "d": 0, "plan": 0, "kept": 0, "rate": 13305366.999999998 },
+    {
+      "d": 1,
+      "plan": 163755825.0916676,
+      "kept": 319328807.99999994,
+      "rate": 6885717.455856436
+    },
+    {
+      "d": 2,
+      "plan": 284834928.212361,
+      "kept": 638657615.9999999,
+      "rate": 5057202.6913173525
+    },
+    {
+      "d": 3,
+      "plan": 406726164.9461833,
+      "kept": 957986423.9999998,
+      "rate": 5093015.065072285
+    },
+    {
+      "d": 4,
+      "plan": 559499231.2497343,
+      "kept": 1277315231.9999998,
+      "rate": 6365544.4293146245
+    },
+    {
+      "d": 5,
+      "plan": 713152382.2729102,
+      "kept": 1596644039.9999998,
+      "rate": 6410304.802756203
+    },
+    {
+      "d": 6,
+      "plan": 948243586.7541779,
+      "kept": 1915972847.9999998,
+      "rate": 9864309.394327736
+    },
+    {
+      "d": 7,
+      "plan": 1119483804.1795492,
+      "kept": 2235301655.9999995,
+      "rate": 7197215.6535512805
+    },
+    {
+      "d": 8,
+      "plan": 1489330161.173168,
+      "kept": 2554630463.9999995,
+      "rate": 15410264.874734111
+    },
+    {
+      "d": 9,
+      "plan": 1860114400.1508589,
+      "kept": 2873959271.9999995,
+      "rate": 15512513.382468069
+    },
+    {
+      "d": 10,
+      "plan": 2223675406.8480353,
+      "kept": 3193288079.9999995,
+      "rate": 15217492.260686373
+    },
+    {
+      "d": 11,
+      "plan": 2543398996.018896,
+      "kept": 3512616887.9999995,
+      "rate": 13397865.138408635
+    },
+    {
+      "d": 12,
+      "plan": 3031858359.8765783,
+      "kept": 3831945695.9999995,
+      "rate": 20458783.812809087
+    },
+    {
+      "d": 13,
+      "plan": 3525093652.6980667,
+      "kept": 4151274503.9999995,
+      "rate": 20588917.293876287
+    },
+    {
+      "d": 14,
+      "plan": 4020438512.0668263,
+      "kept": 4470603311.999999,
+      "rate": 20653984.03440988
+    },
+    {
+      "d": 15,
+      "plan": 4518379494.929093,
+      "kept": 4789932119.999999,
+      "rate": 20784117.515477076
+    },
+    {
+      "d": 16,
+      "plan": 5018561624.200561,
+      "kept": 5109260927.999999,
+      "rate": 20849184.25601067
+    },
+    {
+      "d": 17,
+      "plan": 5518942046.344816,
+      "kept": 5428589735.999999,
+      "rate": 20849184.25601067
+    },
+    {
+      "d": 18,
+      "plan": 6021392157.189701,
+      "kept": 5747918543.999999,
+      "rate": 20979317.737077866
+    },
+    {
+      "d": 19,
+      "plan": 6525030909.008418,
+      "kept": 6067247351.999999,
+      "rate": 21044384.477611464
+    },
+    {
+      "d": 20,
+      "plan": 6998609401.136265,
+      "kept": 6386576159.999999,
+      "rate": 19754018.472832154
+    },
+    {
+      "d": 21,
+      "plan": 7472705844.484237,
+      "kept": 6705904967.999999,
+      "rate": 19754018.472832154
+    },
+    {
+      "d": 22,
+      "plan": 7947718539.147054,
+      "kept": 7025233775.999999,
+      "rate": 19814907.293729726
+    },
+    {
+      "d": 23,
+      "plan": 8301643569.644845,
+      "kept": 7344562583.999999,
+      "rate": 14793813.679005789
+    },
+    {
+      "d": 24,
+      "plan": 8819279578.950407,
+      "kept": 7663891391.999999,
+      "rate": 21568167.054398444
+    },
+    {
+      "d": 25,
+      "plan": 9338361084.355076,
+      "kept": 7983220199.999999,
+      "rate": 21699910.146603715
+    },
+    {
+      "d": 26,
+      "plan": 9859358467.712185,
+      "kept": 8302549007.999999,
+      "rate": 21765781.69270635
+    },
+    {
+      "d": 27,
+      "plan": 10382837278.16735,
+      "kept": 8621877815.999998,
+      "rate": 21831653.238808986
+    },
+    {
+      "d": 28,
+      "plan": 10907203412.346151,
+      "kept": 8941206623.999998,
+      "rate": 21897524.78491162
+    },
+    {
+      "d": 29,
+      "plan": 11432744007.18403,
+      "kept": 9260766431.603554,
+      "rate": 21897524.78491162
+    },
+    {
+      "d": 30,
+      "plan": 11959655463.035044,
+      "kept": 9581263112.644888,
+      "rate": 21963396.33101426
+    }
+  ],
+  "g70": 61.056,
+  "blueNow": [48, 49, 50, 68, 69, 88],
+  "bluePlan": [86, 105, 106, 107, 125, 126, 127]
+}
