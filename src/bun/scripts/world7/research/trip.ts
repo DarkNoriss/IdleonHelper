@@ -91,8 +91,11 @@ const HOME_TRIES = 25;
 /** A game or backend that is gone does not come back by waiting. */
 const HOME_ERRORS = 3;
 const HOME_RETRY_MS = 30_000;
-const AUTO_TRIES = 3;
-const AUTO_SETTLE_MS = 500;
+const AUTO_CLICKS = 3;
+/** How long the button may take to show a click. Seen live (#411): two clicks
+ *  did not show within half a second. */
+const AUTO_SHOWS_MS = 2000;
+const AUTO_POLL_MS = 150;
 
 const mapName = (map: number): string =>
   GAME_MAPS.get(map)?.name ?? `map ${map}`;
@@ -150,7 +153,7 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
   };
   /** The next reset from now: one may pass during the trip. */
   const resetAt = () =>
-    nextReset(known.research.gameClock, known.research.secondsToReset, now());
+    nextReset(known.saved.receivedAt, known.research.secondsToReset, now());
   const rollsLeft = () => memory.rollsLeft(known.saved, now());
   /** Not tried again in this trip, whatever the memory keeps. */
   const givenUp = new Set<number>();
@@ -343,18 +346,25 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
 
   // ── AUTO ─────────────────────────────────────────────────────────────────
 
-  /** Sets AUTO and looks that it is so. */
+  /** Sets AUTO and looks that it is so. A click switches AUTO over, and the
+   *  button may show it late: another click too soon would undo the first. */
   const keepAuto = async (state: "on" | "off"): Promise<void> => {
-    for (let tries = 0; tries < AUTO_TRIES; tries++) {
-      if ((await readAuto(game)) === state) {
-        return;
-      }
+    if ((await readAuto(game)) === state) {
+      return;
+    }
+    for (let clicks = 0; clicks < AUTO_CLICKS; clicks++) {
       await setAuto(state, game);
-      await wait(AUTO_SETTLE_MS);
+      const end = now() + AUTO_SHOWS_MS;
+      do {
+        await wait(AUTO_POLL_MS);
+        if ((await readAuto(game)) === state) {
+          return;
+        }
+      } while (now() < end);
     }
-    if ((await readAuto(game)) !== state) {
-      throw new Error(`AUTO could not be turned ${state}`);
-    }
+    throw new Error(
+      `AUTO could not be turned ${state}: ${AUTO_CLICKS} clicks did not show`
+    );
   };
 
   // ── Rolling ──────────────────────────────────────────────────────────────

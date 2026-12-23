@@ -1,9 +1,11 @@
+import type { ReactNode } from "react";
 import { shapeColor } from "./colors";
 import type { SquareGlance } from "./glance";
 import { COLUMNS, squareAt } from "./words";
 
-const PITCH = 30;
-const SIZE = 27;
+/** From one Grid square to the next, as in the game. */
+export const PITCH = 30;
+export const SIZE = 27;
 
 const Numbers = ({ text }: { text: string }) => {
   const width = 4 + 4 * text.length;
@@ -37,15 +39,18 @@ export type SquareBuys = { numbers: string; to: number };
 
 /** The Research grid's squares in use: levels, the Grid shape that raises
  *  each, with `showOpen` those that take a Research Point, and the numbers of
- *  the `buys`. */
+ *  the `buys`. `children` are drawn on top, with square 0 of the Research grid
+ *  at 0, 0. */
 export const GridBoard = ({
   squares,
   showOpen = false,
   buys,
+  children,
 }: {
   squares: readonly SquareGlance[];
   showOpen?: boolean;
   buys?: ReadonlyMap<number, SquareBuys>;
+  children?: ReactNode;
 }) => {
   const columns = squares.map(({ index }) => index % COLUMNS);
   const rows = squares.map(({ index }) => Math.floor(index / COLUMNS));
@@ -113,6 +118,11 @@ export const GridBoard = ({
           </g>
         );
       })}
+      {children && (
+        <g transform={`translate(${-left * PITCH} ${-top * PITCH})`}>
+          {children}
+        </g>
+      )}
     </svg>
   );
 };

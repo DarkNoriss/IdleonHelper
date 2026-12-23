@@ -193,8 +193,9 @@ describe("the daily reset passing during a trip", () => {
     const data = {
       ...saved.save.data,
       TimeAway: {
-        GlobalTime: run.deps.now() / 1000 - 86_400 + 4,
-        ShopRestock: 86_400,
+        // The game's clock is far behind ours: it does not count.
+        GlobalTime: run.deps.now() / 1000 - 5600,
+        ShopRestock: 4,
       },
     };
     run.deps.save.latest = () =>
@@ -213,6 +214,49 @@ describe("the daily reset passing during a trip", () => {
     const run = atReset({ hidden: [311] });
     await runObservationTrip(run.deps);
     expect(run.state.teleportedTo).toEqual([311, 305]);
+  });
+});
+
+describe("switching AUTO", () => {
+  const autoClicks = (run: ReturnType<typeof sim>) =>
+    clicksOn(run, { x: 443, y: 540 });
+
+  test("a change the button shows late gets no second click", async () => {
+    for (const autoShowsMs of [0, 700, 1200, 1900]) {
+      const run = sim({ autoShowsMs });
+      await runObservationTrip(run.deps);
+      expect(run.state).toMatchObject({ map: 305, auto: "on" });
+      expect(autoClicks(run)).toBe(2); // off, and on again at home
+    }
+  });
+
+  test("a click the game does not take is sent again", async () => {
+    const run = sim({ lostAutoClicks: 2 });
+    await runObservationTrip(run.deps);
+    expect(run.state).toMatchObject({ rolls: 0, map: 305, auto: "on" });
+    expect(autoClicks(run)).toBe(3 + 1);
+  });
+
+  test("three clicks that do not show end it by name, before it leaves", async () => {
+    const run = sim({ lostAutoClicks: 3 });
+    await expect(runObservationTrip(run.deps)).rejects.toThrow(
+      "AUTO could not be turned off: 3 clicks did not show"
+    );
+    expect(autoClicks(run)).toBe(3);
+    expect(run.state).toMatchObject({ teleportedTo: [], auto: "on" });
+  });
+
+  test("the two seconds are by the clock, slow looks included", async () => {
+    const run = sim({ lostAutoClicks: 3, lookMs: 500 });
+    const start = run.deps.now();
+    await expect(runObservationTrip(run.deps)).rejects.toThrow("3 clicks");
+    expect(run.deps.now() - start).toBeLessThan(16_000);
+  });
+
+  test("AUTO that is right already gets no click", async () => {
+    const run = sim({ auto: "off" });
+    await runObservationTrip(run.deps);
+    expect(autoClicks(run)).toBe(0);
   });
 });
 

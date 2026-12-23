@@ -3,15 +3,18 @@ import { RunBtn } from "@/components/terminal/run-btn";
 import { useMainState } from "@/hooks/use-main-state";
 import { useRawJsonStore } from "@/store/raw-json";
 import { ResearchPage } from "./research-page";
+import { useFirstForecast } from "./research-session";
 import { TRIP_LABEL } from "./trip-action";
 
 const Research = () => {
   const rawJson = useRawJsonStore((s) => s.rawJson);
+  const onForecast = useFirstForecast();
   const seen = useMainState("researchTrip");
   return (
     <>
       <PageHead path="world-7 / research" title="research" />
       <ResearchPage
+        onForecast={onForecast}
         rawJson={rawJson}
         seen={seen}
         tripButton={

@@ -20,7 +20,7 @@ export const KEPT_SESSIONS = 20;
 
 const EXT = ".jsonl";
 /** A Queue item id is a UUID: a plain file name, never a path. */
-const SESSION_ID = /^[\w-]+$/;
+export const SESSION_ID = /^[\w-]+$/;
 
 export type SessionStore<Summary extends RunSummary> = ReturnType<
   typeof createSessionStore<Summary>

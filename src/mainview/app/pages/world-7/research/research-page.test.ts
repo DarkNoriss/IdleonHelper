@@ -103,7 +103,9 @@ describe("the four rows", () => {
   it("are the page's only buttons, with the trip's and the open board's three layouts", () => {
     expect(render().match(/<button/g)).toHaveLength(4 + 1 + 3);
     expect(render(saveText(), "buy").match(/<button/g)).toHaveLength(4 + 1 + 3);
-    expect(render(saveText(), "shapes").match(/<button/g)).toHaveLength(4 + 1);
+    expect(render(saveText(), "shapes").match(/<button/g)).toHaveLength(
+      4 + 1 + 3
+    );
     expect(render()).not.toContain("<input");
   });
 });
@@ -218,12 +220,8 @@ describe("what the Save says", () => {
 
 describe("the Observation trip", () => {
   const NOW = 1_800_000_000_000;
-  /** Saved a minute before NOW. */
-  const glance = readGlance(
-    saveText({
-      TimeAway: { GlobalTime: NOW / 1000 - 60, ShopRestock: 8886 },
-    })
-  )!;
+  /** Received a minute before NOW; the game's own clock is hours behind. */
+  const glance = readGlance(saveText({}, { lastUpdated: NOW - 60_000 }))!;
   const seen: ResearchTripState = { rolls: null, notSeen: [], found: [] };
 
   it("has a button that says a roll cannot be taken back", () => {
@@ -347,8 +345,13 @@ describe("what shows only when it applies", () => {
 });
 
 const inputOf = (rawJson = saveText()) => {
-  const { account } = readGlance(rawJson)!.saved!;
-  return { account, multiplier: assumedMultiplier(account, null) };
+  const { saved, shapePlaces } = readGlance(rawJson)!;
+  const { account } = saved!;
+  return {
+    account,
+    multiplier: assumedMultiplier(account, null),
+    shapes: shapePlaces,
+  };
 };
 const ANSWER = planJob(inputOf());
 const planned = (edit: Partial<PlanAnswer> = {}): LensPlanState => ({
@@ -641,9 +644,9 @@ describe("planning off the page's thread", () => {
 
   it("gives the same plan as in place, and plans nothing here", async () => {
     // Three Observations and three Lenses, so each of its plans is cheap.
-    const { account, multiplier } = inputOf();
+    const { account, ...rest } = inputOf();
     const small = {
-      multiplier,
+      ...rest,
       account: {
         ...account,
         observations: account.observations.map((observation, o) => ({

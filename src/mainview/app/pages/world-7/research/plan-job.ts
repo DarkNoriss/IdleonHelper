@@ -1,4 +1,4 @@
-// What the Research page's planner works out for an account (#410, #412), as
+// What the Research page's planner works out for an account (#410, #412, #414), as
 // plain data for its worker.
 import {
   type BuyPlan,
@@ -8,14 +8,19 @@ import {
 import {
   forecastLenses,
   type LensForecast,
-  type LensPlanInput,
   type LensPlans,
-  planLenses,
 } from "@/shared/research/lens-plan";
+import {
+  type LayoutPlans,
+  planLayout,
+  type ShapePlanInput,
+} from "@/shared/research/shape-plan";
 
 export type LensAnswer = LensPlans & {
   /** The change of the Research EXP earned in 30 days, by plan. */
   in30Days: LensForecast;
+  /** The Grid shapes for the Lenses of `invest`. */
+  shapes: LayoutPlans["shapes"];
 };
 
 export type BuyAnswer = BuyPlan & {
@@ -29,12 +34,13 @@ export type PlanAnswer = LensAnswer & { buys: BuyAnswer };
 /** How many levels to show while the Research Points are not known. */
 const LEVELS_AHEAD = 10;
 
-export const planJob = (input: LensPlanInput): PlanAnswer => {
-  const plans = planLenses(input);
+export const planJob = (input: ShapePlanInput): PlanAnswer => {
+  const { lenses, shapes } = planLayout(input);
   const points = pointsToSpend(input.account);
   return {
-    ...plans,
-    in30Days: forecastLenses(input, plans),
+    ...lenses,
+    in30Days: forecastLenses(input, lenses),
+    shapes,
     buys: {
       points,
       ...planBuys({
