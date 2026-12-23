@@ -1,0 +1,226 @@
+// The page's four rows, one per job of Research Auto, in the order it plays
+// them. A row opens to its board. Its switch, gains and button come with the
+// Script (#408 and later).
+import type { ReactNode } from "react";
+import { useTickingAge } from "@/hooks/use-ticking-age";
+import { shapeColor } from "./colors";
+import type { ResearchGlance, SquareGlance } from "./glance";
+import { GridBoard, GridLegend } from "./grid-board";
+import { MissingObservations } from "./missing-observations";
+import { ObservationBoard } from "./observation-board";
+import { count, lensName, resetText, squareAt } from "./words";
+
+export type JobKey = "observations" | "buy" | "lenses" | "shapes";
+
+const Rolls = ({ glance }: { glance: ResearchGlance }) => {
+  const saveAgeMs = useTickingAge(glance.savedAt);
+  return (
+    <>
+      {glance.rollsLeft === null
+        ? "Observation rolls left: not in the Save"
+        : `${count(glance.rollsLeft, "Observation roll")} left`}
+      {" · "}
+      {resetText(glance.secondsToReset, saveAgeMs)}
+    </>
+  );
+};
+
+const missingText = ({ level, missing }: ResearchGlance): string =>
+  level === null || level < 1
+    ? "No Observation is known to be open"
+    : missing.length === 0
+      ? "Every open Observation is found"
+      : `${count(missing.length, "open Observation")} missing: ${missing.map(({ name }) => name).join(", ")}`;
+
+const pointsText = ({ pointsLeft, countedAsZero }: ResearchGlance): string => {
+  if (pointsLeft === null) {
+    return "Research Points left: not known";
+  }
+  if (countedAsZero.length === 0) {
+    return `${count(pointsLeft, "Research Point")} left`;
+  }
+  return pointsLeft > 0
+    ? `at least ${count(pointsLeft, "Research Point")} left`
+    : "Research Points left: not known while bonuses count as 0";
+};
+
+const takers = ({ squares }: ResearchGlance): SquareGlance[] =>
+  squares.filter(({ takesPoint }) => takesPoint);
+
+const lensOnObservation = ({ observations }: ResearchGlance): boolean =>
+  observations.some(({ lenses }) => lenses.length > 0);
+
+const lensText = ({ lenses }: ResearchGlance): string => {
+  const total = [...lenses.values()].reduce((sum, n) => sum + n, 0);
+  return total === 0
+    ? "No Lens yet"
+    : `${count(total, "Lens", "Lenses")}: ${[...lenses]
+        .map(([kind, n]) => `${n} ${lensName(kind, n)}`)
+        .join(", ")}`;
+};
+
+const lensPlaces = ({ observations, lensesBesideAll }: ResearchGlance) => {
+  const used = observations.filter(({ lenses }) => lenses.length > 0).length;
+  const beside =
+    lensesBesideAll === 0
+      ? ""
+      : ` · ${count(lensesBesideAll, "Lens lies", "Lenses lie")} beside every Observation and ${lensesBesideAll === 1 ? "earns" : "earn"} nothing`;
+  return `on ${count(used, "Observation")}${beside}`;
+};
+
+const shapeText = ({ shapes }: ResearchGlance): string => {
+  const total = (key: "squares" | "expSquares") =>
+    shapes.reduce((sum, shape) => sum + shape[key], 0);
+  return shapes.length === 0
+    ? "No Grid shape yet"
+    : `${count(shapes.length, "Grid shape")} on ${count(total("squares"), "Grid square")}, ${count(total("expSquares"), "EXP square")} among them`;
+};
+
+const OpenSquares = ({ glance }: { glance: ResearchGlance }) => (
+  <div className="grid gap-4 md:grid-cols-[1fr_1.3fr]">
+    <ul className="font-mono text-[11px] leading-[1.7] text-text-dim">
+      {takers(glance).map(({ index, name, level, maxLevel }) => (
+        <li key={index}>
+          <span className="inline-block w-8 text-amber">{squareAt(index)}</span>
+          <span className="text-foreground">{name}</span> {level}/{maxLevel}
+        </li>
+      ))}
+    </ul>
+    <div className="flex flex-col gap-2">
+      <GridBoard showOpen squares={glance.squares} />
+      <GridLegend showOpen />
+    </div>
+  </div>
+);
+
+const Shapes = ({ glance }: { glance: ResearchGlance }) => (
+  <div className="grid gap-4 md:grid-cols-[1fr_1.3fr]">
+    <ul className="font-mono text-[11px] leading-[1.7] text-text-dim">
+      {glance.shapes.map(({ shape, name, percent, squares, expSquares }) => (
+        <li key={shape}>
+          <span style={{ color: shapeColor(shape) }}>■</span>{" "}
+          <span className="text-foreground">{name}</span> +{percent}% ·{" "}
+          {squares === 0
+            ? "raises no square"
+            : `${count(squares, "square")}, ${expSquares} EXP`}
+        </li>
+      ))}
+    </ul>
+    <div className="flex flex-col gap-2">
+      <GridBoard squares={glance.squares} />
+      <GridLegend />
+    </div>
+  </div>
+);
+
+type Job = {
+  key: JobKey;
+  title: string;
+  now: (glance: ResearchGlance) => string;
+  more: (glance: ResearchGlance) => ReactNode;
+  board: (glance: ResearchGlance) => ReactNode;
+};
+
+const JOBS: readonly Job[] = [
+  {
+    key: "observations",
+    title: "Observation trip",
+    now: missingText,
+    more: (glance) => <Rolls glance={glance} />,
+    board: ({ missing }) =>
+      missing.length === 0 ? (
+        <span className="font-mono text-[11px] text-text-dim">
+          nothing to find now
+        </span>
+      ) : (
+        <MissingObservations missing={missing} />
+      ),
+  },
+  {
+    key: "buy",
+    title: "Grid squares",
+    now: (glance) =>
+      `${count(takers(glance).length, "Grid square takes", "Grid squares take")} another level`,
+    more: (glance) =>
+      lensOnObservation(glance)
+        ? pointsText(glance)
+        : `${pointsText(glance)} · the game sells none before a Lens lies on an Observation`,
+    board: (glance) => <OpenSquares glance={glance} />,
+  },
+  {
+    key: "lenses",
+    title: "Lenses",
+    now: lensText,
+    more: lensPlaces,
+    board: ({ observations, missing }) =>
+      observations.length === 0 ? (
+        <span className="font-mono text-[11px] text-text-dim">
+          no Observation to show
+        </span>
+      ) : (
+        <ObservationBoard
+          observations={observations}
+          rolls={
+            new Map(missing.map(({ observation, roll }) => [observation, roll]))
+          }
+        />
+      ),
+  },
+  {
+    key: "shapes",
+    title: "Grid shapes",
+    now: shapeText,
+    more: () => "each raises the bonus of the Grid squares it holds",
+    board: (glance) => <Shapes glance={glance} />,
+  },
+];
+
+export const Jobs = ({
+  glance,
+  open,
+  onOpen,
+}: {
+  glance: ResearchGlance;
+  open: JobKey | null;
+  onOpen: (job: JobKey | null) => void;
+}) => (
+  <div className="overflow-hidden rounded-[5px] border border-border bg-panel">
+    {JOBS.map(({ key, title, now, more, board }) => {
+      const isOpen = open === key;
+      return (
+        <section
+          className="border-b border-border-soft last:border-b-0"
+          data-job={key}
+          key={key}
+        >
+          <button
+            aria-expanded={isOpen}
+            className="flex w-full items-start gap-2 px-3 py-2.5 text-left font-mono hover:bg-surface"
+            onClick={() => onOpen(isOpen ? null : key)}
+            type="button"
+          >
+            <span className="w-3 shrink-0 text-[12px] text-text-muted">
+              {isOpen ? "▾" : "▸"}
+            </span>
+            <span className="w-[120px] shrink-0 text-[12px] text-foreground">
+              {title}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[12px] text-foreground">
+                {now(glance)}
+              </span>
+              <span className="block text-[10.5px] leading-[1.5] text-text-dim">
+                {more(glance)}
+              </span>
+            </span>
+          </button>
+          {isOpen && (
+            <div className="border-t border-border-soft bg-panel-2/40 px-4 py-3">
+              {board(glance)}
+            </div>
+          )}
+        </section>
+      );
+    })}
+  </div>
+);

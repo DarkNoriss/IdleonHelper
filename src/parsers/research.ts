@@ -1,5 +1,6 @@
 import type { Lens, LensKind, ResearchData } from "@/types/research";
 import { activeCharacterIndex, researchOfCharacters } from "./characters";
+import { itemsInChest } from "./chest";
 import {
   companionBonus,
   RESEARCH_COMPANION_IDS,
@@ -13,6 +14,9 @@ const LENS_KINDS = [
   "opticalMonocle",
   "kaleidoscope",
 ] as const satisfies readonly LensKind[];
+
+/** "2 Hours of Research progress". */
+const RESEARCH_HOURS_ITEM = "Quest115";
 
 /**
  * Reads Research from a Save envelope. null when the Save has no readable
@@ -62,6 +66,7 @@ export const parseResearch = (save: unknown): ResearchData | null => {
     activeCharacter:
       characters.find(({ character }) => character === active) ?? null,
     characters,
+    hourItemsInChest: itemsInChest(root, RESEARCH_HOURS_ITEM),
     companions:
       readArray(companion?.l) === null
         ? null

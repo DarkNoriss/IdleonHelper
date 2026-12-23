@@ -22,6 +22,9 @@ export type ResearchData = {
   /** The character played last; null when the Save does not name one. */
   activeCharacter: ResearchCharacter | null;
   characters: ResearchCharacter[];
+  /** `Quest115` items in the storage chest, two hours of Research each; null
+   *  when the Save lacks the chest. */
+  hourItemsInChest: number | null;
   /** null without a companion list: unknown, not none. */
   companions: Record<ResearchCompanionId, CompanionBonus> | null;
 };

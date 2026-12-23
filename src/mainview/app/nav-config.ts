@@ -64,6 +64,9 @@ export const navConfig: NavEntry[] = [
   },
   {
     title: "world-7",
-    items: [{ title: "sushi-station", page: "world7/sushi-station" }],
+    items: [
+      { title: "sushi-station", page: "world7/sushi-station" },
+      { title: "research", page: "world7/research" },
+    ],
   },
 ];

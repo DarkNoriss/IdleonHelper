@@ -112,6 +112,23 @@ describe("Observation rolls", () => {
   });
 });
 
+describe("items with hours of Research in the chest", () => {
+  it("are counted over every chest slot that holds them", () => {
+    const { hourItemsInChest } = parsed({
+      ChestOrder: ["Quest115", "Blank", "Quest114", "Quest115"],
+      ChestQuantity: [3, 0, 9, 1],
+    });
+    expect(hourItemsInChest).toBe(4);
+  });
+
+  it("are none in a chest without them, unknown in a Save without a chest", () => {
+    // The Sample Save's chest is emptied.
+    expect(parsed().hourItemsInChest).toBe(0);
+    expect(parsed({ ChestOrder: undefined }).hourItemsInChest).toBeNull();
+    expect(parsed({ ChestQuantity: undefined }).hourItemsInChest).toBeNull();
+  });
+});
+
 describe("the active character", () => {
   it("is the one with the largest PTimeAway, with its level and EXP", () => {
     const { activeCharacter } = parsed();
