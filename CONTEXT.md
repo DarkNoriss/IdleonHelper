@@ -44,7 +44,7 @@ A **Frame** that still shows the **Game window** as it was minutes ago while the
 _Avoid_: Stale screenshot, stuck capture
 
 **Frozen game**:
-The game no longer runs: the **Game window** stays as it is, input does nothing, and it does not come back by itself. Windows may still report it as responding. Unlike with a **Frozen Frame**, no newer **Save** shows that input was taken.
+The game no longer runs: the **Game window** stays as it is, input does nothing, and it does not come back by itself. Windows may still report it as responding. Unlike with a **Frozen Frame**, no newer **Save** shows that input was taken. The file of the **Local save** may still be rewritten; the game's clock inside it stands still.
 _Avoid_: Crash (the game is gone then), hang, stall (that one ends by itself)
 
 **Game restart**:

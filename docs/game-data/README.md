@@ -38,11 +38,11 @@ Other people's calculators and parsers are good leads: see [outside-tools.md](..
 
 ## Docs
 
-| Doc                                  | Feature                                                 | Keys                                                                                                                                                                                                                              |
-| ------------------------------------ | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [research.md](research.md)           | World 7 Research, and which character is active         | `Research`, `Lv0_<char>[14]`, `[20]`, `Exp0_<char>[20]`, `ExpReq0_<char>[20]`, `PTimeAway_<char>`, `TimeAway.GlobalTime`, `TimeAway.ShopRestock`, `Spelunk[0][6]`, `WeeklyBoss.d_71`, `d_72`, `d_76`, `Ninja[102][9]`, `Sushi[5]` |
-| [sushi-station.md](sushi-station.md) | World 7 Sushi Station                                   | `Sushi`, `Lv0_<char>[20]`, `Spelunk[52]`, `Menagerie[3][10]`, `Menagerie[0][2]`                                                                                                                                                   |
-| [world-map.md](world-map.md)         | Where a character is, and which maps it can teleport to | `CurrentMap_<char>`, `KLA_<char>`, `BuffsActive_<char>`                                                                                                                                                                           |
+| Doc                                  | Feature                                                 | Keys                                                                                                                                                                                                                                                |
+| ------------------------------------ | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [research.md](research.md)           | World 7 Research, and which character is active         | `Research`, `Lv0_<char>[14]`, `[20]`, `Exp0_<char>[20]`, `ExpReq0_<char>[20]`, `PTimeAway_<char>`, `TimeAway.GlobalTime`, `TimeAway.ShopRestock`, `CloudsaveTimer`, `Spelunk[0][6]`, `WeeklyBoss.d_71`, `d_72`, `d_76`, `Ninja[102][9]`, `Sushi[5]` |
+| [sushi-station.md](sushi-station.md) | World 7 Sushi Station                                   | `Sushi`, `Lv0_<char>[20]`, `Spelunk[52]`, `Menagerie[3][10]`, `Menagerie[0][2]`                                                                                                                                                                     |
+| [world-map.md](world-map.md)         | Where a character is, and which maps it can teleport to | `CurrentMap_<char>`, `KLA_<char>`, `BuffsActive_<char>`                                                                                                                                                                                             |
 
 ## Key index
 
@@ -245,7 +245,7 @@ A key changes from `unknown` to `mapped` or `partly` in the same change that doc
 | `CharSAVED_10`              | unknown | -                                     |
 | `ChestOrder`                | unknown | -                                     |
 | `ChestQuantity`             | unknown | -                                     |
-| `CloudsaveTimer`            | unknown | -                                     |
+| `CloudsaveTimer`            | mapped  | [research.md](research.md#clocks)     |
 | `CMm`                       | unknown | -                                     |
 | `CMmLENGTH`                 | unknown | -                                     |
 | `CogM`                      | unknown | -                                     |
