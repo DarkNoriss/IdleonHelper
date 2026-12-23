@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createCancellationToken } from "../utils/cancellation-token";
 import { createLiveConnection, type LiveConnectionDeps } from "./live-game";
-import { callProbe } from "./probe";
+import { callProbe, isInputProbe } from "./probe";
 import { isCancellation } from "./protocol";
 
 type Wire = Record<string, unknown>;
@@ -476,5 +476,22 @@ describe("live Game: Probes", () => {
       point: { x: 3, y: 4 },
       times: 2,
     });
+  });
+
+  test("a hover Probe is an input Probe: it sends the point and answers null", async () => {
+    const backend = fakeBackend();
+    const probe = openProbe(backend);
+
+    const pending = callProbe(probe, "hover", [{ x: 604, y: 307 }]);
+    await backend.flush();
+    backend.push({ id: backend.sent[0]!.id, ok: true, result: null });
+
+    expect(await pending).toBeNull();
+    expect(backend.sent[0]).toMatchObject({
+      runId: "probe-1",
+      op: "hover",
+      point: { x: 604, y: 307 },
+    });
+    expect(isInputProbe("hover")).toBe(true);
   });
 });

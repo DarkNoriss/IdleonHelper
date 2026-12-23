@@ -208,6 +208,16 @@ public static class MouseSimulator
     }
   }
 
+  /// <summary>Puts the mouse over a point: one move with no button held, and nothing else.</summary>
+  public static Task Hover(Point point, CancellationToken ct)
+  {
+    ct.ThrowIfCancellationRequested();
+
+    var hWnd = WindowCapture.GetWindowHandle();
+    PostMessage(hWnd, (uint)MouseMessages.WmMousemove, IntPtr.Zero, MakeLong(point.X, point.Y));
+    return Task.CompletedTask;
+  }
+
   private static int MakeLong(int low, int high)
   {
     return (high << 16) | (low & 0xFFFF);
