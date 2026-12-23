@@ -5,10 +5,8 @@
  * levels until a Save shows it, or until a Save received more than one
  * cloud-write interval after it still disagrees; then the Save wins.
  */
+import { CLOUD_WRITE_INTERVAL_MS } from "../save-lag";
 import { upgradeName } from "./upgrades";
-
-/** How long after a change a Save must show it before the Save wins. */
-export const CLOUD_WRITE_INTERVAL_MS = 5 * 60_000;
 
 export type OverlaySave = {
   /** Upgrade levels by id (`Sushi[2]`). */
