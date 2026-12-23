@@ -1,0 +1,119 @@
+[
+  {
+    "id": "2026-12-20T14-57-56-645Z#0",
+    "options": {
+      "built": {
+        "rounds": 2,
+        "merges": 161,
+        "cooks": 161,
+        "hours": 0.15669529509584373,
+        "progressPerHour": 219116185647846100,
+        "knowledgePerHour": 1718000191795413200,
+        "recordPerHour": 0,
+        "totalPerHour": 1937116377443259400,
+        "progressPerCycle": 17167237685182464,
+        "totalPerCycle": 151768511199231680,
+        "cycleSecondsMean": 282.0515311725187,
+        "fillSecondsMean": 150.16653117251872,
+        "fillSecondsPerCook": 1.8654227474847045,
+        "cooksPerCycle": 80.5,
+        "cappedShare": 0.44100308975540353,
+        "fillGenMedian": 2366929116.2525883,
+        "bestCombo": 24839,
+        "lowBursts": 0,
+        "combos": [
+          18452,
+          24839
+        ],
+        "lifts": [
+          2678530584346624,
+          31653762942631936
+        ],
+        "tops": [
+          51,
+          54
+        ],
+        "cut": [
+          2
+        ],
+        "stopMs": [
+          3959.2376000000004
+        ],
+        "startMs": [],
+        "moved": [],
+        "arrSwitched": [],
+        "playS": [
+          76.72999999999999,
+          59.04
+        ],
+        "plansPlayed": [
+          null,
+          9
+        ],
+        "forecastNext": [
+          1729377223208599600
+        ],
+        "scale": 1.4991801717789375,
+        "ms": 13195
+      },
+      "start-combo-full": {
+        "rounds": 2,
+        "merges": 161,
+        "cooks": 161,
+        "hours": 0.15669529509584373,
+        "progressPerHour": 219116185647846100,
+        "knowledgePerHour": 1718000191795413200,
+        "recordPerHour": 0,
+        "totalPerHour": 1937116377443259400,
+        "progressPerCycle": 17167237685182464,
+        "totalPerCycle": 151768511199231680,
+        "cycleSecondsMean": 282.0515311725187,
+        "fillSecondsMean": 150.16653117251872,
+        "fillSecondsPerCook": 1.8654227474847045,
+        "cooksPerCycle": 80.5,
+        "cappedShare": 0.44100308975540353,
+        "fillGenMedian": 2366929116.2525883,
+        "bestCombo": 24839,
+        "lowBursts": 0,
+        "combos": [
+          18452,
+          24839
+        ],
+        "lifts": [
+          2678530584346624,
+          31653762942631936
+        ],
+        "tops": [
+          51,
+          54
+        ],
+        "cut": [
+          2
+        ],
+        "stopMs": [
+          5149.594399999998
+        ],
+        "startMs": [
+          1276.2510000000002
+        ],
+        "moved": [
+          null
+        ],
+        "arrSwitched": [],
+        "playS": [
+          76.72999999999999,
+          59.04
+        ],
+        "plansPlayed": [
+          null,
+          9
+        ],
+        "forecastNext": [
+          1729377223208599600
+        ],
+        "scale": 1.4991801717789375,
+        "ms": 14081
+      }
+    }
+  }
+]

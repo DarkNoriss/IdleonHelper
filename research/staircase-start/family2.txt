@@ -1,0 +1,11 @@
+T34 x0 built: combo 43450 prog 1.441e+18 two 2.59e+18 | progress planner: combo 39625 prog 1.729e+18 two 2.59e+18
+   by combo: kept combo 43450 prog 1.441e+18 two 2.59e+18
+   by prog: r3c0>r3c1 combo 40049 prog 1.729e+18 two 3.10e+18
+   by two: r3c0>r3c1 combo 40049 prog 1.729e+18 two 3.10e+18
+T34 x8 built: combo 26376 prog 8.600e+17 two 1.15e+18 | progress planner: combo 25245 prog 8.634e+17 two 1.58e+18
+   by combo: r6c0>r4c14 combo 40329 prog 1.729e+18 two 3.10e+18
+   by prog: r6c0>r4c14 combo 40329 prog 1.729e+18 two 3.10e+18
+   by two: r6c0>r4c14 combo 40329 prog 1.729e+18 two 3.10e+18
+T34 x17 built: combo 34185 prog 1.423e+18 two 2.02e+18 | progress planner: combo 36684 prog 1.441e+18 two 2.59e+18
+   by combo: r5c6>r4c14 combo 40644 prog 1.729e+18 two 3.10e+18
+   by prog: r5c6>r4c14 combo 40644 prog 1.729e+18 two 3.10e+18
