@@ -435,6 +435,14 @@ _Avoid_: Crystal Cog, daily cog
 A **Cog** that lies only in a **Side column** and raises the whole of one of the board's three rates.
 _Avoid_: Tiny cog, side cog
 
+**Spare place**:
+A place for a **Cog** that lies neither on the **Cog board** nor in a **Side column** and makes no **Cogs**. New **Cogs** go there, and with none free the daily ones are lost.
+_Avoid_: Spare slot, inventory, shelf
+
+**Surplus Cog**:
+A **Cog** on a **Spare place** that can never be used again, because enough other **Cogs** that stay are at least as good in everything it gives.
+_Avoid_: Spare (that is any **Cog** off the board), junk, bad cog
+
 **Side column**:
 One of the two columns of 12 places left and right of the **Cog board**, for **Small cogs**.
 _Avoid_: Left slots, right slots, new slots
