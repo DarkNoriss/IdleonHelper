@@ -50,6 +50,7 @@ const GLANCE = readGlance(SAVE)!;
 const page = (forecast: ForecastState): string =>
   renderToStaticMarkup(
     createElement(ResearchView, {
+      buyButton: () => null,
       state: { kind: "ready", glance: GLANCE, newer: false, rate: NO_RATE },
       plan: { kind: "planning" },
       forecast,
@@ -223,7 +224,9 @@ describe("the forecast's own thread", () => {
     const spy = spyOn(forecastModule, "forecastResearch");
     try {
       expect(await forecaster.ask(small)).toEqual(here);
-      renderToStaticMarkup(createElement(ResearchPage, { rawJson: SAVE }));
+      renderToStaticMarkup(
+        createElement(ResearchPage, { buyButton: () => null, rawJson: SAVE })
+      );
       shown();
       expect(spy).not.toHaveBeenCalled();
     } finally {

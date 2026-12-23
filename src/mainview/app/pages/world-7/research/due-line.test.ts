@@ -33,6 +33,7 @@ const rows = (
 ) => {
   const html = renderToStaticMarkup(
     createElement(ResearchView, {
+      buyButton: () => null,
       state: {
         kind: "ready",
         glance: readGlance(rawJson)!,

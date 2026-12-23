@@ -9,8 +9,9 @@ import * as planModule from "@/shared/research/lens-plan";
 import { assumedMultiplier } from "@/shared/research/lens-plan";
 import { lensSum } from "@/shared/research/rules";
 import { SQUARES } from "@/shared/research/tables";
-import type { ResearchTripState } from "@/types/scripts";
+import type { ResearchBuy, ResearchTripState } from "@/types/scripts";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
+import { BUY_LABEL } from "./buy-action";
 import { readGlance } from "./glance";
 import { createGlanceReader } from "./glance-off-thread";
 import type { JobKey } from "./jobs";
@@ -55,6 +56,12 @@ const atLevel = (level: number, character = 2) => {
 const MAIN = {
   seen: null,
   tripButton: createElement("button", null, TRIP_LABEL),
+  buyButton: (list: readonly ResearchBuy[]) =>
+    createElement(
+      "button",
+      { "data-list": list.map((buy) => `${buy.square}:${buy.level}`).join() },
+      BUY_LABEL
+    ),
   lensesButton: createElement("button", null, LENSES_LABEL),
   read: null,
   screen: null,
@@ -113,11 +120,11 @@ describe("the four rows", () => {
     ]);
   });
 
-  it("are the page's only buttons, with the trip's, the Lenses' and the open board's three layouts", () => {
-    expect(render().match(/<button/g)).toHaveLength(4 + 2 + 3);
-    expect(render(saveText(), "buy").match(/<button/g)).toHaveLength(4 + 2 + 3);
+  it("are the page's only buttons, with the trip's, the buys', the Lenses' and the open board's three layouts", () => {
+    expect(render().match(/<button/g)).toHaveLength(4 + 3 + 3);
+    expect(render(saveText(), "buy").match(/<button/g)).toHaveLength(4 + 3 + 3);
     expect(render(saveText(), "shapes").match(/<button/g)).toHaveLength(
-      4 + 2 + 3
+      4 + 3 + 3
     );
     expect(render()).not.toContain("<input");
   });
@@ -521,6 +528,29 @@ describe("the buys", () => {
       "9–10 I3 Shakin' It 0 → 2 World 7 minigame that pays back into Research · no EXP",
       "11 I5 More of that Minehead Money Pls 0 → 1 World 7 minigame that pays back into Research · no EXP",
     ]);
+  });
+
+  it("go to the button as they are listed, level by level", () => {
+    const html = withPoints(4);
+    expect(html).toContain('data-list="48:1,71:2,129:2,129:3"');
+    expect(text(html)).toContain("a point cannot be taken back");
+    expect(text(html)).toContain(
+      "buys the 4 levels of this row in their order, and nothing else"
+    );
+  });
+
+  it("give the button nothing while they are planned, or with no point", () => {
+    for (const html of [render(saveText(), "buy"), withPoints(0)]) {
+      expect(html).toContain('data-list=""');
+      expect(text(html)).toContain("nothing to buy");
+    }
+  });
+
+  it("say that the points on screen decide when the Save does not say them", () => {
+    const html = render(saveText(), "buy", { plan: planned() });
+    expect(text(html)).toContain(
+      "buys the 10 levels of this row in their order, as far as the Research Points on screen go, and nothing else"
+    );
   });
 
   it("give each reason a line of its own", () => {

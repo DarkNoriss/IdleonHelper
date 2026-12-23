@@ -49,6 +49,7 @@ describe("the Research page, timed", () => {
         read: null,
         seen: null,
         tripButton: null,
+        buyButton: () => null,
         lensesButton: null,
       })
     );

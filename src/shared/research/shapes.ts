@@ -5,14 +5,13 @@
  */
 import type { GridShape, GridSquare } from "@/types/research";
 import { isSquareOpen } from "./rules";
-import { COLUMNS, type Point, SHAPES, SQUARES } from "./tables";
+import { COLUMNS, type Point, ROWS, SHAPES, SQUARES } from "./tables";
 
 /** Pixels from one Grid square to the next. */
 const PITCH = 30;
 /** The first point of square 0, and how far apart a square's points are. */
 const FIRST = { x: 18, y: 27 };
 const SPREAD = 21;
-const ROWS = 12;
 
 /** The four points of a Grid square the game tests, in its order: top left,
  *  top right, bottom left, bottom right. */

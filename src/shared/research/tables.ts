@@ -345,6 +345,13 @@ export const SQUARES: ReadonlyMap<number, SquareInfo> = new Map([
   [210, square("Oresome Munchers", 4, 25)],
 ]);
 
+export const ROWS = 12;
+
+/** A Grid square's place as the game's screen names it: column letter, and row
+ *  number from the bottom. */
+export const squareAt = (index: number): string =>
+  `${String.fromCharCode(65 + (index % COLUMNS))}${ROWS - Math.floor(index / COLUMNS)}`;
+
 /** The Grid squares that raise Research EXP while the game is open, straight
  *  away or through Insight (glossary: EXP square). ALL_GRID_SQUARE raises
  *  every one of them. */
