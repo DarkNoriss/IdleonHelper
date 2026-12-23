@@ -9,9 +9,9 @@ import { TRIP_LABEL } from "./trip-action";
 
 const Research = () => {
   const rawJson = useRawJsonStore((s) => s.rawJson);
-  const onForecast = useFirstForecast();
   const seen = useMainState("researchTrip");
   const read = useMainState("researchRate");
+  const onForecast = useFirstForecast();
   return (
     <>
       <PageHead path="world-7 / research" title="research" />
