@@ -67,6 +67,10 @@ _Avoid_: Fixture, capture
 The account's game data as the app reads it: from the **Local save** first, else from the cloud save, with companions from the **Companion cache**. It lags the **Game window**: what the game shows now may not be in the **Save** yet.
 _Avoid_: Raw json, cloudsave data
 
+**Daily allowance**:
+Something the game lets the player do only so many times a day, such as taking **Jewel Cogs**. What is not used by the daily reset is lost.
+_Avoid_: Daily job, daily task (that is one of the game's own), daily
+
 **Local save**:
 The game's own copy of the account on the PC it runs on (`mySave` in its LevelDB), written every few minutes. The app turns it into the **Save**'s shape with the game's own cloud-save builder, read from the installed game.
 _Avoid_: mySave, local file, LevelDB save
