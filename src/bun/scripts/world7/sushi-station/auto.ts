@@ -48,7 +48,6 @@ import type {
   ShakerKind,
 } from "@/shared/sushi/cycle-summary";
 import {
-  type BurstForecast,
   type BurstMode,
   burstPriority,
   COMBO_RECORD_STAT,
@@ -114,7 +113,7 @@ import {
   shakersOwned,
 } from "@/shared/sushi/shakers";
 import { planPark } from "@/shared/sushi/sort";
-import { planOfSteps, plansOf, replayLine } from "@/shared/sushi/staircase";
+import { planOfSteps, plansOf, replaySteps } from "@/shared/sushi/staircase";
 import { upgradeTerms } from "@/shared/sushi/upgrade-terms";
 import { saffronBucks, shopMetrics } from "@/shared/sushi/upgrades";
 import { plural } from "@/shared/sushi/words";
@@ -661,7 +660,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
    * The Arrangement's forecast Burst when its second staircase was moved: the
    * next held Burst plays its steps (ADR 0060); used once.
    */
-  let arrangedLine: Pick<BurstForecast, "steps" | "planEnds"> | null = null;
+  let arrangedPlans: (readonly PlanStep[])[] = [];
   /** Where each held Burst stopped (ADR 0048). */
   const burstStops: BurstStopEnd[] = [];
   let consolidationEnd: CycleSummary["consolidation"] = null;
@@ -1747,10 +1746,9 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       live.enter("burst");
       const stopping = mode === "held" ? askStop() : null;
       /** The forecast's plans still to play, each as its drags (ADR 0060). */
-      let line: (readonly PlanStep[])[] =
-        mode === "held" && arrangedLine !== null ? plansOf(arrangedLine) : [];
-      arrangedLine = null;
-      /** The held Burst's plans with a Merge, carried out. */
+      let forecastPlans = mode === "held" ? arrangedPlans : [];
+      arrangedPlans = [];
+      /** The held Burst's plans with a Merge, carried out; a forecast plan counts once all its steps are made. */
       let heldPlans = 0;
       /** Where the held Burst stopped, once it did; for its Burst line. */
       let stopped: BurstStopEnd | null = null;
@@ -1811,13 +1809,15 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         const objective = objectiveOf(board, combo, mode);
         const since = lastMergeAt === null ? undefined : now() - lastMergeAt;
         const next =
-          line.length === 0 ? null : replayLine(board, context, line[0]!);
-        if (line.length > 0 && next === null) {
+          forecastPlans.length === 0
+            ? null
+            : replaySteps(board, context, forecastPlans[0]!);
+        if (forecastPlans.length > 0 && next === null) {
           log(
             "info",
             "Burst — the Board as read no longer takes the forecast's next Merges: the planner plays the rest of the Burst"
           );
-          line = [];
+          forecastPlans = [];
         }
         let result: Plan | BurstEnded =
           next !== null
@@ -1877,13 +1877,16 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           },
           { now, drags, onChain: noteChain }
         );
+        /** Whether this ends a plan as the stop counts them (ADR 0048). */
+        let planDone = planned > 0;
         if (next !== null) {
           // What a mismatch left of this plan is played next, on the Board
           // as read; a dropped drag is in it.
           const rest = steps.length - outcome.done.length;
-          line = [
-            ...(rest > 0 ? [line[0]!.slice(-rest)] : []),
-            ...line.slice(1),
+          planDone = rest === 0;
+          forecastPlans = [
+            ...(rest > 0 ? [forecastPlans[0]!.slice(-rest)] : []),
+            ...forecastPlans.slice(1),
           ];
         }
         made += outcome.merges;
@@ -1907,7 +1910,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           }
         }
         carried(outcome);
-        if (stopping !== null && planned > 0) {
+        if (stopping !== null && planDone) {
           heldPlans++;
           if (heldPlans >= stopping.from && stopping.stop() === undefined) {
             // The forecasts are still running at a plan end the stop
@@ -2034,7 +2037,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       arrangedEnds = planEndsOf(pick.picked.forecast, contextOf(board));
       log("info", `arrange — ${arrangementText(pick, comboMeter)}`);
       if (pick.staircase !== undefined) {
-        arrangedLine = pick.picked.forecast;
+        arrangedPlans = plansOf(pick.picked.forecast);
         log("info", `arrange — ${staircaseText(pick.staircase)}`);
       }
       if (pick.picked.steps.length === 0) {

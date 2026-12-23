@@ -2680,10 +2680,10 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     const play = (
       rec: Recording,
       planning: SushiPlanning,
-      settings = barTier
+      forecasting = noStop
     ) =>
-      run(rec, settings, undefined, createAutoMemory(), planning, {
-        forecasting: noStop,
+      run(rec, barTier, undefined, createAutoMemory(), planning, {
+        forecasting,
       });
     const plansAsked = (kept: readonly PlanningRequest[]) =>
       kept.flatMap((r) => (r.kind === "plan" ? [formatBoard(r.board)] : []));
@@ -2736,15 +2736,15 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
       );
     });
 
-    test("a read that differs from the forecast: the rest of its Merges is played on the Board as read", async () => {
+    test("a read that differs from the forecast: the rest of its Merges is played on the Board as read, and the stop counts them as one plan", async () => {
       const { planning, kept } = movedTo([
         [4, 3],
         [1, 2],
       ]);
-      // The first Merge shows an 9 where the 8 was: a mismatch, not a drop.
+      // The first Merge shows a 9 where the 8 was: a mismatch, not a drop.
       const b2 = ["9 6 6 5 ."];
       const b3 = ["9 . 7 6 ."];
-      const { replay, lines } = await play(
+      const { replay, lines, cycle } = await play(
         recording(
           [
             {
@@ -2781,13 +2781,27 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
           ],
           [save(b0)]
         ),
-        planning
+        planning,
+        {
+          answer: () =>
+            Promise.resolve({
+              plans: 1,
+              of: 2,
+              picked: { plans: 1, now: 1.15e18, next: 1.7e18 },
+              full: { plans: 2, now: 1.16e18, next: 5e15 },
+            } satisfies BurstStop) as never,
+          dispose: () => {},
+        }
       );
       expect(replay.input.slice(1, 3)).toEqual([drag(4, 3), drag(1, 2)]);
       expect(lines.map((l) => l.msg)).toContainEqual(
         expect.stringContaining("the read differs from the Prediction at r0c0")
       );
-      expect(plansAsked(kept)[0]).toEqual(formatBoard(parseBoard(b3)));
+      // Stopped after the forecast's first plan, both its Merges made.
+      expect(plansAsked(kept)).toEqual([]);
+      expect(cycle.summary.burstStops).toMatchObject([
+        { played: 1, plans: 1, of: 2 },
+      ]);
     });
 
     test("a forecast the Board no longer takes: the planner plays the Burst, as before", async () => {

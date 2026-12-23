@@ -8,7 +8,7 @@ import {
 } from "./board";
 import { HOLD_BUDGET, planBurst } from "./hold";
 import { comboObjective, liftProgress } from "./planner";
-import { moveStaircase, replayLine } from "./staircase";
+import { pickStaircaseStart, replaySteps } from "./staircase";
 
 const context = defaultContext(64, { wind: true, comboMeter: true });
 const COOK_TIER = 34;
@@ -44,36 +44,68 @@ const moved = (board: Board) => {
   const planned = planBurst(board, context, objective, HOLD_BUDGET);
   return {
     planned,
-    result: moveStaircase(planned, COOK_TIER, objective, HOLD_BUDGET),
+    result: pickStaircaseStart(planned, COOK_TIER, objective, HOLD_BUDGET),
   };
 };
 
-describe("moveStaircase (ADR 0060)", () => {
+describe("pickStaircaseStart (ADR 0060)", () => {
+  /** Planned once: a full Board's forecasts take seconds. */
+  const soak13 = moved(SOAK_13);
+
   it("starts soak 13's second staircase above the T35 the planner's start left out of reach", () => {
-    const { planned, result } = moved(SOAK_13);
-    expect(slotName(result!.move.planned)).toBe("r5c6");
-    expect(result!.move.start).toBeLessThanOrEqual(R5C0);
-    expect(result!.move.plannedProgress).toBe(liftProgress(planned.steps));
-    expect(result!.move.progress).toBe(liftProgress(result!.forecast.steps));
-    expect(result!.move.progress).toBeGreaterThan(
-      1.2 * result!.move.plannedProgress
+    const { planned, result } = soak13;
+    expect(slotName(result!.staircase.planned)).toBe("r5c6");
+    expect(result!.staircase.start).toBeLessThanOrEqual(R5C0);
+    expect(result!.staircase.plannedProgress).toBe(liftProgress(planned.steps));
+    expect(result!.staircase.progress).toBe(
+      liftProgress(result!.forecast.steps)
+    );
+    expect(result!.staircase.progress).toBeGreaterThan(
+      1.2 * result!.staircase.plannedProgress
     );
     expect(result!.forecast.comboScore).toBeGreaterThan(40_000);
   });
 
   it("with the T35/T34 step 8 Slots from the end, the worst case: twice the Progress", () => {
     const { result } = moved(withT34(8));
-    expect(result!.move.start).toBeLessThanOrEqual(R5C0);
-    expect(result!.move.progress).toBeGreaterThan(
-      1.9 * result!.move.plannedProgress
+    expect(result!.staircase.start).toBeLessThanOrEqual(R5C0);
+    expect(result!.staircase.progress).toBeGreaterThan(
+      1.9 * result!.staircase.plannedProgress
     );
     expect(result!.forecast.comboScore).toBeGreaterThan(36_000);
   });
 
+  it("with 25 T34, where the planner's Combo is the higher one, still takes the start with more Progress", () => {
+    const { planned, result } = moved(withT34(25));
+    expect(result!.staircase.progress).toBeGreaterThan(
+      liftProgress(planned.steps)
+    );
+    expect(result!.forecast.comboScore).toBeLessThan(planned.comboScore);
+  });
+
+  it("takes the first Merge for the first staircase, not a Swap before it", () => {
+    // A Swap, then one staircase in the Cook band: there is no second one.
+    const start = parseBoard(["34 35 35 34 33 # # # # # # # # # #"]);
+    const steps = replaySteps(start, context, [
+      { kind: "swap", from: 3, to: 4 },
+      { kind: "merge", from: 1, to: 2 },
+    ])!;
+    const forecast = {
+      steps,
+      planEnds: [2],
+      comboScore: 0,
+      merges: 1,
+      board: steps[1]!.prediction,
+    };
+    expect(
+      pickStaircaseStart(forecast, COOK_TIER, objective, HOLD_BUDGET)
+    ).toBeNull();
+  });
+
   it("forecasts a Burst that is played as it says: one line of drags, split into plans", () => {
-    const { result } = moved(SOAK_13);
+    const { result } = soak13;
     const { steps, planEnds, board, comboScore, merges } = result!.forecast;
-    const line = replayLine(SOAK_13, context, steps)!;
+    const line = replaySteps(SOAK_13, context, steps)!;
     expect(line.at(-1)!.prediction.positions).toEqual(board.positions);
     expect(line.reduce((n, s) => n + s.comboScore, 0)).toBe(comboScore);
     expect(steps.filter((s) => s.kind === "merge")).toHaveLength(merges);
@@ -96,11 +128,13 @@ describe("moveStaircase (ADR 0060)", () => {
       objective,
       HOLD_BUDGET
     );
-    expect(moveStaircase(none, COOK_TIER, objective, HOLD_BUDGET)).toBeNull();
+    expect(
+      pickStaircaseStart(none, COOK_TIER, objective, HOLD_BUDGET)
+    ).toBeNull();
   });
 });
 
-describe("replayLine", () => {
+describe("replaySteps", () => {
   const drags = [
     { kind: "merge", from: 0, to: 1 },
     { kind: "merge", from: 3, to: 1 },
@@ -108,12 +142,12 @@ describe("replayLine", () => {
 
   it("predicts the drags again on the Board as read", () => {
     // The first Merge lifts the 34 to 35; as read, that sushi is a 33.
-    const steps = replayLine(parseBoard(["35 35 33 36"]), context, drags);
+    const steps = replaySteps(parseBoard(["35 35 33 36"]), context, drags);
     expect(steps?.map((s) => s.lifts.map((l) => l.to))).toEqual([[34], [35]]);
   });
 
   it("is null when a drag is no longer the Merge it was", () => {
-    expect(replayLine(parseBoard(["35 35 34 37"]), context, drags)).toBeNull();
-    expect(replayLine(parseBoard([". 35 34 36"]), context, drags)).toBeNull();
+    expect(replaySteps(parseBoard(["35 35 34 37"]), context, drags)).toBeNull();
+    expect(replaySteps(parseBoard([". 35 34 36"]), context, drags)).toBeNull();
   });
 });
