@@ -1,3 +1,4 @@
+import type { IdleonRawData } from "@/types/raw-json";
 import type { Lens, LensKind, ResearchData } from "@/types/research";
 import { activeCharacterIndex, researchOfCharacters } from "./characters";
 import { itemsInChest } from "./chest";
@@ -8,6 +9,7 @@ import {
 } from "./companions";
 import { readGridSquares } from "./research-grid";
 import { openSave, readArray, readNumber, readRecord } from "./save-values";
+import { computeUniqueSushi, rogBonusQTY } from "./sushi-station-formulas";
 
 const LENS_KINDS = [
   "magnifyingGlass",
@@ -78,6 +80,35 @@ export const parseResearch = (save: unknown): ResearchData | null => {
               companionBonus(root, companion, id),
             ])
           ) as Record<ResearchCompanionId, ReturnType<typeof companionBonus>>),
+    bonuses: readBonuses(root, readNumber(meta[9])),
+  };
+};
+
+/** The game's letter for Emporium bonus 46 (`Number2Letter[46]`). */
+const EMPORIUM_46 = "T";
+
+const readBonuses = (
+  root: IdleonRawData,
+  jellyBosses: number | null
+): ResearchData["bonuses"] => {
+  const clouds = readRecord(root.WeeklyBoss);
+  const cloud = (index: number): number | null =>
+    clouds === null ? null : Number(readNumber(clouds[`d_${index}`]) === -1);
+  const emporium = readArray(readArray(root.Ninja)?.[102])?.[9];
+  const sushi = readArray(root.Sushi);
+  const jelly = (index: number, bonus: number): number | null =>
+    jellyBosses === null ? null : jellyBosses > index ? bonus : 0;
+  return {
+    cloud71: cloud(71),
+    cloud72: cloud(72),
+    cloud76: cloud(76),
+    sushi53: sushi === null ? null : rogBonusQTY(53, computeUniqueSushi(sushi)),
+    emporium46:
+      typeof emporium === "string"
+        ? Number(emporium.includes(EMPORIUM_46))
+        : null,
+    jelly7: jelly(7, 40),
+    jelly25: jelly(25, 1),
   };
 };
 

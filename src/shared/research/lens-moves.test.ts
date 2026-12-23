@@ -1,0 +1,130 @@
+import { describe, expect, test } from "bun:test";
+import type { Lens, LensKind } from "@/types/research";
+import { grabPoint, lensSteps, observationPoint, played } from "./lens-moves";
+
+const KIND = {
+  g: "magnifyingGlass",
+  m: "opticalMonocle",
+  k: "kaleidoscope",
+} as const satisfies Record<string, LensKind>;
+
+/** "g3" is a Glass on Observation 3, "g-" one on the empty clipboard. */
+const lens = (text: string): Lens => ({
+  kind: KIND[text[0] as keyof typeof KIND],
+  observation: text[1] === "-" ? null : Number(text.slice(1)),
+  x: 800,
+  y: 300,
+});
+const lenses = (text: string): Lens[] =>
+  text === "" ? [] : text.split(" ").map(lens);
+
+const write = (list: readonly Pick<Lens, "kind" | "observation">[]): string =>
+  list
+    .map(({ kind, observation }) => `${kind![0]}${observation ?? "-"}`)
+    .sort()
+    .join(" ");
+
+/** Plays the steps and says how many there were; fails when one goes to an
+ *  Observation without a free place. */
+const playAll = (from: string, to: string, capacity: number) => {
+  let now = lenses(from);
+  const steps = lensSteps(now, lenses(to), capacity);
+  for (const step of steps) {
+    if (step.to !== null) {
+      const there = now.filter(({ observation }) => observation === step.to);
+      expect(there.length).toBeLessThan(capacity);
+    }
+    expect(now[step.slot]!.observation).toBe(step.from);
+    now = played(now, step);
+  }
+  expect(write(now)).toBe(write(lenses(to)));
+  return steps;
+};
+
+describe("the moves to a layout", () => {
+  test("are none when Lenses of one kind only changed slots", () => {
+    expect(playAll("g1 g2 m3", "g2 g1 m3", 1)).toEqual([]);
+  });
+
+  test("move only what is not in place, whichever slot it is in", () => {
+    expect(playAll("g1 g2", "g2 g3", 1)).toHaveLength(1);
+  });
+
+  test("empty a full Observation before they fill it", () => {
+    const steps = playAll("g1 m2", "g2 m3", 1);
+    expect(steps.map(({ to }) => to)).toEqual([3, 2]);
+  });
+
+  test("park one Lens on the clipboard when every target is full", () => {
+    const steps = playAll("g1 m2", "m1 g2", 1);
+    expect(steps).toHaveLength(3);
+    expect(steps[0]!.to).toBeNull();
+    expect(steps.at(-1)!.from).toBeNull();
+  });
+
+  test("park nothing when one free place lets a ring through first", () => {
+    // Observation 1 has the one free place: 2 and 1 change Lenses through it
+    // only when the Lens of 3 waits.
+    expect(playAll("g1 m2 m2 k3", "m1 k1 g2 m2", 2)).toHaveLength(3);
+  });
+
+  test("take a Lens that lies on the clipboard", () => {
+    expect(playAll("g- m2", "g1 m2", 1)).toHaveLength(1);
+  });
+
+  test("take a Lens off when its place is needed", () => {
+    expect(playAll("m1 g2", "g1 m-", 1)).toHaveLength(2);
+  });
+
+  test("still end when there are too many ways to try them all", () => {
+    const from = Array.from({ length: 14 }, (_, i) => `${"gmk"[i % 3]}${i}`);
+    const to = from.map((text, i) => `${text[0]}${(i + 1) % 14}`);
+    const steps = lensSteps(lenses(from.join(" ")), lenses(to.join(" ")), 1, 5);
+    let now = lenses(from.join(" "));
+    for (const step of steps) {
+      now = played(now, step);
+    }
+    expect(write(now)).toBe(write(lenses(to.join(" "))));
+  });
+});
+
+describe("where a Lens is on screen", () => {
+  // Read on Frames of #365: Observation 0 and 13 of the clipboard.
+  test("an Observation takes a drop in its middle", () => {
+    expect(observationPoint(0)).toEqual({ x: 661, y: 91 });
+    expect(observationPoint(13)).toEqual({ x: 851, y: 131 });
+  });
+
+  test("one alone is grabbed near the middle", () => {
+    expect(grabPoint(lenses("g0"), 0)).toEqual({ x: 658, y: 87 });
+  });
+
+  test("two on one Observation stand 6 px each way, by slot", () => {
+    const two = lenses("g0 m0");
+    expect(grabPoint(two, 0)).toEqual({ x: 652, y: 81 });
+    expect(grabPoint(two, 1)).toEqual({ x: 664, y: 93 });
+  });
+
+  test("one under another of a lower slot is grabbed beside it", () => {
+    const over: Lens[] = [
+      { ...lens("m-"), x: 700, y: 200 },
+      { ...lens("g-"), x: 710, y: 200 },
+    ];
+    const at = grabPoint(over, 1);
+    expect(Math.hypot(at.x - 718, at.y - 250)).toBeGreaterThan(17);
+    expect(Math.hypot(at.x - 728, at.y - 250)).toBeLessThan(17);
+  });
+
+  test("a Lens put on the clipboard keeps off the ones that lie there", () => {
+    const now: Lens[] = [{ ...lens("m-"), x: 682, y: 330 }, lens("g1")];
+    const parked = played(now, {
+      slot: 1,
+      kind: "magnifyingGlass",
+      from: 1,
+      to: null,
+    });
+    const at = grabPoint(parked, 1);
+    expect(at.y).toBe(380);
+    expect(Math.abs(at.x - 700)).toBeGreaterThan(34);
+  });
+});

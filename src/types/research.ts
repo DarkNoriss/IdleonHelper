@@ -30,7 +30,20 @@ export type ResearchData = {
   hourItemsInChest: number | null;
   /** null without a companion list: unknown, not none. */
   companions: Record<ResearchCompanionId, CompanionBonus> | null;
+  /** What the Lenses' rates need of other features, by the rules' names; null
+   *  when the Save lacks it. */
+  bonuses: Record<ResearchOutsideBonus, number | null>;
 };
+
+/** Clouds, the Emporium, the Jelly Operator and the Sushi Station. */
+export type ResearchOutsideBonus =
+  | "cloud71"
+  | "cloud72"
+  | "cloud76"
+  | "sushi53"
+  | "emporium46"
+  | "jelly7"
+  | "jelly25";
 
 export type GridSquare = {
   level: number;

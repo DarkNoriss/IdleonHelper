@@ -1,0 +1,223 @@
+/**
+ * What the `lenses` mode asks its planning worker (#411, ADR 0014): the
+ * layout, the drags to it, and what the Research screen should say after each.
+ */
+import type { Lens, LensKind } from "@/types/research";
+import { type LensStep, lensSteps, played } from "./lens-moves";
+import { planLenses } from "./lens-plan";
+import {
+  insightPerHour,
+  lensesPerObservation,
+  lensSum,
+  neighbours,
+  openObservations,
+  type PlacedLens,
+  type ResearchAccount,
+} from "./rules";
+import { OBSERVATIONS } from "./tables";
+
+/** From here the game writes a short form, "1.23B": too few digits to check. */
+export const MOST_DIGITS = 1e9;
+
+/** A line on the Research screen and what it should say, all whole numbers. */
+export type LineCheck = {
+  /** "total": "CURRENT RESEARCH", with the mouse on no Observation. */
+  line: "research" | "insight" | "total";
+  observation: number | null;
+  before: number;
+  after: number;
+  /** With the Lens on no Observation at all. */
+  gone: number;
+};
+
+export type CheckedStep = LensStep & {
+  /** Tells whether the Lens did what the step wants; null when no line can. */
+  arrives: LineCheck | null;
+  /** The panel it leaves: whether it is still there. */
+  leaves: LineCheck | null;
+};
+
+export type LensJobRequest = {
+  account: ResearchAccount;
+  /** The account's Lenses by slot, where they are now. */
+  lenses: Lens[];
+  /** The rate on screen divided by the Lenses' sum. */
+  multiplier: number;
+  /** What an earlier Run left undone; null for a new plan. */
+  layout: PlacedLens[] | null;
+};
+
+export type LensJob = {
+  layout: PlacedLens[];
+  steps: CheckedStep[];
+  /** Research EXP per hour as the screen should show it. */
+  rateNow: number;
+  rateAfter: number;
+};
+
+/** Whether a number on screen is the predicted one: within 0.01% and half of
+ *  the last digit it shows. */
+export const agrees = (read: number, predicted: number): boolean =>
+  Math.abs(read - predicted) <= Math.abs(predicted) * 1e-4 + 0.5;
+
+type Line = Pick<LineCheck, "line" | "observation">;
+
+/** What a line says with the Lenses so. "Insight rate" is drawn with the
+ *  Research multiplier on it, though it is paid without. */
+const lineValue = (
+  account: ResearchAccount,
+  multiplier: number,
+  { line, observation }: Line
+): number => {
+  if (line === "insight") {
+    return Math.round(
+      (insightPerHour(account).value[observation!] ?? 0) * multiplier
+    );
+  }
+  // A Kaleidoscope strengthens from where it is; Glasses elsewhere add
+  // nothing to the panel of this Observation.
+  const lenses =
+    observation === null
+      ? account.lenses
+      : account.lenses.filter(
+          (lens) =>
+            lens.kind === "kaleidoscope" || lens.observation === observation
+        );
+  return Math.round(lensSum({ ...account, lenses }).value * multiplier);
+};
+
+/** The total rate on screen of an account with these Lenses. */
+export const totalRate = (
+  account: ResearchAccount,
+  multiplier: number
+): number =>
+  lineValue(account, multiplier, { line: "total", observation: null });
+
+/** The lines to tell a Lens on an Observation by, the best first. */
+const linesOf = (kind: LensKind, observation: number): Line[] => {
+  const total: Line = { line: "total", observation: null };
+  if (kind === "kaleidoscope") {
+    return [
+      total,
+      ...neighbours(observation).flatMap((o): Line[] => [
+        { line: "insight", observation: o },
+        { line: "research", observation: o },
+      ]),
+    ];
+  }
+  return kind === "magnifyingGlass"
+    ? [{ line: "research", observation }, total]
+    : [{ line: "insight", observation }];
+};
+
+const canTell = (a: number, b: number): boolean =>
+  Math.abs(a - b) > 2 * (Math.max(a, b) * 1e-4 + 0.5);
+
+const checksOf = (
+  account: ResearchAccount,
+  multiplier: number,
+  now: readonly Lens[],
+  after: readonly Lens[],
+  step: LensStep
+): Pick<CheckedStep, "arrives" | "leaves"> => {
+  const nowhere = now.map((lens, slot) =>
+    slot === step.slot ? { ...lens, observation: null } : lens
+  );
+  const isShown = ({ observation }: Line): boolean =>
+    observation === null ||
+    (observation < openObservations(account) &&
+      Boolean(account.observations[observation]?.found));
+  const first = (
+    observation: number | null,
+    isTold: (check: LineCheck) => boolean
+  ): LineCheck | null => {
+    const lines = observation === null ? [] : linesOf(step.kind, observation);
+    for (const line of lines.filter(isShown)) {
+      const value = (lenses: readonly Lens[]) =>
+        lineValue({ ...account, lenses }, multiplier, line);
+      const check = {
+        ...line,
+        before: value(now),
+        after: value(after),
+        gone: value(nowhere),
+      };
+      if (Math.max(check.before, check.after) < MOST_DIGITS && isTold(check)) {
+        return check;
+      }
+    }
+    return null;
+  };
+  return {
+    arrives: first(step.to ?? step.from, ({ before, after: then }) =>
+      canTell(before, then)
+    ),
+    leaves: first(step.from, ({ before, gone }) => canTell(before, gone)),
+  };
+};
+
+const isStillGood = (
+  account: ResearchAccount,
+  lenses: readonly Lens[],
+  layout: readonly PlacedLens[]
+): boolean => {
+  const kinds = (list: readonly PlacedLens[]) =>
+    list
+      .map(({ kind }) => String(kind))
+      .sort()
+      .join();
+  const open = openObservations(account);
+  const on = new Map<number, number>();
+  for (const { observation } of layout) {
+    if (observation !== null) {
+      on.set(observation, (on.get(observation) ?? 0) + 1);
+    }
+  }
+  return (
+    kinds(lenses) === kinds(layout) &&
+    [...on].every(
+      ([o, count]) =>
+        count <= lensesPerObservation(account.level) &&
+        o < open &&
+        account.observations[o]?.found &&
+        account.level >= (OBSERVATIONS[o]?.level ?? Infinity)
+    )
+  );
+};
+
+export const planLensJob = ({
+  account: given,
+  lenses,
+  multiplier,
+  layout: leftOver,
+}: LensJobRequest): LensJob => {
+  // The Research screen is open, so its totals are counted anew.
+  const { counted: _, ...rest } = given;
+  const account: ResearchAccount = { ...rest, lenses };
+  const layout =
+    leftOver !== null && isStillGood(account, lenses, leftOver)
+      ? leftOver
+      : // Only the Lenses move, so the whole multiplier is outside the plan:
+        // it scales every layout alike.
+        planLenses({
+          account,
+          multiplier: { otherAdditive: 0, otherFactors: 1 },
+        }).once.lenses;
+
+  let now = [...lenses];
+  const steps = lensSteps(
+    lenses,
+    layout,
+    lensesPerObservation(account.level)
+  ).map((step): CheckedStep => {
+    const after = played(now, step);
+    const checks = checksOf(account, multiplier, now, after, step);
+    now = after;
+    return { ...step, ...checks };
+  });
+  return {
+    layout: layout.map(({ kind, observation }) => ({ kind, observation })),
+    steps,
+    rateNow: totalRate(account, multiplier),
+    rateAfter: totalRate({ ...account, lenses: now }, multiplier),
+  };
+};
