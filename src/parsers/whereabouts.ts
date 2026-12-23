@@ -1,4 +1,4 @@
-import type { KillsLeft, TravelData } from "@/types/travel";
+import type { KillsLeft, Whereabouts } from "@/types/whereabouts";
 import { activeCharacterIndex, characterIndexes } from "./characters";
 import { openSave, readArray, readNumber, readRecord } from "./save-values";
 
@@ -6,6 +6,8 @@ import { openSave, readArray, readNumber, readRecord } from "./save-values";
 const OASIS_OPTION = 266;
 const RIFT_QUEST = "Rift_Ripper1";
 const TELEPORT_BANE = "Quest105";
+/** The buffs of the Tempest's and the Arcanist's forms. */
+const FORMS: ReadonlySet<number | null> = new Set([420, 585]);
 
 const readKills = (value: unknown): KillsLeft | null =>
   readArray(value)?.map((portals) =>
@@ -17,7 +19,7 @@ const readKills = (value: unknown): KillsLeft | null =>
  * Save does not name the character or lacks its `KLA_<c>`.
  * @see docs/game-data/world-map.md
  */
-export const parseTravel = (save: unknown): TravelData | null => {
+export const parseWhereabouts = (save: unknown): Whereabouts | null => {
   const root = openSave(save)?.root;
   const active = root ? activeCharacterIndex(root) : null;
   if (!root || active === null) {
@@ -41,5 +43,8 @@ export const parseTravel = (save: unknown): TravelData | null => {
     carriesTeleportBane: (
       readArray(root[`InventoryOrder_${active}`]) ?? []
     ).includes(TELEPORT_BANE),
+    isInForm: (readArray(root[`BuffsActive_${active}`]) ?? []).some((buff) =>
+      FORMS.has(readNumber(readRecord(buff)?.["0"]))
+    ),
   };
 };

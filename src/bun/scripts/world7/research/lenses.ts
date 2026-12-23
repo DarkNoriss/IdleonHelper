@@ -6,7 +6,7 @@
 // The plan is the one-use one (ADR 0054): today's EXP per hour never drops.
 
 import { parseResearch } from "../../../../parsers/research";
-import { parseTravel } from "../../../../parsers/travel";
+import { parseWhereabouts } from "../../../../parsers/whereabouts";
 import { errorMessage } from "../../../../shared/error-message";
 import {
   agrees,
@@ -22,18 +22,18 @@ import {
   type ResearchAccount,
 } from "../../../../shared/research/rules";
 import { savedAccountOf } from "../../../../shared/research/saved-account";
-import { openWorlds } from "../../../../shared/research/trip";
+import { NO_TRIP_TEXT, openWorlds } from "../../../../shared/research/trip";
 import { townOf } from "../../../../shared/research/world-map";
 import { CLOUD_WRITE_INTERVAL_MS } from "../../../../shared/save-lag";
 import type { Lens } from "../../../../types/research";
-import type { TravelData } from "../../../../types/travel";
+import type { Whereabouts } from "../../../../types/whereabouts";
 import type { Game } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
 import type { SaveSnapshot } from "../../../save/save-holder";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { FrozenFrames } from "../../_shared/back-off";
 import { readAuto } from "../../game-nav/auto";
-import { teleportTo, type Traveller } from "../../game-nav/teleport";
+import { teleportTo, type Teleporter } from "../../game-nav/teleport";
 import { bringBack, findHome, keepAuto, mapName, NEWER_SAVE_MS } from "./away";
 import { type LensMemory, SAVE_TRAVEL_MS } from "./lens-memory";
 import { createPlayer, readRate, stepText } from "./lens-player";
@@ -71,29 +71,29 @@ type Known = {
   character: number;
   account: ResearchAccount;
   lenses: Lens[];
-  travel: TravelData;
+  whereabouts: Whereabouts;
 };
 
 /** Ends the Run as failed, once the character is back. */
 class LensesFailed extends Error {}
 
 /** What the Save holds, or why it is not enough. A few milliseconds' work:
- *  only Research and the travel keys are parsed. */
+ *  only Research and the whereabouts keys are parsed. */
 const knownFrom = ({ save }: SaveSnapshot): Known | string => {
   const research = parseResearch(save);
   if (research === null) {
     return "the Save holds no Research";
   }
   const saved = savedAccountOf(research);
-  const travel = parseTravel(save);
-  if (saved === null || travel === null) {
+  const whereabouts = parseWhereabouts(save);
+  if (saved === null || whereabouts === null) {
     return "the Save does not say which character is active, or where";
   }
   return {
     character: saved.character,
     account: saved.account,
     lenses: research.lenses,
-    travel,
+    whereabouts,
   };
 };
 
@@ -147,7 +147,7 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
     if (!known.account.observations.some(({ found }) => found)) {
       return "no Observation is found yet, so there is no place for a Lens";
     }
-    if (openWorlds(known.travel) < TOWN_WORLD) {
+    if (openWorlds(known.whereabouts) < TOWN_WORLD) {
       return "World 7 is not open to the active character";
     }
     const { lenses, sure } = lensesNow();
@@ -197,11 +197,11 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
     return false;
   };
 
-  const traveller: Traveller = {
+  const teleporter: Teleporter = {
     game,
     wait,
     clearScreen,
-    worlds: openWorlds(known.travel),
+    worlds: openWorlds(known.whereabouts),
   };
 
   // ── On the Research screen ───────────────────────────────────────────────
@@ -489,12 +489,12 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
   // ── There and back ───────────────────────────────────────────────────────
 
   const home = await findHome({
-    traveller,
+    teleporter,
     log,
-    savedMap: () => known.travel.currentMap,
+    savedMap: () => known.whereabouts.currentMap,
     newerSave: async () => {
       const came = await newerSave(snapshot.receivedAt, NEWER_SAVE_MS);
-      traveller.worlds = openWorlds(known.travel);
+      teleporter.worlds = openWorlds(known.whereabouts);
       return came;
     },
   });
@@ -506,6 +506,14 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
     return;
   }
   const town = townOf(TOWN_WORLD);
+  const { carriesTeleportBane, isInForm } = known.whereabouts;
+  if (home.map !== town && (carriesTeleportBane || isInForm)) {
+    log(
+      "warn",
+      `no Lens moved: ${NO_TRIP_TEXT[carriesTeleportBane ? "teleport-bane" : "in-form"]}`
+    );
+    return;
+  }
   /** Where the Run ends. */
   const end = home.hasPoint ? home.map : town;
   if (!home.hasPoint) {
@@ -524,7 +532,7 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
     await clearScreen();
     if (at !== end) {
       place = `${mapName(at)} or ${mapName(end)}`;
-      await bringBack(traveller, log, { to: end, from: at });
+      await bringBack(teleporter, log, { to: end, from: at, auto: autoBefore });
       at = end;
       place = mapName(at);
     }
@@ -537,7 +545,7 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
       if (at !== town) {
         log("info", `go to ${mapName(town)}`);
         place = `${mapName(at)} or ${mapName(town)}`;
-        const went = await teleportTo(traveller, town);
+        const went = await teleportTo(teleporter, town);
         if (went === "closed" || went === "stayed") {
           place = mapName(at);
           throw new LensesFailed(

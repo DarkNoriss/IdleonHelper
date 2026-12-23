@@ -1,6 +1,6 @@
 // What an Observation trip would do now: the glance at the Save, with what the
 // last trips saw in the game since.
-import { type NoTrip, noTripReason } from "@/shared/research/trip";
+import { newestRolls, type NoTrip, noTripReason } from "@/shared/research/trip";
 import type { ResearchTripState } from "@/types/scripts";
 import type { MissingObservation, ResearchGlance } from "./glance";
 
@@ -18,12 +18,13 @@ export const tripNow = (
 ): TripNow => {
   const isToday = ({ until }: { until: number }) => now === null || now < until;
   const { rolls = null, notSeen = [], found = [] } = seen ?? {};
-  // A Save written since then knows the rolls itself.
-  const isNewer =
-    rolls !== null &&
-    isToday(rolls) &&
-    (glance.savedAt === null || glance.savedAt < rolls.seenAt);
-  const rollsLeft = isNewer ? rolls.left : glance.rollsLeft;
+  const rollsLeft = newestRolls(
+    rolls !== null && isToday(rolls) ? rolls : null,
+    {
+      left: glance.rollsLeft,
+      at: glance.savedAt,
+    }
+  );
   const hidden = new Set(
     notSeen.filter(isToday).map(({ observation }) => observation)
   );

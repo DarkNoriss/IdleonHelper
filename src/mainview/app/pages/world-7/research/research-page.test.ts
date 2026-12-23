@@ -83,8 +83,8 @@ const render = (
           : { kind: "ready", glance, newer: false, rate },
       plan,
       opened,
-      viewed,
       ...MAIN,
+      viewed,
       screen,
     })
   );
@@ -112,7 +112,7 @@ describe("the four rows", () => {
     ]);
   });
 
-  it("have two more buttons, the trip's and the Lenses', with the open board's three layouts", () => {
+  it("are the page's only buttons, with the trip's, the Lenses' and the open board's three layouts", () => {
     expect(render().match(/<button/g)).toHaveLength(4 + 2 + 3);
     expect(render(saveText(), "buy").match(/<button/g)).toHaveLength(4 + 2);
     expect(render()).not.toContain("<input");
@@ -265,7 +265,7 @@ describe("the Observation trip", () => {
     const rolls = { left: 0, seenAt: NOW - 1000, until: NOW + 1000 };
     const { rollsLeft, noTrip } = tripNow(glance, { ...seen, rolls }, NOW);
     expect([rollsLeft, noTrip]).toEqual([0, "no-rolls"]);
-    const before = { ...rolls, seenAt: NOW - 120_000 };
+    const before = { ...rolls, seenAt: NOW - 600_000 };
     const newer = tripNow(glance, { ...seen, rolls: before }, NOW);
     expect(newer.rollsLeft).toBe(8);
     const reset = { ...rolls, until: NOW - 1 };
@@ -329,8 +329,8 @@ describe("what shows only when it applies", () => {
           newer: false,
           rate: NO_RATE,
         },
-        plan: { kind: "planning" },
         ...MAIN,
+        plan: { kind: "planning" },
       })
     );
     expect(text(known)).not.toContain("counted as 0");

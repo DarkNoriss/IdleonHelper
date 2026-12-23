@@ -1,7 +1,7 @@
 // What the Research page shows of a Save (#405), as plain data. The page's
 // worker works it out (ADR 0014): it parses the whole Save.
 import { parseResearch } from "@/parsers/research";
-import { parseTravel } from "@/parsers/travel";
+import { parseWhereabouts } from "@/parsers/whereabouts";
 import { OBSERVATION_MAPS, type ObservationMap } from "@/shared/research/maps";
 import {
   canTurnShapes,
@@ -27,7 +27,7 @@ import {
   characterOf,
 } from "@/shared/research/trip";
 import type { LensKind, ResearchData } from "@/types/research";
-import type { TravelData } from "@/types/travel";
+import type { Whereabouts } from "@/types/whereabouts";
 
 export type ObservationGlance = {
   observation: number;
@@ -145,9 +145,9 @@ const observationsOf = (
 
 const missingOf = (
   research: ResearchData,
-  travel: TravelData | null
+  whereabouts: Whereabouts | null
 ): MissingObservation[] =>
-  missingOnes(research, travel, { notSeen: [], found: [] }).map(
+  missingOnes(research, whereabouts, { notSeen: [], found: [] }).map(
     ({ observation, roll, map, notOnTrip }) => ({
       observation,
       name: OBSERVATIONS[observation]!.name,
@@ -167,7 +167,7 @@ const countByKind = (kinds: (LensKind | null)[]) => {
 
 export const glanceOf = (
   research: ResearchData,
-  travel: TravelData | null
+  whereabouts: Whereabouts | null
 ): ResearchGlance => {
   const { activeCharacter, characters, observations } = research;
   const level = activeCharacter?.level ?? null;
@@ -216,8 +216,8 @@ export const glanceOf = (
     rollsLeft: research.rollsLeft,
     secondsToReset: research.secondsToReset,
     observations: observationsOf(research, open),
-    missing: missingOf(research, travel),
-    character: characterOf(research, travel),
+    missing: missingOf(research, whereabouts),
+    character: characterOf(research, whereabouts),
     lenses: countByKind(research.lenses.map(({ kind }) => kind)),
     lensesOnNone: research.lenses.filter(
       ({ observation }) => observation === null
@@ -245,5 +245,5 @@ export const glanceOf = (
 export const readGlance = (rawJson: string): ResearchGlance | null => {
   const save: unknown = JSON.parse(rawJson);
   const research = parseResearch(save);
-  return research === null ? null : glanceOf(research, parseTravel(save));
+  return research === null ? null : glanceOf(research, parseWhereabouts(save));
 };

@@ -1,11 +1,11 @@
 # The world map and the character's way
 
-Where a character is, and which maps the world map can teleport it to. An **Observation trip** needs both (ADR 0055). Parser: `parseTravel` in `src/parsers/travel.ts`; the rules are in `src/shared/research/trip.ts`; the game's own tables of maps and portals are in `src/shared/research/world-map.ts`.
+Where a character is, and which maps the world map can teleport it to. An **Observation trip** needs both (ADR 0055). Parser: `parseWhereabouts` in `src/parsers/whereabouts.ts`; the rules are in `src/shared/research/trip.ts`; the game's own tables of maps and portals are in `src/shared/research/world-map.ts`.
 
 ## Sources
 
 - **N.js**: the installed game's code, read 2026-12-23 (`CanWeEnterPortal`, the world map's menu, `SceneTransitions`, `MapDispName`, `MapDetails`).
-- **Known Save**: a real Save of 2026-12-23, 11 characters; the Sample Save carries its `KLA_<char>` and `CurrentMap_<char>`.
+- **Known Save**: a real Save of 2026-12-23, 11 characters; the Sample Save carries its `KLA_<char>`, `CurrentMap_<char>` and `BuffsActive_<char>`.
 - **Frames**: the world map of the active character, Worlds 6 and 7, 2026-12-22.
 
 ## Keys
@@ -17,6 +17,8 @@ Where a character is, and which maps the world map can teleport it to. An **Obse
 | `KLA_<char>[m][p]` for a portal that needs nothing | number        | 0. The game also reads a missing entry as 0, so as open                                                                                             | N.js                                                                                                 | game code  | 2026-12-23 |
 | `OptLacc[266]`                                     | int           | 1 once The Oasis (map 73) is open                                                                                                                   | N.js                                                                                                 | game code  | 2026-12-23 |
 | `QuestComplete_<char>.Rift_Ripper1`                | int           | 1 once the quest is done; The Rift (map 166) is open to that character then                                                                         | N.js                                                                                                 | game code  | 2026-12-23 |
+| `BuffsActive_<char>[i][0]`                         | int           | The number of a buff that is on: 420 is the Tempest's form, 585 the Arcanist's                                                                      | N.js                                                                                                 | game code  | 2026-12-23 |
+| `BuffsActive_<char>[i][1]`, `[2]`                  | number, s     | What is left of it, and how long it lasts in all; the unit is a guess                                                                               | N.js reads `[1]` as what is left; on the known Save `[1]` is always below `[2]`                      | guess      | 2026-12-23 |
 | `InventoryOrder_<char>[s]`                         | string        | The item in inventory slot `s`, by the game's own name                                                                                              | N.js                                                                                                 | game code  | 2026-12-23 |
 
 `KLA_<char>` is a JSON string: a list with one entry a map (327), each a list with one number a portal. The other fields of `QuestComplete_<char>` are not mapped. `QuestComplete_<char>`, `InventoryOrder_<char>` and `OptLacc` stay `unknown` in the key index, so the Sample Save carries no one's items or purchases.
@@ -30,7 +32,7 @@ From N.js, for the active character:
 - **More characters**: portal 0 of maps 255 (2), 259 (3), 261 (3), 303 (5), 305 (2), 311 (6), 317 (6), 320 (5), 324 (7) and 325 (11) also needs that many characters with their own kills done. On the known Save map 326 stays grey by this.
 - **Always open** with their tab: 0, 6, 50, 51, 54, 100, 101, 102, 150, 200, 250 and 300.
 - **By other means**: maps 73 and 166, see the keys. Maps 8, 41, 42, 120 and 216 too, but no trip stops there and the app does not read theirs.
-- **Not handled**: the Tempest's and the Arcanist's forms change the rule. The Script does not trust the Save alone: it clicks TELEPORT only once the world map's title names the map it wants.
+- **The Tempest's and the Arcanist's forms** (game code) change the rule: their own lists open maps then. The app does not read those lists and makes no trip while buff 420 or 585 is on.
 - **`Quest105` in the inventory** (game code): a teleport destroys the item and kills the character. The app makes no trip then.
 
 ## Where a map is on the screen
@@ -46,5 +48,5 @@ How the world map answers a click (game code, partly seen live in #366, #394 and
 
 ## Open questions
 
-1. What the forms of the Tempest and the Arcanist open.
+1. Which maps the forms of the Tempest and the Arcanist open (`Compass[2]` and `Tess[0]` by the game's code, not read by the app).
 2. Whether the Save is ever written while a character is between two maps, and what `CurrentMap_<char>` holds then.

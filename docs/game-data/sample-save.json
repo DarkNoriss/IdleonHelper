@@ -132,7 +132,14 @@
       883, 1, 132, 1, 0, 0, 64, 1, 1, 1, 1, 128, 1, 181, 1, 407, 0, 0, 0, 0, 0,
       0, -1, -1, -1
     ],
-    "BuffsActive_5": [],
+    "BuffsActive_5": [
+      {
+        "0": 273,
+        "1": 1392,
+        "2": 2040,
+        "length": 3
+      }
+    ],
     "EquipOrder_5": [],
     "PldTraps_8": "",
     "CYNPC": [],
@@ -315,7 +322,38 @@
     "BGunlocked": [],
     "ObolEqO0_1": [],
     "CYObolFragments": 0,
-    "BuffsActive_10": [],
+    "BuffsActive_10": [
+      {
+        "0": 273,
+        "1": 748,
+        "2": 1080,
+        "length": 3
+      },
+      {
+        "0": 288,
+        "1": 181.18796992481208,
+        "2": 395.1879699248121,
+        "length": 3
+      },
+      {
+        "0": 319,
+        "1": 15,
+        "2": 54,
+        "length": 3
+      },
+      {
+        "0": 317,
+        "1": 4,
+        "2": 18,
+        "length": 3
+      },
+      {
+        "0": 318,
+        "1": 354,
+        "2": 360,
+        "length": 3
+      }
+    ],
     "PVFishingSpotIndex_4": 0,
     "BuffsActive_4": [],
     "EMm0_1": "",
@@ -632,7 +670,20 @@
     "QuestHm_5": [],
     "CurrentMap_6": 325,
     "Captains": "",
-    "BuffsActive_0": [],
+    "BuffsActive_0": [
+      {
+        "0": 94,
+        "1": 5265,
+        "2": 7320,
+        "length": 3
+      },
+      {
+        "0": 198,
+        "1": 248,
+        "2": 300,
+        "length": 3
+      }
+    ],
     "Money_10": 0,
     "ForgeItemQty": [],
     "POu_6": "",
@@ -834,7 +885,14 @@
     "PlayerStuff_2": "",
     "QuestHm_9": [],
     "LockedSlots_5": [],
-    "BuffsActive_8": [],
+    "BuffsActive_8": [
+      {
+        "0": 94,
+        "1": 3841,
+        "2": 4200,
+        "length": 3
+      }
+    ],
     "PVFishingToolkit_2": [],
     "EquipQTY_4": [],
     "StatueLevels_3": "",
@@ -1009,7 +1067,14 @@
     "PVMinigamePlays_3": 0,
     "QuestComplete_2": "",
     "AnvilPAselect_5": [],
-    "BuffsActive_1": [],
+    "BuffsActive_1": [
+      {
+        "0": 490,
+        "1": 317.75,
+        "2": 666.75,
+        "length": 3
+      }
+    ],
     "EMmLENGTH0_2": 0,
     "AFKtarget_9": "",
     "AttackLoadout_8": "",
@@ -1076,7 +1141,14 @@
     "FoodCD_2": [],
     "OptL_3": [],
     "StatueLevels_2": "",
-    "BuffsActive_2": [],
+    "BuffsActive_2": [
+      {
+        "0": 94,
+        "1": 129,
+        "2": 8400,
+        "length": 3
+      }
+    ],
     "Dream": [],
     "QuestHm_3": [],
     "Cards1": "",
@@ -1086,7 +1158,14 @@
     "PVStatList_1": [],
     "OptL2_4": [],
     "OptL2_6": [],
-    "BuffsActive_7": [],
+    "BuffsActive_7": [
+      {
+        "0": 94,
+        "1": 791,
+        "2": 3840,
+        "length": 3
+      }
+    ],
     "bun_i": 0,
     "CharSAVED_10": 0,
     "FamValMinigameHiscores": [],

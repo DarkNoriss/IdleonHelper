@@ -123,6 +123,26 @@ describe("a Run", () => {
     expect(run.character.teleportedTo).toEqual([]);
   });
 
+  test("never teleports a character that a teleport would kill, or in its form", async () => {
+    const holds = {
+      InventoryOrder_2: ["Quest105"],
+      BuffsActive_2: [{ "0": 585, "1": 500, "2": 900, length: 3 }],
+    };
+    const words = ["kills it when it teleports", "Arcanist form"];
+    for (const [i, [key, value]] of Object.entries(holds).entries()) {
+      const run = sim({
+        save: (lenses, map) => {
+          const save = saveOf(lenses, map);
+          return { ...save, data: { ...save.data, [key]: value } } as RawJson;
+        },
+      });
+      await runLenses(run.deps);
+      expect(run.logs.at(-1)).toContain(words[i]!);
+      expect(run.character.teleportedTo).toEqual([]);
+      expect(run.drags()).toEqual([]);
+    }
+  });
+
   test("parks a Lens on the clipboard when every target is full", async () => {
     // A Glass and a Kaleidoscope changed places: 13 and 14 are both full.
     const run = sim({ lenses: swapped(1, 3) });

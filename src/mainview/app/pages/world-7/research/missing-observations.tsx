@@ -1,6 +1,6 @@
 import type { ObservationMap } from "@/shared/research/maps";
 import type { Point } from "@/shared/research/tables";
-import type { NotOnTrip } from "@/shared/research/trip";
+import { NOT_ON_TRIP_TEXT } from "@/shared/research/trip";
 import type { MissingObservation } from "./glance";
 
 const FRAME = { width: 960, height: 572 };
@@ -40,15 +40,6 @@ const Place = ({ map }: { map: ObservationMap | null }) =>
     </div>
   );
 
-const LEFT_OUT: Record<NotOnTrip, string> = {
-  portal: "yours to find: a trip only goes to maps with a point",
-  panel: "yours to find: its panel is behind the top of the game's window",
-  closed: "the active character has not opened the way to it",
-  "no-way": "the map it must come from is not open to the active character",
-  "not-seen":
-    "its sparkles did not come into view there today: not tried again before the reset",
-};
-
 /** Each missing Observation with the roll it needs and where to click it. */
 export const MissingObservations = ({
   missing,
@@ -69,7 +60,7 @@ export const MissingObservations = ({
               <Place map={map} />
               {notOnTrip !== null && (
                 <div className="text-[10px] text-warn">
-                  left out: {LEFT_OUT[notOnTrip]}
+                  left out: {NOT_ON_TRIP_TEXT[notOnTrip]}
                 </div>
               )}
             </td>

@@ -8,14 +8,14 @@
 // last one is accounted for.
 
 import { parseResearch } from "../../../../parsers/research";
-import { parseTravel } from "../../../../parsers/travel";
+import { parseWhereabouts } from "../../../../parsers/whereabouts";
 import { errorMessage } from "../../../../shared/error-message";
 import { OBSERVATIONS } from "../../../../shared/research/tables";
 import {
   type MissingOne,
   missingOnes,
   NO_TRIP_TEXT,
-  type NotOnTrip,
+  NOT_ON_TRIP_TEXT,
   noTripReason,
   openWorlds,
   characterOf,
@@ -23,16 +23,22 @@ import {
   wayTo,
 } from "../../../../shared/research/trip";
 import { townOf } from "../../../../shared/research/world-map";
+import { CLOUD_WRITE_INTERVAL_MS } from "../../../../shared/save-lag";
 import type { ResearchData } from "../../../../types/research";
-import type { TravelData } from "../../../../types/travel";
+import type { Whereabouts } from "../../../../types/whereabouts";
 import type { Game, Point } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
 import type { SaveSnapshot } from "../../../save/save-holder";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { readAuto } from "../../game-nav/auto";
-import { isOnMap, teleportTo, type Traveller } from "../../game-nav/teleport";
+import { isOnMap, teleportTo, type Teleporter } from "../../game-nav/teleport";
 import { bringBack, findHome, keepAuto, mapName, NEWER_SAVE_MS } from "./away";
-import { nextReset, type ResearchTripMemory, type SavedRolls } from "./memory";
+import {
+  nextReset,
+  type OpenRoll,
+  type ResearchTripMemory,
+  type SavedRolls,
+} from "./memory";
 import { type ObservationPanel, readPanel } from "./panel";
 
 export type TripDeps = {
@@ -63,48 +69,35 @@ const AROUND: readonly Point[] = [
   { x: 40, y: 0 },
 ];
 
-/** The count drops about 0.7 s after a roll. */
+/** The count drops about 0.7 s after a roll (seen, #394). */
 const ROLL_COUNTS_MS = 4000;
-/** After a miss the sparkles take no roll for 0.75 s. */
+/** After a miss the sparkles take no roll for 0.75 s (game code, #394). */
 const AFTER_MISS_MS = 1000;
 const LOST_CLICKS = 3;
 
 /** The walk to sparkles that are never in view on arrival. */
 const WALK_MS = 6000;
 
-const NOT_ON_TRIP_TEXT: Record<NotOnTrip, string> = {
-  portal: "its map is not on the world map: it is yours to find",
-  panel: "its panel is behind the top of the window: it is yours to find",
-  closed: "the character has not opened the way to its map",
-  "no-way": "the map the character must come from is not open to it",
-  "not-seen":
-    "its sparkles did not come into view today, so it is not tried again before the reset",
-};
-
 const nameOf = (observation: number): string =>
   OBSERVATIONS[observation]?.name ?? `Observation ${observation + 1}`;
 
 type Known = {
   research: ResearchData;
-  travel: TravelData | null;
+  whereabouts: Whereabouts | null;
   saved: SavedRolls;
 };
 
-/** A few milliseconds' work: only Research and the travel keys are parsed. */
-const knownFrom = (
-  { save, receivedAt }: SaveSnapshot,
-  now: number
-): Known | null => {
+/** A few milliseconds' work: only Research and the whereabouts keys are parsed. */
+const knownFrom = ({ save, receivedAt }: SaveSnapshot): Known | null => {
   const research = parseResearch(save);
   return research === null
     ? null
     : {
         research,
-        travel: parseTravel(save),
+        whereabouts: parseWhereabouts(save),
         saved: {
           left: research.rollsLeft,
           receivedAt,
-          resetAt: nextReset(research.gameClock, research.secondsToReset, now),
         },
       };
 };
@@ -116,7 +109,7 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
   const { game, save, memory, log, wait, now, clearScreen } = deps;
 
   const first = save.latest();
-  const start = first && knownFrom(first, now());
+  const start = first && knownFrom(first);
   if (!first || !start) {
     log(
       "warn",
@@ -130,33 +123,103 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
   let snapshot = first;
   let known = start;
   const take = (newer: SaveSnapshot): Known | null => {
-    const read = knownFrom(newer, now());
+    const read = knownFrom(newer);
     if (read !== null) {
       snapshot = newer;
       known = read;
     }
     return read;
   };
+  /** The next reset from now: one may pass during the trip. */
+  const resetAt = () =>
+    nextReset(known.research.gameClock, known.research.secondsToReset, now());
   const rollsLeft = () => memory.rollsLeft(known.saved, now());
-  /** Given up for this trip only: the point did not take a click. */
+  /** Not tried again in this trip, whatever the memory keeps. */
   const givenUp = new Set<number>();
   const missingFrom = (map: number | null): MissingOne[] =>
     missingOnes(
       known.research,
-      known.travel && { ...known.travel, currentMap: map },
+      known.whereabouts && { ...known.whereabouts, currentMap: map },
       memory.trip(now())
     ).filter(({ observation }) => !givenUp.has(observation));
   /** Why there is nothing to do now; null when there is. */
   const nothingToDo = (missing: readonly MissingOne[]): string | null => {
     const reason = noTripReason(
-      characterOf(known.research, known.travel),
+      characterOf(known.research, known.whereabouts),
       missing,
       rollsLeft()
     );
     return reason === null ? null : NO_TRIP_TEXT[reason];
   };
 
-  const plan = missingFrom(known.travel?.currentMap ?? null);
+  /** What the newest Save says of a roll; null when it cannot know yet. */
+  const answerTo = ({
+    observation,
+    before,
+    sentAt,
+  }: OpenRoll): "found" | "missed" | null => {
+    if (snapshot.receivedAt <= sentAt) {
+      return null;
+    }
+    if (known.research.observations[observation]?.found) {
+      return "found";
+    }
+    const { rollsLeft: left } = known.research;
+    // Written long after it with as many rolls: the game never took the roll.
+    return (left !== null && left < before) ||
+      snapshot.receivedAt >= sentAt + CLOUD_WRITE_INTERVAL_MS
+      ? "missed"
+      : null;
+  };
+
+  /** Waits for the Save that says what became of the last roll; null when
+   *  none came, and the roll stays open. */
+  const settleRoll = async (
+    roll: OpenRoll
+  ): Promise<"found" | "missed" | null> => {
+    const deadline = now() + NEWER_SAVE_MS;
+    let answer = answerTo(roll);
+    while (answer === null && now() < deadline) {
+      const newer = await save.waitForNewer(snapshot.receivedAt, {
+        timeoutMs: deadline - now(),
+      });
+      if (newer === null) {
+        return null;
+      }
+      if (take(newer) === null) {
+        snapshot = newer;
+        continue;
+      }
+      answer = answerTo(roll);
+    }
+    if (answer === null) {
+      return null;
+    }
+    memory.sawRolls(
+      known.research.rollsLeft ?? roll.before - 1,
+      now(),
+      resetAt()
+    );
+    if (answer === "found") {
+      memory.foundOne(roll.observation, now());
+    }
+    memory.rollAnswered();
+    return answer;
+  };
+
+  let plan = missingFrom(known.whereabouts?.currentMap ?? null);
+  const open = memory.openRoll();
+  if (open !== null && nothingToDo(plan) === null) {
+    log(
+      "info",
+      "what became of the last roll is not known: wait for a Save to say"
+    );
+    if ((await settleRoll(open)) === null) {
+      log("warn", "no trip: no Save says yet what became of the last roll");
+      return;
+    }
+    plan = missingFrom(known.whereabouts?.currentMap ?? null);
+  }
   for (const { observation, map, notOnTrip } of plan) {
     if (notOnTrip !== null) {
       log(
@@ -171,30 +234,50 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
     return;
   }
 
-  const traveller: Traveller = {
+  const teleporter: Teleporter = {
     game,
     wait,
     clearScreen,
-    worlds: openWorlds(known.travel!),
+    worlds: openWorlds(known.whereabouts!),
   };
 
   // ── The character's own map ──────────────────────────────────────────────
 
-  const home = await findHome({
-    traveller,
-    log,
-    savedMap: () => known.travel?.currentMap ?? null,
-    newerSave: async () => {
-      const newer = await save.waitForNewer(snapshot.receivedAt, {
-        timeoutMs: NEWER_SAVE_MS,
-      });
-      if (newer === null || take(newer) === null || known.travel === null) {
-        return false;
+  const newerSave = async (): Promise<boolean> => {
+    const newer = await save.waitForNewer(snapshot.receivedAt, {
+      timeoutMs: NEWER_SAVE_MS,
+    });
+    if (newer === null || take(newer) === null || known.whereabouts === null) {
+      return false;
+    }
+    teleporter.worlds = openWorlds(known.whereabouts);
+    return true;
+  };
+
+  /** A stop before the trip has left says where the character is too. */
+  const beforeLeaving = async <T>(ask: () => Promise<T>): Promise<T> => {
+    try {
+      return await ask();
+    } catch (error) {
+      if (error instanceof OperationCancelledError) {
+        const map = known.whereabouts?.currentMap ?? null;
+        log(
+          "warn",
+          `stopped before the trip left: the character is where it was, on ${map === null ? "a map the Save does not name" : mapName(map)} by the Save`
+        );
       }
-      traveller.worlds = openWorlds(known.travel);
-      return true;
-    },
-  });
+      throw error;
+    }
+  };
+
+  const home = await beforeLeaving(() =>
+    findHome({
+      teleporter,
+      log,
+      savedMap: () => known.whereabouts?.currentMap ?? null,
+      newerSave,
+    })
+  );
   if (home === null) {
     log(
       "warn",
@@ -208,7 +291,7 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
     return;
   }
   /** Where the trip ends. */
-  const end = home.hasPoint ? home.map : townOf(traveller.worlds);
+  const end = home.hasPoint ? home.map : townOf(teleporter.worlds);
   if (!home.hasPoint) {
     log(
       "warn",
@@ -259,35 +342,6 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
     return null;
   };
 
-  /** What became of a roll that took the panel away: a Save that counts it
-   *  says; null when none came. */
-  const askSave = async (
-    observation: number,
-    before: number
-  ): Promise<"found" | "missed" | null> => {
-    const deadline = now() + NEWER_SAVE_MS;
-    while (now() < deadline) {
-      const newer = await save.waitForNewer(snapshot.receivedAt, {
-        timeoutMs: deadline - now(),
-      });
-      if (newer === null) {
-        return null;
-      }
-      if (take(newer) === null) {
-        snapshot = newer;
-        continue;
-      }
-      if (known.research.observations[observation]?.found) {
-        return "found";
-      }
-      const left = known.research.rollsLeft;
-      if (left !== null && left < before) {
-        return "missed";
-      }
-    }
-    return null;
-  };
-
   const rollFor = async ({
     observation,
     at: middle,
@@ -298,7 +352,7 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
     while (shown !== null) {
       const { at } = shown;
       const before = shown.panel.rollsLeft;
-      memory.sawRolls(before, now(), known.saved.resetAt);
+      memory.sawRolls(before, now(), resetAt());
       if (before < 1) {
         return "no-rolls";
       }
@@ -311,6 +365,8 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
         shown = await showPanel(observation, middle);
         continue;
       }
+      const roll = { observation, before, sentAt: now() };
+      memory.rollSent(roll);
       await game.click(at);
 
       let gone = 0;
@@ -322,6 +378,9 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
         if (gone >= 3 || (after !== null && after.rollsLeft !== before)) {
           break;
         }
+      }
+      if (after !== null) {
+        memory.rollAnswered();
       }
       if (after !== null && after.rollsLeft === before) {
         lost++;
@@ -337,7 +396,7 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
       if (after !== null) {
         lost = 0;
         rolled++;
-        memory.sawRolls(after.rollsLeft, now(), known.saved.resetAt);
+        memory.sawRolls(after.rollsLeft, now(), resetAt());
         log(
           "info",
           `roll ${rolled} for ${nameOf(observation)} missed, ${after.rollsLeft} left`
@@ -348,22 +407,16 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
       }
 
       // The panel is gone: a find, or something else took it away.
-      memory.sawRolls(before - 1, now(), known.saved.resetAt);
+      memory.sawRolls(before - 1, now(), resetAt());
       log(
         "info",
         "the panel went away after the roll: wait for a Save to say what it was"
       );
-      const answer = await askSave(observation, before);
+      const answer = await settleRoll(roll);
       if (answer === null) {
         return "unanswered";
       }
-      memory.sawRolls(
-        known.research.rollsLeft ?? before - 1,
-        now(),
-        known.saved.resetAt
-      );
       if (answer === "found") {
-        memory.foundOne(observation, now());
         return "found";
       }
       rolled++;
@@ -375,21 +428,21 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
 
   // ── The way ──────────────────────────────────────────────────────────────
 
-  let at = home.map;
+  let standsOn = home.map;
   /** For the log, also while it is between two maps. */
-  let place = mapName(at);
+  let place = mapName(standsOn);
   let hasLeft = false;
 
   /** Teleports one step; null when the character now stands on `map`. */
   const step = async (map: number): Promise<"closed" | "stayed" | null> => {
     hasLeft = true;
-    place = `${mapName(at)} or ${mapName(map)}`;
-    const result = await teleportTo(traveller, map);
+    place = `${mapName(standsOn)} or ${mapName(map)}`;
+    const result = await teleportTo(teleporter, map);
     if (result === "closed" || result === "stayed") {
       return result;
     }
-    at = map;
-    place = mapName(at);
+    standsOn = map;
+    place = mapName(standsOn);
     await keepAuto(deps, "off");
     return null;
   };
@@ -408,7 +461,7 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
       if (failed !== null) {
         return failed;
       }
-      if (!(await isOnMap(traveller, stop))) {
+      if (!(await isOnMap(teleporter, stop))) {
         return "stayed";
       }
     }
@@ -423,23 +476,27 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
 
   const goHome = async (): Promise<void> => {
     if (hasLeft) {
-      place = `${mapName(at)} or ${mapName(end)}`;
-      await bringBack(traveller, log, { to: end, from: at });
-      at = end;
-      place = mapName(at);
+      place = `${mapName(standsOn)} or ${mapName(end)}`;
+      await bringBack(teleporter, log, {
+        to: end,
+        from: standsOn,
+        auto: autoBefore,
+      });
+      standsOn = end;
+      place = mapName(standsOn);
     }
     await keepAuto(deps, autoBefore);
   };
 
   const makeTrip = async (): Promise<string> => {
     for (;;) {
-      const missing = missingFrom(at);
+      const missing = missingFrom(standsOn);
       const over = nothingToDo(missing);
       if (over !== null) {
         return over;
       }
       const next = missing.find(({ notOnTrip }) => notOnTrip === null)!;
-      const way = wayTo(known.travel!, next.observation, at)!;
+      const way = wayTo(known.whereabouts!, next.observation, standsOn)!;
       const name = nameOf(next.observation);
       log("info", `for ${name}, which a roll of ${next.roll} finds`);
       const failed = await goTo(way);
@@ -461,14 +518,17 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
       if (result === "found") {
         log("info", `found ${name}, ${rollsLeft()} rolls left`);
       } else if (result === "not-seen") {
-        if (!(await isOnMap(traveller, way.map))) {
+        if (!(await isOnMap(teleporter, way.map))) {
           return `the character did not get to ${mapName(way.map)}`;
         }
-        memory.didNotSee(next.observation, now(), known.saved.resetAt);
+        givenUp.add(next.observation);
+        memory.didNotSee(next.observation, now(), resetAt());
         log(
           "warn",
           `the sparkles of ${name} did not come into view on ${mapName(way.map)}: no roll spent, not tried again before the reset`
         );
+      } else if (result === "no-rolls") {
+        return NO_TRIP_TEXT["no-rolls"];
       } else if (result === "unanswered") {
         return "no Save said what became of the last roll, so no other was sent";
       } else if (result === "stuck") {
@@ -477,7 +537,7 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
     }
   };
 
-  const autoBefore = await readAuto(game);
+  const autoBefore = await beforeLeaving(() => readAuto(game));
   try {
     try {
       await keepAuto(deps, "off");

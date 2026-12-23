@@ -42,7 +42,7 @@ Other people's calculators and parsers are good leads: see [outside-tools.md](..
 | ------------------------------------ | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [research.md](research.md)           | World 7 Research, and which character is active         | `Research`, `Lv0_<char>[14]`, `[20]`, `Exp0_<char>[20]`, `ExpReq0_<char>[20]`, `PTimeAway_<char>`, `TimeAway.GlobalTime`, `TimeAway.ShopRestock`, `WeeklyBoss.d_71`, `d_72`, `d_76`, `Ninja[102][9]`, `Sushi[5]` |
 | [sushi-station.md](sushi-station.md) | World 7 Sushi Station                                   | `Sushi`, `Lv0_<char>[20]`, `Spelunk[52]`, `Menagerie[3][10]`, `Menagerie[0][2]`                                                                                                                                  |
-| [world-map.md](world-map.md)         | Where a character is, and which maps it can teleport to | `CurrentMap_<char>`, `KLA_<char>`                                                                                                                                                                                |
+| [world-map.md](world-map.md)         | Where a character is, and which maps it can teleport to | `CurrentMap_<char>`, `KLA_<char>`, `BuffsActive_<char>`                                                                                                                                                          |
 
 ## Key index
 
@@ -58,7 +58,7 @@ A new top-level key gets a row here even if it stays `unknown`. `src/shared/game
 
 `sample-save.json` is a real Save trimmed by allow-list: every key name of `data` and `companion` stays, only `mapped` and `partly` keys keep their values, every other value is an empty value of the same JSON type (`""`, `0`, `[]`, `{}`, `false`, `null`), and the envelope fields other than `data` and `companion` are `null`.
 
-Today it holds three Saves of one account: `Sushi`, `Spelunk` and `Menagerie` are from an earlier day than the rest, because the Sushi Station's tests are pinned to that Board, and `KLA_<char>` and `CurrentMap_<char>` are from a day later.
+Today it holds three Saves of one account: `Sushi`, `Spelunk` and `Menagerie` are from an earlier day than the rest, because the Sushi Station's tests are pinned to that Board, and `KLA_<char>`, `CurrentMap_<char>` and `BuffsActive_<char>` are from a day later.
 
 To refresh it:
 
@@ -167,17 +167,17 @@ A key changes from `unknown` to `mapped` or `partly` in the same change that doc
 | `Breeding`                  | unknown | -                                     |
 | `BribeStatus`               | unknown | -                                     |
 | `Bubba`                     | unknown | -                                     |
-| `BuffsActive_0`             | unknown | -                                     |
-| `BuffsActive_1`             | unknown | -                                     |
-| `BuffsActive_2`             | unknown | -                                     |
-| `BuffsActive_3`             | unknown | -                                     |
-| `BuffsActive_4`             | unknown | -                                     |
-| `BuffsActive_5`             | unknown | -                                     |
-| `BuffsActive_6`             | unknown | -                                     |
-| `BuffsActive_7`             | unknown | -                                     |
-| `BuffsActive_8`             | unknown | -                                     |
-| `BuffsActive_9`             | unknown | -                                     |
-| `BuffsActive_10`            | unknown | -                                     |
+| `BuffsActive_0`             | mapped  | [world-map.md](world-map.md#keys)     |
+| `BuffsActive_1`             | mapped  | [world-map.md](world-map.md#keys)     |
+| `BuffsActive_2`             | mapped  | [world-map.md](world-map.md#keys)     |
+| `BuffsActive_3`             | mapped  | [world-map.md](world-map.md#keys)     |
+| `BuffsActive_4`             | mapped  | [world-map.md](world-map.md#keys)     |
+| `BuffsActive_5`             | mapped  | [world-map.md](world-map.md#keys)     |
+| `BuffsActive_6`             | mapped  | [world-map.md](world-map.md#keys)     |
+| `BuffsActive_7`             | mapped  | [world-map.md](world-map.md#keys)     |
+| `BuffsActive_8`             | mapped  | [world-map.md](world-map.md#keys)     |
+| `BuffsActive_9`             | mapped  | [world-map.md](world-map.md#keys)     |
+| `BuffsActive_10`            | mapped  | [world-map.md](world-map.md#keys)     |
 | `BugInfo`                   | unknown | -                                     |
 | `bun_c`                     | unknown | -                                     |
 | `bun_i`                     | unknown | -                                     |

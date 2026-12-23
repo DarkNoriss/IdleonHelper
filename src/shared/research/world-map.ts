@@ -14,6 +14,7 @@ export type GameMap = {
   point: Point | null;
 };
 
+export const WORLDS = 7;
 const MAPS_PER_WORLD = 50;
 /** From the game's own numbers to the middle of the point on the Frame. */
 const TO_FRAME: Point = { x: 15, y: 47 };

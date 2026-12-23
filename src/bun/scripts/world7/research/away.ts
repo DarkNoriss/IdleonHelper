@@ -2,15 +2,17 @@
 // (ADR 0055): sure of the map before it leaves, with AUTO as it was. The
 // Observation trip and the modes on the Research screen share it.
 
+import { errorMessage } from "../../../../shared/error-message";
 import { GAME_MAPS } from "../../../../shared/research/world-map";
 import { CLOUD_WRITE_INTERVAL_MS } from "../../../../shared/save-lag";
 import type { Game } from "../../../game/game";
+import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { readAuto, setAuto } from "../../game-nav/auto";
 import {
   isOnMap,
   selectMap,
   teleportTo,
-  type Traveller,
+  type Teleporter,
 } from "../../game-nav/teleport";
 
 export type AwayLog = (level: "info" | "warn" | "error", msg: string) => void;
@@ -18,8 +20,10 @@ export type AwayLog = (level: "info" | "warn" | "error", msg: string) => void;
 /** A Save for a change made now: the game writes one every few minutes. */
 export const NEWER_SAVE_MS = CLOUD_WRITE_INTERVAL_MS + 60_000;
 
-/** A character that died gets up within ten minutes. */
+/** A character that died gets up within ten minutes (game code, #394). */
 const HOME_TRIES = 25;
+/** A game or backend that is gone does not come back by waiting. */
+const HOME_ERRORS = 3;
 const HOME_RETRY_MS = 30_000;
 const AUTO_TRIES = 3;
 const AUTO_SETTLE_MS = 500;
@@ -36,12 +40,12 @@ export type Home = {
 /** The map to come back to, confirmed on the world map; null when the Save is
  *  old and no newer one came. */
 export const findHome = async ({
-  traveller,
+  teleporter,
   log,
   savedMap,
   newerSave,
 }: {
-  traveller: Traveller;
+  teleporter: Teleporter;
   log: AwayLog;
   /** The character's map in the Save; null when it is not known. */
   savedMap: () => number | null;
@@ -54,12 +58,12 @@ export const findHome = async ({
       return null;
     }
     const hasPoint = Boolean(GAME_MAPS.get(map)?.point);
-    const seen = hasPoint ? await selectMap(traveller, map) : "closed";
-    await traveller.clearScreen();
+    const seen = hasPoint ? await selectMap(teleporter, map) : "closed";
+    await teleporter.clearScreen();
     if (seen === "current") {
       return { map, hasPoint };
     }
-    if (seen === "closed" && (await isOnMap(traveller, map))) {
+    if (seen === "closed" && (await isOnMap(teleporter, map))) {
       return { map, hasPoint: false };
     }
     if (tries > 0) {
@@ -73,31 +77,6 @@ export const findHome = async ({
       return null;
     }
   }
-};
-
-/** Teleports the character back; throws when it cannot be brought. */
-export const bringBack = async (
-  traveller: Traveller,
-  log: AwayLog,
-  { to, from }: { to: number; from: number }
-): Promise<void> => {
-  for (let tries = 1; ; tries++) {
-    const result = await teleportTo(traveller, to);
-    if (
-      result === "here" ||
-      (result === "arrived" && (await isOnMap(traveller, to)))
-    ) {
-      break;
-    }
-    if (tries >= HOME_TRIES) {
-      throw new Error(
-        `the character could not be brought back to ${mapName(to)}: it is on ${mapName(from)}`
-      );
-    }
-    log("warn", `not back on ${mapName(to)} yet: try again`);
-    await traveller.wait(HOME_RETRY_MS);
-  }
-  log("info", `the character is on ${mapName(to)}`);
 };
 
 /** Sets AUTO and looks that it is so. */
@@ -115,4 +94,49 @@ export const keepAuto = async (
   if ((await readAuto(game)) !== state) {
     throw new Error(`AUTO could not be turned ${state}`);
   }
+};
+
+/** Teleports the character back. When it cannot be brought, sets AUTO as it
+ *  was and throws. */
+export const bringBack = async (
+  teleporter: Teleporter,
+  log: AwayLog,
+  { to, from, auto }: { to: number; from: number; auto: "on" | "off" }
+): Promise<void> => {
+  let errors = 0;
+  const isBack = async (): Promise<boolean> => {
+    try {
+      const result = await teleportTo(teleporter, to);
+      return (
+        result === "here" ||
+        (result === "arrived" && (await isOnMap(teleporter, to)))
+      );
+    } catch (error) {
+      if (error instanceof OperationCancelledError) {
+        throw error;
+      }
+      errors++;
+      log("warn", `the way home failed: ${errorMessage(error)}`);
+      return false;
+    }
+  };
+  for (let tries = 1; !(await isBack()); tries++) {
+    if (tries >= HOME_TRIES || errors >= HOME_ERRORS) {
+      const autoNow = await keepAuto(teleporter, auto).then(
+        () => `AUTO is ${auto} again`,
+        (error: unknown) => {
+          if (error instanceof OperationCancelledError) {
+            throw error;
+          }
+          return errorMessage(error);
+        }
+      );
+      throw new Error(
+        `the character could not be brought back to ${mapName(to)}: it is on ${mapName(from)}, and ${autoNow}`
+      );
+    }
+    log("warn", `not back on ${mapName(to)} yet: try again`);
+    await teleporter.wait(HOME_RETRY_MS);
+  }
+  log("info", `the character is on ${mapName(to)}`);
 };

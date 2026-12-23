@@ -8,6 +8,7 @@ import {
   GAME_MAPS,
   townOf,
   worldOf,
+  WORLDS,
 } from "../../../../../shared/research/world-map";
 import type { Point, ReadTextRequest } from "../../../../game/game";
 import type { RunSave } from "../../../../save/run-save";
@@ -15,8 +16,6 @@ import type { SaveSnapshot } from "../../../../save/save-holder";
 import { createFakeGame } from "../../../_shared/testing/fake-game";
 import { createTripMemory } from "../memory";
 import type { TripDeps } from "../trip";
-
-const WORLDS = 7;
 
 type Roll = "miss" | "find" | "lost";
 
