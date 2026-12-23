@@ -6,6 +6,7 @@
 
 import { readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { CLOUD_WRITE_INTERVAL_MS } from "@/shared/save-lag";
 import {
   type Board,
   COLUMNS,
@@ -15,7 +16,6 @@ import {
   TOP_TIER,
   slotName,
 } from "@/shared/sushi/board";
-import { CLOUD_WRITE_INTERVAL_MS } from "@/shared/sushi/overlay";
 import type {
   Game,
   Hsv,

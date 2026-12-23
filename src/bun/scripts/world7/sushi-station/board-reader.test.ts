@@ -8,8 +8,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { CLOUD_WRITE_INTERVAL_MS } from "@/shared/save-lag";
 import { POSITIONS } from "@/shared/sushi/board";
-import { CLOUD_WRITE_INTERVAL_MS } from "@/shared/sushi/overlay";
 import type { SlotRead, SlotsRead } from "../../../game/game";
 import { bindSave, noSave } from "../../../save/run-save";
 import type { SaveSnapshot } from "../../../save/save-holder";
