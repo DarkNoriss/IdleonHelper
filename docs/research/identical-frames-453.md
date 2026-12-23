@@ -5,9 +5,9 @@ Read on 2026-12-23 from Recordings, logs and the installed game's code. The live
 ## Answer
 
 - **Longest measured in a running game: 0.53 s.** In a Frozen game the same Script saw 67 identical Frames over 19 s, across 10 inputs.
-- **Every screen seen in play keeps moving.** No two consecutive Frames taken more than 0.6 s apart were identical (718 pairs, two screens).
+- **Every screen in the Recordings keeps moving.** No two consecutive Frames taken more than 0.6 s apart were identical (718 pairs, nearly all on the Sushi Station and Research screens and on maps).
 - **A stall also gives identical Frames.** The longest stall measured is 1.02 s.
-- **Identical Frames for 10 s are a safe reason for suspicion** on the screens measured: about 10 times the longest stall. They are not proof. Only the Sushi Station and Research screens, and the maps behind them, have been measured.
+- **Identical Frames for 10 s are a safe reason for suspicion** on the screens measured: about 10 times the longest stall. They are not proof: other panels, the main menu, loading and the start have not been measured.
 - **`hover(point)` does not reliably change a Frame**, so a check should not depend on it. It is not needed either: a running game's Frame changes by itself.
 
 ## Measured
@@ -31,10 +31,12 @@ The longest runs:
 |---|---|---|
 | 0.53 s | 2 | Sushi Station, 20 Dec 20:24 |
 | 0.51 s | 3 | Sushi Station in a Burst, 20 Dec 20:55 |
-| 0.32 s | 3 | Sushi Station, 20 Dec 20:49 |
-| 0.25 to 0.27 s | 2, three times | Research panel, 23 Dec 06:14, 15:14, 15:59 |
+| 0.32 s | 3 | Daily gift page, 20 Dec 20:49 |
+| 0.27 s | 2 | Research panel, 23 Dec 06:14 |
+| 0.26 s | 2 | Research panel, 23 Dec 15:59 |
+| 0.25 s | 2 | World map, 23 Dec 15:14 |
 
-- **These are stalls, not still screens.** Both screens change within the same time everywhere else.
+- **These look like stalls, not still screens**: on each of these screens the Frames just before and after do change.
 - **Session state:** remote desktop was disconnected for the runs of 15:14 and 15:59 (#292). For the others it was not recorded.
 - **Limit of the source:** a wait looks at many Frames and saves only its last, and a `readSlots` hash is kept only with a saved Frame. A longer run between two saved Frames can be missed only if the Frame changed again before the next one was saved.
 
@@ -54,6 +56,8 @@ From `N.js` and `src/main/index.js` in the installed `app.asar`.
 |---|---|---|
 | Sushi Station, no input | no | measured |
 | Research panel | no, but few pixels move | measured |
+| Daily gift page | no: about 14 s of it, a Frame every 0.15 s, longest identical 0.32 s | measured |
+| World map | no, as far as seen: about 1 s of it, longest identical 0.25 s | measured, short |
 | A map, no panel | no: fish and NPCs move, 12,400 to 21,300 pixels in 4 s | measured (#226, one map) |
 | Lava message | probably not: it covers the top only, the rest goes on | `guess` |
 | Other panels that hide most of the map (Codex, Talents, Items) | unknown | not measured |
@@ -65,7 +69,7 @@ From `N.js` and `src/main/index.js` in the installed `app.asar`.
 ## Does `hover` change the Frame?
 
 - **The mouse pointer is not on a Frame**: the game uses the system's pointer, and Windows draws that.
-- **In play** a hover changes the picture only over something that reacts to it. Over a found Observation or a Lens the app relies on that already (`trip.ts`, `lens-player.ts`).
+- **In play** a hover changes the picture only over something that reacts to it, and not every time: over a placed Observation one move alone opened its line 2 times in 24. With a move one pixel beside it first it was 72 of 72, each after a click (`lens-player.ts`). A check can hardly click first: that is real input.
 - **On the main menu** the character pick, arrows, Play and log-out all act on the mouse **release**. No reaction to a hover was found there.
 - On a moving screen a changed Frame says the game runs, not that the hover was taken. So `hover` adds nothing to two Frames some seconds apart.
 
