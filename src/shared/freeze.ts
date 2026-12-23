@@ -14,8 +14,36 @@ export type FreezeNotice = {
   readonly note?: string;
 };
 
+/**
+ * Why the Queue is blocked, with the facts its words need. A cause that comes
+ * later (a failed step of the restart, another character in play) is one more
+ * kind here, with its own facts.
+ */
+export type BlockReason =
+  /** The game is a Frozen game; since when its picture stands still, epoch ms. */
+  | { readonly kind: "frozen"; readonly since: number }
+  /** The Freeze check ended without proof: the game may be frozen. */
+  | { readonly kind: "no-proof" };
+
+/** What the player can press on a Blocked Queue; the main process says which. */
+export type BlockButton = "look-now";
+
+/** No Run starts and no Queue item is lost until a character is in play. */
+export type BlockedQueue = {
+  readonly kind: "blocked";
+  readonly reason: BlockReason;
+  /** When the app looks at the game next, epoch ms; null while it looks. */
+  readonly nextLookAt: number | null;
+  readonly buttons: readonly BlockButton[];
+};
+
+/** What the app is doing about a frozen game; one thing at a time. */
+export type FreezeActivity = BlockedQueue;
+
 /** The app's one state about a frozen game, published beside the Queue. */
 export type FreezeState = {
+  /** Null while all is well. */
+  readonly activity: FreezeActivity | null;
   /** The newest first, `MAX_NOTICES` at most. */
   readonly notices: readonly FreezeNotice[];
 };

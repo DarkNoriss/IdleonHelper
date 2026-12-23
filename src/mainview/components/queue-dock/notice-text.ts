@@ -1,11 +1,5 @@
 import type { FreezeNotice } from "@/shared/freeze";
-
-const clock = (at: number): string => {
-  const d = new Date(at);
-  return [d.getHours(), d.getMinutes()]
-    .map((n) => String(n).padStart(2, "0"))
-    .join(":");
-};
+import { clock } from "./clock";
 
 /** The one line the dock shows for a notice (#480). */
 export const noticeText = (notice: FreezeNotice): string =>

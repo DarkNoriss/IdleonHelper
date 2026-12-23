@@ -73,6 +73,7 @@ const fakeQueue = (
     },
     emit: () => {},
     addNotice: board.addNotice,
+    isBlocked: () => false,
     transcript: {
       begin: (ctx) => transcript.push(["start", ctx.runId]),
       end: (ctx, outcome) => transcript.push([outcome, ctx.runId]),

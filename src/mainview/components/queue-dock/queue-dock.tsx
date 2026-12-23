@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import { useMainState } from "@/hooks/use-main-state";
 import { rpc } from "@/lib/rpc";
 import type { QueueItem } from "@/types/scripts";
+import { activityLine, BUTTON_TEXT } from "./freeze-text";
 import { noticeText } from "./notice-text";
+import { QueueChip, WaitingItems } from "./waiting-items";
 
 const formatElapsed = (ms: number): string => {
   const total = Math.max(0, Math.floor(ms / 1000));
@@ -13,7 +15,9 @@ const formatElapsed = (ms: number): string => {
 
 export const QueueDock = () => {
   const queue = useMainState("queue");
-  const notices = useMainState("freeze")?.notices ?? [];
+  const freeze = useMainState("freeze");
+  const activity = freeze?.activity ?? null;
+  const notices = freeze?.notices ?? [];
   const running = queue?.runningItem ?? null;
   const queued = (queue?.queue ?? []).filter((i) => i.status === "queued");
   const total = (running ? 1 : 0) + queued.length;
@@ -56,6 +60,12 @@ export const QueueDock = () => {
     });
   };
 
+  const handleLookNow = () => {
+    rpc.request.freezeLookNow().catch(() => {
+      // same — the freeze state subscription reconciles next tick.
+    });
+  };
+
   return (
     <div className="flex min-h-[78px] shrink-0 flex-col border-t border-border bg-panel font-mono">
       <div className="flex h-[22px] items-center justify-between border-b border-border-soft px-2.5 text-[10px]">
@@ -94,6 +104,23 @@ export const QueueDock = () => {
         </div>
       ))}
 
+      {activity && (
+        <div className="flex items-center gap-2 border-b border-border-soft px-2.5 py-1 text-[10px] text-amber">
+          <span className="min-w-0 flex-1">{activityLine(activity)}</span>
+          {activity.buttons.map((button) => (
+            <button
+              className="shrink-0 cursor-pointer rounded-[3px] border border-primary-dim bg-transparent px-2 py-0.5 font-mono text-[10px] text-amber hover:bg-primary-dim/10 disabled:cursor-default disabled:opacity-60"
+              disabled={activity.nextLookAt === null}
+              key={button}
+              onClick={handleLookNow}
+              type="button"
+            >
+              {BUTTON_TEXT[button]}
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="flex min-h-[56px] flex-1 items-center gap-2 px-2.5">
         {running ? (
           <>
@@ -124,22 +151,12 @@ export const QueueDock = () => {
                 <span className="mx-1 h-9 w-px shrink-0 bg-border-soft" />
                 <div className="flex shrink-0 gap-1 overflow-hidden">
                   {queued.slice(0, 3).map((q, i) => (
-                    <div
-                      className="flex items-center gap-1.5 rounded-[3px] border border-border-soft bg-surface px-1.5 py-0.5 text-[10px] text-text-dim"
+                    <QueueChip
+                      item={q}
                       key={q.itemId}
-                    >
-                      <span className="text-text-muted">{i + 2}</span>
-                      <span className="max-w-[120px] truncate">
-                        {q.scriptName}
-                      </span>
-                      <button
-                        className="cursor-pointer border-none bg-transparent p-0 font-mono text-[10px] leading-none text-text-muted hover:text-destructive"
-                        onClick={() => handleRemove(q)}
-                        type="button"
-                      >
-                        ×
-                      </button>
-                    </div>
+                      onRemove={handleRemove}
+                      place={i + 2}
+                    />
                   ))}
                   {queued.length > 3 && (
                     <span className="self-center px-1 text-[10px] text-text-muted">
@@ -151,10 +168,7 @@ export const QueueDock = () => {
             )}
           </>
         ) : (
-          <div className="font-mono text-[10.5px] text-text-muted">
-            <span className="text-primary">$</span> queue is empty — pick a
-            script from the sidebar and press start
-          </div>
+          <WaitingItems items={queued} onRemove={handleRemove} />
         )}
       </div>
     </div>

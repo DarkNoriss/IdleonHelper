@@ -75,6 +75,7 @@ const fakeQueue = (
     },
     emit: () => {},
     addNotice: () => {},
+    isBlocked: () => false,
     transcript: {
       begin: (ctx) => transcriptStarts.push(ctx.runId),
       end: () => {},
@@ -448,6 +449,7 @@ const probeQueue = () => {
     },
     emit: () => {},
     addNotice: () => {},
+    isBlocked: () => false,
     transcript: {
       begin: (ctx) => transcript.push(["start", ctx.runId, ctx.scriptName]),
       end: (ctx, outcome) => transcript.push(["end", ctx.runId, outcome]),

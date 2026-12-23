@@ -4,7 +4,7 @@ import type { AppRPC } from "../shared/rpc-schema";
 import { cancelSignIn, signIn } from "./auth/auth-rpc";
 import { isDevBuild } from "./build-info";
 import { getMainWindow } from "./main-window";
-import { freezeBoard, queueEngine } from "./queue/index";
+import { freezeBoard, queueBlock, queueEngine } from "./queue/index";
 import { saveHolder } from "./save/save-holder";
 import { cancelSolver, solve, weeklyBattleFetch } from "./scripts/index";
 import { researchForecasts } from "./scripts/world7/research/app-forecasts";
@@ -39,6 +39,10 @@ export const createAppRpc = () =>
           queueEngine.clear();
         },
         freezeNoticeClose: ({ id }) => freezeBoard.closeNotice(id),
+        freezeLookNow: () => {
+          logger.log("RPC: freezeLookNow");
+          queueBlock.lookNow();
+        },
         constructionSolve: async ({ inventory, weights, solveTime }) => {
           logger.log(
             `RPC: constructionSolve (solveTime: ${solveTime ?? 1000})`

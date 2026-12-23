@@ -55,7 +55,9 @@ const pictures = (...frames: string[]) => {
 
 /** A game that shows only these buttons. */
 const showing = (...images: string[]) =>
-  createFakeGame(({ image }) => (images.includes(image) ? [{ x: 1, y: 1 }] : []));
+  createFakeGame(({ image }) =>
+    images.includes(image) ? [{ x: 1, y: 1 }] : []
+  );
 
 describe("the look for a character in play", () => {
   beforeEach(() => {
@@ -88,9 +90,11 @@ describe("the look for a character in play", () => {
   }
 
   test("the same picture a second later is not: it stands still", async () => {
-    expect(
-      await lookAt(showing("ui/items").game, pictures("a", "a"))
-    ).toEqual({ inPlay: false, because: "still", picture: picture("a") });
+    expect(await lookAt(showing("ui/items").game, pictures("a", "a"))).toEqual({
+      inPlay: false,
+      because: "still",
+      picture: picture("a"),
+    });
   });
 
   test("a Play button on the Frame is the main menu, whatever else is seen", async () => {
@@ -103,9 +107,10 @@ describe("the look for a character in play", () => {
   });
 
   test("without a button it is no map", async () => {
-    expect(
-      await lookAt(showing().game, pictures("a", "b"))
-    ).toMatchObject({ inPlay: false, because: "no-buttons" });
+    expect(await lookAt(showing().game, pictures("a", "b"))).toMatchObject({
+      inPlay: false,
+      because: "no-buttons",
+    });
   });
 
   test("a game that cannot be looked at is not in play", async () => {

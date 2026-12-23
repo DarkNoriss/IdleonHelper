@@ -34,6 +34,8 @@ export type QueueEngineDeps = {
   emit: (snapshot: QueueSnapshot) => void;
   /** Tells the player about a Queue item that ended because the game froze. */
   addNotice: (notice: Omit<FreezeNotice, "id">) => void;
+  /** Whether the Queue is blocked: no Run of it starts until `goOn`. */
+  isBlocked: () => boolean;
   /** Writes a Run's start and end into its Queue item's transcript. */
   transcript: {
     begin: (ctx: RunContextStore, args: unknown[]) => void;
@@ -196,7 +198,11 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
 
   const tick = async (): Promise<void> => {
     clearTickTimer();
-    if (engineState === "paused" || engineState === "running") {
+    if (
+      engineState === "paused" ||
+      engineState === "running" ||
+      deps.isBlocked()
+    ) {
       return;
     }
 
@@ -676,7 +682,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
      * or leaves the Queue with a notice, as its Script says. With `adhoc` the
      * ad-hoc Runs are cut off too, and new ones refused until `allowAdhoc`.
      * Resolves once every Run it cut off has ended. It does not hold the
-     * Queue: the next Run may start at once.
+     * Queue: block it first, or the next Run may start at once.
      */
     cutOff: async (options: {
       /** Since when the picture stood still; epoch ms. */
@@ -702,6 +708,9 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
     allowAdhoc: (): void => {
       adhocRefused = false;
     },
+
+    /** The Queue is no longer blocked: runs what is due, unless it is paused. */
+    goOn: scheduleTick,
 
     pause: (): void => {
       if (engineState === "paused") {
