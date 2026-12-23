@@ -423,6 +423,10 @@ _Avoid_: Gear, item
 A character placed as a **Cog**. It is the only kind that earns Construction EXP, and off the board the same character makes new **Cogs**.
 _Avoid_: Character cog, player
 
+**Jewel Cog**:
+A **Cog** the game gives in place of an Ulti Cog when one is collected with enough still waiting. Only a few can be had each day, and those not taken are lost at the daily reset.
+_Avoid_: Crystal Cog, daily cog
+
 **Small cog**:
 A **Cog** that lies only in a **Side column** and raises the whole of one of the board's three rates.
 _Avoid_: Tiny cog, side cog
