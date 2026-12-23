@@ -55,12 +55,16 @@ _Avoid_: Timestamp, last save time, sign of life
 What the app does when the **Frames** of a **Queue item**'s **Run** stand still: it holds back that **Run**'s input until the picture moves again, a newer **Heartbeat** shows that the game runs, or both have stood still long enough to prove a **Frozen game**.
 _Avoid_: Watchdog, hang check, health check
 
+**In play**:
+A character stands on a map and the game runs, whatever panel is open over it. The main menu, a loading screen and a **Frozen game** are not in play. The app sees it by the game's own buttons at the bottom of a **Frame** and by a picture that moves.
+_Avoid_: Running (the game also runs on its main menu), logged in, ready
+
 **Closed game**:
 The game is not there at all: no **Game window**, whether the player closed it, an update did or it crashed. The app cannot tell these apart and leaves a **Closed game** closed; only a **Game restart** starts the game.
 _Avoid_: Frozen game, gone game
 
 **Game restart**:
-The app closing a **Frozen game**, starting it again through Steam and picking the character that was in play, so that the **Queue** can go on: the **Script** that was running **starts over** or ends. Only the **Run** of a **Queue item** can set one off, never an ad-hoc **Run** or a **Probe**. What the game had not saved is lost.
+The app closing a **Frozen game**, starting it again through Steam and picking the character that was in play, so that the **Queue** can go on: the **Script** that was running **starts over** or ends. Only the **Run** of a **Queue item** can set one off, never an ad-hoc **Run** or a **Probe**. What the game had not saved is lost. When a step of it fails, the **Queue** becomes a **Blocked Queue** and the app tries again later from wherever the game then stands; it closes the game only a few times before it leaves that to the player.
 _Avoid_: Restart (alone), relaunch, app restart
 
 **Start over**:
@@ -68,7 +72,7 @@ What a **Script** does after a **Game restart** cut off its **Run**: the same **
 _Avoid_: Resume (that is the player's, after a pause), retry, continue
 
 **Blocked Queue**:
-The **Queue** while the game is a **Frozen game**, or its **Freeze check** ended without proof, and no **Game restart** is under way: the player turned that off, it has to wait, or it is not allowed without proof. No **Run** starts and no **Queue item** is lost. The app takes a look now and then, and the **Queue** goes on once a character is in play again.
+The **Queue** while the game is a **Frozen game**, or its **Freeze check** ended without proof, and no **Game restart** is under way: the player turned that off, it has to wait, a step of it failed, or it is not allowed without proof. No **Run** starts and no **Queue item** is lost. The app takes a look now and then, and the **Queue** goes on once a character is **in play** again.
 _Avoid_: Paused (that is the player's), held Queue, stuck
 
 **Lava message**:
