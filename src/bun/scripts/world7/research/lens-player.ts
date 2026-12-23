@@ -36,8 +36,6 @@ const CLICK_SETTLE_MS = 300;
 const POLL_MS = 150;
 /** How long a line may take to say what is expected. */
 const LINE_SHOWS_MS = 1500;
-/** The game can lose a mouse move, and then shows no panel (seen live). */
-const HOVERS = 3;
 /** A drag that did nothing is sent once more. */
 const DRAGS = 2;
 
@@ -78,36 +76,27 @@ export const readRate = async (
   observation: number | null,
   expected: number | null
 ): Promise<LineRead> => {
-  const readOnce = async (): Promise<LineRead> => {
-    // The game takes a mouse move only after a click (#394).
-    await game.click(EMPTY_SPOT);
-    await wait(CLICK_SETTLE_MS);
-    if (observation !== null) {
-      await game.hover(observationPoint(observation));
-    }
-    for (let waited = 0; ; waited += POLL_MS) {
-      const read = await readLine(game, line);
-      const isIt =
-        read.value !== null &&
-        (expected === null || agrees(read.value, expected));
-      if (isIt || waited >= LINE_SHOWS_MS) {
-        return read;
-      }
-      await wait(POLL_MS);
-    }
-  };
-  let read = await readOnce();
-  for (
-    let hovers = 1;
-    observation !== null &&
-    read.value === null &&
-    !read.short &&
-    hovers < HOVERS;
-    hovers++
-  ) {
-    read = await readOnce();
+  // The game takes a mouse move only after a click (#394).
+  await game.click(EMPTY_SPOT);
+  await wait(CLICK_SETTLE_MS);
+  if (observation !== null) {
+    // The game goes by the move before the last one, and a second move to the
+    // same point does not count: one move alone opened the panel 2 times of
+    // 24, with one a pixel beside it first 72 of 72 (seen live, 2026-12-23).
+    const at = observationPoint(observation);
+    await game.hover({ x: at.x - 1, y: at.y - 1 });
+    await game.hover(at);
   }
-  return read;
+  for (let waited = 0; ; waited += POLL_MS) {
+    const read = await readLine(game, line);
+    const isIt =
+      read.value !== null &&
+      (expected === null || agrees(read.value, expected));
+    if (isIt || waited >= LINE_SHOWS_MS) {
+      return read;
+    }
+    await wait(POLL_MS);
+  }
 };
 
 /** What the lines say of a drag. */
