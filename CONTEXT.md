@@ -451,6 +451,10 @@ _Avoid_: Unlock, pole
 How fast the **Cog board** fills the **Flags**.
 _Avoid_: Flag speed, flags
 
+**Cog board goal**:
+What the **Cog board** and its **Side columns** are laid for: Auto (**Flags** first while a **Cog slot** is locked, then build rate and Construction EXP alike), Flags first, build rate or EXP.
+_Avoid_: Priority (that is the Sushi Station's), target, balance
+
 **Building**:
 Something **Construction** levels up with materials and build rate: a machine, a wizard tower or a shrine.
 _Avoid_: Tower (for all three), upgrade (alone)
