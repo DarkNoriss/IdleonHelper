@@ -68,6 +68,20 @@ To refresh it:
 
 A key changes from `unknown` to `mapped` or `partly` in the same change that documents it; trim again so the Sample Save carries its value. The exceptions: `BundlesReceived`, `companion.l` and `OptLacc` stay `unknown` though [sushi-station.md](sushi-station.md#doublers) and [research.md](research.md#companions) say what they read of them, so the Sample Save carries no purchases; so do `ChestOrder` and `ChestQuantity` ([research.md](research.md#the-storage-chest)), so it carries no one's chest; and `QuestComplete_<char>` and `InventoryOrder_<char>` ([world-map.md](world-map.md#keys)), so it carries no one's items. `Boats` and `Rift` stay `unknown` too until the next refresh from a raw Save: [research.md](research.md#what-some-grid-squares-wait-for) says what is read of them. `Ninja` is `partly`, but its value in the Sample Save is still empty: trimming again needs a raw Save, and none was at hand in #411.
 
+### The Local save's own keys
+
+The game's Local save has the game's own names for its keys (`OptionsListAccount`, not `OptLacc`), and the cloud save is built from them (#224). These are the ones we read or know of that neither Save document has. They are not in the Sample Save.
+
+It is one localStorage value of the game's page, `<the page's address>:mySave`, in Haxe's `Serializer` text, in the LevelDB under `%APPDATA%/legends-of-idleon/Local Storage/leveldb`. The game holds `LOCK` there: never open it. `src/bun/local-save` reads it.
+
+| Key                    | Status | Doc                                   |
+| ---------------------- | ------ | ------------------------------------- |
+| `GetPlayersUsernames`  | mapped | [research.md](research.md#characters) |
+| `MinimizeTime`         | mapped | [research.md](research.md#clocks)     |
+| `OptionsList`          | partly | [research.md](research.md#characters) |
+| `PlayerAutoMoveTOGGLE` | mapped | [research.md](research.md#characters) |
+| `UserInfo`             | partly | [research.md](research.md#characters) |
+
 ### `data`
 
 | Key                         | Status  | Doc                                   |

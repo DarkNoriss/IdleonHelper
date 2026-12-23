@@ -1,1 +1,3 @@
 * text=auto eol=lf
+# A LevelDB: bytes, never text.
+src/bun/local-save/testing/leveldb/* -text
