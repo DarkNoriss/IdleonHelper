@@ -16,7 +16,8 @@ const LENS_KINDS = [
 
 /**
  * Reads Research from a Save envelope. null when the Save has no readable
- * `Research` key; a number the Save lacks beside it is null, never a made-up 0.
+ * `Research` key; a number the Save lacks beside it is null, never a made-up
+ * 0.
  * @see docs/game-data/research.md
  */
 export const parseResearch = (save: unknown): ResearchData | null => {
@@ -30,6 +31,7 @@ export const parseResearch = (save: unknown): ResearchData | null => {
   const [, , found, insightExp, insightLevel, lensSlots, shapeSlots, meta] = (
     research ?? []
   ).map(readArray);
+  const lensCount = readNumber(meta?.[7]);
   if (
     !squares ||
     !found ||
@@ -37,7 +39,8 @@ export const parseResearch = (save: unknown): ResearchData | null => {
     !insightLevel ||
     !lensSlots ||
     !shapeSlots ||
-    !meta
+    !meta ||
+    lensCount === null
   ) {
     return null;
   }
@@ -51,7 +54,7 @@ export const parseResearch = (save: unknown): ResearchData | null => {
       insightLevel: numberAt(insightLevel, o),
       insightExp: numberAt(insightExp, o),
     })),
-    lenses: readLenses(lensSlots, numberAt(meta, 7)),
+    lenses: readLenses(lensSlots, lensCount),
     shapes: groupsOfFour(shapeSlots).map(([x, y, angle]) => ({ x, y, angle })),
     rollsLeft: readNumber(meta[2]),
     missesInARow: readNumber(readArray(root.OptLacc)?.[514]),
@@ -60,7 +63,7 @@ export const parseResearch = (save: unknown): ResearchData | null => {
       characters.find(({ character }) => character === active) ?? null,
     characters,
     companions:
-      companion === null
+      readArray(companion?.l) === null
         ? null
         : (Object.fromEntries(
             RESEARCH_COMPANION_IDS.map((id) => [
@@ -84,9 +87,9 @@ const groupsOfFour = (values: unknown[]): Four[] =>
     numberAt(values, 4 * i + 3),
   ]);
 
-const readLenses = (slots: unknown[], typed: number): Lens[] =>
+const readLenses = (slots: unknown[], count: number): Lens[] =>
   groupsOfFour(slots)
-    .slice(0, typed)
+    .slice(0, count)
     .map(([x, y, observation, kind]) => ({
       kind: LENS_KINDS[kind] ?? null,
       observation: observation >= 0 ? observation : null,

@@ -40,7 +40,7 @@ export const researchOfCharacters = (
       readNumber(readArray(root[`${key}_${character}`])?.[RESEARCH_SKILL]);
     return {
       character,
-      level: read("Lv0") ?? 0,
+      level: read("Lv0"),
       exp: read("Exp0"),
       expNeeded: read("ExpReq0"),
     };

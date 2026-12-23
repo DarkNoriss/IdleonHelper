@@ -59,7 +59,8 @@ export function parseSushiStation(
   const fuelCurrent = Array.isArray(meta) ? Number(meta[0] ?? 0) || 0 : 0;
 
   // Research skill level of every character (`Lv0_<char>[20]`). The shop is
-  // gated by the active character's, which the Save does not name (#239).
+  // gated by one level for all; every character's is kept (see
+  // `researchGateFromSave`).
   const researchByCharacter: number[] = [];
   for (let i = 0; ; i++) {
     const lv0 = parseArrayValue(root[`Lv0_${i}`]);

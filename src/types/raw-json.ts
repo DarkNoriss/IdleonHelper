@@ -192,14 +192,15 @@ export type IdleonRawData = {
    * @see docs/game-data/research.md#characters */
   [lv0Key: `Lv0_${number}`]: number[] | undefined;
 
-  /** Per-character skill EXP towards the next level, key `Exp0_<char>`;
-   *  `[20]` is Research.
+  /** Key `Exp0_<char>`; `[20]` is the character's Research EXP towards the next
+   *  level.
    *
    * Used by: `parseResearch`.
    * @see docs/game-data/research.md#characters */
   [exp0Key: `Exp0_${number}`]: number[] | undefined;
 
-  /** Per-character skill EXP each level needs, key `ExpReq0_<char>`.
+  /** Key `ExpReq0_<char>`; `[20]` is the Research EXP the character's level
+   *  needs.
    *
    * Used by: `parseResearch`.
    * @see docs/game-data/research.md#characters */

@@ -106,7 +106,13 @@ A character is one with a `Lv0_<char>` key. The Sample Save has 11, `Lv0_0` to `
 
 ## Companions
 
-The `companion` document's `l` lists the owned companions, one string a copy: `"id,?,?,?,level"`. Fields 1 to 3 are **unknown** here. It stays `unknown` in the key index, so the Sample Save carries no purchases.
+The `companion` document's `l` lists the owned companions, one string a copy. It stays `unknown` in the key index, so the Sample Save carries no purchases.
+
+| Key               | Type / unit | Meaning                                | How we know                  | Confidence | Checked    |
+| ----------------- | ----------- | -------------------------------------- | ---------------------------- | ---------- | ---------- |
+| `l[i]` field 0    | int         | Companion id                           | N.js                         | game code  | 2026-12-23 |
+| `l[i]` fields 1-3 | int         | **unknown**                            | Not looked for               | unknown    | -          |
+| `l[i]` field 4    | int         | Level: 0 plain, 1 upgraded             | N.js (`CompanionLVz`)        | game code  | 2026-12-23 |
 
 - **Upgraded** (game code): the game takes the highest field 4 over all copies of an id. At 1 the companion gives its upgraded bonus.
 - **Tokens** (game code): an id in `OptLacc[606]` gives the plain bonus without being owned. By the code a token on an owned, upgraded companion would give the plain bonus too, since the tokens are read last. That was never seen, and `companionBonus` keeps the upgraded one.

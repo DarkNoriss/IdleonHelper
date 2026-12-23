@@ -22,7 +22,7 @@ export type ResearchData = {
   /** The character played last; null when the Save does not name one. */
   activeCharacter: ResearchCharacter | null;
   characters: ResearchCharacter[];
-  /** null without a companion document: unknown, not none. */
+  /** null without a companion list: unknown, not none. */
   companions: Record<ResearchCompanionId, CompanionBonus> | null;
 };
 
@@ -55,7 +55,8 @@ export type GridShape = { x: number; y: number; /** Degrees. */ angle: number };
 export type ResearchCharacter = {
   /** The character's index, as in `Lv0_<character>`. */
   character: number;
-  level: number;
+  /** null, as the numbers below, when the Save lacks it. */
+  level: number | null;
   /** Research EXP towards the next level. */
   exp: number | null;
   /** Research EXP the level needs, as the game last worked it out. */

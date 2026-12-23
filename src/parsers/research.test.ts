@@ -125,14 +125,15 @@ describe("the active character", () => {
     expect(activeCharacter).toMatchObject({ character: 10, level: 0 });
   });
 
-  it("has no EXP, rather than 0, when the Save lacks the keys", () => {
+  it("has no level or EXP, rather than 0, when the Save lacks the keys", () => {
     const { activeCharacter } = parsed({
+      Lv0_2: [],
       Exp0_2: undefined,
       ExpReq0_2: undefined,
     });
     expect(activeCharacter).toEqual({
       character: 2,
-      level: 68,
+      level: null,
       exp: null,
       expNeeded: null,
     });
@@ -186,6 +187,8 @@ describe("companions", () => {
 
   it("are absent without a companion document", () => {
     expect(parsed({}, null).companions).toBeNull();
+    const unlisted = { ...save(), companion: { s: 1 } };
+    expect(parseResearch(unlisted)!.companions).toBeNull();
   });
 });
 
