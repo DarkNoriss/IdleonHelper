@@ -31,13 +31,13 @@ if (args is ["--check-restart"])
   return await RestartCheck.Run();
 }
 
-if (args is [StandIn.Switch, var title, .. var options])
+if (StandIn.Run(args) is { } standInExit)
 {
-  return StandIn.Run(title, options is [StandIn.Minimized]);
+  return standInExit;
 }
 
 var live = args is [LiveGame.Switch];
-if (live) LiveGame.Allow(GameProgram.Idleon);
+if (live) LiveGame.Allow();
 
 Output.Attach(Console.OpenStandardOutput());
 // Anything else that writes to the console lands on stderr, never in the protocol.

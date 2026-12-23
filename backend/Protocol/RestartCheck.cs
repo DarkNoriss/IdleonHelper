@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.Versioning;
 using IdleonHelperBackend.Game;
 using IdleonHelperBackend.Utils;
@@ -33,6 +35,23 @@ internal static class RestartCheck
       ("a cancelled resize puts the window back", CancelledResize),
       ("a minimized window gives no Frame and is not resized", MinimizedWindow),
       ("the stand-in ends with its job", StandInEnds),
+      ("a game that closes when asked is not forced, and its child is gone too", AskedAndGone),
+      ("a game that hangs or ignores the question is forced", Forced),
+      ("a child process that is left is ended", ChildEnded),
+      ("a game that is not the one of the proof is not touched", NotTheProof),
+      ("a game this process may not end is not touched", NoRights),
+      ("a cancel before the close leaves the game alone", CancelledBefore),
+      ("a cancel does not stop a close that has begun", CancelledWithin),
+      ("a close waits for Steam to let go, up to its limit or a cancel", SteamLetsGo),
+      ("a close that fails after a cancel says so", FailureAfterCancel),
+      ("Steam starts the game, and its process and window are found", StartedThroughSteam),
+      ("a start without Steam, or of a game that is there, starts nothing", NotStarted),
+      ("Steam that starts nothing has 60 s, or 3 min when it did not run", NoProcess),
+      ("an update of Steam's has 15 min, and the usual limit starts after it", SteamUpdates),
+      ("a process without a window is a failed start", NoWindow),
+      ("a cancelled start stops waiting", CancelledStart),
+      ("what is started outlives the app and holds none of its output", OutlivesTheApp),
+      ("close and start are refused without the live switch", NoLiveSwitch),
     };
 
     var failures = 0;
@@ -162,7 +181,7 @@ internal static class RestartCheck
 
   private static Task NoInputLane()
   {
-    foreach (var op in new[] { "stillPicture", "resizeWindow" })
+    foreach (var op in new[] { "stillPicture", "resizeWindow", "closeGame", "startGame" })
     {
       if (!Parser.ArgTypes.ContainsKey(op)) throw new Exception($"{op} is not an op");
       if (GameOps.IsInput(op)) throw new Exception($"{op} is an input op");
@@ -227,6 +246,319 @@ internal static class RestartCheck
     standIn.Dispose();
     if (!standIn.Process.HasExited) throw new Exception("the stand-in lives on");
     return Task.CompletedTask;
+  }
+
+  /// <summary>No limit runs out.</summary>
+  private static readonly CloseLimits Patient = new(Long, Long, Long, Long);
+  private static readonly TimeSpan Short = TimeSpan.FromSeconds(0.2);
+  private const string ProofFrame = "proof";
+
+  /// <summary>Closes the stand-in as the proof names it; the Frame of the last look is handed in.</summary>
+  private static Task<ClosedGame> Close(
+    StandIn standIn, CloseLimits? limits = null, ISteam? steam = null, GameProgram? program = null,
+    GameProcess? proven = null, Func<CancellationToken, Task<(string, int)>>? look = null, CancellationToken ct = default) =>
+    new GameCloser(
+      new GameWindow(program ?? standIn.Program), standIn.Processes, steam ?? new MadeUpSteam(),
+      look ?? (_ => Task.FromResult((ProofFrame, standIn.Process.Id))), limits ?? Patient)
+    .Close(proven ?? GameProcess.Of(standIn.Process.Id), ProofFrame, ct);
+
+  private static void ExpectGone(StandIn standIn)
+  {
+    if (!standIn.Process.HasExited) throw new Exception("the stand-in is still there");
+    Equal(0, standIn.Processes.All().Count, "processes left");
+  }
+
+  private static async Task AskedAndGone()
+  {
+    using var standIn = new StandIn(StandIn.Child);
+    Equal(2, standIn.Processes.All().Count, "processes before");
+    Equal(1, standIn.Processes.ChildrenOf(standIn.Process.Id).Count, "children before");
+    var closed = await Close(standIn);
+    ExpectGone(standIn);
+    Equal((null, 0, false), (closed.ForceTime, closed.ForcedChildren, closed.SteamStillCounts), "forced");
+    Equal(0, standIn.Process.ExitCode, "exit code");
+  }
+
+  private static async Task Forced()
+  {
+    foreach (var way in new[] { StandIn.Hangs, StandIn.Ignores })
+    {
+      using var standIn = new StandIn(StandIn.Child, way);
+      var closed = await Close(standIn, Patient with { Ask = Short });
+      ExpectGone(standIn);
+      Equal(StandIn.Asked, standIn.NextLine(), $"{way}: first");
+      if (closed.AskTime < Short || closed.ForceTime == null) throw new Exception($"{way}: {closed}");
+      Equal(0, closed.ForcedChildren, $"{way}: forced children");
+    }
+  }
+
+  private static async Task ChildEnded()
+  {
+    foreach (var options in new[] { new[] { StandIn.ChildThatStays }, [StandIn.ChildThatStays, StandIn.Hangs] })
+    {
+      using var standIn = new StandIn(options);
+      var closed = await Close(standIn, Patient with { Ask = Short, Force = Short });
+      ExpectGone(standIn);
+      Equal(1, closed.ForcedChildren, "forced children");
+    }
+  }
+
+  private static async Task NotTheProof()
+  {
+    using var standIn = new StandIn();
+    var process = GameProcess.Of(standIn.Process.Id);
+    var refusals = new (string code, Func<Task> close)[]
+    {
+      (ErrorCodes.SteamMissing, () => Close(standIn, steam: new MadeUpSteam { IsInstalled = false })),
+      (ErrorCodes.OtherProcess, () => Close(standIn, proven: process with { Id = process.Id + 1 })),
+      (ErrorCodes.OtherProcess, () => Close(standIn, proven: process with { StartedAt = process.StartedAt.AddMilliseconds(1) })),
+      (ErrorCodes.OtherProcess, () => Close(standIn, look: _ => Task.FromResult((ProofFrame, process.Id + 1)))),
+      (ErrorCodes.OtherFrame, () => Close(standIn, look: _ => Task.FromResult(("another", process.Id)))),
+      (ErrorCodes.OtherFrame, () => Close(standIn, look: _ => throw new InvalidOperationException("all black"))),
+    };
+    foreach (var (code, close) in refusals)
+    {
+      await Refused(code, close);
+      standIn.ExpectNotAsked();
+    }
+    await Fails<GameWindowNotFoundException>(() =>
+      Close(standIn, program: standIn.Program with { Executable = "SomethingElse.exe" }));
+    standIn.ExpectNotAsked();
+  }
+
+  private static async Task NoRights()
+  {
+    // A shell that runs as administrator may hand down the right to open everything.
+    try
+    {
+      Process.LeaveDebugMode();
+    }
+    catch (Win32Exception)
+    {
+      // Without that right there is nothing to leave.
+    }
+    using var standIn = new StandIn(StandIn.Guarded);
+    await Refused(ErrorCodes.NoRights, () => Close(standIn));
+    standIn.ExpectNotAsked();
+  }
+
+  private static async Task CancelledBefore()
+  {
+    using var standIn = new StandIn();
+    using var cancel = new CancellationTokenSource();
+    await Fails<OperationCanceledException>(() => Close(standIn, ct: cancel.Token, look: _ =>
+    {
+      cancel.Cancel();
+      return Task.FromResult((ProofFrame, standIn.Process.Id));
+    }));
+    standIn.ExpectNotAsked();
+  }
+
+  private static async Task CancelledWithin()
+  {
+    using var standIn = new StandIn(StandIn.Waits);
+    using var cancel = new CancellationTokenSource();
+    var close = Close(standIn, ct: cancel.Token);
+    Equal(StandIn.Asked, standIn.NextLine(), "first");
+    cancel.Cancel();
+    standIn.LetClose();
+    await close;
+    ExpectGone(standIn);
+  }
+
+  private static async Task SteamLetsGo()
+  {
+    var looks = 0;
+    using (var standIn = new StandIn())
+    {
+      var closed = await Close(standIn, steam: new MadeUpSteam { Running = () => ++looks < 3 });
+      Equal((3, false), (looks, closed.SteamStillCounts), "Steam that lets go");
+    }
+    using (var standIn = new StandIn())
+    {
+      var closed = await Close(standIn, Patient with { SteamLetsGo = Short }, new MadeUpSteam { Running = () => true });
+      Equal(true, closed.SteamStillCounts, "Steam that does not let go");
+    }
+    using (var standIn = new StandIn())
+    {
+      using var cancel = new CancellationTokenSource();
+      var closed = await Close(standIn, ct: cancel.Token, steam: new MadeUpSteam
+      {
+        Running = () =>
+        {
+          cancel.Cancel();
+          return true;
+        },
+      });
+      Equal(true, closed.SteamStillCounts, "a cancel while Steam holds on");
+      ExpectGone(standIn);
+    }
+  }
+
+  private static async Task FailureAfterCancel()
+  {
+    var replies = new DispatcherCheck.Replies();
+    Output.Attach(replies);
+    var begun = new TaskCompletionSource();
+    var dispatcher = new Dispatcher(default, async (_, _, ct) =>
+    {
+      begun.SetResult();
+      await Task.Delay(Timeout.Infinite, ct).ContinueWith(_ => { });
+      throw new ProtocolException(ErrorCodes.NotClosed, "still there");
+    }, GameOps.IsInput, new InputLane());
+    dispatcher.Accept("""{"id":"close","runId":"run-1","op":"startGame","deadlineMs":60000}""");
+    await begun.Task;
+    dispatcher.Accept("""{"cancel":"run-1"}""");
+    await replies.WaitFor(1);
+    replies.ExpectError("close", ErrorCodes.NotClosed);
+  }
+
+  private static async Task StartedThroughSteam()
+  {
+    using var steam = new StandInSteam();
+    var window = new GameWindow(steam.Program);
+    var started = await new GameStarter(
+      window, steam.Processes, steam, new StartLimits(Long, Long, Long, Long), TimeProvider.System).Start(default);
+    Equal(GameProcess.Of(GameWindow.ProcessId(window.Handle())), started.Process, "the process");
+    Equal(started.Process.Id, steam.Processes.All().Single().Id, "the one process");
+    Equal((true, false), (started.SteamWasRunning, started.SteamUpdated), "Steam");
+    if (started.WindowTime < started.ProcessTime) throw new Exception($"the window came first: {started}");
+  }
+
+  /// <summary>A start that only asks a made-up Steam, with the real limits on a clock handed in.</summary>
+  private static Task<StartedGame> StartWith(
+    MadeUpSteam steam, TimeProvider? clock = null, StandIn? standIn = null, Func<bool>? isThere = null,
+    GameProgram? program = null, CancellationToken ct = default)
+  {
+    program ??= standIn?.Program ?? StandIn.NewProgram();
+    var processes = new ProgramProcesses(
+      StandIn.NewProgram().Executable, p => standIn != null && (isThere?.Invoke() ?? true) && standIn.Holds(p));
+    return new GameStarter(new GameWindow(program), processes, steam, StartLimits.Live, clock ?? new HandClock()).Start(ct);
+  }
+
+  private static async Task NotStarted()
+  {
+    var steam = new MadeUpSteam { IsInstalled = false };
+    await Refused(ErrorCodes.SteamMissing, () => StartWith(steam));
+    Equal(0, steam.Starts, "starts without Steam");
+    using var standIn = new StandIn();
+    steam = new MadeUpSteam();
+    await Refused(ErrorCodes.AlreadyRunning, () => StartWith(steam, standIn: standIn));
+    Equal(0, steam.Starts, "starts of a game that is there");
+  }
+
+  private static async Task NoProcess()
+  {
+    foreach (var (isRunning, limit) in new[] { (true, 60), (false, 180) })
+    {
+      var clock = new HandClock();
+      var steam = new MadeUpSteam
+      {
+        IsRunning = isRunning,
+        Updating = () =>
+        {
+          clock.Pass(20);
+          return false;
+        },
+      };
+      await Refused(ErrorCodes.NoProcess, () => StartWith(steam, clock));
+      Equal(HandClock.Start.AddSeconds(limit), clock.GetUtcNow(), $"given up, Steam running {isRunning}");
+      Equal(1, steam.Starts, "starts");
+    }
+  }
+
+  private static async Task SteamUpdates()
+  {
+    var clock = new HandClock();
+    await Refused(ErrorCodes.NoProcess, () => StartWith(new MadeUpSteam
+    {
+      Updating = () =>
+      {
+        clock.Pass(300);
+        return true;
+      },
+    }, clock));
+    Equal(HandClock.Start.AddMinutes(15), clock.GetUtcNow(), "given up on the update");
+
+    // The update takes 10 min; the game is there 40 s after it.
+    using var standIn = new StandIn();
+    clock = new HandClock();
+    var looks = 0;
+    var started = await StartWith(new MadeUpSteam
+    {
+      Updating = () =>
+      {
+        looks++;
+        clock.Pass(looks == 1 ? 600 : 20);
+        return looks == 1;
+      },
+    }, clock, standIn, isThere: () => looks == 3);
+    Equal((true, TimeSpan.FromSeconds(640)), (started.SteamUpdated, started.ProcessTime), "the update and the process");
+  }
+
+  private static async Task NoWindow()
+  {
+    using var standIn = new StandIn();
+    var clock = new HandClock();
+    var steam = new MadeUpSteam();
+    await Refused(ErrorCodes.NoWindow, () => StartWith(
+      steam, new PassingClock(clock), standIn, isThere: () => steam.Starts > 0, program: StandIn.NewProgram()));
+    if (clock.GetUtcNow() < HandClock.Start.AddSeconds(30)) throw new Exception("given up before 30 s");
+  }
+
+  /// <summary>Moves the clock 5 s at each look at it.</summary>
+  private sealed class PassingClock(HandClock clock) : TimeProvider
+  {
+    public override long TimestampFrequency => clock.TimestampFrequency;
+    public override long GetTimestamp()
+    {
+      clock.Pass(5);
+      return clock.GetTimestamp();
+    }
+  }
+
+  private static async Task CancelledStart()
+  {
+    using var cancel = new CancellationTokenSource();
+    var steam = new MadeUpSteam
+    {
+      Updating = () =>
+      {
+        cancel.Cancel();
+        return true;
+      },
+    };
+    await Fails<OperationCanceledException>(() => StartWith(steam, ct: cancel.Token));
+    Equal(1, steam.Starts, "starts");
+  }
+
+  private static Task OutlivesTheApp()
+  {
+    using var app = new StandInApp();
+    app.End();
+    if (app.Started.HasExited) throw new Exception("it ended with the app");
+    return Task.CompletedTask;
+  }
+
+  /// <summary>This check never has the live switch, so were the wall broken there would still be no game here.</summary>
+  private static async Task NoLiveSwitch()
+  {
+    await Fails<GameWindowNotFoundException>(() => GameOps.Run("startGame", new StartGameArgs(), default), LiveGame.Switch);
+    await Fails<GameWindowNotFoundException>(
+      () => GameOps.Run("closeGame", new CloseGameArgs(new GameProcessDto(int.MaxValue, 0), ""), default), LiveGame.Switch);
+  }
+
+  private static async Task Refused(string code, Func<Task> call)
+  {
+    try
+    {
+      await call();
+    }
+    catch (ProtocolException ex) when (ex.Code == code)
+    {
+      return;
+    }
+    throw new Exception($"not refused with {code}");
   }
 
   private static Mat Picture(int gray) => new(4, 6, MatType.CV_8UC3, new Scalar(gray, gray, gray));

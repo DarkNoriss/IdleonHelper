@@ -2,7 +2,9 @@ using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
 using IdleonHelperBackend.Utils;
+using Microsoft.Win32.SafeHandles;
 
 namespace IdleonHelperBackend.Protocol;
 
@@ -10,28 +12,52 @@ namespace IdleonHelperBackend.Protocol;
 /// The stand-in program of `--check-restart`: this exe again, with a hidden
 /// window under a random title of its own, so it takes no focus, is never
 /// mistaken for the game, and the real game is never found in its place. It
-/// writes a line for each size its window gets. It is in a Windows job that
-/// ends with the check, whichever way the check ends.
+/// writes a line for each size its window gets and each time it is asked to
+/// close. It is in a Windows job that ends with the check, whichever way the
+/// check ends, and `Processes` sees only what is in that job.
 /// </summary>
 internal sealed class StandIn : IDisposable
 {
   public const string Switch = "--stand-in";
   public const string Minimized = "--minimized";
+
+  /// <summary>It has a child process, which ends with it.</summary>
+  public const string Child = "--child";
+
+  /// <summary>It has a child process, which has to be ended by itself.</summary>
+  public const string ChildThatStays = "--child-that-stays";
+
+  /// <summary>Asked to close, it loses its window and hangs, as the Frozen game did (#458).</summary>
+  public const string Hangs = "--hangs";
+
+  /// <summary>Asked to close, it does nothing.</summary>
+  public const string Ignores = "--ignores";
+
+  /// <summary>Asked to close, it waits for LetClose first.</summary>
+  public const string Waits = "--waits";
+
+  /// <summary>It lets nobody end it, like a game that runs as administrator.</summary>
+  public const string Guarded = "--guarded";
+
+  /// <summary>The line for each time it is asked to close.</summary>
+  public const string Asked = "asked";
+  private const string Pong = "pong";
   private const string Ready = "ready";
 
   public const int Width = 960;
   public const int Height = 572;
 
-  private readonly Job _job = new();
+  private readonly StandInJob _job = new();
   private readonly BlockingCollection<string> _lines = [];
 
   public GameProgram Program { get; }
   public Process Process { get; }
+  public ProgramProcesses Processes { get; }
 
   public StandIn(params string[] options)
   {
-    Program = new GameProgram(
-      $"IdleonHelper stand-in {Guid.NewGuid():N}", Path.GetFileName(Environment.ProcessPath!), []);
+    Program = NewProgram();
+    Processes = new ProgramProcesses(Program.Executable, Holds);
     var start = new ProcessStartInfo(Environment.ProcessPath!, [Switch, Program.WindowTitle, .. options])
     {
       UseShellExecute = false,
@@ -60,6 +86,24 @@ internal sealed class StandIn : IDisposable
     }
   }
 
+  /// <summary>A program that only this exe under this title is.</summary>
+  public static GameProgram NewProgram() =>
+    new($"IdleonHelper stand-in {Guid.NewGuid():N}", Path.GetFileName(Environment.ProcessPath!), []);
+
+  /// <summary>Whether the process is this stand-in or its child.</summary>
+  public bool Holds(SafeProcessHandle process) => _job.Holds(process);
+
+  /// <summary>Lets one that waits close.</summary>
+  public void LetClose() => Process.StandardInput.WriteLine("go");
+
+  /// <summary>Throws when anything asked it to close: a question asked before this one would be answered first.</summary>
+  public void ExpectNotAsked()
+  {
+    PostMessage(new GameWindow(Program).Handle(), WmPing, IntPtr.Zero, IntPtr.Zero);
+    var line = NextLine();
+    if (line != Pong) throw new Exception($"the stand-in was touched: {line}");
+  }
+
   public string NextLine() =>
     _lines.TryTake(out var line, TimeSpan.FromSeconds(20)) ? line : throw new Exception("the stand-in said nothing");
 
@@ -73,10 +117,51 @@ internal sealed class StandIn : IDisposable
 
   private static readonly WindowProcedure Procedure = OnMessage;
 
-  /// <summary>The stand-in's main: waits for the check's go, then lives until it is ended.</summary>
-  public static int Run(string title, bool minimized)
+  private static string[] _options = [];
+
+  /// <summary>Plays the part the arguments name; null when they name none.</summary>
+  public static int? Run(string[] args) => args switch
+  {
+    [Switch, var title, .. var options] => RunWindow(title, options),
+    [ChildSwitch, .. var options] => RunChild(options is [ChildThatStays]),
+    [StandInSteam.Switch, var title] => StandInSteam.Run(title),
+    [StandInApp.Switch] => StandInApp.Run(),
+    _ => null,
+  };
+
+  private const string ChildSwitch = "--stand-in-child";
+
+  /// <summary>Starts this exe with these arguments and a stdin of its own.</summary>
+  public static Process StartSelf(params string[] arguments) =>
+    Process.Start(new ProcessStartInfo(Environment.ProcessPath!, arguments)
+    {
+      UseShellExecute = false,
+      CreateNoWindow = true,
+      RedirectStandardInput = true,
+    })!;
+
+  /// <summary>The arguments of a process that stays until its job ends it.</summary>
+  public static readonly string[] StayingChild = [ChildSwitch, ChildThatStays];
+
+  /// <summary>The child's stdin ends with the process that started it.</summary>
+  private static int RunChild(bool stays)
+  {
+    if (stays) Thread.Sleep(Timeout.Infinite);
+    while (Console.In.ReadLine() != null) { }
+    return 0;
+  }
+
+  /// <summary>The stand-in's main: waits for the check's go, then lives until it is closed or ended.</summary>
+  private static int RunWindow(string title, string[] options)
   {
     if (Console.In.ReadLine() == null) return 1;
+    _options = options;
+    var minimized = options.Contains(Minimized);
+    using var child =
+      options.Contains(ChildThatStays) ? StartSelf(StayingChild)
+      : options.Contains(Child) ? StartSelf(ChildSwitch)
+      : null;
+    if (options.Contains(Guarded)) Guard();
 
     var windowClass = new WindowClass
     {
@@ -100,10 +185,32 @@ internal sealed class StandIn : IDisposable
   {
     if (message == WmSize && GetWindowRect(hwnd, out var r))
       Console.WriteLine($"{r.Right - r.Left}x{r.Bottom - r.Top}");
+    if (message == WmPing) Console.WriteLine(Pong);
+    if (message == WmClose)
+    {
+      Console.WriteLine(Asked);
+      if (_options.Contains(Ignores)) return IntPtr.Zero;
+      if (_options.Contains(Waits)) Console.In.ReadLine();
+    }
+    if (message == WmDestroy && !_options.Contains(Hangs)) PostQuitMessage(0);
     return DefWindowProc(hwnd, message, wParam, lParam);
   }
 
+  /// <summary>From now on others may only wait for this process and ask what it is.</summary>
+  private static void Guard()
+  {
+    var descriptor = new RawSecurityDescriptor("D:(A;;0x101000;;;WD)");
+    var bytes = new byte[descriptor.BinaryLength];
+    descriptor.GetBinaryForm(bytes, 0);
+    using var self = Process.GetCurrentProcess();
+    if (!SetKernelObjectSecurity(self.Handle, DaclSecurityInformation, bytes)) throw new Win32Exception();
+  }
+
+  private const uint DaclSecurityInformation = 4;
+  private const uint WmDestroy = 0x0002;
   private const uint WmSize = 0x0005;
+  private const uint WmClose = 0x0010;
+  private const uint WmPing = 0x8000;
   private const uint WsOverlappedWindow = 0x00CF0000;
   private const uint WsMinimize = 0x20000000;
   private const uint WsExNoActivate = 0x08000000;
@@ -168,54 +275,14 @@ internal sealed class StandIn : IDisposable
   [DllImport("user32.dll")]
   private static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
 
+  [DllImport("user32.dll", SetLastError = true)]
+  private static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
+
+  [DllImport("user32.dll")]
+  private static extern void PostQuitMessage(int exitCode);
+
+  [DllImport("advapi32.dll", SetLastError = true)]
+  private static extern bool SetKernelObjectSecurity(IntPtr handle, uint kind, byte[] descriptor);
+
   #endregion
-
-  /// <summary>A Windows job whose processes, and theirs, end when it is closed or its owner ends.</summary>
-  private sealed class Job : IDisposable
-  {
-    private const int ExtendedLimitInformation = 9;
-    private const uint KillOnJobClose = 0x2000;
-
-    private IntPtr _handle;
-
-    public Job()
-    {
-      _handle = CreateJobObject(IntPtr.Zero, null);
-      if (_handle == IntPtr.Zero) throw new Win32Exception();
-      var limits = new ExtendedLimits { Flags = KillOnJobClose };
-      if (!SetInformationJobObject(_handle, ExtendedLimitInformation, ref limits, (uint)Marshal.SizeOf<ExtendedLimits>()))
-        throw new Win32Exception();
-    }
-
-    public void Add(Process process)
-    {
-      if (!AssignProcessToJobObject(_handle, process.Handle)) throw new Win32Exception();
-    }
-
-    public void Dispose()
-    {
-      if (_handle == IntPtr.Zero) return;
-      CloseHandle(_handle);
-      _handle = IntPtr.Zero;
-    }
-
-    /// <summary>JOBOBJECT_EXTENDED_LIMIT_INFORMATION, 64-bit; only the flags are used.</summary>
-    [StructLayout(LayoutKind.Explicit, Size = 144)]
-    private struct ExtendedLimits
-    {
-      [FieldOffset(16)] public uint Flags;
-    }
-
-    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    private static extern IntPtr CreateJobObject(IntPtr attributes, string? name);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool SetInformationJobObject(IntPtr job, int kind, ref ExtendedLimits limits, uint length);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
-
-    [DllImport("kernel32.dll")]
-    private static extern bool CloseHandle(IntPtr handle);
-  }
 }

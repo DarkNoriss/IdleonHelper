@@ -21,6 +21,8 @@ internal static class FixtureCheck
     ["reply-read-text"] = typeof(ReadTextResult),
     ["reply-session-locked"] = typeof(SessionLockedResult),
     ["reply-still-picture"] = typeof(StillPictureResult),
+    ["reply-close-game"] = typeof(CloseGameResult),
+    ["reply-start-game"] = typeof(StartGameResult),
     ["reply-done"] = null,
   };
 
@@ -56,6 +58,15 @@ internal static class FixtureCheck
 
   private static void Check(string name, string text)
   {
+    if (name == "error-codes")
+    {
+      // A code the app does not know would leave it waiting for the reply.
+      var ours = typeof(ErrorCodes).GetFields().Select(f => (string)f.GetRawConstantValue()!).Order();
+      var shared = JsonSerializer.Deserialize<string[]>(text)!.Order();
+      if (!ours.SequenceEqual(shared)) throw new Exception($"backend has {string.Join(" ", ours)}");
+      return;
+    }
+
     if (name.StartsWith("request-") || name == "cancel")
     {
       var parsed = Parser.Parse(text, out _);

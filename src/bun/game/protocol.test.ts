@@ -258,9 +258,19 @@ describe("protocol fixtures: requests the live adapter writes", () => {
 });
 
 describe("protocol fixtures: requests the Game control writes", () => {
+  const restart = { runId: "run-1", token: createCancellationToken() };
   const cases: [string, (control: GameControl) => Promise<unknown>][] = [
     ["request-still-picture", (c) => c.stillPicture()],
     ["request-resize-window", (c) => c.resizeWindow()],
+    [
+      "request-close-game",
+      (c) =>
+        c.closeGame(restart, {
+          process: { id: 4242, startedAt: 1_767_222_000_123 },
+          frame: "9f86d081884c7d65",
+        }),
+    ],
+    ["request-start-game", (c) => c.startGame(restart)],
   ];
 
   for (const [name, call] of cases) {
@@ -291,6 +301,8 @@ describe("protocol fixtures: messages the backend writes", () => {
     "reply-read-text",
     "reply-session-locked",
     "reply-still-picture",
+    "reply-close-game",
+    "reply-start-game",
     "reply-done",
     "reply-error",
     "event-log",
@@ -302,6 +314,16 @@ describe("protocol fixtures: messages the backend writes", () => {
       );
     });
   }
+
+  test("error-codes: every code the backend has decodes", async () => {
+    const codes = (await Bun.file(
+      join(FIXTURES, "error-codes.json")
+    ).json()) as string[];
+    for (const code of codes) {
+      const reply = { id: "1", ok: false, error: { code, message: "" } };
+      expect(decodeIncoming(JSON.stringify(reply))).toEqual(reply as never);
+    }
+  });
 
   test("a line that is not a protocol message is refused", () => {
     expect(() => decodeIncoming('{"hello":1}')).toThrow();

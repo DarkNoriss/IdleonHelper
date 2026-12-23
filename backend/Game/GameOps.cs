@@ -43,6 +43,8 @@ internal static class GameOps
     ("sessionLocked", SessionLockedArgs) => Task.FromResult<object?>(new SessionLockedResult(Session.IsLocked())),
     ("stillPicture", StillPictureArgs) => Box(LookAtStillPicture(ct)),
     ("resizeWindow", ResizeWindowArgs) => ResizeWindow(ct),
+    ("closeGame", CloseGameArgs a) => Box(CloseGame(a, ct)),
+    ("startGame", StartGameArgs) => Box(StartGame(ct)),
     ("click", ClickArgs a) => Input(c => MouseSimulator.Click(ToPoint(a.Point), c, a.Times, a.Interval, a.HoldTime), ct),
     ("clickAll", ClickAllArgs a) => Input(async c =>
     {
@@ -87,6 +89,37 @@ internal static class GameOps
     await LiveFrames.Between(() => window.Resize(ResizeHold, ct), ct);
     return null;
   }
+
+  /// <summary>Closes the Frozen game of a proof, after a last look of its own (GameCloser).</summary>
+  private static async Task<CloseGameResult> CloseGame(CloseGameArgs a, CancellationToken ct)
+  {
+    var seat = LiveGame.RequireSeat();
+    var closer = new GameCloser(seat.Window, seat.Processes, seat.Steam, async c =>
+    {
+      var frame = await LiveFrames.Take(c);
+      frame.Image.Dispose();
+      return (frame.Still.Frame, frame.ProcessId);
+    }, CloseLimits.Live);
+    var proven = new GameProcess(a.Process.Id, DateTimeOffset.FromUnixTimeMilliseconds(a.Process.StartedAt));
+    var closed = await closer.Close(proven, a.Frame, ct);
+    return new CloseGameResult(
+      ToMs(closed.AskTime), closed.ForceTime is { } force ? ToMs(force) : null, closed.ForcedChildren,
+      ToMs(closed.SteamTime), closed.SteamStillCounts);
+  }
+
+  /// <summary>Starts the game through Steam and answers when its window is there (GameStarter).</summary>
+  private static async Task<StartGameResult> StartGame(CancellationToken ct)
+  {
+    var seat = LiveGame.RequireSeat();
+    var connected = Session.IsConnected();
+    var starter = new GameStarter(seat.Window, seat.Processes, seat.Steam, StartLimits.Live, TimeProvider.System);
+    var started = await starter.Start(ct);
+    return new StartGameResult(
+      new GameProcessDto(started.Process.Id, ToUnixMs(started.Process.StartedAt)),
+      ToMs(started.ProcessTime), ToMs(started.WindowTime), started.SteamWasRunning, started.SteamUpdated, connected);
+  }
+
+  private static int ToMs(TimeSpan time) => (int)time.TotalMilliseconds;
 
   /// <summary>
   /// The Frame a read works on: the saved Frame file when one is named (dev

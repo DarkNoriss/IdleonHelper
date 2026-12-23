@@ -115,7 +115,7 @@ internal static class DispatcherCheck
   }
 
   /// <summary>Collects the replies the Dispatcher writes, by request id.</summary>
-  private sealed class Replies : Stream
+  internal sealed class Replies : Stream
   {
     private readonly object _gate = new();
     private readonly StringBuilder _text = new();

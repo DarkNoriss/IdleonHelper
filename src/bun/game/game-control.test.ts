@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { createCancellationToken } from "../utils/cancellation-token";
 import { createGameControl, type PictureStillEvent } from "./game-control";
 import { createLiveConnection } from "./live-game";
 import { isProbeOp } from "./probe";
@@ -32,6 +33,45 @@ describe("the Game control", () => {
     }));
     expect(await control.stillPicture()).toEqual(still);
     expect(await control.resizeWindow()).toBeUndefined();
+  });
+
+  test("closes and starts the game in the Run it is given", async () => {
+    const sent: Record<string, unknown>[] = [];
+    const connection = createLiveConnection({
+      send: (line) => sent.push(JSON.parse(line) as Record<string, unknown>),
+      resolveImage: (image) => image,
+      log: () => {},
+    });
+    const control = createGameControl(connection);
+    const run = { runId: "restart-1", token: createCancellationToken() };
+    const closed = {
+      askMs: 10_000,
+      forceMs: 900,
+      forcedChildren: 0,
+      steamMs: 2400,
+      steamStillCounts: false,
+    };
+
+    // A proof is a still picture; how long it stood is not the backend's business.
+    const close = control.closeGame(run, still);
+    // The panic hotkey: the close that has begun still answers.
+    run.token.cancel();
+    connection.adapter.cancel(run.runId);
+    const { id, runId, op, process, frame } = sent[0]!;
+    expect({ runId, op, process, frame }).toEqual({
+      runId: "restart-1",
+      op: "closeGame",
+      process: still.process,
+      frame: still.frame,
+    });
+    expect("since" in sent[0]!).toBe(false);
+    expect(sent[1]).toEqual({ cancel: "restart-1" });
+    connection.receive(JSON.stringify({ id, ok: true, result: closed }));
+    expect(await close).toEqual(closed);
+
+    // Nothing is started for a Run that was cancelled.
+    await expect(control.startGame(run)).rejects.toThrow();
+    expect(sent).toHaveLength(2);
   });
 
   test("fails with the backend's error code", async () => {
