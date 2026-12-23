@@ -18,11 +18,13 @@ internal static class GameOps
 {
   public static readonly InputLane Lane = new();
 
-  /// <summary>
-  /// Frames are taken one at a time: PrintWindow blocks until the game has
-  /// painted on its own UI thread (ADR 0016). Ops that take no Frame never wait here.
-  /// </summary>
-  private static readonly SemaphoreSlim CaptureGate = new(1, 1);
+  /// <summary>Every fresh Frame of the Game window comes from here. Ops that take none never wait for it.</summary>
+  private static readonly Frames LiveFrames = new(
+    ct => WindowCapture.Capture(LiveGame.Require(), ct),
+    new StillPicture(TimeProvider.System, still => Output.Event(Output.PictureStillLine(still.Frame, ToUnixMs(still.Since)))));
+
+  /// <summary>How long resizeWindow keeps the window larger: a black window's picture came within 0.2 s (#458).</summary>
+  private static readonly TimeSpan ResizeHold = TimeSpan.FromMilliseconds(300);
 
   /// <summary>Ops that move the mouse or press keys; they run in the input lane.</summary>
   public static bool IsInput(string op) => op is "click" or "clickAll" or "drag" or "dragFor" or "scroll" or "hover" or "key";
@@ -39,6 +41,8 @@ internal static class GameOps
     ("readSlots", ReadSlotsArgs a) => Box(ReadSlots(a, ct)),
     ("readText", ReadTextArgs a) => Box(ReadText(a, ct)),
     ("sessionLocked", SessionLockedArgs) => Task.FromResult<object?>(new SessionLockedResult(Session.IsLocked())),
+    ("stillPicture", StillPictureArgs) => Box(LookAtStillPicture(ct)),
+    ("resizeWindow", ResizeWindowArgs) => ResizeWindow(ct),
     ("click", ClickArgs a) => Input(c => MouseSimulator.Click(ToPoint(a.Point), c, a.Times, a.Interval, a.HoldTime), ct),
     ("clickAll", ClickAllArgs a) => Input(async c =>
     {
@@ -63,17 +67,25 @@ internal static class GameOps
     return null;
   }
 
-  private static async Task<Mat> CaptureFrame(CancellationToken ct)
+  private static async Task<Mat> CaptureFrame(CancellationToken ct) => (await LiveFrames.Take(ct)).Image;
+
+  private static long ToUnixMs(DateTimeOffset time) => time.ToUnixTimeMilliseconds();
+
+  /// <summary>A fresh Frame's hash, since when the picture is the same, and which start of the game shows it.</summary>
+  private static async Task<StillPictureResult> LookAtStillPicture(CancellationToken ct)
   {
-    await CaptureGate.WaitAsync(ct);
-    try
-    {
-      return WindowCapture.CaptureScreenShotColor(ct);
-    }
-    finally
-    {
-      CaptureGate.Release();
-    }
+    var frame = await LiveFrames.Take(ct);
+    frame.Image.Dispose();
+    var process = GameProcess.Of(frame.ProcessId);
+    return new StillPictureResult(
+      frame.Still.Frame, ToUnixMs(frame.Still.Since), new GameProcessDto(process.Id, ToUnixMs(process.StartedAt)));
+  }
+
+  private static async Task<object?> ResizeWindow(CancellationToken ct)
+  {
+    var window = LiveGame.Require();
+    await LiveFrames.Between(() => window.Resize(ResizeHold, ct), ct);
+    return null;
   }
 
   /// <summary>
@@ -201,7 +213,7 @@ internal static class GameOps
       if (changed || last)
       {
         SaveFrame(frame, a.SaveFrameTo);
-        return new ReadSlotsResult(slots, !changed, FrameHash(frame));
+        return new ReadSlotsResult(slots, !changed, Frames.Hash(frame));
       }
       await Task.Delay(Math.Max(until!.IntervalMs, 1), ct);
     }
@@ -214,21 +226,7 @@ internal static class GameOps
     using var frame = await SourceFrame(a.Frame, ct);
     var (text, places) = reader.Read(frame);
     SaveFrame(frame, a.SaveFrameTo);
-    return new ReadTextResult(text, places, FrameHash(frame));
-  }
-
-  /// <summary>A hash of the Frame's pixels (SHA-256, first 16 hex digits): equal for byte-identical Frames.</summary>
-  private static string FrameHash(Mat frame)
-  {
-    using var continuous = frame.IsContinuous() ? null : frame.Clone();
-    var source = continuous ?? frame;
-    var length = (int)(source.Total() * source.ElemSize());
-    byte[] hash;
-    unsafe
-    {
-      hash = System.Security.Cryptography.SHA256.HashData(new ReadOnlySpan<byte>((void*)source.Data, length));
-    }
-    return Convert.ToHexStringLower(hash, 0, 8);
+    return new ReadTextResult(text, places, Frames.Hash(frame));
   }
 
   private static bool Differs(SlotReadDto before, SlotReadDto now, bool pixels) =>

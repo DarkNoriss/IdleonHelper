@@ -20,6 +20,7 @@ internal static class FixtureCheck
     ["reply-read-slots"] = typeof(ReadSlotsResult),
     ["reply-read-text"] = typeof(ReadTextResult),
     ["reply-session-locked"] = typeof(SessionLockedResult),
+    ["reply-still-picture"] = typeof(StillPictureResult),
     ["reply-done"] = null,
   };
 
@@ -84,6 +85,10 @@ internal static class FixtureCheck
     {
       written = Output.LogLine(
         fixture["runId"]?.GetValue<string>(), fixture["level"]!.GetValue<string>(), fixture["message"]!.GetValue<string>());
+    }
+    else if (name == "event-picture-still")
+    {
+      written = Output.PictureStillLine(fixture["frame"]!.GetValue<string>(), fixture["since"]!.GetValue<long>());
     }
     else if (name == "reply-error")
     {

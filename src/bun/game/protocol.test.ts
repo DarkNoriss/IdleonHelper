@@ -6,6 +6,7 @@ import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { createCancellationToken } from "../utils/cancellation-token";
 import type { Game, ReadSlotsRequest } from "./game";
+import { createGameControl, type GameControl } from "./game-control";
 import { createLiveConnection } from "./live-game";
 import type { Probe } from "./probe";
 import { decodeIncoming } from "./protocol";
@@ -256,6 +257,28 @@ describe("protocol fixtures: requests the live adapter writes", () => {
   });
 });
 
+describe("protocol fixtures: requests the Game control writes", () => {
+  const cases: [string, (control: GameControl) => Promise<unknown>][] = [
+    ["request-still-picture", (c) => c.stillPicture()],
+    ["request-resize-window", (c) => c.resizeWindow()],
+  ];
+
+  for (const [name, call] of cases) {
+    test(name, async () => {
+      const sent: Record<string, unknown>[] = [];
+      const connection = createLiveConnection({
+        send: (line) => sent.push(JSON.parse(line) as Record<string, unknown>),
+        resolveImage: (image) => image,
+        log: () => {},
+      });
+      const pending = call(createGameControl(connection)).catch(() => {});
+      connection.close("test over");
+      await pending;
+      expect({ ...sent[0], id: "req-1" }).toEqual(await fixture(name));
+    });
+  }
+});
+
 describe("protocol fixtures: messages the backend writes", () => {
   for (const name of [
     "reply-look",
@@ -266,9 +289,11 @@ describe("protocol fixtures: messages the backend writes", () => {
     "reply-read-slots",
     "reply-read-text",
     "reply-session-locked",
+    "reply-still-picture",
     "reply-done",
     "reply-error",
     "event-log",
+    "event-picture-still",
   ]) {
     test(`${name} decodes`, async () => {
       expect(decodeIncoming(await fixtureLine(name))).toEqual(
@@ -279,6 +304,7 @@ describe("protocol fixtures: messages the backend writes", () => {
 
   test("a line that is not a protocol message is refused", () => {
     expect(() => decodeIncoming('{"hello":1}')).toThrow();
+    expect(() => decodeIncoming('{"event":"pictureStill"}')).toThrow();
     expect(() =>
       decodeIncoming(
         '{"id":"1","ok":false,"error":{"code":"nope","message":""}}'

@@ -26,8 +26,18 @@ if (args is ["--check-dpi"])
   return DpiCheck.Run();
 }
 
+if (args is ["--check-restart"])
+{
+  return await RestartCheck.Run();
+}
+
+if (args is [StandIn.Switch, var title, .. var options])
+{
+  return StandIn.Run(title, options is [StandIn.Minimized]);
+}
+
 var live = args is [LiveGame.Switch];
-if (live) LiveGame.Allow();
+if (live) LiveGame.Allow(GameProgram.Idleon);
 
 Output.Attach(Console.OpenStandardOutput());
 // Anything else that writes to the console lands on stderr, never in the protocol.

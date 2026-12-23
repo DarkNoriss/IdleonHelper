@@ -80,6 +80,12 @@ const LOOKS: [op: string, args: object][] = [
   ],
 ];
 
+/** Neither a Game call nor a Probe; both are about the Game window itself. */
+const CONTROLS: [op: string, args: object][] = [
+  ["stillPicture", {}],
+  ["resizeWindow", {}],
+];
+
 const INPUTS: [op: string, args: object][] = [
   [
     "clickWhenSeen",
@@ -108,7 +114,7 @@ describe.skipIf(!hasBackend())("a backend without the live switch", () => {
   // One test, in this order: were the wall broken, it stops at the first look
   // and sends the real game no input.
   test("has no Game window for any op that needs it", async () => {
-    for (const [op, args] of [...LOOKS, ...INPUTS]) {
+    for (const [op, args] of [...LOOKS, ...CONTROLS, ...INPUTS]) {
       const { ok, error } = await backend.send(op, args);
       expect({ op, ok, error }).toEqual({
         op,

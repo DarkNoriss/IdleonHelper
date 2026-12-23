@@ -15,7 +15,6 @@ namespace IdleonHelperBackend.Utils;
 [SupportedOSPlatform("windows10.0.19041.0")]
 public static class WindowCapture
 {
-    private const string WindowName = "Legends Of Idleon";
     private const int WindowHeight = 572;
     private const int WindowWidth = 960;
     private const int ResizeDelayMs = 50;
@@ -23,34 +22,21 @@ public static class WindowCapture
     private const uint PwClientOnly = 0x1;
     private const uint PwRenderFullContent = 0x2;
 
-    private static IntPtr _cachedWindowHandle = IntPtr.Zero;
-
-    /// <summary>One Frame of the Game window's client area, BGR.</summary>
-    public static Mat CaptureScreenShotColor(CancellationToken ct)
+    /// <summary>One Frame of the window's client area, BGR, and the process it is of.</summary>
+    internal static (Mat Image, int ProcessId) Capture(GameWindow window, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var hwnd = GetWindowHandle();
+        var hwnd = window.Handle();
+        var processId = GameWindow.ProcessId(hwnd);
         EnsureCorrectWindowSize(hwnd, ct);
-        return PrintClient(hwnd);
+        return (PrintClient(hwnd), processId);
     }
 
     /// <summary>
-    /// The Game window, for Frames and input alike: the only place that looks for
-    /// it. Without the live switch there is none.
+    /// The Game window, for input as for Frames. Without the live switch there is
+    /// none.
     /// </summary>
-    public static IntPtr GetWindowHandle()
-    {
-        LiveGame.Require();
-
-        if (_cachedWindowHandle != IntPtr.Zero && IsWindow(_cachedWindowHandle))
-            return _cachedWindowHandle;
-
-        _cachedWindowHandle = FindWindow(null, WindowName);
-
-        return _cachedWindowHandle == IntPtr.Zero
-            ? throw new GameWindowNotFoundException($"Window '{WindowName}' not found")
-            : _cachedWindowHandle;
-    }
+    public static IntPtr GetWindowHandle() => LiveGame.Require().Handle();
 
     private static void EnsureCorrectWindowSize(IntPtr hwnd, CancellationToken ct)
     {
@@ -122,13 +108,7 @@ public static class WindowCapture
             GdiFlush();
 
             using var bgra = Mat.FromPixelData(height, width, MatType.CV_8UC4, bits);
-            var frame = bgra.CvtColor(ColorConversionCodes.BGRA2BGR);
-            if (IsAllBlack(frame))
-            {
-                frame.Dispose();
-                throw new InvalidOperationException("PrintWindow returned an all-black Frame");
-            }
-            return frame;
+            return RequirePicture(bgra.CvtColor(ColorConversionCodes.BGRA2BGR));
         }
         finally
         {
@@ -139,16 +119,16 @@ public static class WindowCapture
         }
     }
 
-    private static bool IsAllBlack(Mat frame)
+    /// <summary>The Frame given; an all-black one is disposed and is an error.</summary>
+    internal static Mat RequirePicture(Mat frame)
     {
         using var gray = frame.CvtColor(ColorConversionCodes.BGR2GRAY);
-        return Cv2.CountNonZero(gray) == 0;
+        if (Cv2.CountNonZero(gray) != 0) return frame;
+        frame.Dispose();
+        throw new InvalidOperationException("PrintWindow returned an all-black Frame");
     }
 
     #region P/Invoke
-
-    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    private static extern IntPtr FindWindow(string? lpClassName, string lpWindowName);
 
     [DllImport("user32.dll")]
     private static extern bool GetWindowRect(IntPtr hWnd, out Rect lpRect);
@@ -158,9 +138,6 @@ public static class WindowCapture
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool MoveWindow(IntPtr hWnd, int x, int y, int nWidth, int nHeight, bool bRepaint);
-
-    [DllImport("user32.dll")]
-    private static extern bool IsWindow(IntPtr hWnd);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool PrintWindow(IntPtr hWnd, IntPtr hdcBlt, uint nFlags);

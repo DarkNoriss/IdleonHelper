@@ -64,6 +64,21 @@ export type TemplateResult = {
   check: { sightings: Sighting[]; best: number };
 };
 
+/** One start of the game: its process id and when it started, in Unix ms. */
+export type GameProcess = { id: number; startedAt: number };
+
+/**
+ * A fresh Frame as the Freeze check needs it. `frame` is the hash of its
+ * pixels, the same one a `readSlots` answers: equal for byte-identical Frames.
+ * `since` is when that picture was first seen without a change after it, in
+ * Unix ms.
+ */
+export type StillPicture = {
+  frame: string;
+  since: number;
+  process: GameProcess;
+};
+
 /** Every request op with its arguments and the result it replies with. */
 export type Ops = {
   look: {
@@ -155,6 +170,10 @@ export type Ops = {
   };
   /** Whether the Windows session is locked or disconnected (#243; for the log, ADR 0016). */
   sessionLocked: { args: Record<string, never>; result: { locked: boolean } };
+  /** A fresh Frame's hash and since when it is the same (game-control.ts). */
+  stillPicture: { args: Record<string, never>; result: StillPicture };
+  /** The window a little larger, then back to its size (game-control.ts). */
+  resizeWindow: { args: Record<string, never>; result: null };
   template: {
     args: Omit<TemplateRequest, "overwrite"> & {
       overwrite: boolean;
@@ -221,8 +240,18 @@ export type LogEvent = {
   message: string;
 };
 
+/**
+ * The Frames the backend took have been byte-identical for 10 s, since `since`
+ * (Unix ms). Sent once for each still picture.
+ */
+export type PictureStillEvent = {
+  event: "pictureStill";
+  frame: string;
+  since: number;
+};
+
 /** Everything the backend writes to stdout. */
-export type Incoming = Reply | LogEvent;
+export type Incoming = Reply | LogEvent | PictureStillEvent;
 
 const ERROR_CODES: ReadonlySet<string> = new Set<ErrorCode>([
   "cancelled",
@@ -262,6 +291,12 @@ export const decodeIncoming = (line: string): Incoming => {
       throw new Error("protocol: malformed log event");
     }
     return value as LogEvent;
+  }
+  if (value.event === "pictureStill") {
+    if (typeof value.frame !== "string" || typeof value.since !== "number") {
+      throw new Error("protocol: malformed pictureStill event");
+    }
+    return value as PictureStillEvent;
   }
   if (typeof value.id !== "string") {
     throw new Error("protocol: reply without an id");

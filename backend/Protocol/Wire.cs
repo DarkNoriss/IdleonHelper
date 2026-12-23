@@ -67,6 +67,12 @@ public record SnapshotArgs(MatcherDto? Matcher, string? Frame = null);
 /// <summary>sessionLocked takes no arguments.</summary>
 public record SessionLockedArgs;
 
+/// <summary>stillPicture takes no arguments: it always looks at a fresh Frame.</summary>
+public record StillPictureArgs;
+
+/// <summary>resizeWindow takes no arguments: a little larger, then back to its size.</summary>
+public record ResizeWindowArgs;
+
 /// <summary>
 /// Cuts Region out of a Frame (the Frame file, or a fresh Frame), filtered
 /// through Matcher when given, and writes it as a PNG to the absolute SaveTo.
@@ -205,6 +211,15 @@ public record ReadTextResult(string Text, List<TextPlaceDto> Places, string Fram
 /// <summary>Locked: the Windows session is locked or disconnected (for the log; Frames stay fresh, ADR 0016).</summary>
 public record SessionLockedResult(bool Locked);
 
+/// <summary>One start of the game: its process id and when it started, in Unix ms.</summary>
+public record GameProcessDto(int Id, long StartedAt);
+
+/// <summary>
+/// A fresh Frame's hash (Frame, as in ReadSlotsResult), when that picture was
+/// first seen without a change since (Unix ms), and the game's process.
+/// </summary>
+public record StillPictureResult(string Frame, long Since, GameProcessDto Process);
+
 /// <summary>
 /// Path is the template written; Frame the source Frame it was cut from (the
 /// Frame file, or the fresh Frame saved beside snapshots); Check a look for
@@ -258,6 +273,8 @@ internal static class Parser
     ["readSlots"] = typeof(ReadSlotsArgs),
     ["readText"] = typeof(ReadTextArgs),
     ["sessionLocked"] = typeof(SessionLockedArgs),
+    ["stillPicture"] = typeof(StillPictureArgs),
+    ["resizeWindow"] = typeof(ResizeWindowArgs),
   };
 
   /// <summary>
