@@ -120,6 +120,35 @@ describe("a roll that takes the panel away", () => {
     expect(run.state.map).toBe(305);
   });
 
+  test("is seen before the next click too, when the panel goes that soon", async () => {
+    for (const findShowsMs of [0, 700, 1300, 2500]) {
+      const run = sim({
+        missing: [26, 27],
+        outcomes: ["miss", "find", "miss"],
+        findShowsMs,
+      });
+      run.saves.push(60_000);
+      await runObservationTrip(run.deps);
+      expect(run.state.found).toEqual([27]);
+      expect(run.state.rolled).toEqual([27, 27, 26]);
+      expect(run.state).toMatchObject({ map: 305, auto: "on" });
+      expect(run.logs.join("\n")).toContain("found Unblinking Eye, 1 rolls");
+    }
+  });
+
+  test("the day's last roll can be a find: the log says so, and no Save is waited for", async () => {
+    const run = sim({ rolls: 2, outcomes: ["miss", "find"] });
+    const start = run.deps.now();
+    await runObservationTrip(run.deps);
+    expect(run.logs.join("\n")).toContain("may have found Coralcave Coral");
+    expect(run.logs.join("\n")).not.toContain("missed");
+    expect(run.state).toMatchObject({ rolls: 0, map: 305, auto: "on" });
+    expect(run.deps.now() - start).toBeLessThan(60_000);
+    const missed = sim({ rolls: 2 });
+    await runObservationTrip(missed.deps);
+    expect(missed.logs.join("\n")).not.toContain("may have found");
+  });
+
   test("a Save that does not count it yet is no answer", async () => {
     const run = sim({ missing: [26, 27], outcomes: ["find"], rolls: 2 });
     const { waitForNewer } = run.deps.save;

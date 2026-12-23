@@ -1,7 +1,6 @@
-// The Observation panel read on real Frames (#394), black but for the panel.
-// "NO ROLLS LEFT" was not seen live yet: it is composed from the game's own
-// font over the count. They need the published backend (`bun run
-// build:backend`) and are skipped without it.
+// The Observation panel read on real Frames (#394, #408), black but for the
+// panel. They need the published backend (`bun run build:backend`) and are
+// skipped without it.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
@@ -27,7 +26,7 @@ describe.skipIf(!hasBackend())("the Observation panel", () => {
     ["panel-27-9-left.png", 26, 9],
     ["panel-27-8-left.png", 26, 8],
     ["panel-29.png", 28, 9],
-    ["panel-27-none-left-composed.png", 26, 0],
+    ["panel-27-none-left.png", 26, 0],
   ] as const)("%s", async (frame, observation, rollsLeft) => {
     expect(await read(`frames/${frame}`)).toEqual({ observation, rollsLeft });
   });
