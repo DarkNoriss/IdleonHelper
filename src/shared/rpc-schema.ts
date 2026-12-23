@@ -17,6 +17,7 @@ import type {
 } from "../types/construction";
 import type { LogEntry } from "../types/logs";
 import type { AppState, ScriptMap, WeeklyBattleData } from "../types/scripts";
+import type { KeptForecast } from "./research/forecast";
 import type { SessionInfo } from "./sessions";
 import type { CycleSummary, CycleSummaryAdded } from "./sushi/cycle-summary";
 
@@ -85,6 +86,12 @@ export type AppRPC = {
       sushiSessionRead: {
         params: { sessionId: string };
         response: CycleSummary[];
+      };
+      /** Keeps a Research session's first forecast (#421); false when it has
+       *  one already. */
+      researchForecastKeep: {
+        params: { sessionId: string; forecast: KeptForecast };
+        response: boolean;
       };
     };
     messages: {

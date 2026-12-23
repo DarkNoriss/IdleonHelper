@@ -4,9 +4,12 @@
 // after them.
 import type { ReactNode } from "react";
 import { useTickingAge } from "@/hooks/use-ticking-age";
+import type { ResearchJob } from "@/shared/research/due";
 import type { ResearchTripState } from "@/types/scripts";
 import { BuyBoard } from "./buy-row";
 import { buyRowText } from "./buy-words";
+import { DueLine } from "./due-line";
+import { dueNow } from "./due-now";
 import type { ResearchGlance } from "./glance";
 import type { LayoutView } from "./layout-switch";
 import { LensBoard } from "./lens-row";
@@ -20,7 +23,7 @@ import { type TripNow, tripNow } from "./trip-now";
 import type { LensPlanState } from "./use-lens-plan";
 import { count, lensName, resetText } from "./words";
 
-export type JobKey = "observations" | "buy" | "lenses" | "shapes";
+export type JobKey = ResearchJob;
 
 const Rolls = ({ glance }: { glance: ResearchGlance }) => {
   const saveAgeMs = useTickingAge(glance.savedAt);
@@ -191,6 +194,7 @@ export const Jobs = ({
       : saved.savedAt + saveAgeMs
   );
   const glance = { ...saved, rollsLeft: trip.rollsLeft, missing: trip.missing };
+  const verdicts = dueNow(glance, planned.lenses);
   return (
     <div className="overflow-hidden rounded-[5px] border border-border bg-panel">
       {JOBS.map(({ key, title, now, more, action, board }) => {
@@ -220,6 +224,7 @@ export const Jobs = ({
                 <span className="block text-[10.5px] leading-[1.5] text-text-dim">
                   {more(glance, planned)}
                 </span>
+                <DueLine verdict={verdicts[key]} />
               </span>
             </button>
             {action?.({ trip, planned, ...buttons })}

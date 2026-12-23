@@ -25,7 +25,7 @@ import { OBSERVATIONS } from "./tables";
 export const HORIZON_DAYS = 30;
 const HORIZON_HOURS = HORIZON_DAYS * 24;
 /** Paid hours until the Lenses are planned again. */
-const PLAN_EVERY_HOURS = 24;
+export const PLAN_EVERY_HOURS = 24;
 /** The least gain worth a new layout, as a share. */
 export const LEAST_GAIN = 0.001;
 /** Kaleidoscope layouts one search tries before it settles for the best so
@@ -655,26 +655,38 @@ export const planLenses = (
 
 // ── Playing a plan forward ──────────────────────────────────────────────────
 
-/** Research EXP earned in `days` with the Lenses planned again every day. */
-export const playPlanned = (
+/** One day played with the Lenses planned at its start. */
+export type PlannedDay = {
+  /** Research EXP. */
+  earned: number;
+  /** False when the search for its plan stopped at its limit. */
+  proven: boolean;
+  /** Bonuses counted as 0. */
+  missing: ResearchBonus[];
+};
+
+/** Each of the next `days` with the Lenses planned again every day. */
+export const playPlannedDays = (
   { account, multiplier }: LensPlanInput,
   days: number
-): number => {
-  let earned = 0;
+): PlannedDay[] => {
   // The Research screen opens every day, so its totals keep up.
   let { counted: _, ...now }: ResearchAccount = account;
-  for (let day = 0; day < days; day++) {
-    const { lenses } = planLenses({ account: now, multiplier }).invest;
-    const played = playForward(
+  return Array.from({ length: days }, () => {
+    const { lenses, proven } = planLenses({ account: now, multiplier }).invest;
+    const { value, missing } = playForward(
       { ...now, lenses },
       multiplier,
       PLAN_EVERY_HOURS
-    ).value;
-    earned += played.earned;
-    now = played.account;
-  }
-  return earned;
+    );
+    now = value.account;
+    return { earned: value.earned, proven, missing };
+  });
 };
+
+/** Research EXP earned in `days` with the Lenses planned again every day. */
+export const playPlanned = (input: LensPlanInput, days: number): number =>
+  playPlannedDays(input, days).reduce((total, { earned }) => total + earned, 0);
 
 /** What each plan changes of the Research EXP earned in 30 days, as a share;
  *  null when nothing is earned without it. */

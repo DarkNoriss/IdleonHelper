@@ -1,16 +1,19 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert } from "@/components/terminal/alert";
 import { Block } from "@/components/terminal/block";
 import { useTickingAge } from "@/hooks/use-ticking-age";
 import { fmtAge } from "@/lib/format-age";
 import type { GridShape } from "@/types/research";
 import type { ResearchRate } from "@/types/scripts";
+import type { ReadyForecast } from "./daily-forecast";
+import { ForecastPanel } from "./forecast-panel";
 import type { ResearchGlance } from "./glance";
 import { type JobKey, Jobs, type MainProps } from "./jobs";
 import type { LayoutView } from "./layout-switch";
 import type { RateWatch } from "./measured-rate";
 import { Notes } from "./notes";
 import { type ScreenRate, screenRate } from "./screen-rate";
+import { type ForecastState, useForecast } from "./use-forecast";
 import { type GlanceState, useGlance } from "./use-glance";
 import { type LensPlanState, useLensPlan } from "./use-lens-plan";
 import { hoursAndMinutes } from "./words";
@@ -50,7 +53,7 @@ const Status = ({
   const { level, levelProgress } = glance;
   return (
     <Block
-      className="mb-0 font-mono text-[11px] text-text-dim"
+      className="mb-0 self-start font-mono text-[11px] text-text-dim"
       tag="save"
       title="research"
     >
@@ -79,11 +82,14 @@ const MESSAGES: Record<Exclude<GlanceState["kind"], "ready">, string> = {
   "no-research": "this Save holds no Research",
 };
 
+const WORKING: ForecastState = { kind: "working" };
+
 /** The Research page of a state; `opened` is the row open at first and
  *  `viewed` the layout its board shows once there is a plan. */
 export const ResearchView = ({
   state,
   plan,
+  forecast = WORKING,
   opened = "lenses",
   viewed = "changes",
   screen,
@@ -91,6 +97,7 @@ export const ResearchView = ({
 }: {
   state: GlanceState;
   plan: LensPlanState;
+  forecast?: ForecastState;
   opened?: JobKey;
   viewed?: LayoutView;
   screen: ScreenRate | null;
@@ -103,7 +110,10 @@ export const ResearchView = ({
   const { glance, newer, rate } = state;
   return (
     <div className="flex flex-col gap-3">
-      <Status glance={glance} newer={newer} rate={rate} screen={screen} />
+      <div className="grid items-start gap-3 lg:grid-cols-[1fr_400px]">
+        <Status glance={glance} newer={newer} rate={rate} screen={screen} />
+        <ForecastPanel state={forecast} />
+      </div>
       <Notes glance={glance} />
       <Jobs
         glance={glance}
@@ -118,26 +128,42 @@ export const ResearchView = ({
 
 const NO_SHAPES: readonly GridShape[] = [];
 
-/** The Research page of a Save's text; "" for no Save. */
+/** The Research page of a Save's text; "" for no Save. `onForecast` is told
+ *  the forecast it shows, null while it shows none. */
 export const ResearchPage = ({
   rawJson,
   read,
+  onForecast,
   ...main
 }: {
   rawJson: string;
   /** The rate a Run read last; null until one has. */
   read: ResearchRate | null;
+  onForecast?: (shown: ReadyForecast | null) => void;
 } & MainProps) => {
   const state = useGlance(rawJson);
-  const saved = state.kind === "ready" ? state.glance.saved : null;
+  const glance = state.kind === "ready" ? state.glance : null;
+  const saved = glance?.saved ?? null;
   const screen = screenRate(read, saved);
+  const measured =
+    screen?.multiplier ??
+    (state.kind === "ready" ? (state.rate.measured?.multiplier ?? null) : null);
   const plan = useLensPlan(
     saved?.account ?? null,
-    screen?.multiplier ??
-      (state.kind === "ready"
-        ? (state.rate.measured?.multiplier ?? null)
-        : null),
-    state.kind === "ready" ? state.glance.shapePlaces : NO_SHAPES
+    measured,
+    glance?.shapePlaces ?? NO_SHAPES
   );
-  return <ResearchView plan={plan} screen={screen} state={state} {...main} />;
+  const forecast = useForecast(glance, measured, plan);
+  useEffect(() => {
+    onForecast?.(forecast.kind === "ready" ? forecast : null);
+  }, [forecast, onForecast]);
+  return (
+    <ResearchView
+      forecast={forecast}
+      plan={plan}
+      screen={screen}
+      state={state}
+      {...main}
+    />
+  );
 };
