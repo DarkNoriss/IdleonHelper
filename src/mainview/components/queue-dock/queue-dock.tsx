@@ -107,17 +107,18 @@ export const QueueDock = () => {
       {activity && (
         <div className="flex items-center gap-2 border-b border-border-soft px-2.5 py-1 text-[10px] text-amber">
           <span className="min-w-0 flex-1">{activityLine(activity)}</span>
-          {activity.buttons.map((button) => (
-            <button
-              className="shrink-0 cursor-pointer rounded-[3px] border border-primary-dim bg-transparent px-2 py-0.5 font-mono text-[10px] text-amber hover:bg-primary-dim/10 disabled:cursor-default disabled:opacity-60"
-              disabled={activity.nextLookAt === null}
-              key={button}
-              onClick={handleLookNow}
-              type="button"
-            >
-              {BUTTON_TEXT[button]}
-            </button>
-          ))}
+          {activity.kind === "blocked" &&
+            activity.buttons.map((button) => (
+              <button
+                className="shrink-0 cursor-pointer rounded-[3px] border border-primary-dim bg-transparent px-2 py-0.5 font-mono text-[10px] text-amber hover:bg-primary-dim/10 disabled:cursor-default disabled:opacity-60"
+                disabled={activity.nextLookAt === null}
+                key={button}
+                onClick={handleLookNow}
+                type="button"
+              >
+                {BUTTON_TEXT[button]}
+              </button>
+            ))}
         </div>
       )}
 

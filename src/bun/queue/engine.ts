@@ -6,6 +6,7 @@ import type {
   QueueSnapshot,
   ScriptMap,
 } from "../../types/scripts";
+import type { WatchedRun } from "../freeze/freeze-check";
 import type { GameRun, GameRunOptions, RunBinding } from "../game/game-run";
 import type { ProbeRun } from "../game/index";
 import {
@@ -36,6 +37,11 @@ export type QueueEngineDeps = {
   addNotice: (notice: Omit<FreezeNotice, "id">) => void;
   /** Whether the Queue is blocked: no Run of it starts until `goOn`. */
   isBlocked: () => boolean;
+  /**
+   * Puts the Run of a Queue item under the Freeze check (#459); called inside
+   * the Run's context. An ad-hoc Run and a Probe never are. Without it no Run is.
+   */
+  watchRun?: (run: GameRun) => WatchedRun;
   /** Writes a Run's start and end into its Queue item's transcript. */
   transcript: {
     begin: (ctx: RunContextStore, args: unknown[]) => void;
@@ -89,6 +95,15 @@ const settle = async <T>(work: () => Promise<T>): Promise<Settled<T>> => {
   } catch (error) {
     return { ok: false, error };
   }
+};
+
+const howEnded = (
+  outcome: Settled<unknown>
+): "completed" | "failed" | "cancelled" => {
+  if (outcome.ok) {
+    return "completed";
+  }
+  return isCancellation(outcome.error) ? "cancelled" : "failed";
 };
 
 /** What `/status` lists for an ad-hoc Run. */
@@ -253,7 +268,9 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
     logger.log(`queue: running ${item.scriptName}`);
 
     try {
-      const outcome = await settle(() => executeRun(item, descriptor, run));
+      const outcome = await settle(() =>
+        executeRun(item, descriptor, run, deps.watchRun)
+      );
       const frozeAt = cutOffs.get(run);
       if (frozeAt !== undefined) {
         finalizeCutOff(item, descriptor, frozeAt);
@@ -287,20 +304,23 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
    * Runs a script on its Game inside the Run's context, writing the Run's
    * transcript; returns what the script returned and rethrows what it threw.
    * A Run that was cut off ends as cancelled, whatever its script did.
+   * With `watchRun` it is under the Freeze check.
    * A recorded Run's Recording is flushed before this returns.
    */
   const executeRun = async (
     item: Pick<QueueItem, "itemId" | "scriptId" | "scriptName" | "args">,
     descriptor: ScriptDescriptor,
-    run: GameRun
+    run: GameRun,
+    watchRun?: QueueEngineDeps["watchRun"]
   ): Promise<unknown> => {
     const cleanups = new Set<ExitCleanup>();
     try {
       return await inTranscript(item, async () => {
+        const watched = watchRun?.(run);
         const outcome = await settle(() =>
           descriptor.run({
             token: run.token,
-            game: run.game,
+            game: watched?.game ?? run.game,
             save: run.save,
             args: item.args,
             onExit: (cleanup) => {
@@ -309,6 +329,9 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
             },
           })
         );
+        // What the end counts for, and whether the cleanups may send input, is
+        // known only once no Freeze check is going on.
+        await watched?.ended(howEnded(outcome));
         const isCutOff = () => cutOffs.has(run);
         await runCleanups(item.scriptName, run, cleanups, isCutOff);
         if (isCutOff()) {

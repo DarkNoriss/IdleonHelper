@@ -12,7 +12,7 @@ import {
 import { createCancellationToken, delay } from "../utils/cancellation-token";
 
 /** A game that runs never shows the same Frame this long. */
-const MOVES_WITHIN_MS = 1000;
+export const MOVES_WITHIN_MS = 1000;
 
 /** ITEMS, MAP and CODEX stand at the bottom of the Frame on every map; an open
  *  panel can hide some of them. Play is on the main menu only. */
@@ -25,6 +25,11 @@ const BUTTONS = {
     matcher: { kind: "hsv", lower: HSV_PLAY_LOWER, upper: HSV_PLAY_UPPER },
   },
 } satisfies Record<string, Target>;
+
+/** Whether the Frame shows the main menu; fails when there is no Frame. */
+export const showsMainMenu = async (
+  game: Pick<Game, "look">
+): Promise<boolean> => (await game.look(BUTTONS.play)).length > 0;
 
 export type InPlayLook =
   | { inPlay: true; picture: StillPicture }

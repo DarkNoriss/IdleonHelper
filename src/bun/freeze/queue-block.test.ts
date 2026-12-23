@@ -254,10 +254,12 @@ describe("a Blocked Queue", () => {
     const q = queueWith(() => new Promise((resolve) => answers.push(resolve)));
     q.block.block(FROZEN);
     await advance(MIN);
-    q.block.block({ kind: "no-proof" });
+    q.block.block({ kind: "no-proof", because: "local-save" });
     answers[0]!(IN_PLAY);
     await advance(5);
-    expect(q.activity()).toMatchObject({ reason: { kind: "no-proof" } });
+    expect(q.activity()).toMatchObject({
+      reason: { kind: "no-proof", because: "local-save" },
+    });
     await advance(MIN);
     expect(q.looksAt).toHaveLength(2);
   });

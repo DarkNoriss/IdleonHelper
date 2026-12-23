@@ -5,6 +5,7 @@
 
 import { errorMessage } from "../../shared/error-message";
 import type { BlockedQueue, BlockReason } from "../../shared/freeze";
+import type { StillPicture } from "../game/game-control";
 import { logger } from "../utils/logger";
 import type { InPlayLook } from "./in-play";
 
@@ -13,8 +14,11 @@ const FIRST_LOOK_MS = MINUTE_MS;
 const LONGEST_WAIT_MS = 10 * MINUTE_MS;
 
 export type QueueBlockDeps = {
-  /** Whether a character is in play; it must send no input. */
-  look: () => Promise<InPlayLook>;
+  /**
+   * Whether a character is in play; it must send no input. `frozen` is the
+   * game of the proof as it was last seen, null without a proof.
+   */
+  look: (frozen: StillPicture | null) => Promise<InPlayLook>;
   /** Shows the block to the player; null when it ended. */
   publish: (blocked: BlockedQueue | null) => void;
   /** Lets the Queue run again. */
@@ -26,7 +30,11 @@ export type QueueBlock = ReturnType<typeof createQueueBlock>;
 export const createQueueBlock = (deps: QueueBlockDeps) => {
   /** The block in force; a new reason makes a new one, so an old look's
    *  answer is told apart. */
-  let current: { reason: BlockReason; waitMs: number } | null = null;
+  let current: {
+    reason: BlockReason;
+    frozen: StillPicture | null;
+    waitMs: number;
+  } | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let looking = false;
 
@@ -81,7 +89,7 @@ export const createQueueBlock = (deps: QueueBlockDeps) => {
     publish(asked.reason, null);
     let result: InPlayLook;
     try {
-      result = await deps.look();
+      result = await deps.look(asked.frozen);
     } catch (error) {
       result = {
         inPlay: false,
@@ -110,11 +118,12 @@ export const createQueueBlock = (deps: QueueBlockDeps) => {
     /**
      * Blocks the Queue, or gives the block a new reason; the looks start anew.
      * A Run in progress is not touched: block first, then cut it off.
+     * `frozen` is the last look of a proof, so the looks know the same game.
      */
-    block: (reason: BlockReason): void => {
+    block: (reason: BlockReason, frozen: StillPicture | null = null): void => {
       clearTimer();
       looking = false;
-      current = { reason, waitMs: FIRST_LOOK_MS };
+      current = { reason, frozen, waitMs: FIRST_LOOK_MS };
       logger.warn(`queue: blocked, ${reason.kind}`);
       planLook();
     },

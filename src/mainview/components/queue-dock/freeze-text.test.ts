@@ -25,15 +25,36 @@ describe("freeze text", () => {
   });
 
   test("no proof: the app cannot be sure", () => {
-    expect(activityLine(blocked({ kind: "no-proof" }))).toBe(
-      "queue blocked · the game may be frozen, the app cannot be sure; restart it yourself · next look 19:12"
+    expect(
+      activityLine(blocked({ kind: "no-proof", because: "local-save" }))
+    ).toBe(
+      "queue blocked · the game may be frozen, the app cannot be sure (its save on this PC cannot be read); restart it yourself · next look 19:12"
     );
   });
 
-  test("while it looks there is no time", () => {
-    expect(activityLine(blocked({ kind: "no-proof" }, null))).toEndWith(
-      "· looking"
+  test("each cause of no proof has its own words", () => {
+    const lines = (["local-save", "no-character", "main-menu"] as const).map(
+      (because) => activityLine(blocked({ kind: "no-proof", because }))
     );
+    expect(new Set(lines).size).toBe(3);
+  });
+
+  test("the check: since when the picture stands still and how long it may take", () => {
+    const checking = {
+      kind: "checking",
+      since: at(18, 53),
+      limitMs: 237_000,
+    } as const;
+    expect(activityLine(checking)).toBe(
+      "the game looks frozen · checking · picture still since 18:53 · up to 4 min"
+    );
+    expect(engineTile(checking, true)).toBe("checking");
+  });
+
+  test("while it looks there is no time", () => {
+    expect(
+      activityLine(blocked({ kind: "no-proof", because: "local-save" }, null))
+    ).toEndWith("· looking");
   });
 
   test("the button reads look now", () => {
@@ -43,7 +64,11 @@ describe("freeze text", () => {
   test("the engine tile says blocked where it would say idle or running", () => {
     expect(engineTile(null, false)).toBe("idle");
     expect(engineTile(null, true)).toBe("running");
-    expect(engineTile(blocked({ kind: "no-proof" }), false)).toBe("blocked");
-    expect(engineTile(blocked({ kind: "no-proof" }), true)).toBe("blocked");
+    expect(
+      engineTile(blocked({ kind: "no-proof", because: "local-save" }), false)
+    ).toBe("blocked");
+    expect(
+      engineTile(blocked({ kind: "no-proof", because: "local-save" }), true)
+    ).toBe("blocked");
   });
 });

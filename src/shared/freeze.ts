@@ -14,6 +14,15 @@ export type FreezeNotice = {
   readonly note?: string;
 };
 
+/** Why a Freeze check could prove nothing (#459). */
+export type NoProofCause =
+  /** The Local save is missing or cannot be read. */
+  | "local-save"
+  /** No character was in play since this start of the game. */
+  | "no-character"
+  /** The game shows its main menu, where the Heartbeat always stands still. */
+  | "main-menu";
+
 /**
  * Why the Queue is blocked, with the facts its words need. A cause that comes
  * later (a failed step of the restart, another character in play) is one more
@@ -23,7 +32,7 @@ export type BlockReason =
   /** The game is a Frozen game; since when its picture stands still, epoch ms. */
   | { readonly kind: "frozen"; readonly since: number }
   /** The Freeze check ended without proof: the game may be frozen. */
-  | { readonly kind: "no-proof" };
+  | { readonly kind: "no-proof"; readonly because: NoProofCause };
 
 /** What the player can press on a Blocked Queue; the main process says which. */
 export type BlockButton = "look-now";
@@ -37,8 +46,17 @@ export type BlockedQueue = {
   readonly buttons: readonly BlockButton[];
 };
 
+/** The Freeze check: the Run that is going waits, and the app watches the game. */
+export type CheckingGame = {
+  readonly kind: "checking";
+  /** Since when the picture stands still; epoch ms. */
+  readonly since: number;
+  /** How long both signs have to stand still for a proof. */
+  readonly limitMs: number;
+};
+
 /** What the app is doing about a frozen game; one thing at a time. */
-export type FreezeActivity = BlockedQueue;
+export type FreezeActivity = CheckingGame | BlockedQueue;
 
 /** The app's one state about a frozen game, published beside the Queue. */
 export type FreezeState = {
