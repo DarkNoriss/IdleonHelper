@@ -499,6 +499,10 @@ _Avoid_: Cycle (alone), visit
 All the **Construction Cycles** of one **Construction Auto** **Queue item**, each with the summary it left.
 _Avoid_: Auto session, history
 
+**Untouched board**:
+The **Cog board** and the **Side columns** as they lay before the Construction **Script** first moved a **Cog**, counted with today's levels and bonuses. The gain of **Construction Auto** is what the rates are against what this would give at the same moment.
+_Avoid_: baseline, old board, **Untouched layout** (that is Research's)
+
 **Construction page**:
 The page that shows the **Cog board**, the **Flags**, the **Buildings** and the new **Cogs** as the **Save** has them, with one row per job of **Construction Auto**: its switch, its reason, its gain and the button that runs it once. Below them is what comes later and the past **Construction Cycles**. It clicks nothing in the game itself.
 _Avoid_: Construction advisor (**Advisor** is the Sushi Station's), solver page
