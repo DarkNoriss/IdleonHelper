@@ -212,6 +212,7 @@ export const glanceOf = (
             observations,
             lenses: research.lenses,
             bonuses: bonusesOf(research),
+            conditions: research.conditions,
           },
         };
   const account = saved === null ? null : owned(saved.account);

@@ -38,11 +38,11 @@ Other people's calculators and parsers are good leads: see [outside-tools.md](..
 
 ## Docs
 
-| Doc                                  | Feature                                                 | Keys                                                                                                                                                                                |
-| ------------------------------------ | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [research.md](research.md)           | World 7 Research, and which character is active         | `Research`, `Lv0_<char>[14]`, `[20]`, `Exp0_<char>[20]`, `ExpReq0_<char>[20]`, `PTimeAway_<char>`, `TimeAway.GlobalTime`, `TimeAway.ShopRestock`, `WeeklyBoss.d_71`, `d_72`, `d_76` |
-| [sushi-station.md](sushi-station.md) | World 7 Sushi Station                                   | `Sushi`, `Lv0_<char>[20]`, `Spelunk[52]`, `Menagerie[3][10]`, `Menagerie[0][2]`                                                                                                     |
-| [world-map.md](world-map.md)         | Where a character is, and which maps it can teleport to | `CurrentMap_<char>`, `KLA_<char>`, `BuffsActive_<char>`                                                                                                                             |
+| Doc                                  | Feature                                                 | Keys                                                                                                                                                                                                 |
+| ------------------------------------ | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [research.md](research.md)           | World 7 Research, and which character is active         | `Research`, `Lv0_<char>[14]`, `[20]`, `Exp0_<char>[20]`, `ExpReq0_<char>[20]`, `PTimeAway_<char>`, `TimeAway.GlobalTime`, `TimeAway.ShopRestock`, `Spelunk[0][6]`, `WeeklyBoss.d_71`, `d_72`, `d_76` |
+| [sushi-station.md](sushi-station.md) | World 7 Sushi Station                                   | `Sushi`, `Lv0_<char>[20]`, `Spelunk[52]`, `Menagerie[3][10]`, `Menagerie[0][2]`                                                                                                                      |
+| [world-map.md](world-map.md)         | Where a character is, and which maps it can teleport to | `CurrentMap_<char>`, `KLA_<char>`, `BuffsActive_<char>`                                                                                                                                              |
 
 ## Key index
 
@@ -66,7 +66,7 @@ To refresh it:
 2. Run `bun scripts/trim-save.ts <raw save file>`. It prints the keys missing from this index.
 3. Add a row for each new key, run the script again, and run `bun test`.
 
-A key changes from `unknown` to `mapped` or `partly` in the same change that documents it; trim again so the Sample Save carries its value. The exceptions: `BundlesReceived`, `companion.l` and `OptLacc` stay `unknown` though [sushi-station.md](sushi-station.md#doublers) and [research.md](research.md#companions) say what they read of them, so the Sample Save carries no purchases; so do `ChestOrder` and `ChestQuantity` ([research.md](research.md#the-storage-chest)), so it carries no one's chest; and `QuestComplete_<char>` and `InventoryOrder_<char>` ([world-map.md](world-map.md#keys)), so it carries no one's items.
+A key changes from `unknown` to `mapped` or `partly` in the same change that documents it; trim again so the Sample Save carries its value. The exceptions: `BundlesReceived`, `companion.l` and `OptLacc` stay `unknown` though [sushi-station.md](sushi-station.md#doublers) and [research.md](research.md#companions) say what they read of them, so the Sample Save carries no purchases; so do `ChestOrder` and `ChestQuantity` ([research.md](research.md#the-storage-chest)), so it carries no one's chest; and `QuestComplete_<char>` and `InventoryOrder_<char>` ([world-map.md](world-map.md#keys)), so it carries no one's items. `Boats` and `Rift` stay `unknown` too until the next refresh from a raw Save: [research.md](research.md#what-some-grid-squares-wait-for) says what is read of them.
 
 ### `data`
 

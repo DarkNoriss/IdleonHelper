@@ -4,6 +4,7 @@ import { afterAll, afterEach, describe, expect, it, spyOn } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import * as parserModule from "@/parsers/research";
+import * as buyModule from "@/shared/research/buy-plan";
 import * as planModule from "@/shared/research/lens-plan";
 import { assumedMultiplier } from "@/shared/research/lens-plan";
 import { SQUARES } from "@/shared/research/tables";
@@ -14,7 +15,7 @@ import { createGlanceReader } from "./glance-off-thread";
 import type { JobKey } from "./jobs";
 import type { LayoutView } from "./layout-switch";
 import { NO_RATE, type RateWatch } from "./measured-rate";
-import { type LensAnswer, planJob } from "./plan-job";
+import { type BuyAnswer, type PlanAnswer, planJob } from "./plan-job";
 import { createResearchPlanner } from "./plan-off-thread";
 import { ResearchPage, ResearchView } from "./research-page";
 import { TRIP_LABEL, TripAction } from "./trip-action";
@@ -101,7 +102,8 @@ describe("the four rows", () => {
 
   it("are the page's only buttons, with the trip's and the open board's three layouts", () => {
     expect(render().match(/<button/g)).toHaveLength(4 + 1 + 3);
-    expect(render(saveText(), "buy").match(/<button/g)).toHaveLength(4 + 1);
+    expect(render(saveText(), "buy").match(/<button/g)).toHaveLength(4 + 1 + 3);
+    expect(render(saveText(), "shapes").match(/<button/g)).toHaveLength(4 + 1);
     expect(render()).not.toContain("<input");
   });
 });
@@ -349,7 +351,7 @@ const inputOf = (rawJson = saveText()) => {
   return { account, multiplier: assumedMultiplier(account, null) };
 };
 const ANSWER = planJob(inputOf());
-const planned = (edit: Partial<LensAnswer> = {}): LensPlanState => ({
+const planned = (edit: Partial<PlanAnswer> = {}): LensPlanState => ({
   kind: "ready",
   answer: { ...ANSWER, ...edit },
 });
@@ -456,6 +458,141 @@ describe("the Lens plan", () => {
   });
 });
 
+describe("the buys", () => {
+  /** The Sample Save's row open, with this many points to spend. */
+  const withPoints = (
+    points: number,
+    { viewed, ...edit }: Partial<BuyAnswer> & { viewed?: LayoutView } = {}
+  ): string => {
+    const buys = buyModule.planBuys({
+      ...inputOf(),
+      additiveMeasured: false,
+      points,
+    });
+    return render(saveText(), "buy", {
+      viewed,
+      plan: planned({ buys: { points, ...buys, ...edit } }),
+    });
+  };
+  const lines = (html: string) =>
+    [...html.matchAll(/<li[^>]*data-buy=.*?<\/li>/g)].map(([line]) =>
+      text(line).trim()
+    );
+  const numbers = (html: string) =>
+    [
+      ...html.matchAll(
+        /data-square="(\d+)"(?:(?!data-square=).)*?data-numbers="([^"]+)"/g
+      ),
+    ].map(([, square, places]) => [Number(square), places]);
+
+  it("wait for the plan: the grid shows today, and what takes a level", () => {
+    const html = render(saveText(), "buy");
+    expect(text(html)).toContain("planning…");
+    expect(html).toMatch(/data-view="changes" disabled=""/);
+    expect(numbers(html)).toEqual([]);
+  });
+
+  it("are listed in order, each with its reason and its gain or no EXP", () => {
+    const html = withPoints(11);
+    expect(text(html)).toContain(
+      "Buy 11 levels: I10 to 1, L9 to 2, J6 to 4, J3 to 4, I3 to 2, I5 to 1"
+    );
+    expect(lines(html)).toEqual([
+      "1 I10 Materials Science 0 → 1 opens something, or its bonus grows every day · no EXP",
+      "2 L9 Powered Down Research 1 → 2 more Research while the game is closed · no EXP",
+      "3–5 J6 Mr Minehead Linguistics 1 → 4 World 7 minigame that pays back into Research · no EXP",
+      "6–8 J3 Sushi Station Linguistics 1 → 4 World 7 minigame that pays back into Research · no EXP",
+      "9–10 I3 Shakin' It 0 → 2 World 7 minigame that pays back into Research · no EXP",
+      "11 I5 More of that Minehead Money Pls 0 → 1 World 7 minigame that pays back into Research · no EXP",
+    ]);
+  });
+
+  it("give each reason a line of its own", () => {
+    const buy = { square: 129, wayTo: null, gain: null };
+    const html = withPoints(2, {
+      buys: [
+        { ...buy, level: 1, why: "opensMinehead" },
+        { ...buy, level: 2, why: "minigame" },
+      ],
+    });
+    expect(lines(html)).toHaveLength(2);
+    expect(numbers(html)).toEqual([[129, "1, 2"]]);
+  });
+
+  it("are numbered on the grid, and done on the grid after them", () => {
+    expect(numbers(withPoints(11))).toEqual([
+      [48, "1"],
+      [71, "2"],
+      [129, "3–5"],
+      [148, "11"],
+      [188, "9–10"],
+      [189, "6–8"],
+    ]);
+    const after = withPoints(11, { viewed: "after" });
+    expect(numbers(after)).toEqual([]);
+    expect(after).toContain("J6 Mr Minehead Linguistics: level 4 of 4");
+    expect(withPoints(11, { viewed: "today" })).toContain(
+      "J6 Mr Minehead Linguistics: level 1 of 4"
+    );
+  });
+
+  it("are only the next ones while the points are not known", () => {
+    const page = text(render(saveText(), "buy", { plan: planned() }));
+    expect(ANSWER.buys.points).toBeNull();
+    expect(page).toContain("Next 10 levels: I10 to 1,");
+    expect(page).toContain("How many Research Points are left is not known");
+  });
+
+  it("give an EXP square's gain, the way to it, and that it is an estimate", () => {
+    const saved = saveText(
+      research((key) => {
+        for (const square of [31, 51]) {
+          key[0]![square] = 0;
+        }
+      })
+    );
+    const html = render(saved, "buy", {
+      plan: { kind: "ready", answer: planJob(inputOf(saved)) },
+    });
+    expect(
+      lines(html).some((line) => /EXP square · .*% EXP a point/.test(line))
+    ).toBe(true);
+    expect(text(html)).toContain("the order is an estimate");
+    expect(text(html)).toMatch(/\d+ bonuses count as 0: .*Sushi 53/);
+    // With every EXP square at its maximum no gain orders anything.
+    expect(text(withPoints(11))).not.toContain("an estimate");
+  });
+
+  it("name what is passed over with its condition, and what the order does not know", () => {
+    const page = text(
+      withPoints(11, {
+        passedOver: [
+          { square: 128, condition: "loreBoss7", known: true },
+          { square: 105, condition: "boat400", known: false },
+        ],
+        unknown: [30],
+      })
+    );
+    expect(page).toContain(
+      "I6 Eclectic Sigils is passed over: it does nothing without Lore Boss 7 beaten in Spelunking."
+    );
+    expect(page).toContain(
+      "a Sailing boat at level 400, and the Save does not say whether you have it."
+    );
+    expect(page).toContain("K11 (a name this app does not know) is not in the");
+  });
+
+  it("say why points stay unspent, or that there are none", () => {
+    const idle = [
+      { square: 128, condition: "loreBoss7", known: true },
+    ] as const;
+    const page = text(withPoints(5, { buys: [], passedOver: [...idle] }));
+    expect(page).toContain("Nothing to buy: what is left does nothing yet");
+    expect(page).toContain("5 Research Points stay unspent");
+    expect(text(withPoints(0))).toContain("No Research Point to spend");
+  });
+});
+
 describe("EXP per hour", () => {
   it("is not measured before two Saves fit", () => {
     expect(text(render())).toContain("EXP per hour: not measured yet");
@@ -487,14 +624,18 @@ describe("planning off the page's thread", () => {
 
   it("plans nothing in the render", () => {
     const plan = spyOn(planModule, "planLenses");
+    const buy = spyOn(buyModule, "planBuys");
     try {
       render(saveText(), "lenses", { plan: planned() });
+      render(saveText(), "buy", { plan: planned() });
       renderToStaticMarkup(
         createElement(ResearchPage, { rawJson: saveText(), ...TRIP })
       );
       expect(plan).not.toHaveBeenCalled();
+      expect(buy).not.toHaveBeenCalled();
     } finally {
       plan.mockRestore();
+      buy.mockRestore();
     }
   });
 
@@ -518,11 +659,14 @@ describe("planning off the page's thread", () => {
     expect(here.invest.moves).toBe(3);
     await planner.ask(small); // the worker is up
     const plan = spyOn(planModule, "planLenses");
+    const buy = spyOn(buyModule, "planBuys");
     try {
       expect(await planner.ask(small)).toEqual(here);
       expect(plan).not.toHaveBeenCalled();
+      expect(buy).not.toHaveBeenCalled();
     } finally {
       plan.mockRestore();
+      buy.mockRestore();
     }
   });
 });
