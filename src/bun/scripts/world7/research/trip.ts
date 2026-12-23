@@ -22,21 +22,16 @@ import {
   type Way,
   wayTo,
 } from "../../../../shared/research/trip";
-import { GAME_MAPS, townOf } from "../../../../shared/research/world-map";
-import { CLOUD_WRITE_INTERVAL_MS } from "../../../../shared/save-lag";
+import { townOf } from "../../../../shared/research/world-map";
 import type { ResearchData } from "../../../../types/research";
 import type { TravelData } from "../../../../types/travel";
 import type { Game, Point } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
 import type { SaveSnapshot } from "../../../save/save-holder";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
-import { readAuto, setAuto } from "../../game-nav/auto";
-import {
-  isOnMap,
-  selectMap,
-  teleportTo,
-  type Traveller,
-} from "../../game-nav/teleport";
+import { readAuto } from "../../game-nav/auto";
+import { isOnMap, teleportTo, type Traveller } from "../../game-nav/teleport";
+import { bringBack, findHome, keepAuto, mapName, NEWER_SAVE_MS } from "./away";
 import { nextReset, type ResearchTripMemory, type SavedRolls } from "./memory";
 import { type ObservationPanel, readPanel } from "./panel";
 
@@ -77,15 +72,6 @@ const LOST_CLICKS = 3;
 /** The walk to sparkles that are never in view on arrival. */
 const WALK_MS = 6000;
 
-/** A Save for a change made now: the game writes one every few minutes. */
-const NEWER_SAVE_MS = CLOUD_WRITE_INTERVAL_MS + 60_000;
-
-/** A character that died gets up within ten minutes. */
-const HOME_TRIES = 25;
-const HOME_RETRY_MS = 30_000;
-const AUTO_TRIES = 3;
-const AUTO_SETTLE_MS = 500;
-
 const NOT_ON_TRIP_TEXT: Record<NotOnTrip, string> = {
   portal: "its map is not on the world map: it is yours to find",
   panel: "its panel is behind the top of the window: it is yours to find",
@@ -95,8 +81,6 @@ const NOT_ON_TRIP_TEXT: Record<NotOnTrip, string> = {
     "its sparkles did not come into view today, so it is not tried again before the reset",
 };
 
-const mapName = (map: number): string =>
-  GAME_MAPS.get(map)?.name ?? `map ${map}`;
 const nameOf = (observation: number): string =>
   OBSERVATIONS[observation]?.name ?? `Observation ${observation + 1}`;
 
@@ -196,44 +180,21 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
 
   // ── The character's own map ──────────────────────────────────────────────
 
-  /** The map to come back to, confirmed on the world map; null when the Save
-   *  is old and no newer one came. */
-  const findHome = async (): Promise<{
-    map: number;
-    hasPoint: boolean;
-  } | null> => {
-    for (let tries = 0; ; tries++) {
-      const map = known.travel?.currentMap ?? null;
-      if (map === null) {
-        return null;
-      }
-      const hasPoint = Boolean(GAME_MAPS.get(map)?.point);
-      const seen = hasPoint ? await selectMap(traveller, map) : "closed";
-      await clearScreen();
-      if (seen === "current") {
-        return { map, hasPoint };
-      }
-      if (seen === "closed" && (await isOnMap(traveller, map))) {
-        return { map, hasPoint: false };
-      }
-      if (tries > 0) {
-        return null;
-      }
-      log(
-        "info",
-        `the character is not on ${mapName(map)}, where the Save has it: the Save is old, wait for a newer one`
-      );
+  const home = await findHome({
+    traveller,
+    log,
+    savedMap: () => known.travel?.currentMap ?? null,
+    newerSave: async () => {
       const newer = await save.waitForNewer(snapshot.receivedAt, {
         timeoutMs: NEWER_SAVE_MS,
       });
       if (newer === null || take(newer) === null || known.travel === null) {
-        return null;
+        return false;
       }
       traveller.worlds = openWorlds(known.travel);
-    }
-  };
-
-  const home = await findHome();
+      return true;
+    },
+  });
   if (home === null) {
     log(
       "warn",
@@ -254,22 +215,6 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
       `${mapName(home.map)} is not a map the world map can teleport to: the trip cannot bring the character back there and ends on ${mapName(end)}`
     );
   }
-
-  // ── AUTO ─────────────────────────────────────────────────────────────────
-
-  /** Sets AUTO and looks that it is so. */
-  const keepAuto = async (state: "on" | "off"): Promise<void> => {
-    for (let tries = 0; tries < AUTO_TRIES; tries++) {
-      if ((await readAuto(game)) === state) {
-        return;
-      }
-      await setAuto(state, game);
-      await wait(AUTO_SETTLE_MS);
-    }
-    if ((await readAuto(game)) !== state) {
-      throw new Error(`AUTO could not be turned ${state}`);
-    }
-  };
 
   // ── Rolling ──────────────────────────────────────────────────────────────
 
@@ -445,7 +390,7 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
     }
     at = map;
     place = mapName(at);
-    await keepAuto("off");
+    await keepAuto(deps, "off");
     return null;
   };
 
@@ -479,27 +424,11 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
   const goHome = async (): Promise<void> => {
     if (hasLeft) {
       place = `${mapName(at)} or ${mapName(end)}`;
-      for (let tries = 1; ; tries++) {
-        const result = await teleportTo(traveller, end);
-        if (
-          result === "here" ||
-          (result === "arrived" && (await isOnMap(traveller, end)))
-        ) {
-          break;
-        }
-        if (tries >= HOME_TRIES) {
-          throw new Error(
-            `the character could not be brought back to ${mapName(end)}: it is on ${mapName(at)}`
-          );
-        }
-        log("warn", `not back on ${mapName(end)} yet: try again`);
-        await wait(HOME_RETRY_MS);
-      }
+      await bringBack(traveller, log, { to: end, from: at });
       at = end;
       place = mapName(at);
-      log("info", `the character is on ${mapName(end)}`);
     }
-    await keepAuto(autoBefore);
+    await keepAuto(deps, autoBefore);
   };
 
   const makeTrip = async (): Promise<string> => {
@@ -551,7 +480,7 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
   const autoBefore = await readAuto(game);
   try {
     try {
-      await keepAuto("off");
+      await keepAuto(deps, "off");
       log("info", `the trip is over: ${await makeTrip()}`);
     } catch (error) {
       if (error instanceof OperationCancelledError) {
