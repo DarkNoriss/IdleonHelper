@@ -1,7 +1,8 @@
 // The 30-day forecast, kept off the render (ADR 0014): the plan shows first,
 // and the forecast is asked for once it is there.
 import { useEffect, useState } from "react";
-import { assumedMultiplier } from "@/shared/research/lens-plan";
+import { outsideOf } from "@/shared/research/additive-part";
+import type { OutsideMultiplier } from "@/shared/research/rules";
 import {
   createForecastKeeper,
   dailyPlanOf,
@@ -31,6 +32,8 @@ export const useForecast = (
   glance: ResearchGlance | null,
   /** The Research multiplier two Saves gave. */
   measured: number | null,
+  /** The multiplier outside a plan, as a Run measured it. */
+  known: OutsideMultiplier | null,
   plan: LensPlanState
 ): ForecastState => {
   // The last one is shown at once on coming back to the page.
@@ -46,11 +49,19 @@ export const useForecast = (
     }
     let live = true;
     void pageKeeper()
-      .work(daily, () => ({
-        account,
-        multiplier: assumedMultiplier(account, measured),
-        squares: plan.answer.shapes.squares,
-      }))
+      .work(daily, () => {
+        const { outside, measured: additiveMeasured } = outsideOf(
+          account,
+          measured,
+          known
+        );
+        return {
+          account,
+          multiplier: outside,
+          additiveMeasured,
+          squares: plan.answer.shapes.squares,
+        };
+      })
       .then((worked) => {
         if (live) {
           setHeld(worked);
@@ -59,7 +70,7 @@ export const useForecast = (
     return () => {
       live = false;
     };
-  }, [glance, measured, plan]);
+  }, [glance, measured, known, plan]);
 
   const daily = glance && dailyPlanOf(glance);
   if (!daily) {

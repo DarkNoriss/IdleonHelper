@@ -30,6 +30,7 @@ const MAIN = {
   seen: null,
   tripButton: null,
   lensesButton: null,
+  shapesButton: null,
   read: null,
   screen: null,
 };

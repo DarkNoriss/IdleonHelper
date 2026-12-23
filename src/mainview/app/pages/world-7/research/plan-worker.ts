@@ -1,13 +1,12 @@
 // The Research page's planner thread: see `plan-off-thread.ts`.
 import type { OffThreadRequest } from "@/lib/off-thread";
-import type { ShapePlanInput } from "@/shared/research/shape-plan";
-import { planJob } from "./plan-job";
+import { planJob, type PlanJobInput } from "./plan-job";
 
 declare const self: Worker;
 
 self.addEventListener(
   "message",
-  (event: MessageEvent<OffThreadRequest<ShapePlanInput>>) => {
+  (event: MessageEvent<OffThreadRequest<PlanJobInput>>) => {
     const { id, job } = event.data;
     try {
       self.postMessage({ id, answer: planJob(job) });

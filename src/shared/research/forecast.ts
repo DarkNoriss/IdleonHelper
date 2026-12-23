@@ -15,6 +15,8 @@ import {
 import { playForward, type ResearchBonus } from "./rules";
 
 export type ForecastInput = LensPlanInput & {
+  /** Whether `multiplier` rests on a measured Additive part. */
+  additiveMeasured?: boolean;
   /** The Grid squares with their owners after the planned Grid shape moves. */
   squares: readonly GridSquare[];
 };
@@ -41,6 +43,8 @@ export type ResearchForecast = Landmarks & {
   gain: number | null;
   /** False when the search for a day's plan stopped at its limit. */
   proven: boolean;
+  /** Whether it was worked out with a measured Additive part. */
+  additiveMeasured?: boolean;
   /** Bonuses counted as 0 on the way. */
   missing: ResearchBonus[];
 };
@@ -74,7 +78,7 @@ export const landmarksOf = (days: readonly ForecastDay[]): Landmarks => {
 };
 
 export const forecastResearch = (
-  { account, multiplier, squares }: ForecastInput,
+  { account, multiplier, additiveMeasured, squares }: ForecastInput,
   length = HORIZON_DAYS
 ): ResearchForecast => {
   const planned = playPlannedDays(
@@ -102,6 +106,7 @@ export const forecastResearch = (
     ...landmarksOf(days),
     gain: leftAlone > 0 ? withPlans / leftAlone - 1 : null,
     proven: planned.every(({ proven }) => proven),
+    additiveMeasured,
     missing: [...missing],
   };
 };

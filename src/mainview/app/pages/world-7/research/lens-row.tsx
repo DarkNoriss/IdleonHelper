@@ -17,7 +17,17 @@ const PlanWords = ({
   answer: LensAnswer;
   before: readonly PlacedLens[];
 }) => {
-  const { invest, once, in30Days } = answer;
+  const { invest, once, in30Days, additiveMeasured } = answer;
+  const missing =
+    in30Days.missing.length > 0
+      ? `${count(in30Days.missing.length, "bonus counts", "bonuses count")} as 0: ${in30Days.missing.map(bonusName).join(", ")}`
+      : "";
+  const unsure = [
+    additiveMeasured
+      ? ""
+      : "the Additive part of the Research multiplier is not measured yet",
+    missing,
+  ].filter((reason) => reason !== "");
   return (
     <div className="flex flex-col gap-1 font-mono text-[11px] leading-[1.5] text-text-dim">
       {invest.moves > 0 && (
@@ -36,14 +46,8 @@ const PlanWords = ({
           layout it found.
         </p>
       )}
-      {invest.moves + once.moves > 0 && (
-        <p>
-          Over 30 days it is an estimate: the Additive part of the Research
-          multiplier is not measured yet
-          {in30Days.missing.length > 0 &&
-            `, and ${count(in30Days.missing.length, "bonus counts", "bonuses count")} as 0: ${in30Days.missing.map(bonusName).join(", ")}`}
-          .
-        </p>
+      {invest.moves + once.moves > 0 && unsure.length > 0 && (
+        <p>Over 30 days it is an estimate: {unsure.join(", and ")}.</p>
       )}
     </div>
   );

@@ -56,6 +56,7 @@ const MAIN = {
   seen: null,
   tripButton: createElement("button", null, TRIP_LABEL),
   lensesButton: createElement("button", null, LENSES_LABEL),
+  shapesButton: null,
   read: null,
   screen: null,
 };

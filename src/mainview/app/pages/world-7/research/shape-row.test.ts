@@ -14,6 +14,7 @@ import { NO_RATE } from "./measured-rate";
 import { type LensAnswer, planJob } from "./plan-job";
 import { createResearchPlanner } from "./plan-off-thread";
 import { ResearchPage, ResearchView } from "./research-page";
+import { SHAPES_LABEL } from "./shapes-action";
 import type { LensPlanState } from "./use-lens-plan";
 
 const SAVE = JSON.stringify(sampleSave);
@@ -23,6 +24,7 @@ const GLANCE = readGlance(SAVE)!;
 const INPUT = {
   account: { ...GLANCE.saved!.account, bonuses: KNOWN_BONUSES },
   multiplier: MULTIPLIER,
+  additiveMeasured: false,
   shapes: GLANCE.shapePlaces,
 };
 const ANSWER = planJob(INPUT);
@@ -44,6 +46,10 @@ const render = (
       plan,
       opened: "shapes",
       viewed,
+      seen: null,
+      tripButton: null,
+      lensesButton: null,
+      shapesButton: createElement("button", null, SHAPES_LABEL),
     })
   );
 
@@ -236,5 +242,46 @@ describe("planning the Grid shapes off the page's thread", () => {
     } finally {
       plan.mockRestore();
     }
+  });
+});
+
+describe("the shapes mode's button", () => {
+  it("says which Lenses it plans for", () => {
+    const row = text(render(planned()));
+    expect(row).toContain(SHAPES_LABEL);
+    expect(row).toContain("it plans for the Lenses as they lie now");
+    expect(row).not.toContain("nothing to do now");
+  });
+
+  it("says when it would do nothing", () => {
+    const stays = (additiveMeasured: boolean): LensPlanState => ({
+      kind: "ready",
+      answer: {
+        ...ANSWER,
+        additiveMeasured,
+        invest: { ...ANSWER.invest, moves: 0 },
+        shapes: { ...ANSWER.shapes, moves: [] },
+      },
+    });
+    expect(text(render(stays(true)))).toContain("nothing to do now");
+    // It has the Additive part to measure.
+    expect(text(render(stays(false)))).not.toContain("nothing to do now");
+    const none = { ...GLANCE, shapes: [], shapePlaces: [] };
+    expect(text(render({ kind: "planning" }, undefined, none))).toContain(
+      "no Grid shape is owned yet"
+    );
+  });
+});
+
+describe("a measured Additive part", () => {
+  it("is no longer called a guess", () => {
+    const now = "is not measured yet";
+    expect(text(render(planned()))).toContain(now);
+    const html = render({
+      kind: "ready",
+      answer: planJob({ ...INPUT, additiveMeasured: true }),
+    });
+    expect(text(html)).not.toContain(now);
+    expect(text(html)).toMatch(/in 30 days \+0\.\d+% EXP(?! \(estimate)/);
   });
 });

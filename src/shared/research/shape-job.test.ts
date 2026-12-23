@@ -94,9 +94,12 @@ describe("placing the Grid shapes", () => {
     );
   });
 
-  it("finishes what an earlier Run left, but not when more can be had", () => {
+  it("finishes what an earlier Run left", () => {
     const { places } = ask();
     expect(ask({ layout: { places, given: false } }).places).toEqual(places);
+  });
+
+  it("leaves what an earlier Run left when more can be had", () => {
     const worse = moved({ 2: { x: 500, y: 300 } });
     const job = ask({ layout: { places: worse, given: false } });
     expect(samePlace(job.places[2]!, FROM[2]!)).toBe(true);
