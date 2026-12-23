@@ -4,10 +4,12 @@ import { useMainState } from "@/hooks/use-main-state";
 import { useRawJsonStore } from "@/store/raw-json";
 import { LENSES_LABEL } from "./lenses-action";
 import { ResearchPage } from "./research-page";
+import { useFirstForecast } from "./research-session";
 import { TRIP_LABEL } from "./trip-action";
 
 const Research = () => {
   const rawJson = useRawJsonStore((s) => s.rawJson);
+  const onForecast = useFirstForecast();
   const seen = useMainState("researchTrip");
   const read = useMainState("researchRate");
   return (
@@ -23,6 +25,7 @@ const Research = () => {
             small
           />
         }
+        onForecast={onForecast}
         rawJson={rawJson}
         read={read}
         seen={seen}

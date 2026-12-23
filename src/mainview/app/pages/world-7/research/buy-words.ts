@@ -111,11 +111,6 @@ export const pointsText = ({
 export const takers = ({ squares }: ResearchGlance): SquareGlance[] =>
   squares.filter(({ takesPoint }) => takesPoint);
 
-/** The game sells no square before the player's first Lens is placed. */
-const firstLensToPlace = ({ observations, squares }: ResearchGlance) =>
-  observations.every(({ lenses }) => lenses.length === 0) &&
-  squares.every(({ level }) => level === 0);
-
 const NOTHING: Record<"noPoint" | "idle" | "full", string> = {
   noPoint: "No Research Point to spend",
   idle: "Nothing to buy: what is left does nothing yet",
@@ -144,13 +139,7 @@ export const buyRowText = (
     plan.kind === "ready"
       ? answerText(plan.answer.buys)
       : `${count(takers(glance).length, "Grid square takes", "Grid squares take")} another level`,
-  more: [
-    plan.kind === "planning" ? "planning…" : "",
-    pointsText(glance),
-    firstLensToPlace(glance)
-      ? "the game sells none before the first Lens is placed"
-      : "",
-  ]
+  more: [plan.kind === "planning" ? "planning…" : "", pointsText(glance)]
     .filter((part) => part !== "")
     .join(" · "),
 });
