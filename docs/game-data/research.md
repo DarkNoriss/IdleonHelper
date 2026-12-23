@@ -247,6 +247,16 @@ From N.js (#411), which the Frames of #365 agree with where they show it. The ga
 - **The panel of an Observation** opens for the mouse move before the last one: after a click, one move alone opened it 2 times of 24, the same point twice 6 of 24, and a move one pixel beside it first 72 of 72 (seen live 2026-12-23, #411; why is not known). The `shapes` mode does not hover: it reads the panel under the grid and the total rate, which need no mouse on them. Its drags and presses carry their place with the button; the game goes by that place, and not by an older move: 27 of 27 Grid shape drags took the shape meant (seen live 2026-12-23, #415), 25 to the exact pixel and two, both of the Blue Circle, one pixel off (why is not known). One press of 500 ms settled the squares each time.
 - **The rates on screen** are whole numbers with commas under 1e9 and a short form above. The panel's "Insight rate" is what is paid times the Research multiplier.
 
+## Buying a Grid square on screen
+
+From N.js, the click and draw handlers under `MenuType2 == 96`, read for #413 on 2026-12-23. No buy was seen live yet. Points are on the Frame. `src/bun/scripts/world7/research/grid-screen.ts` reads and clicks by them.
+
+- **The screen opens** with no square selected and neither the shapes nor the Posty Notes open (game code). Only then do the Grid squares take a click.
+- **Selecting** (game code, and seen in #365): a click on a square that can be bought or has a level selects it, and a second click lets go of it. Its middle is `29 + 30*(i mod 20)`, `70 + 30*floor(i/20)`.
+- **The panel** (game code; three squares read on the Frames of #365): with a square selected it has the square's name in font 472, centred on x 297, and "Lv a/b" in font 319 at level 0, 323 between, 324 at the maximum. "Available Points" is drawn only with none selected, so the points and a square's level are never on one Frame.
+- **UPGRADE** (game code), x 507 to 602, y 443 to 480: buys one level at once, without a question, when the level is under its maximum, a point is left and `OptLacc[512]` is 2 or more. It does nothing with no square selected. The square stays selected. Seen live 2026-12-23 (#413): squares 48 and 71 each went up one level for one point, and the next Save had both.
+- **After a buy** (game code) the points on screen are counted anew. What was earned follows the Research level each time it is drawn, so a new level shows at once. Square 50 gives `floor(L/10)` more with its level. Squares 72 and 91 close the Research screen, and a character speaks of the new Lens. Squares 90, 147 and 186 add 1 to `[7][2]`, `[7][8]` and `[7][10]`.
+
 ## Open questions
 
 1. What `[6][4s+3]`, `[7][0]`, `[7][15..19]`, `[10]` and `[13]` hold.

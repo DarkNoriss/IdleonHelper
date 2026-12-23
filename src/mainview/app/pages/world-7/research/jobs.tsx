@@ -1,11 +1,12 @@
 // The page's four rows, one per job of Research Auto, in the order it plays
-// them. A row opens to its board. The trip (#408), the Lenses (#411) and the
-// Grid shapes (#415) have their buttons; the switches and the gains come with
-// the modes after them.
+// them. A row opens to its board. The trip (#408), the buys (#413), the
+// Lenses (#411) and the Grid shapes (#415) have their buttons; the switches and
+// the gains come with the modes after them.
 import type { ReactNode } from "react";
 import { useTickingAge } from "@/hooks/use-ticking-age";
 import type { ResearchJob } from "@/shared/research/due";
 import type { ResearchTripState } from "@/types/scripts";
+import { BuyAction, type BuyButton } from "./buy-action";
 import { BuyBoard } from "./buy-row";
 import { buyRowText } from "./buy-words";
 import { DueLine } from "./due-line";
@@ -83,6 +84,7 @@ export type Planned = {
 
 type Buttons = {
   tripButton: ReactNode;
+  buyButton: BuyButton;
   lensesButton: ReactNode;
   shapesButton: ReactNode;
 };
@@ -122,6 +124,9 @@ const JOBS: readonly Job[] = [
     title: "Grid squares",
     now: (glance, { lenses }) => buyRowText(glance, lenses).now,
     more: (glance, { lenses }) => buyRowText(glance, lenses).more,
+    action: ({ planned, buyButton }) => (
+      <BuyAction button={buyButton} plan={planned.lenses} />
+    ),
     board: (glance, { lenses, view, onView }) => (
       <BuyBoard glance={glance} onView={onView} plan={lenses} view={view} />
     ),

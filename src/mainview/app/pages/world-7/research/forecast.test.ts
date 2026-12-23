@@ -29,6 +29,7 @@ import type { ForecastState } from "./use-forecast";
 const MAIN = {
   seen: null,
   tripButton: null,
+  buyButton: () => null,
   lensesButton: null,
   shapesButton: null,
   read: null,

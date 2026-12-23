@@ -44,13 +44,21 @@ export type SushiSettings = {
  */
 export type SushiUpgradeBuy = { position: number; id: number };
 
-/** The Research Script's modes; `observations` makes one Observation trip,
- *  `lenses` places the Lenses once and `shapes` the Grid shapes. */
-export type ResearchMode = "observations" | "lenses" | "shapes";
+/** One level of one Grid square, for one Research Point: the square by its
+ *  index, and the level the point brings it to. */
+export type ResearchBuy = { square: number; level: number };
 
 /** A place for each owned Grid shape, by number, as the screen's "Located at"
  *  has it. Only the dev command server passes one, for a live check (#415). */
 export type GivenShapeLayout = { x: number; y: number }[];
+
+/** The Research Script's modes with their args; `observations` makes one
+ *  Observation trip, `lenses` places the Lenses once, `shapes` the Grid shapes,
+ *  and `buy` buys the list it is given, in its order and nothing else. */
+export type ResearchArgs =
+  | ["observations" | "lenses"]
+  | ["shapes", GivenShapeLayout?]
+  | ["buy", readonly ResearchBuy[]];
 
 /** The total rate as last read on the Research screen. */
 export type ResearchRate = {
@@ -121,10 +129,7 @@ export type ScriptMap = {
     args: [SushiMode, SushiSettings?, SushiUpgradeBuy[]?];
     result: undefined;
   };
-  "world7.research.research": {
-    args: [ResearchMode, GivenShapeLayout?];
-    result: undefined;
-  };
+  "world7.research.research": { args: ResearchArgs; result: undefined };
   "world3.construction.apply": { args: [OptimalStep[]]; result: undefined };
   "world3.construction.collectCogs": { args: []; result: undefined };
   "world3.construction.trashCogs": { args: []; result: undefined };

@@ -2,6 +2,7 @@ import { PageHead } from "@/components/terminal";
 import { RunBtn } from "@/components/terminal/run-btn";
 import { useMainState } from "@/hooks/use-main-state";
 import { useRawJsonStore } from "@/store/raw-json";
+import { BUY_LABEL } from "./buy-action";
 import { LENSES_LABEL } from "./lenses-action";
 import { ResearchPage } from "./research-page";
 import { useFirstForecast } from "./research-session";
@@ -19,6 +20,17 @@ const Research = () => {
       <PageHead path="world-7 / research" title="research" />
       <ResearchPage
         additive={additive}
+        buyButton={(list) => (
+          <RunBtn
+            argsMatch={([mode]) => mode === "buy"}
+            disabled={list.length === 0}
+            getArgs={() => ["buy", list]}
+            isDevDefault={false}
+            label={BUY_LABEL}
+            scriptId="world7.research.research"
+            small
+          />
+        )}
         lensesButton={
           <RunBtn
             argsMatch={([mode]) => mode === "lenses"}

@@ -1,6 +1,7 @@
 // A visit to the Research screen (ADR 0055): the active character goes to the
 // World 7 town, does its work there and is brought back with AUTO as it was.
-// The `shapes` mode uses it (#415); the `lenses` mode still has its own copy.
+// The `shapes` mode uses it (#415). `there-and-back.ts` does the same for the
+// `buy` mode and `lenses.ts` for its own: they are not one yet.
 
 import { errorMessage } from "../../../../shared/error-message";
 import { NO_TRIP_TEXT, openWorlds } from "../../../../shared/research/trip";

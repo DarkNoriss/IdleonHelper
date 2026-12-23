@@ -24,13 +24,7 @@ export const percentText = (share: number, decimals = 1): string => {
   return `${percent < 0 ? "−" : "+"}${Math.abs(percent)}%`;
 };
 
-export const COLUMNS = 20;
-const ROWS = 12;
-
-/** A Grid square's place as the game's screen names it: column letter, and row
- *  number from the bottom. */
-export const squareAt = (index: number): string =>
-  `${String.fromCharCode(65 + (index % COLUMNS))}${ROWS - Math.floor(index / COLUMNS)}`;
+export { COLUMNS, squareAt } from "@/shared/research/tables";
 
 const BONUS_NAMES: Partial<Record<ResearchBonus, string>> = {
   kingDoot: "King Doot",
