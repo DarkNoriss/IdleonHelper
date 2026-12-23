@@ -1,0 +1,200 @@
+import { describe, expect, it } from "bun:test";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import type { ResearchData } from "@/types/research";
+import { parseResearch } from "./research";
+
+const SAMPLE = readFileSync(
+  path.resolve(import.meta.dir, "../../docs/game-data/sample-save.json"),
+  "utf8"
+);
+
+type Envelope = {
+  data: Record<string, unknown>;
+  companion: Record<string, unknown> | null;
+};
+
+/** The Sample Save, a fresh copy each time, with keys of `data` replaced. */
+const save = (
+  data: Record<string, unknown> = {},
+  companions?: string[] | null
+): Envelope => {
+  const sample = JSON.parse(SAMPLE) as Envelope;
+  Object.assign(sample.data, data);
+  if (companions !== undefined) {
+    sample.companion = companions === null ? null : { l: companions };
+  }
+  return sample;
+};
+
+const parsed = (...args: Parameters<typeof save>): ResearchData => {
+  const research = parseResearch(save(...args));
+  if (research === null) {
+    throw new Error("no Research in the Save");
+  }
+  return research;
+};
+
+/** `OptLacc` with a value at each named index. */
+const options = (values: Record<number, unknown>): unknown[] =>
+  Array.from({ length: 701 }, (_, i) => values[i] ?? 0);
+
+describe("the Research grid", () => {
+  it("has each square's level, 20 squares a row from the top left", () => {
+    const { squares } = parsed();
+    expect(squares).toHaveLength(240);
+    expect(squares[110]!.level).toBe(2);
+    expect(squares[90]!.level).toBe(4);
+    expect(squares[0]!.level).toBe(0);
+  });
+
+  it("names the Grid shape that owns a square, and null for none", () => {
+    const { squares } = parsed();
+    expect(squares[31]!.shape).toBe(0);
+    expect(squares[70]!.shape).toBe(3);
+    expect(squares[0]!.shape).toBeNull();
+  });
+});
+
+describe("Observations and their Lenses", () => {
+  it("says which are found and gives each its Insight level and EXP", () => {
+    const { observations } = parsed();
+    expect(observations.filter((o) => o.found)).toHaveLength(26);
+    expect(observations[25]!.found).toBe(true);
+    expect(observations[26]!.found).toBe(false);
+    expect(observations[6]!.insightLevel).toBe(16);
+    expect(observations[6]!.insightExp).toBeCloseTo(57_285.087, 3);
+  });
+
+  it("lists the Lenses the account has, with their kind and Observation", () => {
+    const { lenses } = parsed();
+    expect(lenses).toHaveLength(14);
+    expect(lenses[0]).toEqual({
+      kind: "magnifyingGlass",
+      observation: 22,
+      x: 862,
+      y: 111,
+    });
+    expect(lenses[5]!.kind).toBe("opticalMonocle");
+    expect(lenses[3]!.kind).toBe("kaleidoscope");
+  });
+
+  it("gives a Lens beside every Observation none", () => {
+    const research = JSON.parse(save().data.Research as string) as number[][];
+    research[5]![2] = -1;
+    const { lenses } = parsed({ Research: JSON.stringify(research) });
+    expect(lenses[0]!.observation).toBeNull();
+  });
+});
+
+describe("Grid shapes", () => {
+  it("have a place and an angle, four numbers a shape", () => {
+    const { shapes } = parsed();
+    expect(shapes).toHaveLength(20);
+    expect(shapes[1]).toEqual({ x: 268, y: 97, angle: 0 });
+    expect(shapes[2]).toEqual({ x: 416, y: 145, angle: 0 });
+  });
+});
+
+describe("Observation rolls", () => {
+  it("left today, misses in a row and the seconds to the reset", () => {
+    const research = parsed({ OptLacc: options({ 514: 4 }) });
+    expect(research.rollsLeft).toBe(8);
+    expect(research.missesInARow).toBe(4);
+    expect(research.secondsToReset).toBeCloseTo(8886.15, 2);
+  });
+
+  it("are absent, not 0, when the Save lacks the key", () => {
+    // The Sample Save's OptLacc is emptied.
+    const research = parsed({ TimeAway: undefined });
+    expect(research.missesInARow).toBeNull();
+    expect(research.secondsToReset).toBeNull();
+  });
+});
+
+describe("the active character", () => {
+  it("is the one with the largest PTimeAway, with its level and EXP", () => {
+    const { activeCharacter } = parsed();
+    expect(activeCharacter).toMatchObject({ character: 2, level: 68 });
+    expect(activeCharacter!.exp).toBeCloseTo(651_920_652.99, 1);
+    expect(activeCharacter!.expNeeded).toBeCloseTo(6_903_389_723.82, 1);
+  });
+
+  it("is that one also when another has a higher level", () => {
+    const { activeCharacter } = parsed({ PTimeAway_10: 1_797_999 });
+    expect(activeCharacter).toMatchObject({ character: 10, level: 0 });
+  });
+
+  it("has no EXP, rather than 0, when the Save lacks the keys", () => {
+    const { activeCharacter } = parsed({
+      Exp0_2: undefined,
+      ExpReq0_2: undefined,
+    });
+    expect(activeCharacter).toEqual({
+      character: 2,
+      level: 68,
+      exp: null,
+      expNeeded: null,
+    });
+  });
+
+  it("is absent when no character has a PTimeAway", () => {
+    const none = Object.fromEntries(
+      Array.from({ length: 11 }, (_, c) => [`PTimeAway_${c}`, undefined])
+    );
+    const research = parsed(none);
+    expect(research.activeCharacter).toBeNull();
+    expect(research.characters).toHaveLength(11);
+  });
+});
+
+describe("companions", () => {
+  const divinity = (level: number) => {
+    const levels = [...(save().data.Lv0_2 as number[])];
+    levels[14] = level;
+    return { Lv0_2: levels };
+  };
+
+  it("give their bonus, and the upgraded one at field 4 of the entry", () => {
+    const { companions } = parsed({}, ["55,0,0,387,0", "52,0,0,12,1"]);
+    expect(companions![55]).toEqual({ bonus: 15, upgraded: false });
+    expect(companions![52]).toEqual({ bonus: 0.8, upgraded: true });
+    expect(companions![153]).toEqual({ bonus: 0, upgraded: false });
+  });
+
+  it("are upgraded when any copy is", () => {
+    const { companions } = parsed({}, ["55,0,0,1,1", "55,0,0,2,0"]);
+    expect(companions![55]).toEqual({ bonus: 25, upgraded: true });
+  });
+
+  it("count when only a pet bonus token turns them on, never upgraded", () => {
+    const { companions } = parsed({ OptLacc: options({ 606: "28,55" }) }, []);
+    expect(companions![55]).toEqual({ bonus: 15, upgraded: false });
+    expect(companions![28]!.bonus).toBe(30);
+  });
+
+  it("an unset token list (0) turns nothing on, King Doot (id 0) neither", () => {
+    const { companions } = parsed({ OptLacc: options({ 606: 0 }) }, []);
+    expect(companions![0]!.bonus).toBe(0);
+  });
+
+  it("King Doot counts only at Divinity 2 or more on the active character", () => {
+    const doot = ["0,0,0,269,0"];
+    expect(parsed(divinity(2), doot).companions![0]!.bonus).toBe(1);
+    expect(parsed(divinity(1), doot).companions![0]!.bonus).toBe(0);
+  });
+
+  it("are absent without a companion document", () => {
+    expect(parsed({}, null).companions).toBeNull();
+  });
+});
+
+describe("a Save without Research", () => {
+  it("gives null", () => {
+    expect(parseResearch(save({ Research: undefined }))).toBeNull();
+    expect(parseResearch(save({ Research: "" }))).toBeNull();
+    expect(parseResearch(save({ Research: "not json" }))).toBeNull();
+    expect(parseResearch(save({ Research: "[]" }))).toBeNull();
+    expect(parseResearch(null)).toBeNull();
+  });
+});

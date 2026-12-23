@@ -129,9 +129,10 @@ export type IdleonRawData = {
    * - `[334..336]` grimoire kill counts.
    * - `[358..362]` compass dust counts; `[363]` total dusts collected.
    * - `[388..393]` tesseract tachyons.
+   * - `[514]` failed Observation rolls in a row (Research).
    * - `[594]` button total presses (used by sushi-station for button bonus 2).
    * - `[606]` comma list of companion ids a pet bonus token turns on (used by
-   *   sushi-station for companion 149's Doubler).
+   *   `companionBonus`).
    * - daily-discount-uses + first-3MC-redux indices for grimoire / tesseract /
    *   compass cost calc.
    *
@@ -139,17 +140,12 @@ export type IdleonRawData = {
    * boss-farmer). */
   OptLacc?: number[];
 
-  /** Research (world-7) state — JSON-encoded array.
+  /** Research and the minigames that share its key, a JSON-encoded array of 21
+   *  arrays.
    *
-   * Index map:
-   * - `[0]` grid square levels (240 entries).
-   * - `[1]` cell → observation index map.
-   * - `[7]` minehead game state — `[4]` = opponents beaten.
-   * - `[8]` minehead upgrade levels.
-   *
-   * For sushi: grid square 189 ("Sushi Station Linguistics", baseBonus 25,
-   * maxLv 4) and minehead opponent 11 (worth 25 bucks-cap %, capped at +25%)
-   * both contribute to currency-multi. */
+   * Used by: `parseResearch`, `src/parsers/research-grid.ts`,
+   * `parseSushiStation` (squares 125 and 189, Minehead opponents beaten).
+   * @see docs/game-data/research.md */
   Research?: string;
 
   /** Sailing state — JSON-encoded array.
@@ -159,12 +155,10 @@ export type IdleonRawData = {
    *  linearly (tier 1 → 2x, tier 6 → 7x). */
   Sailing?: string | unknown[];
 
-  /** Equinox / Weekly Boss state — flat object. Cloud-completion flags live
-   *  under `d_<index>` keys (e.g. `d_71`, `d_72`, `d_76`). A cloud is fully
-   *  completed when its value is exactly `-1`.
+  /** Equinox clouds and Weekly Boss state, a JSON-encoded object.
    *
-   *  Used by: sushi-station — grid-bonus all-multi factor reads clouds 71/72/76
-   *  to compound research-grid bonuses (e.g. grid 189 sushi-bucks). */
+   * Used by: `computeGridAllMulti` (clouds 71, 72 and 76).
+   * @see docs/game-data/research.md#clouds */
   WeeklyBoss?: string | Record<string, unknown>;
 
   /** Spelunking save data, a JSON-encoded array of arrays.
@@ -190,11 +184,40 @@ export type IdleonRawData = {
   Sushi?: string;
 
   // ── Per-character ───────────────────────────────────────────────────────
-  /** Per-character skill levels, key `Lv0_<char>`; `[20]` is Research.
+  /** Per-character skill levels, key `Lv0_<char>`; `[14]` is Divinity,
+   *  `[20]` Research.
    *
-   * Used by: `parseSushiStation` (Research level gating the shop).
-   * @see docs/game-data/sushi-station.md */
+   * Used by: `parseResearch`, `companionBonus` (King Doot's Divinity),
+   * `parseSushiStation` (Research level gating the shop).
+   * @see docs/game-data/research.md#characters */
   [lv0Key: `Lv0_${number}`]: number[] | undefined;
+
+  /** Per-character skill EXP towards the next level, key `Exp0_<char>`;
+   *  `[20]` is Research.
+   *
+   * Used by: `parseResearch`.
+   * @see docs/game-data/research.md#characters */
+  [exp0Key: `Exp0_${number}`]: number[] | undefined;
+
+  /** Per-character skill EXP each level needs, key `ExpReq0_<char>`.
+   *
+   * Used by: `parseResearch`.
+   * @see docs/game-data/research.md#characters */
+  [expReq0Key: `ExpReq0_${number}`]: number[] | undefined;
+
+  /** When the character was last saved in play, key `PTimeAway_<char>`; the
+   *  largest marks the active character.
+   *
+   * Used by: `activeCharacterIndex` (`src/parsers/characters.ts`).
+   * @see docs/game-data/research.md#characters */
+  [playedKey: `PTimeAway_${number}`]: number | undefined;
+
+  // ── Clocks ──────────────────────────────────────────────────────────────
+  /** The game's clocks and countdowns, a JSON-encoded object.
+   *
+   * Used by: `parseResearch` (seconds to the daily reset).
+   * @see docs/game-data/research.md#clocks */
+  TimeAway?: string | Record<string, unknown>;
 
   // Forward-compat catch-all: any not-yet-typed game key returns `unknown`.
   // Lift fields out of this into proper named entries when wiring a new parser.
@@ -208,19 +231,17 @@ export type IdleonRawData = {
  *
  * One-letter keys are the game's; we don't rename them.
  *
- * - `l[]` Acquired-companion list. Each entry is `"index,tradable"`
- *         (e.g. `"27,1"` = companion index 27, tradable). A companion is
- *         "active" / "acquired" iff its index appears at least once in this
- *         list. `count = l.filter(e => Number(e.split(',')[0]) === idx).length`.
+ * - `l[]` Acquired-companion list. Each entry is `"index,?,?,?,level"`, level 1
+ *         an upgraded one. Read with `companionBonus`
+ *         (`src/parsers/companions.ts`).
  * - `e`   Currently-equipped companion, format `"index,tradable"`.
  * - `s`   Pet crystals (currency).
  * - `t`   Last free-claim timestamp.
  * - `x`   Total boxes opened.
  * - `p`   Max storage.
  *
- * Used by: sushi-station — companion 27 doubles the arcade67 sushi-bucks bonus,
- * companion 147 contributes to the button-bonus-2 multiplier, companion 149
- * gives Doublers (2 when the fifth field of its `l` entry is 1).
+ * Used by: `parseResearch`, `parseSushiStation`, `src/parsers/alchemy.ts`.
+ * @see docs/game-data/research.md#companions
  */
 export type CompanionRawData = {
   d?: number;

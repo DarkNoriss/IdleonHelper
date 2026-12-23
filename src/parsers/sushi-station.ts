@@ -4,7 +4,7 @@ import type {
   RawJson,
 } from "@/types/raw-json";
 import type { SushiStationData } from "@/types/sushi-station";
-import { isCompanionAcquired } from "./companions";
+import { companionBonus, isCompanionAcquired } from "./companions";
 import { computeGridAllMulti, readGridBonus } from "./research-grid";
 import {
   computeUniqueSushi,
@@ -87,7 +87,7 @@ export function parseSushiStation(
   // sushi currency-multi formula needs. Companion bonuses come from
   // `_comp/{uid}` (Realtime Database) -- see `cloudsave-subscription.ts`.
   const hasCompanion27 = isCompanionAcquired(companion, 27);
-  const hasCompanion147 = isCompanionAcquired(companion, 147);
+  const companion147 = companionBonus(root, companion, 147).bonus;
   // `extraAdditive = 1` iff `uniqueSushi > 53` -- this is the rog bonus
   // `research[37][53]` (sushiBonus53 in toolbox), which adds to gridAllMulti.
   const gridAllMulti = computeGridAllMulti(
@@ -103,7 +103,7 @@ export function parseSushiStation(
     gridBonus189: readGridBonus(root, 189, 25, gridAllMulti),
     mineheadBonus11: readMineheadBonus11(root),
     gamingSuperBit67: readGamingSuperBit67(root),
-    buttonBonus2: readButtonBonus2(root, hasCompanion147, gridAllMulti),
+    buttonBonus2: readButtonBonus2(root, companion147, gridAllMulti),
     eventShopBonus45: readEventShopBonus45(root),
   };
 
@@ -158,27 +158,8 @@ function readDoublersOwned(
   return (
     (Number.isInteger(level) && level > 0 ? level : 0) +
     (bundle ? 3 : 0) +
-    companion149Doublers(root, companion)
+    companionBonus(root, companion, 149).bonus
   );
-}
-
-// Companion 149 (Ancientfish): 2 Doublers at companion level 2 (the fifth
-// field of its entry is 1), else 1; 1 too when only a pet bonus token turns
-// its bonus on (the comma list `OptLacc[606]`).
-function companion149Doublers(
-  root: IdleonRawData,
-  companion: CompanionRawData | null
-): number {
-  const list: unknown = companion?.l;
-  const owned = (Array.isArray(list) ? list : [])
-    .map((entry) => String(entry ?? "").split(","))
-    .filter((fields) => Number(fields[0]) === 149);
-  if (owned.length > 0) {
-    return owned.some((fields) => Number(fields[4]) === 1) ? 2 : 1;
-  }
-  const opt = parseArrayValue(root.OptLacc);
-  const tokens = Array.isArray(opt) ? String(opt[606] ?? "") : "";
-  return tokens.split(",").some((id) => Number(id) === 149) ? 1 : 0;
 }
 
 // Parses a value that may be a JSON string or an already-parsed array.
@@ -353,12 +334,12 @@ function readGamingSuperBit67(root: IdleonRawData): number {
 
 // Button bonus index 2 (Sushi). `bonusPerPress[2] = 2`. Press cycle is 9
 // categories of 5 presses each (45-block); category 2 occupies presses 10..14
-// of every block. Per-press multi compounds companion 147 (+50%) with grid 125
-// ("Better Button", +5% per lv, max lv 3, all-multi compounds).
+// of every block. Per-press multi compounds companion 147 (+50%, +75%
+// upgraded) with grid 125 ("Better Button", +5% per lv, max lv 3, all-multi compounds).
 // Source: toolbox parsers/world-7/button.ts.
 function readButtonBonus2(
   root: IdleonRawData,
-  hasCompanion147: boolean,
+  companion147: number,
   gridAllMulti: number
 ): number {
   const opt = parseArrayValue(root.OptLacc);
@@ -373,7 +354,7 @@ function readButtonBonus2(
   const remainder = totalPresses % 45;
   const cat2InRemainder = Math.min(5, Math.max(0, remainder - 10));
   const cat2Presses = 5 * fullBlocks + cat2InRemainder;
-  const companion147Multi = hasCompanion147 ? 1.5 : 1;
+  const companion147Multi = 1 + companion147 / 100;
   const grid125 = readGridBonus(root, 125, 5, gridAllMulti);
   const grid125Multi = 1 + grid125 / 100;
   return cat2Presses * 2 * companion147Multi * grid125Multi;

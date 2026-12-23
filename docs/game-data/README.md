@@ -36,9 +36,10 @@ The other envelope fields (`charNames`, `accountCreateTime`, `guildData`, `tourn
 
 ## Docs
 
-| Doc                                  | Feature               | Keys                                                                            |
-| ------------------------------------ | --------------------- | ------------------------------------------------------------------------------- |
-| [sushi-station.md](sushi-station.md) | World 7 Sushi Station | `Sushi`, `Lv0_<char>[20]`, `Spelunk[52]`, `Menagerie[3][10]`, `Menagerie[0][2]` |
+| Doc                                  | Feature                                         | Keys                                                                                                                                                         |
+| ------------------------------------ | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [research.md](research.md)           | World 7 Research, and which character is active | `Research`, `Lv0_<char>[14]`, `[20]`, `Exp0_<char>[20]`, `ExpReq0_<char>[20]`, `PTimeAway_<char>`, `TimeAway.ShopRestock`, `WeeklyBoss.d_71`, `d_72`, `d_76` |
+| [sushi-station.md](sushi-station.md) | World 7 Sushi Station                           | `Sushi`, `Lv0_<char>[20]`, `Spelunk[52]`, `Menagerie[3][10]`, `Menagerie[0][2]`                                                                              |
 
 ## Key index
 
@@ -52,13 +53,17 @@ A new top-level key gets a row here even if it stays `unknown`. `src/shared/game
 
 ### The Sample Save
 
-`sample-save.json` is one real Save trimmed by allow-list: every key name of `data` and `companion` stays, only `mapped` and `partly` keys keep their values, every other value is an empty value of the same JSON type (`""`, `0`, `[]`, `{}`, `false`, `null`), and the envelope fields other than `data` and `companion` are `null`. To refresh it:
+`sample-save.json` is a real Save trimmed by allow-list: every key name of `data` and `companion` stays, only `mapped` and `partly` keys keep their values, every other value is an empty value of the same JSON type (`""`, `0`, `[]`, `{}`, `false`, `null`), and the envelope fields other than `data` and `companion` are `null`.
+
+Today it holds two Saves of one account: `Sushi`, `Spelunk` and `Menagerie` are from an earlier day than the rest, because the Sushi Station's tests are pinned to that Board.
+
+To refresh it:
 
 1. Get a raw Save: `GET /save` on the dev command server, or the view's persisted `raw-json-storage` value. Keep it outside the repo; never commit or paste it.
 2. Run `bun scripts/trim-save.ts <raw save file>`. It prints the keys missing from this index.
 3. Add a row for each new key, run the script again, and run `bun test`.
 
-A key changes from `unknown` to `mapped` or `partly` in the same change that documents it; trim again so the Sample Save carries its value. The exception: `BundlesReceived`, `companion.l` and `OptLacc` stay `unknown` though [sushi-station.md](sushi-station.md#doublers) says what it reads of them, so the Sample Save carries no purchases.
+A key changes from `unknown` to `mapped` or `partly` in the same change that documents it; trim again so the Sample Save carries its value. The exception: `BundlesReceived`, `companion.l` and `OptLacc` stay `unknown` though [sushi-station.md](sushi-station.md#doublers) and [research.md](research.md#companions) say what they read of them, so the Sample Save carries no purchases.
 
 ### `data`
 
@@ -355,28 +360,28 @@ A key changes from `unknown` to `mapped` or `partly` in the same change that doc
 | `EquipQTY_8`                | unknown | -                                                   |
 | `EquipQTY_9`                | unknown | -                                                   |
 | `EquipQTY_10`               | unknown | -                                                   |
-| `Exp0_0`                    | unknown | -                                                   |
-| `Exp0_1`                    | unknown | -                                                   |
-| `Exp0_2`                    | unknown | -                                                   |
-| `Exp0_3`                    | unknown | -                                                   |
-| `Exp0_4`                    | unknown | -                                                   |
-| `Exp0_5`                    | unknown | -                                                   |
-| `Exp0_6`                    | unknown | -                                                   |
-| `Exp0_7`                    | unknown | -                                                   |
-| `Exp0_8`                    | unknown | -                                                   |
-| `Exp0_9`                    | unknown | -                                                   |
-| `Exp0_10`                   | unknown | -                                                   |
-| `ExpReq0_0`                 | unknown | -                                                   |
-| `ExpReq0_1`                 | unknown | -                                                   |
-| `ExpReq0_2`                 | unknown | -                                                   |
-| `ExpReq0_3`                 | unknown | -                                                   |
-| `ExpReq0_4`                 | unknown | -                                                   |
-| `ExpReq0_5`                 | unknown | -                                                   |
-| `ExpReq0_6`                 | unknown | -                                                   |
-| `ExpReq0_7`                 | unknown | -                                                   |
-| `ExpReq0_8`                 | unknown | -                                                   |
-| `ExpReq0_9`                 | unknown | -                                                   |
-| `ExpReq0_10`                | unknown | -                                                   |
+| `Exp0_0`                    | partly  | [research.md](research.md#characters)               |
+| `Exp0_1`                    | partly  | [research.md](research.md#characters)               |
+| `Exp0_2`                    | partly  | [research.md](research.md#characters)               |
+| `Exp0_3`                    | partly  | [research.md](research.md#characters)               |
+| `Exp0_4`                    | partly  | [research.md](research.md#characters)               |
+| `Exp0_5`                    | partly  | [research.md](research.md#characters)               |
+| `Exp0_6`                    | partly  | [research.md](research.md#characters)               |
+| `Exp0_7`                    | partly  | [research.md](research.md#characters)               |
+| `Exp0_8`                    | partly  | [research.md](research.md#characters)               |
+| `Exp0_9`                    | partly  | [research.md](research.md#characters)               |
+| `Exp0_10`                   | partly  | [research.md](research.md#characters)               |
+| `ExpReq0_0`                 | partly  | [research.md](research.md#characters)               |
+| `ExpReq0_1`                 | partly  | [research.md](research.md#characters)               |
+| `ExpReq0_2`                 | partly  | [research.md](research.md#characters)               |
+| `ExpReq0_3`                 | partly  | [research.md](research.md#characters)               |
+| `ExpReq0_4`                 | partly  | [research.md](research.md#characters)               |
+| `ExpReq0_5`                 | partly  | [research.md](research.md#characters)               |
+| `ExpReq0_6`                 | partly  | [research.md](research.md#characters)               |
+| `ExpReq0_7`                 | partly  | [research.md](research.md#characters)               |
+| `ExpReq0_8`                 | partly  | [research.md](research.md#characters)               |
+| `ExpReq0_9`                 | partly  | [research.md](research.md#characters)               |
+| `ExpReq0_10`                | partly  | [research.md](research.md#characters)               |
 | `FamValColosseumHighscores` | unknown | -                                                   |
 | `FamValFishingToolkitOwned` | unknown | -                                                   |
 | `FamValMinigameHiscores`    | unknown | -                                                   |
@@ -660,17 +665,17 @@ A key changes from `unknown` to `mapped` or `partly` in the same change that doc
 | `PrayOwned`                 | unknown | -                                                   |
 | `Print`                     | unknown | -                                                   |
 | `PrinterXtra`               | unknown | -                                                   |
-| `PTimeAway_0`               | unknown | -                                                   |
-| `PTimeAway_1`               | unknown | -                                                   |
-| `PTimeAway_2`               | unknown | -                                                   |
-| `PTimeAway_3`               | unknown | -                                                   |
-| `PTimeAway_4`               | unknown | -                                                   |
-| `PTimeAway_5`               | unknown | -                                                   |
-| `PTimeAway_6`               | unknown | -                                                   |
-| `PTimeAway_7`               | unknown | -                                                   |
-| `PTimeAway_8`               | unknown | -                                                   |
-| `PTimeAway_9`               | unknown | -                                                   |
-| `PTimeAway_10`              | unknown | -                                                   |
+| `PTimeAway_0`               | partly  | [research.md](research.md#characters)               |
+| `PTimeAway_1`               | partly  | [research.md](research.md#characters)               |
+| `PTimeAway_2`               | partly  | [research.md](research.md#characters)               |
+| `PTimeAway_3`               | partly  | [research.md](research.md#characters)               |
+| `PTimeAway_4`               | partly  | [research.md](research.md#characters)               |
+| `PTimeAway_5`               | partly  | [research.md](research.md#characters)               |
+| `PTimeAway_6`               | partly  | [research.md](research.md#characters)               |
+| `PTimeAway_7`               | partly  | [research.md](research.md#characters)               |
+| `PTimeAway_8`               | partly  | [research.md](research.md#characters)               |
+| `PTimeAway_9`               | partly  | [research.md](research.md#characters)               |
+| `PTimeAway_10`              | partly  | [research.md](research.md#characters)               |
 | `PVFishingSpotIndex_0`      | unknown | -                                                   |
 | `PVFishingSpotIndex_1`      | unknown | -                                                   |
 | `PVFishingSpotIndex_2`      | unknown | -                                                   |
@@ -782,7 +787,7 @@ A key changes from `unknown` to `mapped` or `partly` in the same change that doc
 | `QuestStatus_9`             | unknown | -                                                   |
 | `QuestStatus_10`            | unknown | -                                                   |
 | `Refinery`                  | unknown | -                                                   |
-| `Research`                  | unknown | -                                                   |
+| `Research`                  | mapped  | [research.md](research.md)                          |
 | `ResFund`                   | unknown | -                                                   |
 | `RespTime_0`                | unknown | -                                                   |
 | `RespTime_1`                | unknown | -                                                   |
@@ -867,11 +872,11 @@ A key changes from `unknown` to `mapped` or `partly` in the same change that doc
 | `TaskZZ5`                   | unknown | -                                                   |
 | `Territory`                 | unknown | -                                                   |
 | `Tess`                      | unknown | -                                                   |
-| `TimeAway`                  | unknown | -                                                   |
+| `TimeAway`                  | partly  | [research.md](research.md#clocks)                   |
 | `TotemInfo`                 | unknown | -                                                   |
 | `Tower`                     | unknown | -                                                   |
 | `UpgVault`                  | unknown | -                                                   |
-| `WeeklyBoss`                | unknown | -                                                   |
+| `WeeklyBoss`                | partly  | [research.md](research.md#clouds)                   |
 
 ### `companion`
 
