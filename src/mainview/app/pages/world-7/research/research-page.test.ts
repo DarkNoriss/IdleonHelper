@@ -84,15 +84,31 @@ describe("what the Save says", () => {
     expect(text(render())).toContain("Research level 68, 9% to the next");
   });
 
-  it("the rolls left and the time to the reset, as of the Save's age", () => {
-    // 8 rolls and 8886 s in the Save.
-    expect(text(render())).toContain(
-      "8 Observation rolls left · new rolls about 2 h 29 min after this Save"
+  /** The Sample Save, written `seconds` ago by the game's clock. */
+  const writtenAgo = (seconds: number) =>
+    saveText({
+      TimeAway: { GlobalTime: Date.now() / 1000 - seconds, ShopRestock: 8886 },
+    });
+
+  it("the rolls left and the time to the reset, by the game's clock", () => {
+    const page = text(render(writtenAgo(3600)));
+    expect(page).toContain("8 Observation rolls left · new rolls in about 1 h");
+    expect(page).toContain("as of the Save, written 1h ago");
+    expect(text(render(writtenAgo(86_400)))).toContain(
+      "the daily reset may have passed"
     );
-    const hourOld = saveText({}, { lastUpdated: Date.now() - 3_600_000 });
-    expect(text(render(hourOld))).toMatch(/new rolls in about 1 h 2[89] min/);
-    const dayOld = saveText({}, { lastUpdated: Date.now() - 86_400_000 });
-    expect(text(render(dayOld))).toContain("the daily reset is due");
+    const noClock = saveText({ TimeAway: { ShopRestock: 8886 } });
+    expect(text(render(noClock))).toContain(
+      "new rolls about 2 h 29 min after this Save"
+    );
+  });
+
+  // The envelope's lastUpdated is when the app got the Save (ADR 0011): an old
+  // Save fetched now is still old.
+  it("an old Save as old, however new the app's copy is", () => {
+    const { data } = JSON.parse(writtenAgo(86_400));
+    const page = text(render(saveText(data, { lastUpdated: Date.now() })));
+    expect(page).toContain("written 1d ago");
   });
 
   it("the missing Observations with their roll, map and place", () => {
@@ -131,6 +147,23 @@ describe("what the Save says", () => {
     const save = saveText(research((key) => (key[5]![2] = -1)));
     expect(text(render(save))).toContain(
       "1 Lens lies beside every Observation and earns nothing"
+    );
+  });
+
+  it("Lenses that wait for the Research screen to be opened", () => {
+    expect(text(render())).not.toContain("more wait");
+    // No slot has a kind yet; the level and the grid give at least 10.
+    const page = text(render(saveText(research((key) => (key[7]![7] = 0)))));
+    expect(page).toContain("No Lens in the Save");
+    expect(page).toContain("10 more wait for the Research screen");
+  });
+
+  it("an Observation not found as such, also when it is not open", () => {
+    const html = render(
+      saveText({ ...research((key) => (key[2]![20] = 0)), ...atLevel(20) })
+    );
+    expect(html).toContain(
+      "Stalagtite: not found; not open to the active character"
     );
   });
 
@@ -208,6 +241,9 @@ describe("what shows only when it applies", () => {
     expect(text(render(saveText(chest)))).toContain(
       "4 items in the chest (Quest115)"
     );
+    expect(text(render(saveText({ ChestOrder: undefined })))).toContain(
+      "The chest is not in the Save"
+    );
   });
 });
 
@@ -258,6 +294,29 @@ describe("reading the Save off the page's thread", () => {
     spy = spyOn(parserModule, "parseResearch");
     expect(await reader.ask(save)).toEqual(here);
     expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("reads it in place where no worker can start", async () => {
+    const save = saveText();
+    const expected = readGlance(save);
+    const { Worker } = globalThis;
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    globalThis.Worker = class {
+      constructor() {
+        throw new Error("no workers here");
+      }
+    } as unknown as typeof Worker;
+    try {
+      const inPlace = createGlanceReader();
+      spy = spyOn(parserModule, "parseResearch");
+      const answer = inPlace.ask(save);
+      expect(spy).not.toHaveBeenCalled(); // the page paints first
+      expect(await answer).toEqual(expected);
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      globalThis.Worker = Worker;
+      warn.mockRestore();
+    }
   });
 
   it("refuses a Save that is not JSON", async () => {

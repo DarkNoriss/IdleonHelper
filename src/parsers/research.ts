@@ -51,6 +51,7 @@ export const parseResearch = (save: unknown): ResearchData | null => {
 
   const characters = researchOfCharacters(root);
   const active = activeCharacterIndex(root);
+  const clocks = readRecord(root.TimeAway);
   return {
     squares,
     observations: found.map((_, o) => ({
@@ -62,7 +63,8 @@ export const parseResearch = (save: unknown): ResearchData | null => {
     shapes: groupsOfFour(shapeSlots).map(([x, y, angle]) => ({ x, y, angle })),
     rollsLeft: readNumber(meta[2]),
     missesInARow: readNumber(readArray(root.OptLacc)?.[514]),
-    secondsToReset: readNumber(readRecord(root.TimeAway)?.ShopRestock),
+    gameClock: readNumber(clocks?.GlobalTime),
+    secondsToReset: readNumber(clocks?.ShopRestock),
     activeCharacter:
       characters.find(({ character }) => character === active) ?? null,
     characters,

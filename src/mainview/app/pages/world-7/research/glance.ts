@@ -18,7 +18,6 @@ import {
   SHAPES,
   SQUARES,
 } from "@/shared/research/tables";
-import type { RawJson } from "@/types/raw-json";
 import type { LensKind, ResearchData } from "@/types/research";
 
 export type ObservationGlance = {
@@ -63,7 +62,8 @@ export type ShapeGlance = {
 };
 
 export type ResearchGlance = {
-  /** When the Save was written, ms; null when the Save does not say. */
+  /** When the game wrote the Save by its own clock, ms (the envelope's
+   *  `lastUpdated` is only when the app got it, ADR 0011). */
   savedAt: number | null;
   /** The active character's Research level. */
   level: number | null;
@@ -78,14 +78,17 @@ export type ResearchGlance = {
   missing: MissingObservation[];
   /** Every Lens, by kind. */
   lenses: Map<LensKind | null, number>;
-  lensesBesideAll: number;
+  lensesOnNone: number;
+  /** Earned, but not in the Save before the Research screen opens. */
+  lensesWaiting: number;
   squares: SquareGlance[];
   shapes: ShapeGlance[];
   /** With each of `countedAsZero` at 0, so there may be more. */
   pointsLeft: number | null;
   countedAsZero: ResearchBonus[];
   canTurnShapes: boolean;
-  hourItemsInChest: number;
+  /** null when the chest cannot be read. */
+  hourItemsInChest: number | null;
 };
 
 /** What the Save gives the rules so far; they name the rest as missing. */
@@ -103,9 +106,6 @@ const bonusesOf = ({ companions }: ResearchData): ResearchBonuses =>
 const share = (part: number, whole: number): number =>
   whole > 0 ? Math.min(1, Math.max(0, part / whole)) : 0;
 
-const lastIndex = <T>(values: readonly T[], test: (value: T) => boolean) =>
-  values.findLastIndex(test);
-
 const observationsOf = (
   { observations, lenses }: ResearchData,
   open: number | null
@@ -116,7 +116,7 @@ const observationsOf = (
     OBSERVATIONS.length,
     Math.max(
       open ?? 0,
-      lastIndex(observations, ({ found }) => found) + 1,
+      observations.findLastIndex(({ found }) => found) + 1,
       ...lenses.map(({ observation }) => (observation ?? -1) + 1)
     )
   );
@@ -162,10 +162,7 @@ const countByKind = (kinds: (LensKind | null)[]) => {
   return counts;
 };
 
-export const glanceOf = (
-  research: ResearchData,
-  savedAt: number | null
-): ResearchGlance => {
+export const glanceOf = (research: ResearchData): ResearchGlance => {
   const { activeCharacter, characters, observations } = research;
   const level = activeCharacter?.level ?? null;
   const exp = activeCharacter?.exp ?? null;
@@ -204,8 +201,12 @@ export const glanceOf = (
         : found,
     null
   );
+  const ownedLenses = Object.values(account?.value.lenses ?? {}).reduce(
+    (sum, n) => sum + n,
+    0
+  );
   return {
-    savedAt,
+    savedAt: research.gameClock === null ? null : research.gameClock * 1000,
     level,
     levelProgress:
       level === null || level < 1 || exp === null
@@ -217,9 +218,10 @@ export const glanceOf = (
     observations: observationsOf(research, open),
     missing: missingOf(research, open),
     lenses: countByKind(research.lenses.map(({ kind }) => kind)),
-    lensesBesideAll: research.lenses.filter(
+    lensesOnNone: research.lenses.filter(
       ({ observation }) => observation === null
     ).length,
+    lensesWaiting: Math.max(0, ownedLenses - research.lenses.length),
     squares,
     shapes: SHAPES.slice(0, shapesSeen).map(({ name, percent }, shape) => {
       const raised = squares.filter((square) => square.shape === shape);
@@ -234,15 +236,12 @@ export const glanceOf = (
     pointsLeft: account?.value.pointsLeft ?? null,
     countedAsZero: account?.missing ?? [],
     canTurnShapes: level !== null && canTurnShapes(level),
-    hourItemsInChest: research.hourItemsInChest ?? 0,
+    hourItemsInChest: research.hourItemsInChest,
   };
 };
 
 /** The glance at a Save's text; null when it holds no Research. */
 export const readGlance = (rawJson: string): ResearchGlance | null => {
-  const save = JSON.parse(rawJson) as Partial<RawJson> | null;
-  const research = parseResearch(save);
-  return research === null
-    ? null
-    : glanceOf(research, save?.lastUpdated ?? null);
+  const research = parseResearch(JSON.parse(rawJson));
+  return research === null ? null : glanceOf(research);
 };

@@ -1,8 +1,7 @@
 import { shapeColor } from "./colors";
 import type { SquareGlance } from "./glance";
-import { squareAt } from "./words";
+import { COLUMNS, squareAt } from "./words";
 
-const COLUMNS = 20;
 const PITCH = 30;
 const SIZE = 27;
 

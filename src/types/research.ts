@@ -17,6 +17,9 @@ export type ResearchData = {
   rollsLeft: number | null;
   /** Failed Observation rolls since the last find. */
   missesInARow: number | null;
+  /** The game's clock when it wrote the Save, Unix time in seconds. It can lag
+   *  behind real time. */
+  gameClock: number | null;
   /** Seconds of the game's clock to the daily reset. */
   secondsToReset: number | null;
   /** The character played last; null when the Save does not name one. */

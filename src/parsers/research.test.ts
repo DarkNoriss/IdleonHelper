@@ -102,6 +102,7 @@ describe("Observation rolls", () => {
     expect(research.rollsLeft).toBe(8);
     expect(research.missesInARow).toBe(4);
     expect(research.secondsToReset).toBeCloseTo(8886.15, 2);
+    expect(research.gameClock).toBeCloseTo(1_797_982_642.08, 2);
   });
 
   it("are absent, not 0, when the Save lacks the key", () => {
@@ -109,6 +110,7 @@ describe("Observation rolls", () => {
     const research = parsed({ TimeAway: undefined });
     expect(research.missesInARow).toBeNull();
     expect(research.secondsToReset).toBeNull();
+    expect(research.gameClock).toBeNull();
   });
 });
 

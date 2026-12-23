@@ -28,6 +28,11 @@ const LensChip = ({ kind }: { kind: LensKind | null }) => {
 const Tile = ({ tile, roll }: { tile: ObservationGlance; roll?: number }) => {
   const { name, found, open, insightLevel, insightProgress, lenses } = tile;
   const missing = open === true && !found;
+  const state = found
+    ? `Insight ${insightLevel}, ${Math.floor(insightProgress * 100)}% to the next`
+    : missing
+      ? `not found, needs a roll of ${roll} or more`
+      : "not found";
   return (
     <div
       className={cn(
@@ -36,13 +41,7 @@ const Tile = ({ tile, roll }: { tile: ObservationGlance; roll?: number }) => {
         open === false && "opacity-50"
       )}
       data-observation={tile.observation}
-      title={
-        missing
-          ? `${name}: not found, needs a roll of ${roll} or more`
-          : `${name}: Insight ${insightLevel}, ${Math.floor(insightProgress * 100)}% to the next${
-              open === false ? "; not open to the active character" : ""
-            }`
-      }
+      title={`${name}: ${state}${open === false ? "; not open to the active character" : ""}`}
     >
       <span
         className={cn(
@@ -52,8 +51,15 @@ const Tile = ({ tile, roll }: { tile: ObservationGlance; roll?: number }) => {
       >
         {name}
       </span>
-      {missing ? (
-        <span className="m-auto text-[10px] text-warn">roll {roll}+</span>
+      {!found ? (
+        <span
+          className={cn(
+            "m-auto text-[10px]",
+            missing ? "text-warn" : "text-text-dim"
+          )}
+        >
+          {missing ? `roll ${roll}+` : "not found"}
+        </span>
       ) : (
         <span className="flex items-center gap-1 text-[9px] text-text-dim">
           {insightLevel}

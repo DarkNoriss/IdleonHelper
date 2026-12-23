@@ -36,10 +36,10 @@ The other envelope fields (`charNames`, `accountCreateTime`, `guildData`, `tourn
 
 ## Docs
 
-| Doc                                  | Feature                                         | Keys                                                                                                                                                         |
-| ------------------------------------ | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [research.md](research.md)           | World 7 Research, and which character is active | `Research`, `Lv0_<char>[14]`, `[20]`, `Exp0_<char>[20]`, `ExpReq0_<char>[20]`, `PTimeAway_<char>`, `TimeAway.ShopRestock`, `WeeklyBoss.d_71`, `d_72`, `d_76` |
-| [sushi-station.md](sushi-station.md) | World 7 Sushi Station                           | `Sushi`, `Lv0_<char>[20]`, `Spelunk[52]`, `Menagerie[3][10]`, `Menagerie[0][2]`                                                                              |
+| Doc                                  | Feature                                         | Keys                                                                                                                                                                                |
+| ------------------------------------ | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [research.md](research.md)           | World 7 Research, and which character is active | `Research`, `Lv0_<char>[14]`, `[20]`, `Exp0_<char>[20]`, `ExpReq0_<char>[20]`, `PTimeAway_<char>`, `TimeAway.GlobalTime`, `TimeAway.ShopRestock`, `WeeklyBoss.d_71`, `d_72`, `d_76` |
+| [sushi-station.md](sushi-station.md) | World 7 Sushi Station                           | `Sushi`, `Lv0_<char>[20]`, `Spelunk[52]`, `Menagerie[3][10]`, `Menagerie[0][2]`                                                                                                     |
 
 ## Key index
 

@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { Alert } from "@/components/terminal/alert";
+import { Block } from "@/components/terminal/block";
 import { useTickingAge } from "@/hooks/use-ticking-age";
 import { fmtAge } from "@/lib/format-age";
 import type { ResearchGlance } from "./glance";
@@ -16,7 +18,11 @@ const Status = ({
   const age = useTickingAge(glance.savedAt);
   const { level, levelProgress } = glance;
   return (
-    <div className="rounded-[5px] border border-border bg-panel p-3 font-mono text-[11px] text-text-dim">
+    <Block
+      className="mb-0 font-mono text-[11px] text-text-dim"
+      tag="save"
+      title="research"
+    >
       <div className="text-[14px] text-foreground">
         {level === null ? "Research level unknown" : `Research level ${level}`}
         {levelProgress !== null &&
@@ -24,18 +30,14 @@ const Status = ({
       </div>
       <div className="mt-1">EXP per hour: not measured yet</div>
       <div className="mt-1">
-        as of the Save, {age === null ? "age unknown" : fmtAge(age)}
+        {age === null
+          ? "as of the Save, age unknown"
+          : `as of the Save, written ${fmtAge(Math.max(0, age))} by the game's clock`}
         {newer && " · reading a newer one…"}
       </div>
-    </div>
+    </Block>
   );
 };
-
-const Message = ({ children }: { children: string }) => (
-  <div className="rounded-[5px] border border-border bg-panel p-4 text-center font-mono text-[11px] text-text-dim">
-    {children}
-  </div>
-);
 
 const MESSAGES: Record<Exclude<GlanceState["kind"], "ready">, string> = {
   "no-save": "no Save yet: sign in to sync one",
@@ -54,7 +56,7 @@ export const ResearchView = ({
 }) => {
   const [open, setOpen] = useState<JobKey | null>(opened);
   if (state.kind !== "ready") {
-    return <Message>{MESSAGES[state.kind]}</Message>;
+    return <Alert>{MESSAGES[state.kind]}</Alert>;
   }
   const { glance, newer } = state;
   return (

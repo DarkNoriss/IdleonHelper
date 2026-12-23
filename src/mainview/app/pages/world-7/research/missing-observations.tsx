@@ -44,20 +44,26 @@ export const MissingObservations = ({
 }: {
   missing: readonly MissingObservation[];
 }) => (
-  <table className="w-full font-mono text-[11px] text-text-dim">
-    <tbody>
-      {missing.map(({ observation, name, roll, map }) => (
-        <tr
-          className="border-b border-border-soft last:border-b-0"
-          key={observation}
-        >
-          <td className="py-1.5 pr-3 text-foreground">{name}</td>
-          <td className="pr-3">roll {roll} or more</td>
-          <td className="py-1.5">
-            <Place map={map} />
-          </td>
-        </tr>
-      ))}
-    </tbody>
-  </table>
+  <div className="font-mono text-[11px] text-text-dim">
+    <table className="w-full">
+      <tbody>
+        {missing.map(({ observation, name, roll, map }) => (
+          <tr
+            className="border-b border-border-soft last:border-b-0"
+            key={observation}
+          >
+            <td className="py-1.5 pr-3 text-foreground">{name}</td>
+            <td className="pr-3">roll {roll} or more</td>
+            <td className="py-1.5">
+              <Place map={map} />
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+    <div className="mt-2 text-[10px]">
+      A map has its point only once the active character has opened the way to
+      it. The app does not check that yet.
+    </div>
+  </div>
 );

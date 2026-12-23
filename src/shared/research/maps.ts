@@ -17,6 +17,7 @@ export type ObservationMap = {
 };
 
 const MAPS_PER_WORLD = 50;
+const worldOf = (map: number): number => Math.floor(map / MAPS_PER_WORLD) + 1;
 /** From the game's own numbers to the middle of the point on the Frame. */
 const TO_FRAME: Point = { x: 15, y: 47 };
 
@@ -26,7 +27,7 @@ const onWorldMap = (map: number, name: string, x: number, y: number): Entry => [
   map,
   {
     name,
-    world: Math.floor(map / MAPS_PER_WORLD) + 1,
+    world: worldOf(map),
     point: { x: x + TO_FRAME.x, y: y + TO_FRAME.y },
     portalFrom: null,
   },
@@ -36,7 +37,7 @@ const byPortal = (map: number, name: string, portalFrom: string): Entry => [
   map,
   {
     name,
-    world: Math.floor(map / MAPS_PER_WORLD) + 1,
+    world: worldOf(map),
     point: null,
     portalFrom,
   },

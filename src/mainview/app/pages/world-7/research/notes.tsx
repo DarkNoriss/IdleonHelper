@@ -1,4 +1,4 @@
-import { cn } from "@/lib/utils";
+import { Alert } from "@/components/terminal/alert";
 import type { ResearchGlance } from "./glance";
 import { bonusName, count } from "./words";
 
@@ -34,10 +34,15 @@ const notesOf = (glance: ResearchGlance): Note[] => {
   if (countedAsZero.length > 0) {
     notes.push({
       tone: "info",
-      text: `${count(countedAsZero.length, "bonus", "bonuses")} counted as 0, not read from the Save yet, so there may be more Research Points and Grid shapes than shown: ${countedAsZero.map(bonusName).join(", ")}`,
+      text: `${count(countedAsZero.length, "bonus", "bonuses")} counted as 0, not read from the Save yet, so what depends on them may be higher than shown: ${countedAsZero.map(bonusName).join(", ")}`,
     });
   }
-  if (hourItemsInChest > 0) {
+  if (hourItemsInChest === null) {
+    notes.push({
+      tone: "info",
+      text: "The chest is not in the Save: items with hours of Research (Quest115) counted as 0",
+    });
+  } else if (hourItemsInChest > 0) {
     notes.push({
       tone: "info",
       text: `${count(hourItemsInChest, "item")} in the chest (Quest115) with 2 hours of Research each. The app never uses one: they are worth more once the EXP per hour has grown`,
@@ -46,23 +51,9 @@ const notesOf = (glance: ResearchGlance): Note[] => {
   return notes;
 };
 
-export const Notes = ({ glance }: { glance: ResearchGlance }) => {
-  const notes = notesOf(glance);
-  return notes.length === 0 ? null : (
-    <ul className="flex flex-col gap-1 font-mono text-[11px] leading-[1.5]">
-      {notes.map(({ tone, text }) => (
-        <li
-          className={cn(
-            "border-l-2 pl-2",
-            tone === "warn"
-              ? "border-warn text-warn"
-              : "border-info text-text-dim"
-          )}
-          key={text}
-        >
-          {text}
-        </li>
-      ))}
-    </ul>
-  );
-};
+export const Notes = ({ glance }: { glance: ResearchGlance }) =>
+  notesOf(glance).map(({ tone, text }) => (
+    <Alert className="mb-0" key={text} tone={tone}>
+      {text}
+    </Alert>
+  ));

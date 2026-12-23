@@ -227,7 +227,7 @@ export type IdleonRawData = {
   // ── Clocks ──────────────────────────────────────────────────────────────
   /** The game's clocks and countdowns, a JSON-encoded object.
    *
-   * Used by: `parseResearch` (seconds to the daily reset).
+   * Used by: `parseResearch` (the game's clock, seconds to the daily reset).
    * @see docs/game-data/research.md#clocks */
   TimeAway?: string | Record<string, unknown>;
 

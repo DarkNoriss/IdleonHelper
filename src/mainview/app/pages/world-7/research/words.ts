@@ -18,7 +18,7 @@ export const lensName = (kind: LensKind | null, n = 1): string =>
       : "Lenses of an unknown kind"
     : LENS_NAMES[kind][n === 1 ? 0 : 1];
 
-const COLUMNS = 20;
+export const COLUMNS = 20;
 const ROWS = 12;
 
 /** A Grid square's place as the game's screen names it: column letter, and row
@@ -65,8 +65,8 @@ export const resetText = (
   if (saveAgeMs === null) {
     return `new rolls about ${hoursAndMinutes(secondsToReset)} after this Save`;
   }
-  const left = secondsToReset - saveAgeMs / 1000;
+  const left = secondsToReset - Math.max(0, saveAgeMs) / 1000;
   return left > 0
     ? `new rolls in about ${hoursAndMinutes(left)}`
-    : "the daily reset is due since this Save: a newer one shows the new rolls";
+    : "the daily reset may have passed since this Save: a newer one shows the new rolls";
 };

@@ -47,25 +47,35 @@ const pointsText = ({ pointsLeft, countedAsZero }: ResearchGlance): string => {
 const takers = ({ squares }: ResearchGlance): SquareGlance[] =>
   squares.filter(({ takesPoint }) => takesPoint);
 
-const lensOnObservation = ({ observations }: ResearchGlance): boolean =>
-  observations.some(({ lenses }) => lenses.length > 0);
+/** The game sells no square before the player's first Lens is placed. */
+const firstLensToPlace = ({ observations, squares }: ResearchGlance) =>
+  observations.every(({ lenses }) => lenses.length === 0) &&
+  squares.every(({ level }) => level === 0);
 
 const lensText = ({ lenses }: ResearchGlance): string => {
   const total = [...lenses.values()].reduce((sum, n) => sum + n, 0);
   return total === 0
-    ? "No Lens yet"
+    ? "No Lens in the Save"
     : `${count(total, "Lens", "Lenses")}: ${[...lenses]
         .map(([kind, n]) => `${n} ${lensName(kind, n)}`)
         .join(", ")}`;
 };
 
-const lensPlaces = ({ observations, lensesBesideAll }: ResearchGlance) => {
+const lensPlaces = ({
+  observations,
+  lensesOnNone,
+  lensesWaiting,
+}: ResearchGlance) => {
   const used = observations.filter(({ lenses }) => lenses.length > 0).length;
   const beside =
-    lensesBesideAll === 0
+    lensesOnNone === 0
       ? ""
-      : ` · ${count(lensesBesideAll, "Lens lies", "Lenses lie")} beside every Observation and ${lensesBesideAll === 1 ? "earns" : "earn"} nothing`;
-  return `on ${count(used, "Observation")}${beside}`;
+      : ` · ${count(lensesOnNone, "Lens lies", "Lenses lie")} beside every Observation and ${lensesOnNone === 1 ? "earns" : "earn"} nothing`;
+  const waiting =
+    lensesWaiting === 0
+      ? ""
+      : ` · ${lensesWaiting} more ${lensesWaiting === 1 ? "waits" : "wait"} for the Research screen to be opened`;
+  return `on ${count(used, "Observation")}${beside}${waiting}`;
 };
 
 const shapeText = ({ shapes }: ResearchGlance): string => {
@@ -101,8 +111,8 @@ const Shapes = ({ glance }: { glance: ResearchGlance }) => (
           <span style={{ color: shapeColor(shape) }}>■</span>{" "}
           <span className="text-foreground">{name}</span> +{percent}% ·{" "}
           {squares === 0
-            ? "raises no square"
-            : `${count(squares, "square")}, ${expSquares} EXP`}
+            ? "raises no Grid square"
+            : `${count(squares, "Grid square")}, ${count(expSquares, "EXP square")}`}
         </li>
       ))}
     </ul>
@@ -142,9 +152,9 @@ const JOBS: readonly Job[] = [
     now: (glance) =>
       `${count(takers(glance).length, "Grid square takes", "Grid squares take")} another level`,
     more: (glance) =>
-      lensOnObservation(glance)
-        ? pointsText(glance)
-        : `${pointsText(glance)} · the game sells none before a Lens lies on an Observation`,
+      firstLensToPlace(glance)
+        ? `${pointsText(glance)} · the game sells none before the first Lens is placed`
+        : pointsText(glance),
     board: (glance) => <OpenSquares glance={glance} />,
   },
   {
@@ -170,7 +180,7 @@ const JOBS: readonly Job[] = [
     key: "shapes",
     title: "Grid shapes",
     now: shapeText,
-    more: () => "each raises the bonus of the Grid squares it holds",
+    more: () => "each raises the bonus of the Grid squares it touches",
     board: (glance) => <Shapes glance={glance} />,
   },
 ];
