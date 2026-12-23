@@ -224,6 +224,7 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
   const teleporter: Teleporter = {
     game,
     wait,
+    now,
     clearScreen,
     worlds: openWorlds(known.whereabouts),
   };

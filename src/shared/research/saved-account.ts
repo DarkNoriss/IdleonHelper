@@ -33,6 +33,7 @@ export const savedAccountOf = (research: ResearchData): SavedAccount | null => {
           observations,
           lenses,
           bonuses: bonusesOf(research),
+          conditions: research.conditions,
         },
       };
 };

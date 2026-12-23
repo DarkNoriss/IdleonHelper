@@ -227,6 +227,22 @@ describe("clicks the game does not count", () => {
     expect(never.state).toMatchObject({ rolls: 3, map: 305, auto: "on" });
     expect(never.logs.join("\n")).toContain("stopped counting");
   });
+
+  test("the wait for the count is as long as its log says, however slow a look is", async () => {
+    const givenUpAt: number[] = [];
+    const run = sim({ outcomes: ["lost", "lost", "lost"], lookMs: 650 });
+    const { log } = run.deps;
+    run.deps.log = (level, msg) => {
+      if (msg.includes("not counted after 4 s")) {
+        givenUpAt.push(run.deps.now());
+      }
+      log(level, msg);
+    };
+    await runObservationTrip(run.deps);
+    expect(givenUpAt).toHaveLength(3);
+    // The wait, and the look before the click and one past the end.
+    expect(givenUpAt[2]! - givenUpAt[1]!).toBeLessThan(4000 + 2 * 800);
+  });
 });
 
 describe("sparkles that do not come into view", () => {

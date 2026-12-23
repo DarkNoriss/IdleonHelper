@@ -58,7 +58,8 @@ export type TripDeps = {
 const HARMLESS: Point = { x: 280, y: 540 };
 const CLICK_SETTLE_MS = 300;
 const POLL_MS = 150;
-const PANEL_SHOWS_MS = 1500;
+/** Reading the panel takes about 0.65 s by itself (seen, #408). */
+const PANEL_SHOWS_MS = 2500;
 
 /** Where to try for the sparkles: they answer about 44 pixels to each side. */
 const AROUND: readonly Point[] = [
@@ -237,6 +238,7 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
   const teleporter: Teleporter = {
     game,
     wait,
+    now,
     clearScreen,
     worlds: openWorlds(known.whereabouts!),
   };
@@ -310,7 +312,8 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
       await game.click(HARMLESS);
       await wait(CLICK_SETTLE_MS);
       await (how === "hover" ? game.hover(at) : game.scroll(at, 0));
-      for (let waited = 0; waited <= PANEL_SHOWS_MS; waited += POLL_MS) {
+      const until = now() + PANEL_SHOWS_MS;
+      while (now() < until) {
         await wait(POLL_MS);
         const panel = await readPanel(game);
         if (panel?.observation === observation) {
@@ -371,7 +374,8 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
 
       let gone = 0;
       let after: ObservationPanel | null = null;
-      for (let waited = 0; waited < ROLL_COUNTS_MS; waited += POLL_MS) {
+      const until = now() + ROLL_COUNTS_MS;
+      while (now() < until) {
         await wait(POLL_MS);
         after = await readPanel(game);
         gone = after === null ? gone + 1 : 0;

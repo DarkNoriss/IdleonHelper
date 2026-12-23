@@ -42,6 +42,7 @@ The world is `floor(map / 50) + 1`, its town the first map of the fifty. `MapDet
 How the world map answers a click (game code, partly seen live in #366, #394 and #406):
 
 - Its title is "Current Map: ..." when nothing else is selected, and "Selected Map: ..." for another map. A click on a point selects it; on a closed point it does nothing, and the title stays.
+- Closed and opened again without a teleport, it shows the tab that was shown last, with that world's town selected (seen live 2026-12-23, #408, twice: "Selected Map: Outer World Town" while the character stood in World 7, then "Selected Map: Shimmerfin Grove"). After a teleport it opened on the character's own map each time.
 - A click on a tab that is not shown shows that world and selects its town. A click on the tab already shown **teleports** to the map that is selected, and so does a click on the point that is already selected.
 - The shown tab is bright, the others are darkened by 40.
 - The World 7 tab is the top one and World 1 the lowest, 32 pixels apart. A character with fewer worlds has its highest one at the top.

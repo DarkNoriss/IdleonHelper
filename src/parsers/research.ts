@@ -9,6 +9,7 @@ import {
 } from "./companions";
 import { readGridSquares } from "./research-grid";
 import { openSave, readArray, readNumber, readRecord } from "./save-values";
+import { readSquareConditions } from "./square-conditions";
 import { computeUniqueSushi, rogBonusQTY } from "./sushi-station-formulas";
 
 const LENS_KINDS = [
@@ -80,6 +81,7 @@ export const parseResearch = (save: unknown): ResearchData | null => {
               companionBonus(root, companion, id),
             ])
           ) as Record<ResearchCompanionId, ReturnType<typeof companionBonus>>),
+    conditions: readSquareConditions(root, companion),
     bonuses: readBonuses(root, readNumber(meta[9])),
   };
 };

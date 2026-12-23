@@ -33,6 +33,8 @@ export type SimOptions = {
   hidden?: readonly number[];
   /** The game takes only a scroll for a hover, as #394 saw. */
   ignoresHover?: boolean;
+  /** How long each look at the game takes. */
+  lookMs?: number;
   /** Called before every call to the game. */
   onCall?: (op: string, sim: SimState) => void;
 };
@@ -200,6 +202,7 @@ export const createSim = (
     ...game,
     look: (async (target: never, o?: never) => {
       called("look");
+      clock += options.lookMs ?? 0;
       return game.look(target, o);
     }) as typeof game.look,
     clickWhenSeen: async (target, o) => {

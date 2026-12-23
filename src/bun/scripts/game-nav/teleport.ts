@@ -4,7 +4,9 @@
 // already shown, or on the point that is already selected, goes to the map
 // that is selected. So a tab is clicked only while another one is shown, a
 // point only while the title names another map, and neither is clicked a
-// second time. TELEPORT is clicked only once the title names the map wanted.
+// second time. The world map can open with another map selected than the
+// one the character is on, so the title is read before anything is clicked.
+// TELEPORT is clicked only once the title names the map wanted.
 // See docs/game-data/world-map.md.
 
 import { GAME_MAPS, WORLDS } from "../../../shared/research/world-map";
@@ -16,6 +18,7 @@ export type Teleporter = {
   game: Game;
   /** Waits; throws when the Run is cancelled. */
   wait: (ms: number) => Promise<void>;
+  now: () => number;
   /** Closes whatever panel or message is open. */
   clearScreen: () => Promise<void>;
   /** How many tabs the world map has for this character. */
@@ -95,13 +98,14 @@ export const shownWorld = async ({
 
 /** Asks until it is answered with something, or null after `forMs`. */
 const until = async <T>(
-  { wait }: Teleporter,
+  { wait, now }: Teleporter,
   forMs: number,
   ask: () => Promise<T | null>
 ): Promise<T | null> => {
-  for (let waited = 0; ; waited += POLL_MS) {
+  const end = now() + forMs;
+  for (;;) {
     const answer = await ask();
-    if (answer !== null || waited >= forMs) {
+    if (answer !== null || now() >= end) {
       return answer;
     }
     await wait(POLL_MS);

@@ -33,7 +33,27 @@ export type ResearchData = {
   /** What the Lenses' rates need of other features, by the rules' names; null
    *  when the Save lacks it. */
   bonuses: Record<ResearchOutsideBonus, number | null>;
+  conditions: SquareConditions;
 };
+
+/** What the player must have elsewhere in the game before some Grid squares do
+ *  anything. */
+export type SquareCondition =
+  /** One of the Rat King's crowns. */
+  | "firstCrown"
+  /** Lore Boss 7 beaten in Spelunking. */
+  | "loreBoss7"
+  /** A Sailing boat at level 400. */
+  | "boat400"
+  /** The World 7 Button pressed at least once. */
+  | "button"
+  /** Cooking Mastery opened, by the Rift or companion 87. */
+  | "cookingMastery";
+
+/** Whether each is met; null when the Save does not say. */
+export type SquareConditions = Readonly<
+  Record<SquareCondition, boolean | null>
+>;
 
 /** Clouds, the Emporium, the Jelly Operator and the Sushi Station. */
 export type ResearchOutsideBonus =
