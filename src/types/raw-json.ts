@@ -140,6 +140,17 @@ export type IdleonRawData = {
    * boss-farmer). */
   OptLacc?: number[];
 
+  /** The storage chest: the item in each slot, by the game's own name for it.
+   *
+   * Used by: `itemsInChest` (`src/parsers/chest.ts`).
+   * @see docs/game-data/research.md#the-storage-chest */
+  ChestOrder?: string | string[];
+  /** How many of that item, slot by slot as `ChestOrder`.
+   *
+   * Used by: `itemsInChest` (`src/parsers/chest.ts`).
+   * @see docs/game-data/research.md#the-storage-chest */
+  ChestQuantity?: string | number[];
+
   /** Research and the minigames that share its key, a JSON-encoded array of 21
    *  arrays.
    *
@@ -216,7 +227,7 @@ export type IdleonRawData = {
   // ── Clocks ──────────────────────────────────────────────────────────────
   /** The game's clocks and countdowns, a JSON-encoded object.
    *
-   * Used by: `parseResearch` (seconds to the daily reset).
+   * Used by: `parseResearch` (the game's clock, seconds to the daily reset).
    * @see docs/game-data/research.md#clocks */
   TimeAway?: string | Record<string, unknown>;
 
