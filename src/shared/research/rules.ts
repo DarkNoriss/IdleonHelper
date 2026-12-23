@@ -10,7 +10,13 @@
  * @see docs/game-data/research.md
  */
 import type { GridSquare, Lens, LensKind, Observation } from "@/types/research";
-import { ALL_GRID_SQUARE, OBSERVATIONS, SHAPES, SQUARES } from "./tables";
+import {
+  ALL_GRID_SQUARE,
+  COLUMNS,
+  OBSERVATIONS,
+  SHAPES,
+  SQUARES,
+} from "./tables";
 
 /**
  * What other features add to Research, each as the game's own bonus gives
@@ -200,8 +206,6 @@ export const squareBonus = (
   answer(account.bonuses, (read) => gridOf(account, read)(index));
 
 const START_SQUARES: readonly number[] = [109, 110, 129, 130];
-const COLUMNS = 20;
-
 /** Whether the player can select a Grid square: a start square, one with a
  *  level, or one beside a square with a level. */
 export const isSquareOpen = (

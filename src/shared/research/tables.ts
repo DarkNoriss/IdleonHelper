@@ -67,26 +67,198 @@ export const OBSERVATIONS: readonly ObservationInfo[] = [
   observation("Happy Tree", 100, 105, 1),
 ];
 
+export type Point = { readonly x: number; readonly y: number };
+
 export type ShapeInfo = {
   name: string;
   /** What it adds to the bonus of a Grid square it owns, in percent. */
   percent: number;
+  /** The size of its picture. It turns about the middle of that. */
+  width: number;
+  height: number;
+  /** Its corners in order, from the top left of its picture. */
+  outline: readonly Point[];
 };
 
-const shape = (name: string, percent: number): ShapeInfo => ({ name, percent });
+const shape = (
+  name: string,
+  percent: number,
+  [width, height]: readonly [number, number],
+  corners: readonly (readonly [number, number])[]
+): ShapeInfo => ({
+  name,
+  percent,
+  width,
+  height,
+  outline: corners.map(([x, y]) => ({ x, y })),
+});
 
 /** By Grid shape number. */
 export const SHAPES: readonly ShapeInfo[] = [
-  shape("Purple Diamond", 25),
-  shape("Blue Circle", 15),
-  shape("Green Microsquare", 50),
-  shape("Cyan Hexagon", 20),
-  shape("Golden Rectangle", 20),
-  shape("Orange Star", 35),
-  shape("Maroon Triangle", 25),
-  shape("White Moon", 30),
-  shape("Pink Heart", 35),
-  shape("Bat Symbol", 60),
+  shape(
+    "Purple Diamond",
+    25,
+    [33, 60],
+    [
+      [16, 0],
+      [32, 29],
+      [16, 59],
+      [0, 30],
+    ]
+  ),
+  shape(
+    "Blue Circle",
+    15,
+    [59, 59],
+    [
+      [29, 0],
+      [45, 5],
+      [55, 16],
+      [58, 28],
+      [54, 44],
+      [47, 52],
+      [31, 58],
+      [15, 54],
+      [4, 44],
+      [0, 30],
+      [3, 16],
+      [14, 4],
+    ]
+  ),
+  shape(
+    "Green Microsquare",
+    50,
+    [33, 33],
+    [
+      [1, 1],
+      [31, 1],
+      [31, 31],
+      [1, 31],
+    ]
+  ),
+  shape(
+    "Cyan Hexagon",
+    20,
+    [76, 68],
+    [
+      [17, 0],
+      [58, 0],
+      [75, 33],
+      [58, 67],
+      [17, 67],
+      [0, 34],
+    ]
+  ),
+  shape(
+    "Golden Rectangle",
+    20,
+    [111, 83],
+    [
+      [0, 0],
+      [111, 0],
+      [111, 80],
+      [0, 80],
+    ]
+  ),
+  shape(
+    "Orange Star",
+    35,
+    [84, 82],
+    [
+      [42, 0],
+      [53, 26],
+      [83, 29],
+      [63, 50],
+      [71, 80],
+      [42, 67],
+      [12, 80],
+      [20, 50],
+      [0, 29],
+      [30, 26],
+    ]
+  ),
+  shape(
+    "Maroon Triangle",
+    25,
+    [142, 64],
+    [
+      [110, 0],
+      [141, 63],
+      [0, 58],
+    ]
+  ),
+  shape(
+    "White Moon",
+    30,
+    [104, 128],
+    [
+      [62, 0],
+      [92, 8],
+      [103, 21],
+      [67, 18],
+      [46, 30],
+      [35, 52],
+      [37, 82],
+      [48, 99],
+      [71, 109],
+      [102, 105],
+      [100, 113],
+      [86, 122],
+      [65, 127],
+      [40, 123],
+      [20, 110],
+      [5, 90],
+      [0, 70],
+      [2, 45],
+      [15, 22],
+      [36, 6],
+    ]
+  ),
+  shape(
+    "Pink Heart",
+    35,
+    [71, 64],
+    [
+      [20, 0],
+      [31, 3],
+      [35, 7],
+      [39, 3],
+      [50, 0],
+      [63, 5],
+      [70, 19],
+      [64, 34],
+      [35, 63],
+      [4, 32],
+      [0, 18],
+      [7, 5],
+    ]
+  ),
+  shape(
+    "Bat Symbol",
+    60,
+    [103, 61],
+    [
+      [14, 0],
+      [33, 10],
+      [40, 0],
+      [47, 11],
+      [55, 11],
+      [62, 0],
+      [69, 10],
+      [88, 0],
+      [102, 25],
+      [99, 30],
+      [102, 34],
+      [89, 60],
+      [57, 45],
+      [51, 54],
+      [45, 45],
+      [13, 60],
+      [0, 34],
+      [3, 30],
+      [0, 25],
+    ]
+  ),
 ];
 
 export type SquareInfo = {
@@ -101,6 +273,9 @@ const square = (name: string, maxLevel: number, base: number): SquareInfo => ({
   maxLevel,
   base,
 });
+
+/** Grid squares a row. */
+export const COLUMNS = 20;
 
 /** The Grid squares in use, by index, 20 a row from the top left. The game
  *  has no bonus on the others and never sells them. */
