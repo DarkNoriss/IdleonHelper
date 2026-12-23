@@ -153,6 +153,8 @@ Not in the Save: which map an Observation is on is in `src/shared/research/table
 
 **The panel** (game code, and seen live): `OBSERVATION #<o + 1>`, the roll it needs, and `ROLLS LEFT: <Research[7][2]>`, or `NO ROLLS LEFT` at 0. It is there while the mouse is on the sparkles and no menu is open.
 
+**A roll and its answer** (game code, and seen live 2026-12-23, #408): the click takes 1 off `[7][2]` at once, whatever the roll gives. The answer comes later: a miss shows its number, and a find shows "OBSERVATION FOUND!" while the panel stays for about 4 s more and takes no other click. So a count that dropped does not tell a miss from a find; the panel going does, or `[2][o]` in a Save. At 0 a miss leaves the panel there, with "COME BACK TOMORROW" under it.
+
 ## Companions
 
 The `companion` document's `l` lists the owned companions, one string a copy. It stays `unknown` in the key index, so the Sample Save carries no purchases.

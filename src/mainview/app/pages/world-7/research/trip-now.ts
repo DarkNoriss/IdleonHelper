@@ -8,6 +8,8 @@ export type TripNow = {
   rollsLeft: number | null;
   missing: MissingObservation[];
   noTrip: NoTrip | null;
+  /** Found since the Save was written. */
+  found: readonly number[];
 };
 
 /** `now` is null when the Save's age is not known. */
@@ -22,7 +24,7 @@ export const tripNow = (
     rolls !== null && isToday(rolls) ? rolls : null,
     {
       left: glance.rollsLeft,
-      at: glance.savedAt,
+      at: glance.receivedAt,
     }
   );
   const hidden = new Set(
@@ -38,6 +40,7 @@ export const tripNow = (
   return {
     rollsLeft,
     missing,
+    found,
     noTrip: noTripReason(glance.character, missing, rollsLeft),
   };
 };

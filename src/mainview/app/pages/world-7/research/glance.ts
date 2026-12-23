@@ -2,6 +2,7 @@
 // worker works it out (ADR 0014): it parses the whole Save.
 import { parseResearch } from "@/parsers/research";
 import { parseWhereabouts } from "@/parsers/whereabouts";
+import type { Reach } from "@/shared/research/due";
 import { OBSERVATION_MAPS, type ObservationMap } from "@/shared/research/maps";
 import {
   canTurnShapes,
@@ -25,7 +26,9 @@ import {
   type NotOnTrip,
   type TripCharacter,
   characterOf,
+  reachOf,
 } from "@/shared/research/trip";
+import type { RawJson } from "@/types/raw-json";
 import type { GridShape, LensKind, ResearchData } from "@/types/research";
 import type { Whereabouts } from "@/types/whereabouts";
 
@@ -79,6 +82,8 @@ export type ResearchGlance = {
   /** When the game wrote the Save by its own clock, ms (the envelope's
    *  `lastUpdated` is only when the app got it, ADR 0011). */
   savedAt: number | null;
+  /** When the app got the Save, by our clock. */
+  receivedAt: number | null;
   /** The active character's Research level. */
   level: number | null;
   levelProgress: number | null;
@@ -91,6 +96,7 @@ export type ResearchGlance = {
   /** Open and not found, in the order a trip goes for them. */
   missing: MissingObservation[];
   character: TripCharacter;
+  reach: Reach;
   /** Every Lens, by kind. */
   lenses: Map<LensKind | null, number>;
   lensesOnNone: number;
@@ -169,7 +175,8 @@ const countByKind = (kinds: (LensKind | null)[]) => {
 
 export const glanceOf = (
   research: ResearchData,
-  whereabouts: Whereabouts | null
+  whereabouts: Whereabouts | null,
+  receivedAt: number | null
 ): ResearchGlance => {
   const { activeCharacter, characters, observations } = research;
   const level = activeCharacter?.level ?? null;
@@ -209,6 +216,7 @@ export const glanceOf = (
   return {
     saved,
     savedAt: research.gameClock === null ? null : research.gameClock * 1000,
+    receivedAt,
     level,
     levelProgress:
       level === null || level < 1 || exp === null
@@ -220,6 +228,7 @@ export const glanceOf = (
     observations: observationsOf(research, open),
     missing: missingOf(research, whereabouts),
     character: characterOf(research, whereabouts),
+    reach: reachOf(research, whereabouts),
     lenses: countByKind(research.lenses.map(({ kind }) => kind)),
     lensesOnNone: research.lenses.filter(
       ({ observation }) => observation === null
@@ -248,5 +257,8 @@ export const glanceOf = (
 export const readGlance = (rawJson: string): ResearchGlance | null => {
   const save: unknown = JSON.parse(rawJson);
   const research = parseResearch(save);
-  return research === null ? null : glanceOf(research, parseWhereabouts(save));
+  const { lastUpdated } = save as RawJson;
+  return research === null
+    ? null
+    : glanceOf(research, parseWhereabouts(save), lastUpdated ?? null);
 };

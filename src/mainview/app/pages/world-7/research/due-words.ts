@@ -76,7 +76,7 @@ const timeText = (at: number): string =>
 const otherText = (why: NotDueReason | UnknownReason): string => {
   switch (why.kind) {
     case "noWay":
-      return `no teleport goes to the map of ${names(why.observations)}`;
+      return `no trip goes to the map of ${names(why.observations)}`;
     case "outOfView":
       return `the sparkles of ${names(why.observations)} did not come into view: it tries again after the daily reset`;
     case "planned":
