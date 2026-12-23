@@ -49,6 +49,8 @@ export type ShapeSimOptions = {
   /** Presses that end before the game has gone over the squares, the first
    *  ones; it does not in the drag before one either. */
   weakPresses?: number;
+  /** Presses without a drag that the game does not take, the first ones. */
+  lostPresses?: number;
   /** Whether the game draws a frame between a press and its drag. */
   passesBefore?: boolean;
   /** Clicks on ADJUST SHAPES the game does not take, the first ones. */
@@ -82,7 +84,7 @@ export const createShapeSim = (options: ShapeSimOptions) => {
     squaresPressed: 0,
   };
   const drags = [...(options.drags ?? [])];
-  let { weakPresses = 0, lostAdjusts = 0 } = options;
+  let { weakPresses = 0, lostPresses = 0, lostAdjusts = 0 } = options;
   let selected: number | null = null;
   let frame = 0;
   let isFrozen = false;
@@ -206,6 +208,10 @@ export const createShapeSim = (options: ShapeSimOptions) => {
           }
           state.shapesMode = !state.shapesMode;
           selected = null;
+          return;
+        }
+        if (state.open && lostPresses > 0) {
+          lostPresses--;
           return;
         }
         const shape = press(point);

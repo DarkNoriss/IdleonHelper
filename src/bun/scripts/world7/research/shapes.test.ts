@@ -172,6 +172,8 @@ describe("a Run", () => {
     expect(run.memory.outside(CHARACTER)).toBeNull();
     // Nothing is measured by a number that is not there.
     expect(run.drags()).toHaveLength(1);
+    await runShapes(run.deps);
+    expect(run.character.teleportedTo).toHaveLength(2);
   });
 });
 
@@ -273,6 +275,65 @@ describe("a rate that is not the predicted one", () => {
     expect(run.memory.outside(CHARACTER)).toBeNull();
     expect(run.character.map).toBe(251);
   });
+});
+
+describe("a screen that does not say what it should", () => {
+  test("is no Frozen Frame when the panel does not read", async () => {
+    const run = known();
+    const { drag, readText } = run.deps.game;
+    let isHidden = false;
+    run.deps.game.drag = async (...args) => {
+      isHidden = run.drags().length === 0;
+      return drag(...args);
+    };
+    run.deps.game.readText = async (request, o) =>
+      isHidden && [425, 441, 443].includes(request.region.y)
+        ? { text: "", places: [], frame: "one" }
+        : readText(request, o);
+    run.saves.push(60_000);
+    await runShapes(run.deps);
+    expect(run.logs.join()).toContain("does not say where it lies");
+    expect(run.owners()).toEqual(OWNERS);
+    expect(run.character).toMatchObject({ map: 251, auto: "on" });
+  });
+
+  test("a press the game loses is sent again", async () => {
+    // The squares of the microsquare were just bought: a press where it lies.
+    const run = sim({
+      account: {
+        ...ACCOUNT,
+        squares: ACCOUNT.squares.map((square) =>
+          square.shape === MICROSQUARE ? { ...square, shape: null } : square
+        ),
+      },
+      given: places(HOME),
+      lostPresses: 1,
+    });
+    run.memory.measured(CHARACTER, MULTIPLIER, 0);
+    await runShapes(run.deps);
+    expect(run.drags()).toEqual([]);
+    expect(run.owners()).toEqual(OWNERS);
+    expect(run.logs.join()).toContain("press it again");
+    expect(run.logs.at(-1)).toContain("Green Microsquare 2");
+  });
+});
+
+test("the Additive part is measured again when the multiplier has moved", async () => {
+  const run = sim();
+  await runShapes(run.deps);
+  run.state.outside = {
+    ...MULTIPLIER,
+    otherAdditive: MULTIPLIER.otherAdditive * 3,
+  };
+  await run.deps.wait(61 * 60_000);
+  run.saves.push(60_000, 60_000);
+  await run.deps.save.waitForNewer(0, { timeoutMs: 60_000 });
+  await runShapes(run.deps);
+  expect(run.drags()).toHaveLength(4);
+  expect(run.memory.outside(CHARACTER)!.otherAdditive).toBeCloseTo(
+    MULTIPLIER.otherAdditive * 3,
+    0
+  );
 });
 
 describe("a stop", () => {

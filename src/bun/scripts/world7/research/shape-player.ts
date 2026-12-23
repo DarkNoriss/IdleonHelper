@@ -33,6 +33,8 @@ const MODE_CLICKS = 3;
 /** The first drag and two more from where it left the shape. */
 const DRAGS = 3;
 const PRESSES = 3;
+/** Of 1e9: a predicted rate this near it may read either way. */
+const SHORT_FROM = 0.9999;
 /** Long enough for three passes of the game over the squares, at 60 frames a
  *  second. More than one press in ten needed twice: raise it (#399). */
 export const SETTLE_MS = 500;
@@ -51,7 +53,7 @@ export const moveText = ({ shape, kind, to }: StatedMove): string =>
     ? `${shapeName(shape)} pressed where it lies`
     : `${shapeName(shape)} ${kind === "aside" ? "out of the way, " : ""}to ${placeText(to)}`;
 
-const digits = (value: number): string =>
+export const digits = (value: number): string =>
   Math.round(value).toLocaleString("en-US");
 
 /** The total rate: a number, "short" from 1e9 up, null when it does not
@@ -72,6 +74,7 @@ export type MoveFailure = {
   expected: { shapes: GridShape[]; owners: Owners[] };
   /** Every Frame since the move was byte-identical to the one before. */
   sameFrames: boolean;
+  presses: number;
 };
 
 export type MoveResult =
@@ -153,6 +156,7 @@ export const createShapePlayer = (deps: ShapePlayerDeps) => {
         : []
     );
     const frames = new Set<string | undefined>();
+    let presses = 0;
     const fail = (reason: string): MoveFailure => ({
       ok: false,
       reason: `${moveText(move)}: ${reason}`,
@@ -161,6 +165,7 @@ export const createShapePlayer = (deps: ShapePlayerDeps) => {
         owners: states.map(({ state }) => state.owners),
       },
       sameFrames: frames.size === 1 && !frames.has(undefined),
+      presses,
     });
 
     const isThere = (panel: ShapePanel | null, place: Point): boolean =>
@@ -170,69 +175,80 @@ export const createShapePlayer = (deps: ShapePlayerDeps) => {
 
     await readTotal(frames);
 
-    // ── The drag ──────────────────────────────────────────────────────────
+    /** Where the shapes lie as the screen last had it. */
     let current = [...lying];
-    if (move.kind !== "press") {
-      for (let drags = 1; ; drags++) {
+
+    /** What a panel that does not have the shape in its place says. The panel
+     *  stays with the shape pressed before when a press was lost: that one lies
+     *  where it is known to. */
+    const notThere = (
+      panel: ShapePanel
+    ): { isLost: boolean; where: string; other: string | null } => {
+      if (panel.kind === "none") {
+        return { isLost: true, where: "no Grid shape selected", other: null };
+      }
+      const where = `Located at ${placeText(panel)}`;
+      const isLost = current.some((place) => samePlace(place, panel));
+      const isOther = panel.shape !== null && panel.shape !== shape;
+      if (!isLost && !isOther) {
+        current = current.map((place, i) =>
+          i === shape ? { x: panel.x, y: panel.y, angle } : place
+        );
+      }
+      return {
+        isLost,
+        where,
+        other:
+          !isLost && isOther
+            ? `the mouse took the ${shapeName(panel.shape!)}, now at ${placeText(panel)}`
+            : null,
+      };
+    };
+
+    let drags = 0;
+    /** Drags the shape on until it is in its place; why it is not. */
+    const bring = async (): Promise<string | null> => {
+      let where = "";
+      while (drags < DRAGS) {
         const at = current[shape]!;
         const from = pressPoint(current, shape);
         if (from === null) {
-          return fail(
-            `a Grid shape with a higher number covers it at ${placeText(at)}`
-          );
+          return `a Grid shape with a higher number covers it at ${placeText(at)}`;
         }
+        drags++;
         const end = { x: from.x + to.x - at.x, y: from.y + to.y - at.y };
         await game.drag(onFrame(from), onFrame(end), { instant: true });
         const panel = await until(
           () => readShapePanel(game),
           (seen) => isThere(seen, to)
         );
+        frames.add(panel?.frame);
         if (panel === null) {
-          return fail("the screen does not say where it lies");
+          return "the screen does not say where it lies";
         }
-        frames.add(panel.frame);
         if (isThere(panel, to)) {
-          if (panel.kind === "selected" && panel.angle !== turned(angle)) {
-            return fail(
-              `it lies at ${panel.angle}°, and the Save has ${turned(angle)}°`
-            );
-          }
-          break;
+          current = placed;
+          return panel.kind === "selected" && panel.angle !== turned(angle)
+            ? `it lies at ${panel.angle}°, and the Save has ${turned(angle)}°`
+            : null;
         }
-        // The panel stays with the shape pressed before when the press was
-        // lost: that one lies where it is known to.
-        const isLost =
-          panel.kind === "none" ||
-          samePlace(panel, at) ||
-          current.some((place, i) => i !== shape && samePlace(place, panel));
-        const where =
-          panel.kind === "none"
-            ? "no Grid shape selected"
-            : `Located at ${placeText(panel)}`;
-        if (
-          !isLost &&
-          panel.kind === "selected" &&
-          panel.shape !== null &&
-          panel.shape !== shape
-        ) {
-          return fail(
-            `the drag took the ${shapeName(panel.shape)}, now at ${placeText(panel)}`
-          );
+        const seen = notThere(panel);
+        if (seen.other !== null) {
+          return seen.other;
         }
-        if (drags === DRAGS) {
-          return fail(
-            `${DRAGS} drags did not bring it there: predicted ${placeText(to)}, read ${where}`
-          );
-        }
+        ({ where } = seen);
         log(
           "warn",
-          `${moveText(move)}: the drag ${isLost ? "did nothing" : "fell short"} (predicted ${placeText(to)}, read ${where}): drag it on`
+          `${moveText(move)}: the drag ${seen.isLost ? "did nothing" : "fell short"} (predicted ${placeText(to)}, read ${where})${drags < DRAGS ? ": drag it on" : ""}`
         );
-        if (!isLost && panel.kind === "selected") {
-          current = current.map((place, i) =>
-            i === shape ? { x: panel.x, y: panel.y, angle } : place
-          );
-        }
+      }
+      return `${DRAGS} drags did not bring it there: predicted ${placeText(to)}${where === "" ? "" : `, read ${where}`}`;
+    };
+
+    if (move.kind !== "press") {
+      const failure = await bring();
+      if (failure !== null) {
+        return fail(failure);
       }
     }
 
@@ -241,16 +257,24 @@ export const createShapePlayer = (deps: ShapePlayerDeps) => {
     if (point === null) {
       return fail("a Grid shape with a higher number covers it there");
     }
-    const isTold = states.every(
-      ({ rate }) => rate !== null && rate < MOST_DIGITS
+    const isTold = states.every(({ rate }) => rate !== null);
+    const fits = (total: Total) =>
+      states.filter(
+        ({ rate }) =>
+          rate !== null &&
+          (typeof total === "number"
+            ? rate < MOST_DIGITS * SHORT_FROM && agrees(total, rate)
+            : total === "short" && rate >= MOST_DIGITS * SHORT_FROM)
+      );
+    const rates = new Set(
+      states.map(({ rate }) => (rate === null ? "" : digits(rate)))
     );
+    const ratesText = `predicted ${[...rates].join(" or ")}`;
     let last: Total | undefined;
-    for (let presses = 1; presses <= PRESSES; presses++) {
+    let lastText = "";
+    while (presses < PRESSES) {
+      presses++;
       await game.click(onFrame(point), { holdTime: SETTLE_MS });
-      const fits = (total: Total) =>
-        typeof total === "number"
-          ? states.filter(({ rate }) => rate !== null && agrees(total, rate))
-          : [];
       const total = await until(
         () => readTotal(frames),
         (read) => (isTold ? fits(read).length > 0 : read !== null)
@@ -259,10 +283,26 @@ export const createShapePlayer = (deps: ShapePlayerDeps) => {
         () => readShapePanel(game),
         (seen) => isThere(seen, to)
       );
+      if (panel === null) {
+        frames.add(undefined);
+        return fail("the screen does not say where it lies after a press");
+      }
       if (!isThere(panel, to)) {
-        return fail(
-          `after the press the screen no longer has it at ${placeText(to)}`
+        const { isLost, where, other } = notThere(panel);
+        if (other !== null) {
+          return fail(other);
+        }
+        lastText = `after ${PRESSES} presses the screen does not have it there: read ${where}`;
+        log(
+          "warn",
+          `${moveText(move)}: after a press the screen has ${where}, predicted ${placeText(to)}${isLost ? ": press it again" : ": drag it on"}`
         );
+        const failure = isLost ? null : await bring();
+        if (failure !== null) {
+          return fail(failure);
+        }
+        last = undefined;
+        continue;
       }
       if (isTold) {
         const fitting = fits(total);
@@ -275,6 +315,13 @@ export const createShapePlayer = (deps: ShapePlayerDeps) => {
             presses,
           };
         }
+        lastText = `the total rate after ${PRESSES} presses: ${ratesText}, read ${totalText(total)}`;
+        if (presses < PRESSES) {
+          log(
+            "warn",
+            `${moveText(move)}: the total rate is not the predicted one (${ratesText}, read ${totalText(total)}): press it again`
+          );
+        }
       } else if (total !== null && total === last) {
         // Nothing says what it should be: right once a press changes nothing.
         return {
@@ -284,25 +331,12 @@ export const createShapePlayer = (deps: ShapePlayerDeps) => {
           total,
           presses: presses - 1,
         };
+      } else {
+        lastText = `the total rate does not settle in ${PRESSES} presses: read ${totalText(total)}`;
       }
       last = total;
-      if (isTold && presses < PRESSES) {
-        log(
-          "warn",
-          `${moveText(move)}: the total rate is not the predicted one (${ratesText()}, read ${totalText(total)}): press it again`
-        );
-      }
     }
-    return fail(
-      isTold
-        ? `the total rate after ${PRESSES} presses: ${ratesText()}, read ${totalText(last ?? null)}`
-        : `the total rate does not settle in ${PRESSES} presses: read ${totalText(last ?? null)}`
-    );
-
-    function ratesText(): string {
-      const rates = new Set(states.map(({ rate }) => digits(rate!)));
-      return `predicted ${[...rates].join(" or ")}`;
-    }
+    return fail(lastText);
   };
 
   return { openShapes, play };

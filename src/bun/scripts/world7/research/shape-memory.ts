@@ -9,6 +9,10 @@ import type { GridShape, GridSquare } from "../../../../types/research";
 import type { ResearchAdditive } from "../../../../types/scripts";
 import { SAVE_TRAVEL_MS } from "./lens-memory";
 
+/** For how long a rate read on screen stands: the Research multiplier can have
+ *  moved since, and with it the Additive part. */
+const LOOK_MS = 60 * 60_000;
+
 /** A layout left undone longer ago is planned anew. */
 const LEFT_OVER_MS = 24 * 60 * 60_000;
 
@@ -31,6 +35,9 @@ type State = {
   undone: { places: Point[]; at: number } | null;
   /** The multiplier outside a plan, as it was when it was measured. */
   outside: OutsideMultiplier | null;
+  /** When the total rate was last seen, and whether it was too short to
+   *  measure by. */
+  looked: { at: number; isShort: boolean } | null;
 };
 
 export const createShapeMemory = (
@@ -40,7 +47,7 @@ export const createShapeMemory = (
   const own = (character: number): State =>
     state?.character === character
       ? state
-      : { character, moved: null, undone: null, outside: null };
+      : { character, moved: null, undone: null, outside: null, looked: null };
 
   return {
     /** Where the character's Grid shapes are; not sure when only a newer Save
@@ -95,6 +102,14 @@ export const createShapeMemory = (
       sure: boolean
     ): void => {
       state = { ...own(character), moved: { layout, at: now, sure } };
+    },
+    /** The last look at the total rate; null when it is too long ago. */
+    looked: (character: number, now: number): { isShort: boolean } | null => {
+      const { looked } = own(character);
+      return looked !== null && now - looked.at < LOOK_MS ? looked : null;
+    },
+    looks: (character: number, now: number, isShort: boolean): void => {
+      state = { ...own(character), looked: { at: now, isShort } };
     },
     outside: (character: number): OutsideMultiplier | null =>
       own(character).outside,

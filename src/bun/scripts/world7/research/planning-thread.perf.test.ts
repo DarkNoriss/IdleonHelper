@@ -1,5 +1,5 @@
-// The `lenses` mode's planning off the Bun main thread (ADR 0014), timed: a
-// Lens layout can take seconds on a large account, and the main thread is the
+// The `lenses` and `shapes` modes' planning off the Bun main thread (ADR 0014), timed: a
+// layout can take seconds on a large account, and the main thread is the
 // one that hears Stop. A wall-clock bound, so `bun run test:perf` runs it, not
 // the gate (ADR 0043); `planning-thread.test.ts` checks the same without a
 // clock.
@@ -7,24 +7,31 @@
 import { afterAll, expect, test } from "bun:test";
 import {
   KNOWN,
+  MULTIPLIER,
   RESEARCH,
 } from "../../../../shared/research/testing/known-account";
 import { createCancellationToken } from "../../../utils/cancellation-token";
-import { createResearchPlanning } from "./planning-thread";
+import { createResearchPlanning, createShapePlanning } from "./planning-thread";
 
 /** ADR 0014: the most the Bun main thread computes in one go. */
 const BUDGET_MS = 50;
 
-const planning = createResearchPlanning({
+const options = {
   workerPath: new URL(
     "../../../workers/research-planning.worker.ts",
     import.meta.url
   ),
   log: () => {},
+};
+const planning = createResearchPlanning(options);
+const shapePlanning = createShapePlanning(options);
+afterAll(() => {
+  planning.dispose();
+  shapePlanning.dispose();
 });
-afterAll(() => planning.dispose());
 
-test("the main thread keeps answering while the Lenses are planned", async () => {
+/** The longest the main thread did not answer while it waited. */
+const longestHold = async (work: () => Promise<unknown>): Promise<number> => {
   let longest = 0;
   let last = performance.now();
   const beat = setInterval(() => {
@@ -33,7 +40,16 @@ test("the main thread keeps answering while the Lenses are planned", async () =>
     last = now;
   }, 1);
   try {
-    await planning.answer(
+    await work();
+    return Math.max(longest, performance.now() - last);
+  } finally {
+    clearInterval(beat);
+  }
+};
+
+test("the main thread keeps answering while the Lenses are planned", async () => {
+  const hold = await longestHold(() =>
+    planning.answer(
       {
         account: KNOWN,
         lenses: RESEARCH.lenses,
@@ -41,10 +57,26 @@ test("the main thread keeps answering while the Lenses are planned", async () =>
         layout: null,
       },
       createCancellationToken()
-    );
-    longest = Math.max(longest, performance.now() - last);
-  } finally {
-    clearInterval(beat);
-  }
-  expect(longest).toBeLessThan(BUDGET_MS);
+    )
+  );
+  expect(hold).toBeLessThan(BUDGET_MS);
+});
+
+test("the main thread keeps answering while the Grid shapes are planned", async () => {
+  const hold = await longestHold(() =>
+    shapePlanning.answer(
+      {
+        job: "shapes",
+        account: KNOWN,
+        shapes: RESEARCH.shapes.slice(0, 4),
+        offeredAgain: [],
+        multiplier: 779.67,
+        known: MULTIPLIER,
+        mayMeasure: true,
+        layout: null,
+      },
+      createCancellationToken()
+    )
+  );
+  expect(hold).toBeLessThan(BUDGET_MS);
 });

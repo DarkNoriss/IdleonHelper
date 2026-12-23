@@ -1,7 +1,9 @@
 // The `shapes` mode (#415): moves the Grid shapes once. It takes the active
 // character to the World 7 town, opens the Research screen, makes sure the
 // Save is true, measures the Additive part when it is not known, plays the
-// plan's moves with a check after each, and brings the character back.
+// plan's moves with a check after each, and brings the character back. How it
+// reads the Save and the screen at the start repeats the `lenses` mode (#411),
+// for now: that one is not merged yet.
 
 import { parseResearch } from "../../../../parsers/research";
 import { parseWhereabouts } from "../../../../parsers/whereabouts";
@@ -40,6 +42,7 @@ import { readLevel, readLine, readPoints } from "./research-screen";
 import type { ShapeMemory } from "./shape-memory";
 import {
   createShapePlayer,
+  digits,
   type MoveFailure,
   moveText,
   SETTLE_MS,
@@ -98,11 +101,8 @@ const knownFrom = ({ save }: SaveSnapshot): Known | string => {
   };
 };
 
-const digits = (value: number): string =>
-  Math.round(value).toLocaleString("en-US");
-
 const additiveText = ({ otherAdditive }: OutsideMultiplier): string =>
-  `${otherAdditive.toFixed(1)}% of the Additive part come from outside the Research grid`;
+  `${otherAdditive.toFixed(1)} percent points of the Additive part come from outside the Research grid`;
 
 const samePlaces = (
   a: readonly GridShape[],
@@ -192,12 +192,14 @@ export const runShapes = async (deps: ShapesDeps): Promise<void> => {
     if (openWorlds(known.whereabouts) < RESEARCH_WORLD) {
       return "World 7 is not open to the active character";
     }
-    if (!layoutNow().sure || !lensesNow().sure) {
+    const looked = memory.looked(character, now());
+    // Only the screen tells whether the Additive part still holds.
+    if (looked === null || !layoutNow().sure || !lensesNow().sure) {
       return null;
     }
     const { moves } = await askPlan(
       lenses.multiplier(character, accountNow()),
-      true
+      !looked.isShort
     );
     if (moves.length > 0) {
       return null;
@@ -327,7 +329,11 @@ export const runShapes = async (deps: ShapesDeps): Promise<void> => {
   /** Keeps a rate read with the Lenses and the Grid shapes where they are now;
    *  the multiplier it shows, null when it is too short. */
   const takeRate = (total: Total): number | null => {
-    if (total === null || total === "short") {
+    if (total === null) {
+      return null;
+    }
+    memory.looks(character, now(), total === "short");
+    if (total === "short") {
       return null;
     }
     const account = accountNow();
@@ -381,6 +387,9 @@ export const runShapes = async (deps: ShapesDeps): Promise<void> => {
   /** Moves of the job not made yet, for the log. */
   let movesLeft = 0;
 
+  /** `inSave`: a newer Save showed it, so there is none to wait for. */
+  type Failure = MoveFailure & { inSave?: true };
+
   type Played =
     | {
         ok: true;
@@ -425,6 +434,10 @@ export const runShapes = async (deps: ShapesDeps): Promise<void> => {
           doubt();
           throw error;
         });
+      presses.set(move.shape, [
+        ...(presses.get(move.shape) ?? []),
+        result.presses,
+      ]);
       if (!result.ok) {
         doubt();
         return {
@@ -433,10 +446,6 @@ export const runShapes = async (deps: ShapesDeps): Promise<void> => {
         };
       }
       ({ possible } = result);
-      presses.set(move.shape, [
-        ...(presses.get(move.shape) ?? []),
-        result.presses,
-      ]);
       movesLeft--;
       const state = move.states[possible[0]!]!;
       memory.moved(
@@ -447,7 +456,8 @@ export const runShapes = async (deps: ShapesDeps): Promise<void> => {
           offeredAgain: state.offeredAgain,
         },
         now(),
-        result.total !== "short"
+        // Several states can give one rate: then only a Save tells.
+        result.total !== "short" && possible.length === 1
       );
       if (
         move.states.length > 1 &&
@@ -490,7 +500,7 @@ export const runShapes = async (deps: ShapesDeps): Promise<void> => {
   const seeInSave = async (
     job: ShapeJob,
     possible: readonly number[]
-  ): Promise<MoveFailure | null> => {
+  ): Promise<Failure | null> => {
     log(
       "info",
       "the screen cannot tell which Grid squares each shape has: wait for a Save that shows them"
@@ -499,19 +509,22 @@ export const runShapes = async (deps: ShapesDeps): Promise<void> => {
       shapes: layoutNow().shapes,
       owners: possible.map((i) => job.moves.at(-1)!.states[i]!.owners),
     };
-    const came = await newerSave(
-      memory.shownFrom(character),
-      CLOUD_WRITE_INTERVAL_MS
-    );
-    return came && isExpected(expected)
+    if (
+      !(await newerSave(memory.shownFrom(character), CLOUD_WRITE_INTERVAL_MS))
+    ) {
+      throw new Error(
+        "no Save showed the moves in 5 minutes: the Grid shapes stay as they are"
+      );
+    }
+    return isExpected(expected)
       ? null
       : {
           ok: false,
-          reason: came
-            ? "the Save does not show the Grid shapes as they were put"
-            : "no Save showed the moves in 5 minutes",
+          reason: "the Save does not show the Grid shapes as they were put",
           expected,
           sameFrames: false,
+          presses: 0,
+          inSave: true,
         };
   };
 
@@ -524,7 +537,7 @@ export const runShapes = async (deps: ShapesDeps): Promise<void> => {
       )
     );
 
-  type Placed = { ok: true } | MoveFailure;
+  type Placed = { ok: true } | Failure;
 
   const placeAll = async (
     shown: number | null,
@@ -569,7 +582,14 @@ export const runShapes = async (deps: ShapesDeps): Promise<void> => {
         }
         continue;
       }
-      const isPlanned = played.possible.some((i) => job.planned.includes(i));
+      const planned = played.possible.filter((i) => job.planned.includes(i));
+      const isPlanned = planned.length > 0;
+      if (isPlanned && planned.length < played.possible.length) {
+        log(
+          "info",
+          "the rate does not tell which shape has a shared square without EXP: the next Save shows it"
+        );
+      }
       if (isPlanned || job.planned.length === 0) {
         memory.finished(character);
         if (!played.learned) {
@@ -595,12 +615,13 @@ export const runShapes = async (deps: ShapesDeps): Promise<void> => {
   };
 
   /** Finds out from a newer Save what the game has, once a Run. */
-  const recover = async (failed: MoveFailure): Promise<number | null> => {
+  const recover = async (failed: Failure): Promise<number | null> => {
     log(
       "warn",
-      `${failed.reason}: wait for a Save written after the last move, at most 5 minutes`
+      `${failed.reason}${failed.inSave ? "" : ": wait for a Save written after the last move, at most 5 minutes"}`
     );
     if (
+      !failed.inSave &&
       !(await newerSave(memory.shownFrom(character), CLOUD_WRITE_INTERVAL_MS))
     ) {
       throw new Error(

@@ -18,7 +18,7 @@ const nothingText = (
   }
   const { invest, shapes: planned, additiveMeasured } = plan.answer;
   return invest.moves === 0 && planned.moves.length === 0 && additiveMeasured
-    ? "nothing to do now: every Grid shape is in its place"
+    ? "nothing to do now: every Grid shape is in its place. A Run would at most look at the rate"
     : null;
 };
 
