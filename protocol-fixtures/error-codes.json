@@ -1,0 +1,16 @@
+[
+  "cancelled",
+  "timeout",
+  "bad-request",
+  "not-found-file",
+  "no-game-window",
+  "internal",
+  "steam-missing",
+  "other-process",
+  "other-frame",
+  "no-rights",
+  "not-closed",
+  "already-running",
+  "no-process",
+  "no-window"
+]

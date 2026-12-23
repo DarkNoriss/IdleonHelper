@@ -80,10 +80,14 @@ const LOOKS: [op: string, args: object][] = [
   ],
 ];
 
-/** Neither a Game call nor a Probe; both are about the Game window itself. */
+/** Neither a Game call nor a Probe; all are about the Game window itself. */
 const CONTROLS: [op: string, args: object][] = [
   ["stillPicture", {}],
   ["resizeWindow", {}],
+  // A process that cannot exist, so it would close nothing were the wall broken.
+  // `startGame` is never sent to a backend: it has no harmless arguments. Its
+  // refusal is in backend/Protocol/RestartCheck.cs.
+  ["closeGame", { process: { id: 2_147_483_647, startedAt: 0 }, frame: "" }],
 ];
 
 const INPUTS: [op: string, args: object][] = [

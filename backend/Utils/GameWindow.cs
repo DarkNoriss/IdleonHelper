@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Text;
 
 namespace IdleonHelperBackend.Utils;
 
@@ -14,12 +13,19 @@ internal sealed record GameProgram(string WindowTitle, string Executable, IReadO
 {
   /// <summary>The real game. Only a backend with the live switch may use it.</summary>
   public static readonly GameProgram Idleon =
-    new("Legends Of Idleon", "LegendsOfIdleon.exe", ["-applaunch", "1476970"]);
+    new("Legends Of Idleon", "LegendsOfIdleon.exe", ["-applaunch", IdleonAppId]);
+
+  /// <summary>The game's number at Steam.</summary>
+  public const string IdleonAppId = "1476970";
 }
 
 /// <summary>One start of a program: a process id alone is given out again later.</summary>
 internal sealed record GameProcess(int Id, DateTimeOffset StartedAt)
 {
+  /// <summary>The same start to the millisecond, which is as fine as the wire tells it.</summary>
+  public bool IsSameStart(GameProcess other) =>
+    Id == other.Id && StartedAt.ToUnixTimeMilliseconds() == other.StartedAt.ToUnixTimeMilliseconds();
+
   public static GameProcess Of(int id)
   {
     try
@@ -92,22 +98,10 @@ internal sealed class GameWindow(GameProgram program)
         $"The Game window stayed at {after.Width}x{after.Height}, not {before.Width}x{before.Height}");
   }
 
-  private bool IsOurs(IntPtr hwnd)
-  {
-    var process = OpenProcess(ProcessQueryLimitedInformation, false, (uint)ProcessId(hwnd));
-    if (process == IntPtr.Zero) return false;
-    try
-    {
-      var path = new StringBuilder(1024);
-      var length = (uint)path.Capacity;
-      return QueryFullProcessImageName(process, 0, path, ref length) &&
-             string.Equals(Path.GetFileName(path.ToString()), program.Executable, StringComparison.OrdinalIgnoreCase);
-    }
-    finally
-    {
-      CloseHandle(process);
-    }
-  }
+  /// <summary>Asks the window to close, as its X does. It may not listen; the caller watches the process.</summary>
+  public static void AskToClose(IntPtr hwnd) => PostMessage(hwnd, WmClose, IntPtr.Zero, IntPtr.Zero);
+
+  private bool IsOurs(IntPtr hwnd) => ProgramProcesses.Runs(ProcessId(hwnd), program.Executable);
 
   private static (int Left, int Top, int Width, int Height) Bounds(IntPtr hwnd) =>
     GetWindowRect(hwnd, out var r)
@@ -121,7 +115,7 @@ internal sealed class GameWindow(GameProgram program)
 
   #region P/Invoke
 
-  private const uint ProcessQueryLimitedInformation = 0x1000;
+  private const uint WmClose = 0x0010;
 
   [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
   private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string? className, string title);
@@ -138,14 +132,8 @@ internal sealed class GameWindow(GameProgram program)
   [DllImport("user32.dll", SetLastError = true)]
   private static extern bool MoveWindow(IntPtr hwnd, int x, int y, int width, int height, bool repaint);
 
-  [DllImport("kernel32.dll", SetLastError = true)]
-  private static extern IntPtr OpenProcess(uint access, bool inherit, uint processId);
-
-  [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-  private static extern bool QueryFullProcessImageName(IntPtr process, uint flags, StringBuilder path, ref uint length);
-
-  [DllImport("kernel32.dll")]
-  private static extern bool CloseHandle(IntPtr handle);
+  [DllImport("user32.dll", SetLastError = true)]
+  private static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
 
   [StructLayout(LayoutKind.Sequential)]
   private struct Rect

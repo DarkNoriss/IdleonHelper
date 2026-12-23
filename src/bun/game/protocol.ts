@@ -79,6 +79,36 @@ export type StillPicture = {
   process: GameProcess;
 };
 
+/** What a proof of a Frozen game names: that start of the game, still showing that Frame's hash. */
+export type ProvenFreeze = { process: GameProcess; frame: string };
+
+/** How a close went. The game and its child processes are gone. */
+export type ClosedGame = {
+  /** How long the game had to go by itself after it was asked to close. */
+  askMs: number;
+  /** How long forcing it took after that; null when asking was enough. */
+  forceMs: number | null;
+  /** Child processes that had to be ended one by one. */
+  forcedChildren: number;
+  /** The wait for Steam to let go of the game. */
+  steamMs: number;
+  /** What Steam's `Running` said when that wait ended. */
+  steamStillCounts: boolean;
+};
+
+/** A start of the game; the times count from the moment Steam was asked. */
+export type StartedGame = {
+  process: GameProcess;
+  processMs: number;
+  windowMs: number;
+  /** Whether Steam ran before it was asked. */
+  steamWasRunning: boolean;
+  /** Whether Steam updated the game first. */
+  steamUpdated: boolean;
+  /** Whether the Windows session was connected when Steam was asked; a locked one is. */
+  sessionConnected: boolean;
+};
+
 /** Every request op with its arguments and the result it replies with. */
 export type Ops = {
   look: {
@@ -174,6 +204,10 @@ export type Ops = {
   stillPicture: { args: Record<string, never>; result: StillPicture };
   /** The window a little larger, then back to its size (game-control.ts). */
   resizeWindow: { args: Record<string, never>; result: null };
+  /** Closes the Frozen game of a proof (game-control.ts). */
+  closeGame: { args: ProvenFreeze; result: ClosedGame };
+  /** Starts the game through Steam (game-control.ts). */
+  startGame: { args: Record<string, never>; result: StartedGame };
   template: {
     args: Omit<TemplateRequest, "overwrite"> & {
       overwrite: boolean;
@@ -217,13 +251,28 @@ export type Request<K extends Op = Op> = {
 /** Stops every in-flight request of one Run. */
 export type Cancel = { cancel: string };
 
-export type ErrorCode =
-  | "cancelled"
-  | "timeout"
-  | "bad-request"
-  | "not-found-file"
-  | "no-game-window"
-  | "internal";
+/**
+ * Why a request failed. From `steam-missing` on they are closeGame's and
+ * startGame's own (game-control.ts says what each means).
+ */
+const ERROR_CODES = [
+  "cancelled",
+  "timeout",
+  "bad-request",
+  "not-found-file",
+  "no-game-window",
+  "internal",
+  "steam-missing",
+  "other-process",
+  "other-frame",
+  "no-rights",
+  "not-closed",
+  "already-running",
+  "no-process",
+  "no-window",
+] as const;
+
+export type ErrorCode = (typeof ERROR_CODES)[number];
 
 export type ReplyError = { code: ErrorCode; message: string };
 
@@ -253,14 +302,7 @@ export type PictureStillEvent = {
 /** Everything the backend writes to stdout. */
 export type Incoming = Reply | LogEvent | PictureStillEvent;
 
-const ERROR_CODES: ReadonlySet<string> = new Set<ErrorCode>([
-  "cancelled",
-  "timeout",
-  "bad-request",
-  "not-found-file",
-  "no-game-window",
-  "internal",
-]);
+const KNOWN_CODES: ReadonlySet<string> = new Set(ERROR_CODES);
 
 const LOG_LEVELS: ReadonlySet<string> = new Set<LogLevel>([
   "log",
@@ -307,7 +349,7 @@ export const decodeIncoming = (line: string): Incoming => {
   if (
     value.ok === false &&
     isObject(value.error) &&
-    ERROR_CODES.has(value.error.code as string) &&
+    KNOWN_CODES.has(value.error.code as string) &&
     typeof value.error.message === "string"
   ) {
     return value as Reply;

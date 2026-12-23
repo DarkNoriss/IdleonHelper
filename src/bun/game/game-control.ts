@@ -4,11 +4,24 @@
 // are handed a GameControl; in a test a game sim is one.
 
 import { createCancellationToken } from "../utils/cancellation-token";
+import type { RunBinding } from "./game-run";
 import type { LiveConnection, PictureStillListener } from "./live-game";
-import type { StillPicture } from "./protocol";
+import type {
+  ClosedGame,
+  ProvenFreeze,
+  StartedGame,
+  StillPicture,
+} from "./protocol";
 
 export type { PictureStillListener } from "./live-game";
-export type { GameProcess, PictureStillEvent, StillPicture } from "./protocol";
+export type {
+  ClosedGame,
+  GameProcess,
+  PictureStillEvent,
+  ProvenFreeze,
+  StartedGame,
+  StillPicture,
+} from "./protocol";
 
 /** None of these uses the input lane; each fails with a `GameError`. */
 export type GameControl = {
@@ -21,9 +34,32 @@ export type GameControl = {
   stillPicture: () => Promise<StillPicture>;
   /** Makes the Game window a little larger and puts it back to its size. */
   resizeWindow: () => Promise<void>;
+  /**
+   * Closes the Frozen game of a proof, after one more look: asks it, then
+   * forces it, then ends the child processes that are left, and waits for Steam
+   * to let go of it. It closes nothing and fails with `steam-missing` (Steam
+   * could not start it again), `no-game-window` (also when another program shows
+   * that title), `other-process`, `other-frame` or `no-rights`. `not-closed`:
+   * it was forced and is still there.
+   *
+   * Cancelling the Run stops it only before the game was asked to close. After
+   * that it goes on and still answers what became of the game.
+   */
+  closeGame: (run: RunBinding, proof: ProvenFreeze) => Promise<ClosedGame>;
+  /**
+   * Asks Steam for the game and answers when its window is there. It never
+   * answers Steam. Fails with `steam-missing`, `already-running` (nothing was
+   * started), `no-process` (Steam may be asking something) or `no-window`.
+   * Cancelling the Run ends the wait; the game may still come.
+   */
+  startGame: (run: RunBinding) => Promise<StartedGame>;
 };
 
-/** Their own Run id, which nothing cancels. */
+/** The longest each may take in the backend, past the look: CloseLimits and StartLimits of GameSteps.cs. */
+const CLOSE_WORK_MS = (10 + 5 + 5 + 30) * 1000;
+const START_WORK_MS = (15 * 60 + 3 * 60 + 30) * 1000;
+
+/** The Run id of the ones that belong to no Run; nothing cancels it. */
 const RUN_ID = "game-control";
 
 export const createGameControl = (
@@ -36,5 +72,9 @@ export const createGameControl = (
     resizeWindow: async () => {
       await backend.request(run, "resizeWindow", {});
     },
+    closeGame: async (restart, { process, frame }) =>
+      backend.request(restart, "closeGame", { process, frame }, CLOSE_WORK_MS),
+    startGame: async (restart) =>
+      backend.request(restart, "startGame", {}, START_WORK_MS),
   };
 };
