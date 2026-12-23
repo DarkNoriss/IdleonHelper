@@ -203,6 +203,23 @@ describe("the daily reset passing during a trip", () => {
     return run;
   };
 
+  test("is counted from when a cached Save was built, not from its receipt", async () => {
+    const run = sim({ hidden: [311] });
+    const saved = run.deps.save.latest()!;
+    const hour = 60 * 60_000;
+    const TimeAway = { GlobalTime: 0, ShopRestock: 5 * 3600 };
+    const cached = {
+      ...saved,
+      lastUpdated: saved.receivedAt - 4 * hour,
+      save: { ...saved.save, data: { ...saved.save.data, TimeAway } },
+    } as typeof saved;
+    run.deps.save.latest = () => cached;
+    await runObservationTrip(run.deps);
+    const notSeen = (at: number) => run.deps.memory.trip(at).notSeen;
+    expect(notSeen(saved.receivedAt + 0.9 * hour)).toEqual([26]);
+    expect(notSeen(saved.receivedAt + 1.1 * hour)).toEqual([]);
+  });
+
   test("does not send the character out again once the panel says none is left", async () => {
     const run = atReset({});
     await runObservationTrip(run.deps);

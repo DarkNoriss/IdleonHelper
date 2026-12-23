@@ -17,17 +17,18 @@ export type SavedRolls = {
 export type OpenRoll = { observation: number; before: number; sentAt: number };
 
 /** When the day's rolls are set anew, by our clock; a day from now when the
- *  Save does not say. Counted from when the Save came: the game's own clock can
- *  be far behind ours (93 minutes, seen live). */
+ *  Save does not say. Counted from when the Save was built: the game's own clock
+ *  can be far behind ours, and a cached Save is received again hours later
+ *  (93 minutes and 4 hours, seen live). */
 export const nextReset = (
-  receivedAt: number,
+  builtAt: number,
   secondsToReset: number | null,
   now: number
 ): number => {
   if (secondsToReset === null) {
     return now + DAY_MS;
   }
-  const at = receivedAt + secondsToReset * 1000;
+  const at = builtAt + secondsToReset * 1000;
   return at > now ? at : at + Math.ceil((now - at) / DAY_MS) * DAY_MS;
 };
 

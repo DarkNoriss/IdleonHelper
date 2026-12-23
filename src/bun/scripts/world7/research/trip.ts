@@ -153,7 +153,11 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
   };
   /** The next reset from now: one may pass during the trip. */
   const resetAt = () =>
-    nextReset(known.saved.receivedAt, known.research.secondsToReset, now());
+    nextReset(
+      snapshot.lastUpdated ?? snapshot.receivedAt,
+      known.research.secondsToReset,
+      now()
+    );
   const rollsLeft = () => memory.rollsLeft(known.saved, now());
   /** Not tried again in this trip, whatever the memory keeps. */
   const givenUp = new Set<number>();
