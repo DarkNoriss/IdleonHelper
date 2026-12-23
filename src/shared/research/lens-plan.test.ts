@@ -4,7 +4,6 @@ import {
   assumedMultiplier,
   forecastLenses,
   insightWorth,
-  type LensPlan,
   LEAST_GAIN,
   lensMoves,
   planLenses,
@@ -178,10 +177,8 @@ describe("every Lens plan", () => {
 
   it("uses only found, open Observations with room, and every Lens once", () => {
     for (const account of accounts) {
-      for (const plan of Object.values(plansOf(account)).slice(
-        0,
-        2
-      ) as LensPlan[]) {
+      const { invest, once } = plansOf(account);
+      for (const plan of [invest, once]) {
         for (const { observation } of plan.lenses) {
           if (observation === null) {
             continue;
@@ -223,6 +220,28 @@ describe("every Lens plan", () => {
         0
       );
     }
+  });
+});
+
+describe("what Insight is worth", () => {
+  // One Monocle or two of them: below level 40 only one fits.
+  it("does not count on two Monocles where one fits", () => {
+    const [glass, one, two] = [
+      "magnifyingGlass",
+      "opticalMonocle",
+      "opticalMonocle",
+    ].map((kind) => ({ kind, observation: null }) as PlacedLens) as [
+      PlacedLens,
+      PlacedLens,
+      PlacedLens,
+    ];
+    const worth = (level: number, lenses: PlacedLens[]) =>
+      insightWorth({
+        account: { ...smallAccount(1), level, lenses },
+        multiplier: MULTIPLIER,
+      }).worth;
+    expect(worth(39, [glass, one, two])).toEqual(worth(39, [glass, one]));
+    expect(worth(40, [glass, one, two])).not.toEqual(worth(40, [glass, one]));
   });
 });
 

@@ -422,10 +422,27 @@ describe("planning off the page's thread", () => {
   });
 
   it("gives the same plan as in place, and plans nothing here", async () => {
-    await planner.ask(inputOf()); // the worker is up
+    // Three Observations and three Lenses, so each of its plans is cheap.
+    const { account, multiplier } = inputOf();
+    const small = {
+      multiplier,
+      account: {
+        ...account,
+        observations: account.observations.map((observation, o) => ({
+          ...observation,
+          found: o < 3,
+        })),
+        lenses: (
+          ["magnifyingGlass", "opticalMonocle", "kaleidoscope"] as const
+        ).map((kind) => ({ kind, observation: null })),
+      },
+    };
+    const here = planJob(small);
+    expect(here.invest.moves).toBe(3);
+    await planner.ask(small); // the worker is up
     const plan = spyOn(planModule, "planLenses");
     try {
-      expect(await planner.ask(inputOf())).toEqual(ANSWER);
+      expect(await planner.ask(small)).toEqual(here);
       expect(plan).not.toHaveBeenCalled();
     } finally {
       plan.mockRestore();

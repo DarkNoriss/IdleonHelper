@@ -15,7 +15,7 @@ export type LensPlanState =
 
 type Planned = {
   readonly account: ResearchAccount;
-  readonly multiplier: number | null;
+  readonly measured: number | null;
   readonly answer: LensAnswer | null;
 };
 
@@ -25,26 +25,26 @@ let last: Planned | null = null;
 export const useLensPlan = (
   account: ResearchAccount | null,
   /** The Research multiplier two Saves gave. */
-  multiplier: number | null
+  measured: number | null
 ): LensPlanState => {
   const [planned, setPlanned] = useState<Planned | null>(last);
 
   useEffect(() => {
     if (
       account === null ||
-      (last?.account === account && last.multiplier === multiplier)
+      (last?.account === account && last.measured === measured)
     ) {
       return;
     }
     let live = true;
     const land = (answer: LensAnswer | null) => {
       if (live) {
-        last = { account, multiplier, answer };
+        last = { account, measured, answer };
         setPlanned(last);
       }
     };
     void pageResearchPlanner()
-      .ask({ account, multiplier: assumedMultiplier(account, multiplier) })
+      .ask({ account, multiplier: assumedMultiplier(account, measured) })
       .then(land, (error: unknown) => {
         console.error("Failed to plan the Lenses:", error);
         land(null);
@@ -52,12 +52,12 @@ export const useLensPlan = (
     return () => {
       live = false;
     };
-  }, [account, multiplier]);
+  }, [account, measured]);
 
   if (account === null) {
     return { kind: "none" };
   }
-  if (planned?.account !== account || planned.multiplier !== multiplier) {
+  if (planned?.account !== account || planned.measured !== measured) {
     return { kind: "planning" };
   }
   return planned.answer === null

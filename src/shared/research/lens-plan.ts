@@ -41,6 +41,8 @@ const LEVELS_AHEAD = 8;
 
 // ── The search ──────────────────────────────────────────────────────────────
 
+type Counts = Record<LensKind, number>;
+
 /** An Observation a Lens may be put on. */
 type Place = {
   observation: number;
@@ -49,10 +51,8 @@ type Place = {
   /** The usable Observations beside it, as indexes into the places. */
   beside: number[];
   /** The Lenses on it now, by kind. */
-  now: Record<LensKind, number>;
+  now: Counts;
 };
-
-type Counts = Record<LensKind, number>;
 
 type Search = {
   places: readonly Place[];
@@ -211,7 +211,8 @@ const search = (task: Search): Found => {
               const at = a * width + b;
               if (before >= 0 && before + value > (next[at] as number)) {
                 next[at] = before + value;
-                took[at] = g * 8 + m;
+                // At most 4 of a kind fit, so three bits hold one.
+                took[at] = (g << 3) | m;
               }
             }
           }
@@ -399,10 +400,11 @@ export const insightWorth = ({
     };
   };
   const now = bestRate(account);
-  // A level is reached by two Monocles between two Kaleidoscopes.
+  // A level is reached by two Monocles, or as many as fit on one Observation,
+  // between two Kaleidoscopes.
   const pace =
     monocle *
-    Math.min(2, lenses.opticalMonocle) *
+    Math.min(2, lenses.opticalMonocle, lensesPerObservation(account.level)) *
     (1 + kaleidoscopeShare * Math.min(2, lenses.kaleidoscope));
   for (const { observation: o } of places) {
     const { insightLevel, insightExp } = account.observations[o] ?? {
@@ -518,12 +520,12 @@ const layoutOf = (
         add(i);
       }
     });
-    // One that lies beside every Observation and is of no use stays there.
-    const beside = account.lenses.filter(
+    // One that lies on no Observation and is of no use stays there.
+    const onNone = account.lenses.filter(
       (lens) => lens.kind === kind && lens.observation === null
     ).length;
-    for (let i = 0; i < places.length && left > beside; i++) {
-      while (left > beside && free(i) > 0) {
+    for (let i = 0; i < places.length && left > onNone; i++) {
+      while (left > onNone && free(i) > 0) {
         add(i);
       }
     }

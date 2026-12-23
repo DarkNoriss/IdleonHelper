@@ -14,7 +14,7 @@ import { KNOWN, MULTIPLIER } from "./testing/known-account";
 
 const input = { account: KNOWN, multiplier: MULTIPLIER };
 
-/** The gain over the untouched layout after `days` of daily plans. */
+/** The gain over the unmoved layout after `days` of daily plans. */
 const gainAfter = (days: number): number =>
   playPlanned(input, days) /
     playForward(KNOWN, MULTIPLIER, days * 24).value.earned -
@@ -23,12 +23,14 @@ const gainAfter = (days: number): number =>
 describe("the known account played forward with daily Lens plans", () => {
   // Measured with these rules on 2026-12-23: +29.7% and +104.9%.
   it("earns about 30% more in 30 days", () => {
-    expect(gainAfter(HORIZON_DAYS)).toBeGreaterThan(0.27);
-  }, 60_000);
+    const gain = gainAfter(HORIZON_DAYS);
+    expect(gain).toBeGreaterThan(0.27);
+    expect(gain).toBeLessThan(0.33);
+  });
 
   it("earns about twice as much in 90 days", () => {
     expect(gainAfter(90)).toBeGreaterThan(0.95);
-  }, 60_000);
+  });
 });
 
 describe("a level 100 account with every Observation found", () => {
@@ -49,12 +51,12 @@ describe("a level 100 account with every Observation found", () => {
     ],
   };
 
-  it("has its plan and forecast within 10 s", () => {
+  it("has its plan and forecast within 4 s", () => {
     const large = { account, multiplier: MULTIPLIER };
     const start = performance.now();
     const plans = planLenses(large);
     forecastLenses(large, plans);
-    expect(performance.now() - start).toBeLessThan(10_000);
+    expect(performance.now() - start).toBeLessThan(4000);
     expect(plans.invest.proven).toBe(true);
-  }, 60_000);
+  });
 });

@@ -1,6 +1,7 @@
 // The EXP per hour that two Saves of one layout show (ADR 0051), from the
 // Saves the page gets while the app runs.
 import {
+  insightPerHour,
   lensSum,
   multiplierFromSaves,
   type SavedAccount,
@@ -38,6 +39,37 @@ export const NO_RATE: RateWatch = {
  *  clock goes on. */
 const LONGEST_GAP = 15 * 60;
 
+/** One layout earns one rate, but EXP is paid in steps, so two short times
+ *  may differ by this share. More apart, and some time was not paid. */
+const SAME_RATE = 0.1;
+
+/** Whether the Insight EXP gained shows that the clock ran on unpaid. A bonus
+ *  counted as 0 only makes the time it allows longer. */
+const clockRanOn = (before: SavedAccount, after: SavedAccount): boolean => {
+  const { value: rates } = insightPerHour(before.account);
+  const rate = rates.reduce((total, one) => total + one, 0);
+  if (rate <= 0) {
+    return false;
+  }
+  const gained = rates.reduce(
+    (total, one, o) =>
+      one > 0
+        ? total +
+          (after.account.observations[o]?.insightExp ?? 0) -
+          (before.account.observations[o]?.insightExp ?? 0)
+        : total,
+    0
+  );
+  const seconds = (after.clock ?? 0) - (before.clock ?? 0);
+  return seconds > (gained / rate) * 3600 * (1 + SAME_RATE);
+};
+
+/** The multiplier two Saves give, or null when they do not fit. */
+const between = (before: SavedAccount, after: SavedAccount) => {
+  const rate = multiplierFromSaves(before, after);
+  return rate.ok && !clockRanOn(before, after) ? rate : null;
+};
+
 /** What is known of the rate once `saved` has come. */
 export const watchRate = (watch: RateWatch, saved: SavedAccount): RateWatch => {
   const { anchor, newest, measured } = watch;
@@ -58,8 +90,8 @@ export const watchRate = (watch: RateWatch, saved: SavedAccount): RateWatch => {
   ) {
     return { ...NO_RATE, anchor: saved, newest: saved };
   }
-  const rate = gap > LONGEST_GAP ? null : multiplierFromSaves(anchor, saved);
-  if (rate === null || !rate.ok) {
+  const latest = gap > LONGEST_GAP ? null : between(newest, saved);
+  if (latest === null) {
     return {
       anchor: saved,
       newest: saved,
@@ -67,8 +99,19 @@ export const watchRate = (watch: RateWatch, saved: SavedAccount): RateWatch => {
       changedSince: measured !== null,
     };
   }
+  // Measured since the anchor when the latest time agrees. A lower rate means
+  // that some of the latest time was not paid, or that a bonus ended: the next
+  // Save tells. A higher one, that the time before was not paid in full.
+  const whole = between(anchor, saved);
+  const known = measured !== null && whole !== null && anchor !== newest;
+  if (known && latest.multiplier < measured.multiplier * (1 - SAME_RATE)) {
+    return { ...watch, anchor: saved, newest: saved };
+  }
+  const agrees =
+    whole !== null && latest.multiplier <= whole.multiplier * (1 + SAME_RATE);
+  const rate = agrees ? whole : latest;
   return {
-    anchor,
+    anchor: agrees ? anchor : newest,
     newest: saved,
     measured: {
       perHour: rate.multiplier * lensSum(saved.account).value,

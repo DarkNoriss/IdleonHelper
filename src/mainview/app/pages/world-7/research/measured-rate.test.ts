@@ -1,11 +1,13 @@
 import { describe, expect, it } from "bun:test";
-import type { SavedAccount } from "@/shared/research/rules";
+import { insightPerHour, type SavedAccount } from "@/shared/research/rules";
 import {
   KNOWN,
   rate,
   SCREEN_RATE,
 } from "@/shared/research/testing/known-account";
 import { NO_RATE, type RateWatch, watchRate } from "./measured-rate";
+
+const INSIGHT = insightPerHour(KNOWN).value;
 
 /** The known account `minutes` on, having earned its rate on screen. */
 const after = (
@@ -20,6 +22,11 @@ const after = (
     // Without the Insight rate's bonuses the time is the clock's.
     bonuses: {},
     exp: KNOWN.exp + (rate(KNOWN) * earnedMinutes) / 60,
+    observations: KNOWN.observations.map((observation, o) => ({
+      ...observation,
+      insightExp:
+        observation.insightExp + ((INSIGHT[o] ?? 0) * earnedMinutes) / 60,
+    })),
     ...edit,
   },
 });
@@ -55,6 +62,24 @@ describe("EXP per hour from the Saves that come in", () => {
 
   it("measures nothing over a time in which the game may have been closed", () => {
     expect(watch(after(0), after(60, {}, 5)).measured).toBeNull();
+    // Ten minutes of which two were paid: the Insight EXP tells.
+    expect(watch(after(0), after(10, {}, 2)).measured).toBeNull();
+  });
+
+  it("mends a rate that a short closed time made too low", () => {
+    // Three of four minutes paid, too little for the Insight EXP to tell.
+    const low = watch(after(0), after(4, {}, 3));
+    expect(low.measured!.perHour / SCREEN_RATE).toBeCloseTo(0.75, 6);
+    const mended = watchRate(low, after(8, {}, 7));
+    expect(mended.measured!.perHour / SCREEN_RATE).toBeCloseTo(1, 6);
+  });
+
+  it("keeps a good rate over a short closed time", () => {
+    const good = watch(after(0), after(4), after(8));
+    const closed = watchRate(good, after(12, {}, 11));
+    expect(closed.measured).toEqual(good.measured);
+    const open = watchRate(closed, after(16, {}, 15));
+    expect(open.measured!.perHour / SCREEN_RATE).toBeCloseTo(1, 6);
   });
 
   it("forgets the rate for another character, an older Save or one without a clock", () => {
