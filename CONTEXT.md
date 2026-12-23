@@ -64,7 +64,7 @@ The game is not there at all: no **Game window**, whether the player closed it, 
 _Avoid_: Frozen game, gone game
 
 **Game restart**:
-The app closing a **Frozen game**, starting it again through Steam and picking the character that was in play, so that the **Queue** can go on: the **Script** that was running **starts over** or ends. Only the **Run** of a **Queue item** can set one off, never an ad-hoc **Run** or a **Probe**. What the game had not saved is lost. When a step of it fails, the **Queue** becomes a **Blocked Queue** and the app tries again later from wherever the game then stands; it closes the game only a few times before it leaves that to the player.
+The app closing a **Frozen game**, starting it again through Steam and picking the character that was in play when it froze, so that the **Queue** can go on: the **Script** that was running **starts over** or ends. Only the **Run** of a **Queue item** can set one off, never an ad-hoc **Run** or a **Probe**. What the game had not saved is lost. When a step of it fails, the **Queue** becomes a **Blocked Queue** and the app tries again later from wherever the game then stands; it closes the game only a few times before it leaves that to the player. It is not done before the app has seen that the same character is **in play**.
 _Avoid_: Restart (alone), relaunch, app restart
 
 **Start over**:
@@ -72,7 +72,7 @@ What a **Script** does after a **Game restart** cut off its **Run**: the same **
 _Avoid_: Resume (that is the player's, after a pause), retry, continue
 
 **Blocked Queue**:
-The **Queue** while the game is a **Frozen game**, or its **Freeze check** ended without proof, and no **Game restart** is under way: the player turned that off, it has to wait, a step of it failed, or it is not allowed without proof. No **Run** starts and no **Queue item** is lost. The app takes a look now and then, and the **Queue** goes on once a character is **in play** again.
+The **Queue** while the game is a **Frozen game**, or its **Freeze check** ended without proof, and no **Game restart** is under way: the player turned that off, it has to wait, a step of it failed, it is not allowed without proof, or another character is in play than the one the game froze with. No **Run** starts and no **Queue item** is lost. The app takes a look now and then, and the **Queue** goes on once that character is **in play** again, or the player says to go on with another.
 _Avoid_: Paused (that is the player's), held Queue, stuck
 
 **Lava message**:
