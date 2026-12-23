@@ -11,6 +11,8 @@ The other envelope fields (`charNames`, `accountCreateTime`, `guildData`, `tourn
 
 ## Writing a Game-data doc
 
+Other people's calculators and parsers are good leads: see [outside-tools.md](../agents/outside-tools.md) for which ones, how current they are and what their licences allow.
+
 - One file per feature, named like its parser: `docs/game-data/<feature>.md`. Add it to the list below.
 - The header names the sources with their commit or revision (a repo at a commit, a wiki page at an `oldid`, the game build read, a live check with its date).
 - One table row per key and index (`Sushi[4][3]`), with these columns:

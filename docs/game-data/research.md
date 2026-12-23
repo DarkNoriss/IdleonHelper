@@ -52,10 +52,12 @@ A JSON string: an array of 21 arrays. Minehead, Stickers, the Jelly Operator and
 | `[15]`, `[16]`  | number, 10; int, 10 | Jelly cell EXP; level                                                                                                                                     | N.js                                                         | game code  | 2026-12-22 |
 | `[17]`          | int, 100            | Jelly Operator upgrade levels                                                                                                                             | N.js                                                         | game code  | 2026-12-22 |
 | `[18]`          | int, 3              | Jelly Operator board plots bought                                                                                                                         | N.js                                                         | game code  | 2026-12-22 |
-| `[19]`          | int, 14             | Ore Munchers, 2 values each: rank first; the second is **unknown**                                                                                        | N.js                                                         | game code  | 2026-12-22 |
+| `[19]`          | int, 14             | Ore Munchers, 2 values each: rank, then EXP towards the next rank                                                                                         | N.js: a claim adds the hourly EXP, a rank takes its cost off | game code  | 2026-12-23 |
 | `[20]`          | int, 35             | Ore Munchers, 5 upgrade levels each                                                                                                                       | N.js                                                         | game code  | 2026-12-22 |
 
 A Grid square's level says what was bought; which squares can be bought, and how many Lenses and Grid shapes are owned, follow from the level (below). Places in `[5]` and `[6]` are Frame points with y smaller by 32, the title bar.
+
+**Two totals are counted late** (game code, 2026-12-23): square 94 multiplies by the Insight levels in `[4]` and square 112 by the finds in `[2]`, but the game keeps both sums in memory, not in the Save. It counts them on first use after a start (inferred), when the Research screen opens, and the finds also when square 112 is bought. So a new Insight level or a new find raises Research EXP through these two squares only once the screen was opened. The Insight level's own part (square 93) counts at once. Not checked on screen.
 
 ## Characters
 
@@ -182,6 +184,6 @@ From N.js. `L` is the active character's Research level, `o` an Observation, `G5
 
 ## Open questions
 
-1. What `[6][4s+3]`, `[7][0]`, `[7][15..19]`, `[10]`, `[13]` and the second value of `[19]` hold.
+1. What `[6][4s+3]`, `[7][0]`, `[7][15..19]`, `[10]` and `[13]` hold.
 2. What fields 1 to 3 of a `companion.l` entry hold, what an upgraded companion 27 gives, and whether a pet bonus token turns 27's Arcade doubling on: the Research parser says yes, the Sushi Station and alchemy parsers no.
 3. The real AFK rate: about 73% by the formula on the supervisor's account, not measured.
