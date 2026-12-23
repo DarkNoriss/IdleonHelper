@@ -55,7 +55,7 @@ Not found or not readable: any Reddit thread on this, and a [Chinese guide](http
 - With limited drags both start from the best single swaps and then anneal over the **list of swaps**, because two swaps can pay only together. ITB does this in so many words; Idleoneer rejects boards that need too many drags.
 - Both re-score the whole board for each step. No cheaper re-scoring was seen.
 - Both put an early "greedy" answer beside the best one, which is a cheap check that the search earns its time.
-- A lead for #475: Idleoneer says the board's totals after a map load are worked out **before the inventory is counted**, so they are too low until the first drag, or whatever else refreshes the board, works them out again. **Not checked** in the game's code or live. If true, a reading taken before the first drag is no fair "before".
+- A lead for #475: Idleoneer says the board's totals after a map load are worked out **before the inventory is counted**, and that the first drag works them out again with the full build speeds. **Not checked** in the game's code or live. If true, a reading taken before the first drag is no fair "before".
 
 **Older or lesser ones.** Cogstruction is a genetic algorithm (1,000 boards, about 200 rounds, 5 to 15 minutes) that wants the Cogs typed in. No Excogia, no Flaggy boost on characters. Both sites above still export to it. The Injector keeps the board laid for **one** picked rate (default build), rebuilds only when something changed, leaves Cogs that make no difference in place, and can undo a one-time rebuild. Those four are good behaviour for a Script too.
 
@@ -75,7 +75,7 @@ Not found or not readable: any Reddit thread on this, and a [Chinese guide](http
 At its goal a Building drops: Library, the five basic towers and Voidinator ("scaling is very bad") to C, with new goals of 201 and 240. Kraken, Poisonic and Stormcaller go to A, goal 240. Trapper Drone drops to C at level 20, or when its vial is at 12; Boulder Roller drops to A once Poisonic is at 20.
 
 - **On this account** every first goal is reached. What the list still says: Kraken, Poisonic and Stormcaller first, then Voidinator and the five basic towers. It would not list Isaccian Shrine at all: its shrine goals stop at 200, and the cap here is 310.
-- **Why 70, 90 and 40** is not stated. Two of the three fit the game: #464 found that all towers but Voidinator reach their lowest Worship price between about 58 and 70, and Voidinator only at 120. So 40 for Voidinator is not that point.
+- **Why 70, 90 and 40** is not stated. The 70 fits the game: #464 found that all towers but Voidinator reach their lowest Worship price between about 58 and 70. The 90 and the 40 do not: Voidinator reaches it only at 120.
 - **idleon-advisor** gives the same goals (towers 70, the three 90, Voidinator 40, shrines 200), most likely from AutoReview or a common source (**guess**). After them: "whatever is quickest", since every level counts the same in the total and in the Tome. A slow build belongs only in a Trimmed slot; quick ones rotate through the others. With many builds under an hour "salt is the limit, not time".
 - **Idleoneer** and **ITB** do not rank. They sort by time or by price.
 - **Games Finder**: 3D Printer slots first, then a base of Worship towers, then "account needs". Get every Trimmed slot; on Golden Square, "A" tier in its [Event Shop guide](https://gameslikefinder.com/article/idleon-event-shop-guide/) (2026-12-20).
@@ -117,9 +117,9 @@ Idleoneer shows the same thing we want on the dashboard: Jewel Cogs left today, 
 
 | Claim | Independent sources | Repeats |
 |---|---|---|
-| Formulas of build rate, Flaggy rate, EXP, shapes, Small cog percents, Side column prices | Our reading of N.js, Idleoneer. ITB probably | idleon-advisor names ITB |
+| Formulas of build rate, Flaggy rate and EXP, shapes, Side column prices | Our reading of N.js, Idleoneer. ITB for the board totals, shapes and Small cog percents | idleon-advisor names ITB |
 | Place in a Side column does not matter | N.js, Idleoneer, ITB | - |
-| Yang Cogs no longer boost the Flaggy rate, Excogia +1.25% build and +20% EXP a piece | N.js, Idleoneer (Excogia only read there) | - |
+| A joined Excogia square gives +1.25% build rate and +20% EXP a piece, over the whole board | N.js, Idleoneer | - |
 | Every Trimmed slot is worth getting | Wiki and Games Finder describe the same sources; one fact from the game | idleon-advisor names Games Finder |
 | Flags first on the board | Games Finder; the supervisor. BananaMonkeyTaco only from level 80 | - |
 | EXP Cogs matter most | Wiki, DigitalTQ, BananaMonkeyTaco early. Same argument, no numbers: count it as one | Games Finder links the wiki |
@@ -136,5 +136,5 @@ Both optimizers use the game's own code as their source, so agreement between th
 - **#471**: use AutoReview's table for accounts below its goals, "cheapest level first" above them.
 - **#472**: the Injector leaves Cogs that change nothing in place, waits while the player holds a Cog, and can undo. No tool read trashes by a rule.
 - **#474**: join loose Excogia pieces (Idleoneer can), work in a worker, show a greedy answer first, stay put below 1% gain.
-- **#475**: order the drags by gain and by page of the spare Cogs. Check the "too low until the first drag" lead.
+- **#475**: order the drags by gain and by page of the spare Cogs. Check the lead that totals change with the first drag.
 - **#477**: the correction above.
