@@ -216,7 +216,12 @@ export const missingOnes = (
         !found.includes(observation)
     )
     .sort((a, b) => a.roll - b.roll || b.worth - a.worth)
-    .map(({ worth: _, ...missing }) => missing);
+    .map(({ observation, roll, map, notOnTrip }) => ({
+      observation,
+      roll,
+      map,
+      notOnTrip,
+    }));
 };
 
 /** Why there is no trip to make. */
@@ -229,14 +234,30 @@ export type NoTrip =
   | "teleport-bane"
   | "no-map";
 
+/** What a trip needs to know of the active character. */
+export type TripCharacter = {
+  /** Its Research level. */
+  level: number | null;
+  currentMap: number | null;
+  carriesTeleportBane: boolean;
+};
+
+export const characterOf = (
+  { activeCharacter }: ResearchData,
+  travel: TravelData | null
+): TripCharacter => ({
+  level: activeCharacter?.level ?? null,
+  currentMap: travel?.currentMap ?? null,
+  carriesTeleportBane: travel?.carriesTeleportBane ?? false,
+});
+
 /** null when there is a trip to make; `rollsLeft` is the newest count known. */
 export const noTripReason = (
-  research: ResearchData,
-  travel: TravelData | null,
-  missing: readonly MissingOne[],
+  { level, currentMap, carriesTeleportBane }: TripCharacter,
+  missing: readonly Pick<MissingOne, "notOnTrip">[],
   rollsLeft: number | null
 ): NoTrip | null => {
-  if ((research.activeCharacter?.level ?? null) === null) {
+  if (level === null) {
     return "level-unknown";
   }
   if (missing.length === 0) {
@@ -248,10 +269,10 @@ export const noTripReason = (
   if (rollsLeft < 1) {
     return "no-rolls";
   }
-  if (travel === null || travel.currentMap === null) {
+  if (currentMap === null) {
     return "map-unknown";
   }
-  if (travel.carriesTeleportBane) {
+  if (carriesTeleportBane) {
     return "teleport-bane";
   }
   return missing.every(({ notOnTrip }) => notOnTrip !== null) ? "no-map" : null;

@@ -334,7 +334,7 @@ One click on an **Observation**'s sparkles on its map: a random number that find
 _Avoid_: Dice, attempt
 
 **Observation trip**:
-**Research Auto** taking the active character to the map of a missing **Observation**, spending the day's **Observation rolls** there, and bringing it back.
+The Research **Script** taking the active character to the map of a missing **Observation**, spending the day's **Observation rolls** there, and bringing it back.
 _Avoid_: Travel, expedition
 
 **Lens**:

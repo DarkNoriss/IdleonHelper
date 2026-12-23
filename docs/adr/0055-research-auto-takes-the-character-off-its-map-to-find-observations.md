@@ -1,6 +1,6 @@
 # Research Auto takes the character off its map to find Observations
 
-_#369, on the findings of #364, #366 and #367. Not built yet._
+_#369, on the findings of #364, #366 and #367. The one-use mode is built (#408); **Research Auto** itself is not yet._
 
 **Research Auto** goes on an **Observation trip** by itself whenever **Observation rolls** are left and a missing **Observation** can be found: it is open at the active character's **Research** level, and its map can be reached by teleport. It spends the rolls and brings the character back to the map it was on. A setting turns this off; it is on by default.
 
@@ -18,6 +18,6 @@ _#369, on the findings of #364, #366 and #367. Not built yet._
 ## Consequences
 
 - The active character leaves its map while nobody is looking.
-- Nearly every **Observation** can be found this way (#394). By the game's code, 25 of the 43 are in view after the teleport, 15 after teleporting through a neighbouring map first, and one needs a walk. Two are on maps without a point on the world map: for those the page names the map, and the player clicks. Three of these were seen live.
+- Nearly every **Observation** can be found this way (#394). By the game's code, 25 of the 43 are in view after the teleport, 15 after teleporting through a neighbouring map first, and one needs a walk. Two are on maps without a point on the world map: for those the page names the map, and the player clicks. A third, Observation 33, is left to the player too (#408): its panel opens behind the top of the Game window, so its number cannot be checked before a roll. Three of these were seen live.
 - A trip may take one more teleport per map than this ADR counted.
 - One roll has been made in the background, a miss (#394). A find has not been seen yet.

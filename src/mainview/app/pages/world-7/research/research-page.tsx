@@ -4,7 +4,7 @@ import { Block } from "@/components/terminal/block";
 import { useTickingAge } from "@/hooks/use-ticking-age";
 import { fmtAge } from "@/lib/format-age";
 import type { ResearchGlance } from "./glance";
-import { type JobKey, Jobs } from "./jobs";
+import { type JobKey, Jobs, type TripProps } from "./jobs";
 import { Notes } from "./notes";
 import { type GlanceState, useGlance } from "./use-glance";
 
@@ -50,10 +50,11 @@ const MESSAGES: Record<Exclude<GlanceState["kind"], "ready">, string> = {
 export const ResearchView = ({
   state,
   opened = "lenses",
+  ...trip
 }: {
   state: GlanceState;
   opened?: JobKey;
-}) => {
+} & TripProps) => {
   const [open, setOpen] = useState<JobKey | null>(opened);
   if (state.kind !== "ready") {
     return <Alert>{MESSAGES[state.kind]}</Alert>;
@@ -63,12 +64,15 @@ export const ResearchView = ({
     <div className="flex flex-col gap-3">
       <Status glance={glance} newer={newer} />
       <Notes glance={glance} />
-      <Jobs glance={glance} onOpen={setOpen} open={open} />
+      <Jobs glance={glance} onOpen={setOpen} open={open} {...trip} />
     </div>
   );
 };
 
 /** The Research page of a Save's text; "" for no Save. */
-export const ResearchPage = ({ rawJson }: { rawJson: string }) => (
-  <ResearchView state={useGlance(rawJson)} />
+export const ResearchPage = ({
+  rawJson,
+  ...trip
+}: { rawJson: string } & TripProps) => (
+  <ResearchView state={useGlance(rawJson)} {...trip} />
 );

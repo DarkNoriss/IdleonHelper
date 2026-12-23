@@ -11,6 +11,7 @@ import {
   missingOnes,
   noTripReason,
   openWorlds,
+  characterOf,
   type TripMemory,
   wayTo,
 } from "./trip";
@@ -202,8 +203,7 @@ describe("no trip at all", () => {
     rolls: number | null = 3
   ) =>
     noTripReason(
-      research,
-      travel,
+      characterOf(research, travel),
       missingOnes(research, travel, NOTHING),
       rolls
     );

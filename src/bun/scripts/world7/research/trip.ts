@@ -18,6 +18,7 @@ import {
   type NotOnTrip,
   noTripReason,
   openWorlds,
+  characterOf,
   type Way,
   wayTo,
 } from "../../../../shared/research/trip";
@@ -164,8 +165,7 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
   /** Why there is nothing to do now; null when there is. */
   const nothingToDo = (missing: readonly MissingOne[]): string | null => {
     const reason = noTripReason(
-      known.research,
-      known.travel,
+      characterOf(known.research, known.travel),
       missing,
       rollsLeft()
     );

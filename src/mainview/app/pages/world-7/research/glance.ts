@@ -1,6 +1,7 @@
 // What the Research page shows of a Save (#405), as plain data. The page's
 // worker works it out (ADR 0014): it parses the whole Save.
 import { parseResearch } from "@/parsers/research";
+import { parseTravel } from "@/parsers/travel";
 import { OBSERVATION_MAPS, type ObservationMap } from "@/shared/research/maps";
 import {
   canTurnShapes,
@@ -18,7 +19,14 @@ import {
   SHAPES,
   SQUARES,
 } from "@/shared/research/tables";
+import {
+  missingOnes,
+  type NotOnTrip,
+  type TripCharacter,
+  characterOf,
+} from "@/shared/research/trip";
 import type { LensKind, ResearchData } from "@/types/research";
+import type { TravelData } from "@/types/travel";
 
 export type ObservationGlance = {
   observation: number;
@@ -39,6 +47,8 @@ export type MissingObservation = {
   /** The roll that finds it, or any higher one. */
   roll: number;
   map: ObservationMap | null;
+  /** Why a trip leaves it out; null when it does not. */
+  notOnTrip: NotOnTrip | null;
 };
 
 export type SquareGlance = {
@@ -74,8 +84,9 @@ export type ResearchGlance = {
   rollsLeft: number | null;
   secondsToReset: number | null;
   observations: ObservationGlance[];
-  /** Open and not found, the lowest roll first. */
+  /** Open and not found, in the order a trip goes for them. */
   missing: MissingObservation[];
+  character: TripCharacter;
   /** Every Lens, by kind. */
   lenses: Map<LensKind | null, number>;
   lensesOnNone: number;
@@ -141,18 +152,18 @@ const observationsOf = (
 };
 
 const missingOf = (
-  { observations }: ResearchData,
-  open: number | null
+  research: ResearchData,
+  travel: TravelData | null
 ): MissingObservation[] =>
-  OBSERVATIONS.slice(0, open ?? 0)
-    .map(({ name, roll, map }, o) => ({
-      observation: o,
-      name,
+  missingOnes(research, travel, { notSeen: [], found: [] }).map(
+    ({ observation, roll, map, notOnTrip }) => ({
+      observation,
+      name: OBSERVATIONS[observation]!.name,
       roll,
       map: OBSERVATION_MAPS.get(map) ?? null,
-    }))
-    .filter(({ observation }) => !observations[observation]?.found)
-    .sort((a, b) => a.roll - b.roll);
+      notOnTrip,
+    })
+  );
 
 const countByKind = (kinds: (LensKind | null)[]) => {
   const counts = new Map<LensKind | null, number>();
@@ -162,7 +173,10 @@ const countByKind = (kinds: (LensKind | null)[]) => {
   return counts;
 };
 
-export const glanceOf = (research: ResearchData): ResearchGlance => {
+export const glanceOf = (
+  research: ResearchData,
+  travel: TravelData | null
+): ResearchGlance => {
   const { activeCharacter, characters, observations } = research;
   const level = activeCharacter?.level ?? null;
   const exp = activeCharacter?.exp ?? null;
@@ -216,7 +230,8 @@ export const glanceOf = (research: ResearchData): ResearchGlance => {
     rollsLeft: research.rollsLeft,
     secondsToReset: research.secondsToReset,
     observations: observationsOf(research, open),
-    missing: missingOf(research, open),
+    missing: missingOf(research, travel),
+    character: characterOf(research, travel),
     lenses: countByKind(research.lenses.map(({ kind }) => kind)),
     lensesOnNone: research.lenses.filter(
       ({ observation }) => observation === null
@@ -242,6 +257,7 @@ export const glanceOf = (research: ResearchData): ResearchGlance => {
 
 /** The glance at a Save's text; null when it holds no Research. */
 export const readGlance = (rawJson: string): ResearchGlance | null => {
-  const research = parseResearch(JSON.parse(rawJson));
-  return research === null ? null : glanceOf(research);
+  const save: unknown = JSON.parse(rawJson);
+  const research = parseResearch(save);
+  return research === null ? null : glanceOf(research, parseTravel(save));
 };

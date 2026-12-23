@@ -5,11 +5,14 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import * as parserModule from "@/parsers/research";
 import { SQUARES } from "@/shared/research/tables";
+import type { ResearchTripState } from "@/types/scripts";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
 import { readGlance } from "./glance";
 import { createGlanceReader } from "./glance-off-thread";
 import type { JobKey } from "./jobs";
 import { ResearchPage, ResearchView } from "./research-page";
+import { TRIP_LABEL, TripAction } from "./trip-action";
+import { tripNow } from "./trip-now";
 
 /** The Sample Save's text, with keys of `data` or the envelope replaced. */
 const saveText = (
@@ -37,6 +40,12 @@ const atLevel = (level: number, character = 2) => {
   return { [key]: levels };
 };
 
+/** What the page gets from the main process: nothing seen yet. */
+const TRIP = {
+  seen: null,
+  tripButton: createElement("button", null, TRIP_LABEL),
+};
+
 const render = (rawJson = saveText(), opened?: JobKey): string => {
   const glance = readGlance(rawJson);
   return renderToStaticMarkup(
@@ -46,6 +55,7 @@ const render = (rawJson = saveText(), opened?: JobKey): string => {
           ? { kind: "no-research" }
           : { kind: "ready", glance, newer: false },
       opened,
+      ...TRIP,
     })
   );
 };
@@ -72,8 +82,8 @@ describe("the four rows", () => {
     ]);
   });
 
-  it("are the page's only buttons: none does nothing", () => {
-    expect(render().match(/<button/g)).toHaveLength(4);
+  it("have one more button, the trip's: none does nothing", () => {
+    expect(render().match(/<button/g)).toHaveLength(4 + 1);
     expect(render()).not.toContain("<input");
   });
 });
@@ -114,7 +124,7 @@ describe("what the Save says", () => {
   it("the missing Observations with their roll, map and place", () => {
     const page = text(render(saveText(), "observations"));
     expect(page).toContain(
-      "3 open Observations missing: Coralcave Coral, Unblinking Eye, Monster Decoy"
+      "3 open Observations missing: Unblinking Eye, Coralcave Coral, Monster Decoy"
     );
     expect(page).toContain(
       "Coralcave Coral roll 100 or more Coralcave Outskirts, World 7 on the World 7 map at 450, 122"
@@ -186,6 +196,72 @@ describe("what the Save says", () => {
   });
 });
 
+describe("the Observation trip", () => {
+  const NOW = 1_800_000_000_000;
+  /** Saved a minute before NOW. */
+  const glance = readGlance(
+    saveText({
+      TimeAway: { GlobalTime: NOW / 1000 - 60, ShopRestock: 8886 },
+    })
+  )!;
+  const seen: ResearchTripState = { rolls: null, notSeen: [], found: [] };
+
+  it("has a button that says a roll cannot be taken back", () => {
+    const page = text(render());
+    expect(page).toContain("use all rolls: a roll cannot be taken back");
+    expect(page).toContain("takes the active character off its map");
+  });
+
+  it("says why there is none", () => {
+    const save = saveText(research((key) => (key[7]![2] = 0)));
+    expect(text(render(save))).toContain("nothing to do now: no roll left");
+  });
+
+  it("names what is left out and why", () => {
+    const save = saveText(research((key) => (key[2]![13] = 0)));
+    expect(text(render(save, "observations"))).toContain(
+      "left out: yours to find"
+    );
+    const kills = JSON.parse(sampleSave.data.KLA_2) as number[][];
+    kills[310]![0] = 5;
+    const closed = saveText({ KLA_2: JSON.stringify(kills) });
+    expect(text(render(closed, "observations"))).toContain(
+      "left out: the active character has not opened the way to it"
+    );
+  });
+
+  it("takes the rolls the last trip saw until a Save is newer", () => {
+    const rolls = { left: 0, seenAt: NOW - 1000, until: NOW + 1000 };
+    const { rollsLeft, noTrip } = tripNow(glance, { ...seen, rolls }, NOW);
+    expect([rollsLeft, noTrip]).toEqual([0, "no-rolls"]);
+    const before = { ...rolls, seenAt: NOW - 120_000 };
+    const newer = tripNow(glance, { ...seen, rolls: before }, NOW);
+    expect(newer.rollsLeft).toBe(8);
+    const reset = { ...rolls, until: NOW - 1 };
+    expect(tripNow(glance, { ...seen, rolls: reset }, NOW).rollsLeft).toBe(8);
+  });
+
+  it("names the map whose sparkles were not seen, until the reset", () => {
+    const notSeen = [{ observation: 26, until: NOW + 1000 }];
+    const trip = tripNow(glance, { ...seen, notSeen }, NOW);
+    const html = renderToStaticMarkup(
+      createElement(TripAction, { trip, button: null })
+    );
+    expect(text(html)).toContain(
+      "sparkles not seen today on Coralcave Outskirts"
+    );
+    const after = tripNow(glance, { ...seen, notSeen }, NOW + 2000);
+    expect(after.missing.every(({ notOnTrip }) => notOnTrip === null)).toBe(
+      true
+    );
+  });
+
+  it("drops one that was found since", () => {
+    const { missing } = tripNow(glance, { ...seen, found: [27] }, NOW);
+    expect(missing.map(({ observation }) => observation)).toEqual([26, 28]);
+  });
+});
+
 describe("what shows only when it applies", () => {
   it("another character with a higher Research level", () => {
     expect(text(render())).not.toContain("has a higher Research level");
@@ -221,6 +297,7 @@ describe("what shows only when it applies", () => {
           glance: { ...glance, countedAsZero: [], pointsLeft: 11 },
           newer: false,
         },
+        ...TRIP,
       })
     );
     expect(text(known)).not.toContain("counted as 0");
@@ -249,7 +326,9 @@ describe("what shows only when it applies", () => {
 
 describe("without anything to show", () => {
   const page = (rawJson: string) =>
-    text(renderToStaticMarkup(createElement(ResearchPage, { rawJson })));
+    text(
+      renderToStaticMarkup(createElement(ResearchPage, { rawJson, ...TRIP }))
+    );
 
   it("says that there is no Save", () => {
     expect(page("")).toContain("no Save yet");
@@ -277,7 +356,7 @@ describe("reading the Save off the page's thread", () => {
     const parse = spyOn(JSON, "parse");
     try {
       const html = renderToStaticMarkup(
-        createElement(ResearchPage, { rawJson: save })
+        createElement(ResearchPage, { rawJson: save, ...TRIP })
       );
       expect(html).toContain("reading Research from the Save");
       expect(parse).not.toHaveBeenCalled();
