@@ -2,11 +2,15 @@
 // (ADR 0006), for tests of a Target or a text on real Frames.
 
 import { join } from "node:path";
-import type {
-  ClassifyRequest,
-  Game,
-  ReadTextRequest,
-  Target,
+import {
+  type ClassifyRequest,
+  type Game,
+  isTarget,
+  namedTargets,
+  type ReadTextRequest,
+  type Sighting,
+  type Target,
+  type Targets,
 } from "../../../game/game";
 import { gameDefaults } from "../../../game/game-defaults";
 import { resolveImagePath } from "../../../game/image-path";
@@ -29,18 +33,25 @@ export const createFrameGame = (backend: TestBackend, frame: string): Game => {
   };
   return {
     ...createFakeGame().game,
-    look: (async ({ image, matcher, region, threshold }: Target) => {
-      const { sightings } = await ask<{ sightings: { target: [] } }>("look", {
-        targets: {
-          target: {
-            image: resolveImagePath(image, ASSETS),
-            matcher: matcher ?? { kind: "gray" },
-            region: region ?? null,
-            threshold: threshold ?? gameDefaults.threshold,
-          },
-        },
+    look: (async (asked: Target | Targets) => {
+      const { sightings } = await ask<{
+        sightings: Record<string, Sighting[]>;
+      }>("look", {
+        targets: Object.fromEntries(
+          Object.entries(namedTargets(asked)).map(
+            ([name, { image, matcher, region, threshold }]) => [
+              name,
+              {
+                image: resolveImagePath(image, ASSETS),
+                matcher: matcher ?? { kind: "gray" },
+                region: region ?? null,
+                threshold: threshold ?? gameDefaults.threshold,
+              },
+            ]
+          )
+        ),
       });
-      return sightings.target;
+      return isTarget(asked) ? sightings.target : sightings;
     }) as unknown as Game["look"],
     readText: (request: ReadTextRequest) =>
       ask("readText", {
