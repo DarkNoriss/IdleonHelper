@@ -9,7 +9,7 @@ Everything known about **Construction** lives in one pure module in `src/shared`
 1. **Flags**: a ranking. They stand on the cheapest locked **Cog slots**, and those places take no **Cog**.
 2. **Side columns**: a count over every split of the three kinds, the best **Small cogs** of each kind first. The place within a column does not matter.
 3. **Cog board**: annealing over swaps, on the weighted sum of logarithms of ADR 0061. Many short runs, each from the board as it lies. A **Player cog** at a maker may come in, a joined Excogia square moves as a block, and four loose pieces are tried joined. A **Cog**'s own numbers always count, as on a young account they matter. While a **Flag** stands on the board, the boost of a **Cog** on that **Flag** counts in the **Flaggy rate** term.
-4. **Pruning**: every change that adds less than 0.05% to the goal per drag is taken back.
+4. **Pruning**: every change that adds less than 0.05% to the goal per drag is taken back. A joined Excogia square goes back whole or not at all: taken apart it boosts nothing, though the numbers in the **Save** still show its boost.
 5. **Buildings**: a ranking by the **Building order**.
 
 A board is laid again only when the plan gains at least 1% of the goal: the weighted mean of the three rates, not one of them. Drags have no upper limit.

@@ -498,3 +498,7 @@ _Avoid_: Cycle (alone), visit
 **Construction session**:
 All the **Construction Cycles** of one **Construction Auto** **Queue item**, each with the summary it left.
 _Avoid_: Auto session, history
+
+**Construction page**:
+The page that shows the **Cog board**, the **Flags**, the **Buildings** and the new **Cogs** as the **Save** has them, what **Construction Auto** would do next and why, and starts its modes.
+_Avoid_: Construction advisor (**Advisor** is the Sushi Station's), solver page
