@@ -223,7 +223,24 @@ describe("The Grid shape plan of a small account", () => {
     expect(moved).toBeGreaterThan(5);
   });
 
-  it("looks at places 2 px apart inside the grid and never turns a shape", () => {
+  it("takes the place that needs fewer steps when the EXP and the boosts are equal", () => {
+    const shapes: GridShape[] = [
+      { x: 314, y: 296, angle: 0 },
+      { x: 232, y: 168, angle: 35 },
+      { x: 354, y: 162, angle: 0 },
+      { x: 320, y: 140, angle: 0 },
+    ];
+    const bare = KNOWN.squares.map((square) => ({ ...square, shape: null }));
+    const owners = plannedOwners(bare, shapes);
+    const squares = bare.map((square, i) => ({
+      ...square,
+      shape: owners.get(i)?.[0] ?? null,
+    }));
+    const task = { ...input, account: { ...KNOWN, squares }, shapes };
+    expect(planShapes(task, "today").moves).toHaveLength(4);
+  });
+
+  it("looks at places 2 px apart on the Research grid and never turns a shape", () => {
     for (const seed of SEEDS) {
       const task = smallInput(seed);
       const plan = planShapes(task, "today");
@@ -288,7 +305,7 @@ describe("Lenses and shapes in turn", () => {
   it("plan the Lenses again for the shapes that squares 52, 72 and 93 get", () => {
     // One Glass and two Observations: the later one counts more alone, the
     // earlier one with its Insight once the microsquare, which lies beside
-    // the grid here, raises square 93.
+    // its squares here, raises square 93.
     const [earlier, later] = [20, 25];
     const account: ResearchAccount = {
       ...withOwners(KNOWN, { 93: null, 94: null }),

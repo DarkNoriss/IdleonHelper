@@ -2,7 +2,7 @@
 
 _#371, on the findings of #367, #368, #370 and #388 and a model run of its own. The searches for the **Lenses** (#410), the buys (#412) and the **Grid shapes** (#414) are built._
 
-Each time **Research Auto** plans, it looks a full 30 days ahead. There is no fixed last day it works towards. **Buys**, **Lenses** and **Grid shapes** are three searches in that order, and all three compare layouts by one score: Research EXP per hour now, plus what the **Insight** gained per hour is worth over those 30 days. The formulas and the game's rules live in one pure module that the Script, its worker and the page share (as ADR 0009 did for the Sushi Station).
+Each time **Research Auto** plans, it looks a full 30 days ahead. There is no fixed last day it works towards. **Buys**, **Lenses** and **Grid shapes** are three searches in that order, and all three compare layouts by one score: Research EXP per hour now, plus what the **Insight** gained per hour is worth over those 30 days (for the shapes, see also below). The formulas and the game's rules live in one pure module that the Script, its worker and the page share (as ADR 0009 did for the Sushi Station).
 
 ## Why
 
@@ -20,7 +20,7 @@ Modelled on the real account over 90 days, planned daily. EXP in total, against 
 
 **Recomputed with the built rules (#410).** The model above left out Jelly 7, which multiplies **Insight** EXP by 1.4 on that account. The same daily plans, without finds, played forward by `src/shared/research/lens-plan.ts`: **+30% at day 30, +80% at day 60 and +105% at day 90**; the total passes the unmoved layout between day 14 and day 30. The fixed periods, the finds and the least gain were not measured again. Still modelled, not seen in the game.
 
-**Grid shapes are also played over the 30 days (#414).** The score sees one day, the first of an investment, while a shape lies for weeks. For the known Save's planned Lenses the score wants the diamond on squares 91 and 92 as well: +0.23% at once and +0.37% over 30 days. The blue circle on square 125 alone, the best layout for today's EXP, gives +0.46% and +0.49%. So both layouts are searched, by the score and by today's EXP, both are played forward with daily **Lens** plans, and the one that earns more over the 30 days is the plan, if that is at least 0.1% too. With shapes planned again every day the score's layouts were ahead at day 90 (+0.69% against +0.50%), so this too is not proven best.
+**Grid shapes are also played over the 30 days (#414).** The score sees one day, the first of an investment, while a shape lies for weeks. For the known Save's planned Lenses the score wants the diamond on squares 91 and 92 as well: +0.23% at once and +0.37% over 30 days. The blue circle on square 125 alone, the best layout for today's EXP, gives +0.46% and +0.49%. So both layouts are searched, by the score and by today's EXP, both are played forward with daily **Lens** plans, and the one that earns more over the 30 days is the plan, if that is at least 0.1% too. With shapes planned again every day the score's layouts were ahead at day 90 (+0.69% against +0.50%), so this too is not proven best. When square 52, 72 or 93 changes its owner, **Lenses** and shapes are planned again, at most three rounds, and the Lenses are those for the shapes chosen.
 
 ## Considered
 

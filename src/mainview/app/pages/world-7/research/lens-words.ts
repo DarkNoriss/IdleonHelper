@@ -8,10 +8,14 @@ import type { LensPlanState } from "./use-lens-plan";
 import { count, percentText } from "./words";
 
 /** A gain as the page gives it; from nothing there is no percent. */
-const gainText = (gain: number | null, estimate: boolean): string =>
+export const gainText = (
+  gain: number | null,
+  estimate: boolean,
+  decimals = 1
+): string =>
   gain === null
     ? "from nothing"
-    : `${percentText(gain)} EXP${estimate ? " (estimate)" : ""}`;
+    : `${percentText(gain, decimals)} EXP${estimate ? " (estimate)" : ""}`;
 
 /** Today's gain rests on what one Kaleidoscope adds alone; that over 30 days
  *  also on the Additive part, which nothing measures yet (ADR 0051). */

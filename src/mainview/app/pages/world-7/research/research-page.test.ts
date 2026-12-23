@@ -93,7 +93,7 @@ describe("the four rows", () => {
   it("are the page's only buttons, with the open board's three layouts", () => {
     expect(render().match(/<button/g)).toHaveLength(4 + 3);
     expect(render(saveText(), "buy").match(/<button/g)).toHaveLength(4 + 3);
-    expect(render(saveText(), "shapes").match(/<button/g)).toHaveLength(4);
+    expect(render(saveText(), "shapes").match(/<button/g)).toHaveLength(4 + 3);
     expect(render()).not.toContain("<input");
   });
 });

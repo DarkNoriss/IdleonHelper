@@ -1,34 +1,32 @@
 // The Research page's words for the Grid shape plan (#414).
-import type { ShapeMove } from "@/shared/research/shape-moves";
-import { SHAPES } from "@/shared/research/tables";
+import { percentOf, type ShapeMove } from "@/shared/research/shape-moves";
 import type { ResearchGlance, SquareGlance } from "./glance";
+import { gainText } from "./lens-words";
 import type { LensAnswer } from "./plan-job";
 import type { LensPlanState } from "./use-lens-plan";
-import { bonusName, count, percentText, squareAt } from "./words";
+import { bonusName, count, squareAt } from "./words";
 
 type ShapeAnswer = LensAnswer["shapes"];
-
-const boostOf = (shape: number | null): number =>
-  shape === null ? 0 : (SHAPES[shape]?.percent ?? 0);
 
 /** What a plan changes of one Grid square's boost, in percent points. */
 export type BoostChange = {
   square: SquareGlance;
-  /** The Grid shape that raises it afterwards. */
-  shape: number | null;
   before: number;
   after: number;
 };
 
-/** The Grid squares whose boost a plan changes. */
+/** The Grid squares whose boost a plan changes. One nobody bought has no
+ *  bonus to boost. */
 export const boostChanges = (
   squares: readonly SquareGlance[],
   plan: ShapeAnswer
 ): BoostChange[] =>
   squares.flatMap((square) => {
     const shape = plan.squares[square.index]?.shape ?? null;
-    const [before, after] = [boostOf(square.shape), boostOf(shape)];
-    return before === after ? [] : [{ square, shape, before, after }];
+    const [before, after] = [percentOf(square.shape), percentOf(shape)];
+    return square.level === 0 || before === after
+      ? []
+      : [{ square, before, after }];
   });
 
 export const shapeText = ({ shapes }: ResearchGlance): string => {
@@ -39,11 +37,9 @@ export const shapeText = ({ shapes }: ResearchGlance): string => {
     : `${count(shapes.length, "Grid shape")} on ${count(total("squares"), "Grid square")}, ${count(total("expSquares"), "EXP square")} among them`;
 };
 
-/** A shape plan can gain less than 1%, so small gains get two decimals. */
-const gainText = (gain: number | null, estimate: boolean): string =>
-  gain === null
-    ? "from nothing"
-    : `${percentText(gain, Math.abs(gain) < 0.01 ? 2 : 1)} EXP${estimate ? " (estimate)" : ""}`;
+/** A shape plan can gain less than 1%: that gets two decimals. */
+const decimals = (gain: number | null): number =>
+  gain !== null && Math.abs(gain) < 0.01 ? 2 : 1;
 
 /** The row's own lines, or null while there is no plan to speak of. */
 export const shapePlanText = (
@@ -63,7 +59,7 @@ export const shapePlanText = (
   const touched = new Set(moves.map(({ shape }) => shape)).size;
   return {
     now: `Move ${touched} of ${count(shapes.length, "Grid shape")}, in ${count(moves.length, "step")}`,
-    more: `at once ${gainText(atOnce, missing.length > 0)} · in 30 days ${gainText(in30Days, true)}`,
+    more: `at once ${gainText(atOnce, missing.length > 0, decimals(atOnce))} · in 30 days ${gainText(in30Days, true, decimals(in30Days))}`,
   };
 };
 
@@ -81,10 +77,7 @@ export const shapeNotes = (
   changes: readonly BoostChange[]
 ): { warn: boolean; text: string }[] => {
   const { moves, asPlanned, proven, shortest, missing } = plan;
-  // A square nobody bought has no bonus to lose.
-  const lost = changes.filter(
-    ({ square, before, after }) => square.level > 0 && after < before
-  );
+  const lost = changes.filter(({ before, after }) => after < before);
   const list = (isExp: boolean): string =>
     lost
       .filter(({ square }) => square.isExp === isExp)

@@ -6,6 +6,8 @@
 import type { GridShape, GridSquare } from "@/types/research";
 import { distance, touchSets } from "./shape-places";
 import {
+  type Box,
+  boxAround,
   canPress,
   cornersAt,
   playSteps,
@@ -19,7 +21,7 @@ import { type Point, SHAPES } from "./tables";
  *  press alone. */
 export type ShapeMove = {
   shape: number;
-  /** `aside` waits inside the grid, out of the way of another shape. */
+  /** `aside` waits on the Research grid, out of the way of another shape. */
   kind: "aside" | "place" | "press";
   /** Where the shape lies afterwards. */
   to: Point;
@@ -35,8 +37,8 @@ const SETTLING_PASSES = 3;
 /**
  * The passes one move can make. Whether the game makes one at the old place
  * between the press and an `instant` drag is not known (an open question in
- * docs/game-data/research.md), so every move is played both ways and only
- * what both give counts.
+ * docs/game-data/research.md), so every move is played both ways. An order
+ * is as planned only by both, and is worth the lower of the two.
  */
 const READINGS: readonly ((move: ShapeMove) => ShapeStep[])[] = [
   ({ shape, to }) => [
@@ -52,6 +54,9 @@ const READINGS: readonly ((move: ShapeMove) => ShapeStep[])[] = [
 
 export const percentOf = (shape: number | null): number =>
   shape === null ? 0 : (SHAPES[shape]?.percent ?? 0);
+
+export const samePlace = (a: Point, b: Point): boolean =>
+  a.x === b.x && a.y === b.y;
 
 /** For every bought Grid square the shapes that may own it at these places:
  *  the one with the largest bonus. With equal bonuses the present owner keeps
@@ -86,19 +91,8 @@ export const plannedOwners = (
   return owners;
 };
 
-type Box = { left: number; top: number; right: number; bottom: number };
-
-const boxOf = (shape: number, place: GridShape): Box => {
-  const corners = cornersAt(shape, place);
-  const xs = corners.map(({ x }) => x);
-  const ys = corners.map(({ y }) => y);
-  return {
-    left: Math.min(...xs),
-    top: Math.min(...ys),
-    right: Math.max(...xs),
-    bottom: Math.max(...ys),
-  };
-};
+const boxOf = (shape: number, place: GridShape): Box =>
+  boxAround(cornersAt(shape, place));
 
 const overlap = (a: Box, b: Box): boolean =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
@@ -176,10 +170,7 @@ const involved = (
   const on = (square: number): number[] =>
     all.filter((shape) => touched.some((sets) => sets[shape]!.has(square)));
   const found = new Set(
-    all.filter(
-      (shape) =>
-        from[shape]!.x !== to[shape]!.x || from[shape]!.y !== to[shape]!.y
-    )
+    all.filter((shape) => !samePlace(from[shape]!, to[shape]!))
   );
   for (const [square, may] of owners) {
     const owner = squares[square]!.shape;
@@ -217,8 +208,6 @@ type State = {
   grids: readonly ShapeGrid[];
   moves: readonly ShapeMove[];
 };
-
-const samePlace = (a: Point, b: Point): boolean => a.x === b.x && a.y === b.y;
 
 const nameOf = ({ grids }: State): string =>
   grids

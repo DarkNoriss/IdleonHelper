@@ -7,18 +7,25 @@ import type { GridShape, GridSquare } from "@/types/research";
 import { isSquareOpen } from "./rules";
 import { COLUMNS, type Point, SHAPES, SQUARES } from "./tables";
 
+/** Pixels from one Grid square to the next. */
+const PITCH = 30;
+/** The first point of square 0, and how far apart a square's points are. */
+const FIRST = { x: 18, y: 27 };
+const SPREAD = 21;
+const ROWS = 12;
+
 /** The four points of a Grid square the game tests, in its order: top left,
  *  top right, bottom left, bottom right. */
 const POINTS: readonly (readonly Point[])[] = Array.from(
-  { length: 240 },
+  { length: COLUMNS * ROWS },
   (_, square) => {
-    const x = 18 + 30 * (square % COLUMNS);
-    const y = 27 + 30 * Math.floor(square / COLUMNS);
+    const x = FIRST.x + PITCH * (square % COLUMNS);
+    const y = FIRST.y + PITCH * Math.floor(square / COLUMNS);
     return [
       { x, y },
-      { x: x + 21, y },
-      { x, y: y + 21 },
-      { x: x + 21, y: y + 21 },
+      { x: x + SPREAD, y },
+      { x, y: y + SPREAD },
+      { x: x + SPREAD, y: y + SPREAD },
     ];
   }
 );
@@ -67,19 +74,32 @@ const isInside = (point: Point, corners: readonly Point[]): boolean => {
 const touches = (corners: readonly Point[], square: number): boolean =>
   pointsOf(square).some((point) => isInside(point, corners));
 
+export type Box = { left: number; top: number; right: number; bottom: number };
+
+/** The smallest box around some corners. */
+export const boxAround = (corners: readonly Point[]): Box => {
+  const xs = corners.map(({ x }) => x);
+  const ys = corners.map(({ y }) => y);
+  return {
+    left: Math.min(...xs),
+    top: Math.min(...ys),
+    right: Math.max(...xs),
+    bottom: Math.max(...ys),
+  };
+};
+
 /** The Grid squares in use that a Grid shape touches at a place. */
 export const touchedSquares = (shape: number, place: GridShape): number[] => {
   const corners = cornersAt(shape, place);
-  const xs = corners.map(({ x }) => x);
-  const ys = corners.map(({ y }) => y);
+  const { left, top, right, bottom } = boxAround(corners);
   // Only the squares near its outline: a search asks for many places.
-  const firstColumn = Math.max(0, Math.floor((Math.min(...xs) - 39) / 30));
-  const lastColumn = Math.min(
-    COLUMNS - 1,
-    Math.floor((Math.max(...xs) - 18) / 30)
-  );
-  const firstRow = Math.max(0, Math.floor((Math.min(...ys) - 48) / 30));
-  const lastRow = Math.floor((Math.max(...ys) - 27) / 30);
+  const from = (edge: number, first: number): number =>
+    Math.max(0, Math.floor((edge - first - SPREAD) / PITCH));
+  const to = (edge: number, first: number, count: number): number =>
+    Math.min(count - 1, Math.floor((edge - first) / PITCH));
+  const [firstColumn, firstRow] = [from(left, FIRST.x), from(top, FIRST.y)];
+  const lastColumn = to(right, FIRST.x, COLUMNS);
+  const lastRow = to(bottom, FIRST.y, ROWS);
   const touched: number[] = [];
   for (let row = firstRow; row <= lastRow; row++) {
     for (let column = firstColumn; column <= lastColumn; column++) {
@@ -110,10 +130,10 @@ export const canPress = (
   const above = shapes
     .map((other, i) => (i > shape ? cornersAt(i, other) : []))
     .slice(shape + 1);
-  const xs = own.map(({ x }) => x);
-  const ys = own.map(({ y }) => y);
-  for (let y = Math.min(...ys) + 2; y < Math.max(...ys); y += 4) {
-    for (let x = Math.min(...xs) + 2; x < Math.max(...xs); x += 4) {
+  const { left, top, right, bottom } = boxAround(own);
+  // A press needs a spot, not a pixel: every fourth one is looked at.
+  for (let y = top + 2; y < bottom; y += 4) {
+    for (let x = left + 2; x < right; x += 4) {
       const point = { x, y };
       if (
         isInside(point, own) &&

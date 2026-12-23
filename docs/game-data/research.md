@@ -217,4 +217,4 @@ From N.js, step `f` of `_customEvent_ResearchStuffs`, read for #388 and #404 on 
 1. What `[6][4s+3]`, `[7][0]`, `[7][15..19]`, `[10]` and `[13]` hold.
 2. What fields 1 to 3 of a `companion.l` entry hold, what an upgraded companion 27 gives, and whether a pet bonus token turns 27's Arcade doubling on: the Research parser says yes, the Sushi Station and alchemy parsers no.
 3. The real AFK rate: about 73% by the formula on the supervisor's account, not measured.
-4. Whether the game makes a pass over the Grid squares at a shape's old place between the press and an `instant` drag. The Grid shape plan (#414) plays every move both ways and counts only what both give. It also takes no square as still due for another offer when it starts, since the Save does not say.
+4. Whether the game makes a pass over the Grid squares at a shape's old place between the press and an `instant` drag. The Grid shape plan (#414) plays every move both ways: an order is as planned only when both end that way, and is worth the lower of the two. It also takes no square as still due for another offer when it starts, since the Save does not say.

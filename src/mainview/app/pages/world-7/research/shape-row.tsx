@@ -1,5 +1,6 @@
-// The open Grid shapes row: the grid with the today / changes / after switch,
+// The open Grid shapes row: the Research grid with the today / changes / after switch,
 // the steps in their order, and what they cost (#414).
+import { samePlace } from "@/shared/research/shape-moves";
 import { cornersAt } from "@/shared/research/shapes";
 import type { GridShape } from "@/types/research";
 import { shapeColor } from "./colors";
@@ -103,8 +104,7 @@ export const ShapeBoard = ({
   const changes = answer === null ? [] : boostChanges(squares, answer);
   const places = shown === "today" ? shapePlaces : (answer?.shapes ?? []);
   const moved = (shape: number): boolean =>
-    shapePlaces[shape]?.x !== places[shape]?.x ||
-    shapePlaces[shape]?.y !== places[shape]?.y;
+    !samePlace(shapePlaces[shape]!, places[shape]!);
   const drawn =
     answer === null || shown === "today"
       ? squares

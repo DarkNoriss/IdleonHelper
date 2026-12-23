@@ -46,7 +46,9 @@ export const SHAPE_LAYOUT_LIMIT = 20_000;
 /** How often Lenses and Grid shapes are planned in turn. */
 const ROUNDS = 3;
 
-/** The Grid squares through which the best Lenses depend on the shapes. */
+/** The Grid squares through which the best Lenses for today's EXP depend on
+ *  the shapes (#367). Squares 91, 92 and 94 also weigh in what Insight is
+ *  worth; by #371 they start no new round. */
 const LENS_SQUARES = [52, 72, 93] as const;
 
 export type ShapePlan = {
@@ -72,7 +74,11 @@ export type ShapePlan = {
 
 // ── The score ───────────────────────────────────────────────────────────────
 
-type Score = (squares: readonly GridSquare[]) => number;
+type Score = {
+  of: (squares: readonly GridSquare[]) => number;
+  /** False when a search for what Insight is worth stopped at its limit. */
+  proven: boolean;
+};
 
 /** What a search looks for: the score of ADR 0056, or today's EXP alone. */
 export type ShapeGoal = "30 days" | "today";
@@ -86,9 +92,12 @@ const scoreOf = (
   goal: ShapeGoal
 ): Score => {
   if (goal === "today") {
-    return (squares) => expPerHour({ ...account, squares }, multiplier).value;
+    return {
+      of: (squares) => expPerHour({ ...account, squares }, multiplier).value,
+      proven: true,
+    };
   }
-  const { worth } = insightWorth({ account, multiplier });
+  const { worth, proven } = insightWorth({ account, multiplier });
   const measure = (squares: readonly GridSquare[]) => {
     const placed = { ...account, squares };
     const rate = expPerHour(placed, multiplier).value;
@@ -104,10 +113,11 @@ const scoreOf = (
     };
   };
   const now = measure(account.squares);
-  return (squares) => {
+  const of = (squares: readonly GridSquare[]): number => {
     const { rate, perLevel, later } = measure(squares);
     return rate + later * (now.perLevel > 0 ? perLevel / now.perLevel : 1);
   };
+  return { of, proven };
 };
 
 // ── The search ──────────────────────────────────────────────────────────────
@@ -144,6 +154,12 @@ const countBits = (bits: number): number => {
 
 const within = (a: Bits, b: Bits): boolean =>
   (a[0] & ~b[0]) === 0 && (a[1] & ~b[1]) === 0;
+
+const without = (a: Bits, b: Bits): Bits => [a[0] & ~b[0], a[1] & ~b[1]];
+
+/** The order in which the search gives shapes their squares. */
+const strongestFirst = (a: number, b: number): number =>
+  percentOf(b) - percentOf(a) || a - b;
 
 /** A place worth trying for one shape, by what the search looks at. */
 type Choice = {
@@ -212,9 +228,7 @@ const search = (
   countedSquares: number,
   limit: number
 ): Layout => {
-  const order = choices
-    .map((_, shape) => shape)
-    .sort((a, b) => percentOf(b) - percentOf(a) || a - b);
+  const order = choices.map((_, shape) => shape).sort(strongestFirst);
   const size = countedSquares;
   const has = ([low, high]: Bits, at: number): boolean =>
     ((at < 31 ? low >> at : high >> (at - 31)) & 1) === 1;
@@ -325,8 +339,8 @@ const search = (
 };
 
 /** A place for every shape that moves: of those that give what was chosen,
- *  the one that boosts the most other bought squares, then the one with the
- *  fewest shared squares, then the nearest. */
+ *  the one with the fewest squares shared with another shape, which can cost
+ *  a step, then the one that boosts the most bought squares, then the nearest. */
 const settlePlaces = (
   { account: { squares }, shapes }: ShapePlanInput,
   chosen: readonly (Choice | null)[],
@@ -347,26 +361,35 @@ const settlePlaces = (
         : [[shape, new Set(bought(touchedSquares(shape, place)))]]
     )
   );
-  for (const { one, shape } of moving.sort(
-    (a, b) => percentOf(b.shape) - percentOf(a.shape)
+  for (const { one, shape } of moving.sort((a, b) =>
+    strongestFirst(a.shape, b.shape)
   )) {
+    // What a stronger shape touches is not this one's, so it does not matter
+    // whether it touches that too.
+    const stronger = new Set(
+      [...settled].flatMap(([other, on]) =>
+        strongestFirst(other, shape) < 0 ? [...on] : []
+      )
+    );
+    const [hidesCounted, hidesKept] = [counted, kept].map((order) =>
+      bitsOf([...stronger], order)
+    ) as [Bits, Bits];
+    const nameOf = (raises: Bits, keeps: Bits): string =>
+      `${without(raises, hidesCounted)} ${without(keeps, hidesKept)}`;
+    const wanted = nameOf(one.counted, one.kept);
     const others = new Set([...settled.values()].flatMap((on) => [...on]));
     let best: { place: Point; on: number[]; rank: number[] } | null = null;
     for (const set of sets[shape]!) {
-      const same =
-        `${bitsOf(set.squares, counted)} ${bitsOf(set.squares, kept)}` ===
-        `${one.counted} ${one.kept}`;
-      if (!same) {
+      if (
+        nameOf(bitsOf(set.squares, counted), bitsOf(set.squares, kept)) !==
+        wanted
+      ) {
         continue;
       }
       const on = bought(set.squares);
       const shared = on.filter((square) => others.has(square)).length;
       for (const place of set.places) {
-        const rank = [
-          shared - on.length,
-          shared,
-          distance(place, shapes[shape]!),
-        ];
+        const rank = [shared, -on.length, distance(place, shapes[shape]!)];
         const at = best ? rank.findIndex((n, i) => n !== best!.rank[i]) : 0;
         if (best === null || (at >= 0 && rank[at]! < best.rank[at]!)) {
           best = { place, on, rank };
@@ -417,7 +440,10 @@ export const planShapes = (
   const { counted: _, ...account } = input.account;
   const { shapes, multiplier } = input;
   const { squares } = account;
-  const score = scoreOf({ account, multiplier }, goal);
+  const { of: score, proven: worthProven } = scoreOf(
+    { account, multiplier },
+    goal
+  );
   const rate = (of: readonly GridSquare[]): number =>
     expPerHour({ ...account, squares: of }, multiplier).value;
   const missing = [
@@ -474,6 +500,7 @@ export const planShapes = (
     countedList.length,
     layouts
   );
+  const proven = found.proven && worthProven;
   const to = settlePlaces(
     { account, multiplier, shapes },
     found.choices,
@@ -490,11 +517,11 @@ export const planShapes = (
     })
   );
   if (ideal < now * (1 + LEAST_GAIN)) {
-    return stay(found.proven);
+    return stay(proven);
   }
   const played = findMoves({ squares, from: shapes, to }, score, moveLimit);
   if (score(played.squares) < now * (1 + LEAST_GAIN)) {
-    return stay(found.proven);
+    return stay(proven);
   }
   return {
     shapes: to,
@@ -502,7 +529,7 @@ export const planShapes = (
     moves: [...played.moves],
     atOnce: gain(rate(played.squares), rate(squares)),
     asPlanned: played.asPlanned,
-    proven: found.proven,
+    proven,
     shortest: played.shortest,
     missing,
   };
@@ -523,8 +550,7 @@ export type LayoutPlans = {
 
 /**
  * Lenses first, for the shapes as they lie, then the shapes for those Lenses.
- * The best Lenses depend on the shapes only through three squares: when one of
- * them changed its owner, both are planned again.
+ * When square 52, 72 or 93 changed its owner, both are planned again.
  *
  * Shapes stay for long, while the score sees only the first day of the Lenses,
  * when an investment has just begun. So the layout that is best by the score
@@ -579,43 +605,48 @@ export const planLayout = (input: ShapePlanInput): LayoutPlans => {
     );
   };
 
-  let { invest } = lenses;
+  const sameForLenses = (
+    a: readonly GridSquare[],
+    b: readonly GridSquare[]
+  ): boolean => LENS_SQUARES.every((i) => a[i]?.shape === b[i]?.shape);
+  const lensesFor = (squares: readonly GridSquare[]): LensPlan =>
+    sameForLenses(squares, account.squares)
+      ? lenses.invest
+      : planLenses({ multiplier, account: { ...account, squares } }).invest;
+
   let plannedFor: readonly GridSquare[] = account.squares;
-  let best: { invest: LensPlan; shapes: LayoutPlans["shapes"] } | null = null;
+  let best: LayoutPlans["shapes"] | null = null;
   for (let round = 0; round < ROUNDS; round++) {
-    const shapes = planFor(invest);
-    // With the same shapes the later Lenses are those planned for them.
-    if (
-      best === null ||
-      (shapes.in30Days ?? 0) >= (best.shapes.in30Days ?? 0)
-    ) {
-      best = { invest, shapes };
+    const shapes = planFor(lensesFor(plannedFor));
+    if (best === null || (shapes.in30Days ?? 0) > (best.in30Days ?? 0)) {
+      best = shapes;
     }
-    if (
-      LENS_SQUARES.every(
-        (i) => shapes.squares[i]?.shape === plannedFor[i]?.shape
-      )
-    ) {
+    if (sameForLenses(shapes.squares, plannedFor)) {
       break;
     }
     plannedFor = shapes.squares;
-    ({ invest } = planLenses({
-      multiplier,
-      account: { ...account, squares: plannedFor },
-    }));
   }
-  const { invest: placed, shapes } = best!;
+  const shapes = best!;
+  // An earlier round may have won: the Lenses are those for its shapes.
+  const invest = lensesFor(shapes.squares);
+  const rate = (
+    placed: readonly PlacedLens[],
+    squares: readonly GridSquare[]
+  ): number =>
+    expPerHour({ ...account, lenses: placed, squares }, multiplier).value;
   // The Lenses move first, so their gain is on the present shapes.
-  const rate = (of: readonly PlacedLens[]): number =>
-    expPerHour({ ...account, lenses: of }, multiplier).value;
+  const moved = rate(invest.lenses, account.squares);
   return {
     lenses: {
       ...lenses,
       invest: {
-        ...placed,
-        atOnce: gain(rate(placed.lenses), rate(account.lenses)),
+        ...invest,
+        atOnce: gain(moved, rate(account.lenses, account.squares)),
       },
     },
-    shapes,
+    shapes: {
+      ...shapes,
+      atOnce: gain(rate(invest.lenses, shapes.squares), moved),
+    },
   };
 };

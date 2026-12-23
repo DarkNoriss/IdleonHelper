@@ -90,6 +90,7 @@ describe("the Grid shapes row", () => {
     );
     // I10 is at level 0.
     expect(page).not.toContain("I10 Materials Science (");
+    expect(times(render(planned()), 'data-boost="loses"')).toBe(5);
     expect(page).toContain(
       "EXP squares that lose one, already counted in the gain: K10 Pts Every Ten (+15% gone)"
     );
@@ -185,7 +186,8 @@ describe("the Grid shapes row", () => {
   });
 
   it("has nothing to plan without a Grid shape", () => {
-    const html = render(planned(), undefined, {
+    const none = planned({ moves: [], shapes: [] });
+    const html = render(none, undefined, {
       ...GLANCE,
       shapes: [],
       shapePlaces: [],
@@ -211,9 +213,25 @@ describe("planning the Grid shapes off the page's thread", () => {
   });
 
   it("gives the same plan as in place, and plans nothing here", async () => {
+    // Three Observations, two Lenses and one shape: a small plan (ADR 0043).
+    const small = {
+      ...INPUT,
+      account: {
+        ...INPUT.account,
+        observations: INPUT.account.observations.map((observation, o) => ({
+          ...observation,
+          found: o < 3,
+        })),
+        lenses: (["magnifyingGlass", "opticalMonocle"] as const).map(
+          (kind) => ({ kind, observation: 0 })
+        ),
+      },
+      shapes: INPUT.shapes.slice(0, 1),
+    };
+    const here = planJob(small);
     const plan = spyOn(planModule, "planLayout");
     try {
-      expect(await planner.ask(INPUT)).toEqual(ANSWER);
+      expect(await planner.ask(small)).toEqual(here);
       expect(plan).not.toHaveBeenCalled();
     } finally {
       plan.mockRestore();
