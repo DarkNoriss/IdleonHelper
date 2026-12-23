@@ -234,7 +234,7 @@ describe("the Observation trip", () => {
     const rolls = { left: 0, seenAt: NOW - 1000, until: NOW + 1000 };
     const { rollsLeft, noTrip } = tripNow(glance, { ...seen, rolls }, NOW);
     expect([rollsLeft, noTrip]).toEqual([0, "no-rolls"]);
-    const before = { ...rolls, seenAt: NOW - 120_000 };
+    const before = { ...rolls, seenAt: NOW - 600_000 };
     const newer = tripNow(glance, { ...seen, rolls: before }, NOW);
     expect(newer.rollsLeft).toBe(8);
     const reset = { ...rolls, until: NOW - 1 };

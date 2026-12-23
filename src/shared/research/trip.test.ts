@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
-import { parseTravel } from "@/parsers/travel";
+import { parseWhereabouts } from "@/parsers/whereabouts";
 import type { ResearchData } from "@/types/research";
-import type { KillsLeft, TravelData } from "@/types/travel";
+import type { KillsLeft, Whereabouts } from "@/types/whereabouts";
 import sampleSave from "../../../docs/game-data/sample-save.json";
 import { ARRIVALS, LEFT_TO_THE_PLAYER } from "./arrivals";
 import { OBSERVATIONS } from "./tables";
@@ -18,7 +18,7 @@ import {
 import { GAME_MAPS } from "./world-map";
 
 /** The known account: on map 300, every world and its own way open. */
-const TRAVEL = parseTravel(sampleSave)!;
+const TRAVEL = parseWhereabouts(sampleSave)!;
 const NOTHING: TripMemory = { notSeen: [], found: [] };
 
 /** The kills left with some portals changed: `{ "310.0": 5 }`. */
@@ -31,7 +31,7 @@ const withKills = (kills: KillsLeft, changes: Record<string, number>) => {
   return copy;
 };
 
-const closed = (...portals: string[]): TravelData => ({
+const closed = (...portals: string[]): Whereabouts => ({
   ...TRAVEL,
   killsLeft: withKills(
     TRAVEL.killsLeft,
@@ -180,9 +180,10 @@ describe("the order", () => {
 describe("one no trip can go for", () => {
   const why = (
     observation: number,
-    travel: TravelData | null = TRAVEL,
+    whereabouts: Whereabouts | null = TRAVEL,
     memory = NOTHING
-  ) => missingOnes(missing([observation], 100), travel, memory)[0]?.notOnTrip;
+  ) =>
+    missingOnes(missing([observation], 100), whereabouts, memory)[0]?.notOnTrip;
 
   it("says why", () => {
     expect(why(13)).toBe("portal");
@@ -199,12 +200,12 @@ describe("one no trip can go for", () => {
 describe("no trip at all", () => {
   const reason = (
     research: ResearchData,
-    travel: TravelData | null = TRAVEL,
+    whereabouts: Whereabouts | null = TRAVEL,
     rolls: number | null = 3
   ) =>
     noTripReason(
-      characterOf(research, travel),
-      missingOnes(research, travel, NOTHING),
+      characterOf(research, whereabouts),
+      missingOnes(research, whereabouts, NOTHING),
       rolls
     );
 

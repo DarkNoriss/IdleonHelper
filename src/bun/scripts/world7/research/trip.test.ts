@@ -148,6 +148,74 @@ describe("a roll that takes the panel away", () => {
   });
 });
 
+describe("a roll no Save has answered yet", () => {
+  test("holds the next Run too, until a Save has", async () => {
+    const run = sim({ missing: [26, 27], outcomes: ["find"] });
+    await runObservationTrip(run.deps);
+    const sent = run.input().length;
+    await runObservationTrip(run.deps);
+    expect(run.input()).toHaveLength(sent);
+    expect(run.logs.at(-1)).toContain("no Save says yet");
+
+    run.saves.push(1000);
+    await runObservationTrip(run.deps);
+    expect(run.state.rolled).toEqual([27, 26, 26]);
+    expect(run.deps.memory.trip(run.deps.now())).toEqual({
+      notSeen: [],
+      found: [27],
+    });
+  });
+
+  test("holds the next Run after a stop as well", async () => {
+    let isStopped = false;
+    const run = sim({
+      onCall: (op, { rolled }) => {
+        if (op === "look" && rolled.length === 1 && !isStopped) {
+          isStopped = true;
+          throw new OperationCancelledError();
+        }
+      },
+    });
+    await expect(runObservationTrip(run.deps)).rejects.toBeInstanceOf(
+      OperationCancelledError
+    );
+    await runObservationTrip(run.deps);
+    expect(run.state.rolled).toHaveLength(1);
+    expect(run.logs.at(-1)).toContain("no Save says yet");
+  });
+});
+
+describe("the daily reset passing during a trip", () => {
+  /** The Save expects it four seconds from the start. */
+  const atReset = (options: Partial<SimOptions>) => {
+    const run = sim(options);
+    const saved = run.deps.save.latest()!;
+    const data = {
+      ...saved.save.data,
+      TimeAway: {
+        GlobalTime: run.deps.now() / 1000 - 86_400 + 4,
+        ShopRestock: 86_400,
+      },
+    };
+    run.deps.save.latest = () =>
+      ({ ...saved, save: { ...saved.save, data } }) as typeof saved;
+    return run;
+  };
+
+  test("does not send the character out again once the panel says none is left", async () => {
+    const run = atReset({});
+    await runObservationTrip(run.deps);
+    expect(run.state.teleportedTo).toEqual([311, 305]);
+    expect(run.state).toMatchObject({ rolls: 0, map: 305, auto: "on" });
+  });
+
+  test("nor for sparkles that did not come into view", async () => {
+    const run = atReset({ hidden: [311] });
+    await runObservationTrip(run.deps);
+    expect(run.state.teleportedTo).toEqual([311, 305]);
+  });
+});
+
 describe("clicks the game does not count", () => {
   test("one is sent again, three end the trip", async () => {
     const once = sim({ rolls: 1, outcomes: ["lost", "miss"] });
@@ -274,6 +342,26 @@ describe("a trip that does not end by itself", () => {
     await runObservationTrip(run.deps);
     expect(run.state).toMatchObject({ map: 305, auto: "on", rolled: [] });
     expect(run.logs.join("\n")).toContain("no teleport left");
+  });
+
+  test("no teleport left for the way home still turns AUTO back on", async () => {
+    const run = sim({ teleports: 1 });
+    await expect(runObservationTrip(run.deps)).rejects.toThrow(
+      "it is on Coralcave Outskirts, and AUTO is on again"
+    );
+    expect(run.state).toMatchObject({ map: 311, auto: "on" });
+  });
+
+  test("a stop before it has left says so", async () => {
+    const run = sim({
+      onCall: () => {
+        throw new OperationCancelledError();
+      },
+    });
+    await expect(runObservationTrip(run.deps)).rejects.toBeInstanceOf(
+      OperationCancelledError
+    );
+    expect(run.logs.at(-1)).toContain("on Balloon Bay by the Save");
   });
 
   test("a point that takes no click is left out and TELEPORT never pressed for it", async () => {

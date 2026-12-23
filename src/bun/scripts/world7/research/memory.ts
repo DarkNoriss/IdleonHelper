@@ -2,18 +2,19 @@
 // across Runs (#408): the rolls left, the Observations found, and the
 // sparkles that did not come into view.
 
-import type { TripMemory } from "../../../../shared/research/trip";
-import { CLOUD_WRITE_INTERVAL_MS } from "../../../../shared/save-lag";
+import { newestRolls, type TripMemory } from "../../../../shared/research/trip";
 import type { ResearchTripState } from "../../../../types/scripts";
 
 const DAY_MS = 24 * 60 * 60_000;
 
-/** The rolls left by the Save, when it was received, and its next reset. */
+/** The rolls left by the Save, and when it was received. */
 export type SavedRolls = {
   left: number | null;
   receivedAt: number;
-  resetAt: number;
 };
+
+/** A roll with the count before it, and when it was sent. */
+export type OpenRoll = { observation: number; before: number; sentAt: number };
 
 /** When the day's rolls are set anew, by a Save's clock; a day from now when
  *  the Save does not say. The game's clock may run slower than ours, so the
@@ -34,6 +35,7 @@ export const createTripMemory = (
   publish: (state: ResearchTripState) => void = () => {}
 ) => {
   let state: ResearchTripState = { rolls: null, notSeen: [], found: [] };
+  let open: OpenRoll | null = null;
   const set = (next: ResearchTripState): void => {
     state = next;
     publish(next);
@@ -47,12 +49,19 @@ export const createTripMemory = (
   return {
     /** The rolls left: the screen's count until a Save can know better. */
     rollsLeft: (saved: SavedRolls, now: number): number | null => {
-      const { rolls } = at(now);
-      const isSaveOlder =
-        rolls !== null &&
-        (saved.receivedAt <= rolls.seenAt ||
-          now < rolls.seenAt + CLOUD_WRITE_INTERVAL_MS);
-      return isSaveOlder ? rolls.left : saved.left;
+      return newestRolls(at(now).rolls, {
+        left: saved.left,
+        at: saved.receivedAt,
+      });
+    },
+    /** A roll was sent and its answer is not known yet: no other may follow
+     *  before it is, not even in a later Run. */
+    openRoll: (): OpenRoll | null => open,
+    rollSent: (roll: OpenRoll): void => {
+      open = roll;
+    },
+    rollAnswered: (): void => {
+      open = null;
     },
     trip: (now: number): TripMemory => ({
       notSeen: at(now).notSeen.map(({ observation }) => observation),

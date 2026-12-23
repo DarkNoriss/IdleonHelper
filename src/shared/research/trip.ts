@@ -5,13 +5,13 @@
  * @see docs/game-data/world-map.md
  */
 import type { ResearchData } from "@/types/research";
-import type { KillsLeft, TravelData } from "@/types/travel";
+import type { KillsLeft, Whereabouts } from "@/types/whereabouts";
+import { CLOUD_WRITE_INTERVAL_MS } from "../save-lag";
 import { ARRIVALS, type Arrival, LEFT_TO_THE_PLAYER } from "./arrivals";
 import { lensSum, openObservations } from "./rules";
 import { OBSERVATIONS } from "./tables";
-import { PORTALS_TO, townOf, worldOf } from "./world-map";
+import { PORTALS_TO, townOf, worldOf, WORLDS } from "./world-map";
 
-const WORLDS = 7;
 const THE_OASIS = 73;
 const THE_RIFT = 166;
 
@@ -41,7 +41,7 @@ const killsAt = (kills: KillsLeft, map: number, portal: number): number =>
 
 /** How many tabs the world map has for the active character: a world's town
  *  opens the next one. */
-export const openWorlds = ({ killsLeft }: TravelData): number => {
+export const openWorlds = ({ killsLeft }: Whereabouts): number => {
   let worlds = 1;
   while (worlds < WORLDS && killsAt(killsLeft, townOf(worlds), 0) <= 0) {
     worlds++;
@@ -50,7 +50,7 @@ export const openWorlds = ({ killsLeft }: TravelData): number => {
 };
 
 const isPortalOpen = (
-  { killsLeft, killsLeftOfAll }: TravelData,
+  { killsLeft, killsLeftOfAll }: Whereabouts,
   map: number,
   portal: number
 ): boolean => {
@@ -66,20 +66,20 @@ const isPortalOpen = (
 
 /** Whether the world map can send the active character to a map an
  *  Observation trip stops at. */
-export const canReach = (travel: TravelData, map: number): boolean => {
-  if (worldOf(map) > openWorlds(travel)) {
+export const canReach = (whereabouts: Whereabouts, map: number): boolean => {
+  if (worldOf(map) > openWorlds(whereabouts)) {
     return false;
   }
   if (map === THE_OASIS) {
-    return travel.oasisOpen;
+    return whereabouts.oasisOpen;
   }
   if (map === THE_RIFT) {
-    return travel.riftOpen;
+    return whereabouts.riftOpen;
   }
   return (
     ALWAYS_OPEN.has(map) ||
     (PORTALS_TO.get(map) ?? []).some(([from, portal]) =>
-      isPortalOpen(travel, from, portal)
+      isPortalOpen(whereabouts, from, portal)
     )
   );
 };
@@ -96,13 +96,13 @@ export type Way = {
 
 /** The way from the map the character is on; null when none is open. */
 export const wayTo = (
-  travel: TravelData,
+  whereabouts: Whereabouts,
   observation: number,
   from: number
 ): Way | null => {
   const map = OBSERVATIONS[observation]?.map;
   const arrivals = ARRIVALS.get(observation);
-  if (map === undefined || !arrivals || !canReach(travel, map)) {
+  if (map === undefined || !arrivals || !canReach(whereabouts, map)) {
     return null;
   }
   const { inView, hiddenFrom } = arrivals;
@@ -125,14 +125,14 @@ export const wayTo = (
     }
   }
   // A town first: nothing attacks the character there.
-  for (let world = openWorlds(travel); elsewhere && world >= 1; world--) {
+  for (let world = openWorlds(whereabouts); elsewhere && world >= 1; world--) {
     const town = townOf(world);
     if (town !== from && town !== map && !isNeighbour(town)) {
       return way(town, elsewhere);
     }
   }
   for (const arrival of inView) {
-    if (arrival.from !== null && canReach(travel, arrival.from)) {
+    if (arrival.from !== null && canReach(whereabouts, arrival.from)) {
       return way(arrival.from, arrival);
     }
   }
@@ -143,6 +143,16 @@ export const wayTo = (
  *  map is not open, the way that shows the sparkles is not, or they did not
  *  come into view earlier today. */
 export type NotOnTrip = "portal" | "panel" | "closed" | "no-way" | "not-seen";
+
+/** Why, for the page and the Script's log. */
+export const NOT_ON_TRIP_TEXT: Record<NotOnTrip, string> = {
+  portal: "yours to find: a trip only goes to maps with a point",
+  panel: "yours to find: its panel is behind the top of the game's window",
+  closed: "the active character has not opened the way to it",
+  "no-way": "the map it must come from is not open to the active character",
+  "not-seen":
+    "its sparkles did not come into view there today: not tried again before the reset",
+};
 
 export type MissingOne = {
   observation: number;
@@ -179,7 +189,7 @@ const worthOf = (
  *  the lowest roll first, then the one that adds more Research EXP. */
 export const missingOnes = (
   research: ResearchData,
-  travel: TravelData | null,
+  whereabouts: Whereabouts | null,
   { notSeen, found }: TripMemory
 ): MissingOne[] => {
   const level = research.activeCharacter?.level ?? null;
@@ -192,13 +202,14 @@ export const missingOnes = (
     if (left !== undefined) {
       return left;
     }
-    if (travel === null || !canReach(travel, map)) {
+    if (whereabouts === null || !canReach(whereabouts, map)) {
       return "closed";
     }
     if (notSeen.includes(observation)) {
       return "not-seen";
     }
-    return wayTo(travel, observation, travel.currentMap ?? map) === null
+    return wayTo(whereabouts, observation, whereabouts.currentMap ?? map) ===
+      null
       ? "no-way"
       : null;
   };
@@ -224,6 +235,16 @@ export const missingOnes = (
     }));
 };
 
+/** The rolls left: the panel's count while a Save may not show it yet. */
+export const newestRolls = (
+  seen: { left: number; seenAt: number } | null,
+  saved: { left: number | null; at: number | null }
+): number | null =>
+  seen !== null &&
+  (saved.at === null || saved.at < seen.seenAt + CLOUD_WRITE_INTERVAL_MS)
+    ? seen.left
+    : saved.left;
+
 /** Why there is no trip to make. */
 export type NoTrip =
   | "level-unknown"
@@ -232,6 +253,7 @@ export type NoTrip =
   | "rolls-unknown"
   | "map-unknown"
   | "teleport-bane"
+  | "in-form"
   | "no-map";
 
 /** What a trip needs to know of the active character. */
@@ -240,20 +262,22 @@ export type TripCharacter = {
   level: number | null;
   currentMap: number | null;
   carriesTeleportBane: boolean;
+  isInForm: boolean;
 };
 
 export const characterOf = (
   { activeCharacter }: ResearchData,
-  travel: TravelData | null
+  whereabouts: Whereabouts | null
 ): TripCharacter => ({
   level: activeCharacter?.level ?? null,
-  currentMap: travel?.currentMap ?? null,
-  carriesTeleportBane: travel?.carriesTeleportBane ?? false,
+  currentMap: whereabouts?.currentMap ?? null,
+  carriesTeleportBane: whereabouts?.carriesTeleportBane ?? false,
+  isInForm: whereabouts?.isInForm ?? false,
 });
 
 /** null when there is a trip to make; `rollsLeft` is the newest count known. */
 export const noTripReason = (
-  { level, currentMap, carriesTeleportBane }: TripCharacter,
+  { level, currentMap, carriesTeleportBane, isInForm }: TripCharacter,
   missing: readonly Pick<MissingOne, "notOnTrip">[],
   rollsLeft: number | null
 ): NoTrip | null => {
@@ -275,6 +299,9 @@ export const noTripReason = (
   if (carriesTeleportBane) {
     return "teleport-bane";
   }
+  if (isInForm) {
+    return "in-form";
+  }
   return missing.every(({ notOnTrip }) => notOnTrip !== null) ? "no-map" : null;
 };
 
@@ -287,5 +314,7 @@ export const NO_TRIP_TEXT: Record<NoTrip, string> = {
   "map-unknown": "the Save does not say where the active character is",
   "teleport-bane":
     "the character carries an item (Quest105) that kills it when it teleports",
+  "in-form":
+    "the character is in its Tempest or Arcanist form, which changes the maps it can go to",
   "no-map": "no map of a missing Observation can be reached now",
 };

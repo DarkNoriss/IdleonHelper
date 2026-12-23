@@ -7,12 +7,12 @@
 // second time. TELEPORT is clicked only once the title names the map wanted.
 // See docs/game-data/world-map.md.
 
-import { GAME_MAPS } from "../../../shared/research/world-map";
+import { GAME_MAPS, WORLDS } from "../../../shared/research/world-map";
 import type { ClassifyRequest, Game, Point } from "../../game/game";
 import { titleText } from "../_shared/game-text";
 import { MAP_BUTTON, TELEPORT_BUTTON } from "./world-map";
 
-export type Traveller = {
+export type Teleporter = {
   game: Game;
   /** Waits; throws when the Run is cancelled. */
   wait: (ms: number) => Promise<void>;
@@ -22,7 +22,6 @@ export type Traveller = {
   worlds: number;
 };
 
-const WORLDS = 7;
 /** The highest world's tab, and the way down to the next. */
 const TOP_TAB: Point = { x: 38, y: 86 };
 const TAB_STEP = 32;
@@ -86,7 +85,7 @@ const names = (title: MapTitle | null, map: number): boolean => {
 export const shownWorld = async ({
   game,
   worlds,
-}: Pick<Traveller, "game" | "worlds">): Promise<number | null> => {
+}: Pick<Teleporter, "game" | "worlds">): Promise<number | null> => {
   const tabs = await game.classify(TABS_REQUEST);
   const shown = tabs.flatMap(({ nonZeroPixels }, i) =>
     nonZeroPixels >= SHOWN_TAB_PIXELS ? [i] : []
@@ -96,7 +95,7 @@ export const shownWorld = async ({
 
 /** Asks until it is answered with something, or null after `forMs`. */
 const until = async <T>(
-  { wait }: Traveller,
+  { wait }: Teleporter,
   forMs: number,
   ask: () => Promise<T | null>
 ): Promise<T | null> => {
@@ -109,22 +108,24 @@ const until = async <T>(
   }
 };
 
-const openWorldMap = async (traveller: Traveller): Promise<MapTitle | null> => {
-  const { game, clearScreen } = traveller;
+const openWorldMap = async (
+  teleporter: Teleporter
+): Promise<MapTitle | null> => {
+  const { game, clearScreen } = teleporter;
   await clearScreen();
   if ((await game.clickWhenSeen(MAP_BUTTON)) === null) {
     return null;
   }
-  return until(traveller, MAP_OPENS_MS, () => readMapTitle(game));
+  return until(teleporter, MAP_OPENS_MS, () => readMapTitle(game));
 };
 
 const selectOnce = async (
-  traveller: Traveller,
+  teleporter: Teleporter,
   map: number
 ): Promise<MapTitle["kind"] | null> => {
-  const { game, worlds } = traveller;
+  const { game, worlds } = teleporter;
   const target = GAME_MAPS.get(map);
-  const title = await openWorldMap(traveller);
+  const title = await openWorldMap(teleporter);
   if (title === null || !target?.point || target.world > worlds) {
     return null;
   }
@@ -132,11 +133,11 @@ const selectOnce = async (
     return title.kind;
   }
   const wanted = () =>
-    until(traveller, CLICK_SHOWS_MS, async () => {
+    until(teleporter, CLICK_SHOWS_MS, async () => {
       const now = await readMapTitle(game);
       return names(now, map) ? now : null;
     });
-  const shown = await shownWorld(traveller);
+  const shown = await shownWorld(teleporter);
   if (shown === null) {
     return null;
   }
@@ -145,14 +146,14 @@ const selectOnce = async (
       x: TOP_TAB.x,
       y: TOP_TAB.y + (worlds - target.world) * TAB_STEP,
     });
-    const isShown = await until(traveller, CLICK_SHOWS_MS, async () =>
-      (await shownWorld(traveller)) === target.world ? true : null
+    const isShown = await until(teleporter, CLICK_SHOWS_MS, async () =>
+      (await shownWorld(teleporter)) === target.world ? true : null
     );
     if (isShown === null) {
       return null;
     }
     // The tab selected its town, and the title may be a Frame behind.
-    await traveller.wait(POLL_MS);
+    await teleporter.wait(POLL_MS);
     const now = await readMapTitle(game);
     if (names(now, map)) {
       return now!.kind;
@@ -168,7 +169,7 @@ const selectOnce = async (
  * selected. The world map stays open.
  */
 export const selectMap = async (
-  traveller: Traveller,
+  teleporter: Teleporter,
   map: number
 ): Promise<"current" | "selected" | "closed"> => {
   if (!GAME_MAPS.get(map)?.point) {
@@ -176,7 +177,7 @@ export const selectMap = async (
   }
   // A new try opens the world map anew instead of clicking again.
   for (let tries = 0; tries < SELECT_TRIES; tries++) {
-    const kind = await selectOnce(traveller, map);
+    const kind = await selectOnce(teleporter, map);
     if (kind !== null) {
       return kind;
     }
@@ -186,11 +187,11 @@ export const selectMap = async (
 
 /** Whether the character is on a map, by the world map's title. */
 export const isOnMap = async (
-  traveller: Traveller,
+  teleporter: Teleporter,
   map: number
 ): Promise<boolean> => {
-  const title = await openWorldMap(traveller);
-  await traveller.clearScreen();
+  const title = await openWorldMap(teleporter);
+  await teleporter.clearScreen();
   return title?.kind === "current" && names(title, map);
 };
 
@@ -201,17 +202,17 @@ export type TeleportResult = "arrived" | "here" | "closed" | "stayed";
 /** Teleports to a map. "arrived" means the world map has closed and a map is
  *  on screen: which one is the caller's to check. */
 export const teleportTo = async (
-  traveller: Traveller,
+  teleporter: Teleporter,
   map: number
 ): Promise<TeleportResult> => {
-  const { game, wait, clearScreen } = traveller;
-  const selected = await selectMap(traveller, map);
+  const { game, wait, clearScreen } = teleporter;
+  const selected = await selectMap(teleporter, map);
   if (selected !== "selected") {
     await clearScreen();
     return selected === "current" ? "here" : "closed";
   }
   await game.click(TELEPORT_BUTTON);
-  const closed = await until(traveller, MAP_CLOSES_MS, async () =>
+  const closed = await until(teleporter, MAP_CLOSES_MS, async () =>
     (await readMapTitle(game)) === null ? true : null
   );
   if (closed === null) {
