@@ -25,9 +25,9 @@ The tools are on the throwaway branch `research/staircase-start`: `cycle.ts`, `s
 | ---------------------------- | ------------ | ---------- | ---------- | ---------------- | ---- | ----------------------------- | ---- | -------------------- |
 | the planner (main)           | Combo first  | 9          | 1.93e19    | 1.00x            | –    | 1.00x                         | –    | 44,592               |
 | **whole-Burst Progress**     | Combo first  | 9          | 2.13e19    | **1.105x**       | 8    | **1.078x**                    | 9    | 44,609               |
-| whole-Burst **Combo**        | Combo first  | 9          | 2.08e19    | 1.080x           | 8    | 1.059x                        | 7    | 44,672               |
+| whole-Burst **Combo**        | Combo first  | 9          | 2.08e19    | 1.080x           | 8    | 1.059x                        | 8    | 44,672               |
 | the planner                  | no **Combo** | 9          | 1.95e19    | 1.016x           | 4    | 0.988x                        | 2    | 42,843               |
-| whole-Burst Progress         | no **Combo** | 9          | 1.87e19    | 0.966x           | 3    | 0.942x                        | 4    | 43,690               |
+| whole-Burst Progress         | no **Combo** | 9          | 1.87e19    | 0.966x           | 3    | 0.942x                        | 3    | 43,690               |
 | this **Burst** plus the next | Combo first  | 2          | 2.15e19    | 1.057x           | 2    | 1.056x                        | 2    | 46,242               |
 
 - **Does the Combo cost Progress?** At the start, yes: picking by Progress beats picking by **Combo**. Inside a plan, no: with no **Combo** anywhere the station makes 13 % less Progress than with the rule chosen. "No **Combo**" is Priority Auto's held objective (ADR 0035) without its **Combo** record term.
