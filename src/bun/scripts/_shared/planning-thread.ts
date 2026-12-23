@@ -68,8 +68,10 @@ export const createPlanningThread = <Request, Answer>(options: {
    */
   readonly answerInPlace: ((request: Request) => Answer) | null;
   readonly log: (level: "warn", msg: string) => void;
+  /** What the log lines call the worker. */
+  readonly workerName?: string;
 }): PlanningThread<Request, Answer> => {
-  const { workerPath, answerInPlace, log } = options;
+  const { workerPath, answerInPlace, log, workerName = "planning" } = options;
   const { answer: inPlace } = planningInPlace<Request, Answer>(
     answerInPlace ??
       (() => {
@@ -92,8 +94,8 @@ export const createPlanningThread = <Request, Answer>(options: {
       log(
         "warn",
         answerInPlace === null
-          ? `planning worker ${why} — nothing plans in its place`
-          : `planning worker ${why} — planning runs on the Bun main thread, so Stop may be answered late`
+          ? `${workerName} worker ${why} — nothing answers in its place`
+          : `${workerName} worker ${why} — planning runs on the Bun main thread, so Stop may be answered late`
       );
     }
     onThread = true;
@@ -118,9 +120,9 @@ export const createPlanningThread = <Request, Answer>(options: {
       pending.delete(id);
       log(
         "warn",
-        `planning request not sent to the worker (${messageOf(error)}) — ${
+        `${workerName} request not sent to the worker (${messageOf(error)}) — ${
           answerInPlace === null
-            ? "not planned"
+            ? "not answered"
             : "planned on the Bun main thread"
         }`
       );

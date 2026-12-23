@@ -1,6 +1,6 @@
 # Research (World 7)
 
-What the Save's `Research` key holds, the per-character keys behind it, what the companions add, and the game's formulas. Read by `src/parsers/research.ts`, `src/parsers/research-grid.ts`, `src/parsers/square-conditions.ts` and `src/parsers/chest.ts`; the formulas are `src/shared/research/rules.ts`, where the Lenses are on screen `src/shared/research/lens-moves.ts`, the rule for who owns a square `src/shared/research/shapes.ts` (the Grid shape plan and its moves build on it: `shape-plan.ts` and `shape-moves.ts` beside it) and the game's tables `src/shared/research/tables.ts`. Format: [README](README.md).
+What the Save's `Research` key holds, the per-character keys behind it, what the companions add, and the game's formulas. Read by `src/parsers/research.ts`, `src/parsers/research-grid.ts`, `src/parsers/square-conditions.ts` and `src/parsers/chest.ts`; the formulas are `src/shared/research/rules.ts`, where the Lenses are on screen `src/shared/research/lens-moves.ts`, the rule for who owns a square `src/shared/research/shapes.ts` (the Grid shape plan and its moves build on it: `shape-plan.ts` and `shape-moves.ts` beside it) and the game's tables `src/shared/research/tables.ts`. `src/bun/local-save/local-save.ts` reads `UserInfo[0]`, `GetPlayersUsernames`, `CloudsaveTimer` and `MinimizeTime` from the Local save (#488). Format: [README](README.md).
 
 ## Sources
 
