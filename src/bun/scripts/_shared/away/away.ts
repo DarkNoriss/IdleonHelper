@@ -1,6 +1,5 @@
 // A Script that takes the active character off its map and brings it back
-// (ADR 0055): sure of the map before it leaves, with AUTO as it was. The
-// Observation trip and the modes on the Research screen share it.
+// (ADR 0055): sure of the map before it leaves, with AUTO as it was.
 
 import { errorMessage } from "../../../../shared/error-message";
 import { GAME_MAPS } from "../../../../shared/research/world-map";

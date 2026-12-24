@@ -4,8 +4,8 @@
 import { saveHolder } from "../../../save/save-holder";
 import { getState, setState } from "../../../state-hub";
 import { logger } from "../../../utils/index";
+import type { AwayLog } from "../../_shared/away/away";
 import { createAfterRestart } from "./after-restart";
-import type { AwayLog } from "./away";
 import { createBuyMemory } from "./buy-memory";
 import { createLensMemory } from "./lens-memory";
 import { createTripMemory } from "./memory";
