@@ -405,6 +405,17 @@ describe("what the rules need besides", () => {
     expect(parsed().salts).toEqual([null, null, null, null, null, null]);
   });
 
+  it("does not take a salt whose amount cannot be read for 0", () => {
+    const { salts } = parsed({
+      ChestOrder: ["Refinery1", "Refinery2", "Refinery1"],
+      ChestQuantity: [70, 5, "x"],
+      PTimeAway_0: 9e9,
+      InventoryOrder_0: ["Blank"],
+      ItemQTY_0: [0],
+    });
+    expect(salts).toEqual([null, 5, 0, 0, 0, 0]);
+  });
+
   it("has the levels and bonuses of other features", () => {
     expect(parsed(PURCHASES).bonuses).toEqual({
       gemSparePlaces: 0,

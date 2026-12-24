@@ -6,6 +6,7 @@ import { parseConstruction } from "@/parsers/construction";
 import { parseDaily } from "@/parsers/daily";
 import { type EmperorData, parseEmperor } from "@/parsers/emperor";
 import { parseGrimoire } from "@/parsers/grimoire";
+import { type MissingSalt, parseMissingSalts } from "@/parsers/missing-salts";
 import { parseSushiStation } from "@/parsers/sushi-station";
 import { parseTesseract } from "@/parsers/tesseract";
 import type { Daily } from "@/shared/daily-allowance";
@@ -22,6 +23,7 @@ type GameDataContextType = {
   construction: ParsedConstructionData | null;
   bossFarmer: BossFarmerData | null;
   daily: Daily | null;
+  missingSalts: MissingSalt[] | null;
   emperor: EmperorData | null;
   sushiStation: SushiStationData | null;
   compass: CompassData | null;
@@ -34,6 +36,7 @@ const EMPTY_GAME_DATA: GameDataContextType = {
   construction: null,
   bossFarmer: null,
   daily: null,
+  missingSalts: null,
   emperor: null,
   sushiStation: null,
   compass: null,
@@ -71,6 +74,7 @@ const parseGameData = (json: RawJson | null): GameDataContextType => {
     construction: parseOrNull(json, parseConstruction, "construction"),
     bossFarmer: parseOrNull(json, parseBossFarmer, "boss-farmer"),
     daily: parseOrNull(json, parseDaily, "daily"),
+    missingSalts: parseOrNull(json, parseMissingSalts, "missing salts"),
     emperor: parseOrNull(json, parseEmperor, "emperor"),
     sushiStation: parseOrNull(json, parseSushiStation, "sushi-station"),
     compass: parseOrNull(json, parseCompass, "compass"),
