@@ -1,10 +1,11 @@
 // What the game lets the player do only so many times a day, on plain data:
 // for the dashboard's tiles and for a Script that plays the day's jobs.
 import type { ScriptMap } from "@/types/scripts";
+import { OPPONENTS } from "./minehead/tables";
 
 /** Something that is lost at the daily reset when it is not used. */
 export type DailyAllowance = {
-  allowance: "gemBossKills" | "jewelCogs";
+  allowance: "gemBossKills" | "jewelCogs" | "minehead";
   /** By the Save. It stands until a newer Save, also past `lostAt`: the game's
    *  clock can be hours behind ours. */
   left: number;
@@ -13,7 +14,7 @@ export type DailyAllowance = {
   /** About when the rest is lost, by our clock in ms. */
   lostAt: number | null;
   /** The page it opens, one of the view's page ids. */
-  page: "general/boss-farmer" | "world3/construction";
+  page: "general/boss-farmer" | "world3/construction" | "world7/minehead";
   /** What uses it up; null while no Script can. */
   script: { id: keyof ScriptMap; mode: string | null } | null;
 };
@@ -41,6 +42,9 @@ export type DailyNumbers = {
   ultiCogsWaiting: number | null;
   smallCogsADay: number | null;
   freeSparePlaces: { atLeast: number; atMost: number } | null;
+  mineheadOpen: boolean | null;
+  mineheadTriesLeft: number | null;
+  opponentsBeaten: number | null;
   /** The daily reset by our clock, in ms. */
   resetAt: number | null;
 };
@@ -78,6 +82,17 @@ export const dailyOf = (numbers: DailyNumbers): Daily => {
   if (jewelCogs) {
     allowances.push(jewelCogs);
   }
+  const triesLeft = mineheadTriesLeft(numbers);
+  if (triesLeft !== null) {
+    allowances.push({
+      allowance: "minehead",
+      left: triesLeft,
+      blockedBy: null,
+      lostAt,
+      page: "world7/minehead",
+      script: null,
+    });
+  }
   const short =
     smallCogsADay !== null &&
     freeSparePlaces !== null &&
@@ -89,6 +104,19 @@ export const dailyOf = (numbers: DailyNumbers): Daily => {
       : null,
   };
 };
+
+/** The daily tries that can still be played: none while Minehead is closed or
+ *  once all Opponents are beaten. null when the Save does not say. */
+const mineheadTriesLeft = ({
+  mineheadOpen: open,
+  mineheadTriesLeft: left,
+  opponentsBeaten: beaten,
+}: DailyNumbers): number | null =>
+  open === false || (beaten !== null && beaten >= OPPONENTS.length)
+    ? 0
+    : open === null || beaten === null
+      ? null
+      : left;
 
 const jewelCogsOf = (numbers: DailyNumbers): DailyAllowance | null => {
   const { ultiCogsWaiting, freeSparePlaces, resetAt } = numbers;
