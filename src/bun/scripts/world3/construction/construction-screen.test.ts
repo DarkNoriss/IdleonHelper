@@ -12,6 +12,7 @@ import {
   startTestBackend,
   type TestBackend,
 } from "../../../game/test-backend";
+import { readGiftBar } from "../../_shared/gift-bar";
 import { createFrameGame } from "../../_shared/testing/frame-game";
 import {
   type BuildingMark,
@@ -54,6 +55,30 @@ describe.skipIf(!hasBackend())("the Construction screen", () => {
           : null;
       expect([frame, await readTab(on(frame))]).toEqual([frame, expected]);
     }
+  });
+
+  test("a Building Full in its Build slot at the first look: BUILD, and the slot is taken", async () => {
+    const frame = on("building-panel-full-in-slot");
+    // The Clover Shrine, just put in.
+    expect(await readPanel(frame, 22)).toEqual({
+      level: 212,
+      button: "build",
+    });
+    expect((await readBuildSlots(frame))[0]).toEqual({
+      trimmed: true,
+      taken: true,
+    });
+  });
+
+  test("the daily gift bar does not show through the screen, and the Build slots still read", async () => {
+    const frame = on("building-over-gift-bar");
+    expect(await readGiftBar(frame)).toBe(false);
+    expect(await readBuildSlots(frame)).toEqual(
+      Array.from({ length: 8 }, (_, slot) => ({
+        trimmed: slot < 6,
+        taken: slot < 6,
+      }))
+    );
   });
 
   test.each([

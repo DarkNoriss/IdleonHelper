@@ -2,17 +2,17 @@
 // (ADR 0014), as on the Research page: it parses the whole Save. The worker
 // gets the Save's text, which is cheaper to hand over than the parsed Save.
 import { createOffThread, type OffThread } from "@/lib/off-thread";
-import { type ConstructionGlance, readGlance } from "./glance";
+import { type ConstructionGlance, type GlanceJob, readGlance } from "./glance";
 
-export type GlanceReader = OffThread<string, ConstructionGlance | null>;
+export type GlanceReader = OffThread<GlanceJob, ConstructionGlance | null>;
 
 export const createGlanceReader = (): GlanceReader =>
-  createOffThread<string, ConstructionGlance | null>({
+  createOffThread<GlanceJob, ConstructionGlance | null>({
     startWorker: () =>
       new Worker(new URL("./glance-worker.ts", import.meta.url), {
         type: "module",
       }),
-    runInPlace: readGlance,
+    runInPlace: ({ rawJson, trimmedSeen }) => readGlance(rawJson, trimmedSeen),
   });
 
 let shared: GlanceReader | null = null;

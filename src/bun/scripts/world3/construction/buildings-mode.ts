@@ -52,6 +52,7 @@ import {
   readPrice,
   readSelected,
 } from "./construction-screen";
+import type { TrimmedMemory } from "./trimmed-memory";
 import {
   inConstruction,
   type ModeDeps,
@@ -105,13 +106,25 @@ const paidText = (paid: Paid): string =>
 const panelText = ({ level, button }: BuildingPanel): string =>
   `level ${level}, ${button}`;
 
-/** What the Run did, for its last line. */
-type Done = {
+/** What the job did, filled in as it goes on: it counts also when it fails. */
+export type BuildingsDone = {
   finished: number[];
   paid: Paid[];
   takenOut: number[];
   putIn: { building: number; slot: number }[];
+  missingSalts: BuildingsPlan["missingSalts"];
+  /** The Save with what the screen said and the job did. */
+  save: ConstructionSave;
 };
+
+export const nothingBuilt = (save: ConstructionSave): BuildingsDone => ({
+  finished: [],
+  paid: [],
+  takenOut: [],
+  putIn: [],
+  missingSalts: [],
+  save,
+});
 
 /** "Undead Shrine x9, Pantheon Shrine". */
 const finishedText = (finished: readonly number[]): string =>
@@ -122,7 +135,7 @@ const finishedText = (finished: readonly number[]): string =>
     })
     .join(", ");
 
-const doneText = ({ finished, paid, takenOut, putIn }: Done): string =>
+const doneText = ({ finished, paid, takenOut, putIn }: BuildingsDone): string =>
   [
     finished.length > 0 && `finished ${finishedText(finished)}`,
     paid.length > 0 && `paid ${paid.map(paidText).join(", ")}`,
@@ -134,7 +147,7 @@ const doneText = ({ finished, paid, takenOut, putIn }: Done): string =>
     .join("; ");
 
 export const runBuildings = async (
-  deps: ModeDeps,
+  deps: BuildingsDeps,
   list?: readonly BuildingLevel[]
 ): Promise<void> => {
   const problem = list === undefined ? null : listProblem(list);
@@ -149,16 +162,23 @@ export const runBuildings = async (
   }
 };
 
-const onBuildingsTab = async (
-  deps: ModeDeps,
+export type BuildingsDeps = ModeDeps & {
+  /** Keeps how many Trimmed slots the screen shows. */
+  trimmed?: Pick<TrimmedMemory, "saw">;
+};
+
+/** The job, with Construction open. */
+export const onBuildingsTab = async (
+  deps: BuildingsDeps,
   saved: ConstructionSave,
-  list: readonly BuildingLevel[] | undefined
+  list: readonly BuildingLevel[] | undefined,
+  done: BuildingsDone = nothingBuilt(saved)
 ): Promise<void> => {
   const { game, log, wait, now } = deps;
   /** The Save, with what the screen says and the Run does put into it. */
   const account = structuredClone(saved);
+  done.save = account;
   const { buildRate } = layCogs(constructionCogs(saved)).rates();
-  const done: Done = { finished: [], paid: [], takenOut: [], putIn: [] };
 
   /** Reads until it is what it should be, or its time is over: the last read. */
   const until = async <T>(
@@ -834,6 +854,7 @@ const onBuildingsTab = async (
     const slots = await buildSlots();
     // They are the first ones, also where one of them does not read.
     const trimmedSlots = slots.findLastIndex((slot) => slot?.trimmed) + 1;
+    deps.trimmed?.saw(trimmedSlots);
     log("info", `Trimmed slots on the screen: ${trimmedSlots}`);
     await readAllBuildSlots(slots);
 
@@ -847,6 +868,7 @@ const onBuildingsTab = async (
     }
 
     const { missingSalts } = planBuildings(account, { buildRate });
+    done.missingSalts = missingSalts;
     for (const { salt, needed, there } of missingSalts) {
       log(
         "info",

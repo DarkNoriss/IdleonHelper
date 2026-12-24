@@ -266,9 +266,16 @@ describe("the Cog board goal", () => {
     };
     try {
       const first = await start(1);
-      expect(first.constructionAuto).toEqual({ goal: "auto" });
+      expect(first.constructionAuto.goal).toBe("auto");
       first.setConstructionAuto({ goal: "exp" });
-      expect((await start(2)).constructionAuto).toEqual({ goal: "exp" });
+      const second = await start(2);
+      expect(second.constructionAuto.goal).toBe("exp");
+      const { switches } = second.constructionAuto;
+      second.setConstructionAuto({ switches: { ...switches, trash: false } });
+      expect((await start(3)).constructionAuto).toEqual({
+        goal: "exp",
+        switches: { ...switches, trash: false },
+      });
     } finally {
       if (own) {
         Object.defineProperty(globalThis, "window", own);

@@ -21,7 +21,8 @@ const pageKeeper = (): PlanKeeper =>
 export const useBoardPlan = (
   /** The text of the Save the page shows; null for none to plan for. */
   rawJson: string | null,
-  goal: CogBoardGoal
+  goal: CogBoardGoal,
+  flagsStay: boolean
 ): BoardPlanState => {
   // The last one is shown at once on coming back to the page.
   const [landed, setLanded] = useState<HeldPlan | null>(
@@ -34,7 +35,7 @@ export const useBoardPlan = (
     }
     let live = true;
     void pageKeeper()
-      .work(rawJson, goal)
+      .work(rawJson, goal, flagsStay)
       .then((held) => {
         if (live) {
           setLanded(held);
@@ -43,9 +44,12 @@ export const useBoardPlan = (
     return () => {
       live = false;
     };
-  }, [rawJson, goal]);
+  }, [rawJson, goal, flagsStay]);
 
-  return landed !== null && landed.rawJson === rawJson && landed.goal === goal
+  return landed !== null &&
+    landed.rawJson === rawJson &&
+    landed.goal === goal &&
+    landed.flagsStay === flagsStay
     ? landed.settled
     : { kind: "planning" };
 };

@@ -1118,9 +1118,11 @@ describe("the Save is read off the page's thread", () => {
   it("answers from the worker as in place, with nothing done here", async () => {
     const save = saveText();
     const here = readGlance(save);
-    await reader.ask(save); // the worker is up
+    await reader.ask({ rawJson: save, trimmedSeen: null }); // the worker is up
     const { parse } = watch();
-    expect(await reader.ask(save)).toEqual(here);
+    expect(await reader.ask({ rawJson: save, trimmedSeen: null })).toEqual(
+      here
+    );
     expect(parse).not.toHaveBeenCalled();
   });
 
@@ -1137,7 +1139,7 @@ describe("the Save is read off the page's thread", () => {
     try {
       const inPlace = createGlanceReader();
       const { parse } = watch();
-      const answer = inPlace.ask(save);
+      const answer = inPlace.ask({ rawJson: save, trimmedSeen: null });
       expect(parse).not.toHaveBeenCalled();
       expect(await answer).toEqual(expected);
       expect(parse).toHaveBeenCalledTimes(1);
@@ -1148,5 +1150,40 @@ describe("the Save is read off the page's thread", () => {
 
   it("refuses a Save that is not JSON", async () => {
     await expect(reader.ask("{")).rejects.toThrow();
+  });
+});
+
+describe("the Trimmed slots the screen showed", () => {
+  /** The words of the Buildings row, and what it wants in each Build slot. */
+  const glanceWith = (seen: number | null) =>
+    readGlance(saveText(), seen)!.jobs.buildings;
+
+  it("count where the Save proves fewer", () => {
+    expect(glanceWith(null).trimmedSlots).toEqual({ atLeast: 3, exact: false });
+    expect(glanceWith(6).trimmedSlots).toEqual({ atLeast: 6, exact: true });
+    expect(glanceWith(6).slots.map(({ trimmed }) => trimmed)).toEqual([
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+    ]);
+  });
+
+  it("do not take away what the Save proves", () => {
+    expect(glanceWith(1).trimmedSlots.atLeast).toBe(3);
+  });
+
+  it("are the same for what is due", () => {
+    const { due } = readGlance(saveText(), 6)!;
+    expect(due.buildings.levelling.map(({ counts }) => counts)).toEqual([
+      true,
+      true,
+      true,
+      true,
+    ]);
   });
 });

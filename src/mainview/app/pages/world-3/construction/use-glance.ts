@@ -21,13 +21,17 @@ export type GlanceState =
 
 type Read = {
   readonly rawJson: string;
+  readonly trimmedSeen: number | null;
   readonly result: ConstructionGlance | null | "failed";
 };
 
 /** The last Save read, so coming back to the page shows it at once. */
 let last: Read | null = null;
 
-export const useGlance = (rawJson: string): GlanceState => {
+export const useGlance = (
+  rawJson: string,
+  trimmedSeen: number | null
+): GlanceState => {
   const [read, setRead] = useState<Read | null>(last);
 
   useEffect(() => {
@@ -36,18 +40,18 @@ export const useGlance = (rawJson: string): GlanceState => {
       last = null;
       return;
     }
-    if (last?.rawJson === rawJson) {
+    if (last?.rawJson === rawJson && last.trimmedSeen === trimmedSeen) {
       return;
     }
     let live = true;
     const land = (result: Read["result"]) => {
       if (live) {
-        last = { rawJson, result };
+        last = { rawJson, trimmedSeen, result };
         setRead(last);
       }
     };
     void pageGlanceReader()
-      .ask(rawJson)
+      .ask({ rawJson, trimmedSeen })
       .then(land, (error: unknown) => {
         console.error("Failed to read Construction from the Save:", error);
         land("failed");
@@ -55,7 +59,7 @@ export const useGlance = (rawJson: string): GlanceState => {
     return () => {
       live = false;
     };
-  }, [rawJson]);
+  }, [rawJson, trimmedSeen]);
 
   if (rawJson === "") {
     return { kind: "no-save" };

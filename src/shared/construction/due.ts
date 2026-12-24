@@ -180,6 +180,15 @@ export type NotDueReason =
   | { kind: "fullNotTrimmed" | "saltsMissing"; buildings: number[] }
   | { kind: "littleRoom"; room: number };
 
+/** What keeps a job from its turn that the Save alone does not say. */
+export type Hold =
+  /** Where the Cogs lie shows only in a Save written from now on. */
+  | "newerSave"
+  /** The totals on the screen were not those of the rules (ADR 0065). */
+  | "formulaOff"
+  /** The totals cannot be checked by this Save. */
+  | "totalsUnknown";
+
 export type UnknownReason =
   | {
       kind:
@@ -192,7 +201,8 @@ export type UnknownReason =
         | "jewelCogsUnknown"
         | "waitingUnknown"
         | "freeUnknown"
-        | "keptFreeUnknown";
+        | "keptFreeUnknown"
+        | Hold;
     }
   | { kind: "trimmedUnknown" | "saltsUnknown"; buildings: number[] }
   | { kind: "buildingsUnread" | "locksUnread" | "flagsUnread"; count: number };
@@ -611,6 +621,7 @@ export type DueInput = {
   now: number;
   /** All on when left out. */
   switches?: ConstructionSwitches;
+  holds?: { trash?: Hold | null; board?: Hold | null };
 };
 
 /** Which jobs are due now, each with its reasons. */
@@ -619,7 +630,12 @@ export const decideDue = ({
   plan,
   now,
   switches = ALL_JOBS,
+  holds = {},
 }: DueInput): Verdicts => {
+  const unlessHeld = (hold: Hold | null | undefined, verdict: Verdict) =>
+    hold && verdict.due !== false
+      ? ({ due: null, why: [{ kind: hold }] } satisfies Verdict)
+      : verdict;
   const unlessOff = (job: ConstructionJob, decide: () => Verdict): Verdict =>
     !switches[job]
       ? { due: false, why: [{ kind: "off" }] }
@@ -631,8 +647,10 @@ export const decideDue = ({
   return {
     buildings: unlessOff("buildings", () => buildingsDue(save, now)),
     flags: unlessOff("flags", () => flagsDue(save, now)),
-    trash: unlessOff("trash", () => trashDue(save, plan)),
-    board: unlessOff("board", () => boardDue(plan)),
+    trash: unlessOff("trash", () =>
+      unlessHeld(holds.trash, trashDue(save, plan))
+    ),
+    board: unlessOff("board", () => unlessHeld(holds.board, boardDue(plan))),
     collect: unlessOff("collect", () => collectDue(save)),
   };
 };
