@@ -14,6 +14,7 @@ const daily = ({
   jewelCogs = 0,
   free = 16,
   ulti = 40_000_000,
+  tries = 0,
   ageSeconds = 0,
   data = {},
 }: {
@@ -21,13 +22,16 @@ const daily = ({
   jewelCogs?: unknown;
   free?: number;
   ulti?: number;
+  tries?: unknown;
   ageSeconds?: number;
   data?: Record<string, unknown>;
 } = {}) => {
-  const list = (key: "CogO" | "Tower") =>
+  const list = (key: "CogO" | "Tower" | "Research") =>
     JSON.parse(sampleSave.data[key]) as unknown[];
   const OptLacc: unknown[] = Array.from({ length: 701 }, () => 0);
   Object.assign(OptLacc, { 195: gemBoss, 311: "n", 414: jewelCogs });
+  const research = list("Research") as unknown[][];
+  research[7]![8] = tries;
   return parseDaily({
     data: {
       ...sampleSave.data,
@@ -38,6 +42,7 @@ const daily = ({
         )
       ),
       Tower: JSON.stringify(Object.assign(list("Tower"), { 65: ulti })),
+      Research: JSON.stringify(research),
       TimeAway: JSON.stringify({
         // 30 s on, so that the seconds the test takes do not matter.
         GlobalTime: Date.now() / 1000 - ageSeconds - 30,
@@ -134,14 +139,41 @@ describe("the boss-farmer tile", () => {
   });
 });
 
+describe("the Minehead tile", () => {
+  const only = { jewelCogs: 5 };
+
+  it("shows the daily tries left and about the time to the reset", () => {
+    expect(tiles(daily({ ...only, tries: 3 }))).toEqual([
+      `minehead 3 daily tries left, ${RESET}`,
+    ]);
+    expect(tiles(daily({ ...only, tries: 1 }))).toEqual([
+      `minehead 1 daily try left, ${RESET}`,
+    ]);
+  });
+
+  it("is gone with no try left, or when their number cannot be read", () => {
+    expect(tiles(daily({ ...only, tries: 0 }))).toEqual([]);
+    expect(tiles(daily({ ...only, tries: "x" }))).toEqual([]);
+    expect(tiles(daily({ ...only, data: { Research: "" } }))).toEqual([]);
+  });
+
+  it("changes nothing in the other tiles", () => {
+    const others = { gemBoss: 560, free: 1 };
+    expect(tiles(daily({ ...others, tries: 3 })).slice(0, 2)).toEqual(
+      tiles(daily(others))
+    );
+  });
+});
+
 it("each tile opens its page and starts nothing", () => {
   expect(
-    dailyTiles(daily({ gemBoss: 560 }), 0).map(({ label, page }) => [
+    dailyTiles(daily({ gemBoss: 560, tries: 3 }), 0).map(({ label, page }) => [
       label,
       page,
     ])
   ).toEqual([
     ["boss-farmer", "general/boss-farmer"],
     ["construction", "world3/construction"],
+    ["minehead", "world7/minehead"],
   ]);
 });

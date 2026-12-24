@@ -47,6 +47,18 @@ export const dailyTiles = (
       page: "world3/construction",
     });
   }
+
+  const tries = left("minehead");
+  if (tries) {
+    tiles.push({
+      label: "minehead",
+      desc: [
+        `${tries.left} daily ${tries.left === 1 ? "try" : "tries"} left`,
+        ...resetText(msToReset),
+      ].join(", "),
+      page: tries.page,
+    });
+  }
   return tiles;
 };
 
