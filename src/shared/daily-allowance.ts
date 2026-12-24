@@ -3,6 +3,7 @@
 import type { JewelCogsSeen, ScriptMap } from "@/types/scripts";
 import { OPPONENTS } from "./minehead/tables";
 import { newestCount } from "./save-lag";
+import type { ShakerKind } from "./sushi/shakers";
 
 /** Something that is lost at the daily reset when it is not used. */
 export type DailyAllowance = {
@@ -10,6 +11,9 @@ export type DailyAllowance = {
   /** By the Save, but for daily tries seen since. It stands until a newer Save, also past `lostAt`: the game's
    *  clock can be hours behind ours. */
   left: number;
+  /** How many the account has a day, by the Save, for a tile that says how many
+   *  of them were used. */
+  aDay?: number | null;
   /** "unknown" when the Save does not say whether a Spare place is free. */
   blockedBy: "tooFewWaiting" | "noFreeSparePlace" | "unknown" | null;
   /** About when the rest is lost, by our clock in ms. */
@@ -29,6 +33,10 @@ export type SmallCogsLost = {
   lostAt: number | null;
 };
 
+/** The uses that wait on a Shaker of the Sushi Station. They stack from day
+ *  to day and none is ever lost, so they are no Daily allowance. */
+export type ShakerUses = { kind: ShakerKind; uses: number };
+
 export type Daily = {
   /** When the Save was built, by our clock in ms. */
   savedAt: number | null;
@@ -36,6 +44,9 @@ export type Daily = {
   allowances: DailyAllowance[];
   /** null when there is room, or when the Save does not say. */
   smallCogs: SmallCogsLost | null;
+  /** Every Shaker the account has bought, in the game's order. null when none
+   *  has a use waiting, or when the Save does not say. */
+  shakers: ShakerUses[] | null;
 };
 
 export type DailyNumbers = {
@@ -49,6 +60,8 @@ export type DailyNumbers = {
   mineheadOpen: boolean | null;
   mineheadTriesLeft: number | null;
   opponentsBeaten: number | null;
+  /** The bought Shakers; null when the Save does not say. */
+  shakerUses: ShakerUses[] | null;
   /** The daily reset by our clock, in ms. */
   resetAt: number | null;
 };
@@ -106,6 +119,9 @@ export const dailyOf = (numbers: DailyNumbers): Daily => {
     allowances,
     smallCogs: short
       ? { coming: smallCogsADay, room: freeSparePlaces.atMost, lostAt }
+      : null,
+    shakers: numbers.shakerUses?.some(({ uses }) => uses > 0)
+      ? numbers.shakerUses
       : null,
   };
 };
@@ -166,6 +182,7 @@ const jewelCogsOf = (numbers: DailyNumbers): DailyAllowance | null => {
   return {
     allowance: "jewelCogs",
     left,
+    aDay: numbers.jewelCogsADay,
     blockedBy:
       ultiCogsWaiting < JEWEL_COG_NEEDS_WAITING
         ? "tooFewWaiting"
