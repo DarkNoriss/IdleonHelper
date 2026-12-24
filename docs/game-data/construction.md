@@ -300,7 +300,7 @@ Needs Menagerie unlock 12. While the **8th** Build slot is owned and empty, `Men
 
 ## What Construction Auto keeps
 
-One line per Construction Cycle in `<userData>/construction/sessions/<Queue item>.jsonl` (`ConstructionCycleSummary`), the last 120 sessions. It names no character. For the gain (#523) it has the rates before, after, planned and of the Untouched board, by the rules and the levels of that moment, and the game's clock (`TimeAway.GlobalTime`) with the progress of each Flag and of what is in the Build slots.
+One line per Construction Cycle in `<userData>/construction/sessions/<Queue item>.jsonl` (`ConstructionCycleSummary`), the last 120 sessions. It names no character. For the gain (#523) it has the rates before, after, planned and of the Untouched board, by the rules and the levels of that moment, and the game's clock (`TimeAway.GlobalTime`) with the progress of each Flag and of what is in the Build slots, the rate at which each fills, and what fills after the Cycle. `scripts/construction-gain.ts` reads them.
 
 It trusts a Save about where Cogs lie only when its game data is other than that of the first Save the app got, and was written after the app's last drag. So after a start of the app nothing is trashed before the game has written a Save of its own.
 
