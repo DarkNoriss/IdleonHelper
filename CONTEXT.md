@@ -414,8 +414,16 @@ The HP that one **Minehead game** beats with a chance of 30%, against the **Dept
 _Avoid_: Power, reach, damage (that is only a part of it)
 
 **Minehead Auto**:
-The mode of the Minehead **Script** that does all of its jobs in turn until the player stops it. **Auto** alone always means the Sushi Station's.
+The mode of the Minehead **Script** that does all of its jobs in turn, one **Minehead Cycle** per **Run**, until the player stops it. **Auto** alone always means the Sushi Station's.
 _Avoid_: Auto (alone), Minehead bot
+
+**Minehead Cycle**:
+One **Run** of **Minehead Auto** in which something was due: an **unfinished game**, the buying of **Minehead upgrades** and the **daily tries**, and then the way back to the character's map. A **Run** that finds nothing due sends no input and is not one. **Cycle** alone always means the Sushi Station's.
+_Avoid_: Cycle (alone), visit, daily run
+
+**Minehead session**:
+All the **Minehead Cycles** of one **Minehead Auto** **Queue item**, each with the summary it left. **Auto session** and **Cycle summary** stay the Sushi Station's.
+_Avoid_: Session (alone), Auto session
 
 ### Research
 

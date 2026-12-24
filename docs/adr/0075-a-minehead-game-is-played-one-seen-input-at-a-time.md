@@ -40,6 +40,10 @@ It is won when the HP is gone, and lost when no life is left. The screen then cl
 
 **Every Run that uses the Minehead screen first looks for an unfinished game and plays it to the end**, whoever began it, before it closes panels or travels, since neither works in a game. It takes over the Turn with the tiles already revealed. What the screen does not show, base damage, the number of Depth Charges and a tile saved by square 166, comes from the app's memory of that game while HP and lives still fit it. Else the Save gives the first two, and the first Hit shown corrects base damage. This does not loosen ADR 0074: without a measured number no new game is started, but one that is running can only be played on.
 
+**One exception** (#546): with playing switched off, **Minehead Auto** leaves a game that the app did not begin to the player. It sends no input and looks again later.
+
+**A Script that clears the screen before it starts** (Research, the Sushi Station) looks for an unfinished game there. If one stands, its Run ends without input, says so, and comes back later if it is one that comes back. The older Scripts do not look. At worst such a Script opens a tile, which can cost a life or the try (#546).
+
 After a **Game restart** the unfinished game is gone and its try with it. The next Run sees the Opponent tab and goes on from there.
 
 ## Considered
