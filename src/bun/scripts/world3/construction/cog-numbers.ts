@@ -4,6 +4,11 @@
 // The number lies over the Cog's picture, whose bright parts run into it. So it
 // is not read as a line: each letter that must be there is looked for where it
 // must stand, and that no letter stands before the first.
+//
+// The letters stand at one of two spacings. The game keeps the spacing on the
+// font itself: the world map sets it to -1 for the amounts of its Royal
+// resources and never sets it back, so after that the numbers on Cogs are
+// tighter too, until another screen resets it (game code; both seen live).
 
 import {
   SPARE_PAGE,
@@ -30,7 +35,7 @@ const STEP = 47;
 const SPARE_COLUMNS = 3;
 /** Where the number of the first Spare place ends, and the row above it. */
 const NUMBER = { right: 40, y: 136 } as const;
-/** How far the next letter is; 8 for the rest. */
+/** The game's own widths of font 80; 8 for the rest. */
 const WIDTHS: Readonly<Record<string, number>> = {
   "1": 6,
   ".": 4,
@@ -41,16 +46,25 @@ const WIDTHS: Readonly<Record<string, number>> = {
 const WIDTH = 8;
 const widthOf = (letter: string): number => WIDTHS[letter] ?? WIDTH;
 
+/** What the game adds to each letter's width: no other value is ever set. */
+export type LetterSpacing = 0 | -1;
+const SPACINGS: readonly LetterSpacing[] = [0, -1];
+
 export type LetterAt = { letter: string; x: number };
 
 /** Each letter of a number that ends at `right`, by its first bright column. */
-export const lettersOf = (number: string, right: number): LetterAt[] => {
+export const lettersOf = (
+  number: string,
+  right: number,
+  spacing: LetterSpacing = 0
+): LetterAt[] => {
   let end = right;
   return [...number]
     .reverse()
     .map((letter) => {
-      end -= widthOf(letter);
-      return { letter, x: end + 1 };
+      const start = end - widthOf(letter);
+      end = start - spacing;
+      return { letter, x: start + 1 };
     })
     .reverse();
 };
@@ -64,7 +78,7 @@ export const numberCorner = (place: number): { right: number; y: number } => {
 };
 
 /** Whether exactly this number is printed on the Cog on a Spare place, whose
- *  page must show. */
+ *  page must show: every letter of it, all at one spacing, and none before. */
 export const isPrinted = async (
   game: Pick<Game, "readText">,
   place: number,
@@ -76,26 +90,45 @@ export const isPrinted = async (
   const { right, y } = numberCorner(place);
   const letterAt = async (x: number): Promise<string> =>
     x < 0 ? "" : (await game.readText(cogLetter(x, y))).text;
-  const letters = lettersOf(number, right);
-  for (const { letter, x } of letters) {
-    if ((await letterAt(x)) !== letter) {
-      return false;
+  const standsAt = async (spacing: LetterSpacing): Promise<boolean> => {
+    for (const { letter, x } of lettersOf(number, right, spacing)) {
+      if ((await letterAt(x)) !== letter) {
+        return false;
+      }
+    }
+    return true;
+  };
+  for (const spacing of SPACINGS) {
+    if (await standsAt(spacing)) {
+      return !(await hasLetterBefore(
+        lettersOf(number, right, spacing)[0]!.x,
+        letterAt
+      ));
     }
   }
-  // "133K" ends like "33K".
-  const first = letters[0]!.x;
+  return false;
+};
+
+/** "133K" ends like "33K". Looked for at both spacings, as a number of one
+ *  letter reads at either. */
+const hasLetterBefore = async (
+  first: number,
+  letterAt: (x: number) => Promise<string>
+): Promise<boolean> => {
   for (const width of new Set([WIDTH, ...Object.values(WIDTHS)])) {
-    const before = await letterAt(first - width);
-    if (before !== "?" && before !== "" && widthOf(before) === width) {
-      return false;
+    for (const spacing of SPACINGS) {
+      const before = await letterAt(first - width - spacing);
+      if (before !== "?" && before !== "" && widthOf(before) === width) {
+        return true;
+      }
     }
   }
-  return true;
+  return false;
 };
 
 // ── Small cogs ──────────────────────────────────────────────────────────────
 
-/** Nothing is printed on a Small cog. Its picture tells all: the shape goes by
+/** Every Small cog prints a 0. Its picture tells all: the shape goes by
  *  its number, the colour by its rate and number. Those seen on real Frames. */
 const SMALL_COGS: Readonly<Record<string, { mask: number; colour: string }>> = {
   CogSm_0: { mask: 1088018787, colour: "1,181,144" },

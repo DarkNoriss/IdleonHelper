@@ -22,6 +22,7 @@ import {
 import type { ConstructionSave } from "../../../../../types/construction-save";
 import type { Point, SlotRead } from "../../../../game/game";
 import {
+  type LetterSpacing,
   lettersOf,
   type NumberMode,
   numberCorner,
@@ -34,6 +35,8 @@ export type LaidOptions = {
   layout: readonly number[];
   /** What the screen gives in place of a total. */
   prints?: (total: Total, value: number) => number;
+  /** How close the letters on a Cog stand; both are seen in the game. */
+  letterSpacing?: LetterSpacing;
 };
 
 type View = { shelf: boolean; page: number; printsBuild: boolean };
@@ -46,7 +49,12 @@ const LINES: Record<number, [Total, string]> = {
   473: ["flaggyRate", "/HR"],
 };
 
-export const createLaidCogs = ({ save, layout, prints }: LaidOptions) => {
+export const createLaidCogs = ({
+  save,
+  layout,
+  prints,
+  letterSpacing = 0,
+}: LaidOptions) => {
   const account = constructionCogs(save);
   let board = layCogs(account, layout);
 
@@ -111,9 +119,11 @@ export const createLaidCogs = ({ save, layout, prints }: LaidOptions) => {
         const id = board.layout[place]!;
         const cog = id === EMPTY ? null : account.cogs[id]!;
         if (cog && !cog.small && corner.y === y) {
-          const at = lettersOf(spareNumber(cog, mode), corner.right).find(
-            (one) => one.x === x
-          );
+          const at = lettersOf(
+            spareNumber(cog, mode),
+            corner.right,
+            letterSpacing
+          ).find((one) => one.x === x);
           if (at !== undefined) {
             return at.letter;
           }
