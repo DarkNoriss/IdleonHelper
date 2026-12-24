@@ -1,6 +1,10 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { OptimizerGroupMode } from "@/parsers/optimizer-core";
+import {
+  CONSTRUCTION_DEFAULTS,
+  type ConstructionSettings,
+} from "@/shared/construction/settings";
 import { ALL_JOBS, type ResearchSwitches } from "@/shared/research/due";
 import { COOK_RATE_BUDGET } from "@/shared/sushi/optimizer";
 import type { Selections } from "@/types/alchemy";
@@ -87,6 +91,8 @@ type UiPrefsState = {
   trapping: TrappingPrefs;
   farming: FarmingPrefs;
   sushiAuto: SushiAutoPrefs;
+  /** The Construction Script's settings (#518). */
+  constructionAuto: ConstructionSettings;
   /** Which jobs Research Auto does (#420). */
   researchAuto: ResearchSwitches;
   sushiUpgraderRun: UpgraderRunState;
@@ -109,6 +115,7 @@ type UiPrefsState = {
   setTrappingCollect: (patch: Partial<TrappingCollectPrefs>) => void;
   setFarming: (patch: Partial<FarmingPrefs>) => void;
   setSushiAuto: (patch: Partial<SushiAutoPrefs>) => void;
+  setConstructionAuto: (patch: Partial<ConstructionSettings>) => void;
   setResearchAuto: (patch: Partial<ResearchSwitches>) => void;
   setSushiUpgraderRun: (patch: Partial<UpgraderRunState>) => void;
   setCompassOptimizer: (patch: Partial<CompassOptimizerPrefs>) => void;
@@ -146,6 +153,7 @@ export const useUiPrefsStore = create<UiPrefsState>()(
       },
       farming: { overgrowth: "0" },
       sushiAuto: SUSHI_AUTO_DEFAULTS,
+      constructionAuto: CONSTRUCTION_DEFAULTS,
       researchAuto: ALL_JOBS,
       sushiUpgraderRun: { lastRunAt: null },
       compassOptimizer: {
@@ -211,6 +219,14 @@ export const useUiPrefsStore = create<UiPrefsState>()(
       setSushiAuto: (patch) =>
         set((s) => ({
           sushiAuto: { ...SUSHI_AUTO_DEFAULTS, ...s.sushiAuto, ...patch },
+        })),
+      setConstructionAuto: (patch) =>
+        set((s) => ({
+          constructionAuto: {
+            ...CONSTRUCTION_DEFAULTS,
+            ...s.constructionAuto,
+            ...patch,
+          },
         })),
       setResearchAuto: (patch) =>
         set((s) => ({

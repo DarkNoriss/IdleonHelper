@@ -9,7 +9,7 @@ export const COG_MAKERS = [
 ] as const;
 
 /** The most Cogs that can wait at one maker. */
-const MOST_WAITING = 100;
+export const MOST_WAITING = 100;
 
 /** How many Cogs wait at a maker with this much progress. */
 export const cogsWaiting = (

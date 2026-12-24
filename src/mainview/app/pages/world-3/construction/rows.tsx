@@ -1,22 +1,38 @@
 // The page's rows, one per job of Construction Auto, in the order it plays
-// them (#478). A row opens to its detail, one at a time. Buildings, trash and
-// collect come with #513, a row's switch and button with its mode.
+// them (#478). A row opens to its detail, one at a time. A row's switch and
+// button come with its mode.
 import type { ReactNode } from "react";
 import { BOARD_PLACES, EMPTY, SIDE_FROM } from "@/shared/construction/rules";
-import { CogBoard } from "./cog-board";
+import { BoardDetail, type Planned } from "./board";
+import { BuildingsDetail } from "./buildings";
+import { CollectDetail } from "./collect";
 import { FlagsDetail } from "./flags";
 import { flagsMore, flagsText } from "./flags-words";
 import type { ConstructionGlance } from "./glance";
+import {
+  buildingsMore,
+  buildingsText,
+  collectMore,
+  collectText,
+  trashMore,
+  trashText,
+} from "./jobs-words";
+import { boardPlanText, NO_PLAN } from "./plan-words";
+import { TrashDetail } from "./trash";
 import { count, SIDE_COLUMNS_LOCKED } from "./words";
 
-export type RowKey = "flags" | "board";
+export type RowKey = "buildings" | "flags" | "trash" | "board" | "collect";
 
 type Row = {
   key: RowKey;
   title: string;
-  now: (glance: ConstructionGlance) => string;
-  more: (glance: ConstructionGlance) => string;
-  detail: (glance: ConstructionGlance, pointed: number | null) => ReactNode;
+  now: (glance: ConstructionGlance, planned: Planned) => string;
+  more: (glance: ConstructionGlance, planned: Planned) => string;
+  detail: (
+    glance: ConstructionGlance,
+    planned: Planned,
+    pointed: number | null
+  ) => ReactNode;
 };
 
 const boardText = ({ cogs, today }: ConstructionGlance): string => {
@@ -47,30 +63,55 @@ const boardMore = ({
 
 const ROWS: readonly Row[] = [
   {
+    key: "buildings",
+    title: "Buildings",
+    now: buildingsText,
+    more: buildingsMore,
+    detail: (glance) => <BuildingsDetail glance={glance} />,
+  },
+  {
     key: "flags",
     title: "Flags",
     now: flagsText,
-    more: flagsMore,
-    detail: (glance) => <FlagsDetail glance={glance} />,
+    more: (glance, { plan }) => flagsMore(glance, plan),
+    detail: (glance, { plan }) => <FlagsDetail glance={glance} plan={plan} />,
+  },
+  {
+    key: "trash",
+    title: "Trash",
+    now: (glance, { plan }) => trashText(glance, plan),
+    more: trashMore,
+    detail: (glance, { plan }) => <TrashDetail glance={glance} plan={plan} />,
   },
   {
     key: "board",
     title: "Cog board",
-    now: boardText,
-    more: boardMore,
-    detail: (glance, pointed) => (
-      <CogBoard glance={glance} laid={glance.today} pointed={pointed} />
+    now: (glance, { plan }) => boardPlanText(plan)?.now ?? boardText(glance),
+    more: (glance, { plan }) =>
+      boardPlanText(plan)?.more ??
+      `${plan.kind === "planning" ? "planning…" : plan.kind === "ready" ? "" : NO_PLAN[plan.kind]} · ${boardMore(glance)}`,
+    detail: (glance, planned, pointed) => (
+      <BoardDetail glance={glance} planned={planned} pointed={pointed} />
     ),
+  },
+  {
+    key: "collect",
+    title: "Collect",
+    now: collectText,
+    more: collectMore,
+    detail: (glance) => <CollectDetail glance={glance} />,
   },
 ];
 
 export const Rows = ({
   glance,
+  planned,
   open,
   onOpen,
   pointed,
 }: {
   glance: ConstructionGlance;
+  planned: Planned;
   open: RowKey | null;
   onOpen: (row: RowKey | null) => void;
   pointed: number | null;
@@ -98,16 +139,16 @@ export const Rows = ({
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-[12px] text-foreground">
-                {now(glance)}
+                {now(glance, planned)}
               </span>
               <span className="block text-[10.5px] leading-[1.5] text-text-dim">
-                {more(glance)}
+                {more(glance, planned)}
               </span>
             </span>
           </button>
           {isOpen && (
             <div className="border-t border-border-soft bg-panel-2/40 px-4 py-3">
-              {detail(glance, pointed)}
+              {detail(glance, planned, pointed)}
             </div>
           )}
         </section>

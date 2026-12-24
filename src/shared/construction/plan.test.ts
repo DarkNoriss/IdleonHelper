@@ -12,6 +12,7 @@ import {
   SPARE_FROM,
 } from "./rules";
 import { surplusCogs } from "./surplus";
+import { playOnPaper } from "./testing/paper-game";
 import { GEM_SHOP, sampleConstruction, withCogs } from "./testing/sample";
 
 const SAVE = sampleConstruction(GEM_SHOP);
@@ -83,11 +84,17 @@ describe("the Sample Save's plan", () => {
   it("changes nothing when it is planned again on its own answer", () => {
     const { layout } = planned("auto");
     const again = planCogs(SAVE, "auto", { layout, steps: STEPS });
-    expect(again).toMatchObject({ layout, drags: 0, gain: 0 });
+    expect(again).toMatchObject({ layout, drags: [], gain: 0 });
   });
 
   it("is the same for the same Save", () => {
     expect(planCogs(SAVE, "exp", { steps: STEPS })).toEqual(planned("exp"));
+  });
+
+  it.each(GOALS)("is what its drags lay on paper, for %s", (goal) => {
+    const { drags, layout, staying } = planned(goal);
+    expect(playOnPaper(ACCOUNT, ACCOUNT.layout, drags)).toEqual(layout);
+    expect(staying).toEqual([]);
   });
 
   it("leaves one character at the best maker and brings others in", () => {
@@ -131,7 +138,7 @@ describe("the Sample Save's plan", () => {
       board.swap(place, old === EMPTY ? layout[place]! : board.placeOf(old));
       expect(full - score(board)).toBeGreaterThanOrEqual(0.0005);
     }
-    expect(drags).toBeLessThan(70);
+    expect(drags.length).toBeLessThan(70);
   });
 });
 
@@ -182,7 +189,7 @@ describe("the best board of a small account", () => {
     const { layout, drags, planned: rates } = plan(save, alone("buildRate"));
     expect(layout.slice(40, 43)).toEqual([108, 40, 109]);
     expect(rates.buildRate).toBeCloseTo(1900, 9);
-    expect(drags).toBe(3);
+    expect(drags).toHaveLength(3);
   });
 
   it("has no Cog on a locked place or one a Flag holds", () => {
@@ -201,7 +208,7 @@ describe("the best board of a small account", () => {
       108: { name: "Cog3A00ri", e: 0.9, h: "right" },
     });
     const { layout, gain, drags } = plan(save, alone("buildRate"));
-    expect({ gain, drags }).toEqual({ gain: 0, drags: 0 });
+    expect({ gain, drags }).toEqual({ gain: 0, drags: [] });
     expect(layout[108]).toBe(108);
   });
 });
@@ -258,12 +265,26 @@ describe("characters at the makers", () => {
   });
 
   it("stay when the Cog in their place has no Spare place to go to", () => {
-    const { layout } = plan({
+    const { layout, staying } = plan({
       ...onlyOpen(makers(0), [40]),
       sparePlacesUsable: { atLeast: 0, exact: true },
     });
     expect(layout[105]).toBe(105);
     expect(layout[106]).toBe(106);
+    expect(staying).toEqual([105, 106]);
+  });
+
+  it("stay when none is free to go through to an empty Cog slot", () => {
+    const { layout, drags, staying } = plan({
+      ...onlyOpen(makers(0), [40, 41]),
+      sparePlacesUsable: { atLeast: 0, exact: true },
+    });
+    expect(layout[41]).toBe(EMPTY);
+    expect({ drags, staying }).toEqual({ drags: [], staying: [105, 106] });
+  });
+
+  it("are not said to stay for that while a Spare place is free", () => {
+    expect(plan(onlyOpen(makers(0), [40])).staying).toEqual([]);
   });
 });
 

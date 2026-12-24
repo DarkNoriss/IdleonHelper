@@ -18,6 +18,7 @@ import {
   squareOf,
 } from "./cog-words";
 import type { ConstructionGlance, LaidBoard, LockGlance } from "./glance";
+import { changeText } from "./plan-words";
 import { placeText, SIDE_COLUMNS_LOCKED, SIDE_COLUMNS_UNKNOWN } from "./words";
 
 const LOOKS: Partial<Record<RuleCog["kind"], string>> = {
@@ -107,16 +108,24 @@ const LEGEND: readonly { sign: string; tone?: string; words: string }[] = [
   { sign: "T7", words: "Small cog, tier 7" },
   { sign: "⚑", words: "Flag" },
 ];
+const CHANGED = {
+  sign: "bright",
+  tone: "ring-1 ring-primary px-0.5",
+  words: "what the plan changes",
+};
 
 /** `pointed` is the place whose words show at first, by its index in `CogO`. */
 export const CogBoard = ({
   glance,
   laid,
   pointed = null,
+  withChanges = false,
 }: {
   glance: ConstructionGlance;
   laid: LaidBoard;
   pointed?: number | null;
+  /** Marks the places where another Cog lies today. */
+  withChanges?: boolean;
 }) => {
   const [hovered, setHovered] = useState<number | null>(null);
   const [kept, setKept] = useState<number | null>(pointed);
@@ -128,6 +137,8 @@ export const CogBoard = ({
   const cell = (place: number) => {
     const lock = locks.get(place);
     const cog = cogAt(glance, laid, place);
+    const changed =
+      withChanges && laid.layout[place] !== glance.today.layout[place];
     return (
       <button
         aria-label={placeLabel(placeWords(glance, laid, place), place)}
@@ -141,8 +152,11 @@ export const CogBoard = ({
               ? (LOOKS[cog.kind] ?? "border-border bg-surface")
               : "border-border-soft bg-panel-2",
           lit.has(place) && "border-foreground/60 bg-foreground/20",
+          changed && "ring-1 ring-primary ring-inset",
+          withChanges && !changed && "opacity-45",
           shown === place && "outline-2 outline-foreground"
         )}
+        data-changed={changed ? "" : undefined}
         data-flag={lock?.hasFlag ? "" : undefined}
         data-lit={lit.has(place) ? "" : undefined}
         data-lock={lock ? (lock.full ? "full" : "locked") : undefined}
@@ -201,15 +215,23 @@ export const CogBoard = ({
             {words.warning && (
               <span className="text-warn"> {words.warning}</span>
             )}
+            {withChanges && (
+              <span className="text-primary">
+                {" "}
+                {changeText(glance, laid, shown)}
+              </span>
+            )}
           </>
         )}
       </p>
       <div className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-[10px] text-text-dim">
-        {LEGEND.map(({ sign, tone, words: meaning }) => (
-          <span key={meaning}>
-            <span className={tone}>{sign}</span>: {meaning}
-          </span>
-        ))}
+        {[...LEGEND, ...(withChanges ? [CHANGED] : [])].map(
+          ({ sign, tone, words: meaning }) => (
+            <span key={meaning}>
+              <span className={tone}>{sign}</span>: {meaning}
+            </span>
+          )
+        )}
       </div>
     </div>
   );
