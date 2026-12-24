@@ -425,10 +425,10 @@ describe("the Buildings", () => {
     expect(those("unpaid")).toEqual([9, 10, 13, 14, 15, 19]);
     expect(those("open")).toEqual([17]);
     expect(part(account, "data-building", 15)).toBe(
-      "Kraken Cosplayer 171 of 280 built Unpaid level: its salts, too few are there 373 of salt 4"
+      "Kraken Cosplayer 171 of 280 built Unpaid level: its salts (too few are there) 373 of salt 4"
     );
     expect(part(account, "data-building", 11)).toContain(
-      "172 of 280 full Full Building: to be finished in the game, then its salts, they are there 214 of salt 2"
+      "172 of 280 full Full Building: to be finished in the game, then its salts (they are there) 214 of salt 2"
     );
     expect(part(account, "data-building", 17)).toContain(
       "build rate; time to full: about 3 days"
@@ -476,8 +476,11 @@ describe("the Buildings", () => {
     expect(part(html, "data-build-slot", 7)).toContain(
       "unknown whether you have it"
     );
+    expect(part(html, "data-build-slot", 0)).toContain(
+      "unknown what can go in"
+    );
     expect(part(html, "data-building", 15)).toContain(
-      "its salts, unknown whether they are there"
+      "its salts (unknown whether they are there)"
     );
     const unread = text(
       render(tower({ levels: { 3: "x" }, others: 5 }), "buildings")

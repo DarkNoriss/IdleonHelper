@@ -54,9 +54,9 @@ export const waitsFor = (
   const { building, hours, slot, state } = one;
   switch (state) {
     case "full":
-      return `Full Building: to be finished in the game, then its salts, ${saltsText(one)}`;
+      return `Full Building: to be finished in the game, then its salts (${saltsText(one)})`;
     case "unpaid":
-      return `Unpaid level: its salts, ${saltsText(one)}`;
+      return `Unpaid level: its salts (${saltsText(one)})`;
     case "locked":
       return `the first level of ${buildingName(building - 1)}`;
     case "open": {
@@ -137,7 +137,11 @@ export const buildSlotWords = (
         : wanted === null || same
           ? ""
           : wanted === "empty"
-            ? "nothing can go in now"
+            ? glance.jobs.buildings.order.some(
+                ({ payable, state }) => state !== "locked" && payable === null
+              )
+              ? "unknown what can go in, as the salts are"
+              : "nothing can go in now"
             : `by the Building order: ${buildingName(wanted.building)}`,
   };
 };
@@ -312,7 +316,7 @@ export const leftToYou = ({ jobs }: ConstructionGlance): LeftToYou[] => {
     );
     items.push({
       key: "salts",
-      title: "Refinery salts for levels already built",
+      title: "Refinery salts for Unpaid levels, those of Full Buildings too",
       text: `${salts.join("; ")}. Only the storage chest and the inventory of the character played last count, not what lies in the Refinery's boxes`,
     });
   }
@@ -334,7 +338,7 @@ export const leftToYou = ({ jobs }: ConstructionGlance): LeftToYou[] => {
       title: `One more Trimmed slot (${atLeastText(has)} now)`,
       text: [
         missing.length > 0 ? `each of these adds one: ${named(missing)}` : "",
-        unknown.length > 0 ? `unknown whether you have: ${named(unknown)}` : "",
+        unknown.length > 0 ? `Unknown whether you have: ${named(unknown)}` : "",
       ]
         .filter((text) => text !== "")
         .join(". "),
