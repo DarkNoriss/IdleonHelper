@@ -43,6 +43,23 @@ export const printedNumber = (text: string): Printed | null => {
   return { from: (value - step) * by, to: value * by };
 };
 
+/** A number as the game prints it on this screen: up, and down for one
+ *  without a unit and one with an "e". */
+export const gameNumber = (n: number): string => {
+  if (n < 1000) {
+    return String(Math.floor(n));
+  }
+  const power = Math.floor(Math.log10(n));
+  if (power >= 21) {
+    return `${Math.floor((n / 10 ** power) * 100) / 100}e${power}`;
+  }
+  const unit = Math.floor(power / 3);
+  const step = 10 ** (2 - (power % 3));
+  // The game's own sum can lie a hair above a round number.
+  const digits = Math.ceil((n / 1000 ** unit) * step - 1e-9) / step;
+  return `${digits}${UNITS[unit]}`;
+};
+
 /** The rules' number may be this much off. */
 const NEAR = 0.01;
 

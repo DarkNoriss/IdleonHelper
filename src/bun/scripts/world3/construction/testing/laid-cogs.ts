@@ -1,20 +1,33 @@
 // Where the Cogs lie in the simulated Cogs tab, and what each place and the
 // totals show for it, by the rules module. A drag lets two places change.
 
-import { sparePage } from "../../../../../shared/construction/cog-drags";
+import {
+  SPARE_PAGE,
+  sparePage,
+} from "../../../../../shared/construction/cog-drags";
 import { isMaker } from "../../../../../shared/construction/cog-moves";
 import {
   constructionCogs,
   EMPTY,
   layCogs,
   PLACES,
+  type RuleCog,
+  SPARE_FROM,
 } from "../../../../../shared/construction/rules";
 import {
   boardTotals,
+  gameNumber,
   type Total,
 } from "../../../../../shared/construction/totals";
 import type { ConstructionSave } from "../../../../../types/construction-save";
 import type { Point, SlotRead } from "../../../../game/game";
+import {
+  type LetterSpacing,
+  lettersOf,
+  type NumberMode,
+  numberCorner,
+  spareNumber,
+} from "../cog-numbers";
 import { cogPoint } from "../cog-places";
 
 export type LaidOptions = {
@@ -22,24 +35,11 @@ export type LaidOptions = {
   layout: readonly number[];
   /** What the screen gives in place of a total. */
   prints?: (total: Total, value: number) => number;
+  /** How close the letters on a Cog stand; both are seen in the game. */
+  letterSpacing?: LetterSpacing;
 };
 
 type View = { shelf: boolean; page: number; printsBuild: boolean };
-
-/** A number as the game prints it, "Big". */
-export const big = (n: number): string => {
-  if (n < 1000) {
-    return String(Math.floor(n));
-  }
-  const power = Math.floor(Math.log10(n));
-  if (power >= 21) {
-    return `${Math.floor((n / 10 ** power) * 100) / 100}e${power}`;
-  }
-  const unit = Math.floor(power / 3);
-  const digits = 2 - (power % 3);
-  const step = 10 ** digits;
-  return `${Math.ceil((n / 1000 ** unit) * step - 1e-9) / step}${["", "K", "M", "B", "T", "Q", "QQ"][unit]}`;
-};
 
 const hash = (text: string): number => Number(Bun.hash.crc32(text)) | 1;
 
@@ -49,9 +49,14 @@ const LINES: Record<number, [Total, string]> = {
   473: ["flaggyRate", "/HR"],
 };
 
-export const createLaidCogs = ({ save, layout, prints }: LaidOptions) => {
+export const createLaidCogs = ({
+  save,
+  layout,
+  prints,
+  letterSpacing = 0,
+}: LaidOptions) => {
   const account = constructionCogs(save);
-  const board = layCogs(account, layout);
+  let board = layCogs(account, layout);
 
   const isInView = (place: number, { shelf, page }: View): boolean => {
     const spare = sparePage(place);
@@ -84,11 +89,48 @@ export const createLaidCogs = ({ save, layout, prints }: LaidOptions) => {
     const cog = account.cogs[board.layout[place]!]!;
     return cog.small || isMaker(place)
       ? ""
-      : big(cog.own.buildRate * (1 + board.boostsAt(place).buildRate / 100));
+      : gameNumber(
+          cog.own.buildRate * (1 + board.boostsAt(place).buildRate / 100)
+        );
   };
 
   return {
-    board,
+    /** Where every Cog lies now. */
+    get board() {
+      return board;
+    },
+    trashAt: (point: Point, view: View): number | null => {
+      const place = placeAt(point, view, 20);
+      if (place === null || board.layout[place] === EMPTY) {
+        return null;
+      }
+      board = layCogs(account, Array.from(board.layout).with(place, EMPTY));
+      return place;
+    },
+    cogAt: (place: number): RuleCog | null =>
+      board.layout[place] === EMPTY
+        ? null
+        : account.cogs[board.layout[place]!]!,
+    /** The letter of a number on a Spare place, by its first column. */
+    letter: ({ x, y }: Point, page: number, mode: NumberMode): string => {
+      for (let i = 0; i < SPARE_PAGE; i++) {
+        const place = SPARE_FROM + (page - 1) * SPARE_PAGE + i;
+        const corner = numberCorner(place);
+        const id = board.layout[place]!;
+        const cog = id === EMPTY ? null : account.cogs[id]!;
+        if (cog && !cog.small && corner.y === y) {
+          const at = lettersOf(
+            spareNumber(cog, mode),
+            corner.right,
+            letterSpacing
+          ).find((one) => one.x === x);
+          if (at !== undefined) {
+            return at.letter;
+          }
+        }
+      }
+      return "";
+    },
     drag: (from: Point, to: Point, view: View): [number, number] | null => {
       const a = placeAt(from, view, 14);
       const b = placeAt(to, view, 14);
@@ -144,7 +186,7 @@ export const createLaidCogs = ({ save, layout, prints }: LaidOptions) => {
         throw new Error(totals.unknown);
       }
       const value = totals[line[0]];
-      return `${big(prints?.(line[0], value) ?? value)}${line[1]}`;
+      return `${gameNumber(prints?.(line[0], value) ?? value)}${line[1]}`;
     },
   };
 };

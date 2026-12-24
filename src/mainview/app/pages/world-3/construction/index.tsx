@@ -8,8 +8,8 @@ import { BUILDINGS_LABEL } from "./buildings-action";
 import { COLLECT_LABEL } from "./collect-action";
 import { ConstructionPage } from "./construction-page";
 import { FLAGS_LABEL } from "./flags-action";
-import { OldScripts } from "./old-scripts";
 import type { RowButtons } from "./rows";
+import { TRASH_LABEL } from "./trash-action";
 
 const BUTTONS: RowButtons = {
   buildings: (levels) => (
@@ -28,6 +28,16 @@ const BUTTONS: RowButtons = {
       getArgs={() => ["flags"]}
       isDevDefault={false}
       label={FLAGS_LABEL}
+      scriptId="world3.construction.construction"
+      small
+    />
+  ),
+  trash: (goal, list) => (
+    <RunBtn
+      argsMatch={([mode]) => mode === "trash"}
+      getArgs={() => ["trash", goal, list]}
+      isDevDefault={false}
+      label={TRASH_LABEL}
       scriptId="world3.construction.construction"
       small
     />
@@ -72,7 +82,6 @@ const Construction = () => {
           onGoal={(next) => setSettings({ goal: next })}
           rawJson={rawJson}
         />
-        <OldScripts />
       </div>
     </>
   );
