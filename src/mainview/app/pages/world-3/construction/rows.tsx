@@ -1,0 +1,117 @@
+// The page's rows, one per job of Construction Auto, in the order it plays
+// them (#478). A row opens to its detail, one at a time. Buildings, trash and
+// collect come with #513, a row's switch and button with its mode.
+import type { ReactNode } from "react";
+import { BOARD_PLACES, EMPTY, SIDE_FROM } from "@/shared/construction/rules";
+import { CogBoard } from "./cog-board";
+import { FlagsDetail } from "./flags";
+import { flagsMore, flagsText } from "./flags-words";
+import type { ConstructionGlance } from "./glance";
+import { count, SIDE_COLUMNS_LOCKED } from "./words";
+
+export type RowKey = "flags" | "board";
+
+type Row = {
+  key: RowKey;
+  title: string;
+  now: (glance: ConstructionGlance) => string;
+  more: (glance: ConstructionGlance) => string;
+  detail: (glance: ConstructionGlance, pointed: number | null) => ReactNode;
+};
+
+const boardText = ({ cogs, today }: ConstructionGlance): string => {
+  const ids = today.layout.slice(0, BOARD_PLACES).filter((id) => id !== EMPTY);
+  const characters = ids.filter((id) => cogs.cogs[id]?.kind === "player");
+  return ids.length === 0
+    ? "No Cog lies on the Cog board"
+    : `${count(ids.length, "Cog lies", "Cogs lie")} on the Cog board, ${characters.length === 0 ? "none of them a character" : `${count(characters.length, "character")} among them`}`;
+};
+
+const boardMore = ({
+  atLeast,
+  sideColumnsOpen,
+  today,
+}: ConstructionGlance): string => {
+  const small = today.layout
+    .slice(SIDE_FROM)
+    .filter((id) => id !== EMPTY).length;
+  return [
+    sideColumnsOpen === false
+      ? SIDE_COLUMNS_LOCKED
+      : `${count(small, "Small cog")} in the Side columns`,
+    atLeast.buildRate ? "some Cogs cannot be read" : "",
+  ]
+    .filter((part) => part !== "")
+    .join(" · ");
+};
+
+const ROWS: readonly Row[] = [
+  {
+    key: "flags",
+    title: "Flags",
+    now: flagsText,
+    more: flagsMore,
+    detail: (glance) => <FlagsDetail glance={glance} />,
+  },
+  {
+    key: "board",
+    title: "Cog board",
+    now: boardText,
+    more: boardMore,
+    detail: (glance, pointed) => (
+      <CogBoard glance={glance} laid={glance.today} pointed={pointed} />
+    ),
+  },
+];
+
+export const Rows = ({
+  glance,
+  open,
+  onOpen,
+  pointed,
+}: {
+  glance: ConstructionGlance;
+  open: RowKey | null;
+  onOpen: (row: RowKey | null) => void;
+  pointed: number | null;
+}) => (
+  <div className="overflow-hidden rounded-[5px] border border-border bg-panel">
+    {ROWS.map(({ key, title, now, more, detail }) => {
+      const isOpen = open === key;
+      return (
+        <section
+          className="border-b border-border-soft last:border-b-0"
+          data-row={key}
+          key={key}
+        >
+          <button
+            aria-expanded={isOpen}
+            className="flex w-full items-start gap-2 px-3 py-2.5 text-left font-mono hover:bg-surface"
+            onClick={() => onOpen(isOpen ? null : key)}
+            type="button"
+          >
+            <span className="w-3 shrink-0 text-[12px] text-text-muted">
+              {isOpen ? "▾" : "▸"}
+            </span>
+            <span className="w-[90px] shrink-0 text-[12px] text-foreground">
+              {title}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[12px] text-foreground">
+                {now(glance)}
+              </span>
+              <span className="block text-[10.5px] leading-[1.5] text-text-dim">
+                {more(glance)}
+              </span>
+            </span>
+          </button>
+          {isOpen && (
+            <div className="border-t border-border-soft bg-panel-2/40 px-4 py-3">
+              {detail(glance, pointed)}
+            </div>
+          )}
+        </section>
+      );
+    })}
+  </div>
+);
