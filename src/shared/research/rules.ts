@@ -14,6 +14,7 @@ import type {
   Lens,
   LensKind,
   Observation,
+  ResearchCharacter,
   SquareConditions,
 } from "@/types/research";
 import {
@@ -889,3 +890,20 @@ export const playForward = (
     }
     return { account, earned };
   });
+
+export type HigherLevel = { character: number; level: number };
+
+/** The character with the highest Research level, when that is above the active
+ *  one's: the game goes by the active character's. null too when that is not
+ *  known. */
+export const higherLevel = (
+  characters: readonly ResearchCharacter[],
+  activeLevel: number | null
+): HigherLevel | null =>
+  characters.reduce<HigherLevel | null>(
+    (found, { character, level }) =>
+      level !== null && level > (found?.level ?? activeLevel ?? Infinity)
+        ? { character, level }
+        : found,
+    null
+  );

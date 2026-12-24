@@ -13,7 +13,7 @@ What the Save says about **Minehead**, what it does not, and the formulas that g
 
 ## `Research`
 
-The key is shared: [research.md](research.md#research) has its other indices and its form.
+The key is shared: [research.md](research.md#research) has its other indices and its form. The **Minehead page** also reads every character's Research level ([research.md](research.md)): the active one's opens the **Minehead upgrades**.
 
 | Key                            | Type / unit | Meaning                                                                                                                              | How we know                                                                           | Confidence | Checked    |
 | ------------------------------ | ----------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- | ---------- | ---------- |

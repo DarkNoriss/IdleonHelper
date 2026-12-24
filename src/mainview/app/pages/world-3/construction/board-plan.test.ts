@@ -126,6 +126,25 @@ describe("a plan", () => {
     );
   });
 
+  it("says it when the rule for the characters makes the board worse", () => {
+    const head = rowHead(page(planned({ gain: -0.2 })), "board");
+    expect(head).toContain("the Cog board with every character in its place");
+    expect(head).toContain("20% worse for the Cog board goal");
+    expect(head).toContain("as the characters go where they belong");
+    expect(head).not.toContain("better");
+  });
+
+  it("calls no board better that is as good as the present one", () => {
+    const head = rowHead(page(planned({ gain: 0 })), "board");
+    expect(head).toContain("the Cog board with every character in its place");
+    expect(head).toContain("as good as now for the Cog board goal");
+    expect(head).not.toContain("better");
+  });
+
+  it("counts the character that goes to a better maker", () => {
+    expect(text(html)).toContain("1 character to a better maker");
+  });
+
   it("starts on changes, and today and after can be picked", () => {
     expect(views(html)).toEqual({
       shown: ["changes"],
