@@ -953,11 +953,12 @@ export const createGamePlayer = (
     unread = isFirst
       ? new Map([...unread, ...(before?.turn.unread ?? [])])
       : new Map();
+    const last = before?.turn.pending ?? null;
     // A Depth Charge alone may have come from the button
     const clicked =
-      before?.turn.clicked ??
+      before?.turn.clicked === true ||
+      (last !== null && isOpen(read.grid.tiles[last])) ||
       read.grid.tiles.some((tile) => isOpen(tile) && !isCharge(tile));
-    const last = before?.turn.pending ?? null;
     const squareSaves =
       state?.squareSaves ??
       rememberedIf(hp, read.grid.lives!)?.squareSaves ??

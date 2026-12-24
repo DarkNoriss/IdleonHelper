@@ -3,56 +3,20 @@ import { join } from "node:path";
 import { errorMessage } from "@/shared/error-message";
 import type { PlayedGame } from "@/shared/minehead/played-game";
 import type { MineheadArgs } from "@/types/scripts";
-import type { Game } from "../../../game/game";
 import { workersDir } from "../../../paths";
-import {
-  delay,
-  OperationCancelledError,
-} from "../../../utils/cancellation-token";
+import { delay } from "../../../utils/cancellation-token";
 import { runContext } from "../../../utils/run-context";
 import { keptFrameDirFor } from "../../../utils/transcript-sink";
 import { always, defineScript } from "../../define-script";
-import { LAVA_MESSAGE } from "../../game-nav/lava-message";
-import { nextKeptFrame } from "../sushi-station/board-reader";
 import { log, mineheadMemory, playedGames } from "./app-memory";
 import { finishGame } from "./finish";
+import { frameKeeper } from "./frame-keeper";
 import { accountNow } from "./minehead-account";
 import {
   createMineheadPlanning,
   type MineheadPlanning,
   PLANNING_WORKER_FILE,
 } from "./planning-thread";
-
-/** In one Run. */
-const MOST_FRAMES = 5;
-
-/** Keeps the Frame in view beside the Run's transcript, on this PC only. */
-export const frameKeeper = (
-  game: Pick<Game, "look">,
-  dir: () => string | null
-) => {
-  let kept = 0;
-  return async (why: string): Promise<void> => {
-    if (kept >= MOST_FRAMES) {
-      return;
-    }
-    try {
-      const folder = dir();
-      const file =
-        folder === null ? null : nextKeptFrame(folder, `minehead-${why}`);
-      if (file !== null) {
-        kept++;
-        await game.look(LAVA_MESSAGE, { saveFrameTo: file });
-        log("info", `Kept Frame ${file}`);
-      }
-    } catch (error) {
-      if (error instanceof OperationCancelledError) {
-        throw error;
-      }
-      log("warn", `the Frame was not kept: ${errorMessage(error)}`);
-    }
-  };
-};
 
 const keep = (itemId: string, played: PlayedGame): void => {
   try {
@@ -98,8 +62,10 @@ export default defineScript<MineheadArgs>({
           return planning.forGame();
         },
         keep: (played) => keep(runId ?? randomUUID(), played),
-        keepFrame: frameKeeper(game, () =>
-          runId === null ? null : keptFrameDirFor(runId)
+        keepFrame: frameKeeper(
+          game,
+          () => (runId === null ? null : keptFrameDirFor(runId)),
+          log
         ),
       });
     } finally {

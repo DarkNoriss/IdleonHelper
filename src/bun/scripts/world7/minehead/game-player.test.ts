@@ -146,8 +146,7 @@ describe("plays to the end", () => {
     expect(asked.every(({ revealed }) => revealed === 0)).toBe(true);
   });
 
-  test("plays the last Play rule on when the worker dies", async () => {
-    // The planner itself keeps the last answer; here it never had one
+  test("sends nothing when there is no worker to ask first", async () => {
     const { sim, play } = setUp({
       playRule: async () => {
         throw new WorkerUnavailableError("gone");
@@ -325,13 +324,16 @@ describe("square 166", () => {
     // Stopped before any read shows that the tile stays covered
     sim.watch(() => {
       if (sim.sent.length === 1) {
-        sim.token.cancel();
+        throw new OperationCancelledError();
       }
     });
     await expect(play().toEnd()).rejects.toBeInstanceOf(
       OperationCancelledError
     );
-    expect(kept.memory.game()?.turn.pending).toBe(0);
+    sim.unwatch();
+    expect(await play().toEnd()).toBe("won");
+    expect(sim.sent.filter(({ what }) => what === "tile 0")).toHaveLength(1);
+    expect(sim.state().blocks).toBe(LIVE.blocks);
   });
 });
 
