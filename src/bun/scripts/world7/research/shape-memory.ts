@@ -50,6 +50,11 @@ export const createShapeMemory = (
       : { character, moved: null, undone: null, outside: null, looked: null };
 
   return {
+    /** After a Game restart (#457): the moves may be lost. The layout left
+     *  undone is a plan, and what was measured is checked on screen. */
+    forgetGame: (): void => {
+      state = state && { ...state, moved: null };
+    },
     /** Where the character's Grid shapes are; not sure when only a newer Save
      *  can tell. */
     layout: (

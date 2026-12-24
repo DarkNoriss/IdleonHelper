@@ -1,49 +1,39 @@
 import { join } from "node:path";
 import type { ResearchArgs } from "../../../../types/scripts";
 import { workersDir } from "../../../paths";
-import { setState } from "../../../state-hub";
 import { delay } from "../../../utils/cancellation-token";
-import { logger } from "../../../utils/index";
-import { defineScript } from "../../define-script";
+import { runContext } from "../../../utils/run-context";
+import { always, defineScript } from "../../define-script";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { closePanels } from "../../game-nav/world-map";
+import {
+  lensMemory,
+  log,
+  researchAfterRestart,
+  shapeMemory,
+  tripMemory,
+} from "./app-memory";
 import { runBuys } from "./buy";
-import { createLensMemory } from "./lens-memory";
 import { runLenses } from "./lenses";
-import { createTripMemory } from "./memory";
 import {
   createResearchPlanning,
   createShapePlanning,
   PLANNING_WORKER_FILE,
 } from "./planning-thread";
-import { createShapeMemory } from "./shape-memory";
 import { runShapes } from "./shapes";
 import { runObservationTrip } from "./trip";
-
-const log = (level: "info" | "warn" | "error", msg: string): void => {
-  const line = `research: ${msg}`;
-  if (level === "error") {
-    logger.error(line);
-  } else if (level === "warn") {
-    logger.warn(line);
-  } else {
-    logger.log(line);
-  }
-};
-
-/** Kept while the app runs, and shown on the Research page. */
-const tripMemory = createTripMemory((state) => setState("researchTrip", state));
-const lensMemory = createLensMemory((rate) => setState("researchRate", rate));
-const shapeMemory = createShapeMemory((additive) =>
-  setState("researchAdditive", additive)
-);
 
 /** The one Research Script (#372); its mode is the first Run arg. */
 export default defineScript<ResearchArgs>({
   id: "world7.research.research",
   name: "Research",
+  startsOver: always,
+  onCutOff: (_args, { itemId, startsOver }) =>
+    researchAfterRestart.cutOff(itemId, startsOver),
+  onGameRestarted: researchAfterRestart.gameRestarted,
+  onCharacterBack: researchAfterRestart.characterBack,
   run: async ({ game, token, save, args }) => {
-    const common = {
+    const run = {
       game,
       save,
       log,
@@ -54,6 +44,14 @@ export default defineScript<ResearchArgs>({
         await closePanels(game, token, log);
       },
     };
+    const before = await researchAfterRestart.beforeMode(
+      runContext.getStore()?.runId ?? "",
+      run
+    );
+    if (before === null) {
+      return;
+    }
+    const common = { ...run, ...before };
     switch (args[0]) {
       case "observations":
         await runObservationTrip({ ...common, memory: tripMemory });

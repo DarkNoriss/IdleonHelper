@@ -1,11 +1,12 @@
 // The shared protocol fixtures (protocol-fixtures/, one per message kind) are
 // what the live adapter writes and reads. The C# backend decodes the same
-// files with `IdleonHelperBackend.exe --check-fixtures protocol-fixtures`.
+// files in backend-fixtures.test.ts.
 
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { createCancellationToken } from "../utils/cancellation-token";
 import type { Game, ReadSlotsRequest } from "./game";
+import { createGameControl, type GameControl } from "./game-control";
 import { createLiveConnection } from "./live-game";
 import type { Probe } from "./probe";
 import { decodeIncoming } from "./protocol";
@@ -256,6 +257,64 @@ describe("protocol fixtures: requests the live adapter writes", () => {
   });
 });
 
+describe("protocol fixtures: requests the Game control writes", () => {
+  const restart = { runId: "run-1", token: createCancellationToken() };
+  const cases: [string, (control: GameControl) => Promise<unknown>][] = [
+    ["request-still-picture", (c) => c.stillPicture()],
+    ["request-keep-name", (c) => c.keepName()],
+    ["request-compare-no-name", (c) => c.compareName(null, "panel")],
+    ["request-resize-window", (c) => c.resizeWindow()],
+    [
+      "request-close-game",
+      (c) =>
+        c.closeGame(restart, {
+          process: { id: 4242, startedAt: 1_767_222_000_123 },
+          frame: "9f86d081884c7d65",
+        }),
+    ],
+    ["request-start-game", (c) => c.startGame(restart)],
+  ];
+
+  for (const [name, call] of cases) {
+    test(name, async () => {
+      const sent: Record<string, unknown>[] = [];
+      const connection = createLiveConnection({
+        send: (line) => sent.push(JSON.parse(line) as Record<string, unknown>),
+        resolveImage: (image) => image,
+        log: () => {},
+      });
+      const pending = call(createGameControl(connection)).catch(() => {});
+      connection.close("test over");
+      await pending;
+      const request: Record<string, unknown> = { ...sent[0], id: "req-1" };
+      expect(request).toEqual(await fixture(name));
+    });
+  }
+});
+
+test("protocol fixtures: request-compare-name sends the name as reply-keep-name has it", async () => {
+  const sent: Record<string, unknown>[] = [];
+  const connection = createLiveConnection({
+    send: (line) => sent.push(JSON.parse(line) as Record<string, unknown>),
+    resolveImage: (image) => image,
+    log: () => {},
+  });
+  const control = createGameControl(connection);
+  const answer = async (name: string): Promise<void> =>
+    connection.receive(
+      JSON.stringify({ ...(await fixture(name)), id: sent.at(-1)!.id })
+    );
+
+  const kept = control.keepName();
+  await answer("reply-keep-name");
+  const compared = control.compareName((await kept)!, "panel");
+  await Promise.resolve();
+  const request: Record<string, unknown> = { ...sent[1], id: "req-1" };
+  expect(request).toEqual(await fixture("request-compare-name"));
+  await answer("reply-compare-name");
+  expect(await compared).toBe("other");
+});
+
 describe("protocol fixtures: messages the backend writes", () => {
   for (const name of [
     "reply-look",
@@ -266,9 +325,15 @@ describe("protocol fixtures: messages the backend writes", () => {
     "reply-read-slots",
     "reply-read-text",
     "reply-session-locked",
+    "reply-still-picture",
+    "reply-keep-name",
+    "reply-compare-name",
+    "reply-close-game",
+    "reply-start-game",
     "reply-done",
     "reply-error",
     "event-log",
+    "event-picture-still",
   ]) {
     test(`${name} decodes`, async () => {
       expect(decodeIncoming(await fixtureLine(name))).toEqual(
@@ -277,8 +342,19 @@ describe("protocol fixtures: messages the backend writes", () => {
     });
   }
 
+  test("error-codes: every code the backend has decodes", async () => {
+    const codes = (await Bun.file(
+      join(FIXTURES, "error-codes.json")
+    ).json()) as string[];
+    for (const code of codes) {
+      const reply = { id: "1", ok: false, error: { code, message: "" } };
+      expect(decodeIncoming(JSON.stringify(reply))).toEqual(reply as never);
+    }
+  });
+
   test("a line that is not a protocol message is refused", () => {
     expect(() => decodeIncoming('{"hello":1}')).toThrow();
+    expect(() => decodeIncoming('{"event":"pictureStill"}')).toThrow();
     expect(() =>
       decodeIncoming(
         '{"id":"1","ok":false,"error":{"code":"nope","message":""}}'

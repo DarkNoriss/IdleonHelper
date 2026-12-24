@@ -58,6 +58,18 @@ describe("drag with Heat of the East Wind", () => {
     ]);
   });
 
+  it("leaves the Board it was given as it was: a Merge with a chain, a Move and a Swap", () => {
+    const board = parseBoard(FRAME_11);
+    const kinds = [
+      [position(2, 0), position(2, 2)],
+      [position(2, 0), position(2, 6)],
+      [position(2, 0), position(2, 1)],
+    ].map(([from, to]) => drag(board, defaultContext(60), from!, to!).kind);
+
+    expect(kinds).toEqual(["merge", "move", "swap"]);
+    expect(board).toEqual(parseBoard(FRAME_11));
+  });
+
   it("starts no chain when the pair is above the Tier limit (Frame 11 -> 12)", () => {
     const outcome = drag(
       parseBoard(FRAME_11),
