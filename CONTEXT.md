@@ -599,7 +599,7 @@ A **Build slot** that builds several times faster than the others. They are alwa
 _Avoid_: Gilded slot, golden slot
 
 **Full Building**:
-A **Building** whose next level has all the build rate it needs. It holds its **Build slot** and takes nothing more in until the player finishes the level.
+A **Building** whose next level has all the build rate it needs. It holds its **Build slot** until the player finishes the level, and all that it takes in meanwhile is lost.
 _Avoid_: Ready, done
 
 **Unpaid level**:

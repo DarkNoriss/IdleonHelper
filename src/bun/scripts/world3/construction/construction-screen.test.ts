@@ -23,6 +23,7 @@ import {
   readMarks,
   readPage,
   readPanel,
+  readPrice,
   readSelected,
   readSwitch,
   readTab,
@@ -197,6 +198,18 @@ describe.skipIf(!hasBackend())("the Construction screen", () => {
     expect(await readPanel(on(frame), building)).toEqual(panel);
     expect(await readPanel(on(frame), building + 1)).toBeNull();
   });
+
+  test.each([
+    ["building-panel-short-of-salts", 9, 88],
+    ["building-panel-upgrade", 11, 214],
+    // No level waits for its salts there.
+    ["building-panel-stop", 16, null],
+  ] as const)(
+    "%s: Building %d asks for %p salts",
+    async (frame, building, price) => {
+      expect(await readPrice(on(frame), building)).toBe(price);
+    }
+  );
 
   test("the green arrow over a payable level", async () => {
     const marks = await readMarks(on("buildings-green-arrows"));
