@@ -1,0 +1,112 @@
+// What the game lets the player do only so many times a day, on plain data:
+// for the dashboard's tiles and for a Script that plays the day's jobs.
+import type { ScriptMap } from "@/types/scripts";
+
+/** Something that is lost at the daily reset when it is not used. */
+export type DailyAllowance = {
+  allowance: "gemBossKills" | "jewelCogs";
+  /** By the Save. It stands until a newer Save, also past `lostAt`: the game's
+   *  clock can be hours behind ours. */
+  left: number;
+  /** "unknown" when the Save does not say whether a Spare place is free. */
+  blockedBy: "tooFewWaiting" | "noFreeSparePlace" | "unknown" | null;
+  /** About when the rest is lost, by our clock in ms. */
+  lostAt: number | null;
+  /** The page it opens, one of the view's page ids. */
+  page: "general/boss-farmer" | "world3/construction";
+  /** What uses it up; null while no Script can. */
+  script: { id: keyof ScriptMap; mode: string | null } | null;
+};
+
+/** Small cogs that come at the daily reset and find no place. They come by
+ *  themselves, so they are no Daily allowance. */
+export type SmallCogsLost = {
+  coming: number;
+  /** The free Spare places, fewer than `coming`. */
+  room: number;
+  lostAt: number | null;
+};
+
+export type Daily = {
+  /** Without those that the Save does not hold every number of. */
+  allowances: DailyAllowance[];
+  /** null when there is room, or when the Save does not say. */
+  smallCogs: SmallCogsLost | null;
+};
+
+export type DailyNumbers = {
+  gemBossKillsLeft: number | null;
+  jewelCogsTaken: number | null;
+  jewelCogsADay: number | null;
+  ultiCogsWaiting: number | null;
+  smallCogsADay: number | null;
+  freeSparePlaces: { atLeast: number; atMost: number } | null;
+  /** The daily reset by our clock, in ms. */
+  resetAt: number | null;
+};
+
+/** The game takes one off first and then asks for more than 4.
+ *  @see docs/game-data/construction.md#jewel-cogs */
+const JEWEL_COG_NEEDS_WAITING = 6;
+
+export const dailyOf = (numbers: DailyNumbers): Daily => {
+  const { gemBossKillsLeft, smallCogsADay, freeSparePlaces } = numbers;
+  const lostAt = numbers.resetAt;
+  const allowances: DailyAllowance[] = [];
+  if (gemBossKillsLeft !== null) {
+    allowances.push({
+      allowance: "gemBossKills",
+      left: gemBossKillsLeft,
+      blockedBy: null,
+      lostAt,
+      page: "general/boss-farmer",
+      script: { id: "general.gemBossFarmer.run", mode: null },
+    });
+  }
+  const jewelCogs = jewelCogsOf(numbers);
+  if (jewelCogs) {
+    allowances.push(jewelCogs);
+  }
+  const short =
+    smallCogsADay !== null &&
+    freeSparePlaces !== null &&
+    freeSparePlaces.atMost < smallCogsADay;
+  return {
+    allowances,
+    smallCogs: short
+      ? { coming: smallCogsADay, room: freeSparePlaces.atMost, lostAt }
+      : null,
+  };
+};
+
+const jewelCogsOf = ({
+  jewelCogsTaken,
+  jewelCogsADay,
+  ultiCogsWaiting,
+  freeSparePlaces,
+  resetAt,
+}: DailyNumbers): DailyAllowance | null => {
+  if (
+    jewelCogsTaken === null ||
+    jewelCogsADay === null ||
+    ultiCogsWaiting === null ||
+    freeSparePlaces === null
+  ) {
+    return null;
+  }
+  return {
+    allowance: "jewelCogs",
+    left: Math.max(0, jewelCogsADay - jewelCogsTaken),
+    blockedBy:
+      ultiCogsWaiting < JEWEL_COG_NEEDS_WAITING
+        ? "tooFewWaiting"
+        : freeSparePlaces.atMost === 0
+          ? "noFreeSparePlace"
+          : freeSparePlaces.atLeast === 0
+            ? "unknown"
+            : null,
+    lostAt: resetAt,
+    page: "world3/construction",
+    script: null,
+  };
+};

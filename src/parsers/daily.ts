@@ -1,0 +1,28 @@
+import { type Daily, dailyOf } from "@/shared/daily-allowance";
+import type { RawJson } from "@/types/raw-json";
+import { parseBossFarmer } from "./boss-farmer";
+import { parseConstructionDaily } from "./construction-save";
+import { openSave, readNumber, readRecord } from "./save-values";
+
+/** What the day still offers by a Save, read from its own few fields only. */
+export const parseDaily = (save: RawJson): Daily => {
+  const time = readRecord(openSave(save)?.root.TimeAway);
+  const gameClock = readNumber(time?.GlobalTime);
+  const secondsToReset = readNumber(time?.ShopRestock);
+  return dailyOf({
+    ...(parseConstructionDaily(save) ?? NO_CONSTRUCTION),
+    gemBossKillsLeft: parseBossFarmer(save)?.gemBossKillsRemaining ?? null,
+    resetAt:
+      gameClock === null || secondsToReset === null
+        ? null
+        : (gameClock + secondsToReset) * 1000,
+  });
+};
+
+const NO_CONSTRUCTION = {
+  jewelCogsTaken: null,
+  jewelCogsADay: null,
+  ultiCogsWaiting: null,
+  smallCogsADay: null,
+  freeSparePlaces: null,
+};

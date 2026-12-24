@@ -5,6 +5,7 @@ import { useMainState } from "@/hooks/use-main-state.ts";
 import { useGameData } from "@/providers/game-data-provider";
 import { useIsSignedIn } from "@/store/connection";
 import { useNavigationStore } from "@/store/navigation.ts";
+import { DailyBlock } from "./daily-block";
 
 const formatSession = (ms: number): string => {
   const totalMin = Math.floor(ms / 60_000);
@@ -47,8 +48,7 @@ const Dashboard = () => {
   }, [startedAt]);
 
   const isSignedIn = useIsSignedIn();
-  const { bossFarmer: gemData } = useGameData();
-  const gemKillsRemaining = gemData?.gemBossKillsRemaining ?? 0;
+  const { daily } = useGameData();
 
   const goto = (page: Parameters<typeof setPage>[0]) => () => setPage(page);
 
@@ -81,17 +81,7 @@ const Dashboard = () => {
         <Stat label="session" value={session} />
         <Stat label="last-run" value={lastRun ?? "—"} />
       </div>
-      {gemKillsRemaining > 0 && (
-        <Block tag="alerts" title="daily">
-          <div className="grid grid-cols-3 gap-1.5">
-            <QuickTile
-              desc={`${gemKillsRemaining} gem-boss kills available today`}
-              label="boss-farmer"
-              onClick={goto("general/boss-farmer")}
-            />
-          </div>
-        </Block>
-      )}
+      <DailyBlock daily={daily} open={setPage} />
       <Block tag="scripts" title="quick-launch">
         <div className="grid grid-cols-3 gap-1.5">
           <QuickTile

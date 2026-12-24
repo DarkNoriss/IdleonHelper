@@ -1,0 +1,101 @@
+import { Block } from "@/components/terminal/block";
+import { QuickTile } from "@/components/terminal/quick-tile";
+import { useTickingAge } from "@/hooks/use-ticking-age";
+import { hoursAndMinutes } from "@/lib/hours-and-minutes";
+import type { Daily, SmallCogsLost } from "@/shared/daily-allowance";
+import type { NavigationPage } from "../page-ids";
+
+type DailyTile = { label: string; desc: string; page: NavigationPage };
+
+/** The tiles for what is still to do today. `msToReset` is null when the Save
+ *  does not say. */
+export const dailyTiles = (
+  { allowances, smallCogs }: Daily,
+  msToReset: number | null
+): DailyTile[] => {
+  const tiles: DailyTile[] = [];
+  const left = (name: (typeof allowances)[number]["allowance"]) =>
+    allowances.find(({ allowance, left: n }) => allowance === name && n > 0);
+
+  const kills = left("gemBossKills");
+  if (kills) {
+    tiles.push({
+      label: "boss-farmer",
+      desc: `${kills.left} gem-boss kills available today`,
+      page: kills.page,
+    });
+  }
+
+  const jewelCogs = left("jewelCogs");
+  const parts: string[] = [];
+  if (jewelCogs && jewelCogs.blockedBy !== "tooFewWaiting") {
+    parts.push(
+      `${jewelCogs.left} Jewel ${jewelCogs.left === 1 ? "Cog" : "Cogs"} left today`
+    );
+    if (jewelCogs.blockedBy === "noFreeSparePlace") {
+      parts.push("no free spare place");
+    }
+  }
+  // "No free spare place" already says that the Small cogs find none.
+  if (smallCogs && (parts.length === 0 || smallCogs.room > 0)) {
+    parts.push(smallCogsText(smallCogs));
+  }
+  if (parts.length > 0) {
+    tiles.push({
+      label: "construction",
+      desc: [...parts, ...resetText(msToReset)].join(", "),
+      page: "world3/construction",
+    });
+  }
+  return tiles;
+};
+
+const smallCogsText = ({ coming, room }: SmallCogsLost): string => {
+  const cogs = coming === 1 ? "Small cog" : `${coming} Small cogs`;
+  return room === 0
+    ? `no room for the next ${cogs}`
+    : `room for only ${room} of the next ${cogs}`;
+};
+
+const resetText = (msToReset: number | null): string[] => {
+  if (msToReset === null) {
+    return [];
+  }
+  return [
+    msToReset > 0
+      ? `about ${hoursAndMinutes(msToReset / 1000)} to the reset`
+      : "the daily reset may have passed since this Save",
+  ];
+};
+
+type DailyBlockProps = {
+  daily: Daily | null;
+  open: (page: NavigationPage) => void;
+};
+
+export const DailyBlock = ({ daily, open }: DailyBlockProps) => {
+  // Every entry is lost at the same daily reset.
+  const lostAt =
+    daily?.allowances[0]?.lostAt ?? daily?.smallCogs?.lostAt ?? null;
+  const sinceReset = useTickingAge(lostAt);
+  const tiles = daily
+    ? dailyTiles(daily, sinceReset === null ? null : -sinceReset)
+    : [];
+  if (tiles.length === 0) {
+    return null;
+  }
+  return (
+    <Block tag="alerts" title="daily">
+      <div className="grid grid-cols-3 gap-1.5">
+        {tiles.map(({ label, desc, page }) => (
+          <QuickTile
+            desc={desc}
+            key={label}
+            label={label}
+            onClick={() => open(page)}
+          />
+        ))}
+      </div>
+    </Block>
+  );
+};

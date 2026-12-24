@@ -1,6 +1,6 @@
 # Construction (World 3)
 
-What the Save holds for the **Cog board**, its **Side columns**, the makers of new Cogs, the **Flags** and the **Buildings**, what every kind of **Cog** does, and the game's formulas. Read by `parseConstructionSave` in `src/parsers/construction-save.ts`; how many Cogs wait at a maker is `src/shared/construction/makers.ts`. The older `src/parsers/construction.ts` serves the old solver and is [wrong in places](#the-older-parser). Format: [README](README.md).
+What the Save holds for the **Cog board**, its **Side columns**, the makers of new Cogs, the **Flags** and the **Buildings**, what every kind of **Cog** does, and the game's formulas. Read by `parseConstructionSave` in `src/parsers/construction-save.ts`; what the dashboard needs of it by `parseConstructionDaily` there; how many Cogs wait at a maker is `src/shared/construction/makers.ts`. The older `src/parsers/construction.ts` serves the old solver and is [wrong in places](#the-older-parser). Format: [README](README.md).
 
 ## Sources
 
@@ -161,6 +161,8 @@ A click on the Ulti maker gives a Jewel Cog in place of the Ulti Cog when all of
 3. `OptLacc[414] < 1 + 2 x Spelunk[18][18]`, the legend talent Cog Lover: 5 a day here.
 
 It adds 1 to `OptLacc[414]` and sets `Tower[65]` to 0. Those not taken are lost at the daily reset (`TimeAway.ShopRestock`, [research.md](research.md#clocks)). If the game was closed over the reset, the Save holds the old count; that the game resets at its next start then is a `guess`.
+
+The dashboard shows them as a **Daily allowance** (`src/shared/daily-allowance.ts`). The other one, the gem-boss counter `OptLacc[195]`, is set to 0 in the same reset (game code, #477). That it counts to 600 by 4 a kill is what `src/parsers/boss-farmer.ts` goes by; where that comes from is not written down, so take it as a `guess`.
 
 ## Buildings
 

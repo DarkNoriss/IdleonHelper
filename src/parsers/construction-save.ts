@@ -33,6 +33,8 @@ const BUILT_FROM = 27;
 const BUILD_SLOTS_FROM = 54;
 const BUILD_SLOTS = 8;
 const MAKER_PROGRESS_FROM = 62;
+/** The maker of Ulti Cogs, the last one. */
+const ULTI = 3;
 const PROGRESS_FROM = 66;
 
 const SMALL_COG_SQUARE = 89;
@@ -100,8 +102,7 @@ export const parseConstructionSave = (
   const tower = readArray(root.Tower);
   const active = activeCharacterIndex(root);
   const bonuses = readBonuses(root);
-  const small = readNumber(at(root.Research, 0, SMALL_COG_SQUARE));
-  const sideColumnsOpen = small === null ? null : small >= 1;
+  const sideColumnsOpen = readSideColumnsOpen(root);
 
   const place = (index: number): CogPlace => ({
     place: index,
@@ -152,6 +153,55 @@ export const parseConstructionSave = (
     })),
     salts: range(SALTS, (i) => carried(root, active, `Refinery${i + 1}`)),
     bonuses,
+  };
+};
+
+/** The numbers of Construction that a day's jobs turn on, without the rest of
+ *  it. null when the Save has no readable `CogO`. */
+export const parseConstructionDaily = (save: unknown) => {
+  const root = openSave(save)?.root;
+  const cogs = readArray(root?.CogO);
+  if (!root || !cogs || cogs.length === 0) {
+    return null;
+  }
+  const bonuses = readDailyBonuses(root);
+  const progress = readNumber(
+    readArray(root.Tower)?.[MAKER_PROGRESS_FROM + ULTI]
+  );
+  return {
+    jewelCogsTaken: readNumber(at(root.OptLacc, 414)),
+    jewelCogsADay: jewelCogsADay(bonuses),
+    ultiCogsWaiting:
+      progress === null ? null : cogsWaiting(COG_MAKERS[ULTI], progress),
+    smallCogsADay: smallCogsADay(readSideColumnsOpen(root), bonuses),
+    freeSparePlaces: freePlaces(
+      range(SPARE, (i) => ({
+        place: SPARE_FROM + i,
+        cog: readCog(cogs[SPARE_FROM + i], null, SPARE_FROM + i),
+      })),
+      bonuses
+    ),
+  };
+};
+
+const readSideColumnsOpen = (root: IdleonRawData): boolean | null => {
+  const small = readNumber(at(root.Research, 0, SMALL_COG_SQUARE));
+  return small === null ? null : small >= 1;
+};
+
+/** The free places among those proven usable. More can be free past them, and
+ *  where a place cannot be read. */
+const freePlaces = (
+  places: CogPlace[],
+  bonuses: PlaceBonuses
+): { atLeast: number; atMost: number } => {
+  const usable = usablePlaces(places, bonuses);
+  const count = (among: CogPlace[], cogs: CogPlace["cog"][]) =>
+    among.filter(({ cog }) => cogs.includes(cog)).length;
+  const proven = places.slice(0, usable.atLeast);
+  return {
+    atLeast: count(proven, ["empty"]),
+    atMost: count(usable.exact ? proven : places, ["empty", null]),
   };
 };
 
@@ -254,12 +304,14 @@ const opensFor = (
   return left === null ? null : left < 1;
 };
 
+type PlaceBonuses = Pick<
+  ConstructionSave["bonuses"],
+  "gemSparePlaces" | "bribeSparePlaces" | "vialSparePlaces"
+>;
+
 /** The vial's bonus grows with multipliers the Save does not hold, so with it
  *  the sources only give the least. A taken place is proof too. */
-const usablePlaces = (
-  places: CogPlace[],
-  bonuses: ConstructionSave["bonuses"]
-): AtLeast => {
+const usablePlaces = (places: CogPlace[], bonuses: PlaceBonuses): AtLeast => {
   const { gemSparePlaces: gem, bribeSparePlaces: bribe } = bonuses;
   const vial = bonuses.vialSparePlaces;
   const taken = places.findLastIndex(
@@ -289,7 +341,9 @@ const ownedBuildSlots = ({
 const jewelCogsADay = ({
   superBitJewelCogs,
   legendCogLover,
-}: ConstructionSave["bonuses"]): number | null => {
+}: Pick<ConstructionSave["bonuses"], "superBitJewelCogs" | "legendCogLover">):
+  | number
+  | null => {
   if (superBitJewelCogs === 0) {
     return 0;
   }
@@ -300,7 +354,10 @@ const jewelCogsADay = ({
 
 const smallCogsADay = (
   unlocked: boolean | null,
-  { sushiSmallCogs, eventSmallCogs }: ConstructionSave["bonuses"]
+  {
+    sushiSmallCogs,
+    eventSmallCogs,
+  }: Pick<ConstructionSave["bonuses"], "sushiSmallCogs" | "eventSmallCogs">
 ): number | null => {
   if (unlocked === false) {
     return 0;
@@ -342,38 +399,43 @@ const amountOf = (
   );
 };
 
+const letterIn = (letters: unknown, letter: string): number | null =>
+  typeof letters === "string" ? Number(letters.includes(letter)) : null;
+
+/** What the Spare places and the daily numbers need of the bonuses. */
+const readDailyBonuses = (root: IdleonRawData) => {
+  const sushi = readArray(root.Sushi);
+  return {
+    gemSparePlaces: readNumber(at(root.GemItemsPurchased, 116)),
+    bribeSparePlaces: readNumber(at(root.BribeStatus, 16)),
+    vialSparePlaces: readNumber(readRecord(at(root.CauldronInfo, 4))?.["31"]),
+    legendCogLover: readNumber(at(root.Spelunk, 18, 18)),
+    superBitJewelCogs: letterIn(at(root.Gaming, 12), SUPER_BIT_33),
+    eventSmallCogs: letterIn(at(root.OptLacc, 311), EVENT_39),
+    sushiSmallCogs: sushi && rogBonusQTY(40, computeUniqueSushi(sushi)),
+  };
+};
+
 const readBonuses = (root: IdleonRawData): ConstructionSave["bonuses"] => {
-  const letterIn = (letters: unknown, letter: string): number | null =>
-    typeof letters === "string" ? Number(letters.includes(letter)) : null;
   const gem = (item: number) => readNumber(at(root.GemItemsPurchased, item));
-  const event = at(root.OptLacc, 311);
   const spelunk = (...path: number[]) => readNumber(at(root.Spelunk, ...path));
   const menagerie = (...path: number[]) =>
     readNumber(at(root.Menagerie, ...path));
   const sushi = readArray(root.Sushi);
-  const sushiBonus = (bonus: number) =>
-    sushi && rogBonusQTY(bonus, computeUniqueSushi(sushi));
-  const vials = readRecord(at(root.CauldronInfo, 4));
 
   return {
-    gemSparePlaces: gem(116),
+    ...readDailyBonuses(root),
     gemBuildSlots: gem(117),
     gemFlaggyRate: gem(118),
     meritBuildSlots: readNumber(at(root.TaskZZ2, 2, 0)),
-    bribeSparePlaces: readNumber(at(root.BribeStatus, 16)),
-    vialSparePlaces: readNumber(vials?.["31"]),
     atomCarbon: readNumber(at(root.Atoms, 5)),
     atomNitrogen: readNumber(at(root.Atoms, 6)),
-    legendCogLover: spelunk(18, 18),
     legendInevitableBuilder: spelunk(18, 33),
-    superBitJewelCogs: letterIn(at(root.Gaming, 12), SUPER_BIT_33),
-    eventTrimmedSlot: letterIn(event, EVENT_14),
-    eventSmallCogs: letterIn(event, EVENT_39),
+    eventTrimmedSlot: letterIn(at(root.OptLacc, 311), EVENT_14),
     gambitPoints: gambitPoints(root),
     mineheadBeaten: readNumber(at(root.Research, 7, 4)),
     labSapphireRhinestone: readNumber(at(root.Lab, 14, 3)),
-    sushiSmallCogs: sushiBonus(40),
-    sushiShrineCap: sushiBonus(58),
+    sushiShrineCap: sushi && rogBonusQTY(58, computeUniqueSushi(sushi)),
     riftProgress: readNumber(at(root.Rift, 0)),
     dancingCoral: spelunk(4, 6),
     menagerieShrineCap: menagerie(3, 5),
