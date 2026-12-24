@@ -13,6 +13,7 @@ import type { SaveSnapshot } from "../../../save/save-holder";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { FrozenFrames } from "../../_shared/back-off";
 import { runShapes } from "./shapes";
+import { seeWayHome } from "./testing/game-sim";
 import { createShapeSim, type ShapeSimOptions } from "./testing/shape-sim";
 
 const RESEARCH = parseResearch(sampleSave)!;
@@ -492,6 +493,13 @@ test("the Additive part is measured again when the multiplier has moved", async 
   );
 });
 
+const OWN_MAP = {
+  character: CHARACTER,
+  map: 251,
+  end: 251,
+  auto: "on" as const,
+};
+
 describe("a stop", () => {
   test("acts at once, and the next Run goes on from there", async () => {
     let sent = 0;
@@ -502,7 +510,9 @@ describe("a stop", () => {
         }
       },
     });
+    const way = seeWayHome(run.deps);
     await expect(runShapes(run.deps)).rejects.toThrow(OperationCancelledError);
+    expect(way).toEqual({ left: [OWN_MAP], isBack: false });
     expect(run.state.open).toBe(true);
     expect(run.logs.join()).toContain("stopped with the character on");
     expect(run.logs.join()).toContain("1 moves of the plan are left");
@@ -510,6 +520,7 @@ describe("a stop", () => {
 
     run.saves.push(60_000, 60_000);
     await runShapes(run.deps);
+    expect(way.isBack).toBe(true);
     expect(run.where()).toEqual(names(HOME));
     expect(run.owners()).toEqual(OWNERS);
   });

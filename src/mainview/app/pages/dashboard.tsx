@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { engineTile } from "@/components/queue-dock/freeze-text";
 import { Alert, Block, PageHead, QuickTile, Stat } from "@/components/terminal";
 import { useMainState } from "@/hooks/use-main-state.ts";
 import { useGameData } from "@/providers/game-data-provider";
@@ -19,6 +20,7 @@ const formatSession = (ms: number): string => {
 const Dashboard = () => {
   const setPage = useNavigationStore((s) => s.setPage);
   const queue = useMainState("queue");
+  const activity = useMainState("freeze")?.activity ?? null;
   const running = queue?.runningItem ?? null;
   const queuedCount = (queue?.queue ?? []).filter(
     (i) => i.status === "queued"
@@ -63,8 +65,14 @@ const Dashboard = () => {
       <div className="mb-2.5 grid grid-cols-4 gap-2">
         <Stat
           label="engine"
-          tone={running ? "var(--primary)" : "var(--text-dim)"}
-          value={running ? "running" : "idle"}
+          tone={
+            activity
+              ? "var(--amber)"
+              : running
+                ? "var(--primary)"
+                : "var(--text-dim)"
+          }
+          value={engineTile(activity, running !== null)}
         />
         <Stat
           label="queue"

@@ -10,6 +10,7 @@
  */
 import {
   type Board,
+  type Position,
   POSITIONS,
   type Sushi,
   type SushiContext,
@@ -83,18 +84,18 @@ export const drag = (
     return { kind: "refused", reason: refused };
   }
   const tier = source as number;
+  // The planner's beam drags tens of thousands of times a plan, so a drag
+  // copies the Board once and writes only to that copy (#392).
+  const positions = board.positions.slice();
+  const dragged: Board = { fires: board.fires, positions };
 
   if (target === null || target !== tier) {
     const kind = target === null ? "move" : "swap";
+    setSushi(positions, from, target as Sushi);
+    setSushi(positions, to, tier);
     return {
       kind,
-      board: withSushi(
-        board,
-        new Map<number, Sushi>([
-          [from, target as Sushi],
-          [to, tier],
-        ])
-      ),
+      board: dragged,
       context,
       lifts: [],
       comboScore: 0,
@@ -104,18 +105,15 @@ export const drag = (
   }
 
   const mergedTier = Math.min(context.topTier, tier + 1);
-  const merged = withSushi(
-    board,
-    new Map<number, Sushi>([
-      [from, null],
-      [to, mergedTier],
-    ])
-  );
-  const lifts = windChain(merged, context, to, tier);
-  const changes = new Map<number, Sushi>(lifts.map((l) => [l.position, l.to]));
+  setSushi(positions, from, null);
+  setSushi(positions, to, mergedTier);
+  const lifts = windChain(dragged, context, to, tier);
+  for (const lift of lifts) {
+    setSushi(positions, lift.position, lift.to);
+  }
   return {
     kind: "merge",
-    board: withSushi(merged, changes),
+    board: dragged,
     context: {
       ...context,
       highestTierEver: Math.max(context.highestTierEver, mergedTier),
@@ -129,6 +127,14 @@ export const drag = (
     ],
     endsCombo: false,
   };
+};
+
+/** Puts `sushi` on a Slot of a Board copy not yet handed out; a locked position stays. */
+const setSushi = (positions: Position[], at: number, sushi: Sushi): void => {
+  const p = positions[at];
+  if (p?.kind === "slot") {
+    positions[at] = { kind: "slot", plate: p.plate, sushi };
+  }
 };
 
 const checkDrag = (

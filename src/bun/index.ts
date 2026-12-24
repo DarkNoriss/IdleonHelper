@@ -4,8 +4,10 @@ import { stopBackend } from "./backend/index";
 import { isDevBuild } from "./build-info";
 import { startDevTools, stopDevTools } from "./dev/index";
 import { externalUrlToOpen, type NewWindowDetail } from "./external-links";
+import { waitForClose } from "./freeze/finish-close";
 import { initializeApp, pushBackendStatus } from "./initialization";
 import { setMainWindow } from "./main-window";
+import { gameRestart } from "./queue/index";
 import { createAppRpc } from "./rpc";
 import { allScripts } from "./scripts/index";
 import { registerAllScripts } from "./scripts/registry";
@@ -93,6 +95,8 @@ Electrobun.events.on(
 // cleanup here must be synchronous and use static imports only.
 Electrobun.events.on("before-quit", () => {
   logger.log("App quitting...");
+  // Half a close would leave a process of the game without a window (#460).
+  waitForClose(gameRestart.closingGame());
   stopBackend();
   if (isDevBuild()) {
     stopDevTools();

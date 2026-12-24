@@ -1,0 +1,9 @@
+{
+  "id": "req-1",
+  "ok": true,
+  "result": {
+    "frame": "9f86d081884c7d65",
+    "since": 1767225600000,
+    "process": { "id": 4242, "startedAt": 1767222000123 }
+  }
+}
