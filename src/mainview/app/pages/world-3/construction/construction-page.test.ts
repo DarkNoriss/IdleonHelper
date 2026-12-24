@@ -531,6 +531,44 @@ describe("the Buildings", () => {
   });
 });
 
+describe("the Flags button", () => {
+  const press = (data: Record<string, unknown>) => {
+    const html = renderToStaticMarkup(
+      createElement(ConstructionView, {
+        state: {
+          kind: "ready",
+          glance: readGlance(saveText(data))!,
+          newer: false,
+          rawJson: "",
+        },
+        ...PAGE,
+        plan: PLANNING,
+        opened: null,
+        buttons: { flags: "THE BUTTON" },
+      })
+    );
+    const from = html.indexOf('data-action="flags"');
+    return text(`<i ${html.slice(from, html.indexOf("</section>", from))}`);
+  };
+
+  it("says which Cog slot opens, and which Flag goes where", () => {
+    // By price: 5, 4 and 7, 3, 1, 0
+    const said = press(
+      locked({ 5: 40_000, 4: 0, 7: 0, 3: 0, 1: 0, 0: 0 }, [5, 4, 7, 0])
+    );
+    expect(said).toContain(
+      "THE BUTTON Opens the Cog tab, on which the game opens row 1, column 6. Takes a Flag off row 1, column 1. What it has filled stays. Places a Flag on row 1, column 4; row 1, column 2. Costs nothing."
+    );
+  });
+
+  it("says when no Flag moves, or none has anything to do", () => {
+    expect(press({})).toContain("Moves no Flag");
+    expect(press(locked({}))).toContain(
+      "Nothing to do: Every Cog slot is open"
+    );
+  });
+});
+
 describe("the Buildings button", () => {
   const press = (data: Record<string, unknown>, opened: RowKey | null) => {
     const given: unknown[] = [];

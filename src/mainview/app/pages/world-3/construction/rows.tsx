@@ -11,6 +11,7 @@ import { BuildingsDetail } from "./buildings";
 import { BuildingsAction, type BuildingsButton } from "./buildings-action";
 import { CollectDetail } from "./collect";
 import { FlagsDetail } from "./flags";
+import { FlagsAction } from "./flags-action";
 import { flagsMore, flagsText } from "./flags-words";
 import type { ConstructionGlance } from "./glance";
 import {
@@ -28,7 +29,7 @@ import { count, SIDE_COLUMNS_LOCKED } from "./words";
 export type RowKey = ConstructionJob;
 
 /** The buttons of the rows that have one. */
-export type RowButtons = { buildings?: BuildingsButton };
+export type RowButtons = { buildings?: BuildingsButton; flags?: ReactNode };
 
 const NO_BUTTONS: RowButtons = {};
 
@@ -87,6 +88,8 @@ const ROWS: readonly Row[] = [
     title: "Flags",
     now: flagsText,
     more: (glance, { plan }) => flagsMore(glance, plan),
+    action: (glance, { flags }) =>
+      flags && <FlagsAction button={flags} glance={glance} />,
     detail: (glance, { plan }) => <FlagsDetail glance={glance} plan={plan} />,
   },
   {

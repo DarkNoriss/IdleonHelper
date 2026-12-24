@@ -85,7 +85,7 @@ describe.skipIf(!hasBackend())("the Construction screen", () => {
     117: "flag",
     118: "flag",
     119: "locked",
-  };
+  } as const;
 
   test("every Cog slot: open under a Cog, locked, or with a Flag", async () => {
     expect(await notOpen("cogs-page-1")).toEqual(ON_THE_FRAMES);

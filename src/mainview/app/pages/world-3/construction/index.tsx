@@ -4,6 +4,7 @@ import { useRawJsonStore } from "@/store/raw-json";
 import { useUiPrefsStore } from "@/store/ui-prefs";
 import { BUILDINGS_LABEL } from "./buildings-action";
 import { ConstructionPage } from "./construction-page";
+import { FLAGS_LABEL } from "./flags-action";
 import { OldScripts } from "./old-scripts";
 import type { RowButtons } from "./rows";
 
@@ -14,6 +15,16 @@ const BUTTONS: RowButtons = {
       getArgs={() => ["buildings", levels]}
       isDevDefault={false}
       label={BUILDINGS_LABEL}
+      scriptId="world3.construction.construction"
+      small
+    />
+  ),
+  flags: (
+    <RunBtn
+      argsMatch={([mode]) => mode === "flags"}
+      getArgs={() => ["flags"]}
+      isDevDefault={false}
+      label={FLAGS_LABEL}
       scriptId="world3.construction.construction"
       small
     />

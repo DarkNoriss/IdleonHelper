@@ -5,6 +5,7 @@ import { always, defineScript } from "../../define-script";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { closePanels } from "../../game-nav/world-map";
 import { runBuildings } from "./buildings-mode";
+import { runFlags } from "./flags-mode";
 import type { ConstructionLog } from "./way-in";
 
 const log: ConstructionLog = (level, msg) => {
@@ -41,6 +42,9 @@ export default defineScript<ConstructionArgs>({
     switch (mode) {
       case "buildings":
         await runBuildings(deps, levels);
+        return;
+      case "flags":
+        await runFlags(deps);
         return;
       default:
         log("error", `unknown mode "${String(mode)}"`);

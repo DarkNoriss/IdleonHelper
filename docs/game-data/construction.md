@@ -366,7 +366,9 @@ EXP          = b0 x (1 + f boosts/100) x (1 + D/100)          for each Player co
 
 ### Flags
 
-A Flag gains `Flaggy rate x (1 + j boosts/100)` an hour. `j` works on the board only. Taking a Flag away keeps what it filled. **A full Flag opens its Cog slot only while the Cog tab is open**; until then it fills on and the surplus is lost.
+A Flag gains `Flaggy rate x (1 + j boosts/100)` an hour. `j` works on the board only. Taking a Flag away keeps what it filled. **A full Flag opens its Cog slot only while the Cog tab is open**; until then it fills on and the surplus is lost. The game then sets the slot to `-11` and the Flag to `-1`, by itself within about a second (game code).
+
+With **Place Flags** on, a click on a locked Cog slot places a free Flag there and selects the slot; on a Flag it selects it first and takes it off with the second click. A box over the selected slot covers the slots above it; any click that is not on a slot closes it (game code, #515).
 
 **Price** on the board, the same in all four quarters. The top left quarter, from the edge (the 4 by 4 in the middle is open from the start):
 
