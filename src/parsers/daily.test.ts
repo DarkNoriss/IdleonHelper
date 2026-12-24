@@ -199,3 +199,55 @@ describe("room for the next Small cogs", () => {
     expect(daily({ CogO, OptLacc: [] }).smallCogs).toBeNull();
   });
 });
+
+describe("the Shaker uses that wait", () => {
+  /** The Sample Save's `Sushi` with numbers of its lists changed. */
+  const sushi = (changes: Record<number, Record<number, unknown>>) => ({
+    Sushi: JSON.stringify(
+      (JSON.parse(sampleSave.data.Sushi) as unknown[][]).map((list, i) =>
+        Object.assign([...list], changes[i] ?? {})
+      )
+    ),
+  });
+
+  it("are the Save's own, for every Shaker that is bought", () => {
+    expect(daily().shakers).toEqual([
+      { kind: "salt", uses: 11 },
+      { kind: "pepper", uses: 11 },
+      { kind: "saffron", uses: 12 },
+    ]);
+    expect(daily(sushi({ 4: { 5: 2, 6: 0, 7: 0 } })).shakers).toEqual([
+      { kind: "salt", uses: 2 },
+      { kind: "pepper", uses: 0 },
+      { kind: "saffron", uses: 0 },
+    ]);
+  });
+
+  it("leave out a Shaker that is not bought", () => {
+    expect(daily(sushi({ 2: { 18: 0, 19: 0 } })).shakers).toEqual([
+      { kind: "salt", uses: 11 },
+    ]);
+  });
+
+  it("are none when no use waits or no Shaker is bought", () => {
+    expect(daily(sushi({ 4: { 5: 0, 6: 0, 7: 0 } })).shakers).toBeNull();
+    expect(daily(sushi({ 2: { 17: 0, 18: 0, 19: 0 } })).shakers).toBeNull();
+  });
+
+  it("are none without a Sushi Station, or for a number that cannot be read", () => {
+    expect(daily({ Sushi: "" }).shakers).toBeNull();
+    expect(daily({ Sushi: undefined }).shakers).toBeNull();
+    expect(daily(sushi({ 4: { 6: "x" } })).shakers).toBeNull();
+    expect(daily(sushi({ 2: { 17: "x" } })).shakers).toBeNull();
+    // A number of a Shaker that is not bought is not asked for.
+    expect(daily(sushi({ 2: { 18: 0 }, 4: { 6: "x" } })).shakers).toHaveLength(
+      2
+    );
+  });
+
+  it("change no Daily allowance", () => {
+    expect(daily(sushi({ 4: { 5: 0, 6: 0, 7: 0 } })).allowances).toEqual(
+      daily().allowances
+    );
+  });
+});
