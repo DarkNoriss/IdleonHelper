@@ -29,6 +29,8 @@ export type MineheadSave = {
   /** The level of the Summereading Shrine, which the Dancing Coral bonus in
    *  base damage and Mine Currency goes by. Not that bonus. */
   summereadingLevel: number | null;
+  /** The tier of the Sailing artifact that raises base damage. */
+  damageArtifact: number | null;
   depthChargeCuts: DepthChargeCuts;
 };
 

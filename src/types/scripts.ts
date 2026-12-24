@@ -131,6 +131,30 @@ export type ResearchAutoState = {
 /** Research Points on screen that the Save does not explain (#420). */
 export type ResearchHiddenPoints = { character: number; points: number };
 
+/** The Minehead Script's modes with their args; `finish` plays an unfinished
+ *  game to its end and nothing more. */
+export type MineheadArgs = ["finish"];
+
+/** An unfinished game as the app last saw it. What only a look for one saw is
+ *  null but for the time. */
+export type UnfinishedMineheadGame = {
+  hp: number | null;
+  lives: number | null;
+  /** From 1, counted since the app first played in it. */
+  turn: number | null;
+  /** Epoch ms. */
+  seenAt: number;
+};
+
+/** Minehead as the app knows it beside the Save. */
+export type MineheadState = {
+  /** null when none stands, as far as the app has seen. */
+  unfinished: UnfinishedMineheadGame | null;
+  /** Since when nothing is bought because the Hits did not fit the rules
+   *  (ADR 0074); epoch ms. Kept over a restart of the app. */
+  buyingStoppedAt: number | null;
+};
+
 export type WeeklyBattleStep = {
   stepName: string;
   steps: number[];
@@ -166,6 +190,7 @@ export type ScriptMap = {
     args: [SushiMode, SushiSettings?, SushiUpgradeBuy[]?];
     result: undefined;
   };
+  "world7.minehead.minehead": { args: MineheadArgs; result: undefined };
   "world7.research.research": { args: ResearchArgs; result: undefined };
   "world3.construction.apply": { args: [OptimalStep[]]; result: undefined };
   "world3.construction.collectCogs": { args: []; result: undefined };
@@ -312,4 +337,5 @@ export type AppState = {
   researchHiddenPoints: ResearchHiddenPoints | null;
   /** null until Research Auto was started. */
   researchAuto: ResearchAutoState | null;
+  minehead: MineheadState;
 };
