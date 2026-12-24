@@ -292,18 +292,22 @@ describe("the state that is kept", () => {
       const memory = start();
       memory.measure(MEASURED);
       memory.sawTries(TRIES);
+      memory.boughtOnly({ at: 7, reset: null });
       expect(start().measured()).toEqual(MEASURED);
       expect(start().triesSeen()).toEqual(TRIES);
+      expect(start().state().boughtOn).toEqual({ at: 7, reset: null });
       writeFileSync(
         file,
         JSON.stringify({
           ...NOTHING_KEPT,
           measured: { ...MEASURED, baseDamage: "?" },
           triesSeen: { left: 1 },
+          boughtOn: { reset: 5 },
         })
       );
       expect(start().measured()).toBeNull();
       expect(start().triesSeen()).toBeNull();
+      expect(start().state().boughtOn).toBeNull();
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -409,12 +413,14 @@ describe("a Save that comes", () => {
   test("the levels that were bought stand until a Save written after them", () => {
     const memory = memoryWith();
     const { seenAt } = TRIES;
-    memory.levelsBought({ levels: [7], seenAt, saveClock: 500 });
+    memory.levelsBought({ levels: [7], currency: 50, seenAt, saveClock: 500 });
     memory.saveCame({ character: 2, clock: 600, at: seenAt + 60_000 });
     expect(memory.levelsAhead()).toEqual([7]);
+    expect(memory.currencyAhead()).toBe(50);
     memory.saveCame({ character: 2, clock: 900, at: seenAt + 600_000 });
     expect(memory.levelsAhead()).toBeNull();
-    memory.levelsBought({ levels: [7], seenAt, saveClock: 500 });
+    expect(memory.currencyAhead()).toBeNull();
+    memory.levelsBought({ levels: [7], currency: 50, seenAt, saveClock: 500 });
     memory.gameRestarted();
     expect(memory.levelsAhead()).toBeNull();
   });

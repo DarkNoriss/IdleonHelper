@@ -11,7 +11,7 @@ import { Cuts } from "./cuts";
 import { Doublers } from "./doublers";
 import { DueSummary, DueWhy } from "./due-now";
 import type { MineheadGlance, OpponentGlance } from "./glance";
-import { Jobs } from "./jobs";
+import { Jobs, JobSwitch, type SwitchProps } from "./jobs";
 import { type Chances, type Part, planningFor } from "./plan-keeper";
 import {
   chanceIn,
@@ -214,6 +214,8 @@ export const MineheadView = ({
   unfinished = null,
   unread = null,
   buyingStoppedAt = null,
+  boughtOn = null,
+  auto,
   buy,
   playButton,
 }: {
@@ -221,6 +223,8 @@ export const MineheadView = ({
   shown?: ShownPlan | null;
   buy?: BuyProps;
   playButton?: ReactNode;
+  /** The switches of Minehead Auto, and what they change. */
+  auto?: SwitchProps;
 } & FromGame) => {
   if (state.kind !== "ready") {
     return <Alert>{MESSAGES[state.kind]}</Alert>;
@@ -238,8 +242,9 @@ export const MineheadView = ({
   };
   const due = {
     save: glance.due,
-    remembered: { unfinished, triesSeen, unread, buyingStoppedAt },
+    remembered: { unfinished, triesSeen, unread, buyingStoppedAt, boughtOn },
     plan: duePlanOf(plan),
+    switches: auto?.switches,
   };
   return (
     <div className="flex flex-col gap-3">
@@ -257,6 +262,7 @@ export const MineheadView = ({
       )}
       {(plan !== null || glance.next !== "all-beaten") && (
         <Jobs
+          auto={auto}
           buy={buy}
           due={due}
           glance={glance}
@@ -267,6 +273,7 @@ export const MineheadView = ({
       {plan === null && glance.next !== "all-beaten" && (
         <div className="font-mono text-[12px] text-foreground" data-buy-due>
           Buying <DueWhy input={due} job="buy" />
+          {auto && <JobSwitch {...auto} job="buy" />}
         </div>
       )}
       {planning.kind === "missing" && (
@@ -293,11 +300,13 @@ export const MineheadPage = ({
   rawJson,
   buy,
   playButton,
+  auto,
   ...fromGame
 }: {
   rawJson: string;
   buy?: BuyProps;
   playButton?: ReactNode;
+  auto?: SwitchProps;
 } & FromGame) => {
   const { measured = null, triesSeen = null } = fromGame;
   const state = useGlance(rawJson);
@@ -317,6 +326,7 @@ export const MineheadPage = ({
   return (
     <MineheadView
       {...fromGame}
+      auto={auto}
       buy={buy}
       playButton={playButton}
       shown={shown}

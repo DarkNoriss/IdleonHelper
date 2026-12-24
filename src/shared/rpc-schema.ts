@@ -12,6 +12,7 @@
 import type { RPCSchema } from "electrobun/rpc";
 import type { LogEntry } from "../types/logs";
 import type { AppState, ScriptMap, WeeklyBattleData } from "../types/scripts";
+import type { MineheadCycleLine } from "./minehead/cycle-summary";
 import type { ResearchCycleLine } from "./research/cycle-summary";
 import type { SessionInfo } from "./sessions";
 import type { CycleSummary, CycleSummaryAdded } from "./sushi/cycle-summary";
@@ -85,6 +86,8 @@ export type AppRPC = {
       };
       /** The last Research Cycles kept on disk, newest first (#420). */
       researchCyclesList: { params: void; response: ResearchCycleLine[] };
+      /** The last Minehead Cycles kept on disk, newest first (#572). */
+      mineheadCyclesList: { params: void; response: MineheadCycleLine[] };
     };
     messages: {
       windowMinimize: void;
@@ -103,6 +106,8 @@ export type AppRPC = {
       sushiCycleSummary: CycleSummaryAdded;
       /** A Research Cycle as it ends (#420). */
       researchCycleAdded: ResearchCycleLine;
+      /** A Minehead Cycle as it ends (#572). */
+      mineheadCycleAdded: MineheadCycleLine;
     };
   }>;
 };

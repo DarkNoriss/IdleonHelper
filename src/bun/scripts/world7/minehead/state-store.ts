@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { errorMessage } from "@/shared/error-message";
+import type { OnDay } from "@/shared/minehead/due";
 import type {
   MineheadMeasured,
   MineheadState,
@@ -80,6 +81,12 @@ const triesIn = (kept: unknown): MineheadTriesSeen | null => {
     : { left, seenAt, saveClock: numberOrNull(tries?.saveClock) };
 };
 
+const boughtOnIn = (kept: unknown): OnDay | null => {
+  const boughtOn = recordOrNull(kept);
+  const at = numberOrNull(boughtOn?.at);
+  return at === null ? null : { at, reset: numberOrNull(boughtOn?.reset) };
+};
+
 const unreadIn = (kept: unknown): MineheadUnread | null => {
   const unread = recordOrNull(kept);
   const runs = recordOrNull(unread?.runs);
@@ -112,6 +119,7 @@ export const createStateStore = (
         measured: measuredIn(kept.measured),
         triesSeen: triesIn(kept.triesSeen),
         unread: unreadIn(kept.unread),
+        boughtOn: boughtOnIn(kept.boughtOn),
       };
     } catch (error) {
       const isMissing = (error as NodeJS.ErrnoException).code === "ENOENT";

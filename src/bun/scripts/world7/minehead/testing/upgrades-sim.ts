@@ -3,8 +3,7 @@
 // and the rows as the game's code has them (docs/game-data/minehead.md). It
 // loses and delays clicks as told. Time is virtual: only `wait` moves it.
 
-import { baseDamageWith, upgradeCost } from "@/shared/minehead/rules";
-import { UPGRADES } from "@/shared/minehead/tables";
+import { baseDamageWith } from "@/shared/minehead/rules";
 import type { MineheadSave } from "@/types/minehead";
 import type { RawJson } from "@/types/raw-json";
 import type {
@@ -26,66 +25,35 @@ import {
   TAB_POINTS,
 } from "../tab-numbers";
 import {
-  buttonCorner,
-  buyPoint,
-  LAST_FIRST,
-  ROWS,
-  scrollPoint,
-  UPGRADE_BUTTON,
-} from "../upgrades-tab";
+  createUpgradeRows,
+  type RowsOptions,
+  type RowsState,
+  rowsState,
+} from "./upgrade-rows";
 
 const TOWN = 300;
 const LABEL: Point = { x: 500, y: 300 };
 /** The Minehead Doubler switch: no click may ever go there. */
 const SWITCH = { left: 13, right: 104, top: 247, bottom: 279 };
 
-/** What becomes of a click on a button: it is lost, or lands this much later. */
-export type BuyFault = "lost" | number;
-
-export type UpgradesSimOptions = {
+export type UpgradesSimOptions = Omit<RowsOptions, "account"> & {
   account: MineheadSave;
   currency: number;
   save: (levels: readonly (number | null)[], map: number) => RawJson;
   map?: number;
-  /** By the number of the click on a row's button, from 1. */
-  fault?: (click: number) => BuyFault | undefined;
   /** Mine Currency per hour; null: it does not read. */
   perHour?: number | null;
-  /** The game's server value in the costs. */
-  serverCost?: number;
-  /** What each click takes off the currency; the cost by default. */
-  takes?: (cost: number) => number;
   /** Clicks on the scroll bar and on tabs that do nothing, the first ones. */
   lostOthers?: number;
   /** Called before every call to the game. */
   onCall?: (op: string, sim: UpgradesSimState) => void;
 };
 
-export type UpgradesSimState = {
+export type UpgradesSimState = RowsState & {
   open: boolean;
   tab: "opponents" | "upgrades";
-  /** The upgrade in the first row. */
-  first: number;
-  levels: number[];
-  currency: number;
-  switchOn: boolean;
   /** Something lies over the buttons. */
   covered: boolean;
-  /** The Research level: rows above it are not open. */
-  opened: number;
-  /** The upgrades bought, in order. */
-  bought: number[];
-};
-
-/** As the game shortens a number: rounded up to three digits. */
-export const shownAs = (value: number): string => {
-  if (value < 1000) {
-    return String(Math.floor(value));
-  }
-  const thousands = Math.floor(Math.log10(value) / 3);
-  const unit = 1000 ** thousands;
-  const step = 10 ** (Math.floor(Math.log10(value)) - 2);
-  return `${Number(((Math.ceil(value / step - 1e-9) * step) / unit).toFixed(2))}${["", "K", "M", "B", "T"][thousands]}`;
 };
 
 export const createUpgradesSim = (options: UpgradesSimOptions) => {
@@ -93,13 +61,8 @@ export const createUpgradesSim = (options: UpgradesSimOptions) => {
   const state: UpgradesSimState = {
     open: false,
     tab: "opponents",
-    first: 0,
-    levels: account.upgradeLevels.map((level) => level ?? 0),
-    currency: options.currency,
-    switchOn: false,
+    ...rowsState(account, options.currency),
     covered: false,
-    opened: 21,
-    bought: [],
   };
   const base = createSim(
     { map: options.map ?? 251, rolls: 0, missing: [] },
@@ -108,31 +71,11 @@ export const createUpgradesSim = (options: UpgradesSimOptions) => {
   const inner = base.deps.game;
   const token = createCancellationToken();
   let events: { at: number; run: () => void }[] = [];
-  let buyClicks = 0;
   let lostOthers = options.lostOthers ?? 0;
+  const rows = createUpgradeRows(options, state, (ms, run) => {
+    events.push({ at: base.deps.now() + ms, run });
+  });
   const switchClicks: Point[] = [];
-
-  const costOf = (upgrade: number): number =>
-    upgradeCost(
-      upgrade,
-      { ...account, upgradeLevels: state.levels },
-      50,
-      options.serverCost
-    )!;
-  const isMax = (upgrade: number): boolean =>
-    state.levels[upgrade]! >= (UPGRADES[upgrade]!.cap ?? Infinity);
-  const canBuy = (upgrade: number): boolean =>
-    !isMax(upgrade) && state.currency >= costOf(upgrade);
-
-  const buy = (upgrade: number): void => {
-    if (upgrade >= state.opened || state.switchOn || !canBuy(upgrade)) {
-      return;
-    }
-    const cost = costOf(upgrade);
-    state.currency -= options.takes?.(cost) ?? cost;
-    state.levels[upgrade]!++;
-    state.bought.push(upgrade);
-  };
 
   const clickScreen = ({ x, y }: Point): void => {
     if (
@@ -148,24 +91,8 @@ export const createUpgradesSim = (options: UpgradesSimOptions) => {
       state.open = false;
       return;
     }
-    if (state.tab === "upgrades" && x >= 599 && x <= 697) {
-      const row = Array.from({ length: ROWS }).findIndex(
-        (_, n) => Math.abs(y - buyPoint(n).y) <= 20
-      );
-      if (row >= 0) {
-        const upgrade = state.first + row;
-        buyClicks++;
-        const fault = options.fault?.(buyClicks);
-        if (typeof fault === "number") {
-          events.push({
-            at: base.deps.now() + fault,
-            run: () => buy(upgrade),
-          });
-        } else if (fault === undefined) {
-          buy(upgrade);
-        }
-        return;
-      }
+    if (state.tab === "upgrades" && rows.click({ x, y })) {
+      return;
     }
     if (lostOthers > 0) {
       lostOthers--;
@@ -176,10 +103,8 @@ export const createUpgradesSim = (options: UpgradesSimOptions) => {
     );
     if (tab !== undefined) {
       state.tab = tab;
-    } else if (state.tab === "upgrades" && x === scrollPoint(0).x) {
-      state.first = Array.from({ length: LAST_FIRST + 1 }).findIndex(
-        (_, first) => scrollPoint(first).y === y
-      );
+    } else if (state.tab === "upgrades") {
+      rows.scroll({ x, y });
     }
   };
 
@@ -200,45 +125,13 @@ export const createUpgradesSim = (options: UpgradesSimOptions) => {
     );
   };
 
-  const text = ({ region: { x, y } }: ReadTextRequest): string => {
-    if (state.tab !== "upgrades") {
-      return "";
-    }
-    const row = Math.floor((y - 173) / 52);
-    const upgrade = state.first + row;
-    const info = UPGRADES[upgrade];
-    if (info === undefined || upgrade >= state.opened) {
-      return "???";
-    }
-    const from = y - 52 * row;
-    if (x === 176) {
-      // Two lines of text under each name
-      const name = info.name.replaceAll(" ", "").replaceAll("j", "i");
-      return from !== 179
-        ? "????,?"
-        : upgrade === 1
-          ? `${name}?Currentmaxisa7?`
-          : name;
-    }
-    const level = state.levels[upgrade]!;
-    const cap = info.cap;
-    if (from === 184) {
-      return isMax(upgrade)
-        ? "??"
-        : `Lv${level}${cap === null ? "" : `/${cap}`}`.replaceAll("0", "O");
-    }
-    if (from === 195) {
-      return isMax(upgrade) ? "MAXLV" : "??";
-    }
-    return from === 206 && !isMax(upgrade)
-      ? `?${shownAs(state.currency)}${canBuy(upgrade) ? "/" : "?"}${shownAs(costOf(upgrade))}`
-      : "";
-  };
-
   const read = (request: ReadTextRequest): TextRead => {
     const { x, y } = request.region;
     if (state.tab !== "upgrades" || y !== BASE_DAMAGE_LINE.y) {
-      return { text: text(request), places: [] };
+      return {
+        text: state.tab === "upgrades" ? rows.text(request) : "",
+        places: [],
+      };
     }
     const line = header(x);
     return {
@@ -264,24 +157,7 @@ export const createUpgradesSim = (options: UpgradesSimOptions) => {
       });
     }
     if (state.open && state.tab === "upgrades" && !state.covered) {
-      for (let row = 0; row < ROWS; row++) {
-        const upgrade = state.first + row;
-        if (upgrade >= state.opened) {
-          continue;
-        }
-        const picture = state.switchOn
-          ? "doubler"
-          : canBuy(upgrade)
-            ? "lit"
-            : "dull";
-        UPGRADE_BUTTON.at.forEach(({ x, y }, i) => {
-          const corner = buttonCorner(row);
-          colours.set(
-            `${corner.x + x},${corner.y + y}`,
-            UPGRADE_BUTTON.pictures[picture][i]!
-          );
-        });
-      }
+      rows.paint(colours);
     }
     return colours;
   };
@@ -381,8 +257,8 @@ export const createUpgradesSim = (options: UpgradesSimOptions) => {
     logs: base.logs,
     saves: base.saves,
     character: base.state,
-    costOf,
-    buyClicks: () => buyClicks,
+    costOf: rows.costOf,
+    buyClicks: rows.buyClicks,
     switchClicks,
   };
 };

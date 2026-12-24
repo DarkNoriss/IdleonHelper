@@ -3,6 +3,7 @@
 // plan's (ADR 0073); this file orders and adds nothing. A game that stands is
 // finished first, and the character comes back to its map (ADR 0055).
 
+import { upgradesOf } from "@/shared/minehead/plan-input";
 import {
   ASSUMED_SERVER_VALUES,
   baseDamageWith,
@@ -19,10 +20,9 @@ import type { SaveSnapshot } from "../../../save/save-holder";
 import { type AwayDeps, endsHere, goAway } from "../../_shared/away/go-away";
 import type { BackFromBefore } from "../../_shared/away/way-home";
 import { createSaveAge } from "../../_shared/save-age";
-import { amount, createShop } from "./buy-shop";
+import { amount, createShop, type Shop } from "./buy-shop";
 import { closeScreen, type EndDeps, openScreen } from "./game-end";
 import type { LeftCharacter } from "./left-character";
-import { upgradesOf } from "./minehead-account";
 import type { MineheadMemory } from "./minehead-memory";
 import { rangeOf } from "./shown-number";
 import type { UpgradesTab } from "./tab-numbers";
@@ -142,66 +142,28 @@ const withBought = (
   return { ...minehead, upgradeLevels };
 };
 
-export const runMineheadBuys = async (
-  given: BuyDeps,
-  list: readonly MineheadBuy[]
-): Promise<void> => {
-  const { log, save, savedOf, memory, untouched, left, now } = given;
-  const problem = Array.isArray(list) ? listProblem(list) : "it is no list";
-  if (problem !== null) {
-    throw new Error(`nothing bought: the list is not valid, ${problem}`);
-  }
+type BuyingDeps = Pick<BuyDeps, "memory" | "untouched" | "keepFrame"> & EndDeps;
 
-  // Neither a panel nor a trip works in a game
-  await given.finish();
-  const back = await given.beforeMode();
-  if (back === null) {
-    return;
-  }
+export type Buying = Pick<Shop, "bought" | "isUnsettled"> & {
+  /** Buys the list in its order and keeps what the tab showed, however it
+   *  ends. */
+  buy: (list: readonly MineheadBuy[]) => Promise<void>;
+};
 
-  const first = save.latest();
-  const start =
-    first === null ? "no Save yet, sign in to sync one" : savedOf(first);
-  if (first === null || typeof start === "string") {
-    log("warn", `nothing bought: ${String(start)}`);
-    return;
-  }
-  const saves = followSaves({ ...given, ...back }, first, start);
-  const isBought = ({ upgrade, level }: MineheadBuy): boolean =>
-    (saves.saved().minehead.upgradeLevels[upgrade] ?? 0) >= level;
-  /** Why nothing is to be bought; null when something is. */
-  const nothingToDo = (): string | null => {
-    // Asked after the game, which may have been the one that did not fit
-    if (memory.buyingStoppedAt() !== null) {
-      return "buying is stopped, because the Hits of a game did not fit the rules";
-    }
-    if (list.length === 0) {
-      return "the list is empty";
-    }
-    if (list.every(isBought)) {
-      return "every level on the list is bought already";
-    }
-    return openWorlds(saves.saved().whereabouts) < MINEHEAD_WORLD
-      ? "World 7 is not open to the active character"
-      : null;
-  };
-  const reason = nothingToDo();
-  /** A Run before this one left the character: it is brought back all the
-   *  same. */
-  const isLeft = left.get()?.character === start.character;
-  if (reason !== null) {
-    log("info", `nothing bought: ${reason}`);
-    if (!isLeft) {
-      return;
-    }
-  }
-
-  const deps: BuyDeps & BackFromBefore = { ...given, ...back };
+/**
+ * Buys on the open Minehead screen, and leaves it open.
+ * @param saved - Minehead by the Save, asked again as it may get newer.
+ */
+export const createBuying = (
+  deps: BuyingDeps,
+  { character, saved }: { character: number; saved: () => MineheadSave }
+): Buying => {
+  const { log, memory, untouched, now } = deps;
   /** By upgrade, as the screen showed them before this Run bought one. */
   const startLevels = new Map<number, number>();
   /** The account before the first buy: the screen is newer than the Save. */
   const atStart = (): MineheadSave => {
-    const { minehead } = saves.saved();
+    const minehead = saved();
     return {
       ...minehead,
       upgradeLevels: minehead.upgradeLevels.map(
@@ -256,12 +218,14 @@ export const runMineheadBuys = async (
   /** Keeps what the tab showed, for the plans after this one. */
   const measure = (): void => {
     const seenAt = now();
-    const { character } = start;
-    if (shop.bought().length > 0) {
+    const { upgradeLevels } = saved();
+    const levels = isNow().upgradeLevels;
+    if (levels.some((level, i) => level !== upgradeLevels[i])) {
       memory.levelsBought({
-        levels: isNow().upgradeLevels,
+        levels,
+        currency: shop.left(),
         seenAt,
-        saveClock: saves.saved().minehead.gameClock,
+        saveClock: saved().gameClock,
       });
     }
     const [before, after] = tabs;
@@ -301,6 +265,83 @@ export const runMineheadBuys = async (
     );
   };
 
+  return {
+    bought: shop.bought,
+    isUnsettled: shop.isUnsettled,
+    buy: async (list) => {
+      try {
+        await shop.buy(list);
+        sayDamage();
+      } catch (error) {
+        if (!endsHere(error)) {
+          await deps.keepFrame("buy-stopped");
+        }
+        throw error;
+      } finally {
+        measure();
+        if (isFirstEver && shop.bought().length === 0 && !shop.isUnsettled()) {
+          untouched.drop();
+        }
+      }
+    },
+  };
+};
+
+export const runMineheadBuys = async (
+  given: BuyDeps,
+  list: readonly MineheadBuy[]
+): Promise<void> => {
+  const { log, save, savedOf, memory, left } = given;
+  const problem = Array.isArray(list) ? listProblem(list) : "it is no list";
+  if (problem !== null) {
+    throw new Error(`nothing bought: the list is not valid, ${problem}`);
+  }
+
+  // Neither a panel nor a trip works in a game
+  await given.finish();
+  const back = await given.beforeMode();
+  if (back === null) {
+    return;
+  }
+
+  const first = save.latest();
+  const start =
+    first === null ? "no Save yet, sign in to sync one" : savedOf(first);
+  if (first === null || typeof start === "string") {
+    log("warn", `nothing bought: ${String(start)}`);
+    return;
+  }
+  const saves = followSaves({ ...given, ...back }, first, start);
+  const isBought = ({ upgrade, level }: MineheadBuy): boolean =>
+    (saves.saved().minehead.upgradeLevels[upgrade] ?? 0) >= level;
+  /** Why nothing is to be bought; null when something is. */
+  const nothingToDo = (): string | null => {
+    // Asked after the game, which may have been the one that did not fit
+    if (memory.buyingStoppedAt() !== null) {
+      return "buying is stopped, because the Hits of a game did not fit the rules";
+    }
+    if (list.length === 0) {
+      return "the list is empty";
+    }
+    if (list.every(isBought)) {
+      return "every level on the list is bought already";
+    }
+    return openWorlds(saves.saved().whereabouts) < MINEHEAD_WORLD
+      ? "World 7 is not open to the active character"
+      : null;
+  };
+  const reason = nothingToDo();
+  /** A Run before this one left the character: it is brought back all the
+   *  same. */
+  const isLeft = left.get()?.character === start.character;
+  if (reason !== null) {
+    log("info", `nothing bought: ${reason}`);
+    if (!isLeft) {
+      return;
+    }
+  }
+
+  const deps: BuyDeps & BackFromBefore = { ...given, ...back };
   const stays = await goAway(
     deps,
     {
@@ -320,20 +361,10 @@ export const runMineheadBuys = async (
       if (why !== null) {
         throw new Error(why);
       }
-      try {
-        await shop.buy(list);
-        sayDamage();
-      } catch (error) {
-        if (!endsHere(error)) {
-          await given.keepFrame("buy-stopped");
-        }
-        throw error;
-      } finally {
-        measure();
-        if (isFirstEver && shop.bought().length === 0 && !shop.isUnsettled()) {
-          untouched.drop();
-        }
-      }
+      await createBuying(deps, {
+        character: start.character,
+        saved: () => saves.saved().minehead,
+      }).buy(list);
       await closeScreen(deps);
     }
   );

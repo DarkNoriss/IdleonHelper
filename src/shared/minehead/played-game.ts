@@ -91,6 +91,9 @@ export type PlayedGame = {
   takenOver: boolean;
   /** At START, 0 to 1; null for a game that was taken over. */
   chance: number | null;
+  /** The share of the HP the model expected it to take, 0 to 1, and the
+   *  standard deviation from game to game; null as with `chance`. */
+  expected: { mean: number; spread: number } | null;
   /** "stands" when the Run ended first. */
   result: "won" | "lost" | "stands" | "unknown";
   /** The Opponent tab said so. */

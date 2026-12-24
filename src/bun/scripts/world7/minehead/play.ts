@@ -58,6 +58,19 @@ export type PlayDeps = Omit<FinishDeps, "account" | "planning"> &
     left: LeftCharacter;
   };
 
+/** What playing in the town needs: its way there is another's. */
+export type TownDeps = Omit<PlayDeps, "beforeMode" | "clearScreen" | "left"> & {
+  /** Asked before each START with what the tabs show, and how the game before
+   *  it ended, "first" for none. True: the tabs are to be read again. */
+  beforeGame?: (
+    shown: Shown,
+    last: "won" | "lost" | "first" | null
+  ) => Promise<boolean>;
+};
+
+/** Why no more games are played. */
+export type PlayEnd = "noTry" | "allBeaten" | "timeUp";
+
 /** After so long a Run starts no new game: the other Scripts wait. */
 const NEW_GAMES_MS = 10 * 60_000;
 const CLICK = { holdTime: 80 };
@@ -66,7 +79,7 @@ const NO_TRY = "no try left today";
 const ALL_BEATEN = `all ${OPPONENTS.length} Opponents are beaten`;
 
 /** What the tabs show before START. */
-type Shown = {
+export type Shown = {
   opponent: number;
   hp: number;
   serverHp: number | null;
@@ -90,7 +103,7 @@ export const playAll = async (deps: PlayDeps): Promise<void> => {
   if (before === null) {
     return;
   }
-  const journey = journeyOf(deps, before);
+  const journey = journeyOf(deps, before, () => nothingToPlay(deps));
   const reason = typeof journey === "string" ? journey : nothingToPlay(deps);
   if (reason !== null) {
     log("info", `no game is played: ${reason}`);
@@ -115,8 +128,10 @@ export const playAll = async (deps: PlayDeps): Promise<void> => {
 
 /** Whether an earlier Run left this character off its map: then it is brought
  *  back also with nothing to play. */
-const isLeft = ({ left }: PlayDeps, character: number): boolean =>
-  left.get()?.character === character;
+export const isLeft = (
+  { left }: Pick<PlayDeps, "left">,
+  character: number
+): boolean => left.get()?.character === character;
 
 /** Why no game can be started, by what is known without a look; null when one
  *  can. */
@@ -136,9 +151,11 @@ const nothingToPlay = ({ account, memory }: PlayDeps): string | null => {
 };
 
 /** The way there and back, by the newest Save; or why it is not known. */
-const journeyOf = (
-  deps: PlayDeps,
-  { broughtTo }: BackFromBefore
+export const journeyOf = (
+  deps: Pick<PlayDeps, "save" | "savedOf" | "left">,
+  { broughtTo }: BackFromBefore,
+  /** Why there is nothing to do by the newest Save, if so. */
+  changed: () => string | null
 ): Journey | string => {
   const { save, savedOf } = deps;
   const saved = () => {
@@ -172,24 +189,28 @@ const journeyOf = (
       (await save.waitForNewer(save.latest()?.receivedAt ?? 0, {
         timeoutMs,
       })) !== null,
-    changed: isLeft(deps, character) ? undefined : () => nothingToPlay(deps),
+    changed: isLeft(deps, character) ? undefined : changed,
     stranded: deps.left.get(),
     onStranded: deps.left.set,
   };
 };
 
-const savedLives = (deps: PlayDeps, opponent: number): number | null => {
+const savedLives = (deps: TownDeps, opponent: number): number | null => {
   const account = deps.account();
   return typeof account === "string" ? null : account.setup(opponent).kit.lives;
 };
 
 /** Plays until there is a reason to stop, with the character in the town. */
-const playInTown = async (deps: PlayDeps, startedAt: number): Promise<void> => {
+export const playInTown = async (
+  deps: TownDeps,
+  startedAt: number
+): Promise<PlayEnd> => {
   const { log, now } = deps;
   const ends = { won: 0, lost: 0, unknown: 0 };
   /** By the Opponent, when a Turn had more than the tab says. */
   const chargesSeen = new Map<number, number>();
   let hasWaited = false;
+  let last: "won" | "lost" | "first" | null = "first";
   const over = (why: string): void => {
     const games = ends.won + ends.lost + ends.unknown;
     log(
@@ -205,12 +226,12 @@ const playInTown = async (deps: PlayDeps, startedAt: number): Promise<void> => {
   for (;;) {
     if (now() - startedAt >= NEW_GAMES_MS) {
       over(`no new game is started after ${NEW_GAMES_MS / 60_000} minutes`);
-      return;
+      return "timeUp";
     }
-    const shown = await readForStart(deps);
+    let shown = await readForStart(deps);
     if (shown === "no try") {
       over(NO_TRY);
-      return;
+      return "noTry";
     }
     if (!hasWaited && savedLives(deps, shown.opponent) !== shown.lives) {
       hasWaited = true;
@@ -222,13 +243,48 @@ const playInTown = async (deps: PlayDeps, startedAt: number): Promise<void> => {
         timeoutMs: NEWER_SAVE_MS,
       });
     }
+    measureShown(deps, shown);
+    if ((await deps.beforeGame?.(shown, last)) === true) {
+      shown = await readForStart(deps);
+      if (shown === "no try") {
+        over(NO_TRY);
+        return "noTry";
+      }
+      measureShown(deps, shown);
+    }
     const result = await playOne(deps, shown, chargesSeen);
+    last = result;
     ends[result ?? "unknown"]++;
     if (result === "won" && shown.opponent === OPPONENTS.length - 1) {
       over(ALL_BEATEN);
-      return;
+      return "allBeaten";
     }
   }
+};
+
+/** Keeps the numbers of the tabs that no Save holds. */
+const measureShown = (deps: TownDeps, shown: Shown): void => {
+  const { save, savedOf, memory, now } = deps;
+  const account = deps.account();
+  const latest = save.latest();
+  const saved = latest === null ? null : savedOf(latest);
+  if (
+    typeof account === "string" ||
+    saved === null ||
+    typeof saved === "string"
+  ) {
+    return;
+  }
+  memory.measure({
+    seenAt: now(),
+    character: saved.character,
+    baseDamage: shown.baseDamage,
+    currencyPerHour: shown.currencyPerHour,
+    serverHp: shown.serverHp,
+    // Only a row of the Upgrades tab shows a cost
+    serverCost: null,
+    account: account.upgrades,
+  });
 };
 
 // ── The tabs ─────────────────────────────────────────────────────────────────
@@ -237,7 +293,7 @@ const areAll = (numbers: object): boolean =>
   !Object.values(numbers).includes(null);
 
 /** The Opponent tab, asked again while something needed does not read. */
-const lookAtOpponent = async (deps: PlayDeps) => {
+const lookAtOpponent = async (deps: TownDeps) => {
   if (!(await bringTab(deps, "opponents"))) {
     return null;
   }
@@ -257,13 +313,15 @@ const lookAtOpponent = async (deps: PlayDeps) => {
 /** What a game is started by, or what of it does not read. It ends with the
  *  Opponent tab in front. */
 const readTabs = async (
-  deps: PlayDeps
+  deps: TownDeps,
+  /** Without one nothing else is read then. */
+  needsTry = true
 ): Promise<Shown | "no try" | { unread: string[]; areNumbers?: true }> => {
   const first = await lookAtOpponent(deps);
   if (first === null) {
     return { unread: ["the Opponent tab"] };
   }
-  if (first.triesLeft === 0) {
+  if (needsTry && first.triesLeft === 0) {
     return "no try";
   }
   if (!(await bringTab(deps, "upgrades"))) {
@@ -281,7 +339,7 @@ const readTabs = async (
   }
   const { opponent, hp, serverHp, depthCharges, triesLeft } = last;
   const { lives, baseDamage, currencyPerHour } = upgrades;
-  if (triesLeft === 0) {
+  if (needsTry && triesLeft === 0) {
     return "no try";
   }
   const needed = {
@@ -309,9 +367,19 @@ const readTabs = async (
       };
 };
 
+/** What the tabs show, for buying alone: null when not all of it reads. */
+export const readForBuys = async (deps: TownDeps): Promise<Shown | null> => {
+  const read = await readTabs(deps, false);
+  if (read === "no try" || "unread" in read) {
+    return null;
+  }
+  measureShown(deps, read);
+  return read;
+};
+
 /** Reads the tabs, once more with the screen opened anew; throws when they
  *  still do not read, with no try spent. */
-const readForStart = async (deps: PlayDeps): Promise<Shown | "no try"> => {
+const readForStart = async (deps: TownDeps): Promise<Shown | "no try"> => {
   const { log, keepFrame, memory } = deps;
   const first = await readTabs(deps);
   if (first === "no try") {
@@ -351,7 +419,7 @@ const readForStart = async (deps: PlayDeps): Promise<Shown | "no try"> => {
 // ── One game ─────────────────────────────────────────────────────────────────
 
 /** START, until a game stands; throws when none comes. */
-const pressStart = async (deps: PlayDeps): Promise<void> => {
+const pressStart = async (deps: TownDeps): Promise<void> => {
   const { game, keepFrame } = deps;
   const { answer, clicks } = await reachState(deps, {
     read: async () =>
@@ -388,31 +456,16 @@ const pressStart = async (deps: PlayDeps): Promise<void> => {
 /** Plays one game; how it ended by the Opponent tab, null when that did not
  *  tell. */
 const playOne = async (
-  deps: PlayDeps,
+  deps: TownDeps,
   shown: Shown,
   chargesSeen: Map<number, number>
 ): Promise<"won" | "lost" | null> => {
-  const { log, memory, now, save, savedOf } = deps;
+  const { log, memory, now } = deps;
   const { opponent, hp, triesLeft, lives, baseDamage } = shown;
   const account = deps.account();
   if (typeof account === "string") {
     throw new Error(`no game was started: ${account}`);
   }
-  const latest = save.latest();
-  const saved = latest === null ? null : savedOf(latest);
-  if (saved !== null && typeof saved !== "string") {
-    memory.measure({
-      seenAt: now(),
-      character: saved.character,
-      baseDamage,
-      currencyPerHour: shown.currencyPerHour,
-      serverHp: shown.serverHp,
-      // Only a row of the Upgrades tab shows a cost
-      serverCost: null,
-      account: account.upgrades,
-    });
-  }
-
   const setup = account.setup(opponent);
   if (setup.kit.lives !== lives) {
     log(
@@ -429,7 +482,7 @@ const playOne = async (
   const rules = planning.forGame();
   const hpInBase = hp / baseDamage;
   // Both before START: without the planning worker no try is spent
-  const { chance } = await planning.chance(kit, hpInBase);
+  const { chance, hpTaken } = await planning.chance(kit, hpInBase);
   await rules.playRule(kit, startGame(kit, hpInBase));
   log(
     "info",
@@ -445,7 +498,7 @@ const playOne = async (
   const player = createGamePlayer(
     { ...deps, planning: rules },
     { ...account, opponent, setup: () => ({ ...setup, kit }) },
-    { baseDamage, chance }
+    { baseDamage, chance, expected: hpTaken }
   );
   const result = await playToEnd(deps, player, (end) =>
     resultOf(deps, shown, end)
@@ -459,7 +512,7 @@ const playOne = async (
 
 /** How the game ended by the Opponent tab, which stays open. */
 const resultOf = async (
-  deps: PlayDeps,
+  deps: TownDeps,
   { opponent, triesLeft }: Shown,
   end: GameEnd
 ): Promise<GameResult> => {

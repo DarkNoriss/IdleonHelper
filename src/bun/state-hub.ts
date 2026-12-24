@@ -55,7 +55,9 @@ const state: AppState = {
     measured: null,
     triesSeen: null,
     unread: null,
+    boughtOn: null,
   },
+  mineheadAuto: null,
 };
 
 export function setState<K extends keyof AppState>(

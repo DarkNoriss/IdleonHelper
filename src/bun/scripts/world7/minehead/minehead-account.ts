@@ -1,7 +1,10 @@
 // What the Script takes from the Save to read and play a Minehead game. The
 // screen says neither how large the grid is nor what the upgrades give.
 
-import { activeCharacterIndex } from "../../../../parsers/characters";
+import {
+  activeCharacterIndex,
+  researchOfCharacters,
+} from "../../../../parsers/characters";
 import { parseMinehead } from "../../../../parsers/minehead";
 import { parseResearch } from "../../../../parsers/research";
 import { openSave } from "../../../../parsers/save-values";
@@ -9,6 +12,7 @@ import { parseWhereabouts } from "../../../../parsers/whereabouts";
 import { baseDamageFromSave } from "../../../../shared/minehead/base-damage";
 import { resetByGameClock } from "../../../../shared/minehead/due";
 import { gameKit } from "../../../../shared/minehead/game";
+import { upgradesOf } from "../../../../shared/minehead/plan-input";
 import {
   depthCharges,
   gridSize,
@@ -153,21 +157,6 @@ export const accountNow = (
   };
 };
 
-/** What of a Save the measured numbers are kept with. */
-export const upgradesOf = ({
-  upgradeLevels,
-  doubledUpgrades,
-  bestHit,
-  jellyBosses,
-  summereadingLevel,
-}: MineheadAccount): MineheadAccount => ({
-  upgradeLevels,
-  doubledUpgrades,
-  bestHit,
-  jellyBosses,
-  summereadingLevel,
-});
-
 /** The character in play and where it is by a Save, or why it is not known. */
 export const savedOf = ({
   save,
@@ -191,4 +180,35 @@ export const savedForBuys = (
   }
   const saved = savedOf(snapshot);
   return typeof saved === "string" ? saved : { minehead, ...saved };
+};
+
+/** What Minehead Auto needs of a Save. */
+export type SavedForAuto = SavedForBuys & {
+  /** Of the character in play: it opens the Minehead upgrades. */
+  researchLevel: number | null;
+};
+
+/** With what was bought since, and the Mine Currency that left; or why it is
+ *  not enough. */
+export const savedForAuto = (
+  snapshot: SaveSnapshot,
+  ahead: LevelsAhead,
+  currencyAhead: number | null
+): SavedForAuto | string => {
+  const saved = savedForBuys(snapshot, ahead);
+  const root = openSave(snapshot.save)?.root;
+  if (typeof saved === "string" || !root) {
+    return typeof saved === "string" ? saved : "the Save holds no Minehead";
+  }
+  const { minehead, character } = saved;
+  return {
+    ...saved,
+    minehead: {
+      ...minehead,
+      mineCurrency: currencyAhead ?? minehead.mineCurrency,
+    },
+    researchLevel:
+      researchOfCharacters(root).find((one) => one.character === character)
+        ?.level ?? null,
+  };
 };
