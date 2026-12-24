@@ -350,7 +350,7 @@ export const createMineheadSim = (options: SimOptions) => {
       line.request.region.x === region.x && line.request.region.y === region.y;
     const none: TextRead = { text: "", places: [] };
     if (shown === "tab" && region.y === 312) {
-      return written(`${whole(opponentHp(options.onTab ?? opponent))}H`, 350);
+      return written(`${whole(opponentHp(options.onTab ?? opponent))}H`, 355);
     }
     if (shown !== "game") {
       return none;
