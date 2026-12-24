@@ -47,6 +47,8 @@ const ACCOUNT: MineheadSave = {
   square166: 0,
   mineCurrency: CURRENCY,
 };
+/** Levels of Miney Farmey I that together raise the rate by 5%. */
+const FARMEYS = [5, 5, 5, 5, 5];
 const GRID = gridSize(ACCOUNT)!;
 const RULE = {
   attackAfter: 2,
@@ -189,6 +191,7 @@ const setUp = ({
     sessionId: "one",
     switches: { ...ALL_JOBS, ...switches },
     awayFor: () => null,
+    isGameFrozen: () => false,
     keepCycle: (summary) => summaries.push(summary),
   };
   return {
@@ -498,6 +501,116 @@ describe("its switches", () => {
     expect(run.comesBackIn(next)).toBe(60);
     expect(run.memory.state().unfinished?.byApp).toBe(false);
     expect(run.summaries).toEqual([]);
+  });
+});
+
+describe("what a Minehead Cycle keeps", () => {
+  test('"before" is from ahead of a game that stood, with the numbers of the screen', async () => {
+    const run = setUp({ map: TOWN, opponent: EASY, tries: 1 });
+    run.mine.showGame();
+    await run.run();
+    const [{ before, after, games } = expect.unreachable()] = run.summaries;
+    expect(games[0]).toMatchObject({ takenOver: true, result: "won" });
+    expect(before).toMatchObject({
+      opponent: EASY,
+      triesLeft: 3,
+      baseDamage: SAMPLE_BASE_DAMAGE,
+      strength: 1000 * SAMPLE_BASE_DAMAGE,
+    });
+    expect(after.opponent!).toBeGreaterThan(EASY);
+  });
+
+  test("a game under a message from Lava is one too, also when it is stopped", async () => {
+    const run = setUp({ map: TOWN, opponent: HARD });
+    run.mine.showGame();
+    run.mine.showLava();
+    run.mine.watch(() => {
+      if (run.mine.attacks.length > 0) {
+        run.mine.token.cancel();
+      }
+    });
+    await expect(run.run()).rejects.toThrow(OperationCancelledError);
+    expect(run.summaries).toHaveLength(1);
+    expect(run.summaries[0]).toMatchObject({
+      ended: "stopped",
+      before: { opponent: HARD },
+      games: [{ takenOver: true, result: "stands" }],
+    });
+  });
+
+  test("a frozen game that cuts it off is not the player's stop", async () => {
+    const run = setUp();
+    run.deps.isGameFrozen = () => true;
+    run.deps.sawTries = () => {
+      throw new OperationCancelledError();
+    };
+    await expect(run.run()).rejects.toThrow(OperationCancelledError);
+    expect(run.summaries[0]).toMatchObject({
+      ended: "frozen",
+      why: "the game froze",
+    });
+  });
+
+  test("the last try lost after ten minutes leaves nothing for a next Run", async () => {
+    const run = setUp({ tries: 1, plans: () => [] });
+    const { game } = run.deps;
+    run.deps.game = {
+      ...game,
+      click: async (point, given) => {
+        await run.sim.wait(run.mine.shown() === "game" ? 120_000 : 0);
+        await game.click(point, given);
+      },
+    };
+    const next = await run.run();
+    expect(run.summaries[0]!.ended).toBe("done");
+    expect(run.comesBackIn(next)).toBeGreaterThan(1);
+  });
+
+  test("why a game broke off, and that it stands", async () => {
+    const run = setUp();
+    const { planning } = run.deps;
+    run.deps.planning = () => ({
+      ...planning(),
+      forGame: () => ({
+        playRule: async () => {
+          // One is asked for before START
+          if (run.mine.starts.length > 0) {
+            throw new Error("no rule came");
+          }
+          return RULE;
+        },
+      }),
+    });
+    const next = await run.run();
+    expect(run.summaries[0]!.ended).toBe("stands");
+    expect(run.summaries[0]!.why).toContain("no rule came");
+    expect(run.summaries[0]!.why).toContain("stands");
+    expect(run.comesBackIn(next)).toBe(5);
+  });
+});
+
+describe("a buy that shows something else", () => {
+  test("is no failure when the new plan names nothing to buy", async () => {
+    // The game's server changed the costs from the 11th upgrade on
+    const run = setUp({
+      shop: { serverCost: 1.5 },
+      plans: (nth) => (nth < 2 ? [13] : []),
+    });
+    await run.run();
+    expect(run.asked).toHaveLength(3);
+    expect(run.mine.rows!.bought).toEqual([]);
+    expect(run.summaries[0]).toMatchObject({ ended: "done", why: null });
+  });
+
+  test("a rate that is not as predicted is planned by anew", async () => {
+    // The sim's rate stands still, whatever is bought
+    const run = setUp({
+      plans: (nth) => (nth < 2 ? FARMEYS : []),
+    });
+    await run.run();
+    expect(run.mine.rows!.bought).toEqual(FARMEYS);
+    expect(run.asked).toHaveLength(3);
+    expect(run.log()).toContain("not as predicted");
   });
 });
 

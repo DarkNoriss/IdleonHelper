@@ -51,6 +51,7 @@ import type { MineheadPlanning } from "./planning-thread";
 import {
   isLeft,
   journeyOf,
+  type LastEnd,
   type PlayDeps,
   type PlayEnd,
   playInTown,
@@ -72,6 +73,8 @@ export type MineheadAutoDeps = Omit<PlayDeps, "planning" | "keep"> &
     /** Why the character is not this Script's to move: another one has it off
      *  its map. null when it is. */
     awayFor: () => string | null;
+    /** Whether a stop comes from a frozen game, not from the player. */
+    isGameFrozen: () => boolean;
     /** Keeps a Minehead Cycle, also one that was stopped. */
     keepCycle: (summary: MineheadCycleSummary) => void;
   };
@@ -81,6 +84,11 @@ const BUY_ROUNDS = 3;
 /** The Mine Currency per hour on the screen is rounded, and its plan allows
  *  for this much more. */
 const MOST_RATE_DRIFT = 0.02;
+
+const isRateOff = (predicted: number | null, shown: number | null): boolean =>
+  predicted !== null &&
+  shown !== null &&
+  Math.abs(shown / predicted - 1) > MOST_RATE_DRIFT;
 
 const NOTHING_KNOWN: DueSave = {
   open: null,
@@ -98,6 +106,11 @@ type Planned = {
   depthCharges: number | null;
   currencyPerHour: number | null;
 };
+
+/** The Run cannot go on without the answer. */
+const isNoPlanning = (error: unknown): boolean =>
+  error instanceof OperationCancelledError ||
+  error instanceof WorkerUnavailableError;
 
 const count = (n: number, one: string): string =>
   `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -183,6 +196,8 @@ export const runMineheadAuto = async (
   const failures: string[] = [];
   /** null while nothing was due. */
   let before = null as MineheadThen | null;
+  /** Ahead of a game that may stand, and counts once one was played. */
+  let beforeFinish = null as MineheadThen | null;
   /** As it was seen last in the game. */
   let opponent = null as number | null;
   const chargesOf = new Map<number, number>();
@@ -200,10 +215,7 @@ export const runMineheadAuto = async (
       strengths.set(key, strength);
       return strength;
     } catch (error) {
-      if (
-        error instanceof OperationCancelledError ||
-        error instanceof WorkerUnavailableError
-      ) {
+      if (isNoPlanning(error)) {
         throw error;
       }
       log("warn", `Strength could not be worked out: ${errorMessage(error)}`);
@@ -212,8 +224,10 @@ export const runMineheadAuto = async (
   };
 
   /** Mine Currency per hour as the game showed it, with these levels. */
-  const rateNow = ({ character, minehead }: SavedForAuto): number | null => {
-    const measured = memory.measured();
+  const rateNow = (
+    { character, minehead }: SavedForAuto,
+    measured = memory.measured()
+  ): number | null => {
     return measured?.character !== character ||
       measured.currencyPerHour === null
       ? null
@@ -226,12 +240,15 @@ export const runMineheadAuto = async (
 
   /** Throws without the planning worker, but at the end of the Run: then only
    *  the Strength is not known. */
-  const thenNow = async (isEnd = false): Promise<MineheadThen> => {
+  const stateNow = async ({
+    isEnd = false,
+    next = opponent,
+  }: { isEnd?: boolean; next?: number | null } = {}): Promise<MineheadThen> => {
     const known = savedNow();
     const triesSeen = memory.triesSeen();
     if (typeof known === "string") {
       return {
-        opponent,
+        opponent: next,
         triesLeft: triesLeftNow(null, triesSeen),
         mineCurrency: null,
         currencyPerHour: null,
@@ -246,18 +263,18 @@ export const runMineheadAuto = async (
       measured?.character === character
         ? baseDamageWith(measured.baseDamage, measured.account, minehead)
         : null;
-    const next = opponent ?? minehead.opponentsBeaten;
+    const beaten = next ?? minehead.opponentsBeaten;
     const account = deps.account();
     let strength: number | null = null;
-    if (next !== null && typeof account !== "string") {
-      const against = Math.min(next, OPPONENTS.length - 1);
+    if (beaten !== null && typeof account !== "string") {
+      const against = Math.min(beaten, OPPONENTS.length - 1);
       const { kit } = account.setup(against);
       const depthCharges = chargesOf.get(against) ?? kit.depthCharges;
       const asked = strengthOf({ ...kit, depthCharges });
       strength = await (isEnd ? asked.catch(() => null) : asked);
     }
     return {
-      opponent: next,
+      opponent: beaten,
       triesLeft: triesLeftNow(minehead.triesLeft, triesSeen),
       mineCurrency: minehead.mineCurrency,
       currencyPerHour: rateNow(known),
@@ -269,6 +286,7 @@ export const runMineheadAuto = async (
   };
 
   const keep = (played: PlayedGame): void => {
+    before ??= beforeFinish;
     games.push(played);
     opponent = played.opponent + (played.result === "won" ? 1 : 0);
   };
@@ -317,10 +335,7 @@ export const runMineheadAuto = async (
         }
       );
     } catch (error) {
-      if (
-        error instanceof OperationCancelledError ||
-        error instanceof WorkerUnavailableError
-      ) {
+      if (isNoPlanning(error)) {
         throw error;
       }
       log("warn", `what to buy cannot be planned: ${errorMessage(error)}`);
@@ -340,7 +355,7 @@ export const runMineheadAuto = async (
       made.depthCharges !== shown.depthCharges ||
       (rate !== null &&
         (made.currencyPerHour === null ||
-          Math.abs(rate / made.currencyPerHour - 1) > MOST_RATE_DRIFT))
+          isRateOff(made.currencyPerHour, rate)))
     );
   };
 
@@ -362,6 +377,7 @@ export const runMineheadAuto = async (
       }
       auto.does("buy");
       hasTried = true;
+      const measured = memory.measured();
       const buying = createBuying(deps, {
         character: known.character,
         saved: () => known.minehead,
@@ -371,7 +387,16 @@ export const runMineheadAuto = async (
           list.map(({ upgrade, level, cost }) => ({ upgrade, level, cost }))
         );
         failure = null;
-        break;
+        const after = savedNow();
+        if (
+          typeof after === "string" ||
+          !isRateOff(rateNow(after, measured), rateNow(after))
+        ) {
+          break;
+        }
+        log("info", "Mine Currency per hour is not as predicted: plan again");
+        list = (await makePlan(shownLast))?.answer.buys ?? [];
+        continue;
       } catch (error) {
         if (endsHere(error)) {
           throw error;
@@ -388,15 +413,20 @@ export const runMineheadAuto = async (
         buying.bought().some((done) => isSameBuy(done, one));
       const stopped = list.find((one) => !isDone(one));
       const again: Planned | null = await makePlan(shownLast);
-      const next = again?.answer.buys[0];
-      if (
-        next === undefined ||
-        (stopped !== undefined && isSameBuy(next, stopped))
-      ) {
+      if (again === null) {
+        break;
+      }
+      const [next] = again.answer.buys;
+      if (next === undefined) {
+        // By what the screen showed there is nothing to buy
+        failure = null;
+        break;
+      }
+      if (stopped !== undefined && isSameBuy(next, stopped)) {
         break;
       }
       log("info", "the screen showed something else, so it is planned again");
-      list = again!.answer.buys;
+      list = again.answer.buys;
     }
     if (failure !== null) {
       failures.push(`buying: ${failure}`);
@@ -415,18 +445,26 @@ export const runMineheadAuto = async (
     ({ opponent } = shown);
     chargesOf.set(shown.opponent, shown.depthCharges);
     if (isFirst) {
-      // The screen is newer than the Save, and has the base damage
-      before = await thenNow();
+      // The screen is newer than the Save, and has the base damage. After a
+      // game that stood, only the numbers it left as they were are taken
+      const then = games.length === 0 ? null : before;
+      const seen = await stateNow({ next: then?.opponent ?? opponent });
+      before =
+        then === null
+          ? seen
+          : {
+              ...then,
+              currencyPerHour: seen.currencyPerHour,
+              baseDamage: seen.baseDamage,
+              strength: seen.strength,
+            };
     }
   };
   const mayBuy = (): boolean =>
     switches.buy && memory.buyingStoppedAt() === null;
 
   /** Before each START: buys, at first and after a win. */
-  const beforeGame = async (
-    shown: Shown,
-    last: "won" | "lost" | "first" | null
-  ): Promise<boolean> => {
+  const beforeGame = async (shown: Shown, last: LastEnd): Promise<boolean> => {
     await sees(shown);
     let isBought = false;
     if (mayBuy()) {
@@ -473,10 +511,12 @@ export const runMineheadAuto = async (
   // ── The Minehead Cycle ───────────────────────────────────────────────────
 
   let playEnd = null as PlayEnd | null;
+  /** What went wrong in the games. */
+  let cause = null as string | null;
   let stop: unknown = null;
   let ended = "done" as MineheadCycleEnd;
   /** Set when the Run ends with nothing done. */
-  let nothing = null as { said: string; end: RunEnd } | null;
+  let idle = null as { said: string; end: RunEnd } | null;
 
   const finish = (): Promise<void> =>
     finishGame({
@@ -512,21 +552,22 @@ export const runMineheadAuto = async (
     }
     let verdicts = decide("pending");
     if (verdicts.finish.due) {
-      before = await thenNow();
+      before = await stateNow();
       auto.does("finish");
       await finish();
       auto.does("look");
     } else if (stands === true) {
-      nothing = { said: dueLine(verdicts), end: { kind: "done" } };
+      idle = { said: dueLine(verdicts), end: { kind: "done" } };
       return;
     } else if (stands === null && verdicts.play.due) {
       // A Lava message can hide it: that is closed, now that something is due
+      beforeFinish = await stateNow();
       await finish();
     }
 
     const back = await beforeTrip();
     if (back === null) {
-      nothing = {
+      idle = {
         said: "Nothing was done: no Save came since the game is back",
         end: { kind: "noSave" },
       };
@@ -549,7 +590,7 @@ export const runMineheadAuto = async (
     const isStranded = isLeft(deps, journey.character);
     if (!isTripDue(verdicts) && !isStranded) {
       if (before === null) {
-        nothing = { said: dueLine(verdicts), end: { kind: "done" } };
+        idle = { said: dueLine(verdicts), end: { kind: "done" } };
       }
       return;
     }
@@ -563,7 +604,7 @@ export const runMineheadAuto = async (
         throw new Error(account);
       }
       // Asks the planning worker too: without it there is no trip
-      before ??= await thenNow();
+      before ??= await stateNow();
     }
     let isOver = false;
     const stays = await goAway(
@@ -584,7 +625,13 @@ export const runMineheadAuto = async (
           await trip.goToTown();
           if (verdicts.play.due) {
             auto.does("play");
-            playEnd = await playInTown(townDeps, start);
+            try {
+              playEnd = await playInTown(townDeps, start);
+            } catch (error) {
+              // The way home fails on a game that stands, and hides this one
+              cause = errorMessage(error);
+              throw error;
+            }
           } else {
             await buyInTown();
           }
@@ -601,7 +648,7 @@ export const runMineheadAuto = async (
     log("info", "the newer Save leaves nothing to do");
     if (games.length === 0) {
       before = null;
-      nothing = { said: stays, end: { kind: "done" } };
+      idle = { said: stays, end: { kind: "done" } };
     }
   };
 
@@ -614,8 +661,12 @@ export const runMineheadAuto = async (
     }
   } catch (error) {
     if (error instanceof OperationCancelledError) {
-      ended = "stopped";
       stop = error;
+      ended = "stopped";
+      if (deps.isGameFrozen()) {
+        ended = "frozen";
+        failures.push("the game froze");
+      }
     } else {
       ended =
         error instanceof FrozenFrames
@@ -623,7 +674,11 @@ export const runMineheadAuto = async (
           : memory.state().unfinished !== null
             ? "stands"
             : "failed";
-      failures.push(errorMessage(error));
+      const message = errorMessage(error);
+      failures.push(
+        ...(cause === null || cause === message ? [] : [cause]),
+        message
+      );
       log("error", `the Minehead Cycle failed: ${errorMessage(error)}`);
     }
   }
@@ -636,7 +691,7 @@ export const runMineheadAuto = async (
       start,
       end: now(),
       before,
-      after: await thenNow(true),
+      after: await stateNow({ isEnd: true }),
       bought,
       games,
       ended,
@@ -659,8 +714,8 @@ export const runMineheadAuto = async (
     );
   }
   auto.wentWell();
-  if (nothing !== null) {
-    const { said, end } = nothing;
+  if (idle !== null) {
+    const { said, end } = idle;
     log("info", said);
     return comeBack(end, said);
   }

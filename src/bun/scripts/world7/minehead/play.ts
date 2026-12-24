@@ -62,11 +62,12 @@ export type PlayDeps = Omit<FinishDeps, "account" | "planning"> &
 export type TownDeps = Omit<PlayDeps, "beforeMode" | "clearScreen" | "left"> & {
   /** Asked before each START with what the tabs show, and how the game before
    *  it ended, "first" for none. True: the tabs are to be read again. */
-  beforeGame?: (
-    shown: Shown,
-    last: "won" | "lost" | "first" | null
-  ) => Promise<boolean>;
+  beforeGame?: (shown: Shown, last: LastEnd) => Promise<boolean>;
 };
+
+/** How the Minehead game before ended: null when that was not seen, "first"
+ *  when there was none. */
+export type LastEnd = "won" | "lost" | "first" | null;
 
 /** Why no more games are played. */
 export type PlayEnd = "noTry" | "allBeaten" | "timeUp";
@@ -210,7 +211,7 @@ export const playInTown = async (
   /** By the Opponent, when a Turn had more than the tab says. */
   const chargesSeen = new Map<number, number>();
   let hasWaited = false;
-  let last: "won" | "lost" | "first" | null = "first";
+  let last: LastEnd = "first";
   const over = (why: string): void => {
     const games = ends.won + ends.lost + ends.unknown;
     log(
@@ -225,6 +226,11 @@ export const playInTown = async (
   }
   for (;;) {
     if (now() - startedAt >= NEW_GAMES_MS) {
+      // The last try may just be lost: then nothing is left for a next Run
+      if ((await lookAtOpponent(deps))?.triesLeft === 0) {
+        over(NO_TRY);
+        return "noTry";
+      }
       over(`no new game is started after ${NEW_GAMES_MS / 60_000} minutes`);
       return "timeUp";
     }

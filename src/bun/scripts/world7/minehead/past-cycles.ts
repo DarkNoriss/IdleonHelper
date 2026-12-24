@@ -6,7 +6,7 @@ import {
 } from "@/shared/minehead/cycle-summary";
 import type { SessionStore } from "../../_shared/session-store";
 
-/** Each start of the app is a session, and the gain is judged over 30 days
+/** Each start of Minehead Auto is a Minehead session, and the gain is judged over 30 days
  *  (#548): about three starts a day for all of them. */
 export const KEPT_MINEHEAD_SESSIONS = 120;
 

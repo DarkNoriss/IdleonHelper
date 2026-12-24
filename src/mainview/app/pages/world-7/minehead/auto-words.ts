@@ -51,7 +51,7 @@ const WHY: Record<NextRun["why"], string> = {
 /** What it does now, or when it comes back and why. */
 export const autoText = ({ isOn, state }: AutoView): string => {
   if (!isOn) {
-    return "off. Started, it plays the daily tries every day and spends Mine Currency on the plan's upgrades, by itself";
+    return "off. Started, it plays the daily tries every day and spends Mine Currency on the plan's Minehead upgrades, by itself";
   }
   if (state === null) {
     return "on: waits for its turn in the Queue";

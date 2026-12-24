@@ -46,7 +46,7 @@ export const JobSwitch = ({
   >
     <TermCheckbox
       checked={switches[job]}
-      label={<span className="text-[10.5px] text-text-dim">auto</span>}
+      label={<span className="text-[10.5px] text-text-dim">Minehead Auto</span>}
       onChange={(on) => onSwitch(job, on)}
     />
   </span>

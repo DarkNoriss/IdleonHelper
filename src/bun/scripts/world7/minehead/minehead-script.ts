@@ -6,6 +6,7 @@ import { ALL_JOBS } from "@/shared/minehead/due";
 import type { PlayedGame } from "@/shared/minehead/played-game";
 import type { MineheadArgs } from "@/types/scripts";
 import { workersDir } from "../../../paths";
+import { getState } from "../../../state-hub";
 import { delay } from "../../../utils/cancellation-token";
 import { runContext } from "../../../utils/run-context";
 import { keptFrameDirFor } from "../../../utils/transcript-sink";
@@ -52,7 +53,16 @@ const keep = (itemId: string, played: PlayedGame): void => {
   }
 };
 
-const keepCycle = (sessionId: string, summary: MineheadCycleSummary): void => {
+/** The Minehead Cycles of Runs that have not ended yet, by Queue item. */
+const endedCycles = new Map<string, MineheadCycleSummary>();
+
+/** Keeps the Minehead Cycle of a Run that has ended, once. */
+const keepCycle = (sessionId: string): void => {
+  const summary = endedCycles.get(sessionId);
+  endedCycles.delete(sessionId);
+  if (summary === undefined) {
+    return;
+  }
   try {
     mineheadCycles().append(sessionId, summary);
   } catch (error) {
@@ -60,9 +70,11 @@ const keepCycle = (sessionId: string, summary: MineheadCycleSummary): void => {
   }
 };
 
-/** What Minehead Auto returns: when it looks again, and its Minehead Cycle, if
- *  any. */
-type AutoRun = NextRun & { summary?: MineheadCycleSummary };
+/** Whether the Queue is blocked by a frozen game, which cuts the Run off. */
+const isGameFrozen = (): boolean => {
+  const kind = getState("freeze").activity?.kind;
+  return kind === "blocked" || kind === "restarting";
+};
 
 // The page shows from the start of the app what the last one left
 mineheadMemory.tell();
@@ -71,7 +83,7 @@ mineheadMemory.tell();
  *  what is due and returns when it looks again (ADR 0012). `finish`
  *  plays an unfinished game to its end, `play` all daily tries, `buy` the
  *  levels of a list. */
-export default defineScript<MineheadArgs, AutoRun | undefined>({
+export default defineScript<MineheadArgs, NextRun | undefined>({
   id: "world7.minehead.minehead",
   name: "Minehead",
   // It looks what stands before it does anything, and what is left of the tries
@@ -80,15 +92,12 @@ export default defineScript<MineheadArgs, AutoRun | undefined>({
   onCutOff: ([mode], { itemId, startsOver }) => {
     mineheadAfterRestart.cutOff(itemId, startsOver);
     if (mode === "auto") {
+      // It can have returned all the same
+      keepCycle(itemId);
       mineheadAuto.ends(null, "The game froze", null);
     }
   },
-  // Not at the end of the Run, which may have been cut off all the same.
-  onCompleted: (result, { itemId }) => {
-    if (result?.summary !== undefined) {
-      keepCycle(itemId, result.summary);
-    }
-  },
+  onCompleted: (_result, { itemId }) => keepCycle(itemId),
   // The game's own restart ends a Minehead game and its try with it.
   onGameRestarted: () => {
     mineheadAfterRestart.gameRestarted();
@@ -145,9 +154,8 @@ export default defineScript<MineheadArgs, AutoRun | undefined>({
         case "auto": {
           // One Minehead session per Queue item.
           const sessionId = runId ?? "minehead";
-          let summary: MineheadCycleSummary | undefined;
           try {
-            const next = await runMineheadAuto({
+            return await runMineheadAuto({
               ...deps,
               planning,
               save,
@@ -167,16 +175,14 @@ export default defineScript<MineheadArgs, AutoRun | undefined>({
               sessionId,
               switches: { ...ALL_JOBS, ...args[1] },
               awayFor: researchHasCharacter,
-              keepCycle: (made) => {
-                summary = made;
+              isGameFrozen,
+              keepCycle: (summary) => {
+                endedCycles.set(sessionId, summary);
               },
             });
-            return { ...next, summary };
           } catch (error) {
-            // A stop: no result says what the Minehead Cycle did.
-            if (summary !== undefined) {
-              keepCycle(sessionId, summary);
-            }
+            // A stop: no result is kept then
+            keepCycle(sessionId);
             throw error;
           }
         }

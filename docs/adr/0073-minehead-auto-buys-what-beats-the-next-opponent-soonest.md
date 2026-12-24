@@ -42,7 +42,7 @@ _#542 of map #537, on the findings of #538, #540 and #541. Decided before anythi
 
 ## As built: Minehead Auto (#572)
 
-- **It plans by the Save before the character moves**, and again when the screen shows another **Opponent**, other **Depth Charges** or a **Mine Currency** per hour more than 2% off or not known before, and after each win. A buy that ends on something else is planned again up to twice, unless a click is out whose outcome nothing shows, or the new plan starts with the buy that failed.
+- **It plans by the Save before the character moves**, and again when the screen shows another **Opponent**, other **Depth Charges** or a **Mine Currency** per hour more than 2% off or not known before, and after each win. A buy that ends on something else is planned again up to twice, unless a click is out whose outcome nothing shows, or the new plan starts with the buy that failed. So is one after which **Mine Currency** per hour is more than 2% off the prediction. A base damage that is off is only logged: it raises the **Strength** of every choice alike.
 - **A failed buy does not stop the playing.** The **Minehead Cycle** then ends as failed, and the next **Run** comes after the wait for a failed one.
 - **The Mine Currency left after the buys is kept with the levels bought**, for as long, so a later plan does not spend it twice. It is the lowest the shown number can mean.
 - **With playing switched off** there is one trip a day only to buy. A trip that bought nothing because it failed does not count.
