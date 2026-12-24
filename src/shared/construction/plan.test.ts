@@ -384,3 +384,18 @@ describe("the Side columns", () => {
 it("weighs by the Cog board goal", () => {
   expect(planned("build").weights).toEqual(goalWeights(SAVE, "build"));
 });
+
+describe("Flags that the player moves", () => {
+  it("count for the goal where they stand", () => {
+    const slots = SAVE.board
+      .filter(({ open }) => open === false)
+      .slice(-4)
+      .map(({ slot }) => slot);
+    const save = { ...SAVE, flags: slots };
+    const plan = planCogs(save, "flags", { steps: 2000, flagsStay: true });
+    const score = goalScore(save, goalWeights(save, "flags"), slots);
+    const gain = score(layCogs(ACCOUNT, plan.layout)) - score(layCogs(ACCOUNT));
+    expect(plan.gain).toBeCloseTo(Math.exp(gain) - 1, 9);
+    expect(slots).not.toEqual(flagSlots(save));
+  });
+});
