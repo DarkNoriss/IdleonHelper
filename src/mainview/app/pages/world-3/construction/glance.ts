@@ -6,16 +6,17 @@ import { lockedCogSlots, openingHours } from "@/shared/construction/cog-slots";
 import {
   BOARD_PLACES,
   type Boosts,
-  COLUMNS,
   type ConstructionCogs,
   constructionCogs,
   EMPTY,
+  joinedSquares,
   layCogs,
   type Rates,
   SIDE_FROM,
   SPARE_FROM,
 } from "@/shared/construction/rules";
 import type { ConstructionSave } from "@/types/construction-save";
+import { type JobsGlance, jobsGlance } from "./jobs-glance";
 
 /** The Cogs as they lie in one layout, counted: today's, and later a plan's. */
 export type LaidBoard = {
@@ -59,29 +60,8 @@ export type ConstructionGlance = {
   /** The places whose lock cannot be read. */
   unreadLocks: number[];
   flags: { standing: number; notPlaced: number; unread: number };
+  jobs: JobsGlance;
 };
-
-/** The pieces of an Excogia square by the way from the first: right, below,
- *  below right. */
-const PIECES = [
-  ["CogZA00", 0],
-  ["CogZA01", 1],
-  ["CogZA02", COLUMNS],
-  ["CogZA03", COLUMNS + 1],
-] as const;
-
-const joinedSquares = (
-  { cogs }: ConstructionCogs,
-  layout: readonly number[]
-): number[][] =>
-  layout
-    .slice(0, BOARD_PLACES - COLUMNS)
-    .flatMap((_, first) =>
-      first % COLUMNS < COLUMNS - 1 &&
-      PIECES.every(([name, way]) => cogs[layout[first + way]!]?.name === name)
-        ? [PIECES.map(([, way]) => first + way)]
-        : []
-    );
 
 export const layBoard = (
   cogs: ConstructionCogs,
@@ -108,12 +88,13 @@ export const glanceOf = (save: ConstructionSave): ConstructionGlance => {
     (id) => id < SPARE_FROM || id >= SIDE_FROM
   );
   const { gameClock } = save.daily;
+  const today = layBoard(cogs);
   return {
     savedAt: gameClock === null ? null : gameClock * 1000,
     open: save.open,
     sideColumnsOpen: save.sideColumnsOpen,
     cogs,
-    today: layBoard(cogs),
+    today,
     atLeast: {
       buildRate: cogUnread,
       constructionExp: cogUnread,
@@ -133,6 +114,7 @@ export const glanceOf = (save: ConstructionSave): ConstructionGlance => {
       notPlaced: save.flags.filter((flag) => flag === "none").length,
       unread: save.flags.filter((flag) => flag === null).length,
     },
+    jobs: jobsGlance(save, cogs, today.rates),
   };
 };
 

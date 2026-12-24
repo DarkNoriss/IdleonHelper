@@ -4,6 +4,8 @@ import { BOARD_PLACES } from "@/shared/construction/rules";
 import { timeToOpen } from "./cog-words";
 import { nothingToFill, unreadText } from "./flags-words";
 import type { ConstructionGlance } from "./glance";
+import { newBoard, withPlannedHours } from "./plan-words";
+import type { BoardPlanState } from "./use-board-plan";
 import {
   amount,
   filledText,
@@ -12,9 +14,23 @@ import {
   SIDE_COLUMNS_UNKNOWN,
 } from "./words";
 
-const HEAD = ["place", "price", "filled", "opens"];
-
-export const FlagsDetail = ({ glance }: { glance: ConstructionGlance }) => {
+export const FlagsDetail = ({
+  glance,
+  plan,
+}: {
+  glance: ConstructionGlance;
+  plan: BoardPlanState;
+}) => {
+  const board = newBoard(plan);
+  const planned = board ? withPlannedHours(glance, board) : null;
+  const waits = plan.kind === "planning";
+  const head = [
+    "place",
+    "price",
+    "filled",
+    "opens",
+    ...(planned || waits ? ["with the plan"] : []),
+  ];
   const { atLeast, locks, sideColumnsOpen, unreadLocks } = glance;
   const nothing = nothingToFill(glance);
   const notes = [
@@ -30,7 +46,7 @@ export const FlagsDetail = ({ glance }: { glance: ConstructionGlance }) => {
       : "",
     sideColumnsOpen === null ? SIDE_COLUMNS_UNKNOWN : "",
     locks.some(({ hours }) => hours !== null)
-      ? "The times go by today's Flaggy rate, with the Flags on the cheapest places and moved on at once when full"
+      ? `The times go by today's Flaggy rate${planned ? ", and beside them by that of the plan for the Cog board" : ""}, with the Flags on the cheapest places and moved on at once when full`
       : "",
     atLeast.flaggyRate && locks.length > 0
       ? "A part of the Flaggy rate is unknown, so they are the longest it can take"
@@ -46,7 +62,7 @@ export const FlagsDetail = ({ glance }: { glance: ConstructionGlance }) => {
           <table className="w-full">
             <thead>
               <tr className="text-left text-[10px] text-text-muted">
-                {HEAD.map((title) => (
+                {head.map((title) => (
                   <th className="font-normal" key={title}>
                     {title}
                   </th>
@@ -54,7 +70,7 @@ export const FlagsDetail = ({ glance }: { glance: ConstructionGlance }) => {
               </tr>
             </thead>
             <tbody>
-              {locks.map((lock) => (
+              {locks.map((lock, i) => (
                 <tr
                   className="border-t border-border-soft"
                   data-full={lock.full ? "" : undefined}
@@ -72,6 +88,13 @@ export const FlagsDetail = ({ glance }: { glance: ConstructionGlance }) => {
                     {lock.full ? "full" : filledText(lock.filled, lock.price)}
                   </td>
                   <td>{timeToOpen(glance, lock)}</td>
+                  {planned ? (
+                    <td className="text-foreground">
+                      {timeToOpen(planned, planned.locks[i]!)}
+                    </td>
+                  ) : (
+                    waits && <td>planning…</td>
+                  )}
                 </tr>
               ))}
             </tbody>

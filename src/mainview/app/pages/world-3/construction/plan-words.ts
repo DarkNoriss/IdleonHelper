@@ -1,0 +1,159 @@
+// The plan for the Cog board in words.
+import { isMaker } from "@/shared/construction/cog-moves";
+import type { CogBoardGoal } from "@/shared/construction/goal";
+import {
+  BOARD_PLACES,
+  EMPTY,
+  type Rates,
+  SIDE_FROM,
+  SPARE_FROM,
+} from "@/shared/construction/rules";
+import { characterName, cogAt, cogName } from "./cog-words";
+import type { ConstructionGlance, LaidBoard } from "./glance";
+import type { BoardPlan } from "./plan-job";
+import type { BoardPlanState } from "./use-board-plan";
+import { and, count, percent, placeText, RATE_NAMES, timesText } from "./words";
+
+export const NO_PLAN = {
+  unavailable:
+    "The Cog board cannot be planned: the part of the app that works it out did not start",
+  failed: "The Cog board could not be planned",
+} as const;
+
+/** The plan when it moves a Cog; null else. */
+export const newBoard = (state: BoardPlanState): BoardPlan | null =>
+  state.kind === "ready" && state.plan.drags.length > 0 ? state.plan : null;
+
+/** The glance with the times to open that the plan gives. */
+export const withPlannedHours = (
+  glance: ConstructionGlance,
+  { hours }: BoardPlan
+): ConstructionGlance => ({
+  ...glance,
+  locks: glance.locks.map((lock) => ({
+    ...lock,
+    hours: hours.get(lock.slot) ?? null,
+  })),
+});
+
+export const GOALS: readonly {
+  goal: CogBoardGoal;
+  name: string;
+  words: string;
+}[] = [
+  {
+    goal: "auto",
+    name: "Auto",
+    words:
+      "Flags first while a Flag can open a Cog slot, then build rate and Construction EXP alike",
+  },
+  {
+    goal: "flags",
+    name: "Flags first",
+    words:
+      "the Flaggy rate counts most, build rate and Construction EXP a little",
+  },
+  {
+    goal: "build",
+    name: "build rate",
+    words: "the build rate counts most, Construction EXP a little",
+  },
+  {
+    goal: "exp",
+    name: "EXP",
+    words: "Construction EXP counts most, the build rate a little",
+  },
+];
+
+const RATES: readonly (keyof Rates)[] = [
+  "buildRate",
+  "constructionExp",
+  "flaggyRate",
+];
+
+/** What the Cog board row says of the plan; null while there is none. */
+export const boardPlanText = (
+  state: BoardPlanState
+): { now: string; more: string } | null => {
+  if (state.kind !== "ready") {
+    return null;
+  }
+  const { drags, gain, now, planned } = state.plan;
+  if (drags.length === 0) {
+    return {
+      now: "The Cog board is good as it is",
+      more: "the best plan found gains less than 1% for the Cog board goal",
+    };
+  }
+  const rates = RATES.flatMap((rate) => {
+    const times = timesText(now[rate], planned[rate]);
+    return times === "" ? [] : [`${RATE_NAMES[rate]} ${times}`];
+  });
+  return {
+    now: `${count(drags.length, "drag lays", "drags lay")} a better Cog board`,
+    more: [
+      ...rates,
+      `${percent(gain * 100)} better for the Cog board goal`,
+    ].join(" · "),
+  };
+};
+
+/** Which Cogs the plan brings where, counted. */
+export const movesText = (
+  { cogs }: ConstructionGlance,
+  { after }: BoardPlan
+): string => {
+  const moved = after.layout.flatMap((id, place) =>
+    id !== EMPTY && id !== place ? [{ cog: cogs.cogs[id]!, id, place }] : []
+  );
+  const isOff = (place: number) => place < SPARE_FROM || place >= SIDE_FROM;
+  const number = (which: (one: (typeof moved)[number]) => boolean) =>
+    moved.filter(which).length;
+  const small = number(({ cog, place }) => !!cog.small && isOff(place));
+  const from = number(({ id, place }) => isMaker(id) && place < BOARD_PLACES);
+  const back = number(({ id, place }) => !isMaker(id) && isMaker(place));
+  const onBoard = number(
+    ({ id, place }) => place < BOARD_PLACES && !isMaker(id)
+  );
+  return and(
+    [
+      small > 0 ? `${count(small, "Small cog")} to the Side columns` : "",
+      from > 0 ? `${count(from, "character")} from the makers` : "",
+      back > 0 ? `${count(back, "character")} to the makers` : "",
+      onBoard > 0
+        ? `${count(onBoard, "other Cog")} to new places on the Cog board`
+        : "",
+    ].filter((part) => part !== "")
+  );
+};
+
+/** The characters that stay for want of room; "" for none. */
+export const stayingText = (
+  { cogs }: ConstructionGlance,
+  { staying }: BoardPlan
+): string =>
+  staying.length === 0
+    ? ""
+    : `${and(staying.map((id) => characterName(cogs.cogs[id]!)))} ${staying.length === 1 ? "stays where it is" : "stay where they are"}: no Spare place is known to be free to go through`;
+
+/** What the plan does to a place; "" where nothing changes. */
+export const changeText = (
+  glance: ConstructionGlance,
+  after: LaidBoard,
+  place: number
+): string => {
+  const { today } = glance;
+  const [before, then] = [today.layout[place]!, after.layout[place]!];
+  if (before === then) {
+    return "";
+  }
+  const left = cogAt(glance, today, place);
+  return [
+    then === EMPTY ? "" : `It comes from ${placeText(then)}.`,
+    left === null
+      ? "The place is empty today."
+      : `Today there is: ${cogName(left)}. It goes to ${placeText(after.layout.indexOf(before))}.`,
+  ]
+    .filter((part) => part !== "")
+    .join(" ");
+};

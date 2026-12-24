@@ -1,6 +1,8 @@
 // The Flags row in words.
 import { timeToOpen } from "./cog-words";
 import type { ConstructionGlance } from "./glance";
+import { newBoard, withPlannedHours } from "./plan-words";
+import type { BoardPlanState } from "./use-board-plan";
 import { count, SIDE_COLUMNS_LOCKED, SIDE_COLUMNS_UNKNOWN } from "./words";
 
 export const unreadText = ({ unreadLocks }: ConstructionGlance): string =>
@@ -37,7 +39,10 @@ export const flagsText = (glance: ConstructionGlance): string => {
   );
 };
 
-export const flagsMore = (glance: ConstructionGlance): string => {
+export const flagsMore = (
+  glance: ConstructionGlance,
+  plan: BoardPlanState
+): string => {
   const { flags, locks, sideColumnsOpen } = glance;
   if (nothingToFill(glance) !== null) {
     return locks.length === 0
@@ -47,11 +52,16 @@ export const flagsMore = (glance: ConstructionGlance): string => {
   const next = locks.find(
     ({ full, hours }) => !full && hours !== null && Number.isFinite(hours)
   );
+  const after = newBoard(plan);
+  const planned = after ? withPlannedHours(glance, after) : null;
+  const then = planned?.locks.find(({ slot }) => slot === next?.slot);
   return [
     `${count(flags.standing, "Flag stands", "Flags stand")}`,
     flags.notPlaced > 0 ? `${flags.notPlaced} not placed` : "",
     flags.unread > 0 ? `${flags.unread} cannot be read` : "",
-    next ? `the next opens in ${timeToOpen(glance, next)}` : "",
+    next
+      ? `the next opens in ${timeToOpen(glance, next)}${planned && then ? `, with the plan ${timeToOpen(planned, then)}` : ""}`
+      : "",
     sideColumnsOpen === null ? SIDE_COLUMNS_UNKNOWN : "",
   ]
     .filter((part) => part !== "")

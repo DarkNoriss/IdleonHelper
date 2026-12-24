@@ -9,6 +9,7 @@ A **Save** is up to about 5 minutes behind the **Game window**. After a drag the
 1. **Before the first drag**: the Cog tab is open, trash and Place Flags read "off", and the three totals on the screen agree within 1% with what the rules give for the board the app knows. If they do not, the next **Save** decides.
 2. **Order**: **Side columns**, then characters, then the rest page by page. The fewest drags come first, then the fewest page turns. A **Player cog**'s two drags and an Excogia square's four are made one after the other.
 3. **A character from a maker** goes to a free **Spare place** first, with the shelf open. With the shelf closed it then swaps with the **Cog** on its place. The way back is the same, the other way round. With no free **Spare place** it stays where it is.
+   The order is `orderDrags` in `src/shared/construction/cog-drags.ts` (#518): each drag with its two places, whether the shelf must be open and the page that must show. Where a **Cog** ends among the **Spare places** is not planned, as it counts for nothing.
 4. **Each drag is checked** by its two places, with `checkedDrag`: both changed is landed, neither is lost and sent again, up to 3 times in all. If only one changed, the laying stops.
 5. **Two Cogs that look alike**, picture and printed number, show no change when they swap. Such a drag is sent once and never again, as a second one would undo the first. The totals and the next **Save** tell whether it landed.
 6. **At the end** the three totals must be within 1% of the plan.

@@ -1,4 +1,5 @@
 // The fold about every kind of Cog. Facts: docs/game-data/construction.md.
+import { EXCOGIA_BOOSTS } from "@/shared/construction/rules";
 
 const KINDS: readonly [name: string, does: string, from: string][] = [
   [
@@ -38,7 +39,7 @@ const KINDS: readonly [name: string, does: string, from: string][] = [
   ],
   [
     "Yin Cog, Excogia",
-    "Adds build rate and Flaggy rate, and EXP % for every character, more with your best Construction level. Its four pieces joined in the right square are an Excogia: 5% build rate for every other Cog and 80% EXP for every character",
+    `Adds build rate and Flaggy rate, and EXP % for every character, more with your best Construction level. Its four pieces joined in the right square are an Excogia: ${EXCOGIA_BOOSTS.buildRate}% build rate for every other Cog and ${EXCOGIA_BOOSTS.constructionExp}% EXP for every character`,
     "gem shop",
   ],
   [
