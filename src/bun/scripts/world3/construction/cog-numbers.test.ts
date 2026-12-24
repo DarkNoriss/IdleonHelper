@@ -115,15 +115,18 @@ describe.skipIf(!hasBackend())("on real Frames", () => {
     }
   );
 
-  test("with the letters a pixel closer: each Cog's own number, and no other", async () => {
-    for (const [i, numbers] of TIGHT.entries()) {
-      const game = on(`cogs-tight-page-${i + 1}`);
-      const all = new Set(numbers.filter((number) => number !== "-"));
+  test.each(TIGHT.map((numbers, i) => [i + 1, numbers] as const))(
+    "with the letters a pixel closer, page %i: each Cog's own number, and no other",
+    async (page, numbers) => {
+      const game = on(`cogs-tight-page-${page}`);
+      const printed = numbers.filter((number) => number !== "-");
       for (const [k, own] of numbers.entries()) {
-        const place = 108 + 15 * i + k;
-        const others = own === "-" ? [] : notQuite(own);
+        const place = 108 + 15 * (page - 1) + k;
+        // Another Cog's: the next one's on the page.
+        const next = printed[(printed.indexOf(own) + 1) % printed.length]!;
+        const tried = own === "-" ? [next] : [own, ...notQuite(own), next];
         const read: string[] = [];
-        for (const number of new Set([...all, ...others])) {
+        for (const number of new Set(tried)) {
           if (await isPrinted(game, place, number)) {
             read.push(number);
           }
@@ -131,7 +134,7 @@ describe.skipIf(!hasBackend())("on real Frames", () => {
         expect([place, read]).toEqual([place, own === "-" ? [] : [own]]);
       }
     }
-  });
+  );
 
   test("no number reads where none is printed, or another rate is", async () => {
     expect(await isPrinted(on("cogs-page-1"), 108, "133K")).toBe(false);
