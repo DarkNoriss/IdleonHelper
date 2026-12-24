@@ -429,6 +429,10 @@ _Avoid_: Cycle (alone), visit, daily run
 All the **Minehead Cycles** of one **Minehead Auto** **Queue item**, each with the summary it left. **Auto session** and **Cycle summary** stay the Sushi Station's.
 _Avoid_: Session (alone), Auto session
 
+**Untouched upgrades**:
+The levels of the **Minehead upgrades** as they were before the Minehead **Script** first bought one, counted with today's bonuses from outside **Minehead**. What **Minehead Auto**'s buying gained is the **Strength** now against the **Strength** these would give at the same moment.
+_Avoid_: baseline, old levels, **Untouched layout** (that is Research's), **Untouched board** (that is Construction's)
+
 **Minehead page**:
 The page of **Minehead** in the app: the next **Opponent** with the chance to beat it, what **Minehead Auto** would buy and play and why, how much **Mine Currency** the next **Minehead upgrade** is short of, its switches and one-use buttons, how to play by hand, and what is left to the player. It clicks nothing in the game itself.
 _Avoid_: Advisor (that is the Sushi Station's), optimizer
