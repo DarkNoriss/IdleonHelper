@@ -5,9 +5,12 @@ import {
   BUILDINGS,
   type BuildingsPlan,
   highestLevels,
+  levelsToPay,
+  type LevelsToPay,
   type OrderedBuilding,
   type PlannedBuildSlot,
   planBuildings,
+  trimmedSlotsSeen,
   trimmedSpeed,
 } from "@/shared/construction/buildings";
 import {
@@ -29,7 +32,6 @@ import {
 import { surplusCogs } from "@/shared/construction/surplus";
 import { jewelCogsLeft } from "@/shared/daily-allowance";
 import type { AtLeast, ConstructionSave } from "@/types/construction-save";
-import type { BuildingLevel } from "@/types/scripts";
 
 export type BuildingGlance = {
   building: number;
@@ -52,12 +54,10 @@ export type BuildingGlance = {
   payable: boolean | null;
 };
 
-/** A level that the `buildings` mode pays, and what for. */
-export type LevelToPay = BuildingLevel & { salt: number; price: number };
-
 export type BuildingsGlance = {
-  /** What the plan pays, those of Full Buildings too, in its order. */
-  pay: LevelToPay[];
+  /** What a Run of the `buildings` mode pays, also for the levels that fill
+   *  while it runs. */
+  pay: LevelsToPay[];
   /** Every Building not at its highest level, in the Building order. */
   order: BuildingGlance[];
   /** How many are at their highest level, and whether the Save proves it. */
@@ -102,7 +102,8 @@ export type JobsGlance = {
 const buildingsGlance = (
   save: ConstructionSave,
   plan: BuildingsPlan,
-  buildRate: number
+  buildRate: number,
+  trimmedSlots: number | undefined
 ): BuildingsGlance => {
   const highest = highestLevels(save);
   const speed = trimmedSpeed(save);
@@ -151,10 +152,7 @@ const buildingsGlance = (
     .map(({ building }) => building)
     .filter((one) => !buildings.includes(one) && !unread.includes(one));
   return {
-    pay: plan.pay.map((one) => ({
-      ...one,
-      level: save.buildings[one.building]!.level! + 1,
-    })),
+    pay: levelsToPay(save, { buildRate, trimmedSlots }),
     order,
     highest: {
       atLeast: atHighest.length,
@@ -169,13 +167,17 @@ const buildingsGlance = (
 export const jobsGlance = (
   save: ConstructionSave,
   cogs: ConstructionCogs,
-  { buildRate }: Rates
+  { buildRate }: Rates,
+  /** As the screen last showed them. */
+  trimmedSeen: number | null = null
 ): JobsGlance => {
-  const plan = planBuildings(save, { buildRate });
+  const trimmedSlots = trimmedSlotsSeen(save, trimmedSeen);
+  const plan = planBuildings(save, { buildRate, trimmedSlots });
+  const more = moreSlots(save);
   const { yellowJellyfish } = save.bonuses;
   const isSpare = (place: number) => place >= SPARE_FROM && place < SIDE_FROM;
   return {
-    buildings: buildingsGlance(save, plan, buildRate),
+    buildings: buildingsGlance(save, plan, buildRate, trimmedSlots),
     trash: {
       surplus: surplusCogs(save, cogs),
       spare: cogs.layout.filter((id, place) => isSpare(place) && id !== EMPTY)
@@ -195,7 +197,13 @@ export const jobsGlance = (
       missingSalts: plan.missingSalts,
       jellyfishPick: jellyfishPickWaits(save),
       yellowJellyfish: yellowJellyfish === null ? null : yellowJellyfish > 0,
-      more: moreSlots(save),
+      more: {
+        ...more,
+        trimmedSlots: more.trimmedSlots && {
+          ...more.trimmedSlots,
+          has: plan.trimmedSlots,
+        },
+      },
     },
   };
 };

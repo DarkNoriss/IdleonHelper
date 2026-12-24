@@ -6,11 +6,13 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import { printedNumber } from "../../../../shared/construction/totals";
 import {
   hasBackend,
   startTestBackend,
   type TestBackend,
 } from "../../../game/test-backend";
+import { readGiftBar } from "../../_shared/gift-bar";
 import { createFrameGame } from "../../_shared/testing/frame-game";
 import {
   type BuildingMark,
@@ -23,9 +25,13 @@ import {
   readMarks,
   readPage,
   readPanel,
+  readPrice,
   readSelected,
+  readSpares,
   readSwitch,
   readTab,
+  readTotals,
+  readWaiting,
 } from "./construction-screen";
 
 const FRAMES = join(import.meta.dir, "frames");
@@ -49,6 +55,30 @@ describe.skipIf(!hasBackend())("the Construction screen", () => {
           : null;
       expect([frame, await readTab(on(frame))]).toEqual([frame, expected]);
     }
+  });
+
+  test("a Building Full in its Build slot at the first look: BUILD, and the slot is taken", async () => {
+    const frame = on("building-panel-full-in-slot");
+    // The Clover Shrine, just put in.
+    expect(await readPanel(frame, 22)).toEqual({
+      level: 212,
+      button: "build",
+    });
+    expect((await readBuildSlots(frame))[0]).toEqual({
+      trimmed: true,
+      taken: true,
+    });
+  });
+
+  test("the daily gift bar does not show through the screen, and the Build slots still read", async () => {
+    const frame = on("building-over-gift-bar");
+    expect(await readGiftBar(frame)).toBe(false);
+    expect(await readBuildSlots(frame)).toEqual(
+      Array.from({ length: 8 }, (_, slot) => ({
+        trimmed: slot < 6,
+        taken: slot < 6,
+      }))
+    );
   });
 
   test.each([
@@ -90,6 +120,10 @@ describe.skipIf(!hasBackend())("the Construction screen", () => {
   test("every Cog slot: open under a Cog, locked, or with a Flag", async () => {
     expect(await notOpen("cogs-page-1")).toEqual(ON_THE_FRAMES);
     expect(await notOpen("cogs-flags-on")).toEqual(ON_THE_FRAMES);
+    expect(await notOpen("cogs-locked")).toEqual({
+      ...ON_THE_FRAMES,
+      118: "locked",
+    });
     expect(await notOpen("made-cogs-locked")).toEqual({
       ...ON_THE_FRAMES,
       0: "locked",
@@ -107,6 +141,7 @@ describe.skipIf(!hasBackend())("the Construction screen", () => {
 
   test("the box over the selected Flag", async () => {
     expect(await readFlagBox(on("made-cogs-flag-box"), EVERY_SLOT)).toBe(115);
+    expect(await readFlagBox(on("cogs-flag-box"), EVERY_SLOT)).toBe(119);
     expect(await readFlagBox(on("cogs-flags-on"), EVERY_SLOT)).toBe("none");
     expect(await readFlagBox(on("buildings-bars-on"), EVERY_SLOT)).toBeNull();
   });
@@ -114,6 +149,7 @@ describe.skipIf(!hasBackend())("the Construction screen", () => {
   test.each([
     ["cogs-page-1", 4],
     ["cogs-flags-on", 4],
+    ["cogs-locked", 3],
     ["buildings-bars-on", null],
   ] as const)("%s: %p Flags placed", async (frame, placed) => {
     expect(await readFlagsPlaced(on(frame))).toBe(placed);
@@ -136,6 +172,64 @@ describe.skipIf(!hasBackend())("the Construction screen", () => {
       expect(await readPage(on(`cogs-left-page-${page}`))).toBe(page);
     }
     expect(await readPage(on("buildings-bars-on"))).toBeNull();
+  });
+
+  test("the Spare places of a page, by their pictures", async () => {
+    const count = async (frame: string) => {
+      const seen = await readSpares(on(frame));
+      return Object.fromEntries(
+        [...new Set(seen)].map((one) => [
+          one,
+          seen.filter((other) => other === one).length,
+        ])
+      );
+    };
+    expect(await count("cogs-page-1")).toEqual({ jewel: 13, cog: 2 });
+    expect(await count("cogs-left-page-6")).toEqual({
+      small: 8,
+      jewel: 6,
+      cog: 1,
+    });
+    expect(await readSpares(on("cogs-left-page-7"))).toEqual([
+      ...Array.from({ length: 4 }, () => "jewel" as const),
+      ...(["cog", "cog", "small", "small"] as const),
+      ...Array.from({ length: 7 }, () => "empty" as const),
+    ]);
+    expect(await count("cogs-page-8")).toEqual({ empty: 9, small: 6 });
+    // An Ulti Cog with an arrow to the left.
+    expect(await count("cogs-shelf-new-cog")).toEqual({
+      cog: 1,
+      empty: 8,
+      small: 6,
+    });
+  });
+
+  test("the three totals", async () => {
+    const texts = {
+      buildRate: printedNumber("1.04QQ")!,
+      playerExp: printedNumber("1.12M")!,
+      flaggyRate: printedNumber("15.9Q")!,
+    };
+    for (const frame of ["cogs-page-1", "cogs-shelf-open", "cogs-flags-on"]) {
+      expect(await readTotals(on(frame))).toEqual(texts);
+    }
+    expect(await readTotals(on("buildings-bars-on"))).toBeNull();
+  });
+
+  test("how many Cogs wait at each maker", async () => {
+    const waiting = async (frame: string) => {
+      const counts = [];
+      for (let maker = 0; maker < 4; maker++) {
+        counts.push(await readWaiting(on(frame), maker));
+      }
+      return counts;
+    };
+    expect(await waiting("cogs-shelf-open")).toEqual([55, 34, 26, 18]);
+    expect(await waiting("cogs-shelf-none")).toEqual([55, 34, 26, 0]);
+    expect(await waiting("cogs-shelf-new-cog")).toEqual([55, 34, 26, 12]);
+    expect(await waiting("made-cogs-shelf-counts")).toEqual([90, 7, 100, 0]);
+    // The shelf is shut.
+    expect(await waiting("cogs-page-1")).toEqual([null, null, null, null]);
   });
 
   test.each([
@@ -197,6 +291,18 @@ describe.skipIf(!hasBackend())("the Construction screen", () => {
     expect(await readPanel(on(frame), building)).toEqual(panel);
     expect(await readPanel(on(frame), building + 1)).toBeNull();
   });
+
+  test.each([
+    ["building-panel-short-of-salts", 9, 88],
+    ["building-panel-upgrade", 11, 214],
+    // No level waits for its salts there.
+    ["building-panel-stop", 16, null],
+  ] as const)(
+    "%s: Building %d asks for %p salts",
+    async (frame, building, price) => {
+      expect(await readPrice(on(frame), building)).toBe(price);
+    }
+  );
 
   test("the green arrow over a payable level", async () => {
     const marks = await readMarks(on("buildings-green-arrows"));

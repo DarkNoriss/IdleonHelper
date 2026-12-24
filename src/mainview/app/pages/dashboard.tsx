@@ -3,6 +3,7 @@ import { engineTile } from "@/components/queue-dock/freeze-text";
 import { Alert, Block, PageHead, QuickTile, Stat } from "@/components/terminal";
 import { useMainState } from "@/hooks/use-main-state.ts";
 import { useGameData } from "@/providers/game-data-provider";
+import { withJewelCogsSeen } from "@/shared/daily-allowance";
 import { useIsSignedIn } from "@/store/connection";
 import { useNavigationStore } from "@/store/navigation.ts";
 import { DailyBlock } from "./daily-block";
@@ -52,6 +53,7 @@ const Dashboard = () => {
 
   const isSignedIn = useIsSignedIn();
   const { daily, missingSalts } = useGameData();
+  const jewelCogsSeen = useMainState("constructionJewelCogs");
 
   const goto = (page: Parameters<typeof setPage>[0]) => () => setPage(page);
 
@@ -85,7 +87,10 @@ const Dashboard = () => {
         <Stat label="last-run" value={lastRun ?? "—"} />
       </div>
       <UnfinishedBlock game={minehead?.unfinished ?? null} open={setPage} />
-      <DailyBlock daily={daily} open={setPage} />
+      <DailyBlock
+        daily={daily && withJewelCogsSeen(daily, jewelCogsSeen)}
+        open={setPage}
+      />
       <MissingBlock open={setPage} salts={missingSalts} />
       <Block tag="scripts" title="quick-launch">
         <div className="grid grid-cols-3 gap-1.5">

@@ -1,3 +1,9 @@
+import type { ConstructionJob, NextRun } from "@/shared/construction/due";
+import type { CogBoardGoal } from "@/shared/construction/goal";
+import type { KeptBoard } from "@/shared/construction/kept-board";
+import type { ConstructionSettings } from "@/shared/construction/settings";
+import type { Total } from "@/shared/construction/totals";
+import type { ListedCog } from "@/shared/construction/trash-list";
 import type { FreezeState } from "@/shared/freeze";
 import type {
   LastRuns,
@@ -6,7 +12,6 @@ import type {
 } from "@/shared/research/due";
 import type { LiveCycle } from "@/shared/sushi/live-cycle";
 import type { Selections } from "./alchemy";
-import type { OptimalStep, SolverProgress } from "./construction";
 import type { HsvColor } from "./hsv";
 import type { UpgraderStep } from "./upgrader";
 
@@ -68,16 +73,55 @@ export type ResearchArgs =
   | ["shapes", GivenShapeLayout?]
   | ["buy", readonly ResearchBuy[]];
 
-/** One level of one Building, by its index, and the level that its salts pay
- *  for. */
+/** A Building, by its index, and the level up to which its levels may be paid,
+ *  one after another. */
 export type BuildingLevel = { building: number; level: number };
 
 /** The Construction Script's modes with their args. `buildings` pays the levels
  *  it is given and no others; without a list, those its plan pays.
- *  `flags` stands the Flags on the planned Cog slots. */
+ *  `flags` stands the Flags on the planned Cog slots.
+ *  `trash` trashes the Surplus Cogs of the list the page showed.
+ *  `board` lays the Cog board for a goal; the dev command server can give it a
+ *  board to lay as it is.
+ *  `collect` takes the new Cogs, to the Spare places kept free.
+ *  `auto` is Construction Auto (#522): it does every job that is due and comes
+ *  back. */
 export type ConstructionArgs =
   | ["buildings", (readonly BuildingLevel[] | undefined)?]
-  | ["flags"];
+  | ["flags"]
+  | ["collect"]
+  | ["auto", ConstructionSettings?]
+  | ["trash", CogBoardGoal, readonly ListedCog[]]
+  | ["board", CogBoardGoal, (KeptBoard | "untouched")?];
+
+/** A total beside the Cog board that is not what the rules give. */
+export type TotalOff = { total: Total; screen: number; rules: number };
+
+/** How the last laying of the Cog board ended: with no total off it is laid. */
+export type BoardLaying = {
+  at: number;
+  /** How many the Run made. */
+  drags: number;
+  off: TotalOff[];
+};
+
+/** Construction Auto as the page shows it (#522). */
+export type ConstructionAutoState = {
+  /** The Queue item's id. */
+  sessionId: string;
+  /** What it does now; null between two Runs. */
+  running: ConstructionJob | "look" | "check" | null;
+  /** Null while it runs, and after a stop. */
+  next: NextRun | null;
+  /** Why the last Run did not do all it came for; null when it did. */
+  failure: string | null;
+  /** The totals that were not those of the rules: no Cog is moved until it is
+   *  started again. */
+  formulaOff: TotalOff[] | null;
+};
+
+/** The Jewel Cogs left today as the `collect` mode last saw it in the game. */
+export type JewelCogsSeen = { left: number; seenAt: number };
 
 /** The total rate as last read on the Research screen. */
 export type ResearchRate = {
@@ -207,9 +251,6 @@ export type ScriptMap = {
     args: ConstructionArgs;
     result: undefined;
   };
-  "world3.construction.apply": { args: [OptimalStep[]]; result: undefined };
-  "world3.construction.collectCogs": { args: []; result: undefined };
-  "world3.construction.trashCogs": { args: []; result: undefined };
   "world3.trapping.collectTraps": { args: [string]; result: undefined };
   "world3.trapping.placeTraps": {
     args: [string, string, string];
@@ -234,7 +275,6 @@ export type ScriptMap = {
     result: undefined;
   };
   "general.debug.findCloudsaveCoords": { args: []; result: undefined };
-  "general.debug.constructionNavStress": { args: []; result: undefined };
   "classSpecific.compass.run": {
     args: [UpgraderStep[]];
     result: undefined;
@@ -332,9 +372,6 @@ export type AppState = {
   w6BossFarmer: W6BossFarmerState;
   collectTraps: { endsAt: number | null };
   placeTraps: { current: number | null };
-  constructionSolver: {
-    progress: SolverProgress | null;
-  };
   devServer: {
     port: number | null;
     armed: boolean;
@@ -342,6 +379,11 @@ export type AppState = {
   scriptConfigs: Record<string, unknown[]>;
   /** Auto's Live Cycle (#278): the Cycle it plays or just ended; null until one starts. */
   sushiAuto: LiveCycle | null;
+  constructionJewelCogs: JewelCogsSeen | null;
+  /** As counted on the Buildings tab; null before a Run has seen it. */
+  constructionTrimmedSlots: number | null;
+  constructionBoard: BoardLaying | null;
+  constructionAuto: ConstructionAutoState | null;
   researchTrip: ResearchTripState;
   /** null until a Run has read it. */
   researchRate: ResearchRate | null;

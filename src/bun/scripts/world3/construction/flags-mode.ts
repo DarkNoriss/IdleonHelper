@@ -75,16 +75,35 @@ export const runFlags = async (deps: ModeDeps): Promise<void> => {
     deps.log("info", `nothing to do: ${nothingLocked(saved)}`);
     return;
   }
-  await inConstruction(deps, () => placeFlags(deps, saved));
+  await inConstruction(deps, (inside) => placeFlags(inside, saved));
 };
 
-const placeFlags = async (
+/** What the job did, filled in as it goes on. */
+export type FlagsDone = {
+  /** Flags taken off and placed. */
+  moves: number;
+  /** Places whose Cog slot opened since the Save. */
+  opened: number[];
+  /** The Save with what the screen said and the job did. */
+  save: ConstructionSave;
+};
+
+export const noFlagMoved = (save: ConstructionSave): FlagsDone => ({
+  moves: 0,
+  opened: [],
+  save,
+});
+
+/** The job, with Construction open. */
+export const placeFlags = async (
   deps: ModeDeps,
-  saved: ConstructionSave
+  saved: ConstructionSave,
+  done: FlagsDone = noFlagMoved(saved)
 ): Promise<void> => {
   const { game, log, wait } = deps;
   /** The Save, with what the screen says put into it. */
   const account = structuredClone(saved);
+  done.save = account;
   const watched = slotsToWatch(account);
   const slots = watched.map(({ slot }) => slot);
   const nameOf = (slot: number): string =>
@@ -213,20 +232,22 @@ const placeFlags = async (
 
   await openCogs(deps);
   await wait(OPENS_MS);
-  let moves = 0;
   for (let steps = 0; ; steps++) {
     const { states, placed } = await see();
     if (steps === 0) {
       const opened = slots.filter((_, i) => states[i] === "open");
       if (opened.length > 0) {
         log("info", `open now: ${names(opened)}`);
+        done.opened = watched
+          .filter(({ slot }) => opened.includes(slot))
+          .map(({ place: at }) => at);
       }
     }
     const planned = flagSlots(account);
     const isStanding = (slot: number): boolean => account.flags.includes(slot);
     const missing = planned.find((slot) => !isStanding(slot));
     if (missing === undefined) {
-      if (moves === 0) {
+      if (done.moves === 0) {
         log(
           "info",
           `nothing to do: ${planned.length === 0 ? nothingLocked(account) : "every Flag stands on a planned Cog slot"}`
@@ -247,7 +268,7 @@ const placeFlags = async (
     } else {
       await lift(extra);
     }
-    moves++;
+    done.moves++;
   }
   await switchFlags("off");
 };

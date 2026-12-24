@@ -92,23 +92,23 @@ export type IdleonRawData = {
   // ── Construction / world-3 ──────────────────────────────────────────────
   /** The numbers of the Cogs, by place, a JSON-encoded object.
    *
-   * Used by: `parseConstructionSave`, `parseConstruction`.
+   * Used by: `parseConstructionSave`.
    * @see docs/game-data/construction.md */
   CogM?: string;
   /** The Cog in every place, a JSON-encoded list of names. Player cogs hold the
    *  characters' names.
    *
-   * Used by: `parseConstructionSave`, `parseConstruction`.
+   * Used by: `parseConstructionSave`.
    * @see docs/game-data/construction.md */
   CogO?: string;
   /** Where the Flags stand, a JSON-encoded list.
    *
-   * Used by: `parseConstructionSave`, `parseConstruction`.
+   * Used by: `parseConstructionSave`.
    * @see docs/game-data/construction.md */
   FlagP?: string;
   /** Whether each Cog slot is open, or how far it is filled, a JSON-encoded list.
    *
-   * Used by: `parseConstructionSave`, `parseConstruction`.
+   * Used by: `parseConstructionSave`.
    * @see docs/game-data/construction.md */
   FlagU?: string;
   /** The Buildings, the Build slots and the progress of new Cogs, a JSON-encoded
@@ -163,7 +163,7 @@ export type IdleonRawData = {
   Gaming?: (number | string)[] | string;
   /** Gem shop purchases, a JSON-encoded list of counts.
    *
-   * Used by: `parseConstructionSave`, `parseConstruction`.
+   * Used by: `parseConstructionSave`.
    * @see docs/game-data/construction.md#fields-of-other-features */
   GemItemsPurchased?: string;
   /** Grimoire (Death Bringer) upgrade levels — number array, indexed by

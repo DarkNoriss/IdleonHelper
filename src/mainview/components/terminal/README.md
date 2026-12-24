@@ -210,6 +210,8 @@ Short tinted banner inside a page. Goes between `PageHead` and the first Block.
 />
 ```
 
+`mark` is optional: a small icon from `tile-icons.tsx` beside the name, and what the tile says on hover or keyboard focus. The dashboard's daily tiles use it for "2/5 collected".
+
 `Step` — numbered onboarding step row for first-time-setup walkthroughs.
 
 ```tsx

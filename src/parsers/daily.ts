@@ -4,6 +4,7 @@ import { parseBossFarmer } from "./boss-farmer";
 import { parseConstructionDaily } from "./construction-save";
 import { parseMinehead } from "./minehead";
 import { openSave, readNumber, readRecord } from "./save-values";
+import { parseShakerUses } from "./shaker-uses";
 
 /** What the day still offers by a Save, read from its own few fields only. */
 export const parseDaily = (save: RawJson): Daily => {
@@ -12,11 +13,13 @@ export const parseDaily = (save: RawJson): Daily => {
   const secondsToReset = readNumber(time?.ShopRestock);
   const minehead = parseMinehead(save);
   return dailyOf({
+    savedAt: save.lastUpdated ?? null,
     ...(parseConstructionDaily(save) ?? NO_CONSTRUCTION),
     gemBossKillsLeft: parseBossFarmer(save)?.gemBossKillsRemaining ?? null,
     mineheadOpen: minehead?.open ?? null,
     mineheadTriesLeft: minehead?.triesLeft ?? null,
     opponentsBeaten: minehead?.opponentsBeaten ?? null,
+    shakerUses: parseShakerUses(save),
     resetAt:
       gameClock === null || secondsToReset === null
         ? null

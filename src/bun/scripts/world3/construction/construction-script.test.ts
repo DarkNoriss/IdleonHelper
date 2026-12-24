@@ -1,32 +1,63 @@
-import { expect, spyOn, test } from "bun:test";
+import { expect, mock, spyOn, test } from "bun:test";
 import { bindSave, noSave } from "../../../save/run-save";
+import { getState } from "../../../state-hub";
 import { createCancellationToken } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/logger";
 import { createFakeGame } from "../../_shared/testing/fake-game";
-import { noExit } from "../../define-script";
-import construction from "./construction-script";
+import { type NextRun, noExit } from "../../define-script";
+
+// Where the Untouched board is kept; there is no app here.
+mock.module("electrobun/bun", () => ({
+  PATHS: { RESOURCES_FOLDER: "resources" },
+  Utils: { paths: { userData: "user-data" } },
+}));
+const { default: construction } = await import("./construction-script");
 
 const run = async (args: unknown[]) => {
   const { game, calls } = createFakeGame();
   const token = createCancellationToken();
   const save = bindSave(noSave, token);
-  await construction.run({ game, token, save, args, onExit: noExit });
-  return calls;
+  const result = await construction.run({
+    game,
+    token,
+    save,
+    args,
+    onExit: noExit,
+  });
+  return { calls, result };
 };
 
 test("an unknown mode is an error in the log and touches nothing", async () => {
   const error = spyOn(logger, "error").mockImplementation(() => {});
-  expect(await run(["dance"])).toEqual([]);
+  expect((await run(["dance"])).calls).toEqual([]);
   expect(error).toHaveBeenCalledWith('construction: unknown mode "dance"');
   error.mockRestore();
 });
 
-test.each(["buildings", "flags"])(
+test.each(["buildings", "flags", "collect", "board"])(
   "the %s mode without a Save says so and touches nothing",
   async (mode) => {
     const warn = spyOn(logger, "warn").mockImplementation(() => {});
-    expect(await run([mode])).toEqual([]);
+    expect((await run([mode])).calls).toEqual([]);
     expect(warn.mock.calls.join()).toContain("no Save yet");
     warn.mockRestore();
   }
 );
+
+test("the auto mode without a Save touches nothing and comes back in 5 minutes", async () => {
+  const info = spyOn(logger, "log").mockImplementation(() => {});
+  const before = Date.now();
+  const { calls, result } = await run(["auto"]);
+  expect(calls).toEqual([]);
+  expect(info.mock.calls.join()).toContain("no Save yet");
+  expect((result as NextRun).nextRunAt - before).toBeGreaterThanOrEqual(
+    5 * 60_000
+  );
+  expect(getState("constructionAuto")).toMatchObject({
+    running: null,
+    next: { why: "newerSave" },
+  });
+  construction.onCutOff!(["auto"], {} as never);
+  expect(getState("constructionAuto")).toMatchObject({ next: null });
+  info.mockRestore();
+});

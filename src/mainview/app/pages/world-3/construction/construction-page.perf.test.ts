@@ -77,8 +77,12 @@ describe("the Construction page, timed", () => {
   });
 
   it("never holds the thread for 50 ms while the Save is read", async () => {
-    await reader.ask(rawJson); // the worker is up
-    expect(await longestHold(() => reader.ask(rawJson))).toBeLessThan(50);
+    await reader.ask({ rawJson: rawJson, trimmedSeen: null }); // the worker is up
+    expect(
+      await longestHold(() =>
+        reader.ask({ rawJson: rawJson, trimmedSeen: null })
+      )
+    ).toBeLessThan(50);
   });
 
   it("never holds the thread for 50 ms while the Cog board is planned", async () => {

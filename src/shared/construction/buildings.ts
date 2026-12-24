@@ -261,6 +261,16 @@ export const trimmedSources = (
 export const trimmedSlots = (save: ConstructionSave): AtLeast =>
   sum(trimmedSources(save).map(([, gives]) => gives));
 
+/** How many there are by the last time the screen showed them, for
+ *  `planBuildings`. Undefined when the Save says it all, or nothing was seen. */
+export const trimmedSlotsSeen = (
+  save: ConstructionSave,
+  seen: number | null
+): number | undefined => {
+  const { atLeast, exact } = trimmedSlots(save);
+  return seen === null || exact ? undefined : Math.max(atLeast, seen);
+};
+
 /** How many times faster a Trimmed slot builds; null when unknown. */
 export const trimmedSpeed = ({ bonuses }: ConstructionSave): number | null =>
   bonuses.atomNitrogen === null || bonuses.legendInevitableBuilder === null
@@ -363,6 +373,84 @@ export const planBuildings = (
     trimmedSlots: trimmed,
     slots: planSlots(save, { order, standing, finish, trimmed, buildRate }),
   };
+};
+
+// ── Rounds ──────────────────────────────────────────────────────────────────
+
+/** A Building that is Full this soon is waited for: one that stays in its
+ *  Build slot after that only keeps others out of it. */
+const QUICK_HOURS = 1 / 60;
+/** The most times that one Run waits for such Buildings. */
+export const ROUNDS = 20;
+
+/** Those that will be Full within a minute in the Build slot the plan gives
+ *  them. */
+export const quickInSlots = (
+  slots: readonly PlannedBuildSlot[]
+): { building: number; hours: number }[] =>
+  slots.flatMap(({ wanted }) =>
+    wanted !== null &&
+    wanted !== "empty" &&
+    wanted.hoursToFull !== null &&
+    wanted.hoursToFull <= QUICK_HOURS
+      ? [{ building: wanted.building, hours: wanted.hoursToFull }]
+      : []
+  );
+
+/** Levels of one Building to pay one after another. */
+export type LevelsToPay = {
+  building: number;
+  /** The last one of them. */
+  level: number;
+  levels: number;
+  /** For all of them. */
+  salt: number;
+  price: number;
+};
+
+/** What a Run pays that goes on while a Building fills within a minute. */
+export const levelsToPay = (
+  save: ConstructionSave,
+  options: { buildRate: number; trimmedSlots?: number }
+): LevelsToPay[] => {
+  const now: ConstructionSave = {
+    ...save,
+    buildings: save.buildings.map((one) => ({ ...one })),
+    buildSlots: [...save.buildSlots],
+    salts: [...save.salts],
+  };
+  const toPay = new Map<number, LevelsToPay>();
+  for (let round = 0; ; round++) {
+    const { finish, pay, slots } = planBuildings(now, options);
+    for (const building of finish) {
+      Object.assign(now.buildings[building]!, { unpaid: true, progress: 0 });
+      now.buildSlots = now.buildSlots.map((one) =>
+        one === building ? "empty" : one
+      );
+    }
+    for (const { building, salt, price } of pay) {
+      const one = now.buildings[building]!;
+      one.level = one.level! + 1;
+      one.unpaid = false;
+      now.salts[salt - 1]! -= price;
+      const before = toPay.get(building) ?? { levels: 0, price: 0 };
+      toPay.set(building, {
+        building,
+        level: one.level,
+        levels: before.levels + 1,
+        salt,
+        price: before.price + price,
+      });
+    }
+    const quick = quickInSlots(slots);
+    if (quick.length === 0 || round === ROUNDS) {
+      return [...toPay.values()];
+    }
+    for (const { building } of quick) {
+      const one = now.buildings[building]!;
+      one.progress = nextLevelNeed(building, one.level!);
+    }
+  }
 };
 
 /** What the levels to finish and to pay turn on: no Cog and no build rate. */

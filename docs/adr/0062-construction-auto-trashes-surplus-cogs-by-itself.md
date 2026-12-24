@@ -1,6 +1,6 @@
 # Construction Auto trashes Surplus Cogs by itself, and hunts for good Ulti Cogs
 
-_#472, on the findings of #465 and #468. Nothing is built yet, and nothing was tried in the game._
+_#472, on the findings of #465 and #468. The `trash` mode is built (#520); nothing was trashed in the game by it yet._
 
 **Construction Auto** trashes **Surplus Cogs** with nobody watching, although a trashed **Cog** cannot be had back. It also fills the free **Spare places** with Ulti Cogs on each visit, down to the ones it keeps free, and a later visit trashes those that turned out to be **Surplus Cogs**. Trashing is on by default; a switch turns it off.
 

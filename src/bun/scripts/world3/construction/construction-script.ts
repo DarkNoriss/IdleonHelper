@@ -1,11 +1,29 @@
+import { join } from "node:path";
+import type { ConstructionCycleSummary } from "../../../../shared/construction/cycle-summary";
+import { settingsOf } from "../../../../shared/construction/settings";
+import { errorMessage } from "../../../../shared/error-message";
 import type { ConstructionArgs } from "../../../../types/scripts";
+import { workersDir } from "../../../paths";
+import { setState } from "../../../state-hub";
 import { delay } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/logger";
-import { always, defineScript } from "../../define-script";
+import { runContext } from "../../../utils/run-context";
+import { always, defineScript, type NextRun } from "../../define-script";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { closePanels } from "../../game-nav/world-map";
+import { constructionCycles } from "./app-cycles";
+import { cogMemory, trimmedMemory, untouchedBoard } from "./app-memory";
+import { runConstructionAuto } from "./auto";
+import { createAutoMemory } from "./auto-memory";
+import { runBoard } from "./board-mode";
 import { runBuildings } from "./buildings-mode";
+import { runCollect } from "./collect-mode";
 import { runFlags } from "./flags-mode";
+import {
+  createConstructionPlanning,
+  PLANNING_WORKER_FILE,
+} from "./planning-thread";
+import { runTrash } from "./trash-mode";
 import type { ConstructionLog } from "./way-in";
 
 const log: ConstructionLog = (level, msg) => {
@@ -19,16 +37,55 @@ const log: ConstructionLog = (level, msg) => {
   }
 };
 
+const auto = createAutoMemory((state) => setState("constructionAuto", state));
+
+const keepCycle = (
+  sessionId: string,
+  summary: ConstructionCycleSummary
+): void => {
+  try {
+    constructionCycles().append(sessionId, summary);
+  } catch (error) {
+    log("warn", `the Construction Cycle was not kept: ${errorMessage(error)}`);
+  }
+};
+
+const startPlanning = () =>
+  createConstructionPlanning({
+    workerPath: join(workersDir(), PLANNING_WORKER_FILE),
+    log,
+  });
+
+/** What Auto returns: when it comes back, and its Construction Cycle, if any. */
+type AutoRun = NextRun & { summary?: ConstructionCycleSummary };
+
 /**
- * The Construction Script (#476); its mode is the first Run arg. It keeps
- * nothing between Runs: the screen shows what is left to do, so a mode starts
- * over after a Game restart.
+ * The Construction Script (#476); its mode is the first Run arg. `auto` does
+ * what is due and returns when it comes back (ADR 0012); the others run once.
+ * The screen shows what is left to do, so a mode starts over after a Game
+ * restart.
+ * What a mode did to the Cogs is remembered until a Save shows it (ADR 0065).
  */
-export default defineScript<ConstructionArgs>({
+export default defineScript<ConstructionArgs, AutoRun | undefined>({
   id: "world3.construction.construction",
   name: "Construction",
   startsOver: always,
-  run: async ({ game, token, save, args }) => {
+  onCutOff: ([mode]) => {
+    if (mode === "auto") {
+      auto.ends(null, null);
+    }
+  },
+  // Not at the end of the Run, which may have been cut off all the same.
+  onCompleted: (result, { itemId }) => {
+    if (result?.summary !== undefined) {
+      keepCycle(itemId, result.summary);
+    }
+  },
+  onGameRestarted: () => {
+    cogMemory.forgetGame();
+    auto.forgetGame();
+  },
+  run: async ({ game, token, save, args, onExit }) => {
     const deps = {
       game,
       save,
@@ -38,16 +95,98 @@ export default defineScript<ConstructionArgs>({
       closeMessage: () => closeLavaMessage(game, token, log),
       closePanels: () => closePanels(game, token, log),
     };
-    const [mode, levels] = args;
-    switch (mode) {
+    switch (args[0]) {
+      case "auto": {
+        // One Construction session per Queue item.
+        const sessionId = runContext.getStore()?.runId || "construction";
+        const planning = startPlanning();
+        let summary: ConstructionCycleSummary | undefined;
+        try {
+          const next = await runConstructionAuto({
+            ...deps,
+            auto,
+            memory: cogMemory,
+            trimmed: trimmedMemory,
+            sessionId,
+            settings: settingsOf(args[1]),
+            look: (request) => planning.answer(request, token),
+            order: (request) => planning.answer(request, token),
+            after: (request) => planning.answer(request, token),
+            untouched: () => untouchedBoard().read(),
+            keepUntouched: (board) => untouchedBoard().keep(board),
+            publish: (laying) => setState("constructionBoard", laying),
+            onExit,
+            rest: Bun.sleep,
+            keep: (made) => {
+              summary = made;
+            },
+          });
+          return { ...next, summary };
+        } catch (error) {
+          // A stop: no result says what the Construction Cycle did.
+          if (summary !== undefined) {
+            keepCycle(sessionId, summary);
+          }
+          throw error;
+        } finally {
+          planning.dispose();
+        }
+      }
       case "buildings":
-        await runBuildings(deps, levels);
-        return;
+        await runBuildings({ ...deps, trimmed: trimmedMemory }, args[1]);
+        return undefined;
       case "flags":
         await runFlags(deps);
-        return;
+        return undefined;
+      case "collect":
+        await runCollect({ ...deps, memory: cogMemory });
+        return undefined;
+      case "board": {
+        const [, goal, laid] = args;
+        const given = laid === "untouched" ? untouchedBoard().read() : laid;
+        if (given === null) {
+          log("warn", "nothing to lay: the app never moved a Cog");
+          return undefined;
+        }
+        const planning = startPlanning();
+        try {
+          await runBoard(
+            {
+              ...deps,
+              memory: cogMemory,
+              plan: (request) => planning.answer(request, token),
+              publish: (laying) => setState("constructionBoard", laying),
+              keepUntouched: (board) => untouchedBoard().keep(board),
+            },
+            { goal, given: given ?? null }
+          );
+        } finally {
+          planning.dispose();
+        }
+        return undefined;
+      }
+      case "trash": {
+        const [, goal, list] = args;
+        const planning = startPlanning();
+        try {
+          await runTrash(
+            {
+              ...deps,
+              memory: cogMemory,
+              plan: (request) => planning.answer(request, token),
+              onExit,
+              rest: Bun.sleep,
+            },
+            { goal, list }
+          );
+        } finally {
+          planning.dispose();
+        }
+        return undefined;
+      }
       default:
-        log("error", `unknown mode "${String(mode)}"`);
+        log("error", `unknown mode "${String(args[0])}"`);
+        return undefined;
     }
   },
 });

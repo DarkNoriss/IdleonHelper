@@ -3,13 +3,13 @@ import { persist } from "zustand/middleware";
 import type { OptimizerGroupMode } from "@/parsers/optimizer-core";
 import {
   CONSTRUCTION_DEFAULTS,
+  settingsOf,
   type ConstructionSettings,
 } from "@/shared/construction/settings";
 import { ALL_JOBS, type ResearchSwitches } from "@/shared/research/due";
 import { COOK_RATE_BUDGET } from "@/shared/sushi/optimizer";
 import type { Selections } from "@/types/alchemy";
 import type { CompassCategory, CompassRphRates } from "@/types/compass";
-import type { SolverFocus } from "@/types/construction";
 import type { GrimoireCategory, GrimoireRphRates } from "@/types/grimoire";
 import type { SushiSettings } from "@/types/scripts";
 import type { TesseractCategory, TesseractRphRates } from "@/types/tesseract";
@@ -20,7 +20,6 @@ type W6EmperorPrefs = { presetSlot: number | null; skipReset: boolean };
 type CardsPrefs = { slot: string };
 type AlchemyPrefs = { selections: Selections; intervalMinutes: number };
 type PrismaticPrefs = { showDone: boolean };
-type ConstructionPrefs = { focus: SolverFocus };
 type TrappingPlacePrefs = { critter: string; trap: string; timer: string };
 type TrappingCollectPrefs = { trap: string; timer: string };
 type TrappingPrefs = {
@@ -87,7 +86,6 @@ type UiPrefsState = {
   cards: CardsPrefs;
   alchemy: AlchemyPrefs;
   prismatic: PrismaticPrefs;
-  construction: ConstructionPrefs;
   trapping: TrappingPrefs;
   farming: FarmingPrefs;
   sushiAuto: SushiAutoPrefs;
@@ -102,7 +100,6 @@ type UiPrefsState = {
   tesseractUpgraderRun: UpgraderRunState;
   grimoireOptimizer: GrimoireOptimizerPrefs;
   grimoireUpgraderRun: UpgraderRunState;
-  constructionApplyRun: UpgraderRunState;
 
   setCandy: (patch: Partial<CandyPrefs>) => void;
   setBossFarmer: (patch: Partial<BossFarmerPrefs>) => void;
@@ -110,7 +107,6 @@ type UiPrefsState = {
   setCards: (patch: Partial<CardsPrefs>) => void;
   setAlchemy: (patch: Partial<AlchemyPrefs>) => void;
   setPrismatic: (patch: Partial<PrismaticPrefs>) => void;
-  setConstruction: (patch: Partial<ConstructionPrefs>) => void;
   setTrappingPlace: (patch: Partial<TrappingPlacePrefs>) => void;
   setTrappingCollect: (patch: Partial<TrappingCollectPrefs>) => void;
   setFarming: (patch: Partial<FarmingPrefs>) => void;
@@ -124,7 +120,6 @@ type UiPrefsState = {
   setTesseractUpgraderRun: (patch: Partial<UpgraderRunState>) => void;
   setGrimoireOptimizer: (patch: Partial<GrimoireOptimizerPrefs>) => void;
   setGrimoireUpgraderRun: (patch: Partial<UpgraderRunState>) => void;
-  setConstructionApplyRun: (patch: Partial<UpgraderRunState>) => void;
 };
 
 const INITIAL_ALCHEMY_SELECTIONS: Selections = {
@@ -146,7 +141,6 @@ export const useUiPrefsStore = create<UiPrefsState>()(
         intervalMinutes: 5,
       },
       prismatic: { showDone: false },
-      construction: { focus: "exp" },
       trapping: {
         place: { critter: "", trap: "", timer: "" },
         collect: { trap: "", timer: "" },
@@ -186,7 +180,6 @@ export const useUiPrefsStore = create<UiPrefsState>()(
         onlyAffordable: false,
       },
       grimoireUpgraderRun: { lastRunAt: null },
-      constructionApplyRun: { lastRunAt: null },
 
       setCandy: (patch) => set((s) => ({ candy: { ...s.candy, ...patch } })),
       setBossFarmer: (patch) =>
@@ -198,8 +191,6 @@ export const useUiPrefsStore = create<UiPrefsState>()(
         set((s) => ({ alchemy: { ...s.alchemy, ...patch } })),
       setPrismatic: (patch) =>
         set((s) => ({ prismatic: { ...s.prismatic, ...patch } })),
-      setConstruction: (patch) =>
-        set((s) => ({ construction: { ...s.construction, ...patch } })),
       setTrappingPlace: (patch) =>
         set((s) => ({
           trapping: {
@@ -223,8 +214,7 @@ export const useUiPrefsStore = create<UiPrefsState>()(
       setConstructionAuto: (patch) =>
         set((s) => ({
           constructionAuto: {
-            ...CONSTRUCTION_DEFAULTS,
-            ...s.constructionAuto,
+            ...settingsOf(s.constructionAuto),
             ...patch,
           },
         })),
@@ -259,10 +249,6 @@ export const useUiPrefsStore = create<UiPrefsState>()(
       setGrimoireUpgraderRun: (patch) =>
         set((s) => ({
           grimoireUpgraderRun: { ...s.grimoireUpgraderRun, ...patch },
-        })),
-      setConstructionApplyRun: (patch) =>
-        set((s) => ({
-          constructionApplyRun: { ...s.constructionApplyRun, ...patch },
         })),
     }),
     {

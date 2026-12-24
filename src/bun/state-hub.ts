@@ -36,15 +36,16 @@ const state: AppState = {
   placeTraps: {
     current: null,
   },
-  constructionSolver: {
-    progress: null,
-  },
   devServer: {
     port: null,
     armed: false,
   },
   scriptConfigs: {},
   sushiAuto: null,
+  constructionJewelCogs: null,
+  constructionTrimmedSlots: null,
+  constructionBoard: null,
+  constructionAuto: null,
   researchTrip: { rolls: null, notSeen: [], found: [] },
   researchRate: null,
   researchAdditive: null,

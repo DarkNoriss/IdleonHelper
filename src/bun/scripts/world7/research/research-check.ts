@@ -14,7 +14,7 @@ import { OBSERVATIONS } from "../../../../shared/research/tables";
 import { CLOUD_WRITE_INTERVAL_MS } from "../../../../shared/save-lag";
 import type { Game } from "../../../game/game";
 import type { AwayLog } from "../../_shared/away/away";
-import { SAVE_TRAVEL_MS } from "./lens-memory";
+import { SAVE_TRAVEL_MS } from "../../_shared/save-age";
 import { readRate } from "./lens-player";
 import type { Memories, ResearchNow } from "./research-now";
 import { readLevel, readPoints } from "./research-screen";

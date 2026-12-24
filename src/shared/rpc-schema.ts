@@ -10,15 +10,14 @@
 // - webview.messages: pushed by Bun, received with onMessage in the view.
 
 import type { RPCSchema } from "electrobun/rpc";
-import type {
-  ParsedConstructionData,
-  SolverResult,
-  SolverWeights,
-} from "../types/construction";
 import type { LogEntry } from "../types/logs";
 import type { AppState, ScriptMap, WeeklyBattleData } from "../types/scripts";
+import type {
+  ConstructionCycleSummary,
+  ConstructionSession,
+} from "./construction/cycle-summary";
 import type { ResearchCycleLine } from "./research/cycle-summary";
-import type { SessionInfo } from "./sessions";
+import type { SessionInfo, SummaryAdded } from "./sessions";
 import type { CycleSummary, CycleSummaryAdded } from "./sushi/cycle-summary";
 
 /** One queue enqueue, with the args correlated to the script id. */
@@ -72,15 +71,6 @@ export type AppRPC = {
       freezeGoOn: { params: void; response: void };
       /** The player turned "restart a frozen game" on or off (#480, #482). */
       freezeRestartSwitch: { params: { on: boolean }; response: void };
-      constructionSolve: {
-        params: {
-          inventory: ParsedConstructionData;
-          weights: SolverWeights;
-          solveTime?: number;
-        };
-        response: SolverResult | null;
-      };
-      constructionSolveCancel: { params: void; response: void };
       weeklyBattleFetch: { params: void; response: WeeklyBattleData };
       logsGet: { params: void; response: LogEntry[] };
       scriptConfigsPublish: {
@@ -99,6 +89,11 @@ export type AppRPC = {
       };
       /** The last Research Cycles kept on disk, newest first (#420). */
       researchCyclesList: { params: void; response: ResearchCycleLine[] };
+      /** The last Construction Cycles kept on disk, by session (#522). */
+      constructionCyclesList: {
+        params: void;
+        response: ConstructionSession[];
+      };
     };
     messages: {
       windowMinimize: void;
@@ -117,6 +112,8 @@ export type AppRPC = {
       sushiCycleSummary: CycleSummaryAdded;
       /** A Research Cycle as it ends (#420). */
       researchCycleAdded: ResearchCycleLine;
+      /** A Construction Cycle as it ends (#522). */
+      constructionCycleAdded: SummaryAdded<ConstructionCycleSummary>;
     };
   }>;
 };

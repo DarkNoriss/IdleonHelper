@@ -7,14 +7,21 @@ import type { ConstructionSave } from "../../../../types/construction-save";
 import type { Game, Point } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
+import { keepOffGiftBar, type OffGiftBar } from "../../_shared/gift-bar";
 import {
   type ReachDeps,
   type ReachState,
   reachState,
 } from "../../_shared/reach-state";
+import type { CogMemory } from "./cog-memory";
 import {
   CLOSE,
   type ConstructionTab,
+  DISPLAY_SWITCH,
+  type DisplayMode,
+  PAGE_ARROWS,
+  readDisplay,
+  readPage,
   readSwitch,
   readTab,
   SHELF,
@@ -34,6 +41,8 @@ export type ScreenDeps = ReachDeps & {
   closeMessage: () => Promise<void>;
   /** Closes whatever panel is open. */
   closePanels: () => Promise<void>;
+  /** Fails when one of these points is under the daily gift bar. */
+  keepOff?: OffGiftBar["keepOff"];
 };
 
 export type ModeDeps = ScreenDeps & { save: RunSave };
@@ -156,21 +165,119 @@ export const openTab = (
     click: TAB_POINTS[tab],
   });
 
-/** The Cogs tab with nothing on that a click could go wrong by: trash off,
- *  first of all, and the Cog shelf shut. */
-export const openCogs = async (deps: ScreenDeps): Promise<void> => {
+/** Trash does not read "off": a click there could delete a Cog. */
+export class TrashStaysOn extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "TrashStaysOn";
+  }
+}
+
+/** The Cogs tab with trash off, before anything else is clicked there, and the
+ *  Cog shelf as it is wanted. */
+export const openCogs = async (
+  deps: ScreenDeps,
+  shelf: "open" | "shut" = "shut"
+): Promise<void> => {
   const { game } = deps;
   await openTab(deps, "cogs");
   await reachOrStop(deps, "switch trash off", {
     read: () => readSwitch(game, "trash"),
     isThere: (trash) => trash === "off",
     click: TRASH,
+  }).catch((error: unknown) => {
+    throw error instanceof OperationCancelledError
+      ? error
+      : new TrashStaysOn(errorMessage(error));
   });
-  await reachOrStop(deps, "shut the Cog shelf", {
-    read: () => readSwitch(game, "shelf"),
-    isThere: (shelf) => shelf === "off",
+  await switchShelf(deps, shelf);
+};
+
+export const switchShelf = (
+  deps: ScreenDeps,
+  shelf: "open" | "shut"
+): Promise<void> =>
+  reachOrStop(deps, `have the Cog shelf ${shelf}`, {
+    read: () => readSwitch(deps.game, "shelf"),
+    isThere: (state) => state === (shelf === "open" ? "on" : "off"),
     click: SHELF,
   });
+
+/** Has the Cogs show this rate, or none. */
+export const showDisplay = async (
+  deps: ScreenDeps,
+  wanted: DisplayMode
+): Promise<void> => {
+  const { game } = deps;
+  let last: DisplayMode | null = null;
+  const reach = (isThere: (mode: DisplayMode) => boolean) =>
+    reachOrStop(deps, "switch what the Cogs show", {
+      read: async () => {
+        last = await readDisplay(game);
+        return last;
+      },
+      isThere,
+      click: DISPLAY_SWITCH,
+    });
+  await reach(() => true);
+  while (last !== wanted) {
+    const from = last;
+    await reach((mode) => mode !== from);
+  }
+};
+
+/** Does a job that switches what the Cogs show, and puts back what the player
+ *  had there, also when the job fails. A stopped Run sends no more input, so
+ *  the next one that switches it puts it back. */
+export const withDisplay = async (
+  deps: ScreenDeps & { memory: CogMemory },
+  job: () => Promise<void>
+): Promise<void> => {
+  const { game, log, memory } = deps;
+  const players = memory.borrowsDisplay((await readDisplay(game)) ?? "none");
+  const putBack = async () => {
+    await showDisplay(deps, players);
+    memory.returnedDisplay();
+  };
+  try {
+    await job();
+  } catch (error) {
+    if (!(error instanceof OperationCancelledError)) {
+      await putBack().catch((failed: unknown) =>
+        log("warn", errorMessage(failed))
+      );
+    }
+    throw error;
+  }
+  await putBack();
+};
+
+/** Turns to a page of the Spare places, 1 to 8, one at a time. */
+export const openSparePage = async (
+  deps: ScreenDeps,
+  wanted: number
+): Promise<void> => {
+  const { game } = deps;
+  let last: number | null = null;
+  const reach = (
+    direction: "back" | "on",
+    isThere: (page: number) => boolean
+  ) =>
+    reachOrStop(deps, `turn to page ${wanted} of the Spare places`, {
+      read: async () => {
+        last = await readPage(game);
+        return last;
+      },
+      isThere,
+      click: PAGE_ARROWS[direction],
+    });
+  await reach("on", () => true);
+  while (last !== wanted) {
+    const from: number = last!;
+    await (from < wanted
+      ? reach("on", (page) => page > from)
+      : reach("back", (page) => page < from));
+  }
 };
 
 export const closeConstruction = ({ game, ...deps }: ScreenDeps) =>
@@ -206,18 +313,28 @@ export const savedConstruction = ({
 
 /** Does the job with Construction open, and closes it: also when the job
  *  fails, as that switches trash and Place Flags off. A stopped Run sends no
- *  more input. */
-export const inConstruction = async (
-  deps: ScreenDeps,
-  job: () => Promise<void>
+ *  more input.
+ *
+ *  The job gets the deps to act with: they keep off the daily gift bar. */
+export const inConstruction = async <D extends ScreenDeps>(
+  deps: D,
+  job: (deps: D) => Promise<void>,
+  /** A failure the caller goes on from. */
+  {
+    isExpected = () => false,
+  }: { isExpected?: (error: unknown) => boolean } = {}
 ): Promise<void> => {
   const { log } = deps;
+  // Looked for before anything is opened over it.
+  const guarded = { ...deps, ...(await keepOffGiftBar(deps.game)) };
   await openConstruction(deps);
   try {
-    await job();
+    await job(guarded);
   } catch (error) {
     if (!(error instanceof OperationCancelledError)) {
-      log("error", `${errorMessage(error)}. Close Construction`);
+      if (!isExpected(error)) {
+        log("error", `${errorMessage(error)}. Close Construction`);
+      }
       await closeConstruction(deps).catch((failed: unknown) =>
         log("warn", errorMessage(failed))
       );

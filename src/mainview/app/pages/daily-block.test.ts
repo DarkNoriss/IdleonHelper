@@ -3,6 +3,7 @@ import { describe, expect, it } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { parseDaily } from "@/parsers/daily";
+import { withJewelCogsSeen } from "@/shared/daily-allowance";
 import type { RawJson } from "@/types/raw-json";
 import sampleSave from "../../../../docs/game-data/sample-save.json";
 import { DailyBlock, dailyTiles } from "./daily-block";
@@ -15,6 +16,7 @@ const daily = ({
   free = 16,
   ulti = 40_000_000,
   tries = 0,
+  shakers = [0, 0, 0],
   ageSeconds = 0,
   data = {},
 }: {
@@ -23,6 +25,9 @@ const daily = ({
   free?: number;
   ulti?: number;
   tries?: unknown;
+  /** Uses on the Salt, Pepper and Saffron Shaker; the Sample Save has bought
+   *  all three and holds 11, 11 and 12. */
+  shakers?: unknown[];
   ageSeconds?: number;
   data?: Record<string, unknown>;
 } = {}) => {
@@ -43,6 +48,7 @@ const daily = ({
       ),
       Tower: JSON.stringify(Object.assign(list("Tower"), { 65: ulti })),
       Research: JSON.stringify(research),
+      Sushi: sushi({ 4: { 5: shakers[0], 6: shakers[1], 7: shakers[2] } }),
       TimeAway: JSON.stringify({
         // 30 s on, so that the seconds the test takes do not matter.
         GlobalTime: Date.now() / 1000 - ageSeconds - 30,
@@ -53,20 +59,131 @@ const daily = ({
   } as unknown as RawJson);
 };
 
+/** The Sample Save's `Sushi` with numbers of its lists changed. */
+const sushi = (changes: Record<number, Record<number, unknown>>) =>
+  JSON.stringify(
+    (JSON.parse(sampleSave.data.Sushi) as unknown[][]).map((list, i) =>
+      Object.assign([...list], changes[i] ?? {})
+    )
+  );
+
 const RESET = "about 5 h 20 min to the reset";
 
-const tiles = (state: ReturnType<typeof daily> | null) =>
+const buttons = (state: ReturnType<typeof daily> | null) =>
   [
     ...renderToStaticMarkup(
       createElement(DailyBlock, { daily: state, open: () => {} })
     ).matchAll(/<button.*?<\/button>/g),
-  ].map(([tile]) =>
+  ].map(([button]) => button);
+
+const tiles = (state: ReturnType<typeof daily> | null) =>
+  buttons(state).map((tile) =>
     tile
       .replace(/<[^>]+>/g, " ")
       .replace(/\s+/g, " ")
       .replace("❯", "")
       .trim()
   );
+
+/** The mark of each tile that has one: whether its icon is drawn, and what its
+ *  hover says. */
+const marks = (state: ReturnType<typeof daily> | null) =>
+  buttons(state).flatMap((tile) => {
+    const icon = tile.includes("<svg");
+    const hint = /aria-description="([^"]*)"/.exec(tile)?.[1] ?? null;
+    return icon || hint !== null ? [{ icon, hint }] : [];
+  });
+
+/** The Sample Save with the legend talent Cog Lover at a level. */
+const cogLover = (level: unknown) => {
+  const spelunk = JSON.parse(sampleSave.data.Spelunk) as unknown[][];
+  spelunk[18]![18] = level;
+  return { Spelunk: JSON.stringify(spelunk) };
+};
+
+describe("the mark for the Jewel Cogs", () => {
+  it("is an icon with the number collected of the day's on hover", () => {
+    expect(marks(daily())).toEqual([{ icon: true, hint: "0/5 collected" }]);
+    expect(marks(daily({ jewelCogs: 2 }))).toEqual([
+      { icon: true, hint: "2/5 collected" },
+    ]);
+  });
+
+  it("goes by the account's own number a day", () => {
+    expect(marks(daily({ data: cogLover(0) }))).toEqual([
+      { icon: true, hint: "0/1 collected" },
+    ]);
+  });
+
+  it("agrees with the tile right after the collect mode", () => {
+    const state = withJewelCogsSeen(
+      { ...daily(), savedAt: 1_800_000_000_000 },
+      { left: 2, seenAt: 1_800_000_060_000 }
+    );
+    expect(tiles(state)[0]).toContain("2 Jewel Cogs left today");
+    expect(marks(state)).toEqual([{ icon: true, hint: "3/5 collected" }]);
+  });
+
+  it("gives no count when more are left than the Save's number a day", () => {
+    const state = withJewelCogsSeen(
+      { ...daily(), savedAt: 1_800_000_000_000 },
+      { left: 7, seenAt: 1_800_000_060_000 }
+    );
+    expect(marks(state)).toEqual([]);
+  });
+
+  it("stays when no Spare place is free, or the Small cogs find no room", () => {
+    expect(marks(daily({ free: 0 }))).toHaveLength(1);
+    expect(marks(daily({ free: 1 }))).toHaveLength(1);
+  });
+
+  it("is not on a tile that only warns about Small cogs", () => {
+    for (const state of [
+      daily({ jewelCogs: 5, free: 0 }),
+      daily({ ulti: 0, free: 0 }),
+    ]) {
+      expect(tiles(state)).toHaveLength(1);
+      expect(marks(state)).toEqual([]);
+    }
+  });
+
+  it("does not show without Jewel Cogs, or for a number that cannot be read", () => {
+    const Gaming = Object.assign([...sampleSave.data.Gaming], { 12: "ab" });
+    expect(marks(daily({ data: { Gaming } }))).toEqual([]);
+    expect(marks(daily({ jewelCogs: "x" }))).toEqual([]);
+    expect(marks(daily({ data: cogLover("x") }))).toEqual([]);
+    expect(marks(null)).toEqual([]);
+  });
+
+  it("is on no other tile", () => {
+    expect(marks(daily({ gemBoss: 560, jewelCogs: 5, tries: 3 }))).toEqual([]);
+  });
+});
+
+describe("the Construction tile after the collect mode", () => {
+  const BUILT = 1_800_000_000_000;
+  const MINUTE = 60_000;
+  const after = (left: number, seenAt: number) =>
+    tiles(withJewelCogsSeen({ ...daily(), savedAt: BUILT }, { left, seenAt }));
+
+  it("follows it at once: the Save is minutes behind", () => {
+    expect(after(2, BUILT + MINUTE)).toEqual([
+      `construction 2 Jewel Cogs left today, ${RESET}`,
+    ]);
+    expect(after(0, BUILT + MINUTE)).toEqual([]);
+  });
+
+  it("follows the Save built more than 5 minutes later", () => {
+    expect(after(0, BUILT - 4 * MINUTE)).toEqual([]);
+    expect(after(0, BUILT - 6 * MINUTE)[0]).toContain("5 Jewel Cogs");
+  });
+
+  it("shows the Save's count when the mode does not know", () => {
+    expect(tiles(withJewelCogsSeen(daily(), null))[0]).toContain(
+      "5 Jewel Cogs"
+    );
+  });
+});
 
 describe("the Construction tile", () => {
   it("shows the Jewel Cogs left today and about the time to the reset", () => {
@@ -176,4 +293,61 @@ it("each tile opens its page and starts nothing", () => {
     ["construction", "world3/construction"],
     ["minehead", "world7/minehead"],
   ]);
+});
+
+describe("the Sushi Station tile", () => {
+  const only = { jewelCogs: 5 };
+  /** The upgrade rows of the Salt, Pepper and Saffron Shaker. */
+  const [SALT, PEPPER, SAFFRON] = [17, 18, 19];
+
+  it("shows the uses that wait, with no reset: they are never lost", () => {
+    expect(tiles(daily({ ...only, shakers: [3, 0, 2] }))).toEqual([
+      "sushi-station 5 Shaker uses waiting",
+    ]);
+    expect(tiles(daily({ ...only, shakers: [0, 1, 0] }))).toEqual([
+      "sushi-station 1 Shaker use waiting",
+    ]);
+  });
+
+  it("carries the spice icon and lists each bought Shaker on hover", () => {
+    expect(marks(daily({ ...only, shakers: [3, 0, 2] }))).toEqual([
+      { icon: true, hint: "Salt 3, Pepper 0, Saffron 2" },
+    ]);
+  });
+
+  it("leaves out a Shaker that is not bought, whatever its number", () => {
+    const data = {
+      Sushi: sushi({ 2: { [PEPPER]: 0 }, 4: { 5: 3, 6: 9, 7: 2 } }),
+    };
+    expect(tiles(daily({ ...only, data }))).toEqual([
+      "sushi-station 5 Shaker uses waiting",
+    ]);
+    expect(marks(daily({ ...only, data }))).toEqual([
+      { icon: true, hint: "Salt 3, Saffron 2" },
+    ]);
+  });
+
+  it("is gone with no use waiting, or with no Shaker bought", () => {
+    expect(tiles(daily(only))).toEqual([]);
+    const none = { [SALT]: 0, [PEPPER]: 0, [SAFFRON]: 0 };
+    const data = { Sushi: sushi({ 2: none, 4: { 5: 4, 6: 4, 7: 4 } }) };
+    expect(tiles(daily({ ...only, data }))).toEqual([]);
+  });
+
+  it("is gone without a Sushi Station, or for a number that cannot be read", () => {
+    expect(tiles(daily({ ...only, data: { Sushi: "" } }))).toEqual([]);
+    expect(tiles(daily({ ...only, data: { Sushi: undefined } }))).toEqual([]);
+    expect(tiles(daily({ ...only, shakers: [3, "x", 2] }))).toEqual([]);
+    const data = { Sushi: sushi({ 2: { [SALT]: "x" }, 4: { 5: 3 } }) };
+    expect(tiles(daily({ ...only, data }))).toEqual([]);
+  });
+
+  it("comes last, changes nothing in the other tiles, and opens its page", () => {
+    const others = { gemBoss: 560, tries: 3 };
+    const all = dailyTiles(daily({ ...others, shakers: [1, 1, 1] }), 0);
+    expect(all.slice(0, 3)).toEqual(dailyTiles(daily(others), 0));
+    expect(all.slice(3).map(({ label, page }) => [label, page])).toEqual([
+      ["sushi-station", "world7/sushi-station"],
+    ]);
+  });
 });

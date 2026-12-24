@@ -1,7 +1,9 @@
 // What the game lets the player do only so many times a day, on plain data:
 // for the dashboard's tiles and for a Script that plays the day's jobs.
-import type { ScriptMap } from "@/types/scripts";
+import type { JewelCogsSeen, ScriptMap } from "@/types/scripts";
 import { OPPONENTS } from "./minehead/tables";
+import { newestCount } from "./save-lag";
+import type { ShakerKind } from "./sushi/shakers";
 
 /** Something that is lost at the daily reset when it is not used. */
 export type DailyAllowance = {
@@ -9,6 +11,9 @@ export type DailyAllowance = {
   /** By the Save. It stands until a newer Save, also past `lostAt`: the game's
    *  clock can be hours behind ours. */
   left: number;
+  /** How many the account has a day, by the Save, for a tile that says how many
+   *  of them were used. */
+  aDay?: number | null;
   /** "unknown" when the Save does not say whether a Spare place is free. */
   blockedBy: "tooFewWaiting" | "noFreeSparePlace" | "unknown" | null;
   /** About when the rest is lost, by our clock in ms. */
@@ -28,14 +33,24 @@ export type SmallCogsLost = {
   lostAt: number | null;
 };
 
+/** The uses that wait on a Shaker of the Sushi Station. They stack from day
+ *  to day and none is ever lost, so they are no Daily allowance. */
+export type ShakerUses = { kind: ShakerKind; uses: number };
+
 export type Daily = {
+  /** When the Save was built, by our clock in ms. */
+  savedAt: number | null;
   /** Without those that the Save does not hold every number of. */
   allowances: DailyAllowance[];
   /** null when there is room, or when the Save does not say. */
   smallCogs: SmallCogsLost | null;
+  /** Every Shaker the account has bought, in the game's order. null when none
+   *  has a use waiting, or when the Save does not say. */
+  shakers: ShakerUses[] | null;
 };
 
 export type DailyNumbers = {
+  savedAt: number | null;
   gemBossKillsLeft: number | null;
   jewelCogsTaken: number | null;
   jewelCogsADay: number | null;
@@ -45,6 +60,8 @@ export type DailyNumbers = {
   mineheadOpen: boolean | null;
   mineheadTriesLeft: number | null;
   opponentsBeaten: number | null;
+  /** The bought Shakers; null when the Save does not say. */
+  shakerUses: ShakerUses[] | null;
   /** The daily reset by our clock, in ms. */
   resetAt: number | null;
 };
@@ -98,12 +115,33 @@ export const dailyOf = (numbers: DailyNumbers): Daily => {
     freeSparePlaces !== null &&
     freeSparePlaces.atMost < smallCogsADay;
   return {
+    savedAt: numbers.savedAt,
     allowances,
     smallCogs: short
       ? { coming: smallCogsADay, room: freeSparePlaces.atMost, lostAt }
       : null,
+    shakers: numbers.shakerUses?.some(({ uses }) => uses > 0)
+      ? numbers.shakerUses
+      : null,
   };
 };
+
+/** The Save with the Jewel Cogs that the `collect` mode saw since: a Save is
+ *  minutes behind the game. */
+export const withJewelCogsSeen = (
+  daily: Daily,
+  seen: JewelCogsSeen | null
+): Daily => ({
+  ...daily,
+  allowances: daily.allowances.map((one) =>
+    one.allowance === "jewelCogs"
+      ? {
+          ...one,
+          left: newestCount(seen, { left: one.left, at: daily.savedAt })!,
+        }
+      : one
+  ),
+});
 
 /** The daily tries that can still be played: none while Minehead is closed or
  *  once all Opponents are beaten. null when the Save does not say. */
@@ -127,6 +165,7 @@ const jewelCogsOf = (numbers: DailyNumbers): DailyAllowance | null => {
   return {
     allowance: "jewelCogs",
     left,
+    aDay: numbers.jewelCogsADay,
     blockedBy:
       ultiCogsWaiting < JEWEL_COG_NEEDS_WAITING
         ? "tooFewWaiting"
@@ -137,6 +176,6 @@ const jewelCogsOf = (numbers: DailyNumbers): DailyAllowance | null => {
             : null,
     lostAt: resetAt,
     page: "world3/construction",
-    script: null,
+    script: { id: "world3.construction.construction", mode: "collect" },
   };
 };

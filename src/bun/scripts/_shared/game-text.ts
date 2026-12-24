@@ -28,6 +28,12 @@ const TITLE_GLYPHS: TextGlyph[] = [
   ...named("title", { apostrophe: "'", hyphen: "-", colon: ":", hash: "#" }),
 ];
 
+const NUMBER_GLYPHS: TextGlyph[] = [
+  ...each("title", "digit", DIGITS),
+  ...each("title", "upper", "BHKMQRT"),
+  ...named("title", { lower_e: "e", period: ".", percent: "%", slash: "/" }),
+];
+
 const SMALL_GLYPHS: TextGlyph[] = [
   ...each("small", "digit", DIGITS),
   ...named("small", {
@@ -68,6 +74,13 @@ const HEADING_GLYPHS: TextGlyph[] = [
   }),
 ];
 
+// Font 80, cut whole with the outline; what is behind a letter is left out.
+const COG_GLYPHS: TextGlyph[] = [
+  ...each("cog", "digit", DIGITS),
+  ...each("cog", "upper", "BKMT"),
+  ...named("cog", { period: ".", percent: "%" }),
+];
+
 const EXACT = { maxDistance: 0, margin: 1 };
 const FILL_V = 200;
 
@@ -82,6 +95,24 @@ export const titleText = (
 ): ReadTextRequest => ({
   region: { ...region, height: letters === "any" ? 14 : 10 },
   glyphs: TITLE_GLYPHS,
+  fillV: FILL_V,
+  accept: EXACT,
+});
+
+/** A "15.9Q/HR" or "1.12M%" of the font of titles; `region` starts on the top
+ *  row of its digits. */
+export const numberText = (region: Omit<Rect, "height">): ReadTextRequest => ({
+  region: { ...region, height: 10 },
+  glyphs: NUMBER_GLYPHS,
+  fillV: FILL_V,
+  accept: EXACT,
+});
+
+/** The letter of a number printed on a Cog whose fill starts in this column;
+ *  `y` is the row above the digits. */
+export const cogLetter = (x: number, y: number): ReadTextRequest => ({
+  region: { x, y, width: 1, height: 10 },
+  glyphs: COG_GLYPHS,
   fillV: FILL_V,
   accept: EXACT,
 });

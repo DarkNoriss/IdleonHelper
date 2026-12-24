@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Alert } from "@/components/terminal/alert";
 import { useMinute } from "@/hooks/use-now";
 import { useTickingAge } from "@/hooks/use-ticking-age";
@@ -6,7 +6,11 @@ import { fmtAge } from "@/lib/format-age";
 import { cn } from "@/lib/utils";
 import type { Verdicts } from "@/shared/construction/due";
 import type { Rates } from "@/shared/construction/rules";
+import { newestCount } from "@/shared/save-lag";
+import type { BoardLaying, JewelCogsSeen } from "@/types/scripts";
 import type { LayoutView } from "../../world-7/research/layout-switch";
+import { AutoPanel, PastCycles } from "./auto-panel";
+import { type AutoView, NO_AUTO } from "./auto-view";
 import type { Planned } from "./board";
 import { CogKinds } from "./cog-kinds";
 import { dueNow } from "./due-now";
@@ -136,6 +140,23 @@ const MESSAGES: Record<Exclude<GlanceState["kind"], "ready">, string> = {
   "no-construction": "this Save holds no Construction",
 };
 
+/** The Save's glance with the Jewel Cogs that the `collect` mode saw since. */
+const glanceWithSeen = (
+  glance: ConstructionGlance,
+  seen: JewelCogsSeen | null
+): ConstructionGlance => {
+  const { due, jobs } = glance;
+  const jewelCogsLeft = newestCount(seen, {
+    left: jobs.collect.jewelCogsLeft,
+    at: due.receivedAt,
+  });
+  return {
+    ...glance,
+    jobs: { ...jobs, collect: { ...jobs.collect, jewelCogsLeft } },
+    due: { ...due, collect: { ...due.collect, jewelCogsLeft } },
+  };
+};
+
 /** Whether there is nothing to show but why Construction is locked. */
 const isLocked = (glance: ConstructionGlance): boolean =>
   glance.open === false && !hasCogs(glance);
@@ -152,8 +173,16 @@ export const ConstructionView = ({
   viewed = "changes",
   pointed = null,
   buttons,
+  jewelCogsSeen = null,
+  laying = null,
+  auto = NO_AUTO,
+  autoButton,
   now,
 }: {
+  /** Construction Auto; left out, it was never started. */
+  auto?: AutoView;
+  /** Its start and stop. */
+  autoButton?: ReactNode;
   state: GlanceState;
   /** By our clock. */
   now: number;
@@ -162,6 +191,8 @@ export const ConstructionView = ({
   opened?: RowKey | null;
   pointed?: number | null;
   buttons?: RowButtons;
+  jewelCogsSeen?: JewelCogsSeen | null;
+  laying?: BoardLaying | null;
 } & Pick<Planned, "goal" | "onGoal">) => {
   const [open, setOpen] = useState<RowKey | null>(opened);
   const [view, setView] = useState<LayoutView>(viewed);
@@ -173,7 +204,8 @@ export const ConstructionView = ({
       </>
     );
   }
-  const { glance, newer } = state;
+  const { newer } = state;
+  const glance = glanceWithSeen(state.glance, jewelCogsSeen);
   if (isLocked(glance)) {
     return (
       <>
@@ -182,9 +214,10 @@ export const ConstructionView = ({
       </>
     );
   }
-  const { later, verdicts } = dueNow(glance, plan, now);
+  const { later, verdicts } = dueNow(glance, plan, now, auto);
   return (
     <>
+      <AutoPanel auto={auto} button={autoButton} />
       <Head glance={glance} newer={newer} plan={plan} verdicts={verdicts} />
       {glance.open !== true && (
         <Alert className="mb-0" tone="warn">
@@ -196,11 +229,12 @@ export const ConstructionView = ({
       )}
       <LeftToYou glance={glance} />
       <Rows
+        auto={auto}
         buttons={buttons}
         glance={glance}
         onOpen={setOpen}
         open={open}
-        planned={{ plan, goal, onGoal, view, onView: setView }}
+        planned={{ plan, goal, onGoal, view, onView: setView, laying }}
         pointed={pointed}
         verdicts={verdicts}
       />
@@ -209,8 +243,10 @@ export const ConstructionView = ({
         isPlanning={
           plan.kind === "planning" && glance.due.flags.opening.length > 0
         }
+        next={auto.isOn ? (auto.state?.next ?? null) : null}
         now={now}
       />
+      <PastCycles sessions={auto.sessions} />
       <CogKinds />
     </>
   );
@@ -222,20 +258,36 @@ export const ConstructionPage = ({
   goal,
   onGoal,
   buttons,
-}: { rawJson: string; buttons?: RowButtons } & Pick<
-  Planned,
-  "goal" | "onGoal"
->) => {
+  jewelCogsSeen,
+  trimmedSeen = null,
+  laying,
+  auto = NO_AUTO,
+  autoButton,
+}: {
+  rawJson: string;
+  auto?: AutoView;
+  autoButton?: ReactNode;
+  buttons?: RowButtons;
+  jewelCogsSeen: JewelCogsSeen | null;
+  /** The Trimmed slots as the screen last showed them. */
+  trimmedSeen?: number | null;
+  laying: BoardLaying | null;
+} & Pick<Planned, "goal" | "onGoal">) => {
   const now = useMinute();
-  const state = useGlance(rawJson);
+  const state = useGlance(rawJson, trimmedSeen);
   const plan = useBoardPlan(
     state.kind === "ready" && !isLocked(state.glance) ? state.rawJson : null,
-    goal
+    goal,
+    !auto.switches.flags
   );
   return (
     <ConstructionView
+      auto={auto}
+      autoButton={autoButton}
       buttons={buttons}
       goal={goal}
+      jewelCogsSeen={jewelCogsSeen}
+      laying={laying}
       now={now}
       onGoal={onGoal}
       plan={plan}
