@@ -27,6 +27,8 @@ import { boldText, headingText, numberText } from "../../_shared/game-text";
 import { TIER_LABEL } from "../../world7/sushi-station/board-reader";
 
 type Eyes = Pick<Game, "readSlots" | "readText">;
+/** What an exit cleanup has, too. */
+type Glance = Pick<Game, "readSlots">;
 
 const COLUMNS = 9;
 const BUILD_SLOTS = 8;
@@ -87,7 +89,7 @@ export const panelButton = (building: number): Point =>
 const AT_POINT: Point = { x: 0, y: 0 };
 
 const readAt = async (
-  game: Eyes,
+  game: Glance,
   positions: Point[],
   region: ReadSlotsRequest["region"],
   sample: Point = AT_POINT
@@ -96,7 +98,7 @@ const readAt = async (
     .slots;
 
 const brightAt = async (
-  game: Eyes,
+  game: Glance,
   positions: Point[],
   region: ReadSlotsRequest["region"]
 ): Promise<number[]> =>
@@ -115,7 +117,9 @@ const isLit = (bright: number): boolean =>
   bright >= LABEL_BRIGHT.from && bright <= LABEL_BRIGHT.to;
 
 /** The open tab of the open Construction screen. */
-export const readTab = async (game: Eyes): Promise<ConstructionTab | null> => {
+export const readTab = async (
+  game: Glance
+): Promise<ConstructionTab | null> => {
   const [buildings, cogs] = await brightAt(game, TAB_LABELS, TAB_LABEL);
   if (isLit(buildings!) && cogs === 0) {
     return "buildings";

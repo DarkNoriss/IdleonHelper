@@ -74,6 +74,13 @@ const HEADING_GLYPHS: TextGlyph[] = [
   }),
 ];
 
+// Font 80, cut whole with the outline; what is behind a letter is left out.
+const COG_GLYPHS: TextGlyph[] = [
+  ...each("cog", "digit", DIGITS),
+  ...each("cog", "upper", "BKMT"),
+  ...named("cog", { period: ".", percent: "%" }),
+];
+
 const EXACT = { maxDistance: 0, margin: 1 };
 const FILL_V = 200;
 
@@ -97,6 +104,15 @@ export const titleText = (
 export const numberText = (region: Omit<Rect, "height">): ReadTextRequest => ({
   region: { ...region, height: 10 },
   glyphs: NUMBER_GLYPHS,
+  fillV: FILL_V,
+  accept: EXACT,
+});
+
+/** The letter of a number printed on a Cog whose fill starts in this column;
+ *  `y` is the row above the digits. */
+export const cogLetter = (x: number, y: number): ReadTextRequest => ({
+  region: { x, y, width: 1, height: 10 },
+  glyphs: COG_GLYPHS,
   fillV: FILL_V,
   accept: EXACT,
 });
