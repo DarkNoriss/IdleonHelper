@@ -28,7 +28,7 @@ The Idleon client window that **Scripts** look at and send input to.
 _Avoid_: Screen, app
 
 **Game**:
-Everything a **Script** can do to the **Game window**: look for **Targets** on it, send input to it, and take a **Frame** of it. A **Script** reaches the **Game window** only through the **Game**.
+Everything a **Script** can do to the **Game window**: look for **Targets** on it, send input to it, and take a **Frame** of it. A **Script** reaches the **Game window** only through the **Game**. Input can be lost when the game stalls, so a **Script** reads the result and redoes what did not land (`docs/game-input.md`).
 _Avoid_: Backend, backend command
 
 **Frame**:
