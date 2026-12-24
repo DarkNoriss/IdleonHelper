@@ -117,6 +117,10 @@ export const createCogMemory = (
       state = { changedAt: now, known: next, pending: null };
       return next;
     },
+    /** Where they lie after a change that was seen. */
+    knows: (known: KnownCogs, now: number): void => {
+      state = { changedAt: now, known, pending: null };
+    },
     /** The screen does not agree with what is known. */
     distrust: (now: number): void => {
       state = { changedAt: now, known: null, pending: null };

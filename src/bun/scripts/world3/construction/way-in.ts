@@ -15,7 +15,10 @@ import {
 import {
   CLOSE,
   type ConstructionTab,
+  DISPLAY_SWITCH,
+  type DisplayMode,
   PAGE_ARROWS,
+  readDisplay,
   readPage,
   readSwitch,
   readTab,
@@ -183,6 +186,29 @@ export const switchShelf = (
     isThere: (state) => state === (shelf === "open" ? "on" : "off"),
     click: SHELF,
   });
+
+/** Has the Cogs show this rate, or none. */
+export const showDisplay = async (
+  deps: ScreenDeps,
+  wanted: DisplayMode
+): Promise<void> => {
+  const { game } = deps;
+  let last: DisplayMode | null = null;
+  const reach = (isThere: (mode: DisplayMode) => boolean) =>
+    reachOrStop(deps, "switch what the Cogs show", {
+      read: async () => {
+        last = await readDisplay(game);
+        return last;
+      },
+      isThere,
+      click: DISPLAY_SWITCH,
+    });
+  await reach(() => true);
+  while (last !== wanted) {
+    const from = last;
+    await reach((mode) => mode !== from);
+  }
+};
 
 /** Turns to a page of the Spare places, 1 to 8, one at a time. */
 export const openSparePage = async (

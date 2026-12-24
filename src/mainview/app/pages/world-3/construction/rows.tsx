@@ -26,6 +26,7 @@ import {
 } from "./jobs-words";
 import { boardPlanText, NO_PLAN } from "./plan-words";
 import { TrashDetail } from "./trash";
+import { TrashAction, type TrashButton } from "./trash-action";
 import { count, SIDE_COLUMNS_LOCKED } from "./words";
 
 export type RowKey = ConstructionJob;
@@ -34,6 +35,7 @@ export type RowKey = ConstructionJob;
 export type RowButtons = {
   buildings?: BuildingsButton;
   flags?: ReactNode;
+  trash?: TrashButton;
   board?: BoardButton;
   collect?: ReactNode;
 };
@@ -108,6 +110,10 @@ const ROWS: readonly Row[] = [
     title: "Trash",
     now: (glance, { plan }) => trashText(glance, plan),
     more: trashMore,
+    action: (glance, { trash }, { goal, plan }) =>
+      trash && (
+        <TrashAction button={trash} glance={glance} goal={goal} plan={plan} />
+      ),
     detail: (glance, { plan }) => <TrashDetail glance={glance} plan={plan} />,
   },
   {

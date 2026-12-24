@@ -2,8 +2,10 @@
 // answers clicks (#466): its switches, the locked Cog slots and the Flags.
 
 import { cogSlotPrice } from "../../../../../shared/construction/cog-slots";
+import { SPARE_FROM } from "../../../../../shared/construction/rules";
 import type { RawJson } from "../../../../../types/raw-json";
 import type { Point, ReadSlotsRequest, SlotRead } from "../../../../game/game";
+import { NUMBER_MODES } from "../cog-numbers";
 import type { SpareSeen } from "../construction-screen";
 import {
   createConstructionSim,
@@ -33,7 +35,7 @@ export type CogsState = {
   /** 0 to 3: none, build, Flaggy, EXP. */
   display: number;
   /** What the game took: "flag on 3", "flag off 3", "open 3", "jewel to 7",
-   *  "cog of 3 to 7", "drag 3 to 110". */
+   *  "cog of 3 to 7", "drag 3 to 110", "trash 110". */
   did: string[];
 };
 
@@ -270,11 +272,20 @@ export const createCogsSim = (options: CogsOptions) => {
           ? `collect ${maker}`
           : "shelf";
       }
+      if (cogs.switches.trash && laid !== null) {
+        return `point ${x} ${y}`;
+      }
       const slot = slotAt(point);
       return slot === undefined ? "other" : `slot ${slot}`;
     },
     act: (click) => {
       const [what, of] = click.split(" ") as [string, string | undefined];
+      if (what === "point") {
+        const [, x, y] = click.split(" ").map(Number);
+        const place = laid?.trashAt({ x: x!, y: y! }, view()) ?? null;
+        cogs.did.push(place === null ? "trash of nothing" : `trash ${place}`);
+        return;
+      }
       if (what === "slot") {
         clickSlot(Number(of));
         return;
@@ -329,9 +340,16 @@ export const createCogsSim = (options: CogsOptions) => {
         case "34x24":
           return positions.map((_, i) => {
             const spare = (cogs.page - 1) * 15 + i;
+            const cog = laid?.cogAt(SPARE_FROM + spare);
             const seen = isCovered(`spare ${spare}`)
               ? "other"
-              : cogs.spares[spare]!;
+              : cog === undefined
+                ? cogs.spares[spare]!
+                : cog === null
+                  ? "empty"
+                  : cog.kind === "jewel" || cog.kind === "small"
+                    ? cog.kind
+                    : "cog";
             return { ...nothing, ...PICTURES[seen] };
           });
         case "46x14":
@@ -365,6 +383,12 @@ export const createCogsSim = (options: CogsOptions) => {
       }
     },
     text: ({ region }) => {
+      if (region.width === 1) {
+        const mode = ([null, ...NUMBER_MODES] as const)[cogs.display]!;
+        return mode === null || isCovered(`number ${mode}`)
+          ? ""
+          : (laid?.letter(region, cogs.page, mode) ?? "");
+      }
       if (region.y === 52) {
         return isCovered("count")
           ? ""

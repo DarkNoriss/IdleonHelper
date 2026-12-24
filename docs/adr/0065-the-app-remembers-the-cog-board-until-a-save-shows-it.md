@@ -38,5 +38,7 @@ When its game data first reached the app at least 10 seconds after the last drag
 - The board that lay there before the app's first drag ever is kept once in `<userData>/construction`, as the Untouched board. Characters are in it as a number made of the name.
 - A laying of 40 to 60 drags takes about 10 seconds for the drags, page turns not counted (from the median of 188 ms a checked drag).
 - **Never drag with trash on.** A drag whose press and release fall into one stall acts as a click on its end point (ADR 0070), and with trash on a click destroys the **Cog** there (game code).
-- Trashing cannot be built before the printed numbers can be read. The glyphs of the totals are cut, those printed on Cogs are not.
+- The number on a Cog is not read as a line, as bright parts of the picture run into it. Each letter that the Save gives is looked for where it must stand (`cog-numbers.ts`, #520).
+- Nothing is printed on a Small cog. Its picture stands for the number: shape and colour together tell its kind. Eleven kinds were seen on real Frames; one of another kind is never trashed.
+- Pages of Spare places turn only while trash is off.
 - Not seen live: a drag onto the board, onto a taken place, from a maker or into a **Side column**, and whether a lost drag can open a **Cog**'s box, which would cover its neighbours. Another tool's author says the totals after a map load are wrong until the first drag. If so, the check before the first drag must change.

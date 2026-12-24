@@ -8,6 +8,7 @@ import {
 } from "../../../../shared/construction/kept-board";
 import { type CogPlan, planCogs } from "../../../../shared/construction/plan";
 import { constructionCogs } from "../../../../shared/construction/rules";
+import { trashable } from "../../../../shared/construction/trash-list";
 import type { KnownCogs } from "./cog-memory";
 
 export type BoardRequest = {
@@ -26,6 +27,9 @@ export type BoardJob = Pick<CogPlan, "drags" | "layout"> & {
   staying: number;
   /** Cogs of a given board that are not there any more. */
   missing: number;
+  /** Places of the Surplus Cogs that the plan does not use; none for a given
+   *  board, which does not say. */
+  trashable: number[];
 };
 
 export const boardJob = ({
@@ -44,6 +48,7 @@ export const boardJob = ({
       gain: null,
       staying: order.staying.length,
       missing: target.missing,
+      trashable: [],
     };
   }
   const plan = planCogs(save, goal, { account, layout, steps });
@@ -53,5 +58,6 @@ export const boardJob = ({
     gain: plan.gain,
     staying: plan.staying.length,
     missing: 0,
+    trashable: trashable(save, { ...account, layout }, plan.used),
   };
 };

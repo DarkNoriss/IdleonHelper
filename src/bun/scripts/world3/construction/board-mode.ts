@@ -40,14 +40,13 @@ import type { BoardJob, BoardRequest } from "./board-job";
 import type { CogMemory, KnownCogs, PendingDrag } from "./cog-memory";
 import { cogPoint, dragSeen, readPlaces } from "./cog-places";
 import {
-  type DisplayMode,
-  DISPLAY_SWITCH,
   PLACE_FLAGS,
   readCogSlots,
   readDisplay,
   readSwitch,
   readTotals,
 } from "./construction-screen";
+import { newerSave } from "./newer-save";
 import {
   inConstruction,
   type ModeDeps,
@@ -55,6 +54,7 @@ import {
   openSparePage,
   reachOrStop,
   savedConstruction,
+  showDisplay,
   switchShelf,
 } from "./way-in";
 
@@ -83,8 +83,6 @@ export type Laid = {
   end: "nothing to do" | "laid" | "off" | "no Save";
 };
 
-/** Longer than the 5 minutes a Save may lag. */
-const NEWER_SAVE_MS = 5 * 60_000;
 /** Held for 40 ms, as few are lost as when held for longer (#466). */
 const DRAG = { instant: true, holdTime: 40 } as const;
 /** Longer than the longest stall measured, about 1 s (#292). */
@@ -124,28 +122,10 @@ export const runBoard = async (
   }
 
   let hasWaited = false;
-  /** The Cogs in a Save written after the last change; null when none came.
-   *  A Run waits for one once. */
-  const newerSave = async (): Promise<KnownCogs | null> => {
+  /** A Run waits for one once. */
+  const newer = (): Promise<KnownCogs | null> => {
     hasWaited = true;
-    for (const end = now() + NEWER_SAVE_MS; ;) {
-      const latest = save.latest();
-      if (latest !== null && memory.builtAt(latest) > memory.shownFrom()) {
-        const newer = savedConstruction(deps);
-        return newer === null
-          ? null
-          : memory.now(newer, memory.builtAt(latest));
-      }
-      const left = end - now();
-      if (
-        left <= 0 ||
-        (await save.waitForNewer(latest?.receivedAt ?? 0, {
-          timeoutMs: left,
-        })) === null
-      ) {
-        return null;
-      }
-    }
+    return newerSave(deps);
   };
 
   if (memory.pending() !== null) {
@@ -159,7 +139,7 @@ export const runBoard = async (
       "info",
       "where the Cogs lie is not known: wait for a newer Save, at most 5 minutes"
     );
-    known = await newerSave();
+    known = await newer();
   }
   if (known === null) {
     log("warn", "no Cog moved: no newer Save came");
@@ -214,7 +194,7 @@ export const runBoard = async (
         "warn",
         `${doubt.reason}: wait for a Save written after it, at most 5 minutes`
       );
-      known = await newerSave();
+      known = await newer();
       if (known === null) {
         log("warn", "no newer Save came: the Cogs stay as they are");
         return { ...done, end: "off" };
@@ -272,28 +252,6 @@ const flagsInView = async (
   const states = await readCogSlots(game, slots);
   // One that does not read may have a Flag.
   return slots.filter((_, i) => states[i] !== "locked" && states[i] !== "open");
-};
-
-const showDisplay = async (
-  deps: ModeDeps,
-  wanted: DisplayMode
-): Promise<void> => {
-  const { game } = deps;
-  let last: DisplayMode | null = null;
-  const reach = (isThere: (mode: DisplayMode) => boolean) =>
-    reachOrStop(deps, "switch what the Cogs show", {
-      read: async () => {
-        last = await readDisplay(game);
-        return last;
-      },
-      isThere,
-      click: DISPLAY_SWITCH,
-    });
-  await reach(() => true);
-  while (last !== wanted) {
-    const from = last;
-    await reach((mode) => mode !== from);
-  }
 };
 
 /** Brings both places of a drag in view. */
