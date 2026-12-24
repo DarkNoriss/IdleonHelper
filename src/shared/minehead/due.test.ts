@@ -196,6 +196,29 @@ describe("why nothing happens", () => {
     expect(decide({ save: old }).play.why).toEqual({ kind: "oldTries" });
   });
 
+  it("tells the tries of the day before from those played today", () => {
+    const reset = SAVE.reset! - CLOCK + NOW;
+    const why = (seenAt: number, save = {}, now = NOW) =>
+      decide({
+        save,
+        now,
+        remembered: { triesSeen: { ...seen(0), seenAt } },
+      }).play.why.kind;
+    // The Save is still from before the reset
+    expect(why(reset - MINUTE, {}, reset + MINUTE)).toBe("oldTries");
+    expect(why(reset + MINUTE, {}, reset + 2 * MINUTE)).toBe("noTry");
+    // It is from after it, and came too soon to count
+    const newDay = { reset: CLOCK + 24 * HOUR - MINUTE };
+    expect(why(NOW - 2 * MINUTE, newDay)).toBe("oldTries");
+    expect(why(NOW - 0.5 * MINUTE, newDay)).toBe("noTry");
+  });
+
+  it("does not know about buying while the tries are not known", () => {
+    expect(decide({ save: { triesLeft: null } }).buy.why).toEqual({
+      kind: "triesUnknown",
+    });
+  });
+
   it("says that buying is stopped, and plays all the same", () => {
     const { play, buy } = decide({ remembered: { buyingStoppedAt: 0 } });
     expect(play.due).toBe(true);
@@ -290,6 +313,13 @@ describe("the next Run", () => {
   it("comes every 5 minutes while the Save shows the old tries", () => {
     const save = { receivedAt: NOW - 5 * HOUR };
     expect(next(done, { save })).toEqual([5, "oldTries"]);
+    // Or a Save of the new day came too soon after the tries were seen
+    const newDay = { reset: CLOCK + 24 * HOUR - MINUTE };
+    const triesSeen = { ...seen(0), seenAt: NOW - 2 * MINUTE };
+    expect(next(done, { save: newDay, remembered: { triesSeen } })).toEqual([
+      5,
+      "oldTries",
+    ]);
   });
 
   it("comes in 1 minute when its time was used up", () => {

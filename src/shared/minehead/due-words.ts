@@ -35,13 +35,13 @@ const PLAIN: Record<
   allBeaten: `all ${OPPONENTS.length} Opponents are beaten`,
   noTry: "no daily try is left before the daily reset",
   oldTries:
-    "the daily reset has passed, and the Save does not show the new tries yet",
+    "the daily reset has passed, and the Save does not show the new daily tries yet",
   buyingStopped:
     "buying is stopped, because the Hits of a game did not fit the rules",
   savingUp: "the plan saves up",
   nothingToBuy: "the plan names nothing to buy",
   waitsForTries:
-    "an upgrade does nothing until the next game, so the buy waits for the next daily tries",
+    "a Minehead upgrade does nothing until the next game, so the buy waits for the next daily tries",
   boughtToday: "today's buying is done",
   openUnknown: "the Save does not say whether Minehead is open",
   beatenUnknown: "the Save does not say how many Opponents are beaten",

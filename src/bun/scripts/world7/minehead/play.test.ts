@@ -390,6 +390,22 @@ describe("before START", () => {
     expect(run.isHome()).toEqual(HOME);
   });
 
+  test("a game is the app's from the click on START, also when the Run stops then", async () => {
+    const run = setUp({
+      fault: (_, what) => (what === "START" ? 2000 : undefined),
+    });
+    const { wait } = run.deps;
+    run.deps.wait = async (ms) => {
+      await wait(ms);
+      if (run.clicksOn("START") > 0) {
+        throw new OperationCancelledError();
+      }
+    };
+    await expect(run.play()).rejects.toThrow();
+    run.memory.saw(true, 1);
+    expect(run.memory.stillStands(2)?.byApp).toBe(true);
+  });
+
   test("lost clicks on the way in and out are sent again", async () => {
     let n = 0;
     const run = setUp({

@@ -104,7 +104,7 @@ export type NotDueReason =
         | "notOpen"
         | "allBeaten"
         | "noTry"
-        /** The reset has passed, and the Save still shows the old tries. */
+        /** The reset has passed, and the new tries are not known yet. */
         | "oldTries"
         /** The Hits of a game did not fit the rules. */
         | "buyingStopped"
@@ -200,10 +200,21 @@ const resetAt = ({ clock, reset, receivedAt }: DueSave): number | null =>
     ? null
     : receivedAt + reset - clock;
 
-/** Whether the Save is still from before a reset that has passed. */
-const isOldDay = (save: DueSave, now: number): boolean => {
-  const at = resetAt(save);
-  return at !== null && at <= now;
+/** Whether the tries known are of a day that is over: the Save is from before a
+ *  reset that has passed, or they were seen before the reset the Save is from
+ *  after. */
+const areTriesOld = (
+  save: DueSave,
+  { triesSeen }: Remembered,
+  now: number
+): boolean => {
+  const next = resetAt(save);
+  if (next === null) {
+    return false;
+  }
+  return next <= now
+    ? triesSeen === null || triesSeen.seenAt < next
+    : triesSeen !== null && triesSeen.seenAt < next - DAY_MS;
 };
 
 /** Whether the day of something has not ended by the Save: the reset counts
@@ -305,7 +316,9 @@ const playDue = ({ save, remembered, switches, now }: Known): Verdict => {
     return unknown("triesUnknown");
   }
   if (left <= 0) {
-    return notDue({ kind: isOldDay(save, now) ? "oldTries" : "noTry" });
+    return notDue({
+      kind: areTriesOld(save, remembered, now) ? "oldTries" : "noTry",
+    });
   }
   const numbers = unreadNumbers(remembered, save, now);
   return numbers.length > 0
@@ -313,7 +326,7 @@ const playDue = ({ save, remembered, switches, now }: Known): Verdict => {
     : due({ kind: "tries", count: left });
 };
 
-/** An upgrade does nothing until the next game, so while playing is on buying
+/** A Minehead upgrade does nothing until the next game, so while playing is on buying
  *  alone is no reason for a trip. */
 const buyDue = (
   { save, remembered, plan, switches, now }: Known,
@@ -338,6 +351,9 @@ const buyDue = (
     return notDue({
       kind: plan.savingFor === null ? "nothingToBuy" : "savingUp",
     });
+  }
+  if (switches.play && play.due === null) {
+    return play;
   }
   if (switches.play && !play.due) {
     return notDue({ kind: "waitsForTries" });
@@ -425,7 +441,7 @@ export const nextRun = ({
   ) {
     return look;
   }
-  if (reset <= now) {
+  if (reset <= now || areTriesOld(save, remembered, now)) {
     return { at: now + NEW_DAY_WAIT_MS, why: "oldTries" };
   }
   if (isUnread) {

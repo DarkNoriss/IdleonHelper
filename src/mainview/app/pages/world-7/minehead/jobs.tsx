@@ -9,7 +9,7 @@ import type { BuyPlan } from "@/shared/minehead/buy-plan";
 import type { LaterBuy } from "@/shared/minehead/buys-ahead";
 import type { HandTable } from "@/shared/minehead/hand-table";
 import { BuyAction, type BuyProps } from "./buy-action";
-import { type DueNow, DueReason } from "./due-now";
+import { type DueNow, DueWhy } from "./due-now";
 import type { MineheadGlance } from "./glance";
 import type { Part } from "./plan-keeper";
 import {
@@ -61,7 +61,7 @@ const Row = ({
         <span className="block text-[10.5px] leading-[1.5] text-text-dim">
           {more}
         </span>{" "}
-        <DueReason input={due} job={name} />
+        <DueWhy input={due} job={name} />
       </span>
       {gain && (
         <span className="shrink-0 text-right text-[10.5px] text-text-dim">

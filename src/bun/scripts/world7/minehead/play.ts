@@ -372,6 +372,9 @@ const pressStart = async (deps: PlayDeps): Promise<void> => {
   if (stands === true) {
     return;
   }
+  if (stands === false) {
+    deps.memory.saw(false, deps.now());
+  }
   await keepFrame("no-start");
   throw new Error(
     clicks === 0
@@ -435,8 +438,9 @@ const playOne = async (
 
   // What is remembered is of a game that is over
   memory.forgetGame();
+  memory.pressesStart();
   await pressStart(deps);
-  memory.began(now());
+  memory.saw(true, now());
   deps.sawTries(triesLeft - 1);
   const player = createGamePlayer(
     { ...deps, planning: rules },

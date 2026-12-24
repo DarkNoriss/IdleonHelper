@@ -254,7 +254,7 @@ describe("the state that is kept", () => {
       expect(one.first).toEqual(NOTHING_KEPT);
       const unfinished = { hp: 1000, lives: 2, turn: 3, seenAt: 4 };
       one.memory.stopBuying(1234);
-      one.memory.began(3);
+      one.memory.pressesStart();
       one.memory.stands(unfinished);
       one.memory.couldNotRead(["HP"], { at: 5, reset: 6 });
       const two = start();
@@ -334,7 +334,8 @@ describe("whose game it is", () => {
     memory.stands(seen);
     expect(memory.stillStands(2)?.byApp).toBe(false);
     memory.saw(false, 3);
-    memory.began(4);
+    memory.pressesStart();
+    memory.saw(true, 4);
     memory.stands(seen);
     memory.saw(true, 5);
     expect(memory.stillStands(6)?.byApp).toBe(true);
@@ -375,6 +376,19 @@ describe("a Save that comes", () => {
     memory.saveCame({ character: 3, clock: 500, at: TRIES.seenAt });
     expect(memory.triesSeen()).toBeNull();
     expect(memory.measured()).toBeNull();
+  });
+
+  test("of another character drops what no Run could read, with nothing measured", () => {
+    const memory = createMineheadMemory(() => {}, {
+      read: () => NOTHING_KEPT,
+      write: () => {},
+    });
+    memory.saveCame({ character: 2, clock: 1, at: 1 });
+    memory.couldNotRead(["HP"], { at: 2, reset: null });
+    memory.saveCame({ character: 2, clock: 2, at: 3 });
+    expect(memory.unread()?.runs).toEqual({ HP: 1 });
+    memory.saveCame({ character: 3, clock: 3, at: 4 });
+    expect(memory.unread()).toBeNull();
   });
 
   test("a Game restart drops the tries seen and keeps what was measured", () => {

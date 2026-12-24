@@ -657,6 +657,15 @@ describe("what is due", () => {
     );
   });
 
+  it("says why nothing is bought also when no plan is possible", () => {
+    const glance = glanceOf({});
+    expect(part(view({}, { glance }), "buy-due")).toContain("there is no plan");
+    expect(part(view({ buyingStoppedAt: 1 }, { glance }), "buy-due")).toContain(
+      "buying is stopped"
+    );
+    expect(view()).not.toContain("data-buy-due");
+  });
+
   it("does not speak of Minehead Auto, which there is not yet", () => {
     for (const triesSeen of [null, noTries]) {
       expect(text(view({ triesSeen }))).not.toMatch(/Minehead Auto|comes back/);

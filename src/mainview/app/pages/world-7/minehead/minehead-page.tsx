@@ -9,7 +9,7 @@ import type { MineheadState } from "@/types/scripts";
 import type { BuyProps } from "./buy-action";
 import { Cuts } from "./cuts";
 import { Doublers } from "./doublers";
-import { DueSummary } from "./due-now";
+import { DueSummary, DueWhy } from "./due-now";
 import type { MineheadGlance, OpponentGlance } from "./glance";
 import { Jobs } from "./jobs";
 import { type Chances, type Part, planningFor } from "./plan-keeper";
@@ -200,7 +200,7 @@ const MESSAGES: Record<Exclude<GlanceState["kind"], "ready">, string> = {
   "no-minehead": "this Save holds no Minehead",
 };
 
-/** What a Script saw in the game. */
+/** What the app knows beside the Save. */
 type FromGame = Partial<MineheadState>;
 
 /** The Minehead page of a state.
@@ -263,6 +263,11 @@ export const MineheadView = ({
           playButton={playButton}
           shown={plan}
         />
+      )}
+      {plan === null && glance.next !== "all-beaten" && (
+        <div className="font-mono text-[12px] text-foreground" data-buy-due>
+          Buying <DueWhy input={due} job="buy" />
+        </div>
       )}
       {planning.kind === "missing" && (
         <Alert className="mb-0" tone="warn">
