@@ -430,7 +430,7 @@ All the **Minehead Cycles** of one **Minehead Auto** **Queue item**, each with t
 _Avoid_: Session (alone), Auto session
 
 **Minehead page**:
-The page of **Minehead** in the app: the next **Opponent** with the chance to beat it, what **Minehead Auto** would buy and play and why, its switches and one-use buttons, how to play by hand, and what is left to the player. It clicks nothing in the game itself.
+The page of **Minehead** in the app: the next **Opponent** with the chance to beat it, what **Minehead Auto** would buy and play and why, how much **Mine Currency** the next **Minehead upgrade** is short of, its switches and one-use buttons, how to play by hand, and what is left to the player. It clicks nothing in the game itself.
 _Avoid_: Advisor (that is the Sushi Station's), optimizer
 
 ### Research
