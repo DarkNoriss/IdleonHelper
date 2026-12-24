@@ -152,6 +152,7 @@ export const parseConstructionSave = (
     characters: characterIndexes(root).map((character) => ({
       character,
       level: readNumber(at(root[`Lv0_${character}`], CONSTRUCTION_SKILL)),
+      class: readNumber(root[`CharacterClass_${character}`]),
     })),
     salts: readSalts(root, active),
     bonuses,

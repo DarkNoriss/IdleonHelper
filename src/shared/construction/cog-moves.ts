@@ -3,6 +3,7 @@
  * The rules module asks neither.
  */
 import type { ConstructionSave } from "@/types/construction-save";
+import { characterRoles } from "./characters";
 import { flagSlots } from "./cog-slots";
 import { COG_MAKERS } from "./makers";
 import {
@@ -14,7 +15,7 @@ import {
 } from "./rules";
 import { surplusCogs } from "./surplus";
 
-const MAKER_PLACES = 3;
+export const MAKER_PLACES = 3;
 
 /** Which maker a place belongs to; only for the places of the makers. */
 export const makerAt = (place: number): number =>
@@ -103,8 +104,12 @@ export const cogRules = (
     }
   }
   if (scope === "all") {
-    for (let place = BOARD_PLACES; place < SPARE_FROM; place++) {
-      open(place);
+    // Only an account with neither a Divine Knight nor a Royal Guardian leaves
+    // it to the search who makes Cogs (ADR 0066).
+    if (characterRoles(save, account)?.board.size === 0) {
+      for (let place = BOARD_PLACES; place < SPARE_FROM; place++) {
+        open(place);
+      }
     }
     for (const slot of save.sideColumns) {
       if (
@@ -152,7 +157,8 @@ export const cogRules = (
   };
 };
 
-/** One always stays at the best maker. At another the last one may leave only
+/** For an account whose search may move them (ADR 0063).
+ *  One always stays at the best maker. At another the last one may leave only
  *  when its next Cog is more than a day away. */
 const charactersThatStay = (
   save: ConstructionSave,

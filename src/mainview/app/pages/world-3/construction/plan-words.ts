@@ -1,5 +1,5 @@
 // The plan for the Cog board in words.
-import { isMaker } from "@/shared/construction/cog-moves";
+import { isMaker, makerAt } from "@/shared/construction/cog-moves";
 import type { CogBoardGoal } from "@/shared/construction/goal";
 import {
   BOARD_PLACES,
@@ -71,6 +71,18 @@ const RATES: readonly (keyof Rates)[] = [
   "flaggyRate",
 ];
 
+/** What a plan's gain is worth. Below 1% the search found nothing: the drags
+ *  are only those that seat the characters (ADR 0066). */
+const gainText = (gain: number): string => {
+  const size = percent(Math.abs(gain) * 100);
+  if (size === percent(0)) {
+    return "as good as now for the Cog board goal";
+  }
+  return gain < 0
+    ? `${size} worse for the Cog board goal, as the characters go where they belong`
+    : `${size} better for the Cog board goal`;
+};
+
 /** What the Cog board row says of the plan; null while there is none. */
 export const boardPlanText = (
   state: BoardPlanState
@@ -90,11 +102,8 @@ export const boardPlanText = (
     return times === "" ? [] : [`${RATE_NAMES[rate]} ${times}`];
   });
   return {
-    now: `${count(drags.length, "drag lays", "drags lay")} a better Cog board`,
-    more: [
-      ...rates,
-      `${percent(gain * 100)} better for the Cog board goal`,
-    ].join(" · "),
+    now: `${count(drags.length, "drag lays", "drags lay")} ${gain < 0.01 ? "the Cog board with every character in its place" : "a better Cog board"}`,
+    more: [...rates, gainText(gain)].join(" · "),
   };
 };
 
@@ -112,6 +121,10 @@ export const movesText = (
   const small = number(({ cog, place }) => !!cog.small && isOff(place));
   const from = number(({ id, place }) => isMaker(id) && place < BOARD_PLACES);
   const back = number(({ id, place }) => !isMaker(id) && isMaker(place));
+  const up = number(
+    ({ id, place }) =>
+      isMaker(id) && isMaker(place) && makerAt(id) !== makerAt(place)
+  );
   const onBoard = number(
     ({ id, place }) => place < BOARD_PLACES && !isMaker(id)
   );
@@ -120,6 +133,7 @@ export const movesText = (
       small > 0 ? `${count(small, "Small cog")} to the Side columns` : "",
       from > 0 ? `${count(from, "character")} from the makers` : "",
       back > 0 ? `${count(back, "character")} to the makers` : "",
+      up > 0 ? `${count(up, "character")} to a better maker` : "",
       onBoard > 0
         ? `${count(onBoard, "other Cog")} to new places on the Cog board`
         : "",
