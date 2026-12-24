@@ -44,6 +44,59 @@ export const isResearchOpen = async (
   game: Pick<Game, "look">
 ): Promise<boolean> => (await game.look(EXIT)).length > 0;
 
+type ScreenDeps = {
+  game: Pick<Game, "look" | "click">;
+  wait: (ms: number) => Promise<void>;
+  log: (level: "info" | "warn", msg: string) => void;
+  clearScreen: () => Promise<void>;
+};
+
+const EXIT_CLICKS = 3;
+/** Longer than the longest stall measured, about 1 s (#292). */
+const EXIT_SHOWS_MS = 1500;
+const EXIT_POLL_MS = 100;
+
+/** Closes the Research screen by its EXIT when it is open: the game can leave
+ *  it open on Escape (seen live, #550). A click is sent again only while the
+ *  screen still shows. */
+const closeResearch = async ({
+  game,
+  wait,
+  log,
+}: ScreenDeps): Promise<void> => {
+  let [exit] = await game.look(EXIT);
+  if (exit === undefined) {
+    return;
+  }
+  log("info", "the Escape left the Research screen open: click its EXIT");
+  for (let clicks = 0; clicks < EXIT_CLICKS; clicks++) {
+    await game.click(exit.point);
+    for (let waited = 0; waited < EXIT_SHOWS_MS; waited += EXIT_POLL_MS) {
+      await wait(EXIT_POLL_MS);
+      const [still] = await game.look(EXIT);
+      if (still === undefined) {
+        return;
+      }
+      exit = still;
+    }
+  }
+  log(
+    "warn",
+    `the Research screen is still open after ${EXIT_CLICKS} clicks on its EXIT`
+  );
+};
+
+/** `deps` with a `clearScreen` that sees the Research screen closed too. */
+export const clearingResearch = <Deps extends ScreenDeps>(
+  deps: Deps
+): Deps => ({
+  ...deps,
+  clearScreen: async () => {
+    await deps.clearScreen();
+    await closeResearch(deps);
+  },
+});
+
 /** On the clipboard, off every Observation and the row a Lens waits on. A
  *  click here shows the total rate. */
 export const EMPTY_SPOT: Point = { x: 900, y: 380 };

@@ -327,6 +327,24 @@ describe("Research Auto after a Game restart", () => {
     expect(after.keepsWayHome()).toBe(false);
   });
 
+  test("after a mere stall the Research screen is closed before the way home, also when Escape does not", async () => {
+    const { cutOffInTown, run, deps, state, character, after } = setUpAuto();
+    state.ignoresEscape = true;
+    await cutOffInTown();
+    after.characterBack("same");
+    expect(state.open).toBe(true);
+    const openAtMap: boolean[] = [];
+    const { clickWhenSeen } = deps.game;
+    deps.game.clickWhenSeen = async (...args) => {
+      openAtMap.push(state.open);
+      return clickWhenSeen(...args);
+    };
+    await run();
+    expect(openAtMap[0]).toBe(false);
+    expect(openAtMap).not.toContain(true);
+    expect(character).toMatchObject({ map: 251, auto: "on" });
+  });
+
   test("moves the game lost are made again, though the day's plan was carried out", async () => {
     const { restart, run, state, where, summaries } = setUpAuto();
     const { lenses, grid } = structuredClone(state);

@@ -50,6 +50,8 @@ export const createAutoMemory = (
   let failed: BackOffState = createBackOffState();
   let frozen: BackOffState = createBackOffState();
   let stranded: Stranded | null = null;
+  /** The character whose work at the desk was begun and not finished. */
+  let unfinished: number | null = null;
   /** The last Save looked at, and when the app had it. */
   let watched: { saved: SavedAccount; at: number } | null = null;
   let paid: Paid | null = null;
@@ -74,6 +76,7 @@ export const createAutoMemory = (
       if (state?.sessionId !== sessionId) {
         failed = createBackOffState();
         frozen = createBackOffState();
+        unfinished = null;
         state = fresh(
           sessionId,
           state === null ? keptInvestment() : state.investment
@@ -94,6 +97,13 @@ export const createAutoMemory = (
     lastRuns: lastRunsOf,
     planned: (character: number, plan: LastRuns["plan"]): void =>
       set({ lastRuns: { ...lastRunsOf(character), plan } }),
+    /** The work at the desk begins, and null once all of it is done. What took
+     *  the character there may be answered by the first look at the screen, so
+     *  after a failure nothing else says that the rest is still to do (#550). */
+    atDesk: (character: number | null): void => {
+      unfinished = character;
+    },
+    isUnfinished: (character: number): boolean => unfinished === character,
     settled: (character: number, job: ResearchJob, settled: Settled): void => {
       const last = lastRunsOf(character);
       set({
