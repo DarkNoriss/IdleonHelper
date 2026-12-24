@@ -105,6 +105,14 @@ export const createCogMemory = (
       state = { changedAt: now, known, pending };
     },
     pending: (): PendingDrag | null => state.pending,
+    /** Where they lie now, when they lay so before the job; the ids stay those
+     *  of its Save. Null when only a later Save can tell. */
+    since: (before: KnownCogs): KnownCogs | null =>
+      state.changedAt === null
+        ? before
+        : state.pending === null
+          ? state.known
+          : null,
     /** What came of it; `landed` null when it cannot be told. */
     saw: (landed: boolean | null, now: number): KnownCogs | null => {
       const { known, pending } = state;

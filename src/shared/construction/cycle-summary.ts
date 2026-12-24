@@ -1,0 +1,89 @@
+// One Construction Cycle as it is kept (#522): what it did, and what the gain
+// is worked out from later (#523). No character is named in it.
+import type { TotalOff } from "@/types/scripts";
+import type { RunSummary } from "../sessions";
+import type { ConstructionJob } from "./due";
+import type { CogBoardGoal, GoalWeights } from "./goal";
+import type { Rates } from "./rules";
+import type { Total } from "./totals";
+
+export type ConstructionCycleEnd =
+  | "done"
+  /** A job failed, or Construction did not open. */
+  | "failed"
+  | "frozen"
+  | "stopped";
+
+export type ConstructionCycleSummary = RunSummary & {
+  ended: ConstructionCycleEnd;
+  /** What went wrong; null when nothing did. */
+  why: string | null;
+  /** For which jobs it came: some only when they were tried again. */
+  asked: "all" | ConstructionJob[];
+  /** The jobs that had their turn. */
+  jobs: ConstructionJob[];
+  failed: ConstructionJob[];
+
+  // ── The Cog board ───────────────────────────────────────────────────────
+  goal: CogBoardGoal;
+  /** Null without a plan. */
+  weights: GoalWeights | null;
+  /** The totals as the game printed them at the end; null when not read. */
+  screen: Record<Total, number> | null;
+  /** By the rules, with the levels and bonuses of this Cycle. Null when the
+   *  app did not know where the Cogs lie. */
+  rates: {
+    before: Rates;
+    /** Counted as laid at the end. */
+    after: Rates | null;
+    planned: Rates;
+    /** The Untouched board; the board before when the app never moved a Cog. */
+    untouched: Rates;
+  } | null;
+  /** Drags seen to work, and those the game lost. */
+  drags: number;
+  lost: number;
+  /** The totals that were not those of the rules. */
+  off: TotalOff[];
+
+  // ── Cogs ────────────────────────────────────────────────────────────────
+  collected: {
+    jewel: number;
+    /** Nooby, Decent, Superb, Ulti. */
+    byMaker: number[];
+    /** Jewel or Ulti Cogs that could not be told apart. */
+    unknown: number;
+  };
+  trashed: number;
+  /** Free Spare places at the end, as far as they are proven. */
+  freeSpares: number | null;
+
+  // ── Buildings ───────────────────────────────────────────────────────────
+  /** Levels built, by Building. */
+  finished: number[];
+  paid: { building: number; level: number; salt: number; price: number }[];
+  missingSalts: { salt: number; needed: number; there: number | null }[];
+  /** How long a Full Building held a Trimmed slot, ms. */
+  fullHeld: { building: number; ms: number }[];
+
+  // ── Flags ───────────────────────────────────────────────────────────────
+  /** The Cog slot of each placed Flag at the start. */
+  flags: { slot: number; filled: number; price: number }[];
+  /** The places whose Cog slot opened. */
+  opened: number[];
+
+  /** The Save it started from, for the check of rate times time. */
+  saved: {
+    /** The game's clock when it wrote it, s. */
+    gameClock: number | null;
+    /** What is in the Build slots. */
+    buildings: {
+      building: number;
+      level: number | null;
+      progress: number | null;
+    }[];
+  };
+};
+
+/** How many the page lists. */
+export const CYCLES_SHOWN = 30;

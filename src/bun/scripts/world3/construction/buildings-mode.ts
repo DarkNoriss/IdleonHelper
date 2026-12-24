@@ -94,6 +94,8 @@ export type BuildingsDone = {
   takenOut: number[];
   putIn: { building: number; slot: number }[];
   missingSalts: BuildingsPlan["missingSalts"];
+  /** On the screen; null when it did not come to that. */
+  trimmedSlots: number | null;
   /** The Save with what the screen said and the job did. */
   save: ConstructionSave;
 };
@@ -104,6 +106,7 @@ export const nothingBuilt = (save: ConstructionSave): BuildingsDone => ({
   takenOut: [],
   putIn: [],
   missingSalts: [],
+  trimmedSlots: null,
   save,
 });
 
@@ -576,6 +579,7 @@ export const onBuildingsTab = async (
     await closePanel();
     const slots = await buildSlots();
     const trimmedSlots = slots.filter((slot) => slot?.trimmed).length;
+    done.trimmedSlots = trimmedSlots;
     log("info", `Trimmed slots on the screen: ${trimmedSlots}`);
     for (const [slot, seen] of slots.entries()) {
       account.buildSlots[slot] = await readBuildSlot(slot, seen);
