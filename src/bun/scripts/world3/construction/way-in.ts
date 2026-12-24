@@ -7,7 +7,7 @@ import type { ConstructionSave } from "../../../../types/construction-save";
 import type { Game, Point } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
-import { keepOffGiftBar } from "../../_shared/gift-bar";
+import { keepOffGiftBar, type OffGiftBar } from "../../_shared/gift-bar";
 import {
   type ReachDeps,
   type ReachState,
@@ -37,6 +37,8 @@ export type ScreenDeps = ReachDeps & {
   closeMessage: () => Promise<void>;
   /** Closes whatever panel is open. */
   closePanels: () => Promise<void>;
+  /** Fails when one of these points is under the daily gift bar. */
+  keepOff?: OffGiftBar["keepOff"];
 };
 
 export type ModeDeps = ScreenDeps & { save: RunSave };
@@ -172,12 +174,18 @@ export const openCogs = async (
     isThere: (trash) => trash === "off",
     click: TRASH,
   });
-  await reachOrStop(deps, `have the Cog shelf ${shelf}`, {
-    read: () => readSwitch(game, "shelf"),
+  await switchShelf(deps, shelf);
+};
+
+export const switchShelf = (
+  deps: ScreenDeps,
+  shelf: "open" | "shut"
+): Promise<void> =>
+  reachOrStop(deps, `have the Cog shelf ${shelf}`, {
+    read: () => readSwitch(deps.game, "shelf"),
     isThere: (state) => state === (shelf === "open" ? "on" : "off"),
     click: SHELF,
   });
-};
 
 /** Turns to a page of the Spare places, 1 to 8, one at a time. */
 export const openSparePage = async (
@@ -245,17 +253,23 @@ export const savedConstruction = ({
  *  The job gets the deps to act with: they keep off the daily gift bar. */
 export const inConstruction = async <D extends ScreenDeps>(
   deps: D,
-  job: (deps: D) => Promise<void>
+  job: (deps: D) => Promise<void>,
+  /** A failure the caller goes on from. */
+  {
+    isExpected = () => false,
+  }: { isExpected?: (error: unknown) => boolean } = {}
 ): Promise<void> => {
   const { log } = deps;
   // Looked for before anything is opened over it.
-  const guarded = { ...deps, game: await keepOffGiftBar(deps.game) };
+  const guarded = { ...deps, ...(await keepOffGiftBar(deps.game)) };
   await openConstruction(deps);
   try {
     await job(guarded);
   } catch (error) {
     if (!(error instanceof OperationCancelledError)) {
-      log("error", `${errorMessage(error)}. Close Construction`);
+      if (!isExpected(error)) {
+        log("error", `${errorMessage(error)}. Close Construction`);
+      }
       await closeConstruction(deps).catch((failed: unknown) =>
         log("warn", errorMessage(failed))
       );

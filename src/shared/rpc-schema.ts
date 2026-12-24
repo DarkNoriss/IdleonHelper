@@ -10,11 +10,6 @@
 // - webview.messages: pushed by Bun, received with onMessage in the view.
 
 import type { RPCSchema } from "electrobun/rpc";
-import type {
-  ParsedConstructionData,
-  SolverResult,
-  SolverWeights,
-} from "../types/construction";
 import type { LogEntry } from "../types/logs";
 import type { AppState, ScriptMap, WeeklyBattleData } from "../types/scripts";
 import type { ResearchCycleLine } from "./research/cycle-summary";
@@ -72,15 +67,6 @@ export type AppRPC = {
       freezeGoOn: { params: void; response: void };
       /** The player turned "restart a frozen game" on or off (#480, #482). */
       freezeRestartSwitch: { params: { on: boolean }; response: void };
-      constructionSolve: {
-        params: {
-          inventory: ParsedConstructionData;
-          weights: SolverWeights;
-          solveTime?: number;
-        };
-        response: SolverResult | null;
-      };
-      constructionSolveCancel: { params: void; response: void };
       weeklyBattleFetch: { params: void; response: WeeklyBattleData };
       logsGet: { params: void; response: LogEntry[] };
       scriptConfigsPublish: {

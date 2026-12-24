@@ -75,7 +75,8 @@ const collect = async (
   const { game, log, memory, now, save, wait } = deps;
   const snapshot = save.latest();
   if (snapshot !== null) {
-    memory.shown(memory.builtAt(snapshot));
+    // What this Save shows is not remembered any longer.
+    memory.now(saved, memory.builtAt(snapshot));
   }
   let left = memory.jewelCogsLeft({
     left: jewelCogsLeft(saved.daily),
@@ -151,7 +152,7 @@ const collect = async (
       },
       isThere: (state) => state !== "empty",
       click: collectPoint(maker),
-    }).finally(() => memory.collected(spare, now()));
+    }).finally(() => memory.collected(saved, spare, now()));
     return seen;
   };
 

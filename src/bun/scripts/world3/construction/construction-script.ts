@@ -1,13 +1,21 @@
+import { join } from "node:path";
 import type { ConstructionArgs } from "../../../../types/scripts";
+import { workersDir } from "../../../paths";
+import { setState } from "../../../state-hub";
 import { delay } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/logger";
 import { always, defineScript } from "../../define-script";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { closePanels } from "../../game-nav/world-map";
-import { cogMemory } from "./app-memory";
+import { cogMemory, untouchedBoard } from "./app-memory";
+import { runBoard } from "./board-mode";
 import { runBuildings } from "./buildings-mode";
 import { runCollect } from "./collect-mode";
 import { runFlags } from "./flags-mode";
+import {
+  createConstructionPlanning,
+  PLANNING_WORKER_FILE,
+} from "./planning-thread";
 import type { ConstructionLog } from "./way-in";
 
 const log: ConstructionLog = (level, msg) => {
@@ -41,10 +49,9 @@ export default defineScript<ConstructionArgs>({
       closeMessage: () => closeLavaMessage(game, token, log),
       closePanels: () => closePanels(game, token, log),
     };
-    const [mode, levels] = args;
-    switch (mode) {
+    switch (args[0]) {
       case "buildings":
-        await runBuildings(deps, levels);
+        await runBuildings(deps, args[1]);
         return;
       case "flags":
         await runFlags(deps);
@@ -52,8 +59,35 @@ export default defineScript<ConstructionArgs>({
       case "collect":
         await runCollect({ ...deps, memory: cogMemory });
         return;
+      case "board": {
+        const [, goal, laid] = args;
+        const given = laid === "untouched" ? untouchedBoard().read() : laid;
+        if (given === null) {
+          log("warn", "nothing to lay: the app never moved a Cog");
+          return;
+        }
+        const planning = createConstructionPlanning({
+          workerPath: join(workersDir(), PLANNING_WORKER_FILE),
+          log,
+        });
+        try {
+          await runBoard(
+            {
+              ...deps,
+              memory: cogMemory,
+              plan: (request) => planning.answer(request, token),
+              publish: (laying) => setState("constructionBoard", laying),
+              keepUntouched: (board) => untouchedBoard().keep(board),
+            },
+            { goal, given: given ?? null }
+          );
+        } finally {
+          planning.dispose();
+        }
+        return;
+      }
       default:
-        log("error", `unknown mode "${String(mode)}"`);
+        log("error", `unknown mode "${String(args[0])}"`);
     }
   },
 });

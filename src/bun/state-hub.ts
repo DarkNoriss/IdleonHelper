@@ -36,9 +36,6 @@ const state: AppState = {
   placeTraps: {
     current: null,
   },
-  constructionSolver: {
-    progress: null,
-  },
   devServer: {
     port: null,
     armed: false,
@@ -46,6 +43,7 @@ const state: AppState = {
   scriptConfigs: {},
   sushiAuto: null,
   constructionJewelCogs: null,
+  constructionBoard: null,
   researchTrip: { rolls: null, notSeen: [], found: [] },
   researchRate: null,
   researchAdditive: null,

@@ -7,10 +7,12 @@ import type { Point, ReadSlotsRequest, SlotRead } from "../../../../game/game";
 import type { SpareSeen } from "../construction-screen";
 import {
   createConstructionSim,
+  isOnGift,
   nothing,
   type SimState,
   type TabSim,
 } from "./construction-sim";
+import { createLaidCogs, type LaidOptions } from "./laid-cogs";
 
 type SwitchName = "shelf" | "placeFlags" | "trash";
 
@@ -29,8 +31,10 @@ export type CogsState = {
   /** Cogs that wait at each maker. */
   waiting: number[];
   jewelCogsLeft: number;
+  /** 0 to 3: none, build, Flaggy, EXP. */
+  display: number;
   /** What the game took: "flag on 3", "flag off 3", "open 3", "jewel to 7",
-   *  "cog of 3 to 7". */
+   *  "cog of 3 to 7", "drag 3 to 110". */
   did: string[];
 };
 
@@ -47,6 +51,11 @@ export type CogsOptions = {
   jewelCogsLeft?: number;
   /** The Ulti Cogs that wait again a second after a Jewel Cog. */
   refill?: number;
+  /** Where every Cog lies, for the drags. */
+  laid?: LaidOptions;
+  display?: number;
+  /** What becomes of this drag; it lands unless said. */
+  drags?: (nth: number, cogs: CogsState) => "lands" | "lost" | "elsewhere";
   /** What a collected Cog looks like; a plain Cog unless said. */
   looks?: "cog" | "other";
   giftBar?: boolean;
@@ -141,8 +150,15 @@ export const createCogsSim = (options: CogsOptions) => {
     ),
     waiting: [...(options.waiting ?? [0, 0, 0, 0])],
     jewelCogsLeft: options.jewelCogsLeft ?? 0,
+    display: options.display ?? 0,
     did: [],
   };
+  const laid = options.laid ? createLaidCogs(options.laid) : null;
+  const view = () => ({
+    shelf: cogs.switches.shelf,
+    page: cogs.page,
+    printsBuild: cogs.display === 1,
+  });
   let openFor = 0;
   const isCovered = (read: string) => options.covered?.(read, cogs) ?? false;
 
@@ -232,6 +248,9 @@ export const createCogsSim = (options: CogsOptions) => {
         if (x >= 265 && x <= 346) {
           return "switch shelf";
         }
+        if (x > 346 && x <= 397) {
+          return "display";
+        }
         if (x >= 402 && x <= 600) {
           return "switch placeFlags";
         }
@@ -264,6 +283,9 @@ export const createCogsSim = (options: CogsOptions) => {
         return;
       }
       cogs.selected = null;
+      if (what === "display") {
+        cogs.display = (cogs.display + 1) % 4;
+      }
       if (what === "page") {
         cogs.page = Math.min(
           8,
@@ -293,6 +315,15 @@ export const createCogsSim = (options: CogsOptions) => {
           return positions.map((point) => readSlot(point, "24x6"));
         case "4x6":
           return positions.map((point) => readSlot(point, "4x6"));
+        case "40x14":
+          return positions.map(() => ({
+            ...nothing,
+            bright: [0, 136, 180, 101][cogs.display]!,
+          }));
+        case "34x6":
+          return positions.map(
+            (point) => laid?.strip(point, view()) ?? nothing
+          );
         case "16x16":
           return positions.map(() => ({
             ...nothing,
@@ -342,6 +373,10 @@ export const createCogsSim = (options: CogsOptions) => {
           ? ""
           : `FlagsPlaced??${cogs.flags.size === 0 ? "O" : cogs.flags.size}?4`;
       }
+      const total = laid?.total(region.y) ?? null;
+      if (total !== null) {
+        return isCovered("totals") ? "" : total;
+      }
       const maker = (region.y - 110) / 95;
       const waiting = cogs.waiting[maker];
       return cogs.switches.shelf && waiting && !isCovered(`waiting ${maker}`)
@@ -364,5 +399,27 @@ export const createCogsSim = (options: CogsOptions) => {
     onClick: (click) => options.onClick?.(click, cogs),
     cogsTab,
   });
-  return { deps, screen: state, cogs, logs };
+  let dragged = 0;
+  deps.game = {
+    ...deps.game,
+    drag: async (from, to) => {
+      dragged++;
+      if (options.giftBar && (isOnGift(from) || isOnGift(to))) {
+        state.clicks.push("gift");
+      }
+      const end = options.drags?.(dragged, cogs) ?? "lands";
+      if (end === "lost" || state.at !== "construction") {
+        return;
+      }
+      if (cogs.switches.trash) {
+        cogs.did.push("dragged with trash on");
+      }
+      const goal = end === "lands" ? to : { x: to.x + 47, y: to.y };
+      const places = laid?.drag(from, goal, view()) ?? null;
+      cogs.did.push(
+        places === null ? "drag of nothing" : `drag ${places.join(" to ")}`
+      );
+    },
+  };
+  return { deps, screen: state, cogs, laid, logs };
 };

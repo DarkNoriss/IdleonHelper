@@ -11,7 +11,7 @@ import {
   queueEngine,
 } from "./queue/index";
 import { saveHolder } from "./save/save-holder";
-import { cancelSolver, solve, weeklyBattleFetch } from "./scripts/index";
+import { weeklyBattleFetch } from "./scripts/index";
 import { researchCycles } from "./scripts/world7/research/app-cycles";
 import { pastCycles } from "./scripts/world7/research/past-cycles";
 import { sushiSessions } from "./scripts/world7/sushi-station/app-sessions";
@@ -58,16 +58,6 @@ export const createAppRpc = () =>
           queueBlock.goOnWithAnyone();
         },
         freezeRestartSwitch: ({ on }) => gameRestart.setSwitch(on),
-        constructionSolve: async ({ inventory, weights, solveTime }) => {
-          logger.log(
-            `RPC: constructionSolve (solveTime: ${solveTime ?? 1000})`
-          );
-          return await solve(inventory, weights, solveTime ?? 1000);
-        },
-        constructionSolveCancel: () => {
-          logger.log("RPC: constructionSolveCancel");
-          cancelSolver();
-        },
         weeklyBattleFetch: async () => {
           logger.log("RPC: weeklyBattleFetch");
           return await weeklyBattleFetch();

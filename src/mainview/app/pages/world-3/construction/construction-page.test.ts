@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import * as parserModule from "@/parsers/construction-save";
 import * as rulesModule from "@/shared/construction/rules";
 import { GEM_SHOP, type SavedCog } from "@/shared/construction/testing/sample";
-import type { JewelCogsSeen } from "@/types/scripts";
+import type { BoardLaying, JewelCogsSeen } from "@/types/scripts";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
 import type { LayoutView } from "../../world-7/research/layout-switch";
 import { ConstructionPage, ConstructionView } from "./construction-page";
@@ -578,6 +578,56 @@ describe("the collect button", () => {
 
   it("says why it would do nothing", () => {
     expect(pressed("collect", {})).toContain("Does nothing: the Save does not");
+  });
+});
+
+describe("the Cog board button", () => {
+  const SAVED = NOW;
+  const press = (
+    plan: BoardPlanState,
+    laying: BoardLaying | null = null
+  ): string => {
+    const html = renderToStaticMarkup(
+      createElement(ConstructionView, {
+        state: {
+          kind: "ready",
+          glance: readGlance(saveText())!,
+          newer: false,
+          rawJson: "",
+        },
+        ...PAGE,
+        plan,
+        opened: null,
+        buttons: { board: (goal) => `LAY FOR ${goal}` },
+        laying,
+      })
+    );
+    const from = html.indexOf('data-action="board"');
+    return text(`<i ${html.slice(from, html.indexOf("</section>", from))}`);
+  };
+
+  it("lays the board for the goal that is set", () => {
+    expect(press(PLANNING)).toContain("LAY FOR auto Lays the best Cog board");
+  });
+
+  it("says when it would move nothing", () => {
+    expect(press(goodAsIs({}))).toContain("Moves nothing");
+  });
+
+  it("does not count the drags again that the Save does not show yet", () => {
+    expect(
+      press(PLANNING, { at: SAVED + 60_000, drags: 41, off: [] })
+    ).toContain("The Script made 41 drags, which this Save does not show yet");
+    expect(
+      press(PLANNING, { at: SAVED - 60_000, drags: 41, off: [] })
+    ).not.toContain("41");
+  });
+
+  it("gives both numbers when a total is off", () => {
+    const off = [{ total: "buildRate", screen: 412, rules: 400 } as const];
+    expect(press(PLANNING, { at: SAVED, drags: 0, off })).toContain(
+      "No Cog was moved, as the game shows other totals than expected: build rate 412, expected 400."
+    );
   });
 });
 

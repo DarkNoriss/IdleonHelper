@@ -11,7 +11,6 @@ import { gameRestart } from "./queue/index";
 import { createAppRpc } from "./rpc";
 import { allScripts } from "./scripts/index";
 import { registerAllScripts } from "./scripts/registry";
-import { setSolverLogger } from "./scripts/world3/construction/solver-logger";
 import { logger, subscribeToEntries } from "./utils/index";
 
 const DEV_SERVER_URL = "http://localhost:5173";
@@ -104,13 +103,6 @@ Electrobun.events.on("before-quit", () => {
 });
 
 logger.log("Electrobun app starting");
-
-setSolverLogger({
-  log: (m) => logger.log(m),
-  info: (m) => logger.info(m),
-  warn: (m) => logger.warn(m),
-  error: (m) => logger.error(m),
-});
 
 registerAllScripts(allScripts);
 

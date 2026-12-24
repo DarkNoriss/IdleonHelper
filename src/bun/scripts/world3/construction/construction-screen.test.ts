@@ -6,6 +6,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import { printedNumber } from "../../../../shared/construction/totals";
 import {
   hasBackend,
   startTestBackend,
@@ -28,6 +29,7 @@ import {
   readSpares,
   readSwitch,
   readTab,
+  readTotals,
   readWaiting,
 } from "./construction-screen";
 
@@ -93,6 +95,10 @@ describe.skipIf(!hasBackend())("the Construction screen", () => {
   test("every Cog slot: open under a Cog, locked, or with a Flag", async () => {
     expect(await notOpen("cogs-page-1")).toEqual(ON_THE_FRAMES);
     expect(await notOpen("cogs-flags-on")).toEqual(ON_THE_FRAMES);
+    expect(await notOpen("cogs-locked")).toEqual({
+      ...ON_THE_FRAMES,
+      118: "locked",
+    });
     expect(await notOpen("made-cogs-locked")).toEqual({
       ...ON_THE_FRAMES,
       0: "locked",
@@ -110,6 +116,7 @@ describe.skipIf(!hasBackend())("the Construction screen", () => {
 
   test("the box over the selected Flag", async () => {
     expect(await readFlagBox(on("made-cogs-flag-box"), EVERY_SLOT)).toBe(115);
+    expect(await readFlagBox(on("cogs-flag-box"), EVERY_SLOT)).toBe(119);
     expect(await readFlagBox(on("cogs-flags-on"), EVERY_SLOT)).toBe("none");
     expect(await readFlagBox(on("buildings-bars-on"), EVERY_SLOT)).toBeNull();
   });
@@ -117,6 +124,7 @@ describe.skipIf(!hasBackend())("the Construction screen", () => {
   test.each([
     ["cogs-page-1", 4],
     ["cogs-flags-on", 4],
+    ["cogs-locked", 3],
     ["buildings-bars-on", null],
   ] as const)("%s: %p Flags placed", async (frame, placed) => {
     expect(await readFlagsPlaced(on(frame))).toBe(placed);
@@ -169,6 +177,18 @@ describe.skipIf(!hasBackend())("the Construction screen", () => {
       empty: 8,
       small: 6,
     });
+  });
+
+  test("the three totals", async () => {
+    const texts = {
+      buildRate: printedNumber("1.04QQ")!,
+      playerExp: printedNumber("1.12M")!,
+      flaggyRate: printedNumber("15.9Q")!,
+    };
+    for (const frame of ["cogs-page-1", "cogs-shelf-open", "cogs-flags-on"]) {
+      expect(await readTotals(on(frame))).toEqual(texts);
+    }
+    expect(await readTotals(on("buildings-bars-on"))).toBeNull();
   });
 
   test("how many Cogs wait at each maker", async () => {

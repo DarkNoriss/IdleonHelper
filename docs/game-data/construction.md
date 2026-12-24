@@ -1,6 +1,6 @@
 # Construction (World 3)
 
-What the Save holds for the **Cog board**, its **Side columns**, the makers of new Cogs, the **Flags** and the **Buildings**, what every kind of **Cog** does, and the game's formulas. Read by `parseConstructionSave` in `src/parsers/construction-save.ts`; what the dashboard needs of it by `parseConstructionDaily` and, for the salts that Building levels wait for, `parseConstructionPayments` there; how many Cogs wait at a maker is `src/shared/construction/makers.ts`. The rules are beside it: the Cog board in `rules.ts`, who belongs on it in `characters.ts` and `seats.ts`, Cog slots and Flags in `cog-slots.ts`, Surplus Cogs in `surplus.ts`, the Spare places in `spare-places.ts`, the drags of a planned board in `cog-drags.ts`, what is left to the player in `left-to-player.ts`, and the Buildings (need, price, highest level, Building order, Build slots) in `buildings.ts`. The older `src/parsers/construction.ts` serves the old solver and is [wrong in places](#the-older-parser). Format: [README](README.md).
+What the Save holds for the **Cog board**, its **Side columns**, the makers of new Cogs, the **Flags** and the **Buildings**, what every kind of **Cog** does, and the game's formulas. Read by `parseConstructionSave` in `src/parsers/construction-save.ts`; what the dashboard needs of it by `parseConstructionDaily` and, for the salts that Building levels wait for, `parseConstructionPayments` there; how many Cogs wait at a maker is `src/shared/construction/makers.ts`. The rules are beside it: the Cog board in `rules.ts`, who belongs on it in `characters.ts` and `seats.ts`, Cog slots and Flags in `cog-slots.ts`, Surplus Cogs in `surplus.ts`, the Spare places in `spare-places.ts`, the drags of a planned board in `cog-drags.ts`, the three totals beside the board in `totals.ts`, a board written down in `kept-board.ts`, what is left to the player in `left-to-player.ts`, and the Buildings (need, price, highest level, Building order, Build slots) in `buildings.ts`. Format: [README](README.md).
 
 ## Sources
 
@@ -416,10 +416,6 @@ With **Place Flags** on, a click on a locked Cog slot places a free Flag there a
 | row 4 | 2.5e6  | 50,000  | 3,250   | 100     | 25      | 25     |
 
 Side column place `n`, 0 to 23 with the left column first: `5e6 x (1 + min(9, 9n) + max(0, 10(n - 1))) x 4^n`.
-
-## The older parser
-
-`src/parsers/construction.ts` stays for the old solver until the new `board` mode takes its place. What it gets wrong: it boosts a Player cog's EXP a second time; it calls the Side columns spare Cogs and the left column's Cog slots places of the makers; it sees no Small cog outside the columns, no price and no `j`; and its comment that Small cogs do not show in the totals is wrong. Its shapes, build and Flaggy totals and Small cog percents are right.
 
 ## Open questions
 

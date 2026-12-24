@@ -1,20 +1,76 @@
 // What the Construction Script did to the Cogs in the game, kept while the app
 // runs until a Save can show it (ADR 0065). The modes share it.
 
-import { SPARE_FROM } from "../../../../shared/construction/rules";
+import type { CogDrag } from "../../../../shared/construction/cog-drags";
+import {
+  constructionCogs,
+  EMPTY,
+  SPARE_FROM,
+} from "../../../../shared/construction/rules";
 import { newestCount } from "../../../../shared/save-lag";
 import type { ConstructionSave } from "../../../../types/construction-save";
 import type { JewelCogsSeen } from "../../../../types/scripts";
 import { createSaveAge, SAVE_TRAVEL_MS } from "../../_shared/save-age";
+import type { DragExpected, PlaceSeen } from "./cog-places";
 
-type State = {
-  /** The last time a Cog was collected; null when none was. */
-  changedAt: number | null;
-  /** Places of `CogO` with a Cog that no Save has shown. */
-  collected: ReadonlySet<number>;
+/** Where the Cogs lie, by the ids of a Save: that of a Cog is its place there. */
+export type KnownCogs = {
+  save: ConstructionSave;
+  layout: readonly number[];
 };
 
-const NOTHING: State = { changedAt: null, collected: new Set() };
+/** A drag that was sent, and not looked at yet. */
+export type PendingDrag = {
+  drag: CogDrag;
+  before: [PlaceSeen, PlaceSeen];
+  expected: DragExpected & { isSmall: boolean; flags: readonly number[] };
+};
+
+type State = {
+  /** The last change in the game; null when there was none. */
+  changedAt: number | null;
+  /** Null when only a later Save can tell. */
+  known: KnownCogs | null;
+  pending: PendingDrag | null;
+};
+
+const NOTHING: State = { changedAt: null, known: null, pending: null };
+
+const asSaved = (save: ConstructionSave): KnownCogs => ({
+  save,
+  layout: constructionCogs(save).layout,
+});
+
+const swapped = (
+  layout: readonly number[],
+  { from, to }: Pick<CogDrag, "from" | "to">
+): number[] => {
+  const next = [...layout];
+  [next[from], next[to]] = [layout[to]!, layout[from]!];
+  return next;
+};
+
+/** The same with a Cog on this place that no Save has shown. It needs an id
+ *  that no Cog has: a place that was free in the Save. */
+const withCollected = (
+  { save, layout }: KnownCogs,
+  place: number
+): KnownCogs => {
+  const next = structuredClone(save);
+  const free = [
+    ...next.sparePlaces,
+    ...next.board,
+    ...next.makers.flatMap(({ places }) => places),
+    ...next.sideColumns,
+  ].filter(({ cog }) => cog === "empty");
+  const id = free.find((one) => one.place === place) ?? free[0];
+  if (id === undefined || layout[place] !== EMPTY) {
+    // Something lay there after all.
+    return { save, layout };
+  }
+  id.cog = null;
+  return { save: next, layout: layout.with(place, id.place) };
+};
 
 export const createCogMemory = (
   publish: (seen: JewelCogsSeen | null) => void = () => {}
@@ -32,41 +88,65 @@ export const createCogMemory = (
     /** The first time a Save can show the last change. */
     shownFrom: (): number =>
       state.changedAt === null ? 0 : state.changedAt + SAVE_TRAVEL_MS,
-    /** The Save with what was done since: a collected Cog is there, but what
-     *  it is, only a later Save tells. */
-    withDone: (save: ConstructionSave, builtAt: number): ConstructionSave =>
-      state.changedAt === null || builtAt > state.changedAt + SAVE_TRAVEL_MS
-        ? save
-        : {
-            ...save,
-            sparePlaces: save.sparePlaces.map((spare) =>
-              state.collected.has(spare.place) ? { ...spare, cog: null } : spare
-            ),
-          },
-    collected: (spare: number, now: number): void => {
-      state = {
-        changedAt: now,
-        collected: new Set([...state.collected, SPARE_FROM + spare]),
-      };
-    },
-    /** A Save shows it all: from now on it counts. */
-    shown: (builtAt: number): void => {
+
+    /** Where the Cogs lie. Null when only a later Save can tell. */
+    now: (save: ConstructionSave, builtAt: number): KnownCogs | null => {
       if (
         state.changedAt !== null &&
         builtAt > state.changedAt + SAVE_TRAVEL_MS
       ) {
         state = NOTHING;
       }
+      return state.changedAt === null ? asSaved(save) : state.known;
     },
+
+    /** A drag goes out: until it is seen, its Cogs may lie either way. */
+    sends: (known: KnownCogs, pending: PendingDrag, now: number): void => {
+      state = { changedAt: now, known, pending };
+    },
+    pending: (): PendingDrag | null => state.pending,
+    /** What came of it; `landed` null when it cannot be told. */
+    saw: (landed: boolean | null, now: number): KnownCogs | null => {
+      const { known, pending } = state;
+      const next =
+        landed === null || known === null || pending === null
+          ? null
+          : landed
+            ? { ...known, layout: swapped(known.layout, pending.drag) }
+            : known;
+      state = { changedAt: now, known: next, pending: null };
+      return next;
+    },
+    /** The screen does not agree with what is known. */
+    distrust: (now: number): void => {
+      state = { changedAt: now, known: null, pending: null };
+    },
+
+    /** A new Cog went to this Spare place, counted from 0. */
+    collected: (save: ConstructionSave, spare: number, now: number): void => {
+      const known = state.changedAt === null ? asSaved(save) : state.known;
+      state = {
+        changedAt: now,
+        known:
+          // It may have gone to a place of that drag.
+          known === null || state.pending !== null
+            ? null
+            : withCollected(known, SPARE_FROM + spare),
+        pending: null,
+      };
+    },
+
     /** The Jewel Cogs left today, by the newer of the two. */
     jewelCogsLeft: (saved: {
       left: number | null;
       at: number | null;
     }): number | null => newestCount(jewelCogs, saved),
     sawJewelCogs,
-    /** After a Game restart (#457) what was done may be lost. */
-    forgetGame: (): void => {
-      state = NOTHING;
+
+    /** After a Game restart (#457) what was done may be lost, and only a Save
+     *  of the restarted game tells. */
+    forgetGame: (now = Date.now()): void => {
+      state = { changedAt: now, known: null, pending: null };
       if (jewelCogs !== null) {
         sawJewelCogs(null);
       }

@@ -3,9 +3,7 @@
 
 import type { SaveSnapshot } from "../../save/save-holder";
 
-/** The time a Save may take from the game to the app: one that comes sooner
- *  after a change may have been written before it. */
-export const SAVE_TRAVEL_MS = 10_000;
+export { SAVE_TRAVEL_MS } from "../../../shared/save-lag";
 
 /**
  * Until when a Save can show what was done in the game: when it was first
