@@ -128,6 +128,64 @@ describe("what the Save says", () => {
   });
 });
 
+describe("the Minehead Doublers owned", () => {
+  /** An account that says of each source that it gives none. */
+  const NONE = {
+    Menagerie: JSON.stringify(only(3, only(8, 0))),
+    BundlesReceived: "{}",
+    OptLacc: [],
+  };
+  const owned = (data: Data = {}, l: unknown[] = []) =>
+    parseMinehead({
+      data: { ...sampleData(), ...NONE, ...data },
+      companion: { l },
+    })!.doublersOwned;
+
+  it("are one a level of Menagerie boost 8, 3 with ban_l and those of companion 149", () => {
+    expect(owned()).toBe(0);
+    expect(owned({ Menagerie: JSON.stringify(only(3, only(8, 2))) })).toBe(2);
+    expect(owned({ BundlesReceived: '{"ban_l":1}' })).toBe(3);
+    expect(owned({}, ["149,0,0,0,0"])).toBe(1);
+    expect(owned({}, ["149,0,0,0,1"])).toBe(2);
+    expect(owned({ OptLacc: only(606, "27,149") })).toBe(1);
+  });
+
+  it("are unknown when one source cannot be read", () => {
+    expect(owned({ Menagerie: "" })).toBeNull();
+    expect(owned({ BundlesReceived: "" })).toBeNull();
+    expect(owned({ OptLacc: "" })).toBeNull();
+    expect(
+      parseMinehead({ data: { ...sampleData(), ...NONE } })!.doublersOwned
+    ).toBeNull();
+    // The Sample Save carries no purchases
+    expect(parsed().doublersOwned).toBeNull();
+  });
+});
+
+describe("what the plan needs from Research and the Sushi Station", () => {
+  it("has the bonus of square 146, the level of square 166 and the kinds of Sushi", () => {
+    expect(parsed()).toMatchObject({
+      square146: 0,
+      square166: 0,
+      sushiKinds: 60,
+    });
+    const levels = parsed(
+      research(0, (squares) => squares.with(146, 2).with(166, 3))
+    );
+    // 10% a level, before what multiplies every Grid bonus
+    expect(levels.square146).toBeGreaterThanOrEqual(20);
+    expect(levels.square166).toBe(3);
+  });
+
+  it("does not know them where the Save has none", () => {
+    const squares = parsed(
+      research(0, (list) => list.with(146, "?").with(166, "?"))
+    );
+    expect(squares).toMatchObject({ square146: null, square166: null });
+    expect(parsed({ Sushi: "" }).sushiKinds).toBeNull();
+  });
+});
+
 describe("what cannot be read is unknown", () => {
   it("has no Minehead without a readable Research", () => {
     expect(parseMinehead(null)).toBeNull();
@@ -147,7 +205,11 @@ describe("what cannot be read is unknown", () => {
       secondsToReset: null,
       upgradeLevels: Array.from({ length: 29 }, () => null),
       doubledUpgrades: null,
+      doublersOwned: null,
       jellyBosses: null,
+      square146: null,
+      square166: null,
+      sushiKinds: null,
       summereadingLevel: null,
       depthChargeCuts: {
         superBit66: null,

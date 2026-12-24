@@ -84,3 +84,9 @@ The same **Mine Currency** makes 7.55 times the **Strength** by the plan and 2.7
 - **Mine Currency per hour unknown**: no currency upgrade is bought, and the plan saves up for the best upgrade without a limit, as a buy cannot be undone.
 - **A currency upgrade that pays back is bought also while it saves up**, as in the model behind ADR 0073.
 - **A small buy** may not put the upgrade it saves up for out of the 7 days.
+
+## On the page (#565)
+
+- **What comes after** the list is made by the same rule, one level at a time as the **Mine Currency** comes in. Without a **Mine Currency** per hour it has an order and no times.
+- **The table for playing by hand** is a **Play rule** for each number of lives and five shares of the HP, with the list bought. It needs the base damage, as the chance to win does.
+- **The Minehead Doubler ranking** scores by **Strength**, those that bring **Mine Currency** by what 30 days of buying lead to. On the **Sample Save** it took 5 s, and 31 s with a **Mine Currency** per hour, so it is asked last. It was never checked in the game.
