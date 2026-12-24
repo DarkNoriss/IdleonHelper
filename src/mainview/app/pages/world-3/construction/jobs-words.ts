@@ -1,6 +1,7 @@
 // The Buildings, trash and collect rows and "left to you" in words.
 import {
   BUILDINGS,
+  type BuildingsPlan,
   type InBuildSlot,
   type PlannedBuildSlot,
   type TrimmedSource,
@@ -318,20 +319,26 @@ const level = (n: number | null): string =>
 const bought = (n: number | null): string =>
   n === null ? "how many you bought is unknown" : `${n} bought`;
 
+export const missingSaltsText = (
+  salts: BuildingsPlan["missingSalts"]
+): string =>
+  salts
+    .map(
+      ({ needed, salt, there }) =>
+        `salt ${salt}: ${whole(needed)} needed, ${there === null ? "unknown how many are" : whole(there)} there`
+    )
+    .join("; ");
+
 export type LeftToYou = { key: string; title: string; text: string };
 
 export const leftToYou = ({ jobs }: ConstructionGlance): LeftToYou[] => {
   const { jellyfishPick, missingSalts, more, yellowJellyfish } = jobs.leftToYou;
   const items: LeftToYou[] = [];
   if (missingSalts.length > 0) {
-    const salts = missingSalts.map(
-      ({ needed, salt, there }) =>
-        `salt ${salt}: ${whole(needed)} needed, ${there === null ? "unknown how many are" : whole(there)} there`
-    );
     items.push({
       key: "salts",
       title: "Refinery salts for Unpaid levels, those of Full Buildings too",
-      text: `${salts.join("; ")}. Only the storage chest and the inventory of the character played last count, not what lies in the Refinery's boxes`,
+      text: `${missingSaltsText(missingSalts)}. Only the storage chest and the inventory of the character played last count, not what lies in the Refinery's boxes`,
     });
   }
   if (jellyfishPick || (jellyfishPick === null && yellowJellyfish)) {

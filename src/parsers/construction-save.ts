@@ -1,3 +1,4 @@
+import type { SavedPayments } from "@/shared/construction/buildings";
 import { COG_MAKERS, cogsWaiting } from "@/shared/construction/makers";
 import { freeSparePlaces } from "@/shared/construction/spare-places";
 import type {
@@ -136,7 +137,7 @@ export const parseConstructionSave = (
     sparePlaces,
     sparePlacesUsable: usablePlaces(sparePlaces, bonuses),
     flags: range(FLAGS, (i) => indexOr(flags?.[i], "none")),
-    buildings: range(BUILDINGS, (i) => readBuilding(tower, i)),
+    buildings: readBuildings(tower),
     buildSlots: range(BUILD_SLOTS, (i) =>
       indexOr(tower?.[BUILD_SLOTS_FROM + i], "empty")
     ),
@@ -152,7 +153,7 @@ export const parseConstructionSave = (
       character,
       level: readNumber(at(root[`Lv0_${character}`], CONSTRUCTION_SKILL)),
     })),
-    salts: range(SALTS, (i) => carried(root, active, `Refinery${i + 1}`)),
+    salts: readSalts(root, active),
     bonuses,
   };
 };
@@ -183,6 +184,22 @@ export const parseConstructionDaily = (save: unknown) => {
       sparePlaces,
       sparePlacesUsable: usablePlaces(sparePlaces, bonuses),
     }),
+  };
+};
+
+/** What the levels to finish and to pay turn on, without the rest of it. null
+ *  when the Save has no readable `CogO`, as for the whole. */
+export const parseConstructionPayments = (
+  save: unknown
+): SavedPayments | null => {
+  const root = openSave(save)?.root;
+  if (!root || !readArray(root.CogO)?.length) {
+    return null;
+  }
+  return {
+    buildings: readBuildings(readArray(root.Tower)),
+    salts: readSalts(root, activeCharacterIndex(root)),
+    bonuses: readBonuses(root),
   };
 };
 
@@ -267,6 +284,9 @@ const readNumbers = (entry: Record<string, unknown>): CogNumbers => {
           : null,
   };
 };
+
+const readBuildings = (tower: unknown[] | null): Building[] =>
+  range(BUILDINGS, (i) => readBuilding(tower, i));
 
 const readBuilding = (tower: unknown[] | null, building: number): Building => {
   const level = readNumber(tower?.[building]);
@@ -353,8 +373,14 @@ const smallCogsADay = (
     : (1 + sushiSmallCogs) * (1 + eventSmallCogs);
 };
 
+const readSalts = (
+  root: IdleonRawData,
+  character: number | null
+): (number | null)[] =>
+  range(SALTS, (i) => carried(root, character, `Refinery${i + 1}`));
+
 /** How many of an item lie in the storage chest and in the inventory of one
- *  character; null when the Save lacks either. */
+ *  character; null when the Save lacks either, or an amount of the item. */
 const carried = (
   root: IdleonRawData,
   character: number | null,
@@ -379,10 +405,17 @@ const amountOf = (
   if (!items?.length || !counts?.length) {
     return null;
   }
-  return items.reduce<number>(
-    (sum, name, i) => sum + (name === item ? (readNumber(counts[i]) ?? 0) : 0),
-    0
-  );
+  let sum = 0;
+  for (const [i, name] of items.entries()) {
+    if (name === item) {
+      const count = readNumber(counts[i]);
+      if (count === null) {
+        return null;
+      }
+      sum += count;
+    }
+  }
+  return sum;
 };
 
 const letterIn = (letters: unknown, letter: string): number | null =>
