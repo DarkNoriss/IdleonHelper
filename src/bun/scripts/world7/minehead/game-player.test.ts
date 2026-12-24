@@ -373,7 +373,7 @@ describe("what the screen does not tell", () => {
     const first = player.played()!.turns.find(({ end }) => end === "attack")!;
     expect(first.hit!.shown).toBeNull();
     expect(first.fell).toBe(sim.attacks[0]!.hit);
-    expect(logs.some((line) => line.includes("the HP fell by"))).toBe(false);
+    expect(logs.some((line) => line.includes("does not fit"))).toBe(false);
   });
 });
 
@@ -439,7 +439,41 @@ describe("the Hit against the rules", () => {
   });
 });
 
+describe("the Hit by the HP's fall, when it does not read", () => {
+  test("corrects base damage", async () => {
+    const { play, kept } = setUp({
+      opponent: 12,
+      hitReads: false,
+      savedBase: LIVE_BASE_DAMAGE / 2,
+    });
+    const player = play();
+    await player.toEnd();
+    expect(player.played()!.baseDamage / LIVE_BASE_DAMAGE).toBeCloseTo(1, 2);
+    expect(kept.kept()).toBeNull();
+  });
+
+  test("stops all buying when it changes", async () => {
+    const { play, kept } = setUp({
+      opponent: 12,
+      hitReads: false,
+      factor: (turn) => 1 + 0.2 * turn,
+    });
+    await play().toEnd();
+    expect(kept.kept()).not.toBeNull();
+  });
+});
+
 describe("takes over a game", () => {
+  test("sees that it was just won, and clicks nothing", async () => {
+    const { sim, play } = setUp({ opponent: 0 });
+    sim.lay(tiles(5));
+    sim.playerOpens(0);
+    sim.playerClicks({ x: 579, y: 75 });
+    expect(sim.isWon()).toBe(true);
+    expect(await play().toEnd()).toBe("won");
+    expect(sim.sent).toEqual([]);
+  });
+
   test("goes on with the tiles already open", async () => {
     const { sim, play } = setUp({ opponent: 10 });
     sim.lay(tiles(5));

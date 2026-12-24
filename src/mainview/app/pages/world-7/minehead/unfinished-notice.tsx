@@ -6,7 +6,7 @@ import type { UnfinishedMineheadGame } from "@/types/scripts";
 type UnfinishedNoticeProps = {
   game: UnfinishedMineheadGame | null;
   /** The button that plays it to its end. */
-  children: ReactNode;
+  children?: ReactNode;
 };
 
 /** Nothing while no game stands, the button neither. */

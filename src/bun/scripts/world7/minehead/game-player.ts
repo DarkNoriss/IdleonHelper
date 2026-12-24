@@ -134,6 +134,8 @@ export const createGamePlayer = (
     isMeasured: false,
   };
   let hits: HitCheck = createHitCheck([]);
+  /** The last Hit, in base damages, when only the HP's fall can tell it. */
+  let byFall: { turn: number; dealt: number } | null = null;
   /** Played by the app from its first Turn, with every Hit compared. */
   let isWhole = false;
   let turnCount = 0;
@@ -333,24 +335,42 @@ export const createGamePlayer = (
     const implied = shown === null ? null : impliedBy(shown);
     if (implied === null) {
       if (isAttack && dealt > 0) {
-        isWhole = false;
-        if (shown === null) {
+        if (shown === null && !hasGivenUp()) {
           log("warn", "the Hit does not read: it is compared by the HP's fall");
+          byFall = { turn: turnCount, dealt };
           await keepFrame("hit-unread");
+        } else {
+          isWhole = false;
         }
       }
       return { shown: shown?.value ?? null, isOther: false };
     }
+    return {
+      shown: shown!.value,
+      isOther: await judge(implied, {
+        turn: turnCount,
+        counts: isAttack || !base.isMeasured,
+        text: `${whole(shown!.value)} shown, ${whole(dealt * base.value)} worked out`,
+      }),
+    };
+  };
+
+  /**
+   * Lays what one Hit says of base damage beside the others.
+   * @param about.counts - Whether it is the Hit of its Turn, or only a look.
+   * @returns whether base damage changed enough to choose the Play rule anew.
+   */
+  const judge = async (
+    implied: Implied,
+    about: { turn: number; counts: boolean; text: string }
+  ): Promise<boolean> => {
     const wasMeasured = base.isMeasured;
     const fitted = hits.fits(implied);
-    if (isAttack || !wasMeasured) {
-      hits.add(turnCount, implied);
+    if (about.counts) {
+      hits.add(about.turn, implied);
     }
     if (wasMeasured && !fitted) {
-      log(
-        "warn",
-        `the Hit does not fit: ${whole(shown!.value)} shown, ${whole(dealt * base.value)} worked out`
-      );
+      log("warn", `the Hit does not fit: ${about.text}`);
       await keepFrame("hit-off");
     }
     if (hits.areRulesWrong() && !account.assumed.combo) {
@@ -358,15 +378,15 @@ export const createGamePlayer = (
     }
     const { baseDamage } = hits.steady()!;
     const change = Math.abs(baseDamage / base.value - 1);
-    if (!wasMeasured || !hits.fits({ baseDamage: base.value, error: 0 })) {
-      log(
-        "info",
-        `base damage is ${whole(baseDamage)} by the Hit shown, before ${whole(base.value)}`
-      );
-      setBase(baseDamage, true);
-      return { shown: shown!.value, isOther: change > WORTH_ASKING };
+    if (wasMeasured && hits.fits({ baseDamage: base.value, error: 0 })) {
+      return false;
     }
-    return { shown: shown!.value, isOther: false };
+    log(
+      "info",
+      `base damage is ${whole(baseDamage)} by the Hit, before ${whole(base.value)}`
+    );
+    setBase(baseDamage, true);
+    return change > WORTH_ASKING;
   };
 
   const stopBuying = (): void => {
@@ -726,7 +746,16 @@ export const createGamePlayer = (
       }
       covered = areAllCovered(read.tiles) ? covered + 1 : 0;
       const missing = count(read.tiles, (tile) => tile === null);
-      if (covered >= 2 || (after === null && missing === 0 && covered === 0)) {
+      if (covered === 0 && after !== "life") {
+        noHp = (await readHp(screen)) === "none" ? noHp + 1 : 0;
+        if (noHp >= 2) {
+          return "won";
+        }
+      }
+      if (
+        covered >= 2 ||
+        (after === null && missing === 0 && covered === 0 && noHp === 0)
+      ) {
         grid = read;
         return "turn";
       }
@@ -748,13 +777,6 @@ export const createGamePlayer = (
           await keepFrame("tile-unread");
           fewSince = null;
           continue;
-        }
-        noHp =
-          after === "attack" && (await readHp(screen)) === "none"
-            ? noHp + 1
-            : 0;
-        if (noHp >= 2) {
-          return "won";
         }
         noGame = (await isGameStanding(screen)) === false ? noGame + 1 : 0;
         if (noGame >= 2) {
@@ -908,7 +930,7 @@ export const createGamePlayer = (
     await closeLava();
     const read = await filled();
     const hp = (read.counters.hp as { value: number }).value;
-    noteFall(hp);
+    await noteFall(hp);
     let before: RememberedGame | null = null;
     if (isFirst) {
       const remembered = rememberedIf(hp, read.grid.lives!);
@@ -985,19 +1007,37 @@ export const createGamePlayer = (
   };
 
   /** The second source of the last Hit: the fall of the HP. */
-  const noteFall = (hp: number): void => {
+  const noteFall = async (hp: number): Promise<void> => {
     const last = record?.turns.at(-1);
     if (last?.end !== "attack" || last.hit === null) {
       return;
     }
-    last.fell = hpShown - hp;
+    const fell = hpShown - hp;
+    last.fell = fell;
     last.hp = hp;
     const { shown, worked } = last.hit;
-    const against = shown ?? worked;
-    if (Math.abs(last.fell - against) > 1 + 0.01 * Math.abs(against)) {
+    if (byFall !== null) {
+      const { turn, dealt } = byFall;
+      byFall = null;
+      if (fell > 0) {
+        hpShown = hp;
+        await judge(
+          // Both numbers of HP are cut to whole ones
+          { baseDamage: fell / dealt, error: 2 / fell },
+          {
+            turn,
+            counts: true,
+            text: `the HP fell by ${whole(fell)}, ${whole(worked)} worked out`,
+          }
+        );
+      }
+    } else if (
+      shown !== null &&
+      Math.abs(fell - shown) > 1 + 0.01 * Math.abs(shown)
+    ) {
       log(
         "warn",
-        `the HP fell by ${whole(last.fell)}, and the Hit was ${whole(against)}`
+        `the HP fell by ${whole(fell)}, and the Hit was ${whole(shown)}`
       );
     }
   };
@@ -1085,6 +1125,7 @@ export const createGamePlayer = (
     }
     if (
       isWhole &&
+      byFall === null &&
       hits.count() > 0 &&
       hits.off() === 0 &&
       memory.buyingStoppedAt() !== null

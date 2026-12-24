@@ -18,9 +18,7 @@ const textOf = (html: string) =>
     .replace(/\s+/g, " ")
     .trim();
 const page = (game: UnfinishedMineheadGame | null) =>
-  renderToStaticMarkup(
-    createElement(UnfinishedNotice, { game, children: "finish" })
-  );
+  renderToStaticMarkup(createElement(UnfinishedNotice, { game }, "finish"));
 const dashboard = (game: UnfinishedMineheadGame | null) =>
   renderToStaticMarkup(
     createElement(UnfinishedBlock, { game, open: () => {} })
