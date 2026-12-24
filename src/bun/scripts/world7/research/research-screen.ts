@@ -68,7 +68,7 @@ const closeResearch = async ({
   if (exit === undefined) {
     return;
   }
-  log("info", "the Escape left the Research screen open: click its EXIT");
+  log("info", "the Research screen is still open: click its EXIT");
   for (let clicks = 0; clicks < EXIT_CLICKS; clicks++) {
     await game.click(exit.point);
     for (let waited = 0; waited < EXIT_SHOWS_MS; waited += EXIT_POLL_MS) {

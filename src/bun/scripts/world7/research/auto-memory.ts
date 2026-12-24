@@ -85,7 +85,8 @@ export const createAutoMemory = (
       set({ running: "look", nextLookAt: null });
     },
     /** After a Game restart (#457): what was moved may be lost, so the day's
-     *  plan is made again. The way back and the investment stay. */
+     *  plan is made again. The way back, the investment and
+     *  work left at the desk stay. */
     forgetGame: (): void => {
       set({ lastRuns: null });
       failed = createBackOffState();
@@ -97,10 +98,11 @@ export const createAutoMemory = (
     lastRuns: lastRunsOf,
     planned: (character: number, plan: LastRuns["plan"]): void =>
       set({ lastRuns: { ...lastRunsOf(character), plan } }),
-    /** The work at the desk begins, and null once all of it is done. What took
-     *  the character there may be answered by the first look at the screen, so
-     *  after a failure nothing else says that the rest is still to do (#550). */
-    atDesk: (character: number | null): void => {
+    /** The work at the desk begins, and null once every job there had its turn.
+     *  What took the character there may be answered by the first look at the
+     *  screen, so when it breaks off nothing else says that the rest is still
+     *  to do (#550). */
+    setUnfinished: (character: number | null): void => {
       unfinished = character;
     },
     isUnfinished: (character: number): boolean => unfinished === character,

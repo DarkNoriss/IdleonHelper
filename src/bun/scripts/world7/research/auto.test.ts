@@ -298,6 +298,18 @@ describe("a plan with nothing to move", () => {
     await runResearchAuto(run.deps);
     expect(run.input()).toHaveLength(sent);
   });
+
+  test("sends nobody back to the desk when only the measuring move failed", async () => {
+    const run = onlyPointsToSee();
+    run.deps.game.drag = async () => {};
+    await runResearchAuto(run.deps);
+    expect(run.summaries[0]!.why).toContain("Grid shapes");
+    await run.later(5 * MINUTE);
+    const sent = run.input().length;
+    await runResearchAuto(run.deps);
+    expect(run.input()).toHaveLength(sent);
+    expect(run.auto.state()!.lastRuns!.plan).not.toBeNull();
+  });
 });
 
 test("points the Save has and the screen does not are looked for once", async () => {

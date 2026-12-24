@@ -427,7 +427,7 @@ export const runResearchAuto = async (
   /** All that is done on the Research screen. */
   const atDesk = async ({ openResearch }: Away): Promise<void> => {
     auto.does("check");
-    auto.atDesk(character);
+    auto.setUnfinished(character);
     await openResearch();
     const check: ResearchCheck = createResearchCheck(deps, research, {
       reopen: openResearch,
@@ -613,8 +613,8 @@ export const runResearchAuto = async (
       )
     ) {
       holdPlan();
-      auto.atDesk(null);
     }
+    auto.setUnfinished(null);
   };
 
   const trip = createTrip(deps, research);
