@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import type { BlockedQueue } from "../../shared/freeze";
 import type { ScriptContext } from "../scripts/define-script";
+import { createWayHomes } from "../scripts/world7/research/way-home";
 import { createCancellationToken, delay } from "../utils/cancellation-token";
 import { clearLogs, getLogs } from "../utils/logger";
 import { waitForClose } from "./finish-close";
@@ -214,15 +215,244 @@ describe("a proven Frozen game with the switch on", () => {
     expect(plays(sim)).toHaveLength(2);
     expect(queue.backs).toHaveLength(1);
   });
+});
 
-  test("no name is in the log", async () => {
-    await restarting();
-    await advance(RESTARTED_BY);
-    const log = JSON.stringify(getLogs());
-    for (const name of SIM_NAMES) {
-      expect(log).not.toContain(name);
+describe("back in play", () => {
+  const clicksOn = (sim: GameSim, on: string) =>
+    sim.inputs.filter((i) => i.on === on);
+
+  test("a message from Lava is closed, then AUTO is turned on as the last step", async () => {
+    const { sim, queue } = await restarting({ auto: "on", lavaAfterMs: 3000 });
+    await until(() => queue.backs.length > 0);
+    expect(clicksOn(sim, "lava-x")).toHaveLength(1);
+    // What the Queue's next Run clicks hits nothing of these.
+    const hits = sim.inputs.flatMap((i) => i.on ?? []);
+    expect(hits.slice(-3)).toEqual(["play", "lava-x", "auto"]);
+    expect(sim.auto()).toBe("on");
+    expect(said("cannot claim")).toBe(1);
+    expect(
+      said(
+        "AUTO was on in the frozen Frame, off on arrival, on after the app set it"
+      )
+    ).toBe(1);
+  });
+
+  test("the look for the message ends after 5 s", async () => {
+    const { sim, queue, step } = await restarting({ lavaAfterMs: 20 * SEC });
+    await until(() => step() === "in-play" && sim.shows().scene === "map");
+    const onMapAt = Date.now();
+    await until(() => queue.backs.length > 0);
+    // The look at the picture that moves takes a second or two before it.
+    expect(Date.now() - onMapAt).toBeWithin(5 * SEC, 9 * SEC);
+    expect(clicksOn(sim, "lava-x")).toEqual([]);
+  });
+
+  test("a message that stays gets three clicks, and the restart still counts", async () => {
+    const { sim, queue } = await restarting({
+      auto: "on",
+      lavaAfterMs: 0,
+      lostLavaClicks: 99,
+    });
+    await until(() => queue.backs.length > 0);
+    expect(clicksOn(sim, "lava-x")).toHaveLength(3);
+    expect(sim.auto()).toBe("on");
+    expect(said("still there after 3 clicks")).toBe(1);
+    expect(queue.notices()).toMatchObject([{ kind: "restarted" }]);
+  });
+
+  test("AUTO that does not turn on is a warning, not a failed restart", async () => {
+    const { sim, queue } = await restarting({ auto: "on", lostAutoClicks: 99 });
+    await until(() => queue.backs.length > 0);
+    expect(clicksOn(sim, "auto")).toHaveLength(3);
+    expect(sim.auto()).toBe("off");
+    expect(
+      getLogs().filter(
+        ({ level, message }) =>
+          level === "warn" && message.includes("AUTO could not be turned on")
+      )
+    ).toHaveLength(1);
+    expect(queue.notices()).toMatchObject([{ kind: "restarted" }]);
+  });
+
+  test("AUTO that was off stays off", async () => {
+    const { sim, queue } = await restarting({ auto: "off" });
+    await until(() => queue.backs.length > 0);
+    expect(clicksOn(sim, "auto")).toEqual([]);
+    expect(said("AUTO was off in the frozen Frame, off on arrival")).toBe(1);
+  });
+
+  test("another character in play: AUTO is not touched", async () => {
+    const { sim, queue, reason, step } = await restarting({ auto: "on" });
+    await until(() => step() === "in-play");
+    sim.playerSwitchesTo("Pebble");
+    await until(() => queue.activity()?.kind === "blocked");
+    expect(reason()?.kind).toBe("other-character");
+    expect(clicksOn(sim, "auto")).toEqual([]);
+  });
+
+  test("a game the player started gets no click at all", async () => {
+    const { sim, queue, begin } = await freezing({ auto: "on" }, false);
+    await begin("once");
+    await advance(PROVEN_BY);
+    sim.playerRestarts();
+    const { length: inputs } = sim.inputs;
+    queue.restart.setSwitch(true);
+    await until(() => queue.backs.length > 0);
+    expect(sim.inputs).toHaveLength(inputs);
+    expect(said("cannot claim")).toBe(0);
+  });
+
+  /** A Run that is cut off on a trip, as Research keeps its way home. */
+  const onATrip = async (startsOver: boolean) => {
+    const sim = createGameSim({ auto: "on" });
+    const queue: SimQueue = createSimQueue(
+      sim,
+      {
+        trip: {
+          recurring: false,
+          startsOver: () => startsOver,
+          onCutOff: (_, run) => ways.cutOff(run.itemId, run.startsOver),
+          run: async (context) => {
+            ways.ofRun(itemId).leaves({
+              character: 0,
+              map: 1,
+              end: 1,
+              auto: "on",
+              place: () => "a map",
+            });
+            await busy(context);
+          },
+        },
+        next: { recurring: false, startsOver: () => true, run: busy },
+      },
+      () => ways.isKept()
+    );
+    const ways = createWayHomes(() => queue.engine.get().queue);
+    open.push(queue);
+    queue.restart.setSwitch(true);
+    const itemId = queue.enqueue("trip");
+    queue.enqueue("next");
+    await advance(5 * SEC);
+    sim.freeze();
+    await until(() => queue.published.includes("restarting"));
+    return { sim, queue, itemId };
+  };
+
+  test("a Run that kept its way home sets AUTO itself", async () => {
+    const { sim, queue } = await onATrip(true);
+    await until(() => queue.backs.length > 0);
+    expect(clicksOn(sim, "auto")).toEqual([]);
+    expect(said("Research sets it")).toBe(1);
+  });
+
+  test("its item left the Queue meanwhile: the restart turns AUTO on", async () => {
+    const { sim, queue, itemId } = await onATrip(true);
+    queue.engine.remove(itemId);
+    await until(() => queue.backs.length > 0);
+    expect(sim.auto()).toBe("on");
+  });
+
+  test("an item that does not start over keeps no way home: AUTO is turned on", async () => {
+    const { sim, queue } = await onATrip(false);
+    await until(() => queue.backs.length > 0);
+    expect(sim.auto()).toBe("on");
+  });
+});
+
+describe("what is written down", () => {
+  /** The transcript of the restart's own Run. */
+  const transcript = () =>
+    getLogs()
+      .filter(({ scriptId }) => scriptId === "game-restart")
+      .map(({ message }) => message)
+      .join("\n");
+
+  test("each measured fact is in the restart's own transcript", async () => {
+    const { queue } = await restarting({
+      auto: "on",
+      close: "forced",
+      blackUntil: 2,
+    });
+    await until(() => queue.backs.length > 0);
+    const text = transcript();
+    for (const fact of [
+      /the last Heartbeat was \d+ s old/,
+      /the resize of the Freeze check woke the game: no/,
+      /had to be forced: asked for 10\.0 s, gone 0\.9 s after that/,
+      /Steam's Running is 0 after 3\.3 s/,
+      /its process came after 0\.8 s, its window after 1\.3 s/,
+      /the Windows session was disconnected/,
+      /the first picture came 1\d\.\d s after the window, with 2 resizes/,
+      /the Play button is there, \d+\.\d s after the first picture/,
+      /in play \d+\.\d s after Play/,
+      /AUTO was on in the frozen Frame, off on arrival, on after/,
+    ]) {
+      expect(text).toMatch(fact);
     }
   });
+
+  test("a game that went when asked, and a resize that failed", async () => {
+    const { queue } = await restarting({ resize: "fails" });
+    await until(() => queue.backs.length > 0);
+    expect(transcript()).toContain("it went 1.0 s after it was asked");
+    expect(transcript()).toContain("woke the game: not known, it failed");
+  });
+
+  test("a black window that stays black says for how long", async () => {
+    const { queue } = await restarting({
+      blackUntil: Number.POSITIVE_INFINITY,
+    });
+    await until(() => queue.activity()?.kind === "blocked");
+    expect(transcript()).toMatch(/no picture 18\d\.\d s after the window/);
+  });
+
+  test("a Frame of each step is kept beside the transcript, and no log line tells where", async () => {
+    const { sim, queue } = await restarting({ auto: "on", lavaAfterMs: 0 });
+    await until(() => queue.backs.length > 0);
+    const files = sim.keptFrames.map(({ path }) => path.split(/[\\/]/));
+    expect(files.map((parts) => parts.at(-1))).toEqual([
+      "00-frozen.png",
+      "01-first-picture.png",
+      "02-main-menu.png",
+      "03-in-play.png",
+      "04-done.png",
+    ]);
+    const runId = getLogs().find((l) => l.scriptId === "game-restart")!.runId!;
+    expect(new Set(files.map((parts) => parts.at(-2)))).toEqual(
+      new Set([`${runId}-frames`])
+    );
+    expect(JSON.stringify(getLogs())).not.toContain(".png");
+    expect(queue.recorded).toEqual([]);
+  });
+
+  test("a try that fails keeps what was there then", async () => {
+    const { sim, queue } = await restarting({ deadPlays: 9 });
+    await until(() => queue.activity()?.kind === "blocked");
+    expect(sim.keptFrames.at(-1)?.path).toEndWith("failed.png");
+  });
+
+  const wholes: [string, SimOptions][] = [
+    ["all good", { auto: "on", lavaAfterMs: 0, close: "forced" }],
+    ["no bar on the frozen Frame", { noBar: true, auto: "on" }],
+    ["the name nowhere", { inPlay: "Gone", inSave: "Pebble" }],
+    ["Play does nothing", { deadPlays: 9 }],
+  ];
+  for (const [what, options] of wholes) {
+    test(`no name and no picture of one is in any line: ${what}`, async () => {
+      await restarting(options);
+      await advance(5 * MIN);
+      const lines = getLogs();
+      expect(lines.length).toBeGreaterThan(10);
+      for (const { message } of lines) {
+        for (const name of [...SIM_NAMES, "Gone"]) {
+          expect(message).not.toContain(name);
+        }
+        // A picture on the wire is one long base64 word.
+        expect(message).not.toMatch(/[A-Za-z0-9+/=]{60,}/);
+        expect(message).not.toContain("name-picture");
+      }
+    });
+  }
 });
 
 describe("the black window", () => {

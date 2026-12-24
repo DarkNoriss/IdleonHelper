@@ -10,14 +10,13 @@ import type { Whereabouts } from "../../../../types/whereabouts";
 import type { Game, Point } from "../../../game/game";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { FrozenFrames } from "../../_shared/back-off";
-import { readAuto } from "../../game-nav/auto";
+import { keepAuto, readAuto } from "../../game-nav/auto";
 import { teleportTo, type Teleporter } from "../../game-nav/teleport";
 import { Key } from "../../keys";
 import {
   type AwayLog,
   bringBack,
   findHome,
-  keepAuto,
   mapName,
   NEWER_SAVE_MS,
 } from "./away";

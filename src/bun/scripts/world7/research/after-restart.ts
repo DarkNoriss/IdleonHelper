@@ -8,8 +8,9 @@ import type { RunSave } from "../../../save/run-save";
 import type { SaveSnapshot } from "../../../save/save-holder";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import type { CharacterBack } from "../../define-script";
+import { keepAuto } from "../../game-nav/auto";
 import type { Teleporter } from "../../game-nav/teleport";
-import { type AwayLog, bringBack, keepAuto, NEWER_SAVE_MS } from "./away";
+import { type AwayLog, bringBack, NEWER_SAVE_MS } from "./away";
 import { savedCharacterOf } from "./there-and-back";
 import {
   type BackFromBefore,

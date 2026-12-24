@@ -8,7 +8,8 @@
 // but the process and Frame of a proof, a fourth close, a start while the game
 // is there or that the app did not close, input of any Run but the restart's
 // until the right character is in play, a click of the restart on a game the
-// player started or on the map (the Players screen aside), a reader of the Local save that is left open, and on the main menu a second
+// player started or on the map (the Players screen, the X of a message from
+// Lava and AUTO of the right character aside), a reader of the Local save that is left open, and on the main menu a second
 // click on the picked character, a click on an empty place or in the bottom left
 // corner, and Play while another name is picked. Call `checkGameSims()` after
 // each test.
@@ -85,6 +86,10 @@ const FEET_Y = 459;
 const PLAYING_AT: readonly Point[] = [195, 330].flatMap((y) =>
   [320, 510, 690].map((x) => ({ x, y }))
 );
+/** The message from Lava as its Target is seen, and its X. */
+const LAVA_AT: Point = { x: 420, y: 60 };
+const LAVA_X: Point = { x: 481, y: 60 };
+const AUTO_AT: Point = { x: 640, y: 540 };
 const isNear = (a: Point, b: Point, dx = 30, dy = 20): boolean =>
   Math.abs(a.x - b.x) <= dx && Math.abs(a.y - b.y) <= dy;
 
@@ -106,6 +111,12 @@ export type SimOptions = {
   noBar?: boolean;
   /** AUTO of the character in play; off when left out. */
   auto?: "on" | "off";
+  /** How many of the first clicks on AUTO are lost. */
+  lostAutoClicks?: number;
+  /** A message from Lava comes this long after the app's Play led to the map. */
+  lavaAfterMs?: number;
+  /** How many of the first clicks on its X do nothing. */
+  lostLavaClicks?: number;
   /** The game was started and nobody picked a character since. */
   nobodyPicked?: boolean;
   /** How many of the first clicks on a character of the main menu are lost. */
@@ -173,6 +184,11 @@ export const createGameSim = (options: SimOptions = {}) => {
   let lostPicks = options.lostPicks ?? 0;
   let deadPlays = options.deadPlays ?? 0;
   let auto = options.auto ?? "off";
+  let lostAutoClicks = options.lostAutoClicks ?? 0;
+  /** From when on a message from Lava is there; null without one. */
+  let lavaFrom: number | null = null;
+  let lostLavaClicks = options.lostLavaClicks ?? 0;
+  const keptFrames: { path: string; scene: Scene; at: number }[] = [];
   let hasBar = options.noBar !== true;
   const namePictures = new WeakMap<NamePicture, string>();
   let isThere = true;
@@ -303,8 +319,12 @@ export const createGameSim = (options: SimOptions = {}) => {
       if (startedBy === "player") {
         fault(`${op} of the restart on a game the player started`);
       }
-      const isOnPlayers = on?.startsWith("ui/players") || op === "key";
-      if (scene === "map" && !isOnPlayers) {
+      const isAllowed =
+        on?.startsWith("ui/players") ||
+        op === "key" ||
+        on === "lava-x" ||
+        (on === "auto" && shownName === awaited);
+      if (scene === "map" && !isAllowed) {
         fault(`${op} of the restart on the map`);
       }
     } else if (awaited !== null) {
@@ -353,10 +373,40 @@ export const createGameSim = (options: SimOptions = {}) => {
         }
       }
     }
-    return BUTTONS[scene].includes(image) ||
-      (scene === "map" && image === `ui/auto/auto_${auto}`)
-      ? isSeen
-      : [];
+    if (scene === "map" && image === `ui/auto/auto_${auto}`) {
+      return [AUTO_AT];
+    }
+    if (image === "ui/message/lava_message") {
+      return hasLava() ? [LAVA_AT] : [];
+    }
+    return BUTTONS[scene].includes(image) ? isSeen : [];
+  };
+
+  const hasLava = (): boolean =>
+    scene === "map" && lavaFrom !== null && Date.now() >= lavaFrom;
+
+  /** What a click on the map hits, of the things a restart may click. */
+  const hitOnMap = (at: Point): "lava-x" | "auto" | undefined => {
+    if (hasLava() && isNear(at, LAVA_X, 8, 8)) {
+      return "lava-x";
+    }
+    return isNear(at, AUTO_AT) ? "auto" : undefined;
+  };
+
+  const clickOnMap = (on: ReturnType<typeof hitOnMap>): void => {
+    if (on === "lava-x") {
+      if (lostLavaClicks > 0) {
+        lostLavaClicks--;
+      } else {
+        lavaFrom = null;
+      }
+    } else if (on === "auto") {
+      if (lostAutoClicks > 0) {
+        lostAutoClicks--;
+      } else {
+        auto = auto === "on" ? "off" : "on";
+      }
+    }
   };
 
   const toMap = (): void => {
@@ -452,7 +502,12 @@ export const createGameSim = (options: SimOptions = {}) => {
           scene = "loading";
         });
         if (!does.stuckAfterPlay) {
-          later(TO_MAP_MS, toMap);
+          later(TO_MAP_MS, () => {
+            toMap();
+            if (options.lavaAfterMs !== undefined) {
+              lavaFrom = Date.now() + options.lavaAfterMs;
+            }
+          });
         }
       }
       return "play";
@@ -505,7 +560,15 @@ export const createGameSim = (options: SimOptions = {}) => {
     };
     return {
       ...game,
-      look: looking(game.look as never) as Game["look"],
+      look: looking(
+        async (target: Target, lookOptions?: { saveFrameTo?: string }) => {
+          if (lookOptions?.saveFrameTo !== undefined) {
+            const path = lookOptions.saveFrameTo;
+            keptFrames.push({ path, scene, at: Date.now() });
+          }
+          return game.look(target);
+        }
+      ) as Game["look"],
       classify: looking(game.classify),
       readSlots: looking(game.readSlots),
       readText: looking(game.readText),
@@ -547,7 +610,9 @@ export const createGameSim = (options: SimOptions = {}) => {
             "a click on the Players screen, which can switch the character"
           );
         }
-        await sending("click", on)();
+        const onMap = scene === "map" ? hitOnMap(at) : undefined;
+        await sending("click", on ?? onMap)();
+        clickOnMap(onMap);
       },
       clickAll: sending("clickAll"),
       drag: sending("drag"),
@@ -802,6 +867,9 @@ export const createGameSim = (options: SimOptions = {}) => {
       scene,
       name: shownName,
     }),
+    auto: (): "on" | "off" => auto,
+    /** The Frames that were kept, in order. */
+    keptFrames,
     isPlayersOpen: (): boolean => playersPage !== null,
     /** Whether the Local save can be read from now on. */
     setLocalSave: (problem: LocalSaveProblem | null): void => {

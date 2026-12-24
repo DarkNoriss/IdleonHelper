@@ -37,13 +37,12 @@ import type { RunSave } from "../../../save/run-save";
 import type { SaveSnapshot } from "../../../save/save-holder";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { FrozenFrames } from "../../_shared/back-off";
-import { readAuto } from "../../game-nav/auto";
+import { keepAuto, readAuto } from "../../game-nav/auto";
 import { teleportTo, type Teleporter } from "../../game-nav/teleport";
 import {
   type AwayLog,
   bringBack,
   findHome,
-  keepAuto,
   mapName,
   NEWER_SAVE_MS,
 } from "./away";

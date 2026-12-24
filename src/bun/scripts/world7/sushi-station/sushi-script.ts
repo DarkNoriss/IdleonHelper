@@ -1,11 +1,11 @@
-import { existsSync, mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { resolveImagePath } from "../../../game/image-path";
 import { assetsDir, workersDir } from "../../../paths";
 import { setState } from "../../../state-hub";
 import { logger } from "../../../utils/index";
 import { runContext } from "../../../utils/run-context";
-import { transcriptPathFor } from "../../../utils/transcript-sink";
+import { keptFrameDirFor } from "../../../utils/transcript-sink";
 import { defineScript } from "../../define-script";
 import { sushiSessions } from "./app-sessions";
 import { type AutoCycle, forgetGame, runAutoCycle } from "./auto";
@@ -33,12 +33,7 @@ const doublerTarget = () =>
  */
 const frameDirOfRun = (): string | undefined => {
   const runId = runContext.getStore()?.runId;
-  if (runId === undefined) {
-    return undefined;
-  }
-  const dir = join(dirname(transcriptPathFor(runId)), `${runId}-frames`);
-  mkdirSync(dir, { recursive: true });
-  return dir;
+  return runId === undefined ? undefined : keptFrameDirFor(runId);
 };
 
 const log = (level: "info" | "warn" | "error", msg: string): void =>

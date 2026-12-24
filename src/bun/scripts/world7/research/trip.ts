@@ -30,9 +30,9 @@ import type { Game, Point } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
 import type { SaveSnapshot } from "../../../save/save-holder";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
-import { readAuto } from "../../game-nav/auto";
+import { keepAuto, readAuto } from "../../game-nav/auto";
 import { isOnMap, teleportTo, type Teleporter } from "../../game-nav/teleport";
-import { bringBack, findHome, keepAuto, mapName, NEWER_SAVE_MS } from "./away";
+import { bringBack, findHome, mapName, NEWER_SAVE_MS } from "./away";
 import {
   nextReset,
   type OpenRoll,

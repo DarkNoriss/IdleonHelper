@@ -54,6 +54,10 @@ export type GameRestartDeps = {
   publish: (restarting: RestartingGame) => void;
   publishSwitch: (isOn: boolean) => void;
   addNotice: (notice: NewFreezeNotice) => void;
+  /** Whether a Script that starts over will set AUTO itself (#461). */
+  leavesAuto: () => boolean;
+  /** Where a Run's Kept Frames go; they show names and stay on this PC. */
+  keptFrameDir: (runId: string) => string;
 };
 
 export type GameRestart = ReturnType<typeof createGameRestart>;
@@ -67,6 +71,7 @@ export const createGameRestart = (deps: GameRestartDeps) => {
   let restart: {
     readonly since: number;
     readonly lostMs: number;
+    readonly resizeFailed: boolean;
     readonly progress: RestartProgress;
     /** When its first try began. */
     beganAt: number | null;
@@ -101,16 +106,27 @@ export const createGameRestart = (deps: GameRestartDeps) => {
   /** One try as its own Run does it, with its log lines. */
   const take = async (
     run: GameRun,
-    { progress, since, lostMs, beganAt }: NonNullable<typeof restart>,
+    {
+      progress,
+      since,
+      lostMs,
+      resizeFailed,
+      beganAt,
+    }: NonNullable<typeof restart>,
     onStep: (step: RestartStep) => void
   ): Promise<RestartEnd> => {
     logger.log(
-      `game restart: the game is frozen since ${new Date(since).toISOString()}`
+      `game restart: the game is frozen since ${new Date(since).toISOString()}; the last Heartbeat was ${seconds(lostMs)} s old then`
+    );
+    logger.log(
+      `game restart: the resize of the Freeze check woke the game: ${resizeFailed ? "not known, it failed" : "no"}`
     );
     const end = await takeRestartSteps({
       run,
       control,
       progress,
+      leavesAuto: deps.leavesAuto,
+      keptFrameDir: deps.keptFrameDir,
       beforeClose: () => engine().cutOff({ frozeAt: since, adhoc: true }),
       onStep: (step) => {
         logger.log(`game restart: ${step}`);
@@ -283,7 +299,7 @@ export const createGameRestart = (deps: GameRestartDeps) => {
      * A proof, with the block already on it. Allows a restart when it is known
      * who was in play; it begins with `goOn`.
      */
-    proven: ({ picture, since, save }: FreezeProof): void => {
+    proven: ({ picture, since, save, resizeFailed }: FreezeProof): void => {
       const character = block.frozen()?.character ?? null;
       const place = character?.place ?? null;
       if (character === null || place === null) {
@@ -297,6 +313,7 @@ export const createGameRestart = (deps: GameRestartDeps) => {
       restart = {
         since,
         lostMs: Math.max(0, since - save.heartbeat),
+        resizeFailed,
         progress: newRestartProgress({
           proven: picture,
           character: { ...character, place },

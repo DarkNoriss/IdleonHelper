@@ -55,6 +55,9 @@ export type FreezeProof = {
   readonly since: number;
   /** The Local save as last read: who was in play, and the names. */
   readonly save: LocalSave;
+  /** The last resize did not go through, so it is not known whether one wakes
+   *  this game. */
+  readonly resizeFailed: boolean;
 };
 
 export type FreezeCheckDeps = {
@@ -227,6 +230,7 @@ export const createFreezeCheck = (deps: FreezeCheckDeps) => {
     let reading: LocalSaveReading | null = null;
     let writeGapMs = UNKNOWN_WRITE_GAP_MS;
     let isResized = false;
+    let resizeFailed = false;
 
     const limitMs = (): number => writeGapMs + 2 * LIMIT_MARGIN_MS;
     const show = (): void =>
@@ -280,10 +284,17 @@ export const createFreezeCheck = (deps: FreezeCheckDeps) => {
     /** The last try before the verdict; null when it did not help. */
     const resize = async (): Promise<End | null> => {
       isResized = true;
+      resizeFailed = false;
+      const tellWoke = (answer: string): void =>
+        log(
+          "log",
+          `the resize woke the game: ${resizeFailed ? "not known, it failed" : answer}`
+        );
       try {
         await orStop(control.resizeWindow());
       } catch (error) {
         token.throwIfCancelled();
+        resizeFailed = true;
         log("warn", `the resize failed - ${errorMessage(error)}`);
       }
       let changes = 0;
@@ -300,12 +311,12 @@ export const createFreezeCheck = (deps: FreezeCheckDeps) => {
           quietFrom = Date.now();
           changes++;
           if (changes >= AWAKE_CHANGES) {
-            log("log", "the resize woke the game: yes");
+            tellWoke("yes");
             return { kind: "moved", woke: true };
           }
         }
       }
-      log("log", "the resize woke the game: no");
+      tellWoke("no");
       return null;
     };
 
@@ -341,7 +352,7 @@ export const createFreezeCheck = (deps: FreezeCheckDeps) => {
           if (isResized) {
             return {
               kind: "proven",
-              proof: { picture, since, save: save.save },
+              proof: { picture, since, save: save.save, resizeFailed },
             };
           }
           const end = await resize();

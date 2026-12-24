@@ -8,27 +8,25 @@ import type { QueueEngine } from "../queue/engine";
 import { logger } from "../utils/logger";
 import { createBlockedLook } from "./blocked-look";
 import { createFreezeCheck, type FreezeCheckDeps } from "./freeze-check";
-import { createGameRestart } from "./game-restart";
+import { createGameRestart, type GameRestartDeps } from "./game-restart";
 import { keepCharacter } from "./kept-character";
 import { type BackInPlay, createQueueBlock } from "./queue-block";
 
-export type QueueFreezeDeps = Pick<
-  FreezeCheckDeps,
-  "game" | "openLocalSave"
-> & {
-  control: GameControl;
-  publish: (activity: FreezeActivity | null) => void;
-  /** Shows whether "restart a frozen game" is on. */
-  publishSwitch: (isOn: boolean) => void;
-  addNotice: (notice: NewFreezeNotice) => void;
-  /** The Queue; asked for late, because the engine is made with this. */
-  engine: () => Pick<
-    QueueEngine,
-    "cutOff" | "goOn" | "allowAdhoc" | "runOwn" | "get"
-  >;
-  /** Hears with which game and character the Queue goes on, before it does. */
-  onBack?: (back: BackInPlay | null) => void;
-};
+export type QueueFreezeDeps = Pick<FreezeCheckDeps, "game" | "openLocalSave"> &
+  Pick<GameRestartDeps, "leavesAuto" | "keptFrameDir"> & {
+    control: GameControl;
+    publish: (activity: FreezeActivity | null) => void;
+    /** Shows whether "restart a frozen game" is on. */
+    publishSwitch: (isOn: boolean) => void;
+    addNotice: (notice: NewFreezeNotice) => void;
+    /** The Queue; asked for late, because the engine is made with this. */
+    engine: () => Pick<
+      QueueEngine,
+      "cutOff" | "goOn" | "allowAdhoc" | "runOwn" | "get"
+    >;
+    /** Hears with which game and character the Queue goes on, before it does. */
+    onBack?: (back: BackInPlay | null) => void;
+  };
 
 export const createQueueFreeze = (deps: QueueFreezeDeps) => {
   const { control, game, openLocalSave, publish, engine } = deps;
@@ -49,6 +47,8 @@ export const createQueueFreeze = (deps: QueueFreezeDeps) => {
     publish,
     publishSwitch: deps.publishSwitch,
     addNotice: deps.addNotice,
+    leavesAuto: deps.leavesAuto,
+    keptFrameDir: deps.keptFrameDir,
   });
   const { watchRun } = createFreezeCheck({
     control,

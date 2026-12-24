@@ -6,6 +6,7 @@
 //
 // A game the player started is never closed, clicked or resized.
 
+import { join } from "node:path";
 import { errorMessage } from "../../shared/error-message";
 import type { RestartFailure, RestartStep } from "../../shared/freeze";
 import type {
@@ -15,8 +16,10 @@ import type {
 } from "../game/game-control";
 import type { GameRun } from "../game/game-run";
 import { GameError, isCancellation } from "../game/protocol";
+import { MAIN_MENU_PLAY } from "../scripts/game-nav/main-menu";
 import { delay } from "../utils/cancellation-token";
 import { logger } from "../utils/logger";
+import { clearTheWay, putAutoBack } from "./arrival";
 import { isSameStart } from "./blocked-look";
 import { lookInPlay } from "./in-play";
 import { compareInBar, type KeptCharacter } from "./kept-character";
@@ -81,6 +84,8 @@ type Seen =
   | { kind: "black" }
   | { kind: "gone" };
 
+const inSeconds = (ms: number): string => `${(ms / SECOND_MS).toFixed(1)} s`;
+
 const codeOf = (error: unknown) =>
   error instanceof GameError ? error.code : null;
 
@@ -103,6 +108,11 @@ export type RestartStepsDeps = {
   progress: RestartProgress;
   /** After the last look and before the close: ends the Runs on the game. */
   beforeClose: () => Promise<void>;
+  /** Whether a Script that starts over will set AUTO itself (#461). */
+  leavesAuto: () => boolean;
+  /** Where the Run's Kept Frames go. They show names: their path and what is
+   *  on them is not for the log. */
+  keptFrameDir: (runId: string) => string;
   onStep: (step: RestartStep) => void;
 };
 
@@ -112,6 +122,8 @@ export const takeRestartSteps = async ({
   control,
   progress,
   beforeClose,
+  leavesAuto,
+  keptFrameDir,
   onStep,
 }: RestartStepsDeps): Promise<RestartEnd> => {
   const { game, token } = run;
@@ -144,6 +156,23 @@ export const takeRestartSteps = async ({
     }
   };
 
+  let kept = 0;
+  /** Keeps a Frame of what is there now; without one the restart goes on. */
+  const keepFrame = async (what: string): Promise<void> => {
+    try {
+      const file = `${String(kept).padStart(2, "0")}-${what}.png`;
+      await game.look(MAIN_MENU_PLAY, {
+        saveFrameTo: join(keptFrameDir(run.runId), file),
+      });
+      kept++;
+    } catch {
+      token.throwIfCancelled();
+      // As with a black window or a Closed game. Why is left out: it can hold
+      // the path.
+      logger.log(`game restart: no Frame could be kept (${what})`);
+    }
+  };
+
   const isOwn = (process: GameProcess): boolean => {
     if (progress.isStartOpen && !isSameStart(process, proven.process)) {
       progress.isStartOpen = false;
@@ -158,6 +187,7 @@ export const takeRestartSteps = async ({
     if (progress.closes >= MAX_CLOSES) {
       return failed("closes-used");
     }
+    await keepFrame("frozen");
     await beforeClose();
     token.throwIfCancelled();
     progress.isClosing = true;
@@ -166,7 +196,11 @@ export const takeRestartSteps = async ({
       progress.closes++;
       progress.mayStart = true;
       logger.log(
-        `game restart: the game is closed, ${closed.forceMs === null ? "it went when asked" : "it had to be forced"}`
+        `game restart: the game is closed, ${
+          closed.forceMs === null
+            ? `it went ${inSeconds(closed.askMs)} after it was asked`
+            : `it had to be forced: asked for ${inSeconds(closed.askMs)}, gone ${inSeconds(closed.forceMs)} after that, ${closed.forcedChildren} child processes ended one by one`
+        }; Steam's Running is ${closed.steamStillCounts ? "still 1" : "0"} after ${inSeconds(closed.steamMs)}`
       );
     } catch (error) {
       if (isCancellation(error)) {
@@ -216,8 +250,11 @@ export const takeRestartSteps = async ({
     const wasOpen = progress.isStartOpen;
     progress.isStartOpen = true;
     try {
-      const { process } = await control.startGame(run);
-      progress.own = process;
+      const started = await control.startGame(run);
+      progress.own = started.process;
+      logger.log(
+        `game restart: the game is started: its process came after ${inSeconds(started.processMs)}, its window after ${inSeconds(started.windowMs)}; Steam ${started.steamWasRunning ? "was running" : "was not running"}${started.steamUpdated ? " and updated the game" : ""}; the Windows session was ${started.sessionConnected ? "connected" : "disconnected"}`
+      );
       progress.isStartOpen = false;
       return null;
     } catch (error) {
@@ -242,17 +279,37 @@ export const takeRestartSteps = async ({
     }
   };
 
-  const resize = async (): Promise<void> => {
+  const resize = async (): Promise<boolean> => {
     try {
       await control.resizeWindow();
+      return true;
     } catch (error) {
       logger.warn(`game restart: the resize failed - ${errorMessage(error)}`);
+      return false;
     }
   };
 
   /** A character is in play: which one? */
   const arrive = async ({ process }: StillPicture): Promise<RestartEnd> => {
     enter("in-play");
+    // What covers the game now is on this Frame, a time-away panel for one.
+    await keepFrame("in-play");
+    const isOurs = isOwn(process);
+    if (isOurs) {
+      await clearTheWay({ game, token });
+    }
+    const who = await seeWhoIsBack(process, isOurs);
+    if (who.kind === "back" && isOurs) {
+      await putAutoBack({ game, token, before: character.auto, leavesAuto });
+      await keepFrame("done");
+    }
+    return who;
+  };
+
+  const seeWhoIsBack = async (
+    process: GameProcess,
+    isOurs: boolean
+  ): Promise<RestartEnd> => {
     const back = {
       process,
       isRestarted: !isSameStart(process, proven.process),
@@ -264,7 +321,7 @@ export const takeRestartSteps = async ({
         ? { kind: "back", back: { ...back, character: "same" } }
         : { kind: "other-character" };
     }
-    if (!isOwn(process)) {
+    if (!isOurs) {
       return { kind: "back", back: { ...back, character: "unknown" } };
     }
     return (await isInPlayAtPlace({ game, token, place: character.place }))
@@ -281,18 +338,38 @@ export const takeRestartSteps = async ({
     let hasPlayed = false;
     let end = Date.now() + MAIN_MENU_WITHIN_MS;
     let resizeAt = Date.now();
+    /** For the log: only a window that came in this try is measured. */
+    const windowAt = isNew ? Date.now() : null;
+    let resizes = 0;
+    let pictureAt: number | null = null;
+    let playAt = 0;
     // A window the app just made is resized whatever it shows.
     if (isNew) {
-      await resize();
+      resizes += Number(await resize());
       resizeAt += RESIZE_EVERY_MS;
     }
     for (;;) {
       const seen = await see();
+      const seenAt = Date.now();
       if (seen.kind === "picture") {
+        if (pictureAt === null) {
+          pictureAt = seenAt;
+          if (windowAt !== null) {
+            logger.log(
+              `game restart: the first picture came ${inSeconds(seenAt - windowAt)} after the window, with ${resizes} resizes`
+            );
+            await keepFrame("first-picture");
+          }
+        }
         const isOurs = isOwn(seen.picture.process);
         const look = await lookInPlay({ game, control });
         token.throwIfCancelled();
         if (look.inPlay) {
+          if (hasPlayed) {
+            logger.log(
+              `game restart: in play ${inSeconds(seenAt - playAt)} after Play`
+            );
+          }
           return arrive(look.picture);
         }
         if (!isOurs) {
@@ -300,7 +377,19 @@ export const takeRestartSteps = async ({
         }
         if (look.because === "main-menu" && !hasPlayed) {
           enter("picking");
-          const pick = await pickCharacter({ game, control, token, character });
+          logger.log(
+            `game restart: the Play button is there, ${windowAt === null ? "not measured how long it took: the window was there before this try" : `${inSeconds(seenAt - pictureAt)} after the first picture`}`
+          );
+          await keepFrame("main-menu");
+          const pick = await pickCharacter({
+            game,
+            control,
+            token,
+            character,
+            onPlay: () => {
+              playAt = Date.now();
+            },
+          });
           switch (pick.kind) {
             case "not-found":
               return { kind: "name-not-found" };
@@ -317,17 +406,22 @@ export const takeRestartSteps = async ({
         (progress.own !== null || progress.isStartOpen) &&
         Date.now() >= resizeAt
       ) {
-        await resize();
+        resizes += Number(await resize());
         resizeAt = Date.now() + RESIZE_EVERY_MS;
       }
       if (Date.now() >= end) {
+        if (windowAt !== null && pictureAt === null) {
+          logger.warn(
+            `game restart: no picture ${inSeconds(Date.now() - windowAt)} after the window, with ${resizes} resizes`
+          );
+        }
         return failed(hasPlayed ? "not-in-play" : "no-main-menu");
       }
       await delay(LOOK_MS, token);
     }
   };
 
-  try {
+  const goOn = async (): Promise<RestartEnd> => {
     const seen = await see();
     let isGone = seen.kind === "gone";
     if (
@@ -359,7 +453,15 @@ export const takeRestartSteps = async ({
         return end;
       }
     }
-    return await bringIntoPlay();
+    return bringIntoPlay();
+  };
+
+  try {
+    const end = await goOn();
+    if (end.kind !== "back") {
+      await keepFrame(end.kind);
+    }
+    return end;
   } catch (error) {
     token.throwIfCancelled();
     if (isCancellation(error)) {

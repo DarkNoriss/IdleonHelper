@@ -18,7 +18,9 @@ export const createSimQueue = (
   scripts: Record<
     string,
     ScriptDescriptor["run"] | Omit<ScriptDescriptor, "id" | "name">
-  >
+  >,
+  /** Whether a Script that starts over will set AUTO itself. */
+  leavesAuto: () => boolean = () => false
 ) => {
   const starts: string[] = [];
   const ends: SimRunEnd[] = [];
@@ -35,6 +37,8 @@ export const createSimQueue = (
     publish: board.setActivity,
     publishSwitch: board.setRestartOn,
     addNotice: board.addNotice,
+    leavesAuto,
+    keptFrameDir: (runId) => `C:/kept/${runId}-frames`,
     engine: () => engine,
     onBack: (back) => {
       backs.push(back);

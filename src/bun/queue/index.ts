@@ -8,8 +8,9 @@ import {
   LOCAL_SAVE_WORKER_FILE,
 } from "../local-save/local-save-thread";
 import { workersDir } from "../paths";
+import { researchKeepsWayHome } from "../scripts/world7/research/app-memory";
 import { setState } from "../state-hub";
-import { beginRun, endRun, logger } from "../utils/index";
+import { beginRun, endRun, keptFrameDirFor, logger } from "../utils/index";
 import { createQueueEngine } from "./engine";
 import { createFreezeBoard } from "./freeze-board";
 
@@ -32,6 +33,8 @@ const queueFreeze = createQueueFreeze({
   publish: freezeBoard.setActivity,
   publishSwitch: freezeBoard.setRestartOn,
   addNotice: freezeBoard.addNotice,
+  leavesAuto: researchKeepsWayHome,
+  keptFrameDir: keptFrameDirFor,
   engine: () => queueEngine,
   onBack: (back) => queueEngine.gameIsBack(back),
 });

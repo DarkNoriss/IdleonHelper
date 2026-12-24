@@ -59,6 +59,7 @@ export const pickCharacter = async ({
   control,
   token,
   character: { name, place },
+  onPlay,
 }: {
   game: Pick<Game, "look" | "click">;
   control: Pick<GameControl, "compareName">;
@@ -66,6 +67,8 @@ export const pickCharacter = async ({
   character: Pick<KeptCharacter, "name"> & {
     place: NonNullable<KeptCharacter["place"]>;
   };
+  /** Hears each press of Play, as it is sent. */
+  onPlay?: () => void;
 }): Promise<CharacterPick> => {
   const seePanel = () => control.compareName(name, "panel");
 
@@ -142,6 +145,7 @@ export const pickCharacter = async ({
         return { kind: press === 1 ? "no-menu" : "entering" };
       }
       logger.log("main menu: the right character is picked, pressing Play");
+      onPlay?.();
       await clickPlay(game);
       if (await hasLeft()) {
         return { kind: "entering" };
