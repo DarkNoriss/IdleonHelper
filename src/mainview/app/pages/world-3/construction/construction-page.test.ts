@@ -533,7 +533,10 @@ describe("the Buildings button", () => {
           kind: "ready",
           glance: readGlance(saveText(data))!,
           newer: false,
+          rawJson: "",
         },
+        ...PAGE,
+        plan: PLANNING,
         opened,
         buttons: {
           buildings: (levels) => {
