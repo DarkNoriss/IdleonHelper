@@ -80,7 +80,7 @@ The same **Mine Currency** makes 7.55 times the **Strength** by the plan and 2.7
 
 - **Time**, on a PC in use: 17, 21 and 34 ms for one choice on average over all **Turns**, and 36, 58 and 97 ms at START, where the most is left to play. About 0.3 s for the largest kit.
 - **Every safe tile** is tried too where a grid has many more than 24. With 45 tiles that won 39% where 24 tiles won 27%.
-- **The short search** bought the same 105 levels as the full one, two of them in another order, in 33 to 61 s instead of 147 to 166 s. With only 1M or 2.5M of the currency the two differ by a level or two, and by 2% of **Strength** at most.
+- **The short search** bought the same 105 levels as the full one, two of them in another order, in 33 to 61 s instead of 147 to 166 s. With only 1M or 2.5M of the currency the two differ by 2 or 3 levels, and by 2% of **Strength** at most.
 - **Mine Currency per hour unknown**: no currency upgrade is bought, and the plan saves up for the best upgrade without a limit, as a buy cannot be undone.
 - **A currency upgrade that pays back is bought also while it saves up**, as in the model behind ADR 0073.
 - **A small buy** may not put the upgrade it saves up for out of the 7 days.
