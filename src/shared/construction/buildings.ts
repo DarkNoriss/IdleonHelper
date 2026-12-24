@@ -29,7 +29,7 @@ const rule = (
 
 const PRINTER = 0;
 const LIBRARY = 1;
-const COST_CRUNCHER = 5;
+export const COST_CRUNCHER = 5;
 const TRAPPER_DRONE = 6;
 const FIRST_TOWER = 9;
 const FIRST_SHRINE = 18;
@@ -268,7 +268,7 @@ export const trimmedSpeed = ({ bonuses }: ConstructionSave): number | null =>
 // ── The plan ────────────────────────────────────────────────────────────────
 
 /** The last Build slot, which fills the Yellow Jellyfish while it is empty. */
-const JELLYFISH_SLOT = 7;
+export const JELLYFISH_SLOT = 7;
 /** Build slots every account has. */
 const SLOTS_BASE = 2;
 

@@ -30,7 +30,7 @@ const GLANCE = readGlance(SAVE)!;
 const JOB: BoardPlanJob = { rawJson: SAVE, goal: "auto", steps: 100_000 };
 const PLAN = planBoard(JOB);
 const STORE = "../../../../store/ui-prefs";
-const PAGE = { goal: "auto", onGoal: () => {} } as const;
+const PAGE = { goal: "auto", onGoal: () => {}, now: 0 } as const;
 
 const page = (
   plan: BoardPlanState,

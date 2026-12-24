@@ -22,6 +22,7 @@ import {
   type GoalWeights,
   goalScore,
   goalWeights,
+  LEAST_GAIN,
   scoreRates,
 } from "./goal";
 import {
@@ -70,8 +71,6 @@ export type PlanOptions = {
 
 /** What a change must add to the goal for each of its drags: 0.05%. */
 const LEAST_PER_DRAG = 0.0005;
-/** A board is laid again only from 1% of the goal on. */
-const LEAST_GAIN = 0.01;
 /** Takes about 5 s on the supervisor's PC with the search that follows. */
 const STEPS = 1_000_000;
 const RUNS = 40;

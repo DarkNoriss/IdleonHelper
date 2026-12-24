@@ -14,9 +14,16 @@ import { createGlanceReader } from "./glance-off-thread";
 import type { RowKey } from "./rows";
 import type { BoardPlanState } from "./use-board-plan";
 
+/** When the app got the Save, and what the time is. */
+const NOW = 1_800_000_000_000;
+
 /** The Sample Save's text, with keys of `data` replaced. */
 const saveText = (data: Record<string, unknown> = {}): string =>
-  JSON.stringify({ ...sampleSave, data: { ...sampleSave.data, ...data } });
+  JSON.stringify({
+    ...sampleSave,
+    data: { ...sampleSave.data, ...data },
+    lastUpdated: NOW,
+  });
 
 /** Only these Cogs, by their place. */
 const cogs = (own: Record<number, SavedCog>) => ({
@@ -67,7 +74,7 @@ const goodAsIs = (data: Record<string, unknown>): BoardPlanState => {
     },
   };
 };
-const PAGE = { goal: "auto", onGoal: () => {} } as const;
+const PAGE = { goal: "auto", onGoal: () => {}, now: NOW } as const;
 const PLANNING: BoardPlanState = { kind: "planning" };
 
 const render = (
@@ -533,7 +540,10 @@ describe("the Buildings button", () => {
           kind: "ready",
           glance: readGlance(saveText(data))!,
           newer: false,
+          rawJson: "",
         },
+        ...PAGE,
+        plan: PLANNING,
         opened,
         buttons: {
           buildings: (levels) => {
@@ -734,6 +744,111 @@ describe("what is left to you", () => {
     );
     expect(html).not.toContain("data-left");
     expect(html).not.toContain("Left to you");
+  });
+});
+
+describe("what is due", () => {
+  /** Every Building levels or waits, no Flag or Jewel Cog is left to do. */
+  const quiet = {
+    ...SALTS,
+    ...tower({ others: 5000 }),
+    ...cogs({ 40: { name: "Cog0A00", a: 100, c: 100 } }),
+    ...locked({}),
+    ...optLacc({ 414: 5 }),
+  };
+  const due = (html: string) =>
+    Object.fromEntries(
+      [
+        ...html.matchAll(
+          /data-row="(\w+)".*?data-due="([\w ]+)">(.*?)<\/button>/g
+        ),
+      ].map(([, row, state, why]) => [row, [state, text(why!).split(" : ")[1]]])
+    );
+  const count = (html: string) =>
+    text(/data-due-count="">(.*?)<\/div>/.exec(html)![1]!);
+
+  it("is counted in the head, and each row says why", () => {
+    const html = render(
+      { ...SALTS, ...EIGHT_SLOTS, ...optLacc({ 414: 2 }) },
+      null
+    );
+    expect(count(html)).toBe("2 of 5 jobs are due · 2 wait for the plan");
+    expect(due(html)).toEqual({
+      buildings: [
+        "due",
+        expect.stringContaining(
+          "Boulder Roller, Poisonic Elder, Frozone Malone are full"
+        ),
+      ],
+      flags: ["not due", "the Flags still fill"],
+      trash: ["not known", "it waits for the plan"],
+      board: ["not known", "it waits for the plan"],
+      collect: ["due", expect.stringContaining("3 Jewel Cogs left today")],
+    });
+  });
+
+  it("gives the reason also when nothing is due", () => {
+    const html = render(quiet, null, undefined, goodAsIs(quiet));
+    expect(count(html)).toBe("No job is due");
+    expect(due(html)).toEqual({
+      buildings: ["not due", expect.stringContaining("highest level")],
+      flags: ["not due", "every Cog slot is open"],
+      trash: ["not due", "there is no Surplus Cog"],
+      board: ["not due", expect.stringContaining("no plan found gains 1%")],
+      collect: [
+        "not due",
+        "no Jewel Cog is left today; no Cog waits at the makers",
+      ],
+    });
+  });
+
+  it("says of how many jobs it is not known", () => {
+    const html = render(
+      { ...quiet, ...tower({ others: "x", makers: ["x", "x", "x", "x"] }) },
+      null,
+      undefined,
+      goodAsIs(quiet)
+    );
+    expect(count(html)).toBe("No job is due · of 2 it is not known");
+    expect(due(html).buildings).toEqual([
+      "not known",
+      expect.stringContaining("27 Buildings cannot be read"),
+    ]);
+  });
+});
+
+describe("what comes later", () => {
+  const later = (html: string) =>
+    [...html.matchAll(/data-later="(\w+)">(.*?)<\/li>/g)].map(
+      ([, kind, words]) => [kind, text(words!)]
+    );
+  const DATA = {
+    ...GEM_SHOP,
+    TimeAway: JSON.stringify({
+      GlobalTime: NOW / 1000 - 9000,
+      ShopRestock: 7200,
+    }),
+  };
+
+  it("is a short list, soonest first, by the clock of the app", () => {
+    expect(later(render(DATA, null, undefined, goodAsIs(DATA)))).toEqual([
+      ["reset", "in about 2 hours: the daily reset"],
+      [
+        "building",
+        "in about 3 days: Voidinator is full, by today's build rate",
+      ],
+      [
+        "cogSlot",
+        "in about 16 months: the next Cog slot opens (right Side column, place 8), by today's Flaggy rate",
+      ],
+    ]);
+  });
+
+  it("leaves out what hangs on the plan until it is there", () => {
+    const html = render(DATA, null);
+    expect(later(html).map(([kind]) => kind)).toEqual(["reset", "building"]);
+    expect(text(html)).toContain("The next Cog slot waits for the plan");
+    expect(text(render(locked({}), null))).not.toContain("waits for the plan:");
   });
 });
 
