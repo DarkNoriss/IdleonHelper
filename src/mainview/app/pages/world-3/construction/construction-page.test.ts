@@ -524,6 +524,74 @@ describe("the Buildings", () => {
   });
 });
 
+describe("the Buildings button", () => {
+  const press = (data: Record<string, unknown>, opened: RowKey | null) => {
+    const given: unknown[] = [];
+    const html = renderToStaticMarkup(
+      createElement(ConstructionView, {
+        state: {
+          kind: "ready",
+          glance: readGlance(saveText(data))!,
+          newer: false,
+        },
+        opened,
+        buttons: {
+          buildings: (levels) => {
+            given.push(levels);
+            return "THE BUTTON";
+          },
+        },
+      })
+    );
+    const from = html.indexOf('data-action="buildings"');
+    const said = text(
+      `<i ${html.slice(from, html.indexOf("</section>", from))}`
+    );
+    return { given, said };
+  };
+  /** Boulder Roller is Full, the others are Unpaid; salt 1 is short. */
+  const busy = {
+    ...SALTS,
+    ...tower({
+      levels: { 5: 60, 9: 142, 11: 172, 12: 185, 16: 185 },
+      unpaid: [9, 12, 16],
+      progress: { 11: 1e30 },
+      slots: [11],
+      others: 5000,
+    }),
+  };
+
+  it("says what it pays by kind and number, also while the row is closed", () => {
+    const { given, said } = press(busy, null);
+    expect(said).toContain(
+      "THE BUTTON Pays 617 of salt 2 and 576 of salt 5, gone for good:"
+    );
+    expect(said).toContain(
+      "Boulder Roller to level 173 (214 of salt 2), Frozone Malone to level 186 (403 of salt 2) and Poisonic Elder to level 186 (576 of salt 5)."
+    );
+    expect(said).not.toContain("Pulse Mage");
+    expect(given).toEqual([
+      [
+        { building: 11, level: 173 },
+        { building: 12, level: 186 },
+        { building: 16, level: 186 },
+      ],
+    ]);
+  });
+
+  it("stays usable with nothing to pay, and says so", () => {
+    const { given, said } = press(
+      {
+        ...SALTS,
+        ...tower({ levels: { 5: 60, 9: 142 }, unpaid: [9], others: 5000 }),
+      },
+      "buildings"
+    );
+    expect(said).toContain("THE BUTTON Pays nothing");
+    expect(given).toEqual([[]]);
+  });
+});
+
 describe("the trash", () => {
   const same = { name: "Cog3A00", d: 100 };
   const board = Object.fromEntries(

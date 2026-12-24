@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { BOARD_PLACES, EMPTY, SIDE_FROM } from "@/shared/construction/rules";
 import { BoardDetail, type Planned } from "./board";
 import { BuildingsDetail } from "./buildings";
+import { BuildingsAction, type BuildingsButton } from "./buildings-action";
 import { CollectDetail } from "./collect";
 import { FlagsDetail } from "./flags";
 import { flagsMore, flagsText } from "./flags-words";
@@ -23,11 +24,18 @@ import { count, SIDE_COLUMNS_LOCKED } from "./words";
 
 export type RowKey = "buildings" | "flags" | "trash" | "board" | "collect";
 
+/** The buttons of the rows that have one. */
+export type RowButtons = { buildings?: BuildingsButton };
+
+const NO_BUTTONS: RowButtons = {};
+
 type Row = {
   key: RowKey;
   title: string;
   now: (glance: ConstructionGlance, planned: Planned) => string;
   more: (glance: ConstructionGlance, planned: Planned) => string;
+  /** The row's button and what a press does, in view also while it is closed. */
+  action?: (glance: ConstructionGlance, buttons: RowButtons) => ReactNode;
   detail: (
     glance: ConstructionGlance,
     planned: Planned,
@@ -67,6 +75,8 @@ const ROWS: readonly Row[] = [
     title: "Buildings",
     now: buildingsText,
     more: buildingsMore,
+    action: (glance, { buildings }) =>
+      buildings && <BuildingsAction button={buildings} glance={glance} />,
     detail: (glance) => <BuildingsDetail glance={glance} />,
   },
   {
@@ -109,15 +119,17 @@ export const Rows = ({
   open,
   onOpen,
   pointed,
+  buttons = NO_BUTTONS,
 }: {
   glance: ConstructionGlance;
   planned: Planned;
   open: RowKey | null;
   onOpen: (row: RowKey | null) => void;
   pointed: number | null;
+  buttons?: RowButtons;
 }) => (
   <div className="overflow-hidden rounded-[5px] border border-border bg-panel">
-    {ROWS.map(({ key, title, now, more, detail }) => {
+    {ROWS.map(({ key, title, now, more, action, detail }) => {
       const isOpen = open === key;
       return (
         <section
@@ -146,6 +158,7 @@ export const Rows = ({
               </span>
             </span>
           </button>
+          {action?.(glance, buttons)}
           {isOpen && (
             <div className="border-t border-border-soft bg-panel-2/40 px-4 py-3">
               {detail(glance, planned, pointed)}

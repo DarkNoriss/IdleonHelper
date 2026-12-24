@@ -1,6 +1,6 @@
 # A screen is read before and after each click, and "cannot tell" is an answer
 
-_#473, on the findings of #466. Nothing is built yet._
+_#473, on the findings of #466. The helper, the reads and the way in are built (#514); live check still open._
 
 This is how a **Script** reaches and reads a screen of the game from now on, for every new screen and every one that is reworked. ADR 0070 already says that input can be lost and must be read back; this adds where to click and what a read may answer.
 
