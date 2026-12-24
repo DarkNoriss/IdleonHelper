@@ -12,12 +12,13 @@ import {
 } from "../../../game/test-backend";
 import { createFrameGame } from "../../_shared/testing/frame-game";
 import {
-  isPrinted,
   isSmallCog,
   isSmallCogKnown,
   lettersOf,
+  readNumbers,
   spareNumber,
 } from "./cog-numbers";
+import { readSparePictures } from "./construction-screen";
 
 const { cogs } = constructionCogs(sampleConstruction());
 /** The first page of Spare places. */
@@ -72,22 +73,22 @@ describe.skipIf(!hasBackend())("on real Frames", () => {
   afterAll(async () => {
     await backend.stop();
   });
-  /** The same letter is read for many numbers: once is enough. */
-  const on = (frame: string): Pick<Game, "readText" | "readSlots"> => {
-    const game = createFrameGame(
+  const on = (frame: string): Game =>
+    createFrameGame(
       backend,
       join(import.meta.dirname, "frames", `${frame}.png`)
     );
-    const read = new Map<string, ReturnType<Game["readText"]>>();
-    return {
-      readSlots: (request) => game.readSlots(request),
-      readText: (request) => {
-        const key = JSON.stringify(request.region);
-        const text = read.get(key) ?? game.readText(request);
-        read.set(key, text);
-        return text;
-      },
-    };
+  /** Which of these numbers the Cog on the place shows. */
+  const shown = async (
+    frame: string,
+    place: number,
+    numbers: readonly string[]
+  ): Promise<string[]> => {
+    const { printed } = await readNumbers(
+      on(frame),
+      numbers.map((number) => ({ place, number }))
+    );
+    return numbers.filter((_, i) => printed[i]);
   };
 
   test.each([
@@ -97,48 +98,59 @@ describe.skipIf(!hasBackend())("on real Frames", () => {
   ] as const)(
     "%s: each Cog shows its own number, and no other",
     async (frame, mode) => {
-      const game = on(frame);
       for (const place of PAGE_1) {
         const number = spareNumber(cogs[place]!, mode);
-        expect([place, await isPrinted(game, place, number)]).toEqual([
+        const tried = new Set([number, ...notQuite(number), "33.7K", "8%"]);
+        expect([place, await shown(frame, place, [...tried])]).toEqual([
           place,
-          true,
+          [number],
         ]);
-        for (const other of [...notQuite(number), "33.7K", "8%"]) {
-          if (other !== number) {
-            expect([place, other, await isPrinted(game, place, other)]).toEqual(
-              [place, other, false]
-            );
-          }
-        }
       }
     }
   );
 
+  test("a whole page is read off one Frame, and one wrong number is told", async () => {
+    const game = on("cogs-tight-page-1");
+    let frames = 0;
+    const counted: Pick<Game, "readTexts"> = {
+      readTexts: (request) => {
+        frames++;
+        return game.readTexts(request);
+      },
+    };
+    const page = TIGHT[0]!.map((number, i) => ({ place: 108 + i, number }));
+    expect((await readNumbers(counted, page)).printed).toEqual(
+      page.map(() => true)
+    );
+    expect(frames).toBe(1);
+    const wrong = page.with(6, { ...page[6]!, number: "111K" });
+    expect((await readNumbers(counted, wrong)).printed).toEqual(
+      page.map((_, i) => i !== 6)
+    );
+  });
+
   test.each(TIGHT.map((numbers, i) => [i + 1, numbers] as const))(
     "with the letters a pixel closer, page %i: each Cog's own number, and no other",
     async (page, numbers) => {
-      const game = on(`cogs-tight-page-${page}`);
       const printed = numbers.filter((number) => number !== "-");
       for (const [k, own] of numbers.entries()) {
         const place = 108 + 15 * (page - 1) + k;
         // Another Cog's: the next one's on the page.
         const next = printed[(printed.indexOf(own) + 1) % printed.length]!;
         const tried = own === "-" ? [next] : [own, ...notQuite(own), next];
-        const read: string[] = [];
-        for (const number of new Set(tried)) {
-          if (await isPrinted(game, place, number)) {
-            read.push(number);
-          }
-        }
+        const read = await shown(`cogs-tight-page-${page}`, place, [
+          ...new Set(tried),
+        ]);
         expect([place, read]).toEqual([place, own === "-" ? [] : [own]]);
       }
     }
   );
 
   test("no number reads where none is printed, or another rate is", async () => {
-    expect(await isPrinted(on("cogs-page-1"), 108, "133K")).toBe(false);
-    expect(await isPrinted(on("cogs-display-exp"), 108, "133K")).toBe(false);
+    expect(await shown("cogs-page-1", 108, ["133K"])).toEqual([]);
+    expect(await shown("cogs-display-exp", 108, ["133K"])).toEqual([]);
+    // No Spare place.
+    expect(await shown("cogs-tight-page-1", 107, ["133K"])).toEqual([]);
   });
 
   test("Small cogs, each told from every other kind", async () => {
@@ -147,13 +159,15 @@ describe.skipIf(!hasBackend())("on real Frames", () => {
     );
     expect(new Set(small.map(({ cog }) => cog.name)).size).toBe(11);
     for (const { cog, place } of small) {
-      const game = on(`cogs-left-page-${Math.floor((place - 108) / 15) + 1}`);
+      const pictures = await readSparePictures(
+        on(`cogs-left-page-${Math.floor((place - 108) / 15) + 1}`)
+      );
+      const picture = pictures[(place - 108) % 15]!;
+      expect(picture.seen).toBe("small");
       for (const other of small) {
-        expect([
-          place,
-          other.cog.name,
-          await isSmallCog(game, place, other.cog),
-        ]).toEqual([place, other.cog.name, other.cog.name === cog.name]);
+        expect([place, other.cog.name, isSmallCog(picture, other.cog)]).toEqual(
+          [place, other.cog.name, other.cog.name === cog.name]
+        );
       }
     }
   });
