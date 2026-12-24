@@ -11,7 +11,12 @@
 // A Full Building gives one level and no more, and holds its Build slot. So
 // while one of the plan's fills within a minute, the Run waits for it,
 // finishes and pays its level and goes on; the Build slots are laid for good
-// after that.
+// after that. Those take turns in one Build slot, and later one Building at a
+// time is moved, so that a Run that fails leaves hardly a Build slot empty.
+//
+// It leaves the game as found but for its job: Construction and the Codex are
+// closed again, and AUTO of a character in a fight is neither read nor
+// clicked.
 
 import {
   BUILDINGS,
@@ -30,12 +35,13 @@ import {
 } from "../../../../shared/construction/rules";
 import type { ConstructionSave } from "../../../../types/construction-save";
 import type { BuildingLevel } from "../../../../types/scripts";
+import { GiftBarInWay } from "../../_shared/gift-bar";
 import {
   BARS_BUTTON,
   buildingPoint,
   type BuildingMark,
   type BuildingPanel,
-  buildSlotPoint,
+  buildSlotClick,
   type BuildSlotSeen,
   type PanelButton,
   panelButton,
@@ -64,12 +70,10 @@ const SHOWS_MS = 1500;
  *  level with its salts there. */
 const PAY_CLICKS = 2;
 const FINISH_PASSES = 3;
-/** No round begins after this long, however many are left. */
+/** No quick level begins after this long, however many are left. */
 const ROUNDS_MS = 5 * 60_000;
-/** The game builds once a second or so, and a stall comes on top. */
+/** The game builds once a second, and a stall comes on top. */
 const FILLS_LATE_MS = 5000;
-/** By then its panel says whether one at level 0 is Full: it has no mark. */
-const PANEL_SAYS_MS = 1500;
 
 const nameOf = (building: number): string => BUILDINGS[building]!.name;
 const levelText = ({ building, level }: BuildingLevel): string =>
@@ -141,7 +145,7 @@ export const runBuildings = async (
   }
   const saved = savedConstruction(deps);
   if (saved !== null) {
-    await inConstruction(deps, () => onBuildingsTab(deps, saved, list));
+    await inConstruction(deps, (inside) => onBuildingsTab(inside, saved, list));
   }
 };
 
@@ -336,7 +340,7 @@ const onBuildingsTab = async (
         return selected;
       },
       isThere: (state) => typeof state === "number",
-      click: buildSlotPoint(slot),
+      click: buildSlotClick(slot),
     });
     const building = selected as unknown as number;
     const { level } = await panelOf(building);
@@ -344,6 +348,50 @@ const onBuildingsTab = async (
     // Closed at once: a second click on the Build slot would take it out.
     await closePanel();
     return building;
+  };
+
+  /** The same for one that must not be clicked, once the others are read: the
+   *  panel of the Building in it has STOP too. */
+  const findInBuildSlot = async (slot: number): Promise<number> => {
+    const { order } = planBuildings(account, { buildRate });
+    const open = order.flatMap(({ building, state }) =>
+      state === "open" && !account.buildSlots.includes(building)
+        ? [building]
+        : []
+    );
+    const last = saved.buildSlots[slot];
+    const isLast = (building: number) => Number(building === last);
+    for (const building of open.sort((a, b) => isLast(b) - isLast(a))) {
+      const { button, level } = await openPanel(building);
+      if (button === "stop") {
+        setBuilding(building, { level, unpaid: false });
+        await closePanel();
+        return building;
+      }
+    }
+    throw new Error(
+      `see what is in Build slot ${slot + 1}: ${new GiftBarInWay().message}`
+    );
+  };
+
+  const readAllBuildSlots = async (
+    slots: readonly (BuildSlotSeen | null)[]
+  ): Promise<void> => {
+    const hidden: number[] = [];
+    account.buildSlots = slots.map(() => null);
+    for (const [slot, seen] of slots.entries()) {
+      try {
+        account.buildSlots[slot] = await readBuildSlot(slot, seen);
+      } catch (error) {
+        if (!(error instanceof GiftBarInWay)) {
+          throw error;
+        }
+        hidden.push(slot);
+      }
+    }
+    for (const slot of hidden) {
+      account.buildSlots[slot] = await findInBuildSlot(slot);
+    }
   };
 
   // ── The steps ────────────────────────────────────────────────────────────
@@ -584,24 +632,40 @@ const onBuildingsTab = async (
     log("info", step);
   };
 
-  const fillSlots = async (slots: PlannedBuildSlot[]): Promise<void> => {
-    const changes = slots.filter(
-      ({ now: is, wanted }) =>
-        wanted !== null &&
-        is !== null &&
-        (is === "empty" ? "empty" : is.building) !==
-          (wanted === "empty" ? "empty" : wanted.building)
-    );
-    for (const { slot, now: is } of changes) {
-      if (is !== null && is !== "empty") {
-        await useSlot(is.building, slot, "out");
-        account.buildSlots[slot] = "empty";
-      }
+  /** Moves a Building and notes where it lies. */
+  const takeOut = async (slot: number): Promise<void> => {
+    const building = account.buildSlots[slot];
+    if (typeof building === "number") {
+      await useSlot(building, slot, "out");
+      account.buildSlots[slot] = "empty";
     }
-    for (const { slot, wanted } of changes) {
-      if (wanted !== null && wanted !== "empty") {
-        await useSlot(wanted.building, slot, "in");
-        account.buildSlots[slot] = wanted.building;
+  };
+  const putIn = async (building: number, slot: number): Promise<void> => {
+    await useSlot(building, slot, "in");
+    account.buildSlots[slot] = building;
+  };
+
+  /** One Build slot after another, from the first on: the game puts a Building
+   *  in the first empty one. */
+  const fillSlots = async (
+    slots: readonly PlannedBuildSlot[]
+  ): Promise<void> => {
+    for (const { slot, wanted } of slots) {
+      const is = account.buildSlots[slot];
+      if (wanted === null || is === null) {
+        continue;
+      }
+      const to = wanted === "empty" ? "empty" : wanted.building;
+      if (to === is) {
+        continue;
+      }
+      await takeOut(slot);
+      if (to !== "empty") {
+        const from = account.buildSlots.indexOf(to);
+        if (from !== -1) {
+          await takeOut(from);
+        }
+        await putIn(to, slot);
       }
     }
   };
@@ -622,66 +686,6 @@ const onBuildingsTab = async (
 
   // ── Rounds ───────────────────────────────────────────────────────────────
 
-  /** Puts these in, and takes out only what is in their way. */
-  const putIn = async (
-    slots: readonly PlannedBuildSlot[],
-    quick: ReadonlySet<number>
-  ): Promise<void> => {
-    for (const { slot, now: is, wanted } of slots) {
-      const there = is === null || is === "empty" ? null : is.building;
-      const to = wanted === null || wanted === "empty" ? null : wanted.building;
-      if (
-        there !== null &&
-        there !== to &&
-        (quick.has(there) || (to !== null && quick.has(to)))
-      ) {
-        await useSlot(there, slot, "out");
-        account.buildSlots[slot] = "empty";
-      }
-    }
-    for (const building of quick) {
-      if (!account.buildSlots.includes(building)) {
-        const slot = account.buildSlots.indexOf("empty");
-        await useSlot(building, slot, "in");
-        account.buildSlots[slot] = building;
-      }
-    }
-  };
-
-  /** Waits until they are Full, and says which are. */
-  const waitForFull = async (
-    quick: readonly { building: number; hours: number }[]
-  ): Promise<Set<number>> => {
-    const isUnmarked = (building: number) =>
-      account.buildings[building]!.level === 0;
-    const marked = quick.filter(({ building }) => !isUnmarked(building));
-    await wait(
-      Math.max(
-        marked.length < quick.length ? PANEL_SAYS_MS : 0,
-        ...quick.map(({ hours }) => hours * 3_600_000)
-      )
-    );
-    const end = now() + FILLS_LATE_MS;
-    let marks = await readMarks(game);
-    const isMissing = ({ building }: { building: number }) =>
-      !isFull(building, marks[building]!);
-    while (marked.some(isMissing) && now() < end) {
-      await wait(POLL_MS);
-      marks = await readMarks(game);
-    }
-    const full = new Set<number>();
-    for (const one of quick) {
-      // In its Build slot, only a Full one has BUILD on its panel.
-      const isThere = isUnmarked(one.building)
-        ? (await openPanel(one.building)).button === "build"
-        : !isMissing(one);
-      if (isThere) {
-        full.add(one.building);
-      }
-    }
-    return full;
-  };
-
   /** Up to which level a Building may be paid now: by the list, or by the
    *  plan. */
   const payableTo = (building: number): number => {
@@ -693,43 +697,99 @@ const onBuildingsTab = async (
     return planned.some((one) => one.building === building) ? level + 1 : 0;
   };
 
+  /** Has a quick Building in a Build slot, and only one other out of it. */
+  const haveIn = async (
+    building: number,
+    slots: readonly PlannedBuildSlot[],
+    trimmedSlots: number
+  ): Promise<number> => {
+    const there = account.buildSlots.indexOf(building);
+    if (there !== -1 && there < Math.max(trimmedSlots, 1)) {
+      return there;
+    }
+    if (there !== -1) {
+      await takeOut(there);
+    }
+    let slot = account.buildSlots.indexOf("empty");
+    const planned = slots.findIndex(
+      ({ wanted }) =>
+        wanted !== null && wanted !== "empty" && wanted.building === building
+    );
+    if (slot === -1 || slot > planned) {
+      slot = planned;
+      await takeOut(slot);
+    }
+    await putIn(building, slot);
+    return slot;
+  };
+
+  /** Waits for the next level of a Building, finishes it and pays it, all on
+   *  its open panel. False when it is not Full in time. */
+  const takeLevel = async (
+    building: number,
+    slot: number,
+    hours: number
+  ): Promise<boolean> => {
+    const { level } = account.buildings[building]!;
+    const end = now() + hours * 3_600_000 + FILLS_LATE_MS;
+    await openPanel(building);
+    // While it lies in its Build slot, only a Full one has BUILD on its panel.
+    const isFullNow = async (): Promise<boolean> =>
+      (await readPanel(game, building))?.button === "build" &&
+      (await readBuildSlots(game))[slot]?.taken === true;
+    while (!(await isFullNow())) {
+      if (now() >= end) {
+        return false;
+      }
+      await wait(POLL_MS);
+    }
+    await finish(building, level!);
+    const upTo = payableTo(building);
+    if (upTo > level!) {
+      await pay(building, upTo, level!);
+    }
+    return true;
+  };
+
   /** Finishes and pays what fills within a minute, over and over, and lays the
    *  Build slots after that. */
   const layInRounds = async (trimmedSlots: number): Promise<void> => {
-    /** Not Full when they should have been: not waited for again. */
-    const late = new Set<number>();
+    /** How often each was waited for; ROUNDS for one that was not Full in
+     *  time. */
+    const rounds = new Map<number, number>();
     const end = now() + ROUNDS_MS;
-    for (let round = 0; ; round++) {
+    let last: number | null = null;
+    for (;;) {
       const slots = planSlots(trimmedSlots);
-      const quick = quickInSlots(slots).filter(
-        ({ building }) => !late.has(building)
-      );
-      const names = quick.map(({ building }) => nameOf(building)).join(", ");
-      if (quick.length === 0 || round === ROUNDS || now() >= end) {
-        if (quick.length > 0) {
-          log("info", `left for the next Run after ${round} rounds: ${names}`);
+      const all = quickInSlots(slots);
+      const quick =
+        now() >= end
+          ? []
+          : all.filter(({ building }) => (rounds.get(building) ?? 0) < ROUNDS);
+      const next = quick.find(({ building }) => building === last) ?? quick[0];
+      if (next === undefined) {
+        if (all.length > 0) {
+          log(
+            "info",
+            `left for the next Run, though Full within a minute: ${all.map(({ building }) => nameOf(building)).join(", ")}`
+          );
         }
+        await closePanel();
         await fillSlots(slots);
         return;
       }
-      log("info", `round ${round + 1}: Full within a minute: ${names}`);
-      await putIn(slots, new Set(quick.map(({ building }) => building)));
-      await closePanel();
-      const full = await waitForFull(quick);
-      for (const { building } of quick) {
-        if (!full.has(building)) {
-          log("warn", `${nameOf(building)} is not Full when it should be`);
-          late.add(building);
-          continue;
-        }
-        const level = account.buildings[building]!.level!;
-        await finish(building, level);
-        const upTo = payableTo(building);
-        if (upTo > level) {
-          await pay(building, upTo, level);
-        }
+      const { building, hours } = next;
+      if (building !== last) {
+        log("info", `${nameOf(building)} fills within a minute: wait for it`);
+        last = building;
       }
-      await closePanel();
+      const slot = await haveIn(building, slots, trimmedSlots);
+      if (await takeLevel(building, slot, hours)) {
+        rounds.set(building, (rounds.get(building) ?? 0) + 1);
+      } else {
+        log("warn", `${nameOf(building)} is not Full when it should be`);
+        rounds.set(building, ROUNDS);
+      }
     }
   };
 
@@ -772,11 +832,10 @@ const onBuildingsTab = async (
 
     await closePanel();
     const slots = await buildSlots();
-    const trimmedSlots = slots.filter((slot) => slot?.trimmed).length;
+    // They are the first ones, also where one of them does not read.
+    const trimmedSlots = slots.findLastIndex((slot) => slot?.trimmed) + 1;
     log("info", `Trimmed slots on the screen: ${trimmedSlots}`);
-    for (const [slot, seen] of slots.entries()) {
-      account.buildSlots[slot] = await readBuildSlot(slot, seen);
-    }
+    await readAllBuildSlots(slots);
 
     const plan = planBuildings(account, { buildRate, trimmedSlots });
     await payAll(plan, marks);

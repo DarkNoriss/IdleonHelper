@@ -434,6 +434,8 @@ describe("a Building that fills within a minute", () => {
     },
     slots: [ELDER],
   };
+  /** So that a level takes a few seconds. */
+  const SLOWER = { ...BUILDS, rate: BUILDS.rate / 4 };
   const paysOf = (did: readonly string[], building: number) =>
     did.filter((one) => one.startsWith(`pay ${building} `));
 
@@ -447,7 +449,7 @@ describe("a Building that fills within a minute", () => {
     }
     expect(run.state.slots).toEqual([ELDER, -1, -1, -1, -1, -1, -1, -1]);
     const said = run.logs.join("\n");
-    expect(said).toContain("round 2: Full within a minute: ");
+    expect(said).toContain("Undead Shrine fills within a minute: wait for it");
     expect(said).toContain(
       `paid Undead Shrine to ${top} (${saltPrice(UNDEAD, top - 1, HIGHEST[5]!)} of salt 5)`
     );
@@ -567,11 +569,11 @@ describe("a Building that fills within a minute", () => {
     expect(run.state.at).toBe("world");
   });
 
-  test("what is left after 20 rounds waits for the next Run", async () => {
+  test("what is left after 20 levels waits for the next Run", async () => {
     const run = sim({ towers: { [UNDEAD]: from(100) } }, { cogs: true });
     await runBuildings(run.deps);
     expect(run.logs.join("\n")).toContain(
-      "left for the next Run after 20 rounds: Undead Shrine"
+      "left for the next Run, though Full within a minute: Undead Shrine"
     );
     expect(paysOf(run.state.did, UNDEAD)).toHaveLength(20);
     expect(run.state.slots[0]).toBe(UNDEAD);
@@ -597,30 +599,102 @@ describe("a Building that fills within a minute", () => {
   });
 
   test("another level on the screen than the round knows ends the job", async () => {
-    let isOther = false;
-    const run = sim(QUICK, {
-      cogs: true,
-      onClick: (click, state) => {
-        const tower = state.towers[UNDEAD]!;
-        if (
-          !isOther &&
-          click === `building ${UNDEAD}` &&
-          state.slots.includes(UNDEAD) &&
-          state.selected === -1
-        ) {
-          isOther = true;
-          tower.level -= 5;
-          tower.built -= 5;
-        }
-      },
-    });
+    const run = sim(QUICK, { cogs: true, builds: SLOWER });
+    const { wait } = run.deps;
+    run.deps.wait = async (ms) => {
+      if (run.state.slots.includes(UNDEAD)) {
+        const tower = run.state.towers[UNDEAD]!;
+        tower.level = top - 5;
+        tower.built = top - 5;
+        tower.progress = 1e30;
+      }
+      await wait(ms);
+    };
     expect(await failure(runBuildings(run.deps))).toMatch(
       /^finish level \d+ of Undead Shrine: its panel shows level \d+, not \d+$/
     );
   });
 
+  /** The account of 2026-12-24 after the player got salts: every tower and
+   *  shrine has an Unpaid level or is on its way, and five shrines fill within
+   *  a second up to their highest level. */
+  const FIVE = [22, 23, 24, UNDEAD, PRIMORDIAL];
+  const LONG = [ELDER, VOIDINATOR, 20, MALONE, 18, ROLLER];
+  const UNPAID = [9, 10, 13, 14, 15, 19, 21];
+  const GROWN: Account = {
+    towers: {
+      ...Object.fromEntries(
+        FIVE.map((one) => [one, from(top - 10, { built: top - 9 })])
+      ),
+      [ELDER]: from(186),
+      [VOIDINATOR]: from(104),
+      [20]: from(HIGHEST[20]! - 9),
+      [MALONE]: from(186),
+      [18]: from(HIGHEST[18]! - 10),
+      [ROLLER]: from(173),
+      ...Object.fromEntries(
+        [
+          [9, 142],
+          [10, 146],
+          [13, 166],
+          [14, 167],
+          [15, 171],
+          [19, HIGHEST[19]! - 16],
+          [21, HIGHEST[21]! - 9],
+        ].map(([one, level]) => [one, from(level!, { built: level! + 1 })])
+      ),
+    },
+    slots: LONG,
+  };
+
+  test("a grown account in one Run: 12 levels paid at first, and nine more of each of the five", async () => {
+    const run = sim(GROWN, { cogs: true, trimmed: 6 });
+    const started = run.deps.now();
+    let mostEmpty = 0;
+    const { click } = run.deps.game;
+    run.deps.game.click = async (point) => {
+      await click(point);
+      const empty = run.state.slots.slice(0, 6).filter((one) => one === -1);
+      mostEmpty = Math.max(mostEmpty, empty.length);
+    };
+    await runBuildings(run.deps);
+    for (const building of FIVE) {
+      expect(run.state.towers[building]).toMatchObject({
+        level: top,
+        built: top,
+      });
+      expect(paysOf(run.state.did, building)).toHaveLength(10);
+    }
+    for (const building of UNPAID) {
+      expect(paysOf(run.state.did, building)).toHaveLength(1);
+    }
+    // All 6 Build slots that the Save proves, and nothing quick in them.
+    expect(run.state.slots.slice(0, 6)).not.toContain(-1);
+    expect(run.state.slots.some((one) => FIVE.includes(one))).toBe(false);
+    // One for the quick ones, or for the Building that moves.
+    expect(mostEmpty).toBeLessThanOrEqual(2);
+    expect(run.deps.now() - started).toBeLessThan(3 * 60_000);
+    expect(run.logs.join("\n")).not.toContain("left for the next Run");
+  });
+
+  test("a Run that fails among the quick ones leaves one Trimmed slot empty", async () => {
+    let pays = 0;
+    const run = sim(GROWN, {
+      cogs: true,
+      trimmed: 6,
+      shownPrice: (_, asks) => asks + Number(pays > 15),
+      onClick: (_, { did }) => {
+        pays = did.filter((one) => one.startsWith("pay")).length;
+      },
+    });
+    expect(await failure(runBuildings(run.deps))).toContain("its panel asks");
+    expect(
+      run.state.slots.slice(0, 6).filter((one) => one === -1)
+    ).toHaveLength(1);
+  });
+
   test("a stop while it waits ends it with no more input", async () => {
-    const run = sim(QUICK, { cogs: true });
+    const run = sim(QUICK, { cogs: true, builds: SLOWER });
     const { wait } = run.deps;
     let clicks = 0;
     run.deps.wait = async (ms) => {
@@ -634,5 +708,47 @@ describe("a Building that fills within a minute", () => {
       "Operation was cancelled"
     );
     expect(run.state.clicks).toHaveLength(clicks);
+  });
+});
+
+describe("the daily gift bar", () => {
+  const towers = { [ROLLER]: {}, [VOIDINATOR]: {}, [ELDER]: {} };
+
+  test("lies on Build slot 1: what is in it is found without a click there", async () => {
+    const account = { towers, slots: [VOIDINATOR, ELDER] };
+    const free = sim(account);
+    await runBuildings(free.deps);
+    const run = sim(account, { giftBar: true });
+    await runBuildings(run.deps);
+    expect(run.state.clicks).not.toContain("gift");
+    expect(run.state.clicks).not.toContain("slot 0");
+    expect(run.state.did).toEqual(free.state.did);
+    expect(run.state.did.length).toBeGreaterThan(0);
+  });
+
+  test("the same when the Save has another one there", async () => {
+    const run = sim(
+      { towers, slots: [VOIDINATOR, ELDER] },
+      { giftBar: true },
+      {
+        towers,
+        slots: [ROLLER, ELDER],
+      }
+    );
+    await runBuildings(run.deps);
+    expect(run.state.clicks).not.toContain("gift");
+    expect(run.state.slots[0]).toBe(ROLLER);
+  });
+
+  test("ends the job, and says what to do, when that is not found", async () => {
+    const run = sim({ towers, slots: [VOIDINATOR] }, { giftBar: true });
+    // A Building at its highest level that somebody left in there.
+    run.state.slots[0] = 0;
+    expect(await failure(runBuildings(run.deps))).toMatch(
+      /^see what is in Build slot 1: the daily gift bar .* Claim it/
+    );
+    expect(run.state.clicks).not.toContain("gift");
+    expect(run.state.did).toEqual([]);
+    expect(run.state.at).toBe("world");
   });
 });

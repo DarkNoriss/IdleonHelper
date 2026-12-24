@@ -264,6 +264,14 @@ So the progress runs on past the need, but finishing gives **one** level and dro
 
 **The price on the panel** stands under what is there, such as `10.1M/` and `214`, or beside it, such as `77/88`. Read on Frames of five levels, 214, 385, 657, 677 and 920 salts; all five are those of the formula above. How a price of 1,000 or more is written is **unknown**: such a one that does not read as plain digits is not paid in a round.
 
+### What the `buildings` mode does with it
+
+One Run finishes and pays what is Full and Unpaid. Then the Buildings that fill within a minute take turns in one Trimmed slot, each until its next level takes longer, is not to be paid, or 20 levels are taken; none begins after 5 minutes. The Build slots are laid last, one Building at a time. So a Run that fails on the way leaves one or two Build slots empty, not all that change.
+
+**Started in a fight, with AUTO on**: the mode opens the Codex and Construction, does its job and closes them. It neither reads nor clicks AUTO, and the character stays where it is. So the end is as found: no panel open, AUTO as the game left it. Whether the game itself switches AUTO off, or the character stops, while a panel is open is **unknown**.
+
+**The daily gift bar**: see [the Sushi Station](sushi-station.md). Its CLAIM takes a click at (190, 465), and Build slot 1 lies at x 169 to 228, y 426 to 486. While the bar shows, no click and no drag of a Construction mode goes to x 144 to 274 from y 430 down; that this is all CLAIM reaches is a `guess`. What lies in Build slot 1 is then found by the STOP on its Building's panel. What cannot be done without such a click, such as a Flag on the lowest two places on the left of the Cog board, ends the job with that reason. The bar is looked for before the Codex is opened and before each such click. Whether the game draws it over Construction or under it is **unknown**; under the Research screen only its lowest rows show (Frame of 2026-12-24).
+
 ### Build slots
 
 - **How many**: `2 + GemItemsPurchased[117] + ceil(TaskZZ2[2][0] / 2)`, at most the 8 places. Each gets the full build rate.

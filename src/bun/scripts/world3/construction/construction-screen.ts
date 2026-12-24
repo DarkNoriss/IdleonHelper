@@ -49,6 +49,11 @@ export const buildSlotPoint = (slot: number): Point => ({
   y: 455,
 });
 
+/** Where a click selects what is in it: right of the middle, so that the one
+ *  of Build slot 2 keeps off the daily gift bar. */
+export const buildSlotClick = (slot: number): Point =>
+  by(buildSlotPoint(slot), 12, 0);
+
 /** The top left corner of the panel of a selected Building. No two Buildings
  *  have the same one, and none covers its own Building. */
 const panelCorner = (building: number): Point => {

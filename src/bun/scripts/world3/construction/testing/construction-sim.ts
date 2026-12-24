@@ -46,6 +46,8 @@ export type SimOptions = {
   salts: number[];
   highest: number[];
   trimmed: number;
+  /** The daily gift waits: its bar takes the clicks around (190, 465). */
+  giftBar?: boolean;
   /** What a Build slot gains an hour, and how many times faster a Trimmed one
    *  is. The game builds each second, and as a Building goes in. */
   builds?: { rate: number; trimmed: number };
@@ -217,6 +219,9 @@ export const createConstructionSim = (options: SimOptions) => {
   // ── Clicks ───────────────────────────────────────────────────────────────
 
   const nameOf = (point: Point): string => {
+    if (options.giftBar && near(point, { x: 209, y: 480 }, 63, 40)) {
+      return "gift";
+    }
     if (state.at !== "construction" || point.y > 505) {
       if (near(point, ATTACKS)) {
         return "attacks";
@@ -423,6 +428,14 @@ export const createConstructionSim = (options: SimOptions) => {
               : { h: 13, s: 156, v: 88 },
           };
         });
+      case "2x2":
+        return each((i) => ({
+          ...nothing,
+          // Two points of its orange and two of its pink.
+          hsv: options.giftBar
+            ? { h: i < 2 ? 20 : 160, s: i < 2 ? 180 : 110, v: 230 }
+            : nothing.hsv,
+        }));
       case "12x8":
         return each((i) => ({
           ...nothing,
