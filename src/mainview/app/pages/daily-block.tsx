@@ -1,13 +1,19 @@
 import { Block } from "@/components/terminal/block";
 import { QuickTile, type TileMark } from "@/components/terminal/quick-tile";
-import { CogIcon, type TileIcon } from "@/components/terminal/tile-icons";
+import {
+  CogIcon,
+  SpiceIcon,
+  type TileIcon,
+} from "@/components/terminal/tile-icons";
 import { useTickingAge } from "@/hooks/use-ticking-age";
 import { hoursAndMinutes } from "@/lib/hours-and-minutes";
 import type {
   Daily,
   DailyAllowance,
+  ShakerUses,
   SmallCogsLost,
 } from "@/shared/daily-allowance";
+import { shakerName } from "@/shared/sushi/shakers";
 import type { NavigationPage } from "../page-ids";
 
 type DailyTile = {
@@ -20,7 +26,7 @@ type DailyTile = {
 /** The tiles for what is still to do today. `msToReset` is null when the Save
  *  does not say. */
 export const dailyTiles = (
-  { allowances, smallCogs }: Daily,
+  { allowances, smallCogs, shakers }: Daily,
   msToReset: number | null
 ): DailyTile[] => {
   const tiles: DailyTile[] = [];
@@ -72,7 +78,27 @@ export const dailyTiles = (
       page: tries.page,
     });
   }
+
+  if (shakers) {
+    tiles.push(shakerTile(shakers));
+  }
   return tiles;
+};
+
+/** Shaker uses stack and are never lost, so the tile names no reset. */
+const shakerTile = (shakers: ShakerUses[]): DailyTile => {
+  const waiting = shakers.reduce((sum, { uses }) => sum + uses, 0);
+  return {
+    label: "sushi-station",
+    desc: `${waiting} Shaker ${waiting === 1 ? "use" : "uses"} waiting`,
+    page: "world7/sushi-station",
+    mark: {
+      icon: SpiceIcon,
+      hint: shakers
+        .map(({ kind, uses }) => `${shakerName(kind)} ${uses}`)
+        .join(", "),
+    },
+  };
 };
 
 /** The icon of a Daily allowance and how many of the day's were used, as in

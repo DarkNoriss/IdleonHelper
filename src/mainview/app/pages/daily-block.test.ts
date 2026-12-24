@@ -16,6 +16,7 @@ const daily = ({
   free = 16,
   ulti = 40_000_000,
   tries = 0,
+  shakers = [0, 0, 0],
   ageSeconds = 0,
   data = {},
 }: {
@@ -24,6 +25,9 @@ const daily = ({
   free?: number;
   ulti?: number;
   tries?: unknown;
+  /** Uses on the Salt, Pepper and Saffron Shaker; the Sample Save has bought
+   *  all three and holds 11, 11 and 12. */
+  shakers?: unknown[];
   ageSeconds?: number;
   data?: Record<string, unknown>;
 } = {}) => {
@@ -44,6 +48,7 @@ const daily = ({
       ),
       Tower: JSON.stringify(Object.assign(list("Tower"), { 65: ulti })),
       Research: JSON.stringify(research),
+      Sushi: sushi({ 4: { 5: shakers[0], 6: shakers[1], 7: shakers[2] } }),
       TimeAway: JSON.stringify({
         // 30 s on, so that the seconds the test takes do not matter.
         GlobalTime: Date.now() / 1000 - ageSeconds - 30,
@@ -53,6 +58,14 @@ const daily = ({
     },
   } as unknown as RawJson);
 };
+
+/** The Sample Save's `Sushi` with numbers of its lists changed. */
+const sushi = (changes: Record<number, Record<number, unknown>>) =>
+  JSON.stringify(
+    (JSON.parse(sampleSave.data.Sushi) as unknown[][]).map((list, i) =>
+      Object.assign([...list], changes[i] ?? {})
+    )
+  );
 
 const RESET = "about 5 h 20 min to the reset";
 
@@ -280,4 +293,61 @@ it("each tile opens its page and starts nothing", () => {
     ["construction", "world3/construction"],
     ["minehead", "world7/minehead"],
   ]);
+});
+
+describe("the Sushi Station tile", () => {
+  const only = { jewelCogs: 5 };
+  /** The upgrade rows of the Salt, Pepper and Saffron Shaker. */
+  const [SALT, PEPPER, SAFFRON] = [17, 18, 19];
+
+  it("shows the uses that wait, with no reset: they are never lost", () => {
+    expect(tiles(daily({ ...only, shakers: [3, 0, 2] }))).toEqual([
+      "sushi-station 5 Shaker uses waiting",
+    ]);
+    expect(tiles(daily({ ...only, shakers: [0, 1, 0] }))).toEqual([
+      "sushi-station 1 Shaker use waiting",
+    ]);
+  });
+
+  it("carries the spice icon and lists each bought Shaker on hover", () => {
+    expect(marks(daily({ ...only, shakers: [3, 0, 2] }))).toEqual([
+      { icon: true, hint: "Salt 3, Pepper 0, Saffron 2" },
+    ]);
+  });
+
+  it("leaves out a Shaker that is not bought, whatever its number", () => {
+    const data = {
+      Sushi: sushi({ 2: { [PEPPER]: 0 }, 4: { 5: 3, 6: 9, 7: 2 } }),
+    };
+    expect(tiles(daily({ ...only, data }))).toEqual([
+      "sushi-station 5 Shaker uses waiting",
+    ]);
+    expect(marks(daily({ ...only, data }))).toEqual([
+      { icon: true, hint: "Salt 3, Saffron 2" },
+    ]);
+  });
+
+  it("is gone with no use waiting, or with no Shaker bought", () => {
+    expect(tiles(daily(only))).toEqual([]);
+    const none = { [SALT]: 0, [PEPPER]: 0, [SAFFRON]: 0 };
+    const data = { Sushi: sushi({ 2: none, 4: { 5: 4, 6: 4, 7: 4 } }) };
+    expect(tiles(daily({ ...only, data }))).toEqual([]);
+  });
+
+  it("is gone without a Sushi Station, or for a number that cannot be read", () => {
+    expect(tiles(daily({ ...only, data: { Sushi: "" } }))).toEqual([]);
+    expect(tiles(daily({ ...only, data: { Sushi: undefined } }))).toEqual([]);
+    expect(tiles(daily({ ...only, shakers: [3, "x", 2] }))).toEqual([]);
+    const data = { Sushi: sushi({ 2: { [SALT]: "x" }, 4: { 5: 3 } }) };
+    expect(tiles(daily({ ...only, data }))).toEqual([]);
+  });
+
+  it("comes last, changes nothing in the other tiles, and opens its page", () => {
+    const others = { gemBoss: 560, tries: 3 };
+    const all = dailyTiles(daily({ ...others, shakers: [1, 1, 1] }), 0);
+    expect(all.slice(0, 3)).toEqual(dailyTiles(daily(others), 0));
+    expect(all.slice(3).map(({ label, page }) => [label, page])).toEqual([
+      ["sushi-station", "world7/sushi-station"],
+    ]);
+  });
 });
