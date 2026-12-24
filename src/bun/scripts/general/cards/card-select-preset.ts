@@ -3,7 +3,7 @@ import type { Game, Point } from "../../../game/game";
 import { getClickOptionsFromPreset } from "../../../game/game-defaults";
 import type { CancellationToken } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/index";
-import { defineScript } from "../../define-script";
+import { always, defineScript } from "../../define-script";
 import { codex } from "../../game-nav/codex";
 import { closeMenu } from "../../keys";
 
@@ -113,5 +113,6 @@ export const selectCardPreset = async (
 export default defineScript<[number]>({
   id: "general.cardPresets.select",
   name: "Card Presets - Select Preset",
+  startsOver: always,
   run: ({ token, game, args: [slot] }) => selectCardPreset(slot, token, game),
 });

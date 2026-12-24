@@ -89,6 +89,10 @@ which publishes the .NET backend into `resources/backend` (the bundle copies it
 in) when it is missing or older than the sources under `backend/`. It needs the
 .NET SDK on PATH.
 
+Only the app itself starts the backend with `--live`. Started by hand or by a
+test it has no game: it reads saved Frames, and every op that needs the Game
+window, closes the game or starts it answers `no-game-window`.
+
 `bun run package` writes `artifacts/win-x64-IdleonHelper-Setup.zip` (a
 Setup.exe plus its payload). That zip is the only artefact; the `.tar.zst`,
 `update.json` and checksum files beside it are ignored. The app installs under

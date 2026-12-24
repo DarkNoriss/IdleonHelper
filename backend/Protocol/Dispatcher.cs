@@ -130,9 +130,12 @@ internal sealed class Dispatcher(
     catch (Exception ex)
     {
       // Cancellation can surface as any exception (a capture turns it into a
-      // timeout), so the token says why the request stopped.
+      // timeout), so the token says why the request stopped. A ProtocolException
+      // is an answer of its own, also after a cancel: a close that has begun
+      // goes on, and says what became of the game.
       var (code, message) =
-        stopped.IsCancellationRequested
+        ex is ProtocolException ? Classify(ex)
+        : stopped.IsCancellationRequested
           ? (ErrorCodes.Cancelled, "Operation was cancelled")
           : deadline?.IsCancellationRequested == true
             ? (ErrorCodes.Timeout, $"{header.Op} passed its deadline of {header.DeadlineMs} ms")

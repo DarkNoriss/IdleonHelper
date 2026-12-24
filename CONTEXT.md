@@ -36,12 +36,44 @@ One captured image of the **Game window**.
 _Avoid_: Screenshot
 
 **Kept Frame**:
-A **Frame** a **Script** saves to disk beside its **Queue item**'s transcripts because something on it needs a look later, such as an **Unreadable Slot**. Each keeps its own name for as long as the **Queue item** lasts; a later **Run** never writes over it.
+A **Frame** a **Script** saves to disk beside its **Queue item**'s transcripts because something on it needs a look later, such as an **Unreadable Slot**. Each keeps its own name for as long as the **Queue item** lasts; a later **Run** never writes over it. A **Game restart** keeps one at each of its steps the same way.
 _Avoid_: Debug screenshot, saved frame
 
 **Frozen Frame**:
 A **Frame** that still shows the **Game window** as it was minutes ago while the game itself keeps running and taking input. It is known by a timed-out wait whose **Frame** is byte-identical to the one before, while a newer **Save** shows the input was taken. A locked or disconnected Windows session no longer causes one: **Frames** are painted by the game on request (ADR 0016). A **Script** sends no input on a **Frozen Frame**.
 _Avoid_: Stale screenshot, stuck capture
+
+**Frozen game**:
+The game no longer runs: the **Game window** stays as it is, input does nothing, and it does not come back by itself. Windows may still report it as responding. Unlike with a **Frozen Frame**, no newer **Save** shows that input was taken. The file of the **Local save** may still be rewritten; the game's clock inside it stands still.
+_Avoid_: Crash (that leaves a **Closed game**), hang, stall (that one ends by itself)
+
+**Heartbeat**:
+The PC's clock as the game last wrote it into the **Local save**. It moves on while a character is in play and stands still in a **Frozen game**; it reaches the disk a few minutes late.
+_Avoid_: Timestamp, last save time, sign of life
+
+**Freeze check**:
+What the app does when the **Frames** of a **Queue item**'s **Run** stand still: it holds back that **Run**'s input until the picture moves again, a newer **Heartbeat** shows that the game runs, or both have stood still long enough to prove a **Frozen game**.
+_Avoid_: Watchdog, hang check, health check
+
+**In play**:
+A character stands on a map and the game runs, whatever panel is open over it. The main menu, a loading screen and a **Frozen game** are not in play. The app sees it by the game's own buttons at the bottom of a **Frame** and by a picture that moves.
+_Avoid_: Running (the game also runs on its main menu), logged in, ready
+
+**Closed game**:
+The game is not there at all: no **Game window**, whether the player closed it, an update did or it crashed. The app cannot tell these apart and leaves a **Closed game** closed; only a **Game restart** starts the game.
+_Avoid_: Frozen game, gone game
+
+**Game restart**:
+The app closing a **Frozen game**, starting it again through Steam and picking the character that was in play when it froze, so that the **Queue** can go on: the **Script** that was running **starts over** or ends. Only the **Run** of a **Queue item** can set one off, never an ad-hoc **Run** or a **Probe**. What the game had not saved is lost. When a step of it fails, the **Queue** becomes a **Blocked Queue** and the app tries again later from wherever the game then stands; it closes the game only a few times before it leaves that to the player. It is not done before the app has seen that the same character is **in play**. Afterwards, and also when the player restarted a **Frozen game**, every **Script** forgets what it saw or did in the game and keeps its plans.
+_Avoid_: Restart (alone), relaunch, app restart
+
+**Start over**:
+What a **Script** does after a **Game restart** cut off its **Run**: the same **Queue item** runs again, first in line, from its opening step; last in line when the game keeps freezing. Only a **Script** that sees on screen or in the **Save** what is left to do, or does no harm by repeating itself, starts over. The others end, and the player starts them again.
+_Avoid_: Resume (that is the player's, after a pause), retry, continue
+
+**Blocked Queue**:
+The **Queue** while the game is a **Frozen game**, or its **Freeze check** ended without proof, and no **Game restart** is under way: the player turned that off, it has to wait, a step of it failed, it is not allowed without proof, or another character is in play than the one the game froze with. No **Run** starts and no **Queue item** is lost. The app takes a look now and then, and the **Queue** goes on once that character is **in play** again, or the player says to go on with another.
+_Avoid_: Paused (that is the player's), held Queue, stuck
 
 **Lava message**:
 The box titled "A MESSAGE FROM LAVA" that the game puts at the top of the **Game window**, over whatever is there. It stays until its X is clicked; Escape does not close it.
@@ -272,7 +304,7 @@ One row of the Sushi Station shop, bought a level at a time with bucks. A row un
 _Avoid_: Upg, shop item
 
 **Research gate**:
-The Research level the shop's **Upgrade** rows are gated by, read from the first "RESEARCH LV N REQUIRED" banner on screen (the **Save** names no active character, so its Research is only a fallback). **Auto** remembers the last one it read, and leaves the UPGRADE tab shut when nothing would be bought on it. After an hour it reads the gate again, but only when a row the gate locks would be bought were it open.
+The Research level the shop's **Upgrade** rows are gated by, read from the first "RESEARCH LV N REQUIRED" banner on screen (the **Save** lags a character switch, so its Research is only a fallback). **Auto** remembers the last one it read, and leaves the UPGRADE tab shut when nothing would be bought on it. After an hour it reads the gate again, but only when a row the gate locks would be bought were it open.
 _Avoid_: Research lock, research level (alone)
 
 **Must-have upgrade**:

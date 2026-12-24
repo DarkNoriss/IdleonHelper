@@ -64,6 +64,61 @@ export type TemplateResult = {
   check: { sightings: Sighting[]; best: number };
 };
 
+/** One start of the game: its process id and when it started, in Unix ms. */
+export type GameProcess = { id: number; startedAt: number };
+
+/**
+ * A fresh Frame as the Freeze check needs it. `frame` is the hash of its
+ * pixels, the same one a `readSlots` answers: equal for byte-identical Frames.
+ * `since` is when that picture was first seen without a change after it, in
+ * Unix ms.
+ */
+export type StillPicture = {
+  frame: string;
+  since: number;
+  process: GameProcess;
+};
+
+/**
+ * Where the game shows a character's name in the letters of the bar: the bar
+ * at the bottom while it is in play, the panel at the top right of the main
+ * menu once it is picked there.
+ */
+export type NamePlace = "bar" | "panel";
+
+/** A place next to a kept name; `none` when the place is not on the Frame. */
+export type NameSeen = "same" | "other" | "none";
+
+/** What a proof of a Frozen game names: that start of the game, still showing that Frame's hash. */
+export type ProvenFreeze = { process: GameProcess; frame: string };
+
+/** How a close went. The game and its child processes are gone. */
+export type ClosedGame = {
+  /** How long the game had to go by itself after it was asked to close. */
+  askMs: number;
+  /** How long forcing it took after that; null when asking was enough. */
+  forceMs: number | null;
+  /** Child processes that had to be ended one by one. */
+  forcedChildren: number;
+  /** The wait for Steam to let go of the game. */
+  steamMs: number;
+  /** What Steam's `Running` said when that wait ended. */
+  steamStillCounts: boolean;
+};
+
+/** A start of the game; the times count from the moment Steam was asked. */
+export type StartedGame = {
+  process: GameProcess;
+  processMs: number;
+  windowMs: number;
+  /** Whether Steam ran before it was asked. */
+  steamWasRunning: boolean;
+  /** Whether Steam updated the game first. */
+  steamUpdated: boolean;
+  /** Whether the Windows session was connected when Steam was asked; a locked one is. */
+  sessionConnected: boolean;
+};
+
 /** Every request op with its arguments and the result it replies with. */
 export type Ops = {
   look: {
@@ -155,6 +210,21 @@ export type Ops = {
   };
   /** Whether the Windows session is locked or disconnected (#243; for the log, ADR 0016). */
   sessionLocked: { args: Record<string, never>; result: { locked: boolean } };
+  /** A fresh Frame's hash and since when it is the same (game-control.ts). */
+  stillPicture: { args: Record<string, never>; result: StillPicture };
+  /** The picture of the name in the bar; it shows a player's name (game-control.ts). */
+  keepName: { args: FrameFile; result: { name: string | null } };
+  /** That name, or none, next to the one on a fresh Frame (game-control.ts). */
+  compareName: {
+    args: { name: string | null; place: NamePlace } & FrameFile;
+    result: { seen: NameSeen };
+  };
+  /** The window a little larger, then back to its size (game-control.ts). */
+  resizeWindow: { args: Record<string, never>; result: null };
+  /** Closes the Frozen game of a proof (game-control.ts). */
+  closeGame: { args: ProvenFreeze; result: ClosedGame };
+  /** Starts the game through Steam (game-control.ts). */
+  startGame: { args: Record<string, never>; result: StartedGame };
   template: {
     args: Omit<TemplateRequest, "overwrite"> & {
       overwrite: boolean;
@@ -198,13 +268,28 @@ export type Request<K extends Op = Op> = {
 /** Stops every in-flight request of one Run. */
 export type Cancel = { cancel: string };
 
-export type ErrorCode =
-  | "cancelled"
-  | "timeout"
-  | "bad-request"
-  | "not-found-file"
-  | "no-game-window"
-  | "internal";
+/**
+ * Why a request failed. From `steam-missing` on they are closeGame's and
+ * startGame's own (game-control.ts says what each means).
+ */
+const ERROR_CODES = [
+  "cancelled",
+  "timeout",
+  "bad-request",
+  "not-found-file",
+  "no-game-window",
+  "internal",
+  "steam-missing",
+  "other-process",
+  "other-frame",
+  "no-rights",
+  "not-closed",
+  "already-running",
+  "no-process",
+  "no-window",
+] as const;
+
+export type ErrorCode = (typeof ERROR_CODES)[number];
 
 export type ReplyError = { code: ErrorCode; message: string };
 
@@ -221,17 +306,20 @@ export type LogEvent = {
   message: string;
 };
 
-/** Everything the backend writes to stdout. */
-export type Incoming = Reply | LogEvent;
+/**
+ * The Frames the backend took have been byte-identical for 10 s, since `since`
+ * (Unix ms). Sent once for each still picture.
+ */
+export type PictureStillEvent = {
+  event: "pictureStill";
+  frame: string;
+  since: number;
+};
 
-const ERROR_CODES: ReadonlySet<string> = new Set<ErrorCode>([
-  "cancelled",
-  "timeout",
-  "bad-request",
-  "not-found-file",
-  "no-game-window",
-  "internal",
-]);
+/** Everything the backend writes to stdout. */
+export type Incoming = Reply | LogEvent | PictureStillEvent;
+
+const KNOWN_CODES: ReadonlySet<string> = new Set(ERROR_CODES);
 
 const LOG_LEVELS: ReadonlySet<string> = new Set<LogLevel>([
   "log",
@@ -263,6 +351,12 @@ export const decodeIncoming = (line: string): Incoming => {
     }
     return value as LogEvent;
   }
+  if (value.event === "pictureStill") {
+    if (typeof value.frame !== "string" || typeof value.since !== "number") {
+      throw new Error("protocol: malformed pictureStill event");
+    }
+    return value as PictureStillEvent;
+  }
   if (typeof value.id !== "string") {
     throw new Error("protocol: reply without an id");
   }
@@ -272,7 +366,7 @@ export const decodeIncoming = (line: string): Incoming => {
   if (
     value.ok === false &&
     isObject(value.error) &&
-    ERROR_CODES.has(value.error.code as string) &&
+    KNOWN_CODES.has(value.error.code as string) &&
     typeof value.error.message === "string"
   ) {
     return value as Reply;

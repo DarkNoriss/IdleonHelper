@@ -6,7 +6,7 @@ import {
   delay,
 } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/logger";
-import { defineScript } from "../../define-script";
+import { always, defineScript } from "../../define-script";
 import { navigation } from "../../game-nav/index";
 import { pressKey } from "../../keys";
 import {
@@ -213,6 +213,7 @@ const searchAndUpgrade = async (
 export default defineScript<[Selections, number]>({
   id: "world2.alchemyUpgrade.run",
   name: "Alchemy - Upgrade Bubbles",
+  startsOver: always,
   recurring: {
     intervalFromArgs: ([, intervalMinutes]) => intervalMinutes * 60 * 1000,
   },
