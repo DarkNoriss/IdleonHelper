@@ -68,6 +68,12 @@ No fixed timing removes the losses, so a redo is needed with every one of them. 
 - **The judge compares with a read from before the drag**, and names what only this drag can have changed. `general/cards/card-navigation.ts` (where a header lies) and `world6/farming/bean-trading-get-tickets.ts` (which inventory slots are empty) are the examples. Both were built on a fake Game and not yet checked in the live game (2026-12-23, #483).
 - **A drag that cannot change anything looks lost**, such as one on a list that is at its end. Do not make `unchanged` an error where that can happen.
 
+**For one click that brings about a state, use `reachState`** in `src/bun/scripts/_shared/reach-state.ts` ([ADR 0064](adr/0064-a-screen-is-read-before-and-after-each-click.md)): a tab, a switch, a panel, a button that turns into another one. Give it a read of the state, the state you want and the point. It clicks only on a state it can read, waits 3.5 s for the change, and clicks again only while the state still reads as before, 3 times at most. It answers `there`, `unchanged` or `unknown` (it cannot be told); on the last two the caller stops and names the step.
+
+- **The read says null when it cannot tell**, and never takes that for "off". Read a switch on both of its sides.
+- **A state that is neither the old nor the wanted one** gets no second click: the answer is `unknown`, with the state.
+- `world3/construction/construction-screen.ts` has the first reads made for it, tested on saved Frames.
+
 Some Scripts have their own loop, because their read does more than check the drag:
 
 - **A read that also carries a plan's timing:** `carryOut` in `world7/sushi-station/sushi-modes.ts`. It waits 1.5 s at most for a change (ADR 0037), sends the drag once more if nothing changed, then plans again.

@@ -7,6 +7,7 @@ import {
   type Game,
   isTarget,
   namedTargets,
+  type ReadSlotsRequest,
   type ReadTextRequest,
   type Sighting,
   type Target,
@@ -60,6 +61,17 @@ export const createFrameGame = (backend: TestBackend, frame: string): Game => {
           text,
           image: resolveImagePath(image, ASSETS),
         })),
+      }),
+    readSlots: (request: ReadSlotsRequest) =>
+      ask("readSlots", {
+        ...request,
+        label: {
+          ...request.label,
+          glyphs: request.label.glyphs.map(({ value, image }) => ({
+            value,
+            image: resolveImagePath(image, ASSETS),
+          })),
+        },
       }),
     classify: async (request: ClassifyRequest) =>
       (
