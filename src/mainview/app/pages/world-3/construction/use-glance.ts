@@ -13,6 +13,8 @@ export type GlanceState =
   | {
       readonly kind: "ready";
       readonly glance: ConstructionGlance;
+      /** The text of the Save the glance is of. */
+      readonly rawJson: string;
       /** A newer Save is being read; the glance is of the one before. */
       readonly newer: boolean;
     };
@@ -67,5 +69,10 @@ export const useGlance = (rawJson: string): GlanceState => {
       ? { kind: "reading" }
       : { kind: read.result === null ? "no-construction" : "failed" };
   }
-  return { kind: "ready", glance: read.result, newer };
+  return {
+    kind: "ready",
+    glance: read.result,
+    rawJson: read.rawJson,
+    newer,
+  };
 };

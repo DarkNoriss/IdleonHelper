@@ -1,6 +1,10 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { OptimizerGroupMode } from "@/parsers/optimizer-core";
+import {
+  CONSTRUCTION_DEFAULTS,
+  type ConstructionSettings,
+} from "@/shared/construction/settings";
 import { COOK_RATE_BUDGET } from "@/shared/sushi/optimizer";
 import type { Selections } from "@/types/alchemy";
 import type { CompassCategory, CompassRphRates } from "@/types/compass";
@@ -86,6 +90,8 @@ type UiPrefsState = {
   trapping: TrappingPrefs;
   farming: FarmingPrefs;
   sushiAuto: SushiAutoPrefs;
+  /** The Construction Script's settings (#518). */
+  constructionAuto: ConstructionSettings;
   sushiUpgraderRun: UpgraderRunState;
   compassOptimizer: CompassOptimizerPrefs;
   compassUpgraderRun: UpgraderRunState;
@@ -106,6 +112,7 @@ type UiPrefsState = {
   setTrappingCollect: (patch: Partial<TrappingCollectPrefs>) => void;
   setFarming: (patch: Partial<FarmingPrefs>) => void;
   setSushiAuto: (patch: Partial<SushiAutoPrefs>) => void;
+  setConstructionAuto: (patch: Partial<ConstructionSettings>) => void;
   setSushiUpgraderRun: (patch: Partial<UpgraderRunState>) => void;
   setCompassOptimizer: (patch: Partial<CompassOptimizerPrefs>) => void;
   setCompassUpgraderRun: (patch: Partial<UpgraderRunState>) => void;
@@ -142,6 +149,7 @@ export const useUiPrefsStore = create<UiPrefsState>()(
       },
       farming: { overgrowth: "0" },
       sushiAuto: SUSHI_AUTO_DEFAULTS,
+      constructionAuto: CONSTRUCTION_DEFAULTS,
       sushiUpgraderRun: { lastRunAt: null },
       compassOptimizer: {
         category: "all",
@@ -206,6 +214,14 @@ export const useUiPrefsStore = create<UiPrefsState>()(
       setSushiAuto: (patch) =>
         set((s) => ({
           sushiAuto: { ...SUSHI_AUTO_DEFAULTS, ...s.sushiAuto, ...patch },
+        })),
+      setConstructionAuto: (patch) =>
+        set((s) => ({
+          constructionAuto: {
+            ...CONSTRUCTION_DEFAULTS,
+            ...s.constructionAuto,
+            ...patch,
+          },
         })),
       setSushiUpgraderRun: (patch) =>
         set((s) => ({

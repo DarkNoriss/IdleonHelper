@@ -4,10 +4,9 @@ import {
   freeText,
   jewelCogsText,
   keptFreeText,
-  makerName,
   waitingText,
 } from "./jobs-words";
-import { atLeastText } from "./words";
+import { atLeastText, makerName } from "./words";
 
 export const CollectDetail = ({ glance }: { glance: ConstructionGlance }) => {
   const { sparePlacesUsable, waiting } = glance.jobs.collect;

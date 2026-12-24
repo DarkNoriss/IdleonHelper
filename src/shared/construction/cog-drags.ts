@@ -291,9 +291,10 @@ const play = (
       put(
         spare.length === 0
           ? left[0]!
-          : spare.reduce((best, id) =>
-              where[id]! < where[best]! === up ? id : best
-            )
+          : spare.reduce((best, id) => {
+              const further = where[id]! - where[best]!;
+              return (up ? further < 0 : further > 0) ? id : best;
+            })
       );
     }
   };

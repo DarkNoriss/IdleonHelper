@@ -5,10 +5,12 @@ import {
   type PlannedBuildSlot,
   type TrimmedSource,
 } from "@/shared/construction/buildings";
-import { COG_MAKERS, MOST_WAITING } from "@/shared/construction/makers";
+import { MOST_WAITING } from "@/shared/construction/makers";
 import { JEWEL_COG_NEEDS_WAITING } from "@/shared/daily-allowance";
 import type { ConstructionGlance } from "./glance";
 import type { BuildingGlance } from "./jobs-glance";
+import type { BoardPlan } from "./plan-job";
+import type { BoardPlanState } from "./use-board-plan";
 import { and, atLeastText, count, span, whole } from "./words";
 
 const parts = (texts: readonly (string | false)[]): string =>
@@ -215,10 +217,27 @@ export const buildingsNotes = ({ jobs }: ConstructionGlance): string[] => {
 
 // ── Trash ───────────────────────────────────────────────────────────────────
 
-export const trashText = ({ jobs }: ConstructionGlance): string =>
-  jobs.trash.surplus.length === 0
-    ? "No Surplus Cogs"
-    : count(jobs.trash.surplus.length, "Surplus Cog");
+/** The places of the Surplus Cogs, without any that the plan uses. */
+export const trashList = (
+  { jobs, today }: ConstructionGlance,
+  { used }: BoardPlan
+): number[] => {
+  const inUse = new Set(used);
+  return jobs.trash.surplus.filter((place) => !inUse.has(today.layout[place]!));
+};
+
+export const trashText = (
+  glance: ConstructionGlance,
+  state: BoardPlanState
+): string => {
+  if (state.kind !== "ready") {
+    return state.kind === "planning"
+      ? "Surplus Cogs: planning…"
+      : "Surplus Cogs: unknown without a plan for the Cog board";
+  }
+  const { length } = trashList(glance, state.plan);
+  return length === 0 ? "No Surplus Cogs" : count(length, "Surplus Cog");
+};
 
 export const trashMore = ({ jobs }: ConstructionGlance): string => {
   const { spare, unread } = jobs.trash;
@@ -232,11 +251,6 @@ export const trashMore = ({ jobs }: ConstructionGlance): string => {
 
 const orUnknown = (n: number | null): string =>
   n === null ? "unknown" : `${n}`;
-
-export const makerName = (maker: number): string => {
-  const { name } = COG_MAKERS[maker]!;
-  return `${name[0]!.toUpperCase()}${name.slice(1)}`;
-};
 
 export const waitingText = (waiting: number | null): string =>
   waiting === MOST_WAITING

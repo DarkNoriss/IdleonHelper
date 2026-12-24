@@ -1,12 +1,33 @@
 // What the trash row opens to: the full list of Surplus Cogs.
 import { cogAt, cogName, givesText } from "./cog-words";
 import type { ConstructionGlance } from "./glance";
+import { trashList } from "./jobs-words";
+import { NO_PLAN } from "./plan-words";
+import type { BoardPlanState } from "./use-board-plan";
 import { placeText } from "./words";
 
 const HEAD = ["Spare place", "Cog", "what it gives"];
 
-export const TrashDetail = ({ glance }: { glance: ConstructionGlance }) => {
-  const { surplus, unread } = glance.jobs.trash;
+export const TrashDetail = ({
+  glance,
+  plan,
+}: {
+  glance: ConstructionGlance;
+  plan: BoardPlanState;
+}) => {
+  const { unread } = glance.jobs.trash;
+  if (plan.kind !== "ready") {
+    return (
+      <p className="font-mono text-[11px] text-text-dim">
+        A Cog that the plan for the Cog board uses must not be in the list, so
+        the list{" "}
+        {plan.kind === "planning"
+          ? "waits for the plan. Planning…"
+          : `needs the plan. ${NO_PLAN[plan.kind]}.`}
+      </p>
+    );
+  }
+  const surplus = trashList(glance, plan.plan);
   return (
     <div className="flex flex-col gap-2 font-mono text-[11px] text-text-dim">
       <p>
@@ -15,8 +36,8 @@ export const TrashDetail = ({ glance }: { glance: ConstructionGlance }) => {
           : "Enough other Cogs that stay are at least as good as each of these in everything it gives. A trashed Cog is gone for good."}
       </p>
       <p>
-        The list is made from this Save, with the Cogs as they lie in it, and
-        not from a plan for the Cog board.
+        The list is made from this Save and the plan for the Cog board: a Cog
+        that the plan uses is not in it.
       </p>
       {unread > 0 && (
         <p>
