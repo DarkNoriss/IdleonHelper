@@ -1,6 +1,6 @@
 # Construction (World 3)
 
-What the Save holds for the **Cog board**, its **Side columns**, the makers of new Cogs, the **Flags** and the **Buildings**, what every kind of **Cog** does, and the game's formulas. Read by `parseConstructionSave` in `src/parsers/construction-save.ts`; what the dashboard needs of it by `parseConstructionDaily` and, for the salts that Building levels wait for, `parseConstructionPayments` there; how many Cogs wait at a maker is `src/shared/construction/makers.ts`. The rules are beside it: the Cog board in `rules.ts`, who belongs on it in `characters.ts` and `seats.ts`, Cog slots and Flags in `cog-slots.ts`, Surplus Cogs in `surplus.ts`, the Spare places in `spare-places.ts`, the drags of a planned board in `cog-drags.ts`, what is left to the player in `left-to-player.ts`, and the Buildings (need, price, highest level, Building order, Build slots) in `buildings.ts`. The older `src/parsers/construction.ts` serves the old solver and is [wrong in places](#the-older-parser). Format: [README](README.md).
+What the Save holds for the **Cog board**, its **Side columns**, the makers of new Cogs, the **Flags** and the **Buildings**, what every kind of **Cog** does, and the game's formulas. Read by `parseConstructionSave` in `src/parsers/construction-save.ts`; what the dashboard needs of it by `parseConstructionDaily` and, for the salts that Building levels wait for, `parseConstructionPayments` there; how many Cogs wait at a maker is `src/shared/construction/makers.ts`. The rules are beside it: the Cog board in `rules.ts`, who belongs on it in `characters.ts` and `seats.ts`, Cog slots and Flags in `cog-slots.ts`, Surplus Cogs in `surplus.ts`, the Spare places in `spare-places.ts`, the drags of a planned board in `cog-drags.ts`, the three totals beside the board in `totals.ts`, a board written down in `kept-board.ts`, what is left to the player in `left-to-player.ts`, and the Buildings (need, price, highest level, Building order, Build slots) in `buildings.ts`. Format: [README](README.md).
 
 ## Sources
 
@@ -152,6 +152,8 @@ after a collect: P = need(n - 2) + (need(n - 1) - need(n - 2)) x the share it ha
 
 `K` was measured as one factor (10.02) and its parts were not checked one by one. A click takes one Cog into the first free Spare place, and does nothing without one. `P` never stops and never falls by itself.
 
+The open Cog shelf shows "55 LEFT" at each maker, and at one where none waits "LV70+", the maker's level, in its place (both seen live at the Ulti maker, the second on 2026-12-24). COLLECT is dark there then. Lit, it looks the same at all four makers; dark it was seen at the Ulti maker only. A Cog's picture on a Spare place tells a Jewel Cog, a maker's Cog and a Small cog apart, but not every kind and tier: some differ only by colour.
+
 ### Jewel Cogs
 
 A click on the Ulti maker gives a Jewel Cog in place of the Ulti Cog when all of these hold (game code):
@@ -160,7 +162,17 @@ A click on the Ulti maker gives a Jewel Cog in place of the Ulti Cog when all of
 2. **6 or more Ulti Cogs wait**: `Tower[65] >= 31,250,000`. The click takes one off first and then asks for more than 4; the game's text says "while there are 5+ left". Idleoneer agrees.
 3. `OptLacc[414] < 1 + 2 x Spelunk[18][18]`, the legend talent Cog Lover: 5 a day here.
 
-It adds 1 to `OptLacc[414]` and sets `Tower[65]` to 0. Those not taken are lost at the daily reset (`TimeAway.ShopRestock`, [research.md](research.md#clocks)). If the game was closed over the reset, the Save holds the old count; that the game resets at its next start then is a `guess`.
+It adds 1 to `OptLacc[414]` and sets `Tower[65]` to 0, so **a Jewel Cog takes the place of all the Ulti Cogs that wait**. **Verified** on 2026-12-24: 18 waited, and after each of five Jewel Cogs the shelf showed none, then 11. The Save after it had `OptLacc[414]` at 5 and six new Cogs, those five and one Ulti Cog.
+
+That costs next to nothing, as each Cog that waits takes 5 times the progress of the one before. The Ulti maker made 1.48e11 progress a second here (two Saves 241 s apart), and from nothing it has (worked out; 11, 12 and 14 were also seen):
+
+| Waiting | 6      | 11    | 12    | 13   | 14   | 15    | 16     | 17    | 18   |
+| ------- | ------ | ----- | ----- | ---- | ---- | ----- | ------ | ----- | ---- |
+| After   | 0.2 ms | 0.7 s | 3.3 s | 16 s | 82 s | 7 min | 35 min | 2.9 h | 14 h |
+
+A Cog that waits is only a count: the formula for its numbers has the maker and the level `L` in it, not how many wait. That they are rolled at the click is a `guess`. So on such an account room is what limits collecting, not the maker. On an account where the 6 take hours, taking the Ulti Cogs above 6 first would gain those.
+
+Those not taken are lost at the daily reset (`TimeAway.ShopRestock`, [research.md](research.md#clocks)). If the game was closed over the reset, the Save holds the old count; that the game resets at its next start then is a `guess`.
 
 The dashboard shows them as a **Daily allowance** (`src/shared/daily-allowance.ts`). The other one, the gem-boss counter `OptLacc[195]`, is set to 0 in the same reset (game code, #477). That it counts to 600 by 4 a kill is what `src/parsers/boss-farmer.ts` goes by; where that comes from is not written down, so take it as a `guess`.
 
@@ -247,6 +259,30 @@ A level costs one kind of refinery salt and nothing else. It is taken from the i
 | Trapper Drone | Mastery at 500: +35                                                                                                                                      |
 | Wizard towers | 2 a level of the Carbon atom; mastery at 2,500: +30; Gambit bonus 9: +100                                                                                |
 | Shrines       | Mastery at 1,500: +100; Sushi Station bonus 58: +10; Menagerie boost 5: +10 a level; Dancing Coral: +100 for the first `Spelunk[4][6]` shrines, in order |
+
+### A Full Building idles its Build slot
+
+**Proven** by two Saves of the known account on 2026-12-24, 15:42 and 15:46, with one Run of the `buildings` mode between them that finished these three:
+
+| Shrine     | Progress before, of what the next level needs | Built after      | Progress after |
+| ---------- | --------------------------------------------- | ---------------- | -------------- |
+| Pantheon   | 5,014%                                        | one level higher | 0              |
+| Undead     | 5,000,285%                                    | one level higher | 0              |
+| Primordial | 4,006,087%                                    | one level higher | 0              |
+
+So the progress runs on past the need, but finishing gives **one** level and drops the rest. From the moment it is Full its Build slot does nothing.
+
+**Worked out**, with that account's build rate of 1.038e18 an hour and the Trimmed speed 26.25: each of the three had held a Trimmed slot for about 7 hours since it was Full. In a Trimmed slot the next level of Undead (212 to 213) takes 0.6 s and of Primordial 0.7 s, so after a Run that ends there both idle again at once. That is why the mode goes on, inside one Run, while a Building fills within a minute (#599).
+
+**The price on the panel** stands under what is there, such as `10.1M/` and `214`, or beside it, such as `77/88`. Read on Frames of five levels, 214, 385, 657, 677 and 920 salts; all five are those of the formula above. How a price of 1,000 or more is written is **unknown**: such a one that does not read as plain digits is not paid in a round.
+
+### What the `buildings` mode does with it
+
+One Run finishes and pays what is Full and Unpaid. Then the Buildings that fill within a minute take turns in one Trimmed slot, each until its next level takes longer, is not to be paid, or 20 levels are taken; none begins after 5 minutes. The Build slots are laid last, one Building at a time. So a Run that fails on the way leaves one or two Build slots empty, not all that change.
+
+**Started in a fight, with AUTO on**: the mode opens the Codex and Construction, does its job and closes them. It neither reads nor clicks AUTO, and the character stays where it is. So the end is as found: no panel open, AUTO as the game left it. Whether the game itself switches AUTO off, or the character stops, while a panel is open is **unknown**.
+
+**The daily gift bar**: see [the Sushi Station](sushi-station.md). Its CLAIM takes a click at (190, 465), and Build slot 1 lies at x 169 to 228, y 426 to 486. While the bar shows, no click and no drag of a Construction mode goes to x 144 to 274 from y 430 down; that this is all CLAIM reaches is a `guess`. What lies in Build slot 1 is then found by the STOP on its Building's panel. What cannot be done without such a click, such as a Flag on the lowest two places on the left of the Cog board, ends the job with that reason. The bar is looked for before the Codex is opened and before each such click. Whether the game draws it over Construction or under it is **unknown**; under the Research screen only its lowest rows show (Frame of 2026-12-24).
 
 ### Build slots
 
@@ -380,10 +416,6 @@ With **Place Flags** on, a click on a locked Cog slot places a free Flag there a
 | row 4 | 2.5e6  | 50,000  | 3,250   | 100     | 25      | 25     |
 
 Side column place `n`, 0 to 23 with the left column first: `5e6 x (1 + min(9, 9n) + max(0, 10(n - 1))) x 4^n`.
-
-## The older parser
-
-`src/parsers/construction.ts` stays for the old solver until the new `board` mode takes its place. What it gets wrong: it boosts a Player cog's EXP a second time; it calls the Side columns spare Cogs and the left column's Cog slots places of the makers; it sees no Small cog outside the columns, no price and no `j`; and its comment that Small cogs do not show in the totals is wrong. Its shapes, build and Flaggy totals and Small cog percents are right.
 
 ## Open questions
 

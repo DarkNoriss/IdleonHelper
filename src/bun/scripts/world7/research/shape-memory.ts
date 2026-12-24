@@ -7,7 +7,7 @@ import type { Owners } from "../../../../shared/research/shape-job";
 import type { Point } from "../../../../shared/research/tables";
 import type { GridShape, GridSquare } from "../../../../types/research";
 import type { ResearchAdditive } from "../../../../types/scripts";
-import { SAVE_TRAVEL_MS } from "./lens-memory";
+import { SAVE_TRAVEL_MS } from "../../_shared/save-age";
 
 /** For how long a rate read on screen stands: the Research multiplier can have
  *  moved since, and with it the Additive part. */

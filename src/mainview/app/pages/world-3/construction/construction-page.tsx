@@ -6,6 +6,8 @@ import { fmtAge } from "@/lib/format-age";
 import { cn } from "@/lib/utils";
 import type { Verdicts } from "@/shared/construction/due";
 import type { Rates } from "@/shared/construction/rules";
+import { newestCount } from "@/shared/save-lag";
+import type { BoardLaying, JewelCogsSeen } from "@/types/scripts";
 import type { LayoutView } from "../../world-7/research/layout-switch";
 import type { Planned } from "./board";
 import { CogKinds } from "./cog-kinds";
@@ -136,6 +138,23 @@ const MESSAGES: Record<Exclude<GlanceState["kind"], "ready">, string> = {
   "no-construction": "this Save holds no Construction",
 };
 
+/** The Save's glance with the Jewel Cogs that the `collect` mode saw since. */
+const glanceWithSeen = (
+  glance: ConstructionGlance,
+  seen: JewelCogsSeen | null
+): ConstructionGlance => {
+  const { due, jobs } = glance;
+  const jewelCogsLeft = newestCount(seen, {
+    left: jobs.collect.jewelCogsLeft,
+    at: due.receivedAt,
+  });
+  return {
+    ...glance,
+    jobs: { ...jobs, collect: { ...jobs.collect, jewelCogsLeft } },
+    due: { ...due, collect: { ...due.collect, jewelCogsLeft } },
+  };
+};
+
 /** Whether there is nothing to show but why Construction is locked. */
 const isLocked = (glance: ConstructionGlance): boolean =>
   glance.open === false && !hasCogs(glance);
@@ -152,6 +171,8 @@ export const ConstructionView = ({
   viewed = "changes",
   pointed = null,
   buttons,
+  jewelCogsSeen = null,
+  laying = null,
   now,
 }: {
   state: GlanceState;
@@ -162,6 +183,8 @@ export const ConstructionView = ({
   opened?: RowKey | null;
   pointed?: number | null;
   buttons?: RowButtons;
+  jewelCogsSeen?: JewelCogsSeen | null;
+  laying?: BoardLaying | null;
 } & Pick<Planned, "goal" | "onGoal">) => {
   const [open, setOpen] = useState<RowKey | null>(opened);
   const [view, setView] = useState<LayoutView>(viewed);
@@ -173,7 +196,8 @@ export const ConstructionView = ({
       </>
     );
   }
-  const { glance, newer } = state;
+  const { newer } = state;
+  const glance = glanceWithSeen(state.glance, jewelCogsSeen);
   if (isLocked(glance)) {
     return (
       <>
@@ -200,7 +224,7 @@ export const ConstructionView = ({
         glance={glance}
         onOpen={setOpen}
         open={open}
-        planned={{ plan, goal, onGoal, view, onView: setView }}
+        planned={{ plan, goal, onGoal, view, onView: setView, laying }}
         pointed={pointed}
         verdicts={verdicts}
       />
@@ -222,10 +246,14 @@ export const ConstructionPage = ({
   goal,
   onGoal,
   buttons,
-}: { rawJson: string; buttons?: RowButtons } & Pick<
-  Planned,
-  "goal" | "onGoal"
->) => {
+  jewelCogsSeen,
+  laying,
+}: {
+  rawJson: string;
+  buttons?: RowButtons;
+  jewelCogsSeen: JewelCogsSeen | null;
+  laying: BoardLaying | null;
+} & Pick<Planned, "goal" | "onGoal">) => {
   const now = useMinute();
   const state = useGlance(rawJson);
   const plan = useBoardPlan(
@@ -236,6 +264,8 @@ export const ConstructionPage = ({
     <ConstructionView
       buttons={buttons}
       goal={goal}
+      jewelCogsSeen={jewelCogsSeen}
+      laying={laying}
       now={now}
       onGoal={onGoal}
       plan={plan}

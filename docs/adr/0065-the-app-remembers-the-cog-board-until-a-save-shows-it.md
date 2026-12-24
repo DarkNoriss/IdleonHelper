@@ -1,6 +1,6 @@
 # The app remembers the Cog board it laid until a Save shows it, and a half laid board stays
 
-_#475, on the findings of #463, #466 and #468. Read in the game's code where it says so. Nothing is built yet, and no board was laid in the game._
+_#475, on the findings of #463, #466 and #468. Read in the game's code where it says so. The `board` mode is built (#519); no board was laid in the game yet._
 
 A **Save** is up to about 5 minutes behind the **Game window**. After a drag the app therefore remembers where every **Cog** lies and plans from that, until a **Save** written later shows it. A **Run** that stops in the middle of laying leaves the **Cog board** as it is: nothing is put back, and the next plan starts from there.
 
@@ -33,7 +33,10 @@ When its game data first reached the app at least 10 seconds after the last drag
 ## Consequences
 
 - The memory lasts while the app runs. After a restart the check of the totals has to notice an old **Save**. It cannot notice a change that leaves the totals alone.
+- The totals are read by line (`readTotals`) and held against the range of numbers that the game prints that way, 1% wider. The middle one is the characters' XP bonus, not Construction EXP.
+- A place is told by strips of its picture and of its printed number (`cog-places.ts`), with the Cogs set to show the build rate. A Flag's label hides a place's strips; the other place then tells alone.
+- The board that lay there before the app's first drag ever is kept once in `<userData>/construction`, as the Untouched board. Characters are in it as a number made of the name.
 - A laying of 40 to 60 drags takes about 10 seconds for the drags, page turns not counted (from the median of 188 ms a checked drag).
 - **Never drag with trash on.** A drag whose press and release fall into one stall acts as a click on its end point (ADR 0070), and with trash on a click destroys the **Cog** there (game code).
-- Trashing cannot be built before the printed numbers can be read. No glyphs are cut yet.
+- Trashing cannot be built before the printed numbers can be read. The glyphs of the totals are cut, those printed on Cogs are not.
 - Not seen live: a drag onto the board, onto a taken place, from a maker or into a **Side column**, and whether a lost drag can open a **Cog**'s box, which would cover its neighbours. Another tool's author says the totals after a map load are wrong until the first drag. If so, the check before the first drag must change.

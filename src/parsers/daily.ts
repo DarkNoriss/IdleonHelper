@@ -12,6 +12,7 @@ export const parseDaily = (save: RawJson): Daily => {
   const secondsToReset = readNumber(time?.ShopRestock);
   const minehead = parseMinehead(save);
   return dailyOf({
+    savedAt: save.lastUpdated ?? null,
     ...(parseConstructionDaily(save) ?? NO_CONSTRUCTION),
     gemBossKillsLeft: parseBossFarmer(save)?.gemBossKillsRemaining ?? null,
     mineheadOpen: minehead?.open ?? null,
