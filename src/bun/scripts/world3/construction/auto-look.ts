@@ -57,7 +57,10 @@ export type LookRequest = AsOf & {
   steps?: number;
 };
 
-export type LookPlan = Pick<CogPlan, "drags" | "gain" | "layout" | "used"> & {
+export type LookPlan = Pick<
+  CogPlan,
+  "drags" | "gain" | "layout" | "planned" | "used"
+> & {
   weights: GoalWeights;
   hours: Map<number, number>;
   /** Places of the Surplus Cogs that the plan does not use. */
@@ -208,6 +211,7 @@ export const lookJob = (request: LookRequest): Look => {
     look.plan = {
       drags: plan.drags,
       gain: plan.gain,
+      planned: plan.planned,
       layout: plan.layout,
       used: plan.used,
       weights: plan.weights,

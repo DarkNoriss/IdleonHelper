@@ -10,6 +10,7 @@ import type { SpareSeen } from "../construction-screen";
 import {
   createConstructionSim,
   nothing,
+  type SimOptions,
   type SimState,
   type TabSim,
 } from "./construction-sim";
@@ -59,6 +60,11 @@ export type CogsOptions = {
   drags?: (nth: number, cogs: CogsState) => "lands" | "lost" | "elsewhere";
   /** What a collected Cog looks like; a plain Cog unless said. */
   looks?: "cog" | "other";
+  /** The Buildings tab beside it; an empty one unless said. */
+  buildings?: Pick<
+    SimOptions,
+    "towers" | "slots" | "salts" | "highest" | "trimmed"
+  >;
   save: RawJson | null;
   at?: SimState["at"];
   tab?: SimState["tab"];
@@ -146,7 +152,8 @@ export const createCogsSim = (options: CogsOptions) => {
     selected: null,
     page: options.page ?? 1,
     spares: SPARES.map((spare) =>
-      options.free?.includes(spare) ? "empty" : "cog"
+      // Where they lie, `laid` says; these are what comes on top.
+      options.laid || options.free?.includes(spare) ? "empty" : "cog"
     ),
     waiting: [...(options.waiting ?? [0, 0, 0, 0])],
     jewelCogsLeft: options.jewelCogsLeft ?? 0,
@@ -154,6 +161,14 @@ export const createCogsSim = (options: CogsOptions) => {
     did: [],
   };
   const laid = options.laid ? createLaidCogs(options.laid) : null;
+  const spareSeen = (spare: number): SpareSeen => {
+    const cog = laid?.cogAt(SPARE_FROM + spare) ?? null;
+    return cog === null
+      ? cogs.spares[spare]!
+      : cog.kind === "jewel" || cog.kind === "small"
+        ? cog.kind
+        : "cog";
+  };
   const view = () => ({
     shelf: cogs.switches.shelf,
     page: cogs.page,
@@ -180,8 +195,8 @@ export const createCogsSim = (options: CogsOptions) => {
 
   let refillIn = 0;
   const collect = (maker: number) => {
-    const spare = cogs.spares.findIndex(
-      (seen, i) => seen === "empty" && i < (options.places ?? 120)
+    const spare = SPARES.findIndex(
+      (i) => spareSeen(i) === "empty" && i < (options.places ?? 120)
     );
     if (!cogs.switches.shelf || cogs.waiting[maker] === 0 || spare === -1) {
       return;
@@ -341,16 +356,9 @@ export const createCogsSim = (options: CogsOptions) => {
         case "34x24":
           return positions.map((_, i) => {
             const spare = (cogs.page - 1) * 15 + i;
-            const cog = laid?.cogAt(SPARE_FROM + spare);
             const seen = isCovered(`spare ${spare}`)
               ? "other"
-              : cog === undefined
-                ? cogs.spares[spare]!
-                : cog === null
-                  ? "empty"
-                  : cog.kind === "jewel" || cog.kind === "small"
-                    ? cog.kind
-                    : "cog";
+              : spareSeen(spare);
             return { ...nothing, ...PICTURES[seen] };
           });
         case "44x14":
@@ -413,6 +421,7 @@ export const createCogsSim = (options: CogsOptions) => {
     salts: [0, 0, 0, 0, 0, 0],
     highest: [],
     trimmed: 0,
+    ...options.buildings,
     save: options.save,
     at: options.at,
     tab: options.tab ?? "cogs",

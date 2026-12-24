@@ -71,6 +71,12 @@ export const createAutoMemory = (
     }
   };
 
+  /** Those a Run for some jobs did not try again. */
+  const stillFailed = (asked: NextRun["jobs"]): ConstructionJob[] =>
+    asked === "all"
+      ? []
+      : (session.failed?.jobs ?? []).filter((job) => !asked.includes(job));
+
   return {
     session: () => session,
     state: (): ConstructionAutoState | null => state,
@@ -111,17 +117,27 @@ export const createAutoMemory = (
 
     // ── What went wrong ────────────────────────────────────────────────────
     /** These jobs failed: they come back alone, later each time. */
-    fail: (jobs: readonly ConstructionJob[], now: number): void => {
+    fail: (
+      jobs: readonly ConstructionJob[],
+      asked: NextRun["jobs"],
+      now: number
+    ): void => {
       frozen.waitMinutes = null;
-      session.failed =
-        jobs.length === 0
-          ? null
-          : { jobs, at: now + backOffWait(failed, FAILED_WAIT) * MINUTE_MS };
+      session.failed = {
+        jobs: [...new Set([...stillFailed(asked), ...jobs])],
+        at: now + backOffWait(failed, FAILED_WAIT) * MINUTE_MS,
+      };
     },
-    wentWell: (): void => {
-      session.failed = null;
-      failed.waitMinutes = null;
+    /** Nothing failed in a Run for these jobs. */
+    wentWell: (asked: NextRun["jobs"]): void => {
       frozen.waitMinutes = null;
+      const jobs = stillFailed(asked);
+      if (session.failed !== null && jobs.length > 0) {
+        session.failed = { ...session.failed, jobs };
+      } else {
+        session.failed = null;
+        failed.waitMinutes = null;
+      }
     },
     frozenMinutes: (): number => backOffWait(frozen, FROZEN_WAIT),
     stopLaying: (formulaOff: TotalOff[]): void => set({ formulaOff }),

@@ -59,14 +59,18 @@ import {
   TrashStaysOn,
 } from "./way-in";
 
-export type BoardDeps = ModeDeps & {
+/** What laying takes, with the drags given. */
+export type LayDeps = ModeDeps & {
   memory: CogMemory;
-  /** Plans off the Bun main thread (ADR 0014). */
-  plan: (request: BoardRequest) => Promise<BoardJob>;
   /** Tells the page how it ended. */
   publish: (laying: BoardLaying) => void;
   /** Keeps the board as it lies before our first drag ever. */
   keepUntouched: (board: () => KeptBoard) => void;
+};
+
+export type BoardDeps = LayDeps & {
+  /** Plans off the Bun main thread (ADR 0014). */
+  plan: (request: BoardRequest) => Promise<BoardJob>;
 };
 
 export type BoardOrder = {
@@ -273,7 +277,7 @@ const lookAt = (
 ) => readPlaces(game, [from, to], expected);
 
 /** A stop came between a drag and its look. */
-export const settle = async (deps: BoardDeps): Promise<void> => {
+const settle = async (deps: LayDeps): Promise<void> => {
   const { game, log, memory, now } = deps;
   const { drag, before, expected } = memory.pending()!;
   await openCogs(deps);
@@ -299,7 +303,7 @@ export const settle = async (deps: BoardDeps): Promise<void> => {
 
 /** The job, with Construction open: these drags, from where the Cogs lie. */
 export const lay = async (
-  deps: BoardDeps,
+  deps: LayDeps,
   start: KnownCogs,
   job: Pick<BoardJob, "drags">,
   done: { drags: number; lost: number }

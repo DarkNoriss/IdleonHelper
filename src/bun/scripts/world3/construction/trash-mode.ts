@@ -53,13 +53,17 @@ import {
   showDisplay,
 } from "./way-in";
 
-export type TrashDeps = ModeDeps & {
+/** What trashing takes, with the Cogs given. */
+export type TrashingDeps = ModeDeps & {
   memory: CogMemory;
-  /** Plans off the Bun main thread (ADR 0014). */
-  plan: (request: BoardRequest) => Promise<BoardJob>;
   onExit: OnExit;
   /** A wait that goes on after a stop. */
   rest: (ms: number) => Promise<void>;
+};
+
+export type TrashDeps = TrashingDeps & {
+  /** Plans off the Bun main thread (ADR 0014). */
+  plan: (request: BoardRequest) => Promise<BoardJob>;
 };
 
 export type TrashOrder = {
@@ -163,7 +167,7 @@ export const runTrash = async (
 
 /** The job, with Construction open. `done` counts also when it fails. */
 export const trash = async (
-  deps: TrashDeps,
+  deps: TrashingDeps,
   known: KnownCogs,
   goers: readonly Goer[],
   done: { trashed: number } = { trashed: 0 }
@@ -229,7 +233,7 @@ export const trash = async (
   return { trashed: done.trashed, end: "trashed" };
 };
 
-const switchTrash = (deps: TrashDeps, state: "on" | "off"): Promise<void> =>
+const switchTrash = (deps: TrashingDeps, state: "on" | "off"): Promise<void> =>
   reachOrStop(deps, `switch trash ${state}`, {
     read: () => readSwitch(deps.game, "trash"),
     isThere: (is) => is === state,
@@ -239,7 +243,7 @@ const switchTrash = (deps: TrashDeps, state: "on" | "off"): Promise<void> =>
 /** Why one of these may not be the Cog that the Save has there; null when each
  *  of them is proven. */
 const findDoubt = async (
-  deps: TrashDeps,
+  deps: TrashingDeps,
   goers: readonly Goer[]
 ): Promise<string | null> => {
   const { game, now, wait } = deps;
@@ -290,7 +294,7 @@ const findDoubt = async (
 /** A stop came while trash may be on, where the player's next click could
  *  delete a Cog: closing Construction switches it off. */
 const closeForSafety = async (
-  { log, now, rest }: TrashDeps,
+  { log, now, rest }: TrashingDeps,
   game: CleanupGame
 ): Promise<void> => {
   const { answer } = await reachState(

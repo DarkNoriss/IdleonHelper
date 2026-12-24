@@ -51,7 +51,8 @@ const swapped = (
 };
 
 /** The same with a Cog on this place that no Save has shown. It needs an id
- *  that no Cog has: a place that was free in the Save. */
+ *  that no Cog has: a place that was free in the Save, or one whose Cog is
+ *  gone. */
 const withCollected = (
   { save, layout }: KnownCogs,
   place: number
@@ -62,7 +63,7 @@ const withCollected = (
     ...next.board,
     ...next.makers.flatMap(({ places }) => places),
     ...next.sideColumns,
-  ].filter(({ cog }) => cog === "empty");
+  ].filter((one) => one.cog === "empty" || !layout.includes(one.place));
   const id = free.find((one) => one.place === place) ?? free[0];
   if (id === undefined || layout[place] !== EMPTY) {
     // Something lay there after all.
