@@ -53,11 +53,12 @@ export const QueueDock = () => {
   };
 
   const handleBlockButton = (button: BlockButton) => {
-    const asked =
-      button === "go-on"
-        ? rpc.request.freezeGoOn()
-        : rpc.request.freezeLookNow();
-    asked.catch(() => {
+    const ask = {
+      "try-now": () => rpc.request.freezeTryNow(),
+      "look-now": () => rpc.request.freezeLookNow(),
+      "go-on": () => rpc.request.freezeGoOn(),
+    }[button];
+    ask().catch(() => {
       // same — the freeze state subscription reconciles next tick.
     });
   };
@@ -117,7 +118,7 @@ export const QueueDock = () => {
             activity.buttons.map((button) => (
               <button
                 className="shrink-0 cursor-pointer rounded-[3px] border border-primary-dim bg-transparent px-2 py-0.5 font-mono text-[10px] text-amber hover:bg-primary-dim/10 disabled:cursor-default disabled:opacity-60"
-                disabled={activity.nextLookAt === null}
+                disabled={button !== "try-now" && activity.nextLookAt === null}
                 key={button}
                 onClick={() => handleBlockButton(button)}
                 type="button"

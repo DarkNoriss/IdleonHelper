@@ -58,8 +58,6 @@ export type RestartFailure =
   | "other-frame"
   /** Its window shows no picture, so the app cannot be sure which game it is. */
   | "no-picture"
-  /** The app closed the game as often as it may in one Game restart. */
-  | "closes-used"
   /** Steam started nothing: it may be asking something. */
   | "no-process"
   | "no-window"
@@ -101,6 +99,24 @@ export type BlockReason =
       readonly step: RestartStep;
       readonly because: RestartFailure;
     }
+  /**
+   * It froze again soon after a Game restart, for the third time in a row or
+   * more: the app waits before it restarts it once more (#457).
+   */
+  | {
+      readonly kind: "frozen-again";
+      readonly since: number;
+      readonly times: number;
+    }
+  /** Every planned try failed, and how the last one did. */
+  | {
+      readonly kind: "tries-used";
+      readonly tries: number;
+      readonly step: RestartStep;
+      readonly because: RestartFailure;
+    }
+  /** The app closed the game as often as it may in one Game restart. */
+  | { readonly kind: "closes-used"; readonly closes: number }
   /** The main menu shows nobody with the name the game froze with. */
   | { readonly kind: "name-not-found"; readonly frozeWith: string | null }
   /** The frozen game is gone, or the player started another: it is his. */
@@ -115,6 +131,8 @@ export type BlockReason =
 
 /** What the player can press on a Blocked Queue; the main process says which. */
 export type BlockButton =
+  /** Goes on with the Game restart now, from wherever the game stands. */
+  | "try-now"
   | "look-now"
   /** Goes on with the character in play, whoever it is. */
   | "go-on";
@@ -125,6 +143,9 @@ export type BlockedQueue = {
   readonly reason: BlockReason;
   /** When the app looks at the game next, epoch ms; null while it looks. */
   readonly nextLookAt: number | null;
+  /** When the app goes on with the Game restart by itself, epoch ms; null when
+   *  it does not. */
+  readonly nextTryAt: number | null;
   readonly buttons: readonly BlockButton[];
 };
 

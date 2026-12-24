@@ -320,7 +320,11 @@ describe("a step that fails blocks the Queue with its reason", () => {
       expect(on.reason()).toEqual({ kind: "step-failed", ...reason } as never);
       // Its own limit, and what the good steps before it take.
       expect(Date.now() - began).toBeWithin(limit - SEC, limit + 40 * SEC);
-      await advance(30 * MIN);
+      expect(queue.activity()).toMatchObject({
+        buttons: ["try-now"],
+        nextTryAt: Date.now() + 5 * MIN,
+      });
+      await advance(4 * MIN);
       expect(queue.starts).toEqual(["busy", "game-restart"]);
       expect(queue.engine.get().queue.map((i) => i.itemId)).toEqual([item]);
       expect(sim.closesAt.length).toBeLessThanOrEqual(1);
@@ -333,9 +337,12 @@ describe("a step that fails blocks the Queue with its reason", () => {
     const { sim, queue, reason } = await restarting({ steam: "asks" });
     await until(() => reason()?.kind === "step-failed");
     sim.playerRestarts();
-    await advance(5 * MIN);
+    await advance(4 * MIN);
     expect(queue.starts).toEqual(["busy", "game-restart", "busy"]);
     expect(queue.notices()).toEqual([]);
+    // Nothing is tried after it.
+    await advance(3 * 60 * MIN);
+    expect(queue.starts).toHaveLength(3);
   });
 });
 
@@ -495,6 +502,456 @@ describe("the switch", () => {
   });
 });
 
+describe("the tries after a failed step", () => {
+  const HOUR = 60 * MIN;
+  const blockedAs = (all: { queue: SimQueue }) =>
+    all.queue.activity() as BlockedQueue;
+  const tries = (queue: SimQueue) =>
+    queue.starts.filter((id) => id === "game-restart").length;
+  /** Until the try that is due is over; when it began. */
+  const nextTry = async (queue: SimQueue) => {
+    const before = tries(queue);
+    await until(() => tries(queue) > before, 61 * MIN);
+    const began = Date.now();
+    await until(() => queue.activity()?.kind !== "restarting");
+    return began;
+  };
+  const tryNow = async (queue: SimQueue) => {
+    queue.restart.tryNow();
+    expect(queue.activity()?.kind).toBe("restarting");
+    await until(() => queue.activity()?.kind !== "restarting");
+  };
+  const failed = async (options: SimOptions) => {
+    const all = await restarting(options);
+    await until(() => all.queue.activity()?.kind === "blocked");
+    return all;
+  };
+
+  test("the first after 5 min, then one an hour, 12 at most; then it only looks", async () => {
+    const { sim, queue, item, reason, ...rest } = await failed({
+      steam: "asks",
+    });
+    let from = Date.now();
+    for (let i = 1; i <= 12; i++) {
+      const due = from + (i === 1 ? 5 * MIN : HOUR);
+      expect(blockedAs({ queue }).nextTryAt).toBe(due);
+      expect(await nextTry(queue)).toBeWithin(due, due + SEC);
+      from = Date.now();
+    }
+    expect(rest.step()).toBeNull();
+    expect(reason()).toEqual({
+      kind: "tries-used",
+      tries: 12,
+      step: "starting",
+      because: "no-process",
+    });
+    expect(queue.activity()).toMatchObject({
+      nextTryAt: null,
+      buttons: ["try-now"],
+    });
+    const { length: starts } = sim.startsAt;
+    const { length: looks } = sim.looksAt;
+    await advance(5 * HOUR);
+    expect(tries(queue)).toBe(13);
+    expect(sim.startsAt).toHaveLength(starts);
+    expect(sim.closesAt).toHaveLength(1);
+    expect(queue.engine.get().queue.map((i) => i.itemId)).toEqual([item]);
+    // The look still ends the block.
+    sim.playerRestarts();
+    await advance(11 * MIN);
+    expect(sim.looksAt.length).toBeGreaterThan(looks);
+    expect(queue.starts.at(-1)).toBe("busy");
+  });
+
+  test("after they are used up, try now still goes on, once for each press", async () => {
+    const { sim, queue, reason } = await failed({ steam: "asks" });
+    for (let i = 0; i < 12; i++) {
+      await nextTry(queue);
+    }
+    await tryNow(queue);
+    expect(reason()?.kind).toBe("tries-used");
+    await advance(3 * HOUR);
+    expect(tries(queue)).toBe(14);
+    sim.does.steam = "starts";
+    queue.restart.tryNow();
+    await advance(RESTARTED_BY);
+    expect(queue.starts.at(-1)).toBe("busy");
+  });
+
+  test("a try starts the game that is not there, and the Queue goes on", async () => {
+    const { sim, queue } = await failed({ steam: "asks" });
+    sim.does.steam = "starts";
+    await advance(5 * MIN + RESTARTED_BY);
+    expect(sim.closesAt).toHaveLength(1);
+    expect(queue.starts).toEqual([
+      "busy",
+      "game-restart",
+      "game-restart",
+      "busy",
+    ]);
+    expect(queue.notices()).toMatchObject([{ kind: "restarted" }]);
+    await advance(3 * HOUR);
+    expect(tries(queue)).toBe(2);
+  });
+
+  test("a game that came late, because somebody answered Steam, is taken as it is", async () => {
+    const { sim, queue } = await failed({ steam: "asks" });
+    sim.steamAnswers();
+    await advance(5 * MIN + RESTARTED_BY);
+    expect(sim.startsAt).toHaveLength(1);
+    expect(sim.closesAt).toHaveLength(1);
+    expect(plays(sim)).toHaveLength(1);
+    expect(queue.starts.at(-1)).toBe("busy");
+  });
+
+  test("try now uses up no try, and the next one counts from it", async () => {
+    const { queue } = await failed({ steam: "asks" });
+    await advance(2 * MIN);
+    await tryNow(queue);
+    // None of the planned ones was used, so the first is still 5 min away.
+    expect(blockedAs({ queue }).nextTryAt).toBe(Date.now() + 5 * MIN);
+    await nextTry(queue);
+    await advance(20 * MIN);
+    await tryNow(queue);
+    const pressed = Date.now();
+    expect(blockedAs({ queue }).nextTryAt).toBe(pressed + HOUR);
+    for (let i = 2; i <= 12; i++) {
+      expect(blockedAs({ queue }).reason.kind).toBe("step-failed");
+      await nextTry(queue);
+    }
+    expect(blockedAs({ queue }).reason.kind).toBe("tries-used");
+    expect(tries(queue)).toBe(1 + 2 + 12);
+  });
+
+  const STUCK: SimOptions = {
+    loadingMs: Number.POSITIVE_INFINITY,
+    loadingStands: true,
+  };
+
+  test("a game of the app's own that never came in play is closed by the next try, three closes in all", async () => {
+    const { sim, queue, reason } = await failed(STUCK);
+    expect(sim.closesAt).toHaveLength(1);
+    await nextTry(queue);
+    expect(sim.closesAt).toHaveLength(2);
+    expect(sim.startsAt).toHaveLength(2);
+    await nextTry(queue);
+    expect(sim.closesAt).toHaveLength(3);
+    expect(sim.startsAt).toHaveLength(3);
+    await nextTry(queue);
+    expect(reason()).toEqual({ kind: "closes-used", closes: 3 });
+    expect(queue.activity()).toMatchObject({
+      nextTryAt: null,
+      buttons: ["try-now"],
+    });
+    await advance(5 * HOUR);
+    expect(tries(queue)).toBe(4);
+    expect(sim.closesAt).toHaveLength(3);
+  });
+
+  test("try now after three closes closes nothing, but takes the game further", async () => {
+    const { sim, queue, reason } = await failed(STUCK);
+    await until(() => reason()?.kind === "closes-used", 5 * HOUR);
+    await tryNow(queue);
+    expect(reason()?.kind).toBe("closes-used");
+    expect(sim.closesAt).toHaveLength(3);
+    expect(sim.startsAt).toHaveLength(3);
+    // Somebody closed it: the app may start a game that is not there.
+    sim.vanish();
+    sim.isAppsAgain();
+    sim.does.loadingMs = 8 * SEC;
+    queue.restart.tryNow();
+    await advance(RESTARTED_BY);
+    expect(sim.closesAt).toHaveLength(3);
+    expect(queue.starts.at(-1)).toBe("busy");
+  });
+
+  test("a close of the app's own game brings it in play: the Queue goes on", async () => {
+    const { sim, queue } = await failed(STUCK);
+    sim.does.loadingMs = 8 * SEC;
+    await nextTry(queue);
+    expect(sim.closesAt).toHaveLength(2);
+    expect(queue.backs).toMatchObject([
+      { isRestarted: true, character: "same" },
+    ]);
+  });
+
+  const unsure: [string, SimOptions, string][] = [
+    ["moves", { loadingMs: Number.POSITIVE_INFINITY }, "no-main-menu"],
+    ["is black", { blackUntil: Number.POSITIVE_INFINITY }, "no-main-menu"],
+    ["is the main menu", { deadPlays: 99 }, "play-dead"],
+  ];
+  for (const [what, options, because] of unsure) {
+    test(`the app's own game whose picture ${what} is not closed; the tries go on`, async () => {
+      const { sim, queue, reason } = await failed(options);
+      await nextTry(queue);
+      await nextTry(queue);
+      expect(reason()).toMatchObject({ kind: "step-failed", because });
+      expect(sim.closesAt).toHaveLength(1);
+      expect(sim.startsAt).toHaveLength(1);
+    });
+  }
+
+  test("the app's own game in which a character was in play is not closed", async () => {
+    const { sim, queue, step } = await restarting({ stuckAfterPlay: true });
+    await until(() => step() === "in-play");
+    await advance(SEC);
+    // The map is there and its picture stands still from its first Frame on.
+    sim.playerPresses();
+    sim.freeze();
+    await until(() => queue.activity()?.kind === "blocked");
+    await nextTry(queue);
+    await nextTry(queue);
+    expect(sim.closesAt).toHaveLength(1);
+  });
+
+  test("a Frozen game that did not go is not closed again; once the player ended it, it is started", async () => {
+    const { sim, queue, reason } = await failed({ close: "not-closed" });
+    await nextTry(queue);
+    expect(reason()).toMatchObject({
+      kind: "step-failed",
+      because: "not-closed",
+    });
+    expect(sim.closesAt).toHaveLength(1);
+    sim.vanish();
+    sim.isAppsAgain();
+    await nextTry(queue);
+    expect(sim.startsAt).toHaveLength(1);
+    expect(queue.starts.at(-1)).toBe("busy");
+  });
+
+  test("a Frozen game with another picture than the proof's stays the player's to restart", async () => {
+    const { sim, queue, reason } = await restartingUntilClose((all) =>
+      all.sim.freeze()
+    );
+    await until(() => queue.activity()?.kind === "blocked");
+    await nextTry(queue);
+    await tryNow(queue);
+    expect(reason()).toMatchObject({
+      kind: "step-failed",
+      because: "other-frame",
+    });
+    expect(sim.closesAt).toEqual([]);
+  });
+
+  test("a game the player started is never closed or clicked, and no try comes after it", async () => {
+    const { sim, queue, reason } = await failed({ steam: "missing" });
+    sim.playerStarts();
+    await nextTry(queue);
+    expect(reason()?.kind).toBe("left-to-player");
+    expect(queue.activity()).toMatchObject({
+      nextTryAt: null,
+      buttons: ["look-now"],
+    });
+    await advance(5 * HOUR);
+    expect(tries(queue)).toBe(2);
+    expect(sim.closesAt).toEqual([]);
+    expect(sim.inputs.filter((i) => i.on !== undefined)).toEqual([]);
+  });
+
+  test("the same after the app had closed the Frozen game", async () => {
+    const { sim, queue, reason } = await failed(STUCK);
+    sim.vanish();
+    sim.playerStarts();
+    await nextTry(queue);
+    expect(reason()?.kind).toBe("left-to-player");
+    queue.restart.tryNow();
+    await advance(3 * HOUR);
+    expect(sim.closesAt).toHaveLength(1);
+    expect(plays(sim)).toEqual([]);
+  });
+
+  test("turning the switch off ends the tries and the Queue stays blocked", async () => {
+    const { sim, queue, reason } = await failed({ steam: "asks" });
+    queue.restart.setSwitch(false);
+    await advance(SEC);
+    expect(reason()).toEqual({
+      kind: "stopped",
+      game: "started",
+      canRestart: true,
+    });
+    expect(queue.activity()).toMatchObject({ nextTryAt: null, buttons: [] });
+    queue.restart.tryNow();
+    await advance(5 * HOUR);
+    expect(tries(queue)).toBe(1);
+    expect(sim.startsAt).toHaveLength(1);
+  });
+
+  test("turned off with the game closed for good, a notice says that it stays closed", async () => {
+    const { sim, queue, reason } = await failed(STUCK);
+    sim.vanish();
+    queue.restart.setSwitch(false);
+    await advance(SEC);
+    expect(reason()).toMatchObject({ kind: "stopped", game: "closed" });
+    expect(queue.notices()).toMatchObject([{ kind: "stays-closed" }]);
+  });
+
+  test("emptied: no try, no button for one, and none for what is queued later", async () => {
+    const { sim, queue } = await failed({ steam: "asks" });
+    queue.engine.clear();
+    await advance(SEC);
+    expect(queue.activity()).toMatchObject({
+      nextTryAt: null,
+      buttons: ["look-now"],
+    });
+    queue.enqueue("next");
+    queue.restart.tryNow();
+    await advance(3 * HOUR);
+    expect(tries(queue)).toBe(1);
+    expect(sim.startsAt).toHaveLength(1);
+  });
+
+  test("after a start of the app no game is started and no try is left", async () => {
+    const { sim, queue } = await failed(STUCK);
+    sim.vanish();
+    queue.close();
+    const after = createSimQueue(sim, { busy });
+    open.push(after);
+    after.restart.setSwitch(true);
+    after.enqueue("busy");
+    after.restart.tryNow();
+    await advance(5 * HOUR);
+    expect(after.starts).toEqual(["busy"]);
+    expect(sim.startsAt).toHaveLength(1);
+    expect(sim.closesAt).toHaveLength(1);
+  });
+
+  test("paused: no try until the player resumes", async () => {
+    const { queue } = await failed({ steam: "asks" });
+    queue.engine.pause();
+    expect(blockedAs({ queue }).nextTryAt).toBeNull();
+    await advance(3 * HOUR);
+    expect(tries(queue)).toBe(1);
+    queue.engine.resume();
+    await advance(SEC);
+    expect(tries(queue)).toBe(2);
+  });
+
+  test("ended by /cancel, it goes on only when the player says so", async () => {
+    const { sim, queue } = await restarting({ close: "forced" });
+    await until(() => sim.closesAt.length === 1);
+    queue.engine.remove(queue.engine.adhoc()[0]!.itemId);
+    await advance(3 * HOUR);
+    expect(queue.activity()).toMatchObject({
+      reason: { kind: "stopped", canRestart: true },
+      nextTryAt: null,
+      buttons: ["try-now"],
+    });
+    queue.restart.tryNow();
+    await advance(RESTARTED_BY);
+    expect(queue.starts.at(-1)).toBe("busy");
+  });
+});
+
+describe("a game that freezes again", () => {
+  const HOUR = 60 * MIN;
+  /** Restarted once, with a second item waiting behind the first. */
+  const back = async () => {
+    const all = await restarting();
+    const waiting = all.queue.enqueue("next");
+    await advance(RESTARTED_BY);
+    expect(all.queue.activity()).toBeNull();
+    return { ...all, waiting };
+  };
+  const freezeAgain = async ({ sim, queue }: Freezing, afterMs = MIN) => {
+    await advance(afterMs);
+    sim.freeze();
+    const { length: closes } = sim.closesAt;
+    await until(
+      () =>
+        sim.closesAt.length > closes ||
+        (queue.activity() as BlockedQueue | null)?.reason?.kind ===
+          "frozen-again"
+    );
+  };
+
+  test("the second in a row is handled as the first, the third waits an hour and the item goes last", async () => {
+    const all = await back();
+    const { sim, queue, item, waiting, reason } = all;
+    await freezeAgain(all);
+    expect(sim.closesAt).toHaveLength(2);
+    await advance(RESTARTED_BY);
+    expect(queue.starts.at(-1)).toBe("busy");
+    await freezeAgain(all);
+    expect(reason()).toMatchObject({ kind: "frozen-again", times: 3 });
+    expect(queue.activity()).toMatchObject({
+      nextTryAt: Date.now() + HOUR,
+      buttons: ["try-now"],
+    });
+    expect(queue.engine.get().queue.map((i) => i.itemId)).toEqual([
+      waiting,
+      item,
+    ]);
+    await advance(HOUR - SEC);
+    expect(sim.closesAt).toHaveLength(2);
+    await advance(RESTARTED_BY);
+    expect(sim.closesAt).toHaveLength(3);
+    expect(queue.starts.at(-1)).toBe("next");
+
+    // The fourth waits as well; the player need not.
+    await freezeAgain(all);
+    expect(reason()).toMatchObject({ kind: "frozen-again", times: 4 });
+    expect(sim.closesAt).toHaveLength(3);
+    queue.restart.tryNow();
+    await advance(RESTARTED_BY);
+    expect(sim.closesAt).toHaveLength(4);
+    expect(queue.starts.at(-1)).toBe("busy");
+  });
+
+  test("30 min without a freeze start the count anew", async () => {
+    const all = await back();
+    await freezeAgain(all);
+    await advance(RESTARTED_BY);
+    await freezeAgain(all, 31 * MIN);
+    await advance(RESTARTED_BY);
+    await freezeAgain(all);
+    expect(all.sim.closesAt).toHaveLength(4);
+    await advance(RESTARTED_BY);
+    await freezeAgain(all);
+    expect(all.reason()).toMatchObject({ kind: "frozen-again", times: 3 });
+  });
+
+  test("it is a count of its own: a failed step after the wait has all its tries", async () => {
+    const all = await back();
+    const { sim, queue, reason } = all;
+    await freezeAgain(all);
+    await advance(RESTARTED_BY);
+    await freezeAgain(all);
+    sim.does.steam = "asks";
+    await advance(HOUR + 2 * MIN);
+    expect(reason()?.kind).toBe("step-failed");
+    const { nextTryAt } = queue.activity() as BlockedQueue;
+    expect(nextTryAt! - Date.now()).toBeWithin(3 * MIN, 5 * MIN);
+  });
+
+  test("the switch off ends the wait; on again, it restarts at once", async () => {
+    const all = await back();
+    const { sim, queue, reason } = all;
+    await freezeAgain(all);
+    await advance(RESTARTED_BY);
+    await freezeAgain(all);
+    queue.restart.setSwitch(false);
+    await advance(2 * HOUR);
+    expect(reason()).toMatchObject({ kind: "frozen", canRestart: true });
+    expect(sim.closesAt).toHaveLength(2);
+    queue.restart.setSwitch(true);
+    await advance(RESTARTED_BY);
+    expect(sim.closesAt).toHaveLength(3);
+  });
+
+  test("the Queue is emptied during the wait: no restart, and the words say so", async () => {
+    const all = await back();
+    const { sim, queue, reason } = all;
+    await freezeAgain(all);
+    await advance(RESTARTED_BY);
+    await freezeAgain(all);
+    queue.engine.clear();
+    expect(reason()).toMatchObject({ kind: "frozen", canRestart: false });
+    expect(queue.activity()).toMatchObject({ buttons: ["look-now"] });
+    await advance(2 * HOUR);
+    expect(sim.closesAt).toHaveLength(2);
+  });
+});
+
 describe("stopped", () => {
   type All = Awaited<ReturnType<typeof restarting>>;
   const ways: [string, (all: All) => void, boolean][] = [
@@ -566,7 +1023,7 @@ describe("stopped", () => {
     const { sim, queue, reason } = await restarting({ steam: "asks" });
     await until(() => reason()?.kind === "step-failed");
     sim.steamAnswers();
-    await advance(5 * MIN);
+    await advance(4 * MIN);
     expect(plays(sim)).toEqual([]);
     queue.restart.setSwitch(false);
     queue.restart.setSwitch(true);
@@ -797,6 +1254,32 @@ describe("quitting the app", () => {
 describe("the sim refuses", () => {
   const run = () => ({ runId: "r", token: createCancellationToken() });
 
+  /** A sim whose Frozen game was closed; `close` closes what is there now. */
+  const closedOnce = async (options: SimOptions = {}) => {
+    const sim = createGameSim(options);
+    sim.freeze();
+    await sim.control.stillPicture();
+    await advance(11 * SEC);
+    const close = async () => {
+      const closing = sim.control.closeGame(
+        run(),
+        await sim.control.stillPicture()
+      );
+      closing.catch(() => {});
+      await advance(10 * SEC);
+      return closing;
+    };
+    await close();
+    return { sim, close };
+  };
+
+  const startAgain = async (sim: GameSim) => {
+    const starting = sim.control.startGame(run());
+    await advance(2 * SEC);
+    await starting;
+    await sim.control.resizeWindow();
+  };
+
   test("a start while the game is there, and one of a game the app did not close", async () => {
     const sim = createGameSim();
     await expect(sim.control.startGame(run())).rejects.toThrow("forbidden");
@@ -806,21 +1289,41 @@ describe("the sim refuses", () => {
   });
 
   test("a fourth close, and input of another Run before the right character is back", async () => {
-    const sim = createGameSim({ close: "not-closed" });
-    sim.freeze();
-    await sim.control.stillPicture();
-    await advance(11 * SEC);
-    const proof = await sim.control.stillPicture();
-    for (let i = 0; i < 3; i++) {
-      const closing = sim.control.closeGame(run(), proof);
-      closing.catch(() => {});
-      await advance(21 * SEC);
-      await expect(closing).rejects.toThrow("still there");
+    const { sim, close } = await closedOnce({ loadingStands: true });
+    for (let i = 0; i < 2; i++) {
+      await startAgain(sim);
+      await close();
     }
-    await expect(sim.control.closeGame(run(), proof)).rejects.toThrow(
-      "forbidden"
-    );
+    await startAgain(sim);
+    await expect(close()).rejects.toThrow("forbidden, a fourth close");
     expect(sim.takeFaults()).toHaveLength(1);
+  });
+
+  test("a second close of the Frozen game, of a game the player started, and of one that was in play", async () => {
+    const hung = createGameSim({ close: "not-closed" });
+    hung.freeze();
+    await hung.control.stillPicture();
+    await advance(11 * SEC);
+    const proof = await hung.control.stillPicture();
+    const closing = hung.control.closeGame(run(), proof);
+    closing.catch(() => {});
+    await advance(21 * SEC);
+    await expect(closing).rejects.toThrow("still there");
+    await expect(hung.control.closeGame(run(), proof)).rejects.toThrow(
+      "forbidden, a later close"
+    );
+    expect(hung.takeFaults()).toHaveLength(1);
+
+    const his = await closedOnce({ loadingStands: true });
+    his.sim.playerStarts();
+    await expect(his.close()).rejects.toThrow("forbidden, a later close");
+    expect(his.sim.takeFaults()).toHaveLength(1);
+
+    const played = await closedOnce();
+    await startAgain(played.sim);
+    played.sim.playerSwitchesTo("Pebble");
+    await expect(played.close()).rejects.toThrow("forbidden, a later close");
+    expect(played.sim.takeFaults()).toHaveLength(1);
   });
 
   test("a click of the restart on the map or on a game the player started, and other input meanwhile", async () => {

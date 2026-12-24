@@ -152,6 +152,7 @@ describe("a Blocked Queue with a kept character", () => {
       reason: { kind: "other-character", frozeWith: "Mudkip" },
       buttons: ["go-on", "look-now"],
       nextLookAt: expect.any(Number),
+      nextTryAt: null,
     });
     await advance(60 * MIN);
     expect(queue.starts).toEqual(["busy"]);

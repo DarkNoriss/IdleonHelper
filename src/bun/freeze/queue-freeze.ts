@@ -35,6 +35,7 @@ export const createQueueFreeze = (deps: QueueFreezeDeps) => {
   const block = createQueueBlock({
     look: createBlockedLook({ game, control }),
     publish,
+    canTry: () => restart.isAllowed(),
     goOn: (back) => {
       restart.forget();
       engine().allowAdhoc();
@@ -75,8 +76,8 @@ export const createQueueFreeze = (deps: QueueFreezeDeps) => {
         return;
       }
       // The Run ends before the restart begins, so nothing else has the game.
-      await engine().cutOff({ frozeAt: since });
-      restart.goOn();
+      await engine().cutOff({ frozeAt: since, isLast: restart.isAgain() });
+      restart.begin();
     },
     onNoProof: async (because, { process }, since) => {
       block.block(
