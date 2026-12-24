@@ -18,11 +18,13 @@ internal static class GameOps
 {
   public static readonly InputLane Lane = new();
 
-  /// <summary>
-  /// Frames are taken one at a time: PrintWindow blocks until the game has
-  /// painted on its own UI thread (ADR 0016). Ops that take no Frame never wait here.
-  /// </summary>
-  private static readonly SemaphoreSlim CaptureGate = new(1, 1);
+  /// <summary>Every fresh Frame of the Game window comes from here. Ops that take none never wait for it.</summary>
+  private static readonly Frames LiveFrames = new(
+    ct => WindowCapture.Capture(LiveGame.Require(), ct),
+    new StillPicture(TimeProvider.System, still => Output.Event(Output.PictureStillLine(still.Frame, ToUnixMs(still.Since)))));
+
+  /// <summary>How long resizeWindow keeps the window larger: a black window's picture came within 0.2 s (#458).</summary>
+  private static readonly TimeSpan ResizeHold = TimeSpan.FromMilliseconds(300);
 
   /// <summary>Ops that move the mouse or press keys; they run in the input lane.</summary>
   public static bool IsInput(string op) => op is "click" or "clickAll" or "drag" or "dragFor" or "scroll" or "hover" or "key";
@@ -39,6 +41,12 @@ internal static class GameOps
     ("readSlots", ReadSlotsArgs a) => Box(ReadSlots(a, ct)),
     ("readText", ReadTextArgs a) => Box(ReadText(a, ct)),
     ("sessionLocked", SessionLockedArgs) => Task.FromResult<object?>(new SessionLockedResult(Session.IsLocked())),
+    ("stillPicture", StillPictureArgs) => Box(LookAtStillPicture(ct)),
+    ("keepName", KeepNameArgs a) => Box(KeepName(a, ct)),
+    ("compareName", CompareNameArgs a) => Box(CompareName(a, ct)),
+    ("resizeWindow", ResizeWindowArgs) => ResizeWindow(ct),
+    ("closeGame", CloseGameArgs a) => Box(CloseGame(a, ct)),
+    ("startGame", StartGameArgs) => Box(StartGame(ct)),
     ("click", ClickArgs a) => Input(c => MouseSimulator.Click(ToPoint(a.Point), c, a.Times, a.Interval, a.HoldTime), ct),
     ("clickAll", ClickAllArgs a) => Input(async c =>
     {
@@ -63,18 +71,75 @@ internal static class GameOps
     return null;
   }
 
-  private static async Task<Mat> CaptureFrame(CancellationToken ct)
+  private static async Task<Mat> CaptureFrame(CancellationToken ct) => (await LiveFrames.Take(ct)).Image;
+
+  private static long ToUnixMs(DateTimeOffset time) => time.ToUnixTimeMilliseconds();
+
+  /// <summary>A fresh Frame's hash, since when the picture is the same, and which start of the game shows it.</summary>
+  private static async Task<StillPictureResult> LookAtStillPicture(CancellationToken ct)
   {
-    await CaptureGate.WaitAsync(ct);
-    try
-    {
-      return WindowCapture.CaptureScreenShotColor(ct);
-    }
-    finally
-    {
-      CaptureGate.Release();
-    }
+    var frame = await LiveFrames.Take(ct);
+    frame.Image.Dispose();
+    var process = GameProcess.Of(frame.ProcessId);
+    return new StillPictureResult(
+      frame.Still.Frame, ToUnixMs(frame.Still.Since), new GameProcessDto(process.Id, ToUnixMs(process.StartedAt)));
   }
+
+  private static async Task<KeepNameResult> KeepName(KeepNameArgs a, CancellationToken ct)
+  {
+    using var frame = await SourceFrame(a.Frame, ct);
+    return new KeepNameResult(CharacterName.InBar(frame)?.Encode());
+  }
+
+  private static async Task<CompareNameResult> CompareName(CompareNameArgs a, CancellationToken ct)
+  {
+    if (a.Place is not ("bar" or "panel"))
+      throw new ProtocolException(ErrorCodes.BadRequest, $"place must be bar or panel: {a.Place}");
+    var name = a.Name is null ? null : CharacterName.Decode(a.Name);
+    using var frame = await SourceFrame(a.Frame, ct);
+    var seen = a.Place == "bar"
+      ? name?.CompareInBar(frame) ?? CharacterName.AnyInBar(frame)
+      : name?.CompareInPanel(frame) ?? CharacterName.AnyInPanel(frame);
+    return new CompareNameResult(seen.ToString().ToLowerInvariant());
+  }
+
+  private static async Task<object?> ResizeWindow(CancellationToken ct)
+  {
+    var window = LiveGame.Require();
+    await LiveFrames.Between(() => window.Resize(ResizeHold, ct), ct);
+    return null;
+  }
+
+  /// <summary>Closes the Frozen game of a proof, after a last look of its own (GameCloser).</summary>
+  private static async Task<CloseGameResult> CloseGame(CloseGameArgs a, CancellationToken ct)
+  {
+    var seat = LiveGame.RequireSeat();
+    var closer = new GameCloser(seat.Window, seat.Processes, seat.Steam, async c =>
+    {
+      var frame = await LiveFrames.Take(c);
+      frame.Image.Dispose();
+      return (frame.Still.Frame, frame.ProcessId);
+    }, CloseLimits.Live);
+    var proven = new GameProcess(a.Process.Id, DateTimeOffset.FromUnixTimeMilliseconds(a.Process.StartedAt));
+    var closed = await closer.Close(proven, a.Frame, ct);
+    return new CloseGameResult(
+      ToMs(closed.AskTime), closed.ForceTime is { } force ? ToMs(force) : null, closed.ForcedChildren,
+      ToMs(closed.SteamTime), closed.SteamStillCounts);
+  }
+
+  /// <summary>Starts the game through Steam and answers when its window is there (GameStarter).</summary>
+  private static async Task<StartGameResult> StartGame(CancellationToken ct)
+  {
+    var seat = LiveGame.RequireSeat();
+    var connected = Session.IsConnected();
+    var starter = new GameStarter(seat.Window, seat.Processes, seat.Steam, StartLimits.Live, TimeProvider.System);
+    var started = await starter.Start(ct);
+    return new StartGameResult(
+      new GameProcessDto(started.Process.Id, ToUnixMs(started.Process.StartedAt)),
+      ToMs(started.ProcessTime), ToMs(started.WindowTime), started.SteamWasRunning, started.SteamUpdated, connected);
+  }
+
+  private static int ToMs(TimeSpan time) => (int)time.TotalMilliseconds;
 
   /// <summary>
   /// The Frame a read works on: the saved Frame file when one is named (dev
@@ -201,7 +266,7 @@ internal static class GameOps
       if (changed || last)
       {
         SaveFrame(frame, a.SaveFrameTo);
-        return new ReadSlotsResult(slots, !changed, FrameHash(frame));
+        return new ReadSlotsResult(slots, !changed, Frames.Hash(frame));
       }
       await Task.Delay(Math.Max(until!.IntervalMs, 1), ct);
     }
@@ -214,21 +279,7 @@ internal static class GameOps
     using var frame = await SourceFrame(a.Frame, ct);
     var (text, places) = reader.Read(frame);
     SaveFrame(frame, a.SaveFrameTo);
-    return new ReadTextResult(text, places, FrameHash(frame));
-  }
-
-  /// <summary>A hash of the Frame's pixels (SHA-256, first 16 hex digits): equal for byte-identical Frames.</summary>
-  private static string FrameHash(Mat frame)
-  {
-    using var continuous = frame.IsContinuous() ? null : frame.Clone();
-    var source = continuous ?? frame;
-    var length = (int)(source.Total() * source.ElemSize());
-    byte[] hash;
-    unsafe
-    {
-      hash = System.Security.Cryptography.SHA256.HashData(new ReadOnlySpan<byte>((void*)source.Data, length));
-    }
-    return Convert.ToHexStringLower(hash, 0, 8);
+    return new ReadTextResult(text, places, Frames.Hash(frame));
   }
 
   private static bool Differs(SlotReadDto before, SlotReadDto now, bool pixels) =>

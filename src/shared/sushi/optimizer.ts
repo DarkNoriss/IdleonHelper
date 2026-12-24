@@ -874,8 +874,11 @@ export const autoProgress = (
   const worth = fuelWorth(cookTier);
   return (node) => {
     let charcoalTiers = 0;
-    for (const step of node.steps) {
-      charcoalTiers += charcoalTierDelta(step, board.fires);
+    // A held Burst charges no Charcoal (ADR 0035), so there is none to count.
+    if (horizon !== 0) {
+      for (const step of node.steps) {
+        charcoalTiers += charcoalTierDelta(step, board.fires);
+      }
     }
     let total =
       node.progressGained +

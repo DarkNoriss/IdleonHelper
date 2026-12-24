@@ -200,7 +200,7 @@ describe("Auto's planning off the Bun main thread", () => {
     expect(said).toHaveLength(1);
     expect(said[0]!.level).toBe("warn");
     expect(said[0]!.msg).toMatch(
-      /^planning worker did not start \(.+\) — planning runs on the Bun main thread, so Stop may be answered late$/
+      /^planning worker did not start \(.+\) — its work runs on the Bun main thread, so Stop may be answered late$/
     );
   });
 });

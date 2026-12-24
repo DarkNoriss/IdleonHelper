@@ -4,6 +4,7 @@
 
 import { errorMessage } from "../../shared/error-message";
 import type { ConnectionStatus } from "../../types/scripts";
+import { createGameControl } from "../game/game-control";
 import { resolveImagePath } from "../game/image-path";
 import { createLiveConnection } from "../game/live-game";
 import { assetsDir } from "../paths";
@@ -41,6 +42,12 @@ const connection = createLiveConnection({
 
 /** The live Game adapter over the backend's stdio. */
 export const liveGameAdapter = connection.adapter;
+
+/**
+ * What the app does to the live game itself, for the engine's own use: no
+ * Script and no Probe gets it.
+ */
+export const liveGameControl = createGameControl(connection);
 
 /** The live Probe calls for a Run (ADR 0006). */
 export const liveProbe = connection.probe;

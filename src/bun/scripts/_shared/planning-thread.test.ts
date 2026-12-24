@@ -39,7 +39,7 @@ describe("a planning worker with no fallback", () => {
     }
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatch(
-      /^warn planning worker did not start \(.+\) — nothing plans in its place$/
+      /^warn planning worker did not start \(.+\) — nothing answers in its place$/
     );
   });
 
@@ -79,6 +79,6 @@ describe("a planning worker with no fallback", () => {
       URL.revokeObjectURL(echo);
     }
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatch(/not sent to the worker \(.+\) — not planned$/);
+    expect(lines[0]).toMatch(/not sent to the worker \(.+\) — not answered$/);
   });
 });

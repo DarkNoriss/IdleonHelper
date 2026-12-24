@@ -1,10 +1,13 @@
 import { errorMessage } from "../../shared/error-message";
+import type { NewFreezeNotice } from "../../shared/freeze";
 import type {
   EngineState,
   QueueItem,
   QueueSnapshot,
   ScriptMap,
 } from "../../types/scripts";
+import type { WatchedRun } from "../freeze/freeze-check";
+import type { BackInPlay } from "../freeze/queue-block";
 import type { GameRun, GameRunOptions, RunBinding } from "../game/game-run";
 import type { ProbeRun } from "../game/index";
 import {
@@ -19,6 +22,7 @@ import {
   nextRunAtOf,
   type ScriptDescriptor,
 } from "../scripts/define-script";
+import { OperationCancelledError } from "../utils/cancellation-token";
 import { logger } from "../utils/logger";
 import { type RunContextStore, runContext } from "../utils/run-context";
 
@@ -30,6 +34,23 @@ export type QueueEngineDeps = {
   openProbeRun: (options: ProbeOptions) => ProbeRun;
   /** Publishes the Queue to the view. */
   emit: (snapshot: QueueSnapshot) => void;
+  /** Tells the player about a Queue item that ended because the game froze. */
+  addNotice: (notice: NewFreezeNotice) => void;
+  /** Whether the Queue is blocked: no Run of it starts until `goOn`. */
+  isBlocked: () => boolean;
+  /** The player resumed the Queue: on a Blocked Queue that means to go on with
+   *  whoever is in play (#461). */
+  onResume?: () => void;
+  /** The player paused the Queue. */
+  onPause?: () => void;
+  /** The player emptied the Queue, by ×, "clear all" or panic; not when its
+   *  last item ended by itself. */
+  onEmptied?: () => void;
+  /**
+   * Puts the Run of a Queue item under the Freeze check (#459); called inside
+   * the Run's context. An ad-hoc Run and a Probe never are. Without it no Run is.
+   */
+  watchRun?: (run: GameRun) => WatchedRun;
   /** Writes a Run's start and end into its Queue item's transcript. */
   transcript: {
     begin: (ctx: RunContextStore, args: unknown[]) => void;
@@ -54,12 +75,52 @@ type ScriptResolver = {
 
 export type QueueEngine = ReturnType<typeof createQueueEngine>;
 
-/** An ad-hoc Run (outside the Queue): a script's, or a Probe's. */
+/** An ad-hoc Run (outside the Queue): a script's, a Probe's or the app's own. */
 type AdhocRun = {
   run: GameRun;
   scriptId: string;
   scriptName: string;
   probe: boolean;
+  /** The app's own work (`runOwn`): a freeze does not cut it off. */
+  own?: true;
+  /** Resolves once the Run has ended. */
+  ended: Promise<void>;
+};
+
+/** Thrown to whoever asks for an ad-hoc Run or an input Probe while the game
+ *  is being restarted (#457). */
+export class AdhocRefusedError extends Error {
+  readonly code = "adhoc-refused";
+  constructor() {
+    super("no ad-hoc Run or input Probe until the game is back in play");
+    this.name = "AdhocRefusedError";
+  }
+}
+
+/** Why a Run was cut off: see `cutOff`. */
+type CutOff = {
+  readonly frozeAt: number;
+  readonly isLast: boolean;
+};
+
+/** How a piece of work ended, kept until it is known what that counts for. */
+type Settled<T> = { ok: true; value: T } | { ok: false; error: unknown };
+
+const settle = async <T>(work: () => Promise<T>): Promise<Settled<T>> => {
+  try {
+    return { ok: true, value: await work() };
+  } catch (error) {
+    return { ok: false, error };
+  }
+};
+
+const howEnded = (
+  outcome: Settled<unknown>
+): "completed" | "failed" | "cancelled" => {
+  if (outcome.ok) {
+    return "completed";
+  }
+  return isCancellation(outcome.error) ? "cancelled" : "failed";
 };
 
 /** What `/status` lists for an ad-hoc Run. */
@@ -68,13 +129,15 @@ export type AdhocRunInfo = Pick<AdhocRun, "scriptId" | "scriptName"> & {
   probe: boolean;
 };
 
-/** Runs the exit cleanups a Run left registered, each on its own; never throws. */
+/** Runs the exit cleanups a Run left registered, each on its own, until the
+ *  Run is cut off; never throws. */
 const runCleanups = async (
   scriptName: string,
   run: GameRun,
-  cleanups: ReadonlySet<ExitCleanup>
+  cleanups: ReadonlySet<ExitCleanup>,
+  isCutOff: () => boolean
 ): Promise<void> => {
-  if (cleanups.size === 0) {
+  if (cleanups.size === 0 || isCutOff()) {
     return;
   }
   if (run.cleanup === null) {
@@ -84,6 +147,9 @@ const runCleanups = async (
     return;
   }
   for (const cleanup of cleanups) {
+    if (isCutOff()) {
+      return;
+    }
     try {
       await cleanup(run.cleanup);
     } catch (error) {
@@ -94,11 +160,40 @@ const runCleanups = async (
   }
 };
 
+/** Tells a Script something; what it throws is only logged. */
+const tell = (
+  { name }: ScriptDescriptor,
+  what: string,
+  call: () => void
+): void => {
+  try {
+    call();
+  } catch (error) {
+    logger.error(`queue: ${name} did not ${what} - ${errorMessage(error)}`);
+  }
+};
+
 export const createQueueEngine = (deps: QueueEngineDeps) => {
   let engineState: EngineState = "idle";
   let queue: QueueItem[] = [];
   let resolver: ScriptResolver | null = null;
   let currentRun: GameRun | null = null;
+  /** Resolves once the Queue's Run in progress has its outcome. */
+  let currentRunEnded: Promise<void> = Promise.resolve();
+  /**
+   * The Runs cut off because the game froze, with when it froze. This note
+   * decides their outcome, not what the Script threw or returned (#457).
+   */
+  const cutOffs = new WeakMap<GameRun, CutOff>();
+  /** The Runs whose Script has completed, while they are still ending. */
+  const completed = new WeakSet<GameRun>();
+  /** Those that `cutOff` spared: their own outcome counts, but the game may
+   *  be frozen, so their exit cleanups send nothing. */
+  const spared = new WeakSet<GameRun>();
+  /** While the game is being restarted: no ad-hoc Run, no input Probe. */
+  let adhocRefused = false;
+  /** With what the game came back while the cut-off Run was still ending. */
+  const backUntold: (BackInPlay | null)[] = [];
   /** Ad-hoc Runs by id, for status, cancel and panic. */
   const adhocRuns = new Map<string, AdhocRun>();
   /** Queue items whose next Run is recorded, with the Recording folder. */
@@ -141,7 +236,11 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
 
   const tick = async (): Promise<void> => {
     clearTickTimer();
-    if (engineState === "paused" || engineState === "running") {
+    if (
+      engineState === "paused" ||
+      engineState === "running" ||
+      deps.isBlocked()
+    ) {
       return;
     }
 
@@ -186,66 +285,100 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       recordFolder === undefined ? {} : { recordTo: recordFolder }
     );
     currentRun = run;
+    const ended = Promise.withResolvers<void>();
+    currentRunEnded = ended.promise;
     emit();
     logger.log(`queue: running ${item.scriptName}`);
 
     try {
-      const result = await executeRun(item, descriptor, run);
-      logger.log(`queue: completed ${item.scriptName}`);
-      finalizeItem(item, readyIndex, {
-        cancelled: false,
-        errorMessage: null,
-        nextRunAt: nextRunAtOf(result),
-      });
-    } catch (error) {
-      if (isCancellation(error)) {
-        logger.log(`queue: cancelled ${item.scriptName}`);
-        finalizeItem(item, readyIndex, { cancelled: true, errorMessage: null });
-      } else {
-        const message = errorMessage(error);
-        logger.error(`queue: failed ${item.scriptName} - ${message}`);
-        finalizeItem(item, readyIndex, {
+      const outcome = await settle(() =>
+        executeRun(item, descriptor, run, deps.watchRun)
+      );
+      const cut = cutOffs.get(run);
+      if (cut !== undefined) {
+        finalizeCutOff(item, descriptor, cut);
+      } else if (outcome.ok) {
+        logger.log(`queue: completed ${item.scriptName}`);
+        finalizeItem(item, {
           cancelled: false,
-          errorMessage: message,
+          errorMessage: null,
+          nextRunAt: nextRunAtOf(outcome.value),
         });
+      } else if (isCancellation(outcome.error)) {
+        logger.log(`queue: cancelled ${item.scriptName}`);
+        finalizeItem(item, { cancelled: true, errorMessage: null });
+      } else {
+        const message = errorMessage(outcome.error);
+        logger.error(`queue: failed ${item.scriptName} - ${message}`);
+        finalizeItem(item, { cancelled: false, errorMessage: message });
       }
     } finally {
       currentRun = null;
+      for (const back of backUntold.splice(0)) {
+        tellScripts(back);
+      }
       if (engineState === "running") {
         engineState = "idle";
       }
       emit();
       scheduleTick();
+      ended.resolve();
     }
   };
 
   /**
    * Runs a script on its Game inside the Run's context, writing the Run's
    * transcript; returns what the script returned and rethrows what it threw.
+   * A Run that was cut off ends as cancelled, whatever its script did.
+   * With `watchRun` it is under the Freeze check.
    * A recorded Run's Recording is flushed before this returns.
    */
   const executeRun = async (
     item: Pick<QueueItem, "itemId" | "scriptId" | "scriptName" | "args">,
     descriptor: ScriptDescriptor,
-    run: GameRun
+    run: GameRun,
+    watchRun?: QueueEngineDeps["watchRun"]
   ): Promise<unknown> => {
     const cleanups = new Set<ExitCleanup>();
     try {
       return await inTranscript(item, async () => {
-        try {
-          return await descriptor.run({
+        const watched = watchRun?.(run);
+        const outcome = await settle(() =>
+          descriptor.run({
             token: run.token,
-            game: run.game,
+            game: watched?.game ?? run.game,
             save: run.save,
             args: item.args,
             onExit: (cleanup) => {
               cleanups.add(cleanup);
               return () => cleanups.delete(cleanup);
             },
-          });
-        } finally {
-          await runCleanups(item.scriptName, run, cleanups);
+          })
+        );
+        if (outcome.ok) {
+          completed.add(run);
         }
+        // What the end counts for, and whether the cleanups may send input, is
+        // known only once no Freeze check is going on.
+        await watched?.ended(howEnded(outcome));
+        const isCutOff = () => cutOffs.has(run);
+        await runCleanups(
+          item.scriptName,
+          run,
+          cleanups,
+          () => isCutOff() || spared.has(run)
+        );
+        if (isCutOff()) {
+          throw new OperationCancelledError();
+        }
+        if (!outcome.ok) {
+          throw outcome.error;
+        }
+        const { value } = outcome;
+        tell(descriptor, "keep its result", () =>
+          descriptor.onCompleted?.(value, { itemId: item.itemId })
+        );
+        return value;
       });
     } finally {
       if (run.recording !== undefined) {
@@ -305,14 +438,10 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
     nextRunAt?: number;
   };
 
-  const finalizeItem = (
-    item: QueueItem,
-    index: number,
-    outcome: FinalizeOutcome
-  ): void => {
+  const finalizeItem = (item: QueueItem, outcome: FinalizeOutcome): void => {
+    const index = queue.indexOf(item);
     // Removed (or stopped by panic) while it ran: it does not come back.
-    const stillInQueue = queue[index] === item;
-    if (!stillInQueue) {
+    if (index === -1) {
       comingBack.delete(item.itemId);
       return;
     }
@@ -343,6 +472,87 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
     } else {
       comingBack.delete(item.itemId);
       queue.splice(index, 1);
+    }
+  };
+
+  const tellIfEmptied = (): void => {
+    if (queue.length === 0) {
+      deps.onEmptied?.();
+    }
+  };
+
+  /** Notes a Run as cut off and cancels it; a second note changes nothing. */
+  const cutOffRun = (run: GameRun, cut: CutOff): void => {
+    if (!cutOffs.has(run)) {
+      cutOffs.set(run, cut);
+      run.cancel();
+    }
+  };
+
+  /**
+   * The outcome of a Queue item whose Run was cut off: the same item first in
+   * line when its Script starts over, or the last with `isLast`; else out of
+   * the Queue with a notice.
+   */
+  const finalizeCutOff = (
+    item: QueueItem,
+    descriptor: ScriptDescriptor,
+    { frozeAt, isLast }: CutOff
+  ): void => {
+    logger.log(`queue: cut off ${item.scriptName}, the game froze`);
+    const index = queue.indexOf(item);
+    const startsOver =
+      index !== -1 && descriptor.startsOver?.(item.args) === true;
+    tell(descriptor, "clear its state", () =>
+      descriptor.onCutOff?.(item.args, { itemId: item.itemId, startsOver })
+    );
+    if (index === -1) {
+      // The player stopped it meanwhile.
+      comingBack.delete(item.itemId);
+      return;
+    }
+    queue.splice(index, 1);
+    if (startsOver) {
+      item.status = "queued";
+      item.nextRunAt = Date.now();
+      item.lastError = undefined;
+      if (isLast) {
+        queue.push(item);
+      } else {
+        queue.unshift(item);
+      }
+      logger.log(
+        `queue: ${item.scriptName} starts over, ${isLast ? "last" : "first"} in line`
+      );
+      return;
+    }
+    comingBack.delete(item.itemId);
+    logger.warn(
+      `queue: ${item.scriptName} ended because the game froze; it does not start over`
+    );
+    deps.addNotice({
+      kind: "ended",
+      scriptName: item.scriptName,
+      frozeAt,
+      ...(descriptor.cutOffNote === undefined
+        ? {}
+        : { note: descriptor.cutOffNote }),
+    });
+  };
+
+  /**
+   * Tells every Script with what the game came back. When it is not known
+   * whether it is another start of the game, it counts as one: a fact dropped
+   * for nothing is read again, a wrong one kept would be acted on.
+   */
+  const tellScripts = (back: BackInPlay | null): void => {
+    for (const script of scriptRegistry.values()) {
+      if (back?.isRestarted !== false) {
+        tell(script, "forget the game", () => script.onGameRestarted?.());
+      }
+      tell(script, "take the character", () =>
+        script.onCharacterBack?.(back?.character ?? "unknown")
+      );
     }
   };
 
@@ -412,7 +622,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
      * Runs a script at once outside the Queue (dev command server, authoring
      * bench), with its own Game. It does not wait for or block the Queue, so
      * its input may interleave with a running Queue item's. Cancel it with
-     * `remove(itemId)`.
+     * `remove(itemId)`. Throws `AdhocRefusedError` while the game restarts.
      */
     runAdhoc: (
       scriptId: keyof ScriptMap,
@@ -423,8 +633,13 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       if (!descriptor) {
         throw new Error(`Queue engine: unknown scriptId "${String(scriptId)}"`);
       }
+      if (adhocRefused) {
+        throw new AdhocRefusedError();
+      }
       const run = deps.openRun(undefined, options);
+      const ended = Promise.withResolvers<void>();
       adhocRuns.set(run.runId, {
+        ended: ended.promise,
         run,
         scriptId,
         scriptName: descriptor.name,
@@ -444,7 +659,18 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
             `queue: ad-hoc ${descriptor.name} ended - ${errorMessage(error)}`
           )
         )
-        .finally(() => adhocRuns.delete(run.runId));
+        .finally(() => {
+          if (cutOffs.has(run)) {
+            tell(descriptor, "clear its state", () =>
+              descriptor.onCutOff?.(args, {
+                itemId: run.runId,
+                startsOver: false,
+              })
+            );
+          }
+          adhocRuns.delete(run.runId);
+          ended.resolve();
+        });
       return { itemId: run.runId };
     },
 
@@ -452,7 +678,8 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
      * Runs one Probe (ADR 0006) as its own ad-hoc Run, seen by status, cancel
      * and panic, with its log lines in its transcript. An input Probe is
      * refused, with that Run's id, while a Run that is not a Probe is in
-     * progress; read-only Probes always run. `options.frame` makes the read
+     * progress, and with `AdhocRefusedError` while the game restarts;
+     * read-only Probes always run. `options.frame` makes the read
      * Probes work on that saved Frame file.
      */
     runProbe: async (
@@ -460,6 +687,9 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       args: unknown[],
       options: ProbeOptions = {}
     ): Promise<{ runId: string; result: unknown } | { refusedBy: string }> => {
+      if (adhocRefused && isInputProbe(op)) {
+        throw new AdhocRefusedError();
+      }
       const busy = isInputProbe(op) ? nonProbeRunId() : null;
       if (busy !== null) {
         return { refusedBy: busy };
@@ -471,7 +701,13 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
         scriptName: `Probe ${op}`,
         args,
       };
-      adhocRuns.set(run.runId, { ...item, run, probe: true });
+      const ended = Promise.withResolvers<void>();
+      adhocRuns.set(run.runId, {
+        ...item,
+        run,
+        probe: true,
+        ended: ended.promise,
+      });
       try {
         const result = await inTranscript(item, () =>
           callProbe(run.probe, op, args)
@@ -479,7 +715,38 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
         return { runId: run.runId, result };
       } finally {
         adhocRuns.delete(run.runId);
+        ended.resolve();
       }
+    },
+
+    /**
+     * Runs the app's own work on the game as a Run of its own (the Game
+     * restart, #460): seen by status, cancel and panic, with a transcript,
+     * never recorded, and input Probes are refused meanwhile. `ended` settles
+     * as the work does, once the Run is over.
+     */
+    runOwn: <T>(
+      { id, name }: { id: string; name: string },
+      work: (run: GameRun) => Promise<T>
+    ): { itemId: string; cancel: () => void; ended: Promise<T> } => {
+      const run = deps.openRun();
+      const over = Promise.withResolvers<void>();
+      const itemId = run.runId;
+      adhocRuns.set(itemId, {
+        run,
+        scriptId: id,
+        scriptName: name,
+        probe: false,
+        own: true,
+        ended: over.promise,
+      });
+      logger.log(`queue: running ${name} (${itemId})`);
+      const item = { itemId, scriptId: id, scriptName: name, args: [] };
+      const ended = inTranscript(item, () => work(run)).finally(() => {
+        adhocRuns.delete(itemId);
+        over.resolve();
+      });
+      return { itemId, cancel: run.cancel, ended };
     },
 
     /** The ad-hoc Runs in progress, Probes included. */
@@ -518,6 +785,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
         logger.log(`queue: removed ${item.scriptName} (${itemId})`);
       }
       emit();
+      tellIfEmptied();
       scheduleTick();
     },
 
@@ -538,6 +806,71 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       return true;
     },
 
+    /**
+     * The game froze: cuts off the Queue's Run in progress, as a cancellation
+     * with no exit cleanup (#457). Its item then starts over, first in line,
+     * or leaves the Queue with a notice, as its Script says.
+     * - `isLast`: it goes behind the others, so that one Script under which the
+     *   game keeps freezing does not hold them all up.
+     * - `adhoc`: the ad-hoc Runs are cut off too, and new ones refused until
+     *   `allowAdhoc`.
+     * - `sparesCompleted`: a Run whose Script has completed keeps that outcome,
+     *   because it is not known that the game froze. It gets no exit cleanup.
+     *
+     * Resolves once every Run it cut off has ended. It does not hold the
+     * Queue: block it first, or the next Run may start at once.
+     */
+    cutOff: async (options: {
+      /** Since when the picture stood still; epoch ms. */
+      frozeAt: number;
+      isLast?: boolean;
+      adhoc?: boolean;
+      sparesCompleted?: boolean;
+    }): Promise<void> => {
+      const { frozeAt, isLast = false } = options;
+      const cut: CutOff = { frozeAt, isLast };
+      const ending: Promise<void>[] = [];
+      if (currentRun && options.sparesCompleted && completed.has(currentRun)) {
+        // It waits for whoever asks, so it is not waited for.
+        spared.add(currentRun);
+      } else if (currentRun) {
+        cutOffRun(currentRun, cut);
+        ending.push(currentRunEnded);
+      }
+      if (options.adhoc) {
+        adhocRefused = true;
+        for (const { run, ended, own } of adhocRuns.values()) {
+          if (!own) {
+            cutOffRun(run, cut);
+            ending.push(ended);
+          }
+        }
+      }
+      await Promise.all(ending);
+    },
+
+    /** The character is in play again: ad-hoc Runs and input Probes may run. */
+    allowAdhoc: (): void => {
+      adhocRefused = false;
+    },
+
+    /**
+     * The game is in play again after a block of the Queue, whoever restarted
+     * it if anybody did; null when nothing is known of it. Call it before
+     * `goOn`. A Run that is still ending would write down old facts after it,
+     * so the Scripts are told once that Run has ended, before the next.
+     */
+    gameIsBack: (back: BackInPlay | null): void => {
+      if (currentRun === null) {
+        tellScripts(back);
+      } else {
+        backUntold.push(back);
+      }
+    },
+
+    /** The Queue is no longer blocked: runs what is due, unless it is paused. */
+    goOn: scheduleTick,
+
     pause: (): void => {
       if (engineState === "paused") {
         return;
@@ -547,6 +880,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       clearTickTimer();
       logger.log("queue: paused");
       emit();
+      deps.onPause?.();
     },
 
     resume: (): void => {
@@ -556,6 +890,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       engineState = "idle";
       logger.log("queue: resumed");
       emit();
+      deps.onResume?.();
       scheduleTick();
     },
 
@@ -569,6 +904,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       }
       logger.log(`queue: cleared ${before - queue.length} item(s)`);
       emit();
+      tellIfEmptied();
       scheduleTick();
     },
 
@@ -588,6 +924,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       clearTickTimer();
       logger.log(`queue: stopped ${ids.length} item(s)`);
       emit();
+      tellIfEmptied();
       return ids;
     },
 

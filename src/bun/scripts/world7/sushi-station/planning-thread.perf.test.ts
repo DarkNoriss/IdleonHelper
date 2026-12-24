@@ -89,6 +89,13 @@ const planning = createSushiPlanning({
 });
 afterAll(() => planning.dispose());
 
+/**
+ * ADR 0072: the longest a held Cycle stands still for its Arrangement. No
+ * Combo window is open then; it is time the Cycle does not Cook or Merge,
+ * and stays under a twentieth of a held Cycle (1.9 min in soak 14).
+ */
+const ARRANGE_MS = 5000;
+
 /** The longest gap between 5 ms timer ticks while `work` runs: how long the thread was held. */
 const longestHold = async (work: () => Promise<unknown>) => {
   let last = performance.now();
@@ -126,7 +133,7 @@ describe("Auto's planning off the Bun main thread, timed", () => {
     const held = await longestHold(async () => {
       answer = await planning.answer(arrangeRequest, token);
     });
-    expect(performance.now() - started).toBeLessThan(5000);
+    expect(performance.now() - started).toBeLessThan(ARRANGE_MS);
     expect(held).toBeLessThan(BUDGET_MS);
     expect(answer).toEqual(answerPlanning(arrangeRequest));
   }, 20000);

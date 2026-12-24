@@ -10,7 +10,7 @@
     "dev:app": "electrobun dev --watch",
     "start": "bun scripts/ensure-backend.ts && vite build && electrobun dev",
     "test": "bun test --parallel --timeout=30000 --path-ignore-patterns='**/*.perf.test.ts'",
-    "test:perf": "bun test perf.test",
+    "test:perf": "bun test --timeout=30000 perf.test",
     "test:watch": "bun test --watch",
     "build": "bun run typecheck && bun scripts/ensure-backend.ts && vite build && electrobun build --env=dev",
     "package": "bun run typecheck && bun scripts/ensure-backend.ts && vite build && electrobun build --env=stable",
