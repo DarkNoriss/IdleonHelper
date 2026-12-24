@@ -1,6 +1,6 @@
 // The Research page's planner thread: see `plan-off-thread.ts`.
 import type { OffThreadRequest } from "@/lib/off-thread";
-import { planJob, type PlanJobInput } from "./plan-job";
+import { planJob, type PlanJobInput } from "@/shared/research/plan";
 
 declare const self: Worker;
 

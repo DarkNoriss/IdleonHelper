@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { Utils } from "electrobun/bun";
 import { createFirstForecasts, type FirstForecasts } from "./first-forecasts";
+import { KEPT_CYCLE_SESSIONS } from "./past-cycles";
 
 let forecasts: FirstForecasts | null = null;
 
@@ -8,4 +9,5 @@ let forecasts: FirstForecasts | null = null;
 export const researchForecasts = (): FirstForecasts =>
   (forecasts ??= createFirstForecasts({
     dir: join(Utils.paths.userData, "research", "forecasts"),
+    keep: KEPT_CYCLE_SESSIONS,
   }));

@@ -34,7 +34,9 @@ export const useForecast = (
   measured: number | null,
   /** The multiplier outside a plan, as a Run measured it. */
   known: OutsideMultiplier | null,
-  plan: LensPlanState
+  plan: LensPlanState,
+  /** Whether the Lenses are the player's to move (#420). */
+  lensesStay: boolean
 ): ForecastState => {
   // The last one is shown at once on coming back to the page.
   const [held, setHeld] = useState<HeldForecast | null>(
@@ -42,7 +44,7 @@ export const useForecast = (
   );
 
   useEffect(() => {
-    const daily = glance && dailyPlanOf(glance);
+    const daily = glance && dailyPlanOf(glance, lensesStay);
     const account = glance?.saved?.account;
     if (!daily || !account || plan.kind !== "ready") {
       return;
@@ -60,6 +62,7 @@ export const useForecast = (
           multiplier: outside,
           additiveMeasured,
           squares: plan.answer.shapes.squares,
+          lensesStay,
         };
       })
       .then((worked) => {
@@ -70,9 +73,9 @@ export const useForecast = (
     return () => {
       live = false;
     };
-  }, [glance, measured, known, plan]);
+  }, [glance, measured, known, plan, lensesStay]);
 
-  const daily = glance && dailyPlanOf(glance);
+  const daily = glance && dailyPlanOf(glance, lensesStay);
   if (!daily) {
     return { kind: "none" };
   }

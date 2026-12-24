@@ -1,9 +1,9 @@
 // The Research page's words for the Lens plan.
 import type { LensPlan } from "@/shared/research/lens-plan";
+import type { LensAnswer } from "@/shared/research/plan";
 import type { PlacedLens } from "@/shared/research/rules";
 import type { ResearchGlance } from "./glance";
 import { arrivalsOf } from "./lens-changes";
-import type { LensAnswer } from "./plan-job";
 import type { LensPlanState } from "./use-lens-plan";
 import { count, percentText } from "./words";
 

@@ -25,14 +25,15 @@ import type { GridShape } from "../../../../../types/research";
 import type { Point, Target } from "../../../../game/game";
 import { namedTargets, perTarget } from "../../../../game/game";
 import { Key } from "../../../keys";
-import { createLensMemory } from "../lens-memory";
-import { createShapeMemory } from "../shape-memory";
 import type { ShapesDeps } from "../shapes";
 import { createSim } from "./game-sim";
 
 const TOWN = 300;
 const DESK: Point = { x: 235, y: 160 };
 const TITLE_BAR = 32;
+
+/** The clipboard with the Observations begins to its right. */
+const isOnGrid = ({ x, y }: Point): boolean => x < 625 && y <= 407;
 
 /** A plan takes up to a second, and most tests ask for the same one. */
 const planned = new Map<string, ShapeJob>();
@@ -128,7 +129,7 @@ export const createShapeSim = (options: ShapeSimOptions) => {
   };
   /** Selects what the press takes; null when nothing of the grid does. */
   const press = ({ x, y }: Point): number | null => {
-    if (!state.open || y > 407) {
+    if (!state.open || !isOnGrid({ x, y })) {
       return null;
     }
     if (!state.shapesMode) {
@@ -174,13 +175,10 @@ export const createShapeSim = (options: ShapeSimOptions) => {
       : "";
   };
 
-  const memory = createShapeMemory();
-  const lenses = createLensMemory();
+  const { shapes: memory, lenses } = base.deps.memories;
   let shown: { text: Map<number, string>; id: string } | null = null;
   const deps: ShapesDeps = {
     ...base.deps,
-    memory,
-    lenses,
     given: options.given,
     plan: async (request) => {
       const asked = JSON.stringify(request);
@@ -233,7 +231,7 @@ export const createShapeSim = (options: ShapeSimOptions) => {
           selected = null;
           return;
         }
-        if (state.open && lostPresses > 0) {
+        if (state.open && isOnGrid(point) && lostPresses > 0) {
           lostPresses--;
           return;
         }

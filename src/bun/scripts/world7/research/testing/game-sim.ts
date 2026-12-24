@@ -14,11 +14,17 @@ import type { Point, ReadTextRequest } from "../../../../game/game";
 import type { RunSave } from "../../../../save/run-save";
 import type { SaveSnapshot } from "../../../../save/save-holder";
 import { createFakeGame } from "../../../_shared/testing/fake-game";
+import { createBuyMemory } from "../buy-memory";
+import { createLensMemory } from "../lens-memory";
 import { createTripMemory } from "../memory";
+import type { Memories } from "../research-now";
+import { createShapeMemory } from "../shape-memory";
 import type { TripDeps } from "../trip";
 import type { BackFromBefore, WayHome } from "../way-home";
 
-type Roll = "miss" | "find" | "lost";
+/** `moved`: a miss after which the sparkles are elsewhere on the Frame until the
+ *  character arrives anew (seen live at Observation 28). */
+type Roll = "miss" | "find" | "lost" | "moved";
 
 export type SimOptions = {
   map: number;
@@ -98,9 +104,10 @@ export const createSim = (
   let selected: number | null = null;
   let mouse: Point | null = null;
   let panelBackAt = 0;
+  let hasMoved = false;
 
   const here = (): { observation: number; at: Point } | null => {
-    if (hidden.includes(state.map)) {
+    if (hidden.includes(state.map) || hasMoved) {
       return null;
     }
     const observation = missing.find(
@@ -152,6 +159,7 @@ export const createSim = (
     state.teleportedTo.push(selected);
     isMapOpen = false;
     mouse = null;
+    hasMoved = false;
   };
   const clickMap = (point: Point) => {
     if (near(point, { x: 316, y: 464 }, 30, 10)) {
@@ -210,6 +218,7 @@ export const createSim = (
     }
     state.rolls--;
     state.rolled.push(sparkles.observation);
+    hasMoved = outcome === "moved";
     if (outcome === "find") {
       state.found.push(sparkles.observation);
       lastFind = {
@@ -326,11 +335,16 @@ export const createSim = (
   };
 
   const logs: string[] = [];
-  const memory = createTripMemory();
+  const memories: Memories = {
+    trips: createTripMemory(),
+    buys: createBuyMemory(),
+    lenses: createLensMemory(),
+    shapes: createShapeMemory(),
+  };
   const deps: TripDeps = {
     game: sim,
     save,
-    memory,
+    memories,
     log: (level, msg) => logs.push(`${level}: ${msg}`),
     wait: async (ms) => {
       clock += ms;

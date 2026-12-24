@@ -167,6 +167,19 @@ const trimDocument = (
   );
 };
 
+/** A raw Save envelope from its file: as it is, or wrapped in the view's
+ *  persisted `raw-json-storage` value or in the `GET /save` answer. */
+export const parseRawSave = (text: string): Record<string, unknown> => {
+  const raw = JSON.parse(text) as Record<string, unknown>;
+  const persisted = (raw.state as { rawJson?: unknown } | undefined)?.rawJson;
+  if (typeof persisted === "string") {
+    return JSON.parse(persisted) as Record<string, unknown>;
+  }
+  return typeof raw.save === "object" && raw.save !== null
+    ? (raw.save as Record<string, unknown>)
+    : raw;
+};
+
 /**
  * Trims a raw Save envelope into a Sample Save by allow-list: every key name
  * of `data` and `companion` stays; only keys the index marks mapped or partly

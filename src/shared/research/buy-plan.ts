@@ -67,15 +67,16 @@ export type BuyPlan = {
   proven: boolean;
 };
 
-/** The Research Points to spend as the formula has them; null when missing
- *  bonuses hide them. With some missing there may be more. */
-export const pointsToSpend = (account: ResearchAccount): number | null => {
+/** The Research Points to spend; null when missing bonuses hide them. `hidden`
+ *  is what they gave when the screen last showed the points, null before. */
+export const pointsToSpend = (
+  account: ResearchAccount,
+  hidden: number | null = null
+): number | null => {
   const { value, missing } = owned(account);
-  return value.pointsLeft > 0
-    ? value.pointsLeft
-    : missing.length > 0
-      ? null
-      : 0;
+  const points =
+    value.pointsLeft + (missing.length > 0 ? Math.max(0, hidden ?? 0) : 0);
+  return points > 0 ? points : missing.length > 0 && hidden === null ? null : 0;
 };
 
 /** The Lens a level of these squares gives. */

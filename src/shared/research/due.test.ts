@@ -10,7 +10,7 @@ import {
   settle,
   type Verdict,
 } from "./due";
-import type { ResearchAccount } from "./rules";
+import { owned, type ResearchAccount } from "./rules";
 import { KNOWN, RESEARCH, withSquares } from "./testing/known-account";
 
 const MINUTE = 60_000;
@@ -212,7 +212,7 @@ describe("the buys", () => {
     const { sushi3: _, ...bonuses } = KNOWN_ONES;
     expect(
       buy(save({ squares: spent, bonuses: { ...KNOWN.bonuses, ...bonuses } }))
-    ).toEqual({ due: null, why: { kind: "pointsUnknown" } });
+    ).toEqual({ due: true, why: { kind: "pointsOnScreen" } });
   });
 
   it("wait for the first Lens, before which the game sells nothing", () => {
@@ -522,5 +522,44 @@ describe("the next look", () => {
     const fewer = save({ lenses: KNOWN.lenses.slice(0, 5) });
     expect(inMinutes(fewer)).toBe(5);
     expect(inMinutes(fewer, plannedFor(2))).toBe(2);
+  });
+});
+
+describe("what is left to the player, and what the screen says", () => {
+  const all = { observations: true, buy: true, lenses: true, shapes: true };
+  const with_ = (edit: Partial<Parameters<typeof decideDue>[0]>) =>
+    decideDue({
+      save: save(),
+      plan: plan(),
+      lastRuns: null,
+      now: NOW,
+      ...edit,
+    });
+
+  it("a job switched off is never due, and the others are as before", () => {
+    const off = with_({ switches: { ...all, lenses: false } });
+    expect(off).toEqual({
+      ...with_({}),
+      lenses: { due: false, why: { kind: "off" } },
+    });
+  });
+
+  it("a rate off the formula stops the layout only", () => {
+    expect(with_({ isFormulaOff: true })).toEqual({
+      ...with_({}),
+      lenses: { due: false, why: { kind: "formulaOff" } },
+      shapes: { due: false, why: { kind: "formulaOff" } },
+    });
+  });
+
+  it("points only the screen shows are looked at once, and then counted", () => {
+    const unread = { bonuses: KNOWN.bonuses };
+    const buy = (hiddenPoints: number | null) =>
+      with_({ save: save(unread, { hiddenPoints }) }).buy;
+    expect(buy(null)).toEqual({ due: true, why: { kind: "pointsOnScreen" } });
+    // Minus the 11 that the formula gives without them.
+    const { pointsLeft } = owned(save(unread).saved!.account).value;
+    expect(buy(-pointsLeft)).toEqual({ due: false, why: { kind: "noPoint" } });
+    expect(buy(2 - pointsLeft)).toMatchObject({ due: true });
   });
 });
