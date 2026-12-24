@@ -209,41 +209,81 @@ describe("Fuel cap: what a bigger cap is worth in the shop (ADR 0052)", () => {
     );
   });
 
-  it("the shop buys Fuel Capacity V before any Fastburn row, and stops buying cap once the bank covers 60 Cooks", () => {
+  /**
+   * One walk through the shop on 2.4e36 bucks, buying until nothing fits:
+   * about 580 purchases, some 4 s of scoring. The three tests below each walk
+   * a part of it and go on where the one before stopped, so none of them
+   * holds the whole cost; one that runs alone walks its own way there.
+   */
+  const walk = (() => {
     const options = { extraTerms: upgradeTerms(station) };
     let shop: Shop = {
       ...shopFromSave(station),
       gate: { level: 68 },
       bucks: 2.4e36,
     };
-    let fastburnAtCap: number | null = null;
-    let capBuys = 0;
-    let reason = "";
-    for (;;) {
-      const d = decideUpgrade(shop, options);
-      if (d.kind !== "buy") {
-        break;
+    const seen = {
+      /** Levels of Fuel Capacity V bought. */
+      capBuys: 0,
+      /** The reason given for the first of them. */
+      reason: "",
+      /** The cap when the first Fastburn level was bought, if any was. */
+      fastburnAtCap: null as number | null,
+      /** Nothing more fits. */
+      ended: false,
+      cap: () => capOf(station, shop.levels),
+    };
+    /** Buys until `stop` holds or nothing more fits. */
+    const until = (stop: (now: typeof seen) => boolean): typeof seen => {
+      while (!seen.ended && !stop(seen)) {
+        const d = decideUpgrade(shop, options);
+        if (d.kind !== "buy") {
+          seen.ended = true;
+          break;
+        }
+        if (d.pick.id === CAP_V && seen.capBuys++ === 0) {
+          seen.reason = d.reason;
+        }
+        if (FASTBURN_ROWS.includes(d.pick.id)) {
+          seen.fastburnAtCap ??= capOf(station, shop.levels);
+        }
+        shop = applyPick(shop, d.pick);
       }
-      if (d.pick.id === CAP_V && capBuys++ === 0) {
-        reason = d.reason;
-      }
-      if (FASTBURN_ROWS.includes(d.pick.id)) {
-        fastburnAtCap ??= capOf(station, shop.levels);
-      }
-      shop = applyPick(shop, d.pick);
-    }
-    expect(reason).toMatch(
+      return seen;
+    };
+    return { until };
+  })();
+
+  it("the shop buys Fuel Capacity V for its Fuel cap, before any Fastburn row", () => {
+    const seen = walk.until((now) => now.capBuys >= 70);
+    expect(seen.ended).toBe(false);
+    expect(seen.reason).toMatch(
       /^Fuel Capacity V Lv 5: best gain per cost, .*Fuel cap 0\.\d+%/
     );
+    expect(seen.capBuys).toBe(70);
+    expect(seen.fastburnAtCap).toBeNull();
+  }, 30_000);
+
+  it("it buys cap until the bank covers 60 Cooks, about 140 levels", () => {
+    const seen = walk.until((now) => now.cap() >= 0.99 * need);
+    expect(seen.ended).toBe(false);
     // About 140 levels, as ADR 0052 priced them.
-    expect(capBuys).toBeGreaterThan(120);
-    expect(capBuys).toBeLessThan(160);
-    const cap = capOf(station, shop.levels);
+    expect(seen.capBuys).toBeGreaterThan(120);
+    expect(seen.capBuys).toBeLessThan(160);
+    // Any Fastburn level came after most of the cap was there.
+    expect(seen.fastburnAtCap ?? seen.cap()).toBeGreaterThan(5 * model.fuelCap);
+  }, 30_000);
+
+  it("it stops buying cap once the bank covers 60 Cooks, whatever else the bucks buy", () => {
+    const seen = walk.until(() => false);
+    expect(seen.ended).toBe(true);
+    expect(seen.capBuys).toBeGreaterThan(120);
+    expect(seen.capBuys).toBeLessThan(160);
+    const cap = seen.cap();
     expect(cap / need).toBeGreaterThan(0.99);
     expect(cap / need).toBeLessThan(1.05);
-    // Any Fastburn level came after most of the cap was there.
-    expect(fastburnAtCap ?? cap).toBeGreaterThan(5 * model.fuelCap);
-  }, 60_000);
+    expect(seen.fastburnAtCap ?? cap).toBeGreaterThan(5 * model.fuelCap);
+  }, 30_000);
 
   it("a Fastburn level gains no Fuel cap: only the cap is compared", () => {
     for (const id of FASTBURN_ROWS) {
