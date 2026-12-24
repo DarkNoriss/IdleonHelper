@@ -146,11 +146,23 @@ describe("closePanels", () => {
   test("a cancelled Run stops the wait for the menu to close", async () => {
     const token = createCancellationToken();
     const slow = createSlowGame("menu", [{ lost: true }]);
-    const closing = closePanels(slow.game, token, () => token.cancel());
+    let looksAfterEscape = 0;
+    const game: Game = {
+      ...slow.game,
+      look: (async (target: Target) => {
+        if (slow.escapes() > 0) {
+          looksAfterEscape++;
+          token.cancel();
+        }
+        return slow.game.look(target);
+      }) as Game["look"],
+    };
+    const closing = closePanels(game, token, () => {});
 
     expect(await closing.catch((error: unknown) => error)).toBeInstanceOf(
       OperationCancelledError
     );
-    expect(slow.escapes()).toBeLessThanOrEqual(1);
+    expect(looksAfterEscape).toBe(1);
+    expect(slow.escapes()).toBe(1);
   });
 });

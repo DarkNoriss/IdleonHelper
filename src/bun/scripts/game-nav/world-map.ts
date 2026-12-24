@@ -15,7 +15,7 @@ export const WORLD_7_TAB: Point = { x: 38, y: 86 };
 export const TELEPORT_BUTTON: Point = { x: 316, y: 464 };
 
 /** Longer than the longest stall measured, about 1 s (#292). */
-const MENU_SHOWS_MS = 1500;
+const ESCAPE_SHOWS_MS = 1500;
 const MENU_POLL_MS = 50;
 const MAX_ESCAPES = 3;
 
@@ -30,7 +30,7 @@ const closeGameMenu = async (
 ): Promise<void> => {
   for (let escapes = 1; escapes <= MAX_ESCAPES; escapes++) {
     await closeMenu(game, token);
-    const deadline = Date.now() + MENU_SHOWS_MS;
+    const deadline = Date.now() + ESCAPE_SHOWS_MS;
     for (;;) {
       // Asked before the look, so the last look is never an early one.
       const isLast = Date.now() >= deadline;
@@ -50,6 +50,7 @@ const closeGameMenu = async (
  * Escape closes an open panel; with none open it opens the game menu, closed
  * again here. A slow game shows the menu late (#526), so this waits for it,
  * the full time when a panel was open. A menu already open is only closed.
+ * An Escape lost with a panel open is not noticed: read your own screen after.
  */
 export const closePanels = async (
   game: Game,
@@ -62,7 +63,7 @@ export const closePanels = async (
     return;
   }
   await closeMenu(game, token);
-  const opened = await game.waitFor(GAME_MENU, { timeoutMs: MENU_SHOWS_MS });
+  const opened = await game.waitFor(GAME_MENU, { timeoutMs: ESCAPE_SHOWS_MS });
   if (opened.length > 0) {
     log(
       "info",
