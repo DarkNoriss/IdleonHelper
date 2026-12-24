@@ -1,5 +1,6 @@
 // What a place of the Cog board or a Side column holds and does, in words, and
 // the places it boosts. Facts: docs/game-data/construction.md.
+import { placeText } from "@/shared/construction/place-words";
 import {
   BOARD_PLACES,
   boostedPlaces,
@@ -15,7 +16,6 @@ import {
   count,
   filledText,
   percent,
-  placeText,
   RATE_NAMES,
   span,
 } from "./words";

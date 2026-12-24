@@ -1,7 +1,8 @@
 // What comes by itself, soonest first.
 import type { LaterEvent } from "@/shared/construction/due";
+import { placeText } from "@/shared/construction/place-words";
 import { buildingName } from "./jobs-words";
-import { placeText, span } from "./words";
+import { span } from "./words";
 
 const HOUR_MS = 60 * 60_000;
 

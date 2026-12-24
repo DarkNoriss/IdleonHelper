@@ -1,10 +1,10 @@
 // What the trash row opens to: the full list of Surplus Cogs.
+import { placeText } from "@/shared/construction/place-words";
 import { cogAt, cogName, givesText } from "./cog-words";
 import type { ConstructionGlance } from "./glance";
 import { trashList } from "./jobs-words";
 import { NO_PLAN } from "./plan-words";
 import type { BoardPlanState } from "./use-board-plan";
-import { placeText } from "./words";
 
 const HEAD = ["Spare place", "Cog", "what it gives"];
 
