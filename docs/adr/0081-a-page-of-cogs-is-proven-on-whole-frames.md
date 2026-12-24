@@ -22,9 +22,9 @@ The page is proven when all of its Cogs hold in all three. If one does not, all 
 
 **Why the letters twice.** Fourteen **Frames** spread over seconds also showed that the page stands still. A Flaggy rate is mostly "0", so a page or a display not yet redrawn could pass for the next one.
 
-**A later picture, not only a later Frame.** The hash of the second letter **Frame** must differ from the first one's; until then the letters are read again. In the Recordings 9% of the **Frames** two looks apart are byte-identical at 265 ms a look, and 42% at 63 ms, with up to 13 in a row. Such a **Frame** proves nothing that the first did not.
+**A later picture, not only a later Frame.** The hash of the second letter **Frame** must differ from the first one's; until then the letters are read again. Without a hash nothing is proven. In the Recordings 9% of the **Frames** two looks apart are byte-identical at 265 ms a look, and 42% at 63 ms, with up to 13 in a row. Such a **Frame** proves nothing that the first did not.
 
-**A page with Small cogs only** has no letters to read. Its pictures are read twice, which is as many **Frames** as one Small cog took before.
+**Small cogs** all print a 0, so they are proven by their picture alone, in the first display, as before. A page with only them has no letters to read: its pictures are read twice, also on two different pictures of the game.
 
 ## The way over the pages
 

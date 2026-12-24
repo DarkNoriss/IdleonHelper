@@ -4,7 +4,7 @@
 // shows it in its place, and the game prints on it, in each of the three
 // display modes, the number that the Save gives. In any doubt nothing goes.
 
-import { sparePage } from "../../../../shared/construction/cog-drags";
+import { spareOf, sparePage } from "../../../../shared/construction/cog-drags";
 import type { CogBoardGoal } from "../../../../shared/construction/goal";
 import { placeText } from "../../../../shared/construction/place-words";
 import { constructionCogs, EMPTY } from "../../../../shared/construction/rules";
@@ -28,7 +28,7 @@ import {
   TRASH,
 } from "./construction-screen";
 import { newerSave } from "./newer-save";
-import { findPageDoubt, type Goer, pictureOf, spareOf } from "./page-proof";
+import { findPageDoubt, type Goer, pictureOf } from "./page-proof";
 import {
   inConstruction,
   type ModeDeps,

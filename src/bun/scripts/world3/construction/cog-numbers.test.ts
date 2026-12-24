@@ -159,7 +159,7 @@ describe.skipIf(!hasBackend())("on real Frames", () => {
     );
     expect(new Set(small.map(({ cog }) => cog.name)).size).toBe(11);
     for (const { cog, place } of small) {
-      const pictures = await readSparePictures(
+      const { pictures } = await readSparePictures(
         on(`cogs-left-page-${Math.floor((place - 108) / 15) + 1}`)
       );
       const picture = pictures[(place - 108) % 15]!;

@@ -10,14 +10,8 @@
 // resources and never sets it back, so after that the numbers on Cogs are
 // tighter too, until another screen resets it (game code; both seen live).
 
-import {
-  SPARE_PAGE,
-  sparePage,
-} from "../../../../shared/construction/cog-drags";
-import {
-  type RuleCog,
-  SPARE_FROM,
-} from "../../../../shared/construction/rules";
+import { spareOf, sparePage } from "../../../../shared/construction/cog-drags";
+import type { RuleCog } from "../../../../shared/construction/rules";
 import { gameNumber } from "../../../../shared/construction/totals";
 import type { Game, Point } from "../../../game/game";
 import { cogLetters } from "../../_shared/game-text";
@@ -70,7 +64,7 @@ export const lettersOf = (
 };
 
 export const numberCorner = (place: number): { right: number; y: number } => {
-  const i = (place - SPARE_FROM) % SPARE_PAGE;
+  const i = spareOf(place);
   return {
     right: NUMBER.right + STEP * (i % SPARE_COLUMNS),
     y: NUMBER.y + STEP * Math.floor(i / SPARE_COLUMNS),
@@ -99,7 +93,7 @@ const keyOf = ({ x, y }: Point): string => `${x} ${y}`;
 export const readNumbers = async (
   game: Pick<Game, "readTexts">,
   numbers: readonly PlacedNumber[]
-): Promise<{ printed: boolean[]; frame?: string }> => {
+): Promise<{ printed: boolean[]; frame: string | undefined }> => {
   const places = new Map(
     numbers
       .filter(({ place }) => sparePage(place) !== null)

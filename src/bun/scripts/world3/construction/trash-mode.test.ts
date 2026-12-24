@@ -16,6 +16,7 @@ import type { ExitCleanup } from "../../define-script";
 import { boardJob } from "./board-job";
 import { createCogMemory } from "./cog-memory";
 import { cogPoint } from "./cog-places";
+import { TRASH } from "./construction-screen";
 import { type CogsOptions, createCogsSim } from "./testing/cogs-sim";
 import { runTrash } from "./trash-mode";
 
@@ -160,9 +161,9 @@ describe("trashing", () => {
     expect((await run.trash()).trashed).toBe(job.trashable.length);
     expect(run.gone().toSorted((a, b) => a - b)).toEqual([...job.trashable]);
     expect(run.cogs.did).not.toContain("trash all 15");
-    expect(withTrashOn.filter(({ y }) => y > 84)).toEqual(
-      run.gone().map(cogPoint)
-    );
+    expect(
+      withTrashOn.filter(({ x, y }) => x !== TRASH.x || y !== TRASH.y)
+    ).toEqual(run.gone().map(cogPoint));
     expect(oneByOne).toBe(0);
     // Cogs of the list lie on pages 1 to 7. Twice a page in each display, over
     // the pages back and forth.
@@ -241,9 +242,10 @@ describe("what is not trashed", () => {
       (id, place) => place > a! && place >= 108 && id !== EMPTY && id !== a
     );
     [layout[a!], layout[b]] = [layout[b]!, layout[a!]!];
-    const run = sim({ layout });
+    const run = sim({ layout, list: listed(job.trashable) });
     expect((await run.trash()).end).toBe("doubt");
     expect(run.gone()).toEqual([]);
+    expect(run.screen.clicks).not.toContain("switch trash");
     expect(said(run)).toContain("nothing trashed: the Cog on");
     // The next Run needs a newer Save.
     expect(run.memory.now(saved, 0)).toBeNull();
@@ -270,7 +272,10 @@ describe("what is not trashed", () => {
       readTexts: async (request) => {
         const { texts } = await game.readTexts(request);
         reads++;
-        return { texts: reads % 2 === 1 ? texts : texts.map(() => "?") };
+        return {
+          texts: reads % 2 === 1 ? texts : texts.map(() => "?"),
+          frame: String(reads),
+        };
       },
     };
     expect((await run.trash()).end).toBe("doubt");

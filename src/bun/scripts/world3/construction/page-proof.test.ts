@@ -52,7 +52,10 @@ describe.skipIf(!hasBackend())("on real Frames", () => {
     const doubt = await findPageDoubt(
       {
         game: {
-          readSlots: async (request) => next("pictures").readSlots(request),
+          readSlots: async (request) => ({
+            ...(await next("pictures").readSlots(request)),
+            frame: hashOf(reads.length),
+          }),
           readTexts: async (request) => ({
             ...(await next("letters").readTexts(request)),
             frame: hashOf(reads.length),
@@ -163,6 +166,13 @@ describe.skipIf(!hasBackend())("on real Frames", () => {
     const proven = await prove(["cogs-left-page-5"], small);
     expect(proven.doubt).toBeNull();
     expect(proven.reads).toEqual(["pictures", "pictures"]);
+    const still = await prove(
+      ["cogs-left-page-5"],
+      small,
+      "buildRate",
+      () => "still"
+    );
+    expect(still.doubt).toContain("stands still");
 
     const other = cogs.find(
       (cog) =>

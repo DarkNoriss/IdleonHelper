@@ -96,6 +96,8 @@ export const createFakeGame = (
       const { regions, ...rest } = request;
       return {
         texts: regions.map((region) => texts({ ...rest, region }).text),
+        // A live game's picture moves.
+        frame: String(calls.length),
       };
     },
     click: async (point, options) => {

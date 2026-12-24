@@ -470,15 +470,17 @@ export const readSpares = async (game: Eyes): Promise<SpareSeen[]> =>
  *  shape, and the colour at one point of it. */
 export type SparePicture = { seen: SpareSeen; mask: number; colour: string };
 
-/** As `readSpares`, all off one Frame too. */
+/** As `readSpares`, with the hash of the one Frame it is all read off. */
 export const readSparePictures = async (
   game: Glance
-): Promise<SparePicture[]> => {
-  const spares = await readAt(game, SPARE_MIDDLES, SPARE_PICTURE, {
-    x: -9,
-    y: 12,
+): Promise<{ pictures: SparePicture[]; frame: string | undefined }> => {
+  const { slots, frame } = await game.readSlots({
+    positions: SPARE_MIDDLES,
+    label: TIER_LABEL,
+    sample: { x: -9, y: 12 },
+    region: SPARE_PICTURE,
   });
-  return spares.map((spare) => {
+  const pictures = slots.map((spare) => {
     const { h, s, v } = spare.hsv;
     return {
       seen: spareSeen(spare),
@@ -486,6 +488,7 @@ export const readSparePictures = async (
       colour: `${h},${s},${v}`,
     };
   });
+  return { pictures, frame };
 };
 
 // ── The Cog shelf ───────────────────────────────────────────────────────────
