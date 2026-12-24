@@ -73,17 +73,6 @@ export const createFrameGame = (backend: TestBackend, frame: string): Game => {
           image: resolveImagePath(image, ASSETS),
         })),
       }),
-    readSlots: (request: ReadSlotsRequest) =>
-      ask("readSlots", {
-        ...request,
-        label: {
-          ...request.label,
-          glyphs: request.label.glyphs.map(({ value, image }) => ({
-            value,
-            image: resolveImagePath(image, ASSETS),
-          })),
-        },
-      }),
     classify: async (request: ClassifyRequest) =>
       (
         await ask<{ results: Awaited<ReturnType<Game["classify"]>> }>(
