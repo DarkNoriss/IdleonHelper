@@ -6,6 +6,7 @@ import { useGameData } from "@/providers/game-data-provider";
 import { useIsSignedIn } from "@/store/connection";
 import { useNavigationStore } from "@/store/navigation.ts";
 import { DailyBlock } from "./daily-block";
+import { MissingBlock } from "./missing-block";
 
 const formatSession = (ms: number): string => {
   const totalMin = Math.floor(ms / 60_000);
@@ -48,7 +49,7 @@ const Dashboard = () => {
   }, [startedAt]);
 
   const isSignedIn = useIsSignedIn();
-  const { daily } = useGameData();
+  const { daily, missingSalts } = useGameData();
 
   const goto = (page: Parameters<typeof setPage>[0]) => () => setPage(page);
 
@@ -82,6 +83,7 @@ const Dashboard = () => {
         <Stat label="last-run" value={lastRun ?? "—"} />
       </div>
       <DailyBlock daily={daily} open={setPage} />
+      <MissingBlock open={setPage} salts={missingSalts} />
       <Block tag="scripts" title="quick-launch">
         <div className="grid grid-cols-3 gap-1.5">
           <QuickTile
