@@ -16,6 +16,7 @@
     "package": "bun run typecheck && bun scripts/ensure-backend.ts && vite build && electrobun build --env=stable",
     "postinstall": "electrobun prepare",
     "build:backend": "bun scripts/build-backend.ts",
+    "prototype:minehead": "vite --config prototypes/minehead-page-547/vite.config.ts",
     "typecheck": "bun scripts/check-bun.ts && bun check",
     "lint:check": "bun lint",
     "format:check": "bun fmt --check"
