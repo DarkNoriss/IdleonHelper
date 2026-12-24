@@ -61,6 +61,8 @@ Owned = `Menagerie[3][8]` + 3 with `BundlesReceived.ban_l` + companion 149 (1, o
 
 When `TimeAway.ShopRestock` ([research.md](research.md#clocks)) reaches 0, the game **sets** `Research[7][8]` to `3 + level of square 147` (game code). Unused tries are lost, and several days away give one day's tries. The **Observation rolls** come back in the same second.
 
+The dashboard shows the tries left as a **Daily allowance** (`src/shared/daily-allowance.ts`), while Minehead is open and an **Opponent** is left. If one of these three cannot be read, it shows none.
+
 ## When the Save shows a game
 
 All game code, but for the win and the try given back, which were seen on the screen (#539).
