@@ -38,11 +38,11 @@ import type { ConstructionSave } from "../../../../types/construction-save";
 import type { BoardLaying, TotalOff } from "../../../../types/scripts";
 import type { BoardJob, BoardRequest } from "./board-job";
 import type { CogMemory, KnownCogs, PendingDrag } from "./cog-memory";
-import { cogPoint, dragSeen, readPlaces } from "./cog-places";
+import { cogPoint, type DragSeen, dragSeen, readPlaces } from "./cog-places";
 import {
+  NEUTRAL,
   PLACE_FLAGS,
   readCogSlots,
-  readDisplay,
   readSwitch,
   readTotals,
 } from "./construction-screen";
@@ -57,6 +57,7 @@ import {
   showDisplay,
   switchShelf,
   TrashStaysOn,
+  withDisplay,
 } from "./way-in";
 
 /** What laying takes, with the drags given. */
@@ -93,6 +94,8 @@ const DRAG = { instant: true, holdTime: 40 } as const;
 /** Longer than the longest stall measured, about 1 s (#292). */
 const DRAG_SHOWS_MS = 1500;
 const DRAG_SENDS = 3;
+/** For a Cog's box to close after a click beside it. */
+const BOX_GONE_MS = 1000;
 const POLL_MS = 50;
 /** The totals follow a drag at once, but the screen may stall. */
 const TOTALS_SHOW_MS = 3000;
@@ -276,29 +279,49 @@ const lookAt = (
   expected: PendingDrag["expected"]
 ) => readPlaces(game, [from, to], expected);
 
+/** What a drag did, once no box of a Cog lies over its places any more. */
+const lookPastBox = async (
+  deps: ModeDeps,
+  step: CogDrag,
+  before: PendingDrag["before"],
+  expected: PendingDrag["expected"]
+): Promise<DragSeen> => {
+  const { now, wait } = deps;
+  for (const end = now() + BOX_GONE_MS; ;) {
+    const isLast = now() >= end;
+    const seen = dragSeen(before, await lookAt(deps, step, expected), expected);
+    if (seen !== "other" || isLast) {
+      return seen;
+    }
+    await wait(POLL_MS);
+  }
+};
+
 /** A stop came between a drag and its look. */
 const settle = async (deps: LayDeps): Promise<void> => {
   const { game, log, memory, now } = deps;
   const { drag, before, expected } = memory.pending()!;
   await openCogs(deps);
-  const shown = (await readDisplay(game)) ?? "none";
-  await showDisplay(deps, "buildRate");
-  await showPlaces(deps, drag);
-  const seen = dragSeen(before, await lookAt(deps, drag, expected), expected);
-  memory.saw(
-    seen === "landed" ? true : seen === "unchanged" ? false : null,
-    now()
-  );
-  log(
-    "info",
-    seen === "landed"
-      ? "it landed"
-      : seen === "unchanged"
-        ? "it did nothing"
-        : "that cannot be told"
-  );
-  await switchShelf(deps, "shut");
-  await showDisplay(deps, shown);
+  await withDisplay(deps, async () => {
+    await showDisplay(deps, "buildRate");
+    await showPlaces(deps, drag);
+    // The box that a lost drag opens stays while Construction does.
+    await game.click(NEUTRAL);
+    const seen = await lookPastBox(deps, drag, before, expected);
+    memory.saw(
+      seen === "landed" ? true : seen === "unchanged" ? false : null,
+      now()
+    );
+    log(
+      "info",
+      seen === "landed"
+        ? "it landed"
+        : seen === "unchanged"
+          ? "it did nothing"
+          : "that cannot be told"
+    );
+    await switchShelf(deps, "shut");
+  });
 };
 
 /** The job, with Construction open: these drags, from where the Cogs lie. */
@@ -368,9 +391,15 @@ export const lay = async (
   const drag = async (
     step: CogDrag,
     board: CogBoard,
-    flags: readonly number[]
+    flags: readonly number[],
+    nth: number
   ): Promise<void> => {
     const { from, to } = step;
+    const tell = (what: string) =>
+      log(
+        "info",
+        `drag ${nth} of ${job.drags.length}, ${placeText(from)} to ${placeText(to)}: ${what}`
+      );
     await showPlaces(deps, step);
     const numbers = () =>
       [printedAt(board, account, from), printedAt(board, account, to)] as const;
@@ -403,7 +432,18 @@ export const lay = async (
         await wait(POLL_MS);
         seen = dragSeen(before, await lookAt(deps, step, expected), expected);
       }
+      if (seen !== "landed") {
+        // Lost in a stall, it may have been a click on its end point (ADR
+        // 0070), and then that Cog's box lies over the places beside it.
+        await game.click(NEUTRAL);
+        seen = await lookPastBox(deps, step, before, expected);
+      }
       if (seen === "landed" || isAlike) {
+        tell(
+          isAlike
+            ? "sent, but the two places look alike, so it cannot be seen"
+            : "landed"
+        );
         known = memory.saw(true, now())!;
         done.drags++;
         return;
@@ -413,6 +453,7 @@ export const lay = async (
       if (seen === "unchanged") {
         memory.saw(false, now());
         if (sends < DRAG_SENDS) {
+          tell("did nothing, sent again");
           continue;
         }
         throw new Doubtful({
@@ -446,16 +487,15 @@ export const lay = async (
   });
   const before = await checkTotals("before the first drag");
   const flags = await flagsInView(deps, start.save);
-  const shown = (await readDisplay(game)) ?? "none";
-  await showDisplay(deps, "buildRate");
-  deps.keepUntouched(() => keepBoard(start.save, start.layout));
-
-  const board = layCogs(account, start.layout);
-  for (const step of job.drags) {
-    await drag(step, board, flags);
-  }
-  await switchShelf(deps, "shut");
-  await showDisplay(deps, shown);
+  await withDisplay(deps, async () => {
+    await showDisplay(deps, "buildRate");
+    deps.keepUntouched(() => keepBoard(start.save, start.layout));
+    const board = layCogs(account, start.layout);
+    for (const [i, step] of job.drags.entries()) {
+      await drag(step, board, flags, i + 1);
+    }
+    await switchShelf(deps, "shut");
+  });
   const after = await checkTotals("after the last drag");
   log(
     "info",

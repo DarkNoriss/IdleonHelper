@@ -58,7 +58,13 @@ export type CogsOptions = {
   laid?: LaidOptions;
   display?: number;
   /** What becomes of this drag; it lands unless said. */
-  drags?: (nth: number, cogs: CogsState) => "lands" | "lost" | "elsewhere";
+  drags?: (
+    nth: number,
+    cogs: CogsState,
+    points: { from: Point; to: Point }
+  ) => "lands" | "lost" | "elsewhere";
+  /** A lost drag acts as a click on its end: that Cog's box opens beside it. */
+  boxes?: boolean;
   /** What a collected Cog looks like; a plain Cog unless said. */
   looks?: "cog" | "other";
   /** The Buildings tab beside it; an empty one unless said. */
@@ -177,6 +183,14 @@ export const createCogsSim = (options: CogsOptions) => {
     printsBuild: cogs.display === 1,
   });
   let openFor = 0;
+  /** Where a Cog's box is open: right of this point. */
+  let boxAt: Point | null = null;
+  const isUnderBox = ({ x, y }: Point): boolean =>
+    boxAt !== null &&
+    x > boxAt.x + 20 &&
+    x < boxAt.x + 230 &&
+    y > boxAt.y - 27 &&
+    y < boxAt.y + 90;
   const isCovered = (read: string) => options.covered?.(read, cogs) ?? false;
 
   const clickSlot = (slot: number) => {
@@ -238,6 +252,7 @@ export const createCogsSim = (options: CogsOptions) => {
   const cogsTab: TabSim = {
     opened: () => {
       openFor = 0;
+      boxAt = null;
       cogs.selected = null;
       cogs.switches = { shelf: false, placeFlags: false, trash: false };
     },
@@ -297,6 +312,7 @@ export const createCogsSim = (options: CogsOptions) => {
       return slot === undefined ? "other" : `slot ${slot}`;
     },
     act: (click) => {
+      boxAt = null;
       const [what, of] = click.split(" ") as [string, string | undefined];
       if (what === "point") {
         const [, x, y] = click.split(" ").map(Number);
@@ -347,8 +363,10 @@ export const createCogsSim = (options: CogsOptions) => {
             bright: [0, 136, 180, 101][cogs.display]!,
           }));
         case "34x6":
-          return positions.map(
-            (point) => laid?.strip(point, view()) ?? nothing
+          return positions.map((point) =>
+            isUnderBox(point)
+              ? { ...nothing, bright: 9, mask: 99 }
+              : (laid?.strip(point, view()) ?? nothing)
           );
         case "16x16":
           return positions.map(() => ({
@@ -440,7 +458,8 @@ export const createCogsSim = (options: CogsOptions) => {
       if (options.giftBar && (isOnGift(from) || isOnGift(to))) {
         state.clicks.push("gift");
       }
-      const end = options.drags?.(dragged, cogs) ?? "lands";
+      const end = options.drags?.(dragged, cogs, { from, to }) ?? "lands";
+      boxAt = end === "lost" && options.boxes ? to : null;
       if (end === "lost" || state.at !== "construction") {
         return;
       }
