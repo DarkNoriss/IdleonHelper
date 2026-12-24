@@ -3,6 +3,7 @@ import { afterAll, expect, it } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import sampleSave from "../docs/game-data/sample-save.json";
 import { playCycles } from "../src/shared/research/testing/played-cycles";
 
 const root = mkdtempSync(join(tmpdir(), "research-gain-"));
@@ -45,7 +46,17 @@ it("prints the table with the kept forecast, and no names or paths", () => {
 });
 
 it("starts from an earlier Save beside it", () => {
-  const sample = join(import.meta.dir, "../docs/game-data/sample-save.json");
+  // Without its Grid shapes, whose plan takes seconds.
+  const research = JSON.parse(sampleSave.data.Research) as unknown[];
+  research[6] = [];
+  const sample = join(root, "sample.json");
+  writeFileSync(
+    sample,
+    JSON.stringify({
+      ...sampleSave,
+      data: { ...sampleSave.data, Research: JSON.stringify(research) },
+    })
+  );
   const { exitCode, out } = run(root, sample);
   expect(out).toContain("(an earlier one)");
   expect(exitCode).toBe(0);
