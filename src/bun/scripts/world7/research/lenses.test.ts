@@ -245,6 +245,26 @@ describe("a Save that is old", () => {
   });
 });
 
+describe("a character that arrives far from the desk", () => {
+  test("walks to it", async () => {
+    const run = sim({ map: 301, stepsToDesk: 3 });
+    await runLenses(run.deps);
+    expect(run.where()).toEqual(PLANNED);
+    expect(run.character).toMatchObject({
+      map: 301,
+      auto: "on",
+      teleportedTo: [300, 301],
+    });
+  });
+
+  test("moves nothing and comes back when no walk shows it", async () => {
+    const run = sim({ map: 301, stepsToDesk: 100 });
+    await expect(runLenses(run.deps)).rejects.toThrow("not in view");
+    expect(run.drags()).toEqual([]);
+    expect(run.character).toMatchObject({ map: 301, auto: "on" });
+  });
+});
+
 describe("a drag the game loses", () => {
   test("is sent once more", async () => {
     const run = sim({ drags: ["lost"] });

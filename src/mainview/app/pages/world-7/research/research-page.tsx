@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Alert } from "@/components/terminal/alert";
 import { Block } from "@/components/terminal/block";
 import { useTickingAge } from "@/hooks/use-ticking-age";
@@ -6,13 +6,15 @@ import { fmtAge } from "@/lib/format-age";
 import { hoursAndMinutes } from "@/lib/hours-and-minutes";
 import type { GridShape } from "@/types/research";
 import type { ResearchAdditive, ResearchRate } from "@/types/scripts";
-import type { ReadyForecast } from "./daily-forecast";
+import { AutoPanel } from "./auto-panel";
+import { leftToPlayer, NO_AUTO } from "./auto-view";
 import { ForecastPanel } from "./forecast-panel";
 import type { ResearchGlance } from "./glance";
 import { type JobKey, Jobs, type MainProps } from "./jobs";
 import type { LayoutView } from "./layout-switch";
 import type { RateWatch } from "./measured-rate";
 import { Notes } from "./notes";
+import { PastCycles } from "./past-cycles";
 import { type ScreenRate, screenRate } from "./screen-rate";
 import { type ForecastState, useForecast } from "./use-forecast";
 import { type GlanceState, useGlance } from "./use-glance";
@@ -93,6 +95,8 @@ export const ResearchView = ({
   opened = "lenses",
   viewed = "changes",
   screen = null,
+  auto = NO_AUTO,
+  autoButton,
   ...main
 }: {
   state: GlanceState;
@@ -114,27 +118,29 @@ export const ResearchView = ({
         <Status glance={glance} newer={newer} rate={rate} screen={screen} />
         <ForecastPanel state={forecast} />
       </div>
+      <AutoPanel auto={auto} button={autoButton} />
       <Notes glance={glance} />
       <Jobs
+        auto={auto}
         glance={glance}
         onOpen={setOpen}
         open={open}
         planned={{ lenses: plan, view, onView: setView }}
         {...main}
       />
+      <PastCycles cycles={auto.cycles} />
     </div>
   );
 };
 
 const NO_SHAPES: readonly GridShape[] = [];
 
-/** The Research page of a Save's text; "" for no Save. `onForecast` is told
- *  the forecast it shows, null while it shows none. */
+/** The Research page of a Save's text; "" for no Save. */
 export const ResearchPage = ({
   rawJson,
   read = null,
   additive = null,
-  onForecast,
+  auto = NO_AUTO,
   ...main
 }: {
   rawJson: string;
@@ -142,7 +148,6 @@ export const ResearchPage = ({
   read?: ResearchRate | null;
   /** The multiplier outside a plan, as a Run measured it. */
   additive?: ResearchAdditive | null;
-  onForecast?: (shown: ReadyForecast | null) => void;
 } & MainProps) => {
   const state = useGlance(rawJson);
   const glance = state.kind === "ready" ? state.glance : null;
@@ -154,18 +159,25 @@ export const ResearchPage = ({
     additive !== null && additive.character === glance?.saved?.character
       ? additive
       : null;
+  const { lenses: lensesStay, shapes: shapesStay } = leftToPlayer(auto);
   const plan = useLensPlan(
     glance?.saved?.account ?? null,
     measured,
     known,
-    glance?.shapePlaces ?? NO_SHAPES
+    glance?.shapePlaces ?? NO_SHAPES,
+    {
+      lensesStay,
+      shapesStay,
+      hiddenPoints:
+        auto.hidden?.character === glance?.saved?.character
+          ? (auto.hidden?.points ?? null)
+          : null,
+    }
   );
-  const forecast = useForecast(glance, measured, known, plan);
-  useEffect(() => {
-    onForecast?.(forecast.kind === "ready" ? forecast : null);
-  }, [forecast, onForecast]);
+  const forecast = useForecast(glance, measured, known, plan, lensesStay);
   return (
     <ResearchView
+      auto={auto}
       forecast={forecast}
       plan={plan}
       screen={screen}

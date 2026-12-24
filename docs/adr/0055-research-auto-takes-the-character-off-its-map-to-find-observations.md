@@ -1,6 +1,6 @@
 # Research Auto takes the character off its map to find Observations
 
-_#369, on the findings of #364, #366 and #367. The one-use mode is built (#408); **Research Auto** itself is not yet._
+_#369, on the findings of #364, #366 and #367. The one-use mode (#408) and **Research Auto** (#420) are built._
 
 **Research Auto** goes on an **Observation trip** by itself whenever **Observation rolls** are left and a missing **Observation** can be found: it is open at the active character's **Research** level, and its map can be reached by teleport. It spends the rolls and brings the character back to the map it was on. A setting turns this off; it is on by default.
 
