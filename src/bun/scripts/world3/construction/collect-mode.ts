@@ -214,7 +214,7 @@ const collect = async (
   try {
     for (let maker = ULTI; maker >= 0; maker--) {
       while (room > 0) {
-        const waiting = isRefilling
+        const waiting: number = isRefilling
           ? await waitingAt(
               maker,
               (n) => n >= JEWEL_COG_NEEDS_WAITING,
@@ -227,7 +227,7 @@ const collect = async (
         }
         const spare = empty.shift()!;
         await openSparePage(deps, Math.floor(spare / SPARE_PAGE) + 1);
-        const couldBeJewel =
+        const couldBeJewel: boolean =
           maker === ULTI && waiting >= JEWEL_COG_NEEDS_WAITING;
         let cog: SpareSeen;
         try {
