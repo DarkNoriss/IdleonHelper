@@ -6,7 +6,6 @@
  */
 import type { ResearchData } from "@/types/research";
 import type { KillsLeft, Whereabouts } from "@/types/whereabouts";
-import { CLOUD_WRITE_INTERVAL_MS } from "../save-lag";
 import { ARRIVALS, type Arrival, LEFT_TO_THE_PLAYER } from "./arrivals";
 import type { Reach } from "./due";
 import { lensSum, openObservations } from "./rules";
@@ -265,16 +264,6 @@ export const reachOf = (
     )
   );
 };
-
-/** The rolls left: the panel's count while a Save may not show it yet. */
-export const newestRolls = (
-  seen: { left: number; seenAt: number } | null,
-  saved: { left: number | null; at: number | null }
-): number | null =>
-  seen !== null &&
-  (saved.at === null || saved.at < seen.seenAt + CLOUD_WRITE_INTERVAL_MS)
-    ? seen.left
-    : saved.left;
 
 /** Why there is no trip to make. */
 export type NoTrip =

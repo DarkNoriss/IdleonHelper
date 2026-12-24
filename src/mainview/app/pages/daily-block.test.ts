@@ -3,6 +3,7 @@ import { describe, expect, it } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { parseDaily } from "@/parsers/daily";
+import { withJewelCogsSeen } from "@/shared/daily-allowance";
 import type { RawJson } from "@/types/raw-json";
 import sampleSave from "../../../../docs/game-data/sample-save.json";
 import { DailyBlock, dailyTiles } from "./daily-block";
@@ -67,6 +68,31 @@ const tiles = (state: ReturnType<typeof daily> | null) =>
       .replace("❯", "")
       .trim()
   );
+
+describe("the Construction tile after the collect mode", () => {
+  const BUILT = 1_800_000_000_000;
+  const MINUTE = 60_000;
+  const after = (left: number, seenAt: number) =>
+    tiles(withJewelCogsSeen({ ...daily(), savedAt: BUILT }, { left, seenAt }));
+
+  it("follows it at once: the Save is minutes behind", () => {
+    expect(after(2, BUILT + MINUTE)).toEqual([
+      `construction 2 Jewel Cogs left today, ${RESET}`,
+    ]);
+    expect(after(0, BUILT + MINUTE)).toEqual([]);
+  });
+
+  it("follows the Save built more than 5 minutes later", () => {
+    expect(after(0, BUILT - 4 * MINUTE)).toEqual([]);
+    expect(after(0, BUILT - 6 * MINUTE)[0]).toContain("5 Jewel Cogs");
+  });
+
+  it("shows the Save's count when the mode does not know", () => {
+    expect(tiles(withJewelCogsSeen(daily(), null))[0]).toContain(
+      "5 Jewel Cogs"
+    );
+  });
+});
 
 describe("the Construction tile", () => {
   it("shows the Jewel Cogs left today and about the time to the reset", () => {

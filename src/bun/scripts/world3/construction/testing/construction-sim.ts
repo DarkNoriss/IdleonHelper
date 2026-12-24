@@ -119,6 +119,10 @@ export const nothing: SlotRead = {
   mask: 0,
 };
 
+/** Where the daily gift bar may take a click. */
+export const isOnGift = (point: Point): boolean =>
+  near(point, { x: 209, y: 480 }, 63, 40);
+
 export const createConstructionSim = (options: SimOptions) => {
   const state: SimState = {
     at: options.at ?? "construction",
@@ -219,7 +223,7 @@ export const createConstructionSim = (options: SimOptions) => {
   // ── Clicks ───────────────────────────────────────────────────────────────
 
   const nameOf = (point: Point): string => {
-    if (options.giftBar && near(point, { x: 209, y: 480 }, 63, 40)) {
+    if (options.giftBar && isOnGift(point)) {
       return "gift";
     }
     if (state.at !== "construction" || point.y > 505) {

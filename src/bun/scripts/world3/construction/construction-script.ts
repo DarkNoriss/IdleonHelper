@@ -4,7 +4,9 @@ import { logger } from "../../../utils/logger";
 import { always, defineScript } from "../../define-script";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { closePanels } from "../../game-nav/world-map";
+import { cogMemory } from "./app-memory";
 import { runBuildings } from "./buildings-mode";
+import { runCollect } from "./collect-mode";
 import { runFlags } from "./flags-mode";
 import type { ConstructionLog } from "./way-in";
 
@@ -20,14 +22,15 @@ const log: ConstructionLog = (level, msg) => {
 };
 
 /**
- * The Construction Script (#476); its mode is the first Run arg. It keeps
- * nothing between Runs: the screen shows what is left to do, so a mode starts
- * over after a Game restart.
+ * The Construction Script (#476); its mode is the first Run arg. The
+ * screen shows what is left to do, so a mode starts over after a Game restart.
+ * What a mode did to the Cogs is remembered until a Save shows it (ADR 0065).
  */
 export default defineScript<ConstructionArgs>({
   id: "world3.construction.construction",
   name: "Construction",
   startsOver: always,
+  onGameRestarted: cogMemory.forgetGame,
   run: async ({ game, token, save, args }) => {
     const deps = {
       game,
@@ -45,6 +48,9 @@ export default defineScript<ConstructionArgs>({
         return;
       case "flags":
         await runFlags(deps);
+        return;
+      case "collect":
+        await runCollect({ ...deps, memory: cogMemory });
         return;
       default:
         log("error", `unknown mode "${String(mode)}"`);

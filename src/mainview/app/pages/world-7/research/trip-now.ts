@@ -1,6 +1,7 @@
 // What an Observation trip would do now: the glance at the Save, with what the
 // last trips saw in the game since.
-import { newestRolls, type NoTrip, noTripReason } from "@/shared/research/trip";
+import { type NoTrip, noTripReason } from "@/shared/research/trip";
+import { newestCount } from "@/shared/save-lag";
 import type { ResearchTripState } from "@/types/scripts";
 import type { MissingObservation, ResearchGlance } from "./glance";
 
@@ -20,7 +21,7 @@ export const tripNow = (
 ): TripNow => {
   const isToday = ({ until }: { until: number }) => now === null || now < until;
   const { rolls = null, notSeen = [], found = [] } = seen ?? {};
-  const rollsLeft = newestRolls(
+  const rollsLeft = newestCount(
     rolls !== null && isToday(rolls) ? rolls : null,
     {
       left: glance.rollsLeft,

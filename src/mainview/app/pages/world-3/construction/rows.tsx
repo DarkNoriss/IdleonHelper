@@ -10,6 +10,7 @@ import { BoardDetail, type Planned } from "./board";
 import { BuildingsDetail } from "./buildings";
 import { BuildingsAction, type BuildingsButton } from "./buildings-action";
 import { CollectDetail } from "./collect";
+import { CollectAction } from "./collect-action";
 import { FlagsDetail } from "./flags";
 import { FlagsAction } from "./flags-action";
 import { flagsMore, flagsText } from "./flags-words";
@@ -29,7 +30,11 @@ import { count, SIDE_COLUMNS_LOCKED } from "./words";
 export type RowKey = ConstructionJob;
 
 /** The buttons of the rows that have one. */
-export type RowButtons = { buildings?: BuildingsButton; flags?: ReactNode };
+export type RowButtons = {
+  buildings?: BuildingsButton;
+  flags?: ReactNode;
+  collect?: ReactNode;
+};
 
 const NO_BUTTONS: RowButtons = {};
 
@@ -115,6 +120,8 @@ const ROWS: readonly Row[] = [
     title: "Collect",
     now: collectText,
     more: collectMore,
+    action: (glance, { collect }) =>
+      collect && <CollectAction button={collect} glance={glance} />,
     detail: (glance) => <CollectDetail glance={glance} />,
   },
 ];

@@ -259,7 +259,7 @@ export const OldScripts = () => {
           {!isSignedIn && (
             <Alert tone="warn">
               solver is locked — sign in with google from the title bar to sync
-              your cog data from firebase. collect/trash will still work.
+              your cog data from firebase. trash will still work.
             </Alert>
           )}
           <Block tag={solved ? "optimized" : "current"} title="score">
@@ -503,18 +503,6 @@ export const OldScripts = () => {
           </Block>
 
           <div className="grid grid-cols-2 gap-1.5">
-            <Block
-              note="collects every available cog on the bench."
-              title="cogs.collect"
-            >
-              <BlockActions>
-                <RunBtn
-                  label="collect cogs"
-                  scriptId="world3.construction.collectCogs"
-                  small
-                />
-              </BlockActions>
-            </Block>
             <Block
               note="bulk-trashes cogs on the bench below your kept-quality threshold."
               title="cogs.trash"
