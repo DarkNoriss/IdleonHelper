@@ -33,16 +33,24 @@ const placesOf = (
     .map(({ observation }) => observation)
     .sort((a, b) => (a ?? -1) - (b ?? -1));
 
-/** The score of ADR 0056, from the rules and the worth of Insight. */
-const scorer = (account: ResearchAccount, multiplier: OutsideMultiplier) => {
+/** What a layout earns by both rules: Research EXP per hour today, and the
+ *  score of ADR 0056, from the rules and the worth of Insight. */
+const earner = (account: ResearchAccount, multiplier: OutsideMultiplier) => {
   const { worth } = insightWorth({ account, multiplier });
-  return (lenses: readonly PlacedLens[]): number => {
+  return (lenses: readonly PlacedLens[]): { today: number; score: number } => {
     const placed = { ...account, lenses };
-    return insightPerHour(placed).value.reduce(
+    const today = expPerHour(placed, multiplier).value;
+    const score = insightPerHour(placed).value.reduce(
       (total, insight, o) => total + insight * worth[o]!,
-      expPerHour(placed, multiplier).value
+      today
     );
+    return { today, score };
   };
+};
+
+const scorer = (account: ResearchAccount, multiplier: OutsideMultiplier) => {
+  const earned = earner(account, multiplier);
+  return (lenses: readonly PlacedLens[]): number => earned(lenses).score;
 };
 
 /** Numbers from 0 to 1, the same on every run. */
@@ -121,38 +129,44 @@ const everyLayout = function* (
 const SEEDS = Array.from({ length: 24 }, (_, i) => i + 1);
 
 describe("the Lens plan of a small account", () => {
-  it("is the best of every layout there is, by both rules", () => {
-    let moved = 0;
-    for (const seed of SEEDS) {
+  // One test per seed: together they went past the gate's limit on a busy
+  // machine (ADR 0043).
+  it.each(SEEDS)(
+    "is the best of every layout there is, by both rules (seed %d)",
+    (seed) => {
       const account = smallAccount(seed);
-      const score = scorer(account, MULTIPLIER);
+      const earned = earner(account, MULTIPLIER);
       const { invest, once } = plansOf(account);
       let [bestScore, bestRate, bestLater] = [0, 0, 0];
       for (const lenses of everyLayout(account)) {
-        const today = rate({ ...account, lenses });
-        const value = score(lenses);
-        bestScore = Math.max(bestScore, value);
+        const { today, score } = earned(lenses);
+        bestScore = Math.max(bestScore, score);
         if (today > bestRate * (1 + 1e-9)) {
-          [bestRate, bestLater] = [today, value];
+          [bestRate, bestLater] = [today, score];
         } else if (today >= bestRate * (1 - 1e-9)) {
-          bestLater = Math.max(bestLater, value);
+          bestLater = Math.max(bestLater, score);
         }
       }
-      const now = score(account.lenses);
-      const expected = bestScore >= now * (1 + LEAST_GAIN) ? bestScore : now;
-      expect(score(invest.lenses) / expected).toBeCloseTo(1, 6);
+      const now = earned(account.lenses);
+      const expected =
+        bestScore >= now.score * (1 + LEAST_GAIN) ? bestScore : now.score;
+      expect(earned(invest.lenses).score / expected).toBeCloseTo(1, 6);
       expect(invest.proven).toBe(true);
       if (once.moves > 0) {
-        expect(
-          rate({ ...account, lenses: once.lenses }) / bestRate
-        ).toBeCloseTo(1, 5);
-        expect(score(once.lenses) / bestLater).toBeCloseTo(1, 5);
-        moved++;
+        const { today, score } = earned(once.lenses);
+        expect(today / bestRate).toBeCloseTo(1, 5);
+        expect(score / bestLater).toBeCloseTo(1, 5);
       } else {
-        expect(rate(account) * (1 + LEAST_GAIN)).toBeGreaterThan(bestRate);
+        expect(now.today * (1 + LEAST_GAIN)).toBeGreaterThan(bestRate);
       }
     }
-    expect(moved).toBeGreaterThan(SEEDS.length / 2);
+  );
+
+  it("moves a Lens in `once` on more than half of the seeds", () => {
+    const moved = SEEDS.filter(
+      (seed) => plansOf(smallAccount(seed)).once.moves > 0
+    );
+    expect(moved.length).toBeGreaterThan(SEEDS.length / 2);
   });
 });
 

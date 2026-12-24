@@ -228,23 +228,38 @@ export const highestLevels = (save: ConstructionSave): AtLeast[] => {
   });
 };
 
-/** How many of the first Build slots are Trimmed, as far as the Save proves
- *  it. The Sapphire Rhinestone gives 1 or 2 more when the lab line reaches it,
- *  which only the screen shows. */
-export const trimmedSlots = (save: ConstructionSave): AtLeast => {
+export type TrimmedSource =
+  | "nitrogenAtom"
+  | "inevitableBuilder"
+  | "gambit"
+  | "eventShop"
+  | "minehead"
+  | "sapphireRhinestone";
+
+/** How many Trimmed slots each source gives. The Sapphire Rhinestone gives 1
+ *  or 2 when the lab line reaches it, which only the screen shows. */
+export const trimmedSources = (
+  save: ConstructionSave
+): [TrimmedSource, AtLeast][] => {
   const { bonuses } = save;
-  return sum([
-    reached(bonuses.atomNitrogen, 1),
-    reached(bonuses.legendInevitableBuilder, 1),
-    gambitNine(save),
-    bonuses.eventTrimmedSlot,
-    reached(bonuses.mineheadBeaten, MINEHEAD_18 + 1),
-    bonuses.labSapphireRhinestone === 0 ? 0 : null,
-  ]);
+  const rhinestone = bonuses.labSapphireRhinestone === 0 ? 0 : null;
+  return [
+    ["nitrogenAtom", sum([reached(bonuses.atomNitrogen, 1)])],
+    ["inevitableBuilder", sum([reached(bonuses.legendInevitableBuilder, 1)])],
+    ["gambit", gambitNine(save)],
+    ["eventShop", sum([bonuses.eventTrimmedSlot])],
+    ["minehead", sum([reached(bonuses.mineheadBeaten, MINEHEAD_18 + 1)])],
+    ["sapphireRhinestone", sum([rhinestone])],
+  ];
 };
 
+/** How many of the first Build slots are Trimmed, as far as the Save proves
+ *  it. */
+export const trimmedSlots = (save: ConstructionSave): AtLeast =>
+  sum(trimmedSources(save).map(([, gives]) => gives));
+
 /** How many times faster a Trimmed slot builds; null when unknown. */
-const trimmedSpeed = ({ bonuses }: ConstructionSave): number | null =>
+export const trimmedSpeed = ({ bonuses }: ConstructionSave): number | null =>
   bonuses.atomNitrogen === null || bonuses.legendInevitableBuilder === null
     ? null
     : (3 + (15 * bonuses.atomNitrogen) / 100) *
@@ -472,7 +487,7 @@ const orderBuildings = (
     );
 
 /** How many Build slots the account has at least. A taken one is proof. */
-const ownedSlots = (save: ConstructionSave): AtLeast => {
+export const ownedBuildSlots = (save: ConstructionSave): AtLeast => {
   if (save.buildSlotsOwned !== null) {
     return { atLeast: save.buildSlotsOwned, exact: true };
   }
@@ -508,7 +523,7 @@ const planSlots = (
     buildRate: number;
   }
 ): PlannedBuildSlot[] => {
-  const owned = ownedSlots(save);
+  const owned = ownedBuildSlots(save);
   const speed = trimmedSpeed(save);
   const hours = (slot: number, left: number): number | null => {
     if (left <= 0) {
