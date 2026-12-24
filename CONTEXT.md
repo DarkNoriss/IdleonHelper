@@ -36,7 +36,7 @@ One captured image of the **Game window**.
 _Avoid_: Screenshot
 
 **Kept Frame**:
-A **Frame** a **Script** saves to disk beside its **Queue item**'s transcripts because something on it needs a look later, such as an **Unreadable Slot**. Each keeps its own name for as long as the **Queue item** lasts; a later **Run** never writes over it.
+A **Frame** a **Script** saves to disk beside its **Queue item**'s transcripts because something on it needs a look later, such as an **Unreadable Slot**. Each keeps its own name for as long as the **Queue item** lasts; a later **Run** never writes over it. A **Game restart** keeps one at each of its steps the same way.
 _Avoid_: Debug screenshot, saved frame
 
 **Frozen Frame**:

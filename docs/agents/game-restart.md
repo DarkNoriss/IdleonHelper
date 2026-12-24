@@ -7,3 +7,4 @@
 - It is off after each start of the app and is not kept (#482). Leave it off and run the Queue as usual: a frozen game then ends in a Blocked Queue, and nothing is closed.
 - The dock says why the Queue is blocked. Tell the supervisor, and leave the game as it is: a Frozen game is what the first restart needs.
 - If a restart is under way, `/status` lists it as `game-restart` and `POST /cancel/<itemId>` ends it. A close that has begun is finished first.
+- What a restart measured is in its own transcript, `logs/runs/<itemId>.jsonl`, in the lines that begin with `game restart:`. Its Kept Frames are beside it in `<itemId>-frames`. **They show character names**: they stay on this PC, never in the repo, an issue or a comment.
