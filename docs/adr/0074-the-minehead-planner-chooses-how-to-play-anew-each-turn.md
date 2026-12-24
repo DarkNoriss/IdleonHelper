@@ -1,6 +1,6 @@
 # The Minehead planner chooses how to play anew each Turn, by simulated games
 
-_#544 of map #537, on the findings of #538 to #541 and model runs of its own (branch `research/minehead-planner`, `prototypes/minehead-gains-541`). Nothing is built yet._
+_#544 of map #537, on the findings of #538 to #541 and model runs of its own (branch `research/minehead-planner`, `prototypes/minehead-gains-541`). The numbers up to "As built" are the model's; the planner was built with #564._
 
 One pure module in `src/shared/minehead` holds the rules, a simulator and two searches on it: how to play a **Turn**, and what to buy (ADR 0073). The **Script**, its worker and the page ask the same module.
 
@@ -65,3 +65,22 @@ Chance to win one game, modelled. "Now" is the **Sample Save**, "after" the same
 - **Choosing this Turn's rule and the rest's apart.** No gain: 34.6% against 34.7%.
 - **Four times as many games per choice.** No gain (33.2% and 11.1%, within the noise).
 - **A search after every tile.** Not needed: in #541 a stop number per **Turn** came within 0.1 to 0.3 points of the best play. That was before the currency was spent.
+
+## As built (#564)
+
+`planning.ts` is what a worker is asked, `play-rule.ts` and `buy-plan.ts` the two searches. Measured on the **Sample Save** with `scripts/compare-minehead-planner.ts`, on dealt grids and with other seeds than the planner's; 20,000 games each, 4,000 in the last column. In brackets the standard error.
+
+| Account, **Opponent**, HP in base damages | One tile a **Turn** | Best rule for the whole game | **Anew each Turn** |
+| ----------------------------------------- | ------------------- | ---------------------------- | ------------------ |
+| as in the Save, 13th, 481                 | 0.91% (0.07)        | 3.08% (0.12)                 | 3.62% (0.30)       |
+| after the plan's buys, 13th, 311          | 73.12% (0.31)       | 94.92% (0.16)                | 95.70% (0.32)      |
+| after the plan's buys, 14th, 1,209        | 0.01% (0.00)        | 10.65% (0.22)                | 11.85% (0.51)      |
+
+The same **Mine Currency** makes 7.55 times the **Strength** by the plan and 2.75 times by the guide's order.
+
+- **Time**, on a PC in use: 17, 21 and 34 ms for one choice on average over all **Turns**, and 36, 58 and 97 ms at START, where the most is left to play. About 0.3 s for the largest kit.
+- **Every safe tile** is tried too where a grid has many more than 24. With 45 tiles that won 39% where 24 tiles won 27%.
+- **The short search** bought the same 105 levels as the full one, two of them in another order, in 33 to 61 s instead of 147 to 166 s. With only 1M or 2.5M of the currency the two differ by 2 or 3 levels, and by 2% of **Strength** at most.
+- **Mine Currency per hour unknown**: no currency upgrade is bought, and the plan saves up for the best upgrade without a limit, as a buy cannot be undone.
+- **A currency upgrade that pays back is bought also while it saves up**, as in the model behind ADR 0073.
+- **A small buy** may not put the upgrade it saves up for out of the 7 days.
