@@ -252,3 +252,10 @@ describe("with trash on", () => {
     expect(said(run)).toContain("so trash is off");
   });
 });
+
+test("the daily gift bar is not clicked, and the Cogs go all the same", async () => {
+  const run = sim({ at: "world", giftBar: true });
+  await run.trash();
+  expect(run.cogs.did).toHaveLength(LIST.length);
+  expect(run.screen.clicks).not.toContain("gift");
+});
