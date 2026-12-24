@@ -73,7 +73,7 @@ const frozen = async (options: SimOptions = {}, id = "busy") => {
 };
 
 describe("what is kept at the proof", () => {
-  test("the name, AUTO and the place, from the frozen Frame and the save", async () => {
+  test("the name, AUTO and the place, from the Frame of the proof and the save", async () => {
     const { queue } = await frozen({ inPlay: "Pebble", auto: "on" });
     expect(queue.block.frozen()?.character).toEqual({
       name: { kind: "name-picture" },
@@ -166,7 +166,7 @@ describe("a Blocked Queue with a kept character", () => {
     expect(queue.backs).toMatchObject([{ character: "same" }]);
   });
 
-  test("the frozen Frame decides, not an older Local save", async () => {
+  test("the Frame of the proof decides, not an older Local save", async () => {
     const { sim, queue, look, blocked } = await frozen({
       inPlay: "Pebble",
       inSave: "Mudkip",

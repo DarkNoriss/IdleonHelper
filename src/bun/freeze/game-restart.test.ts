@@ -232,7 +232,7 @@ describe("back in play", () => {
     expect(said("cannot claim")).toBe(1);
     expect(
       said(
-        "AUTO was on in the frozen Frame, off on arrival, on after the app set it"
+        "AUTO was on in the Frame of the proof, off on arrival, on after the app set it"
       )
     ).toBe(1);
   });
@@ -278,7 +278,9 @@ describe("back in play", () => {
     const { sim, queue } = await restarting({ auto: "off" });
     await until(() => queue.backs.length > 0);
     expect(clicksOn(sim, "auto")).toEqual([]);
-    expect(said("AUTO was off in the frozen Frame, off on arrival")).toBe(1);
+    expect(said("AUTO was off in the Frame of the proof, off on arrival")).toBe(
+      1
+    );
   });
 
   test("another character in play: AUTO is not touched", async () => {
@@ -385,7 +387,7 @@ describe("what is written down", () => {
       /the first picture came 1\d\.\d s after the window, with 2 resizes/,
       /the Play button is there, \d+\.\d s after the first picture/,
       /in play \d+\.\d s after Play/,
-      /AUTO was on in the frozen Frame, off on arrival, on after/,
+      /AUTO was on in the Frame of the proof, off on arrival, on after/,
     ]) {
       expect(text).toMatch(fact);
     }
@@ -433,7 +435,7 @@ describe("what is written down", () => {
 
   const wholes: [string, SimOptions][] = [
     ["all good", { auto: "on", lavaAfterMs: 0, close: "forced" }],
-    ["no bar on the frozen Frame", { noBar: true, auto: "on" }],
+    ["no bar on the Frame of the proof", { noBar: true, auto: "on" }],
     ["the name nowhere", { inPlay: "Gone", inSave: "Pebble" }],
     ["Play does nothing", { deadPlays: 9 }],
   ];
@@ -593,6 +595,7 @@ describe("the last look", () => {
     expect(queue.backs).toEqual([]);
     expect(sim.closesAt).toEqual([]);
     expect(sim.inputs.length).toBeGreaterThan(10);
+    expect(said("FALSE PROOF")).toBe(1);
   });
 
   test("the game is gone: it stays closed", async () => {
@@ -627,6 +630,7 @@ describe("the last look", () => {
       );
       await until(() => queue.activity()?.kind === "blocked");
       expect(reason()?.kind).toBe(kind as never);
+      expect(said("FALSE PROOF")).toBe(0);
       await advance(MIN / 2);
       expect(sim.closesAt).toEqual([]);
       expect(sim.startsAt).toEqual([]);
@@ -641,6 +645,7 @@ describe("the last look", () => {
     ]);
     expect(queue.starts).toEqual(["busy", "game-restart", "busy"]);
     expect(queue.notices()).toEqual([]);
+    expect(said("FALSE PROOF")).toBe(1);
   });
 
   test("a game that disappears during the check stays closed", async () => {
@@ -651,6 +656,86 @@ describe("the last look", () => {
     await advance(20 * MIN);
     expect(queue.starts).toEqual(["once"]);
     expect(sim.startsAt).toEqual([]);
+  });
+});
+
+describe("the character comes in play after the step had failed", () => {
+  const tries = (queue: SimQueue) =>
+    queue.starts.filter((id) => id === "game-restart").length;
+  const late: [string, SimOptions, (sim: GameSim) => void][] = [
+    ["not-in-play", { stuckAfterPlay: true }, (sim) => sim.playerPresses()],
+    ["play-dead", { deadPlays: 99 }, (sim) => sim.playerPresses()],
+    [
+      "no-pick",
+      { lostPicks: 99 },
+      (sim) => {
+        sim.playerPicks("Mudkip");
+        sim.playerPresses();
+      },
+    ],
+    [
+      "name-not-found",
+      { names: ["Pebble"], inPlay: "Mudkip", inSave: "Pebble" },
+      (sim) => sim.playerSwitchesTo("Mudkip"),
+    ],
+  ];
+  const blocked = async (options: SimOptions) => {
+    const all = await restarting({ auto: "on", ...options });
+    await until(() => all.queue.activity()?.kind === "blocked");
+    return all;
+  };
+
+  for (const [what, options, comes] of late) {
+    test(`${what}: the restart ends as always, with AUTO and the notice`, async () => {
+      const { sim, queue, reason } = await blocked(options);
+      const why = reason();
+      expect(why?.kind === "step-failed" ? why.because : why?.kind).toBe(
+        what as never
+      );
+      comes(sim);
+      await advance(3 * MIN);
+      expect(tries(queue)).toBe(2);
+      expect(sim.auto()).toBe("on");
+      expect(queue.backs).toMatchObject([
+        { isRestarted: true, character: "same" },
+      ]);
+      expect(queue.notices()).toMatchObject([{ kind: "restarted" }]);
+      expect(said("back in play after")).toBe(1);
+      expect(queue.starts.at(-1)).toBe("busy");
+      expect(sim.closesAt).toHaveLength(1);
+    });
+  }
+
+  const offs: [string, (queue: SimQueue) => void][] = [
+    ["the switch off", (queue) => queue.restart.setSwitch(false)],
+    ["the Queue paused", (queue) => queue.engine.pause()],
+  ];
+  for (const [what, turnOff] of offs) {
+    test(`with ${what} nothing is clicked, but the player is told`, async () => {
+      const { sim, queue } = await blocked({ stuckAfterPlay: true });
+      turnOff(queue);
+      sim.playerPresses();
+      const { length: before } = sim.inputs;
+      await until(() => queue.backs.length > 0);
+      // The next Run may have begun, and clicks on nothing.
+      expect(sim.inputs.slice(before).flatMap((i) => i.on ?? [])).toEqual([]);
+      expect(tries(queue)).toBe(1);
+      expect(sim.auto()).toBe("off");
+      expect(queue.notices()).toMatchObject([{ kind: "restarted" }]);
+    });
+  }
+
+  test("only once: a try that finds another character does not go round in circles", async () => {
+    const { sim, queue, reason } = await blocked({ stuckAfterPlay: true });
+    sim.playerPresses();
+    await until(() => tries(queue) === 2);
+    sim.playerSwitchesTo("Pebble");
+    await until(() => queue.activity()?.kind === "blocked");
+    expect(reason()?.kind).toBe("other-character");
+    sim.playerSwitchesTo("Mudkip");
+    await until(() => queue.backs.length > 0);
+    expect(tries(queue)).toBe(2);
+    expect(queue.notices()).toMatchObject([{ kind: "restarted" }]);
   });
 });
 
@@ -994,11 +1079,13 @@ describe("the tries after a failed step", () => {
     const { sim, queue, reason } = await failed({ steam: "asks" });
     queue.restart.setSwitch(false);
     await advance(SEC);
+    // Steam was asked, but there is no window.
     expect(reason()).toEqual({
       kind: "stopped",
-      game: "started",
+      game: "closed",
       canRestart: true,
     });
+    expect(queue.notices()).toMatchObject([{ kind: "stays-closed" }]);
     expect(queue.activity()).toMatchObject({ nextTryAt: null, buttons: [] });
     queue.restart.tryNow();
     await advance(5 * HOUR);
@@ -1201,8 +1288,9 @@ describe("stopped", () => {
         const { length: inputs } = sim.inputs;
         const { length: starts } = sim.startsAt;
         stop(all);
-        // A close that has begun is finished: 11 s here.
-        await advance(at === "closing" ? 12 * SEC : SEC);
+        // A close that has begun is finished: 11 s here. The window of a
+        // start that has begun comes 1.3 s after it.
+        await advance(at === "closing" ? 12 * SEC : 2 * SEC);
         expect(reason()).toEqual({
           kind: "stopped",
           game: at === "closing" ? "closed" : "started",
@@ -1222,6 +1310,18 @@ describe("stopped", () => {
         expect(sim.closesAt).toHaveLength(1);
       });
     }
+  }
+
+  for (const [way, stop] of ways) {
+    test(`by ${way} while Steam starts nothing: it stays closed, and the player is told`, async () => {
+      const all = await restarting({ steam: "asks" });
+      await until(() => all.sim.startsAt.length === 1);
+      await advance(10 * SEC);
+      stop(all);
+      await advance(SEC);
+      expect(all.reason()).toMatchObject({ kind: "stopped", game: "closed" });
+      expect(all.queue.notices()).toMatchObject([{ kind: "stays-closed" }]);
+    });
   }
 
   test("by the switch before the close: the game is left as it is", async () => {
@@ -1357,7 +1457,17 @@ describe("the character", () => {
     expect(queue.starts.at(-1)).toBe("busy");
   });
 
-  test("no bar on the frozen Frame: the Players screen says who is in play", async () => {
+  test("the other one leaves again: the player is asked to bring the right one back", async () => {
+    const { sim, queue, reason, step } = await restarting();
+    await until(() => step() === "in-play");
+    sim.playerSwitchesTo("Pebble");
+    await until(() => queue.activity()?.kind === "blocked");
+    sim.toMainMenu();
+    await advance(2 * MIN);
+    expect(reason()).toEqual({ kind: "left-to-player", frozeWith: "Mudkip" });
+  });
+
+  test("no bar on the Frame of the proof: the Players screen says who is in play", async () => {
     const { sim, queue } = await restarting({ noBar: true, inPlay: "Pebble" });
     await advance(RESTARTED_BY);
     expect(queue.backs).toMatchObject([{ character: "same" }]);
@@ -1469,7 +1579,7 @@ describe("quitting the app", () => {
   };
 
   test("no longer than the close may take", () => {
-    expect(waits(30)).toBe(30 * 100 + SEC);
+    expect(waits(30)).toBe(30 * 100 + 2.5 * SEC);
     expect(waits(Number.POSITIVE_INFINITY)).toBe(21 * SEC);
     let slept = false;
     waitForClose(null, {
@@ -1530,19 +1640,19 @@ describe("the sim refuses", () => {
   });
 
   test("a second close of the Frozen game, of a game the player started, and of one that was in play", async () => {
-    const hung = createGameSim({ close: "not-closed" });
-    hung.freeze();
-    await hung.control.stillPicture();
+    const stuck = createGameSim({ close: "not-closed" });
+    stuck.freeze();
+    await stuck.control.stillPicture();
     await advance(11 * SEC);
-    const proof = await hung.control.stillPicture();
-    const closing = hung.control.closeGame(run(), proof);
+    const proof = await stuck.control.stillPicture();
+    const closing = stuck.control.closeGame(run(), proof);
     closing.catch(() => {});
     await advance(21 * SEC);
     await expect(closing).rejects.toThrow("still there");
-    await expect(hung.control.closeGame(run(), proof)).rejects.toThrow(
+    await expect(stuck.control.closeGame(run(), proof)).rejects.toThrow(
       "forbidden, a later close"
     );
-    expect(hung.takeFaults()).toHaveLength(1);
+    expect(stuck.takeFaults()).toHaveLength(1);
 
     const his = await closedOnce({ loadingStands: true });
     his.sim.playerStarts();

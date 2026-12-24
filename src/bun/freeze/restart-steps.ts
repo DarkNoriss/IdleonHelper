@@ -20,12 +20,13 @@ import { MAIN_MENU_PLAY } from "../scripts/game-nav/main-menu";
 import { delay } from "../utils/cancellation-token";
 import { logger } from "../utils/logger";
 import { clearTheWay, putAutoBack } from "./arrival";
-import { isSameStart } from "./blocked-look";
+import { type FalseProofs, isSameStart } from "./false-proof";
 import { lookInPlay } from "./in-play";
 import { compareInBar, type KeptCharacter } from "./kept-character";
 import { pickCharacter } from "./pick-character";
 import { isInPlayAtPlace } from "./place-in-play";
 import type { BackInPlay } from "./queue-block";
+import { MOVES_WITHIN_MS } from "./timing";
 
 const SECOND_MS = 1000;
 /** The close and the start have their limits in the backend; these are the
@@ -39,9 +40,6 @@ const LOOK_MS = SECOND_MS;
 /** In one Game restart, the Frozen game included. The others are for a game
  *  the app itself started that never came in play. */
 export const MAX_CLOSES = 3;
-/** Longer than any stall measured (1.02 s): a picture that is the same after
- *  it is not of a game that runs. */
-const STANDS_STILL_MS = 1100;
 
 /** One Game restart from its proof to its end, over all its tries. */
 export type RestartProgress = {
@@ -56,6 +54,8 @@ export type RestartProgress = {
   mayStart: boolean;
   /** Steam was asked and no game came yet: one that comes is the app's. */
   isStartOpen: boolean;
+  /** When Steam was asked last; null before the first time. */
+  askedAt: number | null;
   /** The start of the game the app made; null when there is none. */
   own: GameProcess | null;
   /** A character was in play in it, or may have been: it is never closed. */
@@ -71,6 +71,7 @@ export const newRestartProgress = (
   closes: 0,
   mayStart: false,
   isStartOpen: false,
+  askedAt: null,
   own: null,
   wasOwnInPlay: false,
   closing: null,
@@ -116,6 +117,7 @@ export type RestartStepsDeps = {
   run: GameRun;
   control: GameControl;
   progress: RestartProgress;
+  falseProofs: Pick<FalseProofs, "moves">;
   /** After the last look and before the close: ends the Runs on the game. */
   beforeClose: () => Promise<void>;
   /** Whether a Script that starts over will set AUTO itself (#461). */
@@ -131,6 +133,7 @@ export const takeRestartSteps = async ({
   run,
   control,
   progress,
+  falseProofs,
   beforeClose,
   leavesAuto,
   keptFrameDir,
@@ -270,6 +273,7 @@ export const takeRestartSteps = async ({
     enter("starting");
     const wasOpen = progress.isStartOpen;
     progress.isStartOpen = true;
+    progress.askedAt = Date.now();
     try {
       const started = await control.startGame(run);
       takeAsOwn(started.process);
@@ -312,6 +316,7 @@ export const takeRestartSteps = async ({
   /** A character is in play: which one? */
   const arrive = async ({ process }: StillPicture): Promise<RestartEnd> => {
     enter("in-play");
+    falseProofs.moves(proven, process);
     // What covers the game now is on this Frame, a time-away panel for one.
     await keepFrame("in-play");
     const isOurs = isOwn(process);
@@ -476,7 +481,7 @@ export const takeRestartSteps = async ({
       logger.log("game restart: the started game cannot be closed safely");
       return failure;
     }
-    await delay(STANDS_STILL_MS, token);
+    await delay(MOVES_WITHIN_MS, token);
     return close(look.picture, failure);
   };
 

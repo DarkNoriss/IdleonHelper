@@ -32,7 +32,9 @@ const throwIfStopped = (error: unknown, token: CancellationToken): void => {
 export const clearTheWay = async ({ game, token }: Arrival): Promise<void> => {
   // The time-away panel's own button was never seen; the daily gift has one
   // with the same word (#481).
-  logger.log("game restart: the app cannot claim the time away yet");
+  logger.log(
+    "game restart: a time-away panel, if there is one, is left open: the app cannot claim it"
+  );
   try {
     const end = Date.now() + MESSAGE_WITHIN_MS;
     for (;;) {
@@ -55,7 +57,7 @@ export const clearTheWay = async ({ game, token }: Arrival): Promise<void> => {
 };
 
 /**
- * Turns AUTO on when it was on in the frozen Frame: the game turns it off for
+ * Turns AUTO on when it was on in the Frame of the proof: the game turns it off for
  * a character that was away for more than 120 s (game code). For the right
  * character only.
  */
@@ -68,7 +70,7 @@ export const putAutoBack = async ({
   before: KeptCharacter["auto"];
   leavesAuto: () => boolean;
 }): Promise<void> => {
-  let was = `AUTO was ${before ?? "unknown"} in the frozen Frame`;
+  let was = `AUTO was ${before ?? "unknown"} in the Frame of the proof`;
   try {
     was += `, ${await readAuto(game)} on arrival`;
     if (before !== "on") {

@@ -2,7 +2,7 @@
   "id": "req-1",
   "runId": "run-1",
   "op": "closeGame",
-  "deadlineMs": 60000,
+  "deadlineMs": 61500,
   "process": { "id": 4242, "startedAt": 1767222000123 },
   "frame": "9f86d081884c7d65"
 }

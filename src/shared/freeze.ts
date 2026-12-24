@@ -154,7 +154,8 @@ export type CheckingGame = {
   readonly kind: "checking";
   /** Since when the picture stands still; epoch ms. */
   readonly since: number;
-  /** How long both signs have to stand still for a proof. */
+  /** How long both signs have to stand still for a proof; longer when the
+   *  count started again. */
   readonly limitMs: number;
 };
 

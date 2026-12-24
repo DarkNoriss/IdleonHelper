@@ -27,8 +27,8 @@ internal sealed class StandIn : IDisposable
   /// <summary>It has a child process, which has to be ended by itself.</summary>
   public const string ChildThatStays = "--child-that-stays";
 
-  /// <summary>Asked to close, it loses its window and hangs, as the Frozen game did (#458).</summary>
-  public const string Hangs = "--hangs";
+  /// <summary>Asked to close, it loses its window and stays, as the Frozen game did (#458).</summary>
+  public const string StaysOn = "--stays-on";
 
   /// <summary>Asked to close, it does nothing.</summary>
   public const string Ignores = "--ignores";
@@ -192,7 +192,7 @@ internal sealed class StandIn : IDisposable
       if (_options.Contains(Ignores)) return IntPtr.Zero;
       if (_options.Contains(Waits)) Console.In.ReadLine();
     }
-    if (message == WmDestroy && !_options.Contains(Hangs)) PostQuitMessage(0);
+    if (message == WmDestroy && !_options.Contains(StaysOn)) PostQuitMessage(0);
     return DefWindowProc(hwnd, message, wParam, lParam);
   }
 

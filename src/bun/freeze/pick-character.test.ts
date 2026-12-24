@@ -121,7 +121,7 @@ describe("another name at the kept place", () => {
     expect(sim.shows()).toEqual({ scene: "map", name: NAMES[13]! });
   });
 
-  test("the name nowhere: Play is not pressed, no place twice, none past the end", async () => {
+  test("the name nowhere: Play is not pressed, the kept place once more, none past the end", async () => {
     for (const names of [NAMES, NAMES.slice(0, 6), NAMES.slice(0, 2)]) {
       const { sim, pick } = await atMainMenu({
         names,
@@ -129,8 +129,12 @@ describe("another name at the kept place", () => {
         inSave: names[1]!,
       });
       expect(await pick()).toEqual({ kind: "not-found" });
+      // The kept one once more where an arrow can have been lost.
       expect(places(sim).toSorted()).toEqual(
-        names.map((_, i) => `place ${i}`).toSorted()
+        [
+          ...names.map((_, i) => `place ${i}`),
+          ...(names.length >= 6 ? ["place 1"] : []),
+        ].toSorted()
       );
       expect(plays(sim)).toEqual([]);
       expect(sim.shows().scene).toBe("main-menu");
@@ -148,6 +152,69 @@ describe("another name at the kept place", () => {
     });
     expect(result).toEqual({ kind: "entering" });
     expect(sim.shows()).toEqual({ scene: "map", name: "Pebble" });
+  });
+});
+
+describe("an arrow that is lost", () => {
+  test("on the way to a full page: the kept place comes once more at the end", async () => {
+    const { sim, pick } = await atMainMenu({
+      names: NAMES,
+      inPlay: NAMES[7]!,
+      lostNexts: 1,
+    });
+    expect(await pick()).toEqual({ kind: "entering" });
+    // Place 1 of the page before looks the same but for the name.
+    expect(places(sim).at(0)).toBe("place 1");
+    expect(places(sim).at(-1)).toBe("place 7");
+    expect(sim.shows()).toEqual({ scene: "map", name: NAMES[7]! });
+  });
+
+  test("on the way to a page that is not full: seen by the feet, turned once more", async () => {
+    const { sim, pick } = await atMainMenu({
+      names: NAMES,
+      inPlay: NAMES[13]!,
+      lostNexts: 1,
+    });
+    expect(await pick()).toEqual({ kind: "entering" });
+    expect(places(sim)).toEqual(["place 13"]);
+    expect(sim.shows()).toEqual({ scene: "map", name: NAMES[13]! });
+  });
+
+  test("with no name to compare: the pick that stays shows it, and it is pressed again", async () => {
+    for (const index of [7, 13]) {
+      const { sim, pick } = await atMainMenu({
+        names: NAMES,
+        inPlay: NAMES[index]!,
+        lostNexts: 1,
+        noBar: true,
+      });
+      expect(await pick()).toEqual({ kind: "entering" });
+      expect(sim.shows()).toEqual({ scene: "map", name: NAMES[index]! });
+    }
+  });
+
+  test("again and again, with no name to compare: the place is not picked", async () => {
+    const { sim, pick } = await atMainMenu({
+      names: NAMES,
+      inPlay: NAMES[13]!,
+      lostNexts: 9,
+      noBar: true,
+    });
+    expect(await pick()).toEqual({ kind: "failed", step: "pick" });
+    expect(places(sim)).not.toContain("place 13");
+    expect(plays(sim)).toEqual([]);
+  });
+
+  test("the name nowhere: the kept place, still picked, is not clicked again", async () => {
+    // Two pages, the second one empty; every arrow to it is lost.
+    const { sim, pick } = await atMainMenu({
+      names: NAMES.slice(0, 7),
+      inPlay: "Gone",
+      inSave: NAMES[6]!,
+      lostNexts: 99,
+    });
+    expect(await pick()).toEqual({ kind: "not-found" });
+    expect(plays(sim)).toEqual([]);
   });
 });
 
@@ -256,7 +323,7 @@ test("cancelled between the pick and Play it ends without Play", async () => {
   expect(plays(sim)).toEqual([]);
 });
 
-describe("no bar on the frozen Frame, so no name", () => {
+describe("no bar on the Frame of the proof, so no name", () => {
   test("the kept place, a panel, Play, and the Players screen says it is the one", async () => {
     for (const index of [0, 7, 13]) {
       const { sim, pick, isInPlay } = await atMainMenu({
@@ -265,7 +332,14 @@ describe("no bar on the frozen Frame, so no name", () => {
         noBar: true,
       });
       expect(await pick()).toEqual({ kind: "entering" });
-      expect(places(sim)).toEqual([`place ${index}`]);
+      // One on each page before it, so that the page is seen to turn.
+      expect(places(sim)).toEqual([
+        ...Array.from(
+          { length: Math.floor(index / 6) },
+          (_, page) => `place ${page * 6}`
+        ),
+        `place ${index}`,
+      ]);
       const sent = sim.inputs.length;
       expect(await isInPlay()).toBe(true);
       expect(sim.isPlayersOpen()).toBe(false);

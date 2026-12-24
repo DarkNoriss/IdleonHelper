@@ -312,6 +312,35 @@ describe("a Frozen game", () => {
     ]);
   });
 
+  test("a last write that comes late: the count starts again, once, and the player reads it", async () => {
+    const { queue } = await during((s) => s.freeze(), { lateWrite: true });
+    await advance(3 * MIN + 10 * SEC);
+    expect(said("the Heartbeat rose; the count starts again")).toBe(1);
+    const activity = queue.activity();
+    expect(activity?.kind === "checking" && activity.limitMs / SEC).toBeWithin(
+      237 + 160,
+      237 + 195
+    );
+    await advance(3 * MIN);
+    expect(queue.activity()?.kind).toBe("checking");
+    await advance(2 * MIN);
+    expect(queue.activity()?.kind).toBe("blocked");
+    expect(said("the count starts again")).toBe(1);
+  });
+
+  test("a clock set back: a Heartbeat that keeps rising proves nothing, though it is older than the picture", async () => {
+    const { sim, queue } = await during((s) => s.freezeFrame());
+    await advance(5 * SEC);
+    sim.setClockBack(20 * MIN);
+    await advance(19 * MIN);
+    expect(queue.activity()?.kind).toBe("checking");
+    expect(sim.resizes()).toBe(0);
+    await advance(6 * MIN);
+    expect(queue.activity()).toBeNull();
+    expect(queue.ends).toEqual([]);
+    expect(said("the game runs behind a still picture")).toBe(1);
+  });
+
   test("a PC that slept starts the count again", async () => {
     const { sim, queue } = await during((s) => s.freeze());
     await advance(3 * MIN);
@@ -454,6 +483,30 @@ describe("a Run that ends before the 10 s are over", () => {
       expect(sim.inputs).toEqual([]);
     });
   }
+
+  test("completes, and no proof is possible: its own outcome, no notice, no cleanup, then blocked", async () => {
+    const { sim, queue } = setUp({ localSave: "no-save" }, short("completes"));
+    sim.freeze();
+    queue.enqueue("short");
+    queue.enqueue("busy");
+    await advance(PROVEN_BY);
+    expect(queue.ends).toMatchObject([{ id: "short", outcome: "completed" }]);
+    expect(queue.notices()).toEqual([]);
+    expect(queue.activity()).toMatchObject({ reason: { kind: "no-proof" } });
+    expect(queue.engine.get().queue.map((i) => i.scriptName)).toEqual(["busy"]);
+    expect(queue.starts).toEqual(["short"]);
+    expect(sim.inputs).toEqual([]);
+  });
+
+  test("fails, and no proof is possible: it counts as cut off", async () => {
+    const { sim, queue } = setUp({ localSave: "no-save" }, short("fails"));
+    sim.freeze();
+    queue.enqueue("short");
+    await advance(PROVEN_BY);
+    expect(queue.ends).toMatchObject([{ outcome: "cancelled" }]);
+    expect(queue.notices()).toMatchObject([{ kind: "ended" }]);
+    expect(sim.inputs).toEqual([]);
+  });
 
   test("fails in a healthy game: held for one look 1.1 s later, then its own outcome", async () => {
     const { sim, queue } = setUp({}, short("fails"));

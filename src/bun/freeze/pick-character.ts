@@ -14,8 +14,10 @@ import {
   clickPlay,
   clickSlot,
   lookAtMainMenu,
+  PAGE_TURN_MS,
   pageBack,
   pageNext,
+  PLACES_PER_PAGE,
   pageOf,
   slotOf,
 } from "../scripts/game-nav/main-menu";
@@ -28,9 +30,9 @@ const PANEL_WITHIN_MS = 3000;
 /** From Play to the menu gone; the fade out took 0.4 s (#458). */
 const LEFT_WITHIN_MS = 5000;
 const POLL_MS = 250;
-/** Clicks sent close together can merge into one (docs/game-input.md; the time is a guess). */
-const PAGE_TURN_MS = 500;
 const PLAY_PRESSES = 2;
+/** Of an arrow whose page was not seen to turn. */
+const NEXT_PRESSES = 2;
 
 export type CharacterPick =
   /** Play was pressed on the right one and the main menu is gone. */
@@ -82,16 +84,93 @@ export const pickCharacter = async ({
     return menu !== null && !menu.pickable.has(slot);
   };
 
-  /** To the first page, one press more than it can take, then forward. */
-  const turnTo = async (page: number): Promise<void> => {
+  const panelIs = async (
+    isThere: boolean,
+    withinMs: number
+  ): Promise<boolean> => {
+    const end = Date.now() + withinMs;
+    while (((await seePanel()) !== "none") !== isThere) {
+      if (Date.now() >= end) {
+        return false;
+      }
+      await delay(POLL_MS, token);
+    }
+    return true;
+  };
+
+  /**
+   * A page further, and whether it was seen to turn: only a page that turns
+   * clears the pick (game code), so somebody on it is picked first.
+   */
+  const turnSeen = async (): Promise<boolean> => {
+    const menu = await lookAtMainMenu(game);
+    const [slot] = menu?.pickable ?? [];
+    if (slot === undefined) {
+      return false;
+    }
+    await clickSlot(game, slot);
+    if (!(await panelIs(true, PANEL_WITHIN_MS))) {
+      return false;
+    }
+    for (let press = 1; press <= NEXT_PRESSES; press++) {
+      await pageNext(game);
+      await delay(PAGE_TURN_MS, token);
+      if (await panelIs(false, PAGE_TURN_MS)) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  /**
+   * To the first page, one press more than it can take, then forward. With no
+   * name to compare the page is all that says who it is, so each turn is read
+   * back; false when one was not seen.
+   */
+  const pressTo = async (page: number): Promise<boolean> => {
     for (let i = 0; i <= pageOf(place.count); i++) {
       await pageBack(game);
       await delay(PAGE_TURN_MS, token);
     }
     for (let i = 0; i < page; i++) {
-      await pageNext(game);
-      await delay(PAGE_TURN_MS, token);
+      if (name === null) {
+        if (!(await turnSeen())) {
+          return false;
+        }
+      } else {
+        await pageNext(game);
+        await delay(PAGE_TURN_MS, token);
+      }
     }
+    return true;
+  };
+
+  /**
+   * Whether the Frame can be of that page: feet at every place of it but the
+   * picked one's, and none past the last. Two full pages look the same.
+   */
+  const canBePage = async (page: number): Promise<boolean> => {
+    const menu = await lookAtMainMenu(game);
+    if (menu === null) {
+      return true;
+    }
+    const places = Math.min(
+      PLACES_PER_PAGE,
+      place.count - page * PLACES_PER_PAGE
+    );
+    const { pickable } = menu;
+    return (
+      pickable.size >= places - 1 && [...pickable].every((s) => s < places)
+    );
+  };
+
+  /** False when it is not that page, also after a second time. */
+  const turnTo = async (page: number): Promise<boolean> => {
+    if ((await pressTo(page)) && (await canBePage(page))) {
+      return true;
+    }
+    logger.warn(`main menu: this is not page ${page + 1}, turning once more`);
+    return (await pressTo(page)) && canBePage(page);
   };
 
   const tryPlace = async (slot: number): Promise<PlaceSeen> => {
@@ -162,23 +241,32 @@ export const pickCharacter = async ({
     return play(slotOf(place.index));
   }
 
+  const others = Array.from({ length: place.count }, (_, i) => i).filter(
+    (i) => i !== place.index
+  );
+  // An arrow that was lost makes the kept place one of another page, and its
+  // character another one. So it comes once more at the end.
   const places =
     name === null
       ? [place.index]
       : [
           place.index,
-          ...Array.from({ length: place.count }, (_, i) => i).filter(
-            (i) => i !== place.index
-          ),
+          ...others,
+          ...(pageOf(place.count) > 0 ? [place.index] : []),
         ];
   let page: number | null = null;
   let isRetried = false;
-  for (const index of places) {
+  for (const [i, index] of places.entries()) {
     const slot = slotOf(index);
+    if (i > others.length) {
+      page = null;
+    }
     for (;;) {
       if (page !== pageOf(index)) {
         page = pageOf(index);
-        await turnTo(page);
+        if (!(await turnTo(page)) && name === null) {
+          return { kind: "failed", step: "pick" };
+        }
       }
       const seen = await tryPlace(slot);
       logger.log(`main menu: page ${page + 1}, slot ${slot + 1}: ${seen}`);

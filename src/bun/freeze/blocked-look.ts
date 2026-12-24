@@ -9,9 +9,8 @@ import type {
   GameProcess,
   StillPicture,
 } from "../game/game-control";
-import { createCancellationToken, delay } from "../utils/cancellation-token";
-import { logger } from "../utils/logger";
-import { type InPlayLook, lookInPlay, MOVES_WITHIN_MS } from "./in-play";
+import { type FalseProofs, isSameStart } from "./false-proof";
+import { type InPlayLook, lookInPlay } from "./in-play";
 import { compareInBar, type KeptCharacter } from "./kept-character";
 
 /** The game that blocked the Queue, as far as it is known. */
@@ -41,36 +40,19 @@ export type BlockedLook =
   /** In play, but the bar does not show the kept name. */
   | { inPlay: false; because: "other-character"; picture: StillPicture };
 
-/** Whether both are the same start of the game. */
-export const isSameStart = (a: GameProcess, b: GameProcess): boolean =>
-  a.id === b.id && a.startedAt === b.startedAt;
-
-export const createBlockedLook = ({
-  game,
-  control,
-}: {
-  game: () => Pick<Game, "look">;
-  control: Pick<GameControl, "stillPicture" | "compareName">;
-}) => {
-  /** The proof already logged as false: a look may come more than once. */
-  let knownFalse: StillPicture | null = null;
-
-  /** Whether the game of a proof moves again although nobody restarted it. */
-  const isFalseProof = async (
-    frozen: StillPicture,
-    seen: StillPicture
-  ): Promise<boolean> => {
-    if (!isSameStart(seen.process, frozen.process)) {
-      return false;
-    }
-    // One changed Frame is no movement: the player may have resized the window.
-    await delay(MOVES_WITHIN_MS, createCancellationToken());
-    return (await control.stillPicture()).frame !== seen.frame;
-  };
-
-  return async (frozen: FrozenGame | null): Promise<BlockedLook> => {
+export const createBlockedLook =
+  ({
+    game,
+    control,
+    falseProofs,
+  }: {
+    game: () => Pick<Game, "look">;
+    control: Pick<GameControl, "stillPicture" | "compareName">;
+    falseProofs: FalseProofs;
+  }) =>
+  async (frozen: FrozenGame | null): Promise<BlockedLook> => {
     const proven = frozen?.proven ?? null;
-    if (proven !== null && proven !== knownFalse) {
+    if (proven !== null && !falseProofs.isKnown(proven)) {
       const seen = await control.stillPicture();
       if (
         seen.frame === proven.frame &&
@@ -78,12 +60,7 @@ export const createBlockedLook = ({
       ) {
         return { inPlay: false, because: "still", picture: seen };
       }
-      if (await isFalseProof(proven, seen)) {
-        knownFalse = proven;
-        logger.error(
-          "freeze check: FALSE PROOF - the game called frozen moves again and nobody restarted it"
-        );
-      }
+      await falseProofs.changed(proven, seen);
     }
     const look = await lookInPlay({ game: game(), control });
     if (!look.inPlay) {
@@ -108,4 +85,3 @@ export const createBlockedLook = ({
       ? { ...look, character: "same" }
       : { inPlay: false, because: "other-character", picture: look.picture };
   };
-};

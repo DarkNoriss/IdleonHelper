@@ -1,10 +1,14 @@
-// Who is in play when the frozen Frame had no bar, so that no name was kept to
+// Who is in play when the Frame of the proof had no bar, so that no name was kept to
 // compare (#461): the Players screen says "Currently_Playing!" at one place,
 // and that has to be the kept one. It clicks nothing there but the arrows,
 // because a click on another character switches to it.
 
 import type { Game } from "../game/game";
-import { PLACES_PER_PAGE, pageOf } from "../scripts/game-nav/main-menu";
+import {
+  PAGE_TURN_MS,
+  PLACES_PER_PAGE,
+  pageOf,
+} from "../scripts/game-nav/main-menu";
 import {
   CURRENTLY_PLAYING,
   openPlayers,
@@ -19,7 +23,6 @@ import type { KeptCharacter } from "./kept-character";
 
 /** How long a page may take to say it (guess). */
 const SAYS_WITHIN_MS = 1500;
-const PAGE_TURN_MS = 500;
 
 /**
  * Whether the character in play stands at the kept place. False also when the

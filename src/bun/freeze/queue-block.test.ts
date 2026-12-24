@@ -258,6 +258,43 @@ describe("a Blocked Queue", () => {
     expect(q.runs).toEqual([]);
   });
 
+  test("another character that leaves again: the reason before it counts, with its planned try", async () => {
+    let answer: BlockedLook = {
+      inPlay: false,
+      because: "other-character",
+      picture,
+    };
+    const q = queueWith(async () => answer);
+    const failed = {
+      kind: "step-failed",
+      step: "starting",
+      because: "no-window",
+    } as const;
+    const gone: BlockedLook[] = [
+      { inPlay: false, because: "main-menu", picture },
+      { inPlay: false, because: "no-look", error: "no window" },
+    ];
+    for (const nobody of gone) {
+      const nextTryAt = Date.now() + 60 * MIN;
+      q.block.block(failed, null, nextTryAt);
+      for (const _ of [1, 2]) {
+        answer = { inPlay: false, because: "other-character", picture };
+        q.block.lookNow();
+        await advance(5);
+        q.block.lookNow();
+        await advance(5);
+        expect(q.activity()).toMatchObject({
+          reason: { kind: "other-character" },
+          nextTryAt: null,
+        });
+        answer = nobody;
+        q.block.lookNow();
+        await advance(5);
+        expect(q.activity()).toMatchObject({ reason: failed, nextTryAt });
+      }
+    }
+  });
+
   test("a new reason starts the looks anew and drops the look under way", async () => {
     const answers: ((look: BlockedLook) => void)[] = [];
     const q = queueWith(() => new Promise((resolve) => answers.push(resolve)));

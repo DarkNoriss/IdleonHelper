@@ -78,7 +78,7 @@ export type GameControl = {
 };
 
 /** The longest each may take in the backend, past the look: CloseLimits and StartLimits of GameSteps.cs. */
-const CLOSE_WORK_MS = (10 + 5 + 5 + 30) * 1000;
+const CLOSE_WORK_MS = (10 + 5 + 1.5 + 5 + 30) * 1000;
 const START_WORK_MS = (15 * 60 + 3 * 60 + 30) * 1000;
 
 /** The Run id of the ones that belong to no Run; nothing cancels it. */

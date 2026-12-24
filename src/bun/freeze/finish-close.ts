@@ -1,15 +1,16 @@
 // Quitting the app while it closes the game (#460): a close that has begun is
-// finished, because half a close leaves a hung process. The backend does the
+// finished, because half a close leaves a process without a window behind. The backend does the
 // closing in its own process, so the app only has to stay until it is done.
 
 import type { GameProcess } from "../game/game-control";
 import { logger } from "../utils/logger";
 
-/** The ask, the force and the children of CloseLimits (GameSteps.cs), and a second to spare. */
+/** The ask, the force and the forced children of CloseLimits (GameSteps.cs), and a second to spare. */
 const CLOSED_WITHIN_MS = (10 + 5 + 5 + 1) * 1000;
 const LOOK_MS = 100;
-/** The child processes end within about this after the game (#458: 0.9 s). */
-const CHILDREN_MS = 1000;
+/** Once the game itself is gone: the 1.5 s its child processes have (Children
+ *  of CloseLimits), and a second in which the backend ends the ones left. */
+const CHILDREN_MS = 2500;
 
 const isProcessThere = (id: number): boolean => {
   try {
@@ -21,7 +22,7 @@ const isProcessThere = (id: number): boolean => {
 };
 
 /**
- * Blocks until the game being closed is gone, 21 s at most. For `before-quit`
+ * Blocks until the game being closed is gone, 24 s at most. For `before-quit`
  * only: nothing after that handler runs, so there is nothing to await.
  */
 export const waitForClose = (

@@ -185,6 +185,11 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
    * decides their outcome, not what the Script threw or returned (#457).
    */
   const cutOffs = new WeakMap<GameRun, CutOff>();
+  /** The Runs whose Script has completed, while they are still ending. */
+  const completed = new WeakSet<GameRun>();
+  /** Those that `cutOff` spared: their own outcome counts, but the game may
+   *  be frozen, so their exit cleanups send nothing. */
+  const spared = new WeakSet<GameRun>();
   /** While the game is being restarted: no ad-hoc Run, no input Probe. */
   let adhocRefused = false;
   /** With what the game came back while the cut-off Run was still ending. */
@@ -350,11 +355,19 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
             },
           })
         );
+        if (outcome.ok) {
+          completed.add(run);
+        }
         // What the end counts for, and whether the cleanups may send input, is
         // known only once no Freeze check is going on.
         await watched?.ended(howEnded(outcome));
         const isCutOff = () => cutOffs.has(run);
-        await runCleanups(item.scriptName, run, cleanups, isCutOff);
+        await runCleanups(
+          item.scriptName,
+          run,
+          cleanups,
+          () => isCutOff() || spared.has(run)
+        );
         if (isCutOff()) {
           throw new OperationCancelledError();
         }
@@ -796,10 +809,14 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
     /**
      * The game froze: cuts off the Queue's Run in progress, as a cancellation
      * with no exit cleanup (#457). Its item then starts over, first in line,
-     * or leaves the Queue with a notice, as its Script says. With `isLast` it
-     * goes behind the others, so that one Script under which the game keeps
-     * freezing does not hold them all up. With `adhoc` the
-     * ad-hoc Runs are cut off too, and new ones refused until `allowAdhoc`.
+     * or leaves the Queue with a notice, as its Script says.
+     * - `isLast`: it goes behind the others, so that one Script under which the
+     *   game keeps freezing does not hold them all up.
+     * - `adhoc`: the ad-hoc Runs are cut off too, and new ones refused until
+     *   `allowAdhoc`.
+     * - `sparesCompleted`: a Run whose Script has completed keeps that outcome,
+     *   because it is not known that the game froze. It gets no exit cleanup.
+     *
      * Resolves once every Run it cut off has ended. It does not hold the
      * Queue: block it first, or the next Run may start at once.
      */
@@ -808,11 +825,15 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       frozeAt: number;
       isLast?: boolean;
       adhoc?: boolean;
+      sparesCompleted?: boolean;
     }): Promise<void> => {
       const { frozeAt, isLast = false } = options;
       const cut: CutOff = { frozeAt, isLast };
       const ending: Promise<void>[] = [];
-      if (currentRun) {
+      if (currentRun && options.sparesCompleted && completed.has(currentRun)) {
+        // It waits for whoever asks, so it is not waited for.
+        spared.add(currentRun);
+      } else if (currentRun) {
         cutOffRun(currentRun, cut);
         ending.push(currentRunEnded);
       }

@@ -252,7 +252,7 @@ describe("damage", () => {
     });
   });
 
-  test("a save that lacks a clock says which, and no value", () => {
+  test("a save without a Heartbeat says so, and no value", () => {
     const save = madeUpSave({
       minimizeTime: null,
       cloudsaveTimer: 1,
@@ -261,6 +261,20 @@ describe("damage", () => {
     });
     expect(() => parseLocalSave(save)).toThrow("MinimizeTime is no number");
     expect(() => parseLocalSave("n")).toThrow("the save is no object");
+  });
+
+  test("a save without the game's own clock can be read", () => {
+    const save = madeUpSave({
+      minimizeTime: "i1700000000",
+      cloudsaveTimer: null,
+      character: "Mock_One",
+      names: NAMES,
+    });
+    expect(parseLocalSave(save)).toMatchObject({
+      heartbeat: 1_700_000_000_000,
+      cloudsaveTimer: null,
+      character: "Mock_One",
+    });
   });
 
   test("a save cut anywhere throws, and the message names nobody", () => {

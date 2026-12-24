@@ -1,11 +1,12 @@
 // A Script's planning, off the Bun main thread (#258, ADR 0014), common to
-// every Script that plans (#409). A plan takes hundreds of ms: on the main
-// thread, Stop and RPC replies waited behind it. One worker is kept warm for
-// the Run; a request carries the Run's cancel, which ends the wait at once and
-// stops the worker (a later request starts a new one). A worker that cannot
-// start leaves the planning on the thread, said once, or refuses it when the
-// caller has no fallback. The page's own is `src/mainview/lib/off-thread.ts`:
-// it cancels and restarts differently, so the two stay two.
+// every Script that plans (#409) and to the reader of the Local save (#488).
+// A plan takes hundreds of ms: on the main thread, Stop and RPC replies waited
+// behind it. One worker is kept warm for the Run; a request carries the Run's
+// cancel, which ends the wait at once and stops the worker (a later request
+// starts a new one). A worker that cannot start leaves the work on the thread,
+// said once, or refuses it when the caller has no fallback. The page's own is
+// `src/mainview/lib/off-thread.ts`: it cancels and restarts differently, so
+// the two stay two.
 
 import { AsyncResource } from "node:async_hooks";
 import { WorkerUnavailableError } from "@/shared/worker-unavailable";
@@ -56,8 +57,13 @@ type Pending<Request, Answer> = {
   readonly reject: (error: Error) => void;
 };
 
+/** For the log: a file that is not found is named with its whole path, which
+ *  is left out. */
+const withoutPath = (text: string): string =>
+  text.replace(/(?:file:\/+)?[a-z]:[\\/][^"'()\n]*/gi, "a file");
+
 const messageOf = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
+  withoutPath(error instanceof Error ? error.message : String(error));
 
 export const createPlanningThread = <Request, Answer>(options: {
   readonly workerPath: string | URL;
@@ -75,7 +81,7 @@ export const createPlanningThread = <Request, Answer>(options: {
   const { answer: inPlace } = planningInPlace<Request, Answer>(
     answerInPlace ??
       (() => {
-        throw new WorkerUnavailableError("the planning has no fallback");
+        throw new WorkerUnavailableError("nothing runs in its place");
       })
   );
   const pending = new Map<number, Pending<Request, Answer>>();
@@ -95,7 +101,7 @@ export const createPlanningThread = <Request, Answer>(options: {
         "warn",
         answerInPlace === null
           ? `${workerName} worker ${why} — nothing answers in its place`
-          : `${workerName} worker ${why} — planning runs on the Bun main thread, so Stop may be answered late`
+          : `${workerName} worker ${why} — its work runs on the Bun main thread, so Stop may be answered late`
       );
     }
     onThread = true;
@@ -123,7 +129,7 @@ export const createPlanningThread = <Request, Answer>(options: {
         `${workerName} request not sent to the worker (${messageOf(error)}) — ${
           answerInPlace === null
             ? "not answered"
-            : "planned on the Bun main thread"
+            : "answered on the Bun main thread"
         }`
       );
       answerHere(p);
@@ -161,7 +167,7 @@ export const createPlanningThread = <Request, Answer>(options: {
       "error",
       AsyncResource.bind((event: ErrorEvent) => {
         if (worker === w) {
-          fallBack(`did not start (${event.message})`);
+          fallBack(`did not start (${withoutPath(event.message)})`);
         }
       })
     );
@@ -240,7 +246,7 @@ export const createPlanningThread = <Request, Answer>(options: {
       const left = [...pending.values()];
       pending.clear();
       for (const p of left) {
-        p.reject(new Error("the planning was disposed"));
+        p.reject(new Error("the worker was stopped"));
       }
     },
   };

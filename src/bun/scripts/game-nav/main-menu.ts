@@ -8,6 +8,9 @@
 import type { Game, HsvMatcher, Point, Target } from "../../game/game";
 
 export const PLACES_PER_PAGE = 6;
+/** Between two arrows: clicks sent close together can merge into one
+ *  (docs/game-input.md; the time is a guess). */
+export const PAGE_TURN_MS = 500;
 
 const PAGE_BACK: Point = { x: 817, y: 539 };
 const PAGE_NEXT: Point = { x: 918, y: 538 };

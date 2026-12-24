@@ -95,7 +95,7 @@ Electrobun.events.on(
 // cleanup here must be synchronous and use static imports only.
 Electrobun.events.on("before-quit", () => {
   logger.log("App quitting...");
-  // Half a close would leave a hung game (#460).
+  // Half a close would leave a process of the game without a window (#460).
   waitForClose(gameRestart.closingGame());
   stopBackend();
   if (isDevBuild()) {

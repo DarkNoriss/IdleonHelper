@@ -68,6 +68,7 @@ describe("the Local save in a worker", () => {
     }
     expect(spy).not.toHaveBeenCalled();
     expect(lines).toHaveLength(1);
+    expect(lines[0]).not.toMatch(/[a-z]:[\\/]/i);
     expect(lines[0]).toMatch(
       /^warn Local save worker did not start \(.+\) — nothing answers in its place$/
     );

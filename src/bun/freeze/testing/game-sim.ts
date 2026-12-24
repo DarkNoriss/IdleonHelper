@@ -3,18 +3,22 @@
 // GameControl and the reader of the Local save. Time is the test's fake clock.
 //
 // The sim itself fails the test at a forbidden step, so every case checks
-// these: input between the suspicion and the end of the check (and after a
-// proof), an exit cleanup on a picture that stands still, a first close of
-// anything but the process and Frame of a proof, a later one in the same restart
-// of anything but a game the app itself started that never came in play, a
-// fourth close, a start while the game
-// is there or that the app did not close, input of any Run but the restart's
-// until the right character is in play, a click of the restart on a game the
-// player started or on the map (the Players screen, the X of a message from
-// Lava and AUTO of the right character aside), a reader of the Local save that is left open, and on the main menu a second
-// click on the picked character, a click on an empty place or in the bottom left
-// corner, and Play while another name is picked. Call `checkGameSims()` after
-// each test.
+// these. Of any Run:
+// - input between the suspicion and the end of the check, and after a proof;
+// - an exit cleanup on a picture that stands still;
+// - input of any Run but the restart's until the right character is in play;
+// - a reader of the Local save that is left open.
+// Of the restart:
+// - a first close of anything but the process and Frame of a proof;
+// - a later close, in the same restart, of anything but a game the app itself
+//   started that never came in play, and a fourth close;
+// - a start while the game is there, or that the app did not close;
+// - a click on a game the player started, or on the map (the Players screen,
+//   the X of a message from Lava and AUTO of the right character aside);
+// - on the main menu a second click on the picked character, a click on an
+//   empty place or in the bottom left corner, and Play while another name is
+//   picked.
+// Call `checkGameSims()` after each test.
 //
 // Its main menu does what the game's code does (`SceneEvents_10`, build
 // 27539087): an arrow clears the pick only when it turns the page, there is an
@@ -106,6 +110,9 @@ export type SimOptions = {
   /** Why the Local save cannot be read; it can when left out. */
   localSave?: LocalSaveProblem;
   saveBytes?: number;
+  /** The last write before the game's loop stops reaches the disk only when
+   *  the next one was due; at once when left out. */
+  lateWrite?: boolean;
   /** The account's characters; `SIM_NAMES` when left out. */
   names?: readonly string[];
   /** Who is in play; the first of the names when left out. */
@@ -126,6 +133,8 @@ export type SimOptions = {
   nobodyPicked?: boolean;
   /** How many of the first clicks on a character of the main menu are lost. */
   lostPicks?: number;
+  /** How many of the first presses of the arrow to the next page are lost. */
+  lostNexts?: number;
   /** How many of the first presses of Play do nothing. */
   deadPlays?: number;
   /** How the game takes a close; asked when left out. */
@@ -189,6 +198,7 @@ export const createGameSim = (options: SimOptions = {}) => {
   /** The only one Play may be pressed on; null when its name could not be kept. */
   let rightName: string | null = null;
   let lostPicks = options.lostPicks ?? 0;
+  let lostNexts = options.lostNexts ?? 0;
   let deadPlays = options.deadPlays ?? 0;
   let auto = options.auto ?? "off";
   let lostAutoClicks = options.lostAutoClicks ?? 0;
@@ -243,7 +253,10 @@ export const createGameSim = (options: SimOptions = {}) => {
   let pictures = 0;
 
   /** What the backend remembers of the picture, and what the app was shown of it. */
-  let seen: (StillPicture & { reported: boolean }) | null = null;
+  let seen: (StillPicture & { upSince: number; reported: boolean }) | null =
+    null;
+  /** By how much the PC's clock was set back; the backend counts without it. */
+  let setBackMs = 0;
   /** A still picture was reported and nothing has shown yet that the game runs. */
   let isSuspect = false;
   let isCleared = false;
@@ -272,8 +285,13 @@ export const createGameSim = (options: SimOptions = {}) => {
 
   /** The Heartbeat in the last write of the Local save before now. */
   const heartbeatOnDisk = (): number => {
+    const now = Date.now();
+    const stopped = stops.find((s) => s.from <= now && now < s.until);
+    if (stopped !== undefined && !options.lateWrite) {
+      return stopped.from;
+    }
     const written =
-      bornAt + Math.floor((Date.now() - bornAt) / writeGapMs) * writeGapMs;
+      bornAt + Math.floor((now - bornAt) / writeGapMs) * writeGapMs;
     return (
       stops.find((s) => s.from <= written && written < s.until)?.from ?? written
     );
@@ -295,9 +313,10 @@ export const createGameSim = (options: SimOptions = {}) => {
       isSuspect = false;
     }
     if (seen?.frame !== frame || seen.process !== process) {
-      seen = { frame, since: now, process, reported: false };
+      const upSince = now + setBackMs;
+      seen = { frame, since: now, process, upSince, reported: false };
       isCleared = false;
-    } else if (!seen.reported && now - seen.since >= REPORT_MS) {
+    } else if (!seen.reported && now + setBackMs - seen.upSince >= REPORT_MS) {
       seen.reported = true;
       isSuspect = !isCleared;
       const event: PictureStillEvent = {
@@ -497,7 +516,9 @@ export const createGameSim = (options: SimOptions = {}) => {
       return "back";
     }
     if (isNear(at, { x: 918, y: 538 })) {
-      if (names.length >= 6 * (page + 1)) {
+      if (lostNexts > 0) {
+        lostNexts--;
+      } else if (names.length >= 6 * (page + 1)) {
         page++;
         shownName = null;
       }
@@ -903,6 +924,10 @@ export const createGameSim = (options: SimOptions = {}) => {
     losePicks: (count: number): void => {
       lostPicks = count;
     },
+    /** The next presses of the arrow to the next page are lost. */
+    loseNexts: (count: number): void => {
+      lostNexts = count;
+    },
     /** Who is in play, or picked on the main menu. */
     shows: (): { scene: Scene; name: string | null } => ({
       scene,
@@ -949,6 +974,11 @@ export const createGameSim = (options: SimOptions = {}) => {
     playerActs: (): void => {
       isSuspect = false;
       isCleared = true;
+    },
+    /** The PC's clock is set back while everything runs on. */
+    setClockBack: (ms: number): void => {
+      setBackMs += ms;
+      jest.setSystemTime(Date.now() - ms);
     },
     /** The PC sleeps: the clock jumps and nothing ran meanwhile. */
     sleepPc: (ms: number): void => {

@@ -5,12 +5,17 @@ using IdleonHelperBackend.Utils;
 
 namespace IdleonHelperBackend.Game;
 
-/// <summary>How long each step of a close may take. Proposals of #460, not measured.</summary>
-internal sealed record CloseLimits(TimeSpan Ask, TimeSpan Force, TimeSpan ForceChildren, TimeSpan SteamLetsGo)
+/// <summary>
+/// How long each step of a close may take. Proposals of #460, not measured but
+/// for Children: the child processes ended 0.9 s after the game (#458).
+/// </summary>
+internal sealed record CloseLimits(
+  TimeSpan Ask, TimeSpan Force, TimeSpan Children, TimeSpan ForceChildren, TimeSpan SteamLetsGo)
 {
-  /// <summary>Their sum is in CLOSE_WORK_MS of game-control.ts.</summary>
+  /// <summary>Their sum is in CLOSE_WORK_MS of game-control.ts, and finish-close.ts waits by them.</summary>
   public static readonly CloseLimits Live = new(
-    TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30));
+    TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(1.5), TimeSpan.FromSeconds(5),
+    TimeSpan.FromSeconds(30));
 }
 
 /// <summary>
@@ -25,7 +30,7 @@ internal sealed record ClosedGame(
 /// Closes the Frozen game of a proof: that process, with that Frame, and no
 /// other. Whatever is not as the proof says leaves the game alone. Once it has
 /// asked the game to close it goes on to the end, also when cancelled: half a
-/// close leaves a hung process.
+/// close leaves a process without a window behind.
 /// </summary>
 internal sealed class GameCloser(
   GameWindow window,
@@ -49,17 +54,21 @@ internal sealed class GameCloser(
     var clock = Stopwatch.StartNew();
     Log.Info($"closing the game (process {game.Id})");
     GameWindow.AskToClose(hwnd);
-    var gone = await Until(() => IsGone(game), limits.Ask);
+    var ended = await Until(() => game.HasEnded, limits.Ask);
+    // When the app quits, the backend has little time left once the game itself
+    // is gone: its children get a short one, and are not waited for longer.
+    var gone = ended && await Until(() => IsGone(game), limits.Children);
     var askTime = clock.Elapsed;
     TimeSpan? forceTime = null;
     var forcedChildren = 0;
     if (!gone)
     {
-      Log.Warn($"the game is still there {Seconds(askTime)} after it was asked to close; forcing it");
-      if (!game.HasEnded)
+      Log.Warn($"{(ended ? "a child process of the game" : "the game")} is still there {Seconds(askTime)} after it was asked to close; forcing it");
+      if (!ended)
       {
         game.End();
-        gone = await Until(() => IsGone(game), limits.Force);
+        ended = await Until(() => game.HasEnded, limits.Force);
+        gone = ended && await Until(() => IsGone(game), limits.Children);
       }
       if (!gone)
       {
@@ -108,7 +117,7 @@ internal sealed class GameCloser(
       throw new ProtocolException(ErrorCodes.OtherFrame, "The picture is not the one of the proof any more");
   }
 
-  /// <summary>By the processes, not the window: a hung game loses its window first (#458).</summary>
+  /// <summary>By the processes, not the window: a Frozen game loses its window first (#458).</summary>
   private bool IsGone(HeldProcess game) => game.HasEnded && processes.ChildrenOf(game.Id).Count == 0;
 
   private int EndChildren(int parentId)

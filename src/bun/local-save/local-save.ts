@@ -15,8 +15,9 @@ import { type LevelDbEntry, logEntries, tableEntries } from "./leveldb";
 export type LocalSave = {
   /** The Heartbeat: the PC's clock as the game last wrote it, epoch ms. */
   readonly heartbeat: number;
-  /** `CloudsaveTimer`: the game's own clock, in seconds of play. */
-  readonly cloudsaveTimer: number;
+  /** `CloudsaveTimer`: the game's own clock, in seconds of play; null when the
+   *  save has none, because nothing depends on it yet. */
+  readonly cloudsaveTimer: number | null;
   /** The name of the character in play; null when nobody was picked. */
   readonly character: string | null;
   /** The account's names, in the order of the main menu. */
@@ -82,20 +83,21 @@ export const parseLocalSave = (text: string): Omit<LocalSave, "bytes"> => {
     throw new Error("the save is no object");
   }
   const fields = root as Record<string, unknown>;
-  const number = (key: string): number => {
+  const number = (key: string): number | null => {
     const value = fields[key];
-    if (typeof value !== "number" || !Number.isFinite(value)) {
-      throw new Error(`${key} is no number`);
-    }
-    return value;
+    return typeof value === "number" && Number.isFinite(value) ? value : null;
   };
+  const heartbeat = number("MinimizeTime");
+  if (heartbeat === null) {
+    throw new Error("MinimizeTime is no number");
+  }
   const list = (key: string): readonly unknown[] => {
     const value = fields[key];
     return Array.isArray(value) ? value : [];
   };
   const character = list("UserInfo")[0];
   return {
-    heartbeat: number("MinimizeTime") * 1000,
+    heartbeat: heartbeat * 1000,
     cloudsaveTimer: number("CloudsaveTimer"),
     character:
       typeof character === "string" && character !== "" ? character : null,

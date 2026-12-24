@@ -68,7 +68,7 @@ describe("freeze text", () => {
         blocked({ kind: "stopped", game: "closed", canRestart: true })
       )
     ).toBe(
-      'queue blocked · the restart was stopped and the game is closed; turn "restart a frozen game" on again, or bring it back in play yourself · next look 19:12'
+      'queue blocked · the game restart was stopped and the game is closed; turn "restart a frozen game" on again, or bring it back in play yourself · next look 19:12'
     );
     expect(
       activityLine(
@@ -81,7 +81,7 @@ describe("freeze text", () => {
     const failed = (because: RestartFailure) =>
       activityLine(blocked({ kind: "step-failed", step: "starting", because }));
     expect(failed("no-process")).toBe(
-      "queue blocked · the restart failed at step 2 of 4: starting; Steam did not start the game; look at Steam · next look 19:12"
+      "queue blocked · the game restart failed at step 2 of 4: starting; Steam did not start the game; look at Steam · next look 19:12"
     );
     expect(failed("no-main-menu")).toContain("main menu did not come");
   });
@@ -93,7 +93,7 @@ describe("freeze text", () => {
       because: "no-process",
     } as const;
     const line =
-      "queue blocked · the restart failed at step 2 of 4: starting; Steam did not start the game; look at Steam · next try 19:40";
+      "queue blocked · the game restart failed at step 2 of 4: starting; Steam did not start the game; look at Steam · next try 19:40";
     expect(activityLine(waiting(reason, at(19, 40)))).toBe(line);
     expect(
       activityLine({ ...waiting(reason, at(19, 40)), nextLookAt: null })

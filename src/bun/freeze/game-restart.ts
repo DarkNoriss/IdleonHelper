@@ -18,10 +18,12 @@ import type { GameControl, GameProcess } from "../game/game-control";
 import type { GameRun } from "../game/game-run";
 import { isCancellation } from "../game/protocol";
 import type { QueueEngine } from "../queue/engine";
+import { createCancellationToken, delay } from "../utils/cancellation-token";
 import { logger } from "../utils/logger";
-import { type FrozenGame, isSameStart } from "./blocked-look";
+import type { FrozenGame } from "./blocked-look";
+import { type FalseProofs, isSameStart } from "./false-proof";
 import type { FreezeProof } from "./freeze-check";
-import type { QueueBlock } from "./queue-block";
+import type { BackInPlay, QueueBlock } from "./queue-block";
 import {
   isGameGone,
   MAX_CLOSES,
@@ -30,6 +32,7 @@ import {
   type RestartProgress,
   takeRestartSteps,
 } from "./restart-steps";
+import { seconds } from "./timing";
 
 const RESTART_RUN = { id: "game-restart", name: "Game restart" };
 
@@ -43,6 +46,10 @@ const AGAIN_WITHIN_MS = 30 * MINUTE_MS;
 /** From this many in a row on, each restart waits first. */
 const WAITS_FROM_FREEZE = 3;
 const WAIT_WHEN_AGAIN_MS = 60 * MINUTE_MS;
+
+/** A window came 1.3 s after Steam was asked (#458); this long one may be on its way. */
+const WINDOW_COMES_MS = 5000;
+const LOOK_MS = 250;
 
 /** The blocks of a restart that goes on by itself, or on "try now" only. */
 const WAITS_FOR_TRY: ReadonlySet<BlockReason["kind"]> = new Set([
@@ -72,6 +79,7 @@ export type GameRestartDeps = {
   control: GameControl;
   engine: () => Pick<QueueEngine, "cutOff" | "runOwn" | "get">;
   block: QueueBlock;
+  falseProofs: FalseProofs;
   publish: (restarting: RestartingGame) => void;
   publishSwitch: (isOn: boolean) => void;
   addNotice: (notice: NewFreezeNotice) => void;
@@ -83,7 +91,8 @@ export type GameRestartDeps = {
 
 export type GameRestart = ReturnType<typeof createGameRestart>;
 
-const seconds = (ms: number): number => Math.round(ms / 1000);
+const isOwn = ({ own }: RestartProgress, process: GameProcess): boolean =>
+  own !== null && isSameStart(own, process);
 
 export const createGameRestart = (deps: GameRestartDeps) => {
   const { control, engine, block } = deps;
@@ -98,6 +107,8 @@ export const createGameRestart = (deps: GameRestartDeps) => {
     beganAt: number | null;
     /** The planned tries begun after a failed step. */
     tries: number;
+    /** A look of the block already led to a try of its own; see `arrives`. */
+    hasArrived: boolean;
   } | null = null;
   /** The next planned try. */
   let planned: ReturnType<typeof setTimeout> | null = null;
@@ -147,8 +158,30 @@ export const createGameRestart = (deps: GameRestartDeps) => {
     return Date.now() + waitMs;
   };
 
-  /** The game is in play and the block over: nothing is left to restart. */
-  const isOver = (): void => {
+  const tellRestarted = ({
+    since,
+    lostMs,
+    beganAt,
+  }: NonNullable<typeof restart>): void =>
+    deps.addNotice({
+      kind: "restarted",
+      at: beganAt ?? since,
+      tookMs: Date.now() - (beganAt ?? since),
+      lostMs,
+    });
+
+  /**
+   * The game is in play and the block over: nothing is left to restart. `back`:
+   * the block ended by itself on that game, so nobody told the player yet.
+   */
+  const isOver = (back: BackInPlay | null = null): void => {
+    if (
+      restart !== null &&
+      back !== null &&
+      isOwn(restart.progress, back.process)
+    ) {
+      tellRestarted(restart);
+    }
     if (restart?.progress.mayStart) {
       lastRestartAt = Date.now();
     }
@@ -183,6 +216,7 @@ export const createGameRestart = (deps: GameRestartDeps) => {
       run,
       control,
       progress,
+      falseProofs: deps.falseProofs,
       leavesAuto: deps.leavesAuto,
       keptFrameDir: deps.keptFrameDir,
       beforeClose: () => engine().cutOff({ frozeAt: since, adhoc: true }),
@@ -209,9 +243,17 @@ export const createGameRestart = (deps: GameRestartDeps) => {
     if (!progress.mayStart) {
       return "frozen";
     }
-    return !progress.isStartOpen && (await isGameGone(control))
-      ? "closed"
-      : "started";
+    const comesBy =
+      progress.isStartOpen && progress.askedAt !== null
+        ? progress.askedAt + WINDOW_COMES_MS
+        : 0;
+    while (await isGameGone(control)) {
+      if (Date.now() >= comesBy) {
+        return "closed";
+      }
+      await delay(LOOK_MS, createCancellationToken());
+    }
+    return "started";
   };
 
   const stoppedReason = (
@@ -228,7 +270,7 @@ export const createGameRestart = (deps: GameRestartDeps) => {
     mine: NonNullable<typeof restart>,
     takesAnyone: boolean
   ): void => {
-    const { progress, since, lostMs, beganAt, tries } = mine;
+    const { progress, since, tries } = mine;
     const canRestart = restart !== null;
     const frozen = block.frozen();
     const frozeWith = frozen?.character?.calledInSave ?? null;
@@ -243,18 +285,16 @@ export const createGameRestart = (deps: GameRestartDeps) => {
     switch (end.kind) {
       case "back":
         if (progress.mayStart) {
-          deps.addNotice({
-            kind: "restarted",
-            at: beganAt ?? since,
-            tookMs: Date.now() - (beganAt ?? since),
-            lostMs,
-          });
+          tellRestarted(mine);
         }
         isOver();
         block.end(end.back);
         break;
       case "other-character":
-        block.block({ kind: "other-character", frozeWith }, known);
+        block.block({ kind: "other-character", frozeWith }, known, null, {
+          kind: "left-to-player",
+          frozeWith,
+        });
         if (takesAnyone) {
           block.goOnWithAnyone();
         }
@@ -441,6 +481,7 @@ export const createGameRestart = (deps: GameRestartDeps) => {
         }),
         beganAt: null,
         tries: 0,
+        hasArrived: false,
       };
     },
 
@@ -478,16 +519,45 @@ export const createGameRestart = (deps: GameRestartDeps) => {
       }
       try {
         const seen = await control.stillPicture();
-        return (
-          isSameStart(seen.process, proven.process) &&
-          seen.frame !== proven.frame
-        );
+        if (
+          !isSameStart(seen.process, proven.process) ||
+          seen.frame === proven.frame
+        ) {
+          return false;
+        }
+        await deps.falseProofs.changed(proven, seen).catch(() => {});
+        return true;
       } catch {
         return isGameGone(control);
       }
     },
 
     goOn,
+
+    /**
+     * A look of the block sees the right character in play. In a game the app
+     * started, the restart then ends as it always does, by a try that finds it
+     * there: a message is closed, AUTO set, the player told. False when it is
+     * not for the app to do; then the block ends as it is. Only once in a
+     * restart, so that a try that fails here cannot go round in circles.
+     */
+    arrives: (process: GameProcess, takesAnyone: boolean): boolean => {
+      const mine = restart;
+      if (
+        mine === null ||
+        going !== null ||
+        mine.hasArrived ||
+        !isAllowed() ||
+        !isOwn(mine.progress, process)
+      ) {
+        return false;
+      }
+      mine.hasArrived = true;
+      mine.progress.wasOwnInPlay = true;
+      logger.log("game restart: the character came in play after all");
+      void go(takesAnyone);
+      return true;
+    },
 
     /**
      * The player does not wait for the next try (#480). It lifts no limit and

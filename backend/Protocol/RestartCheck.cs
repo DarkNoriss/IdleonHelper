@@ -36,8 +36,9 @@ internal static class RestartCheck
       ("a minimized window gives no Frame and is not resized", MinimizedWindow),
       ("the stand-in ends with its job", StandInEnds),
       ("a game that closes when asked is not forced, and its child is gone too", AskedAndGone),
-      ("a game that hangs or ignores the question is forced", Forced),
+      ("a game that stays when it is asked is forced", Forced),
       ("a child process that is left is ended", ChildEnded),
+      ("a child process that is left waits for no other limit", ChildEndedSoon),
       ("a game that is not the one of the proof is not touched", NotTheProof),
       ("a game this process may not end is not touched", NoRights),
       ("a cancel before the close leaves the game alone", CancelledBefore),
@@ -249,7 +250,7 @@ internal static class RestartCheck
   }
 
   /// <summary>No limit runs out.</summary>
-  private static readonly CloseLimits Patient = new(Long, Long, Long, Long);
+  private static readonly CloseLimits Patient = new(Long, Long, Long, Long, Long);
   private static readonly TimeSpan Short = TimeSpan.FromSeconds(0.2);
   private const string ProofFrame = "proof";
 
@@ -281,7 +282,7 @@ internal static class RestartCheck
 
   private static async Task Forced()
   {
-    foreach (var way in new[] { StandIn.Hangs, StandIn.Ignores })
+    foreach (var way in new[] { StandIn.StaysOn, StandIn.Ignores })
     {
       using var standIn = new StandIn(StandIn.Child, way);
       var closed = await Close(standIn, Patient with { Ask = Short });
@@ -294,12 +295,35 @@ internal static class RestartCheck
 
   private static async Task ChildEnded()
   {
-    foreach (var options in new[] { new[] { StandIn.ChildThatStays }, [StandIn.ChildThatStays, StandIn.Hangs] })
+    foreach (var options in new[] { new[] { StandIn.ChildThatStays }, [StandIn.ChildThatStays, StandIn.StaysOn] })
     {
       using var standIn = new StandIn(options);
-      var closed = await Close(standIn, Patient with { Ask = Short, Force = Short });
+      var closed = await Close(standIn, Patient with { Ask = Short, Force = Short, Children = Short });
       ExpectGone(standIn);
       Equal(1, closed.ForcedChildren, "forced children");
+    }
+  }
+
+  /// <summary>
+  /// Once the game itself is gone, asked or forced: the limits for that must
+  /// not run out before its child is ended, because the backend of an app that
+  /// quits does not live that long.
+  /// </summary>
+  private static async Task ChildEndedSoon()
+  {
+    using (var standIn = new StandIn(StandIn.ChildThatStays))
+    {
+      var closed = await Close(standIn, Patient with { Children = Short });
+      ExpectGone(standIn);
+      Equal(1, closed.ForcedChildren, "forced children, asked");
+      if (closed.AskTime >= Long) throw new Exception($"the whole limit of the ask ran out: {closed}");
+    }
+    using (var standIn = new StandIn(StandIn.ChildThatStays, StandIn.StaysOn))
+    {
+      var closed = await Close(standIn, Patient with { Ask = Short, Children = Short });
+      ExpectGone(standIn);
+      Equal(1, closed.ForcedChildren, "forced children, forced");
+      if (closed.ForceTime >= Long) throw new Exception($"the whole limit of the force ran out: {closed}");
     }
   }
 

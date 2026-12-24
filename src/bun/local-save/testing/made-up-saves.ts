@@ -23,7 +23,7 @@ const filler = (seed: number): string => {
 export const madeUpSave = (values: {
   /** `MinimizeTime`, as the text has it; left out when null. */
   readonly minimizeTime: string | null;
-  readonly cloudsaveTimer: number;
+  readonly cloudsaveTimer: number | null;
   readonly character: string | null;
   readonly names: readonly string[];
   readonly filler?: string;
@@ -43,8 +43,9 @@ export const madeUpSave = (values: {
     `a${values.character === null ? "n" : text(values.character)}i3h`,
     text("GetPlayersUsernames"),
     `a${values.names.map(text).join("")}h`,
-    text("CloudsaveTimer"),
-    `i${values.cloudsaveTimer}`,
+    ...(values.cloudsaveTimer === null
+      ? []
+      : [text("CloudsaveTimer"), `i${values.cloudsaveTimer}`]),
     ...(values.minimizeTime === null
       ? []
       : [text("MinimizeTime"), values.minimizeTime]),

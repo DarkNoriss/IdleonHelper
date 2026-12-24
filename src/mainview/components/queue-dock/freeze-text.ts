@@ -73,7 +73,7 @@ const reasonText = ({ reason, buttons }: BlockedQueue): string => {
     case "frozen":
       return `the game is frozen since ${clock(reason.since)}; ${orLetIt("")}restart it yourself`;
     case "stopped":
-      return `the restart was stopped and the game is ${reason.game === "closed" ? "closed" : "starting or on its main menu"}; ${orLetIt(" again")}bring it back in play yourself`;
+      return `the game restart was stopped and the game is ${reason.game === "closed" ? "closed" : "starting or on its main menu"}; ${orLetIt(" again")}bring it back in play yourself`;
     case "frozen-again":
       return `the game froze ${reason.times} times in a row, now since ${clock(reason.since)}; the app waits an hour before it restarts it again`;
     case "tries-used":
@@ -81,7 +81,7 @@ const reasonText = ({ reason, buttons }: BlockedQueue): string => {
     case "closes-used":
       return `${GIVEN_UP}: it closed the game ${reason.closes} times and no character came in play; bring the game back in play`;
     case "step-failed":
-      return `the restart failed at ${stepText(reason.step)}; ${FAILURE_TEXT[reason.because]}`;
+      return `the game restart failed at ${stepText(reason.step)}; ${FAILURE_TEXT[reason.because]}`;
     case "name-not-found":
       return `the main menu does not show the right character; pick ${named(reason.frozeWith)} and press Play`;
     case "left-to-player":

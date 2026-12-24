@@ -1,6 +1,7 @@
 // The backend's part in getting out of a Frozen game, with no game: the still
 // picture on a clock handed in, and the resize, the close and the start on a
-// stand-in program and a stand-in for Steam that end with the check (#481). The cases are in backend/Protocol/RestartCheck.cs.
+// stand-in program and a stand-in for Steam that end with the check (#481).
+// The cases are in backend/Protocol/RestartCheck.cs.
 
 import { describe, expect, test } from "bun:test";
 import { hasBackend, runBackendCheck } from "./test-backend";

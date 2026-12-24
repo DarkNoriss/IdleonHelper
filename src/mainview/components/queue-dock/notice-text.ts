@@ -14,6 +14,6 @@ export const noticeText = (notice: FreezeNotice): string => {
     case "restarted":
       return `Game restarted at ${clock(notice.at)}, back after ${lasted(notice.tookMs)}, about ${lasted(notice.lostMs)} of play lost.`;
     case "stays-closed":
-      return `The restart was stopped at ${clock(notice.at)} after the app had closed the game: it stays closed.`;
+      return `The game restart was stopped at ${clock(notice.at)} after the app had closed the game: it stays closed.`;
   }
 };

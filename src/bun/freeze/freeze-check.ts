@@ -23,11 +23,10 @@ import {
 } from "../utils/cancellation-token";
 import { logger } from "../utils/logger";
 import { showsMainMenu } from "./in-play";
+import { MOVES_WITHIN_MS, seconds } from "./timing";
 
 /** A picture that stands still this long raises the suspicion; the backend's event counts it too. */
 const SUSPICION_MS = 10_000;
-/** Longer than any stall measured (1.02 s): two Frames this far apart that are the same are no hiccup. */
-const NO_HICCUP_MS = 1100;
 /** Looks are close together at first, because most stalls are short. */
 const FAST_LOOKS_FOR_MS = 10_000;
 const FAST_LOOK_MS = 1000;
@@ -150,8 +149,6 @@ const holdGame = (game: Game, hold: () => Promise<void> | null): Game =>
     ])
   ) as Game;
 
-const seconds = (ms: number): number => Math.round(ms / 1000);
-
 export const createFreezeCheck = (deps: FreezeCheckDeps) => {
   const { control } = deps;
   /** The checks and what they lead to belong to no Run, whoever set them off. */
@@ -176,7 +173,7 @@ export const createFreezeCheck = (deps: FreezeCheckDeps) => {
         picture = await look();
       }
       if (picture === null || isSame(still, picture)) {
-        await wait(NO_HICCUP_MS);
+        await wait(MOVES_WITHIN_MS);
         picture = await look();
       }
       if (isSame(still, picture)) {
@@ -229,12 +226,24 @@ export const createFreezeCheck = (deps: FreezeCheckDeps) => {
     let readAt: number | null = null;
     let reading: LocalSaveReading | null = null;
     let writeGapMs = UNKNOWN_WRITE_GAP_MS;
+    let heartbeat: number | null = null;
     let isResized = false;
     let resizeFailed = false;
 
     const limitMs = (): number => writeGapMs + 2 * LIMIT_MARGIN_MS;
     const show = (): void =>
-      deps.publish({ kind: "checking", since, limitMs: limitMs() });
+      deps.publish({
+        kind: "checking",
+        since,
+        limitMs: countFrom - openedAt + limitMs(),
+      });
+
+    const startCountAgain = (why: string): void => {
+      log("log", `${why}; the count starts again`);
+      countFrom = Date.now();
+      isResized = false;
+      show();
+    };
 
     /** Reads the Local save; whether its Heartbeat shows that the game runs. */
     const readsRunning = async (): Promise<boolean> => {
@@ -248,7 +257,15 @@ export const createFreezeCheck = (deps: FreezeCheckDeps) => {
         writeGapMs = gap;
         show();
       }
-      return reading.save.heartbeat > since + HEARTBEAT_NEWER_MS;
+      const { heartbeat: read } = reading.save;
+      const isRunning = read > since + HEARTBEAT_NEWER_MS;
+      // The write from before the freeze can come this late too. But when the
+      // clock was set back, a game that runs looks no newer than the picture.
+      if (!isRunning && heartbeat !== null && read > heartbeat) {
+        startCountAgain("the Heartbeat rose");
+      }
+      heartbeat = read;
+      return isRunning;
     };
 
     const nextLook = async (
@@ -268,12 +285,7 @@ export const createFreezeCheck = (deps: FreezeCheckDeps) => {
       failingSince = null;
       const now = Date.now();
       if (now - seenAt > LONGEST_LOOK_GAP_MS) {
-        log(
-          "log",
-          `${seconds(now - seenAt)} s without a look; the count starts again`
-        );
-        countFrom = now;
-        isResized = false;
+        startCountAgain(`${seconds(now - seenAt)} s without a look`);
       }
       seenAt = now;
       const same = isSame(picture, seen);
@@ -347,8 +359,12 @@ export const createFreezeCheck = (deps: FreezeCheckDeps) => {
           log("warn", `the game cannot be looked at - ${errorMessage(error)}`);
           return { kind: "no-picture" };
         }
-        // A PC that slept just now has not been watched: look again first.
-        if (Date.now() - seenAt <= LONGEST_LOOK_GAP_MS) {
+        // A PC that slept just now has not been watched, and a Heartbeat that
+        // rose in the last read starts the count again: look again first.
+        if (
+          Date.now() - seenAt <= LONGEST_LOOK_GAP_MS &&
+          seenAt - countFrom >= limitMs()
+        ) {
           if (isResized) {
             return {
               kind: "proven",
@@ -495,9 +511,9 @@ export const createFreezeCheck = (deps: FreezeCheckDeps) => {
         ended: async (how) => {
           const now = Date.now();
           if (how === "failed") {
-            start(isStillSince(now, NO_HICCUP_MS));
+            start(isStillSince(now, MOVES_WITHIN_MS));
           } else if (how === "completed") {
-            start(isStillSince(now - NO_HICCUP_MS, 0));
+            start(isStillSince(now - MOVES_WITHIN_MS, 0));
           }
           await checksEnded();
           if (suspectWatched === suspect) {

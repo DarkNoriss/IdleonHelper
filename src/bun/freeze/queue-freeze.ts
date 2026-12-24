@@ -7,6 +7,7 @@ import type { GameControl } from "../game/game-control";
 import type { QueueEngine } from "../queue/engine";
 import { logger } from "../utils/logger";
 import { createBlockedLook } from "./blocked-look";
+import { createFalseProofs } from "./false-proof";
 import { createFreezeCheck, type FreezeCheckDeps } from "./freeze-check";
 import { createGameRestart, type GameRestartDeps } from "./game-restart";
 import { keepCharacter } from "./kept-character";
@@ -30,12 +31,14 @@ export type QueueFreezeDeps = Pick<FreezeCheckDeps, "game" | "openLocalSave"> &
 
 export const createQueueFreeze = (deps: QueueFreezeDeps) => {
   const { control, game, openLocalSave, publish, engine } = deps;
+  const falseProofs = createFalseProofs(control);
   const block = createQueueBlock({
-    look: createBlockedLook({ game, control }),
+    look: createBlockedLook({ game, control, falseProofs }),
     publish,
     canTry: () => restart.isAllowed(),
+    arrives: (process, takesAnyone) => restart.arrives(process, takesAnyone),
     goOn: (back) => {
-      restart.forget();
+      restart.forget(back);
       engine().allowAdhoc();
       deps.onBack?.(back);
       engine().goOn();
@@ -45,6 +48,7 @@ export const createQueueFreeze = (deps: QueueFreezeDeps) => {
     control,
     engine,
     block,
+    falseProofs,
     publish,
     publishSwitch: deps.publishSwitch,
     addNotice: deps.addNotice,
@@ -84,7 +88,7 @@ export const createQueueFreeze = (deps: QueueFreezeDeps) => {
         { kind: "no-proof", because },
         { process, proven: null, character: null }
       );
-      await engine().cutOff({ frozeAt: since });
+      await engine().cutOff({ frozeAt: since, sparesCompleted: true });
     },
   });
   return {

@@ -26,6 +26,7 @@ import {
 import { createFakeGame } from "../scripts/_shared/testing/fake-game";
 import { createFrameGame } from "../scripts/_shared/testing/frame-game";
 import { lookInPlay } from "./in-play";
+import { MOVES_WITHIN_MS } from "./timing";
 
 const advance = (ms: number) =>
   // Bun 1.5 has it; the pinned bun-types (1.4.4) do not declare it yet.
@@ -72,7 +73,7 @@ describe("the look for a character in play", () => {
     control: { stillPicture: () => Promise<StillPicture> }
   ) => {
     const look = lookInPlay({ game, control });
-    await advance(1000);
+    await advance(MOVES_WITHIN_MS);
     return look;
   };
 
@@ -84,7 +85,7 @@ describe("the look for a character in play", () => {
         picture: picture("b"),
       });
       expect(control.askedAt[1]! - control.askedAt[0]!).toBeGreaterThanOrEqual(
-        1000
+        MOVES_WITHIN_MS
       );
     });
   }

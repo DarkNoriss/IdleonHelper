@@ -11,7 +11,8 @@ import type {
 } from "../../shared/freeze";
 import type { GameProcess } from "../game/game-control";
 import { logger } from "../utils/logger";
-import { type BlockedLook, type FrozenGame, isSameStart } from "./blocked-look";
+import type { BlockedLook, FrozenGame } from "./blocked-look";
+import { isSameStart } from "./false-proof";
 import type { KeptCharacter } from "./kept-character";
 
 const MINUTE_MS = 60_000;
@@ -42,6 +43,11 @@ export type QueueBlockDeps = {
   /** Whether a Game restart could go on now, if the player said so; without it
    *  none can. */
   canTry?: () => boolean;
+  /**
+   * The right character is in play in this start of the game. True: the Game
+   * restart takes over from here and ends the block itself.
+   */
+  arrives?: (process: GameProcess, takesAnyone: boolean) => boolean;
 };
 
 export type QueueBlock = ReturnType<typeof createQueueBlock>;
@@ -70,11 +76,21 @@ const buttonsFor = (
   }
 };
 
+/** The same, for a restart that can no longer be. */
+const withoutRestart = (reason: BlockReason): BlockReason => {
+  if (reason.kind === "frozen-again") {
+    return { kind: "frozen", since: reason.since, canRestart: false };
+  }
+  return "canRestart" in reason ? { ...reason, canRestart: false } : reason;
+};
+
 export const createQueueBlock = (deps: QueueBlockDeps) => {
   /** The block in force; a new `block` makes a new one, so an old look's
    *  answer is told apart. */
   let current: {
     reason: BlockReason;
+    /** While another character is in play: what counts again without one. */
+    before: { reason: BlockReason; nextTryAt: number | null } | null;
     frozen: FrozenGame | null;
     waitMs: number;
     /** The Queue was emptied since: no character is kept any more. */
@@ -175,6 +191,9 @@ export const createQueueBlock = (deps: QueueBlockDeps) => {
       (result.because === "other-character" && takesAnyone)
     ) {
       const { process } = result.picture;
+      if (result.inPlay && deps.arrives?.(process, takesAnyone)) {
+        return;
+      }
       const back: BackInPlay = {
         process,
         isRestarted:
@@ -188,12 +207,22 @@ export const createQueueBlock = (deps: QueueBlockDeps) => {
       return;
     }
     if (result.because === "other-character") {
+      asked.before ??= { reason: asked.reason, nextTryAt: asked.nextTryAt };
       asked.reason = {
         kind: "other-character",
         frozeWith: asked.frozen?.character?.calledInSave ?? null,
       };
       // From here on the player has the word.
       asked.nextTryAt = null;
+    } else if (
+      asked.before !== null &&
+      (result.because === "main-menu" || result.because === "no-look")
+    ) {
+      const { reason, nextTryAt } = asked.before;
+      asked.before = null;
+      asked.reason = reason;
+      asked.nextTryAt =
+        nextTryAt !== null && nextTryAt > Date.now() ? nextTryAt : null;
     }
     logger.log(
       `queue: still blocked, ${result.because}${result.because === "no-look" ? ` (${result.error})` : ""}; next look in ${asked.waitMs / MINUTE_MS} min`
@@ -228,17 +257,20 @@ export const createQueueBlock = (deps: QueueBlockDeps) => {
      * Blocks the Queue, or gives the block a new reason; the looks start anew.
      * A Run in progress is not touched: block first, then cut it off. What is
      * kept of the character goes with `frozen`, so hand on `frozen()` when
-     * only the reason is new. `nextTryAt` is only shown.
+     * only the reason is new. `nextTryAt` is only shown. `before`: what an
+     * `other-character` goes back to when nobody is in play any more.
      */
     block: (
       reason: BlockReason,
       frozen: FrozenGame | null = null,
-      nextTryAt: number | null = null
+      nextTryAt: number | null = null,
+      before: BlockReason | null = null
     ): void => {
       clearTimer();
       looking = false;
       current = {
         reason,
+        before: before && { reason: before, nextTryAt: null },
         frozen,
         waitMs: FIRST_LOOK_MS,
         isEmptied: false,
@@ -273,6 +305,9 @@ export const createQueueBlock = (deps: QueueBlockDeps) => {
     dropNextTry: (): void => {
       if (current !== null) {
         current.nextTryAt = null;
+        if (current.before !== null) {
+          current.before.nextTryAt = null;
+        }
         publish();
       }
     },
@@ -302,12 +337,10 @@ export const createQueueBlock = (deps: QueueBlockDeps) => {
       if (current.frozen !== null) {
         current.frozen = { ...current.frozen, character: null };
       }
-      const { reason } = current;
-      if (reason.kind === "frozen-again") {
-        const { since } = reason;
-        current.reason = { kind: "frozen", since, canRestart: false };
-      } else if ("canRestart" in reason) {
-        current.reason = { ...reason, canRestart: false };
+      current.reason = withoutRestart(current.reason);
+      if (current.before !== null) {
+        const reason = withoutRestart(current.before.reason);
+        current.before = { reason, nextTryAt: null };
       }
       current.nextTryAt = null;
       publish();

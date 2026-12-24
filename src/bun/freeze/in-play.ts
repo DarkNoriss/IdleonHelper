@@ -7,9 +7,7 @@ import type { Game, Target } from "../game/game";
 import type { GameControl, StillPicture } from "../game/game-control";
 import { MAIN_MENU_PLAY } from "../scripts/game-nav/main-menu";
 import { createCancellationToken, delay } from "../utils/cancellation-token";
-
-/** A game that runs never shows the same Frame this long. */
-export const MOVES_WITHIN_MS = 1000;
+import { MOVES_WITHIN_MS } from "./timing";
 
 /** ITEMS, MAP and CODEX stand at the bottom of the Frame on every map; an open
  *  panel can hide some of them. Play is on the main menu only. */

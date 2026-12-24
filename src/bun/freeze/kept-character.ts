@@ -15,9 +15,9 @@ import {
 import { logger } from "../utils/logger";
 
 export type KeptCharacter = {
-  /** The picture of its name on the frozen Frame; null when that shows no bar. */
+  /** The picture of its name on the Frame of the proof; null when that shows no bar. */
   readonly name: NamePicture | null;
-  /** AUTO on the frozen Frame; null when its button is not there. */
+  /** AUTO on the Frame of the proof; null when its button is not there. */
   readonly auto: "on" | "off" | null;
   /** Its place in the Local save's list of `count` names, from 0; null when
    *  it is not in it. */
@@ -42,7 +42,7 @@ const orNull = async <T>(
   }
 };
 
-/** Takes what is to be kept from the frozen Frame and the save of the proof. */
+/** Takes what is to be kept from the Frame of the proof and the save of the proof. */
 export const keepCharacter = async ({
   game,
   control,
