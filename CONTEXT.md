@@ -389,6 +389,10 @@ _Avoid_: Safe tile, gold
 The damage the tiles revealed in a **Turn** deal when the player attacks. The best one ever is kept for good.
 _Avoid_: Attack, score
 
+**Play rule**:
+How a **Turn** is played: after how many safe tiles to attack, whether to go on while a **Block** is left, whether **Golden Tiles** come first, and whether to use the button that shows a **Depth Charge**. It is chosen anew each **Turn**.
+_Avoid_: Strategy, policy, stop number (that is only a part of it)
+
 **Mine Currency**:
 What **Minehead**'s upgrades cost. It comes with **Research** time, not from playing.
 _Avoid_: Mines, coins, bucks (those are the Sushi Station's)
