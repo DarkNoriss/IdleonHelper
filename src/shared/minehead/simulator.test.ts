@@ -1,8 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { seeded } from "../seeded";
-import { clickButton, clickTile, dealGrid } from "./deal";
 import {
-  attack,
   type GameKit,
   type MineheadGame,
   newTurn,
@@ -15,7 +13,8 @@ import {
   simulateGame,
   simulateNewGame,
 } from "./simulator";
-import { kitWith, LIVE, LIVE_BASE_DAMAGE } from "./testing/kits";
+import { kitWith, LIVE, LIVE_BASE_DAMAGE, RICH } from "./testing/kits";
+import { playOnGrids } from "./testing/play-game";
 
 const ONE_TILE: PlayRule = {
   attackAfter: 1,
@@ -23,31 +22,6 @@ const ONE_TILE: PlayRule = {
   goldenFirst: false,
   button: "never",
 };
-
-/** Everything a game can have, for an account far ahead. */
-const RICH = kitWith(
-  {
-    numbas: 10,
-    gridExpansion: 11,
-    bettahNumbahs: 72,
-    extraLives: 2,
-    goldenTiles: 7,
-    bigHitCombos: 40,
-    boomBlocker: 2,
-    finalRoundFury: 9,
-    multiplierMadness: 4,
-    moarMoarMultis: 30,
-    tripleCrownHunter: 40,
-    crownCraze: 20,
-    legalCheatingButton: 4,
-    awesomeAdditives: 3,
-    alwaysAdding: 30,
-    clutchOvertimeBlock: 1,
-    jackpotTime: 100,
-    recordBreakingJackpots: 2,
-  },
-  { depthCharges: 5, square146: 10, square166: 2 }
-);
 
 const hpOf = (shown: number) => shown / LIVE_BASE_DAMAGE;
 
@@ -76,33 +50,10 @@ const playedOnGrids = (
   let taken = 0;
   let turns = 0;
   for (let n = 0; n < games; n++) {
-    const random = seeded(1_000_000 + n);
-    const game = startGame(kit, hp);
-    while (game.hp > 0 && game.lives > 0) {
-      turns++;
-      const grid = dealGrid(kit, game.goldenTiles, random);
-      game.turn = newTurn(kit, grid.filter(({ golden }) => golden).length);
-      for (;;) {
-        const move = nextMove(kit, game, rule);
-        if (move === "attack") {
-          attack(kit, game);
-          break;
-        }
-        if (move === "button") {
-          clickButton(game, grid, random);
-          continue;
-        }
-        const places = grid.flatMap(({ revealed, saved, golden }, i) =>
-          !revealed && !saved && golden === (move === "golden") ? [i] : []
-        );
-        const at = places[Math.floor(random() * places.length)]!;
-        if (clickTile(kit, game, grid, at, random) === "life") {
-          break;
-        }
-      }
-    }
-    won += game.hp <= 0 ? 1 : 0;
+    const game = playOnGrids(kit, hp, () => rule, seeded(1_000_000 + n));
+    won += game.won ? 1 : 0;
     taken += Math.min(hp, hp - game.hp);
+    turns += game.turns;
   }
   return { won: won / games, taken: taken / games, turns: turns / games };
 };

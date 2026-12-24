@@ -26,7 +26,7 @@ After three clicks that did nothing the Script closes a **Lava message** if ther
 After each click one read of the whole grid, since a Jackpot opens other tiles too, with the lives and **Blocks**. The **Golden Tiles** left, the uses, the additive bonus, the crowns and the HP are read at the start of each Turn, and the **Hit** before ATTACK.
 
 - **A tile that cannot be read** is read again for up to 1.5 s, as covers fly over their neighbours. Then the lives decide: one less, and it was a Depth Charge that ended the Turn; a Block less, and it was one that did not. Else it counts as revealed and adds nothing (ADR 0074).
-- **Lives and Blocks are told by colour**, not by place: the hearts move up when a Block goes.
+- **Lives and Blocks are told by colour**, not by place: a **Block** is drawn over a life, so one Block and four hearts are 5 lives, and the heart shows once the Block goes (game code, and the Frames of #539; corrected with #567).
 - **The Hit has two sources**: the one shown before ATTACK and the fall of the HP after it. If the first cannot be read, the Script attacks all the same and compares by the second.
 - **A Lava message** covers ATTACK and the Hit. It is closed at the start of a Turn, before a tile is revealed, when a click that slips onto ATTACK does nothing. If it comes in the middle of a Turn, its X is clicked at Frame y 50, 4 px clear of ATTACK.
 

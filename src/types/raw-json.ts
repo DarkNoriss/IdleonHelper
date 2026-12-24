@@ -244,8 +244,10 @@ export type IdleonRawData = {
 
   /** Menagerie state, a JSON-encoded array of arrays.
    *
-   * Used by: `parseSushiStation` (Doublers owned).
-   * @see docs/game-data/sushi-station.md */
+   * Used by: `parseSushiStation` (Doublers owned), `parseMinehead` (Minehead
+   * Doublers owned).
+   * @see docs/game-data/sushi-station.md
+   * @see docs/game-data/minehead.md#doublers */
   Menagerie?: string;
 
   // ── Sushi station / world-7 ─────────────────────────────────────────────
@@ -253,7 +255,8 @@ export type IdleonRawData = {
    *  upgrade levels, Fires, fuel/bucks/Shakers, discovery, Knowledge).
    *
    * Used by: `parseSushiStation`, `src/parsers/alchemy.ts` (unique sushi),
-   * `boardFromSave` (`src/shared/sushi/board.ts`).
+   * `boardFromSave` (`src/shared/sushi/board.ts`), `parseMinehead` (kinds of
+   * Sushi found).
    * @see docs/game-data/sushi-station.md */
   Sushi?: string;
 

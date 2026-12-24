@@ -22,6 +22,18 @@ const daily = (data: Record<string, unknown> = {}) =>
 const jewelCogs = (data?: Record<string, unknown>) =>
   daily(data).allowances.find(({ allowance }) => allowance === "jewelCogs");
 
+const RESEARCH = JSON.parse(sampleSave.data.Research) as unknown[][];
+/** `Research` with numbers of one of its lists changed. */
+const research = (list: number, values: Record<number, unknown>) => ({
+  Research: JSON.stringify(
+    RESEARCH.map((old, i) =>
+      i === list ? Object.assign([...old], values) : old
+    )
+  ),
+});
+const minehead = (data?: Record<string, unknown>) =>
+  daily(data).allowances.find(({ allowance }) => allowance === "minehead");
+
 /** A Sample Save list with places changed. */
 const changed = (
   key: "CogO" | "Tower",
@@ -44,8 +56,8 @@ const RESET = {
 const LOST_AT = 1_800_007_200_000;
 
 describe("the Daily allowances of a Save", () => {
-  it("are the gem-boss kills and the Jewel Cogs, with what a daily Script needs", () => {
-    expect(daily(RESET).allowances).toEqual([
+  it("are the gem-boss kills, the Jewel Cogs and the daily tries, with what a daily Script needs", () => {
+    expect(daily({ ...RESET, ...research(7, { 8: 3 }) }).allowances).toEqual([
       {
         allowance: "gemBossKills",
         left: 10,
@@ -60,6 +72,14 @@ describe("the Daily allowances of a Save", () => {
         blockedBy: null,
         lostAt: LOST_AT,
         page: "world3/construction",
+        script: null,
+      },
+      {
+        allowance: "minehead",
+        left: 3,
+        blockedBy: null,
+        lostAt: LOST_AT,
+        page: "world7/minehead",
         script: null,
       },
     ]);
@@ -88,19 +108,35 @@ describe("the Daily allowances of a Save", () => {
   it("leave out an allowance with a number that cannot be read", () => {
     const names = (data: Record<string, unknown>) =>
       daily(data).allowances.map(({ allowance }) => allowance);
-    expect(names({ OptLacc: [] })).toEqual([]);
-    expect(names({ OptLacc: optLacc({ 195: "x", 414: "x" }) })).toEqual([]);
-    expect(names({ Gaming: "" })).toEqual(["gemBossKills"]);
-    expect(names({ Spelunk: "" })).toEqual(["gemBossKills"]);
-    expect(names({ Tower: "" })).toEqual(["gemBossKills"]);
-    expect(names({ CogO: "" })).toEqual(["gemBossKills"]);
+    expect(names({ OptLacc: [] })).toEqual(["minehead"]);
+    expect(names({ OptLacc: optLacc({ 195: "x", 414: "x" }) })).toEqual([
+      "minehead",
+    ]);
+    expect(names({ Gaming: "" })).toEqual(["gemBossKills", "minehead"]);
+    expect(names({ Spelunk: "" })).toEqual(["gemBossKills", "minehead"]);
+    expect(names({ Tower: "" })).toEqual(["gemBossKills", "minehead"]);
+    expect(names({ CogO: "" })).toEqual(["gemBossKills", "minehead"]);
+  });
+
+  it("have no daily try left without Minehead, or with all Opponents beaten", () => {
+    expect(minehead(research(7, { 4: 31, 8: 2 }))?.left).toBe(2);
+    expect(minehead(research(7, { 4: 32, 8: 2 }))?.left).toBe(0);
+    expect(minehead(research(0, { 129: 0 }))?.left).toBe(0);
+    expect(minehead(research(7, { 8: 0 }))?.left).toBe(0);
+  });
+
+  it("leave out the daily tries when the Save does not tell them", () => {
+    expect(minehead(research(7, { 8: "x" }))).toBeUndefined();
+    expect(minehead(research(7, { 4: "x" }))).toBeUndefined();
+    expect(minehead(research(0, { 129: "x" }))).toBeUndefined();
+    expect(minehead({ Research: "" })).toBeUndefined();
   });
 
   it("do not know when they are lost without both of the game's clocks", () => {
     for (const TimeAway of ["", '{"GlobalTime":1}', '{"ShopRestock":1}']) {
       expect(
         daily({ TimeAway }).allowances.map(({ lostAt }) => lostAt)
-      ).toEqual([null, null]);
+      ).toEqual([null, null, null]);
     }
   });
 });

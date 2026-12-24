@@ -18,16 +18,12 @@ const notes = ({ doubled, maxed, open, opensAt }: UpgradeGlance): string =>
     .filter((note) => note !== "")
     .join(" · ");
 
-/** The row of the Minehead upgrades. The list to buy, its switch and its
- *  button come with the plan and its modes. */
+/** Every Minehead upgrade with its level. */
 export const Upgrades = ({ glance }: { glance: MineheadGlance }) => {
   const { upgrades, level } = glance;
   const open = upgrades.filter((upgrade) => upgrade.open).length;
   return (
-    <details
-      className="rounded-[5px] border border-border bg-panel font-mono"
-      open
-    >
+    <details className="rounded-[5px] border border-border bg-panel font-mono">
       <summary className="cursor-pointer px-3 py-2.5 text-[12px] text-foreground">
         Minehead upgrades
         <span className="ml-3 text-[10.5px] text-text-dim">
