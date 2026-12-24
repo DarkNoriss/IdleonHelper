@@ -9,7 +9,7 @@ type UnfinishedNoticeProps = {
   children?: ReactNode;
 };
 
-/** Nothing while no game stands, the button neither. */
+/** Nothing while the app knows of no game. */
 export const UnfinishedNotice = ({ game, children }: UnfinishedNoticeProps) => {
   if (game === null) {
     return null;

@@ -4,7 +4,7 @@ import { describe, expect, it } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { UnfinishedBlock } from "@/app/pages/unfinished-block";
-import { UnfinishedNotice } from "@/app/pages/world-7/minehead/unfinished-notice";
+import { PageTop } from "@/app/pages/world-7/minehead/page-top";
 import type { UnfinishedMineheadGame } from "@/types/scripts";
 import { standsText } from "./unfinished-game";
 
@@ -18,7 +18,9 @@ const textOf = (html: string) =>
     .replace(/\s+/g, " ")
     .trim();
 const page = (game: UnfinishedMineheadGame | null) =>
-  renderToStaticMarkup(createElement(UnfinishedNotice, { game }, "finish"));
+  renderToStaticMarkup(
+    createElement(PageTop, { game, finish: (look) => `[${look} finish]` })
+  );
 const dashboard = (game: UnfinishedMineheadGame | null) =>
   renderToStaticMarkup(
     createElement(UnfinishedBlock, { game, open: () => {} })
@@ -28,12 +30,19 @@ describe("an unfinished Minehead game", () => {
   it("stands on the page with its Turn, HP, lives and finish", () => {
     const text = textOf(page(PLAYED));
     expect(text).toContain("Turn 4, 6,049 HP and 3 lives left");
-    expect(text).toEndWith("finish");
+    expect(text).toEndWith("[main finish]");
     expect(textOf(page(ONLY_SEEN))).toContain("not read yet");
   });
 
+  it("can be finished from the page's title, known to the app or not", () => {
+    for (const game of [null, ONLY_SEEN, PLAYED]) {
+      expect(textOf(page(game))).toContain("minehead [secondary finish]");
+    }
+  });
+
   it("is not on the page nor the dashboard while none is known", () => {
-    expect(page(null)).toBe("");
+    expect(textOf(page(null))).not.toContain("stands:");
+    expect(textOf(page(null))).not.toContain("[main finish]");
     expect(dashboard(null)).toBe("");
   });
 
