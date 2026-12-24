@@ -228,11 +228,35 @@ describe("what it does not see", () => {
     expect(run.screen.at).toBe("world");
   });
 
+  test("a Cog of a picture that is not known is collected all the same", async () => {
+    const run = sim({
+      looks: "other",
+      jewelCogsLeft: 1,
+      taken: 4,
+      waiting: [2, 0, 0, 7],
+      refill: 5,
+      free: EVERY_PLACE.slice(100, 100 + KEPT_FREE + 7),
+    });
+    await run.collect();
+    expect(run.cogs.did.map((one) => one.split(" to ")[0])).toEqual([
+      "jewel",
+      ...Array.from({ length: 5 }, () => "cog of 3"),
+      "cog of 0",
+    ]);
+    // Which of the two the first one is cannot be told.
+    expect(run.published).toEqual([null]);
+    expect(said(run)).toContain(
+      "collected 1 Nooby Cog, 5 Ulti Cogs, 1 Cog of a kind not known"
+    );
+    expect(run.screen.at).toBe("world");
+  });
+
   test("a place it cannot read after the click: unknown, not counted", async () => {
     const taken: string[] = [];
     const run = sim({
       jewelCogsLeft: 5,
-      covered: (read) => read === "spare 100" && taken.length > 0,
+      // Something lies over the page.
+      covered: (read) => read.startsWith("spare") && taken.length > 0,
       onClick: (click) => {
         if (click.startsWith("collect")) {
           taken.push(click);
