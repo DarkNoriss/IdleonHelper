@@ -53,7 +53,9 @@ The four together agreed with the screen for the 13th and 14th **Opponent**, 3 a
 | `Spelunk[51]`     | int[]       | The **Minehead upgrades** that hold a **Minehead Doubler**, by index: each counts twice for good. `[]` with none | N.js, `UpgradeQTY`            | game code  | 2026-12-24 |
 | `Menagerie[3][8]` | int, level  | Menagerie boost 8: one Minehead Doubler a level                                                                  | N.js, `MineheadDoublersOwned` | game code  | 2026-12-24 |
 
-Owned = `Menagerie[3][8]` + 3 with `BundlesReceived.ban_l` + companion 149 (1, or 2 upgraded) (game code). The last two also count in full for the Sushi Station's [Doublers](sushi-station.md#doublers). Available = owned - length of `Spelunk[51]`. The parser reads the doubled upgrades only.
+Owned = `Menagerie[3][8]` + 3 with `BundlesReceived.ban_l` + companion 149 (1, or 2 upgraded) (game code). The last two also count in full for the Sushi Station's [Doublers](sushi-station.md#doublers). Available = owned - length of `Spelunk[51]`. `parseMinehead` reads both the doubled upgrades and the number owned (#565). A source it cannot read makes the number **unknown**, unlike the Sushi Station's count, which takes it for 0. The **Sample Save** carries no purchases, so the number is unknown there. A pet bonus token (`OptLacc[606]`) turns companion 149 on here too: `guess`, taken over from the Sushi Station's Doublers, which read the same companion.
+
+**Which upgrades take one** is a list of the game, `CustomLists.Research[59]` (game code): 0, 3 to 5, 7 to 11, 13 to 16, 18, 21 to 23 and 25 to 27, `takesDoubler` in `src/shared/minehead/tables.ts`. The ranking on the **Minehead page** names no other and none that holds one already. Whether the game also asks for the Research level or a first level of the upgrade is **unknown**; the ranking names none at level 0, as there is nothing to double yet.
 
 ## The daily reset
 
@@ -78,7 +80,7 @@ All game code, but for the win and the try given back, which were seen on the sc
 
 ## Base damage and Mine Currency per hour
 
-Both are **measured on the screen** (ADR 0074), so the parser reads little more than what splits a measured number for the next level of an upgrade: `Tower[23]`, beside the levels and the best **Hit**. One case adds base damage up from the Save: an **unfinished game** of which the app remembers nothing, until its first **Hit** shows the true one (ADR 0075, `src/shared/minehead/base-damage.ts`). For that the parser reads `Sailing[3][38]` too. The other terms are here for whoever adds them up. All are game code, 2026-12-24.
+Both are **measured on the screen** (ADR 0074), so the parser reads little more than what splits a measured number for the next level of an upgrade: `Tower[23]`, beside the levels and the best **Hit**. One case adds base damage up from the Save: an **unfinished game** of which the app remembers nothing, until its first **Hit** shows the true one (ADR 0075, `src/shared/minehead/base-damage.ts`). For that the parser reads `Sailing[3][38]` too. It reads `Sushi[5]` for the discount on every upgrade. The other terms are here for whoever adds them up. All are game code, 2026-12-24.
 
 | Key                     | Type / unit   | Meaning                                                                                                                                       | Confidence |
 | ----------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
@@ -132,9 +134,12 @@ currency/hour = G129 * (1 + Event44) * (1 + G148/100) * max(1, Outpost) * (1 + S
 
 **The two server values**, `A_MineHP` and `A_MineCost`, are in no Save. The game reads them from its own server, and one below 1 counts as 1. Public test Saves of 2026-08-10 to 2026-10-10 have 1.01 and 1.31, and the HP and the costs seen on 2026-12-24 agree with these. They matter only from the 11th **Opponent** and from upgrade 10 on, so an HP or a cost on the screen gives them.
 
+**Mine Currency per hour from two Saves** (#565): the gain in `Research[7][5]` over the game's clock (`TimeAway.GlobalTime`) between two Saves with the same **Minehead upgrades**, the same **Opponents** beaten and at most 15 minutes apart, since the clock goes on while the game is closed and the pay does not. So it is the rate while the game runs. Not compared with the screen yet.
+
 ## Open questions
 
 1. What `Research[8][30..49]` is for.
 2. What `S` in the Outpost bonus counts. Not needed while the currency is measured.
 3. Each letter of the cuts by itself, seen in the game. Only their sum was.
 4. How an account that never opened Minehead stores `Research[7]`, `[8]` and `Spelunk[51]`. The parser says unknown for what is not there.
+5. Whether a **Minehead Doubler** can go on an upgrade that the Research level does not open or that has no level.

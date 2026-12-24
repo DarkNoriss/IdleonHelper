@@ -57,7 +57,7 @@ const render = (data: Data = {}): string => {
       state:
         glance === null
           ? { kind: "no-minehead" }
-          : { kind: "ready", glance, newer: false },
+          : { kind: "ready", glance, newer: false, perHour: null },
     })
   );
 };

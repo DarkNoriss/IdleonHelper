@@ -27,7 +27,7 @@ import { UPGRADE, UPGRADES } from "./tables";
 /** A currency upgrade must bring back this many times its cost ... */
 const PAYS_BACK = 2;
 /** ... within this time. */
-const PAYBACK_HOURS = 30 * 24;
+export const PAYBACK_HOURS = 30 * 24;
 /** The longest it saves up for one upgrade. */
 const SAVE_UP_HOURS = 7 * 24;
 /** What it buys while it saves up costs less than this share of the target. */

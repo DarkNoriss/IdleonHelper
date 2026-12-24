@@ -1,6 +1,12 @@
 // The Minehead page's glance, kept off the render (ADR 0014): the page
 // paints at once and the glance lands when the worker answers.
 import { useEffect, useState } from "react";
+import {
+  type CurrencyWatch,
+  NO_CURRENCY_RATE,
+  perHourNow,
+  watchCurrency,
+} from "./currency-rate";
 import type { MineheadGlance } from "./glance";
 import { pageGlanceReader } from "./glance-off-thread";
 
@@ -15,11 +21,15 @@ export type GlanceState =
       readonly glance: MineheadGlance;
       /** A newer Save is being read; the glance is of the one before. */
       readonly newer: boolean;
+      /** Mine Currency per hour while the game runs, from two Saves; null while
+       *  it is not known. */
+      readonly perHour: number | null;
     };
 
 type Read = {
   readonly rawJson: string;
   readonly result: MineheadGlance | null | "failed";
+  readonly watch: CurrencyWatch;
 };
 
 /** The last Save read, so coming back to the page shows it at once. */
@@ -40,7 +50,12 @@ export const useGlance = (rawJson: string): GlanceState => {
     let live = true;
     const land = (result: Read["result"]) => {
       if (live) {
-        last = { rawJson, result };
+        const seen = last?.watch ?? NO_CURRENCY_RATE;
+        const watch =
+          result === null || result === "failed"
+            ? seen
+            : watchCurrency(seen, result.currency);
+        last = { rawJson, result, watch };
         setRead(last);
       }
     };
@@ -67,5 +82,10 @@ export const useGlance = (rawJson: string): GlanceState => {
       ? { kind: "reading" }
       : { kind: read.result === null ? "no-minehead" : "failed" };
   }
-  return { kind: "ready", glance: read.result, newer };
+  return {
+    kind: "ready",
+    glance: read.result,
+    newer,
+    perHour: perHourNow(read.watch, read.result.currency.account),
+  };
 };

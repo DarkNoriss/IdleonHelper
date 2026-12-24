@@ -24,6 +24,8 @@ export type MineheadSave = {
   upgradeLevels: (number | null)[];
   /** The Minehead upgrades that hold a Minehead Doubler, by index. */
   doubledUpgrades: number[] | null;
+  /** Minehead Doublers owned, placed or not. */
+  doublersOwned: number | null;
   /** Jelly Operator bosses beaten: one of its bonuses is a Golden Tile. */
   jellyBosses: number | null;
   /** The level of the Summereading Shrine, which the Dancing Coral bonus in
@@ -31,6 +33,12 @@ export type MineheadSave = {
   summereadingLevel: number | null;
   /** The tier of the Sailing artifact that raises base damage. */
   damageArtifact: number | null;
+  /** The bonus of Grid square 146 in percent: Big Hit Combos adds up with it. */
+  square146: number | null;
+  /** The level of Grid square 166, which can save from a Depth Charge. */
+  square166: number | null;
+  /** Kinds of Sushi found: from some on every Minehead upgrade costs less. */
+  sushiKinds: number | null;
   depthChargeCuts: DepthChargeCuts;
 };
 
