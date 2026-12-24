@@ -4,6 +4,7 @@
 import { cogSlotPrice } from "../../../../../shared/construction/cog-slots";
 import type { RawJson } from "../../../../../types/raw-json";
 import type { Point, ReadSlotsRequest, SlotRead } from "../../../../game/game";
+import type { SpareSeen } from "../construction-screen";
 import {
   createConstructionSim,
   nothing,
@@ -21,7 +22,15 @@ export type CogsState = {
   flags: Set<number>;
   /** The Cog slot with the box over it. */
   selected: number | null;
-  /** What the game took: "flag on 3", "flag off 3", "open 3". */
+  /** The page of the Spare places in view, from 1. */
+  page: number;
+  /** All 120 Spare places. */
+  spares: SpareSeen[];
+  /** Cogs that wait at each maker. */
+  waiting: number[];
+  jewelCogsLeft: number;
+  /** What the game took: "flag on 3", "flag off 3", "open 3", "jewel to 7",
+   *  "cog of 3 to 7". */
   did: string[];
 };
 
@@ -29,6 +38,15 @@ export type CogsOptions = {
   locked?: Record<number, number>;
   flags?: number[];
   switches?: Partial<Record<SwitchName, boolean>>;
+  page?: number;
+  /** The free Spare places; Cogs lie on the others. */
+  free?: number[];
+  /** How many Spare places the account has. */
+  places?: number;
+  waiting?: number[];
+  jewelCogsLeft?: number;
+  /** The Ulti Cogs that wait again a second after a Jewel Cog. */
+  refill?: number;
   save: RawJson | null;
   at?: SimState["at"];
   tab?: SimState["tab"];
@@ -37,6 +55,20 @@ export type CogsOptions = {
   /** Reads that something covers: "slot 3", "count", "switch trash". */
   covered?: (read: string, cogs: CogsState) => boolean;
 };
+
+const PAGE_MASKS = [
+  -521_426_891, -365_442_958, -580_209_319, 1_206_706_947, 694_080_162,
+  1_006_285_402, 526_214_108, 1_219_693_743,
+];
+const PICTURES: Record<SpareSeen, { bright: number; mask: number }> = {
+  empty: { bright: 0, mask: 0 },
+  cog: { bright: 294, mask: 477_881_576 },
+  jewel: { bright: 432, mask: 1_147_772_989 },
+  small: { bright: 120, mask: -546_796_951 },
+  other: { bright: 300, mask: 77 },
+};
+const NONE_WAITING = [229_188_948, 962_480_540, 2_129_828_235, -1_989_268_749];
+const SPARES = Array.from({ length: 120 }, (_, spare) => spare);
 
 const FLAGS = 4;
 /** The game looks for full Flags only so often. */
@@ -101,6 +133,12 @@ export const createCogsSim = (options: CogsOptions) => {
     ),
     flags: new Set(options.flags),
     selected: null,
+    page: options.page ?? 1,
+    spares: SPARES.map((spare) =>
+      options.free?.includes(spare) ? "empty" : "cog"
+    ),
+    waiting: [...(options.waiting ?? [0, 0, 0, 0])],
+    jewelCogsLeft: options.jewelCogsLeft ?? 0,
     did: [],
   };
   let openFor = 0;
@@ -120,6 +158,27 @@ export const createCogsSim = (options: CogsOptions) => {
       cogs.did.push(`flag off ${slot}`);
     }
     cogs.selected = slot;
+  };
+
+  let refillIn = 0;
+  const collect = (maker: number) => {
+    const spare = cogs.spares.findIndex(
+      (seen, i) => seen === "empty" && i < (options.places ?? 120)
+    );
+    if (!cogs.switches.shelf || cogs.waiting[maker] === 0 || spare === -1) {
+      return;
+    }
+    if (maker === 3 && cogs.waiting[3]! >= 6 && cogs.jewelCogsLeft > 0) {
+      cogs.jewelCogsLeft--;
+      cogs.waiting[3] = 0;
+      refillIn = 1000;
+      cogs.spares[spare] = "jewel";
+      cogs.did.push(`jewel to ${spare}`);
+      return;
+    }
+    cogs.waiting[maker]!--;
+    cogs.spares[spare] = "cog";
+    cogs.did.push(`cog of ${maker} to ${spare}`);
   };
 
   const readSlot = (point: Point, region: "24x6" | "4x6"): SlotRead => {
@@ -149,6 +208,12 @@ export const createCogsSim = (options: CogsOptions) => {
     },
     tick: (ms) => {
       openFor += ms;
+      if (refillIn > 0) {
+        refillIn -= ms;
+        if (refillIn <= 0) {
+          cogs.waiting[3] = options.refill ?? 0;
+        }
+      }
       if (openFor >= LOOKS_MS) {
         for (const slot of cogs.flags) {
           if (cogs.locked.get(slot)! >= cogSlotPrice(slot)) {
@@ -173,6 +238,20 @@ export const createCogsSim = (options: CogsOptions) => {
         }
         return x >= 174 && x <= 250 ? "neutral" : "other";
       }
+      if (y >= 335 && y <= 365) {
+        if (x >= 20 && x <= 50) {
+          return "page back";
+        }
+        if (x >= 91 && x <= 121) {
+          return "page on";
+        }
+      }
+      if (cogs.switches.shelf && x >= 156 && x <= 326) {
+        const maker = Math.floor((y - 113) / 95);
+        return x >= 256 && y >= 113 + 95 * maker && y < 145 + 95 * maker
+          ? `collect ${maker}`
+          : "shelf";
+      }
       const slot = slotAt(point);
       return slot === undefined ? "other" : `slot ${slot}`;
     },
@@ -183,6 +262,15 @@ export const createCogsSim = (options: CogsOptions) => {
         return;
       }
       cogs.selected = null;
+      if (what === "page") {
+        cogs.page = Math.min(
+          8,
+          Math.max(1, cogs.page + (of === "on" ? 1 : -1))
+        );
+      }
+      if (what === "collect") {
+        collect(Number(of));
+      }
       if (what === "switch") {
         cogs.switches[of as SwitchName] = !cogs.switches[of as SwitchName];
       }
@@ -203,6 +291,25 @@ export const createCogsSim = (options: CogsOptions) => {
           return positions.map((point) => readSlot(point, "24x6"));
         case "4x6":
           return positions.map((point) => readSlot(point, "4x6"));
+        case "16x16":
+          return positions.map(() => ({
+            ...nothing,
+            mask: isCovered("page") ? 3 : PAGE_MASKS[cogs.page - 1]!,
+          }));
+        case "34x24":
+          return positions.map((_, i) => {
+            const spare = (cogs.page - 1) * 15 + i;
+            return { ...nothing, ...PICTURES[cogs.spares[spare]!] };
+          });
+        case "46x14":
+          return positions.map(({ y }) => {
+            const maker = (y - 112) / 95;
+            const isNone =
+              cogs.switches.shelf &&
+              cogs.waiting[maker] === 0 &&
+              !isCovered(`waiting ${maker}`);
+            return { ...nothing, mask: isNone ? NONE_WAITING[maker]! : 4 };
+          });
         case "44x10": {
           const { selected } = cogs;
           if (selected === null) {
@@ -224,10 +331,18 @@ export const createCogsSim = (options: CogsOptions) => {
           return null;
       }
     },
-    text: ({ region }) =>
-      region.y === 52 && !isCovered("count")
-        ? `FlagsPlaced??${cogs.flags.size === 0 ? "O" : cogs.flags.size}?4`
-        : "",
+    text: ({ region }) => {
+      if (region.y === 52) {
+        return isCovered("count")
+          ? ""
+          : `FlagsPlaced??${cogs.flags.size === 0 ? "O" : cogs.flags.size}?4`;
+      }
+      const maker = (region.y - 110) / 95;
+      const waiting = cogs.waiting[maker];
+      return cogs.switches.shelf && waiting && !isCovered(`waiting ${maker}`)
+        ? `${maker === 3 ? "?" : ""}${waiting}?E?T`
+        : "";
+    },
   };
 
   const { deps, state, logs } = createConstructionSim({

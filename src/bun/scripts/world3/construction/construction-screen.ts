@@ -8,6 +8,7 @@
 // the game's font images, as the others can be, which match the Frames.
 
 import { BUILDINGS } from "../../../../shared/construction/buildings";
+import { SPARE_PAGE } from "../../../../shared/construction/cog-drags";
 import { FLAGS } from "../../../../shared/construction/cog-slots";
 import { BOARD_PLACES } from "../../../../shared/construction/rules";
 import type {
@@ -16,7 +17,7 @@ import type {
   ReadSlotsRequest,
   SlotRead,
 } from "../../../game/game";
-import { headingText } from "../../_shared/game-text";
+import { boldText, headingText } from "../../_shared/game-text";
 import { TIER_LABEL } from "../../world7/sushi-station/board-reader";
 
 type Eyes = Pick<Game, "readSlots" | "readText">;
@@ -357,6 +358,11 @@ export const readDisplay = async (game: Eyes): Promise<DisplayMode | null> => {
   return DISPLAY_BRIGHT.get(bright!) ?? null;
 };
 
+/** One page back or on. At the first and the last page nothing happens. */
+export const PAGE_ARROWS = {
+  back: { x: 35, y: 350 },
+  on: { x: 106, y: 350 },
+} as const satisfies Record<string, Point>;
 const PAGE: Point = { x: 89, y: 350 };
 const PAGE_DIGIT = { width: 16, height: 16, brightV: 170 } as const;
 const PAGE_MASKS = [
@@ -376,6 +382,82 @@ export const readPage = async (game: Eyes): Promise<number | null> => {
   );
   const page = PAGE_MASKS.indexOf(mask ?? 0);
   return page === -1 ? null : page + 1;
+};
+
+/** What lies on a Spare place, by its picture. "other" is a Cog that no maker
+ *  gives, or something over the place. */
+export type SpareSeen = "empty" | "cog" | "jewel" | "small" | "other";
+
+const SPARE_COLUMNS = 3;
+const SPARE_PICTURE = { width: 34, height: 24, brightV: 150 } as const;
+/** Made from the game's pictures, which are drawn whole and unscaled: those of
+ *  makers 1 to 4 (the last ones, Superb and Ulti, share some), of Jewel Cogs
+ *  and of Small cogs. */
+const SPARE_PICTURES = new Map<number, SpareSeen>([
+  ...[
+    477881576, -822245738, -25527202, -247618530, 94771549, 742338163,
+    -2007078653, -2116780514, -1161442423, 1134817389, -948583729, 495097573,
+    -1127049458, 1249397204, 760367045, -1004524485, 632709240, 445412264,
+    -1541207872, 698621255,
+  ].map((mask) => [mask, "cog"] as const),
+  ...[1147772989, -1626684925].map((mask) => [mask, "jewel"] as const),
+  ...[
+    1088018787, 1202719543, -546796951, 1281504705, -1313335483, -608902906,
+    1516818212, 2136706994, 308505328, -619215888,
+  ].map((mask) => [mask, "small"] as const),
+]);
+
+/** The Spare places of the page in view, in their order. */
+export const readSpares = async (game: Eyes): Promise<SpareSeen[]> => {
+  const spares = await readAt(
+    game,
+    Array.from({ length: SPARE_PAGE }, (_, i) => ({
+      x: 23 + 47 * (i % SPARE_COLUMNS),
+      y: 124 + 47 * Math.floor(i / SPARE_COLUMNS),
+    })),
+    SPARE_PICTURE
+  );
+  return spares.map(({ bright, mask }) =>
+    bright === 0 ? "empty" : (SPARE_PICTURES.get(mask ?? 0) ?? "other")
+  );
+};
+
+// ── The Cog shelf ───────────────────────────────────────────────────────────
+
+const MAKER_STEP = 95;
+
+/** A click here takes a new Cog from the maker, 0 to 3. */
+export const collectPoint = (maker: number): Point => ({
+  x: 291,
+  y: 129 + MAKER_STEP * maker,
+});
+
+/** "Lv.70+" in place of the count: the maker has none. */
+const NONE_WAITING = { width: 46, height: 14, brightV: 200 } as const;
+const NONE_MASKS = [229188948, 962480540, 2129828235, -1989268749];
+/** The count's letters are the bold ones in a duller colour. The end of the
+ *  maker's name can stand before it. */
+const COUNT_FILL_V = 170;
+
+/** How many Cogs wait at a maker, by "18 LEFT" on the open shelf. */
+export const readWaiting = async (
+  game: Eyes,
+  maker: number
+): Promise<number | null> => {
+  const { text } = await game.readText({
+    ...boldText({ x: 254, y: 110 + MAKER_STEP * maker, width: 68 }),
+    fillV: COUNT_FILL_V,
+  });
+  const [, count] = /(?:^|\?)(\d+)\?E\?T$/.exec(text) ?? [];
+  if (count !== undefined) {
+    return Number(count);
+  }
+  const [none] = await readAt(
+    game,
+    [{ x: 295, y: 112 + MAKER_STEP * maker }],
+    NONE_WAITING
+  );
+  return none?.mask === NONE_MASKS[maker] ? 0 : null;
 };
 
 const BARS_LABEL: Point = { x: 644, y: 72 };

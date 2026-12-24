@@ -15,6 +15,8 @@ import {
 import {
   CLOSE,
   type ConstructionTab,
+  PAGE_ARROWS,
+  readPage,
   readSwitch,
   readTab,
   SHELF,
@@ -156,9 +158,12 @@ export const openTab = (
     click: TAB_POINTS[tab],
   });
 
-/** The Cogs tab with nothing on that a click could go wrong by: trash off,
- *  first of all, and the Cog shelf shut. */
-export const openCogs = async (deps: ScreenDeps): Promise<void> => {
+/** The Cogs tab with trash off, before anything else is clicked there, and the
+ *  Cog shelf as it is wanted. */
+export const openCogs = async (
+  deps: ScreenDeps,
+  shelf: "open" | "shut" = "shut"
+): Promise<void> => {
   const { game } = deps;
   await openTab(deps, "cogs");
   await reachOrStop(deps, "switch trash off", {
@@ -166,11 +171,39 @@ export const openCogs = async (deps: ScreenDeps): Promise<void> => {
     isThere: (trash) => trash === "off",
     click: TRASH,
   });
-  await reachOrStop(deps, "shut the Cog shelf", {
+  await reachOrStop(deps, `have the Cog shelf ${shelf}`, {
     read: () => readSwitch(game, "shelf"),
-    isThere: (shelf) => shelf === "off",
+    isThere: (state) => state === (shelf === "open" ? "on" : "off"),
     click: SHELF,
   });
+};
+
+/** Turns to a page of the Spare places, 1 to 8, one at a time. */
+export const openSparePage = async (
+  deps: ScreenDeps,
+  wanted: number
+): Promise<void> => {
+  const { game } = deps;
+  let last: number | null = null;
+  const reach = (
+    direction: "back" | "on",
+    isThere: (page: number) => boolean
+  ) =>
+    reachOrStop(deps, `turn to page ${wanted} of the Spare places`, {
+      read: async () => {
+        last = await readPage(game);
+        return last;
+      },
+      isThere,
+      click: PAGE_ARROWS[direction],
+    });
+  await reach("on", () => true);
+  while (last !== wanted) {
+    const from: number = last!;
+    await (from < wanted
+      ? reach("on", (page) => page > from)
+      : reach("back", (page) => page < from));
+  }
 };
 
 export const closeConstruction = ({ game, ...deps }: ScreenDeps) =>

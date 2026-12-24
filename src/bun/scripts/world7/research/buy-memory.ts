@@ -7,7 +7,7 @@ import type {
   ResearchBuy,
   ResearchHiddenPoints,
 } from "../../../../types/scripts";
-import { SAVE_TRAVEL_MS } from "./lens-memory";
+import { SAVE_TRAVEL_MS } from "../../_shared/save-age";
 
 type State = {
   character: number;

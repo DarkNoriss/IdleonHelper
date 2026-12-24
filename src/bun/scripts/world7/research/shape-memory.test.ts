@@ -4,7 +4,7 @@ import {
   RESEARCH,
 } from "../../../../shared/research/testing/known-account";
 import type { ResearchAdditive } from "../../../../types/scripts";
-import { SAVE_TRAVEL_MS } from "./lens-memory";
+import { SAVE_TRAVEL_MS } from "../../_shared/save-age";
 import { createShapeMemory } from "./shape-memory";
 
 const saved = (builtAt: number) => ({

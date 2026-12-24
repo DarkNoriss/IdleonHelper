@@ -74,10 +74,15 @@ export type BuildingLevel = { building: number; level: number };
 
 /** The Construction Script's modes with their args. `buildings` pays the levels
  *  it is given and no others; without a list, those its plan pays.
- *  `flags` stands the Flags on the planned Cog slots. */
+ *  `flags` stands the Flags on the planned Cog slots.
+ *  `collect` takes the new Cogs, to the Spare places kept free. */
 export type ConstructionArgs =
   | ["buildings", (readonly BuildingLevel[] | undefined)?]
-  | ["flags"];
+  | ["flags"]
+  | ["collect"];
+
+/** The Jewel Cogs left today as the `collect` mode last saw it in the game. */
+export type JewelCogsSeen = { left: number; seenAt: number };
 
 /** The total rate as last read on the Research screen. */
 export type ResearchRate = {
@@ -317,6 +322,7 @@ export type AppState = {
   scriptConfigs: Record<string, unknown[]>;
   /** Auto's Live Cycle (#278): the Cycle it plays or just ended; null until one starts. */
   sushiAuto: LiveCycle | null;
+  constructionJewelCogs: JewelCogsSeen | null;
   researchTrip: ResearchTripState;
   /** null until a Run has read it. */
   researchRate: ResearchRate | null;

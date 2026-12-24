@@ -24,8 +24,10 @@ import {
   readPage,
   readPanel,
   readSelected,
+  readSpares,
   readSwitch,
   readTab,
+  readWaiting,
 } from "./construction-screen";
 
 const FRAMES = join(import.meta.dir, "frames");
@@ -136,6 +138,44 @@ describe.skipIf(!hasBackend())("the Construction screen", () => {
       expect(await readPage(on(`cogs-left-page-${page}`))).toBe(page);
     }
     expect(await readPage(on("buildings-bars-on"))).toBeNull();
+  });
+
+  test("the Spare places of a page, by their pictures", async () => {
+    const count = async (frame: string) => {
+      const seen = await readSpares(on(frame));
+      return Object.fromEntries(
+        [...new Set(seen)].map((one) => [
+          one,
+          seen.filter((other) => other === one).length,
+        ])
+      );
+    };
+    expect(await count("cogs-page-1")).toEqual({ jewel: 13, cog: 2 });
+    expect(await count("cogs-left-page-6")).toEqual({
+      small: 8,
+      jewel: 6,
+      cog: 1,
+    });
+    expect(await readSpares(on("cogs-left-page-7"))).toEqual([
+      ...Array.from({ length: 4 }, () => "jewel" as const),
+      ...(["cog", "cog", "small", "small"] as const),
+      ...Array.from({ length: 7 }, () => "empty" as const),
+    ]);
+    expect(await count("cogs-page-8")).toEqual({ empty: 9, small: 6 });
+  });
+
+  test("how many Cogs wait at each maker", async () => {
+    const waiting = async (frame: string) => {
+      const counts = [];
+      for (let maker = 0; maker < 4; maker++) {
+        counts.push(await readWaiting(on(frame), maker));
+      }
+      return counts;
+    };
+    expect(await waiting("cogs-shelf-open")).toEqual([55, 34, 26, 18]);
+    expect(await waiting("made-cogs-shelf-counts")).toEqual([90, 7, 100, 0]);
+    // The shelf is shut.
+    expect(await waiting("cogs-page-1")).toEqual([null, null, null, null]);
   });
 
   test.each([

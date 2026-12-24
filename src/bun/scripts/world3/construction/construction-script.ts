@@ -4,7 +4,9 @@ import { logger } from "../../../utils/logger";
 import { always, defineScript } from "../../define-script";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { closePanels } from "../../game-nav/world-map";
+import { cogMemory } from "./app-memory";
 import { runBuildings } from "./buildings-mode";
+import { runCollect } from "./collect-mode";
 import { runFlags } from "./flags-mode";
 import type { ConstructionLog } from "./way-in";
 
@@ -28,6 +30,7 @@ export default defineScript<ConstructionArgs>({
   id: "world3.construction.construction",
   name: "Construction",
   startsOver: always,
+  onGameRestarted: cogMemory.forgetGame,
   run: async ({ game, token, save, args }) => {
     const deps = {
       game,
@@ -45,6 +48,9 @@ export default defineScript<ConstructionArgs>({
         return;
       case "flags":
         await runFlags(deps);
+        return;
+      case "collect":
+        await runCollect({ ...deps, memory: cogMemory });
         return;
       default:
         log("error", `unknown mode "${String(mode)}"`);
