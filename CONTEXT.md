@@ -401,6 +401,10 @@ _Avoid_: Mines, coins, bucks (those are the Sushi Station's)
 One of the upgrades of **Minehead**, bought with **Mine Currency** for good and opened by the Research level.
 _Avoid_: Upgrade (alone, that is the Sushi Station's)
 
+**Minehead Doubler**:
+A thing the player earns outside **Minehead** and places on one **Minehead upgrade**, which then counts twice for good. It can never be taken back. **Doubler** alone always means the Sushi Station's.
+_Avoid_: Doubler (alone), x2
+
 **Strength**:
 The HP that one **Minehead game** beats with a chance of 30%, against the **Depth Charges** of the next **Opponent**. It compares **Minehead upgrades** also while that **Opponent** is out of reach.
 _Avoid_: Power, reach, damage (that is only a part of it)
