@@ -1,0 +1,2 @@
+import { KITS } from "./live"; import { bestAgainst, reaches, bestRule, ruleName } from "./game";
+for (const n of ["now","after","rich"]) { const {k}=KITS[n]!(); console.log(n, JSON.stringify(k)); for (const p of [0.6,0.3,0.1,0.03]) { const t=performance.now(); const b=bestRule(k,p,20000); console.log(p,"hp",b.reach[Math.floor((1-p)*20000)]!.toFixed(1),ruleName(b.rule),(performance.now()-t).toFixed(0)+"ms"); } }
