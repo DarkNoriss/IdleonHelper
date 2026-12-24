@@ -162,7 +162,7 @@ describe("the Lens plan of a small account", () => {
     }
   );
 
-  it("moves a Lens for today's rate on more than half of the seeds", () => {
+  it("moves a Lens in `once` on more than half of the seeds", () => {
     const moved = SEEDS.filter(
       (seed) => plansOf(smallAccount(seed)).once.moves > 0
     );
