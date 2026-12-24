@@ -460,6 +460,18 @@ describe("the way there and back", () => {
     expect(run.logs.join("\n")).toContain("stands unfinished");
   });
 
+  test("a character brought home after a Game restart goes back there, though the Save has it in town", async () => {
+    const run = setUp({ tries: 1 });
+    run.deps.beforeMode = async () => ({ broughtTo: AWAY });
+    run.deps.savedOf = () => ({
+      character: 2,
+      whereabouts: { ...run.sim.whereabouts(), currentMap: TOWN },
+    });
+    await run.play();
+    expect(run.mine.starts).toHaveLength(1);
+    expect(run.isHome()).toEqual(HOME);
+  });
+
   test("nothing is done without the Save that a Game restart asks for", async () => {
     const run = setUp();
     run.deps.beforeMode = async () => null;
