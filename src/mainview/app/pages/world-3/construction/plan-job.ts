@@ -11,6 +11,8 @@ export type BoardPlanJob = {
   /** The Save's text. */
   rawJson: string;
   goal: CogBoardGoal;
+  /** The Flags are the player's. */
+  flagsStay?: boolean;
   /** Of each search; the planner's own number when left out. */
   steps?: number;
 };
@@ -25,6 +27,7 @@ export type BoardPlan = CogPlan & {
 export const planBoard = ({
   rawJson,
   goal,
+  flagsStay = false,
   steps,
 }: BoardPlanJob): BoardPlan => {
   const save = parseConstructionSave(JSON.parse(rawJson));
@@ -32,7 +35,7 @@ export const planBoard = ({
     throw new Error("the Save holds no Construction");
   }
   const account = constructionCogs(save);
-  const plan = planCogs(save, goal, { account, steps });
+  const plan = planCogs(save, goal, { account, flagsStay, steps });
   return {
     ...plan,
     after: layBoard(account, plan.layout),

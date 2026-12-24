@@ -165,6 +165,14 @@ export const openTab = (
     click: TAB_POINTS[tab],
   });
 
+/** Trash does not read "off": a click there could delete a Cog. */
+export class TrashStaysOn extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "TrashStaysOn";
+  }
+}
+
 /** The Cogs tab with trash off, before anything else is clicked there, and the
  *  Cog shelf as it is wanted. */
 export const openCogs = async (
@@ -177,6 +185,10 @@ export const openCogs = async (
     read: () => readSwitch(game, "trash"),
     isThere: (trash) => trash === "off",
     click: TRASH,
+  }).catch((error: unknown) => {
+    throw error instanceof OperationCancelledError
+      ? error
+      : new TrashStaysOn(errorMessage(error));
   });
   await switchShelf(deps, shelf);
 };

@@ -78,6 +78,14 @@ export const flagSlots = (save: ConstructionSave): number[] =>
     .slice(0, FLAGS)
     .map(({ slot }) => slot);
 
+/** The locked Cog slots with a Flag on them now. */
+export const standingFlags = (save: ConstructionSave): number[] => {
+  const flagged = new Set(save.flags);
+  return lockedCogSlots(save)
+    .filter(({ slot }) => flagged.has(slot))
+    .map(({ slot }) => slot);
+};
+
 /** Hours with a Flag on it from now on. */
 export const hoursToOpen = (
   { price, filled }: Pick<LockedCogSlot, "price" | "filled">,

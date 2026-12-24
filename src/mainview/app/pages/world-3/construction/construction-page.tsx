@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Alert } from "@/components/terminal/alert";
 import { useMinute } from "@/hooks/use-now";
 import { useTickingAge } from "@/hooks/use-ticking-age";
@@ -9,6 +9,8 @@ import type { Rates } from "@/shared/construction/rules";
 import { newestCount } from "@/shared/save-lag";
 import type { BoardLaying, JewelCogsSeen } from "@/types/scripts";
 import type { LayoutView } from "../../world-7/research/layout-switch";
+import { AutoPanel, PastCycles } from "./auto-panel";
+import { type AutoView, NO_AUTO } from "./auto-view";
 import type { Planned } from "./board";
 import { CogKinds } from "./cog-kinds";
 import { dueNow } from "./due-now";
@@ -173,8 +175,14 @@ export const ConstructionView = ({
   buttons,
   jewelCogsSeen = null,
   laying = null,
+  auto = NO_AUTO,
+  autoButton,
   now,
 }: {
+  /** Construction Auto; left out, it was never started. */
+  auto?: AutoView;
+  /** Its start and stop. */
+  autoButton?: ReactNode;
   state: GlanceState;
   /** By our clock. */
   now: number;
@@ -206,9 +214,10 @@ export const ConstructionView = ({
       </>
     );
   }
-  const { later, verdicts } = dueNow(glance, plan, now);
+  const { later, verdicts } = dueNow(glance, plan, now, auto);
   return (
     <>
+      <AutoPanel auto={auto} button={autoButton} />
       <Head glance={glance} newer={newer} plan={plan} verdicts={verdicts} />
       {glance.open !== true && (
         <Alert className="mb-0" tone="warn">
@@ -220,6 +229,7 @@ export const ConstructionView = ({
       )}
       <LeftToYou glance={glance} />
       <Rows
+        auto={auto}
         buttons={buttons}
         glance={glance}
         onOpen={setOpen}
@@ -233,8 +243,10 @@ export const ConstructionView = ({
         isPlanning={
           plan.kind === "planning" && glance.due.flags.opening.length > 0
         }
+        next={auto.isOn ? (auto.state?.next ?? null) : null}
         now={now}
       />
+      <PastCycles sessions={auto.sessions} />
       <CogKinds />
     </>
   );
@@ -247,21 +259,31 @@ export const ConstructionPage = ({
   onGoal,
   buttons,
   jewelCogsSeen,
+  trimmedSeen = null,
   laying,
+  auto = NO_AUTO,
+  autoButton,
 }: {
   rawJson: string;
+  auto?: AutoView;
+  autoButton?: ReactNode;
   buttons?: RowButtons;
   jewelCogsSeen: JewelCogsSeen | null;
+  /** The Trimmed slots as the screen last showed them. */
+  trimmedSeen?: number | null;
   laying: BoardLaying | null;
 } & Pick<Planned, "goal" | "onGoal">) => {
   const now = useMinute();
-  const state = useGlance(rawJson);
+  const state = useGlance(rawJson, trimmedSeen);
   const plan = useBoardPlan(
     state.kind === "ready" && !isLocked(state.glance) ? state.rawJson : null,
-    goal
+    goal,
+    !auto.switches.flags
   );
   return (
     <ConstructionView
+      auto={auto}
+      autoButton={autoButton}
       buttons={buttons}
       goal={goal}
       jewelCogsSeen={jewelCogsSeen}

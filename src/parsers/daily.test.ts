@@ -50,6 +50,13 @@ const withFree = (free: number) =>
 const ultiProgress = (progress: unknown) =>
   changed("Tower", (value, i) => (i === 65 ? progress : value));
 
+/** Nothing taken today, with the legend talent Cog Lover at a level. */
+const cogLover = (level: number) => {
+  const spelunk = JSON.parse(sampleSave.data.Spelunk) as unknown[][];
+  spelunk[18]![18] = level;
+  return { OptLacc: optLacc({ 311: "n" }), Spelunk: JSON.stringify(spelunk) };
+};
+
 const RESET = {
   TimeAway: JSON.stringify({ GlobalTime: 1_800_000_000, ShopRestock: 7200 }),
 };
@@ -69,6 +76,7 @@ describe("the Daily allowances of a Save", () => {
       {
         allowance: "jewelCogs",
         left: 3,
+        aDay: 5,
         blockedBy: null,
         lostAt: LOST_AT,
         page: "world3/construction",
@@ -103,6 +111,11 @@ describe("the Daily allowances of a Save", () => {
     expect(jewelCogs(taken(6))?.left).toBe(0);
     const Gaming = Object.assign([...sampleSave.data.Gaming], { 12: "ab" });
     expect(jewelCogs({ Gaming })?.left).toBe(0);
+  });
+
+  it("carry the account's own number of Jewel Cogs a day", () => {
+    expect(jewelCogs(cogLover(0))).toMatchObject({ left: 1, aDay: 1 });
+    expect(jewelCogs(cogLover(1))).toMatchObject({ left: 3, aDay: 3 });
   });
 
   it("leave out an allowance with a number that cannot be read", () => {
@@ -184,5 +197,57 @@ describe("room for the next Small cogs", () => {
     expect(daily({ CogO, Research: locked }).smallCogs).toBeNull();
     expect(daily({ CogO, Research: "" }).smallCogs).toBeNull();
     expect(daily({ CogO, OptLacc: [] }).smallCogs).toBeNull();
+  });
+});
+
+describe("the Shaker uses that wait", () => {
+  /** The Sample Save's `Sushi` with numbers of its lists changed. */
+  const sushi = (changes: Record<number, Record<number, unknown>>) => ({
+    Sushi: JSON.stringify(
+      (JSON.parse(sampleSave.data.Sushi) as unknown[][]).map((list, i) =>
+        Object.assign([...list], changes[i] ?? {})
+      )
+    ),
+  });
+
+  it("are the Save's own, for every Shaker that is bought", () => {
+    expect(daily().shakers).toEqual([
+      { kind: "salt", uses: 11 },
+      { kind: "pepper", uses: 11 },
+      { kind: "saffron", uses: 12 },
+    ]);
+    expect(daily(sushi({ 4: { 5: 2, 6: 0, 7: 0 } })).shakers).toEqual([
+      { kind: "salt", uses: 2 },
+      { kind: "pepper", uses: 0 },
+      { kind: "saffron", uses: 0 },
+    ]);
+  });
+
+  it("leave out a Shaker that is not bought", () => {
+    expect(daily(sushi({ 2: { 18: 0, 19: 0 } })).shakers).toEqual([
+      { kind: "salt", uses: 11 },
+    ]);
+  });
+
+  it("are none when no use waits or no Shaker is bought", () => {
+    expect(daily(sushi({ 4: { 5: 0, 6: 0, 7: 0 } })).shakers).toBeNull();
+    expect(daily(sushi({ 2: { 17: 0, 18: 0, 19: 0 } })).shakers).toBeNull();
+  });
+
+  it("are none without a Sushi Station, or for a number that cannot be read", () => {
+    expect(daily({ Sushi: "" }).shakers).toBeNull();
+    expect(daily({ Sushi: undefined }).shakers).toBeNull();
+    expect(daily(sushi({ 4: { 6: "x" } })).shakers).toBeNull();
+    expect(daily(sushi({ 2: { 17: "x" } })).shakers).toBeNull();
+    // A number of a Shaker that is not bought is not asked for.
+    expect(daily(sushi({ 2: { 18: 0 }, 4: { 6: "x" } })).shakers).toHaveLength(
+      2
+    );
+  });
+
+  it("change no Daily allowance", () => {
+    expect(daily(sushi({ 4: { 5: 0, 6: 0, 7: 0 } })).allowances).toEqual(
+      daily().allowances
+    );
   });
 });

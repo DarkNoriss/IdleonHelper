@@ -1,0 +1,519 @@
+import { describe, expect, test } from "bun:test";
+import sampleSave from "../../../../../docs/game-data/sample-save.json";
+import { parseConstructionSave } from "../../../../parsers/construction-save";
+import { highestLevels } from "../../../../shared/construction/buildings";
+import type { ConstructionCycleSummary } from "../../../../shared/construction/cycle-summary";
+import {
+  ALL_JOBS,
+  type ConstructionSwitches,
+} from "../../../../shared/construction/due";
+import { constructionCogs } from "../../../../shared/construction/rules";
+import { GEM_SHOP } from "../../../../shared/construction/testing/sample";
+import type { RawJson } from "../../../../types/raw-json";
+import type {
+  BoardLaying,
+  ConstructionAutoState,
+} from "../../../../types/scripts";
+import { OperationCancelledError } from "../../../utils/cancellation-token";
+import { runConstructionAuto } from "./auto";
+import { afterJob, lookJob, orderJob } from "./auto-look";
+import { createAutoMemory } from "./auto-memory";
+import { createCogMemory } from "./cog-memory";
+import { type CogsOptions, createCogsSim } from "./testing/cogs-sim";
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const OFF: ConstructionSwitches = {
+  buildings: false,
+  flags: false,
+  trash: false,
+  board: false,
+  collect: false,
+};
+
+/** The Sample Save of an account with one Jewel Cog left today. `played` makes
+ *  the game data of one Save another than that of the next. */
+const savedAt = (played: number, data: Record<string, unknown> = {}): RawJson =>
+  ({
+    ...sampleSave,
+    data: {
+      ...sampleSave.data,
+      ...GEM_SHOP,
+      OptLacc: Array.from({ length: 701 }, (_, i) =>
+        i === 414 ? 4 : i === 311 ? "n" : 0
+      ),
+      PlayedOn: played,
+      ...data,
+    },
+  }) as unknown as RawJson;
+
+const world = (
+  options: Partial<CogsOptions> & {
+    first?: RawJson | null;
+    /** The first Save since the app started. */
+    isFirstSave?: boolean;
+    fromCache?: boolean;
+    prints?: NonNullable<CogsOptions["laid"]>["prints"];
+  } = {}
+) => {
+  const {
+    first = savedAt(1),
+    isFirstSave = false,
+    fromCache = false,
+    prints,
+    ...others
+  } = options;
+  const saved = parseConstructionSave(first ?? savedAt(1))!;
+  const highest = highestLevels(saved).map(({ atLeast }) => atLeast);
+  const run = createCogsSim({
+    save: null,
+    at: "world",
+    tab: "buildings",
+    laid: { save: saved, layout: constructionCogs(saved).layout, prints },
+    locked: Object.fromEntries(
+      [...saved.board, ...saved.sideColumns].flatMap(
+        ({ open, slot, filled }) =>
+          open === false ? [[slot, filled ?? 0]] : []
+      )
+    ),
+    flags: saved.flags.filter((flag) => typeof flag === "number"),
+    waiting: saved.makers.map(({ waiting }) => waiting ?? 0),
+    jewelCogsLeft: 1,
+    refill: 11,
+    buildings: {
+      towers: saved.buildings.map(({ level, progress, unpaid }) => ({
+        level: level ?? 0,
+        built: (level ?? 0) + (unpaid ? 1 : 0),
+        progress: progress ?? 0,
+      })),
+      slots: saved.buildSlots.map((one) =>
+        typeof one === "number" ? one : -1
+      ),
+      salts: [0, 0, 0, 0, 0, 0],
+      highest,
+      trimmed: 1,
+    },
+    ...others,
+  });
+  const { deps } = run;
+  let latest = first;
+  let receivedAt = deps.now();
+  deps.save = {
+    latest: () =>
+      latest === null
+        ? null
+        : ({
+            save: latest,
+            receivedAt,
+            lastUpdated: receivedAt,
+            fromCache,
+          } as never),
+    waitForNewer: () => {
+      throw new Error("it waited for a Save");
+    },
+  };
+  const states: ConstructionAutoState[] = [];
+  const auto = createAutoMemory((state) => states.push(state));
+  if (!isFirstSave) {
+    auto.isNewSave(1);
+  }
+  const memory = createCogMemory();
+  const kept: ConstructionCycleSummary[] = [];
+  const layings: BoardLaying[] = [];
+  let trimmedSeen: number | null = null;
+  const asked: string[] = [];
+  const clicksAtLook: number[] = [];
+  const play = (
+    switches: ConstructionSwitches = ALL_JOBS,
+    sessionId = "session"
+  ) =>
+    runConstructionAuto({
+      ...run.deps,
+      auto,
+      memory,
+      trimmed: {
+        count: () => trimmedSeen,
+        saw: (count) => {
+          trimmedSeen = count;
+        },
+      },
+      sessionId,
+      settings: { goal: "auto", switches },
+      look: async (request) => {
+        asked.push("look");
+        clicksAtLook.push(run.screen.clicks.length);
+        return lookJob({ ...request, steps: 400 });
+      },
+      order: async (request) => {
+        asked.push("order");
+        return orderJob(request);
+      },
+      after: async (request) => afterJob(request),
+      untouched: () => null,
+      keepUntouched: () => {},
+      publish: (laying) => layings.push(laying),
+      onExit: () => () => {},
+      rest: deps.wait,
+      keep: (summary) => kept.push(summary),
+    });
+  return {
+    ...run,
+    auto,
+    memory,
+    kept,
+    layings,
+    asked,
+    clicksAtLook,
+    states,
+    play,
+    /** Minutes from now until it comes back. */
+    minutesTo: ({ nextRunAt }: { nextRunAt: number }) =>
+      (nextRunAt - deps.now()) / MINUTE,
+    pass: async (ms: number) => {
+      await deps.wait(ms);
+    },
+    newSave: (save: RawJson | null) => {
+      latest = save;
+      receivedAt = deps.now();
+    },
+  };
+};
+const said = ({ logs }: { logs: string[] }) => logs.join("\n");
+const kinds = (did: readonly string[]): string[] => [
+  ...new Set(did.map((one) => one.split(" ")[0]!)),
+];
+
+describe("a look", () => {
+  test("nothing due: no input, one line, no summary, again in an hour", async () => {
+    const run = world();
+    const end = await run.play({ ...OFF, flags: true });
+    expect(run.screen.clicks).toEqual([]);
+    expect(run.logs).toHaveLength(1);
+    expect(said(run)).toContain("nothing due: Buildings: you do this");
+    expect(run.kept).toEqual([]);
+    expect(run.minutesTo(end)).toBe(60);
+    expect(run.states.at(-1)).toMatchObject({
+      running: null,
+      failure: null,
+      next: { why: "look", jobs: "all" },
+    });
+  });
+
+  test("with every job the player's it stays, and looks each hour", async () => {
+    const run = world();
+    expect(run.minutesTo(await run.play(OFF))).toBe(60);
+    expect(run.screen.clicks).toEqual([]);
+  });
+
+  test("no Save: again in 5 minutes", async () => {
+    const run = world({ first: null });
+    expect(run.minutesTo(await run.play())).toBe(5);
+    expect(run.screen.clicks).toEqual([]);
+  });
+
+  test("a Save from the cache: nothing is done before one of now", async () => {
+    const run = world({ fromCache: true });
+    expect(run.minutesTo(await run.play())).toBe(1);
+    expect(run.screen.clicks).toEqual([]);
+    expect(run.kept).toEqual([]);
+  });
+});
+
+describe("a Construction Cycle", () => {
+  test("does every due job in order, planned before the first click", async () => {
+    const run = world();
+    const end = await run.play();
+    expect(run.kept).toHaveLength(1);
+    const [summary] = run.kept;
+    expect(summary).toMatchObject({
+      ended: "done",
+      why: null,
+      asked: "all",
+      jobs: ["buildings", "trash", "board", "collect"],
+      failed: [],
+    });
+    expect(run.clicksAtLook[0]).toBe(0);
+    expect(run.screen.did[0]).toStartWith("finish ");
+    expect(kinds(run.cogs.did)).toEqual(["trash", "drag", "jewel", "cog"]);
+    expect(run.screen.at).toBe("world");
+    expect(run.cogs.switches.trash).toBe(false);
+    // 60 minutes at least, and 4 hours at most.
+    expect(run.minutesTo(end)).toBeGreaterThanOrEqual(60);
+    expect(run.minutesTo(end)).toBeLessThanOrEqual(240);
+  });
+
+  test("its summary says what it did, and names no character", async () => {
+    const run = world();
+    await run.play();
+    const summary = run.kept[0]!;
+    const count = (what: string) =>
+      run.cogs.did.filter((one) => one.startsWith(what)).length;
+    expect(summary.trashed).toBe(count("trash"));
+    expect(summary.drags).toBe(count("drag"));
+    expect(summary.collected.jewel).toBe(1);
+    expect(summary.collected.byMaker.reduce((a, b) => a + b)).toBe(
+      count("cog")
+    );
+    // The places kept free: two days of Small cogs, and 4.
+    expect(summary.freeSpares).toBeLessThanOrEqual(8);
+    expect(summary.finished.length).toBeGreaterThan(0);
+    expect(summary.flags).toHaveLength(4);
+    expect(summary.screen).not.toBeNull();
+    const { before, after, planned, untouched } = summary.rates!;
+    expect(untouched).toEqual(before);
+    expect(after!.flaggyRate).toBeCloseTo(planned.flaggyRate, -3);
+    expect(after!.flaggyRate).toBeGreaterThan(before.flaggyRate);
+    expect(JSON.stringify(summary)).not.toContain("Player_");
+  });
+
+  test("a Cog the plan uses is not trashed", async () => {
+    const run = world();
+    await run.play();
+    const dragged = run.cogs.did
+      .filter((one) => one.startsWith("drag "))
+      .flatMap((one) => one.slice(5).split(" to ").map(Number));
+    const trashed = run.cogs.did
+      .filter((one) => one.startsWith("trash "))
+      .map((one) => Number(one.slice(6)));
+    // Each drag takes a Cog from where one lies.
+    expect(run.cogs.did).not.toContain("drag of nothing");
+    expect(trashed.length).toBeGreaterThan(0);
+    expect(trashed.some((place) => dragged[0] === place)).toBe(false);
+  });
+
+  test("switched off, a job is left; trash still keeps what the plan uses", async () => {
+    const run = world();
+    await run.play({ ...ALL_JOBS, board: false, buildings: false });
+    expect(run.screen.did).toEqual([]);
+    expect(kinds(run.cogs.did)).toEqual(["trash", "jewel", "cog"]);
+  });
+
+  test("the next Cycle does not lay again what is laid", async () => {
+    const run = world();
+    await run.play();
+    const drags = run.cogs.did.filter((one) => one.startsWith("drag")).length;
+    await run.pass(5 * HOUR);
+    // Still the old Save: the app knows better.
+    await run.play();
+    expect(run.cogs.did.filter((one) => one.startsWith("drag"))).toHaveLength(
+      drags
+    );
+  });
+});
+
+describe("after a start of the app", () => {
+  test("nothing is trashed until the game data is another", async () => {
+    const run = world({ isFirstSave: true });
+    await run.play({ ...OFF, trash: true });
+    expect(run.cogs.did).toEqual([]);
+    expect(said(run)).toContain("a Save that shows where the Cogs lie");
+    await run.pass(HOUR);
+    run.newSave(savedAt(2));
+    await run.play({ ...OFF, trash: true });
+    expect(kinds(run.cogs.did)).toEqual(["trash"]);
+  });
+});
+
+describe("a job that fails", () => {
+  test("the others go on; it comes back alone after 5 minutes, then 10", async () => {
+    let isBroken = true;
+    const run = world({
+      loses: (click) => isBroken && click.startsWith("building "),
+    });
+    const end = await run.play();
+    expect(run.kept[0]).toMatchObject({
+      ended: "failed",
+      failed: ["buildings"],
+      jobs: ["buildings", "trash", "board", "collect"],
+    });
+    expect(run.screen.at).toBe("world");
+    expect(run.minutesTo(end)).toBe(5);
+
+    await run.pass(5 * MINUTE);
+    const did = run.cogs.did.length;
+    const again = await run.play();
+    expect(run.kept[1]).toMatchObject({
+      asked: ["buildings"],
+      jobs: ["buildings"],
+    });
+    expect(run.cogs.did).toHaveLength(did);
+    expect(run.minutesTo(again)).toBe(10);
+
+    await run.pass(10 * MINUTE);
+    isBroken = false;
+    const well = await run.play();
+    expect(run.kept[2]).toMatchObject({ ended: "done", failed: [] });
+    expect(run.minutesTo(well)).toBeGreaterThan(30);
+  });
+
+  test("Construction does not open: every due job comes back", async () => {
+    const run = world({ loses: (click) => click === "construction" });
+    const end = await run.play();
+    expect(run.kept[0]).toMatchObject({
+      ended: "failed",
+      jobs: [],
+      failed: ["buildings", "trash", "board", "collect"],
+    });
+    expect(run.minutesTo(end)).toBe(5);
+  });
+
+  test("trash does not read off: opened anew once, and then nothing moves", async () => {
+    const run = world({ covered: (read) => read === "switch trash" });
+    await run.play();
+    expect(run.cogs.did).toEqual([]);
+    expect(
+      run.screen.clicks.filter((click) => click === "construction")
+    ).toHaveLength(2);
+    expect(run.kept[0]).toMatchObject({
+      ended: "failed",
+      drags: 0,
+      trashed: 0,
+      failed: ["trash", "board", "collect"],
+    });
+    expect(run.kept[0]!.finished.length).toBeGreaterThan(0);
+  });
+});
+
+describe("the daily gift bar", () => {
+  test("a board that would need a drag at it is not begun; the others go on", async () => {
+    const run = world({ giftBar: true });
+    const end = await run.play();
+    expect(run.screen.clicks).not.toContain("gift");
+    expect(run.kept[0]).toMatchObject({
+      failed: ["board"],
+      why: expect.stringContaining("daily gift bar"),
+      drags: 0,
+      collected: { jewel: 1 },
+    });
+    expect(run.kept[0]!.rates!.after).not.toBeNull();
+    expect(run.memory.pending()).toBeNull();
+    expect(run.minutesTo(end)).toBe(5);
+  });
+});
+
+describe("a Cog board that is not what the rules say", () => {
+  const BOARD = { ...OFF, board: true };
+
+  test("no Cog moves, it comes back in 6 minutes, and it is no failure", async () => {
+    const run = world({ prints: (_, value) => value * 1.5 });
+    const end = await run.play(BOARD);
+    expect(run.cogs.did).toEqual([]);
+    expect(run.kept[0]).toMatchObject({ ended: "done", failed: [], drags: 0 });
+    expect(run.kept[0]!.off.length).toBeGreaterThan(0);
+    expect(run.layings.at(-1)!.off.length).toBeGreaterThan(0);
+    expect(run.minutesTo(end)).toBe(6);
+    expect(run.states.at(-1)!.next).toMatchObject({
+      jobs: ["board"],
+      why: "newerSave",
+    });
+
+    // No newer Save yet: another look, with no input.
+    await run.pass(6 * MINUTE);
+    const clicks = run.screen.clicks.length;
+    expect(run.minutesTo(await run.play(BOARD))).toBe(6);
+    expect(run.screen.clicks).toHaveLength(clicks);
+
+    // It shows the Cogs where they should lie, so the formula is off.
+    await run.pass(6 * MINUTE);
+    run.newSave(savedAt(2));
+    await run.play(BOARD);
+    expect(run.states.at(-1)!.formulaOff).not.toBeNull();
+    expect(run.screen.clicks).toHaveLength(clicks);
+
+    // Started again, it tries anew.
+    await run.play(BOARD, "another session");
+    expect(run.screen.clicks.length).toBeGreaterThan(clicks);
+  });
+
+  test("drags that do nothing twice over are a failure", async () => {
+    const run = world({ drags: () => "lost" });
+    await run.play(BOARD);
+    expect(run.kept[0]).toMatchObject({ ended: "done", drags: 0, lost: 3 });
+    await run.pass(6 * MINUTE);
+    run.newSave(savedAt(2));
+    const end = await run.play(BOARD);
+    expect(run.kept[1]).toMatchObject({ ended: "failed", failed: ["board"] });
+    expect(run.minutesTo(end)).toBe(5);
+  });
+});
+
+describe("a stop", () => {
+  test("ends it where it is, with a summary and no next time", async () => {
+    let isStopped = false;
+    const run = world({
+      onClick: (click) => {
+        expect(isStopped).toBe(false);
+        if (click === "tab cogs") {
+          isStopped = true;
+          throw new OperationCancelledError();
+        }
+      },
+    });
+    await expect(run.play()).rejects.toBeInstanceOf(OperationCancelledError);
+    expect(run.kept[0]).toMatchObject({ ended: "stopped" });
+    expect(isStopped).toBe(true);
+    expect(run.states.at(-1)).toMatchObject({ running: null, next: null });
+  });
+});
+
+describe("full Flags", () => {
+  const FULL = 1e30;
+  const flagU = JSON.parse(sampleSave.data.FlagU as string) as number[];
+  const fullIn = (...slots: number[]) =>
+    savedAt(1, {
+      FlagU: JSON.stringify(
+        flagU.map((filled, slot) => (slots.includes(slot) ? FULL : filled))
+      ),
+    });
+  const lockedNow = (...full: number[]) =>
+    Object.fromEntries(
+      flagU.flatMap((filled, slot) =>
+        filled === -11 ? [] : [[slot, full.includes(slot) ? FULL : filled]]
+      )
+    );
+
+  test("their Cog slots open, and the plan made before counts on them", async () => {
+    const run = world({ first: fullIn(116), locked: lockedNow(116) });
+    await run.play();
+    expect(run.cogs.did).toContain("open 116");
+    expect(run.kept[0]).toMatchObject({ ended: "done", failed: [] });
+    expect(run.kept[0]!.opened).toHaveLength(1);
+    expect(run.asked.filter((ask) => ask === "look")).toHaveLength(1);
+  });
+
+  test("one more opens than it counted on: it plans again", async () => {
+    const run = world({ first: fullIn(116), locked: lockedNow(116, 117) });
+    await run.play();
+    expect(run.kept[0]!.opened).toHaveLength(2);
+    expect(run.asked.filter((ask) => ask === "look")).toHaveLength(2);
+    expect(run.kept[0]).toMatchObject({ ended: "done" });
+  });
+});
+
+describe("Frozen Frames", () => {
+  test("no more input after a few clicks that changed nothing in the Frame", async () => {
+    const run = world();
+    let isFrozen = false;
+    const { readSlots, click } = run.deps.game;
+    run.deps.game = {
+      ...run.deps.game,
+      readSlots: async (request) => ({
+        ...(await readSlots(request)),
+        frame: isFrozen ? "same" : String(Math.random()),
+      }),
+      click: async (point) => {
+        if (run.screen.at === "construction") {
+          isFrozen = true;
+        }
+        await click(point);
+      },
+    };
+    const end = await run.play();
+    expect(run.kept[0]).toMatchObject({ ended: "frozen" });
+    const inside = run.screen.clicks.slice(
+      run.screen.clicks.indexOf("construction") + 1
+    );
+    expect(inside.length).toBeLessThanOrEqual(5);
+    expect(run.minutesTo(end)).toBe(1);
+  });
+});
