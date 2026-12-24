@@ -7,7 +7,7 @@ import type { Rates } from "@/shared/construction/rules";
 import { CogKinds } from "./cog-kinds";
 import { type ConstructionGlance, hasCogs } from "./glance";
 import { LeftToYou } from "./left-to-you";
-import { type RowKey, Rows } from "./rows";
+import { type RowButtons, type RowKey, Rows } from "./rows";
 import { type GlanceState, useGlance } from "./use-glance";
 import { amount, RATE_NAMES } from "./words";
 
@@ -91,10 +91,12 @@ export const ConstructionView = ({
   state,
   opened = "board",
   pointed = null,
+  buttons,
 }: {
   state: GlanceState;
   opened?: RowKey | null;
   pointed?: number | null;
+  buttons?: RowButtons;
 }) => {
   const [open, setOpen] = useState<RowKey | null>(opened);
   if (state.kind !== "ready") {
@@ -126,13 +128,23 @@ export const ConstructionView = ({
         </Alert>
       )}
       <LeftToYou glance={glance} />
-      <Rows glance={glance} onOpen={setOpen} open={open} pointed={pointed} />
+      <Rows
+        buttons={buttons}
+        glance={glance}
+        onOpen={setOpen}
+        open={open}
+        pointed={pointed}
+      />
       <CogKinds />
     </>
   );
 };
 
 /** The Construction page of a Save's text; "" for no Save. */
-export const ConstructionPage = ({ rawJson }: { rawJson: string }) => (
-  <ConstructionView state={useGlance(rawJson)} />
-);
+export const ConstructionPage = ({
+  rawJson,
+  buttons,
+}: {
+  rawJson: string;
+  buttons?: RowButtons;
+}) => <ConstructionView buttons={buttons} state={useGlance(rawJson)} />;
