@@ -12,6 +12,7 @@ import type { ConstructionSave } from "../../../../types/construction-save";
 import type { JewelCogsSeen } from "../../../../types/scripts";
 import { createSaveAge, SAVE_TRAVEL_MS } from "../../_shared/save-age";
 import type { DragExpected, PlaceSeen } from "./cog-places";
+import type { DisplayMode } from "./construction-screen";
 
 /** Where the Cogs lie, by the ids of a Save: that of a Cog is its place there. */
 export type KnownCogs = {
@@ -77,6 +78,7 @@ export const createCogMemory = (
 ) => {
   let state = NOTHING;
   let jewelCogs: JewelCogsSeen | null = null;
+  let playersDisplay: DisplayMode | null = null;
   const sawJewelCogs = (seen: JewelCogsSeen | null): void => {
     jewelCogs = seen;
     publish(seen);
@@ -140,6 +142,14 @@ export const createCogMemory = (
       };
     },
 
+    /** A Run switches what the Cogs show. The answer is what to put back: what
+     *  a stopped Run left there is not what the player had. */
+    borrowsDisplay: (shown: DisplayMode): DisplayMode =>
+      (playersDisplay ??= shown),
+    returnedDisplay: (): void => {
+      playersDisplay = null;
+    },
+
     /** The Jewel Cogs left today, by the newer of the two. */
     jewelCogsLeft: (saved: {
       left: number | null;
@@ -151,6 +161,7 @@ export const createCogMemory = (
      *  of the restarted game tells. */
     forgetGame: (now = Date.now()): void => {
       state = { changedAt: now, known: null, pending: null };
+      playersDisplay = null;
       if (jewelCogs !== null) {
         sawJewelCogs(null);
       }

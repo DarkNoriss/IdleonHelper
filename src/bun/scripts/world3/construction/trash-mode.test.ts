@@ -122,6 +122,13 @@ describe("trashing", () => {
     expect(run.cleanups.size).toBe(0);
   });
 
+  test("a display mode that a stopped Run left is not taken for the player's", async () => {
+    const run = sim({ display: 1 });
+    run.memory.borrowsDisplay("none");
+    await run.trash();
+    expect(run.cogs.display).toBe(0);
+  });
+
   test("a lost click is sent again", async () => {
     const run = sim({
       loses: (click, nth) => click.startsWith("point") && nth === 1,
