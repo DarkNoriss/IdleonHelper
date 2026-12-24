@@ -408,6 +408,15 @@ EXP          = b0 x (1 + f boosts/100) x (1 + D/100)          for each Player co
 - Rates are paid every second on the Construction screen, every 11 s elsewhere, and for time away. Whether an AFK rate cuts time away is **unknown**.
 - **Not checked** one by one: the parts of `PlayerBuildSpd` and of the EXP bonuses, `g`, `j` and `k`.
 
+### What the `board` mode does with it
+
+The way a plan is laid is in [ADR 0065](../adr/0065-the-app-remembers-the-cog-board-until-a-save-shows-it.md). Its rule for the switches: trash is off while Cogs are moved, and the Cog shelf is shut except for a drag with a maker at one end.
+
+- **After a stop** the next Run does not take up the rest of the old plan. It plans anew from where the Cogs lie then: a Run stopped after 1 of 19 drags was followed by a plan of 19 (2026-12-24).
+- **What the Cogs show** is switched to the build rate, and at the end back to what the player had. A stopped Run sends no more input, so it leaves the build rate there; the app remembers what was there before, and the next Run that switches it puts that back. After a restart of the app it no longer knows.
+- **Lost drags**: 4 of 24 on 2026-12-24, each held for 40 ms. All were sent again and landed. The first after a page turn, the distance, the place and an open box do not explain them. At two of them the box of the Cog on the end point opened, so the game took press and release together, inside one stall ([lost input](../game-input.md)). For the other two the cause is **unknown**. The Run's log names each drag and what came of it.
+- **The Untouched board** is one file, `<userData>/construction/untouched-board.json`, written before the app's first drag ever and never written over. So a board kept elsewhere is imported by copying it there under that name, with the app closed. It must be there before the first Run of the mode, or replace the file that Run wrote.
+
 ### Flags
 
 A Flag gains `Flaggy rate x (1 + j boosts/100)` an hour. `j` works on the board only. Taking a Flag away keeps what it filled. **A full Flag opens its Cog slot only while the Cog tab is open**; until then it fills on and the surplus is lost. The game then sets the slot to `-11` and the Flag to `-1`, by itself within about a second (game code).

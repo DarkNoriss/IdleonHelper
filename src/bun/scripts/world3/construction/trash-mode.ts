@@ -36,7 +36,6 @@ import { cogPoint } from "./cog-places";
 import {
   CLOSE,
   PLACE_FLAGS,
-  readDisplay,
   readSpares,
   readSwitch,
   readTab,
@@ -51,6 +50,7 @@ import {
   openSparePage,
   reachOrStop,
   showDisplay,
+  withDisplay,
 } from "./way-in";
 
 /** What trashing takes, with the Cogs given. */
@@ -180,10 +180,11 @@ export const trash = async (
     click: PLACE_FLAGS,
   });
 
-  const shown = (await readDisplay(game)) ?? "none";
-  const doubt = await findDoubt(deps, goers);
+  let doubt: string | null = null;
+  await withDisplay(deps, async () => {
+    doubt = await findDoubt(deps, goers);
+  });
   if (doubt !== null) {
-    await showDisplay(deps, shown);
     // The player may have moved something since that Save.
     memory.distrust(now());
     log("warn", `nothing trashed: ${doubt}`);
@@ -229,7 +230,6 @@ export const trash = async (
     }
   }
   forget();
-  await showDisplay(deps, shown);
   return { trashed: done.trashed, end: "trashed" };
 };
 
