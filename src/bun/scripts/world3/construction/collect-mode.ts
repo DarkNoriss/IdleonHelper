@@ -120,24 +120,32 @@ const collect = async (
     memory.sawJewelCogs(known === null ? null : { left: known, seenAt: now() });
   };
 
-  /** Takes one Cog, which goes to this place. */
+  /** Takes one Cog, which goes to this place. When it cannot be told whether
+   *  one came, the place is remembered too: what lies there is unknown. */
   const take = async (maker: number, spare: number): Promise<SpareSeen> => {
     const place = spare % SPARE_PAGE;
     let seen: SpareSeen = "empty";
     await reachOrStop(deps, `collect from the ${makerName(maker)} maker`, {
       read: async () => {
         seen = (await readSpares(game))[place]!;
-        return seen;
+        // Something over the place is no Cog.
+        return seen === "other" ? null : seen;
       },
       isThere: (state) => state !== "empty",
       click: collectPoint(maker),
-    });
-    memory.collected(spare, now());
+    }).finally(() => memory.collected(spare, now()));
     return seen;
   };
 
   /** Counts it, and learns from it how many Jewel Cogs are left. */
   const took = (maker: number, cog: SpareSeen, couldBeJewel: boolean): void => {
+    if (cog === "small") {
+      // The game put it there, and the Cog of the click elsewhere, if any.
+      if (couldBeJewel) {
+        knowLeft(null);
+      }
+      return;
+    }
     if (cog === "jewel") {
       taken.jewel++;
       // One more than there should have been: how many a day is not known.

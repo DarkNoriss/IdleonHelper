@@ -299,7 +299,10 @@ export const createCogsSim = (options: CogsOptions) => {
         case "34x24":
           return positions.map((_, i) => {
             const spare = (cogs.page - 1) * 15 + i;
-            return { ...nothing, ...PICTURES[cogs.spares[spare]!] };
+            const seen = isCovered(`spare ${spare}`)
+              ? "other"
+              : cogs.spares[spare]!;
+            return { ...nothing, ...PICTURES[seen] };
           });
         case "46x14":
           return positions.map(({ y }) => {

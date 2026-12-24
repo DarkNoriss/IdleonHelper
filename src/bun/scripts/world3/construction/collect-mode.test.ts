@@ -228,6 +228,24 @@ describe("what it does not see", () => {
     expect(run.screen.at).toBe("world");
   });
 
+  test("a place it cannot read after the click: unknown, not counted", async () => {
+    const taken: string[] = [];
+    const run = sim({
+      jewelCogsLeft: 5,
+      covered: (read) => read === "spare 100" && taken.length > 0,
+      onClick: (click) => {
+        if (click.startsWith("collect")) {
+          taken.push(click);
+        }
+      },
+    });
+    expect(await failure(run.collect())).toContain("cannot be told");
+    expect(said(run)).not.toContain("collected");
+    expect(run.published).toEqual([null]);
+    const { sparePlaces } = run.memory.withDone(sampleConstruction(), 0);
+    expect(sparePlaces[100]!.cog).toBeNull();
+  });
+
   test("a maker whose count does not read: nothing is clicked there", async () => {
     const run = sim({ covered: (read) => read === "waiting 3" });
     expect(await failure(run.collect())).toContain("Ulti maker");

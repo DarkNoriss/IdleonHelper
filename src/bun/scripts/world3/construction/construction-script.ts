@@ -22,9 +22,9 @@ const log: ConstructionLog = (level, msg) => {
 };
 
 /**
- * The Construction Script (#476); its mode is the first Run arg. It keeps
- * nothing between Runs: the screen shows what is left to do, so a mode starts
- * over after a Game restart.
+ * The Construction Script (#476); its mode is the first Run arg. The
+ * screen shows what is left to do, so a mode starts over after a Game restart.
+ * What a mode did to the Cogs is remembered until a Save shows it (ADR 0065).
  */
 export default defineScript<ConstructionArgs>({
   id: "world3.construction.construction",
