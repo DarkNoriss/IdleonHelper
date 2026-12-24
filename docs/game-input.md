@@ -42,6 +42,7 @@ Sushi's Swaps, sent back to back at about 95 ms a drag, 2026-12-23:
 ## Clicks
 
 - **A click can show late.** Two clicks on AUTO did not show within half a second (seen live, #411). `keepAuto` in `scripts/game-nav/auto.ts` waits up to 2 s before it clicks again, and is the pattern for a toggle.
+- **Escape is a toggle too.** With no panel open it opens the game menu, which can show late (#526). `closePanels` in `game-nav/world-map.ts` waits up to 1.5 s for the menu, and sends another Escape only while the menu still shows. An Escape that is lost with a panel open is not noticed there; the Script has to read its own screen.
 - A single click should survive a stall where the game acts on the release, because press and release are at the same point (from the game code; 849 Cook clicks in one soak had no miss). A target that acts while the button is held can miss it.
 - **Fast repeated clicks can merge into fewer** (from the game code, not measured). Do not count clicks sent; read the count.
 - **Never click a picked character of the main menu again:** the second click presses Play (game code). `freeze/pick-character.ts` clicks a place only while its character's feet are on the Frame, which the picked one's are not, and goes back to the page when no panel came.
