@@ -258,6 +258,13 @@ export type IdleonRawData = {
    * @see docs/game-data/research.md#characters */
   [lv0Key: `Lv0_${number}`]: number[] | undefined;
 
+  /** Key `CharacterClass_<char>`: the character's class; 12 is Divine Knight,
+   *  16 Royal Guardian.
+   *
+   * Used by: `parseConstructionSave`.
+   * @see docs/game-data/construction.md#which-player-cog-is-which-character */
+  [classKey: `CharacterClass_${number}`]: number | undefined;
+
   /** Key `Exp0_<char>`; `[20]` is the character's Research EXP towards the next
    *  level.
    *

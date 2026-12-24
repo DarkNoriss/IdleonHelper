@@ -1,5 +1,5 @@
 // The plan for the Cog board in words.
-import { isMaker } from "@/shared/construction/cog-moves";
+import { isMaker, makerAt } from "@/shared/construction/cog-moves";
 import type { CogBoardGoal } from "@/shared/construction/goal";
 import {
   BOARD_PLACES,
@@ -90,10 +90,12 @@ export const boardPlanText = (
     return times === "" ? [] : [`${RATE_NAMES[rate]} ${times}`];
   });
   return {
-    now: `${count(drags.length, "drag lays", "drags lay")} a better Cog board`,
+    now: `${count(drags.length, "drag lays", "drags lay")} ${gain < 0 ? "the Cog board with every character in its place" : "a better Cog board"}`,
     more: [
       ...rates,
-      `${percent(gain * 100)} better for the Cog board goal`,
+      gain < 0
+        ? `${percent(-gain * 100)} worse for the Cog board goal, as the other characters go to the makers`
+        : `${percent(gain * 100)} better for the Cog board goal`,
     ].join(" · "),
   };
 };
@@ -112,6 +114,10 @@ export const movesText = (
   const small = number(({ cog, place }) => !!cog.small && isOff(place));
   const from = number(({ id, place }) => isMaker(id) && place < BOARD_PLACES);
   const back = number(({ id, place }) => !isMaker(id) && isMaker(place));
+  const up = number(
+    ({ id, place }) =>
+      isMaker(id) && isMaker(place) && makerAt(id) !== makerAt(place)
+  );
   const onBoard = number(
     ({ id, place }) => place < BOARD_PLACES && !isMaker(id)
   );
@@ -120,6 +126,7 @@ export const movesText = (
       small > 0 ? `${count(small, "Small cog")} to the Side columns` : "",
       from > 0 ? `${count(from, "character")} from the makers` : "",
       back > 0 ? `${count(back, "character")} to the makers` : "",
+      up > 0 ? `${count(up, "character")} to a better maker` : "",
       onBoard > 0
         ? `${count(onBoard, "other Cog")} to new places on the Cog board`
         : "",

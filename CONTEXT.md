@@ -461,7 +461,12 @@ _Avoid_: Gear, item
 
 **Player cog**:
 A character placed as a **Cog**. It is the only kind that earns Construction EXP, and off the board the same character makes new **Cogs**.
+The Divine Knight and the Royal Guardian, its Master Class, always lie on the board; the others sit on the **Cog shelf**.
 _Avoid_: Character cog, player
+
+**Cog shelf**:
+The game's panel with the four makers of new **Cogs** (Nooby, Decent, Superb, Ulti), each with three places for characters. While it is open it covers a part of the **Cog board**.
+_Avoid_: Shelf (alone), maker slots
 
 **Jewel Cog**:
 A **Cog** the game gives in place of an Ulti Cog when one is collected with enough still waiting. Only a few can be had each day, and those not taken are lost at the daily reset.

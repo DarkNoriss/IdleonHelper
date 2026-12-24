@@ -8,7 +8,7 @@ Everything known about **Construction** lives in one pure module in `src/shared`
 
 1. **Flags**: a ranking. They stand on the cheapest locked **Cog slots**, and those places take no **Cog**.
 2. **Side columns**: a count over every split of the three kinds, the best **Small cogs** of each kind first. The place within a column does not matter.
-3. **Cog board**: annealing over swaps, on the weighted sum of logarithms of ADR 0061. Many short runs, each from the board as it lies. A **Player cog** at a maker may come in, a joined Excogia square moves as a block, and four loose pieces are tried joined. A **Cog**'s own numbers always count, as on a young account they matter. While a **Flag** stands on the board, the boost of a **Cog** on that **Flag** counts in the **Flaggy rate** term.
+3. **Cog board**: annealing over swaps, on the weighted sum of logarithms of ADR 0061. Many short runs, each from the board as it lies. A **Player cog** at a maker may come in where ADR 0066 does not seat the characters, a joined Excogia square moves as a block, and four loose pieces are tried joined. A **Cog**'s own numbers always count, as on a young account they matter. While a **Flag** stands on the board, the boost of a **Cog** on that **Flag** counts in the **Flaggy rate** term.
 4. **Pruning**: every change that adds less than 0.05% to the goal per drag is taken back. A joined Excogia square goes back whole or not at all: taken apart it boosts nothing, though the numbers in the **Save** still show its boost.
 5. **Buildings**: a ranking by the **Building order**.
 
@@ -36,6 +36,8 @@ Simulated on a Save of 2026-12-23 with new Cogs added by the game's rules, best 
 That is 1,000 Ulti Cogs and 150 **Jewel Cogs**. A second draw says the same. With 4,000 and 300, 96 of 712 stay. Differences up to about 1% are noise of the search. Only the limits by shape were simulated, not the second condition, which can only keep more.
 
 ## When a character leaves its maker
+
+_Only for an account with neither a Divine Knight nor a Royal Guardian. With one of them ADR 0066 decides: they stay on the **Cog board** and all others make **Cogs**._
 
 - **One always stays at the best maker** the account can use. The search picks who.
 - **At every other maker all but one are free** to go wherever the goal is better. The price of the next **Cog** there grows 2 to 5 times with each one waiting, so going from three characters to one costs at most 1.6 **Cogs** between two visits.
