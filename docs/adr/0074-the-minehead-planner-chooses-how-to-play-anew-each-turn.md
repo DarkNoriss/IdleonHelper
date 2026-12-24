@@ -32,7 +32,7 @@ Chance to win one game, modelled. "Now" is the **Sample Save**, "after" the same
 - **After a buy only the Play rules near the last best one are tried.** Spending the Sample Save's whole currency took 46 s instead of 122 s and gave the same buys.
 - What was measured is kept. Buying base damage changes none of it.
 - The plan is a list, made in the worker before the Script touches the game. It is made again when a buy does not show what was predicted, after a win, and with a new Save.
-- **The chance to win** that the page shows comes from the same games. It is a little low, as real play chooses anew each **Turn**.
+- **The chance to win** that the page shows comes from the same games. It is a little low, as real play chooses anew each **Turn**. It uses the **Play rule** that is best against that **Opponent**, not the one **Strength** is measured with: against the 13th after the buys that is 95% instead of 89% (#547).
 
 ## What the module holds
 

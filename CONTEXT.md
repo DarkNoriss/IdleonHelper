@@ -425,6 +425,10 @@ _Avoid_: Cycle (alone), visit, daily run
 All the **Minehead Cycles** of one **Minehead Auto** **Queue item**, each with the summary it left. **Auto session** and **Cycle summary** stay the Sushi Station's.
 _Avoid_: Session (alone), Auto session
 
+**Minehead page**:
+The page of **Minehead** in the app: the next **Opponent** with the chance to beat it, what **Minehead Auto** would buy and play and why, its switches and one-use buttons, how to play by hand, and what is left to the player. It clicks nothing in the game itself.
+_Avoid_: Advisor (that is the Sushi Station's), optimizer
+
 ### Research
 
 **Research**:
