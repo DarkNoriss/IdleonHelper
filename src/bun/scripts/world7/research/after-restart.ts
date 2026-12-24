@@ -12,6 +12,7 @@ import { keepAuto } from "../../game-nav/auto";
 import type { Teleporter } from "../../game-nav/teleport";
 import { type AwayLog, bringBack, NEWER_SAVE_MS } from "./away";
 import { savedOf } from "./research-now";
+import { clearingResearch } from "./research-screen";
 import {
   type BackFromBefore,
   createWayHomes,
@@ -118,7 +119,8 @@ export const createAfterRestart = (deps: AfterRestartDeps) => {
       `the last Run was cut off, and ${leftText(way)}. Bring it back`
     );
     const teleporter: Teleporter = {
-      ...run,
+      // Cut off by a stall, it can have left the screen open.
+      ...clearingResearch(run),
       worlds: openWorlds(saved.whereabouts),
     };
     await bringBack(teleporter, log, {

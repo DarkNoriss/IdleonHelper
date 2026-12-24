@@ -50,6 +50,8 @@ export const createAutoMemory = (
   let failed: BackOffState = createBackOffState();
   let frozen: BackOffState = createBackOffState();
   let stranded: Stranded | null = null;
+  /** The character whose work at the desk was begun and not finished. */
+  let unfinished: number | null = null;
   /** The last Save looked at, and when the app had it. */
   let watched: { saved: SavedAccount; at: number } | null = null;
   let paid: Paid | null = null;
@@ -74,6 +76,7 @@ export const createAutoMemory = (
       if (state?.sessionId !== sessionId) {
         failed = createBackOffState();
         frozen = createBackOffState();
+        unfinished = null;
         state = fresh(
           sessionId,
           state === null ? keptInvestment() : state.investment
@@ -82,7 +85,8 @@ export const createAutoMemory = (
       set({ running: "look", nextLookAt: null });
     },
     /** After a Game restart (#457): what was moved may be lost, so the day's
-     *  plan is made again. The way back and the investment stay. */
+     *  plan is made again. The way back, the investment and
+     *  work left at the desk stay. */
     forgetGame: (): void => {
       set({ lastRuns: null });
       failed = createBackOffState();
@@ -94,6 +98,14 @@ export const createAutoMemory = (
     lastRuns: lastRunsOf,
     planned: (character: number, plan: LastRuns["plan"]): void =>
       set({ lastRuns: { ...lastRunsOf(character), plan } }),
+    /** The work at the desk begins, and null once every job there had its turn.
+     *  What took the character there may be answered by the first look at the
+     *  screen, so when it breaks off nothing else says that the rest is still
+     *  to do (#550). */
+    setUnfinished: (character: number | null): void => {
+      unfinished = character;
+    },
+    isUnfinished: (character: number): boolean => unfinished === character,
     settled: (character: number, job: ResearchJob, settled: Settled): void => {
       const last = lastRunsOf(character);
       set({

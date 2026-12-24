@@ -50,6 +50,7 @@ const AT_DESK = /world-7\/research\/(?:desk_|exit)/;
 const RESEARCH_SKILL = 20;
 const TOWN = 300;
 const DESK: Point = { x: 235, y: 160 };
+const EXIT: Point = { x: 922, y: 53 };
 const TITLE_BAR = 32;
 
 const RESEARCH = parseResearch(sampleSave)!;
@@ -83,6 +84,8 @@ export type AutoSimState = {
   drags: number;
   /** The desk takes no click. */
   deskIsGone: boolean;
+  /** The Research screen stays open on Escape (seen live, #550). */
+  ignoresEscape: boolean;
   /** Lens drags do nothing. */
   lensesStick: boolean;
   /** UPGRADE does nothing. */
@@ -125,6 +128,7 @@ export const createAutoSim = (
     bought: [],
     drags: 0,
     deskIsGone: false,
+    ignoresEscape: false,
     lensesStick: false,
     upgradeSticks: false,
     offOnceMoved: 1,
@@ -244,6 +248,10 @@ export const createAutoSim = (
     return hit;
   };
   const clickScreen = (point: Point): void => {
+    if (point.x === EXIT.x && point.y === EXIT.y) {
+      state.open = false;
+      return;
+    }
     if (point.x === ADJUST_SHAPES.x && point.y === ADJUST_SHAPES.y) {
       shapesMode = !shapesMode;
       shape = null;
@@ -364,7 +372,7 @@ export const createAutoSim = (
     isLocked: async () => false,
     keep: (summary) => summaries.push(summary),
     clearScreen: async () => {
-      state.open = false;
+      state.open &&= state.ignoresEscape;
       await base.deps.clearScreen();
     },
     game: {
@@ -378,7 +386,7 @@ export const createAutoSim = (
         }
         return perTarget(target, ({ image }) => {
           const at = image.endsWith("exit")
-            ? state.open && { x: 922, y: 53 }
+            ? state.open && EXIT
             : image.endsWith("desk_left") &&
               !state.open &&
               !state.deskIsGone &&

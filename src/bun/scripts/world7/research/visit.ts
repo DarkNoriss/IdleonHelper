@@ -21,7 +21,7 @@ import {
   mapName,
   NEWER_SAVE_MS,
 } from "./away";
-import { findDesk, isResearchOpen } from "./research-screen";
+import { clearingResearch, findDesk, isResearchOpen } from "./research-screen";
 import type { BackFromBefore } from "./way-home";
 
 export type VisitDeps = {
@@ -146,10 +146,11 @@ export type Journey = {
  * once it is back. A failure brings it back and is thrown again.
  */
 export const goAway = async (
-  deps: VisitDeps,
+  given: VisitDeps,
   journey: Journey,
   work: (away: Away) => Promise<void>
 ): Promise<string | null> => {
+  const deps = clearingResearch(given);
   const { game, log, clearScreen } = deps;
   const { whereabouts, newerSave, stranded = null } = journey;
   const teleporter: Teleporter = {

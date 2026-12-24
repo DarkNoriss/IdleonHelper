@@ -327,9 +327,6 @@ export const runResearchAuto = async (
   };
 
   const verdicts = await decideNow();
-  if (hasNoMove(verdicts)) {
-    holdPlan();
-  }
   const lookAgain = (): number =>
     nextLook({
       save: dueSave(),
@@ -338,7 +335,17 @@ export const runResearchAuto = async (
       now: now(),
     });
   const stranded = auto.stranded();
-  if (!isDue(verdicts, JOBS) && stranded?.character !== character) {
+  /** An earlier Research Cycle failed at the desk: this one does its work. */
+  const isUnfinished =
+    auto.isUnfinished(character) && AT_DESK.some((job) => switches[job]);
+  if (
+    !isDue(verdicts, JOBS) &&
+    !isUnfinished &&
+    stranded?.character !== character
+  ) {
+    if (hasNoMove(verdicts)) {
+      holdPlan();
+    }
     log(
       "info",
       `nothing due: ${JOBS.map((job) => `${JOB_NAMES[job]}: ${dueWords(verdicts[job]).why}`).join("; ")}`
@@ -362,6 +369,12 @@ export const runResearchAuto = async (
 
   // ── The Research Cycle ───────────────────────────────────────────────────
 
+  if (isUnfinished) {
+    log(
+      "info",
+      "the last Research Cycle did not finish its work at the desk: this one does it"
+    );
+  }
   const start = now();
   const startSave = savedNow();
   const startShapes = research.saved().shapes;
@@ -414,6 +427,7 @@ export const runResearchAuto = async (
   /** All that is done on the Research screen. */
   const atDesk = async ({ openResearch }: Away): Promise<void> => {
     auto.does("check");
+    auto.setUnfinished(character);
     await openResearch();
     const check: ResearchCheck = createResearchCheck(deps, research, {
       reopen: openResearch,
@@ -600,6 +614,7 @@ export const runResearchAuto = async (
     ) {
       holdPlan();
     }
+    auto.setUnfinished(null);
   };
 
   const trip = createTrip(deps, research);
@@ -623,8 +638,17 @@ export const runResearchAuto = async (
         }
       }
     }
-    if (!goesOnTrip && !isDue(await decideNow(), AT_DESK) && !stranded) {
+    const verdictsHere = goesOnTrip ? null : await decideNow();
+    if (
+      verdictsHere !== null &&
+      !isDue(verdictsHere, AT_DESK) &&
+      !isUnfinished &&
+      !stranded
+    ) {
       log("info", "the newer Save leaves nothing to do");
+      if (hasNoMove(verdictsHere)) {
+        holdPlan();
+      }
       if (failures.size > 0) {
         const minutes = auto.waitAfter("failed");
         return comeBack(
@@ -663,7 +687,7 @@ export const runResearchAuto = async (
         // anew.
         const wentOut = played.has("observations");
         const verdictsNow = await decideNow(wentOut);
-        if (isDue(verdictsNow, AT_DESK)) {
+        if (isUnfinished || isDue(verdictsNow, AT_DESK)) {
           await atDesk(away);
         } else if (hasNoMove(verdictsNow)) {
           holdPlan();
