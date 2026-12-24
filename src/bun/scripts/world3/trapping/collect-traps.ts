@@ -1,7 +1,7 @@
 import { setState } from "../../../state-hub";
 import { delay } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/logger";
-import { defineScript } from "../../define-script";
+import { always, defineScript } from "../../define-script";
 import { navigation } from "../../game-nav/index";
 import { pressKey } from "../../keys";
 
@@ -34,6 +34,7 @@ const intervalFromTimer = (timer: string): number =>
 export default defineScript<[string]>({
   id: "world3.trapping.collectTraps",
   name: "Collect Traps",
+  startsOver: always,
   recurring: {
     intervalFromArgs: ([timer]) => intervalFromTimer(timer),
   },

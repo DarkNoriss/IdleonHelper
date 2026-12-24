@@ -67,6 +67,29 @@ public record SnapshotArgs(MatcherDto? Matcher, string? Frame = null);
 /// <summary>sessionLocked takes no arguments.</summary>
 public record SessionLockedArgs;
 
+/// <summary>stillPicture takes no arguments: it always looks at a fresh Frame.</summary>
+public record StillPictureArgs;
+
+/// <summary>The picture of the name in the bar at the bottom of one Frame (CharacterName).</summary>
+public record KeepNameArgs(string? Frame = null);
+
+/// <summary>
+/// Compares a kept picture of a name (Name, as keepName answered it) with the
+/// name on one Frame: Place "bar" is the bar at the bottom of the window,
+/// "panel" the one at the top right of the main menu. Without a Name it only says
+/// whether the place is there: "other" or "none".
+/// </summary>
+public record CompareNameArgs(string? Name, string Place, string? Frame = null);
+
+/// <summary>resizeWindow takes no arguments: a little larger, then back to its size.</summary>
+public record ResizeWindowArgs;
+
+/// <summary>The proof of a Frozen game: only this start of the game, still showing this Frame's hash, is closed.</summary>
+public record CloseGameArgs(GameProcessDto Process, string Frame);
+
+/// <summary>startGame takes no arguments.</summary>
+public record StartGameArgs;
+
 /// <summary>
 /// Cuts Region out of a Frame (the Frame file, or a fresh Frame), filtered
 /// through Matcher when given, and writes it as a PNG to the absolute SaveTo.
@@ -205,6 +228,42 @@ public record ReadTextResult(string Text, List<TextPlaceDto> Places, string Fram
 /// <summary>Locked: the Windows session is locked or disconnected (for the log; Frames stay fresh, ADR 0016).</summary>
 public record SessionLockedResult(bool Locked);
 
+/// <summary>One start of the game: its process id and when it started, in Unix ms.</summary>
+public record GameProcessDto(int Id, long StartedAt);
+
+/// <summary>
+/// A fresh Frame's hash (Frame, as in ReadSlotsResult), when that picture was
+/// first seen without a change since (Unix ms), and the game's process.
+/// </summary>
+public record StillPictureResult(string Frame, long Since, GameProcessDto Process);
+
+/// <summary>
+/// The picture of the name, for compareName; null when the Frame shows no bar.
+/// It shows a player's name: it is never logged.
+/// </summary>
+public record KeepNameResult(string? Name);
+
+/// <summary>Seen: "same", "other", or "none" when that place is not on the Frame.</summary>
+public record CompareNameResult(string Seen);
+
+/// <summary>
+/// The game is closed. AskMs: how long it had to go by itself; ForceMs: how
+/// long forcing it took after that, null when asking was enough;
+/// ForcedChildren: the child processes that had to be ended one by one.
+/// SteamMs: the wait for Steam to let go of the game; SteamStillCounts: what
+/// Steam's Running said at its end.
+/// </summary>
+public record CloseGameResult(int AskMs, int? ForceMs, int ForcedChildren, int SteamMs, bool SteamStillCounts);
+
+/// <summary>
+/// The game was started and its window is there. ProcessMs and WindowMs count
+/// from the moment Steam was asked. SteamWasRunning: before that; SteamUpdated:
+/// it updated the game first; SessionConnected: whether the Windows session was
+/// connected when Steam was asked (a locked one is).
+/// </summary>
+public record StartGameResult(
+  GameProcessDto Process, int ProcessMs, int WindowMs, bool SteamWasRunning, bool SteamUpdated, bool SessionConnected);
+
 /// <summary>
 /// Path is the template written; Frame the source Frame it was cut from (the
 /// Frame file, or the fresh Frame saved beside snapshots); Check a look for
@@ -223,6 +282,22 @@ public static class ErrorCodes
   public const string NotFoundFile = "not-found-file";
   public const string NoGameWindow = "no-game-window";
   public const string Internal = "internal";
+
+  // Why closeGame closed nothing: the game is not as the proof says, or could
+  // not be closed or started again. startGame answers steam-missing too.
+  public const string SteamMissing = "steam-missing";
+  public const string OtherProcess = "other-process";
+  public const string OtherFrame = "other-frame";
+  public const string NoRights = "no-rights";
+
+  /// <summary>closeGame forced the game, and a process of it is still there.</summary>
+  public const string NotClosed = "not-closed";
+
+  // Why startGame did not get the game: it was there already, Steam started
+  // no process in time, or the process showed no window in time.
+  public const string AlreadyRunning = "already-running";
+  public const string NoProcess = "no-process";
+  public const string NoWindow = "no-window";
 }
 
 /// <summary>A failure with its protocol error code.</summary>
@@ -258,6 +333,12 @@ internal static class Parser
     ["readSlots"] = typeof(ReadSlotsArgs),
     ["readText"] = typeof(ReadTextArgs),
     ["sessionLocked"] = typeof(SessionLockedArgs),
+    ["stillPicture"] = typeof(StillPictureArgs),
+    ["keepName"] = typeof(KeepNameArgs),
+    ["compareName"] = typeof(CompareNameArgs),
+    ["resizeWindow"] = typeof(ResizeWindowArgs),
+    ["closeGame"] = typeof(CloseGameArgs),
+    ["startGame"] = typeof(StartGameArgs),
   };
 
   /// <summary>

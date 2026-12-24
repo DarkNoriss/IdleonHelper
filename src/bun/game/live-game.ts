@@ -36,6 +36,7 @@ import {
   type LookResult,
   type Op,
   type Ops,
+  type PictureStillEvent,
   type Request,
   type WireClick,
   type WireTarget,
@@ -68,11 +69,25 @@ export type LiveConnection = {
    * answers what the wire answers (best scores, debug Frame paths).
    */
   probe: (run: RunBinding, options?: ProbeOptions) => Probe;
+  /**
+   * One request outside the Game and the Probes, for the ops only the main
+   * process may send (game-control.ts).
+   */
+  request: <K extends Op>(
+    run: RunBinding,
+    op: K,
+    args: Ops[K]["args"],
+    workMs?: number
+  ) => Promise<Ops[K]["result"]>;
+  /** Hears each still picture the backend reports; returns the unsubscribe. */
+  onPictureStill: (listener: PictureStillListener) => () => void;
   /** Feeds one line the backend wrote to stdout. */
   receive: (line: string) => void;
   /** The backend went away: fails every pending request. */
   close: (reason: string) => void;
 };
+
+export type PictureStillListener = (event: PictureStillEvent) => void;
 
 type Pending = {
   runId: string;
@@ -121,6 +136,7 @@ export const createLiveConnection = (
   const pending = new Map<string, Pending>();
   /** The async context of each Run's latest request, for its log events. */
   const contexts = new Map<string, ContextRunner>();
+  const stillListeners = new Set<PictureStillListener>();
 
   const logFor = (event: LogEvent): void => {
     const runner = event.runId ? contexts.get(event.runId) : undefined;
@@ -191,8 +207,15 @@ export const createLiveConnection = (
       deps.log({
         event: "log",
         level: "warn",
-        message: `[Backend] unexpected stdout line: ${line}`,
+        // A broken reply may hold the picture of a player's name.
+        message: `[Backend] unexpected stdout line: ${line.includes('"name"') ? "(left out: it may show a name)" : line}`,
       });
+      return;
+    }
+    if ("event" in incoming && incoming.event === "pictureStill") {
+      for (const listener of stillListeners) {
+        listener(incoming);
+      }
       return;
     }
     if ("event" in incoming) {
@@ -564,6 +587,12 @@ export const createLiveConnection = (
   return {
     adapter: { create, cancel, resolveTarget, cleanup },
     probe,
+    request: async (run, op, args, workMs = 0) =>
+      request(run.runId, run.token, op, args, workMs),
+    onPictureStill: (listener) => {
+      stillListeners.add(listener);
+      return () => stillListeners.delete(listener);
+    },
     receive,
     close,
   };

@@ -2,7 +2,7 @@
 // switches it over, so one click too many undoes the one before.
 import { describe, expect, test } from "bun:test";
 import type { RawJson } from "../../../../types/raw-json";
-import { keepAuto } from "./away";
+import { keepAuto } from "../../game-nav/auto";
 import { createSim, type SimOptions } from "./testing/game-sim";
 
 const sim = (options: Partial<SimOptions>) =>

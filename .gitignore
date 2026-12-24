@@ -7,6 +7,8 @@ out/
 .DS_Store
 *.log
 *.log.*
+# The Local save reader's test data: a LevelDB log, not a log file.
+!src/bun/local-save/testing/leveldb/*.log
 .env
 .env.local
 .env.*.local

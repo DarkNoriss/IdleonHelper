@@ -1620,12 +1620,13 @@ describe("the next-run time", () => {
               stationLook("closed"),
               { op: "look", target: STATION_LABEL, sightings: [] },
               { op: "waitFor", target: MAP_BUTTON, sightings: [] },
+              { op: "look", target: GAME_MENU, sightings: [] },
             ],
             input: ESCAPE,
           },
           {
             looks: [
-              { op: "look", target: GAME_MENU, sightings: [] },
+              { op: "waitFor", target: GAME_MENU, sightings: [] },
               {
                 op: "look",
                 targets: TOWN_STATION,
@@ -1664,7 +1665,7 @@ describe("the next-run time", () => {
           },
           {
             looks: [
-              { op: "look", target: GAME_MENU, sightings: [] },
+              { op: "waitFor", target: GAME_MENU, sightings: [] },
               {
                 op: "look",
                 targets: TOWN_STATION,
@@ -1673,12 +1674,13 @@ describe("the next-run time", () => {
               stationLook("closed"),
               { op: "look", target: STATION_LABEL, sightings: [] },
               { op: "waitFor", target: MAP_BUTTON, sightings: [] },
+              { op: "look", target: GAME_MENU, sightings: [] },
             ],
             input: ESCAPE,
           },
           {
             looks: [
-              { op: "look", target: GAME_MENU, sightings: [] },
+              { op: "waitFor", target: GAME_MENU, sightings: [] },
               {
                 op: "look",
                 targets: TOWN_STATION,
@@ -1687,12 +1689,13 @@ describe("the next-run time", () => {
               stationLook("closed"),
               { op: "look", target: STATION_LABEL, sightings: [] },
               { op: "waitFor", target: MAP_BUTTON, sightings: [] },
+              { op: "look", target: GAME_MENU, sightings: [] },
             ],
             input: ESCAPE,
           },
           {
             looks: [
-              { op: "look", target: GAME_MENU, sightings: [] },
+              { op: "waitFor", target: GAME_MENU, sightings: [] },
               {
                 op: "look",
                 targets: TOWN_STATION,
