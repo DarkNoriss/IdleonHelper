@@ -149,12 +149,21 @@ describe("nobody is moved", () => {
   it("without a Divine Knight or Royal Guardian", () => {
     const save = withCogs(cogs);
     expect(characterRoles(save, constructionCogs(save))?.board.size).toBe(0);
-    expect(layoutOf(save)).toEqual(constructionCogs(save).layout);
+    expect(layoutOf(save)).toEqual([...constructionCogs(save).layout]);
   });
 
   it("when a class cannot be read", () => {
     const save = withCogs(cogs, classes(12, ""));
     expect(characterRoles(save, constructionCogs(save))).toBeNull();
-    expect(layoutOf(save)).toEqual(constructionCogs(save).layout);
+    expect(layoutOf(save)).toEqual([...constructionCogs(save).layout]);
+  });
+
+  it("when a Player cog cannot be read", () => {
+    const save = withCogs(cogs, {
+      ...classes(12),
+      CogM: JSON.stringify({ 40: cogs[40] }),
+    });
+    expect(characterRoles(save, constructionCogs(save))).toBeNull();
+    expect(layoutOf(save)).toEqual([...constructionCogs(save).layout]);
   });
 });
