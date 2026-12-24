@@ -313,23 +313,23 @@ export const createGamePlayer = (
     const dealt = hit(kit, state!);
     let before: number | null = null;
     // A Hit read too early is that of the tiles before
-    const shown = await until(
-      SHOWS_MS,
-      () => readHit(screen),
-      (read) => {
-        const isSame = read !== null && read.value === before;
-        before = read?.value ?? null;
-        const implied = read === null ? null : impliedBy(read);
-        return (
-          read !== null &&
-          (implied === null
-            ? isSame
-            : base.isMeasured
-              ? hits.fits(implied)
-              : isSame)
-        );
-      }
-    );
+    const readStill = () =>
+      until(
+        SHOWS_MS,
+        () => readHit(screen),
+        (read) => {
+          const isSame = read !== null && read.value === before;
+          before = read?.value ?? null;
+          const implied = read === null ? null : impliedBy(read);
+          return implied !== null && base.isMeasured
+            ? hits.fits(implied)
+            : isSame;
+        }
+      );
+    let shown = await readStill();
+    if (shown === null && (await closeLava())) {
+      shown = await readStill();
+    }
     const implied = shown === null ? null : impliedBy(shown);
     if (implied === null) {
       if (isAttack && dealt > 0) {
@@ -811,10 +811,7 @@ export const createGamePlayer = (
     // The Save can be from before the last win, and an HP never goes up
     const first = before?.opponent ?? account.opponent ?? 0;
     opponent = first;
-    while (
-      opponent < OPPONENTS.length - 1 &&
-      opponentHp(opponent) * (1 + 4 * FULL_HP) < hp
-    ) {
+    while (opponent < OPPONENTS.length - 1 && opponentHp(opponent) * 1.5 < hp) {
       opponent++;
     }
     ({ grid: size, kit } = account.setup(opponent));
