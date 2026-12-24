@@ -8,6 +8,7 @@
  * of steps from a fixed seed, so the same Save gives the same plan at any load.
  */
 import type { ConstructionSave } from "@/types/construction-save";
+import { seeded } from "../seeded";
 import { cogRules, type CogRules, countDrags, isMaker } from "./cog-moves";
 import { type CogTable, cogTable } from "./cog-table";
 import {
@@ -146,13 +147,6 @@ const searchFrom = (job: Job, start: Int16Array): Int16Array | null => {
     .reduce((a, b) => (b.net > a.net ? b : a));
   const gain = best.value - score(layCogs(account, start));
   return Math.exp(gain) - 1 >= LEAST_GAIN ? best.layout : null;
-};
-
-const seeded = (seed: number) => (): number => {
-  seed = (seed + 0x6d_2b_79_f5) | 0;
-  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-  return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
 };
 
 // ── The Cog board ───────────────────────────────────────────────────────────
