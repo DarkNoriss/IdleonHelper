@@ -5,6 +5,7 @@ import {
   CONSTRUCTION_DEFAULTS,
   type ConstructionSettings,
 } from "@/shared/construction/settings";
+import { ALL_JOBS, type ResearchSwitches } from "@/shared/research/due";
 import { COOK_RATE_BUDGET } from "@/shared/sushi/optimizer";
 import type { Selections } from "@/types/alchemy";
 import type { CompassCategory, CompassRphRates } from "@/types/compass";
@@ -92,6 +93,8 @@ type UiPrefsState = {
   sushiAuto: SushiAutoPrefs;
   /** The Construction Script's settings (#518). */
   constructionAuto: ConstructionSettings;
+  /** Which jobs Research Auto does (#420). */
+  researchAuto: ResearchSwitches;
   sushiUpgraderRun: UpgraderRunState;
   compassOptimizer: CompassOptimizerPrefs;
   compassUpgraderRun: UpgraderRunState;
@@ -113,6 +116,7 @@ type UiPrefsState = {
   setFarming: (patch: Partial<FarmingPrefs>) => void;
   setSushiAuto: (patch: Partial<SushiAutoPrefs>) => void;
   setConstructionAuto: (patch: Partial<ConstructionSettings>) => void;
+  setResearchAuto: (patch: Partial<ResearchSwitches>) => void;
   setSushiUpgraderRun: (patch: Partial<UpgraderRunState>) => void;
   setCompassOptimizer: (patch: Partial<CompassOptimizerPrefs>) => void;
   setCompassUpgraderRun: (patch: Partial<UpgraderRunState>) => void;
@@ -150,6 +154,7 @@ export const useUiPrefsStore = create<UiPrefsState>()(
       farming: { overgrowth: "0" },
       sushiAuto: SUSHI_AUTO_DEFAULTS,
       constructionAuto: CONSTRUCTION_DEFAULTS,
+      researchAuto: ALL_JOBS,
       sushiUpgraderRun: { lastRunAt: null },
       compassOptimizer: {
         category: "all",
@@ -222,6 +227,10 @@ export const useUiPrefsStore = create<UiPrefsState>()(
             ...s.constructionAuto,
             ...patch,
           },
+        })),
+      setResearchAuto: (patch) =>
+        set((s) => ({
+          researchAuto: { ...ALL_JOBS, ...s.researchAuto, ...patch },
         })),
       setSushiUpgraderRun: (patch) =>
         set((s) => ({
