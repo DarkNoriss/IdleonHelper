@@ -36,12 +36,17 @@ const IN_PLAY_WITHIN_MS = 60 * SECOND_MS;
 /** A new window stays black until it is resized once (#458). */
 const RESIZE_EVERY_MS = 10 * SECOND_MS;
 const LOOK_MS = SECOND_MS;
-/** In one Game restart, the Frozen game included. */
-const MAX_CLOSES = 3;
+/** In one Game restart, the Frozen game included. The others are for a game
+ *  the app itself started that never came in play. */
+export const MAX_CLOSES = 3;
+/** Longer than any stall measured (1.02 s): a picture that is the same after
+ *  it is not of a game that runs. */
+const STANDS_STILL_MS = 1100;
 
 /** One Game restart from its proof to its end, over all its tries. */
 export type RestartProgress = {
-  /** The last look of the proof: the only game and Frame that may be closed. */
+  /** The last look of the proof: the first game that may be closed, as long as
+   *  it shows that Frame. */
   readonly proven: StillPicture;
   readonly character: KeptCharacter & {
     readonly place: NonNullable<KeptCharacter["place"]>;
@@ -53,8 +58,10 @@ export type RestartProgress = {
   isStartOpen: boolean;
   /** The start of the game the app made; null when there is none. */
   own: GameProcess | null;
-  /** The backend is closing the game right now. */
-  isClosing: boolean;
+  /** A character was in play in it, or may have been: it is never closed. */
+  wasOwnInPlay: boolean;
+  /** The game that the backend is closing right now. */
+  closing: GameProcess | null;
 };
 
 export const newRestartProgress = (
@@ -65,7 +72,8 @@ export const newRestartProgress = (
   mayStart: false,
   isStartOpen: false,
   own: null,
-  isClosing: false,
+  wasOwnInPlay: false,
+  closing: null,
 });
 
 export type RestartEnd =
@@ -75,6 +83,8 @@ export type RestartEnd =
   | { kind: "name-not-found" }
   /** There is no game that the app may close, start or click. */
   | { kind: "left-to-player" }
+  /** Only one more close could help, and there may be none. */
+  | { kind: "closes-used" }
   | { kind: "failed"; step: RestartStep; because: RestartFailure };
 
 /** What a look at the window gives. */
@@ -173,26 +183,34 @@ export const takeRestartSteps = async ({
     }
   };
 
+  const takeAsOwn = (process: GameProcess): void => {
+    progress.isStartOpen = false;
+    progress.own = process;
+    progress.wasOwnInPlay = false;
+  };
+
   const isOwn = (process: GameProcess): boolean => {
     if (progress.isStartOpen && !isSameStart(process, proven.process)) {
-      progress.isStartOpen = false;
-      progress.own = process;
+      takeAsOwn(process);
     }
     return progress.own !== null && isSameStart(process, progress.own);
   };
 
-  /** Null when the game is closed. */
-  const close = async (): Promise<RestartEnd | null> => {
+  /**
+   * Closes the game while it still shows that picture; null when it is closed.
+   * `orElse`: how the try ends when the game is not as the picture says.
+   */
+  const close = async (
+    picture: StillPicture,
+    orElse?: RestartEnd
+  ): Promise<RestartEnd | null> => {
     enter("closing");
-    if (progress.closes >= MAX_CLOSES) {
-      return failed("closes-used");
-    }
-    await keepFrame("frozen");
+    await keepFrame(picture === proven ? "frozen" : "not-in-play");
     await beforeClose();
     token.throwIfCancelled();
-    progress.isClosing = true;
+    progress.closing = picture.process;
     try {
-      const closed = await control.closeGame(run, proven);
+      const closed = await control.closeGame(run, picture);
       progress.closes++;
       progress.mayStart = true;
       logger.log(
@@ -210,8 +228,11 @@ export const takeRestartSteps = async ({
       switch (codeOf(error)) {
         case "no-game-window":
         case "other-process":
-          return { kind: "left-to-player" };
+          return orElse ?? { kind: "left-to-player" };
         case "other-frame": {
+          if (orElse !== undefined) {
+            return orElse;
+          }
           const look = await lookInPlay({ game, control });
           return look.inPlay ? arrive(look.picture) : failed("other-frame");
         }
@@ -227,7 +248,7 @@ export const takeRestartSteps = async ({
       progress.mayStart = true;
       return failed(codeOf(error) === "not-closed" ? "not-closed" : "unknown");
     } finally {
-      progress.isClosing = false;
+      progress.closing = null;
     }
     token.throwIfCancelled();
     return null;
@@ -251,11 +272,10 @@ export const takeRestartSteps = async ({
     progress.isStartOpen = true;
     try {
       const started = await control.startGame(run);
-      progress.own = started.process;
+      takeAsOwn(started.process);
       logger.log(
         `game restart: the game is started: its process came after ${inSeconds(started.processMs)}, its window after ${inSeconds(started.windowMs)}; Steam ${started.steamWasRunning ? "was running" : "was not running"}${started.steamUpdated ? " and updated the game" : ""}; the Windows session was ${started.sessionConnected ? "connected" : "disconnected"}`
       );
-      progress.isStartOpen = false;
       return null;
     } catch (error) {
       if (isCancellation(error)) {
@@ -296,6 +316,7 @@ export const takeRestartSteps = async ({
     await keepFrame("in-play");
     const isOurs = isOwn(process);
     if (isOurs) {
+      progress.wasOwnInPlay = true;
       await clearTheWay({ game, token });
     }
     const who = await seeWhoIsBack(process, isOurs);
@@ -373,7 +394,15 @@ export const takeRestartSteps = async ({
           return arrive(look.picture);
         }
         if (!isOurs) {
-          return { kind: "left-to-player" };
+          // The Frozen game with another picture than that of the proof, which
+          // nothing but a new proof could close; or it did not go.
+          return look.because === "still" &&
+            isSameStart(look.picture.process, proven.process)
+            ? failed(progress.closes > 0 ? "not-closed" : "other-frame")
+            : { kind: "left-to-player" };
+        }
+        if (look.because === "still") {
+          progress.wasOwnInPlay = true;
         }
         if (look.because === "main-menu" && !hasPlayed) {
           enter("picking");
@@ -421,6 +450,36 @@ export const takeRestartSteps = async ({
     }
   };
 
+  /**
+   * Closes the game the app started, which came no further within its time
+   * again. The look that shows no character in play is the one it is closed on:
+   * a game whose picture moves or is black is left as it is, because the app
+   * could not be sure of it.
+   */
+  const closeOwn = async (failure: RestartEnd): Promise<RestartEnd | null> => {
+    if (progress.wasOwnInPlay) {
+      return failure;
+    }
+    if (progress.closes >= MAX_CLOSES) {
+      return { kind: "closes-used" };
+    }
+    const look = await lookInPlay({ game, control });
+    token.throwIfCancelled();
+    if (look.inPlay) {
+      return arrive(look.picture);
+    }
+    if (
+      look.because === "no-look" ||
+      look.because === "still" ||
+      !isOwn(look.picture.process)
+    ) {
+      logger.log("game restart: the started game cannot be closed safely");
+      return failure;
+    }
+    await delay(STANDS_STILL_MS, token);
+    return close(look.picture, failure);
+  };
+
   const goOn = async (): Promise<RestartEnd> => {
     const seen = await see();
     let isGone = seen.kind === "gone";
@@ -438,7 +497,10 @@ export const takeRestartSteps = async ({
       seen.picture.frame === proven.frame &&
       isSameStart(seen.picture.process, proven.process)
     ) {
-      const end = await close();
+      if (progress.closes > 0) {
+        return failed("not-closed");
+      }
+      const end = await close(proven);
       if (end !== null) {
         return end;
       }
@@ -453,7 +515,11 @@ export const takeRestartSteps = async ({
         return end;
       }
     }
-    return bringIntoPlay();
+    const end = await bringIntoPlay();
+    if (isGone || end.kind !== "failed" || progress.own === null) {
+      return end;
+    }
+    return (await closeOwn(end)) ?? (await start()) ?? (await bringIntoPlay());
   };
 
   try {

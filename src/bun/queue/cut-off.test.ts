@@ -94,8 +94,8 @@ const fakeQueue = (
       args,
       recordTo === undefined ? {} : { recordTo }
     ).itemId;
-  const cutOff = async (adhoc = false) => {
-    const ended = engine.cutOff({ frozeAt: FROZE_AT, adhoc });
+  const cutOff = async (adhoc = false, isLast = false) => {
+    const ended = engine.cutOff({ frozeAt: FROZE_AT, adhoc, isLast });
     await advance(200);
     await ended;
   };
@@ -374,6 +374,19 @@ describe("a Run cut off because the game froze", () => {
       { itemId: ends, startsOver: false },
       { itemId: adhoc, startsOver: false },
     ]);
+  });
+
+  test("starts over last in line when the game keeps freezing", async () => {
+    const q = queueOf([
+      script("frozen", untilCut, startsOver),
+      script("next", untilCut),
+    ]);
+    const frozen = q.enqueue("frozen");
+    const next = q.enqueue("next");
+    await advance(5);
+    await q.cutOff(false, true);
+    expect(q.ids()).toEqual([next, frozen]);
+    expect(q.runs).toEqual(["frozen", "next"]);
   });
 
   test("a result is kept only when the Run was not cut off, though it returned", async () => {

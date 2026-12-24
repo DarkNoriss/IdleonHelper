@@ -1,6 +1,6 @@
 import {
   type BlockButton,
-  type BlockReason,
+  type BlockedQueue,
   type FreezeActivity,
   type NoProofCause,
   RESTART_STEPS,
@@ -10,6 +10,7 @@ import {
 import { clock, elapsed } from "./clock";
 
 export const BUTTON_TEXT: Record<BlockButton, string> = {
+  "try-now": "try now",
   "look-now": "look now",
   "go-on": "go on with this character",
 };
@@ -40,9 +41,8 @@ const FAILURE_TEXT: Record<RestartFailure, string> = {
     "the game runs as administrator and the app does not; restart it yourself",
   "not-closed": "the game did not close; end it in the Task Manager",
   "other-frame":
-    "its picture changed just before the close; look at the game yourself",
+    "its picture changed since the check, so the app does not close it; restart it yourself",
   "no-picture": "its window shows no picture; is it minimized?",
-  "closes-used": "the app closed it as often as it may; restart it yourself",
   "no-process": "Steam did not start the game; look at Steam",
   "no-window": "the game showed no window; look at Steam",
   "already-running":
@@ -57,12 +57,29 @@ const FAILURE_TEXT: Record<RestartFailure, string> = {
 const named = (name: string | null): string =>
   name === null ? "the character the game froze with" : name;
 
-const reasonText = (reason: BlockReason): string => {
+const GIVEN_UP = "the app no longer tries by itself";
+
+const reasonText = ({ reason, buttons }: BlockedQueue): string => {
+  /** What lets the app do it: the switch, or the button while that is on. */
+  const orLetIt = (again: string): string => {
+    if (!("canRestart" in reason && reason.canRestart)) {
+      return "";
+    }
+    return buttons.includes("try-now")
+      ? `press "${BUTTON_TEXT["try-now"]}", or `
+      : `turn "${SWITCH_TEXT}" on${again}, or `;
+  };
   switch (reason.kind) {
     case "frozen":
-      return `the game is frozen since ${clock(reason.since)}; ${reason.canRestart ? `turn "${SWITCH_TEXT}" on, or ` : ""}restart it yourself`;
+      return `the game is frozen since ${clock(reason.since)}; ${orLetIt("")}restart it yourself`;
     case "stopped":
-      return `the restart was stopped and the game is ${reason.game === "closed" ? "closed" : "starting or on its main menu"}; ${reason.canRestart ? `turn "${SWITCH_TEXT}" on again, or ` : ""}bring it back in play yourself`;
+      return `the restart was stopped and the game is ${reason.game === "closed" ? "closed" : "starting or on its main menu"}; ${orLetIt(" again")}bring it back in play yourself`;
+    case "frozen-again":
+      return `the game froze ${reason.times} times in a row, now since ${clock(reason.since)}; the app waits an hour before it restarts it again`;
+    case "tries-used":
+      return `${GIVEN_UP}, after ${reason.tries} more tries; the last failed at ${stepText(reason.step)}; ${FAILURE_TEXT[reason.because]}; bring the game back in play`;
+    case "closes-used":
+      return `${GIVEN_UP}: it closed the game ${reason.closes} times and no character came in play; bring the game back in play`;
     case "step-failed":
       return `the restart failed at ${stepText(reason.step)}; ${FAILURE_TEXT[reason.because]}`;
     case "name-not-found":
@@ -74,6 +91,14 @@ const reasonText = (reason: BlockReason): string => {
     case "other-character":
       return `another character is in play than the one the game froze with${reason.frozeWith === null ? "" : ` (${reason.frozeWith})`}`;
   }
+};
+
+/** What comes next by itself; the looks go on before a planned try too. */
+const nextText = ({ nextTryAt, nextLookAt }: BlockedQueue): string => {
+  if (nextTryAt !== null) {
+    return `next try ${clock(nextTryAt)}`;
+  }
+  return nextLookAt === null ? "looking" : `next look ${clock(nextLookAt)}`;
 };
 
 /** The dock's line for what the app is doing about a frozen game (#480). */
@@ -93,12 +118,9 @@ export const activityLine = (activity: FreezeActivity, now: number): string => {
       `up to ${Math.ceil(activity.limitMs / 60_000)} min`,
     ].join(" · ");
   }
-  const { reason, nextLookAt } = activity;
-  return [
-    "queue blocked",
-    reasonText(reason),
-    nextLookAt === null ? "looking" : `next look ${clock(nextLookAt)}`,
-  ].join(" · ");
+  return ["queue blocked", reasonText(activity), nextText(activity)].join(
+    " · "
+  );
 };
 
 /** The word on the dashboard's engine tile. */

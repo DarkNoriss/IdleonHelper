@@ -164,6 +164,7 @@ describe("a Blocked Queue", () => {
       kind: "blocked",
       reason: FROZEN,
       buttons: ["look-now"],
+      nextTryAt: null,
     } satisfies Partial<BlockedQueue>;
     expect(q.activity()).toEqual({ ...blocked, nextLookAt: START + MIN });
     await advance(MIN);

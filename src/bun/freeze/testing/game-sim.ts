@@ -4,8 +4,10 @@
 //
 // The sim itself fails the test at a forbidden step, so every case checks
 // these: input between the suspicion and the end of the check (and after a
-// proof), an exit cleanup on a picture that stands still, a close of anything
-// but the process and Frame of a proof, a fourth close, a start while the game
+// proof), an exit cleanup on a picture that stands still, a first close of
+// anything but the process and Frame of a proof, a later one in the same restart
+// of anything but a game the app itself started that never came in play, a
+// fourth close, a start while the game
 // is there or that the app did not close, input of any Run but the restart's
 // until the right character is in play, a click of the restart on a game the
 // player started or on the map (the Players screen, the X of a message from
@@ -65,6 +67,9 @@ const WINDOW_MS = 1300;
 const NO_PROCESS_MS = 60_000;
 const NO_WINDOW_MS = 30_000;
 const MAX_CLOSES = 3;
+/** From the ask to the last look of a close: a picture that moves is another
+ *  one by then. */
+const LAST_LOOK_MS = 100;
 /** From the picture to the main menu; not measured. */
 const LOADING_MS = 8000;
 
@@ -131,6 +136,8 @@ export type SimOptions = {
   blackUntil?: number;
   /** How long a new game loads before its main menu. */
   loadingMs?: number;
+  /** The picture stands still while the game loads; it moves when left out. */
+  loadingStands?: boolean;
   /** Play leads nowhere: the game loads on. */
   stuckAfterPlay?: boolean;
   /** Called when the app does this, before it takes effect. */
@@ -200,6 +207,7 @@ export const createGameSim = (options: SimOptions = {}) => {
     blackUntil: options.blackUntil ?? 1,
     loadingMs: options.loadingMs ?? LOADING_MS,
     stuckAfterPlay: options.stuckAfterPlay ?? false,
+    loadingStands: options.loadingStands ?? false,
   };
   /** Resizes the new window still needs before it shows a picture. */
   let blackLeft = 0;
@@ -209,6 +217,10 @@ export const createGameSim = (options: SimOptions = {}) => {
   const closesAt: number[] = [];
   const startsAt: number[] = [];
   const resizesAt: number[] = [];
+  /** The closes of the Game restart that is not over yet. */
+  let closes = 0;
+  /** A character was in play in this start of the game. */
+  let wasInPlay = true;
   /** The app closed the game and has not started it since. */
   let isAppsToStart = false;
   /** Steam was asked and the window is not there yet. */
@@ -332,6 +344,7 @@ export const createGameSim = (options: SimOptions = {}) => {
         fault(`${op} of another Run before the right character is in play`);
       }
       awaited = null;
+      closes = 0;
     }
     if (isSuspect) {
       fault(`${op} during a Freeze check or after a proof`);
@@ -411,6 +424,7 @@ export const createGameSim = (options: SimOptions = {}) => {
 
   const toMap = (): void => {
     scene = "map";
+    wasInPlay = true;
     for (const stop of stops) {
       stop.until = Math.min(stop.until, Date.now());
     }
@@ -420,9 +434,13 @@ export const createGameSim = (options: SimOptions = {}) => {
   const load = (): void => {
     const loading = process;
     scene = "loading";
+    if (does.loadingStands) {
+      standStill(Number.POSITIVE_INFINITY, false);
+    }
     if (does.loadingMs !== Number.POSITIVE_INFINITY) {
       setTimeout(() => {
         if (process === loading && isThere) {
+          still = null;
           scene = "main-menu";
         }
       }, does.loadingMs);
@@ -434,6 +452,7 @@ export const createGameSim = (options: SimOptions = {}) => {
     wake();
     process = { id: process.id + 1, startedAt: Date.now() };
     startedBy = by;
+    wasInPlay = false;
     isThere = true;
     isComing = false;
     isAppsToStart = false;
@@ -500,6 +519,9 @@ export const createGameSim = (options: SimOptions = {}) => {
           }, ms);
         later(FADE_MS, () => {
           scene = "loading";
+          if (does.loadingStands && does.stuckAfterPlay) {
+            standStill(Number.POSITIVE_INFINITY, false);
+          }
         });
         if (!does.stuckAfterPlay) {
           later(TO_MAP_MS, () => {
@@ -673,16 +695,25 @@ export const createGameSim = (options: SimOptions = {}) => {
     },
     closeGame: async (run, proof) => {
       options.onAsk?.("closeGame");
-      if (
-        !suspected.some(
-          (s) => s.process === proof.process && s.frame === proof.frame
-        )
-      ) {
-        fault("a close of a game or Frame that is not of a proof");
-      }
-      if (closesAt.length >= MAX_CLOSES) {
+      if (closes >= MAX_CLOSES) {
         fault("a fourth close");
       }
+      if (closes === 0) {
+        if (
+          !suspected.some(
+            (s) => s.process === proof.process && s.frame === proof.frame
+          )
+        ) {
+          fault("a close of a game or Frame that is not of a proof");
+        }
+      } else if (
+        startedBy === "player" ||
+        wasInPlay ||
+        process !== proof.process
+      ) {
+        fault("a later close of a game that is not the app's or was in play");
+      }
+      await sleep(LAST_LOOK_MS);
       run.token.throwIfCancelled();
       if (does.steam === "missing") {
         throw new GameError("steam-missing", "Steam is not installed");
@@ -699,6 +730,8 @@ export const createGameSim = (options: SimOptions = {}) => {
       if (takeFrame().frame !== proof.frame) {
         throw new GameError("other-frame", "another picture");
       }
+      const isFirst = closes === 0;
+      closes++;
       closesAt.push(Date.now());
       if (does.close === "not-closed") {
         await sleep(NOT_CLOSED_MS);
@@ -706,8 +739,10 @@ export const createGameSim = (options: SimOptions = {}) => {
       }
       const isForced = does.close === "forced";
       await sleep(isForced ? FORCED_MS : ASKED_MS);
-      awaited = shownName;
-      rightName = hasBar ? shownName : null;
+      if (isFirst) {
+        awaited = shownName;
+        rightName = hasBar ? shownName : null;
+      }
       isThere = false;
       isAppsToStart = true;
       await delay(STEAM_LETS_GO_MS, run.token).catch(() => {});
@@ -827,11 +862,17 @@ export const createGameSim = (options: SimOptions = {}) => {
     isRestart: (runId: string): void => void restartRuns.add(runId),
     /** Somebody answers Steam: the game the app asked for comes after all. */
     steamAnswers: (): void => appears("app"),
+    /** The game of the restart was ended by somebody: the app may start it. */
+    isAppsAgain: (): void => {
+      isAppsToStart = true;
+      isSuspect = false;
+    },
     /** The player starts the closed game: it goes to its main menu. */
     playerStarts: (): void => appears("player"),
     /** The player says to go on with whoever is in play. */
     playerAllowsAnyone: (): void => {
       awaited = null;
+      closes = 0;
     },
 
     /** The game's loop stops for good. */
@@ -882,6 +923,7 @@ export const createGameSim = (options: SimOptions = {}) => {
     /** The player picks another character; the game is the same one. */
     playerSwitchesTo: (name: string): void => {
       scene = "map";
+      wasInPlay = true;
       shownName = name;
       auto = "off";
     },
@@ -899,6 +941,7 @@ export const createGameSim = (options: SimOptions = {}) => {
       auto = "off";
       process = { id: process.id + 1, startedAt: Date.now() };
       startedBy = "player";
+      wasInPlay = true;
       isAppsToStart = false;
       isSuspect = false;
     },

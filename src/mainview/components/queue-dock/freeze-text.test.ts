@@ -22,7 +22,18 @@ const blocked = (
   kind: "blocked",
   reason,
   nextLookAt,
+  nextTryAt: null,
   buttons: ["look-now"],
+});
+
+/** One that "try now" goes on with; with a time, also by itself. */
+const waiting = (
+  reason: BlockReason,
+  nextTryAt: number | null
+): BlockedQueue => ({
+  ...blocked(reason),
+  nextTryAt,
+  buttons: ["try-now"],
 });
 
 describe("freeze text", () => {
@@ -73,6 +84,64 @@ describe("freeze text", () => {
       "queue blocked · the restart failed at step 2 of 4: starting; Steam did not start the game; look at Steam · next look 19:12"
     );
     expect(failed("no-main-menu")).toContain("main menu did not come");
+  });
+
+  test("a planned try: its time instead of that of the next look, also while it looks", () => {
+    const reason = {
+      kind: "step-failed",
+      step: "starting",
+      because: "no-process",
+    } as const;
+    const line =
+      "queue blocked · the restart failed at step 2 of 4: starting; Steam did not start the game; look at Steam · next try 19:40";
+    expect(activityLine(waiting(reason, at(19, 40)))).toBe(line);
+    expect(
+      activityLine({ ...waiting(reason, at(19, 40)), nextLookAt: null })
+    ).toBe(line);
+  });
+
+  test("frozen again: how often, and when the next restart is", () => {
+    expect(
+      activityLine(
+        waiting(
+          { kind: "frozen-again", since: at(18, 53), times: 3 },
+          at(19, 57)
+        )
+      )
+    ).toBe(
+      "queue blocked · the game froze 3 times in a row, now since 18:53; the app waits an hour before it restarts it again · next try 19:57"
+    );
+  });
+
+  test("tries used up, or three closes done: the app no longer tries, and what to do", () => {
+    expect(
+      activityLine(
+        waiting(
+          {
+            kind: "tries-used",
+            tries: 12,
+            step: "starting",
+            because: "no-process",
+          },
+          null
+        )
+      )
+    ).toBe(
+      "queue blocked · the app no longer tries by itself, after 12 more tries; the last failed at step 2 of 4: starting; Steam did not start the game; look at Steam; bring the game back in play · next look 19:12"
+    );
+    expect(
+      activityLine(waiting({ kind: "closes-used", closes: 3 }, null))
+    ).toBe(
+      "queue blocked · the app no longer tries by itself: it closed the game 3 times and no character came in play; bring the game back in play · next look 19:12"
+    );
+  });
+
+  test("a restart ended with the switch still on: the button goes on with it", () => {
+    expect(
+      activityLine(
+        waiting({ kind: "stopped", game: "closed", canRestart: true }, null)
+      )
+    ).toContain('is closed; press "try now", or bring it back');
   });
 
   test("the player has to bring the character back: which one, if known", () => {
@@ -131,6 +200,7 @@ describe("freeze text", () => {
   });
 
   test("the buttons read what they do", () => {
+    expect(BUTTON_TEXT["try-now"]).toBe("try now");
     expect(BUTTON_TEXT["look-now"]).toBe("look now");
     expect(BUTTON_TEXT["go-on"]).toBe("go on with this character");
   });

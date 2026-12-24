@@ -68,7 +68,7 @@ The app closing a **Frozen game**, starting it again through Steam and picking t
 _Avoid_: Restart (alone), relaunch, app restart
 
 **Start over**:
-What a **Script** does after a **Game restart** cut off its **Run**: the same **Queue item** runs again, first in line, from its opening step. Only a **Script** that sees on screen or in the **Save** what is left to do, or does no harm by repeating itself, starts over. The others end, and the player starts them again.
+What a **Script** does after a **Game restart** cut off its **Run**: the same **Queue item** runs again, first in line, from its opening step; last in line when the game keeps freezing. Only a **Script** that sees on screen or in the **Save** what is left to do, or does no harm by repeating itself, starts over. The others end, and the player starts them again.
 _Avoid_: Resume (that is the player's, after a pause), retry, continue
 
 **Blocked Queue**:

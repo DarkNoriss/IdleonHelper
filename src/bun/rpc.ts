@@ -48,6 +48,10 @@ export const createAppRpc = () =>
           logger.log("RPC: freezeLookNow");
           queueBlock.lookNow();
         },
+        freezeTryNow: () => {
+          logger.log("RPC: freezeTryNow");
+          gameRestart.tryNow();
+        },
         freezeGoOn: () => {
           logger.log("RPC: freezeGoOn");
           queueBlock.goOnWithAnyone();

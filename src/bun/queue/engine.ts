@@ -97,6 +97,12 @@ export class AdhocRefusedError extends Error {
   }
 }
 
+/** Why a Run was cut off: see `cutOff`. */
+type CutOff = {
+  readonly frozeAt: number;
+  readonly isLast: boolean;
+};
+
 /** How a piece of work ended, kept until it is known what that counts for. */
 type Settled<T> = { ok: true; value: T } | { ok: false; error: unknown };
 
@@ -178,7 +184,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
    * The Runs cut off because the game froze, with when it froze. This note
    * decides their outcome, not what the Script threw or returned (#457).
    */
-  const cutOffs = new WeakMap<GameRun, number>();
+  const cutOffs = new WeakMap<GameRun, CutOff>();
   /** While the game is being restarted: no ad-hoc Run, no input Probe. */
   let adhocRefused = false;
   /** With what the game came back while the cut-off Run was still ending. */
@@ -283,9 +289,9 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       const outcome = await settle(() =>
         executeRun(item, descriptor, run, deps.watchRun)
       );
-      const frozeAt = cutOffs.get(run);
-      if (frozeAt !== undefined) {
-        finalizeCutOff(item, descriptor, frozeAt);
+      const cut = cutOffs.get(run);
+      if (cut !== undefined) {
+        finalizeCutOff(item, descriptor, cut);
       } else if (outcome.ok) {
         logger.log(`queue: completed ${item.scriptName}`);
         finalizeItem(item, {
@@ -463,21 +469,22 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
   };
 
   /** Notes a Run as cut off and cancels it; a second note changes nothing. */
-  const cutOffRun = (run: GameRun, frozeAt: number): void => {
+  const cutOffRun = (run: GameRun, cut: CutOff): void => {
     if (!cutOffs.has(run)) {
-      cutOffs.set(run, frozeAt);
+      cutOffs.set(run, cut);
       run.cancel();
     }
   };
 
   /**
    * The outcome of a Queue item whose Run was cut off: the same item first in
-   * line when its Script starts over, else out of the Queue with a notice.
+   * line when its Script starts over, or the last with `isLast`; else out of
+   * the Queue with a notice.
    */
   const finalizeCutOff = (
     item: QueueItem,
     descriptor: ScriptDescriptor,
-    frozeAt: number
+    { frozeAt, isLast }: CutOff
   ): void => {
     logger.log(`queue: cut off ${item.scriptName}, the game froze`);
     const index = queue.indexOf(item);
@@ -496,8 +503,14 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       item.status = "queued";
       item.nextRunAt = Date.now();
       item.lastError = undefined;
-      queue.unshift(item);
-      logger.log(`queue: ${item.scriptName} starts over, first in line`);
+      if (isLast) {
+        queue.push(item);
+      } else {
+        queue.unshift(item);
+      }
+      logger.log(
+        `queue: ${item.scriptName} starts over, ${isLast ? "last" : "first"} in line`
+      );
       return;
     }
     comingBack.delete(item.itemId);
@@ -783,7 +796,9 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
     /**
      * The game froze: cuts off the Queue's Run in progress, as a cancellation
      * with no exit cleanup (#457). Its item then starts over, first in line,
-     * or leaves the Queue with a notice, as its Script says. With `adhoc` the
+     * or leaves the Queue with a notice, as its Script says. With `isLast` it
+     * goes behind the others, so that one Script under which the game keeps
+     * freezing does not hold them all up. With `adhoc` the
      * ad-hoc Runs are cut off too, and new ones refused until `allowAdhoc`.
      * Resolves once every Run it cut off has ended. It does not hold the
      * Queue: block it first, or the next Run may start at once.
@@ -791,18 +806,21 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
     cutOff: async (options: {
       /** Since when the picture stood still; epoch ms. */
       frozeAt: number;
+      isLast?: boolean;
       adhoc?: boolean;
     }): Promise<void> => {
+      const { frozeAt, isLast = false } = options;
+      const cut: CutOff = { frozeAt, isLast };
       const ending: Promise<void>[] = [];
       if (currentRun) {
-        cutOffRun(currentRun, options.frozeAt);
+        cutOffRun(currentRun, cut);
         ending.push(currentRunEnded);
       }
       if (options.adhoc) {
         adhocRefused = true;
         for (const { run, ended, own } of adhocRuns.values()) {
           if (!own) {
-            cutOffRun(run, options.frozeAt);
+            cutOffRun(run, cut);
             ending.push(ended);
           }
         }

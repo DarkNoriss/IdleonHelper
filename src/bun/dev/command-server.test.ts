@@ -244,12 +244,14 @@ describe("startCommandServer", () => {
     expect(await miss.json()).toEqual({ error: "transcript not found" });
   });
 
-  it("has no way to turn the Game restart on (#482)", async () => {
+  it("has no way to turn the Game restart on, nor to try it now (#482)", async () => {
     const s = start();
     for (const path of [
       "restart",
       "freeze/restart",
       "freezeRestartSwitch",
+      "freezeTryNow",
+      "freeze/try-now",
       "game/restart",
       "game/closeGame",
       "game/startGame",
