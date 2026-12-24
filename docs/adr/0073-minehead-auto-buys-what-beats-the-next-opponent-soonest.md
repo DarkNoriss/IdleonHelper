@@ -6,7 +6,7 @@ _#542 of map #537, on the findings of #538, #540 and #541. Decided before anythi
 
 - **Damage and tiles**: the **Minehead upgrade** that adds the most **Strength** for its cost goes first. Everything but currency and cost upgrades counts here, lives and **Blocks** too.
 - **Currency**: an upgrade that brings more **Mine Currency**, or makes the others cheaper, is bought when it brings back **twice its cost within 30 days**. The 30 days start again at each plan.
-- **Saving up**: it waits for a better upgrade that it can pay within **7 days**. A dearer one is passed over until then. While it waits it buys only what costs under 2% of the one it waits for. Nothing else is kept back.
+- **Saving up**: it waits for a better upgrade that it can pay within **7 days**. A dearer one is passed over until then. While it waits it still buys two things: a currency upgrade that passes the rule above, whatever it costs, and of the rest only what costs under 2% of the one it waits for. Nothing else is kept back.
 - **There are no weights**: neither the reward of an **Opponent** nor the best **Hit** counts in the choice, and the player sets none.
 
 ## Why
@@ -25,6 +25,7 @@ _#542 of map #537, on the findings of #538, #540 and #541. Decided before anythi
 
 ## Consequences
 
+- A currency upgrade bought while it waits can delay the better upgrade, even past the 7 days. The plan is then worked out again.
 - A buy cannot be undone. A change to these rules reaches only currency not spent yet.
 - The rule looks one buy ahead, so two upgrades that help only together can be missed.
 - 2x, 30 days, 7 days and 2% are plain constants. 2x, 30 days and 2% are the model's settings; other values of 2% were not tried. The upgrades that need a Research level above this account's, El' Cheapo Upgrado among them, were never modelled.
