@@ -21,7 +21,7 @@ import {
 import { CLOUD_WRITE_INTERVAL_MS } from "../../../../shared/save-lag";
 import type { Point } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
-import { mapName, NEWER_SAVE_MS } from "./away";
+import { mapName, NEWER_SAVE_MS } from "../../_shared/away/away";
 import { nextReset, type OpenRoll } from "./memory";
 import { type ObservationPanel, readPanel } from "./panel";
 import { type Memories, type ResearchNow, researchNow } from "./research-now";

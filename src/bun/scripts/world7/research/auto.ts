@@ -50,6 +50,8 @@ import { CLOUD_WRITE_INTERVAL_MS } from "../../../../shared/save-lag";
 import type { ResearchBuy } from "../../../../types/scripts";
 import type { RunSave } from "../../../save/run-save";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
+import { endsHere } from "../../_shared/away/go-away";
+import type { BackFromBefore } from "../../_shared/away/way-home";
 import { FrozenFrames } from "../../_shared/back-off";
 import type { AutoMemory } from "./auto-memory";
 import { createBuyWork } from "./buy";
@@ -64,8 +66,7 @@ import {
 import { type Memories, researchNow } from "./research-now";
 import { createShapeWork } from "./shapes";
 import { createTrip } from "./trip";
-import { type Away, endsHere, goAway, type VisitDeps } from "./visit";
-import type { BackFromBefore } from "./way-home";
+import { type Away, goAway, type VisitDeps } from "./visit";
 
 export type AutoDeps = VisitDeps & {
   save: RunSave;

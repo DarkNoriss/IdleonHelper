@@ -17,7 +17,7 @@ import {
 import { OBSERVATIONS } from "../../../../shared/research/tables";
 import type { Lens } from "../../../../types/research";
 import type { Game, Point } from "../../../game/game";
-import type { AwayLog } from "./away";
+import type { AwayLog } from "../../_shared/away/away";
 import {
   EMPTY_SPOT,
   type LineRead,

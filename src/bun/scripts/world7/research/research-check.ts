@@ -13,7 +13,7 @@ import { lensSum, owned } from "../../../../shared/research/rules";
 import { OBSERVATIONS } from "../../../../shared/research/tables";
 import { CLOUD_WRITE_INTERVAL_MS } from "../../../../shared/save-lag";
 import type { Game } from "../../../game/game";
-import type { AwayLog } from "./away";
+import type { AwayLog } from "../../_shared/away/away";
 import { SAVE_TRAVEL_MS } from "./lens-memory";
 import { readRate } from "./lens-player";
 import type { Memories, ResearchNow } from "./research-now";
