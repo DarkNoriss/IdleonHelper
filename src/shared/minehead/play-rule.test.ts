@@ -1,8 +1,10 @@
 import { describe, expect, it } from "bun:test";
+import { seeded } from "../seeded";
 import { type GameKit, type MineheadGame, newTurn, startGame } from "./game";
 import { chanceToWin, choosePlayRule } from "./play-rule";
 import { nextMove, type PlayRule } from "./simulator";
 import { kitWith, LIVE, LIVE_BASE_DAMAGE, RICH } from "./testing/kits";
+import { playOnGrids } from "./testing/play-game";
 
 /** 3x3 with one Depth Charge, and half a Hit more for each revealed tile. */
 const TINY = kitWith(
@@ -157,15 +159,29 @@ describe("the chance to win", () => {
   // The chances the throwaway simulator gave for the account of the four live
   // games, each with the Play rule that is best against that Opponent (#547).
   it.each([
-    ["the 13th Opponent", 3, 2_822_824, 0.96, 0.98],
-    ["the 14th", 4, 10_975_725, 0.135, 0.22],
-  ])("is known for %s", (_, depthCharges, hp, chance, taken) => {
+    ["the 13th Opponent", 3, 2_822_824, 0.95],
+    ["the 14th", 4, 10_975_725, 0.13],
+  ])("is known for %s", (_, depthCharges, shown, chance) => {
     const kit = { ...LIVE, depthCharges };
-    const known = chanceToWin(kit, hp / LIVE_BASE_DAMAGE);
+    const known = chanceToWin(kit, shown / LIVE_BASE_DAMAGE);
     expect(Math.abs(known.chance - chance)).toBeLessThan(0.02);
-    expect(Math.abs(known.hpTaken.mean - taken)).toBeLessThan(0.02);
-    expect(known.hpTaken.spread).toBeGreaterThan(0.05);
-    expect(known.hpTaken.spread).toBeLessThan(0.5);
+  });
+
+  it("comes with the share of the HP a game takes, and its spread", () => {
+    const hp = 600;
+    const { rule, hpTaken } = chanceToWin(LIVE, hp);
+    const taken = Array.from({ length: 4000 }, (_, n) => {
+      const game = playOnGrids(LIVE, hp, () => rule, seeded(3_000_000 + n));
+      return Math.min(1, 1 - game.hp / hp);
+    });
+    const mean = taken.reduce((sum, share) => sum + share, 0) / taken.length;
+    const variance =
+      taken.reduce((sum, share) => sum + (share - mean) ** 2, 0) / taken.length;
+    expect(mean).toBeGreaterThan(0.2);
+    expect(mean).toBeLessThan(0.9);
+    // Over 3.5 times what chance makes of 4,000 games against 10,000
+    expect(Math.abs(hpTaken.mean - mean)).toBeLessThan(0.03);
+    expect(Math.abs(hpTaken.spread - Math.sqrt(variance))).toBeLessThan(0.03);
   });
 
   it("is certain, with no spread, when one tile is enough", () => {

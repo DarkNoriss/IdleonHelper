@@ -1,0 +1,33 @@
+// Minehead's two searches, timed: `bun run test:perf` runs it, not the gate
+// (ADR 0043). The bounds are ADR 0074's, on a quiet machine.
+import { expect, it } from "bun:test";
+import { planBuys } from "./buy-plan";
+import { gameKit, startGame } from "./game";
+import { choosePlayRule } from "./play-rule";
+import { nextOpponent, opponentHp } from "./rules";
+import { LARGEST } from "./testing/kits";
+import { SAMPLE, SAMPLE_BASE_DAMAGE } from "./testing/sample-account";
+
+it("chooses a Play rule for the largest kit within 1 s", () => {
+  // Warm, as the worker is after its first Turn
+  const game = startGame(LARGEST, 1e6, 5);
+  choosePlayRule(LARGEST, game);
+  const start = performance.now();
+  choosePlayRule(LARGEST, game);
+  expect(performance.now() - start).toBeLessThan(1000);
+});
+
+it("chooses a Play rule for a hopeless game within 1 s", () => {
+  const kit = gameKit(SAMPLE.account, SAMPLE.outside)!;
+  const hp = opponentHp(nextOpponent(20)) / SAMPLE_BASE_DAMAGE;
+  const start = performance.now();
+  choosePlayRule(kit, startGame(kit, hp));
+  expect(performance.now() - start).toBeLessThan(1000);
+});
+
+it("spends the Sample Save's whole Mine Currency within 90 s", () => {
+  const start = performance.now();
+  const plan = planBuys(SAMPLE);
+  expect(performance.now() - start).toBeLessThan(90_000);
+  expect(plan!.buys.length).toBeGreaterThan(50);
+}, 180_000);

@@ -67,3 +67,29 @@ export const RICH = kitWith(
   },
   { depthCharges: 5, square146: 10, square166: 2 }
 );
+
+/** Every Minehead upgrade that a game uses at its highest level, those without
+ *  one far on, against the last Opponent without any cut of Depth Charges. */
+export const LARGEST = kitWith(
+  {
+    numbas: 17,
+    gridExpansion: 16,
+    bettahNumbahs: 200,
+    extraLives: 7,
+    goldenTiles: 16,
+    bigHitCombos: 100,
+    boomBlocker: 2,
+    finalRoundFury: 60,
+    multiplierMadness: 10,
+    moarMoarMultis: 150,
+    tripleCrownHunter: 250,
+    crownCraze: 100,
+    legalCheatingButton: 20,
+    awesomeAdditives: 10,
+    alwaysAdding: 150,
+    clutchOvertimeBlock: 1,
+    jackpotTime: 200,
+    recordBreakingJackpots: 6,
+  },
+  { depthCharges: 19, square146: 50, square166: 3 }
+);
