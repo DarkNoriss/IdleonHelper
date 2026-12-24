@@ -18,42 +18,78 @@ internal static class RestartCheck
 {
   private static readonly TimeSpan Long = TimeSpan.FromSeconds(30);
 
-  public static async Task<int> Run()
+  /// <summary>
+  /// Every check, in parts: `--check-restart` runs them all, `--check-restart
+  /// &lt;part&gt;` one part, and `--check-restart parts` names the parts. The parts
+  /// are for the test suite, where one test a part keeps each test short.
+  /// </summary>
+  private static readonly (string part, (string name, Func<Task> check)[] checks)[] Parts =
+    [
+      ("picture",
+      [
+        ("a picture still for 10 s is reported once", ReportedOnce),
+        ("another picture, or another process, starts the 10 s again", StartsAgain),
+        ("a picture seen again later is reported again", ReportedAgain),
+        ("every Frame counts, and a failed capture is no Frame", FailedCapture),
+        ("an all-black picture is an error", AllBlack),
+        ("equal pictures have one hash in every process", StableHash),
+        ("the new ops use no input lane", NoInputLane),
+      ]),
+      ("window",
+      [
+        ("the window is found by its title and its program", FoundByTitleAndProgram),
+        ("the process is known by its id and start time", KnownProcess),
+        ("a resize makes the window larger and puts it back", ResizeAndBack),
+        ("a cancelled resize puts the window back", CancelledResize),
+        ("a minimized window gives no Frame and is not resized", MinimizedWindow),
+        ("the stand-in ends with its job", StandInEnds),
+      ]),
+      ("close",
+      [
+        ("a game that closes when asked is not forced, and its child is gone too", AskedAndGone),
+        ("a game that stays when it is asked is forced", Forced),
+        ("a child process that is left is ended", ChildEnded),
+        ("a child process that is left waits for no other limit", ChildEndedSoon),
+      ]),
+      ("close-refused",
+      [
+        ("a game that is not the one of the proof is not touched", NotTheProof),
+        ("a game this process may not end is not touched", NoRights),
+        ("a cancel before the close leaves the game alone", CancelledBefore),
+        ("a cancel does not stop a close that has begun", CancelledWithin),
+        ("a close waits for Steam to let go, up to its limit or a cancel", SteamLetsGo),
+        ("a close that fails after a cancel says so", FailureAfterCancel),
+      ]),
+      ("start",
+      [
+        ("Steam starts the game, and its process and window are found", StartedThroughSteam),
+        ("a start without Steam, or of a game that is there, starts nothing", NotStarted),
+        ("Steam that starts nothing has 60 s, or 3 min when it did not run", NoProcess),
+        ("an update of Steam's has 15 min, and the usual limit starts after it", SteamUpdates),
+        ("a process without a window is a failed start", NoWindow),
+        ("a cancelled start stops waiting", CancelledStart),
+        ("what is started outlives the app and holds none of its output", OutlivesTheApp),
+        ("close and start are refused without the live switch", NoLiveSwitch),
+      ]),
+    ];
+
+  public static async Task<int> Run(string? part = null)
   {
-    var checks = new (string name, Func<Task> check)[]
+    if (part == "parts")
     {
-      ("a picture still for 10 s is reported once", ReportedOnce),
-      ("another picture, or another process, starts the 10 s again", StartsAgain),
-      ("a picture seen again later is reported again", ReportedAgain),
-      ("every Frame counts, and a failed capture is no Frame", FailedCapture),
-      ("an all-black picture is an error", AllBlack),
-      ("equal pictures have one hash in every process", StableHash),
-      ("the new ops use no input lane", NoInputLane),
-      ("the window is found by its title and its program", FoundByTitleAndProgram),
-      ("the process is known by its id and start time", KnownProcess),
-      ("a resize makes the window larger and puts it back", ResizeAndBack),
-      ("a cancelled resize puts the window back", CancelledResize),
-      ("a minimized window gives no Frame and is not resized", MinimizedWindow),
-      ("the stand-in ends with its job", StandInEnds),
-      ("a game that closes when asked is not forced, and its child is gone too", AskedAndGone),
-      ("a game that stays when it is asked is forced", Forced),
-      ("a child process that is left is ended", ChildEnded),
-      ("a child process that is left waits for no other limit", ChildEndedSoon),
-      ("a game that is not the one of the proof is not touched", NotTheProof),
-      ("a game this process may not end is not touched", NoRights),
-      ("a cancel before the close leaves the game alone", CancelledBefore),
-      ("a cancel does not stop a close that has begun", CancelledWithin),
-      ("a close waits for Steam to let go, up to its limit or a cancel", SteamLetsGo),
-      ("a close that fails after a cancel says so", FailureAfterCancel),
-      ("Steam starts the game, and its process and window are found", StartedThroughSteam),
-      ("a start without Steam, or of a game that is there, starts nothing", NotStarted),
-      ("Steam that starts nothing has 60 s, or 3 min when it did not run", NoProcess),
-      ("an update of Steam's has 15 min, and the usual limit starts after it", SteamUpdates),
-      ("a process without a window is a failed start", NoWindow),
-      ("a cancelled start stops waiting", CancelledStart),
-      ("what is started outlives the app and holds none of its output", OutlivesTheApp),
-      ("close and start are refused without the live switch", NoLiveSwitch),
-    };
+      foreach (var (name, _) in Parts)
+      {
+        Console.WriteLine(name);
+      }
+      return 0;
+    }
+
+    var checks = Parts.Where(p => part is null || p.part == part).SelectMany(p => p.checks).ToArray();
+    if (checks.Length == 0)
+    {
+      Console.WriteLine($"FAIL no part of the restart check is named \"{part}\"");
+      return 1;
+    }
 
     var failures = 0;
     foreach (var (name, check) in checks)
