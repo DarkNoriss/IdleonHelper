@@ -56,9 +56,10 @@ export const scoreRates = (weights: GoalWeights, rates: Rates): number =>
 /** The score of a board. A Cog's boost on a Flag counts as Flaggy rate. */
 export const goalScore = (
   save: ConstructionSave,
-  weights: GoalWeights
+  weights: GoalWeights,
+  /** The Cog slots the Flags stand on. */
+  flags: readonly number[] = flagSlots(save)
 ): ((board: CogBoard) => number) => {
-  const flags = flagSlots(save);
   const onBoard = flags.filter((slot) => slot < BOARD_PLACES);
   if (weights.flaggyRate === 0 || onBoard.length === 0) {
     return (board) => scoreRates(weights, board.rates());

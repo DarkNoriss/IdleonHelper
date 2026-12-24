@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { orderDrags } from "../../../../shared/construction/cog-drags";
-import { constructionCogs, EMPTY } from "../../../../shared/construction/rules";
+import {
+  constructionCogs,
+  EMPTY,
+  SPARE_FROM,
+} from "../../../../shared/construction/rules";
 import { sampleConstruction } from "../../../../shared/construction/testing/sample";
 import { createCogMemory, type PendingDrag } from "./cog-memory";
 
@@ -105,4 +109,22 @@ test("after a Game restart only a Save of the restarted game tells", () => {
   memory.forgetGame(AT + 5000);
   expect(memory.now(save, AT + 12_000)).toBeNull();
   expect(memory.now(save, AT + 15_001)).toEqual({ save, layout });
+});
+
+test("a new Cog on the place of a trashed one is there, and is unknown", () => {
+  const save = sampleConstruction();
+  const layout = [...constructionCogs(save).layout];
+  const place = save.sparePlaces.find(({ cog }) => cog !== "empty")!.place;
+  const memory = createCogMemory();
+  // Every place that is free in the Save has a new Cog, by now.
+  const known = {
+    save: structuredClone(save),
+    layout: layout.map((id, at) => (id === EMPTY ? at : id)).with(place, EMPTY),
+  };
+  memory.knows(known, 1);
+  memory.collected(save, place - SPARE_FROM, 2);
+  const after = memory.since(known)!;
+  const id = after.layout[place]!;
+  expect(id).toBe(place);
+  expect(after.save.sparePlaces[place - SPARE_FROM]!.cog).toBeNull();
 });

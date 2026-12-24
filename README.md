@@ -87,6 +87,21 @@ first Research Cycle make the hours exact. It prints no names, no paths and no c
 [#399](https://github.com/DarkNoriss/IdleonHelper/issues/399) for what each line
 of the verdict means.
 
+## What Construction Auto gained
+
+```bash
+bun scripts/construction-gain.ts <construction folder>
+```
+
+It prints the three rates of **Construction Auto** against the **Untouched
+board**, weighted by the time between the Construction Cycles, with a verdict
+after 7 days, 1,000 Ulti Cogs and 30 days. It also checks that Flags and
+Buildings filled at the rates the rules say. It only reads. The construction
+folder is the app's `%LOCALAPPDATA%\com.idleon.helper\<channel>\construction`.
+It prints no names, no paths and no character. See
+[#479](https://github.com/DarkNoriss/IdleonHelper/issues/479) for what the
+verdicts mean.
+
 ## What Minehead Auto gained
 
 ```bash

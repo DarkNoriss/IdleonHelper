@@ -3,6 +3,7 @@ import { persist } from "zustand/middleware";
 import type { OptimizerGroupMode } from "@/parsers/optimizer-core";
 import {
   CONSTRUCTION_DEFAULTS,
+  settingsOf,
   type ConstructionSettings,
 } from "@/shared/construction/settings";
 import {
@@ -221,8 +222,7 @@ export const useUiPrefsStore = create<UiPrefsState>()(
       setConstructionAuto: (patch) =>
         set((s) => ({
           constructionAuto: {
-            ...CONSTRUCTION_DEFAULTS,
-            ...s.constructionAuto,
+            ...settingsOf(s.constructionAuto),
             ...patch,
           },
         })),

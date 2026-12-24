@@ -56,17 +56,22 @@ import {
   savedConstruction,
   showDisplay,
   switchShelf,
+  TrashStaysOn,
   withDisplay,
 } from "./way-in";
 
-export type BoardDeps = ModeDeps & {
+/** What laying takes, with the drags given. */
+export type LayDeps = ModeDeps & {
   memory: CogMemory;
-  /** Plans off the Bun main thread (ADR 0014). */
-  plan: (request: BoardRequest) => Promise<BoardJob>;
   /** Tells the page how it ended. */
   publish: (laying: BoardLaying) => void;
   /** Keeps the board as it lies before our first drag ever. */
   keepUntouched: (board: () => KeptBoard) => void;
+};
+
+export type BoardDeps = LayDeps & {
+  /** Plans off the Bun main thread (ADR 0014). */
+  plan: (request: BoardRequest) => Promise<BoardJob>;
 };
 
 export type BoardOrder = {
@@ -105,7 +110,7 @@ type Doubt = {
   off: TotalOff[];
 };
 
-class Doubtful extends Error {
+export class Doubtful extends Error {
   readonly doubt: Doubt;
   constructor(doubt: Doubt) {
     super(doubt.reason);
@@ -293,7 +298,7 @@ const lookPastBox = async (
 };
 
 /** A stop came between a drag and its look. */
-const settle = async (deps: BoardDeps): Promise<void> => {
+const settle = async (deps: LayDeps): Promise<void> => {
   const { game, log, memory, now } = deps;
   const { drag, before, expected } = memory.pending()!;
   await openCogs(deps);
@@ -319,10 +324,11 @@ const settle = async (deps: BoardDeps): Promise<void> => {
   });
 };
 
-const lay = async (
-  deps: BoardDeps,
+/** The job, with Construction open: these drags, from where the Cogs lie. */
+export const lay = async (
+  deps: LayDeps,
   start: KnownCogs,
-  job: BoardJob,
+  job: Pick<BoardJob, "drags">,
   done: { drags: number; lost: number }
 ): Promise<void> => {
   const { game, log, memory, now, wait } = deps;
@@ -414,7 +420,7 @@ const lay = async (
     for (let sends = 1; ; sends++) {
       // With trash on, a drag that a stall swallows deletes the Cog.
       if ((await readSwitch(game, "trash")) !== "off") {
-        throw new Error("drag a Cog: trash does not read off");
+        throw new TrashStaysOn("drag a Cog: trash does not read off");
       }
       memory.sends(known, { drag: step, before, expected }, now());
       await game.drag(cogPoint(from), cogPoint(to), DRAG);
