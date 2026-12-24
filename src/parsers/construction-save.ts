@@ -1,4 +1,5 @@
 import { COG_MAKERS, cogsWaiting } from "@/shared/construction/makers";
+import { freeSparePlaces } from "@/shared/construction/spare-places";
 import type {
   AtLeast,
   Building,
@@ -168,41 +169,26 @@ export const parseConstructionDaily = (save: unknown) => {
   const progress = readNumber(
     readArray(root.Tower)?.[MAKER_PROGRESS_FROM + ULTI]
   );
+  const sparePlaces = range(SPARE, (i) => ({
+    place: SPARE_FROM + i,
+    cog: readCog(cogs[SPARE_FROM + i], null, SPARE_FROM + i),
+  }));
   return {
     jewelCogsTaken: readNumber(at(root.OptLacc, 414)),
     jewelCogsADay: jewelCogsADay(bonuses),
     ultiCogsWaiting:
       progress === null ? null : cogsWaiting(COG_MAKERS[ULTI], progress),
     smallCogsADay: smallCogsADay(readSideColumnsOpen(root), bonuses),
-    freeSparePlaces: freePlaces(
-      range(SPARE, (i) => ({
-        place: SPARE_FROM + i,
-        cog: readCog(cogs[SPARE_FROM + i], null, SPARE_FROM + i),
-      })),
-      bonuses
-    ),
+    freeSparePlaces: freeSparePlaces({
+      sparePlaces,
+      sparePlacesUsable: usablePlaces(sparePlaces, bonuses),
+    }),
   };
 };
 
 const readSideColumnsOpen = (root: IdleonRawData): boolean | null => {
   const small = readNumber(at(root.Research, 0, SMALL_COG_SQUARE));
   return small === null ? null : small >= 1;
-};
-
-/** The free places among those proven usable. More can be free past them, and
- *  where a place cannot be read. */
-const freePlaces = (
-  places: CogPlace[],
-  bonuses: PlaceBonuses
-): { atLeast: number; atMost: number } => {
-  const usable = usablePlaces(places, bonuses);
-  const count = (among: CogPlace[], cogs: CogPlace["cog"][]) =>
-    among.filter(({ cog }) => cogs.includes(cog)).length;
-  const proven = places.slice(0, usable.atLeast);
-  return {
-    atLeast: count(proven, ["empty"]),
-    atMost: count(usable.exact ? proven : places, ["empty", null]),
-  };
 };
 
 const range = <T>(length: number, of: (index: number) => T): T[] =>

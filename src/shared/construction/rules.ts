@@ -197,6 +197,11 @@ export const excogiaOffset = (cog: RuleCog | null): number | null =>
 /** What each piece of a joined square gives every other Cog, in percent. */
 const EXCOGIA_BUILD_RATE = 1.25;
 const EXCOGIA_EXP = 20;
+/** What a whole square gives them. */
+export const EXCOGIA_BOOSTS = {
+  buildRate: EXCOGIA_OFFSETS.length * EXCOGIA_BUILD_RATE,
+  constructionExp: EXCOGIA_OFFSETS.length * EXCOGIA_EXP,
+};
 
 // ── The account's Cogs ──────────────────────────────────────────────────────
 

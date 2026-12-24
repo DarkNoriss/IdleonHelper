@@ -1,15 +1,26 @@
 // The page's rows, one per job of Construction Auto, in the order it plays
-// them (#478). A row opens to its detail, one at a time. Buildings, trash and
-// collect come with #513, a row's switch and button with its mode.
+// them (#478). A row opens to its detail, one at a time. A row's switch and
+// button come with its mode.
 import type { ReactNode } from "react";
 import { BOARD_PLACES, EMPTY, SIDE_FROM } from "@/shared/construction/rules";
+import { BuildingsDetail } from "./buildings";
 import { CogBoard } from "./cog-board";
+import { CollectDetail } from "./collect";
 import { FlagsDetail } from "./flags";
 import { flagsMore, flagsText } from "./flags-words";
 import type { ConstructionGlance } from "./glance";
+import {
+  buildingsMore,
+  buildingsText,
+  collectMore,
+  collectText,
+  trashMore,
+  trashText,
+} from "./jobs-words";
+import { TrashDetail } from "./trash";
 import { count, SIDE_COLUMNS_LOCKED } from "./words";
 
-export type RowKey = "flags" | "board";
+export type RowKey = "buildings" | "flags" | "trash" | "board" | "collect";
 
 type Row = {
   key: RowKey;
@@ -47,11 +58,25 @@ const boardMore = ({
 
 const ROWS: readonly Row[] = [
   {
+    key: "buildings",
+    title: "Buildings",
+    now: buildingsText,
+    more: buildingsMore,
+    detail: (glance) => <BuildingsDetail glance={glance} />,
+  },
+  {
     key: "flags",
     title: "Flags",
     now: flagsText,
     more: flagsMore,
     detail: (glance) => <FlagsDetail glance={glance} />,
+  },
+  {
+    key: "trash",
+    title: "Trash",
+    now: trashText,
+    more: trashMore,
+    detail: (glance) => <TrashDetail glance={glance} />,
   },
   {
     key: "board",
@@ -61,6 +86,13 @@ const ROWS: readonly Row[] = [
     detail: (glance, pointed) => (
       <CogBoard glance={glance} laid={glance.today} pointed={pointed} />
     ),
+  },
+  {
+    key: "collect",
+    title: "Collect",
+    now: collectText,
+    more: collectMore,
+    detail: (glance) => <CollectDetail glance={glance} />,
   },
 ];
 

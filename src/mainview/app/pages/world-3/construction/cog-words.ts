@@ -4,6 +4,7 @@ import {
   BOARD_PLACES,
   boostedPlaces,
   EMPTY,
+  EXCOGIA_BOOSTS,
   type RuleCog,
 } from "@/shared/construction/rules";
 import type { CogShape } from "@/types/construction-save";
@@ -43,7 +44,7 @@ export const smallTier = ({ name }: RuleCog): number => numberIn(name) + 1;
 export const characterName = ({ name }: RuleCog): string =>
   name.replace(/^Player_/, "");
 
-const cogName = (cog: RuleCog): string => {
+export const cogName = (cog: RuleCog): string => {
   switch (cog.kind) {
     case "player":
       return `${characterName(cog)}, a character`;
@@ -166,6 +167,28 @@ const ownText = ({ own }: RuleCog): string => {
     .join(" ");
 };
 
+/** What its boosts raise and where; "" for a Cog without one. */
+const boostText = ({ boosts, shape }: RuleCog): string => {
+  const raised = [
+    ...(["buildRate", "constructionExp", "flaggyRate"] as const)
+      .filter((rate) => boosts[rate] > 0)
+      .map((rate) => `the ${RATE_NAMES[rate]} by ${percent(boosts[rate])}`),
+    ...(boosts.flags > 0
+      ? [`the fill of Flags by ${percent(boosts.flags)}`]
+      : []),
+  ];
+  return shape === "none" || raised.length === 0
+    ? ""
+    : `Raises ${and(raised)} for ${SHAPES[shape].words}.`;
+};
+
+/** What a Cog gives wherever it lies. */
+export const givesText = (cog: RuleCog): string =>
+  cog.small
+    ? `Raises the ${RATE_NAMES[cog.small.rate]} by ${percent(cog.small.percent)} in a Side column.`
+    : [boostText(cog), ownText(cog)].filter((text) => text !== "").join(" ") ||
+      "Gives nothing.";
+
 const characterText = (cog: RuleCog, laid: LaidBoard, place: number) => {
   const { own } = cog;
   const boosts = laid.boosts[place];
@@ -269,15 +292,14 @@ export const placeWords = (
   }
   if (squareOf(laid, place)) {
     const reach = reachText(glance, laid, litPlaces(glance, laid, place), {
-      buildRate: 5,
-      constructionExp: 80,
+      ...EXCOGIA_BOOSTS,
       flaggyRate: 0,
       flags: 0,
     });
     return done(
       "Excogia, four Yin Cogs joined in a square",
       [
-        "Together they raise the build rate of every other Cog by 5% and the EXP of every character by 80%.",
+        `Together they raise the build rate of every other Cog by ${percent(EXCOGIA_BOOSTS.buildRate)} and the EXP of every character by ${percent(EXCOGIA_BOOSTS.constructionExp)}.`,
         reach.text,
         `This piece: ${ownText(cog)}`,
       ],
@@ -296,22 +318,10 @@ export const placeWords = (
       ownText(cog),
     ]);
   }
-  const raised = [
-    ...(["buildRate", "constructionExp", "flaggyRate"] as const)
-      .filter((rate) => boosts[rate] > 0)
-      .map((rate) => `the ${RATE_NAMES[rate]} by ${percent(boosts[rate])}`),
-    ...(boosts.flags > 0
-      ? [`the fill of Flags by ${percent(boosts.flags)}`]
-      : []),
-  ];
   const reach = reachText(glance, laid, litPlaces(glance, laid, place), boosts);
   return done(
     cogName(cog),
-    [
-      `Raises ${and(raised)} for ${SHAPES[shape].words}.`,
-      reach.text,
-      ownText(cog),
-    ],
+    [boostText(cog), reach.text, ownText(cog)],
     reach.warning
   );
 };
