@@ -17,6 +17,10 @@ export type MineheadUpgrades = Readonly<
   Pick<MineheadSave, "upgradeLevels" | "doubledUpgrades">
 >;
 
+/** With what else counts beside the levels. A `MineheadSave` is one. */
+export type MineheadAccount = MineheadUpgrades &
+  Readonly<Pick<MineheadSave, "bestHit" | "jellyBosses" | "summereadingLevel">>;
+
 /** The two values that only the game's server has. These are from public Saves
  *  and hold until an HP and a cost on the screen give today's. */
 export const ASSUMED_SERVER_VALUES = { hp: 1.01, cost: 1.31 } as const;
@@ -107,11 +111,11 @@ export const isMaxed = (
 };
 
 /** The same account with some levels more of one Minehead upgrade. */
-export const withLevels = (
-  upgrades: MineheadUpgrades,
+export const withLevels = <Account extends MineheadUpgrades>(
+  upgrades: Account,
   upgrade: number,
   more: number
-): MineheadUpgrades => ({
+): Account => ({
   ...upgrades,
   upgradeLevels: upgrades.upgradeLevels.map((level, i) =>
     i === upgrade && level !== null ? level + more : level
@@ -195,16 +199,13 @@ export const lives = (upgrades: MineheadUpgrades): number | null =>
 export const blocks = (upgrades: MineheadUpgrades): number | null =>
   upgradeQuantity(UPGRADE.boomBlocker, upgrades);
 
-/** @param jellyBosses - Jelly Operator bosses beaten. */
-export const goldenTiles = (
-  upgrades: MineheadUpgrades,
-  jellyBosses: number | null
-): number | null =>
-  jellyBosses === null
+/** Those bought, and one from the 46th Jelly boss on. */
+export const goldenTiles = (account: MineheadAccount): number | null =>
+  account.jellyBosses === null
     ? null
     : plus(
-        jellyBosses > 45 ? 1 : 0,
-        upgradeQuantity(UPGRADE.goldenTiles, upgrades)
+        account.jellyBosses > 45 ? 1 : 0,
+        upgradeQuantity(UPGRADE.goldenTiles, account)
       );
 
 /** How many the daily reset sets.
@@ -225,49 +226,43 @@ const MEGA_DAMAGES = [
   UPGRADE.megaDamage2,
   UPGRADE.megaDamage3,
 ];
+const MINEY_FARMEYS = [UPGRADE.mineyFarmey1, UPGRADE.mineyFarmey2];
+
+/** The Dancing Coral bonus, a part of base damage and of Mine Currency. */
+const coral = ({ summereadingLevel }: MineheadAccount): number | null =>
+  summereadingLevel === null ? null : 5 * Math.max(0, summereadingLevel - 200);
 
 /**
  * What a base damage measured with the levels `now` is with the levels `then`.
  * Only what the levels change is worked out; the rest is in the measured
- * number (ADR 0051).
- * @param coral - The Dancing Coral bonus, `5 * max(0, Tower level - 200)`. It
- *   counts only when a Base Damage upgrade changes.
+ * number (ADR 0051), so nothing else may differ between the two.
  */
 export const baseDamageWith = (
   measured: number,
-  now: MineheadUpgrades,
-  then: MineheadUpgrades,
-  coral: number | null
+  now: MineheadAccount,
+  then: MineheadUpgrades
 ): number | null => {
-  const flatGrowth = growth(
-    plus(1, coral),
+  const flat = growth(
+    plus(1, coral(now)),
     quantities(BASE_DAMAGES, now),
     quantities(BASE_DAMAGES, then)
   );
-  const percentGrowth = growth(
+  const percent = growth(
     100,
     quantities(MEGA_DAMAGES, now),
     quantities(MEGA_DAMAGES, then)
   );
-  return flatGrowth === null || percentGrowth === null
-    ? null
-    : measured * flatGrowth * percentGrowth;
+  return flat === null || percent === null ? null : measured * flat * percent;
 };
 
-/** The same for a measured Mine Currency per hour.
- *  @param bestHit - Counts only with Miney Damagey Synergy. */
+/** The same for a measured Mine Currency per hour. */
 export const mineCurrencyPerHourWith = (
   measured: number,
-  now: MineheadUpgrades,
-  then: MineheadUpgrades,
-  coral: number | null,
-  bestHit: number | null
+  now: MineheadAccount,
+  then: MineheadUpgrades
 ): number | null => {
   const percent = (upgrades: MineheadUpgrades) => {
-    const farmed = quantities(
-      [UPGRADE.mineyFarmey1, UPGRADE.mineyFarmey2],
-      upgrades
-    );
+    const farmed = quantities(MINEY_FARMEYS, upgrades);
     const synergy = upgradeQuantity(UPGRADE.mineyDamageySynergy, upgrades);
     if (farmed === null || synergy === null) {
       return null;
@@ -275,11 +270,11 @@ export const mineCurrencyPerHourWith = (
     if (synergy === 0) {
       return farmed;
     }
-    return bestHit === null
+    return now.bestHit === null
       ? null
-      : farmed + synergy * Math.log10(Math.max(1, bestHit));
+      : farmed + synergy * Math.log10(Math.max(1, now.bestHit));
   };
-  const grown = growth(plus(100, coral), percent(now), percent(then));
+  const grown = growth(plus(100, coral(now)), percent(now), percent(then));
   return grown === null ? null : measured * grown;
 };
 

@@ -1,4 +1,7 @@
 import { describe, expect, it } from "bun:test";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { parseMinehead } from "@/parsers/minehead";
 import type { DepthChargeCuts } from "@/types/minehead";
 import {
   baseDamageWith,
@@ -9,6 +12,7 @@ import {
   gridSize,
   isMaxed,
   lives,
+  type MineheadAccount,
   type MineheadUpgrades,
   mineCurrencyPerHourWith,
   nextOpponent,
@@ -190,8 +194,7 @@ const AFTER = BOUGHT.reduce(
   (account, [upgrade, levels]) => withLevels(account, upgrade, levels),
   BEFORE
 );
-/** Its Dancing Coral bonus, and both Sushi bonuses. */
-const CORAL = 50;
+/** Its Sushi bonuses. */
 const DISCOUNT = 50;
 
 /** From the research (#538): Research level, cost at level 0 with the server
@@ -322,6 +325,18 @@ describe("the discount of the Sushi Station", () => {
   });
 });
 
+/** With what else the measured numbers need: a Coral bonus of 50. */
+const account = (
+  levels: MineheadUpgrades,
+  rest: Partial<MineheadAccount> = {}
+): MineheadAccount => ({
+  ...levels,
+  jellyBosses: 0,
+  summereadingLevel: 210,
+  bestHit: null,
+  ...rest,
+});
+
 describe("the server value of the costs", () => {
   it("comes out of a cost on the screen", () => {
     expect(serverCostValue(18, 5.57e6, BEFORE, DISCOUNT)).toBeCloseTo(1.31, 2);
@@ -366,11 +381,15 @@ describe("what a Minehead game starts with", () => {
   });
 
   it("has the Golden Tiles bought and one from the 46th Jelly boss", () => {
-    expect(goldenTiles(AFTER, 45)).toBe(4);
-    expect(goldenTiles(AFTER, 46)).toBe(5);
-    expect(goldenTiles(upgrades({ 8: 4 }, [8]), 0)).toBe(8);
-    expect(goldenTiles(AFTER, null)).toBeNull();
-    expect(goldenTiles(upgrades({ 8: null }), 0)).toBeNull();
+    expect(goldenTiles(account(AFTER, { jellyBosses: 45 }))).toBe(4);
+    expect(goldenTiles(account(AFTER, { jellyBosses: 46 }))).toBe(5);
+    expect(
+      goldenTiles(account(upgrades({ 8: 4 }, [8]), { jellyBosses: 0 }))
+    ).toBe(8);
+    expect(goldenTiles(account(AFTER, { jellyBosses: null }))).toBeNull();
+    expect(
+      goldenTiles(account(upgrades({ 8: null }), { jellyBosses: 0 }))
+    ).toBeNull();
   });
 });
 
@@ -384,19 +403,15 @@ describe("daily tries", () => {
 
 describe("a measured base damage with other levels", () => {
   it("went from 5,870 to 9,522 with the levels bought live", () => {
-    expect(Math.round(baseDamageWith(5870, BEFORE, AFTER, CORAL)! / 10)).toBe(
-      952
-    );
-    expect(off(baseDamageWith(5870, BEFORE, AFTER, CORAL), 9522)).toBeLessThan(
-      0.5 / 5870 + 0.5 / 9522
-    );
+    expect(
+      off(baseDamageWith(5870, account(BEFORE), account(AFTER)), 9522)
+    ).toBeLessThan(0.5 / 5870 + 0.5 / 9522);
   });
 
   it("grows by the next level's share of its own part", () => {
     // 1 + 9 + Coral 50 = 60 flat, 100% + 5%.
-    const now = upgrades({ 0: 9, 4: 1 });
-    const next = (upgrade: number, account = now) =>
-      baseDamageWith(1000, account, withLevels(account, upgrade, 1), CORAL);
+    const next = (upgrade: number, now = account(upgrades({ 0: 9, 4: 1 }))) =>
+      baseDamageWith(1000, now, withLevels(now, upgrade, 1));
     expect(next(0)).toBeCloseTo((1000 * 61) / 60, 9);
     expect(next(7)).toBeCloseTo((1000 * 63) / 60, 9);
     expect(next(25)).toBeCloseTo((1000 * 72) / 60, 9);
@@ -405,58 +420,84 @@ describe("a measured base damage with other levels", () => {
     expect(next(27)).toBeCloseTo((1000 * 155) / 105, 9);
     expect(next(9)).toBe(1000);
     // A doubled Base Damage I: 1 + 18 + 50 = 69, and 2 more a level.
-    expect(next(0, upgrades({ 0: 9 }, [0]))).toBeCloseTo((1000 * 71) / 69, 9);
+    expect(next(0, account(upgrades({ 0: 9 }, [0])))).toBeCloseTo(
+      (1000 * 71) / 69,
+      9
+    );
   });
 
-  it("needs the Coral bonus only for the upgrades it is added to", () => {
+  it("has no Coral bonus up to level 200 of the Summereading Shrine", () => {
+    const next = (summereadingLevel: number) => {
+      const now = account(upgrades({ 0: 9 }), { summereadingLevel });
+      return baseDamageWith(1000, now, withLevels(now, 0, 1));
+    };
+    expect(next(100)).toBeCloseTo(1100, 9);
+    expect(next(200)).toBeCloseTo(1100, 9);
+    expect(next(201)).toBeCloseTo((1000 * 16) / 15, 9);
+  });
+
+  it("needs the shrine only for the upgrades its bonus is added to", () => {
+    const now = account(BEFORE, { summereadingLevel: null });
     const next = (upgrade: number) =>
-      baseDamageWith(5870, BEFORE, withLevels(BEFORE, upgrade, 1), null);
+      baseDamageWith(5870, now, withLevels(now, upgrade, 1));
     expect(next(0)).toBeNull();
     expect(next(4)).toBeCloseTo((5870 * 435) / 430, 9);
     expect(next(9)).toBe(5870);
   });
 
   it("is unknown when a level or the Doublers are unknown", () => {
-    const unknown = upgrades({ 0: null });
-    expect(baseDamageWith(5870, unknown, unknown, CORAL)).toBeNull();
-    expect(
-      baseDamageWith(
-        5870,
-        upgrades({ 0: 9 }, null),
-        upgrades({ 0: 10 }, null),
-        CORAL
-      )
-    ).toBeNull();
+    const next = (now: MineheadAccount) =>
+      baseDamageWith(5870, now, withLevels(now, 0, 1));
+    expect(next(account(upgrades({ 0: null })))).toBeNull();
+    expect(next(account(upgrades({ 0: 9 }, null)))).toBeNull();
   });
 });
 
 describe("a measured Mine Currency per hour with other levels", () => {
-  const next = (upgrade: number, bestHit: number | null, account = BEFORE) =>
-    mineCurrencyPerHourWith(
-      11_541,
-      account,
-      withLevels(account, upgrade, 1),
-      CORAL,
-      bestHit
-    );
+  const next = (upgrade: number, rest: Partial<MineheadAccount> = {}) => {
+    const now = account(BEFORE, rest);
+    return mineCurrencyPerHourWith(11_541, now, withLevels(now, upgrade, 1));
+  };
 
   it("grows by the next level's share", () => {
     // 100% + 75 x 10% + Coral 50% = 900%.
-    expect(next(5, null)).toBeCloseTo((11_541 * 910) / 900, 9);
-    expect(next(22, null)).toBeCloseTo((11_541 * 915) / 900, 9);
+    expect(next(5)).toBeCloseTo((11_541 * 910) / 900, 9);
+    expect(next(22)).toBeCloseTo((11_541 * 915) / 900, 9);
     // 2% for each power of 10 of the best Hit.
-    expect(next(28, 100_000)).toBeCloseTo((11_541 * 910) / 900, 9);
-    expect(next(0, null)).toBe(11_541);
+    expect(next(28, { bestHit: 100_000 })).toBeCloseTo((11_541 * 910) / 900, 9);
+    expect(next(0)).toBe(11_541);
   });
 
   it("is unknown when what it needs is unknown", () => {
-    expect(next(28, null)).toBeNull();
-    expect(
-      mineCurrencyPerHourWith(11_541, BEFORE, withLevels(BEFORE, 5, 1), null, 1)
-    ).toBeNull();
+    expect(next(28)).toBeNull();
+    expect(next(5, { summereadingLevel: null })).toBeNull();
   });
 
   it("counts no best Hit below 1 against the player", () => {
-    expect(next(28, 0)).toBe(11_541);
+    expect(next(28, { bestHit: 0 })).toBe(11_541);
+  });
+});
+
+describe("Minehead as the parser gives it", () => {
+  it("goes into the rules as it is", () => {
+    const sample = parseMinehead(
+      JSON.parse(
+        readFileSync(
+          path.resolve(
+            import.meta.dir,
+            "../../../docs/game-data/sample-save.json"
+          ),
+          "utf8"
+        )
+      )
+    )!;
+    expect(gridSize(sample)).toEqual({ columns: 5, rows: 4 });
+    expect(goldenTiles(sample)).toBe(2);
+    expect(off(upgradeCost(0, sample, DISCOUNT), 23.6e3)).toBeLessThan(0.01);
+    expect(baseDamageWith(5870, sample, withLevels(sample, 0, 1))).toBeCloseTo(
+      (5870 * 301) / 300,
+      9
+    );
+    expect(depthCharges(12, sample.depthChargeCuts)).toBeNull();
   });
 });

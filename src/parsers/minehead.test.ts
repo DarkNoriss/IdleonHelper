@@ -46,6 +46,8 @@ describe("Minehead of the Sample Save", () => {
       bestHit: 100_504.95,
       triesLeft: 3,
       doubledUpgrades: [],
+      jellyBosses: 10,
+      summereadingLevel: 210,
     });
     expect(minehead.upgradeLevels).toEqual([
       96, 6, 5, 56, 66, 75, 2, 51, 2, 13, 1, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -143,6 +145,8 @@ describe("what cannot be read is unknown", () => {
       secondsToReset: null,
       upgradeLevels: Array.from({ length: 29 }, () => null),
       doubledUpgrades: null,
+      jellyBosses: null,
+      summereadingLevel: null,
       depthChargeCuts: {
         superBit66: null,
         cloud41: null,
@@ -161,6 +165,19 @@ describe("what cannot be read is unknown", () => {
     );
     expect(upgradeLevels[6]).toBeNull();
     expect(upgradeLevels[7]).toBe(51);
+  });
+
+  it("does not know the shrine or the Jelly bosses when unreadable", () => {
+    for (const Tower of ["", "[[", "[]", JSON.stringify(only(23, "?"))]) {
+      expect(parsed({ Tower }).summereadingLevel).toBeNull();
+    }
+    expect(parsed({ Tower: JSON.stringify(only(23, 0)) })).toMatchObject({
+      summereadingLevel: 0,
+      jellyBosses: 10,
+    });
+    const minehead = parsed(research(7, (state) => state.with(9, null)));
+    expect(minehead.jellyBosses).toBeNull();
+    expect(minehead.summereadingLevel).toBe(210);
   });
 
   it("does not know the doubled upgrades when one entry is unreadable", () => {

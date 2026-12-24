@@ -114,7 +114,7 @@ export type IdleonRawData = {
   /** The Buildings, the Build slots and the progress of new Cogs, a JSON-encoded
    *  list.
    *
-   * Used by: `parseConstructionSave`.
+   * Used by: `parseConstructionSave`, `parseMinehead`.
    * @see docs/game-data/construction.md */
   Tower?: string;
   /** World 3 merits and those of the other worlds, a JSON-encoded list of lists.
