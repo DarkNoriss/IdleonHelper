@@ -37,6 +37,7 @@ export const createTripMemory = (
 ) => {
   let state: ResearchTripState = { rolls: null, notSeen: [], found: [] };
   let open: OpenRoll | null = null;
+  let character: number | null = null;
   const set = (next: ResearchTripState): void => {
     state = next;
     publish(next);
@@ -48,6 +49,14 @@ export const createTripMemory = (
   });
 
   return {
+    /** Whose trips these are: another active character starts anew. A roll with
+     *  no answer yet stays open. */
+    belongsTo: (active: number): void => {
+      if (character !== null && character !== active) {
+        set({ rolls: null, notSeen: [], found: [] });
+      }
+      character = active;
+    },
     /** After a Game restart (#457): rolls and finds may be lost. */
     forgetGame: (): void => {
       open = null;

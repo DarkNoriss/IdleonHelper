@@ -3,6 +3,7 @@ import {
   characterNames,
   namesLeft,
   parseKeyIndex,
+  parseRawSave,
   refreshSample,
   trimSave,
 } from "./key-index";
@@ -187,4 +188,13 @@ describe("refreshSample", () => {
   test("refuses a key the raw Save lacks", () => {
     expect(() => refreshSample(sample, raw, index, ["CogM"])).toThrow(/CogM/);
   });
+});
+
+test("parseRawSave opens a Save as it is, as the view keeps it and as GET /save answers", () => {
+  const save = { data: { Sushi: "[]" }, companion: null };
+  const answer = { save, at: 1 };
+  const kept = { state: { rawJson: JSON.stringify(save) }, version: 0 };
+  expect(parseRawSave(JSON.stringify(save))).toEqual(save);
+  expect(parseRawSave(JSON.stringify(kept))).toEqual(save);
+  expect(parseRawSave(JSON.stringify(answer))).toEqual(save);
 });

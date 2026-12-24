@@ -665,15 +665,43 @@ export type PlannedDay = {
   missing: ResearchBonus[];
 };
 
-/** Each of the next `days` with the Lenses planned again every day. */
+/** An Observation found on the way: before the plan of `day`, 0 for the first. */
+export type Find = { observation: number; day: number };
+
+/** The account at the start of a day, with what is found by then. */
+export const withFinds = (
+  account: ResearchAccount,
+  finds: readonly Find[],
+  day: number
+): ResearchAccount => {
+  const found = new Set(
+    finds.filter((find) => find.day <= day).map((find) => find.observation)
+  );
+  return found.size === 0
+    ? account
+    : {
+        ...account,
+        observations: account.observations.map((observation, o) =>
+          found.has(o) ? { ...observation, found: true } : observation
+        ),
+      };
+};
+
+/** Each of the next `days` with the Lenses planned again every day: by
+ *  Research Auto's plan, or by that of the one-use mode. */
 export const playPlannedDays = (
   { account, multiplier }: LensPlanInput,
-  days: number
+  days: number,
+  {
+    finds = [],
+    by = "invest",
+  }: { finds?: readonly Find[]; by?: "invest" | "once" } = {}
 ): PlannedDay[] => {
   // The Research screen opens every day, so its totals keep up.
   let { counted: _, ...now }: ResearchAccount = account;
-  return Array.from({ length: days }, () => {
-    const { lenses, proven } = planLenses({ account: now, multiplier }).invest;
+  return Array.from({ length: days }, (_day, day) => {
+    now = withFinds(now, finds, day);
+    const { lenses, proven } = planLenses({ account: now, multiplier })[by];
     const { value, missing } = playForward(
       { ...now, lenses },
       multiplier,
