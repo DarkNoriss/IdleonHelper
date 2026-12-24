@@ -1,0 +1,8 @@
+{
+  "id": "req-1",
+  "runId": "game-control",
+  "op": "compareName",
+  "deadlineMs": 10000,
+  "name": null,
+  "place": "panel"
+}

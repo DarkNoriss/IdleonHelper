@@ -95,9 +95,11 @@ internal static class GameOps
   {
     if (a.Place is not ("bar" or "panel"))
       throw new ProtocolException(ErrorCodes.BadRequest, $"place must be bar or panel: {a.Place}");
-    var name = CharacterName.Decode(a.Name);
+    var name = a.Name is null ? null : CharacterName.Decode(a.Name);
     using var frame = await SourceFrame(a.Frame, ct);
-    var seen = a.Place == "bar" ? name.CompareInBar(frame) : name.CompareInPanel(frame);
+    var seen = a.Place == "bar"
+      ? name?.CompareInBar(frame) ?? CharacterName.AnyInBar(frame)
+      : name?.CompareInPanel(frame) ?? CharacterName.AnyInPanel(frame);
     return new CompareNameResult(seen.ToString().ToLowerInvariant());
   }
 

@@ -5,10 +5,7 @@
 import { errorMessage } from "../../shared/error-message";
 import type { Game, Target } from "../game/game";
 import type { GameControl, StillPicture } from "../game/game-control";
-import {
-  HSV_PLAY_LOWER,
-  HSV_PLAY_UPPER,
-} from "../scripts/general/cloudsave/cloudsave-constants";
+import { MAIN_MENU_PLAY } from "../scripts/game-nav/main-menu";
 import { createCancellationToken, delay } from "../utils/cancellation-token";
 
 /** A game that runs never shows the same Frame this long. */
@@ -20,10 +17,7 @@ const BUTTONS = {
   items: { image: "ui/items" },
   map: { image: "ui/map" },
   codex: { image: "ui/codex" },
-  play: {
-    image: "main-menu/play",
-    matcher: { kind: "hsv", lower: HSV_PLAY_LOWER, upper: HSV_PLAY_UPPER },
-  },
+  play: MAIN_MENU_PLAY,
 } satisfies Record<string, Target>;
 
 /** Whether the Frame shows the main menu; fails when there is no Frame. */

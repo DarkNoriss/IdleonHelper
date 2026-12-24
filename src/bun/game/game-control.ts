@@ -46,8 +46,14 @@ export type GameControl = {
   stillPicture: () => Promise<StillPicture>;
   /** The name in the bar at the bottom, on a fresh Frame; null when no bar is there. */
   keepName: () => Promise<NamePicture | null>;
-  /** Whether that place shows this very name, on a fresh Frame. */
-  compareName: (name: NamePicture, place: NamePlace) => Promise<NameSeen>;
+  /**
+   * Whether that place shows this very name, on a fresh Frame. Null when no
+   * name was kept: then any name there is `other`.
+   */
+  compareName: (
+    name: NamePicture | null,
+    place: NamePlace
+  ) => Promise<NameSeen>;
   /** Makes the Game window a little larger and puts it back to its size. */
   resizeWindow: () => Promise<void>;
   /**
@@ -97,7 +103,7 @@ export const createGameControl = (
       return picture;
     },
     compareName: async (picture, place) => {
-      const name = shown.get(picture);
+      const name = picture === null ? null : shown.get(picture);
       if (name === undefined) {
         throw new Error("this picture of a name was not kept here");
       }

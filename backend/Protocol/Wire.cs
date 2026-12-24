@@ -76,9 +76,10 @@ public record KeepNameArgs(string? Frame = null);
 /// <summary>
 /// Compares a kept picture of a name (Name, as keepName answered it) with the
 /// name on one Frame: Place "bar" is the bar at the bottom of the window,
-/// "panel" the one at the top right of the main menu.
+/// "panel" the one at the top right of the main menu. Without a Name it only says
+/// whether the place is there: "other" or "none".
 /// </summary>
-public record CompareNameArgs(string Name, string Place, string? Frame = null);
+public record CompareNameArgs(string? Name, string Place, string? Frame = null);
 
 /// <summary>resizeWindow takes no arguments: a little larger, then back to its size.</summary>
 public record ResizeWindowArgs;

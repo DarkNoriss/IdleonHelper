@@ -73,6 +73,17 @@ describe.skipIf(!hasBackend())("a name on saved Frames", () => {
     }
   });
 
+  test("without a kept name it only says whether the place is there", async () => {
+    expect(await compare(null, "bar", "bar-meteor")).toBe("other");
+    expect(await compare(null, "bar", "panel-meteor")).toBe("none");
+    for (const name of NAMES) {
+      expect(await compare(null, "panel", `panel-${name}`)).toBe("other");
+    }
+    for (const on of ["main-menu", "loading", "bar-meteor"]) {
+      expect(await compare(null, "panel", on)).toBe("none");
+    }
+  });
+
   test("a refusal does not repeat the picture", async () => {
     const name = (await keep("bar-meteor"))!;
     for (const args of [

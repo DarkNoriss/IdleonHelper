@@ -214,9 +214,9 @@ export type Ops = {
   stillPicture: { args: Record<string, never>; result: StillPicture };
   /** The picture of the name in the bar; it shows a player's name (game-control.ts). */
   keepName: { args: FrameFile; result: { name: string | null } };
-  /** That name next to the one on a fresh Frame (game-control.ts). */
+  /** That name, or none, next to the one on a fresh Frame (game-control.ts). */
   compareName: {
-    args: { name: string; place: NamePlace } & FrameFile;
+    args: { name: string | null; place: NamePlace } & FrameFile;
     result: { seen: NameSeen };
   };
   /** The window a little larger, then back to its size (game-control.ts). */

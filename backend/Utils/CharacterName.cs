@@ -110,6 +110,12 @@ internal sealed class CharacterName
     }
   }
 
+  /// <summary>With no name to compare: any place that is there shows another one.</summary>
+  public static NameSeen AnyInBar(Mat frame) => ShowsBar(frame) ? NameSeen.Other : NameSeen.None;
+
+  /// <inheritdoc cref="AnyInBar"/>
+  public static NameSeen AnyInPanel(Mat frame) => ShowsPanel(frame) ? NameSeen.Other : NameSeen.None;
+
   private static bool ShowsBar(Mat frame) =>
     Holds(frame, Bar) && BarEdge.All(edge =>
       Enumerable.Range(Bar.X, Bar.Width).All(x =>

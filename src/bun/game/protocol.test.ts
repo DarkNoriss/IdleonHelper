@@ -262,6 +262,7 @@ describe("protocol fixtures: requests the Game control writes", () => {
   const cases: [string, (control: GameControl) => Promise<unknown>][] = [
     ["request-still-picture", (c) => c.stillPicture()],
     ["request-keep-name", (c) => c.keepName()],
+    ["request-compare-no-name", (c) => c.compareName(null, "panel")],
     ["request-resize-window", (c) => c.resizeWindow()],
     [
       "request-close-game",
