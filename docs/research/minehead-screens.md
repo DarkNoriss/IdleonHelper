@@ -1,6 +1,6 @@
 # Research: what the Minehead screens show, and how they take input
 
-Research for wayfinder ticket #539 (map #537). **Read from the game's code and pictures on 2026-12-24, and the screens outside a game looked at live the same day**: see [Seen live](#seen-live). **No game was played**, so everything under [In a game](#in-a-game) is still from the code and pictures alone. What is left is under [Still open](#still-open).
+Research for wayfinder ticket #539 (map #537). **Read from the game's code and pictures on 2026-12-24, and looked at live the same day**: the screens outside a game under [Seen live](#seen-live), four played games under [Played live](#played-live). What is left is under [Still open](#still-open).
 
 ## Sources
 
@@ -18,7 +18,7 @@ Everything is **game code** unless a line says **picture** (measured on the game
 1. **The way in is the Sushi Station's**: the same hover menu in the World 7 town, another button. No walk is needed that the Sushi Station does not already do.
 2. **Every place on the screen is fixed**, tiles included, for each grid size.
 3. **The tile pictures can come from the game's files.** All 41 kinds look clearly different, so no Frames of each kind are needed. A hidden tile is opaque: nothing under it shows.
-4. **During a game Escape and the menu buttons do nothing.** The only way out is to play to the end.
+4. **During a game Escape and the menu buttons do nothing** (seen live). The only way out is to play to the end.
 5. **ATTACK must be seen to land before the next tile click.** This is the one lost click that can cost a life.
 6. **A Lava message covers ATTACK**, and its X lies 2 px above ATTACK's area.
 7. **Hold a buy click short.** After about half a second it buys again and again.
@@ -77,6 +77,61 @@ So for the upgrades only the slash is missing. A read that has a "?" must not pa
 | `classify`, 1 region | 42 to 70 ms |
 
 The templates were stand-ins of 40x40, not the tiles, so this is the time only. **One read of the whole grid is fast enough**: 0.1 s on this account's 5x4 grid.
+
+## Played live
+
+2026-12-24, 05:36 to 05:45, through Probes, on a 7x4 grid: 4 games, 1 won and 3 lost. A throwaway player chose the moves by simulated games and compared each tile with the game's own pictures. Frames, cut so that no name shows: [minehead-screens/](minehead-screens/), `game-*.png` and `dialogue-*.png`.
+
+**The tiles**
+
+- **The game's files are right for a Frame.** 159 tile reads against all 41 kinds and both backgrounds: every one matched. In the middle 40x40, 0 to 150 of 1,600 pixels were off by more than 40 (over half had none off); the nearest other kind was at least 251 off. What was off is most likely the cover still flying away.
+- Seen: 5, 6, 7, 8, 1.2X, the Depth Charge, the crown background, plain and Golden covers. **Not seen live**: 1 to 4, 9 and up, the other multipliers, Jackpot, additives, and any other grid.
+- All points hold: tiles, ATTACK, the button.
+
+**The numbers**
+
+- **The Hit shown is the one of the rules**, to within the rounding of base damage: a Depth Charge taken by the Block or shown by the button counts as a revealed tile, 1.2X, the crowns (1.51x with one level of Triple Crown Hunter) and Final Round Fury on the last life too.
+- So a Script can work the Hit out from the tiles and compare it.
+- The HP can move by 1 after START: 10,975,725 on the Opponent tab was 10,975,726 in the game.
+- A Turn marked 0 Golden Tiles 16 times of 34, 1 ten times, 2 six times, 3 twice, with 0 to 4 left.
+
+**The icons** (top left points)
+
+| What | Look |
+|---|---|
+| Life, lost life | red heart, dark grey heart; two rows, x 13 to 118, y 304 to 360 |
+| Block | light blue gem in front of the lives. **A used one is gone, and the hearts move up**, so read by colour and not by place |
+| Golden Tiles left | a row of small gold squares at x 12 to 118, y 270 to 294; a used one is dark |
+| Blue Crowns | three places at x 640 to 708, y 81 to 101, filled blue; the Turn's multiplier at the right ("1.51x") |
+| Button | whole; broken with "BUTTON BROKE" for the Turn; "0 USES LEFT" from the next Turn on |
+
+**Clicks and time**
+
+| What | Landed | Seen after |
+|---|---|---|
+| a tile | 159 of 159 | the first change after 0.20 to 0.45 s, 0.82 s at most; readable after 0.46 s in the middle, 1.07 s at most |
+| ATTACK | 18 of 18 | the tiles start to leave after 0.75 to 0.93 s |
+| the button | 4 of 4 | 0.52 to 0.63 s |
+
+- Holds of 30, 50 and 80 ms, a third each: no difference but the hold itself. The game was quiet, so this says nothing about one under load.
+- **From ATTACK or a lost life to a still new grid**: 3.5 to 4.1 s, 3.6 in the middle. After START 3.5 to 3.9 s.
+- A click on a tile 2.6 s after ATTACK did nothing. Later ones were not tried.
+- Three tile clicks sent back to back: with 60 ms between them all three landed (once). Sent without a pause (once), the first was a Depth Charge, and the other two were dropped.
+- **A game took 86 and 89 s** (8 and 10 Turns, about 50 clicks, with 0.2 to 0.6 s of thinking before each). The other two were held up on purpose.
+
+**A win looks different from a normal ATTACK**: the tiles stay where they are, the HP is gone at once and the head turns and falls. The throwaway player waited for the tiles to leave, took it for a lost click and sent ATTACK again, which did no harm. **So after ATTACK watch the HP too.** After a loss the edge of the panel is red and all hearts are dark. It is red on the last life as well, but weaker and pulsing.
+
+**After the game**
+
+- The screen closes about 3 s after the last ATTACK and Mr. Minehead speaks in a bubble at the upper left, over the town. Won: "Down goes" and the name. Lost twice: a line about blaming the RNG.
+- **The bubble does not block**: a click on the Minehead button opens the screen at once with the bubble still there, and the bubble is gone after the screen is closed. By itself it still stood after 15 s.
+- **A win gives the try back** (seen): 3 tries before START, 3 after the win, with the next Opponent. After a loss 2, then 1, then "None!" and the time to the reset.
+
+**During a game Escape, the X's place, CODEX and MENU do nothing**, and ATTACK with no tile revealed neither (each tried once).
+
+**While the game deals**, red Depth Charges fly over the panel after START. They leave it before the tiles come, so they tell nothing about where the Depth Charges lie.
+
+**Upgrades**: 99 buys, one click of 50 ms each, all landed and no click bought twice. The level showed the buy within a read or two. Costs matched the formula with `A_MineCost` 1.31 and a discount of 0.5 within 3%, base damage matched it exactly, and the HP of the 14th Opponent matches `A_MineHP` 1.01. Both next Opponents had the number of Depth Charges the Save gives.
 
 ## The way in
 
@@ -138,7 +193,7 @@ What each prints (places are the centre or the left end of the text):
 | Additive bonus | centre (248, 85) | with upgrade 17 |
 | Blue Crowns | (640, 81), multiplier at the right | with upgrade 14 |
 
-The code stands for the icons in the game's own letters, so their look is only known from a Frame.
+How the icons look is under [Played live](#played-live).
 
 ### The tiles
 
@@ -190,7 +245,7 @@ A sure order (derived): read the grid → click one hidden tile → wait until t
 
 - **A Lava message** (box x 326-630, y 37-122, from #393) covers ATTACK, the Hit so far and part of the top line, and the tabs outside a game. It ends 1 px above the topmost tiles of the 6-row grids. Its X at (613, 52) is **2 px above ATTACK's area** (y 54-97). A click that lands 2 px lower would also attack (derived), so close it at y 50 or less. ATTACK should work under the message too, as the game only looks at where the mouse is (derived).
 - **A Cog, chat bubble or loot** over the screen was not looked for.
-- **The dialogue after a game** says "Down goes NAME!..." after a win and one of five other lines after a loss. It goes with a click.
+- **The dialogue after a game** says "Down goes NAME!..." after a win and one of five other lines after a loss. It does not keep the screen from being opened again (live).
 
 ### Won or lost
 
@@ -205,13 +260,9 @@ Read it while the last Turn is still on the screen, 3 s long: after a win the HP
 
 ## Still open
 
-Those marked **G** need a game, which spends a daily try.
-
-1. Glyphs for the HP, the Depth Charges and the tries, and a slash for the heading font. The Frame shows only some of their digits, so cut them from the game's font pictures.
+1. Glyphs for the HP, the Hit, the Depth Charges and the tries, and a slash for the heading font. Frames show only some of their digits, so cut them from the game's font pictures.
 2. The town button from another camera place, right after a teleport, and with the character by the paper stack. The Sushi Station's way in covers the last two up to the label.
-3. **G** The tiles on a Frame against the game's files, and the points of the tiles, ATTACK and the button.
-4. **G** The icons for lives, Blocks, Golden Tiles and Blue Crowns, and the Hit and the HP in a game.
-5. **G** How often a tile click or ATTACK is lost, and with which hold; the real length of a Turn and a game.
-6. **G** The dialogue after a win and after a loss, and what closes it.
-7. **G** That Escape, the X and the menu buttons do nothing during a game.
-8. A Lava message over the screen. It cannot be called up.
+3. Tiles that no game here showed (above), and grids other than 7x4. The pictures and the formula for the places held for all that was seen.
+4. Lost clicks under load. None was lost in these minutes.
+5. The first moment a new Turn takes a click, between 2.6 and 3.8 s.
+6. A Lava message over the screen. It cannot be called up.
