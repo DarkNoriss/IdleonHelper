@@ -365,6 +365,10 @@ _Avoid_: Boss, enemy, level
 One attempt at the next **Opponent**, from START until the player's lives or the **Opponent**'s HP run out. It has any number of **Turns**.
 _Avoid_: Run (that is a **Script**'s), round, match
 
+**Unfinished game**:
+A **Minehead game** that was stopped before it was won or lost. It stands as it was left and nothing runs down in it, but no other **Script** can work until it is played to the end. A **Game restart** ends it, and its **daily try** is lost.
+_Avoid_: Paused game, open game, abandoned game
+
 **Daily try**:
 What a **Minehead game** costs. The tries are set anew every day and unused ones are lost; a won **Minehead game** gives its try back.
 _Avoid_: Attempt, game left
