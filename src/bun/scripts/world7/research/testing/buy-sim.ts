@@ -11,8 +11,8 @@ import type { RawJson } from "../../../../../types/raw-json";
 import type { Point, Target } from "../../../../game/game";
 import { namedTargets, perTarget } from "../../../../game/game";
 import { Key } from "../../../keys";
+import type { BuysDeps } from "../buy";
 import { nameOnScreen } from "../grid-screen";
-import type { AwayDeps } from "../there-and-back";
 import { createSim } from "./game-sim";
 
 const TOWN = 300;
@@ -145,7 +145,7 @@ export const createBuySim = (options: BuySimOptions) => {
     });
   }) as typeof inner.look;
 
-  const deps: AwayDeps = {
+  const deps: BuysDeps = {
     ...base.deps,
     clearScreen: async () => {
       state.open = false;
@@ -154,7 +154,6 @@ export const createBuySim = (options: BuySimOptions) => {
     game: {
       ...inner,
       look,
-      waitFor: look as typeof inner.waitFor,
       key: async (key, o) => {
         await inner.key(key, o);
         if (key === Key.LEFT && base.state.map === TOWN && !state.open) {

@@ -1,4 +1,9 @@
 import type { FreezeState } from "@/shared/freeze";
+import type {
+  LastRuns,
+  ResearchJob,
+  ResearchSwitches,
+} from "@/shared/research/due";
 import type { LiveCycle } from "@/shared/sushi/live-cycle";
 import type { Selections } from "./alchemy";
 import type { OptimalStep, SolverProgress } from "./construction";
@@ -55,9 +60,11 @@ export type GivenShapeLayout = { x: number; y: number }[];
 
 /** The Research Script's modes with their args; `observations` makes one
  *  Observation trip, `lenses` places the Lenses once, `shapes` the Grid shapes,
- *  and `buy` buys the list it is given, in its order and nothing else. */
+ *  and `buy` buys the list it is given, in its order and nothing else. `auto` is
+ *  Research Auto (#420): it does every job that is due and comes back. */
 export type ResearchArgs =
   | ["observations" | "lenses"]
+  | ["auto", ResearchSwitches?]
   | ["shapes", GivenShapeLayout?]
   | ["buy", readonly ResearchBuy[]];
 
@@ -94,6 +101,35 @@ export type ResearchTripState = {
   notSeen: { observation: number; until: number }[];
   found: number[];
 };
+
+/** Research Auto as the page shows it (#420). Times are epoch ms. */
+export type ResearchAutoState = {
+  /** The Queue item's id. */
+  sessionId: string;
+  /** What it does now; null between two Runs. */
+  running: "look" | "check" | "home" | ResearchJob | null;
+  /** When it looks at the Save again; null while it runs. */
+  nextLookAt: number | null;
+  lastRuns: LastRuns | null;
+  /** The rate on screen that was more than 1% off the formula. */
+  formulaOff: { predicted: number; read: number } | null;
+  /** While the rate is lower on purpose: since when, and what it was. */
+  investment: { since: number; perHour: number } | null;
+  /** When the session's first forecast has it: days from its first plan. */
+  forecast: {
+    at: number;
+    rateBack: number | null;
+    totalAhead: number | null;
+  } | null;
+  /** The map the character was taken from, by a Run that did not bring it
+   *  back. */
+  leftFrom: number | null;
+  /** What went wrong in the last Run; null when nothing did. */
+  failure: string | null;
+};
+
+/** Research Points on screen that the Save does not explain (#420). */
+export type ResearchHiddenPoints = { character: number; points: number };
 
 export type WeeklyBattleStep = {
   stepName: string;
@@ -272,4 +308,8 @@ export type AppState = {
   /** null until a Run has measured it, and again once the screen contradicts
    *  it. */
   researchAdditive: ResearchAdditive | null;
+  /** null until the screen has shown the Research Points. */
+  researchHiddenPoints: ResearchHiddenPoints | null;
+  /** null until Research Auto was started. */
+  researchAuto: ResearchAutoState | null;
 };

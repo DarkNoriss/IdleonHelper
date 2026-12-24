@@ -1,9 +1,9 @@
 // The Research page's words for the buys row (#412).
 import type { Buy, PassedOver } from "@/shared/research/buy-plan";
+import type { BuyAnswer } from "@/shared/research/plan";
 import { SQUARES } from "@/shared/research/tables";
 import type { SquareCondition } from "@/types/research";
 import type { ResearchGlance, SquareGlance } from "./glance";
-import type { BuyAnswer } from "./plan-job";
 import type { LensPlanState } from "./use-lens-plan";
 import { count, percentText, squareAt } from "./words";
 

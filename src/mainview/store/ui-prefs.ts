@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { OptimizerGroupMode } from "@/parsers/optimizer-core";
+import { ALL_JOBS, type ResearchSwitches } from "@/shared/research/due";
 import { COOK_RATE_BUDGET } from "@/shared/sushi/optimizer";
 import type { Selections } from "@/types/alchemy";
 import type { CompassCategory, CompassRphRates } from "@/types/compass";
@@ -86,6 +87,8 @@ type UiPrefsState = {
   trapping: TrappingPrefs;
   farming: FarmingPrefs;
   sushiAuto: SushiAutoPrefs;
+  /** Which jobs Research Auto does (#420). */
+  researchAuto: ResearchSwitches;
   sushiUpgraderRun: UpgraderRunState;
   compassOptimizer: CompassOptimizerPrefs;
   compassUpgraderRun: UpgraderRunState;
@@ -106,6 +109,7 @@ type UiPrefsState = {
   setTrappingCollect: (patch: Partial<TrappingCollectPrefs>) => void;
   setFarming: (patch: Partial<FarmingPrefs>) => void;
   setSushiAuto: (patch: Partial<SushiAutoPrefs>) => void;
+  setResearchAuto: (patch: Partial<ResearchSwitches>) => void;
   setSushiUpgraderRun: (patch: Partial<UpgraderRunState>) => void;
   setCompassOptimizer: (patch: Partial<CompassOptimizerPrefs>) => void;
   setCompassUpgraderRun: (patch: Partial<UpgraderRunState>) => void;
@@ -142,6 +146,7 @@ export const useUiPrefsStore = create<UiPrefsState>()(
       },
       farming: { overgrowth: "0" },
       sushiAuto: SUSHI_AUTO_DEFAULTS,
+      researchAuto: ALL_JOBS,
       sushiUpgraderRun: { lastRunAt: null },
       compassOptimizer: {
         category: "all",
@@ -206,6 +211,10 @@ export const useUiPrefsStore = create<UiPrefsState>()(
       setSushiAuto: (patch) =>
         set((s) => ({
           sushiAuto: { ...SUSHI_AUTO_DEFAULTS, ...s.sushiAuto, ...patch },
+        })),
+      setResearchAuto: (patch) =>
+        set((s) => ({
+          researchAuto: { ...ALL_JOBS, ...s.researchAuto, ...patch },
         })),
       setSushiUpgraderRun: (patch) =>
         set((s) => ({
