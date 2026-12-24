@@ -6,8 +6,9 @@ import {
 } from "../../../../shared/research/cycle-summary";
 import type { SessionStore } from "../../_shared/session-store";
 
-/** As many as the page lists Cycles: each start of the app is a session. */
-export const KEPT_CYCLE_SESSIONS = CYCLES_SHOWN;
+/** Each start of the app is a session, and the gain is counted over 720 paid
+ *  hours, 34 to 40 days (#422): about three starts a day for all of them. */
+export const KEPT_CYCLE_SESSIONS = 120;
 
 /** The last Research Cycles over all sessions, newest first. */
 export const pastCycles = (
