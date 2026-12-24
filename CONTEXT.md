@@ -351,6 +351,52 @@ _Avoid_: Live plan, live state, progress
 The page that tells the player what limits their Sushi Station now and what to do next, without clicking anything. Its body is **Auto**'s next steps in order, each with its reason in the words of **Auto**'s log, and under them the **Board** with a now / **Parked layout** toggle and the **Auto session**.
 _Avoid_: Dashboard, overview
 
+### Minehead
+
+**Minehead**:
+The World 7 minigame "Mr. Minehead's Depth Charge", in which the player reveals tiles to deal damage to one **Opponent** after another.
+_Avoid_: Minesweeper, Mr. Minehead (that is the character who runs it), depth charge game
+
+**Opponent**:
+One of the heads to beat in **Minehead**, always in the same order. Each has more HP than the one before, and beating it gives a bonus for good.
+_Avoid_: Boss, enemy, level
+
+**Minehead game**:
+One attempt at the next **Opponent**, from START until the player's lives or the **Opponent**'s HP run out. It has any number of **Turns**.
+_Avoid_: Run (that is a **Script**'s), round, match
+
+**Daily try**:
+What a **Minehead game** costs. The tries are set anew every day and unused ones are lost; a won **Minehead game** gives its try back.
+_Avoid_: Attempt, game left
+
+**Turn**:
+One freshly dealt set of tiles in a **Minehead game**. The player reveals tiles until they attack, which deals the **Hit**, or until a **Depth Charge** costs a life and the **Hit** with it.
+_Avoid_: Round, Board (that is the Sushi Station's)
+
+**Depth Charge**:
+A tile that costs a life, or a **Block** while one is left.
+_Avoid_: Mine, bomb
+
+**Block**:
+What takes the place of a life when a **Depth Charge** is revealed; the **Turn** goes on.
+_Avoid_: Shield, armor
+
+**Golden Tile**:
+A hidden tile marked as safe. Only a set number can be used in one **Minehead game**.
+_Avoid_: Safe tile, gold
+
+**Hit**:
+The damage the tiles revealed in a **Turn** deal when the player attacks. The best one ever is kept for good.
+_Avoid_: Attack, score
+
+**Mine Currency**:
+What **Minehead**'s upgrades cost. It comes with **Research** time, not from playing.
+_Avoid_: Mines, coins, bucks (those are the Sushi Station's)
+
+**Minehead Auto**:
+The mode of the Minehead **Script** that does all of its jobs in turn until the player stops it. **Auto** alone always means the Sushi Station's.
+_Avoid_: Auto (alone), Minehead bot
+
 ### Research
 
 **Research**:
