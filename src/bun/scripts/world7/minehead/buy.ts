@@ -16,18 +16,15 @@ import type { MineheadBuy } from "@/types/scripts";
 import type { Whereabouts } from "@/types/whereabouts";
 import type { RunSave } from "../../../save/run-save";
 import type { SaveSnapshot } from "../../../save/save-holder";
-import {
-  type AwayDeps,
-  endsHere,
-  goAway,
-  type Stranded,
-} from "../../_shared/away/go-away";
+import { type AwayDeps, endsHere, goAway } from "../../_shared/away/go-away";
 import type { BackFromBefore } from "../../_shared/away/way-home";
 import { createSaveAge } from "../../_shared/save-age";
 import { amount, createShop } from "./buy-shop";
 import { closeScreen, type EndDeps, openScreen } from "./game-end";
+import type { LeftCharacter } from "./left-character";
 import { upgradesOf } from "./minehead-account";
 import type { MineheadMemory } from "./minehead-memory";
+import { rangeOf } from "./shown-number";
 import type { UpgradesTab } from "./tab-numbers";
 import type { UntouchedStore } from "./untouched-upgrades";
 
@@ -38,29 +35,17 @@ export type SavedForBuys = {
   whereabouts: Whereabouts;
 };
 
-/** A character that a stopped Run left off its map, while the app runs. */
-export const createLeftCharacter = () => {
-  let left: Stranded | null = null;
-  return {
-    get: (): Stranded | null => left,
-    set: (now: Stranded | null): void => {
-      left = now;
-    },
-    /** A restarted game puts the character on a map of its own. */
-    forgetGame: (): void => {
-      left = null;
-    },
-  } as const;
-};
-
 export type BuyDeps = Omit<AwayDeps, keyof BackFromBefore> &
   EndDeps & {
     save: RunSave;
     /** Or why the Save is not enough. */
     savedOf: (snapshot: SaveSnapshot) => SavedForBuys | string;
-    memory: Pick<MineheadMemory, "buyingStoppedAt" | "measured" | "measure">;
+    memory: Pick<
+      MineheadMemory,
+      "buyingStoppedAt" | "levelsBought" | "measured" | "measure"
+    >;
     untouched: Pick<UntouchedStore, "keep" | "drop">;
-    left: ReturnType<typeof createLeftCharacter>;
+    left: LeftCharacter;
     /** Plays a game that stands to its end. */
     finish: () => Promise<void>;
     /** What a Game restart or a cut-off Run left to do first; null when this
@@ -194,7 +179,7 @@ export const runMineheadBuys = async (
       return "the list is empty";
     }
     if (list.every(isBought)) {
-      return "every level on the list is bought already, by the last Save";
+      return "every level on the list is bought already";
     }
     return openWorlds(saves.saved().whereabouts) < MINEHEAD_WORLD
       ? "World 7 is not open to the active character"
@@ -254,7 +239,7 @@ export const runMineheadBuys = async (
       const held = serverCost ?? memory.measured()?.serverCost ?? null;
       const fits = fittingServerCost(
         upgrade,
-        { cost: cost.value, off: cost.step },
+        rangeOf(cost),
         account,
         sushiDiscount(account.sushiKinds),
         held
@@ -270,21 +255,37 @@ export const runMineheadBuys = async (
 
   /** Keeps what the tab showed, for the plans after this one. */
   const measure = (): void => {
-    const tab = tabs.at(-1);
-    if (tab === undefined || tab.baseDamage === null) {
+    const seenAt = now();
+    const { character } = start;
+    if (shop.bought().length > 0) {
+      memory.levelsBought({
+        levels: isNow().upgradeLevels,
+        seenAt,
+        saveClock: saves.saved().minehead.gameClock,
+      });
+    }
+    const [before, after] = tabs;
+    // Only the second read is from after the buys
+    const [tab, account] =
+      after !== undefined && after.baseDamage !== null
+        ? [after, isNow()]
+        : [before, atStart()];
+    if (tab !== undefined && tab.baseDamage !== null) {
+      memory.measure({
+        seenAt,
+        character,
+        baseDamage: tab.baseDamage,
+        currencyPerHour: tab.currencyPerHour,
+        serverHp: null,
+        serverCost,
+        account: upgradesOf(account),
+      });
       return;
     }
-    // Only the last read is from after the buys
-    const account = tabs.length > 1 ? isNow() : atStart();
-    memory.measure({
-      seenAt: now(),
-      character: start.character,
-      baseDamage: tab.baseDamage,
-      currencyPerHour: tab.currencyPerHour,
-      serverHp: null,
-      serverCost,
-      account: upgradesOf(account),
-    });
+    const held = memory.measured();
+    if (held?.character === character) {
+      memory.measure({ ...held, serverCost });
+    }
   };
 
   /** For the live check: what the rules make of the damage that was shown. */

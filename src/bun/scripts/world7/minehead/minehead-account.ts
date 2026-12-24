@@ -76,14 +76,35 @@ const sureCuts = (save: MineheadSave) => {
   };
 };
 
+/** The levels after buys that the Save may not show yet; null for none. */
+export type LevelsAhead = readonly (number | null)[] | null;
+
+/** Minehead by a Save, with the levels that were bought since: none is ever
+ *  taken away. */
+const mineheadOf = (
+  { save }: SaveSnapshot,
+  ahead: LevelsAhead
+): MineheadSave | null => {
+  const minehead = parseMinehead(save);
+  return minehead === null || ahead === null
+    ? minehead
+    : {
+        ...minehead,
+        upgradeLevels: minehead.upgradeLevels.map((level, i) =>
+          level === null ? null : Math.max(level, ahead[i] ?? 0)
+        ),
+      };
+};
+
 /** A few milliseconds' work; or why the Save is not enough. */
 export const accountNow = (
-  snapshot: SaveSnapshot | null
+  snapshot: SaveSnapshot | null,
+  ahead: LevelsAhead = null
 ): MineheadSavedNow | string => {
   if (snapshot === null) {
     return "there is no Save yet, sign in to sync one";
   }
-  const save = parseMinehead(snapshot.save);
+  const save = mineheadOf(snapshot, ahead);
   const research = parseResearch(snapshot.save);
   if (save === null || research === null) {
     return "the Save holds no Minehead";
@@ -156,8 +177,11 @@ export const savedOf = ({
 };
 
 /** What buying needs of a Save, or why it is not enough. */
-export const savedForBuys = (snapshot: SaveSnapshot): SavedForBuys | string => {
-  const minehead = parseMinehead(snapshot.save);
+export const savedForBuys = (
+  snapshot: SaveSnapshot,
+  ahead: LevelsAhead = null
+): SavedForBuys | string => {
+  const minehead = mineheadOf(snapshot, ahead);
   if (minehead === null) {
     return "the Save holds no Minehead";
   }

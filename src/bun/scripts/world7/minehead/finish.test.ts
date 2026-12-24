@@ -364,4 +364,17 @@ describe("a Save that comes", () => {
     memory.measure({ ...MEASURED, character: 4, currencyPerHour: null });
     expect(memory.measured()?.currencyPerHour).toBeNull();
   });
+
+  test("the levels that were bought stand until a Save written after them", () => {
+    const memory = memoryWith();
+    const { seenAt } = TRIES;
+    memory.levelsBought({ levels: [7], seenAt, saveClock: 500 });
+    memory.saveCame({ character: 2, clock: 600, at: seenAt + 60_000 });
+    expect(memory.levelsAhead()).toEqual([7]);
+    memory.saveCame({ character: 2, clock: 900, at: seenAt + 600_000 });
+    expect(memory.levelsAhead()).toBeNull();
+    memory.levelsBought({ levels: [7], seenAt, saveClock: 500 });
+    memory.gameRestarted();
+    expect(memory.levelsAhead()).toBeNull();
+  });
 });

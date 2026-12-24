@@ -9,9 +9,10 @@ import type { MineheadBuy, MineheadMeasured } from "@/types/scripts";
 import sampleSave from "../../../../../docs/game-data/sample-save.json";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { createAfterRestart } from "../../_shared/away/after-restart";
-import { type BuyDeps, createLeftCharacter, runMineheadBuys } from "./buy";
+import { type BuyDeps, runMineheadBuys } from "./buy";
 import { closeScreen } from "./game-end";
-import { savedForBuys } from "./minehead-account";
+import { createLeftCharacter } from "./left-character";
+import { type LevelsAhead, savedForBuys } from "./minehead-account";
 import { isScreenOpen } from "./opponent-tab";
 import {
   createUpgradesSim,
@@ -48,7 +49,13 @@ const listOf = (...upgrades: number[]): MineheadBuy[] => {
 /** Base Damage I twice, then Moar Moar Multi's, further down. */
 const LIST = listOf(0, 0, 13);
 
-const setUp = (given: Partial<UpgradesSimOptions> = {}) => {
+const setUp = (
+  given: Partial<UpgradesSimOptions> & {
+    /** What was bought is not known at the next press, as after a restart of
+     *  the app. */
+    isForgetful?: boolean;
+  } = {}
+) => {
   const sim = createUpgradesSim({
     account: ACCOUNT,
     currency: 6_250_000,
@@ -59,10 +66,12 @@ const setUp = (given: Partial<UpgradesSimOptions> = {}) => {
   const kept: UntouchedUpgrades[] = [];
   const frames: string[] = [];
   const measured: MineheadMeasured[] = [];
+  let ahead: LevelsAhead = null;
   let stoppedAt: number | null = null;
   const deps: BuyDeps = {
     ...sim.deps,
-    savedOf: savedForBuys,
+    savedOf: (snapshot) =>
+      savedForBuys(snapshot, given.isForgetful ? null : ahead),
     clearScreen: async () => {
       if (await isScreenOpen(sim.deps.game)) {
         await closeScreen(sim.deps);
@@ -73,6 +82,9 @@ const setUp = (given: Partial<UpgradesSimOptions> = {}) => {
       buyingStoppedAt: () => stoppedAt,
       measured: () => measured.at(-1) ?? null,
       measure: (seen) => void measured.push(seen),
+      levelsBought: ({ levels }) => {
+        ahead = levels;
+      },
     },
     untouched: {
       keep: (upgrades) => {
@@ -134,8 +146,16 @@ describe("a Run", () => {
     ).toBeLessThanOrEqual(1);
   });
 
-  test("clicks nothing twice when it is pressed again with the same list", async () => {
+  test("needs no trip to see that this app bought all of it", async () => {
     const run = setUp();
+    await run.buy();
+    await run.buy();
+    expect(run.character.teleportedTo).toEqual([300, HOME]);
+    expect(run.log()).toContain("every level on the list is bought already");
+  });
+
+  test("clicks nothing twice when it is pressed again with the same list", async () => {
+    const run = setUp({ isForgetful: true });
     await run.buy();
     // The last Save is from before the first press.
     await run.buy();
@@ -270,7 +290,7 @@ describe("the mode ends", () => {
     await run.buy([]);
     expect(run.log()).toContain("the list is empty");
     await run.buy([{ ...LIST[0]!, level: 96 }]);
-    expect(run.log()).toContain("bought already, by the last Save");
+    expect(run.log()).toContain("every level on the list is bought already");
     isIdle(run);
   });
 

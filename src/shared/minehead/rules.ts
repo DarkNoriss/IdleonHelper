@@ -190,15 +190,17 @@ export const serverCostValue = (
 /** The cost server value that a shown cost fits: `held`, the assumed one, or
  *  the one with two decimals, as both known ones have. null when none fits, or
  *  up to upgrade 9: then something else may be wrong.
- *  @param off - How far the shown cost may be from the true one. */
+ *  @param between - What the true cost can be by the one on the screen. */
 export const fittingServerCost = (
   upgrade: number,
-  shown: { cost: number; off: number },
+  between: readonly [from: number, to: number],
   upgrades: MineheadUpgrades,
   discount: number | null,
   held: number | null
 ): number | null => {
-  const behind = serverCostValue(upgrade, shown.cost, upgrades, discount);
+  const [from, to] = between;
+  const middle = (from + to) / 2;
+  const behind = serverCostValue(upgrade, middle, upgrades, discount);
   if (behind === null) {
     return null;
   }
@@ -208,12 +210,10 @@ export const fittingServerCost = (
     Math.round(behind * 100) / 100,
   ];
   return (
-    candidates.find(
-      (value) =>
-        Math.abs(
-          upgradeCost(upgrade, upgrades, discount, value)! - shown.cost
-        ) <= shown.off
-    ) ?? null
+    candidates.find((value) => {
+      const cost = upgradeCost(upgrade, upgrades, discount, value)!;
+      return cost >= from * (1 - 1e-9) && cost <= to * (1 + 1e-9);
+    }) ?? null
   );
 };
 

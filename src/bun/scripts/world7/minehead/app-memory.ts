@@ -25,7 +25,7 @@ import {
   type SessionStore,
 } from "../../_shared/session-store";
 import { refuseInGame } from "../../_shared/unfinished-game";
-import { createLeftCharacter } from "./buy";
+import { createLeftCharacter } from "./left-character";
 import { savedOf } from "./minehead-account";
 import { createMineheadMemory } from "./minehead-memory";
 import { createStateStore } from "./state-store";

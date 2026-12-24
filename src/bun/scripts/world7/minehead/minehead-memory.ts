@@ -2,6 +2,7 @@
 // standing, that nothing is bought while the Hits do not fit the rules, and
 // what the tabs showed that no Save holds, or none holds yet.
 
+import { mineCurrencyPerHourWith } from "@/shared/minehead/rules";
 import { CLOUD_WRITE_INTERVAL_MS } from "@/shared/save-lag";
 import type {
   MineheadMeasured,
@@ -77,6 +78,12 @@ export const createMineheadMemory = (
   let game: RememberedGame | null = null;
   /** Read when it is first needed. */
   let state: MineheadState | null = null;
+  /** The levels after buys that a Save may not show yet. */
+  let bought: {
+    levels: readonly (number | null)[];
+    seenAt: number;
+    saveClock: number | null;
+  } | null = null;
   const now = (): MineheadState => (state ??= store.read());
 
   const tell = (): void => publish(now());
@@ -148,7 +155,14 @@ export const createMineheadMemory = (
           ...measured,
           // A number that did not read this time stands
           currencyPerHour:
-            measured.currencyPerHour ?? before?.currencyPerHour ?? null,
+            measured.currencyPerHour ??
+            (before == null || before.currencyPerHour === null
+              ? null
+              : mineCurrencyPerHourWith(
+                  before.currencyPerHour,
+                  before.account,
+                  measured.account
+                )),
           serverHp: measured.serverHp ?? before?.serverHp ?? null,
           serverCost: measured.serverCost ?? before?.serverCost ?? null,
         },
@@ -156,22 +170,32 @@ export const createMineheadMemory = (
     },
     triesSeen: (): MineheadTriesSeen | null => now().triesSeen,
     sawTries: (triesSeen: MineheadTriesSeen): void => change({ triesSeen }),
+    /** The levels of every upgrade once some were bought. */
+    levelsBought: (seen: NonNullable<typeof bought>): void => {
+      bought = seen;
+    },
+    /** The levels of the last buys, until a newer Save shows them. */
+    levelsAhead: (): readonly (number | null)[] | null =>
+      bought?.levels ?? null,
     /** From now on the Save says how many tries are left, when it is newer; and
      *  what was measured with another character is dropped. */
     saveCame: ({ character, clock, at }: SaveCame): void => {
       const { measured, triesSeen } = now();
+      /** Whether this Save was written after something was seen, and is not the
+       *  same one again, as after a start of the app. */
+      const isAfter = (seen: { seenAt: number; saveClock: number | null }) =>
+        at >= seen.seenAt + CLOUD_WRITE_INTERVAL_MS &&
+        (clock === null || clock !== seen.saveClock);
+      if (bought !== null && isAfter(bought)) {
+        bought = null;
+      }
       if (
         measured !== null &&
         character !== null &&
         measured.character !== character
       ) {
         change({ measured: null, triesSeen: null });
-      } else if (
-        triesSeen !== null &&
-        at >= triesSeen.seenAt + CLOUD_WRITE_INTERVAL_MS &&
-        // The same Save again, as after a start of the app
-        (clock === null || clock !== triesSeen.saveClock)
-      ) {
+      } else if (triesSeen !== null && isAfter(triesSeen)) {
         change({ triesSeen: null });
       }
     },
@@ -180,6 +204,7 @@ export const createMineheadMemory = (
     /** Another start of the game: its last minutes may be lost. */
     gameRestarted: (): void => {
       game = null;
+      bought = null;
       change({ unfinished: null, triesSeen: null });
     },
     /** What a start of the app shows. */

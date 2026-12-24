@@ -78,7 +78,7 @@ export default defineScript<MineheadArgs>({
       wait: (ms: number) => delay(ms, token),
       now: Date.now,
       memory: mineheadMemory,
-      account: () => accountNow(save.latest()),
+      account: () => accountNow(save.latest(), mineheadMemory.levelsAhead()),
       keep: (played: PlayedGame) => keep(runId ?? randomUUID(), played),
       keepFrame: frameKeeper(
         game,
@@ -116,6 +116,7 @@ export default defineScript<MineheadArgs>({
             savedOf,
             clearScreen,
             beforeMode,
+            left: leftCharacter,
           });
           return;
         case "buy":
@@ -123,7 +124,8 @@ export default defineScript<MineheadArgs>({
             {
               ...deps,
               save,
-              savedOf: savedForBuys,
+              savedOf: (snapshot) =>
+                savedForBuys(snapshot, mineheadMemory.levelsAhead()),
               untouched: untouchedUpgrades,
               left: leftCharacter,
               finish,
