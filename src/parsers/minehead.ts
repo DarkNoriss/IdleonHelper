@@ -4,6 +4,8 @@ import { openSave, readArray, readNumber, readRecord } from "./save-values";
 
 /** "Mr Minehead Linguistics", the Grid square that opens Minehead. */
 const MINEHEAD_SQUARE = 129;
+/** "Depth Charge Rematch!", one more daily try a level. */
+const TRIES_SQUARE = 147;
 const UPGRADES = 29;
 /** The Summereading Shrine among the Buildings. */
 const SUMMEREADING_SHRINE = 23;
@@ -26,7 +28,8 @@ export const parseMinehead = (save: unknown): MineheadSave | null => {
   if (!root || !research) {
     return null;
   }
-  const square = readNumber(readArray(research[0])?.[MINEHEAD_SQUARE]);
+  const squares = readArray(research[0]);
+  const square = readNumber(squares?.[MINEHEAD_SQUARE]);
   const state = readArray(research[7]);
   const levels = readArray(research[8]);
   const clocks = readRecord(root.TimeAway);
@@ -37,6 +40,7 @@ export const parseMinehead = (save: unknown): MineheadSave | null => {
     mineCurrency: readNumber(state?.[5]),
     bestHit: readNumber(state?.[6]),
     triesLeft: readNumber(state?.[8]),
+    square147: readNumber(squares?.[TRIES_SQUARE]),
     gameClock: readNumber(clocks?.GlobalTime),
     secondsToReset: readNumber(clocks?.ShopRestock),
     upgradeLevels: Array.from({ length: UPGRADES }, (_, i) =>
