@@ -4,13 +4,17 @@
 import { describe, expect, test } from "bun:test";
 import { type GameKit, hit } from "@/shared/minehead/game";
 import { replayTurn } from "@/shared/minehead/played-game";
-import { opponentHp } from "@/shared/minehead/rules";
+import { gridSize, opponentHp } from "@/shared/minehead/rules";
 import type { PlayRule } from "@/shared/minehead/simulator";
+import type { GridSize } from "@/shared/minehead/tables";
 import {
+  accountWith,
   kitWith,
   LIVE,
   LIVE_BASE_DAMAGE,
+  RICH,
 } from "@/shared/minehead/testing/kits";
+import { seeded } from "@/shared/seeded";
 import { WorkerUnavailableError } from "@/shared/worker-unavailable";
 import type { MineheadState } from "@/types/scripts";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
@@ -48,6 +52,7 @@ type Setup = Partial<SimOptions> & {
   /** What the Save says, when it is not true. */
   savedBase?: number | null;
   savedKit?: GameKit;
+  savedGrid?: GridSize;
   kept?: ReturnType<typeof memoryOf>;
   playRule?: PlayerDeps["planning"]["playRule"];
 };
@@ -56,6 +61,7 @@ const setUp = ({
   rule = RULE,
   savedBase = LIVE_BASE_DAMAGE,
   savedKit,
+  savedGrid,
   kept = memoryOf(),
   playRule,
   ...given
@@ -72,7 +78,7 @@ const setUp = ({
   const asked: { hp: number; revealed: number }[] = [];
   const account: MineheadAccountNow = {
     opponent: given.opponent ?? 3,
-    setup: () => ({ grid: GRID, kit: savedKit ?? kit }),
+    setup: () => ({ grid: savedGrid ?? sim.setup.grid, kit: savedKit ?? kit }),
     baseDamage: savedBase,
     assumed: { combo: false, square166: false, cuts: false },
   };
@@ -153,25 +159,47 @@ describe("plays to the end", () => {
 });
 
 describe("one seen input at a time", () => {
-  for (const seed of [1, 2, 3, 4, 5, 6]) {
+  // The last four once took a late press of the button for something else
+  for (const seed of [1, 2, 3, 4, 5, 6, 104, 140, 235, 289]) {
     test(`plays through lost and late clicks (${seed})`, async () => {
-      const { sim, play } = setUp({
+      const random = seeded(seed);
+      const which = seed % 3;
+      const kit = [
+        { ...LIVE, squareSaves: seed % 2 },
+        RICH,
+        { ...LIVE, depthCharges: 6, buttonUses: 4, blocks: 2 },
+      ][which]!;
+      const { sim, play, logs } = setUp({
+        kit,
+        grid:
+          which === 1 ? gridSize(accountWith({ gridExpansion: 11 }))! : GRID,
+        opponent: [11, 16, 12][which]!,
         seed,
-        opponent: 11,
-        fault: (click) =>
-          click % 5 === seed % 5
+        saves: random() < 0.6,
+        fault: () => {
+          const drawn = random();
+          return drawn < 0.1
             ? "lost"
-            : click % 7 === seed % 7
-              ? 1000
-              : undefined,
+            : drawn < 0.2
+              ? 200 + 1500 * random()
+              : undefined;
+        },
+        playRule: async () => ({
+          attackAfter: 1 + Math.floor(5 * random()),
+          spendBlock: random() < 0.5,
+          goldenFirst: random() < 0.5,
+          button: (["never", "always", "lastLife"] as const)[
+            Math.floor(3 * random())
+          ]!,
+        }),
       });
       const player = play();
       expect(await player.toEnd()).toBe(sim.isWon() ? "won" : "lost");
       // What the Script kept of the game is what the game did
-      const played = player.played()!;
       expect(
-        played.turns.flatMap(({ hit: dealt }) => dealt?.shown ?? [])
+        player.played()!.turns.flatMap(({ hit: dealt }) => dealt?.shown ?? [])
       ).toEqual(sim.attacks.map(({ hit: dealt }) => dealt));
+      expect(logs.filter((line) => line.includes("does not fit"))).toEqual([]);
     });
   }
 
@@ -484,6 +512,7 @@ describe("takes over a game", () => {
   test("clicks nothing when the grid is not where the Save has it", async () => {
     const { sim, play } = setUp({
       savedKit: LIVE,
+      savedGrid: GRID,
       grid: { columns: 6, rows: 4 },
       kit: { ...LIVE, tiles: 24 },
     });

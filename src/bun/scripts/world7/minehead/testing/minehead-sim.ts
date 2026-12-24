@@ -459,6 +459,7 @@ export const createMineheadSim = (options: SimOptions) => {
   };
 
   return {
+    setup: options,
     game,
     token,
     wait: async (ms: number): Promise<void> => {

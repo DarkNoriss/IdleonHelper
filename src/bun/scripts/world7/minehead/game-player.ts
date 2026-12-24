@@ -413,9 +413,9 @@ export const createGamePlayer = (
     );
   };
 
-  /** What a Depth Charge took, once the lives show it; by the rules when they
-   *  do not. */
-  const tookOf = async (): Promise<"block" | "life"> => {
+  /** What a Depth Charge took, once the lives show it. When both read and
+   *  stay as they were, a late click on the button had shown it. */
+  const tookOf = async (): Promise<"block" | "life" | "nothing"> => {
     const { lives, blocks } = state!;
     const seen = (read: GridRead): "block" | "life" | null =>
       read.lives !== null && read.lives < lives
@@ -423,11 +423,49 @@ export const createGamePlayer = (
         : read.blocks !== null && read.blocks < blocks
           ? "block"
           : null;
-    return (
-      seen(await until(SHOWS_MS, see, (read) => seen(read) !== null)) ??
-      (blocks > 0 ? "block" : "life")
-    );
+    const read = await until(SHOWS_MS, see, (last) => seen(last) !== null);
+    if (read.lives === lives && read.blocks === blocks) {
+      return "nothing";
+    }
+    return seen(read) ?? (blocks > 0 ? "block" : "life");
   };
+
+  /** Notes a Depth Charge that the button showed. */
+  const noteShown = (at: number | null, broke: boolean): void => {
+    if (!hasChargeLeft()) {
+      moreCharges(1);
+    }
+    const known = at !== null && isSaved && silent.has(at);
+    note({ move: "button", at, broke, known });
+    if (at !== null) {
+      isSaved &&= !silent.has(at);
+      silent.delete(at);
+    }
+  };
+
+  /** Notes a tile that is open now and no Depth Charge. */
+  const noteTile = (
+    at: number,
+    { tile, blueCrown }: Extract<TileRead, { state: "revealed" }>,
+    covered: TileRead | null
+  ): void => {
+    silent.delete(at);
+    note({
+      move: "tile",
+      at,
+      tile,
+      blueCrown,
+      golden: covered?.state === "covered" && covered.golden,
+    });
+  };
+
+  /** Tiles that were covered and are open now. */
+  const openedIn = (tiles: GridRead["tiles"]) =>
+    tiles.flatMap((tile, i) =>
+      tile?.state === "revealed" && isCovered(grid.tiles[i])
+        ? [{ i, tile, covered: grid.tiles[i]! }]
+        : []
+    );
 
   /** Notes a Depth Charge that a click opened; true when it ended the Turn. */
   const noteCharge = (at: number, took: "block" | "life"): boolean => {
@@ -548,18 +586,13 @@ export const createGamePlayer = (
     after: GridRead,
     lostLife: boolean
   ): Promise<"goes on" | "life"> => {
-    const before = grid;
     if (!lostLife) {
       await giveUpUnread(at, after);
     }
     const tiles = after.tiles.map(
-      (tile, i) => tile ?? unread.get(i) ?? before.tiles[i]!
+      (tile, i) => tile ?? unread.get(i) ?? grid.tiles[i]!
     );
-    const opened = tiles.flatMap((tile, i) =>
-      tile.state === "revealed" && isCovered(before.tiles[i])
-        ? [{ i, tile }]
-        : []
-    );
+    const opened = openedIn(tiles);
     // Another tile answered: what stayed silent before it was saved
     const first = [...silent].find((i) => !opened.some((o) => o.i === i));
     if (first !== undefined && !state!.turn.clicked && state!.squareSaves > 0) {
@@ -567,23 +600,18 @@ export const createGamePlayer = (
       isSaved = true;
     }
     grid = { ...after, tiles };
-    for (const { i, tile } of opened) {
-      if (tile.tile === DEPTH_CHARGE) {
-        if (noteCharge(i, lostLife ? "life" : await tookOf())) {
-          remember(true);
-          return "life";
-        }
+    for (const { i, tile, covered } of opened) {
+      if (tile.tile !== DEPTH_CHARGE) {
+        noteTile(i, tile, covered);
         continue;
       }
-      const covered = before.tiles[i]!;
-      silent.delete(i);
-      note({
-        move: "tile",
-        at: i,
-        tile: tile.tile,
-        blueCrown: tile.blueCrown,
-        golden: covered.state === "covered" && covered.golden,
-      });
+      const took = lostLife ? "life" : await tookOf();
+      if (took === "nothing") {
+        noteShown(i, state!.turn.buttonBroke);
+      } else if (noteCharge(i, took)) {
+        remember(true);
+        return "life";
+      }
     }
     if (lostLife) {
       // The tile was not read before the Turn was over
@@ -600,38 +628,48 @@ export const createGamePlayer = (
   const pressButton = async (): Promise<void> => {
     const charges = count(grid.tiles, isCharge);
     let after = grid;
-    let button: CountersRead["button"] = null;
-    await send(
+    let button = null as CountersRead["button"];
+    const look = async (): Promise<boolean> => {
+      after = await see();
+      ({ button } = await readCounters(screen, setup()));
+      if (button?.broke === true) {
+        // The click may have landed between the two reads
+        after = await see();
+      }
+      return (
+        button !== null &&
+        !after.tiles.includes(null) &&
+        (button.broke || count(after.tiles, isCharge) > charges)
+      );
+    };
+    const clicks = await send(
       "the button that shows a Depth Charge",
       () => {
         remember();
         return CHARGE_BUTTON_POINT;
       },
-      async () => {
-        after = await see();
-        ({ button } = await readCounters(screen, setup()));
-        return (
-          button !== null &&
-          !after.tiles.includes(null) &&
-          (button.broke || count(after.tiles, isCharge) > charges)
-        );
-      }
+      look
     );
-    const at = after.tiles.findIndex(
-      (tile, i) => isCharge(tile) && isCovered(grid.tiles[i])
-    );
-    if (!hasChargeLeft()) {
-      moreCharges(1);
+    if (clicks > 1) {
+      await wait(LATE_ONE_MS);
+      await until(SHOWS_MS, look, (isDone) => isDone);
     }
-    note({
-      move: "button",
-      at: at < 0 ? null : at,
-      broke: button!.broke,
-      known: isSaved && silent.has(at),
-    });
-    isSaved &&= !silent.has(at);
-    silent.delete(at);
-    state!.buttonUses = button!.uses ?? Math.max(0, state!.buttonUses);
+    const opened = openedIn(after.tiles);
+    const shown = opened.filter(({ tile }) => isCharge(tile));
+    const broke = button?.broke ?? state!.turn.buttonBroke;
+    shown.forEach(({ i }, n) =>
+      // Only the last one can have broken it
+      noteShown(i, broke && n === shown.length - 1)
+    );
+    if (shown.length === 0) {
+      noteShown(null, broke);
+    }
+    for (const { i, tile, covered } of opened) {
+      if (!isCharge(tile)) {
+        noteTile(i, tile, covered);
+      }
+    }
+    state!.buttonUses = button?.uses ?? Math.max(0, state!.buttonUses);
     grid = after;
     remember();
   };
