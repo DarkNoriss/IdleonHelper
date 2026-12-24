@@ -177,7 +177,7 @@ describe("an EXP square", () => {
       92: { level: 0 },
       71: { level: 0 },
     });
-    const { buys } = plan(lone, 10, {}, only);
+    const { buys } = plan(lone, 7, {}, only);
     const first = buys.findIndex(({ square }) => square === 52);
     expect(first).toBeGreaterThan(0);
     expect(buys.slice(0, first).map(({ square }) => square)).toContain(72);
