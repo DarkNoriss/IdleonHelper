@@ -12,7 +12,7 @@ import {
   OperationCancelledError,
 } from "../../../utils/cancellation-token";
 import { createGamePlayer } from "./game-player";
-import { createMineheadMemory } from "./minehead-memory";
+import { createMineheadMemory, NOTHING_KEPT } from "./minehead-memory";
 import { createMineheadPlanning } from "./planning-thread";
 import { createMineheadSim } from "./testing/minehead-sim";
 
@@ -162,7 +162,7 @@ describe("a planning worker that dies in a game", () => {
         log: () => {},
         keepFrame: async () => {},
         memory: createMineheadMemory(() => {}, {
-          read: () => ({ unfinished: null, buyingStoppedAt: null }),
+          read: () => NOTHING_KEPT,
           write: () => {},
         }),
         planning: {

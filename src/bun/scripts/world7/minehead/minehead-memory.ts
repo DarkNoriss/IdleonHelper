@@ -1,10 +1,14 @@
 // What the Minehead Script keeps across its Runs: the game it plays or left
-// standing, and that nothing is bought while the Hits do not fit the rules.
+// standing, that nothing is bought while the Hits do not fit the rules, and
+// what the tabs showed that no Save holds, or none holds yet.
 
 import type {
+  MineheadMeasured,
   MineheadState,
+  MineheadTriesSeen,
   UnfinishedMineheadGame,
 } from "../../../../types/scripts";
+import { SAVE_TRAVEL_MS } from "../research/lens-memory";
 import type { TileRead } from "./game-screen";
 import type { Implied, TurnHit } from "./hit-check";
 
@@ -47,6 +51,23 @@ export type RememberedGame = {
 export type StateStore = {
   read: () => MineheadState;
   write: (state: MineheadState) => void;
+};
+
+export const NOTHING_KEPT: MineheadState = {
+  unfinished: null,
+  buyingStoppedAt: null,
+  measured: null,
+  triesSeen: null,
+};
+
+/** What a Save that came says about how old the rest is. */
+export type SaveCame = {
+  /** The character in play, by its index; null when the Save does not say. */
+  character: number | null;
+  /** The game's clock, in seconds. */
+  clock: number | null;
+  /** When the app had it, epoch ms. */
+  at: number;
 };
 
 export const createMineheadMemory = (
@@ -117,6 +138,50 @@ export const createMineheadMemory = (
       }
     },
     allowBuying: (): void => setStopped(null),
+    measured: (): MineheadMeasured | null => now().measured,
+    /** The Upgrades tab was read. */
+    measure: (measured: MineheadMeasured): void => {
+      const before = now().measured;
+      change({
+        measured: {
+          ...measured,
+          // A number that did not read this time stands
+          currencyPerHour:
+            measured.currencyPerHour ??
+            (before?.character === measured.character
+              ? before.currencyPerHour
+              : null),
+        },
+      });
+    },
+    triesSeen: (): MineheadTriesSeen | null => now().triesSeen,
+    sawTries: (triesSeen: MineheadTriesSeen): void => change({ triesSeen }),
+    /** From now on the Save says how many tries are left, when it is newer; and
+     *  what was measured with another character is dropped. */
+    saveCame: ({ character, clock, at }: SaveCame): void => {
+      const { measured, triesSeen } = now();
+      if (
+        measured !== null &&
+        character !== null &&
+        measured.character !== character
+      ) {
+        change({ measured: null, triesSeen: null });
+      } else if (
+        triesSeen !== null &&
+        at > triesSeen.seenAt + SAVE_TRAVEL_MS &&
+        // The same Save again, as after a start of the app
+        (clock === null || clock !== triesSeen.saveClock)
+      ) {
+        change({ triesSeen: null });
+      }
+    },
+    /** Another character is in play than the one before. */
+    otherCharacter: (): void => change({ measured: null, triesSeen: null }),
+    /** Another start of the game: its last minutes may be lost. */
+    gameRestarted: (): void => {
+      game = null;
+      change({ unfinished: null, triesSeen: null });
+    },
     /** What a start of the app shows. */
     tell,
   } as const;

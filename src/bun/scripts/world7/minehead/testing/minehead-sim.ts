@@ -1,7 +1,8 @@
 // A Minehead game behind the Game seam, played by the rules module: tiles,
 // numbers and icons where the readers look for them, on a clock of its own. It
 // loses and delays clicks, draws a Lava message over ATTACK and leaves tiles
-// unreadable, as told. Around the game are the town and the Opponent tab.
+// unreadable, as told. Around the game are the town, the Opponent tab with its
+// START and daily tries, and the Upgrades tab.
 
 import {
   clickButton,
@@ -18,7 +19,7 @@ import {
   startGame,
 } from "@/shared/minehead/game";
 import { opponentHp } from "@/shared/minehead/rules";
-import type { GridSize } from "@/shared/minehead/tables";
+import { type GridSize, OPPONENTS } from "@/shared/minehead/tables";
 import { seeded } from "@/shared/seeded";
 import type {
   Game,
@@ -55,8 +56,19 @@ import {
   GOLDEN_TILE,
   PANEL,
 } from "../looks";
-import { BUTTON_FROM_LABEL, CLOSE_POINT } from "../opponent-tab";
+import { BUTTON_FROM_LABEL, CLOSE_POINT, TAB_HP_REGION } from "../opponent-tab";
 import type { Look } from "../spots";
+import {
+  BASE_DAMAGE_LINE,
+  CHARGES_LINE,
+  CURRENCY_LINE,
+  LIVES_LINE,
+  NO_TRIES_LINE,
+  START_POINT as START,
+  type Tab,
+  TAB_POINTS,
+  TRIES_LINE,
+} from "../tab-numbers";
 import { tileRects } from "../tile-layout";
 
 export type SimClick = { point: Point; at: number; what: string };
@@ -80,7 +92,24 @@ export type SimOptions = {
   hitReads?: boolean;
   /** The Opponent on the tab after the game, when not the one by the rules. */
   onTab?: number;
+  /** Daily tries left, 3 a day. */
+  tries?: number;
+  /** Depth Charges on the tab, when not those of a Turn. */
+  chargesOnTab?: number;
+  /** Whether a line of the tabs does not read, by how often the screen was
+   *  opened. */
+  blind?: (line: TabLine, opened: number) => boolean;
 };
+
+export type TabLine =
+  | "hp"
+  | "charges"
+  | "tries"
+  | "lives"
+  | "currency"
+  | "base damage";
+
+const TRIES_A_DAY = 3;
 
 const READ_MS = { slots: 30, classify: 60, text: 10, look: 30 };
 /** After ATTACK or a lost life (#539). */
@@ -90,10 +119,13 @@ const OPENS_MS = 400;
 const LABEL: Point = { x: 500, y: 300 };
 /** Low enough that a click on its X falls on ATTACK too. */
 const LAVA_AT: Point = { x: 552, y: 58 };
-const START: Point = { x: 430, y: 425 };
 const NOTHING: Hsv = { h: 64, s: 84, v: 70 };
 
 type Shown = "game" | "town" | "tab";
+
+/** Letters from a place on, as wide as the heading font has them. */
+const writtenFrom = (text: string, left: number): TextRead =>
+  written(text, left + (text.length * 8) / 2);
 
 const isIn = (
   { x, y }: Point,
@@ -137,6 +169,11 @@ export const createMineheadSim = (options: SimOptions) => {
   let isWon = false;
   let lava = false;
   let clicks = 0;
+  let tab: Tab = "opponents";
+  let tries = options.tries ?? TRIES_A_DAY;
+  let opened = 0;
+  let isFirstDeal = false;
+  const starts: number[] = [];
   let state: MineheadGame = startGame(kit, opponentHp(opponent) / baseDamage);
   let grid: GridTile[] = [];
   const unreadable = new Set<number>();
@@ -185,11 +222,13 @@ export const createMineheadSim = (options: SimOptions) => {
       endsAt = now;
       later(CLOSES_MS, () => {
         shown = "town";
-        opponent += isWon ? 1 : 0;
+        opponent = Math.min(OPPONENTS.length - 1, opponent + (isWon ? 1 : 0));
+        tries = Math.min(TRIES_A_DAY, tries + (isWon ? 1 : 0));
       });
       return;
     }
     later(DEAL.leaves, () => {
+      isFirstDeal = false;
       turn++;
       deal();
     });
@@ -212,6 +251,20 @@ export const createMineheadSim = (options: SimOptions) => {
     endTurn();
   };
 
+  /** START: the try goes at once, and the panel comes a little later. */
+  const begin = (): void => {
+    tries--;
+    starts.push(opponent);
+    isWon = false;
+    endsAt = null;
+    turn = 1;
+    isFirstDeal = true;
+    turnAt = now;
+    state = startGame(kit, opponentHp(opponent) / baseDamage);
+    deal();
+    later(OPENS_MS, () => (shown = "game"));
+  };
+
   const land = (point: Point, what: string): void => {
     landed.push({ point, at: now, what });
     if (shown === "town") {
@@ -220,13 +273,25 @@ export const createMineheadSim = (options: SimOptions) => {
         y: LABEL.y + BUTTON_FROM_LABEL.y,
       };
       if (point.x === button.x && point.y === button.y) {
-        later(OPENS_MS, () => (shown = "tab"));
+        later(OPENS_MS, () => {
+          shown = "tab";
+          tab = "opponents";
+          opened++;
+        });
       }
       return;
     }
     if (shown === "tab") {
       if (what === "close") {
         later(OPENS_MS, () => (shown = "town"));
+      }
+      for (const [name, { x, y }] of Object.entries(TAB_POINTS)) {
+        if (isIn(point, [x - 75, y - 13, x + 75, y + 13])) {
+          tab = name as Tab;
+        }
+      }
+      if (what === "START" && tab === "opponents" && tries > 0) {
+        begin();
       }
       return;
     }
@@ -286,7 +351,9 @@ export const createMineheadSim = (options: SimOptions) => {
 
   /** null while the covers fly. */
   const tilesLie = (): boolean =>
-    endsAt !== null || now - turnAt < DEAL.leaves || now - turnAt >= DEAL.lies;
+    endsAt !== null ||
+    (now - turnAt < DEAL.leaves && !isFirstDeal) ||
+    now - turnAt >= DEAL.lies;
 
   const painted = (): Map<string, Hsv> => {
     const colours = new Map<string, Hsv>();
@@ -349,8 +416,62 @@ export const createMineheadSim = (options: SimOptions) => {
     const isLine = (line: { request: ReadTextRequest }) =>
       line.request.region.x === region.x && line.request.region.y === region.y;
     const none: TextRead = { text: "", places: [] };
-    if (shown === "tab" && region.y === 312) {
-      return written(`${whole(opponentHp(options.onTab ?? opponent))}H`, 355);
+    if (shown === "tab") {
+      const onTab = options.onTab ?? opponent;
+      const lines: [TabLine, Tab, Pick<ReadTextRequest, "region">, TextRead][] =
+        [
+          [
+            "hp",
+            "opponents",
+            { region: { ...TAB_HP_REGION, y: 312 } },
+            written(`${whole(opponentHp(onTab))}H`, 355),
+          ],
+          [
+            "charges",
+            "opponents",
+            CHARGES_LINE.request(CHARGES_LINE.y),
+            written(
+              `${options.chargesOnTab ?? kit.depthCharges}Depth Charges`,
+              367
+            ),
+          ],
+          [
+            "tries",
+            "opponents",
+            (tries > 0 ? TRIES_LINE : NO_TRIES_LINE).request(
+              (tries > 0 ? TRIES_LINE : NO_TRIES_LINE).y
+            ),
+            written(tries > 0 ? String(tries) : "None!", 214),
+          ],
+          [
+            "lives",
+            "upgrades",
+            LIVES_LINE.request(LIVES_LINE.y),
+            writtenFrom(`${kit.lives}Lives`, LIVES_LINE.starts),
+          ],
+          [
+            "currency",
+            "upgrades",
+            CURRENCY_LINE.request(CURRENCY_LINE.y),
+            writtenFrom("11,541/hr", CURRENCY_LINE.starts),
+          ],
+          [
+            "base damage",
+            "upgrades",
+            BASE_DAMAGE_LINE.request(BASE_DAMAGE_LINE.y),
+            writtenFrom(
+              `${whole(baseDamage).replaceAll("0", "O")}BaseDMG`,
+              BASE_DAMAGE_LINE.starts
+            ),
+          ],
+        ];
+      const line = lines.find(
+        ([, on, at]) =>
+          on === tab && at.region.x === region.x && at.region.y === region.y
+      );
+      return line === undefined || options.blind?.(line[0], opened) === true
+        ? none
+        : line[3];
     }
     if (shown !== "game") {
       return none;
@@ -413,14 +534,21 @@ export const createMineheadSim = (options: SimOptions) => {
     look: call(READ_MS.look, fake.game.look as never) as Game["look"],
     readSlots: call(READ_MS.slots, ({ positions }) => {
       const colours = painted();
+      const brightAt = ({ x, y }: Point): number =>
+        shown !== "tab"
+          ? 0
+          : (TAB_POINTS[tab].x === x && TAB_POINTS[tab].y === y) ||
+              (tab === "opponents" && START.x === x && START.y === y)
+            ? 5000
+            : 0;
       return {
-        slots: positions.map(({ x, y }) => ({
+        slots: positions.map(({ x, y }: Point) => ({
           value: null,
           best: 99,
           nextBest: 99,
           nearest: 0,
           hsv: colours.get(`${x},${y}`) ?? NOTHING,
-          bright: 0,
+          bright: brightAt({ x, y }),
         })),
         timedOut: false,
       };
@@ -514,9 +642,16 @@ export const createMineheadSim = (options: SimOptions) => {
     shown: () => shown,
     turn: () => turn,
     isWon: () => isWon,
+    tries: () => tries,
+    /** The Opponent of each game that was started. */
+    starts,
+    opponent: () => opponent,
     /** Shows no game: the town, as after a Game restart. */
     showTown: (): void => {
       shown = "town";
+    },
+    showGame: (): void => {
+      shown = "game";
     },
     sent,
     landed,

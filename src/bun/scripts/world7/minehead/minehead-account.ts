@@ -5,7 +5,11 @@ import { parseMinehead } from "../../../../parsers/minehead";
 import { parseResearch } from "../../../../parsers/research";
 import { baseDamageFromSave } from "../../../../shared/minehead/base-damage";
 import { gameKit } from "../../../../shared/minehead/game";
-import { depthCharges, gridSize } from "../../../../shared/minehead/rules";
+import {
+  depthCharges,
+  gridSize,
+  type MineheadAccount,
+} from "../../../../shared/minehead/rules";
 import { OPPONENTS } from "../../../../shared/minehead/tables";
 import { squareBonus } from "../../../../shared/research/rules";
 import { savedAccountOf } from "../../../../shared/research/saved-account";
@@ -25,6 +29,18 @@ export type MineheadAccountNow = {
   /** What could not be told, for the log. With the first one unknown a Hit off
    *  the rules proves nothing about them. */
   assumed: { combo: boolean; square166: boolean; cuts: boolean };
+};
+
+/** With what only a Run that starts games asks for. */
+export type MineheadSavedNow = MineheadAccountNow & {
+  /** Whether Minehead is; null when the Save does not say. */
+  open: boolean | null;
+  isAllBeaten: boolean;
+  triesLeft: number | null;
+  /** What the levels give, to work a measured number out for other levels. */
+  upgrades: MineheadAccount;
+  /** The game's clock when it wrote the Save, in seconds. */
+  saveClock: number | null;
 };
 
 const RISKY_STRATEGY = 146;
@@ -58,7 +74,7 @@ const sureCuts = (save: MineheadSave) => {
 /** A few milliseconds' work; or why the Save is not enough. */
 export const accountNow = (
   snapshot: SaveSnapshot | null
-): MineheadAccountNow | string => {
+): MineheadSavedNow | string => {
   if (snapshot === null) {
     return "there is no Save yet, sign in to sync one";
   }
@@ -98,5 +114,17 @@ export const accountNow = (
       square166: square166 === null,
       cuts: Object.values(save.depthChargeCuts).includes(null),
     },
+    open: save.open,
+    isAllBeaten:
+      opponentsBeaten !== null && opponentsBeaten >= OPPONENTS.length,
+    triesLeft: save.triesLeft,
+    upgrades: {
+      upgradeLevels: save.upgradeLevels,
+      doubledUpgrades: save.doubledUpgrades,
+      bestHit: save.bestHit,
+      jellyBosses: save.jellyBosses,
+      summereadingLevel: save.summereadingLevel,
+    },
+    saveClock: save.gameClock,
   };
 };

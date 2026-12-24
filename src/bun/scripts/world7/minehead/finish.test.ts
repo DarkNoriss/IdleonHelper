@@ -10,7 +10,7 @@ import { LIVE, LIVE_BASE_DAMAGE } from "@/shared/minehead/testing/kits";
 import type { MineheadState } from "@/types/scripts";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { finishGame, type FinishDeps } from "./finish";
-import { createMineheadMemory } from "./minehead-memory";
+import { createMineheadMemory, NOTHING_KEPT } from "./minehead-memory";
 import { createStateStore } from "./state-store";
 import { createMineheadSim, type SimOptions } from "./testing/minehead-sim";
 
@@ -28,11 +28,12 @@ const setUp = (
   });
   const logs: string[] = [];
   const frames: string[] = [];
+  const tries: number[] = [];
   const kept: PlayedGame[] = [];
   const states: MineheadState[] = [];
   let workers = 0;
   const memory = createMineheadMemory((state) => states.push(state), {
-    read: () => ({ unfinished: null, buyingStoppedAt: null }),
+    read: () => NOTHING_KEPT,
     write: () => {},
   });
   const deps: FinishDeps = {
@@ -59,11 +60,13 @@ const setUp = (
     },
     keep: (played) => kept.push(played),
     keepFrame: async (why) => void frames.push(why),
+    sawTries: (left) => void tries.push(left),
   };
   return {
     sim,
     logs,
     frames,
+    tries,
     kept,
     states,
     memory,
@@ -240,12 +243,16 @@ describe("the state that is kept", () => {
         return { memory, first: states[0] };
       };
       const one = start();
-      expect(one.first).toEqual({ unfinished: null, buyingStoppedAt: null });
+      expect(one.first).toEqual(NOTHING_KEPT);
       const unfinished = { hp: 1000, lives: 2, turn: 3, seenAt: 4 };
       one.memory.stopBuying(1234);
       one.memory.stands(unfinished);
       const two = start();
-      expect(two.first).toEqual({ unfinished, buyingStoppedAt: 1234 });
+      expect(two.first).toEqual({
+        ...NOTHING_KEPT,
+        unfinished,
+        buyingStoppedAt: 1234,
+      });
       two.memory.allowBuying();
       two.memory.saw(false, 5);
       expect(start().first).toEqual(one.first!);

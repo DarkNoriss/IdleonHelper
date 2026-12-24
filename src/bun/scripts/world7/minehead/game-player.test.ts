@@ -24,7 +24,7 @@ import {
   type PlayerDeps,
 } from "./game-player";
 import type { MineheadAccountNow } from "./minehead-account";
-import { createMineheadMemory } from "./minehead-memory";
+import { createMineheadMemory, NOTHING_KEPT } from "./minehead-memory";
 import { createMineheadSim, type SimOptions } from "./testing/minehead-sim";
 
 const GRID = { columns: 7, rows: 4 };
@@ -37,7 +37,7 @@ const RULE: PlayRule = {
 
 const memoryOf = (stoppedAt: number | null = null) => {
   const states: MineheadState[] = [];
-  let kept: MineheadState = { unfinished: null, buyingStoppedAt: stoppedAt };
+  let kept: MineheadState = { ...NOTHING_KEPT, buyingStoppedAt: stoppedAt };
   const memory = createMineheadMemory((state) => states.push(state), {
     read: () => kept,
     write: (state) => {
