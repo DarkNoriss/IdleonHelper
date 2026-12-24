@@ -47,6 +47,16 @@ const writeLine = (runId: string, obj: Record<string, unknown>): void => {
 export const transcriptPathFor = (runId: string): string =>
   path.join(getRunsDir(), `${runId}.jsonl`);
 
+/**
+ * The folder of a Queue item's Kept Frames, beside its transcript; made when it
+ * is not there. The Frames can show names: they stay on this PC.
+ */
+export const keptFrameDirFor = (runId: string): string => {
+  const dir = path.join(getRunsDir(), `${runId}-frames`);
+  mkdirSync(dir, { recursive: true });
+  return dir;
+};
+
 export const beginRun = (ctx: RunContextStore, args: unknown[]): void => {
   writeLine(ctx.runId, {
     t: ctx.startedAt,
