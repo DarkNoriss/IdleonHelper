@@ -321,6 +321,7 @@ describe("a rate that is more than 1% off the formula", () => {
     const { formulaOff } = run.auto.state()!;
     expect(formulaOff!.read / formulaOff!.predicted).toBeCloseTo(1.05, 2);
     expect(run.summaries[0]!.shapesMoved).toBe(0);
+    expect(run.summaries[0]!.formulaOff).toEqual(formulaOff);
     const { drags } = run.state;
     await run.later(25 * HOUR);
     await runResearchAuto(run.deps);

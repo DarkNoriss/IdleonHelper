@@ -9,6 +9,7 @@ import {
   type OutsideMultiplier,
   playForward,
   type ResearchAccount,
+  type ResearchBonuses,
 } from "../rules";
 import { KNOWN, MULTIPLIER } from "./known-account";
 
@@ -67,18 +68,21 @@ export const playCycles = (
     realHours = 1,
     /** The multiplier from outside, by paid hour. */
     outsideAt = () => MULTIPLIER,
+    /** Other bonuses the game gives, from half an hour into a day. */
+    bonusesOn = () => ({}),
   }: {
     from?: ResearchAccount;
     moves?: (day: Day) => ResearchAccount;
     realHours?: number;
     outsideAt?: (hour: number) => OutsideMultiplier;
+    bonusesOn?: (day: number) => ResearchBonuses;
   } = {}
 ): PlayedCycles => {
   let account = from;
   let earned = 0;
-  const play = (from: number, to: number): void => {
+  const play = (begin: number, to: number): void => {
     // In quarters of an hour, so that a bonus can come at any of them.
-    for (let hour = from; hour < to; hour += 0.25) {
+    for (let hour = begin; hour < to; hour += 0.25) {
       const { value } = playForward(account, outsideAt(hour), 0.25);
       ({ account } = value);
       earned += value.earned;
@@ -103,7 +107,12 @@ export const playCycles = (
     if (day < days) {
       play(hour, hour + MOVED_AFTER);
       // The plan was made for the Save, and is carried out later.
-      account = { ...account, squares: moved.squares, lenses: moved.lenses };
+      account = {
+        ...account,
+        squares: moved.squares,
+        lenses: moved.lenses,
+        bonuses: { ...from.bonuses, ...bonusesOn(day) },
+      };
       account = {
         ...account,
         observations: account.observations.map((observation, o) => ({

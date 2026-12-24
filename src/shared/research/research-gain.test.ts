@@ -3,15 +3,17 @@ import { afterAll, expect, it } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import sampleSave from "../docs/game-data/sample-save.json";
-import { playCycles } from "../src/shared/research/testing/played-cycles";
+import sampleSave from "../../../docs/game-data/sample-save.json";
+import { playCycles } from "./testing/played-cycles";
 
 const root = mkdtempSync(join(tmpdir(), "research-gain-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
+const TOOL = join(import.meta.dir, "../../../scripts/research-gain.ts");
+
 const run = (...args: string[]) => {
   const { exitCode, stdout, stderr } = Bun.spawnSync(
-    [process.execPath, join(import.meta.dir, "research-gain.ts"), ...args],
+    [process.execPath, TOOL, ...args],
     { env: process.env }
   );
   return { exitCode, out: `${stdout}${stderr}` };
@@ -38,7 +40,7 @@ writeFileSync(
 
 it("prints the table with the kept forecast, and no names or paths", () => {
   const { exitCode, out } = run(root);
-  expect(out).toContain("The forecast is the one kept at the start.");
+  expect(out).toContain("The Research forecast is the one kept at the start.");
   expect(out).toMatch(/newest +48\.0 .* -25\.0% /);
   expect(out).not.toContain(SESSION);
   expect(out).not.toContain(root);

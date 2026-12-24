@@ -78,12 +78,12 @@ bun scripts/research-gain.ts <research folder> [raw Save]...
 ```
 
 It prints what **Research Auto** really earned against the **Untouched layout**
-over the same paid hours, next to the forecast, with a verdict after 336 and
+over the same paid hours, next to the **Research forecast**, with a verdict after 336 and
 after 720 paid hours. It only reads. The research folder is the app's
 `%LOCALAPPDATA%\com.idleon.helper\<channel>\research`, with the kept Research
 Cycles and forecasts. It starts from the Save before the first Research Cycle,
-or from the oldest raw Save given; more Saves from between the first and that
-Cycle make the hours exact. It prints no names, no paths and no character. See
+or from the oldest raw Save given; more Saves from between that one and the
+first Research Cycle make the hours exact. It prints no names, no paths and no character. See
 [#399](https://github.com/DarkNoriss/IdleonHelper/issues/399) for what each line
 of the verdict means.
 

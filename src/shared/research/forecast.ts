@@ -2,8 +2,8 @@
  * The next 30 days of Research EXP (#421, ADR 0056): planned again every day
  * against the layout as it is, left alone. Pure and on plain data, for a
  * worker of its own (ADR 0014). It is a model: no Observation is found on the
- * way but those it is told of, no Grid square bought, and the Grid shapes stay where today's plan puts
- * them.
+ * way but those it is told of, no Grid square bought, and the Grid shapes stay
+ * where today's plan puts them.
  */
 import type { GridSquare } from "@/types/research";
 import {

@@ -79,7 +79,7 @@ const lineText = (line: FailureLine): string => {
     case "rateBelow":
       return "The rate is still below the untouched one: failed.";
     case "belowForecast":
-      return `The total is more than 10% below the forecast with the real finds (${change(line.by)}): look for the cause, and do not trust the forecast until it is found.`;
+      return `The total is more than 10% below the Research forecast with the real finds (${change(line.by)}): look for the cause, and do not trust the Research forecast until it is found.`;
     case "totalNotAbove":
       return "The total is not above the untouched one: failed.";
     case "investingDidNotPay":
@@ -91,7 +91,8 @@ const RESULTS: Record<Verdict["result"], string> = {
   passed: "passed",
   failed: "FAILED",
   unclear: "not failed, but see below",
-  notProven: "NOT PROVEN: more than 3 days without a Research Cycle in 30",
+  notProven:
+    "NOT PROVEN: more than 3 days without a Research Cycle in 30. A day on which nothing was due has none either: the log tells",
 };
 
 const verdictLines = ({ verdict, point, result, lines }: Verdict): string[] => [
@@ -138,8 +139,8 @@ export const gainWords = (gain: ResearchGain): string[] => {
     ]),
     "",
     gain.forecastKept
-      ? "The forecast is the one kept at the start."
-      : "No forecast was kept for this start, so it is worked out now.",
+      ? "The Research forecast is the one kept at the start."
+      : "No Research forecast was kept for this start, so it is worked out now.",
     `Found, by paid day: ${finds.length === 0 ? "nothing" : finds.map(({ observation, day }) => `${OBSERVATIONS[observation]?.name ?? observation} (day ${day + 1})`).join(", ")}.`,
     `Share of real time paid: ${paidShare === null ? "-" : `${(paidShare * 100).toFixed(0)}%`}.`,
     `Days without a Research Cycle: ${idleDays.length === 0 ? "none" : `${idleDays.length} (${idleDays.map(dayText).join(", ")})`}.`,
@@ -149,11 +150,15 @@ export const gainWords = (gain: ResearchGain): string[] => {
     ),
     ...hoursNote(
       counted.roughly,
-      "are rough: the Lenses also lay in a way that no Save shows."
+      "are rough: no Save shows when the Insight rate changed, or by what."
     ),
     ...hoursNote(
       counted.guessed,
       "rest on a guessed Additive part: none was measured."
+    ),
+    ...hoursNote(
+      counted.unread,
+      "lie before the first rate read on screen or after the last: a new bonus from elsewhere does not show in them."
     ),
     ...(gain.notCounted > 0
       ? [
@@ -164,8 +169,9 @@ export const gainWords = (gain: ResearchGain): string[] => {
     ...gain.verdicts.flatMap(verdictLines),
     ...nextVerdict(newest.hours),
     ...(gain.atOnce.length === 0
-      ? ["At any time: no line of the failure table applies."]
+      ? ["At any time: no line of the failure table was seen to apply."]
       : ["At any time:", ...gain.atOnce.map((line) => `  ${lineText(line)}`)]),
+    `This was checked in ${gain.checked.formula} Research Cycles that moved something, and in ${gain.checked.paid} times between two Saves with nothing changed.`,
     "A roll, buy or Lens move that was not planned does not show here: the log has it.",
   ];
 };

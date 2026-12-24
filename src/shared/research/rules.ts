@@ -746,6 +746,37 @@ export const multiplierFromSaves = (
   };
 };
 
+/** Insight EXP gained between two Saves, by Observation, with what the levels
+ *  on the way cost. */
+export const insightGained = (
+  before: ResearchAccount,
+  after: ResearchAccount
+): number[] =>
+  after.observations.map((is, o) => {
+    const was = before.observations[o];
+    if (was === undefined) {
+      return 0;
+    }
+    let total = is.insightExp - was.insightExp;
+    for (let at = was.insightLevel; at < is.insightLevel; at++) {
+      total += insightToNextLevel(o, at);
+    }
+    return total;
+  });
+
+/** The rise of Research EXP between two Saves of a character, with what the
+ *  levels on the way cost. */
+export const researchGained = (
+  before: ResearchAccount,
+  after: ResearchAccount
+): number => {
+  let total = after.exp - before.exp;
+  for (let { level } = before; level < after.level; level++) {
+    total += expToNextLevel(level);
+  }
+  return total;
+};
+
 /**
  * Seconds of Research paid between two Saves of one layout, or null when they
  * do not tell. Unlike the multiplier it stands a new Insight or Research level
@@ -774,17 +805,9 @@ export const paidSecondsBetween = (
     return clocks > 0 ? clocks : null;
   }
   const gained = sum(
-    rates.map((perHour, o) => {
-      const [was, is] = [observations[o], after.account.observations[o]];
-      if (perHour <= 0 || was === undefined || is === undefined) {
-        return 0;
-      }
-      let total = is.insightExp - was.insightExp;
-      for (let at = was.insightLevel; at < is.insightLevel; at++) {
-        total += insightToNextLevel(o, at);
-      }
-      return total;
-    })
+    insightGained(before.account, after.account).map((gain, o) =>
+      (rates[o] ?? 0) > 0 ? gain : 0
+    )
   );
   return gained > 0 ? (gained / rate) * SECONDS_PER_HOUR : null;
 };

@@ -29,7 +29,12 @@ describe("ten days of Research Auto on a slow clock", () => {
   it("counts what the game paid, over the hours it paid", () => {
     expect(newest(gain).point.hours).toBeCloseTo(240, 3);
     expect(newest(gain).point.earned / earned).toBeCloseTo(1, 9);
-    expect(gain.counted).toEqual({ roughly: 0, byClock: 0, guessed: 0 });
+    expect(gain.counted).toEqual({
+      roughly: 0,
+      byClock: 0,
+      guessed: 0,
+      unread: 0,
+    });
   });
 
   it("gives the Untouched layout the same hours", () => {
@@ -60,7 +65,7 @@ describe("ten days of Research Auto on a slow clock", () => {
     expect(Math.abs(real! - forecastWithFinds!)).toBeLessThan(0.03);
   });
 
-  it("does not care in which order the Cycles come", () => {
+  it("does not care in which order the Research Cycles come", () => {
     expect(researchGain({ cycles: cycles.toReversed() })).toEqual(gain);
   });
 });
@@ -92,6 +97,37 @@ it("lets a new bonus from elsewhere help both sides from when it came", () => {
   expect(point.untouched).toBeGreaterThan(untouchedFor(48) * 1.05);
 });
 
+it("finds a new bonus when no Research Cycle read the rate meanwhile", () => {
+  const better = {
+    ...MULTIPLIER,
+    otherFactors: MULTIPLIER.otherFactors * 1.35,
+  };
+  const { cycles } = playCycles(8, {
+    outsideAt: (hour) => (hour < 60 ? MULTIPLIER : better),
+  });
+  for (const cycle of cycles.slice(1, 7)) {
+    cycle.rateBefore = cycle.rateAfter = null;
+    cycle.outside = MULTIPLIER;
+  }
+  const { gain, point } = newest(researchGain({ cycles })!);
+  expect(gain).toBeCloseTo(0, 5);
+  expect(point.rate / point.untouchedRate).toBeCloseTo(1, 9);
+});
+
+it.each(["cloud71", "emporium46", "stickers"] as const)(
+  "gives the Untouched layout a new %s too",
+  (bonus) => {
+    const { cycles } = playCycles(4, {
+      bonusesOn: (day) =>
+        day < 2 ? {} : { [bonus]: KNOWN.bonuses[bonus]! + 5 },
+    });
+    const { gain, point } = newest(researchGain({ cycles })!);
+    // Only an Insight rate tells the half hour in which it came.
+    expect(gain).toBeCloseTo(0, 3);
+    expect(point.rate / point.untouchedRate).toBeCloseTo(1, 9);
+  }
+);
+
 describe("from an earlier Save", () => {
   const { cycles, earned } = playCycles(4, { moves: byResearchAuto });
   const [first, ...rest] = cycles;
@@ -104,6 +140,28 @@ describe("from an earlier Save", () => {
     expect(newest(gain).point.hours).toBeCloseTo(96, 3);
     expect(newest(gain).point.earned / earned).toBeCloseTo(1, 9);
     expect(newest(gain).point.untouched / untouchedFor(96)).toBeCloseTo(1, 4);
+  });
+
+  it("shows when the game paid less than the rate says", () => {
+    const [save] = saves;
+    const { account } = rest[0]!.saved;
+    const half = (account.exp - KNOWN.exp) / 2;
+    const less = researchGain({
+      saves: [save!],
+      cycles: [
+        {
+          ...rest[0]!,
+          saved: {
+            ...rest[0]!.saved,
+            account: { ...account, exp: KNOWN.exp + half },
+          },
+        },
+      ],
+    })!;
+    const all = researchGain({ saves: [save!], cycles: [rest[0]!] })!;
+    const ratio = (1 + newest(less).gain!) / (1 + newest(all).gain!);
+    expect(ratio).toBeCloseTo(0.5, 6);
+    expect(less.counted.unread).toBeCloseTo(24, 3);
   });
 
   it("does not take the forecast of a later start", () => {
@@ -200,19 +258,19 @@ it("has nothing to compare with one Save", () => {
 describe("the lines that apply at once", () => {
   const twoDays = () => playCycles(2).cycles;
 
-  it("a rate that does not fit the formula, when the Save is new enough", () => {
+  it("a rate that stopped the layout changes", () => {
     const cycles = twoDays();
-    const off = { ...cycles[1]!, rateBefore: cycles[1]!.rateBefore! * 1.02 };
-    cycles[1] = off;
-    expect(researchGain({ cycles })!.atOnce).toMatchObject([
-      { line: "formulaOff", at: off.start, by: expect.closeTo(0.02, 6) },
-    ]);
-    // A Save from before the last Cycle ended does not show what it moved.
     cycles[1] = {
-      ...off,
-      saved: { ...off.saved, clock: cycles[0]!.end / 1000 - 1 },
+      ...cycles[1]!,
+      formulaOff: { predicted: 1000, read: 1020 },
     };
-    expect(researchGain({ cycles })!.atOnce).toEqual([]);
+    const gain = researchGain({ cycles })!;
+    expect(gain.atOnce).toMatchObject([
+      { line: "formulaOff", at: cycles[1].start },
+    ]);
+    expect(gainWords(gain).join("\n")).toContain("(+2.0%, ");
+    // Those kept before say nothing of it.
+    expect(gain.checked).toEqual({ formula: 1, paid: 2 });
   });
 
   it("an EXP that was not paid as the rate says", () => {
@@ -251,7 +309,7 @@ describe("the verdicts", () => {
     expect(gain.rows.at(-1)!.gain).toBeGreaterThan(0.25);
   });
 
-  it("are not proven with more than 3 days without a Cycle in 30", () => {
+  it("are not proven with more than 3 days without a Research Cycle in 30", () => {
     const without = (days: number[]) =>
       researchGain({
         cycles: played.cycles.filter((_, i) => !days.includes(i)),

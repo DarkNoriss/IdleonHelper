@@ -16,7 +16,8 @@ import { createFirstForecasts } from "../src/bun/scripts/world7/research/first-f
 import { parseResearch } from "../src/parsers/research";
 import { parseRawSave } from "../src/shared/game-data/key-index";
 import type { ResearchCycleSummary } from "../src/shared/research/cycle-summary";
-import { type ExtraSave, researchGain } from "../src/shared/research/gain";
+import { researchGain } from "../src/shared/research/gain";
+import type { ExtraSave } from "../src/shared/research/gain-measure";
 import { gainWords } from "../src/shared/research/gain-words";
 import { savedAccountOf } from "../src/shared/research/saved-account";
 import type { IdleonRawData } from "../src/types/raw-json";
