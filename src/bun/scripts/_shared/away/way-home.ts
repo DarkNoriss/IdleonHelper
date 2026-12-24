@@ -1,5 +1,4 @@
-// The way home of a Research Run that was cut off because the game froze (#457,
-// #461). Only the Run knows the character's own map and whether AUTO was on,
+// The way home of a Run that was cut off because the game froze (#457, #461). Only the Run knows the character's own map and whether AUTO was on,
 // and the next one would take the trip's map for home. So both are kept for
 // its Queue item, unless the player stops it or goes on with another character.
 

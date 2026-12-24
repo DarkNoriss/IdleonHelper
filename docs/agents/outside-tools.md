@@ -9,19 +9,20 @@ Idleon calculators, optimizers and guides that other people run. Look here befor
 - **Never give one a Save, a login or an upload, and never run its code on the Save, without the owner's say.** Reading its pages and source is enough. A Save holds account and purchase data.
 - Two tools that agree may share a source. Check before you count them as two.
 
-Everything below was checked on **2026-12-23** by reading pages and source. No tool was run and none was given a Save, so what it shows for a real account is **unknown**. Check the date again before you rely on one: the game updates often.
+Everything below was checked on **2026-12-23** by reading pages and source. No tool was run and none was given a Save, so what it shows for a real account is **unknown**. What is said about Minehead was read the same way on 2026-12-24 (#540). Check the date again before you rely on one: the game updates often.
 
 ## Which tool for what
 
-| Tool                                              | Covers                                         | Current to                          | Licence                 |
-| ------------------------------------------------- | ---------------------------------------------- | ----------------------------------- | ----------------------- |
-| [Idleoneer](#idleoneer)                           | Nearly every feature, with optimizers          | Site 2026-12-21, "Game model v1.27" | None found: read only   |
-| [IdleonToolbox](#idleontoolbox)                   | Nearly every feature; open source              | Commit of 2026-12-20                | GPL-3.0                 |
-| [Corgan's optimizer](#corgans-research-optimizer) | Research, and stats behind it                  | Commit of 2026-12-17                | All rights reserved     |
-| [idleon-advisor](#idleon-advisor)                 | What to do next, by world                      | Commit of 2026-12-22                | GPL-3.0                 |
-| [Games Finder](#games-finder-guides)              | Research Grid order, Construction (guides)     | 2026-10-19; Construction 2026-08-18 | None checked: read only |
-| [AutoReview](#autoreview)                         | Goals by feature, the only order for Buildings | Commit `e6d213fce1`                 | None found: read only   |
-| [Cogstruction](#cogstruction-and-the-injector)    | The Cog board                                  | Last push 2024-01-09, abandoned     | GPL-3.0                 |
+| Tool                                              | Covers                                               | Current to                          | Licence                 |
+| ------------------------------------------------- | ---------------------------------------------------- | ----------------------------------- | ----------------------- |
+| [Idleoneer](#idleoneer)                           | Nearly every feature, with optimizers                | Site 2026-12-21, "Game model v1.27" | None found: read only   |
+| [IdleonToolbox](#idleontoolbox)                   | Nearly every feature; open source                    | Commit of 2026-12-20                | GPL-3.0                 |
+| [Corgan's optimizer](#corgans-research-optimizer) | Research, and stats behind it                        | Commit of 2026-12-17                | All rights reserved     |
+| [idleon-advisor](#idleon-advisor)                 | What to do next, by world                            | Commit of 2026-12-22                | GPL-3.0                 |
+| [Games Finder](#games-finder-guides)              | Research Grid order, Construction, Minehead (guides) | 2026-10-19; Construction 2026-08-18 | None checked: read only |
+| [DigitalTQ](#digitaltq)                           | Minehead (guide)                                     | 2026-10-30                          | None checked: read only |
+| [AutoReview](#autoreview)                         | Goals by feature, the only order for Buildings       | Commit `e6d213fce1`                 | None found: read only   |
+| [Cogstruction](#cogstruction-and-the-injector)    | The Cog board                                        | Last push 2024-01-09, abandoned     | GPL-3.0                 |
 
 The Sushi Station also has a fan Combo optimizer and a wiki page: see the sources of [sushi-station.md](../game-data/sushi-station.md#sources).
 
@@ -44,9 +45,10 @@ The Sushi Station also has a fan Combo optimizer and a wiki page: see the source
 | Farming, Summoning           | `/w6/farming/plots`, `market`; `/w6/summoning/battles`, `upgrades`     | Growth and evolution chances, upgrade costs, opponents                                       |
 | Emperor                      | `/w6/emperor/showdowns`                                                | HP by showdown, attempts, the next bonus                                                     |
 | Compass, Grimoire, Tesseract | `/w6/compass/planner`, `/w6/grimoire/planner`, `/w6/tesseract/planner` | A purchase order for upgrades                                                                |
+| Minehead                     | `/w7/minehead/optimizer`, `upgrades`, `doublers`                       | How to play and what to buy, by simulated games: [below](#minehead-compared)                 |
 | Cards                        | `/tools/card-search`                                                   | Card sets and loadouts                                                                       |
 
-It also covers most of the rest of the game (Minehead, Jelly Operator, Spelunking, Clamworks, Sailing, Breeding, Lab, Caverns and more), and `/tools/formulas` shows how some bonuses combine. Only the Research scripts were read closely; the other rows come from the site's own descriptions and page list.
+It also covers most of the rest of the game (Jelly Operator, Spelunking, Clamworks, Sailing, Breeding, Lab, Caverns and more), and `/tools/formulas` shows how some bonuses combine. Only the Research, Construction and Minehead scripts were read closely; the other rows come from the site's own descriptions and page list.
 
 **Research, compared with our formulas.** Read against [research.md](../game-data/research.md#formulas) and `src/shared/research/rules.ts` (#403), the terms agree: Lens EXP, Insight, EXP to level, Grid bonus, points, Lenses, shapes, rolls, AFK rate and the sources of the Research multiplier. What it adds:
 
@@ -66,6 +68,22 @@ Read for #467 on 2026-12-23: Idleoneer's scripts, and IdleonToolbox at `62db782f
 - **Side columns** are a separate step in both: a better Small cog of the same kind. Which kind to hold is left to the player.
 - **A Jewel Cog takes 6 waiting Ulti Cogs, not 5.** Found here first, then confirmed in the game's code.
 - A lead that was **not checked**: Idleoneer says the totals after a map load are worked out before the inventory is counted, and that the first drag works them out again.
+
+### Minehead, compared
+
+Read for #540 on 2026-12-24: Idleoneer's scripts, IdleonToolbox at `e0840eadb4`, idleon-advisor at `4af7fdd80a`, two guides and the wiki. Our facts are in [minehead.md](../game-data/minehead.md); how our planner differs is in ADR 0073 and 0074.
+
+- **Only Idleoneer calculates how to play.** It plays simulated games, by the same rules as the game's code on every point compared, and picks one number of safe tiles after which to attack, or attacks when the Hit kills. It can also play 1 or 2 tiles a Turn until the last life. That number does not look at Blocks, lives, HP left or what the Turn has shown.
+- **Worth taking from it**: the same seeds for every candidate; one simulated game with endless HP answers for every HP, as long as the way of playing ignores the HP left; base damage only scales the result, so a new one needs no new games.
+- **How it buys**: the most gain per cost for **one** Opponent, over at most 30 days. A currency upgrade must bring back twice its cost within the plan. It says itself that a route is "not a proof". It leaves out several wins in a day, the worth of rewards and how long a game takes.
+- **IdleonToolbox** has the formulas, alerts for tries left and for a currency upgrade that can be paid, and the costs ahead. It has no rules of a game and no advice on play.
+- **The guides' upgrade orders rest on no numbers**, but for one right claim: a level of Base Damage II is worth three of Base Damage I.
+- **"One tile, then attack" is right early only** (worked out in #540). More tiles pay once the combo per tile (Big Hit Combos and square 146) is about as large as the share of Depth Charges.
+- **"Wait until all Golden Tiles show" works only with very few**: a Turn marks about 2, and shows all of 4 in 7 to 10% of Turns (worked out in #540).
+- **They disagree** on Golden Tiles: the guides open plain tiles first, Idleoneer the Golden ones, and neither gives numbers for it.
+- **Wrong against the game's code**: the button that shows a Depth Charge breaks with 20, 35, 50, 65, then 70%, not 25% (idleon-advisor, and the game's own text); Sushi bonus 16 makes upgrades 50% cheaper, not 60% (Games Finder); there are 32 Opponents, not 23 (DigitalTQ's text).
+
+Not found: a Minehead thread on Reddit or Steam. Discord was not read.
 
 ## IdleonToolbox
 
@@ -87,9 +105,17 @@ Its game data comes from IdleonToolbox and its Research route names Games Finder
 
 ## Games Finder guides
 
-<https://gameslikefinder.com/article/idleon-research-guide/>. The only order found for the Grid squares that give no EXP, and one of the sources of our Buy order (#368, ADR 0054). It is one author's opinion, calls that part approximate, and leaves out about a third of the squares. Its [Minehead guide](https://gameslikefinder.com/article/idleon-minehead-guide/) was used too. The Research link was checked to open; the content is from #368 and #412.
+<https://gameslikefinder.com/article/idleon-research-guide/>. The only order found for the Grid squares that give no EXP, and one of the sources of our Buy order (#368, ADR 0054). It is one author's opinion, calls that part approximate, and leaves out about a third of the squares. The Research link was checked to open; the content is from #368 and #412.
 
 Its [Construction guide](https://gameslikefinder.com/article/idleon-construction-guide/) says to fill the board with Flags first and then boost the characters' EXP. That is about the 96 places of the Cog board; it says nothing on when to stop in the Side columns. It was read through a page summarizer, not word by word.
+
+Its [Minehead guide](https://gameslikefinder.com/article/idleon-minehead-guide/) (updated 2026-10-19) gives an upgrade order that starts with Mine Currency, and advice on play: [Minehead, compared](#minehead-compared). idleon-advisor repeats it. Read through a page summarizer.
+
+## DigitalTQ
+
+<https://www.digitaltq.com/wiki/idleon/mr-minehead-guide>, dated 2026-10-30. A second guide to Minehead, with base damage first in its upgrade order. No numbers behind it; see [Minehead, compared](#minehead-compared). Read through a page summarizer. Its other pages were not looked at.
+
+The [IdleOn wiki's page](https://idleon.wiki/wiki/Mr_Minehead's_Depth_Charge) (edited 2026-10-07) has rules and tables of Minehead, and no advice.
 
 ## AutoReview
 

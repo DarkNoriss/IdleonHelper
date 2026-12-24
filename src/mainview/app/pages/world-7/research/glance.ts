@@ -7,6 +7,8 @@ import { OBSERVATION_MAPS, type ObservationMap } from "@/shared/research/maps";
 import {
   canTurnShapes,
   expToNextLevel,
+  type HigherLevel,
+  higherLevel,
   insightToNextLevel,
   isSquareOpen,
   openObservations,
@@ -87,9 +89,7 @@ export type ResearchGlance = {
   /** The active character's Research level. */
   level: number | null;
   levelProgress: number | null;
-  /** The character with the highest level, when that is above the active
-   *  one's. */
-  higher: { character: number; level: number } | null;
+  higher: HigherLevel | null;
   rollsLeft: number | null;
   secondsToReset: number | null;
   observations: ObservationGlance[];
@@ -202,13 +202,6 @@ export const glanceOf = (
     account?.value.shapes ?? 0,
     ...squares.map(({ shape }) => (shape ?? -1) + 1)
   );
-  const best = characters.reduce<ResearchGlance["higher"]>(
-    (found, { character, level: own }) =>
-      own !== null && own > (found?.level ?? level ?? Infinity)
-        ? { character, level: own }
-        : found,
-    null
-  );
   const ownedLenses = Object.values(account?.value.lenses ?? {}).reduce(
     (sum, n) => sum + n,
     0
@@ -222,7 +215,7 @@ export const glanceOf = (
       level === null || level < 1 || exp === null
         ? null
         : share(exp, expToNextLevel(level)),
-    higher: best,
+    higher: higherLevel(characters, level),
     rollsLeft: research.rollsLeft,
     secondsToReset: research.secondsToReset,
     observations: observationsOf(research, open),

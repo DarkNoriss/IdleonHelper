@@ -12,13 +12,13 @@ import {
   type SavedAccount,
 } from "../../../../shared/research/rules";
 import type { ResearchAutoState } from "../../../../types/scripts";
+import type { Stranded } from "../../_shared/away/go-away";
 import {
   type BackOffState,
   backOffWait,
   createBackOffState,
 } from "../../_shared/back-off";
 import type { FormulaOff } from "./research-check";
-import type { Stranded } from "./visit";
 
 /** A Run in which something failed (#372). */
 const FAILED = { firstMinutes: 5, maxMinutes: 60 };

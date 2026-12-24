@@ -12,7 +12,7 @@ import {
   type TestBackend,
 } from "../../../game/test-backend";
 import { LAVA_MESSAGE, lavaMessageX } from "../../game-nav/lava-message";
-import { PAPER_STACK, STATION_LABEL } from "./station";
+import { PAPER_STACK, STATION_LABEL } from "../../game-nav/world-7-town";
 
 const ASSETS = join(import.meta.dir, "../../../../../resources/assets");
 const FRAMES = join(import.meta.dir, "frames");
