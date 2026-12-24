@@ -1,0 +1,147 @@
+// The dashboard's daily block, rendered for a Save.
+import { describe, expect, it } from "bun:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { parseDaily } from "@/parsers/daily";
+import type { RawJson } from "@/types/raw-json";
+import sampleSave from "../../../../docs/game-data/sample-save.json";
+import { DailyBlock, dailyTiles } from "./daily-block";
+
+/** A Save of `ageSeconds` ago, 5 h 20 min before the reset, with the day's
+ *  counters made up: the Sample Save leaves `OptLacc` out. */
+const daily = ({
+  gemBoss = 600,
+  jewelCogs = 0,
+  free = 16,
+  ulti = 40_000_000,
+  ageSeconds = 0,
+  data = {},
+}: {
+  gemBoss?: unknown;
+  jewelCogs?: unknown;
+  free?: number;
+  ulti?: number;
+  ageSeconds?: number;
+  data?: Record<string, unknown>;
+} = {}) => {
+  const list = (key: "CogO" | "Tower") =>
+    JSON.parse(sampleSave.data[key]) as unknown[];
+  const OptLacc: unknown[] = Array.from({ length: 701 }, () => 0);
+  Object.assign(OptLacc, { 195: gemBoss, 311: "n", 414: jewelCogs });
+  return parseDaily({
+    data: {
+      ...sampleSave.data,
+      OptLacc,
+      CogO: JSON.stringify(
+        list("CogO").map((cog, i) =>
+          i < 108 || i > 227 ? cog : i < 108 + free ? "Blank" : "Cog0A00"
+        )
+      ),
+      Tower: JSON.stringify(Object.assign(list("Tower"), { 65: ulti })),
+      TimeAway: JSON.stringify({
+        // 30 s on, so that the seconds the test takes do not matter.
+        GlobalTime: Date.now() / 1000 - ageSeconds - 30,
+        ShopRestock: 5 * 3600 + 20 * 60,
+      }),
+      ...data,
+    },
+  } as unknown as RawJson);
+};
+
+const RESET = "about 5 h 20 min to the reset";
+
+const tiles = (state: ReturnType<typeof daily> | null) =>
+  [
+    ...renderToStaticMarkup(
+      createElement(DailyBlock, { daily: state, open: () => {} })
+    ).matchAll(/<button.*?<\/button>/g),
+  ].map(([tile]) =>
+    tile
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ")
+      .replace("❯", "")
+      .trim()
+  );
+
+describe("the Construction tile", () => {
+  it("shows the Jewel Cogs left today and about the time to the reset", () => {
+    expect(tiles(daily())).toEqual([
+      `construction 5 Jewel Cogs left today, ${RESET}`,
+    ]);
+    expect(tiles(daily({ jewelCogs: 4 }))).toEqual([
+      `construction 1 Jewel Cog left today, ${RESET}`,
+    ]);
+  });
+
+  it("says when no Spare place is free for them", () => {
+    expect(tiles(daily({ free: 0 }))).toEqual([
+      `construction 5 Jewel Cogs left today, no free spare place, ${RESET}`,
+    ]);
+  });
+
+  it("is gone when they are taken, or while too few Ulti Cogs wait", () => {
+    expect(tiles(daily({ jewelCogs: 5 }))).toEqual([]);
+    expect(tiles(daily({ ulti: 31_249_999 }))).toEqual([]);
+    expect(tiles(daily({ ulti: 31_250_000 }))).toHaveLength(1);
+  });
+
+  it("shows when the next Small cogs find no room, with no Jewel Cog left too", () => {
+    expect(tiles(daily({ jewelCogs: 5, free: 0 }))).toEqual([
+      `construction no room for the next 2 Small cogs, ${RESET}`,
+    ]);
+    expect(tiles(daily({ jewelCogs: 5, free: 1 }))).toEqual([
+      `construction room for only 1 of the next 2 Small cogs, ${RESET}`,
+    ]);
+    expect(tiles(daily({ ulti: 0, free: 0 }))).toHaveLength(1);
+    expect(tiles(daily({ jewelCogs: 5, free: 2 }))).toEqual([]);
+  });
+
+  it("is one tile for both", () => {
+    expect(tiles(daily({ free: 1 }))).toEqual([
+      `construction 5 Jewel Cogs left today, room for only 1 of the next 2 Small cogs, ${RESET}`,
+    ]);
+  });
+
+  it("keeps an old count after the reset, until a newer Save", () => {
+    expect(tiles(daily({ jewelCogs: 2, ageSeconds: 9 * 3600 }))).toEqual([
+      "construction 3 Jewel Cogs left today, the daily reset may have passed since this Save",
+    ]);
+    expect(tiles(daily({ jewelCogs: 5, ageSeconds: 9 * 3600 }))).toEqual([]);
+  });
+
+  it("leaves the time out when the Save does not hold it", () => {
+    expect(tiles(daily({ data: { TimeAway: "" } }))).toEqual([
+      "construction 5 Jewel Cogs left today",
+    ]);
+  });
+
+  it("does not show for a number that cannot be read", () => {
+    expect(tiles(daily({ jewelCogs: "x" }))).toEqual([]);
+    expect(tiles(daily({ data: { OptLacc: [] } }))).toEqual([]);
+    expect(tiles(daily({ data: { CogO: "" } }))).toEqual([]);
+    expect(tiles(daily({ data: { Tower: "" } }))).toEqual([]);
+    expect(tiles(null)).toEqual([]);
+  });
+});
+
+describe("the boss-farmer tile", () => {
+  it("keeps its words, beside the Construction tile", () => {
+    expect(tiles(daily({ gemBoss: 560, jewelCogs: 5 }))).toEqual([
+      "boss-farmer 10 gem-boss kills available today",
+    ]);
+    expect(tiles(daily({ gemBoss: 560 }))).toHaveLength(2);
+    expect(tiles(daily({ gemBoss: 560, data: { CogO: "" } }))).toHaveLength(1);
+  });
+});
+
+it("each tile opens its page and starts nothing", () => {
+  expect(
+    dailyTiles(daily({ gemBoss: 560 }), 0).map(({ label, page }) => [
+      label,
+      page,
+    ])
+  ).toEqual([
+    ["boss-farmer", "general/boss-farmer"],
+    ["construction", "world3/construction"],
+  ]);
+});

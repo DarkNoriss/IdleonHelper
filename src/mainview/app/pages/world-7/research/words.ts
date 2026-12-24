@@ -1,4 +1,5 @@
 // The Research page's words for what a glance holds.
+import { hoursAndMinutes } from "@/lib/hours-and-minutes";
 import type { ResearchBonus } from "@/shared/research/rules";
 import type { LensKind } from "@/types/research";
 
@@ -42,16 +43,6 @@ export const bonusName = (bonus: ResearchBonus): string =>
     (_, first: string, rest: string, number: string) =>
       `${first.toUpperCase()}${rest} ${number}`
   );
-
-const MINUTE = 60;
-const HOUR = 60 * MINUTE;
-
-export const hoursAndMinutes = (seconds: number): string => {
-  const minutes = Math.ceil(seconds / MINUTE);
-  const hours = Math.floor((minutes * MINUTE) / HOUR);
-  const left = minutes % MINUTE;
-  return hours === 0 ? `${left} min` : `${hours} h ${left} min`;
-};
 
 /** When the Observation rolls are set anew. The game's clock can run slower
  *  than real time, so the time is only about right. */
