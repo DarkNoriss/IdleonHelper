@@ -276,6 +276,40 @@ describe("before START", () => {
     expect(run.memory.measured()?.currencyPerHour).toBeNull();
   });
 
+  test("lives other than the Save's wait once for a newer Save, then those of the screen count", async () => {
+    for (const comes of [true, false]) {
+      const run = setUp({ tries: 2 });
+      let isNew = false;
+      let waits = 0;
+      const { account, save } = run.deps;
+      run.deps.account = () => ({
+        ...(account() as MineheadSavedNow),
+        setup: () => ({
+          grid: GRID,
+          kit: isNew ? LIVE : { ...LIVE, lives: LIVE.lives - 1 },
+        }),
+      });
+      run.deps.save = {
+        ...save,
+        waitForNewer: async () => {
+          waits++;
+          isNew = comes;
+          return comes ? save.latest() : null;
+        },
+      };
+      await run.play();
+      expect(run.mine.starts).toHaveLength(2);
+      expect(waits).toBe(1);
+      expect(run.chances.map(({ kit }) => kit.lives)).toEqual([
+        LIVE.lives,
+        LIVE.lives,
+      ]);
+      expect(
+        run.logs.filter((line) => line.includes("those of the screen count"))
+      ).toHaveLength(comes ? 0 : 2);
+    }
+  });
+
   test("without the planning worker no try is spent", async () => {
     const run = setUp();
     run.deps.planning = () => ({

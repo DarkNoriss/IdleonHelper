@@ -8,6 +8,7 @@ import { OPPONENTS } from "@/shared/minehead/tables";
 import type { Whereabouts } from "../../../../types/whereabouts";
 import type { RunSave } from "../../../save/run-save";
 import type { SaveSnapshot } from "../../../save/save-holder";
+import { NEWER_SAVE_MS } from "../../_shared/away/away";
 import {
   type AwayDeps,
   goAway,
@@ -160,12 +161,18 @@ const journeyOf = (
   };
 };
 
+const savedLives = (deps: PlayDeps, opponent: number): number | null => {
+  const account = deps.account();
+  return typeof account === "string" ? null : account.setup(opponent).kit.lives;
+};
+
 /** Plays until there is a reason to stop, with the character in the town. */
 const playInTown = async (deps: PlayDeps, startedAt: number): Promise<void> => {
   const { log, now } = deps;
   const ends = { won: 0, lost: 0, unknown: 0 };
   /** By the Opponent, when a Turn had more than the tab says. */
   const chargesSeen = new Map<number, number>();
+  let hasWaited = false;
   const over = (why: string): void => {
     const games = ends.won + ends.lost + ends.unknown;
     log(
@@ -187,6 +194,16 @@ const playInTown = async (deps: PlayDeps, startedAt: number): Promise<void> => {
     if (shown === "no try") {
       over(NO_TRY);
       return;
+    }
+    if (!hasWaited && savedLives(deps, shown.opponent) !== shown.lives) {
+      hasWaited = true;
+      log(
+        "info",
+        "the lives on the screen are not those of the Save, so an upgrade may have been bought since: wait for a newer Save, which has the size of the grid too"
+      );
+      await deps.save.waitForNewer(deps.save.latest()?.receivedAt ?? 0, {
+        timeoutMs: NEWER_SAVE_MS,
+      });
     }
     const result = await playOne(deps, shown, chargesSeen);
     ends[result ?? "unknown"]++;
@@ -221,7 +238,8 @@ const lookAtOpponent = async (deps: PlayDeps) => {
     deps,
     TAB_READS_MS,
     () => readOpponentTab(deps.game),
-    ({ serverHp: _, ...needed }) => areAll(needed)
+    ({ opponent, hp, depthCharges, triesLeft }) =>
+      areAll({ opponent, hp, depthCharges, triesLeft })
   );
   if (read.triesLeft !== null) {
     deps.sawTries(read.triesLeft);

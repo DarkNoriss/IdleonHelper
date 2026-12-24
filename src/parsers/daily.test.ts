@@ -80,7 +80,7 @@ describe("the Daily allowances of a Save", () => {
         blockedBy: null,
         lostAt: LOST_AT,
         page: "world7/minehead",
-        script: null,
+        script: { id: "world7.minehead.minehead", mode: "play" },
       },
     ]);
   });
