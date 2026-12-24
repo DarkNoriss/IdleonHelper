@@ -34,6 +34,7 @@ import type { ConstructionSave } from "../../../../types/construction-save";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { endsHere } from "../../_shared/away/go-away";
 import { FrozenFrames } from "../../_shared/back-off";
+import { keepOffGiftBar, type OffGiftBar } from "../../_shared/gift-bar";
 import type {
   After,
   AfterRequest,
@@ -354,6 +355,9 @@ export const runConstructionAuto = async (
   let off: ConstructionCycleSummary["off"] = [];
   let screen: ConstructionCycleSummary["screen"] = null;
 
+  /** What the jobs act with; they keep off the daily gift bar. */
+  let inside: typeof deps & Partial<OffGiftBar> = deps;
+
   /** Opens or closes Construction; when that fails, so does the rest. */
   const orNoWay = async (way: () => Promise<void>): Promise<void> => {
     try {
@@ -413,7 +417,7 @@ export const runConstructionAuto = async (
 
   const buildings = async (): Promise<void> => {
     try {
-      await onBuildingsTab(deps, account, undefined, built);
+      await onBuildingsTab(inside, account, undefined, built);
     } finally {
       account = built.save;
       if (built.trimmedSlots !== null) {
@@ -424,7 +428,7 @@ export const runConstructionAuto = async (
 
   const flags = async (): Promise<void> => {
     try {
-      await placeFlags(deps, account, flagged);
+      await placeFlags(inside, account, flagged);
     } finally {
       account = flagged.save;
     }
@@ -453,7 +457,7 @@ export const runConstructionAuto = async (
     if (is === null || goers.length === 0) {
       return;
     }
-    const { end } = await trash(deps, is, goers, gone);
+    const { end } = await trash(inside, is, goers, gone);
     if (end === "doubt") {
       throw new Error(
         "nothing trashed: a Cog there does not show what the Save says of it"
@@ -485,7 +489,7 @@ export const runConstructionAuto = async (
       `lay the Cog board: ${drags.length} drags, ${(100 * plan.gain).toFixed(1)}% for the goal`
     );
     try {
-      await lay(deps, is, { drags }, laid);
+      await lay(inside, is, { drags }, laid);
       session.doubts = 0;
       publish({ at: now(), drags: laid.drags, off: [] });
     } catch (error) {
@@ -516,7 +520,7 @@ export const runConstructionAuto = async (
     const newest = parseConstructionSave(save.latest()!.save) ?? account;
     const keptFree = sparePlacesKeptFree(newest.daily);
     if (keptFree !== null) {
-      await collect(deps, newest, keptFree, taken);
+      await collect(inside, newest, keptFree, taken);
     }
   };
 
@@ -527,7 +531,7 @@ export const runConstructionAuto = async (
     }
     auto.does("check");
     try {
-      await openCogs(deps);
+      await openCogs(inside);
       for (const end = now() + TOTALS_SHOW_MS; ;) {
         const seen = await readTotals(deps.game);
         if (seen !== null) {
@@ -586,6 +590,8 @@ export const runConstructionAuto = async (
   let stop: unknown = null;
   let isOver = false;
   try {
+    // Looked for before anything is opened over it.
+    inside = { ...deps, ...(await keepOffGiftBar(deps.game)) };
     await orNoWay(() => openConstruction(deps));
     if (isWorthIt("buildings")) {
       await attempt("buildings", buildings);

@@ -15,3 +15,12 @@ export const CONSTRUCTION_DEFAULTS: ConstructionSettings = {
   goal: "auto",
   switches: ALL_JOBS,
 };
+
+/** Settings kept by an older version, or none, with what they lack. */
+export const settingsOf = (
+  stored?: Partial<ConstructionSettings>
+): ConstructionSettings => ({
+  ...CONSTRUCTION_DEFAULTS,
+  ...stored,
+  switches: { ...ALL_JOBS, ...stored?.switches },
+});

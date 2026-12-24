@@ -29,7 +29,7 @@ const FREE = { x: 143, y: 465 };
 describe("the daily gift bar", () => {
   test("no click and no drag goes near its CLAIM", async () => {
     const { game, sent } = gameWithBar(0);
-    const guarded = await keepOffGiftBar(game);
+    const { game: guarded } = await keepOffGiftBar(game);
     await expect(guarded.click(HIT)).rejects.toBeInstanceOf(GiftBarInWay);
     await expect(guarded.drag(FREE, HIT)).rejects.toBeInstanceOf(GiftBarInWay);
     await expect(guarded.drag(HIT, FREE)).rejects.toBeInstanceOf(GiftBarInWay);
@@ -40,13 +40,22 @@ describe("the daily gift bar", () => {
 
   test("one that shows later is seen before such a click", async () => {
     const { game } = gameWithBar(1);
-    const guarded = await keepOffGiftBar(game);
+    const { game: guarded } = await keepOffGiftBar(game);
     await expect(guarded.click(HIT)).rejects.toBeInstanceOf(GiftBarInWay);
+  });
+
+  test("a job can ask beforehand", async () => {
+    const there = await keepOffGiftBar(gameWithBar(0).game);
+    await expect(there.keepOff([FREE, HIT])).rejects.toBeInstanceOf(
+      GiftBarInWay
+    );
+    await there.keepOff([FREE]);
+    await (await keepOffGiftBar(gameWithBar(NEVER).game)).keepOff([HIT]);
   });
 
   test("without the bar every click goes out", async () => {
     const { game, sent } = gameWithBar(NEVER);
-    const guarded = await keepOffGiftBar(game);
+    const { game: guarded } = await keepOffGiftBar(game);
     await guarded.click(HIT);
     expect(sent()).toBe(1);
   });

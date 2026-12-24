@@ -282,7 +282,7 @@ One Run finishes and pays what is Full and Unpaid. Then the Buildings that fill 
 
 **Started in a fight, with AUTO on**: the mode opens the Codex and Construction, does its job and closes them. It neither reads nor clicks AUTO, and the character stays where it is. So the end is as found: no panel open, AUTO as the game left it. Whether the game itself switches AUTO off, or the character stops, while a panel is open is **unknown**.
 
-**The daily gift bar**: see [the Sushi Station](sushi-station.md). Its CLAIM takes a click at (190, 465), and Build slot 1 lies at x 169 to 228, y 426 to 486. While the bar shows, no click and no drag of a Construction mode goes to x 144 to 274 from y 430 down; that this is all CLAIM reaches is a `guess`. What lies in Build slot 1 is then found by the STOP on its Building's panel. What cannot be done without such a click, such as a Flag on the lowest two places on the left of the Cog board, ends the job with that reason. The bar is looked for before the Codex is opened and before each such click. Whether the game draws it over Construction or under it is **unknown**; under the Research screen only its lowest rows show (Frame of 2026-12-24).
+**The daily gift bar**: see [the Sushi Station](sushi-station.md). Its CLAIM takes a click at (190, 465), and Build slot 1 lies at x 169 to 228, y 426 to 486. While the bar shows, no click and no drag of a Construction mode goes to x 144 to 274 from y 430 down; that this is all CLAIM reaches is a `guess`. What lies in Build slot 1 is then found by the STOP on its Building's panel. What cannot be done without such a click, such as a Flag on the lowest two places on the left of the Cog board, ends the job with that reason; a Cog board that needs a drag there is not begun. The bar is looked for before the Codex is opened and before each such click. Whether the game draws it over Construction or under it is **unknown**; under the Research screen only its lowest rows show (Frame of 2026-12-24).
 
 ### Build slots
 
@@ -295,6 +295,12 @@ One Run finishes and pays what is Full and Unpaid. Then the Buildings that fill 
 ### The Yellow Jellyfish
 
 Needs Menagerie unlock 12. While the **8th** Build slot is owned and empty, `Menagerie[0][15]` gains that slot's rate. Each time the total passes `1e5 x max(3.2, 8 - 0.15 n)^n`, `n` the picks made so far, the player picks one: build rate +25%, Construction EXP +15%, Flaggy rate +10% or Lumi +3%. The total is not spent. Game code; the known account does not have the unlock.
+
+## What Construction Auto keeps
+
+One line per Construction Cycle in `<userData>/construction/sessions/<Queue item>.jsonl` (`ConstructionCycleSummary`), the last 120 sessions. It names no character. For the gain (#523) it has the rates before, after, planned and of the Untouched board, by the rules and the levels of that moment, and the game's clock (`TimeAway.GlobalTime`) with the progress of each Flag and of what is in the Build slots.
+
+It trusts a Save about where Cogs lie only when its game data is other than that of the first Save the app got, and was written after the app's last drag. So after a start of the app nothing is trashed before the game has written a Save of its own.
 
 ## Whether Construction is open
 

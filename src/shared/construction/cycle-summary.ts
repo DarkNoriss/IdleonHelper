@@ -87,3 +87,31 @@ export type ConstructionCycleSummary = RunSummary & {
 
 /** How many the page lists. */
 export const CYCLES_SHOWN = 30;
+
+/** The Construction Cycles of one Construction session, newest first. */
+export type ConstructionSession = {
+  sessionId: string;
+  cycles: ConstructionCycleSummary[];
+};
+
+/** The last Construction Cycles by session, each once, both newest first. */
+export const newestSessions = (
+  sessions: readonly ConstructionSession[]
+): ConstructionSession[] => {
+  const all = new Map<
+    number,
+    { sessionId: string; cycle: ConstructionCycleSummary }
+  >();
+  for (const { sessionId, cycles } of sessions) {
+    for (const cycle of cycles) {
+      all.set(cycle.start, { sessionId, cycle });
+    }
+  }
+  const byId = new Map<string, ConstructionCycleSummary[]>();
+  for (const { sessionId, cycle } of [...all.values()]
+    .sort((a, b) => b.cycle.start - a.cycle.start)
+    .slice(0, CYCLES_SHOWN)) {
+    byId.set(sessionId, [...(byId.get(sessionId) ?? []), cycle]);
+  }
+  return [...byId].map(([sessionId, cycles]) => ({ sessionId, cycles }));
+};

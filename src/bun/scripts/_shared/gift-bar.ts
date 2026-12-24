@@ -64,14 +64,18 @@ export class GiftBarInWay extends Error {
   }
 }
 
-/**
- * The same Game, but a click or a drag that could hit the CLAIM of the daily
- * gift bar throws `GiftBarInWay` in place of being sent. Made while the bar is
- * in view: a panel opened over it may hide it.
- */
-export const keepOffGiftBar = async (game: Game): Promise<Game> => {
+export type OffGiftBar = {
+  /** The same Game, but a click or a drag that could hit the CLAIM of the
+   *  daily gift bar throws `GiftBarInWay` in place of being sent. */
+  readonly game: Game;
+  /** Throws it beforehand, for a job that must not end halfway. */
+  readonly keepOff: (points: readonly Point[]) => Promise<void>;
+};
+
+/** Made while the bar is in view: a panel opened over it may hide it. */
+export const keepOffGiftBar = async (game: Game): Promise<OffGiftBar> => {
   let isThere = await readGiftBar(game);
-  const check = async (...points: Point[]): Promise<void> => {
+  const keepOff = async (points: readonly Point[]): Promise<void> => {
     if (points.some(isNearClaim)) {
       isThere ||= await readGiftBar(game);
       if (isThere) {
@@ -80,14 +84,17 @@ export const keepOffGiftBar = async (game: Game): Promise<Game> => {
     }
   };
   return {
-    ...game,
-    click: async (point, options) => {
-      await check(point);
-      return game.click(point, options);
-    },
-    drag: async (from, to, ...more) => {
-      await check(from, to);
-      return game.drag(from, to, ...more);
+    keepOff,
+    game: {
+      ...game,
+      click: async (point, options) => {
+        await keepOff([point]);
+        return game.click(point, options);
+      },
+      drag: async (from, to, ...more) => {
+        await keepOff([from, to]);
+        return game.drag(from, to, ...more);
+      },
     },
   };
 };

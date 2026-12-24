@@ -432,8 +432,12 @@ export const lay = async (
 
   // ── The job ──────────────────────────────────────────────────────────────
 
-  // Before anything is clicked: without the totals no Cog may move.
+  // Before anything is clicked: without the totals no Cog may move, and a
+  // board is laid whole or not at all.
   totalsOf(known.layout);
+  await deps.keepOff?.(
+    job.drags.flatMap(({ from, to }) => [cogPoint(from), cogPoint(to)])
+  );
   await openCogs(deps);
   await reachOrStop(deps, "switch Place Flags off", {
     read: () => readSwitch(game, "placeFlags"),

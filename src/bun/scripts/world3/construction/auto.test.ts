@@ -367,6 +367,23 @@ describe("a job that fails", () => {
   });
 });
 
+describe("the daily gift bar", () => {
+  test("a board that would need a drag at it is not begun; the others go on", async () => {
+    const run = world({ giftBar: true });
+    const end = await run.play();
+    expect(run.screen.clicks).not.toContain("gift");
+    expect(run.kept[0]).toMatchObject({
+      failed: ["board"],
+      why: expect.stringContaining("daily gift bar"),
+      drags: 0,
+      collected: { jewel: 1 },
+    });
+    expect(run.kept[0]!.rates!.after).not.toBeNull();
+    expect(run.memory.pending()).toBeNull();
+    expect(run.minutesTo(end)).toBe(5);
+  });
+});
+
 describe("a Cog board that is not what the rules say", () => {
   const BOARD = { ...OFF, board: true };
 

@@ -9,6 +9,7 @@ import { NUMBER_MODES } from "../cog-numbers";
 import type { SpareSeen } from "../construction-screen";
 import {
   createConstructionSim,
+  isOnGift,
   nothing,
   type SimOptions,
   type SimState,
@@ -65,6 +66,7 @@ export type CogsOptions = {
     SimOptions,
     "towers" | "slots" | "salts" | "highest" | "trimmed"
   >;
+  giftBar?: boolean;
   save: RawJson | null;
   at?: SimState["at"];
   tab?: SimState["tab"];
@@ -426,6 +428,7 @@ export const createCogsSim = (options: CogsOptions) => {
     at: options.at,
     tab: options.tab ?? "cogs",
     loses: options.loses,
+    giftBar: options.giftBar,
     onClick: (click) => options.onClick?.(click, cogs),
     cogsTab,
   });
@@ -434,6 +437,9 @@ export const createCogsSim = (options: CogsOptions) => {
     ...deps.game,
     drag: async (from, to) => {
       dragged++;
+      if (options.giftBar && (isOnGift(from) || isOnGift(to))) {
+        state.clicks.push("gift");
+      }
       const end = options.drags?.(dragged, cogs) ?? "lands";
       if (end === "lost" || state.at !== "construction") {
         return;

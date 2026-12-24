@@ -7,7 +7,7 @@ import type { ConstructionSave } from "../../../../types/construction-save";
 import type { Game, Point } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
-import { keepOffGiftBar } from "../../_shared/gift-bar";
+import { keepOffGiftBar, type OffGiftBar } from "../../_shared/gift-bar";
 import {
   type ReachDeps,
   type ReachState,
@@ -40,6 +40,8 @@ export type ScreenDeps = ReachDeps & {
   closeMessage: () => Promise<void>;
   /** Closes whatever panel is open. */
   closePanels: () => Promise<void>;
+  /** Fails when one of these points is under the daily gift bar. */
+  keepOff?: OffGiftBar["keepOff"];
 };
 
 export type ModeDeps = ScreenDeps & { save: RunSave };
@@ -297,7 +299,7 @@ export const inConstruction = async <D extends ScreenDeps>(
 ): Promise<void> => {
   const { log } = deps;
   // Looked for before anything is opened over it.
-  const guarded = { ...deps, game: await keepOffGiftBar(deps.game) };
+  const guarded = { ...deps, ...(await keepOffGiftBar(deps.game)) };
   await openConstruction(deps);
   try {
     await job(guarded);

@@ -2,6 +2,7 @@
 // without a clock (ADR 0043): a spy counts what the main thread plans.
 
 import { afterAll, describe, expect, spyOn, test } from "bun:test";
+import { ALL_JOBS } from "../../../../shared/construction/due";
 import * as planModule from "../../../../shared/construction/plan";
 import { constructionCogs } from "../../../../shared/construction/rules";
 import { sampleConstruction } from "../../../../shared/construction/testing/sample";
@@ -9,6 +10,7 @@ import {
   createCancellationToken,
   OperationCancelledError,
 } from "../../../utils/cancellation-token";
+import { lookJob, type LookRequest } from "./auto-look";
 import { boardJob, type BoardRequest } from "./board-job";
 import { createConstructionPlanning } from "./planning-thread";
 
@@ -41,6 +43,28 @@ describe("the Cog board planning off the Bun main thread", () => {
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
     expect(lines).toEqual([]);
+  });
+
+  test("so is the look of Construction Auto", async () => {
+    const look: LookRequest = {
+      ask: "look",
+      save,
+      layout: constructionCogs(save).layout,
+      receivedAt: 0,
+      trimmedSlots: 1,
+      untouched: null,
+      goal: "auto",
+      switches: ALL_JOBS,
+      now: 0,
+      steps: 400,
+    };
+    const inPlace = lookJob(look);
+    const spy = spyOn(planModule, "planCogs");
+    expect(await planning.answer(look, createCancellationToken())).toEqual(
+      inPlace
+    );
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
   });
 
   test("a stop ends the wait, and the next plan is answered", async () => {
