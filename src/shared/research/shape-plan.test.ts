@@ -337,3 +337,21 @@ describe("Lenses and shapes in turn", () => {
     );
   });
 });
+
+describe("with one of the two left to the player", () => {
+  it("plans the Grid shapes for the Lenses as they lie", () => {
+    const { shapes } = planLayout(input, { lenses: true, shapes: false });
+    // Today's EXP counts, since nobody trades it for Insight.
+    const now = expPerHour(KNOWN, MULTIPLIER).value;
+    const then = expPerHour(
+      { ...KNOWN, squares: shapes.squares },
+      MULTIPLIER
+    ).value;
+    expect(then).toBeGreaterThanOrEqual(now);
+  });
+
+  it("plans the Lenses as without Grid shapes to move", () => {
+    const { lenses } = planLayout(input, { lenses: false, shapes: true });
+    expect(lenses).toEqual(planLenses(input));
+  });
+});
