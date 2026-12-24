@@ -40,6 +40,7 @@ import {
   type SavedRolls,
 } from "./memory";
 import { type ObservationPanel, readPanel } from "./panel";
+import type { BackFromBefore } from "./way-home";
 
 export type TripDeps = {
   game: Game;
@@ -51,7 +52,7 @@ export type TripDeps = {
   now: () => number;
   /** Closes whatever panel or message is open. */
   clearScreen: () => Promise<void>;
-};
+} & BackFromBefore;
 
 /** On the HP bars, where a click does nothing. The game took a mouse move
  *  over the sparkles only after a click (#394). */
@@ -163,6 +164,10 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
     return reason === null ? null : NO_TRIP_TEXT[reason];
   };
 
+  /** The character's map, by the Save or by what this Run did before. */
+  const mapNow = (): number | null =>
+    deps.broughtTo ?? known.whereabouts?.currentMap ?? null;
+
   /** What the newest Save says of a roll; null when it cannot know yet. */
   const answerTo = ({
     observation,
@@ -218,7 +223,7 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
     return answer;
   };
 
-  let plan = missingFrom(known.whereabouts?.currentMap ?? null);
+  let plan = missingFrom(mapNow());
   const open = memory.openRoll();
   if (open !== null && nothingToDo(plan) === null) {
     log(
@@ -229,7 +234,7 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
       log("warn", "no trip: no Save says yet what became of the last roll");
       return;
     }
-    plan = missingFrom(known.whereabouts?.currentMap ?? null);
+    plan = missingFrom(mapNow());
   }
   for (const { observation, map, notOnTrip } of plan) {
     if (notOnTrip !== null) {
@@ -272,7 +277,7 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
       return await ask();
     } catch (error) {
       if (error instanceof OperationCancelledError) {
-        const map = known.whereabouts?.currentMap ?? null;
+        const map = mapNow();
         log(
           "warn",
           `stopped before the trip left: the character is where it was, on ${map === null ? "a map the Save does not name" : mapName(map)} by the Save`
@@ -286,7 +291,7 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
     findHome({
       teleporter,
       log,
-      savedMap: () => known.whereabouts?.currentMap ?? null,
+      savedMap: mapNow,
       newerSave,
     })
   );
@@ -547,6 +552,7 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
       place = mapName(standsOn);
     }
     await keepAuto(deps, autoBefore);
+    deps.wayHome?.back();
   };
 
   const makeTrip = async (): Promise<string> => {
@@ -599,6 +605,13 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
   };
 
   const autoBefore = await beforeLeaving(() => readAuto(game));
+  deps.wayHome?.leaves({
+    character: known.research.activeCharacter?.character ?? null,
+    map: home.map,
+    end,
+    auto: autoBefore,
+    place: () => place,
+  });
   try {
     try {
       await keepAuto(deps, "off");

@@ -31,6 +31,7 @@ const queueFreeze = createQueueFreeze({
     }),
   publish: freezeBoard.setActivity,
   engine: () => queueEngine,
+  onBack: (back) => queueEngine.gameIsBack(back),
 });
 
 /** Blocks the app's Queue while the game is frozen, or may be. */

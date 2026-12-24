@@ -33,7 +33,10 @@ export const createSimQueue = (
     openLocalSave: sim.openLocalSave,
     publish: board.setActivity,
     engine: () => engine,
-    onBack: (back) => backs.push(back),
+    onBack: (back) => {
+      backs.push(back);
+      engine.gameIsBack(back);
+    },
   });
   const engine = createQueueEngine({
     openRun: (run, options) => openGameRun(sim.adapter, run, options),

@@ -22,6 +22,7 @@ import {
   NEWER_SAVE_MS,
 } from "./away";
 import { findDesk, isResearchOpen } from "./research-screen";
+import type { BackFromBefore } from "./way-home";
 
 export type VisitDeps = {
   game: Game;
@@ -31,7 +32,7 @@ export type VisitDeps = {
   now: () => number;
   /** Closes whatever panel or message is open. */
   clearScreen: () => Promise<void>;
-};
+} & BackFromBefore;
 
 /** The world the Research screen is opened in. */
 export const RESEARCH_WORLD = 7;
@@ -104,12 +105,15 @@ const endsHere = (error: unknown): boolean =>
 export const visitResearch = async (
   deps: VisitDeps,
   {
+    character,
     whereabouts,
     newerSave,
     nothingDone,
     left,
     work,
   }: {
+    /** The active character's number. */
+    character: number;
     /** By the newest Save. */
     whereabouts: () => Whereabouts;
     /** Waits for a Save newer than the last; false when none came. */
@@ -131,7 +135,7 @@ export const visitResearch = async (
   const home = await findHome({
     teleporter,
     log,
-    savedMap: () => whereabouts().currentMap,
+    savedMap: () => deps.broughtTo ?? whereabouts().currentMap,
     newerSave: async () => {
       const came = await newerSave(NEWER_SAVE_MS);
       teleporter.worlds = openWorlds(whereabouts());
@@ -170,6 +174,14 @@ export const visitResearch = async (
   /** From the first TELEPORT on, whether or not it was seen to work. */
   let hasLeft = false;
 
+  deps.wayHome?.leaves({
+    character,
+    map: home.map,
+    end,
+    auto: autoBefore,
+    place: () => place,
+  });
+
   const goHome = async (): Promise<void> => {
     await clearScreen();
     if (hasLeft) {
@@ -179,6 +191,7 @@ export const visitResearch = async (
       place = mapName(at);
     }
     await keepAuto(deps, autoBefore);
+    deps.wayHome?.back();
   };
 
   try {

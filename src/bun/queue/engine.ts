@@ -7,6 +7,7 @@ import type {
   ScriptMap,
 } from "../../types/scripts";
 import type { WatchedRun } from "../freeze/freeze-check";
+import type { BackInPlay } from "../freeze/queue-block";
 import type { GameRun, GameRunOptions, RunBinding } from "../game/game-run";
 import type { ProbeRun } from "../game/index";
 import {
@@ -146,17 +147,16 @@ const runCleanups = async (
   }
 };
 
-/** Lets a cut-off Run's Script clear what it published; never throws. */
-const clearPublished = (
-  descriptor: ScriptDescriptor,
-  args: unknown[]
+/** Tells a Script something; what it throws is only logged. */
+const tell = (
+  { name }: ScriptDescriptor,
+  what: string,
+  call: () => void
 ): void => {
   try {
-    descriptor.onCutOff?.(args);
+    call();
   } catch (error) {
-    logger.error(
-      `queue: ${descriptor.name} did not clear its state - ${errorMessage(error)}`
-    );
+    logger.error(`queue: ${name} did not ${what} - ${errorMessage(error)}`);
   }
 };
 
@@ -174,6 +174,8 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
   const cutOffs = new WeakMap<GameRun, number>();
   /** While the game is being restarted: no ad-hoc Run, no input Probe. */
   let adhocRefused = false;
+  /** With what the game came back while the cut-off Run was still ending. */
+  const backUntold: (BackInPlay | null)[] = [];
   /** Ad-hoc Runs by id, for status, cancel and panic. */
   const adhocRuns = new Map<string, AdhocRun>();
   /** Queue items whose next Run is recorded, with the Recording folder. */
@@ -294,6 +296,9 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       }
     } finally {
       currentRun = null;
+      for (const back of backUntold.splice(0)) {
+        tellScripts(back);
+      }
       if (engineState === "running") {
         engineState = "idle";
       }
@@ -343,7 +348,11 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
         if (!outcome.ok) {
           throw outcome.error;
         }
-        return outcome.value;
+        const { value } = outcome;
+        tell(descriptor, "keep its result", () =>
+          descriptor.onCompleted?.(value, { itemId: item.itemId })
+        );
+        return value;
       });
     } finally {
       if (run.recording !== undefined) {
@@ -458,15 +467,19 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
     frozeAt: number
   ): void => {
     logger.log(`queue: cut off ${item.scriptName}, the game froze`);
-    clearPublished(descriptor, item.args);
     const index = queue.indexOf(item);
+    const startsOver =
+      index !== -1 && descriptor.startsOver?.(item.args) === true;
+    tell(descriptor, "clear its state", () =>
+      descriptor.onCutOff?.(item.args, { itemId: item.itemId, startsOver })
+    );
     if (index === -1) {
       // The player stopped it meanwhile.
       comingBack.delete(item.itemId);
       return;
     }
     queue.splice(index, 1);
-    if (descriptor.startsOver?.(item.args)) {
+    if (startsOver) {
       item.status = "queued";
       item.nextRunAt = Date.now();
       item.lastError = undefined;
@@ -486,6 +499,22 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
         ? {}
         : { note: descriptor.cutOffNote }),
     });
+  };
+
+  /**
+   * Tells every Script with what the game came back. When it is not known
+   * whether it is another start of the game, it counts as one: a fact dropped
+   * for nothing is read again, a wrong one kept would be acted on.
+   */
+  const tellScripts = (back: BackInPlay | null): void => {
+    for (const script of scriptRegistry.values()) {
+      if (back?.isRestarted !== false) {
+        tell(script, "forget the game", () => script.onGameRestarted?.());
+      }
+      tell(script, "take the character", () =>
+        script.onCharacterBack?.(back?.character ?? "unknown")
+      );
+    }
   };
 
   return {
@@ -593,7 +622,12 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
         )
         .finally(() => {
           if (cutOffs.has(run)) {
-            clearPublished(descriptor, args);
+            tell(descriptor, "clear its state", () =>
+              descriptor.onCutOff?.(args, {
+                itemId: run.runId,
+                startsOver: false,
+              })
+            );
           }
           adhocRuns.delete(run.runId);
           ended.resolve();
@@ -733,6 +767,20 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
     /** The character is in play again: ad-hoc Runs and input Probes may run. */
     allowAdhoc: (): void => {
       adhocRefused = false;
+    },
+
+    /**
+     * The game is in play again after a block of the Queue, whoever restarted
+     * it if anybody did; null when nothing is known of it. Call it before
+     * `goOn`. A Run that is still ending would write down old facts after it,
+     * so the Scripts are told once that Run has ended, before the next.
+     */
+    gameIsBack: (back: BackInPlay | null): void => {
+      if (currentRun === null) {
+        tellScripts(back);
+      } else {
+        backUntold.push(back);
+      }
     },
 
     /** The Queue is no longer blocked: runs what is due, unless it is paused. */

@@ -50,8 +50,25 @@ export const nextRunAtOf = (result: unknown): number | undefined => {
   return typeof at === "number" && Number.isFinite(at) ? at : undefined;
 };
 
-/** What a Script says about a Run cut off because the game froze (#457). */
-type CutOffRules<TArgs extends unknown[]> = {
+/** The Run whose outcome a Script hears of. */
+export type EndedRun = {
+  /** Its Queue item, or the ad-hoc Run itself. */
+  itemId: string;
+};
+
+export type CutOffRun = EndedRun & {
+  /** Whether its Queue item runs again: not when the player stopped it
+   *  meanwhile, and never for an ad-hoc Run. */
+  startsOver: boolean;
+};
+
+/** Who is in play after a block of the Queue: the character the game froze
+ *  with, another one the player goes on with, or nobody could compare. */
+export type CharacterBack = "same" | "other" | "unknown";
+
+/** What a Script says about a Run cut off because the game froze, and about
+ *  what it keeps across Runs once the game is back (#457). */
+type CutOffRules<TArgs extends unknown[], TResult> = {
   /**
    * Whether the Queue item starts over: only when, with these args, the Script
    * sees what is left to do or does no harm by repeating itself. Without it
@@ -61,7 +78,22 @@ type CutOffRules<TArgs extends unknown[]> = {
   /** One sentence the notice adds when the item ends. */
   cutOffNote?: string;
   /** Clears what the Run published; called once the cut-off Run has ended. */
-  onCutOff?: (args: TArgs) => void;
+  onCutOff?: (args: TArgs, run: CutOffRun) => void;
+  /**
+   * Keeps what the Run returned; called once it is certain that the Run was
+   * not cut off. A Run can return in spite of the cut, or before the Freeze
+   * check that cuts it off is over, so it keeps nothing itself.
+   */
+  onCompleted?: (result: TResult, run: EndedRun) => void;
+  /**
+   * Another start of the game is in play than the one that froze: forgets what
+   * the Script saw or did in the game, and keeps its plans. Every Script is
+   * told, before the next Run, whoever restarted the game.
+   */
+  onGameRestarted?: () => void;
+  /** A character is in play again after the Queue was blocked, restarted game
+   *  or not; called after `onGameRestarted`. */
+  onCharacterBack?: (character: CharacterBack) => void;
 };
 
 /** `startsOver` of a Script that is safe to repeat with any args. */
@@ -72,7 +104,7 @@ export type ScriptConfig<TArgs extends unknown[] = [], TResult = void> = {
   name: string;
   recurring?: ScriptRecurringConfig<TArgs>;
   run: (context: ScriptContext<TArgs>) => Promise<TResult>;
-} & CutOffRules<TArgs>;
+} & CutOffRules<TArgs, TResult>;
 
 export type ScriptDescriptor = {
   id: string;
@@ -80,7 +112,7 @@ export type ScriptDescriptor = {
   recurring: boolean;
   intervalFromArgs?: (args: unknown[]) => number;
   run: (context: ScriptContext<unknown[]>) => Promise<unknown>;
-} & CutOffRules<unknown[]>;
+} & CutOffRules<unknown[], unknown>;
 
 export const defineScript = <TArgs extends unknown[] = [], TResult = void>(
   config: ScriptConfig<TArgs, TResult>
@@ -89,7 +121,10 @@ export const defineScript = <TArgs extends unknown[] = [], TResult = void>(
   name: config.name,
   startsOver: (args) => config.startsOver?.(args as TArgs) ?? false,
   cutOffNote: config.cutOffNote,
-  onCutOff: (args) => config.onCutOff?.(args as TArgs),
+  onCutOff: (args, run) => config.onCutOff?.(args as TArgs, run),
+  onCompleted: (result, run) => config.onCompleted?.(result as TResult, run),
+  onGameRestarted: config.onGameRestarted,
+  onCharacterBack: config.onCharacterBack,
   recurring: Boolean(config.recurring),
   intervalFromArgs: config.recurring
     ? (args) => config.recurring!.intervalFromArgs(args as TArgs)
