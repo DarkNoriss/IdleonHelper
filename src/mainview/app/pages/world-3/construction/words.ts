@@ -1,5 +1,8 @@
 // The Construction page's words for numbers and places.
 import { notateNumber } from "@/lib/notateNumber";
+import { SPARE_PAGE, sparePage } from "@/shared/construction/cog-drags";
+import { makerAt } from "@/shared/construction/cog-moves";
+import { COG_MAKERS } from "@/shared/construction/makers";
 import {
   BOARD_PLACES,
   COLUMNS,
@@ -36,6 +39,12 @@ export const atLeastText = ({ atLeast, exact }: AtLeast): string =>
 
 export const percent = (n: number): string => `${DECIMAL.format(n)}%`;
 
+const TIMES = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+
+/** What a rate becomes, as "x1.78"; "" from a rate of nothing. */
+export const timesText = (now: number, then: number): string =>
+  now > 0 ? `x${TIMES.format(then / now)}` : "";
+
 /** How full, rounded down: 100% is only what is full. */
 export const filledText = (filled: number, price: number): string => {
   const share = (filled / price) * 100;
@@ -69,18 +78,23 @@ export const RATE_NAMES: Record<keyof Rates, string> = {
   flaggyRate: "Flaggy rate",
 };
 
-/** Of Spare places, in the game. */
-const PAGE = 15;
+export const makerName = (maker: number): string => {
+  const { name } = COG_MAKERS[maker]!;
+  return `${name[0]!.toUpperCase()}${name.slice(1)}`;
+};
 
-/** Where a place of `CogO` is: on the Cog board, in a Side column or a Spare
- *  place. */
+/** Where a place of `CogO` is: on the Cog board, at a maker, on a Spare place
+ *  or in a Side column. */
 export const placeText = (place: number): string => {
   if (place < BOARD_PLACES) {
     return `row ${Math.floor(place / COLUMNS) + 1}, column ${(place % COLUMNS) + 1}`;
   }
-  if (place < SIDE_FROM) {
-    const spare = place - SPARE_FROM;
-    return `page ${Math.floor(spare / PAGE) + 1}, place ${(spare % PAGE) + 1}`;
+  if (place < SPARE_FROM) {
+    return `${makerName(makerAt(place))} maker, place ${((place - BOARD_PLACES) % 3) + 1}`;
+  }
+  const page = sparePage(place);
+  if (page !== null) {
+    return `page ${page + 1}, place ${((place - SPARE_FROM) % SPARE_PAGE) + 1}`;
   }
   const k = place - SIDE_FROM;
   return `${k < 12 ? "left" : "right"} Side column, place ${(k % 12) + 1}`;

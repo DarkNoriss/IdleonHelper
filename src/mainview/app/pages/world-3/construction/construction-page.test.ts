@@ -7,10 +7,12 @@ import * as parserModule from "@/parsers/construction-save";
 import * as rulesModule from "@/shared/construction/rules";
 import { GEM_SHOP, type SavedCog } from "@/shared/construction/testing/sample";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
+import type { LayoutView } from "../../world-7/research/layout-switch";
 import { ConstructionPage, ConstructionView } from "./construction-page";
 import { readGlance } from "./glance";
 import { createGlanceReader } from "./glance-off-thread";
 import type { RowKey } from "./rows";
+import type { BoardPlanState } from "./use-board-plan";
 
 /** The Sample Save's text, with keys of `data` replaced. */
 const saveText = (data: Record<string, unknown> = {}): string =>
@@ -46,10 +48,34 @@ const NO_WAY_IN = Object.fromEntries(
     ])
 );
 
+/** A plan that changes nothing, as the board is good as it is. */
+const goodAsIs = (data: Record<string, unknown>): BoardPlanState => {
+  const { today, locks } = readGlance(saveText(data))!;
+  return {
+    kind: "ready",
+    plan: {
+      weights: today.rates,
+      layout: today.layout,
+      after: today,
+      used: [],
+      drags: [],
+      staying: [],
+      gain: 0,
+      now: today.rates,
+      planned: today.rates,
+      hours: new Map(locks.map(({ slot, hours }) => [slot, hours!])),
+    },
+  };
+};
+const PAGE = { goal: "auto", onGoal: () => {} } as const;
+const PLANNING: BoardPlanState = { kind: "planning" };
+
 const render = (
   data: Record<string, unknown> = {},
   opened?: RowKey | null,
-  pointed?: number
+  pointed?: number,
+  plan: BoardPlanState = PLANNING,
+  viewed?: LayoutView
 ): string => {
   const glance = readGlance(saveText(data));
   return renderToStaticMarkup(
@@ -57,8 +83,11 @@ const render = (
       state:
         glance === null
           ? { kind: "no-construction" }
-          : { kind: "ready", glance, newer: false },
+          : { kind: "ready", glance, rawJson: "", newer: false },
+      ...PAGE,
+      plan,
       opened,
+      viewed,
       pointed,
     })
   );
@@ -211,7 +240,7 @@ describe("the rows", () => {
 
   it("say what lies on the board", () => {
     expect(text(render({}, null))).toContain(
-      "96 Cogs lie on the Cog board, 2 characters among them 18 Small cogs in the Side columns"
+      "96 Cogs lie on the Cog board, 2 characters among them planning… · 18 Small cogs in the Side columns"
     );
   });
 });
@@ -502,15 +531,13 @@ describe("the trash", () => {
   );
 
   it("opens to every Surplus Cog with its place and what it gives", () => {
-    const html = render(
-      cogs({
-        ...board,
-        108: same,
-        109: { name: "Cog3A00", d: 200 },
-        124: { name: "CogCry0A0", d: 50 },
-      }),
-      "trash"
-    );
+    const data = cogs({
+      ...board,
+      108: same,
+      109: { name: "Cog3A00", d: 200 },
+      124: { name: "CogCry0A0", d: 50 },
+    });
+    const html = render(data, "trash", undefined, goodAsIs(data));
     expect(tags(html, "data-surplus")).toHaveLength(2);
     expect(part(html, "data-surplus", 108)).toBe(
       "page 1, place 1 Ulti Cog Adds 100% to the Construction EXP of every character."
@@ -521,11 +548,12 @@ describe("the trash", () => {
     const page = text(html);
     expect(page).toContain("2 Surplus Cogs 3 Cogs lie on Spare places");
     expect(page).toContain("A trashed Cog is gone for good.");
-    expect(page).toContain("not from a plan for the Cog board");
+    expect(page).toContain("a Cog that the plan uses is not in it");
   });
 
   it("says so when the list is empty", () => {
-    const html = render(cogs({ 108: same }), "trash");
+    const data = cogs({ 108: same });
+    const html = render(data, "trash", undefined, goodAsIs(data));
     expect(tags(html, "data-surplus")).toHaveLength(0);
     expect(text(html)).toContain("No Surplus Cogs 1 Cog lies on Spare places");
     expect(text(html)).toContain("The list is empty");
@@ -631,7 +659,9 @@ describe("what is left to you", () => {
     glance.jobs.leftToYou.more.trimmedSlots = null;
     const html = renderToStaticMarkup(
       createElement(ConstructionView, {
-        state: { kind: "ready", glance, newer: false },
+        state: { kind: "ready", glance, rawJson: "", newer: false },
+        ...PAGE,
+        plan: PLANNING,
       })
     );
     expect(html).not.toContain("data-left");
@@ -659,7 +689,9 @@ describe("an account without Construction", () => {
     );
     expect(
       text(
-        renderToStaticMarkup(createElement(ConstructionPage, { rawJson: "" }))
+        renderToStaticMarkup(
+          createElement(ConstructionPage, { rawJson: "", ...PAGE })
+        )
       )
     ).toContain("no Save yet");
   });
@@ -708,7 +740,7 @@ describe("the Save is read off the page's thread", () => {
     const json = spyOn(JSON, "parse");
     spies.push(json);
     const html = renderToStaticMarkup(
-      createElement(ConstructionPage, { rawJson: save })
+      createElement(ConstructionPage, { rawJson: save, ...PAGE })
     );
     expect(html).toContain("reading Construction from the Save");
     expect(json).not.toHaveBeenCalled();
@@ -721,7 +753,9 @@ describe("the Save is read off the page's thread", () => {
     const { lay } = watch();
     renderToStaticMarkup(
       createElement(ConstructionView, {
-        state: { kind: "ready", glance, newer: false },
+        state: { kind: "ready", glance, rawJson: "", newer: false },
+        ...PAGE,
+        plan: PLANNING,
         pointed: 44,
       })
     );

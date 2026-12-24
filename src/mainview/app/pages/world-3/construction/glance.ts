@@ -6,12 +6,10 @@ import { lockedCogSlots, openingHours } from "@/shared/construction/cog-slots";
 import {
   BOARD_PLACES,
   type Boosts,
-  COLUMNS,
   type ConstructionCogs,
   constructionCogs,
   EMPTY,
-  EXCOGIA_OFFSETS,
-  excogiaOffset,
+  joinedSquares,
   layCogs,
   type Rates,
   SIDE_FROM,
@@ -64,22 +62,6 @@ export type ConstructionGlance = {
   flags: { standing: number; notPlaced: number; unread: number };
   jobs: JobsGlance;
 };
-
-const joinedSquares = (
-  { cogs }: ConstructionCogs,
-  layout: readonly number[]
-): number[][] =>
-  layout
-    .slice(0, BOARD_PLACES - COLUMNS)
-    .flatMap((_, first) =>
-      first % COLUMNS < COLUMNS - 1 &&
-      EXCOGIA_OFFSETS.every(
-        (offset) =>
-          excogiaOffset(cogs[layout[first + offset]!] ?? null) === offset
-      )
-        ? [EXCOGIA_OFFSETS.map((offset) => first + offset)]
-        : []
-    );
 
 export const layBoard = (
   cogs: ConstructionCogs,

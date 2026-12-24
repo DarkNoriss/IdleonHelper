@@ -4,12 +4,16 @@ import { useTickingAge } from "@/hooks/use-ticking-age";
 import { fmtAge } from "@/lib/format-age";
 import { cn } from "@/lib/utils";
 import type { Rates } from "@/shared/construction/rules";
+import type { LayoutView } from "../../world-7/research/layout-switch";
+import type { Planned } from "./board";
 import { CogKinds } from "./cog-kinds";
 import { type ConstructionGlance, hasCogs } from "./glance";
 import { LeftToYou } from "./left-to-you";
+import { newBoard } from "./plan-words";
 import { type RowKey, Rows } from "./rows";
+import { type BoardPlanState, useBoardPlan } from "./use-board-plan";
 import { type GlanceState, useGlance } from "./use-glance";
-import { amount, RATE_NAMES } from "./words";
+import { amount, RATE_NAMES, timesText } from "./words";
 
 const TILES: readonly [rate: keyof Rates, tone: string][] = [
   ["buildRate", "text-amber"],
@@ -33,11 +37,14 @@ const unknownPart = (
 const Head = ({
   glance,
   newer,
+  plan,
 }: {
   glance: ConstructionGlance;
   newer: boolean;
+  plan: BoardPlanState;
 }) => {
   const age = useTickingAge(glance.savedAt);
+  const next = newBoard(plan);
   return (
     <section className="rounded-[5px] border border-border bg-panel p-3 font-mono">
       <div className="grid grid-cols-3 gap-2">
@@ -60,6 +67,19 @@ const Head = ({
               </div>
               {missing !== null && (
                 <div className="text-[10px] text-text-dim">{missing}</div>
+              )}
+              {next !== null ? (
+                <div className="text-[10.5px] text-foreground">
+                  {amount(next.planned[rate])} with the plan
+                  {next.now[rate] > 0 &&
+                    `, ${timesText(next.now[rate], next.planned[rate])}`}
+                </div>
+              ) : (
+                plan.kind === "planning" && (
+                  <div className="text-[10.5px] text-text-dim">
+                    with the plan: planning…
+                  </div>
+                )
               )}
             </div>
           );
@@ -85,18 +105,30 @@ const MESSAGES: Record<Exclude<GlanceState["kind"], "ready">, string> = {
   "no-construction": "this Save holds no Construction",
 };
 
-/** The Construction page of a state; `opened` is the row open at first and
- *  `pointed` the place of its board whose words show. */
+/** Whether there is nothing to show but why Construction is locked. */
+const isLocked = (glance: ConstructionGlance): boolean =>
+  glance.open === false && !hasCogs(glance);
+
+/** The Construction page of a state; `opened` is the row open at first,
+ *  `viewed` the board it shows then and `pointed` the place there whose words
+ *  show. */
 export const ConstructionView = ({
   state,
+  plan,
+  goal,
+  onGoal,
   opened = "board",
+  viewed = "changes",
   pointed = null,
 }: {
   state: GlanceState;
+  plan: BoardPlanState;
+  viewed?: LayoutView;
   opened?: RowKey | null;
   pointed?: number | null;
-}) => {
+} & Pick<Planned, "goal" | "onGoal">) => {
   const [open, setOpen] = useState<RowKey | null>(opened);
+  const [view, setView] = useState<LayoutView>(viewed);
   if (state.kind !== "ready") {
     return (
       <>
@@ -106,7 +138,7 @@ export const ConstructionView = ({
     );
   }
   const { glance, newer } = state;
-  if (glance.open === false && !hasCogs(glance)) {
+  if (isLocked(glance)) {
     return (
       <>
         <Alert className="mb-0">Construction is locked. {LOCKED}.</Alert>
@@ -116,7 +148,7 @@ export const ConstructionView = ({
   }
   return (
     <>
-      <Head glance={glance} newer={newer} />
+      <Head glance={glance} newer={newer} plan={plan} />
       {glance.open !== true && (
         <Alert className="mb-0" tone="warn">
           {glance.open === null
@@ -126,13 +158,30 @@ export const ConstructionView = ({
         </Alert>
       )}
       <LeftToYou glance={glance} />
-      <Rows glance={glance} onOpen={setOpen} open={open} pointed={pointed} />
+      <Rows
+        glance={glance}
+        onOpen={setOpen}
+        open={open}
+        planned={{ plan, goal, onGoal, view, onView: setView }}
+        pointed={pointed}
+      />
       <CogKinds />
     </>
   );
 };
 
 /** The Construction page of a Save's text; "" for no Save. */
-export const ConstructionPage = ({ rawJson }: { rawJson: string }) => (
-  <ConstructionView state={useGlance(rawJson)} />
-);
+export const ConstructionPage = ({
+  rawJson,
+  goal,
+  onGoal,
+}: { rawJson: string } & Pick<Planned, "goal" | "onGoal">) => {
+  const state = useGlance(rawJson);
+  const plan = useBoardPlan(
+    state.kind === "ready" && !isLocked(state.glance) ? state.rawJson : null,
+    goal
+  );
+  return (
+    <ConstructionView goal={goal} onGoal={onGoal} plan={plan} state={state} />
+  );
+};

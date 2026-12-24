@@ -194,6 +194,20 @@ export const EXCOGIA_OFFSETS: readonly number[] = Object.values(EXCOGIA);
  *  other Cog. */
 export const excogiaOffset = (cog: RuleCog | null): number | null =>
   (cog && EXCOGIA[cog.name]) ?? null;
+/** The four places of every joined Excogia square of a layout. */
+export const joinedSquares = (
+  { cogs }: ConstructionCogs,
+  layout: ArrayLike<number>
+): number[][] =>
+  range(0, BOARD_PLACES - COLUMNS - 1).flatMap((first) =>
+    first % COLUMNS < COLUMNS - 1 &&
+    EXCOGIA_OFFSETS.every(
+      (offset) =>
+        excogiaOffset(cogs[layout[first + offset]!] ?? null) === offset
+    )
+      ? [EXCOGIA_OFFSETS.map((offset) => first + offset)]
+      : []
+  );
 /** What each piece of a joined square gives every other Cog, in percent. */
 const EXCOGIA_BUILD_RATE = 1.25;
 const EXCOGIA_EXP = 20;
