@@ -21,7 +21,9 @@ import type { Memories } from "../research-now";
 import { createShapeMemory } from "../shape-memory";
 import type { TripDeps } from "../trip";
 
-type Roll = "miss" | "find" | "lost";
+/** `moved`: a miss after which the sparkles are elsewhere on the Frame until the
+ *  character arrives anew (seen live at Observation 28). */
+type Roll = "miss" | "find" | "lost" | "moved";
 
 export type SimOptions = {
   map: number;
@@ -83,9 +85,10 @@ export const createSim = (
   let selected: number | null = null;
   let mouse: Point | null = null;
   let panelBackAt = 0;
+  let hasMoved = false;
 
   const here = (): { observation: number; at: Point } | null => {
-    if (hidden.includes(state.map)) {
+    if (hidden.includes(state.map) || hasMoved) {
       return null;
     }
     const observation = missing.find(
@@ -137,6 +140,7 @@ export const createSim = (
     state.teleportedTo.push(selected);
     isMapOpen = false;
     mouse = null;
+    hasMoved = false;
   };
   const clickMap = (point: Point) => {
     if (near(point, { x: 316, y: 464 }, 30, 10)) {
@@ -195,6 +199,7 @@ export const createSim = (
     }
     state.rolls--;
     state.rolled.push(sparkles.observation);
+    hasMoved = outcome === "moved";
     if (outcome === "find") {
       state.found.push(sparkles.observation);
       lastFind = {

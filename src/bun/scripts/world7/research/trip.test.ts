@@ -149,6 +149,27 @@ describe("a roll that takes the panel away", () => {
     expect(missed.logs.join("\n")).not.toContain("may have found");
   });
 
+  test("is a miss once a Save says so, and the trip goes there again for the rolls left", async () => {
+    const run = sim({
+      map: 300,
+      missing: [28],
+      outcomes: ["moved", "moved", "miss"],
+    });
+    run.saves.push(240_000, 160_000);
+    await runObservationTrip(run.deps);
+    expect(run.state).toMatchObject({
+      rolls: 0,
+      rolled: [28, 28, 28],
+      teleportedTo: [305, 315, 305, 315, 305, 315, 300],
+      map: 300,
+      auto: "on",
+    });
+    const logs = run.logs.join("\n");
+    expect(logs).toContain("the Save says the roll missed, 2 left");
+    expect(logs).not.toContain("stopped counting");
+    expect(logs).toContain("no roll left today");
+  });
+
   test("a Save that does not count it yet is no answer", async () => {
     const run = sim({ missing: [26, 27], outcomes: ["find"], rolls: 2 });
     const { waitForNewer } = run.deps.save;

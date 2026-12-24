@@ -67,7 +67,15 @@ const nameOf = (observation: number): string =>
   OBSERVATIONS[observation]?.name ?? `Observation ${observation + 1}`;
 
 /** How the rolls at one Observation ended. */
-type RollsEnd = "found" | "no-rolls" | "unanswered" | "stuck" | "not-seen";
+type RollsEnd =
+  | "found"
+  | "no-rolls"
+  | "unanswered"
+  | "stuck"
+  | "not-seen"
+  /** Rolls were taken and all are answered, but the sparkles are no longer
+   *  where they were on arrival. */
+  | "moved-away";
 
 /** What a trip came to. */
 export type TripEnd = {
@@ -369,7 +377,12 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       counted = null;
       shown = await showPanel(observation, middle);
     }
-    return rolled > 0 ? "stuck" : "not-seen";
+    if (rolled === 0) {
+      return "not-seen";
+    }
+    // A last roll no Save has answered may be a find: that is no place to
+    // go back to.
+    return counted === null ? "moved-away" : "stuck";
   };
 
   // ── The way ──────────────────────────────────────────────────────────────
@@ -453,6 +466,12 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
         return over(
           "no Save said what became of the last roll, so no other was sent",
           true
+        );
+      } else if (result === "moved-away") {
+        // Each arrival takes a roll or ends another way, so this ends.
+        log(
+          "info",
+          `the sparkles of ${name} are not where they were, ${rollsLeft()} rolls left: arrive there anew`
         );
       } else if (result === "stuck") {
         return over(`the rolls for ${name} stopped counting`, true);
