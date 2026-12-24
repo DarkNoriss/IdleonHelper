@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import type { Rates } from "@/shared/construction/rules";
 import { CogKinds } from "./cog-kinds";
 import { type ConstructionGlance, hasCogs } from "./glance";
+import { LeftToYou } from "./left-to-you";
 import { type RowKey, Rows } from "./rows";
 import { type GlanceState, useGlance } from "./use-glance";
 import { amount, RATE_NAMES } from "./words";
@@ -124,6 +125,7 @@ export const ConstructionView = ({
           .
         </Alert>
       )}
+      <LeftToYou glance={glance} />
       <Rows glance={glance} onOpen={setOpen} open={open} pointed={pointed} />
       <CogKinds />
     </>

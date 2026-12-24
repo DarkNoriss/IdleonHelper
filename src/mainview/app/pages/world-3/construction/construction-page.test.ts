@@ -1,4 +1,4 @@
-// The Construction page rendered from the Sample Save (#512), and its reading
+// The Construction page rendered from the Sample Save (#512, #513), and its reading
 // of the Save off the page's thread (ADR 0014), without a clock (ADR 0043).
 import { afterAll, afterEach, describe, expect, it, spyOn } from "bun:test";
 import { createElement } from "react";
@@ -86,11 +86,79 @@ const lit = (html: string): number[] =>
     Number(/data-place="(\d+)"/.exec(tag)![1])
   );
 
+/** The three rates of the head. */
+const head = (data: Record<string, unknown> = {}): string => {
+  const html = render(data);
+  return text(html.slice(0, html.indexOf("data-row")).split("<h2")[0]!);
+};
+
+const list = (length: number, values: Record<number, unknown>) =>
+  Array.from({ length }, (_, i) => values[i] ?? 0);
+
+/** Every Building at one level but these, all paid unless named. */
+const tower = ({
+  levels = {},
+  unpaid = [],
+  slots = [],
+  progress = {},
+  makers = [0, 0, 0, 0],
+  others = 1,
+}: {
+  levels?: Record<number, unknown>;
+  unpaid?: number[];
+  slots?: number[];
+  progress?: Record<number, number>;
+  makers?: unknown[];
+  others?: number;
+}) => {
+  const all = Array.from({ length: 27 }, (_, i) => levels[i] ?? others);
+  return {
+    Tower: JSON.stringify([
+      ...all,
+      ...all.map((level, i) =>
+        unpaid.includes(i) ? Number(level) + 1 : level
+      ),
+      ...Array.from({ length: 8 }, (_, i) => slots[i] ?? -1),
+      ...makers,
+      ...list(27, progress),
+    ]),
+  };
+};
+
+/** The salts the account had (#464), all in the storage chest. */
+const SALTS = {
+  ChestOrder: JSON.stringify([1, 2, 3, 4, 5, 6].map((i) => `Refinery${i}`)),
+  ChestQuantity: JSON.stringify([77, 10_088_508, 0, 21, 1_542_656, 441_079]),
+  ...Object.fromEntries(
+    Array.from({ length: 12 }, (_, i) => [
+      [`InventoryOrder_${i}`, '["Blank"]'],
+      [`ItemQTY_${i}`, "[0]"],
+    ]).flat()
+  ),
+};
+/** All 8 Build slots, with the World 3 merit. */
+const EIGHT_SLOTS = {
+  GemItemsPurchased: JSON.stringify(list(200, { 117: 4, 118: 6 })),
+};
+const optLacc = (values: Record<number, unknown>) => ({
+  OptLacc: JSON.stringify(list(600, { 311: "n", ...values })),
+});
+
+const part = (html: string, attribute: string, value: string | number) => {
+  const from = html.indexOf(`${attribute}="${value}"`);
+  if (from === -1) {
+    return null;
+  }
+  const rest = html.slice(from + attribute.length + String(value).length + 3);
+  const end = /<\/tr>|<\/li>|data-build-slot=|<table/.exec(rest);
+  return text(`<i ${rest.slice(0, end?.index)}`.replace(/<[^>]*$/, ""));
+};
+
 describe("the head", () => {
   // The rates at which the game filled Buildings and Flags: 1.03775e18 and
   // 1.585659e16; the EXP is the sum the game wrote for its characters.
   it("shows the three rates as the Save has them", () => {
-    const page = text(render(GEM_SHOP));
+    const page = head(GEM_SHOP);
     expect(page).toContain("build rate, per hour 1038Q");
     expect(page).toContain("Construction EXP, per hour 7957Q");
     expect(page).toContain("Flaggy rate, per hour 16Q");
@@ -98,7 +166,7 @@ describe("the head", () => {
   });
 
   it("calls the Flaggy rate a least one while the gem shop is unknown", () => {
-    const page = text(render());
+    const page = head();
     expect(page).toContain(
       "Flaggy rate, per hour at least 3965T the gem shop's part is unknown"
     );
@@ -106,17 +174,16 @@ describe("the head", () => {
   });
 
   it("calls every rate a least one while a Cog on the board is unreadable", () => {
-    const page = text(
-      render({ ...GEM_SHOP, ...cogs({ 1: { name: "Cog0A00", a: "x" } }) })
-    );
+    const page = head({
+      ...GEM_SHOP,
+      ...cogs({ 1: { name: "Cog0A00", a: "x" } }),
+    });
     expect(page.match(/at least 0 some Cogs cannot be read/g)).toHaveLength(3);
   });
 
   it("does not doubt a rate for a Cog on a Spare place", () => {
     expect(
-      text(
-        render({ ...GEM_SHOP, ...cogs({ 120: { name: "Cog0A00", a: "x" } }) })
-      )
+      head({ ...GEM_SHOP, ...cogs({ 120: { name: "Cog0A00", a: "x" } }) })
     ).not.toContain("at least");
   });
 });
@@ -127,15 +194,17 @@ describe("the rows", () => {
       ([, row, open]) => [row, open]
     );
 
-  it("are the Flags and the Cog board, one open at a time", () => {
+  it("are the five jobs in the order they are played, one open at a time", () => {
     expect(rows(render())).toEqual([
+      ["buildings", "false"],
       ["flags", "false"],
+      ["trash", "false"],
       ["board", "true"],
+      ["collect", "false"],
     ]);
-    expect(rows(render({}, "flags"))).toEqual([
-      ["flags", "true"],
-      ["board", "false"],
-    ]);
+    expect(
+      rows(render({}, "trash")).filter(([, open]) => open === "true")
+    ).toEqual([["trash", "true"]]);
     expect(render({}, "flags")).not.toContain("data-place");
     expect(render()).not.toContain("data-slot");
   });
@@ -312,6 +381,261 @@ describe("the Flags", () => {
     const page = text(render(locked({ 5: "x" }), "flags"));
     expect(page).toContain("1 Cog slot cannot be read");
     expect(page).not.toContain("Every Cog slot is open");
+  });
+});
+
+describe("the Buildings", () => {
+  const account = render(
+    { ...SALTS, ...EIGHT_SLOTS, ...optLacc({}) },
+    "buildings"
+  );
+
+  it("have the 8 Build slots with the Trimmed ones marked", () => {
+    expect(tags(account, "data-build-slot")).toHaveLength(8);
+    expect(part(account, "data-build-slot", 0)).toStartWith(
+      "1 Trimmed Boulder Roller full"
+    );
+    // 73 hours by the research of #464.
+    expect(part(account, "data-build-slot", 1)).toContain(
+      "2 Trimmed Voidinator time to full: about 3 days"
+    );
+    expect(part(account, "data-build-slot", 3)).toContain("4 Trimmed");
+  });
+
+  it("do not state how many are Trimmed as a fact", () => {
+    expect(part(account, "data-build-slot", 4)).toContain(
+      "5 unknown whether Trimmed empty"
+    );
+    expect(text(account)).toContain("Trimmed slots: at least 4");
+    expect(text(account)).toContain(
+      "The Save proves 4 Trimmed slots; there may be more"
+    );
+  });
+
+  it("mark Full Buildings and Unpaid levels, with what each waits for", () => {
+    const states = tags(account, "data-building").map((tag) => [
+      Number(/data-building="(\d+)"/.exec(tag)![1]),
+      /data-state="(\w+)"/.exec(tag)![1],
+    ]);
+    const those = (state: string) =>
+      states
+        .flatMap(([building, is]) => (is === state ? [building as number] : []))
+        .sort((a, b) => a - b);
+    expect(those("full")).toEqual([11, 12, 16]);
+    expect(those("unpaid")).toEqual([9, 10, 13, 14, 15, 19]);
+    expect(those("open")).toEqual([17]);
+    expect(part(account, "data-building", 15)).toBe(
+      "Kraken Cosplayer 171 of 280 built Unpaid level: its salts (too few are there) 373 of salt 4"
+    );
+    expect(part(account, "data-building", 11)).toContain(
+      "172 of 280 full Full Building: to be finished in the game, then its salts (they are there) 214 of salt 2"
+    );
+    expect(part(account, "data-building", 17)).toContain(
+      "build rate; time to full: about 3 days"
+    );
+    expect(text(account)).toContain(
+      "17 Buildings are at the highest level and not in this list"
+    );
+  });
+
+  it("are named while the row is closed", () => {
+    expect(text(render({}, null))).toContain(
+      "3 Full Buildings and 6 Unpaid levels"
+    );
+  });
+
+  it("wait for a Build slot or for the Building before them", () => {
+    const html = render(
+      { ...SALTS, ...EIGHT_SLOTS, ...tower({ levels: { 1: 0, 2: 0 } }) },
+      "buildings"
+    );
+    expect(part(html, "data-building", 1)).toContain("a Build slot; time in");
+    expect(part(html, "data-building", 2)).toContain(
+      "the first level of Talent Book Library"
+    );
+  });
+
+  it("leave the 8th Build slot to the Yellow Jellyfish", () => {
+    const menagerie = JSON.stringify([
+      list(30, {}),
+      list(30, {}),
+      list(30, { 12: 1 }),
+      list(30, {}),
+    ]);
+    const html = render(
+      { ...SALTS, ...EIGHT_SLOTS, Menagerie: menagerie },
+      "buildings"
+    );
+    expect(part(html, "data-build-slot", 7)).toContain(
+      "best empty, for the Yellow Jellyfish"
+    );
+  });
+
+  it("show what the Save cannot give as unknown", () => {
+    const html = render({}, "buildings");
+    expect(part(html, "data-build-slot", 7)).toContain(
+      "unknown whether you have it"
+    );
+    expect(part(html, "data-build-slot", 0)).toContain(
+      "unknown what can go in"
+    );
+    expect(part(html, "data-building", 15)).toContain(
+      "its salts (unknown whether they are there)"
+    );
+    const unread = text(
+      render(tower({ levels: { 3: "x" }, others: 5 }), "buildings")
+    );
+    expect(unread).toContain(
+      "does not give the level of 1 Building, not in this list: Salt Lick"
+    );
+    const none = render({ Tower: "" }, "buildings");
+    expect(text(none)).toContain("The Buildings cannot be read");
+    expect(part(none, "data-build-slot", 0)).toContain("unknown");
+    expect(tags(none, "data-building")).toHaveLength(0);
+  });
+});
+
+describe("the trash", () => {
+  const same = { name: "Cog3A00", d: 100 };
+  const board = Object.fromEntries(
+    Array.from({ length: 96 }, (_, place) => [place, same])
+  );
+
+  it("opens to every Surplus Cog with its place and what it gives", () => {
+    const html = render(
+      cogs({
+        ...board,
+        108: same,
+        109: { name: "Cog3A00", d: 200 },
+        124: { name: "CogCry0A0", d: 50 },
+      }),
+      "trash"
+    );
+    expect(tags(html, "data-surplus")).toHaveLength(2);
+    expect(part(html, "data-surplus", 108)).toBe(
+      "page 1, place 1 Ulti Cog Adds 100% to the Construction EXP of every character."
+    );
+    expect(part(html, "data-surplus", 124)).toContain(
+      "page 2, place 2 Topaz, a Jewel Cog"
+    );
+    const page = text(html);
+    expect(page).toContain("2 Surplus Cogs 3 Cogs lie on Spare places");
+    expect(page).toContain("A trashed Cog is gone for good.");
+    expect(page).toContain("not from a plan for the Cog board");
+  });
+
+  it("says so when the list is empty", () => {
+    const html = render(cogs({ 108: same }), "trash");
+    expect(tags(html, "data-surplus")).toHaveLength(0);
+    expect(text(html)).toContain("No Surplus Cogs 1 Cog lies on Spare places");
+    expect(text(html)).toContain("The list is empty");
+  });
+
+  it("names the Cogs that cannot be read and so are not in it", () => {
+    const html = render(cogs({ 108: { name: "Cog3A00", d: "x" } }), "trash");
+    expect(text(html)).toContain("1 of them cannot be read");
+  });
+});
+
+describe("the new Cogs", () => {
+  // 30 x 2^3 = 240 and 10,000 x 5^5 = 31,250,000 (the doc's prices).
+  const makers = { makers: [240, 0, 1499, 31_250_000] };
+
+  it("show what waits, the Jewel Cogs left and the room", () => {
+    const page = text(
+      render({ ...tower(makers), ...optLacc({ 414: 2 }) }, "collect")
+    );
+    expect(page).toContain("10 Cogs wait at the makers");
+    expect(page).toContain("Nooby Cogs waiting 4");
+    expect(page).toContain("Decent Cogs waiting 0");
+    expect(page).toContain("Ulti Cogs waiting 6");
+    expect(page).toContain("Jewel Cogs left today 3, of 5 a day");
+    expect(page).toMatch(/Spare places free \d+, of 120/);
+    expect(page).toContain(
+      "Spare places to keep free 8: two days of Small cogs, 2 a day, plus 4"
+    );
+  });
+
+  it("say when too few Ulti Cogs wait for a Jewel Cog", () => {
+    const few = tower({ makers: [0, 0, 0, 31_249_999] });
+    expect(text(render({ ...few, ...optLacc({}) }, "collect"))).toContain(
+      "5, of 5 a day, too few Ulti Cogs wait: they come from 6 on"
+    );
+  });
+
+  it("show what the Save cannot give as unknown, never as 0", () => {
+    const page = text(
+      render(tower({ makers: ["x", "x", "x", "x"] }), "collect")
+    );
+    expect(page).toContain("Cogs waiting: unknown");
+    expect(page).toContain("Ulti Cogs waiting unknown");
+    expect(page).toContain("Jewel Cogs left today unknown, of 5 a day");
+    expect(page).toContain("Spare places to keep free unknown");
+  });
+});
+
+describe("what is left to you", () => {
+  const left = (data: Record<string, unknown>, key: string) =>
+    part(render(data, null), "data-left", key);
+
+  it("names the missing salts with how many are needed and there", () => {
+    expect(left(SALTS, "salts")).toContain(
+      "salt 1: 742 needed, 77 there; salt 3: 726 needed, 0 there; salt 4: 373 needed, 21 there."
+    );
+    expect(left({}, "salts")).toContain(
+      "salt 1: 742 needed, unknown how many are there"
+    );
+    expect(left({ ...SALTS, ...tower({}) }, "salts")).toBeNull();
+  });
+
+  it("names a waiting pick of the Yellow Jellyfish", () => {
+    const jellyfish = (progress: unknown, unlocked = 1) => ({
+      Menagerie: JSON.stringify([
+        list(30, { 15: progress }),
+        list(30, {}),
+        list(30, { 12: unlocked }),
+        list(30, {}),
+      ]),
+    });
+    expect(left(jellyfish(200_000), "jellyfish")).toContain(
+      ": a pick waits in the Menagerie."
+    );
+    expect(left(jellyfish("x"), "jellyfish")).toContain("unknown whether");
+    expect(left(jellyfish(50_000), "jellyfish")).toBeNull();
+    expect(left(jellyfish(200_000, 0), "jellyfish")).toBeNull();
+  });
+
+  it("names what would add a Trimmed slot, a Build slot or a Spare place", () => {
+    const young = {
+      ...cogs({}),
+      ...optLacc({ 311: "_" }),
+      GemItemsPurchased: JSON.stringify(list(200, { 117: 1 })),
+      BribeStatus: JSON.stringify(list(41, {})),
+    };
+    expect(left(young, "trimmed")).toMatch(
+      /^One more Trimmed slot \(at least 3 now\)\s*: each of these adds one: Golden Square of the Event Shop; Minehead bonus 18/
+    );
+    expect(left(young, "build")).toContain(
+      "One more Build slot (5 of 8 now): the gem shop (1 bought)"
+    );
+    expect(left(young, "spare")).toContain("4 for the bribe");
+    expect(left(EIGHT_SLOTS, "build")).toBeNull();
+    expect(left({}, "spare")).toBeNull();
+    expect(left({}, "build")).toContain("how many you bought is unknown");
+  });
+
+  it("is not there when nothing is", () => {
+    const glance = readGlance(
+      saveText({ ...EIGHT_SLOTS, ...optLacc({}), ...tower({}) })
+    )!;
+    glance.jobs.leftToYou.more.trimmedSlots = null;
+    const html = renderToStaticMarkup(
+      createElement(ConstructionView, {
+        state: { kind: "ready", glance, newer: false },
+      })
+    );
+    expect(html).not.toContain("data-left");
+    expect(html).not.toContain("Left to you");
   });
 });
 

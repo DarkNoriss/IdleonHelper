@@ -5,8 +5,10 @@ import {
   COLUMNS,
   type Rates,
   SIDE_FROM,
+  SPARE_FROM,
 } from "@/shared/construction/rules";
 import { SQUARES, squareAt } from "@/shared/research/tables";
+import type { AtLeast } from "@/types/construction-save";
 
 export const count = (n: number, one: string, many = `${one}s`): string =>
   `${n} ${n === 1 ? one : many}`;
@@ -25,6 +27,12 @@ export const amount = (n: number): string =>
     : n < 100
       ? DECIMAL.format(n)
       : notateNumber(n);
+
+/** A count that is spent or compared, in full. */
+export const whole = (n: number): string => n.toLocaleString("en-US");
+
+export const atLeastText = ({ atLeast, exact }: AtLeast): string =>
+  exact ? String(atLeast) : `at least ${atLeast}`;
 
 export const percent = (n: number): string => `${DECIMAL.format(n)}%`;
 
@@ -61,10 +69,18 @@ export const RATE_NAMES: Record<keyof Rates, string> = {
   flaggyRate: "Flaggy rate",
 };
 
-/** Where a place of `CogO` is, on the Cog board or in a Side column. */
+/** Of Spare places, in the game. */
+const PAGE = 15;
+
+/** Where a place of `CogO` is: on the Cog board, in a Side column or a Spare
+ *  place. */
 export const placeText = (place: number): string => {
   if (place < BOARD_PLACES) {
     return `row ${Math.floor(place / COLUMNS) + 1}, column ${(place % COLUMNS) + 1}`;
+  }
+  if (place < SIDE_FROM) {
+    const spare = place - SPARE_FROM;
+    return `page ${Math.floor(spare / PAGE) + 1}, place ${(spare % PAGE) + 1}`;
   }
   const k = place - SIDE_FROM;
   return `${k < 12 ? "left" : "right"} Side column, place ${(k % 12) + 1}`;
