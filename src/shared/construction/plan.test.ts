@@ -13,7 +13,12 @@ import {
 } from "./rules";
 import { surplusCogs } from "./surplus";
 import { playOnPaper } from "./testing/paper-game";
-import { GEM_SHOP, sampleConstruction, withCogs } from "./testing/sample";
+import {
+  classes,
+  GEM_SHOP,
+  sampleConstruction,
+  withCogs,
+} from "./testing/sample";
 
 const SAVE = sampleConstruction(GEM_SHOP);
 const ACCOUNT = constructionCogs(SAVE);
@@ -97,12 +102,17 @@ describe("the Sample Save's plan", () => {
     expect(staying).toEqual([]);
   });
 
-  it("leaves one character at the best maker and brings others in", () => {
-    const { layout } = planned("auto");
+  // 57 and 58 are taken to be the Royal Guardian and the Divine Knight (ADR 0066).
+  it.each(GOALS)("has only the two builders on the board, for %s", (goal) => {
+    const { layout } = planned(goal);
     const characters = (from: number, to: number) =>
-      layout.slice(from, to).filter((id) => id !== EMPTY).length;
-    expect(characters(105, 108)).toBeGreaterThanOrEqual(1);
-    expect(characters(96, 108)).toBeLessThan(9);
+      layout
+        .slice(from, to)
+        .filter((id) => ACCOUNT.cogs[id]?.kind === "player")
+        .sort((a, b) => a - b);
+    expect(characters(0, 96)).toEqual([57, 58]);
+    expect(characters(105, 108)).toEqual([105, 106, 107]);
+    expect(characters(96, 108)).toHaveLength(9);
   });
 
   it("uses no Surplus Cog", () => {
@@ -238,7 +248,7 @@ describe("Excogia", () => {
 const tower = (values: Record<number, number>) =>
   JSON.stringify(Array.from({ length: 100 }, (_, i) => values[i] ?? 0));
 
-describe("characters at the makers", () => {
+describe("characters at the makers, with no Divine Knight or Royal Guardian", () => {
   /** Characters of 1000 an hour: one on the board, one at the Decent maker,
    *  which has this much progress, and two at the Ulti maker. */
   const makers = (progress: number) =>
@@ -285,6 +295,71 @@ describe("characters at the makers", () => {
 
   it("are not said to stay for that while a Spare place is free", () => {
     expect(plan(onlyOpen(makers(0), [40])).staying).toEqual([]);
+  });
+});
+
+describe("a Divine Knight and a Hunter", () => {
+  /** The Hunter builds less, and the Divine Knight is at the Ulti maker. */
+  const swapped = withCogs(
+    { 40: player(1, { a: 10 }), 105: player(2) },
+    classes(12)
+  );
+
+  it("change places, though the board gets worse by it", () => {
+    const { layout, drags } = plan(swapped);
+    const place = layout.indexOf(105);
+    expect(place).toBeGreaterThanOrEqual(0);
+    expect(place).toBeLessThan(96);
+    expect(layout.slice(96, 108)).toContain(40);
+    const account = constructionCogs(swapped);
+    expect(playOnPaper(account, account.layout, drags)).toEqual(layout);
+  });
+
+  it("stay changed when it is planned again", () => {
+    const { layout } = plan(swapped);
+    expect(plan(swapped, "auto", { layout })).toMatchObject({
+      layout,
+      drags: [],
+      gain: 0,
+    });
+  });
+
+  it("stay where the plan has them when one lay on the only Spare place", () => {
+    const save = {
+      ...onlyOpen(
+        withCogs(
+          {
+            40: { name: "Cog3A00", a: 5 },
+            105: player(1),
+            108: player(2, { a: 10 }),
+          },
+          classes(12)
+        ),
+        [40]
+      ),
+      sparePlacesUsable: { atLeast: 1, exact: true },
+    };
+    const { layout, drags } = plan(save);
+    expect(layout[40]).toBe(105);
+    const account = constructionCogs(save);
+    expect(playOnPaper(account, account.layout, drags)).toEqual(layout);
+    expect(plan(save, "auto", { layout }).drags).toEqual([]);
+  });
+
+  it("leave a worse board behind when the Hunter was on it too", () => {
+    const both = withCogs(
+      { 40: player(1, { a: 900 }), 41: player(2) },
+      classes(12)
+    );
+    const { layout, gain, now, planned: rates } = plan(both);
+    expect(layout.slice(96, 108)).toContain(40);
+    expect(gain).toBeLessThan(0);
+    expect(rates.buildRate).toBeLessThan(now.buildRate);
+  });
+
+  it("are left alone by a plan of the board alone", () => {
+    const { layout } = plan(swapped, "auto", { scope: "board" });
+    expect(layout[105]).toBe(105);
   });
 });
 
