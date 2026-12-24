@@ -46,6 +46,7 @@ const state: AppState = {
   scriptConfigs: {},
   sushiAuto: null,
   constructionJewelCogs: null,
+  constructionBoard: null,
   researchTrip: { rolls: null, notSeen: [], found: [] },
   researchRate: null,
   researchAdditive: null,

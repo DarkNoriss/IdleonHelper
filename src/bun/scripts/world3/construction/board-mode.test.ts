@@ -1,0 +1,400 @@
+import { describe, expect, test } from "bun:test";
+import sampleSave from "../../../../../docs/game-data/sample-save.json";
+import {
+  type KeptBoard,
+  keepBoard,
+} from "../../../../shared/construction/kept-board";
+import { constructionCogs } from "../../../../shared/construction/rules";
+import {
+  GEM_SHOP,
+  sampleConstruction,
+} from "../../../../shared/construction/testing/sample";
+import type { RawJson } from "../../../../types/raw-json";
+import type { BoardLaying } from "../../../../types/scripts";
+import { OperationCancelledError } from "../../../utils/cancellation-token";
+import { boardJob, type BoardRequest } from "./board-job";
+import { type BoardDeps, runBoard } from "./board-mode";
+import { createCogMemory } from "./cog-memory";
+import { type CogsOptions, createCogsSim } from "./testing/cogs-sim";
+import type { LaidOptions } from "./testing/laid-cogs";
+
+/** The Sample Save with places of its Cogs changed around. */
+const savedAs = (
+  swaps: readonly (readonly [number, number])[] = []
+): RawJson => {
+  const names = JSON.parse(sampleSave.data.CogO) as string[];
+  const numbers = JSON.parse(sampleSave.data.CogM) as Record<string, unknown>;
+  for (const [a, b] of swaps) {
+    [names[a], names[b]] = [names[b]!, names[a]!];
+    const [na, nb] = [numbers[a], numbers[b]];
+    delete numbers[a];
+    delete numbers[b];
+    if (nb !== undefined) {
+      numbers[a] = nb;
+    }
+    if (na !== undefined) {
+      numbers[b] = na;
+    }
+  }
+  return {
+    ...sampleSave,
+    data: {
+      ...sampleSave.data,
+      ...GEM_SHOP,
+      CogO: JSON.stringify(names),
+      CogM: JSON.stringify(numbers),
+    },
+  } as unknown as RawJson;
+};
+const construction = (raw: RawJson) =>
+  sampleConstruction(raw.data as unknown as Record<string, unknown>);
+
+const saved = construction(savedAs());
+const { layout } = constructionCogs(saved);
+const LOCKED = [...saved.board, ...saved.sideColumns]
+  .filter(({ open }) => open !== true)
+  .map(({ slot }) => slot);
+const FLAGS = saved.flags.filter((flag) => typeof flag === "number");
+
+/** Two places with the same Cog, whose printed build rate is 0. */
+const topazWithoutBuild = (): [number, number] => {
+  const { cogs } = constructionCogs(saved);
+  const [a, b] = saved.board
+    .map(({ place }) => place)
+    .filter(
+      (place) =>
+        cogs[place]?.name === "CogCry0" && cogs[place].own.buildRate === 0
+    );
+  return [a!, b!];
+};
+
+/** A board to lay: these places of the one there change around. */
+const target = (...swaps: [number, number][]) => {
+  const wanted = [...layout];
+  for (const [a, b] of swaps) {
+    [wanted[a], wanted[b]] = [wanted[b]!, wanted[a]!];
+  }
+  return wanted;
+};
+
+const sim = ({
+  wanted = target([3, 108], [30, 109]),
+  later = null,
+  prints,
+  ...options
+}: Partial<CogsOptions> & {
+  wanted?: readonly number[];
+  /** The Save that comes when one is waited for. */
+  later?: RawJson | null;
+  prints?: LaidOptions["prints"];
+} = {}) => {
+  const run = createCogsSim({
+    save: savedAs(),
+    locked: Object.fromEntries(LOCKED.map((slot) => [slot, 5])),
+    flags: FLAGS,
+    laid: { save: saved, layout, prints },
+    ...options,
+  });
+  const memory = createCogMemory();
+  const published: BoardLaying[] = [];
+  const kept: KeptBoard[] = [];
+  const asked: BoardRequest[] = [];
+  const { deps } = run;
+  let raw = options.save ?? savedAs();
+  let receivedAt = deps.now();
+  const snapshot = () =>
+    ({
+      save: raw,
+      receivedAt,
+      lastUpdated: receivedAt,
+      fromCache: false,
+    }) as never;
+  const waits: number[] = [];
+  deps.save = {
+    latest: snapshot,
+    waitForNewer: async (_, { timeoutMs }) => {
+      waits.push(timeoutMs);
+      await deps.wait(later === null ? timeoutMs : 60_000);
+      if (later === null) {
+        return null;
+      }
+      // The game has played on.
+      raw = {
+        ...later,
+        data: { ...later.data, PlayedOn: receivedAt },
+      } as unknown as RawJson;
+      receivedAt = deps.now();
+      return snapshot();
+    },
+  };
+  const board: BoardDeps = {
+    ...deps,
+    memory,
+    publish: (laying) => published.push(laying),
+    keepUntouched: (make) => {
+      if (kept.length === 0) {
+        kept.push(make());
+      }
+    },
+    plan: async (request) => {
+      asked.push(request);
+      // The board that is wanted, by the Cogs of the first Save.
+      return boardJob({
+        ...request,
+        given: givenOf(wanted),
+      });
+    },
+  };
+  return {
+    ...run,
+    memory,
+    published,
+    kept,
+    asked,
+    waits,
+    lay: () => runBoard(board, { goal: "auto", given: null }),
+    drags: () => run.cogs.did.filter((one) => one.startsWith("drag ")),
+  };
+};
+const givenOf = (wanted: readonly number[]): KeptBoard =>
+  keepBoard(saved, wanted);
+const failure = (run: Promise<unknown>): Promise<string> =>
+  run.then(
+    () => "it did not fail",
+    (error: Error) => error.message
+  );
+const said = ({ logs }: { logs: string[] }) => logs.join("\n");
+
+describe("laying a plan", () => {
+  test("drags every Cog where it belongs, and leaves all switches off", async () => {
+    const run = sim({ at: "world", switches: { trash: true, shelf: true } });
+    expect(await run.lay()).toEqual({ drags: 2, lost: 0, end: "laid" });
+    expect(run.drags()).toHaveLength(2);
+    const { board } = run.laid!;
+    expect(board.layout[3]).toBe(108);
+    expect(board.layout[30]).toBe(109);
+    expect(run.screen.at).toBe("world");
+    expect(run.cogs.switches).toEqual({
+      shelf: false,
+      placeFlags: false,
+      trash: false,
+    });
+    expect(run.cogs.display).toBe(0);
+    expect(run.published).toEqual([{ at: expect.any(Number), off: [] }]);
+    expect(said(run)).toContain("the Cog board is laid: build rate");
+  });
+
+  test("a second press moves nothing, although the Save is still the old one", async () => {
+    const run = sim();
+    await run.lay();
+    const clicks = run.screen.clicks.length;
+    expect(await run.lay()).toEqual({
+      drags: 0,
+      lost: 0,
+      end: "nothing to do",
+    });
+    expect(run.screen.clicks).toHaveLength(clicks);
+    expect(said(run)).toContain(
+      "nothing to do: the Cog board is good as it is"
+    );
+  });
+
+  test("a character from a maker goes through a Spare place, on whatever page", async () => {
+    const run = sim({ wanted: target([96, 40]) });
+    await run.lay();
+    expect(run.laid!.board.layout[40]).toBe(96);
+    // Out to the Spare place, onto the board, and the other Cog to the maker.
+    expect(run.drags()).toHaveLength(3);
+    expect(run.cogs.switches.shelf).toBe(false);
+  });
+
+  test("a Small cog into a Side column, from a page further on", async () => {
+    const small = saved.sparePlaces.findLast(
+      ({ cog }) => cog !== null && cog !== "empty" && cog.kind === "small"
+    )!.place;
+    const run = sim({ wanted: target([228, small]) });
+    await run.lay();
+    // Which of the same Small cogs it is does not matter.
+    const { cogs } = constructionCogs(saved);
+    expect(cogs[run.laid!.board.layout[228]!]!.name).toBe(cogs[small]!.name);
+  });
+
+  test("a joined Excogia square, whose pieces look different", async () => {
+    const run = sim({
+      wanted: target([60, 62], [61, 63], [72, 74], [73, 75]),
+    });
+    expect((await run.lay()).end).toBe("laid");
+    expect(run.laid!.board.layout[62]).toBe(60);
+  });
+
+  test("the board before our first drag is kept", async () => {
+    const run = sim();
+    await run.lay();
+    expect(run.kept).toEqual([keepBoard(saved, layout)]);
+  });
+});
+
+describe("a drag that goes wrong", () => {
+  test("a lost one is sent again", async () => {
+    const run = sim({ drags: (nth) => (nth === 1 ? "lost" : "lands") });
+    expect(await run.lay()).toEqual({ drags: 2, lost: 1, end: "laid" });
+    expect(run.laid!.board.layout[3]).toBe(108);
+  });
+
+  test("one that never lands: it waits for a newer Save, and plans once more", async () => {
+    const run = sim({
+      drags: (nth) => (nth <= 3 ? "lost" : "lands"),
+      later: savedAs(),
+    });
+    expect(await run.lay()).toEqual({ drags: 2, lost: 3, end: "laid" });
+    expect(said(run)).toContain("did nothing 3 times");
+    expect(run.waits).toHaveLength(1);
+    expect(run.asked).toHaveLength(2);
+  });
+
+  test("without a newer Save the Cogs stay as they are", async () => {
+    const run = sim({ drags: () => "lost" });
+    expect((await run.lay()).end).toBe("off");
+    expect(run.waits).toEqual([5 * 60_000]);
+    expect(said(run)).toContain("no newer Save came");
+    expect(run.screen.at).toBe("world");
+  });
+
+  test("one that ends elsewhere stops the laying", async () => {
+    const run = sim({ drags: (nth) => (nth === 1 ? "elsewhere" : "lands") });
+    await run.lay();
+    expect(run.drags()).toHaveLength(1);
+    expect(said(run)).toContain("cannot be told");
+    // Only a later Save tells where the Cogs lie.
+    expect(run.memory.now(saved, 0)).toBeNull();
+  });
+
+  test("two that look alike are dragged once, and taken as landed", async () => {
+    // Two Topaz Cogs that print 0 wherever they lie.
+    const alike = topazWithoutBuild();
+    const run = sim({ wanted: target(alike), drags: () => "lost" });
+    await run.lay();
+    expect(said(run)).not.toContain("did nothing");
+    expect(run.memory.now(saved, 0)!.layout[alike[0]]).toBe(alike[1]);
+  });
+
+  test("no drag goes out while trash does not read off", async () => {
+    const run = sim({
+      drags: (_, cogs) => {
+        cogs.switches.trash = true;
+        return "lands";
+      },
+    });
+    expect(await failure(run.lay())).toContain("trash does not read off");
+    expect(run.drags()).toHaveLength(1);
+    expect(run.cogs.did).toEqual([
+      "dragged with trash on",
+      expect.stringContaining("drag "),
+    ]);
+  });
+});
+
+describe("the totals", () => {
+  const wrong: LaidOptions["prints"] = (total, value) =>
+    total === "buildRate" ? value * 1.03 : value;
+
+  test("not as the rules give before the first drag: nothing moves, and the page gets both numbers", async () => {
+    const run = sim({ prints: wrong });
+    expect((await run.lay()).end).toBe("off");
+    expect(run.drags()).toEqual([]);
+    const [{ off } = { off: [] }] = run.published;
+    expect(off).toHaveLength(1);
+    expect(off[0]!.total).toBe("buildRate");
+    expect(off[0]!.screen / off[0]!.rules).toBeCloseTo(1.03, 1);
+  });
+
+  test("a Save that shows the Cogs as known: the formula is off", async () => {
+    const run = sim({ prints: wrong, later: savedAs() });
+    expect((await run.lay()).end).toBe("off");
+    expect(said(run)).toContain("the formula is off");
+    expect(run.asked).toHaveLength(1);
+  });
+
+  test("a Save that shows them elsewhere: it plans again from there", async () => {
+    // The player changed two Cogs around since the first Save.
+    const moved = target([0, 57]);
+    const run = sim({
+      laid: { save: saved, layout: moved },
+      later: savedAs([[0, 57]]),
+    });
+    expect((await run.lay()).end).toBe("laid");
+    expect(said(run)).toContain("elsewhere");
+    expect(run.asked).toHaveLength(2);
+  });
+
+  test("off after the last drag: the board stays", async () => {
+    const run: ReturnType<typeof sim> = sim({
+      prints: (total, value) =>
+        run.drags().length === 2 && total === "flaggyRate"
+          ? value * 1.05
+          : value,
+    });
+    expect((await run.lay()).end).toBe("off");
+    expect(run.drags()).toHaveLength(2);
+    expect(said(run)).toContain("the totals after the last drag");
+  });
+
+  test("that do not read: nothing moves", async () => {
+    const run = sim({ covered: (read) => read === "totals" });
+    expect(await failure(run.lay())).toContain("they do not read");
+    expect(run.drags()).toEqual([]);
+  });
+
+  test("that the Save cannot give: no input at all", async () => {
+    const without = {
+      ...savedAs(),
+      data: { ...savedAs().data, GemItemsPurchased: undefined },
+    } as unknown as RawJson;
+    const run = sim({ save: without });
+    expect(await failure(run.lay())).toContain("the gem shop's part");
+    expect(run.drags()).toEqual([]);
+  });
+});
+
+describe("a stop in the middle", () => {
+  test("nothing is put back, and the next Run goes on from there", async () => {
+    let isStopped = false;
+    const run = sim({
+      wanted: target([3, 108], [30, 109], [15, 110]),
+      drags: (nth) => {
+        isStopped = nth === 2;
+        return "lands";
+      },
+    });
+    const { deps } = run;
+    const read = deps.game.readSlots;
+    deps.game.readSlots = async (...args) => {
+      if (isStopped) {
+        isStopped = false;
+        throw new OperationCancelledError();
+      }
+      return read(...args);
+    };
+    await failure(run.lay());
+    expect(run.drags()).toHaveLength(2);
+    expect(run.memory.pending()).not.toBeNull();
+    expect(await run.lay()).toMatchObject({ drags: 1, end: "laid" });
+    expect(said(run)).toContain("it landed");
+    expect(run.drags()).toHaveLength(3);
+    expect(run.waits).toEqual([]);
+  });
+});
+
+test("after a Game restart it waits for a Save of the restarted game", async () => {
+  const run = sim({ later: savedAs() });
+  run.memory.forgetGame(run.deps.now());
+  await run.lay();
+  expect(run.waits).toHaveLength(1);
+});
+
+test("without a Save nothing is sent", async () => {
+  const run = sim();
+  run.memory.forgetGame(run.deps.now());
+  expect((await run.lay()).end).toBe("no Save");
+  expect(run.screen.clicks).toEqual([]);
+});

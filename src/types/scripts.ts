@@ -1,3 +1,6 @@
+import type { CogBoardGoal } from "@/shared/construction/goal";
+import type { KeptBoard } from "@/shared/construction/kept-board";
+import type { Total } from "@/shared/construction/totals";
 import type { FreezeState } from "@/shared/freeze";
 import type {
   LastRuns,
@@ -75,11 +78,20 @@ export type BuildingLevel = { building: number; level: number };
 /** The Construction Script's modes with their args. `buildings` pays the levels
  *  it is given and no others; without a list, those its plan pays.
  *  `flags` stands the Flags on the planned Cog slots.
+ *  `board` lays the Cog board for a goal; the dev command server can give it a
+ *  board to lay as it is.
  *  `collect` takes the new Cogs, to the Spare places kept free. */
 export type ConstructionArgs =
   | ["buildings", (readonly BuildingLevel[] | undefined)?]
   | ["flags"]
-  | ["collect"];
+  | ["collect"]
+  | ["board", CogBoardGoal, KeptBoard?];
+
+/** A total beside the Cog board that is not what the rules give. */
+export type TotalOff = { total: Total; screen: number; rules: number };
+
+/** How the last laying of the Cog board ended: with no total off it is laid. */
+export type BoardLaying = { at: number; off: TotalOff[] };
 
 /** The Jewel Cogs left today as the `collect` mode last saw it in the game. */
 export type JewelCogsSeen = { left: number; seenAt: number };
@@ -322,6 +334,7 @@ export type AppState = {
   /** Auto's Live Cycle (#278): the Cycle it plays or just ended; null until one starts. */
   sushiAuto: LiveCycle | null;
   constructionJewelCogs: JewelCogsSeen | null;
+  constructionBoard: BoardLaying | null;
   researchTrip: ResearchTripState;
   /** null until a Run has read it. */
   researchRate: ResearchRate | null;

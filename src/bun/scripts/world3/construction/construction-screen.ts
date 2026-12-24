@@ -373,6 +373,8 @@ export const readTotals = async (
 /** What the Cog board shows on its Cogs. */
 export type DisplayMode = "none" | "buildRate" | "flaggyRate" | "exp";
 
+/** A click here goes on to the next mode: none, build, Flaggy, EXP. */
+export const DISPLAY_SWITCH: Point = { x: 375, y: 64 };
 const DISPLAY: Point = { x: 375, y: 58 };
 const DISPLAY_LABEL = { width: 40, height: 14, brightV: 240 } as const;
 const DISPLAY_BRIGHT = new Map<number, DisplayMode>([

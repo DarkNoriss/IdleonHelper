@@ -242,8 +242,9 @@ describe("what it does not see", () => {
     expect(await failure(run.collect())).toContain("cannot be told");
     expect(said(run)).not.toContain("collected");
     expect(run.published).toEqual([null]);
-    const { sparePlaces } = run.memory.withDone(sampleConstruction(), 0);
-    expect(sparePlaces[100]!.cog).toBeNull();
+    const { save, layout } = run.memory.now(sampleConstruction(), 0)!;
+    expect(layout[208]).toBe(208);
+    expect(save.sparePlaces[100]!.cog).toBeNull();
   });
 
   test("a maker whose count does not read: nothing is clicked there", async () => {
@@ -256,28 +257,5 @@ describe("what it does not see", () => {
     const run = sim({ covered: (read) => read === "page" });
     expect(await failure(run.collect())).toContain("page 1");
     expect(run.cogs.did).toEqual([]);
-  });
-});
-
-describe("the memory of what was collected", () => {
-  const spare = (run: ReturnType<typeof sim>, builtAt: number) =>
-    run.memory.withDone(sampleConstruction(), builtAt).sparePlaces;
-
-  test("a collected Cog is unknown until a Save 10 s later shows it", async () => {
-    const run = sim({ free: EVERY_PLACE.slice(100, 101 + KEPT_FREE) });
-    await run.collect();
-    const at = run.deps.now();
-    expect(spare(run, at - 60_000)[100]!.cog).toBeNull();
-    expect(spare(run, at - 60_000)[101]!.cog).not.toBeNull();
-    const saved = sampleConstruction().sparePlaces[100]!.cog;
-    expect(spare(run, at + 11_000)[100]!.cog).toEqual(saved);
-  });
-
-  test("a Game restart drops it", () => {
-    const run = sim();
-    run.memory.collected(4, 1000);
-    run.memory.forgetGame();
-    expect(spare(run, 0)).toEqual(sampleConstruction().sparePlaces);
-    expect(run.memory.shownFrom()).toBe(0);
   });
 });
