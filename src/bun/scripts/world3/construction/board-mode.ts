@@ -150,7 +150,7 @@ export const runBoard = async (
 
   if (memory.pending() !== null) {
     log("info", "see what came of the last drag of the Run before");
-    await inConstruction(deps, () => settle(deps));
+    await inConstruction(deps, settle);
   }
   const latest = save.latest();
   let known = memory.now(saved, latest === null ? 0 : memory.builtAt(latest));
@@ -192,7 +192,7 @@ export const runBoard = async (
     );
     const from: KnownCogs = known;
     try {
-      await inConstruction(deps, () => lay(deps, from, job, done), {
+      await inConstruction(deps, (inside) => lay(inside, from, job, done), {
         // The screen is left in order first, then the Save decides.
         isExpected: (error) => error instanceof Doubtful,
       });
@@ -468,8 +468,12 @@ const lay = async (
 
   // ── The job ──────────────────────────────────────────────────────────────
 
-  // Before anything is clicked: without the totals no Cog may move.
+  // Before anything is clicked: without the totals no Cog may move, and a
+  // board is laid whole or not at all.
   totalsOf(known.layout);
+  await deps.keepOff?.(
+    job.drags.flatMap(({ from, to }) => [cogPoint(from), cogPoint(to)])
+  );
   await openCogs(deps);
   await reachOrStop(deps, "switch Place Flags off", {
     read: () => readSwitch(game, "placeFlags"),

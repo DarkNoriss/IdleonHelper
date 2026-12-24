@@ -7,6 +7,7 @@ import type { Point, ReadSlotsRequest, SlotRead } from "../../../../game/game";
 import type { SpareSeen } from "../construction-screen";
 import {
   createConstructionSim,
+  isOnGift,
   nothing,
   type SimState,
   type TabSim,
@@ -57,6 +58,7 @@ export type CogsOptions = {
   drags?: (nth: number, cogs: CogsState) => "lands" | "lost" | "elsewhere";
   /** What a collected Cog looks like; a plain Cog unless said. */
   looks?: "cog" | "other";
+  giftBar?: boolean;
   save: RawJson | null;
   at?: SimState["at"];
   tab?: SimState["tab"];
@@ -393,6 +395,7 @@ export const createCogsSim = (options: CogsOptions) => {
     at: options.at,
     tab: options.tab ?? "cogs",
     loses: options.loses,
+    giftBar: options.giftBar,
     onClick: (click) => options.onClick?.(click, cogs),
     cogsTab,
   });
@@ -401,6 +404,9 @@ export const createCogsSim = (options: CogsOptions) => {
     ...deps.game,
     drag: async (from, to) => {
       dragged++;
+      if (options.giftBar && (isOnGift(from) || isOnGift(to))) {
+        state.clicks.push("gift");
+      }
       const end = options.drags?.(dragged, cogs) ?? "lands";
       if (end === "lost" || state.at !== "construction") {
         return;
