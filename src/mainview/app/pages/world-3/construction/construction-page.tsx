@@ -10,7 +10,7 @@ import { CogKinds } from "./cog-kinds";
 import { type ConstructionGlance, hasCogs } from "./glance";
 import { LeftToYou } from "./left-to-you";
 import { newBoard } from "./plan-words";
-import { type RowKey, Rows } from "./rows";
+import { type RowButtons, type RowKey, Rows } from "./rows";
 import { type BoardPlanState, useBoardPlan } from "./use-board-plan";
 import { type GlanceState, useGlance } from "./use-glance";
 import { amount, RATE_NAMES, timesText } from "./words";
@@ -120,12 +120,14 @@ export const ConstructionView = ({
   opened = "board",
   viewed = "changes",
   pointed = null,
+  buttons,
 }: {
   state: GlanceState;
   plan: BoardPlanState;
   viewed?: LayoutView;
   opened?: RowKey | null;
   pointed?: number | null;
+  buttons?: RowButtons;
 } & Pick<Planned, "goal" | "onGoal">) => {
   const [open, setOpen] = useState<RowKey | null>(opened);
   const [view, setView] = useState<LayoutView>(viewed);
@@ -159,6 +161,7 @@ export const ConstructionView = ({
       )}
       <LeftToYou glance={glance} />
       <Rows
+        buttons={buttons}
         glance={glance}
         onOpen={setOpen}
         open={open}
@@ -175,13 +178,23 @@ export const ConstructionPage = ({
   rawJson,
   goal,
   onGoal,
-}: { rawJson: string } & Pick<Planned, "goal" | "onGoal">) => {
+  buttons,
+}: { rawJson: string; buttons?: RowButtons } & Pick<
+  Planned,
+  "goal" | "onGoal"
+>) => {
   const state = useGlance(rawJson);
   const plan = useBoardPlan(
     state.kind === "ready" && !isLocked(state.glance) ? state.rawJson : null,
     goal
   );
   return (
-    <ConstructionView goal={goal} onGoal={onGoal} plan={plan} state={state} />
+    <ConstructionView
+      buttons={buttons}
+      goal={goal}
+      onGoal={onGoal}
+      plan={plan}
+      state={state}
+    />
   );
 };
