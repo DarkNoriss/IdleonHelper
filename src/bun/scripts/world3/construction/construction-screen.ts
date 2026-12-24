@@ -11,13 +11,19 @@ import { BUILDINGS } from "../../../../shared/construction/buildings";
 import { SPARE_PAGE } from "../../../../shared/construction/cog-drags";
 import { FLAGS } from "../../../../shared/construction/cog-slots";
 import { BOARD_PLACES } from "../../../../shared/construction/rules";
+import {
+  type Printed,
+  printedNumber,
+  type Total,
+  TOTALS,
+} from "../../../../shared/construction/totals";
 import type {
   Game,
   Point,
   ReadSlotsRequest,
   SlotRead,
 } from "../../../game/game";
-import { boldText, headingText } from "../../_shared/game-text";
+import { boldText, headingText, numberText } from "../../_shared/game-text";
 import { TIER_LABEL } from "../../world7/sushi-station/board-reader";
 
 type Eyes = Pick<Game, "readSlots" | "readText">;
@@ -336,6 +342,32 @@ export const readFlagsPlaced = async (game: Eyes): Promise<number | null> => {
     `^FlagsPlaced\\?*([O1-${FLAGS}])\\?*${FLAGS}$`
   ).exec(text) ?? [null, null];
   return placed ? Number(placed.replace("O", "0")) : null;
+};
+
+/** Where the line of each total starts, and what ends it. */
+const TOTAL_LINES = {
+  buildRate: { y: 387, unit: "/HR" },
+  playerExp: { y: 430, unit: "%" },
+  flaggyRate: { y: 473, unit: "/HR" },
+} as const satisfies Record<Total, { y: number; unit: string }>;
+
+/** The three totals under the Spare places. */
+export const readTotals = async (
+  game: Eyes
+): Promise<Record<Total, Printed> | null> => {
+  const totals: Partial<Record<Total, Printed>> = {};
+  for (const total of TOTALS) {
+    const { y, unit } = TOTAL_LINES[total];
+    const { text } = await game.readText(numberText({ x: 6, y, width: 128 }));
+    const printed = text.endsWith(unit)
+      ? printedNumber(text.slice(0, -unit.length))
+      : null;
+    if (printed === null) {
+      return null;
+    }
+    totals[total] = printed;
+  }
+  return totals as Record<Total, Printed>;
 };
 
 /** What the Cog board shows on its Cogs. */

@@ -6,6 +6,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import { printedNumber } from "../../../../shared/construction/totals";
 import {
   hasBackend,
   startTestBackend,
@@ -27,6 +28,7 @@ import {
   readSpares,
   readSwitch,
   readTab,
+  readTotals,
   readWaiting,
 } from "./construction-screen";
 
@@ -162,6 +164,18 @@ describe.skipIf(!hasBackend())("the Construction screen", () => {
       ...Array.from({ length: 7 }, () => "empty" as const),
     ]);
     expect(await count("cogs-page-8")).toEqual({ empty: 9, small: 6 });
+  });
+
+  test("the three totals", async () => {
+    const texts = {
+      buildRate: printedNumber("1.04QQ")!,
+      playerExp: printedNumber("1.12M")!,
+      flaggyRate: printedNumber("15.9Q")!,
+    };
+    for (const frame of ["cogs-page-1", "cogs-shelf-open", "cogs-flags-on"]) {
+      expect(await readTotals(on(frame))).toEqual(texts);
+    }
+    expect(await readTotals(on("buildings-bars-on"))).toBeNull();
   });
 
   test("how many Cogs wait at each maker", async () => {
