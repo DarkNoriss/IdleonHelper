@@ -110,6 +110,11 @@ const Dashboard = () => {
             onClick={goto("world7/sushi-station")}
           />
           <QuickTile
+            desc="beat the Opponents"
+            label="minehead"
+            onClick={goto("world7/minehead")}
+          />
+          <QuickTile
             desc="autobattler"
             label="summoning"
             onClick={goto("world6/summoning")}
