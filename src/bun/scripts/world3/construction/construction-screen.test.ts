@@ -134,10 +134,22 @@ describe.skipIf(!hasBackend())("the Construction screen", () => {
     ["made-panel-stop", 11, { level: 172, button: "stop" }],
     ["made-panel-upgrade", 11, { level: 172, button: "upgrade" }],
     ["made-panel-max", 11, { level: 172, button: "highest" }],
+    ["building-panel-stop", 16, { level: 186, button: "stop" }],
+    ["building-panel-upgrade", 11, { level: 172, button: "upgrade" }],
+    // The arrow of the Building beside it is drawn over its upper left corner.
+    ["building-panel-beside-arrow", 23, { level: 210, button: "build" }],
   ] as const)("%s: Building %d, %p", async (frame, building, panel) => {
     expect(await readSelected(on(frame))).toBe(building);
     expect(await readPanel(on(frame), building)).toEqual(panel);
     expect(await readPanel(on(frame), building + 1)).toBeNull();
+  });
+
+  test("the green arrow over a payable level", async () => {
+    const marks = await readMarks(on("buildings-green-arrows"));
+    expect(marks.flatMap((mark, i) => (mark === "payable" ? [i] : []))).toEqual(
+      [25, 26]
+    );
+    expect(marks[22]).toBe("full");
   });
 
   test("no Building is selected, or it cannot be told", async () => {

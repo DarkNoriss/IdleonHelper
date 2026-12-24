@@ -4,9 +4,8 @@
 // clicked on that answer.
 //
 // The masks are of the game's own drawings, whole and unscaled, so only an
-// exact one counts. No Frame shows a panel's STOP, UPGRADE or MAX LV or the
-// green arrow yet: theirs are made from the game's font images, as those of
-// BUILD, the grey UPGRADE and the grey arrow can be, which match the Frames.
+// exact one counts. No Frame shows a panel's MAX LV yet: its mask is made from
+// the game's font images, as the others can be, which match the Frames.
 
 import { BUILDINGS } from "../../../../shared/construction/buildings";
 import type {
@@ -294,22 +293,33 @@ export const readBuildSlots = async (
   });
 };
 
-/** The corner of the panel's frame, without what shines past it. */
-const PANEL_CORNER = { width: 12, height: 8, brightV: 150 } as const;
-const PANEL_CORNER_MASK = -988048114;
+/** Two joints of the panel's frame, on its left side. The arrow of a Building
+ *  beside the panel is drawn over the upper one (seen live, #514); no mark
+ *  reaches the lower one of such a panel. So either of them will do. */
+const PANEL_JOINT = { width: 12, height: 8, brightV: 150 } as const;
+const PANEL_JOINTS = [
+  { dy: 10, mask: -988048114 },
+  { dy: 200, mask: 1475146660 },
+] as const;
 
 /** The selected Building, by where its panel is. */
 export const readSelected = async (
   game: Eyes
 ): Promise<number | "none" | null> => {
-  const corners = await readAt(
+  // One read, so that both joints are of the same Frame.
+  const joints = await readAt(
     game,
-    BUILDINGS.map((_, building) => by(panelCorner(building), 14, 10)),
-    PANEL_CORNER
+    PANEL_JOINTS.flatMap(({ dy }) =>
+      BUILDINGS.map((_, building) => by(panelCorner(building), 14, dy))
+    ),
+    PANEL_JOINT
   );
-  const selected = corners.findIndex(({ mask }) => mask === PANEL_CORNER_MASK);
+  const selected = joints.findIndex(
+    ({ mask }, i) =>
+      mask === PANEL_JOINTS[Math.floor(i / BUILDINGS.length)]!.mask
+  );
   if (selected !== -1) {
-    return selected;
+    return selected % BUILDINGS.length;
   }
   return (await readTab(game)) === "buildings" ? "none" : null;
 };
