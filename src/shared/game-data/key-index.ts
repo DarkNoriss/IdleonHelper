@@ -98,6 +98,56 @@ const emptyLike = (value: unknown): unknown => {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+const PLAYER_COG = "Player_";
+
+const cogList = (cogO: unknown): unknown[] => {
+  let list = cogO;
+  if (typeof cogO === "string") {
+    try {
+      list = cogO === "" ? [] : JSON.parse(cogO);
+    } catch {
+      list = null;
+    }
+  }
+  if (!Array.isArray(list)) {
+    throw new Error("CogO cannot be read, so it may hold character names");
+  }
+  return list;
+};
+
+/** The character names a raw Save holds: those in its Player cogs. */
+export const characterNames = (raw: Record<string, unknown>): string[] => {
+  const cogO = isRecord(raw.data) ? raw.data.CogO : undefined;
+  const names = (cogO === undefined ? [] : cogList(cogO))
+    .filter((cog) => typeof cog === "string" && cog.startsWith(PLAYER_COG))
+    .map((cog) => (cog as string).slice(PLAYER_COG.length));
+  return [...new Set(names)];
+};
+
+/** `CogO` with every character name replaced by `Hero1`, `Hero2`, ... in the
+ *  order they first stand in it. */
+const withMadeUpNames = (cogO: unknown): unknown => {
+  const names = characterNames({ data: { CogO: cogO } });
+  const cogs = cogList(cogO).map((cog) =>
+    typeof cog === "string" && cog.startsWith(PLAYER_COG)
+      ? `${PLAYER_COG}Hero${names.indexOf(cog.slice(PLAYER_COG.length)) + 1}`
+      : cog
+  );
+  return typeof cogO === "string" ? JSON.stringify(cogs) : cogs;
+};
+
+/** How many of `names` still stand anywhere in `value`, as a whole word. */
+export const namesLeft = (value: unknown, names: string[]): number => {
+  const text = JSON.stringify(value);
+  return names.filter((name) => {
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(
+      `(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`,
+      "u"
+    ).test(text);
+  }).length;
+};
+
 const trimDocument = (
   doc: Record<string, unknown>,
   rows: KeyIndexRow[]
@@ -108,18 +158,25 @@ const trimDocument = (
   return Object.fromEntries(
     Object.entries(doc).map(([key, value]) => [
       key,
-      keep.has(key) ? value : emptyLike(value),
+      !keep.has(key)
+        ? emptyLike(value)
+        : key === "CogO"
+          ? withMadeUpNames(value)
+          : value,
     ])
   );
 };
 
-/** A raw Save envelope from its file: as it is, or in the view's persisted
- *  `raw-json-storage` value that wraps it. */
+/** A raw Save envelope from its file: as it is, or wrapped in the view's
+ *  persisted `raw-json-storage` value or in the `GET /save` answer. */
 export const parseRawSave = (text: string): Record<string, unknown> => {
   const raw = JSON.parse(text) as Record<string, unknown>;
   const persisted = (raw.state as { rawJson?: unknown } | undefined)?.rawJson;
-  return typeof persisted === "string"
-    ? (JSON.parse(persisted) as Record<string, unknown>)
+  if (typeof persisted === "string") {
+    return JSON.parse(persisted) as Record<string, unknown>;
+  }
+  return typeof raw.save === "object" && raw.save !== null
+    ? (raw.save as Record<string, unknown>)
     : raw;
 };
 
@@ -127,7 +184,8 @@ export const parseRawSave = (text: string): Record<string, unknown> => {
  * Trims a raw Save envelope into a Sample Save by allow-list: every key name
  * of `data` and `companion` stays; only keys the index marks mapped or partly
  * keep their value, every other value becomes an empty value of the same JSON
- * type. Envelope fields other than `data` and `companion` become null.
+ * type. Envelope fields other than `data` and `companion` become null. The
+ * character names in `CogO` become made-up ones.
  */
 export const trimSave = (
   raw: Record<string, unknown>,
@@ -145,4 +203,30 @@ export const trimSave = (
     }
   }
   return out;
+};
+
+/**
+ * The Sample Save with only `keys` of its `data` taken from a raw Save, trimmed
+ * as {@link trimSave} does. For a feature whose keys are newly mapped, while
+ * tests are pinned to the days the other keys are from.
+ */
+export const refreshSample = (
+  sample: Record<string, unknown>,
+  raw: Record<string, unknown>,
+  index: KeyIndex,
+  keys: string[]
+): Record<string, unknown> => {
+  const data = { ...(isRecord(sample.data) ? sample.data : {}) };
+  const trimmed = trimSave(raw, index).data as Record<string, unknown>;
+  for (const key of keys) {
+    const status = index.data.find((row) => row.key === key)?.status;
+    if (status === undefined || status === "unknown") {
+      throw new Error(`refreshSample: the index does not map ${key}`);
+    }
+    if (!(key in trimmed)) {
+      throw new Error(`refreshSample: the raw Save has no ${key}`);
+    }
+    data[key] = trimmed[key];
+  }
+  return { ...sample, data };
 };

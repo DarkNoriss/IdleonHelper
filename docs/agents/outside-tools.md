@@ -13,13 +13,15 @@ Everything below was checked on **2026-12-23** by reading pages and source. No t
 
 ## Which tool for what
 
-| Tool                                              | Covers                                | Current to                          | Licence                 |
-| ------------------------------------------------- | ------------------------------------- | ----------------------------------- | ----------------------- |
-| [Idleoneer](#idleoneer)                           | Nearly every feature, with optimizers | Site 2026-12-21, "Game model v1.27" | None found: read only   |
-| [IdleonToolbox](#idleontoolbox)                   | Nearly every feature; open source     | Commit of 2026-12-20                | GPL-3.0                 |
-| [Corgan's optimizer](#corgans-research-optimizer) | Research, and stats behind it         | Commit of 2026-12-17                | All rights reserved     |
-| [idleon-advisor](#idleon-advisor)                 | What to do next, by world             | Commit of 2026-12-22                | GPL-3.0                 |
-| [Games Finder](#games-finder-research-guide)      | Research Grid order (a guide)         | 2026-10-19                          | None checked: read only |
+| Tool                                              | Covers                                         | Current to                          | Licence                 |
+| ------------------------------------------------- | ---------------------------------------------- | ----------------------------------- | ----------------------- |
+| [Idleoneer](#idleoneer)                           | Nearly every feature, with optimizers          | Site 2026-12-21, "Game model v1.27" | None found: read only   |
+| [IdleonToolbox](#idleontoolbox)                   | Nearly every feature; open source              | Commit of 2026-12-20                | GPL-3.0                 |
+| [Corgan's optimizer](#corgans-research-optimizer) | Research, and stats behind it                  | Commit of 2026-12-17                | All rights reserved     |
+| [idleon-advisor](#idleon-advisor)                 | What to do next, by world                      | Commit of 2026-12-22                | GPL-3.0                 |
+| [Games Finder](#games-finder-guides)              | Research Grid order, Construction (guides)     | 2026-10-19; Construction 2026-08-18 | None checked: read only |
+| [AutoReview](#autoreview)                         | Goals by feature, the only order for Buildings | Commit `e6d213fce1`                 | None found: read only   |
+| [Cogstruction](#cogstruction-and-the-injector)    | The Cog board                                  | Last push 2024-01-09, abandoned     | GPL-3.0                 |
 
 The Sushi Station also has a fan Combo optimizer and a wiki page: see the sources of [sushi-station.md](../game-data/sushi-station.md#sources).
 
@@ -37,7 +39,7 @@ The Sushi Station also has a fan Combo optimizer and a wiki page: see the source
 | Sushi Station                | `/w7/sushi/station`, `shop`, `knowledge`, `rewards`                    | Bucks per hour by Slot, which upgrade pays for itself first, Doublers by effect, Shaker odds |
 | Alchemy, Arcade              | `/w2/alchemy/bubbles`, `prisma`, `sigils`; `/w2/arcade/shop`           | Costs after discounts, and a ranking of which bubble to make Prisma                          |
 | Weekly Battle                | `/w2/weekly-battle/battle`                                             | A search for the picks that beat every difficulty                                            |
-| Construction                 | `/w3/construction/optimizer`, `cog-board`                              | Cog placement as drags in order                                                              |
+| Construction                 | `/w3/construction/optimizer`, `cog-board`, `buildings`                 | Cog placement as drags in order: [below](#construction-compared)                             |
 | Trapping                     | `/w3/trapping/traps`, `yields`                                         | Yield by trap and duration, for how often you check in                                       |
 | Farming, Summoning           | `/w6/farming/plots`, `market`; `/w6/summoning/battles`, `upgrades`     | Growth and evolution chances, upgrade costs, opponents                                       |
 | Emperor                      | `/w6/emperor/showdowns`                                                | HP by showdown, attempts, the next bonus                                                     |
@@ -52,6 +54,18 @@ It also covers most of the rest of the game (Minehead, Jelly Operator, Spelunkin
 - Buying square 173 (Divine Design) also changes the lab, meal and lore bonuses in the multiplier. Corgan's code has this too; the game's code was not read for it.
 - It plans the shortest time to a level (with points, Lenses, shapes and the daily tournament registration), or the most EXP or Insight over hours you type. Ours looks 30 days ahead again every day (ADR 0056), so its plans are not a target to match.
 - It does **not** rank the squares that give no EXP. It groups them by what they raise and by when that counts: always, during an activity, or at the daily reset. It also flags a square whose bonus is already at its cap (69, 71, 111 and 188). That helps to place Grid shapes, not to choose a buy.
+
+### Construction, compared
+
+Read for #467 on 2026-12-23: Idleoneer's scripts, and IdleonToolbox at `62db782f00` (`parsers/world-3/constructionOptimizer.ts`, `construction.ts`). Neither was run, so **how good or how fast they are is unknown**. Our formulas are in [construction.md](../game-data/construction.md#formulas).
+
+- **The formulas agree** for build rate, Flaggy rate, EXP, shapes, Side column prices and Excogia. All three were read from the game's code, so that shows three equal readings, not three measurements.
+- **No tool answers our question.** Each lays the board for one rate, or for weights the player types. None values a new Cog slot, time, or build rate against EXP, and none says how far into the Side columns Flags still pay.
+- **Both work alike**: simulated annealing over swaps in a worker, each rate divided by what the board gives now, with a limit on drags and on characters. Dividing by the present rate makes the answer depend on where the board stands.
+- **Idleoneer** always gives the same answer (fixed seed, 12 restarts of 400,000 steps), takes useless changes back out, calls a board good when the gain is under 1%, can join four loose Excogia pieces, and counts the EXP of characters at the makers. IdleonToolbox works by time (1 to 30 s, answers differ), offers plans for 1, 4, 10, 20 and unlimited drags at once, never joins loose pieces, and does not count the makers' EXP.
+- **Side columns** are a separate step in both: a better Small cog of the same kind. Which kind to hold is left to the player.
+- **A Jewel Cog takes 6 waiting Ulti Cogs, not 5.** Found here first, then confirmed in the game's code.
+- A lead that was **not checked**: Idleoneer says the totals after a map load are worked out before the inventory is counted, and that the first drag works them out again.
 
 ## IdleonToolbox
 
@@ -71,9 +85,23 @@ Readable source with a clear formula file for Research and its multiplier. Its M
 
 Its game data comes from IdleonToolbox and its Research route names Games Finder, so it is not a second opinion on either. Useful for the order of things, not for formulas. Only its README was read for this page; the rest is from #368.
 
-## Games Finder Research guide
+## Games Finder guides
 
 <https://gameslikefinder.com/article/idleon-research-guide/>. The only order found for the Grid squares that give no EXP, and one of the sources of our Buy order (#368, ADR 0054). It is one author's opinion, calls that part approximate, and leaves out about a third of the squares. Its [Minehead guide](https://gameslikefinder.com/article/idleon-minehead-guide/) was used too. The Research link was checked to open; the content is from #368 and #412.
+
+Its [Construction guide](https://gameslikefinder.com/article/idleon-construction-guide/) says to fill the board with Flags first and then boost the characters' EXP. That is about the 96 places of the Cog board; it says nothing on when to stop in the Side columns. It was read through a page summarizer, not word by word.
+
+## AutoReview
+
+Source <https://github.com/TwoSpookyBoos/IdleOnAutoReviewBot>, read at `e6d213fce1` (`mysite/w3/buildings.py`, `mysite/consts/progression_tiers.py`). No licence found: read it, copy nothing.
+
+It has the only ranking of **Buildings** for the Trimmed slots: a goal level for each, in tiers. Why its towers stop at 70, 90 and 40 is not stated. idleon-advisor gives the same goals, most likely from there (`guess`), so they are not two opinions. Past the goals, idleon-advisor and the Injector take the quickest level first.
+
+## Cogstruction and the Injector
+
+[Cogstruction](https://github.com/automorphis/Cogstruction) lays a Cog board with a genetic algorithm from Cogs typed in. Abandoned by its author, and from before Excogia; only its README was read.
+
+[Idleon-Injector](https://github.com/Idleon-Injector/Idleon-Injector) is a cheat menu: do not run it. Only the texts of its pull requests [#529](https://github.com/Idleon-Injector/Idleon-Injector/pull/529) and [#141](https://github.com/Idleon-Injector/Idleon-Injector/pull/141) were read. Good behaviour to take from it: it rebuilds a board only when something changed, leaves Cogs that make no difference in place, and keeps the 8th Build slot free once the Yellow Jellyfish is unlocked.
 
 ## Adding a tool
 

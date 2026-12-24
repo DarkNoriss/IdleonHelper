@@ -79,7 +79,9 @@ export type IdleonRawData = {
 
   /** Atom upgrade levels. `Atoms[N]` = level of atom N.
    *  `atomsInfo[14]` is "Phosphorus - Sushi Bucks Generator" (baseBonus 1, so
-   *  bonus % = level). */
+   *  bonus % = level). Atoms 5 and 6 (Construction):
+   *
+   * @see docs/game-data/construction.md#fields-of-other-features */
   Atoms?: number[];
 
   /** In-app-purchase bundle ownership — plain object with `bon_*` keys
@@ -88,29 +90,79 @@ export type IdleonRawData = {
   BundlesReceived?: string | Record<string, unknown>;
 
   // ── Construction / world-3 ──────────────────────────────────────────────
-  /** Construction cog board — JSON-encoded grid placements. Used by
-   *  `parseConstruction` for the construction solver. */
+  /** The numbers of the Cogs, by place, a JSON-encoded object.
+   *
+   * Used by: `parseConstructionSave`, `parseConstruction`.
+   * @see docs/game-data/construction.md */
   CogM?: string;
-  /** Construction cog ordering — small-cog column priority. Used by
-   *  `parseConstruction`. */
+  /** The Cog in every place, a JSON-encoded list of names. Player cogs hold the
+   *  characters' names.
+   *
+   * Used by: `parseConstructionSave`, `parseConstruction`.
+   * @see docs/game-data/construction.md */
   CogO?: string;
+  /** Where the Flags stand, a JSON-encoded list.
+   *
+   * Used by: `parseConstructionSave`, `parseConstruction`.
+   * @see docs/game-data/construction.md */
+  FlagP?: string;
+  /** Whether each Cog slot is open, or how far it is filled, a JSON-encoded list.
+   *
+   * Used by: `parseConstructionSave`, `parseConstruction`.
+   * @see docs/game-data/construction.md */
+  FlagU?: string;
+  /** The Buildings, the Build slots and the progress of new Cogs, a JSON-encoded
+   *  list.
+   *
+   * Used by: `parseConstructionSave`.
+   * @see docs/game-data/construction.md */
+  Tower?: string;
+  /** World 3 merits and those of the other worlds, a JSON-encoded list of lists.
+   *
+   * Used by: `parseConstructionSave`.
+   * @see docs/game-data/construction.md#fields-of-other-features */
+  TaskZZ2?: string;
+  /** Bribes, 1 when bought.
+   *
+   * Used by: `parseConstructionSave`.
+   * @see docs/game-data/construction.md#fields-of-other-features */
+  BribeStatus?: number[];
+  /** Alchemy: `[4]` the vial levels.
+   *
+   * Used by: `parseConstructionSave`.
+   * @see docs/game-data/construction.md#fields-of-other-features */
+  CauldronInfo?: unknown[];
+  /** The Caverns, a JSON-encoded list of lists; `[11]` holds the Gambit times.
+   *
+   * Used by: `parseConstructionSave`.
+   * @see docs/game-data/construction.md#fields-of-other-features */
+  Holes?: string;
+  /** The Lab, a JSON-encoded list of lists; `[14]` says which jewels are owned.
+   *
+   * Used by: `parseConstructionSave`.
+   * @see docs/game-data/construction.md#fields-of-other-features */
+  Lab?: string;
+  /** Rift progress, first of the list.
+   *
+   * Used by: `parseConstructionSave`, `readSquareConditions`.
+   * @see docs/game-data/construction.md#fields-of-other-features */
+  Rift?: unknown[];
 
   // ── Class-specific upgrade trees ────────────────────────────────────────
   /** Compass (Voidwalker) state — JSON-encoded. Used by `parseCompass`
    *  (`src/parsers/compass.ts`) for the compass upgrade optimizer. */
   Compass?: string | unknown[];
-  /** Flaggy pose configuration. Used by `parseConstruction`. */
-  FlagP?: string;
-  /** Flaggy slot unlock state. Used by `parseConstruction`. */
-  FlagU?: string;
-
   /** Gaming (sprout / superbits) state — mixed-type array, JSON-encoded.
    *  `Gaming[12]` is the superbit-unlock string (concatenated letter markers,
    *  see `NUMBER_TO_LETTER`). Superbit 67 (`筒`) adds +100% to the
-   *  sushi-station surcharge sum. */
+   *  sushi-station surcharge sum; 33 gives Jewel Cogs (Construction).
+   *
+   * @see docs/game-data/construction.md#fields-of-other-features */
   Gaming?: (number | string)[] | string;
-  /** Gem-shop purchase counts (also encodes flaggy upgrades). Used by
-   *  `parseConstruction`. */
+  /** Gem shop purchases, a JSON-encoded list of counts.
+   *
+   * Used by: `parseConstructionSave`, `parseConstruction`.
+   * @see docs/game-data/construction.md#fields-of-other-features */
   GemItemsPurchased?: string;
   /** Grimoire (Death Bringer) upgrade levels — number array, indexed by
    *  grimoire upgrade id. Used by `parseGrimoire`. */
@@ -129,6 +181,7 @@ export type IdleonRawData = {
    * - `[334..336]` grimoire kill counts.
    * - `[358..362]` compass dust counts; `[363]` total dusts collected.
    * - `[388..393]` tesseract tachyons.
+   * - `[414]` Jewel Cogs collected since the daily reset (Construction).
    * - `[514]` failed Observation rolls in a row (Research).
    * - `[594]` button total presses (used by sushi-station for button bonus 2).
    * - `[606]` comma list of companion ids a pet bonus token turns on (used by

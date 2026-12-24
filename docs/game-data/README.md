@@ -40,6 +40,7 @@ Other people's calculators and parsers are good leads: see [outside-tools.md](..
 
 | Doc                                  | Feature                                                 | Keys                                                                                                                                                                                                                                                |
 | ------------------------------------ | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [construction.md](construction.md)   | World 3 Construction: Cogs, Flags, Buildings            | `CogO`, `CogM`, `FlagU`, `FlagP`, `Tower`, `Shrine`, and single fields of `KLA_<char>`, `Lv0_<char>[8]`, `Atoms`, `BribeStatus`, `CauldronInfo`, `Gaming`, `Holes`, `Lab`, `TaskZZ2`, `Rift`, `Research`, `Spelunk`, `Menagerie`, `Sushi[5]`        |
 | [research.md](research.md)           | World 7 Research, and which character is active         | `Research`, `Lv0_<char>[14]`, `[20]`, `Exp0_<char>[20]`, `ExpReq0_<char>[20]`, `PTimeAway_<char>`, `TimeAway.GlobalTime`, `TimeAway.ShopRestock`, `CloudsaveTimer`, `Spelunk[0][6]`, `WeeklyBoss.d_71`, `d_72`, `d_76`, `Ninja[102][9]`, `Sushi[5]` |
 | [sushi-station.md](sushi-station.md) | World 7 Sushi Station                                   | `Sushi`, `Lv0_<char>[20]`, `Spelunk[52]`, `Menagerie[3][10]`, `Menagerie[0][2]`                                                                                                                                                                     |
 | [world-map.md](world-map.md)         | Where a character is, and which maps it can teleport to | `CurrentMap_<char>`, `KLA_<char>`, `BuffsActive_<char>`                                                                                                                                                                                             |
@@ -58,15 +59,19 @@ A new top-level key gets a row here even if it stays `unknown`. `src/shared/game
 
 `sample-save.json` is a real Save trimmed by allow-list: every key name of `data` and `companion` stays, only `mapped` and `partly` keys keep their values, every other value is an empty value of the same JSON type (`""`, `0`, `[]`, `{}`, `false`, `null`), and the envelope fields other than `data` and `companion` are `null`.
 
-Today it holds three Saves of one account: `Sushi`, `Spelunk` and `Menagerie` are from an earlier day than the rest, because the Sushi Station's tests are pinned to that Board, and `KLA_<char>`, `CurrentMap_<char>` and `BuffsActive_<char>` are from a day later.
+Character names stand in `CogO`: the script replaces each with a made-up one (`Player_Hero1`, `Player_Hero2`, ...) and writes nothing while a name of the raw Save's `CogO` is left anywhere in the result.
+
+Today it holds four Saves of one account. `Sushi`, `Spelunk` and `Menagerie` are from an earlier day than the rest, because the Sushi Station's tests are pinned to that Board, and `KLA_<char>`, `CurrentMap_<char>` and `BuffsActive_<char>` are from a day later. The keys of [construction.md](construction.md) are from 2026-12-23 (#508): `CogO`, `CogM`, `FlagU`, `FlagP`, `Tower`, `Shrine`, `Atoms`, `BribeStatus`, `CauldronInfo`, `Gaming`, `Holes`, `Lab`, `TaskZZ2` and `Rift`. So one character's Construction level is 4480 in `Lv0_2`, while the Cogs are from level 4481.
 
 To refresh it:
 
 1. Get a raw Save: `GET /save` on the dev command server, or the view's persisted `raw-json-storage` value. Keep it outside the repo; never commit or paste it.
 2. Run `bun scripts/trim-save.ts <raw save file>`. It prints the keys missing from this index.
-3. Add a row for each new key, run the script again, and run `bun test`.
+3. Add a row for each new key, run the script again, format it (`bun fmt docs/game-data`), and run `bun test`.
 
-A key changes from `unknown` to `mapped` or `partly` in the same change that documents it; trim again so the Sample Save carries its value. The exceptions: `BundlesReceived`, `companion.l` and `OptLacc` stay `unknown` though [sushi-station.md](sushi-station.md#doublers) and [research.md](research.md#companions) say what they read of them, so the Sample Save carries no purchases; so do `ChestOrder` and `ChestQuantity` ([research.md](research.md#the-storage-chest)), so it carries no one's chest; and `QuestComplete_<char>` and `InventoryOrder_<char>` ([world-map.md](world-map.md#keys)), so it carries no one's items. `Boats` and `Rift` stay `unknown` too until the next refresh from a raw Save: [research.md](research.md#what-some-grid-squares-wait-for) says what is read of them. `Ninja` is `partly`, but its value in the Sample Save is still empty: trimming again needs a raw Save, and none was at hand in #411.
+To refresh **only some keys**, for a feature that is newly mapped while tests are pinned to the days of the others: `bun scripts/trim-save.ts <raw save file> --only CogO,CogM,Tower`. It replaces those keys of `data` in the committed file and leaves everything else as it is. Say above which keys are from which day.
+
+A key changes from `unknown` to `mapped` or `partly` in the same change that documents it; trim again so the Sample Save carries its value. The exceptions: `BundlesReceived`, `companion.l` and `OptLacc` stay `unknown` though [sushi-station.md](sushi-station.md#doublers) and [research.md](research.md#companions) say what they read of them, so the Sample Save carries no purchases; so do `ChestOrder` and `ChestQuantity` ([research.md](research.md#the-storage-chest)), so it carries no one's chest; and `QuestComplete_<char>`, `InventoryOrder_<char>` and `ItemQTY_<char>` ([world-map.md](world-map.md#keys), [construction.md](construction.md#fields-of-other-features)), so it carries no one's items; and `GemItemsPurchased` ([construction.md](construction.md#fields-of-other-features)), gem shop purchases. `Boats` stays `unknown` too until the next refresh from a raw Save: [research.md](research.md#what-some-grid-squares-wait-for) says what is read of it. `Ninja` is `partly`, but its value in the Sample Save is still empty: trimming again needs a raw Save, and none was at hand in #411.
 
 ### The Local save's own keys
 
@@ -146,7 +151,7 @@ It is one localStorage value of the game's page, `<the page's address>:mySave`, 
 | `AtkCD_8`                   | unknown | -                                     |
 | `AtkCD_9`                   | unknown | -                                     |
 | `AtkCD_10`                  | unknown | -                                     |
-| `Atoms`                     | unknown | -                                     |
+| `Atoms`                     | partly  | [construction.md](construction.md)    |
 | `AttackLoadout_0`           | unknown | -                                     |
 | `AttackLoadout_1`           | unknown | -                                     |
 | `AttackLoadout_2`           | unknown | -                                     |
@@ -179,7 +184,7 @@ It is one localStorage value of the game's page, `<the page's address>:mySave`, 
 | `bon_u`                     | unknown | -                                     |
 | `BossInfo`                  | unknown | -                                     |
 | `Breeding`                  | unknown | -                                     |
-| `BribeStatus`               | unknown | -                                     |
+| `BribeStatus`               | partly  | [construction.md](construction.md)    |
 | `Bubba`                     | unknown | -                                     |
 | `BuffsActive_0`             | mapped  | [world-map.md](world-map.md#keys)     |
 | `BuffsActive_1`             | mapped  | [world-map.md](world-map.md#keys)     |
@@ -229,7 +234,7 @@ It is one localStorage value of the game's page, `<the page's address>:mySave`, 
 | `Cards0`                    | unknown | -                                     |
 | `Cards1`                    | unknown | -                                     |
 | `CauldronBubbles`           | unknown | -                                     |
-| `CauldronInfo`              | unknown | -                                     |
+| `CauldronInfo`              | partly  | [construction.md](construction.md)    |
 | `CauldronJobs0`             | unknown | -                                     |
 | `CauldronJobs1`             | unknown | -                                     |
 | `CauldronP2W`               | unknown | -                                     |
@@ -262,8 +267,8 @@ It is one localStorage value of the game's page, `<the page's address>:mySave`, 
 | `CloudsaveTimer`            | mapped  | [research.md](research.md#clocks)     |
 | `CMm`                       | unknown | -                                     |
 | `CMmLENGTH`                 | unknown | -                                     |
-| `CogM`                      | unknown | -                                     |
-| `CogO`                      | unknown | -                                     |
+| `CogM`                      | mapped  | [construction.md](construction.md)    |
+| `CogO`                      | mapped  | [construction.md](construction.md)    |
 | `Compass`                   | unknown | -                                     |
 | `Cooking`                   | unknown | -                                     |
 | `CookMaster`                | unknown | -                                     |
@@ -407,8 +412,8 @@ It is one localStorage value of the game's page, `<the page's address>:mySave`, 
 | `FarmPlot`                  | unknown | -                                     |
 | `FarmRank`                  | unknown | -                                     |
 | `FarmUpg`                   | unknown | -                                     |
-| `FlagP`                     | unknown | -                                     |
-| `FlagU`                     | unknown | -                                     |
+| `FlagP`                     | mapped  | [construction.md](construction.md)    |
+| `FlagU`                     | mapped  | [construction.md](construction.md)    |
 | `FoodCD_0`                  | unknown | -                                     |
 | `FoodCD_1`                  | unknown | -                                     |
 | `FoodCD_2`                  | unknown | -                                     |
@@ -435,7 +440,7 @@ It is one localStorage value of the game's page, `<the page's address>:mySave`, 
 | `ForgeItemOrder`            | unknown | -                                     |
 | `ForgeItemQty`              | unknown | -                                     |
 | `ForgeLV`                   | unknown | -                                     |
-| `Gaming`                    | unknown | -                                     |
+| `Gaming`                    | partly  | [construction.md](construction.md)    |
 | `GamingSprout`              | unknown | -                                     |
 | `GemItemsPurchased`         | unknown | -                                     |
 | `GemsOwned`                 | unknown | -                                     |
@@ -444,7 +449,7 @@ It is one localStorage value of the game's page, `<the page's address>:mySave`, 
 | `Grimoire`                  | unknown | -                                     |
 | `Guild`                     | unknown | -                                     |
 | `HintStatus`                | unknown | -                                     |
-| `Holes`                     | unknown | -                                     |
+| `Holes`                     | partly  | [construction.md](construction.md)    |
 | `IMm_0`                     | unknown | -                                     |
 | `IMm_1`                     | unknown | -                                     |
 | `IMm_2`                     | unknown | -                                     |
@@ -514,7 +519,7 @@ It is one localStorage value of the game's page, `<the page's address>:mySave`, 
 | `KLA_9`                     | mapped  | [world-map.md](world-map.md#keys)     |
 | `KLA_10`                    | mapped  | [world-map.md](world-map.md#keys)     |
 | `KRbest`                    | unknown | -                                     |
-| `Lab`                       | unknown | -                                     |
+| `Lab`                       | partly  | [construction.md](construction.md)    |
 | `LockedSlots_0`             | unknown | -                                     |
 | `LockedSlots_1`             | unknown | -                                     |
 | `LockedSlots_2`             | unknown | -                                     |
@@ -818,7 +823,7 @@ It is one localStorage value of the game's page, `<the page's address>:mySave`, 
 | `RespTime_9`                | unknown | -                                     |
 | `RespTime_10`               | unknown | -                                     |
 | `Ribbon`                    | unknown | -                                     |
-| `Rift`                      | unknown | -                                     |
+| `Rift`                      | partly  | [research.md](research.md)            |
 | `RoyalG`                    | unknown | -                                     |
 | `RoyalMaps`                 | unknown | -                                     |
 | `SailChests`                | unknown | -                                     |
@@ -827,7 +832,7 @@ It is one localStorage value of the game's page, `<the page's address>:mySave`, 
 | `ServerGems`                | unknown | -                                     |
 | `ServerGemsReceived`        | unknown | -                                     |
 | `ShopStock`                 | unknown | -                                     |
-| `Shrine`                    | unknown | -                                     |
+| `Shrine`                    | mapped  | [construction.md](construction.md)    |
 | `SL_0`                      | unknown | -                                     |
 | `SL_1`                      | unknown | -                                     |
 | `SL_2`                      | unknown | -                                     |
@@ -883,7 +888,7 @@ It is one localStorage value of the game's page, `<the page's address>:mySave`, 
 | `Sushi`                     | mapped  | [sushi-station.md](sushi-station.md)  |
 | `TaskZZ0`                   | unknown | -                                     |
 | `TaskZZ1`                   | unknown | -                                     |
-| `TaskZZ2`                   | unknown | -                                     |
+| `TaskZZ2`                   | partly  | [construction.md](construction.md)    |
 | `TaskZZ3`                   | unknown | -                                     |
 | `TaskZZ4`                   | unknown | -                                     |
 | `TaskZZ5`                   | unknown | -                                     |
@@ -891,7 +896,7 @@ It is one localStorage value of the game's page, `<the page's address>:mySave`, 
 | `Tess`                      | unknown | -                                     |
 | `TimeAway`                  | partly  | [research.md](research.md#clocks)     |
 | `TotemInfo`                 | unknown | -                                     |
-| `Tower`                     | unknown | -                                     |
+| `Tower`                     | mapped  | [construction.md](construction.md)    |
 | `UpgVault`                  | unknown | -                                     |
 | `WeeklyBoss`                | partly  | [research.md](research.md#clouds)     |
 
