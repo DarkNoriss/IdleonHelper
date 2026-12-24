@@ -70,9 +70,11 @@ const setUp = (given: Partial<UpgradesSimOptions> = {}) => {
         kept.push(upgrades);
         return "kept";
       },
+      drop: () => void kept.pop(),
     },
     left: createLeftCharacter(),
     finish: async () => void order.push("finish"),
+    afterRestart: async () => ({}),
     keepFrame: async (why) => void frames.push(why),
   };
   return {
@@ -165,6 +167,8 @@ describe("a click", () => {
     await expect(run.buy()).rejects.toThrow("took none of 3 clicks");
     expect(run.buyClicks()).toBe(3);
     expect(run.log()).not.toContain("is not known");
+    // Nothing was bought, so the first buy is still to come
+    expect(run.kept).toEqual([]);
     isHome(run);
   });
 
@@ -173,6 +177,13 @@ describe("a click", () => {
     await run.buy();
     expect(run.buyClicks()).toBe(3);
     expect(run.state.bought).toEqual([0, 0, 13]);
+  });
+
+  test("that shows only after the last one was given up still counts", async () => {
+    const run = setUp({ fault: (click) => (click === 3 ? 2000 : "lost") });
+    await run.buy(LIST.slice(0, 1));
+    expect(run.state.bought).toEqual([0]);
+    expect(run.log()).toContain("bought 1 of the 1 levels");
   });
 
   test("that shows after the next one ends the mode: two levels were bought", async () => {
@@ -200,8 +211,11 @@ describe("nothing is clicked", () => {
     isHome(run);
   };
 
-  test("while the Doubler switch is on", () =>
-    refused(({ state }) => (state.switchOn = true), "Doubler switch is on"));
+  test("while the Minehead Doubler switch is on", () =>
+    refused(
+      ({ state }) => (state.switchOn = true),
+      "Minehead Doubler switch is on"
+    ));
 
   test("when the switch cannot be told", () =>
     refused(({ state }) => (state.covered = true), "cannot be told"));
@@ -278,7 +292,7 @@ describe("the mode ends", () => {
         state.switchOn = state.bought.length === 1;
       },
     });
-    await expect(run.buy()).rejects.toThrow("Doubler switch");
+    await expect(run.buy()).rejects.toThrow("Minehead Doubler switch");
     expect(run.buyClicks()).toBe(1);
   });
 });
@@ -299,13 +313,38 @@ test("the Untouched upgrades are kept before the first buy", async () => {
   });
 });
 
+test("they hold what the screen shows, where the Save is older", async () => {
+  const run = setUp();
+  run.state.levels[0] = 97;
+  await run.buy();
+  expect(run.state.bought).toEqual([0, 13]);
+  expect(run.kept[0]!.upgradeLevels[0]).toBe(97);
+});
+
+test("a character left in town is brought back also with nothing to buy", async () => {
+  const run = setUp({
+    onCall: (_, state) => {
+      if (state.bought.length === 1) {
+        throw new OperationCancelledError();
+      }
+    },
+  });
+  await expect(run.buy()).rejects.toThrow(OperationCancelledError);
+  run.state.bought.length = 0;
+  run.stopBuying();
+  await run.buy();
+  expect(run.buyClicks()).toBe(1);
+  expect(run.log()).toContain("buying is stopped");
+  isHome(run);
+});
+
 test("nothing is bought when they cannot be kept", async () => {
   const run = setUp();
   const keep = (): never => {
     throw new Error("the disk is full");
   };
   await expect(
-    runMineheadBuys({ ...run.deps, untouched: { keep } }, LIST)
+    runMineheadBuys({ ...run.deps, untouched: { keep, drop: () => {} } }, LIST)
   ).rejects.toThrow("the disk is full");
   expect(run.buyClicks()).toBe(0);
   isHome(run);
@@ -348,8 +387,13 @@ test("a Run cut off in town is brought home first, and buys only what is left", 
     savedOf: savedForBuys,
   });
   const once = async () => {
-    const before = await after.beforeMode(ITEM, run.deps);
-    await runMineheadBuys({ ...run.deps, ...before }, LIST);
+    await runMineheadBuys(
+      {
+        ...run.deps,
+        afterRestart: () => after.beforeMode(ITEM, run.deps),
+      },
+      LIST
+    );
   };
   await expect(once()).rejects.toThrow(OperationCancelledError);
   after.cutOff(ITEM, true);

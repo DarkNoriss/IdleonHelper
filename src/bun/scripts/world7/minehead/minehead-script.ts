@@ -100,20 +100,18 @@ export default defineScript<MineheadArgs>({
             await closePanels(game, token, log);
           },
         };
-        const before = await mineheadAfterRestart.beforeMode(runId ?? "", away);
-        if (before !== null) {
-          await runMineheadBuys(
-            {
-              ...away,
-              ...before,
-              savedOf: savedForBuys,
-              untouched: untouchedUpgrades,
-              left: leftCharacter,
-              finish,
-            },
-            args[1]
-          );
-        }
+        await runMineheadBuys(
+          {
+            ...away,
+            savedOf: savedForBuys,
+            untouched: untouchedUpgrades,
+            left: leftCharacter,
+            finish,
+            afterRestart: () =>
+              mineheadAfterRestart.beforeMode(runId ?? "", away),
+          },
+          args[1]
+        );
         return;
       }
       default:

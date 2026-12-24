@@ -140,7 +140,7 @@ currency/hour = G129 * (1 + Event44) * (1 + G148/100) * max(1, Outpost) * (1 + S
 
 What the `buy` mode reads instead of the Save (#570, `src/bun/scripts/world7/minehead/upgrades-tab.ts`). From N.js, and on four Frames of #539 unless marked.
 
-- **A row's button tells whether the Doubler switch is on.** With it off the button is `UPGRADE`, lit when the level can be bought, and grey when it cannot or while the mouse is down on it. With it on, every row shows another picture, and a click there places a **Minehead Doubler** instead (game code; not seen live, as the account owns none). The switch itself is there only with a Minehead Doubler owned.
+- **A row's button tells whether the Minehead Doubler switch is on.** With it off the button is `UPGRADE`, lit when the level can be bought, and grey when it cannot or while the mouse is down on it. With it on, every row shows another picture, and a click there places a **Minehead Doubler** instead (game code; not seen live, as the account owns none). The switch itself is there only with a Minehead Doubler owned.
 - **Costs and the Mine Currency owned** are rounded **up** to three digits from 1,000 on, so the true number is the one shown or up to one step less.
 - **A level shows its last one** behind a slash only for upgrades that have one. At the last level the row says `MAX LV`, with no cost and no currency (game code).
 - **A row above the active character's Research level** shows only the level it needs.

@@ -38,7 +38,7 @@ const colours = (...hsv: [h: number, s: number, v: number][]): Hsv[] =>
   hsv.map(([h, s, v]) => ({ h, s, v }));
 
 /** `dull`: the level cannot be bought, or the mouse is down on it. The others
- *  stand there while the Doubler switch is on: a click then places a Minehead
+ *  stand there while the Minehead Doubler switch is on: a click then places a Minehead
  *  Doubler. */
 type ButtonPicture =
   | "lit"
@@ -152,7 +152,7 @@ export const UPGRADE_BUTTON: Look<ButtonPicture> = {
   },
 };
 
-/** What a row's button says of the Doubler switch and of the level. "switch":
+/** What a row's button says of the Minehead Doubler switch and of the level. "switch":
  *  it is on. null: something else is there. */
 export type RowButton = "lit" | "dull" | "switch";
 

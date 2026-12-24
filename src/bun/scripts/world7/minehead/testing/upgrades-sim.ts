@@ -30,7 +30,7 @@ import {
 
 const TOWN = 300;
 const LABEL: Point = { x: 500, y: 300 };
-/** The Doubler switch: no click may ever go there. */
+/** The Minehead Doubler switch: no click may ever go there. */
 const SWITCH = { left: 13, right: 104, top: 247, bottom: 279 };
 
 /** What becomes of a click on a button: it is lost, or lands this much later. */

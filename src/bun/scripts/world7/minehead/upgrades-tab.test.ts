@@ -107,7 +107,7 @@ describe.skipIf(!hasBackend())("the Upgrades tab on Frames", () => {
     });
   });
 
-  test("with the Doubler switch on every button says so", async () => {
+  test("with the Minehead Doubler switch on every button says so", async () => {
     expect(await readButtons(on("composed-upgrades-switch-on"))).toEqual(
       Array.from({ length: 6 }, () => "switch")
     );

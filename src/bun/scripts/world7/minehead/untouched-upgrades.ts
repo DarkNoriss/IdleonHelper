@@ -7,6 +7,7 @@ import {
   mkdirSync,
   readFileSync,
   renameSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -35,6 +36,9 @@ export const createUntouchedUpgrades = (dir: () => string) => {
       renameSync(`${file()}.tmp`, file());
       return "kept";
     },
+    /** For a first buy that did not come about: the levels right before the
+     *  real one are to be kept. */
+    drop: (): void => rmSync(file(), { force: true }),
     /** null when the Script never bought anything. */
     read: (): UntouchedUpgrades | null =>
       existsSync(file())

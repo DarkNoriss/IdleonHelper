@@ -3,7 +3,7 @@
 //
 // A level cannot be given back, so its button is clicked only right after its
 // row said the planned name, level and cost, and the button itself that the
-// Doubler switch is off. After a click the level must read one more. The game
+// Minehead Doubler switch is off. After a click the level must read one more. The game
 // can lose a click: it is sent again only while the whole row still reads as
 // before (ADR 0070). Anything else on the screen ends the buying.
 
@@ -33,6 +33,7 @@ const HOLD_MS = 50;
 const SHOWS_MS = 1500;
 const BUY_CLICKS = 3;
 const POLL_MS = 100;
+const HEADER_READS = 3;
 /** The game pays Mine Currency while its shop is open. When it does is not
  *  known, so what comes in this long is allowed on top. */
 const PAID_AHEAD_MS = 10 * 60_000;
@@ -62,7 +63,7 @@ const rowText = ({
   const buttonText: Record<RowButton, string> = {
     lit: "a lit button",
     dull: "a grey button",
-    switch: "the button of the Doubler switch",
+    switch: "the button of the Minehead Doubler switch",
   };
   return [
     upgrade === null ? "a name that does not read" : nameOf(upgrade),
@@ -97,14 +98,19 @@ const levelOf = ({ upgrade, level }: UpgradeRow): number | null =>
       : (UPGRADES[upgrade]?.cap ?? null)
     : level;
 
+const isAtLevel = (step: MineheadBuy, row: UpgradeRow): boolean =>
+  row.upgrade === step.upgrade && levelOf(row) === step.level;
+
 export type ShopDeps = EndDeps & {
-  /** Right before the first click on each level; throws when it may not be
-   *  bought. */
-  beforeBuy: () => void;
+  /** Right before the first click on each level, with the levels the screen has
+   *  shown so far by upgrade; throws when it may not be bought. */
+  beforeBuy: (levels: ReadonlyMap<number, number>) => void;
 };
 
 export type Shop = {
   bought: () => readonly MineheadBuy[];
+  /** Whether a level was clicked for and nothing shows what came of it. */
+  isUnsettled: () => boolean;
   /** Buys the list in its order. `onDamage` is told the base damage on the
    *  screen before and after; null when it does not read. */
   buy: (
@@ -120,6 +126,8 @@ export const createShop = (deps: ShopDeps): Shop => {
   /** A level that was clicked for, while nothing shows what came of it. */
   let unsettled: MineheadBuy | null = null;
   let header: TabHeader | null = null;
+  /** By upgrade, as the screen last showed them. */
+  const levels = new Map<number, number>();
   /** The Mine Currency when it was first read, and what went since. */
   let purse: { start: ShownNumber; at: number; spent: number } | null = null;
 
@@ -136,7 +144,17 @@ export const createShop = (deps: ShopDeps): Shop => {
     if (answer !== "there") {
       throw new Error("the Upgrades tab did not come to the front");
     }
-    header = await readHeader(game);
+    for (let reads = 0; reads < HEADER_READS; reads++) {
+      header = await readHeader(game);
+      if (header !== null && header.currencyPerHour !== null) {
+        return;
+      }
+      await wait(POLL_MS);
+    }
+    log(
+      "warn",
+      "the Mine Currency per hour does not read: a buy that costs nothing would not be seen"
+    );
   };
 
   /** Throws when the switch is on; false when no button tells. */
@@ -144,7 +162,7 @@ export const createShop = (deps: ShopDeps): Shop => {
     const buttons = await readButtons(game);
     if (buttons.includes("switch")) {
       throw new Error(
-        "the Doubler switch is on, so a click on an upgrade would place a Minehead Doubler: turn it off in the game"
+        "the Minehead Doubler switch is on, so a click on an upgrade would place a Minehead Doubler: turn it off in the game"
       );
     }
     return buttons.some((button) => button !== null);
@@ -235,7 +253,7 @@ export const createShop = (deps: ShopDeps): Shop => {
     const { answer, clicks } = await reachState(deps, {
       read: async () => {
         seen = await readRow(game, row);
-        return seen.upgrade === step.upgrade && levelOf(seen) === step.level
+        return isAtLevel(step, seen)
           ? "bought"
           : misfit(step, seen) === null && seen.button === "lit"
             ? "for sale"
@@ -248,31 +266,33 @@ export const createShop = (deps: ShopDeps): Shop => {
       showsMs: SHOWS_MS,
       maxClicks: BUY_CLICKS,
     });
-    if (answer === "there" && clicks > 0) {
+    if (clicks > 1 || answer === "unchanged") {
+      // A click that seemed lost may only be late, and buys a level too
+      await wait(SHOWS_MS);
+      seen = await readRow(game, row);
+    }
+    const isBought = seen !== null && isAtLevel(step, seen);
+    if (clicks > 0 && (answer === "there" || isBought)) {
       unsettled = null;
       bought.push(step);
       purse!.spent += step.cost;
-      if (clicks > 1) {
-        // The click that seemed lost may only be late, and buys a level too
-        await wait(SHOWS_MS);
-      }
       return;
     }
-    if (clicks === 0 || answer === "unchanged") {
+    const isUntouched = seen !== null && misfit(step, seen) === null;
+    if (clicks === 0 || (answer === "unchanged" && isUntouched)) {
       unsettled = null;
     }
-    const last = seen === null ? "nothing" : rowText(seen);
     throw new Error(
-      answer === "unchanged"
+      answer === "unchanged" && isUntouched
         ? `buying stops: the game took none of ${clicks} clicks for ${buyText(step)}`
-        : `buying stops: ${clicks === 0 ? "before" : "after"} the click for ${buyText(step)} the row shows ${last}`
+        : `buying stops: ${clicks === 0 ? "before" : "after"} the click for ${buyText(step)} the row shows ${seen === null ? "nothing" : rowText(seen)}`
     );
   };
 
   /** Checks what the row shows once a level is bought. */
   const checkAfter = async (step: MineheadBuy, row: number): Promise<void> => {
     const after = await settledRow(row);
-    if (after.upgrade !== step.upgrade || levelOf(after) !== step.level) {
+    if (!isAtLevel(step, after)) {
       throw new Error(
         `buying stops: ${buyText(step)} was bought, and then the row shows ${rowText(after)}`
       );
@@ -291,6 +311,9 @@ export const createShop = (deps: ShopDeps): Shop => {
     const row = await showUpgrade(step.upgrade);
     const seen = await settledRow(row);
     const level = levelOf(seen);
+    if (seen.upgrade === step.upgrade && level !== null) {
+      levels.set(step.upgrade, level);
+    }
     if (
       seen.upgrade === step.upgrade &&
       level !== null &&
@@ -307,7 +330,7 @@ export const createShop = (deps: ShopDeps): Shop => {
     }
     if (seen.button === null || seen.button === "switch") {
       throw new Error(
-        `buying stops: whether the Doubler switch is off cannot be told, as the row for ${buyText(step)} shows ${rowText(seen)}`
+        `buying stops: whether the Minehead Doubler switch is off cannot be told, as the row for ${buyText(step)} shows ${rowText(seen)}`
       );
     }
     if (seen.have === null) {
@@ -328,7 +351,7 @@ export const createShop = (deps: ShopDeps): Shop => {
       );
       return false;
     }
-    deps.beforeBuy();
+    deps.beforeBuy(levels);
     await buyLevel(step, row);
     await checkAfter(step, row);
     return true;
@@ -336,6 +359,7 @@ export const createShop = (deps: ShopDeps): Shop => {
 
   return {
     bought: () => bought,
+    isUnsettled: () => unsettled !== null,
     buy: async (list, onDamage) => {
       try {
         await showTab();
@@ -344,7 +368,7 @@ export const createShop = (deps: ShopDeps): Shop => {
           await showUpgrade(list[0]!.upgrade);
           if (!(await isSwitchOff())) {
             throw new Error(
-              "whether the Doubler switch is off cannot be told: no row shows a button"
+              "whether the Minehead Doubler switch is off cannot be told: no row shows a button"
             );
           }
         }

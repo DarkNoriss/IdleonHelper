@@ -17,6 +17,8 @@ test("the first levels are kept, also over a restart, and none take their place"
   expect(store.keep(later)).toBe("there");
   expect(createUntouchedUpgrades(dir).keep(later)).toBe("there");
   expect(store.read()).toEqual(first);
+  store.drop();
+  expect(store.keep(later)).toBe("kept");
 });
 
 test("a file that does not read is left as it is", () => {
