@@ -62,6 +62,7 @@ const THEN: MineheadThen = {
   baseDamage: 5870,
   strength: 1_200_000,
   levels: [96, 6],
+  researchLevel: 60,
 };
 
 /** A Minehead Cycle with one level bought and one game lost. */
@@ -83,6 +84,7 @@ export const playedCycle = (
   bought: [{ upgrade: 0, level: 97, cost: 50_000 }],
   games: [GAME],
   ended: "done",
+  reset: null,
   why: null,
   ...more,
 });

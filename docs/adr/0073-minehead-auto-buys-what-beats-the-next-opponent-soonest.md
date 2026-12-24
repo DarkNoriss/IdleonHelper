@@ -47,3 +47,12 @@ _#542 of map #537, on the findings of #538, #540 and #541. Decided before anythi
 - **The Mine Currency left after the buys is kept with the levels bought**, for as long, so a later plan does not spend it twice. It is the lowest the shown number can mean.
 - **With playing switched off** there is one trip a day only to buy. A trip that bought nothing because it failed does not count.
 - **A plan that cannot be made** (the Save lacks something) stops only the buying. Without the worker neither is done, and the character stays: the **Strength** for the summary is asked before it leaves.
+
+## As built: what it gained (#573)
+
+`scripts/minehead-gain.ts` compares three **Strengths**: now, the **Untouched upgrades**, and the guide's order from these with what all levels since then cost. It judges by the table of #548.
+
+- **The same bonuses from outside on every side**: the base damage measured last, **Minehead Doublers** as placed today, and squares 146 and 166 and the **Depth Charges** by the newest game lost. So without a game played (playing switched off) there is no comparison.
+- **The Sushi Station's discount is left out**: it is the same factor on every cost, so whoever spends the same gets the same levels.
+- **The summary keeps two things for it**: the Research level, as it says what the guide's order could have bought, and the next daily reset, as it says whether tries left were lost.
+- **Buying is not judged while the model fails**, since **Strength** comes from the model.

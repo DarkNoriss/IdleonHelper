@@ -87,6 +87,23 @@ first Research Cycle make the hours exact. It prints no names, no paths and no c
 [#399](https://github.com/DarkNoriss/IdleonHelper/issues/399) for what each line
 of the verdict means.
 
+## What Minehead Auto gained
+
+```bash
+bun scripts/minehead-gain.ts <minehead folder>
+```
+
+It prints the **Strength** now against that of the **Untouched upgrades** and of
+the guide's order for the same **Mine Currency**, the **Opponents** beaten, the
+**daily tries** played and lost, and the wins and the HP taken against what the
+model expected. The verdict on the model comes after 30 games, those on buying
+and playing after 30 days. More wins than expected are no gain: the chance at
+START is a little low. It only reads. The minehead folder is the app's
+`%LOCALAPPDATA%\com.idleon.helper\<channel>\minehead`. It prints no names, no
+paths and no character. See
+[#548](https://github.com/DarkNoriss/IdleonHelper/issues/548) for what the
+verdicts mean.
+
 ## Build
 
 ```bash

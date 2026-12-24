@@ -20,6 +20,7 @@ import {
   decideDue,
   dueSaveOf,
   type MineheadSwitches,
+  nextResetAt,
   nextRun,
   type RunEnd,
   triesLeftNow,
@@ -255,6 +256,7 @@ export const runMineheadAuto = async (
         baseDamage: null,
         strength: null,
         levels: [],
+        researchLevel: null,
       };
     }
     const { minehead, character } = known;
@@ -282,6 +284,7 @@ export const runMineheadAuto = async (
       strength:
         strength === null || baseDamage === null ? null : strength * baseDamage,
       levels: minehead.upgradeLevels,
+      researchLevel: known.researchLevel,
     };
   };
 
@@ -695,6 +698,7 @@ export const runMineheadAuto = async (
       bought,
       games,
       ended,
+      reset: nextResetAt(dueSave(), now()),
       why,
     });
   }
