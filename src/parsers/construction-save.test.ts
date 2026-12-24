@@ -383,13 +383,16 @@ describe("whether Construction is open", () => {
 });
 
 describe("what the rules need besides", () => {
-  it("has every character's Construction level", () => {
+  it("has every character's Construction level and class", () => {
     const { characters } = parsed();
     expect(characters).toHaveLength(11);
     expect(Math.max(...characters.map(({ level }) => level!))).toBe(4480);
-    expect(parsed({ Lv0_3: "" }).characters[3]).toEqual({
+    expect(characters[2]).toEqual({ character: 2, level: 4480, class: 16 });
+    expect(characters[8]).toEqual({ character: 8, level: 4263, class: 12 });
+    expect(parsed({ Lv0_3: "", CharacterClass_3: "" }).characters[3]).toEqual({
       character: 3,
       level: null,
+      class: null,
     });
   });
 

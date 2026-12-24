@@ -34,6 +34,12 @@ import {
   delay,
   OperationCancelledError,
 } from "../../../utils/cancellation-token";
+import {
+  STATION_LABEL,
+  TOWN_STATION,
+  STEP_BACK_MS,
+  STEP_OFF_MS,
+} from "../../game-nav/world-7-town";
 import { GAME_MENU, MAP_BUTTON } from "../../game-nav/world-map";
 import {
   COOK_BUTTON,
@@ -60,13 +66,7 @@ import {
 } from "./planning-thread";
 import { SALT_SETTLE_MS, SALT_WAIT_MS, SHAKER_BUTTON } from "./shakers";
 import { scrollPoint, upgradeButton } from "./shop";
-import {
-  STATION_LABEL,
-  TOWN_STATION,
-  STEP_BACK_MS,
-  STEP_OFF_MS,
-  SUSHI_TAB_LOOKS,
-} from "./station";
+import { SUSHI_TAB_LOOKS } from "./station";
 import { settleTimeoutOf, VERIFY_TIMEOUT_MS } from "./sushi-modes";
 import {
   SUSHI_CLICK_OPTIONS,

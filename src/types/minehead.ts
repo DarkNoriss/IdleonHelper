@@ -14,6 +14,8 @@ export type MineheadSave = {
   bestHit: number | null;
   /** Daily tries left. A game takes its try at START. */
   triesLeft: number | null;
+  /** The level of Grid square 147, which gives more daily tries. */
+  square147: number | null;
   /** The game's clock when it wrote the Save, Unix time in seconds. */
   gameClock: number | null;
   /** Seconds of the game's clock to the daily reset. */

@@ -14,7 +14,7 @@ import { pressPoint } from "../../../../shared/research/shapes";
 import { type Point, SHAPES } from "../../../../shared/research/tables";
 import type { GridShape } from "../../../../types/research";
 import type { Game } from "../../../game/game";
-import type { AwayLog } from "./away";
+import type { AwayLog } from "../../_shared/away/away";
 import { readLine } from "./research-screen";
 import { ADJUST_SHAPES, readShapePanel, type ShapePanel } from "./shape-screen";
 

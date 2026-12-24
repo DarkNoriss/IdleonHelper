@@ -4,8 +4,8 @@
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import type { BlockedQueue } from "../../shared/freeze";
+import { createWayHomes } from "../scripts/_shared/away/way-home";
 import type { ScriptContext } from "../scripts/define-script";
-import { createWayHomes } from "../scripts/world7/research/way-home";
 import { createCancellationToken, delay } from "../utils/cancellation-token";
 import { clearLogs, getLogs } from "../utils/logger";
 import { waitForClose } from "./finish-close";

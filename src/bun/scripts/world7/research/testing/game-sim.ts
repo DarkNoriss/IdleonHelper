@@ -13,6 +13,7 @@ import {
 import type { Point, ReadTextRequest } from "../../../../game/game";
 import type { RunSave } from "../../../../save/run-save";
 import type { SaveSnapshot } from "../../../../save/save-holder";
+import type { BackFromBefore, WayHome } from "../../../_shared/away/way-home";
 import { createFakeGame } from "../../../_shared/testing/fake-game";
 import { createBuyMemory } from "../buy-memory";
 import { createLensMemory } from "../lens-memory";
@@ -20,7 +21,6 @@ import { createTripMemory } from "../memory";
 import type { Memories } from "../research-now";
 import { createShapeMemory } from "../shape-memory";
 import type { TripDeps } from "../trip";
-import type { BackFromBefore, WayHome } from "../way-home";
 
 /** `moved`: a miss after which the sparkles are elsewhere on the Frame until the
  *  character arrives anew (seen live at Observation 28). */

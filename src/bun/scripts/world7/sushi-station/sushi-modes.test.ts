@@ -11,6 +11,13 @@ import {
 } from "../../../utils/cancellation-token";
 import type { ExitCleanup } from "../../define-script";
 import {
+  STATION_LABEL,
+  STEP_BACK_MS,
+  STACK_TAP_MS,
+  STEP_OFF_MS,
+  TOWN_STATION,
+} from "../../game-nav/world-7-town";
+import {
   GAME_MENU,
   MAP_BUTTON,
   TELEPORT_BUTTON,
@@ -19,15 +26,7 @@ import {
 import { FIRE_SETTLE_READS } from "./fires";
 import type { SushiPlanning } from "./planning-thread";
 import { SLOT_MOVE_WAIT_MS } from "./slot-layout";
-import {
-  GLOVE,
-  STATION_LABEL,
-  STATION_TABS,
-  STEP_BACK_MS,
-  STACK_TAP_MS,
-  STEP_OFF_MS,
-  TOWN_STATION,
-} from "./station";
+import { GLOVE, STATION_TABS } from "./station";
 import {
   runSushiMode,
   type SushiMode,

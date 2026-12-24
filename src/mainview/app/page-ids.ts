@@ -24,6 +24,7 @@ export const PAGE_IDS = [
   "world6/emperor",
   "world7/sushi-station",
   "world7/research",
+  "world7/minehead",
 ] as const;
 
 export type NavigationPage = (typeof PAGE_IDS)[number];

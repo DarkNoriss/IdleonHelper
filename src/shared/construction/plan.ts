@@ -1,5 +1,6 @@
 /**
- * The best Cog board and Side columns for a goal (ADR 0063). The split of the
+ * The best Cog board and Side columns for a goal (ADR 0063), with the
+ * characters seated first by a fixed rule (ADR 0066). The split of the
  * Side columns is counted out; the Cog board is searched by many short
  * annealing runs from the board as it lies. What adds too little for its drags
  * is taken back.
@@ -38,11 +39,13 @@ import {
   SIDE_FROM,
   SPARE_FROM,
 } from "./rules";
+import { seatCharacters } from "./seats";
 
 export type CogPlan = {
   weights: GoalWeights;
   /** The id on each place after the last drag, as in `ConstructionCogs.layout`.
-   *  That of the board as it lies when no better one is worth its drags. */
+   *  That of the board as it lies when no better one is worth its drags and
+   *  every character is where it belongs. */
   layout: number[];
   /** The ids that lie on the board, in the Side columns and at the makers
    *  then: none of them is one to trash. */
@@ -52,7 +55,9 @@ export type CogPlan = {
   /** The ids of characters that may leave their place and stay there, as no
    *  Spare place is known to be free for them to go through. */
   staying: number[];
-  /** Of the whole goal, the weighted mean of the three rates: 0.3 is 30%. */
+  /** Of the whole goal, the weighted mean of the three rates: 0.3 is 30%.
+   *  Below 0 when characters leave the board for the makers and the new board
+   *  does not make up for it. */
   gain: number;
   now: Rates;
   planned: Rates;
@@ -100,16 +105,24 @@ export const planCogs = (
   // Planning again on the answer is the last search made here, so it finds
   // nothing either. That holds for the board as its drags leave it, so the
   // drags are put in order before each search.
-  let layout: Int16Array = start;
-  let drags: CogDrag[] = [];
-  const held = new Set<number>();
+  const seats =
+    scope === "all"
+      ? seatCharacters(save, account, start)
+      : { layout: start, staying: [] };
+  // As its drags leave it: a character may have to stay after all. The search
+  // starts from here, so it takes no character back.
+  const seated = order(seats.layout);
+  const base = Int16Array.from(seated.layout);
+  let layout: Int16Array = base;
+  let { drags } = seated;
+  const held = new Set([...seats.staying, ...seated.staying]);
   for (let search = 0; search < MOST_SEARCHES; search++) {
     const better = searchFrom(job, layout);
     if (better === null) {
       break;
     }
     const next = order(
-      search === 0 ? better : finish(job, start, better).layout
+      search === 0 ? better : finish(job, base, better).layout
     );
     for (const id of next.staying) {
       held.add(id);
@@ -123,14 +136,13 @@ export const planCogs = (
 
   const score = goalScore(save, weights);
   const now = layCogs(account, start);
+  const before = layCogs(account, base);
   let planned = layCogs(account, layout);
-  let gain = Math.exp(score(planned) - score(now)) - 1;
   // Characters that had to stay can leave less than was found.
-  if (gain < LEAST_GAIN) {
-    layout = start;
-    drags = [];
-    planned = now;
-    gain = 0;
+  if (Math.exp(score(planned) - score(before)) - 1 < LEAST_GAIN) {
+    layout = base;
+    ({ drags } = seated);
+    planned = before;
   }
   return {
     weights,
@@ -140,7 +152,7 @@ export const planCogs = (
     ),
     drags,
     staying: heldBack(job, start, layout, held),
-    gain,
+    gain: Math.exp(score(planned) - score(now)) - 1,
     now: now.rates(),
     planned: planned.rates(),
   };
