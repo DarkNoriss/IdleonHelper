@@ -393,6 +393,14 @@ _Avoid_: Attack, score
 What **Minehead**'s upgrades cost. It comes with **Research** time, not from playing.
 _Avoid_: Mines, coins, bucks (those are the Sushi Station's)
 
+**Minehead upgrade**:
+One of the upgrades of **Minehead**, bought with **Mine Currency** for good and opened by the Research level.
+_Avoid_: Upgrade (alone, that is the Sushi Station's)
+
+**Strength**:
+The HP that one **Minehead game** beats with a chance of 30%, against the **Depth Charges** of the next **Opponent**. It compares **Minehead upgrades** also while that **Opponent** is out of reach.
+_Avoid_: Power, reach, damage (that is only a part of it)
+
 **Minehead Auto**:
 The mode of the Minehead **Script** that does all of its jobs in turn until the player stops it. **Auto** alone always means the Sushi Station's.
 _Avoid_: Auto (alone), Minehead bot
