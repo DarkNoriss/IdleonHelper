@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
+import type { LevelsToPay } from "@/shared/construction/buildings";
 import type { BuildingLevel } from "@/types/scripts";
 import { ActionLine } from "./action-line";
 import type { ConstructionGlance } from "./glance";
-import type { LevelToPay } from "./jobs-glance";
 import { buildingName } from "./jobs-words";
 import { and, whole } from "./words";
 
@@ -12,7 +12,7 @@ export const BUILDINGS_LABEL = "finish, pay and fill the Build slots";
 export type BuildingsButton = (levels: readonly BuildingLevel[]) => ReactNode;
 
 /** The salts of all the levels, by kind. */
-const saltsText = (pay: readonly LevelToPay[]): string => {
+const saltsText = (pay: readonly LevelsToPay[]): string => {
   const sums = new Map<number, number>();
   for (const { price, salt } of pay) {
     sums.set(salt, (sums.get(salt) ?? 0) + price);
@@ -24,8 +24,14 @@ const saltsText = (pay: readonly LevelToPay[]): string => {
   );
 };
 
-const levelText = ({ building, level, price, salt }: LevelToPay): string =>
-  `${buildingName(building)} to level ${level} (${whole(price)} of salt ${salt})`;
+const levelText = ({
+  building,
+  level,
+  levels,
+  price,
+  salt,
+}: LevelsToPay): string =>
+  `${buildingName(building)} to level ${level} (${levels > 1 ? `${levels} levels, ` : ""}${whole(price)} of salt ${salt})`;
 
 export const BuildingsAction = ({
   glance,
@@ -50,8 +56,9 @@ export const BuildingsAction = ({
           {and(pay.map(levelText))}. It pays no other level.{" "}
         </>
       )}
-      First it finishes every Full Building, and last it fills the Build slots
-      by the Building order, the Trimmed ones first. It works from any map
+      First it finishes every Full Building. While one fills within a minute it
+      waits, and takes the next level too. Last it fills the Build slots by the
+      Building order, the Trimmed ones first. It works from any map
     </ActionLine>
   );
 };

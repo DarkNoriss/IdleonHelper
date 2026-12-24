@@ -75,7 +75,7 @@ export const runFlags = async (deps: ModeDeps): Promise<void> => {
     deps.log("info", `nothing to do: ${nothingLocked(saved)}`);
     return;
   }
-  await inConstruction(deps, () => placeFlags(deps, saved));
+  await inConstruction(deps, (inside) => placeFlags(inside, saved));
 };
 
 /** What the job did, filled in as it goes on. */

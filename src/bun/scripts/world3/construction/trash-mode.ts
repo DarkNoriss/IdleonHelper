@@ -157,8 +157,8 @@ export const runTrash = async (
   }
 
   let result: Trashed = { trashed: 0, end: "doubt" };
-  await inConstruction(deps, async () => {
-    result = await trash(deps, known, goers);
+  await inConstruction(deps, async (inside) => {
+    result = await trash(inside, known, goers);
   });
   return result;
 };

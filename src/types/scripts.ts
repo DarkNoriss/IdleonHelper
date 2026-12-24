@@ -73,8 +73,8 @@ export type ResearchArgs =
   | ["shapes", GivenShapeLayout?]
   | ["buy", readonly ResearchBuy[]];
 
-/** One level of one Building, by its index, and the level that its salts pay
- *  for. */
+/** A Building, by its index, and the level up to which its levels may be paid,
+ *  one after another. */
 export type BuildingLevel = { building: number; level: number };
 
 /** The Construction Script's modes with their args. `buildings` pays the levels

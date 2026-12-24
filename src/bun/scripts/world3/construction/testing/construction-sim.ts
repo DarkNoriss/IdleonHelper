@@ -46,6 +46,14 @@ export type SimOptions = {
   salts: number[];
   highest: number[];
   trimmed: number;
+  /** The daily gift waits: its bar takes the clicks around (190, 465). */
+  giftBar?: boolean;
+  /** What a Build slot gains an hour, and how many times faster a Trimmed one
+   *  is. The game builds each second, and as a Building goes in. */
+  builds?: { rate: number; trimmed: number };
+  /** The price a panel shows, when that is not by the rules; null for one that
+   *  does not read. */
+  shownPrice?: (building: number, price: number) => number | null;
   /** What the app has as the latest Save; null for none. */
   save: RawJson | null;
   at?: "world" | "codex" | "construction";
@@ -157,6 +165,22 @@ export const createConstructionSim = (options: SimOptions) => {
     state.slots[slot] = -1;
     return slot;
   };
+  /** A second of building, also past the need. */
+  const build = (slot: number) => {
+    const { rate, trimmed } = options.builds ?? { rate: 0, trimmed: 1 };
+    const building = state.slots[slot]!;
+    if (building !== -1) {
+      state.towers[building]!.progress +=
+        (rate / 3600) * (slot < options.trimmed ? trimmed : 1);
+    }
+  };
+  let sinceBuild = 0;
+  const buildFor = (ms: number) => {
+    for (sinceBuild += ms; sinceBuild >= 1000; sinceBuild -= 1000) {
+      state.slots.forEach((_, slot) => build(slot));
+    }
+  };
+
   const pressButton = (building: number) => {
     const tower = state.towers[building]!;
     if (isUnpaid(building)) {
@@ -183,6 +207,7 @@ export const createConstructionSim = (options: SimOptions) => {
       if (slot !== -1) {
         state.slots[slot] = building;
         state.did.push(`in ${building} ${slot}`);
+        build(slot);
       }
     }
   };
@@ -194,6 +219,9 @@ export const createConstructionSim = (options: SimOptions) => {
   // ── Clicks ───────────────────────────────────────────────────────────────
 
   const nameOf = (point: Point): string => {
+    if (options.giftBar && near(point, { x: 209, y: 480 }, 63, 40)) {
+      return "gift";
+    }
     if (state.at !== "construction" || point.y > 505) {
       if (near(point, ATTACKS)) {
         return "attacks";
@@ -400,6 +428,14 @@ export const createConstructionSim = (options: SimOptions) => {
               : { h: 13, s: 156, v: 88 },
           };
         });
+      case "2x2":
+        return each((i) => ({
+          ...nothing,
+          // Two points of its orange and two of its pink.
+          hsv: options.giftBar
+            ? { h: i < 2 ? 20 : 160, s: i < 2 ? 180 : 110, v: 230 }
+            : nothing.hsv,
+        }));
       case "12x8":
         return each((i) => ({
           ...nothing,
@@ -446,6 +482,16 @@ export const createConstructionSim = (options: SimOptions) => {
       if (state.selected === -1) {
         return { text: "", places: [] };
       }
+      if (request.region.height === 10) {
+        const { selected } = state;
+        const asks = price(selected);
+        const shown = options.shownPrice
+          ? options.shownPrice(selected, asks)
+          : asks;
+        const isPrice =
+          isUnpaid(selected) && request.region.y === cornerOf(selected).y + 60;
+        return { text: isPrice ? `?${shown ?? "?"}` : "?", places: [] };
+      }
       const name = BUILDINGS[state.selected]!.name.replaceAll(
         " ",
         ""
@@ -487,6 +533,7 @@ export const createConstructionSim = (options: SimOptions) => {
     log: (level, msg) => logs.push(`${level}: ${msg}`),
     wait: async (ms) => {
       clock += ms;
+      buildFor(ms);
       cogsTab()?.tick(ms);
     },
     now: () => clock,
