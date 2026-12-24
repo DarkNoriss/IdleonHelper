@@ -57,6 +57,18 @@ const RESEARCH = parseResearch(sampleSave)!;
 export const ACCOUNT = savedAccountOf(RESEARCH)!.account;
 export const CHARACTER = savedAccountOf(RESEARCH)!.character;
 
+/** The account with 8 Observations found and 5 Lenses on them: a plan takes
+ *  about a tenth of a second, not seconds, and still moves every Lens. */
+export const SMALL: Pick<ResearchAccount, "observations" | "lenses"> = {
+  observations: ACCOUNT.observations.map((one, o) => ({
+    ...one,
+    found: o < 8,
+  })),
+  lenses: ACCOUNT.lenses
+    .filter((_, slot) => slot % 3 === 0)
+    .map((lens, slot) => ({ ...lens, observation: slot })),
+};
+
 /** Plans take up to seconds, and the tests ask for the same ones. */
 const answers = new Map<string, unknown>();
 const once =
