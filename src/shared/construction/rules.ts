@@ -189,7 +189,11 @@ const EXCOGIA: Readonly<Record<string, number>> = {
   CogZA02: COLUMNS,
   CogZA03: COLUMNS + 1,
 };
-const EXCOGIA_OFFSETS = Object.values(EXCOGIA);
+export const EXCOGIA_OFFSETS: readonly number[] = Object.values(EXCOGIA);
+/** How far this piece lies from the first of its joined square; null for any
+ *  other Cog. */
+export const excogiaOffset = (cog: RuleCog | null): number | null =>
+  (cog && EXCOGIA[cog.name]) ?? null;
 /** What each piece of a joined square gives every other Cog, in percent. */
 const EXCOGIA_BUILD_RATE = 1.25;
 const EXCOGIA_EXP = 20;
@@ -338,7 +342,7 @@ export const layCogs = (
     boardExp: numbersOf(cogs, (cog) => cog.own.boardExp),
   };
   const player = Uint8Array.from(cogs, (cog) => Number(cog?.kind === "player"));
-  const piece = cogs.map((cog) => (cog ? (EXCOGIA[cog.name] ?? null) : null));
+  const piece = cogs.map(excogiaOffset);
   const firstPieces = piece.flatMap((offset, id) => (offset === 0 ? [id] : []));
 
   const at = new Int16Array(PLACES).fill(EMPTY);
