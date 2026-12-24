@@ -8,7 +8,7 @@ import { OperationCancelledError } from "../../../utils/cancellation-token";
 import type { WayHome } from "../../_shared/away/way-home";
 import { createAfterRestart } from "./after-restart";
 import { beforeAuto, runResearchAuto } from "./auto";
-import { createAutoSim } from "./testing/auto-sim";
+import { createAutoSim, SMALL } from "./testing/auto-sim";
 import { createSim, type SimState } from "./testing/game-sim";
 import { runObservationTrip } from "./trip";
 
@@ -275,7 +275,7 @@ describe("the way home of a Run that was cut off", () => {
 
 describe("Research Auto after a Game restart", () => {
   const setUpAuto = () => {
-    const sim = createAutoSim({ points: 0 });
+    const sim = createAutoSim({ points: 0, account: SMALL });
     const { deps, auto, saves } = sim;
     saves.push(...Array<number>(20).fill(MIN));
     const after = createAfterRestart({

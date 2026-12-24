@@ -1,16 +1,20 @@
 import { useState } from "react";
 import { Alert } from "@/components/terminal/alert";
+import { useMinute } from "@/hooks/use-now";
 import { useTickingAge } from "@/hooks/use-ticking-age";
 import { fmtAge } from "@/lib/format-age";
 import { cn } from "@/lib/utils";
+import type { Verdicts } from "@/shared/construction/due";
 import type { Rates } from "@/shared/construction/rules";
 import type { LayoutView } from "../../world-7/research/layout-switch";
 import type { Planned } from "./board";
 import { CogKinds } from "./cog-kinds";
+import { dueNow } from "./due-now";
 import { type ConstructionGlance, hasCogs } from "./glance";
+import { Later } from "./later";
 import { LeftToYou } from "./left-to-you";
 import { newBoard } from "./plan-words";
-import { type RowKey, Rows } from "./rows";
+import { type RowButtons, type RowKey, Rows } from "./rows";
 import { type BoardPlanState, useBoardPlan } from "./use-board-plan";
 import { type GlanceState, useGlance } from "./use-glance";
 import { amount, RATE_NAMES, timesText } from "./words";
@@ -34,12 +38,36 @@ const unknownPart = (
         ? "the gem shop's part is unknown"
         : null;
 
+/** How many jobs are due, and of how many that is not known. */
+const dueText = (verdicts: Verdicts): string => {
+  const all = Object.values(verdicts);
+  const due = all.filter((verdict) => verdict.due).length;
+  const unknown = all.filter((verdict) => verdict.due === null);
+  const waiting = unknown.filter(({ why }) =>
+    why.every(({ kind }) => kind === "planning")
+  ).length;
+  const rest = unknown.length - waiting;
+  return [
+    due === 0
+      ? "No job is due"
+      : `${due} of ${all.length} jobs ${due === 1 ? "is" : "are"} due`,
+    waiting > 0
+      ? `${waiting} ${waiting === 1 ? "waits" : "wait"} for the plan`
+      : "",
+    rest > 0 ? `of ${rest} it is not known` : "",
+  ]
+    .filter((part) => part !== "")
+    .join(" · ");
+};
+
 const Head = ({
   glance,
+  verdicts,
   newer,
   plan,
 }: {
   glance: ConstructionGlance;
+  verdicts: Verdicts;
   newer: boolean;
   plan: BoardPlanState;
 }) => {
@@ -47,6 +75,9 @@ const Head = ({
   const next = newBoard(plan);
   return (
     <section className="rounded-[5px] border border-border bg-panel p-3 font-mono">
+      <div className="mb-2 text-[12px] text-foreground" data-due-count="">
+        {dueText(verdicts)}
+      </div>
       <div className="grid grid-cols-3 gap-2">
         {TILES.map(([rate, tone]) => {
           const missing = unknownPart(glance, rate);
@@ -120,12 +151,17 @@ export const ConstructionView = ({
   opened = "board",
   viewed = "changes",
   pointed = null,
+  buttons,
+  now,
 }: {
   state: GlanceState;
+  /** By our clock. */
+  now: number;
   plan: BoardPlanState;
   viewed?: LayoutView;
   opened?: RowKey | null;
   pointed?: number | null;
+  buttons?: RowButtons;
 } & Pick<Planned, "goal" | "onGoal">) => {
   const [open, setOpen] = useState<RowKey | null>(opened);
   const [view, setView] = useState<LayoutView>(viewed);
@@ -146,9 +182,10 @@ export const ConstructionView = ({
       </>
     );
   }
+  const { later, verdicts } = dueNow(glance, plan, now);
   return (
     <>
-      <Head glance={glance} newer={newer} plan={plan} />
+      <Head glance={glance} newer={newer} plan={plan} verdicts={verdicts} />
       {glance.open !== true && (
         <Alert className="mb-0" tone="warn">
           {glance.open === null
@@ -159,11 +196,20 @@ export const ConstructionView = ({
       )}
       <LeftToYou glance={glance} />
       <Rows
+        buttons={buttons}
         glance={glance}
         onOpen={setOpen}
         open={open}
         planned={{ plan, goal, onGoal, view, onView: setView }}
         pointed={pointed}
+        verdicts={verdicts}
+      />
+      <Later
+        events={later}
+        isPlanning={
+          plan.kind === "planning" && glance.due.flags.opening.length > 0
+        }
+        now={now}
       />
       <CogKinds />
     </>
@@ -175,13 +221,25 @@ export const ConstructionPage = ({
   rawJson,
   goal,
   onGoal,
-}: { rawJson: string } & Pick<Planned, "goal" | "onGoal">) => {
+  buttons,
+}: { rawJson: string; buttons?: RowButtons } & Pick<
+  Planned,
+  "goal" | "onGoal"
+>) => {
+  const now = useMinute();
   const state = useGlance(rawJson);
   const plan = useBoardPlan(
     state.kind === "ready" && !isLocked(state.glance) ? state.rawJson : null,
     goal
   );
   return (
-    <ConstructionView goal={goal} onGoal={onGoal} plan={plan} state={state} />
+    <ConstructionView
+      buttons={buttons}
+      goal={goal}
+      now={now}
+      onGoal={onGoal}
+      plan={plan}
+      state={state}
+    />
   );
 };

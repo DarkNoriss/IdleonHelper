@@ -14,9 +14,16 @@ import { createGlanceReader } from "./glance-off-thread";
 import type { RowKey } from "./rows";
 import type { BoardPlanState } from "./use-board-plan";
 
+/** When the app got the Save, and what the time is. */
+const NOW = 1_800_000_000_000;
+
 /** The Sample Save's text, with keys of `data` replaced. */
 const saveText = (data: Record<string, unknown> = {}): string =>
-  JSON.stringify({ ...sampleSave, data: { ...sampleSave.data, ...data } });
+  JSON.stringify({
+    ...sampleSave,
+    data: { ...sampleSave.data, ...data },
+    lastUpdated: NOW,
+  });
 
 /** Only these Cogs, by their place. */
 const cogs = (own: Record<number, SavedCog>) => ({
@@ -67,7 +74,7 @@ const goodAsIs = (data: Record<string, unknown>): BoardPlanState => {
     },
   };
 };
-const PAGE = { goal: "auto", onGoal: () => {} } as const;
+const PAGE = { goal: "auto", onGoal: () => {}, now: NOW } as const;
 const PLANNING: BoardPlanState = { kind: "planning" };
 
 const render = (
@@ -524,6 +531,115 @@ describe("the Buildings", () => {
   });
 });
 
+describe("the Flags button", () => {
+  const press = (data: Record<string, unknown>) => {
+    const html = renderToStaticMarkup(
+      createElement(ConstructionView, {
+        state: {
+          kind: "ready",
+          glance: readGlance(saveText(data))!,
+          newer: false,
+          rawJson: "",
+        },
+        ...PAGE,
+        plan: PLANNING,
+        opened: null,
+        buttons: { flags: "THE BUTTON" },
+      })
+    );
+    const from = html.indexOf('data-action="flags"');
+    return text(`<i ${html.slice(from, html.indexOf("</section>", from))}`);
+  };
+
+  it("says which Cog slot opens, and which Flag goes where", () => {
+    // By price: 5, 4 and 7, 3, 1, 0
+    const said = press(
+      locked({ 5: 40_000, 4: 0, 7: 0, 3: 0, 1: 0, 0: 0 }, [5, 4, 7, 0])
+    );
+    expect(said).toContain(
+      "THE BUTTON Opens the Cog tab, on which the game opens row 1, column 6. Takes a Flag off row 1, column 1. What it has filled stays. Places a Flag on row 1, column 4; row 1, column 2. Costs nothing."
+    );
+  });
+
+  it("says when no Flag moves, or none has anything to do", () => {
+    expect(press({})).toContain("Moves no Flag");
+    expect(press(locked({}))).toContain(
+      "Nothing to do: Every Cog slot is open"
+    );
+  });
+});
+
+describe("the Buildings button", () => {
+  const press = (data: Record<string, unknown>, opened: RowKey | null) => {
+    const given: unknown[] = [];
+    const html = renderToStaticMarkup(
+      createElement(ConstructionView, {
+        state: {
+          kind: "ready",
+          glance: readGlance(saveText(data))!,
+          newer: false,
+          rawJson: "",
+        },
+        ...PAGE,
+        plan: PLANNING,
+        opened,
+        buttons: {
+          buildings: (levels) => {
+            given.push(levels);
+            return "THE BUTTON";
+          },
+        },
+      })
+    );
+    const from = html.indexOf('data-action="buildings"');
+    const said = text(
+      `<i ${html.slice(from, html.indexOf("</section>", from))}`
+    );
+    return { given, said };
+  };
+  /** Boulder Roller is Full, the others are Unpaid; salt 1 is short. */
+  const busy = {
+    ...SALTS,
+    ...tower({
+      levels: { 5: 60, 9: 142, 11: 172, 12: 185, 16: 185 },
+      unpaid: [9, 12, 16],
+      progress: { 11: 1e30 },
+      slots: [11],
+      others: 5000,
+    }),
+  };
+
+  it("says what it pays by kind and number, also while the row is closed", () => {
+    const { given, said } = press(busy, null);
+    expect(said).toContain(
+      "THE BUTTON Pays 617 of salt 2 and 576 of salt 5, gone for good:"
+    );
+    expect(said).toContain(
+      "Boulder Roller to level 173 (214 of salt 2), Frozone Malone to level 186 (403 of salt 2) and Poisonic Elder to level 186 (576 of salt 5)."
+    );
+    expect(said).not.toContain("Pulse Mage");
+    expect(given).toEqual([
+      [
+        { building: 11, level: 173 },
+        { building: 12, level: 186 },
+        { building: 16, level: 186 },
+      ],
+    ]);
+  });
+
+  it("stays usable with nothing to pay, and says so", () => {
+    const { given, said } = press(
+      {
+        ...SALTS,
+        ...tower({ levels: { 5: 60, 9: 142 }, unpaid: [9], others: 5000 }),
+      },
+      "buildings"
+    );
+    expect(said).toContain("THE BUTTON Pays nothing");
+    expect(given).toEqual([[]]);
+  });
+});
+
 describe("the trash", () => {
   const same = { name: "Cog3A00", d: 100 };
   const board = Object.fromEntries(
@@ -666,6 +782,111 @@ describe("what is left to you", () => {
     );
     expect(html).not.toContain("data-left");
     expect(html).not.toContain("Left to you");
+  });
+});
+
+describe("what is due", () => {
+  /** Every Building levels or waits, no Flag or Jewel Cog is left to do. */
+  const quiet = {
+    ...SALTS,
+    ...tower({ others: 5000 }),
+    ...cogs({ 40: { name: "Cog0A00", a: 100, c: 100 } }),
+    ...locked({}),
+    ...optLacc({ 414: 5 }),
+  };
+  const due = (html: string) =>
+    Object.fromEntries(
+      [
+        ...html.matchAll(
+          /data-row="(\w+)".*?data-due="([\w ]+)">(.*?)<\/button>/g
+        ),
+      ].map(([, row, state, why]) => [row, [state, text(why!).split(" : ")[1]]])
+    );
+  const count = (html: string) =>
+    text(/data-due-count="">(.*?)<\/div>/.exec(html)![1]!);
+
+  it("is counted in the head, and each row says why", () => {
+    const html = render(
+      { ...SALTS, ...EIGHT_SLOTS, ...optLacc({ 414: 2 }) },
+      null
+    );
+    expect(count(html)).toBe("2 of 5 jobs are due · 2 wait for the plan");
+    expect(due(html)).toEqual({
+      buildings: [
+        "due",
+        expect.stringContaining(
+          "Boulder Roller, Poisonic Elder, Frozone Malone are full"
+        ),
+      ],
+      flags: ["not due", "the Flags still fill"],
+      trash: ["not known", "it waits for the plan"],
+      board: ["not known", "it waits for the plan"],
+      collect: ["due", expect.stringContaining("3 Jewel Cogs left today")],
+    });
+  });
+
+  it("gives the reason also when nothing is due", () => {
+    const html = render(quiet, null, undefined, goodAsIs(quiet));
+    expect(count(html)).toBe("No job is due");
+    expect(due(html)).toEqual({
+      buildings: ["not due", expect.stringContaining("highest level")],
+      flags: ["not due", "every Cog slot is open"],
+      trash: ["not due", "there is no Surplus Cog"],
+      board: ["not due", expect.stringContaining("no plan found gains 1%")],
+      collect: [
+        "not due",
+        "no Jewel Cog is left today; no Cog waits at the makers",
+      ],
+    });
+  });
+
+  it("says of how many jobs it is not known", () => {
+    const html = render(
+      { ...quiet, ...tower({ others: "x", makers: ["x", "x", "x", "x"] }) },
+      null,
+      undefined,
+      goodAsIs(quiet)
+    );
+    expect(count(html)).toBe("No job is due · of 2 it is not known");
+    expect(due(html).buildings).toEqual([
+      "not known",
+      expect.stringContaining("27 Buildings cannot be read"),
+    ]);
+  });
+});
+
+describe("what comes later", () => {
+  const later = (html: string) =>
+    [...html.matchAll(/data-later="(\w+)">(.*?)<\/li>/g)].map(
+      ([, kind, words]) => [kind, text(words!)]
+    );
+  const DATA = {
+    ...GEM_SHOP,
+    TimeAway: JSON.stringify({
+      GlobalTime: NOW / 1000 - 9000,
+      ShopRestock: 7200,
+    }),
+  };
+
+  it("is a short list, soonest first, by the clock of the app", () => {
+    expect(later(render(DATA, null, undefined, goodAsIs(DATA)))).toEqual([
+      ["reset", "in about 2 hours: the daily reset"],
+      [
+        "building",
+        "in about 3 days: Voidinator is full, by today's build rate",
+      ],
+      [
+        "cogSlot",
+        "in about 16 months: the next Cog slot opens (right Side column, place 8), by today's Flaggy rate",
+      ],
+    ]);
+  });
+
+  it("leaves out what hangs on the plan until it is there", () => {
+    const html = render(DATA, null);
+    expect(later(html).map(([kind]) => kind)).toEqual(["reset", "building"]);
+    expect(text(html)).toContain("The next Cog slot waits for the plan");
+    expect(text(render(locked({}), null))).not.toContain("waits for the plan:");
   });
 });
 

@@ -1,5 +1,6 @@
 // What the Flags row opens to: every locked Cog slot.
 import { cn } from "@/lib/utils";
+import { placeText } from "@/shared/construction/place-words";
 import { BOARD_PLACES } from "@/shared/construction/rules";
 import { timeToOpen } from "./cog-words";
 import { nothingToFill, unreadText } from "./flags-words";
@@ -9,7 +10,6 @@ import type { BoardPlanState } from "./use-board-plan";
 import {
   amount,
   filledText,
-  placeText,
   SIDE_COLUMNS_LOCKED,
   SIDE_COLUMNS_UNKNOWN,
 } from "./words";

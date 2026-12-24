@@ -35,6 +35,12 @@ const subscribeNone = () => () => {
 
 const getNow = () => now;
 
+const getMinute = () => Math.floor(now / 60_000) * 60_000;
+
+// The current minute's start in ms, re-rendering when the next one begins.
+export const useMinute = (): number =>
+  useSyncExternalStore(subscribe, getMinute, getMinute);
+
 // Current time in ms, re-rendering once per second while `active`.
 export const useNow = (active = true): number =>
   useSyncExternalStore(active ? subscribe : subscribeNone, getNow);

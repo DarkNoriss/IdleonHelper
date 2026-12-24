@@ -83,13 +83,14 @@ describe("the Lens planning off the Bun main thread", () => {
 });
 
 describe("the Grid shape planning off the Bun main thread", () => {
+  // Measuring the Additive part searches no layout, so the answer is cheap.
   const shapeRequest: ShapeJobRequest = {
     job: "shapes",
     account: KNOWN,
     shapes: RESEARCH.shapes.slice(0, 4),
     offeredAgain: [],
     multiplier: 779.67,
-    known: MULTIPLIER,
+    known: null,
     mayMeasure: true,
     layout: null,
   };
@@ -113,7 +114,7 @@ describe("the Grid shape planning off the Bun main thread", () => {
       shapeRequest,
       createCancellationToken()
     );
-    expect(job.moves).toHaveLength(1);
+    expect(job.moves).toHaveLength(2);
   });
 });
 

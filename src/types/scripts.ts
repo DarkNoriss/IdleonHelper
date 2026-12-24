@@ -68,6 +68,17 @@ export type ResearchArgs =
   | ["shapes", GivenShapeLayout?]
   | ["buy", readonly ResearchBuy[]];
 
+/** One level of one Building, by its index, and the level that its salts pay
+ *  for. */
+export type BuildingLevel = { building: number; level: number };
+
+/** The Construction Script's modes with their args. `buildings` pays the levels
+ *  it is given and no others; without a list, those its plan pays.
+ *  `flags` stands the Flags on the planned Cog slots. */
+export type ConstructionArgs =
+  | ["buildings", (readonly BuildingLevel[] | undefined)?]
+  | ["flags"];
+
 /** The total rate as last read on the Research screen. */
 export type ResearchRate = {
   /** The character it was read with: its gear is a part of it. */
@@ -192,6 +203,10 @@ export type ScriptMap = {
   };
   "world7.minehead.minehead": { args: MineheadArgs; result: undefined };
   "world7.research.research": { args: ResearchArgs; result: undefined };
+  "world3.construction.construction": {
+    args: ConstructionArgs;
+    result: undefined;
+  };
   "world3.construction.apply": { args: [OptimalStep[]]; result: undefined };
   "world3.construction.collectCogs": { args: []; result: undefined };
   "world3.construction.trashCogs": { args: []; result: undefined };

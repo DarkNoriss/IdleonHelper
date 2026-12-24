@@ -2,11 +2,16 @@
 // them (#478). A row opens to its detail, one at a time. A row's switch and
 // button come with its mode.
 import type { ReactNode } from "react";
+import type { ConstructionJob, Verdicts } from "@/shared/construction/due";
+import { dueWords } from "@/shared/construction/due-words";
 import { BOARD_PLACES, EMPTY, SIDE_FROM } from "@/shared/construction/rules";
+import { DueText } from "../../world-7/research/due-line";
 import { BoardDetail, type Planned } from "./board";
 import { BuildingsDetail } from "./buildings";
+import { BuildingsAction, type BuildingsButton } from "./buildings-action";
 import { CollectDetail } from "./collect";
 import { FlagsDetail } from "./flags";
+import { FlagsAction } from "./flags-action";
 import { flagsMore, flagsText } from "./flags-words";
 import type { ConstructionGlance } from "./glance";
 import {
@@ -21,13 +26,20 @@ import { boardPlanText, NO_PLAN } from "./plan-words";
 import { TrashDetail } from "./trash";
 import { count, SIDE_COLUMNS_LOCKED } from "./words";
 
-export type RowKey = "buildings" | "flags" | "trash" | "board" | "collect";
+export type RowKey = ConstructionJob;
+
+/** The buttons of the rows that have one. */
+export type RowButtons = { buildings?: BuildingsButton; flags?: ReactNode };
+
+const NO_BUTTONS: RowButtons = {};
 
 type Row = {
   key: RowKey;
   title: string;
   now: (glance: ConstructionGlance, planned: Planned) => string;
   more: (glance: ConstructionGlance, planned: Planned) => string;
+  /** The row's button and what a press does, in view also while it is closed. */
+  action?: (glance: ConstructionGlance, buttons: RowButtons) => ReactNode;
   detail: (
     glance: ConstructionGlance,
     planned: Planned,
@@ -67,6 +79,8 @@ const ROWS: readonly Row[] = [
     title: "Buildings",
     now: buildingsText,
     more: buildingsMore,
+    action: (glance, { buildings }) =>
+      buildings && <BuildingsAction button={buildings} glance={glance} />,
     detail: (glance) => <BuildingsDetail glance={glance} />,
   },
   {
@@ -74,6 +88,8 @@ const ROWS: readonly Row[] = [
     title: "Flags",
     now: flagsText,
     more: (glance, { plan }) => flagsMore(glance, plan),
+    action: (glance, { flags }) =>
+      flags && <FlagsAction button={flags} glance={glance} />,
     detail: (glance, { plan }) => <FlagsDetail glance={glance} plan={plan} />,
   },
   {
@@ -106,18 +122,22 @@ const ROWS: readonly Row[] = [
 export const Rows = ({
   glance,
   planned,
+  verdicts,
   open,
   onOpen,
   pointed,
+  buttons = NO_BUTTONS,
 }: {
   glance: ConstructionGlance;
   planned: Planned;
+  verdicts: Verdicts;
   open: RowKey | null;
   onOpen: (row: RowKey | null) => void;
   pointed: number | null;
+  buttons?: RowButtons;
 }) => (
   <div className="overflow-hidden rounded-[5px] border border-border bg-panel">
-    {ROWS.map(({ key, title, now, more, detail }) => {
+    {ROWS.map(({ key, title, now, more, action, detail }) => {
       const isOpen = open === key;
       return (
         <section
@@ -144,8 +164,10 @@ export const Rows = ({
               <span className="block text-[10.5px] leading-[1.5] text-text-dim">
                 {more(glance, planned)}
               </span>
+              <DueText {...dueWords(verdicts[key])} />
             </span>
           </button>
+          {action?.(glance, buttons)}
           {isOpen && (
             <div className="border-t border-border-soft bg-panel-2/40 px-4 py-3">
               {detail(glance, planned, pointed)}

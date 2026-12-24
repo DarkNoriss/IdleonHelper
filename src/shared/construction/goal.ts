@@ -12,6 +12,9 @@ export type CogBoardGoal = "auto" | "flags" | "build" | "exp";
 
 export type GoalWeights = Rates;
 
+/** A board is laid again only from 1% of the goal on (ADR 0063). */
+export const LEAST_GAIN = 0.01;
+
 /** The Flaggy rate leads, and the other two count a little. */
 const FLAGS_FIRST: GoalWeights = {
   flaggyRate: 4,

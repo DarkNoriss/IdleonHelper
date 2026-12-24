@@ -1,6 +1,7 @@
 // The plan for the Cog board in words.
 import { isMaker, makerAt } from "@/shared/construction/cog-moves";
 import type { CogBoardGoal } from "@/shared/construction/goal";
+import { placeText } from "@/shared/construction/place-words";
 import {
   BOARD_PLACES,
   EMPTY,
@@ -12,7 +13,7 @@ import { characterName, cogAt, cogName } from "./cog-words";
 import type { ConstructionGlance, LaidBoard } from "./glance";
 import type { BoardPlan } from "./plan-job";
 import type { BoardPlanState } from "./use-board-plan";
-import { and, count, percent, placeText, RATE_NAMES, timesText } from "./words";
+import { and, count, percent, RATE_NAMES, timesText } from "./words";
 
 export const NO_PLAN = {
   unavailable:

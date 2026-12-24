@@ -31,6 +31,11 @@ if (args is ["--check-restart"])
   return await RestartCheck.Run();
 }
 
+if (args is ["--check-restart", var restartPart])
+{
+  return await RestartCheck.Run(restartPart);
+}
+
 if (StandIn.Run(args) is { } standInExit)
 {
   return standInExit;

@@ -29,7 +29,7 @@ export const flagsText = (glance: ConstructionGlance): string => {
   const { locks, unreadLocks } = glance;
   const full = locks.filter((lock) => lock.full && lock.hasFlag).length;
   if (full > 0) {
-    return `${count(full, "Flag is", "Flags are")} full: open the Cog tab in the game, what ${full === 1 ? "it takes" : "they take"} in until then is lost`;
+    return `${count(full, "Flag is", "Flags are")} full: open the Cog tab, what ${full === 1 ? "it takes" : "they take"} in until then is lost`;
   }
   return (
     nothingToFill(glance) ??

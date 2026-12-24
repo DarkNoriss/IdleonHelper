@@ -3,6 +3,7 @@
 // board.
 import { parseConstructionSave } from "@/parsers/construction-save";
 import { lockedCogSlots, openingHours } from "@/shared/construction/cog-slots";
+import { type DueSave, dueSave } from "@/shared/construction/due";
 import {
   BOARD_PLACES,
   type Boosts,
@@ -16,6 +17,7 @@ import {
   SPARE_FROM,
 } from "@/shared/construction/rules";
 import type { ConstructionSave } from "@/types/construction-save";
+import type { RawJson } from "@/types/raw-json";
 import { type JobsGlance, jobsGlance } from "./jobs-glance";
 
 /** The Cogs as they lie in one layout, counted: today's, and later a plan's. */
@@ -61,6 +63,8 @@ export type ConstructionGlance = {
   unreadLocks: number[];
   flags: { standing: number; notPlaced: number; unread: number };
   jobs: JobsGlance;
+  /** What the rules of Construction Auto decide by. */
+  due: DueSave;
 };
 
 export const layBoard = (
@@ -79,7 +83,11 @@ export const layBoard = (
   };
 };
 
-export const glanceOf = (save: ConstructionSave): ConstructionGlance => {
+export const glanceOf = (
+  save: ConstructionSave,
+  /** When the app got the Save. */
+  receivedAt: number | null
+): ConstructionGlance => {
   const cogs = constructionCogs(save);
   const slots = lockedCogSlots(save);
   const hours = openingHours(slots, layCogs(cogs).flagRate);
@@ -115,6 +123,7 @@ export const glanceOf = (save: ConstructionSave): ConstructionGlance => {
       unread: save.flags.filter((flag) => flag === null).length,
     },
     jobs: jobsGlance(save, cogs, today.rates),
+    due: dueSave(save, receivedAt, { account: cogs }),
   };
 };
 
@@ -124,6 +133,7 @@ export const hasCogs = ({ today }: ConstructionGlance): boolean =>
 
 /** The glance at a Save's text; null when it holds no Construction. */
 export const readGlance = (rawJson: string): ConstructionGlance | null => {
-  const save = parseConstructionSave(JSON.parse(rawJson));
-  return save === null ? null : glanceOf(save);
+  const json = JSON.parse(rawJson) as RawJson;
+  const save = parseConstructionSave(json);
+  return save === null ? null : glanceOf(save, json.lastUpdated ?? null);
 };

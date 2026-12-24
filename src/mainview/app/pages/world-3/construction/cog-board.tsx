@@ -2,6 +2,7 @@
 // at a place says what lies there and lights up what it boosts.
 import { useState } from "react";
 import { cn } from "@/lib/utils";
+import { placeText } from "@/shared/construction/place-words";
 import {
   BOARD_PLACES,
   type RuleCog,
@@ -19,7 +20,7 @@ import {
 } from "./cog-words";
 import type { ConstructionGlance, LaidBoard, LockGlance } from "./glance";
 import { changeText } from "./plan-words";
-import { placeText, SIDE_COLUMNS_LOCKED, SIDE_COLUMNS_UNKNOWN } from "./words";
+import { SIDE_COLUMNS_LOCKED, SIDE_COLUMNS_UNKNOWN } from "./words";
 
 const LOOKS: Partial<Record<RuleCog["kind"], string>> = {
   player: "border-primary bg-primary/25 text-primary",
