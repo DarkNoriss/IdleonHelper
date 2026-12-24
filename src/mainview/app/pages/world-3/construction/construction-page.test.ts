@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import * as parserModule from "@/parsers/construction-save";
 import * as rulesModule from "@/shared/construction/rules";
 import { GEM_SHOP, type SavedCog } from "@/shared/construction/testing/sample";
+import type { JewelCogsSeen } from "@/types/scripts";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
 import type { LayoutView } from "../../world-7/research/layout-switch";
 import { ConstructionPage, ConstructionView } from "./construction-page";
@@ -531,25 +532,57 @@ describe("the Buildings", () => {
   });
 });
 
-describe("the Flags button", () => {
-  const press = (data: Record<string, unknown>) => {
-    const html = renderToStaticMarkup(
-      createElement(ConstructionView, {
-        state: {
-          kind: "ready",
-          glance: readGlance(saveText(data))!,
-          newer: false,
-          rawJson: "",
-        },
-        ...PAGE,
-        plan: PLANNING,
-        opened: null,
-        buttons: { flags: "THE BUTTON" },
-      })
+/** The words beside the button of a row, with every row closed. */
+const pressed = (
+  row: "flags" | "collect",
+  data: Record<string, unknown>,
+  jewelCogsSeen: JewelCogsSeen | null = null
+): string => {
+  const html = renderToStaticMarkup(
+    createElement(ConstructionView, {
+      state: {
+        kind: "ready",
+        glance: readGlance(saveText(data))!,
+        newer: false,
+        rawJson: "",
+      },
+      ...PAGE,
+      plan: PLANNING,
+      opened: null,
+      buttons: { [row]: "THE BUTTON" },
+      jewelCogsSeen,
+    })
+  );
+  const from = html.indexOf(`data-action="${row}"`);
+  return text(`<i ${html.slice(from, html.indexOf("</section>", from))}`);
+};
+
+describe("the collect button", () => {
+  const taken = (n: number) => ({
+    OptLacc: Array.from({ length: 701 }, (_, i) =>
+      i === 414 ? n : i === 311 ? "n" : 0
+    ),
+  });
+
+  it("says how many places it fills, and that it is for good", () => {
+    expect(pressed("collect", taken(2))).toContain(
+      "THE BUTTON Fills up to 8 Spare places and leaves 8 free. Takes the day's Jewel Cogs first, then others from the best maker down. A collected Cog cannot be put back."
     );
-    const from = html.indexOf('data-action="flags"');
-    return text(`<i ${html.slice(from, html.indexOf("</section>", from))}`);
-  };
+  });
+
+  it("follows what the mode saw of the Jewel Cogs", () => {
+    expect(
+      pressed("collect", taken(2), { left: 0, seenAt: NOW + 60_000 })
+    ).toContain("Takes Cogs from the best maker down");
+  });
+
+  it("says why it would do nothing", () => {
+    expect(pressed("collect", {})).toContain("Does nothing: the Save does not");
+  });
+});
+
+describe("the Flags button", () => {
+  const press = (data: Record<string, unknown>) => pressed("flags", data);
 
   it("says which Cog slot opens, and which Flag goes where", () => {
     // By price: 5, 4 and 7, 3, 1, 0
