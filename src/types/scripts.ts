@@ -1,5 +1,7 @@
+import type { ConstructionJob, NextRun } from "@/shared/construction/due";
 import type { CogBoardGoal } from "@/shared/construction/goal";
 import type { KeptBoard } from "@/shared/construction/kept-board";
+import type { ConstructionSettings } from "@/shared/construction/settings";
 import type { Total } from "@/shared/construction/totals";
 import type { ListedCog } from "@/shared/construction/trash-list";
 import type { FreezeState } from "@/shared/freeze";
@@ -81,11 +83,14 @@ export type BuildingLevel = { building: number; level: number };
  *  `trash` trashes the Surplus Cogs of the list the page showed.
  *  `board` lays the Cog board for a goal; the dev command server can give it a
  *  board to lay as it is.
- *  `collect` takes the new Cogs, to the Spare places kept free. */
+ *  `collect` takes the new Cogs, to the Spare places kept free.
+ *  `auto` is Construction Auto (#522): it does every job that is due and comes
+ *  back. */
 export type ConstructionArgs =
   | ["buildings", (readonly BuildingLevel[] | undefined)?]
   | ["flags"]
   | ["collect"]
+  | ["auto", ConstructionSettings?]
   | ["trash", CogBoardGoal, readonly ListedCog[]]
   | ["board", CogBoardGoal, (KeptBoard | "untouched")?];
 
@@ -98,6 +103,21 @@ export type BoardLaying = {
   /** How many the Run made. */
   drags: number;
   off: TotalOff[];
+};
+
+/** Construction Auto as the page shows it (#522). */
+export type ConstructionAutoState = {
+  /** The Queue item's id. */
+  sessionId: string;
+  /** What it does now; null between two Runs. */
+  running: ConstructionJob | "look" | "check" | null;
+  /** Null while it runs, and after a stop. */
+  next: NextRun | null;
+  /** Why the last Run did not do all it came for; null when it did. */
+  failure: string | null;
+  /** The totals that were not those of the rules: no Cog is moved until it is
+   *  started again. */
+  formulaOff: TotalOff[] | null;
 };
 
 /** The Jewel Cogs left today as the `collect` mode last saw it in the game. */
@@ -335,7 +355,10 @@ export type AppState = {
   /** Auto's Live Cycle (#278): the Cycle it plays or just ended; null until one starts. */
   sushiAuto: LiveCycle | null;
   constructionJewelCogs: JewelCogsSeen | null;
+  /** As counted on the Buildings tab; null before a Run has seen it. */
+  constructionTrimmedSlots: number | null;
   constructionBoard: BoardLaying | null;
+  constructionAuto: ConstructionAutoState | null;
   researchTrip: ResearchTripState;
   /** null until a Run has read it. */
   researchRate: ResearchRate | null;

@@ -261,6 +261,16 @@ export const trimmedSources = (
 export const trimmedSlots = (save: ConstructionSave): AtLeast =>
   sum(trimmedSources(save).map(([, gives]) => gives));
 
+/** How many there are by the last time the screen showed them, for
+ *  `planBuildings`. Undefined when the Save says it all, or nothing was seen. */
+export const trimmedSlotsSeen = (
+  save: ConstructionSave,
+  seen: number | null
+): number | undefined => {
+  const { atLeast, exact } = trimmedSlots(save);
+  return seen === null || exact ? undefined : Math.max(atLeast, seen);
+};
+
 /** How many times faster a Trimmed slot builds; null when unknown. */
 export const trimmedSpeed = ({ bonuses }: ConstructionSave): number | null =>
   bonuses.atomNitrogen === null || bonuses.legendInevitableBuilder === null

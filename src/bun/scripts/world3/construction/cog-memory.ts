@@ -52,7 +52,8 @@ const swapped = (
 };
 
 /** The same with a Cog on this place that no Save has shown. It needs an id
- *  that no Cog has: a place that was free in the Save. */
+ *  that no Cog has: a place that was free in the Save, or one whose Cog is
+ *  gone. */
 const withCollected = (
   { save, layout }: KnownCogs,
   place: number
@@ -63,7 +64,7 @@ const withCollected = (
     ...next.board,
     ...next.makers.flatMap(({ places }) => places),
     ...next.sideColumns,
-  ].filter(({ cog }) => cog === "empty");
+  ].filter((one) => one.cog === "empty" || !layout.includes(one.place));
   const id = free.find((one) => one.place === place) ?? free[0];
   if (id === undefined || layout[place] !== EMPTY) {
     // Something lay there after all.
@@ -107,6 +108,14 @@ export const createCogMemory = (
       state = { changedAt: now, known, pending };
     },
     pending: (): PendingDrag | null => state.pending,
+    /** Where they lie now, when they lay so before the job; the ids stay those
+     *  of its Save. Null when only a later Save can tell. */
+    since: (before: KnownCogs): KnownCogs | null =>
+      state.changedAt === null
+        ? before
+        : state.pending === null
+          ? state.known
+          : null,
     /** What came of it; `landed` null when it cannot be told. */
     saw: (landed: boolean | null, now: number): KnownCogs | null => {
       const { known, pending } = state;

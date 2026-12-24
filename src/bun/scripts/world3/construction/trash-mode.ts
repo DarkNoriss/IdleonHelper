@@ -53,13 +53,17 @@ import {
   withDisplay,
 } from "./way-in";
 
-export type TrashDeps = ModeDeps & {
+/** What trashing takes, with the Cogs given. */
+export type TrashingDeps = ModeDeps & {
   memory: CogMemory;
-  /** Plans off the Bun main thread (ADR 0014). */
-  plan: (request: BoardRequest) => Promise<BoardJob>;
   onExit: OnExit;
   /** A wait that goes on after a stop. */
   rest: (ms: number) => Promise<void>;
+};
+
+export type TrashDeps = TrashingDeps & {
+  /** Plans off the Bun main thread (ADR 0014). */
+  plan: (request: BoardRequest) => Promise<BoardJob>;
 };
 
 export type TrashOrder = {
@@ -74,7 +78,7 @@ export type Trashed = {
 };
 
 /** A Cog that may go, by the place where it lies. */
-type Goer = { place: number; cog: RuleCog };
+export type Goer = { place: number; cog: RuleCog };
 
 /** Something may lie over a Cog for a moment. */
 const PROOF_MS = 2000;
@@ -161,10 +165,12 @@ export const runTrash = async (
 
 // ── With Construction open ──────────────────────────────────────────────────
 
-const trash = async (
-  deps: TrashDeps,
+/** The job, with Construction open. `done` counts also when it fails. */
+export const trash = async (
+  deps: TrashingDeps,
   known: KnownCogs,
-  goers: readonly Goer[]
+  goers: readonly Goer[],
+  done: { trashed: number } = { trashed: 0 }
 ): Promise<Trashed> => {
   const { game, log, memory, now } = deps;
   await openCogs(deps);
@@ -187,7 +193,6 @@ const trash = async (
 
   const forget = deps.onExit((cleanup) => closeForSafety(deps, cleanup));
   let layout = known.layout;
-  let trashed = 0;
   try {
     // Pages turn only while trash is off, so none turns under a click.
     for (const [page, onPage] of byPage(goers)) {
@@ -212,23 +217,23 @@ const trash = async (
         });
         layout = layout.with(place, EMPTY);
         memory.knows({ save: known.save, layout }, now());
-        trashed++;
+        done.trashed++;
       }
       await switchTrash(deps, "off");
     }
   } finally {
-    if (trashed > 0) {
+    if (done.trashed > 0) {
       log(
         "info",
-        `trashed ${count(trashed)} of ${goers.length}, gone for good`
+        `trashed ${count(done.trashed)} of ${goers.length}, gone for good`
       );
     }
   }
   forget();
-  return { trashed, end: "trashed" };
+  return { trashed: done.trashed, end: "trashed" };
 };
 
-const switchTrash = (deps: TrashDeps, state: "on" | "off"): Promise<void> =>
+const switchTrash = (deps: TrashingDeps, state: "on" | "off"): Promise<void> =>
   reachOrStop(deps, `switch trash ${state}`, {
     read: () => readSwitch(deps.game, "trash"),
     isThere: (is) => is === state,
@@ -238,7 +243,7 @@ const switchTrash = (deps: TrashDeps, state: "on" | "off"): Promise<void> =>
 /** Why one of these may not be the Cog that the Save has there; null when each
  *  of them is proven. */
 const findDoubt = async (
-  deps: TrashDeps,
+  deps: TrashingDeps,
   goers: readonly Goer[]
 ): Promise<string | null> => {
   const { game, now, wait } = deps;
@@ -289,7 +294,7 @@ const findDoubt = async (
 /** A stop came while trash may be on, where the player's next click could
  *  delete a Cog: closing Construction switches it off. */
 const closeForSafety = async (
-  { log, now, rest }: TrashDeps,
+  { log, now, rest }: TrashingDeps,
   game: CleanupGame
 ): Promise<void> => {
   const { answer } = await reachState(

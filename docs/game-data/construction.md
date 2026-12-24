@@ -280,14 +280,16 @@ So the progress runs on past the need, but finishing gives **one** level and dro
 
 One Run finishes and pays what is Full and Unpaid. Then the Buildings that fill within a minute take turns in one Trimmed slot, each until its next level takes longer, is not to be paid, or 20 levels are taken; none begins after 5 minutes. The Build slots are laid last, one Building at a time. So a Run that fails on the way leaves one or two Build slots empty, not all that change.
 
-**Started in a fight, with AUTO on**: the mode opens the Codex and Construction, does its job and closes them. It neither reads nor clicks AUTO, and the character stays where it is. So the end is as found: no panel open, AUTO as the game left it. Whether the game itself switches AUTO off, or the character stops, while a panel is open is **unknown**.
+Live on 2026-12-24 one Run paid 55 levels in 251 s, 43 of them such quick ones at about 4 s each; at 9 of the 43 the Shrine was Full before the first look, with BUILD on its panel. So about 70 quick levels fit in the 5 minutes. With more than that, the Run lays the Build slots all the same and the log names what is left for the next one. **Construction Auto** then comes back an hour later at the earliest.
 
-**The daily gift bar**: see [the Sushi Station](sushi-station.md). Its CLAIM takes a click at (190, 465), and Build slot 1 lies at x 169 to 228, y 426 to 486. While the bar shows, no click and no drag of a Construction mode goes to x 144 to 274 from y 430 down; that this is all CLAIM reaches is a `guess`. What lies in Build slot 1 is then found by the STOP on its Building's panel. What cannot be done without such a click, such as a Flag on the lowest two places on the left of the Cog board, ends the job with that reason. The bar is looked for before the Codex is opened and before each such click. Whether the game draws it over Construction or under it is **unknown**; under the Research screen only its lowest rows show (Frame of 2026-12-24).
+**Started in a fight, with AUTO on**: the mode opens the Codex and Construction, does its job and closes them. It neither reads nor clicks AUTO, and the character stays where it is. So the end is as found: no panel open, AUTO as the game left it. Opening Construction leaves AUTO on (live 2026-12-24).
+
+**The daily gift bar**: see [the Sushi Station](sushi-station.md). Its CLAIM takes a click at (190, 465), and Build slot 1 lies at x 169 to 228, y 426 to 486. While the bar shows, no click and no drag of a Construction mode goes to x 144 to 274 from y 430 down; that this is all CLAIM reaches is a `guess`. What lies in Build slot 1 is then found by the STOP on its Building's panel. What cannot be done without such a click, such as a Flag on the lowest two places on the left of the Cog board, ends the job with that reason; a Cog board that needs a drag there is not begun. The game draws Construction over the bar, so that only a thin strip at about y 497 shows (live 2026-12-24); the bar is therefore looked for before the Codex is opened. Whether CLAIM takes a click through the open screen is **unknown**. A Run that finds Construction open already cannot see the bar.
 
 ### Build slots
 
 - **How many**: `2 + GemItemsPurchased[117] + ceil(TaskZZ2[2][0] / 2)`, at most the 8 places. Each gets the full build rate.
-- **Trimmed slots** are the first ones, at most 8, one each from: the Nitrogen atom at level 1; the legend talent Inevitable Builder; Gambit bonus 9; Event Shop 14; Minehead bonus 18 (more than 18 opponents beaten); and lab jewel 3, the Sapphire Rhinestone, when the lab line **reaches** it: `ceil(its bonus / 5)`, 1 or 2 by whether all four blue jewels are connected.
+- **Trimmed slots** are the first ones, at most 8, one each from: the Nitrogen atom at level 1; the legend talent Inevitable Builder; Gambit bonus 9; Event Shop 14; Minehead bonus 18 (more than 18 opponents beaten); and lab jewel 3, the Sapphire Rhinestone, when the lab line **reaches** it: `ceil(its bonus / 5)`, 1 or 2 by whether all four blue jewels are connected. The screen shows all of them, the Save of the real account proves 4 of its 6. So the app keeps the last count it saw in `<userData>/construction/trimmed-slots.json`; the page and Construction Auto plan by it, unless the Save proves more or all of them. With another account it can be wrong until a Run has looked.
 - A Save shows that the jewel is owned, not that it is connected. So **the Save proves only the least number**: 4 on the known account, where the screen showed 6 (#466).
 - **How much faster**: `(3 + 15 x Nitrogen level / 100) x (1 + 75 x Inevitable Builder level / 100)`. **Verified**: 26.25.
 - **Gambit bonus 9** is on from `2,000 + 28,000 x 1.26^9`, about 226,000, Gambit points. Points before the multiplier: `100 x f(t0) + 200 x (f(t1) + ... + f(t5))`, `f(t) = t + 3 x floor(t / 10) + 10 x floor(t / 60)`, `t` the times in `Holes[11][65..70]`. The multiplier is 1 or more (the sum of bonuses not worked out here), so enough points without it prove the bonus.
@@ -295,6 +297,12 @@ One Run finishes and pays what is Full and Unpaid. Then the Buildings that fill 
 ### The Yellow Jellyfish
 
 Needs Menagerie unlock 12. While the **8th** Build slot is owned and empty, `Menagerie[0][15]` gains that slot's rate. Each time the total passes `1e5 x max(3.2, 8 - 0.15 n)^n`, `n` the picks made so far, the player picks one: build rate +25%, Construction EXP +15%, Flaggy rate +10% or Lumi +3%. The total is not spent. Game code; the known account does not have the unlock.
+
+## What Construction Auto keeps
+
+One line per Construction Cycle in `<userData>/construction/sessions/<Queue item>.jsonl` (`ConstructionCycleSummary`), the last 120 sessions. It names no character. For the gain (#523) it has the rates before, after, planned and of the Untouched board, by the rules and the levels of that moment, and the game's clock (`TimeAway.GlobalTime`) with the progress of each Flag and of what is in the Build slots.
+
+It trusts a Save about where Cogs lie only when its game data is other than that of the first Save the app got, and was written after the app's last drag. So after a start of the app nothing is trashed before the game has written a Save of its own.
 
 ## Whether Construction is open
 
