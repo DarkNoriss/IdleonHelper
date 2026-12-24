@@ -56,12 +56,15 @@ const daily = ({
 
 const RESET = "about 5 h 20 min to the reset";
 
-const tiles = (state: ReturnType<typeof daily> | null) =>
+const buttons = (state: ReturnType<typeof daily> | null) =>
   [
     ...renderToStaticMarkup(
       createElement(DailyBlock, { daily: state, open: () => {} })
     ).matchAll(/<button.*?<\/button>/g),
-  ].map(([tile]) =>
+  ].map(([button]) => button);
+
+const tiles = (state: ReturnType<typeof daily> | null) =>
+  buttons(state).map((tile) =>
     tile
       .replace(/<[^>]+>/g, " ")
       .replace(/\s+/g, " ")
@@ -72,11 +75,7 @@ const tiles = (state: ReturnType<typeof daily> | null) =>
 /** The mark of each tile that has one: whether its icon is drawn, and what its
  *  hover says. */
 const marks = (state: ReturnType<typeof daily> | null) =>
-  [
-    ...renderToStaticMarkup(
-      createElement(DailyBlock, { daily: state, open: () => {} })
-    ).matchAll(/<button.*?<\/button>/g),
-  ].flatMap(([tile]) => {
+  buttons(state).flatMap((tile) => {
     const icon = tile.includes("<svg");
     const hint = /aria-description="([^"]*)"/.exec(tile)?.[1] ?? null;
     return icon || hint !== null ? [{ icon, hint }] : [];
