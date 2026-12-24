@@ -383,13 +383,16 @@ describe("whether Construction is open", () => {
 });
 
 describe("what the rules need besides", () => {
-  it("has every character's Construction level", () => {
+  it("has every character's Construction level and class", () => {
     const { characters } = parsed();
     expect(characters).toHaveLength(11);
     expect(Math.max(...characters.map(({ level }) => level!))).toBe(4480);
-    expect(parsed({ Lv0_3: "" }).characters[3]).toEqual({
+    expect(characters[2]).toEqual({ character: 2, level: 4480, class: 16 });
+    expect(characters[8]).toEqual({ character: 8, level: 4263, class: 12 });
+    expect(parsed({ Lv0_3: "", CharacterClass_3: "" }).characters[3]).toEqual({
       character: 3,
       level: null,
+      class: null,
     });
   });
 
@@ -403,6 +406,17 @@ describe("what the rules need besides", () => {
     });
     expect(salts).toEqual([77, 0, 0, 0, 0, 4]);
     expect(parsed().salts).toEqual([null, null, null, null, null, null]);
+  });
+
+  it("does not take a salt whose amount cannot be read for 0", () => {
+    const { salts } = parsed({
+      ChestOrder: ["Refinery1", "Refinery2", "Refinery1"],
+      ChestQuantity: [70, 5, "x"],
+      PTimeAway_0: 9e9,
+      InventoryOrder_0: ["Blank"],
+      ItemQTY_0: [0],
+    });
+    expect(salts).toEqual([null, 5, 0, 0, 0, 0]);
   });
 
   it("has the levels and bonuses of other features", () => {

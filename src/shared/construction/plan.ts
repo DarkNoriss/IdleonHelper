@@ -1,5 +1,6 @@
 /**
- * The best Cog board and Side columns for a goal (ADR 0063). The split of the
+ * The best Cog board and Side columns for a goal (ADR 0063), with the
+ * characters seated first by a fixed rule (ADR 0066). The split of the
  * Side columns is counted out; the Cog board is searched by many short
  * annealing runs from the board as it lies. What adds too little for its drags
  * is taken back.
@@ -8,7 +9,15 @@
  * of steps from a fixed seed, so the same Save gives the same plan at any load.
  */
 import type { ConstructionSave } from "@/types/construction-save";
-import { cogRules, type CogRules, countDrags, isMaker } from "./cog-moves";
+import { seeded } from "../seeded";
+import { type CogDrag, type DragOrder, orderDrags } from "./cog-drags";
+import {
+  cogRules,
+  type CogRules,
+  countDrags,
+  isMaker,
+  makerAt,
+} from "./cog-moves";
 import { type CogTable, cogTable } from "./cog-table";
 import {
   type CogBoardGoal,
@@ -30,17 +39,25 @@ import {
   SIDE_FROM,
   SPARE_FROM,
 } from "./rules";
+import { seatCharacters } from "./seats";
 
 export type CogPlan = {
   weights: GoalWeights;
-  /** The id on each place, as in `ConstructionCogs.layout`. That of the board
-   *  as it lies when no better one is worth its drags. */
+  /** The id on each place after the last drag, as in `ConstructionCogs.layout`.
+   *  That of the board as it lies when no better one is worth its drags and
+   *  every character is where it belongs. */
   layout: number[];
   /** The ids that lie on the board, in the Side columns and at the makers
    *  then: none of them is one to trash. */
   used: number[];
-  drags: number;
-  /** Of the whole goal, the weighted mean of the three rates: 0.3 is 30%. */
+  /** In the order they are made. */
+  drags: CogDrag[];
+  /** The ids of characters that may leave their place and stay there, as no
+   *  Spare place is known to be free for them to go through. */
+  staying: number[];
+  /** Of the whole goal, the weighted mean of the three rates: 0.3 is 30%.
+   *  Below 0 when characters leave the board for the makers and the new board
+   *  does not make up for it. */
   gain: number;
   now: Rates;
   planned: Rates;
@@ -82,31 +99,96 @@ export const planCogs = (
   const weights = typeof goal === "string" ? goalWeights(save, goal) : goal;
   const job: Job = { save, account, scope, steps, weights };
 
+  const order = (layout: ArrayLike<number>): DragOrder =>
+    orderDrags(save, account, start, layout);
+
   // Planning again on the answer is the last search made here, so it finds
-  // nothing either.
-  let layout: Int16Array = start;
+  // nothing either. That holds for the board as its drags leave it, so the
+  // drags are put in order before each search.
+  const seats =
+    scope === "all"
+      ? seatCharacters(save, account, start)
+      : { layout: start, staying: [] };
+  // As its drags leave it: a character may have to stay after all. The search
+  // starts from here, so it takes no character back.
+  const seated = order(seats.layout);
+  const base = Int16Array.from(seated.layout);
+  let layout: Int16Array = base;
+  let { drags } = seated;
+  const held = new Set([...seats.staying, ...seated.staying]);
   for (let search = 0; search < MOST_SEARCHES; search++) {
     const better = searchFrom(job, layout);
     if (better === null) {
       break;
     }
-    layout = search === 0 ? better : finish(job, start, better).layout;
+    const next = order(
+      search === 0 ? better : finish(job, base, better).layout
+    );
+    for (const id of next.staying) {
+      held.add(id);
+    }
+    if (next.layout.every((id, place) => id === layout[place])) {
+      break;
+    }
+    layout = Int16Array.from(next.layout);
+    ({ drags } = next);
   }
 
   const score = goalScore(save, weights);
   const now = layCogs(account, start);
-  const planned = layCogs(account, layout);
+  const before = layCogs(account, base);
+  let planned = layCogs(account, layout);
+  // Characters that had to stay can leave less than was found.
+  if (Math.exp(score(planned) - score(before)) - 1 < LEAST_GAIN) {
+    layout = base;
+    ({ drags } = seated);
+    planned = before;
+  }
   return {
     weights,
     layout: Array.from(layout),
     used: Array.from(layout).filter(
       (id, place) => id !== EMPTY && (place < SPARE_FROM || place >= SIDE_FROM)
     ),
-    drags: countDrags(start, layout),
+    drags,
+    staying: heldBack(job, start, layout, held),
     gain: Math.exp(score(planned) - score(now)) - 1,
     now: now.rates(),
     planned: planned.rates(),
   };
+};
+
+/** The characters that stay for want of a free Spare place: those a found
+ *  board had elsewhere, and with none free also those that may leave their
+ *  maker, as the search cannot try them. */
+const heldBack = (
+  { save, account, scope }: Job,
+  start: Int16Array,
+  layout: Int16Array,
+  held: ReadonlySet<number>
+): number[] => {
+  const { free, stay } = cogRules(save, account, layout, scope);
+  const room = Array.from(free.keys()).some(
+    (place) =>
+      place >= SPARE_FROM &&
+      place < SIDE_FROM &&
+      free[place] === 1 &&
+      layout[place] === EMPTY
+  );
+  const characters = (maker: number): number =>
+    [0, 1, 2].filter((i) => layout[BOARD_PLACES + 3 * maker + i] !== EMPTY)
+      .length;
+  return Array.from(start.keys()).flatMap((place) => {
+    const id = start[place]!;
+    const may =
+      !room &&
+      isMaker(place) &&
+      free[place] === 1 &&
+      characters(makerAt(place)) > stay[makerAt(place)]!;
+    return id !== EMPTY && layout[place] === id && (held.has(id) || may)
+      ? [id]
+      : [];
+  });
 };
 
 type Job = {
@@ -146,13 +228,6 @@ const searchFrom = (job: Job, start: Int16Array): Int16Array | null => {
     .reduce((a, b) => (b.net > a.net ? b : a));
   const gain = best.value - score(layCogs(account, start));
   return Math.exp(gain) - 1 >= LEAST_GAIN ? best.layout : null;
-};
-
-const seeded = (seed: number) => (): number => {
-  seed = (seed + 0x6d_2b_79_f5) | 0;
-  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-  return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
 };
 
 // ── The Cog board ───────────────────────────────────────────────────────────

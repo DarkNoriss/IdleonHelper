@@ -1,4 +1,6 @@
+import type { SavedPayments } from "@/shared/construction/buildings";
 import { COG_MAKERS, cogsWaiting } from "@/shared/construction/makers";
+import { freeSparePlaces } from "@/shared/construction/spare-places";
 import type {
   AtLeast,
   Building,
@@ -135,7 +137,7 @@ export const parseConstructionSave = (
     sparePlaces,
     sparePlacesUsable: usablePlaces(sparePlaces, bonuses),
     flags: range(FLAGS, (i) => indexOr(flags?.[i], "none")),
-    buildings: range(BUILDINGS, (i) => readBuilding(tower, i)),
+    buildings: readBuildings(tower),
     buildSlots: range(BUILD_SLOTS, (i) =>
       indexOr(tower?.[BUILD_SLOTS_FROM + i], "empty")
     ),
@@ -150,8 +152,9 @@ export const parseConstructionSave = (
     characters: characterIndexes(root).map((character) => ({
       character,
       level: readNumber(at(root[`Lv0_${character}`], CONSTRUCTION_SKILL)),
+      class: readNumber(root[`CharacterClass_${character}`]),
     })),
-    salts: range(SALTS, (i) => carried(root, active, `Refinery${i + 1}`)),
+    salts: readSalts(root, active),
     bonuses,
   };
 };
@@ -168,41 +171,42 @@ export const parseConstructionDaily = (save: unknown) => {
   const progress = readNumber(
     readArray(root.Tower)?.[MAKER_PROGRESS_FROM + ULTI]
   );
+  const sparePlaces = range(SPARE, (i) => ({
+    place: SPARE_FROM + i,
+    cog: readCog(cogs[SPARE_FROM + i], null, SPARE_FROM + i),
+  }));
   return {
     jewelCogsTaken: readNumber(at(root.OptLacc, 414)),
     jewelCogsADay: jewelCogsADay(bonuses),
     ultiCogsWaiting:
       progress === null ? null : cogsWaiting(COG_MAKERS[ULTI], progress),
     smallCogsADay: smallCogsADay(readSideColumnsOpen(root), bonuses),
-    freeSparePlaces: freePlaces(
-      range(SPARE, (i) => ({
-        place: SPARE_FROM + i,
-        cog: readCog(cogs[SPARE_FROM + i], null, SPARE_FROM + i),
-      })),
-      bonuses
-    ),
+    freeSparePlaces: freeSparePlaces({
+      sparePlaces,
+      sparePlacesUsable: usablePlaces(sparePlaces, bonuses),
+    }),
+  };
+};
+
+/** What the levels to finish and to pay turn on, without the rest of it. null
+ *  when the Save has no readable `CogO`, as for the whole. */
+export const parseConstructionPayments = (
+  save: unknown
+): SavedPayments | null => {
+  const root = openSave(save)?.root;
+  if (!root || !readArray(root.CogO)?.length) {
+    return null;
+  }
+  return {
+    buildings: readBuildings(readArray(root.Tower)),
+    salts: readSalts(root, activeCharacterIndex(root)),
+    bonuses: readBonuses(root),
   };
 };
 
 const readSideColumnsOpen = (root: IdleonRawData): boolean | null => {
   const small = readNumber(at(root.Research, 0, SMALL_COG_SQUARE));
   return small === null ? null : small >= 1;
-};
-
-/** The free places among those proven usable. More can be free past them, and
- *  where a place cannot be read. */
-const freePlaces = (
-  places: CogPlace[],
-  bonuses: PlaceBonuses
-): { atLeast: number; atMost: number } => {
-  const usable = usablePlaces(places, bonuses);
-  const count = (among: CogPlace[], cogs: CogPlace["cog"][]) =>
-    among.filter(({ cog }) => cogs.includes(cog)).length;
-  const proven = places.slice(0, usable.atLeast);
-  return {
-    atLeast: count(proven, ["empty"]),
-    atMost: count(usable.exact ? proven : places, ["empty", null]),
-  };
 };
 
 const range = <T>(length: number, of: (index: number) => T): T[] =>
@@ -281,6 +285,9 @@ const readNumbers = (entry: Record<string, unknown>): CogNumbers => {
           : null,
   };
 };
+
+const readBuildings = (tower: unknown[] | null): Building[] =>
+  range(BUILDINGS, (i) => readBuilding(tower, i));
 
 const readBuilding = (tower: unknown[] | null, building: number): Building => {
   const level = readNumber(tower?.[building]);
@@ -367,8 +374,14 @@ const smallCogsADay = (
     : (1 + sushiSmallCogs) * (1 + eventSmallCogs);
 };
 
+const readSalts = (
+  root: IdleonRawData,
+  character: number | null
+): (number | null)[] =>
+  range(SALTS, (i) => carried(root, character, `Refinery${i + 1}`));
+
 /** How many of an item lie in the storage chest and in the inventory of one
- *  character; null when the Save lacks either. */
+ *  character; null when the Save lacks either, or an amount of the item. */
 const carried = (
   root: IdleonRawData,
   character: number | null,
@@ -393,10 +406,17 @@ const amountOf = (
   if (!items?.length || !counts?.length) {
     return null;
   }
-  return items.reduce<number>(
-    (sum, name, i) => sum + (name === item ? (readNumber(counts[i]) ?? 0) : 0),
-    0
-  );
+  let sum = 0;
+  for (const [i, name] of items.entries()) {
+    if (name === item) {
+      const count = readNumber(counts[i]);
+      if (count === null) {
+        return null;
+      }
+      sum += count;
+    }
+  }
+  return sum;
 };
 
 const letterIn = (letters: unknown, letter: string): number | null =>

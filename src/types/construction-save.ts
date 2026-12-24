@@ -28,7 +28,12 @@ export type ConstructionSave = {
   daily: ConstructionDaily;
   /** Every character, by the index in `Lv0_<character>`. The Save does not say
    *  which one a Player cog's name belongs to. */
-  characters: { character: number; level: number | null }[];
+  characters: {
+    character: number;
+    level: number | null;
+    /** The game's number of its class. */
+    class: number | null;
+  }[];
   /** Refinery salts 1 to 6 in the storage chest and the inventory of the
    *  character played last, which is what a Building's level is paid from. */
   salts: (number | null)[];
