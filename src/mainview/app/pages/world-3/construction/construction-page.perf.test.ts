@@ -68,6 +68,7 @@ describe("the Construction page, timed", () => {
             state: { kind: "ready", glance, rawJson: text, newer: false },
             plan: { kind: "ready", plan },
             ...PAGE,
+            now: Date.now(),
             pointed: 44,
           })
         )

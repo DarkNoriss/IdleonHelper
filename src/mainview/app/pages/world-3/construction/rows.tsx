@@ -2,7 +2,10 @@
 // them (#478). A row opens to its detail, one at a time. A row's switch and
 // button come with its mode.
 import type { ReactNode } from "react";
+import type { ConstructionJob, Verdicts } from "@/shared/construction/due";
+import { dueWords } from "@/shared/construction/due-words";
 import { BOARD_PLACES, EMPTY, SIDE_FROM } from "@/shared/construction/rules";
+import { DueText } from "../../world-7/research/due-line";
 import { BoardDetail, type Planned } from "./board";
 import { BuildingsDetail } from "./buildings";
 import { BuildingsAction, type BuildingsButton } from "./buildings-action";
@@ -22,7 +25,7 @@ import { boardPlanText, NO_PLAN } from "./plan-words";
 import { TrashDetail } from "./trash";
 import { count, SIDE_COLUMNS_LOCKED } from "./words";
 
-export type RowKey = "buildings" | "flags" | "trash" | "board" | "collect";
+export type RowKey = ConstructionJob;
 
 /** The buttons of the rows that have one. */
 export type RowButtons = { buildings?: BuildingsButton };
@@ -116,6 +119,7 @@ const ROWS: readonly Row[] = [
 export const Rows = ({
   glance,
   planned,
+  verdicts,
   open,
   onOpen,
   pointed,
@@ -123,6 +127,7 @@ export const Rows = ({
 }: {
   glance: ConstructionGlance;
   planned: Planned;
+  verdicts: Verdicts;
   open: RowKey | null;
   onOpen: (row: RowKey | null) => void;
   pointed: number | null;
@@ -156,6 +161,7 @@ export const Rows = ({
               <span className="block text-[10.5px] leading-[1.5] text-text-dim">
                 {more(glance, planned)}
               </span>
+              <DueText {...dueWords(verdicts[key])} />
             </span>
           </button>
           {action?.(glance, buttons)}
