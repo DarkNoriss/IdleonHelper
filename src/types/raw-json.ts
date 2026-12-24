@@ -155,9 +155,11 @@ export type IdleonRawData = {
   /** Gaming (sprout / superbits) state — mixed-type array, JSON-encoded.
    *  `Gaming[12]` is the superbit-unlock string (concatenated letter markers,
    *  see `NUMBER_TO_LETTER`). Superbit 67 (`筒`) adds +100% to the
-   *  sushi-station surcharge sum; 33 gives Jewel Cogs (Construction).
+   *  sushi-station surcharge sum; 33 gives Jewel Cogs (Construction);
+   *  66 (`答`) cuts Depth Charges (Minehead).
    *
-   * @see docs/game-data/construction.md#fields-of-other-features */
+   * @see docs/game-data/construction.md#fields-of-other-features
+   * @see docs/game-data/minehead.md#what-cuts-depth-charges */
   Gaming?: (number | string)[] | string;
   /** Gem shop purchases, a JSON-encoded list of counts.
    *
@@ -208,8 +210,10 @@ export type IdleonRawData = {
    *  arrays.
    *
    * Used by: `parseResearch`, `src/parsers/research-grid.ts`,
-   * `parseSushiStation` (squares 125 and 189, Minehead opponents beaten).
-   * @see docs/game-data/research.md */
+   * `parseSushiStation` (squares 125 and 189, Minehead opponents beaten),
+   * `parseMinehead`.
+   * @see docs/game-data/research.md
+   * @see docs/game-data/minehead.md */
   Research?: string;
 
   /** Sailing state — JSON-encoded array.
@@ -221,16 +225,20 @@ export type IdleonRawData = {
 
   /** Equinox clouds and Weekly Boss state, a JSON-encoded object.
    *
-   * Used by: `computeGridAllMulti` (clouds 71, 72 and 76).
-   * @see docs/game-data/research.md#clouds */
+   * Used by: `computeGridAllMulti` (clouds 71, 72 and 76), `parseMinehead`
+   * (cloud 41).
+   * @see docs/game-data/research.md#clouds
+   * @see docs/game-data/minehead.md#what-cuts-depth-charges */
   WeeklyBoss?: string | Record<string, unknown>;
 
   /** Spelunking save data, a JSON-encoded array of arrays.
    *
    * Used by: `parseSushiStation` (Doublers), `src/parsers/alchemy.ts`,
    * grimoire, tesseract and compass (cost-discount inputs),
-   * `readSquareConditions` (Lore Boss 7).
+   * `readSquareConditions` (Lore Boss 7), `parseMinehead` (doubled upgrades,
+   * Legend talent 40).
    * @see docs/game-data/sushi-station.md
+   * @see docs/game-data/minehead.md
    * @see docs/game-data/research.md#what-some-grid-squares-wait-for */
   Spelunk?: string;
 
