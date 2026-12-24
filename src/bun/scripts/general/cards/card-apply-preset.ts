@@ -2,7 +2,7 @@ import { PRESET_CONFIGS } from "../../../../parsers/card-presets";
 import type { Point } from "../../../game/game";
 import { getClickOptionsFromPreset } from "../../../game/game-defaults";
 import { logger } from "../../../utils/index";
-import { defineScript } from "../../define-script";
+import { always, defineScript } from "../../define-script";
 import { codex } from "../../game-nav/codex";
 import { CARD_CATEGORIES } from "./card-categories";
 import { navigateToCategory } from "./card-navigation";
@@ -74,6 +74,7 @@ const findCardCategory = (cardName: string) => {
 export default defineScript<[number]>({
   id: "general.cardPresets.apply",
   name: "Card Presets - Apply Preset",
+  startsOver: always,
   run: async ({ token, game, args: [slot] }) => {
     const config = PRESET_CONFIGS.find((p) => p.slot === slot);
     if (!config) {

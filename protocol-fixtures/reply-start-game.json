@@ -1,0 +1,12 @@
+{
+  "id": "req-1",
+  "ok": true,
+  "result": {
+    "process": { "id": 5150, "startedAt": 1767225700456 },
+    "processMs": 812,
+    "windowMs": 1304,
+    "steamWasRunning": true,
+    "steamUpdated": false,
+    "sessionConnected": false
+  }
+}

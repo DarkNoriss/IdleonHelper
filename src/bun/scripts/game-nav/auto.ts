@@ -1,5 +1,6 @@
 import type { Game, HsvMatcher, Point } from "../../game/game";
 import { logger } from "../../utils/logger";
+import type { Teleporter } from "./teleport";
 
 const AUTO_MATCHER: HsvMatcher = {
   kind: "hsv",
@@ -9,9 +10,15 @@ const AUTO_MATCHER: HsvMatcher = {
 
 const AUTO_THRESHOLD = 0.85;
 
+const AUTO_CLICKS = 3;
+/** How long the button may take to show a click. Seen live (#411): two clicks
+ *  did not show within half a second. */
+const AUTO_SHOWS_MS = 2000;
+const AUTO_POLL_MS = 150;
+
 type AutoSeen = { state: "on" | "off"; at: Point };
 
-const seeAuto = async (game: Game): Promise<AutoSeen> => {
+const seeAuto = async (game: Pick<Game, "look">): Promise<AutoSeen> => {
   const visible = await game.look({
     on: {
       image: "ui/auto/auto_on",
@@ -39,8 +46,9 @@ const seeAuto = async (game: Game): Promise<AutoSeen> => {
 };
 
 /** Whether AUTO is on; throws when its button is not visible. */
-export const readAuto = async (game: Game): Promise<"on" | "off"> =>
-  (await seeAuto(game)).state;
+export const readAuto = async (
+  game: Pick<Game, "look">
+): Promise<"on" | "off"> => (await seeAuto(game)).state;
 
 export const setAuto = async (
   target: "on" | "off",
@@ -53,4 +61,28 @@ export const setAuto = async (
   }
   await game.click(at);
   logger.log(`Auto toggled to ${target}`);
+};
+
+/** Sets AUTO and looks that it is so. A click switches AUTO over, and the
+ *  button may show it late: another click too soon would undo the first. */
+export const keepAuto = async (
+  { game, wait, now }: Pick<Teleporter, "game" | "wait" | "now">,
+  state: "on" | "off"
+): Promise<void> => {
+  if ((await readAuto(game)) === state) {
+    return;
+  }
+  for (let clicks = 0; clicks < AUTO_CLICKS; clicks++) {
+    await setAuto(state, game);
+    const end = now() + AUTO_SHOWS_MS;
+    do {
+      await wait(AUTO_POLL_MS);
+      if ((await readAuto(game)) === state) {
+        return;
+      }
+    } while (now() < end);
+  }
+  throw new Error(
+    `AUTO could not be turned ${state}: ${AUTO_CLICKS} clicks did not show`
+  );
 };

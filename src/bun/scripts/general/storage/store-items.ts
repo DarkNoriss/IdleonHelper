@@ -1,5 +1,5 @@
 import { logger } from "../../../utils/index";
-import { defineScript } from "../../define-script";
+import { always, defineScript } from "../../define-script";
 import { navigation } from "../../game-nav/index";
 
 const DEPOSIT_ALL = "ui/codex/quik-ref/storage/deposit_all";
@@ -7,6 +7,7 @@ const DEPOSIT_ALL = "ui/codex/quik-ref/storage/deposit_all";
 export default defineScript({
   id: "general.storeItems.run",
   name: "Store Items",
+  startsOver: always,
   run: async ({ token, game }) => {
     token.throwIfCancelled();
     logger.log("Store items script: navigating to Storage...");

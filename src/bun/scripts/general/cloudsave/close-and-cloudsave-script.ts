@@ -1,11 +1,12 @@
 import { logger } from "../../../utils/index";
-import { defineScript } from "../../define-script";
+import { always, defineScript } from "../../define-script";
 import { closeMenu } from "../../keys";
 import { cloudsave } from "./cloudsave";
 
 export default defineScript({
   id: "general.closeAndCloudsave",
   name: "Close & Cloudsave",
+  startsOver: always,
   run: async ({ token, game }) => {
     logger.log(
       "close-and-cloudsave - pressing ESCAPE to close any open sub-screen"

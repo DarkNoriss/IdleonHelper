@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { AdhocRefusedError } from "../queue/engine";
 import {
   type CommandActions,
   type CommandServer,
@@ -243,6 +244,26 @@ describe("startCommandServer", () => {
     expect(await miss.json()).toEqual({ error: "transcript not found" });
   });
 
+  it("has no way to turn the Game restart on, nor to try it now (#482)", async () => {
+    const s = start();
+    for (const path of [
+      "restart",
+      "freeze/restart",
+      "freezeRestartSwitch",
+      "freezeTryNow",
+      "freeze/try-now",
+      "game/restart",
+      "game/closeGame",
+      "game/startGame",
+    ]) {
+      const res = await fetch(
+        `http://127.0.0.1:${s.port}/${path}`,
+        authed(s, "POST", { on: true })
+      );
+      expect(res.status).toBe(404);
+    }
+  });
+
   describe("POST /game/<op>", () => {
     it("runs the Probe with the Game method's arguments and replies with its result", async () => {
       const calls: unknown[] = [];
@@ -302,6 +323,25 @@ describe("startCommandServer", () => {
         error: "a Run is in progress",
         runId: "item-7",
       });
+    });
+
+    it("refuses a Probe and a Run with 409 while the game is being restarted", async () => {
+      const refuse = () => {
+        throw new AdhocRefusedError();
+      };
+      const s = start({ probe: async () => refuse(), run: refuse });
+
+      for (const [path, body] of [
+        ["game/click", { args: [{ x: 0, y: 0 }] }],
+        ["run", { scriptId: "s1", adhoc: true }],
+      ] as const) {
+        const res = await fetch(
+          `http://127.0.0.1:${s.port}/${path}`,
+          authed(s, "POST", body)
+        );
+        expect(res.status).toBe(409);
+        expect(await res.json()).toMatchObject({ code: "adhoc-refused" });
+      }
     });
 
     it("answers 404 for an op that is not a Probe", async () => {

@@ -27,6 +27,9 @@ internal static class Output
   public static string LogLine(string? runId, string level, string message) =>
     JsonSerializer.Serialize(new { @event = "log", runId, level, message }, Wire.Json);
 
+  public static string PictureStillLine(string frame, long since) =>
+    JsonSerializer.Serialize(new { @event = "pictureStill", frame, since }, Wire.Json);
+
   public static void Ok(string id, object? result) => Write(OkLine(id, result));
 
   public static void Error(string id, string code, string message) => Write(ErrorLine(id, code, message));

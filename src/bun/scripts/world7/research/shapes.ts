@@ -686,6 +686,7 @@ export const runShapes = async (deps: ShapesDeps): Promise<void> => {
 
   try {
     await visitResearch(deps, {
+      character,
       whereabouts: () => known.whereabouts,
       newerSave: (timeoutMs) => newerSave(builtAt, timeoutMs),
       nothingDone: NOTHING_DONE,
