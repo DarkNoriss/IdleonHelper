@@ -25,6 +25,17 @@ it("chooses a Play rule for a hopeless game within 1 s", () => {
   expect(performance.now() - start).toBeLessThan(1000);
 });
 
+// The first of the currency, where also the order must be the same
+it("buys the same in the same order with the short search as with the full one", () => {
+  const less = { ...SAMPLE, mineCurrency: 100_000 };
+  const plans = (["short", "full"] as const).map((search) => {
+    const { buys, savingFor } = planBuys(less, { search })!;
+    return [...buys, savingFor!].map(({ upgrade, level }) => [upgrade, level]);
+  });
+  expect(plans[0]).toEqual(plans[1]!);
+  expect(plans[0]!.length).toBeGreaterThan(2);
+}, 120_000);
+
 it("spends the Sample Save's whole Mine Currency within 90 s, as the full search does", () => {
   const start = performance.now();
   const plan = planBuys(SAMPLE)!;

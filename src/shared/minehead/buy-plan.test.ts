@@ -118,6 +118,23 @@ describe("saving up", () => {
     );
   });
 
+  it("meanwhile also buys a currency upgrade that pays back, whatever it costs", () => {
+    // As above, but Miney Farmey I is open: 28.3 is over the limit of 12.1
+    const { buys, savingFor } = planned(
+      input(
+        { baseDamage1: 5, megaDamage1: 35 },
+        { mineCurrency: 500, currencyPerHour: 40, researchLevel: 17 },
+        { doubledUpgrades: [UPGRADE.megaDamage1], summereadingLevel: 1000 }
+      )
+    );
+    expect(buys[0]).toMatchObject({
+      upgrade: UPGRADE.mineyFarmey1,
+      cost: expect.closeTo(28.3, 1),
+      why: { kind: "currency" },
+    });
+    expect(savingFor!.upgrade).toBe(UPGRADE.megaDamage1);
+  });
+
   it("buys nothing that puts what it waits for out of reach", () => {
     // 605 are needed, and a week brings exactly 5 more than that
     const plan = planned(
@@ -203,20 +220,42 @@ describe("the plan for the Sample Save", () => {
       planBuys(less, { games: 200 })
     );
   });
+});
 
-  // At the plan's own number of games, so only the first of the currency:
-  // `planner.perf.test.ts` spends all of it
-  it("is the same with the short search as with the full one", () => {
-    const less = { ...SAMPLE, mineCurrency: 100_000 };
-    const plans = (["short", "full"] as const).map((search) => {
-      const { buys, savingFor } = planBuys(less, { search })!;
+// Few tiles and few games: `planner.perf.test.ts` compares the two on the Sample
+// Save, at the plan's own number of games
+describe("the short search", () => {
+  it("buys the same as the full one for a small account", () => {
+    const small: BuyPlanInput = {
+      account: accountWith({
+        baseDamage1: 25,
+        numbas: 3,
+        gridExpansion: 1,
+        bettahNumbahs: 10,
+        megaDamage1: 15,
+        baseDamage2: 5,
+        goldenTiles: 1,
+        bigHitCombos: 2,
+        boomBlocker: 1,
+      }),
+      outside: { depthCharges: 2, square146: 0, square166: 0 },
+      mineCurrency: 1000,
+      currencyPerHour: null,
+      discount: 0,
+      researchLevel: 28,
+    };
+    const [short, full] = (["short", "full"] as const).map((search) => {
+      const { buys, savingFor } = planBuys(small, { games: 200, search })!;
       return [...buys, savingFor!].map(({ upgrade, level }) => [
         upgrade,
         level,
       ]);
     });
-    expect(plans[0]).toEqual(plans[1]!);
-    expect(plans[0]!.length).toBeGreaterThan(2);
+    expect(short).toEqual(full!);
+    const bought = new Set(short!.map(([upgrade]) => upgrade));
+    expect(bought).toContain(UPGRADE.gridExpansion);
+    expect(bought).toContain(UPGRADE.extraLives);
+    expect(bought).toContain(UPGRADE.bettahNumbahs);
   });
 });
 
