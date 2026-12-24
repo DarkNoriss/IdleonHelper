@@ -33,7 +33,10 @@ const tower = ({
       ...all,
       ...all.map((level, i) => level + Number(unpaid.includes(i))),
       ...Array.from({ length: 8 }, (_, i) => slots[i] ?? -1),
-      ...[0, 0, 0, 0],
+      0,
+      0,
+      0,
+      0,
       ...Array.from({ length: 27 }, (_, i) => progress[i] ?? 0),
     ]),
   };

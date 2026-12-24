@@ -447,11 +447,9 @@ const orderBuildings = (
         level > 0 ||
         building % ROW === 0 ||
         (standing.get(building - 1)?.level ?? 0) > 0;
-      const line = orderLine(building, level);
       return {
-        line,
         building,
-        step: BUILDING_ORDER[line]!.step,
+        step: BUILDING_ORDER[orderLine(building, level)]!.step,
         level,
         state: unpaid
           ? ("unpaid" as const)
@@ -468,11 +466,10 @@ const orderBuildings = (
     .sort(
       (a, b) =>
         Number(a.payable === false) - Number(b.payable === false) ||
-        a.line - b.line ||
+        orderLine(a.building, a.level) - orderLine(b.building, b.level) ||
         a.left - b.left ||
         a.building - b.building
-    )
-    .map(({ line: _, ...ordered }) => ordered);
+    );
 
 /** How many Build slots the account has at least. A taken one is proof. */
 const ownedSlots = (save: ConstructionSave): AtLeast => {
