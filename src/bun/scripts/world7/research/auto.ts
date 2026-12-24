@@ -56,6 +56,7 @@ import { createBuyWork } from "./buy";
 import { createLensWork } from "./lenses";
 import {
   createResearchCheck,
+  type FormulaOff,
   type ResearchCheck,
   ScreenDisagrees,
   type Total,
@@ -400,6 +401,11 @@ export const runResearchAuto = async (
     after: null,
   };
   let left = (): string => "";
+  let formulaOff: FormulaOff | null = null;
+  const stopLayouts = (off: FormulaOff): void => {
+    formulaOff = off;
+    auto.stopLayouts(off);
+  };
   const played = new Set<ResearchJob>();
 
   const rateOf = (total: Total): number | null =>
@@ -486,7 +492,7 @@ export const runResearchAuto = async (
         try {
           const { off } = await work.place(total);
           if (off !== null) {
-            auto.stopLayouts(off);
+            stopLayouts(off);
           }
           await lookAtRate();
           lensRates = {
@@ -566,7 +572,7 @@ export const runResearchAuto = async (
         try {
           const { off } = await work.place(total, false);
           if (off !== null) {
-            auto.stopLayouts(off);
+            stopLayouts(off);
           }
           await lookAtRate();
         } finally {
@@ -743,6 +749,7 @@ export const runResearchAuto = async (
     multiplier: memories.lenses.multiplier(character, research.account()),
     outside: measured ? split : null,
     paid: auto.takePaid(),
+    formulaOff,
     isLocked: stop === null ? await deps.isLocked().catch(() => null) : null,
     investment: auto.state()?.investment ?? null,
   };

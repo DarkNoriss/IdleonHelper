@@ -13,7 +13,11 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { parseKeyIndex, trimSave } from "../src/shared/game-data/key-index";
+import {
+  parseKeyIndex,
+  parseRawSave,
+  trimSave,
+} from "../src/shared/game-data/key-index";
 
 const DOCS = path.resolve(import.meta.dir, "../docs/game-data");
 
@@ -24,11 +28,7 @@ if (!rawPath) {
   process.exit(1);
 }
 
-let raw = JSON.parse(readFileSync(rawPath, "utf8")) as Record<string, unknown>;
-const persisted = (raw.state as { rawJson?: unknown } | undefined)?.rawJson;
-if (typeof persisted === "string") {
-  raw = JSON.parse(persisted) as Record<string, unknown>;
-}
+const raw = parseRawSave(readFileSync(rawPath, "utf8"));
 
 const index = parseKeyIndex(readFileSync(path.join(DOCS, "README.md"), "utf8"));
 const sample = trimSave(raw, index);
