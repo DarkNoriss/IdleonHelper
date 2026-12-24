@@ -355,6 +355,88 @@ _Avoid_: Live plan, live state, progress
 The page that tells the player what limits their Sushi Station now and what to do next, without clicking anything. Its body is **Auto**'s next steps in order, each with its reason in the words of **Auto**'s log, and under them the **Board** with a now / **Parked layout** toggle and the **Auto session**.
 _Avoid_: Dashboard, overview
 
+### Minehead
+
+**Minehead**:
+The World 7 minigame "Mr. Minehead's Depth Charge", in which the player reveals tiles to deal damage to one **Opponent** after another.
+_Avoid_: Minesweeper, Mr. Minehead (that is the character who runs it), depth charge game
+
+**Opponent**:
+One of the heads to beat in **Minehead**, always in the same order. Each has more HP than the one before, and beating it gives a bonus for good.
+_Avoid_: Boss, enemy, level
+
+**Minehead game**:
+One attempt at the next **Opponent**, from START until the player's lives or the **Opponent**'s HP run out. It has any number of **Turns**.
+_Avoid_: Run (that is a **Script**'s), round, match
+
+**Unfinished game**:
+A **Minehead game** that was stopped before it was won or lost. It stands as it was left and nothing runs down in it, but no other **Script** can work until it is played to the end. A **Game restart** ends it, and its **daily try** is lost.
+_Avoid_: Paused game, open game, abandoned game
+
+**Daily try**:
+What a **Minehead game** costs. The tries are set anew every day and unused ones are lost; a won **Minehead game** gives its try back.
+_Avoid_: Attempt, game left
+
+**Turn**:
+One freshly dealt set of tiles in a **Minehead game**. The player reveals tiles until they attack, which deals the **Hit**, or until a **Depth Charge** costs a life and the **Hit** with it.
+_Avoid_: Round, Board (that is the Sushi Station's)
+
+**Depth Charge**:
+A tile that costs a life, or a **Block** while one is left.
+_Avoid_: Mine, bomb
+
+**Block**:
+What takes the place of a life when a **Depth Charge** is revealed; the **Turn** goes on.
+_Avoid_: Shield, armor
+
+**Golden Tile**:
+A hidden tile marked as safe. Only a set number can be used in one **Minehead game**.
+_Avoid_: Safe tile, gold
+
+**Hit**:
+The damage the tiles revealed in a **Turn** deal when the player attacks. The best one ever is kept for good.
+_Avoid_: Attack, score
+
+**Play rule**:
+How a **Turn** is played: after how many safe tiles to attack, whether to go on while a **Block** is left, whether **Golden Tiles** come first, and whether to use the button that shows a **Depth Charge**. It is chosen anew each **Turn**.
+_Avoid_: Strategy, policy, stop number (that is only a part of it)
+
+**Mine Currency**:
+What **Minehead**'s upgrades cost. It comes with **Research** time, not from playing.
+_Avoid_: Mines, coins, bucks (those are the Sushi Station's)
+
+**Minehead upgrade**:
+One of the upgrades of **Minehead**, bought with **Mine Currency** for good and opened by the Research level.
+_Avoid_: Upgrade (alone, that is the Sushi Station's)
+
+**Minehead Doubler**:
+A thing the player earns outside **Minehead** and places on one **Minehead upgrade**, which then counts twice for good. It can never be taken back. **Doubler** alone always means the Sushi Station's.
+_Avoid_: Doubler (alone), x2
+
+**Strength**:
+The HP that one **Minehead game** beats with a chance of 30%, against the **Depth Charges** of the next **Opponent**. It compares **Minehead upgrades** also while that **Opponent** is out of reach.
+_Avoid_: Power, reach, damage (that is only a part of it)
+
+**Minehead Auto**:
+The mode of the Minehead **Script** that does all of its jobs in turn, one **Minehead Cycle** per **Run**, until the player stops it. **Auto** alone always means the Sushi Station's.
+_Avoid_: Auto (alone), Minehead bot
+
+**Minehead Cycle**:
+One **Run** of **Minehead Auto** in which something was due: an **unfinished game**, the buying of **Minehead upgrades** and the **daily tries**, and then the way back to the character's map. A **Run** that finds nothing due sends no input and is not one. **Cycle** alone always means the Sushi Station's.
+_Avoid_: Cycle (alone), visit, daily run
+
+**Minehead session**:
+All the **Minehead Cycles** of one **Minehead Auto** **Queue item**, each with the summary it left. **Auto session** and **Cycle summary** stay the Sushi Station's.
+_Avoid_: Session (alone), Auto session
+
+**Untouched upgrades**:
+The levels of the **Minehead upgrades** as they were before the Minehead **Script** first bought one, counted with today's bonuses from outside **Minehead**. What **Minehead Auto**'s buying gained is the **Strength** now against the **Strength** these would give at the same moment.
+_Avoid_: baseline, old levels, **Untouched layout** (that is Research's), **Untouched board** (that is Construction's)
+
+**Minehead page**:
+The page of **Minehead** in the app: the next **Opponent** with the chance to beat it, what **Minehead Auto** would buy and play and why, how much **Mine Currency** the next **Minehead upgrade** is short of, its switches and one-use buttons, how to play by hand, and what is left to the player. It clicks nothing in the game itself.
+_Avoid_: Advisor (that is the Sushi Station's), optimizer
+
 ### Research
 
 **Research**:
