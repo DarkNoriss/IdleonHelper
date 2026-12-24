@@ -1,6 +1,6 @@
 # Research Auto invests for a month, and buys every Grid square in a fixed order
 
-_#368, on the findings of #363 and #367. The list is built and on the Research page (#412), and the one-use `buy` mode buys it (#413); **Research Auto** does not yet (#420). The order itself is one table, `src/shared/research/buy-order.ts`._
+_#368, on the findings of #363 and #367. The list is built and on the Research page (#412), and both the one-use `buy` mode (#413) and **Research Auto** (#420) buy it. The order itself is one table, `src/shared/research/buy-order.ts`._
 
 **Research Auto** plans for the most Research EXP in total over the next **30 days**, not for the rate at one moment. It may earn less for the first days when the month then ends ahead. It also spends every **Research Point** by itself, without asking:
 

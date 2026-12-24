@@ -746,6 +746,49 @@ export const multiplierFromSaves = (
   };
 };
 
+/**
+ * Seconds of Research paid between two Saves of one layout, or null when they
+ * do not tell. Unlike the multiplier it stands a new Insight or Research level
+ * on the way: the EXP a level cost counts too. The rate is the first Save's,
+ * so where a new level raises the Insight rate it is a little too long.
+ */
+export const paidSecondsBetween = (
+  before: SavedAccount,
+  after: SavedAccount
+): number | null => {
+  const { level, observations, counted } = before.account;
+  const refused = difference(before, {
+    ...after,
+    account: { ...after.account, level, observations, counted },
+  });
+  if (refused !== null) {
+    return null;
+  }
+  const { value: rates, missing } = insightPerHour(before.account);
+  const rate = sum(rates);
+  if (rate <= 0 || missing.length > 0) {
+    const clocks =
+      before.clock === null || after.clock === null
+        ? 0
+        : after.clock - before.clock;
+    return clocks > 0 ? clocks : null;
+  }
+  const gained = sum(
+    rates.map((perHour, o) => {
+      const [was, is] = [observations[o], after.account.observations[o]];
+      if (perHour <= 0 || was === undefined || is === undefined) {
+        return 0;
+      }
+      let total = is.insightExp - was.insightExp;
+      for (let at = was.insightLevel; at < is.insightLevel; at++) {
+        total += insightToNextLevel(o, at);
+      }
+      return total;
+    })
+  );
+  return gained > 0 ? (gained / rate) * SECONDS_PER_HOUR : null;
+};
+
 // ── Playing an account forward ──────────────────────────────────────────────
 
 /** Raises every level whose EXP is there already: EXP left over from an

@@ -19,11 +19,11 @@ export type DailyPlan = {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export const dailyPlanOf = ({
-  saved,
-  savedAt,
-  shapePlaces,
-}: ResearchGlance): DailyPlan | null => {
+export const dailyPlanOf = (
+  { saved, savedAt, shapePlaces }: ResearchGlance,
+  /** Whether the Lenses are the player's to move (#420). */
+  lensesStay = false
+): DailyPlan | null => {
   if (saved === null) {
     return null;
   }
@@ -38,6 +38,7 @@ export const dailyPlanOf = ({
       lenses.map(({ kind }) => kind).sort(),
       observations.map(({ found }) => found),
       shapePlaces.length,
+      lensesStay,
     ]),
   };
 };

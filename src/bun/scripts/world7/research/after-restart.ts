@@ -11,7 +11,7 @@ import type { CharacterBack } from "../../define-script";
 import { keepAuto } from "../../game-nav/auto";
 import type { Teleporter } from "../../game-nav/teleport";
 import { type AwayLog, bringBack, NEWER_SAVE_MS } from "./away";
-import { savedCharacterOf } from "./there-and-back";
+import { savedOf } from "./research-now";
 import {
   type BackFromBefore,
   createWayHomes,
@@ -105,8 +105,7 @@ export const createAfterRestart = (deps: AfterRestartDeps) => {
   ): Promise<number | null> => {
     const { save, log } = run;
     const latest = save.latest();
-    const saved =
-      latest === null ? "there is no Save" : savedCharacterOf(latest);
+    const saved = latest === null ? "there is no Save" : savedOf(latest);
     if (typeof saved === "string") {
       throw new Error(`the character cannot be brought back: ${saved}`);
     }
