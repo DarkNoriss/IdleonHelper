@@ -17,7 +17,7 @@ import {
 } from "../../_shared/session-store";
 import { refuseInGame } from "../../_shared/unfinished-game";
 import { createMineheadMemory } from "./minehead-memory";
-import { createStopStore } from "./stop-store";
+import { createStateStore } from "./state-store";
 
 export const log = (level: "info" | "warn" | "error", msg: string): void => {
   const line = `minehead: ${msg}`;
@@ -34,8 +34,8 @@ const folder = (): string => join(Utils.paths.userData, "minehead");
 
 export const mineheadMemory = createMineheadMemory(
   (state) => setState("minehead", state),
-  createStopStore(
-    () => join(folder(), "buying-stopped.json"),
+  createStateStore(
+    () => join(folder(), "state.json"),
     (msg) => log("warn", msg)
   )
 );

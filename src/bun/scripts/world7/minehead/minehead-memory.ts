@@ -42,34 +42,32 @@ export type RememberedGame = {
   };
 };
 
-/** Where "buys nothing" is kept, so that a restart does not lift it. */
-export type StopStore = {
-  read: () => number | null;
-  write: (stoppedAt: number | null) => void;
+/** Where the published state is kept, so that a restart of the app neither
+ *  lifts "buys nothing" nor hides an unfinished game. */
+export type StateStore = {
+  read: () => MineheadState;
+  write: (state: MineheadState) => void;
 };
 
 export const createMineheadMemory = (
   publish: (state: MineheadState) => void,
-  store: StopStore
+  store: StateStore
 ) => {
   let game: RememberedGame | null = null;
-  let unfinished: UnfinishedMineheadGame | null = null;
-  /** Read when it is first needed: undefined before. */
-  let stoppedAt: number | null | undefined;
+  /** Read when it is first needed. */
+  let state: MineheadState | null = null;
+  const now = (): MineheadState => (state ??= store.read());
 
-  const buyingStoppedAt = (): number | null => {
-    if (stoppedAt === undefined) {
-      stoppedAt = store.read();
-    }
-    return stoppedAt;
+  const tell = (): void => publish(now());
+  const change = (changed: Partial<MineheadState>): void => {
+    state = { ...now(), ...changed };
+    store.write(state);
+    tell();
   };
-  const tell = (): void =>
-    publish({ unfinished, buyingStoppedAt: buyingStoppedAt() });
+  const buyingStoppedAt = (): number | null => now().buyingStoppedAt;
   const setStopped = (at: number | null): void => {
     if (buyingStoppedAt() !== at) {
-      stoppedAt = at;
-      store.write(at);
-      tell();
+      change({ buyingStoppedAt: at });
     }
   };
 
@@ -79,40 +77,38 @@ export const createMineheadMemory = (
       game = now;
     },
     /** A game stands, as it was just seen. */
-    stands: (seen: UnfinishedMineheadGame): void => {
-      unfinished = seen;
-      tell();
-    },
+    stands: (seen: UnfinishedMineheadGame): void =>
+      change({ unfinished: seen }),
     /** The game that was seen last still stands; what is known of it. */
-    tellAgain: (at: number): MineheadState => {
+    stillStands: (at: number): UnfinishedMineheadGame | null => {
+      const { unfinished } = now();
       if (unfinished !== null) {
-        unfinished = { ...unfinished, seenAt: at };
-        tell();
+        change({ unfinished: { ...unfinished, seenAt: at } });
       }
-      return { unfinished, buyingStoppedAt: buyingStoppedAt() };
+      return now().unfinished;
     },
-    /** Another Script saw that one stands, or that none does. */
+    /** It was seen for certain that one stands, or that none does. */
     saw: (stands: boolean, at: number): void => {
+      const { unfinished } = now();
       if (stands) {
-        unfinished = {
-          hp: null,
-          lives: null,
-          turn: null,
-          ...unfinished,
-          seenAt: at,
-        };
-        tell();
+        change({
+          unfinished: {
+            hp: null,
+            lives: null,
+            turn: null,
+            ...unfinished,
+            seenAt: at,
+          },
+        });
       } else if (unfinished !== null || game !== null) {
         game = null;
-        unfinished = null;
-        tell();
+        change({ unfinished: null });
       }
     },
     /** No game stands. */
     forgetGame: (): void => {
       game = null;
-      unfinished = null;
-      tell();
+      change({ unfinished: null });
     },
     buyingStoppedAt,
     stopBuying: (at: number): void => {

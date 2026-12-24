@@ -7,6 +7,7 @@ import { useIsSignedIn } from "@/store/connection";
 import { useNavigationStore } from "@/store/navigation.ts";
 import { DailyBlock } from "./daily-block";
 import { MissingBlock } from "./missing-block";
+import { UnfinishedBlock } from "./unfinished-block";
 
 const formatSession = (ms: number): string => {
   const totalMin = Math.floor(ms / 60_000);
@@ -21,6 +22,7 @@ const formatSession = (ms: number): string => {
 const Dashboard = () => {
   const setPage = useNavigationStore((s) => s.setPage);
   const queue = useMainState("queue");
+  const minehead = useMainState("minehead");
   const activity = useMainState("freeze")?.activity ?? null;
   const running = queue?.runningItem ?? null;
   const queuedCount = (queue?.queue ?? []).filter(
@@ -82,6 +84,7 @@ const Dashboard = () => {
         <Stat label="session" value={session} />
         <Stat label="last-run" value={lastRun ?? "—"} />
       </div>
+      <UnfinishedBlock game={minehead?.unfinished ?? null} open={setPage} />
       <DailyBlock daily={daily} open={setPage} />
       <MissingBlock open={setPage} salts={missingSalts} />
       <Block tag="scripts" title="quick-launch">

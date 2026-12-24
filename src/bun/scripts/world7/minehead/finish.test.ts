@@ -11,7 +11,7 @@ import type { MineheadState } from "@/types/scripts";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { finishGame, type FinishDeps } from "./finish";
 import { createMineheadMemory } from "./minehead-memory";
-import { createStopStore } from "./stop-store";
+import { createStateStore } from "./state-store";
 import { createMineheadSim, type SimOptions } from "./testing/minehead-sim";
 
 const GRID = { columns: 7, rows: 4 };
@@ -32,7 +32,7 @@ const setUp = (
   const states: MineheadState[] = [];
   let workers = 0;
   const memory = createMineheadMemory((state) => states.push(state), {
-    read: () => null,
+    read: () => ({ unfinished: null, buyingStoppedAt: null }),
     write: () => {},
   });
   const deps: FinishDeps = {
@@ -158,7 +158,7 @@ describe("finish", () => {
     const { sim, finish, memory } = setUp({}, "there is no Save yet");
     await expect(finish()).rejects.toThrow("there is no Save yet");
     expect(sim.sent).toEqual([]);
-    expect(memory.tellAgain(1).unfinished).not.toBeNull();
+    expect(memory.stillStands(1)).not.toBeNull();
   });
 
   test("a stop says that a game stands, and a later Run ends it", async () => {
@@ -221,25 +221,37 @@ describe("finish", () => {
   });
 });
 
-describe("that buying is stopped", () => {
-  test("is kept over a restart of the app", () => {
+describe("the state that is kept", () => {
+  test("stands again after a restart of the app", () => {
     const dir = mkdtempSync(join(tmpdir(), "minehead-"));
     try {
-      const file = join(dir, "deeper", "stopped.json");
+      const file = join(dir, "deeper", "state.json");
       const warnings: string[] = [];
-      const store = () =>
-        createStopStore(
-          () => file,
-          (m) => warnings.push(m)
+      const start = () => {
+        const states: MineheadState[] = [];
+        const memory = createMineheadMemory(
+          (state) => states.push(state),
+          createStateStore(
+            () => file,
+            (msg) => warnings.push(msg)
+          )
         );
-      expect(store().read()).toBeNull();
-      store().write(1234);
-      expect(store().read()).toBe(1234);
-      store().write(null);
-      expect(store().read()).toBeNull();
+        memory.tell();
+        return { memory, first: states[0] };
+      };
+      const one = start();
+      expect(one.first).toEqual({ unfinished: null, buyingStoppedAt: null });
+      const unfinished = { hp: 1000, lives: 2, turn: 3, seenAt: 4 };
+      one.memory.stopBuying(1234);
+      one.memory.stands(unfinished);
+      const two = start();
+      expect(two.first).toEqual({ unfinished, buyingStoppedAt: 1234 });
+      two.memory.allowBuying();
+      two.memory.saw(false, 5);
+      expect(start().first).toEqual(one.first!);
       expect(warnings).toEqual([]);
       writeFileSync(file, "{");
-      expect(store().read()).not.toBeNull();
+      expect(start().first?.buyingStoppedAt).not.toBeNull();
       expect(warnings).toHaveLength(1);
     } finally {
       rmSync(dir, { recursive: true, force: true });

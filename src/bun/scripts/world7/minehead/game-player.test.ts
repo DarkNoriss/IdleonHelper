@@ -37,14 +37,14 @@ const RULE: PlayRule = {
 
 const memoryOf = (stoppedAt: number | null = null) => {
   const states: MineheadState[] = [];
-  let kept = stoppedAt;
+  let kept: MineheadState = { unfinished: null, buyingStoppedAt: stoppedAt };
   const memory = createMineheadMemory((state) => states.push(state), {
     read: () => kept,
-    write: (at) => {
-      kept = at;
+    write: (state) => {
+      kept = state;
     },
   });
-  return { memory, states, kept: () => kept };
+  return { memory, states, kept: () => kept.buyingStoppedAt };
 };
 
 type Setup = Partial<SimOptions> & {

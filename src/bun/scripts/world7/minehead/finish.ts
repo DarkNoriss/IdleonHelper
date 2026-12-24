@@ -85,7 +85,7 @@ export const finishGame = async (deps: FinishDeps): Promise<void> => {
       end = await player.toEnd();
     } catch (error) {
       played = player.played();
-      const { unfinished } = memory.tellAgain(now());
+      const unfinished = memory.stillStands(now());
       const state =
         unfinished?.hp == null
           ? ""

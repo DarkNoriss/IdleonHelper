@@ -62,7 +62,7 @@ const keep = (itemId: string, played: PlayedGame): void => {
   }
 };
 
-// The page shows from the start of the app that nothing is bought
+// The page shows from the start of the app what the last one left
 mineheadMemory.tell();
 
 /** The one Minehead Script (#557); its mode is the first Run arg. `finish`
