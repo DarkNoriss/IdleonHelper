@@ -1,6 +1,6 @@
 # Research: what the Minehead screens show, and how they take input
 
-Research for wayfinder ticket #539 (map #537). **Read from the game's code and pictures on 2026-12-24. Nothing was seen live yet**: the Game window was not free. What only a live look can tell is under [Still open](#still-open).
+Research for wayfinder ticket #539 (map #537). **Read from the game's code and pictures on 2026-12-24, and the screens outside a game looked at live the same day**: see [Seen live](#seen-live). **No game was played**, so everything under [In a game](#in-a-game) is still from the code and pictures alone. What is left is under [Still open](#still-open).
 
 ## Sources
 
@@ -9,9 +9,9 @@ Research for wayfinder ticket #539 (map #537). **Read from the game's code and p
 - The rules and formulas are in `docs/research/minehead-save-and-formulas.md` (branch `research/minehead-save-and-formulas`, #538).
 - **Our code** at `1f044e0f`: `sushi-station/station.ts`, `game-nav/lava-message.ts`, `docs/game-input.md`.
 
-Everything is **game code** unless a line says **picture** (measured on the game's own pictures, offline) or **derived** (follows from the code, not seen).
+Everything is **game code** unless a line says **picture** (measured on the game's own pictures, offline), **derived** (follows from the code, not seen) or **live** (seen in the running game).
 
-**Points are Frame points**: the game's `y` + 32 for the title bar, as in `docs/game-data/research.md`. That offset was checked live on other screens, not on this one.
+**Points are Frame points**: the game's `y` + 32 for the title bar, as in `docs/game-data/research.md`. Live, it holds on this screen too, outside a game.
 
 ## Short answer
 
@@ -22,6 +22,61 @@ Everything is **game code** unless a line says **picture** (measured on the game
 5. **ATTACK must be seen to land before the next tile click.** This is the one lost click that can cost a life.
 6. **A Lava message covers ATTACK**, and its X lies 2 px above ATTACK's area.
 7. **Hold a buy click short.** After about half a second it buys again and again.
+
+## Seen live
+
+2026-12-24, 05:02 to 05:09, one character in the World 7 town at one camera place, through Probes. Nothing was bought and no game was started. Frames, cut to the panel: [minehead-screens/](minehead-screens/).
+
+**Lost clicks**, each read back:
+
+| Input | Landed | Seen after |
+|---|---|---|
+| the Minehead button in the town | 29 of 30 | 32 to 70 ms, twice 0.37 and 0.47 s |
+| the X | 30 of 30 | 30 to 115 ms |
+| Escape | 10 of 10 | 0.13 to 0.18 s |
+| a tab | 60 of 60 | 0.17 to 0.31 s, once 0.67 s |
+
+- Holds of 20, 40 and 80 ms, a third each (not for Escape). **The one miss was a 20 ms click on the town button**, as the 30 ms check in the code predicts. Use 80 ms there.
+- This was a quiet game for a few minutes. It says nothing about a game under load.
+
+**The way in**
+
+- **A click on the button's place opens the screen even when the hover menu does not show.** The button is pressed by place, and the code never asks if the menu is open. Not tried: the first click after the town was loaded, before the menu ever opened.
+- The button is at the Sushi Station label's Sighting **minus (82, 41)**: label (528, 111), click (446, 70). Clicks from x 412 to 488 and y 50 to 94 all opened it.
+- **A hover opens the menu only as the first one after a click.** Later hovers changed nothing, neither opening nor closing it, and `scroll` by 0 did not open it either. That fits what `docs/game-data/research.md` says of hovers (#411). So do not build the way in on a hover: click the paper stack, as `station.ts` does, read the label, then click.
+- The other camera places, and the way in from another map, were not looked at.
+
+**The screen**
+
+- It opens on the first tab every time, but **the Upgrades tab keeps the row it was scrolled to**. So read which row is first before any buy.
+- **The active tab in one `readSlots`**: 150x26 regions at the three tab points, pixels of V >= 225. The active one has 781 to 908, the others 0.
+- **Open or closed**: the pixel (727, 65) is pure red, HSV (0, 255, 255), while it is open.
+- **The scroll bar's formula holds** for `f` = 0, 1, 6, 12, 18, 23 and 24.
+- **The mouse wheel did nothing** through the `scroll` Probe, by 120 or by 1, up or down. Use the bar.
+- The Opponent's name fades in letter by letter for about 0.6 s. The HP and the Depth Charges are there at once and do not move.
+- With no Minehead Doubler to place, no Doubler switch shows.
+
+**Reading the text**, with the fonts of `_shared/game-text.ts` on saved Frames:
+
+| Text | Font | `region` top | Read |
+|---|---|---|---|
+| Lives, currency per hour, base damage, available upgrades | `headingText` | 154 | all but the "/": "11,541?hr", "5,87OBaseDMG" (its 0 is its O) |
+| A row's name and level | `headingText` | name 179, level 184, + 52 a row | "BaseDamageI", "Lv96", "Lv6?17" |
+| A row's have/need | `titleText` | 206 + 52n | the digits; "." and "/" are missing |
+| HP, Depth Charges, tries left | none of ours | | three more fonts to cut |
+
+So for the upgrades only the slash is missing. A read that has a "?" must not pass for a number.
+
+**What a read costs**, eight each, in the running app:
+
+| Read | Time |
+|---|---|
+| `readSlots`, 72 regions of 40x40 | 31 to 120 ms, mostly under 60 |
+| `classify`, 72 regions with 41 templates | 201 to 237 ms |
+| `classify`, 24 regions with 41 templates | 87 to 111 ms |
+| `classify`, 1 region | 42 to 70 ms |
+
+The templates were stand-ins of 40x40, not the tiles, so this is the time only. **One read of the whole grid is fast enough**: 0.1 s on this account's 5x4 grid.
 
 ## The way in
 
@@ -34,7 +89,7 @@ Everything is **game code** unless a line says **picture** (measured on the game
 | Jelly Operator | 100 right, 81 down | square 187 |
 | nothing (the click does nothing) | 82 right, 23 down | square 189 |
 
-- So Minehead is one more Target beside `STATION_LABEL`, or its click point can be worked out from that Target's place. Which is surer needs a Frame.
+- So Minehead is one more Target beside `STATION_LABEL`, or its click point can be worked out from that Target's place. Live, the label's place minus (82, 41) is the click point.
 - The button is looked at every 30 ms while the mouse is **down**. A click held under 30 ms can be missed; our default of 80 ms is safe (derived).
 - It works only when the character could move: no panel open, no dialogue, and by default the mouse above Frame y 506.
 - `openStation` can be shared up to the click: the Lava message, closing panels, the walk to either side, the teleport to the town.
@@ -64,7 +119,7 @@ What each prints (places are the centre or the left end of the text):
 - **HP, base damage and currency per hour** are printed in full, with commas, up to 1e8, and shortened above. **Costs and the currency in a row are always shortened.** So take levels and currency from the Save, and use the screen to check that a buy landed.
 - The current Mine Currency also stands at the left (y about 322), in letters that move up and down.
 
-**Scrolling.** The first visible row can be 0 to 24. A press on the scroll bar at Frame y `157 + 13.08 (f + 0.5)` puts upgrade `f` first (derived). The mouse wheel moves by rows too. Nothing says which row is first, so read a name or the picture of a row after it.
+**Scrolling.** The first visible row can be 0 to 24. A press on the scroll bar at Frame y `157 + 13.08 (f + 0.5)` puts upgrade `f` first (derived). The code moves by rows with the mouse wheel too, but live a Probe's wheel did nothing. Nothing says which row is first, so read a name or the picture of a row after it.
 
 **Buying.** One click buys one level, with no question. The mouse held down for more than 30 frames, about half a second, buys again, and then faster and faster. So hold it 20 to 80 ms and read the level after each click.
 
@@ -102,7 +157,7 @@ Tile in column `c`, row `r`, on a grid of `cols` x `rows`: top left `(483 - 29 c
 - **Telling them apart** (picture): the closest two of the 41 kinds are 1.2X and 1.4X, which differ strongly in 251 of 2,808 pixels. Then 200 % and 500 % (302), 1.4X and 1.6X (379), 20 % and 50 % (397).
 - **A read by brightness is enough**: with the pixels of V >= 170 in the middle 40x40 of a tile, two different kinds differ in at least 209 of 1,600 pixels. The two backgrounds of one kind differ in at most 150, so the blue one needs its own template to be sure. At V >= 200 it fails: 2 and 7 have no such pixels.
 - **Three states by one colour in the middle** (picture): plain cover (48, 63, 75), Golden cover (107, 75, 35), Depth Charge red near the edge (206, 15, 15). Everything else is a black or dark blue ground.
-- `classify` in the backend already matches a set of templates in a list of regions, so one call could read the whole grid. How long it takes for 72 tiles is not measured.
+- `classify` in the backend already matches a set of templates in a list of regions, so one call could read the whole grid. Live it took about 0.2 s for 72 regions and 0.1 s for 24.
 
 ### Pace
 
@@ -150,14 +205,13 @@ Read it while the last Turn is still on the screen, 3 s long: after a win the HP
 
 ## Still open
 
-Only a live look can tell these. Those marked **G** need a game, which spends a daily try.
+Those marked **G** need a game, which spends a daily try.
 
-1. That the Frame points are right, by a click on each tab, the scroll bar and the X.
-2. The Minehead button in the town: a Target for it, or a fixed step from the Sushi Station's label. From where in the town it is in view.
-3. Glyphs or templates for: the HP, the Depth Charges, tries, base damage, currency per hour, a row's level.
-4. How long the screen takes to open and to close, and how a lost click looks there.
-5. **G** The tiles on a Frame against the game's files, and how long a read of the whole grid takes.
-6. **G** The icons for lives, Blocks, Golden Tiles and Blue Crowns, and the Hit and the HP in a game.
-7. **G** How often a tile click is lost, and with which hold; the real length of a Turn and a game.
-8. **G** The dialogue after a win and after a loss, and what closes it.
-9. A Lava message over the screen. It cannot be called up.
+1. Glyphs for the HP, the Depth Charges and the tries, and a slash for the heading font. The Frame shows only some of their digits, so cut them from the game's font pictures.
+2. The town button from another camera place, right after a teleport, and with the character by the paper stack. The Sushi Station's way in covers the last two up to the label.
+3. **G** The tiles on a Frame against the game's files, and the points of the tiles, ATTACK and the button.
+4. **G** The icons for lives, Blocks, Golden Tiles and Blue Crowns, and the Hit and the HP in a game.
+5. **G** How often a tile click or ATTACK is lost, and with which hold; the real length of a Turn and a game.
+6. **G** The dialogue after a win and after a loss, and what closes it.
+7. **G** That Escape, the X and the menu buttons do nothing during a game.
+8. A Lava message over the screen. It cannot be called up.
