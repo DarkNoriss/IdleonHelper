@@ -40,17 +40,15 @@ export const goalWeights = (
 /** A rate of nothing has no logarithm. This is far below any that counts. */
 const NOTHING = 1e-6;
 
+const part = (weight: number, rate: number): number =>
+  weight === 0 ? 0 : weight * Math.log(Math.max(rate, NOTHING));
+
 /** The score of three rates: a difference of 0.01 is 1% of the goal. */
-export const scoreRates = (weights: GoalWeights, rates: Rates): number => {
-  const part = (weight: number, rate: number): number =>
-    weight === 0 ? 0 : weight * Math.log(Math.max(rate, NOTHING));
-  return (
-    (part(weights.buildRate, rates.buildRate) +
-      part(weights.constructionExp, rates.constructionExp) +
-      part(weights.flaggyRate, rates.flaggyRate)) /
-    (weights.buildRate + weights.constructionExp + weights.flaggyRate)
-  );
-};
+export const scoreRates = (weights: GoalWeights, rates: Rates): number =>
+  (part(weights.buildRate, rates.buildRate) +
+    part(weights.constructionExp, rates.constructionExp) +
+    part(weights.flaggyRate, rates.flaggyRate)) /
+  (weights.buildRate + weights.constructionExp + weights.flaggyRate);
 
 /** The score of a board. A Cog's boost on a Flag counts as Flaggy rate. */
 export const goalScore = (

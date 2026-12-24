@@ -228,23 +228,22 @@ describe("Excogia", () => {
   });
 });
 
+const tower = (values: Record<number, number>) =>
+  JSON.stringify(Array.from({ length: 100 }, (_, i) => values[i] ?? 0));
+
 describe("characters at the makers", () => {
-  /** Hours of waiting left at the Decent maker, for characters that make 1000
-   *  an hour at most 20 times faster. */
-  const makers = (progress: number, more = {}) =>
+  /** Characters of 1000 an hour: one on the board, one at the Decent maker,
+   *  which has this much progress, and two at the Ulti maker. */
+  const makers = (progress: number) =>
     withCogs(
       {
         40: player(1),
         99: player(2),
         105: player(3),
         106: player(4),
-        ...more,
       },
       { Tower: tower({ 63: progress, 65: 0 }) }
     );
-  const tower = (values: Record<number, number>) =>
-    JSON.stringify(Array.from({ length: 100 }, (_, i) => values[i] ?? 0));
-
   it("keep one at the best maker and one where a Cog comes within a day", () => {
     const { layout } = plan(makers(0));
     expect(layout[99]).toBe(99);

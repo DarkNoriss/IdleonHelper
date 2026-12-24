@@ -10,7 +10,7 @@ it.each(["auto", "build", "exp"] as const)(
     const save = sampleConstruction(GEM_SHOP);
     const start = performance.now();
     const { gain } = planCogs(save, goal);
-    // Measured at 5 to 7 s on 2026-12-24, at Idle priority with other work on
+    // Measured at 5 to 6 s on 2026-12-24, at Idle priority with other work on
     // the PC.
     expect(performance.now() - start).toBeLessThan(12_000);
     expect(gain).toBeGreaterThan(0.3);

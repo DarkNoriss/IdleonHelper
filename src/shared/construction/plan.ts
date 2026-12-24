@@ -62,7 +62,7 @@ const LEAST_PER_DRAG = 0.0005;
 /** A board is laid again only from 1% of the goal on. */
 const LEAST_GAIN = 0.01;
 /** Takes about 5 s on the supervisor's PC with the search that follows. */
-const STEPS = 500_000;
+const STEPS = 1_000_000;
 const RUNS = 40;
 /** How many of the runs' boards are cleaned of useless drags and compared. */
 const FINALISTS = 5;
@@ -414,9 +414,8 @@ const climb = (
   const rules = cogRules(save, account, start, scope);
   const { board, move, keep, takeBack } = cogTable(account, rules, from);
   const at = board.layout;
-  const net = (value: number): number =>
-    value - LEAST_PER_DRAG * countDrags(start, at);
-  let best = net(score(board));
+  let drags = countDrags(start, at);
+  let best = score(board) - LEAST_PER_DRAG * drags;
   for (let climbing = true; climbing;) {
     climbing = false;
     for (let place = 0; place < BOARD_PLACES; place++) {
@@ -431,9 +430,15 @@ const climb = (
         if (!move(place, other)) {
           continue;
         }
-        const next = net(score(board));
-        if (next > best + 1e-9) {
-          best = next;
+        const value = score(board);
+        // A swap saves two drags at most, so most need no count.
+        const count =
+          value - LEAST_PER_DRAG * (drags - 2) > best
+            ? countDrags(start, at)
+            : Number.POSITIVE_INFINITY;
+        if (value - LEAST_PER_DRAG * count > best + 1e-9) {
+          best = value - LEAST_PER_DRAG * count;
+          drags = count;
           keep();
           climbing = true;
         } else {

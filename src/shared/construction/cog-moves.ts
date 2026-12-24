@@ -33,25 +33,25 @@ export const countDrags = (
   from: ArrayLike<number>,
   to: ArrayLike<number>
 ): number => {
-  const goesTo = new Map<number, number>();
+  const goesTo = new Int16Array(to.length).fill(EMPTY);
+  let drags = 0;
   for (let place = 0; place < to.length; place++) {
-    if (to[place] !== EMPTY && to[place] !== from[place]) {
-      goesTo.set(to[place]!, place);
+    const id = to[place]!;
+    if (id !== EMPTY && id !== from[place]) {
+      goesTo[id] = place;
+      drags++;
     }
   }
-  let drags = goesTo.size;
-  const seen = new Set<number>();
-  for (const first of goesTo.keys()) {
-    if (seen.has(first)) {
-      continue;
-    }
+  // Each Cog's place is forgotten once it is followed.
+  for (let first = 0; first < goesTo.length; first++) {
     let id = first;
-    while (id !== EMPTY && !seen.has(id)) {
-      seen.add(id);
-      id = from[goesTo.get(id)!]!;
-    }
-    if (id === first) {
-      drags--;
+    while (id !== EMPTY && goesTo[id] !== EMPTY) {
+      const place = goesTo[id]!;
+      goesTo[id] = EMPTY;
+      id = from[place]!;
+      if (id === first) {
+        drags--;
+      }
     }
   }
   return drags;
