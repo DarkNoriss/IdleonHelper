@@ -50,6 +50,11 @@ export const buildSlotPoint = (slot: number): Point => ({
   y: 455,
 });
 
+/** Where a click selects what is in it: right of the middle, so that the one
+ *  of Build slot 2 keeps off the daily gift bar. */
+export const buildSlotClick = (slot: number): Point =>
+  by(buildSlotPoint(slot), 12, 0);
+
 /** The top left corner of the panel of a selected Building. No two Buildings
  *  have the same one, and none covers its own Building. */
 const panelCorner = (building: number): Point => {
@@ -649,4 +654,22 @@ export const readPanel = async (
   return parts?.[1] === onScreen(BUILDINGS[building]!.name) && button
     ? { level: Number(parts[2]!.replaceAll("O", "0")), button }
     : null;
+};
+
+/**
+ * How many salts the open panel of the Building asks for, such as the 88 of
+ * "77/88" or the 214 under "10.1M/"; null when that does not read.
+ */
+export const readPrice = async (
+  game: Eyes,
+  building: number
+): Promise<number | null> => {
+  const corner = panelCorner(building);
+  const read = async (dy: number): Promise<string> =>
+    (await game.readText(boldText({ ...by(corner, 104, dy), width: 100 })))
+      .text;
+  // The salt's picture before them reads as "?".
+  const price =
+    /^\?*(\d+)$/.exec(await read(60)) ?? /\/(\d+)$/.exec(await read(52));
+  return price ? Number(price[1]) : null;
 };

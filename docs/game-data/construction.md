@@ -260,6 +260,30 @@ A level costs one kind of refinery salt and nothing else. It is taken from the i
 | Wizard towers | 2 a level of the Carbon atom; mastery at 2,500: +30; Gambit bonus 9: +100                                                                                |
 | Shrines       | Mastery at 1,500: +100; Sushi Station bonus 58: +10; Menagerie boost 5: +10 a level; Dancing Coral: +100 for the first `Spelunk[4][6]` shrines, in order |
 
+### A Full Building idles its Build slot
+
+**Proven** by two Saves of the known account on 2026-12-24, 15:42 and 15:46, with one Run of the `buildings` mode between them that finished these three:
+
+| Shrine     | Progress before, of what the next level needs | Built after      | Progress after |
+| ---------- | --------------------------------------------- | ---------------- | -------------- |
+| Pantheon   | 5,014%                                        | one level higher | 0              |
+| Undead     | 5,000,285%                                    | one level higher | 0              |
+| Primordial | 4,006,087%                                    | one level higher | 0              |
+
+So the progress runs on past the need, but finishing gives **one** level and drops the rest. From the moment it is Full its Build slot does nothing.
+
+**Worked out**, with that account's build rate of 1.038e18 an hour and the Trimmed speed 26.25: each of the three had held a Trimmed slot for about 7 hours since it was Full. In a Trimmed slot the next level of Undead (212 to 213) takes 0.6 s and of Primordial 0.7 s, so after a Run that ends there both idle again at once. That is why the mode goes on, inside one Run, while a Building fills within a minute (#599).
+
+**The price on the panel** stands under what is there, such as `10.1M/` and `214`, or beside it, such as `77/88`. Read on Frames of five levels, 214, 385, 657, 677 and 920 salts; all five are those of the formula above. How a price of 1,000 or more is written is **unknown**: such a one that does not read as plain digits is not paid in a round.
+
+### What the `buildings` mode does with it
+
+One Run finishes and pays what is Full and Unpaid. Then the Buildings that fill within a minute take turns in one Trimmed slot, each until its next level takes longer, is not to be paid, or 20 levels are taken; none begins after 5 minutes. The Build slots are laid last, one Building at a time. So a Run that fails on the way leaves one or two Build slots empty, not all that change.
+
+**Started in a fight, with AUTO on**: the mode opens the Codex and Construction, does its job and closes them. It neither reads nor clicks AUTO, and the character stays where it is. So the end is as found: no panel open, AUTO as the game left it. Whether the game itself switches AUTO off, or the character stops, while a panel is open is **unknown**.
+
+**The daily gift bar**: see [the Sushi Station](sushi-station.md). Its CLAIM takes a click at (190, 465), and Build slot 1 lies at x 169 to 228, y 426 to 486. While the bar shows, no click and no drag of a Construction mode goes to x 144 to 274 from y 430 down; that this is all CLAIM reaches is a `guess`. What lies in Build slot 1 is then found by the STOP on its Building's panel. What cannot be done without such a click, such as a Flag on the lowest two places on the left of the Cog board, ends the job with that reason. The bar is looked for before the Codex is opened and before each such click. Whether the game draws it over Construction or under it is **unknown**; under the Research screen only its lowest rows show (Frame of 2026-12-24).
+
 ### Build slots
 
 - **How many**: `2 + GemItemsPurchased[117] + ceil(TaskZZ2[2][0] / 2)`, at most the 8 places. Each gets the full build rate.

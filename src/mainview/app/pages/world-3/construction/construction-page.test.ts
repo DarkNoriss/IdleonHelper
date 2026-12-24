@@ -660,6 +660,20 @@ describe("the Buildings button", () => {
     ]);
   });
 
+  it("names all levels of a Building that fills within a minute", () => {
+    const { given, said } = press(
+      {
+        ...SALTS,
+        ...tower({ levels: { 5: 60, 25: 207 }, unpaid: [25], others: 5000 }),
+      },
+      null
+    );
+    expect(given).toEqual([[{ building: 25, level: 210 }]]);
+    expect(said).toMatch(
+      /Undead Shrine to level 210 \(3 levels, 2,\d{3} of salt 5\)/
+    );
+  });
+
   it("stays usable with nothing to pay, and says so", () => {
     const { given, said } = press(
       {

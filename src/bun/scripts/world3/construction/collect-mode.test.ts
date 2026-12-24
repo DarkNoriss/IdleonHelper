@@ -67,6 +67,21 @@ test("the Save these tests start from", () => {
 });
 
 describe("what it takes", () => {
+  test("the same while the daily gift bar shows, which is not clicked", async () => {
+    const free = sim({ at: "world", jewelCogsLeft: 2, taken: 3 });
+    await free.collect();
+    const run = sim({
+      at: "world",
+      jewelCogsLeft: 2,
+      taken: 3,
+      giftBar: true,
+    });
+    await run.collect();
+    expect(run.cogs.did.length).toBeGreaterThan(0);
+    expect(run.cogs.did).toEqual(free.cogs.did);
+    expect(run.screen.clicks).not.toContain("gift");
+  });
+
   test("the Jewel Cogs first, then Ulti Cogs, to the places kept free", async () => {
     const run = sim({
       at: "world",

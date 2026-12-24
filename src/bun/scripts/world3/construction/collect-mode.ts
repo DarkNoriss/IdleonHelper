@@ -64,7 +64,7 @@ export const runCollect = async (deps: CollectDeps): Promise<void> => {
     );
     return;
   }
-  await inConstruction(deps, () => collect(deps, saved, keptFree));
+  await inConstruction(deps, (inside) => collect(inside, saved, keptFree));
 };
 
 const collect = async (

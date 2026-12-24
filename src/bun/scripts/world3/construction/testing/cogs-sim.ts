@@ -49,6 +49,7 @@ export type CogsOptions = {
   refill?: number;
   /** What a collected Cog looks like; a plain Cog unless said. */
   looks?: "cog" | "other";
+  giftBar?: boolean;
   save: RawJson | null;
   at?: SimState["at"];
   tab?: SimState["tab"];
@@ -359,6 +360,7 @@ export const createCogsSim = (options: CogsOptions) => {
     at: options.at,
     tab: options.tab ?? "cogs",
     loses: options.loses,
+    giftBar: options.giftBar,
     onClick: (click) => options.onClick?.(click, cogs),
     cogsTab,
   });
