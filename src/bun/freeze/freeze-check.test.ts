@@ -312,33 +312,34 @@ describe("a Frozen game", () => {
     ]);
   });
 
-  test("a last write that comes late: the count starts again, once, and the player reads it", async () => {
+  test("a last write from before the freeze that comes late holds up nothing", async () => {
     const { queue } = await during((s) => s.freeze(), { lateWrite: true });
-    await advance(3 * MIN + 10 * SEC);
-    expect(said("the Heartbeat rose; the count starts again")).toBe(1);
-    const activity = queue.activity();
-    expect(activity?.kind === "checking" && activity.limitMs / SEC).toBeWithin(
-      237 + 160,
-      237 + 195
-    );
-    await advance(3 * MIN);
-    expect(queue.activity()?.kind).toBe("checking");
-    await advance(2 * MIN);
+    await advance(PROVEN_BY);
     expect(queue.activity()?.kind).toBe("blocked");
-    expect(said("the count starts again")).toBe(1);
+    expect(said("the count starts again")).toBe(0);
   });
 
-  test("a clock set back: a Heartbeat that keeps rising proves nothing, though it is older than the picture", async () => {
+  test("a clock set back in the check: a game that runs behind its picture is still seen to run", async () => {
     const { sim, queue } = await during((s) => s.freezeFrame());
     await advance(5 * SEC);
     sim.setClockBack(20 * MIN);
-    await advance(19 * MIN);
-    expect(queue.activity()?.kind).toBe("checking");
-    expect(sim.resizes()).toBe(0);
-    await advance(6 * MIN);
+    await advance(PROVEN_BY);
     expect(queue.activity()).toBeNull();
+    expect(sim.resizes()).toBe(0);
     expect(queue.ends).toEqual([]);
     expect(said("the game runs behind a still picture")).toBe(1);
+  });
+
+  test("a clock set back before the check: the same", async () => {
+    const { sim, queue } = setUp();
+    sim.freezeFrame();
+    await advance(15 * SEC);
+    sim.setClockBack(20 * MIN);
+    queue.enqueue("busy");
+    await advance(PROVEN_BY);
+    expect(queue.activity()).toBeNull();
+    expect(sim.resizes()).toBe(0);
+    expect(queue.ends).toEqual([]);
   });
 
   test("a PC that slept starts the count again", async () => {

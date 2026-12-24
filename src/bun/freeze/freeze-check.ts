@@ -227,6 +227,9 @@ export const createFreezeCheck = (deps: FreezeCheckDeps) => {
     let reading: LocalSaveReading | null = null;
     let writeGapMs = UNKNOWN_WRITE_GAP_MS;
     let heartbeat: number | null = null;
+    /** The earliest the clock ever said in this check; `since` itself
+     *  unless the clock was set back. */
+    let earliest = since;
     let isResized = false;
     let resizeFailed = false;
 
@@ -237,13 +240,6 @@ export const createFreezeCheck = (deps: FreezeCheckDeps) => {
         since,
         limitMs: countFrom - openedAt + limitMs(),
       });
-
-    const startCountAgain = (why: string): void => {
-      log("log", `${why}; the count starts again`);
-      countFrom = Date.now();
-      isResized = false;
-      show();
-    };
 
     /** Reads the Local save; whether its Heartbeat shows that the game runs. */
     const readsRunning = async (): Promise<boolean> => {
@@ -258,14 +254,14 @@ export const createFreezeCheck = (deps: FreezeCheckDeps) => {
         show();
       }
       const { heartbeat: read } = reading.save;
-      const isRunning = read > since + HEARTBEAT_NEWER_MS;
-      // The write from before the freeze can come this late too. But when the
-      // clock was set back, a game that runs looks no newer than the picture.
-      if (!isRunning && heartbeat !== null && read > heartbeat) {
-        startCountAgain("the Heartbeat rose");
-      }
+      // When the clock was set back, a Heartbeat written since then looks older
+      // than the picture. One that rises is held against the earliest time seen
+      // too: the last write from before a freeze can come this late, but is no
+      // newer than either.
+      const rose = heartbeat !== null && read > heartbeat;
       heartbeat = read;
-      return isRunning;
+      earliest = Math.min(earliest, readAt);
+      return read > (rose ? earliest : since) + HEARTBEAT_NEWER_MS;
     };
 
     const nextLook = async (
@@ -284,8 +280,15 @@ export const createFreezeCheck = (deps: FreezeCheckDeps) => {
       }
       failingSince = null;
       const now = Date.now();
+      earliest = Math.min(earliest, now);
       if (now - seenAt > LONGEST_LOOK_GAP_MS) {
-        startCountAgain(`${seconds(now - seenAt)} s without a look`);
+        log(
+          "log",
+          `${seconds(now - seenAt)} s without a look; the count starts again`
+        );
+        countFrom = now;
+        isResized = false;
+        show();
       }
       seenAt = now;
       const same = isSame(picture, seen);
@@ -359,8 +362,8 @@ export const createFreezeCheck = (deps: FreezeCheckDeps) => {
           log("warn", `the game cannot be looked at - ${errorMessage(error)}`);
           return { kind: "no-picture" };
         }
-        // A PC that slept just now has not been watched, and a Heartbeat that
-        // rose in the last read starts the count again: look again first.
+        // A PC that slept just now has not been watched, and the last read can
+        // have made the limit longer: look again first.
         if (
           Date.now() - seenAt <= LONGEST_LOOK_GAP_MS &&
           seenAt - countFrom >= limitMs()

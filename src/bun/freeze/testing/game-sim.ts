@@ -834,7 +834,8 @@ export const createGameSim = (options: SimOptions = {}) => {
     }
     const heartbeat = heartbeatOnDisk();
     options.onRead?.();
-    if (seen !== null && heartbeat > seen.since + 5000) {
+    // On the clock as it was before it was set back, as `upSince` is.
+    if (seen !== null && heartbeat + setBackMs > seen.upSince + 5000) {
       isSuspect = false;
       isCleared = true;
     }
