@@ -36,6 +36,9 @@ export type ResearchCycleSummary = RunSummary & {
   /** What was paid since the last Research Cycle, and of how much real time: only the
    *  time between two Saves of one layout counts. Null when none did. */
   paid: { seconds: number; ofSeconds: number } | null;
+  /** The rate that was more than 1% off the formula and stopped the layout
+   *  changes; null when none was. Not in those kept before #422. */
+  formulaOff?: { predicted: number; read: number } | null;
   isLocked: boolean | null;
   /** While the rate is lower on purpose: since when, and what it was. */
   investment: { since: number; perHour: number } | null;

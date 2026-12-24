@@ -2,16 +2,18 @@
  * The next 30 days of Research EXP (#421, ADR 0056): planned again every day
  * against the layout as it is, left alone. Pure and on plain data, for a
  * worker of its own (ADR 0014). It is a model: no Observation is found on the
- * way, no Grid square bought, and the Grid shapes stay where today's plan puts
- * them.
+ * way but those it is told of, no Grid square bought, and the Grid shapes stay
+ * where today's plan puts them.
  */
 import type { GridSquare } from "@/types/research";
 import {
+  type Find,
   HORIZON_DAYS,
   type LensPlanInput,
   PLAN_EVERY_HOURS,
   type PlannedDay,
   playPlannedDays,
+  withFinds,
 } from "./lens-plan";
 import { playForward, type ResearchBonus } from "./rules";
 
@@ -22,6 +24,8 @@ export type ForecastInput = LensPlanInput & {
   squares: readonly GridSquare[];
   /** The Lenses are left to the player, so no plan moves them. */
   lensesStay?: boolean;
+  /** The Observations that were really found, once that is known (#422). */
+  finds?: readonly Find[];
 };
 
 /** Research EXP earned in total since the start, by the end of a day. Until the
@@ -83,10 +87,12 @@ export const landmarksOf = (days: readonly ForecastDay[]): Landmarks => {
 /** The same days with the Lenses left where they lie. */
 const playLeftDays = (
   { account, multiplier }: LensPlanInput,
-  days: number
+  days: number,
+  { finds }: { finds: readonly Find[] }
 ): PlannedDay[] => {
   let now = account;
-  return Array.from({ length: days }, () => {
+  return Array.from({ length: days }, (_, day) => {
+    now = withFinds(now, finds, day);
     const { value, missing } = playForward(now, multiplier, PLAN_EVERY_HOURS);
     now = value.account;
     return { earned: value.earned, proven: true, missing };
@@ -100,12 +106,14 @@ export const forecastResearch = (
     additiveMeasured,
     squares,
     lensesStay = false,
+    finds = [],
   }: ForecastInput,
   length = HORIZON_DAYS
 ): ResearchForecast => {
   const planned = (lensesStay ? playLeftDays : playPlannedDays)(
     { account: { ...account, squares }, multiplier },
-    length
+    length,
+    { finds }
   );
   const missing = new Set<ResearchBonus>();
   const days: ForecastDay[] = [{ planned: 0, leftAlone: 0 }];

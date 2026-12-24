@@ -224,6 +224,94 @@ describe("a job that fails", () => {
   });
 });
 
+describe("a Research screen that Escape does not close", () => {
+  test("is opened anew after the Save wait, and closed at the end", async () => {
+    const run = sim({ points: 2 });
+    run.state.ignoresEscape = true;
+    await runResearchAuto(run.deps);
+    expect(run.logs.join("\n")).toContain("wait for a newer Save");
+    expect(run.logs.join("\n")).not.toContain("walk left");
+    expect(run.summaries[0]).toMatchObject({ ended: "done", why: null });
+    expect(run.state.open).toBe(false);
+  });
+
+  test("is not left open by a Cycle that fails", async () => {
+    const run = sim({ points: 0, map: 300 });
+    run.state.ignoresEscape = true;
+    // No Save comes to say where everything is.
+    run.saves.length = 0;
+    await runResearchAuto(run.deps);
+    expect(run.summaries[0]).toMatchObject({ ended: "failed" });
+    expect(run.state.open).toBe(false);
+  });
+
+  test("is closed by the Run after Frozen Frames", async () => {
+    const run = sim({ points: 0, map: 300 });
+    run.state.ignoresEscape = true;
+    const { drag } = run.deps.game;
+    run.deps.game.drag = async () => {
+      run.deps.game.drag = drag;
+      throw new FrozenFrames("nothing changes");
+    };
+    await runResearchAuto(run.deps);
+    expect(run.state.open).toBe(true);
+    await run.later(MINUTE);
+    await runResearchAuto(run.deps);
+    expect(run.summaries.at(-1)).toMatchObject({ ended: "done" });
+    expect(run.state.open).toBe(false);
+  });
+});
+
+/** The layout is as the plan wants it, and only the look at the Research Points
+ *  that the Save does not explain takes the character to the desk. */
+const onlyPointsToSee = (): Sim => {
+  const run = sim({ points: 0 });
+  const { plan } = run.deps;
+  run.deps.plan = async (input) => {
+    const made = await plan(input);
+    return {
+      ...made,
+      invest: { ...made.invest, moves: 0 },
+      shapes: { ...made.shapes, moves: [] },
+    };
+  };
+  return run;
+};
+
+describe("a plan with nothing to move", () => {
+  test("does not count for the day when the Cycle fails, and the next Run does the work at the desk", async () => {
+    const run = onlyPointsToSee();
+    const saves = run.saves.splice(0);
+    await runResearchAuto(run.deps);
+    expect(run.summaries[0]).toMatchObject({ ended: "failed" });
+    expect(run.auto.state()!.lastRuns?.plan ?? null).toBeNull();
+
+    run.saves.push(...saves);
+    await run.later(5 * MINUTE);
+    await runResearchAuto(run.deps);
+    expect(run.summaries[1]).toMatchObject({ ended: "done" });
+    expect(run.summaries[1]!.outside).not.toBeNull();
+    expect(run.auto.state()!.lastRuns!.plan).not.toBeNull();
+
+    await run.later(HOUR);
+    const sent = run.input().length;
+    await runResearchAuto(run.deps);
+    expect(run.input()).toHaveLength(sent);
+  });
+
+  test("sends nobody back to the desk when only the measuring move failed", async () => {
+    const run = onlyPointsToSee();
+    run.deps.game.drag = async () => {};
+    await runResearchAuto(run.deps);
+    expect(run.summaries[0]!.why).toContain("Grid shapes");
+    await run.later(5 * MINUTE);
+    const sent = run.input().length;
+    await runResearchAuto(run.deps);
+    expect(run.input()).toHaveLength(sent);
+    expect(run.auto.state()!.lastRuns!.plan).not.toBeNull();
+  });
+});
+
 test("points the Save has and the screen does not are looked for once", async () => {
   const run = sim({
     points: 0,
@@ -321,6 +409,7 @@ describe("a rate that is more than 1% off the formula", () => {
     const { formulaOff } = run.auto.state()!;
     expect(formulaOff!.read / formulaOff!.predicted).toBeCloseTo(1.05, 2);
     expect(run.summaries[0]!.shapesMoved).toBe(0);
+    expect(run.summaries[0]!.formulaOff).toEqual(formulaOff);
     const { drags } = run.state;
     await run.later(25 * HOUR);
     await runResearchAuto(run.deps);
