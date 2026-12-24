@@ -9,7 +9,14 @@
  */
 import type { ConstructionSave } from "@/types/construction-save";
 import { seeded } from "../seeded";
-import { cogRules, type CogRules, countDrags, isMaker } from "./cog-moves";
+import { type CogDrag, type DragOrder, orderDrags } from "./cog-drags";
+import {
+  cogRules,
+  type CogRules,
+  countDrags,
+  isMaker,
+  makerAt,
+} from "./cog-moves";
 import { type CogTable, cogTable } from "./cog-table";
 import {
   type CogBoardGoal,
@@ -34,13 +41,17 @@ import {
 
 export type CogPlan = {
   weights: GoalWeights;
-  /** The id on each place, as in `ConstructionCogs.layout`. That of the board
-   *  as it lies when no better one is worth its drags. */
+  /** The id on each place after the last drag, as in `ConstructionCogs.layout`.
+   *  That of the board as it lies when no better one is worth its drags. */
   layout: number[];
   /** The ids that lie on the board, in the Side columns and at the makers
    *  then: none of them is one to trash. */
   used: number[];
-  drags: number;
+  /** In the order they are made. */
+  drags: CogDrag[];
+  /** The ids of characters that may leave their place and stay there, as no
+   *  Spare place is known to be free for them to go through. */
+  staying: number[];
   /** Of the whole goal, the weighted mean of the three rates: 0.3 is 30%. */
   gain: number;
   now: Rates;
@@ -83,31 +94,89 @@ export const planCogs = (
   const weights = typeof goal === "string" ? goalWeights(save, goal) : goal;
   const job: Job = { save, account, scope, steps, weights };
 
+  const order = (layout: ArrayLike<number>): DragOrder =>
+    orderDrags(save, account, start, layout);
+
   // Planning again on the answer is the last search made here, so it finds
-  // nothing either.
+  // nothing either. That holds for the board as its drags leave it, so the
+  // drags are put in order before each search.
   let layout: Int16Array = start;
+  let drags: CogDrag[] = [];
+  const held = new Set<number>();
   for (let search = 0; search < MOST_SEARCHES; search++) {
     const better = searchFrom(job, layout);
     if (better === null) {
       break;
     }
-    layout = search === 0 ? better : finish(job, start, better).layout;
+    const next = order(
+      search === 0 ? better : finish(job, start, better).layout
+    );
+    for (const id of next.staying) {
+      held.add(id);
+    }
+    if (next.layout.every((id, place) => id === layout[place])) {
+      break;
+    }
+    layout = Int16Array.from(next.layout);
+    ({ drags } = next);
   }
 
   const score = goalScore(save, weights);
   const now = layCogs(account, start);
-  const planned = layCogs(account, layout);
+  let planned = layCogs(account, layout);
+  let gain = Math.exp(score(planned) - score(now)) - 1;
+  // Characters that had to stay can leave less than was found.
+  if (gain < LEAST_GAIN) {
+    layout = start;
+    drags = [];
+    planned = now;
+    gain = 0;
+  }
   return {
     weights,
     layout: Array.from(layout),
     used: Array.from(layout).filter(
       (id, place) => id !== EMPTY && (place < SPARE_FROM || place >= SIDE_FROM)
     ),
-    drags: countDrags(start, layout),
-    gain: Math.exp(score(planned) - score(now)) - 1,
+    drags,
+    staying: heldBack(job, start, layout, held),
+    gain,
     now: now.rates(),
     planned: planned.rates(),
   };
+};
+
+/** The characters that stay for want of a free Spare place: those a found
+ *  board had elsewhere, and with none free also those that may leave their
+ *  maker, as the search cannot try them. */
+const heldBack = (
+  { save, account, scope }: Job,
+  start: Int16Array,
+  layout: Int16Array,
+  held: ReadonlySet<number>
+): number[] => {
+  const { free, stay } = cogRules(save, account, layout, scope);
+  const room = Array.from(free.keys()).some(
+    (place) =>
+      place >= SPARE_FROM &&
+      place < SIDE_FROM &&
+      free[place] === 1 &&
+      layout[place] === EMPTY
+  );
+  const characters = (maker: number): number =>
+    [0, 1, 2].filter((i) => layout[BOARD_PLACES + 3 * maker + i] !== EMPTY)
+      .length;
+  return Array.from(start.keys()).flatMap((place) => {
+    const id = start[place]!;
+    const may =
+      !room &&
+      isMaker(place) &&
+      free[place] === 1 &&
+      characters(makerAt(place)) > stay[makerAt(place)]!;
+    return id !== EMPTY && layout[place] === id && (held.has(id) || may)
+      ? [id]
+      : [];
+  });
 };
 
 type Job = {
