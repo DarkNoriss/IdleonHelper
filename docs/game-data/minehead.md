@@ -61,7 +61,7 @@ Owned = `Menagerie[3][8]` + 3 with `BundlesReceived.ban_l` + companion 149 (1, o
 
 When `TimeAway.ShopRestock` ([research.md](research.md#clocks)) reaches 0, the game **sets** `Research[7][8]` to `3 + level of square 147` (game code). Unused tries are lost, and several days away give one day's tries. The **Observation rolls** come back in the same second.
 
-The dashboard shows the tries left as a **Daily allowance** (`src/shared/daily-allowance.ts`), while Minehead is open and an **Opponent** is left. If one of these three cannot be read, it shows none. The `play` mode sees the tries on the **Opponent** tab before each **Minehead game** and after it (#569). What it saw stands, on the dashboard and the **Minehead page**, until a Save comes that the game wrote later: one received more than 10 s after the look, with another `TimeAway.GlobalTime` than the Save of then.
+The dashboard shows the tries left as a **Daily allowance** (`src/shared/daily-allowance.ts`), while Minehead is open and an **Opponent** is left. If one of these three cannot be read, it shows none. The `play` mode sees the tries on the **Opponent** tab before each **Minehead game** and after it (#569). What it saw stands, on the dashboard and the **Minehead page**, until a Save comes that the game wrote later: one written at least 5 minutes after the look (`src/shared/save-lag.ts`, as for the Jewel Cogs), with another `TimeAway.GlobalTime` than the Save of then.
 
 ## When the Save shows a game
 

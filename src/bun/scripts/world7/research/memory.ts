@@ -2,7 +2,8 @@
 // across Runs (#408): the rolls left, the Observations found, and the
 // sparkles that did not come into view.
 
-import { newestRolls, type TripMemory } from "../../../../shared/research/trip";
+import type { TripMemory } from "../../../../shared/research/trip";
+import { newestCount } from "../../../../shared/save-lag";
 import type { ResearchTripState } from "../../../../types/scripts";
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -64,7 +65,7 @@ export const createTripMemory = (
     },
     /** The rolls left: the screen's count until a Save can know better. */
     rollsLeft: (saved: SavedRolls, now: number): number | null => {
-      return newestRolls(at(now).rolls, {
+      return newestCount(at(now).rolls, {
         left: saved.left,
         at: saved.receivedAt,
       });

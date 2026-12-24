@@ -72,7 +72,7 @@ describe("the Daily allowances of a Save", () => {
         blockedBy: null,
         lostAt: LOST_AT,
         page: "world3/construction",
-        script: null,
+        script: { id: "world3.construction.construction", mode: "collect" },
       },
       {
         allowance: "minehead",

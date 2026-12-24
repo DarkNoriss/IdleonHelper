@@ -324,7 +324,7 @@ describe("a Save that comes", () => {
     });
     return memory;
   };
-  const later = TRIES.seenAt + 60_000;
+  const later = TRIES.seenAt + 6 * 60_000;
 
   test("that is newer says how many tries are left from then on", () => {
     const memory = memoryWith();
@@ -336,7 +336,7 @@ describe("a Save that comes", () => {
   test("that is the one of before, or was on its way, changes nothing", () => {
     const memory = memoryWith();
     memory.saveCame({ character: 2, clock: 500, at: later });
-    memory.saveCame({ character: 2, clock: 600, at: TRIES.seenAt + 2000 });
+    memory.saveCame({ character: 2, clock: 600, at: TRIES.seenAt + 60_000 });
     memory.saveCame({ character: null, clock: 600, at: TRIES.seenAt });
     expect(memory.triesSeen()).toEqual(TRIES);
     expect(memory.measured()).toEqual(MEASURED);

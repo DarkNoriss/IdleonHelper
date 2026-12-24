@@ -2,13 +2,13 @@
 // standing, that nothing is bought while the Hits do not fit the rules, and
 // what the tabs showed that no Save holds, or none holds yet.
 
+import { CLOUD_WRITE_INTERVAL_MS } from "@/shared/save-lag";
 import type {
   MineheadMeasured,
   MineheadState,
   MineheadTriesSeen,
   UnfinishedMineheadGame,
 } from "../../../../types/scripts";
-import { SAVE_TRAVEL_MS } from "../research/lens-memory";
 import type { TileRead } from "./game-screen";
 import type { Implied, TurnHit } from "./hit-check";
 
@@ -168,7 +168,7 @@ export const createMineheadMemory = (
         change({ measured: null, triesSeen: null });
       } else if (
         triesSeen !== null &&
-        at > triesSeen.seenAt + SAVE_TRAVEL_MS &&
+        at >= triesSeen.seenAt + CLOUD_WRITE_INTERVAL_MS &&
         // The same Save again, as after a start of the app
         (clock === null || clock !== triesSeen.saveClock)
       ) {

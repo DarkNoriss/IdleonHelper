@@ -1,7 +1,8 @@
 // What the game lets the player do only so many times a day, on plain data:
 // for the dashboard's tiles and for a Script that plays the day's jobs.
-import type { ScriptMap } from "@/types/scripts";
+import type { JewelCogsSeen, ScriptMap } from "@/types/scripts";
 import { OPPONENTS } from "./minehead/tables";
+import { newestCount } from "./save-lag";
 
 /** Something that is lost at the daily reset when it is not used. */
 export type DailyAllowance = {
@@ -29,6 +30,8 @@ export type SmallCogsLost = {
 };
 
 export type Daily = {
+  /** When the Save was built, by our clock in ms. */
+  savedAt: number | null;
   /** Without those that the Save does not hold every number of. */
   allowances: DailyAllowance[];
   /** null when there is room, or when the Save does not say. */
@@ -36,6 +39,7 @@ export type Daily = {
 };
 
 export type DailyNumbers = {
+  savedAt: number | null;
   gemBossKillsLeft: number | null;
   jewelCogsTaken: number | null;
   jewelCogsADay: number | null;
@@ -98,6 +102,7 @@ export const dailyOf = (numbers: DailyNumbers): Daily => {
     freeSparePlaces !== null &&
     freeSparePlaces.atMost < smallCogsADay;
   return {
+    savedAt: numbers.savedAt,
     allowances,
     smallCogs: short
       ? { coming: smallCogsADay, room: freeSparePlaces.atMost, lostAt }
@@ -121,6 +126,23 @@ export const withTriesSeen = (
             : entry
         ),
       };
+
+/** The Save with the Jewel Cogs that the `collect` mode saw since: a Save is
+ *  minutes behind the game. */
+export const withJewelCogsSeen = (
+  daily: Daily,
+  seen: JewelCogsSeen | null
+): Daily => ({
+  ...daily,
+  allowances: daily.allowances.map((one) =>
+    one.allowance === "jewelCogs"
+      ? {
+          ...one,
+          left: newestCount(seen, { left: one.left, at: daily.savedAt })!,
+        }
+      : one
+  ),
+});
 
 /** The daily tries that can still be played: none while Minehead is closed or
  *  once all Opponents are beaten. null when the Save does not say. */
@@ -154,6 +176,6 @@ const jewelCogsOf = (numbers: DailyNumbers): DailyAllowance | null => {
             : null,
     lostAt: resetAt,
     page: "world3/construction",
-    script: null,
+    script: { id: "world3.construction.construction", mode: "collect" },
   };
 };

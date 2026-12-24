@@ -23,4 +23,3 @@ export {
   weeklyBattleGet,
   weeklyBattleOnChange,
 } from "./world2/index";
-export { cancelSolver, solve } from "./world3/index";

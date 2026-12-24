@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import * as parserModule from "@/parsers/construction-save";
 import * as rulesModule from "@/shared/construction/rules";
 import { GEM_SHOP, type SavedCog } from "@/shared/construction/testing/sample";
+import type { BoardLaying, JewelCogsSeen } from "@/types/scripts";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
 import type { LayoutView } from "../../world-7/research/layout-switch";
 import { ConstructionPage, ConstructionView } from "./construction-page";
@@ -531,25 +532,107 @@ describe("the Buildings", () => {
   });
 });
 
-describe("the Flags button", () => {
-  const press = (data: Record<string, unknown>) => {
+/** The words beside the button of a row, with every row closed. */
+const pressed = (
+  row: "flags" | "collect",
+  data: Record<string, unknown>,
+  jewelCogsSeen: JewelCogsSeen | null = null
+): string => {
+  const html = renderToStaticMarkup(
+    createElement(ConstructionView, {
+      state: {
+        kind: "ready",
+        glance: readGlance(saveText(data))!,
+        newer: false,
+        rawJson: "",
+      },
+      ...PAGE,
+      plan: PLANNING,
+      opened: null,
+      buttons: { [row]: "THE BUTTON" },
+      jewelCogsSeen,
+    })
+  );
+  const from = html.indexOf(`data-action="${row}"`);
+  return text(`<i ${html.slice(from, html.indexOf("</section>", from))}`);
+};
+
+describe("the collect button", () => {
+  const taken = (n: number) => ({
+    OptLacc: Array.from({ length: 701 }, (_, i) =>
+      i === 414 ? n : i === 311 ? "n" : 0
+    ),
+  });
+
+  it("says how many places it fills, and that it is for good", () => {
+    expect(pressed("collect", taken(2))).toContain(
+      "THE BUTTON Fills up to 8 Spare places and leaves 8 free. Takes the day's Jewel Cogs first, then others from the best maker down. A collected Cog cannot be put back."
+    );
+  });
+
+  it("follows what the mode saw of the Jewel Cogs", () => {
+    expect(
+      pressed("collect", taken(2), { left: 0, seenAt: NOW + 60_000 })
+    ).toContain("Takes Cogs from the best maker down");
+  });
+
+  it("says why it would do nothing", () => {
+    expect(pressed("collect", {})).toContain("Does nothing: the Save does not");
+  });
+});
+
+describe("the Cog board button", () => {
+  const SAVED = NOW;
+  const press = (
+    plan: BoardPlanState,
+    laying: BoardLaying | null = null
+  ): string => {
     const html = renderToStaticMarkup(
       createElement(ConstructionView, {
         state: {
           kind: "ready",
-          glance: readGlance(saveText(data))!,
+          glance: readGlance(saveText())!,
           newer: false,
           rawJson: "",
         },
         ...PAGE,
-        plan: PLANNING,
+        plan,
         opened: null,
-        buttons: { flags: "THE BUTTON" },
+        buttons: { board: (goal) => `LAY FOR ${goal}` },
+        laying,
       })
     );
-    const from = html.indexOf('data-action="flags"');
+    const from = html.indexOf('data-action="board"');
     return text(`<i ${html.slice(from, html.indexOf("</section>", from))}`);
   };
+
+  it("lays the board for the goal that is set", () => {
+    expect(press(PLANNING)).toContain("LAY FOR auto Lays the best Cog board");
+  });
+
+  it("says when it would move nothing", () => {
+    expect(press(goodAsIs({}))).toContain("Moves nothing");
+  });
+
+  it("does not count the drags again that the Save does not show yet", () => {
+    expect(
+      press(PLANNING, { at: SAVED + 60_000, drags: 41, off: [] })
+    ).toContain("The Script made 41 drags, which this Save does not show yet");
+    expect(
+      press(PLANNING, { at: SAVED - 60_000, drags: 41, off: [] })
+    ).not.toContain("41");
+  });
+
+  it("gives both numbers when a total is off", () => {
+    const off = [{ total: "buildRate", screen: 412, rules: 400 } as const];
+    expect(press(PLANNING, { at: SAVED, drags: 0, off })).toContain(
+      "No Cog was moved, as the game shows other totals than expected: build rate 412, expected 400."
+    );
+  });
+});
+
+describe("the Flags button", () => {
+  const press = (data: Record<string, unknown>) => pressed("flags", data);
 
   it("says which Cog slot opens, and which Flag goes where", () => {
     // By price: 5, 4 and 7, 3, 1, 0
@@ -625,6 +708,20 @@ describe("the Buildings button", () => {
         { building: 16, level: 186 },
       ],
     ]);
+  });
+
+  it("names all levels of a Building that fills within a minute", () => {
+    const { given, said } = press(
+      {
+        ...SALTS,
+        ...tower({ levels: { 5: 60, 25: 207 }, unpaid: [25], others: 5000 }),
+      },
+      null
+    );
+    expect(given).toEqual([[{ building: 25, level: 210 }]]);
+    expect(said).toMatch(
+      /Undead Shrine to level 210 \(3 levels, 2,\d{3} of salt 5\)/
+    );
   });
 
   it("stays usable with nothing to pay, and says so", () => {
