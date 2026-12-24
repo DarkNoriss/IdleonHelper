@@ -96,10 +96,10 @@ export const TILE_KINDS: readonly number[] = [
 /** The middle of each tile over its ground, white where V is 150 or more. At
  *  the 170 of the research a 7 has no pixel left. A Depth Charge never has a
  *  Blue Crown. */
-const TILE_TEMPLATES = TILE_KINDS.flatMap((kind) => [
-  `${TILE_PICTURES}/tile_${kind}`,
-  ...(kind === 0 ? [] : [`${TILE_PICTURES}/tile_${kind}_crown`]),
-]);
+const TILE_TEMPLATES = TILE_KINDS.flatMap((kind) => {
+  const plain = `${TILE_PICTURES}/tile_${kind}`;
+  return kind === 0 ? [plain] : [plain, `${plain}_crown`];
+});
 const TILE_FILL_V = 150;
 const TILE_MIDDLE = { from: 6, size: 40 };
 /** A tile matches its own picture at 1; the closest two kinds match at 0.79. */

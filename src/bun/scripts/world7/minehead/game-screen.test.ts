@@ -1,7 +1,7 @@
 // The reads of a Minehead game on Frames of the games played for #539, black
 // but for the panel, the lives and the HP, so no name is in them. The Frames
-// named `composed-*` are put together from the game's own pictures of tiles, or
-// have something laid over a number, for what no game showed. All need the
+// named `composed-*` are put together from the game's own pictures of tiles and
+// letters, or have something laid over a number, for what no game showed. All need the
 // published backend (`bun run build:backend`) and are skipped without it.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
@@ -265,6 +265,39 @@ describe.skipIf(!hasBackend())("a Minehead game on a Frame", () => {
       ).toBeGreaterThan(20);
       // Then covered tiles with a neighbour's cover over them
       expect(tiles.slice(48)).toEqual(Array.from({ length: 24 }, () => null));
+    });
+  });
+
+  // Drawn with the game's own font pictures where its code puts them, the
+  // letters of the Hit at all their heights
+  test.each([
+    [
+      "composed-numbers-1",
+      { hp: 234e6, hit: 1.05e9, uses: 12, additive: 1360, crowns: 3 },
+    ],
+    [
+      "composed-numbers-2",
+      { hp: 6.78e12, hit: 90.2e3, uses: 3, additive: 90, crowns: 2 },
+    ],
+    [
+      "composed-numbers-3",
+      { hp: 49.5e18, hit: 1.23e24, uses: 2, additive: 27_480, crowns: 4 },
+    ],
+  ])("%s: numbers no game showed", async (frame, expected) => {
+    const additives = { odds: 0.07, from: 0, more: 0.14, highest: 10 };
+    const setup = { ...SETUP, kit: { ...KIT, additives } };
+    const read = await readCounters(on(frame), setup);
+    const { hp } = read;
+    if (hp === null || hp === "none") {
+      throw new Error(`the HP reads as ${hp}`);
+    }
+    expect(hp.value / expected.hp).toBeCloseTo(1, 9);
+    expect((await readHit(on(frame)))!.value / expected.hit).toBeCloseTo(1, 9);
+    expect(read).toMatchObject({
+      button: { uses: expected.uses, broke: false },
+      additive: expected.additive,
+      blueCrowns: 2,
+      crowns: expected.crowns,
     });
   });
 
