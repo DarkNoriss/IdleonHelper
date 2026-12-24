@@ -9,7 +9,7 @@ Research for wayfinder ticket #541 (map #537). Words as in `CONTEXT.md` on branc
 1. **Unspent Mine Currency is what holds the account back.** Spent by best value, it makes the account 7.4 times as strong. The chance to win a game against the 13th Opponent goes from 3% to 96%.
 2. **How it is spent matters more than how the game is played.** By best value the 14th Opponent falls on day 2. By the guide's order it falls on day 64, or day 31 with the game always open.
 3. **Good play counts when the Opponent is hard**: it wins 5 times as often there as one tile a Turn, and 1.5 times as often as the best fixed number. Against an easy one it hardly matters.
-4. **A simple rule comes close to the best play**: a stop number chosen anew each Turn from the HP left, lives, Blocks and Golden Tiles. With one number for the whole game, about a third of the wins are lost in a hard game.
+4. **A simple rule comes close to the best play**: a stop number chosen anew each Turn from the HP left, lives, Blocks and Golden Tiles (measured with today's upgrades only). With one number for the whole game, about a third of the wins are lost in a hard game.
 5. **After the bank is spent it gets slow.** In 90 days 2 Opponents fall at the pace of the last four days, 3 with the game always open. Which way of buying is used hardly matters then, as long as it goes by value.
 6. **The next wall is Depth Charges, not only HP.** One fewer makes a hard game 3 to 9 times as likely to be won.
 
@@ -132,6 +132,7 @@ One thread at low priority, on a busy PC. Rough numbers.
 | The table of best play for all HP, now (20 tiles, no button) | 22 s |
 | The same, after the bank is spent (28 tiles, one button use) | about 2 min |
 | The table for a stop number each Turn, now | 42 s |
+| The same, after the bank is spent, 24 rules a Turn | over 25 min, stopped |
 | What to buy with the whole bank, about 750 measurements | 2.6 min |
 | 90 days of one way of spending, about 1,000 measurements | 4 min |
 
@@ -148,6 +149,7 @@ One thread at low priority, on a busy PC. Rough numbers.
 
 ## Open
 
-1. Base damage and Depth Charges against the screen (#539).
-2. How close play comes to the best with additives and Blue Crowns.
-3. Whether buying pairs of upgrades beats one at a time.
+1. The stop number chosen each Turn, after the bank is spent: its calculation was stopped after more than 25 minutes, unfinished.
+2. Base damage and Depth Charges against the screen (#539).
+3. How close play comes to the best with additives and Blue Crowns.
+4. Whether buying pairs of upgrades beats one at a time.
