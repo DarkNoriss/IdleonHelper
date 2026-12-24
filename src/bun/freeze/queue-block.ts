@@ -231,7 +231,8 @@ export const createQueueBlock = (deps: QueueBlockDeps) => {
      */
     goOnWithAnyone,
 
-    /** Ends the block without a look: the Queue goes on. */
-    end: (): void => end(null),
+    /** Ends the block without a look: the Queue goes on, with what the caller
+     *  knows of the game and the character. */
+    end: (back: BackInPlay | null = null): void => end(back),
   } as const;
 };

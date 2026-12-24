@@ -13,6 +13,7 @@ mock.module("electrobun/bun", () => ({
 const { allScripts } = await import("./index");
 
 const SUSHI = "world7.sushiStation.sushi";
+const CUT_OFF = { itemId: "item-1", startsOver: true };
 
 const STARTS_OVER = [
   "general.candy.run",
@@ -70,8 +71,8 @@ test("only Place Traps adds a sentence to its notice", () => {
 test("a cut-off Auto Run clears the Live Cycle; another mode leaves it", () => {
   const live = { sessionId: "item-1" } as LiveCycle;
   setState("sushiAuto", live);
-  byId(SUSHI).onCutOff?.(["merge"]);
+  byId(SUSHI).onCutOff?.(["merge"], CUT_OFF);
   expect(getState("sushiAuto")).toBe(live);
-  byId(SUSHI).onCutOff?.(["auto"]);
+  byId(SUSHI).onCutOff?.(["auto"], CUT_OFF);
   expect(getState("sushiAuto")).toBeNull();
 });

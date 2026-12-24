@@ -343,6 +343,129 @@ describe("a Run cut off because the game froze", () => {
     expect(log).toEqual(["ended", ["auto"]]);
   });
 
+  test("the Script hears whether its item starts over", async () => {
+    const heard: unknown[] = [];
+    const onCutOff: ScriptDescriptor["onCutOff"] = (_args, run) =>
+      heard.push(run);
+    const q = queueOf([
+      script("again", untilCut, { ...startsOver, onCutOff }),
+      script("ends", untilCut, { onCutOff }),
+    ]);
+    const again = q.enqueue("again");
+    await advance(5);
+    const cut = q.engine.cutOff({ frozeAt: FROZE_AT });
+    q.engine.remove(again);
+    await advance(200);
+    await cut;
+    const second = q.enqueue("again");
+    await advance(5);
+    await q.cutOff();
+    q.engine.remove(second);
+    await advance(200);
+    const ends = q.enqueue("ends");
+    await advance(5);
+    await q.cutOff();
+    const adhoc = q.engine.runAdhoc("again" as keyof ScriptMap, []).itemId;
+    await advance(5);
+    await q.cutOff(true);
+    expect(heard).toEqual([
+      { itemId: again, startsOver: false },
+      { itemId: second, startsOver: true },
+      { itemId: ends, startsOver: false },
+      { itemId: adhoc, startsOver: false },
+    ]);
+  });
+
+  test("a result is kept only when the Run was not cut off, though it returned", async () => {
+    const kept: unknown[] = [];
+    const onCompleted: ScriptDescriptor["onCompleted"] = (result, run) =>
+      kept.push([result, run.itemId]);
+    const q = queueOf([
+      script("cut", (ctx) => afterCut(ctx, () => "cut"), { onCompleted }),
+      script("whole", async () => "whole", { onCompleted }),
+    ]);
+    q.enqueue("cut");
+    await advance(5);
+    await q.cutOff();
+    expect(kept).toEqual([]);
+    const whole = q.enqueue("whole");
+    await advance(5);
+    expect(kept).toEqual([["whole", whole]]);
+  });
+
+  describe("when the game is back", () => {
+    const process = { id: 2, startedAt: 0 };
+    const listening = (heard: string[], id: string) => ({
+      onGameRestarted: () => heard.push(`${id} forgets`),
+      onCharacterBack: (who: string) => heard.push(`${id} ${who}`),
+    });
+
+    test.each([
+      [{ process, isRestarted: true, character: "same" }, true, "same"],
+      [{ process, isRestarted: false, character: "other" }, false, "other"],
+      [{ process, isRestarted: null, character: "same" }, true, "same"],
+      [null, true, "unknown"],
+    ] as const)("%p: every Script is told", async (back, forgets, who) => {
+      const heard: string[] = [];
+      const q = queueOf([
+        script("a", untilCut, listening(heard, "a")),
+        script("silent", untilCut),
+        script("b", untilCut, listening(heard, "b")),
+      ]);
+      q.engine.gameIsBack(back);
+      expect(heard).toEqual(
+        ["a", "b"].flatMap((id) =>
+          forgets ? [`${id} forgets`, `${id} ${who}`] : [`${id} ${who}`]
+        )
+      );
+    });
+
+    test("a Run still ending is waited for, and the next one comes after", async () => {
+      const heard: string[] = [];
+      let runs = 0;
+      const q = queueOf([
+        script(
+          "auto",
+          async (ctx) => {
+            heard.push(`run ${++runs}`);
+            await untilCut(ctx).catch(() => {});
+            await sleep(100);
+            heard.push("writes down the old game");
+          },
+          { ...startsOver, ...listening(heard, "auto") }
+        ),
+      ]);
+      q.enqueue("auto");
+      await advance(5);
+      const cut = q.engine.cutOff({ frozeAt: FROZE_AT });
+      q.engine.gameIsBack({ process, isRestarted: true, character: "same" });
+      q.engine.goOn();
+      await advance(200);
+      await cut;
+      expect(heard).toEqual([
+        "run 1",
+        "writes down the old game",
+        "auto forgets",
+        "auto same",
+        "run 2",
+      ]);
+    });
+
+    test("a Script that throws keeps no other from being told", () => {
+      const heard: string[] = [];
+      const q = queueOf([
+        script("bad", untilCut, {
+          onGameRestarted: () => {
+            throw new Error("no");
+          },
+        }),
+        script("good", untilCut, listening(heard, "good")),
+      ]);
+      q.engine.gameIsBack(null);
+      expect(heard).toEqual(["good forgets", "good unknown"]);
+    });
+  });
+
   test("ad-hoc Runs are left alone unless asked, then cut off with no cleanup and refused until allowed", async () => {
     const cleaned: string[] = [];
     const q = queueOf(

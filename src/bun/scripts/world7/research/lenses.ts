@@ -60,6 +60,7 @@ import {
   readLevel,
   readPoints,
 } from "./research-screen";
+import type { BackFromBefore } from "./way-home";
 
 export type LensesDeps = {
   game: Game;
@@ -73,7 +74,7 @@ export type LensesDeps = {
   now: () => number;
   /** Closes whatever panel or message is open. */
   clearScreen: () => Promise<void>;
-};
+} & BackFromBefore;
 
 const TOWN_WORLD = 7;
 const OPEN_TRIES = 3;
@@ -605,7 +606,7 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
   const home = await findHome({
     teleporter,
     log,
-    savedMap: () => known.whereabouts.currentMap,
+    savedMap: () => deps.broughtTo ?? known.whereabouts.currentMap,
     newerSave: async () => {
       const came = await newerSave(builtAt, NEWER_SAVE_MS);
       teleporter.worlds = openWorlds(known.whereabouts);
@@ -644,6 +645,14 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
   /** From the first TELEPORT on, whether or not it was seen to work. */
   let hasLeft = false;
 
+  deps.wayHome?.leaves({
+    character,
+    map: home.map,
+    end,
+    auto: autoBefore,
+    place: () => place,
+  });
+
   const goHome = async (): Promise<void> => {
     await clearScreen();
     if (hasLeft) {
@@ -653,6 +662,7 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
       place = mapName(at);
     }
     await keepAuto(deps, autoBefore);
+    deps.wayHome?.back();
   };
 
   try {
