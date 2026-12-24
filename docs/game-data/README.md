@@ -132,7 +132,7 @@ A key changes from `unknown` to `mapped` or `partly` in the same change that doc
 | `AtkCD_8`                   | unknown | -                                     |
 | `AtkCD_9`                   | unknown | -                                     |
 | `AtkCD_10`                  | unknown | -                                     |
-| `Atoms`                     | unknown | -                                     |
+| `Atoms`                     | partly  | [construction.md](construction.md)    |
 | `AttackLoadout_0`           | unknown | -                                     |
 | `AttackLoadout_1`           | unknown | -                                     |
 | `AttackLoadout_2`           | unknown | -                                     |
@@ -165,7 +165,7 @@ A key changes from `unknown` to `mapped` or `partly` in the same change that doc
 | `bon_u`                     | unknown | -                                     |
 | `BossInfo`                  | unknown | -                                     |
 | `Breeding`                  | unknown | -                                     |
-| `BribeStatus`               | unknown | -                                     |
+| `BribeStatus`               | partly  | [construction.md](construction.md)    |
 | `Bubba`                     | unknown | -                                     |
 | `BuffsActive_0`             | mapped  | [world-map.md](world-map.md#keys)     |
 | `BuffsActive_1`             | mapped  | [world-map.md](world-map.md#keys)     |
@@ -215,7 +215,7 @@ A key changes from `unknown` to `mapped` or `partly` in the same change that doc
 | `Cards0`                    | unknown | -                                     |
 | `Cards1`                    | unknown | -                                     |
 | `CauldronBubbles`           | unknown | -                                     |
-| `CauldronInfo`              | unknown | -                                     |
+| `CauldronInfo`              | partly  | [construction.md](construction.md)    |
 | `CauldronJobs0`             | unknown | -                                     |
 | `CauldronJobs1`             | unknown | -                                     |
 | `CauldronP2W`               | unknown | -                                     |
@@ -248,8 +248,8 @@ A key changes from `unknown` to `mapped` or `partly` in the same change that doc
 | `CloudsaveTimer`            | unknown | -                                     |
 | `CMm`                       | unknown | -                                     |
 | `CMmLENGTH`                 | unknown | -                                     |
-| `CogM`                      | unknown | -                                     |
-| `CogO`                      | unknown | -                                     |
+| `CogM`                      | mapped  | [construction.md](construction.md)    |
+| `CogO`                      | mapped  | [construction.md](construction.md)    |
 | `Compass`                   | unknown | -                                     |
 | `Cooking`                   | unknown | -                                     |
 | `CookMaster`                | unknown | -                                     |
@@ -393,8 +393,8 @@ A key changes from `unknown` to `mapped` or `partly` in the same change that doc
 | `FarmPlot`                  | unknown | -                                     |
 | `FarmRank`                  | unknown | -                                     |
 | `FarmUpg`                   | unknown | -                                     |
-| `FlagP`                     | unknown | -                                     |
-| `FlagU`                     | unknown | -                                     |
+| `FlagP`                     | mapped  | [construction.md](construction.md)    |
+| `FlagU`                     | mapped  | [construction.md](construction.md)    |
 | `FoodCD_0`                  | unknown | -                                     |
 | `FoodCD_1`                  | unknown | -                                     |
 | `FoodCD_2`                  | unknown | -                                     |
@@ -421,7 +421,7 @@ A key changes from `unknown` to `mapped` or `partly` in the same change that doc
 | `ForgeItemOrder`            | unknown | -                                     |
 | `ForgeItemQty`              | unknown | -                                     |
 | `ForgeLV`                   | unknown | -                                     |
-| `Gaming`                    | unknown | -                                     |
+| `Gaming`                    | partly  | [construction.md](construction.md)    |
 | `GamingSprout`              | unknown | -                                     |
 | `GemItemsPurchased`         | unknown | -                                     |
 | `GemsOwned`                 | unknown | -                                     |
@@ -430,7 +430,7 @@ A key changes from `unknown` to `mapped` or `partly` in the same change that doc
 | `Grimoire`                  | unknown | -                                     |
 | `Guild`                     | unknown | -                                     |
 | `HintStatus`                | unknown | -                                     |
-| `Holes`                     | unknown | -                                     |
+| `Holes`                     | partly  | [construction.md](construction.md)    |
 | `IMm_0`                     | unknown | -                                     |
 | `IMm_1`                     | unknown | -                                     |
 | `IMm_2`                     | unknown | -                                     |
@@ -500,7 +500,7 @@ A key changes from `unknown` to `mapped` or `partly` in the same change that doc
 | `KLA_9`                     | mapped  | [world-map.md](world-map.md#keys)     |
 | `KLA_10`                    | mapped  | [world-map.md](world-map.md#keys)     |
 | `KRbest`                    | unknown | -                                     |
-| `Lab`                       | unknown | -                                     |
+| `Lab`                       | partly  | [construction.md](construction.md)    |
 | `LockedSlots_0`             | unknown | -                                     |
 | `LockedSlots_1`             | unknown | -                                     |
 | `LockedSlots_2`             | unknown | -                                     |
@@ -804,7 +804,7 @@ A key changes from `unknown` to `mapped` or `partly` in the same change that doc
 | `RespTime_9`                | unknown | -                                     |
 | `RespTime_10`               | unknown | -                                     |
 | `Ribbon`                    | unknown | -                                     |
-| `Rift`                      | unknown | -                                     |
+| `Rift`                      | partly  | [research.md](research.md)            |
 | `RoyalG`                    | unknown | -                                     |
 | `RoyalMaps`                 | unknown | -                                     |
 | `SailChests`                | unknown | -                                     |
@@ -813,7 +813,7 @@ A key changes from `unknown` to `mapped` or `partly` in the same change that doc
 | `ServerGems`                | unknown | -                                     |
 | `ServerGemsReceived`        | unknown | -                                     |
 | `ShopStock`                 | unknown | -                                     |
-| `Shrine`                    | unknown | -                                     |
+| `Shrine`                    | mapped  | [construction.md](construction.md)    |
 | `SL_0`                      | unknown | -                                     |
 | `SL_1`                      | unknown | -                                     |
 | `SL_2`                      | unknown | -                                     |
@@ -869,7 +869,7 @@ A key changes from `unknown` to `mapped` or `partly` in the same change that doc
 | `Sushi`                     | mapped  | [sushi-station.md](sushi-station.md)  |
 | `TaskZZ0`                   | unknown | -                                     |
 | `TaskZZ1`                   | unknown | -                                     |
-| `TaskZZ2`                   | unknown | -                                     |
+| `TaskZZ2`                   | partly  | [construction.md](construction.md)    |
 | `TaskZZ3`                   | unknown | -                                     |
 | `TaskZZ4`                   | unknown | -                                     |
 | `TaskZZ5`                   | unknown | -                                     |
@@ -877,7 +877,7 @@ A key changes from `unknown` to `mapped` or `partly` in the same change that doc
 | `Tess`                      | unknown | -                                     |
 | `TimeAway`                  | partly  | [research.md](research.md#clocks)     |
 | `TotemInfo`                 | unknown | -                                     |
-| `Tower`                     | unknown | -                                     |
+| `Tower`                     | mapped  | [construction.md](construction.md)    |
 | `UpgVault`                  | unknown | -                                     |
 | `WeeklyBoss`                | partly  | [research.md](research.md#clouds)     |
 
