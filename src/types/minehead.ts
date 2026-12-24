@@ -22,6 +22,11 @@ export type MineheadSave = {
   upgradeLevels: (number | null)[];
   /** The Minehead upgrades that hold a Minehead Doubler, by index. */
   doubledUpgrades: number[] | null;
+  /** Jelly Operator bosses beaten: one of its bonuses is a Golden Tile. */
+  jellyBosses: number | null;
+  /** The level of the Summereading Shrine, which the Dancing Coral bonus in
+   *  base damage and Mine Currency goes by. Not that bonus. */
+  summereadingLevel: number | null;
   depthChargeCuts: DepthChargeCuts;
 };
 

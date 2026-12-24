@@ -5,6 +5,8 @@ import { openSave, readArray, readNumber, readRecord } from "./save-values";
 /** "Mr Minehead Linguistics", the Grid square that opens Minehead. */
 const MINEHEAD_SQUARE = 129;
 const UPGRADES = 29;
+/** The Summereading Shrine among the Buildings. */
+const SUMMEREADING_SHRINE = 23;
 
 /** The game's letters (`Number2Letter`) for Super Bit 66 and Emporium 45. */
 const SUPER_BIT_66 = "答";
@@ -41,6 +43,8 @@ export const parseMinehead = (save: unknown): MineheadSave | null => {
       readNumber(levels?.[i])
     ),
     doubledUpgrades: readIds(spelunk?.[51]),
+    jellyBosses: readNumber(state?.[9]),
+    summereadingLevel: readNumber(readArray(root.Tower)?.[SUMMEREADING_SHRINE]),
     depthChargeCuts: readDepthChargeCuts(root, spelunk),
   };
 };
