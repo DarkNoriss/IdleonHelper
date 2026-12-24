@@ -162,10 +162,13 @@ const times = (part: AtLeast, by: number): AtLeast => ({
 const reached = (value: number | null, from: number): number | null =>
   value === null ? null : Number(value >= from);
 
+/** What the highest levels turn on. */
+type SavedLevels = Pick<ConstructionSave, "bonuses" | "buildings">;
+
 /** Construction Mastery: 1 when the total of all levels is this high. The game
  *  adds it up on a map load, so a level just paid may not count yet. */
 const mastery = (
-  { bonuses, buildings }: ConstructionSave,
+  { bonuses, buildings }: SavedLevels,
   from: number
 ): AtLeast => {
   const rift = reached(bonuses.riftProgress, MASTERY_RIFT);
@@ -180,7 +183,7 @@ const mastery = (
   };
 };
 
-const towersWithoutGambit = (save: ConstructionSave): AtLeast =>
+const towersWithoutGambit = (save: SavedLevels): AtLeast =>
   sum([
     BUILDINGS[FIRST_TOWER]!.highest,
     save.bonuses.atomCarbon === null ? null : 2 * save.bonuses.atomCarbon,
@@ -189,7 +192,7 @@ const towersWithoutGambit = (save: ConstructionSave): AtLeast =>
 
 /** Gambit bonus 9, as 1 or 0. The points lack the account's multiplier, so
  *  too few prove nothing; a tower that is higher without it proves it. */
-const gambitNine = (save: ConstructionSave): AtLeast => {
+const gambitNine = (save: SavedLevels): AtLeast => {
   const { gambitPoints } = save.bonuses;
   const without = towersWithoutGambit(save);
   const proven =
@@ -201,7 +204,7 @@ const gambitNine = (save: ConstructionSave): AtLeast => {
 
 /** The highest level of each Building, at least: a source the Save lacks may
  *  raise it. */
-export const highestLevels = (save: ConstructionSave): AtLeast[] => {
+export const highestLevels = (save: SavedLevels): AtLeast[] => {
   const { bonuses } = save;
   const towers = sum([towersWithoutGambit(save), times(gambitNine(save), 100)]);
   const shrines = sum([
@@ -228,23 +231,38 @@ export const highestLevels = (save: ConstructionSave): AtLeast[] => {
   });
 };
 
-/** How many of the first Build slots are Trimmed, as far as the Save proves
- *  it. The Sapphire Rhinestone gives 1 or 2 more when the lab line reaches it,
- *  which only the screen shows. */
-export const trimmedSlots = (save: ConstructionSave): AtLeast => {
+export type TrimmedSource =
+  | "nitrogenAtom"
+  | "inevitableBuilder"
+  | "gambit"
+  | "eventShop"
+  | "minehead"
+  | "sapphireRhinestone";
+
+/** How many Trimmed slots each source gives. The Sapphire Rhinestone gives 1
+ *  or 2 when the lab line reaches it, which only the screen shows. */
+export const trimmedSources = (
+  save: ConstructionSave
+): [TrimmedSource, AtLeast][] => {
   const { bonuses } = save;
-  return sum([
-    reached(bonuses.atomNitrogen, 1),
-    reached(bonuses.legendInevitableBuilder, 1),
-    gambitNine(save),
-    bonuses.eventTrimmedSlot,
-    reached(bonuses.mineheadBeaten, MINEHEAD_18 + 1),
-    bonuses.labSapphireRhinestone === 0 ? 0 : null,
-  ]);
+  const rhinestone = bonuses.labSapphireRhinestone === 0 ? 0 : null;
+  return [
+    ["nitrogenAtom", sum([reached(bonuses.atomNitrogen, 1)])],
+    ["inevitableBuilder", sum([reached(bonuses.legendInevitableBuilder, 1)])],
+    ["gambit", gambitNine(save)],
+    ["eventShop", sum([bonuses.eventTrimmedSlot])],
+    ["minehead", sum([reached(bonuses.mineheadBeaten, MINEHEAD_18 + 1)])],
+    ["sapphireRhinestone", sum([rhinestone])],
+  ];
 };
 
+/** How many of the first Build slots are Trimmed, as far as the Save proves
+ *  it. */
+export const trimmedSlots = (save: ConstructionSave): AtLeast =>
+  sum(trimmedSources(save).map(([, gives]) => gives));
+
 /** How many times faster a Trimmed slot builds; null when unknown. */
-const trimmedSpeed = ({ bonuses }: ConstructionSave): number | null =>
+export const trimmedSpeed = ({ bonuses }: ConstructionSave): number | null =>
   bonuses.atomNitrogen === null || bonuses.legendInevitableBuilder === null
     ? null
     : (3 + (15 * bonuses.atomNitrogen) / 100) *
@@ -331,6 +349,32 @@ export const planBuildings = (
     trimmedSlots?: number;
   }
 ): BuildingsPlan => {
+  const { finish, highest, left, missingSalts, pay, standing } =
+    finishAndPay(save);
+  const order = orderBuildings(standing, highest, left);
+  const trimmed =
+    seen === undefined ? trimmedSlots(save) : { atLeast: seen, exact: true };
+
+  return {
+    finish,
+    pay,
+    missingSalts,
+    order,
+    trimmedSlots: trimmed,
+    slots: planSlots(save, { order, standing, finish, trimmed, buildRate }),
+  };
+};
+
+/** What the levels to finish and to pay turn on: no Cog and no build rate. */
+export type SavedPayments = SavedLevels & Pick<ConstructionSave, "salts">;
+
+/** The `missingSalts` of `planBuildings`, without the rest of the plan. */
+export const missingSaltsOf = (
+  save: SavedPayments
+): BuildingsPlan["missingSalts"] => finishAndPay(save).missingSalts;
+
+/** The part of the plan before anything goes into a Build slot. */
+const finishAndPay = (save: SavedPayments) => {
   const highest = highestLevels(save);
   const standing = readStanding(save);
 
@@ -347,23 +391,13 @@ export const planBuildings = (
     }
   }
 
-  const { pay, missingSalts, left } = payLevels(save, standing);
-  const order = orderBuildings(standing, highest, left);
-  const trimmed =
-    seen === undefined ? trimmedSlots(save) : { atLeast: seen, exact: true };
-
-  return {
-    finish,
-    pay,
-    missingSalts,
-    order,
-    trimmedSlots: trimmed,
-    slots: planSlots(save, { order, standing, finish, trimmed, buildRate }),
-  };
+  return { finish, highest, standing, ...payLevels(save, standing) };
 };
 
 /** The Buildings whose level can be read, by index. */
-const readStanding = (save: ConstructionSave): Map<number, Standing> =>
+const readStanding = (
+  save: Pick<ConstructionSave, "buildings">
+): Map<number, Standing> =>
   new Map(
     save.buildings.flatMap(({ building, level, progress, unpaid }) =>
       level === null || unpaid === null
@@ -382,7 +416,7 @@ const priceOf = (
 
 /** Pays Unpaid levels, the cheapest first, and changes `standing` so. */
 const payLevels = (
-  save: ConstructionSave,
+  save: Pick<ConstructionSave, "salts">,
   standing: Map<number, Standing>
 ): Pick<BuildingsPlan, "pay" | "missingSalts"> & {
   left: (number | null)[];
@@ -472,7 +506,7 @@ const orderBuildings = (
     );
 
 /** How many Build slots the account has at least. A taken one is proof. */
-const ownedSlots = (save: ConstructionSave): AtLeast => {
+export const ownedBuildSlots = (save: ConstructionSave): AtLeast => {
   if (save.buildSlotsOwned !== null) {
     return { atLeast: save.buildSlotsOwned, exact: true };
   }
@@ -508,7 +542,7 @@ const planSlots = (
     buildRate: number;
   }
 ): PlannedBuildSlot[] => {
-  const owned = ownedSlots(save);
+  const owned = ownedBuildSlots(save);
   const speed = trimmedSpeed(save);
   const hours = (slot: number, left: number): number | null => {
     if (left <= 0) {

@@ -47,7 +47,18 @@ export type DailyNumbers = {
 
 /** The game takes one off first and then asks for more than 4.
  *  @see docs/game-data/construction.md#jewel-cogs */
-const JEWEL_COG_NEEDS_WAITING = 6;
+export const JEWEL_COG_NEEDS_WAITING = 6;
+
+/** How many Jewel Cogs the day still gives; null when the Save does not say. */
+export const jewelCogsLeft = ({
+  jewelCogsTaken: taken,
+  jewelCogsADay: aDay,
+}: Pick<DailyNumbers, "jewelCogsTaken" | "jewelCogsADay">): number | null =>
+  aDay === 0
+    ? 0
+    : taken === null || aDay === null
+      ? null
+      : Math.max(0, aDay - taken);
 
 export const dailyOf = (numbers: DailyNumbers): Daily => {
   const { gemBossKillsLeft, smallCogsADay, freeSparePlaces } = numbers;
@@ -79,24 +90,15 @@ export const dailyOf = (numbers: DailyNumbers): Daily => {
   };
 };
 
-const jewelCogsOf = ({
-  jewelCogsTaken,
-  jewelCogsADay,
-  ultiCogsWaiting,
-  freeSparePlaces,
-  resetAt,
-}: DailyNumbers): DailyAllowance | null => {
-  if (
-    jewelCogsTaken === null ||
-    jewelCogsADay === null ||
-    ultiCogsWaiting === null ||
-    freeSparePlaces === null
-  ) {
+const jewelCogsOf = (numbers: DailyNumbers): DailyAllowance | null => {
+  const { ultiCogsWaiting, freeSparePlaces, resetAt } = numbers;
+  const left = jewelCogsLeft(numbers);
+  if (left === null || ultiCogsWaiting === null || freeSparePlaces === null) {
     return null;
   }
   return {
     allowance: "jewelCogs",
-    left: Math.max(0, jewelCogsADay - jewelCogsTaken),
+    left,
     blockedBy:
       ultiCogsWaiting < JEWEL_COG_NEEDS_WAITING
         ? "tooFewWaiting"

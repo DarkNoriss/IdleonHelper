@@ -1,6 +1,6 @@
 # Construction (World 3)
 
-What the Save holds for the **Cog board**, its **Side columns**, the makers of new Cogs, the **Flags** and the **Buildings**, what every kind of **Cog** does, and the game's formulas. Read by `parseConstructionSave` in `src/parsers/construction-save.ts`; what the dashboard needs of it by `parseConstructionDaily` there; how many Cogs wait at a maker is `src/shared/construction/makers.ts`. The rules are beside it: the Cog board in `rules.ts`, Cog slots and Flags in `cog-slots.ts`, Surplus Cogs in `surplus.ts`, and the Buildings (need, price, highest level, Building order, Build slots) in `buildings.ts`. The older `src/parsers/construction.ts` serves the old solver and is [wrong in places](#the-older-parser). Format: [README](README.md).
+What the Save holds for the **Cog board**, its **Side columns**, the makers of new Cogs, the **Flags** and the **Buildings**, what every kind of **Cog** does, and the game's formulas. Read by `parseConstructionSave` in `src/parsers/construction-save.ts`; what the dashboard needs of it by `parseConstructionDaily` and, for the salts that Building levels wait for, `parseConstructionPayments` there; how many Cogs wait at a maker is `src/shared/construction/makers.ts`. The rules are beside it: the Cog board in `rules.ts`, Cog slots and Flags in `cog-slots.ts`, Surplus Cogs in `surplus.ts`, the Spare places in `spare-places.ts`, the drags of a planned board in `cog-drags.ts`, what is left to the player in `left-to-player.ts`, and the Buildings (need, price, highest level, Building order, Build slots) in `buildings.ts`. The older `src/parsers/construction.ts` serves the old solver and is [wrong in places](#the-older-parser). Format: [README](README.md).
 
 ## Sources
 
@@ -201,7 +201,7 @@ need of the next level, L the level now:
 price in its salt   floor(max(0.2, 1 - (0.1 + (CC - 1) / 100)) x salt x (L + 1))      CC = Cost Cruncher's level, from 1 on
 ```
 
-A level costs one kind of refinery salt and nothing else. It is taken from the inventory of the character that is played and from the storage chest together. What lies in the Refinery's boxes does not count, and what a box gives when emptied is **unknown**; `Refinery` is not mapped.
+A level costs one kind of refinery salt and nothing else. It is taken from the inventory of the character that is played and from the storage chest together. What lies in the Refinery's boxes does not count, and what a box gives when emptied is **unknown**; `Refinery` is not mapped. The dashboard names the salts that are short (`src/parsers/missing-salts.ts`), by the rule of the Construction page.
 
 ### The Buildings
 
