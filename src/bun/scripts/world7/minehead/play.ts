@@ -3,6 +3,7 @@
 // game is started by is read from the tabs; without one of them no try is
 // spent.
 
+import { triesLeftNow } from "@/shared/minehead/due";
 import { startGame } from "@/shared/minehead/game";
 import { OPPONENTS } from "@/shared/minehead/tables";
 import type { Whereabouts } from "../../../../types/whereabouts";
@@ -130,7 +131,7 @@ const nothingToPlay = ({ account, memory }: PlayDeps): string | null => {
   if (saved.isAllBeaten) {
     return ALL_BEATEN;
   }
-  const left = memory.triesSeen()?.left ?? saved.triesLeft;
+  const left = triesLeftNow(saved.triesLeft, memory.triesSeen());
   return left !== null && left <= 0 ? NO_TRY : null;
 };
 
@@ -257,7 +258,7 @@ const lookAtOpponent = async (deps: PlayDeps) => {
  *  Opponent tab in front. */
 const readTabs = async (
   deps: PlayDeps
-): Promise<Shown | "no try" | { unread: string[] }> => {
+): Promise<Shown | "no try" | { unread: string[]; areNumbers?: true }> => {
   const first = await lookAtOpponent(deps);
   if (first === null) {
     return { unread: ["the Opponent tab"] };
@@ -295,7 +296,7 @@ const readTabs = async (
     value === null ? [name] : []
   );
   return unread.length > 0
-    ? { unread }
+    ? { unread, areNumbers: true }
     : {
         opponent: opponent!,
         hp: hp!,
@@ -311,9 +312,13 @@ const readTabs = async (
 /** Reads the tabs, once more with the screen opened anew; throws when they
  *  still do not read, with no try spent. */
 const readForStart = async (deps: PlayDeps): Promise<Shown | "no try"> => {
-  const { log, keepFrame } = deps;
+  const { log, keepFrame, memory } = deps;
   const first = await readTabs(deps);
-  if (first === "no try" || !("unread" in first)) {
+  if (first === "no try") {
+    return first;
+  }
+  if (!("unread" in first)) {
+    memory.couldRead();
     return first;
   }
   log(
@@ -323,8 +328,19 @@ const readForStart = async (deps: PlayDeps): Promise<Shown | "no try"> => {
   await closeScreen(deps);
   const why = await openScreen(deps);
   const second = why === null ? await readTabs(deps) : { unread: [why] };
-  if (second === "no try" || !("unread" in second)) {
+  if (second === "no try") {
     return second;
+  }
+  if (!("unread" in second)) {
+    memory.couldRead();
+    return second;
+  }
+  if ("areNumbers" in second) {
+    const account = deps.account();
+    memory.couldNotRead(second.unread, {
+      at: deps.now(),
+      reset: typeof account === "string" ? null : account.reset,
+    });
   }
   await keepFrame("tabs-unread");
   throw new Error(
@@ -420,7 +436,7 @@ const playOne = async (
   // What is remembered is of a game that is over
   memory.forgetGame();
   await pressStart(deps);
-  memory.saw(true, now());
+  memory.began(now());
   deps.sawTries(triesLeft - 1);
   const player = createGamePlayer(
     { ...deps, planning: rules },

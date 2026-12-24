@@ -9,6 +9,7 @@ import type { BuyPlan } from "@/shared/minehead/buy-plan";
 import type { LaterBuy } from "@/shared/minehead/buys-ahead";
 import type { HandTable } from "@/shared/minehead/hand-table";
 import { BuyAction, type BuyProps } from "./buy-action";
+import { type DueNow, DueReason } from "./due-now";
 import type { MineheadGlance } from "./glance";
 import type { Part } from "./plan-keeper";
 import {
@@ -32,12 +33,14 @@ import type { ShownPlan } from "./use-plan";
 const Row = ({
   name,
   text: { now, more, gain },
+  due,
   open,
   button,
   children,
 }: {
-  name: string;
+  name: "buy" | "play";
   text: RowText;
+  due: DueNow;
   open?: boolean;
   /** Starts the job; a click on it does not open the row. */
   button?: ReactNode;
@@ -57,7 +60,8 @@ const Row = ({
         <span className="block text-[12px] text-foreground">{now}</span>{" "}
         <span className="block text-[10.5px] leading-[1.5] text-text-dim">
           {more}
-        </span>
+        </span>{" "}
+        <DueReason input={due} job={name} />
       </span>
       {gain && (
         <span className="shrink-0 text-right text-[10.5px] text-text-dim">
@@ -248,11 +252,19 @@ const playRow = (
   };
 };
 
-const BuyRow = ({ shown, buy }: { shown: ShownPlan; buy?: BuyProps }) => {
+const BuyRow = ({
+  shown,
+  buy,
+  due,
+}: {
+  shown: ShownPlan;
+  buy?: BuyProps;
+  due: DueNow;
+}) => {
   const { buys, later, ask } = shown.plan;
   const isRateKnown = ask.input.currencyPerHour !== null;
   return (
-    <Row name="buy" open text={buyText(buys)}>
+    <Row due={due} name="buy" open text={buyText(buys)}>
       {buy && <BuyAction {...buy} shown={shown} />}
       {buys.kind === "ready" ? (
         <>
@@ -276,11 +288,13 @@ const BuyRow = ({ shown, buy }: { shown: ShownPlan; buy?: BuyProps }) => {
 export const Jobs = ({
   glance,
   shown,
+  due,
   buy,
   playButton,
 }: {
   glance: MineheadGlance;
   shown: ShownPlan | null;
+  due: DueNow;
   /** Left out, the row has no button. */
   buy?: BuyProps;
   playButton?: ReactNode;
@@ -295,9 +309,10 @@ export const Jobs = ({
         </Alert>
       )}
       <div className="overflow-hidden rounded-[5px] border border-border bg-panel font-mono">
-        {shown !== null && <BuyRow buy={buy} shown={shown} />}
+        {shown !== null && <BuyRow buy={buy} due={due} shown={shown} />}
         <Row
           button={playButton}
+          due={due}
           name="play"
           text={playRow(glance, plan?.chance ?? null)}
         >

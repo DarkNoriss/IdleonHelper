@@ -7,6 +7,7 @@ import { parseResearch } from "../../../../parsers/research";
 import { openSave } from "../../../../parsers/save-values";
 import { parseWhereabouts } from "../../../../parsers/whereabouts";
 import { baseDamageFromSave } from "../../../../shared/minehead/base-damage";
+import { resetByGameClock } from "../../../../shared/minehead/due";
 import { gameKit } from "../../../../shared/minehead/game";
 import {
   depthCharges,
@@ -46,6 +47,8 @@ export type MineheadSavedNow = MineheadAccountNow & {
   upgrades: MineheadAccount;
   /** The game's clock when it wrote the Save, in seconds. */
   saveClock: number | null;
+  /** The next daily reset by the game's clock, in ms. */
+  reset: number | null;
 };
 
 const RISKY_STRATEGY = 146;
@@ -146,6 +149,7 @@ export const accountNow = (
     triesLeft: save.triesLeft,
     upgrades: upgradesOf(save),
     saveClock: save.gameClock,
+    reset: resetByGameClock(save),
   };
 };
 

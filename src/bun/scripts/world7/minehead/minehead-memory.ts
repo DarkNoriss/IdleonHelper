@@ -2,6 +2,7 @@
 // standing, that nothing is bought while the Hits do not fit the rules, and
 // what the tabs showed that no Save holds, or none holds yet.
 
+import { type OnDay, unreadAfter } from "@/shared/minehead/due";
 import { mineCurrencyPerHourWith } from "@/shared/minehead/rules";
 import { CLOUD_WRITE_INTERVAL_MS } from "@/shared/save-lag";
 import type {
@@ -59,6 +60,7 @@ export const NOTHING_KEPT: MineheadState = {
   buyingStoppedAt: null,
   measured: null,
   triesSeen: null,
+  unread: null,
 };
 
 /** What a Save that came says about how old the rest is. */
@@ -105,8 +107,21 @@ export const createMineheadMemory = (
       game = now;
     },
     /** A game stands, as it was just seen. */
-    stands: (seen: UnfinishedMineheadGame): void =>
-      change({ unfinished: seen }),
+    stands: (seen: Omit<UnfinishedMineheadGame, "byApp">): void =>
+      change({
+        unfinished: { ...seen, byApp: now().unfinished?.byApp ?? false },
+      }),
+    /** The app's START brought a game. */
+    began: (at: number): void =>
+      change({
+        unfinished: {
+          hp: null,
+          lives: null,
+          turn: null,
+          seenAt: at,
+          byApp: true,
+        },
+      }),
     /** The game that was seen last still stands; what is known of it. */
     stillStands: (at: number): UnfinishedMineheadGame | null => {
       const { unfinished } = now();
@@ -124,6 +139,7 @@ export const createMineheadMemory = (
             hp: null,
             lives: null,
             turn: null,
+            byApp: false,
             ...unfinished,
             seenAt: at,
           },
@@ -170,6 +186,16 @@ export const createMineheadMemory = (
     },
     triesSeen: (): MineheadTriesSeen | null => now().triesSeen,
     sawTries: (triesSeen: MineheadTriesSeen): void => change({ triesSeen }),
+    unread: () => now().unread,
+    /** A Run started no game, since these did not read. */
+    couldNotRead: (numbers: readonly string[], day: OnDay): void =>
+      change({ unread: unreadAfter(now().unread, numbers, day) }),
+    /** Every number a game is started by was read. */
+    couldRead: (): void => {
+      if (now().unread !== null) {
+        change({ unread: null });
+      }
+    },
     /** The levels of every upgrade once some were bought. */
     levelsBought: (seen: NonNullable<typeof bought>): void => {
       bought = seen;
@@ -194,18 +220,19 @@ export const createMineheadMemory = (
         character !== null &&
         measured.character !== character
       ) {
-        change({ measured: null, triesSeen: null });
+        change({ measured: null, triesSeen: null, unread: null });
       } else if (triesSeen !== null && isAfter(triesSeen)) {
         change({ triesSeen: null });
       }
     },
     /** Another character is in play than the one before. */
-    otherCharacter: (): void => change({ measured: null, triesSeen: null }),
+    otherCharacter: (): void =>
+      change({ measured: null, triesSeen: null, unread: null }),
     /** Another start of the game: its last minutes may be lost. */
     gameRestarted: (): void => {
       game = null;
       bought = null;
-      change({ unfinished: null, triesSeen: null });
+      change({ unfinished: null, triesSeen: null, unread: null });
     },
     /** What a start of the app shows. */
     tell,

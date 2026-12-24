@@ -38,8 +38,8 @@ const Minehead = () => {
         game={game}
       />
       <MineheadPage
+        {...minehead}
         buy={{ button: buyButton, isStopped }}
-        measured={minehead?.measured ?? null}
         playButton={
           <RunBtn
             argsMatch={([mode]) => mode === "play"}
@@ -51,7 +51,6 @@ const Minehead = () => {
           />
         }
         rawJson={rawJson}
-        triesSeen={minehead?.triesSeen ?? null}
       />
     </>
   );

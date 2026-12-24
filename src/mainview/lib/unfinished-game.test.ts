@@ -8,9 +8,15 @@ import { PageTop } from "@/app/pages/world-7/minehead/page-top";
 import type { UnfinishedMineheadGame } from "@/types/scripts";
 import { standsText } from "./unfinished-game";
 
-const PLAYED = { hp: 6049.4, lives: 3, turn: 4, seenAt: 1 };
+const PLAYED = { hp: 6049.4, lives: 3, turn: 4, seenAt: 1, byApp: true };
 /** Another Script saw it, and looked no closer. */
-const ONLY_SEEN = { hp: null, lives: null, turn: null, seenAt: 1 };
+const ONLY_SEEN = {
+  hp: null,
+  lives: null,
+  turn: null,
+  seenAt: 1,
+  byApp: false,
+};
 
 const textOf = (html: string) =>
   html

@@ -68,6 +68,7 @@ const setUp = (
       triesLeft: 3,
       upgrades: accountWith({ numbas: 7 }),
       saveClock: 100,
+      reset: 500_000,
       ...saved,
     }),
     planning: () => ({
@@ -284,8 +285,24 @@ describe("before START", () => {
       await expect(run.play()).rejects.toThrow(name);
       expect(run.clicksOn("START")).toBe(0);
       expect(run.frames).toEqual(["tabs-unread"]);
+      expect(run.memory.unread()).toMatchObject({
+        runs: { [name]: 1 },
+        reset: 500_000,
+      });
       expect(run.isHome()).toEqual(HOME);
     }
+  });
+
+  test("the Runs in a row without a number are counted, until one reads all", async () => {
+    let isBlind = true;
+    const run = setUp({ blind: (asked) => isBlind && asked === "hp" });
+    for (const runs of [1, 2, 3]) {
+      await expect(run.play()).rejects.toThrow("HP");
+      expect(run.memory.unread()?.runs.HP).toBe(runs);
+    }
+    isBlind = false;
+    await run.play();
+    expect(run.memory.unread()).toBeNull();
   });
 
   test("Mine Currency per hour is not needed", async () => {

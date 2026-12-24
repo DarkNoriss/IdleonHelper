@@ -54,6 +54,7 @@ const state: AppState = {
     buyingStoppedAt: null,
     measured: null,
     triesSeen: null,
+    unread: null,
   },
 };
 

@@ -186,6 +186,9 @@ export type UnfinishedMineheadGame = {
   turn: number | null;
   /** Epoch ms. */
   seenAt: number;
+  /** The app pressed its START. With playing switched off any other is left to
+   *  the player. */
+  byApp: boolean;
 };
 
 /** What the game showed on its tabs and no Save holds (ADR 0074). */
@@ -216,6 +219,18 @@ export type MineheadTriesSeen = {
   saveClock: number | null;
 };
 
+/** The numbers of the tabs that the last Runs could not read, so that they
+ *  started no game. */
+export type MineheadUnread = {
+  /** By its name: in how many Runs in a row. */
+  runs: Readonly<Record<string, number>>;
+  /** Of the last such Run, epoch ms. */
+  at: number;
+  /** The next daily reset then, by the game's clock in ms; null when the Save
+   *  did not say. */
+  reset: number | null;
+};
+
 /** Minehead as the app knows it beside the Save. */
 export type MineheadState = {
   /** null when none stands, as far as the app has seen. */
@@ -226,6 +241,8 @@ export type MineheadState = {
   /** Kept over a restart of the app, as are the tries. */
   measured: MineheadMeasured | null;
   triesSeen: MineheadTriesSeen | null;
+  /** null once every number read. */
+  unread: MineheadUnread | null;
 };
 
 export type WeeklyBattleStep = {
