@@ -112,3 +112,19 @@ describe("when the rate is back and the total ahead", () => {
     });
   });
 });
+
+it("leaves the Lenses where they lie when they are the player's", () => {
+  const { days, gain } = forecastResearch(
+    {
+      account: KNOWN,
+      multiplier: MULTIPLIER,
+      squares: KNOWN.squares,
+      lensesStay: true,
+    },
+    3
+  );
+  expect(days.map(({ planned }) => planned)).toEqual(
+    days.map(({ leftAlone }) => leftAlone)
+  );
+  expect(gain).toBe(0);
+});

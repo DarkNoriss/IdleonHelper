@@ -2,6 +2,7 @@
 import { afterAll, describe, expect, it, spyOn } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { type LensAnswer, planJob } from "@/shared/research/plan";
 import * as planModule from "@/shared/research/shape-plan";
 import {
   KNOWN_BONUSES,
@@ -11,7 +12,6 @@ import sampleSave from "../../../../../../docs/game-data/sample-save.json";
 import { type ResearchGlance, readGlance } from "./glance";
 import type { LayoutView } from "./layout-switch";
 import { NO_RATE } from "./measured-rate";
-import { type LensAnswer, planJob } from "./plan-job";
 import { createResearchPlanner } from "./plan-off-thread";
 import { ResearchPage, ResearchView } from "./research-page";
 import { SHAPES_LABEL } from "./shapes-action";

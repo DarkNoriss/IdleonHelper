@@ -149,6 +149,27 @@ describe("a roll that takes the panel away", () => {
     expect(missed.logs.join("\n")).not.toContain("may have found");
   });
 
+  test("is a miss once a Save says so, and the trip goes there again for the rolls left", async () => {
+    const run = sim({
+      map: 300,
+      missing: [28],
+      outcomes: ["moved", "moved", "miss"],
+    });
+    run.saves.push(240_000, 160_000);
+    await runObservationTrip(run.deps);
+    expect(run.state).toMatchObject({
+      rolls: 0,
+      rolled: [28, 28, 28],
+      teleportedTo: [305, 315, 305, 315, 305, 315, 300],
+      map: 300,
+      auto: "on",
+    });
+    const logs = run.logs.join("\n");
+    expect(logs).toContain("the Save says the roll missed, 2 left");
+    expect(logs).not.toContain("stopped counting");
+    expect(logs).toContain("no roll left today");
+  });
+
   test("a Save that does not count it yet is no answer", async () => {
     const run = sim({ missing: [26, 27], outcomes: ["find"], rolls: 2 });
     const { waitForNewer } = run.deps.save;
@@ -189,7 +210,7 @@ describe("a roll no Save has answered yet", () => {
     run.saves.push(1000);
     await runObservationTrip(run.deps);
     expect(run.state.rolled).toEqual([27, 26, 26]);
-    expect(run.deps.memory.trip(run.deps.now())).toEqual({
+    expect(run.deps.memories.trips.trip(run.deps.now())).toEqual({
       notSeen: [],
       found: [27],
     });
@@ -244,7 +265,7 @@ describe("the daily reset passing during a trip", () => {
     } as typeof saved;
     run.deps.save.latest = () => cached;
     await runObservationTrip(run.deps);
-    const notSeen = (at: number) => run.deps.memory.trip(at).notSeen;
+    const notSeen = (at: number) => run.deps.memories.trips.trip(at).notSeen;
     expect(notSeen(saved.receivedAt + 0.9 * hour)).toEqual([26]);
     expect(notSeen(saved.receivedAt + 1.1 * hour)).toEqual([]);
   });
@@ -343,9 +364,11 @@ describe("sparkles that do not come into view", () => {
     expect(run.logs.join("\n")).toContain(
       "Unblinking Eye did not come into view on Enclave of Eyes"
     );
-    expect(run.deps.memory.trip(run.deps.now()).notSeen).toEqual([27]);
+    expect(run.deps.memories.trips.trip(run.deps.now()).notSeen).toEqual([27]);
     const day = 25 * 60 * 60_000;
-    expect(run.deps.memory.trip(run.deps.now() + day).notSeen).toEqual([]);
+    expect(run.deps.memories.trips.trip(run.deps.now() + day).notSeen).toEqual(
+      []
+    );
   });
 });
 

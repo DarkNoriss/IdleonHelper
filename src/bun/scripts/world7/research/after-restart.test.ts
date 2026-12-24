@@ -6,8 +6,8 @@ import sampleSave from "../../../../../docs/game-data/sample-save.json";
 import type { RawJson } from "../../../../types/raw-json";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { createAfterRestart } from "./after-restart";
-import { createLensMemory } from "./lens-memory";
-import { createShapeMemory } from "./shape-memory";
+import { beforeAuto, runResearchAuto } from "./auto";
+import { createAutoSim } from "./testing/auto-sim";
 import { createSim, type SimState } from "./testing/game-sim";
 import { runObservationTrip } from "./trip";
 import type { WayHome } from "./way-home";
@@ -53,10 +53,9 @@ const setUp = (auto: "on" | "off" = "on") => {
   );
   const { deps, state } = sim;
   const queue = [{ itemId: ITEM }];
-  const lenses = createLensMemory();
-  const shapes = createShapeMemory();
+  const { lenses, shapes } = deps.memories;
   const after = createAfterRestart({
-    memories: [deps.memory, lenses, shapes],
+    memories: Object.values(deps.memories),
     latest: deps.save.latest,
     queue: () => queue,
     log: deps.log,
@@ -89,7 +88,7 @@ const setUp = (auto: "on" | "off" = "on") => {
 describe("after a Game restart Research forgets", () => {
   test("rolls, finds, an open roll and sparkles not seen", () => {
     const { deps, restart } = setUp();
-    const { memory } = deps;
+    const memory = deps.memories.trips;
     const now = deps.now();
     memory.sawRolls(1, now, now + 60 * MIN);
     memory.foundOne(26, now);
@@ -208,7 +207,7 @@ describe("the way home of a Run that was cut off", () => {
   test("after a mere stall the character is brought home with no wait, and nothing is forgotten", async () => {
     const { cutOffAway, after, run, state, deps } = setUp();
     await cutOffAway();
-    deps.memory.foundOne(26, deps.now());
+    deps.memories.trips.foundOne(26, deps.now());
     after.characterBack("same");
     await run();
     expect(state).toMatchObject({ map: HOME, auto: "on", rolled: [] });
@@ -271,5 +270,121 @@ describe("the way home of a Run that was cut off", () => {
     expect(saves).toEqual([]);
     expect(state.teleportedTo).toEqual([]);
     expect(logs.join("\n")).toContain("another character is in play");
+  });
+});
+
+describe("Research Auto after a Game restart", () => {
+  const setUpAuto = () => {
+    const sim = createAutoSim({ points: 0 });
+    const { deps, auto, saves } = sim;
+    saves.push(...Array<number>(20).fill(MIN));
+    const after = createAfterRestart({
+      memories: Object.values(deps.memories),
+      latest: deps.save.latest,
+      queue: () => [{ itemId: ITEM }],
+      log: deps.log,
+    });
+    /** One Run of the Queue item, as the Script does it. */
+    const run = async () => {
+      const start = await beforeAuto(
+        { ...deps, keepWayHome: () => after.cutOff(ITEM, true) },
+        () => after.beforeMode(ITEM, deps)
+      );
+      return "before" in start
+        ? runResearchAuto({ ...deps, ...start.before })
+        : start;
+    };
+    const cutOffInTown = async (): Promise<void> => {
+      const { drag } = deps.game;
+      deps.game.drag = async () => {
+        deps.game.drag = drag;
+        throw new OperationCancelledError();
+      };
+      await expect(run()).rejects.toBeInstanceOf(OperationCancelledError);
+      after.cutOff(ITEM, true);
+      expect(sim.character).toMatchObject({ map: 300, auto: "off" });
+    };
+    const restart = (): void => {
+      sim.state.open = false;
+      after.gameRestarted();
+      auto.forgetGame();
+      after.characterBack("same");
+    };
+    return { ...sim, after, run, cutOffInTown, restart };
+  };
+
+  test("a cut-off Research Cycle comes home first and is played anew", async () => {
+    const { cutOffInTown, restart, run, character, summaries, auto, after } =
+      setUpAuto();
+    await cutOffInTown();
+    restart();
+    await run();
+    expect(character).toMatchObject({ map: 251, auto: "on" });
+    expect(character.teleportedTo).toEqual([300, 251, 300, 251]);
+    expect(summaries.at(-1)).toMatchObject({ ended: "done" });
+    expect(summaries.at(-1)!.lensesMoved).toBeGreaterThan(0);
+    expect(auto.state()!.leftFrom).toBeNull();
+    expect(after.keepsWayHome()).toBe(false);
+  });
+
+  test("after a mere stall the Research screen is closed before the way home, also when Escape does not", async () => {
+    const { cutOffInTown, run, deps, state, character, after } = setUpAuto();
+    state.ignoresEscape = true;
+    await cutOffInTown();
+    after.characterBack("same");
+    expect(state.open).toBe(true);
+    const openAtMap: boolean[] = [];
+    const { clickWhenSeen } = deps.game;
+    deps.game.clickWhenSeen = async (...args) => {
+      openAtMap.push(state.open);
+      return clickWhenSeen(...args);
+    };
+    await run();
+    expect(openAtMap[0]).toBe(false);
+    expect(openAtMap).not.toContain(true);
+    expect(character).toMatchObject({ map: 251, auto: "on" });
+  });
+
+  test("moves the game lost are made again, though the day's plan was carried out", async () => {
+    const { restart, run, state, where, summaries } = setUpAuto();
+    const { lenses, grid } = structuredClone(state);
+    await run();
+    const placed = where();
+    Object.assign(state, { lenses, grid });
+    restart();
+    await run();
+    expect(where()).toEqual(placed);
+    expect(summaries).toHaveLength(2);
+  });
+
+  test("with no Save of the restarted game it looks again, and sends nothing", async () => {
+    const { restart, run, saves, input, deps, auto } = setUpAuto();
+    restart();
+    saves.length = 0;
+    const { nextRunAt } = await run();
+    expect(nextRunAt - deps.now()).toBe(5 * MIN);
+    expect(input()).toEqual([]);
+    expect(auto.state()).toMatchObject({
+      running: null,
+      nextLookAt: nextRunAt,
+    });
+  });
+
+  test("a way home that fails is kept for the next Run", async () => {
+    const { cutOffInTown, restart, run, deps, character, after, auto } =
+      setUpAuto();
+    await cutOffInTown();
+    restart();
+    const { clickWhenSeen } = deps.game;
+    deps.game.clickWhenSeen = async () => {
+      throw new Error("the backend is gone");
+    };
+    const { nextRunAt } = await run();
+    expect(nextRunAt - deps.now()).toBe(5 * MIN);
+    expect(auto.state()!.failure).not.toBeNull();
+    expect(after.keepsWayHome()).toBe(true);
+    deps.game.clickWhenSeen = clickWhenSeen;
+    await run();
+    expect(character).toMatchObject({ map: 251, auto: "on" });
   });
 });

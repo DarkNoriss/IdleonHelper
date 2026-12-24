@@ -12,6 +12,7 @@ import {
   lensSum,
   multiplierFromSaves,
   openObservations,
+  paidSecondsBetween,
   owned,
   playForward,
   type PlacedLens,
@@ -386,6 +387,48 @@ describe("buying a Grid square", () => {
     const empty = grid({});
     expect(canBuySquare(empty, 110, { ...can, pointsLeft: 0 })).toBe(false);
     expect(canBuySquare(empty, 110, { ...can, lensPlaced: false })).toBe(false);
+  });
+});
+
+describe("the time paid between two Saves", () => {
+  const first: SavedAccount = { character: 2, account: KNOWN, clock: 1000 };
+
+  it("is what the Insight says, also over a new Insight level", () => {
+    const at = insightPerHour(KNOWN).value.findIndex((rate) => rate > 0);
+    const { insightLevel } = KNOWN.observations[at]!;
+    const close: ResearchAccount = {
+      ...KNOWN,
+      observations: KNOWN.observations.map((one, o) =>
+        o === at
+          ? { ...one, insightExp: insightToNextLevel(o, insightLevel) - 1 }
+          : one
+      ),
+    };
+    const { account: played } = playForward(close, MULTIPLIER, 24).value;
+    expect(played.observations[at]!.insightLevel).toBe(insightLevel + 1);
+    // The first Save's rate counts, and a level raises it.
+    const paid = paidSecondsBetween(
+      { ...first, account: close },
+      {
+        ...first,
+        account: played,
+        clock: 9_999_999,
+      }
+    )!;
+    expect(paid / (24 * 3600)).toBeGreaterThan(0.999);
+    expect(paid / (24 * 3600)).toBeLessThan(1.1);
+  });
+
+  it("is the clock's when no Insight is earned, and unknown without one", () => {
+    const still = { ...first, account: { ...KNOWN, lenses: [] } };
+    expect(paidSecondsBetween(still, { ...still, clock: 1600 })).toBe(600);
+    expect(paidSecondsBetween(still, { ...still, clock: null })).toBeNull();
+  });
+
+  it("is not told by Saves of two layouts or characters", () => {
+    const moved = { ...KNOWN, lenses: KNOWN.lenses.slice(1) };
+    expect(paidSecondsBetween(first, { ...first, account: moved })).toBeNull();
+    expect(paidSecondsBetween(first, { ...first, character: 3 })).toBeNull();
   });
 });
 

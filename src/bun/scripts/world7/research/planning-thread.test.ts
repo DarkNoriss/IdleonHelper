@@ -2,8 +2,10 @@
 // without a clock (ADR 0043): a spy counts what the main thread plans.
 
 import { afterAll, describe, expect, spyOn, test } from "bun:test";
+import * as forecastModule from "../../../../shared/research/forecast";
 import * as jobModule from "../../../../shared/research/lens-job";
 import type { LensJobRequest } from "../../../../shared/research/lens-job";
+import * as planModule from "../../../../shared/research/plan";
 import * as shapeJobModule from "../../../../shared/research/shape-job";
 import type { ShapeJobRequest } from "../../../../shared/research/shape-job";
 import {
@@ -15,7 +17,11 @@ import {
   createCancellationToken,
   OperationCancelledError,
 } from "../../../utils/cancellation-token";
-import { createResearchPlanning, createShapePlanning } from "./planning-thread";
+import {
+  createAutoPlanning,
+  createResearchPlanning,
+  createShapePlanning,
+} from "./planning-thread";
 
 const request: LensJobRequest = {
   account: KNOWN,
@@ -108,5 +114,42 @@ describe("the Grid shape planning off the Bun main thread", () => {
       createCancellationToken()
     );
     expect(job.moves).toHaveLength(1);
+  });
+});
+
+describe("Research Auto's planning off the Bun main thread", () => {
+  // Three Observations and three Lenses, so each plan is cheap.
+  const account = {
+    ...KNOWN,
+    observations: KNOWN.observations.map((one, o) => ({
+      ...one,
+      found: o < 3,
+    })),
+    lenses: KNOWN.lenses.filter((_, i) => i % 5 === 0),
+  };
+  const token = createCancellationToken();
+  const auto = createAutoPlanning(options, token);
+  afterAll(() => auto.dispose());
+
+  test("plans and forecasts as in place, and the thread does neither", async () => {
+    const input = {
+      account,
+      multiplier: MULTIPLIER,
+      additiveMeasured: true,
+      shapes: [],
+    };
+    const ahead = { account, multiplier: MULTIPLIER, squares: KNOWN.squares };
+    const plan = planModule.planJob(input);
+    const forecast = forecastModule.forecastResearch(ahead);
+    const spies = [
+      spyOn(planModule, "planJob"),
+      spyOn(forecastModule, "forecastResearch"),
+    ];
+    expect(await auto.plan(input)).toEqual(plan);
+    expect(await auto.forecast(ahead)).toEqual(forecast);
+    for (const spy of spies) {
+      expect(spy).not.toHaveBeenCalled();
+      spy.mockRestore();
+    }
   });
 });
