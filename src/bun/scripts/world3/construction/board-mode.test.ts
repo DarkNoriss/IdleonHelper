@@ -401,3 +401,28 @@ test("without a Save nothing is sent", async () => {
   expect((await run.lay()).end).toBe("no Save");
   expect(run.screen.clicks).toEqual([]);
 });
+
+describe("the daily gift bar", () => {
+  test("a board that needs a drag at it is not begun, and it says why", async () => {
+    const run = sim({
+      at: "world",
+      giftBar: true,
+      wanted: target([3, 108], [84, 109]),
+    });
+    expect(
+      await run.lay().then(
+        () => "it did not fail",
+        (error: Error) => error.message
+      )
+    ).toMatch(/^the daily gift bar .* Claim it/);
+    expect(run.cogs.did).toEqual([]);
+    expect(run.screen.clicks).not.toContain("gift");
+    expect(run.memory.pending()).toBeNull();
+  });
+
+  test("one that needs none is laid", async () => {
+    const run = sim({ at: "world", giftBar: true });
+    await run.lay();
+    expect(run.cogs.did).toHaveLength(2);
+  });
+});

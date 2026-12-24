@@ -7,6 +7,7 @@ import type { ConstructionSave } from "../../../../types/construction-save";
 import type { Game, Point } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
+import { keepOffGiftBar, type OffGiftBar } from "../../_shared/gift-bar";
 import {
   type ReachDeps,
   type ReachState,
@@ -39,6 +40,8 @@ export type ScreenDeps = ReachDeps & {
   closeMessage: () => Promise<void>;
   /** Closes whatever panel is open. */
   closePanels: () => Promise<void>;
+  /** Fails when one of these points is under the daily gift bar. */
+  keepOff?: OffGiftBar["keepOff"];
 };
 
 export type ModeDeps = ScreenDeps & { save: RunSave };
@@ -271,19 +274,23 @@ export const savedConstruction = ({
 
 /** Does the job with Construction open, and closes it: also when the job
  *  fails, as that switches trash and Place Flags off. A stopped Run sends no
- *  more input. */
-export const inConstruction = async (
-  deps: ScreenDeps,
-  job: () => Promise<void>,
+ *  more input.
+ *
+ *  The job gets the deps to act with: they keep off the daily gift bar. */
+export const inConstruction = async <D extends ScreenDeps>(
+  deps: D,
+  job: (deps: D) => Promise<void>,
   /** A failure the caller goes on from. */
   {
     isExpected = () => false,
   }: { isExpected?: (error: unknown) => boolean } = {}
 ): Promise<void> => {
   const { log } = deps;
+  // Looked for before anything is opened over it.
+  const guarded = { ...deps, ...(await keepOffGiftBar(deps.game)) };
   await openConstruction(deps);
   try {
-    await job();
+    await job(guarded);
   } catch (error) {
     if (!(error instanceof OperationCancelledError)) {
       if (!isExpected(error)) {
