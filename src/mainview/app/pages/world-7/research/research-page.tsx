@@ -3,6 +3,7 @@ import { Alert } from "@/components/terminal/alert";
 import { Block } from "@/components/terminal/block";
 import { useTickingAge } from "@/hooks/use-ticking-age";
 import { fmtAge } from "@/lib/format-age";
+import { hoursAndMinutes } from "@/lib/hours-and-minutes";
 import type { GridShape } from "@/types/research";
 import type { ResearchAdditive, ResearchRate } from "@/types/scripts";
 import { AutoPanel } from "./auto-panel";
@@ -18,7 +19,6 @@ import { type ScreenRate, screenRate } from "./screen-rate";
 import { type ForecastState, useForecast } from "./use-forecast";
 import { type GlanceState, useGlance } from "./use-glance";
 import { type LensPlanState, useLensPlan } from "./use-lens-plan";
-import { hoursAndMinutes } from "./words";
 
 const perHourText = (value: number): string =>
   Math.round(value).toLocaleString("en-US");
