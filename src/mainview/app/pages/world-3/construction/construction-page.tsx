@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import type { Verdicts } from "@/shared/construction/due";
 import type { Rates } from "@/shared/construction/rules";
 import { newestCount } from "@/shared/save-lag";
-import type { JewelCogsSeen } from "@/types/scripts";
+import type { BoardLaying, JewelCogsSeen } from "@/types/scripts";
 import type { LayoutView } from "../../world-7/research/layout-switch";
 import type { Planned } from "./board";
 import { CogKinds } from "./cog-kinds";
@@ -172,6 +172,7 @@ export const ConstructionView = ({
   pointed = null,
   buttons,
   jewelCogsSeen = null,
+  laying = null,
   now,
 }: {
   state: GlanceState;
@@ -183,6 +184,7 @@ export const ConstructionView = ({
   pointed?: number | null;
   buttons?: RowButtons;
   jewelCogsSeen?: JewelCogsSeen | null;
+  laying?: BoardLaying | null;
 } & Pick<Planned, "goal" | "onGoal">) => {
   const [open, setOpen] = useState<RowKey | null>(opened);
   const [view, setView] = useState<LayoutView>(viewed);
@@ -222,7 +224,7 @@ export const ConstructionView = ({
         glance={glance}
         onOpen={setOpen}
         open={open}
-        planned={{ plan, goal, onGoal, view, onView: setView }}
+        planned={{ plan, goal, onGoal, view, onView: setView, laying }}
         pointed={pointed}
         verdicts={verdicts}
       />
@@ -245,10 +247,12 @@ export const ConstructionPage = ({
   onGoal,
   buttons,
   jewelCogsSeen,
+  laying,
 }: {
   rawJson: string;
   buttons?: RowButtons;
   jewelCogsSeen: JewelCogsSeen | null;
+  laying: BoardLaying | null;
 } & Pick<Planned, "goal" | "onGoal">) => {
   const now = useMinute();
   const state = useGlance(rawJson);
@@ -261,6 +265,7 @@ export const ConstructionPage = ({
       buttons={buttons}
       goal={goal}
       jewelCogsSeen={jewelCogsSeen}
+      laying={laying}
       now={now}
       onGoal={onGoal}
       plan={plan}

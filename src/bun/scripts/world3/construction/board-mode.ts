@@ -31,6 +31,7 @@ import {
   boardTotals,
   type Printed,
   type Total,
+  TOTAL_NAMES,
   TOTALS,
 } from "../../../../shared/construction/totals";
 import type { ConstructionSave } from "../../../../types/construction-save";
@@ -92,12 +93,6 @@ const DRAG_SENDS = 3;
 const POLL_MS = 50;
 /** The totals follow a drag at once, but the screen may stall. */
 const TOTALS_SHOW_MS = 3000;
-
-const TOTAL_NAMES: Record<Total, string> = {
-  buildRate: "build rate",
-  playerExp: "Player XP bonus",
-  flaggyRate: "Flaggy rate",
-};
 
 const short = (n: number): string => n.toPrecision(4);
 
@@ -201,7 +196,7 @@ export const runBoard = async (
         // The screen is left in order first, then the Save decides.
         isExpected: (error) => error instanceof Doubtful,
       });
-      publish({ at: now(), off: [] });
+      publish({ at: now(), drags: done.drags, off: [] });
       return { ...done, end: "laid" };
     } catch (error) {
       if (!(error instanceof Doubtful)) {
@@ -209,7 +204,7 @@ export const runBoard = async (
       }
       const { doubt } = error;
       if (doubt.off.length > 0) {
-        publish({ at: now(), off: doubt.off });
+        publish({ at: now(), drags: done.drags, off: doubt.off });
       }
       if (hasWaited) {
         log("warn", `${doubt.reason}, after a newer Save: no Cog is moved`);

@@ -94,6 +94,10 @@ describe.skipIf(!hasBackend())("the Construction screen", () => {
   test("every Cog slot: open under a Cog, locked, or with a Flag", async () => {
     expect(await notOpen("cogs-page-1")).toEqual(ON_THE_FRAMES);
     expect(await notOpen("cogs-flags-on")).toEqual(ON_THE_FRAMES);
+    expect(await notOpen("cogs-locked")).toEqual({
+      ...ON_THE_FRAMES,
+      118: "locked",
+    });
     expect(await notOpen("made-cogs-locked")).toEqual({
       ...ON_THE_FRAMES,
       0: "locked",
@@ -111,6 +115,7 @@ describe.skipIf(!hasBackend())("the Construction screen", () => {
 
   test("the box over the selected Flag", async () => {
     expect(await readFlagBox(on("made-cogs-flag-box"), EVERY_SLOT)).toBe(115);
+    expect(await readFlagBox(on("cogs-flag-box"), EVERY_SLOT)).toBe(119);
     expect(await readFlagBox(on("cogs-flags-on"), EVERY_SLOT)).toBe("none");
     expect(await readFlagBox(on("buildings-bars-on"), EVERY_SLOT)).toBeNull();
   });
@@ -118,6 +123,7 @@ describe.skipIf(!hasBackend())("the Construction screen", () => {
   test.each([
     ["cogs-page-1", 4],
     ["cogs-flags-on", 4],
+    ["cogs-locked", 3],
     ["buildings-bars-on", null],
   ] as const)("%s: %p Flags placed", async (frame, placed) => {
     expect(await readFlagsPlaced(on(frame))).toBe(placed);

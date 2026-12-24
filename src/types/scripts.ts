@@ -9,7 +9,6 @@ import type {
 } from "@/shared/research/due";
 import type { LiveCycle } from "@/shared/sushi/live-cycle";
 import type { Selections } from "./alchemy";
-import type { OptimalStep, SolverProgress } from "./construction";
 import type { HsvColor } from "./hsv";
 import type { UpgraderStep } from "./upgrader";
 
@@ -85,13 +84,18 @@ export type ConstructionArgs =
   | ["buildings", (readonly BuildingLevel[] | undefined)?]
   | ["flags"]
   | ["collect"]
-  | ["board", CogBoardGoal, KeptBoard?];
+  | ["board", CogBoardGoal, (KeptBoard | "untouched")?];
 
 /** A total beside the Cog board that is not what the rules give. */
 export type TotalOff = { total: Total; screen: number; rules: number };
 
 /** How the last laying of the Cog board ended: with no total off it is laid. */
-export type BoardLaying = { at: number; off: TotalOff[] };
+export type BoardLaying = {
+  at: number;
+  /** How many the Run made. */
+  drags: number;
+  off: TotalOff[];
+};
 
 /** The Jewel Cogs left today as the `collect` mode last saw it in the game. */
 export type JewelCogsSeen = { left: number; seenAt: number };
@@ -199,7 +203,6 @@ export type ScriptMap = {
     args: ConstructionArgs;
     result: undefined;
   };
-  "world3.construction.apply": { args: [OptimalStep[]]; result: undefined };
   "world3.construction.trashCogs": { args: []; result: undefined };
   "world3.trapping.collectTraps": { args: [string]; result: undefined };
   "world3.trapping.placeTraps": {
@@ -323,9 +326,6 @@ export type AppState = {
   w6BossFarmer: W6BossFarmerState;
   collectTraps: { endsAt: number | null };
   placeTraps: { current: number | null };
-  constructionSolver: {
-    progress: SolverProgress | null;
-  };
   devServer: {
     port: number | null;
     armed: boolean;

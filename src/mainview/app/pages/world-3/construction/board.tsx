@@ -2,6 +2,7 @@
 // after them, and the Cog board goal.
 import { cn } from "@/lib/utils";
 import type { CogBoardGoal } from "@/shared/construction/goal";
+import type { BoardLaying } from "@/types/scripts";
 import {
   LayoutSwitch,
   type LayoutView,
@@ -25,6 +26,8 @@ export type Planned = {
   onGoal: (goal: CogBoardGoal) => void;
   view: LayoutView;
   onView: (view: LayoutView) => void;
+  /** How the Script's last laying ended; null when there was none. */
+  laying: BoardLaying | null;
 };
 
 const GoalSwitch = ({ goal, onGoal }: Pick<Planned, "goal" | "onGoal">) => (

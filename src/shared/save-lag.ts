@@ -11,3 +11,7 @@ export const newestCount = (
   (saved.at === null || saved.at < seen.seenAt + CLOUD_WRITE_INTERVAL_MS)
     ? seen.left
     : saved.left;
+
+/** The time a Save may take from the game to the app: one that comes sooner
+ *  after a change may have been written before it. */
+export const SAVE_TRAVEL_MS = 10_000;

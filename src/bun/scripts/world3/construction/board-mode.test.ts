@@ -180,7 +180,9 @@ describe("laying a plan", () => {
       trash: false,
     });
     expect(run.cogs.display).toBe(0);
-    expect(run.published).toEqual([{ at: expect.any(Number), off: [] }]);
+    expect(run.published).toEqual([
+      { at: expect.any(Number), drags: 2, off: [] },
+    ]);
     expect(said(run)).toContain("the Cog board is laid: build rate");
   });
 
@@ -302,7 +304,8 @@ describe("the totals", () => {
     const run = sim({ prints: wrong });
     expect((await run.lay()).end).toBe("off");
     expect(run.drags()).toEqual([]);
-    const [{ off } = { off: [] }] = run.published;
+    const [{ off, drags } = { off: [], drags: -1 }] = run.published;
+    expect(drags).toBe(0);
     expect(off).toHaveLength(1);
     expect(off[0]!.total).toBe("buildRate");
     expect(off[0]!.screen / off[0]!.rules).toBeCloseTo(1.03, 1);

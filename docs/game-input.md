@@ -83,7 +83,6 @@ Some Scripts have their own loop, because their read does more than check the dr
 
 Drags whose result is not checked today:
 
-- `world3/construction/construction-apply.ts` (see #475)
 - the first drag of the Compass Scripts, and the second one of `centerNode` in `class-specific/compass/compass-utils.ts`
 - `world6/farming/bean-trading-trade-crops.ts`, which only waits for the trade dialog and stops when it does not come
 

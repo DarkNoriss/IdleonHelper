@@ -7,6 +7,7 @@ import { dueWords } from "@/shared/construction/due-words";
 import { BOARD_PLACES, EMPTY, SIDE_FROM } from "@/shared/construction/rules";
 import { DueText } from "../../world-7/research/due-line";
 import { BoardDetail, type Planned } from "./board";
+import { BoardAction, type BoardButton } from "./board-action";
 import { BuildingsDetail } from "./buildings";
 import { BuildingsAction, type BuildingsButton } from "./buildings-action";
 import { CollectDetail } from "./collect";
@@ -33,6 +34,7 @@ export type RowKey = ConstructionJob;
 export type RowButtons = {
   buildings?: BuildingsButton;
   flags?: ReactNode;
+  board?: BoardButton;
   collect?: ReactNode;
 };
 
@@ -44,7 +46,11 @@ type Row = {
   now: (glance: ConstructionGlance, planned: Planned) => string;
   more: (glance: ConstructionGlance, planned: Planned) => string;
   /** The row's button and what a press does, in view also while it is closed. */
-  action?: (glance: ConstructionGlance, buttons: RowButtons) => ReactNode;
+  action?: (
+    glance: ConstructionGlance,
+    buttons: RowButtons,
+    planned: Planned
+  ) => ReactNode;
   detail: (
     glance: ConstructionGlance,
     planned: Planned,
@@ -111,6 +117,15 @@ const ROWS: readonly Row[] = [
     more: (glance, { plan }) =>
       boardPlanText(plan)?.more ??
       `${plan.kind === "planning" ? "planning…" : plan.kind === "ready" ? "" : NO_PLAN[plan.kind]} · ${boardMore(glance)}`,
+    action: (glance, { board }, { goal, laying, plan }) =>
+      board && (
+        <BoardAction
+          button={board(goal)}
+          glance={glance}
+          laying={laying}
+          plan={plan}
+        />
+      ),
     detail: (glance, planned, pointed) => (
       <BoardDetail glance={glance} planned={planned} pointed={pointed} />
     ),
@@ -174,7 +189,7 @@ export const Rows = ({
               <DueText {...dueWords(verdicts[key])} />
             </span>
           </button>
-          {action?.(glance, buttons)}
+          {action?.(glance, buttons, planned)}
           {isOpen && (
             <div className="border-t border-border-soft bg-panel-2/40 px-4 py-3">
               {detail(glance, planned, pointed)}

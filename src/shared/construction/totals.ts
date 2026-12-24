@@ -7,6 +7,12 @@ import { type ConstructionCogs, layCogs, type Rates } from "./rules";
  *  what they earn. */
 export const TOTALS = ["buildRate", "playerExp", "flaggyRate"] as const;
 export type Total = (typeof TOTALS)[number];
+
+export const TOTAL_NAMES: Record<Total, string> = {
+  buildRate: "build rate",
+  playerExp: "Player XP bonus",
+  flaggyRate: "Flaggy rate",
+};
 export type BoardTotals = Record<Total, number>;
 
 /** What a printed number can stand for: the game cuts it to three or four
