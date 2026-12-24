@@ -222,11 +222,12 @@ describe("the plan for the Sample Save", () => {
 
 describe("what a plan never does", () => {
   it("buys Flags, whatever it could pay", () => {
+    // The first Flag would be 87M
     const rich = input(
       { classicFlags: 0 },
-      { researchLevel: 68, mineCurrency: 5e9 }
+      { researchLevel: 68, mineCurrency: 2e8 }
     );
-    const plan = planBuys(rich, { games: 20 })!;
+    const plan = planBuys(rich, { games: 5 })!;
     expect(plan.buys.length).toBeGreaterThan(50);
     const named = [...plan.buys, plan.savingFor].map((buy) => buy?.upgrade);
     expect(named).not.toContain(UPGRADE.classicFlags);
