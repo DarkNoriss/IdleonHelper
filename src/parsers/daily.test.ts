@@ -50,6 +50,13 @@ const withFree = (free: number) =>
 const ultiProgress = (progress: unknown) =>
   changed("Tower", (value, i) => (i === 65 ? progress : value));
 
+/** Nothing taken today, with the legend talent Cog Lover at a level. */
+const cogLover = (level: number) => {
+  const spelunk = JSON.parse(sampleSave.data.Spelunk) as unknown[][];
+  spelunk[18]![18] = level;
+  return { OptLacc: optLacc({ 311: "n" }), Spelunk: JSON.stringify(spelunk) };
+};
+
 const RESET = {
   TimeAway: JSON.stringify({ GlobalTime: 1_800_000_000, ShopRestock: 7200 }),
 };
@@ -69,6 +76,7 @@ describe("the Daily allowances of a Save", () => {
       {
         allowance: "jewelCogs",
         left: 3,
+        aDay: 5,
         blockedBy: null,
         lostAt: LOST_AT,
         page: "world3/construction",
@@ -103,6 +111,11 @@ describe("the Daily allowances of a Save", () => {
     expect(jewelCogs(taken(6))?.left).toBe(0);
     const Gaming = Object.assign([...sampleSave.data.Gaming], { 12: "ab" });
     expect(jewelCogs({ Gaming })?.left).toBe(0);
+  });
+
+  it("carry the account's own number of Jewel Cogs a day", () => {
+    expect(jewelCogs(cogLover(0))).toMatchObject({ left: 1, aDay: 1 });
+    expect(jewelCogs(cogLover(1))).toMatchObject({ left: 3, aDay: 3 });
   });
 
   it("leave out an allowance with a number that cannot be read", () => {

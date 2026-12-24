@@ -10,6 +10,9 @@ export type DailyAllowance = {
   /** By the Save. It stands until a newer Save, also past `lostAt`: the game's
    *  clock can be hours behind ours. */
   left: number;
+  /** How many the account has a day, by the Save, for a tile that says how many
+   *  of them were used. */
+  aDay?: number | null;
   /** "unknown" when the Save does not say whether a Spare place is free. */
   blockedBy: "tooFewWaiting" | "noFreeSparePlace" | "unknown" | null;
   /** About when the rest is lost, by our clock in ms. */
@@ -149,6 +152,7 @@ const jewelCogsOf = (numbers: DailyNumbers): DailyAllowance | null => {
   return {
     allowance: "jewelCogs",
     left,
+    aDay: numbers.jewelCogsADay,
     blockedBy:
       ultiCogsWaiting < JEWEL_COG_NEEDS_WAITING
         ? "tooFewWaiting"
