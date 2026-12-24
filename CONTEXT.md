@@ -99,6 +99,10 @@ _Avoid_: Fixture, capture
 The account's game data as the app reads it: from the **Local save** first, else from the cloud save, with companions from the **Companion cache**. It lags the **Game window**: what the game shows now may not be in the **Save** yet.
 _Avoid_: Raw json, cloudsave data
 
+**Daily allowance**:
+Something the game lets the player do only so many times a day, such as taking **Jewel Cogs**. What is not used by the daily reset is lost.
+_Avoid_: Daily job, daily task (that is one of the game's own), daily
+
 **Local save**:
 The game's own copy of the account on the PC it runs on (`mySave` in its LevelDB), written every few minutes. The app turns it into the **Save**'s shape with the game's own cloud-save builder, read from the installed game.
 _Avoid_: mySave, local file, LevelDB save
@@ -440,3 +444,101 @@ _Avoid_: Forecast (alone, that is a **Burst**'s), prediction, projection
 **Research session**:
 All the **Research Cycles** of one **Research Auto** **Queue item**, each with the summary it left. **Auto session** and **Cycle summary** stay the Sushi Station's.
 _Avoid_: Auto session, history
+
+### Construction
+
+**Construction**:
+The World 3 feature with two parts: the **Cog board**, which makes the build rate, and the **Buildings** the build rate is spent on. The game opens both from the Codex, on any map.
+_Avoid_: Workbench, W3
+
+**Cog board**:
+The 12 by 8 grid of places for **Cogs** on the Construction screen. A **Cog** counts only while it lies on the board.
+_Avoid_: Board (alone, that is the Sushi Station's), grid
+
+**Cog**:
+A piece that lies on the **Cog board** and adds to the build rate, the **Flaggy rate** or the Construction EXP, by itself or by boosting the **Cogs** around it.
+_Avoid_: Gear, item
+
+**Player cog**:
+A character placed as a **Cog**. It is the only kind that earns Construction EXP, and off the board the same character makes new **Cogs**.
+_Avoid_: Character cog, player
+
+**Jewel Cog**:
+A **Cog** the game gives in place of an Ulti Cog when one is collected with enough still waiting. Only a few can be had each day, and those not taken are lost at the daily reset.
+_Avoid_: Crystal Cog, daily cog
+
+**Small cog**:
+A **Cog** that lies only in a **Side column** and raises the whole of one of the board's three rates.
+_Avoid_: Tiny cog, side cog
+
+**Spare place**:
+A place for a **Cog** that lies neither on the **Cog board** nor in a **Side column** and makes no **Cogs**. New **Cogs** go there, and with none free the daily ones are lost.
+_Avoid_: Spare slot, inventory, shelf
+
+**Surplus Cog**:
+A **Cog** on a **Spare place** that no good **Cog board** would use, because enough other **Cogs** that stay are at least as good in everything it gives.
+_Avoid_: Spare (that is any **Cog** off the board), junk, bad cog
+
+**Side column**:
+One of the two columns of 12 places left and right of the **Cog board**, for **Small cogs**.
+_Avoid_: Left slots, right slots, new slots
+
+**Cog slot**:
+One place on the **Cog board** or in a **Side column**. It is locked until a **Flag** has filled it.
+_Avoid_: Slot (alone, that is the Sushi Station's), cell, tile
+
+**Flag**:
+A marker the player puts on a locked **Cog slot**, which fills at the **Flaggy rate** until the slot unlocks. Only a few can stand at once.
+_Avoid_: Unlock, pole
+
+**Flaggy rate**:
+How fast the **Cog board** fills the **Flags**.
+_Avoid_: Flag speed, flags
+
+**Cog board goal**:
+What the **Cog board** and its **Side columns** are laid for: Auto (**Flags** first while a **Cog slot** is locked, then build rate and Construction EXP alike), Flags first, build rate or EXP.
+_Avoid_: Priority (that is the Sushi Station's), target, balance
+
+**Building**:
+Something **Construction** levels up with materials and build rate: a machine, a wizard tower or a shrine.
+_Avoid_: Tower (for all three), upgrade (alone)
+
+**Build slot**:
+One of the places a **Building** must hold for the build rate to reach it. Each one gets the full build rate.
+_Avoid_: Queue, Slot
+
+**Trimmed slot**:
+A **Build slot** that builds several times faster than the others. They are always the first ones.
+_Avoid_: Gilded slot, golden slot
+
+**Full Building**:
+A **Building** whose next level has all the build rate it needs. It holds its **Build slot** and takes nothing more in until the player finishes the level.
+_Avoid_: Ready, done
+
+**Unpaid level**:
+A finished level of a **Building** whose salts are not paid yet. It gives nothing until then, and the **Building** cannot go back into a **Build slot**.
+_Avoid_: Built, pending level
+
+**Building order**:
+The order in which **Buildings** get the **Build slots**, the **Trimmed slots** first: one fixed list of goals for every player, and past those the quickest next level.
+_Avoid_: Buy order (that is Research's), priority
+
+**Construction Auto**:
+The mode of the Construction **Script** that does all of its jobs in turn, one **Construction Cycle** per **Run**, until the player stops it. **Auto** alone always means the Sushi Station's.
+_Avoid_: Auto (alone), Construction bot
+
+**Construction Cycle**:
+One **Run** of **Construction Auto** in which something was due: the **Buildings**, the **Flags**, the trashing of **Surplus Cogs**, the **Cog board** and the collecting of new **Cogs**. A **Run** that finds nothing due sends no input and is not one. **Cycle** alone always means the Sushi Station's.
+_Avoid_: Cycle (alone), visit
+
+**Construction session**:
+All the **Construction Cycles** of one **Construction Auto** **Queue item**, each with the summary it left.
+_Avoid_: Auto session, history
+
+**Untouched board**:
+The **Cog board** and the **Side columns** as they lay before the Construction **Script** first moved a **Cog**, counted with today's levels and bonuses. The gain of **Construction Auto** is what the rates are against what this would give at the same moment.
+_Avoid_: baseline, old board, **Untouched layout** (that is Research's)
+
+**Construction page**:
+The page that shows the **Cog board**, the **Flags**, the **Buildings** and the new **Cogs** as the **Save** has them, with one row per job of **Construction Auto**: its switch, its reason, its gain and the button that runs it once. Below them is what comes later and the past **Construction Cycles**. It clicks nothing in the game itself.
+_Avoid_: Construction advisor (**Advisor** is the Sushi Station's), solver page
