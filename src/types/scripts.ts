@@ -355,6 +355,8 @@ export type AppState = {
   /** Auto's Live Cycle (#278): the Cycle it plays or just ended; null until one starts. */
   sushiAuto: LiveCycle | null;
   constructionJewelCogs: JewelCogsSeen | null;
+  /** As counted on the Buildings tab; null before a Run has seen it. */
+  constructionTrimmedSlots: number | null;
   constructionBoard: BoardLaying | null;
   constructionAuto: ConstructionAutoState | null;
   researchTrip: ResearchTripState;

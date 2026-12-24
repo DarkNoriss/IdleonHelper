@@ -54,6 +54,7 @@ import { readTotals } from "./construction-screen";
 import { noFlagMoved, placeFlags } from "./flags-mode";
 import { watchFrozen } from "./frozen-game";
 import { type Goer, trash, type TrashingDeps } from "./trash-mode";
+import type { TrimmedMemory } from "./trimmed-memory";
 import {
   closeConstruction,
   openCogs,
@@ -64,6 +65,7 @@ import {
 export type AutoDeps = LayDeps &
   TrashingDeps & {
     auto: AutoMemory;
+    trimmed: TrimmedMemory;
     /** The Queue item's id. */
     sessionId: string;
     settings: ConstructionSettings;
@@ -190,7 +192,7 @@ export const runConstructionAuto = async (
       save: is?.save ?? account,
       layout: is?.layout ?? null,
       receivedAt: latest.lastUpdated ?? latest.receivedAt,
-      trimmedSlots: auto.trimmedSlots(),
+      trimmedSlots: deps.trimmed.count(),
       untouched,
       goal,
       switches,
@@ -296,6 +298,7 @@ export const runConstructionAuto = async (
     );
   }
   auto.sawBuildings(look.due);
+  const { fills } = look;
   let verdicts = decide(look);
   const isAsked = (job: ConstructionJob): boolean =>
     asked === "all" || asked.includes(job);
@@ -420,9 +423,6 @@ export const runConstructionAuto = async (
       await onBuildingsTab(inside, account, undefined, built);
     } finally {
       account = built.save;
-      if (built.trimmedSlots !== null) {
-        auto.sawTrimmedSlots(built.trimmedSlots);
-      }
     }
   };
 
@@ -661,7 +661,7 @@ export const runConstructionAuto = async (
         save: end === null ? account : withCogsOf(account, end.save),
         layout: end?.layout ?? null,
         receivedAt: now(),
-        trimmedSlots: auto.trimmedSlots(),
+        trimmedSlots: deps.trimmed.count(),
         untouched,
       });
     } catch (error) {
@@ -714,6 +714,7 @@ export const runConstructionAuto = async (
       slot,
       filled: filledOf.get(slot)!,
       price: cogSlotPrice(slot),
+      perHour: fills?.flags.find((one) => one.slot === slot)?.perHour ?? null,
     })),
     opened: flagged.opened,
     saved: {
@@ -728,10 +729,14 @@ export const runConstructionAuto = async (
                 building: one.building,
                 level: one.level,
                 progress: one.progress,
+                perHour:
+                  fills?.buildings.find((of) => of.building === building)
+                    ?.perHour ?? null,
               },
             ];
       }),
     },
+    leaves: after?.fills ?? null,
   });
   if (stop !== null) {
     auto.ends(null, null);

@@ -29,5 +29,6 @@ export const sampleCycle = (
   flags: [],
   opened: [],
   saved: { gameClock: null, buildings: [] },
+  leaves: null,
   ...edit,
 });

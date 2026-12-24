@@ -2,11 +2,18 @@
 // what a Save says is due with the plan for it, the drags to a plan's board,
 // and how the account stands after a Construction Cycle.
 
+import {
+  trimmedSlots,
+  trimmedSlotsSeen,
+  trimmedSpeed,
+} from "../../../../shared/construction/buildings";
 import { orderDrags } from "../../../../shared/construction/cog-drags";
 import {
   lockedCogSlots,
   openingHours,
+  standingFlags,
 } from "../../../../shared/construction/cog-slots";
+import type { Fills } from "../../../../shared/construction/cycle-summary";
 import {
   type ConstructionSwitches,
   type DueSave,
@@ -75,6 +82,8 @@ export type Look = {
   /** Null without a layout, or a reason why there is none. */
   plan: LookPlan | { failed: string } | null;
   rates: { now: Rates; untouched: Rates } | null;
+  /** Null without a layout. */
+  fills: Fills | null;
   /** What the Save lacks to check the totals by; null when nothing. */
   totalsUnknown: string | null;
 };
@@ -90,7 +99,7 @@ export type OrderRequest = {
 export type Order = Pick<CogPlan, "drags">;
 
 export type AfterRequest = AsOf & { ask: "after" };
-export type After = Pick<Look, "due" | "rates">;
+export type After = Pick<Look, "due" | "rates" | "fills">;
 
 const HOUR_MS = 60 * 60_000;
 
@@ -105,7 +114,7 @@ const dueOf = (
 ): DueSave => {
   const due = dueSave(save, receivedAt, {
     account,
-    trimmedSlots: trimmedSlots ?? undefined,
+    trimmedSlots: trimmedSlotsSeen(save, trimmedSlots),
   });
   if (layout === null) {
     return due;
@@ -151,6 +160,43 @@ const ratesOf = (
   };
 };
 
+const fillsOf = (
+  { save, layout, trimmedSlots: kept }: AsOf,
+  account: ConstructionCogs
+): Fills | null => {
+  if (layout === null) {
+    return null;
+  }
+  const board = layCogs(account);
+  const { buildRate } = board.rates();
+  const seen = trimmedSlotsSeen(save, kept);
+  const proven = trimmedSlots(save);
+  const speed = trimmedSpeed(save);
+  const perHour = (slot: number): number | null =>
+    slot < (seen ?? proven.atLeast)
+      ? speed && speed * buildRate
+      : seen !== undefined || proven.exact
+        ? buildRate
+        : null;
+  return {
+    flags: standingFlags(save).map((slot) => ({
+      slot,
+      perHour: board.flagRate(slot),
+    })),
+    buildings: save.buildSlots.flatMap((building, slot) =>
+      typeof building === "number"
+        ? [
+            {
+              building,
+              level: save.buildings[building]?.level ?? null,
+              perHour: perHour(slot),
+            },
+          ]
+        : []
+    ),
+  };
+};
+
 /** The Cog slots whose Flag is full by then. */
 const opensBy = (
   save: ConstructionSave,
@@ -190,6 +236,7 @@ export const lookJob = (request: LookRequest): Look => {
     due: dueOf(request, account),
     plan: null,
     rates: ratesOf(request, account),
+    fills: fillsOf(request, account),
     totalsUnknown: null,
   };
   if (layout === null) {
@@ -246,5 +293,9 @@ export const orderJob = ({ save, layout, target }: OrderRequest): Order => {
 
 export const afterJob = (request: AfterRequest): After => {
   const account = accountOf(request);
-  return { due: dueOf(request, account), rates: ratesOf(request, account) };
+  return {
+    due: dueOf(request, account),
+    rates: ratesOf(request, account),
+    fills: fillsOf(request, account),
+  };
 };

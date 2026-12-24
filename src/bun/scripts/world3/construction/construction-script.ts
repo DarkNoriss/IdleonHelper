@@ -12,7 +12,7 @@ import { always, defineScript, type NextRun } from "../../define-script";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { closePanels } from "../../game-nav/world-map";
 import { constructionCycles } from "./app-cycles";
-import { cogMemory, untouchedBoard } from "./app-memory";
+import { cogMemory, trimmedMemory, untouchedBoard } from "./app-memory";
 import { runConstructionAuto } from "./auto";
 import { createAutoMemory } from "./auto-memory";
 import { runBoard } from "./board-mode";
@@ -106,6 +106,7 @@ export default defineScript<ConstructionArgs, AutoRun | undefined>({
             ...deps,
             auto,
             memory: cogMemory,
+            trimmed: trimmedMemory,
             sessionId,
             settings: settingsOf(args[1]),
             look: (request) => planning.answer(request, token),
@@ -132,7 +133,7 @@ export default defineScript<ConstructionArgs, AutoRun | undefined>({
         }
       }
       case "buildings":
-        await runBuildings(deps, args[1]);
+        await runBuildings({ ...deps, trimmed: trimmedMemory }, args[1]);
         return undefined;
       case "flags":
         await runFlags(deps);

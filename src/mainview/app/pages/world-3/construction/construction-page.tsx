@@ -259,6 +259,7 @@ export const ConstructionPage = ({
   onGoal,
   buttons,
   jewelCogsSeen,
+  trimmedSeen = null,
   laying,
   auto = NO_AUTO,
   autoButton,
@@ -268,10 +269,12 @@ export const ConstructionPage = ({
   autoButton?: ReactNode;
   buttons?: RowButtons;
   jewelCogsSeen: JewelCogsSeen | null;
+  /** The Trimmed slots as the screen last showed them. */
+  trimmedSeen?: number | null;
   laying: BoardLaying | null;
 } & Pick<Planned, "goal" | "onGoal">) => {
   const now = useMinute();
-  const state = useGlance(rawJson);
+  const state = useGlance(rawJson, trimmedSeen);
   const plan = useBoardPlan(
     state.kind === "ready" && !isLocked(state.glance) ? state.rawJson : null,
     goal,

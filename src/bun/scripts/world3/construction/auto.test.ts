@@ -120,6 +120,7 @@ const world = (
   const memory = createCogMemory();
   const kept: ConstructionCycleSummary[] = [];
   const layings: BoardLaying[] = [];
+  let trimmedSeen: number | null = null;
   const asked: string[] = [];
   const clicksAtLook: number[] = [];
   const play = (
@@ -130,6 +131,12 @@ const world = (
       ...run.deps,
       auto,
       memory,
+      trimmed: {
+        count: () => trimmedSeen,
+        saw: (count) => {
+          trimmedSeen = count;
+        },
+      },
       sessionId,
       settings: { goal: "auto", switches },
       look: async (request) => {

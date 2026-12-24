@@ -70,6 +70,7 @@ const Construction = () => {
   const rawJson = useRawJsonStore((s) => s.rawJson);
   const { auto, settings } = useAutoView();
   const jewelCogsSeen = useMainState("constructionJewelCogs") ?? null;
+  const trimmedSeen = useMainState("constructionTrimmedSlots") ?? null;
   const laying = useMainState("constructionBoard") ?? null;
   const setSettings = useUiPrefsStore((s) => s.setConstructionAuto);
   return (
@@ -93,6 +94,7 @@ const Construction = () => {
           laying={laying}
           onGoal={(next) => setSettings({ goal: next })}
           rawJson={rawJson}
+          trimmedSeen={trimmedSeen}
         />
       </div>
     </>

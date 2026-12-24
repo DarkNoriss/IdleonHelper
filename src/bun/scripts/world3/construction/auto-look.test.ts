@@ -74,6 +74,30 @@ describe("a look", () => {
   });
 });
 
+describe("what fills by itself", () => {
+  test("a Trimmed slot builds faster, and an unknown one is not guessed", () => {
+    const rates = (trimmedSlots: number | null) =>
+      lookJob({ ...REQUEST, trimmedSlots }).fills!.buildings.map(
+        ({ perHour }) => perHour
+      );
+    const [first, , , fourth] = rates(3);
+    expect(first!).toBeGreaterThan(fourth!);
+    expect(rates(4)[3]).toBe(first!);
+    // The Sample Save proves at least 3.
+    expect(rates(1)).toEqual([first!, first!, first!, fourth!]);
+    expect(rates(null)).toEqual([first!, first!, first!, null]);
+  });
+
+  test("each Flag by the boosts on its Cog slot; nothing without a layout", () => {
+    const { flags } = lookJob(REQUEST).fills!;
+    expect(flags.map(({ slot }) => slot).sort((a, b) => a - b)).toEqual([
+      115, 116, 117, 118,
+    ]);
+    expect(flags.every(({ perHour }) => perHour! > 0)).toBe(true);
+    expect(lookJob({ ...REQUEST, layout: null }).fills).toBeNull();
+  });
+});
+
 test("the drags to a plan leave out a Cog that is gone since", () => {
   const { layout: target, drags } = planOf();
   expect(orderJob({ ask: "order", save, layout, target }).drags).toEqual(drags);

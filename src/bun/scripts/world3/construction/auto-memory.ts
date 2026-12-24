@@ -60,7 +60,6 @@ export const createAutoMemory = (
   let frozen = createBackOffState();
   /** The age of the first Save since the app started. */
   let firstSave: number | null = null;
-  let trimmedSlots: number | null = null;
   /** When each Building in a Trimmed slot is Full, by the last look. */
   const fullAt = new Map<number, number>();
 
@@ -143,10 +142,6 @@ export const createAutoMemory = (
     stopLaying: (formulaOff: TotalOff[]): void => set({ formulaOff }),
 
     // ── What the Save does not say ─────────────────────────────────────────
-    trimmedSlots: (): number | null => trimmedSlots,
-    sawTrimmedSlots: (count: number): void => {
-      trimmedSlots = count;
-    },
     sawBuildings: ({ buildings, receivedAt }: DueSave): void => {
       for (const { building, counts, full, hours } of buildings.levelling) {
         if (counts !== true || receivedAt === null) {

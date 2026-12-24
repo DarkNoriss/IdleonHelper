@@ -14,6 +14,16 @@ export type ConstructionCycleEnd =
   | "frozen"
   | "stopped";
 
+/** What fills by itself: a Flag's Cog slot, or a Building in a Build slot.
+ *  `perHour` is null where that is not known. */
+export type FlagFills = { slot: number; perHour: number | null };
+export type BuildingFills = {
+  building: number;
+  level: number | null;
+  perHour: number | null;
+};
+export type Fills = { flags: FlagFills[]; buildings: BuildingFills[] };
+
 export type ConstructionCycleSummary = RunSummary & {
   ended: ConstructionCycleEnd;
   /** What went wrong; null when nothing did. */
@@ -68,7 +78,7 @@ export type ConstructionCycleSummary = RunSummary & {
 
   // ── Flags ───────────────────────────────────────────────────────────────
   /** The Cog slot of each placed Flag at the start. */
-  flags: { slot: number; filled: number; price: number }[];
+  flags: (FlagFills & { filled: number; price: number })[];
   /** The places whose Cog slot opened. */
   opened: number[];
 
@@ -77,12 +87,10 @@ export type ConstructionCycleSummary = RunSummary & {
     /** The game's clock when it wrote it, s. */
     gameClock: number | null;
     /** What is in the Build slots. */
-    buildings: {
-      building: number;
-      level: number | null;
-      progress: number | null;
-    }[];
+    buildings: (BuildingFills & { progress: number | null })[];
   };
+  /** What fills after it; null when that was not counted. */
+  leaves: Fills | null;
 };
 
 /** How many the page lists. */

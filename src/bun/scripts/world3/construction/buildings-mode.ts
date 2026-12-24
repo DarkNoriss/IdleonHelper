@@ -52,6 +52,7 @@ import {
   readPrice,
   readSelected,
 } from "./construction-screen";
+import type { TrimmedMemory } from "./trimmed-memory";
 import {
   inConstruction,
   type ModeDeps,
@@ -112,8 +113,6 @@ export type BuildingsDone = {
   takenOut: number[];
   putIn: { building: number; slot: number }[];
   missingSalts: BuildingsPlan["missingSalts"];
-  /** On the screen; null when it did not come to that. */
-  trimmedSlots: number | null;
   /** The Save with what the screen said and the job did. */
   save: ConstructionSave;
 };
@@ -124,7 +123,6 @@ export const nothingBuilt = (save: ConstructionSave): BuildingsDone => ({
   takenOut: [],
   putIn: [],
   missingSalts: [],
-  trimmedSlots: null,
   save,
 });
 
@@ -149,7 +147,7 @@ const doneText = ({ finished, paid, takenOut, putIn }: BuildingsDone): string =>
     .join("; ");
 
 export const runBuildings = async (
-  deps: ModeDeps,
+  deps: BuildingsDeps,
   list?: readonly BuildingLevel[]
 ): Promise<void> => {
   const problem = list === undefined ? null : listProblem(list);
@@ -164,9 +162,14 @@ export const runBuildings = async (
   }
 };
 
+export type BuildingsDeps = ModeDeps & {
+  /** Keeps how many Trimmed slots the screen shows. */
+  trimmed?: Pick<TrimmedMemory, "saw">;
+};
+
 /** The job, with Construction open. */
 export const onBuildingsTab = async (
-  deps: ModeDeps,
+  deps: BuildingsDeps,
   saved: ConstructionSave,
   list: readonly BuildingLevel[] | undefined,
   done: BuildingsDone = nothingBuilt(saved)
@@ -851,7 +854,7 @@ export const onBuildingsTab = async (
     const slots = await buildSlots();
     // They are the first ones, also where one of them does not read.
     const trimmedSlots = slots.findLastIndex((slot) => slot?.trimmed) + 1;
-    done.trimmedSlots = trimmedSlots;
+    deps.trimmed?.saw(trimmedSlots);
     log("info", `Trimmed slots on the screen: ${trimmedSlots}`);
     await readAllBuildSlots(slots);
 

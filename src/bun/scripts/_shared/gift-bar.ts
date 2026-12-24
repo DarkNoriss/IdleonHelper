@@ -37,7 +37,9 @@ export const isGiftBar = (
     );
   });
 
-const readGiftBar = async (game: Pick<Game, "readSlots">): Promise<boolean> =>
+export const readGiftBar = async (
+  game: Pick<Game, "readSlots">
+): Promise<boolean> =>
   isGiftBar(
     (
       await game.readSlots({
@@ -72,7 +74,8 @@ export type OffGiftBar = {
   readonly keepOff: (points: readonly Point[]) => Promise<void>;
 };
 
-/** Made while the bar is in view: a panel opened over it may hide it. */
+/** Made while the bar is in view: an open panel is drawn over it (live
+ *  2026-12-24). */
 export const keepOffGiftBar = async (game: Game): Promise<OffGiftBar> => {
   let isThere = await readGiftBar(game);
   const keepOff = async (points: readonly Point[]): Promise<void> => {
