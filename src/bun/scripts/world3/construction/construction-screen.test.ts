@@ -162,6 +162,12 @@ describe.skipIf(!hasBackend())("the Construction screen", () => {
       ...Array.from({ length: 7 }, () => "empty" as const),
     ]);
     expect(await count("cogs-page-8")).toEqual({ empty: 9, small: 6 });
+    // An Ulti Cog with an arrow to the left.
+    expect(await count("cogs-shelf-new-cog")).toEqual({
+      cog: 1,
+      empty: 8,
+      small: 6,
+    });
   });
 
   test("how many Cogs wait at each maker", async () => {
@@ -173,6 +179,8 @@ describe.skipIf(!hasBackend())("the Construction screen", () => {
       return counts;
     };
     expect(await waiting("cogs-shelf-open")).toEqual([55, 34, 26, 18]);
+    expect(await waiting("cogs-shelf-none")).toEqual([55, 34, 26, 0]);
+    expect(await waiting("cogs-shelf-new-cog")).toEqual([55, 34, 26, 12]);
     expect(await waiting("made-cogs-shelf-counts")).toEqual([90, 7, 100, 0]);
     // The shelf is shut.
     expect(await waiting("cogs-page-1")).toEqual([null, null, null, null]);

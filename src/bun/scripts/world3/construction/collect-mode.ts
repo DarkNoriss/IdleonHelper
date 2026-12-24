@@ -2,12 +2,21 @@
 // the best maker down, until only the Spare places kept free are left.
 //
 // A new Cog goes to the first empty Spare place. So a click counts when the
-// screen shows a Cog on that place, and its picture says whether it is a Jewel
-// Cog. One that has been collected cannot be put back.
+// screen shows a Cog on that place, whatever it looks like; its picture says
+// whether it is a Jewel Cog. One that has been collected cannot be put back.
+//
+// A Jewel Cog takes no Ulti Cog but empties their maker. That costs none: on a
+// grown account 11 wait again within a second, and only the last few of many
+// take hours (docs/game-data/construction.md#jewel-cogs). So the Jewel Cogs,
+// which lapse at the daily reset, come first.
 
 import { SPARE_PAGE } from "../../../../shared/construction/cog-drags";
 import { COG_MAKERS } from "../../../../shared/construction/makers";
-import { makerName } from "../../../../shared/construction/place-words";
+import {
+  makerName,
+  placeText,
+} from "../../../../shared/construction/place-words";
+import { SPARE_FROM } from "../../../../shared/construction/rules";
 import { sparePlacesKeptFree } from "../../../../shared/construction/spare-places";
 import {
   JEWEL_COG_NEEDS_WAITING,
@@ -72,7 +81,7 @@ const collect = async (
     left: jewelCogsLeft(saved.daily),
     at: snapshot?.lastUpdated ?? snapshot?.receivedAt ?? null,
   });
-  const taken = { jewel: 0, byMaker: COG_MAKERS.map(() => 0) };
+  const taken = { jewel: 0, byMaker: COG_MAKERS.map(() => 0), unknown: 0 };
 
   // ── Spare places ─────────────────────────────────────────────────────────
 
@@ -125,11 +134,20 @@ const collect = async (
   const take = async (maker: number, spare: number): Promise<SpareSeen> => {
     const place = spare % SPARE_PAGE;
     let seen: SpareSeen = "empty";
+    let before: SpareSeen[] | null = null;
     await reachOrStop(deps, `collect from the ${makerName(maker)} maker`, {
       read: async () => {
-        seen = (await readSpares(game))[place]!;
-        // Something over the place is no Cog.
-        return seen === "other" ? null : seen;
+        const page = await readSpares(game);
+        seen = page[place]!;
+        if (seen === "empty") {
+          before = page;
+        }
+        // A Cog of a picture that is not known, unless other places changed
+        // too: then something lies over them.
+        const isAlone = before?.every(
+          (was, i) => i === place || was === page[i]
+        );
+        return seen === "other" && !isAlone ? null : seen;
       },
       isThere: (state) => state !== "empty",
       click: collectPoint(maker),
@@ -138,7 +156,12 @@ const collect = async (
   };
 
   /** Counts it, and learns from it how many Jewel Cogs are left. */
-  const took = (maker: number, cog: SpareSeen, couldBeJewel: boolean): void => {
+  const took = (
+    maker: number,
+    spare: number,
+    cog: SpareSeen,
+    couldBeJewel: boolean
+  ): void => {
     if (cog === "small") {
       // The game put it there, and the Cog of the click elsewhere, if any.
       if (couldBeJewel) {
@@ -151,6 +174,17 @@ const collect = async (
       // One more than there should have been: how many a day is not known.
       knowLeft(left === null || left === 0 ? null : left - 1);
       return;
+    }
+    if (cog === "other") {
+      log(
+        "warn",
+        `the picture of the Cog on ${placeText(SPARE_FROM + spare)} is not known`
+      );
+      if (couldBeJewel) {
+        taken.unknown++;
+        knowLeft(null);
+        return;
+      }
     }
     taken.byMaker[maker]!++;
     if (couldBeJewel) {
@@ -165,6 +199,7 @@ const collect = async (
       ...taken.byMaker.map(
         (n, maker) => n > 0 && count(n, `${makerName(maker)} Cog`)
       ),
+      taken.unknown > 0 && `${count(taken.unknown, "Cog")} of a kind not known`,
     ]
       .filter((part) => part !== false)
       .join(", ");
@@ -203,8 +238,8 @@ const collect = async (
           }
           throw error;
         }
-        took(maker, cog, couldBeJewel);
-        isRefilling = cog === "jewel";
+        took(maker, spare, cog, couldBeJewel);
+        isRefilling = cog === "jewel" || (cog === "other" && couldBeJewel);
         room--;
       }
     }

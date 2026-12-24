@@ -47,6 +47,8 @@ export type CogsOptions = {
   jewelCogsLeft?: number;
   /** The Ulti Cogs that wait again a second after a Jewel Cog. */
   refill?: number;
+  /** What a collected Cog looks like; a plain Cog unless said. */
+  looks?: "cog" | "other";
   save: RawJson | null;
   at?: SimState["at"];
   tab?: SimState["tab"];
@@ -67,7 +69,6 @@ const PICTURES: Record<SpareSeen, { bright: number; mask: number }> = {
   small: { bright: 120, mask: -546_796_951 },
   other: { bright: 300, mask: 77 },
 };
-const NONE_WAITING = [229_188_948, 962_480_540, 2_129_828_235, -1_989_268_749];
 const SPARES = Array.from({ length: 120 }, (_, spare) => spare);
 
 const FLAGS = 4;
@@ -172,12 +173,12 @@ export const createCogsSim = (options: CogsOptions) => {
       cogs.jewelCogsLeft--;
       cogs.waiting[3] = 0;
       refillIn = 1000;
-      cogs.spares[spare] = "jewel";
+      cogs.spares[spare] = options.looks === "other" ? "other" : "jewel";
       cogs.did.push(`jewel to ${spare}`);
       return;
     }
     cogs.waiting[maker]!--;
-    cogs.spares[spare] = "cog";
+    cogs.spares[spare] = options.looks ?? "cog";
     cogs.did.push(`cog of ${maker} to ${spare}`);
   };
 
@@ -304,14 +305,14 @@ export const createCogsSim = (options: CogsOptions) => {
               : cogs.spares[spare]!;
             return { ...nothing, ...PICTURES[seen] };
           });
-        case "46x14":
+        case "44x14":
           return positions.map(({ y }) => {
-            const maker = (y - 112) / 95;
+            const maker = (y - 129) / 95;
             const isNone =
               cogs.switches.shelf &&
               cogs.waiting[maker] === 0 &&
               !isCovered(`waiting ${maker}`);
-            return { ...nothing, mask: isNone ? NONE_WAITING[maker]! : 4 };
+            return { ...nothing, mask: isNone ? 1_076_685_433 : 4 };
           });
         case "44x10": {
           const { selected } = cogs;

@@ -152,7 +152,7 @@ after a collect: P = need(n - 2) + (need(n - 1) - need(n - 2)) x the share it ha
 
 `K` was measured as one factor (10.02) and its parts were not checked one by one. A click takes one Cog into the first free Spare place, and does nothing without one. `P` never stops and never falls by itself.
 
-The open Cog shelf shows "55 LEFT" at each maker, and at one where none waits "LV70+", the maker's level, in its place (game code; the first was seen live, the second not). A Cog's picture on a Spare place tells a Jewel Cog, a maker's Cog and a Small cog apart, but not every kind and tier: some differ only by colour.
+The open Cog shelf shows "55 LEFT" at each maker, and at one where none waits "LV70+", the maker's level, in its place (both seen live at the Ulti maker, the second on 2026-12-24). COLLECT is dark there then, and looks the same at all four makers. A Cog's picture on a Spare place tells a Jewel Cog, a maker's Cog and a Small cog apart, but not every kind and tier: some differ only by colour.
 
 ### Jewel Cogs
 
@@ -162,7 +162,17 @@ A click on the Ulti maker gives a Jewel Cog in place of the Ulti Cog when all of
 2. **6 or more Ulti Cogs wait**: `Tower[65] >= 31,250,000`. The click takes one off first and then asks for more than 4; the game's text says "while there are 5+ left". Idleoneer agrees.
 3. `OptLacc[414] < 1 + 2 x Spelunk[18][18]`, the legend talent Cog Lover: 5 a day here.
 
-It adds 1 to `OptLacc[414]` and sets `Tower[65]` to 0. Those not taken are lost at the daily reset (`TimeAway.ShopRestock`, [research.md](research.md#clocks)). If the game was closed over the reset, the Save holds the old count; that the game resets at its next start then is a `guess`.
+It adds 1 to `OptLacc[414]` and sets `Tower[65]` to 0, so **a Jewel Cog takes the place of all the Ulti Cogs that wait**. **Verified** on 2026-12-24: 18 waited, and after each of five Jewel Cogs the shelf showed none, then 11. The Save after it had `OptLacc[414]` at 5 and six new Cogs, those five and one Ulti Cog.
+
+That costs next to nothing, as each Cog that waits takes 5 times the progress of the one before. The Ulti maker made 1.48e11 progress a second here (two Saves 241 s apart), and from nothing it has (worked out; 11, 12 and 14 were also seen):
+
+| Waiting | 6      | 11    | 12    | 13   | 14   | 15    | 16     | 17    | 18   |
+| ------- | ------ | ----- | ----- | ---- | ---- | ----- | ------ | ----- | ---- |
+| After   | 0.2 ms | 0.7 s | 3.3 s | 16 s | 82 s | 7 min | 35 min | 2.9 h | 14 h |
+
+A Cog that waits is only a count: the formula for its numbers has the maker and the level `L` in it, not how many wait. That they are rolled at the click is a `guess`. So on such an account room is what limits collecting, not the maker. On an account where the 6 take hours, taking the Ulti Cogs above 6 first would gain those.
+
+Those not taken are lost at the daily reset (`TimeAway.ShopRestock`, [research.md](research.md#clocks)). If the game was closed over the reset, the Save holds the old count; that the game resets at its next start then is a `guess`.
 
 The dashboard shows them as a **Daily allowance** (`src/shared/daily-allowance.ts`). The other one, the gem-boss counter `OptLacc[195]`, is set to 0 in the same reset (game code, #477). That it counts to 600 by 4 a kill is what `src/parsers/boss-farmer.ts` goes by; where that comes from is not written down, so take it as a `guess`.
 
