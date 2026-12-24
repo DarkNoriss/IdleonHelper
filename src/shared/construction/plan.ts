@@ -18,6 +18,7 @@ import {
   isMaker,
   makerAt,
 } from "./cog-moves";
+import { standingFlags } from "./cog-slots";
 import { type CogTable, cogTable } from "./cog-table";
 import {
   type CogBoardGoal,
@@ -70,6 +71,8 @@ export type PlanOptions = {
   layout?: ArrayLike<number>;
   /** "board" leaves the Side columns and the makers as they are. */
   scope?: "all" | "board";
+  /** The Flags stay on the Cog slots they stand on: the player moves them. */
+  flagsStay?: boolean;
   /** Of each search. A plan takes at least one, and one more to see that
    *  nothing better comes of it. */
   steps?: number;
@@ -96,7 +99,12 @@ export const planCogs = (
   const { steps = STEPS } = options;
   const start = Int16Array.from(options.layout ?? account.layout);
   const weights = typeof goal === "string" ? goalWeights(save, goal) : goal;
-  const job: Job = { save, account, scope, steps, weights };
+  const score = goalScore(
+    save,
+    weights,
+    options.flagsStay ? standingFlags(save) : undefined
+  );
+  const job: Job = { save, account, scope, steps, weights, score };
 
   const order = (layout: ArrayLike<number>): DragOrder =>
     orderDrags(save, account, start, layout);
@@ -133,7 +141,6 @@ export const planCogs = (
     ({ drags } = next);
   }
 
-  const score = goalScore(save, weights);
   const now = layCogs(account, start);
   const before = layCogs(account, base);
   let planned = layCogs(account, layout);
@@ -196,14 +203,14 @@ type Job = {
   scope: "all" | "board";
   steps: number;
   weights: GoalWeights;
+  score: (board: CogBoard) => number;
 };
 
 type Laid = { layout: Int16Array; value: number };
 
 /** The best layout found, or null when it is not worth laying. */
 const searchFrom = (job: Job, start: Int16Array): Int16Array | null => {
-  const { save, account, weights, scope } = job;
-  const score = goalScore(save, weights);
+  const { save, account, score, scope } = job;
   const rules = cogRules(save, account, start, scope);
   const settled = settleSideColumns(job, rules, start);
 
@@ -480,11 +487,10 @@ const finish = (job: Job, start: Int16Array, found: Int16Array): Finished => {
 
 /** Makes every single swap that is worth its drags, until none is left. */
 const climb = (
-  { save, account, weights, scope }: Job,
+  { save, account, score, scope }: Job,
   start: Int16Array,
   from: Int16Array
 ): Int16Array => {
-  const score = goalScore(save, weights);
   const rules = cogRules(save, account, start, scope);
   const { board, move, keep, takeBack } = cogTable(account, rules, from);
   const at = board.layout;
@@ -530,11 +536,10 @@ const LONGEST_CHAIN = 4;
 /** Takes changes back, the one that adds least per drag first, until each that
  *  is left adds enough. */
 const withoutIdleDrags = (
-  { save, account, weights, scope }: Job,
+  { save, account, score, scope }: Job,
   start: Int16Array,
   planned: Int16Array
 ): Finished => {
-  const score = goalScore(save, weights);
   const table = cogTable(
     account,
     cogRules(save, account, start, scope),
