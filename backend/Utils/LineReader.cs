@@ -4,9 +4,10 @@ using OpenCvSharp;
 namespace IdleonHelperBackend.Utils;
 
 /// <summary>
-/// Reads one line of text off a Frame with glyph masks (ADR 0041): the glyph
-/// places are the runs of columns with a fill pixel in the region's rows, so
-/// the text may sit anywhere along the line (centred, left- or right-aligned).
+/// Reads lines of text off one Frame with glyph masks (ADR 0041, 0081), one in
+/// each region: the glyph places are the runs of columns with a fill pixel in
+/// the region's rows, so the text may sit anywhere along the line (centred,
+/// left- or right-aligned).
 /// It knows no game concept; everything it reads by comes on the request.
 /// </summary>
 public sealed class LineReader
@@ -15,23 +16,23 @@ public sealed class LineReader
   private sealed record Glyph(string Text, int Width, int Height, bool[] Care, bool[] Fill, int Left);
 
   private readonly List<Glyph> _glyphs;
-  private readonly ReadTextArgs _args;
+  private readonly int _fillV;
+  private readonly GlyphAcceptDto _accept;
 
-  private LineReader(List<Glyph> glyphs, ReadTextArgs args)
+  private LineReader(List<Glyph> glyphs, int fillV, GlyphAcceptDto accept)
   {
     _glyphs = glyphs;
-    _args = args;
+    _fillV = fillV;
+    _accept = accept;
   }
 
-  /// <summary>Validates the request and loads its glyph images.</summary>
-  public static LineReader Load(ReadTextArgs a)
+  /// <summary>Validates the glyphs and loads their images.</summary>
+  public static LineReader Load(List<TextGlyphDto> masks, int fillV, GlyphAcceptDto accept)
   {
-    if (a.Glyphs.Count < 2)
-      throw new ProtocolException(ErrorCodes.BadRequest, "readText needs at least two glyphs");
-    if (a.Region.Width <= 0 || a.Region.Height <= 0)
-      throw new ProtocolException(ErrorCodes.BadRequest, "region needs a positive width and height");
+    if (masks.Count < 2)
+      throw new ProtocolException(ErrorCodes.BadRequest, "a text read needs at least two glyphs");
     var glyphs = new List<Glyph>();
-    foreach (var g in a.Glyphs)
+    foreach (var g in masks)
     {
       if (string.IsNullOrEmpty(g.Text))
         throw new ProtocolException(ErrorCodes.BadRequest, "a glyph needs its text");
@@ -53,20 +54,30 @@ public sealed class LineReader
         throw new ProtocolException(ErrorCodes.BadRequest, $"glyph image has no fill: {g.Image}");
       glyphs.Add(new Glyph(g.Text, image.Width, image.Height, care, fill, left));
     }
-    return new LineReader(glyphs, a);
+    return new LineReader(glyphs, fillV, accept);
   }
 
-  /// <summary>Reads the region's line on one colour Frame.</summary>
-  public (string Text, List<TextPlaceDto> Places) Read(Mat frame)
+  /// <summary>Reads each region's line on one colour Frame, in the regions' order.</summary>
+  public List<(string Text, List<TextPlaceDto> Places)> Read(Mat frame, List<RectDto> regions)
   {
-    var r = _args.Region;
-    if (r.X < 0 || r.Y < 0 || r.X + r.Width > frame.Width || r.Y + r.Height > frame.Height)
-      throw new ProtocolException(ErrorCodes.BadRequest, $"region {r.X},{r.Y} {r.Width}x{r.Height} is outside the Frame");
+    foreach (var r in regions)
+    {
+      if (r.Width <= 0 || r.Height <= 0)
+        throw new ProtocolException(ErrorCodes.BadRequest, "region needs a positive width and height");
+      if (r.X < 0 || r.Y < 0 || r.X + r.Width > frame.Width || r.Y + r.Height > frame.Height)
+        throw new ProtocolException(ErrorCodes.BadRequest, $"region {r.X},{r.Y} {r.Width}x{r.Height} is outside the Frame");
+    }
     using var hsv = frame.CvtColor(ColorConversionCodes.BGR2HSV);
     hsv.GetArray(out Vec3b[] pixels);
-    bool IsFill(int x, int y) =>
-      x >= 0 && y >= 0 && x < hsv.Width && y < hsv.Height && pixels[y * hsv.Width + x].Item2 >= _args.FillV;
+    var (width, height) = (hsv.Width, hsv.Height);
+    return regions.Select(r => ReadLine(r, IsFill)).ToList();
 
+    bool IsFill(int x, int y) =>
+      x >= 0 && y >= 0 && x < width && y < height && pixels[y * width + x].Item2 >= _fillV;
+  }
+
+  private (string Text, List<TextPlaceDto> Places) ReadLine(RectDto r, Func<int, int, bool> isFill)
+  {
     var places = new List<TextPlaceDto>();
     var x0 = r.X;
     while (x0 < r.X + r.Width)
@@ -87,7 +98,7 @@ public sealed class LineReader
     bool ColumnHasFill(int x)
     {
       for (var y = r.Y; y < r.Y + r.Height; y++)
-        if (IsFill(x, y)) return true;
+        if (isFill(x, y)) return true;
       return false;
     }
 
@@ -99,7 +110,7 @@ public sealed class LineReader
         .ToList();
       var (best, glyph) = ranked[0];
       var nextBest = ranked[1].distance;
-      var accepted = best <= _args.Accept.MaxDistance && nextBest - best >= _args.Accept.Margin;
+      var accepted = best <= _accept.MaxDistance && nextBest - best >= _accept.Margin;
       return new TextPlaceDto(x, width, accepted ? glyph.Text : null, glyph.Text, best, nextBest);
     }
 
@@ -113,7 +124,7 @@ public sealed class LineReader
       {
         var i = y * g.Width + x;
         if (!g.Care[i]) continue;
-        if (IsFill(gx + x, top + y) != g.Fill[i]) distance++;
+        if (isFill(gx + x, top + y) != g.Fill[i]) distance++;
       }
       return distance;
     }

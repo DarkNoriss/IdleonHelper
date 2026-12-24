@@ -9,6 +9,7 @@ import {
   namedTargets,
   type ReadSlotsRequest,
   type ReadTextRequest,
+  type ReadTextsRequest,
   type Sighting,
   type Target,
   type Targets,
@@ -67,6 +68,14 @@ export const createFrameGame = (backend: TestBackend, frame: string): Game => {
       }),
     readText: (request: ReadTextRequest) =>
       ask("readText", {
+        ...request,
+        glyphs: request.glyphs.map(({ text, image }) => ({
+          text,
+          image: resolveImagePath(image, ASSETS),
+        })),
+      }),
+    readTexts: (request: ReadTextsRequest) =>
+      ask("readTexts", {
         ...request,
         glyphs: request.glyphs.map(({ text, image }) => ({
           text,

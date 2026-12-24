@@ -17,6 +17,7 @@ import {
   type Target,
   type Targets,
   type TextRead,
+  type TextsRead,
 } from "./game";
 import type { CleanupGame, GameAdapter } from "./game-run";
 import {
@@ -73,6 +74,7 @@ const keyOf = (look: RecordedLook): LookKey => {
     case "classify":
     case "readSlots":
     case "readText":
+    case "readTexts":
       return { op: look.op, request: look.request };
     case "snapshot":
       return { op: look.op, matcher: look.matcher };
@@ -190,6 +192,11 @@ export const createReplayGame = (
         request,
       }).result,
     readText: (request) => readText(request),
+    readTexts: async (request): Promise<TextsRead> =>
+      answer<Extract<RecordedLook, { op: "readTexts" }>>({
+        op: "readTexts",
+        request,
+      }).result,
     click: (point, clickOptions) =>
       send(withOptions({ op: "click", point }, clickOptions)),
     clickAll: (points, clickOptions) =>

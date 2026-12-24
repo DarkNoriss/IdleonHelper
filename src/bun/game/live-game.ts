@@ -420,6 +420,19 @@ export const createLiveConnection = (
           ...frame,
         }),
 
+      readTexts: async (req, options) =>
+        send("readTexts", {
+          regions: req.regions,
+          glyphs: req.glyphs.map((g) => ({
+            text: g.text,
+            image: deps.resolveImage(g.image),
+          })),
+          fillV: req.fillV,
+          accept: req.accept,
+          ...saveFrame(options),
+          ...frame,
+        }),
+
       click: async (point, options) => {
         const click = clickArgs(options);
         await send("click", { point, ...click }, clickBudget(click));
@@ -539,6 +552,7 @@ export const createLiveConnection = (
       classify: game.classify,
       readSlots: game.readSlots,
       readText: game.readText,
+      readTexts: game.readTexts,
       click: game.click,
       drag: game.drag,
       key: game.key,
