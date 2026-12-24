@@ -1,7 +1,12 @@
 // The way to the Construction screen and out again (ADR 0064): CODEX, Quick
 // Ref, Construction, from any map. For every mode of the Construction Script.
 
+import { parseConstructionSave } from "../../../../parsers/construction-save";
+import { errorMessage } from "../../../../shared/error-message";
+import type { ConstructionSave } from "../../../../types/construction-save";
 import type { Game, Point } from "../../../game/game";
+import type { RunSave } from "../../../save/run-save";
+import { OperationCancelledError } from "../../../utils/cancellation-token";
 import {
   type ReachDeps,
   type ReachState,
@@ -10,8 +15,11 @@ import {
 import {
   CLOSE,
   type ConstructionTab,
+  readSwitch,
   readTab,
+  SHELF,
   TAB_POINTS,
+  TRASH,
 } from "./construction-screen";
 
 export type ConstructionLog = (
@@ -27,6 +35,8 @@ export type ScreenDeps = ReachDeps & {
   /** Closes whatever panel is open. */
   closePanels: () => Promise<void>;
 };
+
+export type ModeDeps = ScreenDeps & { save: RunSave };
 
 /** The buttons of the bottom bar. ATTACKS puts the attacks over CODEX while
  *  it is open. */
@@ -146,6 +156,23 @@ export const openTab = (
     click: TAB_POINTS[tab],
   });
 
+/** The Cogs tab with nothing on that a click could go wrong by: trash off,
+ *  first of all, and the Cog shelf shut. */
+export const openCogs = async (deps: ScreenDeps): Promise<void> => {
+  const { game } = deps;
+  await openTab(deps, "cogs");
+  await reachOrStop(deps, "switch trash off", {
+    read: () => readSwitch(game, "trash"),
+    isThere: (trash) => trash === "off",
+    click: TRASH,
+  });
+  await reachOrStop(deps, "shut the Cog shelf", {
+    read: () => readSwitch(game, "shelf"),
+    isThere: (shelf) => shelf === "off",
+    click: SHELF,
+  });
+};
+
 export const closeConstruction = ({ game, ...deps }: ScreenDeps) =>
   reachOrStop({ game, ...deps }, "close Construction", {
     read: async () => {
@@ -158,3 +185,44 @@ export const closeConstruction = ({ game, ...deps }: ScreenDeps) =>
     isThere: (state) => state === "closed",
     click: CLOSE,
   });
+
+/** Construction by the latest Save; null, and said why, without one. */
+export const savedConstruction = ({
+  log,
+  save,
+}: ModeDeps): ConstructionSave | null => {
+  const snapshot = save.latest();
+  const saved = snapshot === null ? null : parseConstructionSave(snapshot.save);
+  if (saved === null) {
+    log(
+      "warn",
+      snapshot === null
+        ? "nothing done: no Save yet, sign in to sync one"
+        : "nothing done: the Save holds no Construction"
+    );
+  }
+  return saved;
+};
+
+/** Does the job with Construction open, and closes it: also when the job
+ *  fails, as that switches trash and Place Flags off. A stopped Run sends no
+ *  more input. */
+export const inConstruction = async (
+  deps: ScreenDeps,
+  job: () => Promise<void>
+): Promise<void> => {
+  const { log } = deps;
+  await openConstruction(deps);
+  try {
+    await job();
+  } catch (error) {
+    if (!(error instanceof OperationCancelledError)) {
+      log("error", `${errorMessage(error)}. Close Construction`);
+      await closeConstruction(deps).catch((failed: unknown) =>
+        log("warn", errorMessage(failed))
+      );
+    }
+    throw error;
+  }
+  await closeConstruction(deps);
+};

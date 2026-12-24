@@ -1,4 +1,5 @@
 // What the collect row opens to: the new Cogs and the room for them.
+import { makerName } from "@/shared/construction/place-words";
 import type { ConstructionGlance } from "./glance";
 import {
   freeText,
@@ -6,7 +7,7 @@ import {
   keptFreeText,
   waitingText,
 } from "./jobs-words";
-import { atLeastText, makerName } from "./words";
+import { atLeastText } from "./words";
 
 export const CollectDetail = ({ glance }: { glance: ConstructionGlance }) => {
   const { sparePlacesUsable, waiting } = glance.jobs.collect;

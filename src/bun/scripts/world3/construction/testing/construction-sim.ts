@@ -9,9 +9,14 @@ import {
   saltPrice,
 } from "../../../../../shared/construction/buildings";
 import type { RawJson } from "../../../../../types/raw-json";
-import type { Point, ReadSlotsRequest, SlotRead } from "../../../../game/game";
+import type {
+  Point,
+  ReadSlotsRequest,
+  ReadTextRequest,
+  SlotRead,
+} from "../../../../game/game";
 import { createFakeGame } from "../../../_shared/testing/fake-game";
-import type { BuildingsDeps } from "../buildings-mode";
+import type { ModeDeps } from "../way-in";
 
 export type Tower = {
   level: number;
@@ -20,7 +25,20 @@ export type Tower = {
   progress: number;
 };
 
+/** What the Cogs tab does while it is open (`cogs-sim.ts`). */
+export type TabSim = {
+  opened: () => void;
+  nameOf: (point: Point) => string;
+  act: (click: string) => void;
+  /** Called with the time that went by. */
+  tick: (ms: number) => void;
+  /** Null for a read that is not of this tab. */
+  read: (request: ReadSlotsRequest) => SlotRead[] | null;
+  text: (request: ReadTextRequest) => string;
+};
+
 export type SimOptions = {
+  cogsTab?: TabSim;
   towers: Tower[];
   /** The Building in each of the 8 Build slots; -1 for none. */
   slots: number[];
@@ -83,7 +101,7 @@ const QUICK_REF: Point = { x: 593, y: 132 };
 const STORAGE: Point = { x: 563, y: 243 };
 const EMPTY_SLOT = 971;
 
-const nothing: SlotRead = {
+export const nothing: SlotRead = {
   value: null,
   best: 99,
   nextBest: 99,
@@ -111,6 +129,11 @@ export const createConstructionSim = (options: SimOptions) => {
   let clock = 1_800_000_000_000;
   const logs: string[] = [];
   const isCovered = (read: string) => options.covered?.(read, state) ?? false;
+  /** The Cogs tab, while it is open. */
+  const cogsTab = () =>
+    state.at === "construction" && state.tab === "cogs"
+      ? options.cogsTab
+      : undefined;
   const isOnBuildings = () =>
     state.at === "construction" && state.tab === "buildings";
 
@@ -192,6 +215,10 @@ export const createConstructionSim = (options: SimOptions) => {
     if (near(point, { x: 130, y: 67 })) {
       return "tab cogs";
     }
+    const tab = cogsTab();
+    if (tab !== undefined) {
+      return tab.nameOf(point);
+    }
     if (near(point, { x: 637, y: 60 })) {
       return "bars";
     }
@@ -225,6 +252,11 @@ export const createConstructionSim = (options: SimOptions) => {
 
   const act = (click: string) => {
     const [what, of] = click.split(" ") as [string, string | undefined];
+    const tab = cogsTab();
+    if (tab !== undefined && what !== "close" && what !== "tab") {
+      tab.act(click);
+      return;
+    }
     switch (what) {
       case "attacks":
         state.attacksOpen = !state.attacksOpen;
@@ -242,6 +274,7 @@ export const createConstructionSim = (options: SimOptions) => {
         if (state.at === "codex" && state.isQuickRef) {
           state.at = "construction";
           state.tab = options.tab ?? "buildings";
+          cogsTab()?.opened();
         }
         return;
       case "close":
@@ -251,6 +284,7 @@ export const createConstructionSim = (options: SimOptions) => {
       case "tab":
         state.tab = of as SimState["tab"];
         state.selected = -1;
+        cogsTab()?.opened();
         return;
       case "bars":
         state.bars = !state.bars;
@@ -313,7 +347,12 @@ export const createConstructionSim = (options: SimOptions) => {
       ? read()
       : nothing;
 
-  const answer = ({ positions, region }: ReadSlotsRequest): SlotRead[] => {
+  const answer = (request: ReadSlotsRequest): SlotRead[] => {
+    const { positions, region } = request;
+    const seenThere = cogsTab()?.read(request) ?? null;
+    if (seenThere !== null) {
+      return seenThere;
+    }
     const each = (read: (i: number) => SlotRead) =>
       positions.map((_, i) => read(i));
     switch (`${region.width}x${region.height}`) {
@@ -399,7 +438,11 @@ export const createConstructionSim = (options: SimOptions) => {
     ({ image }) =>
       image === "ui/codex" && isCovered("bottom bar") ? [] : seen(image),
     (request) => ({ slots: answer(request), timedOut: false }),
-    () => {
+    (request) => {
+      const tab = cogsTab();
+      if (tab !== undefined) {
+        return { text: tab.text(request), places: [] };
+      }
       if (state.selected === -1) {
         return { text: "", places: [] };
       }
@@ -417,7 +460,7 @@ export const createConstructionSim = (options: SimOptions) => {
       };
     }
   );
-  const deps: BuildingsDeps = {
+  const deps: ModeDeps = {
     game: {
       ...fake.game,
       click: async (point) => {
@@ -444,6 +487,7 @@ export const createConstructionSim = (options: SimOptions) => {
     log: (level, msg) => logs.push(`${level}: ${msg}`),
     wait: async (ms) => {
       clock += ms;
+      cogsTab()?.tick(ms);
     },
     now: () => clock,
     closeMessage: async () => {

@@ -73,11 +73,11 @@ export type ResearchArgs =
 export type BuildingLevel = { building: number; level: number };
 
 /** The Construction Script's modes with their args. `buildings` pays the levels
- *  it is given and no others; without a list, those its plan pays. */
-export type ConstructionArgs = [
-  "buildings",
-  (readonly BuildingLevel[] | undefined)?,
-];
+ *  it is given and no others; without a list, those its plan pays.
+ *  `flags` stands the Flags on the planned Cog slots. */
+export type ConstructionArgs =
+  | ["buildings", (readonly BuildingLevel[] | undefined)?]
+  | ["flags"];
 
 /** The total rate as last read on the Research screen. */
 export type ResearchRate = {

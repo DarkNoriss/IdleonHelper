@@ -8,6 +8,8 @@
 // the game's font images, as the others can be, which match the Frames.
 
 import { BUILDINGS } from "../../../../shared/construction/buildings";
+import { FLAGS } from "../../../../shared/construction/cog-slots";
+import { BOARD_PLACES } from "../../../../shared/construction/rules";
 import type {
   Game,
   Point,
@@ -141,6 +143,198 @@ export const readSwitch = async (
     return "off";
   }
   return onLit === ALL_LIT && offLit === 0 ? "on" : null;
+};
+
+/** A click here switches Place Flags. It also lets go of a selected Flag, as
+ *  any click does that is not on a place. */
+export const PLACE_FLAGS: Point = { x: 500, y: 70 };
+export const SHELF: Point = { x: 300, y: 67 };
+/** A click here switches trash, on which a click on a Cog deletes it. */
+export const TRASH: Point = { x: 650, y: 67 };
+/** The tab bar between its tabs and the switches: a click there does nothing
+ *  but let go of a selected Flag. */
+export const NEUTRAL: Point = { x: 210, y: 67 };
+
+// ── Cog slots and Flags ─────────────────────────────────────────────────────
+
+const BOARD_COLUMNS = 12;
+const SIDE_ROWS = 12;
+
+const isOnBoard = (slot: number): boolean => slot < BOARD_PLACES;
+
+/** The top left corner of a Cog slot's tile, by its index in `FlagU`. */
+const tileCorner = (slot: number): Point => {
+  if (isOnBoard(slot)) {
+    return {
+      x: 188 + 47 * (slot % BOARD_COLUMNS),
+      y: 108 + 47 * Math.floor(slot / BOARD_COLUMNS),
+    };
+  }
+  const k = slot - BOARD_PLACES;
+  return {
+    x: 157 + 592 * Math.floor(k / SIDE_ROWS),
+    y: 96 + 33 * (k % SIDE_ROWS),
+  };
+};
+
+export const cogSlotPoint = (slot: number): Point =>
+  isOnBoard(slot) ? by(tileCorner(slot), 21, 21) : by(tileCorner(slot), 15, 15);
+
+/** What stands on a Cog slot. "open" says nothing of a Cog on it. */
+export type CogSlotState = "open" | "locked" | "flag";
+
+type Strip = {
+  /** From the tile's corner to the middle of the strip. */
+  at: Point;
+  brightV: number;
+  masks: ReadonlyMap<number, CogSlotState>;
+};
+
+/** Parts of a tile that a Cog does not cover (its left edge), or that differ
+ *  with a Flag, and at several heights: the red label with a Flag's progress
+ *  covers some of them, also of the places around. A Flag is purple or red. */
+const CENTRE = { width: 24, height: 6 } as const;
+const EDGE = { width: 4, height: 6 } as const;
+type Strips = { centre: readonly Strip[]; edge: readonly Strip[] };
+const BOARD_STRIPS: Strips = {
+  centre: [
+    {
+      at: { x: 21, y: 6 },
+      brightV: 115,
+      masks: new Map([
+        [1380593621, "locked"],
+        [-1987322594, "flag"],
+      ]),
+    },
+    {
+      at: { x: 21, y: 15 },
+      brightV: 115,
+      masks: new Map([
+        [-730277430, "locked"],
+        [278161368, "flag"],
+      ]),
+    },
+    // Of a red Flag it is as without one.
+    {
+      at: { x: 21, y: 28 },
+      brightV: 90,
+      masks: new Map([[736550255, "flag"]]),
+    },
+  ],
+  edge: [
+    { at: { x: 2, y: 6 }, brightV: 130, masks: new Map([[817000536, "open"]]) },
+    {
+      at: { x: 2, y: 15 },
+      brightV: 130,
+      masks: new Map([[640321049, "open"]]),
+    },
+  ],
+};
+const SIDE_STRIPS: Strips = {
+  centre: [
+    {
+      at: { x: 15, y: 4 },
+      brightV: 115,
+      masks: new Map([
+        [-268298024, "locked"],
+        [-1685094191, "flag"],
+      ]),
+    },
+    {
+      at: { x: 15, y: 26 },
+      brightV: 90,
+      masks: new Map([
+        [-1133896249, "locked"],
+        [973082831, "flag"],
+        [946827272, "flag"],
+      ]),
+    },
+  ],
+  edge: [
+    {
+      at: { x: 2, y: 4 },
+      brightV: 130,
+      masks: new Map([[-585536306, "open"]]),
+    },
+    {
+      at: { x: 2, y: 26 },
+      brightV: 130,
+      masks: new Map([[-740664326, "open"]]),
+    },
+  ],
+};
+
+/** The state of each of these Cog slots, on the open Cogs tab. Null where no
+ *  part of the tile reads, or two of them disagree. */
+export const readCogSlots = async (
+  game: Eyes,
+  slots: readonly number[]
+): Promise<(CogSlotState | null)[]> => {
+  const seen = slots.map(() => new Set<CogSlotState>());
+  for (const part of ["centre", "edge"] as const) {
+    const strips = slots.flatMap((slot, i) =>
+      (isOnBoard(slot) ? BOARD_STRIPS : SIDE_STRIPS)[part].map((strip) => ({
+        i,
+        point: by(tileCorner(slot), strip.at.x, strip.at.y),
+        ...strip,
+      }))
+    );
+    const size = part === "centre" ? CENTRE : EDGE;
+    for (const brightV of new Set(strips.map((strip) => strip.brightV))) {
+      const same = strips.filter((strip) => strip.brightV === brightV);
+      const reads = await readAt(
+        game,
+        same.map(({ point }) => point),
+        { ...size, brightV }
+      );
+      for (const [n, { i, masks }] of same.entries()) {
+        const state = masks.get(reads[n]!.mask ?? 0);
+        if (state !== undefined) {
+          seen[i]!.add(state);
+        }
+      }
+    }
+  }
+  return seen.map((states) => (states.size === 1 ? [...states][0]! : null));
+};
+
+/** "Unlock Progress" on the box over a selected Flag. The box ends right above
+ *  its Cog slot and covers the ones above it. */
+const BOX_TITLE = { width: 44, height: 10, brightV: 200 } as const;
+const BOX_MASK = 1231242911;
+const boxTitle = (slot: number): Point => {
+  if (isOnBoard(slot)) {
+    return by(tileCorner(slot), -9, -31);
+  }
+  const k = slot - BOARD_PLACES;
+  return {
+    x: 147 + 558 * Math.floor(k / SIDE_ROWS),
+    y: 65 + 33 * (k % SIDE_ROWS),
+  };
+};
+
+/** Which of these Cog slots has the box over it. */
+export const readFlagBox = async (
+  game: Eyes,
+  slots: readonly number[]
+): Promise<number | "none" | null> => {
+  const reads = await readAt(game, slots.map(boxTitle), BOX_TITLE);
+  const at = reads.findIndex(({ mask }) => mask === BOX_MASK);
+  if (at !== -1) {
+    return slots[at]!;
+  }
+  return (await readTab(game)) === "cogs" ? "none" : null;
+};
+
+/** The Flags that stand, by the line "Flags Placed: 3/4". */
+export const readFlagsPlaced = async (game: Eyes): Promise<number | null> => {
+  const { text } = await game.readText(
+    headingText({ x: 440, y: 52, width: 130 })
+  );
+  const [, placed] = new RegExp(
+    `^FlagsPlaced\\?*([O1-${FLAGS}])\\?*${FLAGS}$`
+  ).exec(text) ?? [null, null];
+  return placed ? Number(placed.replace("O", "0")) : null;
 };
 
 /** What the Cog board shows on its Cogs. */

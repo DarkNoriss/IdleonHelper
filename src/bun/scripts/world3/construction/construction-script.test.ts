@@ -16,14 +16,17 @@ const run = async (args: unknown[]) => {
 
 test("an unknown mode is an error in the log and touches nothing", async () => {
   const error = spyOn(logger, "error").mockImplementation(() => {});
-  expect(await run(["flags"])).toEqual([]);
-  expect(error).toHaveBeenCalledWith('construction: unknown mode "flags"');
+  expect(await run(["dance"])).toEqual([]);
+  expect(error).toHaveBeenCalledWith('construction: unknown mode "dance"');
   error.mockRestore();
 });
 
-test("the buildings mode without a Save says so and touches nothing", async () => {
-  const warn = spyOn(logger, "warn").mockImplementation(() => {});
-  expect(await run(["buildings"])).toEqual([]);
-  expect(warn.mock.calls.join()).toContain("no Save yet");
-  warn.mockRestore();
-});
+test.each(["buildings", "flags"])(
+  "the %s mode without a Save says so and touches nothing",
+  async (mode) => {
+    const warn = spyOn(logger, "warn").mockImplementation(() => {});
+    expect(await run([mode])).toEqual([]);
+    expect(warn.mock.calls.join()).toContain("no Save yet");
+    warn.mockRestore();
+  }
+);

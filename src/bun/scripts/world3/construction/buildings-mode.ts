@@ -8,7 +8,6 @@
 // pays by the Building's state. So it is read before every click, and has to
 // show what the click is meant for.
 
-import { parseConstructionSave } from "../../../../parsers/construction-save";
 import {
   BUILDINGS,
   type BuildingsPlan,
@@ -22,11 +21,8 @@ import {
   constructionCogs,
   layCogs,
 } from "../../../../shared/construction/rules";
-import { errorMessage } from "../../../../shared/error-message";
 import type { ConstructionSave } from "../../../../types/construction-save";
 import type { BuildingLevel } from "../../../../types/scripts";
-import type { RunSave } from "../../../save/run-save";
-import { OperationCancelledError } from "../../../utils/cancellation-token";
 import {
   BARS_BUTTON,
   buildingPoint,
@@ -43,14 +39,12 @@ import {
   readSelected,
 } from "./construction-screen";
 import {
-  closeConstruction,
-  openConstruction,
+  inConstruction,
+  type ModeDeps,
   openTab,
   reachOrStop,
-  type ScreenDeps,
+  savedConstruction,
 } from "./way-in";
-
-export type BuildingsDeps = ScreenDeps & { save: RunSave };
 
 const COST_CRUNCHER = 5;
 /** The Yellow Jellyfish is drawn in it while no Building is. */
@@ -113,45 +107,23 @@ const doneText = ({ finished, paid, takenOut, putIn }: Done): string =>
     .join("; ");
 
 export const runBuildings = async (
-  deps: BuildingsDeps,
+  deps: ModeDeps,
   list?: readonly BuildingLevel[]
 ): Promise<void> => {
-  const { log, save } = deps;
   const problem = list === undefined ? null : listProblem(list);
   if (problem !== null) {
     throw new Error(
       `nothing done: the levels to pay are not valid, ${problem}`
     );
   }
-  const snapshot = save.latest();
-  const saved = snapshot === null ? null : parseConstructionSave(snapshot.save);
-  if (saved === null) {
-    log(
-      "warn",
-      snapshot === null
-        ? "nothing done: no Save yet, sign in to sync one"
-        : "nothing done: the Save holds no Construction"
-    );
-    return;
+  const saved = savedConstruction(deps);
+  if (saved !== null) {
+    await inConstruction(deps, () => onBuildingsTab(deps, saved, list));
   }
-
-  await openConstruction(deps);
-  try {
-    await onBuildingsTab(deps, saved, list);
-  } catch (error) {
-    if (!(error instanceof OperationCancelledError)) {
-      log("error", `${errorMessage(error)}. Close Construction`);
-      await closeConstruction(deps).catch((failed: unknown) =>
-        log("warn", errorMessage(failed))
-      );
-    }
-    throw error;
-  }
-  await closeConstruction(deps);
 };
 
 const onBuildingsTab = async (
-  deps: BuildingsDeps,
+  deps: ModeDeps,
   saved: ConstructionSave,
   list: readonly BuildingLevel[] | undefined
 ): Promise<void> => {

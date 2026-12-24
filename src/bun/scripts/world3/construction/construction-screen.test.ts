@@ -16,7 +16,10 @@ import {
   type BuildingMark,
   readBars,
   readBuildSlots,
+  readCogSlots,
   readDisplay,
+  readFlagBox,
+  readFlagsPlaced,
   readMarks,
   readPage,
   readPanel,
@@ -39,7 +42,7 @@ describe.skipIf(!hasBackend())("the Construction screen", () => {
   test("the open tab, on every Frame", async () => {
     for (const file of readdirSync(FRAMES)) {
       const frame = file.replace(".png", "");
-      const expected = frame.startsWith("cogs-")
+      const expected = /^(made-)?cogs-/.test(frame)
         ? "cogs"
         : /^(building|made-)/.test(frame)
           ? "buildings"
@@ -64,6 +67,57 @@ describe.skipIf(!hasBackend())("the Construction screen", () => {
       }).toEqual({ shelf, placeFlags, trash });
     }
   );
+
+  const EVERY_SLOT = Array.from({ length: 120 }, (_, slot) => slot);
+  /** All of them, but only what is not open. */
+  const notOpen = async (frame: string) =>
+    Object.fromEntries(
+      (await readCogSlots(on(frame), EVERY_SLOT)).flatMap((state, slot) =>
+        state === "open" ? [] : [[slot, state]]
+      )
+    );
+  const ON_THE_FRAMES = {
+    // An Excogia beside each is drawn over them.
+    61: null,
+    65: null,
+    115: "flag",
+    116: "flag",
+    117: "flag",
+    118: "flag",
+    119: "locked",
+  } as const;
+
+  test("every Cog slot: open under a Cog, locked, or with a Flag", async () => {
+    expect(await notOpen("cogs-page-1")).toEqual(ON_THE_FRAMES);
+    expect(await notOpen("cogs-flags-on")).toEqual(ON_THE_FRAMES);
+    expect(await notOpen("made-cogs-locked")).toEqual({
+      ...ON_THE_FRAMES,
+      0: "locked",
+      2: "flag",
+      3: "flag",
+      12: "locked",
+      96: "locked",
+      97: "flag",
+      98: "flag",
+    });
+    expect(
+      new Set(await readCogSlots(on("buildings-bars-on"), EVERY_SLOT))
+    ).toEqual(new Set([null]));
+  });
+
+  test("the box over the selected Flag", async () => {
+    expect(await readFlagBox(on("made-cogs-flag-box"), EVERY_SLOT)).toBe(115);
+    expect(await readFlagBox(on("cogs-flags-on"), EVERY_SLOT)).toBe("none");
+    expect(await readFlagBox(on("buildings-bars-on"), EVERY_SLOT)).toBeNull();
+  });
+
+  test.each([
+    ["cogs-page-1", 4],
+    ["cogs-flags-on", 4],
+    ["buildings-bars-on", null],
+  ] as const)("%s: %p Flags placed", async (frame, placed) => {
+    expect(await readFlagsPlaced(on(frame))).toBe(placed);
+  });
 
   test.each([
     ["cogs-page-1", "none"],
