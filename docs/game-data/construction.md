@@ -248,6 +248,22 @@ A level costs one kind of refinery salt and nothing else. It is taken from the i
 | Wizard towers | 2 a level of the Carbon atom; mastery at 2,500: +30; Gambit bonus 9: +100                                                                                |
 | Shrines       | Mastery at 1,500: +100; Sushi Station bonus 58: +10; Menagerie boost 5: +10 a level; Dancing Coral: +100 for the first `Spelunk[4][6]` shrines, in order |
 
+### A Full Building idles its Build slot
+
+**Proven** by two Saves of the known account on 2026-12-24, 15:42 and 15:46, with one Run of the `buildings` mode between them that finished these three:
+
+| Shrine     | Progress before, of what the next level needs | Built after      | Progress after |
+| ---------- | --------------------------------------------- | ---------------- | -------------- |
+| Pantheon   | 5,014%                                        | one level higher | 0              |
+| Undead     | 5,000,285%                                    | one level higher | 0              |
+| Primordial | 4,006,087%                                    | one level higher | 0              |
+
+So the progress runs on past the need, but finishing gives **one** level and drops the rest. From the moment it is Full its Build slot does nothing.
+
+**Worked out**, with that account's build rate of 1.038e18 an hour and the Trimmed speed 26.25: each of the three had held a Trimmed slot for about 7 hours since it was Full. In a Trimmed slot the next level of Undead (212 to 213) takes 0.6 s and of Primordial 0.7 s, so after a Run that ends there both idle again at once. That is why the mode goes on, inside one Run, while a Building fills within a minute (#599).
+
+**The price on the panel** stands under what is there, such as `10.1M/` and `214`, or beside it, such as `77/88`. Read on Frames of five levels, 214, 385, 657, 677 and 920 salts; all five are those of the formula above. How a price of 1,000 or more is written is **unknown**: such a one that does not read as plain digits is not paid in a round.
+
 ### Build slots
 
 - **How many**: `2 + GemItemsPurchased[117] + ceil(TaskZZ2[2][0] / 2)`, at most the 8 places. Each gets the full build rate.

@@ -5,6 +5,8 @@ import {
   BUILDINGS,
   type BuildingsPlan,
   highestLevels,
+  levelsToPay,
+  type LevelsToPay,
   type OrderedBuilding,
   type PlannedBuildSlot,
   planBuildings,
@@ -29,7 +31,6 @@ import {
 import { surplusCogs } from "@/shared/construction/surplus";
 import { jewelCogsLeft } from "@/shared/daily-allowance";
 import type { AtLeast, ConstructionSave } from "@/types/construction-save";
-import type { BuildingLevel } from "@/types/scripts";
 
 export type BuildingGlance = {
   building: number;
@@ -52,12 +53,10 @@ export type BuildingGlance = {
   payable: boolean | null;
 };
 
-/** A level that the `buildings` mode pays, and what for. */
-export type LevelToPay = BuildingLevel & { salt: number; price: number };
-
 export type BuildingsGlance = {
-  /** What the plan pays, those of Full Buildings too, in its order. */
-  pay: LevelToPay[];
+  /** What a Run of the `buildings` mode pays, also for the levels that fill
+   *  while it runs. */
+  pay: LevelsToPay[];
   /** Every Building not at its highest level, in the Building order. */
   order: BuildingGlance[];
   /** How many are at their highest level, and whether the Save proves it. */
@@ -151,10 +150,7 @@ const buildingsGlance = (
     .map(({ building }) => building)
     .filter((one) => !buildings.includes(one) && !unread.includes(one));
   return {
-    pay: plan.pay.map((one) => ({
-      ...one,
-      level: save.buildings[one.building]!.level! + 1,
-    })),
+    pay: levelsToPay(save, { buildRate }),
     order,
     highest: {
       atLeast: atHighest.length,

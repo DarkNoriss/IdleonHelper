@@ -7,6 +7,11 @@
 // Salts are gone for good, and one button finishes, puts in, takes out and
 // pays by the Building's state. So it is read before every click, and has to
 // show what the click is meant for.
+//
+// A Full Building gives one level and no more, and holds its Build slot. So
+// while one of the plan's fills within a minute, the Run waits for it,
+// finishes and pays its level and goes on; the Build slots are laid for good
+// after that.
 
 import {
   BUILDINGS,
@@ -15,6 +20,8 @@ import {
   nextLevelNeed,
   type PlannedBuildSlot,
   planBuildings,
+  quickInSlots,
+  ROUNDS,
   saltPrice,
 } from "../../../../shared/construction/buildings";
 import {
@@ -36,6 +43,7 @@ import {
   readBuildSlots,
   readMarks,
   readPanel,
+  readPrice,
   readSelected,
 } from "./construction-screen";
 import {
@@ -56,6 +64,12 @@ const SHOWS_MS = 1500;
  *  level with its salts there. */
 const PAY_CLICKS = 2;
 const FINISH_PASSES = 3;
+/** No round begins after this long, however many are left. */
+const ROUNDS_MS = 5 * 60_000;
+/** The game builds once a second or so, and a stall comes on top. */
+const FILLS_LATE_MS = 5000;
+/** By then its panel says whether one at level 0 is Full: it has no mark. */
+const PANEL_SAYS_MS = 1500;
 
 const nameOf = (building: number): string => BUILDINGS[building]!.name;
 const levelText = ({ building, level }: BuildingLevel): string =>
@@ -95,9 +109,18 @@ type Done = {
   putIn: { building: number; slot: number }[];
 };
 
+/** "Undead Shrine x9, Pantheon Shrine". */
+const finishedText = (finished: readonly number[]): string =>
+  [...new Set(finished)]
+    .map((building) => {
+      const times = finished.filter((one) => one === building).length;
+      return `${nameOf(building)}${times > 1 ? ` x${times}` : ""}`;
+    })
+    .join(", ");
+
 const doneText = ({ finished, paid, takenOut, putIn }: Done): string =>
   [
-    finished.length > 0 && `finished ${finished.map(nameOf).join(", ")}`,
+    finished.length > 0 && `finished ${finishedText(finished)}`,
     paid.length > 0 && `paid ${paid.map(paidText).join(", ")}`,
     takenOut.length > 0 && `took out ${takenOut.map(nameOf).join(", ")}`,
     putIn.length > 0 &&
@@ -325,9 +348,15 @@ const onBuildingsTab = async (
 
   // ── The steps ────────────────────────────────────────────────────────────
 
-  const finish = async (building: number): Promise<void> => {
+  /** In a round the level is known: another one on the screen ends the job. */
+  const finish = async (building: number, known?: number): Promise<void> => {
     const before = await openPanel(building);
     const { level, button } = before;
+    if (known !== undefined && level !== known) {
+      throw new Error(
+        `finish level ${known + 1} of ${nameOf(building)}: its panel shows level ${level}, not ${known}`
+      );
+    }
     if (button !== "build") {
       log("info", `${nameOf(building)} is not Full any more`);
       fullInSave.delete(building);
@@ -342,6 +371,9 @@ const onBuildingsTab = async (
         (panel.button === "upgrade" || panel.button === "short")
     );
     setBuilding(building, { level, unpaid: true });
+    account.buildSlots = account.buildSlots.map((one) =>
+      one === building ? "empty" : one
+    );
     fullInSave.delete(building);
     done.finished.push(building);
     log("info", `finished level ${level + 1} of ${nameOf(building)}`);
@@ -358,27 +390,42 @@ const onBuildingsTab = async (
     ),
   });
 
-  const pay = async (step: BuildingLevel): Promise<void> => {
-    const { building, level } = step;
+  /** Pays the next level, unless that is above `upTo`. In a round the level
+   *  is known: another one on the screen ends the job. */
+  const pay = async (
+    building: number,
+    upTo: number,
+    known?: number
+  ): Promise<void> => {
     const panel = await openPanel(building);
-    const paid = priceNow(step);
-    if (panel.level >= level) {
-      log("info", `${levelText(step)} is paid already`);
-      return;
-    }
-    if (panel.level !== level - 1) {
-      log(
-        "warn",
-        `not paid: ${nameOf(building)} is at level ${panel.level}, so ${level} is not its next`
+    if (known !== undefined && panel.level !== known) {
+      throw new Error(
+        `pay ${levelText({ building, level: known + 1 })}: its panel shows level ${panel.level}, not ${known}`
       );
+    }
+    if (panel.level >= upTo) {
+      log("info", `${levelText({ building, level: upTo })} is paid already`);
       return;
     }
+    const level = panel.level + 1;
+    const step = { building, level };
+    const paid = priceNow(step);
     if (panel.button === "short") {
       log("info", `not paid: the salts for ${paidText(paid)} are not there`);
       return;
     }
     if (panel.button !== "upgrade") {
       log("info", `not paid: ${levelText(step)} is not built yet`);
+      return;
+    }
+    const shown = await readPrice(game, building);
+    if (shown !== null && shown !== paid.price) {
+      throw new Error(
+        `pay ${paidText(paid)}: its panel asks for ${shown}, so it was not paid`
+      );
+    }
+    if (shown === null && known !== undefined) {
+      log("warn", `not paid: the price of ${levelText(step)} does not read`);
       return;
     }
     try {
@@ -425,10 +472,15 @@ const onBuildingsTab = async (
       );
     }
     if (steps.length > 0) {
-      log("info", `to pay: ${steps.map(priceNow).map(paidText).join(", ")}`);
+      const texts = steps.map((step) =>
+        list === undefined
+          ? paidText(priceNow(step))
+          : `${nameOf(step.building)} up to ${step.level}`
+      );
+      log("info", `to pay: ${texts.join(", ")}`);
     }
-    for (const step of steps) {
-      await pay(step);
+    for (const { building, level } of steps) {
+      await pay(building, level);
     }
   };
 
@@ -466,6 +518,31 @@ const onBuildingsTab = async (
     }
   };
 
+  /** Clicks the BUILD of the open panel. STOP says that the Building lies in
+   *  its Build slot, but one that is Full by the first look reads BUILD as
+   *  before, and another click would finish it. So the Build slot says it too. */
+  const pressIn = (
+    step: string,
+    building: number,
+    slot: number,
+    from: BuildingPanel
+  ): Promise<void> => {
+    let isIn = false;
+    const stateText = (panel: BuildingPanel, taken: boolean): string =>
+      `${panelText(panel)}, Build slot ${taken ? "taken" : "empty"}`;
+    return reachOrStop(deps, step, {
+      read: async () => {
+        const panel = await readPanel(game, building);
+        const seen = (await readBuildSlots(game))[slot];
+        isIn = panel?.button === "stop" || (panel !== null && !!seen?.taken);
+        return panel === null || !seen ? null : stateText(panel, seen.taken);
+      },
+      isThere: () => isIn,
+      from: stateText(from, false),
+      click: panelButton(building),
+    });
+  };
+
   const useSlot = async (
     building: number,
     slot: number,
@@ -490,10 +567,19 @@ const onBuildingsTab = async (
     }
     const panel = await openPanel(building);
     const { button } = panel;
+    if (to === "out" && button === "build") {
+      // It filled up meanwhile, and the click for it is another one.
+      await finish(building);
+      return;
+    }
     if (button !== before) {
       throw new Error(`${step}: its button reads "${button}"`);
     }
-    await press(step, building, panel, (seen) => seen.button === after);
+    if (to === "in") {
+      await pressIn(step, building, slot, panel);
+    } else {
+      await press(step, building, panel, (seen) => seen.button === after);
+    }
     await expectSlot(step, slot, to === "in");
     log("info", step);
   };
@@ -509,14 +595,141 @@ const onBuildingsTab = async (
     for (const { slot, now: is } of changes) {
       if (is !== null && is !== "empty") {
         await useSlot(is.building, slot, "out");
-        done.takenOut.push(is.building);
+        account.buildSlots[slot] = "empty";
       }
     }
     for (const { slot, wanted } of changes) {
       if (wanted !== null && wanted !== "empty") {
         await useSlot(wanted.building, slot, "in");
-        done.putIn.push({ building: wanted.building, slot });
+        account.buildSlots[slot] = wanted.building;
       }
+    }
+  };
+
+  /** What the Build slots hold now against `before`. */
+  const noteMoves = (before: ConstructionSave["buildSlots"]): void => {
+    const after = account.buildSlots;
+    for (const [slot, was] of before.entries()) {
+      const is = after[slot];
+      if (typeof was === "number" && !after.includes(was)) {
+        done.takenOut.push(was);
+      }
+      if (typeof is === "number" && is !== was) {
+        done.putIn.push({ building: is, slot });
+      }
+    }
+  };
+
+  // ── Rounds ───────────────────────────────────────────────────────────────
+
+  /** Puts these in, and takes out only what is in their way. */
+  const putIn = async (
+    slots: readonly PlannedBuildSlot[],
+    quick: ReadonlySet<number>
+  ): Promise<void> => {
+    for (const { slot, now: is, wanted } of slots) {
+      const there = is === null || is === "empty" ? null : is.building;
+      const to = wanted === null || wanted === "empty" ? null : wanted.building;
+      if (
+        there !== null &&
+        there !== to &&
+        (quick.has(there) || (to !== null && quick.has(to)))
+      ) {
+        await useSlot(there, slot, "out");
+        account.buildSlots[slot] = "empty";
+      }
+    }
+    for (const building of quick) {
+      if (!account.buildSlots.includes(building)) {
+        const slot = account.buildSlots.indexOf("empty");
+        await useSlot(building, slot, "in");
+        account.buildSlots[slot] = building;
+      }
+    }
+  };
+
+  /** Waits until they are Full, and says which are. */
+  const waitForFull = async (
+    quick: readonly { building: number; hours: number }[]
+  ): Promise<Set<number>> => {
+    const isUnmarked = (building: number) =>
+      account.buildings[building]!.level === 0;
+    const marked = quick.filter(({ building }) => !isUnmarked(building));
+    await wait(
+      Math.max(
+        marked.length < quick.length ? PANEL_SAYS_MS : 0,
+        ...quick.map(({ hours }) => hours * 3_600_000)
+      )
+    );
+    const end = now() + FILLS_LATE_MS;
+    let marks = await readMarks(game);
+    const isMissing = ({ building }: { building: number }) =>
+      !isFull(building, marks[building]!);
+    while (marked.some(isMissing) && now() < end) {
+      await wait(POLL_MS);
+      marks = await readMarks(game);
+    }
+    const full = new Set<number>();
+    for (const one of quick) {
+      // In its Build slot, only a Full one has BUILD on its panel.
+      const isThere = isUnmarked(one.building)
+        ? (await openPanel(one.building)).button === "build"
+        : !isMissing(one);
+      if (isThere) {
+        full.add(one.building);
+      }
+    }
+    return full;
+  };
+
+  /** Up to which level a Building may be paid now: by the list, or by the
+   *  plan. */
+  const payableTo = (building: number): number => {
+    const level = account.buildings[building]!.level!;
+    if (list !== undefined) {
+      return list.find((one) => one.building === building)?.level ?? 0;
+    }
+    const { pay: planned } = planBuildings(account, { buildRate });
+    return planned.some((one) => one.building === building) ? level + 1 : 0;
+  };
+
+  /** Finishes and pays what fills within a minute, over and over, and lays the
+   *  Build slots after that. */
+  const layInRounds = async (trimmedSlots: number): Promise<void> => {
+    /** Not Full when they should have been: not waited for again. */
+    const late = new Set<number>();
+    const end = now() + ROUNDS_MS;
+    for (let round = 0; ; round++) {
+      const slots = planSlots(trimmedSlots);
+      const quick = quickInSlots(slots).filter(
+        ({ building }) => !late.has(building)
+      );
+      const names = quick.map(({ building }) => nameOf(building)).join(", ");
+      if (quick.length === 0 || round === ROUNDS || now() >= end) {
+        if (quick.length > 0) {
+          log("info", `left for the next Run after ${round} rounds: ${names}`);
+        }
+        await fillSlots(slots);
+        return;
+      }
+      log("info", `round ${round + 1}: Full within a minute: ${names}`);
+      await putIn(slots, new Set(quick.map(({ building }) => building)));
+      await closePanel();
+      const full = await waitForFull(quick);
+      for (const { building } of quick) {
+        if (!full.has(building)) {
+          log("warn", `${nameOf(building)} is not Full when it should be`);
+          late.add(building);
+          continue;
+        }
+        const level = account.buildings[building]!.level!;
+        await finish(building, level);
+        const upTo = payableTo(building);
+        if (upTo > level) {
+          await pay(building, upTo, level);
+        }
+      }
+      await closePanel();
     }
   };
 
@@ -567,9 +780,15 @@ const onBuildingsTab = async (
 
     const plan = planBuildings(account, { buildRate, trimmedSlots });
     await payAll(plan, marks);
-    await fillSlots(planSlots(trimmedSlots));
+    const before = [...account.buildSlots];
+    try {
+      await layInRounds(trimmedSlots);
+    } finally {
+      noteMoves(before);
+    }
 
-    for (const { salt, needed, there } of plan.missingSalts) {
+    const { missingSalts } = planBuildings(account, { buildRate });
+    for (const { salt, needed, there } of missingSalts) {
       log(
         "info",
         `Unpaid levels need ${needed} of salt ${salt}, ${there === null ? "how many are there is not known" : `${there} are there`}`

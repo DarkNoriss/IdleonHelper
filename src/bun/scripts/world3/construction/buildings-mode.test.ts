@@ -3,8 +3,15 @@ import sampleSave from "../../../../../docs/game-data/sample-save.json";
 import {
   BUILDINGS,
   highestLevels,
+  levelsToPay,
   nextLevelNeed,
+  saltPrice,
+  trimmedSpeed,
 } from "../../../../shared/construction/buildings";
+import {
+  constructionCogs,
+  layCogs,
+} from "../../../../shared/construction/rules";
 import { sampleConstruction } from "../../../../shared/construction/testing/sample";
 import type { RawJson } from "../../../../types/raw-json";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
@@ -21,6 +28,17 @@ const ELDER = 16;
 const VOIDINATOR = 17;
 
 const PLENTY = [1e6, 1e6, 1e6, 1e6, 1e6, 1e6];
+
+const SAMPLE = sampleConstruction();
+const BUILDS = {
+  rate: layCogs(constructionCogs(SAMPLE)).rates().buildRate,
+  trimmed: trimmedSpeed(SAMPLE)!,
+};
+/** Without a Cog no level fills while the Run lasts. */
+const NO_COGS = {
+  CogO: JSON.stringify(Array.from({ length: 252 }, () => "Blank")),
+  CogM: "{}",
+};
 
 /** The keys of a Save that say this. */
 const saved = (
@@ -80,7 +98,13 @@ const accountOf = ({ towers = {}, slots = [], salts = PLENTY }: Account) => ({
 /** The account on the screen, and in the Save when that is `older`. */
 const sim = (
   account: Account,
-  options: Partial<SimOptions> = {},
+  {
+    cogs = false,
+    ...options
+  }: Partial<SimOptions> & {
+    /** With the Sample Save's Cog board, and Build slots that build by it. */
+    cogs?: boolean;
+  } = {},
   older: Account = account
 ) => {
   const old = accountOf(older);
@@ -92,9 +116,11 @@ const sim = (
       ...sampleSave,
       data: {
         ...sampleSave.data,
+        ...(cogs ? {} : NO_COGS),
         ...saved(old.towers, old.slots, old.salts),
       },
     } as unknown as RawJson,
+    builds: cogs ? BUILDS : undefined,
     ...options,
   });
 };
@@ -230,11 +256,10 @@ describe("only the planned levels are paid", () => {
     );
   });
 
-  test("not the next one, when the list is ahead of the screen", async () => {
+  test("a list allows the levels up to its own, but none that takes long is waited for", async () => {
     const run = sim({ towers: { [ROLLER]: "unpaid" } });
     await runBuildings(run.deps, [{ building: ROLLER, level: 25 }]);
-    expect(run.state.spent).toEqual([0, 0, 0, 0, 0, 0]);
-    expect(run.logs.join("\n")).toContain("25 is not its next");
+    expect(run.state.did).toEqual([`pay ${ROLLER} to 21`, `in ${ROLLER} 0`]);
   });
 
   test("not without its salts, and the others still are", async () => {
@@ -387,5 +412,227 @@ describe("a click", () => {
     );
     expect(run.state.at).toBe("construction");
     expect(run.state.clicks).not.toContain("close");
+  });
+});
+
+describe("a Building that fills within a minute", () => {
+  const UNDEAD = 25;
+  const PRIMORDIAL = 26;
+  const top = HIGHEST[UNDEAD]!;
+  const from = (level: number, change: Partial<Tower> = {}): Tower => ({
+    level,
+    built: level,
+    progress: 0,
+    ...change,
+  });
+  /** Three levels left of each, and one that takes days in the Trimmed slot. */
+  const QUICK: Account = {
+    towers: {
+      [UNDEAD]: from(top - 3, { built: top - 2 }),
+      [PRIMORDIAL]: from(top - 3, { built: top - 2 }),
+      [ELDER]: from(186),
+    },
+    slots: [ELDER],
+  };
+  const paysOf = (did: readonly string[], building: number) =>
+    did.filter((one) => one.startsWith(`pay ${building} `));
+
+  test("is finished and paid again and again, and the long one is back in the Trimmed slot", async () => {
+    const run = sim(QUICK, { cogs: true });
+    await runBuildings(run.deps);
+    for (const building of [UNDEAD, PRIMORDIAL]) {
+      expect(paysOf(run.state.did, building)).toEqual(
+        [top - 2, top - 1, top].map((level) => `pay ${building} to ${level}`)
+      );
+    }
+    expect(run.state.slots).toEqual([ELDER, -1, -1, -1, -1, -1, -1, -1]);
+    const said = run.logs.join("\n");
+    expect(said).toContain("round 2: Full within a minute: ");
+    expect(said).toContain(
+      `paid Undead Shrine to ${top} (${saltPrice(UNDEAD, top - 1, HIGHEST[5]!)} of salt 5)`
+    );
+    expect(run.logs.at(-1)).toContain("Undead Shrine x2");
+    expect(run.state.at).toBe("world");
+  });
+
+  test("a second Run finds nothing to do", async () => {
+    const run = sim(QUICK, { cogs: true });
+    await runBuildings(run.deps);
+    const did = [...run.state.did];
+    run.logs.length = 0;
+    await runBuildings(run.deps);
+    expect(run.state.did).toEqual(did);
+    expect(run.logs.at(-1)).toStartWith("info: nothing to do");
+  });
+
+  test("what it pays is what the page names before", async () => {
+    const run = sim(QUICK, { cogs: true });
+    const { slots, salts, towers } = accountOf(QUICK);
+    const pay = levelsToPay(
+      {
+        ...SAMPLE,
+        buildings: SAMPLE.buildings.map((one, i) => ({
+          ...one,
+          level: towers[i]!.level,
+          unpaid: towers[i]!.built > towers[i]!.level,
+          progress: towers[i]!.progress,
+        })),
+        buildSlots: slots.map((one) => (one < 0 ? "empty" : one)),
+        salts,
+      },
+      { buildRate: BUILDS.rate, trimmedSlots: 1 }
+    );
+    expect(
+      pay.map(({ building, level, levels }) => [building, level, levels])
+    ).toEqual([
+      // The cheaper one first.
+      [PRIMORDIAL, top, 3],
+      [UNDEAD, top, 3],
+    ]);
+    await runBuildings(run.deps, pay);
+    const spent = [0, 0, 0, 0, 0, 0];
+    for (const { salt, price } of pay) {
+      spent[salt - 1]! += price;
+    }
+    expect(run.state.spent).toEqual(spent);
+  });
+
+  test("not a level above the list is paid, and its Build slot goes to another", async () => {
+    const run = sim(QUICK, { cogs: true });
+    await runBuildings(run.deps, [{ building: UNDEAD, level: top - 1 }]);
+    expect(run.state.did.filter((one) => one.startsWith("pay"))).toEqual([
+      `pay ${UNDEAD} to ${top - 2}`,
+      `pay ${UNDEAD} to ${top - 1}`,
+    ]);
+    // Its last level is built, and waits for its salts.
+    expect(run.state.towers[UNDEAD]!).toMatchObject({
+      level: top - 1,
+      built: top,
+    });
+    expect(run.state.slots[0]).toBe(ELDER);
+  });
+
+  test("without the salts it is finished, and leaves its Build slot", async () => {
+    const run = sim({ ...QUICK, salts: [0, 0, 0, 0, 1000, 0] }, { cogs: true });
+    await runBuildings(run.deps);
+    expect(paysOf(run.state.did, UNDEAD)).toHaveLength(1);
+    expect(run.state.towers[UNDEAD]!.built).toBe(top - 1);
+    expect(run.state.slots[0]).toBe(ELDER);
+  });
+
+  test("a Building at level 0, which has no mark", async () => {
+    const run = sim(
+      { towers: { [VOIDINATOR]: from(0) }, salts: [0, 0, 0, 0, 0, 7] },
+      { cogs: true }
+    );
+    await runBuildings(run.deps);
+    expect(run.state.did).toEqual([
+      `in ${VOIDINATOR} 0`,
+      `finish ${VOIDINATOR}`,
+      `pay ${VOIDINATOR} to 1`,
+      `in ${VOIDINATOR} 0`,
+      `finish ${VOIDINATOR}`,
+    ]);
+  });
+
+  test("Full before the first look after the click: that click is not sent again", async () => {
+    const run = sim(QUICK, { cogs: true, builds: { rate: 1e30, trimmed: 1 } });
+    await runBuildings(run.deps);
+    expect(
+      run.state.did
+        .filter((one) => one.split(" ")[1] === String(UNDEAD))
+        .map((one) => one.split(" ")[0])
+    ).toEqual(["pay", "in", "finish", "pay", "in", "finish", "pay"]);
+  });
+
+  test("that click, lost, is sent again", async () => {
+    const whole = sim(QUICK, { cogs: true });
+    await runBuildings(whole.deps);
+    const run = sim(QUICK, {
+      cogs: true,
+      // The first one pays.
+      loses: (click, nth) => click === `button ${UNDEAD}` && nth === 2,
+    });
+    await runBuildings(run.deps);
+    expect(run.state.did).toEqual(whole.state.did);
+  });
+
+  test("one that is not Full when it should be is not waited for again", async () => {
+    const run = sim(QUICK, { cogs: true, builds: { rate: 0, trimmed: 1 } });
+    await runBuildings(run.deps);
+    expect(run.logs.join("\n")).toContain(
+      "Undead Shrine is not Full when it should be"
+    );
+    expect(paysOf(run.state.did, UNDEAD)).toHaveLength(1);
+    expect(run.state.at).toBe("world");
+  });
+
+  test("what is left after 20 rounds waits for the next Run", async () => {
+    const run = sim({ towers: { [UNDEAD]: from(100) } }, { cogs: true });
+    await runBuildings(run.deps);
+    expect(run.logs.join("\n")).toContain(
+      "left for the next Run after 20 rounds: Undead Shrine"
+    );
+    expect(paysOf(run.state.did, UNDEAD)).toHaveLength(20);
+    expect(run.state.slots[0]).toBe(UNDEAD);
+  });
+
+  test("another price on the screen: nothing is paid, and the job ends", async () => {
+    const run = sim(QUICK, { cogs: true, shownPrice: (_, asks) => asks + 1 });
+    expect(await failure(runBuildings(run.deps))).toMatch(
+      /^pay .* Shrine to \d+ \(\d+ of salt \d\): its panel asks for \d+, so it was not paid$/
+    );
+    expect(run.state.spent).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(run.state.at).toBe("world");
+  });
+
+  test("a price that does not read is paid as planned, but in no round", async () => {
+    const run = sim(QUICK, { cogs: true, shownPrice: () => null });
+    await runBuildings(run.deps);
+    expect(paysOf(run.state.did, UNDEAD)).toEqual([
+      `pay ${UNDEAD} to ${top - 2}`,
+    ]);
+    expect(run.logs.join("\n")).toContain("does not read");
+    expect(run.state.slots[0]).toBe(ELDER);
+  });
+
+  test("another level on the screen than the round knows ends the job", async () => {
+    let isOther = false;
+    const run = sim(QUICK, {
+      cogs: true,
+      onClick: (click, state) => {
+        const tower = state.towers[UNDEAD]!;
+        if (
+          !isOther &&
+          click === `building ${UNDEAD}` &&
+          state.slots.includes(UNDEAD) &&
+          state.selected === -1
+        ) {
+          isOther = true;
+          tower.level -= 5;
+          tower.built -= 5;
+        }
+      },
+    });
+    expect(await failure(runBuildings(run.deps))).toMatch(
+      /^finish level \d+ of Undead Shrine: its panel shows level \d+, not \d+$/
+    );
+  });
+
+  test("a stop while it waits ends it with no more input", async () => {
+    const run = sim(QUICK, { cogs: true });
+    const { wait } = run.deps;
+    let clicks = 0;
+    run.deps.wait = async (ms) => {
+      if (run.logs.at(-1)?.includes("into Build slot")) {
+        clicks = run.state.clicks.length;
+        throw new OperationCancelledError();
+      }
+      await wait(ms);
+    };
+    expect(await failure(runBuildings(run.deps))).toBe(
+      "Operation was cancelled"
+    );
+    expect(run.state.clicks).toHaveLength(clicks);
   });
 });
