@@ -10,7 +10,7 @@ import type { Whereabouts } from "../../../../types/whereabouts";
 import type { Game, Point } from "../../../game/game";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { FrozenFrames } from "../../_shared/back-off";
-import { readAuto } from "../../game-nav/auto";
+import { keepAuto, readAuto } from "../../game-nav/auto";
 import { isOnMap, teleportTo, type Teleporter } from "../../game-nav/teleport";
 import { Key } from "../../keys";
 import {
@@ -18,11 +18,11 @@ import {
   bringBack,
   findHome,
   type Home,
-  keepAuto,
   mapName,
   NEWER_SAVE_MS,
 } from "./away";
 import { findDesk, isResearchOpen } from "./research-screen";
+import type { BackFromBefore } from "./way-home";
 
 export type VisitDeps = {
   game: Game;
@@ -32,7 +32,7 @@ export type VisitDeps = {
   now: () => number;
   /** Closes whatever panel or message is open. */
   clearScreen: () => Promise<void>;
-};
+} & BackFromBefore;
 
 /** The world the Research screen is opened in. */
 export const RESEARCH_WORLD = 7;
@@ -214,6 +214,7 @@ export const goAway = async (
   if (stranded !== null && !isStranded) {
     // It was moved since: where it stands now is its own map.
     journey.onStranded?.(null);
+    deps.wayHome?.back();
   }
   if (isStranded) {
     log(
@@ -286,6 +287,14 @@ export const goAway = async (
     await openResearch(deps);
   };
 
+  deps.wayHome?.leaves({
+    character: journey.character,
+    map: own,
+    end,
+    auto: autoBefore,
+    place,
+  });
+
   const goHome = async (): Promise<void> => {
     await clearScreen();
     if (hasLeft) {
@@ -296,6 +305,7 @@ export const goAway = async (
     }
     await keepAuto(deps, autoBefore);
     journey.onStranded?.(null);
+    deps.wayHome?.back();
   };
 
   try {

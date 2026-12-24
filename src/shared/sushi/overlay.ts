@@ -25,6 +25,8 @@ export type UpgradeOverlay = {
    * shows, and the ones a late enough Save still disagrees with (one log line each).
    */
   readonly levels: (save: OverlaySave, log?: OverlayLog) => number[];
+  /** Drops every purchase: the game may have lost it. */
+  readonly clear: () => void;
   /** How many purchases are laid over the Save. */
   readonly size: () => number;
 };
@@ -60,6 +62,7 @@ export const createUpgradeOverlay = (
       }
       return levels;
     },
+    clear: () => entries.clear(),
     size: () => entries.size,
   };
 };

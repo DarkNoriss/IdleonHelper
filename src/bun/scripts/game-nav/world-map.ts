@@ -1,7 +1,7 @@
 // Closing open panels and getting to a town by the world map (#209, #406).
 
 import type { Game, Point, Target } from "../../game/game";
-import type { CancellationToken } from "../../utils/cancellation-token";
+import { type CancellationToken, delay } from "../../utils/cancellation-token";
 import { closeMenu } from "../keys";
 
 export const MAP_BUTTON: Target = { image: "ui/map" };
@@ -14,19 +14,62 @@ export const GAME_MENU: Target = { image: "ui/menu/change_server" };
 export const WORLD_7_TAB: Point = { x: 38, y: 86 };
 export const TELEPORT_BUTTON: Point = { x: 316, y: 464 };
 
-/** Escape closes an open panel; with none open it opens the game menu, closed again here. */
+/** Longer than the longest stall measured, about 1 s (#292). */
+const ESCAPE_SHOWS_MS = 1500;
+const MENU_POLL_MS = 50;
+const MAX_ESCAPES = 3;
+
+/**
+ * Closes the game menu, seen open. Escape would open it again, so another one
+ * is sent only while the menu still shows after the wait: the game lost it.
+ */
+const closeGameMenu = async (
+  game: Game,
+  token: CancellationToken,
+  log: (level: "info" | "warn", msg: string) => void
+): Promise<void> => {
+  for (let escapes = 1; escapes <= MAX_ESCAPES; escapes++) {
+    await closeMenu(game, token);
+    const deadline = Date.now() + ESCAPE_SHOWS_MS;
+    for (;;) {
+      // Asked before the look, so the last look is never an early one.
+      const isLast = Date.now() >= deadline;
+      if ((await game.look(GAME_MENU)).length === 0) {
+        return;
+      }
+      if (isLast) {
+        break;
+      }
+      await delay(MENU_POLL_MS, token);
+    }
+  }
+  log("warn", `the game menu is still open after ${MAX_ESCAPES} Escapes`);
+};
+
+/**
+ * Escape closes an open panel; with none open it opens the game menu, closed
+ * again here. A slow game shows the menu late (#526), so this waits for it,
+ * the full time when a panel was open. A menu already open is only closed.
+ * An Escape lost with a panel open is not noticed: read your own screen after.
+ */
 export const closePanels = async (
   game: Game,
   token: CancellationToken,
-  log: (level: "info", msg: string) => void
+  log: (level: "info" | "warn", msg: string) => void
 ): Promise<void> => {
-  await closeMenu(game, token);
   if ((await game.look(GAME_MENU)).length > 0) {
+    log("info", "close the game menu — it was open already");
+    await closeGameMenu(game, token, log);
+    return;
+  }
+  await closeMenu(game, token);
+  const opened = await game.waitFor(GAME_MENU, { timeoutMs: ESCAPE_SHOWS_MS });
+  if (opened.length > 0) {
     log(
       "info",
       "close the game menu — the Escape opened it: no panel was open"
     );
-    await closeMenu(game, token);
+    await closeGameMenu(game, token, log);
   }
 };
 

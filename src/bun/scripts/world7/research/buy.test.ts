@@ -7,6 +7,7 @@ import type { ResearchBuy } from "../../../../types/scripts";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { runBuys } from "./buy";
 import { type BuySimOptions, createBuySim } from "./testing/buy-sim";
+import { seeWayHome } from "./testing/game-sim";
 
 const { account: ACCOUNT } = savedAccountOf(parseResearch(sampleSave)!)!;
 
@@ -336,11 +337,19 @@ describe("a stop", () => {
           }
         },
       });
+      const way = seeWayHome(run.deps);
       const ended = await runBuys(run.deps, LIST).then(
         () => "done",
         (error: unknown) => error
       );
+      if (run.character.map !== 251 || run.character.auto !== "on") {
+        expect(way).toMatchObject({
+          left: [{ map: 251, end: 251, auto: "on" }],
+          isBack: false,
+        });
+      }
       if (ended === "done") {
+        expect(way.isBack).toBe(true);
         expect(at).toBeGreaterThan(10);
         return;
       }

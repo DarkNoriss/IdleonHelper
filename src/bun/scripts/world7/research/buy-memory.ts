@@ -28,6 +28,11 @@ export const createBuyMemory = (
       : { character, bought: new Map(), unsureAt: null, hidden: null };
 
   return {
+    /** After a Game restart (#457): the buys may be lost. The hidden points are
+     *  read on screen again before a buy. */
+    forgetGame: (): void => {
+      state = state && { ...state, bought: new Map(), unsureAt: null };
+    },
     bought: (
       character: number,
       { square, level }: ResearchBuy,

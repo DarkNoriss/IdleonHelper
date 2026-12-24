@@ -6,7 +6,7 @@ import { errorMessage } from "../../../../shared/error-message";
 import { GAME_MAPS } from "../../../../shared/research/world-map";
 import { CLOUD_WRITE_INTERVAL_MS } from "../../../../shared/save-lag";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
-import { readAuto, setAuto } from "../../game-nav/auto";
+import { keepAuto } from "../../game-nav/auto";
 import {
   isOnMap,
   selectMap,
@@ -24,11 +24,6 @@ const HOME_TRIES = 25;
 /** A game or backend that is gone does not come back by waiting. */
 const HOME_ERRORS = 3;
 const HOME_RETRY_MS = 30_000;
-const AUTO_CLICKS = 3;
-/** How long the button may take to show a click. Seen live (#411): two clicks
- *  did not show within half a second. */
-const AUTO_SHOWS_MS = 2000;
-const AUTO_POLL_MS = 150;
 
 export const mapName = (map: number): string =>
   GAME_MAPS.get(map)?.name ?? `map ${map}`;
@@ -79,30 +74,6 @@ export const findHome = async ({
       return null;
     }
   }
-};
-
-/** Sets AUTO and looks that it is so. A click switches AUTO over, and the
- *  button may show it late: another click too soon would undo the first. */
-export const keepAuto = async (
-  { game, wait, now }: Pick<Teleporter, "game" | "wait" | "now">,
-  state: "on" | "off"
-): Promise<void> => {
-  if ((await readAuto(game)) === state) {
-    return;
-  }
-  for (let clicks = 0; clicks < AUTO_CLICKS; clicks++) {
-    await setAuto(state, game);
-    const end = now() + AUTO_SHOWS_MS;
-    do {
-      await wait(AUTO_POLL_MS);
-      if ((await readAuto(game)) === state) {
-        return;
-      }
-    } while (now() < end);
-  }
-  throw new Error(
-    `AUTO could not be turned ${state}: ${AUTO_CLICKS} clicks did not show`
-  );
 };
 
 /** Teleports the character back. When it cannot be brought, sets AUTO as it

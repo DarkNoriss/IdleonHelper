@@ -64,6 +64,7 @@ import { type Memories, researchNow } from "./research-now";
 import { createShapeWork } from "./shapes";
 import { createTrip } from "./trip";
 import { type Away, endsHere, goAway, type VisitDeps } from "./visit";
+import type { BackFromBefore } from "./way-home";
 
 export type AutoDeps = VisitDeps & {
   save: RunSave;
@@ -114,6 +115,55 @@ const CACHED_WAIT_MS = MINUTE_MS;
 const MAYBE_FOUND_WAIT_MS = CLOUD_WRITE_INTERVAL_MS + MINUTE_MS;
 /** Points can come in while they are spent (square 50). */
 const BUY_ROUNDS = 3;
+
+/**
+ * What comes before each Run of Auto (#457): `beforeMode` waits for a Save of
+ * the restarted game and brings home a character that a cut-off Run left. When
+ * either does not come about, Auto comes back for it like after any failure.
+ */
+export const beforeAuto = async (
+  {
+    auto,
+    sessionId,
+    log,
+    now,
+    keepWayHome,
+  }: Pick<AutoDeps, "auto" | "sessionId" | "log" | "now"> & {
+    /** The next Run brings the character home. */
+    keepWayHome: () => void;
+  },
+  beforeMode: () => Promise<BackFromBefore | null>
+): Promise<{ before: BackFromBefore } | { nextRunAt: number }> => {
+  auto.begin(sessionId);
+  const comeBack = (at: number, failure: string) => {
+    keepWayHome();
+    auto.ends(at, failure);
+    return { nextRunAt: at };
+  };
+  try {
+    const before = await beforeMode();
+    if (before === null) {
+      return comeBack(
+        now() + NO_SAVE_WAIT_MS,
+        "no Save came since the game is back"
+      );
+    }
+    if (before.broughtTo !== undefined) {
+      auto.strand(null);
+    }
+    return { before };
+  } catch (error) {
+    if (error instanceof OperationCancelledError) {
+      auto.ends(null, null);
+      throw error;
+    }
+    const minutes = auto.waitAfter(
+      error instanceof FrozenFrames ? "frozen" : "failed"
+    );
+    log("info", `the way home is tried again in ${minutes} minutes`);
+    return comeBack(now() + minutes * MINUTE_MS, errorMessage(error));
+  }
+};
 
 export const runResearchAuto = async (
   deps: AutoDeps

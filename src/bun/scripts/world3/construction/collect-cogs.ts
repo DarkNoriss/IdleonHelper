@@ -1,7 +1,7 @@
 import type { Rect } from "../../../game/game";
 import { getClickOptionsFromPreset } from "../../../game/game-defaults";
 import { logger } from "../../../utils/logger";
-import { defineScript } from "../../define-script";
+import { always, defineScript } from "../../define-script";
 import { navigation } from "../../game-nav/index";
 import {
   COGS_STEP,
@@ -14,6 +14,7 @@ import {
 export default defineScript({
   id: "world3.construction.collectCogs",
   name: "Collect Cogs",
+  startsOver: always,
   run: async ({ token, game }) => {
     logger.log("Navigating to cogs tab...");
     const navigationSuccess = await navigation.construction.toCogsTab(game);

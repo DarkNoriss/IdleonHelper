@@ -81,6 +81,14 @@ export const createAutoMemory = (
       }
       set({ running: "look", nextLookAt: null });
     },
+    /** After a Game restart (#457): what was moved may be lost, so the day's
+     *  plan is made again. The way back and the investment stay. */
+    forgetGame: (): void => {
+      set({ lastRuns: null });
+      failed = createBackOffState();
+      frozen = createBackOffState();
+      watched = null;
+    },
     state: (): ResearchAutoState | null => state,
     does: (running: ResearchAutoState["running"]): void => set({ running }),
     lastRuns: lastRunsOf,

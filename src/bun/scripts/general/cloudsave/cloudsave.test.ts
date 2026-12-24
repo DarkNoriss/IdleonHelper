@@ -88,6 +88,46 @@ describe("cloudsave", () => {
     ]);
   });
 
+  // Every call with all it carries: what the game gets must not change (#494).
+  for (const { page, at, turn, feet } of [
+    { page: 1, at: { x: 690, y: 195 }, turn: { x: 817, y: 539 }, feet: 320 },
+    { page: 2, at: { x: 320, y: 195 }, turn: { x: 918, y: 538 }, feet: 68 },
+  ] as const) {
+    test(`sends exactly this for a character on page ${page}`, async () => {
+      const fake = playersScreen({ page, at });
+
+      expect(await cloudsave(createCancellationToken(), fake.game)).toBe(true);
+
+      const playing = { image: "ui/players/currently_playing" };
+      const leave = { image: "ui/players/player_menu_and_cloudsave" };
+      const look = (targets: object) => ({ op: "look", targets });
+      const clickWhenSeen = (target: object) => ({
+        op: "clickWhenSeen",
+        target,
+      });
+      const click = (point: object) => ({ op: "click", point });
+      expect(fake.calls).toEqual([
+        look({ confirmation: leave, button: { image: "ui/players" } }),
+        clickWhenSeen({ image: "ui/players/page_back", matcher: WHITE }),
+        look({ target: playing }),
+        ...(page === 2
+          ? [
+              clickWhenSeen({ image: "ui/players/page_next", matcher: WHITE }),
+              look({ target: playing }),
+            ]
+          : []),
+        clickWhenSeen(leave),
+        {
+          op: "waitFor",
+          targets: { target: { image: "main-menu/play", matcher: PLAY } },
+        },
+        click(turn),
+        click({ x: feet, y: 459 }),
+        click({ x: 910, y: 423 }),
+      ] as never);
+    });
+  }
+
   test("fails without leaving player-select when the active character is not found", async () => {
     const fake = playersScreen(null);
 

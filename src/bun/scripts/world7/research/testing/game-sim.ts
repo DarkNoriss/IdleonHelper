@@ -20,6 +20,7 @@ import { createTripMemory } from "../memory";
 import type { Memories } from "../research-now";
 import { createShapeMemory } from "../shape-memory";
 import type { TripDeps } from "../trip";
+import type { BackFromBefore, WayHome } from "../way-home";
 
 /** `moved`: a miss after which the sparkles are elsewhere on the Frame until the
  *  character arrives anew (seen live at Observation 28). */
@@ -63,6 +64,24 @@ export type SimState = {
 
 const near = (a: Point, b: Point, x: number, y = x): boolean =>
   Math.abs(a.x - b.x) <= x && Math.abs(a.y - b.y) <= y;
+
+/** Lists each way home a mode tells of, and whether the last one was gone. */
+export const seeWayHome = (deps: BackFromBefore) => {
+  const seen: {
+    left: Pick<WayHome, "character" | "map" | "end" | "auto">[];
+    isBack: boolean;
+  } = { left: [], isBack: false };
+  deps.wayHome = {
+    leaves: ({ character, map, end, auto }) => {
+      seen.left.push({ character, map, end, auto });
+      seen.isBack = false;
+    },
+    back: () => {
+      seen.isBack = true;
+    },
+  };
+  return seen;
+};
 
 export const createSim = (
   options: SimOptions,

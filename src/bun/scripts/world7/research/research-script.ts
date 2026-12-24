@@ -1,24 +1,22 @@
 import { join } from "node:path";
 import { errorMessage } from "../../../../shared/error-message";
+import type { ResearchCycleSummary } from "../../../../shared/research/cycle-summary";
 import { ALL_JOBS } from "../../../../shared/research/due";
 import type { ResearchArgs } from "../../../../types/scripts";
 import { workersDir } from "../../../paths";
 import { setState } from "../../../state-hub";
 import { delay } from "../../../utils/cancellation-token";
-import { logger } from "../../../utils/index";
 import { runContext } from "../../../utils/run-context";
-import { defineScript, type NextRun } from "../../define-script";
+import { always, defineScript, type NextRun } from "../../define-script";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { closePanels } from "../../game-nav/world-map";
 import { researchCycles } from "./app-cycles";
 import { researchForecasts } from "./app-forecasts";
-import { runResearchAuto } from "./auto";
+import { log, memories, researchAfterRestart } from "./app-memory";
+import { beforeAuto, runResearchAuto } from "./auto";
 import { createAutoMemory } from "./auto-memory";
 import { runBuys } from "./buy";
-import { createBuyMemory } from "./buy-memory";
-import { createLensMemory } from "./lens-memory";
 import { runLenses } from "./lenses";
-import { createTripMemory } from "./memory";
 import { pastCycles } from "./past-cycles";
 import {
   createAutoPlanning,
@@ -26,32 +24,9 @@ import {
   createShapePlanning,
   PLANNING_WORKER_FILE,
 } from "./planning-thread";
-import type { Memories } from "./research-now";
 import { firstForecastOf } from "./session-forecast";
-import { createShapeMemory } from "./shape-memory";
 import { runShapes } from "./shapes";
 import { runObservationTrip } from "./trip";
-
-const log = (level: "info" | "warn" | "error", msg: string): void => {
-  const line = `research: ${msg}`;
-  if (level === "error") {
-    logger.error(line);
-  } else if (level === "warn") {
-    logger.warn(line);
-  } else {
-    logger.log(line);
-  }
-};
-
-/** Kept while the app runs, and shown on the Research page. */
-const memories: Memories = {
-  trips: createTripMemory((state) => setState("researchTrip", state)),
-  buys: createBuyMemory((hidden) => setState("researchHiddenPoints", hidden)),
-  lenses: createLensMemory((rate) => setState("researchRate", rate)),
-  shapes: createShapeMemory((additive) =>
-    setState("researchAdditive", additive)
-  ),
-};
 
 const auto = createAutoMemory(
   (state) => setState("researchAuto", state),
@@ -68,14 +43,43 @@ const auto = createAutoMemory(
   }
 );
 
+const keepCycle = (sessionId: string, summary: ResearchCycleSummary): void => {
+  try {
+    researchCycles().append(sessionId, summary);
+  } catch (error) {
+    log("warn", `the Research Cycle was not kept: ${errorMessage(error)}`);
+  }
+};
+
+/** What Auto returns: when it looks again, and its Research Cycle, if any. */
+type AutoRun = NextRun & { summary?: ResearchCycleSummary };
+
 /** The one Research Script (#372); its mode is the first Run arg. `auto` plays
  *  what is due and returns when it looks again (ADR 0012); the other modes run
  *  once. */
-export default defineScript<ResearchArgs, NextRun | undefined>({
+export default defineScript<ResearchArgs, AutoRun | undefined>({
   id: "world7.research.research",
   name: "Research",
+  startsOver: always,
+  onCutOff: ([mode], { itemId, startsOver }) => {
+    researchAfterRestart.cutOff(itemId, startsOver);
+    if (mode === "auto") {
+      auto.ends(null, null);
+    }
+  },
+  // Not at the end of the Run, which may have been cut off all the same.
+  onCompleted: (result, { itemId }) => {
+    if (result?.summary !== undefined) {
+      keepCycle(itemId, result.summary);
+    }
+  },
+  onGameRestarted: () => {
+    researchAfterRestart.gameRestarted();
+    auto.forgetGame();
+  },
+  onCharacterBack: researchAfterRestart.characterBack,
   run: async ({ game, token, save, args }) => {
-    const common = {
+    const run = {
       game,
       save,
       memories,
@@ -87,54 +91,74 @@ export default defineScript<ResearchArgs, NextRun | undefined>({
         await closePanels(game, token, log);
       },
     };
+    const itemId = runContext.getStore()?.runId ?? "";
+    const beforeMode = () => researchAfterRestart.beforeMode(itemId, run);
     const thread = {
       workerPath: join(workersDir(), PLANNING_WORKER_FILE),
       log,
     };
-    switch (args[0]) {
-      case "auto": {
-        // One Research session per Queue item.
-        const sessionId = runContext.getStore()?.runId ?? "research";
-        const planning = createAutoPlanning(thread, token);
-        // A second worker, so that no plan waits for the 30 days.
-        const forecasting = createAutoPlanning(thread, token);
-        const first = firstForecastOf({
+    if (args[0] === "auto") {
+      // One Research session per Queue item.
+      const sessionId = itemId === "" ? "research" : itemId;
+      const start = await beforeAuto(
+        {
+          ...run,
+          auto,
           sessionId,
-          store: researchForecasts(),
-          ask: forecasting.forecast,
-          onKept: ({ rateBack, totalAhead }) =>
-            auto.forecast(sessionId, { at: Date.now(), rateBack, totalAhead }),
-          log,
-        });
-        try {
-          const next = await runResearchAuto({
-            ...common,
-            auto,
-            sessionId,
-            switches: { ...ALL_JOBS, ...args[1] },
-            plan: planning.plan,
-            lensJob: planning.lensJob,
-            shapeJob: planning.shapeJob,
-            onPlan: first.onPlan,
-            isLocked: () => game.sessionLocked(),
-            keep: (summary) => {
-              try {
-                researchCycles().append(sessionId, summary);
-              } catch (error) {
-                log(
-                  "warn",
-                  `the Research Cycle was not kept: ${errorMessage(error)}`
-                );
-              }
-            },
-          });
-          await first.settled();
-          return next;
-        } finally {
-          planning.dispose();
-          forecasting.dispose();
-        }
+          keepWayHome: () => researchAfterRestart.cutOff(itemId, true),
+        },
+        beforeMode
+      );
+      if (!("before" in start)) {
+        return start;
       }
+      const planning = createAutoPlanning(thread, token);
+      // A second worker, so that no plan waits for the 30 days.
+      const forecasting = createAutoPlanning(thread, token);
+      const first = firstForecastOf({
+        sessionId,
+        store: researchForecasts(),
+        ask: forecasting.forecast,
+        onKept: ({ rateBack, totalAhead }) =>
+          auto.forecast(sessionId, { at: Date.now(), rateBack, totalAhead }),
+        log,
+      });
+      let summary: ResearchCycleSummary | undefined;
+      try {
+        const next = await runResearchAuto({
+          ...run,
+          ...start.before,
+          auto,
+          sessionId,
+          switches: { ...ALL_JOBS, ...args[1] },
+          plan: planning.plan,
+          lensJob: planning.lensJob,
+          shapeJob: planning.shapeJob,
+          onPlan: first.onPlan,
+          isLocked: () => game.sessionLocked(),
+          keep: (made) => {
+            summary = made;
+          },
+        });
+        await first.settled();
+        return { ...next, summary };
+      } catch (error) {
+        // A stop: no result says what the Research Cycle did.
+        if (summary !== undefined) {
+          keepCycle(sessionId, summary);
+        }
+        throw error;
+      } finally {
+        planning.dispose();
+        forecasting.dispose();
+      }
+    }
+    const before = await beforeMode();
+    if (before === null) {
+      return undefined;
+    }
+    const common = { ...run, ...before };
+    switch (args[0]) {
       case "observations":
         await runObservationTrip(common);
         return undefined;

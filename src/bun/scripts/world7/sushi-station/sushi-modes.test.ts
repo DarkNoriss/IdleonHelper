@@ -1082,7 +1082,10 @@ describe("opening the station", () => {
   /** The Lava message's X, as soak 13 clicked it. */
   const MESSAGE_X = { x: 613, y: 52 };
   const MENU_BUTTON = { x: 887, y: 327 };
-  const noMenu = { op: "look" as const, target: GAME_MENU, sightings: [] };
+  /** Before the Escape: the game menu is not open. */
+  const menuShut = { op: "look" as const, target: GAME_MENU, sightings: [] };
+  /** After it: the Escape did not open the menu. */
+  const noMenu = { op: "waitFor" as const, target: GAME_MENU, sightings: [] };
   const noLabel = { op: "look" as const, target: STATION_LABEL, sightings: [] };
   /** The town after Escape: neither the label nor the paper stack. */
   const noTown = {
@@ -1200,7 +1203,7 @@ describe("opening the station", () => {
       "merge",
       withSave(
         [
-          { looks: [stationLook("closed"), noLabel], input: ESCAPE },
+          { looks: [stationLook("closed"), noLabel, menuShut], input: ESCAPE },
           { looks: [noMenu, lavaMessageLook(true)], input: click(MESSAGE_X) },
           {
             looks: [
@@ -1260,7 +1263,7 @@ describe("opening the station", () => {
       "merge",
       withSave(
         [
-          { looks: [stationLook("closed"), noLabel], input: ESCAPE },
+          { looks: [stationLook("closed"), noLabel, menuShut], input: ESCAPE },
           { looks: [noMenu, noTown], input: STEP_OFF },
           { looks: [labelSeen], input: click(LABEL) },
           { looks: opened },
@@ -1285,7 +1288,7 @@ describe("opening the station", () => {
       "merge",
       withSave(
         [
-          { looks: [stationLook("closed"), noLabel], input: ESCAPE },
+          { looks: [stationLook("closed"), noLabel, menuShut], input: ESCAPE },
           {
             looks: [
               noMenu,
@@ -1325,7 +1328,7 @@ describe("opening the station", () => {
       "merge",
       withSave(
         [
-          { looks: [stationLook("closed"), noLabel], input: ESCAPE },
+          { looks: [stationLook("closed"), noLabel, menuShut], input: ESCAPE },
           { looks: [noMenu, noTown], input: STEP_OFF },
           {
             looks: [
@@ -1378,7 +1381,7 @@ describe("opening the station", () => {
       "merge",
       withSave(
         [
-          { looks: [stationLook("closed"), noLabel], input: ESCAPE },
+          { looks: [stationLook("closed"), noLabel, menuShut], input: ESCAPE },
           { looks: [noMenu, noTown], input: STEP_OFF },
           {
             looks: [
@@ -1421,14 +1424,18 @@ describe("opening the station", () => {
       "merge",
       withSave(
         [
-          { looks: [stationLook("closed"), noLabel], input: ESCAPE },
+          { looks: [stationLook("closed"), noLabel, menuShut], input: ESCAPE },
           {
             looks: [
-              { op: "look", target: GAME_MENU, sightings: seen(MENU_BUTTON) },
+              {
+                op: "waitFor",
+                target: GAME_MENU,
+                sightings: seen(MENU_BUTTON),
+              },
             ],
             input: ESCAPE,
           },
-          { looks: [noTown], input: STEP_OFF },
+          { looks: [menuShut, noTown], input: STEP_OFF },
           { looks: [labelSeen], input: click(LABEL) },
           { looks: opened },
         ],
@@ -1452,7 +1459,7 @@ describe("opening the station", () => {
       "merge",
       withSave(
         [
-          { looks: [stationLook("closed"), noLabel], input: ESCAPE },
+          { looks: [stationLook("closed"), noLabel, menuShut], input: ESCAPE },
           { looks: [noMenu, noTown], input: STEP_OFF },
           { looks: [labelGone], input: STEP_BACK },
           { looks: [labelSeen], input: click(LABEL) },
@@ -1477,7 +1484,7 @@ describe("opening the station", () => {
       "merge",
       withSave(
         [
-          { looks: [stationLook("closed"), noLabel], input: ESCAPE },
+          { looks: [stationLook("closed"), noLabel, menuShut], input: ESCAPE },
           { looks: [noMenu, noTown], input: STEP_OFF },
           { looks: [labelGone], input: STEP_BACK },
           { looks: [labelGone], input: WALK_HOME },
@@ -1521,12 +1528,13 @@ describe("opening the station", () => {
       stationLook("closed"),
       noLabel,
       { op: "waitFor" as const, target: MAP_BUTTON, sightings: [] },
+      menuShut,
     ];
     const { replay, lines, result } = await run(
       "merge",
       withSave(
         [
-          { looks: [stationLook("closed"), noLabel], input: ESCAPE },
+          { looks: [stationLook("closed"), noLabel, menuShut], input: ESCAPE },
           { looks: [noMenu, noTown], input: STEP_OFF },
           { looks: [labelGone], input: STEP_BACK },
           { looks: [labelGone], input: WALK_HOME },

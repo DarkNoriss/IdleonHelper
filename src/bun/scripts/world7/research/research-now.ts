@@ -19,6 +19,7 @@ import type { BuyMemory } from "./buy-memory";
 import type { LensMemory } from "./lens-memory";
 import type { ResearchTripMemory } from "./memory";
 import type { ShapeLayout, ShapeMemory } from "./shape-memory";
+import type { BackFromBefore } from "./way-home";
 
 /** What the Runs left in the game, kept while the app runs. */
 export type Memories = {
@@ -64,15 +65,17 @@ export const savedOf = ({ save }: SaveSnapshot): Saved | string => {
 const lensesOwned = (account: ResearchAccount): number =>
   Object.values(owned(account).value.lenses).reduce((sum, n) => sum + n, 0);
 
+type ResearchNowDeps = {
+  save: RunSave;
+  now: () => number;
+  memories: Memories;
+} & Pick<BackFromBefore, "broughtTo">;
+
 export type ResearchNow = ReturnType<typeof followResearch>;
 
 /** Research from a Save on; `newer` takes the ones that follow. */
 const followResearch = (
-  {
-    save,
-    now,
-    memories,
-  }: { save: RunSave; now: () => number; memories: Memories },
+  { save, now, memories, broughtTo }: ResearchNowDeps,
   first: SaveSnapshot,
   start: Saved
 ) => {
@@ -81,7 +84,15 @@ const followResearch = (
   trips.belongsTo(character);
   let builtAt = lenses.builtAt(first);
   let snapshot = first;
-  let saved = start;
+  /** With the map this Run brought the character to: no Save may show it yet. */
+  const placed = (read: Saved): Saved =>
+    broughtTo === undefined
+      ? read
+      : {
+          ...read,
+          whereabouts: { ...read.whereabouts, currentMap: broughtTo },
+        };
+  let saved = placed(start);
 
   /** Takes a Save when it is from after `from`: one built again from the same
    *  game data, or from the cache, shows nothing new (#446). */
@@ -99,7 +110,7 @@ const followResearch = (
     }
     builtAt = newerBuiltAt;
     snapshot = newer;
-    saved = read;
+    saved = placed(read);
     return true;
   };
 
@@ -186,11 +197,7 @@ const followResearch = (
 };
 
 /** Research as it is now, or why the Save does not tell. */
-export const researchNow = (deps: {
-  save: RunSave;
-  now: () => number;
-  memories: Memories;
-}): ResearchNow | string => {
+export const researchNow = (deps: ResearchNowDeps): ResearchNow | string => {
   const first = deps.save.latest();
   const start =
     first === null ? "no Save yet, sign in to sync one" : savedOf(first);

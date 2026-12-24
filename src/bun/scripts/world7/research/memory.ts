@@ -57,6 +57,11 @@ export const createTripMemory = (
       }
       character = active;
     },
+    /** After a Game restart (#457): rolls and finds may be lost. */
+    forgetGame: (): void => {
+      open = null;
+      set({ rolls: null, notSeen: [], found: [] });
+    },
     /** The rolls left: the screen's count until a Save can know better. */
     rollsLeft: (saved: SavedRolls, now: number): number | null => {
       return newestRolls(at(now).rolls, {

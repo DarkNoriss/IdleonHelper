@@ -9,6 +9,7 @@ import type { SaveSnapshot } from "../../../save/save-holder";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { FrozenFrames } from "../../_shared/back-off";
 import { runLenses } from "./lenses";
+import { seeWayHome } from "./testing/game-sim";
 import {
   createLensSim,
   lensSlots,
@@ -325,6 +326,13 @@ describe("a rate that is not the predicted one", () => {
   });
 });
 
+const OWN_MAP = {
+  character: CHARACTER,
+  map: 251,
+  end: 251,
+  auto: "on" as const,
+};
+
 describe("a stop", () => {
   const stopAt = (drag: number) => {
     let sent = 0;
@@ -339,7 +347,9 @@ describe("a stop", () => {
     let stops = true;
     const stop = stopAt(2);
     const run = sim({ onCall: (op) => stops && stop(op) });
+    const way = seeWayHome(run.deps);
     await expect(runLenses(run.deps)).rejects.toThrow(OperationCancelledError);
+    expect(way).toEqual({ left: [OWN_MAP], isBack: false });
     expect(run.state.open).toBe(true);
     expect(run.logs.at(-1)).toContain("stopped with the character on");
     const left = run.where();
@@ -348,6 +358,7 @@ describe("a stop", () => {
     stops = false;
     run.saves.push(60_000, 60_000);
     await runLenses(run.deps);
+    expect(way.isBack).toBe(true);
     expect(run.where()).toEqual(PLANNED);
     expect(run.state.grabbed).toHaveLength(4);
   });

@@ -1,3 +1,4 @@
+import type { FreezeState } from "@/shared/freeze";
 import type {
   LastRuns,
   ResearchJob,
@@ -277,6 +278,8 @@ export type QueueSnapshot = {
 
 export type AppState = {
   queue: QueueSnapshot;
+  /** What the app says about a frozen game, beside the Queue (#480). */
+  freeze: FreezeState;
   backendStatus: {
     status: ConnectionStatus;
     error: string | null;

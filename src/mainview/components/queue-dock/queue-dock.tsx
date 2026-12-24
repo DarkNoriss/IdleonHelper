@@ -1,31 +1,23 @@
-import { useEffect, useState } from "react";
 import { useMainState } from "@/hooks/use-main-state";
+import { useNow } from "@/hooks/use-now";
 import { rpc } from "@/lib/rpc";
+import type { BlockButton } from "@/shared/freeze";
 import type { QueueItem } from "@/types/scripts";
-
-const formatElapsed = (ms: number): string => {
-  const total = Math.max(0, Math.floor(ms / 1000));
-  const mm = String(Math.floor(total / 60)).padStart(2, "0");
-  const ss = String(total % 60).padStart(2, "0");
-  return `${mm}:${ss}`;
-};
+import { elapsed } from "./clock";
+import { activityLine, BUTTON_TEXT, SWITCH_TEXT } from "./freeze-text";
+import { noticeText } from "./notice-text";
+import { QueueChip, WaitingItems } from "./waiting-items";
 
 export const QueueDock = () => {
   const queue = useMainState("queue");
+  const freeze = useMainState("freeze");
+  const activity = freeze?.activity ?? null;
+  const notices = freeze?.notices ?? [];
   const running = queue?.runningItem ?? null;
   const queued = (queue?.queue ?? []).filter((i) => i.status === "queued");
   const total = (running ? 1 : 0) + queued.length;
 
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!running) {
-      return;
-    }
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [running]);
-
-  const elapsed = running ? formatElapsed(now - running.enqueuedAt) : "00:00";
+  const now = useNow(running !== null || activity?.kind === "restarting");
 
   const handleStop = () => {
     if (running) {
@@ -48,6 +40,29 @@ export const QueueDock = () => {
     });
   };
 
+  const handleCloseNotice = (id: string) => {
+    rpc.request.freezeNoticeClose({ id }).catch(() => {
+      // same — the freeze state subscription reconciles next tick.
+    });
+  };
+
+  const handleSwitch = (on: boolean) => {
+    rpc.request.freezeRestartSwitch({ on }).catch(() => {
+      // same — the freeze state subscription reconciles next tick.
+    });
+  };
+
+  const handleBlockButton = (button: BlockButton) => {
+    const ask = {
+      "try-now": () => rpc.request.freezeTryNow(),
+      "look-now": () => rpc.request.freezeLookNow(),
+      "go-on": () => rpc.request.freezeGoOn(),
+    }[button];
+    ask().catch(() => {
+      // same — the freeze state subscription reconciles next tick.
+    });
+  };
+
   return (
     <div className="flex min-h-[78px] shrink-0 flex-col border-t border-border bg-panel font-mono">
       <div className="flex h-[22px] items-center justify-between border-b border-border-soft px-2.5 text-[10px]">
@@ -67,7 +82,52 @@ export const QueueDock = () => {
             </button>
           )}
         </div>
+        <label className="flex cursor-pointer items-center gap-1.5 text-text-dim hover:text-foreground">
+          <input
+            checked={freeze?.isRestartOn ?? false}
+            className="h-3 w-3 cursor-pointer accent-primary"
+            disabled={freeze === null}
+            onChange={(e) => handleSwitch(e.target.checked)}
+            type="checkbox"
+          />
+          {SWITCH_TEXT}
+        </label>
       </div>
+
+      {notices.map((notice) => (
+        <div
+          className="flex items-center gap-2 border-b border-border-soft px-2.5 py-1 text-[10px] text-amber"
+          key={notice.id}
+        >
+          <span className="min-w-0 flex-1">{noticeText(notice)}</span>
+          <button
+            aria-label="close notice"
+            className="shrink-0 cursor-pointer border-none bg-transparent px-1 font-mono text-[10px] leading-none text-text-muted hover:text-foreground"
+            onClick={() => handleCloseNotice(notice.id)}
+            type="button"
+          >
+            ×
+          </button>
+        </div>
+      ))}
+
+      {activity && (
+        <div className="flex items-center gap-2 border-b border-border-soft px-2.5 py-1 text-[10px] text-amber">
+          <span className="min-w-0 flex-1">{activityLine(activity, now)}</span>
+          {activity.kind === "blocked" &&
+            activity.buttons.map((button) => (
+              <button
+                className="shrink-0 cursor-pointer rounded-[3px] border border-primary-dim bg-transparent px-2 py-0.5 font-mono text-[10px] text-amber hover:bg-primary-dim/10 disabled:cursor-default disabled:opacity-60"
+                disabled={button !== "try-now" && activity.nextLookAt === null}
+                key={button}
+                onClick={() => handleBlockButton(button)}
+                type="button"
+              >
+                {BUTTON_TEXT[button]}
+              </button>
+            ))}
+        </div>
+      )}
 
       <div className="flex min-h-[56px] flex-1 items-center gap-2 px-2.5">
         {running ? (
@@ -80,7 +140,7 @@ export const QueueDock = () => {
                   {running.scriptName}
                 </span>
                 <span className="shrink-0 text-[10px] text-text-muted">
-                  · {elapsed}
+                  · {elapsed(now - running.enqueuedAt)}
                 </span>
               </div>
               <div className="relative h-0.5 overflow-hidden rounded-[1px] bg-surface">
@@ -99,22 +159,12 @@ export const QueueDock = () => {
                 <span className="mx-1 h-9 w-px shrink-0 bg-border-soft" />
                 <div className="flex shrink-0 gap-1 overflow-hidden">
                   {queued.slice(0, 3).map((q, i) => (
-                    <div
-                      className="flex items-center gap-1.5 rounded-[3px] border border-border-soft bg-surface px-1.5 py-0.5 text-[10px] text-text-dim"
+                    <QueueChip
+                      item={q}
                       key={q.itemId}
-                    >
-                      <span className="text-text-muted">{i + 2}</span>
-                      <span className="max-w-[120px] truncate">
-                        {q.scriptName}
-                      </span>
-                      <button
-                        className="cursor-pointer border-none bg-transparent p-0 font-mono text-[10px] leading-none text-text-muted hover:text-destructive"
-                        onClick={() => handleRemove(q)}
-                        type="button"
-                      >
-                        ×
-                      </button>
-                    </div>
+                      onRemove={handleRemove}
+                      place={i + 2}
+                    />
                   ))}
                   {queued.length > 3 && (
                     <span className="self-center px-1 text-[10px] text-text-muted">
@@ -126,10 +176,7 @@ export const QueueDock = () => {
             )}
           </>
         ) : (
-          <div className="font-mono text-[10.5px] text-text-muted">
-            <span className="text-primary">$</span> queue is empty — pick a
-            script from the sidebar and press start
-          </div>
+          <WaitingItems items={queued} onRemove={handleRemove} />
         )}
       </div>
     </div>

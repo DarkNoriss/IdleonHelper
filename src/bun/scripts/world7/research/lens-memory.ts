@@ -57,6 +57,11 @@ export const createLensMemory = (
       : { character, drags: null, undone: null, measured: null };
 
   return {
+    /** After a Game restart (#457): the drags may be lost. The layout left
+     *  undone is a plan, and the multiplier is checked on screen before use. */
+    forgetGame: (): void => {
+      state = state && { ...state, drags: null };
+    },
     /** Until when a Save can show what was done in the game: when it was first
      *  built, not received, since an old one can be received again hours later
      *  (#408). The app also builds one again from the same game data, for a
