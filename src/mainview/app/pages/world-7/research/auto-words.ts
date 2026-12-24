@@ -1,9 +1,10 @@
+import { hoursAndMinutes } from "@/lib/hours-and-minutes";
 import type { ResearchCycleLine } from "@/shared/research/cycle-summary";
 import { OBSERVATIONS, SQUARES, squareAt } from "@/shared/research/tables";
 import { GAME_MAPS } from "@/shared/research/world-map";
 import type { ResearchAutoState } from "@/types/scripts";
 import { type AutoView, investmentOf, isLayoutStopped } from "./auto-view";
-import { count, hoursAndMinutes } from "./words";
+import { count } from "./words";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
