@@ -41,15 +41,17 @@ const sim = ({
   list = listed(LIST),
   later = null,
   layout = account.layout,
+  letterSpacing,
   ...options
 }: Partial<CogsOptions> & {
   list?: ListedCog[];
   later?: RawJson | null;
   layout?: readonly number[];
+  letterSpacing?: -1;
 } = {}) => {
   const run = createCogsSim({
     save: raw(),
-    laid: { save: saved, layout },
+    laid: { save: saved, layout, letterSpacing },
     ...options,
   });
   const { deps } = run;
@@ -120,6 +122,12 @@ describe("trashing", () => {
     expect(run.cogs.switches.trash).toBe(false);
     expect(run.cogs.display).toBe(0);
     expect(run.cleanups.size).toBe(0);
+  });
+
+  test("the same with the letters on the Cogs a pixel closer", async () => {
+    const run = sim({ letterSpacing: -1 });
+    await run.trash();
+    expect(run.gone()).toEqual([...LIST].sort((a, b) => a - b));
   });
 
   test("a display mode that a stopped Run left is not taken for the player's", async () => {
