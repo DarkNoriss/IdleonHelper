@@ -5,9 +5,22 @@ import { notateNumber } from "@/lib/notateNumber";
 import { OPPONENTS } from "@/shared/minehead/tables";
 import { SQUARES, squareAt } from "@/shared/research/tables";
 import { Cuts } from "./cuts";
+import { Doublers } from "./doublers";
 import type { MineheadGlance, OpponentGlance } from "./glance";
+import { Jobs } from "./jobs";
+import { type Chances, type Part, planningFor } from "./plan-keeper";
+import {
+  chanceIn,
+  chanceText,
+  fallsText,
+  GAME_OPEN,
+  NO_BASE_DAMAGE,
+  NOT_MEASURED,
+  PLANNING,
+} from "./plan-words";
 import { Upgrades } from "./upgrades";
 import { type GlanceState, useGlance } from "./use-glance";
+import { planAskOf, type ShownPlan, usePlan } from "./use-plan";
 import {
   chargesText,
   HP_ASSUMED,
@@ -60,12 +73,62 @@ const Tile = ({
   </section>
 );
 
+/** The two tiles of what the base damage decides. */
+const ChanceTiles = ({
+  glance: { triesLeft, triesADay },
+  chance,
+}: {
+  glance: MineheadGlance;
+  chance: Part<Chances>;
+}) => {
+  if (chance.kind !== "ready") {
+    const [value, note] = {
+      planning: [PLANNING, undefined],
+      notMeasured: [NOT_MEASURED, NO_BASE_DAMAGE],
+      unavailable: [UNKNOWN, undefined],
+      failed: [UNKNOWN, undefined],
+    }[chance.kind];
+    return (
+      <>
+        <Tile label="chance to win" name="chance" note={note} value={value!} />
+        <Tile label="when it falls" name="falls" value={value!} />
+      </>
+    );
+  }
+  const { now, after } = chance.answer;
+  const [before, then] = [chanceText(now.chance), chanceText(after.chance)];
+  const today =
+    triesLeft !== null && triesLeft > 0
+      ? `${chanceText(chanceIn(after, triesLeft))} to beat it today; `
+      : "";
+  return (
+    <>
+      <Tile
+        label="chance to win one game"
+        name="chance"
+        note={`${today}with the list to buy bought, modelled`}
+        value={before === then ? then : `${before} → ${then}`}
+      />
+      <Tile
+        label="when it falls"
+        name="falls"
+        note="as likely as not, with nothing bought later, modelled"
+        value={triesADay === null ? UNKNOWN : fallsText(after, triesADay)}
+      />
+    </>
+  );
+};
+
 const Head = ({
   glance,
   newer,
+  perHour,
+  chance,
 }: {
   glance: MineheadGlance;
   newer: boolean;
+  perHour: number | null;
+  chance: Part<Chances>;
 }) => {
   const { next, mineCurrency } = glance;
   const age = useTickingAge(glance.savedAt);
@@ -83,14 +146,9 @@ const Head = ({
         </div>
       )}
       {next !== null && next !== "all-beaten" && <NextOpponent next={next} />}
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
         {next !== "all-beaten" && (
-          <Tile
-            label="chance to win"
-            name="chance"
-            note="the app has not read your base damage in the game yet"
-            value="not measured yet"
-          />
+          <ChanceTiles chance={chance} glance={glance} />
         )}
         <Tile
           label="daily tries left"
@@ -101,6 +159,11 @@ const Head = ({
         <Tile
           label="Mine Currency"
           name="currency"
+          note={
+            perHour === null
+              ? undefined
+              : `about ${notateNumber(perHour)} an hour ${GAME_OPEN}, from two Saves`
+          }
           value={mineCurrency === null ? UNKNOWN : notateNumber(mineCurrency)}
         />
       </div>
@@ -125,19 +188,33 @@ const MESSAGES: Record<Exclude<GlanceState["kind"], "ready">, string> = {
   "no-minehead": "this Save holds no Minehead",
 };
 
-/** The Minehead page of a state. */
-export const MineheadView = ({ state }: { state: GlanceState }) => {
+/** The Minehead page of a state.
+ *  @param shown - The plan; null while there is none to show. */
+export const MineheadView = ({
+  state,
+  shown = null,
+  baseDamage = null,
+}: {
+  state: GlanceState;
+  shown?: ShownPlan | null;
+  baseDamage?: number | null;
+}) => {
   if (state.kind !== "ready") {
     return <Alert>{MESSAGES[state.kind]}</Alert>;
   }
-  const { glance, newer } = state;
-  const { higher, level } = glance;
+  const { glance, newer, perHour } = state;
+  const { higher, level, planning } = glance;
   if (glance.open === false) {
     return <Alert>{LOCKED}.</Alert>;
   }
+  const ask = planAskOf(glance, perHour, baseDamage);
+  const plan = shown ?? (ask && { plan: planningFor(ask), older: false });
+  const chance: Part<Chances> = plan?.plan.chance ?? {
+    kind: baseDamage === null ? "notMeasured" : "failed",
+  };
   return (
     <div className="flex flex-col gap-3">
-      <Head glance={glance} newer={newer} />
+      <Head chance={chance} glance={glance} newer={newer} perHour={perHour} />
       {glance.open === null && (
         <Alert className="mb-0" tone="warn">
           The Save does not say whether Minehead is open
@@ -148,13 +225,42 @@ export const MineheadView = ({ state }: { state: GlanceState }) => {
           {`Character ${higher.character + 1} has a higher Research level: ${higher.level}, the active one ${level}. The active character's level opens the Minehead upgrades`}
         </Alert>
       )}
+      {plan !== null && <Jobs glance={glance} shown={plan} />}
+      {planning.kind === "missing" && (
+        <Alert className="mb-0" tone="warn">
+          {`What to buy and how to play cannot be planned, and the app does not guess. The Save does not say ${planning.what.join("; nor ")}`}
+        </Alert>
+      )}
+      {glance.next !== "all-beaten" && (
+        <>
+          <Doublers
+            left={glance.doublersLeft}
+            ranking={plan?.plan.doublers ?? null}
+          />
+          <Cuts chance={chance} glance={glance} />
+        </>
+      )}
       <Upgrades glance={glance} />
-      {glance.next !== "all-beaten" && <Cuts glance={glance} />}
     </div>
   );
 };
 
-/** The Minehead page of a Save's text; "" for no Save. */
-export const MineheadPage = ({ rawJson }: { rawJson: string }) => (
-  <MineheadView state={useGlance(rawJson)} />
-);
+/** The Minehead page of a Save's text; "" for no Save.
+ *  @param baseDamage - As the game shows it with the Save's upgrades. Nothing
+ *   reads it there before the `play` mode, so for now it is left out. */
+export const MineheadPage = ({
+  rawJson,
+  baseDamage = null,
+}: {
+  rawJson: string;
+  baseDamage?: number | null;
+}) => {
+  const state = useGlance(rawJson);
+  const isReady = state.kind === "ready";
+  const shown = usePlan(
+    isReady ? state.glance : null,
+    isReady ? state.perHour : null,
+    baseDamage
+  );
+  return <MineheadView baseDamage={baseDamage} shown={shown} state={state} />;
+};

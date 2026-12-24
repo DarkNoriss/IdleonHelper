@@ -103,6 +103,28 @@ const every = (
 const isUnavailable = (error: unknown): boolean =>
   error instanceof WorkerUnavailableError;
 
+const settle = async <Answer>(
+  find: () => Promise<Answer | null>
+): Promise<Part<Answer>> => {
+  try {
+    const found = await find();
+    if (found === null) {
+      throw new Error("the Save does not hold all it needs");
+    }
+    return { kind: "ready", answer: found };
+  } catch (error) {
+    if (isUnavailable(error)) {
+      return { kind: "unavailable" };
+    }
+    console.error("Failed to plan Minehead:", error);
+    return { kind: "failed" };
+  }
+};
+
+/** The plan before anything of it is there. */
+export const planningFor = (ask: PlanAsk): MineheadPlan =>
+  every(ask, "planning");
+
 export const createPlanKeeper = (start: () => MineheadPlanner): PlanKeeper => {
   let planner: MineheadPlanner | null = null;
   let shown: MineheadPlan | null = null;
@@ -125,7 +147,7 @@ export const createPlanKeeper = (start: () => MineheadPlanner): PlanKeeper => {
   };
 
   const make = async (ask: PlanAsk): Promise<void> => {
-    let plan = every(ask, "planning");
+    let plan = planningFor(ask);
     making = plan;
     // An older plan stands until the new buys are there
     if (shown === null || isPlanOf(shown, ask) === "other" || !isReady(shown)) {
@@ -141,24 +163,6 @@ export const createPlanKeeper = (start: () => MineheadPlanner): PlanKeeper => {
       show(plan);
       return true;
     };
-    const settle = async <Answer>(
-      find: () => Promise<Answer | null>
-    ): Promise<Part<Answer>> => {
-      try {
-        const found = await find();
-        if (found === null) {
-          throw new Error("the Save does not hold all it needs");
-        }
-        return { kind: "ready", answer: found };
-      } catch (error) {
-        if (isUnavailable(error)) {
-          return { kind: "unavailable" };
-        }
-        console.error("Failed to plan Minehead:", error);
-        return { kind: "failed" };
-      }
-    };
-
     /** Then the Save that came meanwhile, if any. */
     const end = (): void => {
       making = null;
