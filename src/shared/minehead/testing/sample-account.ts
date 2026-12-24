@@ -1,20 +1,9 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { parseMinehead } from "@/parsers/minehead";
+import sampleSave from "../../../../docs/game-data/sample-save.json";
 import type { BuyPlanInput } from "../buy-plan";
 import { depthCharges } from "../rules";
 
-const save = parseMinehead(
-  JSON.parse(
-    readFileSync(
-      path.resolve(
-        import.meta.dir,
-        "../../../../docs/game-data/sample-save.json"
-      ),
-      "utf8"
-    )
-  )
-)!;
+const save = parseMinehead(sampleSave)!;
 
 /** The Sample Save cannot tell Emporium 45. The account has it: only so are
  *  there the 3 Depth Charges that were seen in the game (#539). */

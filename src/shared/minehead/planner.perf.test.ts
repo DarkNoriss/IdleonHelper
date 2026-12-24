@@ -1,7 +1,7 @@
 // Minehead's two searches, timed: `bun run test:perf` runs it, not the gate
 // (ADR 0043). The bounds are ADR 0074's, on a quiet machine.
 import { expect, it } from "bun:test";
-import { planBuys } from "./buy-plan";
+import { type BuyPlan, planBuys } from "./buy-plan";
 import { gameKit, startGame } from "./game";
 import { choosePlayRule } from "./play-rule";
 import { nextOpponent, opponentHp } from "./rules";
@@ -10,7 +10,7 @@ import { SAMPLE, SAMPLE_BASE_DAMAGE } from "./testing/sample-account";
 
 it("chooses a Play rule for the largest kit within 1 s", () => {
   // Warm, as the worker is after its first Turn
-  const game = startGame(LARGEST, 1e6, 5);
+  const game = startGame(LARGEST, 1e12, 5);
   choosePlayRule(LARGEST, game);
   const start = performance.now();
   choosePlayRule(LARGEST, game);
@@ -25,9 +25,12 @@ it("chooses a Play rule for a hopeless game within 1 s", () => {
   expect(performance.now() - start).toBeLessThan(1000);
 });
 
-it("spends the Sample Save's whole Mine Currency within 90 s", () => {
+it("spends the Sample Save's whole Mine Currency within 90 s, as the full search does", () => {
   const start = performance.now();
-  const plan = planBuys(SAMPLE);
+  const plan = planBuys(SAMPLE)!;
   expect(performance.now() - start).toBeLessThan(90_000);
-  expect(plan!.buys.length).toBeGreaterThan(50);
-}, 180_000);
+  // Two buys worth almost the same may change places
+  const bought = ({ buys }: BuyPlan) =>
+    buys.map(({ upgrade, level }) => `${upgrade} to ${level}`).sort();
+  expect(bought(plan)).toEqual(bought(planBuys(SAMPLE, { search: "full" })!));
+}, 600_000);

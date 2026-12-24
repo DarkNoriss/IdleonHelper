@@ -5,11 +5,11 @@
 
 import type { BuyPlan, BuyPlanInput } from "@/shared/minehead/buy-plan";
 import type { GameKit, MineheadGame } from "@/shared/minehead/game";
-import type { ChanceToWin } from "@/shared/minehead/play-rule";
 import type {
   MineheadAnswer,
   MineheadRequest,
 } from "@/shared/minehead/planning";
+import type { ChanceToWin } from "@/shared/minehead/play-rule";
 import type { PlayRule } from "@/shared/minehead/simulator";
 import { WorkerUnavailableError } from "@/shared/worker-unavailable";
 import type { CancellationToken } from "../../../utils/cancellation-token";

@@ -92,7 +92,9 @@ const bought = (account: MineheadAccount): string =>
 
 const compareBuying = () => {
   const { plan, account, seconds } = planned();
-  console.log(`planned in ${seconds.toFixed(1)} s, left ${plan.left.toFixed(0)}`);
+  console.log(
+    `planned in ${seconds.toFixed(1)} s, left ${plan.left.toFixed(0)}`
+  );
   // Not the meter the plan was made with: every Play rule and 20,000 games
   const meter = createStrengthMeter({ games: 20_000, search: "full" });
   const strength = (at: MineheadAccount) =>

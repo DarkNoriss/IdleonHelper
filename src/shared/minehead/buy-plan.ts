@@ -323,10 +323,7 @@ const buyOf = (
 });
 
 /** The most Strength for its cost, of what costs no more than `most`. */
-const bestValue = (
-  choices: readonly Choice[],
-  most: number
-): Choice | null =>
+const bestValue = (choices: readonly Choice[], most: number): Choice | null =>
   choices.reduce<Choice | null>(
     (best, choice) =>
       choice.cost <= most &&
@@ -350,10 +347,7 @@ const gainOf = (
   }
   const { cap } = UPGRADES[upgrade]!;
   const levels = SMALL_STEPS.includes(upgrade)
-    ? Math.min(
-        LEVELS_AT_ONCE,
-        (cap ?? Infinity) - at.upgradeLevels[upgrade]!
-      )
+    ? Math.min(LEVELS_AT_ONCE, (cap ?? Infinity) - at.upgradeLevels[upgrade]!)
     : 1;
   const then = gameKit(withLevels(at, upgrade, levels), outside)!;
   return Math.log(meter(then, here).strength / here.strength) / levels;

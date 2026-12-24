@@ -6,9 +6,18 @@ import type { GameKit, MineheadGame } from "./game";
 import type { PlayRule } from "./simulator";
 
 /** The numbers of safe tiles to attack after that are tried. */
-export const ATTACK_AFTER = [
-  1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 18, 20, 24,
-] as const;
+const ATTACK_AFTER = [1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 18, 20, 24, 32];
+
+/** Where they stop short of the last safe tile, revealing every one is tried
+ *  too: on a large grid that can be the best by far. */
+const attackAfters = (safe: number): number[] => {
+  const numbers = ATTACK_AFTER.filter((after) => after <= safe);
+  return safe > numbers.at(-1)! + 1 ? [...numbers, safe] : numbers;
+};
+
+/** How far up this number stands among those that are tried. */
+export const attackStep = ({ attackAfter }: PlayRule): number =>
+  ATTACK_AFTER.filter((after) => after < attackAfter).length;
 
 /** What a game has left that a Play rule can use. */
 type Means = Pick<MineheadGame, "blocks" | "goldenTiles" | "buttonUses">;
@@ -25,7 +34,7 @@ export const playRules = (
     buttonUses > 0
       ? (["never", "always", "lastLife"] as const)
       : (["never"] as const);
-  return ATTACK_AFTER.filter((after) => after <= safe).flatMap((attackAfter) =>
+  return attackAfters(safe).flatMap((attackAfter) =>
     spendBlock.flatMap((spend) =>
       goldenFirst.flatMap((golden) =>
         button.map((use) => ({

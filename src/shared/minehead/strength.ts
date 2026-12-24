@@ -5,7 +5,7 @@
  * can be compared (ADR 0074).
  */
 import type { GameKit } from "./game";
-import { ATTACK_AFTER, playRules, race, type Round } from "./race";
+import { attackStep, playRules, race, type Round } from "./race";
 import { type PlayRule, simulateNewGame } from "./simulator";
 
 /** How many games the best Play rules play for one Strength. */
@@ -59,8 +59,8 @@ export const createStrengthMeter = ({
   };
 };
 
-/** One step of `ATTACK_AFTER` around the near kit's best Play rule, and its
- *  next best. null when this kit has something the other had not: no Play rule
+/** The near kit's best Play rule, the same with one step more or fewer tiles,
+ *  and its next best. null when this kit has something the other had not: no Play rule
  *  of the other used it. */
 const rulesNear = (kit: GameKit, near: Measured): PlayRule[] | null => {
   if (
@@ -73,19 +73,20 @@ const rulesNear = (kit: GameKit, near: Measured): PlayRule[] | null => {
   const [best, ...next] = near.rules;
   const rules = playRules(kit).filter(
     (rule) =>
-      (isLike(rule, best!) && Math.abs(step(rule) - step(best!)) <= 1) ||
+      (isLike(rule, best!) &&
+        Math.abs(attackStep(rule) - attackStep(best!)) <= 1) ||
       next
         .slice(0, 2)
-        .some((other) => isLike(rule, other) && step(rule) === step(other))
+        .some(
+          (other) =>
+            isLike(rule, other) && attackStep(rule) === attackStep(other)
+        )
   );
   return rules.length === 0 ? null : rules;
 };
 
 const canBlock = ({ blocks, overtimeBlock }: GameKit): boolean =>
   blocks > 0 || overtimeBlock;
-
-const step = ({ attackAfter }: PlayRule): number =>
-  ATTACK_AFTER.findIndex((after) => after === attackAfter);
 
 const isLike = (a: PlayRule, b: PlayRule): boolean =>
   a.spendBlock === b.spendBlock &&

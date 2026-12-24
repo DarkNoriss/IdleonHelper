@@ -109,11 +109,7 @@ describe("saving up", () => {
       )
     );
     expect(steps(plan)).toEqual(
-      [6, 7, 8, 9, 10].map((level) => [
-        UPGRADE.baseDamage1,
-        level,
-        "meanwhile",
-      ])
+      [6, 7, 8, 9, 10].map((level) => [UPGRADE.baseDamage1, level, "meanwhile"])
     );
     expect(plan.buys[0]!.why).toMatchObject({ savingFor: UPGRADE.megaDamage1 });
     expect(plan.savingFor!.cost - plan.savingFor!.short).toBeCloseTo(
@@ -160,7 +156,9 @@ describe("a currency upgrade", () => {
   // El' Cheapo Upgrado costs 3.9e10 and takes 1 part in 101 off the rest
   it("is also one that makes the others cheaper", () => {
     const cheapo = (mineCurrency: number) =>
-      first(input({}, { researchLevel: 89, currencyPerHour: 0.5, mineCurrency }));
+      first(
+        input({}, { researchLevel: 89, currencyPerHour: 0.5, mineCurrency })
+      );
     expect(cheapo(1e13)).toMatchObject({
       upgrade: UPGRADE.elCheapoUpgrado,
       why: { kind: "cheaper", timesBack: expect.closeTo(2.55, 1) },
@@ -206,13 +204,19 @@ describe("the plan for the Sample Save", () => {
     );
   });
 
+  // At the plan's own number of games, so only the first of the currency:
+  // `planner.perf.test.ts` spends all of it
   it("is the same with the short search as with the full one", () => {
-    const less = { ...SAMPLE, mineCurrency: 1_000_000 };
-    const buys = (search: "short" | "full") =>
-      planBuys(less, { games: 200, search })!.buys.map(
-        ({ upgrade, level }) => [upgrade, level]
-      );
-    expect(buys("short")).toEqual(buys("full"));
+    const less = { ...SAMPLE, mineCurrency: 100_000 };
+    const plans = (["short", "full"] as const).map((search) => {
+      const { buys, savingFor } = planBuys(less, { search })!;
+      return [...buys, savingFor!].map(({ upgrade, level }) => [
+        upgrade,
+        level,
+      ]);
+    });
+    expect(plans[0]).toEqual(plans[1]!);
+    expect(plans[0]!.length).toBeGreaterThan(2);
   });
 });
 
@@ -247,7 +251,10 @@ describe("what a plan never does", () => {
       {
         account: {
           ...account,
-          upgradeLevels: account.upgradeLevels.with(UPGRADE.gridExpansion, null),
+          upgradeLevels: account.upgradeLevels.with(
+            UPGRADE.gridExpansion,
+            null
+          ),
         },
       },
     ];

@@ -30,7 +30,8 @@ const noWorker = {
 };
 
 const start = startGame(LIVE, 500, 1);
-const few = { ...SAMPLE, mineCurrency: 2000 };
+/** With so little per hour it passes over what it cannot pay. */
+const few = { ...SAMPLE, mineCurrency: 5000, currencyPerHour: 1 };
 const here = {
   rule: planningModule.answerMinehead({
     job: "playRule",

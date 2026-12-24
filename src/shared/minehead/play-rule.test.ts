@@ -7,10 +7,7 @@ import { kitWith, LIVE, LIVE_BASE_DAMAGE, RICH } from "./testing/kits";
 import { playOnGrids } from "./testing/play-game";
 
 /** 3x3 with one Depth Charge, and half a Hit more for each revealed tile. */
-const TINY = kitWith(
-  { numbas: 2, bigHitCombos: 50 },
-  { depthCharges: 1 }
-);
+const TINY = kitWith({ numbas: 2, bigHitCombos: 50 }, { depthCharges: 1 });
 const TINY_BLOCK = kitWith(
   { numbas: 2, bigHitCombos: 50, boomBlocker: 1 },
   { depthCharges: 1 }
@@ -33,7 +30,11 @@ type Play = (
  * The exact chance to win a tiny game, by working through all that can happen.
  * It knows the few rules such a game has by itself and simulates nothing.
  */
-const exactly = (kit: GameKit, hp: number, playOf: (at: MineheadGame) => Play) => {
+const exactly = (
+  kit: GameKit,
+  hp: number,
+  playOf: (at: MineheadGame) => Play
+) => {
   const known = new Map<string, number>();
   const chance = (at: MineheadGame): number => {
     if (at.hp <= 0) {
@@ -60,7 +61,11 @@ const exactly = (kit: GameKit, hp: number, playOf: (at: MineheadGame) => Play) =
     const attack = () => chance({ ...at, hp: at.hp - dealt });
     const reveal = () => {
       const boom = now.depthCharges / now.hidden;
-      const shown = { ...now, hidden: now.hidden - 1, revealed: now.revealed + 1 };
+      const shown = {
+        ...now,
+        hidden: now.hidden - 1,
+        revealed: now.revealed + 1,
+      };
       const safe = NUMBERS.reduce(
         (sum, [number, odds]) =>
           sum +
@@ -189,5 +194,14 @@ describe("the chance to win", () => {
       chance: 1,
       hpTaken: { mean: 1, spread: 0 },
     });
+  });
+});
+
+describe("on a large grid", () => {
+  it("can reveal every safe tile", () => {
+    // 40 of the 45: in 20,000 games each that won 39%, and 24 tiles 27%
+    const { rule, chance } = chanceToWin(RICH, 29_445);
+    expect(rule.attackAfter).toBe(40);
+    expect(chance).toBeGreaterThan(0.36);
   });
 });
