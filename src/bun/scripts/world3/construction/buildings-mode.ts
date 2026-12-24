@@ -87,15 +87,27 @@ const paidText = (paid: Paid): string =>
 const panelText = ({ level, button }: BuildingPanel): string =>
   `level ${level}, ${button}`;
 
-/** What the Run did, for its last line. */
-type Done = {
+/** What the job did, filled in as it goes on: it counts also when it fails. */
+export type BuildingsDone = {
   finished: number[];
   paid: Paid[];
   takenOut: number[];
   putIn: { building: number; slot: number }[];
+  missingSalts: BuildingsPlan["missingSalts"];
+  /** The Save with what the screen said and the job did. */
+  save: ConstructionSave;
 };
 
-const doneText = ({ finished, paid, takenOut, putIn }: Done): string =>
+export const nothingBuilt = (save: ConstructionSave): BuildingsDone => ({
+  finished: [],
+  paid: [],
+  takenOut: [],
+  putIn: [],
+  missingSalts: [],
+  save,
+});
+
+const doneText = ({ finished, paid, takenOut, putIn }: BuildingsDone): string =>
   [
     finished.length > 0 && `finished ${finished.map(nameOf).join(", ")}`,
     paid.length > 0 && `paid ${paid.map(paidText).join(", ")}`,
@@ -122,16 +134,18 @@ export const runBuildings = async (
   }
 };
 
-const onBuildingsTab = async (
+/** The job, with Construction open. */
+export const onBuildingsTab = async (
   deps: ModeDeps,
   saved: ConstructionSave,
-  list: readonly BuildingLevel[] | undefined
+  list: readonly BuildingLevel[] | undefined,
+  done: BuildingsDone = nothingBuilt(saved)
 ): Promise<void> => {
   const { game, log, wait, now } = deps;
   /** The Save, with what the screen says and the Run does put into it. */
   const account = structuredClone(saved);
+  done.save = account;
   const { buildRate } = layCogs(constructionCogs(saved)).rates();
-  const done: Done = { finished: [], paid: [], takenOut: [], putIn: [] };
 
   /** Reads until it is what it should be, or its time is over: the last read. */
   const until = async <T>(
@@ -510,12 +524,14 @@ const onBuildingsTab = async (
       if (is !== null && is !== "empty") {
         await useSlot(is.building, slot, "out");
         done.takenOut.push(is.building);
+        account.buildSlots[slot] = "empty";
       }
     }
     for (const { slot, wanted } of changes) {
       if (wanted !== null && wanted !== "empty") {
         await useSlot(wanted.building, slot, "in");
         done.putIn.push({ building: wanted.building, slot });
+        account.buildSlots[slot] = wanted.building;
       }
     }
   };
@@ -569,6 +585,7 @@ const onBuildingsTab = async (
     await payAll(plan, marks);
     await fillSlots(planSlots(trimmedSlots));
 
+    done.missingSalts = plan.missingSalts;
     for (const { salt, needed, there } of plan.missingSalts) {
       log(
         "info",

@@ -67,10 +67,27 @@ export const runCollect = async (deps: CollectDeps): Promise<void> => {
   await inConstruction(deps, () => collect(deps, saved, keptFree));
 };
 
-const collect = async (
+/** What was collected, filled in as it goes on. */
+export type Collected = {
+  jewel: number;
+  /** Nooby, Decent, Superb, Ulti. */
+  byMaker: number[];
+  /** Jewel or Ulti Cogs that could not be told apart. */
+  unknown: number;
+};
+
+export const noneCollected = (): Collected => ({
+  jewel: 0,
+  byMaker: COG_MAKERS.map(() => 0),
+  unknown: 0,
+});
+
+/** The job, with Construction open. */
+export const collect = async (
   deps: CollectDeps,
   saved: ConstructionSave,
-  keptFree: number
+  keptFree: number,
+  taken: Collected = noneCollected()
 ): Promise<void> => {
   const { game, log, memory, now, save, wait } = deps;
   const snapshot = save.latest();
@@ -82,7 +99,6 @@ const collect = async (
     left: jewelCogsLeft(saved.daily),
     at: snapshot?.lastUpdated ?? snapshot?.receivedAt ?? null,
   });
-  const taken = { jewel: 0, byMaker: COG_MAKERS.map(() => 0), unknown: 0 };
 
   // ── Spare places ─────────────────────────────────────────────────────────
 

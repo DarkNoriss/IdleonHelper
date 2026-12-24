@@ -56,6 +56,7 @@ import {
   savedConstruction,
   showDisplay,
   switchShelf,
+  TrashStaysOn,
 } from "./way-in";
 
 export type BoardDeps = ModeDeps & {
@@ -102,7 +103,7 @@ type Doubt = {
   off: TotalOff[];
 };
 
-class Doubtful extends Error {
+export class Doubtful extends Error {
   readonly doubt: Doubt;
   constructor(doubt: Doubt) {
     super(doubt.reason);
@@ -272,7 +273,7 @@ const lookAt = (
 ) => readPlaces(game, [from, to], expected);
 
 /** A stop came between a drag and its look. */
-const settle = async (deps: BoardDeps): Promise<void> => {
+export const settle = async (deps: BoardDeps): Promise<void> => {
   const { game, log, memory, now } = deps;
   const { drag, before, expected } = memory.pending()!;
   await openCogs(deps);
@@ -296,10 +297,11 @@ const settle = async (deps: BoardDeps): Promise<void> => {
   await showDisplay(deps, shown);
 };
 
-const lay = async (
+/** The job, with Construction open: these drags, from where the Cogs lie. */
+export const lay = async (
   deps: BoardDeps,
   start: KnownCogs,
-  job: BoardJob,
+  job: Pick<BoardJob, "drags">,
   done: { drags: number; lost: number }
 ): Promise<void> => {
   const { game, log, memory, now, wait } = deps;
@@ -385,7 +387,7 @@ const lay = async (
     for (let sends = 1; ; sends++) {
       // With trash on, a drag that a stall swallows deletes the Cog.
       if ((await readSwitch(game, "trash")) !== "off") {
-        throw new Error("drag a Cog: trash does not read off");
+        throw new TrashStaysOn("drag a Cog: trash does not read off");
       }
       memory.sends(known, { drag: step, before, expected }, now());
       await game.drag(cogPoint(from), cogPoint(to), DRAG);
