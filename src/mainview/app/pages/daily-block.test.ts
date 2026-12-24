@@ -69,6 +69,85 @@ const tiles = (state: ReturnType<typeof daily> | null) =>
       .trim()
   );
 
+/** The mark of each tile that has one: whether its icon is drawn, and what its
+ *  hover says. */
+const marks = (state: ReturnType<typeof daily> | null) =>
+  [
+    ...renderToStaticMarkup(
+      createElement(DailyBlock, { daily: state, open: () => {} })
+    ).matchAll(/<button.*?<\/button>/g),
+  ].flatMap(([tile]) => {
+    const icon = tile.includes("<svg");
+    const hint = /aria-description="([^"]*)"/.exec(tile)?.[1] ?? null;
+    return icon || hint !== null ? [{ icon, hint }] : [];
+  });
+
+/** The Sample Save with the legend talent Cog Lover at a level. */
+const cogLover = (level: unknown) => {
+  const spelunk = JSON.parse(sampleSave.data.Spelunk) as unknown[][];
+  spelunk[18]![18] = level;
+  return { Spelunk: JSON.stringify(spelunk) };
+};
+
+describe("the mark for the Jewel Cogs", () => {
+  it("is an icon with the number collected of the day's on hover", () => {
+    expect(marks(daily())).toEqual([{ icon: true, hint: "0/5 collected" }]);
+    expect(marks(daily({ jewelCogs: 2 }))).toEqual([
+      { icon: true, hint: "2/5 collected" },
+    ]);
+  });
+
+  it("goes by the account's own number a day", () => {
+    expect(marks(daily({ data: cogLover(0) }))).toEqual([
+      { icon: true, hint: "0/1 collected" },
+    ]);
+  });
+
+  it("agrees with the tile right after the collect mode", () => {
+    const state = withJewelCogsSeen(
+      { ...daily(), savedAt: 1_800_000_000_000 },
+      { left: 2, seenAt: 1_800_000_060_000 }
+    );
+    expect(tiles(state)[0]).toContain("2 Jewel Cogs left today");
+    expect(marks(state)).toEqual([{ icon: true, hint: "3/5 collected" }]);
+  });
+
+  it("gives no count when more are left than the Save's number a day", () => {
+    const state = withJewelCogsSeen(
+      { ...daily(), savedAt: 1_800_000_000_000 },
+      { left: 7, seenAt: 1_800_000_060_000 }
+    );
+    expect(marks(state)).toEqual([]);
+  });
+
+  it("stays when no Spare place is free, or the Small cogs find no room", () => {
+    expect(marks(daily({ free: 0 }))).toHaveLength(1);
+    expect(marks(daily({ free: 1 }))).toHaveLength(1);
+  });
+
+  it("is not on a tile that only warns about Small cogs", () => {
+    for (const state of [
+      daily({ jewelCogs: 5, free: 0 }),
+      daily({ ulti: 0, free: 0 }),
+    ]) {
+      expect(tiles(state)).toHaveLength(1);
+      expect(marks(state)).toEqual([]);
+    }
+  });
+
+  it("does not show without Jewel Cogs, or for a number that cannot be read", () => {
+    const Gaming = Object.assign([...sampleSave.data.Gaming], { 12: "ab" });
+    expect(marks(daily({ data: { Gaming } }))).toEqual([]);
+    expect(marks(daily({ jewelCogs: "x" }))).toEqual([]);
+    expect(marks(daily({ data: cogLover("x") }))).toEqual([]);
+    expect(marks(null)).toEqual([]);
+  });
+
+  it("is on no other tile", () => {
+    expect(marks(daily({ gemBoss: 560, jewelCogs: 5, tries: 3 }))).toEqual([]);
+  });
+});
+
 describe("the Construction tile after the collect mode", () => {
   const BUILT = 1_800_000_000_000;
   const MINUTE = 60_000;

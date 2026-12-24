@@ -1,11 +1,21 @@
 import { Block } from "@/components/terminal/block";
-import { QuickTile } from "@/components/terminal/quick-tile";
+import { QuickTile, type TileMark } from "@/components/terminal/quick-tile";
+import { CogIcon, type TileIcon } from "@/components/terminal/tile-icons";
 import { useTickingAge } from "@/hooks/use-ticking-age";
 import { hoursAndMinutes } from "@/lib/hours-and-minutes";
-import type { Daily, SmallCogsLost } from "@/shared/daily-allowance";
+import type {
+  Daily,
+  DailyAllowance,
+  SmallCogsLost,
+} from "@/shared/daily-allowance";
 import type { NavigationPage } from "../page-ids";
 
-type DailyTile = { label: string; desc: string; page: NavigationPage };
+type DailyTile = {
+  label: string;
+  desc: string;
+  page: NavigationPage;
+  mark?: TileMark | undefined;
+};
 
 /** The tiles for what is still to do today. `msToReset` is null when the Save
  *  does not say. */
@@ -28,10 +38,12 @@ export const dailyTiles = (
 
   const jewelCogs = left("jewelCogs");
   const parts: string[] = [];
+  let cogMark: TileMark | undefined;
   if (jewelCogs && jewelCogs.blockedBy !== "tooFewWaiting") {
     parts.push(
       `${jewelCogs.left} Jewel ${jewelCogs.left === 1 ? "Cog" : "Cogs"} left today`
     );
+    cogMark = usedMark(jewelCogs, CogIcon, "collected");
     if (jewelCogs.blockedBy === "noFreeSparePlace") {
       parts.push("no free spare place");
     }
@@ -45,6 +57,7 @@ export const dailyTiles = (
       label: "construction",
       desc: [...parts, ...resetText(msToReset)].join(", "),
       page: "world3/construction",
+      mark: cogMark,
     });
   }
 
@@ -61,6 +74,18 @@ export const dailyTiles = (
   }
   return tiles;
 };
+
+/** The icon of a Daily allowance and how many of the day's were used, as in
+ *  "2/5 collected". None when the account has none of it, or when its number a
+ *  day is not known or cannot be right. */
+const usedMark = (
+  { left, aDay }: DailyAllowance,
+  icon: TileIcon,
+  used: string
+): TileMark | undefined =>
+  aDay && left <= aDay
+    ? { icon, hint: `${aDay - left}/${aDay} ${used}` }
+    : undefined;
 
 const smallCogsText = ({ coming, room }: SmallCogsLost): string => {
   const cogs = coming === 1 ? "Small cog" : `${coming} Small cogs`;
@@ -99,11 +124,12 @@ export const DailyBlock = ({ daily, open }: DailyBlockProps) => {
   return (
     <Block tag="alerts" title="daily">
       <div className="grid grid-cols-3 gap-1.5">
-        {tiles.map(({ label, desc, page }) => (
+        {tiles.map(({ label, desc, page, mark }) => (
           <QuickTile
             desc={desc}
             key={label}
             label={label}
+            mark={mark}
             onClick={() => open(page)}
           />
         ))}
