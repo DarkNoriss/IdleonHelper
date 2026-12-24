@@ -8,7 +8,7 @@ const KINDS: readonly [name: string, does: string, from: string][] = [
   ],
   [
     "Nooby Cog",
-    "Adds a little build rate, Flaggy rate or EXP % for every character. 1 in 10 boosts the build rate of the 4 places beside it or at its corners by 5 to 10%",
+    "Adds a little build rate or Flaggy rate, or EXP % for every character. 1 in 10 boosts the build rate of the 4 places beside it or at its corners by 5 to 10%",
     "the first maker",
   ],
   [
@@ -28,7 +28,7 @@ const KINDS: readonly [name: string, does: string, from: string][] = [
   ],
   [
     "Jewel Cog",
-    "Adds build rate or EXP % for every character. It can boost its row or column by 30 to 155% build rate or EXP, more from Ruby up to Bluegem, and never the Flaggy rate. A Topaz never boosts",
+    "Adds build rate, or EXP % for every character. It can boost its row or column by 30 to 155% build rate or EXP, more from Ruby up to Bluegem, and never the Flaggy rate. A Topaz never boosts",
     "in place of an Ulti Cog while 6 or more wait, a few a day; those not taken are lost at the daily reset",
   ],
   [
@@ -38,7 +38,7 @@ const KINDS: readonly [name: string, does: string, from: string][] = [
   ],
   [
     "Yin Cog, Excogia",
-    "Adds build rate, Flaggy rate and EXP % for every character, more with your best Construction level. Its four pieces joined in the right square are an Excogia: 5% build rate for every other Cog and 80% EXP for every character",
+    "Adds build rate and Flaggy rate, and EXP % for every character, more with your best Construction level. Its four pieces joined in the right square are an Excogia: 5% build rate for every other Cog and 80% EXP for every character",
     "gem shop",
   ],
   [

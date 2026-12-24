@@ -84,7 +84,7 @@ const CogFace = ({ cog, joined }: { cog: RuleCog; joined: boolean }) => {
     return "?";
   }
   return (
-    <span className="text-[9px] text-text-muted">
+    <span className="text-[9px] text-text-dim">
       {cog.own.boardExp > 0 ? `+${Math.round(cog.own.boardExp)}` : "·"}
     </span>
   );
@@ -188,7 +188,7 @@ export const CogBoard = ({
         {withColumns && column(SIDE_FROM + 12)}
       </div>
       <p
-        className="min-h-[52px] rounded-[3px] border border-border-soft bg-panel-2 px-2 py-1.5 font-mono text-[11px] leading-[1.5] text-text-dim"
+        className="min-h-[64px] rounded-[3px] border border-border-soft bg-panel-2 px-2 py-1.5 font-mono text-[11px] leading-[1.5] text-text-dim"
         data-words
       >
         {words === null || shown === null ? (
@@ -207,7 +207,7 @@ export const CogBoard = ({
       <div className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-[10px] text-text-dim">
         {LEGEND.map(({ sign, tone, words: meaning }) => (
           <span key={meaning}>
-            <span className={tone}>{sign}</span> {meaning}
+            <span className={tone}>{sign}</span>: {meaning}
           </span>
         ))}
       </div>

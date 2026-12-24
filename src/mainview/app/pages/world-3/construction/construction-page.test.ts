@@ -261,6 +261,12 @@ describe("the Flags", () => {
     expect(page).not.toContain("about 5 years");
   });
 
+  it("round no time down to nothing", () => {
+    expect(
+      text(render({ ...GEM_SHOP, ...locked({ 28: 0 }) }, "flags"))
+    ).toContain("25 0% under a minute");
+  });
+
   it("mark a full one, also while the row is closed", () => {
     const full = locked({ 5: 40_000, 13: 10 }, [5, 13, -1, -1]);
     const html = render({ ...GEM_SHOP, ...full }, "flags");

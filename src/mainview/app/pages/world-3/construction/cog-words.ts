@@ -219,6 +219,9 @@ export const timeToOpen = (
   if (!Number.isFinite(hours)) {
     return atLeast.flaggyRate ? "unknown" : "never: the Flaggy rate is 0";
   }
+  if (hours < 1 / 60) {
+    return "under a minute";
+  }
   return `${atLeast.flaggyRate ? "at most" : "about"} ${span(hours)}`;
 };
 
@@ -276,7 +279,7 @@ export const placeWords = (
       [
         "Together they raise the build rate of every other Cog by 5% and the EXP of every character by 80%.",
         reach.text,
-        ownText(cog),
+        `This piece: ${ownText(cog)}`,
       ],
       reach.warning
     );

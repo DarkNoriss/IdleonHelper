@@ -51,7 +51,7 @@ export const flagsMore = (glance: ConstructionGlance): string => {
     `${count(flags.standing, "Flag stands", "Flags stand")}`,
     flags.notPlaced > 0 ? `${flags.notPlaced} not placed` : "",
     flags.unread > 0 ? `${flags.unread} cannot be read` : "",
-    next ? `the cheapest opens in ${timeToOpen(glance, next)}` : "",
+    next ? `the next opens in ${timeToOpen(glance, next)}` : "",
     sideColumnsOpen === null ? SIDE_COLUMNS_UNKNOWN : "",
   ]
     .filter((part) => part !== "")
