@@ -24,7 +24,7 @@ Chance to win one game, modelled. "Now" is the **Sample Save**, "after" the same
 | after, 1,147                | 9.9%                        | 11.8%              | 13.5%                            |
 | later, 29,445               | 17.5%                       | 21.0%              | cannot be made                   |
 
-20,000 games each, but 3,000 to 4,000 in the middle column and 500 for "later" (give or take 2 points). An answer took 0.03 to 0.06 s on average and 0.45 s for "later", up to 2.6 s on a busy PC.
+20,000 games each, but 3,000 to 4,000 in the middle column and 500 for "later" (give or take 2 points). The two "now" rows chose this **Turn**'s rule and the rest's apart, which made no difference where both were measured. An answer took 0.03 to 0.06 s on average and 0.45 s for "later", up to 2.6 s on a busy PC.
 
 ## Between games: what to buy
 
