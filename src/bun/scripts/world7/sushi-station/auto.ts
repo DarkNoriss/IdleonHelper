@@ -366,6 +366,9 @@ export type AutoRun = {
    * session): the Knowledge rate's Creations (#253). Absent: from Cooks.
    */
   recentCycles?: (since: number) => readonly CycleSummary[];
+  /** Asked before the first input: throws while an unfinished Minehead game
+   *  stands (ADR 0075). The Cycle then comes back like a failed one. */
+  noGameStands?: () => Promise<void>;
   /** Waits between looks (the Knowledge tab); defaults to `Bun.sleep`. */
   pause?: (ms: number) => Promise<void>;
   /**
@@ -894,6 +897,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     progressAfter = progressBefore;
     highestTier = highestOn(saveBoard(station));
 
+    await run.noGameStands?.();
     need(await openStation(run.game, run.token, log), "station");
     need(await turnMoveOff(run.game, log), "MOVE");
 

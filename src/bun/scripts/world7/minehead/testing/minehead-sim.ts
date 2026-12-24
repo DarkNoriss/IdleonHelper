@@ -78,6 +78,8 @@ export type SimOptions = {
   /** Whether a click on a Depth Charge under square 166 is saved. */
   saves?: boolean;
   hitReads?: boolean;
+  /** The Opponent on the tab after the game, when not the one by the rules. */
+  onTab?: number;
 };
 
 const READ_MS = { slots: 30, classify: 60, text: 10, look: 30 };
@@ -348,7 +350,7 @@ export const createMineheadSim = (options: SimOptions) => {
       line.request.region.x === region.x && line.request.region.y === region.y;
     const none: TextRead = { text: "", places: [] };
     if (shown === "tab" && region.y === 312) {
-      return written(`${whole(opponentHp(opponent))}H`, 350);
+      return written(`${whole(opponentHp(options.onTab ?? opponent))}H`, 350);
     }
     if (shown !== "game") {
       return none;

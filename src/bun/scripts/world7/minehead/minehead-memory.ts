@@ -83,6 +83,14 @@ export const createMineheadMemory = (
       unfinished = seen;
       tell();
     },
+    /** The game that was seen last still stands; what is known of it. */
+    tellAgain: (at: number): MineheadState => {
+      if (unfinished !== null) {
+        unfinished = { ...unfinished, seenAt: at };
+        tell();
+      }
+      return { unfinished, buyingStoppedAt: buyingStoppedAt() };
+    },
     /** Another Script saw that one stands, or that none does. */
     saw: (stands: boolean, at: number): void => {
       if (stands) {
