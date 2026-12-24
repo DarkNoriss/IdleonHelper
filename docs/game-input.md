@@ -71,6 +71,7 @@ No fixed timing removes the losses, so a redo is needed with every one of them. 
 **For one click that brings about a state, use `reachState`** in `src/bun/scripts/_shared/reach-state.ts` ([ADR 0064](adr/0064-a-screen-is-read-before-and-after-each-click.md)): a tab, a switch, a panel, a button that turns into another one. Give it a read of the state, the state you want and the point. It clicks only on a state it can read, waits 3.5 s for the change, and clicks again only while the state still reads as before, 3 times at most. It answers `there`, `unchanged` or `unknown` (it cannot be told); on the last two the caller stops and names the step.
 
 - **The read says null when it cannot tell**, and never takes that for "off". Read a switch on both of its sides.
+- **Where the same button does different things, give `from`**: the one state in which the click does what you mean. On any other one nothing is clicked. The button of a **Building**'s panel finishes, pays, puts in and takes out.
 - **A state that is neither the old nor the wanted one** gets no second click: the answer is `unknown`, with the state.
 - `world3/construction/construction-screen.ts` has the first reads made for it, tested on saved Frames.
 

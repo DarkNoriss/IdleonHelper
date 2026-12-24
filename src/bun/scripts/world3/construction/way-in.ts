@@ -131,7 +131,7 @@ export const reachOrStop = async <S extends string | number>(
   }
   throw new Error(
     clicks === 0
-      ? `${step}: the screen does not read, so nothing was clicked`
+      ? `${step}: the screen reads ${last ?? "nothing known"}, so nothing was clicked`
       : `${step}: what came of ${sent} cannot be told, the screen reads ${last ?? "nothing known"}`
   );
 };

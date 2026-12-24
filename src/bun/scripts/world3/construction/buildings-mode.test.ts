@@ -369,7 +369,7 @@ describe("a click", () => {
   test("goes to no switch that cannot be told", async () => {
     const run = sim(BUSY, { bars: false, covered: (read) => read === "bars" });
     expect(await failure(runBuildings(run.deps))).toBe(
-      "show the progress bars: the screen does not read, so nothing was clicked"
+      "show the progress bars: the screen reads nothing known, so nothing was clicked"
     );
     expect(run.state.clicks).not.toContain("bars");
   });

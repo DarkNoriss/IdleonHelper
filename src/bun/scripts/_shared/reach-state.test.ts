@@ -9,7 +9,7 @@ type Side = "on" | "off" | "sliding";
  *  last of them. Only `wait` moves the clock. */
 const run = async (
   seen: (clicks: number, sinceMs: number) => Side | null,
-  options: { maxClicks?: number } = {}
+  options: { maxClicks?: number; from?: Side } = {}
 ) => {
   const fake = createFakeGame();
   let clock = 0;
@@ -77,6 +77,15 @@ describe("reachState", () => {
     const { result, clock } = await run(() => null);
     expect(result).toEqual({ answer: "unknown", state: null, clicks: 0 });
     expect(clock).toBeGreaterThanOrEqual(1500);
+  });
+
+  test("with a state to click on, no other one is clicked on", async () => {
+    const { result } = await run(() => "sliding", { from: "off" });
+    expect(result).toEqual({ answer: "unknown", state: "sliding", clicks: 0 });
+    const same = await run((clicks) => (clicks === 0 ? "off" : "on"), {
+      from: "off",
+    });
+    expect(same.result).toMatchObject({ answer: "there", clicks: 1 });
   });
 
   test("a switch that slides at the first look is waited for", async () => {

@@ -90,6 +90,9 @@ type Paid = BuildingLevel & { salt: number; price: number };
 const paidText = (paid: Paid): string =>
   `${levelText(paid)} (${paid.price} of salt ${paid.salt})`;
 
+const panelText = ({ level, button }: BuildingPanel): string =>
+  `level ${level}, ${button}`;
+
 /** What the Run did, for its last line. */
 type Done = {
   finished: number[];
@@ -212,10 +215,12 @@ const onBuildingsTab = async (
     return panelOf(building);
   };
 
-  /** Clicks the button of the open panel until the panel says `isThere`. */
+  /** Clicks the button of the open panel, as long as the panel still says what
+   *  the click is for, until it says `isThere`. */
   const press = (
     step: string,
     building: number,
+    from: BuildingPanel,
     isThere: (panel: BuildingPanel) => boolean,
     maxClicks?: number
   ): Promise<void> => {
@@ -223,9 +228,10 @@ const onBuildingsTab = async (
     return reachOrStop(deps, step, {
       read: async () => {
         last = await readPanel(game, building);
-        return last === null ? null : `level ${last.level}, ${last.button}`;
+        return last === null ? null : panelText(last);
       },
       isThere: () => last !== null && isThere(last),
+      from: panelText(from),
       click: panelButton(building),
       maxClicks,
     });
@@ -348,7 +354,8 @@ const onBuildingsTab = async (
   // ── The steps ────────────────────────────────────────────────────────────
 
   const finish = async (building: number): Promise<void> => {
-    const { level, button } = await openPanel(building);
+    const before = await openPanel(building);
+    const { level, button } = before;
     if (button !== "build") {
       log("info", `${nameOf(building)} is not Full any more`);
       fullInSave.delete(building);
@@ -357,6 +364,7 @@ const onBuildingsTab = async (
     await press(
       `finish level ${level + 1} of ${nameOf(building)}`,
       building,
+      before,
       (panel) =>
         panel.level === level &&
         (panel.button === "upgrade" || panel.button === "short")
@@ -405,6 +413,7 @@ const onBuildingsTab = async (
       await press(
         `pay ${paidText(paid)}`,
         building,
+        panel,
         (after) => after.level === level,
         PAY_CLICKS
       );
@@ -507,11 +516,12 @@ const onBuildingsTab = async (
         );
       }
     }
-    const { button } = await openPanel(building);
+    const panel = await openPanel(building);
+    const { button } = panel;
     if (button !== before) {
       throw new Error(`${step}: its button reads "${button}"`);
     }
-    await press(step, building, (panel) => panel.button === after);
+    await press(step, building, panel, (seen) => seen.button === after);
     await expectSlot(step, slot, to === "in");
     log("info", step);
   };

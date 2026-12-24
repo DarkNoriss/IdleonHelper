@@ -11,6 +11,9 @@ export type ReachState<S extends string | number> = {
    *  call, and never take "cannot tell" for one of the states. */
   read: () => Promise<S | null>;
   isThere: (state: S) => boolean;
+  /** The only state to click on, where a click on another one does something
+   *  else. */
+  from?: S;
   click: Point;
   options?: ClickOptions;
   /** How long a click gets to show. */
@@ -74,6 +77,9 @@ export const reachState = async <S extends string | number>(
   }
   if (step.isThere(before)) {
     return { answer: "there", state: before, clicks: 0 };
+  }
+  if (step.from !== undefined && before !== step.from) {
+    return { answer: "unknown", state: before, clicks: 0 };
   }
   for (let clicks = 1; ; clicks++) {
     await game.click(step.click, step.options);
