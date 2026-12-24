@@ -14,7 +14,7 @@ import type { RawJson } from "../../../../../types/raw-json";
 import type { Lens } from "../../../../../types/research";
 import type { Point, Target } from "../../../../game/game";
 import { namedTargets, perTarget } from "../../../../game/game";
-import { createLensMemory } from "../lens-memory";
+import { Key } from "../../../keys";
 import type { LensesDeps } from "../lenses";
 import { createSim } from "./game-sim";
 
@@ -36,6 +36,8 @@ export type LensSimOptions = {
   auto?: "on" | "off";
   teleports?: number;
   level?: number;
+  /** Steps to the left until the desk is in view; none by default. */
+  stepsToDesk?: number;
   onCall?: (op: string, sim: LensSimState) => void;
 };
 
@@ -58,6 +60,7 @@ export const createLensSim = (options: LensSimOptions) => {
     pushedOut: 0,
   };
   const drags = [...(options.drags ?? [])];
+  let { stepsToDesk = 0 } = options;
   let mouse: Point = { x: 0, y: 0 };
   /** The game goes by the move before the last one (seen live). */
   let lastMove = mouse;
@@ -150,11 +153,10 @@ export const createLensSim = (options: LensSimOptions) => {
       : "";
   };
 
-  const memory = createLensMemory();
+  const { lenses: memory } = base.deps.memories;
   let shown: { text: Map<number, string>; id: string } | null = null;
   const deps: LensesDeps = {
     ...base.deps,
-    memory,
     plan: async (request) => planLensJob(structuredClone(request)),
     clearScreen: async () => {
       state.open = false;
@@ -174,6 +176,7 @@ export const createLensSim = (options: LensSimOptions) => {
             ? state.open && { x: 922, y: 53 }
             : image.endsWith("desk_left") &&
               !state.open &&
+              stepsToDesk <= 0 &&
               base.state.map === TOWN && { x: DESK.x - 31, y: DESK.y - 30 };
           return at ? [{ point: at, score: 1 }] : [];
         });
@@ -184,10 +187,17 @@ export const createLensSim = (options: LensSimOptions) => {
         lastMove = point;
         if (
           base.state.map === TOWN &&
+          stepsToDesk <= 0 &&
           point.x === DESK.x &&
           point.y === DESK.y
         ) {
           state.open = true;
+        }
+      },
+      key: async (key, o) => {
+        await inner.key(key, o);
+        if (key === Key.LEFT && base.state.map === TOWN && !state.open) {
+          stepsToDesk--;
         }
       },
       hover: async (point) => {

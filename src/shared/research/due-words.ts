@@ -1,13 +1,16 @@
-// The Research page's words for what is due and why (#419).
+// The words for what is due and why (#419), for the page and Research Auto's
+// log.
 import type {
   DueReason,
   News,
   NotDueReason,
   UnknownReason,
   Verdict,
-} from "@/shared/research/due";
-import { OBSERVATIONS } from "@/shared/research/tables";
-import { count } from "./words";
+} from "./due";
+import { OBSERVATIONS } from "./tables";
+
+const count = (n: number, one: string): string =>
+  `${n} ${one}${n === 1 ? "" : "s"}`;
 
 const names = (observations: readonly number[]): string =>
   observations.map((o) => OBSERVATIONS[o]?.name).join(", ");
@@ -35,6 +38,8 @@ const dueText = (why: DueReason): string => {
       return `${count(why.rolls, "Observation roll")} left, and the way is open to ${names(why.observations)}`;
     case "buys":
       return "a Research Point is left, and a Grid square can be bought";
+    case "pointsOnScreen":
+      return "only the Research screen says whether a Research Point is left: some come from bonuses the app does not read";
     case "firstLens":
       return "the first Lens is yours once the Research screen was opened";
     case "moves":
@@ -48,6 +53,9 @@ type Plain = Exclude<
 >["kind"];
 
 const PLAIN: Record<Plain, string> = {
+  off: "you do this",
+  formulaOff:
+    "the rate on screen is more than 1% off the formula, so nothing is moved until Research Auto is started again",
   levelZero: "the active character is at Research level 0",
   allFound: "every open Observation is found",
   noRoll: "no Observation roll is left before the daily reset",
@@ -60,8 +68,6 @@ const PLAIN: Record<Plain, string> = {
   noMove: "no move is worth making now",
   levelUnknown: "the Save does not say the active character's Research level",
   rollsUnknown: "the Save does not say how many Observation rolls are left",
-  pointsUnknown:
-    "whether a Research Point is left takes bonuses the app does not read yet",
   planning: "it waits for the plan",
   noPlan: "there is no plan",
 };

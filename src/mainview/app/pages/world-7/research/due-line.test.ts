@@ -2,12 +2,12 @@
 import { describe, expect, it } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { dueWords } from "@/shared/research/due-words";
+import type { PlanAnswer } from "@/shared/research/plan";
 import type { ResearchTripState } from "@/types/scripts";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
-import { dueWords } from "./due-words";
 import { readGlance } from "./glance";
 import { NO_RATE } from "./measured-rate";
-import type { PlanAnswer } from "./plan-job";
 import { ResearchView } from "./research-page";
 import type { LensPlanState } from "./use-lens-plan";
 
@@ -106,7 +106,7 @@ describe("each row says whether its job is due, and why", () => {
     expect(rows()).toEqual({
       observations:
         "due: 8 Observation rolls left, and the way is open to Coralcave Coral, Unblinking Eye, Monster Decoy",
-      buy: "not known: whether a Research Point is left takes bonuses the app does not read yet",
+      buy: "due: only the Research screen says whether a Research Point is left: some come from bonuses the app does not read",
       lenses: "not known: it waits for the plan",
       shapes: "not known: it waits for the plan",
     });

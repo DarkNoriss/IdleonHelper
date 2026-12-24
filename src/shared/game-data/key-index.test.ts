@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseKeyIndex, trimSave } from "./key-index";
+import { parseKeyIndex, parseRawSave, trimSave } from "./key-index";
 
 const README = `# Game data
 
@@ -105,4 +105,11 @@ describe("trimSave", () => {
   test("refuses a raw Save without a data document", () => {
     expect(() => trimSave({ companion: {} }, index)).toThrow(/data/);
   });
+});
+
+test("parseRawSave opens a Save as it is and as the view keeps it", () => {
+  const save = { data: { Sushi: "[]" }, companion: null };
+  const kept = { state: { rawJson: JSON.stringify(save) }, version: 0 };
+  expect(parseRawSave(JSON.stringify(save))).toEqual(save);
+  expect(parseRawSave(JSON.stringify(kept))).toEqual(save);
 });
