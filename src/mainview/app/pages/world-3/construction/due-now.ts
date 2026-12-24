@@ -8,6 +8,7 @@ import {
   type LaterEvent,
   type Verdicts,
 } from "@/shared/construction/due";
+import { type AutoView, isLayingStopped, NO_AUTO } from "./auto-view";
 import type { ConstructionGlance } from "./glance";
 import type { BoardPlanState } from "./use-board-plan";
 
@@ -23,11 +24,18 @@ export const dueNow = (
   { due: save }: ConstructionGlance,
   state: BoardPlanState,
   /** By our clock. */
-  now: number
+  now: number,
+  auto: AutoView = NO_AUTO
 ): { verdicts: Verdicts; later: LaterEvent[] } => {
   const plan = duePlanOf(state);
   return {
-    verdicts: decideDue({ save, plan, now }),
+    verdicts: decideDue({
+      save,
+      plan,
+      now,
+      switches: auto.switches,
+      holds: { board: isLayingStopped(auto) ? "formulaOff" : null },
+    }),
     later: comingUp({ save, plan, now }),
   };
 };

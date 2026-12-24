@@ -1,6 +1,8 @@
 // What comes by itself, soonest first.
-import type { LaterEvent } from "@/shared/construction/due";
+import type { LaterEvent, NextRun } from "@/shared/construction/due";
 import { placeText } from "@/shared/construction/place-words";
+import { whenText } from "../../world-7/research/auto-words";
+import { returnText } from "./auto-words";
 import { buildingName } from "./jobs-words";
 import { span } from "./words";
 
@@ -29,9 +31,12 @@ const eventText = (event: LaterEvent): string => {
 export const Later = ({
   events,
   isPlanning,
+  next = null,
   now,
 }: {
   events: readonly LaterEvent[];
+  /** When Construction Auto comes back. */
+  next?: NextRun | null;
   isPlanning: boolean;
   now: number;
 }) => (
@@ -41,6 +46,12 @@ export const Later = ({
   >
     <h2 className="text-[12px] text-foreground">Later</h2>
     <ul>
+      {next !== null && (
+        <li data-later="auto">
+          <span className="text-foreground">{whenText(next.at)}:</span>{" "}
+          Construction Auto comes back, {returnText(next)}
+        </li>
+      )}
       {events.map((event) => (
         <li data-later={event.kind} key={event.kind}>
           <span className="text-foreground">{inText(event, now)}:</span>{" "}
@@ -51,7 +62,8 @@ export const Later = ({
     {isPlanning ? (
       <p>The next Cog slot waits for the plan: planning…</p>
     ) : (
-      events.length === 0 && <p>Nothing that the Save gives a time for.</p>
+      events.length === 0 &&
+      next === null && <p>Nothing that the Save gives a time for.</p>
     )}
   </section>
 );

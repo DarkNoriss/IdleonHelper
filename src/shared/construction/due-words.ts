@@ -74,6 +74,11 @@ const PLAIN: Record<Plain, string> = {
     "the Save does not say how many Jewel Cogs are left today, or how many Ulti Cogs wait",
   waitingUnknown: "the Save does not say whether a Cog waits at the makers",
   freeUnknown: "the Save does not say how many Spare places are free",
+  newerSave: "it waits for a Save that shows where the Cogs lie now",
+  formulaOff:
+    "the totals in the game were not those of the rules, so no Cog moves until Construction Auto is started again",
+  totalsUnknown:
+    "the Save does not say all that the totals in the game are checked by",
   keptFreeUnknown:
     "the Save does not say how many Small cogs come a day, so not how many Spare places to keep free",
 };
