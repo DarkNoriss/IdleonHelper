@@ -436,7 +436,7 @@ export const collectPoint = (maker: number): Point => ({
   y: 129 + MAKER_STEP * maker,
 });
 
-/** The letters of COLLECT, which is dark while none waits. The button looks
+/** The letters of COLLECT, which is dark while none waits. The lit one looks
  *  the same at every maker. */
 const COLLECT_LETTERS = { width: 44, height: 14, brightV: 110 } as const;
 const COLLECT_DARK_MASK = 1076685433;

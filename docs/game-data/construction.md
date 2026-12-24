@@ -152,7 +152,7 @@ after a collect: P = need(n - 2) + (need(n - 1) - need(n - 2)) x the share it ha
 
 `K` was measured as one factor (10.02) and its parts were not checked one by one. A click takes one Cog into the first free Spare place, and does nothing without one. `P` never stops and never falls by itself.
 
-The open Cog shelf shows "55 LEFT" at each maker, and at one where none waits "LV70+", the maker's level, in its place (both seen live at the Ulti maker, the second on 2026-12-24). COLLECT is dark there then, and looks the same at all four makers. A Cog's picture on a Spare place tells a Jewel Cog, a maker's Cog and a Small cog apart, but not every kind and tier: some differ only by colour.
+The open Cog shelf shows "55 LEFT" at each maker, and at one where none waits "LV70+", the maker's level, in its place (both seen live at the Ulti maker, the second on 2026-12-24). COLLECT is dark there then. Lit, it looks the same at all four makers; dark it was seen at the Ulti maker only. A Cog's picture on a Spare place tells a Jewel Cog, a maker's Cog and a Small cog apart, but not every kind and tier: some differ only by colour.
 
 ### Jewel Cogs
 
