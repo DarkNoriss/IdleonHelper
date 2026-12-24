@@ -218,7 +218,7 @@ describe("a Run cut off because the game froze", () => {
     await advance(5);
     const again = q.enqueue("again");
     await q.cutOff();
-    expect(q.notices().map((n) => n.scriptName)).toEqual(["once"]);
+    expect(q.notices()).toMatchObject([{ scriptName: "once" }]);
     expect(q.transcript).toContainEqual(["cancelled", once]);
 
     await q.cutOff();

@@ -244,6 +244,24 @@ describe("startCommandServer", () => {
     expect(await miss.json()).toEqual({ error: "transcript not found" });
   });
 
+  it("has no way to turn the Game restart on (#482)", async () => {
+    const s = start();
+    for (const path of [
+      "restart",
+      "freeze/restart",
+      "freezeRestartSwitch",
+      "game/restart",
+      "game/closeGame",
+      "game/startGame",
+    ]) {
+      const res = await fetch(
+        `http://127.0.0.1:${s.port}/${path}`,
+        authed(s, "POST", { on: true })
+      );
+      expect(res.status).toBe(404);
+    }
+  });
+
   describe("POST /game/<op>", () => {
     it("runs the Probe with the Game method's arguments and replies with its result", async () => {
       const calls: unknown[] = [];

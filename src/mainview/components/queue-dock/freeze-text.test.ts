@@ -2,10 +2,18 @@
 // its line and its buttons.
 
 import { describe, expect, test } from "bun:test";
-import type { BlockedQueue, BlockReason } from "@/shared/freeze";
-import { activityLine, BUTTON_TEXT, engineTile } from "./freeze-text";
+import type {
+  BlockedQueue,
+  BlockReason,
+  FreezeActivity,
+  RestartFailure,
+} from "@/shared/freeze";
+import { activityLine as lineAt, BUTTON_TEXT, engineTile } from "./freeze-text";
 
 const at = (h: number, m: number) => new Date(2026, 11, 23, h, m).getTime();
+
+const NOW = at(19, 0);
+const activityLine = (activity: FreezeActivity) => lineAt(activity, NOW);
 
 const blocked = (
   reason: BlockReason,
@@ -19,9 +27,61 @@ const blocked = (
 
 describe("freeze text", () => {
   test("a frozen game: since when, what to do and the next look", () => {
-    expect(activityLine(blocked({ kind: "frozen", since: at(18, 53) }))).toBe(
+    const frozen = { kind: "frozen", since: at(18, 53) } as const;
+    expect(activityLine(blocked({ ...frozen, canRestart: false }))).toBe(
       "queue blocked · the game is frozen since 18:53; restart it yourself · next look 19:12"
     );
+    expect(activityLine(blocked({ ...frozen, canRestart: true }))).toBe(
+      'queue blocked · the game is frozen since 18:53; turn "restart a frozen game" on, or restart it yourself · next look 19:12'
+    );
+  });
+
+  test("a restart: the step and the time so far", () => {
+    const restarting = {
+      kind: "restarting",
+      step: "starting",
+      startedAt: NOW - 67_000,
+    } as const;
+    expect(activityLine(restarting)).toBe(
+      "restarting the game · step 2 of 4: starting · 01:07"
+    );
+    expect(activityLine({ ...restarting, step: "in-play" })).toContain(
+      "step 4 of 4: back in play"
+    );
+    expect(engineTile(restarting, false)).toBe("restarting");
+  });
+
+  test("a stopped restart: what is left of the game, and whether the switch goes on with it", () => {
+    expect(
+      activityLine(
+        blocked({ kind: "stopped", game: "closed", canRestart: true })
+      )
+    ).toBe(
+      'queue blocked · the restart was stopped and the game is closed; turn "restart a frozen game" on again, or bring it back in play yourself · next look 19:12'
+    );
+    expect(
+      activityLine(
+        blocked({ kind: "stopped", game: "started", canRestart: false })
+      )
+    ).toContain("starting or on its main menu; bring it back");
+  });
+
+  test("a failed step: which one, and what to do", () => {
+    const failed = (because: RestartFailure) =>
+      activityLine(blocked({ kind: "step-failed", step: "starting", because }));
+    expect(failed("no-process")).toBe(
+      "queue blocked · the restart failed at step 2 of 4: starting; Steam did not start the game; look at Steam · next look 19:12"
+    );
+    expect(failed("no-main-menu")).toContain("main menu did not come");
+  });
+
+  test("the player has to bring the character back: which one, if known", () => {
+    expect(
+      activityLine(blocked({ kind: "name-not-found", frozeWith: "Mudkip" }))
+    ).toContain("pick Mudkip and press Play");
+    expect(
+      activityLine(blocked({ kind: "left-to-player", frozeWith: null }))
+    ).toContain("bring the character the game froze with back in play");
   });
 
   test("no proof: the app cannot be sure", () => {

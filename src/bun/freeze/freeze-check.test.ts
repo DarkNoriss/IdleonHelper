@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadRecording } from "../game/recording";
 import type { ScriptContext } from "../scripts/define-script";
-import { delay } from "../utils/cancellation-token";
+import { createCancellationToken, delay } from "../utils/cancellation-token";
 import { clearLogs, getLogs } from "../utils/logger";
 import {
   checkGameSims,
@@ -632,7 +632,7 @@ describe("the sim", () => {
     await advance(11 * SEC);
     await game.look(NOWHERE);
     await expect(game.click({ x: 1, y: 1 })).rejects.toThrow("forbidden");
-    const run = { runId: "r", token: {} as never };
+    const run = { runId: "r", token: createCancellationToken() };
     await expect(
       sim.control.closeGame(run, {
         process: { id: 7, startedAt: 1 },

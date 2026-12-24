@@ -1,18 +1,12 @@
-import { useEffect, useState } from "react";
 import { useMainState } from "@/hooks/use-main-state";
+import { useNow } from "@/hooks/use-now";
 import { rpc } from "@/lib/rpc";
 import type { BlockButton } from "@/shared/freeze";
 import type { QueueItem } from "@/types/scripts";
-import { activityLine, BUTTON_TEXT } from "./freeze-text";
+import { elapsed } from "./clock";
+import { activityLine, BUTTON_TEXT, SWITCH_TEXT } from "./freeze-text";
 import { noticeText } from "./notice-text";
 import { QueueChip, WaitingItems } from "./waiting-items";
-
-const formatElapsed = (ms: number): string => {
-  const total = Math.max(0, Math.floor(ms / 1000));
-  const mm = String(Math.floor(total / 60)).padStart(2, "0");
-  const ss = String(total % 60).padStart(2, "0");
-  return `${mm}:${ss}`;
-};
 
 export const QueueDock = () => {
   const queue = useMainState("queue");
@@ -23,16 +17,7 @@ export const QueueDock = () => {
   const queued = (queue?.queue ?? []).filter((i) => i.status === "queued");
   const total = (running ? 1 : 0) + queued.length;
 
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!running) {
-      return;
-    }
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [running]);
-
-  const elapsed = running ? formatElapsed(now - running.enqueuedAt) : "00:00";
+  const now = useNow(running !== null || activity?.kind === "restarting");
 
   const handleStop = () => {
     if (running) {
@@ -57,6 +42,12 @@ export const QueueDock = () => {
 
   const handleCloseNotice = (id: string) => {
     rpc.request.freezeNoticeClose({ id }).catch(() => {
+      // same — the freeze state subscription reconciles next tick.
+    });
+  };
+
+  const handleSwitch = (on: boolean) => {
+    rpc.request.freezeRestartSwitch({ on }).catch(() => {
       // same — the freeze state subscription reconciles next tick.
     });
   };
@@ -90,6 +81,16 @@ export const QueueDock = () => {
             </button>
           )}
         </div>
+        <label className="flex cursor-pointer items-center gap-1.5 text-text-dim hover:text-foreground">
+          <input
+            checked={freeze?.isRestartOn ?? false}
+            className="h-3 w-3 cursor-pointer accent-primary"
+            disabled={freeze === null}
+            onChange={(e) => handleSwitch(e.target.checked)}
+            type="checkbox"
+          />
+          {SWITCH_TEXT}
+        </label>
       </div>
 
       {notices.map((notice) => (
@@ -111,7 +112,7 @@ export const QueueDock = () => {
 
       {activity && (
         <div className="flex items-center gap-2 border-b border-border-soft px-2.5 py-1 text-[10px] text-amber">
-          <span className="min-w-0 flex-1">{activityLine(activity)}</span>
+          <span className="min-w-0 flex-1">{activityLine(activity, now)}</span>
           {activity.kind === "blocked" &&
             activity.buttons.map((button) => (
               <button
@@ -138,7 +139,7 @@ export const QueueDock = () => {
                   {running.scriptName}
                 </span>
                 <span className="shrink-0 text-[10px] text-text-muted">
-                  · {elapsed}
+                  · {elapsed(now - running.enqueuedAt)}
                 </span>
               </div>
               <div className="relative h-0.5 overflow-hidden rounded-[1px] bg-surface">

@@ -22,6 +22,12 @@ export type FrozenGame = {
   readonly proven: StillPicture | null;
   /** Who was in play; null when nothing of it was kept, or no longer is. */
   readonly character: KeptCharacter | null;
+  /**
+   * The start of the game the app itself made without a picture of the name to
+   * compare, until the Players screen has shown who is in play (#461). A look
+   * without input cannot tell, so there the player decides.
+   */
+  readonly unsureIn?: GameProcess;
 };
 
 export type BlockedLook =
@@ -84,6 +90,16 @@ export const createBlockedLook = ({
       return look;
     }
     const name = frozen?.character?.name ?? null;
+    if (
+      frozen?.unsureIn !== undefined &&
+      isSameStart(frozen.unsureIn, look.picture.process)
+    ) {
+      return {
+        inPlay: false,
+        because: "other-character",
+        picture: look.picture,
+      };
+    }
     if (name === null) {
       return { ...look, character: "unknown" };
     }

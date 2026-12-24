@@ -52,13 +52,14 @@ afterEach(async () => {
 });
 
 /** A Queue blocked by the proof of a Frozen game. */
-const frozen = async (options: SimOptions = {}) => {
+const frozen = async (options: SimOptions = {}, id = "busy") => {
   const sim = createGameSim(options);
   const queue = createSimQueue(sim, {
     busy: { recurring: false, startsOver: () => true, run: busy },
+    once: { recurring: false, run: busy },
   });
   open.push(queue);
-  const item = queue.enqueue("busy");
+  const item = queue.enqueue(id);
   await advance(5 * SEC);
   sim.freeze();
   await advance(PROVEN_BY);
@@ -252,6 +253,12 @@ describe("what was kept is dropped", () => {
       expect(queue.backs).toMatchObject([{ character: "unknown" }]);
     });
   }
+
+  test("not when the last item ended because it does not start over", async () => {
+    const { queue } = await frozen({}, "once");
+    expect(queue.engine.get().queue).toEqual([]);
+    expect(queue.block.frozen()?.character).not.toBeNull();
+  });
 
   test("not while an item is left", async () => {
     const { queue, item } = await frozen();

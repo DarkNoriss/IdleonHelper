@@ -43,8 +43,18 @@ export type QueueBlockDeps = {
 
 export type QueueBlock = ReturnType<typeof createQueueBlock>;
 
-const buttonsFor = (reason: BlockReason): readonly BlockButton[] =>
-  reason.kind === "other-character" ? ["go-on", "look-now"] : ["look-now"];
+const buttonsFor = (reason: BlockReason): readonly BlockButton[] => {
+  switch (reason.kind) {
+    case "other-character":
+      return ["go-on", "look-now"];
+    case "frozen":
+    case "stopped":
+      // The switch is the button.
+      return reason.canRestart ? [] : ["look-now"];
+    default:
+      return ["look-now"];
+  }
+};
 
 export const createQueueBlock = (deps: QueueBlockDeps) => {
   /** The block in force; a new `block` makes a new one, so an old look's
@@ -57,6 +67,10 @@ export const createQueueBlock = (deps: QueueBlockDeps) => {
     isEmptied: boolean;
     /** The look under way, or the next, takes whoever is in play. */
     takesAnyone: boolean;
+    /** When the next look is; null while there is one. */
+    nextLookAt: number | null;
+    /** A Game restart leads: no look, and nothing is published. */
+    isHeld: boolean;
   } | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let looking = false;
@@ -68,38 +82,50 @@ export const createQueueBlock = (deps: QueueBlockDeps) => {
     }
   };
 
-  const publish = (reason: BlockReason, nextLookAt: number | null): void =>
-    deps.publish({
-      kind: "blocked",
-      reason,
-      nextLookAt,
-      buttons: buttonsFor(reason),
-    });
+  const publish = (): void => {
+    if (current !== null && !current.isHeld) {
+      const { reason, nextLookAt } = current;
+      deps.publish({
+        kind: "blocked",
+        reason,
+        nextLookAt,
+        buttons: buttonsFor(reason),
+      });
+    }
+  };
 
-  const end = (back: BackInPlay | null): void => {
+  /** Ends the block; whether there was one. */
+  const release = (): boolean => {
     if (current === null) {
-      return;
+      return false;
     }
     clearTimer();
     current = null;
     looking = false;
     logger.log("queue: no longer blocked");
     deps.publish(null);
-    deps.goOn(back);
+    return true;
+  };
+
+  const end = (back: BackInPlay | null): void => {
+    if (release()) {
+      deps.goOn(back);
+    }
   };
 
   const planLook = (): void => {
     if (current === null) {
       return;
     }
-    const { reason, waitMs } = current;
+    const { waitMs } = current;
     timer = setTimeout(() => {
       if (current !== null) {
         current.waitMs = Math.min(waitMs * 2, LONGEST_WAIT_MS);
       }
       void look();
     }, waitMs);
-    publish(reason, Date.now() + waitMs);
+    current.nextLookAt = Date.now() + waitMs;
+    publish();
   };
 
   const look = async (): Promise<void> => {
@@ -109,7 +135,8 @@ export const createQueueBlock = (deps: QueueBlockDeps) => {
     }
     clearTimer();
     looking = true;
-    publish(asked.reason, null);
+    asked.nextLookAt = null;
+    publish();
     let result: BlockedLook;
     try {
       result = await deps.look(asked.frozen);
@@ -156,14 +183,14 @@ export const createQueueBlock = (deps: QueueBlockDeps) => {
   };
 
   const lookNow = (): void => {
-    if (!looking) {
+    if (!looking && current?.isHeld !== true) {
       void look();
     }
   };
 
   /** Goes on with whoever is in play, if anybody is; it holds for one look. */
   const goOnWithAnyone = (): void => {
-    if (current !== null) {
+    if (current !== null && !current.isHeld) {
       current.takesAnyone = true;
       lookNow();
     }
@@ -171,6 +198,9 @@ export const createQueueBlock = (deps: QueueBlockDeps) => {
 
   return {
     isBlocked: (): boolean => current !== null,
+
+    /** Why it is blocked; null when it is not. */
+    reason: (): BlockReason | null => current?.reason ?? null,
 
     /** The game that blocked the Queue, with what is kept of its character. */
     frozen: (): FrozenGame | null => current?.frozen ?? null,
@@ -190,10 +220,31 @@ export const createQueueBlock = (deps: QueueBlockDeps) => {
         waitMs: FIRST_LOOK_MS,
         isEmptied: false,
         takesAnyone: false,
+        nextLookAt: null,
+        isHeld: false,
       };
       logger.warn(`queue: blocked, ${reason.kind}`);
       planLook();
     },
+
+    /**
+     * A Game restart takes over: the Queue stays blocked, but there is no look
+     * and nothing is published, until `block` or `end`. A look under way is
+     * dropped.
+     */
+    hold: (): void => {
+      if (current !== null) {
+        clearTimer();
+        looking = false;
+        current = { ...current, takesAnyone: false, isHeld: true };
+      }
+    },
+
+    /**
+     * The game was not frozen after all and the Run that was held goes on. No
+     * Script hears of it.
+     */
+    release: (): void => void release(),
 
     /** Keeps who was in play; not when the Queue was emptied meanwhile. */
     keep: (character: KeptCharacter): void => {
@@ -213,6 +264,10 @@ export const createQueueBlock = (deps: QueueBlockDeps) => {
       current.isEmptied = true;
       if (current.frozen !== null) {
         current.frozen = { ...current.frozen, character: null };
+      }
+      if ("canRestart" in current.reason) {
+        current.reason = { ...current.reason, canRestart: false };
+        publish();
       }
       if (current.reason.kind === "other-character") {
         lookNow();

@@ -68,6 +68,8 @@ export type AppRPC = {
       freezeLookNow: { params: void; response: void };
       /** A Blocked Queue goes on with the character in play, whoever it is (#461). */
       freezeGoOn: { params: void; response: void };
+      /** The player turned "restart a frozen game" on or off (#480, #482). */
+      freezeRestartSwitch: { params: { on: boolean }; response: void };
       constructionSolve: {
         params: {
           inventory: ParsedConstructionData;

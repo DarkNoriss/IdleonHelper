@@ -16,7 +16,11 @@ import { createQueueBlock } from "./queue-block";
 
 const MIN = 60_000;
 const START = 1_700_000_000_000;
-const FROZEN = { kind: "frozen", since: START - 5 * MIN } as const;
+const FROZEN = {
+  kind: "frozen",
+  since: START - 5 * MIN,
+  canRestart: false,
+} as const;
 
 const advance = (ms: number) =>
   // Bun 1.5 has it; the pinned bun-types (1.4.4) do not declare it yet.

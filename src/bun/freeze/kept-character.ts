@@ -7,7 +7,11 @@ import type { Game } from "../game/game";
 import type { GameControl, NamePicture, NameSeen } from "../game/game-control";
 import { characterPlace, type LocalSave } from "../local-save/local-save";
 import { readAuto } from "../scripts/game-nav/auto";
-import { createCancellationToken, delay } from "../utils/cancellation-token";
+import {
+  type CancellationToken,
+  createCancellationToken,
+  delay,
+} from "../utils/cancellation-token";
 import { logger } from "../utils/logger";
 
 export type KeptCharacter = {
@@ -69,7 +73,8 @@ const BAR_POLL_MS = 500;
 /** Whether the bar shows the kept name; `none` when no bar came in time. */
 export const compareInBar = async (
   control: Pick<GameControl, "compareName">,
-  name: NamePicture
+  name: NamePicture,
+  token: CancellationToken = createCancellationToken()
 ): Promise<NameSeen> => {
   const end = Date.now() + BAR_WITHIN_MS;
   for (;;) {
@@ -77,6 +82,6 @@ export const compareInBar = async (
     if (seen !== "none" || Date.now() >= end) {
       return seen;
     }
-    await delay(BAR_POLL_MS, createCancellationToken());
+    await delay(BAR_POLL_MS, token);
   }
 };

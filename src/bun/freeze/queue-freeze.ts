@@ -1,13 +1,14 @@
 // What the Queue does about a Frozen game (#459): the Freeze check of its Runs
-// and the block that a check without a good end leads to, put together. What a
-// proof leads to stands here, in one place.
+// and the block that a check without a good end leads to, put together with the
+// Game restart. What a proof leads to stands here, in one place.
 
-import type { FreezeActivity } from "../../shared/freeze";
-import type { QueueSnapshot } from "../../types/scripts";
+import type { FreezeActivity, NewFreezeNotice } from "../../shared/freeze";
 import type { GameControl } from "../game/game-control";
 import type { QueueEngine } from "../queue/engine";
+import { logger } from "../utils/logger";
 import { createBlockedLook } from "./blocked-look";
 import { createFreezeCheck, type FreezeCheckDeps } from "./freeze-check";
+import { createGameRestart } from "./game-restart";
 import { keepCharacter } from "./kept-character";
 import { type BackInPlay, createQueueBlock } from "./queue-block";
 
@@ -15,11 +16,16 @@ export type QueueFreezeDeps = Pick<
   FreezeCheckDeps,
   "game" | "openLocalSave"
 > & {
-  control: FreezeCheckDeps["control"] &
-    Pick<GameControl, "keepName" | "compareName">;
+  control: GameControl;
   publish: (activity: FreezeActivity | null) => void;
+  /** Shows whether "restart a frozen game" is on. */
+  publishSwitch: (isOn: boolean) => void;
+  addNotice: (notice: NewFreezeNotice) => void;
   /** The Queue; asked for late, because the engine is made with this. */
-  engine: () => Pick<QueueEngine, "cutOff" | "goOn">;
+  engine: () => Pick<
+    QueueEngine,
+    "cutOff" | "goOn" | "allowAdhoc" | "runOwn" | "get"
+  >;
   /** Hears with which game and character the Queue goes on, before it does. */
   onBack?: (back: BackInPlay | null) => void;
 };
@@ -30,9 +36,19 @@ export const createQueueFreeze = (deps: QueueFreezeDeps) => {
     look: createBlockedLook({ game, control }),
     publish,
     goOn: (back) => {
+      restart.forget();
+      engine().allowAdhoc();
       deps.onBack?.(back);
       engine().goOn();
     },
+  });
+  const restart = createGameRestart({
+    control,
+    engine,
+    block,
+    publish,
+    publishSwitch: deps.publishSwitch,
+    addNotice: deps.addNotice,
   });
   const { watchRun } = createFreezeCheck({
     control,
@@ -40,13 +56,27 @@ export const createQueueFreeze = (deps: QueueFreezeDeps) => {
     openLocalSave,
     publish,
     // The block comes first, or the next Run may start at once.
-    onProof: async ({ picture, since, save }) => {
+    onProof: async (proof) => {
+      const { picture, since, save } = proof;
       block.block(
-        { kind: "frozen", since },
+        { kind: "frozen", since, canRestart: true },
         { process: picture.process, proven: picture, character: null }
       );
       block.keep(await keepCharacter({ game: game(), control, save }));
+      restart.proven(proof);
+      if (restart.isAllowed() && (await restart.hasChanged())) {
+        logger.warn(
+          "game restart: the game changed at the last look, so it is not restarted"
+        );
+        restart.forget();
+        block.release();
+        // A Run that was stopped meanwhile left the Queue waiting.
+        engine().goOn();
+        return;
+      }
+      // The Run ends before the restart begins, so nothing else has the game.
       await engine().cutOff({ frozeAt: since });
+      restart.goOn();
     },
     onNoProof: async (because, { process }, since) => {
       block.block(
@@ -59,10 +89,17 @@ export const createQueueFreeze = (deps: QueueFreezeDeps) => {
   return {
     block,
     watchRun,
-    /** Call it with every change of the Queue. */
-    queueChanged: ({ queue }: Pick<QueueSnapshot, "queue">): void => {
-      if (queue.length === 0) {
-        block.dropCharacter();
+    restart,
+    /** What the player does to the Queue, for the engine to tell. */
+    onEmptied: (): void => {
+      restart.drop();
+      block.dropCharacter();
+    },
+    onPause: restart.pause,
+    /** Go on with the restart, or with whoever is in play (#461). */
+    onResume: (): void => {
+      if (!restart.goOn(true)) {
+        block.goOnWithAnyone();
       }
     },
   } as const;

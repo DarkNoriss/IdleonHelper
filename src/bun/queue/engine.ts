@@ -1,5 +1,5 @@
 import { errorMessage } from "../../shared/error-message";
-import type { FreezeNotice } from "../../shared/freeze";
+import type { NewFreezeNotice } from "../../shared/freeze";
 import type {
   EngineState,
   QueueItem,
@@ -35,12 +35,17 @@ export type QueueEngineDeps = {
   /** Publishes the Queue to the view. */
   emit: (snapshot: QueueSnapshot) => void;
   /** Tells the player about a Queue item that ended because the game froze. */
-  addNotice: (notice: Omit<FreezeNotice, "id">) => void;
+  addNotice: (notice: NewFreezeNotice) => void;
   /** Whether the Queue is blocked: no Run of it starts until `goOn`. */
   isBlocked: () => boolean;
   /** The player resumed the Queue: on a Blocked Queue that means to go on with
    *  whoever is in play (#461). */
   onResume?: () => void;
+  /** The player paused the Queue. */
+  onPause?: () => void;
+  /** The player emptied the Queue, by ×, "clear all" or panic; not when its
+   *  last item ended by itself. */
+  onEmptied?: () => void;
   /**
    * Puts the Run of a Queue item under the Freeze check (#459); called inside
    * the Run's context. An ad-hoc Run and a Probe never are. Without it no Run is.
@@ -70,12 +75,14 @@ type ScriptResolver = {
 
 export type QueueEngine = ReturnType<typeof createQueueEngine>;
 
-/** An ad-hoc Run (outside the Queue): a script's, or a Probe's. */
+/** An ad-hoc Run (outside the Queue): a script's, a Probe's or the app's own. */
 type AdhocRun = {
   run: GameRun;
   scriptId: string;
   scriptName: string;
   probe: boolean;
+  /** The app's own work (`runOwn`): a freeze does not cut it off. */
+  own?: true;
   /** Resolves once the Run has ended. */
   ended: Promise<void>;
 };
@@ -449,6 +456,12 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
     }
   };
 
+  const tellIfEmptied = (): void => {
+    if (queue.length === 0) {
+      deps.onEmptied?.();
+    }
+  };
+
   /** Notes a Run as cut off and cancels it; a second note changes nothing. */
   const cutOffRun = (run: GameRun, frozeAt: number): void => {
     if (!cutOffs.has(run)) {
@@ -680,6 +693,36 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       }
     },
 
+    /**
+     * Runs the app's own work on the game as a Run of its own (the Game
+     * restart, #460): seen by status, cancel and panic, with a transcript,
+     * never recorded, and input Probes are refused meanwhile. `ended` settles
+     * as the work does, once the Run is over.
+     */
+    runOwn: <T>(
+      { id, name }: { id: string; name: string },
+      work: (run: GameRun) => Promise<T>
+    ): { itemId: string; cancel: () => void; ended: Promise<T> } => {
+      const run = deps.openRun();
+      const over = Promise.withResolvers<void>();
+      const itemId = run.runId;
+      adhocRuns.set(itemId, {
+        run,
+        scriptId: id,
+        scriptName: name,
+        probe: false,
+        own: true,
+        ended: over.promise,
+      });
+      logger.log(`queue: running ${name} (${itemId})`);
+      const item = { itemId, scriptId: id, scriptName: name, args: [] };
+      const ended = inTranscript(item, () => work(run)).finally(() => {
+        adhocRuns.delete(itemId);
+        over.resolve();
+      });
+      return { itemId, cancel: run.cancel, ended };
+    },
+
     /** The ad-hoc Runs in progress, Probes included. */
     adhoc: (): AdhocRunInfo[] =>
       [...adhocRuns].map(([itemId, a]) => ({
@@ -716,6 +759,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
         logger.log(`queue: removed ${item.scriptName} (${itemId})`);
       }
       emit();
+      tellIfEmptied();
       scheduleTick();
     },
 
@@ -756,9 +800,11 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       }
       if (options.adhoc) {
         adhocRefused = true;
-        for (const { run, ended } of adhocRuns.values()) {
-          cutOffRun(run, options.frozeAt);
-          ending.push(ended);
+        for (const { run, ended, own } of adhocRuns.values()) {
+          if (!own) {
+            cutOffRun(run, options.frozeAt);
+            ending.push(ended);
+          }
         }
       }
       await Promise.all(ending);
@@ -795,6 +841,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       clearTickTimer();
       logger.log("queue: paused");
       emit();
+      deps.onPause?.();
     },
 
     resume: (): void => {
@@ -818,6 +865,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       }
       logger.log(`queue: cleared ${before - queue.length} item(s)`);
       emit();
+      tellIfEmptied();
       scheduleTick();
     },
 
@@ -837,6 +885,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       clearTickTimer();
       logger.log(`queue: stopped ${ids.length} item(s)`);
       emit();
+      tellIfEmptied();
       return ids;
     },
 

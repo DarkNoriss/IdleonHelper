@@ -23,6 +23,7 @@ export const createSimQueue = (
   const starts: string[] = [];
   const ends: SimRunEnd[] = [];
   const published: string[] = [];
+  const recorded: string[] = [];
   const backs: (BackInPlay | null)[] = [];
   const board = createFreezeBoard(({ activity }) =>
     published.push(activity?.kind ?? "none")
@@ -32,6 +33,8 @@ export const createSimQueue = (
     game: sim.game,
     openLocalSave: sim.openLocalSave,
     publish: board.setActivity,
+    publishSwitch: board.setRestartOn,
+    addNotice: board.addNotice,
     engine: () => engine,
     onBack: (back) => {
       backs.push(back);
@@ -39,7 +42,12 @@ export const createSimQueue = (
     },
   });
   const engine = createQueueEngine({
-    openRun: (run, options) => openGameRun(sim.adapter, run, options),
+    openRun: (run, options) => {
+      if (options?.recordTo !== undefined) {
+        recorded.push(options.recordTo);
+      }
+      return openGameRun(sim.adapter, run, options);
+    },
     openProbeRun: () => {
       const run = openGameRun(sim.adapter);
       const probe = { look: run.game.look, click: run.game.click };
@@ -47,13 +55,20 @@ export const createSimQueue = (
         Parameters<typeof createQueueEngine>[0]["openProbeRun"]
       >;
     },
-    emit: freeze.queueChanged,
+    emit: () => {},
     addNotice: board.addNotice,
     isBlocked: freeze.block.isBlocked,
-    onResume: freeze.block.goOnWithAnyone,
+    onResume: freeze.onResume,
+    onPause: freeze.onPause,
+    onEmptied: freeze.onEmptied,
     watchRun: freeze.watchRun,
     transcript: {
-      begin: ({ scriptId }) => starts.push(scriptId),
+      begin: ({ scriptId, runId }) => {
+        starts.push(scriptId);
+        if (scriptId === "game-restart") {
+          sim.isRestart(runId);
+        }
+      },
       end: ({ scriptId }, outcome) =>
         ends.push({ id: scriptId, outcome, at: Date.now() }),
     },
@@ -69,9 +84,12 @@ export const createSimQueue = (
   return {
     engine,
     block: freeze.block,
+    restart: freeze.restart,
     /** The Runs that started and ended, by script. */
     starts,
     ends,
+    /** The folders of the Runs that were recorded. */
+    recorded,
     /** What the player was shown, one word per change. */
     published,
     /** With what the Queue went on after each block. */

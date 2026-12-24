@@ -1,0 +1,379 @@
+// Leads the Game restart of a proven Frozen game (#456, #460, #480): whether
+// it may begin or go on, what stops it, and what the player reads afterwards.
+// The steps themselves are in `restart-steps.ts`; the Queue stays blocked
+// from the proof to the end.
+//
+// Everything is kept in memory: after a start of the app a Closed game stays
+// closed.
+
+import { errorMessage } from "../../shared/error-message";
+import type {
+  BlockReason,
+  NewFreezeNotice,
+  RestartingGame,
+  RestartStep,
+} from "../../shared/freeze";
+import type { GameControl, GameProcess } from "../game/game-control";
+import type { GameRun } from "../game/game-run";
+import { isCancellation } from "../game/protocol";
+import type { QueueEngine } from "../queue/engine";
+import { logger } from "../utils/logger";
+import { type FrozenGame, isSameStart } from "./blocked-look";
+import type { FreezeProof } from "./freeze-check";
+import type { QueueBlock } from "./queue-block";
+import {
+  isGameGone,
+  newRestartProgress,
+  type RestartEnd,
+  type RestartProgress,
+  takeRestartSteps,
+} from "./restart-steps";
+
+const RESTART_RUN = { id: "game-restart", name: "Game restart" };
+
+/** The blocks that a try may end. In the others the player has the word. */
+const MAY_GO_ON: ReadonlySet<BlockReason["kind"]> = new Set([
+  "frozen",
+  "stopped",
+  "step-failed",
+]);
+
+/** Who ended a try. `run`: only its Run was cancelled (`/cancel`). */
+type StoppedBy = "switch" | "pause" | "emptied" | "run";
+
+/** What a stopped try leaves behind. */
+type Left = "frozen" | "closed" | "started";
+
+/** How a try ended. */
+type TryEnd = RestartEnd | { kind: "stopped"; game: Left };
+
+export type GameRestartDeps = {
+  control: GameControl;
+  engine: () => Pick<QueueEngine, "cutOff" | "runOwn" | "get">;
+  block: QueueBlock;
+  publish: (restarting: RestartingGame) => void;
+  publishSwitch: (isOn: boolean) => void;
+  addNotice: (notice: NewFreezeNotice) => void;
+};
+
+export type GameRestart = ReturnType<typeof createGameRestart>;
+
+const seconds = (ms: number): number => Math.round(ms / 1000);
+
+export const createGameRestart = (deps: GameRestartDeps) => {
+  const { control, engine, block } = deps;
+  let isOn = false;
+  /** The restart that a proof allows, with how far it got; null without one. */
+  let restart: {
+    readonly since: number;
+    readonly lostMs: number;
+    readonly progress: RestartProgress;
+    /** When its first try began. */
+    beganAt: number | null;
+  } | null = null;
+  /** The try under way. */
+  let going: {
+    readonly progress: RestartProgress;
+    cancel: () => void;
+    stoppedBy: StoppedBy | null;
+    left: Left | null;
+    /** Asked to go on again while it was still ending. */
+    isWantedAgain: boolean;
+  } | null = null;
+
+  /** Whether the switch and the Queue let a restart begin or go on. */
+  const isAllowed = (): boolean =>
+    isOn && restart !== null && engine().get().engineState !== "paused";
+
+  const stop = (by: StoppedBy): void => {
+    if (going !== null) {
+      going.stoppedBy = going.stoppedBy === "emptied" ? "emptied" : by;
+      going.isWantedAgain = false;
+      going.cancel();
+    }
+  };
+
+  const tellStaysClosed = (): void => {
+    logger.warn("game restart: the game stays closed");
+    deps.addNotice({ kind: "stays-closed", at: Date.now() });
+  };
+
+  /** One try as its own Run does it, with its log lines. */
+  const take = async (
+    run: GameRun,
+    { progress, since, lostMs, beganAt }: NonNullable<typeof restart>,
+    onStep: (step: RestartStep) => void
+  ): Promise<RestartEnd> => {
+    logger.log(
+      `game restart: the game is frozen since ${new Date(since).toISOString()}`
+    );
+    const end = await takeRestartSteps({
+      run,
+      control,
+      progress,
+      beforeClose: () => engine().cutOff({ frozeAt: since, adhoc: true }),
+      onStep: (step) => {
+        logger.log(`game restart: ${step}`);
+        onStep(step);
+      },
+    });
+    if (end.kind === "back") {
+      logger.log(
+        `game restart: back in play after ${seconds(Date.now() - (beganAt ?? since))} s, with ${end.back.character === "same" ? "the same character" : "a character that was not compared"}; about ${seconds(lostMs)} s of play lost`
+      );
+    } else if (end.kind === "failed") {
+      logger.warn(
+        `game restart: failed at ${end.step}, ${end.because}; the Queue stays blocked`
+      );
+    } else {
+      logger.warn(`game restart: ended, ${end.kind}; the Queue stays blocked`);
+    }
+    return end;
+  };
+
+  const leftBehind = async (progress: RestartProgress): Promise<Left> => {
+    if (!progress.mayStart) {
+      return "frozen";
+    }
+    return !progress.isStartOpen && (await isGameGone(control))
+      ? "closed"
+      : "started";
+  };
+
+  const conclude = (
+    end: TryEnd,
+    { progress, since, lostMs, beganAt }: NonNullable<typeof restart>,
+    takesAnyone: boolean
+  ): void => {
+    const canRestart = restart !== null;
+    const frozen = block.frozen();
+    const frozeWith = frozen?.character?.calledInSave ?? null;
+    // With no name to compare, only the Players screen says who is in play.
+    const known: FrozenGame | null =
+      frozen !== null &&
+      frozen.character !== null &&
+      progress.character.name === null &&
+      progress.own !== null
+        ? { ...frozen, unsureIn: progress.own }
+        : frozen;
+    switch (end.kind) {
+      case "back":
+        if (progress.mayStart) {
+          deps.addNotice({
+            kind: "restarted",
+            at: beganAt ?? since,
+            tookMs: Date.now() - (beganAt ?? since),
+            lostMs,
+          });
+        }
+        restart = null;
+        block.end(end.back);
+        break;
+      case "other-character":
+        block.block({ kind: "other-character", frozeWith }, known);
+        if (takesAnyone) {
+          block.goOnWithAnyone();
+        }
+        break;
+      case "name-not-found":
+      case "left-to-player":
+        block.block({ kind: end.kind, frozeWith }, known);
+        break;
+      case "failed":
+        block.block(
+          { kind: "step-failed", step: end.step, because: end.because },
+          known
+        );
+        break;
+      case "stopped":
+        block.block(
+          end.game === "frozen"
+            ? { kind: "frozen", since, canRestart }
+            : { kind: "stopped", game: end.game, canRestart },
+          known
+        );
+    }
+  };
+
+  /**
+   * One try from wherever the game stands. `takesAnyone`: the player resumed
+   * the Queue, which says to go on with whoever is in play (#461).
+   */
+  const go = async (takesAnyone: boolean): Promise<void> => {
+    const mine = restart;
+    if (mine === null) {
+      return;
+    }
+    const startedAt = Date.now();
+    mine.beganAt ??= startedAt;
+    const attempt: NonNullable<typeof going> = {
+      progress: mine.progress,
+      cancel: () => {},
+      stoppedBy: null,
+      left: null,
+      isWantedAgain: false,
+    };
+    going = attempt;
+    block.hold();
+    const show = (step: RestartStep): void =>
+      deps.publish({ kind: "restarting", step, startedAt });
+    show(mine.progress.mayStart ? "starting" : "closing");
+    let end: TryEnd;
+    try {
+      const { cancel, ended } = engine().runOwn(RESTART_RUN, async (run) => {
+        try {
+          return await take(run, mine, show);
+        } catch (error) {
+          if (isCancellation(error)) {
+            const game = await leftBehind(mine.progress);
+            logger.warn(
+              `game restart: stopped by ${attempt.stoppedBy ?? "run"}; the game is ${game === "started" ? "starting or on its main menu" : game}`
+            );
+            attempt.left = game;
+          }
+          throw error;
+        }
+      });
+      attempt.cancel = cancel;
+      end = await ended;
+    } catch (error) {
+      if (!isCancellation(error)) {
+        logger.error(`game restart: broke off - ${errorMessage(error)}`);
+      }
+      end =
+        attempt.left === null
+          ? { kind: "failed", step: "closing", because: "unknown" }
+          : { kind: "stopped", game: attempt.left };
+    }
+    going = null;
+    if (end.kind === "stopped") {
+      if (attempt.isWantedAgain && isAllowed()) {
+        void go(takesAnyone);
+        return;
+      }
+      if (end.game === "closed" && attempt.stoppedBy !== "pause") {
+        tellStaysClosed();
+      }
+    }
+    conclude(end, mine, takesAnyone);
+  };
+
+  /**
+   * Begins the restart of a proof, or goes on with it from wherever the game
+   * stands. False when there is none to go on with, or it is not allowed.
+   */
+  const goOn = (takesAnyone = false): boolean => {
+    if (!isAllowed()) {
+      return false;
+    }
+    if (going !== null) {
+      going.isWantedAgain = going.stoppedBy !== null;
+      return true;
+    }
+    const reason = block.reason();
+    if (reason === null || !MAY_GO_ON.has(reason.kind)) {
+      return false;
+    }
+    void go(takesAnyone);
+    return true;
+  };
+
+  return {
+    /**
+     * A proof, with the block already on it. Allows a restart when it is known
+     * who was in play; it begins with `goOn`.
+     */
+    proven: ({ picture, since, save }: FreezeProof): void => {
+      const character = block.frozen()?.character ?? null;
+      const place = character?.place ?? null;
+      if (character === null || place === null) {
+        restart = null;
+        block.block(
+          { kind: "frozen", since, canRestart: false },
+          block.frozen()
+        );
+        return;
+      }
+      restart = {
+        since,
+        lostMs: Math.max(0, since - save.heartbeat),
+        progress: newRestartProgress({
+          proven: picture,
+          character: { ...character, place },
+        }),
+        beganAt: null,
+      };
+    },
+
+    /** Whether `goOn` would begin a restart of a proof just made. */
+    isAllowed,
+
+    /**
+     * The last look before a Run is cut off for the restart: whether the game
+     * is not the frozen one of the proof any more, but still the same start of
+     * it or none. Then the Run goes on and meets what is there.
+     */
+    hasChanged: async (): Promise<boolean> => {
+      const proven = restart?.progress.proven;
+      if (proven === undefined) {
+        return false;
+      }
+      try {
+        const seen = await control.stillPicture();
+        return (
+          isSameStart(seen.process, proven.process) &&
+          seen.frame !== proven.frame
+        );
+      } catch {
+        return isGameGone(control);
+      }
+    },
+
+    goOn,
+
+    /** The player turned "restart a frozen game" on or off. */
+    setSwitch: (on: boolean): void => {
+      if (on === isOn) {
+        return;
+      }
+      isOn = on;
+      logger.log(`game restart: the switch is ${on ? "on" : "off"}`);
+      deps.publishSwitch(on);
+      if (on) {
+        goOn();
+      } else {
+        stop("switch");
+      }
+    },
+
+    /** The player paused the Queue; its resume is `goOn`. */
+    pause: (): void => stop("pause"),
+
+    /**
+     * The player emptied the Queue: a restart ends for good, and the app does
+     * not start the game any more (#460).
+     */
+    drop: (): void => {
+      const dropped = restart;
+      restart = null;
+      if (going !== null) {
+        stop("emptied");
+      } else if (dropped?.progress.mayStart) {
+        void isGameGone(control).then((isGone) => {
+          if (isGone) {
+            tellStaysClosed();
+          }
+        });
+      }
+    },
+
+    /** The block is over: there is nothing left to restart. */
+    forget: (): void => {
+      restart = null;
+    },
+
+    /** The game that is being closed right now; null when none is. */
+    closingGame: (): GameProcess | null =>
+      going?.progress.isClosing ? going.progress.proven.process : null,
+  } as const;
+};

@@ -12,6 +12,28 @@ describe("notice text", () => {
     );
   });
 
+  test("a restart that worked: when, how long and what was lost", () => {
+    const restarted = {
+      id: "1",
+      kind: "restarted",
+      at: new Date(2026, 11, 23, 18, 57).getTime(),
+      tookMs: 5 * 60_000 + 10_000,
+      lostMs: 29_600,
+    } as const;
+    expect(noticeText(restarted)).toBe(
+      "Game restarted at 18:57, back after 5 min, about 30 s of play lost."
+    );
+    expect(noticeText({ ...restarted, tookMs: 41_000 })).toContain(
+      "back after 41 s"
+    );
+  });
+
+  test("a restart that was stopped: the game stays closed", () => {
+    expect(
+      noticeText({ id: "1", kind: "stays-closed", at: frozeAt })
+    ).toContain("08:05 after the app had closed the game: it stays closed");
+  });
+
   test("says what the Script adds, before what to do", () => {
     expect(
       noticeText({

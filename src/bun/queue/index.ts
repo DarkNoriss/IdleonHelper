@@ -30,6 +30,8 @@ const queueFreeze = createQueueFreeze({
       log: (level, message) => logger[level](message),
     }),
   publish: freezeBoard.setActivity,
+  publishSwitch: freezeBoard.setRestartOn,
+  addNotice: freezeBoard.addNotice,
   engine: () => queueEngine,
   onBack: (back) => queueEngine.gameIsBack(back),
 });
@@ -37,17 +39,19 @@ const queueFreeze = createQueueFreeze({
 /** Blocks the app's Queue while the game is frozen, or may be. */
 export const queueBlock = queueFreeze.block;
 
+/** Restarts a Frozen game while the player has that turned on. */
+export const gameRestart = queueFreeze.restart;
+
 /** The app's one Queue, on the live Game. */
 export const queueEngine = createQueueEngine({
   openRun: createGameRun,
   openProbeRun: createProbeRun,
-  emit: (snapshot) => {
-    setState("queue", snapshot);
-    queueFreeze.queueChanged(snapshot);
-  },
+  emit: (snapshot) => setState("queue", snapshot),
   addNotice: freezeBoard.addNotice,
   isBlocked: queueBlock.isBlocked,
-  onResume: queueBlock.goOnWithAnyone,
+  onResume: queueFreeze.onResume,
+  onPause: queueFreeze.onPause,
+  onEmptied: queueFreeze.onEmptied,
   watchRun: queueFreeze.watchRun,
   transcript: { begin: beginRun, end: endRun },
 });
