@@ -45,10 +45,14 @@ const until = async <T>(
   }
 };
 
-/** Opens the screen from the town; a reason when it does not open. */
-const openScreen = async (deps: EndDeps): Promise<string | null> => {
+/** Opens the screen from the town; a reason when it does not open. `walks` is
+ *  for a character that has just arrived and may hide the way in. */
+export const openScreen = async (
+  deps: EndDeps,
+  { walks }: { walks: boolean } = { walks: false }
+): Promise<string | null> => {
   const { game, token, log } = deps;
-  const label = await findTownLabel(game, token, log, { walks: false });
+  const label = await findTownLabel(game, token, log, { walks });
   if (typeof label === "string") {
     return label;
   }
@@ -89,7 +93,8 @@ const readOpponent = async (deps: EndDeps): Promise<number | null> => {
   return read();
 };
 
-const closeScreen = async (deps: EndDeps): Promise<void> => {
+/** Closes it by its X; a warning when it stays. */
+export const closeScreen = async (deps: EndDeps): Promise<void> => {
   const { answer } = await reachState(deps, {
     read: async () => ((await isScreenOpen(deps.game)) ? "open" : "closed"),
     isThere: (state) => state === "closed",

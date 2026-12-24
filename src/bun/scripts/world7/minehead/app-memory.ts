@@ -5,19 +5,24 @@ import { join } from "node:path";
 import { Utils } from "electrobun/bun";
 import type { PlayedGame } from "@/shared/minehead/played-game";
 import type { Game } from "../../../game/game";
-import { setState } from "../../../state-hub";
+import { saveHolder } from "../../../save/save-holder";
+import { getState, setState } from "../../../state-hub";
 import {
   type CancellationToken,
   delay,
 } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/index";
+import { createAfterRestart } from "../../_shared/away/after-restart";
 import {
   createSessionStore,
   type SessionStore,
 } from "../../_shared/session-store";
 import { refuseInGame } from "../../_shared/unfinished-game";
+import { createLeftCharacter } from "./buy";
+import { savedForBuys } from "./minehead-account";
 import { createMineheadMemory } from "./minehead-memory";
 import { createStateStore } from "./state-store";
+import { createUntouchedUpgrades } from "./untouched-upgrades";
 
 export const log = (level: "info" | "warn" | "error", msg: string): void => {
   const line = `minehead: ${msg}`;
@@ -39,6 +44,23 @@ export const mineheadMemory = createMineheadMemory(
     (msg) => log("warn", msg)
   )
 );
+
+/** The Untouched upgrades, in `<userData>/minehead`. */
+export const untouchedUpgrades = createUntouchedUpgrades(folder);
+
+export const leftCharacter = createLeftCharacter();
+
+export const mineheadAfterRestart = createAfterRestart({
+  memories: [mineheadMemory, leftCharacter],
+  latest: saveHolder.latest,
+  queue: () => getState("queue").queue,
+  log,
+  savedOf: savedForBuys,
+});
+
+/** Whether a Minehead Run that was cut off kept its way home, so that a Game
+ *  restart leaves AUTO to its next Run (#461). */
+export const mineheadKeepsWayHome = mineheadAfterRestart.keepsWayHome;
 
 let store: SessionStore<PlayedGame> | null = null;
 

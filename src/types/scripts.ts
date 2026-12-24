@@ -163,9 +163,14 @@ export type ResearchAutoState = {
 /** Research Points on screen that the Save does not explain (#420). */
 export type ResearchHiddenPoints = { character: number; points: number };
 
-/** The Minehead Script's modes with their args; `finish` plays an unfinished
- *  game to its end and nothing more. */
-export type MineheadArgs = ["finish"];
+/** One level of one Minehead upgrade (by index), and what the plan says it
+ *  costs. */
+export type MineheadBuy = { upgrade: number; level: number; cost: number };
+
+/** The Minehead Script's modes with their args. `finish` plays an unfinished
+ *  game to its end and nothing more. `buy` takes the list the page showed when
+ *  its button was pressed, and buys that and nothing else. */
+export type MineheadArgs = ["finish"] | ["buy", MineheadBuy[]];
 
 /** An unfinished game as the app last saw it. What only a look for one saw is
  *  null but for the time. */

@@ -1,6 +1,6 @@
 // The page's two rows, one per job: what to buy, and how to play. A row opens
-// to its list or its table. Each gets its button with its mode, and its switch
-// with Minehead Auto.
+// to its list or its table. The buys (#570) have their button; `play` gets its
+// own with its mode, and both a switch with Minehead Auto.
 import type { ReactNode } from "react";
 import { Alert } from "@/components/terminal/alert";
 import { notateNumber } from "@/lib/notateNumber";
@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import type { BuyPlan } from "@/shared/minehead/buy-plan";
 import type { LaterBuy } from "@/shared/minehead/buys-ahead";
 import type { HandTable } from "@/shared/minehead/hand-table";
+import { BuyAction, type BuyProps } from "./buy-action";
 import type { MineheadGlance } from "./glance";
 import type { Part } from "./plan-keeper";
 import {
@@ -242,11 +243,15 @@ const playRow = (
 
 export const Jobs = ({
   glance,
-  shown: { plan, older },
+  shown,
+  buy,
 }: {
   glance: MineheadGlance;
   shown: ShownPlan;
+  /** Left out, the row has no button. */
+  buy?: BuyProps;
 }) => {
+  const { plan, older } = shown;
   const { buys, later, hand, ask } = plan;
   const isRateKnown = ask.input.currencyPerHour !== null;
   return (
@@ -259,6 +264,7 @@ export const Jobs = ({
       )}
       <div className="overflow-hidden rounded-[5px] border border-border bg-panel font-mono">
         <Row name="buy" open text={buyText(buys)}>
+          {buy && <BuyAction {...buy} shown={shown} />}
           {buys.kind === "ready" ? (
             <>
               <BuyList plan={buys.answer} />

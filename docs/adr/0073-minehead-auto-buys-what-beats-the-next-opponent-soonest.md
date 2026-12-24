@@ -29,3 +29,11 @@ _#542 of map #537, on the findings of #538, #540 and #541. Decided before anythi
 - A buy cannot be undone. A change to these rules reaches only currency not spent yet.
 - The rule looks one buy ahead, so two upgrades that help only together can be missed.
 - 2x, 30 days, 7 days and 2% are plain constants. 2x, 30 days and 2% are the model's settings; other values of 2% were not tried. The upgrades that need a Research level above this account's, El' Cheapo Upgrado among them, were never modelled.
+
+## As built: the `buy` mode (#570)
+
+- **The list is the page's**, taken at the press with each level and its cost. The mode adds nothing, orders nothing and never plans anew: a screen that does not fit the list ends it. #545 had it plan again; #570, which is later, ends it.
+- **A row is clicked only** while it shows the planned name, the level before the planned one and the planned cost, on the lit `UPGRADE` button that is there only with the Doubler switch off. An unchanged row is clicked again after 1.5 s, three times in all. After a second click it waits another 1.5 s, as the first may only have been late: two levels are then seen and end the mode.
+- **A level that is bought already is passed over**, so a Run that starts over after a **Game restart**, and a second press, go on where the last one ended.
+- **The costs of upgrades 11 to 29 hang on a value that only the game's server has.** The plan assumes one (`ASSUMED_SERVER_VALUES`). When the game changes it, their costs differ, and the mode buys none of them until the app has the new value.
+- **The Untouched upgrades** are the Save's levels right before the first click ever, in `<userData>/minehead/untouched-upgrades.json`. When they cannot be kept, nothing is bought.

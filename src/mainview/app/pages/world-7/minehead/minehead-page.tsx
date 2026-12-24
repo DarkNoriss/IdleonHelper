@@ -4,6 +4,7 @@ import { fmtAge } from "@/lib/format-age";
 import { notateNumber } from "@/lib/notateNumber";
 import { OPPONENTS } from "@/shared/minehead/tables";
 import { SQUARES, squareAt } from "@/shared/research/tables";
+import type { BuyProps } from "./buy-action";
 import { Cuts } from "./cuts";
 import { Doublers } from "./doublers";
 import type { MineheadGlance, OpponentGlance } from "./glance";
@@ -194,10 +195,12 @@ export const MineheadView = ({
   state,
   shown = null,
   baseDamage = null,
+  buy,
 }: {
   state: GlanceState;
   shown?: ShownPlan | null;
   baseDamage?: number | null;
+  buy?: BuyProps;
 }) => {
   if (state.kind !== "ready") {
     return <Alert>{MESSAGES[state.kind]}</Alert>;
@@ -225,7 +228,7 @@ export const MineheadView = ({
           {`Character ${higher.character + 1} has a higher Research level: ${higher.level}, the active one ${level}. The active character's level opens the Minehead upgrades`}
         </Alert>
       )}
-      {plan !== null && <Jobs glance={glance} shown={plan} />}
+      {plan !== null && <Jobs buy={buy} glance={glance} shown={plan} />}
       {planning.kind === "missing" && (
         <Alert className="mb-0" tone="warn">
           {`What to buy and how to play cannot be planned, and the app does not guess. The Save does not say ${planning.what.join("; nor ")}`}
@@ -251,9 +254,11 @@ export const MineheadView = ({
 export const MineheadPage = ({
   rawJson,
   baseDamage = null,
+  buy,
 }: {
   rawJson: string;
   baseDamage?: number | null;
+  buy?: BuyProps;
 }) => {
   const state = useGlance(rawJson);
   const isReady = state.kind === "ready";
@@ -262,5 +267,12 @@ export const MineheadPage = ({
     isReady ? state.perHour : null,
     baseDamage
   );
-  return <MineheadView baseDamage={baseDamage} shown={shown} state={state} />;
+  return (
+    <MineheadView
+      baseDamage={baseDamage}
+      buy={buy}
+      shown={shown}
+      state={state}
+    />
+  );
 };

@@ -12,8 +12,9 @@ const UNITS: Record<string, number> = {
   QQ: 1e18,
 };
 
-/** The game cuts a shortened number to three digits and drops the zeros at its
- *  end, so "7Q" can be 6.99Q and more (game code). null when it is not whole. */
+/** The game rounds a shortened number up to three digits and drops the zeros at
+ *  its end, so "7Q" can be 6.99Q and more (game code). null when it is not
+ *  whole. */
 export const shownNumber = (text: string): ShownNumber | null => {
   if (FULL.test(text)) {
     return { value: Number(text.replaceAll(",", "")), step: 1 };

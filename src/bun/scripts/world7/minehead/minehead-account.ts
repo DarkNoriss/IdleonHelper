@@ -3,6 +3,7 @@
 
 import { parseMinehead } from "../../../../parsers/minehead";
 import { parseResearch } from "../../../../parsers/research";
+import { parseWhereabouts } from "../../../../parsers/whereabouts";
 import { baseDamageFromSave } from "../../../../shared/minehead/base-damage";
 import { gameKit } from "../../../../shared/minehead/game";
 import { depthCharges, gridSize } from "../../../../shared/minehead/rules";
@@ -12,6 +13,7 @@ import { savedAccountOf } from "../../../../shared/research/saved-account";
 import type { MineheadSave } from "../../../../types/minehead";
 import type { ResearchData } from "../../../../types/research";
 import type { SaveSnapshot } from "../../../save/save-holder";
+import type { SavedForBuys } from "./buy";
 import type { GameSetup } from "./game-screen";
 
 export type MineheadAccountNow = {
@@ -99,4 +101,19 @@ export const accountNow = (
       cuts: Object.values(save.depthChargeCuts).includes(null),
     },
   };
+};
+
+/** What buying needs of a Save, or why it is not enough. */
+export const savedForBuys = ({ save }: SaveSnapshot): SavedForBuys | string => {
+  const minehead = parseMinehead(save);
+  const research = parseResearch(save);
+  const whereabouts = parseWhereabouts(save);
+  const character =
+    research === null ? undefined : savedAccountOf(research)?.character;
+  if (minehead === null) {
+    return "the Save holds no Minehead";
+  }
+  return character === undefined || whereabouts === null
+    ? "the Save does not say which character is active, or where"
+    : { minehead, character, whereabouts };
 };

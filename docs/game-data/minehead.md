@@ -136,6 +136,16 @@ currency/hour = G129 * (1 + Event44) * (1 + G148/100) * max(1, Outpost) * (1 + S
 
 **Mine Currency per hour from two Saves** (#565): the gain in `Research[7][5]` over the game's clock (`TimeAway.GlobalTime`) between two Saves with the same **Minehead upgrades**, the same **Opponents** beaten and at most 15 minutes apart, since the clock goes on while the game is closed and the pay does not. So it is the rate while the game runs. Not compared with the screen yet.
 
+## The Upgrades tab
+
+What the `buy` mode reads instead of the Save (#570, `src/bun/scripts/world7/minehead/upgrades-tab.ts`). From N.js, and on four Frames of #539 unless marked.
+
+- **A row's button tells whether the Doubler switch is on.** With it off the button is `UPGRADE`, lit when the level can be bought, and grey when it cannot or while the mouse is down on it. With it on, every row shows another picture, and a click there places a **Minehead Doubler** instead (game code; not seen live, as the account owns none). The switch itself is there only with a Minehead Doubler owned.
+- **Costs and the Mine Currency owned** are rounded **up** to three digits from 1,000 on, so the true number is the one shown or up to one step less.
+- **A level shows its last one** behind a slash only for upgrades that have one. At the last level the row says `MAX LV`, with no cost and no currency (game code).
+- **A row above the active character's Research level** shows only the level it needs.
+- **Mine Currency comes in while the shop is open.** When it is paid is **unknown**; the mode allows ten minutes of it on top of what it counts, a `guess`.
+
 ## Open questions
 
 1. What `Research[8][30..49]` is for.
