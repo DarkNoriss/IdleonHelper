@@ -325,6 +325,21 @@ export const createAutoMemory = (): AutoMemory => ({
   pace: null,
 });
 
+/**
+ * After a Game restart (#457): what Auto saw or did in the game may be lost, so
+ * it is read again from the screen or the Save. The pace is no such fact: it
+ * says how the game runs on this machine.
+ */
+export const forgetGame = ({
+  memory = autoMemory,
+  frozen = frozenState,
+  overlay = upgradeOverlay,
+}: Pick<AutoRun, "memory" | "frozen" | "overlay"> = {}): void => {
+  Object.assign(memory, { ...createAutoMemory(), pace: memory.pace });
+  frozen.waitMinutes = null;
+  overlay.clear();
+};
+
 /** The app's memory, kept across Runs (one Cycle is one Run). */
 export const autoMemory: AutoMemory = createAutoMemory();
 

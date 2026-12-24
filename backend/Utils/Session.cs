@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -30,6 +31,35 @@ internal static class Session
       CloseDesktop(desktop);
     }
   }
+
+  /// <summary>
+  /// Whether somebody sits at this process's session, here or over RDP. False
+  /// while the RDP client is disconnected; a locked session is still connected.
+  /// </summary>
+  public static bool IsConnected()
+  {
+    if (!WTSQuerySessionInformation(IntPtr.Zero, CurrentSession, ConnectState, out var state, out _))
+      throw new Win32Exception();
+    try
+    {
+      return Marshal.ReadInt32(state) == Active;
+    }
+    finally
+    {
+      WTSFreeMemory(state);
+    }
+  }
+
+  private const int CurrentSession = -1;
+  private const int ConnectState = 8;
+  private const int Active = 0;
+
+  [DllImport("wtsapi32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "WTSQuerySessionInformationW")]
+  private static extern bool WTSQuerySessionInformation(
+    IntPtr server, int session, int kind, out IntPtr value, out int length);
+
+  [DllImport("wtsapi32.dll")]
+  private static extern void WTSFreeMemory(IntPtr memory);
 
   [DllImport("user32.dll", SetLastError = true)]
   private static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint desiredAccess);

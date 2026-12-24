@@ -10,6 +10,8 @@ import { backendDir } from "../paths";
 import { logger } from "../utils/index";
 
 const BACKEND_EXECUTABLE = "IdleonHelperBackend.exe";
+/** Without it the backend has no game. Nothing else may pass it. */
+const LIVE_SWITCH = "--live";
 const STARTUP_CHECK_DELAY = 100;
 
 let backendProcess: Subprocess<"pipe", "pipe", "pipe"> | null = null;
@@ -47,7 +49,11 @@ export type BackendHandlers = {
   onExit: (code: number | null) => void;
 };
 
+/** Starts the one backend that has the game; refuses under `bun test`. */
 export const startBackend = async (handlers: BackendHandlers): Promise<void> => {
+  if (process.env.NODE_ENV === "test") {
+    throw new Error("The live backend does not start under bun test");
+  }
   if (isRunning()) {
     return;
   }
@@ -63,7 +69,7 @@ export const startBackend = async (handlers: BackendHandlers): Promise<void> => 
   logger.log(`Starting backend process: ${execPath}`);
   let proc: Subprocess<"pipe", "pipe", "pipe">;
   try {
-    proc = Bun.spawn([execPath], {
+    proc = Bun.spawn([execPath, LIVE_SWITCH], {
       stdin: "pipe",
       stdout: "pipe",
       stderr: "pipe",

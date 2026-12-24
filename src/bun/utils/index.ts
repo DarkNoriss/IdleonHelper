@@ -17,5 +17,6 @@ export {
   initTranscriptSink,
   pruneOldTranscripts,
   restrictFilePerms,
+  keptFrameDirFor,
   transcriptPathFor,
 } from "./transcript-sink";

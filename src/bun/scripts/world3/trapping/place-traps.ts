@@ -30,6 +30,8 @@ const clickFast = async (image: string, game: Game): Promise<void> => {
 export default defineScript<[string, string, string]>({
   id: "world3.trapping.placeTraps",
   name: "Place Traps",
+  // It deletes every trap before it places the first.
+  cutOffNote: "Some characters may have no trap now.",
   run: async ({ token, game, args: [critter, trapType, timer] }) => {
     if (!critters.some((c) => c.value === critter)) {
       throw new Error(`Unknown critter: ${critter}`);
