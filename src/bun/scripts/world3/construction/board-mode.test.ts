@@ -15,6 +15,7 @@ import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { boardJob, type BoardRequest } from "./board-job";
 import { type BoardDeps, runBoard } from "./board-mode";
 import { createCogMemory } from "./cog-memory";
+import { cogPoint } from "./cog-places";
 import { type CogsOptions, createCogsSim } from "./testing/cogs-sim";
 import type { LaidOptions } from "./testing/laid-cogs";
 
@@ -81,12 +82,15 @@ const sim = ({
   wanted = target([3, 108], [30, 109]),
   later = null,
   prints,
+  plan = null,
   ...options
 }: Partial<CogsOptions> & {
   wanted?: readonly number[];
   /** The Save that comes when one is waited for. */
   later?: RawJson | null;
   prints?: LaidOptions["prints"];
+  /** These drags, in place of the wanted board. */
+  plan?: { from: number; to: number }[] | null;
 } = {}) => {
   const run = createCogsSim({
     save: savedAs(),
@@ -139,10 +143,23 @@ const sim = ({
     plan: async (request) => {
       asked.push(request);
       // The board that is wanted, by the Cogs of the first Save.
-      return boardJob({
+      const job = boardJob({
         ...request,
         given: givenOf(wanted),
       });
+      return plan === null
+        ? job
+        : {
+            ...job,
+            drags: plan.map(({ from, to }) => ({
+              from,
+              to,
+              cog: layout[from]!,
+              other: layout[to]!,
+              shelfOpen: false,
+              page: null,
+            })),
+          };
     },
   };
   return {
@@ -241,6 +258,36 @@ describe("a drag that goes wrong", () => {
     const run = sim({ drags: (nth) => (nth === 1 ? "lost" : "lands") });
     expect(await run.lay()).toEqual({ drags: 2, lost: 1, end: "laid" });
     expect(run.laid!.board.layout[3]).toBe(108);
+  });
+
+  test.each([
+    [4, 5],
+    [5, 4],
+  ])(
+    "the box that a lost one opens is closed before the next look (%p, %p)",
+    async (a, b) => {
+      const run = sim({
+        boxes: true,
+        drags: (nth) => (nth === 1 ? "lost" : "lands"),
+        plan: [{ from: a, to: b }],
+      });
+      expect(await run.lay()).toEqual({ drags: 1, lost: 1, end: "laid" });
+      expect(run.screen.clicks.filter((one) => one === "neutral")).toHaveLength(
+        1
+      );
+      expect(run.waits).toEqual([]);
+    }
+  );
+
+  test("the log says what came of each drag", async () => {
+    const run = sim({ drags: (nth) => (nth === 1 ? "lost" : "lands") });
+    await run.lay();
+    const lines = run.logs.filter((line) => line.includes("drag "));
+    expect(lines).toEqual([
+      expect.stringMatching(/drag 1 of 2, .* to .*: did nothing, sent again$/),
+      expect.stringMatching(/drag 1 of 2, .* to .*: landed$/),
+      expect.stringMatching(/drag 2 of 2, .* to .*: landed$/),
+    ]);
   });
 
   test("one that never lands: it waits for a newer Save, and plans once more", async () => {
@@ -424,5 +471,71 @@ describe("the daily gift bar", () => {
     const run = sim({ at: "world", giftBar: true });
     await run.lay();
     expect(run.cogs.did).toHaveLength(2);
+  });
+});
+
+test("while Cogs are moved trash is off, and the Cog shelf is open only for a drag with a maker at one end", async () => {
+  const makerAt = ({ x, y }: { x: number; y: number }) =>
+    Array.from({ length: 12 }, (_, i) => cogPoint(96 + i)).some(
+      (maker) => maker.x === x && maker.y === y
+    );
+  const seen: { trash: boolean; shelf: boolean; hasMaker: boolean }[] = [];
+  const small = saved.sparePlaces.findLast(
+    ({ cog }) => cog !== null && cog !== "empty" && cog.kind === "small"
+  )!.place;
+  const run = sim({
+    switches: { trash: true, shelf: true },
+    wanted: target([96, 40], [3, 108], [228, small]),
+    // Also when it is sent again.
+    drags: (nth, { switches }, { from, to }) => {
+      seen.push({
+        trash: switches.trash,
+        shelf: switches.shelf,
+        hasMaker: makerAt(from) || makerAt(to),
+      });
+      return nth % 3 === 1 ? "lost" : "lands";
+    },
+  });
+  expect((await run.lay()).end).toBe("laid");
+  expect(seen.some(({ hasMaker }) => hasMaker)).toBe(true);
+  expect(seen.some(({ hasMaker }) => !hasMaker)).toBe(true);
+  for (const { trash, shelf, hasMaker } of seen) {
+    expect(trash).toBe(false);
+    // A place of the board under the open shelf would be a maker's.
+    expect(shelf).toBe(hasMaker);
+  }
+});
+
+describe("what the Cogs show", () => {
+  /** Stops the Run at the look after a drag. */
+  const stopAt = (run: ReturnType<typeof sim>, when: () => boolean) => {
+    const { deps } = run;
+    const read = deps.game.readSlots;
+    let hasStopped = false;
+    deps.game.readSlots = async (...args) => {
+      if (!hasStopped && when()) {
+        hasStopped = true;
+        throw new OperationCancelledError();
+      }
+      return read(...args);
+    };
+  };
+
+  test("a Run after a stopped one puts back what was there before the first", async () => {
+    const run = sim({ display: 2 });
+    stopAt(run, () => run.drags().length === 1);
+    await failure(run.lay());
+    expect(run.cogs.display).toBe(1);
+    await run.lay();
+    expect(run.cogs.display).toBe(2);
+    // Then it is the player's again.
+    run.cogs.display = 3;
+    expect(run.memory.borrowsDisplay("flaggyRate")).toBe("flaggyRate");
+  });
+
+  test("it is put back after a drag that never lands, too", async () => {
+    const run = sim({ display: 2, drags: () => "lost" });
+    await run.lay();
+    expect(run.cogs.display).toBe(2);
   });
 });

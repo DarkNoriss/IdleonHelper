@@ -24,7 +24,6 @@ const STARTS_OVER = [
   "general.storeItems.run",
   "world2.alchemyUpgrade.run",
   "world3.construction.construction",
-  "world3.construction.trashCogs",
   "world3.trapping.collectTraps",
 ];
 

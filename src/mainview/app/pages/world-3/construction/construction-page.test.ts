@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import * as parserModule from "@/parsers/construction-save";
 import * as rulesModule from "@/shared/construction/rules";
 import { GEM_SHOP, type SavedCog } from "@/shared/construction/testing/sample";
+import type { ListedCog } from "@/shared/construction/trash-list";
 import type { BoardLaying, JewelCogsSeen } from "@/types/scripts";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
 import type { LayoutView } from "../../world-7/research/layout-switch";
@@ -628,6 +629,40 @@ describe("the Cog board button", () => {
     expect(press(PLANNING, { at: SAVED, drags: 0, off })).toContain(
       "No Cog was moved, as the game shows other totals than expected: build rate 412, expected 400."
     );
+  });
+});
+
+describe("the trash button", () => {
+  it("gets exactly the list, and says that a trashed Cog is gone", () => {
+    const given: ListedCog[][] = [];
+    const html = renderToStaticMarkup(
+      createElement(ConstructionView, {
+        state: {
+          kind: "ready",
+          glance: readGlance(saveText())!,
+          newer: false,
+          rawJson: "",
+        },
+        ...PAGE,
+        plan: goodAsIs({}),
+        opened: "trash",
+        buttons: {
+          trash: (_, list) => {
+            given.push(list);
+            return "TRASH";
+          },
+        },
+      })
+    );
+    const shown = tags(html, "data-surplus").map((tag) =>
+      Number(/data-surplus="(\d+)"/.exec(tag)![1])
+    );
+    expect(shown.length).toBeGreaterThan(0);
+    expect(given.at(-1)!.map(({ place }) => place)).toEqual(shown);
+    expect(text(html)).toContain(
+      `TRASH Trashes the ${shown.length} Cogs of the list below, and no other. A trashed Cog is gone for good.`
+    );
+    expect(JSON.stringify(given)).not.toContain("Hero");
   });
 });
 

@@ -1,6 +1,7 @@
 import type { CogBoardGoal } from "@/shared/construction/goal";
 import type { KeptBoard } from "@/shared/construction/kept-board";
 import type { Total } from "@/shared/construction/totals";
+import type { ListedCog } from "@/shared/construction/trash-list";
 import type { FreezeState } from "@/shared/freeze";
 import type { MineheadAccount } from "@/shared/minehead/rules";
 import type {
@@ -78,6 +79,7 @@ export type BuildingLevel = { building: number; level: number };
 /** The Construction Script's modes with their args. `buildings` pays the levels
  *  it is given and no others; without a list, those its plan pays.
  *  `flags` stands the Flags on the planned Cog slots.
+ *  `trash` trashes the Surplus Cogs of the list the page showed.
  *  `board` lays the Cog board for a goal; the dev command server can give it a
  *  board to lay as it is.
  *  `collect` takes the new Cogs, to the Spare places kept free. */
@@ -85,6 +87,7 @@ export type ConstructionArgs =
   | ["buildings", (readonly BuildingLevel[] | undefined)?]
   | ["flags"]
   | ["collect"]
+  | ["trash", CogBoardGoal, readonly ListedCog[]]
   | ["board", CogBoardGoal, (KeptBoard | "untouched")?];
 
 /** A total beside the Cog board that is not what the rules give. */
@@ -257,7 +260,6 @@ export type ScriptMap = {
     args: ConstructionArgs;
     result: undefined;
   };
-  "world3.construction.trashCogs": { args: []; result: undefined };
   "world3.trapping.collectTraps": { args: [string]; result: undefined };
   "world3.trapping.placeTraps": {
     args: [string, string, string];
@@ -282,7 +284,6 @@ export type ScriptMap = {
     result: undefined;
   };
   "general.debug.findCloudsaveCoords": { args: []; result: undefined };
-  "general.debug.constructionNavStress": { args: []; result: undefined };
   "classSpecific.compass.run": {
     args: [UpgraderStep[]];
     result: undefined;

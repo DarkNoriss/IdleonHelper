@@ -16,6 +16,7 @@ import {
   createConstructionPlanning,
   PLANNING_WORKER_FILE,
 } from "./planning-thread";
+import { runTrash } from "./trash-mode";
 import type { ConstructionLog } from "./way-in";
 
 const log: ConstructionLog = (level, msg) => {
@@ -39,7 +40,7 @@ export default defineScript<ConstructionArgs>({
   name: "Construction",
   startsOver: always,
   onGameRestarted: cogMemory.forgetGame,
-  run: async ({ game, token, save, args }) => {
+  run: async ({ game, token, save, args, onExit }) => {
     const deps = {
       game,
       save,
@@ -80,6 +81,28 @@ export default defineScript<ConstructionArgs>({
               keepUntouched: (board) => untouchedBoard().keep(board),
             },
             { goal, given: given ?? null }
+          );
+        } finally {
+          planning.dispose();
+        }
+        return;
+      }
+      case "trash": {
+        const [, goal, list] = args;
+        const planning = createConstructionPlanning({
+          workerPath: join(workersDir(), PLANNING_WORKER_FILE),
+          log,
+        });
+        try {
+          await runTrash(
+            {
+              ...deps,
+              memory: cogMemory,
+              plan: (request) => planning.answer(request, token),
+              onExit,
+              rest: Bun.sleep,
+            },
+            { goal, list }
           );
         } finally {
           planning.dispose();
