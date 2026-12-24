@@ -17,17 +17,21 @@ import {
   mineheadMemory,
   noGameStands,
   playedGames,
+  sawTries,
   untouchedUpgrades,
 } from "./app-memory";
 import { runMineheadBuys } from "./buy";
 import { finishGame } from "./finish";
 import { frameKeeper } from "./frame-keeper";
-import { accountNow, savedForBuys } from "./minehead-account";
+import { closeScreen } from "./game-end";
+import { accountNow, savedForBuys, savedOf } from "./minehead-account";
+import { isScreenOpen } from "./opponent-tab";
 import {
   createMineheadPlanning,
   type MineheadPlanning,
   PLANNING_WORKER_FILE,
 } from "./planning-thread";
+import { playAll } from "./play";
 
 const keep = (itemId: string, played: PlayedGame): void => {
   try {
@@ -41,81 +45,99 @@ const keep = (itemId: string, played: PlayedGame): void => {
 mineheadMemory.tell();
 
 /** The one Minehead Script (#557); its mode is the first Run arg. `finish`
- *  plays an unfinished game to its end, `buy` buys the levels of a list. */
+ *  plays an unfinished game to its end, `play` all daily tries, `buy` the
+ *  levels of a list. */
 export default defineScript<MineheadArgs>({
   id: "world7.minehead.minehead",
   name: "Minehead",
-  // It looks what stands before it does anything.
+  // It looks what stands before it does anything, and what is left of the tries
+  // before each game.
   startsOver: always,
-  onCutOff: (_, { itemId, startsOver }) =>
+  onCutOff: (_args, { itemId, startsOver }) =>
     mineheadAfterRestart.cutOff(itemId, startsOver),
   // The game's own restart ends a Minehead game and its try with it.
   onGameRestarted: mineheadAfterRestart.gameRestarted,
-  onCharacterBack: mineheadAfterRestart.characterBack,
+  onCharacterBack: (character) => {
+    if (character === "other") {
+      mineheadMemory.otherCharacter();
+    }
+    mineheadAfterRestart.characterBack(character);
+  },
   run: async ({ game, token, save, args }) => {
     const runId = runContext.getStore()?.runId ?? null;
-    const run = {
+    let made: MineheadPlanning | null = null;
+    const planning = (): MineheadPlanning =>
+      (made ??= createMineheadPlanning(
+        { workerPath: join(workersDir(), PLANNING_WORKER_FILE), log },
+        token
+      ));
+    const deps = {
       game,
       token,
       log,
       wait: (ms: number) => delay(ms, token),
       now: Date.now,
       memory: mineheadMemory,
+      account: () => accountNow(save.latest()),
+      keep: (played: PlayedGame) => keep(runId ?? randomUUID(), played),
       keepFrame: frameKeeper(
         game,
         () => (runId === null ? null : keptFrameDirFor(runId)),
         log
       ),
+      sawTries,
     };
-    const finish = async (): Promise<void> => {
-      let planning: MineheadPlanning | null = null;
-      try {
-        await finishGame({
-          ...run,
-          account: () => accountNow(save.latest()),
-          planning: () => {
-            planning = createMineheadPlanning(
-              { workerPath: join(workersDir(), PLANNING_WORKER_FILE), log },
-              token
-            );
-            return planning.forGame();
-          },
-          keep: (played) => keep(runId ?? randomUUID(), played),
-        });
-      } finally {
-        (planning as MineheadPlanning | null)?.dispose();
+    const clearScreen = async () => {
+      await noGameStands(game, token);
+      if (await isScreenOpen(game)) {
+        await closeScreen(deps);
       }
+      await closeLavaMessage(game, token, log);
+      await closePanels(game, token, log);
     };
-    switch (args[0]) {
-      case "finish":
-        await finish();
-        return;
-      case "buy": {
-        const away = {
-          ...run,
-          save,
-          clearScreen: async () => {
-            await noGameStands(game, token);
-            await closeLavaMessage(game, token, log);
-            await closePanels(game, token, log);
-          },
-        };
-        await runMineheadBuys(
-          {
-            ...away,
-            savedOf: savedForBuys,
-            untouched: untouchedUpgrades,
-            left: leftCharacter,
-            finish,
-            afterRestart: () =>
-              mineheadAfterRestart.beforeMode(runId ?? "", away),
-          },
-          args[1]
-        );
-        return;
+    const finish = () =>
+      finishGame({ ...deps, planning: () => planning().forGame() });
+    const beforeMode = () =>
+      mineheadAfterRestart.beforeMode(runId ?? "", {
+        ...deps,
+        save,
+        clearScreen,
+      });
+    try {
+      switch (args[0]) {
+        case "finish":
+          await finish();
+          return;
+        case "play":
+          await playAll({
+            ...deps,
+            planning,
+            save,
+            savedOf,
+            clearScreen,
+            beforeMode,
+          });
+          return;
+        case "buy":
+          await runMineheadBuys(
+            {
+              ...deps,
+              save,
+              savedOf: savedForBuys,
+              untouched: untouchedUpgrades,
+              left: leftCharacter,
+              finish,
+              beforeMode,
+              clearScreen,
+            },
+            args[1]
+          );
+          return;
+        default:
+          log("error", `unknown mode ${String(args[0])}`);
       }
-      default:
-        log("error", `unknown mode ${String(args[0])}`);
+    } finally {
+      (made as MineheadPlanning | null)?.dispose();
     }
   },
 });

@@ -37,7 +37,22 @@ const Minehead = () => {
         )}
         game={game}
       />
-      <MineheadPage buy={{ button: buyButton, isStopped }} rawJson={rawJson} />
+      <MineheadPage
+        buy={{ button: buyButton, isStopped }}
+        measured={minehead?.measured ?? null}
+        playButton={
+          <RunBtn
+            argsMatch={([mode]) => mode === "play"}
+            getArgs={() => ["play"]}
+            isDevDefault={false}
+            label="play"
+            scriptId="world7.minehead.minehead"
+            small
+          />
+        }
+        rawJson={rawJson}
+        triesSeen={minehead?.triesSeen ?? null}
+      />
     </>
   );
 };

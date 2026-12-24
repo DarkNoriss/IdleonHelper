@@ -115,9 +115,27 @@ const moveText = (move: PlayedMove): string => {
 
 export type GameEnd = "won" | "lost" | "closed";
 
+/** A game the Script started itself: what the tabs showed before START. */
+export type StartedGame = {
+  baseDamage: number;
+  /** The chance to win it, 0 to 1. */
+  chance: number;
+};
+
+/** What ends before a Turn comes: the one before, or START. */
+type Before = "attack" | "life" | "start";
+/** The tab's base damage counts as the Hit of no Turn. */
+const NO_TURN = 0;
+
+/**
+ * @param account - For a started game with the Opponent, the lives and the
+ *   Depth Charges that the tabs showed.
+ * @param started - null for a game that stood already.
+ */
 export const createGamePlayer = (
   deps: PlayerDeps,
-  account: MineheadAccountNow
+  account: MineheadAccountNow,
+  started: StartedGame | null = null
 ) => {
   const { game: screen, log, wait, now, planning, memory, keepFrame } = deps;
 
@@ -723,7 +741,7 @@ export const createGamePlayer = (
    *   then a Turn in the middle will do.
    */
   const nextTurn = async (
-    after: "attack" | "life" | null
+    after: Before | null
   ): Promise<GameEnd | "turn" | "none"> => {
     const deadline = now() + DEAL_MS;
     let covered = 0;
@@ -740,13 +758,13 @@ export const createGamePlayer = (
       }
       const isLast = now() >= deadline;
       const read = await see();
-      noLife = read.lives === 0 ? noLife + 1 : 0;
+      noLife = read.lives === 0 && after !== "start" ? noLife + 1 : 0;
       if (noLife >= 2) {
         return "lost";
       }
       covered = areAllCovered(read.tiles) ? covered + 1 : 0;
       const missing = count(read.tiles, (tile) => tile === null);
-      if (covered === 0 && after !== "life") {
+      if (covered === 0 && after !== "life" && after !== "start") {
         noHp = (await readHp(screen)) === "none" ? noHp + 1 : 0;
         if (noHp >= 2) {
           return "won";
@@ -879,6 +897,14 @@ export const createGamePlayer = (
       ...kit,
       depthCharges: Math.max(kit.depthCharges, before?.depthCharges ?? 0),
     };
+    if (before === null && started !== null) {
+      hits = createHitCheck([
+        [
+          NO_TURN,
+          { baseDamage: started.baseDamage, error: 1 / started.baseDamage },
+        ],
+      ]);
+    }
     if (before === null) {
       isWhole =
         lives === kit.lives &&
@@ -886,9 +912,11 @@ export const createGamePlayer = (
         Math.abs(hp / opponentHp(opponent) - 1) <= FULL_HP;
       log(
         "info",
-        account.baseDamage === null
-          ? "nothing is remembered of this game: base damage comes from its first Hit"
-          : "nothing is remembered of this game: base damage and Depth Charges come from the Save, until the first Hit shows"
+        started !== null
+          ? "the game is dealt: base damage and Depth Charges are those of the tabs"
+          : account.baseDamage === null
+            ? "nothing is remembered of this game: base damage comes from its first Hit"
+            : "nothing is remembered of this game: base damage and Depth Charges come from the Save, until the first Hit shows"
       );
     } else {
       const isSame = isSameTurn(before, hp, read.grid);
@@ -902,11 +930,14 @@ export const createGamePlayer = (
     base =
       measured === null
         ? {
-            value: account.baseDamage ?? hp / GUESSED_TURNS_HP,
-            isMeasured: false,
+            value:
+              started?.baseDamage ??
+              account.baseDamage ??
+              hp / GUESSED_TURNS_HP,
+            isMeasured: started !== null,
           }
         : { value: measured.baseDamage, isMeasured: true };
-    if (account.assumed.cuts && before === null) {
+    if (account.assumed.cuts && before === null && started === null) {
       log(
         "warn",
         `the Save does not say all that cuts Depth Charges: ${kit.depthCharges} a Turn are assumed`
@@ -996,8 +1027,8 @@ export const createGamePlayer = (
       kit,
       baseDamage: base.value,
       hp,
-      takenOver: true,
-      chance: null,
+      takenOver: started === null,
+      chance: started?.chance ?? null,
       result: "stands",
       confirmed: false,
       sentAgain: 0,
@@ -1127,7 +1158,7 @@ export const createGamePlayer = (
     if (
       isWhole &&
       byFall === null &&
-      hits.count() > 0 &&
+      hits.all().some(([turn]) => turn !== NO_TURN) &&
       hits.off() === 0 &&
       memory.buyingStoppedAt() !== null
     ) {
@@ -1138,9 +1169,9 @@ export const createGamePlayer = (
   };
 
   return {
-    /** Plays the game that stands to its end. */
+    /** Plays the game that stands, or was just started, to its end. */
     toEnd: async (): Promise<GameEnd> => {
-      let after: "attack" | "life" | null = null;
+      let after: Before | null = started === null ? null : "start";
       for (;;) {
         const next = await nextTurn(after);
         if (next === "none") {

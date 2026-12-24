@@ -3,7 +3,12 @@
 // plan's (ADR 0073); this file orders and adds nothing. A game that stands is
 // finished first, and the character comes back to its map (ADR 0055).
 
-import { baseDamageWith } from "@/shared/minehead/rules";
+import {
+  ASSUMED_SERVER_VALUES,
+  baseDamageWith,
+  fittingServerCost,
+  sushiDiscount,
+} from "@/shared/minehead/rules";
 import { UPGRADES } from "@/shared/minehead/tables";
 import { openWorlds } from "@/shared/research/trip";
 import type { MineheadSave } from "@/types/minehead";
@@ -21,8 +26,9 @@ import type { BackFromBefore } from "../../_shared/away/way-home";
 import { createSaveAge } from "../../_shared/save-age";
 import { amount, createShop } from "./buy-shop";
 import { closeScreen, type EndDeps, openScreen } from "./game-end";
+import { upgradesOf } from "./minehead-account";
 import type { MineheadMemory } from "./minehead-memory";
-import { isScreenOpen } from "./opponent-tab";
+import type { UpgradesTab } from "./tab-numbers";
 import type { UntouchedStore } from "./untouched-upgrades";
 
 /** What buying needs of a Save. */
@@ -52,14 +58,14 @@ export type BuyDeps = Omit<AwayDeps, keyof BackFromBefore> &
     save: RunSave;
     /** Or why the Save is not enough. */
     savedOf: (snapshot: SaveSnapshot) => SavedForBuys | string;
-    memory: Pick<MineheadMemory, "buyingStoppedAt">;
+    memory: Pick<MineheadMemory, "buyingStoppedAt" | "measured" | "measure">;
     untouched: Pick<UntouchedStore, "keep" | "drop">;
     left: ReturnType<typeof createLeftCharacter>;
     /** Plays a game that stands to its end. */
     finish: () => Promise<void>;
     /** What a Game restart or a cut-off Run left to do first; null when this
      *  Run ends there. */
-    afterRestart: () => Promise<BackFromBefore | null>;
+    beforeMode: () => Promise<BackFromBefore | null>;
     keepFrame: (why: string) => Promise<void>;
   };
 
@@ -155,7 +161,7 @@ export const runMineheadBuys = async (
   given: BuyDeps,
   list: readonly MineheadBuy[]
 ): Promise<void> => {
-  const { game, log, save, savedOf, memory, untouched, left, now } = given;
+  const { log, save, savedOf, memory, untouched, left, now } = given;
   const problem = Array.isArray(list) ? listProblem(list) : "it is no list";
   if (problem !== null) {
     throw new Error(`nothing bought: the list is not valid, ${problem}`);
@@ -163,7 +169,7 @@ export const runMineheadBuys = async (
 
   // Neither a panel nor a trip works in a game
   await given.finish();
-  const back = await given.afterRestart();
+  const back = await given.beforeMode();
   if (back === null) {
     return;
   }
@@ -205,28 +211,29 @@ export const runMineheadBuys = async (
     }
   }
 
-  const deps: BuyDeps & BackFromBefore = {
-    ...given,
-    ...back,
-    clearScreen: async () => {
-      if (await isScreenOpen(game)) {
-        await closeScreen(given);
-      }
-      await given.clearScreen();
-    },
+  const deps: BuyDeps & BackFromBefore = { ...given, ...back };
+  /** By upgrade, as the screen showed them before this Run bought one. */
+  const startLevels = new Map<number, number>();
+  /** The account before the first buy: the screen is newer than the Save. */
+  const atStart = (): MineheadSave => {
+    const { minehead } = saves.saved();
+    return {
+      ...minehead,
+      upgradeLevels: minehead.upgradeLevels.map(
+        (level, i) => startLevels.get(i) ?? level
+      ),
+    };
   };
-  const { minehead } = start;
+  const isNow = (): MineheadSave => withBought(atStart(), shop.bought());
+  const tabs: UpgradesTab[] = [];
+  let serverCost: number | null = null;
   let isFirstEver = false;
   const shop = createShop({
     ...deps,
-    beforeBuy: (levels) => {
-      const { upgradeLevels, doubledUpgrades } = saves.saved().minehead;
+    beforeBuy: () => {
+      const { upgradeLevels, doubledUpgrades } = atStart();
       const kept = untouched.keep({
-        // The screen is newer than the Save
-        upgradeLevels:
-          shop.bought().length > 0
-            ? upgradeLevels
-            : upgradeLevels.map((level, i) => levels.get(i) ?? level),
+        upgradeLevels,
         doubledUpgrades,
         at: now(),
       });
@@ -235,26 +242,58 @@ export const runMineheadBuys = async (
         log("info", "kept the Untouched upgrades: this is the first buy ever");
       }
     },
+    onTab: (tab) => void tabs.push(tab),
+    onRow: ({ upgrade, level, cost }) => {
+      if (!startLevels.has(upgrade)) {
+        startLevels.set(upgrade, level);
+      }
+      if (cost === null) {
+        return;
+      }
+      const account = isNow();
+      const held = serverCost ?? memory.measured()?.serverCost ?? null;
+      const fits = fittingServerCost(
+        upgrade,
+        { cost: cost.value, off: cost.step },
+        account,
+        sushiDiscount(account.sushiKinds),
+        held
+      );
+      if (fits !== null) {
+        serverCost = fits;
+        if (fits !== (held ?? ASSUMED_SERVER_VALUES.cost)) {
+          log("info", `the costs on the screen fit a server value of ${fits}`);
+        }
+      }
+    },
   });
 
-  /** For the live check: what the rules make of the damage that was shown. */
-  const sayDamage = (before: number | null, after: number | null): void => {
-    if (before === null || after === null || shop.bought().length === 0) {
+  /** Keeps what the tab showed, for the plans after this one. */
+  const measure = (): void => {
+    const tab = tabs.at(-1);
+    if (tab === undefined || tab.baseDamage === null) {
       return;
     }
-    // What was bought before the list was read is in the damage already
-    const from = withBought(
-      minehead,
-      shop
-        .bought()
-        .toReversed()
-        .map((buy) => ({ ...buy, level: buy.level - 1 }))
-    );
-    const predicted = baseDamageWith(
-      before,
-      from,
-      withBought(minehead, shop.bought())
-    );
+    // Only the last read is from after the buys
+    const account = tabs.length > 1 ? isNow() : atStart();
+    memory.measure({
+      seenAt: now(),
+      character: start.character,
+      baseDamage: tab.baseDamage,
+      currencyPerHour: tab.currencyPerHour,
+      serverHp: null,
+      serverCost,
+      account: upgradesOf(account),
+    });
+  };
+
+  /** For the live check: what the rules make of the damage that was shown. */
+  const sayDamage = (): void => {
+    const [before, after] = tabs.map(({ baseDamage }) => baseDamage);
+    if (before == null || after == null || shop.bought().length === 0) {
+      return;
+    }
+    const predicted = baseDamageWith(before, atStart(), isNow());
     log(
       "info",
       `base damage ${amount(before)} became ${amount(after)}${predicted === null ? "" : `, predicted ${Math.round(predicted).toLocaleString("en-US")}`}`
@@ -276,18 +315,20 @@ export const runMineheadBuys = async (
         return;
       }
       await away.goToTown();
-      const why = await openScreen(deps, { walks: true });
+      const why = await openScreen(deps, true);
       if (why !== null) {
         throw new Error(why);
       }
       try {
-        await shop.buy(list, sayDamage);
+        await shop.buy(list);
+        sayDamage();
       } catch (error) {
         if (!endsHere(error)) {
           await given.keepFrame("buy-stopped");
         }
         throw error;
       } finally {
+        measure();
         if (isFirstEver && shop.bought().length === 0 && !shop.isUnsettled()) {
           untouched.drop();
         }

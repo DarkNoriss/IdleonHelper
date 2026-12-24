@@ -2,6 +2,7 @@ import type { CogBoardGoal } from "@/shared/construction/goal";
 import type { KeptBoard } from "@/shared/construction/kept-board";
 import type { Total } from "@/shared/construction/totals";
 import type { FreezeState } from "@/shared/freeze";
+import type { MineheadAccount } from "@/shared/minehead/rules";
 import type {
   LastRuns,
   ResearchJob,
@@ -168,9 +169,10 @@ export type ResearchHiddenPoints = { character: number; points: number };
 export type MineheadBuy = { upgrade: number; level: number; cost: number };
 
 /** The Minehead Script's modes with their args. `finish` plays an unfinished
- *  game to its end and nothing more. `buy` takes the list the page showed when
- *  its button was pressed, and buys that and nothing else. */
-export type MineheadArgs = ["finish"] | ["buy", MineheadBuy[]];
+ *  game to its end and nothing more, `play` all daily tries. `buy` takes the
+ *  list the page showed when its button was pressed, and buys that and nothing
+ *  else. */
+export type MineheadArgs = ["finish"] | ["play"] | ["buy", MineheadBuy[]];
 
 /** An unfinished game as the app last saw it. What only a look for one saw is
  *  null but for the time. */
@@ -183,6 +185,34 @@ export type UnfinishedMineheadGame = {
   seenAt: number;
 };
 
+/** What the game showed on its tabs and no Save holds (ADR 0074). */
+export type MineheadMeasured = {
+  /** Epoch ms. */
+  seenAt: number;
+  /** The character in play, by its index: all of it is dropped with another. */
+  character: number;
+  baseDamage: number;
+  /** null when it did not read. */
+  currencyPerHour: number | null;
+  /** The server value in every HP from the 11th Opponent on; null before. */
+  serverHp: number | null;
+  /** The server value in every cost from the 11th upgrade on; null before a row
+   *  of one was read. */
+  serverCost: number | null;
+  /** With what both numbers were seen, by the Save of then. */
+  account: MineheadAccount;
+};
+
+/** The daily tries left on the Opponent tab. They stand until a newer Save
+ *  shows them. */
+export type MineheadTriesSeen = {
+  left: number;
+  /** Epoch ms. */
+  seenAt: number;
+  /** The game's clock in the last Save of then, in seconds. */
+  saveClock: number | null;
+};
+
 /** Minehead as the app knows it beside the Save. */
 export type MineheadState = {
   /** null when none stands, as far as the app has seen. */
@@ -190,6 +220,9 @@ export type MineheadState = {
   /** Since when nothing is bought because the Hits did not fit the rules
    *  (ADR 0074); epoch ms. Kept over a restart of the app. */
   buyingStoppedAt: number | null;
+  /** Kept over a restart of the app, as are the tries. */
+  measured: MineheadMeasured | null;
+  triesSeen: MineheadTriesSeen | null;
 };
 
 export type WeeklyBattleStep = {

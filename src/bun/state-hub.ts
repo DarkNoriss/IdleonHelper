@@ -49,7 +49,12 @@ const state: AppState = {
   researchAdditive: null,
   researchHiddenPoints: null,
   researchAuto: null,
-  minehead: { unfinished: null, buyingStoppedAt: null },
+  minehead: {
+    unfinished: null,
+    buyingStoppedAt: null,
+    measured: null,
+    triesSeen: null,
+  },
 };
 
 export function setState<K extends keyof AppState>(

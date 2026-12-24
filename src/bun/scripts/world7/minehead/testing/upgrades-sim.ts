@@ -12,6 +12,7 @@ import type {
   Point,
   ReadTextRequest,
   Target,
+  TextRead,
 } from "../../../../game/game";
 import { namedTargets, perTarget } from "../../../../game/game";
 import { createCancellationToken } from "../../../../utils/cancellation-token";
@@ -19,13 +20,18 @@ import { STATION_LABEL } from "../../../game-nav/world-7-town";
 import { createSim } from "../../research/testing/game-sim";
 import { BUTTON_FROM_LABEL, CLOSE_POINT } from "../opponent-tab";
 import {
+  BASE_DAMAGE_LINE,
+  CURRENCY_LINE,
+  LIVES_LINE,
+  TAB_POINTS,
+} from "../tab-numbers";
+import {
   buttonCorner,
   buyPoint,
   LAST_FIRST,
   ROWS,
   scrollPoint,
   UPGRADE_BUTTON,
-  UPGRADES_TAB,
 } from "../upgrades-tab";
 
 const TOWN = 300;
@@ -43,6 +49,10 @@ export type UpgradesSimOptions = {
   map?: number;
   /** By the number of the click on a row's button, from 1. */
   fault?: (click: number) => BuyFault | undefined;
+  /** Mine Currency per hour; null: it does not read. */
+  perHour?: number | null;
+  /** The game's server value in the costs. */
+  serverCost?: number;
   /** What each click takes off the currency; the cost by default. */
   takes?: (cost: number) => number;
   /** Clicks on the scroll bar and on tabs that do nothing, the first ones. */
@@ -53,7 +63,7 @@ export type UpgradesSimOptions = {
 
 export type UpgradesSimState = {
   open: boolean;
-  tab: "opponent" | "upgrades";
+  tab: "opponents" | "upgrades";
   /** The upgrade in the first row. */
   first: number;
   levels: number[];
@@ -82,7 +92,7 @@ export const createUpgradesSim = (options: UpgradesSimOptions) => {
   const { account } = options;
   const state: UpgradesSimState = {
     open: false,
-    tab: "opponent",
+    tab: "opponents",
     first: 0,
     levels: account.upgradeLevels.map((level) => level ?? 0),
     currency: options.currency,
@@ -103,7 +113,12 @@ export const createUpgradesSim = (options: UpgradesSimOptions) => {
   const switchClicks: Point[] = [];
 
   const costOf = (upgrade: number): number =>
-    upgradeCost(upgrade, { ...account, upgradeLevels: state.levels }, 50)!;
+    upgradeCost(
+      upgrade,
+      { ...account, upgradeLevels: state.levels },
+      50,
+      options.serverCost
+    )!;
   const isMax = (upgrade: number): boolean =>
     state.levels[upgrade]! >= (UPGRADES[upgrade]!.cap ?? Infinity);
   const canBuy = (upgrade: number): boolean =>
@@ -156,8 +171,11 @@ export const createUpgradesSim = (options: UpgradesSimOptions) => {
       lostOthers--;
       return;
     }
-    if (x === UPGRADES_TAB.x && y === UPGRADES_TAB.y) {
-      state.tab = "upgrades";
+    const tab = (["opponents", "upgrades"] as const).find(
+      (name) => TAB_POINTS[name].x === x && TAB_POINTS[name].y === y
+    );
+    if (tab !== undefined) {
+      state.tab = tab;
     } else if (state.tab === "upgrades" && x === scrollPoint(0).x) {
       state.first = Array.from({ length: LAST_FIRST + 1 }).findIndex(
         (_, first) => scrollPoint(first).y === y
@@ -165,20 +183,26 @@ export const createUpgradesSim = (options: UpgradesSimOptions) => {
     }
   };
 
+  /** The line over the rows: the numbers by where the letters begin. */
+  const header = (x: number): string => {
+    const damage = baseDamageWith(5870, account, {
+      ...account,
+      upgradeLevels: state.levels,
+    })!;
+    const shown = (value: number) =>
+      Math.floor(value).toLocaleString("en-US").replaceAll("0", "O");
+    return (
+      {
+        [LIVES_LINE.starts]: "5Lives",
+        [CURRENCY_LINE.starts]: `${options.perHour === null ? "?" : shown(options.perHour ?? 11_541)}/hr`,
+        [BASE_DAMAGE_LINE.starts]: `${shown(damage)}BaseDMG`,
+      }[x + 3] ?? ""
+    );
+  };
+
   const text = ({ region: { x, y } }: ReadTextRequest): string => {
     if (state.tab !== "upgrades") {
       return "";
-    }
-    if (y === 154) {
-      const damage = Math.floor(
-        baseDamageWith(5870, account, {
-          ...account,
-          upgradeLevels: state.levels,
-        })!
-      )
-        .toLocaleString("en-US")
-        .replaceAll("0", "O");
-      return `?5Lives?11,541/hr?${damage}BaseDMG?18AvailableUpgrades?`;
     }
     const row = Math.floor((y - 173) / 52);
     const upgrade = state.first + row;
@@ -209,6 +233,25 @@ export const createUpgradesSim = (options: UpgradesSimOptions) => {
     return from === 206 && !isMax(upgrade)
       ? `?${shownAs(state.currency)}${canBuy(upgrade) ? "/" : "?"}${shownAs(costOf(upgrade))}`
       : "";
+  };
+
+  const read = (request: ReadTextRequest): TextRead => {
+    const { x, y } = request.region;
+    if (state.tab !== "upgrades" || y !== BASE_DAMAGE_LINE.y) {
+      return { text: text(request), places: [] };
+    }
+    const line = header(x);
+    return {
+      text: line,
+      places: [...line].map((letter, i) => ({
+        x: x + 3 + 8 * i,
+        width: 7,
+        text: letter === "?" ? null : letter,
+        nearest: letter,
+        best: 0,
+        nextBest: 9,
+      })),
+    };
   };
 
   const painted = (): Map<string, Hsv> => {
@@ -292,19 +335,30 @@ export const createUpgradesSim = (options: UpgradesSimOptions) => {
         };
         if (isInTown() && point.x === button.x && point.y === button.y) {
           state.open = true;
-          state.tab = "opponent";
+          state.tab = "opponents";
           return;
         }
         await inner.click(point, o);
       },
       readText: async (request, o) => {
         called("readText");
-        return state.open
-          ? { text: text(request), places: [] }
-          : inner.readText(request, o);
+        return state.open ? read(request) : inner.readText(request, o);
       },
       readSlots: async ({ positions }) => {
         called("readSlots");
+        if (positions[0]?.y === TAB_POINTS.upgrades.y) {
+          return {
+            slots: Object.keys(TAB_POINTS).map((name) => ({
+              value: null,
+              best: 99,
+              nextBest: 99,
+              nearest: 0,
+              hsv: { h: 0, s: 0, v: 0 },
+              bright: state.open && state.tab === name ? 800 : 0,
+            })),
+            timedOut: false,
+          };
+        }
         const colours = painted();
         return {
           slots: positions.map(({ x, y }) => ({

@@ -2,19 +2,24 @@
 // and without one, and the plan made off the page's thread (ADR 0014), without
 // a clock (ADR 0043).
 import { afterAll, afterEach, describe, expect, it, spyOn } from "bun:test";
-import { createElement } from "react";
+import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { BuyPlan } from "@/shared/minehead/buy-plan";
 import * as planningModule from "@/shared/minehead/planning";
 import type { ChanceToWin } from "@/shared/minehead/play-rule";
 import { UPGRADE } from "@/shared/minehead/tables";
 import { WorkerUnavailableError } from "@/shared/worker-unavailable";
-import type { MineheadBuy } from "@/types/scripts";
+import type {
+  MineheadBuy,
+  MineheadMeasured,
+  MineheadTriesSeen,
+} from "@/types/scripts";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
 import { type MineheadGlance, readGlance } from "./glance";
 import { MineheadPage, MineheadView } from "./minehead-page";
 import { type MineheadPlan, planningFor } from "./plan-keeper";
 import { createMineheadPlanner } from "./plan-off-thread";
+import { withSeen } from "./seen";
 import { planAskOf, shownPlan } from "./use-plan";
 
 type Data = Record<string, unknown>;
@@ -141,6 +146,20 @@ const MEASURED: Partial<MineheadPlan> = {
   },
 };
 
+/** Read in the game with the Save's upgrades, unless told otherwise. */
+const measuredWith = (
+  more: Partial<MineheadMeasured> = {}
+): MineheadMeasured => ({
+  seenAt: Date.now() - 2 * 3_600_000 - 1000,
+  character: 0,
+  baseDamage: 5870,
+  currencyPerHour: null,
+  serverHp: null,
+  serverCost: null,
+  account: GLANCE.currency.account,
+  ...more,
+});
+
 const render = (
   parts: Partial<MineheadPlan> | null = {},
   {
@@ -148,13 +167,15 @@ const render = (
     perHour = null as number | null,
     older = false,
     baseDamage = null as number | null,
+    playButton = undefined as ReactNode,
   } = {}
 ): string => {
   const ask = planAskOf(glance, perHour, baseDamage);
   return renderToStaticMarkup(
     createElement(MineheadView, {
       state: { kind: "ready", glance, newer: false, perHour },
-      baseDamage,
+      measured: baseDamage === null ? null : measuredWith({ baseDamage }),
+      playButton,
       shown: ask && {
         plan: parts === null ? planningFor(ask) : { ask, ...PLAN, ...parts },
         older,
@@ -414,7 +435,10 @@ describe("a plan that cannot be made", () => {
     expect(text(html)).toContain(
       "The Save does not say the number of Depth Charges: it does not tell whether you have Jade Emporium bonus 45"
     );
-    expect(html).not.toContain("data-job");
+    expect(html).not.toContain('data-job="buy"');
+    expect(html).not.toContain("data-hand");
+    // The tries can be played all the same: the numbers are read in the game
+    expect(part(html, PLAY)).toContain("not planned from this Save");
     expect(part(html, CHANCE)).toContain("not measured yet");
     expect(part(html, "doublers")).toContain("not known without a plan");
     expect(text(html)).not.toContain("planning…");
@@ -486,7 +510,80 @@ describe("a newer Save", () => {
   });
 });
 
-it("has no button and no switch with a plan either", () => {
+describe("what a Script saw in the game", () => {
+  const seen = (
+    measured: MineheadMeasured | null,
+    triesSeen: MineheadTriesSeen | null = null
+  ) =>
+    text(
+      renderToStaticMarkup(
+        createElement(MineheadView, {
+          state: { kind: "ready", glance: GLANCE, newer: false, perHour: null },
+          measured,
+          triesSeen,
+        })
+      )
+    );
+
+  it("has the HP with the server value of the screen", () => {
+    const { glance } = withSeen(GLANCE, null, {
+      measured: measuredWith({ serverHp: 1.02 }),
+    });
+    expect(glance.next).toMatchObject({ hpAssumed: false });
+    const { next, planning } = glance;
+    expect(planning).toMatchObject({ hp: (next as { hp: number }).hp });
+    const shown = seen(measuredWith({ serverHp: 1.02 }));
+    expect(shown).not.toContain("counted with an assumed server value");
+    expect(shown).toContain("base damage read in the game 2h ago");
+  });
+
+  it("plans with the cost server value of the screen", () => {
+    const input = (serverCost: number | null) =>
+      withSeen(GLANCE, null, { measured: measuredWith({ serverCost }) }).glance
+        .planning;
+    expect(input(1.35)).toMatchObject({ input: { costServerValue: 1.35 } });
+    expect(input(null)).toEqual(GLANCE.planning);
+  });
+
+  it("counts the measured numbers for the upgrades of the Save", () => {
+    const { account } = GLANCE.currency;
+    const fewer = {
+      ...account,
+      upgradeLevels: account.upgradeLevels.with(UPGRADE.baseDamage1, 1),
+    };
+    const measured = measuredWith({ currencyPerHour: 100, account: fewer });
+    const now = withSeen(GLANCE, 7, { measured });
+    expect(now.baseDamage).toBeGreaterThan(5870);
+    expect(now.perHour).toBe(100);
+    expect(now.rateFrom).toBe("game");
+    expect(withSeen(GLANCE, 7, {})).toMatchObject({
+      glance: GLANCE,
+      baseDamage: null,
+      perHour: 7,
+      rateFrom: "saves",
+    });
+    expect(seen(measured)).toContain(
+      "an hour with the game open, as the game showed it"
+    );
+  });
+
+  it("has the daily tries as they were seen", () => {
+    const shown = seen(null, { left: 1, seenAt: Date.now(), saveClock: 1 });
+    expect(shown).toContain("1 of 3 seen in the game just now");
+    expect(shown).toContain("Play 1 daily try against Maizehead");
+  });
+});
+
+it("has the play button in its row, also without a plan", () => {
+  const playButton = createElement("button", { type: "button" }, "play it");
+  expect(part(render(MEASURED, { playButton }), PLAY)).toContain("play it");
+  const noPlan = render(null, { playButton, glance: glanceOf({}) });
+  expect(noPlan).not.toContain('data-job="buy"');
+  expect(part(noPlan, PLAY)).toContain("play it");
+  expect(part(noPlan, PLAY)).toContain("Play 3 daily tries");
+});
+
+it("has no other button and no switch with a plan either", () => {
   expect(render(MEASURED, { baseDamage: 5870 })).not.toMatch(
     /<(button|input|select)|role="switch"/
   );

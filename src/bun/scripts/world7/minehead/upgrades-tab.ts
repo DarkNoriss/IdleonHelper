@@ -7,14 +7,13 @@ import type { Game, Hsv, Point, TextGlyph } from "../../../game/game";
 import { headingText, titleText } from "../../_shared/game-text";
 import { type ShownNumber, shownNumber } from "./shown-number";
 import { type Look, readPlaces } from "./spots";
+import { headingWithSlash } from "./tab-numbers";
 
 const GLYPHS = "ui/map/world-7/minehead/upgrades";
 const glyph = (text: string, image: string): TextGlyph => ({
   text,
   image: `${GLYPHS}/${image}`,
 });
-
-export const UPGRADES_TAB: Point = { x: 452, y: 122 };
 
 /** Rows in view, and how far apart they are. */
 export const ROWS = 6;
@@ -181,39 +180,6 @@ export const readButtons = async (
 /** This font has no "0" of its own. */
 const digits = (text: string): string => text.replaceAll("O", "0");
 
-const withSlash = (region: { x: number; y: number; width: number }) => {
-  const request = headingText(region);
-  return {
-    ...request,
-    glyphs: [...request.glyphs, glyph("/", "heading_slash")],
-  };
-};
-
-/** The line over the list is only on this tab. */
-export type TabHeader = {
-  /** null when it does not read: from 100 million on it is shortened. */
-  baseDamage: number | null;
-  currencyPerHour: number | null;
-};
-
-const HEADER_REQUEST = withSlash({ x: 150, y: 154, width: 580 });
-
-/** null when the Upgrades tab is not in front. */
-export const readHeader = async (
-  game: Pick<Game, "readText">
-): Promise<TabHeader | null> => {
-  const { text } = await game.readText(HEADER_REQUEST);
-  if (!text.includes("BaseDMG")) {
-    return null;
-  }
-  const numberIn = (found: RegExpExecArray | null): number | null =>
-    shownNumber(digits(found?.[1] ?? ""))?.value ?? null;
-  return {
-    baseDamage: numberIn(/(?:^|\?)([\dO,]+)BaseDMG/.exec(text)),
-    currencyPerHour: numberIn(/(?:^|\?)([\dO,]+)\/hr/.exec(text)),
-  };
-};
-
 /** By how many lines the text under a name has, from the most common. */
 const NAME_TOPS = [179, 185, 173];
 
@@ -282,7 +248,7 @@ const readLevel = async (
   row: number
 ): Promise<Pick<UpgradeRow, "level" | "cap">> => {
   const { text } = await game.readText(
-    withSlash({ ...COLUMN, y: 184 + ROW_STEP * row })
+    headingWithSlash({ ...COLUMN, y: 184 + ROW_STEP * row })
   );
   const [, level, cap] =
     /^Lv(\d{1,3}(?:,?\d{3})*)(?:\/(\d+))?$/.exec(digits(text)) ?? [];

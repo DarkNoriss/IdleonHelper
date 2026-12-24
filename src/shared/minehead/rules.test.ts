@@ -19,6 +19,7 @@ import {
   opponentHp,
   serverCostValue,
   serverHpValue,
+  fittingServerCost,
   sushiDiscount,
   upgradeCost,
   upgradeQuantity,
@@ -499,5 +500,30 @@ describe("Minehead as the parser gives it", () => {
       9
     );
     expect(depthCharges(12, sample.depthChargeCuts)).toBeNull();
+  });
+});
+
+describe("the cost server value a shown cost fits", () => {
+  const account = { upgradeLevels: UPGRADES.map(() => 0), doubledUpgrades: [] };
+  const fits = (upgrade: number, value: number, held: number | null = null) => {
+    const cost = upgradeCost(upgrade, account, 50, value)!;
+    return fittingServerCost(
+      upgrade,
+      { cost, off: cost / 1000 },
+      account,
+      50,
+      held
+    );
+  };
+
+  it("the held one while it fits, else the one with two decimals", () => {
+    expect(fits(13, 1.31)).toBe(1.31);
+    expect(fits(13, 1.35, 1.35)).toBe(1.35);
+    expect(fits(20, 1.35, 1.34)).toBe(1.35);
+  });
+
+  it("none for an early upgrade, or where none fits", () => {
+    expect(fits(9, 1.31)).toBeNull();
+    expect(fits(28, 1.3149)).toBeNull();
   });
 });

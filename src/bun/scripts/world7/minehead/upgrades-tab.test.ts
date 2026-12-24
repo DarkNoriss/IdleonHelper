@@ -11,11 +11,11 @@ import {
   type TestBackend,
 } from "../../../game/test-backend";
 import { createFrameGame } from "../../_shared/testing/frame-game";
+import { readUpgradesTab } from "./tab-numbers";
 import {
   LAST_FIRST,
   readButtons,
   readFirst,
-  readHeader,
   readRow,
   scrollPoint,
   upgradeNamed,
@@ -84,7 +84,7 @@ describe.skipIf(!hasBackend())("the Upgrades tab on Frames", () => {
         expect(seen.have).toEqual({ value: 6_250_000, step: 10_000 });
       }
       expect(await readFirst(game)).toBe(rows[0]![0]);
-      expect(await readHeader(game)).toEqual({
+      expect(await readUpgradesTab(game)).toMatchObject({
         baseDamage: 5870,
         currencyPerHour: 11_541,
       });
@@ -113,10 +113,9 @@ describe.skipIf(!hasBackend())("the Upgrades tab on Frames", () => {
     );
   });
 
-  test("the other tabs and a game show no header, row or button", async () => {
+  test("the other tabs and a game show no row or button", async () => {
     for (const frame of ["tab-opponent", "tab-bonuses", "game-new-turn"]) {
       const game = on(frame);
-      expect(await readHeader(game)).toBeNull();
       expect(await readFirst(game)).toBeNull();
       expect((await readButtons(game)).every((one) => one === null)).toBe(true);
     }

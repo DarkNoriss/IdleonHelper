@@ -61,7 +61,7 @@ Owned = `Menagerie[3][8]` + 3 with `BundlesReceived.ban_l` + companion 149 (1, o
 
 When `TimeAway.ShopRestock` ([research.md](research.md#clocks)) reaches 0, the game **sets** `Research[7][8]` to `3 + level of square 147` (game code). Unused tries are lost, and several days away give one day's tries. The **Observation rolls** come back in the same second.
 
-The dashboard shows the tries left as a **Daily allowance** (`src/shared/daily-allowance.ts`), while Minehead is open and an **Opponent** is left. If one of these three cannot be read, it shows none.
+The dashboard shows the tries left as a **Daily allowance** (`src/shared/daily-allowance.ts`), while Minehead is open and an **Opponent** is left. If one of these three cannot be read, it shows none. The `play` mode sees the tries on the **Opponent** tab before each **Minehead game** and after it (#569). What it saw stands, on the dashboard and the **Minehead page**, until a Save comes that the game wrote later: one written at least 5 minutes after the look (`src/shared/save-lag.ts`, as for the Jewel Cogs), with another `TimeAway.GlobalTime` than the Save of then.
 
 ## When the Save shows a game
 
@@ -145,6 +145,8 @@ What the `buy` mode reads instead of the Save (#570, `src/bun/scripts/world7/min
 - **A level shows its last one** behind a slash only for upgrades that have one. At the last level the row says `MAX LV`, with no cost and no currency (game code).
 - **A row above the active character's Research level** shows only the level it needs.
 - **Mine Currency comes in while the shop is open.** When it is paid is **unknown**; the mode allows ten minutes of it on top of what it counts, a `guess`.
+
+**From the screen** (#569): before each **Minehead game** the `play` mode reads base damage, **Mine Currency** per hour and the lives on the Upgrades tab, and HP, **Depth Charges** and tries on the **Opponent** tab (`src/bun/scripts/world7/minehead/tab-numbers.ts`). It keeps base damage, the rate and the server value behind the HP with the time and the levels of the Save of then. So the **Minehead page** can count them for later levels, and it takes the rate from the screen before the one from two Saves. All of it is dropped once a Save has another character in play. `A_MineCost` is measured by the `buy` mode (#570), on the rows from the 11th upgrade on that it goes to: the value held stands while the shown cost fits it, else the one with two decimals that fits is taken (that it has two decimals is a `guess`, as both known values have). With none that fits, nothing is kept. So after another value the next plan has the right costs. `buy` keeps base damage and the rate as well.
 
 ## Open questions
 

@@ -6,11 +6,19 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PlayedGame } from "@/shared/minehead/played-game";
-import { LIVE, LIVE_BASE_DAMAGE } from "@/shared/minehead/testing/kits";
-import type { MineheadState } from "@/types/scripts";
+import {
+  accountWith,
+  LIVE,
+  LIVE_BASE_DAMAGE,
+} from "@/shared/minehead/testing/kits";
+import type {
+  MineheadMeasured,
+  MineheadState,
+  MineheadTriesSeen,
+} from "@/types/scripts";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { finishGame, type FinishDeps } from "./finish";
-import { createMineheadMemory } from "./minehead-memory";
+import { createMineheadMemory, NOTHING_KEPT } from "./minehead-memory";
 import { createStateStore } from "./state-store";
 import { createMineheadSim, type SimOptions } from "./testing/minehead-sim";
 
@@ -28,11 +36,12 @@ const setUp = (
   });
   const logs: string[] = [];
   const frames: string[] = [];
+  const tries: number[] = [];
   const kept: PlayedGame[] = [];
   const states: MineheadState[] = [];
   let workers = 0;
   const memory = createMineheadMemory((state) => states.push(state), {
-    read: () => ({ unfinished: null, buyingStoppedAt: null }),
+    read: () => NOTHING_KEPT,
     write: () => {},
   });
   const deps: FinishDeps = {
@@ -59,11 +68,13 @@ const setUp = (
     },
     keep: (played) => kept.push(played),
     keepFrame: async (why) => void frames.push(why),
+    sawTries: (left) => void tries.push(left),
   };
   return {
     sim,
     logs,
     frames,
+    tries,
     kept,
     states,
     memory,
@@ -240,12 +251,16 @@ describe("the state that is kept", () => {
         return { memory, first: states[0] };
       };
       const one = start();
-      expect(one.first).toEqual({ unfinished: null, buyingStoppedAt: null });
+      expect(one.first).toEqual(NOTHING_KEPT);
       const unfinished = { hp: 1000, lives: 2, turn: 3, seenAt: 4 };
       one.memory.stopBuying(1234);
       one.memory.stands(unfinished);
       const two = start();
-      expect(two.first).toEqual({ unfinished, buyingStoppedAt: 1234 });
+      expect(two.first).toEqual({
+        ...NOTHING_KEPT,
+        unfinished,
+        buyingStoppedAt: 1234,
+      });
       two.memory.allowBuying();
       two.memory.saw(false, 5);
       expect(start().first).toEqual(one.first!);
@@ -256,5 +271,97 @@ describe("the state that is kept", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  test("keeps what was measured and the tries seen, and nothing broken", () => {
+    const dir = mkdtempSync(join(tmpdir(), "minehead-"));
+    try {
+      const file = join(dir, "state.json");
+      const start = () =>
+        createMineheadMemory(
+          () => {},
+          createStateStore(
+            () => file,
+            () => {}
+          )
+        );
+      const memory = start();
+      memory.measure(MEASURED);
+      memory.sawTries(TRIES);
+      expect(start().measured()).toEqual(MEASURED);
+      expect(start().triesSeen()).toEqual(TRIES);
+      writeFileSync(
+        file,
+        JSON.stringify({
+          ...NOTHING_KEPT,
+          measured: { ...MEASURED, baseDamage: "?" },
+          triesSeen: { left: 1 },
+        })
+      );
+      expect(start().measured()).toBeNull();
+      expect(start().triesSeen()).toBeNull();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+const MEASURED: MineheadMeasured = {
+  seenAt: 5,
+  character: 2,
+  baseDamage: 9522,
+  currencyPerHour: 11_541,
+  serverHp: 1.01,
+  serverCost: 1.31,
+  account: accountWith({ numbas: 7 }),
+};
+const TRIES: MineheadTriesSeen = { left: 2, seenAt: 1_000_000, saveClock: 500 };
+
+describe("a Save that comes", () => {
+  const memoryWith = () => {
+    const memory = createMineheadMemory(() => {}, {
+      read: () => ({ ...NOTHING_KEPT, measured: MEASURED, triesSeen: TRIES }),
+      write: () => {},
+    });
+    return memory;
+  };
+  const later = TRIES.seenAt + 6 * 60_000;
+
+  test("that is newer says how many tries are left from then on", () => {
+    const memory = memoryWith();
+    memory.saveCame({ character: 2, clock: 600, at: later });
+    expect(memory.triesSeen()).toBeNull();
+    expect(memory.measured()).toEqual(MEASURED);
+  });
+
+  test("that is the one of before, or was on its way, changes nothing", () => {
+    const memory = memoryWith();
+    memory.saveCame({ character: 2, clock: 500, at: later });
+    memory.saveCame({ character: 2, clock: 600, at: TRIES.seenAt + 60_000 });
+    memory.saveCame({ character: null, clock: 600, at: TRIES.seenAt });
+    expect(memory.triesSeen()).toEqual(TRIES);
+    expect(memory.measured()).toEqual(MEASURED);
+  });
+
+  test("of another character drops all that was seen", () => {
+    const memory = memoryWith();
+    memory.saveCame({ character: 3, clock: 500, at: TRIES.seenAt });
+    expect(memory.triesSeen()).toBeNull();
+    expect(memory.measured()).toBeNull();
+  });
+
+  test("a Game restart drops the tries seen and keeps what was measured", () => {
+    const memory = memoryWith();
+    memory.gameRestarted();
+    expect(memory.triesSeen()).toBeNull();
+    expect(memory.measured()).toEqual(MEASURED);
+  });
+
+  test("a rate that did not read this time leaves the one before", () => {
+    const memory = memoryWith();
+    memory.measure({ ...MEASURED, currencyPerHour: null });
+    expect(memory.measured()?.currencyPerHour).toBe(11_541);
+    memory.measure({ ...MEASURED, character: 4, currencyPerHour: null });
+    expect(memory.measured()?.currencyPerHour).toBeNull();
   });
 });

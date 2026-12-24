@@ -3,7 +3,7 @@
 // game is over, so it is opened once more, and closed again.
 
 import { OPPONENTS } from "@/shared/minehead/tables";
-import type { Game, Point } from "../../../game/game";
+import type { Game } from "../../../game/game";
 import type { CancellationToken } from "../../../utils/cancellation-token";
 import { reachState } from "../../_shared/reach-state";
 import { STATION_LABEL, findTownLabel } from "../../game-nav/world-7-town";
@@ -14,6 +14,7 @@ import {
   isScreenOpen,
   readTabOpponent,
 } from "./opponent-tab";
+import { type Tab, TAB_POINTS, tabInFront } from "./tab-numbers";
 
 export type EndDeps = {
   game: Game;
@@ -23,12 +24,14 @@ export type EndDeps = {
   now: () => number;
 };
 
-const CLOSES_MS = 10_000;
-const TAB_READS_MS = 3000;
-const POLL_MS = 150;
-const OPPONENTS_TAB: Point = { x: 233, y: 122 };
+/** What the Opponent tab says of a game, or why it does not. */
+export type GameResult = "won" | "lost" | { why: string };
 
-const until = async <T>(
+const CLOSES_MS = 10_000;
+export const TAB_READS_MS = 3000;
+const POLL_MS = 150;
+
+export const until = async <T>(
   { wait, now }: EndDeps,
   forMs: number,
   ask: () => Promise<T>,
@@ -45,13 +48,17 @@ const until = async <T>(
   }
 };
 
-/** Opens the screen from the town; a reason when it does not open. `walks` is
- *  for a character that has just arrived and may hide the way in. */
+/** Opens the screen from the town; a reason when it does not open.
+ *  @param walks - Whether to look for the button at both sides: a character
+ *   that just came to the town can stand far from it. */
 export const openScreen = async (
   deps: EndDeps,
-  { walks }: { walks: boolean } = { walks: false }
+  walks = false
 ): Promise<string | null> => {
   const { game, token, log } = deps;
+  if (await isScreenOpen(game)) {
+    return null;
+  }
   const label = await findTownLabel(game, token, log, { walks });
   if (typeof label === "string") {
     return label;
@@ -89,8 +96,19 @@ const readOpponent = async (deps: EndDeps): Promise<number | null> => {
     return first;
   }
   // Another tab may be in front
-  await deps.game.click(OPPONENTS_TAB, { holdTime: 80 });
+  await deps.game.click(TAB_POINTS.opponents, { holdTime: 80 });
   return read();
+};
+
+/** Brings a tab of the open screen to the front; false when it does not come. */
+export const bringTab = async (deps: EndDeps, tab: Tab): Promise<boolean> => {
+  const { answer } = await reachState(deps, {
+    read: () => tabInFront(deps.game),
+    isThere: (inFront) => inFront === tab,
+    click: TAB_POINTS[tab],
+    options: { holdTime: 80 },
+  });
+  return answer === "there";
 };
 
 /** Closes it by its X; a warning when it stays. */
@@ -109,27 +127,45 @@ export const closeScreen = async (deps: EndDeps): Promise<void> => {
 /**
  * Whether a game that is over was won, by the Opponent tab.
  * @param opponent - The one it was played against, by its index.
+ * @param look - Reads what else is wanted, with the tab in front.
  * @returns why it cannot be told, else "won" or "lost".
  */
 export const confirmEnd = async (
   deps: EndDeps,
-  opponent: number
-): Promise<"won" | "lost" | { why: string }> => {
+  opponent: number,
+  look: () => Promise<void> = async () => {}
+): Promise<GameResult> => {
+  const why = await reopenAfterGame(deps);
+  if (why !== null) {
+    return { why };
+  }
+  const next = await readOpponent(deps);
+  await look();
+  await closeScreen(deps);
+  return endByOpponent(opponent, next);
+};
+
+/** Opens the screen again once that of the game has closed; a reason when that
+ *  fails. */
+export const reopenAfterGame = async (
+  deps: EndDeps
+): Promise<string | null> => {
   const stands = await until(
     deps,
     CLOSES_MS,
     () => isGameStanding(deps.game),
     (answer) => answer === false
   );
-  if (stands !== false) {
-    return { why: "the screen of the game did not close" };
-  }
-  const why = await openScreen(deps);
-  if (why !== null) {
-    return { why };
-  }
-  const next = await readOpponent(deps);
-  await closeScreen(deps);
+  return stands === false
+    ? openScreen(deps)
+    : "the screen of the game did not close";
+};
+
+/** What the Opponent on the tab, `next`, says of a game against `opponent`. */
+export const endByOpponent = (
+  opponent: number,
+  next: number | null
+): GameResult => {
   if (next === null) {
     return { why: "the HP on the Opponent tab does not read" };
   }

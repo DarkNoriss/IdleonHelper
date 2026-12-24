@@ -10,21 +10,19 @@
 import { UPGRADE, UPGRADES } from "@/shared/minehead/tables";
 import type { MineheadBuy } from "@/types/scripts";
 import { reachState } from "../../_shared/reach-state";
-import type { EndDeps } from "./game-end";
+import { bringTab, type EndDeps, TAB_READS_MS, until } from "./game-end";
 import type { ShownNumber } from "./shown-number";
+import { readUpgradesTab, type UpgradesTab } from "./tab-numbers";
 import {
   buyPoint,
   LAST_FIRST,
   readButtons,
   readFirst,
-  readHeader,
   readRow,
   ROWS,
   type RowButton,
   scrollPoint,
-  type TabHeader,
   type UpgradeRow,
-  UPGRADES_TAB,
 } from "./upgrades-tab";
 
 /** Longer than 30 of the game's frames would buy level after level. */
@@ -33,7 +31,6 @@ const HOLD_MS = 50;
 const SHOWS_MS = 1500;
 const BUY_CLICKS = 3;
 const POLL_MS = 100;
-const HEADER_READS = 3;
 /** The game pays Mine Currency while its shop is open. When it does is not
  *  known, so what comes in this long is allowed on top. */
 const PAID_AHEAD_MS = 10 * 60_000;
@@ -102,21 +99,25 @@ const isAtLevel = (step: MineheadBuy, row: UpgradeRow): boolean =>
   row.upgrade === step.upgrade && levelOf(row) === step.level;
 
 export type ShopDeps = EndDeps & {
-  /** Right before the first click on each level, with the levels the screen has
-   *  shown so far by upgrade; throws when it may not be bought. */
-  beforeBuy: (levels: ReadonlyMap<number, number>) => void;
+  /** Right before the first click on each level; throws when it may not be
+   *  bought. */
+  beforeBuy: () => void;
+  /** The numbers over the rows, before the first buy and after the last. */
+  onTab: (tab: UpgradesTab) => void;
+  /** An upgrade's row before its level is bought. */
+  onRow: (row: {
+    upgrade: number;
+    level: number;
+    cost: ShownNumber | null;
+  }) => void;
 };
 
 export type Shop = {
   bought: () => readonly MineheadBuy[];
   /** Whether a level was clicked for and nothing shows what came of it. */
   isUnsettled: () => boolean;
-  /** Buys the list in its order. `onDamage` is told the base damage on the
-   *  screen before and after; null when it does not read. */
-  buy: (
-    list: readonly MineheadBuy[],
-    onDamage: (before: number | null, after: number | null) => void
-  ) => Promise<void>;
+  /** Buys the list in its order. */
+  buy: (list: readonly MineheadBuy[]) => Promise<void>;
 };
 
 /** Buys on the open Minehead screen, whatever tab is in front. */
@@ -125,36 +126,33 @@ export const createShop = (deps: ShopDeps): Shop => {
   const bought: MineheadBuy[] = [];
   /** A level that was clicked for, while nothing shows what came of it. */
   let unsettled: MineheadBuy | null = null;
-  let header: TabHeader | null = null;
-  /** By upgrade, as the screen last showed them. */
-  const levels = new Map<number, number>();
+  let header: UpgradesTab | null = null;
   /** The Mine Currency when it was first read, and what went since. */
   let purse: { start: ShownNumber; at: number; spent: number } | null = null;
 
   // ── Getting to a row ─────────────────────────────────────────────────────
 
+  const readNumbers = (): Promise<UpgradesTab> =>
+    until(
+      deps,
+      TAB_READS_MS,
+      () => readUpgradesTab(game),
+      ({ baseDamage, currencyPerHour }) =>
+        baseDamage !== null && currencyPerHour !== null
+    );
+
   const showTab = async (): Promise<void> => {
-    const { answer } = await reachState(deps, {
-      read: async () =>
-        (await readHeader(game)) === null ? "another tab" : "upgrades",
-      isThere: (state) => state === "upgrades",
-      click: UPGRADES_TAB,
-      options: { holdTime: 80 },
-    });
-    if (answer !== "there") {
+    if (!(await bringTab(deps, "upgrades"))) {
       throw new Error("the Upgrades tab did not come to the front");
     }
-    for (let reads = 0; reads < HEADER_READS; reads++) {
-      header = await readHeader(game);
-      if (header !== null && header.currencyPerHour !== null) {
-        return;
-      }
-      await wait(POLL_MS);
+    header = await readNumbers();
+    deps.onTab(header);
+    if (header.currencyPerHour === null) {
+      log(
+        "warn",
+        "the Mine Currency per hour does not read: a buy that costs nothing would not be seen"
+      );
     }
-    log(
-      "warn",
-      "the Mine Currency per hour does not read: a buy that costs nothing would not be seen"
-    );
   };
 
   /** Throws when the switch is on; false when no button tells. */
@@ -312,7 +310,7 @@ export const createShop = (deps: ShopDeps): Shop => {
     const seen = await settledRow(row);
     const level = levelOf(seen);
     if (seen.upgrade === step.upgrade && level !== null) {
-      levels.set(step.upgrade, level);
+      deps.onRow({ upgrade: step.upgrade, level, cost: seen.cost });
     }
     if (
       seen.upgrade === step.upgrade &&
@@ -351,7 +349,7 @@ export const createShop = (deps: ShopDeps): Shop => {
       );
       return false;
     }
-    deps.beforeBuy(levels);
+    deps.beforeBuy();
     await buyLevel(step, row);
     await checkAfter(step, row);
     return true;
@@ -360,7 +358,7 @@ export const createShop = (deps: ShopDeps): Shop => {
   return {
     bought: () => bought,
     isUnsettled: () => unsettled !== null,
-    buy: async (list, onDamage) => {
+    buy: async (list) => {
       try {
         await showTab();
         if (!(await isSwitchOff())) {
@@ -377,10 +375,7 @@ export const createShop = (deps: ShopDeps): Shop => {
             break;
           }
         }
-        onDamage(
-          header?.baseDamage ?? null,
-          (await readHeader(game))?.baseDamage ?? null
-        );
+        deps.onTab(await readNumbers());
       } finally {
         if (unsettled !== null) {
           log(

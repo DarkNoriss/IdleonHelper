@@ -25,8 +25,6 @@ export type HitCheck = {
   /** How many Turns do not fit that. */
   off: () => number;
   areRulesWrong: () => boolean;
-  /** How many Hits were compared. */
-  count: () => number;
   all: () => readonly TurnHit[];
 };
 
@@ -64,7 +62,6 @@ export const createHitCheck = (before: readonly TurnHit[]): HitCheck => {
     steady,
     off,
     areRulesWrong: () => off() >= TURNS_OFF,
-    count: () => hits.size,
     all: () => [...hits],
   };
 };

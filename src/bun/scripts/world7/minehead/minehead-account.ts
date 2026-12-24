@@ -1,17 +1,24 @@
 // What the Script takes from the Save to read and play a Minehead game. The
 // screen says neither how large the grid is nor what the upgrades give.
 
+import { activeCharacterIndex } from "../../../../parsers/characters";
 import { parseMinehead } from "../../../../parsers/minehead";
 import { parseResearch } from "../../../../parsers/research";
+import { openSave } from "../../../../parsers/save-values";
 import { parseWhereabouts } from "../../../../parsers/whereabouts";
 import { baseDamageFromSave } from "../../../../shared/minehead/base-damage";
 import { gameKit } from "../../../../shared/minehead/game";
-import { depthCharges, gridSize } from "../../../../shared/minehead/rules";
+import {
+  depthCharges,
+  gridSize,
+  type MineheadAccount,
+} from "../../../../shared/minehead/rules";
 import { OPPONENTS } from "../../../../shared/minehead/tables";
 import { squareBonus } from "../../../../shared/research/rules";
 import { savedAccountOf } from "../../../../shared/research/saved-account";
 import type { MineheadSave } from "../../../../types/minehead";
 import type { ResearchData } from "../../../../types/research";
+import type { Whereabouts } from "../../../../types/whereabouts";
 import type { SaveSnapshot } from "../../../save/save-holder";
 import type { SavedForBuys } from "./buy";
 import type { GameSetup } from "./game-screen";
@@ -27,6 +34,18 @@ export type MineheadAccountNow = {
   /** What could not be told, for the log. With the first one unknown a Hit off
    *  the rules proves nothing about them. */
   assumed: { combo: boolean; square166: boolean; cuts: boolean };
+};
+
+/** With what only a Run that starts games asks for. */
+export type MineheadSavedNow = MineheadAccountNow & {
+  /** Whether Minehead is; null when the Save does not say. */
+  open: boolean | null;
+  isAllBeaten: boolean;
+  triesLeft: number | null;
+  /** What the levels give, to work a measured number out for other levels. */
+  upgrades: MineheadAccount;
+  /** The game's clock when it wrote the Save, in seconds. */
+  saveClock: number | null;
 };
 
 const RISKY_STRATEGY = 146;
@@ -60,7 +79,7 @@ const sureCuts = (save: MineheadSave) => {
 /** A few milliseconds' work; or why the Save is not enough. */
 export const accountNow = (
   snapshot: SaveSnapshot | null
-): MineheadAccountNow | string => {
+): MineheadSavedNow | string => {
   if (snapshot === null) {
     return "there is no Save yet, sign in to sync one";
   }
@@ -100,20 +119,48 @@ export const accountNow = (
       square166: square166 === null,
       cuts: Object.values(save.depthChargeCuts).includes(null),
     },
+    open: save.open,
+    isAllBeaten:
+      opponentsBeaten !== null && opponentsBeaten >= OPPONENTS.length,
+    triesLeft: save.triesLeft,
+    upgrades: upgradesOf(save),
+    saveClock: save.gameClock,
   };
 };
 
-/** What buying needs of a Save, or why it is not enough. */
-export const savedForBuys = ({ save }: SaveSnapshot): SavedForBuys | string => {
-  const minehead = parseMinehead(save);
-  const research = parseResearch(save);
+/** What of a Save the measured numbers are kept with. */
+export const upgradesOf = ({
+  upgradeLevels,
+  doubledUpgrades,
+  bestHit,
+  jellyBosses,
+  summereadingLevel,
+}: MineheadAccount): MineheadAccount => ({
+  upgradeLevels,
+  doubledUpgrades,
+  bestHit,
+  jellyBosses,
+  summereadingLevel,
+});
+
+/** The character in play and where it is by a Save, or why it is not known. */
+export const savedOf = ({
+  save,
+}: SaveSnapshot): { character: number; whereabouts: Whereabouts } | string => {
+  const root = openSave(save)?.root;
+  const character = root ? activeCharacterIndex(root) : null;
   const whereabouts = parseWhereabouts(save);
-  const character =
-    research === null ? undefined : savedAccountOf(research)?.character;
+  return character === null || whereabouts === null
+    ? "the Save does not say which character is active, or where"
+    : { character, whereabouts };
+};
+
+/** What buying needs of a Save, or why it is not enough. */
+export const savedForBuys = (snapshot: SaveSnapshot): SavedForBuys | string => {
+  const minehead = parseMinehead(snapshot.save);
   if (minehead === null) {
     return "the Save holds no Minehead";
   }
-  return character === undefined || whereabouts === null
-    ? "the Save does not say which character is active, or where"
-    : { minehead, character, whereabouts };
+  const saved = savedOf(snapshot);
+  return typeof saved === "string" ? saved : { minehead, ...saved };
 };

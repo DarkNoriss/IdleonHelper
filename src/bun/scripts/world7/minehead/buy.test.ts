@@ -5,12 +5,14 @@ import { describe, expect, test } from "bun:test";
 import { parseMinehead } from "@/parsers/minehead";
 import { upgradeCost, withLevels } from "@/shared/minehead/rules";
 import type { RawJson } from "@/types/raw-json";
-import type { MineheadBuy } from "@/types/scripts";
+import type { MineheadBuy, MineheadMeasured } from "@/types/scripts";
 import sampleSave from "../../../../../docs/game-data/sample-save.json";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { createAfterRestart } from "../../_shared/away/after-restart";
 import { type BuyDeps, createLeftCharacter, runMineheadBuys } from "./buy";
+import { closeScreen } from "./game-end";
 import { savedForBuys } from "./minehead-account";
+import { isScreenOpen } from "./opponent-tab";
 import {
   createUpgradesSim,
   type UpgradesSimOptions,
@@ -56,11 +58,22 @@ const setUp = (given: Partial<UpgradesSimOptions> = {}) => {
   const order: string[] = [];
   const kept: UntouchedUpgrades[] = [];
   const frames: string[] = [];
+  const measured: MineheadMeasured[] = [];
   let stoppedAt: number | null = null;
   const deps: BuyDeps = {
     ...sim.deps,
     savedOf: savedForBuys,
-    memory: { buyingStoppedAt: () => stoppedAt },
+    clearScreen: async () => {
+      if (await isScreenOpen(sim.deps.game)) {
+        await closeScreen(sim.deps);
+      }
+      await sim.deps.clearScreen();
+    },
+    memory: {
+      buyingStoppedAt: () => stoppedAt,
+      measured: () => measured.at(-1) ?? null,
+      measure: (seen) => void measured.push(seen),
+    },
     untouched: {
       keep: (upgrades) => {
         order.push(`keep with ${sim.state.bought.length} bought`);
@@ -74,7 +87,7 @@ const setUp = (given: Partial<UpgradesSimOptions> = {}) => {
     },
     left: createLeftCharacter(),
     finish: async () => void order.push("finish"),
-    afterRestart: async () => ({}),
+    beforeMode: async () => ({}),
     keepFrame: async (why) => void frames.push(why),
   };
   return {
@@ -83,6 +96,7 @@ const setUp = (given: Partial<UpgradesSimOptions> = {}) => {
     order,
     kept,
     frames,
+    measured,
     stopBuying: () => {
       stoppedAt = 1;
     },
@@ -313,6 +327,41 @@ test("the Untouched upgrades are kept before the first buy", async () => {
   });
 });
 
+describe("what the tab showed is kept for the next plan", () => {
+  test("the numbers over the rows, with the levels after the buys", async () => {
+    const run = setUp();
+    await run.buy();
+    expect(run.measured).toHaveLength(1);
+    const [{ baseDamage, currencyPerHour, serverCost, account }] =
+      run.measured as [MineheadMeasured];
+    expect(baseDamage).toBeGreaterThan(5870);
+    expect(currencyPerHour).toBe(11_541);
+    expect(account.upgradeLevels[0]).toBe(ACCOUNT.upgradeLevels[0]! + 2);
+    // The cost of Moar Moar Multi's fits the assumed one
+    expect(serverCost).toBe(1.31);
+  });
+
+  test("another server value ends the buying, and the next list has it", async () => {
+    const run = setUp({ serverCost: 1.35 });
+    await expect(run.buy()).rejects.toThrow("has another cost");
+    expect(run.state.bought).toEqual([0, 0]);
+    expect(run.measured.at(-1)!.serverCost).toBe(1.35);
+    expect(run.measured.at(-1)!.baseDamage).toBe(5870);
+    expect(run.measured.at(-1)!.account.upgradeLevels[0]).toBe(
+      ACCOUNT.upgradeLevels[0]
+    );
+    isHome(run);
+  });
+
+  test("Mine Currency per hour that does not read is said", async () => {
+    const run = setUp({ perHour: null });
+    await run.buy();
+    expect(run.state.bought).toEqual([0, 0, 13]);
+    expect(run.log()).toContain("the Mine Currency per hour does not read");
+    expect(run.measured.at(-1)!.currencyPerHour).toBeNull();
+  });
+});
+
 test("they hold what the screen shows, where the Save is older", async () => {
   const run = setUp();
   run.state.levels[0] = 97;
@@ -390,7 +439,7 @@ test("a Run cut off in town is brought home first, and buys only what is left", 
     await runMineheadBuys(
       {
         ...run.deps,
-        afterRestart: () => after.beforeMode(ITEM, run.deps),
+        beforeMode: () => after.beforeMode(ITEM, run.deps),
       },
       LIST
     );
