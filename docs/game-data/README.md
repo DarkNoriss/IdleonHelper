@@ -38,12 +38,13 @@ Other people's calculators and parsers are good leads: see [outside-tools.md](..
 
 ## Docs
 
-| Doc                                  | Feature                                                 | Keys                                                                                                                                                                                                                                                |
-| ------------------------------------ | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [construction.md](construction.md)   | World 3 Construction: Cogs, Flags, Buildings            | `CogO`, `CogM`, `FlagU`, `FlagP`, `Tower`, `Shrine`, and single fields of `KLA_<char>`, `Lv0_<char>[8]`, `Atoms`, `BribeStatus`, `CauldronInfo`, `Gaming`, `Holes`, `Lab`, `TaskZZ2`, `Rift`, `Research`, `Spelunk`, `Menagerie`, `Sushi[5]`        |
-| [research.md](research.md)           | World 7 Research, and which character is active         | `Research`, `Lv0_<char>[14]`, `[20]`, `Exp0_<char>[20]`, `ExpReq0_<char>[20]`, `PTimeAway_<char>`, `TimeAway.GlobalTime`, `TimeAway.ShopRestock`, `CloudsaveTimer`, `Spelunk[0][6]`, `WeeklyBoss.d_71`, `d_72`, `d_76`, `Ninja[102][9]`, `Sushi[5]` |
-| [sushi-station.md](sushi-station.md) | World 7 Sushi Station                                   | `Sushi`, `Lv0_<char>[20]`, `Spelunk[52]`, `Menagerie[3][10]`, `Menagerie[0][2]`                                                                                                                                                                     |
-| [world-map.md](world-map.md)         | Where a character is, and which maps it can teleport to | `CurrentMap_<char>`, `KLA_<char>`, `BuffsActive_<char>`                                                                                                                                                                                             |
+| Doc                                  | Feature                                                 | Keys                                                                                                                                                                                                                                                                  |
+| ------------------------------------ | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [construction.md](construction.md)   | World 3 Construction: Cogs, Flags, Buildings            | `CogO`, `CogM`, `FlagU`, `FlagP`, `Tower`, `Shrine`, and single fields of `KLA_<char>`, `Lv0_<char>[8]`, `CharacterClass_<char>`, `Atoms`, `BribeStatus`, `CauldronInfo`, `Gaming`, `Holes`, `Lab`, `TaskZZ2`, `Rift`, `Research`, `Spelunk`, `Menagerie`, `Sushi[5]` |
+| [minehead.md](minehead.md)           | World 7 Minehead                                        | `Research[7][4..6]`, `[7][8]`, `[7][9]`, `[8]`, and single fields of `Research[0]`, `Tower[23]`, `Spelunk[51]`, `[18][40]`, `Gaming[12]`, `WeeklyBoss.d_41`, `Ninja[102][9]`, `Menagerie[3][8]`, `Sushi[5]`, `TimeAway.GlobalTime`, `TimeAway.ShopRestock`            |
+| [research.md](research.md)           | World 7 Research, and which character is active         | `Research`, `Lv0_<char>[14]`, `[20]`, `Exp0_<char>[20]`, `ExpReq0_<char>[20]`, `PTimeAway_<char>`, `TimeAway.GlobalTime`, `TimeAway.ShopRestock`, `CloudsaveTimer`, `Spelunk[0][6]`, `WeeklyBoss.d_71`, `d_72`, `d_76`, `Ninja[102][9]`, `Sushi[5]`                   |
+| [sushi-station.md](sushi-station.md) | World 7 Sushi Station                                   | `Sushi`, `Lv0_<char>[20]`, `Spelunk[52]`, `Menagerie[3][10]`, `Menagerie[0][2]`                                                                                                                                                                                       |
+| [world-map.md](world-map.md)         | Where a character is, and which maps it can teleport to | `CurrentMap_<char>`, `KLA_<char>`, `BuffsActive_<char>`                                                                                                                                                                                                               |
 
 ## Key index
 
@@ -61,7 +62,7 @@ A new top-level key gets a row here even if it stays `unknown`. `src/shared/game
 
 Character names stand in `CogO`: the script replaces each with a made-up one (`Player_Hero1`, `Player_Hero2`, ...) and writes nothing while a name of the raw Save's `CogO` is left anywhere in the result.
 
-Today it holds four Saves of one account. `Sushi`, `Spelunk` and `Menagerie` are from an earlier day than the rest, because the Sushi Station's tests are pinned to that Board, and `KLA_<char>`, `CurrentMap_<char>` and `BuffsActive_<char>` are from a day later. The keys of [construction.md](construction.md) are from 2026-12-23 (#508): `CogO`, `CogM`, `FlagU`, `FlagP`, `Tower`, `Shrine`, `Atoms`, `BribeStatus`, `CauldronInfo`, `Gaming`, `Holes`, `Lab`, `TaskZZ2` and `Rift`. So one character's Construction level is 4480 in `Lv0_2`, while the Cogs are from level 4481.
+Today it holds four Saves of one account. `Sushi`, `Spelunk` and `Menagerie` are from an earlier day than the rest, because the Sushi Station's tests are pinned to that Board, and `KLA_<char>`, `CurrentMap_<char>` and `BuffsActive_<char>` are from a day later. The keys of [construction.md](construction.md) are from 2026-12-23 (#508): `CogO`, `CogM`, `FlagU`, `FlagP`, `Tower`, `Shrine`, `Atoms`, `BribeStatus`, `CauldronInfo`, `Gaming`, `Holes`, `Lab`, `TaskZZ2` and `Rift`; so is `CharacterClass_<char>` (#462). So one character's Construction level is 4480 in `Lv0_2`, while the Cogs are from level 4481.
 
 To refresh it:
 
@@ -71,7 +72,7 @@ To refresh it:
 
 To refresh **only some keys**, for a feature that is newly mapped while tests are pinned to the days of the others: `bun scripts/trim-save.ts <raw save file> --only CogO,CogM,Tower`. It replaces those keys of `data` in the committed file and leaves everything else as it is. Say above which keys are from which day.
 
-A key changes from `unknown` to `mapped` or `partly` in the same change that documents it; trim again so the Sample Save carries its value. The exceptions: `BundlesReceived`, `companion.l` and `OptLacc` stay `unknown` though [sushi-station.md](sushi-station.md#doublers) and [research.md](research.md#companions) say what they read of them, so the Sample Save carries no purchases; so do `ChestOrder` and `ChestQuantity` ([research.md](research.md#the-storage-chest)), so it carries no one's chest; and `QuestComplete_<char>`, `InventoryOrder_<char>` and `ItemQTY_<char>` ([world-map.md](world-map.md#keys), [construction.md](construction.md#fields-of-other-features)), so it carries no one's items; and `GemItemsPurchased` ([construction.md](construction.md#fields-of-other-features)), gem shop purchases. `Boats` stays `unknown` too until the next refresh from a raw Save: [research.md](research.md#what-some-grid-squares-wait-for) says what is read of it. `Ninja` is `partly`, but its value in the Sample Save is still empty: trimming again needs a raw Save, and none was at hand in #411.
+A key changes from `unknown` to `mapped` or `partly` in the same change that documents it; trim again so the Sample Save carries its value. The exceptions: `BundlesReceived`, `companion.l` and `OptLacc` stay `unknown` though [sushi-station.md](sushi-station.md#doublers), [minehead.md](minehead.md#doublers) and [research.md](research.md#companions) say what they read of them, so the Sample Save carries no purchases; so do `ChestOrder` and `ChestQuantity` ([research.md](research.md#the-storage-chest)), so it carries no one's chest; and `QuestComplete_<char>`, `InventoryOrder_<char>` and `ItemQTY_<char>` ([world-map.md](world-map.md#keys), [construction.md](construction.md#fields-of-other-features)), so it carries no one's items; and `GemItemsPurchased` ([construction.md](construction.md#fields-of-other-features)), gem shop purchases. `Boats` stays `unknown` too until the next refresh from a raw Save: [research.md](research.md#what-some-grid-squares-wait-for) says what is read of it. `Ninja` is `partly`, but its value in the Sample Save is still empty: trimming again needs a raw Save, and none was at hand in #411 or #559. So it cannot say whether the account has Emporium bonus 45 or 46 ([minehead.md](minehead.md#what-cuts-depth-charges)).
 
 ### The Local save's own keys
 
@@ -240,17 +241,17 @@ It is one localStorage value of the game's page, `<the page's address>:mySave`, 
 | `CauldronP2W`               | unknown | -                                     |
 | `CauldUpgLVs`               | unknown | -                                     |
 | `CauldUpgXPs`               | unknown | -                                     |
-| `CharacterClass_0`          | unknown | -                                     |
-| `CharacterClass_1`          | unknown | -                                     |
-| `CharacterClass_2`          | unknown | -                                     |
-| `CharacterClass_3`          | unknown | -                                     |
-| `CharacterClass_4`          | unknown | -                                     |
-| `CharacterClass_5`          | unknown | -                                     |
-| `CharacterClass_6`          | unknown | -                                     |
-| `CharacterClass_7`          | unknown | -                                     |
-| `CharacterClass_8`          | unknown | -                                     |
-| `CharacterClass_9`          | unknown | -                                     |
-| `CharacterClass_10`         | unknown | -                                     |
+| `CharacterClass_0`          | mapped  | [construction.md](construction.md)    |
+| `CharacterClass_1`          | mapped  | [construction.md](construction.md)    |
+| `CharacterClass_2`          | mapped  | [construction.md](construction.md)    |
+| `CharacterClass_3`          | mapped  | [construction.md](construction.md)    |
+| `CharacterClass_4`          | mapped  | [construction.md](construction.md)    |
+| `CharacterClass_5`          | mapped  | [construction.md](construction.md)    |
+| `CharacterClass_6`          | mapped  | [construction.md](construction.md)    |
+| `CharacterClass_7`          | mapped  | [construction.md](construction.md)    |
+| `CharacterClass_8`          | mapped  | [construction.md](construction.md)    |
+| `CharacterClass_9`          | mapped  | [construction.md](construction.md)    |
+| `CharacterClass_10`         | mapped  | [construction.md](construction.md)    |
 | `CharSAVED_0`               | unknown | -                                     |
 | `CharSAVED_1`               | unknown | -                                     |
 | `CharSAVED_2`               | unknown | -                                     |

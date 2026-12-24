@@ -3,8 +3,8 @@
 // Usage: runs as electrobun.config.ts `scripts.preBuild`, with Electrobun's Bun.
 //
 // Electrobun bundles one Bun entrypoint, and Bun does not follow
-// `new Worker(path)`, so the workers (the construction solver, the Sushi
-// Station's and the Research Script's planning, the Local save's reader) are
+// `new Worker(path)`, so the workers (the construction solver, the planning of
+// the Sushi Station, Research and Minehead, the Local save's reader) are
 // bundled here into out/workers/. build.copy ships them to Resources/app/workers/,
 // where their orchestrators load them from.
 
@@ -17,6 +17,7 @@ const result = await Bun.build({
     path.join(root, "src/bun/workers/construction-solver.worker.ts"),
     path.join(root, "src/bun/workers/sushi-planning.worker.ts"),
     path.join(root, "src/bun/workers/research-planning.worker.ts"),
+    path.join(root, "src/bun/workers/minehead-planning.worker.ts"),
     path.join(root, "src/bun/workers/local-save.worker.ts"),
   ],
   outdir: path.join(root, "out/workers"),

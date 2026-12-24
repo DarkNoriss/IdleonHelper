@@ -28,7 +28,18 @@ export const sampleConstruction = (
  *  where the parser passes over the name. */
 export type SavedCog = { name: string } & Record<string, unknown>;
 
-/** A made-up account that owns only these Cogs, by their place. No gem shop. */
+/** `CharacterClass_<char>` of every character: these for the first ones, and
+ *  Hunter, which makes Cogs, for the rest. */
+export const classes = (...first: unknown[]): Record<string, unknown> =>
+  Object.fromEntries(
+    Array.from({ length: 11 }, (_, i) => [
+      `CharacterClass_${i}`,
+      i < first.length ? first[i] : 22,
+    ])
+  );
+
+/** A made-up account that owns only these Cogs, by their place. No gem shop,
+ *  no Divine Knight and no Royal Guardian. */
 export const withCogs = (
   cogs: Record<number, SavedCog>,
   data: Record<string, unknown> = {}
@@ -39,5 +50,6 @@ export const withCogs = (
       Array.from({ length: 252 }, (_, place) => cogs[place]?.name ?? "Blank")
     ),
     CogM: JSON.stringify(cogs),
+    ...classes(),
     ...data,
   });

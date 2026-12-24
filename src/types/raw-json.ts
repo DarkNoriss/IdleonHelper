@@ -114,7 +114,7 @@ export type IdleonRawData = {
   /** The Buildings, the Build slots and the progress of new Cogs, a JSON-encoded
    *  list.
    *
-   * Used by: `parseConstructionSave`.
+   * Used by: `parseConstructionSave`, `parseMinehead`.
    * @see docs/game-data/construction.md */
   Tower?: string;
   /** World 3 merits and those of the other worlds, a JSON-encoded list of lists.
@@ -155,9 +155,11 @@ export type IdleonRawData = {
   /** Gaming (sprout / superbits) state — mixed-type array, JSON-encoded.
    *  `Gaming[12]` is the superbit-unlock string (concatenated letter markers,
    *  see `NUMBER_TO_LETTER`). Superbit 67 (`筒`) adds +100% to the
-   *  sushi-station surcharge sum; 33 gives Jewel Cogs (Construction).
+   *  sushi-station surcharge sum; 33 gives Jewel Cogs (Construction);
+   *  66 (`答`) cuts Depth Charges (Minehead).
    *
-   * @see docs/game-data/construction.md#fields-of-other-features */
+   * @see docs/game-data/construction.md#fields-of-other-features
+   * @see docs/game-data/minehead.md#what-cuts-depth-charges */
   Gaming?: (number | string)[] | string;
   /** Gem shop purchases, a JSON-encoded list of counts.
    *
@@ -208,8 +210,10 @@ export type IdleonRawData = {
    *  arrays.
    *
    * Used by: `parseResearch`, `src/parsers/research-grid.ts`,
-   * `parseSushiStation` (squares 125 and 189, Minehead opponents beaten).
-   * @see docs/game-data/research.md */
+   * `parseSushiStation` (squares 125 and 189, Minehead opponents beaten),
+   * `parseMinehead`.
+   * @see docs/game-data/research.md
+   * @see docs/game-data/minehead.md */
   Research?: string;
 
   /** Sailing state — JSON-encoded array.
@@ -221,23 +225,29 @@ export type IdleonRawData = {
 
   /** Equinox clouds and Weekly Boss state, a JSON-encoded object.
    *
-   * Used by: `computeGridAllMulti` (clouds 71, 72 and 76).
-   * @see docs/game-data/research.md#clouds */
+   * Used by: `computeGridAllMulti` (clouds 71, 72 and 76), `parseMinehead`
+   * (cloud 41).
+   * @see docs/game-data/research.md#clouds
+   * @see docs/game-data/minehead.md#what-cuts-depth-charges */
   WeeklyBoss?: string | Record<string, unknown>;
 
   /** Spelunking save data, a JSON-encoded array of arrays.
    *
    * Used by: `parseSushiStation` (Doublers), `src/parsers/alchemy.ts`,
    * grimoire, tesseract and compass (cost-discount inputs),
-   * `readSquareConditions` (Lore Boss 7).
+   * `readSquareConditions` (Lore Boss 7), `parseMinehead` (doubled upgrades,
+   * Legend talent 40).
    * @see docs/game-data/sushi-station.md
+   * @see docs/game-data/minehead.md
    * @see docs/game-data/research.md#what-some-grid-squares-wait-for */
   Spelunk?: string;
 
   /** Menagerie state, a JSON-encoded array of arrays.
    *
-   * Used by: `parseSushiStation` (Doublers owned).
-   * @see docs/game-data/sushi-station.md */
+   * Used by: `parseSushiStation` (Doublers owned), `parseMinehead` (Minehead
+   * Doublers owned).
+   * @see docs/game-data/sushi-station.md
+   * @see docs/game-data/minehead.md#doublers */
   Menagerie?: string;
 
   // ── Sushi station / world-7 ─────────────────────────────────────────────
@@ -245,7 +255,8 @@ export type IdleonRawData = {
    *  upgrade levels, Fires, fuel/bucks/Shakers, discovery, Knowledge).
    *
    * Used by: `parseSushiStation`, `src/parsers/alchemy.ts` (unique sushi),
-   * `boardFromSave` (`src/shared/sushi/board.ts`).
+   * `boardFromSave` (`src/shared/sushi/board.ts`), `parseMinehead` (kinds of
+   * Sushi found).
    * @see docs/game-data/sushi-station.md */
   Sushi?: string;
 
@@ -257,6 +268,13 @@ export type IdleonRawData = {
    * `parseSushiStation` (Research level gating the shop).
    * @see docs/game-data/research.md#characters */
   [lv0Key: `Lv0_${number}`]: number[] | undefined;
+
+  /** Key `CharacterClass_<char>`: the character's class; 12 is Divine Knight,
+   *  16 Royal Guardian.
+   *
+   * Used by: `parseConstructionSave`.
+   * @see docs/game-data/construction.md#which-player-cog-is-which-character */
+  [classKey: `CharacterClass_${number}`]: number | undefined;
 
   /** Key `Exp0_<char>`; `[20]` is the character's Research EXP towards the next
    *  level.

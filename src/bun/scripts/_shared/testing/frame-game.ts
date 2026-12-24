@@ -54,14 +54,6 @@ export const createFrameGame = (backend: TestBackend, frame: string): Game => {
       });
       return isTarget(asked) ? sightings.target : sightings;
     }) as unknown as Game["look"],
-    readText: (request: ReadTextRequest) =>
-      ask("readText", {
-        ...request,
-        glyphs: request.glyphs.map(({ text, image }) => ({
-          text,
-          image: resolveImagePath(image, ASSETS),
-        })),
-      }),
     readSlots: (request: ReadSlotsRequest) =>
       ask("readSlots", {
         ...request,
@@ -73,11 +65,25 @@ export const createFrameGame = (backend: TestBackend, frame: string): Game => {
           })),
         },
       }),
+    readText: (request: ReadTextRequest) =>
+      ask("readText", {
+        ...request,
+        glyphs: request.glyphs.map(({ text, image }) => ({
+          text,
+          image: resolveImagePath(image, ASSETS),
+        })),
+      }),
     classify: async (request: ClassifyRequest) =>
       (
         await ask<{ results: Awaited<ReturnType<Game["classify"]>> }>(
           "classify",
-          { threshold: gameDefaults.threshold, ...request }
+          {
+            threshold: gameDefaults.threshold,
+            ...request,
+            templates: request.templates.map((image) =>
+              resolveImagePath(image, ASSETS)
+            ),
+          }
         )
       ).results,
   };

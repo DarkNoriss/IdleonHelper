@@ -5,12 +5,12 @@ import { describe, expect, test } from "bun:test";
 import sampleSave from "../../../../../docs/game-data/sample-save.json";
 import type { RawJson } from "../../../../types/raw-json";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
+import type { WayHome } from "../../_shared/away/way-home";
 import { createAfterRestart } from "./after-restart";
 import { beforeAuto, runResearchAuto } from "./auto";
 import { createAutoSim } from "./testing/auto-sim";
 import { createSim, type SimState } from "./testing/game-sim";
 import { runObservationTrip } from "./trip";
-import type { WayHome } from "./way-home";
 
 const MIN = 60_000;
 const ITEM = "item-1";

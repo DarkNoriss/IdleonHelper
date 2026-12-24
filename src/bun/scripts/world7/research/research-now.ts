@@ -15,11 +15,11 @@ import type { GridShape, Lens, ResearchData } from "../../../../types/research";
 import type { Whereabouts } from "../../../../types/whereabouts";
 import type { RunSave } from "../../../save/run-save";
 import type { SaveSnapshot } from "../../../save/save-holder";
+import type { BackFromBefore } from "../../_shared/away/way-home";
 import type { BuyMemory } from "./buy-memory";
 import type { LensMemory } from "./lens-memory";
 import type { ResearchTripMemory } from "./memory";
 import type { ShapeLayout, ShapeMemory } from "./shape-memory";
-import type { BackFromBefore } from "./way-home";
 
 /** What the Runs left in the game, kept while the app runs. */
 export type Memories = {
