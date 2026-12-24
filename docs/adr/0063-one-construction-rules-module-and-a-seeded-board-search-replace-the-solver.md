@@ -12,7 +12,7 @@ Everything known about **Construction** lives in one pure module in `src/shared`
 4. **Pruning**: every change that adds less than 0.05% to the goal per drag is taken back. A joined Excogia square goes back whole or not at all: taken apart it boosts nothing, though the numbers in the **Save** still show its boost.
 5. **Buildings**: a ranking by the **Building order**.
 
-A board is laid again only when the plan gains at least 1% of the goal: the weighted mean of the three rates, not one of them. Drags have no upper limit.
+A board is laid again only when the plan gains at least 1% of the goal: the weighted mean of the three rates, not one of them. Drags that only seat the characters by ADR 0066 need no gain. Drags have no upper limit.
 
 The search ends after a fixed number of steps from a fixed seed, not after a time, so the same Save always gives the same plan. The number is set so that it takes about 5 s on the supervisor's PC. It runs in a worker (ADR 0014) and has no fallback on the thread.
 

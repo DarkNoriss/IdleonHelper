@@ -102,7 +102,7 @@ describe("the Sample Save's plan", () => {
     expect(staying).toEqual([]);
   });
 
-  // The Royal Guardian and the Divine Knight are 57 and 58 (ADR 0066).
+  // 57 and 58 are taken to be the Royal Guardian and the Divine Knight (ADR 0066).
   it.each(GOALS)("has only the two builders on the board, for %s", (goal) => {
     const { layout } = planned(goal);
     const characters = (from: number, to: number) =>
@@ -322,6 +322,28 @@ describe("a Divine Knight and a Hunter", () => {
       drags: [],
       gain: 0,
     });
+  });
+
+  it("stay where the plan has them when one lay on the only Spare place", () => {
+    const save = {
+      ...onlyOpen(
+        withCogs(
+          {
+            40: { name: "Cog3A00", a: 5 },
+            105: player(1),
+            108: player(2, { a: 10 }),
+          },
+          classes(12)
+        ),
+        [40]
+      ),
+      sparePlacesUsable: { atLeast: 1, exact: true },
+    };
+    const { layout, drags } = plan(save);
+    expect(layout[40]).toBe(105);
+    const account = constructionCogs(save);
+    expect(playOnPaper(account, account.layout, drags)).toEqual(layout);
+    expect(plan(save, "auto", { layout }).drags).toEqual([]);
   });
 
   it("leave a worse board behind when the Hunter was on it too", () => {

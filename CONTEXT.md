@@ -543,7 +543,7 @@ _Avoid_: Gear, item
 
 **Player cog**:
 A character placed as a **Cog**. It is the only kind that earns Construction EXP, and off the board the same character makes new **Cogs**.
-The Divine Knight and the Royal Guardian, its Master Class, always lie on the board; the others sit on the **Cog shelf**.
+The Divine Knight and the Royal Guardian, its Master Class, belong on the board; the others belong on the **Cog shelf**.
 _Avoid_: Character cog, player
 
 **Cog shelf**:

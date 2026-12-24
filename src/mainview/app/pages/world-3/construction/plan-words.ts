@@ -71,6 +71,18 @@ const RATES: readonly (keyof Rates)[] = [
   "flaggyRate",
 ];
 
+/** What a plan's gain is worth. Below 1% the search found nothing: the drags
+ *  are only those that seat the characters (ADR 0066). */
+const gainText = (gain: number): string => {
+  const size = percent(Math.abs(gain) * 100);
+  if (size === percent(0)) {
+    return "as good as now for the Cog board goal";
+  }
+  return gain < 0
+    ? `${size} worse for the Cog board goal, as the characters go where they belong`
+    : `${size} better for the Cog board goal`;
+};
+
 /** What the Cog board row says of the plan; null while there is none. */
 export const boardPlanText = (
   state: BoardPlanState
@@ -90,13 +102,8 @@ export const boardPlanText = (
     return times === "" ? [] : [`${RATE_NAMES[rate]} ${times}`];
   });
   return {
-    now: `${count(drags.length, "drag lays", "drags lay")} ${gain < 0 ? "the Cog board with every character in its place" : "a better Cog board"}`,
-    more: [
-      ...rates,
-      gain < 0
-        ? `${percent(-gain * 100)} worse for the Cog board goal, as the other characters go to the makers`
-        : `${percent(gain * 100)} better for the Cog board goal`,
-    ].join(" · "),
+    now: `${count(drags.length, "drag lays", "drags lay")} ${gain < 0.01 ? "the Cog board with every character in its place" : "a better Cog board"}`,
+    more: [...rates, gainText(gain)].join(" · "),
   };
 };
 

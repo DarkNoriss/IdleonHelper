@@ -25,7 +25,7 @@ export type CharacterRoles = {
  *
  * The Save does not say which Player cog is which character, so this is a
  * guess: the Player cogs with the highest build rate of their own are the ones
- * of these two classes, whose talents raise it. The levels of the others are
+ * of these two classes. The levels of the others are
  * dealt out in the order of their build rates, from the lowest up: when a
  * character has no Player cog, a level is then rather too low than too high.
  */

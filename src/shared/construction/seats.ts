@@ -44,57 +44,75 @@ export const seatCharacters = (
     at[to] = id;
   };
 
-  // The board first: a character that leaves its maker makes room there.
-  const staying: number[] = [];
-  for (const id of roles.board) {
-    const start = at.indexOf(id);
-    if (start < BOARD_PLACES) {
-      continue;
+  /** Seats those of the board; the ids of the ones that find no room. */
+  const seatOnBoard = (): number[] => {
+    const staying: number[] = [];
+    for (const id of roles.board) {
+      const start = at.indexOf(id);
+      if (start < BOARD_PLACES) {
+        continue;
+      }
+      const board = freeIn(0, BOARD_PLACES);
+      const gap = board.find((place) => at[place] === EMPTY);
+      if (gap !== undefined) {
+        move(id, gap);
+        continue;
+      }
+      // Any plain Cog makes way, as the search lays the board anew.
+      const plain = board.find((place) => {
+        const cog = cogs[at[place]!]!;
+        return cog.kind !== "player" && excogiaOffset(cog) === null;
+      });
+      const spare = isMaker(start)
+        ? freeIn(SPARE_FROM, SIDE_FROM).find((place) => at[place] === EMPTY)
+        : start;
+      if (plain === undefined || spare === undefined) {
+        staying.push(id);
+        continue;
+      }
+      const cog = at[plain]!;
+      move(id, plain);
+      at[spare] = cog;
     }
-    const board = freeIn(0, BOARD_PLACES);
-    const gap = board.find((place) => at[place] === EMPTY);
-    if (gap !== undefined) {
-      move(id, gap);
-      continue;
-    }
-    // Any plain Cog makes way, as the search lays the board anew.
-    const plain = board.find((place) => {
-      const cog = cogs[at[place]!]!;
-      return cog.kind !== "player" && excogiaOffset(cog) === null;
-    });
-    const spare = isMaker(start)
-      ? freeIn(SPARE_FROM, SIDE_FROM).find((place) => at[place] === EMPTY)
-      : start;
-    if (plain === undefined || spare === undefined) {
-      staying.push(id);
-      continue;
-    }
-    const cog = at[plain]!;
-    move(id, plain);
-    at[spare] = cog;
-  }
+    return staying;
+  };
 
-  // From the best maker down, so that a place one leaves goes to the next.
   const fastestFirst = [...roles.makers.keys()].sort(
     (a, b) => cogs[b]!.own.buildRate - cogs[a]!.own.buildRate
   );
-  for (let maker = COG_MAKERS.length - 1; maker >= 0; maker--) {
-    const first = BOARD_PLACES + maker * MAKER_PLACES;
-    for (const place of places(first, first + MAKER_PLACES)) {
-      const next =
-        at[place] === EMPTY
-          ? fastestFirst.find((id) => {
-              const now = at.indexOf(id);
-              return (
-                roles.makers.get(id)! > COG_MAKERS[maker]!.aboveLevel &&
-                !(isMaker(now) && makerAt(now) >= maker)
-              );
-            })
-          : undefined;
-      if (next !== undefined) {
-        move(next, place);
+  /** From the best maker down, so that a place one leaves goes to the next. */
+  const seatAtMakers = (): void => {
+    for (let maker = COG_MAKERS.length - 1; maker >= 0; maker--) {
+      const first = BOARD_PLACES + maker * MAKER_PLACES;
+      for (const place of places(first, first + MAKER_PLACES)) {
+        const next =
+          at[place] === EMPTY
+            ? fastestFirst.find((id) => {
+                const now = at.indexOf(id);
+                return (
+                  roles.makers.get(id)! > COG_MAKERS[maker]!.aboveLevel &&
+                  !(isMaker(now) && makerAt(now) >= maker)
+                );
+              })
+            : undefined;
+        if (next !== undefined) {
+          move(next, place);
+        }
       }
     }
+  };
+
+  // The board first: a character that leaves its maker makes room there. One
+  // that leaves a Spare place makes room for those that found none.
+  let staying = seatOnBoard();
+  seatAtMakers();
+  while (staying.length > 0) {
+    const left = seatOnBoard();
+    if (left.length === staying.length) {
+      break;
+    }
+    staying = left;
+    seatAtMakers();
   }
   return { layout: at, staying };
 };

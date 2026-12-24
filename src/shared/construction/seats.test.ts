@@ -131,6 +131,20 @@ describe("a builder", () => {
     expect(seats(save).staying).toEqual([105]);
     expect(placesOf(save, [105, 40])).toEqual([105, 40]);
   });
+
+  it("comes on by the Spare place that another character leaves", () => {
+    const save = {
+      ...oneOpen(
+        withCogs(
+          { 40: plain, 105: player(1, 9000), 108: player(2, 50) },
+          { ...classes(12), ...levels() }
+        )
+      ),
+      sparePlacesUsable: { atLeast: 1, exact: true },
+    };
+    expect(seats(save).staying).toEqual([]);
+    expect(placesOf(save, [105, 40, 108])).toEqual([40, 108, MAKER.ulti + 1]);
+  });
 });
 
 const oneOpen = (save: ConstructionSave): ConstructionSave => ({

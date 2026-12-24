@@ -4,7 +4,7 @@ _#578, the supervisor's rule. Replaces the section "When a character leaves its 
 
 Every Divine Knight and Royal Guardian lies on the **Cog board**, as Construction is what they specialize in. Every other character sits on the **Cog shelf**, at the best maker (Ulti, then Superb, Decent, Nooby) that has a free place and takes its Construction level. **Construction Auto** seats them so by itself.
 
-The seating comes first and the search second. The search may lay these two anywhere on the board, but neither takes a character off the shelf nor sends one there. So a plan may be **worse than the present board**, when other characters lie on it: then the page says how much, and that the rule is why. A character that already sits at a better maker stays; when several want one place, the fastest builder gets it.
+The seating comes first and the search second. The search may lay these two anywhere on the board, but neither takes a character off the shelf nor sends one there. So a plan may be **worse than the present board**, when other characters lie on it: then the page says how much, and that the rule is why. A character that already sits at a better maker stays; when several want one place, the one with the highest build rate gets it.
 
 ## What it costs
 
