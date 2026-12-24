@@ -156,6 +156,7 @@ Not in the Save: which map an Observation is on is in `src/shared/research/table
 
 **The sparkles after an arrival** (worked out from the game's own maps in #394; seen live for Observations 26, 27 and 28). Where the character arrives depends on the map it comes from, and the camera follows it, so the same sparkles are in view after one way and not after another. `src/shared/research/arrivals.ts` holds each Observation's point on the Frame by the map before it.
 
+- They can leave that point while the character stays: at Observation 28 the panel went 1.6 s after a miss, and minutes later the sparkles did not answer at the arrival's point or 40 pixels around it. After a new arrival they did (24 December 2026, 2 of 2). Why is `unknown`; a character that is pushed, and the camera with it, is a `guess`.
 - The panel stands above the sparkles: its first line 84 pixels up, its right end 91 pixels to the right. Observation 33's panel is always behind the top of the Game window, so its number cannot be read and it is left to the player, like 13 and 17, which are on maps without a point.
 - Observation 4 is never in view on arrival: the character has to go down a rope. The click for it is worked out, not tried (`guess`).
 

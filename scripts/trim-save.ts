@@ -22,6 +22,7 @@ import {
   characterNames,
   namesLeft,
   parseKeyIndex,
+  parseRawSave,
   refreshSample,
   trimSave,
 } from "../src/shared/game-data/key-index";
@@ -40,15 +41,7 @@ if (!rawPath) {
   process.exit(1);
 }
 
-let raw = JSON.parse(readFileSync(rawPath, "utf8")) as Record<string, unknown>;
-const persisted = (raw.state as { rawJson?: unknown } | undefined)?.rawJson;
-if (typeof persisted === "string") {
-  raw = JSON.parse(persisted) as Record<string, unknown>;
-}
-
-if (typeof raw.save === "object" && raw.save !== null) {
-  raw = raw.save as Record<string, unknown>;
-}
+const raw = parseRawSave(readFileSync(rawPath, "utf8"));
 
 const index = parseKeyIndex(readFileSync(path.join(DOCS, "README.md"), "utf8"));
 const only = values.only?.split(",").map((key) => key.trim());

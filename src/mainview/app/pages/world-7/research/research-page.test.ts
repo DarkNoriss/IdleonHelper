@@ -7,6 +7,11 @@ import * as parserModule from "@/parsers/research";
 import * as buyModule from "@/shared/research/buy-plan";
 import * as planModule from "@/shared/research/lens-plan";
 import { assumedMultiplier } from "@/shared/research/lens-plan";
+import {
+  type BuyAnswer,
+  type PlanAnswer,
+  planJob,
+} from "@/shared/research/plan";
 import { lensSum } from "@/shared/research/rules";
 import { SQUARES } from "@/shared/research/tables";
 import type { ResearchBuy, ResearchTripState } from "@/types/scripts";
@@ -18,7 +23,6 @@ import type { JobKey } from "./jobs";
 import type { LayoutView } from "./layout-switch";
 import { LENSES_LABEL } from "./lenses-action";
 import { NO_RATE, type RateWatch } from "./measured-rate";
-import { type BuyAnswer, type PlanAnswer, planJob } from "./plan-job";
 import { createResearchPlanner } from "./plan-off-thread";
 import { ResearchPage, ResearchView } from "./research-page";
 import { type ScreenRate, screenRate } from "./screen-rate";
@@ -121,13 +125,13 @@ describe("the four rows", () => {
     ]);
   });
 
-  it("are the page's only buttons, with the trip's, the buys', the Lenses' and the open board's three layouts", () => {
+  it("are the page's only buttons, with the trip's, the buys', the Lenses' and the open board's three layouts, and each has its switch", () => {
     expect(render().match(/<button/g)).toHaveLength(4 + 3 + 3);
     expect(render(saveText(), "buy").match(/<button/g)).toHaveLength(4 + 3 + 3);
     expect(render(saveText(), "shapes").match(/<button/g)).toHaveLength(
       4 + 3 + 3
     );
-    expect(render()).not.toContain("<input");
+    expect(render().match(/<input/g)).toHaveLength(4);
   });
 });
 

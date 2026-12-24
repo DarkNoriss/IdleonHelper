@@ -26,6 +26,17 @@ const LENS_WAIT_MS = 5 * MINUTE_MS;
 /** Research Auto's jobs, in the order it plays them. */
 export type ResearchJob = "observations" | "buy" | "lenses" | "shapes";
 
+/** Which jobs Research Auto does; the others are the player's. */
+export type ResearchSwitches = Readonly<Record<ResearchJob, boolean>>;
+
+/** Every job on, as a new player gets them. */
+export const ALL_JOBS: ResearchSwitches = {
+  observations: true,
+  buy: true,
+  lenses: true,
+  shapes: true,
+};
+
 /** Whether an Observation trip can go for an Observation, by Observation
  *  (`reachOf` in trip.ts). One left out is not known. */
 export type Reach = ReadonlyMap<number, boolean>;
@@ -40,6 +51,9 @@ export type DueSave = {
   /** Seconds of the game's clock to the daily reset. */
   secondsToReset: number | null;
   reach: Reach;
+  /** The Research Points that missing bonuses give, as the screen last showed
+   *  them; null before it did. */
+  hiddenPoints?: number | null;
 };
 
 /** What the decision needs of a plan for that Save. */
@@ -95,6 +109,9 @@ export type News = "level" | "square" | "lens" | "shape" | "observation";
 export type DueReason =
   | { kind: "trip"; rolls: number; observations: number[] }
   | { kind: "buys"; count: number }
+  /** Bonuses counted as 0 hide the Research Points: it takes one look at the
+   *  Research screen. */
+  | { kind: "pointsOnScreen" }
   /** The Save holds no Lens before the Research screen was opened, so no plan
    *  can place the first one: it takes the visit. */
   | { kind: "firstLens" }
@@ -108,6 +125,10 @@ export type DueReason =
 export type NotDueReason =
   | {
       kind:
+        /** The player's: its switch is off. */
+        | "off"
+        /** The screen was too far off the formula to plan by it. */
+        | "formulaOff"
         | "levelZero"
         | "allFound"
         | "noRoll"
@@ -127,13 +148,7 @@ export type NotDueReason =
 
 export type UnknownReason =
   | {
-      kind:
-        | "levelUnknown"
-        | "rollsUnknown"
-        /** Bonuses counted as 0 hide the Research Points. */
-        | "pointsUnknown"
-        | "planning"
-        | "noPlan";
+      kind: "levelUnknown" | "rollsUnknown" | "planning" | "noPlan";
     }
   | { kind: "wayUnknown"; rolls: number; observations: number[] };
 
@@ -227,7 +242,7 @@ const dependsOn = (job: ResearchJob, save: DueSave): string => {
     return JSON.stringify([
       level,
       levels,
-      pointsToSpend(account),
+      pointsToSpend(account, save.hiddenPoints),
       conditions,
       wasLensPlaced(account),
     ]);
@@ -295,6 +310,10 @@ export type DueInput = {
   /** null before the first Run. */
   lastRuns: LastRuns | null;
   now: number;
+  /** All on when left out. */
+  switches?: ResearchSwitches;
+  /** Whether the layout is left alone, since the formula is off. */
+  isFormulaOff?: boolean;
 };
 
 /** The input with the account at hand. */
@@ -342,16 +361,16 @@ const buyDue = ({ account, save, plan, lastRuns, now }: Known): Verdict => {
   if (!wasLensPlaced(account)) {
     return notDue({ kind: "noLensPlaced" });
   }
-  const points = pointsToSpend(account);
-  if (points === null) {
-    return unknown({ kind: "pointsUnknown" });
-  }
+  const points = pointsToSpend(account, save.hiddenPoints);
   if (points === 0) {
     return notDue({ kind: "noPoint" });
   }
   const settled = settledReason("buy", save, lastRuns, now);
   if (settled !== null) {
     return notDue(settled);
+  }
+  if (points === null) {
+    return due({ kind: "pointsOnScreen" });
   }
   if (typeof plan === "string") {
     return withoutPlan(plan);
@@ -431,11 +450,18 @@ export const decideDue = (input: DueInput): Verdicts => {
     return everyJob(notDue({ kind: "levelZero" }));
   }
   const known = { ...input, account, lastRuns: leftFor(save, input.lastRuns) };
+  const { switches = ALL_JOBS, isFormulaOff = false } = input;
+  const unlessOff = (job: ResearchJob, decide: () => Verdict): Verdict =>
+    switches[job] ? decide() : notDue({ kind: "off" });
+  const layout = (job: "lenses" | "shapes"): Verdict =>
+    unlessOff(job, () =>
+      isFormulaOff ? notDue({ kind: "formulaOff" }) : layoutDue(job, known)
+    );
   return {
-    observations: tripDue(known),
-    buy: buyDue(known),
-    lenses: layoutDue("lenses", known),
-    shapes: layoutDue("shapes", known),
+    observations: unlessOff("observations", () => tripDue(known)),
+    buy: unlessOff("buy", () => buyDue(known)),
+    lenses: layout("lenses"),
+    shapes: layout("shapes"),
   };
 };
 
@@ -447,7 +473,7 @@ export const nextLook = ({
   receivedAt,
   lastRuns: anyRuns,
   now,
-}: Omit<DueInput, "plan"> & {
+}: Pick<DueInput, "save" | "lastRuns" | "now"> & {
   /** When the app got the Save, by our clock. The game's runs slower, so the
    *  seconds to the reset count from here. */
   receivedAt: number;

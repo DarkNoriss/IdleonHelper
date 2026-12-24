@@ -1,6 +1,6 @@
 # The Research multiplier is measured, not added up from its sources
 
-_#370, on the findings of #363, #365 and #367. The rate from two Saves is built and on the Research page (#410). The one-use `lenses` mode reads the total rate on the screen (#411), and the one-use `shapes` mode measures the additive part (#415)._
+_#370, on the findings of #363, #365 and #367. The rate from two Saves is built and on the Research page (#410). The one-use `lenses` mode reads the total rate on the screen (#411), and the one-use `shapes` mode measures the additive part (#415). **Research Auto** does both, and measures the additive part by its buys too (#420)._
 
 About 40 sources across the game multiply Research EXP. The **Research** **Script** and page do not add them up. They compute the part a plan can change (the **Lenses**, **Insight**, **Grid shapes** and **EXP squares**) from the **Save**, and measure the rest as one number.
 

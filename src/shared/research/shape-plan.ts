@@ -20,6 +20,7 @@ import {
   insightPerHour,
   lensSum,
   type PlacedLens,
+  playForward,
   type ResearchBonus,
   squareBonus,
 } from "./rules";
@@ -559,19 +560,21 @@ export type LayoutPlans = {
  * and the one that earns more is the plan (ADR 0056).
  */
 const longPlanner = (
-  input: ShapePlanInput
+  input: ShapePlanInput,
+  /** Nobody moves the Lenses again: they lie where they are. */
+  lensesStay = false
 ): ((lenses: readonly PlacedLens[]) => LongShapePlan) => {
   const { counted: _, ...account } = input.account;
   const { multiplier, shapes: lying } = input;
   const known = new Map<string, number>();
   const earned = (squares: readonly GridSquare[]): number => {
     const name = EXP_SQUARES.map((i) => squares[i]?.shape).join();
+    const of = { ...account, squares };
     const found =
       known.get(name) ??
-      playPlanned(
-        { account: { ...account, squares }, multiplier },
-        HORIZON_DAYS
-      );
+      (lensesStay
+        ? playForward(of, multiplier, HORIZON_DAYS * 24).value.earned
+        : playPlanned({ account: of, multiplier }, HORIZON_DAYS));
     known.set(name, found);
     return found;
   };
@@ -615,9 +618,23 @@ export const planShapesAlone = (input: ShapePlanInput): LongShapePlan =>
 
 /**
  * Lenses first, for the shapes as they lie, then the shapes for those Lenses.
- * When square 52, 72 or 93 changed its owner, both are planned again.
+ * When square 52, 72 or 93 changed its owner, both are planned again. With one
+ * of the two left to the player, the other is planned for it as it lies.
  */
-export const planLayout = (input: ShapePlanInput): LayoutPlans => {
+export const planLayout = (
+  input: ShapePlanInput,
+  leftToPlayer: { lenses: boolean; shapes: boolean } = {
+    lenses: false,
+    shapes: false,
+  }
+): LayoutPlans => {
+  if (leftToPlayer.lenses || leftToPlayer.shapes) {
+    const lenses = planLenses(input);
+    const placed = leftToPlayer.lenses
+      ? input.account.lenses
+      : lenses.invest.lenses;
+    return { lenses, shapes: longPlanner(input, leftToPlayer.lenses)(placed) };
+  }
   const { counted: _, ...account } = input.account;
   const { multiplier } = input;
   const lenses = planLenses(input);
