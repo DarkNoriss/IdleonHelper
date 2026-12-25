@@ -530,25 +530,29 @@ describe("Auto", () => {
     expect(layout.indexOf(109)).toBeLessThan(96);
   });
 
-  it.each([
+  describe.each([
     ["far", SAVE, FAR],
     ["near", withLeft(0.3), MEASURED_FOR],
-  ] as const)(
-    "chooses the same whichever board lies there, %s",
-    (_, save, weights) => {
-      const options = { steps: 40_000 };
-      for (const laid of [MEASURED_FOR, FAR]) {
-        const { layout } = planCogs(save, laid, options);
-        expect(planCogs(save, "auto", { ...options, layout }).weights).toEqual(
-          weights
-        );
-      }
+  ] as const)("on a Save that is %s", (_, save, weights) => {
+    const options = { steps: 40_000 };
+
+    it.each([
+      ["1 : 1 : 4", MEASURED_FOR],
+      ["0.05 : 1 : 4", FAR],
+    ] as const)("chooses the same from the board for %s", (__, laid) => {
+      const { layout } = planCogs(save, laid, options);
+      expect(planCogs(save, "auto", { ...options, layout }).weights).toEqual(
+        weights
+      );
+    });
+
+    it("chooses the same from today's board, and then moves nothing", () => {
       const { layout, weights: chosen } = planCogs(save, "auto", options);
       expect(chosen).toEqual(weights);
       expect(planCogs(save, "auto", { ...options, layout })).toMatchObject({
         weights,
         drags: [],
       });
-    }
-  );
+    });
+  });
 });
