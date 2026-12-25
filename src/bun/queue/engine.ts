@@ -946,7 +946,12 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
 
     isAdhocRunning: (itemId: string): boolean => adhocRuns.has(itemId),
 
-    remove: (itemId: string): void => {
+    remove: (
+      itemId: string,
+      /** The app takes out what it put in: a Queue that this empties was not
+       *  emptied by the player. */
+      { isByApp = false }: { isByApp?: boolean } = {}
+    ): void => {
       const adhoc = adhocRuns.get(itemId);
       if (adhoc) {
         adhoc.run.cancel();
@@ -971,7 +976,9 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
         logger.log(`queue: removed ${item.scriptName} (${itemId})`);
       }
       emit();
-      tellIfEmptied();
+      if (!isByApp) {
+        tellIfEmptied();
+      }
       tellRemoved();
       scheduleTick();
     },
@@ -1018,6 +1025,20 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       emit();
       scheduleTick();
       return true;
+    },
+
+    /**
+     * Takes back what `runNext` was asked for and that is not in progress. The
+     * item stays; `nextRunAt` gives it its own time again, null leaves it.
+     */
+    withdraw: (itemId: string, ask: RunAsk, nextRunAt: number | null): void => {
+      asks.drop(itemId, ask);
+      const item = queue.find((i) => i.itemId === itemId);
+      if (item?.status === "queued" && nextRunAt !== null) {
+        item.nextRunAt = nextRunAt;
+      }
+      emit();
+      scheduleTick();
     },
 
     /**

@@ -14,7 +14,7 @@ import { errorMessage } from "../../shared/error-message";
 import type { QueueItem, ScriptMap } from "../../types/scripts";
 import type { QueueEngine } from "../queue/engine";
 import type { OwnerMark } from "../queue/owner-mark";
-import { comesAgain, type RunEnd } from "../queue/run-asks";
+import { comesAgain, type RunAsk, type RunEnd } from "../queue/run-asks";
 import { type AutoResult, nextRunAtOf } from "../scripts/define-script";
 import { replaceFile } from "../utils/replace-file";
 import {
@@ -34,8 +34,8 @@ const TRIES = 2;
 /** How long the Autos wait after a step for the list to tell of the next one,
  *  which goes before their own looks. */
 const BETWEEN_STEPS_MS = 10_000;
-/** How long "run today's now" may take until its first step is asked for: a plan
- *  must not start hours later, with nobody there. */
+/** How long a plan by "run today's now" may go without a Run of it starting: it
+ *  must not send input hours later, with nobody there. */
 const ONCE_WAITS_MS = 30 * 60_000;
 /** How long the Autos are held for a list that does not tell of the next step.
  *  The game's Saves reach the app about every 5 minutes, so three in a row did
@@ -68,7 +68,7 @@ export type DailyAutoDeps = {
   steps: readonly DailyStep[];
   queue: Pick<
     QueueEngine,
-    "get" | "isAuto" | "enqueue" | "remove" | "runNext" | "goOn"
+    "get" | "isAuto" | "enqueue" | "remove" | "runNext" | "withdraw" | "goOn"
   >;
   /** The args an Auto is started with, as its page has them now; null until the
    *  window has told. Never defaults: they may spend what the player switched
@@ -220,7 +220,11 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
    *  start the button is there. */
   let once: "asked" | "playing" | null = null;
   /** The step whose Run the Queue was asked for and that has not ended. */
-  let asked: { readonly stepId: string } | null = null;
+  let asked: {
+    readonly step: DailyStep;
+    /** Takes it back before it has started. */
+    readonly withdraw: () => void;
+  } | null = null;
   /** The Due list as last published. It looks at a new Save before the Daily
    *  Auto hears of that, so it is updating by then. */
   let list: DueListState | null = null;
@@ -484,7 +488,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
         ...kept,
         borrowed: kept.borrowed.filter((id) => id !== scriptId),
       };
-      queue.remove(itemId);
+      queue.remove(itemId, { isByApp: true });
     }
   };
 
@@ -616,7 +620,45 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     };
   };
 
+  /** The button's plan waits for a Run of it to start, from `from` on. */
+  const limitOnce = (from: number): void => {
+    stopOnceTimer();
+    onceTimer = setTimeout(
+      () => {
+        onceTimer = null;
+        dropOnce();
+      },
+      Math.max(0, from - now()) + ONCE_WAITS_MS
+    );
+  };
+
+  const stopOnceTimer = (): void => {
+    if (onceTimer !== null) {
+      clearTimeout(onceTimer);
+      onceTimer = null;
+    }
+  };
+
+  /** No Run of the button's plan is in progress when this is called. */
+  const dropOnce = (): void => {
+    if (once === null) {
+      return;
+    }
+    once = null;
+    isOnceLate = true;
+    log(
+      "warn",
+      `no Run of the button's plan could start for ${ONCE_WAITS_MS / 60_000} minutes: what is left of it is dropped`
+    );
+    asked?.withdraw();
+    asked = null;
+    go();
+  };
+
   const ask = (step: DailyStep, item: QueueItem): void => {
+    // Its own time, which asking for it changes.
+    const { nextRunAt } = item;
+    let hasStarted = false;
     const before = recordOf(kept.day, step);
     setStep(step, { ...before, state: "asked", why: null, againAt: null });
     // Nothing is asked for that an app start would not know of.
@@ -624,21 +666,26 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       setStep(step, before);
       return;
     }
-    const mine = { stepId: step.id };
+    const mine = {
+      step,
+      withdraw: (): void => {
+        setStep(step, before);
+        // One that was cut off or paused runs again by itself at once.
+        queue.withdraw(item.itemId, runAsk, hasStarted ? null : nextRunAt);
+      },
+    };
     asked = mine;
     listTold();
-    if (onceTimer !== null) {
-      clearTimeout(onceTimer);
-      onceTimer = null;
-    }
     const { jobs } = step.script;
     log("log", `Daily step ${step.name}: asked of the Queue`);
-    queue.runNext(item.itemId, {
+    const runAsk: RunAsk = {
       ...(jobs === "all" ? {} : { jobs }),
       onStarted: () => {
         if (!isAtWork || asked !== mine) {
           return;
         }
+        hasStarted = true;
+        stopOnceTimer();
         const record = recordOf(kept.day, step);
         setStep(step, {
           ...record,
@@ -655,6 +702,9 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
         }
         const record = recordOf(kept.day, step);
         if (comesAgain(end)) {
+          if (once !== null) {
+            limitOnce(now());
+          }
           setStep(step, {
             ...record,
             state: "asked",
@@ -670,6 +720,9 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
         asked = null;
         const after = afterItsRun(step, record, end);
         setStep(step, after);
+        if (once !== null) {
+          limitOnce(after.againAt ?? now());
+        }
         log(
           after.state === "failed" ? "warn" : "log",
           `Daily step ${step.name}: ${after.state}${after.why === null ? "" : `, ${after.why}`}`
@@ -683,7 +736,8 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
         }, BETWEEN_STEPS_MS);
         go();
       },
-    });
+    };
+    queue.runNext(item.itemId, runAsk);
   };
 
   /** What the list says of a step that is not going on. Not due counts as done
@@ -696,13 +750,13 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
   ): "ask" | "over" | "queue" | "list" => {
     const entry = entries.find(({ id }) => id === step.id);
     const record = recordOf(kept.day, step);
-    if (record.state === "more") {
-      return "ask";
-    }
     if (autoOf(step.script.id)?.status === "running") {
       // It may be at the step's work: a second Run would play it twice.
       notes.set(step.id, "its Auto plays by itself now; the list says then");
       return "queue";
+    }
+    if (record.state === "more") {
+      return "ask";
     }
     if (partly.has(step.id) && hasOther(step.script.id)) {
       notes.set(step.id, WAITS_FOR_OTHER);
@@ -881,6 +935,15 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     }
   };
 
+  /** These Autos are the player's from now on, also those that are borrowed. */
+  const own = (scriptIds: readonly string[]): void => {
+    const borrowed = kept.borrowed.filter((id) => !scriptIds.includes(id));
+    if (borrowed.length < kept.borrowed.length) {
+      kept = { ...kept, borrowed };
+      deps.onBorrowedKept?.();
+    }
+  };
+
   return {
     /** At an app start, once the Queue has its Autos back. */
     bringBack: (): void => {
@@ -949,23 +1012,19 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       once = null;
       isOnceLate = false;
       isUnreadable = false;
-      const wasBorrowed = on && kept.borrowed.length > 0;
       kept = {
         ...kept,
         isOn: on,
         toStart: on
           ? [...new Set(steps.filter(isOnFor).map(({ script }) => script.id))]
           : [],
-        // From now on they are the player's.
-        borrowed: on ? [] : kept.borrowed,
       };
+      // A borrowed one whose step is off is given back after its Run.
+      own(kept.toStart);
       if (on) {
         waitAgain(({ state }) => state === "skipped");
       }
       go();
-      if (wasBorrowed) {
-        deps.onBorrowedKept?.();
-      }
     },
 
     /** The switch of one entry. */
@@ -982,6 +1041,9 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
             ? [...new Set([...kept.toStart, step.script.id])]
             : kept.toStart.filter((id) => id !== step.script.id),
       };
+      if (on && kept.isOn) {
+        own([step.script.id]);
+      }
       if (on) {
         waitAgain(({ state }, { id }) => id === entryId && state === "skipped");
       }
@@ -998,21 +1060,12 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       isOnceLate = false;
       if (!kept.isOn && once === null) {
         once = "asked";
-        if (onceTimer !== null) {
-          clearTimeout(onceTimer);
-        }
-        onceTimer = setTimeout(() => {
-          onceTimer = null;
-          if (once !== null) {
-            once = null;
-            isOnceLate = true;
-            log(
-              "warn",
-              `no step could be asked for within ${ONCE_WAITS_MS / 60_000} minutes of the button: its plan is dropped`
-            );
-            go();
-          }
-        }, ONCE_WAITS_MS);
+        // One that went on in a plan that is gone, with its Auto.
+        waitAgain(
+          ({ state }, { script }) =>
+            state === "more" && autoOf(script.id) === null
+        );
+        limitOnce(now());
       }
       go();
     },
@@ -1077,7 +1130,8 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       }
       isAtWork = false;
       stopListTimer();
-      for (const timer of [moreTimer, writeTimer, betweenTimer, onceTimer]) {
+      stopOnceTimer();
+      for (const timer of [moreTimer, writeTimer, betweenTimer]) {
         if (timer !== null) {
           clearTimeout(timer);
         }
@@ -1085,7 +1139,6 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       moreTimer = null;
       writeTimer = null;
       betweenTimer = null;
-      onceTimer = null;
     },
   } as const;
 };

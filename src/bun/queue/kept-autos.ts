@@ -76,7 +76,7 @@ export type KeptAutosDeps = {
   publishNote: (note: QueueNote | null) => void;
   log: (level: "log" | "warn" | "error", message: string) => void;
   /** Whether a Script's Auto is in the Queue for one Daily step alone (#675):
-   *  the player did not start it, so it is kept as off. */
+   *  the player did not start it, so what is kept of the Script stays. */
   isBorrowed?: (scriptId: string) => boolean;
   /** How long after a failed write the next try is. */
   writeAgainMs?: number;
@@ -155,12 +155,12 @@ export const createKeptAutos = ({
   /** The Autos of the Queue, and of each other Script the last one it had. */
   const autosNow = (queue: QueueSnapshot["queue"]): KeptAuto[] => {
     const on = queue
-      .filter(isAuto)
+      .filter((item) => isAuto(item) && !isBorrowed(item.scriptId))
       .map(({ scriptId, itemId, args }): KeptAuto => ({
         scriptId,
         itemId,
         args,
-        isOn: !isBorrowed(scriptId),
+        isOn: true,
       }));
     const gone = new Map<string, KeptAuto>();
     for (const auto of kept.autos) {

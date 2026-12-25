@@ -68,6 +68,16 @@ export const createRunAsks = () => {
       asks.set(itemId, [...(asks.get(itemId) ?? []), ask]);
     },
 
+    /** Forgets one ask that has not started; nobody is told. */
+    drop: (itemId: string, ask: RunAsk): void => {
+      const left = (asks.get(itemId) ?? []).filter((one) => one !== ask);
+      if (left.some((one) => one !== null)) {
+        asks.set(itemId, left);
+      } else {
+        asks.delete(itemId);
+      }
+    },
+
     isAsked: (itemId: string): boolean => asks.has(itemId),
 
     /** The item's Run starts: the ask it answers, null when nobody asked. */
