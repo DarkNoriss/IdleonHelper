@@ -7,19 +7,25 @@ import type { ShakerKind } from "./sushi/shakers";
 
 /** Something that is lost at the daily reset when it is not used. */
 export type DailyAllowance = {
-  allowance: "gemBossKills" | "jewelCogs" | "minehead";
+  allowance: "gemBossKills" | "particleUpgrades" | "jewelCogs" | "minehead";
   /** By the Save, but for daily tries seen since. It stands until a newer Save, also past `lostAt`: the game's
    *  clock can be hours behind ours. */
   left: number;
   /** How many the account has a day, by the Save, for a tile that says how many
    *  of them were used. */
   aDay?: number | null;
-  /** "unknown" when the Save does not say whether a Spare place is free. */
+  /** What stops the player from using what is left. "unknown" when that cannot
+   *  be told: the Save does not say whether a Spare place is free, or, for
+   *  Particle upgrades, nothing works it out yet. */
   blockedBy: "tooFewWaiting" | "noFreeSparePlace" | "unknown" | null;
   /** About when the rest is lost, by our clock in ms. */
   lostAt: number | null;
   /** The page it opens, one of the view's page ids. */
-  page: "general/boss-farmer" | "world3/construction" | "world7/minehead";
+  page:
+    | "general/boss-farmer"
+    | "world2/alchemy"
+    | "world3/construction"
+    | "world7/minehead";
   /** What uses it up; null while no Script can. */
   script: { id: keyof ScriptMap; mode: string | null } | null;
 };
@@ -52,6 +58,9 @@ export type Daily = {
 export type DailyNumbers = {
   savedAt: number | null;
   gemBossKillsLeft: number | null;
+  /** 0 without Boron. */
+  particleUpgradesLeft: number | null;
+  particleUpgradesADay: number | null;
   jewelCogsTaken: number | null;
   jewelCogsADay: number | null;
   ultiCogsWaiting: number | null;
@@ -82,7 +91,12 @@ export const jewelCogsLeft = ({
       : Math.max(0, aDay - taken);
 
 export const dailyOf = (numbers: DailyNumbers): Daily => {
-  const { gemBossKillsLeft, smallCogsADay, freeSparePlaces } = numbers;
+  const {
+    gemBossKillsLeft,
+    particleUpgradesLeft,
+    smallCogsADay,
+    freeSparePlaces,
+  } = numbers;
   const lostAt = numbers.resetAt;
   const allowances: DailyAllowance[] = [];
   if (gemBossKillsLeft !== null) {
@@ -93,6 +107,17 @@ export const dailyOf = (numbers: DailyNumbers): Daily => {
       lostAt,
       page: "general/boss-farmer",
       script: { id: "general.gemBossFarmer.run", mode: null },
+    });
+  }
+  if (particleUpgradesLeft !== null) {
+    allowances.push({
+      allowance: "particleUpgrades",
+      left: particleUpgradesLeft,
+      aDay: numbers.particleUpgradesADay,
+      blockedBy: "unknown",
+      lostAt,
+      page: "world2/alchemy",
+      script: null,
     });
   }
   const jewelCogs = jewelCogsOf(numbers);

@@ -3,6 +3,7 @@ import type { RawJson } from "@/types/raw-json";
 import { parseBossFarmer } from "./boss-farmer";
 import { parseConstructionDaily } from "./construction-save";
 import { parseMinehead } from "./minehead";
+import { parseParticleUpgrades } from "./particle-upgrades";
 import { openSave, readNumber, readRecord } from "./save-values";
 import { parseShakerUses } from "./shaker-uses";
 
@@ -12,10 +13,13 @@ export const parseDaily = (save: RawJson): Daily => {
   const gameClock = readNumber(time?.GlobalTime);
   const secondsToReset = readNumber(time?.ShopRestock);
   const minehead = parseMinehead(save);
+  const particleUpgrades = parseParticleUpgrades(save);
   return dailyOf({
     savedAt: save.lastUpdated ?? null,
     ...(parseConstructionDaily(save) ?? NO_CONSTRUCTION),
     gemBossKillsLeft: parseBossFarmer(save)?.gemBossKillsRemaining ?? null,
+    particleUpgradesLeft: particleUpgrades.left,
+    particleUpgradesADay: particleUpgrades.aDay,
     mineheadOpen: minehead?.open ?? null,
     mineheadTriesLeft: minehead?.triesLeft ?? null,
     opponentsBeaten: minehead?.opponentsBeaten ?? null,
