@@ -1,6 +1,6 @@
 # A Daily step says how it ended, a failed one holds nothing up, and each Auto waits only for its own step
 
-_#618, #626 and #619 of map #615. Not built. Builds on ADR 0090, 0091 and 0092._
+_#618, #626 and #619 of map #615. The four Autos return how their Run ended (#672); nothing reads it yet, and the rest is not built. Builds on ADR 0090, 0091 and 0092._
 
 The **Daily plan** has to get through the day with nobody watching, beside Autos that look for work of their own all day. Three rules follow from that.
 
@@ -43,4 +43,4 @@ A long step is never cut off from outside: a cancelled Run leaves the character 
 ## Consequences
 
 - The Sushi Station waits for as long as the hunt takes, about 60 minutes at most. If it plays back to back, that is **Progress** lost each day.
-- The Autos have to return how they ended beside when they come back.
+- The Autos return how they ended beside when they come back (`AutoResult`, #672). A Run that did some jobs and could not tell what is due for another, for want of a **Save**, says failed: not all of it is done. When the Auto comes back does not follow from this.
