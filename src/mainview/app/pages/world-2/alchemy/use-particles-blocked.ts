@@ -5,34 +5,48 @@ import {
   type ParticlesBlockedBy,
   particleStockOf,
 } from "@/shared/alchemy/particle-upgrades";
+import {
+  type AlchemySettings,
+  settingsOf,
+  wishesOf,
+} from "@/shared/alchemy/settings";
+import { useUiPrefsStore } from "@/store/ui-prefs";
 import type { AlchemyData } from "@/types/alchemy";
 import { dashboardBlockedReader } from "./particles-blocked-off-thread";
 
 type Answer = {
   readonly alchemy: AlchemyData;
+  readonly settings: AlchemySettings;
   readonly blockedBy: ParticlesBlockedBy | null;
 };
 
 /** The last answer, so coming back to the dashboard shows it at once. */
 let last: Answer | null = null;
 
-/** "unknown" until the answer for this Save is there. */
+/** "unknown" until the answer for this Save and the Alchemy page's settings is there. */
 export const useParticlesBlocked = (
   alchemy: AlchemyData | null
 ): ParticlesBlockedBy | null => {
+  const settings = useUiPrefsStore((s) => s.alchemyAuto);
   const [answer, setAnswer] = useState(last);
 
   useEffect(() => {
-    if (alchemy === null || last?.alchemy === alchemy) {
+    if (
+      alchemy === null ||
+      (last?.alchemy === alchemy && last.settings === settings)
+    ) {
       return;
     }
     let live = true;
     dashboardBlockedReader()
-      .ask(particleStockOf(alchemy))
+      .ask({
+        stock: particleStockOf(alchemy),
+        wishes: wishesOf(settingsOf(settings)),
+      })
       .then(
         (blockedBy) => {
           if (live) {
-            last = { alchemy, blockedBy };
+            last = { alchemy, settings, blockedBy };
             setAnswer(last);
           }
         },
@@ -43,9 +57,11 @@ export const useParticlesBlocked = (
     return () => {
       live = false;
     };
-  }, [alchemy]);
+  }, [alchemy, settings]);
 
-  return alchemy !== null && answer?.alchemy === alchemy
+  return alchemy !== null &&
+    answer?.alchemy === alchemy &&
+    answer.settings === settings
     ? answer.blockedBy
     : "unknown";
 };
