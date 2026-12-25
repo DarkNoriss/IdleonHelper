@@ -25,10 +25,17 @@ import {
   PARTICLE_COST,
   tagsPrice,
 } from "./formulas";
+import {
+  type Materials,
+  type TakingStops,
+  takingStops,
+  without,
+} from "./materials";
 import { dayOfParticleLiquids, particleStockOf } from "./particle-upgrades";
+import { nextVialPrices, type VialWishes } from "./vial-jobs";
 
 /** What normal upgrades are planned from; null is unknown. */
-export type MaterialStock = {
+export type MaterialStock = Materials & {
   levels: BubbleLevels;
   /** The percent Laaarrrryyyy gives. */
   extraLevels: Range;
@@ -36,29 +43,27 @@ export type MaterialStock = {
   discounts: BubbleDiscounts;
   tagsBoughtToday: number | null;
   liquids: readonly (number | "locked" | null)[];
-  storage: AlchemyData["storage"];
-  uncountedStacks: readonly string[] | null;
-  /** Of Refinery salts 1 to 6, what the dearest next Building level takes. */
-  buildingSalts: readonly (number | null)[];
   /** What the next day's Particle upgrades take of each liquid. */
   particleLiquids: readonly number[] | null;
+  /** By item, what the next level of a Vial that waits for it takes. */
+  vialPrices: Readonly<Record<string, number>>;
 };
 
 /** The player's settings. None of them lifts the 90% or the 100M. */
-export type BuyWishes = BubbleWishes & {
-  /** The most one upgrade takes of what is held of its material, in percent. */
-  mostOfHeld: number;
-  /** The percent of its highest value a Bubble is bought to, goals aside. */
-  stopAt: number;
-  /** What the player keeps of a material, by the game's own item name. */
-  keep: Readonly<Record<string, number>>;
-};
+export type BuyWishes = BubbleWishes &
+  VialWishes & {
+    /** The most one upgrade takes of what is held of its material, in percent. */
+    mostOfHeld: number;
+    /** The percent of its highest value a Bubble is bought to, goals aside. */
+    stopAt: number;
+  };
 
 export const DEFAULT_BUY_WISHES: BuyWishes = {
   ...DEFAULT_BUBBLE_WISHES,
   mostOfHeld: 10,
   stopAt: 90,
   keep: {},
+  skippedVials: new Set(),
 };
 
 export type MaterialUpgrade = {
@@ -83,16 +88,14 @@ export type NotBought =
   | "particlesOnly"
   /** The same, and it can never take a Particle upgrade. */
   | "tooDearForGood"
-  | "tooLittleMaterial"
+  | TakingStops
+  /** A Vial's next level waits for the same material. */
+  | "keptForVial"
   /** It would take more than the wished share of what is held. */
   | "tooMuchOfHeld"
-  /** Storage must be opened once, or the game never counts the stack. */
-  | "stackNotCounted"
   | "tooLittleLiquid"
   /** The rest would not cover the next day's Particle upgrades. */
-  | "liquidForParticles"
-  /** The Save does not prove it. */
-  | "unknown";
+  | "liquidForParticles";
 
 export type BuyPlan = {
   upgrades: MaterialUpgrade[];
@@ -101,6 +104,8 @@ export type BuyPlan = {
   /** The Bubbles of the order, and why none of them comes next. Empty without
    *  liquid 3. */
   notBought: { bubble: Bubble; why: NotBought }[];
+  /** What is left of each liquid after them. */
+  left: readonly (number | "locked" | null)[];
 };
 
 /** `particleUpgradesADay` is null when the Save does not prove it. Works out a
@@ -108,7 +113,7 @@ export type BuyPlan = {
 export const materialStockOf = (
   alchemy: AlchemyData,
   particleUpgradesADay: number | null,
-  wishes: BubbleWishes
+  wishes: BubbleWishes & VialWishes
 ): MaterialStock => ({
   levels: flatLevels(alchemy.bubbleLevels),
   extraLevels: alchemy.extraLevels,
@@ -124,35 +129,17 @@ export const materialStockOf = (
     aDay: particleUpgradesADay,
     boron: alchemy.boron,
   }),
+  vialPrices: nextVialPrices(alchemy.vialLevels, wishes),
 });
 
 /** Liquids 2 and 3, which pay for Bargain Tags. */
 const TAG_LIQUIDS = [1, 2];
-/** The game counts a stack from here on. */
-const COUNTED_FROM = 1e7;
+/** A Bubble may take what a Vial waits for when its price is at most this part
+ *  of the Vial's. */
+const VIAL_FIRST = 10;
 
 const valueShare = (bubble: Bubble, level: number): number =>
   bonusValue(bubble, level) / bonusValue(bubble, Number.MAX_SAFE_INTEGER);
-
-const salt = (item: string): number | null => {
-  const [, number] = /^Refinery([1-6])$/.exec(item) ?? [];
-  return number === undefined ? null : Number(number) - 1;
-};
-
-/** What must stay of a material; null when the Save does not say. */
-const keptOf = (
-  item: string,
-  { buildingSalts }: MaterialStock,
-  { keep }: BuyWishes
-): number | null => {
-  const wished = keep[item] ?? 0;
-  const place = salt(item);
-  if (place === null) {
-    return wished;
-  }
-  const forBuildings = buildingSalts[place] ?? null;
-  return forBuildings === null ? null : Math.max(wished, forBuildings);
-};
 
 /** Why `amount` of an item may not be taken; null when it may. */
 const materialStops = (
@@ -161,24 +148,17 @@ const materialStops = (
   stock: MaterialStock,
   wishes: BuyWishes
 ): NotBought | null => {
-  const held = stock.storage === null ? null : stock.storage[item];
-  const kept = keptOf(item, stock, wishes);
-  if (held === null || kept === null) {
-    return "unknown";
+  const stops = takingStops(item, amount, stock, wishes.keep);
+  if (stops !== null) {
+    return stops;
   }
-  // The chest does not hold it.
-  if (held === undefined || held - kept < amount) {
-    return "tooLittleMaterial";
+  const vial = stock.vialPrices[item];
+  if (vial !== undefined && amount * VIAL_FIRST > vial) {
+    return "keptForVial";
   }
-  if (held >= COUNTED_FROM) {
-    if (stock.uncountedStacks === null) {
-      return "unknown";
-    }
-    if (stock.uncountedStacks.includes(item)) {
-      return "stackNotCounted";
-    }
-  }
-  return amount > (held * wishes.mostOfHeld) / 100 ? "tooMuchOfHeld" : null;
+  return amount > (stock.storage![item]! * wishes.mostOfHeld) / 100
+    ? "tooMuchOfHeld"
+    : null;
 };
 
 /** Why liquids may not be taken; null when they may. */
@@ -312,10 +292,7 @@ const after = (
       typeof held === "number" ? held - taken[i]! : held
     ),
     storage: material
-      ? {
-          ...stock.storage,
-          [material.item]: stock.storage![material.item]! - material.amount,
-        }
+      ? without(stock.storage, material.item, material.amount)
       : stock.storage,
   };
 };
@@ -344,7 +321,12 @@ export const planMaterialUpgrades = (
   const upgrades: MaterialUpgrade[] = [];
   let stock = start;
   if (stock.liquids[2] === "locked") {
-    return { upgrades, stopped: "noLiquid3", notBought: [] };
+    return {
+      upgrades,
+      stopped: "noLiquid3",
+      notBought: [],
+      left: stock.liquids,
+    };
   }
   for (;;) {
     const set = tagSetOf(stock);
@@ -367,7 +349,12 @@ export const planMaterialUpgrades = (
       notBought.push({ bubble: ordered.bubble, why });
     }
     if (next === null) {
-      return { upgrades, stopped: jobStops(stock, set), notBought };
+      return {
+        upgrades,
+        stopped: jobStops(stock, set),
+        notBought,
+        left: stock.liquids,
+      };
     }
     stock = next;
   }
