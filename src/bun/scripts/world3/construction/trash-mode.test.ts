@@ -455,7 +455,8 @@ describe("a page that turns twice", () => {
       expect(run.gone().sort((a, b) => a - b)).toEqual([second, place]);
       expect(run.cogs.did).toHaveLength(2);
       const { clicks } = run.screen;
-      const back = clicks.lastIndexOf("page back");
+      // The turn back from page 3; the last one is the way to page 1.
+      const back = clicks.indexOf("page back", clicks.indexOf("switch trash"));
       const isOff = clicks
         .slice(0, back)
         .filter((click) => click === "switch trash").length;
@@ -464,7 +465,8 @@ describe("a page that turns twice", () => {
         /page 3 of the Spare places shows, not 2: .*turn back/
       );
       // All three numbers are read again.
-      expect(clicks.slice(back)).toContain("display");
+      const proven = clicks.slice(back, clicks.indexOf("switch trash", back));
+      expect(proven.filter((click) => click === "display")).toHaveLength(4);
     }
   );
 
