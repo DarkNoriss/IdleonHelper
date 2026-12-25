@@ -11,14 +11,20 @@ import {
   orderJob,
   type OrderRequest,
 } from "./auto-look";
+import {
+  type HuntLook,
+  huntLookJob,
+  type HuntLookRequest,
+} from "./hunt-look";
 import { type BoardJob, boardJob, type BoardRequest } from "./board-job";
 
 export type ConstructionRequest =
   | BoardRequest
   | LookRequest
+  | HuntLookRequest
   | OrderRequest
   | AfterRequest;
-export type ConstructionAnswer = BoardJob | Look | Order | After;
+export type ConstructionAnswer = BoardJob | Look | HuntLook | Order | After;
 
 export const answerConstruction = (
   request: ConstructionRequest
@@ -29,6 +35,8 @@ export const answerConstruction = (
   switch (request.ask) {
     case "look":
       return lookJob(request);
+    case "hunt":
+      return huntLookJob(request);
     case "order":
       return orderJob(request);
     case "after":

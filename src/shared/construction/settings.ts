@@ -9,6 +9,9 @@ export type ConstructionSettings = {
   switches: ConstructionSwitches;
   /** For the Cog board of the plan the page shows, too. */
   goal: CogBoardGoal;
+  /** The Cog hunt may play by itself, and Construction Auto collects Jewel
+   *  Cogs only (ADR 0083). Off when left out. */
+  hunt?: boolean;
 };
 
 export const CONSTRUCTION_DEFAULTS: ConstructionSettings = {

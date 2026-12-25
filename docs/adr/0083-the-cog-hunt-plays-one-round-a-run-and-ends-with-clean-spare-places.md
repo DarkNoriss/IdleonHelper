@@ -1,0 +1,52 @@
+# The Cog hunt plays one round per Run and ends with clean Spare places
+
+_#668, a part of #506. Built, not seen live: its switch is off until one watched **Cog hunt** went well and the owner said yes. Amends ADR 0062, which has **Construction Auto** fill the free **Spare places** on each visit. Uses the proofs of ADR 0065, 0081 and 0084 as they are._
+
+ADR 0062 looks for good Ulti Cogs with about 50 of them a visit, so 1,000 take weeks. The **Cog hunt**, the `hunt` mode of the Construction **Script**, does it in one go: it collects, trashes the **Surplus Cogs** and lays the **Cog board** in rounds until more rounds bring nothing. Then it leaves the **Spare places** free, so that the next day's **Small cogs** and **Jewel Cogs** find room.
+
+## A round is one Run, cut at the Save
+
+What a new **Cog** gives shows only in a **Save**, and a Cog may be trashed only by a Save written after the last change (ADR 0062, 0065). So the wait for the Save lies between two **Runs**, and other Scripts may play in it (ADR 0012). Without a newer Save a Run sends no input and comes back in a minute.
+
+Each round, with Construction opened once: trash, then lay the board if the plan gains at least 1% of the goal, then collect down to the places kept free. Trash comes first because after a laying only a newer Save may be trashed by.
+
+## When it ends
+
+Decided at the start of a Run, by the new Save and its plan. The first that holds: 5 rounds in a row whose new Cogs gained nothing; 60 minutes since its first input; fewer than 10 places above those kept free; the round before collected nothing. Then a **closing Run** trashes and lays but collects nothing, and if it laid the board, one more trashes what came off it.
+
+"Clean up the board" means the **Spare places** only. The Cog board is never trashed (the owner, 2026-12-25).
+
+**Any doubt ends it at once**, and it does not come back by itself: a Cog that does not show what the Save says, totals that are off, a drag whose end cannot be told, trash that does not read off, a job that failed, no plan. It trashes hundreds of Cogs for good with nobody watching. **Frozen Frames** and a **Game restart** are no doubt: it starts over with its counts kept.
+
+If no newer Save comes within 10 minutes of the last closing step, it ends and says that the places were not cleaned.
+
+## What it may trash
+
+Less than Construction Auto: no **Small cog**, and only when **the list is the same by the plan of every Cog board goal**. The rule for Surplus does not ask the goal, but the Cogs a plan uses are taken off the list. If the lists differ, nothing is trashed and the hunt ends. All goals are planned only when there is something to trash, in the planning worker (ADR 0014).
+
+## Construction Auto beside it
+
+- **While a hunt is on**, Construction Auto does only **Buildings** and **Flags**. Otherwise it would move Cogs between two rounds, and the hunt's Save would be too old each time.
+- **With the hunt switched on**, it collects only Jewel Cogs. Otherwise its next **Construction Cycle** fills the places that the hunt has just emptied. With the hunt off it collects as before.
+
+Construction Auto knows of a hunt from its first Run until it ended or was stopped. One that was taken out of the **Queue** between two Runs tells nobody, so it counts as over 90 minutes after its first input.
+
+## What a Run tells
+
+As `WorkEnd` (ADR 0093): **more today** with the time to come back; **done**, or nothing due when no round did anything; **failed** and not to be tried again that day, for a doubt or places not cleaned. Without a time to come back the Queue item ends. Which **Game day** is done is the **Daily Auto**'s to keep (ADR 0091).
+
+The switch says whether it may play by itself. The button on the **Construction page** starts it with the switch off too, or the watched hunt could not be played before the switch goes on.
+
+## Considered Options
+
+- **One Run for the whole hunt.** Rejected: it holds the Queue while it waits for Saves.
+- **A part of Construction Auto.** Rejected: that one comes at most once an hour and for other reasons.
+- **Trash what is on all the lists when they differ.** As safe for the Cogs, but not what the owner approved. To ask again if the live check shows that they differ often.
+- **Lay first, then trash.** Rejected: one more wait for a Save in every round.
+
+## Consequences
+
+- At some 40 Cogs a round the question after 1,000 Ulti Cogs (ADR 0062) comes after a few days (estimate).
+- A **Hunt round** is kept beside the Construction Cycles and marked. Its Cogs count towards the gain; it is not counted as a Cycle.
+- The counts live in memory: after a restart of the app a hunt counts from the start.
+- Four plans take about 30 s (estimate, from the times in PR #613), while the game is left alone.

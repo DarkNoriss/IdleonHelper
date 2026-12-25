@@ -34,6 +34,8 @@ export const dueNow = (
       plan,
       now,
       switches: auto.switches,
+      jewelCogsOnly: auto.hunt.isSwitchedOn,
+      isHunting: auto.hunt.isOn,
       holds: { board: isLayingStopped(auto) ? "formulaOff" : null },
     }),
     later: comingUp({ save, plan, now }),

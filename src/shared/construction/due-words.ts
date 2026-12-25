@@ -48,6 +48,7 @@ type Plain = Exclude<
 
 const PLAIN: Record<Plain, string> = {
   off: "you do this",
+  hunting: "a Cog hunt is on, and does this until it has ended",
   locked: "the character played last cannot open Construction yet",
   allHighest:
     "every Building is at its highest level, as far as the Save shows",

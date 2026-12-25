@@ -44,6 +44,30 @@ test.each(["buildings", "flags", "collect", "board"])(
   }
 );
 
+test("the hunt mode with its switch off touches nothing and does not come back", async () => {
+  const info = spyOn(logger, "log").mockImplementation(() => {});
+  const { calls, result } = await run(["hunt"]);
+  expect(calls).toEqual([]);
+  expect(result).toMatchObject({ work: { kind: "nothingDue" } });
+  expect(result).not.toHaveProperty("nextRunAt");
+  expect(getState("constructionHunt")).toMatchObject({
+    running: null,
+    nextAt: null,
+    ended: { kind: "notStarted" },
+  });
+  info.mockRestore();
+});
+
+test("the hunt mode without a Save looks again in a minute", async () => {
+  const info = spyOn(logger, "log").mockImplementation(() => {});
+  const { calls, result } = await run(["hunt", undefined, "byHand"]);
+  expect(calls).toEqual([]);
+  expect(result).toMatchObject({ work: { kind: "moreToday" } });
+  construction.onCutOff!(["hunt"], {} as never);
+  expect(getState("constructionHunt")).toMatchObject({ nextAt: null });
+  info.mockRestore();
+});
+
 test("the auto mode without a Save touches nothing and comes back in 5 minutes", async () => {
   const info = spyOn(logger, "log").mockImplementation(() => {});
   const before = Date.now();
