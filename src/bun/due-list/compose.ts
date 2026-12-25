@@ -2,6 +2,7 @@
 // what Runs did since put over it (#674, ADR 0092). Cheap, and it parses
 // nothing, so the main thread asks it the moment a Run ends.
 import { TRUSTED_MS } from "../../shared/construction/due";
+import { HUNT_JOBS } from "../../shared/construction/hunt";
 import type { DueEntry, DueState } from "../../shared/due-list";
 import { SAVE_TRAVEL_MS } from "../../shared/save-lag";
 import type { WorkEnd } from "../scripts/define-script";
@@ -13,10 +14,11 @@ export type EndedRun = {
   readonly scriptId: string;
   /** Its one-use mode; null for an Auto's Run, which does every job. */
   readonly mode: string | null;
-  /** The only jobs it was asked for; null for all. */
+  /** The only jobs that an Auto's or a Cog hunt's Run was for; null for all it
+   *  does. */
   readonly jobs: readonly string[] | null;
   /** What it says of its work; null when it does not say, as it was stopped,
-   *  failed, or is no Auto's. */
+   *  failed, or was in another mode. */
   readonly work: WorkEnd | null;
   readonly at: number;
 };
@@ -57,11 +59,15 @@ const NEW_DAY =
 
 type Cover = "whole" | "partly" | "no";
 
-const coverOf = ({ mode, jobs }: EndedRun, part: DuePart): Cover => {
-  if (mode === null && jobs === null) {
+/** The jobs a Run did, or may have done; null for every one. */
+const didOf = ({ mode, jobs }: EndedRun): readonly string[] | null =>
+  mode === null ? jobs : mode === "hunt" ? (jobs ?? HUNT_JOBS) : [mode];
+
+const coverOf = (end: EndedRun, part: DuePart): Cover => {
+  const did = didOf(end);
+  if (did === null) {
     return "whole";
   }
-  const did = mode === null ? jobs! : [mode];
   return part.does.some((job) => did.includes(job))
     ? "whole"
     : part.partlyBy?.some((job) => did.includes(job))

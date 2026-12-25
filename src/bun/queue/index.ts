@@ -16,6 +16,7 @@ import {
 } from "../local-save/local-save-thread";
 import { workersDir } from "../paths";
 import { saveHolder } from "../save/save-holder";
+import { isAutoMode } from "../scripts/define-script";
 import { mineheadKeepsWayHome } from "../scripts/world7/minehead/app-memory";
 import { researchKeepsWayHome } from "../scripts/world7/research/app-memory";
 import { setState } from "../state-hub";
@@ -74,14 +75,16 @@ const autosNow = (): Record<string, AutoFacts> => {
   };
   return Object.fromEntries(
     AUTO_SCRIPTS.map((scriptId) => {
-      const on = queue.find(
-        (item) => item.scriptId === scriptId && queueEngine.isAuto(item)
-      );
+      const items = queue.filter((item) => item.scriptId === scriptId);
+      const on = items.find(queueEngine.isAuto);
       return [
         scriptId,
         {
           isOn: on !== undefined,
           args: on?.args ?? offArgs(scriptId),
+          otherModes: items.flatMap(({ args: [mode] }) =>
+            typeof mode === "string" && !isAutoMode([mode]) ? [mode] : []
+          ),
         },
       ];
     })

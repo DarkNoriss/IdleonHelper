@@ -87,20 +87,22 @@ const BRINGS: Record<LaterEvent["kind"], ConstructionJob> = {
 const told = (
   facts: DueFacts,
   jobs: readonly ConstructionJob[],
-  { jewelCogsOnly, plan }: { jewelCogsOnly: boolean; plan: DuePlan }
+  { isJewelEntry, plan }: { isJewelEntry: boolean; plan: DuePlan }
 ): Told | null => {
   const save = savedNow(facts);
   if (save === null) {
     return null;
   }
   const { now, auto, state } = facts;
-  const { switches } = settingsNow(facts);
+  const { switches, hunt = false } = settingsNow(facts);
   const verdicts = decideDue({
     save,
     plan,
     now,
     switches,
-    jewelCogsOnly,
+    // As the page has them: the hunt's switch, and its Queue item.
+    jewelCogsOnly: isJewelEntry || hunt,
+    isHunting: auto.otherModes?.includes("hunt") ?? false,
     holds: {
       board:
         auto.isOn && state.constructionAuto?.formulaOff != null
@@ -112,12 +114,12 @@ const told = (
     parts: jobs.map((job) =>
       partOf(
         verdicts[job],
-        jewelCogsOnly
+        isJewelEntry
           ? { label: "Jewel Cogs", does: ["jewelCogs", "collect"] }
           : {
               label: LABELS[job],
-              does: [job],
-              partlyBy: job === "collect" ? ["jewelCogs"] : [],
+              does: job === "collect" && hunt ? [job, "jewelCogs"] : [job],
+              partlyBy: job === "collect" && !hunt ? ["jewelCogs"] : [],
             },
         save.resetAt
       )
@@ -140,13 +142,13 @@ export const constructionPart =
   (job: "buildings" | "flags" | "jewelCogs") =>
   (facts: DueFacts): Told | null =>
     told(facts, [job === "jewelCogs" ? "collect" : job], {
-      jewelCogsOnly: job === "jewelCogs",
+      isJewelEntry: job === "jewelCogs",
       plan: "failed",
     });
 
 export const constructionDue = (facts: DueFacts): Told | null =>
   told(facts, CONSTRUCTION_JOBS, {
-    jewelCogsOnly: false,
+    isJewelEntry: false,
     plan: facts.plan as DuePlan,
   });
 

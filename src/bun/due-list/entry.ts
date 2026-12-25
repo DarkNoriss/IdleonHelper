@@ -12,6 +12,8 @@ export type AutoFacts = {
   readonly isOn: boolean;
   /** Its last args; null when it never had any. */
   readonly args: readonly unknown[] | null;
+  /** The modes of the Script's other Queue items, waiting or running. */
+  readonly otherModes?: readonly string[];
 };
 
 /** What a due rule may go by. It reads no clock of its own. */

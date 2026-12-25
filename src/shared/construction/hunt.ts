@@ -20,6 +20,10 @@ export const HUNT_CLOSING_WAIT_MS = 10 * MINUTE_MS;
  *  ended. After its time and this it counts as over. */
 const LAPSES_MS = 30 * MINUTE_MS;
 
+/** What a hunt does; Buildings and Flags stay with Construction Auto. */
+export const HUNT_JOBS = ["trash", "board", "collect"] as const;
+export type HuntJob = (typeof HUNT_JOBS)[number];
+
 /** Why a hunt collects no more; the first that holds. */
 export type HuntReason = "noGain" | "time" | "littleRoom" | "nothingCollected";
 
@@ -37,6 +41,8 @@ export type HuntCounts = {
   hasNewCogs: boolean;
   /** By the last round; null before it, and when it broke off. */
   collectedLast: number | null;
+  /** Whether a round has collected to its end. */
+  hasCollected: boolean;
   /** Null while it still collects. */
   closing: {
     reason: HuntReason;
@@ -54,6 +60,7 @@ export const newHunt = (now: number): HuntCounts => ({
   withoutGain: 0,
   hasNewCogs: false,
   collectedLast: null,
+  hasCollected: false,
   closing: null,
 });
 

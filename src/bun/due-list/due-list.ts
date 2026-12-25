@@ -306,7 +306,7 @@ export const createDueList = (deps: DueListDeps) => {
       ends.push({
         scriptId,
         mode: isAuto ? null : mode,
-        jobs: isAuto ? only : null,
+        jobs: only,
         work,
         at,
       });

@@ -16,7 +16,9 @@ import { LEAST_GAIN } from "../../../../shared/construction/goal";
 import {
   afterLook,
   HUNT_CLOSING_WAIT_MS,
+  HUNT_JOBS,
   type HuntCounts,
+  type HuntJob,
   type HuntLooked,
   huntJobs,
   type HuntReason,
@@ -71,16 +73,17 @@ export type HuntDeps = LayDeps &
   };
 
 /** Without `nextRunAt` the hunt is over, and so is its Queue item. */
-export type HuntResult = Partial<NextRun> & { work: WorkEnd };
-
-type HuntJob = "trash" | "board" | "collect";
+export type HuntResult = Partial<NextRun> & {
+  work: WorkEnd;
+  /** The only jobs that `work` is about; all of a hunt's when left out. */
+  jobs?: readonly HuntJob[];
+};
 
 const JOB_NAMES: Record<HuntJob, string> = {
   trash: "Trash",
   board: "Cog board",
   collect: "Collect",
 };
-const JOBS = Object.keys(JOB_NAMES) as HuntJob[];
 
 const MINUTE_MS = 60_000;
 /** From one look for a newer Save to the next. */
@@ -108,19 +111,20 @@ export const runCogHunt = async (given: HuntDeps): Promise<HuntResult> => {
       kind === "done" || kind === "notStarted" ? "info" : "warn",
       `the Cog hunt: ${huntEndText(ended)}`
     );
-    return { work };
+    return kind === "notStarted" ? { work, jobs: [] } : { work };
   };
   const doubts = (why: string): HuntResult =>
     ends("doubt", why, { kind: "failed", why, mayTryAgain: false });
   const isDone = (reason: HuntReason): HuntResult => {
     const why = HUNT_REASONS[reason];
-    return ends(
+    const { hasCollected, rounds } = hunt.counts();
+    const end = ends(
       "done",
       why,
-      hunt.counts().rounds === 0
-        ? { kind: "nothingDue", why }
-        : { kind: "done" }
+      rounds === 0 ? { kind: "nothingDue", why } : { kind: "done" }
     );
+    // With little room from the start, Jewel Cogs may be left to collect.
+    return hasCollected ? end : { ...end, jobs: ["trash", "board"] };
   };
   const comesBack = (why: string, ms = LOOK_AGAIN_MS): HuntResult => {
     const nextRunAt = now() + ms;
@@ -133,9 +137,9 @@ export const runCogHunt = async (given: HuntDeps): Promise<HuntResult> => {
   if (!hunt.begin(deps.sessionId, now())) {
     const why = "a Cog hunt that was started later goes on in its place";
     log("info", why);
-    return { work: { kind: "nothingDue", why } };
+    return { work: { kind: "nothingDue", why }, jobs: [] };
   }
-  const off = JOBS.filter((job) => !settings.switches[job]);
+  const off = HUNT_JOBS.filter((job) => !settings.switches[job]);
   if ((settings.hunt !== true && !deps.isByHand) || off.length > 0) {
     const why =
       off.length > 0
@@ -339,6 +343,7 @@ export const runCogHunt = async (given: HuntDeps): Promise<HuntResult> => {
     hasNewCogs: collected() > 0,
     // One that broke off does not tell that none waits.
     collectedLast: ended === "done" && jobs.collect ? collected() : null,
+    hasCollected: counts.hasCollected || (ended === "done" && jobs.collect),
     closing: closing && {
       ...closing,
       since: now(),
@@ -371,7 +376,7 @@ export const runCogHunt = async (given: HuntDeps): Promise<HuntResult> => {
       end: now(),
       ended,
       why: ended === "stopped" ? null : why,
-      asked: [...JOBS],
+      asked: [...HUNT_JOBS],
       jobs: played,
       failed: ended === "failed" ? played.slice(-1) : [],
       hunt: {
@@ -470,5 +475,5 @@ const waitForSave = (
   }
   const why = "it waits for a Save that shows where the Cogs lie now";
   log("info", `nothing done: ${why}`);
-  return comesBack(why);
+  return { ...comesBack(why), jobs: [] };
 };

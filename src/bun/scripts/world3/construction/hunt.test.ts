@@ -273,12 +273,20 @@ const begun = (
     rounds: 1,
     withoutGain: 0,
     collectedLast: 40,
+    hasCollected: true,
     closing: null,
     ...counts,
   });
 };
 
 describe("a round", () => {
+  test("that collected is remembered for the end of the hunt", async () => {
+    const run = world();
+    expect(run.hunt.counts().hasCollected).toBe(false);
+    await run.play();
+    expect(run.hunt.counts().hasCollected).toBe(true);
+  });
+
   test("trashes, lays and collects in this order, on one opening", async () => {
     const run = world();
     const end = await run.play();
@@ -403,7 +411,7 @@ describe("the end", () => {
 
   test("a closing Run that laid the board is followed by one that only trashes", async () => {
     const run = world();
-    begun(run, { collectedLast: 0 });
+    begun(run, { collectedLast: 0, hasCollected: false });
     const first = await run.play();
     expect(kinds(run.did())).toEqual(["trash", "drag"]);
     expect(first.work.kind).toBe("moreToday");
@@ -412,7 +420,11 @@ describe("the end", () => {
     await run.newSave();
     const second = await run.play();
     expect(kinds(run.did()).filter((kind) => kind !== "trash")).toEqual([]);
-    expect(second).toEqual({ work: { kind: "done" } });
+    // This one never collected, so its end says nothing of that.
+    expect(second).toEqual({
+      work: { kind: "done" },
+      jobs: ["trash", "board"],
+    });
   });
 
   test("no newer Save for 10 minutes after it: the places were not cleaned", async () => {
@@ -525,6 +537,7 @@ describe("what it needs", () => {
     });
     expect(end).toEqual({
       work: { kind: "nothingDue", why: expect.stringContaining("Trash") },
+      jobs: [],
     });
     expect(run.sim.screen.clicks).toEqual([]);
     expect(run.hunt.isOn(run.now())).toBe(false);

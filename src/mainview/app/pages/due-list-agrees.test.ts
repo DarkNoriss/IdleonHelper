@@ -32,7 +32,10 @@ import {
   type ListRequest,
   workOutDueList,
 } from "../../../bun/due-list/work-out";
-import { NO_AUTO as NO_CONSTRUCTION_AUTO } from "./world-3/construction/auto-view";
+import {
+  NO_AUTO as NO_CONSTRUCTION_AUTO,
+  NO_HUNT,
+} from "./world-3/construction/auto-view";
 import { dueNow as constructionNow } from "./world-3/construction/due-now";
 import { readGlance as readConstruction } from "./world-3/construction/glance";
 import type { BoardPlan } from "./world-3/construction/plan-job";
@@ -70,7 +73,7 @@ const listSays = (id: string, given: Given, plan?: unknown) => {
 const words = (id: string, given: Given, plan?: unknown) =>
   listSays(id, given, plan).parts.map(({ state, why }) => ({ state, why }));
 
-const parsed = (key: "Tower" | "FlagU" | "Research") =>
+const parsed = (key: "Tower" | "FlagU" | "CogO" | "Research") =>
   JSON.parse(sampleSave.data[key]) as unknown[];
 
 describe("Construction", () => {
@@ -159,6 +162,66 @@ describe("Construction", () => {
       )
     ).toEqual(CONSTRUCTION_JOBS.map((job) => constructionWords(verdicts[job])));
     expect(verdicts.board.why[0]!.kind).toBe("formulaOff");
+  });
+
+  const hunts = [
+    { isSwitchedOn: true, isOn: false },
+    { isSwitchedOn: false, isOn: true },
+    { isSwitchedOn: true, isOn: true },
+  ];
+  it.each(hunts)("goes by the Cog hunt: %o", ({ isSwitchedOn, isOn }) => {
+    // Many free Spare places, so that collecting is due without the hunt.
+    const cogs = parsed("CogO").map((cog, i) => (i >= 108 ? "Blank" : cog));
+    // The Sample Save lacks what tells of the day's Cogs.
+    const options = Array.from({ length: 415 }, (_, i) => (i === 311 ? "" : 0));
+    const roomy = saveText({
+      CogO: JSON.stringify(cogs),
+      OptLacc: JSON.stringify(options),
+    });
+    const { collect } = constructionNow(
+      readConstruction(roomy)!,
+      ready,
+      TIMES[0]!
+    ).verdicts;
+    expect(collect.why.map(({ kind }) => kind)).toContain("room");
+    for (const text of [saveText(), roomy]) {
+      const autos = {
+        [CONSTRUCTION]: {
+          ...autoOn({ hunt: isSwitchedOn }),
+          otherModes: isOn ? ["hunt"] : [],
+        },
+      };
+      for (const now of TIMES) {
+        for (const plan of [ready, { kind: "planning" }] as BoardPlanState[]) {
+          const { verdicts } = constructionNow(
+            readConstruction(text)!,
+            plan,
+            now,
+            {
+              ...NO_CONSTRUCTION_AUTO,
+              isOn: true,
+              hunt: { ...NO_HUNT, isSwitchedOn, isOn },
+            }
+          );
+          const given = { text, now, autos };
+          expect(
+            words(
+              "construction",
+              given,
+              plan.kind === "ready" ? duePlan : undefined
+            )
+          ).toEqual(
+            CONSTRUCTION_JOBS.map((job) => constructionWords(verdicts[job]))
+          );
+          expect(words("jewelCogs", given)).toEqual([
+            constructionWords(verdicts.collect),
+          ]);
+          for (const job of ["trash", "board", "collect"] as const) {
+            expect(verdicts[job].why[0]!.kind === "hunting").toBe(isOn);
+          }
+        }
+      }
+    }
   });
 });
 
