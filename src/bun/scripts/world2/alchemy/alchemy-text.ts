@@ -169,6 +169,80 @@ const pointAfter = (next: number, y: number): Point => ({
   y: y + 8,
 });
 
+/** Of the price letters, those that are digits: the same shapes are used for
+ *  the levels of Boosts, liquids and Pay 2 Win. */
+const DIGITS = PRICE_FONT.glyphs.filter(({ text }) => NUMBER.test(text));
+/** The green ones are darker than `FILL_V` in places. */
+const DIGIT_FILL_V = 170;
+
+/**
+ * The number at the end of a centred text whose words are known, such as
+ * "CAP~12". With a letter missing at either end the text would stand beside
+ * its middle, so it is then null.
+ */
+export const readNumberAfter = async (
+  game: Pick<Game, "readText">,
+  {
+    centre,
+    y,
+    words,
+    reach,
+  }: {
+    centre: number;
+    y: number;
+    /** How wide what stands before the number is. */
+    words: number;
+    /** How far from the middle to read. */
+    reach: number;
+  }
+): Promise<number | null> => {
+  const { places } = await game.readText({
+    region: { x: centre - reach, y, width: 2 * reach, height: 12 },
+    glyphs: DIGITS,
+    fillV: DIGIT_FILL_V,
+    accept: EXACT,
+  });
+  const digits = places.slice(
+    places.findLastIndex(({ text }) => text === null) + 1
+  );
+  const [first, last] = [digits[0], digits.at(-1)];
+  if (!first || !last) {
+    return null;
+  }
+  const advance = ({ text }: TextPlace): number =>
+    PRICE_FONT.advance[text!]![0]!;
+  const isWhole = digits
+    .slice(0, -1)
+    .every((digit, i) => digits[i + 1]!.x - digit.x === advance(digit));
+  // The first column of a digit's cell is its outline.
+  const from = first.x - 1 - words;
+  const to = last.x - 1 + advance(last);
+  return isWhole && Math.abs((from + to) / 2 - centre) <= 1
+    ? Number(digits.map(({ text }) => text).join(""))
+    : null;
+};
+
+/** Digits that stand on a picture, each read in its own cell: "" or "?" where
+ *  there is none. All off one Frame. */
+export const readDigitCells = async (
+  game: Pick<Game, "readTexts">,
+  cells: Point[]
+): Promise<string[]> =>
+  (
+    await game.readTexts({
+      // Without the outline at both sides, beside which the picture shows.
+      regions: cells.map(({ x, y }) => ({
+        x: x + 1,
+        y,
+        width: 7,
+        height: 12,
+      })),
+      glyphs: DIGITS,
+      fillV: FILL_V,
+      accept: EXACT,
+    })
+  ).texts;
+
 /** The Particle upgrades left. A fourth digit runs under the button. */
 export const readLeftText = async (
   game: Pick<Game, "readText">,

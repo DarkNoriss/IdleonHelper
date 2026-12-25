@@ -24,12 +24,12 @@ import {
 } from "./alchemy-text";
 import { BUBBLE_PLACES } from "./bubble-places";
 
-type Eyes = Pick<Game, "readSlots" | "readText">;
+export type Eyes = Pick<Game, "readSlots" | "readText">;
 
 const PER_PAGE = 5;
 const DOTS = 8;
 /** Of the window's title bar: the game's own y is that much less. */
-const TITLE_BAR = 32;
+export const TITLE_BAR = 32;
 
 // ── Points ──────────────────────────────────────────────────────────────────
 
@@ -61,7 +61,7 @@ export const panelCorner = (bubble: Bubble): Point => ({
   y: panelY(placeInRow(bubble)[1]),
 });
 
-const by = ({ x, y }: Point, dx: number, dy: number): Point => ({
+export const by = ({ x, y }: Point, dx: number, dy: number): Point => ({
   x: x + dx,
   y: y + dy,
 });
@@ -71,7 +71,7 @@ const by = ({ x, y }: Point, dx: number, dy: number): Point => ({
 /** The size of every piece of a picture that is known by its bright pixels. */
 const PIECE = { width: 24, height: 12, brightV: 200 } as const;
 
-const readAt = async (
+export const readAt = async (
   game: Pick<Game, "readSlots">,
   positions: Point[],
   region: ReadSlotsRequest["region"] = PIECE
@@ -85,7 +85,7 @@ const readAt = async (
     })
   ).slots;
 
-const isNear = (value: number, wanted: number): boolean =>
+export const isNear = (value: number, wanted: number): boolean =>
   Math.abs(value - wanted) <= 4;
 
 // ── The screen ──────────────────────────────────────────────────────────────
@@ -245,7 +245,7 @@ export type PanelParts = {
   fragments: "shown" | "none" | null;
 };
 
-const buttonLook = ({ h, s, v }: Hsv): ButtonLook | null =>
+export const buttonLook = ({ h, s, v }: Hsv): ButtonLook | null =>
   isNear(h, 58) && s > 100 && v > 230
     ? "payable"
     : s < 10 && v > 205 && v < 230
@@ -266,7 +266,7 @@ const PARTICLE_BUTTON: Point = { x: 620, y: 57 };
 /** On the coin left of the fragments. */
 const COIN = { dx: 82, dy: 180, mask: -462_001_642 } as const;
 /** Of the panel behind it. */
-const isPanelGrey = ({ s, v }: Hsv): boolean => s < 10 && isNear(v, 93);
+export const isPanelGrey = ({ s, v }: Hsv): boolean => s < 10 && isNear(v, 93);
 
 export const readPanelParts = async (
   game: Pick<Game, "readSlots">,
@@ -345,7 +345,7 @@ const isWhite = ({ s, v }: Hsv): boolean => s < 10 && v > 245;
 const isRed = ({ h, s, v }: Hsv): boolean =>
   (h < 5 || h > 175) && isNear(s, 75) && v > 245;
 
-const readPricesAt = async (
+export const readPricesAt = async (
   game: Eyes,
   places: { point: Point; othersFrom?: number }[],
   isGround: (hsv: Hsv) => boolean
