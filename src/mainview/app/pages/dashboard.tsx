@@ -11,6 +11,7 @@ import {
 import { useIsSignedIn } from "@/store/connection";
 import { useNavigationStore } from "@/store/navigation.ts";
 import { DailyBlock } from "./daily-block";
+import { DueBlock } from "./due-block";
 import { MissingBlock } from "./missing-block";
 import { UnfinishedBlock } from "./unfinished-block";
 import { useParticlesBlocked } from "./world-2/alchemy/use-particles-blocked";
@@ -29,6 +30,7 @@ const Dashboard = () => {
   const setPage = useNavigationStore((s) => s.setPage);
   const queue = useMainState("queue");
   const minehead = useMainState("minehead");
+  const dueList = useMainState("dueList");
   const activity = useMainState("freeze")?.activity ?? null;
   const running = queue?.runningItem ?? null;
   const engineState = queue?.engineState ?? "idle";
@@ -107,6 +109,7 @@ const Dashboard = () => {
         }
         open={setPage}
       />
+      <DueBlock open={setPage} state={dueList} />
       <MissingBlock open={setPage} salts={missingSalts} />
       <Block tag="scripts" title="quick-launch">
         <div className="grid grid-cols-3 gap-1.5">

@@ -2,7 +2,14 @@
 // Construction Auto's log.
 import type { DueWords } from "../research/due-words";
 import { BUILDINGS } from "./buildings";
-import type { DueReason, NotDueReason, UnknownReason, Verdict } from "./due";
+import type {
+  DueReason,
+  LaterEvent,
+  NotDueReason,
+  UnknownReason,
+  Verdict,
+} from "./due";
+import { placeText } from "./place-words";
 
 const count = (n: number, one: string): string =>
   `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -114,4 +121,16 @@ export const dueWords = (verdict: Verdict): DueWords => {
         state: due === null ? "not known" : "not due",
         why: why.map(otherText).join("; "),
       };
+};
+
+/** What comes by itself, for the page's Later list and the Due list. */
+export const laterText = (event: LaterEvent): string => {
+  switch (event.kind) {
+    case "reset":
+      return "the daily reset";
+    case "building":
+      return `${BUILDINGS[event.building]?.name ?? "a Building the app does not know"} is full, by today's build rate`;
+    case "cogSlot":
+      return `the next Cog slot opens (${placeText(event.place)}), ${event.planned ? "with the plan for the Cog board" : "by today's Flaggy rate"}`;
+  }
 };

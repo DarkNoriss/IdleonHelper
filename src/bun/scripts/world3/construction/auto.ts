@@ -88,7 +88,7 @@ export type AutoDeps = LayDeps &
   };
 
 /** What a Run can be asked for alone, and the job that does it. */
-const RUN_JOBS = {
+export const RUN_JOBS = {
   buildings: "buildings",
   flags: "flags",
   /** The day's Jewel Cogs, and no other Cog. */

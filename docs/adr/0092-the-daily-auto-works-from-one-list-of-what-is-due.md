@@ -1,6 +1,6 @@
 # The Daily Auto works from one list of what is due, and the dashboard shows the same list
 
-_#631 and #620 of map #615. Not built. Changes ADR 0090: the **Daily plan** stays, and is now only the end of a longer list._
+_#631 and #620 of map #615. The list, its table and the dashboard's block are built (#674); playing it is not. Changes ADR 0090: the **Daily plan** stays, and is now only the end of a longer list._
 
 Some things are worth doing many times a day. A **Full Building** in a **Trimmed slot** loses all it takes in until somebody pays, and the fastest one fills again in under 4 minutes. A plan played once each **Game day** is far too seldom for them. So the app works out one **Due list** from the **Save**. The dashboard shows it, and the **Daily Auto** plays it: what the player sees as to do is what gets done.
 
@@ -54,4 +54,8 @@ By the Construction session, from one Save of 2026-12-25 with the build rate tak
 
 - The game is taken from the player's character several times a day, not once.
 - The numbers above are for one account at one time. The gap is a setting for that reason.
+- As built (#674, `src/bun/due-list/`): the worker gives what each row says by the Save, and the main thread puts over it what Runs did since, so a Run's work is off the list before the next look. A Run counts as not yet shown until game data comes that the app first had 10 seconds after the Run's end or later. Done, or nothing due, is then "not due"; an end that does not say what is left is "not known".
+- A plan (Construction, Research, Minehead with playing switched off) is made in a second worker, for one Save, and only when nothing else of the entry is due.
+- "Not due" that holds for the day only, such as no Jewel Cog left, is "not known" once the daily reset has passed without a newer Save. The pages still show the old reason then.
+- The Sushi Station's step is due when its Auto has ended no Cycle that ran to its sleep since the last daily reset (`src/shared/sushi/due.ts`). The other three Daily steps are due when their Auto's rule says so, as many times a day as that is; that a step is played once each Game day is for the Daily Auto to keep.
 - The first new entries expected: Alchemy's Particle upgrades (its own map decides them), then claiming the CLAIM GP sign once the first four steps work. How that sign shows in the Save is not known.

@@ -278,6 +278,9 @@ export const createKeptAutos = ({
   };
 
   return {
+    /** The last args a Script's Auto had, on or off; null when it had none. */
+    argsOf: (scriptId: string): readonly unknown[] | null =>
+      kept.autos.find((auto) => auto.scriptId === scriptId)?.args ?? null,
     bringBack,
     keep,
     lose,
