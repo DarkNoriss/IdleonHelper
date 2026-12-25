@@ -15,7 +15,7 @@ What the Save's `Sushi` key holds, the Research level that gates the shop, and t
 
 Tiers: the Save and every formula are **0-based** (`t = 0` is Tier 1, what Tier Vision shows as `1`). The game defines **64** Tiers (`MaxTier` = 63, so the Top Tier is Tier 64).
 
-The Due list also reads `TimeAway.ShopRestock`, the seconds to the daily reset ([research.md](research.md#clocks)), for the Sushi Station's **Daily step** (`src/shared/sushi/due.ts`).
+The Due list also reads `TimeAway.ShopRestock`, the seconds to the daily reset ([research.md](research.md#clocks)), for the Sushi Station's **Daily step** (`src/shared/sushi/due.ts`). The rule is the app's: the game has no daily task at the station, and nothing there is lost at the reset.
 
 ## `Sushi`
 
