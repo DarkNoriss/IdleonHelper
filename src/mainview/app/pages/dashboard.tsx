@@ -26,6 +26,7 @@ const Dashboard = () => {
   const minehead = useMainState("minehead");
   const activity = useMainState("freeze")?.activity ?? null;
   const running = queue?.runningItem ?? null;
+  const engineState = queue?.engineState ?? "idle";
   const queuedCount = (queue?.queue ?? []).filter(
     (i) => i.status === "queued"
   ).length;
@@ -71,13 +72,13 @@ const Dashboard = () => {
         <Stat
           label="engine"
           tone={
-            activity
+            activity || engineState === "paused"
               ? "var(--amber)"
-              : running
+              : engineState === "running"
                 ? "var(--primary)"
                 : "var(--text-dim)"
           }
-          value={engineTile(activity, running !== null)}
+          value={engineTile(activity, engineState)}
         />
         <Stat
           label="queue"
