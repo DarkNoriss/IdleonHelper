@@ -159,12 +159,21 @@ All of this is game code.
   - `1 + (m + 10 x UpgVault[42]) / 100`, `m` being 2 for each Vial at level 13 but Vial 41, from Rift level 35 (`Rift[0] > 34`). The game seems to count them when it loads (`guess`);
   - `1 + b / 100` in a week of Meritocracy bonus 20. How large `b` is the parser does not work out.
 
+### Vial attempts
+
+- **A day**: `3 + CauldronP2W[2][0]`, set at the daily reset. Each drop takes one of the item and one attempt.
+- **The chance of one roll**, in percent, by Vial from 0: 100, 91, 81, 71, 61, 61, 41, 51, 41, 36, 31, 26, 18, 17, 14, 10, 14, 11, 8, 12, 2, 26, 26, 21, 21, 16, 15, 14, 6, 13, 11, 10, 8, 6, 5, 4, 4, 3, 3. Every later one, 39 to 86: 2.
+- **Rolls a drop**: `1 + floor(R / 100)`, and one more with the chance of the rest, `R` = `700 x lv / (30 + lv)` of Pay 2 Win RNG.
+
 ## Cauldrons
 
 All of this is game code.
 
 - **Progress** (`CauldronInfo[5][c]`) grows with time, offline too, by the brew speed of the characters on the cauldron. Without one it stands still. How much an hour is **not worked out** by the parser.
 - **A click on the brew button takes one full bar**, whose size turns on how many Bubbles of the cauldron are found: into a chance for the next Bubble, or into the Boost that is picked.
+- **A bar**, by the Bubbles found `n`: 0.01, 0.15, 0.75, 5 and 20 for 0 to 4, then `1 + (3 x (n - 3))^2.2 x 1.3^(n - 3)`.
+- **The chance of a new Bubble**, in percent: `139 x 0.73^(n + 1) / max(0.1 x n + 1, 1)`, times Luck, times `1 + 2.5 x lv / (100 + lv)` of Pay 2 Win New Bubble, times 1.5 in an Ivory cauldron, times `1 + talent 492 / 100` of the character being played. The plan leaves that talent out.
+- **A Boost** from `lv - 1` to `lv` takes `floor(1 + 2 x (1.5 x lv)^1.6 x 1.073^lv x d)`, `d` = `max(0.05, 1 - (70 x p / (100 + p)) / 100)` by the level `p` of Pay 2 Win Boost Req. One click raises it by up to 25 levels.
 - **The game counts every place of the row that is not 0** as a found Bubble, also those past the table. The parser's `bubblesFound` counts only real ones.
 - **Places**: 2, or 4 in an Ivory cauldron.
 
@@ -181,7 +190,8 @@ All of this is game code. `l` is the liquid.
 
 - **Open** by the best Alchemy level of the account: the first always, then at 20, 35 and 80. The amount of one that is not open is below 0, so "locked", empty (0) and unknown (no field) are three things.
 - **Places**: 2, or 3 with its Bleach cauldron. The first `GemItemsPurchased[106]` liquids have one, the first `OptLacc[123]` a Dragonic one.
-- The Cap and Rate levels have no highest one that was found. One click puts one liquid into the one that is picked.
+- The Cap and Rate levels have no highest one that was found. One click puts one liquid into the one that is picked, and raises it by up to 25 levels when its progress pays for them.
+- A Cap or Rate from `lv - 1` to `lv` takes `floor(1.6 + (1.25 x lv)^1.8)`. No discount.
 
 **Cap** = `(1 + tank + (meal + 5 x Rift skill) / 100) x v x (10 + Cap level + Pay 2 Win Capacity + Vial + d x (all Alchemy levels / 25)^0.3 + stamp + ceil(Arcade 7))`
 
@@ -216,6 +226,18 @@ Paid in coins of the character being played, one level a click. Nothing resets. 
 | Liquid Regen, Capacity                | 100, 80                               |
 | Vial Attempts, RNG                    | 15, 45                                |
 | Player speed, EXP                     | the best Alchemy level of the account |
+
+The price of the level after `lv`, rounded, with `r = lv / (100 + lv)`:
+
+| Upgrade             | Coins                                                         |
+| ------------------- | ------------------------------------------------------------- |
+| Cauldron Speed      | `2,500 x (1.15 - 0.117 x r)^lv`                               |
+| Cauldron New Bubble | `3,200 x (1.18 - 0.145 x r)^lv`                               |
+| Cauldron Boost Req  | `3,750 x (1.2 - 0.14 x r)^lv`                                 |
+| Liquid Regen        | `2,500 x (1.19 - 0.135 x r)^lv`                               |
+| Liquid Capacity     | `3,500 x (1.2 - 0.13 x r)^lv`                                 |
+| Vial Attempts, RNG  | `10,000 x 2^lv`, `5,000 x 1.25^lv`                            |
+| Player speed, EXP   | `4,000 x (1.15 - 0.1 x r)^lv`, `6,000 x (1.15 - 0.09 x r)^lv` |
 
 The levels of a liquid stay at -1 until the fourth Alchemy tab is opened once after the liquid opens. They then count as 0.
 
