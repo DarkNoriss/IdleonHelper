@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { touchSets } from "../../../../shared/research/shape-places";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { FrozenFrames } from "../../_shared/back-off";
+import type { WorkEnd } from "../../define-script";
 import { runResearchAuto } from "./auto";
 import { createAutoMemory } from "./auto-memory";
 import { createBuyMemory } from "./buy-memory";
@@ -30,6 +31,13 @@ const waitOf = async (run: Sim): Promise<number> => {
   const { nextRunAt } = await runResearchAuto(run.deps);
   return nextRunAt - run.deps.now();
 };
+const workOf = async (run: Sim): Promise<WorkEnd> =>
+  (await runResearchAuto(run.deps)).work;
+const failed = (why: string, mayTryAgain = true): WorkEnd => ({
+  kind: "failed",
+  why: expect.stringContaining(why),
+  mayTryAgain,
+});
 const jobsPlayed = ({ logs }: Sim): string[] =>
   logs.flatMap((line) =>
     / go to Seaweed Street/.test(line)
@@ -554,4 +562,92 @@ test("what the last Runs left is dropped when another character is active", () =
   trips.foundOne(26, 0);
   trips.belongsTo(2);
   expect(trips.trip(0).found).toEqual([]);
+});
+
+describe("how its work ended", () => {
+  const TRIP_ONLY = { buy: false, lenses: false, shapes: false };
+  const NONE_DUE = {
+    map: 305,
+    missing: [MEDIUM.missing],
+    rolls: 0,
+    switches: TRIP_ONLY,
+  };
+
+  test("done, and then nothing due, with the reason of each job", async () => {
+    const run = sim({ points: 2 });
+    expect(await workOf(run)).toEqual({ kind: "done" });
+    expect(await workOf(run)).toEqual({
+      kind: "nothingDue",
+      why: expect.stringMatching(/^Observation trip: .*; Grid shapes: /),
+    });
+  });
+
+  test("without a Save that tells what is due it is failed", async () => {
+    const none = sim();
+    none.deps.save.latest = () => null;
+    expect(await workOf(none)).toEqual(failed("Save"));
+    expect(none.input()).toEqual([]);
+
+    for (const options of [{ points: 2 }, NONE_DUE]) {
+      const cached = sim(options);
+      const latest = cached.deps.save.latest()!;
+      cached.deps.save.latest = () => ({ ...latest, fromCache: true });
+      expect(await workOf(cached)).toEqual(failed("before the app started"));
+    }
+  });
+
+  test("a Save of a day that is over does not say that no roll is left", async () => {
+    const run = sim(NONE_DUE);
+    const latest = run.deps.save.latest()!;
+    run.deps.save.latest = () => latest;
+    expect(await workOf(run)).toMatchObject({ kind: "nothingDue" });
+    await run.deps.wait(24 * HOUR);
+    expect(await workOf(run)).toEqual(failed("the daily reset has passed"));
+  });
+
+  test("a plan that is not made is a failure, also when the trip was made", async () => {
+    const early = sim({ switches: { buy: false } });
+    early.deps.plan = () => Promise.reject(new Error("no worker"));
+    expect(await workOf(early)).toEqual(failed("nothing could be planned"));
+    expect(early.input()).toEqual([]);
+
+    const later = sim({
+      map: 305,
+      missing: [MEDIUM.missing],
+      rolls: 3,
+      outcomes: ["find"],
+    });
+    later.deps.plan = () => Promise.reject(new Error("no worker"));
+    expect(await workOf(later)).toEqual(failed("nothing could be planned"));
+    expect(later.character.found).toEqual([MEDIUM.missing]);
+  });
+
+  test("a job that failed, a character that stays and Frozen Frames", async () => {
+    const lost = sim({
+      map: 305,
+      missing: [MEDIUM.missing],
+      rolls: 3,
+      outcomes: Array<"lost">(9).fill("lost"),
+      switches: TRIP_ONLY,
+    });
+    expect(await workOf(lost)).toEqual(failed("Observation trip: "));
+
+    const gone = sim();
+    gone.state.deskIsGone = true;
+    expect(await workOf(gone)).toEqual(failed(""));
+
+    const frozen = sim({ points: 0 });
+    frozen.deps.game.drag = async () => {
+      throw new FrozenFrames("nothing changes");
+    };
+    expect(await workOf(frozen)).toEqual(failed("nothing changes"));
+  });
+
+  test("a rate off the formula is not to be tried again", async () => {
+    const run = sim({ points: 0 });
+    run.state.offOnceMoved = 1.05;
+    expect(await workOf(run)).toEqual(
+      failed("until Research Auto is started again", false)
+    );
+  });
 });
