@@ -220,11 +220,12 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
   const tellRemoved = (): void =>
     asks.tellRemoved((id) => queue.some((i) => i.itemId === id));
 
-  /** Makes a waiting item due and first in line, after the Run in progress. */
+  /** Makes a waiting item due and first in line, also before the items that
+   *  only come due while a Run is in progress. */
   const putNext = (item: QueueItem): void => {
     item.nextRunAt = Date.now();
     queue.splice(queue.indexOf(item), 1);
-    queue.splice(queue.findIndex((i) => i.status === "running") + 1, 0, item);
+    queue.unshift(item);
   };
 
   const clearTickTimer = (): void => {
@@ -305,14 +306,14 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
     currentRunEnded = ended.promise;
     emit();
     logger.log(
-      `queue: running ${item.scriptName}${ask.jobs ? `, only ${ask.jobs.join(", ")}` : ""}`
+      `queue: running ${item.scriptName}${ask?.jobs ? `, only ${ask.jobs.join(", ")}` : ""}`
     );
 
     try {
       const outcome = await settle(() =>
         executeRun(item, descriptor, run, {
           watchRun: deps.watchRun,
-          jobs: ask.jobs,
+          jobs: ask?.jobs,
         })
       );
       const cut = cutOffs.get(run);
@@ -368,7 +369,8 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
    * Runs a script on its Game inside the Run's context, writing the Run's
    * transcript; returns what the script returned and rethrows what it threw.
    * A Run that was cut off ends as cancelled, whatever its script did.
-   * With `watchRun` it is under the Freeze check.
+   * With `watchRun` it is under the Freeze check; `jobs` are the only ones
+   * this Run was asked for, if it was.
    * A recorded Run's Recording is flushed before this returns.
    */
   const executeRun = async (
@@ -971,7 +973,8 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       logger.log(`queue: cleared ${before - queue.length} item(s)`);
       emit();
       tellIfEmptied();
-      tellRemoved();
+      // Also a Run that was asked for after the one in progress.
+      asks.tellRemoved(() => false);
       scheduleTick();
     },
 

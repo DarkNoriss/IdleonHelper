@@ -113,7 +113,7 @@ const queueOf = () => {
       engine.runNext(itemId, { jobs, onEnded: (end) => ends.push(end) }),
     freeze: async (isLast = false) => {
       const ended = engine.cutOff({ frozeAt: Date.now(), isLast });
-      await advance(5);
+      await advance(200);
       await ended;
     },
   };
@@ -136,6 +136,22 @@ describe("an item asked to run next", () => {
 
     expect(q.ran()).toEqual(["once", "auto", "once"]);
     expect(q.ends).toEqual([COMPLETED]);
+  });
+
+  test("runs before an item that stood ahead and comes due during the Run in progress", async () => {
+    const q = queueOf();
+    await q.waitingAuto(["ahead"]);
+    const asked = await q.waitingAuto(["asked"]);
+    await advance(HOUR - 35);
+    q.enqueue("once");
+    await advance(1);
+    q.runNext(asked);
+    await advance(100);
+    expect(q.runs.map(([id, args]) => args[0] ?? id)).toEqual([
+      "once",
+      "asked",
+      "ahead",
+    ]);
   });
 
   test("that is not in the Queue is refused, and nobody is told anything", async () => {
@@ -374,15 +390,19 @@ describe("the asker is told how the Run ended", () => {
       expect(q.ends).toEqual([COMPLETED]);
     });
 
-    test("× during a Run, asked for the one after it: removed", async () => {
-      const q = queueOf();
-      const auto = q.enqueue("auto");
-      await advance(5);
-      q.runNext(auto);
-      q.engine.remove(auto);
-      await advance(100);
-      expect(q.ends).toEqual([{ how: "removed" }]);
-    });
+    test.each(STOPS)(
+      "%s during a Run, asked for the one after it: removed",
+      async (_, stop) => {
+        const q = queueOf();
+        const auto = q.enqueue("auto");
+        await advance(5);
+        q.runNext(auto);
+        stop(q, auto);
+        await advance(100);
+        expect(q.ran()).toEqual(["auto"]);
+        expect(q.ends).toEqual([{ how: "removed" }]);
+      }
+    );
 
     test("pause during the Run: cancelled, and the same Run again first after the resume", async () => {
       const q = queueOf();

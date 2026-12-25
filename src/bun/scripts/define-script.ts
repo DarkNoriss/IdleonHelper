@@ -29,7 +29,8 @@ export type ScriptContext<TArgs extends unknown[] = []> = {
   args: TArgs;
   /**
    * The jobs this one Run was asked for (#671), as the Script names them; all
-   * of them when it is not set. They are not a part of the item's `args`.
+   * of them when it is not set. They are not a part of the item's `args`. A
+   * Script that does not read this does all of its jobs.
    */
   jobs?: readonly string[];
   onExit: OnExit;

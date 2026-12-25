@@ -34,9 +34,9 @@ export type RunAsk = {
   onEnded?: (end: RunEnd) => void;
 };
 
-const tellAsker = (ask: RunAsk, end: RunEnd): void => {
+const tellAsker = (ask: RunAsk | null, end: RunEnd): void => {
   try {
-    ask.onEnded?.(end);
+    ask?.onEnded?.(end);
   } catch (error) {
     logger.error(
       `queue: whoever asked for a Run failed on its end - ${errorMessage(error)}`
@@ -44,9 +44,10 @@ const tellAsker = (ask: RunAsk, end: RunEnd): void => {
   }
 };
 
-/** The asks of each Queue item, for its next Runs in order. */
+/** The asks of each Queue item, for its next Runs in order. Null is a Run that
+ *  nobody asked for and that comes again before one that somebody did. */
 export const createRunAsks = () => {
-  const asks = new Map<string, RunAsk[]>();
+  const asks = new Map<string, (RunAsk | null)[]>();
 
   return {
     add: (itemId: string, ask: RunAsk): void => {
@@ -55,9 +56,9 @@ export const createRunAsks = () => {
 
     isAsked: (itemId: string): boolean => asks.has(itemId),
 
-    /** The item's Run starts: the ask it answers, empty when nobody asked. */
-    take: (itemId: string): RunAsk => {
-      const [ask = {}, ...rest] = asks.get(itemId) ?? [];
+    /** The item's Run starts: the ask it answers, null when nobody asked. */
+    take: (itemId: string): RunAsk | null => {
+      const [ask = null, ...rest] = asks.get(itemId) ?? [];
       if (rest.length === 0) {
         asks.delete(itemId);
       } else {
@@ -67,11 +68,9 @@ export const createRunAsks = () => {
     },
 
     /** Puts the ask of a Run that comes again before the item's others. */
-    keep: (itemId: string, ask: RunAsk, end: RunEnd): void => {
+    keep: (itemId: string, ask: RunAsk | null, end: RunEnd): void => {
       const others = asks.get(itemId) ?? [];
-      const wasAsked = ask.jobs !== undefined || ask.onEnded !== undefined;
-      // A Run nobody asked for needs its place only before one that is asked.
-      if (comesAgain(end) && (wasAsked || others.length > 0)) {
+      if (comesAgain(end) && (ask !== null || others.length > 0)) {
         asks.set(itemId, [ask, ...others]);
       }
     },
