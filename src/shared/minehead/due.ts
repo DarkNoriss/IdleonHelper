@@ -200,6 +200,14 @@ const resetAt = ({ clock, reset, receivedAt }: DueSave): number | null =>
     ? null
     : receivedAt + reset - clock;
 
+/** The next daily reset after `now` by our clock. */
+export const nextResetAt = (save: DueSave, now: number): number | null => {
+  const reset = resetAt(save);
+  return reset === null || reset > now
+    ? reset
+    : reset + Math.ceil((now + 1 - reset) / DAY_MS) * DAY_MS;
+};
+
 /** Whether the tries known are of a day that is over: the Save is from before a
  *  reset that has passed, or they were seen before the reset the Save is from
  *  after. */

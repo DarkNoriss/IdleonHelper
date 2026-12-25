@@ -315,10 +315,13 @@ describe("a Minehead Cycle", () => {
         baseDamage: SAMPLE_BASE_DAMAGE,
         strength: 1000 * SAMPLE_BASE_DAMAGE,
         levels: ACCOUNT.upgradeLevels,
+        researchLevel: 60,
       },
       after: { opponent: HARD, triesLeft: 0 },
     });
-    const { after, bought, games } = summary!;
+    const { after, bought, games, reset, end } = summary!;
+    expect(reset! - end).toBeGreaterThan(0);
+    expect(reset! - end).toBeLessThanOrEqual(24 * 60 * 60_000);
     expect(bought.map(({ upgrade }) => upgrade)).toEqual([0, 0]);
     expect(after.levels[0]).toBe(ACCOUNT.upgradeLevels[0]! + 2);
     expect(after.baseDamage!).toBeGreaterThan(SAMPLE_BASE_DAMAGE);

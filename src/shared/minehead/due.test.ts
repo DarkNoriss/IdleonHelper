@@ -15,6 +15,7 @@ import {
   dueSaveOf,
   FAILED_WAIT,
   FROZEN_WAIT,
+  nextResetAt,
   nextRun,
   type Remembered,
   type RunEnd,
@@ -375,4 +376,13 @@ describe("the next Run", () => {
       expect(next(done, given)).toEqual([60, "look"]);
     }
   });
+});
+
+it("tells the next daily reset by our clock, also from a Save of a day before", () => {
+  const reset = NOW + 5 * HOUR;
+  expect(nextResetAt(SAVE, NOW)).toBe(reset);
+  expect(nextResetAt(SAVE, reset - 1)).toBe(reset);
+  expect(nextResetAt(SAVE, reset)).toBe(reset + 24 * HOUR);
+  expect(nextResetAt(SAVE, reset + 30 * HOUR)).toBe(reset + 48 * HOUR);
+  expect(nextResetAt({ ...SAVE, reset: null }, NOW)).toBeNull();
 });

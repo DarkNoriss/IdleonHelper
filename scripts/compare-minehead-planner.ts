@@ -12,15 +12,13 @@
  */
 import { planBuys } from "../src/shared/minehead/buy-plan";
 import { gameKit } from "../src/shared/minehead/game";
+import { buyByTheGuide, GUIDE_ORDER } from "../src/shared/minehead/guide-order";
 import { chanceToWin, choosePlayRule } from "../src/shared/minehead/play-rule";
 import {
   baseDamageWith,
   depthCharges,
-  isMaxed,
   type MineheadAccount,
   opponentHp,
-  upgradeCost,
-  upgradeResearchLevel,
   withLevels,
 } from "../src/shared/minehead/rules";
 import type { PlayRule } from "../src/shared/minehead/simulator";
@@ -35,43 +33,16 @@ import {
 } from "../src/shared/minehead/testing/sample-account";
 import { seeded } from "../src/shared/seeded";
 
-/** The guide's order names no steps, so it is read as one level of each in turn
- *  (#541). What the currency cannot pay is passed over. */
-const GUIDE = [
-  UPGRADE.mineyFarmey1,
-  UPGRADE.boomBlocker,
-  UPGRADE.gridExpansion,
-  UPGRADE.goldenTiles,
-  UPGRADE.numbas,
-  UPGRADE.bettahNumbahs,
-  UPGRADE.tripleCrownHunter,
-  UPGRADE.legalCheatingButton,
-  UPGRADE.extraLives,
-  UPGRADE.baseDamage2,
-  UPGRADE.baseDamage1,
-  UPGRADE.megaDamage1,
-];
-
-const byTheGuide = (order: readonly number[]): MineheadAccount => {
-  let { account } = SAMPLE;
-  let left = SAMPLE.mineCurrency!;
-  for (let missed = 0, at = 0; missed < order.length; at++) {
-    const upgrade = order[at % order.length]!;
-    const cost = upgradeCost(upgrade, account, SAMPLE.discount)!;
-    if (
-      cost > left ||
-      isMaxed(upgrade, account) !== false ||
-      upgradeResearchLevel(upgrade) > SAMPLE.researchLevel!
-    ) {
-      missed++;
-      continue;
-    }
-    left -= cost;
-    account = withLevels(account, upgrade, 1);
-    missed = 0;
-  }
-  return account;
-};
+const byTheGuide = (order: readonly number[]): MineheadAccount =>
+  buyByTheGuide(
+    SAMPLE.account,
+    {
+      mineCurrency: SAMPLE.mineCurrency!,
+      discount: SAMPLE.discount!,
+      researchLevel: SAMPLE.researchLevel!,
+    },
+    order
+  )!;
 
 const planned = () => {
   const start = performance.now();
@@ -105,10 +76,10 @@ const compareBuying = () => {
   for (const [name, at] of [
     ["nothing bought", SAMPLE.account],
     ["the plan", account],
-    ["the guide's order", byTheGuide(GUIDE)],
+    ["the guide's order", byTheGuide(GUIDE_ORDER)],
     [
       "the guide's order without Miney Farmey",
-      byTheGuide(GUIDE.filter((i) => i !== UPGRADE.mineyFarmey1)),
+      byTheGuide(GUIDE_ORDER.filter((i) => i !== UPGRADE.mineyFarmey1)),
     ],
   ] as const) {
     const now = strength(at);

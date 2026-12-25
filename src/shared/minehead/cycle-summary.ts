@@ -29,6 +29,8 @@ export type MineheadThen = {
   strength: number | null;
   /** Of every Minehead upgrade, by its index. */
   levels: readonly (number | null)[];
+  /** Of the character in play: it opens the Minehead upgrades. */
+  researchLevel: number | null;
 };
 
 export type MineheadCycleSummary = RunSummary & {
@@ -38,6 +40,9 @@ export type MineheadCycleSummary = RunSummary & {
   bought: MineheadBuy[];
   games: PlayedGame[];
   ended: MineheadCycleEnd;
+  /** The next daily reset after its end, about, by our clock: it takes the
+   *  tries that are left. null when the Save did not say. */
+  reset: number | null;
   /** What went wrong; null when nothing did. */
   why: string | null;
 };
