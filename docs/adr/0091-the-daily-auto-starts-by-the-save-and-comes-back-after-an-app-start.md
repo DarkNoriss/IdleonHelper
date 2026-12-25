@@ -37,6 +37,7 @@ It also comes back by itself after an app start, and so do the Autos of its **Da
 - **A file that does not read as a whole starts nothing**, says so at the Queue and is put aside.
 - **"Moved on" is measured from the first Save of the server after the app start.** That one can be from before the start, so it only gives the clock to compare with. The Autos start at the next, about 5 minutes later.
 - An Auto that the player starts by hand waits for nothing.
+- A character that an Auto left off its map when the app died is brought home by the Auto that comes back (ADR 0101).
 
 ## While the player plays (#630)
 

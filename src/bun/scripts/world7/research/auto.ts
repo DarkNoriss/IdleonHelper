@@ -86,6 +86,9 @@ export type AutoDeps = VisitDeps & {
     answer: PlanAnswer,
     savedAt: number | null
   ) => void;
+  /** Why this character is not this Script's to move: another one has it off its
+   *  map. null when it is. */
+  awayFor: (character: number) => string | null;
   /** Whether Windows is locked; null when it cannot be told. */
   isLocked: () => Promise<boolean | null>;
   keep: (summary: ResearchCycleSummary) => void;
@@ -112,6 +115,8 @@ const JOBS = Object.keys(JOB_NAMES) as ResearchJob[];
 const MINUTE_MS = 60_000;
 /** Without a Save that says where Research stands. */
 const NO_SAVE_WAIT_MS = 5 * MINUTE_MS;
+/** While another Script has the character: its next Run brings it back. */
+const AWAY_WAIT_MS = 5 * MINUTE_MS;
 /** At the start of the app, until the first Save of its own comes. */
 const CACHED_WAIT_MS = MINUTE_MS;
 /** A find on the last roll of the day shows in the next Save. */
@@ -167,6 +172,7 @@ export const beforeAuto = async (
     return { before };
   } catch (error) {
     if (error instanceof OperationCancelledError) {
+      auto.stoppedBeforeMode();
       auto.ends(null, null);
       throw error;
     }
@@ -416,6 +422,14 @@ export const runResearchAuto = async (deps: AutoDeps): Promise<AutoResult> => {
   if (research.builtAt() === 0) {
     log("info", `${OLD_SAVE}: wait for one of now before anything is done`);
     return comeBack(now() + CACHED_WAIT_MS, failedWork(OLD_SAVE));
+  }
+
+  // With a character of its own to bring back it goes first: Minehead Auto
+  // waits for that, and both would wait for ever.
+  const awayFor = stranded === null ? deps.awayFor(character) : null;
+  if (awayFor !== null) {
+    log("info", `nothing done: ${awayFor}`);
+    return comeBack(now() + AWAY_WAIT_MS, failedWork(awayFor), awayFor);
   }
 
   // ── The Research Cycle ───────────────────────────────────────────────────
