@@ -8,6 +8,7 @@ import {
   type AlchemyData,
   BUBBLES_PER_CAULDRON,
   CAULDRON_ORDER,
+  type Range,
 } from "@/types/alchemy";
 import { type Bubble, bubbleAt, LAAARRRRYYYY } from "./bubbles";
 import { bonusValue, levelsOfUpgrade } from "./formulas";
@@ -92,6 +93,22 @@ export const averageLevels = (
 ): number => {
   const { sure, lucky, chance } = levelsOfUpgrade(percent, kind);
   return sure + (lucky - sure) * chance;
+};
+
+/** The levels one upgrade gives on average, as Laaarrrryyyy itself rises: by
+ *  the percent it gave at the levels before. */
+export const levelsGivenAt = (
+  levels: BubbleLevels,
+  before: { levels: BubbleLevels; extraLevels: Range },
+  kind: "normal" | "particle"
+): number => {
+  const then = before.levels[LAAARRRRYYYY] ?? 0;
+  const bubble = bubbleAt(LAAARRRRYYYY)!;
+  const grown =
+    then > 0
+      ? bonusValue(bubble, levels[LAAARRRRYYYY] ?? 0) / bonusValue(bubble, then)
+      : 1;
+  return averageLevels(before.extraLevels.least * grown, kind);
 };
 
 /** What the Bubble order is worked out from. */
