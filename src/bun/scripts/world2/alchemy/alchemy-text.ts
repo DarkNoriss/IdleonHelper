@@ -77,8 +77,6 @@ type Line = {
    *  a letter missing stands beside its middle, so what follows it is none. */
   start?: number;
   centre?: number;
-  /** The column where a bright spark stands, no letter: two pixels wide. */
-  spark?: number;
   /** Another picture is drawn from this column on. */
   othersFrom?: number;
 };
@@ -96,17 +94,14 @@ type LineRead = {
  *  between them; null when that cannot be told. */
 const readLine = async (
   game: Pick<Game, "readText">,
-  { font, y, from, to, start, centre, spark, othersFrom }: Line
+  { font, y, from, to, start, centre, othersFrom }: Line
 ): Promise<LineRead | null> => {
-  const read = await game.readText({
+  const { places: all } = await game.readText({
     region: { x: from, y, width: to - from, height: font.height },
     glyphs: font.glyphs,
     fillV: FILL_V,
     accept: EXACT,
   });
-  const all = read.places.filter(
-    ({ x, width, text }) => text !== null || width > 2 || x !== spark
-  );
   const end = all.findIndex(({ text }) => text === null);
   const places = end === -1 ? all : all.slice(0, end);
   const [first, last] = [places[0], places.at(-1)];
@@ -186,16 +181,22 @@ export const readFragmentsText = async (
   game: Pick<Game, "readText">,
   { centre, y }: { centre: number; y: number }
 ): Promise<number | null> => {
-  const line = await readLine(game, {
-    font: PRICE_FONT,
-    y,
-    from: centre - 27,
-    to: centre + 29,
-    centre,
-    spark: centre - 27,
-  });
-  const [, held] = /^(\d+)\/10$/.exec(line?.text ?? "") ?? [];
-  return line?.ended && held !== undefined ? Number(held) : null;
+  // A spark stands left of the text and touches a "1" of three digits, so the
+  // read starts right of it. Wider digits start a column before that.
+  for (const reach of [25, 26]) {
+    const line = await readLine(game, {
+      font: PRICE_FONT,
+      y,
+      from: centre - reach,
+      to: centre + 29,
+      centre,
+    });
+    const [, held] = /^(\d+)\/10$/.exec(line?.text ?? "") ?? [];
+    if (held !== undefined) {
+      return Number(held);
+    }
+  }
+  return null;
 };
 
 /** "240K/2.11K" as the game prints it. */
@@ -238,7 +239,8 @@ export const readPriceText = async (
   const line = await readLine(game, {
     font: PRICE_FONT,
     y,
-    from: x,
+    // Not the outline: the picture left of a price reaches under it.
+    from: x + 1,
     to: x + LONGEST_PRICE,
     start: x,
     othersFrom,
