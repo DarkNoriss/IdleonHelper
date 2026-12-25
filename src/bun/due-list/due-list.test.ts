@@ -114,7 +114,7 @@ const setUp = () => {
     save,
     shown,
     runEnds: (end: RunEnd = DONE, args: unknown[] = ["auto"]) =>
-      list.runEnded({ scriptId: SCRIPT, args, end }),
+      list.runEnded({ scriptId: SCRIPT, args, startedAt: Date.now() - 1000, end }),
     setAutos: (next: Record<string, AutoFacts>) => {
       autos = next;
       list.queueChanged();
@@ -247,16 +247,19 @@ describe("the end of a Run", () => {
     expect(t.shown()).toBe("not due");
   });
 
-  test("of a whole Run that did its work is remembered for the day", async () => {
+  test("of a whole Run that did its work is remembered, for the day in which it started", async () => {
     const t = await looked();
     t.runEnds();
-    expect(t.asked[1]!.request.lastDoneAt).toEqual({ [SCRIPT]: Date.now() });
+    expect(t.asked[1]!.request.lastDoneAt).toEqual({
+      [SCRIPT]: Date.now() - 1000,
+    });
     const other = await looked();
     other.runEnds({ how: "cancelled", runsAgain: true });
     other.list.runEnded({
       scriptId: SCRIPT,
       args: ["auto"],
       jobs: ["flags"],
+      startedAt: Date.now(),
       end: DONE,
     });
     expect(other.asked[1]!.request.lastDoneAt).toEqual({});

@@ -143,12 +143,14 @@ export const bringBackAutos = (): void => {
     mark,
     publishNote: (note) => setState("queueNote", note),
     log: (level, message) => logger[level](`queue: ${message}`),
+    isBorrowed: (scriptId) => dailyAuto?.isBorrowed(scriptId) ?? false,
   });
   keptAutos.bringBack(queueEngine);
   dailyAuto = createDailyAuto({
     steps: DUE_TABLE.filter(({ kind }) => kind === "step"),
     queue: queueEngine,
     argsOf: autoSettings.argsToStart,
+    onBorrowedKept: () => keptAutos?.keepAgain(),
     file: join(userData, KEPT_DAILY_FILE),
     mark,
     publish: (state) => setState("dailyAuto", state),

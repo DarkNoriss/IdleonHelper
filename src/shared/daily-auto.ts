@@ -39,7 +39,12 @@ export type DailyAutoProblem =
   /** What was kept does not read: the Daily Auto is off. */
   | "unreadable"
   /** The day's record could not be written: no step is asked for until it is. */
-  | "not-kept";
+  | "not-kept"
+  /** The Due list has not told of the next step for too long: the Autos look by
+   *  themselves until it does. */
+  | "list-silent"
+  /** "Run today's now" could start nothing in time and was dropped. */
+  | "button-late";
 
 export type DailyAutoState = {
   isOn: boolean;

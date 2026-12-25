@@ -34,9 +34,13 @@ const TRIES = 2;
 /** How long the Autos wait after a step for the list to tell of the next one,
  *  which goes before their own looks. */
 const BETWEEN_STEPS_MS = 10_000;
-/** How long "run today's now" waits for a Save that tells the day: a plan must
- *  not start hours later, with nobody there. */
+/** How long "run today's now" may take until its first step is asked for: a plan
+ *  must not start hours later, with nobody there. */
 const ONCE_WAITS_MS = 30 * 60_000;
+/** How long the Autos are held for a list that does not tell of the next step.
+ *  The game's Saves reach the app about every 5 minutes, so three in a row did
+ *  not help then, and a look or a plan of the list takes far less. */
+const LIST_WAITS_MS = 15 * 60_000;
 /** The two clocks of a Save may be seconds apart: a Save from right before the
  *  reset names the same reset, not a new day's. */
 const SAME_RESET_S = 60 * 60;
@@ -70,6 +74,9 @@ export type DailyAutoDeps = {
    *  window has told. Never defaults: they may spend what the player switched
    *  off (ADR 0094). */
   argsOf: (scriptId: string) => readonly unknown[] | null;
+  /** An Auto in the Queue is no longer borrowed, though the Queue did not
+   *  change: what an app start brings back does (`isBorrowed`). */
+  onBorrowedKept?: () => void;
   file: string;
   mark: OwnerMark;
   publish: (state: DailyAutoState) => void;
@@ -227,12 +234,18 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
   const partly = new Set<string>();
   /** The step to play next has an Auto that cannot be started yet. */
   let waitsForSettings = false;
+  /** The list has not told of the next step for too long: the Autos are let go
+   *  until it does. */
+  let isLetGo = false;
+  /** The button's plan was dropped, as it could not start in time. */
+  let isOnceLate = false;
   /** Why a step is not decided yet, for the player to read. */
   const notes = new Map<string, string>();
   let moreTimer: ReturnType<typeof setTimeout> | null = null;
   let writeTimer: ReturnType<typeof setTimeout> | null = null;
   let betweenTimer: ReturnType<typeof setTimeout> | null = null;
   let onceTimer: ReturnType<typeof setTimeout> | null = null;
+  let listTimer: ReturnType<typeof setTimeout> | null = null;
   let isGoScheduled = false;
   let published = "";
 
@@ -327,7 +340,13 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     if (!mark.isOwner) {
       return mark.because;
     }
-    return isWritten ? (isUnreadable ? "unreadable" : null) : "not-kept";
+    if (!isWritten) {
+      return "not-kept";
+    }
+    if (isUnreadable) {
+      return "unreadable";
+    }
+    return isLetGo ? "list-silent" : isOnceLate ? "button-late" : null;
   };
 
   const show = (): void => {
@@ -435,7 +454,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       return;
     }
     const day = dayShown();
-    const over: string[] = [];
+    const over: { scriptId: string; itemId: string }[] = [];
     const borrowed = kept.borrowed.filter((scriptId) => {
       const item = autoOf(scriptId);
       if (item === null) {
@@ -454,17 +473,53 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       if (isNeeded || item.status === "running") {
         return true;
       }
-      over.push(item.itemId);
-      return false;
+      over.push({ scriptId, itemId: item.itemId });
+      return true;
     });
     kept = { ...kept, borrowed };
-    // Last: it can call back in here.
-    for (const itemId of over) {
+    // Last, as it can call back in here; each is borrowed until its own turn,
+    // so none is on disk as the player's meanwhile.
+    for (const { scriptId, itemId } of over) {
+      kept = {
+        ...kept,
+        borrowed: kept.borrowed.filter((id) => id !== scriptId),
+      };
       queue.remove(itemId);
     }
   };
 
   // ── The plan ─────────────────────────────────────────────────────────────
+
+  /** The plan can do nothing until the list tells more. From the first such
+   *  moment on the Autos are held only so long. */
+  const waitForList = (): void => {
+    if (isLetGo || listTimer !== null) {
+      return;
+    }
+    listTimer = setTimeout(() => {
+      listTimer = null;
+      isLetGo = true;
+      log(
+        "warn",
+        `the Due list has not told of the next step for ${LIST_WAITS_MS / 60_000} minutes: the Autos look by themselves until it does`
+      );
+      show();
+      queue.goOn();
+    }, LIST_WAITS_MS);
+  };
+
+  const stopListTimer = (): void => {
+    if (listTimer !== null) {
+      clearTimeout(listTimer);
+      listTimer = null;
+    }
+  };
+
+  /** The plan does not wait for the list. */
+  const listTold = (): void => {
+    stopListTimer();
+    isLetGo = false;
+  };
 
   const startDay = (day: GameDay): void => {
     const old = kept.day;
@@ -486,6 +541,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     unknownSince.clear();
     passedOver.clear();
     partly.clear();
+    listTold();
     log("log", "the Daily plan of a new Game day starts");
   };
 
@@ -570,6 +626,11 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     }
     const mine = { stepId: step.id };
     asked = mine;
+    listTold();
+    if (onceTimer !== null) {
+      clearTimeout(onceTimer);
+      onceTimer = null;
+    }
     const { jobs } = step.script;
     log("log", `Daily step ${step.name}: asked of the Queue`);
     queue.runNext(item.itemId, {
@@ -627,11 +688,12 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
 
   /** What the list says of a step that is not going on. Not due counts as done
    *  only by the Save: one that a Run did may be of the day before, and what the
-   *  plan's own Run did is in the record. */
+   *  plan's own Run did is in the record. "queue" waits for what the Queue has
+   *  of the Script, "list" for a list that tells more. */
   const verdictOf = (
     step: DailyStep,
     entries: readonly DueEntry[]
-  ): "ask" | "over" | "wait" => {
+  ): "ask" | "over" | "queue" | "list" => {
     const entry = entries.find(({ id }) => id === step.id);
     const record = recordOf(kept.day, step);
     if (record.state === "more") {
@@ -640,11 +702,11 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     if (autoOf(step.script.id)?.status === "running") {
       // It may be at the step's work: a second Run would play it twice.
       notes.set(step.id, "its Auto plays by itself now; the list says then");
-      return "wait";
+      return "queue";
     }
     if (partly.has(step.id) && hasOther(step.script.id)) {
       notes.set(step.id, WAITS_FOR_OTHER);
-      return "wait";
+      return "queue";
     }
     partly.delete(step.id);
     if (entry?.state === "due") {
@@ -653,14 +715,14 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     if (entry?.state === "not due") {
       if (hasOther(step.script.id)) {
         notes.set(step.id, WAITS_FOR_OTHER);
-        return "wait";
+        return "queue";
       }
       if (entry.isByRun) {
         notes.set(
           step.id,
           "a Run was at it just now; it waits for a Save that shows what is left"
         );
-        return "wait";
+        return "list";
       }
       setStep(step, {
         ...record,
@@ -672,7 +734,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     }
     // After a failure the list can only tell by a later Save, and the one more
     // try is the Auto's to judge.
-    return record.state === "failed" ? "ask" : "wait";
+    return record.state === "failed" ? "ask" : "list";
   };
 
   /** Asks for the next step, when there is one to ask for. */
@@ -681,6 +743,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       // The button was for the day that is over.
       if (once === "playing") {
         once = null;
+        listTold();
         return;
       }
       startDay(day);
@@ -691,6 +754,11 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     startAutos();
     const settled = settledList(list);
     if (settled === null) {
+      if (choose() === null) {
+        listTold();
+      } else {
+        waitForList();
+      }
       return;
     }
     readList(settled);
@@ -699,10 +767,12 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       const next = choose();
       if (next === null) {
         once = null;
+        listTold();
         return;
       }
       const { step, at } = next;
       if (at > now()) {
+        listTold();
         moreTimer = setTimeout(() => {
           moreTimer = null;
           go();
@@ -710,7 +780,13 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
         return;
       }
       const verdict = verdictOf(step, settled.entries);
-      if (verdict === "wait") {
+      if (verdict === "list") {
+        waitForList();
+        return;
+      }
+      if (verdict === "queue") {
+        // Autos that were let go stay so: this can be the Run of one of them.
+        stopListTimer();
         return;
       }
       if (verdict === "over") {
@@ -723,6 +799,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
         (once !== null || kept.toStart.includes(step.script.id));
       if (isToStart && argsOf(step.script.id) === null) {
         waitsForSettings = true;
+        listTold();
         notes.set(
           step.id,
           "it waits for the app's window to tell the settings of its Auto"
@@ -784,6 +861,8 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       (kept.isOn || once !== null)
     ) {
       play(today);
+    } else if (asked === null) {
+      listTold();
     }
     giveBack();
     store();
@@ -870,7 +949,9 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       }
       log("log", `the Daily Auto is turned ${on ? "on" : "off"}`);
       once = null;
+      isOnceLate = false;
       isUnreadable = false;
+      const wasBorrowed = on && kept.borrowed.length > 0;
       kept = {
         ...kept,
         isOn: on,
@@ -884,6 +965,9 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
         waitAgain(({ state }) => state === "skipped");
       }
       go();
+      if (wasBorrowed) {
+        deps.onBorrowedKept?.();
+      }
     },
 
     /** The switch of one entry. */
@@ -913,6 +997,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
         return;
       }
       waitAgain((record, step) => canRunAgain(step, record));
+      isOnceLate = false;
       if (!kept.isOn && once === null) {
         once = "asked";
         if (onceTimer !== null) {
@@ -920,8 +1005,13 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
         }
         onceTimer = setTimeout(() => {
           onceTimer = null;
-          if (once === "asked") {
+          if (once !== null) {
             once = null;
+            isOnceLate = true;
+            log(
+              "warn",
+              `no step could be asked for within ${ONCE_WAITS_MS / 60_000} minutes of the button: its plan is dropped`
+            );
             go();
           }
         }, ONCE_WAITS_MS);
@@ -949,6 +1039,10 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     /** Every change of the Queue. */
     queueChanged: goSoon,
 
+    /** Whether an Auto is in the Queue for its step of today alone: an app
+     *  start must not bring it back, whatever became of this file. */
+    isBorrowed: (scriptId: string): boolean => kept.borrowed.includes(scriptId),
+
     /** Whether an Auto's own looks wait for its step (ADR 0093). */
     isHeld: (item: Pick<QueueItem, "scriptId" | "args">): boolean => {
       if (!isAtWork || !queue.isAuto(item)) {
@@ -961,7 +1055,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
         return false;
       }
       // Nothing is asked for then, and nothing might let go.
-      if (list?.kind === "failed" || waitsForSettings) {
+      if (list?.kind === "failed" || waitsForSettings || isLetGo) {
         return false;
       }
       if (betweenTimer !== null && settledList(list) === null) {
@@ -984,6 +1078,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
         store();
       }
       isAtWork = false;
+      stopListTimer();
       for (const timer of [moreTimer, writeTimer, betweenTimer, onceTimer]) {
         if (timer !== null) {
           clearTimeout(timer);

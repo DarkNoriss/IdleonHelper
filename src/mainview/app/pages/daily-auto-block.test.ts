@@ -106,6 +106,15 @@ describe("the Daily Auto on the dashboard", () => {
     );
   });
 
+  it("says that the Autos were let go, and that the button's plan was dropped", () => {
+    const silent = render({ problem: "list-silent" });
+    expect(silent).toContain("the Autos look by themselves again");
+    expect(silent).toContain("data-daily-plan");
+    expect(render({ isOn: false, problem: "button-late" })).toContain(
+      "press the button again"
+    );
+  });
+
   it("lets the button be pressed only while it would play something", () => {
     expect(render()).toMatch(/<button[^>]*disabled=""[^>]*>run today/);
     expect(render({ canRunNow: true })).not.toMatch(

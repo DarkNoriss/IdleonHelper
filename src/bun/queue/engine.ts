@@ -64,6 +64,8 @@ export type QueueEngineDeps = {
     scriptId: string;
     args: readonly unknown[];
     jobs?: readonly string[] | undefined;
+    /** By our clock: it can be of the Game day before its end's. */
+    startedAt: number;
     end: RunEnd;
   }) => void;
   /**
@@ -344,6 +346,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
     const ask = asks.take(item.itemId);
     // New args given meanwhile are for the next Run.
     const { args } = item;
+    const startedAt = Date.now();
     let end: RunEnd | null = null;
     const run = deps.openRun(
       { runId: item.itemId },
@@ -411,7 +414,13 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
         engineState = "idle";
       }
       if (end !== null) {
-        tellEnded({ scriptId: item.scriptId, args, jobs: ask?.jobs, end });
+        tellEnded({
+          scriptId: item.scriptId,
+          args,
+          jobs: ask?.jobs,
+          startedAt,
+          end,
+        });
       }
       emit();
       if (end !== null) {
@@ -820,6 +829,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
         scriptName: descriptor.name,
         args,
       };
+      const startedAt = Date.now();
       let end: RunEnd;
       executeRun(item, descriptor, run)
         .then((result) => {
@@ -844,7 +854,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
             );
           }
           adhocRuns.delete(run.runId);
-          tellEnded({ scriptId, args, end });
+          tellEnded({ scriptId, args, startedAt, end });
           ended.resolve();
         });
       return { itemId: run.runId };

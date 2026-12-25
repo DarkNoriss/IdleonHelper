@@ -146,8 +146,15 @@ describe("queue engine", () => {
     const itemId = q.enqueue("auto", ["auto"]);
     await advance(5);
     const completed = { how: "completed", result: expect.anything() };
+    const startedAt = expect.any(Number);
     expect(told).toEqual([
-      { scriptId: "auto", args: ["auto"], jobs: undefined, end: completed },
+      {
+        scriptId: "auto",
+        args: ["auto"],
+        jobs: undefined,
+        startedAt,
+        end: completed,
+      },
     ]);
 
     q.engine.runNext(itemId, {
@@ -158,7 +165,13 @@ describe("queue engine", () => {
     q.engine.updateArgs(itemId, ["auto"]);
     await advance(5);
     expect(told.slice(1)).toEqual([
-      { scriptId: "auto", args: ["auto"], jobs: ["flags"], end: completed },
+      {
+        scriptId: "auto",
+        args: ["auto"],
+        jobs: ["flags"],
+        startedAt,
+        end: completed,
+      },
       "whoever asked",
     ]);
 
@@ -170,6 +183,7 @@ describe("queue engine", () => {
     expect(told.at(-1)).toEqual({
       scriptId: "bad",
       args: ["x"],
+      startedAt,
       end: { how: "failed", error: "no way" },
     });
     const long = q.engine.runAdhoc("long" as keyof ScriptMap, []).itemId;

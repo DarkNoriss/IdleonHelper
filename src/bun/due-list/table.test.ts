@@ -1,6 +1,7 @@
 // Every entry of the Due list has all its parts (#674, user story 48 of #669).
 import { describe, expect, mock, test } from "bun:test";
 import { PAGE_IDS } from "../../mainview/app/page-ids";
+import { AUTOS_WITH_SETTINGS } from "../../shared/auto-settings";
 import type { WorkEnd } from "../scripts/define-script";
 import { DUE_TABLE } from "./table";
 import { listRequest } from "./testing/facts";
@@ -57,6 +58,10 @@ describe.each(DUE_TABLE.map((row) => [row.id, row] as const))(
       }
       // A short one is a part of what its Script does.
       expect(jobs === "all").toBe(row.kind === "step");
+    });
+
+    test("names a Script whose settings the window tells, or no step could start it", () => {
+      expect(AUTOS_WITH_SETTINGS).toContain(row.script.id);
     });
 
     test("has a due rule that tells of each part why, by a Save", () => {

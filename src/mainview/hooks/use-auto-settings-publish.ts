@@ -1,20 +1,15 @@
 import { useEffect } from "react";
 import { rpc } from "@/lib/rpc";
+import {
+  AUTOS_WITH_SETTINGS,
+  type AutoWithSettings,
+} from "@/shared/auto-settings";
 import { settingsOf } from "@/shared/construction/settings";
 import { ALL_JOBS as MINEHEAD_JOBS } from "@/shared/minehead/due";
 import { ALL_JOBS as RESEARCH_JOBS } from "@/shared/research/due";
 import { SUSHI_AUTO_DEFAULTS, useUiPrefsStore } from "@/store/ui-prefs";
-import type { ScriptMap } from "@/types/scripts";
 
-const usePublish = (scriptId: keyof ScriptMap, settings: object): void => {
-  const text = JSON.stringify(settings);
-  useEffect(() => {
-    void rpc.request.autoSettingsPublish({
-      scriptId,
-      settings: JSON.parse(text) as Record<string, unknown>,
-    });
-  }, [scriptId, text]);
-};
+type Settings = Record<string, unknown>;
 
 /**
  * Tells the main process what the player set for each Auto, at the start and at
@@ -26,11 +21,21 @@ export const useAutoSettingsPublish = (): void => {
   const research = useUiPrefsStore((s) => s.researchAuto);
   const minehead = useUiPrefsStore((s) => s.mineheadAuto);
   const sushi = useUiPrefsStore((s) => s.sushiAuto);
-  usePublish("world3.construction.construction", settingsOf(construction));
-  usePublish("world7.research.research", { ...RESEARCH_JOBS, ...research });
-  usePublish("world7.minehead.minehead", { ...MINEHEAD_JOBS, ...minehead });
-  usePublish("world7.sushiStation.sushi", {
-    ...SUSHI_AUTO_DEFAULTS,
-    ...sushi,
-  });
+  const settings: Record<AutoWithSettings, object> = {
+    "world3.construction.construction": settingsOf(construction),
+    "world7.sushiStation.sushi": { ...SUSHI_AUTO_DEFAULTS, ...sushi },
+    "world7.research.research": { ...RESEARCH_JOBS, ...research },
+    "world7.minehead.minehead": { ...MINEHEAD_JOBS, ...minehead },
+  };
+  const text = JSON.stringify(settings);
+  // All of them at each change: one that is told again changes nothing.
+  useEffect(() => {
+    const told = JSON.parse(text) as Record<AutoWithSettings, Settings>;
+    for (const scriptId of AUTOS_WITH_SETTINGS) {
+      void rpc.request.autoSettingsPublish({
+        scriptId,
+        settings: told[scriptId],
+      });
+    }
+  }, [text]);
 };

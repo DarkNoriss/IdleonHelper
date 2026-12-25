@@ -24,7 +24,8 @@ export type DueFacts = {
   readonly state: AppState;
   /** Of the row's own Script. */
   readonly auto: AutoFacts;
-  /** When a whole Run of the Script's Auto last did its work. */
+  /** When the last whole Run of the Script's Auto that did its work started:
+   *  it counts for that Game day. */
   readonly lastDoneAt: number | null;
   /** The answer of the row's own `plan.make`, or why there is none. */
   readonly plan: unknown;

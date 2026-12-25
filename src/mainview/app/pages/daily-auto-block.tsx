@@ -33,6 +33,10 @@ const PROBLEMS: Record<DailyAutoProblem, string> = {
     "what was kept of the Daily Auto could not be read, so it is off and does not know what was played today; turn it on again",
   "not-kept":
     "how the day goes could not be written down; the app tries again, and asks for no step until then",
+  "list-silent":
+    "for 15 minutes the Due list has not told what is left of the next step, so the Autos look by themselves again; the plan goes on once the list tells",
+  "button-late":
+    "today's plan could not start within 30 minutes of the button, so it was dropped; press the button again",
 };
 
 const planLine = ({ isOn, plan, isDayKnown }: DailyAutoState): string => {
