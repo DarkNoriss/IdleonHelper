@@ -1,5 +1,6 @@
 import { expect, mock, spyOn, test } from "bun:test";
 import { bindSave, noSave } from "../../../save/run-save";
+import type { SaveSource } from "../../../save/save-holder";
 import { getState } from "../../../state-hub";
 import { createCancellationToken } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/logger";
@@ -13,10 +14,14 @@ mock.module("electrobun/bun", () => ({
 }));
 const { default: construction } = await import("./construction-script");
 
-const run = async (args: unknown[], jobs?: readonly string[]) => {
+const run = async (
+  args: unknown[],
+  jobs?: readonly string[],
+  source: SaveSource = noSave
+) => {
   const { game, calls } = createFakeGame();
   const token = createCancellationToken();
-  const save = bindSave(noSave, token);
+  const save = bindSave(source, token);
   const result = await construction.run({
     game,
     token,
@@ -67,6 +72,33 @@ test("the hunt mode without a Save looks again in a minute", async () => {
   construction.onCutOff!(["hunt"], {} as never);
   expect(getState("constructionHunt")).toMatchObject({ nextAt: null });
   info.mockRestore();
+});
+
+test("the hunt mode does not start while the trash mode is at work", async () => {
+  const logs = (["log", "warn"] as const).map((level) =>
+    spyOn(logger, level).mockImplementation(() => {})
+  );
+  const noNewer = Promise.withResolvers<null>();
+  const cog = { place: 108, name: "Cog3A00", own: {}, boosts: {} };
+  const trashing = run(["trash", "auto", [cog]], undefined, {
+    latest: () => null,
+    waitForNewer: () => noNewer.promise,
+  });
+  const refused = await run(["hunt", undefined, "byHand"]);
+  expect(refused.calls).toEqual([]);
+  expect(refused.result).toMatchObject({
+    work: { kind: "failed", mayTryAgain: true },
+    jobs: [],
+  });
+
+  noNewer.resolve(null);
+  await trashing;
+  const { result } = await run(["hunt", undefined, "byHand"]);
+  expect(result).toMatchObject({ work: { kind: "moreToday" } });
+  construction.onCutOff!(["hunt"], {} as never);
+  for (const spy of logs) {
+    spy.mockRestore();
+  }
 });
 
 test("the auto mode without a Save touches nothing and comes back in 5 minutes", async () => {

@@ -85,6 +85,9 @@ export type AutoDeps = LayDeps &
     /** Whether a Cog hunt is on: it does trash, board and collect then
      *  (ADR 0083). Never, when left out. */
     isHunting?: () => boolean;
+    /** Does one of those three jobs, and keeps a hunt from starting
+     *  meanwhile. */
+    whileCogsMove?: (work: () => Promise<void>) => Promise<void>;
   };
 
 /** What a Run can be asked for alone, and the job that does it. */
@@ -170,6 +173,7 @@ export const runConstructionAuto = async (
     }
     return isHunting;
   };
+  const whileCogsMove = deps.whileCogsMove ?? ((work) => work());
   const only = deps.jobs?.filter(isRunJob).map((job) => RUN_JOBS[job]) ?? null;
   /** With the hunt switched on the Spare places stay free for the next day. */
   const jewelCogsOnly = only !== null || settings.hunt === true;
@@ -767,13 +771,13 @@ export const runConstructionAuto = async (
       await planAgain();
     }
     if (isAsked("trash") && verdicts.trash.due === true && !isTheHunts()) {
-      await attempt("trash", trashSurplus);
+      await whileCogsMove(() => attempt("trash", trashSurplus));
     }
     if (isAsked("board") && verdicts.board.due === true && !isTheHunts()) {
-      await attempt("board", layBoard);
+      await whileCogsMove(() => attempt("board", layBoard));
     }
     if (isWorthIt("collect") && !isTheHunts()) {
-      await attempt("collect", collectCogs);
+      await whileCogsMove(() => attempt("collect", collectCogs));
     }
     await readScreen();
     isOver = true;

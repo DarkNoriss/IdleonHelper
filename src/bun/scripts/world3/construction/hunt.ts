@@ -95,8 +95,15 @@ const MOST_FROZEN = 3;
 class Doubt extends Error {}
 
 /** One Run of the hunt. However it ends, Construction Auto is held off its jobs
- *  until then. */
+ *  until then. While another Run moves Cogs it does nothing: two that trash side
+ *  by side would each go by what the other has changed. */
 export const runCogHunt = async (deps: HuntDeps): Promise<HuntResult> => {
+  if (deps.hunt.doCogsMove()) {
+    const why =
+      "another Run trashes, lays or collects Cogs now, so the Cog hunt did not start";
+    deps.log("warn", why);
+    return { work: { kind: "failed", why, mayTryAgain: true }, jobs: [] };
+  }
   const leave = deps.hunt.enter();
   try {
     return await playRound(deps);

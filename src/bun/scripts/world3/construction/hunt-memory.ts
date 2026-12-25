@@ -34,6 +34,8 @@ export const createHuntMemory = (
   let frozenClosing = 0;
   /** The hunt Runs that go on now, of the Queue and ad hoc. */
   let runs = 0;
+  /** What else moves Cogs now: jobs of Construction Auto, and one-use modes. */
+  let others = 0;
   /** The hunts that a later start took the place of. */
   const replaced = new Set<string>();
 
@@ -64,6 +66,17 @@ export const createHuntMemory = (
      *  ad-hoc Run is in no Queue, and can go on beside a Run of the Queue. */
     isOn: (queue: Parameters<typeof isHuntQueued>[0]): boolean =>
       runs > 0 || isHuntQueued(queue),
+    /** Does work that trashes, lays or collects Cogs for another than the hunt.
+     *  No hunt Run begins until it ended, however it ends. */
+    whileCogsMove: async <T>(work: () => Promise<T>): Promise<T> => {
+      others++;
+      try {
+        return await work();
+      } finally {
+        others--;
+      }
+    },
+    doCogsMove: (): boolean => others > 0,
     /** A Run begins. False when a later start has taken this hunt's place. */
     begin: (id: string, now: number): boolean => {
       if (replaced.has(id)) {

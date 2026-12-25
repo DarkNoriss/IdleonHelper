@@ -140,6 +140,7 @@ export default defineScript<ConstructionArgs, AutoRun | HuntRun | undefined>({
               summary = made;
             },
             isHunting: () => hunt.isOn(getState("queue").queue),
+            whileCogsMove: hunt.whileCogsMove,
           });
           return { ...next, summary };
         } catch (error) {
@@ -196,7 +197,9 @@ export default defineScript<ConstructionArgs, AutoRun | HuntRun | undefined>({
         await runFlags(deps);
         return undefined;
       case "collect":
-        await runCollect({ ...deps, memory: cogMemory });
+        await hunt.whileCogsMove(() =>
+          runCollect({ ...deps, memory: cogMemory })
+        );
         return undefined;
       case "board": {
         const [, goal, laid = null, flagsStay = false] = args;
@@ -207,15 +210,17 @@ export default defineScript<ConstructionArgs, AutoRun | HuntRun | undefined>({
         }
         const planning = startPlanning();
         try {
-          await runBoard(
-            {
-              ...deps,
-              memory: cogMemory,
-              plan: (request) => planning.answer(request, token),
-              publish: (laying) => setState("constructionBoard", laying),
-              keepUntouched: (board) => untouchedBoard().keep(board),
-            },
-            { goal, given, flagsStay }
+          await hunt.whileCogsMove(() =>
+            runBoard(
+              {
+                ...deps,
+                memory: cogMemory,
+                plan: (request) => planning.answer(request, token),
+                publish: (laying) => setState("constructionBoard", laying),
+                keepUntouched: (board) => untouchedBoard().keep(board),
+              },
+              { goal, given, flagsStay }
+            )
           );
         } finally {
           planning.dispose();
@@ -226,15 +231,17 @@ export default defineScript<ConstructionArgs, AutoRun | HuntRun | undefined>({
         const [, goal, list] = args;
         const planning = startPlanning();
         try {
-          await runTrash(
-            {
-              ...deps,
-              memory: cogMemory,
-              plan: (request) => planning.answer(request, token),
-              onExit,
-              rest: Bun.sleep,
-            },
-            { goal, list }
+          await hunt.whileCogsMove(() =>
+            runTrash(
+              {
+                ...deps,
+                memory: cogMemory,
+                plan: (request) => planning.answer(request, token),
+                onExit,
+                rest: Bun.sleep,
+              },
+              { goal, list }
+            )
           );
         } finally {
           planning.dispose();

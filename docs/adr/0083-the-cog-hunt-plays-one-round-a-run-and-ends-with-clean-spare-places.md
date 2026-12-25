@@ -33,6 +33,8 @@ A hunt is on for as long as its item is in the **Queue**: for Construction Auto,
 
 A hunt Run that is not in the Queue, started ad hoc by the dev command, can go on beside a Run of the Queue. So every hunt Run also leaves a mark in memory from its start until it ends in any way, and Construction Auto keeps off trash, board and collecting while there is one. It asks again before each of the three, as such a Run can begin after its own.
 
+The other way round, a hunt Run does not start while Construction Auto does one of the three, or while a one-use Run of trash, board or collecting goes on, its wait for a Save included. Each leaves such a mark too, until it ends in any way. The hunt Run then sends no input and leaves the hunt before it as it was. It ends as failed and may be tried again, as nothing began.
+
 A Run of Construction Auto beside a hunt says that its work is about Buildings and Flags only, or the Due list would take the trash, the board and the collecting for done.
 
 ## What a Run tells

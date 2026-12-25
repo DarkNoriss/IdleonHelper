@@ -238,6 +238,7 @@ const world = ({
           return lookJob({ ...request, steps: 400 });
         },
         isHunting: () => hunt.isOn(isHunting ? [HUNT_ITEM] : []),
+        whileCogsMove: hunt.whileCogsMove,
       }),
     pass: (ms: number) => run.deps.wait(ms),
     /** The game writes a Save, 5 minutes on, and the app gets it. */
@@ -807,6 +808,76 @@ describe("Construction Auto beside it", () => {
     };
     await expect(run.play()).rejects.toBe(error);
     expect(run.hunt.isOn([])).toBe(false);
+  });
+
+  test.each(["switch trash", "collect"])(
+    "a hunt does not start while Construction Auto is at %s",
+    async (at) => {
+      let refused: Promise<HuntResult> | null = null;
+      const run: World = world({
+        sim: {
+          onClick: (click) => {
+            if (refused === null && click.startsWith(at)) {
+              const clicks = run.sim.screen.clicks.length;
+              refused = run.play();
+              expect(run.sim.screen.clicks).toHaveLength(clicks);
+            }
+          },
+        },
+      });
+      const auto = await run.playAuto(byAuto);
+      expect(await refused!).toEqual({
+        work: {
+          kind: "failed",
+          why: expect.stringContaining("another Run"),
+          mayTryAgain: true,
+        },
+        jobs: [],
+      });
+      // It left the hunt as it was, and Construction Auto did all of its work.
+      expect(run.states).toEqual([]);
+      expect(auto.work).toEqual({ kind: "done" });
+      expect(kinds(run.did())).toEqual(["trash", "drag", "jewel", "cog"]);
+
+      // Once that has ended, a hunt plays.
+      await run.newSave();
+      expect((await run.play()).work.kind).toBe("moreToday");
+      expect(run.did().length).toBeGreaterThan(0);
+    }
+  );
+
+  test("each of the three jobs keeps a hunt from starting", async () => {
+    const run = world();
+    const { whileCogsMove } = run.hunt;
+    let times = 0;
+    run.hunt.whileCogsMove = (work) => {
+      times++;
+      return whileCogsMove(work);
+    };
+    await run.playAuto(byAuto);
+    expect(kinds(run.did())).toEqual(["trash", "drag", "jewel", "cog"]);
+    expect(times).toBe(3);
+  });
+
+  test("a Run that breaks off while it moves Cogs keeps no hunt from starting", async () => {
+    for (const error of [new OperationCancelledError(), new Error("broken")]) {
+      let didMove = false;
+      const run: World = world({
+        sim: {
+          onClick: (click) => {
+            if (click.startsWith("switch trash")) {
+              didMove ||= run.hunt.doCogsMove();
+              throw error;
+            }
+          },
+        },
+      });
+      await run.playAuto(byAuto).catch((thrown: unknown) => {
+        expect(thrown).toBe(error);
+      });
+      expect(didMove).toBe(true);
+      expect(run.hunt.doCogsMove()).toBe(false);
+    }
   });
 
   test("without a hunt its whole Run covers all of them", async () => {
