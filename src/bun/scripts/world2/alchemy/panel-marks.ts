@@ -53,10 +53,11 @@ export const PERCENT_OFF: readonly (readonly [
 ];
 
 /** The shelf arrows of the liquid shop, on shelf 1 and on shelf 2: 12 x 8 of
- *  each. Bright is V 120 and up here, as one of the two is always dark. */
+ *  each. A lit one is known by its pixels of V 200 and up; a dark one has none
+ *  of those and is known by V 90 and up. */
 export const SHELF_ARROWS = {
-  left: [0, -219750972],
-  right: [-1704379298, 0],
+  left: [845067882, 1678565316],
+  right: [52166156, -241878149],
 };
 
 /** "PAGE 1" to "PAGE 4" under the characters, 64 x 12. */

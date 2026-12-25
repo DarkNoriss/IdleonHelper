@@ -322,7 +322,9 @@ export const BARGAIN_TAG_PANEL: Point = { x: 448, y: 70 + TITLE_BAR };
 
 const ARROW_LEFT: Point = { x: 224, y: 243 };
 const ARROW_RIGHT: Point = { x: 561, y: 243 };
-const ARROW_PIECE = { width: 12, height: 8, brightV: 120 } as const;
+const ARROW_PIECE = { width: 12, height: 8 } as const;
+const ARROW_LIT_V = 200;
+const ARROW_DARK_V = 90;
 
 /**
  * The shelf that shows, 1 or 2. The game draws an arrow at each side, and an
@@ -331,15 +333,22 @@ const ARROW_PIECE = { width: 12, height: 8, brightV: 120 } as const;
 export const readShelf = async (
   game: Pick<Game, "readSlots">
 ): Promise<1 | 2 | null> => {
-  const [left, right] = await readAt(
-    game,
-    [ARROW_LEFT, ARROW_RIGHT],
-    ARROW_PIECE
-  );
+  const arrows = [ARROW_LEFT, ARROW_RIGHT];
+  const lit = await readAt(game, arrows, {
+    ...ARROW_PIECE,
+    brightV: ARROW_LIT_V,
+  });
+  const dark = await readAt(game, arrows, {
+    ...ARROW_PIECE,
+    brightV: ARROW_DARK_V,
+  });
+  // On shelf 1 the left arrow is dark and the right one lit.
   const shelves = [
-    SHELF_ARROWS.left.indexOf(left!.mask ?? 0),
-    SHELF_ARROWS.right.indexOf(right!.mask ?? 0),
-  ].filter((index) => index !== -1);
+    dark[0]!.mask === SHELF_ARROWS.left[0] ? 0 : null,
+    lit[0]!.mask === SHELF_ARROWS.left[1] ? 1 : null,
+    lit[1]!.mask === SHELF_ARROWS.right[0] ? 0 : null,
+    dark[1]!.mask === SHELF_ARROWS.right[1] ? 1 : null,
+  ].filter((index) => index !== null);
   const [shelf] = shelves;
   return shelf === undefined || shelves.some((other) => other !== shelf)
     ? null

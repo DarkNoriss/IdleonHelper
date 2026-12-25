@@ -225,7 +225,8 @@ const checkPanels = async (
     name,
     rows.every((row, i) => {
       const post = posts[i + 6 * ((page ?? 1) - 1)];
-      return post === undefined
+      // The Save also holds a post for a place where the list shows nobody.
+      return post === undefined || rows.slice(i).every((one) => one === "empty")
         ? row === "empty"
         : row !== null &&
             typeof row === "object" &&
