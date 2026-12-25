@@ -55,6 +55,9 @@ export const createAutoMemory = (
 ) => {
   let state: ConstructionAutoState | null = null;
   let asked: NextRun | null = null;
+  /** What was to come next when a Run was asked for some jobs only (#672). It
+   *  comes all the same, also when that Run is cut off. */
+  let kept: NextRun | null = null;
   let session = newSession();
   let failed = createBackOffState();
   let frozen = createBackOffState();
@@ -80,12 +83,14 @@ export const createAutoMemory = (
     session: () => session,
     state: (): ConstructionAutoState | null => state,
     /** A Run begins. Started again, it forgets what failed and what stopped
-     *  the Cog board. */
-    begin: (sessionId: string): void => {
+     *  the Cog board.
+     *  @param isAskedFor - Somebody asked for this Run, for some jobs only. */
+    begin: (sessionId: string, isAskedFor = false): void => {
       if (state?.sessionId !== sessionId) {
         session = newSession();
         failed = createBackOffState();
         frozen = createBackOffState();
+        kept = null;
         state = {
           sessionId,
           running: null,
@@ -94,7 +99,8 @@ export const createAutoMemory = (
           formulaOff: null,
         };
       }
-      asked = state.next;
+      asked = state.next ?? kept;
+      kept = isAskedFor ? asked : null;
       set({ running: "look", next: null });
     },
     /** For which jobs this Run comes. */
@@ -103,6 +109,8 @@ export const createAutoMemory = (
       (session.lastCycleAt !== null && now >= session.lastCycleAt + REGULAR_MS)
         ? "all"
         : asked.jobs,
+    /** Null when none was planned yet. */
+    keptNext: (): NextRun | null => kept,
     does: (running: ConstructionAutoState["running"]): void => set({ running }),
     ends: (next: NextRun | null, failure: string | null): void =>
       set({ running: null, next, failure }),

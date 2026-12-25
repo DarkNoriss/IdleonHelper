@@ -43,6 +43,7 @@ import { endsHere, goAway } from "../../_shared/away/go-away";
 import type { BackFromBefore } from "../../_shared/away/way-home";
 import { FrozenFrames } from "../../_shared/back-off";
 import { lookForGame } from "../../_shared/unfinished-game";
+import type { AutoResult, WorkEnd } from "../../define-script";
 import type { MineheadAutoMemory } from "./auto-memory";
 import { type BuyDeps, createBuying } from "./buy";
 import { finishGame } from "./finish";
@@ -108,6 +109,13 @@ type Planned = {
   currencyPerHour: number | null;
 };
 
+/** What went wrong, or could not be told. */
+const failedWork = (why: string, mayTryAgain = true): WorkEnd => ({
+  kind: "failed",
+  why,
+  mayTryAgain,
+});
+
 /** The Run cannot go on without the answer. */
 const isNoPlanning = (error: unknown): boolean =>
   error instanceof OperationCancelledError ||
@@ -124,7 +132,7 @@ const isTripDue = ({ play, buy }: Verdicts): boolean =>
 
 export const runMineheadAuto = async (
   deps: MineheadAutoDeps
-): Promise<{ nextRunAt: number }> => {
+): Promise<AutoResult> => {
   const { log, now, memory, auto, switches, save } = deps;
   const start = now();
   auto.begin(deps.sessionId);
@@ -158,9 +166,10 @@ export const runMineheadAuto = async (
     });
   const comeBack = (
     end: RunEnd,
+    work: WorkEnd,
     said: string,
     failure: string | null = null
-  ): { nextRunAt: number } => {
+  ): AutoResult => {
     const next = nextRun({
       save: dueSave(),
       remembered: memory.state(),
@@ -169,25 +178,30 @@ export const runMineheadAuto = async (
       end,
     });
     auto.ends(next, said, failure);
-    return { nextRunAt: next.at };
+    return { nextRunAt: next.at, work };
   };
 
   if (!switches.play && !switches.buy) {
     const said = "Nothing is due now: playing and buying are both switched off";
     log("info", said);
-    return comeBack({ kind: "done" }, said);
+    return comeBack({ kind: "done" }, { kind: "nothingDue", why: said }, said);
   }
   const first = save.latest();
   const saved = savedNow();
   if (first === null || typeof saved === "string") {
-    log("info", `nothing done: ${String(saved)}`);
-    return comeBack({ kind: "noSave" }, `Nothing was done: ${String(saved)}`);
+    const why = String(saved);
+    log("info", `nothing done: ${why}`);
+    return comeBack(
+      { kind: "noSave" },
+      failedWork(why),
+      `Nothing was done: ${why}`
+    );
   }
   if (auto.builtAt(first) === 0) {
     const said =
       "The Save is from before the app started: it waits for one of now";
     log("info", said);
-    return comeBack({ kind: "oldSave" }, said);
+    return comeBack({ kind: "oldSave" }, failedWork(said), said);
   }
 
   // ── The Minehead Cycle's record ──────────────────────────────────────────
@@ -518,6 +532,8 @@ export const runMineheadAuto = async (
   let cause = null as string | null;
   let stop: unknown = null;
   let ended = "done" as MineheadCycleEnd;
+  /** Whether it came to its end with tries left. */
+  let hasMore = false;
   /** Set when the Run ends with nothing done. */
   let idle = null as { said: string; end: RunEnd } | null;
 
@@ -545,6 +561,20 @@ export const runMineheadAuto = async (
       }
       throw error;
     }
+  };
+
+  const decideNow = (): Verdicts => decide(plan?.answer ?? "failed");
+  /** How a Run ended that played no try and in which nothing went wrong. What
+   *  the Save does not tell of was not done, whatever else was. */
+  const workWithout = (otherwise: WorkEnd): WorkEnd => {
+    const verdicts = decideNow();
+    const { play, buy } = verdicts;
+    if (play.why.kind === "unread") {
+      return failedWork(dueLine(verdicts), false);
+    }
+    return play.due === null || buy.due === null || play.why.kind === "oldTries"
+      ? failedWork(dueLine(verdicts))
+      : otherwise;
   };
 
   const cycle = async (): Promise<void> => {
@@ -582,7 +612,6 @@ export const runMineheadAuto = async (
       plan = await makePlan(null);
       verdicts = decide(plan?.answer ?? "failed");
     }
-    const decideNow = (): Verdicts => decide(plan?.answer ?? "failed");
     const journey = journeyOf(deps, back, () => {
       const newest = decideNow();
       return isTripDue(newest) ? null : dueLine(newest);
@@ -657,6 +686,7 @@ export const runMineheadAuto = async (
 
   try {
     await cycle();
+    hasMore = playEnd === "timeUp";
     if (failures.length > 0) {
       ended = "failed";
     } else if (playEnd === "timeUp") {
@@ -713,6 +743,10 @@ export const runMineheadAuto = async (
     log("info", `it went wrong, so it runs again in ${waitMinutes} minutes`);
     return comeBack(
       { kind: ended, waitMinutes },
+      hasMore
+        ? { kind: "moreToday", why: `tries are left, and ${why}` }
+        : // A number that did not read in too many Runs ends the day.
+          failedWork(why ?? ended, decideNow().play.why.kind !== "unread"),
       `The last Run went wrong: ${why}`,
       why
     );
@@ -721,16 +755,36 @@ export const runMineheadAuto = async (
   if (idle !== null) {
     const { said, end } = idle;
     log("info", said);
-    return comeBack(end, said);
+    return comeBack(
+      end,
+      end.kind === "noSave"
+        ? failedWork(said)
+        : workWithout({ kind: "nothingDue", why: said }),
+      said
+    );
   }
   if (before === null) {
     const said =
       "Nothing is due now, and the character is back on its map: an earlier Run had left it";
     log("info", said);
-    return comeBack({ kind: "done" }, said);
+    return comeBack(
+      { kind: "done" },
+      workWithout({ kind: "nothingDue", why: dueLine(decideNow()) }),
+      said
+    );
   }
   const won = games.filter(({ result }) => result === "won").length;
   const said = `The Minehead Cycle is over: ${count(bought.length, "level")} bought, ${count(games.length, "game")} played, ${won} won`;
   log("info", said);
-  return comeBack({ kind: ended === "timeUp" ? "timeUp" : "done" }, said);
+  return hasMore
+    ? comeBack(
+        { kind: "timeUp" },
+        { kind: "moreToday", why: "the time was up with tries left" },
+        said
+      )
+    : comeBack(
+        { kind: "done" },
+        playEnd === null ? workWithout({ kind: "done" }) : { kind: "done" },
+        said
+      );
 };

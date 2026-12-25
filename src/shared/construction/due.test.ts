@@ -406,6 +406,27 @@ describe("collecting", () => {
     });
   });
 
+  it("of Jewel Cogs alone does not count the room for others", () => {
+    const save = (jewels: number) =>
+      saveOf({
+        ...taken(20),
+        ...tower({ ultis: SIX }),
+        ...optLacc({ 414: jewels }),
+      });
+    const only = (jewels: number) =>
+      decideDue({
+        save: save(jewels),
+        plan: GOOD,
+        now: RECEIVED,
+        jewelCogsOnly: true,
+      }).collect;
+    expect(only(2)).toEqual({
+      due: true,
+      why: [{ kind: "jewelCogs", count: 3 }],
+    });
+    expect(only(5)).toEqual({ due: false, why: [{ kind: "noJewelLeft" }] });
+  });
+
   it("cannot be told from numbers the Save does not hold", () => {
     expect(collect({ ...taken(110), ...tower({ ultis: "x" }) })).toMatchObject({
       due: false,
