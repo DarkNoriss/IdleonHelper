@@ -18,7 +18,7 @@ const HOT = 0.01;
 const COLD = 3e-6;
 
 /** Changing it changes every multiple measured with it (ADR 0080). */
-const STEPS = 6_000_000;
+const STEPS = 1_500_000;
 const WARM_UP_STEPS = STEPS / 10;
 
 /** The time the reference work takes now, on this thread. Call it right before

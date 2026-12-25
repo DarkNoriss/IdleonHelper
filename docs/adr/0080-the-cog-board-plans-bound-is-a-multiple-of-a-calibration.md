@@ -12,7 +12,19 @@ _#664. Amends ADR 0043 and ADR 0082 for the timed test of the **Cog board** plan
 
 ## Measured
 
-PENDING: the quiet runs, the runs under load made on purpose, and both again with the planner slowed (`STEPS` times 3).
+**Still missing: the quiet runs, so the multiple in the test (12) is provisional.** On 2026-12-25 no quiet window came in the turn: another project's test hosts and compiler took 66 to 100 % of the CPU together with the game and these runs.
+
+Calibrations a plan took, `auto` divided by its two plans, with a reference of 1,500,000 steps:
+
+| Run                                                      | auto | 1 : 1 : 4 | flags | build | exp  | One calibration, ms |
+| -------------------------------------------------------- | ---- | --------- | ----- | ----- | ---- | ------------------- |
+| Other projects' load, uneven, 1                          | 6.2  | 11.0      | 6.6   | 8.2   | 8.9  | 929 to 1,705        |
+| Other projects' load, uneven, 2                          | 12.1 | 7.7       | 8.0   | 7.9   | 7.8  | 1,065 to 1,290      |
+| With a busy worker per logical processor, 1              | 10.2 | 8.8       | 8.8   | 10.9  | 10.1 | 1,713 to 1,982      |
+| With a busy worker per logical processor, 2              | 11.8 | 9.4       | 8.7   | 10.0  | 11.3 | 1,663 to 2,319      |
+| The same load, planner slowed (`STEPS` times 3)          | 32.0 | 19.6      | 26.4  | 28.1  | 16.5 | 1,999 to 2,934      |
+
+The busy workers ended during the last goal (exp) of the slowed run.
 
 ## Known limit
 
