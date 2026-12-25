@@ -1,4 +1,4 @@
-// The `trash` mode (#520, ADR 0062, 0065): trashes the Surplus Cogs of the
+// The `trash` mode (#520, ADR 0062, 0065, 0081): trashes the Surplus Cogs of the
 // list it is given, as far as they are still Surplus. A trashed Cog cannot be
 // had back, so each needs two proofs: a Save written after the last change
 // shows it in its place, and the game prints on it, in each of the three
@@ -7,18 +7,10 @@
 // The page number is read right before every click, as the game can turn a page
 // by itself after a click on an arrow (ADR 0084).
 
-import {
-  SPARE_PAGE,
-  sparePage,
-} from "../../../../shared/construction/cog-drags";
+import { spareOf, sparePage } from "../../../../shared/construction/cog-drags";
 import type { CogBoardGoal } from "../../../../shared/construction/goal";
 import { placeText } from "../../../../shared/construction/place-words";
-import {
-  constructionCogs,
-  EMPTY,
-  type RuleCog,
-  SPARE_FROM,
-} from "../../../../shared/construction/rules";
+import { constructionCogs, EMPTY } from "../../../../shared/construction/rules";
 import {
   isListed,
   type ListedCog,
@@ -28,13 +20,7 @@ import { reachState } from "../../_shared/reach-state";
 import type { OnExit } from "../../define-script";
 import type { BoardJob, BoardRequest } from "./board-job";
 import type { CogMemory, KnownCogs } from "./cog-memory";
-import {
-  isPrinted,
-  isSmallCog,
-  isSmallCogKnown,
-  NUMBER_MODES,
-  spareNumber,
-} from "./cog-numbers";
+import { isSmallCogKnown, NUMBER_MODES } from "./cog-numbers";
 import { cogPoint } from "./cog-places";
 import {
   CLOSE,
@@ -43,10 +29,10 @@ import {
   readSpares,
   readSwitch,
   readTab,
-  type SpareSeen,
   TRASH,
 } from "./construction-screen";
 import { newerSave } from "./newer-save";
+import { findPageDoubt, type Goer, pictureOf } from "./page-proof";
 import {
   inConstruction,
   type ModeDeps,
@@ -54,7 +40,6 @@ import {
   openCogs,
   openSparePage,
   reachOrStop,
-  readOnPage,
   showDisplay,
   withDisplay,
   wrongPage,
@@ -84,22 +69,11 @@ export type Trashed = {
   end: "nothing to do" | "trashed" | "doubt" | "no Save";
 };
 
-/** A Cog that may go, by the place where it lies. */
-export type Goer = { place: number; cog: RuleCog };
-
-/** Something may lie over a Cog for a moment. */
-const PROOF_MS = 2000;
-const POLL_MS = 100;
 /** How often a page is turned back while its Cogs are trashed. */
 const MOST_WRONG_PAGES = 3;
 
 /** Another page shows while trash is on. */
 class WrongPage extends Error {}
-
-const spareOf = ({ place }: Goer): number => (place - SPARE_FROM) % SPARE_PAGE;
-
-const pictureOf = ({ kind }: RuleCog): SpareSeen =>
-  kind === "jewel" || kind === "small" ? kind : "cog";
 
 const count = (n: number): string => `${n} Cog${n === 1 ? "" : "s"}`;
 
@@ -227,7 +201,7 @@ export const trash = async (
         if ((await readSwitch(game, "trash")) !== "on") {
           return null;
         }
-        const seen = (await readSpares(game))[spareOf(goer)]!;
+        const seen = (await readSpares(game))[spareOf(place)]!;
         const shows = await readPage(game);
         if (shows !== null && shows !== page) {
           throw new WrongPage(
@@ -249,7 +223,7 @@ export const trash = async (
   ): Promise<string | null> => {
     // The last click may have done its work before the page turned.
     const spares = await mustReadOnPage(deps, page, () => readSpares(game));
-    if (spares[spareOf(left[0]!)] === "empty") {
+    if (spares[spareOf(left[0]!.place)] === "empty") {
       isGone(left.shift()!);
     }
     const found = await doubtOf(left);
@@ -260,8 +234,9 @@ export const trash = async (
   };
 
   try {
-    // Pages turn only while trash is off, so none turns under a click.
-    for (const [page, onPage] of byPage(goers)) {
+    // Pages turn only while trash is off, so none turns under a click. The
+    // proof went forward last, so this goes back from there.
+    for (const [page, onPage] of byPage(goers).reverse()) {
       const left = [...onPage];
       for (let wrong = 0; left.length > 0;) {
         await openSparePage(deps, page);
@@ -311,53 +286,21 @@ const switchTrash = (deps: TrashingDeps, state: "on" | "off"): Promise<void> =>
   });
 
 /** Why one of these may not be the Cog that the Save has there; null when each
- *  of them is proven. */
+ *  of them is proven. Every other display goes back over the pages, so that
+ *  none starts with the way to the first page. */
 const findDoubt = async (
   deps: TrashingDeps,
   goers: readonly Goer[]
 ): Promise<string | null> => {
-  const { game, now, wait } = deps;
-  const isProven = async (proof: () => Promise<boolean>): Promise<boolean> => {
-    for (const end = now() + PROOF_MS; ;) {
-      const isLast = now() >= end;
-      if (await proof()) {
-        return true;
-      }
-      if (isLast) {
-        return false;
-      }
-      await wait(POLL_MS);
-    }
-  };
   for (const [n, mode] of NUMBER_MODES.entries()) {
     await showDisplay(deps, mode);
-    for (const [page, onPage] of byPage(goers)) {
-      const toRead = onPage.filter(({ cog }) => n === 0 || !cog.small);
-      if (toRead.length === 0) {
-        continue;
-      }
+    // The picture of a Small cog is the same in every display.
+    const pages = byPage(goers.filter(({ cog }) => n === 0 || !cog.small));
+    for (const [page, onPage] of n % 2 === 0 ? pages : pages.reverse()) {
       await openSparePage(deps, page);
-      /** Whether this is seen on the page that is meant. */
-      const isSeen = (look: () => Promise<boolean>): Promise<boolean> =>
-        isProven(async () => (await readOnPage(deps, page, look)) === true);
-      for (const goer of toRead) {
-        const { place, cog } = goer;
-        const isKind = await isSeen(
-          async () => (await readSpares(game))[spareOf(goer)] === pictureOf(cog)
-        );
-        if (!isKind) {
-          return `the picture on ${placeText(place)} is not that of the Cog in the Save`;
-        }
-        if (cog.small) {
-          if (!(await isSeen(() => isSmallCog(game, place, cog)))) {
-            return `the Small cog on ${placeText(place)} is not the one in the Save`;
-          }
-          continue;
-        }
-        const number = spareNumber(cog, mode);
-        if (!(await isSeen(() => isPrinted(game, place, number)))) {
-          return `the Cog on ${placeText(place)} does not show ${number}, which the Save gives for it`;
-        }
+      const doubt = await findPageDoubt(deps, mode, onPage);
+      if (doubt !== null) {
+        return doubt;
       }
     }
   }

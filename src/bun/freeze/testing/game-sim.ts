@@ -615,6 +615,7 @@ export const createGameSim = (options: SimOptions = {}) => {
       classify: looking(game.classify),
       readSlots: looking(game.readSlots),
       readText: looking(game.readText),
+      readTexts: looking(game.readTexts),
       snapshot: looking(game.snapshot),
       waitFor: (async (
         target: Target | Targets,

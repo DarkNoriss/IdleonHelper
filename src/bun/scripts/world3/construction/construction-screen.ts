@@ -464,19 +464,41 @@ const SPARE_PICTURES = new Map<number, SpareSeen>([
   ].map((mask) => [mask, "small"] as const),
 ]);
 
+const SPARE_MIDDLES: Point[] = Array.from({ length: SPARE_PAGE }, (_, i) => ({
+  x: 23 + 47 * (i % SPARE_COLUMNS),
+  y: 124 + 47 * Math.floor(i / SPARE_COLUMNS),
+}));
+
+const spareSeen = ({ bright, mask }: SlotRead): SpareSeen =>
+  bright === 0 ? "empty" : (SPARE_PICTURES.get(mask ?? 0) ?? "other");
+
 /** The Spare places of the page in view, in their order. */
-export const readSpares = async (game: Eyes): Promise<SpareSeen[]> => {
-  const spares = await readAt(
-    game,
-    Array.from({ length: SPARE_PAGE }, (_, i) => ({
-      x: 23 + 47 * (i % SPARE_COLUMNS),
-      y: 124 + 47 * Math.floor(i / SPARE_COLUMNS),
-    })),
-    SPARE_PICTURE
-  );
-  return spares.map(({ bright, mask }) =>
-    bright === 0 ? "empty" : (SPARE_PICTURES.get(mask ?? 0) ?? "other")
-  );
+export const readSpares = async (game: Eyes): Promise<SpareSeen[]> =>
+  (await readAt(game, SPARE_MIDDLES, SPARE_PICTURE)).map(spareSeen);
+
+/** What lies on a Spare place, with what tells the Small cogs apart: the
+ *  shape, and the colour at one point of it. */
+export type SparePicture = { seen: SpareSeen; mask: number; colour: string };
+
+/** As `readSpares`, with the hash of the one Frame it is all read off. */
+export const readSparePictures = async (
+  game: Glance
+): Promise<{ pictures: SparePicture[]; frame: string | undefined }> => {
+  const { slots, frame } = await game.readSlots({
+    positions: SPARE_MIDDLES,
+    label: TIER_LABEL,
+    sample: { x: -9, y: 12 },
+    region: SPARE_PICTURE,
+  });
+  const pictures = slots.map((spare) => {
+    const { h, s, v } = spare.hsv;
+    return {
+      seen: spareSeen(spare),
+      mask: spare.mask ?? 0,
+      colour: `${h},${s},${v}`,
+    };
+  });
+  return { pictures, frame };
 };
 
 // ── The Cog shelf ───────────────────────────────────────────────────────────
