@@ -3,6 +3,7 @@
  * worker (ADR 0014): planning weighs every Bubble many times over.
  */
 import type { NotBought, BuyPlan } from "@/shared/alchemy/bubble-buys";
+import { bubbleLabel } from "@/shared/alchemy/bubble-labels";
 import {
   averageLevels,
   bubbleOrder,
@@ -164,7 +165,7 @@ const raisedBy = <T extends { bubble: Bubble; liquids: Liquids }>(
   const rows = new Map<number, RaisedRow & { all: T[] }>();
   for (const upgrade of upgrades) {
     const { bubble, liquids } = upgrade;
-    const { flatIndex, name } = bubble;
+    const { flatIndex } = bubble;
     const before = levels[flatIndex] ?? 0;
     const to = before + given();
     levels[flatIndex] = to;
@@ -172,7 +173,7 @@ const raisedBy = <T extends { bubble: Bubble; liquids: Liquids }>(
     const from = row?.from ?? before;
     rows.set(flatIndex, {
       flatIndex,
-      name,
+      name: bubbleLabel(bubble),
       upgrades: (row?.upgrades ?? 0) + 1,
       from,
       to,
@@ -243,7 +244,7 @@ export const readDay = ({ alchemy, settings }: DayJob): DayGlance => {
       );
       return {
         flatIndex: bubble.flatIndex,
-        name: bubble.name,
+        name: bubbleLabel(bubble),
         cauldron: bubble.cauldron,
         level,
         share: shareOfHighest(bubble, level),
@@ -257,7 +258,7 @@ export const readDay = ({ alchemy, settings }: DayJob): DayGlance => {
       .filter(({ why }) => why !== "placeholder")
       .map(({ flatIndex, bubble, why }) => ({
         flatIndex,
-        name: bubble?.name ?? null,
+        name: bubble && bubbleLabel(bubble),
         level: now[flatIndex] ?? null,
         why,
       })),

@@ -3,8 +3,10 @@ import { type ReactNode, useState } from "react";
 import { SmBtn } from "@/components/terminal/sm-btn";
 import { TermInput } from "@/components/terminal/term-input";
 import { TermSelect } from "@/components/terminal/term-select";
+import { bubbleLabel } from "@/shared/alchemy/bubble-labels";
 import type { Bubble } from "@/shared/alchemy/bubbles";
 import { moved } from "@/shared/alchemy/settings";
+import { typedNumber } from "./words";
 
 export const Heading = ({
   children,
@@ -118,9 +120,9 @@ export const BubbleSelect = ({
     onChange={onChange}
     options={[
       { value: "", label: "pick a Bubble" },
-      ...bubbles.map(({ flatIndex, name }) => ({
-        value: String(flatIndex),
-        label: name,
+      ...bubbles.map((bubble) => ({
+        value: String(bubble.flatIndex),
+        label: bubbleLabel(bubble),
       })),
     ]}
     value={value}
@@ -143,8 +145,8 @@ export const NumberInput = ({
   const [draft, setDraft] = useState<string | null>(null);
   const commit = () => {
     setDraft(null);
-    const typed = Number(draft ?? "");
-    if (typed !== value && isValid(typed)) {
+    const typed = typedNumber(draft ?? "");
+    if (typed !== null && typed !== value && isValid(typed)) {
       onChange(typed);
     }
   };
@@ -154,7 +156,7 @@ export const NumberInput = ({
         aria-label={label}
         inputMode="numeric"
         onBlur={commit}
-        onChange={(text) => setDraft(text.replaceAll(/\D/g, "").slice(0, 9))}
+        onChange={setDraft}
         onKeyDown={({ key }) => {
           if (key === "Enter") {
             commit();

@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { SmBtn } from "@/components/terminal/sm-btn";
 import { TermInput } from "@/components/terminal/term-input";
+import { CAULDRON_NAMES } from "@/shared/alchemy/bubble-labels";
 import { BUBBLES_PER_CAULDRON, CAULDRON_ORDER } from "@/types/alchemy";
 import type { DayGlance, LeftOutRow, OrderRow } from "./day-glance";
 import { Cell, Heading, Row, Table } from "./parts";
@@ -45,7 +46,7 @@ const shareCell = ({ share, shareAfterToday }: OrderRow): string => {
 
 /** A Bubble the app does not know has only its place. */
 const placeName = (flatIndex: number): string =>
-  `Bubble ${(flatIndex % BUBBLES_PER_CAULDRON) + 1} of ${CAULDRON_ORDER[Math.floor(flatIndex / BUBBLES_PER_CAULDRON)]}`;
+  `Bubble ${(flatIndex % BUBBLES_PER_CAULDRON) + 1} of ${CAULDRON_NAMES[CAULDRON_ORDER[Math.floor(flatIndex / BUBBLES_PER_CAULDRON)]!]}`;
 
 export const OrderTable = ({
   day,

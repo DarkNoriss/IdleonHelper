@@ -1,6 +1,7 @@
 // The Prisma order: the player's own list, sorted and edited by hand.
 import { useState } from "react";
 import { SmBtn } from "@/components/terminal/sm-btn";
+import { bubbleLabel } from "@/shared/alchemy/bubble-labels";
 import { flatLevels } from "@/shared/alchemy/bubble-order";
 import { type Bubble, BUBBLES, bubbleAt } from "@/shared/alchemy/bubbles";
 import {
@@ -30,18 +31,20 @@ export const prismaText = (
   const fragments = Math.floor(alchemy.prismaFragments!);
   if (plan.make.length > 0) {
     return {
-      now: `${count(plan.make.length, "Prisma bubble")} can be made: ${plan.make.map(({ name }) => name).join(", ")}`,
+      now: `${count(plan.make.length, "Prisma bubble")} can be made: ${plan.make.map(bubbleLabel).join(", ")}`,
       more: `takes ${plan.make.length * FRAGMENTS_PER_PRISMA} of ${count(fragments, "fragment")} · ${NOT_UNDONE}`,
       isIdle: false,
     };
   }
   if (plan.next) {
     return idle(
-      `next is ${plan.next.name}, at ${fragments} of ${FRAGMENTS_PER_PRISMA} fragments`
+      `next is ${bubbleLabel(plan.next)}, at ${fragments} of ${FRAGMENTS_PER_PRISMA} fragments`
     );
   }
   if (plan.unread) {
-    return idle(`the Save does not say the level of ${plan.unread.name}`);
+    return idle(
+      `the Save does not say the level of ${bubbleLabel(plan.unread)}`
+    );
   }
   if (order.length === 0) {
     return idle("the Prisma order is empty");
@@ -119,7 +122,7 @@ export const PrismaDetail = ({
       {order.length > 0 && (
         <Table heads={["#", "Bubble", "level", "how it stands", ""]}>
           {order.map((flatIndex, i) => {
-            const { name } = bubbleAt(flatIndex)!;
+            const name = bubbleLabel(bubbleAt(flatIndex)!);
             const level = levels[flatIndex] ?? null;
             return (
               <Row key={flatIndex}>

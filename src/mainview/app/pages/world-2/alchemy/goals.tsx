@@ -1,6 +1,7 @@
 // The Bubble goals: levels brought up before the order goes by growth.
 import { useState } from "react";
 import { SmBtn } from "@/components/terminal/sm-btn";
+import { bubbleLabel } from "@/shared/alchemy/bubble-labels";
 import type { BubbleGoal } from "@/shared/alchemy/bubble-order";
 import { BUBBLES, bubbleAt } from "@/shared/alchemy/bubbles";
 import { isGoalLevel } from "@/shared/alchemy/settings";
@@ -64,7 +65,7 @@ export const Goals = ({
         <Table heads={["Bubble", "to level", "now", ""]}>
           {goals.map((goal, i) => {
             const { flatIndex } = goal;
-            const { name } = bubbleAt(flatIndex)!;
+            const name = bubbleLabel(bubbleAt(flatIndex)!);
             return (
               <Row key={flatIndex}>
                 <Cell>{name}</Cell>

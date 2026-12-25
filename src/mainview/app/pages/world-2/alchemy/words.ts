@@ -35,9 +35,20 @@ export const levelText = (level: number): string =>
 export const shareText = (share: number): string =>
   `${(Math.floor(share * 1000) / 10).toFixed(1)}%`;
 
-/** "x1.25"; a small growth keeps the digits that show it. */
-export const timesText = (gain: number): string =>
-  `x${gain.toFixed(gain < 1.01 ? 4 : gain < 1.1 ? 3 : 2)}`;
+/** "x1.25"; a small growth keeps the digits that show it, and never reads as
+ *  none. */
+export const timesText = (gain: number): string => {
+  if (gain <= 1) {
+    return "x1";
+  }
+  return gain < 1.0001
+    ? "under x1.0001"
+    : `x${gain.toFixed(gain < 1.01 ? 4 : gain < 1.1 ? 3 : 2)}`;
+};
+
+/** What the player typed as a whole number; null when it is none. */
+export const typedNumber = (text: string): number | null =>
+  /^\d+$/.test(text.trim()) ? Number(text) : null;
 
 export const liquidsText = (liquids: Liquids): string =>
   liquids
