@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import type { SlotsRead } from "../../../game/game";
-import { FrozenFrames } from "../../_shared/back-off";
-import { createFakeGame } from "../../_shared/testing/fake-game";
+import type { SlotsRead } from "../../game/game";
+import { FrozenFrames } from "./back-off";
 import { watchFrozen } from "./frozen-game";
+import { createFakeGame } from "./testing/fake-game";
 
 const HERE = { x: 1, y: 1 };
 const REQUEST = {} as Parameters<

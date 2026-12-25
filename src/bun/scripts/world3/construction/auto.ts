@@ -38,6 +38,7 @@ import type { ConstructionSave } from "../../../../types/construction-save";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { endsHere } from "../../_shared/away/go-away";
 import { FrozenFrames } from "../../_shared/back-off";
+import { watchFrozen } from "../../_shared/frozen-game";
 import { keepOffGiftBar, type OffGiftBar } from "../../_shared/gift-bar";
 import type { AutoResult, WorkEnd } from "../../define-script";
 import type {
@@ -57,7 +58,6 @@ import { isSmallCogKnown } from "./cog-numbers";
 import { collect, noneCollected } from "./collect-mode";
 import { readTotals } from "./construction-screen";
 import { noFlagMoved, placeFlags } from "./flags-mode";
-import { watchFrozen } from "./frozen-game";
 import type { Goer } from "./page-proof";
 import { trash, type TrashingDeps } from "./trash-mode";
 import type { TrimmedMemory } from "./trimmed-memory";
