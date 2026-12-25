@@ -10,7 +10,12 @@ import { getState } from "../../../state-hub";
 import { delay } from "../../../utils/cancellation-token";
 import { runContext } from "../../../utils/run-context";
 import { keptFrameDirFor } from "../../../utils/transcript-sink";
-import { always, defineScript, type AutoResult } from "../../define-script";
+import {
+  always,
+  type AutoResult,
+  defineScript,
+  isAutoMode,
+} from "../../define-script";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { closePanels } from "../../game-nav/world-map";
 import { mineheadCycles } from "./app-cycles";
@@ -86,6 +91,7 @@ mineheadMemory.tell();
 export default defineScript<MineheadArgs, AutoResult | undefined>({
   id: "world7.minehead.minehead",
   name: "Minehead",
+  isAuto: isAutoMode,
   // It looks what stands before it does anything, and what is left of the tries
   // before each game.
   startsOver: always,

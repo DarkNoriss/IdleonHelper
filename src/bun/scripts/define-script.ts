@@ -126,10 +126,17 @@ type CutOffRules<TArgs extends unknown[], TResult> = {
 /** `startsOver` of a Script that is safe to repeat with any args. */
 export const always = (): boolean => true;
 
+/** `isAuto` of a Script whose first arg is its mode, one of them `auto`. */
+export const isAutoMode = ([mode]: readonly unknown[]): boolean =>
+  mode === "auto";
+
 export type ScriptConfig<TArgs extends unknown[] = [], TResult = void> = {
   id: string;
   name: string;
   recurring?: ScriptRecurringConfig<TArgs>;
+  /** Whether a Queue item with these args is the Script's Auto: an app start
+   *  brings it back (#673, ADR 0091). Without it no item is. */
+  isAuto?: (args: TArgs) => boolean;
   run: (context: ScriptContext<TArgs>) => Promise<TResult>;
 } & CutOffRules<TArgs, TResult>;
 
@@ -138,6 +145,7 @@ export type ScriptDescriptor = {
   name: string;
   recurring: boolean;
   intervalFromArgs?: (args: unknown[]) => number;
+  isAuto?: (args: unknown[]) => boolean;
   run: (context: ScriptContext<unknown[]>) => Promise<unknown>;
 } & CutOffRules<unknown[], unknown>;
 
@@ -153,6 +161,7 @@ export const defineScript = <TArgs extends unknown[] = [], TResult = void>(
   onGameRestarted: config.onGameRestarted,
   onCharacterBack: config.onCharacterBack,
   recurring: Boolean(config.recurring),
+  isAuto: (args) => config.isAuto?.(args as TArgs) ?? false,
   intervalFromArgs: config.recurring
     ? (args) => config.recurring!.intervalFromArgs(args as TArgs)
     : undefined,

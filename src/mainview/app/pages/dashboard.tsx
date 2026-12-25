@@ -3,12 +3,17 @@ import { engineTile } from "@/components/queue-dock/freeze-text";
 import { Alert, Block, PageHead, QuickTile, Stat } from "@/components/terminal";
 import { useMainState } from "@/hooks/use-main-state.ts";
 import { useGameData } from "@/providers/game-data-provider";
-import { withJewelCogsSeen, withTriesSeen } from "@/shared/daily-allowance";
+import {
+  withJewelCogsSeen,
+  withParticlesBlocked,
+  withTriesSeen,
+} from "@/shared/daily-allowance";
 import { useIsSignedIn } from "@/store/connection";
 import { useNavigationStore } from "@/store/navigation.ts";
 import { DailyBlock } from "./daily-block";
 import { MissingBlock } from "./missing-block";
 import { UnfinishedBlock } from "./unfinished-block";
+import { useParticlesBlocked } from "./world-2/alchemy/use-particles-blocked";
 
 const formatSession = (ms: number): string => {
   const totalMin = Math.floor(ms / 60_000);
@@ -52,7 +57,8 @@ const Dashboard = () => {
   }, [startedAt]);
 
   const isSignedIn = useIsSignedIn();
-  const { daily, missingSalts } = useGameData();
+  const { daily, missingSalts, alchemy } = useGameData();
+  const particlesBlocked = useParticlesBlocked(alchemy);
   const jewelCogsSeen = useMainState("constructionJewelCogs");
 
   const goto = (page: Parameters<typeof setPage>[0]) => () => setPage(page);
@@ -91,7 +97,10 @@ const Dashboard = () => {
         daily={
           daily &&
           withTriesSeen(
-            withJewelCogsSeen(daily, jewelCogsSeen),
+            withJewelCogsSeen(
+              withParticlesBlocked(daily, particlesBlocked),
+              jewelCogsSeen
+            ),
             minehead?.triesSeen ?? null
           )
         }
