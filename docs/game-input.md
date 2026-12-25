@@ -76,6 +76,8 @@ No fixed timing removes the losses, so a redo is needed with every one of them. 
 - **A state that is neither the old nor the wanted one** gets no second click: the answer is `unknown`, with the state.
 - `world3/construction/construction-screen.ts` has the first reads made for it, tested on saved Frames.
 
+**To open a screen by its button on the Codex's Quick Ref tab, use `openByQuickRef`** in `src/bun/scripts/_shared/quick-ref-way-in.ts`: give it the button's point and how to tell that the screen is open. It reads before each click and tries 3 times. What a screen needs before anything is clicked in it stays with its Script, as Construction's trash read does in `world3/construction/way-in.ts` ([ADR 0084](adr/0084-a-construction-mode-acts-only-on-the-page-it-names.md)).
+
 Some Scripts have their own loop, because their read does more than check the drag:
 
 - **A read that also carries a plan's timing:** `carryOut` in `world7/sushi-station/sushi-modes.ts`. It waits 1.5 s at most for a change (ADR 0037), sends the drag once more if nothing changed, then plans again.
