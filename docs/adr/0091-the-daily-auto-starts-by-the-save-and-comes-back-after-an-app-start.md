@@ -33,9 +33,9 @@ It also comes back by itself after an app start, and so do the Autos of its **Da
 
 `queue-autos.json` in the data folder: whether the Queue is paused, and each Auto with its Script, Queue item id, args and whether it is on. The last Auto of a Script stays there as off when it is taken out. It is written at once at every change, a new file in the place of the old one.
 
-- **Off is what the Queue no longer has.** An Auto that ends by its own fault is off, as its page shows. The one exception: when the backend is gone the app can play nothing until it is started again, so an Auto that fails then still counts as on. A PC that shuts down can end the backend first.
+- **Off is what the Queue no longer has.** An Auto that ends by its own fault is off, as its page shows. The one exception: when the backend is gone the app can play nothing until it is started again, so an Auto that fails then still counts as on, until "clear all" or panic; the Queue says so. A PC that shuts down can end the backend first.
 - **A file that does not read as a whole starts nothing**, says so at the Queue and is put aside.
-- **"Moved on" is measured from the first Save of the server after the app start.** That one can be from before the start, so it only gives the clock to compare with. It costs one more Save, about 5 minutes.
+- **"Moved on" is measured from the first Save of the server after the app start.** That one can be from before the start, so it only gives the clock to compare with. The Autos start at the next, about 5 minutes later.
 - An Auto that the player starts by hand waits for nothing.
 
 ## While the player plays (#630)

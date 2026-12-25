@@ -8,6 +8,8 @@ export type QueueNote =
   | "no-mark"
   /** What was kept does not read: nothing was brought back. */
   | "unreadable"
+  /** Autos ended because the backend is gone: they count as on. */
+  | "backend-gone"
   /** The last change could not be written: an app start would bring back what
    *  was on before it. */
   | "not-kept";

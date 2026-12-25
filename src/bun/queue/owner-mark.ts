@@ -35,8 +35,10 @@ export const takeOwnerMark = (dir: string): OwnerMark => {
     const taken = new Database(join(dir, OWNER_MARK_FILE), { create: true });
     lock = taken;
     taken.run("PRAGMA busy_timeout = 0");
-    // Never committed, and nothing is ever written in it.
-    taken.run("BEGIN EXCLUSIVE");
+    // Never committed, and nothing is ever written in it. Not EXCLUSIVE: that
+    // takes its last lock only while nobody else tries, so of two starts at
+    // once both could be refused.
+    taken.run("BEGIN IMMEDIATE");
     held.add(taken);
     return {
       isOwner: true,

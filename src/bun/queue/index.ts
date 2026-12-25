@@ -73,6 +73,7 @@ export const queueEngine = createQueueEngine({
     keptAutos?.forgetLost();
     queueFreeze.onEmptied();
   },
+  onCleared: () => keptAutos?.forgetLost(),
   // Without its backend the app plays nothing until it is started again, so
   // what fails then was not turned off. A PC that shuts down can end the
   // backend first.

@@ -52,6 +52,9 @@ export type SaveHolder = SaveSource & {
   put: (json: string | null, meta: { fromCache: boolean }) => void;
   /** Tells of every new Save, from now on. A listener must not throw. */
   onSave: (listener: (save: SaveSnapshot) => void) => void;
+  /** Tells of every Save that is not from the cache, also when one that came as
+   *  cached turns out to be the server's: the view says so afterwards. */
+  onLive: (listener: (save: SaveSnapshot) => void) => void;
   /** Tells when the holder is emptied: the player signed out. */
   onCleared: (listener: () => void) => void;
 };
@@ -64,7 +67,14 @@ export const createSaveHolder = (
   let latestJson: string | null = null;
   const waiters = new Set<(save: SaveSnapshot) => void>();
   const listeners: ((save: SaveSnapshot) => void)[] = [];
+  const liveListeners: ((save: SaveSnapshot) => void)[] = [];
   const clearListeners: (() => void)[] = [];
+
+  const tellLive = (save: SaveSnapshot): void => {
+    for (const listener of liveListeners) {
+      listener(save);
+    }
+  };
 
   const put: SaveHolder["put"] = (json, { fromCache }) => {
     if (json === null) {
@@ -76,7 +86,11 @@ export const createSaveHolder = (
       return;
     }
     if (json === latestJson && latest !== null) {
+      const turnedLive = latest.fromCache && !fromCache;
       latest = { ...latest, fromCache };
+      if (turnedLive) {
+        tellLive(latest);
+      }
       return;
     }
     const save = JSON.parse(json) as unknown;
@@ -99,6 +113,9 @@ export const createSaveHolder = (
     }
     for (const listener of listeners) {
       listener(snapshot);
+    }
+    if (!fromCache) {
+      tellLive(snapshot);
     }
   };
 
@@ -139,6 +156,7 @@ export const createSaveHolder = (
     latest: () => latest,
     waitForNewer,
     onSave: (listener) => void listeners.push(listener),
+    onLive: (listener) => void liveListeners.push(listener),
     onCleared: (listener) => void clearListeners.push(listener),
   };
 };

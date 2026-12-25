@@ -60,12 +60,14 @@ const startApp = () => {
     dir: join(dir, "sessions"),
   });
   let isBackendGone = false;
+  let isDead = false;
   const mark = takeOwnerMark(dir);
   const kept = createKeptAutos({
     file: file(),
     mark,
     publishNote: (note) => notes.push(note),
     log: () => {},
+    writeAgainMs: 30,
   });
   const engine = createQueueEngine({
     openRun: (run, options) =>
@@ -77,12 +79,21 @@ const startApp = () => {
     openProbeRun: () => {
       throw new Error("no Probes in this test");
     },
-    emit: (snapshot) => kept.keep(snapshot),
+    emit: (snapshot) => {
+      if (!isDead) {
+        kept.keep(snapshot);
+      }
+    },
     addNotice: () => {},
     isBlocked: () => false,
-    onEmptied: kept.forgetLost,
+    onEmptied: () => {
+      if (!isDead) {
+        kept.forgetLost();
+      }
+    },
+    onCleared: kept.forgetLost,
     onFailedOut: (itemId) => {
-      if (isBackendGone) {
+      if (isBackendGone && !isDead) {
         kept.lose(itemId);
       }
     },
@@ -140,9 +151,9 @@ const startApp = () => {
     loseBackend: () => {
       isBackendGone = true;
     },
-    /** The process is gone: nothing is written any more, the mark is free. */
+    /** The process is gone, with no word to anybody; the mark is free. */
     crash: () => {
-      kept.stop();
+      isDead = true;
       engine.stopAll();
       if (mark.isOwner) {
         mark.release();
@@ -352,6 +363,38 @@ describe("the player's last word", () => {
   });
 });
 
+describe("a pause while an Auto works", () => {
+  test("does not turn it off, in its first Run either", async () => {
+    const first = startApp();
+    const itemId = first.enqueue("long", ["auto"]);
+    await settle();
+    first.engine.pause();
+    await settle();
+    first.crash();
+
+    const second = await startWithNewSave();
+    expect(second.items().map(([id]) => id)).toEqual([itemId]);
+    expect(second.ran).toEqual([]);
+  });
+});
+
+describe("the end of the app", () => {
+  test("turns nothing off, whatever its Runs do then", async () => {
+    const first = startApp();
+    const itemId = first.enqueue("long", ["auto"]);
+    await settle();
+    first.kept.stop();
+    first.engine.stopAll();
+    await settle();
+    first.crash();
+    expect(
+      startApp()
+        .items()
+        .map(([id]) => id)
+    ).toEqual([itemId]);
+  });
+});
+
 describe("an Auto that ends because the backend is gone", () => {
   test("was not turned off, and comes back", async () => {
     const first = startApp();
@@ -359,12 +402,25 @@ describe("an Auto that ends because the backend is gone", () => {
     const itemId = first.enqueue("broken", ["auto"]);
     await settle();
     expect(first.items()).toEqual([]);
+    expect(first.note()).toBe("backend-gone");
     first.crash();
     expect(
       startApp()
         .items()
         .map(([id]) => id)
     ).toEqual([itemId]);
+  });
+
+  test("stays off after clear all, also while another item runs", async () => {
+    const first = startApp();
+    first.loseBackend();
+    first.enqueue("broken", ["auto"]);
+    first.enqueue("long", ["merge"]);
+    await settle();
+    first.engine.clear();
+    expect(first.note()).toBeNull();
+    first.crash();
+    expect(startApp().items()).toEqual([]);
   });
 
   test("stays off after a panic", async () => {
@@ -409,6 +465,23 @@ describe("a returned Auto waits for a Save of after the app start", () => {
     await settle();
     expect(app.ran).toHaveLength(1);
     expect(app.engine.get().queue[0]?.waitsForSave).toBeUndefined();
+  });
+
+  test("the server's first Save counts, though the view calls it cached at first", async () => {
+    const { app } = await returned();
+    const put = (clock: number, fromCache: boolean) =>
+      app.saves.put(
+        JSON.stringify({ data: { TimeAway: { GlobalTime: clock } } }),
+        { fromCache }
+      );
+    put(50, true);
+    put(100, true);
+    put(100, false);
+    await settle();
+    expect(app.ran).toEqual([]);
+    put(400, false);
+    await settle();
+    expect(app.ran).toHaveLength(1);
   });
 
   test("a Save from the cache does not count, however new its clock", async () => {
@@ -512,6 +585,13 @@ describe("what is on disk does not read", () => {
         .items()
         .map(([id]) => id)
     ).toEqual(["item-1"]);
+    // A build that knows them brings them back.
+    expect(onDisk()).toMatchObject({
+      autos: [
+        { itemId: "item-1", isOn: true },
+        { itemId: "item-3", isOn: true },
+      ],
+    });
   });
 });
 
@@ -526,7 +606,7 @@ describe("a change that cannot be written", () => {
     expect(app.note()).toBe("not-kept");
 
     rmSync(file(), { recursive: true });
-    app.kept.keep(app.engine.get());
+    await Bun.sleep(100);
     expect(app.note()).toBeNull();
     app.crash();
     expect(startApp().items()).toEqual([]);

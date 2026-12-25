@@ -98,6 +98,8 @@ export type KeptAutosDeps = {
   /** Shows the player what is wrong with it; null when nothing is. */
   publishNote: (note: QueueNote | null) => void;
   log: (level: "log" | "warn" | "error", message: string) => void;
+  /** How long after a failed write the next try is. */
+  writeAgainMs?: number;
 };
 
 export const createKeptAutos = ({
@@ -105,6 +107,7 @@ export const createKeptAutos = ({
   mark,
   publishNote,
   log,
+  writeAgainMs = WRITE_AGAIN_MS,
 }: KeptAutosDeps) => {
   let kept = NOTHING;
   /** What the file says; null when that is not known. */
@@ -113,13 +116,25 @@ export const createKeptAutos = ({
   let isKeeping = false;
   let isAuto: QueueEngine["isAuto"] = () => false;
   let latest: QueueSnapshot | null = null;
-  /** Autos that left the Queue though nobody turned them off. */
-  const lost = new Set<string>();
+  /** Autos that are not in the Queue though nobody turned them off. */
+  const absent = new Set<string>();
   let again: ReturnType<typeof setTimeout> | null = null;
   let note: QueueNote | null = null;
   let isUnreadable = false;
+  let isBackendGone = false;
+  let isWritten = true;
 
-  const setNote = (next: QueueNote | null): void => {
+  const showNote = (): void => {
+    let next: QueueNote | null = null;
+    if (!mark.isOwner) {
+      next = mark.because;
+    } else if (!isWritten) {
+      next = "not-kept";
+    } else if (isBackendGone) {
+      next = "backend-gone";
+    } else if (isUnreadable) {
+      next = "unreadable";
+    }
     if (note !== next) {
       note = next;
       publishNote(next);
@@ -138,21 +153,22 @@ export const createKeptAutos = ({
     try {
       write(file, text);
       written = text;
-      setNote(isUnreadable ? "unreadable" : null);
+      isWritten = true;
     } catch (error) {
       written = null;
       log(
         "error",
-        `which Autos are on could not be written; tried again in ${WRITE_AGAIN_MS / 1000} s - ${errorMessage(error)}`
+        `which Autos are on could not be written; tried again in ${writeAgainMs / 1000} s - ${errorMessage(error)}`
       );
-      setNote("not-kept");
+      isWritten = false;
       again = setTimeout(() => {
         again = null;
         if (isKeeping) {
           store();
         }
-      }, WRITE_AGAIN_MS);
+      }, writeAgainMs);
     }
+    showNote();
   };
 
   /** The Autos of the Queue, and of each other Script the last one it had. */
@@ -170,7 +186,7 @@ export const createKeptAutos = ({
       if (!on.some(({ scriptId }) => scriptId === auto.scriptId)) {
         gone.set(auto.scriptId, {
           ...auto,
-          isOn: auto.isOn && lost.has(auto.itemId),
+          isOn: auto.isOn && absent.has(auto.itemId),
         });
       }
     }
@@ -191,13 +207,22 @@ export const createKeptAutos = ({
     store();
   };
 
-  /** An Auto is about to leave the Queue though nobody turned it off: it counts
-   *  as on until the player empties the Queue or starts it again. */
-  const lose = (itemId: string): void => void lost.add(itemId);
+  /** The backend is gone and an Auto is about to leave the Queue with it, though
+   *  nobody turned it off: it counts as on until the player empties the Queue,
+   *  presses "clear all" or starts it again. */
+  const lose = (itemId: string): void => {
+    if (kept.autos.some((auto) => auto.itemId === itemId && auto.isOn)) {
+      absent.add(itemId);
+      isBackendGone = true;
+      showNote();
+    }
+  };
 
-  /** The player emptied the Queue: nothing is on. */
+  /** The player emptied the Queue: nothing that is not in it is on. */
   const forgetLost = (): void => {
-    lost.clear();
+    absent.clear();
+    isBackendGone = false;
+    showNote();
     if (latest !== null) {
       keep(latest);
     }
@@ -212,7 +237,7 @@ export const createKeptAutos = ({
     engine: Pick<QueueEngine, "restore" | "isAuto" | "get">
   ): void => {
     if (!mark.isOwner) {
-      setNote(mark.because);
+      showNote();
       log(
         "warn",
         mark.because === "other-app"
@@ -231,7 +256,7 @@ export const createKeptAutos = ({
         `which Autos were on does not read, so none is brought back (${file}) - ${errorMessage(error)}`
       );
       isUnreadable = true;
-      setNote("unreadable");
+      showNote();
       try {
         // It must not read at a later start: the player may stop all until then.
         renameSync(file, `${file}.unreadable`);
@@ -240,11 +265,16 @@ export const createKeptAutos = ({
         log("warn", `it stays in its place - ${errorMessage(renameError)}`);
       }
     }
-    isKeeping = true;
-    engine.restore(
+    // Another build may know the ones that this one does not.
+    const unknown = engine.restore(
       kept.autos.filter((auto) => auto.isOn),
       { isPaused: kept.isPaused }
     );
+    for (const itemId of unknown) {
+      absent.add(itemId);
+    }
+    isKeeping = true;
+    keep(engine.get());
   };
 
   return {

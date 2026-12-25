@@ -47,6 +47,8 @@ export type QueueEngineDeps = {
   /** The player emptied the Queue, by ×, "clear all" or panic; not when its
    *  last item ended by itself. */
   onEmptied?: () => void;
+  /** The player pressed "clear all", whether an item still runs or not. */
+  onCleared?: () => void;
   /** An item left the Queue because its Run failed; the snapshot without it
    *  is emitted after this. */
   onFailedOut?: (itemId: string) => void;
@@ -525,9 +527,12 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       item.lastError = undefined;
       queue.splice(index, 1);
       queue.push(item);
-    } else if (outcome.cancelled && comingBack.has(item.itemId)) {
-      // Cancelled by pause mid-Run, after an earlier Run asked to come back:
-      // run again once the Queue resumes.
+    } else if (
+      outcome.cancelled &&
+      (comingBack.has(item.itemId) || isAuto(item))
+    ) {
+      // Cancelled by pause mid-Run, an Auto or after an earlier Run asked to
+      // come back: run again once the Queue resumes.
       item.status = "queued";
       item.nextRunAt = Date.now();
     } else if (item.recurring && item.intervalMs !== undefined) {
@@ -649,12 +654,14 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
     /**
      * An app start (#673, ADR 0091): puts the Autos that were on back into the
      * Queue as the same items, and pauses it if it was paused. Each waits until
-     * `releaseReturned`, also when it is asked to run next.
+     * `releaseReturned`, also when it is asked to run next. Returns the ids of
+     * those that this build has no Auto for.
      */
     restore: (
       items: readonly ReturnedItem[],
       { isPaused }: { isPaused: boolean }
-    ): void => {
+    ): string[] => {
+      const unknown: string[] = [];
       if (isPaused) {
         engineState = "paused";
         logger.log("queue: paused, as it was before the app start");
@@ -667,11 +674,10 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
           queue.some((i) => i.itemId === itemId)
         ) {
           logger.warn(`queue: ${scriptId} (${itemId}) cannot be brought back`);
+          unknown.push(itemId);
           continue;
         }
         const now = Date.now();
-        // It had asked to come back: a pause in its first Run keeps it.
-        comingBack.add(itemId);
         queue.push({
           itemId,
           scriptId: descriptor.id as keyof ScriptMap,
@@ -688,6 +694,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
         );
       }
       emit();
+      return unknown;
     },
 
     /** A Save that the game wrote after the app start is there: what `restore`
@@ -1062,6 +1069,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       }
       logger.log(`queue: cleared ${before - queue.length} item(s)`);
       emit();
+      deps.onCleared?.();
       tellIfEmptied();
       // Also a Run that was asked for after the one in progress.
       asks.tellRemoved(() => false);

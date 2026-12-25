@@ -79,7 +79,7 @@ export const QueueDock = () => {
           <span className="text-text-muted">
             {running ? "1" : "0"} running · {queued.length} queued
           </span>
-          {total > 0 && (
+          {(total > 0 || queueNote === "backend-gone") && (
             <button
               className="cursor-pointer border-none bg-transparent px-1 font-mono text-[10px] text-text-dim hover:text-foreground"
               onClick={handleClearAll}

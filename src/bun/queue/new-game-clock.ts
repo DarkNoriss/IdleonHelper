@@ -10,7 +10,7 @@ import type { SaveHolder } from "../save/save-holder";
  * can be hours behind it.
  */
 export const onNewGameClock = (
-  saves: Pick<SaveHolder, "onSave" | "onCleared">,
+  saves: Pick<SaveHolder, "onLive" | "onCleared">,
   then: () => void
 ): void => {
   let first: number | null = null;
@@ -19,8 +19,8 @@ export const onNewGameClock = (
   saves.onCleared(() => {
     first = null;
   });
-  saves.onSave((snapshot) => {
-    if (isDone || snapshot.fromCache) {
+  saves.onLive((snapshot) => {
+    if (isDone) {
       return;
     }
     const clock = clockOf(snapshot);
