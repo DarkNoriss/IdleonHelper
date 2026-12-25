@@ -27,4 +27,4 @@ About 40 sources across the game multiply Research EXP. The **Research** **Scrip
 - The page can show gains in percent before any measurement, but Research EXP per hour only after one.
 - The screen shows all digits only up to 1e9 per hour (game code). Above that it gives a few digits, and small gains cannot be checked on it.
 - The measured numbers belong to one character: its gear is one of the sources.
-- The additive part is measured again once the Research multiplier is more than 5% from what it predicts (#370), and after a restart of the app. What the app works out itself, as a Grid shape that moved or a new Insight level, is in the prediction and does not count.
+- The additive part is measured again once the Research multiplier is more than 5% from what it predicts (#370), and after a restart of the app. What the app works out itself, as a Grid shape that moved or a new Insight level, is in the prediction and does not count. The way home of a character off its map is kept over a restart of the app (ADR 0110).

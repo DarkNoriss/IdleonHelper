@@ -15,10 +15,15 @@ import {
 } from "../../define-script";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { closePanels } from "../../game-nav/world-map";
-import { noGameStands } from "../minehead/app-memory";
+import { mineheadHasCharacter, noGameStands } from "../minehead/app-memory";
 import { researchCycles } from "./app-cycles";
 import { researchForecasts } from "./app-forecasts";
-import { log, memories, researchAfterRestart } from "./app-memory";
+import {
+  log,
+  memories,
+  researchAfterRestart,
+  researchLeft,
+} from "./app-memory";
 import { beforeAuto, runResearchAuto } from "./auto";
 import { createAutoMemory } from "./auto-memory";
 import { runBuys } from "./buy";
@@ -46,7 +51,8 @@ const auto = createAutoMemory(
       );
       return null;
     }
-  }
+  },
+  researchLeft
 );
 
 const keepCycle = (sessionId: string, summary: ResearchCycleSummary): void => {
@@ -72,6 +78,7 @@ export default defineScript<ResearchArgs, AutoRun | undefined>({
   onCutOff: ([mode], { itemId, startsOver }) => {
     researchAfterRestart.cutOff(itemId, startsOver);
     if (mode === "auto") {
+      auto.cutOff(startsOver);
       auto.ends(null, null);
     }
   },
@@ -144,6 +151,7 @@ export default defineScript<ResearchArgs, AutoRun | undefined>({
           lensJob: planning.lensJob,
           shapeJob: planning.shapeJob,
           onPlan: first.onPlan,
+          awayFor: mineheadHasCharacter,
           isLocked: () => game.sessionLocked(),
           keep: (made) => {
             summary = made;
