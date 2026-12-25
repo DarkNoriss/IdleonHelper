@@ -59,6 +59,10 @@ bun dev
 bun run start
 ```
 
+The view's dev server is on port 5173. A second dev app on the same machine
+sets its own port in `IDLEON_HELPER_VIEW_PORT`, for both commands: see
+[docs/agents/dev-app.md](docs/agents/dev-app.md).
+
 ## Check
 
 All of these must be green before a PR opens:
