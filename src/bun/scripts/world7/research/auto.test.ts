@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
+import { touchSets } from "../../../../shared/research/shape-places";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { FrozenFrames } from "../../_shared/back-off";
 import { runResearchAuto } from "./auto";
@@ -41,6 +42,14 @@ const jobsPlayed = ({ logs }: Sim): string[] =>
             ? ["shapes"]
             : []
   );
+
+// The shape planner's table of places is made once for a thread: without this
+// the first test that plans pays for it.
+beforeAll(() => {
+  for (const [shape, { angle }] of MEDIUM.shapes.entries()) {
+    touchSets(shape, angle);
+  }
+});
 
 describe("a Research Cycle", () => {
   test("does every job that is due, in order, and brings the character back", async () => {
