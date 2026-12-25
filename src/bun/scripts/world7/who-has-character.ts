@@ -5,7 +5,7 @@
 //
 // Two of them can keep a record at once. So that they never wait for each
 // other, they bring it home in a fixed order: Research with a record of its own
-// waits for nobody (runResearchAuto), then Minehead, then the Sushi Station.
+// for the character waits for nobody (runResearchAuto), then Minehead, then the Sushi Station.
 
 import { ALL_JOBS, type MineheadSwitches } from "@/shared/minehead/due";
 import type { QueueItem } from "@/types/scripts";
@@ -27,16 +27,13 @@ const text = (who: string): string =>
 
 /** Each says why the others may not move the character now; null when they
  *  may. */
-export const researchHasCharacter = (character: number): string | null => {
-  const research = getState("researchAuto");
-  const left = researchLeft.get();
-  return researchKeepsWayHome() ||
-    (queued(research?.sessionId) !== undefined &&
-      research?.leftFrom != null &&
-      (left === null || left.character === character))
+export const researchHasCharacter = (character: number): string | null =>
+  // Only the record counts: `leftFrom` is for the page, and outlives it.
+  researchKeepsWayHome() ||
+  (isAway(researchLeft.get(), character) &&
+    queued(getState("researchAuto")?.sessionId) !== undefined)
     ? text("Research")
     : null;
-};
 
 /** With both of its jobs switched off Minehead Auto brings nothing back. */
 export const mineheadHasCharacter = (character: number): string | null => {
@@ -60,7 +57,7 @@ export const sushiHasCharacter = (character: number): string | null =>
     ? text("The Sushi Station")
     : null;
 
-/** Asked only while Research has no record of its own. */
+/** Asked only while Research has no record of its own for the character. */
 export const awayForResearch = (character: number): string | null =>
   mineheadHasCharacter(character) ?? sushiHasCharacter(character);
 

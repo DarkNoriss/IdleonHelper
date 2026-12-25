@@ -424,9 +424,10 @@ export const runResearchAuto = async (deps: AutoDeps): Promise<AutoResult> => {
     return comeBack(now() + CACHED_WAIT_MS, failedWork(OLD_SAVE));
   }
 
-  // With a character of its own to bring back it goes first: Minehead Auto
-  // waits for that, and both would wait for ever.
-  const awayFor = stranded === null ? deps.awayFor(character) : null;
+  // With this character to bring back it goes first: the other Autos wait for
+  // that, and all would wait for ever.
+  const awayFor =
+    stranded?.character === character ? null : deps.awayFor(character);
   if (awayFor !== null) {
     log("info", `nothing done: ${awayFor}`);
     return comeBack(now() + AWAY_WAIT_MS, failedWork(awayFor), awayFor);

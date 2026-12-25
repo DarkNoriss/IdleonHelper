@@ -15,9 +15,9 @@ The owner decided: "detect what we do before doing auto, always return to what w
 
 ## Three Autos, one character
 
-None moves a character that another one has away, or it would take the trip's map for home. Two can still hold a record at once, when one ran while the other was not in the **Queue**. If each waited for the other, neither would run again. So they bring it home in a fixed order: Research with a record of its own waits for nobody, then Minehead, then the Sushi Station. The rule is in one place, `src/bun/scripts/world7/who-has-character.ts`.
+None moves a character that another one has away, or it would take the trip's map for home. Two can still hold a record at once, when one ran while the other was not in the **Queue**. If each waited for the other, neither would run again. So they bring it home in a fixed order: Research with a record of its own for that character waits for nobody, then Minehead, then the Sushi Station. The rule is in one place, `src/bun/scripts/world7/who-has-character.ts`.
 
-An Auto that left the **Queue** brings nothing back, so nobody waits for it.
+An Auto that left the **Queue** brings nothing back, so nobody waits for it. The same goes for an Auto without a record: a player's stop drops that of Research, and one older than 24 hours is dropped by whoever asks first.
 
 A **Cycle** that finds the character away says in one warning which Auto has it, plays nothing, and looks again in 5 minutes.
 

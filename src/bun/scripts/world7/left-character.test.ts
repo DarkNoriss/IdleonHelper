@@ -3,7 +3,15 @@
 // of the others' character
 // before any Run.
 
-import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import {
+  afterAll,
+  beforeEach,
+  describe,
+  expect,
+  mock,
+  setSystemTime,
+  test,
+} from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -45,7 +53,9 @@ const { default: research } = await import("./research/research-script");
 const { default: minehead } = await import("./minehead/minehead-script");
 const { default: sushi } = await import("./sushi-station/sushi-script");
 const { leftCharacter } = await import("./minehead/app-memory");
-const { researchAfterRestart } = await import("./research/app-memory");
+const { researchAfterRestart, researchLeft } =
+  await import("./research/app-memory");
+const { HONOURED_MS } = await import("../_shared/away/kept-stranded");
 const { sushiLeft } = await import("./sushi-station/app-memory");
 const {
   awayForMinehead,
@@ -164,6 +174,34 @@ test("two that left the character never wait for each other", () => {
   expect(awayForSushi(2)).toContain("Research took");
 });
 
+describe("Research's record is gone, and its page still has the map", () => {
+  const all = () =>
+    queued(
+      { itemId: "research-1", args: ["auto"] },
+      { itemId: "minehead-1", args: ["auto"] },
+      { itemId: "sushi-1", args: ["auto"] }
+    );
+  const pageHasMap = () =>
+    expect(getState("researchAuto")).toMatchObject({ leftFrom: 251 });
+
+  test("after a pause: Research waits for the others, and they not for it", () => {
+    all();
+    const left = researchLeft.get()!;
+    // What the player's stop does.
+    researchLeft.set(null, "");
+    pageHasMap();
+    expect(awayForResearch(2)).toContain("Minehead took");
+    expect(awayForMinehead(2)).toBeNull();
+    queued(
+      { itemId: "research-1", args: ["auto"] },
+      { itemId: "sushi-1", args: ["auto"] }
+    );
+    expect(awayForResearch(2)).toContain("The Sushi Station took");
+    expect(awayForSushi(2)).toBeNull();
+    researchLeft.set(left, "research-1");
+  });
+});
+
 test("a Game restart removes the files of Minehead and the Sushi Station and keeps that of Research", () => {
   expect(leftCharacter.get()).not.toBeNull();
   research.onGameRestarted?.();
@@ -174,4 +212,19 @@ test("a Game restart removes the files of Minehead and the Sushi Station and kee
   expect(existsSync(fileOf("minehead"))).toBe(false);
   expect(sushiLeft.get()).toBeNull();
   expect(existsSync(fileOf("sushi"))).toBe(false);
+});
+
+test("a record of Research that grew too old holds up nobody, also when another Auto asks first", () => {
+  queued({ itemId: "research-1", args: ["auto"] });
+  expect(awayForSushi(2)).toContain("Research took");
+  setSystemTime(Date.now() + HONOURED_MS + 60_000);
+  try {
+    for (const character of [2, 3]) {
+      expect(awayForSushi(character)).toBeNull();
+      expect(awayForMinehead(character)).toBeNull();
+    }
+    expect(getState("researchAuto")).toMatchObject({ leftFrom: 251 });
+  } finally {
+    setSystemTime();
+  }
 });
