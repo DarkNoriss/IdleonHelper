@@ -5,6 +5,7 @@ import {
   type ConstructionJob,
   type ConstructionSwitches,
 } from "@/shared/construction/due";
+import { CONSTRUCTION_DEFAULTS } from "@/shared/construction/settings";
 import type {
   ConstructionAutoState,
   ConstructionHuntState,
@@ -34,7 +35,7 @@ export type HuntView = {
 };
 
 export const NO_HUNT: HuntView = {
-  isSwitchedOn: false,
+  isSwitchedOn: CONSTRUCTION_DEFAULTS.hunt,
   onSwitch: () => {},
   isOn: false,
   state: null,

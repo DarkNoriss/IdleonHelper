@@ -980,10 +980,7 @@ describe("what is due", () => {
       flags: ["not due", "every Cog slot is open"],
       trash: ["not due", "there is no Surplus Cog"],
       board: ["not due", expect.stringContaining("no plan found gains 1%")],
-      collect: [
-        "not due",
-        "no Jewel Cog is left today; no Cog waits at the makers",
-      ],
+      collect: ["not due", "no Jewel Cog is left today"],
     });
   });
 
@@ -994,7 +991,7 @@ describe("what is due", () => {
       undefined,
       goodAsIs(quiet)
     );
-    expect(count(html)).toBe("No job is due · of 2 it is not known");
+    expect(count(html)).toBe("No job is due · of 1 it is not known");
     expect(due(html).buildings).toEqual([
       "not known",
       expect.stringContaining("27 Buildings cannot be read"),

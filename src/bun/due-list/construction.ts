@@ -94,7 +94,7 @@ const told = (
     return null;
   }
   const { now, auto, state } = facts;
-  const { switches, hunt = false } = settingsNow(facts);
+  const { switches, hunt } = settingsNow(facts);
   const verdicts = decideDue({
     save,
     plan,

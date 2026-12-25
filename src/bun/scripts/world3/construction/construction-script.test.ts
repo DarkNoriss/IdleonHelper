@@ -56,7 +56,7 @@ test.each(["buildings", "flags", "collect", "board"])(
 
 test("the hunt mode with its switch off touches nothing and does not come back", async () => {
   const info = spyOn(logger, "log").mockImplementation(() => {});
-  const { calls, result } = await run(["hunt"]);
+  const { calls, result } = await run(["hunt", { hunt: false }]);
   expect(calls).toEqual([]);
   expect(result).toMatchObject({ work: { kind: "nothingDue" } });
   expect(result).not.toHaveProperty("nextRunAt");

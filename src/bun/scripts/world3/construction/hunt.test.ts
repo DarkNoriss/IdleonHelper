@@ -574,7 +574,7 @@ describe("what it needs", () => {
   });
 
   test("its own switch, unless the player started it", async () => {
-    const settings = { goal: "auto", switches: ALL_JOBS } as const;
+    const settings = { ...SETTINGS, hunt: false };
     const run = world();
     expect((await run.play(settings)).work.kind).toBe("nothingDue");
     expect(run.sim.screen.clicks).toEqual([]);

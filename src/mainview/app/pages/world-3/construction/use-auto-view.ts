@@ -73,7 +73,7 @@ export const useAutoView = (): {
       state: state?.sessionId === session ? state : null,
       sessions,
       hunt: {
-        isSwitchedOn: settings.hunt === true,
+        isSwitchedOn: settings.hunt,
         onSwitch: (on) => setSettings({ hunt: on }),
         isOn: huntSession !== null,
         state:

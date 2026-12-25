@@ -1,6 +1,6 @@
 # The Cog hunt plays one round per Run and ends with clean Spare places
 
-_#668, a part of #506. Built, not seen live: its switch is off until one watched **Cog hunt** went well and the owner said yes. Amends ADR 0062, which has **Construction Auto** fill the free **Spare places** on each visit. Uses the proofs of ADR 0065, 0081 and 0084 as they are._
+_#668, a part of #506. Built, not seen live. Its switch is on by default (the owner, 2026-12-26). Amends ADR 0062, which has **Construction Auto** fill the free **Spare places** on each visit. Uses the proofs of ADR 0065, 0081 and 0084 as they are._
 
 ADR 0062 looks for good Ulti Cogs with about 50 of them a visit, so 1,000 take weeks. The **Cog hunt**, the `hunt` mode of the Construction **Script**, does it in one go: it collects, trashes the **Surplus Cogs** and lays the **Cog board** in rounds until more rounds bring nothing. Then it leaves the **Spare places** free, so that the next day's **Small cogs** and **Jewel Cogs** find room.
 
@@ -27,7 +27,7 @@ Less than Construction Auto: no **Small cog**, and only when **the list is the s
 ## Construction Auto beside it
 
 - **While a hunt is on**, Construction Auto does only **Buildings** and **Flags**. Otherwise it would move Cogs between two rounds, and the hunt's Save would be too old each time.
-- **With the hunt switched on**, it collects only Jewel Cogs. Otherwise its next **Construction Cycle** fills the places that the hunt has just emptied. With the hunt off it collects as before.
+- **With the hunt switched on**, as it is by default, it collects only Jewel Cogs. Otherwise its next **Construction Cycle** fills the places that the hunt has just emptied. With the hunt off it collects as before.
 
 A hunt is on for as long as its item is in the **Queue**: for Construction Auto, for the **Construction page** and for the **Due list**. So one that ended, or that the player took out between two Runs, is over at once, and one that starts over after **Frozen Frames** or a pause is still on.
 
@@ -43,7 +43,21 @@ A Run of Construction Auto beside a hunt says that its work is about Buildings a
 
 As `WorkEnd` (ADR 0093): **more today** with the time to come back; **done**, or nothing due when no round did anything; **failed** and not to be tried again that day, for a doubt or places not cleaned. Without a time to come back the Queue item ends. Which **Game day** is done is the **Daily Auto**'s to keep (ADR 0091).
 
-The switch says whether it may play by itself. The button on the **Construction page** starts it with the switch off too, or the watched hunt could not be played before the switch goes on.
+## The switch and the button
+
+The switch says whether it may play by itself, and it is **on by default**. The button on the **Construction page** starts a hunt at once, with no question before it, and with the switch off too. The owner, 2026-12-26, asked whether the button should ask first:
+
+> dont additional ask, just switch with on by default also, if we are trashing surplus cogs, that means those cogs are not usefull, we already tried optomize boar with them so they are just bad left
+
+This replaces the earlier rule of this ADR, by which the switch stayed off until one watched hunt went well and the owner said yes. Nothing else is loosened: trash reads off first in every mode (ADR 0084), what may be trashed is bound as above, only one Run moves Cogs at a time, and any doubt ends the hunt.
+
+What the default does by itself, with no button pressed:
+
+- **It starts no hunt.** Nothing puts one in the **Queue** but the button, until the **Daily Auto** is built.
+- **It trashes nothing.** Construction Auto trashes as ADR 0062 has it, and only once the player has started it.
+- **Construction Auto, once started, collects Jewel Cogs only.** It fills no free **Spare place** with Ulti Cogs any more, so until the Daily Auto plays the hunt, Ulti Cogs come only from a hunt or a collecting that the player starts.
+
+A switch that the player turned off stays off. Settings kept by a version without the switch get it on.
 
 ## Considered Options
 

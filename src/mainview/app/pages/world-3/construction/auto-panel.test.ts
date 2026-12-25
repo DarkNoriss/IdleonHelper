@@ -114,8 +114,13 @@ describe("the switches", () => {
     expect(settingsOf({ goal: "exp" })).toEqual({
       goal: "exp",
       switches: ALL_JOBS,
+      hunt: true,
     });
-    expect(settingsOf()).toEqual({ goal: "auto", switches: ALL_JOBS });
+    expect(settingsOf()).toEqual({
+      goal: "auto",
+      switches: ALL_JOBS,
+      hunt: true,
+    });
   });
 });
 
@@ -135,11 +140,19 @@ describe("the Cog hunt", () => {
     hunt: { ...NO_AUTO.hunt, ...edit },
   });
 
-  it("is off at first, and says what a start does for good", () => {
-    expect(settingsOf().hunt).toBeFalsy();
+  it("is switched on at first, and says what a start does for good", () => {
     const said = text(NO_AUTO);
-    expect(said).toContain("it plays only when you start it");
+    expect(said).toContain("Construction Auto collects Jewel Cogs only");
+    expect(said).toContain("only the button starts it");
+    expect(said).toContain("not running. Started, it collects Ulti Cogs");
     expect(said).toContain("trashes hundreds of Surplus Cogs for good");
+  });
+
+  it("switched off it stays off, and the page says what that changes", () => {
+    expect(settingsOf({ hunt: false }).hunt).toBe(false);
+    expect(text(hunting({ isSwitchedOn: false }))).toContain(
+      "it plays only when you start it: Construction Auto fills"
+    );
   });
 
   it("how far it is, and that the other jobs wait for it", () => {

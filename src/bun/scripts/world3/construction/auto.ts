@@ -175,7 +175,7 @@ export const runConstructionAuto = async (
   };
   const only = deps.jobs?.filter(isRunJob).map((job) => RUN_JOBS[job]) ?? null;
   /** With the hunt switched on the Spare places stay free for the next day. */
-  const jewelCogsOnly = only !== null || settings.hunt === true;
+  const jewelCogsOnly = only !== null || settings.hunt;
   auto.begin(deps.sessionId, only !== null);
   const session = auto.session();
   /** A Run that was asked for some jobs leaves the Auto's own plans as they

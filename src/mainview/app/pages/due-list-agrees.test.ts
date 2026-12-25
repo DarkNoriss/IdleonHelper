@@ -165,12 +165,13 @@ describe("Construction", () => {
   });
 
   const hunts = [
+    { isSwitchedOn: false, isOn: false },
     { isSwitchedOn: true, isOn: false },
     { isSwitchedOn: false, isOn: true },
     { isSwitchedOn: true, isOn: true },
   ];
   it.each(hunts)("goes by the Cog hunt: %o", ({ isSwitchedOn, isOn }) => {
-    // Many free Spare places, so that collecting is due without the hunt.
+    // Many free Spare places, so that collecting is due with its switch off.
     const cogs = parsed("CogO").map((cog, i) => (i >= 108 ? "Blank" : cog));
     // The Sample Save lacks what tells of the day's Cogs.
     const options = Array.from({ length: 415 }, (_, i) => (i === 311 ? "" : 0));
@@ -181,7 +182,8 @@ describe("Construction", () => {
     const { collect } = constructionNow(
       readConstruction(roomy)!,
       ready,
-      TIMES[0]!
+      TIMES[0]!,
+      { ...NO_CONSTRUCTION_AUTO, hunt: { ...NO_HUNT, isSwitchedOn: false } }
     ).verdicts;
     expect(collect.why.map(({ kind }) => kind)).toContain("room");
     for (const text of [saveText(), roomy]) {

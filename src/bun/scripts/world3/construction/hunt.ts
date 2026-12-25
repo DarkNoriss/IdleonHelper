@@ -176,7 +176,7 @@ const playRound = async (
     return { work: { kind: "nothingDue", why }, jobs: [] };
   }
   const off = HUNT_JOBS.filter((job) => !settings.switches[job]);
-  if ((settings.hunt !== true && !deps.isByHand) || off.length > 0) {
+  if ((!settings.hunt && !deps.isByHand) || off.length > 0) {
     const why =
       off.length > 0
         ? `it needs the switches that are off: ${off.map((job) => JOB_NAMES[job]).join(", ")}`

@@ -15,7 +15,7 @@ An entry that needs one of them does not play it; it says that it waits for the 
 
 ## The hunt
 
-**The Construction work builds it (#668), one Run per round.** The Daily Auto only depends on it, and is built and tested without it: until it is there and switched on, the first **Daily step** is a normal **Construction Cycle**. The hunt has a switch of its own, off until one watched hunt went well.
+**The Construction work builds it (#668), one Run per round.** The Daily Auto only depends on it, and is built and tested without it: until it is there and switched on, the first **Daily step** is a normal **Construction Cycle**. The hunt has a switch of its own, on by default (ADR 0083).
 
 What the Daily Auto needs is how each Run of it ended, as plain data:
 
