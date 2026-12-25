@@ -703,6 +703,28 @@ describe("how its work ended", () => {
     expect(work).toEqual(failed("does not show what the Save says", false));
   });
 
+  test("nor is a doubt that comes after some were gone, and no more goes", async () => {
+    let points = 0;
+    const run = world({
+      loses: (click) => click.startsWith("point") && points > 1,
+      onClick: (click, cogs) => {
+        // The second click is lost, and another page shows: all that are left
+        // are proven anew.
+        if (click.startsWith("point") && ++points === 2) {
+          cogs.page += cogs.page === 1 ? 1 : -1;
+        }
+      },
+      covered: (read) => points > 1 && read === "number buildRate",
+    });
+    const { work } = await run.play({ ...OFF, trash: true });
+    expect(said(run)).toContain("no more is trashed: ");
+    expect(points).toBe(2);
+    expect(run.kept[0]).toMatchObject({ trashed: 1, failed: ["trash"] });
+    expect(run.cogs.did).toHaveLength(1);
+    expect(run.cogs.switches.trash).toBe(false);
+    expect(work).toEqual(failed("does not show what the Save says", false));
+  });
+
   test("nor are pages that keep turning while trash is on", async () => {
     const run = world({
       loses: (click) => click.startsWith("point"),
@@ -745,6 +767,34 @@ describe("how its work ended", () => {
     expect(kinds(run.cogs.did)).toEqual(["trash"]);
     expect(run.cogs.did).not.toContain("trash all 15");
     expect(run.cogs.switches.trash).toBe(false);
+  });
+
+  test("a Save counts for the trashing when it is from more than 10 seconds after the last change", async () => {
+    const TRASH_ONLY = { ...OFF, trash: true };
+    let isFrozen = true;
+    const run = world({
+      onClick: (click) => {
+        if (isFrozen && click.startsWith("point")) {
+          isFrozen = false;
+          throw new FrozenFrames("nothing changes");
+        }
+      },
+    });
+    await run.play(TRASH_ONLY);
+    const edge = run.memory.shownFrom();
+    await run.pass(edge - run.deps.now());
+    expect(run.deps.now()).toBe(edge);
+    run.newSave(savedAt(2));
+    expect((await run.play(TRASH_ONLY)).work).toEqual(
+      failed("Trash: it waits for a Save")
+    );
+    expect(run.cogs.did).toEqual([]);
+
+    await run.pass(1);
+    expect(run.deps.now()).toBe(edge + 1);
+    run.newSave(savedAt(3));
+    expect((await run.play(TRASH_ONLY)).work).toEqual({ kind: "done" });
+    expect(kinds(run.cogs.did)).toEqual(["trash"]);
   });
 
   test("the Jewel Cogs of a day that is over do not say that none is left", async () => {
