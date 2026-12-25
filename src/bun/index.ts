@@ -1,5 +1,6 @@
 import Electrobun, { BrowserWindow, BuildConfig, Utils } from "electrobun/bun";
 import { errorMessage } from "../shared/error-message";
+import { viewDevPort, viewDevUrl } from "../shared/view-dev-port";
 import { stopBackend } from "./backend/index";
 import { isDevBuild } from "./build-info";
 import { startDevTools, stopDevTools } from "./dev/index";
@@ -13,21 +14,25 @@ import { allScripts } from "./scripts/index";
 import { registerAllScripts } from "./scripts/registry";
 import { logger, subscribeToEntries } from "./utils/index";
 
-const DEV_SERVER_URL = "http://localhost:5173";
 const BUILT_VIEW_URL = "views://mainview/index.html";
 
-/** In the dev channel, Vite's dev server when it answers (HMR), else the built view. */
+/**
+ * In the dev channel, Vite's dev server when it answers (HMR), else the built
+ * view. The server is looked for on this run's port (#719), so a second dev
+ * app never loads the page another checkout serves.
+ */
 const resolveViewUrl = async (): Promise<string> => {
   const { channel } = await BuildConfig.get();
   if (channel === "dev") {
+    const devServerUrl = viewDevUrl(viewDevPort(process.env));
     try {
-      await fetch(DEV_SERVER_URL, { method: "HEAD" });
-      logger.log(
-        `Loading the view from the Vite dev server: ${DEV_SERVER_URL}`
-      );
-      return DEV_SERVER_URL;
+      await fetch(devServerUrl, { method: "HEAD" });
+      logger.log(`Loading the view from the Vite dev server: ${devServerUrl}`);
+      return devServerUrl;
     } catch {
-      logger.log("Vite dev server not running; loading the built view");
+      logger.log(
+        `No Vite dev server at ${devServerUrl}; loading the built view`
+      );
     }
   }
   return BUILT_VIEW_URL;
@@ -43,7 +48,7 @@ const createWindow = async (): Promise<void> => {
   const navigationRules = [
     "^*",
     "views://*",
-    ...(url === DEV_SERVER_URL ? [`${DEV_SERVER_URL}/*`] : []),
+    ...(url === BUILT_VIEW_URL ? [] : [`${url}/*`]),
   ];
 
   const window = new BrowserWindow({
