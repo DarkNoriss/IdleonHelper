@@ -233,3 +233,8 @@ export const BARGAINS = [14, 49, 84, 119] as const;
 export const UNDEVELOPED_COSTS = 111;
 export const DA_DAILY_DRIP = 112;
 export const LAAARRRRYYYY = 114;
+
+/** How many Bubbles each cauldron has. */
+export const BUBBLES_IN_CAULDRON = CAULDRON_ORDER.map(
+  (cauldron) => BUBBLES.filter((bubble) => bubble.cauldron === cauldron).length
+);

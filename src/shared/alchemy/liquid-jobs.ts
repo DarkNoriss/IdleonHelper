@@ -1,0 +1,136 @@
+/**
+ * The Cap and Rate levels of the liquids: what stored progress already pays,
+ * then only liquid that would run over.
+ * @see docs/game-data/alchemy.md#liquids
+ */
+import type { SavedLiquid } from "@/types/alchemy";
+import type { JobState } from "./job";
+
+export type LiquidUpgrade = "cap" | "rate";
+
+/** One click raises an upgrade by up to so many levels. */
+const LEVELS_A_CLICK = 25;
+
+/** What the level after `level` takes, of a Cap or a Rate alike. */
+export const liquidLevelPrice = (level: number): number =>
+  Math.floor(1.6 + (1.25 * (level + 1)) ** 1.8);
+
+export type StoredClick = {
+  liquid: number;
+  upgrade: LiquidUpgrade;
+  /** The levels its stored progress pays for. */
+  levels: number;
+  /** One liquid each. */
+  clicks: number;
+};
+
+const LEVEL_OF = { cap: "capLevel", rate: "rateLevel" } as const;
+const UPGRADES: readonly LiquidUpgrade[] = ["cap", "rate"];
+
+type Liquids = readonly (SavedLiquid | "locked" | null)[];
+
+const open = (liquids: Liquids): { liquid: number; saved: SavedLiquid }[] =>
+  liquids.flatMap((saved, liquid) =>
+    saved === null || saved === "locked" ? [] : [{ liquid, saved }]
+  );
+
+/** The clicks that cost one liquid and bring levels already paid. `free` is
+ *  what this job may take of each liquid. */
+export const planStoredLevels = (
+  liquids: Liquids,
+  free: readonly (number | null)[]
+): JobState<"noneStored" | "unread"> & { clicks: StoredClick[] } => {
+  const clicks: StoredClick[] = [];
+  const left = [...free];
+  let unread = liquids.includes(null);
+  for (const { liquid, saved } of open(liquids)) {
+    for (const upgrade of UPGRADES) {
+      const { level, progress } = saved[LEVEL_OF[upgrade]];
+      if (level === null || progress === null) {
+        unread = true;
+        continue;
+      }
+      let levels = 0;
+      let rest = progress;
+      while (rest >= liquidLevelPrice(level + levels)) {
+        rest -= liquidLevelPrice(level + levels);
+        levels++;
+      }
+      const needed = Math.min(
+        Math.ceil(levels / LEVELS_A_CLICK),
+        Math.floor(left[liquid] ?? 0)
+      );
+      if (needed > 0) {
+        left[liquid]! -= needed;
+        clicks.push({ liquid, upgrade, levels, clicks: needed });
+      }
+    }
+  }
+  return {
+    clicks,
+    ...(clicks.length > 0
+      ? { state: "todo", because: null }
+      : unread
+        ? { state: "unknown", because: "unread" }
+        : { state: "nothingToDo", because: "noneStored" }),
+  };
+};
+
+/** The percent of liquid over the cap that the Equinox upgrade turns into
+ *  progress, by its level. */
+const OVERFLOW_A_LEVEL = 9;
+/** From this percent on the overflow is left to it. */
+const OVERFLOW_ENOUGH = 50;
+
+export type Overflow = {
+  /** After all other jobs. */
+  left: readonly (number | null)[];
+  /** The real caps, as the game shows them; null while only a least one is
+   *  known. */
+  caps: readonly (number | null)[];
+  /** How long until the next look. */
+  hours: number;
+  overflowLevel: number | null;
+  /** The most that anything wanted takes of each liquid at once. */
+  dearest: readonly number[];
+};
+
+export type OverflowPlan = JobState<
+  "equinoxTakesIt" | "nothingRunsOver" | "capUnread" | "equinoxUnread"
+> & {
+  spends: { liquid: number; upgrade: LiquidUpgrade; amount: number }[];
+};
+
+/** Liquid that would run over until the next look, and nothing else. */
+export const planOverflow = (
+  liquids: Liquids,
+  { left, caps, hours, overflowLevel, dearest }: Overflow
+): OverflowPlan => {
+  if (overflowLevel === null) {
+    return { state: "unknown", because: "equinoxUnread", spends: [] };
+  }
+  if (OVERFLOW_A_LEVEL * overflowLevel >= OVERFLOW_ENOUGH) {
+    return { state: "nothingToDo", because: "equinoxTakesIt", spends: [] };
+  }
+  const spends: OverflowPlan["spends"] = [];
+  let unread = liquids.includes(null);
+  for (const { liquid, saved } of open(liquids)) {
+    const cap = caps[liquid] ?? null;
+    const held = left[liquid] ?? null;
+    if (cap === null || held === null) {
+      unread = true;
+      continue;
+    }
+    const over = Math.floor(held + saved.rate.atLeast * hours - cap);
+    const amount = Math.min(over, Math.floor(held));
+    if (amount > 0) {
+      const upgrade = dearest[liquid]! > cap ? "cap" : "rate";
+      spends.push({ liquid, upgrade, amount });
+    }
+  }
+  return spends.length > 0
+    ? { state: "todo", because: null, spends }
+    : unread
+      ? { state: "unknown", because: "capUnread", spends }
+      : { state: "nothingToDo", because: "nothingRunsOver", spends };
+};

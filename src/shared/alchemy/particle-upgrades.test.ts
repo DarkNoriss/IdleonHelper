@@ -148,7 +148,7 @@ describe("when something is short", () => {
       )
     ).toMatchObject({
       counts: { "Hearty Diggy": 7 },
-      unused: { count: 1, because: "tooLittleLiquid" },
+      unused: { count: 1, because: "tooLittleLiquid", shortLiquids: [0] },
     });
   });
 
