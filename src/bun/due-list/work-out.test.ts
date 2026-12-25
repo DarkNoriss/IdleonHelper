@@ -40,7 +40,9 @@ describe("the Sushi Station's step", () => {
   });
 
   test("is not told of a Save without a Sushi Station", () => {
-    expect(tell("sushi", { text: saveText({ Sushi: undefined }) }).told).toBeNull();
+    expect(
+      tell("sushi", { text: saveText({ Sushi: undefined }) }).told
+    ).toBeNull();
   });
 });
 

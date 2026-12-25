@@ -111,7 +111,12 @@ const partNow = (part: DuePart, seen: Seen, ends: readonly EndedRun[]) => {
       : part;
   return end === undefined
     ? told
-    : afterRun(told, end, coverOf(end, told) === "partly" ? "partly" : "whole", now);
+    : afterRun(
+        told,
+        end,
+        coverOf(end, told) === "partly" ? "partly" : "whole",
+        now
+      );
 };
 
 /** One reason to come, else what is not known, else why not. */
@@ -172,7 +177,9 @@ export const composeEntry = (
 
   const ends = seen.ends.filter(({ scriptId }) => scriptId === row.script.id);
   const parts = told.parts.map((part) => partNow(part, seen, ends));
-  const last = ends.findLast(({ mode, jobs }) => mode === null && jobs === null);
+  const last = ends.findLast(
+    ({ mode, jobs }) => mode === null && jobs === null
+  );
   // The Auto itself says that its day's work goes on.
   const more =
     row.kind === "step" &&

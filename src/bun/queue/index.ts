@@ -4,6 +4,9 @@ import {
   getConnectionStatus,
   liveGameControl,
 } from "../backend/backend-client";
+import type { AutoFacts } from "../due-list/entry";
+import { createAppDueList } from "../due-list/index";
+import { DUE_TABLE } from "../due-list/table";
 import { createQueueFreeze } from "../freeze/queue-freeze";
 import { createGameRun, createProbeRun } from "../game/index";
 import { localSaveDir } from "../local-save/local-save";
@@ -16,9 +19,6 @@ import { saveHolder } from "../save/save-holder";
 import { mineheadKeepsWayHome } from "../scripts/world7/minehead/app-memory";
 import { researchKeepsWayHome } from "../scripts/world7/research/app-memory";
 import { setState } from "../state-hub";
-import { createAppDueList } from "../due-list/index";
-import type { AutoFacts } from "../due-list/entry";
-import { DUE_TABLE } from "../due-list/table";
 import { beginRun, endRun, keptFrameDirFor, logger } from "../utils/index";
 import { createQueueEngine } from "./engine";
 import { createFreezeBoard } from "./freeze-board";

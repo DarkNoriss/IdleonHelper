@@ -86,18 +86,16 @@ export const mineheadDue = (facts: DueFacts): Told | null => {
         ? resetAt
         : null;
   return {
-    parts: JOBS.map(
-      ([job, label]): DuePart => ({
-        label,
-        does: [job],
-        ...dueWords(verdicts[job]),
-        isOff: verdicts[job].why.kind === "off",
-        // Whether a game stands is in no Save.
-        fromMemory: job === "finish",
-        until: untilOf(verdicts[job]),
-        waitsForPlan: verdicts[job].why.kind === "planning",
-      })
-    ),
+    parts: JOBS.map(([job, label]): DuePart => ({
+      label,
+      does: [job],
+      ...dueWords(verdicts[job]),
+      isOff: verdicts[job].why.kind === "off",
+      // Whether a game stands is in no Save.
+      fromMemory: job === "finish",
+      until: untilOf(verdicts[job]),
+      waitsForPlan: verdicts[job].why.kind === "planning",
+    })),
     next:
       resetAt === null ||
       (SHUT.has(verdicts.play.why.kind) && SHUT.has(verdicts.buy.why.kind))

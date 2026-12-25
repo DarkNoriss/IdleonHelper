@@ -51,7 +51,9 @@ describe.each(DUE_TABLE.map((row) => [row.id, row] as const))(
       const { jobs } = row.script;
       if (jobs !== "all") {
         expect(jobs.length).toBeGreaterThan(0);
-        expect(JOBS_OF[row.script.id]).toEqual(expect.arrayContaining([...jobs]));
+        expect(JOBS_OF[row.script.id]).toEqual(
+          expect.arrayContaining([...jobs])
+        );
       }
       // A short one is a part of what its Script does.
       expect(jobs === "all").toBe(row.kind === "step");

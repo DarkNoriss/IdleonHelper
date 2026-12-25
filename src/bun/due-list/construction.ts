@@ -127,7 +127,8 @@ const told = (
         ? []
         : comingUp({ save, plan, now })
             .filter(
-              ({ kind }) => jobs.includes(BRINGS[kind]) && switches[BRINGS[kind]]
+              ({ kind }) =>
+                jobs.includes(BRINGS[kind]) && switches[BRINGS[kind]]
             )
             .map(timeOf),
   };

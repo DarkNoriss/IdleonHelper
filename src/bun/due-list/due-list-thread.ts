@@ -1,8 +1,8 @@
+import { createPlanningThread } from "../scripts/_shared/planning-thread";
 // The Due list's work off the Bun main thread (ADR 0014). Nothing answers in
 // the worker's place: parsing a whole Save and planning hold a thread for up
 // to 10 seconds.
 import type { CancellationToken } from "../utils/cancellation-token";
-import { createPlanningThread } from "../scripts/_shared/planning-thread";
 import type {
   DueAnswer,
   DueRequest,

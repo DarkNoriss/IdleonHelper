@@ -15,6 +15,7 @@ import { dueWords as mineheadWords } from "@/shared/minehead/due-words";
 import { ALL_JOBS as ALL_RESEARCH } from "@/shared/research/due";
 import { dueWords as researchWords } from "@/shared/research/due-words";
 import type { MineheadState } from "@/types/scripts";
+import sampleSave from "../../../../docs/game-data/sample-save.json";
 import type { AutoFacts } from "../../../bun/due-list/entry";
 import {
   autoOn,
@@ -31,7 +32,6 @@ import {
   type ListRequest,
   workOutDueList,
 } from "../../../bun/due-list/work-out";
-import sampleSave from "../../../../docs/game-data/sample-save.json";
 import { NO_AUTO as NO_CONSTRUCTION_AUTO } from "./world-3/construction/auto-view";
 import { dueNow as constructionNow } from "./world-3/construction/due-now";
 import { readGlance as readConstruction } from "./world-3/construction/glance";
@@ -100,10 +100,11 @@ describe("Construction", () => {
 
   it.each(saves)("is as on the page for %s", (_, text) => {
     const seen = { left: 0, seenAt: RECEIVED };
-    const glance = readConstruction(text, 2)!;
+    // More than the Save proves, so that a third Building shows as full.
+    const glance = readConstruction(text, 4)!;
     const page = { ...glance, due: withJewelCogsSeen(glance.due, seen) };
     const state = stateWith({
-      constructionTrimmedSlots: 2,
+      constructionTrimmedSlots: 4,
       constructionJewelCogs: seen,
     });
     for (const now of TIMES) {
@@ -181,7 +182,10 @@ describe("Research", () => {
   ) => {
     for (const now of TIMES) {
       for (const plan of ["ready", "planning"] as const) {
-        const planState = { kind: plan, answer: PLAN } as never as LensPlanState;
+        const planState = {
+          kind: plan,
+          answer: PLAN,
+        } as never as LensPlanState;
         const verdicts = researchNow(
           glance,
           planState,
@@ -241,6 +245,31 @@ describe("Research", () => {
       })
     );
   });
+});
+
+it("Research goes by the Research Points that only the screen showed", () => {
+  const text = saveText();
+  const glance = readResearch(text)!;
+  const now = TIMES[0]!;
+  const buy = (points: number | null) => {
+    const hidden =
+      points === null ? null : { character: glance.saved!.character, points };
+    const page = researchNow(
+      glance,
+      { kind: "planning" } as LensPlanState,
+      tripNow(glance, null, now),
+      { ...NO_RESEARCH_AUTO, hidden },
+      now
+    );
+    const [, list] = words("research", {
+      text,
+      now,
+      state: stateWith({ researchHiddenPoints: hidden }),
+    });
+    expect(list).toEqual(researchWords(page.buy));
+    return list;
+  };
+  expect(buy(0)).not.toEqual(buy(null));
 });
 
 describe("Minehead", () => {

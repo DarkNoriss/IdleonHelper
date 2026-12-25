@@ -109,9 +109,9 @@ describe("what a Run did", () => {
   test.each(unsure)("is not known when the Run %s", (_, given) => {
     expect(stateOf([part()], { ends: [run(given)] })).toBe("not known");
     // It made nothing due that was not.
-    expect(
-      stateOf([part({ state: "not due" })], { ends: [run(given)] })
-    ).toBe("not due");
+    expect(stateOf([part({ state: "not due" })], { ends: [run(given)] })).toBe(
+      "not due"
+    );
   });
 
   test("is not known when no newer Save comes for long: the daily reset may have passed, or something filled", () => {
@@ -229,9 +229,7 @@ test("a plan is wanted only when it can change the state", () => {
   const lacksPlan = "key";
   expect(compose([waiting], { lacksPlan }).wantsPlan).toBe("key");
   expect(compose([waiting, part()], { lacksPlan }).wantsPlan).toBeNull();
-  expect(
-    compose([waiting], { lacksPlan, ends: [run()] }).wantsPlan
-  ).toBeNull();
+  expect(compose([waiting], { lacksPlan, ends: [run()] }).wantsPlan).toBeNull();
 });
 
 test("an entry the Save says nothing of is not known, with the reason", () => {
@@ -243,9 +241,9 @@ test("an entry the Save says nothing of is not known, with the reason", () => {
     ends: [],
   };
   const raw = { id: "made-up", told: null, lacksPlan: null };
-  expect(composeEntry(row(), { ...raw, error: null }, seen).entry).toMatchObject(
-    { state: "not known", why: ["the Save says nothing of it"] }
-  );
+  expect(
+    composeEntry(row(), { ...raw, error: null }, seen).entry
+  ).toMatchObject({ state: "not known", why: ["the Save says nothing of it"] });
   expect(
     composeEntry(row(), { ...raw, error: "bad" }, seen).entry.why[0]
   ).toContain("bad");

@@ -181,10 +181,7 @@ export const researchDueNow = (
     shapePlaces,
     secondsToReset,
     reach,
-  }: Pick<
-    SavedResearch,
-    "saved" | "shapePlaces" | "secondsToReset" | "reach"
-  >,
+  }: Pick<SavedResearch, "saved" | "shapePlaces" | "secondsToReset" | "reach">,
   plan: DuePlan,
   { rollsLeft, notSeen, found }: SeenNow,
   auto: AutoNow,
