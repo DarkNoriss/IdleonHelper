@@ -271,11 +271,9 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
 
   const tick = async (): Promise<void> => {
     clearTickTimer();
-    if (
-      engineState === "paused" ||
-      engineState === "running" ||
-      deps.isBlocked()
-    ) {
+    // Also a Run that a pause cancelled is in progress until it has ended: a
+    // second one beside it would play the game at the same time (#684).
+    if (engineState === "paused" || currentRun !== null || deps.isBlocked()) {
       return;
     }
 
@@ -1036,6 +1034,8 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
     /** The Queue is no longer blocked: runs what is due, unless it is paused. */
     goOn: scheduleTick,
 
+    /** Cancels the Run in progress and starts none until `resume`. The Run may
+     *  still take a moment to end. */
     pause: (): void => {
       if (engineState === "paused") {
         return;
@@ -1048,20 +1048,27 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       deps.onPause?.();
     },
 
+    /** Lets the Queue go on; a Run that the pause cancelled ends first. */
     resume: (): void => {
       if (engineState !== "paused") {
         return;
       }
-      engineState = "idle";
+      engineState = currentRun === null ? "idle" : "running";
       logger.log("queue: resumed");
       emit();
       deps.onResume?.();
       scheduleTick();
     },
 
+    /** Empties the Queue but for the Run in progress. One that a pause
+     *  cancelled goes too, or its item would come back when it ends. */
     clear: (): void => {
       const before = queue.length;
-      queue = queue.filter((i) => i.status === "running");
+      const isStopping =
+        currentRun !== null &&
+        currentRun.token.isCancelled() &&
+        !cutOffs.has(currentRun);
+      queue = queue.filter((i) => i.status === "running" && !isStopping);
       for (const id of comingBack) {
         if (!queue.some((i) => i.itemId === id)) {
           comingBack.delete(id);

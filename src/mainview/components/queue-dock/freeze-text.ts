@@ -7,6 +7,7 @@ import {
   type RestartFailure,
   type RestartStep,
 } from "@/shared/freeze";
+import type { EngineState } from "@/types/scripts";
 import { clock, elapsed } from "./clock";
 
 export const BUTTON_TEXT: Record<BlockButton, string> = {
@@ -126,5 +127,5 @@ export const activityLine = (activity: FreezeActivity, now: number): string => {
 /** The word on the dashboard's engine tile. */
 export const engineTile = (
   activity: FreezeActivity | null,
-  isRunning: boolean
-): string => activity?.kind ?? (isRunning ? "running" : "idle");
+  engineState: EngineState
+): string => activity?.kind ?? engineState;
