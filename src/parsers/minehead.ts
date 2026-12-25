@@ -20,6 +20,8 @@ const DOUBLER_BOOST = 8;
 const DOUBLER_COMPANION = 149;
 /** The Summereading Shrine among the Buildings. */
 const SUMMEREADING_SHRINE = 23;
+/** The Sailing artifact that raises base damage. */
+const DAMAGE_ARTIFACT = 38;
 
 /** The game's letters (`Number2Letter`) for Super Bit 66 and Emporium 45. */
 const SUPER_BIT_66 = "答";
@@ -66,6 +68,9 @@ export const parseMinehead = (save: unknown): MineheadSave | null => {
     doublersOwned: readDoublersOwned(root, companion),
     jellyBosses: readNumber(state?.[9]),
     summereadingLevel: readNumber(readArray(root.Tower)?.[SUMMEREADING_SHRINE]),
+    damageArtifact: readNumber(
+      readArray(readArray(root.Sailing)?.[3])?.[DAMAGE_ARTIFACT]
+    ),
     square146:
       readNumber(squares?.[COMBO_SQUARE]) === null
         ? null

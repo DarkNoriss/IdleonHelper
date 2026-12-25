@@ -13,7 +13,7 @@ import {
 } from "../../../../shared/construction/trash-list";
 import type { RawJson } from "../../../../types/raw-json";
 import type { ExitCleanup } from "../../define-script";
-import { boardJob } from "./board-job";
+import { type BoardJob, boardJob } from "./board-job";
 import { createCogMemory } from "./cog-memory";
 import { cogPoint } from "./cog-places";
 import { TRASH } from "./construction-screen";
@@ -47,22 +47,28 @@ const sim = ({
   later = null,
   layout = account.layout,
   letterSpacing,
+  raw: first = raw(),
+  plan = null,
   ...options
 }: Partial<CogsOptions> & {
   list?: ListedCog[];
   later?: RawJson | null;
   layout?: readonly number[];
   letterSpacing?: -1;
+  /** The Save at the start. */
+  raw?: RawJson;
+  /** Made once for many Runs. */
+  plan?: BoardJob | null;
 } = {}) => {
   const run = createCogsSim({
-    save: raw(),
+    save: first,
     laid: { save: saved, layout, letterSpacing },
     ...options,
   });
   const { deps } = run;
   const memory = createCogMemory();
   const cleanups = new Set<ExitCleanup>();
-  let now = raw();
+  let now = first;
   let receivedAt = deps.now();
   const snapshot = () =>
     ({
@@ -100,7 +106,8 @@ const sim = ({
             return () => cleanups.delete(cleanup);
           },
           rest: deps.wait,
-          plan: async (request) => boardJob({ ...request, steps: STEPS }),
+          plan: async (request) =>
+            plan ?? boardJob({ ...request, steps: STEPS }),
         },
         { goal: "auto", list }
       ),
@@ -349,4 +356,158 @@ test("the daily gift bar is not clicked, and the Cogs go all the same", async ()
   await run.trash();
   expect(run.cogs.did).toHaveLength(LIST.length);
   expect(run.screen.clicks).not.toContain("gift");
+});
+
+// The game turned two pages on one click of an arrow (ADR 0084, #627).
+describe("a page that turns twice", () => {
+  /** A Cog of page 2 to trash, and on page 3, at the same place, its double:
+   *  the same picture and the same numbers. */
+  const names = JSON.parse(sampleSave.data.CogO) as string[];
+  const numbers = JSON.parse(sampleSave.data.CogM) as Record<string, unknown>;
+  const from = LIST[0]!;
+  const place = 125;
+  const DOUBLE = place + 15;
+  for (const to of [place, DOUBLE]) {
+    names[to] = names[from]!;
+    numbers[to] = structuredClone(numbers[from]);
+  }
+  const data = { CogO: JSON.stringify(names), CogM: JSON.stringify(numbers) };
+  const doubled = sampleConstruction({
+    ...sampleSave.data,
+    ...GEM_SHOP,
+    ...data,
+  });
+  const cogs = constructionCogs(doubled);
+  const plan = boardJob({
+    known: { save: doubled, layout: cogs.layout },
+    goal: "auto",
+    given: null,
+    steps: STEPS,
+  });
+  const twice = (options: Partial<Parameters<typeof sim>[0]>) =>
+    sim({
+      raw: raw(data),
+      plan,
+      list: [listedCog(place, cogs.cogs[place]!)],
+      laid: { save: doubled, layout: cogs.layout },
+      frameMs: 60,
+      ...options,
+    });
+
+  test("the double is Surplus too, and looks the same", async () => {
+    const run = twice({ turns: undefined });
+    expect(await run.trash()).toEqual({ trashed: 1, end: "trashed" });
+    expect(run.gone()).toEqual([place]);
+  });
+
+  // The recorded one came 60 ms after the page wanted; a stall takes longer.
+  test.each([
+    ["at once", [0, 0]],
+    ["late", [40, 100]],
+    ["late, in a stall", [40, 1000]],
+    ["later still", [40, 1400]],
+  ])("%s: only the Cog of the named page goes", async (_, turns) => {
+    // Any one of the clicks on an arrow, also the last before trash goes on.
+    // From page 1 to 2 and back, for each number and then to trash.
+    for (let bad = 1; bad <= 7; bad++) {
+      const run = twice({
+        list: [
+          listedCog(from, cogs.cogs[from]!),
+          listedCog(place, cogs.cogs[place]!),
+        ],
+        turns: (nth) => (nth === bad ? turns : [0]),
+      });
+      await run.trash();
+      expect([bad, run.cogs.did]).toEqual([
+        bad,
+        [`trash ${place}`, `trash ${from}`],
+      ]);
+      expect(run.cogs.switches.trash).toBe(false);
+    }
+  });
+
+  test.each(["before the click", "after the click"])(
+    "with trash on, %s: trash goes off, the page back, and the Cogs are proven again",
+    async (when) => {
+      let isDone = false;
+      const second = from;
+      const run = twice({
+        list: [
+          listedCog(place, cogs.cogs[place]!),
+          listedCog(second, cogs.cogs[second]!),
+        ],
+        onClick: (click, state) => {
+          const isIt =
+            when === "before the click"
+              ? click === "switch trash" && !state.switches.trash
+              : click.startsWith("point");
+          if (isIt && state.page === 2 && !isDone) {
+            isDone = true;
+            // Right after this click.
+            queueMicrotask(() => {
+              state.page = 3;
+            });
+          }
+        },
+      });
+      expect(await run.trash()).toEqual({ trashed: 2, end: "trashed" });
+      expect(isDone).toBe(true);
+      expect(run.gone().sort((a, b) => a - b)).toEqual([second, place]);
+      expect(run.cogs.did).toHaveLength(2);
+      const { clicks } = run.screen;
+      const back = clicks.lastIndexOf("page back");
+      const isOff = clicks
+        .slice(0, back)
+        .filter((click) => click === "switch trash").length;
+      expect(isOff % 2).toBe(0);
+      expect(said(run)).toMatch(
+        /page 3 of the Spare places shows, not 2: .*turn back/
+      );
+      // All three numbers are read again.
+      expect(clicks.slice(back)).toContain("display");
+    }
+  );
+
+  test.each([0, 1, 2, 3, 4, 5])(
+    "during the proof, before letter read %i: the page is turned back and proven anew",
+    async (nth) => {
+      const run = twice({});
+      const { game } = run.deps;
+      let reads = 0;
+      const provenOn: number[] = [];
+      run.deps.game = {
+        ...game,
+        readTexts: (request) => {
+          // The double on page 3 shows the same picture and numbers.
+          if (reads++ === nth) {
+            run.cogs.page = 3;
+          }
+          provenOn.push(run.cogs.page);
+          return game.readTexts(request);
+        },
+      };
+      expect(await run.trash()).toEqual({ trashed: 1, end: "trashed" });
+      expect(run.cogs.did).toEqual([`trash ${place}`]);
+      expect(said(run)).toContain(
+        "page 3 of the Spare places shows, not 2: turn back"
+      );
+      // Each of the three numbers holds twice on the named page.
+      expect(provenOn.filter((page) => page === 2).length).toBeGreaterThan(5);
+    }
+  );
+
+  test("a page that never stays: nothing goes, and trash is off", async () => {
+    const run = twice({ turns: () => [0, 0] });
+    await failure(run.trash());
+    expect(run.gone()).toEqual([]);
+    expect(run.cogs.did).toEqual([]);
+    expect(run.screen.at).toBe("world");
+  });
+});
+
+test("started with trash on, it is switched off before all else", async () => {
+  const run = sim({ switches: { trash: true } });
+  await run.trash();
+  expect(run.screen.clicks.slice(0, 2)).toEqual(["lava", "switch trash"]);
+  expect(run.gone()).toEqual(GONE);
 });

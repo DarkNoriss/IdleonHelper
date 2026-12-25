@@ -207,6 +207,16 @@ describe("a Run", () => {
     expect([...none.state.clicks, ...other.state.clicks]).toEqual([]);
   });
 
+  test("trash is read off on the Cogs tab before all else", async () => {
+    const run = sim(BUSY);
+    await runBuildings(run.deps);
+    expect(run.state.clicks.slice(0, 3)).toEqual([
+      "lava",
+      "tab cogs",
+      "tab buildings",
+    ]);
+  });
+
   test("starts from the Cogs tab, with the bars hidden and a panel open", async () => {
     const run = sim(BUSY, { tab: "cogs", bars: false });
     await runBuildings(run.deps);

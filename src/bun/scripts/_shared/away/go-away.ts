@@ -11,6 +11,7 @@ import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { keepAuto, readAuto } from "../../game-nav/auto";
 import { isOnMap, teleportTo, type Teleporter } from "../../game-nav/teleport";
 import { FrozenFrames } from "../back-off";
+import { UnfinishedGameStands } from "../unfinished-game";
 import {
   type AwayLog,
   bringBack,
@@ -35,9 +36,12 @@ export type AwayDeps = {
  *  stands in it already. */
 const TOWN = townOf(7);
 
-/** Whether the Run ends where it is: a stop, and Frames that show nothing. */
+/** Whether the Run ends where it is: a stop, Frames that show nothing, and an
+ *  unfinished Minehead game, which takes every click for its own. */
 export const endsHere = (error: unknown): boolean =>
-  error instanceof OperationCancelledError || error instanceof FrozenFrames;
+  error instanceof OperationCancelledError ||
+  error instanceof FrozenFrames ||
+  error instanceof UnfinishedGameStands;
 
 /** The character while it is off its map. */
 export type Away = {

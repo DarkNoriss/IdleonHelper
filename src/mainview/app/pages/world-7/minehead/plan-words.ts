@@ -16,7 +16,7 @@ import type { Part } from "./plan-keeper";
 export const PLANNING = "planning…";
 export const NOT_MEASURED = "not measured yet";
 export const NO_BASE_DAMAGE =
-  "the app has not read your base damage in the game yet";
+  "the app reads your base damage in the game when it plays";
 
 /** Why a part of the plan is not there. */
 export const partText = (kind: Exclude<Part<unknown>["kind"], "ready">) =>
@@ -118,7 +118,7 @@ export const savingText = ({ upgrade, level, short, hours }: SavingUp) =>
   ].join(", ");
 
 export const NO_RATE =
-  "How long is not known: the app learns your Mine Currency per hour from two Saves with nothing bought between them";
+  "How long is not known: the app reads your Mine Currency per hour in the game when it plays, or learns it from two Saves with nothing bought between them";
 export const NO_CURRENCY_BUYS =
   "Upgrades that bring Mine Currency or lower costs are left out until your Mine Currency per hour is known";
 

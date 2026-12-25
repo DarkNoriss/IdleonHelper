@@ -43,4 +43,4 @@ export const useMinute = (): number =>
 
 // Current time in ms, re-rendering once per second while `active`.
 export const useNow = (active = true): number =>
-  useSyncExternalStore(active ? subscribe : subscribeNone, getNow);
+  useSyncExternalStore(active ? subscribe : subscribeNone, getNow, getNow);

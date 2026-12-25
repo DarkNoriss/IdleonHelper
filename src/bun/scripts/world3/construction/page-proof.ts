@@ -1,10 +1,10 @@
 // The proof of the Cogs on one page of Spare places, for the display that
-// shows (ADR 0081): all of them hold on the same Frames, or none is proven.
+// shows (ADR 0081): all of them hold on the same Frames, or none is proven. The
+// page number is read after them, as the game can turn a page late (ADR 0084).
 
-import { spareOf } from "../../../../shared/construction/cog-drags";
+import { spareOf, sparePage } from "../../../../shared/construction/cog-drags";
 import { placeText } from "../../../../shared/construction/place-words";
 import type { RuleCog } from "../../../../shared/construction/rules";
-import type { Game } from "../../../game/game";
 import {
   isSmallCog,
   type NumberMode,
@@ -12,18 +12,13 @@ import {
   spareNumber,
 } from "./cog-numbers";
 import { readSparePictures, type SpareSeen } from "./construction-screen";
+import { readOnPage, type ScreenDeps } from "./way-in";
 
 /** A Cog that may go, by the place where it lies. */
 export type Goer = { place: number; cog: RuleCog };
 
 export const pictureOf = ({ kind }: RuleCog): SpareSeen =>
   kind === "jewel" || kind === "small" ? kind : "cog";
-
-export type ProofDeps = {
-  game: Pick<Game, "readSlots" | "readTexts">;
-  now: () => number;
-  wait: (ms: number) => Promise<void>;
-};
 
 /** What one Frame, by its hash, says against the Cogs. */
 type Look = { doubt: string | null; frame: string | undefined };
@@ -32,13 +27,16 @@ type Look = { doubt: string | null; frame: string | undefined };
 const PROOF_MS = 2000;
 const POLL_MS = 100;
 
-/** Why one of these Cogs may not be the one that the Save has there; null when
- *  each of them is proven. Their page and the display must show. */
+/** Why one of these Cogs, all of one page, may not be the one that the Save has
+ *  there; null when each of them is proven. The display must show. What is seen
+ *  on another page tells nothing: that is turned back. */
 export const findPageDoubt = async (
-  { game, now, wait }: ProofDeps,
+  deps: ScreenDeps,
   mode: NumberMode,
   onPage: readonly Goer[]
 ): Promise<string | null> => {
+  const { game, now, wait } = deps;
+  const page = sparePage(onPage[0]!.place)! + 1;
   const numbers = onPage
     .filter(({ cog }) => !cog.small)
     .map(({ place, cog }) => ({ place, number: spareNumber(cog, mode) }));
@@ -105,7 +103,13 @@ export const findPageDoubt = async (
 
   for (;;) {
     const isLast = now() >= end;
-    const doubt = await tryOnce();
+    const seen = await readOnPage(deps, page, async () => ({
+      doubt: await tryOnce(),
+    }));
+    const doubt =
+      seen === null
+        ? `page ${page} of the Spare places does not read`
+        : seen.doubt;
     if (doubt === null || isLast) {
       return doubt;
     }

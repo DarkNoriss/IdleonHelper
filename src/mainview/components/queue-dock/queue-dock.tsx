@@ -1,18 +1,23 @@
 import { useMainState } from "@/hooks/use-main-state";
 import { useNow } from "@/hooks/use-now";
 import { rpc } from "@/lib/rpc";
+import { standsText } from "@/lib/unfinished-game";
 import type { BlockButton } from "@/shared/freeze";
-import type { QueueItem } from "@/types/scripts";
+import type { QueueItem, ScriptMap } from "@/types/scripts";
 import { elapsed } from "./clock";
 import { activityLine, BUTTON_TEXT, SWITCH_TEXT } from "./freeze-text";
 import { noticeText } from "./notice-text";
 import { QueueChip, WaitingItems } from "./waiting-items";
+
+/** While it runs, it plays the game: nothing is blocked then. */
+const MINEHEAD: keyof ScriptMap = "world7.minehead.minehead";
 
 export const QueueDock = () => {
   const queue = useMainState("queue");
   const freeze = useMainState("freeze");
   const activity = freeze?.activity ?? null;
   const notices = freeze?.notices ?? [];
+  const unfinished = useMainState("minehead")?.unfinished ?? null;
   const running = queue?.runningItem ?? null;
   const queued = (queue?.queue ?? []).filter((i) => i.status === "queued");
   const total = (running ? 1 : 0) + queued.length;
@@ -110,6 +115,12 @@ export const QueueDock = () => {
           </button>
         </div>
       ))}
+
+      {unfinished && running?.scriptId !== MINEHEAD && (
+        <div className="border-b border-border-soft px-2.5 py-1 text-[10px] text-amber">
+          {standsText(unfinished)}
+        </div>
+      )}
 
       {activity && (
         <div className="flex items-center gap-2 border-b border-border-soft px-2.5 py-1 text-[10px] text-amber">

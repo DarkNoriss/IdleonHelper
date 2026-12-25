@@ -187,6 +187,36 @@ export const serverCostValue = (
 ): number | null =>
   serverValue(upgrade, shownCost, upgradeCost(upgrade, upgrades, discount, 1));
 
+/** The cost server value that a shown cost fits: `held`, the assumed one, or
+ *  the one with two decimals, as both known ones have. null when none fits, or
+ *  up to upgrade 9: then something else may be wrong.
+ *  @param between - What the true cost can be by the one on the screen. */
+export const fittingServerCost = (
+  upgrade: number,
+  between: readonly [from: number, to: number],
+  upgrades: MineheadUpgrades,
+  discount: number | null,
+  held: number | null
+): number | null => {
+  const [from, to] = between;
+  const middle = (from + to) / 2;
+  const behind = serverCostValue(upgrade, middle, upgrades, discount);
+  if (behind === null) {
+    return null;
+  }
+  const candidates = [
+    held ?? ASSUMED_SERVER_VALUES.cost,
+    ASSUMED_SERVER_VALUES.cost,
+    Math.round(behind * 100) / 100,
+  ];
+  return (
+    candidates.find((value) => {
+      const cost = upgradeCost(upgrade, upgrades, discount, value)!;
+      return cost >= from * (1 - 1e-9) && cost <= to * (1 + 1e-9);
+    }) ?? null
+  );
+};
+
 export const gridSize = (upgrades: MineheadUpgrades): GridSize | null => {
   const level = upgradeQuantity(UPGRADE.gridExpansion, upgrades);
   return level === null ? null : GRIDS[Math.min(level, GRIDS.length - 1)]!;

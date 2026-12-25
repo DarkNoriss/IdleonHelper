@@ -31,6 +31,8 @@ export type MineheadSave = {
   /** The level of the Summereading Shrine, which the Dancing Coral bonus in
    *  base damage and Mine Currency goes by. Not that bonus. */
   summereadingLevel: number | null;
+  /** The tier of the Sailing artifact that raises base damage. */
+  damageArtifact: number | null;
   /** The bonus of Grid square 146 in percent: Big Hit Combos adds up with it. */
   square146: number | null;
   /** The level of Grid square 166, which can save from a Depth Charge. */

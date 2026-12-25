@@ -49,10 +49,13 @@ import {
 import { newerSave } from "./newer-save";
 import {
   inConstruction,
+  keepSparePage,
   type ModeDeps,
+  mustReadOnPage,
   openCogs,
   openSparePage,
   reachOrStop,
+  readOnPage,
   savedConstruction,
   showDisplay,
   switchShelf,
@@ -279,6 +282,21 @@ const lookAt = (
   expected: PendingDrag["expected"]
 ) => readPlaces(game, [from, to], expected);
 
+/** What the drag did, seen on its page; "other" while that does not read. */
+const seenOf = async (
+  deps: ModeDeps,
+  step: CogDrag,
+  before: PendingDrag["before"],
+  expected: PendingDrag["expected"]
+): Promise<DragSeen> => {
+  const look = () => lookAt(deps, step, expected);
+  const after =
+    step.page === null
+      ? await look()
+      : await readOnPage(deps, step.page + 1, look);
+  return after === null ? "other" : dragSeen(before, after, expected);
+};
+
 /** What a drag did, once no box of a Cog lies over its places any more. */
 const lookPastBox = async (
   deps: ModeDeps,
@@ -289,7 +307,7 @@ const lookPastBox = async (
   const { now, wait } = deps;
   for (const end = now() + BOX_GONE_MS; ;) {
     const isLast = now() >= end;
-    const seen = dragSeen(before, await lookAt(deps, step, expected), expected);
+    const seen = await seenOf(deps, step, before, expected);
     if (seen !== "other" || isLast) {
       return seen;
     }
@@ -412,7 +430,10 @@ export const lay = async (
       isSmall: account.cogs[step.cog]?.small != null,
       flags,
     };
-    const before = await lookAt(deps, step, expected);
+    const look = () => lookAt(deps, step, expected);
+    const page = step.page === null ? null : step.page + 1;
+    const before =
+      page === null ? await look() : await mustReadOnPage(deps, page, look);
     // Nothing can show, so it is sent once and taken as landed: a second one
     // would undo the first. The totals and the next Save tell.
     const isAlike = dragSeen(before, before, expected) === "alike";
@@ -422,15 +443,18 @@ export const lay = async (
       if ((await readSwitch(game, "trash")) !== "off") {
         throw new TrashStaysOn("drag a Cog: trash does not read off");
       }
+      if (page !== null) {
+        await keepSparePage(deps, page);
+      }
       memory.sends(known, { drag: step, before, expected }, now());
       await game.drag(cogPoint(from), cogPoint(to), DRAG);
-      let seen = dragSeen(before, await lookAt(deps, step, expected), expected);
+      let seen = await seenOf(deps, step, before, expected);
       for (
         const end = now() + DRAG_SHOWS_MS;
         !isAlike && seen !== "landed" && now() < end;
       ) {
         await wait(POLL_MS);
-        seen = dragSeen(before, await lookAt(deps, step, expected), expected);
+        seen = await seenOf(deps, step, before, expected);
       }
       if (seen !== "landed") {
         // Lost in a stall, it may have been a click on its end point (ADR

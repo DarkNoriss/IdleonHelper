@@ -7,6 +7,7 @@ import { logger } from "../../../utils/index";
 import { runContext } from "../../../utils/run-context";
 import { keptFrameDirFor } from "../../../utils/transcript-sink";
 import { defineScript } from "../../define-script";
+import { noGameStands } from "../minehead/app-memory";
 import { sushiSessions } from "./app-sessions";
 import { type AutoCycle, forgetGame, runAutoCycle } from "./auto";
 import type { LiveSink } from "./live-cycle";
@@ -104,6 +105,7 @@ export default defineScript<
       log,
       planning,
       doubler: doublerTarget(),
+      noGameStands: () => noGameStands(game, token),
       ...(settings === undefined ? {} : { settings }),
       ...(frameDir === undefined ? {} : { frameDir }),
     };

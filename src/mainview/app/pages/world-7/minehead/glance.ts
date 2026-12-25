@@ -5,24 +5,23 @@ import {
   researchOfCharacters,
 } from "@/parsers/characters";
 import { parseMinehead } from "@/parsers/minehead";
-import { openSave } from "@/parsers/save-values";
+import { openSave, readNumber } from "@/parsers/save-values";
+import { parseWhereabouts } from "@/parsers/whereabouts";
 import type { BuyPlanInput } from "@/shared/minehead/buy-plan";
+import { type DueSave, dueSaveOf } from "@/shared/minehead/due";
+import { planInputOf, upgradesOf } from "@/shared/minehead/plan-input";
 import {
   dailyTries,
   depthCharges,
   isMaxed,
-  type MineheadAccount,
   opponentHp,
-  sushiDiscount,
   upgradeResearchLevel,
 } from "@/shared/minehead/rules";
 import { OPPONENTS, UPGRADES } from "@/shared/minehead/tables";
 import { type HigherLevel, higherLevel } from "@/shared/research/rules";
-import { squareAt } from "@/shared/research/tables";
 import type { DepthChargeCuts, MineheadSave } from "@/types/minehead";
 import type { ResearchCharacter } from "@/types/research";
 import type { SavedCurrency } from "./currency-rate";
-import { CUT_NAMES } from "./words";
 
 export type OpponentGlance = {
   /** From 1, of the 32. */
@@ -83,6 +82,8 @@ export type MineheadGlance = {
   /** What two Saves give the Mine Currency per hour from. */
   currency: SavedCurrency;
   planning: Planning;
+  /** For what is due. */
+  due: DueSave;
 };
 
 const nextOf = ({
@@ -122,36 +123,6 @@ const legendCutOf = ({ legendTalent40 }: DepthChargeCuts): number | null => {
   return without === null || left === null ? null : without - left;
 };
 
-/** What the Save lacks for a plan, in words. */
-const missingFor = (
-  save: MineheadSave,
-  researchLevel: number | null
-): string[] => {
-  const cuts = Object.entries(CUT_NAMES).flatMap(([cut, name]) =>
-    save.depthChargeCuts[cut as keyof DepthChargeCuts] === null ? [name] : []
-  );
-  const known: [unknown, string][] = [
-    [save.opponentsBeaten, "how many Opponents are beaten"],
-    [
-      cuts.length === 0 ? true : null,
-      `the number of Depth Charges: it does not tell whether you have ${cuts.join(" or ")}`,
-    ],
-    [save.mineCurrency, "your Mine Currency"],
-    [researchLevel, "the active character's Research level"],
-    [
-      save.upgradeLevels.includes(null) ? null : true,
-      "the level of every Minehead upgrade",
-    ],
-    [save.doubledUpgrades, "which Minehead upgrades hold a Minehead Doubler"],
-    [save.sushiKinds, "how many kinds of Sushi you found, which lower costs"],
-    [save.jellyBosses, "how many Jelly bosses are beaten"],
-    [save.summereadingLevel, "the level of the Summereading Shrine"],
-    [save.square146, `the level of Grid square ${squareAt(146)}`],
-    [save.square166, `the level of Grid square ${squareAt(166)}`],
-  ];
-  return known.flatMap(([value, words]) => (value === null ? [words] : []));
-};
-
 const planningOf = (
   save: MineheadSave,
   next: MineheadGlance["next"],
@@ -160,45 +131,21 @@ const planningOf = (
   if (save.open === false || next === "all-beaten") {
     return { kind: "none" };
   }
-  const what = missingFor(save, researchLevel);
-  if (next === null || what.length > 0) {
-    return { kind: "missing", what };
-  }
-  return {
-    kind: "possible",
-    input: {
-      account: accountOf(save),
-      outside: {
-        depthCharges: next.depthCharges,
-        square146: save.square146,
-        square166: save.square166,
-      },
-      mineCurrency: save.mineCurrency,
-      discount: sushiDiscount(save.sushiKinds),
-      researchLevel,
-    },
-    hp: next.hp,
-  };
+  const plan = planInputOf(
+    save,
+    next === null ? null : next.place - 1,
+    researchLevel
+  );
+  return plan.kind === "missing" || next === null
+    ? { kind: "missing", what: plan.kind === "missing" ? plan.what : [] }
+    : { ...plan, hp: next.hp };
 };
-
-const accountOf = ({
-  upgradeLevels,
-  doubledUpgrades,
-  bestHit,
-  jellyBosses,
-  summereadingLevel,
-}: MineheadSave): MineheadAccount => ({
-  upgradeLevels,
-  doubledUpgrades,
-  bestHit,
-  jellyBosses,
-  summereadingLevel,
-});
 
 export const glanceOf = (
   save: MineheadSave,
   characters: readonly ResearchCharacter[],
-  active: number | null
+  active: number | null,
+  due: DueSave
 ): MineheadGlance => {
   const { gameClock, secondsToReset, doubledUpgrades, doublersOwned } = save;
   const next = nextOf(save);
@@ -236,18 +183,28 @@ export const glanceOf = (
       clock: gameClock,
       mineCurrency: save.mineCurrency,
       opponentsBeaten: save.opponentsBeaten,
-      account: accountOf(save),
+      account: upgradesOf(save),
     },
     planning: planningOf(save, next, level),
+    due,
   };
 };
 
 /** The glance at a Save's text; null when it holds no Minehead. */
 export const readGlance = (rawJson: string): MineheadGlance | null => {
-  const envelope: unknown = JSON.parse(rawJson);
+  const envelope = JSON.parse(rawJson) as { lastUpdated?: unknown } | null;
   const save = parseMinehead(envelope);
   const root = openSave(envelope)?.root;
   return save === null || !root
     ? null
-    : glanceOf(save, researchOfCharacters(root), activeCharacterIndex(root));
+    : glanceOf(
+        save,
+        researchOfCharacters(root),
+        activeCharacterIndex(root),
+        dueSaveOf(
+          save,
+          parseWhereabouts(envelope),
+          readNumber(envelope?.lastUpdated)
+        )
+      );
 };

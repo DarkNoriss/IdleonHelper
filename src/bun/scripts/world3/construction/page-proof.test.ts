@@ -13,6 +13,7 @@ import {
   startTestBackend,
   type TestBackend,
 } from "../../../game/test-backend";
+import { createFakeGame } from "../../_shared/testing/fake-game";
 import { createFrameGame } from "../../_shared/testing/frame-game";
 import { isSmallCogKnown, type NumberMode } from "./cog-numbers";
 import { findPageDoubt, type Goer } from "./page-proof";
@@ -21,6 +22,10 @@ const { cogs } = constructionCogs(sampleConstruction());
 const goersOf = (places: readonly number[]): Goer[] =>
   places.map((place) => ({ place, cog: cogs[place]! }));
 const PAGE_1 = goersOf(Array.from({ length: 15 }, (_, i) => 108 + i));
+
+/** The page number, and first that the Cogs tab is open; by their widths. */
+const SLOT_READS: Readonly<Record<number, string>> = { 44: "tab", 16: "page" };
+const PAGE_READ = ["tab", "page"];
 
 describe.skipIf(!hasBackend())("on real Frames", () => {
   let backend: TestBackend;
@@ -37,12 +42,18 @@ describe.skipIf(!hasBackend())("on real Frames", () => {
     goers: readonly Goer[],
     mode: NumberMode = "buildRate",
     /** The hash of the Frame of each read; each its own unless said. */
-    hashOf: (read: number) => string = String
+    hashOf: (read: number) => string = String,
+    /** What the game shows from a click on, whichever it is. */
+    afterClick?: string
   ) => {
     let clock = 0;
+    let clicks = 0;
     const reads: string[] = [];
     const next = (op: string): Game => {
-      const frame = frames[Math.min(reads.length, frames.length - 1)]!;
+      const frame =
+        clicks > 0 && afterClick !== undefined
+          ? afterClick
+          : frames[Math.min(reads.length, frames.length - 1)]!;
       reads.push(op);
       return createFrameGame(
         backend,
@@ -52,8 +63,14 @@ describe.skipIf(!hasBackend())("on real Frames", () => {
     const doubt = await findPageDoubt(
       {
         game: {
+          ...createFakeGame().game,
+          click: async () => {
+            clicks++;
+          },
           readSlots: async (request) => ({
-            ...(await next("pictures").readSlots(request)),
+            ...(await next(
+              SLOT_READS[request.region.width] ?? "pictures"
+            ).readSlots(request)),
             frame: hashOf(reads.length),
           }),
           readTexts: async (request) => ({
@@ -65,21 +82,44 @@ describe.skipIf(!hasBackend())("on real Frames", () => {
         wait: async (ms) => {
           clock += ms;
         },
+        log: () => {},
+        closeMessage: async () => {},
+        closePanels: async () => {},
       },
       mode,
       goers
     );
-    return { doubt, reads, clock };
+    return { doubt, reads, clock, clicks };
   };
 
   test.each([
     ["cogs-display-build", "buildRate"],
     ["cogs-display-flaggy", "flaggyRate"],
     ["cogs-display-exp", "exp"],
-  ] as const)("%s: a page of 15 Cogs takes 3 Frames", async (frame, mode) => {
-    const { doubt, reads } = await prove([frame], PAGE_1, mode);
-    expect(doubt).toBeNull();
-    expect(reads).toEqual(["letters", "pictures", "letters"]);
+  ] as const)(
+    "%s: a page of 15 Cogs takes 3 Frames, and its number 2 more",
+    async (frame, mode) => {
+      const { doubt, reads } = await prove([frame], PAGE_1, mode);
+      expect(doubt).toBeNull();
+      expect(reads).toEqual(["letters", "pictures", "letters", ...PAGE_READ]);
+    }
+  );
+
+  test("another page than the one of the list, with the same Cogs on it", async () => {
+    const elsewhere = PAGE_1.map(({ place, cog }) => ({
+      place: place + 15,
+      cog,
+    }));
+    // All of them hold on page 1, which shows until a click on its arrow.
+    const { doubt, clicks } = await prove(
+      ["cogs-display-build"],
+      elsewhere,
+      "buildRate",
+      String,
+      "cogs-tight-page-2"
+    );
+    expect(clicks).toBe(1);
+    expect(doubt).toContain("the Cog on page 2, place 1 does not show");
   });
 
   test("two Cogs whose numbers are swapped", async () => {
@@ -120,7 +160,14 @@ describe.skipIf(!hasBackend())("on real Frames", () => {
     );
     expect(doubt).toBeNull();
     // From the start again after the first read.
-    expect(reads).toEqual(["letters", "letters", "pictures", "letters"]);
+    expect(reads).toEqual([
+      "letters",
+      ...PAGE_READ,
+      "letters",
+      "pictures",
+      "letters",
+      ...PAGE_READ,
+    ]);
   });
 
   test("the same picture twice is not a second look", async () => {
@@ -165,7 +212,7 @@ describe.skipIf(!hasBackend())("on real Frames", () => {
     expect(small.length).toBeGreaterThan(1);
     const proven = await prove(["cogs-left-page-5"], small);
     expect(proven.doubt).toBeNull();
-    expect(proven.reads).toEqual(["pictures", "pictures"]);
+    expect(proven.reads).toEqual(["pictures", "pictures", ...PAGE_READ]);
     const still = await prove(
       ["cogs-left-page-5"],
       small,
