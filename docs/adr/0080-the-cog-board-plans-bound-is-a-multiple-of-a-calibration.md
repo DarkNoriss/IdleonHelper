@@ -12,19 +12,26 @@ _#664. Amends ADR 0043 and ADR 0082 for the timed test of the **Cog board** plan
 
 ## Measured
 
-**Still missing: the quiet runs, so the multiple in the test (12) is provisional.** On 2026-12-25 no quiet window came in the turn: another project's test hosts and compiler took 66 to 100 % of the CPU together with the game and these runs.
+On 2026-12-25 on an i5-10500T, with a reference of 1,500,000 steps. Each number is the calibrations one plan took; for `auto` it is divided by its two plans.
 
-Calibrations a plan took, `auto` divided by its two plans, with a reference of 1,500,000 steps:
+| Run                                         | auto | 1 : 1 : 4 | flags | build | exp  | One calibration, ms |
+| ------------------------------------------- | ---- | --------- | ----- | ----- | ---- | ------------------- |
+| Quiet, 1                                    | 7.1  | 8.5       | 7.5   | 7.4   | 8.9  | 603 to 770          |
+| Quiet, 2                                    | 7.6  | 8.7       | 7.9   | 7.0   | 8.5  | 625 to 806          |
+| Quiet, 3                                    | 7.9  | 8.0       | 7.4   | 7.9   | 8.3  | 613 to 659          |
+| Quiet, with the multiple set                | 6.7  | 7.7       | 7.5   | 8.2   | 8.9  | 604 to 772          |
+| Quiet, planner slowed (`STEPS` times 3)     | 19.3 | 24.3      | 18.8  | 21.3  | 20.2 | 636 to 747          |
+| Other projects' load, uneven, 1             | 6.2  | 11.0      | 6.6   | 8.2   | 8.9  | 929 to 1,705        |
+| Other projects' load, uneven, 2             | 12.1 | 7.7       | 8.0   | 7.9   | 7.8  | 1,065 to 1,290      |
+| With a busy worker per logical processor, 1 | 10.2 | 8.8       | 8.8   | 10.9  | 10.1 | 1,713 to 1,982      |
+| With a busy worker per logical processor, 2 | 11.8 | 9.4       | 8.7   | 10.0  | 11.3 | 1,663 to 2,319      |
+| The same load, planner slowed               | 32.0 | 19.6      | 26.4  | 28.1  | 16.5 | 1,999 to 2,934      |
 
-| Run                                             | auto | 1 : 1 : 4 | flags | build | exp  | One calibration, ms |
-| ----------------------------------------------- | ---- | --------- | ----- | ----- | ---- | ------------------- |
-| Other projects' load, uneven, 1                 | 6.2  | 11.0      | 6.6   | 8.2   | 8.9  | 929 to 1,705        |
-| Other projects' load, uneven, 2                 | 12.1 | 7.7       | 8.0   | 7.9   | 7.8  | 1,065 to 1,290      |
-| With a busy worker per logical processor, 1     | 10.2 | 8.8       | 8.8   | 10.9  | 10.1 | 1,713 to 1,982      |
-| With a busy worker per logical processor, 2     | 11.8 | 9.4       | 8.7   | 10.0  | 11.3 | 1,663 to 2,319      |
-| The same load, planner slowed (`STEPS` times 3) | 32.0 | 19.6      | 26.4  | 28.1  | 16.5 | 1,999 to 2,934      |
-
-The busy workers ended during the last goal (exp) of the slowed run.
+- Quiet means that the game ran and no test, build or compiler did (CPU 1 to 51 %, mostly under 30 %).
+- The median of the 12 quiet ratios of one plan in the first three runs is 7.98. Times 2.28 is 18.2, so **the multiple is 18**. With a quiet calibration of about 0.66 s that is again about 12 s a plan.
+- Every run of the unchanged planner is under 18, the highest at 12.1.
+- The slowed planner fails all five goals on the quiet machine, but closely (18.8 against 18). Under load it fails four of five: exp passes with 16.5. The busy workers ended during that goal, so its calibration saw the load and most of its plan did not.
+- The runs under load were made before the multiple was set. They are judged here by their ratios.
 
 ## Known limit
 
