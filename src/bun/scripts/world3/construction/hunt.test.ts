@@ -181,7 +181,7 @@ const world = ({
     did: () => run.cogs.did,
     play: (
       settings: ConstructionSettings = SETTINGS,
-      { isByHand = false, sessionId = "hunt" } = {}
+      { isByHand = false, isQueued = true, sessionId = "hunt" } = {}
     ) =>
       runCogHunt({
         ...common(),
@@ -189,6 +189,7 @@ const world = ({
         sessionId,
         settings,
         isByHand,
+        isQueued,
         look: async (request) => {
           await beforeLook("hunt");
           const look = lookJob({
@@ -781,7 +782,7 @@ describe("Construction Auto beside it", () => {
     let leave = (): void => {};
     const run: World = world({
       beforeLook: async () => {
-        leave = run.hunt.enter();
+        leave = run.hunt.claim("hunt")!;
       },
     });
     const end = await run.playAuto(byAuto);
@@ -811,22 +812,34 @@ describe("Construction Auto beside it", () => {
   });
 
   test.each(["switch trash", "collect"])(
-    "a hunt does not start while Construction Auto is at %s",
+    "a hunt waits a minute while Construction Auto is at %s",
     async (at) => {
-      let refused: Promise<HuntResult> | null = null;
+      const begins: Promise<HuntResult>[] = [];
+      let begunAt = 0;
       const run: World = world({
         sim: {
           onClick: (click) => {
-            if (refused === null && click.startsWith(at)) {
+            if (begins.length === 0 && click.startsWith(at)) {
               const clicks = run.sim.screen.clicks.length;
-              refused = run.play();
+              begunAt = run.now();
+              begins.push(
+                run.play(),
+                run.play(SETTINGS, { isQueued: false, sessionId: "ad hoc" })
+              );
               expect(run.sim.screen.clicks).toHaveLength(clicks);
             }
           },
         },
       });
       const auto = await run.playAuto(byAuto);
-      expect(await refused!).toEqual({
+      const [waits, refused] = await Promise.all(begins);
+      expect(waits).toEqual({
+        nextRunAt: begunAt + MINUTE,
+        work: { kind: "moreToday", why: expect.stringContaining("another Run") },
+        jobs: [],
+      });
+      // One that is in no Queue cannot come back, and leaves the other be.
+      expect(refused).toEqual({
         work: {
           kind: "failed",
           why: expect.stringContaining("another Run"),
@@ -834,19 +847,94 @@ describe("Construction Auto beside it", () => {
         },
         jobs: [],
       });
-      // It left the hunt as it was, and Construction Auto did all of its work.
-      expect(run.states).toEqual([]);
+      expect(run.states.at(-1)).toMatchObject({ sessionId: "hunt", rounds: 0 });
       expect(auto.work).toEqual({ kind: "done" });
       expect(kinds(run.did())).toEqual(["trash", "drag", "jewel", "cog"]);
 
-      // Once that has ended, a hunt plays.
       await run.newSave();
       expect((await run.play()).work.kind).toBe("moreToday");
       expect(run.did().length).toBeGreaterThan(0);
     }
   );
 
-  test("each of the three jobs keeps a hunt from starting", async () => {
+  test("a hunt that is closing still cleans up after the other Run", async () => {
+    const run = world({ isGoodBoard: true });
+    const counts = { rounds: 3, withoutGain: 5 };
+    begun(run, {
+      ...counts,
+      closing: { reason: "noGain", since: run.now(), isLaid: false },
+    });
+    const leave = run.hunt.claim("other")!;
+    for (let minute = 0; minute < 12; minute++) {
+      expect((await run.play()).work.kind).toBe("moreToday");
+      await run.pass(MINUTE);
+    }
+    expect(run.hunt.counts()).toMatchObject(counts);
+    expect(run.sim.screen.clicks).toEqual([]);
+    leave();
+    const end = await run.play();
+    expect(end.work).toEqual({ kind: "done" });
+    expect(kinds(run.did())).toEqual(["trash"]);
+  });
+
+  test("a hunt does not wait for the other Run for ever", async () => {
+    const early = world();
+    early.hunt.claim("other");
+    expect((await early.play()).work.kind).toBe("moreToday");
+    await early.pass(60 * MINUTE);
+    const never = await early.play();
+    expect(never.nextRunAt).toBeUndefined();
+    expect(never.work).toMatchObject({ kind: "failed", mayTryAgain: true });
+
+    // One that had begun closes first, and has ten minutes more.
+    const late = world();
+    begun(late);
+    late.hunt.claim("other");
+    await late.pass(60 * MINUTE);
+    expect((await late.play()).work.kind).toBe("moreToday");
+    expect(late.hunt.counts().closing).toMatchObject({ reason: "time" });
+    await late.pass(10 * MINUTE);
+    expect((await late.play()).work).toMatchObject({
+      kind: "failed",
+      mayTryAgain: false,
+    });
+    expect(late.states.at(-1)!.ended).toMatchObject({ kind: "notCleaned" });
+    expect(late.sim.screen.clicks).toEqual([]);
+  });
+
+  test("a hunt in the Queue leaves an ad-hoc one that plays as it is", async () => {
+    let waits: HuntResult | null = null;
+    const run: World = world({
+      beforeLook: async () => {
+        waits = await run.play(SETTINGS, { sessionId: "queued" });
+      },
+    });
+    const end = await run.play(SETTINGS, {
+      isQueued: false,
+      sessionId: "ad hoc",
+    });
+    expect(waits).toMatchObject({ work: { kind: "moreToday" }, jobs: [] });
+    expect(end.work.kind).toBe("moreToday");
+    expect(new Set(run.states.map(({ sessionId }) => sessionId))).toEqual(
+      new Set(["ad hoc"])
+    );
+  });
+
+  test("Construction Auto moves no Cog while a one-use mode does", async () => {
+    const run = world();
+    const leave = run.hunt.claim("other")!;
+    const end = await run.playAuto(byAuto);
+    expect(run.did()).toEqual([]);
+    expect(run.kept[0]!.jobs).toEqual(["buildings"]);
+    expect(end.work).toEqual({
+      kind: "failed",
+      why: expect.stringContaining("another Run"),
+      mayTryAgain: true,
+    });
+    leave();
+  });
+
+  test("each of the three jobs keeps others from moving Cogs", async () => {
     const run = world();
     const { whileCogsMove } = run.hunt;
     let times = 0;
@@ -859,14 +947,14 @@ describe("Construction Auto beside it", () => {
     expect(times).toBe(3);
   });
 
-  test("a Run that breaks off while it moves Cogs keeps no hunt from starting", async () => {
+  test("a Run that breaks off while it moves Cogs keeps nobody off after it", async () => {
     for (const error of [new OperationCancelledError(), new Error("broken")]) {
-      let didMove = false;
+      const movers = new Set<string | null>();
       const run: World = world({
         sim: {
           onClick: (click) => {
             if (click.startsWith("switch trash")) {
-              didMove ||= run.hunt.doCogsMove();
+              movers.add(run.hunt.mover());
               throw error;
             }
           },
@@ -875,8 +963,8 @@ describe("Construction Auto beside it", () => {
       await run.playAuto(byAuto).catch((thrown: unknown) => {
         expect(thrown).toBe(error);
       });
-      expect(didMove).toBe(true);
-      expect(run.hunt.doCogsMove()).toBe(false);
+      expect([...movers]).toEqual(["other"]);
+      expect(run.hunt.mover()).toBeNull();
     }
   });
 

@@ -60,6 +60,8 @@ export type HuntDeps = LayDeps &
     trimmed: Pick<TrimmedMemory, "count">;
     /** The Queue item's id. */
     sessionId: string;
+    /** An ad-hoc Run is in no Queue, and cannot come back. */
+    isQueued: boolean;
     settings: ConstructionSettings;
     /** The player started it, so it plays with its switch off too. */
     isByHand: boolean;
@@ -91,28 +93,44 @@ const LOOK_AGAIN_MS = MINUTE_MS;
 /** So many closing Runs may Frozen Frames end. */
 const MOST_FROZEN = 3;
 
+const OTHER_MOVES = "another Run trashes, lays or collects Cogs now";
+
 /** Nothing more is trashed today. */
 class Doubt extends Error {}
 
-/** One Run of the hunt. However it ends, Construction Auto is held off its jobs
- *  until then. While another Run moves Cogs it does nothing: two that trash side
- *  by side would each go by what the other has changed. */
+/** One Run of the hunt. However it ends, nobody else moves Cogs until then.
+ *  While somebody else does, it sends no input and comes back later. */
 export const runCogHunt = async (deps: HuntDeps): Promise<HuntResult> => {
-  if (deps.hunt.doCogsMove()) {
-    const why =
-      "another Run trashes, lays or collects Cogs now, so the Cog hunt did not start";
-    deps.log("warn", why);
+  const { hunt, isQueued, log, now } = deps;
+  const leave = hunt.claim("hunt");
+  if (leave !== null) {
+    try {
+      return await playRound(deps);
+    } finally {
+      leave();
+    }
+  }
+  if (!isQueued) {
+    const why = `${OTHER_MOVES}, so the Cog hunt did not start`;
+    log("warn", why);
     return { work: { kind: "failed", why, mayTryAgain: true }, jobs: [] };
   }
-  const leave = deps.hunt.enter();
-  try {
-    return await playRound(deps);
-  } finally {
-    leave();
+  if (hunt.mover() === "hunt") {
+    // Its counts are those of the hunt that plays now.
+    log("info", `nothing done: ${OTHER_MOVES}`);
+    return {
+      nextRunAt: now() + LOOK_AGAIN_MS,
+      work: { kind: "moreToday", why: OTHER_MOVES },
+      jobs: [],
+    };
   }
+  return playRound(deps, true);
 };
 
-const playRound = async (given: HuntDeps): Promise<HuntResult> => {
+const playRound = async (
+  given: HuntDeps,
+  isBlocked = false
+): Promise<HuntResult> => {
   const deps = { ...given, game: watchFrozen(given.game) };
   const { auto, hunt, log, memory, now, publish, save, settings } = deps;
 
@@ -166,6 +184,15 @@ const playRound = async (given: HuntDeps): Promise<HuntResult> => {
     return ends("notStarted", why, { kind: "nothingDue", why });
   }
 
+  if (isBlocked) {
+    const { closing } = hunt.counts();
+    if (closing !== null && !isHuntTimeUp(hunt.counts(), now())) {
+      // The other Run changes the game, so the wait for a Save begins anew.
+      hunt.count({ closing: { ...closing, since: now() } });
+    }
+    return waitFor("theOtherRun", deps, { comesBack, ends });
+  }
+
   // ── The Save ─────────────────────────────────────────────────────────────
 
   const latest = save.latest();
@@ -181,7 +208,7 @@ const playRound = async (given: HuntDeps): Promise<HuntResult> => {
     memory.pending() !== null ||
     builtAt <= memory.shownFrom()
   ) {
-    return waitForSave(deps, { comesBack, ends });
+    return waitFor("aSave", deps, { comesBack, ends });
   }
   if (saved.open === false) {
     const why = "the character played last cannot open Construction yet";
@@ -459,8 +486,23 @@ const playRound = async (given: HuntDeps): Promise<HuntResult> => {
     : comesBack(`${did}. It goes on by a Save that shows it`);
 };
 
-/** No Save yet shows the last change: no input, and another look soon. */
-const waitForSave = (
+const WAITS = {
+  aSave: {
+    why: "it waits for a Save that shows where the Cogs lie now",
+    notStarted: "no Save came that shows where the Cogs lie",
+    notCleaned: `no newer Save came within ${HUNT_CLOSING_WAIT_MS / MINUTE_MS} minutes`,
+  },
+  theOtherRun: {
+    why: OTHER_MOVES,
+    notStarted: `${OTHER_MOVES}, and the time of the hunt is over`,
+    notCleaned: `${OTHER_MOVES}, and the time of the hunt is over`,
+  },
+} as const;
+
+/** No Save yet shows the last change, or another Run moves Cogs: no input, and
+ *  another look soon. */
+const waitFor = (
+  what: keyof typeof WAITS,
   { hunt, log, now }: Pick<HuntDeps, "hunt" | "log" | "now">,
   {
     comesBack,
@@ -477,7 +519,7 @@ const waitForSave = (
   const counts = hunt.counts();
   if (counts.closing === null && isHuntTimeUp(counts, now())) {
     if (counts.startedAt === null) {
-      const why = "no Save came that shows where the Cogs lie";
+      const why = WAITS[what].notStarted;
       return ends("notStarted", why, {
         kind: "failed",
         why,
@@ -488,10 +530,10 @@ const waitForSave = (
   }
   const { closing } = hunt.counts();
   if (closing !== null && now() >= closing.since + HUNT_CLOSING_WAIT_MS) {
-    const why = `no newer Save came within ${HUNT_CLOSING_WAIT_MS / MINUTE_MS} minutes`;
+    const why = WAITS[what].notCleaned;
     return ends("notCleaned", why, { kind: "failed", why, mayTryAgain: false });
   }
-  const why = "it waits for a Save that shows where the Cogs lie now";
+  const { why } = WAITS[what];
   log("info", `nothing done: ${why}`);
   return { ...comesBack(why), jobs: [] };
 };

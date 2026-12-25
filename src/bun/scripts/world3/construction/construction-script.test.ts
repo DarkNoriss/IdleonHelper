@@ -14,7 +14,7 @@ mock.module("electrobun/bun", () => ({
 }));
 const { default: construction } = await import("./construction-script");
 
-const run = async (
+const start = (
   args: unknown[],
   jobs?: readonly string[],
   source: SaveSource = noSave
@@ -22,7 +22,7 @@ const run = async (
   const { game, calls } = createFakeGame();
   const token = createCancellationToken();
   const save = bindSave(source, token);
-  const result = await construction.run({
+  const ended = construction.run({
     game,
     token,
     save,
@@ -30,7 +30,11 @@ const run = async (
     jobs,
     onExit: noExit,
   });
-  return { calls, result };
+  return { calls, ended };
+};
+const run = async (...given: Parameters<typeof start>) => {
+  const { calls, ended } = start(...given);
+  return { calls, result: await ended };
 };
 
 test("an unknown mode is an error in the log and touches nothing", async () => {
@@ -74,13 +78,48 @@ test("the hunt mode without a Save looks again in a minute", async () => {
   info.mockRestore();
 });
 
+const TRASH = [
+  "trash",
+  "auto",
+  [{ place: 108, name: "Cog3A00", own: {}, boosts: {} }],
+];
+
+test.each([[TRASH], [["board", "auto"]], [["collect"]]])(
+  "a one-use mode that moves Cogs fails while a hunt Run goes on: %j",
+  async (args) => {
+    const logs = (["log", "warn"] as const).map((level) =>
+      spyOn(logger, level).mockImplementation(() => {})
+    );
+    const during: { calls: unknown[]; ended: Promise<unknown> }[] = [];
+    await run(["hunt", undefined, "byHand"], undefined, {
+      ...noSave,
+      // The hunt Run asks for the Save, so it goes on now.
+      latest: () => {
+        if (during.length === 0) {
+          const { calls, ended } = start(args);
+          during.push({ calls, ended: ended.catch((error: unknown) => error) });
+        }
+        return null;
+      },
+    });
+    const [{ calls, ended }] = during as [(typeof during)[number]];
+    expect(String(await ended)).toContain("another Run");
+    expect(calls).toEqual([]);
+    // Once the hunt Run is over it is not refused.
+    expect((await run(args)).result).toBeUndefined();
+    construction.onCutOff!(["hunt"], {} as never);
+    for (const spy of logs) {
+      spy.mockRestore();
+    }
+  }
+);
+
 test("the hunt mode does not start while the trash mode is at work", async () => {
   const logs = (["log", "warn"] as const).map((level) =>
     spyOn(logger, level).mockImplementation(() => {})
   );
   const noNewer = Promise.withResolvers<null>();
-  const cog = { place: 108, name: "Cog3A00", own: {}, boosts: {} };
-  const trashing = run(["trash", "auto", [cog]], undefined, {
+  const trashing = run(TRASH, undefined, {
     latest: () => null,
     waitForNewer: () => noNewer.promise,
   });

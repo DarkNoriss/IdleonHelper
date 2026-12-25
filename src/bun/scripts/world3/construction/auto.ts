@@ -85,9 +85,9 @@ export type AutoDeps = LayDeps &
     /** Whether a Cog hunt is on: it does trash, board and collect then
      *  (ADR 0083). Never, when left out. */
     isHunting?: () => boolean;
-    /** Does one of those three jobs, and keeps a hunt from starting
-     *  meanwhile. */
-    whileCogsMove?: (work: () => Promise<void>) => Promise<void>;
+    /** Does one of those three jobs, with nobody else moving Cogs meanwhile.
+     *  False, with nothing done, while somebody else does. */
+    whileCogsMove?: (work: () => Promise<void>) => Promise<boolean>;
   };
 
 /** What a Run can be asked for alone, and the job that does it. */
@@ -173,7 +173,6 @@ export const runConstructionAuto = async (
     }
     return isHunting;
   };
-  const whileCogsMove = deps.whileCogsMove ?? ((work) => work());
   const only = deps.jobs?.filter(isRunJob).map((job) => RUN_JOBS[job]) ?? null;
   /** With the hunt switched on the Spare places stay free for the next day. */
   const jewelCogsOnly = only !== null || settings.hunt === true;
@@ -565,6 +564,24 @@ export const runConstructionAuto = async (
     }
   };
 
+  /** One of the jobs that move Cogs. */
+  const attemptCogs = async (
+    job: "trash" | "board" | "collect",
+    work: () => Promise<void>
+  ): Promise<void> => {
+    if (isTheHunts()) {
+      return;
+    }
+    const attempts = () => attempt(job, work);
+    if (deps.whileCogsMove === undefined) {
+      await attempts();
+    } else if (!(await deps.whileCogsMove(attempts))) {
+      const text = `${JOB_NAMES[job]}: another Run moves Cogs now`;
+      log("warn", `not done, ${text}`);
+      waits.push(text);
+    }
+  };
+
   const buildings = async (): Promise<void> => {
     try {
       await onBuildingsTab(inside, account, undefined, built);
@@ -770,14 +787,14 @@ export const runConstructionAuto = async (
     if (due.includes("trash") || due.includes("board")) {
       await planAgain();
     }
-    if (isAsked("trash") && verdicts.trash.due === true && !isTheHunts()) {
-      await whileCogsMove(() => attempt("trash", trashSurplus));
+    if (isAsked("trash") && verdicts.trash.due === true) {
+      await attemptCogs("trash", trashSurplus);
     }
-    if (isAsked("board") && verdicts.board.due === true && !isTheHunts()) {
-      await whileCogsMove(() => attempt("board", layBoard));
+    if (isAsked("board") && verdicts.board.due === true) {
+      await attemptCogs("board", layBoard);
     }
-    if (isWorthIt("collect") && !isTheHunts()) {
-      await whileCogsMove(() => attempt("collect", collectCogs));
+    if (isWorthIt("collect")) {
+      await attemptCogs("collect", collectCogs);
     }
     await readScreen();
     isOver = true;

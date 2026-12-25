@@ -48,6 +48,15 @@ const auto = createAutoMemory((state) => setState("constructionAuto", state));
 
 const hunt = createHuntMemory((state) => setState("constructionHunt", state));
 
+/** A one-use mode that moves Cogs. It fails while somebody else moves them. */
+const movesCogs = async (work: () => Promise<unknown>): Promise<void> => {
+  if (!(await hunt.whileCogsMove(work))) {
+    throw new Error(
+      "another Run trashes, lays or collects Cogs now, so nothing was done: start it again once that has ended"
+    );
+  }
+};
+
 const keepCycle = (
   sessionId: string,
   summary: ConstructionCycleSummary
@@ -165,6 +174,9 @@ export default defineScript<ConstructionArgs, AutoRun | HuntRun | undefined>({
             memory: cogMemory,
             trimmed: trimmedMemory,
             sessionId,
+            isQueued: getState("queue").queue.some(
+              ({ itemId }) => itemId === sessionId
+            ),
             settings: settingsOf(args[1]),
             isByHand: args[2] === "byHand",
             look: (request) => planning.answer(request, token),
@@ -197,7 +209,7 @@ export default defineScript<ConstructionArgs, AutoRun | HuntRun | undefined>({
         await runFlags(deps);
         return undefined;
       case "collect":
-        await hunt.whileCogsMove(() =>
+        await movesCogs(() =>
           runCollect({ ...deps, memory: cogMemory })
         );
         return undefined;
@@ -210,7 +222,7 @@ export default defineScript<ConstructionArgs, AutoRun | HuntRun | undefined>({
         }
         const planning = startPlanning();
         try {
-          await hunt.whileCogsMove(() =>
+          await movesCogs(() =>
             runBoard(
               {
                 ...deps,
@@ -231,7 +243,7 @@ export default defineScript<ConstructionArgs, AutoRun | HuntRun | undefined>({
         const [, goal, list] = args;
         const planning = startPlanning();
         try {
-          await hunt.whileCogsMove(() =>
+          await movesCogs(() =>
             runTrash(
               {
                 ...deps,

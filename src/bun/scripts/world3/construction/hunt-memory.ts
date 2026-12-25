@@ -32,10 +32,9 @@ export const createHuntMemory = (
   let frozen = createBackOffState();
   /** Runs of a closing hunt that Frozen Frames ended. */
   let frozenClosing = 0;
-  /** The hunt Runs that go on now, of the Queue and ad hoc. */
-  let runs = 0;
-  /** What else moves Cogs now: jobs of Construction Auto, and one-use modes. */
-  let others = 0;
+  /** Who may move Cogs now: a hunt Run, or a Cog job of Construction Auto or a
+   *  one-use mode. Runs of the Queue never overlap, but an ad-hoc one can. */
+  let mover: "hunt" | "other" | null = null;
   /** The hunts that a later start took the place of. */
   const replaced = new Set<string>();
 
@@ -54,29 +53,39 @@ export const createHuntMemory = (
     }
   };
 
+  /** The right to move Cogs, until what it returns is called. Null while
+   *  somebody else has it: two at once would trash by what the other changed. */
+  const claim = (who: "hunt" | "other"): (() => void) | null => {
+    if (mover !== null) {
+      return null;
+    }
+    mover = who;
+    return () => {
+      mover = null;
+    };
+  };
+
   return {
-    /** Marks that a hunt Run goes on, until what it returns is called. */
-    enter: (): (() => void) => {
-      runs++;
-      return () => {
-        runs--;
-      };
-    },
+    claim,
+    mover: () => mover,
     /** Whether Construction Auto has to leave trash, board and collecting. An
      *  ad-hoc Run is in no Queue, and can go on beside a Run of the Queue. */
     isOn: (queue: Parameters<typeof isHuntQueued>[0]): boolean =>
-      runs > 0 || isHuntQueued(queue),
+      mover === "hunt" || isHuntQueued(queue),
     /** Does work that trashes, lays or collects Cogs for another than the hunt.
-     *  No hunt Run begins until it ended, however it ends. */
-    whileCogsMove: async <T>(work: () => Promise<T>): Promise<T> => {
-      others++;
+     *  False, with nothing done, while somebody else moves Cogs. */
+    whileCogsMove: async (work: () => Promise<unknown>): Promise<boolean> => {
+      const leave = claim("other");
+      if (leave === null) {
+        return false;
+      }
       try {
-        return await work();
+        await work();
+        return true;
       } finally {
-        others--;
+        leave();
       }
     },
-    doCogsMove: (): boolean => others > 0,
     /** A Run begins. False when a later start has taken this hunt's place. */
     begin: (id: string, now: number): boolean => {
       if (replaced.has(id)) {
