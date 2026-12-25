@@ -1,14 +1,20 @@
-// The way to the Construction screen and out again (ADR 0064): CODEX, Quick
-// Ref, Construction, from any map. For every mode of the Construction Script.
+// The way to the Construction screen and out again (ADR 0064), from any map.
+// For every mode of the Construction Script. Up to the click on Construction's
+// button it is the common one, `_shared/quick-ref-way-in.ts`.
 
 import { parseConstructionSave } from "../../../../parsers/construction-save";
 import { errorMessage } from "../../../../shared/error-message";
 import type { ConstructionSave } from "../../../../types/construction-save";
-import type { Game, Point } from "../../../game/game";
+import type { Point } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { endsHere } from "../../_shared/away/go-away";
 import { keepOffGiftBar, type OffGiftBar } from "../../_shared/gift-bar";
+import {
+  BOTTOM_BAR,
+  openByQuickRef,
+  type WayInDeps,
+} from "../../_shared/quick-ref-way-in";
 import {
   type ReachDeps,
   type ReachState,
@@ -31,110 +37,29 @@ import {
   TRASH,
 } from "./construction-screen";
 
-export type ConstructionLog = (
-  level: "info" | "warn" | "error",
-  msg: string
-) => void;
+export type ConstructionLog = WayInDeps["log"];
 
-export type ScreenDeps = ReachDeps & {
-  game: Game;
-  log: ConstructionLog;
-  /** Closes the message from Lava, if there is one. */
-  closeMessage: () => Promise<void>;
-  /** Closes whatever panel is open. */
-  closePanels: () => Promise<void>;
+export type ScreenDeps = WayInDeps & {
   /** Fails when one of these points is under the daily gift bar. */
   keepOff?: OffGiftBar["keepOff"];
 };
 
 export type ModeDeps = ScreenDeps & { save: RunSave };
 
-/** The buttons of the bottom bar. ATTACKS puts the attacks over CODEX while
- *  it is open. */
-export const BOTTOM_BAR = {
-  codex: { image: "ui/codex" },
-  attacks: { image: "ui/attacks/attacks" },
-} as const;
-/** The Quick Ref tab of the open Codex, and what is only on that tab. */
-export const QUICK_REF_TAB = { image: "ui/codex/quik-ref" } as const;
-export const QUICK_REF_PAGE = {
-  image: "ui/codex/quik-ref/storage/storage",
-} as const;
 /** Construction's button on the Quick Ref tab. */
 const CONSTRUCTION: Point = { x: 777, y: 316 };
 
-const OPEN_TRIES = 3;
 /** Longer than a slow game takes to show a click (#292, #314). */
 const SHOWS = { timeoutMs: 3500 } as const;
 const POLL_MS = 100;
 
-/** One try; the reason when it did not open. */
-const tryToOpen = async ({
-  game,
-  log,
-  wait,
-  now,
-  closeMessage,
-}: ScreenDeps): Promise<string | null> => {
-  await closeMessage();
-  if ((await readTab(game)) !== null) {
-    return null;
-  }
-  const seen = await game.look({ ...BOTTOM_BAR, tab: QUICK_REF_TAB });
-  let tab = seen.tab[0];
-  if (tab === undefined) {
-    let codex = seen.codex[0];
-    if (codex === undefined) {
-      const attacks = seen.attacks[0];
-      if (attacks === undefined) {
-        return "neither CODEX nor ATTACKS is in view";
-      }
-      log("info", "close ATTACKS: it covers CODEX");
-      await game.click(attacks.point);
-      [codex] = await game.waitFor(BOTTOM_BAR.codex, SHOWS);
-      if (codex === undefined) {
-        return "CODEX did not come into view after a click on ATTACKS";
-      }
-    }
-    await game.click(codex.point);
-    [tab] = await game.waitFor(QUICK_REF_TAB, SHOWS);
-    if (tab === undefined) {
-      return "the Codex did not open";
-    }
-  }
-  if ((await game.look(QUICK_REF_PAGE)).length === 0) {
-    await game.click(tab.point);
-    if ((await game.waitFor(QUICK_REF_PAGE, SHOWS)).length === 0) {
-      return "the Quick Ref tab of the Codex did not open";
-    }
-  }
-  await game.click(CONSTRUCTION);
-  for (const end = now() + SHOWS.timeoutMs; ;) {
-    const isLast = now() >= end;
-    if ((await readTab(game)) !== null) {
-      return null;
-    }
-    if (isLast) {
-      return "Construction did not open from the Quick Ref tab";
-    }
-    await wait(POLL_MS);
-  }
-};
-
 /** Opens Construction from wherever the character is. */
-export const openConstruction = async (deps: ScreenDeps): Promise<void> => {
-  for (let tries = 1; tries <= OPEN_TRIES; tries++) {
-    if (tries > 1) {
-      await deps.closePanels();
-    }
-    const reason = await tryToOpen(deps);
-    if (reason === null) {
-      return;
-    }
-    deps.log("warn", `try ${tries} of ${OPEN_TRIES}: ${reason}`);
-  }
-  throw new Error(`Construction did not open in ${OPEN_TRIES} tries`);
-};
+export const openConstruction = (deps: ScreenDeps): Promise<void> =>
+  openByQuickRef(deps, {
+    name: "Construction",
+    button: CONSTRUCTION,
+    isOpen: async () => (await readTab(deps.game)) !== null,
+  });
 
 /** Brings a state of the screen about, or ends the job with the step's name. */
 export const reachOrStop = async <S extends string | number>(
