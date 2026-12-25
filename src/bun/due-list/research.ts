@@ -50,8 +50,12 @@ const autoNow = ({ auto, state }: DueFacts): AutoNow => ({
   hidden: state.researchHiddenPoints,
 });
 
-/** "Not due" that the daily reset ends. */
-const FOR_THE_DAY: ReadonlySet<string> = new Set(["noRoll", "outOfView"]);
+/** Whether the daily reset ends it: that brings new Observation rolls, also
+ *  when the last Run found nothing to do with the old ones. */
+const isForTheDay = (job: ResearchJob, { why }: Verdict): boolean =>
+  why.kind === "noRoll" ||
+  why.kind === "outOfView" ||
+  (why.kind === "settled" && job === "observations");
 
 const partOf = (
   [job, label]: (typeof JOBS)[number],
@@ -62,7 +66,7 @@ const partOf = (
   does: [job],
   ...dueWords(verdict),
   isOff: verdict.why.kind === "off",
-  until: FOR_THE_DAY.has(verdict.why.kind) ? resetAt : null,
+  until: isForTheDay(job, verdict) ? resetAt : null,
   waitsForPlan: verdict.why.kind === "planning",
 });
 
@@ -85,7 +89,13 @@ export const researchDue = (facts: DueFacts): Told | null => {
       : facts.receivedAt + saved.secondsToReset * 1000;
   const next: DueTime[] = JOBS.flatMap(([job, label]) => {
     const { due, why } = verdicts[job];
-    return due === false && "until" in why && Number.isFinite(why.until)
+    // After the reset, only a newer Save tells.
+    const isOver =
+      resetAt !== null && isForTheDay(job, verdicts[job]) && now >= resetAt;
+    return due === false &&
+      !isOver &&
+      "until" in why &&
+      Number.isFinite(why.until)
       ? [
           {
             at: why.until,
@@ -96,8 +106,7 @@ export const researchDue = (facts: DueFacts): Told | null => {
         ]
       : [];
   });
-  const trip = verdicts.observations;
-  if (resetAt !== null && FOR_THE_DAY.has(trip.why.kind)) {
+  if (resetAt !== null && isForTheDay("observations", verdicts.observations)) {
     next.push({
       at: resetAt,
       what: "new Observation rolls, at the daily reset",

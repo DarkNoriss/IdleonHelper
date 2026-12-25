@@ -1,6 +1,12 @@
 // What the rows say by a Save (#674). That they agree with the pages is held in
 // src/mainview/app/pages/due-list-agrees.test.ts.
 import { describe, expect, test } from "bun:test";
+import { parseResearch } from "../../parsers/research";
+import { parseWhereabouts } from "../../parsers/whereabouts";
+import { ALL_JOBS, settle } from "../../shared/research/due";
+import { savedResearch } from "../../shared/research/due-now";
+import type { RawJson } from "../../types/raw-json";
+import { composeEntry } from "./compose";
 import type { DueRow } from "./entry";
 import { DUE_TABLE } from "./table";
 import {
@@ -8,7 +14,9 @@ import {
   CONSTRUCTION,
   listRequest,
   RECEIVED,
+  RESEARCH,
   saveText,
+  stateWith,
   SUSHI,
   TO_RESET,
 } from "./testing/facts";
@@ -43,6 +51,64 @@ describe("the Sushi Station's step", () => {
     expect(
       tell("sushi", { text: saveText({ Sushi: undefined }) }).told
     ).toBeNull();
+  });
+});
+
+describe("Observations that the last Run found nothing to do for", () => {
+  const save = JSON.parse(saveText()) as RawJson;
+  const seen = savedResearch(
+    parseResearch(save)!,
+    parseWhereabouts(save),
+    RECEIVED
+  );
+  /** The entry with the last daily plan made `planAge` before the Save. */
+  const entryAt = (now: number, planAge: number) => {
+    const observations = settle("observations", {
+      found: "nothing",
+      save: { ...seen, shapes: seen.shapePlaces },
+      plan: { at: RECEIVED - planAge } as never,
+      now: RECEIVED,
+    });
+    const researchAuto = {
+      lastRuns: {
+        character: seen.saved!.character,
+        plan: null,
+        outOfView: [],
+        settled: { observations },
+      },
+    } as never;
+    const only = { ...ALL_JOBS, buy: false, lenses: false, shapes: false };
+    const raw = tell("research", {
+      now,
+      state: stateWith({ researchAuto }),
+      autos: { [RESEARCH]: autoOn(only) },
+    });
+    return composeEntry(rowOf("research"), raw, {
+      receivedAt: RECEIVED,
+      builtAt: RECEIVED,
+      askedAt: now,
+      now,
+      ends: [],
+    }).entry;
+  };
+
+  test("wait for the daily reset at the latest, which brings new rolls", () => {
+    expect(entryAt(RECEIVED + HOUR, 0)).toMatchObject({
+      state: "not due",
+      next: { at: RESET, what: "new Observation rolls, at the daily reset" },
+    });
+    // The next daily plan, when that is sooner.
+    expect(entryAt(RECEIVED + HOUR, 22 * HOUR)).toMatchObject({
+      state: "not due",
+      next: { at: RECEIVED + 2 * HOUR },
+    });
+  });
+
+  test("are not known after the reset without a newer Save", () => {
+    expect(entryAt(RESET, 0)).toMatchObject({
+      state: "not known",
+      next: null,
+    });
   });
 });
 
