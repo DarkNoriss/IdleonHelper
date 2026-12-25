@@ -103,7 +103,7 @@ A Prisma bubble's bonus is multiplied as a whole, so a `decayMulti` one also in 
 ### What an upgrade costs
 
 - **Material**: `base x r^lv`, then the discounts, then kept between 1 and **1e9**, then rounded. `r` is `1.35 - 0.3 x lv / (50 + lv)` for `i` 0 to 14 and `1.37 - 0.28 x lv / (60 + lv)` from 15 on.
-- **Liquid**: `base + floor(lv / 20)`, with no discount. Grind Time (Kazam 8) takes two liquids and no material.
+- **Liquid**: `base + floor(lv / 20)`, with no discount. Grind Time (Kazam 8) takes two liquids and no material, so Bargain Tags lower nothing for it.
 - **Bits** (`i` = 20): `base x 2^lv`. Only the last two discounts count, and there is no limit of 1e9.
 
 The discounts multiply together:

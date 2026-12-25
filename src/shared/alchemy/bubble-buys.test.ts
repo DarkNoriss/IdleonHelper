@@ -127,6 +127,55 @@ describe("the Bargain Tags", () => {
     ).toMatchObject({ tags: 0, tagsPrice: 0 });
   });
 
+  it("are not bought for a Bubble whose price they do not lower", () => {
+    // Grind Time takes 50 of liquid 1 and 25 of liquid 2, and no material.
+    const wishes = { goals: goal("Grind Time", 6) };
+    const from = stock({ "Grind Time": 1 }, { particleLiquids: [0, 5, 5, 0] });
+    const grind = {
+      level: 1,
+      tags: 0,
+      tagsPrice: 0,
+      noTags: "lowerNothing",
+      material: null,
+      liquids: [
+        { liquid: 0, amount: 50 },
+        { liquid: 1, amount: 25 },
+      ],
+    };
+    const { upgrades, notBought } = plan(from, wishes);
+    expect(upgrades).toMatchObject([grind]);
+    // 15 of liquid 2 are left, and the next takes 25.
+    expect(notBought).toMatchObject([{ why: "tooLittleLiquid" }]);
+    // Nor does it wait for tags that cost too much or are not known.
+    for (const tagsBoughtToday of [40, null]) {
+      expect(plan({ ...from, tagsBoughtToday }, wishes).upgrades).toMatchObject(
+        [grind]
+      );
+    }
+    // The other limits hold.
+    expect(
+      plan({ ...from, particleLiquids: [0, 16, 0, 0] }, wishes)
+    ).toMatchObject({
+      upgrades: [],
+      notBought: [{ why: "liquidForParticles" }],
+    });
+  });
+
+  it("are not bought at the least price there is", () => {
+    // 3 of its material at level 0, and 1 with all lasting discounts
+    const discounts = {
+      ...NO_DISCOUNT,
+      bargain: [known(100), known(100), known(100), known(100)],
+    };
+    expect(
+      plan(stock({ Carpenter: 1 }, { discounts })).upgrades[0]
+    ).toMatchObject({
+      tags: 0,
+      noTags: "lowerNothing",
+      material: { amount: 1 },
+    });
+  });
+
   it("need liquid 3", () => {
     const from = {
       ...TAGS(8),

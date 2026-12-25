@@ -1,6 +1,7 @@
 /**
  * Which normal Bubble upgrades, those paid with materials, may be bought:
- * only at the full 90% off, and only when that makes it less than 100M.
+ * only at the full 90% off, and only when that makes it less than 100M. One
+ * whose price Bargain Tags do not lower is bought without them.
  * @see docs/adr/0100-alchemy-auto-spends-by-itself-and-buys-normal-upgrades-only-at-90-off.md
  */
 import type { AlchemyData, BubbleDiscounts, Range } from "@/types/alchemy";
@@ -68,6 +69,8 @@ export type MaterialUpgrade = {
   tags: number;
   /** What they take of liquid 2, and as much of liquid 3. */
   tagsPrice: number;
+  /** Why no set of tags is needed for it. null when one is. */
+  noTags: "lowerNothing" | null;
   /** At the most, by what the Save proves of the discounts. */
   material: { item: string; amount: number } | null;
   liquids: { liquid: number; amount: number }[];
@@ -95,8 +98,8 @@ export type BuyPlan = {
   upgrades: MaterialUpgrade[];
   /** What stops the whole job after them. null when only the Bubbles do. */
   stopped: "noLiquid3" | "liquidForParticles" | "unknown" | null;
-  /** The Bubbles of the order, and why none of them comes next. Empty while
-   *  the whole job is stopped. */
+  /** The Bubbles of the order, and why none of them comes next. Empty without
+   *  liquid 3. */
   notBought: { bubble: Bubble; why: NotBought }[];
 };
 
@@ -217,19 +220,29 @@ const tagSetOf = ({
   return { tags, price: tagsPrice(tags, tagsBoughtToday) };
 };
 
+/** `set` is null when the price of the tags is not known. */
 const upgradeOf = (
   bubble: Bubble,
   level: number,
   { discounts }: MaterialStock,
-  set: { tags: number; price: number }
-): { upgrade: MaterialUpgrade; cost: Range; taken: number[] } => {
+  tagSet: { tags: number; price: number } | null
+): {
+  upgrade: MaterialUpgrade;
+  cost: Range;
+  taken: number[];
+  tagsUnknown: boolean;
+} => {
   const whole = Math.floor(level);
-  const cost = materialCostRange(bubble, whole, {
-    ...discounts,
-    tags: Math.max(FULL_SET_OF_TAGS, discounts.tags ?? 0),
-  });
+  const costWith = (tags: number) =>
+    materialCostRange(bubble, whole, { ...discounts, tags });
+  const cost = costWith(Math.max(FULL_SET_OF_TAGS, discounts.tags ?? 0));
+  const full = costWith(0);
+  // Paid in liquids only, or at the least a material can cost.
+  const lowerNothing = full.least === cost.least && full.most === cost.most;
+  const set = lowerNothing ? null : tagSet;
   const liquids = liquidCosts(bubble, whole);
-  const taken = [0, set.price, set.price, 0];
+  const forTags = set?.price ?? 0;
+  const taken = [0, forTags, forTags, 0];
   for (const { liquid, amount } of liquids) {
     taken[liquid]! += amount;
   }
@@ -237,8 +250,9 @@ const upgradeOf = (
     upgrade: {
       bubble,
       level,
-      tags: set.tags,
-      tagsPrice: set.price,
+      tags: set?.tags ?? 0,
+      tagsPrice: forTags,
+      noTags: lowerNothing ? "lowerNothing" : null,
       material: bubble.material && {
         item: bubble.material.item,
         amount: cost.most,
@@ -247,12 +261,13 @@ const upgradeOf = (
     },
     cost,
     taken,
+    tagsUnknown: !lowerNothing && tagSet === null,
   };
 };
 
 const whyNot = (
   { bubble, level, why }: OrderedBubble,
-  { upgrade, cost, taken }: ReturnType<typeof upgradeOf>,
+  { upgrade, cost, taken, tagsUnknown }: ReturnType<typeof upgradeOf>,
   stock: MaterialStock,
   wishes: BuyWishes
 ): NotBought | null => {
@@ -267,7 +282,7 @@ const whyNot = (
   if (cost.least >= PARTICLE_COST) {
     return canTakeParticles(bubble) ? "particlesOnly" : "tooDearForGood";
   }
-  if (cost.most >= PARTICLE_COST) {
+  if (cost.most >= PARTICLE_COST || tagsUnknown) {
     return "unknown";
   }
   const { material } = upgrade;
@@ -291,7 +306,8 @@ const after = (
     levels,
     // Any upgrade uses up all the tags held.
     discounts: { ...stock.discounts, tags: 0 },
-    tagsBoughtToday: stock.tagsBoughtToday! + tags,
+    tagsBoughtToday:
+      stock.tagsBoughtToday === null ? null : stock.tagsBoughtToday + tags,
     liquids: stock.liquids.map((held, i) =>
       typeof held === "number" ? held - taken[i]! : held
     ),
@@ -304,13 +320,11 @@ const after = (
   };
 };
 
+/** What keeps every Bubble that needs Bargain Tags from being bought. */
 const jobStops = (
   stock: MaterialStock,
   set: { price: number } | null
 ): BuyPlan["stopped"] => {
-  if (stock.liquids[2] === "locked") {
-    return "noLiquid3";
-  }
   if (set === null) {
     return "unknown";
   }
@@ -321,7 +335,7 @@ const jobStops = (
 /**
  * The normal upgrades that may be bought now, down the Bubble order, worked
  * out again after each. Each needs its Bargain Tags bought right before it, and
- * the day's Particle upgrades made before the first.
+ * the day's Particle upgrades made before the first. None without liquid 3.
  */
 export const planMaterialUpgrades = (
   start: MaterialStock,
@@ -329,12 +343,11 @@ export const planMaterialUpgrades = (
 ): BuyPlan => {
   const upgrades: MaterialUpgrade[] = [];
   let stock = start;
+  if (stock.liquids[2] === "locked") {
+    return { upgrades, stopped: "noLiquid3", notBought: [] };
+  }
   for (;;) {
     const set = tagSetOf(stock);
-    const stopped = jobStops(stock, set);
-    if (stopped !== null || set === null) {
-      return { upgrades, stopped, notBought: [] };
-    }
     const levelsGiven = levelsGivenAt(stock.levels, start, "normal");
     const { order } = bubbleOrder({
       ...wishes,
@@ -354,7 +367,7 @@ export const planMaterialUpgrades = (
       notBought.push({ bubble: ordered.bubble, why });
     }
     if (next === null) {
-      return { upgrades, stopped: null, notBought };
+      return { upgrades, stopped: jobStops(stock, set), notBought };
     }
     stock = next;
   }
