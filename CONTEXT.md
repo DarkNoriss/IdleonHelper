@@ -699,3 +699,7 @@ _Avoid_: Cycle (alone), round, visit
 **Alchemy session**:
 All the **Alchemy Cycles** of one **Alchemy Auto** **Queue item**, each with the summary it left.
 _Avoid_: Auto session (that is the Sushi Station's), history
+
+**Alchemy page**:
+The page that shows the **Bubble order**, the **Bubble goals** and the state of **Vials**, **Cauldrons**, liquids and **Sigils** as the **Save** has them, with one entry per job of **Alchemy Auto**: its switch, its reason, its gain and the button that runs it once. It also shows what is left to the player, what comes later and the past **Alchemy Cycles**. It clicks nothing in the game itself.
+_Avoid_: Alchemy advisor (**Advisor** is the Sushi Station's), upgrade tab, Prisma tab
