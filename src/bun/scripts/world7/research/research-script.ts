@@ -7,7 +7,12 @@ import { workersDir } from "../../../paths";
 import { setState } from "../../../state-hub";
 import { delay } from "../../../utils/cancellation-token";
 import { runContext } from "../../../utils/run-context";
-import { always, type AutoResult, defineScript } from "../../define-script";
+import {
+  always,
+  type AutoResult,
+  defineScript,
+  isAutoMode,
+} from "../../define-script";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { closePanels } from "../../game-nav/world-map";
 import { noGameStands } from "../minehead/app-memory";
@@ -62,6 +67,7 @@ type AutoRun = AutoResult & { summary?: ResearchCycleSummary };
 export default defineScript<ResearchArgs, AutoRun | undefined>({
   id: "world7.research.research",
   name: "Research",
+  isAuto: isAutoMode,
   startsOver: always,
   onCutOff: ([mode], { itemId, startsOver }) => {
     researchAfterRestart.cutOff(itemId, startsOver);

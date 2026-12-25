@@ -8,7 +8,12 @@ import { setState } from "../../../state-hub";
 import { delay } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/logger";
 import { runContext } from "../../../utils/run-context";
-import { always, type AutoResult, defineScript } from "../../define-script";
+import {
+  always,
+  type AutoResult,
+  defineScript,
+  isAutoMode,
+} from "../../define-script";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { closePanels } from "../../game-nav/world-map";
 import { constructionCycles } from "./app-cycles";
@@ -78,6 +83,7 @@ type HuntRun = HuntResult & { summary?: ConstructionCycleSummary };
 export default defineScript<ConstructionArgs, AutoRun | HuntRun | undefined>({
   id: "world3.construction.construction",
   name: "Construction",
+  isAuto: isAutoMode,
   startsOver: always,
   onCutOff: ([mode]) => {
     if (mode === "auto") {

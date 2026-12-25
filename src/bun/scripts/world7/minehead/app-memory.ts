@@ -6,13 +6,10 @@ import { Utils } from "electrobun/bun";
 import { errorMessage } from "@/shared/error-message";
 import type { PlayedGame } from "@/shared/minehead/played-game";
 import { activeCharacterIndex } from "../../../../parsers/characters";
-import {
-  openSave,
-  readNumber,
-  readRecord,
-} from "../../../../parsers/save-values";
+import { openSave } from "../../../../parsers/save-values";
 import type { Game } from "../../../game/game";
-import { type SaveSnapshot, saveHolder } from "../../../save/save-holder";
+import { clockOf } from "../../../save/game-clock";
+import { saveHolder } from "../../../save/save-holder";
 import { getState, setState } from "../../../state-hub";
 import {
   type CancellationToken,
@@ -58,10 +55,6 @@ export const mineheadMemory = createMineheadMemory(
 export const untouchedUpgrades = createUntouchedUpgrades(folder);
 
 export const leftCharacter = createLeftCharacter();
-
-/** The game's clock when it wrote a Save, in seconds. */
-const clockOf = ({ save }: SaveSnapshot): number | null =>
-  readNumber(readRecord(openSave(save)?.root.TimeAway)?.GlobalTime);
 
 /** The daily tries left were seen on the Opponent tab just now. */
 export const sawTries = (left: number): void => {

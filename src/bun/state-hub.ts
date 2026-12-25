@@ -8,6 +8,7 @@ const state: AppState = {
     runningItem: null,
     queue: [],
   },
+  queueNote: null,
   freeze: { activity: null, isRestartOn: false, notices: [] },
   backendStatus: {
     status: "connecting",

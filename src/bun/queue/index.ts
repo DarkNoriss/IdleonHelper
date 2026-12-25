@@ -1,5 +1,9 @@
 import { join } from "node:path";
-import { liveGameControl } from "../backend/backend-client";
+import { Utils } from "electrobun/bun";
+import {
+  getConnectionStatus,
+  liveGameControl,
+} from "../backend/backend-client";
 import { createQueueFreeze } from "../freeze/queue-freeze";
 import { createGameRun, createProbeRun } from "../game/index";
 import { localSaveDir } from "../local-save/local-save";
@@ -8,12 +12,16 @@ import {
   LOCAL_SAVE_WORKER_FILE,
 } from "../local-save/local-save-thread";
 import { workersDir } from "../paths";
+import { saveHolder } from "../save/save-holder";
 import { mineheadKeepsWayHome } from "../scripts/world7/minehead/app-memory";
 import { researchKeepsWayHome } from "../scripts/world7/research/app-memory";
 import { setState } from "../state-hub";
 import { beginRun, endRun, keptFrameDirFor, logger } from "../utils/index";
 import { createQueueEngine } from "./engine";
 import { createFreezeBoard } from "./freeze-board";
+import { createKeptAutos, KEPT_AUTOS_FILE } from "./kept-autos";
+import { onNewGameClock } from "./new-game-clock";
+import { takeOwnerMark } from "./owner-mark";
 
 export type { AdhocRunInfo, QueueEngine } from "./engine";
 
@@ -46,16 +54,51 @@ export const queueBlock = queueFreeze.block;
 /** Restarts a Frozen game while the player has that turned on. */
 export const gameRestart = queueFreeze.restart;
 
+/** Null until `bringBackAutos`: nothing is kept before that. */
+let keptAutos: ReturnType<typeof createKeptAutos> | null = null;
+
 /** The app's one Queue, on the live Game. */
 export const queueEngine = createQueueEngine({
   openRun: createGameRun,
   openProbeRun: createProbeRun,
-  emit: (snapshot) => setState("queue", snapshot),
+  emit: (snapshot) => {
+    keptAutos?.keep(snapshot);
+    setState("queue", snapshot);
+  },
   addNotice: freezeBoard.addNotice,
   isBlocked: queueBlock.isBlocked,
   onResume: queueFreeze.onResume,
   onPause: queueFreeze.onPause,
-  onEmptied: queueFreeze.onEmptied,
+  onEmptied: () => {
+    keptAutos?.forgetLost();
+    queueFreeze.onEmptied();
+  },
+  onCleared: () => keptAutos?.forgetLost(),
+  // Without its backend the app plays nothing until it is started again, so
+  // what fails then was not turned off. A PC that shuts down can end the
+  // backend first.
+  onFailedOut: (itemId) => {
+    if (getConnectionStatus() === "error") {
+      keptAutos?.lose(itemId);
+    }
+  },
   watchRun: queueFreeze.watchRun,
   transcript: { begin: beginRun, end: endRun },
 });
+
+/** At the app start, once the Scripts are registered: the Autos that were on
+ *  come back, if no other app that runs owns the data folder (ADR 0091). */
+export const bringBackAutos = (): void => {
+  const { userData } = Utils.paths;
+  keptAutos = createKeptAutos({
+    file: join(userData, KEPT_AUTOS_FILE),
+    mark: takeOwnerMark(userData),
+    publishNote: (note) => setState("queueNote", note),
+    log: (level, message) => logger[level](`queue: ${message}`),
+  });
+  keptAutos.bringBack(queueEngine);
+  onNewGameClock(saveHolder, queueEngine.releaseReturned);
+};
+
+/** The app quits: what its end does to the Queue turns no Auto off. */
+export const stopKeepingAutos = (): void => keptAutos?.stop();
