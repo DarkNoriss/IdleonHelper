@@ -16,6 +16,7 @@ import type {
   ConstructionAutoState,
 } from "../../../../types/scripts";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
+import type { WorkEnd } from "../../define-script";
 import { runConstructionAuto } from "./auto";
 import { afterJob, lookJob, orderJob } from "./auto-look";
 import { createAutoMemory } from "./auto-memory";
@@ -128,10 +129,13 @@ const world = (
   const clicksAtLook: number[] = [];
   const play = (
     switches: ConstructionSwitches = ALL_JOBS,
-    sessionId = "session"
+    sessionId = "session",
+    jobs?: string[],
+    others: Partial<Parameters<typeof runConstructionAuto>[0]> = {}
   ) =>
     runConstructionAuto({
       ...run.deps,
+      jobs,
       auto,
       memory,
       trimmed: {
@@ -158,6 +162,7 @@ const world = (
       onExit: () => () => {},
       rest: deps.wait,
       keep: (summary) => kept.push(summary),
+      ...others,
     });
   return {
     ...run,
@@ -169,6 +174,7 @@ const world = (
     clicksAtLook,
     states,
     play,
+    playOnly: (...jobs: string[]) => play(ALL_JOBS, "session", jobs),
     /** Minutes from now until it comes back. */
     minutesTo: ({ nextRunAt }: { nextRunAt: number }) =>
       (nextRunAt - deps.now()) / MINUTE,
@@ -181,6 +187,11 @@ const world = (
     },
   };
 };
+const failed = (why: string, mayTryAgain = true): WorkEnd => ({
+  kind: "failed",
+  why: expect.stringContaining(why),
+  mayTryAgain,
+});
 const said = ({ logs }: { logs: string[] }) => logs.join("\n");
 const kinds = (did: readonly string[]): string[] => [
   ...new Set(did.map((one) => one.split(" ")[0]!)),
@@ -190,6 +201,10 @@ describe("a look", () => {
   test("nothing due: no input, one line, no summary, again in an hour", async () => {
     const run = world();
     const end = await run.play({ ...OFF, flags: true });
+    expect(end.work).toEqual({
+      kind: "nothingDue",
+      why: expect.stringContaining("Flags: the Flags still fill"),
+    });
     expect(run.screen.clicks).toEqual([]);
     expect(run.logs).toHaveLength(1);
     expect(said(run)).toContain("nothing due: Buildings: you do this");
@@ -210,13 +225,21 @@ describe("a look", () => {
 
   test("no Save: again in 5 minutes", async () => {
     const run = world({ first: null });
-    expect(run.minutesTo(await run.play())).toBe(5);
+    const end = await run.play();
+    expect(run.minutesTo(end)).toBe(5);
+    expect(end.work).toEqual(failed("no Save yet"));
     expect(run.screen.clicks).toEqual([]);
   });
 
   test("a Save from the cache: nothing is done before one of now", async () => {
     const run = world({ fromCache: true });
-    expect(run.minutesTo(await run.play())).toBe(1);
+    const end = await run.play();
+    expect(run.minutesTo(end)).toBe(1);
+    expect(end.work).toEqual(failed("from before the app started"));
+    // Nor does it tell that nothing is due.
+    expect((await run.play({ ...OFF, flags: true })).work).toEqual(
+      failed("from before the app started")
+    );
     expect(run.screen.clicks).toEqual([]);
     expect(run.kept).toEqual([]);
   });
@@ -226,6 +249,7 @@ describe("a Construction Cycle", () => {
   test("does every due job in order, planned before the first click", async () => {
     const run = world();
     const end = await run.play();
+    expect(end.work).toEqual({ kind: "done" });
     expect(run.kept).toHaveLength(1);
     const [summary] = run.kept;
     expect(summary).toMatchObject({
@@ -310,7 +334,8 @@ describe("a Construction Cycle", () => {
 describe("after a start of the app", () => {
   test("nothing is trashed until the game data is another", async () => {
     const run = world({ isFirstSave: true });
-    await run.play({ ...OFF, trash: true });
+    const { work } = await run.play({ ...OFF, trash: true });
+    expect(work).toEqual(failed("Trash: it waits for a Save"));
     expect(run.cogs.did).toEqual([]);
     expect(said(run)).toContain("a Save that shows where the Cogs lie");
     await run.pass(HOUR);
@@ -334,6 +359,7 @@ describe("a job that fails", () => {
     });
     expect(run.screen.at).toBe("world");
     expect(run.minutesTo(end)).toBe(5);
+    expect(end.work).toEqual(failed("Buildings: "));
 
     await run.pass(5 * MINUTE);
     const did = run.cogs.did.length;
@@ -360,6 +386,7 @@ describe("a job that fails", () => {
       jobs: [],
       failed: ["buildings", "trash", "board", "collect"],
     });
+    expect(end.work).toEqual(failed("Trash: "));
     expect(run.minutesTo(end)).toBe(5);
   });
 
@@ -435,6 +462,8 @@ describe("a Cog board that is not what the rules say", () => {
     expect(run.kept[0]).toMatchObject({ ended: "done", failed: [], drags: 0 });
     expect(run.kept[0]!.off.length).toBeGreaterThan(0);
     expect(run.layings.at(-1)!.off.length).toBeGreaterThan(0);
+    // The board is not laid for all that.
+    expect(end.work).toEqual(failed("no Cog is moved before a Save"));
     expect(run.minutesTo(end)).toBe(6);
     expect(run.states.at(-1)!.next).toMatchObject({
       jobs: ["board"],
@@ -450,7 +479,9 @@ describe("a Cog board that is not what the rules say", () => {
     // It shows the Cogs where they should lie, so the formula is off.
     await run.pass(6 * MINUTE);
     run.newSave(savedAt(2));
-    await run.play(BOARD);
+    expect((await run.play(BOARD)).work).toEqual(
+      failed("until Construction Auto is started again", false)
+    );
     expect(run.states.at(-1)!.formulaOff).not.toBeNull();
     expect(run.screen.clicks).toHaveLength(clicks);
 
@@ -548,6 +579,188 @@ describe("Frozen Frames", () => {
       run.screen.clicks.indexOf("construction") + 1
     );
     expect(inside.length).toBeLessThanOrEqual(5);
+    expect(end.work).toEqual(failed("Frozen Frames"));
     expect(run.minutesTo(end)).toBe(1);
   });
+});
+
+describe("how its work ended", () => {
+  test("a job the Save does not tell of was not done, whatever else was", async () => {
+    const run = world({ isFirstSave: true });
+    const { work } = await run.play();
+    expect(run.kept[0]).toMatchObject({ ended: "done", failed: [] });
+    expect(run.kept[0]!.finished.length).toBeGreaterThan(0);
+    expect(work).toEqual(failed("Trash: it waits for a Save"));
+  });
+
+  test("nothing that could be planned is a failure", async () => {
+    const run = world();
+    const { work } = await run.play(
+      { ...OFF, board: true },
+      "session",
+      undefined,
+      {
+        look: async (request) => ({
+          ...lookJob({ ...request, steps: 1 }),
+          plan: { failed: "no memory" },
+        }),
+      }
+    );
+    expect(work).toEqual(failed("nothing could be planned"));
+    expect(run.screen.clicks).toEqual([]);
+  });
+
+  test("nor does a planning thread that fails tell what is due", async () => {
+    const run = world();
+    const { work } = await run.play(ALL_JOBS, "session", undefined, {
+      look: async () => {
+        throw new Error("no worker");
+      },
+    });
+    expect(work).toEqual(failed("no worker"));
+  });
+
+  test("Construction that stays open after the last job is a failure", async () => {
+    const run = world({ loses: (click) => click === "close" });
+    const { work } = await run.play({ ...OFF, buildings: true });
+    expect(run.kept[0]).toMatchObject({ ended: "failed", failed: [] });
+    expect(work).toEqual(failed("close Construction"));
+  });
+
+  test("Jewel Cogs are not done when the places to keep free are not known", async () => {
+    const run = world({ first: savedAt(1, { Sushi: "" }) });
+    const { work } = await run.playOnly("jewelCogs");
+    expect(run.cogs.did).toEqual([]);
+    expect(work).toEqual(failed("nothing was collected"));
+  });
+
+  test("a trashing that broke off is not to be tried again that day", async () => {
+    const run = world({ loses: (click) => click.startsWith("point") });
+    const { work } = await run.play({ ...OFF, trash: true });
+    expect(run.kept[0]).toMatchObject({ jobs: ["trash"], failed: ["trash"] });
+    expect(work).toEqual(failed("Trash: ", false));
+  });
+
+  test("the Jewel Cogs of a day that is over do not say that none is left", async () => {
+    const taken = Array.from({ length: 701 }, (_, i) =>
+      i === 414 ? 5 : i === 311 ? "n" : 0
+    );
+    const run = world({
+      first: savedAt(1, { OptLacc: taken, CogO: sampleSave.data.CogO }),
+      waiting: [0, 0, 0, 0],
+    });
+    expect((await run.playOnly("jewelCogs")).work.kind).toBe("nothingDue");
+    await run.pass(24 * HOUR);
+    expect((await run.playOnly("jewelCogs")).work).toEqual(
+      failed("the daily reset has passed")
+    );
+    expect(run.screen.clicks).toEqual([]);
+  });
+});
+
+describe("a Run for some jobs only", () => {
+  test("Buildings alone: no Cog moves, nothing is collected, and the next Cycle comes when it would have", async () => {
+    const run = world();
+    const full = await run.play({ ...OFF, flags: true });
+    const next = run.states.at(-1)!.next;
+    await run.pass(10 * MINUTE);
+    const end = await run.playOnly("buildings");
+    expect(end.work).toEqual({ kind: "done" });
+    expect(run.screen.did[0]).toStartWith("finish ");
+    expect(run.cogs.did).toEqual([]);
+    expect(run.kept[0]).toMatchObject({
+      asked: ["buildings"],
+      jobs: ["buildings"],
+    });
+    expect(end.nextRunAt).toBe(full.nextRunAt);
+    expect(run.states.at(-1)!.next).toEqual(next);
+    expect(run.auto.session().lastCycleAt).toBeNull();
+
+    // It then does all the rest.
+    await run.pass(50 * MINUTE);
+    await run.play();
+    expect(run.kept[1]).toMatchObject({
+      asked: "all",
+      jobs: expect.arrayContaining(["trash", "board", "collect"]),
+    });
+  });
+
+  test("before the first Cycle, that one comes at once", async () => {
+    const run = world();
+    expect(run.minutesTo(await run.playOnly("buildings"))).toBe(0);
+    expect(run.states.at(-1)!.next).toMatchObject({ jobs: "all" });
+  });
+
+  test("nothing due for them sends no input and says why", async () => {
+    const run = world();
+    const { work } = await run.playOnly("flags");
+    expect(work).toEqual({
+      kind: "nothingDue",
+      why: "Flags: the Flags still fill",
+    });
+    expect(run.screen.clicks).toEqual([]);
+  });
+
+  test("Jewel Cogs alone: no other Cog is taken, though there is room", async () => {
+    const run = world();
+    const { work } = await run.playOnly("jewelCogs");
+    expect(work).toEqual({ kind: "done" });
+    expect(kinds(run.cogs.did)).toEqual(["jewel"]);
+    expect(run.screen.did).toEqual([]);
+    expect(run.kept[0]).toMatchObject({
+      jobs: ["collect"],
+      collected: { jewel: 1, byMaker: [0, 0, 0, 0], unknown: 0 },
+    });
+  });
+
+  test("what failed is tried again after its own wait, and the full Cycle keeps its time", async () => {
+    let isBroken = false;
+    const run = world({
+      loses: (click) => isBroken && click.startsWith("building "),
+    });
+    const full = await run.play({ ...OFF, flags: true });
+    isBroken = true;
+    await run.pass(10 * MINUTE);
+    const end = await run.playOnly("buildings");
+    expect(end.work).toEqual(failed("Buildings: "));
+    expect(run.minutesTo(end)).toBe(5);
+    expect(run.states.at(-1)!.next).toMatchObject({
+      jobs: ["buildings"],
+      why: "failed",
+    });
+    isBroken = false;
+    await run.pass(5 * MINUTE);
+    const again = await run.play();
+    expect(run.kept[1]).toMatchObject({ jobs: ["buildings"], ended: "done" });
+    expect(again.nextRunAt).toBe(full.nextRunAt);
+    expect(run.states.at(-1)!.next).toMatchObject({ jobs: "all" });
+  });
+
+  test("stopped and played again, the full Cycle still keeps its time", async () => {
+    let isStopped = false;
+    const run = world({
+      onClick: () => {
+        if (!isStopped) {
+          isStopped = true;
+          throw new OperationCancelledError();
+        }
+      },
+    });
+    const full = await run.play({ ...OFF, flags: true });
+    await expect(run.playOnly("buildings")).rejects.toBeInstanceOf(
+      OperationCancelledError
+    );
+    expect((await run.playOnly("buildings")).nextRunAt).toBe(full.nextRunAt);
+  });
+
+  test.each(["board", "dance", null])(
+    "%p cannot be asked for, and nothing is done",
+    async (job) => {
+      const jobs = job === null ? [] : [job];
+      const run = world();
+      const { work } = await run.playOnly(...jobs);
+      expect(work).toEqual(failed("no Run can be asked for", false));
+      expect(run.screen.clicks).toEqual([]);
+    }
+  );
 });

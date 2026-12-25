@@ -91,7 +91,9 @@ export const collect = async (
   deps: CollectDeps,
   saved: ConstructionSave,
   keptFree: number,
-  taken: Collected = noneCollected()
+  taken: Collected = noneCollected(),
+  /** Takes a Cog only while a Jewel Cog is known to be left. */
+  jewelCogsOnly = false
 ): Promise<void> => {
   const { game, log, memory, now, save, wait } = deps;
   const snapshot = save.latest();
@@ -237,9 +239,12 @@ export const collect = async (
   const roomAtStart = empty.length - keptFree;
   let room = roomAtStart;
   let isRefilling = false;
+  const lastMaker = jewelCogsOnly ? ULTI : 0;
+  const isDone = (): boolean =>
+    room <= 0 || (jewelCogsOnly && (left ?? 0) <= 0);
   try {
-    for (let maker = ULTI; maker >= 0; maker--) {
-      while (room > 0) {
+    for (let maker = ULTI; maker >= lastMaker; maker--) {
+      while (!isDone()) {
         const waiting: number = isRefilling
           ? await waitingAt(
               maker,
@@ -248,7 +253,10 @@ export const collect = async (
             )
           : await waitingAt(maker);
         isRefilling = false;
-        if (waiting === 0) {
+        if (
+          waiting === 0 ||
+          (jewelCogsOnly && waiting < JEWEL_COG_NEEDS_WAITING)
+        ) {
           break;
         }
         const spare = empty.shift()!;
@@ -279,6 +287,13 @@ export const collect = async (
     log(
       "info",
       `no room: ${count(empty.length, "Spare place")} free, and ${keptFree} stay free for Small cogs and to move Cogs around in`
+    );
+  } else if (jewelCogsOnly) {
+    log(
+      "info",
+      left === 0
+        ? "no Jewel Cog is left today"
+        : "no more Jewel Cog can be taken now"
     );
   } else if (room === roomAtStart) {
     log("info", "nothing to do: no Cog waits at any maker");
