@@ -21,6 +21,30 @@ _Avoid_: Job
 One execution of a **Queue item**, from start to completion, failure or cancellation. Logs, cancellation and the transcript all belong to a **Run**.
 _Avoid_: Session, execution
 
+**Daily Auto**:
+What plays the **Due list** by itself: its short entries whenever they are due, and the **Daily plan** once each **Game day**. It asks the **Queue** for one **Run** after the other. It is not a **Script** and sends no input to the game. **Auto** alone always means the Sushi Station's.
+_Avoid_: Main Auto, Auto (alone), daily job, daily task (that is one of the game's own)
+
+**Due list**:
+What there is to do in the game now and what comes due next, by the **Save**. The dashboard shows it and the **Daily Auto** plays it.
+_Avoid_: To-do list, task list, backlog
+
+**Due entry**:
+One thing on the **Due list**, done by one **Script**. It is short and due as often as the **Save** says, or it is a **Daily step**.
+_Avoid_: Task, job (that is a part of what one **Script** does)
+
+**Daily plan**:
+The **Daily steps** in the order in which the **Daily Auto** has them played.
+_Avoid_: Daily Queue, schedule, routine
+
+**Daily step**:
+A long **Due entry**, due once each **Game day** and played in its place in the **Daily plan**.
+_Avoid_: Step (alone), daily job, daily task
+
+**Game day**:
+The time from one daily reset to the next, by the game's clock. The app knows a new one only by a **Save** written after the reset.
+_Avoid_: Calendar day, day by the PC's clock
+
 ### The game
 
 **Game window**:
@@ -629,3 +653,77 @@ _Avoid_: baseline, old board, **Untouched layout** (that is Research's)
 **Construction page**:
 The page that shows the **Cog board**, the **Flags**, the **Buildings** and the new **Cogs** as the **Save** has them, with one row per job of **Construction Auto**: its switch, its reason, its gain and the button that runs it once. Below them is what comes later and the past **Construction Cycles**. It clicks nothing in the game itself.
 _Avoid_: Construction advisor (**Advisor** is the Sushi Station's), solver page
+
+### Alchemy
+
+**Alchemy**:
+The World 2 feature where **Bubbles**, **Vials** and **Sigils** are levelled with materials, liquids and the work of characters.
+_Avoid_: Brewing (one of its parts), W2
+
+**Cauldron**:
+One of the four colours of **Alchemy**, Power, Quicc, High-IQ and Kazam, each with its own **Bubbles**.
+_Avoid_: Column, colour
+
+**Bubble**:
+A bonus of one **Cauldron**, levelled one upgrade at a time with materials and a liquid.
+_Avoid_: Upgrade (alone), potion
+
+**Bubble order**:
+The order in which **Bubbles** get their upgrades: the **Bubble goals** first, and past those the **Bubble** whose value grows by the largest share with its next upgrade.
+_Avoid_: Buy order (that is Research's), Building order (that is Construction's), tier list, priority
+
+**Bubble goal**:
+A level one **Bubble** is brought to before the **Bubble order** goes by growth. The player sorts, adds and removes them; a **Bubble** whose value has no real limit is upgraded only by a goal.
+_Avoid_: Target, pin, cap
+
+**Particle upgrade**:
+An upgrade of a **Bubble** paid with particles in place of its materials; the liquid is still paid. It is a **Daily allowance**, open only to **Bubbles** whose materials cost enough. The game calls it "Alternate Particle Upgrade".
+_Avoid_: Atom upgrade (that raises an atom), particle bubble, daily bubble
+
+**Prisma bubble**:
+A **Bubble** made prismatic with prisma fragments, for good, which multiplies its bonus.
+_Avoid_: Super bubble, prismatic (alone)
+
+**Prisma order**:
+The player's own list of which **Bubbles** become **Prisma bubbles**, the most wanted first; the player sorts, adds and removes them, and a **Bubble** not on it is never made one. It is apart from the **Bubble order**, which cannot rank them.
+_Avoid_: Prismatic order, prisma tier list
+
+**Vial**:
+A bonus of **Alchemy** outside the **Cauldrons**, found once with an item and then levelled with it.
+_Avoid_: Bubble, bottle
+
+**Vial attempt**:
+A try to find a new **Vial**, made by dropping its item on the cauldron in the World 2 town. It is a **Daily allowance**.
+_Avoid_: Vial roll, vial upgrade (that levels a found one)
+
+**Boost**:
+One of the four upgrades of a **Cauldron** (Speed, Luck, Cost, Extra), paid with what its characters brewed.
+_Avoid_: Cauldron upgrade (**Pay 2 Win** has those too)
+
+**Pay 2 Win**:
+The game's name for the Alchemy upgrades paid with coins.
+_Avoid_: P2W, coin shop
+
+**Sigil**:
+A bonus of **Alchemy** that rises in steps, each reached by the time characters spend charging it.
+_Avoid_: Rune, seal
+
+**Alchemy post**:
+The one **Cauldron**, liquid or **Sigil** a character works at, next to whatever it does elsewhere in the game.
+_Avoid_: Job (that is a part of **Alchemy Auto**'s work), slot, station
+
+**Alchemy Auto**:
+The mode of the Alchemy **Script** that does all of its jobs in turn, one **Alchemy Cycle** per **Run**, until the player stops it. **Auto** alone always means the Sushi Station's.
+_Avoid_: Auto (alone), Alchemy bot
+
+**Alchemy Cycle**:
+One **Run** of **Alchemy Auto** in which something was due and **Alchemy** was opened for it. A **Run** that finds nothing due sends no input and is not one. **Cycle** alone always means the Sushi Station's.
+_Avoid_: Cycle (alone), round, visit
+
+**Alchemy session**:
+All the **Alchemy Cycles** of one **Alchemy Auto** **Queue item**, each with the summary it left.
+_Avoid_: Auto session (that is the Sushi Station's), history
+
+**Alchemy page**:
+The page that shows the **Bubble order**, the **Bubble goals** and the state of **Vials**, **Cauldrons**, liquids and **Sigils** as the **Save** has them, with one row per job of **Alchemy Auto**, in the order it plays them: its switch, its reason, its gain and the button that runs it once. It also shows what is left to the player, what comes later and the past **Alchemy Cycles**. It clicks nothing in the game itself.
+_Avoid_: Alchemy advisor (**Advisor** is the Sushi Station's), upgrade tab, Prisma tab

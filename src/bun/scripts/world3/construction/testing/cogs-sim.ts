@@ -38,7 +38,7 @@ export type CogsState = {
   display: number;
   /** What the game took: "flag on 3", "flag off 3", "open 3", "jewel to 7",
    *  "cog of 3 to 7", "drag 3 to 110", "trash 110", "trash all" for a click on
-   *  a page's arrow with trash on. */
+   *  a page's arrow with trash on, "trash all 15" for one on the red button. */
   did: string[];
 };
 
@@ -88,6 +88,11 @@ export type CogsOptions = {
   /** Reads that something covers: "slot 3", "count", "switch trash". */
   covered?: (read: string, cogs: CogsState) => boolean;
 };
+
+/** The red "Trash all 15 Cogs above" button, which shows while trash is on
+ *  (live Frame, 2026-12-24). */
+const isOnTrashAll = ({ x, y }: Point): boolean =>
+  x >= 7 && x <= 131 && y >= 363 && y <= 397;
 
 const PAGE_MASKS = [
   -521_426_891, -365_442_958, -580_209_319, 1_206_706_947, 694_080_162,
@@ -296,6 +301,9 @@ export const createCogsSim = (options: CogsOptions) => {
     },
     nameOf: (point) => {
       const { x, y } = point;
+      if (cogs.switches.trash && isOnTrashAll(point)) {
+        return "trash all 15";
+      }
       if (y >= 50 && y <= 84) {
         if (x >= 265 && x <= 346) {
           return "switch shelf";
@@ -334,6 +342,10 @@ export const createCogsSim = (options: CogsOptions) => {
     act: (click) => {
       boxAt = null;
       const [what, of] = click.split(" ") as [string, string | undefined];
+      if (what === "trash") {
+        cogs.did.push(click);
+        return;
+      }
       if (what === "point") {
         const [, x, y] = click.split(" ").map(Number);
         const place = laid?.trashAt({ x: x!, y: y! }, view()) ?? null;
@@ -479,7 +491,7 @@ export const createCogsSim = (options: CogsOptions) => {
     cogsTab,
   });
   let dragged = 0;
-  const { readSlots, readText } = deps.game;
+  const { readSlots, readText, readTexts } = deps.game;
   const { frameMs } = options;
   deps.game = {
     ...deps.game,
@@ -491,6 +503,11 @@ export const createCogsSim = (options: CogsOptions) => {
       },
       readText: async (...args) => {
         const seen = await readText(...args);
+        await deps.wait(frameMs);
+        return seen;
+      },
+      readTexts: async (...args) => {
+        const seen = await readTexts(...args);
         await deps.wait(frameMs);
         return seen;
       },

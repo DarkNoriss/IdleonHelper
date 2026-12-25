@@ -1,0 +1,57 @@
+# The Daily Auto works from one list of what is due, and the dashboard shows the same list
+
+_#631 and #620 of map #615. Not built. Changes ADR 0090: the **Daily plan** stays, and is now only the end of a longer list._
+
+Some things are worth doing many times a day. A **Full Building** in a **Trimmed slot** loses all it takes in until somebody pays, and the fastest one fills again in under 4 minutes. A plan played once each **Game day** is far too seldom for them. So the app works out one **Due list** from the **Save**. The dashboard shows it, and the **Daily Auto** plays it: what the player sees as to do is what gets done.
+
+The list has two kinds of **Due entry**:
+
+- **Short entries** are due whenever the Save says so, many times a day: finish and pay a Full Building, move a full **Flag**, take the **Jewel Cogs**.
+- **Daily steps** are the long Runs, due once each Game day, in the fixed order of the Daily plan: Construction with its hunt, the Sushi Station, Research, Minehead.
+
+**The Daily Auto goes to the game only when the list says that something is due**, never on a fixed beat. The short entries go first and the Daily steps last. A short entry that comes due between two Runs of a long step may go first too.
+
+**Shortest gap.** From the end of one visit for short entries to the start of the next at least 15 minutes pass. It is a setting. It does not hold up the start of the Daily plan. It is not a limit on the Autos' own looks (ADR 0093).
+
+## The list
+
+- **One table in the code, in the order of the day**, holds every entry. An entry names its **Script** and jobs, whether it is due by the Save and when it will be, what it may spend, its page, and its line in the day's summary. A Daily step has its place in the order; the player cannot change it, because the order has reasons and is reviewed like code.
+- **A switch per entry.** A new one starts switched off, until its live check has passed and the owner said yes to what it spends. An entry that is off still shows, as the player's to do.
+- **The Daily Auto knows no mechanic.** Its tests run it with made-up entries. A new mechanic is its own Script plus its entries.
+- **What is due is decided once.** The entries use the rule that the Auto and its page already share (`decideDue` of Construction, Research and Minehead). The Sushi Station has none yet that stands apart from its Script.
+- **It is worked out in a worker** (ADR 0014) in the main process, at each new Save, after each **Run** and when an entry is predicted to come due; the view only shows it.
+- **A time can be predicted**, such as when a Building will be Full, from the Save and its rates. It counts only as long after the Save as those rates are trusted. After that the list says "not known" and waits for a newer Save.
+- **A Save is minutes behind.** What a Run did is not due again by a Save from before that Run's end. An entry that failed is not asked for again before its Auto's own wait is over.
+- **"Not known" is not due.** Nothing is played on it.
+- **An entry can be due on some days only**, as the Save decides. A weekly thing needs nothing more.
+
+A Run therefore has to be asked for some of its Script's jobs only: paying a Building must not start a hunt. Construction Auto can do that already for jobs that failed.
+
+## Measured and worked out
+
+By the Construction session, from one Save of 2026-12-25 with the build rate taken as flat. Not checked again for this ADR.
+
+| Shortest gap | Levels built on day 1, of 50 | Over 7 days, of 104 | Minutes in the game on day 1 |
+| ------------ | ---------------------------- | ------------------- | ---------------------------- |
+| 5 min        | 98%                          | 99%                 | 14.5                         |
+| 15 min       | 98%                          | 99%                 | 12                           |
+| 30 min       | 94%                          | 99%                 | 10                           |
+| 60 min       | 88%                          | 97%                 | 8                            |
+| 4 h          | 50%                          | 90%                 | 3.6                          |
+
+- The burst lasts a day or two. After a week it is about 4 levels a day, after a month about 1.
+- Opening Construction on every beat, due or not, would cost 25 minutes at a 15-minute gap instead of 12.
+- Paying four Buildings took 35 s in town and 105 s from a fighting map, where a Frame takes 265 ms instead of 64 ms (measured by the supervising session, cause not known).
+
+## Considered Options
+
+- **The Daily plan once a day, and the rest left to each Auto's own looks.** This was ADR 0090 alone. Dropped: Construction Auto comes back at most once an hour after a Cycle, and the dashboard and the Autos would each say something else about what is due.
+- **The list with no shortest gap.** Rejected: it takes the game from the fighting character every few minutes for about nothing.
+- **Each Script registers itself, with a number for its place.** Rejected: the order of the day could be read nowhere.
+- **The player builds and orders the list.** Rejected: the most to build, and an order that hurts becomes possible, such as Minehead before the Research squares that help it.
+
+## Consequences
+
+- The game is taken from the player's character several times a day, not once.
+- The numbers above are for one account at one time. The gap is a setting for that reason.
+- The first new entries expected: Alchemy's Particle upgrades (its own map decides them), then claiming the CLAIM GP sign once the first four steps work. How that sign shows in the Save is not known.

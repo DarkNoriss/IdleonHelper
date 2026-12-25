@@ -38,4 +38,5 @@ Live, 2026-12-25, in 8 Runs of the `collect` mode with no room to take a **Cog**
 - A turned page costs about half a second more, and each drag or click on a Spare place at least two Frames more.
 - One gap is left: a turn in the few milliseconds between the last read and the input. The second look makes it unlikely, as the arrow's release and the timer are over by then. In the `trash` mode the switch was clicked and read on in between too, and the game takes its input in order.
 - A Construction whose trash switch cannot be read is not worked on at all. Before, the `buildings` mode went on.
-- Whoever adds a step on a Spare place uses `openSparePage`, `readOnPage` and `keepSparePage` in `way-in.ts`, not `readPage` alone.
+- Whoever adds a step on a Spare place uses `openSparePage`, `readOnPage` and `keepSparePage` in `world3/construction/way-in.ts`, not `readPage` alone.
+- Since #694 the clicks up to Construction's button on the Codex's Quick Ref tab are in `_shared/quick-ref-way-in.ts`, which other Scripts can use too. What this decision asks for stays in `world3/construction/way-in.ts`: `enterConstruction` opens Construction through the common part and then reads trash off, before anything else.

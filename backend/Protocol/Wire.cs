@@ -173,6 +173,18 @@ public record ReadTextArgs(
   string? SaveFrameTo = null,
   string? Frame = null);
 
+/// <summary>
+/// Reads each of Regions, all on one Frame, as ReadTextArgs reads its one
+/// (ADR 0081): for texts that something bright between them would run into.
+/// </summary>
+public record ReadTextsArgs(
+  List<RectDto> Regions,
+  List<TextGlyphDto> Glyphs,
+  int FillV,
+  GlyphAcceptDto Accept,
+  string? SaveFrameTo = null,
+  string? Frame = null);
+
 /// <summary>The envelope every request shares.</summary>
 public record RequestHeader(string Id, string RunId, string Op, int DeadlineMs);
 
@@ -224,6 +236,9 @@ public record TextPlaceDto(int X, int Width, string? Text, string Nearest, int B
 /// accepted at; Places lists them left to right. Frame as in ReadSlotsResult.
 /// </summary>
 public record ReadTextResult(string Text, List<TextPlaceDto> Places, string Frame);
+
+/// <summary>The Text of each region, in request order. Frame as in ReadSlotsResult.</summary>
+public record ReadTextsResult(List<string> Texts, string Frame);
 
 /// <summary>Locked: the Windows session is locked or disconnected (for the log; Frames stay fresh, ADR 0016).</summary>
 public record SessionLockedResult(bool Locked);
@@ -332,6 +347,7 @@ internal static class Parser
     ["template"] = typeof(TemplateArgs),
     ["readSlots"] = typeof(ReadSlotsArgs),
     ["readText"] = typeof(ReadTextArgs),
+    ["readTexts"] = typeof(ReadTextsArgs),
     ["sessionLocked"] = typeof(SessionLockedArgs),
     ["stillPicture"] = typeof(StillPictureArgs),
     ["keepName"] = typeof(KeepNameArgs),

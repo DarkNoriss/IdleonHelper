@@ -25,6 +25,7 @@ import {
 import { OperationCancelledError } from "../utils/cancellation-token";
 import { logger } from "../utils/logger";
 import { type RunContextStore, runContext } from "../utils/run-context";
+import { createRunAsks, type RunAsk, type RunEnd } from "./run-asks";
 
 /** What the engine needs from the app: Games for Runs, the view, transcripts. */
 export type QueueEngineDeps = {
@@ -200,6 +201,8 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
   const recordTo = new Map<string, string>();
   /** Queue items whose last Run asked to come back (ADR 0012). */
   const comingBack = new Set<string>();
+  /** Who asked for an item's next Run, and for which of its jobs (#671). */
+  const asks = createRunAsks();
   let scriptRegistry: Map<string, ScriptDescriptor> = new Map();
   let tickScheduled = false;
   let tickTimer: NodeJS.Timeout | null = null;
@@ -212,6 +215,15 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
 
   const emit = (): void => {
     deps.emit(buildSnapshot());
+  };
+
+  const tellRemoved = (): void =>
+    asks.tellRemoved((id) => queue.some((i) => i.itemId === id));
+
+  /** Moves an item of the Queue to that place in line. */
+  const moveTo = (item: QueueItem, place: number): void => {
+    queue.splice(queue.indexOf(item), 1);
+    queue.splice(place, 0, item);
   };
 
   const clearTickTimer = (): void => {
@@ -270,6 +282,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       logger.error(`queue: no descriptor for ${item.scriptId}, dropping item`);
       queue.splice(readyIndex, 1);
       emit();
+      tellRemoved();
       scheduleTick();
       return;
     }
@@ -280,6 +293,8 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
     // next Run of an item asked to record is recorded.
     const recordFolder = recordTo.get(item.itemId);
     recordTo.delete(item.itemId);
+    const ask = asks.take(item.itemId);
+    let end: RunEnd | null = null;
     const run = deps.openRun(
       { runId: item.itemId },
       recordFolder === undefined ? {} : { recordTo: recordFolder }
@@ -288,15 +303,22 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
     const ended = Promise.withResolvers<void>();
     currentRunEnded = ended.promise;
     emit();
-    logger.log(`queue: running ${item.scriptName}`);
+    logger.log(
+      `queue: running ${item.scriptName}${ask?.jobs ? `, only ${ask.jobs.join(", ")}` : ""}`
+    );
 
     try {
       const outcome = await settle(() =>
-        executeRun(item, descriptor, run, deps.watchRun)
+        executeRun(item, descriptor, run, {
+          watchRun: deps.watchRun,
+          jobs: ask?.jobs,
+        })
       );
       const cut = cutOffs.get(run);
+      const place = queue.indexOf(item);
       if (cut !== undefined) {
         finalizeCutOff(item, descriptor, cut);
+        end = { how: "cut-off", startsOver: queue.includes(item) };
       } else if (outcome.ok) {
         logger.log(`queue: completed ${item.scriptName}`);
         finalizeItem(item, {
@@ -304,13 +326,27 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
           errorMessage: null,
           nextRunAt: nextRunAtOf(outcome.value),
         });
+        end = { how: "completed", result: outcome.value };
       } else if (isCancellation(outcome.error)) {
         logger.log(`queue: cancelled ${item.scriptName}`);
         finalizeItem(item, { cancelled: true, errorMessage: null });
+        end = { how: "cancelled", runsAgain: queue.includes(item) };
       } else {
         const message = errorMessage(outcome.error);
         logger.error(`queue: failed ${item.scriptName} - ${message}`);
         finalizeItem(item, { cancelled: false, errorMessage: message });
+        end = { how: "failed", error: message };
+      }
+      asks.keep(item.itemId, ask, end);
+      // It keeps the place it was given when it was asked for. After a freeze
+      // it stands in its place already.
+      if (
+        cut === undefined &&
+        queue.includes(item) &&
+        asks.isAsked(item.itemId)
+      ) {
+        item.nextRunAt = Date.now();
+        moveTo(item, place);
       }
     } finally {
       currentRun = null;
@@ -321,6 +357,10 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
         engineState = "idle";
       }
       emit();
+      if (end !== null) {
+        asks.tell(ask, end);
+      }
+      tellRemoved();
       scheduleTick();
       ended.resolve();
     }
@@ -330,14 +370,18 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
    * Runs a script on its Game inside the Run's context, writing the Run's
    * transcript; returns what the script returned and rethrows what it threw.
    * A Run that was cut off ends as cancelled, whatever its script did.
-   * With `watchRun` it is under the Freeze check.
+   * With `watchRun` it is under the Freeze check; `jobs` are the only ones
+   * this Run was asked for, if it was.
    * A recorded Run's Recording is flushed before this returns.
    */
   const executeRun = async (
     item: Pick<QueueItem, "itemId" | "scriptId" | "scriptName" | "args">,
     descriptor: ScriptDescriptor,
     run: GameRun,
-    watchRun?: QueueEngineDeps["watchRun"]
+    {
+      watchRun,
+      jobs,
+    }: Pick<QueueEngineDeps, "watchRun"> & Pick<RunAsk, "jobs"> = {}
   ): Promise<unknown> => {
     const cleanups = new Set<ExitCleanup>();
     try {
@@ -349,6 +393,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
             game: watched?.game ?? run.game,
             save: run.save,
             args: item.args,
+            jobs,
             onExit: (cleanup) => {
               cleanups.add(cleanup);
               return () => cleanups.delete(cleanup);
@@ -786,6 +831,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       }
       emit();
       tellIfEmptied();
+      tellRemoved();
       scheduleTick();
     },
 
@@ -803,6 +849,33 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       item.args = args;
       logger.log(`queue: new args for ${item.scriptName} (${itemId})`);
       emit();
+      return true;
+    },
+
+    /**
+     * Runs a Queue item next (#671, ADR 0090): it becomes due and goes first
+     * in line. The Run in progress is not cut off, and a paused or Blocked
+     * Queue starts nothing but keeps the place. When the item itself is
+     * running, it runs once more after that, if it is still in the Queue
+     * then. Of two items asked for, the one asked for last goes first. The
+     * item's args do not change;
+     * `ask.jobs` counts for that Run only, and `ask.onEnded` hears how it
+     * ended. False when the item is not in the Queue: nobody is told then.
+     */
+    runNext: (itemId: string, ask: RunAsk = {}): boolean => {
+      const item = queue.find((i) => i.itemId === itemId);
+      if (item === undefined) {
+        return false;
+      }
+      asks.add(itemId, ask);
+      // First also before the items that only come due during a Run.
+      moveTo(item, 0);
+      if (item.status === "queued") {
+        item.nextRunAt = Date.now();
+      }
+      logger.log(`queue: ${item.scriptName} runs next (${itemId})`);
+      emit();
+      scheduleTick();
       return true;
     },
 
@@ -905,6 +978,8 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       logger.log(`queue: cleared ${before - queue.length} item(s)`);
       emit();
       tellIfEmptied();
+      // Also a Run that was asked for after the one in progress.
+      asks.tellRemoved(() => false);
       scheduleTick();
     },
 
@@ -925,6 +1000,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       logger.log(`queue: stopped ${ids.length} item(s)`);
       emit();
       tellIfEmptied();
+      tellRemoved();
       return ids;
     },
 

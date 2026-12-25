@@ -53,6 +53,10 @@ const isSpare = (place: number): boolean =>
 export const sparePage = (place: number): number | null =>
   isSpare(place) ? Math.floor((place - SPARE_FROM) / SPARE_PAGE) : null;
 
+/** Which one of its page a Spare place is, from 0. */
+export const spareOf = (place: number): number =>
+  (place - SPARE_FROM) % SPARE_PAGE;
+
 /** What is left open by the order. Each way is tried. */
 type Way = {
   /** Whether the pages are gone over from the first to the last. */

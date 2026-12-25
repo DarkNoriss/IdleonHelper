@@ -8,19 +8,17 @@ import {
   startTestBackend,
   type TestBackend,
 } from "../../../game/test-backend";
+import {
+  BOTTOM_BAR,
+  QUICK_REF_PAGE,
+  QUICK_REF_TAB,
+} from "../../_shared/quick-ref-way-in";
 import { createFrameGame } from "../../_shared/testing/frame-game";
 import {
   createConstructionSim,
   type SimOptions,
 } from "./testing/construction-sim";
-import {
-  BOTTOM_BAR,
-  closeConstruction,
-  openConstruction,
-  openTab,
-  QUICK_REF_PAGE,
-  QUICK_REF_TAB,
-} from "./way-in";
+import { closeConstruction, openConstruction, openTab } from "./way-in";
 
 const sim = (options: Partial<SimOptions> = {}) =>
   createConstructionSim({

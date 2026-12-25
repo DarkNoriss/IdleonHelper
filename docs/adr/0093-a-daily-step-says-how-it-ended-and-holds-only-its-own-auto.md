@@ -1,0 +1,46 @@
+# A Daily step says how it ended, a failed one holds nothing up, and each Auto waits only for its own step
+
+_#618, #626 and #619 of map #615. Not built. Builds on ADR 0090, 0091 and 0092._
+
+The **Daily plan** has to get through the day with nobody watching, beside Autos that look for work of their own all day. Three rules follow from that.
+
+## How a step ends (#618)
+
+A **Run** that the **Queue** calls completed may have done nothing: the Autos catch their own failures. So each **Daily step** says how it really ended:
+
+- **done**;
+- **nothing due**, with the reason. It counts as done and sends no input;
+- **failed**, with the reason. An Auto that could not tell what is due, for want of a **Save**, counts here and not as "nothing due".
+
+A step can also say **more today**: this Run is over and the step is not. Its item comes back at the time it asked for and goes first in line then; the next step waits until it has ended. The hunt needs it (ADR 0094). How often is the step's own limit, never the plan's.
+
+A failed step is noted and the next one runs. After the last step each failed one is tried once more, unless it says that another try today is not safe. After that it is left to its Auto's own waits, and the day says "failed".
+
+A long step is never cut off from outside: a cancelled Run leaves the character where it stands. Each step has its own limit and ends where that is safe. The plan only shows that it is late. Only the player ends the plan (ADR 0091).
+
+## A freeze (#626)
+
+- **The step that starts over is waited for once.** Its **Queue item** goes first in line by itself, and the plan goes on when it has ended.
+- **When the game freezes under it again, the step counts as failed** and the next one runs. The one more try at the end is left to it.
+- **A block that lasts past the next daily reset drops the old plan.** The new day's starts from its first step. The same holds for a plan that is still going then for another reason, once the Run in progress has ended. What was not played is noted as such.
+
+## The Autos beside it (#619)
+
+- **Each Auto is held only until its own step has ended**, failed or not. From then on it takes turns in the Queue as before, and its next look counts from there. The next Daily step still goes first whenever the game is free.
+- **Held means its own looks.** A short entry of a held Auto is still played (ADR 0092), and other Queue items, such as the one-use modes, take their turns as before.
+- **Turning the Daily Auto on also starts the Autos of the steps that are on**, for the rest of the day too. One that is in the Queue already is used; there is never a second.
+
+## Considered Options
+
+- **Stop the plan at the first failure.** Rejected: one lost click at 03:15 would cost the whole day.
+- **Try a failed step again at once, up to a limit.** Rejected: the others could wait for hours.
+- **A freeze ends the plan for the day.** Rejected: one freeze would cost every step left.
+- **Wait for the frozen step for as long as it takes.** Rejected: a step under which the game keeps freezing would hold up the rest.
+- **Hold every Auto until the whole plan is over.** Rejected: the Sushi Station would stand still while Research and Minehead play.
+- **Hold nothing.** Rejected: Minehead Auto looks at the reset by itself and could play before the hunt is over.
+- **The Daily Auto replaces the Autos' own looks.** Rejected: the Sushi Station can play Cycle after Cycle, which one step a day does not replace.
+
+## Consequences
+
+- The Sushi Station waits for as long as the hunt takes, about 60 minutes at most. If it plays back to back, that is **Progress** lost each day.
+- The Autos have to return how they ended beside when they come back.

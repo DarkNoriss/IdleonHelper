@@ -1,10 +1,10 @@
-// Frozen Frames for Construction Auto: the game goes on, but its Frames stay
+// Frozen Frames for an Auto: the game goes on, but its Frames stay
 // as they were. A live game never shows byte-identical Frames for long, so
 // after a few clicks that changed nothing at all in the Frame no more input
 // goes out (ADR 0012).
 
-import type { Game } from "../../../game/game";
-import { FrozenFrames } from "../../_shared/back-off";
+import type { Game } from "../../game/game";
+import { FrozenFrames } from "./back-off";
 
 const STILL_INPUTS = 3;
 
@@ -41,6 +41,7 @@ export const watchFrozen = (game: Game): Game => {
     ...game,
     readSlots: async (...args) => saw(await game.readSlots(...args)),
     readText: async (...args) => saw(await game.readText(...args)),
+    readTexts: async (...args) => saw(await game.readTexts(...args)),
     click: async (...args) => {
       sends();
       await game.click(...args);

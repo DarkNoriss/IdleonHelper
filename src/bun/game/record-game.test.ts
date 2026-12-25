@@ -132,6 +132,41 @@ describe("record mode", () => {
     ).rejects.toThrow(/step 0 has no recorded readSlots/);
   });
 
+  test("readTexts is recorded with its answer and Frame, and replay serves it", async () => {
+    const read = { texts: ["1", ""], frame: "9f2c4e0a1b3d5f67" };
+    const backend = scriptedBackend((request) =>
+      request.op === "readTexts" ? read : null
+    );
+    const folder = tempFolder();
+    const recorder = recordGame(backend.game, folder);
+    const request = {
+      regions: [
+        { x: 11, y: 136, width: 1, height: 10 },
+        { x: 17, y: 136, width: 1, height: 10 },
+      ],
+      glyphs: [
+        { text: "1", image: "ui/text/cog/digit_1" },
+        { text: "3", image: "ui/text/cog/digit_3" },
+      ],
+      fillV: 200,
+      accept: { maxDistance: 0, margin: 1 },
+    };
+
+    expect(await recorder.game.readTexts(request)).toEqual(read);
+    await recorder.saved();
+
+    const recording = await loadRecording(folder);
+    const [look] = recording.steps[0]!.looks;
+    expect(look).toMatchObject({ op: "readTexts", request, result: read });
+    expect(await isPng(look!.frame!)).toBe(true);
+    const replay = createReplayGame(recording);
+    expect(await replay.game.readTexts(request)).toEqual(read);
+    // What was not read is not "nothing printed".
+    await expect(
+      replay.game.readTexts({ ...request, regions: [] })
+    ).rejects.toThrow(/step 0 has no recorded readTexts/);
+  });
+
   test("a look that asks for its Frame at a path of its own gets it there too (#244: the Unreadable Slots' Frame)", async () => {
     const read = { slots: [], timedOut: false };
     const backend = scriptedBackend((request) =>
