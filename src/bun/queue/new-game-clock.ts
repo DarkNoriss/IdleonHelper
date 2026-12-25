@@ -2,11 +2,12 @@ import { clockOf } from "../save/game-clock";
 import type { SaveHolder, SaveSnapshot } from "../save/save-holder";
 
 /**
- * Calls `then` at each Save that the game wrote after this call (ADR 0091). The view keeps the last Save over an app start and can send it
- * with a fresh `lastUpdated`, and what the server has first may be from before
- * too. So the first Save from the server only says where the game's clock was,
- * and one with a later clock counts. The PC's clock is not asked: the game's
- * can be hours behind it. After a sign-out it starts anew.
+ * Calls `then` at each Save that the game wrote after this call (ADR 0091).
+ * The view keeps the last Save over an app start and can send it with a fresh
+ * `lastUpdated`, and what the server has first may be from before too. So the
+ * first Save from the server only says where the game's clock was, and one with
+ * a later clock counts. The PC's clock is not asked: the game's can be hours
+ * behind it. After a sign-out it starts anew.
  */
 export const onNewGameClock = (
   saves: Pick<SaveHolder, "onLive" | "onCleared">,

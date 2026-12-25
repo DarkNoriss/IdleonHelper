@@ -1,6 +1,6 @@
 # A Daily step says how it ended, a failed one holds nothing up, and each Auto waits only for its own step
 
-_#618, #626 and #619 of map #615. The four Autos return how their Run ended (#672); nothing reads it yet, and the rest is not built. Builds on ADR 0090, 0091 and 0092._
+_#618, #626 and #619 of map #615. The four Autos return how their Run ended (#672) and the Daily Auto goes by it (#675). Still open: the limit on waiting for a frozen step, and a plan that a block carries past the reset (#677). Builds on ADR 0090, 0091 and 0092._
 
 The **Daily plan** has to get through the day with nobody watching, beside Autos that look for work of their own all day. Three rules follow from that.
 
@@ -44,5 +44,10 @@ A long step is never cut off from outside: a cancelled Run leaves the character 
 
 - The Sushi Station waits for as long as the hunt takes, about 60 minutes at most. If it plays back to back, that is **Progress** lost each day.
 - The Autos return how they ended beside when they come back (`AutoResult`, #672). A Run that did some jobs and could not tell what is due for another, for want of a **Save**, says failed: not all of it is done. A Minehead buy that could not be planned is no such job once the tries are played. When the Auto comes back does not follow from this.
+- As built (#675), "held" is asked by the Queue at each turn (`isHeld`): a held item runs only when it was asked for. An Auto at work when the plan starts is not cut off, and the plan waits for it before it decides on its step. Nothing is held before a Save has told the Game day, nor while the list cannot be worked out.
+- Between two steps the plan waits for the Due list's next answer. So that the next step still goes first, the Autos of all steps wait up to 10 seconds for it; another Queue item can go before it.
+- The one more try is left out when the list says by then that nothing is due, and when the Auto left the Queue with its failure: it is off then (ADR 0091).
+- A Run whose result names `jobs` that are not all of the step's (`AutoResult`; a row that says "all" is met only by a result that names none) did not end the step, whatever its `work` says. While something else of the Script is in the Queue the step waits for that and is asked again; else it counts as failed and gets the one more try.
+- `mayTryAgain: false` and every other end hold for the one Game day. A `why` is only shown, never matched.
 - Asked for the Jewel Cogs alone, Construction Auto says failed while some are left that it could not take, for want of Ulti Cogs or of a free Spare place too: "nothing due" would count as done. It is not "more today", as the Run asks for no time of its own to come back, and the one more try at the end of the plan fits.
 - **Taking Jewel Cogs can put off the trashing.** Trash goes only by a **Save** written after the last change to the Cogs. A full **Construction Cycle** that comes after such a Run and before that Save skips the trash, and the next full one comes up to 4 hours later. Its Run says failed. Nothing is lost by it but room for Cogs in the meantime.

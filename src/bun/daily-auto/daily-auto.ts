@@ -34,6 +34,9 @@ const TRIES = 2;
 /** How long the Autos wait after a step for the list to tell of the next one,
  *  which goes before their own looks. */
 const BETWEEN_STEPS_MS = 10_000;
+/** How long "run today's now" waits for a Save that tells the day: a plan must
+ *  not start hours later, with nobody there. */
+const ONCE_WAITS_MS = 30 * 60_000;
 /** The two clocks of a Save may be seconds apart: a Save from right before the
  *  reset names the same reset, not a new day's. */
 const SAME_RESET_S = 60 * 60;
@@ -94,12 +97,23 @@ const mayFollow = ({ state, mayTryAgain, failures }: StepRecord): boolean =>
 const isLeftOver = ({ state, mayTryAgain }: StepRecord): boolean =>
   state === "skipped" || (state === "failed" && mayTryAgain);
 
+const WAITS_FOR_OTHER = "it waits for what else of its Script is in the Queue";
+
 type ReadyList = Extract<DueListState, { kind: "ready" }>;
 
 /** The list, when a step can be decided by it: not while the answer to a Run
  *  or a Save is on its way, nor by a Save kept from before the app start. */
 const settledList = (list: DueListState | null): ReadyList | null =>
   list?.kind === "ready" && !list.isUpdating && !list.isKeptSave ? list : null;
+
+/** Whether what a Run says is about all of the step's jobs (`AutoResult`). */
+const coversStep = (result: unknown, { script }: DailyStep): boolean => {
+  const did = (result as Partial<AutoResult> | null | undefined)?.jobs;
+  return (
+    did === undefined ||
+    (script.jobs !== "all" && script.jobs.every((job) => did.includes(job)))
+  );
+};
 
 const NOT_IN_QUEUE =
   "its Auto is off; start it on its page, or turn the Daily Auto off and on";
@@ -199,18 +213,23 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
   let once: "asked" | "playing" | null = null;
   /** The step whose Run the Queue was asked for and that has not ended. */
   let asked: { readonly stepId: string } | null = null;
-  /** The Due list as last published, by the Save in `today` or a later one. */
+  /** The Due list as last published. It looks at a new Save before the Daily
+   *  Auto hears of that, so it is updating by then. */
   let list: DueListState | null = null;
   /** The steps the list could not tell of, with the Save it was by first. */
   const unknownSince = new Map<string, number>();
   /** Those it can still not tell of by a later Save: the plan passes them over
    *  until it can. */
   const passedOver = new Set<string>();
+  /** The steps whose Run did a part while something else of the Script was in
+   *  the Queue: they are asked for again once that is gone. */
+  const partly = new Set<string>();
   /** Why a step is not decided yet, for the player to read. */
   const notes = new Map<string, string>();
   let moreTimer: ReturnType<typeof setTimeout> | null = null;
   let writeTimer: ReturnType<typeof setTimeout> | null = null;
   let betweenTimer: ReturnType<typeof setTimeout> | null = null;
+  let onceTimer: ReturnType<typeof setTimeout> | null = null;
   let isGoScheduled = false;
   let published = "";
 
@@ -236,10 +255,26 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
 
   /** Something else of the Script is in the Queue: what the list says of the
    *  step can change with it. */
-  const hasOther = (scriptId: string): boolean =>
-    queue
+  const hasOther = (scriptId: string): boolean => {
+    const own = autoOf(scriptId)?.itemId;
+    return queue
       .get()
-      .queue.some((item) => item.scriptId === scriptId && !queue.isAuto(item));
+      .queue.some(
+        (item) =>
+          item.scriptId === scriptId &&
+          item.itemId !== own &&
+          (item.status === "running" || !queue.isAuto(item))
+      );
+  };
+
+  /** One more try comes; not for an Auto that left the Queue with its failure:
+   *  it is off (ADR 0091). */
+  const isTriedAgain = (step: DailyStep, record: StepRecord): boolean =>
+    mayFollow(record) && autoOf(step.script.id) !== null;
+
+  /** The button can bring it back. */
+  const canRunAgain = (step: DailyStep, record: StepRecord): boolean =>
+    isLeftOver(record) && (!kept.isOn || autoOf(step.script.id) !== null);
 
   // ── The disk ─────────────────────────────────────────────────────────────
 
@@ -297,13 +332,13 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     const isPlaying = kept.isOn || once !== null;
     const on = steps
       .filter(isOnFor)
-      .map((step) => ({ id: step.id, record: recordOf(day, step) }));
-    const isComing = ({ id, record }: (typeof on)[number]): boolean =>
-      (isOpen(record) && !passedOver.has(id)) || mayFollow(record);
+      .map((step) => ({ step, id: step.id, record: recordOf(day, step) }));
+    const isComing = ({ step, id, record }: (typeof on)[number]): boolean =>
+      (isOpen(record) && !passedOver.has(id)) || isTriedAgain(step, record);
     const next =
       on.find(({ record }) => record.state === "asked") ??
       on.find((one) => one.record.state === "waiting" && isComing(one)) ??
-      on.find(({ record }) => mayFollow(record));
+      on.find(({ step, record }) => isTriedAgain(step, record));
     const isLeft = on.some(isComing);
     const state: DailyAutoState = {
       isOn: kept.isOn,
@@ -318,7 +353,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       isDayKnown: today !== null,
       canRunNow:
         isAtWork &&
-        (on.some(({ record }) => isLeftOver(record)) ||
+        (on.some(({ step, record }) => canRunAgain(step, record)) ||
           (!isPlaying && on.some(({ record }) => isOpen(record)))),
       steps: !mark.isOwner
         ? []
@@ -341,7 +376,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
                   : SHOWN[record.state],
               why: record.why ?? (isOn ? (notes.get(id) ?? null) : null),
               againAt: record.againAt,
-              isTriedAgain: isPlaying && isOn && mayFollow(record),
+              isTriedAgain: isPlaying && isOn && isTriedAgain(step, record),
             };
           }),
     };
@@ -357,9 +392,6 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
   /** Starts the Autos that turning it on is to start; one that is in the Queue
    *  is used. */
   const startAutos = (): void => {
-    if (kept.toStart.length === 0) {
-      return;
-    }
     for (const scriptId of kept.toStart) {
       const args = argsOf(scriptId);
       if (autoOf(scriptId) !== null) {
@@ -399,6 +431,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       return;
     }
     const day = dayShown();
+    const over: string[] = [];
     const borrowed = kept.borrowed.filter((scriptId) => {
       const item = autoOf(scriptId);
       if (item === null) {
@@ -417,10 +450,14 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       if (isNeeded || item.status === "running") {
         return true;
       }
-      queue.remove(item.itemId);
+      over.push(item.itemId);
       return false;
     });
     kept = { ...kept, borrowed };
+    // Last: it can call back in here.
+    for (const itemId of over) {
+      queue.remove(itemId);
+    }
   };
 
   // ── The plan ─────────────────────────────────────────────────────────────
@@ -444,6 +481,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     };
     unknownSince.clear();
     passedOver.clear();
+    partly.clear();
     log("log", "the Daily plan of a new Game day starts");
   };
 
@@ -487,13 +525,35 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       on.find(
         ({ step, record }) =>
           record.state === "waiting" && !passedOver.has(step.id)
-      ) ??
-      // An Auto that left the Queue with its failure is off (ADR 0091).
-      on.find(
-        ({ step, record }) =>
-          mayFollow(record) && autoOf(step.script.id) !== null
-      );
+      ) ?? on.find(({ step, record }) => isTriedAgain(step, record));
     return next === undefined ? null : { step: next.step, at: 0 };
+  };
+
+  /** How the step's own Run left it. One that did not do all of its jobs did
+   *  not end the step, whatever it says of those it did. */
+  const afterItsRun = (
+    step: DailyStep,
+    record: StepRecord,
+    end: RunEnd
+  ): StepRecord => {
+    const after = afterRun(record, end, now());
+    if (
+      (after.state !== "done" && after.state !== "nothingDue") ||
+      (end.how === "completed" && coversStep(end.result, step))
+    ) {
+      return after;
+    }
+    if (hasOther(step.script.id)) {
+      partly.add(step.id);
+      return { ...after, state: "waiting", why: null };
+    }
+    return {
+      ...after,
+      state: "failed",
+      why: "its Run did only a part of the step's jobs",
+      mayTryAgain: true,
+      failures: record.failures + 1,
+    };
   };
 
   const ask = (step: DailyStep, item: QueueItem): void => {
@@ -543,7 +603,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
           return;
         }
         asked = null;
-        const after = afterRun(record, end, now());
+        const after = afterItsRun(step, record, end);
         setStep(step, after);
         log(
           after.state === "failed" ? "warn" : "log",
@@ -562,8 +622,8 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
   };
 
   /** What the list says of a step that is not going on. Not due counts as done
-   *  by this alone, not by "a Run has done it": what the plan's own Run did is
-   *  in the record. */
+   *  only by the Save: one that a Run did may be of the day before, and what the
+   *  plan's own Run did is in the record. */
   const verdictOf = (
     step: DailyStep,
     entries: readonly DueEntry[]
@@ -578,14 +638,23 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       notes.set(step.id, "its Auto plays by itself now; the list says then");
       return "wait";
     }
+    if (partly.has(step.id) && hasOther(step.script.id)) {
+      notes.set(step.id, WAITS_FOR_OTHER);
+      return "wait";
+    }
+    partly.delete(step.id);
     if (entry?.state === "due") {
       return "ask";
     }
     if (entry?.state === "not due") {
       if (hasOther(step.script.id)) {
+        notes.set(step.id, WAITS_FOR_OTHER);
+        return "wait";
+      }
+      if (entry.isByRun) {
         notes.set(
           step.id,
-          "it waits for what else of its Script is in the Queue"
+          "a Run was at it just now; it waits for a Save that shows what is left"
         );
         return "wait";
       }
@@ -687,6 +756,13 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       clearTimeout(moreTimer);
       moreTimer = null;
     }
+    // One that is in the Queue is started: taken out again, it stays off.
+    if (kept.toStart.some((id) => autoOf(id) !== null)) {
+      kept = {
+        ...kept,
+        toStart: kept.toStart.filter((id) => autoOf(id) === null),
+      };
+    }
     if (
       store() &&
       today !== null &&
@@ -703,10 +779,12 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
   }
 
   /** Steps that failed or were skipped wait again. */
-  const waitAgain = (isIt: (record: StepRecord, id: string) => boolean) => {
+  const waitAgain = (
+    isIt: (record: StepRecord, step: DailyStep) => boolean
+  ) => {
     for (const step of steps) {
       const record = recordOf(kept.day, step);
-      if (isIt(record, step.id)) {
+      if (isIt(record, step)) {
         setStep(step, { ...WAITING, startedAt: record.startedAt });
       }
     }
@@ -754,8 +832,6 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     /** A Save that the game wrote after the app start. */
     saveCame: (day: GameDay): void => {
       today = day;
-      // What it said was by the Save before; the next answer is on its way.
-      list = null;
       go();
     },
 
@@ -768,7 +844,6 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     /** The next Save may be another account's. */
     signedOut: (): void => {
       today = null;
-      list = null;
       go();
     },
 
@@ -809,7 +884,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
             : kept.toStart.filter((id) => id !== step.script.id),
       };
       if (on) {
-        waitAgain(({ state }, id) => id === entryId && state === "skipped");
+        waitAgain(({ state }, { id }) => id === entryId && state === "skipped");
       }
       go();
     },
@@ -820,9 +895,19 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       if (!isAtWork) {
         return;
       }
-      waitAgain(isLeftOver);
-      if (!kept.isOn) {
-        once ??= "asked";
+      waitAgain((record, step) => canRunAgain(step, record));
+      if (!kept.isOn && once === null) {
+        once = "asked";
+        if (onceTimer !== null) {
+          clearTimeout(onceTimer);
+        }
+        onceTimer = setTimeout(() => {
+          onceTimer = null;
+          if (once === "asked") {
+            once = null;
+            go();
+          }
+        }, ONCE_WAITS_MS);
       }
       go();
     },
@@ -841,6 +926,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
      *  back. */
     queueCleared: (): void => {
       once = null;
+      kept = { ...kept, toStart: [] };
     },
 
     /** Every change of the Queue. */
@@ -881,7 +967,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
         store();
       }
       isAtWork = false;
-      for (const timer of [moreTimer, writeTimer, betweenTimer]) {
+      for (const timer of [moreTimer, writeTimer, betweenTimer, onceTimer]) {
         if (timer !== null) {
           clearTimeout(timer);
         }
@@ -889,6 +975,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       moreTimer = null;
       writeTimer = null;
       betweenTimer = null;
+      onceTimer = null;
     },
   } as const;
 };

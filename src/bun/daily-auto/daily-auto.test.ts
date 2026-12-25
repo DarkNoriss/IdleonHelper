@@ -14,7 +14,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DailyAutoState } from "../../shared/daily-auto";
 import type { DueEntry, DueListState, DueState } from "../../shared/due-list";
-import type { ScriptMap } from "../../types/scripts";
+import type { AppState, ScriptMap } from "../../types/scripts";
+import { createDueList } from "../due-list/due-list";
+import type { DueListThread } from "../due-list/due-list-thread";
+import type { DueRow } from "../due-list/entry";
 import type { Game } from "../game/game";
 import { openGameRun } from "../game/game-run";
 import { createQueueEngine } from "../queue/engine";
@@ -28,7 +31,7 @@ import {
   defineScript,
   type WorkEnd,
 } from "../scripts/define-script";
-import { delay } from "../utils/cancellation-token";
+import { createCancellationToken, delay } from "../utils/cancellation-token";
 import { createDailyAuto, type DailyStep } from "./daily-auto";
 import { KEPT_DAILY_FILE, type KeptDaily } from "./kept-daily";
 
@@ -63,7 +66,8 @@ const file = () => join(dir, KEPT_DAILY_FILE);
 const onDisk = () => JSON.parse(readFileSync(file(), "utf8")) as KeptDaily;
 
 /** How the next Runs of each Script end; "done" when none is left. */
-type Ends = Partial<Record<Id, (WorkEnd | "throws" | "nothingSaid")[]>>;
+type End = WorkEnd | "throws" | "nothingSaid" | { onlyJobs: string[] };
+type Ends = Partial<Record<Id, End[]>>;
 
 const failed = (mayTryAgain = true): WorkEnd => ({
   kind: "failed",
@@ -82,14 +86,18 @@ const startApp = ({
   startsOn = true,
   knowsArgs = true,
   mark = takeOwnerMark(dir),
+  hasRealList = false,
 }: {
   ends?: Ends;
   startsOn?: boolean;
   knowsArgs?: boolean;
   mark?: OwnerMark;
+  /** The app's own Due list, with a made-up worker. */
+  hasRealList?: boolean;
 } = {}) => {
   const ran: string[] = [];
   const says: Record<string, DueState> = {};
+  const byRun = new Set<string>();
   let isBlocked = false;
   let isDead = false;
   let holdsAnswer = false;
@@ -124,6 +132,7 @@ const startApp = ({
     emit: (snapshot) => {
       if (!isDead) {
         kept.keep(snapshot);
+        dueList?.queueChanged();
         daily.queueChanged();
       }
     },
@@ -136,8 +145,9 @@ const startApp = ({
       }
     },
     onCleared: () => daily.queueCleared(),
-    onRunEnded: () => {
-      if (!isDead) {
+    onRunEnded: (run) => {
+      dueList?.runEnded(run);
+      if (!isDead && !hasRealList) {
         update();
       }
     },
@@ -162,6 +172,7 @@ const startApp = ({
       page: "somewhere",
       spends: "flour",
       state: says[id] ?? "due",
+      isByRun: byRun.has(id),
       why: [`the list says ${says[id] ?? "due"}`],
       next: null,
     }));
@@ -200,6 +211,13 @@ const startApp = ({
           if (end === "throws") {
             throw new Error("the game is gone");
           }
+          if (typeof end === "object" && "onlyJobs" in end) {
+            return {
+              nextRunAt: Date.now() + HOUR,
+              work: { kind: "done" },
+              jobs: end.onlyJobs,
+            } satisfies AutoResult;
+          }
           const nextRunAt =
             Date.now() +
             (end !== "nothingSaid" && end.kind === "moreToday"
@@ -212,6 +230,53 @@ const startApp = ({
       })
     )
   );
+  const worker = { fails: false };
+  const dueList = hasRealList
+    ? createDueList({
+        saves,
+        openThread: () => ({
+          answer: (async () => {
+            await delay(5, createCancellationToken());
+            if (worker.fails) {
+              throw new Error("no worker");
+            }
+            return IDS.map((id) => ({
+              id,
+              told: {
+                parts: [
+                  {
+                    label: id,
+                    does: ["all"],
+                    state: says[id] ?? "due",
+                    why: `the Save says ${says[id] ?? "due"}`,
+                  },
+                ],
+                next: [],
+              },
+              error: null,
+              lacksPlan: null,
+            }));
+          }) as unknown as DueListThread["answer"],
+          dispose: () => {},
+        }),
+        state: () => ({}) as AppState,
+        autos: () => ({}),
+        lastDoneAt: () => ({}),
+        publish: (state) => daily.listCame(state),
+        log: () => {},
+        table: steps.map(({ id, name, script }): DueRow => ({
+          id,
+          kind: "step",
+          name,
+          script: { id: script.id as keyof ScriptMap, jobs: "all" },
+          due: () => null,
+          spends: "flour",
+          startsOn,
+          page: "dashboard",
+          summary: () => "",
+        })),
+      })
+    : null;
   kept.bringBack(engine);
   daily.bringBack();
   onNewGameClock(saves, (save, clock) => {
@@ -219,6 +284,15 @@ const startApp = ({
     daily.saveCame({ clock, resetAt: clock + secondsToResetOf(save)! });
   });
   saves.onCleared(daily.signedOut);
+  // As in the app: the list looks at a Save before the Daily Auto hears of it.
+  if (dueList === null) {
+    saves.onSave((save) => {
+      receivedAt = save.receivedAt;
+      update();
+    });
+  } else {
+    dueList.start();
+  }
 
   const app = {
     engine,
@@ -227,6 +301,8 @@ const startApp = ({
     ran,
     says,
     states,
+    byRun,
+    worker,
     update,
     tellList,
     state: () => states.at(-1)!,
@@ -258,14 +334,13 @@ const startApp = ({
         }),
         { fromCache }
       );
-      receivedAt = Date.now();
-      update();
     },
     crash: () => {
       if (isDead) {
         return;
       }
       isDead = true;
+      dueList?.stop();
       daily.stop();
       kept.stop();
       engine.stopAll();
@@ -466,7 +541,73 @@ describe("the Daily plan", () => {
     expect(app.step("bake")).toMatchObject({
       state: "failed",
       why: "the game is gone",
+      isTriedAgain: false,
     });
+    expect(app.state()).toMatchObject({ plan: "over", canRunNow: false });
+  });
+
+  test("lets an Auto look by itself as soon as its own step has ended", async () => {
+    const app = await startToday({
+      ends: { sweep: [{ kind: "moreToday", why: "the bin is full" }] },
+    });
+    app.daily.setOn(true);
+    await advance(3000);
+    expect(app.step("sweep").state).toBe("goesOn");
+    const held = (id: Id) =>
+      app.daily.isHeld(
+        app.engine.get().queue.find(({ scriptName }) => scriptName === id)!
+      );
+    expect([held("bake"), held("sweep"), held("paint")]).toEqual([
+      false,
+      true,
+      true,
+    ]);
+  });
+
+  test("keeps a step open whose Run did a part of its jobs, and tries it once more at the end", async () => {
+    const app = await startToday({
+      ends: { bake: [{ onlyJobs: ["bread"] }], sweep: [{ onlyJobs: [] }] },
+    });
+    app.daily.setOn(true);
+    await advance(1500);
+    expect(app.step("bake")).toMatchObject({
+      state: "failed",
+      isTriedAgain: true,
+    });
+    await advance(8000);
+    expect(app.ran).toEqual(["bake", "sweep", "paint", "bake", "sweep"]);
+    expect(app.steps()).toEqual({ bake: "done", sweep: "done", paint: "done" });
+  });
+
+  test("asks again after a part once the other item of that Script is gone", async () => {
+    const app = await startToday({ ends: { bake: [{ onlyJobs: ["bread"] }] } });
+    app.daily.setOn(true);
+    await advance(500);
+    const hunt = app.enqueue("bake", "hunt");
+    app.block(true);
+    await advance(5000);
+    expect(app.step("bake").state).toBe("next");
+    expect(app.step("bake").why).toContain("what else of its Script");
+    app.engine.remove(hunt);
+    app.block(false);
+    app.engine.goOn();
+    await advance(5000);
+    expect(app.ran).toEqual(["bake", "bake", "sweep", "paint"]);
+    expect(app.step("bake").state).toBe("done");
+  });
+
+  test("starts no Auto that the player took out before the day was known", async () => {
+    const app = startApp();
+    app.daily.setOn(true);
+    app.enqueue("bake");
+    await advance(100);
+    app.engine.remove(app.itemOf("bake"));
+    app.ran.splice(0);
+    app.save(1000, DAY_S - 1000);
+    app.save(1300, DAY_S - 1300);
+    await advance(5000);
+    expect(app.ran).toEqual(["sweep", "paint"]);
+    expect(app.step("bake").state).toBe("skipped");
   });
 });
 
@@ -487,7 +628,9 @@ describe("the Due list", () => {
       await advance(HOUR);
       expect(app.step("bake").state).not.toBe("nothingDue");
       // One that failed holds no Auto either, so its own looks go on.
-      if (list.kind !== "failed") {
+      if (list.kind === "failed") {
+        expect(app.ran.length).toBeGreaterThan(0);
+      } else {
         expect(app.ran).toEqual([]);
       }
       app.ran.splice(0);
@@ -498,6 +641,70 @@ describe("the Due list", () => {
       expect(app.step("sweep").state).toBe("done");
     }
   );
+
+  test("ends no step by what a Run of its Auto did: that can be of the day before", async () => {
+    const app = await startToday();
+    app.says.bake = "not due";
+    app.byRun.add("bake");
+    app.update();
+    app.daily.setOn(true);
+    await advance(5000);
+    expect(app.ran).toEqual([]);
+    expect(app.step("bake").state).toBe("next");
+    app.byRun.clear();
+    app.says.bake = "due";
+    app.save(1600, DAY_S - 1600);
+    await advance(5000);
+    expect(app.ran).toEqual(["bake", "sweep", "paint"]);
+  });
+
+  test("of the app: plays the plan, once, by its answers", async () => {
+    const app = await startToday({ hasRealList: true });
+    app.daily.setOn(true);
+    await advance(5000);
+    expect(app.ran).toEqual(["bake", "sweep", "paint"]);
+    expect(app.steps()).toEqual({ bake: "done", sweep: "done", paint: "done" });
+  });
+
+  test("of the app: an own look over the reset does not end the new day's step", async () => {
+    const app = await startToday({ hasRealList: true });
+    app.daily.setOn(true);
+    await advance(HOUR + 200);
+    app.ran.splice(0);
+    await advance(1000);
+    expect(app.engine.get().runningItem?.scriptName).toBe("bake");
+    app.save(DAY_S + 60, DAY_S - 60);
+    await advance(5000);
+    expect(app.ran).toEqual(["bake"]);
+    expect(app.step("bake").state).toBe("next");
+    await advance(300_000);
+    app.save(DAY_S + 360, DAY_S - 360);
+    await advance(5000);
+    expect(app.ran).toEqual(["bake", "bake", "sweep", "paint"]);
+    expect(app.step("bake").state).toBe("done");
+  });
+
+  test("of the app: one that keeps failing holds no Auto, and a Save that comes again leaves the plan going", async () => {
+    const app = await startToday({ hasRealList: true });
+    app.worker.fails = true;
+    app.save(1600, DAY_S - 1600);
+    app.daily.setOn(true);
+    await advance(1000);
+    app.save(1900, DAY_S - 1900);
+    await advance(5000);
+    expect(app.ran).toEqual(expect.arrayContaining([...IDS]));
+    app.ran.splice(0);
+    app.worker.fails = false;
+    app.save(2200, DAY_S - 2200);
+    await advance(20);
+    // The network is away for a moment.
+    app.save(2200, DAY_S - 2200, true);
+    app.save(2200, DAY_S - 2200);
+    await advance(320_000);
+    app.save(2500, DAY_S - 2500);
+    await advance(10_000);
+    expect(app.steps()).toEqual({ bake: "done", sweep: "done", paint: "done" });
+  });
 
   test("that answers late after a Run holds the next step up", async () => {
     const app = await startToday();
@@ -600,6 +807,18 @@ describe("the button", () => {
     await advance(5000);
     expect(app.ran).toEqual(["bake"]);
     expect(app.step("bake").state).toBe("done");
+  });
+
+  test("waits half an hour for a Save, and no longer", async () => {
+    const app = startApp();
+    app.daily.runNow();
+    expect(app.state().plan).toBe("waitsForSave");
+    await advance(HOUR);
+    expect(app.state()).toMatchObject({ plan: "off", canRunNow: true });
+    app.save(1000, DAY_S - 1000);
+    app.save(1300, DAY_S - 1300);
+    await advance(5000);
+    expect(app.ran).toEqual([]);
   });
 
   test("puts no further Auto in after clear all", async () => {
@@ -760,6 +979,43 @@ describe("safety", () => {
     ).toEqual([]);
   });
 
+  test("over an app start a step that goes on goes on, and what may not be tried again is not", async () => {
+    const first = await startToday({
+      ends: {
+        bake: [failed(false)],
+        sweep: [failed(), failed()],
+        paint: [{ kind: "moreToday", why: "it dries" }],
+      },
+    });
+    first.daily.setOn(true);
+    await advance(5000);
+    expect(first.step("paint").state).toBe("goesOn");
+    first.crash();
+    const second = await startToday(
+      // The first is for its Auto's own look, which its failure let go.
+      { ends: { sweep: [failed(), failed()] } },
+      2000
+    );
+    await advance(HOUR / 3);
+    const played = second.states.flatMap(({ steps }) =>
+      steps.filter(({ state }) => state === "now").map(({ id }) => id)
+    );
+    expect(new Set(played)).toEqual(new Set(["sweep", "paint"]));
+    expect(second.steps()).toEqual({
+      bake: "failed",
+      sweep: "failed",
+      paint: "done",
+    });
+    second.crash();
+    const third = await startToday({}, 3000);
+    await advance(HOUR / 3);
+    expect(
+      third.states.flatMap(({ steps }) =>
+        steps.filter(({ state }) => state === "now")
+      )
+    ).toEqual([]);
+  });
+
   test("a step that was asked for and did not start is asked for again after an app start", async () => {
     const first = await startToday();
     first.engine.pause();
@@ -782,9 +1038,9 @@ describe("safety", () => {
     const app = startApp();
     app.save(DAY_S + 50, DAY_S - 50, true);
     app.daily.runNow();
-    await advance(HOUR);
+    await advance(HOUR / 6);
     app.save(DAY_S + 100, DAY_S - 100);
-    await advance(HOUR);
+    await advance(HOUR / 6);
     expect(app.ran).toEqual([]);
     expect(app.state()).toMatchObject({
       plan: "waitsForSave",
