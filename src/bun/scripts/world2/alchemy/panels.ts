@@ -65,7 +65,7 @@ const boxOf = (index: number) => ({
 });
 /** On the edge of a box: grey, and in the colour of the panel when picked. */
 const isBoxPicked = (hsv: Hsv): boolean | null =>
-  isPanelGrey(hsv) ? false : hsv.s > 120 && hsv.v > 190 ? true : null;
+  isPanelGrey(hsv) ? false : hsv.s > 35 && hsv.v > 190 ? true : null;
 
 /** "none" when no box is picked. */
 const pickedOf = <T extends string>(
@@ -81,7 +81,7 @@ const pickedOf = <T extends string>(
 /** Of BREW and DECANT, whose colour is the one of the panel. */
 const POUR = { dx: 262, dy: 183 } as const;
 const pourLook = ({ s, v }: Hsv): ButtonLook | null =>
-  s > 60 && v > 200 ? "payable" : s < 10 && v > 170 && v < 235 ? "short" : null;
+  s > 60 && v > 200 ? "payable" : s < 10 && v > 130 && v < 235 ? "short" : null;
 
 const LEVEL_WORDS = {
   speed: 71,
@@ -134,7 +134,7 @@ const SIDES = [
   { dx: 299, dy: 139 },
 ] as const;
 const isSideLit = ({ s, v }: Hsv): boolean | null =>
-  s > 10 ? null : v > 250 ? true : isNear(v, 153) ? false : null;
+  s > 20 ? null : v > 250 ? true : isNear(v, 153) ? false : null;
 
 /** The open panel of a cauldron, null when none shows. */
 export const readCauldronPanel = async (
@@ -227,6 +227,8 @@ export const readLiquidPanel = async (
  *  of the panel. */
 const UPGRADE_WORD = {
   image: "ui/map/world-2/alchemy/upgrade_word",
+  // Where the word can stand: the button of the Particle part is above it.
+  region: { x: 300, y: 278, width: 490, height: 150 },
   matcher: {
     kind: "hsv",
     lower: { h: 0, s: 0, v: 236 },
@@ -235,7 +237,7 @@ const UPGRADE_WORD = {
 } as const;
 const WORD_AT = { dx: 291, dy: 176 } as const;
 
-const MAX_PIECE = { width: 60, height: 12, brightV: 200 } as const;
+const MAX_PIECE = { width: 52, height: 12, brightV: 200 } as const;
 /** Where the two costs start: the item, then the liquid. */
 const COSTS = [47, 165] as const;
 

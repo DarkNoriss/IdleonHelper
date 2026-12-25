@@ -313,17 +313,18 @@ export const sigilPanel = (sigil: number): Point => {
   };
 };
 
-/** Points just inside a panel, clear of its text and of the loot log, then
- *  points just outside it. */
+/** Points inside a panel, clear of its text and of the loot log, then points
+ *  outside it. Both reach to its edges: the panel of a Sigil in the right half
+ *  stands only two pixels beside that of one in the left half. */
 const INSIDE = [
   { dx: 249, dy: 6 },
-  { dx: 249, dy: 70 },
-  { dx: 6, dy: 70 },
+  { dx: 254, dy: 70 },
+  { dx: 0, dy: 70 },
   { dx: 100, dy: 3 },
 ] as const;
 const OUTSIDE = [
-  { dx: -4, dy: 70 },
-  { dx: 258, dy: 70 },
+  { dx: -2, dy: 70 },
+  { dx: 256, dy: 70 },
   { dx: 100, dy: -5 },
 ] as const;
 /** The dark blue of the panel, through which a little of the ground shows. */

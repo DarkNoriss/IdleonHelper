@@ -32,8 +32,8 @@ export const TITLES = {
   ],
 };
 
-/** "MAX LV" in place of a price, 60 x 12. */
-export const MAX_LEVEL = 1337265962;
+/** "MAX LV" in place of a price, 52 x 12. */
+export const MAX_LEVEL = -1877394302;
 
 /** The "25% off!" of "Next upgrade is 25% off!", 44 x 12. The game knows no
  *  others: a tag takes a quarter off, and 90% is the most. */

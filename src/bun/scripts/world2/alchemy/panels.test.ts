@@ -260,7 +260,7 @@ describe.skipIf(!hasBackend())("the panels of Alchemy", () => {
   });
 
   test("tells the picked Sigil by where its panel stands", async () => {
-    for (const sigil of [3, 5, 6, 17, 23]) {
+    for (const sigil of [0, 3, 5, 6, 10, 17, 23]) {
       expect(await readOpenSigil(on(`sigil-${sigil}`))).toBe(sigil);
     }
     expect(await readOpenSigil(on("p2w-none"))).toBe("none");
