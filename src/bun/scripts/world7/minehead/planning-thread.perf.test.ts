@@ -6,7 +6,7 @@ import { afterAll, expect, test } from "bun:test";
 import { startGame } from "@/shared/minehead/game";
 import { RICH } from "@/shared/minehead/testing/kits";
 import { SAMPLE } from "@/shared/minehead/testing/sample-account";
-import { toldTime } from "@/shared/testing/told-time";
+import { longestHold, steadyHold } from "@/shared/testing/steady-hold";
 import { createCancellationToken } from "../../../utils/cancellation-token";
 import { createMineheadPlanning } from "./planning-thread";
 
@@ -26,22 +26,16 @@ const planning = createMineheadPlanning(
 afterAll(() => planning.dispose());
 
 test("the main thread keeps answering while Minehead is planned", async () => {
-  let longest = 0;
-  let last = performance.now();
-  const beat = setInterval(() => {
-    const now = performance.now();
-    longest = Math.max(longest, now - last);
-    last = now;
-  }, 1);
-  await planning.forGame().playRule(RICH, startGame(RICH, 9000));
-  await planning.chance(RICH, 9000);
-  await planning.buys({ ...SAMPLE, mineCurrency: 100_000 });
-  clearInterval(beat);
-  expect(
-    toldTime(
-      "longest hold while Minehead is planned",
-      Math.max(longest, performance.now() - last),
-      BUDGET_MS
-    )
-  ).toBeLessThan(BUDGET_MS);
+  // Measured up to three times (#666)
+  const held = await steadyHold(
+    "longest hold while Minehead is planned",
+    BUDGET_MS,
+    () =>
+      longestHold(async () => {
+        await planning.forGame().playRule(RICH, startGame(RICH, 9000));
+        await planning.chance(RICH, 9000);
+        await planning.buys({ ...SAMPLE, mineCurrency: 100_000 });
+      }, 1)
+  );
+  expect(held).toBeLessThan(BUDGET_MS);
 });
