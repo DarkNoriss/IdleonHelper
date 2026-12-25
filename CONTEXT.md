@@ -672,6 +672,10 @@ _Avoid_: Bubble, bottle
 A bonus of **Alchemy** that rises in steps, each reached by the time characters spend charging it.
 _Avoid_: Rune, seal
 
+**Alchemy post**:
+The one **Cauldron**, liquid or **Sigil** a character works at, next to whatever it does elsewhere in the game.
+_Avoid_: Job (that is a part of **Alchemy Auto**'s work), slot, station
+
 **Alchemy Auto**:
 The mode of the Alchemy **Script** that does all of its jobs in turn, until the player stops it. **Auto** alone always means the Sushi Station's.
 _Avoid_: Auto (alone), Alchemy bot
