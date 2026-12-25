@@ -1,0 +1,67 @@
+import { join } from "node:path";
+import { settingsOf } from "../../../../shared/alchemy/settings";
+import type { AlchemyArgs } from "../../../../types/scripts";
+import { workersDir } from "../../../paths";
+import { delay } from "../../../utils/cancellation-token";
+import { logger } from "../../../utils/logger";
+import { always, defineScript, isAutoMode } from "../../define-script";
+import { closeLavaMessage } from "../../game-nav/lava-message";
+import { closePanels } from "../../game-nav/world-map";
+import { alchemyMemory } from "./app-memory";
+import { runParticles } from "./particles-mode";
+import { createAlchemyPlanning, PLANNING_WORKER_FILE } from "./planning-thread";
+import type { AlchemyLog } from "./way-in";
+
+const log: AlchemyLog = (level, msg) => {
+  const line = `alchemy: ${msg}`;
+  if (level === "error") {
+    logger.error(line);
+  } else if (level === "warn") {
+    logger.warn(line);
+  } else {
+    logger.log(line);
+  }
+};
+
+/**
+ * The Alchemy Script (#685); its mode is the first Run arg, the page's settings
+ * the second. A mode the player starts ignores its job's switch and keeps every
+ * limit, amount kept and skip. The screen shows what is left to do, so a mode
+ * starts over after a Game restart.
+ */
+export default defineScript<AlchemyArgs, undefined>({
+  id: "world2.alchemy.alchemy",
+  name: "Alchemy",
+  isAuto: isAutoMode,
+  startsOver: always,
+  onGameRestarted: () => alchemyMemory.forgetGame(),
+  run: async ({ game, token, save, args: [mode, settings] }) => {
+    if (mode !== "particles") {
+      log("error", `unknown mode "${String(mode)}"`);
+      return undefined;
+    }
+    const planning = createAlchemyPlanning({
+      workerPath: join(workersDir(), PLANNING_WORKER_FILE),
+      log,
+    });
+    try {
+      await runParticles(
+        {
+          game,
+          save,
+          log,
+          wait: (ms) => delay(ms, token),
+          now: Date.now,
+          closeMessage: () => closeLavaMessage(game, token, log),
+          closePanels: () => closePanels(game, token, log),
+          memory: alchemyMemory,
+          plan: (request) => planning.answer(request, token),
+        },
+        settingsOf(settings)
+      );
+    } finally {
+      planning.dispose();
+    }
+    return undefined;
+  },
+});

@@ -125,7 +125,7 @@ describe("the Daily allowances of a Save", () => {
         blockedBy: "unknown",
         lostAt: LOST_AT,
         page: "world2/alchemy",
-        script: null,
+        script: { id: "world2.alchemy.alchemy", mode: "particles" },
       },
       {
         allowance: "jewelCogs",

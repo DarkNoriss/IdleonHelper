@@ -95,3 +95,24 @@ export const reachState = async <S extends string | number>(
     }
   }
 };
+
+/** Brings a state of the screen about, or ends the job with the step's name. */
+export const reachOrStop = async <S extends string | number>(
+  deps: ReachDeps,
+  step: string,
+  state: ReachState<S>
+): Promise<void> => {
+  const { answer, clicks, state: last } = await reachState(deps, state);
+  if (answer === "there") {
+    return;
+  }
+  const sent = `${clicks} click${clicks === 1 ? "" : "s"}`;
+  if (answer === "unchanged") {
+    throw new Error(`${step}: nothing changed after ${sent}`);
+  }
+  throw new Error(
+    clicks === 0
+      ? `${step}: the screen reads ${last ?? "nothing known"}, so nothing was clicked`
+      : `${step}: what came of ${sent} cannot be told, the screen reads ${last ?? "nothing known"}`
+  );
+};

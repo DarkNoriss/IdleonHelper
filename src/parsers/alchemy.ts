@@ -62,9 +62,13 @@ const SPELUNK_ITEMS = 4;
 const GREEN_STACK = 1e7;
 
 /** Alchemy by a Save. null when it is none, or holds neither the levels nor the
- *  account's options.
+ *  account's options. `seenLevels`, by `flatIndex`, are levels of Bubbles read in
+ *  the game since: they count in all that Bubbles do to each other.
  *  @see docs/game-data/alchemy.md */
-export const parseAlchemy = (save: unknown): AlchemyData | null => {
+export const parseAlchemy = (
+  save: unknown,
+  seenLevels?: ReadonlyMap<number, number>
+): AlchemyData | null => {
   const opened = openSave(save);
   if (!opened) {
     return null;
@@ -78,7 +82,12 @@ export const parseAlchemy = (save: unknown): AlchemyData | null => {
 
   const bubbleLevels = CAULDRON_ORDER.map((_, cauldron) => {
     const row = rowOf(cauldrons?.[cauldron]);
-    return range(BUBBLES_PER_CAULDRON, (i) => readNumber(row?.[i]));
+    return range(
+      BUBBLES_PER_CAULDRON,
+      (i) =>
+        seenLevels?.get(cauldron * BUBBLES_PER_CAULDRON + i) ??
+        readNumber(row?.[i])
+    );
   });
   const vials = rowOf(cauldrons?.[VIAL_LEVELS]);
   const vialLevels = VIALS.map(({ vial }) => readNumber(vials?.[vial]));

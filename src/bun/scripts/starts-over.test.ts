@@ -22,6 +22,7 @@ const STARTS_OVER = [
   "general.closeAndCloudsave",
   "general.cloudsave.run",
   "general.storeItems.run",
+  "world2.alchemy.alchemy",
   "world2.alchemyUpgrade.run",
   "world3.construction.construction",
   "world3.trapping.collectTraps",
