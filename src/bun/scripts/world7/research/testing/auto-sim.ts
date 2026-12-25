@@ -42,7 +42,7 @@ import type { Lens } from "../../../../../types/research";
 import type { Point, Target } from "../../../../game/game";
 import { namedTargets, perTarget } from "../../../../game/game";
 import { runResearchAuto } from "../auto";
-import { createAutoMemory } from "../auto-memory";
+import { type AutoMemory, createAutoMemory } from "../auto-memory";
 import { nameOnScreen, UPGRADE } from "../grid-screen";
 import { ADJUST_SHAPES } from "../shape-screen";
 import { createSim, type SimOptions } from "./game-sim";
@@ -138,6 +138,8 @@ export const createAutoSim = (
      *  explains. */
     points?: number;
     switches?: Partial<ResearchSwitches>;
+    /** Made by the caller, over a data folder. */
+    autoMemory?: AutoMemory;
   } = {}
 ) => {
   const missing = options.missing ?? [];
@@ -392,7 +394,7 @@ export const createAutoSim = (
   };
 
   const summaries: ResearchCycleSummary[] = [];
-  const auto = createAutoMemory();
+  const auto = options.autoMemory ?? createAutoMemory();
   const plans: Parameters<typeof planJob>[0][] = [];
   const switches = { ...ALL_JOBS, ...options.switches };
   const deps: Parameters<typeof runResearchAuto>[0] = {
@@ -406,6 +408,7 @@ export const createAutoSim = (
     },
     lensJob,
     shapeJob,
+    awayFor: () => null,
     isLocked: async () => false,
     keep: (summary) => summaries.push(summary),
     clearScreen: async () => {

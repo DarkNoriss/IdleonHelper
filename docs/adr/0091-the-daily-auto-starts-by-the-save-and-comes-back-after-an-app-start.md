@@ -15,7 +15,7 @@ It also comes back by itself after an app start, and so do the Autos of its **Da
 
 **The player's last word holds, also over an app start.**
 
-- **Pause:** a **Queue** that was paused is still paused after an app start.
+- **Pause:** a **Queue** that was paused is still paused after an app start. The player pauses and resumes it at the Queue (#722). A pause cancels the Run in progress; an Auto runs again after the resume. The cancelled Run may take a moment to end, and a resume before then waits for it, so there are never two Runs of the Queue at once (#684).
 - **× and "clear all":** an Auto taken out of the Queue is off until the player starts it again or turns the Daily Auto on anew. Its steps are skipped with that reason. × on the step in progress stops that Auto, and the plan goes on.
 - **Panic** does the same to every Auto and also turns the Daily Auto off.
 - **A button "stop today's plan"** beside the switch: the Run in progress ends by itself, and the Daily Auto starts nothing more until the next Game day or until "run today's now". It stays on for tomorrow, and the Autos go on by themselves.
@@ -37,6 +37,7 @@ It also comes back by itself after an app start, and so do the Autos of its **Da
 - **A file that does not read as a whole starts nothing**, says so at the Queue and is put aside.
 - **"Moved on" is measured from the first Save of the server after the app start.** That one can be from before the start, so it only gives the clock to compare with. The Autos start at the next, about 5 minutes later.
 - An Auto that the player starts by hand waits for nothing.
+- A character that an Auto left off its map when the app died is brought home by the Auto that comes back (ADR 0110).
 
 ## While the player plays (#630)
 
