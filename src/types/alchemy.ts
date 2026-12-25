@@ -180,8 +180,10 @@ export type AlchemyData = {
   /** Level of the Equinox upgrade that turns liquid over its cap into progress
    *  of its Cap or Rate level. */
   overflowLevel: number | null;
-  /** What lies in the storage chest, by the game's own item name, over all its
-   *  slots. An item that is not in it is not here. */
+  /** What the storage chest holds over all its slots, by the game's own item
+   *  name, and the items a feature keeps in a field of its own (`Bits`,
+   *  `SailTr…`, `W6item…`, `W7item…`). An item the chest does not hold is not
+   *  here. */
   storage: Readonly<Record<string, number | null>> | null;
   /** Items with 10 million or more in one slot that the game has not counted
    *  yet: it does so when the player opens the storage. */
