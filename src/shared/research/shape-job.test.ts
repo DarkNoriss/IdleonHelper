@@ -106,10 +106,14 @@ describe("placing the Grid shapes", () => {
   it("leaves what an earlier Run left when more can be had", () => {
     const worse = moved({ 2: { x: 500, y: 300 } });
     // Both layouts are planned, so on an account that is quick to plan.
+    const account = withFewFound(KNOWN);
     const job = ask({
-      account: withFewFound(KNOWN),
+      account,
+      multiplier:
+        expPerHour(account, MULTIPLIER).value / lensSum(account).value,
       layout: { places: worse, given: false },
     });
+    expect(job.kind).toBe("place");
     expect(samePlace(job.places[2]!, FROM[2]!)).toBe(true);
   });
 
