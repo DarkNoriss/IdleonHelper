@@ -298,3 +298,58 @@ describe("what it does not see", () => {
     expect(run.cogs.did).toEqual([]);
   });
 });
+
+// The game turned two pages on one click of an arrow (ADR 0084, #627).
+describe("a page that turns twice", () => {
+  test.each([
+    ["at once", [0, 0]],
+    ["late", [40, 100]],
+    ["late, in a stall", [40, 1000]],
+  ])("%s: it collects only with the named page in view", async (_, turns) => {
+    // Page 1 to look, 2 to 8, and back to 2.
+    for (let bad = 1; bad <= 13; bad++) {
+      const seen: string[] = [];
+      const run = sim({
+        page: 2,
+        frameMs: 60,
+        free: [20, 110, ...EVERY_PLACE.slice(112, 119)],
+        turns: (nth) => (nth === bad ? turns : [0]),
+        onClick: (click, { page }) => {
+          if (click.startsWith("collect")) {
+            seen.push(`${click} on ${page}`);
+          }
+        },
+      });
+      await run.collect();
+      expect([bad, seen]).toEqual([bad, ["collect 3 on 2"]]);
+      expect(run.cogs.did).toEqual(["cog of 3 to 20"]);
+    }
+  });
+
+  test("before a click that is sent again, too", async () => {
+    const pages: number[] = [];
+    const run = sim({
+      frameMs: 60,
+      free: EVERY_PLACE.slice(20, 20 + KEPT_FREE + 1),
+      loses: (click, nth) => click === "collect 3" && nth === 1,
+      onClick: (click, state) => {
+        if (click.startsWith("collect")) {
+          pages.push(state.page);
+          state.page = pages.length === 1 ? 3 : state.page;
+        }
+      },
+    });
+    await run.collect();
+    expect(pages).toEqual([2, 2]);
+    expect(said(run)).toContain(
+      "page 3 of the Spare places shows, not 2: turn back"
+    );
+    expect(run.cogs.did).toHaveLength(1);
+  });
+});
+
+test("started with trash on, it is switched off before all else", async () => {
+  const run = sim({ switches: { trash: true } });
+  await run.collect();
+  expect(run.screen.clicks.slice(0, 2)).toEqual(["lava", "switch trash"]);
+});
