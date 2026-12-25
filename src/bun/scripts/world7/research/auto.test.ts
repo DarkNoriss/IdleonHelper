@@ -7,16 +7,21 @@ import { createBuyMemory } from "./buy-memory";
 import { createLensMemory } from "./lens-memory";
 import { createTripMemory } from "./memory";
 import { createShapeMemory } from "./shape-memory";
-import { ACCOUNT, CHARACTER, createAutoSim } from "./testing/auto-sim";
+import { ACCOUNT, CHARACTER, createAutoSim, MEDIUM } from "./testing/auto-sim";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
 type Sim = ReturnType<typeof createAutoSim>;
 
-/** A Save a minute whenever one is waited for. */
+/** A Save a minute whenever one is waited for. The planners are the real ones,
+ *  so the account is one they plan fast (#653). */
 const sim = (options: Parameters<typeof createAutoSim>[0] = {}): Sim => {
-  const run = createAutoSim(options);
+  const run = createAutoSim({
+    account: MEDIUM.account,
+    shapes: options.account ? undefined : MEDIUM.shapes,
+    ...options,
+  });
   run.saves.push(...Array<number>(20).fill(MINUTE));
   return run;
 };
@@ -26,7 +31,7 @@ const waitOf = async (run: Sim): Promise<number> => {
 };
 const jobsPlayed = ({ logs }: Sim): string[] =>
   logs.flatMap((line) =>
-    / go to Coralcave Outskirts/.test(line)
+    / go to Seaweed Street/.test(line)
       ? ["trip"]
       : / bought \S+ .* to \d+: /.test(line)
         ? ["buy"]
@@ -39,15 +44,20 @@ const jobsPlayed = ({ logs }: Sim): string[] =>
 
 describe("a Research Cycle", () => {
   test("does every job that is due, in order, and brings the character back", async () => {
-    const run = sim({ map: 305, missing: [26], rolls: 3, points: 2 });
+    const run = sim({
+      map: 305,
+      missing: [MEDIUM.missing],
+      rolls: 3,
+      points: 2,
+    });
     run.deps.game.sessionLocked = async () => false;
     await runResearchAuto(run.deps);
     expect(jobsPlayed(run)).toEqual(["trip", "buy", "buy", "lenses", "shapes"]);
     expect(run.character).toMatchObject({
       map: 305,
       auto: "on",
-      rolled: [26, 26, 26],
-      teleportedTo: [311, 300, 305],
+      rolled: Array(3).fill(MEDIUM.missing),
+      teleportedTo: [304, 303, 300, 305],
     });
     expect(run.points()).toBe(0);
     expect(run.summaries).toHaveLength(1);
@@ -58,7 +68,7 @@ describe("a Research Cycle", () => {
         { square: 48, level: 1 },
         { square: 71, level: 2 },
       ],
-      lensesMoved: 12,
+      lensesMoved: 11,
       shapesMoved: 3,
       ended: "done",
       why: null,
@@ -119,19 +129,24 @@ describe("a Research Cycle", () => {
   test("a find is planned with at once", async () => {
     const run = sim({
       map: 305,
-      missing: [26],
+      missing: [MEDIUM.missing],
       rolls: 2,
       outcomes: ["find"],
     });
     await runResearchAuto(run.deps);
-    expect(run.summaries[0]).toMatchObject({ found: [26], rollsUsed: 1 });
-    expect(run.plans.at(-1)!.account.observations[26]!.found).toBe(true);
+    expect(run.summaries[0]).toMatchObject({
+      found: [MEDIUM.missing],
+      rollsUsed: 1,
+    });
+    expect(run.plans.at(-1)!.account.observations[MEDIUM.missing]!.found).toBe(
+      true
+    );
   });
 
   test("a find on the last roll is looked for in the next Save", async () => {
     const run = sim({
       map: 305,
-      missing: [26],
+      missing: [MEDIUM.missing],
       rolls: 1,
       outcomes: ["find"],
       switches: { buy: false, lenses: false, shapes: false },
@@ -142,7 +157,12 @@ describe("a Research Cycle", () => {
 
 describe("after a restart of the app", () => {
   test("it plans again and repeats no buy and no roll", async () => {
-    const run = sim({ map: 305, missing: [26], rolls: 2, points: 2 });
+    const run = sim({
+      map: 305,
+      missing: [MEDIUM.missing],
+      rolls: 2,
+      points: 2,
+    });
     await runResearchAuto(run.deps);
     await run.later(MINUTE);
     const { bought, drags } = run.state;
@@ -178,7 +198,7 @@ describe("a job that fails", () => {
   test("a trip that goes wrong does not stop the layout", async () => {
     const run = sim({
       map: 305,
-      missing: [26],
+      missing: [MEDIUM.missing],
       rolls: 3,
       points: 0,
       outcomes: Array<"lost">(9).fill("lost"),
@@ -334,14 +354,14 @@ test("points the Save has and the screen does not are looked for once", async ()
 });
 
 test("a trip brings a layout planned less than a day ago with it", async () => {
-  const run = sim({ map: 305, missing: [26], rolls: 0, points: 0 });
+  const run = sim({ map: 305, missing: [MEDIUM.missing], rolls: 0, points: 0 });
   await runResearchAuto(run.deps);
   const { lastRuns } = run.auto.state()!;
   await run.later(20 * HOUR);
   run.character.rolls = 1;
   await run.later(MINUTE);
   await runResearchAuto(run.deps);
-  expect(run.character.rolled).toEqual([26]);
+  expect(run.character.rolled).toEqual([MEDIUM.missing]);
   expect(run.auto.state()!.lastRuns!.plan!.at).toBeGreaterThan(
     lastRuns!.plan!.at
   );
@@ -385,7 +405,7 @@ describe("the switches", () => {
   test("all off, nothing is done", async () => {
     const run = sim({
       map: 305,
-      missing: [26],
+      missing: [MEDIUM.missing],
       rolls: 3,
       points: 2,
       switches: {
