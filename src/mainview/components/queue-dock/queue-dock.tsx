@@ -7,6 +7,7 @@ import type { QueueItem, ScriptMap } from "@/types/scripts";
 import { elapsed } from "./clock";
 import { activityLine, BUTTON_TEXT, SWITCH_TEXT } from "./freeze-text";
 import { noticeText } from "./notice-text";
+import { QUEUE_NOTE_TEXT } from "./queue-note-text";
 import { QueueChip, WaitingItems } from "./waiting-items";
 
 /** While it runs, it plays the game: nothing is blocked then. */
@@ -16,6 +17,7 @@ export const QueueDock = () => {
   const queue = useMainState("queue");
   const freeze = useMainState("freeze");
   const activity = freeze?.activity ?? null;
+  const queueNote = useMainState("queueNote");
   const notices = freeze?.notices ?? [];
   const unfinished = useMainState("minehead")?.unfinished ?? null;
   const running = queue?.runningItem ?? null;
@@ -98,6 +100,12 @@ export const QueueDock = () => {
           {SWITCH_TEXT}
         </label>
       </div>
+
+      {queueNote && (
+        <div className="border-b border-border-soft px-2.5 py-1 text-[10px] text-amber">
+          {QUEUE_NOTE_TEXT[queueNote]}
+        </div>
+      )}
 
       {notices.map((notice) => (
         <div

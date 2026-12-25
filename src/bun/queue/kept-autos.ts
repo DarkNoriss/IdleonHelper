@@ -1,0 +1,268 @@
+// Which Autos are on, with their ids and settings, and whether the Queue is
+// paused, kept on disk so that an app start brings them back (#673, ADR 0091).
+// Only the owner of the data folder reads and writes it.
+
+import {
+  closeSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  writeSync,
+} from "node:fs";
+import { dirname } from "node:path";
+import { errorMessage } from "../../shared/error-message";
+import type { QueueNote } from "../../shared/queue-note";
+import type { QueueSnapshot } from "../../types/scripts";
+import { SESSION_ID } from "../scripts/_shared/session-store";
+import type { QueueEngine } from "./engine";
+import type { OwnerMark } from "./owner-mark";
+
+export const KEPT_AUTOS_FILE = "queue-autos.json";
+const VERSION = 1;
+const WRITE_AGAIN_MS = 5000;
+
+/** One Auto. The last one of a Script stays when it is taken out, as off. */
+export type KeptAuto = {
+  scriptId: string;
+  /** The Queue item's id, which its session on disk is named by. */
+  itemId: string;
+  args: unknown[];
+  isOn: boolean;
+};
+
+type KeptQueue = {
+  version: typeof VERSION;
+  isPaused: boolean;
+  autos: KeptAuto[];
+};
+
+const NOTHING: KeptQueue = { version: VERSION, isPaused: false, autos: [] };
+
+const isKeptAuto = (value: unknown): value is KeptAuto => {
+  const auto = value as Partial<KeptAuto> | null;
+  return (
+    typeof auto === "object" &&
+    auto !== null &&
+    typeof auto.scriptId === "string" &&
+    typeof auto.itemId === "string" &&
+    SESSION_ID.test(auto.itemId) &&
+    Array.isArray(auto.args) &&
+    typeof auto.isOn === "boolean"
+  );
+};
+
+/** What is on disk, or nothing when there is no file; throws when it does not
+ *  read as a whole: a part of it could miss what the player turned off. */
+const read = (file: string): KeptQueue => {
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return NOTHING;
+    }
+    throw error;
+  }
+  const kept = JSON.parse(text) as Partial<KeptQueue> | null;
+  if (
+    kept?.version !== VERSION ||
+    typeof kept.isPaused !== "boolean" ||
+    !Array.isArray(kept.autos) ||
+    !kept.autos.every(isKeptAuto)
+  ) {
+    throw new Error("it is not in the form the app writes");
+  }
+  return { version: VERSION, isPaused: kept.isPaused, autos: kept.autos };
+};
+
+/** Puts the text in the file's place in one step, so that a power cut leaves
+ *  the old file or the new one, never half of one. */
+const write = (file: string, text: string): void => {
+  mkdirSync(dirname(file), { recursive: true });
+  const fresh = `${file}.new`;
+  const opened = openSync(fresh, "w");
+  try {
+    writeSync(opened, text);
+    fsyncSync(opened);
+  } finally {
+    closeSync(opened);
+  }
+  renameSync(fresh, file);
+};
+
+export type KeptAutosDeps = {
+  file: string;
+  mark: OwnerMark;
+  /** Shows the player what is wrong with it; null when nothing is. */
+  publishNote: (note: QueueNote | null) => void;
+  log: (level: "log" | "warn" | "error", message: string) => void;
+};
+
+export const createKeptAutos = ({
+  file,
+  mark,
+  publishNote,
+  log,
+}: KeptAutosDeps) => {
+  let kept = NOTHING;
+  /** What the file says; null when that is not known. */
+  let written: string | null = null;
+  /** Between `bringBack` and `stop`, and only for the owner. */
+  let isKeeping = false;
+  let isAuto: QueueEngine["isAuto"] = () => false;
+  let latest: QueueSnapshot | null = null;
+  /** Autos that left the Queue though nobody turned them off. */
+  const lost = new Set<string>();
+  let again: ReturnType<typeof setTimeout> | null = null;
+  let note: QueueNote | null = null;
+  let isUnreadable = false;
+
+  const setNote = (next: QueueNote | null): void => {
+    if (note !== next) {
+      note = next;
+      publishNote(next);
+    }
+  };
+
+  const store = (): void => {
+    const text = JSON.stringify(kept);
+    if (text === written) {
+      return;
+    }
+    if (again !== null) {
+      clearTimeout(again);
+      again = null;
+    }
+    try {
+      write(file, text);
+      written = text;
+      setNote(isUnreadable ? "unreadable" : null);
+    } catch (error) {
+      written = null;
+      log(
+        "error",
+        `which Autos are on could not be written; tried again in ${WRITE_AGAIN_MS / 1000} s - ${errorMessage(error)}`
+      );
+      setNote("not-kept");
+      again = setTimeout(() => {
+        again = null;
+        if (isKeeping) {
+          store();
+        }
+      }, WRITE_AGAIN_MS);
+    }
+  };
+
+  /** The Autos of the Queue, and of each other Script the last one it had. */
+  const autosNow = (queue: QueueSnapshot["queue"]): KeptAuto[] => {
+    const on = queue
+      .filter(isAuto)
+      .map(({ scriptId, itemId, args }): KeptAuto => ({
+        scriptId,
+        itemId,
+        args,
+        isOn: true,
+      }));
+    const gone = new Map<string, KeptAuto>();
+    for (const auto of kept.autos) {
+      if (!on.some(({ scriptId }) => scriptId === auto.scriptId)) {
+        gone.set(auto.scriptId, {
+          ...auto,
+          isOn: auto.isOn && lost.has(auto.itemId),
+        });
+      }
+    }
+    return [...on, ...gone.values()];
+  };
+
+  /** Keeps what the Queue is now; every change of it comes here. */
+  const keep = (snapshot: QueueSnapshot): void => {
+    if (!isKeeping) {
+      return;
+    }
+    latest = snapshot;
+    kept = {
+      version: VERSION,
+      isPaused: snapshot.engineState === "paused",
+      autos: autosNow(snapshot.queue),
+    };
+    store();
+  };
+
+  /** An Auto is about to leave the Queue though nobody turned it off: it counts
+   *  as on until the player empties the Queue or starts it again. */
+  const lose = (itemId: string): void => void lost.add(itemId);
+
+  /** The player emptied the Queue: nothing is on. */
+  const forgetLost = (): void => {
+    lost.clear();
+    if (latest !== null) {
+      keep(latest);
+    }
+  };
+
+  /**
+   * At an app start, once the Scripts are registered: puts the Autos that were
+   * on back into the Queue, and pauses it if it was. From then on `keep` keeps
+   * what changes.
+   */
+  const bringBack = (
+    engine: Pick<QueueEngine, "restore" | "isAuto" | "get">
+  ): void => {
+    if (!mark.isOwner) {
+      setNote(mark.because);
+      log(
+        "warn",
+        mark.because === "other-app"
+          ? "another app that runs uses the same data folder: no Auto is brought back here, and this app keeps nothing of its Queue"
+          : `it could not be told whether another app uses the data folder: no Auto is brought back, and nothing of the Queue is kept - ${mark.error}`
+      );
+      return;
+    }
+    isAuto = engine.isAuto;
+    try {
+      kept = read(file);
+      written = JSON.stringify(kept);
+    } catch (error) {
+      log(
+        "error",
+        `which Autos were on does not read, so none is brought back (${file}) - ${errorMessage(error)}`
+      );
+      isUnreadable = true;
+      setNote("unreadable");
+      try {
+        // It must not read at a later start: the player may stop all until then.
+        renameSync(file, `${file}.unreadable`);
+        written = JSON.stringify(NOTHING);
+      } catch (renameError) {
+        log("warn", `it stays in its place - ${errorMessage(renameError)}`);
+      }
+    }
+    isKeeping = true;
+    engine.restore(
+      kept.autos.filter((auto) => auto.isOn),
+      { isPaused: kept.isPaused }
+    );
+  };
+
+  return {
+    bringBack,
+    keep,
+    lose,
+    forgetLost,
+    /** The app quits: what falls out of the Queue from now on turns nothing
+     *  off. */
+    stop: (): void => {
+      if (isKeeping && again !== null) {
+        store();
+      }
+      isKeeping = false;
+      if (again !== null) {
+        clearTimeout(again);
+        again = null;
+      }
+    },
+  } as const;
+};

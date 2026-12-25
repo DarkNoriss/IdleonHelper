@@ -47,6 +47,9 @@ export type QueueEngineDeps = {
   /** The player emptied the Queue, by ×, "clear all" or panic; not when its
    *  last item ended by itself. */
   onEmptied?: () => void;
+  /** An item left the Queue because its Run failed; the snapshot without it
+   *  is emitted after this. */
+  onFailedOut?: (itemId: string) => void;
   /**
    * Puts the Run of a Queue item under the Freeze check (#459); called inside
    * the Run's context. An ad-hoc Run and a Probe never are. Without it no Run is.
@@ -113,6 +116,11 @@ const settle = async <T>(work: () => Promise<T>): Promise<Settled<T>> => {
   } catch (error) {
     return { ok: false, error };
   }
+};
+
+/** An Auto's Queue item from before the app start. */
+export type ReturnedItem = Pick<QueueItem, "itemId" | "args"> & {
+  scriptId: string;
 };
 
 const howEnded = (
@@ -217,6 +225,19 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
     deps.emit(buildSnapshot());
   };
 
+  /** Whether a Queue item is an Auto's, which an app start brings back. */
+  const isAuto = ({
+    scriptId,
+    args,
+  }: {
+    scriptId: string;
+    args: unknown[];
+  }): boolean => scriptRegistry.get(scriptId)?.isAuto?.(args) === true;
+
+  /** Whether an item runs once its time has come. */
+  const canStart = (i: QueueItem): boolean =>
+    i.status === "queued" && i.waitsForSave !== true;
+
   const tellRemoved = (): void =>
     asks.tellRemoved((id) => queue.some((i) => i.itemId === id));
 
@@ -258,12 +279,12 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
 
     const now = Date.now();
     const readyIndex = queue.findIndex(
-      (i) => i.status === "queued" && i.nextRunAt <= now
+      (i) => canStart(i) && i.nextRunAt <= now
     );
 
     if (readyIndex === -1) {
       const future = queue
-        .filter((i) => i.status === "queued")
+        .filter(canStart)
         .map((i) => i.nextRunAt - now)
         .sort((a, b) => a - b)[0];
       if (future !== undefined && future > 0) {
@@ -336,6 +357,9 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
         logger.error(`queue: failed ${item.scriptName} - ${message}`);
         finalizeItem(item, { cancelled: false, errorMessage: message });
         end = { how: "failed", error: message };
+        if (!queue.includes(item)) {
+          deps.onFailedOut?.(item.itemId);
+        }
       }
       asks.keep(item.itemId, ask, end);
       // It keeps the place it was given when it was asked for. After a freeze
@@ -618,6 +642,67 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
           };
         },
       };
+    },
+
+    isAuto,
+
+    /**
+     * An app start (#673, ADR 0091): puts the Autos that were on back into the
+     * Queue as the same items, and pauses it if it was paused. Each waits until
+     * `releaseReturned`, also when it is asked to run next.
+     */
+    restore: (
+      items: readonly ReturnedItem[],
+      { isPaused }: { isPaused: boolean }
+    ): void => {
+      if (isPaused) {
+        engineState = "paused";
+        logger.log("queue: paused, as it was before the app start");
+      }
+      for (const { itemId, scriptId, args } of items) {
+        const descriptor = scriptRegistry.get(scriptId);
+        if (
+          !descriptor ||
+          !isAuto({ scriptId, args }) ||
+          queue.some((i) => i.itemId === itemId)
+        ) {
+          logger.warn(`queue: ${scriptId} (${itemId}) cannot be brought back`);
+          continue;
+        }
+        const now = Date.now();
+        // It had asked to come back: a pause in its first Run keeps it.
+        comingBack.add(itemId);
+        queue.push({
+          itemId,
+          scriptId: descriptor.id as keyof ScriptMap,
+          scriptName: descriptor.name,
+          args,
+          enqueuedAt: now,
+          nextRunAt: now,
+          recurring: false,
+          status: "queued",
+          waitsForSave: true,
+        });
+        logger.log(
+          `queue: ${descriptor.name} is back (${itemId}); it waits for a new Save`
+        );
+      }
+      emit();
+    },
+
+    /** A Save that the game wrote after the app start is there: what `restore`
+     *  brought back may run. */
+    releaseReturned: (): void => {
+      const returned = queue.filter((i) => i.waitsForSave);
+      if (returned.length === 0) {
+        return;
+      }
+      for (const item of returned) {
+        delete item.waitsForSave;
+      }
+      logger.log("queue: a new Save is there, the returned Autos may run");
+      emit();
+      scheduleTick();
     },
 
     /** `options.recordTo` records the item's next Run into that folder. */

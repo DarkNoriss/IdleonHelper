@@ -52,6 +52,8 @@ export type SaveHolder = SaveSource & {
   put: (json: string | null, meta: { fromCache: boolean }) => void;
   /** Tells of every new Save, from now on. A listener must not throw. */
   onSave: (listener: (save: SaveSnapshot) => void) => void;
+  /** Tells when the holder is emptied: the player signed out. */
+  onCleared: (listener: () => void) => void;
 };
 
 export const createSaveHolder = (
@@ -62,11 +64,15 @@ export const createSaveHolder = (
   let latestJson: string | null = null;
   const waiters = new Set<(save: SaveSnapshot) => void>();
   const listeners: ((save: SaveSnapshot) => void)[] = [];
+  const clearListeners: (() => void)[] = [];
 
   const put: SaveHolder["put"] = (json, { fromCache }) => {
     if (json === null) {
       latest = null;
       latestJson = null;
+      for (const listener of clearListeners) {
+        listener();
+      }
       return;
     }
     if (json === latestJson && latest !== null) {
@@ -133,6 +139,7 @@ export const createSaveHolder = (
     latest: () => latest,
     waitForNewer,
     onSave: (listener) => void listeners.push(listener),
+    onCleared: (listener) => void clearListeners.push(listener),
   };
 };
 
