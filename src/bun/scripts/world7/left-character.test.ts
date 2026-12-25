@@ -114,11 +114,8 @@ describe("the Sushi Station waits", () => {
   });
 
   /** A Run of Research that the freeze cut off on its way. */
-  const cutOffResearch = async (): Promise<void> => {
-    const before = await researchAfterRestart.beforeMode(
-      "research-2",
-      {} as never
-    );
+  const cutOffResearch = async (itemId: string): Promise<void> => {
+    const before = await researchAfterRestart.beforeMode(itemId, {} as never);
     before!.wayHome!.leaves({
       character: 3,
       map: 251,
@@ -126,18 +123,21 @@ describe("the Sushi Station waits", () => {
       auto: "on",
       place: () => "the town",
     });
-    researchAfterRestart.cutOff("research-2", true);
+    researchAfterRestart.cutOff(itemId, true);
   };
 
   test("for the way home that a cut-off Run of Research kept, while its item is in the Queue", async () => {
     queued({ itemId: "research-2", args: ["auto"] });
-    await cutOffResearch();
+    await cutOffResearch("research-2");
     // The record is of character 2: only the kept way speaks here.
     expect(awayForSushi(3)).toBe(RESEARCH);
   });
 
   test("not for that way home once its item is gone", async () => {
-    await cutOffResearch();
+    queued({ itemId: "research-3", args: ["auto"] });
+    await cutOffResearch("research-3");
+    expect(awayForSushi(3)).toBe(RESEARCH);
+    queued();
     expect(awayForSushi(3)).toBeNull();
   });
 
