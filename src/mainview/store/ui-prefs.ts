@@ -2,6 +2,11 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { OptimizerGroupMode } from "@/parsers/optimizer-core";
 import {
+  ALCHEMY_DEFAULTS,
+  type AlchemySettings,
+  settingsOf as alchemySettingsOf,
+} from "@/shared/alchemy/settings";
+import {
   CONSTRUCTION_DEFAULTS,
   settingsOf,
   type ConstructionSettings,
@@ -23,7 +28,6 @@ type BossFarmerPrefs = { iterations: string };
 type W6EmperorPrefs = { presetSlot: number | null; skipReset: boolean };
 type CardsPrefs = { slot: string };
 type AlchemyPrefs = { selections: Selections; intervalMinutes: number };
-type PrismaticPrefs = { showDone: boolean };
 type TrappingPlacePrefs = { critter: string; trap: string; timer: string };
 type TrappingCollectPrefs = { trap: string; timer: string };
 type TrappingPrefs = {
@@ -89,7 +93,8 @@ type UiPrefsState = {
   w6Emperor: W6EmperorPrefs;
   cards: CardsPrefs;
   alchemy: AlchemyPrefs;
-  prismatic: PrismaticPrefs;
+  /** The Alchemy page's settings (#645). */
+  alchemyAuto: AlchemySettings;
   trapping: TrappingPrefs;
   farming: FarmingPrefs;
   sushiAuto: SushiAutoPrefs;
@@ -112,7 +117,7 @@ type UiPrefsState = {
   setW6Emperor: (patch: Partial<W6EmperorPrefs>) => void;
   setCards: (patch: Partial<CardsPrefs>) => void;
   setAlchemy: (patch: Partial<AlchemyPrefs>) => void;
-  setPrismatic: (patch: Partial<PrismaticPrefs>) => void;
+  setAlchemyAuto: (patch: Partial<AlchemySettings>) => void;
   setTrappingPlace: (patch: Partial<TrappingPlacePrefs>) => void;
   setTrappingCollect: (patch: Partial<TrappingCollectPrefs>) => void;
   setFarming: (patch: Partial<FarmingPrefs>) => void;
@@ -147,7 +152,7 @@ export const useUiPrefsStore = create<UiPrefsState>()(
         selections: INITIAL_ALCHEMY_SELECTIONS,
         intervalMinutes: 5,
       },
-      prismatic: { showDone: false },
+      alchemyAuto: ALCHEMY_DEFAULTS,
       trapping: {
         place: { critter: "", trap: "", timer: "" },
         collect: { trap: "", timer: "" },
@@ -197,8 +202,10 @@ export const useUiPrefsStore = create<UiPrefsState>()(
       setCards: (patch) => set((s) => ({ cards: { ...s.cards, ...patch } })),
       setAlchemy: (patch) =>
         set((s) => ({ alchemy: { ...s.alchemy, ...patch } })),
-      setPrismatic: (patch) =>
-        set((s) => ({ prismatic: { ...s.prismatic, ...patch } })),
+      setAlchemyAuto: (patch) =>
+        set((s) => ({
+          alchemyAuto: { ...alchemySettingsOf(s.alchemyAuto), ...patch },
+        })),
       setTrappingPlace: (patch) =>
         set((s) => ({
           trapping: {
