@@ -11,11 +11,12 @@ export type RunEnd =
   | { how: "completed"; result: unknown }
   | { how: "failed"; error: string }
   /** Stopped by the player: for good with × and panic; after a pause an item
-   *  that has come back before runs again. */
+   *  that has come back before, or that recurs, runs again. */
   | { how: "cancelled"; runsAgain: boolean }
   /** The game froze. */
   | { how: "cut-off"; startsOver: boolean }
-  /** The item left the Queue before the Run began. */
+  /** The Run will not come: its item left the Queue first, or "clear all"
+   *  dropped it while an earlier Run of the item was in progress. */
   | { how: "removed" };
 
 /** Whether the same Run comes again, so that its asker hears of it again. */
@@ -77,9 +78,9 @@ export const createRunAsks = () => {
 
     tell: tellAsker,
 
-    /** Tells the askers of items that are no longer in the Queue. */
-    tellRemoved: (isInQueue: (itemId: string) => boolean): void => {
-      const gone = [...asks].filter(([itemId]) => !isInQueue(itemId));
+    /** Drops the asks of all items but those to keep, and tells their askers. */
+    tellRemoved: (isKept: (itemId: string) => boolean): void => {
+      const gone = [...asks].filter(([itemId]) => !isKept(itemId));
       // All are forgotten first: an asker may ask the Queue for more.
       for (const [itemId] of gone) {
         asks.delete(itemId);

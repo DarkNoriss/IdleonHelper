@@ -220,12 +220,10 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
   const tellRemoved = (): void =>
     asks.tellRemoved((id) => queue.some((i) => i.itemId === id));
 
-  /** Makes a waiting item due and first in line, also before the items that
-   *  only come due while a Run is in progress. */
-  const putNext = (item: QueueItem): void => {
-    item.nextRunAt = Date.now();
+  /** Moves an item of the Queue to that place in line. */
+  const moveTo = (item: QueueItem, place: number): void => {
     queue.splice(queue.indexOf(item), 1);
-    queue.unshift(item);
+    queue.splice(place, 0, item);
   };
 
   const clearTickTimer = (): void => {
@@ -317,6 +315,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
         })
       );
       const cut = cutOffs.get(run);
+      const place = queue.indexOf(item);
       if (cut !== undefined) {
         finalizeCutOff(item, descriptor, cut);
         end = { how: "cut-off", startsOver: queue.includes(item) };
@@ -339,13 +338,15 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
         end = { how: "failed", error: message };
       }
       asks.keep(item.itemId, ask, end);
-      // After a freeze the item stands in its place already.
+      // It keeps the place it was given when it was asked for. After a freeze
+      // it stands in its place already.
       if (
         cut === undefined &&
         queue.includes(item) &&
         asks.isAsked(item.itemId)
       ) {
-        putNext(item);
+        item.nextRunAt = Date.now();
+        moveTo(item, place);
       }
     } finally {
       currentRun = null;
@@ -855,7 +856,9 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
      * Runs a Queue item next (#671, ADR 0090): it becomes due and goes first
      * in line. The Run in progress is not cut off, and a paused or Blocked
      * Queue starts nothing but keeps the place. When the item itself is
-     * running, it runs once more after that. The item's args do not change;
+     * running, it runs once more after that, if it is still in the Queue
+     * then. Of two items asked for, the one asked for last goes first. The
+     * item's args do not change;
      * `ask.jobs` counts for that Run only, and `ask.onEnded` hears how it
      * ended. False when the item is not in the Queue: nobody is told then.
      */
@@ -865,8 +868,10 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
         return false;
       }
       asks.add(itemId, ask);
+      // First also before the items that only come due during a Run.
+      moveTo(item, 0);
       if (item.status === "queued") {
-        putNext(item);
+        item.nextRunAt = Date.now();
       }
       logger.log(`queue: ${item.scriptName} runs next (${itemId})`);
       emit();

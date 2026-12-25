@@ -119,7 +119,7 @@ const queueOf = () => {
   };
 };
 
-const COMPLETED = {
+const COMPLETED: RunEnd = {
   how: "completed",
   result: { nextRunAt: expect.any(Number), did: "work" },
 };
@@ -219,6 +219,34 @@ describe("an item asked to run next", () => {
       ["flags"],
       ["buildings"],
     ]);
+    expect(q.ends).toEqual([COMPLETED, COMPLETED]);
+  });
+});
+
+describe("two items asked for: the one asked for last goes first", () => {
+  test("while both wait", async () => {
+    const q = queueOf();
+    const a = await q.waitingAuto(["a"]);
+    const b = await q.waitingAuto(["b"]);
+    q.runNext(a);
+    q.runNext(b);
+    await advance(100);
+    expect(q.runs.map(([, args]) => args[0])).toEqual(["b", "a"]);
+  });
+
+  test.each([
+    { order: ["a", "b"], ran: ["a", "b", "a"] },
+    { order: ["b", "a"], ran: ["a", "a", "b"] },
+  ])("while a runs: $order", async ({ order, ran }) => {
+    const q = queueOf();
+    const b = await q.waitingAuto(["b"]);
+    const a = q.enqueue("auto", ["a"]);
+    await advance(5);
+    for (const name of order) {
+      q.runNext(name === "a" ? a : b);
+    }
+    await advance(100);
+    expect(q.runs.map(([, args]) => args[0])).toEqual(ran);
     expect(q.ends).toEqual([COMPLETED, COMPLETED]);
   });
 });
@@ -423,6 +451,36 @@ describe("the asker is told how the Run ended", () => {
       ]);
       expect(q.ends.slice(1)).toEqual([COMPLETED]);
     });
+  });
+
+  test("clear all while a paused Run waits to run again: removed", async () => {
+    const q = queueOf();
+    const auto = await q.waitingAuto();
+    q.runNext(auto);
+    await advance(5);
+    q.engine.pause();
+    await advance(200);
+    q.engine.clear();
+    q.engine.resume();
+    await advance(100);
+    expect(q.ran()).toEqual(["auto"]);
+    expect(q.ends).toEqual([
+      { how: "cancelled", runsAgain: true },
+      { how: "removed" },
+    ]);
+  });
+
+  test("an asker that empties the Queue on the end of its Run: nothing more runs", async () => {
+    const q = queueOf();
+    const auto = await q.waitingAuto();
+    const other = await q.waitingAuto();
+    q.engine.pause();
+    q.runNext(other);
+    q.engine.runNext(auto, { onEnded: () => q.engine.clear() });
+    q.engine.resume();
+    await advance(HOUR);
+    expect(q.ran()).toEqual(["auto"]);
+    expect(q.ends).toEqual([{ how: "removed" }]);
   });
 
   test("pause during a Run nobody asked for: it runs again whole before the one asked for", async () => {
