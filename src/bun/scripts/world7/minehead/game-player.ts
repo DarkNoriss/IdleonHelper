@@ -1139,6 +1139,8 @@ export const createGamePlayer = (
       if ((await clickTile(move)) === "life") {
         turn.end = "life";
         turn.lives = state!.lives;
+        // A stop before the next Turn shows what is kept here
+        tellStands();
         return "life";
       }
       if (!base.isMeasured && hit(kit, state!) > 0) {

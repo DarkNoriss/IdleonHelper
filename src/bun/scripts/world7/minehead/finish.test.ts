@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { PlayedGame } from "@/shared/minehead/played-game";
+import { type PlayedGame, replayTurn } from "@/shared/minehead/played-game";
 import {
   accountWith,
   LIVE,
@@ -193,6 +193,83 @@ describe("finish", () => {
     await finishGame(deps);
     expect(kept).toHaveLength(2);
     expect(states.at(-1)?.unfinished).toBeNull();
+  });
+
+  describe("the lives a stop leaves (#650)", () => {
+    /** A Turn whose first tiles are Depth Charges, stopped once `when`. */
+    const stopIn = async (
+      charges: readonly number[],
+      when: (run: ReturnType<typeof setUp>) => boolean,
+      lastLife = false
+    ) => {
+      const run = setUp({ opponent: 11 });
+      const { sim } = run;
+      sim.lay(
+        Array.from({ length: 28 }, (_, i) => (charges.includes(i) ? 0 : 5))
+      );
+      if (lastLife) {
+        Object.assign(sim.state(), { lives: 1, blocks: 0 });
+      }
+      sim.watch(() => {
+        if (when(run)) {
+          sim.token.cancel();
+        }
+      });
+      await expect(run.finish()).rejects.toBeInstanceOf(
+        OperationCancelledError
+      );
+      return {
+        unfinished: run.states.at(-1)?.unfinished,
+        message: run.logs.at(-1),
+        turn: run.kept[0]!.turns.at(-1)!,
+      };
+    };
+
+    test("are those after a Depth Charge ended the Turn", async () => {
+      const { unfinished, message, turn } = await stopIn(
+        [0, 1],
+        ({ sim }) => sim.turn() === 2
+      );
+      expect(turn).toMatchObject({ end: "life", lives: LIVE.lives - 1 });
+      expect(unfinished).toMatchObject({ lives: LIVE.lives - 1, turn: 1 });
+      expect(message).toContain(`${LIVE.lives - 1} lives left`);
+    });
+
+    test("are the same inside the Turn after it", async () => {
+      const { unfinished, message } = await stopIn(
+        [0, 1],
+        ({ sim }) => sim.sent.length === 3
+      );
+      expect(unfinished).toMatchObject({ lives: LIVE.lives - 1, turn: 2 });
+      expect(message).toContain(`${LIVE.lives - 1} lives left`);
+    });
+
+    test("are all kept when a Block was taken", async () => {
+      const { unfinished, message, turn } = await stopIn(
+        [0],
+        ({ sim }) => sim.sent.length === 2
+      );
+      expect(turn).toMatchObject({
+        end: "cut",
+        moves: [{ move: "depthCharge", took: "block" }],
+      });
+      expect(replayTurn(LIVE, turn)).toMatchObject({
+        lives: LIVE.lives,
+        blocks: LIVE.blocks - 1,
+      });
+      expect(unfinished).toMatchObject({ lives: LIVE.lives });
+      expect(message).toContain(`${LIVE.lives} lives left`);
+    });
+
+    test("are none once the last one went", async () => {
+      const { unfinished, message } = await stopIn(
+        [0],
+        ({ states }) => states.at(-1)?.unfinished?.lives === 0,
+        true
+      );
+      expect(unfinished).toMatchObject({ lives: 0 });
+      expect(message).toContain("0 lives left");
+    });
   });
 
   test("the Opponent tab wins over what was seen", async () => {
