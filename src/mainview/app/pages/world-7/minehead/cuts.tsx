@@ -1,9 +1,10 @@
 import { cn } from "@/lib/utils";
+import { CUT_NAMES } from "@/shared/minehead/plan-input";
 import type { DepthChargeCuts } from "@/types/minehead";
 import type { MineheadGlance } from "./glance";
 import type { Chances, Part } from "./plan-keeper";
 import { chanceText, partText } from "./plan-words";
-import { CUT_NAMES, UNKNOWN } from "./words";
+import { UNKNOWN } from "./words";
 
 /** The most that Legend talent 40 takes away, at level 5. */
 const LEGEND_MOST = 3;

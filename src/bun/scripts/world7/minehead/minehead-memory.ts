@@ -61,6 +61,7 @@ export const NOTHING_KEPT: MineheadState = {
   measured: null,
   triesSeen: null,
   unread: null,
+  boughtOn: null,
 };
 
 /** What a Save that came says about how old the rest is. */
@@ -87,6 +88,9 @@ export const createMineheadMemory = (
   /** The levels after buys that a Save may not show yet. */
   let bought: {
     levels: readonly (number | null)[];
+    /** The Mine Currency left then, no more than there is; null when it did
+     *  not read. */
+    currency: number | null;
     seenAt: number;
     saveClock: number | null;
   } | null = null;
@@ -99,7 +103,12 @@ export const createMineheadMemory = (
     tell();
   };
   const dropSeen = (): void =>
-    change({ measured: null, triesSeen: null, unread: null });
+    change({
+      measured: null,
+      triesSeen: null,
+      unread: null,
+      boughtOn: null,
+    });
   const buyingStoppedAt = (): number | null => now().buyingStoppedAt;
   const setStopped = (at: number | null): void => {
     if (buyingStoppedAt() !== at) {
@@ -108,6 +117,8 @@ export const createMineheadMemory = (
   };
 
   return {
+    /** All that is published. */
+    state: now,
     game: () => game,
     remember: (now: RememberedGame): void => {
       game = now;
@@ -209,6 +220,10 @@ export const createMineheadMemory = (
     /** The levels of the last buys, until a newer Save shows them. */
     levelsAhead: (): readonly (number | null)[] | null =>
       bought?.levels ?? null,
+    /** The Mine Currency left after them, for as long. */
+    currencyAhead: (): number | null => bought?.currency ?? null,
+    /** A trip was made only to buy. */
+    boughtOnly: (boughtOn: OnDay): void => change({ boughtOn }),
     /** From now on the Save says how many tries are left, when it is newer; and
      *  what was measured with another character is dropped. */
     saveCame: ({ character, clock, at }: SaveCame): void => {
@@ -236,7 +251,12 @@ export const createMineheadMemory = (
       game = null;
       isStartPressed = false;
       bought = null;
-      change({ unfinished: null, triesSeen: null, unread: null });
+      change({
+        unfinished: null,
+        triesSeen: null,
+        unread: null,
+        boughtOn: null,
+      });
     },
     /** What a start of the app shows. */
     tell,

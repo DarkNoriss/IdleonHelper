@@ -25,6 +25,8 @@ import {
   type SessionStore,
 } from "../../_shared/session-store";
 import { refuseInGame } from "../../_shared/unfinished-game";
+import { researchKeepsWayHome } from "../research/app-memory";
+import { createMineheadAutoMemory } from "./auto-memory";
 import { createLeftCharacter } from "./left-character";
 import { savedOf } from "./minehead-account";
 import { createMineheadMemory } from "./minehead-memory";
@@ -101,9 +103,27 @@ export const mineheadKeepsWayHome = mineheadAfterRestart.keepsWayHome;
 
 let store: SessionStore<PlayedGame> | null = null;
 
-/** The games played, one file a Queue item, in `<userData>/minehead/sessions`. */
+/** The games of the one-use modes, one file a Queue item, in
+ *  `<userData>/minehead/games`. Those of Minehead Auto are in its Minehead
+ *  Cycles (app-cycles.ts). */
 export const playedGames = (): SessionStore<PlayedGame> =>
-  (store ??= createSessionStore({ dir: join(folder(), "sessions") }));
+  (store ??= createSessionStore({ dir: join(folder(), "games") }));
+
+export const mineheadAuto = createMineheadAutoMemory((state) =>
+  setState("mineheadAuto", state)
+);
+
+/** Why Minehead Auto may not move the character now: Research took it off its
+ *  map, and its next Run brings it back. null when it may. */
+export const researchHasCharacter = (): string | null => {
+  const research = getState("researchAuto");
+  const isQueued = getState("queue").queue.some(
+    ({ itemId }) => itemId === research?.sessionId
+  );
+  return researchKeepsWayHome() || (isQueued && research?.leftFrom != null)
+    ? "Research took the character off its map and brings it back first"
+    : null;
+};
 
 /** For a Script that clears the screen: throws, with no input sent, when an
  *  unfinished game stands or that cannot be told. */

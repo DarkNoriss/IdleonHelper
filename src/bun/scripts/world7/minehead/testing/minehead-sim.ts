@@ -18,7 +18,7 @@ import {
   newTurn,
   startGame,
 } from "@/shared/minehead/game";
-import { opponentHp } from "@/shared/minehead/rules";
+import { baseDamageWith, opponentHp } from "@/shared/minehead/rules";
 import { type GridSize, OPPONENTS } from "@/shared/minehead/tables";
 import { seeded } from "@/shared/seeded";
 import type {
@@ -70,6 +70,7 @@ import {
   TRIES_LINE,
 } from "../tab-numbers";
 import { tileRects } from "../tile-layout";
+import { createUpgradeRows, type RowsOptions, rowsState } from "./upgrade-rows";
 
 export type SimClick = { point: Point; at: number; what: string };
 
@@ -96,6 +97,9 @@ export type SimOptions = {
   tries?: number;
   /** Depth Charges on the tab, when not those of a Turn. */
   chargesOnTab?: number;
+  /** The Upgrades tab has its rows, and the base damage follows what is
+   *  bought. Without them the levels stand still. */
+  rows?: RowsOptions & { currency: number };
   /** Whether a line of the tabs does not read, by how often the screen was
    *  opened. */
   blind?: (line: TabLine, opened: number) => boolean;
@@ -153,7 +157,8 @@ const written = (text: string, centre: number): TextRead => {
 };
 
 export const createMineheadSim = (options: SimOptions) => {
-  const { baseDamage, saves = true } = options;
+  const { saves = true } = options;
+  let { baseDamage } = options;
   let { kit } = options;
   const random = seeded(options.seed ?? 1);
   /** Square 166 saves or not as told, whatever else chance decides. */
@@ -212,6 +217,11 @@ export const createMineheadSim = (options: SimOptions) => {
       watch();
     }
   };
+
+  const rowsNow =
+    options.rows && rowsState(options.rows.account, options.rows.currency);
+  const rows =
+    options.rows && rowsNow && createUpgradeRows(options.rows, rowsNow, later);
 
   // ── The game's side of a click ───────────────────────────────────────────
 
@@ -284,6 +294,17 @@ export const createMineheadSim = (options: SimOptions) => {
     if (shown === "tab") {
       if (what === "close") {
         later(OPENS_MS, () => (shown = "town"));
+      }
+      if (tab === "upgrades" && rows !== undefined) {
+        rows.scroll(point);
+        if (rows.click(point)) {
+          baseDamage = baseDamageWith(
+            options.baseDamage,
+            options.rows!.account,
+            { ...options.rows!.account, upgradeLevels: rowsNow!.levels }
+          )!;
+          return;
+        }
       }
       for (const [name, { x, y }] of Object.entries(TAB_POINTS)) {
         if (isIn(point, [x - 75, y - 13, x + 75, y + 13])) {
@@ -371,6 +392,9 @@ export const createMineheadSim = (options: SimOptions) => {
         s: 255,
         v: 255,
       });
+      if (tab === "upgrades") {
+        rows?.paint(colours);
+      }
     }
     if (shown !== "game") {
       return colours;
@@ -469,6 +493,12 @@ export const createMineheadSim = (options: SimOptions) => {
         ([, on, at]) =>
           on === tab && at.region.x === region.x && at.region.y === region.y
       );
+      if (line === undefined && tab === "upgrades") {
+        return {
+          text: rows?.text({ region } as ReadTextRequest) ?? "",
+          places: [],
+        };
+      }
       return line === undefined || options.blind?.(line[0], opened) === true
         ? none
         : line[3];
@@ -643,6 +673,9 @@ export const createMineheadSim = (options: SimOptions) => {
     turn: () => turn,
     isWon: () => isWon,
     tries: () => tries,
+    /** The rows of the Upgrades tab; there are some only when asked for. */
+    rows: rowsNow,
+    buyClicks: () => rows?.buyClicks() ?? 0,
     /** The Opponent of each game that was started. */
     starts,
     opponent: () => opponent,

@@ -120,6 +120,8 @@ export type StartedGame = {
   baseDamage: number;
   /** The chance to win it, 0 to 1. */
   chance: number;
+  /** The share of the HP it is expected to take. */
+  expected: { mean: number; spread: number };
 };
 
 /** What ends before a Turn comes: the one before, or START. */
@@ -1029,6 +1031,7 @@ export const createGamePlayer = (
       hp,
       takenOver: started === null,
       chance: started?.chance ?? null,
+      expected: started?.expected ?? null,
       result: "stands",
       confirmed: false,
       sentAgain: 0,

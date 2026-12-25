@@ -1,13 +1,15 @@
 // The page's two rows, one per job: what to buy, and how to play. A row opens
-// to its list or its table. Each has its button once its mode works, and gets
-// its switch with Minehead Auto.
+// to its list or its table. Each has its button, and its switch: whether
+// Minehead Auto does the job.
 import type { ReactNode } from "react";
 import { Alert } from "@/components/terminal/alert";
+import { TermCheckbox } from "@/components/terminal/term-checkbox";
 import { notateNumber } from "@/lib/notateNumber";
 import { cn } from "@/lib/utils";
 import type { BuyPlan } from "@/shared/minehead/buy-plan";
 import type { LaterBuy } from "@/shared/minehead/buys-ahead";
 import type { HandTable } from "@/shared/minehead/hand-table";
+import type { AutoView } from "./auto-view";
 import { BuyAction, type BuyProps } from "./buy-action";
 import { type DueNow, DueWhy } from "./due-now";
 import type { MineheadGlance } from "./glance";
@@ -30,12 +32,33 @@ import {
 } from "./plan-words";
 import type { ShownPlan } from "./use-plan";
 
+export type SwitchProps = Pick<AutoView, "switches" | "onSwitch">;
+
+/** Whether Minehead Auto does the job. */
+export const JobSwitch = ({
+  job,
+  switches,
+  onSwitch,
+}: SwitchProps & { job: "buy" | "play" }) => (
+  <span
+    data-switch={job}
+    title="Whether Minehead Auto does this. A change counts from its next Run"
+  >
+    <TermCheckbox
+      checked={switches[job]}
+      label={<span className="text-[10.5px] text-text-dim">Minehead Auto</span>}
+      onChange={(on) => onSwitch(job, on)}
+    />
+  </span>
+);
+
 const Row = ({
   name,
   text: { now, more, gain },
   due,
   open,
   button,
+  auto,
   children,
 }: {
   name: "buy" | "play";
@@ -44,37 +67,41 @@ const Row = ({
   open?: boolean;
   /** Starts the job; a click on it does not open the row. */
   button?: ReactNode;
+  auto?: SwitchProps;
   children: ReactNode;
 }) => (
-  <details
-    className="group border-b border-border-soft last:border-b-0"
-    data-job={name}
-    open={open}
-  >
-    <summary className="flex cursor-pointer items-start gap-3 px-3 py-2.5 hover:bg-surface">
-      <span aria-hidden className="w-3 shrink-0 text-[12px] text-text-muted">
-        <span className="group-open:hidden">▸</span>
-        <span className="hidden group-open:inline">▾</span>
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-[12px] text-foreground">{now}</span>{" "}
-        <span className="block text-[10.5px] leading-[1.5] text-text-dim">
-          {more}
-        </span>{" "}
-        <DueWhy input={due} job={name} />
-      </span>
-      {gain && (
-        <span className="shrink-0 text-right text-[10.5px] text-text-dim">
-          <b className="text-success">{gain[0]}</b>{" "}
-          <span className="block">{gain[1]}</span>
+  <div className="flex border-b border-border-soft last:border-b-0">
+    <details className="group min-w-0 flex-1" data-job={name} open={open}>
+      <summary className="flex cursor-pointer items-start gap-3 px-3 py-2.5 hover:bg-surface">
+        <span aria-hidden className="w-3 shrink-0 text-[12px] text-text-muted">
+          <span className="group-open:hidden">▸</span>
+          <span className="hidden group-open:inline">▾</span>
         </span>
-      )}
-      {button && <span className="shrink-0">{button}</span>}
-    </summary>
-    <div className="flex flex-col gap-3 border-t border-border-soft bg-panel-2/40 px-4 py-3 text-[11px] leading-[1.6] text-text-dim">
-      {children}
-    </div>
-  </details>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[12px] text-foreground">{now}</span>{" "}
+          <span className="block text-[10.5px] leading-[1.5] text-text-dim">
+            {more}
+          </span>{" "}
+          <DueWhy input={due} job={name} />
+        </span>
+        {gain && (
+          <span className="shrink-0 text-right text-[10.5px] text-text-dim">
+            <b className="text-success">{gain[0]}</b>{" "}
+            <span className="block">{gain[1]}</span>
+          </span>
+        )}
+        {button && <span className="shrink-0">{button}</span>}
+      </summary>
+      <div className="flex flex-col gap-3 border-t border-border-soft bg-panel-2/40 px-4 py-3 text-[11px] leading-[1.6] text-text-dim">
+        {children}
+      </div>
+    </details>
+    {auto && (
+      <div className="shrink-0 px-3 py-3">
+        <JobSwitch {...auto} job={name} />
+      </div>
+    )}
+  </div>
 );
 
 const CELL = "py-0.5 pr-4 align-top";
@@ -256,15 +283,17 @@ const BuyRow = ({
   shown,
   buy,
   due,
+  auto,
 }: {
   shown: ShownPlan;
   buy?: BuyProps;
+  auto?: SwitchProps;
   due: DueNow;
 }) => {
   const { buys, later, ask } = shown.plan;
   const isRateKnown = ask.input.currencyPerHour !== null;
   return (
-    <Row due={due} name="buy" open text={buyText(buys)}>
+    <Row auto={auto} due={due} name="buy" open text={buyText(buys)}>
       {buy && <BuyAction {...buy} shown={shown} />}
       {buys.kind === "ready" ? (
         <>
@@ -291,6 +320,7 @@ export const Jobs = ({
   due,
   buy,
   playButton,
+  auto,
 }: {
   glance: MineheadGlance;
   shown: ShownPlan | null;
@@ -298,6 +328,8 @@ export const Jobs = ({
   /** Left out, the row has no button. */
   buy?: BuyProps;
   playButton?: ReactNode;
+  /** Left out, the rows have no switches. */
+  auto?: SwitchProps;
 }) => {
   const plan = shown?.plan ?? null;
   return (
@@ -309,8 +341,11 @@ export const Jobs = ({
         </Alert>
       )}
       <div className="overflow-hidden rounded-[5px] border border-border bg-panel font-mono">
-        {shown !== null && <BuyRow buy={buy} due={due} shown={shown} />}
+        {shown !== null && (
+          <BuyRow auto={auto} buy={buy} due={due} shown={shown} />
+        )}
         <Row
+          auto={auto}
           button={playButton}
           due={due}
           name="play"

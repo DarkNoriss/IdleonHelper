@@ -61,7 +61,7 @@ test.each(["auto", "observations", "lenses", "shapes", "buy"])(
   }
 );
 
-test.each(["finish", "play", "buy"])(
+test.each(["auto", "finish", "play", "buy"])(
   "Minehead's %s mode starts over",
   (mode) => {
     expect(byId("world7.minehead.minehead").startsOver?.([mode])).toBe(true);

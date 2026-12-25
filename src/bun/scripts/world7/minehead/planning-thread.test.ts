@@ -43,6 +43,7 @@ const here = {
   }),
   chance: planningModule.answerMinehead({ job: "chance", kit: LIVE, hp: 500 }),
   buys: planningModule.answerMinehead({ job: "buys", input: few }),
+  strength: planningModule.answerMinehead({ job: "strength", kit: LIVE }),
 };
 
 describe("Minehead's planning off the Bun main thread", () => {
@@ -54,6 +55,8 @@ describe("Minehead's planning off the Bun main thread", () => {
     expect(await planning.forGame().playRule(LIVE, start)).toEqual(here.rule);
     expect(await planning.chance(LIVE, 500)).toEqual(here.chance);
     expect(await planning.buys(few)).toEqual(here.buys);
+    expect(await planning.strength(LIVE)).toBe(here.strength);
+    expect(here.strength).toBeGreaterThan(0);
     expect(here.buys?.buys.length).toBeGreaterThan(0);
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
@@ -83,6 +86,7 @@ describe("without the planning worker", () => {
     );
     for (const ask of [
       () => planning.buys(few),
+      () => planning.strength(LIVE),
       () => planning.chance(LIVE, 500),
       () => planning.forGame().playRule(LIVE, start),
     ]) {

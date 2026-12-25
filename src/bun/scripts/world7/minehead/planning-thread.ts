@@ -34,6 +34,8 @@ export type MineheadPlanning = {
   readonly buys: (input: BuyPlanInput) => Promise<BuyPlan | null>;
   /** @param hp - The Opponent's, in base damages. */
   readonly chance: (kit: GameKit, hp: number) => Promise<ChanceToWin>;
+  /** In base damages. */
+  readonly strength: (kit: GameKit) => Promise<number>;
   /** For one game: a new game forgets the last answer. */
   readonly forGame: () => GamePlanning;
   /** Stops the worker; the Run is over. */
@@ -82,6 +84,7 @@ export const createMineheadPlanning = (
   return {
     buys: (input) => ask({ job: "buys", input }),
     chance: (kit, hp) => ask({ job: "chance", kit, hp }),
+    strength: (kit) => ask({ job: "strength", kit }),
     forGame: () => {
       let last: PlayRule | null = null;
       return {

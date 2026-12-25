@@ -114,6 +114,8 @@ export type ShopDeps = EndDeps & {
 
 export type Shop = {
   bought: () => readonly MineheadBuy[];
+  /** The Mine Currency left, no more than there is; null before it read. */
+  left: () => number | null;
   /** Whether a level was clicked for and nothing shows what came of it. */
   isUnsettled: () => boolean;
   /** Buys the list in its order. */
@@ -129,6 +131,9 @@ export const createShop = (deps: ShopDeps): Shop => {
   let header: UpgradesTab | null = null;
   /** The Mine Currency when it was first read, and what went since. */
   let purse: { start: ShownNumber; at: number; spent: number } | null = null;
+
+  /** What a row showed last, and what was spent by then. */
+  let seenLast: { have: ShownNumber; spent: number } | null = null;
 
   // ── Getting to a row ─────────────────────────────────────────────────────
 
@@ -209,6 +214,7 @@ export const createShop = (deps: ShopDeps): Shop => {
 
   /** Holds what the row shows against what the costs leave. */
   const checkPurse = (have: ShownNumber): void => {
+    seenLast = { have, spent: purse?.spent ?? 0 };
     if (purse === null) {
       purse = { start: have, at: now(), spent: 0 };
       return;
@@ -357,6 +363,14 @@ export const createShop = (deps: ShopDeps): Shop => {
 
   return {
     bought: () => bought,
+    left: () => {
+      if (seenLast === null) {
+        return null;
+      }
+      const { have, spent } = seenLast;
+      const since = (purse?.spent ?? 0) - spent + (unsettled?.cost ?? 0);
+      return Math.max(0, have.value - have.step - since);
+    },
     isUnsettled: () => unsettled !== null,
     buy: async (list) => {
       try {
