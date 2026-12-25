@@ -17,7 +17,10 @@ import { GEM_SHOP } from "../../../../shared/construction/testing/sample";
 import { trashable } from "../../../../shared/construction/trash-list";
 import type { DueListState } from "../../../../shared/due-list";
 import type { RawJson } from "../../../../types/raw-json";
-import type { ConstructionHuntState } from "../../../../types/scripts";
+import type {
+  ConstructionHuntState,
+  QueueItem,
+} from "../../../../types/scripts";
 import { createDueList } from "../../../due-list/due-list";
 import { type DueRow, summaryLine } from "../../../due-list/entry";
 import { stateWith } from "../../../due-list/testing/facts";
@@ -44,6 +47,11 @@ const SETTINGS: ConstructionSettings = {
 /** A weak Ulti Cog: the next Save shows it as Surplus. */
 const NEW_COG = { name: "Cog3A00", numbers: { a: 13_000 } };
 
+const HUNT_ITEM: Pick<QueueItem, "scriptId" | "args"> = {
+  scriptId: "world3.construction.construction",
+  args: ["hunt", SETTINGS],
+};
+
 type Data = Record<string, unknown>;
 
 const optLacc = (jewelCogsTaken: number): number[] =>
@@ -69,12 +77,15 @@ type SimOptions = Partial<CogsOptions> & {
 /** The hunt over many Saves: each new one has the Cogs where they lie in the
  *  simulated game then, on one clock. */
 const world = ({
+  beforeLook = async () => {},
   edit = (look) => look,
   isGoodBoard = false,
   sim = {},
 }: {
   /** No plan gains anything, so the plan uses only what lies on the board. */
   isGoodBoard?: boolean;
+  /** While the hunt plans, and Construction Auto too. */
+  beforeLook?: (of: "hunt" | "auto") => Promise<void>;
   edit?: (look: HuntLook) => HuntLook;
   sim?: SimOptions;
 } = {}) => {
@@ -179,6 +190,7 @@ const world = ({
         settings,
         isByHand,
         look: async (request) => {
+          await beforeLook("hunt");
           const look = lookJob({
             ...request,
             ask: "look",
@@ -221,8 +233,11 @@ const world = ({
         sessionId: "auto",
         settings,
         jobs,
-        look: async (request) => lookJob({ ...request, steps: 400 }),
-        isHunting: () => isHunting,
+        look: async (request) => {
+          await beforeLook("auto");
+          return lookJob({ ...request, steps: 400 });
+        },
+        isHunting: () => hunt.isOn(isHunting ? [HUNT_ITEM] : []),
       }),
     pass: (ms: number) => run.deps.wait(ms),
     /** The game writes a Save, 5 minutes on, and the app gets it. */
@@ -648,30 +663,26 @@ const dueAfter = async (
   jobs?: readonly string[]
 ): Promise<string[]> => {
   const scriptId = "world3.construction.construction";
-  const table = CONSTRUCTION_JOBS.map(
-    (job): DueRow => ({
-      id: job,
-      kind: "short",
-      step: null,
-      name: job,
-      script: { id: scriptId, jobs: [job] },
-      due: () => null,
-      spends: "nothing",
-      page: "dashboard",
-      summary: summaryLine(job, "done"),
-    })
-  );
-  const raw = CONSTRUCTION_JOBS.map(
-    (job): RawEntry => ({
-      id: job,
-      told: {
-        parts: [{ label: job, does: [job], state: "due", why: "a test" }],
-        next: [],
-      },
-      error: null,
-      lacksPlan: null,
-    })
-  );
+  const table = CONSTRUCTION_JOBS.map((job): DueRow => ({
+    id: job,
+    kind: "short",
+    step: null,
+    name: job,
+    script: { id: scriptId, jobs: [job] },
+    due: () => null,
+    spends: "nothing",
+    page: "dashboard",
+    summary: summaryLine(job, "done"),
+  }));
+  const raw = CONSTRUCTION_JOBS.map((job): RawEntry => ({
+    id: job,
+    told: {
+      parts: [{ label: job, does: [job], state: "due", why: "a test" }],
+      next: [],
+    },
+    error: null,
+    lacksPlan: null,
+  }));
   const states: DueListState[] = [];
   const saves = createSaveHolder();
   const list = createDueList({
@@ -729,8 +740,12 @@ describe("Construction Auto beside it", () => {
     expect(done.work).toEqual({ kind: "done" });
     expect(await dueAfter(done)).toEqual(["trash", "board", "collect"]);
 
-    // A second one finds nothing to do.
-    const idle = await run.playAuto(settings, { isHunting: true });
+    // One that finds nothing to do.
+    const switches = { ...ALL_JOBS, buildings: false };
+    const idle = await run.playAuto(
+      { ...settings, switches },
+      { isHunting: true }
+    );
     expect(idle.work.kind).toBe("nothingDue");
     expect(await dueAfter(idle)).toEqual(["trash", "board", "collect"]);
 
@@ -739,6 +754,59 @@ describe("Construction Auto beside it", () => {
     const asked = await run.playAuto(settings, { isHunting: true, jobs });
     expect(await dueAfter(asked, jobs)).toEqual([...CONSTRUCTION_JOBS]);
     expect(run.did()).toEqual([]);
+  });
+
+  const byAuto = { ...SETTINGS, hunt: false };
+
+  test("a hunt Run that is in no Queue holds it off just as well", async () => {
+    let beside: AutoResult | null = null;
+    const run: World = world({
+      beforeLook: async (of) => {
+        if (of === "hunt") {
+          beside = await run.playAuto(byAuto);
+          expect(run.did()).toEqual([]);
+        }
+      },
+    });
+    await run.play();
+    expect(beside).toMatchObject({ jobs: ["buildings", "flags"] });
+    expect(run.kept[0]!.jobs).toEqual(["buildings"]);
+    // The hunt's own Run went on after it.
+    expect(kinds(run.did())).toEqual(["trash", "drag", "jewel", "cog"]);
+    expect(run.hunt.isOn([])).toBe(false);
+  });
+
+  test("one that begins while it plans holds it off too", async () => {
+    let leave = (): void => {};
+    const run: World = world({
+      beforeLook: async () => {
+        leave = run.hunt.enter();
+      },
+    });
+    const end = await run.playAuto(byAuto);
+    leave();
+    expect(end.jobs).toEqual(["buildings", "flags"]);
+    expect(run.did()).toEqual([]);
+  });
+
+  test("a hunt Run that is cancelled, fails or throws holds nothing off after it", async () => {
+    let error = new OperationCancelledError() as Error;
+    const run: World = world({
+      beforeLook: async () => {
+        expect(run.hunt.isOn([])).toBe(true);
+        throw error;
+      },
+    });
+    await expect(run.play()).rejects.toBe(error);
+    expect(run.hunt.isOn([])).toBe(false);
+    error = new Error("no memory");
+    expect((await run.play()).work.kind).toBe("failed");
+    expect(run.hunt.isOn([])).toBe(false);
+    run.hunt.begin = () => {
+      throw error;
+    };
+    await expect(run.play()).rejects.toBe(error);
+    expect(run.hunt.isOn([])).toBe(false);
   });
 
   test("without a hunt its whole Run covers all of them", async () => {

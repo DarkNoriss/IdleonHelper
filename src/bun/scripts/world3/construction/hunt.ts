@@ -94,7 +94,18 @@ const MOST_FROZEN = 3;
 /** Nothing more is trashed today. */
 class Doubt extends Error {}
 
-export const runCogHunt = async (given: HuntDeps): Promise<HuntResult> => {
+/** One Run of the hunt. However it ends, Construction Auto is held off its jobs
+ *  until then. */
+export const runCogHunt = async (deps: HuntDeps): Promise<HuntResult> => {
+  const leave = deps.hunt.enter();
+  try {
+    return await playRound(deps);
+  } finally {
+    leave();
+  }
+};
+
+const playRound = async (given: HuntDeps): Promise<HuntResult> => {
   const deps = { ...given, game: watchFrozen(given.game) };
   const { auto, hunt, log, memory, now, publish, save, settings } = deps;
 

@@ -1,6 +1,5 @@
 // What the Cog hunt keeps between its Runs while the app runs (#668): its
-// counts. After a restart of the app it starts anew. Whether one is on is the
-// Queue's to say.
+// counts, and whether one is on. After a restart of the app it starts anew.
 
 import { FROZEN_WAIT } from "../../../../shared/construction/due";
 import { type HuntCounts, newHunt } from "../../../../shared/construction/hunt";
@@ -13,12 +12,14 @@ import { backOffWait, createBackOffState } from "../../_shared/back-off";
 
 const SCRIPT_ID: keyof ScriptMap = "world3.construction.construction";
 
-/** Whether a hunt is on: from when it is put in the Queue until its item leaves
- *  it, however that comes. The page and the Due list go by the same. */
+/** Whether a hunt is in the Queue: from when it is put there until its item
+ *  leaves it, however that comes. The page and the Due list go by the same. */
 export const isHuntQueued = (
   queue: readonly Pick<QueueItem, "scriptId" | "args">[]
 ): boolean =>
-  queue.some(({ scriptId, args }) => scriptId === SCRIPT_ID && args[0] === "hunt");
+  queue.some(
+    ({ scriptId, args }) => scriptId === SCRIPT_ID && args[0] === "hunt"
+  );
 
 export const createHuntMemory = (
   publish: (state: ConstructionHuntState) => void = () => {}
@@ -31,6 +32,8 @@ export const createHuntMemory = (
   let frozen = createBackOffState();
   /** Runs of a closing hunt that Frozen Frames ended. */
   let frozenClosing = 0;
+  /** The hunt Runs that go on now, of the Queue and ad hoc. */
+  let runs = 0;
   /** The hunts that a later start took the place of. */
   const replaced = new Set<string>();
 
@@ -50,6 +53,17 @@ export const createHuntMemory = (
   };
 
   return {
+    /** Marks that a hunt Run goes on, until what it returns is called. */
+    enter: (): (() => void) => {
+      runs++;
+      return () => {
+        runs--;
+      };
+    },
+    /** Whether Construction Auto has to leave trash, board and collecting. An
+     *  ad-hoc Run is in no Queue, and can go on beside a Run of the Queue. */
+    isOn: (queue: Parameters<typeof isHuntQueued>[0]): boolean =>
+      runs > 0 || isHuntQueued(queue),
     /** A Run begins. False when a later start has taken this hunt's place. */
     begin: (id: string, now: number): boolean => {
       if (replaced.has(id)) {

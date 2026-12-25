@@ -160,7 +160,16 @@ export const runConstructionAuto = async (
   const deps = { ...given, game: watchFrozen(given.game) };
   const { auto, log, memory, now, publish, save, settings, wait } = deps;
   const { goal, switches } = settings;
-  const isHunting = deps.isHunting?.() ?? false;
+  let isHunting = deps.isHunting?.() ?? false;
+  /** Asked again before each job that is the hunt's: an ad-hoc hunt can begin
+   *  during this Run. */
+  const isTheHunts = (): boolean => {
+    if (!isHunting && deps.isHunting?.() === true) {
+      isHunting = true;
+      log("info", "a Cog hunt began: trash, board and collecting are its now");
+    }
+    return isHunting;
+  };
   const only = deps.jobs?.filter(isRunJob).map((job) => RUN_JOBS[job]) ?? null;
   /** With the hunt switched on the Spare places stay free for the next day. */
   const jewelCogsOnly = only !== null || settings.hunt === true;
@@ -192,7 +201,9 @@ export const runConstructionAuto = async (
   const workIsAbout = (): readonly ConstructionJob[] | null => {
     const jobs = only ?? asked;
     if (isHunting) {
-      return NOT_THE_HUNTS.filter((job) => jobs === "all" || jobs.includes(job));
+      return NOT_THE_HUNTS.filter(
+        (job) => jobs === "all" || jobs.includes(job)
+      );
     }
     return only !== null || jobs === "all" ? null : jobs;
   };
@@ -755,13 +766,13 @@ export const runConstructionAuto = async (
     if (due.includes("trash") || due.includes("board")) {
       await planAgain();
     }
-    if (isAsked("trash") && verdicts.trash.due === true) {
+    if (isAsked("trash") && verdicts.trash.due === true && !isTheHunts()) {
       await attempt("trash", trashSurplus);
     }
-    if (isAsked("board") && verdicts.board.due === true) {
+    if (isAsked("board") && verdicts.board.due === true && !isTheHunts()) {
       await attempt("board", layBoard);
     }
-    if (isWorthIt("collect")) {
+    if (isWorthIt("collect") && !isTheHunts()) {
       await attempt("collect", collectCogs);
     }
     await readScreen();

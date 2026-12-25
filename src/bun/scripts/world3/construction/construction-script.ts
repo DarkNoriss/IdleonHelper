@@ -25,7 +25,7 @@ import { runBuildings } from "./buildings-mode";
 import { runCollect } from "./collect-mode";
 import { runFlags } from "./flags-mode";
 import { type HuntResult, runCogHunt } from "./hunt";
-import { createHuntMemory, isHuntQueued } from "./hunt-memory";
+import { createHuntMemory } from "./hunt-memory";
 import {
   createConstructionPlanning,
   PLANNING_WORKER_FILE,
@@ -139,7 +139,7 @@ export default defineScript<ConstructionArgs, AutoRun | HuntRun | undefined>({
             keep: (made) => {
               summary = made;
             },
-            isHunting: () => isHuntQueued(getState("queue").queue),
+            isHunting: () => hunt.isOn(getState("queue").queue),
           });
           return { ...next, summary };
         } catch (error) {
