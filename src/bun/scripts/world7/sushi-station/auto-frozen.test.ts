@@ -317,6 +317,11 @@ describe("a Board wait that times out", () => {
     expect(replay.input).toEqual([cook]);
     expect(cycle.summary.result).toBe("frozen");
     expect(cycle.nextRunAt).toBe(NOW + 1 * MIN);
+    expect(cycle.work).toEqual({
+      kind: "failed",
+      why: "Frozen Frames: the Frame stays byte-identical after an action a newer Save shows",
+      mayTryAgain: true,
+    });
     expect(lines.filter((l) => l.level === "warn").map((l) => l.msg)).toEqual([
       expect.stringMatching(
         /— Frozen Frames: the Frame stays byte-identical after an action a newer Save shows; no input sent, tried again in 1 min$/
@@ -426,6 +431,11 @@ describe("while an unfinished Minehead game stands", () => {
     expect(lines.join()).toContain("an unfinished Minehead game stands");
     expect(cycle.summary.result).toBe("failed");
     expect(cycle.nextRunAt).toBeGreaterThan(NOW);
+    expect(cycle.work).toEqual({
+      kind: "failed",
+      why: expect.stringContaining("an unfinished Minehead game stands"),
+      mayTryAgain: true,
+    });
   });
 
   test("another mode ends with why", async () => {

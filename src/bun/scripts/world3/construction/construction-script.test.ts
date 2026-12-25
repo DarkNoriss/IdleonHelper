@@ -4,7 +4,7 @@ import { getState } from "../../../state-hub";
 import { createCancellationToken } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/logger";
 import { createFakeGame } from "../../_shared/testing/fake-game";
-import { type NextRun, noExit } from "../../define-script";
+import { type AutoResult, noExit } from "../../define-script";
 
 // Where the Untouched board is kept; there is no app here.
 mock.module("electrobun/bun", () => ({
@@ -13,7 +13,7 @@ mock.module("electrobun/bun", () => ({
 }));
 const { default: construction } = await import("./construction-script");
 
-const run = async (args: unknown[]) => {
+const run = async (args: unknown[], jobs?: readonly string[]) => {
   const { game, calls } = createFakeGame();
   const token = createCancellationToken();
   const save = bindSave(noSave, token);
@@ -22,6 +22,7 @@ const run = async (args: unknown[]) => {
     token,
     save,
     args,
+    jobs,
     onExit: noExit,
   });
   return { calls, result };
@@ -74,9 +75,9 @@ test("the auto mode without a Save touches nothing and comes back in 5 minutes",
   const { calls, result } = await run(["auto"]);
   expect(calls).toEqual([]);
   expect(info.mock.calls.join()).toContain("no Save yet");
-  expect((result as NextRun).nextRunAt - before).toBeGreaterThanOrEqual(
-    5 * 60_000
-  );
+  const { nextRunAt, work } = result as AutoResult;
+  expect(nextRunAt - before).toBeGreaterThanOrEqual(5 * 60_000);
+  expect(work).toMatchObject({ kind: "failed", mayTryAgain: true });
   expect(getState("constructionAuto")).toMatchObject({
     running: null,
     next: { why: "newerSave" },
@@ -84,4 +85,16 @@ test("the auto mode without a Save touches nothing and comes back in 5 minutes",
   construction.onCutOff!(["auto"], {} as never);
   expect(getState("constructionAuto")).toMatchObject({ next: null });
   info.mockRestore();
+});
+
+test("the auto mode hears for which jobs a Run was asked", async () => {
+  const error = spyOn(logger, "error").mockImplementation(() => {});
+  const { calls, result } = await run(["auto"], ["dance"]);
+  expect(calls).toEqual([]);
+  expect((result as AutoResult).work).toMatchObject({
+    kind: "failed",
+    why: expect.stringContaining("dance"),
+    mayTryAgain: false,
+  });
+  error.mockRestore();
 });

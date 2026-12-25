@@ -11,12 +11,8 @@ import {
   orderJob,
   type OrderRequest,
 } from "./auto-look";
-import {
-  type HuntLook,
-  huntLookJob,
-  type HuntLookRequest,
-} from "./hunt-look";
 import { type BoardJob, boardJob, type BoardRequest } from "./board-job";
+import { type HuntLook, huntLookJob, type HuntLookRequest } from "./hunt-look";
 
 export type ConstructionRequest =
   | BoardRequest

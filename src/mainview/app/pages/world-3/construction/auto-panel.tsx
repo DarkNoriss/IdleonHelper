@@ -56,8 +56,7 @@ export const PastCycles = ({
             {cycles[0]!.hunt === undefined
               ? "one start of Construction Auto"
               : "one Cog hunt"}
-            , its last here{" "}
-            {whenText(cycles[0]!.start)}
+            , its last here {whenText(cycles[0]!.start)}
           </h3>
           <ol className="mt-1 flex flex-col gap-2 leading-[1.5]">
             {cycles.map((cycle) => {

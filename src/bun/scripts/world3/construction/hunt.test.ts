@@ -21,7 +21,7 @@ import { runConstructionAuto } from "./auto";
 import { afterJob, lookJob, orderJob } from "./auto-look";
 import { createAutoMemory } from "./auto-memory";
 import { createCogMemory } from "./cog-memory";
-import { runCogHunt } from "./hunt";
+import { type HuntResult, runCogHunt } from "./hunt";
 import type { HuntLook } from "./hunt-look";
 import { createHuntMemory } from "./hunt-memory";
 import { type CogsOptions, createCogsSim } from "./testing/cogs-sim";
@@ -456,7 +456,7 @@ describe("the end", () => {
 });
 
 describe("a doubt ends it for the day", () => {
-  const isDoubt = (why: string) => ({
+  const isDoubt = (why: string): HuntResult => ({
     work: {
       kind: "failed",
       why: expect.stringContaining(why),

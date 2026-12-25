@@ -149,7 +149,11 @@ describe("the Cog hunt", () => {
   });
 
   it("why the last one ended", () => {
-    const ended = { at: NOW, kind: "doubt", why: "the totals are off" } as const;
+    const ended = {
+      at: NOW,
+      kind: "doubt",
+      why: "the totals are off",
+    } as const;
     expect(text(hunting({ state: { ...HUNT, ended } }))).toContain(
       "ended by a doubt, and nothing more was trashed: the totals are off"
     );

@@ -205,9 +205,10 @@ export const runCogHunt = async (given: HuntDeps): Promise<HuntResult> => {
     );
   }
   const { cogs } = constructionCogs(known.save);
-  const goers = look.lists[0]!.places.map(
-    (place): Goer => ({ place, cog: cogs[known.layout[place]!]! })
-  );
+  const goers = look.lists[0]!.places.map((place): Goer => ({
+    place,
+    cog: cogs[known.layout[place]!]!,
+  }));
   const differ = listsDifferAt(look.lists);
   if (differ.length > 0) {
     const named = differ.map(
@@ -239,7 +240,10 @@ export const runCogHunt = async (given: HuntDeps): Promise<HuntResult> => {
     );
   }
   if (closing !== null) {
-    log("info", `the Cog hunt collects no more: ${HUNT_REASONS[closing.reason]}`);
+    log(
+      "info",
+      `the Cog hunt collects no more: ${HUNT_REASONS[closing.reason]}`
+    );
     if (!jobs.trash && !jobs.board) {
       return isDone(closing.reason);
     }
@@ -451,7 +455,11 @@ const waitForSave = (
   if (counts.closing === null && isHuntTimeUp(counts, now())) {
     if (counts.startedAt === null) {
       const why = "no Save came that shows where the Cogs lie";
-      return ends("notStarted", why, { kind: "failed", why, mayTryAgain: true });
+      return ends("notStarted", why, {
+        kind: "failed",
+        why,
+        mayTryAgain: true,
+      });
     }
     hunt.count({ closing: { reason: "time", since: now(), isLaid: false } });
   }

@@ -8,7 +8,7 @@ import { setState } from "../../../state-hub";
 import { delay } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/logger";
 import { runContext } from "../../../utils/run-context";
-import { always, defineScript, type NextRun } from "../../define-script";
+import { always, type AutoResult, defineScript } from "../../define-script";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { closePanels } from "../../game-nav/world-map";
 import { constructionCycles } from "./app-cycles";
@@ -60,8 +60,9 @@ const startPlanning = () =>
     log,
   });
 
-/** What Auto returns: when it comes back, and its Construction Cycle, if any. */
-type AutoRun = NextRun & { summary?: ConstructionCycleSummary };
+/** What Auto returns: when it comes back, how its work ended, and its
+ *  Construction Cycle, if any. */
+type AutoRun = AutoResult & { summary?: ConstructionCycleSummary };
 /** What a round of the Cog hunt returns; with no time to come back it ended. */
 type HuntRun = HuntResult & { summary?: ConstructionCycleSummary };
 
@@ -69,6 +70,7 @@ type HuntRun = HuntResult & { summary?: ConstructionCycleSummary };
  * The Construction Script (#476); its mode is the first Run arg. `auto` does
  * what is due and returns when it comes back (ADR 0012), `hunt` does one round of
  * the Cog hunt and comes back until that has ended; the others run once.
+ * Only `auto` can be asked for some jobs: "buildings", "flags", "jewelCogs".
  * The screen shows what is left to do, so a mode starts over after a Game
  * restart.
  * What a mode did to the Cogs is remembered until a Save shows it (ADR 0065).
@@ -95,7 +97,7 @@ export default defineScript<ConstructionArgs, AutoRun | HuntRun | undefined>({
     cogMemory.forgetGame();
     auto.forgetGame();
   },
-  run: async ({ game, token, save, args, onExit }) => {
+  run: async ({ game, token, save, args, jobs, onExit }) => {
     const deps = {
       game,
       save,
@@ -119,6 +121,7 @@ export default defineScript<ConstructionArgs, AutoRun | HuntRun | undefined>({
             trimmed: trimmedMemory,
             sessionId,
             settings: settingsOf(args[1]),
+            jobs,
             look: (request) => planning.answer(request, token),
             order: (request) => planning.answer(request, token),
             after: (request) => planning.answer(request, token),
