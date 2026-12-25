@@ -89,7 +89,7 @@ export type BuildingLevel = { building: number; level: number };
  *  `flags` stands the Flags on the planned Cog slots.
  *  `trash` trashes the Surplus Cogs of the list the page showed.
  *  `board` lays the Cog board for a goal; the dev command server can give it a
- *  board to lay as it is.
+ *  board to lay as it is. The last arg says that the Flags are the player's.
  *  `collect` takes the new Cogs, to the Spare places kept free.
  *  `auto` is Construction Auto (#522): it does every job that is due and comes
  *  back. */
@@ -99,7 +99,7 @@ export type ConstructionArgs =
   | ["collect"]
   | ["auto", ConstructionSettings?]
   | ["trash", CogBoardGoal, readonly ListedCog[]]
-  | ["board", CogBoardGoal, (KeptBoard | "untouched")?];
+  | ["board", CogBoardGoal, (KeptBoard | "untouched" | null)?, boolean?];
 
 /** A total beside the Cog board that is not what the rules give. */
 export type TotalOff = { total: Total; screen: number; rules: number };

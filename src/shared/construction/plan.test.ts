@@ -1,7 +1,12 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import type { ConstructionSave } from "@/types/construction-save";
-import { flagSlots } from "./cog-slots";
-import { type CogBoardGoal, goalScore, goalWeights } from "./goal";
+import { cogSlotPrice, flagSlots } from "./cog-slots";
+import {
+  type CogBoardGoal,
+  goalScore,
+  goalWeights,
+  MEASURED_FOR,
+} from "./goal";
 import { type CogPlan, planCogs, type PlanOptions } from "./plan";
 import {
   constructionCogs,
@@ -11,11 +16,13 @@ import {
   SIDE_FROM,
   SPARE_FROM,
 } from "./rules";
+import * as seats from "./seats";
 import { surplusCogs } from "./surplus";
 import { playOnPaper } from "./testing/paper-game";
 import {
   classes,
   GEM_SHOP,
+  type SavedCog,
   sampleConstruction,
   withCogs,
 } from "./testing/sample";
@@ -397,5 +404,155 @@ describe("Flags that the player moves", () => {
     const gain = score(layCogs(ACCOUNT, plan.layout)) - score(layCogs(ACCOUNT));
     expect(plan.gain).toBeCloseTo(Math.exp(gain) - 1, 9);
     expect(slots).not.toEqual(flagSlots(save));
+  });
+});
+
+// ── Auto ────────────────────────────────────────────────────────────────────
+
+/** Only this Cog slot is locked, so far from full. */
+const onlyLocked = (
+  save: ConstructionSave,
+  slot: number,
+  left: number
+): ConstructionSave => {
+  const lock = <T extends ConstructionSave["board"][number]>(one: T): T => ({
+    ...one,
+    open: one.slot !== slot,
+    filled: one.slot === slot ? cogSlotPrice(slot) - left : null,
+  });
+  return {
+    ...save,
+    board: save.board.map(lock),
+    sideColumns: save.sideColumns.map(lock),
+    flags: [slot],
+  };
+};
+
+/** The Sample Save with so much of what is left to fill left at each slot. */
+const withLeft = (share: number): ConstructionSave => {
+  const fill = <T extends ConstructionSave["board"][number]>(one: T): T => {
+    const price = cogSlotPrice(one.slot);
+    return one.filled === null || one.filled >= price
+      ? one
+      : { ...one, filled: price - (price - one.filled) * share };
+  };
+  return {
+    ...SAVE,
+    board: SAVE.board.map(fill),
+    sideColumns: SAVE.sideColumns.map(fill),
+  };
+};
+
+/** How many plans were made meanwhile: each seats the characters once. */
+const plansMade = <T>(work: () => T): { made: number; result: T } => {
+  const spy = spyOn(seats, "seatCharacters");
+  try {
+    const result = work();
+    return { made: spy.mock.calls.length, result };
+  } finally {
+    spy.mockRestore();
+  }
+};
+
+const FAR = { flaggyRate: 0.05, constructionExp: 1, buildRate: 4 };
+
+describe("Auto", () => {
+  const cogs = {
+    40: player(1),
+    108: { name: "Cog3A00ri", e: 50, h: "right" },
+  };
+  const SLOT = 0;
+  /** What a Flag gains in a day on the board planned for 1 : 1 : 4. */
+  const aDay =
+    24 *
+    plan(onlyLocked(withCogs(cogs), SLOT, 1e6), MEASURED_FOR).planned
+      .flaggyRate;
+  const away = (days: number, more: Record<number, SavedCog> = {}) =>
+    onlyLocked(withCogs({ ...cogs, ...more }), SLOT, days * aDay);
+
+  it("makes one plan while the next Cog slot is near, and two while it is far", () => {
+    const near = plansMade(() => plan(away(364)));
+    expect(near.made).toBe(1);
+    expect(near.result.weights).toEqual(MEASURED_FOR);
+    expect(near.result.measured!.next!.slot).toBe(SLOT);
+    expect(near.result.measured!.next!.days).toBeCloseTo(364, 6);
+
+    const far = plansMade(() => plan(away(366)));
+    expect(far.made).toBe(2);
+    expect(far.result.weights).toEqual(FAR);
+    expect(far.result.measured!.next!.days).toBeCloseTo(366, 6);
+    // What was measured is on the other board, not on the one it lays.
+    expect(far.result.measured!.flaggyRate * 24).toBeCloseTo(aDay, 6);
+  });
+
+  it("measures nothing with no Cog slot left for a Flag", () => {
+    const { made, result } = plansMade(() =>
+      plan(onlyLocked(withCogs(cogs), -1, 0))
+    );
+    expect(made).toBe(1);
+    expect(result.measured).toBeNull();
+    expect(result.weights).toEqual({ ...FAR, flaggyRate: 0 });
+  });
+
+  it("does not take a full Cog slot for the next one", () => {
+    const save = away(500);
+    const full: ConstructionSave = {
+      ...save,
+      board: save.board.map((one) =>
+        one.slot === 11 ? { ...one, open: false, filled: 1e12 } : one
+      ),
+      flags: [SLOT, 11],
+    };
+    const { measured, weights } = plan(full);
+    expect(measured!.next!.slot).toBe(SLOT);
+    expect(weights).toEqual(FAR);
+    // Alone it leaves nothing to wait for, and is locked all the same.
+    const alone = plan({ ...onlyLocked(save, 11, 0), flags: [11] });
+    expect(alone.measured!.next).toBeNull();
+    expect(alone.weights).toEqual(FAR);
+  });
+
+  it("counts only the Cog slots with a Flag on them when the player moves the Flags", () => {
+    const save = away(100);
+    const stay = { flagsStay: true };
+    expect(plan(save, "auto", stay).weights).toEqual(MEASURED_FOR);
+    const none = plan({ ...save, flags: [] }, "auto", stay);
+    expect(none.measured!.next).toBeNull();
+    expect(none.weights).toEqual(FAR);
+  });
+
+  it("turns to the Flaggy rate for a Cog that brings the next Cog slot within a year", () => {
+    const hunted = { name: "Cog3A00ri", g: 100, h: "right" };
+    expect(plan(away(500)).weights).toEqual(FAR);
+    const { layout, measured, weights } = plan(away(500, { 109: hunted }));
+    expect(measured!.next!.days).toBeCloseTo(250, 6);
+    expect(weights).toEqual(MEASURED_FOR);
+    expect(layout.indexOf(109)).toBeLessThan(96);
+  });
+
+  describe.each([
+    ["far", SAVE, FAR],
+    ["near", withLeft(0.3), MEASURED_FOR],
+  ] as const)("on a Save that is %s", (_, save, weights) => {
+    const options = { steps: 40_000 };
+
+    it.each([
+      ["1 : 1 : 4", MEASURED_FOR],
+      ["0.05 : 1 : 4", FAR],
+    ] as const)("chooses the same from the board for %s", (__, laid) => {
+      const { layout } = planCogs(save, laid, options);
+      expect(planCogs(save, "auto", { ...options, layout }).weights).toEqual(
+        weights
+      );
+    });
+
+    it("chooses the same from today's board, and then moves nothing", () => {
+      const { layout, weights: chosen } = planCogs(save, "auto", options);
+      expect(chosen).toEqual(weights);
+      expect(planCogs(save, "auto", { ...options, layout })).toMatchObject({
+        weights,
+        drags: [],
+      });
+    });
   });
 });

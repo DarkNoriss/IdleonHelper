@@ -45,6 +45,19 @@ describe("the Cog board planning off the Bun main thread", () => {
     expect(lines).toEqual([]);
   });
 
+  test("the board mode leaves the player's Flags out of the weights", () => {
+    const next = (flags: typeof save.flags, flagsStay: boolean) => {
+      const spy = spyOn(planModule, "planCogs");
+      const known = { ...request.known, save: { ...save, flags } };
+      boardJob({ ...request, known, flagsStay });
+      const plan = spy.mock.results[0]!.value as planModule.CogPlan;
+      spy.mockRestore();
+      return plan.measured!.next;
+    };
+    expect(next([], true)).toBeNull();
+    expect(next([], false)).not.toBeNull();
+  });
+
   test("so is the look of Construction Auto", async () => {
     const look: LookRequest = {
       ask: "look",
