@@ -668,6 +668,18 @@ _Avoid_: Prismatic order, prisma tier list
 A bonus of **Alchemy** outside the **Cauldrons**, found once with an item and then levelled with it.
 _Avoid_: Bubble, bottle
 
+**Vial attempt**:
+A try to find a new **Vial**, made by dropping its item on the cauldron in the World 2 town. It is a **Daily allowance**.
+_Avoid_: Vial roll, vial upgrade (that levels a found one)
+
+**Boost**:
+One of the four upgrades of a **Cauldron** (Speed, Luck, Cost, Extra), paid with what its characters brewed.
+_Avoid_: Cauldron upgrade (**Pay 2 Win** has those too)
+
+**Pay 2 Win**:
+The game's name for the Alchemy upgrades paid with coins.
+_Avoid_: P2W, coin shop
+
 **Sigil**:
 A bonus of **Alchemy** that rises in steps, each reached by the time characters spend charging it.
 _Avoid_: Rune, seal
