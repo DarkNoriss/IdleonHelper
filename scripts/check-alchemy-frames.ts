@@ -1,4 +1,4 @@
-// Reads the whole Frames of the Alchemy sittings (#636, #654) and compares what
+// Reads the whole Frames of the Alchemy sittings (#636, #654, #698) and compares what
 // they show with the Save of that time. The Frames show a real account, so they
 // stay on the machine: this prints how many read right, never what they said.
 //
@@ -6,6 +6,7 @@
 
 import { readdirSync } from "node:fs";
 import { basename, join } from "node:path";
+import type { Game } from "../src/bun/game/game";
 import { startTestBackend } from "../src/bun/game/test-backend";
 import { createFrameGame } from "../src/bun/scripts/_shared/testing/frame-game";
 import {
@@ -18,6 +19,19 @@ import {
   readParticlePart,
   readPrices,
 } from "../src/bun/scripts/world2/alchemy/alchemy-screen";
+import { readCharacterList } from "../src/bun/scripts/world2/alchemy/character-list";
+import {
+  readBargainTag,
+  readCauldronPanel,
+  readLiquidPanel,
+  readShelf,
+  readVialPanel,
+} from "../src/bun/scripts/world2/alchemy/panels";
+import {
+  readOpenSigil,
+  readPayToWinLevel,
+  readPayToWinPicks,
+} from "../src/bun/scripts/world2/alchemy/pay-to-win-screen";
 import { liquidCosts, particlePrice } from "../src/shared/alchemy/formulas";
 import { shownAmount } from "../src/shared/alchemy/shown-amount";
 
@@ -29,7 +43,22 @@ type Saved = {
   particleLeft: number;
   prisma: number;
   prismaBubbles: string;
+  vials: number[];
+  /** Boosts, then Cap and Rate: progress and level, four for each. */
+  boosts: [progress: number, level: number][][];
+  /** Vials at 2, players at 3. */
+  p2w: number[][];
+  /** The post of each character at 1. A Sigil is 100 and up. */
+  jobs: [unknown, number[]];
 };
+
+/** The Sigil whose panel is open: the ones clicked in #654. Its panel shows
+ *  some Frames after the click. */
+const CLICKED_SIGILS: [name: RegExp, sigil: number][] = [
+  [/w654\/20-sigil$/, 5],
+  [/w654b\/03-sigil/, 5],
+  [/w654b\/05-sigil/, 17],
+];
 
 /** The `flatIndex` of the Bubble that was clicked open before each Frame. */
 const OPENED: Record<string, number> = {
@@ -80,6 +109,133 @@ const check = (what: string, frame: string, isRight: boolean) => {
   }
 };
 
+/** Everything of #698 on one Frame. */
+const checkPanels = async (
+  game: Game,
+  name: string,
+  save: Saved,
+  tab: AlchemyTab | null
+) => {
+  const cauldron = await readCauldronPanel(game);
+  check(
+    "cauldron panel",
+    name,
+    (cauldron !== null) === name.endsWith("14-cauldron")
+  );
+  if (cauldron) {
+    check(
+      "cauldron: side and BREW",
+      name,
+      cauldron.cauldron === 0 &&
+        cauldron.side === "bubble" &&
+        cauldron.brew === "short"
+    );
+  }
+  const liquid = await readLiquidPanel(game);
+  check("liquid panel", name, (liquid !== null) === name.endsWith("16-liquid"));
+  if (liquid) {
+    const [, , cap, rate] = save.boosts[4]!;
+    check(
+      "liquid: levels, pick and DECANT",
+      name,
+      liquid.liquid === 0 &&
+        liquid.cap === cap![1] &&
+        liquid.rate === rate![1] &&
+        liquid.picked === "none" &&
+        liquid.decant === "short"
+    );
+  }
+  const vial = await readVialPanel(game);
+  check("Vial panel", name, (vial !== null) === name.endsWith("18-vial"));
+  if (vial) {
+    check(
+      "Vial: level, prices and UPGRADE",
+      name,
+      vial.vial === 0 &&
+        vial.level === save.vials[0] &&
+        vial.prices.every((price) => price === "max level") &&
+        vial.upgrade === "short"
+    );
+  }
+  const shelf = await readShelf(game);
+  if (tab === "liquid") {
+    check(
+      "shelf",
+      name,
+      shelf === (/shelf-right|shelf2|-tag/.test(name) ? 2 : 1)
+    );
+  } else {
+    check("no shelf", name, shelf === null);
+  }
+  const tag = await readBargainTag(game);
+  check("Bargain Tag panel", name, (tag !== null) === name.endsWith("09-tag"));
+  if (tag) {
+    // One had been bought that day, by the picture.
+    check(
+      "Bargain Tag: percent, prices and PURCHASE",
+      name,
+      tag.percentOff === 25 &&
+        tag.prices.every((price) => price?.need === "1" && !price.short) &&
+        tag.purchase === "payable"
+    );
+  }
+
+  const sigil = await readOpenSigil(game);
+  if (tab === "payToWin") {
+    const clicked = CLICKED_SIGILS.find(([one]) => one.test(name))?.[1];
+    check(
+      "open Sigil",
+      name,
+      clicked === undefined
+        ? sigil === "none" || /close/.test(name)
+        : sigil === clicked || sigil === "none"
+    );
+    if (clicked !== undefined || /close/.test(name)) {
+      console.log(name, "Sigil", sigil);
+    }
+    const picks = await readPayToWinPicks(game);
+    check(
+      "nothing picked on Pay 2 Win",
+      name,
+      Object.values(picks).every((pick) => pick === "none")
+    );
+    check(
+      "Pay 2 Win levels",
+      name,
+      (await readPayToWinLevel(game, "vials", "attempts")) ===
+        save.p2w[2]![0] &&
+        (await readPayToWinLevel(game, "vials", "rng")) === save.p2w[2]![1] &&
+        (await readPayToWinLevel(game, "player", "speed")) ===
+          save.p2w[3]![0] &&
+        (await readPayToWinLevel(game, "player", "exp")) === save.p2w[3]![1]
+    );
+  } else {
+    check("no Sigil", name, sigil === null);
+  }
+
+  const { page, rows } = await readCharacterList(game);
+  if (tab === null) {
+    check("no characters", name, page === null && rows.every((row) => !row));
+    return;
+  }
+  check("character page", name, page === (/chars-right/.test(name) ? 2 : 1));
+  const [, posts] = save.jobs;
+  check(
+    "characters' posts",
+    name,
+    rows.every((row, i) => {
+      const post = posts[i + 6 * ((page ?? 1) - 1)];
+      // The Save also holds a post for a place where the list shows nobody.
+      return post === undefined || rows.slice(i).every((one) => one === "empty")
+        ? row === "empty"
+        : row !== null &&
+            typeof row === "object" &&
+            row.at === "sigil" &&
+            row.sigil === Math.floor(post - 100);
+    })
+  );
+};
+
 const backend = startTestBackend();
 for (const sitting of ["w636", "w654", "w654b"]) {
   // The first sitting has no Save of its own beside it.
@@ -103,6 +259,7 @@ for (const sitting of ["w636", "w654", "w654b"]) {
     if (tab === "brewing") {
       check("pages", name, !pages.includes(null));
     }
+    await checkPanels(game, name, save, tab);
     const opened = OPENED[name];
     check("open Bubble", name, (open?.flatIndex ?? undefined) === opened);
     if (!open) {

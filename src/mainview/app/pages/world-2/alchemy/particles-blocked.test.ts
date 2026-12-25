@@ -4,6 +4,7 @@ import { afterAll, afterEach, describe, expect, it, spyOn } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { parseAlchemy } from "@/parsers/alchemy";
+import { DEFAULT_BUBBLE_WISHES } from "@/shared/alchemy/bubble-order";
 import * as rulesModule from "@/shared/alchemy/particle-upgrades";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
 import {
@@ -37,7 +38,8 @@ const alchemy = parseAlchemy({
     }),
   },
 })!;
-const stock = rulesModule.particleStockOf(alchemy);
+const wishes = DEFAULT_BUBBLE_WISHES;
+const job = { stock: rulesModule.particleStockOf(alchemy), wishes };
 
 const reader = createBlockedReader();
 afterAll(() => reader.dispose());
@@ -60,11 +62,11 @@ describe("why no Particle upgrade can be used", () => {
   });
 
   it("comes from the worker, with nothing worked out here", async () => {
-    expect(readBlocked(stock)).toBe("tooFewParticles");
-    await reader.ask(stock); // the worker is up
+    expect(readBlocked(job)).toBe("tooFewParticles");
+    await reader.ask(job); // the worker is up
     const rules = spyOn(rulesModule, "particlesBlockedBy");
     spy = rules;
-    expect(await reader.ask(stock)).toBe("tooFewParticles");
+    expect(await reader.ask(job)).toBe("tooFewParticles");
     expect(rules).not.toHaveBeenCalled();
   });
 });
