@@ -10,7 +10,7 @@ import { getState } from "../../../state-hub";
 import { delay } from "../../../utils/cancellation-token";
 import { runContext } from "../../../utils/run-context";
 import { keptFrameDirFor } from "../../../utils/transcript-sink";
-import { always, defineScript, type NextRun } from "../../define-script";
+import { always, defineScript, type AutoResult } from "../../define-script";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { closePanels } from "../../game-nav/world-map";
 import { mineheadCycles } from "./app-cycles";
@@ -80,10 +80,10 @@ const isGameFrozen = (): boolean => {
 mineheadMemory.tell();
 
 /** The one Minehead Script (#557); its mode is the first Run arg. `auto` does
- *  what is due and returns when it looks again (ADR 0012). `finish`
+ *  what is due and returns when it looks again (ADR 0012) and how its work ended. `finish`
  *  plays an unfinished game to its end, `play` all daily tries, `buy` the
  *  levels of a list. */
-export default defineScript<MineheadArgs, NextRun | undefined>({
+export default defineScript<MineheadArgs, AutoResult | undefined>({
   id: "world7.minehead.minehead",
   name: "Minehead",
   // It looks what stands before it does anything, and what is left of the tries

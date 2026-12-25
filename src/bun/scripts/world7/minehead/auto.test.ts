@@ -23,6 +23,7 @@ import { OperationCancelledError } from "../../../utils/cancellation-token";
 import type { BackFromBefore } from "../../_shared/away/way-home";
 import { FrozenFrames } from "../../_shared/back-off";
 import { refuseInGame } from "../../_shared/unfinished-game";
+import type { WorkEnd } from "../../define-script";
 import { type MineheadAutoDeps, runMineheadAuto } from "./auto";
 import { createMineheadAutoMemory } from "./auto-memory";
 import { closeScreen } from "./game-end";
@@ -47,6 +48,11 @@ const ACCOUNT: MineheadSave = {
   square166: 0,
   mineCurrency: CURRENCY,
 };
+const failed = (why: string, mayTryAgain = true): WorkEnd => ({
+  kind: "failed",
+  why: expect.stringContaining(why),
+  mayTryAgain,
+});
 /** Levels of Miney Farmey I that together raise the rate by 5%. */
 const FARMEYS = [5, 5, 5, 5, 5];
 const GRID = gridSize(ACCOUNT)!;
@@ -227,6 +233,10 @@ describe("a look at the Save", () => {
     const run = setUp({ saved: { triesLeft: 0 } });
     const next = await run.run();
     run.noInput();
+    expect(next.work).toEqual({
+      kind: "nothingDue",
+      why: expect.stringContaining("no daily try is left"),
+    });
     expect(run.logs).toEqual([
       "info: Nothing is due now: no daily try is left before the daily reset",
     ]);
@@ -258,6 +268,7 @@ describe("a look at the Save", () => {
       const next = await run.run();
       run.noInput();
       expect(run.log()).toContain(why);
+      expect(next.work.kind).toBe("nothingDue");
       expect(run.comesBackIn(next)).toBe(60);
       expect(run.summaries).toEqual([]);
     }
@@ -266,7 +277,9 @@ describe("a look at the Save", () => {
   test("waits for a Save, and for one of this start of the app", async () => {
     const none = setUp();
     none.deps.save = { ...none.deps.save, latest: () => null };
-    expect(none.comesBackIn(await none.run())).toBe(5);
+    const waits = await none.run();
+    expect(none.comesBackIn(waits)).toBe(5);
+    expect(waits.work).toEqual(failed("no Save yet"));
     none.noInput();
     const old = setUp();
     const { latest } = old.deps.save;
@@ -274,7 +287,9 @@ describe("a look at the Save", () => {
       ...old.deps.save,
       latest: () => ({ ...latest()!, fromCache: true }),
     };
-    expect(old.comesBackIn(await old.run())).toBe(1);
+    const waitsToo = await old.run();
+    expect(old.comesBackIn(waitsToo)).toBe(1);
+    expect(waitsToo.work).toEqual(failed("before the app started"));
     old.noInput();
   });
 });
@@ -293,6 +308,7 @@ describe("a Minehead Cycle", () => {
     });
     const next = await run.run();
     expect(movedAtPlan).toBe(0);
+    expect(next.work).toEqual({ kind: "done" });
     expect(run.mine.rows!.bought).toEqual([0, 0]);
     expect(run.mine.starts).toEqual([HARD, HARD, HARD]);
     run.isHome();
@@ -408,6 +424,7 @@ describe("a Minehead Cycle", () => {
     run.isHome();
     expect(run.summaries[0]).toMatchObject({ ended: "failed", bought: [] });
     expect(run.summaries[0]!.why).toContain("buying: ");
+    expect(next.work).toEqual(failed("buying: "));
     expect(run.comesBackIn(next)).toBe(5);
     expect(run.auto.state()?.failure).toContain("buying: ");
   });
@@ -438,6 +455,7 @@ describe("a Minehead Cycle", () => {
       expect(run.mine.rows!.bought).toEqual([]);
       expect(run.comesBackIn(next)).toBe(5);
       expect(run.auto.state()?.failure).toContain("no worker");
+      expect(next.work).toEqual(failed("no worker"));
     }
   });
 
@@ -453,6 +471,10 @@ describe("a Minehead Cycle", () => {
     };
     const next = await run.run();
     expect(run.comesBackIn(next)).toBe(1);
+    expect(next.work).toEqual({
+      kind: "moreToday",
+      why: expect.stringContaining("tries left"),
+    });
     expect(run.summaries[0]!.ended).toBe("timeUp");
     expect(run.auto.state()?.nextLook?.why).toBe("timeUp");
     run.isHome();
@@ -462,7 +484,7 @@ describe("a Minehead Cycle", () => {
 describe("its switches", () => {
   test("with playing off it goes once a day only to buy", async () => {
     const run = setUp({ switches: { play: false } });
-    await run.run();
+    expect((await run.run()).work).toEqual({ kind: "done" });
     expect(run.mine.starts).toEqual([]);
     expect(run.mine.rows!.bought).toEqual([0, 0]);
     run.isHome();
@@ -501,6 +523,7 @@ describe("its switches", () => {
     const next = await run.run();
     run.noInput();
     expect(run.log()).toContain("it is yours");
+    expect(next.work.kind).toBe("nothingDue");
     expect(run.comesBackIn(next)).toBe(60);
     expect(run.memory.state().unfinished?.byApp).toBe(false);
     expect(run.summaries).toEqual([]);
@@ -566,6 +589,7 @@ describe("what a Minehead Cycle keeps", () => {
     };
     const next = await run.run();
     expect(run.summaries[0]!.ended).toBe("done");
+    expect(next.work).toEqual({ kind: "done" });
     expect(run.comesBackIn(next)).toBeGreaterThan(1);
   });
 
@@ -586,6 +610,7 @@ describe("what a Minehead Cycle keeps", () => {
     });
     const next = await run.run();
     expect(run.summaries[0]!.ended).toBe("stands");
+    expect(next.work).toEqual(failed("no rule came"));
     expect(run.summaries[0]!.why).toContain("no rule came");
     expect(run.summaries[0]!.why).toContain("stands");
     expect(run.comesBackIn(next)).toBe(5);
@@ -642,7 +667,11 @@ describe("a Run that does not come to its end", () => {
     expect(run.summaries[0]).toMatchObject({ ended: "stopped", why: null });
     expect(run.auto.state()).toMatchObject({ running: null, nextLook: null });
     run.memory.sawTries({ left: 0, seenAt: run.mine.now(), saveClock: null });
-    await run.run();
+    const { work } = await run.run();
+    expect(work).toEqual({
+      kind: "nothingDue",
+      why: expect.stringContaining("no daily try is left"),
+    });
     run.isHome();
     expect(run.logs.at(-1)).toContain("the character is back on its map");
     // Bringing it back alone is no Minehead Cycle
@@ -656,6 +685,7 @@ describe("a Run that does not come to its end", () => {
     };
     const next = await run.run();
     expect(run.summaries[0]!.ended).toBe("frozen");
+    expect(next.work).toEqual(failed("the Frames froze"));
     expect(run.comesBackIn(next)).toBe(1);
     expect(run.auto.state()?.nextLook?.why).toBe("frozen");
   });
@@ -665,14 +695,16 @@ describe("a Run that does not come to its end", () => {
     for (const minutes of [5, 10]) {
       const next = await run.run();
       expect(run.comesBackIn(next)).toBe(minutes);
+      expect(next.work).toMatchObject({ kind: "failed", mayTryAgain: true });
       run.isHome();
     }
     // The 3rd Run in a row without the number ends the day
     const next = await run.run();
     expect(run.auto.state()?.nextLook?.why).toBe("unread");
+    expect(next.work).toMatchObject({ kind: "failed", mayTryAgain: false });
     expect(run.comesBackIn(next)).toBeGreaterThan(200);
     const inputs = run.mine.sent.length;
-    await run.run();
+    expect((await run.run()).work).toEqual(failed("could not be read", false));
     expect(run.mine.sent).toHaveLength(inputs);
   });
 
@@ -683,6 +715,7 @@ describe("a Run that does not come to its end", () => {
     run.noInput();
     expect(run.comesBackIn(next)).toBe(5);
     expect(run.auto.state()?.failure).toBe("Research has the character");
+    expect(next.work).toEqual(failed("Research has the character"));
   });
 
   test("after a Game restart it does nothing before a Save of that game", async () => {
@@ -695,7 +728,66 @@ describe("a Run that does not come to its end", () => {
     const next = await run.run();
     run.noInput();
     expect(isKept).toBe(true);
+    expect(next.work).toEqual(failed("no Save came since the game is back"));
     expect(run.comesBackIn(next)).toBe(5);
     expect(run.summaries).toEqual([]);
+  });
+});
+
+describe("how its work ended", () => {
+  test("a Save that does not tell what is due is a failure", async () => {
+    for (const [given, why] of [
+      [{ saved: { triesLeft: null } }, "how many daily tries are left"],
+      [{ saved: { open: null } }, "whether Minehead is open"],
+      [
+        { saved: { triesLeft: 0, secondsToReset: 0 } },
+        "the daily reset has passed",
+      ],
+      [
+        { switches: { play: false }, saved: { sushiKinds: null } },
+        "there is no plan",
+      ],
+    ] as const) {
+      const run = setUp(given);
+      expect((await run.run()).work).toEqual(failed(why));
+      run.noInput();
+    }
+  });
+
+  test("a finished game alone is done, but not when the tries are not known", async () => {
+    for (const [triesLeft, work] of [
+      [0, { kind: "done" }],
+      [null, failed("how many daily tries are left")],
+    ] as const) {
+      const run = setUp({ map: TOWN, saved: { triesLeft }, tries: 0 });
+      run.deps.sawTries = () => {};
+      run.mine.showGame();
+      expect((await run.run()).work).toEqual(work);
+      expect(run.summaries[0]!.games).toHaveLength(1);
+      expect(run.mine.starts).toEqual([]);
+    }
+  });
+
+  test("out of time with tries left is more today, also when buying failed", async () => {
+    const run = setUp({
+      opponent: EASY,
+      baseDamage: 1e30,
+      shop: { fault: () => "lost" },
+    });
+    const { game } = run.deps;
+    run.deps.game = {
+      ...game,
+      click: async (point, given) => {
+        await run.sim.wait(run.mine.shown() === "game" ? 40_000 : 0);
+        await game.click(point, given);
+      },
+    };
+    const next = await run.run();
+    expect(next.work).toEqual({
+      kind: "moreToday",
+      why: expect.stringContaining("buying: "),
+    });
+    expect(run.summaries[0]!.ended).toBe("failed");
+    expect(run.comesBackIn(next)).toBe(5);
   });
 });
