@@ -22,7 +22,7 @@ One execution of a **Queue item**, from start to completion, failure or cancella
 _Avoid_: Session, execution
 
 **Daily Auto**:
-What plays the **Daily plan** by itself, day after day: it asks the **Queue** to run one **Daily step** after the other. It is not a **Script** and sends no input to the game. **Auto** alone always means the Sushi Station's.
+What plays the **Daily plan** by itself, once each **Game day**: it asks the **Queue** to run one **Daily step** after the other. It is not a **Script** and sends no input to the game. **Auto** alone always means the Sushi Station's.
 _Avoid_: Main Auto, Auto (alone), daily job, daily task (that is one of the game's own)
 
 **Daily plan**:
@@ -32,6 +32,10 @@ _Avoid_: Daily Queue, schedule, routine
 **Daily step**:
 One entry of the **Daily plan**: a **Script** with its arguments, played by that Script's **Queue item**.
 _Avoid_: Step (alone), daily job, daily task
+
+**Game day**:
+The time from one daily reset to the next, by the game's clock. The app knows a new one only by a **Save** written after the reset.
+_Avoid_: Calendar day, day by the PC's clock
 
 ### The game
 

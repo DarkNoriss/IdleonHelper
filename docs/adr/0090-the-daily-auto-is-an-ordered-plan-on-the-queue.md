@@ -19,4 +19,4 @@ The Queue gets two new abilities:
 ## Consequences
 
 - "Completed" does not mean that the step's work was done. The Autos catch most of their own failures and end normally with a time to come back, and a Run that found nothing due ends the same way. A step therefore has to say more than the Queue can: #620 decides what.
-- This ADR does not decide when the plan starts (#617), what follows a failed step (#618), whether other items wait meanwhile (#619), or what a step may spend (#621).
+- This ADR does not decide when the plan starts (#617, ADR 0091), what follows a failed step (#618), whether other items wait meanwhile (#619), or what a step may spend (#621).
