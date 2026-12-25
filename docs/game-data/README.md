@@ -55,6 +55,8 @@ Every top-level key of each Save document, written by hand. `Status`:
 - `partly`: a doc covers some of the key's indices; the rest are not mapped yet.
 - `unknown`: no doc covers the key. A type in `src/types` may still say something about it.
 
+A row links one doc, the one with most of the key. `Atoms` and `Holes` are also read by [alchemy.md](alchemy.md#fields).
+
 A new top-level key gets a row here even if it stays `unknown`. `src/shared/game-data/game-data-docs.test.ts` fails when this index's key set differs from `sample-save.json`'s, or when a mapped or partly row links a doc that does not exist.
 
 ### The Sample Save
