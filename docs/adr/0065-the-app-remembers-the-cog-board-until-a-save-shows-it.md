@@ -21,7 +21,7 @@ When a drag fails for good, or the totals are wrong at the end, nothing more is 
 
 When its game data first reached the app at least 10 seconds after the last drag, collect or trash. This is what the Research **Script** does. A **Save** from the cache, or the same game data built again, does not count. **Cogs** collected since are remembered as "unknown" on their **Spare places**, and are neither moved nor trashed.
 
-**Trashing needs a second proof**, as it is for good and the player may have moved something since that **Save**. In all three display modes the number printed on the **Cog** must be the one the **Save** gives for it. A number that does not read is a no.
+**Trashing needs a second proof**, as it is for good and the player may have moved something since that **Save**. In all three display modes the number printed on the **Cog** must be the one the **Save** gives for it. A number that does not read is a no. How a page of them is read, and what holds as proof, is in ADR 0081.
 
 ## Considered
 
