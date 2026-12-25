@@ -1,12 +1,18 @@
 // How long the Cog board plan takes on a large account. Timed, so
 // `bun run test:perf` runs it, not the gate (ADR 0043).
 import { expect, it } from "bun:test";
+import { calibrationMs } from "../testing/calibration";
+import { toldTime } from "../testing/told-time";
 import { MEASURED_FOR } from "./goal";
 import { planCogs } from "./plan";
 import { GEM_SHOP, sampleConstruction } from "./testing/sample";
 
-/** Of one plan. */
-const MOST_MS = 12_000;
+/** What one plan may take, in calibrations (ADR 0080).
+ *  PROVISIONAL: not measured yet, to be set from quiet runs (#664). */
+const MOST_CALIBRATIONS = 12;
+
+/** Catches a hang only: under load `auto` alone may rightly take a minute. */
+const HANGS_AFTER_MS = 300_000;
 
 // The least gain is a little below what was measured on 2026-12-24 with the
 // characters seated by ADR 0066: 1.131, 0.76, 0.158, 1.131 and 0.396. The next
@@ -18,14 +24,22 @@ it.each([
   ["build", "build", 1, 1.1],
   ["exp", "exp", 1, 0.38],
 ] as const)(
-  "the Sample Save's Cog board is planned within 12 s a plan, for %s",
-  (_, goal, plans, leastGain) => {
+  "the Sample Save's Cog board is planned within its calibrated bound, for %s",
+  (name, goal, plans, leastGain) => {
     const save = sampleConstruction(GEM_SHOP);
+    const calibration = calibrationMs();
     const start = performance.now();
     const { gain } = planCogs(save, goal);
-    // Measured at 5.2 to 5.3 s a plan on 2026-12-24, on a quiet PC.
-    expect(performance.now() - start).toBeLessThan(plans * MOST_MS);
+    const took = performance.now() - start;
+    const bound = plans * MOST_CALIBRATIONS * calibration;
+    const ratio = (took / calibration).toFixed(2);
+    toldTime(
+      `the plan for ${name}, ${ratio} calibrations of ${calibration.toFixed(0)} ms`,
+      took,
+      bound
+    );
+    expect(took).toBeLessThan(bound);
     expect(gain).toBeGreaterThan(leastGain);
   },
-  60_000
+  HANGS_AFTER_MS
 );
