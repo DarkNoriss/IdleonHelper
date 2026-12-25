@@ -1,6 +1,6 @@
 // The character that an Auto left off its map, kept on disk too, so that the
 // Auto brings it home after the app died in the middle of a trip (#723, ADR
-// 0101).
+// 0110).
 
 import { readFileSync, rmSync } from "node:fs";
 import { errorMessage } from "../../../../shared/error-message";

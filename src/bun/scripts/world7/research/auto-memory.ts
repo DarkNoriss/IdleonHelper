@@ -1,7 +1,7 @@
 // What Research Auto keeps between its Runs while the app runs (#420): when it
 // planned last, which jobs have nothing to do, what stopped it, and how much
 // was paid since its last Research Cycle. After a restart of the app it starts
-// anew, but for a character that was left off its map (#723, ADR 0101).
+// anew, but for a character that was left off its map (#723, ADR 0110).
 
 import {
   type LastRuns,
@@ -121,13 +121,13 @@ export const createAutoMemory = (
     },
     /** After a Game restart (#457): what was moved may be lost, so the day's
      *  plan is made again. The investment and work left at the desk stay, and so
-     *  does the way back while the app runs; the next Run writes it anew. */
+     *  does the way back, on disk too: the game comes back with the character
+     *  on the map of its last Save (#461). */
     forgetGame: (): void => {
       set({ lastRuns: null });
       failed = createBackOffState();
       frozen = createBackOffState();
       watched = null;
-      left.removeFile();
     },
     state: (): ResearchAutoState | null => state,
     does: (running: ResearchAutoState["running"]): void => set({ running }),

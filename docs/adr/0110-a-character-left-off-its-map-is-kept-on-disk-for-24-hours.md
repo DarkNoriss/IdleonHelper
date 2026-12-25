@@ -10,13 +10,25 @@ So the record of the trip (which character, the maps it may stand on, its own ma
 - **The screen decides, not the Save.** The next Run looks on the world map whether the character stands on one of the record's maps. If so it brings it home, also when nothing else is due. If not, or with another character in play, the record is dropped once a Run takes a trip. A Save does not drop it: the first ones after an app death can be from before the trip.
 - **It is followed for 24 hours**, by the PC's clock, from its last write. An older one is dropped before any input for it, and the log names the own map and AUTO, for the player to put right. The number (`HONOURED_MS`) is a choice the user may change: longer covers an app that stayed closed over a weekend, shorter is safer against a character that the player left on a trip map on purpose. It holds while the app runs as well.
 - **A file that does not read is dropped** in the same way; the log has its text.
-- **A Game restart removes the file.** Minehead forgets the record altogether. Research still knows it while the app runs, as before, and writes it anew when its next Run brings the character home.
+- **A Game restart keeps Research's record, in memory and on disk, and drops Minehead's.** The game comes back with the character on the map of its last **Local save**, at most about 30 s old, and with AUTO off (#461), so for Research the trip's map must not become the character's own (#457). When the game puts it elsewhere, the look on the world map drops the record. Minehead forgets the record in both places, as it did in memory before.
 - **A player's stop** of Research Auto drops the record: where the character stays is theirs. Minehead keeps its record over a stop, in memory as before and so on disk. A stop because the game froze is not the player's: Research keeps the record then, until its Run has started over.
 - **Neither Auto moves a character the other has away.** Research's state is published at the app start with the kept item's id, so Minehead waits for it before Research has run once. Research now waits for Minehead in the same way, unless it has a way home of its own: then it goes first, so that the two never wait for each other.
 
 ## With the game closed
 
 A kept record sends nothing by itself; only a Run follows it. An Auto that came back waits in the Queue until a Save shows the game's clock past that of the first Save from the server after the app start (`src/bun/queue/new-game-clock.ts`). A closed game writes no such Save, so nothing is sent, and the 24 hours go on. An Auto that the player starts by hand does not wait for that (ADR 0091).
+
+## Research over a Game restart
+
+In the first version of this change the file was removed at the Game restart while the memory kept the record. That window is closed: the file stays, with the time of its last write, so the 24 hours do not start anew. The window went
+
+- **from** the moment the Scripts are told that the game is back, before the **Queue** goes on,
+- **over** the wait for the Queue to reach Research's item, and the wait for a Save the restarted game wrote (6 minutes a Run, then another Run 5 minutes later),
+- **to** the next Run's first write: after it has found the character on the world map and read AUTO, before its first input for AUTO or TELEPORT.
+
+It had no upper limit, as a paused Queue or a Save that does not come makes it longer. After a Run that was cut off it was wider still: the next Run brings the character home before that first write, so the old record was never on disk again.
+
+A small gap stays there, after a freeze with or without a Game restart. That way home does not write its own steps. If the app dies after its TELEPORT home and before AUTO is on again, the record names only the trip's map, is dropped, and the character stands on its own map with AUTO off.
 
 ## Considered
 
@@ -28,5 +40,4 @@ A kept record sends nothing by itself; only a Run follows it. An Auto that came 
 
 - Each write holds the Bun main thread. A desk Cycle makes 4, each under 400 bytes; the gate's test counts them. Timed, 40 writes on the build PC's disk took 2.4 ms in the median and 4.0 ms at most (`kept-stranded.perf.test.ts`, bound 50 ms, ADR 0014). A slower disk was not measured.
 - When the write fails the log says so and the trip goes on, with the way home in memory only.
-- An app that dies after a Game restart and before Research's next Run has lost Research's record.
 - The one-use Research modes keep no record on disk, and **Sushi Station** Auto still records no way home at all.

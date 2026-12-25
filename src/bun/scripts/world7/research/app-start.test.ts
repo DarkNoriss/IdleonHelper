@@ -1,5 +1,5 @@
 // Research Auto after the app died in the middle of a Research Cycle (#723, ADR
-// 0101): each start of the app has new memories over the same data folder.
+// 0110): each start of the app has new memories over the same data folder.
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -185,13 +185,19 @@ describe("the way home is gone from the disk", () => {
     app.auto.cutOff(false);
     expect(onDisk()).toBeNull();
   });
+});
 
-  test("after a Game restart", async () => {
+describe("a Game restart", () => {
+  test("keeps the way home for an app that ends before the next Run", async () => {
     const app = startApp();
     app.onDrag(() => Promise.reject(new FrozenFrames("nothing changes")));
     await runResearchAuto(app.deps);
-    expect(onDisk()).toMatchObject({ on: [TOWN], home: HOME });
     app.auto.forgetGame();
+    expect(onDisk()).toMatchObject({ on: [TOWN], home: HOME });
+    expect(onDisk()).toEqual(app.auto.stranded());
+    const next = startApp({ map: TOWN, auto: "off" });
+    await runResearchAuto(next.deps);
+    expect(next.character).toMatchObject({ map: HOME, auto: "on" });
     expect(onDisk()).toBeNull();
   });
 });

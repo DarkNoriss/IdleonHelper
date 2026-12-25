@@ -1,4 +1,4 @@
-// Research and Minehead after an app start on one data folder (#723, ADR 0101):
+// Research and Minehead after an app start on one data folder (#723, ADR 0110):
 // the app's own memories, and what each Auto knows of the other's character
 // before any Run.
 
@@ -74,11 +74,11 @@ test("Research leaves the character that Minehead left alone, while Minehead bri
   expect(mineheadHasCharacter(2)).toBeNull();
 });
 
-test("a Game restart leaves no file of either", () => {
+test("a Game restart removes the file of Minehead and keeps that of Research", () => {
   expect(leftCharacter.get()).not.toBeNull();
   research.onGameRestarted?.();
   minehead.onGameRestarted?.();
   expect(leftCharacter.get()).toBeNull();
-  expect(existsSync(fileOf("research"))).toBe(false);
+  expect(existsSync(fileOf("research"))).toBe(true);
   expect(existsSync(fileOf("minehead"))).toBe(false);
 });
