@@ -18,6 +18,7 @@ import { workersDir } from "../paths";
 import { saveHolder } from "../save/save-holder";
 import { mineheadKeepsWayHome } from "../scripts/world7/minehead/app-memory";
 import { researchKeepsWayHome } from "../scripts/world7/research/app-memory";
+import { sushiKeepsWayHome } from "../scripts/world7/sushi-station/app-memory";
 import { setState } from "../state-hub";
 import { beginRun, endRun, keptFrameDirFor, logger } from "../utils/index";
 import { createQueueEngine } from "./engine";
@@ -45,7 +46,8 @@ const queueFreeze = createQueueFreeze({
   publish: freezeBoard.setActivity,
   publishSwitch: freezeBoard.setRestartOn,
   addNotice: freezeBoard.addNotice,
-  leavesAuto: () => researchKeepsWayHome() || mineheadKeepsWayHome(),
+  leavesAuto: () =>
+    researchKeepsWayHome() || mineheadKeepsWayHome() || sushiKeepsWayHome(),
   keptFrameDir: keptFrameDirFor,
   engine: () => queueEngine,
   onBack: (back) => queueEngine.gameIsBack(back),

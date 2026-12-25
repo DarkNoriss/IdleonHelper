@@ -129,9 +129,11 @@ import {
   delay,
   OperationCancelledError,
 } from "../../../utils/cancellation-token";
+import { endsHere } from "../../_shared/away/go-away";
 import { FrozenFrames } from "../../_shared/back-off";
 import {
   type AutoResult,
+  type ExitCleanup,
   noExit,
   type OnExit,
   type WorkEnd,
@@ -189,6 +191,7 @@ import {
   upgradeOverlay,
 } from "./sushi-modes";
 import { SUSHI_CLICK_OPTIONS } from "./sushi-station-constants";
+import type { CycleTrip } from "./trip";
 
 /** A failed Cycle comes back this long after it ends (ADR 0012). */
 export const FAILED_CYCLE_RETRY_MINUTES = 5;
@@ -375,6 +378,12 @@ export type AutoRun = {
   /** Asked before the first input: throws while an unfinished Minehead game
    *  stands (ADR 0075). The Cycle then comes back like a failed one. */
   noGameStands?: () => Promise<void>;
+  /**
+   * Takes the character to the World 7 town for the Cycle and back (#740, ADR
+   * 0115). The Script always gives it. Absent, for tests of the Cycle itself:
+   * the character stands in the town already, and stays.
+   */
+  trip?: CycleTrip;
   /** Waits between looks (the Knowledge tab); defaults to `Bun.sleep`. */
   pause?: (ms: number) => Promise<void>;
   /**
@@ -402,6 +411,14 @@ export { COOK_TIER_SUSHI, cookTierClicks } from "./fuel-bar";
 
 export type AutoCycle = AutoResult & {
   readonly summary: CycleSummary;
+};
+
+/** How a Cycle that ran to its sleep ended: its summary waits for the trip
+ *  home. */
+type CycleEnding = {
+  result: Extract<CycleResult, "done" | "refused">;
+  nextCycleAt: number;
+  why: string;
 };
 
 /** A stop already logged by the step that met it: the Cycle fails. */
@@ -712,8 +729,10 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
   let burstMerges = 0;
   /** Set when the Cycle ends on Frozen Frames: its exit cleanups send no input. */
   let endedFrozen = false;
-  const onExit: OnExit = (cleanup) =>
-    (run.onExit ?? noExit)(async (game) => {
+  /** The exit cleanups still to run. */
+  const cleanups = new Set<{ cleanup: ExitCleanup; remove: () => void }>();
+  const onExit: OnExit = (cleanup) => {
+    const removeFromRun = (run.onExit ?? noExit)(async (game) => {
       if (endedFrozen) {
         log(
           "warn",
@@ -723,6 +742,33 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       }
       await cleanup(game);
     });
+    const kept = {
+      cleanup,
+      remove: () => {
+        cleanups.delete(kept);
+        removeFromRun();
+      },
+    };
+    cleanups.add(kept);
+    return kept.remove;
+  };
+  /**
+   * Runs the exit cleanups while the station is still open: they click on it,
+   * and at the Run's end the character is on its own map (#740).
+   */
+  const cleanUpInStation = async (): Promise<void> => {
+    for (const { cleanup, remove } of [...cleanups]) {
+      try {
+        await cleanup(run.game);
+      } catch (error) {
+        if (isCancellation(error)) {
+          throw error;
+        }
+        log("warn", `an exit cleanup failed — ${errorMessage(error)}`);
+      }
+      remove();
+    }
+  };
 
   /**
    * The station with the Board Auto read last (#277): the Save trails it by
@@ -848,7 +894,23 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     return { nextRunAt: nextCycleAt, work, summary };
   };
 
-  try {
+  /** The Save this Cycle plays by; stops the Cycle without one. */
+  const readSave = () => {
+    const snapshot = run.save.latest();
+    const save = sushiSaveOf(snapshot);
+    const parsed = snapshot === null ? null : parseSushiStation(snapshot.save);
+    if (snapshot === null || save === null || parsed === null) {
+      log(
+        "error",
+        "stop — no Save yet: Auto needs it for the upgrades, the fuel and the highest Tier ever"
+      );
+      throw new CycleStop("no Save");
+    }
+    return { snapshot, save, parsed };
+  };
+
+  /** The Cycle in the station, from its opening to MOVE off at its end. */
+  const play = async (): Promise<CycleEnding> => {
     // After Frozen Frames (#243) what Auto remembered may be stale. The wait
     // starts over only once a Cycle ends other than frozen (`summarize`).
     if (frozen.waitMinutes !== null) {
@@ -860,22 +922,13 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         "the Cycle after Frozen Frames — the Cook tier, fuel and Research gate Auto remembered are dropped; the Board is read and planned afresh"
       );
     }
-    const snapshot = run.save.latest();
-    const save = sushiSaveOf(snapshot);
-    const parsed = snapshot === null ? null : parseSushiStation(snapshot.save);
+    const { snapshot, save, parsed } = readSave();
     // The Cook rate budget is the settings' (#267): every forecast built from
     // the station counts the same Cook tier.
-    station = parsed === null ? null : withCookRateBudget(parsed, settings);
-    if (save === null || station === null) {
-      log(
-        "error",
-        "stop — no Save yet: Auto needs it for the upgrades, the fuel and the highest Tier ever"
-      );
-      throw new CycleStop("no Save");
-    }
-    const theStation: SushiStationData = station;
+    const theStation: SushiStationData = withCookRateBudget(parsed, settings);
+    station = theStation;
     recordBefore = comboRecord(save, memory);
-    const receivedAt = snapshot!.receivedAt;
+    const receivedAt = snapshot.receivedAt;
     // Auto's own count of bucks wins until a Save received a cloud-write
     // interval after its last change, which shows its purchases and Saffron
     // uses (the Save can trail the game by minutes). Kept longer, the count
@@ -905,9 +958,9 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     // The Knowledge rate (#253): its term scores Auto's upgrades, its
     // Knowledge worth the planner's Creations.
     const knowledgeRate = knowledgeRateFromSave(theStation, cycles);
-    progressBefore = boardProgress(saveBoard(station));
+    progressBefore = boardProgress(saveBoard(theStation));
     progressAfter = progressBefore;
-    highestTier = highestOn(saveBoard(station));
+    highestTier = highestOn(saveBoard(theStation));
 
     await run.noGameStands?.();
     need(await openStation(run.game, run.token, log), "station");
@@ -957,7 +1010,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     const finish = async (
       board: Board | null,
       fuel?: number
-    ): Promise<AutoCycle> => {
+    ): Promise<CycleEnding> => {
       await countFromScreen("at the Cycle's end");
       const steps = await nextStepsOf({
         station: {
@@ -976,11 +1029,11 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       endSteps = steps.steps;
       const sleep = steps.steps.find((s) => s.kind === "sleep")!;
       log("info", stepLine(sleep));
-      return summarize(
-        priorityRefused ? "refused" : "done",
-        now() + steps.nextCycleMinutes * 60_000,
-        sleep.reason.replace(/^the next useful action: /, "")
-      );
+      return {
+        result: priorityRefused ? "refused" : "done",
+        nextCycleAt: now() + steps.nextCycleMinutes * 60_000,
+        why: sleep.reason.replace(/^the next useful action: /, ""),
+      };
     };
 
     let shopped = false;
@@ -2389,6 +2442,47 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     await shop();
     need(await turnMoveOff(run.game, log), "MOVE");
     return await finish(end, fuel);
+  };
+
+  /** The step's own error line for a stop it logged. */
+  const whyOf = (error: unknown): string =>
+    error instanceof CycleStop
+      ? (problem ?? error.message)
+      : errorMessage(error);
+  let ending = null as CycleEnding | null;
+  /** Why the Cycle failed in the station: the trip home can fail after it. */
+  let cause = null as string | null;
+  const playAway = async (): Promise<void> => {
+    try {
+      ending = await play();
+      await cleanUpInStation();
+    } catch (error) {
+      if (isCancellation(error)) {
+        // The backend's own cancellation too is a stop to `goAway`.
+        throw new OperationCancelledError();
+      }
+      if (endsHere(error)) {
+        throw error;
+      }
+      cause = whyOf(error);
+      await cleanUpInStation();
+      // `goAway` logs the message, which for a stop only names the step.
+      throw error instanceof CycleStop ? new CycleStop(cause) : error;
+    }
+  };
+
+  try {
+    if (run.trip === undefined) {
+      ending = await play();
+    } else {
+      // Without a Save the character stays where it is.
+      readSave();
+      await run.trip(playAway);
+    }
+    if (ending === null) {
+      throw new Error("the trip ended without a Cycle");
+    }
+    return summarize(ending.result, ending.nextCycleAt, ending.why);
   } catch (error) {
     if (isCancellation(error)) {
       live.end("stopped", {
@@ -2423,8 +2517,8 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         { kind: "failed", why: error.message, mayTryAgain: true }
       );
     }
-    const message = errorMessage(error);
     const isStop = error instanceof CycleStop;
+    const message = isStop && cause !== null ? cause : whyOf(error);
     if (!isStop) {
       log("error", `Cycle failed — ${message}`);
     }
@@ -2434,7 +2528,10 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       `the Cycle failed, so it is tried again in ${FAILED_CYCLE_RETRY_MINUTES} min`,
       {
         kind: "failed",
-        why: isStop ? (problem ?? message) : message,
+        why:
+          cause === null || cause === message
+            ? message
+            : `${cause}; ${message}`,
         mayTryAgain: true,
       }
     );

@@ -15,7 +15,8 @@ import {
 } from "../../define-script";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { closePanels } from "../../game-nav/world-map";
-import { mineheadHasCharacter, noGameStands } from "../minehead/app-memory";
+import { noGameStands } from "../minehead/app-memory";
+import { awayForResearch } from "../who-has-character";
 import { researchCycles } from "./app-cycles";
 import { researchForecasts } from "./app-forecasts";
 import {
@@ -151,7 +152,7 @@ export default defineScript<ResearchArgs, AutoRun | undefined>({
           lensJob: planning.lensJob,
           shapeJob: planning.shapeJob,
           onPlan: first.onPlan,
-          awayFor: mineheadHasCharacter,
+          awayFor: awayForResearch,
           isLocked: () => game.sessionLocked(),
           keep: (made) => {
             summary = made;
