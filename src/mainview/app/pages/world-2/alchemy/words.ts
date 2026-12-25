@@ -4,6 +4,7 @@ import type { LeftOutBubble } from "@/shared/alchemy/bubble-order";
 import { itemName } from "@/shared/alchemy/item-names";
 import type { ParticlesBlockedBy } from "@/shared/alchemy/particle-upgrades";
 import type { Liquids, PaidWith } from "./day-glance";
+import type { DayState } from "./use-day";
 
 /** What the closed row says. `isIdle` when there is nothing to do: it is then
  *  one line, with the reason. */
@@ -17,6 +18,16 @@ export const idle = (now: string): RowText => ({
 
 export const PLANNING = "planning…";
 export const UNKNOWN = "unknown";
+
+/** What a row says while it has no plan. */
+export const notPlanned = ({
+  kind,
+}: Exclude<DayState, { kind: "ready" }>): string =>
+  kind === "planning" ? PLANNING : "they could not be planned";
+
+/** "liquid 2" for the second, which is 1 in the plans. */
+export const liquidName = (liquid: number): string => `liquid ${liquid + 1}`;
+
 export const NOT_UNDONE = "a Prisma bubble cannot be undone";
 
 export const joined = (parts: readonly string[], by = " · "): string =>
