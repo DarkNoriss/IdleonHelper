@@ -7,6 +7,7 @@ import type { ConstructionSave } from "../../../../types/construction-save";
 import type { Game, Point } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
+import { endsHere } from "../../_shared/away/go-away";
 import { keepOffGiftBar, type OffGiftBar } from "../../_shared/gift-bar";
 import {
   type ReachDeps,
@@ -22,6 +23,7 @@ import {
   PAGE_ARROWS,
   readDisplay,
   readPage,
+  readPageSeen,
   readSwitch,
   readTab,
   SHELF,
@@ -173,12 +175,8 @@ export class TrashStaysOn extends Error {
   }
 }
 
-/** The Cogs tab with trash off, before anything else is clicked there, and the
- *  Cog shelf as it is wanted. */
-export const openCogs = async (
-  deps: ScreenDeps,
-  shelf: "open" | "shut" = "shut"
-): Promise<void> => {
+/** The Cogs tab with trash off, before anything else is clicked there. */
+const openCogsTrashOff = async (deps: ScreenDeps): Promise<void> => {
   const { game } = deps;
   await openTab(deps, "cogs");
   await reachOrStop(deps, "switch trash off", {
@@ -186,10 +184,16 @@ export const openCogs = async (
     isThere: (trash) => trash === "off",
     click: TRASH,
   }).catch((error: unknown) => {
-    throw error instanceof OperationCancelledError
-      ? error
-      : new TrashStaysOn(errorMessage(error));
+    throw endsHere(error) ? error : new TrashStaysOn(errorMessage(error));
   });
+};
+
+/** The same, and the Cog shelf as it is wanted. */
+export const openCogs = async (
+  deps: ScreenDeps,
+  shelf: "open" | "shut" = "shut"
+): Promise<void> => {
+  await openCogsTrashOff(deps);
   await switchShelf(deps, shelf);
 };
 
@@ -252,31 +256,169 @@ export const withDisplay = async (
   await putBack();
 };
 
-/** Turns to a page of the Spare places, 1 to 8, one at a time. */
+// ── The page of the Spare places (ADR 0084) ─────────────────────────────────
+
+/** The game turns the page on the release over an arrow, and once more when a
+ *  timer of its own, every second, runs while the button is down. So it is
+ *  held as short as can be. */
+const ARROW_CLICK = { holdTime: 10 } as const;
+/** From the click to the first look, and from there to the second one: the
+ *  second turn came 59 ms after the right page showed (#627). */
+const PAGE_PAUSE_MS = 200;
+/** For what does not read at the first look. */
+const READS_MS = 1500;
+/** Clicks on one arrow while the page stays. */
+const ARROW_CLICKS = 3;
+/** A page other than the one turned to, before the step fails. */
+const MOST_WRONG_PAGES = 5;
+
+/** Turns to a page of the Spare places, 1 to 8, one click at a time. It is
+ *  there when two Frames show it, with a pause between them. It clicks only
+ *  while trash reads off: with trash on, a button that trashes the whole page
+ *  can lie right under the arrows (game code). */
 export const openSparePage = async (
   deps: ScreenDeps,
   wanted: number
 ): Promise<void> => {
-  const { game } = deps;
-  let last: number | null = null;
-  const reach = (
-    direction: "back" | "on",
-    isThere: (page: number) => boolean
-  ) =>
-    reachOrStop(deps, `turn to page ${wanted} of the Spare places`, {
-      read: async () => {
-        last = await readPage(game);
-        return last;
-      },
-      isThere,
-      click: PAGE_ARROWS[direction],
-    });
-  await reach("on", () => true);
-  while (last !== wanted) {
-    const from: number = last!;
-    await (from < wanted
-      ? reach("on", (page) => page > from)
-      : reach("back", (page) => page < from));
+  const { game, log, now, wait } = deps;
+  const step = `turn to page ${wanted} of the Spare places`;
+  let lastFrame: string | undefined;
+  /** The page on a Frame after the last one looked at. */
+  const look = async (): Promise<number> => {
+    for (const end = now() + SHOWS.timeoutMs; ;) {
+      const isLast = now() >= end;
+      const { page, frame } = await readPageSeen(game);
+      if (page !== null && (frame === undefined || frame !== lastFrame)) {
+        lastFrame = frame;
+        return page;
+      }
+      if (isLast) {
+        throw new Error(
+          `${step}: ${page === null ? "the page does not read" : "the Frame does not change"}`
+        );
+      }
+      await wait(POLL_MS);
+    }
+  };
+  const trashIsOff = async (): Promise<void> => {
+    let trash = await readSwitch(game, "trash");
+    for (const end = now() + READS_MS; trash === null && now() < end;) {
+      await wait(POLL_MS);
+      trash = await readSwitch(game, "trash");
+    }
+    if (trash !== "off") {
+      throw new TrashStaysOn(`${step}: trash does not read off`);
+    }
+  };
+  /** One page on or back; the page that shows then. */
+  const turn = async (from: number): Promise<number> => {
+    for (let clicks = 1; ; clicks++) {
+      await trashIsOff();
+      await game.click(PAGE_ARROWS[from < wanted ? "on" : "back"], ARROW_CLICK);
+      await wait(PAGE_PAUSE_MS);
+      let to = await look();
+      for (const end = now() + SHOWS.timeoutMs; to === from && now() < end;) {
+        await wait(POLL_MS);
+        to = await look();
+      }
+      if (to !== from) {
+        return to;
+      }
+      if (clicks === ARROW_CLICKS) {
+        throw new Error(`${step}: page ${from} stays after ${clicks} clicks`);
+      }
+    }
+  };
+
+  let wrong = 0;
+  /** Each of them is in the log, so they can be counted. */
+  const sawWrong = (page: number, meant: number): void => {
+    wrong++;
+    if (wrong > MOST_WRONG_PAGES) {
+      throw new Error(
+        `${step}: page ${page} shows, after ${wrong} turns to a wrong page`
+      );
+    }
+    log("info", `page ${page} of the Spare places shows, not ${meant}`);
+  };
+  for (let page = await look(); ;) {
+    if (page === wanted) {
+      await wait(PAGE_PAUSE_MS);
+      page = await look();
+      if (page === wanted) {
+        return;
+      }
+      sawWrong(page, wanted);
+    }
+    const meant = page + (page < wanted ? 1 : -1);
+    page = await turn(page);
+    if (page !== meant) {
+      sawWrong(page, meant);
+    }
+  }
+};
+
+/** Right before input that is meant for this page: it is read once more, and
+ *  turned back to when it is another one. Trash must be off. */
+export const keepSparePage = async (
+  deps: ScreenDeps,
+  page: number
+): Promise<void> => {
+  if ((await readPage(deps.game)) !== page) {
+    await openSparePage(deps, page);
+  }
+};
+
+/** What `read` sees on this page, which `openSparePage` brought in view: the
+ *  page is read after it, and what was seen on another one is read again. So
+ *  this is also the read right before a click. Null when the page does not
+ *  read. Trash must be off. */
+export const readOnPage = async <T>(
+  deps: ScreenDeps,
+  page: number,
+  read: () => Promise<T>
+): Promise<T | null> => {
+  for (let tries = 0; ; tries++) {
+    const seen = await read();
+    const shows = await readPage(deps.game);
+    if (shows === page) {
+      return seen;
+    }
+    if (shows === null) {
+      return null;
+    }
+    if (tries === MOST_WRONG_PAGES) {
+      throw new Error(
+        `look at page ${page} of the Spare places: page ${shows} shows`
+      );
+    }
+    deps.log(
+      "info",
+      `page ${shows} of the Spare places shows, not ${page}: turn back`
+    );
+    await openSparePage(deps, page);
+  }
+};
+
+/** The same, when nothing can go on without it. */
+export const mustReadOnPage = async <T>(
+  deps: ScreenDeps,
+  page: number,
+  read: () => Promise<T>
+): Promise<T> => {
+  const { now, wait } = deps;
+  for (const end = now() + READS_MS; ;) {
+    const isLast = now() >= end;
+    const seen = await readOnPage(deps, page, read);
+    if (seen !== null) {
+      return seen;
+    }
+    if (isLast) {
+      throw new Error(
+        `look at page ${page} of the Spare places: the page does not read`
+      );
+    }
+    await wait(POLL_MS);
   }
 };
 
@@ -292,6 +434,40 @@ export const closeConstruction = ({ game, ...deps }: ScreenDeps) =>
     isThere: (state) => state === "closed",
     click: CLOSE,
   });
+
+/** The one way into Construction for every mode: before anything else is done
+ *  there, trash is read off (ADR 0084). When it does not read off, Construction
+ *  is closed and opened once more, as the game then sets it off. */
+export const enterConstruction = async (deps: ScreenDeps): Promise<void> => {
+  for (let isLast = false; ; isLast = true) {
+    await openConstruction(deps);
+    try {
+      await openCogsTrashOff(deps);
+      return;
+    } catch (error) {
+      if (endsHere(error)) {
+        throw error;
+      }
+      const reason = errorMessage(error);
+      if (!isLast) {
+        deps.log("warn", `${reason}. Open Construction anew`);
+        await closeConstruction(deps);
+        continue;
+      }
+      await closeConstruction(deps).catch((failed: unknown) => {
+        if (endsHere(failed)) {
+          throw failed;
+        }
+        deps.log("warn", errorMessage(failed));
+      });
+      deps.log(
+        "error",
+        `${reason}. Trash was not seen off, so nothing is done in Construction`
+      );
+      throw error;
+    }
+  }
+};
 
 /** Construction by the latest Save; null, and said why, without one. */
 export const savedConstruction = ({
@@ -327,7 +503,7 @@ export const inConstruction = async <D extends ScreenDeps>(
   const { log } = deps;
   // Looked for before anything is opened over it.
   const guarded = { ...deps, ...(await keepOffGiftBar(deps.game)) };
-  await openConstruction(deps);
+  await enterConstruction(deps);
   try {
     await job(guarded);
   } catch (error) {

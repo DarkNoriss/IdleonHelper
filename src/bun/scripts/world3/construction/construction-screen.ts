@@ -413,19 +413,29 @@ const PAGE_MASKS = [
   526214108, 1219693743,
 ];
 
-/** The page of Spare places in view, 1 to 8. */
-export const readPage = async (game: Eyes): Promise<number | null> => {
-  if ((await readTab(game)) !== "cogs") {
-    return null;
-  }
-  const [{ mask } = { mask: undefined }] = await readAt(
-    game,
-    [PAGE],
-    PAGE_DIGIT
-  );
-  const page = PAGE_MASKS.indexOf(mask ?? 0);
-  return page === -1 ? null : page + 1;
+export type PageSeen = {
+  page: number | null;
+  /** The Frame the number is on, as in `SlotsRead`. */
+  frame?: string;
 };
+
+/** The page of Spare places in view, 1 to 8, and the Frame it was read on. */
+export const readPageSeen = async (game: Eyes): Promise<PageSeen> => {
+  if ((await readTab(game)) !== "cogs") {
+    return { page: null };
+  }
+  const { slots, frame } = await game.readSlots({
+    positions: [PAGE],
+    label: TIER_LABEL,
+    sample: AT_POINT,
+    region: PAGE_DIGIT,
+  });
+  const page = PAGE_MASKS.indexOf(slots[0]?.mask ?? 0);
+  return { page: page === -1 ? null : page + 1, frame };
+};
+
+export const readPage = async (game: Eyes): Promise<number | null> =>
+  (await readPageSeen(game)).page;
 
 /** What lies on a Spare place, by its picture. "other" is a Cog that no maker
  *  gives, or something over the place. */

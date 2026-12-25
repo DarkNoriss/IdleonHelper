@@ -3,6 +3,9 @@
 // had back, so each needs two proofs: a Save written after the last change
 // shows it in its place, and the game prints on it, in each of the three
 // display modes, the number that the Save gives. In any doubt nothing goes.
+//
+// The page number is read right before every click, as the game can turn a page
+// by itself after a click on an arrow (ADR 0084).
 
 import {
   SPARE_PAGE,
@@ -36,6 +39,7 @@ import { cogPoint } from "./cog-places";
 import {
   CLOSE,
   PLACE_FLAGS,
+  readPage,
   readSpares,
   readSwitch,
   readTab,
@@ -46,9 +50,11 @@ import { newerSave } from "./newer-save";
 import {
   inConstruction,
   type ModeDeps,
+  mustReadOnPage,
   openCogs,
   openSparePage,
   reachOrStop,
+  readOnPage,
   showDisplay,
   withDisplay,
 } from "./way-in";
@@ -83,6 +89,13 @@ export type Goer = { place: number; cog: RuleCog };
 /** Something may lie over a Cog for a moment. */
 const PROOF_MS = 2000;
 const POLL_MS = 100;
+/** How often a page is turned back while its Cogs are trashed. */
+const MOST_WRONG_PAGES = 3;
+
+/** Another page shows while trash is on. */
+class WrongPage extends Error {}
+
+const spareOf = ({ place }: Goer): number => (place - SPARE_FROM) % SPARE_PAGE;
 
 const pictureOf = ({ kind }: RuleCog): SpareSeen =>
   kind === "jewel" || kind === "small" ? kind : "cog";
@@ -180,10 +193,14 @@ export const trash = async (
     click: PLACE_FLAGS,
   });
 
-  let doubt: string | null = null;
-  await withDisplay(deps, async () => {
-    doubt = await findDoubt(deps, goers);
-  });
+  const doubtOf = async (some: readonly Goer[]): Promise<string | null> => {
+    let doubt: string | null = null;
+    await withDisplay(deps, async () => {
+      doubt = await findDoubt(deps, some);
+    });
+    return doubt;
+  };
+  const doubt = await doubtOf(goers);
   if (doubt !== null) {
     // The player may have moved something since that Save.
     memory.distrust(now());
@@ -193,33 +210,85 @@ export const trash = async (
 
   const forget = deps.onExit((cleanup) => closeForSafety(deps, cleanup));
   let layout = known.layout;
+  const isGone = ({ place }: Goer): void => {
+    layout = layout.with(place, EMPTY);
+    memory.knows({ save: known.save, layout }, now());
+    done.trashed++;
+  };
+  /** With trash on: one Cog of this page, clicked only on a Frame that shows
+   *  the page after its picture was seen there. */
+  const trashOne = async (page: number, goer: Goer): Promise<void> => {
+    const { place, cog } = goer;
+    // Until it is seen gone, only a later Save tells.
+    memory.distrust(now());
+    await reachOrStop(deps, `trash the Cog on ${placeText(place)}`, {
+      read: async () => {
+        if ((await readSwitch(game, "trash")) !== "on") {
+          return null;
+        }
+        const seen = (await readSpares(game))[spareOf(goer)]!;
+        const shows = await readPage(game);
+        if (shows !== null && shows !== page) {
+          throw new WrongPage(
+            `trash the Cog on ${placeText(place)}: page ${shows} of the Spare places shows, not ${page}`
+          );
+        }
+        return shows === null || seen === "other" ? null : seen;
+      },
+      isThere: (state) => state === "empty",
+      from: pictureOf(cog),
+      click: cogPoint(place),
+    });
+    isGone(goer);
+  };
+  /** Why the rest of a page may not go, after another page showed. */
+  const doubtAgain = async (
+    page: number,
+    left: Goer[]
+  ): Promise<string | null> => {
+    // The last click may have done its work before the page turned.
+    const spares = await mustReadOnPage(deps, page, () => readSpares(game));
+    if (spares[spareOf(left[0]!)] === "empty") {
+      isGone(left.shift()!);
+    }
+    const found = await doubtOf(left);
+    if (found === null) {
+      await openSparePage(deps, page);
+    }
+    return found;
+  };
+
   try {
     // Pages turn only while trash is off, so none turns under a click.
     for (const [page, onPage] of byPage(goers)) {
-      await openSparePage(deps, page);
-      await switchTrash(deps, "on");
-      for (const { place, cog } of onPage) {
-        const spare = (place - SPARE_FROM) % SPARE_PAGE;
-        const picture = pictureOf(cog);
-        // Until it is seen gone, only a later Save tells.
-        memory.distrust(now());
-        await reachOrStop(deps, `trash the Cog on ${placeText(place)}`, {
-          read: async () => {
-            if ((await readSwitch(game, "trash")) !== "on") {
-              return null;
-            }
-            const seen = (await readSpares(game))[spare]!;
-            return seen === "other" ? null : seen;
-          },
-          isThere: (state) => state === "empty",
-          from: picture,
-          click: cogPoint(place),
-        });
-        layout = layout.with(place, EMPTY);
-        memory.knows({ save: known.save, layout }, now());
-        done.trashed++;
+      const left = [...onPage];
+      for (let wrong = 0; left.length > 0;) {
+        await openSparePage(deps, page);
+        const found = wrong === 0 ? null : await doubtAgain(page, left);
+        if (found !== null) {
+          memory.distrust(now());
+          log("warn", `no more is trashed: ${found}`);
+          forget();
+          return { trashed: done.trashed, end: "doubt" };
+        }
+        if (left.length === 0) {
+          break;
+        }
+        await switchTrash(deps, "on");
+        try {
+          while (left.length > 0) {
+            await trashOne(page, left[0]!);
+            left.shift();
+          }
+        } catch (error) {
+          if (!(error instanceof WrongPage) || wrong === MOST_WRONG_PAGES) {
+            throw error;
+          }
+          wrong++;
+          log("info", `${error.message}: switch trash off and turn back`);
+        }
+        await switchTrash(deps, "off");
       }
-      await switchTrash(deps, "off");
     }
   } finally {
     if (done.trashed > 0) {
@@ -267,22 +336,25 @@ const findDoubt = async (
         continue;
       }
       await openSparePage(deps, page);
-      for (const { place, cog } of toRead) {
-        const spare = (place - SPARE_FROM) % SPARE_PAGE;
-        const isKind = await isProven(
-          async () => (await readSpares(game))[spare] === pictureOf(cog)
+      /** Whether this is seen on the page that is meant. */
+      const isSeen = (look: () => Promise<boolean>): Promise<boolean> =>
+        isProven(async () => (await readOnPage(deps, page, look)) === true);
+      for (const goer of toRead) {
+        const { place, cog } = goer;
+        const isKind = await isSeen(
+          async () => (await readSpares(game))[spareOf(goer)] === pictureOf(cog)
         );
         if (!isKind) {
           return `the picture on ${placeText(place)} is not that of the Cog in the Save`;
         }
         if (cog.small) {
-          if (!(await isProven(() => isSmallCog(game, place, cog)))) {
+          if (!(await isSeen(() => isSmallCog(game, place, cog)))) {
             return `the Small cog on ${placeText(place)} is not the one in the Save`;
           }
           continue;
         }
         const number = spareNumber(cog, mode);
-        if (!(await isProven(() => isPrinted(game, place, number)))) {
+        if (!(await isSeen(() => isPrinted(game, place, number)))) {
           return `the Cog on ${placeText(place)} does not show ${number}, which the Save gives for it`;
         }
       }
