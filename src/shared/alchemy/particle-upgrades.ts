@@ -56,7 +56,12 @@ export type ParticlesBlockedBy =
 export type ParticlePlan = {
   upgrades: ParticleUpgrade[];
   /** What the day's Particle upgrades leave; null when all are used. */
-  unused: { count: number; because: ParticlesBlockedBy } | null;
+  unused: {
+    count: number;
+    because: ParticlesBlockedBy;
+    /** The liquids an open Bubble of the order cannot be paid with. */
+    shortLiquids: number[];
+  } | null;
 };
 
 export const particleStockOf = (alchemy: AlchemyData): ParticleStock => ({
@@ -344,6 +349,26 @@ const blockedAt = (
       : "tooLittleLiquid";
 };
 
+const shortLiquids = (
+  rules: Planner,
+  state: State,
+  { order }: BubbleOrder,
+  stock: ParticleStock
+): number[] => {
+  const short = order.flatMap(({ bubble }) => {
+    const { open, liquids } = rules.priceOf(bubble, state);
+    return open
+      ? liquids
+          .filter(
+            ({ liquid, amount }) =>
+              stock.liquids[liquid] !== null && state.liquids[liquid]! < amount
+          )
+          .map(({ liquid }) => liquid)
+      : [];
+  });
+  return [...new Set(short)].sort((a, b) => a - b);
+};
+
 /**
  * The day's Particle upgrades down the Bubble order, worked out again after
  * each. null when the Save does not say how many are left.
@@ -388,6 +413,7 @@ export const planParticleUpgrades = (
     take(next);
   }
   const count = stock.upgradesLeft - upgrades.length;
+  const ordered = rules.order(state);
   return {
     upgrades,
     unused:
@@ -395,8 +421,8 @@ export const planParticleUpgrades = (
         ? null
         : {
             count,
-            because:
-              blockedAt(rules, state, rules.order(state), stock) ?? "unknown",
+            because: blockedAt(rules, state, ordered, stock) ?? "unknown",
+            shortLiquids: shortLiquids(rules, state, ordered, stock),
           },
   };
 };

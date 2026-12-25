@@ -17,9 +17,11 @@ export type Vial = {
   curve: Curve;
   x1: number;
   x2: number;
+  /** The percent at which one roll with its item finds it. */
+  chance: number;
 };
 
-type Row = Omit<Vial, "vial">;
+type Row = Omit<Vial, "vial" | "chance">;
 
 const vial = (
   name: string,
@@ -130,9 +132,17 @@ const ROWS: readonly Row[] = [
   vial("Spiked Drink", "w7B10", 4, "7lumiadd", 0.2),
 ];
 
+/** Of the first Vials, by the game's list; every later one finds at 2%. */
+const CHANCES = [
+  100, 91, 81, 71, 61, 61, 41, 51, 41, 36, 31, 26, 18, 17, 14, 10, 14, 11, 8,
+  12, 2, 26, 26, 21, 21, 16, 15, 14, 6, 13, 11, 10, 8, 6, 5, 4, 4, 3, 3,
+];
+const LATER_CHANCE = 2;
+
 export const VIALS: readonly Vial[] = ROWS.map((row, index) => ({
   vial: index,
   ...row,
+  chance: CHANCES[index] ?? LATER_CHANCE,
 }));
 
 export const BARLEY_BREW = 9;

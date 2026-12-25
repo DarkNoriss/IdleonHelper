@@ -41,6 +41,7 @@ const stock = (
   uncountedStacks: [],
   buildingSalts: [0, 0, 0, 0, 0, 0],
   particleLiquids: [0, 0, 0, 0],
+  vialPrices: {},
   ...more,
 });
 
@@ -185,6 +186,7 @@ describe("the Bargain Tags", () => {
       upgrades: [],
       stopped: "noLiquid3",
       notBought: [],
+      left: from.liquids,
     });
   });
 });
@@ -256,6 +258,13 @@ describe("the material", () => {
     expect(why(salts(null))).toBe("unknown");
   });
 
+  it("waits for a Vial that wants it, but for a price of a tenth of the Vial's", () => {
+    const vial = (price: number) =>
+      stock({ Shimmeron: 10 }, { vialPrices: { CraftMat14: price } });
+    expect(names(vial(10 * amount))).toEqual(["Shimmeron"]);
+    expect(why(vial(10 * amount - 1))).toBe("keptForVial");
+  });
+
   it("is never taken from a stack the game has not counted yet", () => {
     expect(why(held(1e7, { uncountedStacks: ["CraftMat14"] }))).toBe(
       "stackNotCounted"
@@ -322,6 +331,7 @@ describe("the stock of a Save", () => {
       particles: 0,
       boron: 0,
       particleUpgradesLeft: 0,
+      vialLevels: [],
     } as unknown as AlchemyData;
     expect(materialStockOf(alchemy, null, DEFAULT_BUY_WISHES)).toMatchObject({
       liquids: [7.5, 0, "locked", null],
