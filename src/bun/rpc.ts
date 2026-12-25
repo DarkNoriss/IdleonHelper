@@ -5,6 +5,7 @@ import { cancelSignIn, signIn } from "./auth/auth-rpc";
 import { isDevBuild } from "./build-info";
 import { getMainWindow } from "./main-window";
 import {
+  autoSettingsCame,
   freezeBoard,
   gameRestart,
   queueBlock,
@@ -79,6 +80,8 @@ export const createAppRpc = () =>
           const current = getState("scriptConfigs");
           setState("scriptConfigs", { ...current, [scriptId]: args });
         },
+        autoSettingsPublish: ({ scriptId, settings }) =>
+          autoSettingsCame(scriptId, settings),
         appIsDev: () => isDevBuild(),
         authSignIn: () => signIn(),
         authCancel: () => cancelSignIn(),
