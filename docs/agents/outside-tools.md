@@ -9,20 +9,20 @@ Idleon calculators, optimizers and guides that other people run. Look here befor
 - **Never give one a Save, a login or an upload, and never run its code on the Save, without the owner's say.** Reading its pages and source is enough. A Save holds account and purchase data.
 - Two tools that agree may share a source. Check before you count them as two.
 
-Everything below was checked on **2026-12-23** by reading pages and source. No tool was run and none was given a Save, so what it shows for a real account is **unknown**. What is said about Minehead was read the same way on 2026-12-24 (#540). Check the date again before you rely on one: the game updates often.
+Everything below was checked on **2026-12-23** by reading pages and source. No tool was run and none was given a Save, so what it shows for a real account is **unknown**. What is said about Minehead was read the same way on 2026-12-24 (#540), and about Alchemy on 2026-12-25 (#635). Check the date again before you rely on one: the game updates often.
 
 ## Which tool for what
 
-| Tool                                              | Covers                                               | Current to                          | Licence                 |
-| ------------------------------------------------- | ---------------------------------------------------- | ----------------------------------- | ----------------------- |
-| [Idleoneer](#idleoneer)                           | Nearly every feature, with optimizers                | Site 2026-12-21, "Game model v1.27" | None found: read only   |
-| [IdleonToolbox](#idleontoolbox)                   | Nearly every feature; open source                    | Commit of 2026-12-20                | GPL-3.0                 |
-| [Corgan's optimizer](#corgans-research-optimizer) | Research, and stats behind it                        | Commit of 2026-12-17                | All rights reserved     |
-| [idleon-advisor](#idleon-advisor)                 | What to do next, by world                            | Commit of 2026-12-22                | GPL-3.0                 |
-| [Games Finder](#games-finder-guides)              | Research Grid order, Construction, Minehead (guides) | 2026-10-19; Construction 2026-08-18 | None checked: read only |
-| [DigitalTQ](#digitaltq)                           | Minehead (guide)                                     | 2026-10-30                          | None checked: read only |
-| [AutoReview](#autoreview)                         | Goals by feature, the only order for Buildings       | Commit `e6d213fce1`                 | None found: read only   |
-| [Cogstruction](#cogstruction-and-the-injector)    | The Cog board                                        | Last push 2024-01-09, abandoned     | GPL-3.0                 |
+| Tool                                              | Covers                                                                                  | Current to                                              | Licence                 |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------- | ----------------------- |
+| [Idleoneer](#idleoneer)                           | Nearly every feature, with optimizers                                                   | Site 2026-12-21, "Game model v1.27"                     | None found: read only   |
+| [IdleonToolbox](#idleontoolbox)                   | Nearly every feature; open source                                                       | Commit of 2026-12-20                                    | GPL-3.0                 |
+| [Corgan's optimizer](#corgans-research-optimizer) | Research, and stats behind it                                                           | Commit of 2026-12-17                                    | All rights reserved     |
+| [idleon-advisor](#idleon-advisor)                 | What to do next, by world                                                               | Commit of 2026-12-22                                    | GPL-3.0                 |
+| [Games Finder](#games-finder-guides)              | Research Grid order, Construction, Minehead, Alchemy (guides)                           | 2026-10-19; Construction 2026-08-18; Alchemy 2026-09-17 | None checked: read only |
+| [DigitalTQ](#digitaltq)                           | Minehead, Prisma bubbles (guides)                                                       | 2026-10-30; Prisma bubbles 2026-10-12                   | None checked: read only |
+| [AutoReview](#autoreview)                         | Goals by feature, the only order for Buildings and the only one with levels for Bubbles | Commit `e6d213fce1`                                     | None found: read only   |
+| [Cogstruction](#cogstruction-and-the-injector)    | The Cog board                                                                           | Last push 2024-01-09, abandoned                         | GPL-3.0                 |
 
 The Sushi Station also has a fan Combo optimizer and a wiki page: see the sources of [sushi-station.md](../game-data/sushi-station.md#sources).
 
@@ -34,21 +34,21 @@ The Sushi Station also has a fan Combo optimizer and a wiki page: see the source
 
 **What it has for features this repo automates or documents**
 
-| Feature                      | Pages                                                                  | What it can help with                                                                        |
-| ---------------------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Research                     | `/w7/research/optimizer`, `grid`, `shapes`, `observations`             | Formulas, route and Lens planning, what each Grid shape is worth where                       |
-| Sushi Station                | `/w7/sushi/station`, `shop`, `knowledge`, `rewards`                    | Bucks per hour by Slot, which upgrade pays for itself first, Doublers by effect, Shaker odds |
-| Alchemy, Arcade              | `/w2/alchemy/bubbles`, `prisma`, `sigils`; `/w2/arcade/shop`           | Costs after discounts, and a ranking of which bubble to make Prisma                          |
-| Weekly Battle                | `/w2/weekly-battle/battle`                                             | A search for the picks that beat every difficulty                                            |
-| Construction                 | `/w3/construction/optimizer`, `cog-board`, `buildings`                 | Cog placement as drags in order: [below](#construction-compared)                             |
-| Trapping                     | `/w3/trapping/traps`, `yields`                                         | Yield by trap and duration, for how often you check in                                       |
-| Farming, Summoning           | `/w6/farming/plots`, `market`; `/w6/summoning/battles`, `upgrades`     | Growth and evolution chances, upgrade costs, opponents                                       |
-| Emperor                      | `/w6/emperor/showdowns`                                                | HP by showdown, attempts, the next bonus                                                     |
-| Compass, Grimoire, Tesseract | `/w6/compass/planner`, `/w6/grimoire/planner`, `/w6/tesseract/planner` | A purchase order for upgrades                                                                |
-| Minehead                     | `/w7/minehead/optimizer`, `upgrades`, `doublers`                       | How to play and what to buy, by simulated games: [below](#minehead-compared)                 |
-| Cards                        | `/tools/card-search`                                                   | Card sets and loadouts                                                                       |
+| Feature                      | Pages                                                                            | What it can help with                                                                        |
+| ---------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Research                     | `/w7/research/optimizer`, `grid`, `shapes`, `observations`                       | Formulas, route and Lens planning, what each Grid shape is worth where                       |
+| Sushi Station                | `/w7/sushi/station`, `shop`, `knowledge`, `rewards`                              | Bucks per hour by Slot, which upgrade pays for itself first, Doublers by effect, Shaker odds |
+| Alchemy, Arcade              | `/w2/alchemy/bubbles`, `prisma`, `sigils`, `vials`, `liquids`; `/w2/arcade/shop` | Costs after discounts, and which Bubble to make a Prisma bubble: [below](#alchemy-compared)  |
+| Weekly Battle                | `/w2/weekly-battle/battle`                                                       | A search for the picks that beat every difficulty                                            |
+| Construction                 | `/w3/construction/optimizer`, `cog-board`, `buildings`                           | Cog placement as drags in order: [below](#construction-compared)                             |
+| Trapping                     | `/w3/trapping/traps`, `yields`                                                   | Yield by trap and duration, for how often you check in                                       |
+| Farming, Summoning           | `/w6/farming/plots`, `market`; `/w6/summoning/battles`, `upgrades`               | Growth and evolution chances, upgrade costs, opponents                                       |
+| Emperor                      | `/w6/emperor/showdowns`                                                          | HP by showdown, attempts, the next bonus                                                     |
+| Compass, Grimoire, Tesseract | `/w6/compass/planner`, `/w6/grimoire/planner`, `/w6/tesseract/planner`           | A purchase order for upgrades                                                                |
+| Minehead                     | `/w7/minehead/optimizer`, `upgrades`, `doublers`                                 | How to play and what to buy, by simulated games: [below](#minehead-compared)                 |
+| Cards                        | `/tools/card-search`                                                             | Card sets and loadouts                                                                       |
 
-It also covers most of the rest of the game (Jelly Operator, Spelunking, Clamworks, Sailing, Breeding, Lab, Caverns and more), and `/tools/formulas` shows how some bonuses combine. Only the Research, Construction and Minehead scripts were read closely; the other rows come from the site's own descriptions and page list.
+It also covers most of the rest of the game (Jelly Operator, Spelunking, Clamworks, Sailing, Breeding, Lab, Caverns and more), and `/tools/formulas` shows how some bonuses combine. Only the Research, Construction, Minehead and Alchemy scripts were read closely; the other rows come from the site's own descriptions and page list.
 
 **Research, compared with our formulas.** Read against [research.md](../game-data/research.md#formulas) and `src/shared/research/rules.ts` (#403), the terms agree: Lens EXP, Insight, EXP to level, Grid bonus, points, Lenses, shapes, rolls, AFK rate and the sources of the Research multiplier. What it adds:
 
@@ -85,6 +85,32 @@ Read for #540 on 2026-12-24: Idleoneer's scripts, IdleonToolbox at `e0840eadb4`,
 
 Not found: a Minehead thread on Reddit or Steam. Discord was not read.
 
+### Alchemy, compared
+
+Read for #635 on 2026-12-25: Idleoneer's scripts, IdleonToolbox at `e0840eadb4`, AutoReview at `e6d213fce1`, idleon-advisor at `323c868ab5`, and guides through a page summarizer. Our formulas come from the game's code (#633, #634); what we do instead is in #638 to #642 and ADR 0100.
+
+**Nobody ranks Bubbles by gain per price.** What each ranks Alchemy by:
+
+| Tool           | Bubbles                                                                                        | Prisma bubbles                                                        | Vials                                            | Sigils                                                                         |
+| -------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------ |
+| Idleoneer      | Furthest from one share of the highest value (75% at first), or fewest levels left to it       | For one character, the largest relative gain of any one of its totals | **unknown**                                      | No order; shows when each tier is reached                                      |
+| IdleonToolbox  | A table with the same share (75%), sorted by the column you pick                               | **unknown**                                                           | No order; an alert when a level can be paid      | No order; an alert when a full one waits                                       |
+| AutoReview     | The only order with levels: tiers for about half of them, from 10% to 99% of the highest value | **unknown**                                                           | Easiest material first; keeps 10 million of each | The only fixed order, up to the third tier                                     |
+| idleon-advisor | AutoReview's tiers, and in a tier the one relatively closest to its goal                       | Games Finder's first five                                             | The one closest to 1 billion of its item first   | AutoReview's, then Pea Pod, then the closest; characters stacked on one or two |
+| Games Finder   | Those that gather materials first                                                              | A list in tiers                                                       | **unknown**                                      | No order; rates them under cauldrons and liquids                               |
+| DigitalTQ      | **unknown**                                                                                    | A list in tiers                                                       | **unknown**                                      | **unknown**                                                                    |
+
+- **"The same share of the highest value for all" fails for 22 of the 133 Bubbles** (worked out from our formulas). 11 have no highest value, and 11 more reach 75% only at level 200,000, so "lowest share first" would give those every upgrade for ever. The two big tools leave out only the first kind.
+- **Which Bubbles come first is opinion.** AutoReview's levels follow from the shares, but not its choice of Bubbles, and idleon-advisor repeats it: one opinion, not two. AutoReview also leaves out a Bubble whose use is over.
+- **Particle upgrades: all that speak of them say to use every one each day.** The only target with a number is AutoReview's: Laaarrrryyyy to 501 first. The numbers support that: at 500 each upgrade gives about 2 levels, and at 9,900 only about 10% more. Nobody compares using them with what "Recycled Particle Upgrades" gives for unused ones.
+- **The lists of Prisma bubbles share their first five** (Laaarrrryyyy, Diamond Chef, Codfrey Rulz Ok, Severapurple, Multorange) and differ after that. None rests on numbers.
+- **Pay 2 Win**: AutoReview buys what has a cap first, then "Player" after each Alchemy level. **Boosts**: Games Finder and idleon-advisor put Speed and Extra first. **Liquids**: Games Finder puts Rate before Cap. No numbers behind any of them.
+- **Eight Bargain Tags are enough** (0.75^8 = 0.1001). IdleonToolbox counts them so, and the game's limit is 90% off.
+- **Wrong against the game**: 11 characters charge Sigils, not 10 (IdleonToolbox, repeated by idleon-advisor; measured in #641, and Idleoneer has 11); the prisma multiplier stops at x5, not x4 (AutoReview).
+- A lead that was **not checked**: AutoReview and idleon-advisor say that dropping several items quickly goes past the day's number of Vial attempts.
+
+Not found: a Reddit or Steam thread on which Bubbles get the Particle upgrades. Discord was not read.
+
 ## IdleonToolbox
 
 <https://idleontoolbox.com>, source <https://github.com/Morta1/IdleonToolbox>, by Morta1. The usual first stop: a parser for nearly every feature (`parsers/`) and the game's tables (`data/website-data/`), with tests against live Saves for some. Our parsers cite it often.
@@ -101,7 +127,7 @@ Readable source with a clear formula file for Research and its multiplier. Its M
 
 <https://sharkebu.github.io/idleon-advisor/>, source <https://github.com/sharkebu/idleon-advisor>, by sharkebu. One route through an account, and a page per system on what to do next. GPL-3.0: read it, do not copy it.
 
-Its game data comes from IdleonToolbox and its Research route names Games Finder, so it is not a second opinion on either. Useful for the order of things, not for formulas. Only its README was read for this page; the rest is from #368.
+Its game data comes from IdleonToolbox and its Research route names Games Finder, so it is not a second opinion on either. Useful for the order of things, not for formulas. For this page its README and, for #635, its Alchemy rules were read; the rest is from #368. Its order of Bubbles is AutoReview's: [Alchemy, compared](#alchemy-compared).
 
 ## Games Finder guides
 
@@ -111,9 +137,11 @@ Its [Construction guide](https://gameslikefinder.com/article/idleon-construction
 
 Its [Minehead guide](https://gameslikefinder.com/article/idleon-minehead-guide/) (updated 2026-10-19) gives an upgrade order that starts with Mine Currency, and advice on play: [Minehead, compared](#minehead-compared). idleon-advisor repeats it. Read through a page summarizer.
 
+Its [Alchemy guide](https://gameslikefinder.com/article/idleon-alchemy-guide/) (updated 2026-09-17) has tables of what it costs to bring a Bubble to a share of its highest value, and no order beyond "those that gather materials first": [Alchemy, compared](#alchemy-compared). Read through a page summarizer.
+
 ## DigitalTQ
 
-<https://www.digitaltq.com/wiki/idleon/mr-minehead-guide>, dated 2026-10-30. A second guide to Minehead, with base damage first in its upgrade order. No numbers behind it; see [Minehead, compared](#minehead-compared). Read through a page summarizer. Its other pages were not looked at.
+<https://www.digitaltq.com/wiki/idleon/mr-minehead-guide>, dated 2026-10-30. A second guide to Minehead, with base damage first in its upgrade order. No numbers behind it; see [Minehead, compared](#minehead-compared). Read through a page summarizer. Its [list of Prisma bubbles](https://www.digitaltq.com/wiki/idleon/prisma-bubbles-guide-priority) (2026-10-12) was read the same way: [Alchemy, compared](#alchemy-compared). Of its other pages only those on Kattlekruk's bubbles and the legend talents were read, for #635.
 
 The [IdleOn wiki's page](https://idleon.wiki/wiki/Mr_Minehead's_Depth_Charge) (edited 2026-10-07) has rules and tables of Minehead, and no advice.
 
@@ -122,6 +150,8 @@ The [IdleOn wiki's page](https://idleon.wiki/wiki/Mr_Minehead's_Depth_Charge) (e
 Source <https://github.com/TwoSpookyBoos/IdleOnAutoReviewBot>, read at `e6d213fce1` (`mysite/w3/buildings.py`, `mysite/consts/progression_tiers.py`). No licence found: read it, copy nothing.
 
 It has the only ranking of **Buildings** for the Trimmed slots: a goal level for each, in tiers. Why its towers stop at 70, 90 and 40 is not stated. idleon-advisor gives the same goals, most likely from there (`guess`), so they are not two opinions. Past the goals, idleon-advisor and the Injector take the quickest level first.
+
+It also has the only order of **Bubbles** with levels, one of **Vials** and one of **Sigils** (`mysite/w2/alchemy_*.py`): [Alchemy, compared](#alchemy-compared).
 
 ## Cogstruction and the Injector
 
