@@ -36,6 +36,10 @@ export type Seen = {
 export const isShown = (end: EndedRun, builtAt: number): boolean =>
   builtAt > end.at + SAVE_TRAVEL_MS;
 
+/** What was true at `at` counts only so long: by then a newer Save comes, or
+ *  the game is closed. */
+const isRecent = (at: number, now: number): boolean => now <= at + TRUSTED_MS;
+
 type Composed = {
   readonly entry: DueEntry;
   /** The key of the plan that would tell more. */
@@ -46,6 +50,8 @@ type Composed = {
 
 const WAITS =
   "it waits for a Save from after the last Run, which did not say what it left";
+const LONG_AGO =
+  "a Run did it a while ago, and no newer Save shows what is left";
 const NEW_DAY =
   "the daily reset has passed, and no newer Save shows the new day yet";
 
@@ -66,14 +72,18 @@ const coverOf = ({ mode, jobs }: EndedRun, part: DuePart): Cover => {
 /** What a part says after the Run, until a newer Save tells. */
 const afterRun = (
   part: DuePart,
-  { work }: EndedRun,
-  cover: Exclude<Cover, "no">
+  { work, at }: EndedRun,
+  cover: Exclude<Cover, "no">,
+  now: number
 ): DuePart => {
   if (part.state === "not due") {
     return part;
   }
   const isDone =
     cover === "whole" && (work?.kind === "done" || work?.kind === "nothingDue");
+  if (isDone && !isRecent(at, now)) {
+    return { ...part, state: "not known", why: LONG_AGO, waitsForPlan: false };
+  }
   return isDone
     ? {
         ...part,
@@ -101,7 +111,7 @@ const partNow = (part: DuePart, seen: Seen, ends: readonly EndedRun[]) => {
       : part;
   return end === undefined
     ? told
-    : afterRun(told, end, coverOf(end, told) === "partly" ? "partly" : "whole");
+    : afterRun(told, end, coverOf(end, told) === "partly" ? "partly" : "whole", now);
 };
 
 /** One reason to come, else what is not known, else why not. */
@@ -167,13 +177,14 @@ export const composeEntry = (
   const more =
     row.kind === "step" &&
     last?.work?.kind === "moreToday" &&
-    !isShown(last, builtAt)
+    !isShown(last, builtAt) &&
+    isRecent(last.at, now)
       ? last.work.why
       : null;
   const state = more === null ? stateOf(parts) : "due";
   const why = more === null ? linesOf(parts, state) : [more];
 
-  const isTrusted = now <= receivedAt + TRUSTED_MS;
+  const isTrusted = isRecent(receivedAt, now);
   const coming = told.next.filter(({ at }) => at > now);
   const next = coming
     .filter(({ byRate }) => isTrusted || !byRate)
@@ -206,6 +217,9 @@ export const composeEntry = (
       ...(isTrusted && coming.some(({ byRate }) => byRate)
         ? [receivedAt + TRUSTED_MS + 1]
         : []),
+      ...ends.flatMap(({ at }) =>
+        isRecent(at, now) ? [at + TRUSTED_MS + 1] : []
+      ),
     ]),
   };
 };

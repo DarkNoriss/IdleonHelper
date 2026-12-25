@@ -60,9 +60,18 @@ export const gameRestart = queueFreeze.restart;
 /** Null until `bringBackAutos`: nothing is kept before that. */
 let keptAutos: ReturnType<typeof createKeptAutos> | null = null;
 
-/** Each Auto that is in the Queue, and the last args of one that was. */
+/** What the player set for each Auto, as the view last said it. */
+const autoSettings = new Map<string, Record<string, unknown>>();
+
+/** Each Auto with its args: those it runs with, or would be started with. */
 const autosNow = (): Record<string, AutoFacts> => {
   const { queue } = queueEngine.get();
+  const offArgs = (scriptId: string): readonly unknown[] | null => {
+    const settings = autoSettings.get(scriptId);
+    return settings === undefined
+      ? (keptAutos?.argsOf(scriptId) ?? null)
+      : ["auto", settings];
+  };
   return Object.fromEntries(
     AUTO_SCRIPTS.map((scriptId) => {
       const on = queue.find(
@@ -72,7 +81,7 @@ const autosNow = (): Record<string, AutoFacts> => {
         scriptId,
         {
           isOn: on !== undefined,
-          args: on?.args ?? keptAutos?.argsOf(scriptId) ?? null,
+          args: on?.args ?? offArgs(scriptId),
         },
       ];
     })
@@ -127,6 +136,14 @@ export const bringBackAutos = (): void => {
   });
   keptAutos.bringBack(queueEngine);
   onNewGameClock(saveHolder, queueEngine.releaseReturned);
+};
+
+export const autoSettingsCame = (
+  scriptId: string,
+  settings: Record<string, unknown>
+): void => {
+  autoSettings.set(scriptId, settings);
+  dueList.queueChanged();
 };
 
 /** Once the Autos are back: from now on the Due list follows the Save. */

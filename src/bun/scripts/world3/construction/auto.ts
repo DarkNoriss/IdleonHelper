@@ -188,7 +188,11 @@ export const runConstructionAuto = async (
   ): AutoResult => {
     const next = only === null ? asPlanned : nextAsBefore(work);
     auto.ends(next, failure);
-    return { nextRunAt: next.at, work };
+    return {
+      nextRunAt: next.at,
+      work,
+      ...(only === null && asked !== "all" && { jobs: asked }),
+    };
   };
 
   if (deps.jobs?.every(isRunJob) === false || only?.length === 0) {

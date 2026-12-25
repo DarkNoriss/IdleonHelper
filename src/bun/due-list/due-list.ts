@@ -7,7 +7,7 @@ import type { AppState } from "../../types/scripts";
 import type { RunEnd } from "../queue/run-asks";
 import type { SaveHolder, SaveSnapshot } from "../save/save-holder";
 import { createSaveAge } from "../scripts/_shared/save-age";
-import { isAutoMode, type WorkEnd } from "../scripts/define-script";
+import { type AutoResult, isAutoMode } from "../scripts/define-script";
 import { createCancellationToken } from "../utils/cancellation-token";
 import { composeEntry, type EndedRun, isShown } from "./compose";
 import type { DueListThread } from "./due-list-thread";
@@ -52,14 +52,15 @@ export type DueListDeps = {
 /** A plan that would tell more. */
 type Wanted = { readonly entryId: string; readonly key: string };
 
-const workOf = (end: RunEnd): WorkEnd | null =>
+/** What an Auto's Run says of itself; nothing for any other end. */
+const resultOf = (end: RunEnd): Partial<AutoResult> =>
   end.how === "completed"
-    ? ((end.result as { work?: WorkEnd } | null | undefined)?.work ?? null)
-    : null;
+    ? ((end.result as Partial<AutoResult> | null | undefined) ?? {})
+    : {};
 
 export const createDueList = (deps: DueListDeps) => {
   const { saves, publish, log, table = DUE_TABLE, now = Date.now } = deps;
-  const builtAt = createSaveAge();
+  const ageOf = createSaveAge();
   /** What Runs did that the Save cannot show yet, oldest first. */
   let ends: EndedRun[] = [];
   let lastDoneAt: Record<string, number> = {};
@@ -67,7 +68,7 @@ export const createDueList = (deps: DueListDeps) => {
   let had: {
     raw: readonly RawEntry[];
     text: string;
-    save: SaveSnapshot;
+    receivedAt: number;
     builtAt: number;
     askedAt: number;
   } | null = null;
@@ -113,15 +114,15 @@ export const createDueList = (deps: DueListDeps) => {
       return null;
     }
     const at = now();
-    const { raw, askedAt } = had;
+    const { raw, receivedAt, builtAt, askedAt } = had;
     const composed = raw.flatMap((one) => {
       const row = table.find(({ id }) => id === one.id);
       return row === undefined
         ? []
         : [
             composeEntry(row, one, {
-              receivedAt: receivedAtOf(had!.save),
-              builtAt: had!.builtAt,
+              receivedAt,
+              builtAt,
               askedAt,
               now: at,
               ends,
@@ -131,7 +132,7 @@ export const createDueList = (deps: DueListDeps) => {
     tell({
       kind: "ready",
       entries: composed.map(({ entry }) => entry),
-      receivedAt: receivedAtOf(had.save),
+      receivedAt,
       isKeptSave: save.fromCache,
       isUpdating: isAsking || isDirty,
     });
@@ -149,7 +150,7 @@ export const createDueList = (deps: DueListDeps) => {
 
   const requestFacts = (text: string, save: SaveSnapshot): DueRequestFacts => ({
     text,
-    receivedAt: receivedAtOf(save),
+    receivedAt: receivedAtOf(save, ageOf(save)),
     now: now(),
     state: deps.state(),
     autos: deps.autos(),
@@ -203,7 +204,7 @@ export const createDueList = (deps: DueListDeps) => {
     }
     const token = account;
     const askedAt = now();
-    const savesAge = builtAt(save);
+    const builtAt = ageOf(save);
     try {
       listThread ??= deps.openThread();
       const raw = await listThread.answer(
@@ -214,9 +215,10 @@ export const createDueList = (deps: DueListDeps) => {
         },
         token
       );
-      had = { raw, text, save, builtAt: savesAge, askedAt };
+      const receivedAt = receivedAtOf(save, builtAt);
+      had = { raw, text, receivedAt, builtAt, askedAt };
       // Not before: what the older Save said was still on show.
-      ends = ends.filter((end) => !isShown(end, savesAge));
+      ends = ends.filter((end) => !isShown(end, builtAt));
       isFailed = false;
     } catch (error) {
       if (token.isCancelled()) {
@@ -287,6 +289,7 @@ export const createDueList = (deps: DueListDeps) => {
       saves.onCleared(() => {
         stopWork();
         ends = [];
+        lastDoneAt = {};
         show();
       });
       ask();
@@ -297,16 +300,17 @@ export const createDueList = (deps: DueListDeps) => {
     runEnded: ({ scriptId, args, jobs, end }: RunThatEnded): void => {
       const [mode] = args;
       const isAuto = isAutoMode(args) || typeof mode !== "string";
-      const work = workOf(end);
+      const { work = null, jobs: chosen } = resultOf(end);
+      const only = jobs ?? chosen ?? null;
       const at = now();
       ends.push({
         scriptId,
         mode: isAuto ? null : mode,
-        jobs: isAuto ? (jobs ?? null) : null,
+        jobs: isAuto ? only : null,
         work,
         at,
       });
-      if (isAuto && jobs === undefined && work?.kind === "done") {
+      if (isAuto && only === null && work?.kind === "done") {
         lastDoneAt = { ...lastDoneAt, [scriptId]: at };
       }
       if (isOn) {
@@ -339,5 +343,9 @@ export const createDueList = (deps: DueListDeps) => {
   } as const;
 };
 
-const receivedAtOf = ({ lastUpdated, receivedAt }: SaveSnapshot): number =>
-  lastUpdated ?? receivedAt;
+/** The app may get the same game data again hours later (#408), and the times
+ *  of a Save count from when it was new. */
+const receivedAtOf = (
+  { lastUpdated, receivedAt }: SaveSnapshot,
+  builtAt: number
+): number => (builtAt > 0 ? builtAt : (lastUpdated ?? receivedAt));

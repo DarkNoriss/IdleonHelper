@@ -233,6 +233,19 @@ describe("the end of a Run", () => {
     expect(t.shown()).toBe("not due");
   });
 
+  test("counts for the jobs that the Auto itself came back for only", async () => {
+    const back = (jobs: string[]): RunEnd => ({
+      how: "completed",
+      result: { work: { kind: "done" }, jobs },
+    });
+    const t = await looked();
+    t.runEnds(back(["board"]));
+    expect(t.shown()).toBe("due");
+    expect(t.asked[1]!.request.lastDoneAt).toEqual({});
+    t.runEnds(back(["flags"]));
+    expect(t.shown()).toBe("not due");
+  });
+
   test("of a whole Run that did its work is remembered for the day", async () => {
     const t = await looked();
     t.runEnds();
@@ -291,6 +304,14 @@ describe("a plan", () => {
     await t.asked[2]!.reply(answer(told({ state: "not known" })));
     expect(t.asked.length).toBe(3);
   });
+});
+
+test("game data that comes once more is as old as it was", async () => {
+  const t = await looked();
+  const first = Date.now();
+  jest.advanceTimersByTime(10 * 60 * MINUTE);
+  t.save(1);
+  expect(t.asked.at(-1)!.request.receivedAt).toBe(first);
 });
 
 test("a sign-out empties the list, and an answer under way is dropped", async () => {

@@ -114,6 +114,14 @@ describe("what a Run did", () => {
     ).toBe("not due");
   });
 
+  test("is not known when no newer Save comes for long: the daily reset may have passed, or something filled", () => {
+    const ends = [run({ at: NOW })];
+    const now = NOW + TRUSTED_MS;
+    expect(compose([part()], { ends }).changesAt).toBe(now + 1);
+    expect(stateOf([part()], { ends, now })).toBe("not due");
+    expect(stateOf([part()], { ends, now: now + 1 })).toBe("not known");
+  });
+
   test("goes by the last Run", () => {
     const stopped = run({ work: null, at: NOW - 5000 });
     expect(stateOf([part()], { ends: [stopped, run()] })).toBe("not due");

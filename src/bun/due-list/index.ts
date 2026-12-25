@@ -12,11 +12,12 @@ import type { AutoFacts } from "./entry";
 const DAY_MS = 24 * 60 * 60_000;
 
 /** The Sushi Station's rule goes by when its Auto last did its work, and only
- *  its sessions say that over an app start. */
+ *  its sessions say that over an app start. A Cycle with a refused Priority
+ *  ran to its sleep too. */
 const lastDoneAt = (): Record<string, number> => {
   const done = sushiSessions()
     .recent(Date.now() - DAY_MS)
-    .filter(({ result }) => result === "done")
+    .filter(({ result }) => result === "done" || result === "refused")
     .map(({ end }) => end);
   return done.length === 0
     ? {}
