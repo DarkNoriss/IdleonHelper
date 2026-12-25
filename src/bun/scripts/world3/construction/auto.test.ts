@@ -16,6 +16,7 @@ import type {
   ConstructionAutoState,
 } from "../../../../types/scripts";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
+import { FrozenFrames } from "../../_shared/back-off";
 import type { WorkEnd } from "../../define-script";
 import { runConstructionAuto } from "./auto";
 import { afterJob, lookJob, orderJob } from "./auto-look";
@@ -713,7 +714,7 @@ describe("a Run for some jobs only", () => {
     });
   });
 
-  test("what failed is tried again after its own wait, and the full Cycle keeps its time", async () => {
+  test("one that fails changes no plan of the Auto either", async () => {
     let isBroken = false;
     const run = world({
       loses: (click) => isBroken && click.startsWith("building "),
@@ -721,19 +722,76 @@ describe("a Run for some jobs only", () => {
     const full = await run.play({ ...OFF, flags: true });
     isBroken = true;
     await run.pass(10 * MINUTE);
-    const end = await run.playOnly("buildings");
-    expect(end.work).toEqual(failed("Buildings: "));
-    expect(run.minutesTo(end)).toBe(5);
+    for (let i = 0; i < 2; i++) {
+      const end = await run.playOnly("buildings");
+      expect(end.work).toEqual(failed("Buildings: "));
+      expect(end.nextRunAt).toBe(full.nextRunAt);
+      expect(run.states.at(-1)!.next).toMatchObject({ jobs: "all" });
+    }
+    const other = await run.playOnly("flags");
+    expect(other.nextRunAt).toBe(full.nextRunAt);
+  });
+
+  test("after a failed job of the Auto, that one's new try comes as planned, once", async () => {
+    let isBroken = true;
+    const run = world({
+      loses: (click) => isBroken && click.startsWith("building "),
+    });
+    const first = await run.play({ ...OFF, buildings: true });
+    expect(run.minutesTo(first)).toBe(5);
+    isBroken = false;
+    const asked = await run.playOnly("flags");
+    expect(asked.nextRunAt).toBe(first.nextRunAt);
     expect(run.states.at(-1)!.next).toMatchObject({
       jobs: ["buildings"],
       why: "failed",
     });
-    isBroken = false;
     await run.pass(5 * MINUTE);
-    const again = await run.play();
-    expect(run.kept[1]).toMatchObject({ jobs: ["buildings"], ended: "done" });
-    expect(again.nextRunAt).toBe(full.nextRunAt);
+    const again = await run.play({ ...OFF, buildings: true });
+    expect(run.kept.at(-1)).toMatchObject({
+      asked: ["buildings"],
+      ended: "done",
+    });
+    expect(run.minutesTo(again)).toBeGreaterThan(0);
+  });
+
+  test("Frozen Frames leave the plans as they were", async () => {
+    const run = world();
+    const full = await run.play({ ...OFF, flags: true });
+    const end = await run.play(ALL_JOBS, "session", ["buildings"], {
+      game: {
+        ...run.deps.game,
+        click: async () => {
+          throw new FrozenFrames("nothing changes");
+        },
+      },
+    });
+    expect(end.work).toEqual(failed("nothing changes"));
+    expect(end.nextRunAt).toBe(full.nextRunAt);
     expect(run.states.at(-1)!.next).toMatchObject({ jobs: "all" });
+  });
+
+  test("the first Run of all that fails does not bring the full Cycle at once", async () => {
+    const run = world({ loses: (click) => click.startsWith("building ") });
+    const end = await run.playOnly("buildings");
+    expect(run.minutesTo(end)).toBe(5);
+    expect(run.states.at(-1)!.next).toMatchObject({ jobs: "all" });
+  });
+
+  test("Jewel Cogs that stay behind are not done", async () => {
+    // Not enough wait for a second one.
+    const taken = Array.from({ length: 701 }, (_, i) =>
+      i === 414 ? 3 : i === 311 ? "n" : 0
+    );
+    const run = world({
+      first: savedAt(1, { OptLacc: taken }),
+      waiting: [0, 0, 0, 6],
+      jewelCogsLeft: 2,
+      refill: 0,
+    });
+    const { work } = await run.playOnly("jewelCogs");
+    expect(kinds(run.cogs.did)).toEqual(["jewel"]);
+    expect(work).toEqual(failed("could not be taken now: 1"));
   });
 
   test("stopped and played again, the full Cycle still keeps its time", async () => {

@@ -55,8 +55,8 @@ export const createAutoMemory = (
 ) => {
   let state: ConstructionAutoState | null = null;
   let asked: NextRun | null = null;
-  /** What was to come next when a Run was asked for some jobs only (#672);
-   *  until a Run for all jobs begins. */
+  /** What was to come next when a Run was asked for some jobs only (#672). It
+   *  comes all the same, also when that Run is cut off. */
   let kept: NextRun | null = null;
   let session = newSession();
   let failed = createBackOffState();
@@ -99,25 +99,17 @@ export const createAutoMemory = (
           formulaOff: null,
         };
       }
-      asked = state.next;
-      if (isAskedFor) {
-        kept = asked ?? kept;
-      }
+      asked = state.next ?? kept;
+      kept = isAskedFor ? asked : null;
       set({ running: "look", next: null });
     },
     /** For which jobs this Run comes. */
-    asked: (now: number): NextRun["jobs"] => {
-      const jobs =
-        asked === null ||
-        (session.lastCycleAt !== null &&
-          now >= session.lastCycleAt + REGULAR_MS)
-          ? "all"
-          : asked.jobs;
-      if (jobs === "all") {
-        kept = null;
-      }
-      return jobs;
-    },
+    asked: (now: number): NextRun["jobs"] =>
+      asked === null ||
+      (session.lastCycleAt !== null && now >= session.lastCycleAt + REGULAR_MS)
+        ? "all"
+        : asked.jobs,
+    /** Null when none was planned yet. */
     keptNext: (): NextRun | null => kept,
     does: (running: ConstructionAutoState["running"]): void => set({ running }),
     ends: (next: NextRun | null, failure: string | null): void =>

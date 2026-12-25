@@ -68,7 +68,9 @@ export const runCollect = async (deps: CollectDeps): Promise<void> => {
     );
     return;
   }
-  await inConstruction(deps, (inside) => collect(inside, saved, keptFree));
+  await inConstruction(deps, async (inside) => {
+    await collect(inside, saved, keptFree);
+  });
 };
 
 /** What was collected, filled in as it goes on. */
@@ -86,7 +88,8 @@ export const noneCollected = (): Collected => ({
   unknown: 0,
 });
 
-/** The job, with Construction open. */
+/** The job, with Construction open.
+ *  @returns how many Jewel Cogs are left today; null when that is not known. */
 export const collect = async (
   deps: CollectDeps,
   saved: ConstructionSave,
@@ -94,7 +97,7 @@ export const collect = async (
   taken: Collected = noneCollected(),
   /** Takes a Cog only while a Jewel Cog is known to be left. */
   jewelCogsOnly = false
-): Promise<void> => {
+): Promise<number | null> => {
   const { game, log, memory, now, save, wait } = deps;
   const snapshot = save.latest();
   if (snapshot !== null) {
@@ -305,4 +308,5 @@ export const collect = async (
         : `stopped at the ${count(empty.length, "Spare place")} that stay free`
     );
   }
+  return left;
 };

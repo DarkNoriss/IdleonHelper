@@ -20,6 +20,7 @@ import {
   CONSTRUCTION_JOBS,
   type ConstructionJob,
   decideDue,
+  FAILED_WAIT,
   type NextRun,
   nextRun,
   type Verdicts,
@@ -159,31 +160,29 @@ export const runConstructionAuto = async (
   const only = deps.jobs?.filter(isRunJob).map((job) => RUN_JOBS[job]) ?? null;
   auto.begin(deps.sessionId, only !== null);
   const session = auto.session();
-  /** After a Run that was asked for some jobs, and after a new try of what
-   *  failed in one: what was to come next anyway, unless something of this Run
-   *  comes sooner. */
-  const nextAsBefore = (asPlanned: NextRun): NextRun => {
+  /** A Run that was asked for some jobs leaves the Auto's own plans as they
+   *  were, whatever became of it: who asked can ask again. */
+  const nextAsBefore = (work: WorkEnd): NextRun => {
     const kept = auto.keptNext();
-    if (only === null) {
-      return kept !== null && kept.at < asPlanned.at
-        ? { ...kept, at: Math.max(now(), kept.at) }
-        : asPlanned;
+    if (kept !== null) {
+      return { ...kept, at: Math.max(now(), kept.at) };
     }
-    const again: NextRun | null =
-      asPlanned.why === "frozen"
-        ? { ...asPlanned, jobs: only }
-        : session.failed && { ...session.failed, why: "failed" };
-    // Without one yet, the first full Construction Cycle is due at once.
-    const full: NextRun = kept ?? { at: now(), jobs: "all", why: "regular" };
-    const first = again !== null && again.at < full.at ? again : full;
-    return { ...first, at: Math.max(now(), first.at) };
+    // The first full Construction Cycle is due at once, but not on top of what
+    // just failed.
+    return work.kind === "failed"
+      ? {
+          at: now() + FAILED_WAIT.firstMinutes * MINUTE_MS,
+          jobs: "all",
+          why: "failed",
+        }
+      : { at: now(), jobs: "all", why: "regular" };
   };
   const comeBack = (
     asPlanned: NextRun,
     work: WorkEnd,
     failure: string | null = null
   ): AutoResult => {
-    const next = nextAsBefore(asPlanned);
+    const next = only === null ? asPlanned : nextAsBefore(work);
     auto.ends(next, failure);
     return { nextRunAt: next.at, work };
   };
@@ -351,9 +350,11 @@ export const runConstructionAuto = async (
     }
     const failure = `nothing could be planned: ${errorMessage(error)}`;
     log("warn", failure);
-    auto.fail(only ?? CONSTRUCTION_JOBS, asked, now());
+    if (only === null) {
+      auto.fail(CONSTRUCTION_JOBS, asked, now());
+    }
     return comeBack(
-      { at: session.failed!.at, jobs: asked, why: "failed" },
+      { at: session.failed?.at ?? now(), jobs: asked, why: "failed" },
       failedWork(failure),
       failure
     );
@@ -415,7 +416,7 @@ export const runConstructionAuto = async (
     planFailure(look) === null || look.due.open !== true
       ? []
       : (["trash", "board"] as const).filter(
-          (job) => switches[job] && (only === null || isAsked(job))
+          (job) => switches[job] && only === null
         );
   if (due.length === 0) {
     const why = CONSTRUCTION_JOBS.filter(isAsked)
@@ -424,7 +425,7 @@ export const runConstructionAuto = async (
     log("info", `nothing due: ${why}`);
     if (noPlan.length > 0) {
       auto.fail(noPlan, asked, now());
-    } else {
+    } else if (only === null) {
       auto.wentWell(asked);
     }
     return comeBack(
@@ -624,7 +625,14 @@ export const runConstructionAuto = async (
       );
       return;
     }
-    await collect(inside, newest, keptFree, taken, only !== null);
+    const left = await collect(inside, newest, keptFree, taken, only !== null);
+    if (only !== null && left !== 0) {
+      waits.push(
+        left === null
+          ? "it is not known whether a Jewel Cog is left today"
+          : `Jewel Cogs left today that could not be taken now: ${left}`
+      );
+    }
   };
 
   /** For the summary only, so it fails nothing. */
@@ -854,11 +862,14 @@ export const runConstructionAuto = async (
     why === null
       ? workWithout(waits, { kind: "done" })
       : // It trashes for good, so what stopped it is for the player to see.
+        // Frozen Frames say nothing against the trashing (ADR 0094).
         failedWork(why, !(failures.has("trash") && played.includes("trash")));
-  if (ended === "frozen") {
+  if (ended === "frozen" && only === null) {
     return comeBack(nextFrom(dueAfter, "due", auto.frozenMinutes()), work, why);
   }
-  if (failures.size > 0) {
+  if (only !== null) {
+    // Its end changes nothing of what the Auto does by itself.
+  } else if (failures.size > 0) {
     auto.fail([...failures.keys()], asked, now());
   } else {
     auto.wentWell(asked);
