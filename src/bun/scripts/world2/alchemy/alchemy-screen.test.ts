@@ -62,7 +62,7 @@ describe.skipIf(!hasBackend())("the Alchemy screen", () => {
   test("is open when one tab is bright, with the page of each cauldron", async () => {
     expect(await readAlchemy(on("closed"))).toEqual({
       tab: "brewing",
-      pages: [1, 8, 7, 3],
+      pages: [1, 6, 7, 3],
       open: null,
     });
     for (const tab of ["liquid", "vials", "payToWin"] as const) {
@@ -90,14 +90,17 @@ describe.skipIf(!hasBackend())("the Alchemy screen", () => {
   test.each([
     ["high-iq-1", 74, 2],
     ["kazam-1", 109, 3],
-  ])("needs the page of before when the panel hides its dot: %s", async (frame, flatIndex, cauldron) => {
-    expect((await readAlchemy(on(frame))).open).toBeNull();
-    const before = [null, null, null, null].map((_, i) =>
-      i === cauldron ? 1 : null
-    );
-    const { open } = await readAlchemy(on(frame), before);
-    expect(open?.flatIndex).toBe(flatIndex);
-  });
+  ])(
+    "needs the page of before when the panel hides its dot: %s",
+    async (frame, flatIndex, cauldron) => {
+      expect((await readAlchemy(on(frame))).open).toBeNull();
+      const before = [null, null, null, null].map((_, i) =>
+        i === cauldron ? 1 : null
+      );
+      const { open } = await readAlchemy(on(frame), before);
+      expect(open?.flatIndex).toBe(flatIndex);
+    }
+  );
 
   test("cannot tell the Bubble with two panels", async () => {
     expect((await readAlchemy(on("two-panels"), [1, 1, 1, 1])).open).toBeNull();

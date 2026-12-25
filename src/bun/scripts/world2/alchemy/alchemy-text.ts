@@ -110,14 +110,15 @@ const readLine = async (
   }
   const advances = ({ text }: TextPlace): readonly number[] =>
     font.advance[text!]!;
-  const isWhole = places.every((place, i) => {
-    const after = places[i + 1];
-    return (
-      // As wide as two when the next one runs into it.
-      place.width < Math.max(...advances(place)) &&
-      (!after || advances(place).includes(after.x - place.x))
+  // As wide as two when something bright runs into it.
+  const isAlone = (place: TextPlace) =>
+    place.width < Math.max(...advances(place));
+  const isWhole = places
+    .slice(0, -1)
+    .every(
+      (place, i) =>
+        isAlone(place) && advances(place).includes(places[i + 1]!.x - place.x)
     );
-  });
   // The first column of a letter's cell is its outline.
   const x = first.x - 1;
   const next = last.x - 1 + Math.max(...advances(last));
@@ -136,7 +137,7 @@ const readLine = async (
   return {
     text: places.map(({ text }) => text).join(""),
     places,
-    ended: centre !== undefined || end === -1 || isOther,
+    ended: isAlone(last) && (centre !== undefined || end === -1 || isOther),
     next,
   };
 };
