@@ -21,12 +21,7 @@ import {
   TITLE_BAR,
 } from "./alchemy-screen";
 import { readLevelText, readNumberAfter } from "./alchemy-text";
-import {
-  MAX_LEVEL,
-  PERCENT_OFF,
-  SHELF_ARROWS,
-  TITLES,
-} from "./panel-marks";
+import { MAX_LEVEL, PERCENT_OFF, SHELF_ARROWS, TITLES } from "./panel-marks";
 
 // ── Which panel is open ─────────────────────────────────────────────────────
 
@@ -97,6 +92,10 @@ const LEVEL_WORDS = {
   rate: 62,
 } as const;
 
+/** The green letters are darker than those of the other cauldrons in places,
+ *  and a picked box is up to V 170 bright. */
+const LEVEL_FILL_V = 185;
+
 /** The level in a box, "SPEED~12". */
 const readBoxLevel = (
   game: Pick<Game, "readText">,
@@ -110,6 +109,7 @@ const readBoxLevel = (
     y: corner.y + dy + 4,
     words: LEVEL_WORDS[name],
     reach: 48,
+    fillV: LEVEL_FILL_V,
   });
 };
 

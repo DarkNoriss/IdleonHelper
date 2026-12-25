@@ -7,8 +7,8 @@
 // is "game code": its place, picture and font come from the game's own code
 // and files, and nobody has seen it read in the game.
 
-import type { Game, Hsv, Point } from "../../../game/game";
 import type { ShownCoins } from "../../../../shared/alchemy/shown-coins";
+import type { Game, Hsv, Point } from "../../../game/game";
 import {
   type ButtonLook,
   buttonLook,
@@ -268,9 +268,7 @@ const readCoins = async (
       ? null
       : Number(isAlone ? second : `${first}${second}`);
   });
-  return counts.includes(null)
-    ? null
-    : { highest, counts: counts as number[] };
+  return counts.includes(null) ? null : { highest, counts: counts as number[] };
 };
 
 /**
@@ -352,9 +350,7 @@ export const readOpenSigil = async (
   for (let sigil = 0; sigil < 2 * SIGILS_IN_ROW; sigil++) {
     const looks = reads.slice(points.length * sigil);
     if (
-      points.every(
-        (_, i) => isPanelBlue(looks[i]!.hsv) === i < INSIDE.length
-      )
+      points.every((_, i) => isPanelBlue(looks[i]!.hsv) === i < INSIDE.length)
     ) {
       open.push(sigil);
     }

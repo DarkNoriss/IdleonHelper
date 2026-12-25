@@ -172,8 +172,9 @@ const pointAfter = (next: number, y: number): Point => ({
 /** Of the price letters, those that are digits: the same shapes are used for
  *  the levels of Boosts, liquids and Pay 2 Win. */
 const DIGITS = PRICE_FONT.glyphs.filter(({ text }) => NUMBER.test(text));
-/** The green ones are darker than `FILL_V` in places. */
-const DIGIT_FILL_V = 170;
+
+const digitAdvance = ({ text }: TextPlace): number =>
+  PRICE_FONT.advance[text!]![0]!;
 
 /**
  * The number at the end of a centred text whose words are known, such as
@@ -187,6 +188,7 @@ export const readNumberAfter = async (
     y,
     words,
     reach,
+    fillV = FILL_V,
   }: {
     centre: number;
     y: number;
@@ -194,12 +196,13 @@ export const readNumberAfter = async (
     words: number;
     /** How far from the middle to read. */
     reach: number;
+    fillV?: number;
   }
 ): Promise<number | null> => {
   const { places } = await game.readText({
     region: { x: centre - reach, y, width: 2 * reach, height: 12 },
     glyphs: DIGITS,
-    fillV: DIGIT_FILL_V,
+    fillV,
     accept: EXACT,
   });
   const digits = places.slice(
@@ -209,14 +212,12 @@ export const readNumberAfter = async (
   if (!first || !last) {
     return null;
   }
-  const advance = ({ text }: TextPlace): number =>
-    PRICE_FONT.advance[text!]![0]!;
   const isWhole = digits
     .slice(0, -1)
-    .every((digit, i) => digits[i + 1]!.x - digit.x === advance(digit));
+    .every((digit, i) => digits[i + 1]!.x - digit.x === digitAdvance(digit));
   // The first column of a digit's cell is its outline.
   const from = first.x - 1 - words;
-  const to = last.x - 1 + advance(last);
+  const to = last.x - 1 + digitAdvance(last);
   return isWhole && Math.abs((from + to) / 2 - centre) <= 1
     ? Number(digits.map(({ text }) => text).join(""))
     : null;

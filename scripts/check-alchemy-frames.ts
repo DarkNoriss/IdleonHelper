@@ -117,7 +117,11 @@ const checkPanels = async (
   tab: AlchemyTab | null
 ) => {
   const cauldron = await readCauldronPanel(game);
-  check("cauldron panel", name, (cauldron !== null) === /14-cauldron$/.test(name));
+  check(
+    "cauldron panel",
+    name,
+    (cauldron !== null) === name.endsWith("14-cauldron")
+  );
   if (cauldron) {
     check(
       "cauldron: side and BREW",
@@ -128,7 +132,7 @@ const checkPanels = async (
     );
   }
   const liquid = await readLiquidPanel(game);
-  check("liquid panel", name, (liquid !== null) === /16-liquid$/.test(name));
+  check("liquid panel", name, (liquid !== null) === name.endsWith("16-liquid"));
   if (liquid) {
     const [, , cap, rate] = save.boosts[4]!;
     check(
@@ -142,7 +146,7 @@ const checkPanels = async (
     );
   }
   const vial = await readVialPanel(game);
-  check("Vial panel", name, (vial !== null) === /18-vial$/.test(name));
+  check("Vial panel", name, (vial !== null) === name.endsWith("18-vial"));
   if (vial) {
     check(
       "Vial: level, prices and UPGRADE",
@@ -155,12 +159,16 @@ const checkPanels = async (
   }
   const shelf = await readShelf(game);
   if (tab === "liquid") {
-    check("shelf", name, shelf === (/shelf-right|shelf2|-tag/.test(name) ? 2 : 1));
+    check(
+      "shelf",
+      name,
+      shelf === (/shelf-right|shelf2|-tag/.test(name) ? 2 : 1)
+    );
   } else {
     check("no shelf", name, shelf === null);
   }
   const tag = await readBargainTag(game);
-  check("Bargain Tag panel", name, (tag !== null) === /09-tag$/.test(name));
+  check("Bargain Tag panel", name, (tag !== null) === name.endsWith("09-tag"));
   if (tag) {
     // One had been bought that day, by the picture.
     check(
@@ -194,7 +202,8 @@ const checkPanels = async (
     check(
       "Pay 2 Win levels",
       name,
-      (await readPayToWinLevel(game, "vials", "attempts")) === save.p2w[2]![0] &&
+      (await readPayToWinLevel(game, "vials", "attempts")) ===
+        save.p2w[2]![0] &&
         (await readPayToWinLevel(game, "vials", "rng")) === save.p2w[2]![1] &&
         (await readPayToWinLevel(game, "player", "speed")) ===
           save.p2w[3]![0] &&
