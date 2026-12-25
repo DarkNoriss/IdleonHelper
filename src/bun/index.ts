@@ -8,7 +8,12 @@ import { externalUrlToOpen, type NewWindowDetail } from "./external-links";
 import { waitForClose } from "./freeze/finish-close";
 import { initializeApp, pushBackendStatus } from "./initialization";
 import { setMainWindow } from "./main-window";
-import { bringBackAutos, gameRestart, stopKeepingAutos } from "./queue/index";
+import {
+  bringBackAutos,
+  gameRestart,
+  startDueList,
+  stopKeepingAutos,
+} from "./queue/index";
 import { createAppRpc } from "./rpc";
 import { allScripts } from "./scripts/index";
 import { registerAllScripts } from "./scripts/registry";
@@ -113,6 +118,7 @@ logger.log("Electrobun app starting");
 
 registerAllScripts(allScripts);
 bringBackAutos();
+startDueList();
 
 // Dev-only tooling: never started in an installed (canary/stable) build.
 if (isDevBuild()) {

@@ -15,6 +15,8 @@ What the Save's `Sushi` key holds, the Research level that gates the shop, and t
 
 Tiers: the Save and every formula are **0-based** (`t = 0` is Tier 1, what Tier Vision shows as `1`). The game defines **64** Tiers (`MaxTier` = 63, so the Top Tier is Tier 64).
 
+The Due list also reads `TimeAway.ShopRestock`, the seconds to the daily reset ([research.md](research.md#clocks)), for the Sushi Station's **Daily step** (`src/shared/sushi/due.ts`). The rule is the app's: the game has no daily task at the station, and nothing there is lost at the reset.
+
 ## `Sushi`
 
 A JSON string holding an array of 8 arrays. Lengths seen: `[120, 120, 50, 15, 20, 100, 100, 100]`.
@@ -252,7 +254,7 @@ Live in #209: with MOVE on, an **empty** Slot can be dragged onto another empty 
 
 From #222 (code and live):
 
-- Uses in `Sushi[4][5..7]`. A click needs 1 use or more; the "once per day" text is **not** enforced. The daily reset adds `1 + Grid_Bonus(188, 1)` to each unlocked Shaker, uncapped. Buying a Shaker adds 4 uses.
+- Uses in `Sushi[4][5..7]`. A click needs 1 use or more; the "once per day" text is **not** enforced. The daily reset adds `1 + Grid_Bonus(188, 1)` to each unlocked Shaker, uncapped (game code, #222). Which of the game's clocks that reset runs on was not read: that it is the one `TimeAway.ShopRestock` counts down to ([research.md](research.md#clocks)) is a `guess`. Whether a long absence adds once per day missed was not read either; once per reset is a `guess`. Buying a Shaker adds 4 uses.
 - **Free use** chance = `min(0.6, (Q(21) + Knowledge[5] + Grid_Bonus(188,0)) / 100)`.
 - **Shake N' Bake**: each use adds one hour of fuel gen (10 h with chance `Q(20)` %), not capped on the spot.
 - **Salt**: each occupied Slot lifts one Tier with `P = 0.5 ^ max(0, t - (min(uniqueSushi, 53) - 8))`, all in one engine step (2026-12-20 code); it is one Combo of its own (ends a running one and leaves no window), never starts a Wind chain, and updates `Sushi[4][8]`.

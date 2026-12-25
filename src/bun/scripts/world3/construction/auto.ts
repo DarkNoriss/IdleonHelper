@@ -88,7 +88,7 @@ export type AutoDeps = LayDeps &
   };
 
 /** What a Run can be asked for alone, and the job that does it. */
-const RUN_JOBS = {
+export const RUN_JOBS = {
   buildings: "buildings",
   flags: "flags",
   /** The day's Jewel Cogs, and no other Cog. */
@@ -188,7 +188,11 @@ export const runConstructionAuto = async (
   ): AutoResult => {
     const next = only === null ? asPlanned : nextAsBefore(work);
     auto.ends(next, failure);
-    return { nextRunAt: next.at, work };
+    return {
+      nextRunAt: next.at,
+      work,
+      ...(only === null && asked !== "all" && { jobs: asked }),
+    };
   };
 
   if (deps.jobs?.every(isRunJob) === false || only?.length === 0) {

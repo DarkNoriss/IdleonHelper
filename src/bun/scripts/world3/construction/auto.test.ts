@@ -376,6 +376,7 @@ describe("a job that fails", () => {
     expect(run.screen.at).toBe("world");
     expect(run.minutesTo(end)).toBe(5);
     expect(end.work).toEqual(failed("Buildings: "));
+    expect(end.jobs).toBeUndefined();
 
     await run.pass(5 * MINUTE);
     const did = run.cogs.did.length;
@@ -385,6 +386,8 @@ describe("a job that fails", () => {
       jobs: ["buildings"],
     });
     expect(run.cogs.did).toHaveLength(did);
+    // What it says of its work is of the Buildings only.
+    expect(again.jobs).toEqual(["buildings"]);
     expect(run.minutesTo(again)).toBe(10);
 
     await run.pass(10 * MINUTE);

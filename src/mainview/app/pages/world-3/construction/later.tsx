@@ -1,9 +1,8 @@
 // What comes by itself, soonest first.
 import type { LaterEvent, NextRun } from "@/shared/construction/due";
-import { placeText } from "@/shared/construction/place-words";
+import { laterText } from "@/shared/construction/due-words";
 import { whenText } from "../../world-7/research/auto-words";
 import { returnText } from "./auto-words";
-import { buildingName } from "./jobs-words";
 import { span } from "./words";
 
 const HOUR_MS = 60 * 60_000;
@@ -15,17 +14,6 @@ const inText = (event: LaterEvent, now: number): string => {
   }
   const atMost = event.kind !== "reset" && event.atMost;
   return `in ${atMost ? "at most" : "about"} ${span(hours)}`;
-};
-
-const eventText = (event: LaterEvent): string => {
-  switch (event.kind) {
-    case "reset":
-      return "the daily reset";
-    case "building":
-      return `${buildingName(event.building)} is full, by today's build rate`;
-    case "cogSlot":
-      return `the next Cog slot opens (${placeText(event.place)}), ${event.planned ? "with the plan for the Cog board" : "by today's Flaggy rate"}`;
-  }
 };
 
 export const Later = ({
@@ -55,7 +43,7 @@ export const Later = ({
       {events.map((event) => (
         <li data-later={event.kind} key={event.kind}>
           <span className="text-foreground">{inText(event, now)}:</span>{" "}
-          {eventText(event)}
+          {laterText(event)}
         </li>
       ))}
     </ul>
