@@ -351,17 +351,28 @@ export const runResearchAuto = async (deps: AutoDeps): Promise<AutoResult> => {
     const isDayOver =
       secondsToReset !== null &&
       research.savedAt() + secondsToReset * 1000 <= now();
-    const open = jobs.flatMap((job) => {
+    const isOpen = (job: ResearchJob): boolean => {
       const { due, why } = by[job];
-      return due === null && why.kind !== "planning"
-        ? [`${JOB_NAMES[job]}: ${dueWords(by[job]).why}`]
-        : isDayOver && why.kind === "noRoll"
-          ? [
-              `${JOB_NAMES[job]}: the daily reset has passed, and the Save does not show the new rolls yet`,
-            ]
-          : [];
-    });
-    return open.length === 0 ? otherwise : failedWork(open.join("; "));
+      return (
+        (due === null && why.kind !== "planning") ||
+        why.kind === "formulaOff" ||
+        // What failed is not over with because its new try waits.
+        (why.kind === "settled" && why.found === "contradicted") ||
+        (isDayOver && why.kind === "noRoll")
+      );
+    };
+    const open = jobs.filter(isOpen);
+    const texts = open.map(
+      (job) =>
+        `${JOB_NAMES[job]}: ${by[job].why.kind === "noRoll" ? "the daily reset has passed, and the Save does not show the new rolls yet" : dueWords(by[job]).why}`
+    );
+    return open.length === 0
+      ? otherwise
+      : failedWork(
+          texts.join("; "),
+          // Only a new start of Research Auto clears that.
+          open.some((job) => by[job].why.kind !== "formulaOff")
+        );
   };
   const whyNotDue = (by: Verdicts): string =>
     JOBS.map((job) => `${JOB_NAMES[job]}: ${dueWords(by[job]).why}`).join("; ");

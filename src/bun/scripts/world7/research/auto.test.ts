@@ -634,7 +634,9 @@ describe("how its work ended", () => {
 
     const gone = sim();
     gone.state.deskIsGone = true;
-    expect(await workOf(gone)).toEqual(failed(""));
+    expect(await workOf(gone)).toEqual(
+      failed("the Research screen did not open")
+    );
 
     const frozen = sim({ points: 0 });
     frozen.deps.game.drag = async () => {
@@ -643,11 +645,49 @@ describe("how its work ended", () => {
     expect(await workOf(frozen)).toEqual(failed("nothing changes"));
   });
 
+  test("a newer Save that leaves nothing to do, and one that does not come", async () => {
+    for (const [saveComes, work] of [
+      [true, { kind: "nothingDue", why: expect.stringContaining("trip: ") }],
+      [false, failed("no Save says yet what became of the last roll")],
+    ] as const) {
+      const run = sim({
+        map: 305,
+        missing: [MEDIUM.missing],
+        rolls: 1,
+        switches: TRIP_ONLY,
+      });
+      run.deps.memories.trips.rollSent({
+        observation: MEDIUM.missing,
+        before: 1,
+        sentAt: run.deps.now(),
+      });
+      // The game took it.
+      run.character.rolls = 0;
+      if (!saveComes) {
+        run.saves.length = 0;
+      }
+      expect(await workOf(run)).toEqual(work);
+      expect(run.input()).toEqual([]);
+      expect(run.summaries).toEqual([]);
+    }
+  });
+
+  test("a job that the screen contradicted stays a failure while its new try waits", async () => {
+    const run = sim({ points: 2 });
+    run.state.upgradeSticks = true;
+    for (let i = 0; i < 2; i++) {
+      expect((await workOf(run)).kind).toBe("failed");
+      await run.deps.wait(MINUTE);
+    }
+  });
+
   test("a rate off the formula is not to be tried again", async () => {
     const run = sim({ points: 0 });
     run.state.offOnceMoved = 1.05;
-    expect(await workOf(run)).toEqual(
-      failed("until Research Auto is started again", false)
-    );
+    for (let i = 0; i < 2; i++) {
+      expect(await workOf(run)).toEqual(
+        failed("until Research Auto is started again", false)
+      );
+    }
   });
 });
