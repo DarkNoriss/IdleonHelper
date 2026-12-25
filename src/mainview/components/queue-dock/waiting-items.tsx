@@ -12,6 +12,9 @@ export const QueueChip = ({ item, place, onRemove }: QueueChipProps) => (
   <div className="flex items-center gap-1.5 rounded-[3px] border border-border-soft bg-surface px-1.5 py-0.5 text-[10px] text-text-dim">
     <span className="text-text-muted">{place}</span>
     <span className="max-w-[120px] truncate">{item.scriptName}</span>
+    {item.waitsForSave && (
+      <span className="text-text-muted">waits for a new Save</span>
+    )}
     <button
       aria-label={`remove ${item.scriptName}`}
       className="cursor-pointer border-none bg-transparent p-0 font-mono text-[10px] leading-none text-text-muted hover:text-destructive"
