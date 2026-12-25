@@ -1,17 +1,26 @@
 import { describe, expect, it } from "bun:test";
 import type { ConstructionSave } from "@/types/construction-save";
-import { type CogBoardGoal, goalScore, goalWeights } from "./goal";
+import {
+  type AutoMeasure,
+  autoWeights,
+  type FixedGoal,
+  type GoalWeights,
+  goalScore,
+  goalWeights,
+} from "./goal";
 import { constructionCogs, layCogs } from "./rules";
 import { GEM_SHOP, sampleConstruction, withCogs } from "./testing/sample";
 
-const GOALS: CogBoardGoal[] = ["auto", "flags", "build", "exp"];
+const GOALS: FixedGoal[] = ["flags", "build", "exp"];
 
 /** Flaggy rate, EXP, build rate. */
+const listed = (weights: GoalWeights) => [
+  weights.flaggyRate,
+  weights.constructionExp,
+  weights.buildRate,
+];
 const weigh = (save: ConstructionSave) =>
-  GOALS.map((goal) => {
-    const weights = goalWeights(save, goal);
-    return [weights.flaggyRate, weights.constructionExp, weights.buildRate];
-  });
+  GOALS.map((goal) => listed(goalWeights(save, goal)));
 
 const withLocks = (locked: (slot: number) => boolean): ConstructionSave => {
   const save = sampleConstruction(GEM_SHOP);
@@ -31,7 +40,6 @@ describe("the weights of the Cog board goal", () => {
   it("lead with the Flaggy rate while a Cog slot is locked", () => {
     expect(weigh(sampleConstruction(GEM_SHOP))).toEqual([
       [4, 1, 1],
-      [4, 1, 1],
       [0.05, 1, 4],
       [0.05, 4, 1],
     ]);
@@ -39,7 +47,6 @@ describe("the weights of the Cog board goal", () => {
 
   it("leave the Flaggy rate out with nothing left to unlock", () => {
     const nothingLocked = [
-      [0, 1, 1],
       [0, 1, 1],
       [0, 1, 4],
       [0, 4, 1],
@@ -49,6 +56,23 @@ describe("the weights of the Cog board goal", () => {
     expect(
       weigh({ ...withLocks((slot) => slot >= 96), sideColumnsOpen: false })
     ).toEqual(nothingLocked);
+  });
+});
+
+describe("the weights of Auto", () => {
+  const measured = (days: number | null): AutoMeasure => ({
+    next: days === null ? null : { slot: 0, days },
+    flaggyRate: 1,
+  });
+
+  it("count the Flaggy rate fully up to 365 days, and next to nothing above", () => {
+    expect(listed(autoWeights(measured(365)))).toEqual([1, 1, 4]);
+    expect(listed(autoWeights(measured(365.001)))).toEqual([0.05, 1, 4]);
+  });
+
+  it("never drop it while a Cog slot is locked", () => {
+    expect(listed(autoWeights(measured(null)))).toEqual([0.05, 1, 4]);
+    expect(listed(autoWeights(null))).toEqual([0, 1, 4]);
   });
 });
 
@@ -71,6 +95,6 @@ describe("the score", () => {
   it("stays a number for a board that gives nothing", () => {
     const save = withCogs({});
     const board = layCogs(constructionCogs(save));
-    expect(goalScore(save, goalWeights(save, "auto"))(board)).toBeFinite();
+    expect(goalScore(save, goalWeights(save, "flags"))(board)).toBeFinite();
   });
 });

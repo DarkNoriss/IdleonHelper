@@ -203,6 +203,65 @@ describe("the verdicts", () => {
     expect(ultis(1.5)).toEqual(["not proven", "askAboutHunt"]);
   });
 
+  describe("1,000 Ulti Cogs, with a board laid for a low Flaggy rate", () => {
+    const LOW: Rates = { flaggyRate: 0.05, constructionExp: 1, buildRate: 4 };
+    const ultis = (
+      edit: (cycle: number) => Partial<ConstructionCycleSummary>
+    ) => {
+      const gain = constructionGain(
+        days(4, by(1.6, 1, 0.3), (i) => ({
+          weights: LOW,
+          collected: { jewel: 0, byMaker: [0, 0, 0, 50], unknown: 0 },
+          ...edit(i),
+        }))
+      )!;
+      return {
+        verdict: gain.verdicts.find(({ of }) => of === "1,000 Ulti Cogs")!,
+        said: gainWords(gain).join("\n"),
+      };
+    };
+    const measured = (times: number) => ({
+      measured: {
+        next: { slot: 115, days: 400 },
+        flaggyRate: ONE.flaggyRate * times,
+      },
+    });
+
+    test("the hunt is judged by the board that Auto measured", () => {
+      const good = ultis(() => measured(2.5));
+      expect(good.verdict).toMatchObject({
+        result: "passed",
+        why: [{ kind: "flaggy", times: 2.5, of: "measured" }],
+      });
+      expect(good.said).toContain(
+        "(Flaggy rate 1, EXP 1, build rate 4), the Cog board would give a Flaggy rate x2.50"
+      );
+      expect(ultis(() => measured(1.5)).verdict).toMatchObject({
+        result: "not proven",
+        why: [{ kind: "askAboutHunt", times: 1.5, of: "measured" }],
+      });
+    });
+
+    test("without the measure it is not judged, and the tool says why", () => {
+      const { verdict, said } = ultis(() => ({}));
+      expect(verdict).toMatchObject({
+        result: "not proven",
+        why: [{ kind: "flaggyNotMeasured" }],
+      });
+      expect(said).toContain("The hunt is not judged");
+      // A Cycle without a plan left the board of the one before.
+      expect(
+        ultis((i) => (i < 5 ? {} : { weights: null })).verdict.why
+      ).toEqual([{ kind: "flaggyNotMeasured" }]);
+    });
+
+    test("the first Cycle that has it judges", () => {
+      expect(
+        ultis((i) => (i < 22 ? {} : measured(3))).verdict.why
+      ).toMatchObject([{ kind: "flaggy", times: 3 }]);
+    });
+  });
+
   test("30 days: rates and levels", () => {
     const thirty = (rates: Rates, edit = PAYS) =>
       verdictsOf(days(30, rates, (i) => (i % 3 === 0 ? edit : {})))["30 days"];

@@ -64,6 +64,7 @@ const goodAsIs = (data: Record<string, unknown>): BoardPlanState => {
     kind: "ready",
     plan: {
       weights: today.rates,
+      measured: null,
       layout: today.layout,
       after: today,
       used: [],

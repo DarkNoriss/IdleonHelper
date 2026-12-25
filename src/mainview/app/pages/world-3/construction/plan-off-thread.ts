@@ -1,6 +1,6 @@
 // The Construction page's Cog board plan, in a worker of its own (ADR 0014),
 // so that no Save waits behind it to be read. It has no fallback: it takes
-// about 5 seconds, and on the page's thread it would freeze the page and its
+// 5 to 10 seconds, and on the page's thread it would freeze the page and its
 // Stop button.
 import { createOffThread, type OffThread } from "@/lib/off-thread";
 import type { BoardPlan, BoardPlanJob } from "./plan-job";

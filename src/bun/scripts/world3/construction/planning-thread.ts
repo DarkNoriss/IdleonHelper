@@ -1,5 +1,5 @@
 // The Construction Script's planning, off the Bun main thread (ADR 0014). With
-// no worker nothing plans in its place: a plan takes about 5 seconds, and Stop
+// no worker nothing plans in its place: a plan takes 5 to 10 seconds, and Stop
 // would wait for it.
 
 import type { CancellationToken } from "../../../utils/cancellation-token";

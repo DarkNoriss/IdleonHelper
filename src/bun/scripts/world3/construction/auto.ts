@@ -690,6 +690,7 @@ export const runConstructionAuto = async (
     failed: [...failures.keys()],
     goal,
     weights: plan?.weights ?? null,
+    measured: plan?.measured ?? null,
     screen,
     rates: look.rates && {
       before: look.rates.now,
