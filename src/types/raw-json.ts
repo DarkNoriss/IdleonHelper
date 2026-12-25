@@ -77,10 +77,17 @@ export type IdleonRawData = {
    *  Note: the save key is `Arcane`, NOT `Tess`. Used by `parseTesseract`. */
   Arcane?: number[];
 
+  /** Achievements by number, a JSON-encoded list; -1 when done.
+   *
+   * Used by: `parseParticleUpgrades`.
+   * @see docs/game-data/alchemy.md */
+  AchieveReg?: string;
+
   /** Atom upgrade levels. `Atoms[N]` = level of atom N.
    *  `atomsInfo[14]` is "Phosphorus - Sushi Bucks Generator" (baseBonus 1, so
-   *  bonus % = level). Atoms 5 and 6 (Construction):
+   *  bonus % = level). Atom 4 (Particle upgrades), atoms 5 and 6 (Construction):
    *
+   * @see docs/game-data/alchemy.md
    * @see docs/game-data/construction.md#fields-of-other-features */
   Atoms?: number[];
 
@@ -134,7 +141,7 @@ export type IdleonRawData = {
   CauldronInfo?: unknown[];
   /** The Caverns, a JSON-encoded list of lists; `[11]` holds the Gambit times.
    *
-   * Used by: `parseConstructionSave`.
+   * Used by: `parseConstructionSave`, `parseParticleUpgrades`.
    * @see docs/game-data/construction.md#fields-of-other-features */
   Holes?: string;
   /** The Lab, a JSON-encoded list of lists; `[14]` says which jewels are owned.
@@ -182,6 +189,7 @@ export type IdleonRawData = {
    * - `[330..332]` grimoire bone counts.
    * - `[334..336]` grimoire kill counts.
    * - `[358..362]` compass dust counts; `[363]` total dusts collected.
+   * - `[135]` Particle upgrades left today (Alchemy).
    * - `[388..393]` tesseract tachyons.
    * - `[414]` Jewel Cogs collected since the daily reset (Construction).
    * - `[514]` failed Observation rolls in a row (Research).
