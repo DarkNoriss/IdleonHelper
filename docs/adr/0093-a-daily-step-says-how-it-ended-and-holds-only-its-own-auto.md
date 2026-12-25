@@ -43,4 +43,4 @@ A long step is never cut off from outside: a cancelled Run leaves the character 
 ## Consequences
 
 - The Sushi Station waits for as long as the hunt takes, about 60 minutes at most. If it plays back to back, that is **Progress** lost each day.
-- The Autos return how they ended beside when they come back (`AutoResult`, #672). A Run that did some jobs and could not tell what is due for another, for want of a **Save**, says failed: not all of it is done. When the Auto comes back does not follow from this.
+- The Autos return how they ended beside when they come back (`AutoResult`, #672). A Run that did some jobs and could not tell what is due for another, for want of a **Save**, says failed: not all of it is done. A Minehead buy that could not be planned is no such job once the tries are played. When the Auto comes back does not follow from this.
