@@ -14,6 +14,10 @@ Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-
 
 Single-context: one `CONTEXT.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
+### Dev app
+
+A second dev app on this machine sets its own view port and data folder. See `docs/agents/dev-app.md`.
+
 ### Game restart
 
 Never turn "restart a frozen game" on without the supervisor's word for that one time. See `docs/agents/game-restart.md`.
