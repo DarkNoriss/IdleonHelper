@@ -197,7 +197,8 @@ export const readPayToWinLevel = <P extends PayToWinPart>(
   });
 };
 
-const COIN_PIECE = { width: 24, height: 14, brightV: 200 } as const;
+/** Under "COST:", whose feet stand on the coins, and above their digits. */
+const COIN_PIECE = { width: 24, height: 12, brightV: 200 } as const;
 const UNDER_PIECE = { width: 8, height: 12, brightV: 200 } as const;
 /** From one coin to the next: closer together when all five show. */
 const STEPS = { all: 26, few: 30 } as const;
@@ -226,7 +227,7 @@ const readCoins = async (
   const places = Array.from({ length: most }, (_, i) => by(start, step * i, 0));
   const looks = await readAt(
     game,
-    [...places, by(start, step * most, 0)].map((at) => by(at, 12, 5)),
+    [...places, by(start, step * most, 0)].map((at) => by(at, 12, 6)),
     COIN_PIECE
   );
   const tiers = looks.slice(0, most).map(coinOf);
@@ -327,7 +328,7 @@ const OUTSIDE = [
 ] as const;
 /** The dark blue of the panel, through which a little of the ground shows. */
 const isPanelBlue = ({ h, s, v }: Hsv): boolean =>
-  isNear(h, 112) && s >= 215 && v >= 50 && v <= 82;
+  isNear(h, 112) && s >= 195 && v >= 50 && v <= 85;
 
 const NOTHING_PIECE = { width: 66, height: 14, brightV: 200 } as const;
 

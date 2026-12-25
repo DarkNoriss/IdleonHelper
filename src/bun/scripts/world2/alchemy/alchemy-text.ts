@@ -173,6 +173,7 @@ const pointAfter = (next: number, y: number): Point => ({
  *  the levels of Boosts, liquids and Pay 2 Win. */
 const DIGITS = PRICE_FONT.glyphs.filter(({ text }) => NUMBER.test(text));
 
+const isRead = ({ text }: TextPlace): boolean => text !== null;
 const digitAdvance = ({ text }: TextPlace): number =>
   PRICE_FONT.advance[text!]![0]!;
 
@@ -205,9 +206,9 @@ export const readNumberAfter = async (
     fillV,
     accept: EXACT,
   });
-  const digits = places.slice(
-    places.findLastIndex(({ text }) => text === null) + 1
-  );
+  // The edge of a box can stand after the number.
+  const read = places.slice(0, places.findLastIndex(isRead) + 1);
+  const digits = read.slice(read.findLastIndex((place) => !isRead(place)) + 1);
   const [first, last] = [digits[0], digits.at(-1)];
   if (!first || !last) {
     return null;

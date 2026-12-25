@@ -131,7 +131,7 @@ export type CauldronPanel = {
  *  is not picked. */
 const SIDES = [
   { dx: 252, dy: 139 },
-  { dx: 300, dy: 139 },
+  { dx: 299, dy: 139 },
 ] as const;
 const isSideLit = ({ s, v }: Hsv): boolean | null =>
   s > 10 ? null : v > 250 ? true : isNear(v, 153) ? false : null;
@@ -318,8 +318,9 @@ const PERCENT_PIECE = { width: 44, height: 12, brightV: 200 } as const;
 /** The Bargain Tag is the second item of shelf 2. */
 export const BARGAIN_TAG_PANEL: Point = { x: 448, y: 70 + TITLE_BAR };
 
-const ARROW_LEFT = { x: 223, y: 244 } as const;
-const ARROW_RIGHT = { x: 561, y: 244 } as const;
+const ARROW_LEFT: Point = { x: 224, y: 243 };
+const ARROW_RIGHT: Point = { x: 561, y: 243 };
+const ARROW_PIECE = { width: 12, height: 8, brightV: 120 } as const;
 
 /**
  * The shelf that shows, 1 or 2. The game draws an arrow at each side, and an
@@ -328,16 +329,11 @@ const ARROW_RIGHT = { x: 561, y: 244 } as const;
 export const readShelf = async (
   game: Pick<Game, "readSlots">
 ): Promise<1 | 2 | null> => {
-  const [left] = await readAt(game, [ARROW_LEFT], {
-    width: 24,
-    height: 18,
-    brightV: 200,
-  });
-  const [right] = await readAt(game, [ARROW_RIGHT], {
-    width: 20,
-    height: 18,
-    brightV: 200,
-  });
+  const [left, right] = await readAt(
+    game,
+    [ARROW_LEFT, ARROW_RIGHT],
+    ARROW_PIECE
+  );
   const shelves = [
     SHELF_ARROWS.left.indexOf(left!.mask ?? 0),
     SHELF_ARROWS.right.indexOf(right!.mask ?? 0),
