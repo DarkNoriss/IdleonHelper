@@ -5,6 +5,7 @@ import { useMainState } from "@/hooks/use-main-state.ts";
 import { useGameData } from "@/providers/game-data-provider";
 import {
   withJewelCogsSeen,
+  withParticleUpgradesSeen,
   withParticlesBlocked,
   withTriesSeen,
 } from "@/shared/daily-allowance";
@@ -63,6 +64,7 @@ const Dashboard = () => {
   const { daily, missingSalts, alchemy } = useGameData();
   const particlesBlocked = useParticlesBlocked(alchemy);
   const jewelCogsSeen = useMainState("constructionJewelCogs");
+  const upgradesSeen = useMainState("alchemyParticleUpgrades") ?? null;
 
   const goto = (page: Parameters<typeof setPage>[0]) => () => setPage(page);
 
@@ -101,7 +103,10 @@ const Dashboard = () => {
           daily &&
           withTriesSeen(
             withJewelCogsSeen(
-              withParticlesBlocked(daily, particlesBlocked),
+              withParticlesBlocked(
+                withParticleUpgradesSeen(daily, upgradesSeen),
+                particlesBlocked
+              ),
               jewelCogsSeen
             ),
             minehead?.triesSeen ?? null

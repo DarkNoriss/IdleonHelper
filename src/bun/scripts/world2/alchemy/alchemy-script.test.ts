@@ -1,0 +1,46 @@
+import { expect, mock, spyOn, test } from "bun:test";
+import { bindSave, noSave } from "../../../save/run-save";
+import { getState, setState } from "../../../state-hub";
+import { createCancellationToken } from "../../../utils/cancellation-token";
+import { logger } from "../../../utils/logger";
+import { createFakeGame } from "../../_shared/testing/fake-game";
+import { noExit } from "../../define-script";
+
+mock.module("electrobun/bun", () => ({
+  PATHS: { RESOURCES_FOLDER: "resources" },
+  Utils: { paths: { userData: "user-data" } },
+}));
+const { default: alchemy } = await import("./alchemy-script");
+
+const run = async (args: unknown[]) => {
+  const { game, calls } = createFakeGame();
+  const token = createCancellationToken();
+  await alchemy.run({
+    game,
+    token,
+    save: bindSave(noSave, token),
+    args,
+    onExit: noExit,
+  });
+  return calls;
+};
+
+test("an unknown mode is an error in the log and touches nothing", async () => {
+  const error = spyOn(logger, "error").mockImplementation(() => {});
+  expect(await run(["dance"])).toEqual([]);
+  expect(error).toHaveBeenCalledWith('alchemy: unknown mode "dance"');
+  error.mockRestore();
+});
+
+test("the particles mode without a Save says so and touches nothing", async () => {
+  const warn = spyOn(logger, "warn").mockImplementation(() => {});
+  expect(await run(["particles"])).toEqual([]);
+  expect(warn.mock.calls.join()).toContain("no Save yet");
+  warn.mockRestore();
+});
+
+test("after a Game restart the tile goes back to the Save", () => {
+  setState("alchemyParticleUpgrades", { left: 3, seenAt: 1 });
+  alchemy.onGameRestarted?.();
+  expect(getState("alchemyParticleUpgrades")).toBeNull();
+});

@@ -33,6 +33,10 @@ const NOTHING = (): Seen => ({
   tagsUsedAt: null,
 });
 
+/** Whether what was seen at `at` is newer than a Save may show. */
+const isNewer = (at: number, builtAt: number): boolean =>
+  builtAt < at + CLOUD_WRITE_INTERVAL_MS;
+
 export const createAlchemyMemory = (
   publish: {
     upgradesLeft: (seen: CountSeen | null) => void;
@@ -46,8 +50,6 @@ export const createAlchemyMemory = (
     at: appStartedAt,
     what: "app",
   };
-  const isNewer = (at: number, builtAt: number): boolean =>
-    builtAt < at + CLOUD_WRITE_INTERVAL_MS;
 
   const sawUpgradesLeft = (left: number, now: number): void => {
     seen.upgradesLeft = { left, seenAt: now };

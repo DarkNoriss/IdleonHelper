@@ -31,13 +31,14 @@ export const alchemySave = ({
     data: {
       CauldronInfo: [
         ...[0, 1, 2, 3].map((cauldron) =>
-          list(35, {
-            ...Object.fromEntries(
+          list(
+            35,
+            Object.fromEntries(
               Object.entries(levels)
                 .filter(([i]) => Math.floor(Number(i) / 35) === cauldron)
                 .map(([i, level]) => [Number(i) % 35, level])
-            ),
-          })
+            )
+          )
         ),
         list(90),
         list(4),

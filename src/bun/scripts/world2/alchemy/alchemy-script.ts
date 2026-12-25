@@ -4,7 +4,7 @@ import type { AlchemyArgs } from "../../../../types/scripts";
 import { workersDir } from "../../../paths";
 import { delay } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/logger";
-import { always, defineScript, isAutoMode } from "../../define-script";
+import { always, defineScript } from "../../define-script";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { closePanels } from "../../game-nav/world-map";
 import { alchemyMemory } from "./app-memory";
@@ -32,7 +32,6 @@ const log: AlchemyLog = (level, msg) => {
 export default defineScript<AlchemyArgs, undefined>({
   id: "world2.alchemy.alchemy",
   name: "Alchemy",
-  isAuto: isAutoMode,
   startsOver: always,
   onGameRestarted: () => alchemyMemory.forgetGame(),
   run: async ({ game, token, save, args: [mode, settings] }) => {

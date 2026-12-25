@@ -532,7 +532,8 @@ const useThem = async (
       inDoubt++;
       if (inDoubt === MOST_IN_DOUBT) {
         throw new Error(
-          `${times(inDoubt, "Bubble")} in a row could not be told`
+          `${times(inDoubt, "Bubble")} in a row could not be told`,
+          { cause: error }
         );
       }
     }
