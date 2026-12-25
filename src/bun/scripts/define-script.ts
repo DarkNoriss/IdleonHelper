@@ -27,6 +27,11 @@ export type ScriptContext<TArgs extends unknown[] = []> = {
    */
   save: RunSave;
   args: TArgs;
+  /**
+   * The jobs this one Run was asked for (#671), as the Script names them; all
+   * of them when it is not set. They are not a part of the item's `args`.
+   */
+  jobs?: readonly string[];
   onExit: OnExit;
 };
 
@@ -135,6 +140,7 @@ export const defineScript = <TArgs extends unknown[] = [], TResult = void>(
       game: context.game,
       save: context.save,
       args: context.args as TArgs,
+      jobs: context.jobs,
       onExit: context.onExit,
     }),
 });
