@@ -8,7 +8,7 @@ import { flatLevels } from "./bubble-order";
 import { BUBBLES, type Bubble, bubbleAt } from "./bubbles";
 
 /** The list every account starts from, written by the player, by the names in
- *  the game. An unknown name shows a warning on the page. */
+ *  the game. */
 export const PRISMATIC_ORDER: readonly string[] = [
   "Laaarrrryyyy",
   "Diamond Chef",

@@ -1,0 +1,204 @@
+// The Alchemy page (#648): its head, and one row per job in the order Alchemy
+// Auto plays them. It only shows; nothing here sends input to the game. It
+// paints from the Save at once, and the day's plan joins it from a worker.
+import { type ReactNode, useState } from "react";
+import { Alert } from "@/components/terminal/alert";
+import { useTickingAge } from "@/hooks/use-ticking-age";
+import { fmtAge } from "@/lib/format-age";
+import { flatLevels } from "@/shared/alchemy/bubble-order";
+import { bubbleAt } from "@/shared/alchemy/bubbles";
+import type { AlchemySettings } from "@/shared/alchemy/settings";
+import type { AlchemyData } from "@/types/alchemy";
+import { shareOfHighest } from "./day-glance";
+import { NormalDetail, normalText } from "./normal";
+import { ParticlesDetail, particlesText } from "./particles";
+import { PrismaDetail, prismaText } from "./prisma";
+import { type DayState, useDay } from "./use-day";
+import { PLANNING, type RowText, UNKNOWN } from "./words";
+
+export type RowKey = "prisma" | "particles" | "normal";
+
+type ViewProps = {
+  alchemy: AlchemyData;
+  settings: AlchemySettings;
+  onSettings: (patch: Partial<AlchemySettings>) => void;
+  state: DayState;
+};
+
+const ROWS: readonly {
+  key: RowKey;
+  title: string;
+  text: (props: ViewProps) => RowText;
+  detail: (props: ViewProps) => ReactNode;
+}[] = [
+  {
+    key: "prisma",
+    title: "Prisma bubbles",
+    text: ({ alchemy, settings }) => prismaText(alchemy, settings.prismaOrder),
+    detail: ({ alchemy, settings, onSettings }) => (
+      <PrismaDetail
+        alchemy={alchemy}
+        onChange={(prismaOrder) => onSettings({ prismaOrder })}
+        order={settings.prismaOrder}
+      />
+    ),
+  },
+  {
+    key: "particles",
+    title: "Particle upgrades",
+    text: ({ alchemy, state }) => particlesText(alchemy, state),
+    detail: (props) => <ParticlesDetail {...props} />,
+  },
+  {
+    key: "normal",
+    title: "Normal upgrades",
+    text: ({ state }) => normalText(state),
+    detail: (props) => <NormalDetail {...props} />,
+  },
+];
+
+/** What counts as near the highest value in the head, whatever the setting. */
+const HIGH = 0.9;
+
+/** "3 of 40 found": Bubbles near their highest value, of those that have one. */
+const highText = (levels: readonly (number | null)[]): string => {
+  if (levels.every((level) => level === null)) {
+    return UNKNOWN;
+  }
+  const shares = levels.flatMap((level, flatIndex) => {
+    const bubble = bubbleAt(flatIndex);
+    const share = bubble && level ? shareOfHighest(bubble, level) : null;
+    return share === null ? [] : [share];
+  });
+  return `${shares.filter((share) => share >= HIGH).length} of ${shares.length} found`;
+};
+
+const Tile = ({ label, value }: { label: string; value: string }) => (
+  <div className="rounded-[4px] border border-border-soft bg-panel-2 px-2.5 py-1.5">
+    <div className="text-[10px] text-text-dim">{label}</div>
+    <div className="text-[15px] font-medium text-foreground">{value}</div>
+  </div>
+);
+
+const Head = ({
+  alchemy: { bubbleLevels, particleUpgradesLeft },
+  savedAt,
+  older,
+}: {
+  alchemy: AlchemyData;
+  savedAt: number | null;
+  older: boolean;
+}) => {
+  const age = useTickingAge(savedAt);
+  return (
+    <section className="rounded-[5px] border border-border bg-panel p-3 font-mono">
+      <div className="grid grid-cols-2 gap-2">
+        <Tile
+          label="Particle upgrades left today"
+          value={
+            particleUpgradesLeft === null
+              ? UNKNOWN
+              : String(particleUpgradesLeft)
+          }
+        />
+        <Tile
+          label="Bubbles at 90% or more of their highest value"
+          value={highText(flatLevels(bubbleLevels))}
+        />
+      </div>
+      <div className="mt-2 text-[10.5px] text-text-dim">
+        {age === null
+          ? "as of the Save, age unknown"
+          : `as of the Save, ${fmtAge(Math.max(0, age))}`}
+        {older && ` · ${PLANNING}`}
+      </div>
+    </section>
+  );
+};
+
+/** The page of a state. */
+export const AlchemyView = ({
+  savedAt = null,
+  opened = "particles",
+  ...props
+}: ViewProps & {
+  savedAt?: number | null;
+  /** The row open at first. */
+  opened?: RowKey | null;
+}) => {
+  const [open, setOpen] = useState(opened);
+  const { alchemy, state } = props;
+  return (
+    <div className="flex flex-col gap-3">
+      <Head
+        alchemy={alchemy}
+        older={state.kind === "ready" && state.older}
+        savedAt={savedAt}
+      />
+      {state.kind === "failed" && (
+        <Alert className="mb-0" tone="warn">
+          The day could not be planned from this Save
+        </Alert>
+      )}
+      <div className="overflow-hidden rounded-[5px] border border-border bg-panel">
+        {ROWS.map(({ key, title, text, detail }) => {
+          const isOpen = open === key;
+          const { now, more, isIdle } = text(props);
+          return (
+            <section
+              className="border-b border-border-soft last:border-b-0"
+              data-row={key}
+              key={key}
+            >
+              <button
+                aria-expanded={isOpen}
+                className="flex w-full items-start gap-2 px-3 py-2 text-left font-mono hover:bg-surface"
+                onClick={() => setOpen(isOpen ? null : key)}
+                type="button"
+              >
+                <span className="w-3 shrink-0 text-[12px] text-text-muted">
+                  {isOpen ? "▾" : "▸"}
+                </span>
+                <span className="w-[120px] shrink-0 text-[12px] text-foreground">
+                  {title}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span
+                    className={`block text-[12px] ${isIdle ? "text-text-dim" : "text-foreground"}`}
+                  >
+                    {now}
+                  </span>
+                  {more !== "" && (
+                    <span className="block text-[10.5px] leading-[1.5] text-text-dim">
+                      {more}
+                    </span>
+                  )}
+                </span>
+              </button>
+              {isOpen && (
+                <div className="border-t border-border-soft bg-panel-2/40 px-4 py-3 font-mono">
+                  {detail(props)}
+                </div>
+              )}
+            </section>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+export const AlchemyPage = ({
+  alchemy,
+  ...rest
+}: Omit<ViewProps, "alchemy" | "state"> & {
+  alchemy: AlchemyData | null;
+  savedAt?: number | null;
+}) => {
+  const state = useDay(alchemy, rest.settings);
+  return alchemy === null ? (
+    <Alert>no Alchemy to show: no Save yet, or one that cannot be read</Alert>
+  ) : (
+    <AlchemyView {...rest} alchemy={alchemy} state={state} />
+  );
+};

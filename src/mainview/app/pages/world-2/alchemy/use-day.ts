@@ -31,12 +31,14 @@ export const useDay = (
   settings: AlchemySettings
 ): DayState => {
   const [answer, setAnswer] = useState(last);
+  if (alchemy === null && answer !== null) {
+    // The next Save may be another account's.
+    setAnswer(null);
+  }
 
   useEffect(() => {
     if (alchemy === null) {
-      // The next Save may be another account's.
       last = null;
-      setAnswer(null);
       return;
     }
     if (last?.alchemy === alchemy && last.settings === settings) {
