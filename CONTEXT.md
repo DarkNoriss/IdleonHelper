@@ -689,5 +689,13 @@ The one **Cauldron**, liquid or **Sigil** a character works at, next to whatever
 _Avoid_: Job (that is a part of **Alchemy Auto**'s work), slot, station
 
 **Alchemy Auto**:
-The mode of the Alchemy **Script** that does all of its jobs in turn, until the player stops it. **Auto** alone always means the Sushi Station's.
+The mode of the Alchemy **Script** that does all of its jobs in turn, one **Alchemy Cycle** per **Run**, until the player stops it. **Auto** alone always means the Sushi Station's.
 _Avoid_: Auto (alone), Alchemy bot
+
+**Alchemy Cycle**:
+One **Run** of **Alchemy Auto** in which something was due and **Alchemy** was opened for it. A **Run** that finds nothing due sends no input and is not one. **Cycle** alone always means the Sushi Station's.
+_Avoid_: Cycle (alone), round, visit
+
+**Alchemy session**:
+All the **Alchemy Cycles** of one **Alchemy Auto** **Queue item**, each with the summary it left.
+_Avoid_: Auto session (that is the Sushi Station's), history
