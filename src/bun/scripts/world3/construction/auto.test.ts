@@ -7,6 +7,7 @@ import {
   ALL_JOBS,
   type ConstructionSwitches,
 } from "../../../../shared/construction/due";
+import type { CogBoardGoal } from "../../../../shared/construction/goal";
 import { constructionCogs } from "../../../../shared/construction/rules";
 import { GEM_SHOP } from "../../../../shared/construction/testing/sample";
 import type { RawJson } from "../../../../types/raw-json";
@@ -53,6 +54,7 @@ const world = (
     /** The first Save since the app started. */
     isFirstSave?: boolean;
     fromCache?: boolean;
+    goal?: CogBoardGoal;
     prints?: NonNullable<CogsOptions["laid"]>["prints"];
   } = {}
 ) => {
@@ -60,6 +62,7 @@ const world = (
     first = savedAt(1),
     isFirstSave = false,
     fromCache = false,
+    goal = "auto",
     prints,
     ...others
   } = options;
@@ -138,7 +141,7 @@ const world = (
         },
       },
       sessionId,
-      settings: { goal: "auto", switches },
+      settings: { goal, switches },
       look: async (request) => {
         asked.push("look");
         clicksAtLook.push(run.screen.clicks.length);
@@ -262,7 +265,10 @@ describe("a Construction Cycle", () => {
     const { before, after, planned, untouched } = summary.rates!;
     expect(untouched).toEqual(before);
     expect(after!.flaggyRate).toBeCloseTo(planned.flaggyRate, -3);
-    expect(after!.flaggyRate).toBeGreaterThan(before.flaggyRate);
+    // The next Cog slot is more than a year away, so the build rate leads.
+    expect(summary.weights!.flaggyRate).toBe(0.05);
+    expect(summary.measured!.next!.days).toBeGreaterThan(365);
+    expect(after!.buildRate).toBeGreaterThan(before.buildRate);
     expect(JSON.stringify(summary)).not.toContain("Player_");
   });
 
@@ -357,7 +363,7 @@ describe("a job that fails", () => {
     expect(run.minutesTo(end)).toBe(5);
   });
 
-  test("trash does not read off: opened anew once, and then nothing moves", async () => {
+  test("trash does not read off: opened anew once, and then nothing is done", async () => {
     const run = world({ covered: (read) => read === "switch trash" });
     await run.play();
     expect(run.cogs.did).toEqual([]);
@@ -368,15 +374,43 @@ describe("a job that fails", () => {
       ended: "failed",
       drags: 0,
       trashed: 0,
-      failed: ["trash", "board", "collect"],
+      finished: [],
+      jobs: [],
+      failed: ["buildings", "trash", "board", "collect"],
     });
-    expect(run.kept[0]!.finished.length).toBeGreaterThan(0);
+    expect(run.screen.did).toEqual([]);
+    expect(run.screen.at).toBe("world");
+  });
+
+  test("Construction open with trash on: trash goes off before the first job", async () => {
+    const run = world({
+      at: "construction",
+      tab: "cogs",
+      switches: { trash: true },
+    });
+    await run.play({ ...OFF, buildings: true });
+    expect(run.screen.clicks.slice(0, 3)).toEqual([
+      "lava",
+      "switch trash",
+      "tab buildings",
+    ]);
+    expect(run.kept[0]).toMatchObject({ ended: "done" });
+  });
+
+  test("opened anew after a failed job, trash is read off again first", async () => {
+    const run = world({ loses: (click) => click.startsWith("building ") });
+    await run.play();
+    const { clicks } = run.screen;
+    const anew = clicks.lastIndexOf("construction");
+    expect(anew).toBeGreaterThan(clicks.indexOf("construction"));
+    expect(clicks[anew + 1]).toBe("tab cogs");
   });
 });
 
 describe("the daily gift bar", () => {
   test("a board that would need a drag at it is not begun; the others go on", async () => {
-    const run = world({ giftBar: true });
+    // Its plan for this goal has such a drag.
+    const run = world({ giftBar: true, goal: "flags" });
     const end = await run.play();
     expect(run.screen.clicks).not.toContain("gift");
     expect(run.kept[0]).toMatchObject({

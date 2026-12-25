@@ -28,6 +28,23 @@ export const SpiceIcon: TileIcon = () => (
   </svg>
 );
 
+/** A bubble with a glint, and a small one beside it. */
+export const BubbleIcon: TileIcon = () => (
+  <svg
+    aria-hidden="true"
+    className="shrink-0 text-primary"
+    fill="none"
+    height={12}
+    stroke="currentColor"
+    viewBox="0 0 16 16"
+    width={12}
+  >
+    <circle cx={6.5} cy={9.5} r={5} strokeWidth={1.5} />
+    <path d="M4 9.5A2.5 2.5 0 0 1 6.5 7" strokeLinecap="round" />
+    <circle cx={13} cy={3} r={1.75} strokeWidth={1.25} />
+  </svg>
+);
+
 export const CogIcon: TileIcon = () => (
   <svg
     aria-hidden="true"

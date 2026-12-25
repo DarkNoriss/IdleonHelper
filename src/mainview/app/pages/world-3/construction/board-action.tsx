@@ -11,8 +11,8 @@ import { amount, count } from "./words";
 
 export const BOARD_LABEL = "lay the Cog board";
 
-/** The button for a goal. */
-export type BoardButton = (goal: CogBoardGoal) => ReactNode;
+/** The button for a goal; with `flagsStay` the Flags are the player's. */
+export type BoardButton = (goal: CogBoardGoal, flagsStay: boolean) => ReactNode;
 
 /** Whether the Save may be older than what the Script laid. */
 const isBehind = (

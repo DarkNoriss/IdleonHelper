@@ -82,39 +82,70 @@ const firstEmpty = (board: Board): number =>
   board.positions.findIndex((p) => p.kind === "slot" && p.sushi === null);
 
 describe("the Fill hold on the Sample Save (Wind owned, 61 of 100 Slots empty)", () => {
-  it("a Board cooked full at c* - 4 and then Burst gets more Wind lifts per Cook than the same Cooks merged as they arrive", () => {
-    const { board, model, context } = sample();
-    const pick = autoCookTier(model, board);
-    expect(pick.offset).toBe(4);
-    const tier = pick.tier;
-    const cooks = emptySlots(board);
-    expect(cooks).toBe(61);
+  const { board, model, context } = sample();
+  const pick = autoCookTier(model, board);
+  const tier = pick.tier;
+  const cooks = emptySlots(board);
 
-    // Held: every empty Slot cooked, then the Bursts on the full Board.
-    const held = burst(cookedFull(board, tier), context, model, tier, 0);
-    const heldPerCook = held.lifts / cooks;
-
-    // Merged as they arrive: one Cook, then the Bursts, with the fuel for
-    // the Cooks still to come; the same number of Cooks.
+  /**
+   * The two ways to spend the same Cooks, about 3 s of planning together.
+   * The tests below each play a part and go on where the one before stopped,
+   * so none holds the whole cost; one that runs alone plays its own way there.
+   */
+  const play = (() => {
+    let heldLifts: number | null = null;
     let at: Played = { board, context, lifts: 0 };
     let made = 0;
-    while (made < cooks) {
-      const slot = firstEmpty(at.board);
-      if (slot < 0) {
-        break;
-      }
-      made++;
-      const cooked = withSushi(at.board, new Map([[slot, tier]]));
-      const next = burst(
-        cooked,
-        at.context,
-        model,
-        tier,
-        (cooks - made) * fuelCost(tier)
-      );
-      at = { ...next, lifts: at.lifts + next.lifts };
-    }
-    const arrivedPerCook = at.lifts / made;
+    return {
+      /** Held: every empty Slot cooked, then the Bursts on the full Board. */
+      held: (): number => {
+        heldLifts ??= burst(
+          cookedFull(board, tier),
+          context,
+          model,
+          tier,
+          0
+        ).lifts;
+        return heldLifts;
+      },
+      /** Merged as they arrive: one Cook, then the Bursts, with the fuel for
+       *  the Cooks still to come; up to `upTo` Cooks in all. */
+      arrived: (upTo: number): { made: number; lifts: number } => {
+        while (made < Math.min(upTo, cooks)) {
+          const slot = firstEmpty(at.board);
+          if (slot < 0) {
+            break;
+          }
+          made++;
+          const cooked = withSushi(at.board, new Map([[slot, tier]]));
+          const next = burst(
+            cooked,
+            at.context,
+            model,
+            tier,
+            (cooks - made) * fuelCost(tier)
+          );
+          at = { ...next, lifts: at.lifts + next.lifts };
+        }
+        return { made, lifts: at.lifts };
+      },
+    };
+  })();
+
+  it("Auto cooks at c* - 4, and a Board cooked full and then Burst lifts with the Wind", () => {
+    expect(pick.offset).toBe(4);
+    expect(cooks).toBe(61);
+    expect(play.held()).toBeGreaterThan(0);
+  }, 60_000);
+
+  it("the same Cooks merged as they arrive: the first half of them", () => {
+    expect(play.arrived(30).made).toBe(30);
+  }, 60_000);
+
+  it("a Board cooked full at c* - 4 and then Burst gets more Wind lifts per Cook than the same Cooks merged as they arrive", () => {
+    const heldPerCook = play.held() / cooks;
+    const { made, lifts } = play.arrived(cooks);
+    const arrivedPerCook = lifts / made;
 
     expect(made).toBe(cooks);
     // 12.7 against 2.0 lifts per Cook when this was written.

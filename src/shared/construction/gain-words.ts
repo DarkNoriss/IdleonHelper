@@ -4,6 +4,7 @@ import { BUILDINGS } from "./buildings";
 import {
   type ConstructionGain,
   type Filling,
+  type FlaggyOf,
   LAST_DAYS,
   LEAST_FLAGGY,
   MODEL_LEVELS,
@@ -11,6 +12,8 @@ import {
   type Reason,
   type Verdict,
 } from "./gain";
+import { MEASURED_FOR } from "./goal";
+import { weightsText } from "./goal-words";
 import { placeText } from "./place-words";
 import { BOARD_PLACES, type Rates, SIDE_FROM } from "./rules";
 
@@ -44,6 +47,11 @@ const RATE_NAMES: readonly (readonly [keyof Rates, string])[] = [
   ["flaggyRate", "Flaggy rate"],
 ];
 
+const FLAGGY_OF: Record<FlaggyOf, string> = {
+  measured: `With the Flaggy rate counted fully (${weightsText(MEASURED_FOR)}), the Cog board would give a Flaggy rate`,
+  laid: "The Flaggy rate is",
+};
+
 const reasonText = (of: Verdict["of"], why: Reason): string => {
   switch (why.kind) {
     case "tooEarly":
@@ -63,9 +71,11 @@ const reasonText = (of: Verdict["of"], why: Reason): string => {
     case "saltsShort":
       return `${count(why.levels, "level")} paid, under half of the ${MODEL_LEVELS} of the model, but salts were short: the levels are not judged.`;
     case "flaggy":
-      return `The Flaggy rate is ${times(why.times)} the untouched one.`;
+      return `${FLAGGY_OF[why.of]} ${times(why.times)} the untouched one.`;
     case "askAboutHunt":
-      return `The Flaggy rate is ${times(why.times)} the untouched one, below x${LEAST_FLAGGY}. That is no failure, but a question to the supervisor: does the hunt for Ulti Cogs go on (ADR 0062)?`;
+      return `${FLAGGY_OF[why.of]} ${times(why.times)} the untouched one, below x${LEAST_FLAGGY}. That is no failure, but a question to the supervisor: does the hunt for Ulti Cogs go on (ADR 0062)?`;
+    case "flaggyNotMeasured":
+      return "The hunt is not judged: from the 1,000th Ulti Cog on no summary says what a Cog board with the Flaggy rate counted fully would give, and none tells of one laid for it.";
   }
 };
 
@@ -89,7 +99,7 @@ export const gainWords = ({
           ...RATE_NAMES.map(
             ([rate, name]) => `${name.padEnd(18)}${times(gain.times[rate])}`
           ),
-          `${"together".padEnd(18)}${change(gain.together)}  by the weights of ADR 0061`,
+          `${"together".padEnd(18)}${change(gain.together)}  by the weights each Cog board was laid for`,
         ]),
     ...(unknownHours > 0
       ? [`${hoursText(unknownHours)} are left out: no summary says the rates.`]

@@ -8,7 +8,7 @@ Everything known about **Construction** lives in one pure module in `src/shared`
 
 1. **Flags**: a ranking. They stand on the cheapest locked **Cog slots**, and those places take no **Cog**.
 2. **Side columns**: a count over every split of the three kinds, the best **Small cogs** of each kind first. The place within a column does not matter.
-3. **Cog board**: annealing over swaps, on the weighted sum of logarithms of ADR 0061. Many short runs, each from the board as it lies. A **Player cog** at a maker may come in where ADR 0066 does not seat the characters, a joined Excogia square moves as a block, and four loose pieces are tried joined. A **Cog**'s own numbers always count, as on a young account they matter. While a **Flag** stands on the board, the boost of a **Cog** on that **Flag** counts in the **Flaggy rate** term.
+3. **Cog board**: annealing over swaps, on the weighted sum of logarithms of ADR 0061, with the weights of ADR 0082 for Auto, which may plan twice. Many short runs, each from the board as it lies. A **Player cog** at a maker may come in where ADR 0066 does not seat the characters, a joined Excogia square moves as a block, and four loose pieces are tried joined. A **Cog**'s own numbers always count, as on a young account they matter. While a **Flag** stands on the board, the boost of a **Cog** on that **Flag** counts in the **Flaggy rate** term.
 4. **Pruning**: every change that adds less than 0.05% to the goal per drag is taken back. A joined Excogia square goes back whole or not at all: taken apart it boosts nothing, though the numbers in the **Save** still show its boost.
 5. **Buildings**: a ranking by the **Building order**.
 
@@ -48,7 +48,7 @@ _Only for an account with neither a Divine Knight nor a Royal Guardian. With one
 - **Repairing the solver.** It is within 1% of the best for one rate, but knows one rate only, no **Side columns** and no makers, moves up to 157 **Cogs** where 18 do, and overruns its time. Nothing of it would be left.
 - **One search over everything.** Not needed: the **Side columns** multiply the rates of the **Player cogs**, so their logarithm adds to the board's and they can be settled alone. On a young account, where a plain **Cog**'s own rate counts, that is only nearly true.
 - **A limit on drags.** The other tools have one because a person makes the drags. Pruning already takes a plan from about 137 drags to about 50 and costs at most 0.5 points of a gain of 27 to 31%.
-- **Weights that follow the Cogs owned.** See ADR 0061.
+- **Weights that follow the Cogs owned.** See ADR 0061, and ADR 0082 for Auto.
 - **Keeping every Cog with a boost.** They fill the **Spare places**, and the hunt stops.
 
 ## Consequences

@@ -470,8 +470,9 @@ const readBonuses = (root: IdleonRawData): ConstructionSave["bonuses"] => {
 };
 
 /** The six Gambit times as points. The game multiplies the sum by bonuses that
- *  are not worked out here. */
-const gambitPoints = (root: IdleonRawData): number | null => {
+ *  are not worked out here, 1 or more together. null when the Save does not
+ *  hold every time. */
+export const gambitPoints = (root: IdleonRawData): number | null => {
   const times = range(6, (i) => readNumber(at(root.Holes, 11, 65 + i)));
   let points = 0;
   for (const [i, time] of times.entries()) {

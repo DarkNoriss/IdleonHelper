@@ -33,7 +33,10 @@ import {
   SHAPES,
   SQUARES,
 } from "../../../../../shared/research/tables";
-import { MULTIPLIER } from "../../../../../shared/research/testing/known-account";
+import {
+  MULTIPLIER,
+  withFewFound,
+} from "../../../../../shared/research/testing/known-account";
 import type { RawJson } from "../../../../../types/raw-json";
 import type { Lens } from "../../../../../types/research";
 import type { Point, Target } from "../../../../game/game";
@@ -67,6 +70,26 @@ export const SMALL: Pick<ResearchAccount, "observations" | "lenses"> = {
   lenses: ACCOUNT.lenses
     .filter((_, slot) => slot % 3 === 0)
     .map((lens, slot) => ({ ...lens, observation: slot })),
+};
+
+/** Grid shape 3 lies away from its squares, so a plan brings it back. */
+const GRID_TO_MEND = playSteps(
+  { squares: ACCOUNT.squares, shapes: RESEARCH.shapes.slice(0, 4) },
+  [{ shape: 3, passes: 1, to: { x: 30, y: 60 } }]
+);
+const FEW_FOUND = withFewFound(ACCOUNT);
+
+/** 11 Observations found, all the Lenses on them: buys, Lenses and Grid shapes
+ *  are due as on the full account, for a fraction of its planning (#653). */
+export const MEDIUM = {
+  account: {
+    observations: FEW_FOUND.observations,
+    lenses: FEW_FOUND.lenses,
+    squares: GRID_TO_MEND.squares,
+  } satisfies Partial<ResearchAccount>,
+  shapes: GRID_TO_MEND.shapes,
+  /** What a trip goes for, on Seaweed Street. */
+  missing: 11,
 };
 
 /** Plans take up to seconds, and the tests ask for the same ones. */
@@ -109,6 +132,8 @@ export type AutoSimState = {
 export const createAutoSim = (
   options: Partial<SimOptions> & {
     account?: Partial<ResearchAccount>;
+    /** Where the Grid shapes lie at the start. */
+    shapes?: ShapeGrid["shapes"];
     /** The Research Points left at the start: the game has more than the Save
      *  explains. */
     points?: number;
@@ -132,7 +157,7 @@ export const createAutoSim = (
     lenses: start.lenses.map((lens) => ({ x: 860, y: 380, ...lens })),
     grid: {
       squares: start.squares,
-      shapes: RESEARCH.shapes.slice(0, 4),
+      shapes: options.shapes ?? RESEARCH.shapes.slice(0, 4),
       offeredAgain: new Set(),
     },
     outside: MULTIPLIER,

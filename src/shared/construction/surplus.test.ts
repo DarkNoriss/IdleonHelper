@@ -1,8 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import type { ConstructionSave } from "@/types/construction-save";
+import { cogSlotPrice } from "./cog-slots";
+import type { CogBoardGoal } from "./goal";
+import { planCogs } from "./plan";
 import { constructionCogs } from "./rules";
 import { surplusCogs } from "./surplus";
 import { sampleConstruction, type SavedCog, withCogs } from "./testing/sample";
+import { trashable } from "./trash-list";
 
 const surplus = (save: ConstructionSave) =>
   surplusCogs(save, constructionCogs(save));
@@ -150,6 +154,67 @@ describe("a spare Cog with a boost", () => {
     expect(open).toHaveLength(2);
     expect(open).not.toContain(113);
   });
+});
+
+describe("a spare Cog with a Flaggy boost and only 3 as good of its shape", () => {
+  const SLOT = 96;
+  /** The first place of a Side column is locked, so far from full. */
+  const save = (better: number, left: number) =>
+    withCogs(
+      {
+        0: { name: "Player_Hero1", a: 1000, b: 100, c: 10 },
+        ...Object.fromEntries(
+          Array.from({ length: 96 }, (_, i) => [
+            i < 95 ? i + 1 : 150,
+            plain(50),
+          ])
+        ),
+        108: { name: "Cog3A00le", h: "left", g: 40 },
+        ...Object.fromEntries(
+          Array.from({ length: better }, (_, i) => [
+            109 + i,
+            { name: "Cog3A00le", h: "left", g: 50 },
+          ])
+        ),
+      },
+      {
+        FlagU: JSON.stringify(
+          Array.from({ length: 252 }, (_, i) =>
+            i === SLOT ? cogSlotPrice(SLOT) - left : -11
+          )
+        ),
+      }
+    );
+  const FAR = cogSlotPrice(SLOT);
+
+  it.each([
+    ["auto", 1, 1],
+    ["auto", FAR, 0.05],
+    ["flags", FAR, 4],
+    ["build", FAR, 0.05],
+    ["exp", FAR, 0.05],
+  ] as [CogBoardGoal, number, number][])(
+    "is on no trash list, for %s with %d left to fill",
+    (goal, left, flaggyWeight) => {
+      const listed = (better: number) => {
+        const of = save(better, left);
+        const account = constructionCogs(of);
+        const plan = planCogs(of, goal, { account, steps: 2000 });
+        expect(plan.weights.flaggyRate).toBe(flaggyWeight);
+        // As the Cogs lie, and once the plan is laid.
+        return [account.layout, plan.layout].map((layout) => {
+          const place = layout.indexOf(108);
+          return (
+            surplusCogs(of, { ...account, layout }).includes(place) ||
+            trashable(of, { ...account, layout }, plan.used).includes(place)
+          );
+        });
+      };
+      expect(listed(3)).toEqual([false, false]);
+      // One more, and it may go as it lies now.
+      expect(listed(4)[0]).toBe(true);
+    }
+  );
 });
 
 const small = (name: string) => ({ name });

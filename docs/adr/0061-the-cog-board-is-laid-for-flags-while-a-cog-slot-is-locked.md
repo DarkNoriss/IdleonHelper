@@ -1,5 +1,7 @@
 # The Cog board is laid for Flags while a Cog slot is locked
 
+_Amended by ADR 0082: 4 : 1 : 1 now holds only for the goal Flags first. Auto weighs the **Flaggy rate** by whether the next **Cog slot** opens within a year. The logarithms and the player's overrule stay._
+
 _#470, on the findings of #465, #468 and #469 and a model run of its own. Nothing is built yet._
 
 While any **Cog slot** is locked, **Construction Auto** lays the **Cog board** and the **Side columns** for the highest sum of the logarithms of three rates, weighted **Flaggy rate** 4, Construction EXP 1, build rate 1. With nothing left to unlock, the **Flaggy rate** weighs 0 and the other two weigh the same. There is no limit on how long the next slot may take. The **Cog board goal** lets the player overrule it.

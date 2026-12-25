@@ -16,6 +16,7 @@ import type {
   ConstructionCycleSummary,
   ConstructionSession,
 } from "./construction/cycle-summary";
+import type { MineheadCycleLine } from "./minehead/cycle-summary";
 import type { ResearchCycleLine } from "./research/cycle-summary";
 import type { SessionInfo, SummaryAdded } from "./sessions";
 import type { CycleSummary, CycleSummaryAdded } from "./sushi/cycle-summary";
@@ -89,6 +90,8 @@ export type AppRPC = {
       };
       /** The last Research Cycles kept on disk, newest first (#420). */
       researchCyclesList: { params: void; response: ResearchCycleLine[] };
+      /** The last Minehead Cycles kept on disk, newest first (#572). */
+      mineheadCyclesList: { params: void; response: MineheadCycleLine[] };
       /** The last Construction Cycles kept on disk, by session (#522). */
       constructionCyclesList: {
         params: void;
@@ -112,6 +115,8 @@ export type AppRPC = {
       sushiCycleSummary: CycleSummaryAdded;
       /** A Research Cycle as it ends (#420). */
       researchCycleAdded: ResearchCycleLine;
+      /** A Minehead Cycle as it ends (#572). */
+      mineheadCycleAdded: MineheadCycleLine;
       /** A Construction Cycle as it ends (#522). */
       constructionCycleAdded: SummaryAdded<ConstructionCycleSummary>;
     };

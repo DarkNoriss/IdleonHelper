@@ -21,6 +21,30 @@ _Avoid_: Job
 One execution of a **Queue item**, from start to completion, failure or cancellation. Logs, cancellation and the transcript all belong to a **Run**.
 _Avoid_: Session, execution
 
+**Daily Auto**:
+What plays the **Due list** by itself: its short entries whenever they are due, and the **Daily plan** once each **Game day**. It asks the **Queue** for one **Run** after the other. It is not a **Script** and sends no input to the game. **Auto** alone always means the Sushi Station's.
+_Avoid_: Main Auto, Auto (alone), daily job, daily task (that is one of the game's own)
+
+**Due list**:
+What there is to do in the game now and what comes due next, by the **Save**. The dashboard shows it and the **Daily Auto** plays it.
+_Avoid_: To-do list, task list, backlog
+
+**Due entry**:
+One thing on the **Due list**, done by one **Script**. It is short and due as often as the **Save** says, or it is a **Daily step**.
+_Avoid_: Task, job (that is a part of what one **Script** does)
+
+**Daily plan**:
+The **Daily steps** in the order in which the **Daily Auto** has them played.
+_Avoid_: Daily Queue, schedule, routine
+
+**Daily step**:
+A long **Due entry**, due once each **Game day** and played in its place in the **Daily plan**.
+_Avoid_: Step (alone), daily job, daily task
+
+**Game day**:
+The time from one daily reset to the next, by the game's clock. The app knows a new one only by a **Save** written after the reset.
+_Avoid_: Calendar day, day by the PC's clock
+
 ### The game
 
 **Game window**:
@@ -422,7 +446,7 @@ The mode of the Minehead **Script** that does all of its jobs in turn, one **Min
 _Avoid_: Auto (alone), Minehead bot
 
 **Minehead Cycle**:
-One **Run** of **Minehead Auto** in which something was due: an **unfinished game**, the buying of **Minehead upgrades** and the **daily tries**, and then the way back to the character's map. A **Run** that finds nothing due sends no input and is not one. **Cycle** alone always means the Sushi Station's.
+One **Run** of **Minehead Auto** in which something was due: an **unfinished game**, the buying of **Minehead upgrades** and the **daily tries**, and then the way back to the character's map. A **Run** that finds nothing due is not one, and sends no input, unless an earlier **Run** left the character off its map: then it brings it back. **Cycle** alone always means the Sushi Station's.
 _Avoid_: Cycle (alone), visit, daily run
 
 **Minehead session**:
@@ -583,7 +607,7 @@ How fast the **Cog board** fills the **Flags**.
 _Avoid_: Flag speed, flags
 
 **Cog board goal**:
-What the **Cog board** and its **Side columns** are laid for: Auto (**Flags** first while a **Cog slot** is locked, then build rate and Construction EXP alike), Flags first, build rate or EXP.
+What the **Cog board** and its **Side columns** are laid for: Auto (build rate first, then Construction EXP; the **Flaggy rate** counts as much as EXP while the next **Cog slot** can open within a year, next to nothing while it cannot, and nothing when none is locked), Flags first, build rate or EXP.
 _Avoid_: Priority (that is the Sushi Station's), target, balance
 
 **Building**:

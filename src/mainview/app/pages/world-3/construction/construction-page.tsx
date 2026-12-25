@@ -234,7 +234,15 @@ export const ConstructionView = ({
         glance={glance}
         onOpen={setOpen}
         open={open}
-        planned={{ plan, goal, onGoal, view, onView: setView, laying }}
+        planned={{
+          plan,
+          goal,
+          onGoal,
+          flagsStay: !auto.switches.flags,
+          view,
+          onView: setView,
+          laying,
+        }}
         pointed={pointed}
         verdicts={verdicts}
       />

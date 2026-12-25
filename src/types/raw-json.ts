@@ -77,10 +77,18 @@ export type IdleonRawData = {
    *  Note: the save key is `Arcane`, NOT `Tess`. Used by `parseTesseract`. */
   Arcane?: number[];
 
+  /** Achievements by number, a JSON-encoded list; -1 when done.
+   *
+   * Used by: `parseParticleUpgrades`.
+   * @see docs/game-data/alchemy.md */
+  AchieveReg?: string;
+
   /** Atom upgrade levels. `Atoms[N]` = level of atom N.
    *  `atomsInfo[14]` is "Phosphorus - Sushi Bucks Generator" (baseBonus 1, so
    *  bonus % = level). Atoms 5 and 6 (Construction):
    *
+   * Used by: `parseConstructionSave`, `parseParticleUpgrades`, sushi-station.
+   * @see docs/game-data/alchemy.md
    * @see docs/game-data/construction.md#fields-of-other-features */
   Atoms?: number[];
 
@@ -134,7 +142,8 @@ export type IdleonRawData = {
   CauldronInfo?: unknown[];
   /** The Caverns, a JSON-encoded list of lists; `[11]` holds the Gambit times.
    *
-   * Used by: `parseConstructionSave`.
+   * Used by: `parseConstructionSave`, `parseParticleUpgrades`.
+   * @see docs/game-data/alchemy.md
    * @see docs/game-data/construction.md#fields-of-other-features */
   Holes?: string;
   /** The Lab, a JSON-encoded list of lists; `[14]` says which jewels are owned.
@@ -192,7 +201,8 @@ export type IdleonRawData = {
    *   compass cost calc.
    *
    * Used by: every domain parser (sushi / grimoire / tesseract / compass /
-   * boss-farmer). */
+   * boss-farmer), `parseParticleUpgrades`.
+   * @see docs/game-data/alchemy.md */
   OptLacc?: number[];
 
   /** The storage chest: the item in each slot, by the game's own name for it.

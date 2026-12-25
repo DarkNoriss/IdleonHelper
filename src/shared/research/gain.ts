@@ -189,7 +189,10 @@ export const researchGain = ({
   };
   const again = forecastResearch({ ...input, finds }, days).days;
   const isKept = kept !== null && start.cycle !== null;
-  const atStart = isKept ? kept.days : forecastResearch(input, days).days;
+  const forecastAtStart = () =>
+    // Without a find it is the one above.
+    finds.length === 0 ? again : forecastResearch(input, days).days;
+  const atStart = isKept ? kept.days : forecastAtStart();
 
   /** The gain of never earning less than today, as the one-use mode plans. */
   const neverLess = (hours: number): number | null => {

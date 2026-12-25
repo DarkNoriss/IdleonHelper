@@ -10,6 +10,7 @@ import type { ListedCog } from "@/shared/construction/trash-list";
 import type { BoardLaying, JewelCogsSeen } from "@/types/scripts";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
 import type { LayoutView } from "../../world-7/research/layout-switch";
+import { type AutoView, NO_AUTO } from "./auto-view";
 import { ConstructionPage, ConstructionView } from "./construction-page";
 import { readGlance } from "./glance";
 import { createGlanceReader } from "./glance-off-thread";
@@ -64,6 +65,7 @@ const goodAsIs = (data: Record<string, unknown>): BoardPlanState => {
     kind: "ready",
     plan: {
       weights: today.rates,
+      measured: null,
       layout: today.layout,
       after: today,
       used: [],
@@ -586,7 +588,8 @@ describe("the Cog board button", () => {
   const SAVED = NOW;
   const press = (
     plan: BoardPlanState,
-    laying: BoardLaying | null = null
+    laying: BoardLaying | null = null,
+    auto?: AutoView
   ): string => {
     const html = renderToStaticMarkup(
       createElement(ConstructionView, {
@@ -599,8 +602,12 @@ describe("the Cog board button", () => {
         ...PAGE,
         plan,
         opened: null,
-        buttons: { board: (goal) => `LAY FOR ${goal}` },
+        buttons: {
+          board: (goal, flagsStay) =>
+            `LAY FOR ${goal}${flagsStay ? " WITH THE FLAGS LEFT" : ""}`,
+        },
         laying,
+        auto,
       })
     );
     const from = html.indexOf('data-action="board"');
@@ -609,6 +616,14 @@ describe("the Cog board button", () => {
 
   it("lays the board for the goal that is set", () => {
     expect(press(PLANNING)).toContain("LAY FOR auto Lays the best Cog board");
+    // As the page plans it: the weights of Auto can hang on it.
+    const flagsOff = {
+      ...NO_AUTO,
+      switches: { ...NO_AUTO.switches, flags: false },
+    };
+    expect(press(PLANNING, null, flagsOff)).toContain(
+      "LAY FOR auto WITH THE FLAGS LEFT"
+    );
   });
 
   it("says when it would move nothing", () => {

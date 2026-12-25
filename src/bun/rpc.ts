@@ -14,6 +14,8 @@ import { saveHolder } from "./save/save-holder";
 import { weeklyBattleFetch } from "./scripts/index";
 import { constructionCycles } from "./scripts/world3/construction/app-cycles";
 import { pastSessions } from "./scripts/world3/construction/past-cycles";
+import { mineheadCycles } from "./scripts/world7/minehead/app-cycles";
+import { pastMineheadCycles } from "./scripts/world7/minehead/past-cycles";
 import { researchCycles } from "./scripts/world7/research/app-cycles";
 import { pastCycles } from "./scripts/world7/research/past-cycles";
 import { sushiSessions } from "./scripts/world7/sushi-station/app-sessions";
@@ -75,6 +77,7 @@ export const createAppRpc = () =>
         sushiSessionsList: () => sushiSessions().list(),
         sushiSessionRead: ({ sessionId }) => sushiSessions().read(sessionId),
         researchCyclesList: () => pastCycles(researchCycles()),
+        mineheadCyclesList: () => pastMineheadCycles(mineheadCycles()),
         constructionCyclesList: () => pastSessions(constructionCycles()),
       },
       messages: {
