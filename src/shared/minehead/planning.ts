@@ -18,6 +18,7 @@ import type { GameKit, MineheadGame } from "./game";
 import { type HandTable, handTable } from "./hand-table";
 import { type ChanceToWin, chanceToWin, choosePlayRule } from "./play-rule";
 import type { PlayRule } from "./simulator";
+import { createStrengthMeter } from "./strength";
 
 export type PlayRuleRequest = {
   job: "playRule";
@@ -50,6 +51,9 @@ export type HandRequest = {
   hp: number;
 };
 
+/** Strength in base damages, against the Depth Charges of the kit. */
+export type StrengthRequest = { job: "strength"; kit: GameKit };
+
 export type DoublersRequest = { job: "doublers"; input: BuyPlanInput };
 
 /** What each job is asked with, and what it answers. */
@@ -59,6 +63,7 @@ type Jobs = {
   buys: [BuysRequest, BuyPlan | null];
   later: [LaterRequest, LaterBuy[] | null];
   hand: [HandRequest, HandTable];
+  strength: [StrengthRequest, number];
   doublers: [DoublersRequest, MineheadDoublerRanking | null];
 };
 
@@ -87,6 +92,8 @@ const answerOf = (request: MineheadRequest): Jobs[keyof Jobs][1] => {
     }
     case "hand":
       return handTable(request.kit, request.hp);
+    case "strength":
+      return createStrengthMeter()(request.kit).strength;
     case "doublers":
       return rankMineheadDoublers(request.input);
   }

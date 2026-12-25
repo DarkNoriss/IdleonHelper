@@ -126,7 +126,7 @@ const tileOf = (
 };
 
 /** One icon each, from the lowest row up: three, then two. */
-const lifePlaces = (most: number): Place<keyof typeof LIFE.pictures>[] =>
+export const lifePlaces = (most: number): Place<keyof typeof LIFE.pictures>[] =>
   Array.from({ length: most }, (_, n) => {
     const row = Math.floor((2 * n) / 5);
     const inFive = n % 5;
@@ -232,7 +232,7 @@ export type CountersRead = {
 const GAME_TOP = 32;
 
 /** Four to a row, each row centred, above the lives. */
-const goldenPlaces = ({
+export const goldenPlaces = ({
   goldenTiles,
   lives,
 }: GameKit): Place<keyof typeof GOLDEN_TILE.pictures>[] =>
@@ -260,7 +260,7 @@ const goldenLeft = (
   return icons.length === all || used > 0 ? left : null;
 };
 
-const crownPlaces = [0, 1, 2].map((n) => ({
+export const crownPlaces = [0, 1, 2].map((n) => ({
   look: BLUE_CROWN,
   corner: { x: 640 + 23 * n, y: 81 },
 }));
@@ -276,6 +276,9 @@ const filledCrowns = (
 /** The multiplier shows two decimals. */
 const CROWN_ROUNDING = 0.0051;
 const MOST_CROWNS = 24;
+
+/** Of the button that shows a Depth Charge. */
+export const BUTTON_CORNER: Point = { x: 127, y: 52 };
 
 const crownsOf = (shown: number, perCrown: number): number | null => {
   const fits = Array.from({ length: MOST_CROWNS + 1 }, (_, n) => n).filter(
@@ -359,7 +362,7 @@ export const readCounters = async (
   const { golden, crowns, button } = await readPlaces(game, {
     golden: goldenPlaces(kit),
     crowns: crownPlaces,
-    button: [{ look: DEPTH_CHARGE_BUTTON, corner: { x: 127, y: 52 } }],
+    button: [{ look: DEPTH_CHARGE_BUTTON, corner: BUTTON_CORNER }],
   });
   const hasCrowns = kit.blueCrownOdds > 0;
   return {

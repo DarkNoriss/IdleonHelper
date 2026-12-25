@@ -1,6 +1,7 @@
 // The Minehead page's plan, kept off the render (ADR 0014): the page paints at
 // once, and each part of the plan lands when the worker answers.
 import { useEffect, useMemo, useSyncExternalStore } from "react";
+import type { DuePlan } from "@/shared/minehead/due";
 import type { MineheadGlance } from "./glance";
 import {
   createPlanKeeper,
@@ -43,6 +44,18 @@ export const shownPlan = (
   return made === null || is === "other"
     ? { plan: planningFor(ask), older: false }
     : { plan: made, older: is === "older" };
+};
+
+/** What the rule of what is due needs of it. */
+export const duePlanOf = (shown: ShownPlan | null): DuePlan => {
+  if (shown === null) {
+    return "failed";
+  }
+  const { buys } = shown.plan;
+  if (shown.older || buys.kind === "planning") {
+    return "pending";
+  }
+  return buys.kind === "ready" ? buys.answer : "failed";
 };
 
 /** null when there is nothing to plan. */

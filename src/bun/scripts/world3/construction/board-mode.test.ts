@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import sampleSave from "../../../../../docs/game-data/sample-save.json";
+import { sparePage } from "../../../../shared/construction/cog-drags";
 import {
   type KeptBoard,
   keepBoard,
@@ -157,7 +158,7 @@ const sim = ({
               cog: layout[from]!,
               other: layout[to]!,
               shelfOpen: false,
-              page: null,
+              page: sparePage(from) ?? sparePage(to),
             })),
           };
     },
@@ -538,4 +539,117 @@ describe("what the Cogs show", () => {
     await run.lay();
     expect(run.cogs.display).toBe(2);
   });
+});
+
+// The game turned two pages on one click of an arrow (ADR 0084, #627).
+describe("a page that turns twice", () => {
+  const { cogs: listed } = constructionCogs(saved);
+  /** One that prints a build rate, onto page 2, and at the same place of page 3
+   *  its double: the same picture and the same numbers. */
+  const one = saved.sparePlaces.find(
+    ({ place, cog }) =>
+      cog !== null &&
+      cog !== "empty" &&
+      listed[place]?.kind !== "player" &&
+      listed[place]!.own.buildRate > 0
+  )!.place;
+  const from = 123;
+  const double = from + 15;
+  const base = savedAs();
+  const names = JSON.parse(String(base.data.CogO)) as string[];
+  const numbers = JSON.parse(String(base.data.CogM)) as Record<string, unknown>;
+  names[from] = names[one]!;
+  names[double] = names[from]!;
+  numbers[from] = numbers[one];
+  numbers[double] = numbers[from];
+  const raw = {
+    ...base,
+    data: {
+      ...base.data,
+      CogO: JSON.stringify(names),
+      CogM: JSON.stringify(numbers),
+    },
+  } as unknown as RawJson;
+  const doubled = construction(raw);
+  const start = constructionCogs(doubled).layout;
+  const twice = (options: Parameters<typeof sim>[0]) =>
+    sim({
+      save: raw,
+      laid: { save: doubled, layout: start },
+      plan: [{ from, to: 3 }],
+      page: 1,
+      frameMs: 60,
+      ...options,
+    });
+
+  test.each([
+    ["at once", [0, 0]],
+    ["late", [40, 100]],
+    ["late, in a stall", [40, 1000]],
+  ])("%s: the drag goes out on the named page", async (_, turns) => {
+    const run = twice({ turns: (nth) => (nth === 1 ? turns : [0]) });
+    expect((await run.lay()).end).toBe("laid");
+    expect(run.drags()).toEqual([`drag ${from} to 3`]);
+  });
+
+  test("before a drag that is sent again, too", async () => {
+    const pages: number[] = [];
+    const run = twice({
+      drags: (nth, cogs) => {
+        pages.push(cogs.page);
+        if (nth === 1) {
+          cogs.page = 3;
+          return "lost";
+        }
+        return "lands";
+      },
+    });
+    expect((await run.lay()).end).toBe("laid");
+    expect(pages).toEqual([2, 2]);
+    expect(said(run)).toContain(
+      "page 3 of the Spare places shows, not 2: turn back"
+    );
+    expect(run.drags()).toEqual([`drag ${from} to 3`]);
+  });
+
+  test("a drag whose box lies over the page number is sent again", async () => {
+    // Its end is on the page, beside the number.
+    const run = twice({
+      boxes: true,
+      plan: [{ from: 3, to: 132 }],
+      drags: (nth) => (nth === 1 ? "lost" : "lands"),
+    });
+    expect((await run.lay()).end).toBe("laid");
+    expect(run.drags()).toEqual(["drag 3 to 132"]);
+  });
+
+  test("when the last drag of a stopped Run is looked at", async () => {
+    let isStopped = false;
+    const run = twice({
+      drags: (nth) => {
+        isStopped = nth === 1;
+        return "lands";
+      },
+      // Turned to anew in the next Run.
+      turns: (nth) => (nth === 2 ? [40, 100] : [0]),
+    });
+    const read = run.deps.game.readSlots;
+    run.deps.game.readSlots = async (...args) => {
+      if (isStopped) {
+        isStopped = false;
+        throw new OperationCancelledError();
+      }
+      return read(...args);
+    };
+    await failure(run.lay());
+    run.cogs.page = 1;
+    await failure(run.lay());
+    expect(said(run)).toContain("it landed");
+  });
+});
+
+test("started with trash on, it is switched off before all else", async () => {
+  const run = sim({ switches: { trash: true } });
+  await run.lay();
+  expect(run.screen.clicks.slice(0, 2)).toEqual(["lava", "switch trash"]);
 });

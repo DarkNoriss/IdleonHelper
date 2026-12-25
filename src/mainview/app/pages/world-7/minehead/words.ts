@@ -2,7 +2,6 @@
 import { hoursAndMinutes } from "@/lib/hours-and-minutes";
 import { notateNumber } from "@/lib/notateNumber";
 import { ASSUMED_SERVER_VALUES } from "@/shared/minehead/rules";
-import type { DepthChargeCuts } from "@/types/minehead";
 import type { OpponentGlance } from "./glance";
 
 export const UNKNOWN = "unknown";
@@ -34,12 +33,4 @@ export const resetText = (msToReset: number | null): string => {
   return msToReset > 0
     ? `about ${hoursAndMinutes(msToReset / 1000)} to the reset, unused ones are lost`
     : "the daily reset may have passed since this Save";
-};
-
-/** What outside Minehead takes Depth Charges away. */
-export const CUT_NAMES: Record<keyof DepthChargeCuts, string> = {
-  superBit66: "Super Bit 66",
-  cloud41: "Equinox cloud 41",
-  emporium45: "Jade Emporium bonus 45",
-  legendTalent40: "Legend talent 40",
 };

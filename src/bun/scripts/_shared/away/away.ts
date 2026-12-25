@@ -12,6 +12,7 @@ import {
   teleportTo,
   type Teleporter,
 } from "../../game-nav/teleport";
+import { UnfinishedGameStands } from "../unfinished-game";
 
 export type AwayLog = (level: "info" | "warn" | "error", msg: string) => void;
 
@@ -91,7 +92,10 @@ export const bringBack = async (
         (result === "arrived" && (await isOnMap(teleporter, to)))
       );
     } catch (error) {
-      if (error instanceof OperationCancelledError) {
+      if (
+        error instanceof OperationCancelledError ||
+        error instanceof UnfinishedGameStands
+      ) {
         throw error;
       }
       errors++;

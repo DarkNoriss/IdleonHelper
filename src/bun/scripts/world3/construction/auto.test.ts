@@ -363,7 +363,7 @@ describe("a job that fails", () => {
     expect(run.minutesTo(end)).toBe(5);
   });
 
-  test("trash does not read off: opened anew once, and then nothing moves", async () => {
+  test("trash does not read off: opened anew once, and then nothing is done", async () => {
     const run = world({ covered: (read) => read === "switch trash" });
     await run.play();
     expect(run.cogs.did).toEqual([]);
@@ -374,9 +374,36 @@ describe("a job that fails", () => {
       ended: "failed",
       drags: 0,
       trashed: 0,
-      failed: ["trash", "board", "collect"],
+      finished: [],
+      jobs: [],
+      failed: ["buildings", "trash", "board", "collect"],
     });
-    expect(run.kept[0]!.finished.length).toBeGreaterThan(0);
+    expect(run.screen.did).toEqual([]);
+    expect(run.screen.at).toBe("world");
+  });
+
+  test("Construction open with trash on: trash goes off before the first job", async () => {
+    const run = world({
+      at: "construction",
+      tab: "cogs",
+      switches: { trash: true },
+    });
+    await run.play({ ...OFF, buildings: true });
+    expect(run.screen.clicks.slice(0, 3)).toEqual([
+      "lava",
+      "switch trash",
+      "tab buildings",
+    ]);
+    expect(run.kept[0]).toMatchObject({ ended: "done" });
+  });
+
+  test("opened anew after a failed job, trash is read off again first", async () => {
+    const run = world({ loses: (click) => click.startsWith("building ") });
+    await run.play();
+    const { clicks } = run.screen;
+    const anew = clicks.lastIndexOf("construction");
+    expect(anew).toBeGreaterThan(clicks.indexOf("construction"));
+    expect(clicks[anew + 1]).toBe("tab cogs");
   });
 });
 
