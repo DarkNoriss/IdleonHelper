@@ -1,0 +1,259 @@
+// The numbers on the Alchemy screen. Every glyph is cut from the game's own
+// font pictures: those of prices from fonts 33 (white) and 74 (red), those of
+// levels from 247 to 250, one for each cauldron. The fonts of a set have the
+// same shapes, so one mask fits all of them: 255 is bright in each, 0 dark in
+// each, and what differs or is see-through is ignored.
+//
+// The read also checks where each letter stands. A number with a letter covered
+// or cut off then does not read, instead of reading as a shorter one.
+
+import type { Game, Point, TextGlyph, TextPlace } from "../../../game/game";
+
+const GLYPHS = "ui/map/world-2/alchemy";
+const FILL_V = 200;
+const EXACT = { maxDistance: 0, margin: 1 };
+
+/** A set of glyphs with how far from each letter the next one starts. */
+type Font = {
+  glyphs: TextGlyph[];
+  height: number;
+  advance: Readonly<Record<string, readonly number[]>>;
+};
+
+const NAMES: Record<string, string> = {
+  "/": "slash",
+  ".": "period",
+  e: "lower_e",
+};
+
+const fontOf = (
+  dir: string,
+  height: number,
+  advance: Font["advance"]
+): Font => ({
+  height,
+  advance,
+  glyphs: Object.keys(advance).map((text) => ({
+    text,
+    image: `${dir}/${NAMES[text] ?? `${/\d/.test(text) ? "digit" : "upper"}_${text}`}`,
+  })),
+});
+
+const evenly = (letters: string, width: number) =>
+  Object.fromEntries([...letters].map((letter) => [letter, [width]]));
+
+const PRICE_FONT = fontOf(`${GLYPHS}/price`, 12, {
+  ...evenly("023456789/KMBe", 9),
+  "1": [8],
+  ".": [4],
+  // Narrower in red.
+  T: [9, 10],
+  Q: [10],
+});
+
+/** Without its last rows, over which a long price is drawn. */
+const LEVEL_FONT = fontOf(`${GLYPHS}/level`, 20, {
+  ...evenly("235689", 18),
+  "0": [21],
+  "1": [16],
+  "4": [17],
+  "7": [16],
+});
+
+/** Font 109, of which the digits are those of titles. */
+const LEFT_FONT = fontOf("ui/text/title", 10, {
+  ...evenly("02356789", 8),
+  "1": [7],
+  "4": [8],
+});
+
+type Line = {
+  font: Font;
+  /** The top row of the letters' cells, and the columns read. */
+  y: number;
+  from: number;
+  to: number;
+  /** Where the text starts, or the middle it is centred on. A centred text with
+   *  a letter missing stands beside its middle, so what follows it is none. */
+  start?: number;
+  centre?: number;
+  /** The column where a bright spark stands, no letter: two pixels wide. */
+  spark?: number;
+  /** Another picture is drawn from this column on. */
+  othersFrom?: number;
+};
+
+type LineRead = {
+  text: string;
+  places: TextPlace[];
+  /** Whether nothing that does not read follows: it may be a letter. */
+  ended: boolean;
+  /** The column where a next letter's cell would start. */
+  next: number;
+};
+
+/** The letters of a line up to one that does not read, with nothing missing
+ *  between them; null when that cannot be told. */
+const readLine = async (
+  game: Pick<Game, "readText">,
+  { font, y, from, to, start, centre, spark, othersFrom }: Line
+): Promise<LineRead | null> => {
+  const read = await game.readText({
+    region: { x: from, y, width: to - from, height: font.height },
+    glyphs: font.glyphs,
+    fillV: FILL_V,
+    accept: EXACT,
+  });
+  const all = read.places.filter(
+    ({ x, width, text }) => text !== null || width > 2 || x !== spark
+  );
+  const end = all.findIndex(({ text }) => text === null);
+  const places = end === -1 ? all : all.slice(0, end);
+  const [first, last] = [places[0], places.at(-1)];
+  if (!first || !last) {
+    return null;
+  }
+  const advances = ({ text }: TextPlace): readonly number[] =>
+    font.advance[text!]!;
+  const isWhole = places.every((place, i) => {
+    const after = places[i + 1];
+    return (
+      // As wide as two when the next one runs into it.
+      place.width < Math.max(...advances(place)) &&
+      (!after || advances(place).includes(after.x - place.x))
+    );
+  });
+  // The first column of a letter's cell is its outline.
+  const x = first.x - 1;
+  const next = last.x - 1 + Math.max(...advances(last));
+  const stands =
+    start === undefined ? Math.abs((x + next) / 2 - centre!) <= 1 : x === start;
+  if (!isWhole || !stands) {
+    return null;
+  }
+  // What does not read is no letter when one more would have ended before it.
+  const widest = Math.max(...Object.values(font.advance).flat());
+  const isOther =
+    othersFrom !== undefined &&
+    end !== -1 &&
+    all[end]!.x >= othersFrom &&
+    next + widest <= othersFrom;
+  return {
+    text: places.map(({ text }) => text).join(""),
+    places,
+    ended: centre !== undefined || end === -1 || isOther,
+    next,
+  };
+};
+
+const NUMBER = /^\d+$/;
+
+const wholeNumber = (line: LineRead | null): number | null =>
+  line?.ended && NUMBER.test(line.text) ? Number(line.text) : null;
+
+/** A level, up to six digits. */
+export const readLevelText = async (
+  game: Pick<Game, "readText">,
+  { centre, y }: { centre: number; y: number }
+): Promise<number | null> => {
+  const line = await readLine(game, {
+    font: LEVEL_FONT,
+    y,
+    from: centre - 63,
+    to: centre + 60,
+    centre,
+  });
+  return wholeNumber(line);
+};
+
+/** The Particle upgrades left. A fourth digit runs under the button. */
+export const readLeftText = async (
+  game: Pick<Game, "readText">,
+  { x, y }: Point
+): Promise<number | null> => {
+  const line = await readLine(game, {
+    font: LEFT_FONT,
+    y,
+    from: x,
+    to: x + 27,
+    start: x,
+  });
+  return wholeNumber(line);
+};
+
+/** Prisma fragments, "7/10". */
+export const readFragmentsText = async (
+  game: Pick<Game, "readText">,
+  { centre, y }: { centre: number; y: number }
+): Promise<number | null> => {
+  const line = await readLine(game, {
+    font: PRICE_FONT,
+    y,
+    from: centre - 27,
+    to: centre + 29,
+    centre,
+    spark: centre - 27,
+  });
+  const [, held] = /^(\d+)\/10$/.exec(line?.text ?? "") ?? [];
+  return line?.ended && held !== undefined ? Number(held) : null;
+};
+
+/** "240K/2.11K" as the game prints it. */
+export type ShownPrice = {
+  have: string;
+  /** Compare it with `shownAmount`. */
+  need: string;
+  /** A point of the "/", whose colour says whether it is enough. */
+  slash: Point;
+};
+
+const AMOUNT = String.raw`\d+(?:\.\d{1,2})?(?:K|M|B|T|QQ?|e\d+)?`;
+const PRICE = new RegExp(`^(${AMOUNT})/(${AMOUNT})$`);
+/** No letter follows one of these. */
+const LAST_LETTER = /[KMBT]$/;
+/** "99.9M/99.9M", which no text is longer than. */
+const LONGEST_PRICE = 90;
+
+/** Whether no letter stands in the cell at this point. The feet of a level's
+ *  digits reach into its upper rows only, a letter always into the lower ones. */
+const isLowerHalfClear = async (
+  game: Pick<Game, "readText">,
+  { x, y }: Point
+): Promise<boolean> => {
+  const { places } = await game.readText({
+    region: { x, y: y + 5, width: 9, height: 6 },
+    glyphs: PRICE_FONT.glyphs,
+    fillV: FILL_V,
+    accept: EXACT,
+  });
+  return places.length === 0;
+};
+
+export const readPriceText = async (
+  game: Pick<Game, "readText">,
+  { x, y }: Point,
+  /** Where another picture starts, right of the text. */
+  othersFrom?: number
+): Promise<ShownPrice | null> => {
+  const line = await readLine(game, {
+    font: PRICE_FONT,
+    y,
+    from: x,
+    to: x + LONGEST_PRICE,
+    start: x,
+    othersFrom,
+  });
+  const [, have, need] = PRICE.exec(line?.text ?? "") ?? [];
+  if (!line || have === undefined || need === undefined) {
+    return null;
+  }
+  if (
+    !line.ended &&
+    !LAST_LETTER.test(need) &&
+    !(await isLowerHalfClear(game, { x: line.next, y }))
+  ) {
+    return null;
+  }
+  const slash = line.places.find(({ text }) => text === "/")!;
+  return { have, need, slash: { x: slash.x + 2, y: y + 5 } };
+};
