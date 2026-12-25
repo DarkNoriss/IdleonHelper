@@ -3,7 +3,7 @@
 // of the others' character
 // before any Run.
 
-import { afterAll, beforeEach, expect, mock, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -45,6 +45,7 @@ const { default: research } = await import("./research/research-script");
 const { default: minehead } = await import("./minehead/minehead-script");
 const { default: sushi } = await import("./sushi-station/sushi-script");
 const { leftCharacter } = await import("./minehead/app-memory");
+const { researchAfterRestart } = await import("./research/app-memory");
 const { sushiLeft } = await import("./sushi-station/app-memory");
 const {
   awayForMinehead,
@@ -95,6 +96,59 @@ test("the others leave the character that the Sushi Station left alone, while it
   expect(awayForSushi(2)).toBeNull();
   queued();
   expect(sushiHasCharacter(2)).toBeNull();
+});
+
+describe("the Sushi Station waits", () => {
+  const RESEARCH =
+    "Research took the character off its map and brings it back first";
+  const MINEHEAD =
+    "Minehead took the character off its map and brings it back first";
+
+  test("for Research's record while its item is in the Queue", () => {
+    queued({ itemId: "research-1", args: ["auto"] });
+    expect(awayForSushi(2)).toBe(RESEARCH);
+  });
+
+  test("not for Research's record once its item is gone", () => {
+    expect(awayForSushi(2)).toBeNull();
+  });
+
+  /** A Run of Research that the freeze cut off on its way. */
+  const cutOffResearch = async (): Promise<void> => {
+    const before = await researchAfterRestart.beforeMode(
+      "research-2",
+      {} as never
+    );
+    before!.wayHome!.leaves({
+      character: 3,
+      map: 251,
+      end: 251,
+      auto: "on",
+      place: () => "the town",
+    });
+    researchAfterRestart.cutOff("research-2", true);
+  };
+
+  test("for the way home that a cut-off Run of Research kept, while its item is in the Queue", async () => {
+    queued({ itemId: "research-2", args: ["auto"] });
+    await cutOffResearch();
+    // The record is of character 2: only the kept way speaks here.
+    expect(awayForSushi(3)).toBe(RESEARCH);
+  });
+
+  test("not for that way home once its item is gone", async () => {
+    await cutOffResearch();
+    expect(awayForSushi(3)).toBeNull();
+  });
+
+  test("for Minehead's record while its item is in the Queue", () => {
+    queued({ itemId: "minehead-1", args: ["auto"] });
+    expect(awayForSushi(2)).toBe(MINEHEAD);
+  });
+
+  test("not for Minehead's record once its item is gone", () => {
+    expect(awayForSushi(2)).toBeNull();
+  });
 });
 
 test("two that left the character never wait for each other", () => {

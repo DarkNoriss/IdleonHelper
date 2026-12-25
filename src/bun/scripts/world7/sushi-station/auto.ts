@@ -191,7 +191,7 @@ import {
   upgradeOverlay,
 } from "./sushi-modes";
 import { SUSHI_CLICK_OPTIONS } from "./sushi-station-constants";
-import type { CycleTrip } from "./trip";
+import { CharacterIsAway, type CycleTrip } from "./trip";
 
 /** A failed Cycle comes back this long after it ends (ADR 0012). */
 export const FAILED_CYCLE_RETRY_MINUTES = 5;
@@ -727,6 +727,10 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
   let endSteps: readonly NextStep[] | null = null;
   /** The running Burst's Merges, not yet in `merges`: the Live Cycle's count. */
   let burstMerges = 0;
+  /** Whether the Cycle got to the station. */
+  let hasStarted = false;
+  /** Another Auto has the character: one line says so, and no summary line. */
+  let isAway = false;
   /** Set when the Cycle ends on Frozen Frames: its exit cleanups send no input. */
   let endedFrozen = false;
   /** The exit cleanups still to run. */
@@ -815,7 +819,9 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     nextCycleWhy: string,
     work: WorkEnd = { kind: "done" }
   ): AutoCycle => {
-    if (result !== "frozen") {
+    // A Cycle that never got to the station leaves the freeze's state to the
+    // next one, which has to drop what Auto remembered.
+    if (hasStarted && result !== "frozen") {
       frozen.waitMinutes = null;
     }
     if (station !== null) {
@@ -882,15 +888,17 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       nextCycleAt,
       why: nextCycleWhy,
     });
-    const unreadable = summary.unreadable.length > 0;
-    log(
-      result === "failed"
-        ? "error"
-        : result === "frozen" || unreadable
-          ? "warn"
-          : "info",
-      summaryLine(summary)
-    );
+    if (!isAway) {
+      const unreadable = summary.unreadable.length > 0;
+      log(
+        result === "failed"
+          ? "error"
+          : result === "frozen" || unreadable
+            ? "warn"
+            : "info",
+        summaryLine(summary)
+      );
+    }
     return { nextRunAt: nextCycleAt, work, summary };
   };
 
@@ -911,6 +919,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
 
   /** The Cycle in the station, from its opening to MOVE off at its end. */
   const play = async (): Promise<CycleEnding> => {
+    hasStarted = true;
     // After Frozen Frames (#243) what Auto remembered may be stale. The wait
     // starts over only once a Cycle ends other than frozen (`summarize`).
     if (frozen.waitMinutes !== null) {
@@ -962,6 +971,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     progressAfter = progressBefore;
     highestTier = highestOn(saveBoard(theStation));
 
+    // Asked before the trip too: the player can have started a game since.
     await run.noGameStands?.();
     need(await openStation(run.game, run.token, log), "station");
     need(await turnMoveOff(run.game, log), "MOVE");
@@ -2477,6 +2487,8 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     } else {
       // Without a Save the character stays where it is.
       readSave();
+      // Before any input: a game that stands takes each click for its own.
+      await run.noGameStands?.();
       await run.trip(playAway);
     }
     if (ending === null) {
@@ -2514,6 +2526,17 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         "frozen",
         now() + wait * 60_000,
         `${error.message}; no input sent, tried again in ${wait} min`,
+        { kind: "failed", why: error.message, mayTryAgain: true }
+      );
+    }
+    if (error instanceof CharacterIsAway) {
+      isAway = true;
+      const why = `${error.message}; nothing was played, looked at again in ${FAILED_CYCLE_RETRY_MINUTES} min`;
+      log("warn", `no Cycle — ${why}`);
+      return summarize(
+        "failed",
+        now() + FAILED_CYCLE_RETRY_MINUTES * 60_000,
+        why,
         { kind: "failed", why: error.message, mayTryAgain: true }
       );
     }

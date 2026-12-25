@@ -9,12 +9,17 @@ The owner decided: "detect what we do before doing auto, always return to what w
 - **The Cycle ends at home.** Its **Cycle summary** is made after the trip back. A trip back that fails makes the **Cycle** a failed one, which comes back in 5 minutes and tries it again.
 - **A Cycle that fails brings the character back.** A stop, Frozen Frames and an unfinished **Minehead game** end where they are, with no more input, and the log says where the character was left. The next **Cycle** brings it home at its end.
 - **No trip, no Cycle.** When the map is not certain, or a teleport would do harm, the **Cycle** fails with that reason and nothing is played.
+- **An unfinished Minehead game gets no input.** It is asked for before the trip, and again before each time the screen is cleared. When one stands the character stays where it is.
 - **The station is closed before the character leaves the town**, seen by its tabs. What a **Cycle** left to clean up in the station (MOVE mode) is done before that: at the end of the **Run** the same click would land on the character's own map.
 - **The record is in `sushi/left-character.json`**, with the rules of ADR 0110. As with Minehead, a player's stop keeps it and a Game restart drops it; a **Cycle** that the freeze cut off keeps its way home in memory over that restart.
 
 ## Three Autos, one character
 
 None moves a character that another one has away, or it would take the trip's map for home. Two can still hold a record at once, when one ran while the other was not in the **Queue**. If each waited for the other, neither would run again. So they bring it home in a fixed order: Research with a record of its own waits for nobody, then Minehead, then the Sushi Station. The rule is in one place, `src/bun/scripts/world7/who-has-character.ts`.
+
+An Auto that left the **Queue** brings nothing back, so nobody waits for it.
+
+A **Cycle** that finds the character away says in one warning which Auto has it, plays nothing, and looks again in 5 minutes.
 
 ## Considered
 

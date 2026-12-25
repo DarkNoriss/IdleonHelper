@@ -17,6 +17,7 @@ import {
   createCancellationToken,
   OperationCancelledError,
 } from "../../../utils/cancellation-token";
+import { createAfterRestart } from "../../_shared/away/after-restart";
 import { createLeftCharacter } from "../../_shared/away/left-character";
 import { FrozenFrames } from "../../_shared/back-off";
 import { UnfinishedGameStands } from "../../_shared/unfinished-game";
@@ -175,9 +176,14 @@ const setUp = (
 const summaries = (logs: readonly string[]): string[] =>
   logs.filter((line) => /sushi-auto: Cycle (done|failed|frozen) in/.test(line));
 
-const failingWith = (error: Error): Partial<AutoRun> => ({
-  noGameStands: () => Promise.reject(error),
-});
+/** Fails in the town: the first ask is before the trip. */
+const failingWith = (error: Error): Partial<AutoRun> => {
+  let asked = 0;
+  return {
+    noGameStands: () =>
+      ++asked === 1 ? Promise.resolve() : Promise.reject(error),
+  };
+};
 
 describe("a Cycle that runs to its sleep", () => {
   test.each(["on", "off"] as const)(
@@ -191,7 +197,10 @@ describe("a Cycle that runs to its sleep", () => {
         },
       });
       const { summary, work } = await result;
-      expect(seen).toEqual([{ map: TOWN, auto: "off" }]);
+      expect(seen).toEqual([
+        { map: HOME, auto },
+        { map: TOWN, auto: "off" },
+      ]);
       expect(replay.input).toEqual([cook]);
       expect(summary.result).toBe("done");
       expect(work).toEqual({ kind: "done" });
@@ -332,7 +341,7 @@ describe("a Cycle that ends where it is", () => {
     expect(run.left.get()).toBeNull();
   });
 
-  test("an unfinished Minehead game", async () => {
+  test("an unfinished Minehead game that came during the trip", async () => {
     const run = setUp();
     const { result } = await run.cycle(
       [],
@@ -355,14 +364,85 @@ describe("a Cycle that ends where it is", () => {
 });
 
 describe("no trip", () => {
+  test("while an unfinished Minehead game stands: no input at all", async () => {
+    const run = setUp();
+    const { result, replay } = await run.cycle([], {
+      noGameStands: () => Promise.reject(new UnfinishedGameStands(true)),
+    });
+    const { summary, work } = await result;
+    expect(summary.result).toBe("failed");
+    expect(work).toMatchObject({
+      why: expect.stringContaining("an unfinished Minehead game stands"),
+    });
+    expect(run.input()).toEqual([]);
+    expect(replay.input).toEqual([]);
+    expect(run.state).toMatchObject({
+      map: HOME,
+      auto: "on",
+      teleportedTo: [],
+    });
+    expect(run.left.get()).toBeNull();
+  });
+
+  test("nor a way home of a Run that was cut off, when a game comes after the first ask", async () => {
+    const run = setUp();
+    const { deps } = run;
+    const afterRestart = createAfterRestart({
+      memories: [],
+      latest: deps.save.latest,
+      queue: () => [{ itemId: "sushi-1" }],
+      log: deps.log,
+      savedOf: () => ({
+        character: CHARACTER,
+        whereabouts: {
+          currentMap: HOME,
+          killsLeft: [],
+          killsLeftOfAll: [],
+          oasisOpen: true,
+          riftOpen: true,
+          carriesTeleportBane: false,
+          isInForm: false,
+        },
+      }),
+    });
+    // As the Script's own: it asks for a game before it closes anything.
+    const clearScreen = () => Promise.reject(new UnfinishedGameStands(true));
+    const beforeMode = () =>
+      afterRestart.beforeMode("sushi-1", { ...deps, clearScreen });
+    (await beforeMode())?.wayHome?.leaves({
+      character: CHARACTER,
+      map: 253,
+      end: 253,
+      auto: "on",
+      place: () => "the town",
+    });
+    afterRestart.cutOff("sushi-1", true);
+    const keepWayHome = () => afterRestart.cutOff("sushi-1", true);
+    const trip = createCycleTrip({
+      ...deps,
+      clearScreen,
+      beforeMode,
+      keepWayHome,
+      savedOf: () => "not asked",
+      left: run.left,
+      awayFor: () => null,
+    });
+    const { result } = await run.cycle([], { trip });
+    expect((await result).work).toMatchObject({
+      why: expect.stringContaining("an unfinished Minehead game stands"),
+    });
+    expect(run.input()).toEqual([]);
+    expect(afterRestart.keepsWayHome()).toBe(true);
+  });
+
   const nothingDone = async (
     run: ReturnType<typeof setUp>,
     why: string
   ): Promise<void> => {
-    let isPlayed = false;
+    let asked = 0;
     const { result, replay } = await run.cycle([], {
       noGameStands: async () => {
-        isPlayed = true;
+        asked++;
       },
     });
     const { summary, work } = await result;
@@ -371,7 +451,8 @@ describe("no trip", () => {
       kind: "failed",
       why: expect.stringContaining(why),
     });
-    expect(isPlayed).toBe(false);
+    // Only before the trip, not in the station.
+    expect(asked).toBe(1);
     expect(replay.input).toEqual([]);
     expect(run.state).toMatchObject({
       map: HOME,
@@ -380,10 +461,18 @@ describe("no trip", () => {
     });
   };
 
-  test("while another Auto has the character", async () => {
-    const run = setUp({ trip: { awayFor: () => "Research took it" } });
-    await nothingDone(run, "Research took it");
+  const AWAY =
+    "Research took the character off its map and brings it back first";
+  test("while another Auto has the character: one warning says which", async () => {
+    const run = setUp({ trip: { awayFor: () => AWAY } });
+    run.frozen.waitMinutes = 2;
+    await nothingDone(run, AWAY);
     expect(run.input()).toEqual([]);
+    expect(run.logs).toEqual([
+      `warn: sushi-auto: no Cycle — ${AWAY}; nothing was played, looked at again in 5 min`,
+    ]);
+    // The next Cycle is still the first one after the freeze.
+    expect(run.frozen.waitMinutes).toBe(2);
   });
 
   test("while a teleport would kill the character", () =>
