@@ -111,6 +111,11 @@ export const queueEngine = createQueueEngine({
   onPanic: () => dailyAuto?.panic(),
   onResume: queueFreeze.onResume,
   onPause: queueFreeze.onPause,
+  onRemoved: (item) => {
+    if (queueEngine.isAuto(item)) {
+      keptAutos?.turnedOff(item.scriptId);
+    }
+  },
   onEmptied: () => {
     keptAutos?.forgetLost();
     queueFreeze.onEmptied();
@@ -143,7 +148,7 @@ export const bringBackAutos = (): void => {
     mark,
     publishNote: (note) => setState("queueNote", note),
     log: (level, message) => logger[level](`queue: ${message}`),
-    isBorrowed: (scriptId) => dailyAuto?.isBorrowed(scriptId) ?? false,
+    isBorrowed: (itemId) => dailyAuto?.isBorrowed(itemId) ?? false,
   });
   keptAutos.bringBack(queueEngine);
   dailyAuto = createDailyAuto({

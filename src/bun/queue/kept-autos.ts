@@ -75,9 +75,9 @@ export type KeptAutosDeps = {
   /** Shows the player what is wrong with it; null when nothing is. */
   publishNote: (note: QueueNote | null) => void;
   log: (level: "log" | "warn" | "error", message: string) => void;
-  /** Whether a Script's Auto is in the Queue for one Daily step alone (#675):
+  /** Whether an Auto is in the Queue for one Daily step alone (#675):
    *  the player did not start it, so what is kept of the Script stays. */
-  isBorrowed?: (scriptId: string) => boolean;
+  isBorrowed?: (itemId: string) => boolean;
   /** How long after a failed write the next try is. */
   writeAgainMs?: number;
 };
@@ -155,7 +155,7 @@ export const createKeptAutos = ({
   /** The Autos of the Queue, and of each other Script the last one it had. */
   const autosNow = (queue: QueueSnapshot["queue"]): KeptAuto[] => {
     const on = queue
-      .filter((item) => isAuto(item) && !isBorrowed(item.scriptId))
+      .filter((item) => isAuto(item) && !isBorrowed(item.itemId))
       .map(({ scriptId, itemId, args }): KeptAuto => ({
         scriptId,
         itemId,
@@ -195,6 +195,20 @@ export const createKeptAutos = ({
     if (kept.autos.some((auto) => auto.itemId === itemId && auto.isOn)) {
       absent.add(itemId);
       isBackendGone = true;
+      showNote();
+    }
+  };
+
+  /** The player took an Auto of the Script out: that turns it off, also one
+   *  that is not in the Queue since the backend went. */
+  const turnedOff = (scriptId: string): void => {
+    for (const auto of kept.autos) {
+      if (auto.scriptId === scriptId) {
+        absent.delete(auto.itemId);
+      }
+    }
+    if (absent.size === 0) {
+      isBackendGone = false;
       showNote();
     }
   };
@@ -271,6 +285,7 @@ export const createKeptAutos = ({
       }
     },
     lose,
+    turnedOff,
     forgetLost,
     /** The app quits: what falls out of the Queue from now on turns nothing
      *  off. */

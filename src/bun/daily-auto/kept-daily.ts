@@ -50,9 +50,6 @@ export type KeptDaily = {
   day: DayRecord | null;
   /** Scripts whose Auto the Daily Auto still has to start. */
   toStart: string[];
-  /** Scripts whose Auto was put in the Queue for one plan by the button; it is
-   *  taken out again after its step, or at the next app start. */
-  borrowed: string[];
 };
 
 export const NOTHING_KEPT: KeptDaily = {
@@ -61,7 +58,6 @@ export const NOTHING_KEPT: KeptDaily = {
   switches: {},
   day: null,
   toStart: [],
-  borrowed: [],
 };
 
 export const WAITING: StepRecord = {
@@ -118,8 +114,7 @@ export const readKeptDaily = (file: string): KeptDaily => {
     !isObject(kept.switches) ||
     !Object.values(kept.switches).every((on) => typeof on === "boolean") ||
     !(kept.day === null || isDay(kept.day)) ||
-    !areTexts(kept.toStart) ||
-    !areTexts(kept.borrowed)
+    !areTexts(kept.toStart)
   ) {
     throw new Error("it is not in the form the app writes");
   }

@@ -52,6 +52,9 @@ export type QueueEngineDeps = {
   onEmptied?: () => void;
   /** The player pressed "clear all", whether an item still runs or not. */
   onCleared?: () => void;
+  /** The player took an item out (×), not the app; the snapshot without it is
+   *  emitted after this. */
+  onRemoved?: (item: QueueItem) => void;
   /** Panic, before anything is stopped: what puts items into the Queue stops
    *  doing it. */
   onPanic?: () => void;
@@ -752,11 +755,12 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       scheduleTick();
     },
 
-    /** `options.recordTo` records the item's next Run into that folder. */
+    /** `options.recordTo` records the item's next Run into that folder;
+     *  `options.itemId` is a new id by the caller, who has to know it first. */
     enqueue: (
       scriptId: keyof ScriptMap,
       args: unknown[],
-      options: { recordTo?: string } = {}
+      options: { recordTo?: string; itemId?: string } = {}
     ): { itemId: string } => {
       if (!resolver) {
         throw new Error("Queue engine: script resolver not configured");
@@ -774,7 +778,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
           : undefined;
 
       const item: QueueItem = {
-        itemId: crypto.randomUUID(),
+        itemId: options.itemId ?? crypto.randomUUID(),
         scriptId,
         scriptName: meta.name,
         args,
@@ -974,6 +978,9 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
         logger.log(`queue: cancelled and removed running ${item.scriptName}`);
       } else {
         logger.log(`queue: removed ${item.scriptName} (${itemId})`);
+      }
+      if (!isByApp) {
+        deps.onRemoved?.(item);
       }
       emit();
       if (!isByApp) {

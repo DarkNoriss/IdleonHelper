@@ -74,8 +74,8 @@ export type DailyAutoDeps = {
    *  window has told. Never defaults: they may spend what the player switched
    *  off (ADR 0094). */
   argsOf: (scriptId: string) => readonly unknown[] | null;
-  /** An Auto in the Queue is no longer borrowed, though the Queue did not
-   *  change: what an app start brings back does (`isBorrowed`). */
+  /** An Auto in the Queue is the player's now, though the Queue did not change:
+   *  an app start is to bring it back (`isBorrowed`). */
   onBorrowedKept?: () => void;
   file: string;
   mark: OwnerMark;
@@ -221,10 +221,16 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
   let once: "asked" | "playing" | null = null;
   /** The step whose Run the Queue was asked for and that has not ended. */
   let asked: {
-    readonly step: DailyStep;
+    isPlaying: boolean;
     /** Takes it back before it has started. */
     readonly withdraw: () => void;
   } | null = null;
+  /** What the button's plan put in the Queue, for one step each. Not kept: an
+   *  app start brings none of it back (`isBorrowed`). */
+  let borrowed: readonly {
+    readonly scriptId: string;
+    readonly itemId: string;
+  }[] = [];
   /** The Due list as last published. It looks at a new Save before the Daily
    *  Auto hears of that, so it is updating by then. */
   let list: DueListState | null = null;
@@ -272,6 +278,9 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       .get()
       .queue.find((item) => item.scriptId === scriptId && queue.isAuto(item)) ??
     null;
+
+  const itemOf = (itemId: string): QueueItem | null =>
+    queue.get().queue.find((item) => item.itemId === itemId) ?? null;
 
   /** Something else of the Script is in the Queue: what the list says of the
    *  step can change with it. */
@@ -439,31 +448,19 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     if (args === null) {
       return null;
     }
-    // First on disk: an app that dies here must not bring it back as one that
-    // the player started.
-    kept = {
-      ...kept,
-      borrowed: [...new Set([...kept.borrowed, script.id])],
-    };
-    if (!store()) {
-      return null;
-    }
-    queue.enqueue(script.id as keyof ScriptMap, [...args]);
-    return autoOf(script.id);
+    // Known before the Queue tells of the item: an app start must not bring it
+    // back as one that the player started.
+    const itemId = crypto.randomUUID();
+    borrowed = [...borrowed, { scriptId: script.id, itemId }];
+    queue.enqueue(script.id as keyof ScriptMap, [...args], { itemId });
+    return itemOf(itemId);
   };
 
   /** Takes the borrowed Autos out of the Queue whose step is over. */
   const giveBack = (): void => {
-    if (kept.borrowed.length === 0) {
-      return;
-    }
+    borrowed = borrowed.filter(({ itemId }) => itemOf(itemId) !== null);
     const day = dayShown();
-    const over: { scriptId: string; itemId: string }[] = [];
-    const borrowed = kept.borrowed.filter((scriptId) => {
-      const item = autoOf(scriptId);
-      if (item === null) {
-        return false;
-      }
+    const over = borrowed.filter(({ scriptId, itemId }) => {
       const isNeeded =
         once !== null &&
         steps.some((step) => {
@@ -474,23 +471,19 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
             (isOpen(record) || mayFollow(record))
           );
         });
-      if (isNeeded || item.status === "running") {
-        return true;
-      }
-      over.push({ scriptId, itemId: item.itemId });
-      return true;
+      return !isNeeded && itemOf(itemId)?.status !== "running";
     });
-    kept = { ...kept, borrowed };
-    // Last, as it can call back in here; each is borrowed until its own turn,
-    // so none is on disk as the player's meanwhile.
-    for (const { scriptId, itemId } of over) {
-      kept = {
-        ...kept,
-        borrowed: kept.borrowed.filter((id) => id !== scriptId),
-      };
+    // Last, as it can call back in here; each is borrowed until it is out, so
+    // none is on disk as the player's meanwhile.
+    for (const { itemId } of over) {
       queue.remove(itemId, { isByApp: true });
+      borrowed = borrowed.filter((one) => one.itemId !== itemId);
     }
   };
+
+  /** Whether a Queue item is there for its step of today alone. */
+  const isBorrowed = (id: string): boolean =>
+    borrowed.some(({ itemId }) => itemId === id);
 
   // ── The plan ─────────────────────────────────────────────────────────────
 
@@ -623,6 +616,10 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
   /** The button's plan waits for a Run of it to start, from `from` on. */
   const limitOnce = (from: number): void => {
     stopOnceTimer();
+    // The end of that Run counts, and the limit goes on from there.
+    if (asked?.isPlaying) {
+      return;
+    }
     onceTimer = setTimeout(
       () => {
         onceTimer = null;
@@ -667,7 +664,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       return;
     }
     const mine = {
-      step,
+      isPlaying: false,
       withdraw: (): void => {
         setStep(step, before);
         // One that was cut off or paused runs again by itself at once.
@@ -685,6 +682,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
           return;
         }
         hasStarted = true;
+        mine.isPlaying = true;
         stopOnceTimer();
         const record = recordOf(kept.day, step);
         setStep(step, {
@@ -700,6 +698,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
         if (!isAtWork || asked !== mine) {
           return;
         }
+        mine.isPlaying = false;
         const record = recordOf(kept.day, step);
         if (comesAgain(end)) {
           if (once !== null) {
@@ -861,9 +860,6 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
         return;
       }
       const item = autoOf(step.script.id) ?? (isToStart ? borrow(step) : null);
-      if (!isWritten) {
-        return;
-      }
       if (item !== null) {
         ask(step, item);
         return;
@@ -935,11 +931,24 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     }
   };
 
-  /** These Autos are the player's from now on, also those that are borrowed. */
+  /** These Autos are the player's from now on, also when they are borrowed. One
+   *  beside an Auto that the player started is still given back: there is never
+   *  a second. */
   const own = (scriptIds: readonly string[]): void => {
-    const borrowed = kept.borrowed.filter((id) => !scriptIds.includes(id));
-    if (borrowed.length < kept.borrowed.length) {
-      kept = { ...kept, borrowed };
+    const left = borrowed.filter(
+      ({ scriptId }) =>
+        !scriptIds.includes(scriptId) ||
+        queue
+          .get()
+          .queue.some(
+            (item) =>
+              item.scriptId === scriptId &&
+              queue.isAuto(item) &&
+              !isBorrowed(item.itemId)
+          )
+    );
+    if (left.length < borrowed.length) {
+      borrowed = left;
       deps.onBorrowedKept?.();
     }
   };
@@ -1090,16 +1099,16 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     /** Every change of the Queue. */
     queueChanged: goSoon,
 
-    /** Whether an Auto is in the Queue for its step of today alone: an app
-     *  start must not bring it back, whatever became of this file. */
-    isBorrowed: (scriptId: string): boolean => kept.borrowed.includes(scriptId),
+    isBorrowed,
 
     /** Whether an Auto's own looks wait for its step (ADR 0093). */
-    isHeld: (item: Pick<QueueItem, "scriptId" | "args">): boolean => {
+    isHeld: (
+      item: Pick<QueueItem, "itemId" | "scriptId" | "args">
+    ): boolean => {
       if (!isAtWork || !queue.isAuto(item)) {
         return false;
       }
-      if (kept.borrowed.includes(item.scriptId)) {
+      if (isBorrowed(item.itemId)) {
         return true;
       }
       if (!isWritten || today === null || !(kept.isOn || once === "playing")) {

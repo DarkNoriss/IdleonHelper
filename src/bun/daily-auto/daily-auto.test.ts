@@ -107,6 +107,7 @@ const startApp = ({
   hasRealList = false,
   bakeIsSushi = false,
   startsOver = true,
+  worksFor = {},
 }: {
   ends?: Ends;
   startsOn?: boolean;
@@ -118,6 +119,8 @@ const startApp = ({
   bakeIsSushi?: boolean;
   /** Whether a Script starts over after a freeze. */
   startsOver?: boolean;
+  /** How long the Runs of a Script take; a second by default. */
+  worksFor?: Partial<Record<Id, number>>;
 } = {}) => {
   const ran: string[] = [];
   const says: Record<string, DueState> = {};
@@ -136,7 +139,7 @@ const startApp = ({
     mark,
     publishNote: () => {},
     log: () => {},
-    isBorrowed: (scriptId) => daily.isBorrowed(scriptId),
+    isBorrowed: (itemId) => daily.isBorrowed(itemId),
   });
   const steps: DailyStep[] = IDS.map((id) => ({
     id,
@@ -174,6 +177,11 @@ const startApp = ({
     onCleared: () => {
       kept.forgetLost();
       daily.queueCleared();
+    },
+    onRemoved: (item) => {
+      if (engine.isAuto(item)) {
+        kept.turnedOff(item.scriptId);
+      }
     },
     onEmptied: () => {
       if (!isDead) {
@@ -244,7 +252,7 @@ const startApp = ({
         startsOver: () => startsOver,
         run: async ({ args, token }) => {
           ran.push(args[0] === "auto" ? id : `${id}:${String(args[0])}`);
-          await delay(1000, token);
+          await delay(worksFor[id] ?? 1000, token);
           if (args[0] !== "auto") {
             return undefined;
           }
@@ -369,6 +377,8 @@ const startApp = ({
     /** Whether its Auto may not look by itself now. */
     held: (id: Id) =>
       daily.isHeld({
+        itemId:
+          engine.get().queue.find((i) => i.scriptName === id)?.itemId ?? "",
         scriptId: `script.${id}` as keyof ScriptMap,
         args: ["auto"],
       }),
@@ -1097,6 +1107,22 @@ describe("the button", () => {
     expect(app.autos()).toEqual([]);
   });
 
+  test("pressed again after clear all, it lets a Run in progress end, however long that takes", async () => {
+    const app = await startToday({ worksFor: { bake: 45 * MINUTE } });
+    app.daily.runNow();
+    await advance(500);
+    app.engine.clear();
+    await advance(500);
+    app.daily.runNow();
+    await advance(40 * MINUTE);
+    expect(app.step("bake").state).toBe("now");
+    expect(app.state()).toMatchObject({ plan: "playing", problem: null });
+    await advance(6 * MINUTE);
+    expect(app.ran).toEqual([...IDS]);
+    expect(app.steps()).toEqual({ bake: "done", sweep: "done", paint: "done" });
+    expect(app.autos()).toEqual([]);
+  });
+
   test("nor when the list goes silent after the first step", async () => {
     const app = await startToday();
     app.daily.runNow();
@@ -1231,6 +1257,65 @@ describe("the button", () => {
     expect(keptBake()).toMatchObject({ isOn: true });
     await advance(5000);
     expect(app.autos().sort()).toEqual(["bake", "paint", "sweep"]);
+  });
+
+  test.each<[string, End[]]>([
+    ["×", []],
+    ["a throw", ["throws"]],
+  ])(
+    "gives back only the item it put in, when that one leaves first by %s",
+    async (way, bake) => {
+      const app = await startToday({ ends: { bake } });
+      app.daily.runNow();
+      await advance(500);
+      const borrowed = app.itemOf("bake");
+      const mine = app.enqueue("bake");
+      expect(keptBake()).toMatchObject({ itemId: mine, isOn: true });
+      if (way === "×") {
+        app.engine.remove(borrowed);
+      }
+      await advance(10_000);
+      expect(app.state().plan).toBe("off");
+      expect(app.engine.get().queue.map(({ itemId }) => itemId)).toEqual([
+        mine,
+      ]);
+      expect(app.held("bake")).toBe(false);
+      expect(keptBake()).toMatchObject({ itemId: mine, isOn: true });
+    }
+  );
+
+  test("turned on beside a second Auto of the player's, it leaves one of them", async () => {
+    const app = await startToday();
+    app.daily.runNow();
+    await advance(500);
+    const mine = app.enqueue("bake");
+    app.daily.setOn(true);
+    await advance(5000);
+    expect(
+      app.engine
+        .get()
+        .queue.filter(({ scriptName }) => scriptName === "bake")
+        .map(({ itemId }) => itemId)
+    ).toEqual([mine]);
+  });
+
+  test("× on a borrowed Auto turns the player's off that went with the backend", async () => {
+    const first = await startToday({ ends: { bake: ["throws"] } });
+    first.loseBackend();
+    first.enqueue("bake");
+    await advance(2000);
+    first.loseBackend(false);
+    first.enqueue("sweep");
+    await advance(2000);
+    // Another item of the Script is not its Auto.
+    first.engine.remove(first.enqueue("bake", "hunt"));
+    first.daily.runNow();
+    await advance(500);
+    expect(keptBake()).toMatchObject({ isOn: true });
+    first.engine.remove(first.itemOf("bake"));
+    expect(keptBake()).toMatchObject({ isOn: false });
+    first.crash();
+    expect((await startToday({}, 2000)).autos()).toEqual(["sweep"]);
   });
 
   test("borrowing leaves an Auto of the player's as kept that went with the backend", async () => {
