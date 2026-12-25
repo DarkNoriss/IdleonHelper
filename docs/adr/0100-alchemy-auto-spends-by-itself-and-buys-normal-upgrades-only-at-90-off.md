@@ -9,6 +9,8 @@ A normal **Bubble** upgrade, the kind paid with materials, is bought only when b
 1. **The discount is the full 90%.** It comes from Bargain Tags of the Alchemy liquid shop, bought right before the upgrade.
 2. **At that discount it costs less than 100M of its material.** From 100M on the game offers the **Particle upgrade**, so such a **Bubble** gets **Particle upgrades** only.
 
+**Where tags lower nothing, none are bought.** Grind Time takes liquids only, and a price of 1 cannot fall: such a **Bubble** is bought without tags, within every other limit. The rule is there to lose as little as possible, and tags would only add to the price.
+
 A **Bubble** that is past 100M and can never take a **Particle upgrade** (World 6 materials, Bits) is not bought at all.
 
 **The 100M counts for bubbles only.** It does not stop a **Vial** level or a **Pay 2 Win** level that costs more.
