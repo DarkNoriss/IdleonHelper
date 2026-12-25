@@ -644,6 +644,14 @@ _Avoid_: Column, colour
 A bonus of one **Cauldron**, levelled one upgrade at a time with materials and a liquid.
 _Avoid_: Upgrade (alone), potion
 
+**Bubble order**:
+The order in which **Bubbles** get their upgrades: the **Bubble goals** first, and past those the **Bubble** whose value grows by the largest share with its next upgrade.
+_Avoid_: Buy order (that is Research's), Building order (that is Construction's), tier list, priority
+
+**Bubble goal**:
+A level one **Bubble** is brought to before the **Bubble order** goes by growth. The player sorts, adds and removes them; a **Bubble** whose value has no real limit is upgraded only by a goal.
+_Avoid_: Target, pin, cap
+
 **Particle upgrade**:
 An upgrade of a **Bubble** paid with particles in place of its materials; the liquid is still paid. It is a **Daily allowance**, open only to **Bubbles** whose materials cost enough. The game calls it "Alternate Particle Upgrade".
 _Avoid_: Atom upgrade (that raises an atom), particle bubble, daily bubble
