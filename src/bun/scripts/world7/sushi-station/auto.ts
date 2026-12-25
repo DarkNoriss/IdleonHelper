@@ -757,7 +757,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
    * and at the Run's end the character is on its own map (#740).
    */
   const cleanUpInStation = async (): Promise<void> => {
-    for (const { cleanup, remove } of [...cleanups]) {
+    for (const { cleanup, remove } of cleanups) {
       try {
         await cleanup(run.game);
       } catch (error) {
