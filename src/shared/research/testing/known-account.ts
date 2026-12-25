@@ -41,6 +41,23 @@ export const KNOWN: ResearchAccount = {
   bonuses: KNOWN_BONUSES,
 };
 
+/** By slot: good for the EXP of today, so a plan's investment lowers it. */
+const LENSES_FOR_TODAY = [10, 10, 9, 8, 9, 5, 8, 5, 4, 4, 2, 7, 1, 2];
+
+/** `account` with 11 Observations found and all the Lenses on them: planned as
+ *  the full account is, in a fraction of the time (#653). */
+export const withFewFound = (account: ResearchAccount): ResearchAccount => ({
+  ...account,
+  observations: account.observations.map((one, o) => ({
+    ...one,
+    found: o < 11,
+  })),
+  lenses: account.lenses.map((lens, slot) => ({
+    ...lens,
+    observation: LENSES_FOR_TODAY[slot]!,
+  })),
+});
+
 /** `account` with some Grid squares changed. */
 export const withSquares = (
   account: ResearchAccount,

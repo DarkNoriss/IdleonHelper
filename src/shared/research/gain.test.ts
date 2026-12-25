@@ -4,7 +4,7 @@ import { describe, expect, it } from "bun:test";
 import { researchGain, type ResearchGain } from "./gain";
 import { gainWords } from "./gain-words";
 import { playForward, type ResearchAccount } from "./rules";
-import { KNOWN, MULTIPLIER } from "./testing/known-account";
+import { KNOWN, MULTIPLIER, withFewFound } from "./testing/known-account";
 import {
   byResearchAuto,
   cycleOf,
@@ -310,9 +310,14 @@ describe("the verdicts", () => {
   });
 
   it("are not proven with more than 3 days without a Research Cycle in 30", () => {
+    // The days count, not the account: this one is quick to plan (#661).
+    const { cycles } = playCycles(31, {
+      from: withFewFound(KNOWN),
+      moves: byResearchAuto,
+    });
     const without = (days: number[]) =>
       researchGain({
-        cycles: played.cycles.filter((_, i) => !days.includes(i)),
+        cycles: cycles.filter((_, i) => !days.includes(i)),
       })!;
     expect(verdictsOf(without([4, 9, 20])).map(({ result }) => result)).toEqual(
       ["passed", "passed"]
@@ -326,7 +331,8 @@ describe("the verdicts", () => {
   });
 
   it("fail a layout that is no better than the untouched one", () => {
-    const same = researchGain({ cycles: playCycles(31).cycles })!;
+    const { cycles } = playCycles(31, { from: withFewFound(KNOWN) });
+    const same = researchGain({ cycles })!;
     const [first, final] = verdictsOf(same);
     expect(first!.lines).not.toContain("rateBelow");
     expect(final).toEqual({
