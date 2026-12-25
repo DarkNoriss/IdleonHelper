@@ -55,7 +55,7 @@ Every top-level key of each Save document, written by hand. `Status`:
 - `partly`: a doc covers some of the key's indices; the rest are not mapped yet.
 - `unknown`: no doc covers the key. A type in `src/types` may still say something about it.
 
-A row links one doc, the one with most of the key. `Atoms`, `Holes`, `Lab`, `Lv0_<char>`, `Ninja`, `Research`, `Spelunk`, `Sushi` and `Rift` are also read by [alchemy.md](alchemy.md#fields), and `CauldronInfo[4][31]` by [construction.md](construction.md#fields-of-other-features).
+A row links one doc, the one with most of the key. `Atoms`, `Holes`, `Lab`, `Lv0_<char>`, `Ninja`, `Research`, `Spelunk`, `Sushi`, `Rift`, `Gaming` and `Sailing` are also read by [alchemy.md](alchemy.md#fields), and `CauldronInfo[4][31]` by [construction.md](construction.md#fields-of-other-features).
 
 A new top-level key gets a row here even if it stays `unknown`. `src/shared/game-data/game-data-docs.test.ts` fails when this index's key set differs from `sample-save.json`'s, or when a mapped or partly row links a doc that does not exist.
 
@@ -413,7 +413,7 @@ It is one localStorage value of the game's page, `<the page's address>:mySave`, 
 | `FamValFishingToolkitOwned` | unknown | -                                     |
 | `FamValMinigameHiscores`    | unknown | -                                     |
 | `FamValWorldSelected`       | unknown | -                                     |
-| `FarmCrop`                  | unknown | -                                     |
+| `FarmCrop`                  | partly  | [alchemy.md](alchemy.md)              |
 | `FarmPlot`                  | unknown | -                                     |
 | `FarmRank`                  | unknown | -                                     |
 | `FarmUpg`                   | partly  | [alchemy.md](alchemy.md)              |
@@ -889,7 +889,7 @@ It is one localStorage value of the game's page, `<the page's address>:mySave`, 
 | `StatueLevels_10`           | unknown | -                                     |
 | `SteamAchieve`              | unknown | -                                     |
 | `StuG`                      | unknown | -                                     |
-| `Summon`                    | unknown | -                                     |
+| `Summon`                    | partly  | [alchemy.md](alchemy.md)              |
 | `Sushi`                     | mapped  | [sushi-station.md](sushi-station.md)  |
 | `TaskZZ0`                   | unknown | -                                     |
 | `TaskZZ1`                   | unknown | -                                     |

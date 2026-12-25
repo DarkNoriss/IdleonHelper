@@ -172,13 +172,39 @@ describe("the storage", () => {
   };
 
   it("adds up the slots of an item", () => {
-    expect(parse(CHEST).storage).toEqual({
+    expect(parse(CHEST).storage).toMatchObject({
       Copper: 12_000_003,
       Bug1: 5,
       Fish1: 1e7,
       Soul1: 9_999_999,
     });
     expect(without("ChestQuantity").storage).toBeNull();
+  });
+
+  it("has the items that a feature keeps in its own field", () => {
+    const { storage } = parse({
+      ...CHEST,
+      Sailing: [[], list(30, { 9: 91, 28: 92 })],
+      Gaming: [1e30],
+      Ninja: JSON.stringify([...list(102), [0, 41]]),
+      FarmCrop: JSON.stringify({ 4: 51, 99: 52 }),
+      Summon: JSON.stringify([[], [], [61, 0, 0, 0, 62]]),
+      Spelunk: JSON.stringify([...list(19), [71, 72]]),
+    });
+    expect(storage).toMatchObject({
+      SailTr9: 91,
+      SailTr28: 92,
+      Bits: 1e30,
+      W6item0: 41,
+      W6item1: 51,
+      W6item5: 52,
+      W6item6: 61,
+      W6item10: 62,
+      W7item0: 71,
+      W7item1: 72,
+      W7item2: null,
+    });
+    expect(storage).not.toHaveProperty("Iron");
   });
 
   it("names the big stacks the game has not counted", () => {

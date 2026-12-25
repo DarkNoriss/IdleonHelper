@@ -53,6 +53,11 @@ const VIAL_LEVELS = 4;
 const BOUGHT = 10;
 
 const SALTS = 6;
+/** What Bubbles and Vials take that is not kept in the chest. */
+const SAILING_TREASURES = [1, 9, 11, 13, 20, 24, 28];
+const CROPS = [4, 30, 46, 72, 99];
+const ESSENCES = 5;
+const SPELUNK_ITEMS = 4;
 /** The storage counts a stack from here on. */
 const GREEN_STACK = 1e7;
 
@@ -255,12 +260,40 @@ const chestSlots = (
     : null;
 };
 
+/** Items the game keeps in a feature's own field, never in the chest. */
+const heldElsewhere = (root: IdleonRawData): Record<string, number | null> => {
+  const { Sailing, Gaming, Ninja, FarmCrop, Summon, Spelunk } = root;
+  const places: [item: string, value: unknown][] = [
+    ...SAILING_TREASURES.map((treasure): [string, unknown] => [
+      `SailTr${treasure}`,
+      at(Sailing, 1, treasure),
+    ]),
+    ["Bits", at(Gaming, 0)],
+    ["W6item0", at(Ninja, 102, 1)],
+    ...CROPS.map((crop, i): [string, unknown] => [
+      `W6item${1 + i}`,
+      at(FarmCrop, crop),
+    ]),
+    ...range(ESSENCES, (i): [string, unknown] => [
+      `W6item${6 + i}`,
+      at(Summon, 2, i),
+    ]),
+    ...range(SPELUNK_ITEMS, (i): [string, unknown] => [
+      `W7item${i}`,
+      at(Spelunk, 19, i),
+    ]),
+  ];
+  return Object.fromEntries(
+    places.map(([item, value]) => [item, readNumber(value)])
+  );
+};
+
 const readStorage = (root: IdleonRawData): AlchemyData["storage"] => {
   const slots = chestSlots(root);
   if (slots === null) {
     return null;
   }
-  const storage: Record<string, number | null> = {};
+  const storage: Record<string, number | null> = heldElsewhere(root);
   for (const { item, amount } of slots) {
     const before = storage[item] === undefined ? 0 : storage[item];
     storage[item] = before === null || amount === null ? null : before + amount;

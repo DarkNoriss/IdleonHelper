@@ -6,17 +6,16 @@
  */
 import type { AlchemyData, BubbleDiscounts, Range } from "@/types/alchemy";
 import {
-  averageLevels,
   type BubbleLevels,
   type BubbleOrder,
   type BubbleWishes,
   bubbleOrder,
   flatLevels,
   hasHighestValue,
+  levelsGivenAt,
 } from "./bubble-order";
-import { type Bubble, bubbleAt, LAAARRRRYYYY } from "./bubbles";
+import type { Bubble } from "./bubbles";
 import {
-  bonusValue,
   canTakeParticles,
   liquidCosts,
   materialCostRange,
@@ -138,17 +137,9 @@ const planner = (stock: ParticleStock, wishes: BubbleWishes) => {
     return price;
   };
 
-  const laaarrrryyyy = bubbleAt(LAAARRRRYYYY)!;
-  const before = stock.levels[LAAARRRRYYYY] ?? 0;
   /** An upgrade of Laaarrrryyyy counts for all that come after it. */
-  const levelsGiven = ({ levels }: State): number => {
-    const now = levels[LAAARRRRYYYY] ?? 0;
-    const grown =
-      before > 0
-        ? bonusValue(laaarrrryyyy, now) / bonusValue(laaarrrryyyy, before)
-        : 1;
-    return averageLevels(stock.extraLevels.least * grown, "particle");
-  };
+  const levelsGiven = ({ levels }: State): number =>
+    levelsGivenAt(levels, stock, "particle");
 
   const order = (state: State): BubbleOrder =>
     bubbleOrder({
@@ -425,4 +416,42 @@ export const particlesBlockedBy = (
   const rules = planner(stock, wishes);
   const state = startOf(stock);
   return blockedAt(rules, state, rules.order(state), stock);
+};
+
+const NO_END = Array.from({ length: 4 }, () => Number.POSITIVE_INFINITY);
+
+/** Boron's and the achievement's, doubled: no account has more a day. */
+const mostUpgradesADay = (boron: number): number => 2 * (2 * boron + 10);
+
+/**
+ * How much of each liquid a whole day of Particle upgrades takes, for the jobs
+ * that must leave it. `aDay` is null when the Save does not prove it: the most
+ * it can be then counts. null when it cannot be told.
+ */
+export const dayOfParticleLiquids = (
+  stock: ParticleStock,
+  wishes: BubbleWishes,
+  { aDay, boron }: { aDay: number | null; boron: number | null }
+): number[] | null => {
+  const upgradesLeft =
+    aDay ?? (boron === null ? null : mostUpgradesADay(boron));
+  const plan = planParticleUpgrades(
+    {
+      ...stock,
+      upgradesLeft: boron !== null && boron < 1 ? 0 : upgradesLeft,
+      particles: stock.particles ?? Number.POSITIVE_INFINITY,
+      liquids: NO_END,
+    },
+    wishes
+  );
+  if (plan === null || plan.unused?.because === "unknown") {
+    return null;
+  }
+  const taken = NO_END.map(() => 0);
+  for (const { liquids } of plan.upgrades) {
+    for (const { liquid, amount } of liquids) {
+      taken[liquid]! += amount;
+    }
+  }
+  return taken;
 };
