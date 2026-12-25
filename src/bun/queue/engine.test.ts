@@ -415,6 +415,7 @@ const fakeProbe = ({ runId }: RunBinding): Probe => {
     classify: () => answer([]),
     readSlots: () => answer({ slots: [], timedOut: false }),
     readText: () => answer({ text: "", places: [] }),
+    readTexts: () => answer({ texts: [] }),
     click: () => answer(undefined),
     drag: () => answer(undefined),
     key: () => answer(undefined),

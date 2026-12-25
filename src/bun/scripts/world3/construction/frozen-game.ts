@@ -41,6 +41,7 @@ export const watchFrozen = (game: Game): Game => {
     ...game,
     readSlots: async (...args) => saw(await game.readSlots(...args)),
     readText: async (...args) => saw(await game.readText(...args)),
+    readTexts: async (...args) => saw(await game.readTexts(...args)),
     click: async (...args) => {
       sends();
       await game.click(...args);

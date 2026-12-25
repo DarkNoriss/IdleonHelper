@@ -131,6 +131,25 @@ describe("protocol fixtures: requests a Probe on a saved Frame writes", () => {
     ).toEqual(await fixture("request-read-text"));
   });
 
+  test("request-read-texts", async () => {
+    expect(
+      await probeRequestOf(RECORDED_FRAME, (p) =>
+        p.readTexts({
+          regions: [
+            { x: 11, y: 136, width: 1, height: 10 },
+            { x: 17, y: 136, width: 1, height: 10 },
+          ],
+          glyphs: [
+            { text: "1", image: "ui/text/cog/digit_1" },
+            { text: "3", image: "ui/text/cog/digit_3" },
+          ],
+          fillV: 200,
+          accept: { maxDistance: 0, margin: 1 },
+        })
+      )
+    ).toEqual(await fixture("request-read-texts"));
+  });
+
   test("a Probe without a Frame file captures the window: no frame field", async () => {
     const sent: Record<string, unknown>[] = [];
     const connection = createLiveConnection({
@@ -324,6 +343,7 @@ describe("protocol fixtures: messages the backend writes", () => {
     "reply-template",
     "reply-read-slots",
     "reply-read-text",
+    "reply-read-texts",
     "reply-session-locked",
     "reply-still-picture",
     "reply-keep-name",

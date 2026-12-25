@@ -78,6 +78,18 @@ const LOOKS: [op: string, args: object][] = [
       accept,
     },
   ],
+  [
+    "readTexts",
+    {
+      regions: [region],
+      glyphs: [
+        { text: "0", image },
+        { text: "1", image },
+      ],
+      fillV: 200,
+      accept,
+    },
+  ],
 ];
 
 /** Neither a Game call nor a Probe; all are about the Game window itself. */
