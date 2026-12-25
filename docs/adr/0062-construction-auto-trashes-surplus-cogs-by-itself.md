@@ -28,4 +28,4 @@ On a Save of 2026-12-23 this lets 41 of the 73 spare Cogs that are not **Small c
 
 - A **Cog** that a later game version makes useful may be gone by then.
 - Under this rule nearly every **Cog** with a boost stays, so those would fill the places in time. ADR 0063 adds the stricter rule for them.
-- The weights of ADR 0061 were weighed again for such Cogs and kept.
+- The weights of ADR 0061 were weighed again for such Cogs and kept. Auto has other weights since ADR 0082, for which they were not weighed again.

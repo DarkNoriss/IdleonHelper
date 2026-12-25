@@ -16,6 +16,8 @@ export type BoardRequest = {
   goal: CogBoardGoal;
   /** A board to lay as it is, in place of the plan. */
   given: KeptBoard | null;
+  /** The Flags are the player's. */
+  flagsStay?: boolean;
   /** Of each search; the planner's own number when left out. */
   steps?: number;
 };
@@ -36,6 +38,7 @@ export const boardJob = ({
   known: { save, layout },
   goal,
   given,
+  flagsStay,
   steps,
 }: BoardRequest): BoardJob => {
   const account = constructionCogs(save);
@@ -51,7 +54,7 @@ export const boardJob = ({
       trashable: [],
     };
   }
-  const plan = planCogs(save, goal, { account, layout, steps });
+  const plan = planCogs(save, goal, { account, layout, flagsStay, steps });
   return {
     drags: plan.drags,
     layout: plan.layout,

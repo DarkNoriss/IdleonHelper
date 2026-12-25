@@ -343,6 +343,7 @@ What Construction's rules read elsewhere. Rows of keys that another doc maps are
 | ----------------------------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ---------- | ---------- |
 | `KLA_<char>[50][0]`                             | number, kills  | [Whether Construction is open](#whether-construction-is-open)                                                        | N.js                                                              | game code  | 2026-12-24 |
 | `Lv0_<char>[8]`                                 | int, level     | Construction level. The best of all characters sets Yin, Yang and new Cogs                                           | The Yin and Yang numbers                                          | verified   | 2026-12-23 |
+| `Exp0_<char>[8]`                                | number         | [Construction EXP](#construction-exp) towards the next level                                                         | N.js; the Local save                                              | game code  | 2026-12-24 |
 | `CharacterClass_<char>`                         | int            | The class: 12 Divine Knight, 16 Royal Guardian. [Who belongs on the Cog board](#which-player-cog-is-which-character) | N.js, `ClassNames`                                                | game code  | 2026-12-24 |
 | `Atoms[5]`                                      | int, level     | Carbon atom: the towers' cap                                                                                         | N.js                                                              | game code  | 2026-12-24 |
 | `Atoms[6]`                                      | int, level     | Nitrogen atom: a Trimmed slot, and their speed                                                                       | The speed 26.25                                                   | verified   | 2026-12-23 |
@@ -380,6 +381,19 @@ What Construction's rules read elsewhere. Rows of keys that another doc maps are
 | `InventoryOrder_<char>[s]`, `ItemQTY_<char>[s]` | string; number | The item in inventory slot `s`, and how many                                                                         | N.js                                                              | game code  | 2026-12-24 |
 
 **Left out of the Sample Save**: `GemItemsPurchased`, `OptLacc`, `ChestOrder`, `ChestQuantity`, `InventoryOrder_<char>` and `ItemQTY_<char>` stay `unknown` in the [key index](README.md#the-sample-save), as they hold purchases or someone's items. A test that needs one puts a made-up value in.
+
+### Construction EXP
+
+`Exp0_<char>[8]` is a character's Construction EXP towards its next level (`Lv0_<char>[8]`). Known on 2026-12-24 (#614):
+
+- **Every** character on the Cog board or at a maker is paid. One on a Spare place is not. [game code, and the Local save]
+- Only the character **in play** has its EXP turned into levels. The others bank it. [game code, and the Local save]
+- A **cloud** Save stores only the EXP of the character in play, so for the others `Exp0_<char>[8]` there is old. The Local save (**Local save only**) has all of them: `PlayerDATABASE.<name>.Exp0[8]`. [game code, and the Local save]
+- One character on the Cog board, not in play, had about 6.11e20 banked. [verified: read in the Local save] By the level formula that is about 40 levels, 4,263 to 4,303. [inferred] That playing it gives them all at once is a `guess`.
+- The bank was lost at least twice before, when the game loaded a newer cloud Save. [inferred]
+- What else can clear the bank: `unknown`.
+
+The app does not read this field.
 
 ## Formulas
 

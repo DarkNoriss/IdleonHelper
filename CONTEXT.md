@@ -583,7 +583,7 @@ How fast the **Cog board** fills the **Flags**.
 _Avoid_: Flag speed, flags
 
 **Cog board goal**:
-What the **Cog board** and its **Side columns** are laid for: Auto (**Flags** first while a **Cog slot** is locked, then build rate and Construction EXP alike), Flags first, build rate or EXP.
+What the **Cog board** and its **Side columns** are laid for: Auto (build rate first, then Construction EXP; the **Flaggy rate** counts as much as EXP while the next **Cog slot** can open within a year, next to nothing while it cannot, and nothing when none is locked), Flags first, build rate or EXP.
 _Avoid_: Priority (that is the Sushi Station's), target, balance
 
 **Building**:

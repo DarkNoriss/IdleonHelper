@@ -37,6 +37,13 @@ describe("a look", () => {
     }
   });
 
+  test("says what the weights of Auto were chosen by", () => {
+    const { measured, weights } = planOf();
+    expect(measured!.next!.days).toBeGreaterThan(365);
+    expect(weights.flaggyRate).toBe(0.05);
+    expect(planOf({ goal: "flags" }).measured).toBeNull();
+  });
+
   test("without knowing where the Cogs lie it plans nothing", () => {
     const look = lookJob({ ...REQUEST, layout: null });
     expect(look).toMatchObject({ plan: null, rates: null });

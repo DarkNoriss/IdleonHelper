@@ -5,6 +5,9 @@
  * annealing runs from the board as it lies. What adds too little for its drags
  * is taken back.
  *
+ * For `auto` it plans once to measure how far the next Cog slot is, and again
+ * when that is too far (ADR 0082).
+ *
  * It takes seconds: run it in a worker (ADR 0014). It ends after a fixed number
  * of steps from a fixed seed, so the same Save gives the same plan at any load.
  */
@@ -18,14 +21,22 @@ import {
   isMaker,
   makerAt,
 } from "./cog-moves";
-import { standingFlags } from "./cog-slots";
+import {
+  flagSlots,
+  lockedCogSlots,
+  openingHours,
+  standingFlags,
+} from "./cog-slots";
 import { type CogTable, cogTable } from "./cog-table";
 import {
+  type AutoMeasure,
+  autoWeights,
   type CogBoardGoal,
   type GoalWeights,
   goalScore,
   goalWeights,
   LEAST_GAIN,
+  MEASURED_FOR,
   scoreRates,
 } from "./goal";
 import {
@@ -45,6 +56,9 @@ import { seatCharacters } from "./seats";
 
 export type CogPlan = {
   weights: GoalWeights;
+  /** What the weights of `auto` were chosen by; null for another goal, and
+   *  with nothing left for a Flag to open. */
+  measured: AutoMeasure | null;
   /** The id on each place after the last drag, as in `ConstructionCogs.layout`.
    *  That of the board as it lies when no better one is worth its drags and
    *  every character is where it belongs. */
@@ -80,7 +94,8 @@ export type PlanOptions = {
 
 /** What a change must add to the goal for each of its drags: 0.05%. */
 const LEAST_PER_DRAG = 0.0005;
-/** Takes about 5 s on the supervisor's PC with the search that follows. */
+/** Takes about 5 s on the supervisor's PC with the search that follows, and
+ *  `auto` may plan twice. */
 const STEPS = 1_000_000;
 const RUNS = 40;
 /** How many of the runs' boards are cleaned of useless drags and compared. */
@@ -95,10 +110,64 @@ export const planCogs = (
   goal: CogBoardGoal | GoalWeights,
   options: PlanOptions = {}
 ): CogPlan => {
-  const { account = constructionCogs(save), scope = "all" } = options;
-  const { steps = STEPS } = options;
+  const { account = constructionCogs(save) } = options;
+  const planFor = (weights: GoalWeights): CogPlan =>
+    planByWeights(save, account, weights, options);
+  if (goal !== "auto") {
+    return planFor(typeof goal === "string" ? goalWeights(save, goal) : goal);
+  }
+  if (flagSlots(save).length === 0) {
+    return planFor(autoWeights(null));
+  }
+  const first = planFor(MEASURED_FOR);
+  const measured: AutoMeasure = {
+    next: nextToOpen(
+      save,
+      layCogs(account, first.layout),
+      options.flagsStay === true
+    ),
+    flaggyRate: first.planned.flaggyRate,
+  };
+  const weights = autoWeights(measured);
+  return {
+    ...(weights === MEASURED_FOR ? first : planFor(weights)),
+    measured,
+  };
+};
+
+/** The first Cog slot that opens at the rates of a board. A full one is not
+ *  it: it needs nothing more, only the Cogs tab. */
+const nextToOpen = (
+  save: ConstructionSave,
+  board: CogBoard,
+  flagsStay: boolean
+): AutoMeasure["next"] => {
+  const standing = new Set(standingFlags(save));
+  const slots = lockedCogSlots(save).filter(
+    ({ slot }) => !flagsStay || standing.has(slot)
+  );
+  const full = new Set(
+    slots.filter(({ filled, price }) => filled >= price).map(({ slot }) => slot)
+  );
+  let next: AutoMeasure["next"] = null;
+  for (const [slot, hours] of openingHours(slots, board.flagRate)) {
+    const days = hours / 24;
+    // Without any Flaggy rate it never opens.
+    if (!full.has(slot) && days < (next?.days ?? Number.POSITIVE_INFINITY)) {
+      next = { slot, days };
+    }
+  }
+  return next;
+};
+
+const planByWeights = (
+  save: ConstructionSave,
+  account: ConstructionCogs,
+  weights: GoalWeights,
+  options: PlanOptions
+): CogPlan => {
+  const { scope = "all", steps = STEPS } = options;
   const start = Int16Array.from(options.layout ?? account.layout);
-  const weights = typeof goal === "string" ? goalWeights(save, goal) : goal;
   const score = goalScore(
     save,
     weights,
@@ -152,6 +221,7 @@ export const planCogs = (
   }
   return {
     weights,
+    measured: null,
     layout: Array.from(layout),
     used: Array.from(layout).filter(
       (id, place) => id !== EMPTY && (place < SPARE_FROM || place >= SIDE_FROM)

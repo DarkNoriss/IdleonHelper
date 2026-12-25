@@ -10,6 +10,7 @@ import {
 import { CogBoard } from "./cog-board";
 import type { ConstructionGlance } from "./glance";
 import {
+  autoWeightsText,
   GOALS,
   movesText,
   newBoard,
@@ -24,13 +25,19 @@ export type Planned = {
   plan: BoardPlanState;
   goal: CogBoardGoal;
   onGoal: (goal: CogBoardGoal) => void;
+  /** The Flags are the player's, so the plan leaves them. */
+  flagsStay: boolean;
   view: LayoutView;
   onView: (view: LayoutView) => void;
   /** How the Script's last laying ended; null when there was none. */
   laying: BoardLaying | null;
 };
 
-const GoalSwitch = ({ goal, onGoal }: Pick<Planned, "goal" | "onGoal">) => (
+const GoalSwitch = ({
+  goal,
+  onGoal,
+  weightsWords,
+}: Pick<Planned, "goal" | "onGoal"> & { weightsWords: string }) => (
   <div className="flex flex-col gap-1 font-mono text-[11px] text-text-dim">
     <fieldset
       aria-label="Cog board goal"
@@ -56,6 +63,7 @@ const GoalSwitch = ({ goal, onGoal }: Pick<Planned, "goal" | "onGoal">) => (
       ))}
     </fieldset>
     <p>{GOALS.find((one) => one.goal === goal)?.words}.</p>
+    {weightsWords !== "" && <p data-weights="">{weightsWords}.</p>}
   </div>
 );
 
@@ -73,7 +81,11 @@ export const BoardDetail = ({
   const staying = plan.kind === "ready" ? stayingText(glance, plan.plan) : "";
   return (
     <div className="flex flex-col gap-3">
-      <GoalSwitch goal={goal} onGoal={onGoal} />
+      <GoalSwitch
+        goal={goal}
+        onGoal={onGoal}
+        weightsWords={autoWeightsText(goal, plan)}
+      />
       <div className="flex items-center gap-3 font-mono text-[11px] text-text-dim">
         <LayoutSwitch onView={onView} planned={next !== null} view={view} />
         <span>
