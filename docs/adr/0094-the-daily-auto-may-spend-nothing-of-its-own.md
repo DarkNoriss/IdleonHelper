@@ -19,11 +19,11 @@ An entry that needs one of them does not play it; it says that it waits for the 
 
 What the Daily Auto needs is how each Run of it ended, as plain data:
 
-| The hunt says     | The step                                                                   |
-| ----------------- | -------------------------------------------------------------------------- |
-| more today        | goes on, at the time that the Run asked for                                |
-| done today        | done, or nothing due when no round did anything                            |
-| ended by a doubt  | failed, with the reason, and not tried again that day: it trashes for good |
+| The hunt says    | The step                                                                   |
+| ---------------- | -------------------------------------------------------------------------- |
+| more today       | goes on, at the time that the Run asked for                                |
+| done today       | done, or nothing due when no round did anything                            |
+| ended by a doubt | failed, with the reason, and not tried again that day: it trashes for good |
 
 ## When trash is on
 
