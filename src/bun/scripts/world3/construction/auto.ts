@@ -58,7 +58,7 @@ import type { TrimmedMemory } from "./trimmed-memory";
 import {
   closeConstruction,
   openCogs,
-  openConstruction,
+  enterConstruction,
   TrashStaysOn,
 } from "./way-in";
 
@@ -369,11 +369,12 @@ export const runConstructionAuto = async (
       throw endsHere(error) ? error : new NoWay(errorMessage(error));
     }
   };
-  /** Closing switches trash and Place Flags off. */
+  /** Closing switches trash and Place Flags off, and the way in reads trash
+   *  off before the next job. */
   const reopen = (): Promise<void> =>
     orNoWay(async () => {
       await closeConstruction(deps);
-      await openConstruction(deps);
+      await enterConstruction(deps);
     });
 
   /** Trash did not read off: once, and again after Construction was opened
@@ -459,9 +460,7 @@ export const runConstructionAuto = async (
     }
     const { end } = await trash(inside, is, goers, gone);
     if (end === "doubt") {
-      throw new Error(
-        "nothing trashed: a Cog there does not show what the Save says of it"
-      );
+      throw new Error("a Cog to trash does not show what the Save says of it");
     }
   };
 
@@ -592,7 +591,7 @@ export const runConstructionAuto = async (
   try {
     // Looked for before anything is opened over it.
     inside = { ...deps, ...(await keepOffGiftBar(deps.game)) };
-    await orNoWay(() => openConstruction(deps));
+    await orNoWay(() => enterConstruction(deps));
     if (isWorthIt("buildings")) {
       await attempt("buildings", buildings);
     }
@@ -690,6 +689,7 @@ export const runConstructionAuto = async (
     failed: [...failures.keys()],
     goal,
     weights: plan?.weights ?? null,
+    measured: plan?.measured ?? null,
     screen,
     rates: look.rates && {
       before: look.rates.now,

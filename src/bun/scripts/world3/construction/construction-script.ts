@@ -142,9 +142,9 @@ export default defineScript<ConstructionArgs, AutoRun | undefined>({
         await runCollect({ ...deps, memory: cogMemory });
         return undefined;
       case "board": {
-        const [, goal, laid] = args;
+        const [, goal, laid = null, flagsStay = false] = args;
         const given = laid === "untouched" ? untouchedBoard().read() : laid;
-        if (given === null) {
+        if (laid !== null && given === null) {
           log("warn", "nothing to lay: the app never moved a Cog");
           return undefined;
         }
@@ -158,7 +158,7 @@ export default defineScript<ConstructionArgs, AutoRun | undefined>({
               publish: (laying) => setState("constructionBoard", laying),
               keepUntouched: (board) => untouchedBoard().keep(board),
             },
-            { goal, given: given ?? null }
+            { goal, given, flagsStay }
           );
         } finally {
           planning.dispose();

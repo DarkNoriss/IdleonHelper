@@ -1,6 +1,7 @@
 import { Block } from "@/components/terminal/block";
 import { QuickTile, type TileMark } from "@/components/terminal/quick-tile";
 import {
+  BubbleIcon,
   CogIcon,
   SpiceIcon,
   type TileIcon,
@@ -39,6 +40,19 @@ export const dailyTiles = (
       label: "boss-farmer",
       desc: `${kills.left} gem-boss kills available today`,
       page: kills.page,
+    });
+  }
+
+  const upgrades = left("particleUpgrades");
+  if (upgrades) {
+    tiles.push({
+      label: "alchemy",
+      desc: [
+        `${upgrades.left} Particle ${upgrades.left === 1 ? "upgrade" : "upgrades"} left today`,
+        ...resetText(msToReset),
+      ].join(", "),
+      page: upgrades.page,
+      mark: usedMark(upgrades, BubbleIcon, "used"),
     });
   }
 

@@ -32,6 +32,16 @@ describe("save holder", () => {
     });
   });
 
+  test("tells of every new Save, and not of a cleared one", () => {
+    const holder = createSaveHolder();
+    const seen: (number | null)[] = [];
+    holder.onSave(({ lastUpdated }) => seen.push(lastUpdated));
+    holder.put(envelope(1), { fromCache: true });
+    holder.put(null, { fromCache: false });
+    holder.put(envelope(2), { fromCache: false });
+    expect(seen).toEqual([1, 2]);
+  });
+
   test("a cleared Save empties the holder", () => {
     const holder = createSaveHolder();
     holder.put(envelope(1), { fromCache: false });

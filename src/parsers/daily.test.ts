@@ -22,6 +22,40 @@ const daily = (data: Record<string, unknown> = {}) =>
 const jewelCogs = (data?: Record<string, unknown>) =>
   daily(data).allowances.find(({ allowance }) => allowance === "jewelCogs");
 
+const particleUpgrades = (data?: Record<string, unknown>) =>
+  daily(data).allowances.find(
+    ({ allowance }) => allowance === "particleUpgrades"
+  );
+/** Fields that say how many Particle upgrades there are, all made up. The first
+ *  Gambit time gives all the points: 100 for each second, 30 for each whole 10
+ *  of them and 1,000 for each whole 60. */
+const alchemy = ({
+  left = 12,
+  boron = 5,
+  achievement = 0,
+  gambitTime = 0,
+}: {
+  left?: unknown;
+  boron?: unknown;
+  achievement?: unknown;
+  gambitTime?: unknown;
+} = {}) => {
+  const Atoms: unknown[] = Array.from({ length: 15 }, () => 0);
+  Atoms[4] = boron;
+  const achievements: unknown[] = Array.from({ length: 300 }, () => 0);
+  achievements[293] = achievement;
+  const times: unknown[] = Array.from({ length: 75 }, () => 0);
+  times[65] = gambitTime;
+  const holes: unknown[] = Array.from({ length: 12 }, () => []);
+  holes[11] = times;
+  return {
+    OptLacc: optLacc({ 135: left }),
+    Atoms,
+    AchieveReg: JSON.stringify(achievements),
+    Holes: JSON.stringify(holes),
+  };
+};
+
 const RESEARCH = JSON.parse(sampleSave.data.Research) as unknown[][];
 /** `Research` with numbers of one of its lists changed. */
 const research = (list: number, values: Record<number, unknown>) => ({
@@ -63,8 +97,19 @@ const RESET = {
 const LOST_AT = 1_800_007_200_000;
 
 describe("the Daily allowances of a Save", () => {
-  it("are the gem-boss kills, the Jewel Cogs and the daily tries, with what a daily Script needs", () => {
-    expect(daily({ ...RESET, ...research(7, { 8: 3 }) }).allowances).toEqual([
+  it("are in the order of the Worlds, with what a daily Script needs", () => {
+    const { Atoms, AchieveReg, Holes } = alchemy();
+    const OptLacc = optLacc({ 135: 7, 195: 560, 311: "n", 414: 2 });
+    expect(
+      daily({
+        ...RESET,
+        ...research(7, { 8: 3 }),
+        Atoms,
+        AchieveReg,
+        Holes,
+        OptLacc,
+      }).allowances
+    ).toEqual([
       {
         allowance: "gemBossKills",
         left: 10,
@@ -72,6 +117,15 @@ describe("the Daily allowances of a Save", () => {
         lostAt: LOST_AT,
         page: "general/boss-farmer",
         script: { id: "general.gemBossFarmer.run", mode: null },
+      },
+      {
+        allowance: "particleUpgrades",
+        left: 7,
+        aDay: 10,
+        blockedBy: "unknown",
+        lostAt: LOST_AT,
+        page: "world2/alchemy",
+        script: null,
       },
       {
         allowance: "jewelCogs",
@@ -88,7 +142,7 @@ describe("the Daily allowances of a Save", () => {
         blockedBy: null,
         lostAt: LOST_AT,
         page: "world7/minehead",
-        script: null,
+        script: { id: "world7.minehead.minehead", mode: "play" },
       },
     ]);
   });
@@ -122,13 +176,29 @@ describe("the Daily allowances of a Save", () => {
     const names = (data: Record<string, unknown>) =>
       daily(data).allowances.map(({ allowance }) => allowance);
     expect(names({ OptLacc: [] })).toEqual(["minehead"]);
-    expect(names({ OptLacc: optLacc({ 195: "x", 414: "x" }) })).toEqual([
+    expect(
+      names({ OptLacc: optLacc({ 135: "x", 195: "x", 414: "x" }) })
+    ).toEqual(["minehead"]);
+    expect(names({ Gaming: "" })).toEqual([
+      "gemBossKills",
+      "particleUpgrades",
       "minehead",
     ]);
-    expect(names({ Gaming: "" })).toEqual(["gemBossKills", "minehead"]);
-    expect(names({ Spelunk: "" })).toEqual(["gemBossKills", "minehead"]);
-    expect(names({ Tower: "" })).toEqual(["gemBossKills", "minehead"]);
-    expect(names({ CogO: "" })).toEqual(["gemBossKills", "minehead"]);
+    expect(names({ Spelunk: "" })).toEqual([
+      "gemBossKills",
+      "particleUpgrades",
+      "minehead",
+    ]);
+    expect(names({ Tower: "" })).toEqual([
+      "gemBossKills",
+      "particleUpgrades",
+      "minehead",
+    ]);
+    expect(names({ CogO: "" })).toEqual([
+      "gemBossKills",
+      "particleUpgrades",
+      "minehead",
+    ]);
   });
 
   it("have no daily try left without Minehead, or with all Opponents beaten", () => {
@@ -149,8 +219,64 @@ describe("the Daily allowances of a Save", () => {
     for (const TimeAway of ["", '{"GlobalTime":1}', '{"ShopRestock":1}']) {
       expect(
         daily({ TimeAway }).allowances.map(({ lostAt }) => lostAt)
-      ).toEqual([null, null, null]);
+      ).toEqual([null, null, null, null]);
     }
+  });
+});
+
+describe("the Particle upgrades of a Save", () => {
+  it("are two a day for each level of Boron, and 10 with the achievement", () => {
+    expect(particleUpgrades(alchemy())).toMatchObject({ left: 12, aDay: 10 });
+    expect(particleUpgrades(alchemy({ boron: 8 }))?.aDay).toBe(16);
+    expect(particleUpgrades(alchemy({ boron: 8, achievement: -1 }))?.aDay).toBe(
+      26
+    );
+    // Only -1 is done: any other number is progress.
+    expect(particleUpgrades(alchemy({ boron: 8, achievement: 6 }))?.aDay).toBe(
+      16
+    );
+  });
+
+  it("are twice as many once the Gambit times prove the bonus", () => {
+    // 1,026,000 points, of the 1,018,829 it takes.
+    const gambitTime = 7000;
+    expect(particleUpgrades(alchemy({ gambitTime }))?.aDay).toBe(20);
+    expect(
+      particleUpgrades(alchemy({ gambitTime, achievement: -1 }))?.aDay
+    ).toBe(40);
+  });
+
+  it("have no number a day while the Gambit bonus is not proven on or off", () => {
+    // 1,012,000 points: the account's multiplier may carry them over.
+    for (const gambitTime of [1, 6900]) {
+      expect(particleUpgrades(alchemy({ gambitTime }))).toMatchObject({
+        left: 12,
+        aDay: null,
+      });
+    }
+  });
+
+  it("have no number a day when a part of it cannot be read", () => {
+    for (const data of [
+      alchemy({ achievement: "x" }),
+      alchemy({ gambitTime: "x" }),
+      { ...alchemy(), AchieveReg: "" },
+      { ...alchemy(), Holes: "" },
+    ]) {
+      expect(particleUpgrades(data)).toMatchObject({ left: 12, aDay: null });
+    }
+  });
+
+  it("are none left when all are used, or without Boron", () => {
+    expect(particleUpgrades(alchemy({ left: 0 }))?.left).toBe(0);
+    expect(particleUpgrades(alchemy({ boron: 0 }))?.left).toBe(0);
+  });
+
+  it("are left out when their count or Boron's level cannot be read", () => {
+    expect(particleUpgrades(alchemy({ left: "x" }))).toBeUndefined();
+    expect(particleUpgrades(alchemy({ boron: "x" }))).toBeUndefined();
+    expect(particleUpgrades({ ...alchemy(), OptLacc: [] })).toBeUndefined();
+    expect(particleUpgrades({ ...alchemy(), Atoms: "" })).toBeUndefined();
   });
 });
 

@@ -4,6 +4,7 @@
 import { afterAll, describe, expect, it, spyOn } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import type { AutoMeasure, CogBoardGoal } from "@/shared/construction/goal";
 import * as planModule from "@/shared/construction/plan";
 import { constructionCogs, layCogs } from "@/shared/construction/rules";
 import {
@@ -175,14 +176,16 @@ describe("a plan", () => {
   });
 
   it("gives the times to open with it beside today's", () => {
-    const flags = page(planned(), "flags");
+    // Auto lets the Flaggy rate fall here, as the next one is too far away.
+    const plan = planBoard({ ...JOB, goal: "flags" });
+    const flags = page({ kind: "ready", plan }, "flags");
     const board = layCogs(
       constructionCogs(sampleConstruction(GEM_SHOP)),
-      PLAN.layout
+      plan.layout
     );
     const months = Math.round(
       GLANCE.locks[0]!.hours! /
-        (board.rates().flaggyRate / PLAN.now.flaggyRate) /
+        (board.rates().flaggyRate / plan.now.flaggyRate) /
         ((365 / 12) * 24)
     );
     expect(months).toBeLessThan(16);
@@ -242,6 +245,60 @@ describe("the Cog board goal", () => {
     expect(goals.filter((tag) => tag.includes('pressed="true"'))).toHaveLength(
       1
     );
+  });
+
+  const AUTO = { constructionExp: 1, buildRate: 4 };
+  const said = (
+    flaggyRate: number,
+    measured: AutoMeasure | null,
+    goal: CogBoardGoal = "auto"
+  ) => {
+    const plan = { weights: { ...AUTO, flaggyRate }, measured };
+    return [planned(plan), planned({ ...plan, drags: [] })].map((state) => {
+      const html = renderToStaticMarkup(
+        createElement(ConstructionView, {
+          state: { kind: "ready", glance: GLANCE, rawJson: SAVE, newer: false },
+          plan: state,
+          ...PAGE,
+          goal,
+          opened: "board",
+        })
+      );
+      return /data-weights="">([^<]*)</.exec(html)?.[1] ?? null;
+    });
+  };
+  const next = (days: number): AutoMeasure => ({
+    next: { slot: 115, days },
+    flaggyRate: 1,
+  });
+  /** The same with a plan to lay and with none. */
+  const both = (words: string | null) => [words, words];
+
+  it("Auto names its weights and the days they hang on", () => {
+    expect(said(0.05, next(428.3))).toEqual(
+      both(
+        "Flaggy rate 0.05, EXP 1, build rate 4: even on a Cog board with the Flaggy rate counted fully, the next Cog slot would be 429 days away, more than 365."
+      )
+    );
+    expect(said(0.05, next(365.2))[0]).toContain("366 days away");
+    expect(said(1, next(299.5))).toEqual(
+      both(
+        "Flaggy rate 1, EXP 1, build rate 4: the next Cog slot opens in 300 days, within 365."
+      )
+    );
+    expect(said(0, null)).toEqual(
+      both(
+        "Flaggy rate 0, EXP 1, build rate 4: no Cog slot is left for a Flag to open."
+      )
+    );
+    expect(said(0.05, { next: null, flaggyRate: 1 })[0]).toContain(
+      "no Flag fills a Cog slot that is still to open"
+    );
+  });
+
+  it("says no weights for another goal, or before the plan is there", () => {
+    expect(said(4, null, "flags")).toEqual(both(null));
+    expect(page({ kind: "planning" })).not.toContain("data-weights");
   });
 
   it("is kept over a restart", async () => {

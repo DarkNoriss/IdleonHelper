@@ -33,11 +33,15 @@ import {
 import {
   inConstruction,
   type ModeDeps,
+  mustReadOnPage,
   openCogs,
   openSparePage,
   reachOrStop,
+  readOnPage,
   savedConstruction,
 } from "./way-in";
+
+const pageOf = (spare: number): number => Math.floor(spare / SPARE_PAGE) + 1;
 
 export type CollectDeps = ModeDeps & { memory: CogMemory };
 
@@ -108,7 +112,7 @@ export const collect = async (
     const empty: number[] = [];
     for (let page = 1; (page - 1) * SPARE_PAGE < has; page++) {
       await openSparePage(deps, page);
-      const seen = await readSpares(game);
+      const seen = await mustReadOnPage(deps, page, () => readSpares(game));
       empty.push(
         ...seen.flatMap((one, i) => {
           const spare = (page - 1) * SPARE_PAGE + i;
@@ -150,11 +154,16 @@ export const collect = async (
    *  one came, the place is remembered too: what lies there is unknown. */
   const take = async (maker: number, spare: number): Promise<SpareSeen> => {
     const place = spare % SPARE_PAGE;
+    const sparePage = pageOf(spare);
     let seen: SpareSeen = "empty";
     let before: SpareSeen[] | null = null;
     await reachOrStop(deps, `collect from the ${makerName(maker)} maker`, {
       read: async () => {
-        const page = await readSpares(game);
+        // Also the read of the page right before each click.
+        const page = await readOnPage(deps, sparePage, () => readSpares(game));
+        if (page === null) {
+          return null;
+        }
         seen = page[place]!;
         if (seen === "empty") {
           before = page;
@@ -243,7 +252,7 @@ export const collect = async (
           break;
         }
         const spare = empty.shift()!;
-        await openSparePage(deps, Math.floor(spare / SPARE_PAGE) + 1);
+        await openSparePage(deps, pageOf(spare));
         const couldBeJewel: boolean =
           maker === ULTI && waiting >= JEWEL_COG_NEEDS_WAITING;
         let cog: SpareSeen;

@@ -213,6 +213,9 @@ export type ModeRun = {
   doubler?: Target | null;
   /** Where plans are made (#258): the Run's planning worker; defaults to the thread. */
   planning?: SushiPlanning;
+  /** Asked before the first input: throws while an unfinished Minehead game
+   *  stands (ADR 0075). */
+  noGameStands?: () => Promise<void>;
 };
 
 const sushiText = (s: Sushi | "locked"): string =>
@@ -965,6 +968,7 @@ export const runSushiMode = async (run: ModeRun): Promise<void> => {
     return;
   }
 
+  await run.noGameStands?.();
   if (!(await openStation(game, token, log))) {
     return;
   }

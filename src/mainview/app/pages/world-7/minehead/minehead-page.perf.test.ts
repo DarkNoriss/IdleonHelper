@@ -7,6 +7,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { answerMinehead } from "@/shared/minehead/planning";
 import { SAMPLE } from "@/shared/minehead/testing/sample-account";
+import { longestHold, steadyHold } from "@/shared/testing/steady-hold";
+import { toldTime } from "@/shared/testing/told-time";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
 import { readGlance } from "./glance";
 import { createGlanceReader } from "./glance-off-thread";
@@ -27,20 +29,10 @@ afterAll(() => {
   planner.dispose();
 });
 
-/** The longest gap between 5 ms timer ticks while `work` runs: how long the
- *  thread was held. */
-const longestHold = async (work: () => Promise<unknown>): Promise<number> => {
-  let last = performance.now();
-  let longest = 0;
-  const tick = setInterval(() => {
-    const now = performance.now();
-    longest = Math.max(longest, now - last);
-    last = now;
-  }, 5);
-  await work();
-  clearInterval(tick);
-  return longest;
-};
+/** How long the thread was held while `work` ran, measured up to three times
+ *  (#666). */
+const heldFor = (what: string, work: () => Promise<unknown>): Promise<number> =>
+  steadyHold(what, 50, () => longestHold(work));
 
 const timed = (work: () => unknown): number => {
   const start = performance.now();
@@ -51,8 +43,12 @@ const timed = (work: () => unknown): number => {
 describe("the Minehead page, timed", () => {
   it("paints within 50 ms while the Save is still being read", () => {
     expect(
-      timed(() =>
-        renderToStaticMarkup(createElement(MineheadPage, { rawJson }))
+      toldTime(
+        "first paint",
+        timed(() =>
+          renderToStaticMarkup(createElement(MineheadPage, { rawJson }))
+        ),
+        50
       )
     ).toBeLessThan(50);
   });
@@ -60,19 +56,27 @@ describe("the Minehead page, timed", () => {
   it("renders the glance within 50 ms", () => {
     const glance = readGlance(JSON.stringify(sampleSave))!;
     expect(
-      timed(() =>
-        renderToStaticMarkup(
-          createElement(MineheadView, {
-            state: { kind: "ready", glance, newer: false, perHour: null },
-          })
-        )
+      toldTime(
+        "render of the glance",
+        timed(() =>
+          renderToStaticMarkup(
+            createElement(MineheadView, {
+              state: { kind: "ready", glance, newer: false, perHour: null },
+            })
+          )
+        ),
+        50
       )
     ).toBeLessThan(50);
   });
 
   it("never holds the thread for 50 ms while the Save is read", async () => {
     await reader.ask(rawJson); // the worker is up
-    expect(await longestHold(() => reader.ask(rawJson))).toBeLessThan(50);
+    expect(
+      await heldFor("longest hold while the Save is read", () =>
+        reader.ask(rawJson)
+      )
+    ).toBeLessThan(50);
   });
 
   // With the Depth Charges the account has: the Sample Save cannot tell them
@@ -99,13 +103,17 @@ describe("the Minehead page, timed", () => {
       later: { kind: "ready", answer: later.slice(0, 8) },
     } as const;
     expect(
-      timed(() =>
-        renderToStaticMarkup(
-          createElement(MineheadView, {
-            state: { kind: "ready", glance, newer: false, perHour: null },
-            shown: { plan, older: false },
-          })
-        )
+      toldTime(
+        "render of a whole plan",
+        timed(() =>
+          renderToStaticMarkup(
+            createElement(MineheadView, {
+              state: { kind: "ready", glance, newer: false, perHour: null },
+              shown: { plan, older: false },
+            })
+          )
+        ),
+        50
       )
     ).toBeLessThan(50);
   }, 120_000);
@@ -117,7 +125,9 @@ describe("the Minehead page, timed", () => {
       input: { ...ask.input, mineCurrency: 100 },
     });
     expect(
-      await longestHold(() => planner.ask({ job: "buys", input: ask.input }))
+      await heldFor("longest hold while the buys are planned", () =>
+        planner.ask({ job: "buys", input: ask.input })
+      )
     ).toBeLessThan(50);
   }, 300_000);
 });

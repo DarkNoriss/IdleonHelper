@@ -446,7 +446,7 @@ The mode of the Minehead **Script** that does all of its jobs in turn, one **Min
 _Avoid_: Auto (alone), Minehead bot
 
 **Minehead Cycle**:
-One **Run** of **Minehead Auto** in which something was due: an **unfinished game**, the buying of **Minehead upgrades** and the **daily tries**, and then the way back to the character's map. A **Run** that finds nothing due sends no input and is not one. **Cycle** alone always means the Sushi Station's.
+One **Run** of **Minehead Auto** in which something was due: an **unfinished game**, the buying of **Minehead upgrades** and the **daily tries**, and then the way back to the character's map. A **Run** that finds nothing due is not one, and sends no input, unless an earlier **Run** left the character off its map: then it brings it back. **Cycle** alone always means the Sushi Station's.
 _Avoid_: Cycle (alone), visit, daily run
 
 **Minehead session**:
@@ -607,7 +607,7 @@ How fast the **Cog board** fills the **Flags**.
 _Avoid_: Flag speed, flags
 
 **Cog board goal**:
-What the **Cog board** and its **Side columns** are laid for: Auto (**Flags** first while a **Cog slot** is locked, then build rate and Construction EXP alike), Flags first, build rate or EXP.
+What the **Cog board** and its **Side columns** are laid for: Auto (build rate first, then Construction EXP; the **Flaggy rate** counts as much as EXP while the next **Cog slot** can open within a year, next to nothing while it cannot, and nothing when none is locked), Flags first, build rate or EXP.
 _Avoid_: Priority (that is the Sushi Station's), target, balance
 
 **Building**:

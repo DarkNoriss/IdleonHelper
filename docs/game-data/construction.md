@@ -343,17 +343,18 @@ What Construction's rules read elsewhere. Rows of keys that another doc maps are
 | ----------------------------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ---------- | ---------- |
 | `KLA_<char>[50][0]`                             | number, kills  | [Whether Construction is open](#whether-construction-is-open)                                                        | N.js                                                              | game code  | 2026-12-24 |
 | `Lv0_<char>[8]`                                 | int, level     | Construction level. The best of all characters sets Yin, Yang and new Cogs                                           | The Yin and Yang numbers                                          | verified   | 2026-12-23 |
+| `Exp0_<char>[8]`                                | number         | [Construction EXP](#construction-exp) towards the next level                                                         | N.js; the Local save                                              | game code  | 2026-12-24 |
 | `CharacterClass_<char>`                         | int            | The class: 12 Divine Knight, 16 Royal Guardian. [Who belongs on the Cog board](#which-player-cog-is-which-character) | N.js, `ClassNames`                                                | game code  | 2026-12-24 |
 | `Atoms[5]`                                      | int, level     | Carbon atom: the towers' cap                                                                                         | N.js                                                              | game code  | 2026-12-24 |
 | `Atoms[6]`                                      | int, level     | Nitrogen atom: a Trimmed slot, and their speed                                                                       | The speed 26.25                                                   | verified   | 2026-12-23 |
-| `Atoms`, other indices                          | int            | Levels of the other atoms: not mapped                                                                                | -                                                                 | unknown    | -          |
+| `Atoms`, other indices                          | int            | Levels of the other atoms: Boron, `[4]`, is in [alchemy.md](alchemy.md); the rest not mapped                         | -                                                                 | unknown    | -          |
 | `BribeStatus[16]`                               | int            | 1 when "Taxidermied Cog Pouches" is bought: +4 Spare places                                                          | N.js                                                              | game code  | 2026-12-24 |
 | `BribeStatus`, other indices                    | int            | The other bribes, 1 when bought: not mapped                                                                          | N.js                                                              | unknown    | -          |
 | `CauldronInfo[4]["31"]`                         | int, level     | Vial 31, Bubonic Burp: Spare places                                                                                  | N.js; the index counted in its list of vials                      | game code  | 2026-12-24 |
 | `CauldronInfo`, other fields                    | -              | Not mapped                                                                                                           | -                                                                 | unknown    | -          |
 | `Gaming[12]`                                    | string         | The Super Bits owned, one character each: bit `t` when `Number2Letter[t]` is in it. 33 is a capital G                | N.js; the letters `n` and `J` for 14 and 36 are read the same way | game code  | 2026-12-24 |
 | `Gaming`, other indices                         | -              | Not mapped                                                                                                           | -                                                                 | unknown    | -          |
-| `Holes[11][65..70]`                             | number         | The six Gambit times. The unit is a `guess`: seconds                                                                 | N.js, `GambitPts`                                                 | game code  | 2026-12-24 |
+| `Holes[11][65..70]`                             | number         | The six Gambit times, also for [alchemy.md](alchemy.md). The unit is a `guess`: seconds                              | N.js, `GambitPts`                                                 | game code  | 2026-12-24 |
 | `Holes`, other indices                          | -              | Not mapped                                                                                                           | -                                                                 | unknown    | -          |
 | `Lab[14][3]`                                    | int            | 1 when lab jewel 3, the Sapphire Rhinestone, is owned. Not whether the lab line reaches it                           | N.js, in part: `Lab[14]` is asked by jewel number                 | game code  | 2026-12-24 |
 | `Lab`, other indices                            | -              | Not mapped                                                                                                           | -                                                                 | unknown    | -          |
@@ -380,6 +381,19 @@ What Construction's rules read elsewhere. Rows of keys that another doc maps are
 | `InventoryOrder_<char>[s]`, `ItemQTY_<char>[s]` | string; number | The item in inventory slot `s`, and how many                                                                         | N.js                                                              | game code  | 2026-12-24 |
 
 **Left out of the Sample Save**: `GemItemsPurchased`, `OptLacc`, `ChestOrder`, `ChestQuantity`, `InventoryOrder_<char>` and `ItemQTY_<char>` stay `unknown` in the [key index](README.md#the-sample-save), as they hold purchases or someone's items. A test that needs one puts a made-up value in.
+
+### Construction EXP
+
+`Exp0_<char>[8]` is a character's Construction EXP towards its next level (`Lv0_<char>[8]`). Known on 2026-12-24 (#614):
+
+- **Every** character on the Cog board or at a maker is paid. One on a Spare place is not. [game code, and the Local save]
+- Only the character **in play** has its EXP turned into levels. The others bank it. [game code, and the Local save]
+- A **cloud** Save stores only the EXP of the character in play, so for the others `Exp0_<char>[8]` there is old. The Local save (**Local save only**) has all of them: `PlayerDATABASE.<name>.Exp0[8]`. [game code, and the Local save]
+- One character on the Cog board, not in play, had about 6.11e20 banked. [verified: read in the Local save] By the level formula that is about 40 levels, 4,263 to 4,303. [inferred] That playing it gives them all at once is a `guess`.
+- The bank was lost at least twice before, when the game loaded a newer cloud Save. [inferred]
+- What else can clear the bank: `unknown`.
+
+The app does not read this field.
 
 ## Formulas
 
@@ -412,6 +426,7 @@ EXP          = b0 x (1 + f boosts/100) x (1 + D/100)          for each Player co
 
 The way a plan is laid is in [ADR 0065](../adr/0065-the-app-remembers-the-cog-board-until-a-save-shows-it.md). Its rule for the switches: trash is off while Cogs are moved, and the Cog shelf is shut except for a drag with a maker at one end.
 
+- **The page of the Spare places** is not in the Save. The arrows turn it on the release of a click, and a timer of the game turns it once more when it runs, every 1000 ms, while the button is down over an arrow (game code: `_event_3`, `_event_1secallMobDead`). So one click can turn two pages; every mode reads the page number before it acts there ([ADR 0084](../adr/0084-a-construction-mode-acts-only-on-the-page-it-names.md)). Why the game took none of three drags from a wrong page on 2026-12-25 is **unknown**; `guess`: another kind of Cog lay there, which cannot go to a Side place.
 - **After a stop** the next Run does not take up the rest of the old plan. It plans anew from where the Cogs lie then: a Run stopped after 1 of 19 drags was followed by a plan of 19 (2026-12-24).
 - **What the Cogs show** is switched to the build rate, and at the end back to what the player had. A stopped Run sends no more input, so it leaves the build rate there; the app remembers what was there before, and the next Run that switches it puts that back. After a restart of the app it no longer knows.
 - **Lost drags**: 4 of 24 on 2026-12-24, each held for 40 ms. All were sent again and landed. The first after a page turn, the distance, the place and an open box do not explain them. At two of them the box of the Cog on the end point opened, so the game took press and release together, inside one stall ([lost input](../game-input.md)). For the other two the cause is **unknown**. The Run's log names each drag and what came of it.

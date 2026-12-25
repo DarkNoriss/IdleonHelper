@@ -1,13 +1,17 @@
 // The page's two rows, one per job: what to buy, and how to play. A row opens
-// to its list or its table. Each gets its button with its mode, and its switch
-// with Minehead Auto.
+// to its list or its table. Each has its button, and its switch: whether
+// Minehead Auto does the job.
 import type { ReactNode } from "react";
 import { Alert } from "@/components/terminal/alert";
+import { TermCheckbox } from "@/components/terminal/term-checkbox";
 import { notateNumber } from "@/lib/notateNumber";
 import { cn } from "@/lib/utils";
 import type { BuyPlan } from "@/shared/minehead/buy-plan";
 import type { LaterBuy } from "@/shared/minehead/buys-ahead";
 import type { HandTable } from "@/shared/minehead/hand-table";
+import type { AutoView } from "./auto-view";
+import { BuyAction, type BuyProps } from "./buy-action";
+import { type DueNow, DueWhy } from "./due-now";
 import type { MineheadGlance } from "./glance";
 import type { Part } from "./plan-keeper";
 import {
@@ -28,44 +32,76 @@ import {
 } from "./plan-words";
 import type { ShownPlan } from "./use-plan";
 
+export type SwitchProps = Pick<AutoView, "switches" | "onSwitch">;
+
+/** Whether Minehead Auto does the job. */
+export const JobSwitch = ({
+  job,
+  switches,
+  onSwitch,
+}: SwitchProps & { job: "buy" | "play" }) => (
+  <span
+    data-switch={job}
+    title="Whether Minehead Auto does this. A change counts from its next Run"
+  >
+    <TermCheckbox
+      checked={switches[job]}
+      label={<span className="text-[10.5px] text-text-dim">Minehead Auto</span>}
+      onChange={(on) => onSwitch(job, on)}
+    />
+  </span>
+);
+
 const Row = ({
   name,
   text: { now, more, gain },
+  due,
   open,
+  button,
+  auto,
   children,
 }: {
-  name: string;
+  name: "buy" | "play";
   text: RowText;
+  due: DueNow;
   open?: boolean;
+  /** Starts the job; a click on it does not open the row. */
+  button?: ReactNode;
+  auto?: SwitchProps;
   children: ReactNode;
 }) => (
-  <details
-    className="group border-b border-border-soft last:border-b-0"
-    data-job={name}
-    open={open}
-  >
-    <summary className="flex cursor-pointer items-start gap-3 px-3 py-2.5 hover:bg-surface">
-      <span aria-hidden className="w-3 shrink-0 text-[12px] text-text-muted">
-        <span className="group-open:hidden">▸</span>
-        <span className="hidden group-open:inline">▾</span>
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-[12px] text-foreground">{now}</span>{" "}
-        <span className="block text-[10.5px] leading-[1.5] text-text-dim">
-          {more}
+  <div className="flex border-b border-border-soft last:border-b-0">
+    <details className="group min-w-0 flex-1" data-job={name} open={open}>
+      <summary className="flex cursor-pointer items-start gap-3 px-3 py-2.5 hover:bg-surface">
+        <span aria-hidden className="w-3 shrink-0 text-[12px] text-text-muted">
+          <span className="group-open:hidden">▸</span>
+          <span className="hidden group-open:inline">▾</span>
         </span>
-      </span>
-      {gain && (
-        <span className="shrink-0 text-right text-[10.5px] text-text-dim">
-          <b className="text-success">{gain[0]}</b>{" "}
-          <span className="block">{gain[1]}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[12px] text-foreground">{now}</span>{" "}
+          <span className="block text-[10.5px] leading-[1.5] text-text-dim">
+            {more}
+          </span>{" "}
+          <DueWhy input={due} job={name} />
         </span>
-      )}
-    </summary>
-    <div className="flex flex-col gap-3 border-t border-border-soft bg-panel-2/40 px-4 py-3 text-[11px] leading-[1.6] text-text-dim">
-      {children}
-    </div>
-  </details>
+        {gain && (
+          <span className="shrink-0 text-right text-[10.5px] text-text-dim">
+            <b className="text-success">{gain[0]}</b>{" "}
+            <span className="block">{gain[1]}</span>
+          </span>
+        )}
+        {button && <span className="shrink-0">{button}</span>}
+      </summary>
+      <div className="flex flex-col gap-3 border-t border-border-soft bg-panel-2/40 px-4 py-3 text-[11px] leading-[1.6] text-text-dim">
+        {children}
+      </div>
+    </details>
+    {auto && (
+      <div className="shrink-0 px-3 py-3">
+        <JobSwitch {...auto} job={name} />
+      </div>
+    )}
+  </div>
 );
 
 const CELL = "py-0.5 pr-4 align-top";
@@ -219,9 +255,12 @@ const Hand = ({ table }: { table: HandTable }) => {
 
 const playRow = (
   glance: MineheadGlance,
-  { chance }: ShownPlan["plan"]
+  chance: ShownPlan["plan"]["chance"] | null
 ): RowText => {
   const now = playText(glance);
+  if (chance === null) {
+    return { now, more: "Its chance to win is not planned from this Save" };
+  }
   if (chance.kind !== "ready") {
     return { now, more: `Chance to win: ${partText(chance.kind)}` };
   }
@@ -240,47 +279,84 @@ const playRow = (
   };
 };
 
-export const Jobs = ({
-  glance,
-  shown: { plan, older },
+const BuyRow = ({
+  shown,
+  buy,
+  due,
+  auto,
 }: {
-  glance: MineheadGlance;
   shown: ShownPlan;
+  buy?: BuyProps;
+  auto?: SwitchProps;
+  due: DueNow;
 }) => {
-  const { buys, later, hand, ask } = plan;
+  const { buys, later, ask } = shown.plan;
   const isRateKnown = ask.input.currencyPerHour !== null;
   return (
+    <Row auto={auto} due={due} name="buy" open text={buyText(buys)}>
+      {buy && <BuyAction {...buy} shown={shown} />}
+      {buys.kind === "ready" ? (
+        <>
+          <BuyList plan={buys.answer} />
+          {!isRateKnown && (
+            <p className="text-text-muted">
+              {`${NO_RATE}. ${NO_CURRENCY_BUYS}.`}
+            </p>
+          )}
+          <Later isRateKnown={isRateKnown} later={later} />
+        </>
+      ) : (
+        <p>{partText(buys.kind)}</p>
+      )}
+    </Row>
+  );
+};
+
+/** @param shown - null when this Save gives no plan: the tries can be played
+ *   all the same. */
+export const Jobs = ({
+  glance,
+  shown,
+  due,
+  buy,
+  playButton,
+  auto,
+}: {
+  glance: MineheadGlance;
+  shown: ShownPlan | null;
+  due: DueNow;
+  /** Left out, the row has no button. */
+  buy?: BuyProps;
+  playButton?: ReactNode;
+  /** Left out, the rows have no switches. */
+  auto?: SwitchProps;
+}) => {
+  const plan = shown?.plan ?? null;
+  return (
     <>
-      {older && (
+      {shown?.older && (
         <Alert className="mb-0" tone="warn">
           This plan is of an older Save: your Mine Currency has changed since.
           Planning again…
         </Alert>
       )}
       <div className="overflow-hidden rounded-[5px] border border-border bg-panel font-mono">
-        <Row name="buy" open text={buyText(buys)}>
-          {buys.kind === "ready" ? (
-            <>
-              <BuyList plan={buys.answer} />
-              {!isRateKnown && (
-                <p className="text-text-muted">
-                  {`${NO_RATE}. ${NO_CURRENCY_BUYS}.`}
-                </p>
-              )}
-              <Later isRateKnown={isRateKnown} later={later} />
-            </>
-          ) : (
-            <p>{partText(buys.kind)}</p>
-          )}
-        </Row>
-        <Row name="play" text={playRow(glance, plan)}>
+        {shown !== null && (
+          <BuyRow auto={auto} buy={buy} due={due} shown={shown} />
+        )}
+        <Row
+          auto={auto}
+          button={playButton}
+          due={due}
+          name="play"
+          text={playRow(glance, plan?.chance ?? null)}
+        >
           <p className="text-foreground">Play by hand: when to attack</p>
           <p>Attack at once when the Hit shown beats the HP left.</p>
-          {hand.kind === "ready" ? (
-            <Hand table={hand.answer} />
-          ) : (
+          {plan?.hand.kind === "ready" && <Hand table={plan.hand.answer} />}
+          {plan !== null && plan.hand.kind !== "ready" && (
             <p>
-              {`After how many safe tiles else, by lives and HP left: ${partText(hand.kind)}`}
+              {`After how many safe tiles else, by lives and HP left: ${partText(plan.hand.kind)}`}
             </p>
           )}
         </Row>

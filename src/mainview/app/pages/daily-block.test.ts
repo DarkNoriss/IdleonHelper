@@ -3,7 +3,7 @@ import { describe, expect, it } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { parseDaily } from "@/parsers/daily";
-import { withJewelCogsSeen } from "@/shared/daily-allowance";
+import { withJewelCogsSeen, withTriesSeen } from "@/shared/daily-allowance";
 import type { RawJson } from "@/types/raw-json";
 import sampleSave from "../../../../docs/game-data/sample-save.json";
 import { DailyBlock, dailyTiles } from "./daily-block";
@@ -256,6 +256,99 @@ describe("the boss-farmer tile", () => {
   });
 });
 
+describe("the Alchemy tile", () => {
+  /** Only this tile, for made-up numbers: Boron 5 and nothing else is 10 a
+   *  day, and 7,000 on the first Gambit time doubles that. */
+  const alchemy = ({
+    left,
+    boron = 5,
+    gambitTime = 7000,
+    ageSeconds = 0,
+  }: {
+    left: unknown;
+    boron?: unknown;
+    gambitTime?: unknown;
+    ageSeconds?: number;
+  }) => {
+    const OptLacc: unknown[] = Array.from({ length: 701 }, () => 0);
+    Object.assign(OptLacc, { 135: left, 195: 600, 311: "n", 414: 5 });
+    const Atoms: unknown[] = Array.from({ length: 15 }, () => 0);
+    Atoms[4] = boron;
+    const times: unknown[] = Array.from({ length: 75 }, () => 0);
+    times[65] = gambitTime;
+    const holes: unknown[] = Array.from({ length: 12 }, () => []);
+    holes[11] = times;
+    return daily({
+      ageSeconds,
+      data: {
+        OptLacc,
+        Atoms,
+        AchieveReg: JSON.stringify(Array.from({ length: 300 }, () => 0)),
+        Holes: JSON.stringify(holes),
+      },
+    });
+  };
+
+  it("shows the Particle upgrades left today and about the time to the reset", () => {
+    expect(tiles(alchemy({ left: 12 }))).toEqual([
+      `alchemy 12 Particle upgrades left today, ${RESET}`,
+    ]);
+    expect(tiles(alchemy({ left: 1 }))).toEqual([
+      `alchemy 1 Particle upgrade left today, ${RESET}`,
+    ]);
+  });
+
+  it("carries the bubble icon with the number used of the day's on hover", () => {
+    expect(marks(alchemy({ left: 12 }))).toEqual([
+      { icon: true, hint: "8/20 used" },
+    ]);
+    expect(marks(alchemy({ left: 10, gambitTime: 0 }))).toEqual([
+      { icon: true, hint: "0/10 used" },
+    ]);
+  });
+
+  it("keeps its words, with no mark, when the number a day is not known or too low", () => {
+    for (const state of [
+      alchemy({ left: 12, gambitTime: 100 }),
+      alchemy({ left: 12, gambitTime: "x" }),
+      alchemy({ left: 12, gambitTime: 0 }),
+    ]) {
+      expect(tiles(state)).toEqual([
+        `alchemy 12 Particle upgrades left today, ${RESET}`,
+      ]);
+      expect(marks(state)).toEqual([]);
+    }
+  });
+
+  it("is gone with none left, without Boron, or for a number that cannot be read", () => {
+    expect(tiles(alchemy({ left: 0 }))).toEqual([]);
+    expect(tiles(alchemy({ left: 12, boron: 0 }))).toEqual([]);
+    expect(tiles(alchemy({ left: "x" }))).toEqual([]);
+    expect(tiles(alchemy({ left: 12, boron: "x" }))).toEqual([]);
+  });
+
+  it("keeps an old count after the reset, until a newer Save", () => {
+    expect(tiles(alchemy({ left: 3, ageSeconds: 9 * 3600 }))).toEqual([
+      "alchemy 3 Particle upgrades left today, the daily reset may have passed since this Save",
+    ]);
+  });
+
+  it("stands between the boss-farmer's and Construction's, and opens its page", () => {
+    const OptLacc: unknown[] = Array.from({ length: 701 }, () => 0);
+    Object.assign(OptLacc, { 135: 3, 195: 560, 311: "n" });
+    expect(
+      dailyTiles(daily({ data: { OptLacc } }), 0).map(({ label, page }) => [
+        label,
+        page,
+      ])
+    ).toEqual([
+      ["boss-farmer", "general/boss-farmer"],
+      ["alchemy", "world2/alchemy"],
+      ["construction", "world3/construction"],
+    ]);
+  });
+});
+
 describe("the Minehead tile", () => {
   const only = { jewelCogs: 5 };
 
@@ -272,6 +365,18 @@ describe("the Minehead tile", () => {
     expect(tiles(daily({ ...only, tries: 0 }))).toEqual([]);
     expect(tiles(daily({ ...only, tries: "x" }))).toEqual([]);
     expect(tiles(daily({ ...only, data: { Research: "" } }))).toEqual([]);
+  });
+
+  it("follows the tries seen in the game until a newer Save", () => {
+    const seen = (left: number) =>
+      tiles(withTriesSeen(daily({ ...only, tries: 3 }), { left }));
+    expect(seen(1)).toEqual([`minehead 1 daily try left, ${RESET}`]);
+    expect(seen(0)).toEqual([]);
+    const state = daily({ tries: 3 });
+    expect(withTriesSeen(state, null)).toBe(state);
+    expect(withTriesSeen(state, { left: 0 }).allowances.slice(0, 2)).toEqual(
+      state.allowances.slice(0, 2)
+    );
   });
 
   it("changes nothing in the other tiles", () => {

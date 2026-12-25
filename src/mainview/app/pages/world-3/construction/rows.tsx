@@ -125,10 +125,10 @@ const ROWS: readonly Row[] = [
     more: (glance, { plan }) =>
       boardPlanText(plan)?.more ??
       `${plan.kind === "planning" ? "planning…" : plan.kind === "ready" ? "" : NO_PLAN[plan.kind]} · ${boardMore(glance)}`,
-    action: (glance, { board }, { goal, laying, plan }) =>
+    action: (glance, { board }, { flagsStay, goal, laying, plan }) =>
       board && (
         <BoardAction
-          button={board(goal)}
+          button={board(goal, flagsStay)}
           glance={glance}
           laying={laying}
           plan={plan}
