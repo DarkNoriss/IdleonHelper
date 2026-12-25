@@ -11,6 +11,8 @@ _#345. Amends the test consequence of ADR 0014._
 - **The Queue's timer tests** (`engine.test.ts`) run on Bun's fake timers and `Date.now()`: the test moves the clock on, so a Run due in 30 ms is due in 30 ms of the test's clock, however busy the machine is.
 - Two 1 s bounds stay in the gate, each far from both sides of what it tells apart: a Stop while the Cycle waits for fuel, cancelled 10 ms in (`auto.test.ts`), and a cancelled request that fails after its 20 ms grace, not its 10 s timeout (`live-game.test.ts`).
 
+- **A hold is measured up to three times** (#663). A hold test takes the longest gap between ticks of a timer on the thread while a worker answers; over a 7 s request that is one number out of about 1,300 ticks, and one tick the machine delivers late fails it. `steadyHold` (`src/shared/testing/steady-hold.ts`) measures again, up to three times, and the test passes on the first measure under the bound. It prints every try. The bound stays ADR 0014's 50 ms: work on the thread is there in every measure and fails all three, a late tick is not. Load that never lets up can still fail all three.
+
 Run `bun run test:perf` when a change touches a planner, solver, optimizer, simulator or a worker that runs one, on a quiet machine. It is not part of the gate.
 
 ## Why
@@ -19,7 +21,13 @@ On main d2f0528 the suite took 103-107 s, 860 tests in 77 files, half of it in f
 
 ## Considered Options
 
+- **A count or percentile of the gaps, for the hold tests.** Rejected: it lets one real long hold pass, and one is what ADR 0014 forbids.
+- **The thread's CPU time, for the hold tests.** Not possible: Bun gives CPU time for the whole process, the worker's included.
 - **Raise the bounds.** Rejected: any bound on a shared machine is a flake rate, and a loose one no longer catches the regression it was written for.
 - **Fake timers for the planner guards.** Not possible: the planner is computation, not waiting, and its cost is what the guards bound.
 - **Delete the speed tests.** Rejected: ADR 0014's freezes were found only in the live game; the perf script keeps them measurable.
 - **Run the gate serially, only cheaper.** Rejected: the planner tests that must assert exact Sample Save numbers cost seconds each at the production budget, so the floor stays near a minute. `--parallel` spreads them over the machine's cores.
+
+## Why a hold is measured again
+
+On main c3969dbb the held Burst's stop on a full 100-Slot **Board** was measured six times in one process, on a machine at about 34 % CPU from other work. Four measures had a longest gap of 10.1 to 12.4 ms and no gap over 20 ms. Two had 54.7 and 89.3 ms, with 8 and 50 gaps over 20 ms and the whole request slower: the thread was not scheduled. No bound tells 89 ms of that from a real hold; a second measure does.

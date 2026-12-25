@@ -17,6 +17,7 @@ import {
   type HoldRequest,
   type PlanRequest,
 } from "@/shared/sushi/planning";
+import { longestHold, steadyHold } from "@/shared/testing/steady-hold";
 import { fullBoardStation } from "../../../../mainview/app/pages/world-7/sushi-station/testing/station-fixtures";
 import {
   createCancellationToken,
@@ -96,28 +97,15 @@ afterAll(() => planning.dispose());
  */
 const ARRANGE_MS = 5000;
 
-/** The longest gap between 5 ms timer ticks while `work` runs: how long the thread was held. */
-const longestHold = async (work: () => Promise<unknown>) => {
-  let last = performance.now();
-  let longest = 0;
-  const tick = setInterval(() => {
-    const t = performance.now();
-    longest = Math.max(longest, t - last);
-    last = t;
-  }, 5);
-  try {
-    await work();
-  } finally {
-    clearInterval(tick);
-  }
-  return Math.max(longest, performance.now() - last);
-};
+/** How long the main thread was held while `work` ran, measured up to three times (#663). */
+const heldFor = (what: string, work: () => Promise<unknown>) =>
+  steadyHold(what, BUDGET_MS, () => longestHold(work));
 
 describe("Auto's planning off the Bun main thread, timed", () => {
   it("never holds the main thread longer than the budget while a full Board is planned", async () => {
     const token = createCancellationToken();
     await planning.answer(planRequest, token); // warm
-    const held = await longestHold(async () => {
+    const held = await heldFor("a full Board planned", async () => {
       await planning.answer(planRequest, token);
       await planning.answer(holdRequest, token);
     });
@@ -129,19 +117,21 @@ describe("Auto's planning off the Bun main thread, timed", () => {
     const owned = board.positions.filter((p) => p.kind === "slot").length;
     expect(owned).toBe(100);
     let answer: unknown;
-    const started = performance.now();
-    const held = await longestHold(async () => {
+    let took = 0;
+    const held = await heldFor("the Arrangement picked", async () => {
+      const started = performance.now();
       answer = await planning.answer(arrangeRequest, token);
+      took = performance.now() - started;
     });
-    expect(performance.now() - started).toBeLessThan(ARRANGE_MS);
+    expect(took).toBeLessThan(ARRANGE_MS);
     expect(held).toBeLessThan(BUDGET_MS);
     expect(answer).toEqual(answerPlanning(arrangeRequest));
-  }, 20000);
+  }, 60000);
 
   it("weighs a held Burst's stop on a full 100-Slot Board in the worker, the main thread free", async () => {
     const token = createCancellationToken();
     let answer: unknown;
-    const held = await longestHold(async () => {
+    const held = await heldFor("a held Burst's stop weighed", async () => {
       answer = await planning.answer(burstStopRequest, token);
     });
     expect(held).toBeLessThan(BUDGET_MS);
