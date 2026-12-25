@@ -68,6 +68,14 @@ Nothing else here was checked in the running game. Everything counts from 0.
 | `Holes[11][65..70]`                  | number         | The six Gambit times, for Gambit bonus 13: [construction.md](construction.md#fields-of-other-features)                                                    | N.js        | game code  | 2026-12-25 |
 | `GreenStacks`                        | list of string | The items the game has counted as a stack of 10 million                                                                                                   | N.js        | game code  | 2026-12-25 |
 | `ChestOrder`, `ChestQuantity`        | lists          | [The storage chest](research.md#the-storage-chest)                                                                                                        | N.js        | game code  | 2026-12-25 |
+| `Sailing[1][n]`                      | number         | Sailing treasure `SailTr<n>` held; 1, 9, 11, 13, 20, 24 and 28 pay for Bubbles or Vials                                                                   | N.js        | game code  | 2026-12-25 |
+| `Gaming[0]`                          | number         | Bits held                                                                                                                                                 | N.js        | game code  | 2026-12-25 |
+| `Ninja[102][1]`                      | number         | `W6item0` held                                                                                                                                            | N.js        | game code  | 2026-12-25 |
+| `FarmCrop[4, 30, 46, 72, 99]`        | number         | `W6item1` to `W6item5` held, by crop                                                                                                                      | N.js        | game code  | 2026-12-25 |
+| `Summon[2][0..4]`                    | number         | `W6item6` to `W6item10` held                                                                                                                              | N.js        | game code  | 2026-12-25 |
+| `Spelunk[19][n]`                     | number         | `W7item<n>` held                                                                                                                                          | N.js        | game code  | 2026-12-25 |
+
+**What is held** of an item the chest does not keep stands in the field of its feature, and the game spends it there. The rest of `Sailing[1]`, `Summon[2]` and `FarmCrop` is not read here.
 
 **Which field says that Alchemy is open** is **unknown**.
 
@@ -108,6 +116,7 @@ The discounts multiply together:
 | `max(0.1, 0.75^t)`             | Bargain Tags held                                          |
 | `0.9`                          | Achievement 108                                            |
 
+- **A Bargain Tag** takes `round(1.19^n)` of liquid 2 and as much of liquid 3, `n` those bought since the daily reset. Eight give 89.99%, which the game shows as 90%: 15 of each liquid for the first eight of a day, 65 for the next, then 257 and 1,034.
 - **A Bargain** is multiplied by Multorange, Premigreen or Severapurple (`i` = 16 of its cauldron) and, **only while a character of its class is played**, by Warriors Rule, Archer Or Bust or Mage Is Best (`i` = 1). By `CharacterClass_<char>` warriors are 7 to 17, archers 18 to 29, mages 30 to 41. Yellow Bargain has neither.
 - **Late on none of this matters**: without any discount a Bubble is at 1e9 by level 198, and with all of them at their limits by level 389.
 
