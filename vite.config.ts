@@ -4,6 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { electrobunViteAliases } from "./.hutch/devkit/api/config/electrobun-vite";
+import { viewDevPort } from "./src/shared/view-dev-port";
 
 const src = (dir: string): string => path.resolve(import.meta.dirname, dir);
 
@@ -14,7 +15,9 @@ export default defineConfig({
     emptyOutDir: true,
   },
   server: {
-    port: 5173,
+    // This run's port (#719): IDLEON_HELPER_VIEW_PORT, else 5173. Strict, so
+    // a taken port stops the start and the app never loads another server.
+    port: viewDevPort(process.env),
     strictPort: true,
   },
   resolve: {
