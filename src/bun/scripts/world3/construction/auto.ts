@@ -163,19 +163,23 @@ export const runConstructionAuto = async (
   /** A Run that was asked for some jobs leaves the Auto's own plans as they
    *  were, whatever became of it: who asked can ask again. */
   const nextAsBefore = (work: WorkEnd): NextRun => {
-    const kept = auto.keptNext();
-    if (kept !== null) {
-      return { ...kept, at: Math.max(now(), kept.at) };
+    // Without one yet, the first full Construction Cycle is due at once.
+    const next: NextRun = auto.keptNext() ?? {
+      at: now(),
+      jobs: "all",
+      why: "regular",
+    };
+    if (next.at > now()) {
+      return next;
     }
-    // The first full Construction Cycle is due at once, but not on top of what
-    // just failed.
+    // What is due by now does not come right on top of what just failed.
     return work.kind === "failed"
       ? {
+          ...next,
           at: now() + FAILED_WAIT.firstMinutes * MINUTE_MS,
-          jobs: "all",
           why: "failed",
         }
-      : { at: now(), jobs: "all", why: "regular" };
+      : { ...next, at: now() };
   };
   const comeBack = (
     asPlanned: NextRun,
@@ -388,14 +392,20 @@ export const runConstructionAuto = async (
         isAsked(job) &&
         !played.includes(job) &&
         (due === null ||
-          (isDayOver && why.some(({ kind }) => kind === "noJewelLeft")))
+          why.some(
+            ({ kind }) =>
+              (isDayOver && kind === "noJewelLeft") ||
+              // Jewel Cogs are left today, and were asked for.
+              (only !== null &&
+                (kind === "tooFewUltis" || kind === "noFreePlace"))
+          ))
       );
     });
     const texts = [
       ...waits,
       ...open.map(
         (job) =>
-          `${JOB_NAMES[job]}: ${verdicts[job].due === null ? dueWords(verdicts[job]).why : "the daily reset has passed, and the Save does not show the new Jewel Cogs yet"}`
+          `${JOB_NAMES[job]}: ${verdicts[job].why.some(({ kind }) => kind === "noJewelLeft") ? "the daily reset has passed, and the Save does not show the new Jewel Cogs yet" : dueWords(verdicts[job]).why}`
       ),
     ];
     // Only a new start of Construction Auto clears that.
@@ -452,6 +462,8 @@ export const runConstructionAuto = async (
   const failures = new Map<ConstructionJob, string>();
   /** What waits for a newer Save, though its job had its turn. */
   const waits: string[] = [];
+  /** Why the trashing broke off, when the job was not told of it. */
+  let trashBrokeOff = null as string | null;
   const built = nothingBuilt(account);
   const flagged = noFlagMoved(account);
   const taken = noneCollected();
@@ -556,8 +568,18 @@ export const runConstructionAuto = async (
 
   const trashSurplus = async (): Promise<void> => {
     const is = cogsNow();
+    // A second turn, after trash did not read off in the first.
+    const brokeOff =
+      "the trashing broke off, and does not go on before a newer Save";
+    if (is === null) {
+      trashBrokeOff = brokeOff;
+      return;
+    }
+    if (gone.trashed > 0) {
+      throw new Error(brokeOff);
+    }
     const { goers } = goersOf(look);
-    if (is === null || goers.length === 0) {
+    if (goers.length === 0) {
       return;
     }
     const { end } = await trash(inside, is, goers, gone);
@@ -858,12 +880,19 @@ export const runConstructionAuto = async (
     session.lastCycleAt = now();
   }
   const dueAfter = after?.due ?? look.due;
+  // It trashes for good, so what stopped it is for the player to see. Frozen
+  // Frames say nothing against the trashing (ADR 0094).
+  const isTrashDoubtful =
+    trashBrokeOff !== null ||
+    (failures.has("trash") && played.includes("trash"));
+  const wrong = [
+    ...(trashBrokeOff === null ? [] : [`${JOB_NAMES.trash}: ${trashBrokeOff}`]),
+    ...(why === null ? [] : [why]),
+  ];
   const work: WorkEnd =
-    why === null
+    wrong.length === 0
       ? workWithout(waits, { kind: "done" })
-      : // It trashes for good, so what stopped it is for the player to see.
-        // Frozen Frames say nothing against the trashing (ADR 0094).
-        failedWork(why, !(failures.has("trash") && played.includes("trash")));
+      : failedWork(wrong.join("; "), !isTrashDoubtful);
   if (ended === "frozen" && only === null) {
     return comeBack(nextFrom(dueAfter, "due", auto.frozenMinutes()), work, why);
   }
