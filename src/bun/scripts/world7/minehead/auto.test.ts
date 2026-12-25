@@ -754,6 +754,21 @@ describe("how its work ended", () => {
     }
   });
 
+  test("a newer Save that leaves nothing to do is nothing due", async () => {
+    const run = setUp();
+    // It comes between the look and the way out.
+    run.deps.awayFor = () => {
+      run.memory.sawTries({ left: 0, seenAt: run.mine.now(), saveClock: null });
+      return null;
+    };
+    expect((await run.run()).work).toEqual({
+      kind: "nothingDue",
+      why: expect.stringContaining("no daily try is left"),
+    });
+    expect(run.log()).toContain("the newer Save leaves nothing to do");
+    expect(run.summaries).toEqual([]);
+  });
+
   test("a finished game alone is done, but not when the tries are not known", async () => {
     for (const [triesLeft, work] of [
       [0, { kind: "done" }],
