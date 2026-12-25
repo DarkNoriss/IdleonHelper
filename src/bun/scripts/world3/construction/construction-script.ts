@@ -4,7 +4,7 @@ import { settingsOf } from "../../../../shared/construction/settings";
 import { errorMessage } from "../../../../shared/error-message";
 import type { ConstructionArgs } from "../../../../types/scripts";
 import { workersDir } from "../../../paths";
-import { setState } from "../../../state-hub";
+import { getState, setState } from "../../../state-hub";
 import { delay } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/logger";
 import { runContext } from "../../../utils/run-context";
@@ -25,7 +25,7 @@ import { runBuildings } from "./buildings-mode";
 import { runCollect } from "./collect-mode";
 import { runFlags } from "./flags-mode";
 import { type HuntResult, runCogHunt } from "./hunt";
-import { createHuntMemory } from "./hunt-memory";
+import { createHuntMemory, isHuntQueued } from "./hunt-memory";
 import {
   createConstructionPlanning,
   PLANNING_WORKER_FILE,
@@ -139,7 +139,7 @@ export default defineScript<ConstructionArgs, AutoRun | HuntRun | undefined>({
             keep: (made) => {
               summary = made;
             },
-            isHunting: () => hunt.isOn(Date.now()),
+            isHunting: () => isHuntQueued(getState("queue").queue),
           });
           return { ...next, summary };
         } catch (error) {

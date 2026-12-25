@@ -301,7 +301,8 @@ export const createDueList = (deps: DueListDeps) => {
       const [mode] = args;
       const isAuto = isAutoMode(args) || typeof mode !== "string";
       const { work = null, jobs: chosen } = resultOf(end);
-      const only = jobs ?? chosen ?? null;
+      // What the Run says it did, before what it was asked for.
+      const only = chosen ?? jobs ?? null;
       const at = now();
       ends.push({
         scriptId,

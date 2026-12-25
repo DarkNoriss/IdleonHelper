@@ -16,9 +16,6 @@ export const HUNT_TIME_MS = 60 * MINUTE_MS;
 export const HUNT_ROOM = 10;
 /** How long a hunt that is closing waits for a newer Save. */
 export const HUNT_CLOSING_WAIT_MS = 10 * MINUTE_MS;
-/** A hunt that was taken out of the Queue between two Runs never says that it
- *  ended. After its time and this it counts as over. */
-const LAPSES_MS = 30 * MINUTE_MS;
 
 /** What a hunt does; Buildings and Flags stay with Construction Auto. */
 export const HUNT_JOBS = ["trash", "board", "collect"] as const;
@@ -69,11 +66,6 @@ export const isHuntTimeUp = (
   { begunAt, startedAt }: HuntCounts,
   now: number
 ): boolean => now >= (startedAt ?? begunAt) + HUNT_TIME_MS;
-
-export const isHuntLapsed = (
-  { begunAt, startedAt }: HuntCounts,
-  now: number
-): boolean => now >= (startedAt ?? begunAt) + HUNT_TIME_MS + LAPSES_MS;
 
 /** What a look at a new Save found. */
 export type HuntLooked = {

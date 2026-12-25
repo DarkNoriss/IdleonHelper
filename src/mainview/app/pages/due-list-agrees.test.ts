@@ -268,7 +268,7 @@ describe("Research", () => {
   };
 
   it("is as on the page for the Sample Save, and with no roll left", () => {
-    const off = { isOn: false, args: null };
+    const off = { isOn: false, args: null, otherModes: [] };
     check(research(), NO_RESEARCH_AUTO, off);
     const lists = parsed("Research") as unknown[][];
     lists[7] = [...lists[7]!];

@@ -178,7 +178,7 @@ describe("a look", () => {
     const t = await looked();
     t.setAutos({});
     expect(t.asked.length).toBe(1);
-    t.setAutos({ [SCRIPT]: { isOn: true, args: ["auto"] } });
+    t.setAutos({ [SCRIPT]: { isOn: true, args: ["auto"], otherModes: [] } });
     expect(t.asked.length).toBe(2);
     await t.asked[1]!.reply(answer());
     // A Cog hunt was put on the Queue.
@@ -265,6 +265,17 @@ describe("the end of a Run", () => {
     expect(t.shown()).toBe("not due");
     await t.asked[1]!.reply(answer());
     expect(t.asked[2]!.request.lastDoneAt).toEqual({});
+  });
+
+  test("counts for the jobs the Run says it did, not for all it was asked for", async () => {
+    const t = await looked(answer(told({ does: ["jewelCogs", "collect"] })));
+    t.list.runEnded({
+      scriptId: SCRIPT,
+      args: ["auto"],
+      jobs: ["jewelCogs"],
+      end: { how: "completed", result: { work: { kind: "done" }, jobs: [] } },
+    });
+    expect(t.shown()).toBe("due");
   });
 
   test("of a whole Run that did its work is remembered for the day", async () => {

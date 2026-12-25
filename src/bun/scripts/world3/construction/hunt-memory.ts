@@ -1,14 +1,24 @@
 // What the Cog hunt keeps between its Runs while the app runs (#668): its
-// counts, and whether one is on. After a restart of the app it starts anew.
+// counts. After a restart of the app it starts anew. Whether one is on is the
+// Queue's to say.
 
 import { FROZEN_WAIT } from "../../../../shared/construction/due";
-import {
-  type HuntCounts,
-  isHuntLapsed,
-  newHunt,
-} from "../../../../shared/construction/hunt";
-import type { ConstructionHuntState } from "../../../../types/scripts";
+import { type HuntCounts, newHunt } from "../../../../shared/construction/hunt";
+import type {
+  ConstructionHuntState,
+  QueueItem,
+  ScriptMap,
+} from "../../../../types/scripts";
 import { backOffWait, createBackOffState } from "../../_shared/back-off";
+
+const SCRIPT_ID: keyof ScriptMap = "world3.construction.construction";
+
+/** Whether a hunt is on: from when it is put in the Queue until its item leaves
+ *  it, however that comes. The page and the Due list go by the same. */
+export const isHuntQueued = (
+  queue: readonly Pick<QueueItem, "scriptId" | "args">[]
+): boolean =>
+  queue.some(({ scriptId, args }) => scriptId === SCRIPT_ID && args[0] === "hunt");
 
 export const createHuntMemory = (
   publish: (state: ConstructionHuntState) => void = () => {}
@@ -18,8 +28,6 @@ export const createHuntMemory = (
   let running: ConstructionHuntState["running"] = null;
   let nextAt: number | null = null;
   let ended: ConstructionHuntState["ended"] = null;
-  /** A stop, or a freeze: on again with its next Run. */
-  let isStopped = true;
   let frozen = createBackOffState();
   /** Runs of a closing hunt that Frozen Frames ended. */
   let frozenClosing = 0;
@@ -56,7 +64,6 @@ export const createHuntMemory = (
         frozen = createBackOffState();
         frozenClosing = 0;
       }
-      isStopped = false;
       // A Run can end in spite of the freeze that cut it off.
       ended = null;
       running = "look";
@@ -89,15 +96,8 @@ export const createHuntMemory = (
     stops: (): void => {
       running = null;
       nextAt = null;
-      isStopped = true;
       tell();
     },
-    /** Whether one is on, from its first Run until it ended. */
-    isOn: (now: number): boolean =>
-      sessionId !== null &&
-      ended === null &&
-      !isStopped &&
-      !isHuntLapsed(counts, now),
 
     // ── Frozen Frames ──────────────────────────────────────────────────────
     frozenMinutes: (): number => {

@@ -102,7 +102,7 @@ const told = (
     switches,
     // As the page has them: the hunt's switch, and its Queue item.
     jewelCogsOnly: isJewelEntry || hunt,
-    isHunting: auto.otherModes?.includes("hunt") ?? false,
+    isHunting: auto.otherModes.includes("hunt"),
     holds: {
       board:
         auto.isOn && state.constructionAuto?.formulaOff != null

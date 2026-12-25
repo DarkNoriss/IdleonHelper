@@ -105,6 +105,9 @@ const JOB_NAMES: Record<ConstructionJob, string> = {
   collect: "Collect",
 };
 
+/** What Construction Auto still does beside a Cog hunt. */
+const NOT_THE_HUNTS = ["buildings", "flags"] as const;
+
 const MINUTE_MS = 60_000;
 /** Without a Save that says where Construction stands. */
 const NO_SAVE_WAIT_MS = 5 * MINUTE_MS;
@@ -184,6 +187,15 @@ export const runConstructionAuto = async (
         }
       : { ...next, at: now() };
   };
+  /** The only jobs that the end of this Run is about. Beside a hunt those that
+   *  are the hunt's were not even looked at. */
+  const workIsAbout = (): readonly ConstructionJob[] | null => {
+    const jobs = only ?? asked;
+    if (isHunting) {
+      return NOT_THE_HUNTS.filter((job) => jobs === "all" || jobs.includes(job));
+    }
+    return only !== null || jobs === "all" ? null : jobs;
+  };
   const comeBack = (
     asPlanned: NextRun,
     work: WorkEnd,
@@ -191,11 +203,8 @@ export const runConstructionAuto = async (
   ): AutoResult => {
     const next = only === null ? asPlanned : nextAsBefore(work);
     auto.ends(next, failure);
-    return {
-      nextRunAt: next.at,
-      work,
-      ...(only === null && asked !== "all" && { jobs: asked }),
-    };
+    const jobs = workIsAbout();
+    return { nextRunAt: next.at, work, ...(jobs !== null && { jobs }) };
   };
 
   if (deps.jobs?.every(isRunJob) === false || only?.length === 0) {

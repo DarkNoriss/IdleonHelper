@@ -3,7 +3,10 @@ import sampleSave from "../../../../../docs/game-data/sample-save.json";
 import { parseConstructionSave } from "../../../../parsers/construction-save";
 import { highestLevels } from "../../../../shared/construction/buildings";
 import type { ConstructionCycleSummary } from "../../../../shared/construction/cycle-summary";
-import { ALL_JOBS } from "../../../../shared/construction/due";
+import {
+  ALL_JOBS,
+  CONSTRUCTION_JOBS,
+} from "../../../../shared/construction/due";
 import {
   constructionCogs,
   EMPTY,
@@ -12,18 +15,24 @@ import {
 import type { ConstructionSettings } from "../../../../shared/construction/settings";
 import { GEM_SHOP } from "../../../../shared/construction/testing/sample";
 import { trashable } from "../../../../shared/construction/trash-list";
+import type { DueListState } from "../../../../shared/due-list";
 import type { RawJson } from "../../../../types/raw-json";
 import type { ConstructionHuntState } from "../../../../types/scripts";
+import { createDueList } from "../../../due-list/due-list";
+import { type DueRow, summaryLine } from "../../../due-list/entry";
+import { stateWith } from "../../../due-list/testing/facts";
+import type { RawEntry } from "../../../due-list/work-out";
+import { createSaveHolder } from "../../../save/save-holder";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { FrozenFrames } from "../../_shared/back-off";
-import type { ExitCleanup } from "../../define-script";
+import type { AutoResult, ExitCleanup } from "../../define-script";
 import { runConstructionAuto } from "./auto";
 import { afterJob, lookJob, orderJob } from "./auto-look";
 import { createAutoMemory } from "./auto-memory";
 import { createCogMemory } from "./cog-memory";
 import { type HuntResult, runCogHunt } from "./hunt";
 import type { HuntLook } from "./hunt-look";
-import { createHuntMemory } from "./hunt-memory";
+import { createHuntMemory, isHuntQueued } from "./hunt-memory";
 import { type CogsOptions, createCogsSim } from "./testing/cogs-sim";
 
 const MINUTE = 60_000;
@@ -203,13 +212,17 @@ const world = ({
           });
         },
       }),
-    playAuto: (settings: ConstructionSettings) =>
+    playAuto: (
+      settings: ConstructionSettings,
+      { isHunting = false, jobs }: { isHunting?: boolean; jobs?: string[] } = {}
+    ) =>
       runConstructionAuto({
         ...common(),
         sessionId: "auto",
         settings,
+        jobs,
         look: async (request) => lookJob({ ...request, steps: 400 }),
-        isHunting: () => hunt.isOn(now()),
+        isHunting: () => isHunting,
       }),
     pass: (ms: number) => run.deps.wait(ms),
     /** The game writes a Save, 5 minutes on, and the app gets it. */
@@ -382,7 +395,7 @@ describe("the end", () => {
     });
     expect(run.sim.cogs.switches.trash).toBe(false);
     expect(run.sim.screen.at).toBe("world");
-    expect(run.hunt.isOn(run.now())).toBe(false);
+    expect(run.states.at(-1)!.ended).not.toBeNull();
   });
 
   test("little room: with nothing to do either, it ends with no input", async () => {
@@ -540,7 +553,7 @@ describe("what it needs", () => {
       jobs: [],
     });
     expect(run.sim.screen.clicks).toEqual([]);
-    expect(run.hunt.isOn(run.now())).toBe(false);
+    expect(run.states.at(-1)!.ended).not.toBeNull();
   });
 
   test("its own switch, unless the player started it", async () => {
@@ -595,7 +608,7 @@ describe("a stop and a freeze", () => {
         false
       );
       expect(run.kept[0]).toMatchObject({ ended: "stopped" });
-      expect(run.hunt.isOn(run.now())).toBe(false);
+      expect(run.states.at(-1)).toMatchObject({ running: null, nextAt: null });
     }
   );
 
@@ -628,16 +641,121 @@ describe("a stop and a freeze", () => {
   });
 });
 
+/** Which jobs still show as due once this Run of Construction Auto has ended;
+ *  each of them was before it. */
+const dueAfter = async (
+  result: AutoResult,
+  jobs?: readonly string[]
+): Promise<string[]> => {
+  const scriptId = "world3.construction.construction";
+  const table = CONSTRUCTION_JOBS.map(
+    (job): DueRow => ({
+      id: job,
+      kind: "short",
+      step: null,
+      name: job,
+      script: { id: scriptId, jobs: [job] },
+      due: () => null,
+      spends: "nothing",
+      page: "dashboard",
+      summary: summaryLine(job, "done"),
+    })
+  );
+  const raw = CONSTRUCTION_JOBS.map(
+    (job): RawEntry => ({
+      id: job,
+      told: {
+        parts: [{ label: job, does: [job], state: "due", why: "a test" }],
+        next: [],
+      },
+      error: null,
+      lacksPlan: null,
+    })
+  );
+  const states: DueListState[] = [];
+  const saves = createSaveHolder();
+  const list = createDueList({
+    saves,
+    openThread: () => ({
+      answer: (async () => raw) as never,
+      dispose: () => {},
+    }),
+    state: stateWith,
+    autos: () => ({}),
+    lastDoneAt: () => ({}),
+    publish: (state) => states.push(state),
+    log: () => {},
+    table,
+  });
+  const due = (): string[] => {
+    const state = states.at(-1)!;
+    return state.kind === "ready"
+      ? state.entries.filter((one) => one.state === "due").map(({ id }) => id)
+      : [];
+  };
+  list.start();
+  saves.put(JSON.stringify({ data: {}, lastUpdated: Date.now() }), {
+    fromCache: false,
+  });
+  await Bun.sleep(0);
+  expect(due()).toEqual([...CONSTRUCTION_JOBS]);
+  list.runEnded({
+    scriptId,
+    args: ["auto"],
+    jobs,
+    end: { how: "completed", result },
+  });
+  const left = due();
+  list.stop();
+  return left;
+};
+
 describe("Construction Auto beside it", () => {
+  test("a hunt is on for as long as its item is in the Queue", () => {
+    const scriptId = "world3.construction.construction" as const;
+    const auto = { scriptId, args: ["auto"] };
+    expect(isHuntQueued([auto, { scriptId, args: ["hunt", {}] }])).toBe(true);
+    // Its item was taken out between two Runs.
+    expect(isHuntQueued([auto])).toBe(false);
+    expect(
+      isHuntQueued([{ scriptId: "world7.research.research", args: ["hunt"] }])
+    ).toBe(false);
+  });
+
+  test("its Run leaves trash, board and collecting due on the Due list", async () => {
+    const run = world();
+    const settings = { ...SETTINGS, hunt: false };
+    const done = await run.playAuto(settings, { isHunting: true });
+    expect(done.work).toEqual({ kind: "done" });
+    expect(await dueAfter(done)).toEqual(["trash", "board", "collect"]);
+
+    // A second one finds nothing to do.
+    const idle = await run.playAuto(settings, { isHunting: true });
+    expect(idle.work.kind).toBe("nothingDue");
+    expect(await dueAfter(idle)).toEqual(["trash", "board", "collect"]);
+
+    // Asked for the Jewel Cogs alone, it takes none.
+    const jobs = ["jewelCogs"];
+    const asked = await run.playAuto(settings, { isHunting: true, jobs });
+    expect(await dueAfter(asked, jobs)).toEqual([...CONSTRUCTION_JOBS]);
+    expect(run.did()).toEqual([]);
+  });
+
+  test("without a hunt its whole Run covers all of them", async () => {
+    const run = world();
+    const end = await run.playAuto({ ...SETTINGS, hunt: false });
+    expect(end).not.toHaveProperty("jobs");
+    expect(end.work).toEqual({ kind: "done" });
+    expect(await dueAfter(end)).toEqual([]);
+  });
+
   test("while a hunt is on it does Buildings and Flags only; after it, all", async () => {
     const run = world();
-    begun(run);
     const settings = { ...SETTINGS, hunt: false };
-    await run.playAuto(settings);
+    await run.playAuto(settings, { isHunting: true });
     expect(run.kept[0]!.jobs).toEqual(["buildings"]);
     expect(run.did()).toEqual([]);
 
-    run.hunt.ends({ at: run.now(), kind: "done", why: "a test" });
     await run.pass(5 * 60 * MINUTE);
     await run.playAuto(settings);
     expect(kinds(run.did())).toEqual(["trash", "drag", "jewel", "cog"]);

@@ -4,7 +4,6 @@ import {
   HUNT_TIME_MS,
   type HuntCounts,
   huntJobs,
-  isHuntLapsed,
   isHuntTimeUp,
   listsDifferAt,
   newHunt,
@@ -118,11 +117,10 @@ describe("the jobs of a Run", () => {
   });
 });
 
-it("a hunt that never said that it ended is over half an hour after its time", () => {
+it("the time of a hunt without an input counts from its first Run", () => {
   const begun = newHunt(START);
   expect(isHuntTimeUp(begun, START + HUNT_TIME_MS)).toBe(true);
-  expect(isHuntLapsed(begun, START + HUNT_TIME_MS + 29 * MINUTE)).toBe(false);
-  expect(isHuntLapsed(begun, START + HUNT_TIME_MS + 30 * MINUTE)).toBe(true);
+  expect(isHuntTimeUp(begun, START + HUNT_TIME_MS - 1)).toBe(false);
 });
 
 it("the places that are not on every list", () => {

@@ -29,7 +29,9 @@ Less than Construction Auto: no **Small cog**, and only when **the list is the s
 - **While a hunt is on**, Construction Auto does only **Buildings** and **Flags**. Otherwise it would move Cogs between two rounds, and the hunt's Save would be too old each time.
 - **With the hunt switched on**, it collects only Jewel Cogs. Otherwise its next **Construction Cycle** fills the places that the hunt has just emptied. With the hunt off it collects as before.
 
-Construction Auto knows of a hunt from its first Run until it ended or was stopped. One that was taken out of the **Queue** between two Runs tells nobody, so it counts as over 90 minutes after its first input.
+A hunt is on for as long as its item is in the **Queue**: for Construction Auto, for the **Construction page** and for the **Due list**. So one that ended, or that the player took out between two Runs, is over at once, and one that starts over after **Frozen Frames** or a pause is still on.
+
+A Run of Construction Auto beside a hunt says that its work is about Buildings and Flags only, or the Due list would take the trash, the board and the collecting for done.
 
 ## What a Run tells
 
