@@ -28,6 +28,7 @@ import {
   arcadeBonus,
   at,
   isAchieved,
+  known,
   paletteBonus,
   range,
   rowOf,

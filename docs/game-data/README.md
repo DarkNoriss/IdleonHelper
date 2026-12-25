@@ -38,14 +38,14 @@ Other people's calculators and parsers are good leads: see [outside-tools.md](..
 
 ## Docs
 
-| Doc                                  | Feature                                                                           | Keys                                                                                                                                                                                                                                                                                                                                                             |
-| ------------------------------------ | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [alchemy.md](alchemy.md)             | World 2 Alchemy: Bubbles, Vials, their prices, and the Particle upgrades of a day | `CauldronInfo`, `CauldUpgLVs`, and single fields of `OptLacc`, `Atoms`, `AchieveReg`, `Holes`, `Divinity`, `UpgVault`, `GreenStacks`, `Arcane`, `ArcadeUpg`, `Cards1`, `CauldronP2W`, `FarmUpg`, `Spelunk`, `Research[7][9]`                                                                                                                                     |
-| [construction.md](construction.md)   | World 3 Construction: Cogs, Flags, Buildings                                      | `CogO`, `CogM`, `FlagU`, `FlagP`, `Tower`, `Shrine`, and single fields of `KLA_<char>`, `Lv0_<char>[8]`, `Exp0_<char>[8]`, `CharacterClass_<char>`, `Atoms`, `BribeStatus`, `CauldronInfo`, `Gaming`, `Holes`, `Lab`, `TaskZZ2`, `Rift`, `Research`, `Spelunk`, `Menagerie`, `Sushi[5]`                                                                          |
-| [minehead.md](minehead.md)           | World 7 Minehead                                                                  | `Research[7][4..6]`, `[7][8]`, `[7][9]`, `[8]`, and single fields of `Research[0]`, `Tower[23]`, `Sailing[3][38]`, `Spelunk[51]`, `[18][40]`, `Gaming[12]`, `WeeklyBoss.d_41`, `Ninja[102][9]`, `Menagerie[3][8]`, `Sushi[5]`, `TimeAway.GlobalTime`, `TimeAway.ShopRestock`, `Lv0_<char>[20]`, and where the active character is ([world-map.md](world-map.md)) |
-| [research.md](research.md)           | World 7 Research, and which character is active                                   | `Research`, `Lv0_<char>[14]`, `[20]`, `Exp0_<char>[20]`, `ExpReq0_<char>[20]`, `PTimeAway_<char>`, `TimeAway.GlobalTime`, `TimeAway.ShopRestock`, `CloudsaveTimer`, `Spelunk[0][6]`, `WeeklyBoss.d_71`, `d_72`, `d_76`, `Ninja[102][9]`, `Sushi[5]`                                                                                                              |
-| [sushi-station.md](sushi-station.md) | World 7 Sushi Station                                                             | `Sushi`, `Lv0_<char>[20]`, `Spelunk[52]`, `Menagerie[3][10]`, `Menagerie[0][2]`                                                                                                                                                                                                                                                                                  |
-| [world-map.md](world-map.md)         | Where a character is, and which maps it can teleport to                           | `CurrentMap_<char>`, `KLA_<char>`, `BuffsActive_<char>`                                                                                                                                                                                                                                                                                                          |
+| Doc                                  | Feature                                                                                                                                | Keys                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [alchemy.md](alchemy.md)             | World 2 Alchemy: Bubbles, Vials, their prices, the Particle upgrades of a day, cauldrons, liquids, Pay 2 Win, Sigils and Alchemy posts | `CauldronInfo`, `CauldUpgLVs`, `CauldUpgXPs`, `CauldronP2W`, `CauldronJobs0`, `CauldronJobs1`, `CauldronBubbles`, and single fields of `OptLacc`, `GemItemsPurchased`, `Dream`, `Money_<char>`, `AFKtarget_<char>`, `Lv0_<char>[5]`, `[12]`, `Lab[0]`, `Ninja[102][9]`, `Sushi[5]`, `Rift[0]`, `Atoms`, `AchieveReg`, `Holes`, `Divinity`, `UpgVault`, `GreenStacks`, `Arcane`, `ArcadeUpg`, `Cards1`, `FarmUpg`, `Spelunk`, `Research[7][9]`, `[0][128]` |
+| [construction.md](construction.md)   | World 3 Construction: Cogs, Flags, Buildings                                                                                           | `CogO`, `CogM`, `FlagU`, `FlagP`, `Tower`, `Shrine`, and single fields of `KLA_<char>`, `Lv0_<char>[8]`, `Exp0_<char>[8]`, `CharacterClass_<char>`, `Atoms`, `BribeStatus`, `CauldronInfo`, `Gaming`, `Holes`, `Lab`, `TaskZZ2`, `Rift`, `Research`, `Spelunk`, `Menagerie`, `Sushi[5]`                                                                                                                                                                   |
+| [minehead.md](minehead.md)           | World 7 Minehead                                                                                                                       | `Research[7][4..6]`, `[7][8]`, `[7][9]`, `[8]`, and single fields of `Research[0]`, `Tower[23]`, `Sailing[3][38]`, `Spelunk[51]`, `[18][40]`, `Gaming[12]`, `WeeklyBoss.d_41`, `Ninja[102][9]`, `Menagerie[3][8]`, `Sushi[5]`, `TimeAway.GlobalTime`, `TimeAway.ShopRestock`, `Lv0_<char>[20]`, and where the active character is ([world-map.md](world-map.md))                                                                                          |
+| [research.md](research.md)           | World 7 Research, and which character is active                                                                                        | `Research`, `Lv0_<char>[14]`, `[20]`, `Exp0_<char>[20]`, `ExpReq0_<char>[20]`, `PTimeAway_<char>`, `TimeAway.GlobalTime`, `TimeAway.ShopRestock`, `CloudsaveTimer`, `Spelunk[0][6]`, `WeeklyBoss.d_71`, `d_72`, `d_76`, `Ninja[102][9]`, `Sushi[5]`                                                                                                                                                                                                       |
+| [sushi-station.md](sushi-station.md) | World 7 Sushi Station                                                                                                                  | `Sushi`, `Lv0_<char>[20]`, `Spelunk[52]`, `Menagerie[3][10]`, `Menagerie[0][2]`                                                                                                                                                                                                                                                                                                                                                                           |
+| [world-map.md](world-map.md)         | Where a character is, and which maps it can teleport to                                                                                | `CurrentMap_<char>`, `KLA_<char>`, `BuffsActive_<char>`                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 ## Key index
 
@@ -55,7 +55,7 @@ Every top-level key of each Save document, written by hand. `Status`:
 - `partly`: a doc covers some of the key's indices; the rest are not mapped yet.
 - `unknown`: no doc covers the key. A type in `src/types` may still say something about it.
 
-A row links one doc, the one with most of the key. `Atoms`, `Holes`, `Spelunk`, `Sushi` and `Rift` are also read by [alchemy.md](alchemy.md#fields), and `CauldronInfo[4][31]` by [construction.md](construction.md#fields-of-other-features).
+A row links one doc, the one with most of the key. `Atoms`, `Holes`, `Lab`, `Lv0_<char>`, `Ninja`, `Research`, `Spelunk`, `Sushi` and `Rift` are also read by [alchemy.md](alchemy.md#fields), and `CauldronInfo[4][31]` by [construction.md](construction.md#fields-of-other-features).
 
 A new top-level key gets a row here even if it stays `unknown`. `src/shared/game-data/game-data-docs.test.ts` fails when this index's key set differs from `sample-save.json`'s, or when a mapped or partly row links a doc that does not exist.
 
@@ -75,7 +75,7 @@ To refresh it:
 
 To refresh **only some keys**, for a feature that is newly mapped while tests are pinned to the days of the others: `bun scripts/trim-save.ts <raw save file> --only CogO,CogM,Tower`. It replaces those keys of `data` in the committed file and leaves everything else as it is. Say above which keys are from which day.
 
-A key changes from `unknown` to `mapped` or `partly` in the same change that documents it; trim again so the Sample Save carries its value. The exceptions: `BundlesReceived`, `companion.l` and `OptLacc` stay `unknown` though [alchemy.md](alchemy.md#fields), [sushi-station.md](sushi-station.md#doublers), [minehead.md](minehead.md#doublers) and [research.md](research.md#companions) say what they read of them, so the Sample Save carries no purchases; so do `ChestOrder` and `ChestQuantity` ([research.md](research.md#the-storage-chest)), so it carries no one's chest, and `GreenStacks` and `Cards1` ([alchemy.md](alchemy.md#fields)), which show the same; and `QuestComplete_<char>`, `InventoryOrder_<char>` and `ItemQTY_<char>` ([world-map.md](world-map.md#keys), [construction.md](construction.md#fields-of-other-features)), so it carries no one's items; and `GemItemsPurchased` ([construction.md](construction.md#fields-of-other-features)), gem shop purchases. `Boats` and `AchieveReg` stay `unknown` too until the next refresh from a raw Save: [research.md](research.md#what-some-grid-squares-wait-for) and [alchemy.md](alchemy.md#fields) say what is read of them. `Ninja` and `Sailing` are `partly`, but their values in the Sample Save are still empty: trimming again needs a raw Save, and none was at hand in #411 or #559. The same goes for `Arcane`, `ArcadeUpg`, `CauldronP2W`, `CauldUpgLVs`, `Divinity`, `FarmUpg` and `UpgVault` (#688, [alchemy.md](alchemy.md#fields)). So the Sample Save cannot say whether the account has Emporium bonus 45 or 46 ([minehead.md](minehead.md#what-cuts-depth-charges)).
+A key changes from `unknown` to `mapped` or `partly` in the same change that documents it; trim again so the Sample Save carries its value. The exceptions: `BundlesReceived`, `companion.l` and `OptLacc` stay `unknown` though [alchemy.md](alchemy.md#fields), [sushi-station.md](sushi-station.md#doublers), [minehead.md](minehead.md#doublers) and [research.md](research.md#companions) say what they read of them, so the Sample Save carries no purchases; so do `ChestOrder` and `ChestQuantity` ([research.md](research.md#the-storage-chest)), so it carries no one's chest, and `GreenStacks` and `Cards1` ([alchemy.md](alchemy.md#fields)), which show the same; and `QuestComplete_<char>`, `InventoryOrder_<char>` and `ItemQTY_<char>` ([world-map.md](world-map.md#keys), [construction.md](construction.md#fields-of-other-features)), so it carries no one's items; and `GemItemsPurchased` ([construction.md](construction.md#fields-of-other-features), [alchemy.md](alchemy.md#fields)), gem shop purchases; and `Money_<char>` ([alchemy.md](alchemy.md#fields)), someone's coins. `Boats` and `AchieveReg` stay `unknown` too until the next refresh from a raw Save: [research.md](research.md#what-some-grid-squares-wait-for) and [alchemy.md](alchemy.md#fields) say what is read of them. `Ninja` and `Sailing` are `partly`, but their values in the Sample Save are still empty: trimming again needs a raw Save, and none was at hand in #411 or #559. The same goes for `Arcane`, `ArcadeUpg`, `CauldronP2W`, `CauldUpgLVs`, `Divinity`, `FarmUpg` and `UpgVault` (#688), and for `AFKtarget_<char>`, `CauldronBubbles`, `CauldronJobs0`, `CauldronJobs1`, `CauldUpgXPs` and `Dream` (#689, [alchemy.md](alchemy.md#fields)). So the Sample Save cannot say whether the account has Emporium bonus 45 or 46 ([minehead.md](minehead.md#what-cuts-depth-charges)).
 
 ### The Local save's own keys
 
@@ -97,17 +97,17 @@ It is one localStorage value of the game's page, `<the page's address>:mySave`, 
 | Key                         | Status  | Doc                                   |
 | --------------------------- | ------- | ------------------------------------- |
 | `AchieveReg`                | unknown | -                                     |
-| `AFKtarget_0`               | unknown | -                                     |
-| `AFKtarget_1`               | unknown | -                                     |
-| `AFKtarget_2`               | unknown | -                                     |
-| `AFKtarget_3`               | unknown | -                                     |
-| `AFKtarget_4`               | unknown | -                                     |
-| `AFKtarget_5`               | unknown | -                                     |
-| `AFKtarget_6`               | unknown | -                                     |
-| `AFKtarget_7`               | unknown | -                                     |
-| `AFKtarget_8`               | unknown | -                                     |
-| `AFKtarget_9`               | unknown | -                                     |
-| `AFKtarget_10`              | unknown | -                                     |
+| `AFKtarget_0`               | partly  | [alchemy.md](alchemy.md)              |
+| `AFKtarget_1`               | partly  | [alchemy.md](alchemy.md)              |
+| `AFKtarget_2`               | partly  | [alchemy.md](alchemy.md)              |
+| `AFKtarget_3`               | partly  | [alchemy.md](alchemy.md)              |
+| `AFKtarget_4`               | partly  | [alchemy.md](alchemy.md)              |
+| `AFKtarget_5`               | partly  | [alchemy.md](alchemy.md)              |
+| `AFKtarget_6`               | partly  | [alchemy.md](alchemy.md)              |
+| `AFKtarget_7`               | partly  | [alchemy.md](alchemy.md)              |
+| `AFKtarget_8`               | partly  | [alchemy.md](alchemy.md)              |
+| `AFKtarget_9`               | partly  | [alchemy.md](alchemy.md)              |
+| `AFKtarget_10`              | partly  | [alchemy.md](alchemy.md)              |
 | `AnvilCraftStatus`          | unknown | -                                     |
 | `AnvilPA_0`                 | unknown | -                                     |
 | `AnvilPA_1`                 | unknown | -                                     |
@@ -238,13 +238,13 @@ It is one localStorage value of the game's page, `<the page's address>:mySave`, 
 | `CardPreset_10`             | unknown | -                                     |
 | `Cards0`                    | unknown | -                                     |
 | `Cards1`                    | unknown | -                                     |
-| `CauldronBubbles`           | unknown | -                                     |
+| `CauldronBubbles`           | mapped  | [alchemy.md](alchemy.md)              |
 | `CauldronInfo`              | partly  | [alchemy.md](alchemy.md)              |
-| `CauldronJobs0`             | unknown | -                                     |
-| `CauldronJobs1`             | unknown | -                                     |
-| `CauldronP2W`               | partly  | [alchemy.md](alchemy.md)              |
-| `CauldUpgLVs`               | partly  | [alchemy.md](alchemy.md)              |
-| `CauldUpgXPs`               | unknown | -                                     |
+| `CauldronJobs0`             | mapped  | [alchemy.md](alchemy.md)              |
+| `CauldronJobs1`             | mapped  | [alchemy.md](alchemy.md)              |
+| `CauldronP2W`               | mapped  | [alchemy.md](alchemy.md)              |
+| `CauldUpgLVs`               | mapped  | [alchemy.md](alchemy.md)              |
+| `CauldUpgXPs`               | mapped  | [alchemy.md](alchemy.md)              |
 | `CharacterClass_0`          | mapped  | [construction.md](construction.md)    |
 | `CharacterClass_1`          | mapped  | [construction.md](construction.md)    |
 | `CharacterClass_2`          | mapped  | [construction.md](construction.md)    |
@@ -319,7 +319,7 @@ It is one localStorage value of the game's page, `<the page's address>:mySave`, 
 | `DailyGiftPlush`            | unknown | -                                     |
 | `Divinity`                  | partly  | [alchemy.md](alchemy.md)              |
 | `DoOnceREAL`                | unknown | -                                     |
-| `Dream`                     | unknown | -                                     |
+| `Dream`                     | partly  | [alchemy.md](alchemy.md)              |
 | `DungUpg`                   | unknown | -                                     |
 | `EMm0_0`                    | unknown | -                                     |
 | `EMm0_1`                    | unknown | -                                     |

@@ -142,8 +142,8 @@ export type IdleonRawData = {
    * Used by: `parseConstructionSave`.
    * @see docs/game-data/construction.md#fields-of-other-features */
   BribeStatus?: number[];
-  /** Alchemy: `[0..3]` the Bubble levels, `[4]` the Vial levels, `[6]` the
-   *  liquids.
+  /** Alchemy: `[0..3]` the Bubble levels, `[4]` the Vial levels, `[5]`
+   *  the brewing progress, `[6]` the liquids.
    *
    * Used by: `parseAlchemy`, `parseConstructionSave`.
    * @see docs/game-data/alchemy.md */
@@ -154,6 +154,21 @@ export type IdleonRawData = {
    * Used by: `parseAlchemy`.
    * @see docs/game-data/alchemy.md */
   CauldUpgLVs?: number[];
+  /** Alchemy: the progress of the same upgrades towards their next level.
+   *
+   * Used by: `parseAlchemy`.
+   * @see docs/game-data/alchemy.md */
+  CauldUpgXPs?: number[];
+  /** Alchemy: the post of each character, by its number.
+   *
+   * Used by: `parseAlchemy`.
+   * @see docs/game-data/alchemy.md#who-works-where */
+  CauldronJobs1?: number[];
+  /** Equinox upgrade levels; `[5]` is for liquid over its cap.
+   *
+   * Used by: `parseAlchemy`.
+   * @see docs/game-data/alchemy.md */
+  Dream?: number[];
   /** Alchemy: Pay 2 Win levels, Sigils and Vial attempts, a JSON-encoded list
    *  of lists.
    *
@@ -170,7 +185,7 @@ export type IdleonRawData = {
    * Used by: `parseAlchemy`.
    * @see docs/game-data/alchemy.md#the-multiplier-of-prisma-bubbles */
   FarmUpg?: number[];
-  /** The upgrade vault; `[42]` raises Vials.
+  /** The upgrade vault; `[42]` raises Vials, `[38]` the liquids.
    *
    * Used by: `parseAlchemy`.
    * @see docs/game-data/alchemy.md */
@@ -186,9 +201,11 @@ export type IdleonRawData = {
    * @see docs/game-data/alchemy.md
    * @see docs/game-data/construction.md#fields-of-other-features */
   Holes?: string;
-  /** The Lab, a JSON-encoded list of lists; `[14]` says which jewels are owned.
+  /** The Lab, a JSON-encoded list of lists; `[14]` says which jewels are owned,
+   *  `[0]` where the characters stand.
    *
-   * Used by: `parseConstructionSave`.
+   * Used by: `parseConstructionSave`, `parseAlchemy`.
+   * @see docs/game-data/alchemy.md#lab-bonuses
    * @see docs/game-data/construction.md#fields-of-other-features */
   Lab?: string;
   /** Rift progress, first of the list.
@@ -212,7 +229,8 @@ export type IdleonRawData = {
   Gaming?: (number | string)[] | string;
   /** Gem shop purchases, a JSON-encoded list of counts.
    *
-   * Used by: `parseConstructionSave`.
+   * Used by: `parseConstructionSave`, `parseAlchemy`.
+   * @see docs/game-data/alchemy.md
    * @see docs/game-data/construction.md#fields-of-other-features */
   GemItemsPurchased?: string;
   /** Grimoire (Death Bringer) upgrade levels — number array, indexed by
@@ -313,13 +331,26 @@ export type IdleonRawData = {
   Sushi?: string;
 
   // ── Per-character ───────────────────────────────────────────────────────
-  /** Per-character skill levels, key `Lv0_<char>`; `[14]` is Divinity,
-   *  `[20]` Research.
+  /** Per-character skill levels, key `Lv0_<char>`; `[5]` is Alchemy, `[12]`
+   *  Lab, `[14]` Divinity, `[20]` Research.
    *
    * Used by: `parseResearch`, `companionBonus` (King Doot's Divinity),
-   * `parseSushiStation` (Research level gating the shop).
+   * `parseSushiStation` (Research level gating the shop), `parseAlchemy`.
    * @see docs/game-data/research.md#characters */
   [lv0Key: `Lv0_${number}`]: number[] | undefined;
+
+  /** Key `Money_<char>`: the coins the character carries.
+   *
+   * Used by: `parseAlchemy`.
+   * @see docs/game-data/alchemy.md */
+  [moneyKey: `Money_${number}`]: number | string | undefined;
+
+  /** Key `AFKtarget_<char>`: where the character works; "Laboratory" is the
+   *  Lab.
+   *
+   * Used by: `parseAlchemy`.
+   * @see docs/game-data/alchemy.md#lab-bonuses */
+  [afkKey: `AFKtarget_${number}`]: string | undefined;
 
   /** Key `CharacterClass_<char>`: the character's class; 12 is Divine Knight,
    *  16 Royal Guardian.

@@ -302,7 +302,7 @@ const liquidCap = (
 const liquidRate = (
   root: IdleonRawData,
   { liquid, workers, vialAtLeast, bestLevel, payToWin, sigils }: LiquidSources,
-  { bleach, dragonic, level }: LiquidExtra
+  { bleach, dragonic, lab, level }: LiquidExtra
 ): AtLeastOf => {
   const { missing, take } = tally();
   const hasBleach = take("bleach", flag(bleach)) > 0;
@@ -338,7 +338,8 @@ const liquidRate = (
     take("sigil", sigilAtLeast(sigils, PECULIAR_VIAL)) +
     take("vault", vault === null ? null : 5 * vault);
   // Lab bonus 6 slows the liquids down. The Save never proves it off.
-  missing.push("stamps", "saltLick", "vote", "lab");
+  take("lab", lab && 1);
+  missing.push("stamps", "saltLick", "vote");
   return {
     atLeast: base * (1 + own / 100) * (1 + others / 100) * 0.7,
     missing,
