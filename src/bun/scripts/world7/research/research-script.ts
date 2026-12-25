@@ -10,6 +10,7 @@ import { runContext } from "../../../utils/run-context";
 import { always, defineScript, type NextRun } from "../../define-script";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { closePanels } from "../../game-nav/world-map";
+import { noGameStands } from "../minehead/app-memory";
 import { researchCycles } from "./app-cycles";
 import { researchForecasts } from "./app-forecasts";
 import { log, memories, researchAfterRestart } from "./app-memory";
@@ -87,6 +88,7 @@ export default defineScript<ResearchArgs, AutoRun | undefined>({
       wait: (ms: number) => delay(ms, token),
       now: Date.now,
       clearScreen: async () => {
+        await noGameStands(game, token);
         await closeLavaMessage(game, token, log);
         await closePanels(game, token, log);
       },

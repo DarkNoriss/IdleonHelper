@@ -6,6 +6,13 @@ import type { Total } from "@/shared/construction/totals";
 import type { ListedCog } from "@/shared/construction/trash-list";
 import type { FreezeState } from "@/shared/freeze";
 import type {
+  MineheadJob,
+  MineheadSwitches,
+  NextRun as MineheadNextLook,
+  OnDay,
+} from "@/shared/minehead/due";
+import type { MineheadAccount } from "@/shared/minehead/rules";
+import type {
   LastRuns,
   ResearchJob,
   ResearchSwitches,
@@ -186,6 +193,108 @@ export type ResearchAutoState = {
 /** Research Points on screen that the Save does not explain (#420). */
 export type ResearchHiddenPoints = { character: number; points: number };
 
+/** One level of one Minehead upgrade (by index), and what the plan says it
+ *  costs. */
+export type MineheadBuy = { upgrade: number; level: number; cost: number };
+
+/** The Minehead Script's modes with their args. `auto` is Minehead Auto with
+ *  its switches, all on when left out. `finish` plays an unfinished
+ *  game to its end and nothing more, `play` all daily tries. `buy` takes the
+ *  list the page showed when its button was pressed, and buys that and nothing
+ *  else. */
+export type MineheadArgs =
+  | ["auto", MineheadSwitches?]
+  | ["finish"]
+  | ["play"]
+  | ["buy", MineheadBuy[]];
+
+/** An unfinished game as the app last saw it. What only a look for one saw is
+ *  null but for the time. */
+export type UnfinishedMineheadGame = {
+  hp: number | null;
+  lives: number | null;
+  /** From 1, counted since the app first played in it. */
+  turn: number | null;
+  /** Epoch ms. */
+  seenAt: number;
+  /** The app pressed its START. With playing switched off any other is left to
+   *  the player. */
+  byApp: boolean;
+};
+
+/** What the game showed on its tabs and no Save holds (ADR 0074). */
+export type MineheadMeasured = {
+  /** Epoch ms. */
+  seenAt: number;
+  /** The character in play, by its index: all of it is dropped with another. */
+  character: number;
+  baseDamage: number;
+  /** null when it did not read. */
+  currencyPerHour: number | null;
+  /** The server value in every HP from the 11th Opponent on; null before. */
+  serverHp: number | null;
+  /** The server value in every cost from the 11th upgrade on; null before a row
+   *  of one was read. */
+  serverCost: number | null;
+  /** With what both numbers were seen, by the Save of then. */
+  account: MineheadAccount;
+};
+
+/** The daily tries left on the Opponent tab. They stand until a newer Save
+ *  shows them. */
+export type MineheadTriesSeen = {
+  left: number;
+  /** Epoch ms. */
+  seenAt: number;
+  /** The game's clock in the last Save of then, in seconds. */
+  saveClock: number | null;
+};
+
+/** The numbers of the tabs that the last Runs could not read, so that they
+ *  started no game. */
+export type MineheadUnread = {
+  /** By its name: in how many Runs in a row. */
+  runs: Readonly<Record<string, number>>;
+  /** Of the last such Run, epoch ms. */
+  at: number;
+  /** The next daily reset then, by the game's clock in ms; null when the Save
+   *  did not say. */
+  reset: number | null;
+};
+
+/** Minehead as the app knows it beside the Save. */
+export type MineheadState = {
+  /** null when none stands, as far as the app has seen. */
+  unfinished: UnfinishedMineheadGame | null;
+  /** Since when nothing is bought because the Hits did not fit the rules
+   *  (ADR 0074); epoch ms. Kept over a restart of the app. */
+  buyingStoppedAt: number | null;
+  /** Kept over a restart of the app, as are the tries. */
+  measured: MineheadMeasured | null;
+  triesSeen: MineheadTriesSeen | null;
+  /** null once every number read. */
+  unread: MineheadUnread | null;
+  /** The last trip of Minehead Auto made only to buy, with playing switched
+   *  off: there is one a day. */
+  boughtOn: OnDay | null;
+};
+
+/** What Minehead Auto does now, and what it said last (#572). */
+export type MineheadAutoState = {
+  /** The Queue item's id: one Minehead session each. */
+  sessionId: string;
+  /** null between its Runs. */
+  running: "look" | "plan" | MineheadJob | "home" | null;
+  /** The Minehead game it plays now in this Run, from 1; 0 before the first. */
+  game: number;
+  /** When it looks at the Save again, and why then; null while it runs. */
+  nextLook: MineheadNextLook | null;
+  /** What the last Run found or did; null before the first. */
+  said: string | null;
+  /** What went wrong in the last Run; null when nothing did. */
+  failure: string | null;
+};
+
 export type WeeklyBattleStep = {
   stepName: string;
   steps: number[];
@@ -221,6 +330,7 @@ export type ScriptMap = {
     args: [SushiMode, SushiSettings?, SushiUpgradeBuy[]?];
     result: undefined;
   };
+  "world7.minehead.minehead": { args: MineheadArgs; result: undefined };
   "world7.research.research": { args: ResearchArgs; result: undefined };
   "world3.construction.construction": {
     args: ConstructionArgs;
@@ -369,4 +479,7 @@ export type AppState = {
   researchHiddenPoints: ResearchHiddenPoints | null;
   /** null until Research Auto was started. */
   researchAuto: ResearchAutoState | null;
+  minehead: MineheadState;
+  /** null until Minehead Auto was started. */
+  mineheadAuto: MineheadAutoState | null;
 };

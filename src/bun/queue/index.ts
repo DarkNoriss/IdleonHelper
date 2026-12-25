@@ -8,6 +8,7 @@ import {
   LOCAL_SAVE_WORKER_FILE,
 } from "../local-save/local-save-thread";
 import { workersDir } from "../paths";
+import { mineheadKeepsWayHome } from "../scripts/world7/minehead/app-memory";
 import { researchKeepsWayHome } from "../scripts/world7/research/app-memory";
 import { setState } from "../state-hub";
 import { beginRun, endRun, keptFrameDirFor, logger } from "../utils/index";
@@ -33,7 +34,7 @@ const queueFreeze = createQueueFreeze({
   publish: freezeBoard.setActivity,
   publishSwitch: freezeBoard.setRestartOn,
   addNotice: freezeBoard.addNotice,
-  leavesAuto: researchKeepsWayHome,
+  leavesAuto: () => researchKeepsWayHome() || mineheadKeepsWayHome(),
   keptFrameDir: keptFrameDirFor,
   engine: () => queueEngine,
   onBack: (back) => queueEngine.gameIsBack(back),

@@ -211,6 +211,7 @@ describe("what cannot be read is unknown", () => {
       square166: null,
       sushiKinds: null,
       summereadingLevel: null,
+      damageArtifact: null,
       depthChargeCuts: {
         superBit66: null,
         cloud41: null,
@@ -242,6 +243,12 @@ describe("what cannot be read is unknown", () => {
     const minehead = parsed(research(7, (state) => state.with(9, null)));
     expect(minehead.jellyBosses).toBeNull();
     expect(minehead.summereadingLevel).toBe(210);
+  });
+
+  it("reads the tier of the Sailing artifact that raises base damage", () => {
+    const Sailing = JSON.stringify([[], [], [], only(38, 5)]);
+    expect(parsed({ Sailing }).damageArtifact).toBe(5);
+    expect(parsed({ Sailing: "" }).damageArtifact).toBeNull();
   });
 
   it("does not know the doubled upgrades when one entry is unreadable", () => {

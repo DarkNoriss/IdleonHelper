@@ -61,7 +61,9 @@ Owned = `Menagerie[3][8]` + 3 with `BundlesReceived.ban_l` + companion 149 (1, o
 
 When `TimeAway.ShopRestock` ([research.md](research.md#clocks)) reaches 0, the game **sets** `Research[7][8]` to `3 + level of square 147` (game code). Unused tries are lost, and several days away give one day's tries. The **Observation rolls** come back in the same second.
 
-The dashboard shows the tries left as a **Daily allowance** (`src/shared/daily-allowance.ts`), while Minehead is open and an **Opponent** is left. If one of these three cannot be read, it shows none.
+The dashboard shows the tries left as a **Daily allowance** (`src/shared/daily-allowance.ts`), while Minehead is open and an **Opponent** is left. If one of these three cannot be read, it shows none. The `play` mode sees the tries on the **Opponent** tab before each **Minehead game** and after it (#569). What it saw stands, on the dashboard and the **Minehead page**, until a Save comes that the game wrote later: one written at least 5 minutes after the look (`src/shared/save-lag.ts`, as for the Jewel Cogs), with another `TimeAway.GlobalTime` than the Save of then.
+
+**What is due** (#571, `src/shared/minehead/due.ts`) is decided from the same fields. The reset by our clock is when the app got the Save plus `TimeAway.ShopRestock`, as the game's clock can be slow. Once that has passed, a Save with no tries left is taken for one of the old day, until a newer one comes. Something that holds for the rest of the day ends when a Save's `TimeAway.GlobalTime` reaches the reset that was next then. The active character's `CurrentMap`, `KLA`, `InventoryOrder` and `BuffsActive` ([world-map.md](world-map.md#keys)) say whether it can go to the World 7 town.
 
 ## When the Save shows a game
 
@@ -80,7 +82,7 @@ All game code, but for the win and the try given back, which were seen on the sc
 
 ## Base damage and Mine Currency per hour
 
-Both are **measured on the screen** (ADR 0074), so the parser reads only what splits a measured number for the next level of an upgrade: `Tower[23]`, beside the levels and the best **Hit**. It reads `Sushi[5]` for the discount on every upgrade. The other terms are here for whoever adds them up. All are game code, 2026-12-24.
+Both are **measured on the screen** (ADR 0074), so the parser reads little more than what splits a measured number for the next level of an upgrade: `Tower[23]`, beside the levels and the best **Hit**. One case adds base damage up from the Save: an **unfinished game** of which the app remembers nothing, until its first **Hit** shows the true one (ADR 0075, `src/shared/minehead/base-damage.ts`). For that the parser reads `Sailing[3][38]` too. It reads `Sushi[5]` for the discount on every upgrade. The other terms are here for whoever adds them up. All are game code, 2026-12-24.
 
 | Key                     | Type / unit   | Meaning                                                                                                                                       | Confidence |
 | ----------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
@@ -99,9 +101,9 @@ Both are **measured on the screen** (ADR 0074), so the parser reads only what sp
 | `Atoms[13]`             | int, level    | `Atom13`: 1% a level. The 8th **Opponent** opens it                                                                                           | game code  |
 | `Meals`                 | -             | `Meal`: the bonus of the meal "Divorce Cake". What raises meals was not followed                                                              | game code  |
 
-`Tower[23]` is the level of the Summereading Shrine ([construction.md](construction.md#buildings)). The Sample Save has 210, a `Coral` of 50, and with that the levels bought take base damage from 5,870 to 9,522, as seen live (#539).
+`Tower[23]` is the level of the Summereading Shrine ([construction.md](construction.md#buildings)). The Sample Save has 210, a `Coral` of 50, and with that the levels bought take base damage from 5,870 to 9,522, as seen live (#539). 5,870 also needs `Sailing[3][38]` at 5. That is worked out from the number on the screen, not read: the Sample Save's `Sailing` is empty until the next refresh from a raw Save.
 
-`OptLacc`, `BundlesReceived` and `companion.l` stay `unknown` in the [key index](README.md#the-sample-save), as they hold purchases. `Sailing`, `RoyalG`, `RoyalMaps`, `ArcadeUpg`, `Meals` and `TaskZZ0` stay `unknown` too: nothing reads them for Minehead.
+`OptLacc`, `BundlesReceived` and `companion.l` stay `unknown` in the [key index](README.md#the-sample-save), as they hold purchases. `RoyalG`, `RoyalMaps`, `ArcadeUpg`, `Meals` and `TaskZZ0` stay `unknown` too: nothing reads them for Minehead.
 
 ## Formulas
 
@@ -135,6 +137,18 @@ currency/hour = G129 * (1 + Event44) * (1 + G148/100) * max(1, Outpost) * (1 + S
 **The two server values**, `A_MineHP` and `A_MineCost`, are in no Save. The game reads them from its own server, and one below 1 counts as 1. Public test Saves of 2026-08-10 to 2026-10-10 have 1.01 and 1.31, and the HP and the costs seen on 2026-12-24 agree with these. They matter only from the 11th **Opponent** and from upgrade 10 on, so an HP or a cost on the screen gives them.
 
 **Mine Currency per hour from two Saves** (#565): the gain in `Research[7][5]` over the game's clock (`TimeAway.GlobalTime`) between two Saves with the same **Minehead upgrades**, the same **Opponents** beaten and at most 15 minutes apart, since the clock goes on while the game is closed and the pay does not. So it is the rate while the game runs. Not compared with the screen yet.
+
+## The Upgrades tab
+
+What the `buy` mode reads instead of the Save (#570, `src/bun/scripts/world7/minehead/upgrades-tab.ts`). From N.js, and on four Frames of #539 unless marked.
+
+- **A row's button tells whether the Minehead Doubler switch is on.** With it off the button is `UPGRADE`, lit when the level can be bought, and grey when it cannot or while the mouse is down on it. With it on, every row shows another picture, and a click there places a **Minehead Doubler** instead (game code; not seen live, as the account owns none). The switch itself is there only with a Minehead Doubler owned.
+- **Costs and the Mine Currency owned** are rounded **up** to three digits from 1,000 on, so the true number is the one shown or up to one step less.
+- **A level shows its last one** behind a slash only for upgrades that have one. At the last level the row says `MAX LV`, with no cost and no currency (game code).
+- **A row above the active character's Research level** shows only the level it needs.
+- **Mine Currency comes in while the shop is open.** When it is paid is **unknown**; the mode allows ten minutes of it on top of what it counts, a `guess`.
+
+**From the screen** (#569): before each **Minehead game** the `play` mode reads base damage, **Mine Currency** per hour and the lives on the Upgrades tab, and HP, **Depth Charges** and tries on the **Opponent** tab (`src/bun/scripts/world7/minehead/tab-numbers.ts`). It keeps base damage, the rate and the server value behind the HP with the time and the levels of the Save of then. So the **Minehead page** can count them for later levels, and it takes the rate from the screen before the one from two Saves. All of it is dropped once a Save has another character in play. `A_MineCost` is measured by the `buy` mode (#570), on the rows from the 11th upgrade on that it goes to: the value held stands while the shown cost fits it, else the one with two decimals that fits is taken (that it has two decimals is a `guess`, as both known values have). With none that fits, nothing is kept. So after another value the next plan has the right costs. `buy` keeps base damage and the rate as well. **Minehead Auto** (#572) reads both the same way, and plans by the Research level of the active character (`Lv0_<n>`, index 20) as the page does.
 
 ## Open questions
 

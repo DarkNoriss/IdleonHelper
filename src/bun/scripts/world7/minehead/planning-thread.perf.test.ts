@@ -6,6 +6,7 @@ import { afterAll, expect, test } from "bun:test";
 import { startGame } from "@/shared/minehead/game";
 import { RICH } from "@/shared/minehead/testing/kits";
 import { SAMPLE } from "@/shared/minehead/testing/sample-account";
+import { toldTime } from "@/shared/testing/told-time";
 import { createCancellationToken } from "../../../utils/cancellation-token";
 import { createMineheadPlanning } from "./planning-thread";
 
@@ -36,5 +37,11 @@ test("the main thread keeps answering while Minehead is planned", async () => {
   await planning.chance(RICH, 9000);
   await planning.buys({ ...SAMPLE, mineCurrency: 100_000 });
   clearInterval(beat);
-  expect(Math.max(longest, performance.now() - last)).toBeLessThan(BUDGET_MS);
+  expect(
+    toldTime(
+      "longest hold while Minehead is planned",
+      Math.max(longest, performance.now() - last),
+      BUDGET_MS
+    )
+  ).toBeLessThan(BUDGET_MS);
 });

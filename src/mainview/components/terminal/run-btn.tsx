@@ -11,6 +11,8 @@ type RunBtnProps<T extends keyof ScriptMap = keyof ScriptMap> = {
   getArgs?: () => ScriptMap[T]["args"];
   disabled?: boolean;
   small?: boolean;
+  /** Quieter while idle, beside a page's main controls. */
+  secondary?: boolean;
   className?: string;
   /**
    * Which Queue items of the Script are this button's, by their args (one
@@ -32,6 +34,7 @@ export const RunBtn = <T extends keyof ScriptMap>({
   getArgs,
   disabled,
   small,
+  secondary,
   className,
   argsMatch,
   isDevDefault = true,
@@ -109,7 +112,9 @@ export const RunBtn = <T extends keyof ScriptMap>({
       "border-primary-dim bg-surface-hi text-amber hover:bg-surface-hi/80",
     idle: isDisabled
       ? "border-border bg-surface text-text-muted opacity-60"
-      : "border-transparent bg-primary text-primary-ink hover:bg-primary-hover",
+      : secondary
+        ? "border-border bg-surface text-text-dim hover:bg-surface-hi"
+        : "border-transparent bg-primary text-primary-ink hover:bg-primary-hover",
   } as const;
 
   return (

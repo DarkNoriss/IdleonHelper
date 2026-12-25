@@ -8,7 +8,7 @@ import type { ShakerKind } from "./sushi/shakers";
 /** Something that is lost at the daily reset when it is not used. */
 export type DailyAllowance = {
   allowance: "gemBossKills" | "jewelCogs" | "minehead";
-  /** By the Save. It stands until a newer Save, also past `lostAt`: the game's
+  /** By the Save, but for daily tries seen since. It stands until a newer Save, also past `lostAt`: the game's
    *  clock can be hours behind ours. */
   left: number;
   /** How many the account has a day, by the Save, for a tile that says how many
@@ -107,7 +107,7 @@ export const dailyOf = (numbers: DailyNumbers): Daily => {
       blockedBy: null,
       lostAt,
       page: "world7/minehead",
-      script: null,
+      script: { id: "world7.minehead.minehead", mode: "play" },
     });
   }
   const short =
@@ -125,6 +125,23 @@ export const dailyOf = (numbers: DailyNumbers): Daily => {
       : null,
   };
 };
+
+/** With the daily tries as they were seen in the game, which are newer than the
+ *  Save until the next one. */
+export const withTriesSeen = (
+  daily: Daily,
+  triesSeen: { left: number } | null
+): Daily =>
+  triesSeen === null
+    ? daily
+    : {
+        ...daily,
+        allowances: daily.allowances.map((entry) =>
+          entry.allowance === "minehead"
+            ? { ...entry, left: triesSeen.left }
+            : entry
+        ),
+      };
 
 /** The Save with the Jewel Cogs that the `collect` mode saw since: a Save is
  *  minutes behind the game. */

@@ -20,6 +20,7 @@ import { createReplayGame, type Replay } from "../../../game/replay-game";
 import { bindSave, type RunSave } from "../../../save/run-save";
 import type { SaveSnapshot } from "../../../save/save-holder";
 import { createCancellationToken } from "../../../utils/cancellation-token";
+import { UnfinishedGameStands } from "../../_shared/unfinished-game";
 import {
   type AutoMemory,
   COOK_BUTTON,
@@ -28,6 +29,7 @@ import {
   runAutoCycle,
 } from "./auto";
 import { createFrozenState, type FrozenState } from "./frozen";
+import { runSushiMode } from "./sushi-modes";
 import { VERIFY_TIMEOUT_MS } from "./sushi-modes";
 import {
   SUSHI_CLICK_OPTIONS,
@@ -386,5 +388,51 @@ describe("a Board wait that times out", () => {
     expect(
       lines.map((l) => l.msg).filter((m) => /re-plan|Frozen/.test(m))
     ).toEqual([]);
+  });
+});
+
+describe("while an unfinished Minehead game stands", () => {
+  const games = () => {
+    const token = createCancellationToken();
+    const replay = createReplayGame(
+      recording([], [saveRead(dir, playing({ rows: ["5 4 ."], fuel: 1 }))]),
+      { token }
+    );
+    const lines: string[] = [];
+    return {
+      replay,
+      lines,
+      run: {
+        game: replay.game,
+        save: bindSave(replay.save, token),
+        token,
+        overlay: createUpgradeOverlay(),
+        log: (_: string, msg: string) => lines.push(msg),
+        now: () => NOW,
+        noGameStands: () => Promise.reject(new UnfinishedGameStands(true)),
+      },
+    };
+  };
+
+  test("a Cycle looks at nothing, sends nothing, and comes back", async () => {
+    const { replay, lines, run: deps } = games();
+    const cycle = await runAutoCycle({
+      ...deps,
+      settings: noShop,
+      memory: createAutoMemory(),
+      frozen: createFrozenState(),
+    });
+    expect(replay.input).toEqual([]);
+    expect(lines.join()).toContain("an unfinished Minehead game stands");
+    expect(cycle.summary.result).toBe("failed");
+    expect(cycle.nextRunAt).toBeGreaterThan(NOW);
+  });
+
+  test("another mode ends with why", async () => {
+    const { replay, run: deps } = games();
+    await expect(runSushiMode({ ...deps, mode: "park" })).rejects.toThrow(
+      "an unfinished Minehead game stands"
+    );
+    expect(replay.input).toEqual([]);
   });
 });
