@@ -3,7 +3,11 @@ import { describe, expect, it } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { parseDaily } from "@/parsers/daily";
-import { withJewelCogsSeen, withTriesSeen } from "@/shared/daily-allowance";
+import {
+  withJewelCogsSeen,
+  withParticlesBlocked,
+  withTriesSeen,
+} from "@/shared/daily-allowance";
 import type { RawJson } from "@/types/raw-json";
 import sampleSave from "../../../../docs/game-data/sample-save.json";
 import { DailyBlock, dailyTiles } from "./daily-block";
@@ -331,6 +335,28 @@ describe("the Alchemy tile", () => {
     expect(tiles(alchemy({ left: 3, ageSeconds: 9 * 3600 }))).toEqual([
       "alchemy 3 Particle upgrades left today, the daily reset may have passed since this Save",
     ]);
+  });
+
+  it.each([
+    ["tooFewParticles", "too few particles"],
+    ["tooLittleLiquid", "too little liquid"],
+    ["noOpenBubble", "no bubble dear enough"],
+  ] as const)("says why when not one can be used: %s", (blockedBy, words) => {
+    const state = alchemy({ left: 12 })!;
+    expect(tiles(withParticlesBlocked(state, blockedBy))).toEqual([
+      `alchemy 12 Particle upgrades left today, ${words}, ${RESET}`,
+    ]);
+    expect(
+      tiles(withParticlesBlocked(alchemy({ left: 0 })!, blockedBy))
+    ).toEqual([]);
+  });
+
+  it("is the plain count when one can be used, or while that is not known", () => {
+    for (const blockedBy of [null, "unknown"] as const) {
+      expect(
+        tiles(withParticlesBlocked(alchemy({ left: 12 })!, blockedBy))
+      ).toEqual([`alchemy 12 Particle upgrades left today, ${RESET}`]);
+    }
   });
 
   it("stands between the boss-farmer's and Construction's, and opens its page", () => {
