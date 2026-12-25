@@ -1,6 +1,6 @@
 # A Daily step says how it ended, a failed one holds nothing up, and each Auto waits only for its own step
 
-_#618, #626 and #619 of map #615. Not built. Builds on ADR 0090, 0091 and 0092._
+_#618, #626 and #619 of map #615. The four Autos return how their Run ended (#672); nothing reads it yet, and the rest is not built. Builds on ADR 0090, 0091 and 0092._
 
 The **Daily plan** has to get through the day with nobody watching, beside Autos that look for work of their own all day. Three rules follow from that.
 
@@ -43,4 +43,6 @@ A long step is never cut off from outside: a cancelled Run leaves the character 
 ## Consequences
 
 - The Sushi Station waits for as long as the hunt takes, about 60 minutes at most. If it plays back to back, that is **Progress** lost each day.
-- The Autos have to return how they ended beside when they come back.
+- The Autos return how they ended beside when they come back (`AutoResult`, #672). A Run that did some jobs and could not tell what is due for another, for want of a **Save**, says failed: not all of it is done. A Minehead buy that could not be planned is no such job once the tries are played. When the Auto comes back does not follow from this.
+- Asked for the Jewel Cogs alone, Construction Auto says failed while some are left that it could not take, for want of Ulti Cogs or of a free Spare place too: "nothing due" would count as done. It is not "more today", as the Run asks for no time of its own to come back, and the one more try at the end of the plan fits.
+- **Taking Jewel Cogs can put off the trashing.** Trash goes only by a **Save** written after the last change to the Cogs. A full **Construction Cycle** that comes after such a Run and before that Save skips the trash, and the next full one comes up to 4 hours later. Its Run says failed. Nothing is lost by it but room for Cogs in the meantime.

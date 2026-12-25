@@ -38,6 +38,18 @@ describe("waiting items", () => {
     expect(html).not.toContain("queue is empty");
   });
 
+  test("says of an Auto that came back what it waits for", () => {
+    const html = (waitsForSave?: true) =>
+      renderToStaticMarkup(
+        createElement(WaitingItems, {
+          items: [{ ...item("Research"), waitsForSave }],
+          onRemove: () => {},
+        })
+      );
+    expect(html(true)).toContain("waits for a new Save");
+    expect(html()).not.toContain("waits for a new Save");
+  });
+
   test("says that the queue is empty only when it is", () => {
     expect(shown()).toContain("queue is empty");
   });

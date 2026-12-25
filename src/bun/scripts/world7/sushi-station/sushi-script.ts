@@ -6,7 +6,7 @@ import { setState } from "../../../state-hub";
 import { logger } from "../../../utils/index";
 import { runContext } from "../../../utils/run-context";
 import { keptFrameDirFor } from "../../../utils/transcript-sink";
-import { defineScript } from "../../define-script";
+import { defineScript, isAutoMode } from "../../define-script";
 import { noGameStands } from "../minehead/app-memory";
 import { sushiSessions } from "./app-sessions";
 import { type AutoCycle, forgetGame, runAutoCycle } from "./auto";
@@ -70,6 +70,7 @@ export default defineScript<
 >({
   id: "world7.sushiStation.sushi",
   name: "Sushi Station",
+  isAuto: isAutoMode,
   // The `upgrade` list says "one more level", not which: it would buy again.
   startsOver: ([mode]) => SUSHI_MODES.includes(mode) && mode !== "upgrade",
   // A Cycle that was cut off never ends: the page goes back to the plan.

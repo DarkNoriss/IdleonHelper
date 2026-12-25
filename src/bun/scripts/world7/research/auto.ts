@@ -53,6 +53,7 @@ import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { endsHere } from "../../_shared/away/go-away";
 import type { BackFromBefore } from "../../_shared/away/way-home";
 import { FrozenFrames } from "../../_shared/back-off";
+import type { AutoResult, WorkEnd } from "../../define-script";
 import type { AutoMemory } from "./auto-memory";
 import { createBuyWork } from "./buy";
 import { createLensWork } from "./lenses";
@@ -115,6 +116,16 @@ const NO_SAVE_WAIT_MS = 5 * MINUTE_MS;
 const CACHED_WAIT_MS = MINUTE_MS;
 /** A find on the last roll of the day shows in the next Save. */
 const MAYBE_FOUND_WAIT_MS = CLOUD_WRITE_INTERVAL_MS + MINUTE_MS;
+const OLD_SAVE = "the Save is from before the app started";
+const NO_PLAN = "nothing could be planned";
+
+/** What went wrong, or could not be told, and can be tried again. */
+const failedWork = (why: string, mayTryAgain = true): WorkEnd => ({
+  kind: "failed",
+  why,
+  mayTryAgain,
+});
+
 /** Points can come in while they are spent (square 50). */
 const BUY_ROUNDS = 3;
 
@@ -135,12 +146,12 @@ export const beforeAuto = async (
     keepWayHome: () => void;
   },
   beforeMode: () => Promise<BackFromBefore | null>
-): Promise<{ before: BackFromBefore } | { nextRunAt: number }> => {
+): Promise<{ before: BackFromBefore } | AutoResult> => {
   auto.begin(sessionId);
-  const comeBack = (at: number, failure: string) => {
+  const comeBack = (at: number, failure: string): AutoResult => {
     keepWayHome();
     auto.ends(at, failure);
-    return { nextRunAt: at };
+    return { nextRunAt: at, work: failedWork(failure) };
   };
   try {
     const before = await beforeMode();
@@ -167,20 +178,22 @@ export const beforeAuto = async (
   }
 };
 
-export const runResearchAuto = async (
-  deps: AutoDeps
-): Promise<{ nextRunAt: number }> => {
+export const runResearchAuto = async (deps: AutoDeps): Promise<AutoResult> => {
   const { log, now, memories, auto, switches } = deps;
   auto.begin(deps.sessionId);
-  const comeBack = (at: number, failure: string | null = null) => {
+  const comeBack = (
+    at: number,
+    work: WorkEnd,
+    failure: string | null = null
+  ): AutoResult => {
     auto.ends(at, failure);
-    return { nextRunAt: at };
+    return { nextRunAt: at, work };
   };
 
   const research = researchNow(deps);
   if (typeof research === "string") {
     log("info", `nothing done: ${research}`);
-    return comeBack(now() + NO_SAVE_WAIT_MS);
+    return comeBack(now() + NO_SAVE_WAIT_MS, failedWork(research));
   }
   const { character } = research;
   const savedNow = (): SavedAccount => ({
@@ -327,6 +340,43 @@ export const runResearchAuto = async (
     }
   };
 
+  /** How a Run ended in which nothing went wrong. A job that the Save does not
+   *  tell of was not done, whatever else was. */
+  const workWithout = (
+    by: Verdicts,
+    jobs: readonly ResearchJob[],
+    otherwise: WorkEnd
+  ): WorkEnd => {
+    const { secondsToReset } = research.saved().research;
+    const isDayOver =
+      secondsToReset !== null &&
+      research.savedAt() + secondsToReset * 1000 <= now();
+    const isOpen = (job: ResearchJob): boolean => {
+      const { due, why } = by[job];
+      return (
+        (due === null && why.kind !== "planning") ||
+        why.kind === "formulaOff" ||
+        // What failed is not over with because its new try waits.
+        (why.kind === "settled" && why.found === "contradicted") ||
+        (isDayOver && why.kind === "noRoll")
+      );
+    };
+    const open = jobs.filter(isOpen);
+    const texts = open.map(
+      (job) =>
+        `${JOB_NAMES[job]}: ${by[job].why.kind === "noRoll" ? "the daily reset has passed, and the Save does not show the new rolls yet" : dueWords(by[job]).why}`
+    );
+    return open.length === 0
+      ? otherwise
+      : failedWork(
+          texts.join("; "),
+          // Only a new start of Research Auto clears that.
+          open.some((job) => by[job].why.kind !== "formulaOff")
+        );
+  };
+  const whyNotDue = (by: Verdicts): string =>
+    JOBS.map((job) => `${JOB_NAMES[job]}: ${dueWords(by[job]).why}`).join("; ");
+
   const verdicts = await decideNow();
   const lookAgain = (): number =>
     nextLook({
@@ -347,25 +397,25 @@ export const runResearchAuto = async (
     if (hasNoMove(verdicts)) {
       holdPlan();
     }
-    log(
-      "info",
-      `nothing due: ${JOBS.map((job) => `${JOB_NAMES[job]}: ${dueWords(verdicts[job]).why}`).join("; ")}`
-    );
+    const why = whyNotDue(verdicts);
+    log("info", `nothing due: ${why}`);
     const isPlanLost = answer === "failed";
     if (!isPlanLost) {
       auto.wentWell();
     }
     return comeBack(
       isPlanLost ? now() + auto.waitAfter("failed") * MINUTE_MS : lookAgain(),
-      isPlanLost ? "nothing could be planned" : null
+      isPlanLost
+        ? failedWork(NO_PLAN)
+        : research.builtAt() === 0
+          ? failedWork(OLD_SAVE)
+          : workWithout(verdicts, JOBS, { kind: "nothingDue", why }),
+      isPlanLost ? NO_PLAN : null
     );
   }
   if (research.builtAt() === 0) {
-    log(
-      "info",
-      "the Save is from before the app started: wait for one of now before anything is done"
-    );
-    return comeBack(now() + CACHED_WAIT_MS);
+    log("info", `${OLD_SAVE}: wait for one of now before anything is done`);
+    return comeBack(now() + CACHED_WAIT_MS, failedWork(OLD_SAVE));
   }
 
   // ── The Research Cycle ───────────────────────────────────────────────────
@@ -652,13 +702,23 @@ export const runResearchAuto = async (
       }
       if (failures.size > 0) {
         const minutes = auto.waitAfter("failed");
+        const failure = [...failures.values()]
+          .map((error) => errorMessage(error))
+          .join("; ");
         return comeBack(
           now() + minutes * MINUTE_MS,
-          [...failures.values()].map((error) => errorMessage(error)).join("; ")
+          failedWork(failure),
+          failure
         );
       }
       auto.wentWell();
-      return comeBack(lookAgain());
+      return comeBack(
+        lookAgain(),
+        workWithout(verdictsHere, JOBS, {
+          kind: "nothingDue",
+          why: whyNotDue(verdictsHere),
+        })
+      );
     }
     const stays = await goAway(
       deps,
@@ -699,7 +759,7 @@ export const runResearchAuto = async (
     if (stays !== null) {
       log("warn", `nothing done: ${stays}`);
       const wait = auto.waitAfter("failed");
-      return comeBack(now() + wait * MINUTE_MS, stays);
+      return comeBack(now() + wait * MINUTE_MS, failedWork(stays), stays);
     }
   } catch (error) {
     if (error instanceof OperationCancelledError) {
@@ -786,7 +846,7 @@ export const runResearchAuto = async (
   if (end !== "done") {
     const minutes = auto.waitAfter(end === "frozen" ? "frozen" : "failed");
     log("info", `the Research Cycle ended early: again in ${minutes} minutes`);
-    return comeBack(now() + minutes * MINUTE_MS, why);
+    return comeBack(now() + minutes * MINUTE_MS, failedWork(why ?? end), why);
   }
   auto.wentWell();
   log(
@@ -796,6 +856,18 @@ export const runResearchAuto = async (
   return comeBack(
     mayHaveFound
       ? Math.min(lookAgain(), now() + MAYBE_FOUND_WAIT_MS)
-      : lookAgain()
+      : lookAgain(),
+    formulaOff !== null
+      ? failedWork(
+          dueWords({ due: false, why: { kind: "formulaOff" } }).why,
+          false
+        )
+      : (answer as PlanAnswer | "failed" | null) === "failed"
+        ? failedWork(NO_PLAN)
+        : workWithout(
+            decide("pending"),
+            JOBS.filter((job) => !played.has(job)),
+            { kind: "done" }
+          )
   );
 };

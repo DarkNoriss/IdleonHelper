@@ -436,6 +436,11 @@ describe("a Cycle without Tier Vision", () => {
     expect(lines.map((l) => l.msg)).toContain(
       "sushi-auto: the SUSHI tab did not come back after shopping"
     );
+    expect(cycle.work).toEqual({
+      kind: "failed",
+      why: "the SUSHI tab did not come back after shopping",
+      mayTryAgain: true,
+    });
   });
 
   test("the bucks on screen win over the Save's (ADR 0047): the shop spends from the read, the summary and memory keep the end read", async () => {
@@ -525,6 +530,7 @@ describe("a Cycle without Tier Vision", () => {
     ]);
     expect(cycle.nextRunAt).toBe(NOW + 60 * MIN);
     expect(cycle.summary.result).toBe("done");
+    expect(cycle.work).toEqual({ kind: "done" });
     expect(lines.map((l) => l.msg)).toEqual([
       "sushi-auto: shop — no Research gate remembered: the UPGRADE tab opens",
       "sushi-auto: Research gate — rows from 18 (Fastburn Fuel III) show a RESEARCH LV 41 banner",
@@ -949,6 +955,7 @@ describe("a full Cycle", () => {
       click(COOK_BUTTON),
     ]);
     expect(cycle.nextRunAt).toBe(NOW + 60 * MIN);
+    expect(cycle.work).toEqual({ kind: "done" });
     expect(cycle.summary).toMatchObject({
       start: NOW,
       end: NOW,
@@ -1733,6 +1740,33 @@ describe("the next-run time", () => {
     expect(replay.input).toEqual([]);
     expect(cycle.nextRunAt).toBe(NOW + 5 * MIN);
     expect(lines[0]!.msg).toStartWith("sushi-auto: stop — no Save yet");
+    expect(cycle.work).toEqual({
+      kind: "failed",
+      why: expect.stringContaining("no Save yet"),
+      mayTryAgain: true,
+    });
+  });
+
+  test("a Priority the station cannot play leaves the Bursts out, and the rest of the Cycle is done", async () => {
+    const { cycle } = await run(
+      recording(
+        [
+          {
+            looks: [
+              ...readyLooks(),
+              boardLook(["5 . ."]),
+              fuelBarLook(2),
+              firesLook(),
+              gloveLook("off"),
+            ],
+          },
+        ],
+        [saveRead(dir, playing({ rows: ["5 . ."], fuel: 1 }))]
+      ),
+      { ...noShop, letScriptPickCookTier: false, priority: "combo-record" }
+    );
+    expect(cycle.summary.result).toBe("refused");
+    expect(cycle.work).toEqual({ kind: "done" });
   });
 
   test("cancelled mid-Cycle: the cancel goes through, no next-run time", async () => {
