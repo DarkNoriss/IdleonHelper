@@ -246,7 +246,7 @@ describe("two items asked for: the one asked for last goes first", () => {
       q.runNext(name === "a" ? a : b);
     }
     await advance(100);
-    expect(q.runs.map(([, args]) => args[0])).toEqual(ran);
+    expect(q.runs.map(([, args]) => args[0])).toEqual([...ran]);
     expect(q.ends).toEqual([COMPLETED, COMPLETED]);
   });
 });
@@ -341,10 +341,7 @@ describe("the asker is told how the Run ended", () => {
       await q.freeze(true);
       await advance(100);
       expect(q.ran()).toEqual(["auto", "once", "auto"]);
-      expect(q.ends).toEqual([
-        { how: "cut-off", startsOver: true },
-        COMPLETED,
-      ]);
+      expect(q.ends).toEqual([{ how: "cut-off", startsOver: true }, COMPLETED]);
     });
 
     test("and removed before it started over", async () => {
