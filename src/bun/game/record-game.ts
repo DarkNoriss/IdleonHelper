@@ -251,6 +251,17 @@ export const recordGame = (
         options?.saveFrameTo
       ),
 
+    readTexts: (request, options) =>
+      looked(
+        (saveFrameTo) => inner.readTexts(request, { ...options, saveFrameTo }),
+        (result) => ({
+          op: "readTexts",
+          request: copy(request),
+          result: copy(result),
+        }),
+        options?.saveFrameTo
+      ),
+
     // Recorded as the replay adapter reads it: a `waitFor` look, then a
     // `click` input when something was seen.
     clickWhenSeen: async (target, options) => {

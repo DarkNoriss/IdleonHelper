@@ -4,7 +4,13 @@
 // exactly, and some letters differ in a single pixel ("h" and "k"), so only an
 // exact match is accepted.
 
-import type { ReadTextRequest, Rect, TextGlyph } from "../../game/game";
+import type {
+  Point,
+  ReadTextRequest,
+  ReadTextsRequest,
+  Rect,
+  TextGlyph,
+} from "../../game/game";
 
 const named = (dir: string, names: Record<string, string>): TextGlyph[] =>
   Object.entries(names).map(([name, text]) => ({
@@ -108,10 +114,10 @@ export const numberText = (region: Omit<Rect, "height">): ReadTextRequest => ({
   accept: EXACT,
 });
 
-/** The letter of a number printed on a Cog whose fill starts in this column;
- *  `y` is the row above the digits. */
-export const cogLetter = (x: number, y: number): ReadTextRequest => ({
-  region: { x, y, width: 1, height: 10 },
+/** Letters of numbers printed on Cogs, each by the column where its fill
+ *  starts; `y` is the row above the digits. */
+export const cogLetters = (starts: readonly Point[]): ReadTextsRequest => ({
+  regions: starts.map(({ x, y }) => ({ x, y, width: 1, height: 10 })),
   glyphs: COG_GLYPHS,
   fillV: FILL_V,
   accept: EXACT,

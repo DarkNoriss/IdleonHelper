@@ -1,0 +1,17 @@
+{
+  "id": "req-1",
+  "runId": "run-1",
+  "op": "readTexts",
+  "deadlineMs": 10000,
+  "regions": [
+    { "x": 11, "y": 136, "width": 1, "height": 10 },
+    { "x": 17, "y": 136, "width": 1, "height": 10 }
+  ],
+  "glyphs": [
+    { "text": "1", "image": "C:/assets/ui/text/cog/digit_1.png" },
+    { "text": "3", "image": "C:/assets/ui/text/cog/digit_3.png" }
+  ],
+  "fillV": 200,
+  "accept": { "maxDistance": 0, "margin": 1 },
+  "frame": "C:/recordings/run-1/frames/000.png"
+}

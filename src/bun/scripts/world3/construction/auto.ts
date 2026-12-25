@@ -53,7 +53,8 @@ import { collect, noneCollected } from "./collect-mode";
 import { readTotals } from "./construction-screen";
 import { noFlagMoved, placeFlags } from "./flags-mode";
 import { watchFrozen } from "./frozen-game";
-import { type Goer, trash, type TrashingDeps } from "./trash-mode";
+import type { Goer } from "./page-proof";
+import { trash, type TrashingDeps } from "./trash-mode";
 import type { TrimmedMemory } from "./trimmed-memory";
 import {
   closeConstruction,

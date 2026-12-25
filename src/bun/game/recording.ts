@@ -23,12 +23,14 @@ import type {
   Point,
   ReadSlotsRequest,
   ReadTextRequest,
+  ReadTextsRequest,
   ScrollOptions,
   Sighting,
   SlotsRead,
   Target,
   Targets,
   TextRead,
+  TextsRead,
 } from "./game";
 
 export const RECORDING_VERSION = 1;
@@ -67,6 +69,7 @@ export type RecordedLook = (
   | { op: "classify"; request: ClassifyRequest; result: Classification[] }
   | { op: "readSlots"; request: ReadSlotsRequest; result: SlotsRead }
   | { op: "readText"; request: ReadTextRequest; result: TextRead }
+  | { op: "readTexts"; request: ReadTextsRequest; result: TextsRead }
   | { op: "snapshot"; matcher?: Matcher; path: string }
   | { op: "sessionLocked"; locked: boolean }
 ) & {

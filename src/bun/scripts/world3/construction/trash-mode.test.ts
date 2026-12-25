@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import sampleSave from "../../../../../docs/game-data/sample-save.json";
+import { placeText } from "../../../../shared/construction/place-words";
 import { planCogs } from "../../../../shared/construction/plan";
 import { constructionCogs, EMPTY } from "../../../../shared/construction/rules";
 import {
@@ -14,6 +15,8 @@ import type { RawJson } from "../../../../types/raw-json";
 import type { ExitCleanup } from "../../define-script";
 import { type BoardJob, boardJob } from "./board-job";
 import { createCogMemory } from "./cog-memory";
+import { cogPoint } from "./cog-places";
+import { TRASH } from "./construction-screen";
 import { type CogsOptions, createCogsSim } from "./testing/cogs-sim";
 import { runTrash } from "./trash-mode";
 
@@ -36,6 +39,8 @@ const listed = (places: readonly number[]): ListedCog[] =>
   places.map((place) => listedCog(place, account.cogs[place]!));
 /** On page 1 and, if there are any, further on. */
 const LIST = [job.trashable[0]!, job.trashable[1]!, job.trashable.at(-1)!];
+/** The proof ends on the last page, so the trashing starts there. */
+const GONE = [LIST[2]!, LIST[0]!, LIST[1]!];
 
 const sim = ({
   list = listed(LIST),
@@ -123,7 +128,7 @@ describe("trashing", () => {
   test("the list goes, and nothing else; trash is off and Construction closed", async () => {
     const run = sim({ at: "world" });
     expect(await run.trash()).toEqual({ trashed: 3, end: "trashed" });
-    expect(run.gone()).toEqual(LIST);
+    expect(run.gone()).toEqual(GONE);
     expect(run.cogs.did).toHaveLength(3);
     expect(run.screen.at).toBe("world");
     expect(run.cogs.switches.trash).toBe(false);
@@ -134,7 +139,46 @@ describe("trashing", () => {
   test("the same with the letters on the Cogs a pixel closer", async () => {
     const run = sim({ letterSpacing: -1 });
     await run.trash();
-    expect(run.gone()).toEqual([...LIST].sort((a, b) => a - b));
+    expect(run.gone()).toEqual(GONE);
+  });
+
+  test("a long list: few Frames a page, and with trash on only listed Cogs are clicked", async () => {
+    const run = sim({ list: listed(job.trashable) });
+    const { game } = run.deps;
+    const letterReads: number[] = [];
+    let oneByOne = 0;
+    const withTrashOn: { x: number; y: number }[] = [];
+    run.deps.game = {
+      ...game,
+      readText: (request) => {
+        oneByOne += request.region.width === 1 ? 1 : 0;
+        return game.readText(request);
+      },
+      readTexts: (request) => {
+        letterReads.push(run.cogs.page);
+        return game.readTexts(request);
+      },
+      click: (point) => {
+        if (run.cogs.switches.trash) {
+          withTrashOn.push(point);
+        }
+        return game.click(point);
+      },
+    };
+    expect((await run.trash()).trashed).toBe(job.trashable.length);
+    expect(run.gone().toSorted((a, b) => a - b)).toEqual([...job.trashable]);
+    expect(run.cogs.did).not.toContain("trash all 15");
+    expect(
+      withTrashOn.filter(({ x, y }) => x !== TRASH.x || y !== TRASH.y)
+    ).toEqual(run.gone().map(cogPoint));
+    expect(oneByOne).toBe(0);
+    // Cogs of the list lie on pages 1 to 7. Twice a page in each display, over
+    // the pages back and forth.
+    const there = [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7];
+    expect(letterReads).toEqual([...there, ...there.toReversed(), ...there]);
+    expect(
+      run.screen.clicks.filter((click) => click.startsWith("page"))
+    ).toHaveLength(4 * 6);
   });
 
   test("a display mode that a stopped Run left is not taken for the player's", async () => {
@@ -149,7 +193,7 @@ describe("trashing", () => {
       loses: (click, nth) => click.startsWith("point") && nth === 1,
     });
     expect((await run.trash()).trashed).toBe(3);
-    expect(run.gone()).toEqual(LIST);
+    expect(run.gone()).toEqual(GONE);
   });
 
   test("the places are remembered as free, and the board is planned with that", async () => {
@@ -205,12 +249,44 @@ describe("what is not trashed", () => {
       (id, place) => place > a! && place >= 108 && id !== EMPTY && id !== a
     );
     [layout[a!], layout[b]] = [layout[b]!, layout[a!]!];
-    const run = sim({ layout });
+    const run = sim({ layout, list: listed(job.trashable) });
     expect((await run.trash()).end).toBe("doubt");
     expect(run.gone()).toEqual([]);
+    expect(run.screen.clicks).not.toContain("switch trash");
     expect(said(run)).toContain("nothing trashed: the Cog on");
     // The next Run needs a newer Save.
     expect(run.memory.now(saved, 0)).toBeNull();
+  });
+
+  test("anything, when two listed Cogs lie on each other's places", async () => {
+    const [a, b] = job.trashable.filter(
+      (place) => account.cogs[place]!.name === account.cogs[LIST[0]!]!.name
+    ) as [number, number];
+    const layout = account.layout.with(a, b).with(b, a);
+    const run = sim({ layout, list: listed(job.trashable) });
+    expect((await run.trash()).end).toBe("doubt");
+    expect(run.gone()).toEqual([]);
+    expect(run.screen.clicks).not.toContain("switch trash");
+    expect(said(run)).toContain(`the Cog on ${placeText(a)} does not show`);
+  });
+
+  test("anything, when the numbers hold only on the first look", async () => {
+    const run = sim();
+    const { game } = run.deps;
+    let reads = 0;
+    run.deps.game = {
+      ...game,
+      readTexts: async (request) => {
+        const { texts } = await game.readTexts(request);
+        reads++;
+        return {
+          texts: reads % 2 === 1 ? texts : texts.map(() => "?"),
+          frame: String(reads),
+        };
+      },
+    };
+    expect((await run.trash()).end).toBe("doubt");
+    expect(run.screen.clicks).not.toContain("switch trash");
   });
 
   test.each(["buildRate", "flaggyRate", "exp"])(
@@ -344,7 +420,7 @@ describe("a page that turns twice", () => {
       await run.trash();
       expect([bad, run.cogs.did]).toEqual([
         bad,
-        [`trash ${from}`, `trash ${place}`],
+        [`trash ${place}`, `trash ${from}`],
       ]);
       expect(run.cogs.switches.trash).toBe(false);
     }
@@ -379,7 +455,8 @@ describe("a page that turns twice", () => {
       expect(run.gone().sort((a, b) => a - b)).toEqual([second, place]);
       expect(run.cogs.did).toHaveLength(2);
       const { clicks } = run.screen;
-      const back = clicks.lastIndexOf("page back");
+      // The turn back from page 3; the last one is the way to page 1.
+      const back = clicks.indexOf("page back", clicks.indexOf("switch trash"));
       const isOff = clicks
         .slice(0, back)
         .filter((click) => click === "switch trash").length;
@@ -388,7 +465,36 @@ describe("a page that turns twice", () => {
         /page 3 of the Spare places shows, not 2: .*turn back/
       );
       // All three numbers are read again.
-      expect(clicks.slice(back)).toContain("display");
+      const proven = clicks.slice(back, clicks.indexOf("switch trash", back));
+      expect(proven.filter((click) => click === "display")).toHaveLength(4);
+    }
+  );
+
+  test.each([0, 1, 2, 3, 4, 5])(
+    "during the proof, before letter read %i: the page is turned back and proven anew",
+    async (nth) => {
+      const run = twice({});
+      const { game } = run.deps;
+      let reads = 0;
+      const provenOn: number[] = [];
+      run.deps.game = {
+        ...game,
+        readTexts: (request) => {
+          // The double on page 3 shows the same picture and numbers.
+          if (reads++ === nth) {
+            run.cogs.page = 3;
+          }
+          provenOn.push(run.cogs.page);
+          return game.readTexts(request);
+        },
+      };
+      expect(await run.trash()).toEqual({ trashed: 1, end: "trashed" });
+      expect(run.cogs.did).toEqual([`trash ${place}`]);
+      expect(said(run)).toContain(
+        "page 3 of the Spare places shows, not 2: turn back"
+      );
+      // Each of the three numbers holds twice on the named page.
+      expect(provenOn.filter((page) => page === 2).length).toBeGreaterThan(5);
     }
   );
 
@@ -405,5 +511,5 @@ test("started with trash on, it is switched off before all else", async () => {
   const run = sim({ switches: { trash: true } });
   await run.trash();
   expect(run.screen.clicks.slice(0, 2)).toEqual(["lava", "switch trash"]);
-  expect(run.gone()).toEqual(LIST);
+  expect(run.gone()).toEqual(GONE);
 });

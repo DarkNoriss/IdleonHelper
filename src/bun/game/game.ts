@@ -216,6 +216,15 @@ export type TextPlace = {
  */
 export type TextRead = { text: string; places: TextPlace[]; frame?: string };
 
+/** Many regions of one Frame, each read as `readText` reads its one. */
+export type ReadTextsRequest = Omit<ReadTextRequest, "region"> & {
+  regions: Rect[];
+};
+
+/** The text of each region, in request order, all off the Frame with this
+ *  hash (as in `SlotsRead`). */
+export type TextsRead = { texts: string[]; frame?: string };
+
 export type SnapshotOptions = { matcher?: Matcher };
 
 export type Snapshot = { path: string };
@@ -244,6 +253,11 @@ export type Game = {
   ): Promise<SlotsRead>;
   /** Read one line of text in a region of one Frame (ADR 0041). */
   readText(request: ReadTextRequest, options?: LookOptions): Promise<TextRead>;
+  /** Read many regions of one Frame, one line of text in each (ADR 0081). */
+  readTexts(
+    request: ReadTextsRequest,
+    options?: LookOptions
+  ): Promise<TextsRead>;
   /**
    * Returns when the click is sent, not when it landed: a stalled game can
    * show it late or lose it. Read the result (docs/game-input.md).

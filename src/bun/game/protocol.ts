@@ -10,10 +10,12 @@ import type {
   Point,
   ReadSlotsRequest,
   ReadTextRequest,
+  ReadTextsRequest,
   Rect,
   Sighting,
   SlotsRead,
   TextRead,
+  TextsRead,
 } from "./game";
 
 /** A Target as sent: image resolved, every default filled in. */
@@ -35,7 +37,7 @@ export type WireClick = { times: number; interval: number; holdTime: number };
 export type SaveFrame = { saveFrameTo?: string };
 
 /**
- * Dev tooling only (ADR 0006), on look, classify, readSlots, snapshot and
+ * Dev tooling only (ADR 0006), on look, classify, the reads, snapshot and
  * template: the absolute path of a saved Frame PNG for the backend to read
  * instead of capturing the Game window. It is not on the Game interface; only Probes
  * send it.
@@ -159,6 +161,10 @@ export type Ops = {
   readText: {
     args: ReadTextRequest & SaveFrame & FrameFile;
     result: TextRead;
+  };
+  readTexts: {
+    args: ReadTextsRequest & SaveFrame & FrameFile;
+    result: TextsRead;
   };
   click: { args: { point: Point } & WireClick; result: null };
   clickAll: {

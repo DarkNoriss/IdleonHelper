@@ -40,6 +40,7 @@ internal static class GameOps
     ("template", TemplateArgs a) => Box(Template(a, ct)),
     ("readSlots", ReadSlotsArgs a) => Box(ReadSlots(a, ct)),
     ("readText", ReadTextArgs a) => Box(ReadText(a, ct)),
+    ("readTexts", ReadTextsArgs a) => Box(ReadTexts(a, ct)),
     ("sessionLocked", SessionLockedArgs) => Task.FromResult<object?>(new SessionLockedResult(Session.IsLocked())),
     ("stillPicture", StillPictureArgs) => Box(LookAtStillPicture(ct)),
     ("keepName", KeepNameArgs a) => Box(KeepName(a, ct)),
@@ -275,11 +276,21 @@ internal static class GameOps
   /// <summary>Reads one line of text on one Frame (ADR 0041).</summary>
   private static async Task<ReadTextResult> ReadText(ReadTextArgs a, CancellationToken ct)
   {
-    var reader = LineReader.Load(a);
+    var reader = LineReader.Load(a.Glyphs, a.FillV, a.Accept);
     using var frame = await SourceFrame(a.Frame, ct);
-    var (text, places) = reader.Read(frame);
+    var (text, places) = reader.Read(frame, [a.Region])[0];
     SaveFrame(frame, a.SaveFrameTo);
     return new ReadTextResult(text, places, Frames.Hash(frame));
+  }
+
+  /// <summary>Reads many regions, all on one Frame (ADR 0081).</summary>
+  private static async Task<ReadTextsResult> ReadTexts(ReadTextsArgs a, CancellationToken ct)
+  {
+    var reader = LineReader.Load(a.Glyphs, a.FillV, a.Accept);
+    using var frame = await SourceFrame(a.Frame, ct);
+    var texts = reader.Read(frame, a.Regions).Select(line => line.Text).ToList();
+    SaveFrame(frame, a.SaveFrameTo);
+    return new ReadTextsResult(texts, Frames.Hash(frame));
   }
 
   private static bool Differs(SlotReadDto before, SlotReadDto now, bool pixels) =>
