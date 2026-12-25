@@ -22,6 +22,7 @@ const row: DueRow = {
   script: { id: SCRIPT, jobs: ["flags"] },
   due: () => null,
   spends: "nothing",
+  startsOn: false,
   page: "dashboard",
   summary: summaryLine("Made up", "done"),
 };
@@ -285,6 +286,19 @@ describe("a plan", () => {
     expect(t.threads.disposed).toBe(1);
     await t.asked[3]!.reply(answer());
     expect(t.asked.length).toBe(4);
+  });
+
+  test("keeps the list updating until it is there", async () => {
+    const t = await looked(
+      answer(told({ state: "not known", waitsForPlan: true }), "key")
+    );
+    expect(t.states.at(-1)).toMatchObject({ isUpdating: true });
+    expect(
+      t.states.filter((state) => state.kind === "ready" && !state.isUpdating)
+    ).toEqual([]);
+    await t.asked[1]!.reply({ key: "key", answer: 1 });
+    await t.asked[2]!.reply(answer());
+    expect(t.states.at(-1)).toMatchObject({ isUpdating: false });
   });
 
   test("of an older Save does not count", async () => {

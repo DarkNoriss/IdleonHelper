@@ -79,6 +79,9 @@ export type DueRow = {
   readonly due: (facts: DueFacts) => Told | null;
   readonly plan?: EntryPlan;
   readonly spends: string;
+  /** Whether the Daily Auto plays it until the player sets its switch: only
+   *  after its live check, and the owner's yes to what it spends (ADR 0092). */
+  readonly startsOn: boolean;
   readonly page: NavigationPage;
   /** Its line in the day's summary. */
   readonly summary: (end: WorkEnd) => string;

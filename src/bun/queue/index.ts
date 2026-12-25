@@ -4,6 +4,8 @@ import {
   getConnectionStatus,
   liveGameControl,
 } from "../backend/backend-client";
+import { createDailyAuto, type DailyAuto } from "../daily-auto/daily-auto";
+import { KEPT_DAILY_FILE } from "../daily-auto/kept-daily";
 import type { AutoFacts } from "../due-list/entry";
 import { createAppDueList } from "../due-list/index";
 import { DUE_TABLE } from "../due-list/table";
@@ -15,6 +17,7 @@ import {
   LOCAL_SAVE_WORKER_FILE,
 } from "../local-save/local-save-thread";
 import { workersDir } from "../paths";
+import { secondsToResetOf } from "../save/game-clock";
 import { saveHolder } from "../save/save-holder";
 import { mineheadKeepsWayHome } from "../scripts/world7/minehead/app-memory";
 import { researchKeepsWayHome } from "../scripts/world7/research/app-memory";
@@ -63,15 +66,20 @@ let keptAutos: ReturnType<typeof createKeptAutos> | null = null;
 /** What the player set for each Auto, as the view last said it. */
 const autoSettings = new Map<string, Record<string, unknown>>();
 
+/** Null until `bringBackAutos`, as above. */
+let dailyAuto: DailyAuto | null = null;
+
+/** The args an Auto that is off would be started with. */
+const offArgs = (scriptId: string): readonly unknown[] | null => {
+  const settings = autoSettings.get(scriptId);
+  return settings === undefined
+    ? (keptAutos?.argsOf(scriptId) ?? null)
+    : ["auto", settings];
+};
+
 /** Each Auto with its args: those it runs with, or would be started with. */
 const autosNow = (): Record<string, AutoFacts> => {
   const { queue } = queueEngine.get();
-  const offArgs = (scriptId: string): readonly unknown[] | null => {
-    const settings = autoSettings.get(scriptId);
-    return settings === undefined
-      ? (keptAutos?.argsOf(scriptId) ?? null)
-      : ["auto", settings];
-  };
   return Object.fromEntries(
     AUTO_SCRIPTS.map((scriptId) => {
       const on = queue.find(
@@ -91,7 +99,7 @@ const autosNow = (): Record<string, AutoFacts> => {
 /** The Scripts of the Due list. */
 const AUTO_SCRIPTS = [...new Set(DUE_TABLE.map(({ script }) => script.id))];
 
-const dueList = createAppDueList(autosNow);
+const dueList = createAppDueList(autosNow, (list) => dailyAuto?.listCame(list));
 
 /** The app's one Queue, on the live Game. */
 export const queueEngine = createQueueEngine({
@@ -101,16 +109,22 @@ export const queueEngine = createQueueEngine({
     keptAutos?.keep(snapshot);
     setState("queue", snapshot);
     dueList.queueChanged();
+    dailyAuto?.queueChanged();
   },
   addNotice: freezeBoard.addNotice,
   isBlocked: queueBlock.isBlocked,
+  isHeld: (item) => dailyAuto?.isHeld(item) ?? false,
+  onPanic: () => dailyAuto?.panic(),
   onResume: queueFreeze.onResume,
   onPause: queueFreeze.onPause,
   onEmptied: () => {
     keptAutos?.forgetLost();
     queueFreeze.onEmptied();
   },
-  onCleared: () => keptAutos?.forgetLost(),
+  onCleared: () => {
+    keptAutos?.forgetLost();
+    dailyAuto?.queueCleared();
+  },
   // Without its backend the app plays nothing until it is started again, so
   // what fails then was not turned off. A PC that shuts down can end the
   // backend first.
@@ -125,17 +139,46 @@ export const queueEngine = createQueueEngine({
 });
 
 /** At the app start, once the Scripts are registered: the Autos that were on
- *  come back, if no other app that runs owns the data folder (ADR 0091). */
+ *  come back, and the Daily Auto, if no other app that runs owns the data
+ *  folder (ADR 0091). */
 export const bringBackAutos = (): void => {
   const { userData } = Utils.paths;
+  const mark = takeOwnerMark(userData);
   keptAutos = createKeptAutos({
     file: join(userData, KEPT_AUTOS_FILE),
-    mark: takeOwnerMark(userData),
+    mark,
     publishNote: (note) => setState("queueNote", note),
     log: (level, message) => logger[level](`queue: ${message}`),
   });
   keptAutos.bringBack(queueEngine);
-  onNewGameClock(saveHolder, queueEngine.releaseReturned);
+  dailyAuto = createDailyAuto({
+    steps: DUE_TABLE.filter(({ kind }) => kind === "step"),
+    queue: queueEngine,
+    argsOf: offArgs,
+    file: join(userData, KEPT_DAILY_FILE),
+    mark,
+    publish: (state) => setState("dailyAuto", state),
+    log: (level, message) => logger[level](`daily: ${message}`),
+  });
+  dailyAuto.bringBack();
+  onNewGameClock(saveHolder, (save, clock) => {
+    queueEngine.releaseReturned();
+    // The Queue starts no Run within this call, so what waits for its step is
+    // held in time.
+    const toReset = secondsToResetOf(save);
+    if (toReset !== null && toReset > 0) {
+      dailyAuto?.saveCame({ clock, resetAt: clock + toReset });
+    }
+  });
+  saveHolder.onCleared(() => dailyAuto?.signedOut());
+};
+
+/** What the player asks of the Daily Auto on the dashboard. */
+export const dailyAutoAsks = {
+  setOn: (on: boolean): void => dailyAuto?.setOn(on),
+  setSwitch: (entryId: string, on: boolean): void =>
+    dailyAuto?.setSwitch(entryId, on),
+  runNow: (): void => dailyAuto?.runNow(),
 };
 
 export const autoSettingsCame = (
@@ -149,5 +192,9 @@ export const autoSettingsCame = (
 /** Once the Autos are back: from now on the Due list follows the Save. */
 export const startDueList = dueList.start;
 
-/** The app quits: what its end does to the Queue turns no Auto off. */
-export const stopKeepingAutos = (): void => keptAutos?.stop();
+/** The app quits: what its end does to the Queue turns no Auto off, and says
+ *  nothing of a Daily step. */
+export const stopKeepingAutos = (): void => {
+  keptAutos?.stop();
+  dailyAuto?.stop();
+};

@@ -76,6 +76,10 @@ describe.each(DUE_TABLE.map((row) => [row.id, row] as const))(
       expect(PAGE_IDS).toContain(row.page);
     });
 
+    test("is off until its live check has passed (ADR 0092)", () => {
+      expect(row.startsOn).toBe(false);
+    });
+
     test("has a summary line for each way a Run ends", () => {
       const lines = ENDS.map(row.summary);
       expect(new Set(lines).size).toBe(ENDS.length);

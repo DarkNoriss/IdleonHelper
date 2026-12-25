@@ -1,5 +1,6 @@
 // The app's one Due list: on its Save, its Scripts' memory and its Queue.
 import { join } from "node:path";
+import type { DueListState } from "../../shared/due-list";
 import { workersDir } from "../paths";
 import { saveHolder } from "../save/save-holder";
 import { sushiSessions } from "../scripts/world7/sushi-station/app-sessions";
@@ -24,7 +25,10 @@ const lastDoneAt = (): Record<string, number> => {
     : { "world7.sushiStation.sushi": Math.max(...done) };
 };
 
-export const createAppDueList = (autos: () => Record<string, AutoFacts>) =>
+export const createAppDueList = (
+  autos: () => Record<string, AutoFacts>,
+  told: (state: DueListState) => void
+) =>
   createDueList({
     saves: saveHolder,
     openThread: () =>
@@ -35,6 +39,9 @@ export const createAppDueList = (autos: () => Record<string, AutoFacts>) =>
     state: getAppState,
     autos,
     lastDoneAt,
-    publish: (state) => setState("dueList", state),
+    publish: (state) => {
+      setState("dueList", state);
+      told(state);
+    },
     log: (level, message) => logger[level](message),
   });

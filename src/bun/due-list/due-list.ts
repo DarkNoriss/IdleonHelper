@@ -129,21 +129,22 @@ export const createDueList = (deps: DueListDeps) => {
             }),
           ];
     });
+    const [wanted = null] = composed.flatMap(({ entry, wantsPlan }) =>
+      wantsPlan === null ? [] : [{ entryId: entry.id, key: wantsPlan }]
+    );
     tell({
       kind: "ready",
       entries: composed.map(({ entry }) => entry),
       receivedAt,
       isKeptSave: save.fromCache,
-      isUpdating: isAsking || isDirty,
+      // Also while a plan is on its way that an entry needs to tell.
+      isUpdating: isAsking || isDirty || isPlanning || wanted !== null,
     });
     wake(
       Math.min(
         at + LOOK_AGAIN_MS,
         ...composed.flatMap(({ changesAt }) => changesAt ?? [])
       )
-    );
-    const [wanted = null] = composed.flatMap(({ entry, wantsPlan }) =>
-      wantsPlan === null ? [] : [{ entryId: entry.id, key: wantsPlan }]
     );
     return wanted;
   };

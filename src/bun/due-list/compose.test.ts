@@ -18,6 +18,7 @@ const row = (kind: "short" | "step" = "short"): DueRow => ({
   script: { id: SCRIPT, jobs: "all" },
   due: () => null,
   spends: "nothing",
+  startsOn: false,
   page: "dashboard",
   summary: summaryLine("Made up", "done"),
   ...(kind === "short" ? { kind, step: null } : { kind }),

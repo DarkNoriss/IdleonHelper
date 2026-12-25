@@ -39,6 +39,9 @@ export type QueueEngineDeps = {
   addNotice: (notice: NewFreezeNotice) => void;
   /** Whether the Queue is blocked: no Run of it starts until `goOn`. */
   isBlocked: () => boolean;
+  /** Whether an item waits for whoever plans the day (ADR 0093): then it runs
+   *  only when it is asked for with `runNext`. Call `goOn` when that ends. */
+  isHeld?: (item: QueueItem) => boolean;
   /** The player resumed the Queue: on a Blocked Queue that means to go on with
    *  whoever is in play (#461). */
   onResume?: () => void;
@@ -49,6 +52,9 @@ export type QueueEngineDeps = {
   onEmptied?: () => void;
   /** The player pressed "clear all", whether an item still runs or not. */
   onCleared?: () => void;
+  /** Panic, before anything is stopped: what puts items into the Queue stops
+   *  doing it. */
+  onPanic?: () => void;
   /** An item left the Queue because its Run failed; the snapshot without it
    *  is emitted after this. */
   onFailedOut?: (itemId: string) => void;
@@ -246,7 +252,9 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
 
   /** Whether an item runs once its time has come. */
   const canStart = (i: QueueItem): boolean =>
-    i.status === "queued" && i.waitsForSave !== true;
+    i.status === "queued" &&
+    i.waitsForSave !== true &&
+    (asks.isAsked(i.itemId) || deps.isHeld?.(i) !== true);
 
   const tellRemoved = (): void =>
     asks.tellRemoved((id) => queue.some((i) => i.itemId === id));
@@ -348,6 +356,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
     logger.log(
       `queue: running ${item.scriptName}${ask?.jobs ? `, only ${ask.jobs.join(", ")}` : ""}`
     );
+    asks.tellStarted(ask);
 
     try {
       const outcome = await settle(() =>
@@ -1120,6 +1129,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
      * Queue, so no item comes back, recurring or not. Returns the ids stopped.
      */
     stopAll: (): string[] => {
+      deps.onPanic?.();
       const ids = [...queue.map((i) => i.itemId), ...adhocRuns.keys()];
       for (const { run } of adhocRuns.values()) {
         run.cancel();
