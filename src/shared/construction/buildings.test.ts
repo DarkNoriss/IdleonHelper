@@ -2,6 +2,8 @@ import { describe, expect, it } from "bun:test";
 import {
   BUILDINGS,
   type BuildingsPlan,
+  COST_CRUNCHER,
+  dearestNextSalts,
   highestLevels,
   nextLevelNeed,
   planBuildings,
@@ -178,6 +180,43 @@ describe("the highest level", () => {
     expect(
       towers({ ...tower({ others: 100, levels: { 12: 185 } }), Holes })
     ).toEqual({ atLeast: 280, exact: true });
+  });
+});
+
+describe("the salts of the dearest next level", () => {
+  /** The only two Buildings paid in salt 4: 7 and 12 of it for each level. */
+  const KRAKEN = 15;
+  const CRESCENT = 24;
+  const salt4 = (levels: Record<number, number>) =>
+    dearestNextSalts(sampleConstruction(tower({ levels })))[3];
+
+  it("are 0 for a salt whose Buildings are all at their highest level", () => {
+    const save = sampleConstruction();
+    save.buildings[KRAKEN]!.level = 280;
+    save.buildings[CRESCENT]!.level = 210;
+    expect(dearestNextSalts(save)[3]).toBe(0);
+  });
+
+  it("are unknown without a level they turn on", () => {
+    const save = sampleConstruction();
+    save.buildings[CRESCENT]!.level = null;
+    expect(dearestNextSalts(save).map((salt) => salt === null)).toEqual([
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+    ]);
+    // Cost Cruncher changes every price.
+    save.buildings[COST_CRUNCHER]!.level = null;
+    expect(dearestNextSalts(save)).toEqual(Array(6).fill(null));
+  });
+
+  it("are those of the dearer of two Buildings", () => {
+    // 7 x 20 against 12 x 10, then 7 x 10 against 12 x 20
+    expect(salt4({ [KRAKEN]: 19, [CRESCENT]: 9 })).toBe(140);
+    expect(salt4({ [KRAKEN]: 9, [CRESCENT]: 19 })).toBe(240);
   });
 });
 

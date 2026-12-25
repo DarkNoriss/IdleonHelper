@@ -453,6 +453,35 @@ export const levelsToPay = (
   }
 };
 
+/** What the dearest next level of any Building takes of each salt, 1 to 6: 0
+ *  when none is left to build with it, null when a level it turns on cannot be
+ *  read. A Building whose highest level is not exactly known counts as still
+ *  buildable. */
+export const dearestNextSalts = (save: SavedLevels): (number | null)[] => {
+  const highest = highestLevels(save);
+  const levels = new Map(
+    save.buildings.map(({ building, level }) => [building, level])
+  );
+  const cruncher = levels.get(COST_CRUNCHER) ?? null;
+  return [1, 2, 3, 4, 5, 6].map((salt) => {
+    let dearest = 0;
+    for (const [building, rule] of BUILDINGS.entries()) {
+      if (rule.salt !== salt) {
+        continue;
+      }
+      const level = levels.get(building) ?? null;
+      if (level === null || cruncher === null) {
+        return null;
+      }
+      const { atLeast, exact } = highest[building]!;
+      if (!(exact && level >= atLeast)) {
+        dearest = Math.max(dearest, saltPrice(building, level, cruncher));
+      }
+    }
+    return dearest;
+  });
+};
+
 /** What the levels to finish and to pay turn on: no Cog and no build rate. */
 export type SavedPayments = SavedLevels & Pick<ConstructionSave, "salts">;
 
