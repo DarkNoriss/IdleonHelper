@@ -629,3 +629,37 @@ _Avoid_: baseline, old board, **Untouched layout** (that is Research's)
 **Construction page**:
 The page that shows the **Cog board**, the **Flags**, the **Buildings** and the new **Cogs** as the **Save** has them, with one row per job of **Construction Auto**: its switch, its reason, its gain and the button that runs it once. Below them is what comes later and the past **Construction Cycles**. It clicks nothing in the game itself.
 _Avoid_: Construction advisor (**Advisor** is the Sushi Station's), solver page
+
+### Alchemy
+
+**Alchemy**:
+The World 2 feature where **Bubbles**, **Vials** and **Sigils** are levelled with materials, liquids and the work of characters.
+_Avoid_: Brewing (one of its parts), W2
+
+**Cauldron**:
+One of the four colours of **Alchemy**, Power, Quicc, High-IQ and Kazam, each with its own **Bubbles**.
+_Avoid_: Column, colour
+
+**Bubble**:
+A bonus of one **Cauldron**, levelled one upgrade at a time with materials and a liquid.
+_Avoid_: Upgrade (alone), potion
+
+**Particle upgrade**:
+An upgrade of a **Bubble** paid with particles in place of its materials; the liquid is still paid. It is a **Daily allowance**, open only to **Bubbles** whose materials cost enough. The game calls it "Alternate Particle Upgrade".
+_Avoid_: Atom upgrade (that raises an atom), particle bubble, daily bubble
+
+**Prisma bubble**:
+A **Bubble** made prismatic with prisma fragments, which multiplies its bonus.
+_Avoid_: Super bubble, prismatic (alone)
+
+**Vial**:
+A bonus of **Alchemy** outside the **Cauldrons**, found once with an item and then levelled with it.
+_Avoid_: Bubble, bottle
+
+**Sigil**:
+A bonus of **Alchemy** that rises in steps, each reached by the time characters spend charging it.
+_Avoid_: Rune, seal
+
+**Alchemy Auto**:
+The mode of the Alchemy **Script** that does all of its jobs in turn, until the player stops it. **Auto** alone always means the Sushi Station's.
+_Avoid_: Auto (alone), Alchemy bot
