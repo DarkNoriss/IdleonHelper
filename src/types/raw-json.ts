@@ -71,15 +71,21 @@ export type IdleonRawData = {
 
   /** Arcade upgrade levels. `ArcadeUpg[N]` = level of arcade upgrade N.
    *  `arcadeShop[67]` is the "Sushi_Bucks" effect (decay growth, x1=25, x2=100,
-   *  doubled past level 100, doubled again with companion 27). */
+   *  doubled past level 100, doubled again with companion 27).
+   *
+   * Used by: sushi-station, `parseAlchemy` (54).
+   * @see docs/game-data/alchemy.md#the-multiplier-of-prisma-bubbles */
   ArcadeUpg?: string | number[];
   /** Arcane / Tesseract (Elemental Sorcerer) upgrade levels — number array.
-   *  Note: the save key is `Arcane`, NOT `Tess`. Used by `parseTesseract`. */
+   *  Note: the save key is `Arcane`, NOT `Tess`.
+   *
+   * Used by: `parseTesseract`, `parseAlchemy` (45).
+   * @see docs/game-data/alchemy.md#the-multiplier-of-prisma-bubbles */
   Arcane?: number[];
 
   /** Achievements by number, a JSON-encoded list; -1 when done.
    *
-   * Used by: `parseParticleUpgrades`.
+   * Used by: `parseParticleUpgrades`, `parseAlchemy`.
    * @see docs/game-data/alchemy.md */
   AchieveReg?: string;
 
@@ -87,7 +93,8 @@ export type IdleonRawData = {
    *  `atomsInfo[14]` is "Phosphorus - Sushi Bucks Generator" (baseBonus 1, so
    *  bonus % = level). Atoms 5 and 6 (Construction):
    *
-   * Used by: `parseConstructionSave`, `parseParticleUpgrades`, sushi-station.
+   * Used by: `parseConstructionSave`, `parseParticleUpgrades`, `parseAlchemy`,
+   * sushi-station.
    * @see docs/game-data/alchemy.md
    * @see docs/game-data/construction.md#fields-of-other-features */
   Atoms?: number[];
@@ -135,11 +142,44 @@ export type IdleonRawData = {
    * Used by: `parseConstructionSave`.
    * @see docs/game-data/construction.md#fields-of-other-features */
   BribeStatus?: number[];
-  /** Alchemy: `[4]` the vial levels.
+  /** Alchemy: `[0..3]` the Bubble levels, `[4]` the Vial levels, `[6]` the
+   *  liquids.
    *
-   * Used by: `parseConstructionSave`.
-   * @see docs/game-data/construction.md#fields-of-other-features */
+   * Used by: `parseAlchemy`, `parseConstructionSave`.
+   * @see docs/game-data/alchemy.md */
   CauldronInfo?: unknown[];
+  /** Alchemy: the levels of the four Boosts of each cauldron, then of each
+   *  liquid.
+   *
+   * Used by: `parseAlchemy`.
+   * @see docs/game-data/alchemy.md */
+  CauldUpgLVs?: number[];
+  /** Alchemy: Pay 2 Win levels, Sigils and Vial attempts, a JSON-encoded list
+   *  of lists.
+   *
+   * Used by: `parseAlchemy`.
+   * @see docs/game-data/alchemy.md */
+  CauldronP2W?: string;
+  /** Divinity; `[39]` is the particles owned.
+   *
+   * Used by: `parseAlchemy`.
+   * @see docs/game-data/alchemy.md */
+  Divinity?: number[];
+  /** Farming upgrades; `[68]` raises Prisma bubbles.
+   *
+   * Used by: `parseAlchemy`.
+   * @see docs/game-data/alchemy.md#the-multiplier-of-prisma-bubbles */
+  FarmUpg?: number[];
+  /** The upgrade vault; `[42]` raises Vials.
+   *
+   * Used by: `parseAlchemy`.
+   * @see docs/game-data/alchemy.md */
+  UpgVault?: number[];
+  /** The items the storage has counted as a stack of 10 million.
+   *
+   * Used by: `parseAlchemy`.
+   * @see docs/game-data/alchemy.md#what-the-game-has-not-counted-yet */
+  GreenStacks?: string[];
   /** The Caverns, a JSON-encoded list of lists; `[11]` holds the Gambit times.
    *
    * Used by: `parseConstructionSave`, `parseParticleUpgrades`.
@@ -153,7 +193,7 @@ export type IdleonRawData = {
   Lab?: string;
   /** Rift progress, first of the list.
    *
-   * Used by: `parseConstructionSave`, `readSquareConditions`.
+   * Used by: `parseConstructionSave`, `readSquareConditions`, `parseAlchemy`.
    * @see docs/game-data/construction.md#fields-of-other-features */
   Rift?: unknown[];
 
@@ -185,6 +225,8 @@ export type IdleonRawData = {
    *  read here.
    *
    * Indices currently read:
+   * - `[62]`, `[135]`, `[383]`, `[384]`, `[453]` Alchemy: Bargain Tags,
+   *   Particle upgrades left, prisma fragments, Prisma bubbles, Meritocracy.
    * - `[311]` event-shop unlock string (concat of letter markers; see
    *   `NUMBER_TO_LETTER` in `src/parsers/sushi-station.ts`). Used by
    *   sushi-station for the event-shop sushi-bucks bonus.
@@ -201,18 +243,18 @@ export type IdleonRawData = {
    *   compass cost calc.
    *
    * Used by: every domain parser (sushi / grimoire / tesseract / compass /
-   * boss-farmer), `parseParticleUpgrades`.
+   * boss-farmer), `parseParticleUpgrades`, `parseAlchemy`.
    * @see docs/game-data/alchemy.md */
   OptLacc?: number[];
 
   /** The storage chest: the item in each slot, by the game's own name for it.
    *
-   * Used by: `itemsInChest` (`src/parsers/chest.ts`).
+   * Used by: `itemsInChest` (`src/parsers/chest.ts`), `parseAlchemy`.
    * @see docs/game-data/research.md#the-storage-chest */
   ChestOrder?: string | string[];
   /** How many of that item, slot by slot as `ChestOrder`.
    *
-   * Used by: `itemsInChest` (`src/parsers/chest.ts`).
+   * Used by: `itemsInChest` (`src/parsers/chest.ts`), `parseAlchemy`.
    * @see docs/game-data/research.md#the-storage-chest */
   ChestQuantity?: string | number[];
 
