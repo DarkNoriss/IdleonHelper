@@ -661,7 +661,7 @@ A **Bubble** made prismatic with prisma fragments, for good, which multiplies it
 _Avoid_: Super bubble, prismatic (alone)
 
 **Prisma order**:
-The player's own list of which **Bubbles** become **Prisma bubbles**, the most wanted first. It is apart from the **Bubble order**, which cannot rank them.
+The player's own list of which **Bubbles** become **Prisma bubbles**, the most wanted first; the player sorts, adds and removes them, and a **Bubble** not on it is never made one. It is apart from the **Bubble order**, which cannot rank them.
 _Avoid_: Prismatic order, prisma tier list
 
 **Vial**:
