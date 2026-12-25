@@ -1,6 +1,6 @@
 # A Construction mode acts only on the page it names, and trash is off before it starts
 
-_#627. Built, with the recorded double turns as tests. Not yet checked in the live game: the new click has to be counted there first, with trash off._
+_#627. Built, with the recorded double turns as tests. Checked in the live game on 2026-12-25 with no trashing; what that did not show is below._
 
 One click on a page arrow of the **Spare places** sometimes turns two pages: 10 of 146 clicks in the Recordings of 24 and 25 December 2026. Once the second turn came after a Frame had shown the right page, and the `board` mode dragged on the wrong one. In the `trash` mode the same would delete a **Cog** for good that nobody named.
 
@@ -9,9 +9,21 @@ The game turns the page on the release over the arrow, and a timer of its own tu
 1. **The click is held for 10 ms**, for these arrows only. That makes the double turn rarer, not impossible.
 2. **A page is reached when two different Frames show it**, 200 ms apart, the first one 200 ms after the click. One click at a time. A page that does not read is never a yes.
 3. **The page number is read again right before every drag, collect click and trash click**, also when one is sent again. What lies on a place counts only when the page was read after it.
-4. **A wrong page is turned back and read again**, never acted on. After a few of them the step fails and names both pages. The log names each one.
+4. **A wrong page is turned back and read again**, never acted on. After a few of them the step fails and names both pages. The log names it, but for one that shows at the last read before a drag: that one is turned back without a line of its own.
 5. **Pages turn only while trash reads off.** With trash on, "Trash all" can lie right under the arrows (game code). A wrong page seen with trash on: trash goes off, the page is turned back, and what is left to trash there is proven again.
 6. **Trash is read off before anything else**, by the one way into Construction that every mode and **Construction Auto** use, also when Auto opens it anew. If it does not read off, Construction is closed and opened once more. If it still does not, nothing is done, not even on the **Buildings** tab.
+
+## Measured
+
+Live, 2026-12-25, in 8 Runs of the `collect` mode with no room to take a **Cog**:
+
+| Hold          | Arrow clicks | Turned two pages | Did nothing |
+| ------------- | ------------ | ---------------- | ----------- |
+| 80 ms, before | 146          | 10               | not counted |
+| 10 ms         | 101          | 1                | 0           |
+
+- **A wrong page was forced three times** by an arrow click from outside: twice while `collect` was about to read a page, once before the read that comes right before a drag. Each time the page was turned back and read again. For this the modes' own code ran in a script over Probes, as the app takes no input Probe during a Run.
+- **Not shown live:** a wrong page right before a real drag, collect click or trash click; a late double turn with the new reads; a wrong page while trash is on; a start with trash on, or with trash that does not read off; the `trash` mode and **Construction Auto**. The tests cover these; #524 keeps the list.
 
 ## Considered Options
 
