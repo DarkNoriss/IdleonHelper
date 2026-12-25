@@ -5,6 +5,7 @@ import type {
   MineheadMeasured,
   MineheadState,
   MineheadTriesSeen,
+  MineheadUnread,
   UnfinishedMineheadGame,
 } from "@/types/scripts";
 import { NOTHING_KEPT, type StateStore } from "./minehead-memory";
@@ -16,12 +17,13 @@ const unfinishedIn = (kept: unknown): UnfinishedMineheadGame | null => {
   if (typeof kept !== "object" || kept === null) {
     return null;
   }
-  const { hp, lives, turn, seenAt } = kept as Record<string, unknown>;
+  const { hp, lives, turn, seenAt, byApp } = kept as Record<string, unknown>;
   return {
     hp: numberOrNull(hp),
     lives: numberOrNull(lives),
     turn: numberOrNull(turn),
     seenAt: numberOrNull(seenAt) ?? 0,
+    byApp: byApp === true,
   };
 };
 
@@ -78,6 +80,21 @@ const triesIn = (kept: unknown): MineheadTriesSeen | null => {
     : { left, seenAt, saveClock: numberOrNull(tries?.saveClock) };
 };
 
+const unreadIn = (kept: unknown): MineheadUnread | null => {
+  const unread = recordOrNull(kept);
+  const runs = recordOrNull(unread?.runs);
+  const at = numberOrNull(unread?.at);
+  return runs === null || at === null
+    ? null
+    : {
+        runs: Object.fromEntries(
+          Object.entries(runs).map(([name, n]) => [name, numberOrNull(n) ?? 0])
+        ),
+        at,
+        reset: numberOrNull(unread?.reset),
+      };
+};
+
 /** @param file - Without one nothing is kept yet. One that does not read
  *   counts as "buys nothing", since a buy cannot be undone. */
 export const createStateStore = (
@@ -94,6 +111,7 @@ export const createStateStore = (
         buyingStoppedAt: numberOrNull(kept.buyingStoppedAt),
         measured: measuredIn(kept.measured),
         triesSeen: triesIn(kept.triesSeen),
+        unread: unreadIn(kept.unread),
       };
     } catch (error) {
       const isMissing = (error as NodeJS.ErrnoException).code === "ENOENT";

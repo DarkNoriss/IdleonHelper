@@ -2,6 +2,7 @@
 // standing, that nothing is bought while the Hits do not fit the rules, and
 // what the tabs showed that no Save holds, or none holds yet.
 
+import { type OnDay, unreadAfter } from "@/shared/minehead/due";
 import { mineCurrencyPerHourWith } from "@/shared/minehead/rules";
 import { CLOUD_WRITE_INTERVAL_MS } from "@/shared/save-lag";
 import type {
@@ -59,6 +60,7 @@ export const NOTHING_KEPT: MineheadState = {
   buyingStoppedAt: null,
   measured: null,
   triesSeen: null,
+  unread: null,
 };
 
 /** What a Save that came says about how old the rest is. */
@@ -76,6 +78,10 @@ export const createMineheadMemory = (
   store: StateStore
 ) => {
   let game: RememberedGame | null = null;
+  /** START was clicked, and no look has shown yet that no game came. */
+  let isStartPressed = false;
+  /** By the last Save. */
+  let inPlay: number | null = null;
   /** Read when it is first needed. */
   let state: MineheadState | null = null;
   /** The levels after buys that a Save may not show yet. */
@@ -92,6 +98,8 @@ export const createMineheadMemory = (
     store.write(state);
     tell();
   };
+  const dropSeen = (): void =>
+    change({ measured: null, triesSeen: null, unread: null });
   const buyingStoppedAt = (): number | null => now().buyingStoppedAt;
   const setStopped = (at: number | null): void => {
     if (buyingStoppedAt() !== at) {
@@ -105,8 +113,17 @@ export const createMineheadMemory = (
       game = now;
     },
     /** A game stands, as it was just seen. */
-    stands: (seen: UnfinishedMineheadGame): void =>
-      change({ unfinished: seen }),
+    stands: (seen: Omit<UnfinishedMineheadGame, "byApp">): void =>
+      change({
+        unfinished: {
+          ...seen,
+          byApp: now().unfinished?.byApp ?? isStartPressed,
+        },
+      }),
+    /** The next game seen is the app's, also when the Run ends before it is. */
+    pressesStart: (): void => {
+      isStartPressed = true;
+    },
     /** The game that was seen last still stands; what is known of it. */
     stillStands: (at: number): UnfinishedMineheadGame | null => {
       const { unfinished } = now();
@@ -118,12 +135,16 @@ export const createMineheadMemory = (
     /** It was seen for certain that one stands, or that none does. */
     saw: (stands: boolean, at: number): void => {
       const { unfinished } = now();
+      if (!stands) {
+        isStartPressed = false;
+      }
       if (stands) {
         change({
           unfinished: {
             hp: null,
             lives: null,
             turn: null,
+            byApp: isStartPressed,
             ...unfinished,
             seenAt: at,
           },
@@ -136,6 +157,7 @@ export const createMineheadMemory = (
     /** No game stands. */
     forgetGame: (): void => {
       game = null;
+      isStartPressed = false;
       change({ unfinished: null });
     },
     buyingStoppedAt,
@@ -170,6 +192,16 @@ export const createMineheadMemory = (
     },
     triesSeen: (): MineheadTriesSeen | null => now().triesSeen,
     sawTries: (triesSeen: MineheadTriesSeen): void => change({ triesSeen }),
+    unread: () => now().unread,
+    /** A Run started no game, since these did not read. */
+    couldNotRead: (numbers: readonly string[], day: OnDay): void =>
+      change({ unread: unreadAfter(now().unread, numbers, day) }),
+    /** Every number a game is started by was read. */
+    couldRead: (): void => {
+      if (now().unread !== null) {
+        change({ unread: null });
+      }
+    },
     /** The levels of every upgrade once some were bought. */
     levelsBought: (seen: NonNullable<typeof bought>): void => {
       bought = seen;
@@ -181,6 +213,8 @@ export const createMineheadMemory = (
      *  what was measured with another character is dropped. */
     saveCame: ({ character, clock, at }: SaveCame): void => {
       const { measured, triesSeen } = now();
+      const before = measured?.character ?? inPlay;
+      inPlay = character ?? inPlay;
       /** Whether this Save was written after something was seen, and is not the
        *  same one again, as after a start of the app. */
       const isAfter = (seen: { seenAt: number; saveClock: number | null }) =>
@@ -189,23 +223,20 @@ export const createMineheadMemory = (
       if (bought !== null && isAfter(bought)) {
         bought = null;
       }
-      if (
-        measured !== null &&
-        character !== null &&
-        measured.character !== character
-      ) {
-        change({ measured: null, triesSeen: null });
+      if (before !== null && character !== null && before !== character) {
+        dropSeen();
       } else if (triesSeen !== null && isAfter(triesSeen)) {
         change({ triesSeen: null });
       }
     },
     /** Another character is in play than the one before. */
-    otherCharacter: (): void => change({ measured: null, triesSeen: null }),
+    otherCharacter: dropSeen,
     /** Another start of the game: its last minutes may be lost. */
     gameRestarted: (): void => {
       game = null;
+      isStartPressed = false;
       bought = null;
-      change({ unfinished: null, triesSeen: null });
+      change({ unfinished: null, triesSeen: null, unread: null });
     },
     /** What a start of the app shows. */
     tell,

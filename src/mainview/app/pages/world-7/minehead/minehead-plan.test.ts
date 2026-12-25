@@ -12,6 +12,7 @@ import { WorkerUnavailableError } from "@/shared/worker-unavailable";
 import type {
   MineheadBuy,
   MineheadMeasured,
+  MineheadState,
   MineheadTriesSeen,
 } from "@/types/scripts";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
@@ -571,6 +572,104 @@ describe("what a Script saw in the game", () => {
     const shown = seen(null, { left: 1, seenAt: Date.now(), saveClock: 1 });
     expect(shown).toContain("1 of 3 seen in the game just now");
     expect(shown).toContain("Play 1 daily try against Maizehead");
+  });
+});
+
+describe("what is due", () => {
+  const LINE = "due-now";
+  const view = (
+    fromGame: Partial<MineheadState> = {},
+    {
+      glance = GLANCE,
+      shown = {} as Partial<ReturnType<typeof shownPlan>>,
+    } = {}
+  ) => {
+    const ask = planAskOf(glance, null, null);
+    return renderToStaticMarkup(
+      createElement(MineheadView, {
+        state: { kind: "ready", glance, newer: false, perHour: null },
+        shown: ask && { plan: { ask, ...PLAN }, older: false, ...shown },
+        ...fromGame,
+      })
+    );
+  };
+  const noTries = { left: 0, seenAt: Date.now(), saveClock: 1 };
+
+  it("stands in one line, and with its reason in each row", () => {
+    const html = view();
+    expect(part(html, LINE)).toBe(
+      "Due now: buy 4 levels, then play 3 daily tries"
+    );
+    expect(part(html, PLAY)).toContain("due: 3 daily tries left");
+    expect(part(html, BUY)).toContain(
+      "due: the Mine Currency pays for 4 levels"
+    );
+  });
+
+  it("follows the tries that were seen in the game", () => {
+    const html = view({ triesSeen: noTries });
+    expect(part(html, LINE)).toStartWith("Nothing is due now: no daily try");
+    expect(part(html, BUY)).toContain("the buy waits for the next daily tries");
+  });
+
+  it("names an unfinished game first", () => {
+    const unfinished = {
+      hp: null,
+      lives: null,
+      turn: null,
+      seenAt: 1,
+      byApp: false,
+    };
+    expect(part(view({ unfinished, triesSeen: noTries }), LINE)).toBe(
+      "Due now: finish the unfinished game"
+    );
+  });
+
+  it("waits for the plan while it is planned anew", () => {
+    const html = view({}, { shown: { older: true } });
+    expect(part(html, LINE)).toBe("Due now: play 3 daily tries");
+    expect(part(html, BUY)).toContain("not known: it waits for the plan");
+  });
+
+  it("says why something does not happen", () => {
+    const unread = { runs: { HP: 3 }, at: Date.now(), reset: null };
+    expect(part(view({ unread }), PLAY)).toContain(
+      "HP could not be read in the game in 3 Runs in a row. Play today's tries by hand"
+    );
+    expect(part(view({ buyingStoppedAt: 1 }), BUY)).toContain(
+      "not due: buying is stopped"
+    );
+    const glance: MineheadGlance = {
+      ...GLANCE,
+      due: { ...GLANCE.due, staysPut: "teleport-bane" },
+    };
+    expect(part(view({}, { glance }), LINE)).toContain(
+      "kills it when it teleports"
+    );
+    const beaten = {
+      ...GLANCE,
+      next: "all-beaten" as const,
+      planning: { kind: "none" as const },
+      due: { ...GLANCE.due, allBeaten: true },
+    };
+    expect(part(view({}, { glance: beaten }), LINE)).toBe(
+      "Nothing is due now: all 32 Opponents are beaten"
+    );
+  });
+
+  it("says why nothing is bought also when no plan is possible", () => {
+    const glance = glanceOf({});
+    expect(part(view({}, { glance }), "buy-due")).toContain("there is no plan");
+    expect(part(view({ buyingStoppedAt: 1 }, { glance }), "buy-due")).toContain(
+      "buying is stopped"
+    );
+    expect(view()).not.toContain("data-buy-due");
+  });
+
+  it("does not speak of Minehead Auto, which there is not yet", () => {
+    for (const triesSeen of [null, noTries]) {
+      expect(text(view({ triesSeen }))).not.toMatch(/Minehead Auto|comes back/);
+    }
   });
 });
 

@@ -5,8 +5,10 @@ import {
   researchOfCharacters,
 } from "@/parsers/characters";
 import { parseMinehead } from "@/parsers/minehead";
-import { openSave } from "@/parsers/save-values";
+import { openSave, readNumber } from "@/parsers/save-values";
+import { parseWhereabouts } from "@/parsers/whereabouts";
 import type { BuyPlanInput } from "@/shared/minehead/buy-plan";
+import { type DueSave, dueSaveOf } from "@/shared/minehead/due";
 import {
   dailyTries,
   depthCharges,
@@ -83,6 +85,8 @@ export type MineheadGlance = {
   /** What two Saves give the Mine Currency per hour from. */
   currency: SavedCurrency;
   planning: Planning;
+  /** For what is due. */
+  due: DueSave;
 };
 
 const nextOf = ({
@@ -198,7 +202,8 @@ const accountOf = ({
 export const glanceOf = (
   save: MineheadSave,
   characters: readonly ResearchCharacter[],
-  active: number | null
+  active: number | null,
+  due: DueSave
 ): MineheadGlance => {
   const { gameClock, secondsToReset, doubledUpgrades, doublersOwned } = save;
   const next = nextOf(save);
@@ -239,15 +244,25 @@ export const glanceOf = (
       account: accountOf(save),
     },
     planning: planningOf(save, next, level),
+    due,
   };
 };
 
 /** The glance at a Save's text; null when it holds no Minehead. */
 export const readGlance = (rawJson: string): MineheadGlance | null => {
-  const envelope: unknown = JSON.parse(rawJson);
+  const envelope = JSON.parse(rawJson) as { lastUpdated?: unknown } | null;
   const save = parseMinehead(envelope);
   const root = openSave(envelope)?.root;
   return save === null || !root
     ? null
-    : glanceOf(save, researchOfCharacters(root), activeCharacterIndex(root));
+    : glanceOf(
+        save,
+        researchOfCharacters(root),
+        activeCharacterIndex(root),
+        dueSaveOf(
+          save,
+          parseWhereabouts(envelope),
+          readNumber(envelope?.lastUpdated)
+        )
+      );
 };

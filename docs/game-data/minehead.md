@@ -63,6 +63,8 @@ When `TimeAway.ShopRestock` ([research.md](research.md#clocks)) reaches 0, the g
 
 The dashboard shows the tries left as a **Daily allowance** (`src/shared/daily-allowance.ts`), while Minehead is open and an **Opponent** is left. If one of these three cannot be read, it shows none. The `play` mode sees the tries on the **Opponent** tab before each **Minehead game** and after it (#569). What it saw stands, on the dashboard and the **Minehead page**, until a Save comes that the game wrote later: one written at least 5 minutes after the look (`src/shared/save-lag.ts`, as for the Jewel Cogs), with another `TimeAway.GlobalTime` than the Save of then.
 
+**What is due** (#571, `src/shared/minehead/due.ts`) is decided from the same fields. The reset by our clock is when the app got the Save plus `TimeAway.ShopRestock`, as the game's clock can be slow. Once that has passed, a Save with no tries left is taken for one of the old day, until a newer one comes. Something that holds for the rest of the day ends when a Save's `TimeAway.GlobalTime` reaches the reset that was next then. The active character's `CurrentMap`, `KLA`, `InventoryOrder` and `BuffsActive` ([world-map.md](world-map.md#keys)) say whether it can go to the World 7 town.
+
 ## When the Save shows a game
 
 All game code, but for the win and the try given back, which were seen on the screen (#539).

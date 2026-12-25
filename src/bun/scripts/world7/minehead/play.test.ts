@@ -68,6 +68,7 @@ const setUp = (
       triesLeft: 3,
       upgrades: accountWith({ numbas: 7 }),
       saveClock: 100,
+      reset: 500_000,
       ...saved,
     }),
     planning: () => ({
@@ -284,8 +285,24 @@ describe("before START", () => {
       await expect(run.play()).rejects.toThrow(name);
       expect(run.clicksOn("START")).toBe(0);
       expect(run.frames).toEqual(["tabs-unread"]);
+      expect(run.memory.unread()).toMatchObject({
+        runs: { [name]: 1 },
+        reset: 500_000,
+      });
       expect(run.isHome()).toEqual(HOME);
     }
+  });
+
+  test("the Runs in a row without a number are counted, until one reads all", async () => {
+    let isBlind = true;
+    const run = setUp({ blind: (asked) => isBlind && asked === "hp" });
+    for (const runs of [1, 2, 3]) {
+      await expect(run.play()).rejects.toThrow("HP");
+      expect(run.memory.unread()?.runs.HP).toBe(runs);
+    }
+    isBlind = false;
+    await run.play();
+    expect(run.memory.unread()).toBeNull();
   });
 
   test("Mine Currency per hour is not needed", async () => {
@@ -371,6 +388,22 @@ describe("before START", () => {
     expect(run.frames).toEqual(["no-start"]);
     expect(run.mine.tries()).toBe(3);
     expect(run.isHome()).toEqual(HOME);
+  });
+
+  test("a game is the app's from the click on START, also when the Run stops then", async () => {
+    const run = setUp({
+      fault: (_, what) => (what === "START" ? 2000 : undefined),
+    });
+    const { wait } = run.deps;
+    run.deps.wait = async (ms) => {
+      await wait(ms);
+      if (run.clicksOn("START") > 0) {
+        throw new OperationCancelledError();
+      }
+    };
+    await expect(run.play()).rejects.toThrow();
+    run.memory.saw(true, 1);
+    expect(run.memory.stillStands(2)?.byApp).toBe(true);
   });
 
   test("lost clicks on the way in and out are sent again", async () => {

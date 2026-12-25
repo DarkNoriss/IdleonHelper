@@ -9,6 +9,7 @@ import type { MineheadState } from "@/types/scripts";
 import type { BuyProps } from "./buy-action";
 import { Cuts } from "./cuts";
 import { Doublers } from "./doublers";
+import { DueSummary, DueWhy } from "./due-now";
 import type { MineheadGlance, OpponentGlance } from "./glance";
 import { Jobs } from "./jobs";
 import { type Chances, type Part, planningFor } from "./plan-keeper";
@@ -24,7 +25,7 @@ import {
 import { type Seen, withSeen } from "./seen";
 import { Upgrades } from "./upgrades";
 import { type GlanceState, useGlance } from "./use-glance";
-import { planAskOf, type ShownPlan, usePlan } from "./use-plan";
+import { duePlanOf, planAskOf, type ShownPlan, usePlan } from "./use-plan";
 import {
   chargesText,
   HP_ASSUMED,
@@ -199,8 +200,8 @@ const MESSAGES: Record<Exclude<GlanceState["kind"], "ready">, string> = {
   "no-minehead": "this Save holds no Minehead",
 };
 
-/** What a Script saw in the game. */
-type FromGame = Partial<Pick<MineheadState, "measured" | "triesSeen">>;
+/** What the app knows beside the Save. */
+type FromGame = Partial<MineheadState>;
 
 /** The Minehead page of a state.
  *  @param shown - The plan; null while there is none to show.
@@ -210,6 +211,9 @@ export const MineheadView = ({
   shown = null,
   measured = null,
   triesSeen = null,
+  unfinished = null,
+  unread = null,
+  buyingStoppedAt = null,
   buy,
   playButton,
 }: {
@@ -232,9 +236,15 @@ export const MineheadView = ({
   const chance: Part<Chances> = plan?.plan.chance ?? {
     kind: baseDamage === null ? "notMeasured" : "failed",
   };
+  const due = {
+    save: glance.due,
+    remembered: { unfinished, triesSeen, unread, buyingStoppedAt },
+    plan: duePlanOf(plan),
+  };
   return (
     <div className="flex flex-col gap-3">
       <Head chance={chance} newer={state.newer} seen={seen} />
+      <DueSummary input={due} />
       {glance.open === null && (
         <Alert className="mb-0" tone="warn">
           The Save does not say whether Minehead is open
@@ -246,7 +256,18 @@ export const MineheadView = ({
         </Alert>
       )}
       {(plan !== null || glance.next !== "all-beaten") && (
-        <Jobs buy={buy} glance={glance} playButton={playButton} shown={plan} />
+        <Jobs
+          buy={buy}
+          due={due}
+          glance={glance}
+          playButton={playButton}
+          shown={plan}
+        />
+      )}
+      {plan === null && glance.next !== "all-beaten" && (
+        <div className="font-mono text-[12px] text-foreground" data-buy-due>
+          Buying <DueWhy input={due} job="buy" />
+        </div>
       )}
       {planning.kind === "missing" && (
         <Alert className="mb-0" tone="warn">
@@ -270,15 +291,15 @@ export const MineheadView = ({
 /** The Minehead page of a Save's text; "" for no Save. */
 export const MineheadPage = ({
   rawJson,
-  measured = null,
-  triesSeen = null,
   buy,
   playButton,
+  ...fromGame
 }: {
   rawJson: string;
   buy?: BuyProps;
   playButton?: ReactNode;
 } & FromGame) => {
+  const { measured = null, triesSeen = null } = fromGame;
   const state = useGlance(rawJson);
   const isReady = state.kind === "ready";
   const saved = isReady ? state.glance : null;
@@ -295,12 +316,11 @@ export const MineheadPage = ({
   );
   return (
     <MineheadView
+      {...fromGame}
       buy={buy}
-      measured={measured}
       playButton={playButton}
       shown={shown}
       state={state}
-      triesSeen={triesSeen}
     />
   );
 };

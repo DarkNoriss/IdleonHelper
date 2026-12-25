@@ -1,5 +1,6 @@
 // What a Script saw on Minehead's tabs, laid over what the Save says (#569):
 // the measured numbers, and the daily tries until a newer Save shows them.
+import { triesLeftNow } from "@/shared/minehead/due";
 import {
   baseDamageWith,
   mineCurrencyPerHourWith,
@@ -85,7 +86,9 @@ export const withSeen = (
       : withServerHp(priced, measured.serverHp);
   return {
     glance:
-      triesSeen == null ? glance : { ...glance, triesLeft: triesSeen.left },
+      triesSeen == null
+        ? glance
+        : { ...glance, triesLeft: triesLeftNow(glance.triesLeft, triesSeen) },
     baseDamage,
     measuredAt: baseDamage === null ? null : measured!.seenAt,
     perHour: seenRate ?? perHourOfSaves,
