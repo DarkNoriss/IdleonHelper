@@ -432,6 +432,12 @@ export const createConstructionSim = (options: SimOptions) => {
               : { h: 13, s: 156, v: 88 },
           };
         });
+      case "4x4":
+        // Trash, which is off; the Cogs tab of `cogs-sim.ts` answers itself.
+        return each((i) => ({
+          ...nothing,
+          bright: i === 0 && !isCovered("switch trash") ? 16 : 0,
+        }));
       case "2x2":
         return each((i) => ({
           ...nothing,

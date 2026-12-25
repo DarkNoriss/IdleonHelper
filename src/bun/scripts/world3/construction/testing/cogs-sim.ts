@@ -37,7 +37,8 @@ export type CogsState = {
   /** 0 to 3: none, build, Flaggy, EXP. */
   display: number;
   /** What the game took: "flag on 3", "flag off 3", "open 3", "jewel to 7",
-   *  "cog of 3 to 7", "drag 3 to 110", "trash 110". */
+   *  "cog of 3 to 7", "drag 3 to 110", "trash 110", "trash all" for a click on
+   *  a page's arrow with trash on. */
   did: string[];
 };
 
@@ -63,6 +64,12 @@ export type CogsOptions = {
     cogs: CogsState,
     points: { from: Point; to: Point }
   ) => "lands" | "lost" | "elsewhere";
+  /** When the pages turn that a click on an arrow turns, in ms after it: one
+   *  at once unless said. The game turns two when its timer runs while the
+   *  button is down (ADR 0084). */
+  turns?: (nth: number, cogs: CogsState) => number[];
+  /** How long each read takes; no time unless said. */
+  frameMs?: number;
   /** A lost drag acts as a click on its end: that Cog's box opens beside it. */
   boxes?: boolean;
   /** What a collected Cog looks like; a plain Cog unless said. */
@@ -183,6 +190,18 @@ export const createCogsSim = (options: CogsOptions) => {
     printsBuild: cogs.display === 1,
   });
   let openFor = 0;
+  let arrows = 0;
+  /** Pages still to turn. */
+  let turning: { inMs: number; by: number }[] = [];
+  const turnPages = (ms: number) => {
+    for (const turn of turning) {
+      turn.inMs -= ms;
+      if (turn.inMs <= 0) {
+        cogs.page = Math.min(8, Math.max(1, cogs.page + turn.by));
+      }
+    }
+    turning = turning.filter(({ inMs }) => inMs > 0);
+  };
   /** Where a Cog's box is open: right of this point. */
   let boxAt: Point | null = null;
   const isUnderBox = ({ x, y }: Point): boolean =>
@@ -258,6 +277,7 @@ export const createCogsSim = (options: CogsOptions) => {
     },
     tick: (ms) => {
       openFor += ms;
+      turnPages(ms);
       if (refillIn > 0) {
         refillIn -= ms;
         if (refillIn <= 0) {
@@ -329,10 +349,15 @@ export const createCogsSim = (options: CogsOptions) => {
         cogs.display = (cogs.display + 1) % 4;
       }
       if (what === "page") {
-        cogs.page = Math.min(
-          8,
-          Math.max(1, cogs.page + (of === "on" ? 1 : -1))
-        );
+        if (cogs.switches.trash) {
+          cogs.did.push("trash all");
+        }
+        arrows++;
+        const by = of === "on" ? 1 : -1;
+        for (const inMs of options.turns?.(arrows, cogs) ?? [0]) {
+          turning.push({ inMs, by });
+        }
+        turnPages(0);
       }
       if (what === "collect") {
         collect(Number(of));
@@ -369,9 +394,12 @@ export const createCogsSim = (options: CogsOptions) => {
               : (laid?.strip(point, view()) ?? nothing)
           );
         case "16x16":
-          return positions.map(() => ({
+          return positions.map((point) => ({
             ...nothing,
-            mask: isCovered("page") ? 3 : PAGE_MASKS[cogs.page - 1]!,
+            mask:
+              isCovered("page") || isUnderBox(point)
+                ? 3
+                : PAGE_MASKS[cogs.page - 1]!,
           }));
         case "34x24":
           return positions.map((_, i) => {
@@ -451,8 +479,22 @@ export const createCogsSim = (options: CogsOptions) => {
     cogsTab,
   });
   let dragged = 0;
+  const { readSlots, readText } = deps.game;
+  const { frameMs } = options;
   deps.game = {
     ...deps.game,
+    ...(frameMs !== undefined && {
+      readSlots: async (...args) => {
+        const seen = await readSlots(...args);
+        await deps.wait(frameMs);
+        return seen;
+      },
+      readText: async (...args) => {
+        const seen = await readText(...args);
+        await deps.wait(frameMs);
+        return seen;
+      },
+    }),
     drag: async (from, to) => {
       dragged++;
       if (options.giftBar && (isOnGift(from) || isOnGift(to))) {
