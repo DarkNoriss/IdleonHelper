@@ -9,7 +9,11 @@ import * as planningModule from "@/shared/minehead/planning";
 import type { ChanceToWin } from "@/shared/minehead/play-rule";
 import { UPGRADE } from "@/shared/minehead/tables";
 import { WorkerUnavailableError } from "@/shared/worker-unavailable";
-import type { MineheadMeasured, MineheadTriesSeen } from "@/types/scripts";
+import type {
+  MineheadBuy,
+  MineheadMeasured,
+  MineheadTriesSeen,
+} from "@/types/scripts";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
 import { type MineheadGlance, readGlance } from "./glance";
 import { MineheadPage, MineheadView } from "./minehead-page";
@@ -151,6 +155,7 @@ const measuredWith = (
   baseDamage: 5870,
   currencyPerHour: null,
   serverHp: null,
+  serverCost: null,
   account: GLANCE.currency.account,
   ...more,
 });
@@ -303,6 +308,56 @@ describe("the buy row", () => {
     expect(part(render(), `later-buy="${UPGRADE.bettahNumbahs}"`)).toBe(
       "Bettah Numbahs 73 105K"
     );
+  });
+});
+
+describe("the button of the buys", () => {
+  const given: (readonly MineheadBuy[] | null)[] = [];
+  const action = (
+    shown: Partial<ReturnType<typeof shownPlan>> = {},
+    { isStopped = false, parts = {} as Partial<MineheadPlan> } = {}
+  ): string => {
+    given.length = 0;
+    const ask = planAskOf(GLANCE, null, null)!;
+    const html = renderToStaticMarkup(
+      createElement(MineheadView, {
+        state: { kind: "ready", glance: GLANCE, newer: false, perHour: null },
+        shown: { plan: { ask, ...PLAN, ...parts }, older: false, ...shown },
+        buy: {
+          isStopped,
+          button: (list) => {
+            given.push(list);
+            return "[buy]";
+          },
+        },
+      })
+    );
+    return part(html, "buy-action");
+  };
+
+  it("takes exactly the list that is shown, and says that it is for good", () => {
+    expect(action()).toContain("A buy cannot be undone");
+    expect(given).toEqual([
+      BUYS.buys.map(({ upgrade, level, cost }) => ({ upgrade, level, cost })),
+    ]);
+  });
+
+  it.each([
+    ["the plan is of an older Save", { older: true }, {}],
+    ["it is still planning", {}, { parts: { buys: { kind: "planning" } } }],
+    [
+      "there is nothing to buy",
+      {},
+      { parts: { buys: { kind: "ready", answer: { ...BUYS, buys: [] } } } },
+    ],
+  ] as const)("offers nothing while %s", (_, shown, options) => {
+    expect(action(shown, options as never)).toBe("[buy]");
+    expect(given).toEqual([null]);
+  });
+
+  it("offers nothing while buying is stopped, and says why", () => {
+    expect(action({}, { isStopped: true })).toContain("did not fit its rules");
+    expect(given).toEqual([null]);
   });
 });
 
@@ -480,6 +535,14 @@ describe("what a Script saw in the game", () => {
     const shown = seen(measuredWith({ serverHp: 1.02 }));
     expect(shown).not.toContain("counted with an assumed server value");
     expect(shown).toContain("base damage read in the game 2h ago");
+  });
+
+  it("plans with the cost server value of the screen", () => {
+    const input = (serverCost: number | null) =>
+      withSeen(GLANCE, null, { measured: measuredWith({ serverCost }) }).glance
+        .planning;
+    expect(input(1.35)).toMatchObject({ input: { costServerValue: 1.35 } });
+    expect(input(null)).toEqual(GLANCE.planning);
   });
 
   it("counts the measured numbers for the upgrades of the Save", () => {

@@ -19,6 +19,7 @@ import { reachState } from "../../_shared/reach-state";
 import { lookForGame } from "../../_shared/unfinished-game";
 import { type FinishDeps, finishGame, playToEnd } from "./finish";
 import {
+  bringTab,
   closeScreen,
   endByOpponent,
   type GameResult,
@@ -29,6 +30,7 @@ import {
 } from "./game-end";
 import { createGamePlayer, type GameEnd } from "./game-player";
 import { isGameStanding } from "./game-screen";
+import type { LeftCharacter } from "./left-character";
 import type { MineheadSavedNow } from "./minehead-account";
 import type { MineheadPlanning } from "./planning-thread";
 import {
@@ -36,9 +38,6 @@ import {
   readOpponentTab,
   readUpgradesTab,
   START_POINT,
-  type Tab,
-  TAB_POINTS,
-  tabInFront,
 } from "./tab-numbers";
 
 export type PlayDeps = Omit<FinishDeps, "account" | "planning"> &
@@ -54,6 +53,8 @@ export type PlayDeps = Omit<FinishDeps, "account" | "planning"> &
     /** What a Run does first after one that was cut off; null when it ends
      *  there. */
     beforeMode: () => Promise<BackFromBefore | null>;
+    /** The character that a stopped Run left off its map. */
+    left: LeftCharacter;
   };
 
 /** After so long a Run starts no new game: the other Scripts wait. */
@@ -90,11 +91,19 @@ export const playAll = async (deps: PlayDeps): Promise<void> => {
   }
   const journey = journeyOf(deps, before);
   const reason = typeof journey === "string" ? journey : nothingToPlay(deps);
-  if (typeof journey === "string" || reason !== null) {
+  if (reason !== null) {
     log("info", `no game is played: ${reason}`);
+  }
+  if (
+    typeof journey === "string" ||
+    (reason !== null && !isLeft(deps, journey.character))
+  ) {
     return;
   }
   const stays = await goAway({ ...deps, ...before }, journey, async (away) => {
+    if (nothingToPlay(deps) !== null) {
+      return;
+    }
     await away.goToTown();
     await playInTown(deps, startedAt);
   });
@@ -102,6 +111,11 @@ export const playAll = async (deps: PlayDeps): Promise<void> => {
     log("warn", `no game is played: ${stays}`);
   }
 };
+
+/** Whether an earlier Run left this character off its map: then it is brought
+ *  back also with nothing to play. */
+const isLeft = ({ left }: PlayDeps, character: number): boolean =>
+  left.get()?.character === character;
 
 /** Why no game can be started, by what is known without a look; null when one
  *  can. */
@@ -157,7 +171,9 @@ const journeyOf = (
       (await save.waitForNewer(save.latest()?.receivedAt ?? 0, {
         timeoutMs,
       })) !== null,
-    changed: () => nothingToPlay(deps),
+    changed: isLeft(deps, character) ? undefined : () => nothingToPlay(deps),
+    stranded: deps.left.get(),
+    onStranded: deps.left.set,
   };
 };
 
@@ -215,16 +231,6 @@ const playInTown = async (deps: PlayDeps, startedAt: number): Promise<void> => {
 };
 
 // ── The tabs ─────────────────────────────────────────────────────────────────
-
-const bringTab = async (deps: PlayDeps, tab: Tab): Promise<boolean> => {
-  const { answer } = await reachState(deps, {
-    read: () => tabInFront(deps.game),
-    isThere: (inFront) => inFront === tab,
-    click: TAB_POINTS[tab],
-    options: CLICK,
-  });
-  return answer === "there";
-};
 
 const areAll = (numbers: object): boolean =>
   !Object.values(numbers).includes(null);
@@ -382,6 +388,8 @@ const playOne = async (
       baseDamage,
       currencyPerHour: shown.currencyPerHour,
       serverHp: shown.serverHp,
+      // Only a row of the Upgrades tab shows a cost
+      serverCost: null,
       account: account.upgrades,
     });
   }

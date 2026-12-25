@@ -56,6 +56,7 @@ const measuredIn = (kept: unknown): MineheadMeasured | null => {
     baseDamage,
     currencyPerHour: numberOrNull(measured?.currencyPerHour),
     serverHp: numberOrNull(measured?.serverHp),
+    serverCost: numberOrNull(measured?.serverCost),
     account: {
       upgradeLevels,
       doubledUpgrades:

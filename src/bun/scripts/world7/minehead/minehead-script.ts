@@ -11,18 +11,20 @@ import { always, defineScript } from "../../define-script";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { closePanels } from "../../game-nav/world-map";
 import {
+  leftCharacter,
   log,
   mineheadAfterRestart,
   mineheadMemory,
   noGameStands,
   playedGames,
-  savedOf,
   sawTries,
+  untouchedUpgrades,
 } from "./app-memory";
+import { runMineheadBuys } from "./buy";
 import { finishGame } from "./finish";
 import { frameKeeper } from "./frame-keeper";
 import { closeScreen } from "./game-end";
-import { accountNow } from "./minehead-account";
+import { accountNow, savedForBuys, savedOf } from "./minehead-account";
 import { isScreenOpen } from "./opponent-tab";
 import {
   createMineheadPlanning,
@@ -43,7 +45,8 @@ const keep = (itemId: string, played: PlayedGame): void => {
 mineheadMemory.tell();
 
 /** The one Minehead Script (#557); its mode is the first Run arg. `finish`
- *  plays an unfinished game to its end, `play` all daily tries. */
+ *  plays an unfinished game to its end, `play` all daily tries, `buy` the
+ *  levels of a list. */
 export default defineScript<MineheadArgs>({
   id: "world7.minehead.minehead",
   name: "Minehead",
@@ -60,7 +63,7 @@ export default defineScript<MineheadArgs>({
     }
     mineheadAfterRestart.characterBack(character);
   },
-  run: async ({ game, token, save, args: [mode] }) => {
+  run: async ({ game, token, save, args }) => {
     const runId = runContext.getStore()?.runId ?? null;
     let made: MineheadPlanning | null = null;
     const planning = (): MineheadPlanning =>
@@ -75,7 +78,7 @@ export default defineScript<MineheadArgs>({
       wait: (ms: number) => delay(ms, token),
       now: Date.now,
       memory: mineheadMemory,
-      account: () => accountNow(save.latest()),
+      account: () => accountNow(save.latest(), mineheadMemory.levelsAhead()),
       keep: (played: PlayedGame) => keep(runId ?? randomUUID(), played),
       keepFrame: frameKeeper(
         game,
@@ -84,37 +87,56 @@ export default defineScript<MineheadArgs>({
       ),
       sawTries,
     };
+    const clearScreen = async () => {
+      await noGameStands(game, token);
+      if (await isScreenOpen(game)) {
+        await closeScreen(deps);
+      }
+      await closeLavaMessage(game, token, log);
+      await closePanels(game, token, log);
+    };
+    const finish = () =>
+      finishGame({ ...deps, planning: () => planning().forGame() });
+    const beforeMode = () =>
+      mineheadAfterRestart.beforeMode(runId ?? "", {
+        ...deps,
+        save,
+        clearScreen,
+      });
     try {
-      switch (mode) {
+      switch (args[0]) {
         case "finish":
-          await finishGame({ ...deps, planning: () => planning().forGame() });
+          await finish();
           return;
-        case "play": {
-          const clearScreen = async () => {
-            await noGameStands(game, token);
-            if (await isScreenOpen(game)) {
-              await closeScreen(deps);
-            }
-            await closeLavaMessage(game, token, log);
-            await closePanels(game, token, log);
-          };
+        case "play":
           await playAll({
             ...deps,
             planning,
             save,
             savedOf,
             clearScreen,
-            beforeMode: () =>
-              mineheadAfterRestart.beforeMode(runId ?? "", {
-                ...deps,
-                save,
-                clearScreen,
-              }),
+            beforeMode,
+            left: leftCharacter,
           });
           return;
-        }
+        case "buy":
+          await runMineheadBuys(
+            {
+              ...deps,
+              save,
+              savedOf: (snapshot) =>
+                savedForBuys(snapshot, mineheadMemory.levelsAhead()),
+              untouched: untouchedUpgrades,
+              left: leftCharacter,
+              finish,
+              beforeMode,
+              clearScreen,
+            },
+            args[1]
+          );
+          return;
         default:
-          log("error", `unknown mode ${String(mode)}`);
+          log("error", `unknown mode ${String(args[0])}`);
       }
     } finally {
       (made as MineheadPlanning | null)?.dispose();

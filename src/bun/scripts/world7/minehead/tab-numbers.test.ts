@@ -1,6 +1,5 @@
-// The numbers on the tabs, on Frames of #539: those of the 13th Opponent and
-// of the Upgrades tab stand 2 px higher than the game has them, the others as
-// it does. They need the published backend and are skipped without it.
+// The numbers on the tabs, on Frames of #539: that of the 13th Opponent
+// stands 2 px higher than the game has it, the others as it does. They need the published backend and are skipped without it.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";

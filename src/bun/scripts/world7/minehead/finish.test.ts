@@ -312,6 +312,7 @@ const MEASURED: MineheadMeasured = {
   baseDamage: 9522,
   currencyPerHour: 11_541,
   serverHp: 1.01,
+  serverCost: 1.31,
   account: accountWith({ numbas: 7 }),
 };
 const TRIES: MineheadTriesSeen = { left: 2, seenAt: 1_000_000, saveClock: 500 };
@@ -362,5 +363,18 @@ describe("a Save that comes", () => {
     expect(memory.measured()?.currencyPerHour).toBe(11_541);
     memory.measure({ ...MEASURED, character: 4, currencyPerHour: null });
     expect(memory.measured()?.currencyPerHour).toBeNull();
+  });
+
+  test("the levels that were bought stand until a Save written after them", () => {
+    const memory = memoryWith();
+    const { seenAt } = TRIES;
+    memory.levelsBought({ levels: [7], seenAt, saveClock: 500 });
+    memory.saveCame({ character: 2, clock: 600, at: seenAt + 60_000 });
+    expect(memory.levelsAhead()).toEqual([7]);
+    memory.saveCame({ character: 2, clock: 900, at: seenAt + 600_000 });
+    expect(memory.levelsAhead()).toBeNull();
+    memory.levelsBought({ levels: [7], seenAt, saveClock: 500 });
+    memory.gameRestarted();
+    expect(memory.levelsAhead()).toBeNull();
   });
 });

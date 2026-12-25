@@ -136,7 +136,17 @@ currency/hour = G129 * (1 + Event44) * (1 + G148/100) * max(1, Outpost) * (1 + S
 
 **Mine Currency per hour from two Saves** (#565): the gain in `Research[7][5]` over the game's clock (`TimeAway.GlobalTime`) between two Saves with the same **Minehead upgrades**, the same **Opponents** beaten and at most 15 minutes apart, since the clock goes on while the game is closed and the pay does not. So it is the rate while the game runs. Not compared with the screen yet.
 
-**From the screen** (#569): before each **Minehead game** the `play` mode reads base damage, **Mine Currency** per hour and the lives on the Upgrades tab, and HP, **Depth Charges** and tries on the **Opponent** tab (`src/bun/scripts/world7/minehead/tab-numbers.ts`). It keeps base damage, the rate and the server value behind the HP with the time and the levels of the Save of then. So the **Minehead page** can count them for later levels, and it takes the rate from the screen before the one from two Saves. All of it is dropped once a Save has another character in play. `A_MineCost` is not measured yet: only a row of the Upgrades tab shows a cost, which `play` does not read.
+## The Upgrades tab
+
+What the `buy` mode reads instead of the Save (#570, `src/bun/scripts/world7/minehead/upgrades-tab.ts`). From N.js, and on four Frames of #539 unless marked.
+
+- **A row's button tells whether the Minehead Doubler switch is on.** With it off the button is `UPGRADE`, lit when the level can be bought, and grey when it cannot or while the mouse is down on it. With it on, every row shows another picture, and a click there places a **Minehead Doubler** instead (game code; not seen live, as the account owns none). The switch itself is there only with a Minehead Doubler owned.
+- **Costs and the Mine Currency owned** are rounded **up** to three digits from 1,000 on, so the true number is the one shown or up to one step less.
+- **A level shows its last one** behind a slash only for upgrades that have one. At the last level the row says `MAX LV`, with no cost and no currency (game code).
+- **A row above the active character's Research level** shows only the level it needs.
+- **Mine Currency comes in while the shop is open.** When it is paid is **unknown**; the mode allows ten minutes of it on top of what it counts, a `guess`.
+
+**From the screen** (#569): before each **Minehead game** the `play` mode reads base damage, **Mine Currency** per hour and the lives on the Upgrades tab, and HP, **Depth Charges** and tries on the **Opponent** tab (`src/bun/scripts/world7/minehead/tab-numbers.ts`). It keeps base damage, the rate and the server value behind the HP with the time and the levels of the Save of then. So the **Minehead page** can count them for later levels, and it takes the rate from the screen before the one from two Saves. All of it is dropped once a Save has another character in play. `A_MineCost` is measured by the `buy` mode (#570), on the rows from the 11th upgrade on that it goes to: the value held stands while the shown cost fits it, else the one with two decimals that fits is taken (that it has two decimals is a `guess`, as both known values have). With none that fits, nothing is kept. So after another value the next plan has the right costs. `buy` keeps base damage and the rate as well.
 
 ## Open questions
 

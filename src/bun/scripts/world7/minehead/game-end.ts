@@ -3,7 +3,7 @@
 // game is over, so it is opened once more, and closed again.
 
 import { OPPONENTS } from "@/shared/minehead/tables";
-import type { Game, Point } from "../../../game/game";
+import type { Game } from "../../../game/game";
 import type { CancellationToken } from "../../../utils/cancellation-token";
 import { reachState } from "../../_shared/reach-state";
 import { STATION_LABEL, findTownLabel } from "../../game-nav/world-7-town";
@@ -14,6 +14,7 @@ import {
   isScreenOpen,
   readTabOpponent,
 } from "./opponent-tab";
+import { type Tab, TAB_POINTS, tabInFront } from "./tab-numbers";
 
 export type EndDeps = {
   game: Game;
@@ -29,7 +30,6 @@ export type GameResult = "won" | "lost" | { why: string };
 const CLOSES_MS = 10_000;
 export const TAB_READS_MS = 3000;
 const POLL_MS = 150;
-const OPPONENTS_TAB: Point = { x: 233, y: 122 };
 
 export const until = async <T>(
   { wait, now }: EndDeps,
@@ -96,10 +96,22 @@ const readOpponent = async (deps: EndDeps): Promise<number | null> => {
     return first;
   }
   // Another tab may be in front
-  await deps.game.click(OPPONENTS_TAB, { holdTime: 80 });
+  await deps.game.click(TAB_POINTS.opponents, { holdTime: 80 });
   return read();
 };
 
+/** Brings a tab of the open screen to the front; false when it does not come. */
+export const bringTab = async (deps: EndDeps, tab: Tab): Promise<boolean> => {
+  const { answer } = await reachState(deps, {
+    read: () => tabInFront(deps.game),
+    isThere: (inFront) => inFront === tab,
+    click: TAB_POINTS[tab],
+    options: { holdTime: 80 },
+  });
+  return answer === "there";
+};
+
+/** Closes it by its X; a warning when it stays. */
 export const closeScreen = async (deps: EndDeps): Promise<void> => {
   const { answer } = await reachState(deps, {
     read: async () => ((await isScreenOpen(deps.game)) ? "open" : "closed"),

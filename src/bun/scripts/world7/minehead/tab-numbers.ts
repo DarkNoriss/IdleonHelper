@@ -66,22 +66,27 @@ export const NO_TRIES_LINE: Line = {
   request: (y) => headingText({ x: 180, y, width: 70 }),
 };
 
+/** This tab's font, of which the shared one has no "/". */
+export const headingWithSlash = (region: {
+  x: number;
+  y: number;
+  width: number;
+}): ReadTextRequest => {
+  const request = headingText(region);
+  return {
+    ...request,
+    glyphs: [...request.glyphs, ...glyphs("upgrades", { heading_slash: "/" })],
+  };
+};
+
 const HEADER_Y = 154;
 /** One of the numbers at the top of the Upgrades tab: its letters begin at a
  *  fixed place, behind an icon. */
 const headerLine = (starts: number, width: number) => ({
   y: HEADER_Y,
   starts,
-  request: (y: number): ReadTextRequest => {
-    const heading = headingText({ x: starts - 3, y, width });
-    return {
-      ...heading,
-      glyphs: [
-        ...heading.glyphs,
-        ...glyphs("upgrades", { heading_slash: "/" }),
-      ],
-    };
-  },
+  request: (y: number): ReadTextRequest =>
+    headingWithSlash({ x: starts - 3, y, width }),
 });
 /** "5 Lives", "11,541/hr" and "5,870 Base DMG". */
 export const LIVES_LINE = headerLine(161, 62);

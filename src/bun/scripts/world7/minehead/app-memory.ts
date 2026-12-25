@@ -11,8 +11,6 @@ import {
   readNumber,
   readRecord,
 } from "../../../../parsers/save-values";
-import { parseWhereabouts } from "../../../../parsers/whereabouts";
-import type { Whereabouts } from "../../../../types/whereabouts";
 import type { Game } from "../../../game/game";
 import { type SaveSnapshot, saveHolder } from "../../../save/save-holder";
 import { getState, setState } from "../../../state-hub";
@@ -27,8 +25,11 @@ import {
   type SessionStore,
 } from "../../_shared/session-store";
 import { refuseInGame } from "../../_shared/unfinished-game";
+import { createLeftCharacter } from "./left-character";
+import { savedOf } from "./minehead-account";
 import { createMineheadMemory } from "./minehead-memory";
 import { createStateStore } from "./state-store";
+import { createUntouchedUpgrades } from "./untouched-upgrades";
 
 export const log = (level: "info" | "warn" | "error", msg: string): void => {
   const line = `minehead: ${msg}`;
@@ -50,6 +51,11 @@ export const mineheadMemory = createMineheadMemory(
     (msg) => log("warn", msg)
   )
 );
+
+/** The Untouched upgrades, in `<userData>/minehead`. */
+export const untouchedUpgrades = createUntouchedUpgrades(folder);
+
+export const leftCharacter = createLeftCharacter();
 
 /** The game's clock when it wrote a Save, in seconds. */
 const clockOf = ({ save }: SaveSnapshot): number | null =>
@@ -81,20 +87,8 @@ saveHolder.onSave((snapshot) => {
   }
 });
 
-/** The character in play and where it is by a Save, or why it is not known. */
-export const savedOf = ({
-  save,
-}: SaveSnapshot): { character: number; whereabouts: Whereabouts } | string => {
-  const root = openSave(save)?.root;
-  const character = root ? activeCharacterIndex(root) : null;
-  const whereabouts = parseWhereabouts(save);
-  return character === null || whereabouts === null
-    ? "the Save does not say which character is active, or where"
-    : { character, whereabouts };
-};
-
 export const mineheadAfterRestart = createAfterRestart({
-  memories: [{ forgetGame: mineheadMemory.gameRestarted }],
+  memories: [{ forgetGame: mineheadMemory.gameRestarted }, leftCharacter],
   latest: saveHolder.latest,
   queue: () => getState("queue").queue,
   log,

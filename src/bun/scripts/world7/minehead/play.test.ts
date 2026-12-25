@@ -14,6 +14,7 @@ import type { MineheadState } from "@/types/scripts";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { refuseInGame } from "../../_shared/unfinished-game";
 import { closeScreen } from "./game-end";
+import { createLeftCharacter } from "./left-character";
 import type { MineheadSavedNow } from "./minehead-account";
 import { createMineheadMemory, NOTHING_KEPT } from "./minehead-memory";
 import { isScreenOpen } from "./opponent-tab";
@@ -83,6 +84,7 @@ const setUp = (
     }),
     savedOf: () => ({ character: 2, whereabouts: sim.whereabouts() }),
     beforeMode: async () => ({}),
+    left: createLeftCharacter(),
     clearScreen: async () => {
       await refuseInGame(deps, () => {});
       if (await isScreenOpen(sim.game)) {
@@ -125,6 +127,23 @@ const RULE = {
 const HOME = { map: AWAY, auto: "on", shown: "town" } as const;
 
 describe("play", () => {
+  test("a stop leaves the character, and the next press brings it back", async () => {
+    const run = setUp();
+    const { sawTries } = run.deps;
+    run.deps.sawTries = (left) => {
+      sawTries(left);
+      run.deps.sawTries = sawTries;
+      throw new OperationCancelledError();
+    };
+    await expect(run.play()).rejects.toThrow(OperationCancelledError);
+    expect(run.isHome()).toMatchObject({ map: TOWN, auto: "off" });
+    run.memory.sawTries({ left: 0, seenAt: 0, saveClock: null });
+    await run.play();
+    expect(run.mine.starts).toEqual([]);
+    expect(run.logs.join("\n")).toContain("no try left today");
+    expect(run.isHome()).toEqual(HOME);
+  });
+
   test("plays all daily tries and brings the character back with AUTO as it was", async () => {
     for (const auto of ["on", "off"] as const) {
       const run = setUp({ auto });

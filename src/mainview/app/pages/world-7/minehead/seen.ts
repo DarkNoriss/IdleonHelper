@@ -37,6 +37,22 @@ const withServerHp = (
   };
 };
 
+const withServerCost = (
+  glance: MineheadGlance,
+  costServerValue: number
+): MineheadGlance => {
+  const { planning } = glance;
+  return planning.kind === "possible"
+    ? {
+        ...glance,
+        planning: {
+          ...planning,
+          input: { ...planning.input, costServerValue },
+        },
+      }
+    : glance;
+};
+
 /** @param perHourOfSaves - Mine Currency per hour, from two Saves. */
 export const withSeen = (
   saved: MineheadGlance,
@@ -59,8 +75,14 @@ export const withSeen = (
           measured.account,
           account
         );
+  const priced =
+    measured?.serverCost == null
+      ? saved
+      : withServerCost(saved, measured.serverCost);
   const glance =
-    measured?.serverHp == null ? saved : withServerHp(saved, measured.serverHp);
+    measured?.serverHp == null
+      ? priced
+      : withServerHp(priced, measured.serverHp);
   return {
     glance:
       triesSeen == null ? glance : { ...glance, triesLeft: triesSeen.left },

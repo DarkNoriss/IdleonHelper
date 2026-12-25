@@ -1,8 +1,11 @@
 // What the Script takes from the Save to read and play a Minehead game. The
 // screen says neither how large the grid is nor what the upgrades give.
 
+import { activeCharacterIndex } from "../../../../parsers/characters";
 import { parseMinehead } from "../../../../parsers/minehead";
 import { parseResearch } from "../../../../parsers/research";
+import { openSave } from "../../../../parsers/save-values";
+import { parseWhereabouts } from "../../../../parsers/whereabouts";
 import { baseDamageFromSave } from "../../../../shared/minehead/base-damage";
 import { gameKit } from "../../../../shared/minehead/game";
 import {
@@ -15,7 +18,9 @@ import { squareBonus } from "../../../../shared/research/rules";
 import { savedAccountOf } from "../../../../shared/research/saved-account";
 import type { MineheadSave } from "../../../../types/minehead";
 import type { ResearchData } from "../../../../types/research";
+import type { Whereabouts } from "../../../../types/whereabouts";
 import type { SaveSnapshot } from "../../../save/save-holder";
+import type { SavedForBuys } from "./buy";
 import type { GameSetup } from "./game-screen";
 
 export type MineheadAccountNow = {
@@ -71,14 +76,35 @@ const sureCuts = (save: MineheadSave) => {
   };
 };
 
+/** The levels after buys that the Save may not show yet; null for none. */
+export type LevelsAhead = readonly (number | null)[] | null;
+
+/** Minehead by a Save, with the levels that were bought since: none is ever
+ *  taken away. */
+const mineheadOf = (
+  { save }: SaveSnapshot,
+  ahead: LevelsAhead
+): MineheadSave | null => {
+  const minehead = parseMinehead(save);
+  return minehead === null || ahead === null
+    ? minehead
+    : {
+        ...minehead,
+        upgradeLevels: minehead.upgradeLevels.map((level, i) =>
+          level === null ? null : Math.max(level, ahead[i] ?? 0)
+        ),
+      };
+};
+
 /** A few milliseconds' work; or why the Save is not enough. */
 export const accountNow = (
-  snapshot: SaveSnapshot | null
+  snapshot: SaveSnapshot | null,
+  ahead: LevelsAhead = null
 ): MineheadSavedNow | string => {
   if (snapshot === null) {
     return "there is no Save yet, sign in to sync one";
   }
-  const save = parseMinehead(snapshot.save);
+  const save = mineheadOf(snapshot, ahead);
   const research = parseResearch(snapshot.save);
   if (save === null || research === null) {
     return "the Save holds no Minehead";
@@ -118,13 +144,47 @@ export const accountNow = (
     isAllBeaten:
       opponentsBeaten !== null && opponentsBeaten >= OPPONENTS.length,
     triesLeft: save.triesLeft,
-    upgrades: {
-      upgradeLevels: save.upgradeLevels,
-      doubledUpgrades: save.doubledUpgrades,
-      bestHit: save.bestHit,
-      jellyBosses: save.jellyBosses,
-      summereadingLevel: save.summereadingLevel,
-    },
+    upgrades: upgradesOf(save),
     saveClock: save.gameClock,
   };
+};
+
+/** What of a Save the measured numbers are kept with. */
+export const upgradesOf = ({
+  upgradeLevels,
+  doubledUpgrades,
+  bestHit,
+  jellyBosses,
+  summereadingLevel,
+}: MineheadAccount): MineheadAccount => ({
+  upgradeLevels,
+  doubledUpgrades,
+  bestHit,
+  jellyBosses,
+  summereadingLevel,
+});
+
+/** The character in play and where it is by a Save, or why it is not known. */
+export const savedOf = ({
+  save,
+}: SaveSnapshot): { character: number; whereabouts: Whereabouts } | string => {
+  const root = openSave(save)?.root;
+  const character = root ? activeCharacterIndex(root) : null;
+  const whereabouts = parseWhereabouts(save);
+  return character === null || whereabouts === null
+    ? "the Save does not say which character is active, or where"
+    : { character, whereabouts };
+};
+
+/** What buying needs of a Save, or why it is not enough. */
+export const savedForBuys = (
+  snapshot: SaveSnapshot,
+  ahead: LevelsAhead = null
+): SavedForBuys | string => {
+  const minehead = mineheadOf(snapshot, ahead);
+  if (minehead === null) {
+    return "the Save holds no Minehead";
+  }
+  const saved = savedOf(snapshot);
+  return typeof saved === "string" ? saved : { minehead, ...saved };
 };

@@ -6,6 +6,7 @@ import { notateNumber } from "@/lib/notateNumber";
 import { OPPONENTS } from "@/shared/minehead/tables";
 import { SQUARES, squareAt } from "@/shared/research/tables";
 import type { MineheadState } from "@/types/scripts";
+import type { BuyProps } from "./buy-action";
 import { Cuts } from "./cuts";
 import { Doublers } from "./doublers";
 import type { MineheadGlance, OpponentGlance } from "./glance";
@@ -209,10 +210,12 @@ export const MineheadView = ({
   shown = null,
   measured = null,
   triesSeen = null,
+  buy,
   playButton,
 }: {
   state: GlanceState;
   shown?: ShownPlan | null;
+  buy?: BuyProps;
   playButton?: ReactNode;
 } & FromGame) => {
   if (state.kind !== "ready") {
@@ -243,7 +246,7 @@ export const MineheadView = ({
         </Alert>
       )}
       {(plan !== null || glance.next !== "all-beaten") && (
-        <Jobs glance={glance} playButton={playButton} shown={plan} />
+        <Jobs buy={buy} glance={glance} playButton={playButton} shown={plan} />
       )}
       {planning.kind === "missing" && (
         <Alert className="mb-0" tone="warn">
@@ -269,9 +272,11 @@ export const MineheadPage = ({
   rawJson,
   measured = null,
   triesSeen = null,
+  buy,
   playButton,
 }: {
   rawJson: string;
+  buy?: BuyProps;
   playButton?: ReactNode;
 } & FromGame) => {
   const state = useGlance(rawJson);
@@ -290,6 +295,7 @@ export const MineheadPage = ({
   );
   return (
     <MineheadView
+      buy={buy}
       measured={measured}
       playButton={playButton}
       shown={shown}

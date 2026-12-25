@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import type { BuyPlan } from "@/shared/minehead/buy-plan";
 import type { LaterBuy } from "@/shared/minehead/buys-ahead";
 import type { HandTable } from "@/shared/minehead/hand-table";
+import { BuyAction, type BuyProps } from "./buy-action";
 import type { MineheadGlance } from "./glance";
 import type { Part } from "./plan-keeper";
 import {
@@ -247,14 +248,12 @@ const playRow = (
   };
 };
 
-const BuyRow = ({
-  plan: { buys, later, ask },
-}: {
-  plan: ShownPlan["plan"];
-}) => {
+const BuyRow = ({ shown, buy }: { shown: ShownPlan; buy?: BuyProps }) => {
+  const { buys, later, ask } = shown.plan;
   const isRateKnown = ask.input.currencyPerHour !== null;
   return (
     <Row name="buy" open text={buyText(buys)}>
+      {buy && <BuyAction {...buy} shown={shown} />}
       {buys.kind === "ready" ? (
         <>
           <BuyList plan={buys.answer} />
@@ -277,10 +276,13 @@ const BuyRow = ({
 export const Jobs = ({
   glance,
   shown,
+  buy,
   playButton,
 }: {
   glance: MineheadGlance;
   shown: ShownPlan | null;
+  /** Left out, the row has no button. */
+  buy?: BuyProps;
   playButton?: ReactNode;
 }) => {
   const plan = shown?.plan ?? null;
@@ -293,7 +295,7 @@ export const Jobs = ({
         </Alert>
       )}
       <div className="overflow-hidden rounded-[5px] border border-border bg-panel font-mono">
-        {plan !== null && <BuyRow plan={plan} />}
+        {shown !== null && <BuyRow buy={buy} shown={shown} />}
         <Row
           button={playButton}
           name="play"
