@@ -32,21 +32,6 @@ export const NO_AUTO: AutoView = {
   cycles: [],
 };
 
-/** Whether it leaves the layout alone until it is started again. */
-export const isLayoutStopped = ({ isOn, state }: AutoView): boolean =>
-  isOn && state?.formulaOff != null;
-
-/** The jobs whose pieces no plan may count on moving. */
-export const leftToPlayer = (
-  view: AutoView
-): { lenses: boolean; shapes: boolean } => {
-  const isStopped = isLayoutStopped(view);
-  return {
-    lenses: isStopped || !view.switches.lenses,
-    shapes: isStopped || !view.switches.shapes,
-  };
-};
-
 /** The investment that runs: after a restart of the app, that of the last
  *  Research Cycle. */
 export const investmentOf = ({

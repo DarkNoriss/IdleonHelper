@@ -81,6 +81,11 @@ export type AppRPC = {
         params: { scriptId: string; args: unknown[] };
         response: void;
       };
+      /** What the player set for an Auto, on or off (#674). */
+      autoSettingsPublish: {
+        params: { scriptId: string; settings: Record<string, unknown> };
+        response: void;
+      };
       appIsDev: { params: void; response: boolean };
       authSignIn: { params: void; response: SignInResult };
       authCancel: { params: void; response: { ok: true } };

@@ -52,6 +52,14 @@ export type QueueEngineDeps = {
   /** An item left the Queue because its Run failed; the snapshot without it
    *  is emitted after this. */
   onFailedOut?: (itemId: string) => void;
+  /** Told of the end of every Run of a Script, ad-hoc ones too, before
+   *  whoever asked for it; with the args that the Run started with. */
+  onRunEnded?: (run: {
+    scriptId: string;
+    args: readonly unknown[];
+    jobs?: readonly string[] | undefined;
+    end: RunEnd;
+  }) => void;
   /**
    * Puts the Run of a Queue item under the Freeze check (#459); called inside
    * the Run's context. An ad-hoc Run and a Probe never are. Without it no Run is.
@@ -269,6 +277,17 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
     });
   };
 
+  /** Tells the app of an end; what it throws is only logged. */
+  const tellEnded: NonNullable<QueueEngineDeps["onRunEnded"]> = (ended) => {
+    try {
+      deps.onRunEnded?.(ended);
+    } catch (error) {
+      logger.error(
+        `queue: a Run's end was not taken in - ${errorMessage(error)}`
+      );
+    }
+  };
+
   const tick = async (): Promise<void> => {
     clearTickTimer();
     // Also a Run that a pause cancelled is in progress until it has ended: a
@@ -315,6 +334,8 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
     const recordFolder = recordTo.get(item.itemId);
     recordTo.delete(item.itemId);
     const ask = asks.take(item.itemId);
+    // New args given meanwhile are for the next Run.
+    const { args } = item;
     let end: RunEnd | null = null;
     const run = deps.openRun(
       { runId: item.itemId },
@@ -379,6 +400,9 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       }
       if (engineState === "running") {
         engineState = "idle";
+      }
+      if (end !== null) {
+        tellEnded({ scriptId: item.scriptId, args, jobs: ask?.jobs, end });
       }
       emit();
       if (end !== null) {
@@ -787,13 +811,20 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
         scriptName: descriptor.name,
         args,
       };
+      let end: RunEnd;
       executeRun(item, descriptor, run)
-        .then(() => logger.log(`queue: completed ad-hoc ${descriptor.name}`))
-        .catch((error: unknown) =>
+        .then((result) => {
+          end = { how: "completed", result };
+          logger.log(`queue: completed ad-hoc ${descriptor.name}`);
+        })
+        .catch((error: unknown) => {
+          end = isCancellation(error)
+            ? { how: "cancelled", runsAgain: false }
+            : { how: "failed", error: errorMessage(error) };
           logger.error(
             `queue: ad-hoc ${descriptor.name} ended - ${errorMessage(error)}`
-          )
-        )
+          );
+        })
         .finally(() => {
           if (cutOffs.has(run)) {
             tell(descriptor, "clear its state", () =>
@@ -804,6 +835,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
             );
           }
           adhocRuns.delete(run.runId);
+          tellEnded({ scriptId, args, end });
           ended.resolve();
         });
       return { itemId: run.runId };

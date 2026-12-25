@@ -8,9 +8,10 @@ import {
   type ResearchCycleLine,
 } from "@/shared/research/cycle-summary";
 import { ALL_JOBS, layoutBasis } from "@/shared/research/due";
+import { leftToPlayer } from "@/shared/research/due-now";
 import type { ResearchAutoState } from "@/types/scripts";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
-import { type AutoView, joinCycles, leftToPlayer, NO_AUTO } from "./auto-view";
+import { type AutoView, joinCycles, NO_AUTO } from "./auto-view";
 import { dailyPlanOf } from "./daily-forecast";
 import { readGlance } from "./glance";
 import { NO_RATE } from "./measured-rate";
