@@ -2,18 +2,22 @@
 
 For [#636](https://github.com/DarkNoriss/IdleonHelper/issues/636), map [#632](https://github.com/DarkNoriss/IdleonHelper/issues/632).
 
+A second sitting, 05:09 to 05:12 the same day, opened the other panels ([#654](https://github.com/DarkNoriss/IdleonHelper/issues/654)). It is in [The panels](#the-panels-second-sitting); what it changed above is marked #654.
+
 Marks: **seen** = live on 2026-12-25, 04:44 to 04:52 local time, one sitting, on the fighting map The Glowing Underbelly with AUTO on. **code** = `N.js` of the installed game (`app.asar` of 2026-12-20), not tried live. **unknown** = neither.
 
 Points are Frame points (960 x 572). **Frame y = game y + 32**; x is the same.
 
 Nothing was bought, dragged, assigned or picked. The Saves of 04:47:37 and 04:53:48 hold the same bubble levels, vials, places of the characters, particles, Particle upgrades left and prisma. Only what grows by itself grew.
 
+The same holds for the second sitting: the Saves of 05:08:47 and 05:14:28 hold the same bubble levels, vials, places, cauldron and liquid upgrade levels, sigil tiers, particles, Particle upgrades left, prisma and storage. Only liquid, stored progress and sigil charge grew.
+
 ## The way in and out
 
 - **Seen, twice:** CODEX (714, 537), the QUIK REF tab, ALCHEMY (460, 347). No trip, no teleport. AUTO stayed on, and the character went on fighting on the same map. The game kept Quick Ref open both times, so the click on its tab was not needed or tried.
 - The ATTACKS case of `construction/way-in.ts` did not come up. Only this one map was tried.
 - The Codex panel has DAILY GIFTS at its bottom left, about (404 to 510, 452 to 490). Keep off it.
-- **One Escape closes all of Alchemy**, also with a bubble's panel open (seen once with, once without). It does not go back from the panel to the cauldrons. To close only the panel, click the same bubble again or a place outside the panel (code). EXIT is at (741, 70); not tried. The `alchemy-upgrade` Script of today sends an Escape after each bubble and goes on as if the cauldrons were still open, which does not fit this.
+- **One Escape closes all of Alchemy**, also with a bubble's panel open (seen once with, once without). It does not go back from the panel to the cauldrons. To close only the panel, click the same bubble again or a place outside the panel (seen, #654). **EXIT at (741, 70) closes all of Alchemy with one click** (seen once, #654, from the Brewing tab with no panel open). The `alchemy-upgrade` Script of today sends an Escape after each bubble and goes on as if the cauldrons were still open, which does not fit this.
 
 ## What stands still
 
@@ -22,7 +26,7 @@ Everything a Script clicks stands still, apart from vials. The brew, steam and g
 | Part                                    | Where on the Frame                                                                                      | Source                    |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------- |
 | Tabs: Brewing, Liquid, Vials, Pay 2 Win | (39, 70), (122, 70), (205, 70), (288, 70)                                                               | seen                      |
-| EXIT                                    | (741, 70)                                                                                               | seen, not clicked         |
+| EXIT                                    | (741, 70)                                                                                               | seen, clicked once (#654) |
 | Bubble page up                          | x 49, 233, 417, 601; y 122                                                                              | seen                      |
 | Bubble page down                        | the same x; y 165; not drawn on page 1                                                                  | seen                      |
 | Page dots, 8 a cauldron                 | x 19, 203, 386, 569; page 1 at y 179, 10 px up for each page                                            | seen                      |
@@ -53,7 +57,7 @@ From the corner: upgrade button 254 to 334, 160 to 205; prisma USE 151 to 199, 1
 - **The page of each cauldron:** the one dot with colour. All four read off one Frame, 32 points, never misread in 244 clicks. 8 dots are drawn but only 7 pages can be reached (code: the page index stops at 6; seen: 4 clicks on page 7 did nothing).
 - **With a bubble open (seen by eye; no glyphs were cut and no text read was tried):** name, bonus, level, each cost as "have/need", prisma fragments as "n/10", and at the top "Alternate Particle Upgrades Left: n" with particles and liquid as "have/need". All amounts are shortened (`3.47T`, `2.11K`), so a small price does not show in what is left. **The level and the count of Particle upgrades left are whole numbers**: these two are the read-back for an upgrade. A long level runs to the panel's edge.
 - **Without a panel no level is on the screen.** Reading a level takes one click per bubble.
-- **"Cannot afford":** the cost is drawn in another font when it is short (code; which colour is unknown). The Particle button has a second picture when particles, liquid or upgrades left are short (code; not seen). The green one is `frames/particle-button.png`. The normal button looks the same as it. Whether it changes when short is unknown.
+- **"Cannot afford":** the short cost is **red**, the others stay white, and the normal button is **grey** instead of green (seen on 4 bubbles, #654; `frames/price-short.png`, `frames/upgrade-button-short.png`). The Particle button does not follow the normal one: it stayed green over a grey normal button. Its own second picture, when particles, liquid or upgrades left are short, is code only: nothing was short for it. The green one is `frames/particle-button.png`.
 - **Sigils:** the tier shows as the frame colour of each sigil. Progress shows only after a click on a sigil, which was not made.
 - **Who works where:** the character list says it in words, "SIGIL 21", six at a time.
 - **Vial attempts left:** in words at the top of the Vials tab.
@@ -68,6 +72,62 @@ From the corner: upgrade button 254 to 334, 160 to 205; prisma USE 151 to 199, 1
 - **Tabs, 80 ms click:** 6 clicks, none lost. Of the 4 that were timed, 3 showed within 100 ms. Pay 2 Win took 1.1 s, so wait for it with a read.
 - Shelf and character arrows: one click each way, each moved one page.
 - **Holding repeats an upgrade (code only):** with a bubble open, each frame with the mouse down counts, wherever it is. Past 30 frames, if the mouse is over the normal or the Particle button, it buys. The next one comes after 8 frames, then 7, and so on down to one every frame. The release buys once more, so a hold of just over 30 frames buys twice. At 60 frames a second (guess) 30 frames are 0.5 s. A game that stalls draws fewer frames, so a short click stays one purchase.
+
+## The panels (second sitting)
+
+Live on 2026-12-25, 05:09 to 05:12, same map, AUTO on, every click held for 10 ms and one Frame about 0.8 s after it. 27 clicks, no other input.
+
+**Before any click on a cauldron, liquid, vial or sigil, the code was read for what that click can spend** (`_event_pressed`, `_event_released`, `_event_2`, `_event_3`):
+
+- The click that opens a panel only picks. Spending needs a click inside a button of the panel. The game sets the panel's corner in the same release, and which handler runs first is **unknown**, so the place of the click must not lie on a button of the panel it opens.
+- **Vials**: the button is never within reach of the vial that opens it. The one clicked was at its top level too.
+- **Liquids**: for the first one the button is far from it. The others were not worked out click by click.
+- **Cauldrons: the first one is safe anywhere. For the second, third and fourth the BREW button of the new panel lies over the cauldron that was clicked**: x 277 to 357, 461 to 541 and 645 to 725, Frame y about 411 to 456. Whether a click there also brews is unknown; click such a cauldron outside that range.
+- **Sigils**: a click only picks or drops the pick. With one picked, a click on a character moves it.
+
+### Bubbles
+
+| What was done                                          | What showed                                            |
+| ------------------------------------------------------ | ------------------------------------------------------ |
+| Another bubble of the same cauldron, with a panel open | The panel **switched** directly                        |
+| The same bubble a second time                          | The panel **closed**, Alchemy stayed open              |
+| (757, 440), outside the panel and away from any bubble | The panel **closed**, Alchemy stayed open (3 of 3)     |
+| Power's page arrow, with a High-IQ panel open          | The page **turned and the panel closed**, in one click |
+
+- One panel was opened in each cauldron. All four look the same; the title, the LEVEL sign and the level have the cauldron's colour (orange, green, purple, yellow). They stood where the code puts them.
+- **The top of a bubble with a World 6 item has no Particle part at all** (seen on Farquad Force): the "No Bubble Left Behind" sign stays there. By the code the same holds for Bits and for a first cost under 100M. So "no Particle button" is a third state beside green and short.
+- **A prisma bubble's panel has no fragments and no USE** (seen on Codfrey Rulz Ok).
+- A level of five digits reaches both edges of its column (12005 ran from x 490 to 585 in a panel that ends at 588).
+
+### A cauldron
+
+Clicked at (125, 440), closed by a second click there. Panel corner (288, 219) in the game, (288, 251) on the Frame.
+
+- Title, a bar with "have/need" (shortened) and a round counter at its left end, "n/HR", "New n%", 8 places for characters (4 locked here), Bubble and Boost with the picked one bright, and BREW. The bar was not full and BREW was grey.
+- Above it, "Tap Players to assign them", and white hands at the six characters. **With a cauldron's panel open a click on a character moves it.**
+- Whole numbers: the counter (`guess`: full bars that wait).
+
+### A liquid
+
+Clicked at (120, 440), closed by a second click there. Panel corner (149, 219) in the game.
+
+- Title, "have/cap" (shortened), "n/HR", 4 places for characters (1 locked here), CAP and RATE each with its level and "have/need" (shortened), and DECANT. Nothing was picked, and DECANT was grey.
+- Whole numbers: the levels of CAP and RATE.
+- No sign asked for characters. By the code a click on one moves it all the same.
+
+### A vial
+
+Clicked at (72, 238), closed by a second click there. The vials had not moved.
+
+- Title, what it gives, costs, LEVEL and UPGRADE: the same panel as a bubble's, with an orange title and no prisma part.
+- At the top level each cost reads "MAX LV" in yellow and the button is grey. A vial that can still rise was not opened.
+- Whole numbers: the level.
+
+### A sigil: not seen
+
+(249, 429) was clicked about 0.5 s after the Pay 2 Win tab showed. The Frame 0.8 s later still said "Tap a sigil for more info!". The closing click, already planned, followed 1.3 s after the first. No panel showed then, nor 10 s later. Either both clicks were lost, or the first showed later than 0.8 s and the second dropped the pick again: **unknown**. It was not tried again, as the plan allowed one try. A Script must read that a sigil is picked before it clicks a character, and must not send a second click on the same sigil blindly, since that drops the pick.
+
+By the code the panel stands beside the sigil, 255 x 148, with name, bonus, progress "have/need" and up to 4 characters, and the text "Tap a sigil for more info!" is gone while one is picked.
 
 ## Speed on the fighting map
 
@@ -87,11 +147,12 @@ One look for one Target, medians:
 
 ## Not seen
 
-- A sigil, a vial, a liquid or a cauldron clicked open, and with it their panels and buttons. The plan for the live window did not cover those clicks.
-- Anything that cannot be afforded, and a prisma bubble's panel.
+- A sigil's panel (tried once, see above).
+- The Particle button when particles, liquid or the upgrades left are short.
+- BREW, DECANT and a vial's UPGRADE when they can be used, and a vial below its top level.
 - Entry from any other map, and with ATTACKS open.
 - Whether a held button really repeats at the rate above.
 
 ## Frames
 
-`frames/` holds crops of the controls only, without names or amounts: the four tab states, pages 1 to 7 of the bubbles (the strip from (0, 98), 640 x 90), both pages of the shelf arrows and of the character arrows, EXIT, both upgrade buttons and the grey prisma USE.
+`frames/` holds crops of the controls only, without names or amounts: the four tab states, pages 1 to 7 of the bubbles (the strip from (0, 98), 640 x 90), both pages of the shelf arrows and of the character arrows, EXIT, both upgrade buttons and the grey prisma USE. From the second sitting: the title strip of a bubble's panel in each cauldron, the grey normal button, the end of a red price, the top without a Particle part, the cauldron's title and BREW, DECANT, and the vial's title and top-level part. The whole Frames show the account's amounts and stay on the machine.
