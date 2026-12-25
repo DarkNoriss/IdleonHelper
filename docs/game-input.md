@@ -46,6 +46,7 @@ Sushi's Swaps, sent back to back at about 95 ms a drag, 2026-12-23:
 - A single click should survive a stall where the game acts on the release, because press and release are at the same point (from the game code; 849 Cook clicks in one soak had no miss). A target that acts while the button is held can miss it.
 - **Fast repeated clicks can merge into fewer** (from the game code, not measured). Do not count clicks sent; read the count.
 - **Never click a picked character of the main menu again:** the second click presses Play (game code). `freeze/pick-character.ts` clicks a place only while its character's feet are on the Frame, which the picked one's are not, and goes back to the page when no panel came.
+- **One click can count twice.** Some of the game's timers act while the button is down, besides the click's own release. The page arrows of the Spare places in Construction do: a timer runs every second, and a click that is held when it does turns two pages (game code; 10 of 146 clicks held for 80 ms, #627). The second turn can show after a Frame with the right page. A **shorter** hold makes it rarer, and only reads make it safe: `openSparePage` in `world3/construction/way-in.ts` ([ADR 0084](adr/0084-a-construction-mode-acts-only-on-the-page-it-names.md)). How often it happens with the 10 ms used now is **not measured**.
 - For `hover`, see its comment in `src/bun/game/game.ts`.
 
 ## What does not help
