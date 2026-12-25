@@ -160,6 +160,7 @@ describe("into Construction", () => {
     await enterConstruction(run.deps);
     expect(run.screen.tab).toBe("cogs");
     expect(run.screen.clicks.at(-1)).toBe("tab cogs");
+    expect(run.logs).toEqual(["info: trash reads off"]);
   });
 
   test("open already with trash on: trash is switched off before all else", async () => {
@@ -167,6 +168,9 @@ describe("into Construction", () => {
     await enterConstruction(run.deps);
     expect(run.screen.clicks).toEqual(["lava", "switch trash"]);
     expect(run.cogs.switches.trash).toBe(false);
+    expect(run.logs).toEqual([
+      "info: trash read on, was switched off, and reads off now",
+    ]);
   });
 
   test("trash that does not read off: opened once more", async () => {
@@ -181,6 +185,9 @@ describe("into Construction", () => {
     await enterConstruction(run.deps);
     expect(opened(run)).toBe(1);
     expect(run.screen.at).toBe("construction");
+    expect(run.logs).toHaveLength(2);
+    expect(run.logs[0]).toStartWith("warn: ");
+    expect(run.logs[1]).toStartWith("info: trash read");
   });
 
   test("and still not: Construction is closed, and it says so", async () => {
@@ -192,6 +199,7 @@ describe("into Construction", () => {
     expect(run.screen.at).toBe("world");
     expect(run.logs.at(-1)).toStartWith("error: ");
     expect(run.logs.at(-1)).toContain("nothing is done");
+    expect(run.logs.join("\n")).not.toContain("info: trash");
   });
 });
 

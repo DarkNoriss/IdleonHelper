@@ -535,6 +535,9 @@ describe("Auto", () => {
     ["near", withLeft(0.3), MEASURED_FOR],
   ] as const)("on a Save that is %s", (_, save, weights) => {
     const options = { steps: 40_000 };
+    let made: CogPlan | undefined;
+    /** From today's board, made once for the two tests that ask for it. */
+    const fromToday = () => (made ??= planCogs(save, "auto", options));
 
     it.each([
       ["1 : 1 : 4", MEASURED_FOR],
@@ -546,9 +549,12 @@ describe("Auto", () => {
       );
     });
 
-    it("chooses the same from today's board, and then moves nothing", () => {
-      const { layout, weights: chosen } = planCogs(save, "auto", options);
-      expect(chosen).toEqual(weights);
+    it("chooses the same from today's board", () => {
+      expect(fromToday().weights).toEqual(weights);
+    });
+
+    it("chooses the same from its own answer, and then moves nothing", () => {
+      const { layout } = fromToday();
       expect(planCogs(save, "auto", { ...options, layout })).toMatchObject({
         weights,
         drags: [],

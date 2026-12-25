@@ -175,17 +175,24 @@ export class TrashStaysOn extends Error {
   }
 }
 
-/** The Cogs tab with trash off, before anything else is clicked there. */
-const openCogsTrashOff = async (deps: ScreenDeps): Promise<void> => {
+/** The Cogs tab with trash off, before anything else is clicked there. Says
+ *  whether trash read on before. */
+const openCogsTrashOff = async (deps: ScreenDeps): Promise<boolean> => {
   const { game } = deps;
+  let wasOn = false;
   await openTab(deps, "cogs");
   await reachOrStop(deps, "switch trash off", {
-    read: () => readSwitch(game, "trash"),
+    read: async () => {
+      const trash = await readSwitch(game, "trash");
+      wasOn ||= trash === "on";
+      return trash;
+    },
     isThere: (trash) => trash === "off",
     click: TRASH,
   }).catch((error: unknown) => {
     throw endsHere(error) ? error : new TrashStaysOn(errorMessage(error));
   });
+  return wasOn;
 };
 
 /** The same, and the Cog shelf as it is wanted. */
@@ -443,12 +450,19 @@ export const closeConstruction = ({ game, ...deps }: ScreenDeps) =>
 
 /** The one way into Construction for every mode: before anything else is done
  *  there, trash is read off (ADR 0084). When it does not read off, Construction
- *  is closed and opened once more, as the game then sets it off. */
+ *  is closed and opened once more, as the game then sets it off. The log says
+ *  what trash read, so a good Run shows that it was looked at. */
 export const enterConstruction = async (deps: ScreenDeps): Promise<void> => {
   for (let isLast = false; ; isLast = true) {
     await openConstruction(deps);
     try {
-      await openCogsTrashOff(deps);
+      const wasOn = await openCogsTrashOff(deps);
+      deps.log(
+        "info",
+        wasOn
+          ? "trash read on, was switched off, and reads off now"
+          : "trash reads off"
+      );
       return;
     } catch (error) {
       if (endsHere(error)) {

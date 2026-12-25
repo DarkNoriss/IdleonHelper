@@ -84,9 +84,11 @@ describe("a look", () => {
 describe("what fills by itself", () => {
   test("a Trimmed slot builds faster, and an unknown one is not guessed", () => {
     const rates = (trimmedSlots: number | null) =>
-      lookJob({ ...REQUEST, trimmedSlots }).fills!.buildings.map(
-        ({ perHour }) => perHour
-      );
+      afterJob({
+        ...REQUEST,
+        ask: "after",
+        trimmedSlots,
+      }).fills!.buildings.map(({ perHour }) => perHour);
     const [first, , , fourth] = rates(3);
     expect(first!).toBeGreaterThan(fourth!);
     expect(rates(4)[3]).toBe(first!);
@@ -95,8 +97,15 @@ describe("what fills by itself", () => {
     expect(rates(null)).toEqual([first!, first!, first!, null]);
   });
 
+  test("a look says the same of it as the job after a Construction Cycle", () => {
+    const request = { ...REQUEST, goal: "exp", trimmedSlots: 4 } as const;
+    expect(lookJob(request).fills).toEqual(
+      afterJob({ ...request, ask: "after" }).fills
+    );
+  });
+
   test("each Flag by the boosts on its Cog slot; nothing without a layout", () => {
-    const { flags } = lookJob(REQUEST).fills!;
+    const { flags } = afterJob({ ...REQUEST, ask: "after" }).fills!;
     expect(flags.map(({ slot }) => slot).sort((a, b) => a - b)).toEqual([
       115, 116, 117, 118,
     ]);
