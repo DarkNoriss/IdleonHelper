@@ -50,6 +50,8 @@ export type SaveHolder = SaveSource & {
    * Save stays. The same string again only updates `fromCache`.
    */
   put: (json: string | null, meta: { fromCache: boolean }) => void;
+  /** Tells of every new Save, from now on. A listener must not throw. */
+  onSave: (listener: (save: SaveSnapshot) => void) => void;
 };
 
 export const createSaveHolder = (
@@ -59,6 +61,7 @@ export const createSaveHolder = (
   let latest: SaveSnapshot | null = null;
   let latestJson: string | null = null;
   const waiters = new Set<(save: SaveSnapshot) => void>();
+  const listeners: ((save: SaveSnapshot) => void)[] = [];
 
   const put: SaveHolder["put"] = (json, { fromCache }) => {
     if (json === null) {
@@ -87,6 +90,9 @@ export const createSaveHolder = (
     // A waiter that resolves removes itself; a Set iterates safely past that.
     for (const waiter of waiters) {
       waiter(snapshot);
+    }
+    for (const listener of listeners) {
+      listener(snapshot);
     }
   };
 
@@ -122,7 +128,12 @@ export const createSaveHolder = (
       waiters.add(onSave);
     });
 
-  return { put, latest: () => latest, waitForNewer };
+  return {
+    put,
+    latest: () => latest,
+    waitForNewer,
+    onSave: (listener) => void listeners.push(listener),
+  };
 };
 
 /** The app's one holder, fed by the view's `saveChanged` message. */

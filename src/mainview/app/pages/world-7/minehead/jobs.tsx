@@ -1,6 +1,6 @@
 // The page's two rows, one per job: what to buy, and how to play. A row opens
-// to its list or its table. Each gets its button with its mode, and its switch
-// with Minehead Auto.
+// to its list or its table. Each has its button once its mode works, and gets
+// its switch with Minehead Auto.
 import type { ReactNode } from "react";
 import { Alert } from "@/components/terminal/alert";
 import { notateNumber } from "@/lib/notateNumber";
@@ -32,11 +32,14 @@ const Row = ({
   name,
   text: { now, more, gain },
   open,
+  button,
   children,
 }: {
   name: string;
   text: RowText;
   open?: boolean;
+  /** Starts the job; a click on it does not open the row. */
+  button?: ReactNode;
   children: ReactNode;
 }) => (
   <details
@@ -61,6 +64,7 @@ const Row = ({
           <span className="block">{gain[1]}</span>
         </span>
       )}
+      {button && <span className="shrink-0">{button}</span>}
     </summary>
     <div className="flex flex-col gap-3 border-t border-border-soft bg-panel-2/40 px-4 py-3 text-[11px] leading-[1.6] text-text-dim">
       {children}
@@ -219,9 +223,12 @@ const Hand = ({ table }: { table: HandTable }) => {
 
 const playRow = (
   glance: MineheadGlance,
-  { chance }: ShownPlan["plan"]
+  chance: ShownPlan["plan"]["chance"] | null
 ): RowText => {
   const now = playText(glance);
+  if (chance === null) {
+    return { now, more: "Its chance to win is not planned from this Save" };
+  }
   if (chance.kind !== "ready") {
     return { now, more: `Chance to win: ${partText(chance.kind)}` };
   }
@@ -240,47 +247,64 @@ const playRow = (
   };
 };
 
-export const Jobs = ({
-  glance,
-  shown: { plan, older },
+const BuyRow = ({
+  plan: { buys, later, ask },
 }: {
-  glance: MineheadGlance;
-  shown: ShownPlan;
+  plan: ShownPlan["plan"];
 }) => {
-  const { buys, later, hand, ask } = plan;
   const isRateKnown = ask.input.currencyPerHour !== null;
   return (
+    <Row name="buy" open text={buyText(buys)}>
+      {buys.kind === "ready" ? (
+        <>
+          <BuyList plan={buys.answer} />
+          {!isRateKnown && (
+            <p className="text-text-muted">
+              {`${NO_RATE}. ${NO_CURRENCY_BUYS}.`}
+            </p>
+          )}
+          <Later isRateKnown={isRateKnown} later={later} />
+        </>
+      ) : (
+        <p>{partText(buys.kind)}</p>
+      )}
+    </Row>
+  );
+};
+
+/** @param shown - null when this Save gives no plan: the tries can be played
+ *   all the same. */
+export const Jobs = ({
+  glance,
+  shown,
+  playButton,
+}: {
+  glance: MineheadGlance;
+  shown: ShownPlan | null;
+  playButton?: ReactNode;
+}) => {
+  const plan = shown?.plan ?? null;
+  return (
     <>
-      {older && (
+      {shown?.older && (
         <Alert className="mb-0" tone="warn">
           This plan is of an older Save: your Mine Currency has changed since.
           Planning again…
         </Alert>
       )}
       <div className="overflow-hidden rounded-[5px] border border-border bg-panel font-mono">
-        <Row name="buy" open text={buyText(buys)}>
-          {buys.kind === "ready" ? (
-            <>
-              <BuyList plan={buys.answer} />
-              {!isRateKnown && (
-                <p className="text-text-muted">
-                  {`${NO_RATE}. ${NO_CURRENCY_BUYS}.`}
-                </p>
-              )}
-              <Later isRateKnown={isRateKnown} later={later} />
-            </>
-          ) : (
-            <p>{partText(buys.kind)}</p>
-          )}
-        </Row>
-        <Row name="play" text={playRow(glance, plan)}>
+        {plan !== null && <BuyRow plan={plan} />}
+        <Row
+          button={playButton}
+          name="play"
+          text={playRow(glance, plan?.chance ?? null)}
+        >
           <p className="text-foreground">Play by hand: when to attack</p>
           <p>Attack at once when the Hit shown beats the HP left.</p>
-          {hand.kind === "ready" ? (
-            <Hand table={hand.answer} />
-          ) : (
+          {plan?.hand.kind === "ready" && <Hand table={plan.hand.answer} />}
+          {plan !== null && plan.hand.kind !== "ready" && (
             <p>
-              {`After how many safe tiles else, by lives and HP left: ${partText(hand.kind)}`}
+              {`After how many safe tiles else, by lives and HP left: ${partText(plan.hand.kind)}`}
             </p>
           )}
         </Row>

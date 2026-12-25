@@ -6,7 +6,8 @@ import { PageTop } from "./page-top";
 
 const Minehead = () => {
   const rawJson = useRawJsonStore((s) => s.rawJson);
-  const game = useMainState("minehead")?.unfinished ?? null;
+  const minehead = useMainState("minehead");
+  const game = minehead?.unfinished ?? null;
   return (
     <>
       <PageTop
@@ -22,7 +23,21 @@ const Minehead = () => {
         )}
         game={game}
       />
-      <MineheadPage rawJson={rawJson} />
+      <MineheadPage
+        measured={minehead?.measured ?? null}
+        playButton={
+          <RunBtn
+            argsMatch={([mode]) => mode === "play"}
+            getArgs={() => ["play"]}
+            isDevDefault={false}
+            label="play"
+            scriptId="world7.minehead.minehead"
+            small
+          />
+        }
+        rawJson={rawJson}
+        triesSeen={minehead?.triesSeen ?? null}
+      />
     </>
   );
 };

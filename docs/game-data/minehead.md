@@ -61,7 +61,7 @@ Owned = `Menagerie[3][8]` + 3 with `BundlesReceived.ban_l` + companion 149 (1, o
 
 When `TimeAway.ShopRestock` ([research.md](research.md#clocks)) reaches 0, the game **sets** `Research[7][8]` to `3 + level of square 147` (game code). Unused tries are lost, and several days away give one day's tries. The **Observation rolls** come back in the same second.
 
-The dashboard shows the tries left as a **Daily allowance** (`src/shared/daily-allowance.ts`), while Minehead is open and an **Opponent** is left. If one of these three cannot be read, it shows none.
+The dashboard shows the tries left as a **Daily allowance** (`src/shared/daily-allowance.ts`), while Minehead is open and an **Opponent** is left. If one of these three cannot be read, it shows none. The `play` mode sees the tries on the **Opponent** tab before each **Minehead game** and after it (#569). What it saw stands, on the dashboard and the **Minehead page**, until a Save comes that the game wrote later: one written at least 5 minutes after the look (`src/shared/save-lag.ts`, as for the Jewel Cogs), with another `TimeAway.GlobalTime` than the Save of then.
 
 ## When the Save shows a game
 
@@ -135,6 +135,8 @@ currency/hour = G129 * (1 + Event44) * (1 + G148/100) * max(1, Outpost) * (1 + S
 **The two server values**, `A_MineHP` and `A_MineCost`, are in no Save. The game reads them from its own server, and one below 1 counts as 1. Public test Saves of 2026-08-10 to 2026-10-10 have 1.01 and 1.31, and the HP and the costs seen on 2026-12-24 agree with these. They matter only from the 11th **Opponent** and from upgrade 10 on, so an HP or a cost on the screen gives them.
 
 **Mine Currency per hour from two Saves** (#565): the gain in `Research[7][5]` over the game's clock (`TimeAway.GlobalTime`) between two Saves with the same **Minehead upgrades**, the same **Opponents** beaten and at most 15 minutes apart, since the clock goes on while the game is closed and the pay does not. So it is the rate while the game runs. Not compared with the screen yet.
+
+**From the screen** (#569): before each **Minehead game** the `play` mode reads base damage, **Mine Currency** per hour and the lives on the Upgrades tab, and HP, **Depth Charges** and tries on the **Opponent** tab (`src/bun/scripts/world7/minehead/tab-numbers.ts`). It keeps base damage, the rate and the server value behind the HP with the time and the levels of the Save of then. So the **Minehead page** can count them for later levels, and it takes the rate from the screen before the one from two Saves. All of it is dropped once a Save has another character in play. `A_MineCost` is not measured yet: only a row of the Upgrades tab shows a cost, which `play` does not read.
 
 ## Open questions
 

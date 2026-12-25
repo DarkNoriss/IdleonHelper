@@ -61,8 +61,8 @@ test.each(["auto", "observations", "lenses", "shapes", "buy"])(
   }
 );
 
-test("Minehead's finish mode starts over", () => {
-  expect(byId("world7.minehead.minehead").startsOver?.(["finish"])).toBe(true);
+test.each(["finish", "play"])("Minehead's %s mode starts over", (mode) => {
+  expect(byId("world7.minehead.minehead").startsOver?.([mode])).toBe(true);
 });
 
 test("only Place Traps adds a sentence to its notice", () => {

@@ -3,7 +3,7 @@ import { describe, expect, it } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { parseDaily } from "@/parsers/daily";
-import { withJewelCogsSeen } from "@/shared/daily-allowance";
+import { withJewelCogsSeen, withTriesSeen } from "@/shared/daily-allowance";
 import type { RawJson } from "@/types/raw-json";
 import sampleSave from "../../../../docs/game-data/sample-save.json";
 import { DailyBlock, dailyTiles } from "./daily-block";
@@ -272,6 +272,18 @@ describe("the Minehead tile", () => {
     expect(tiles(daily({ ...only, tries: 0 }))).toEqual([]);
     expect(tiles(daily({ ...only, tries: "x" }))).toEqual([]);
     expect(tiles(daily({ ...only, data: { Research: "" } }))).toEqual([]);
+  });
+
+  it("follows the tries seen in the game until a newer Save", () => {
+    const seen = (left: number) =>
+      tiles(withTriesSeen(daily({ ...only, tries: 3 }), { left }));
+    expect(seen(1)).toEqual([`minehead 1 daily try left, ${RESET}`]);
+    expect(seen(0)).toEqual([]);
+    const state = daily({ tries: 3 });
+    expect(withTriesSeen(state, null)).toBe(state);
+    expect(withTriesSeen(state, { left: 0 }).allowances.slice(0, 2)).toEqual(
+      state.allowances.slice(0, 2)
+    );
   });
 
   it("changes nothing in the other tiles", () => {

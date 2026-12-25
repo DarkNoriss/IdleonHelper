@@ -1,6 +1,6 @@
 # A Minehead game is played one seen input at a time, and a stop leaves it standing
 
-_#545 of map #537, on the findings of #538 and #539 (branches `research/minehead-save-and-formulas` and `research/minehead-screens`). Built so far: the `finish` mode, and the look for an unfinished game in Research and the Sushi Station (#568)._
+_#545 of map #537, on the findings of #538 and #539 (branches `research/minehead-save-and-formulas` and `research/minehead-screens`). Built so far: the `finish` mode, and the look for an unfinished game in Research and the Sushi Station (#568); the `play` mode (#569)._
 
 A **Minehead game** cannot be left: Escape, the X and the menu buttons do nothing until it is won or lost. Nothing runs down in it either. So the **Script** can always take the time to look, and it can stop at any moment without losing the try.
 

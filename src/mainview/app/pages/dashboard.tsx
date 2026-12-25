@@ -3,7 +3,7 @@ import { engineTile } from "@/components/queue-dock/freeze-text";
 import { Alert, Block, PageHead, QuickTile, Stat } from "@/components/terminal";
 import { useMainState } from "@/hooks/use-main-state.ts";
 import { useGameData } from "@/providers/game-data-provider";
-import { withJewelCogsSeen } from "@/shared/daily-allowance";
+import { withJewelCogsSeen, withTriesSeen } from "@/shared/daily-allowance";
 import { useIsSignedIn } from "@/store/connection";
 import { useNavigationStore } from "@/store/navigation.ts";
 import { DailyBlock } from "./daily-block";
@@ -88,7 +88,13 @@ const Dashboard = () => {
       </div>
       <UnfinishedBlock game={minehead?.unfinished ?? null} open={setPage} />
       <DailyBlock
-        daily={daily && withJewelCogsSeen(daily, jewelCogsSeen)}
+        daily={
+          daily &&
+          withTriesSeen(
+            withJewelCogsSeen(daily, jewelCogsSeen),
+            minehead?.triesSeen ?? null
+          )
+        }
         open={setPage}
       />
       <MissingBlock open={setPage} salts={missingSalts} />

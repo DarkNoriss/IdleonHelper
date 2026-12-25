@@ -6,11 +6,12 @@ import type { PlayedGame } from "@/shared/minehead/played-game";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { lookForGame } from "../../_shared/unfinished-game";
 import { LAVA_MESSAGE, lavaMessageX } from "../../game-nav/lava-message";
-import { confirmEnd, type EndDeps } from "./game-end";
-import { createGamePlayer, type GameEnd } from "./game-player";
+import { confirmEnd, type EndDeps, type GameResult } from "./game-end";
+import { createGamePlayer, type GameEnd, type GamePlayer } from "./game-player";
 import type { MineheadAccountNow } from "./minehead-account";
 import type { MineheadMemory } from "./minehead-memory";
 import type { GamePlanning } from "./planning-thread";
+import { readTriesLeft } from "./tab-numbers";
 
 export type FinishDeps = EndDeps & {
   memory: MineheadMemory;
@@ -21,6 +22,8 @@ export type FinishDeps = EndDeps & {
   /** Keeps what was played; never throws. */
   keep: (played: PlayedGame) => void;
   keepFrame: (why: string) => Promise<void>;
+  /** The daily tries left, as the Opponent tab shows them now. */
+  sawTries: (left: number) => void;
 };
 
 /** Clear of ATTACK, which the X overlaps. */
@@ -54,7 +57,7 @@ const SEEN: Record<GameEnd, string> = {
 
 /** Plays the game that stands to its end; does nothing when none does. */
 export const finishGame = async (deps: FinishDeps): Promise<void> => {
-  const { log, memory, now, keep, keepFrame } = deps;
+  const { log, memory, now } = deps;
   const stands = await doesGameStand(deps);
   if (stands === null) {
     throw new Error(
@@ -77,7 +80,28 @@ export const finishGame = async (deps: FinishDeps): Promise<void> => {
     { ...deps, planning: deps.planning() },
     account
   );
-  /** What is kept, whatever ends the Run. */
+  await playToEnd(deps, player, () =>
+    confirmEnd(deps, player.opponent(), async () => {
+      const left = await readTriesLeft(deps.game);
+      if (left !== null) {
+        deps.sawTries(left);
+      }
+    })
+  );
+};
+
+/**
+ * Plays the game that stands to its end and keeps what was played, whatever
+ * ends the Run.
+ * @param confirm - Asks the Opponent tab how it ended.
+ * @returns how, by the tab; null when that did not tell.
+ */
+export const playToEnd = async (
+  deps: Pick<FinishDeps, "log" | "memory" | "now" | "keep" | "keepFrame">,
+  player: GamePlayer,
+  confirm: (end: GameEnd) => Promise<GameResult>
+): Promise<"won" | "lost" | null> => {
+  const { log, memory, now, keep, keepFrame } = deps;
   let played: PlayedGame | null = null;
   try {
     let end: GameEnd;
@@ -99,7 +123,7 @@ export const finishGame = async (deps: FinishDeps): Promise<void> => {
     memory.forgetGame();
     played = player.played();
     log("info", `the game is ${SEEN[end]}: look at the Opponent tab`);
-    const confirmed = await confirmEnd(deps, player.opponent());
+    const confirmed = await confirm(end);
     if (typeof confirmed === "string") {
       if (played !== null) {
         played = { ...played, result: confirmed, confirmed: true };
@@ -109,13 +133,14 @@ export const finishGame = async (deps: FinishDeps): Promise<void> => {
         isOther ? "warn" : "info",
         `the Minehead game against Opponent ${player.opponent() + 1} was ${confirmed}, by the Opponent tab${isOther ? `; on the screen it had looked ${end}` : ""}`
       );
-    } else {
-      log(
-        "warn",
-        `the Minehead game is ${SEEN[end]}, and the Opponent tab did not confirm it: ${confirmed.why}`
-      );
-      await keepFrame("end-unconfirmed");
+      return confirmed;
     }
+    log(
+      "warn",
+      `the Minehead game is ${SEEN[end]}, and the Opponent tab did not confirm it: ${confirmed.why}`
+    );
+    await keepFrame("end-unconfirmed");
+    return null;
   } finally {
     if (played !== null) {
       keep(played);

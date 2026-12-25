@@ -23,12 +23,15 @@ export type EndDeps = {
   now: () => number;
 };
 
+/** What the Opponent tab says of a game, or why it does not. */
+export type GameResult = "won" | "lost" | { why: string };
+
 const CLOSES_MS = 10_000;
-const TAB_READS_MS = 3000;
+export const TAB_READS_MS = 3000;
 const POLL_MS = 150;
 const OPPONENTS_TAB: Point = { x: 233, y: 122 };
 
-const until = async <T>(
+export const until = async <T>(
   { wait, now }: EndDeps,
   forMs: number,
   ask: () => Promise<T>,
@@ -45,10 +48,18 @@ const until = async <T>(
   }
 };
 
-/** Opens the screen from the town; a reason when it does not open. */
-const openScreen = async (deps: EndDeps): Promise<string | null> => {
+/** Opens the screen from the town; a reason when it does not open.
+ *  @param walks - Whether to look for the button at both sides: a character
+ *   that just came to the town can stand far from it. */
+export const openScreen = async (
+  deps: EndDeps,
+  walks = false
+): Promise<string | null> => {
   const { game, token, log } = deps;
-  const label = await findTownLabel(game, token, log, { walks: false });
+  if (await isScreenOpen(game)) {
+    return null;
+  }
+  const label = await findTownLabel(game, token, log, { walks });
   if (typeof label === "string") {
     return label;
   }
@@ -89,7 +100,7 @@ const readOpponent = async (deps: EndDeps): Promise<number | null> => {
   return read();
 };
 
-const closeScreen = async (deps: EndDeps): Promise<void> => {
+export const closeScreen = async (deps: EndDeps): Promise<void> => {
   const { answer } = await reachState(deps, {
     read: async () => ((await isScreenOpen(deps.game)) ? "open" : "closed"),
     isThere: (state) => state === "closed",
@@ -104,27 +115,45 @@ const closeScreen = async (deps: EndDeps): Promise<void> => {
 /**
  * Whether a game that is over was won, by the Opponent tab.
  * @param opponent - The one it was played against, by its index.
+ * @param look - Reads what else is wanted, with the tab in front.
  * @returns why it cannot be told, else "won" or "lost".
  */
 export const confirmEnd = async (
   deps: EndDeps,
-  opponent: number
-): Promise<"won" | "lost" | { why: string }> => {
+  opponent: number,
+  look: () => Promise<void> = async () => {}
+): Promise<GameResult> => {
+  const why = await reopenAfterGame(deps);
+  if (why !== null) {
+    return { why };
+  }
+  const next = await readOpponent(deps);
+  await look();
+  await closeScreen(deps);
+  return endByOpponent(opponent, next);
+};
+
+/** Opens the screen again once that of the game has closed; a reason when that
+ *  fails. */
+export const reopenAfterGame = async (
+  deps: EndDeps
+): Promise<string | null> => {
   const stands = await until(
     deps,
     CLOSES_MS,
     () => isGameStanding(deps.game),
     (answer) => answer === false
   );
-  if (stands !== false) {
-    return { why: "the screen of the game did not close" };
-  }
-  const why = await openScreen(deps);
-  if (why !== null) {
-    return { why };
-  }
-  const next = await readOpponent(deps);
-  await closeScreen(deps);
+  return stands === false
+    ? openScreen(deps)
+    : "the screen of the game did not close";
+};
+
+/** What the Opponent on the tab, `next`, says of a game against `opponent`. */
+export const endByOpponent = (
+  opponent: number,
+  next: number | null
+): GameResult => {
   if (next === null) {
     return { why: "the HP on the Opponent tab does not read" };
   }

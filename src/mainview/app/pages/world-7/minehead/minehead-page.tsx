@@ -1,9 +1,11 @@
+import { type ReactNode, useMemo } from "react";
 import { Alert } from "@/components/terminal/alert";
 import { useTickingAge } from "@/hooks/use-ticking-age";
 import { fmtAge } from "@/lib/format-age";
 import { notateNumber } from "@/lib/notateNumber";
 import { OPPONENTS } from "@/shared/minehead/tables";
 import { SQUARES, squareAt } from "@/shared/research/tables";
+import type { MineheadState } from "@/types/scripts";
 import { Cuts } from "./cuts";
 import { Doublers } from "./doublers";
 import type { MineheadGlance, OpponentGlance } from "./glance";
@@ -18,6 +20,7 @@ import {
   NOT_MEASURED,
   PLANNING,
 } from "./plan-words";
+import { type Seen, withSeen } from "./seen";
 import { Upgrades } from "./upgrades";
 import { type GlanceState, useGlance } from "./use-glance";
 import { planAskOf, type ShownPlan, usePlan } from "./use-plan";
@@ -120,19 +123,19 @@ const ChanceTiles = ({
 };
 
 const Head = ({
-  glance,
+  seen: { glance, perHour, rateFrom, measuredAt, triesSeenAt },
   newer,
-  perHour,
   chance,
 }: {
-  glance: MineheadGlance;
+  seen: Seen;
   newer: boolean;
-  perHour: number | null;
   chance: Part<Chances>;
 }) => {
   const { next, mineCurrency } = glance;
   const age = useTickingAge(glance.savedAt);
   const sinceReset = useTickingAge(glance.resetAt);
+  const measuredAge = useTickingAge(measuredAt);
+  const triesAge = useTickingAge(triesSeenAt);
   return (
     <section className="flex flex-col gap-3 rounded-[5px] border border-border bg-panel p-3 font-mono">
       {next === null && (
@@ -153,7 +156,12 @@ const Head = ({
         <Tile
           label="daily tries left"
           name="tries"
-          note={resetText(sinceReset === null ? null : -sinceReset)}
+          note={[
+            ...(triesAge === null
+              ? []
+              : [`seen in the game ${fmtAge(Math.max(0, triesAge))}`]),
+            resetText(sinceReset === null ? null : -sinceReset),
+          ].join("; ")}
           value={triesText(glance.triesLeft, glance.triesADay)}
         />
         <Tile
@@ -162,7 +170,7 @@ const Head = ({
           note={
             perHour === null
               ? undefined
-              : `about ${notateNumber(perHour)} an hour ${GAME_OPEN}, from two Saves`
+              : `about ${notateNumber(perHour)} an hour ${GAME_OPEN}, ${rateFrom === "game" ? "as the game showed it" : "from two Saves"}`
           }
           value={mineCurrency === null ? UNKNOWN : notateNumber(mineCurrency)}
         />
@@ -172,6 +180,8 @@ const Head = ({
           ? "as of the Save, age unknown"
           : `as of the Save, written ${fmtAge(Math.max(0, age))} by the game's clock`}
         {newer && " · reading a newer one…"}
+        {measuredAge !== null &&
+          ` · base damage read in the game ${fmtAge(Math.max(0, measuredAge))}`}
       </div>
     </section>
   );
@@ -188,21 +198,28 @@ const MESSAGES: Record<Exclude<GlanceState["kind"], "ready">, string> = {
   "no-minehead": "this Save holds no Minehead",
 };
 
+/** What a Script saw in the game. */
+type FromGame = Partial<Pick<MineheadState, "measured" | "triesSeen">>;
+
 /** The Minehead page of a state.
- *  @param shown - The plan; null while there is none to show. */
+ *  @param shown - The plan; null while there is none to show.
+ *  @param playButton - The button of the `play` mode. */
 export const MineheadView = ({
   state,
   shown = null,
-  baseDamage = null,
+  measured = null,
+  triesSeen = null,
+  playButton,
 }: {
   state: GlanceState;
   shown?: ShownPlan | null;
-  baseDamage?: number | null;
-}) => {
+  playButton?: ReactNode;
+} & FromGame) => {
   if (state.kind !== "ready") {
     return <Alert>{MESSAGES[state.kind]}</Alert>;
   }
-  const { glance, newer, perHour } = state;
+  const seen = withSeen(state.glance, state.perHour, { measured, triesSeen });
+  const { glance, perHour, baseDamage } = seen;
   const { higher, level, planning } = glance;
   if (glance.open === false) {
     return <Alert>{LOCKED}.</Alert>;
@@ -214,7 +231,7 @@ export const MineheadView = ({
   };
   return (
     <div className="flex flex-col gap-3">
-      <Head chance={chance} glance={glance} newer={newer} perHour={perHour} />
+      <Head chance={chance} newer={state.newer} seen={seen} />
       {glance.open === null && (
         <Alert className="mb-0" tone="warn">
           The Save does not say whether Minehead is open
@@ -225,7 +242,9 @@ export const MineheadView = ({
           {`Character ${higher.character + 1} has a higher Research level: ${higher.level}, the active one ${level}. The active character's level opens the Minehead upgrades`}
         </Alert>
       )}
-      {plan !== null && <Jobs glance={glance} shown={plan} />}
+      {(plan !== null || glance.next !== "all-beaten") && (
+        <Jobs glance={glance} playButton={playButton} shown={plan} />
+      )}
       {planning.kind === "missing" && (
         <Alert className="mb-0" tone="warn">
           {`What to buy and how to play cannot be planned, and the app does not guess. The Save does not say ${planning.what.join("; nor ")}`}
@@ -245,22 +264,37 @@ export const MineheadView = ({
   );
 };
 
-/** The Minehead page of a Save's text; "" for no Save.
- *  @param baseDamage - As the game shows it with the Save's upgrades. Nothing
- *   reads it there before the `play` mode, so for now it is left out. */
+/** The Minehead page of a Save's text; "" for no Save. */
 export const MineheadPage = ({
   rawJson,
-  baseDamage = null,
+  measured = null,
+  triesSeen = null,
+  playButton,
 }: {
   rawJson: string;
-  baseDamage?: number | null;
-}) => {
+  playButton?: ReactNode;
+} & FromGame) => {
   const state = useGlance(rawJson);
   const isReady = state.kind === "ready";
-  const shown = usePlan(
-    isReady ? state.glance : null,
-    isReady ? state.perHour : null,
-    baseDamage
+  const saved = isReady ? state.glance : null;
+  const savedRate = isReady ? state.perHour : null;
+  // The same object until something in it changes, as the plan is asked by it
+  const seen = useMemo(
+    () => saved && withSeen(saved, savedRate, { measured, triesSeen }),
+    [saved, savedRate, measured, triesSeen]
   );
-  return <MineheadView baseDamage={baseDamage} shown={shown} state={state} />;
+  const shown = usePlan(
+    seen?.glance ?? null,
+    seen?.perHour ?? null,
+    seen?.baseDamage ?? null
+  );
+  return (
+    <MineheadView
+      measured={measured}
+      playButton={playButton}
+      shown={shown}
+      state={state}
+      triesSeen={triesSeen}
+    />
+  );
 };
