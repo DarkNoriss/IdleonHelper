@@ -139,7 +139,7 @@ describe("what is held", () => {
       Divinity: list(40, { 39: 1234 }),
     });
     expect(alchemy).toMatchObject({
-      liquids: [7.5, 0, "locked", "locked"],
+      liquids: [{ amount: 7.5 }, { amount: 0 }, "locked", "locked"],
       tagsBoughtToday: 3,
       particleUpgradesLeft: 6,
       prismaFragments: 41,

@@ -3,21 +3,17 @@ import {
   bubbleAt,
   CAULDRON_BUBBLES,
   CLASS_BUBBLES,
+  DA_DAILY_DRIP,
   LAAARRRRYYYY,
   UNDEVELOPED_COSTS,
 } from "@/shared/alchemy/bubbles";
 import {
   bonusValue,
   costBoostPercent,
-  HIGHEST_VIAL,
   PRISMA_HIGHEST,
   prismaMultiplier,
 } from "@/shared/alchemy/formulas";
-import {
-  BARLEY_BREW,
-  UNCOUNTED_FOR_MASTERY,
-  VIALS,
-} from "@/shared/alchemy/vials";
+import { BARLEY_BREW, VIALS } from "@/shared/alchemy/vials";
 import { dearestNextSalts } from "@/shared/construction/buildings";
 import {
   type AlchemyData,
@@ -28,10 +24,22 @@ import {
   type Range,
 } from "@/types/alchemy";
 import type { CompanionRawData, IdleonRawData } from "@/types/raw-json";
+import {
+  arcadeBonus,
+  at,
+  isAchieved,
+  known,
+  paletteBonus,
+  range,
+  rowOf,
+  vialAtLeast,
+  vialMultiplier,
+} from "./alchemy-sources";
+import { readWorks } from "./alchemy-works";
 import { activeCharacterIndex } from "./characters";
-import { companionBonus, isCompanionAcquired } from "./companions";
+import { companionBonus } from "./companions";
 import { parseConstructionPayments } from "./construction-save";
-import { openSave, readArray, readNumber, readRecord } from "./save-values";
+import { openSave, readArray, readNumber } from "./save-values";
 import { computeUniqueSushi, rogBonusQTY } from "./sushi-station-formulas";
 
 /** Places in `OptLacc`. */
@@ -39,11 +47,9 @@ const TAGS_HELD = 62;
 const PARTICLE_UPGRADES_LEFT = 135;
 const FRAGMENTS = 383;
 const PRISMA_BUBBLES = 384;
-const MERITOCRACY = 453;
 
 /** Places in `CauldronInfo`; 0 to 3 are the levels of the cauldrons. */
 const VIAL_LEVELS = 4;
-const LIQUIDS = 6;
 const BOUGHT = 10;
 
 const SALTS = 6;
@@ -74,7 +80,7 @@ export const parseAlchemy = (save: unknown): AlchemyData | null => {
   const prismatic = readPrismaBubbles(options?.[PRISMA_BUBBLES]);
   const multiplier = readPrismaMultiplier(root, companion);
   const valueOf = bubbleValues(bubbleLevels, prismatic, multiplier);
-  const liquids = rowOf(cauldrons?.[LIQUIDS]);
+  const multiplierOfVials = vialMultiplier(root, vialLevels);
   const payments = parseConstructionPayments(save);
 
   return {
@@ -85,7 +91,7 @@ export const parseAlchemy = (save: unknown): AlchemyData | null => {
     discounts: {
       bargain: readBargains(root, valueOf),
       costBoost: readCostBoosts(root),
-      barleyBrew: readBarleyBrew(root, options, vialLevels),
+      barleyBrew: readBarleyBrew(vialLevels, multiplierOfVials),
       undevelopedCosts: valueOf(UNDEVELOPED_COSTS) ?? UNKNOWN_PERCENT,
       tags: readNumber(options?.[TAGS_HELD]),
       achievement: isAchieved(root, 108),
@@ -100,9 +106,11 @@ export const parseAlchemy = (save: unknown): AlchemyData | null => {
     particles: readNumber(readArray(root.Divinity)?.[39]),
     particleUpgradesLeft: readNumber(options?.[PARTICLE_UPGRADES_LEFT]),
     boron: readNumber(readArray(root.Atoms)?.[4]),
-    liquids: range(4, (i) => {
-      const amount = readNumber(liquids?.[i]);
-      return amount !== null && amount < 0 ? "locked" : amount;
+    ...readWorks(root, companion, {
+      bubbleLevels,
+      vialAtLeast: (effect) =>
+        vialAtLeast(effect, vialLevels, multiplierOfVials),
+      liquidCapBubble: valueOf(DA_DAILY_DRIP)?.least ?? null,
     }),
     storage: readStorage(root),
     uncountedStacks: readUncountedStacks(root),
@@ -110,28 +118,6 @@ export const parseAlchemy = (save: unknown): AlchemyData | null => {
       ? dearestNextSalts(payments)
       : range(SALTS, () => null),
   };
-};
-
-const range = <T>(length: number, of: (index: number) => T): T[] =>
-  Array.from({ length }, (_, i) => of(i));
-
-const known = (value: number): Range => ({ least: value, most: value });
-
-/** A list of the Save that is one, or an object with number keys. */
-const rowOf = (value: unknown): Record<number, unknown> | null =>
-  readArray(value) ?? readRecord(value);
-
-const at = (value: unknown, ...indexes: number[]): unknown => {
-  let current = value;
-  for (const index of indexes) {
-    current = rowOf(current)?.[index];
-  }
-  return current;
-};
-
-const isAchieved = (root: IdleonRawData, achievement: number) => {
-  const state = readNumber(at(root.AchieveReg, achievement));
-  return state === null ? null : state === -1;
 };
 
 // ── Bubbles ─────────────────────────────────────────────────────────────────
@@ -239,52 +225,18 @@ const readCostBoosts = (root: IdleonRawData): Range[] =>
     return level === null ? UNKNOWN_PERCENT : known(costBoostPercent(level));
   });
 
-/** The levels of Vial Overtune in the vault, and what one of them adds. */
-const VAULT_VIALS = { place: 42, highest: 3, percent: 10 };
-/** From this Rift level on each Vial at the highest level raises all. */
-const MASTERY_RIFT = 35;
-const MASTERY_PERCENT = 2;
-
 const readBarleyBrew = (
-  root: IdleonRawData,
-  options: unknown[] | null,
-  vialLevels: (number | null)[]
+  vialLevels: (number | null)[],
+  multiplier: Range
 ): Range => {
   const level = vialLevels[BARLEY_BREW]!;
   if (level === null) {
     return UNKNOWN_PERCENT;
   }
-  if (level === 0) {
-    return known(0);
-  }
-  const rift = readNumber(at(root.Rift, 0));
-  const counted = vialLevels.filter((_, i) => i !== UNCOUNTED_FOR_MASTERY);
-  const crowns = (unknown: boolean) =>
-    counted.filter((one) => (one === null ? unknown : one >= HIGHEST_VIAL))
-      .length * MASTERY_PERCENT;
-  const vault = readNumber(at(root.UpgVault, VAULT_VIALS.place));
-  const byAll = {
-    least:
-      (rift !== null && rift >= MASTERY_RIFT ? crowns(false) : 0) +
-      (vault ?? 0) * VAULT_VIALS.percent,
-    most:
-      (rift === null || rift >= MASTERY_RIFT ? crowns(true) : 0) +
-      (vault ?? VAULT_VIALS.highest) * VAULT_VIALS.percent,
-  };
   const value = bonusValue(VIALS[BARLEY_BREW]!, level);
-  // Whether a lab bonus is on turns on where the characters stand in the lab,
-  // which the Save does not say: x1 or x2.
-  const least = value * (1 + byAll.least / 100);
-  const most = 2 * value * (1 + byAll.most / 100);
-  // How much the week's Meritocracy adds is not worked out; which one it is
-  // the Save says.
-  const meritocracy = readNumber(options?.[MERITOCRACY]);
   return {
-    least,
-    most:
-      meritocracy !== null && meritocracy !== 20
-        ? most
-        : Math.max(most, UNKNOWN_PERCENT.most),
+    least: value * multiplier.least,
+    most: level === 0 ? 0 : Math.min(value * multiplier.most, 100),
   };
 };
 
@@ -346,13 +298,17 @@ const readPrismaMultiplier = (
   const legend = readNumber(at(root.Spelunk, 18, 36));
   const breakdown: Record<PrismaSource, number | null> = {
     tesseract: readNumber(at(root.Arcane, 45)),
-    arcade: arcadePercent(root, companion),
+    arcade: arcadeBonus(root, companion, 54, {
+      curve: "decay",
+      x1: 10,
+      x2: 100,
+    }),
     sushi: readArray(sushi?.[5])
       ? rogBonusQTY(23, computeUniqueSushi(sushi))
       : null,
     jellyOperator: jellyBosses === null ? null : jellyBosses > 36 ? 1 : 0,
     trophy: trophyPercent(root),
-    palette: palettePercent(root),
+    palette: paletteBonus(root, 28, 6),
     etherealSigils: sigilPercent(root),
     exoticMarket: exoticMarketPercent(root),
     legendTalent: legend === null ? null : Math.round(3 * legend),
@@ -371,47 +327,9 @@ const readPrismaMultiplier = (
   };
 };
 
-const arcadePercent = (
-  root: IdleonRawData,
-  companion: CompanionRawData | null
-): number | null => {
-  const level = readNumber(at(root.ArcadeUpg, 54));
-  if (level === null || companion === null) {
-    return level === 0 ? 0 : null;
-  }
-  // The game doubles exactly at 101, and raises 102 further.
-  const byLevel =
-    level === 101
-      ? 2
-      : level === 102
-        ? Math.min(10, 6 + companionBonus(root, companion, 178).bonus)
-        : 1;
-  return (
-    bonusValue({ curve: "decay", x1: 10, x2: 100 }, level) *
-    byLevel *
-    (isCompanionAcquired(companion, 27) ? 2 : 1)
-  );
-};
-
 const trophyPercent = (root: IdleonRawData): number | null => {
   const slab = readArray(at(root.Cards, 1)) ?? readArray(root.Cards1);
   return slab?.length ? (slab.includes("Trophy23") ? 10 : 0) : null;
-};
-
-const palettePercent = (root: IdleonRawData): number | null => {
-  const points = readNumber(at(root.Spelunk, 9, 28));
-  if (points === null || points === 0) {
-    return points;
-  }
-  const legend = readNumber(at(root.Spelunk, 18, 10));
-  const lore = readNumber(at(root.Spelunk, 0, 8));
-  const more = readNumber(at(root.Spelunk, 49, 28));
-  return legend === null || lore === null || more === null
-    ? null
-    : bonusValue({ curve: "decay", x1: 6, x2: 25 }, points) *
-        (1 + 0.25 * legend) *
-        Math.max(1, 1 + more + Math.floor(more / 2)) *
-        (lore >= 1 ? 1.5 : 1);
 };
 
 /** 0.2 for each Sigil that has opened its third tier: charge and tier take

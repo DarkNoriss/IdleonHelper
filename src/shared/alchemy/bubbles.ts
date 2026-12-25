@@ -231,4 +231,5 @@ export const CAULDRON_BUBBLES = [16, 51, 86] as const;
 /** The Bargain of each cauldron. */
 export const BARGAINS = [14, 49, 84, 119] as const;
 export const UNDEVELOPED_COSTS = 111;
+export const DA_DAILY_DRIP = 112;
 export const LAAARRRRYYYY = 114;

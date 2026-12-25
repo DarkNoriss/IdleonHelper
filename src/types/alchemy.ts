@@ -73,6 +73,72 @@ export type BubbleDiscounts = {
   achievement: boolean | null;
 };
 
+/** A number that is at least this; the sources in `missing` can raise it. */
+export type AtLeastOf = { atLeast: number; missing: string[] };
+
+/** A level paid in progress. */
+export type ProgressLevel = { level: number | null; progress: number | null };
+
+export type SavedCauldron = {
+  /** Brewing progress that waits to be spent. */
+  progress: number | null;
+  speed: ProgressLevel;
+  luck: ProgressLevel;
+  cost: ProgressLevel;
+  extra: ProgressLevel;
+  /** Of the Bubbles the game has. */
+  bubblesFound: number | null;
+  /** How many characters can work at it. */
+  places: number | null;
+};
+
+export type SavedLiquid = {
+  amount: number;
+  cap: AtLeastOf;
+  /** An hour. */
+  rate: AtLeastOf;
+  places: number | null;
+  capLevel: ProgressLevel;
+  rateLevel: ProgressLevel;
+};
+
+/** A Pay 2 Win level and the highest it goes. "locked" until its liquid is
+ *  open. */
+export type PaidLevel = {
+  level: number | "locked" | null;
+  highest: number | null;
+};
+
+export type PayToWin = {
+  cauldrons: { speed: PaidLevel; newBubble: PaidLevel; boostReq: PaidLevel }[];
+  liquids: { regen: PaidLevel; capacity: PaidLevel }[];
+  vials: { attempts: PaidLevel; rng: PaidLevel };
+  player: { speed: PaidLevel; exp: PaidLevel };
+};
+
+export type SavedSigil = {
+  /** Towards the next tier, and past it while that tier is not opened. */
+  charge: number | null;
+  /** -1 is not found yet, then 0 to 4. */
+  tier: number | null;
+  /** Whether each tier can be reached, from tier 0. */
+  opened: (boolean | null)[];
+};
+
+/** The one place where a character works in Alchemy. */
+export type AlchemyPost =
+  | { at: "cauldron"; cauldron: number }
+  | { at: "liquid"; liquid: number }
+  | { at: "sigil"; sigil: number }
+  | "none";
+
+export type AlchemyWorker = {
+  character: number;
+  /** Its Alchemy level. */
+  level: number | null;
+  post: AlchemyPost | null;
+};
+
 /** Alchemy as the Save has it. What cannot be read is null: unknown, never 0
  *  and never "not found yet".
  *  @see docs/game-data/alchemy.md */
@@ -94,8 +160,26 @@ export type AlchemyData = {
   /** Particle upgrades left today, and the atom that opens them. */
   particleUpgradesLeft: number | null;
   boron: number | null;
-  /** The four liquids; "locked" for one the account does not have yet. */
-  liquids: (number | "locked" | null)[];
+  /** By the game's order: Power, Quicc, High-IQ, Kazam. */
+  cauldrons: SavedCauldron[];
+  /** The four liquids. "locked" for one the account does not have yet. */
+  liquids: (SavedLiquid | "locked" | null)[];
+  payToWin: PayToWin;
+  /** One for each of `SIGILS`. */
+  sigils: SavedSigil[];
+  /** The charge one character gives its Sigil an hour. */
+  sigilRate: AtLeastOf;
+  /** Whether lab bonus 12 is on, without which no Sigil charges. The Save can
+   *  prove it, never that it is off. */
+  sigilsCharge: true | null;
+  sigilSkips: number | null;
+  workers: AlchemyWorker[];
+  vialAttemptsLeft: number | null;
+  /** Of the character played last, who pays Pay 2 Win. */
+  coins: number | null;
+  /** Level of the Equinox upgrade that turns liquid over its cap into progress
+   *  of its Cap or Rate level. */
+  overflowLevel: number | null;
   /** What lies in the storage chest, by the game's own item name, over all its
    *  slots. An item that is not in it is not here. */
   storage: Readonly<Record<string, number | null>> | null;
