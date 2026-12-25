@@ -211,7 +211,7 @@ describe("Fuel cap: what a bigger cap is worth in the shop (ADR 0052)", () => {
 
   /**
    * One walk through the shop on 2.4e36 bucks, buying until nothing fits:
-   * about 580 purchases, some 4 s of scoring. The three tests below each walk
+   * about 580 purchases, some 4 s of scoring. The five tests below each walk
    * a part of it and go on where the one before stopped, so none of them
    * holds the whole cost; one that runs alone walks its own way there.
    */
@@ -254,6 +254,13 @@ describe("Fuel cap: what a bigger cap is worth in the shop (ADR 0052)", () => {
     return { until };
   })();
 
+  it("the shop's first Fuel Capacity V levels are bought for the Fuel cap", () => {
+    const seen = walk.until((now) => now.capBuys >= 35);
+    expect(seen.ended).toBe(false);
+    expect(seen.capBuys).toBe(35);
+    expect(seen.fastburnAtCap).toBeNull();
+  }, 30_000);
+
   it("the shop buys Fuel Capacity V for its Fuel cap, before any Fastburn row", () => {
     const seen = walk.until((now) => now.capBuys >= 70);
     expect(seen.ended).toBe(false);
@@ -262,6 +269,13 @@ describe("Fuel cap: what a bigger cap is worth in the shop (ADR 0052)", () => {
     );
     expect(seen.capBuys).toBe(70);
     expect(seen.fastburnAtCap).toBeNull();
+  }, 30_000);
+
+  it("it goes on buying cap past 105 levels", () => {
+    const seen = walk.until((now) => now.capBuys >= 105);
+    expect(seen.ended).toBe(false);
+    expect(seen.capBuys).toBe(105);
+    expect(seen.cap()).toBeLessThan(0.99 * need);
   }, 30_000);
 
   it("it buys cap until the bank covers 60 Cooks, about 140 levels", () => {
