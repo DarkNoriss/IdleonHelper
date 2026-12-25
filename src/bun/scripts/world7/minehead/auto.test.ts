@@ -1,7 +1,10 @@
 // Minehead Auto from its look at the Save to the character back on its map
 // (#572), on a game that plays by the rules module, with a shop.
 
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { BuyPlan, BuyPlanInput } from "@/shared/minehead/buy-plan";
 import type { MineheadCycleSummary } from "@/shared/minehead/cycle-summary";
 import { ALL_JOBS, type MineheadSwitches } from "@/shared/minehead/due";
@@ -20,6 +23,10 @@ import {
 import { WorkerUnavailableError } from "@/shared/worker-unavailable";
 import type { MineheadSave } from "@/types/minehead";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
+import {
+  createKeptStranded,
+  HONOURED_MS,
+} from "../../_shared/away/kept-stranded";
 import type { BackFromBefore } from "../../_shared/away/way-home";
 import { FrozenFrames } from "../../_shared/back-off";
 import { refuseInGame } from "../../_shared/unfinished-game";
@@ -804,5 +811,97 @@ describe("how its work ended", () => {
     });
     expect(run.summaries[0]!.ended).toBe("failed");
     expect(run.comesBackIn(next)).toBe(5);
+  });
+});
+
+describe("after the app died in the middle of a Minehead Cycle (#723)", () => {
+  const ITEM = "item-1";
+  let dir = "";
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "minehead-start-"));
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+  const file = () => join(dir, "minehead", "left-character.json");
+  const onDisk = () => JSON.parse(readFileSync(file(), "utf8")) as unknown;
+
+  /** One start of the app on the data folder, with the game as it stands. */
+  const startApp = (given: Given = {}, later = 0) => {
+    const run = setUp(given);
+    const kept: string[] = [];
+    run.deps.left = createLeftCharacter(
+      createKeptStranded({
+        file,
+        now: () => run.mine.now() + later,
+        log: (level, msg) => kept.push(`${level}: ${msg}`),
+      }),
+      () => ITEM
+    );
+    return { ...run, kept };
+  };
+
+  /** Nothing of the process goes on once it stands in town. */
+  const dieInTown = async () => {
+    const run = startApp();
+    const { click } = run.deps.game;
+    const atTeleport: unknown[] = [];
+    run.deps.game.click = async (...args) => {
+      const { map } = run.sim.world.state;
+      const record = existsSync(file()) ? onDisk() : null;
+      await click(...args);
+      if (run.sim.world.state.map !== map) {
+        atTeleport.push(record);
+      }
+    };
+    await new Promise<void>((died, failed) => {
+      const { readText } = run.deps.game;
+      run.deps.game.readText = (...args) => {
+        if (
+          run.sim.world.state.map === TOWN &&
+          run.sim.world.state.auto === "off"
+        ) {
+          died();
+          return new Promise<never>(() => {});
+        }
+        return readText(...args);
+      };
+      run.run().then(() => failed(new Error("the app did not die")), failed);
+    });
+    expect(run.sim.world.state).toMatchObject({ map: TOWN, auto: "off" });
+    expect(atTeleport).toEqual([
+      expect.objectContaining({
+        itemId: ITEM,
+        stranded: { character: 2, on: [AWAY, TOWN], home: AWAY, auto: "on" },
+      }),
+    ]);
+  };
+  const IN_TOWN = {
+    map: TOWN,
+    auto: "off",
+    saved: { triesLeft: 0 },
+  } satisfies Given;
+
+  test("the next start brings the character home with AUTO on, also with nothing due", async () => {
+    await dieInTown();
+    const next = startApp(IN_TOWN);
+    await next.run();
+    next.isHome();
+    expect(existsSync(file())).toBe(false);
+  });
+
+  test("a record older than 24 hours sends nothing, and the log has the map and AUTO", async () => {
+    await dieInTown();
+    const next = startApp(IN_TOWN, HONOURED_MS + MINUTE_MS);
+    await next.run();
+    next.noInput();
+    expect(next.sim.world.state).toMatchObject({ map: TOWN, auto: "off" });
+    expect(next.kept).toHaveLength(1);
+    expect(next.kept[0]).toMatch(/its own map was .+, and AUTO was on/);
+    expect(existsSync(file())).toBe(false);
+  });
+
+  test("a Game restart leaves no file", async () => {
+    await dieInTown();
+    startApp().deps.left.forgetGame();
+    expect(existsSync(file())).toBe(false);
   });
 });
