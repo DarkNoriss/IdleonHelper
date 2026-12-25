@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import type { AlchemyData, Range } from "@/types/alchemy";
 import { type BubbleWishes, DEFAULT_BUBBLE_WISHES } from "./bubble-order";
 import {
+  dayOfParticleLiquids,
   type ParticleStock,
   particleStockOf,
   particlesBlockedBy,
@@ -147,7 +148,7 @@ describe("when something is short", () => {
       )
     ).toMatchObject({
       counts: { "Hearty Diggy": 7 },
-      unused: { count: 1, because: "tooLittleLiquid" },
+      unused: { count: 1, because: "tooLittleLiquid", shortLiquids: [0] },
     });
   });
 
@@ -259,6 +260,30 @@ describe("why not one can be used", () => {
       upgrades: [],
       unused: { count: 50, because: "unknown" },
     });
+  });
+});
+
+describe("the liquid of a whole day", () => {
+  const day = (aDay: number | null, boron: number | null) =>
+    dayOfParticleLiquids(
+      stock({ "Warriors Rule": 3000 }, { liquids: [0, 0, 0, 0] }),
+      DEFAULT_BUBBLE_WISHES,
+      { aDay, boron }
+    );
+
+  it("is what its upgrades take, whatever is held", () => {
+    // 152 each at levels 3000 to 3002
+    expect(day(3, 9)).toEqual([456, 0, 0, 0]);
+  });
+
+  it("is that of the most upgrades there can be when they are not known", () => {
+    // 2 x (2 x 1 + 10) = 24: 20 at 152, then 4 at 153
+    expect(day(null, 1)).toEqual([3652, 0, 0, 0]);
+  });
+
+  it("is none without Boron, and unknown when Boron is", () => {
+    expect(day(null, 0)).toEqual([0, 0, 0, 0]);
+    expect(day(null, null)).toBeNull();
   });
 });
 

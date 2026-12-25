@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { PRISMATIC_ORDER } from "@/shared/alchemy/prisma-order";
 import {
   type AlchemyData,
   type BubbleRef,
@@ -7,7 +8,6 @@ import {
 import { getBubbleByFlatIndex, resolveBubbleByName } from "./bubble-catalog";
 import { BubbleRow, type RowStatus } from "./bubble-row";
 import { PrismaToolbar } from "./prisma-toolbar";
-import { PRISMATIC_ORDER } from "./prismatic-order";
 
 type ResolvedRow = {
   order: number;
@@ -51,8 +51,8 @@ export const PrismaticBubbles = ({
 
       {PRISMATIC_ORDER.length === 0 ? (
         <div className="rounded-[5px] border border-border bg-panel p-4 text-center font-mono text-[11px] text-text-dim">
-          --prismatic-order is empty. fill it in at prismatic-order.ts to see
-          your curated upgrade plan.
+          --prismatic-order is empty. fill it in at
+          src/shared/alchemy/prisma-order.ts to see your curated upgrade plan.
         </div>
       ) : visibleRows.length === 0 ? (
         <div className="rounded-[5px] border border-border bg-panel p-4 text-center font-mono text-[11px] text-text-dim">

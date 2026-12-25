@@ -1,6 +1,7 @@
 import { type ComponentType, lazy, Suspense } from "react";
 import { ConsentDialog } from "@/components/profile/consent-dialog";
 import { QueueDock } from "@/components/queue-dock";
+import { useAutoSettingsPublish } from "@/hooks/use-auto-settings-publish";
 import { AuthProvider } from "@/providers/auth-provider";
 import { GameDataProvider } from "@/providers/game-data-provider.tsx";
 import { ThemeProvider } from "@/providers/theme-provider.tsx";
@@ -20,6 +21,7 @@ const lazyPages = Object.fromEntries(
 export const App = () => {
   const currentPage = useNavigationStore((state) => state.currentPage);
   const ActivePage = lazyPages[currentPage];
+  useAutoSettingsPublish();
 
   return (
     <ThemeProvider defaultTheme="dark" storageKey="ui-theme">

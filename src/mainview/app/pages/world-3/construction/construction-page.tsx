@@ -4,9 +4,8 @@ import { useMinute } from "@/hooks/use-now";
 import { useTickingAge } from "@/hooks/use-ticking-age";
 import { fmtAge } from "@/lib/format-age";
 import { cn } from "@/lib/utils";
-import type { Verdicts } from "@/shared/construction/due";
+import { type Verdicts, withJewelCogsSeen } from "@/shared/construction/due";
 import type { Rates } from "@/shared/construction/rules";
-import { newestCount } from "@/shared/save-lag";
 import type { BoardLaying, JewelCogsSeen } from "@/types/scripts";
 import type { LayoutView } from "../../world-7/research/layout-switch";
 import { AutoPanel, PastCycles } from "./auto-panel";
@@ -146,15 +145,13 @@ const glanceWithSeen = (
   glance: ConstructionGlance,
   seen: JewelCogsSeen | null
 ): ConstructionGlance => {
-  const { due, jobs } = glance;
-  const jewelCogsLeft = newestCount(seen, {
-    left: jobs.collect.jewelCogsLeft,
-    at: due.receivedAt,
-  });
+  const { jobs } = glance;
+  const due = withJewelCogsSeen(glance.due, seen);
+  const { jewelCogsLeft } = due.collect;
   return {
     ...glance,
     jobs: { ...jobs, collect: { ...jobs.collect, jewelCogsLeft } },
-    due: { ...due, collect: { ...due.collect, jewelCogsLeft } },
+    due,
   };
 };
 

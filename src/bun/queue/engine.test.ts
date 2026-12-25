@@ -13,7 +13,11 @@ import {
   delay,
   OperationCancelledError,
 } from "../utils/cancellation-token";
-import { createQueueEngine, type QueueEngine } from "./engine";
+import {
+  createQueueEngine,
+  type QueueEngine,
+  type QueueEngineDeps,
+} from "./engine";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -64,7 +68,8 @@ const script = (
 /** A Queue on a fake Game; `runs` lists each Run's script id in order. */
 const fakeQueue = (
   scripts: (runs: string[]) => ScriptDescriptor[],
-  adapter: GameAdapter = { create: () => ({}) as Game, cancel: () => {} }
+  adapter: GameAdapter = { create: () => ({}) as Game, cancel: () => {} },
+  deps: Partial<QueueEngineDeps> = {}
 ) => {
   const runs: string[] = [];
   const transcriptStarts: string[] = [];
@@ -80,6 +85,7 @@ const fakeQueue = (
       begin: (ctx) => transcriptStarts.push(ctx.runId),
       end: () => {},
     },
+    ...deps,
   });
   engine.registerScripts(scripts(runs));
   engines.push(engine);
@@ -117,6 +123,61 @@ describe("queue engine", () => {
     expect(q.runs).toEqual(["cycle", "cycle", "cycle"]);
     expect(q.transcriptStarts).toEqual([itemId, itemId, itemId]);
     expect(q.engine.get().queue).toEqual([]);
+  });
+
+  test("tells of the end of every Run, ad-hoc ones too, before whoever asked for it", async () => {
+    const told: unknown[] = [];
+    const q = fakeQueue(
+      () => [
+        script("auto", async () => ({ nextRunAt: Date.now() + 60_000 })),
+        script("bad", async () => {
+          throw new Error("no way");
+        }),
+        script("long", ({ token }) => untilCancelled(token)),
+      ],
+      undefined,
+      {
+        onRunEnded: (run) => {
+          told.push(run);
+          throw new Error("the listener's own");
+        },
+      }
+    );
+    const itemId = q.enqueue("auto", ["auto"]);
+    await advance(5);
+    const completed = { how: "completed", result: expect.anything() };
+    expect(told).toEqual([
+      { scriptId: "auto", args: ["auto"], jobs: undefined, end: completed },
+    ]);
+
+    q.engine.runNext(itemId, {
+      jobs: ["flags"],
+      onEnded: () => told.push("whoever asked"),
+    });
+    // For the Run after this one.
+    q.engine.updateArgs(itemId, ["auto"]);
+    await advance(5);
+    expect(told.slice(1)).toEqual([
+      { scriptId: "auto", args: ["auto"], jobs: ["flags"], end: completed },
+      "whoever asked",
+    ]);
+
+    q.enqueue("bad");
+    await advance(5);
+    expect(told.at(-1)).toMatchObject({ end: { how: "failed" } });
+    q.engine.runAdhoc("bad" as keyof ScriptMap, ["x"]);
+    await advance(5);
+    expect(told.at(-1)).toEqual({
+      scriptId: "bad",
+      args: ["x"],
+      end: { how: "failed", error: "no way" },
+    });
+    const long = q.engine.runAdhoc("long" as keyof ScriptMap, []).itemId;
+    await advance(5);
+    q.engine.remove(long);
+    await advance(5);
+    expect(told.at(-1)).toMatchObject({ end: { how: "cancelled" } });
+    expect(told).toHaveLength(6);
   });
 
   test("other Queue items run while it waits", async () => {
@@ -299,6 +360,165 @@ describe("queue engine", () => {
 
     expect(q.runs).toEqual(["cycle", "cycle", "cycle"]);
     expect(q.engine.get().queue.map((i) => i.itemId)).toEqual([itemId]);
+  });
+});
+
+const HOUR = 3_600_000;
+/** How long a Run of `slowQueue` still takes to end once it saw the cancel. */
+const ENDING_MS = 500;
+/** More than a Script's `delay` takes to see the cancel. */
+const SEEN_MS = 120;
+
+/** A Queue whose Scripts wait for hours and, once cancelled, end slowly. */
+const slowQueue = () => {
+  const inProgress = new Set<string>();
+  let most = 0;
+  const waits = (runs: string[], id: string) =>
+    script(
+      id,
+      async ({ token }) => {
+        runs.push(id);
+        inProgress.add(id);
+        most = Math.max(most, inProgress.size);
+        try {
+          await delay(HOUR, token);
+        } finally {
+          await sleep(ENDING_MS);
+          inProgress.delete(id);
+        }
+      },
+      { isAuto: () => true }
+    );
+  const q = fakeQueue((runs) => [waits(runs, "first"), waits(runs, "second")]);
+  return {
+    ...q,
+    inProgress: () => [...inProgress],
+    /** The most Runs that were in progress at once. */
+    most: () => most,
+  };
+};
+
+describe("pause and resume while a Run is in progress", () => {
+  onFakeClock();
+
+  test("a pause stops a Script that waits, and nothing starts until the resume", async () => {
+    const q = slowQueue();
+    q.enqueue("first");
+    q.enqueue("second");
+    await advance(5);
+
+    q.engine.pause();
+    await advance(ENDING_MS + SEEN_MS);
+    expect(q.inProgress()).toEqual([]);
+    expect(q.engine.get()).toMatchObject({
+      engineState: "paused",
+      runningItem: null,
+    });
+    await advance(HOUR);
+    expect(q.runs).toEqual(["first"]);
+
+    q.engine.resume();
+    await advance(5);
+    expect(q.runs).toEqual(["first", "first"]);
+  });
+
+  test("a resume before the cancelled Run has ended starts no second Run beside it (#684)", async () => {
+    const q = slowQueue();
+    q.enqueue("first");
+    q.enqueue("second");
+    await advance(5);
+
+    q.engine.pause();
+    q.engine.resume();
+    await advance(ENDING_MS - 10);
+    expect(q.runs).toEqual(["first"]);
+    expect(q.engine.get()).toMatchObject({
+      engineState: "running",
+      runningItem: { scriptId: "first" },
+    });
+
+    await advance(SEEN_MS);
+    expect(q.runs).toEqual(["first", "first"]);
+    expect(q.most()).toBe(1);
+  });
+
+  test("nor does what the player adds or asks for meanwhile", async () => {
+    const q = slowQueue();
+    q.enqueue("first");
+    await advance(5);
+
+    q.engine.pause();
+    q.engine.resume();
+    q.engine.runNext(q.enqueue("second"));
+    await advance(ENDING_MS - 10);
+    expect(q.runs).toEqual(["first"]);
+
+    await advance(SEEN_MS);
+    expect(q.runs).toEqual(["first", "second"]);
+    expect(q.most()).toBe(1);
+  });
+
+  test("a pause again before it has ended holds", async () => {
+    const q = slowQueue();
+    q.enqueue("first");
+    await advance(5);
+
+    q.engine.pause();
+    q.engine.resume();
+    q.engine.pause();
+    await advance(HOUR);
+    expect(q.runs).toEqual(["first"]);
+    expect(q.engine.get()).toMatchObject({
+      engineState: "paused",
+      runningItem: null,
+      queue: [{ scriptId: "first", status: "queued" }],
+    });
+  });
+
+  for (const resumes of [false, true]) {
+    test(`clear all before the cancelled Run has ended takes its item out too${resumes ? ", also after a resume" : ""}`, async () => {
+      const q = slowQueue();
+      q.enqueue("first");
+      q.enqueue("second");
+      await advance(5);
+
+      q.engine.pause();
+      if (resumes) {
+        q.engine.resume();
+      }
+      q.engine.clear();
+      expect(q.engine.get().queue).toEqual([]);
+      q.engine.resume();
+      await advance(HOUR);
+      expect(q.runs).toEqual(["first"]);
+      expect(q.engine.get()).toMatchObject({ engineState: "idle", queue: [] });
+    });
+  }
+
+  test("clear all leaves a Run in progress that was not cancelled", async () => {
+    const q = slowQueue();
+    const first = q.enqueue("first");
+    q.enqueue("second");
+    await advance(5);
+    q.engine.clear();
+    expect(q.engine.get().queue.map((i) => i.itemId)).toEqual([first]);
+  });
+
+  test("panic after an early resume cancels whatever runs (#684)", async () => {
+    const q = slowQueue();
+    q.enqueue("first");
+    q.enqueue("second");
+    await advance(5);
+
+    q.engine.pause();
+    q.engine.resume();
+    // The cancelled Run has ended by now and the next one is in progress.
+    await advance(ENDING_MS + SEEN_MS);
+    expect(q.inProgress()).toHaveLength(1);
+    q.engine.stopAll();
+    await advance(ENDING_MS + SEEN_MS);
+    expect(q.inProgress()).toEqual([]);
+    expect(q.engine.get()).toMatchObject({ engineState: "idle", queue: [] });
   });
 });
 

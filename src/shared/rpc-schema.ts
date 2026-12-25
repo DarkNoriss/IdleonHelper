@@ -62,6 +62,9 @@ export type AppRPC = {
         response: boolean;
       };
       queueClear: { params: void; response: void };
+      /** Stops the Run in progress and starts none until the resume (#722). */
+      queuePause: { params: void; response: void };
+      queueResume: { params: void; response: void };
       /** The player closed a notice about a frozen game (#480). */
       freezeNoticeClose: { params: { id: string }; response: void };
       /** A Blocked Queue's look at the game, now instead of later (#480). */
@@ -76,6 +79,11 @@ export type AppRPC = {
       logsGet: { params: void; response: LogEntry[] };
       scriptConfigsPublish: {
         params: { scriptId: string; args: unknown[] };
+        response: void;
+      };
+      /** What the player set for an Auto, on or off (#674). */
+      autoSettingsPublish: {
+        params: { scriptId: string; settings: Record<string, unknown> };
         response: void;
       };
       appIsDev: { params: void; response: boolean };

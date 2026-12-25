@@ -139,6 +139,20 @@ export const liquidCosts = (
 export const costBoostPercent = (level: number): number =>
   Math.round(10 * bonusValue({ curve: "decay", x1: 90, x2: 100 }, level)) / 10;
 
+/** Each Bargain Tag takes 25% off what the one before left; eight make the
+ *  full 90%, as the game shows it. */
+export const FULL_SET_OF_TAGS = 8;
+
+/** What the next `count` Bargain Tags take of liquid 2, and as much of liquid
+ *  3, by the number bought since the daily reset. */
+export const tagsPrice = (count: number, boughtToday: number): number => {
+  let sum = 0;
+  for (let i = 0; i < count; i++) {
+    sum += Math.round(1.19 ** (boughtToday + i));
+  }
+  return sum;
+};
+
 // ── Particle upgrades ───────────────────────────────────────────────────────
 
 /** From this cost on a Bubble takes Particle upgrades. */

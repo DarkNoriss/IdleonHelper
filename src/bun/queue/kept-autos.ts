@@ -2,20 +2,12 @@
 // paused, kept on disk so that an app start brings them back (#673, ADR 0091).
 // Only the owner of the data folder reads and writes it.
 
-import {
-  closeSync,
-  fsyncSync,
-  mkdirSync,
-  openSync,
-  readFileSync,
-  renameSync,
-  writeSync,
-} from "node:fs";
-import { dirname } from "node:path";
+import { readFileSync, renameSync } from "node:fs";
 import { errorMessage } from "../../shared/error-message";
 import type { QueueNote } from "../../shared/queue-note";
 import type { QueueSnapshot } from "../../types/scripts";
 import { SESSION_ID } from "../scripts/_shared/session-store";
+import { replaceFile } from "../utils/replace-file";
 import type { QueueEngine } from "./engine";
 import type { OwnerMark } from "./owner-mark";
 
@@ -77,21 +69,6 @@ const read = (file: string): KeptQueue => {
   return { version: VERSION, isPaused: kept.isPaused, autos: kept.autos };
 };
 
-/** Puts the text in the file's place in one step, so that a power cut leaves
- *  the old file or the new one, never half of one. */
-const write = (file: string, text: string): void => {
-  mkdirSync(dirname(file), { recursive: true });
-  const fresh = `${file}.new`;
-  const opened = openSync(fresh, "w");
-  try {
-    writeSync(opened, text);
-    fsyncSync(opened);
-  } finally {
-    closeSync(opened);
-  }
-  renameSync(fresh, file);
-};
-
 export type KeptAutosDeps = {
   file: string;
   mark: OwnerMark;
@@ -151,7 +128,7 @@ export const createKeptAutos = ({
       again = null;
     }
     try {
-      write(file, text);
+      replaceFile(file, text);
       written = text;
       isWritten = true;
     } catch (error) {
@@ -278,6 +255,9 @@ export const createKeptAutos = ({
   };
 
   return {
+    /** The last args a Script's Auto had, on or off; null when it had none. */
+    argsOf: (scriptId: string): readonly unknown[] | null =>
+      kept.autos.find((auto) => auto.scriptId === scriptId)?.args ?? null,
     bringBack,
     keep,
     lose,
