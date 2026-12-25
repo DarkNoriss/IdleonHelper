@@ -265,7 +265,7 @@ describe("what shows only when it applies", () => {
   });
 });
 
-it("has no button and no switch before its modes work", () => {
+it("has no button and no switch under its title before the other modes work", () => {
   expect(render()).not.toMatch(/<(button|input|select)|role="switch"/);
 });
 

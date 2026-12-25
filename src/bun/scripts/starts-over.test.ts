@@ -30,7 +30,11 @@ const STARTS_OVER = [
 const byId = (id: string) => allScripts.find((s) => s.id === id)!;
 
 test("the Scripts that start over are those of the table, whatever their args", () => {
-  const byArgs = [SUSHI, "world7.research.research"];
+  const byArgs = [
+    SUSHI,
+    "world7.research.research",
+    "world7.minehead.minehead",
+  ];
   expect(
     allScripts
       .filter((s) => !byArgs.includes(s.id) && s.startsOver?.([]))
@@ -56,6 +60,10 @@ test.each(["auto", "observations", "lenses", "shapes", "buy"])(
     expect(byId("world7.research.research").startsOver?.([mode])).toBe(true);
   }
 );
+
+test("Minehead's finish mode starts over", () => {
+  expect(byId("world7.minehead.minehead").startsOver?.(["finish"])).toBe(true);
+});
 
 test("only Place Traps adds a sentence to its notice", () => {
   expect(

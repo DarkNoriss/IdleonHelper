@@ -1,0 +1,260 @@
+// The `finish` mode from the first look to the closed screen, on a game that
+// plays by the rules module (#568).
+
+import { describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { PlayedGame } from "@/shared/minehead/played-game";
+import { LIVE, LIVE_BASE_DAMAGE } from "@/shared/minehead/testing/kits";
+import type { MineheadState } from "@/types/scripts";
+import { OperationCancelledError } from "../../../utils/cancellation-token";
+import { finishGame, type FinishDeps } from "./finish";
+import { createMineheadMemory } from "./minehead-memory";
+import { createStateStore } from "./state-store";
+import { createMineheadSim, type SimOptions } from "./testing/minehead-sim";
+
+const GRID = { columns: 7, rows: 4 };
+
+const setUp = (
+  given: Partial<SimOptions> = {},
+  account: Partial<ReturnType<typeof accountOf>> | string = {}
+) => {
+  const sim = createMineheadSim({
+    kit: LIVE,
+    grid: GRID,
+    baseDamage: LIVE_BASE_DAMAGE,
+    ...given,
+  });
+  const logs: string[] = [];
+  const frames: string[] = [];
+  const kept: PlayedGame[] = [];
+  const states: MineheadState[] = [];
+  let workers = 0;
+  const memory = createMineheadMemory((state) => states.push(state), {
+    read: () => ({ unfinished: null, buyingStoppedAt: null }),
+    write: () => {},
+  });
+  const deps: FinishDeps = {
+    game: sim.game,
+    token: sim.token,
+    wait: sim.wait,
+    now: sim.now,
+    log: (level, msg) => logs.push(`${level}: ${msg}`),
+    memory,
+    account: () =>
+      typeof account === "string"
+        ? account
+        : { ...accountOf(given.opponent ?? 3), ...account },
+    planning: () => {
+      workers++;
+      return {
+        playRule: async () => ({
+          attackAfter: 2,
+          spendBlock: false,
+          goldenFirst: false,
+          button: "never",
+        }),
+      };
+    },
+    keep: (played) => kept.push(played),
+    keepFrame: async (why) => void frames.push(why),
+  };
+  return {
+    sim,
+    logs,
+    frames,
+    kept,
+    states,
+    memory,
+    deps,
+    workers: () => workers,
+    finish: () => finishGame(deps),
+  };
+};
+
+const accountOf = (opponent: number | null) => ({
+  opponent,
+  setup: () => ({ grid: GRID, kit: LIVE }),
+  baseDamage: LIVE_BASE_DAMAGE as number | null,
+  assumed: { combo: false, square166: false, cuts: false },
+});
+
+const FORBIDDEN = ["START", "Doubler switch"];
+
+describe("finish", () => {
+  test("plays a game to its end, asks the Opponent tab and closes the screen", async () => {
+    const { sim, finish, logs, kept, memory, states } = setUp({ opponent: 10 });
+    await finish();
+    expect(sim.shown()).toBe("town");
+    expect(kept).toHaveLength(1);
+    expect(kept[0]).toMatchObject({
+      result: sim.isWon() ? "won" : "lost",
+      confirmed: true,
+    });
+    expect(logs.at(-1)).toContain("by the Opponent tab");
+    expect(states.at(-1)?.unfinished).toBeNull();
+    expect(memory.game()).toBeNull();
+    expect(sim.sent.filter(({ what }) => FORBIDDEN.includes(what))).toEqual([]);
+    expect(sim.keys()).toBe(0);
+  });
+
+  test("a lost game is told by the same Opponent", async () => {
+    const { finish, kept } = setUp({ opponent: 20 });
+    await finish();
+    expect(kept[0]).toMatchObject({ result: "lost", confirmed: true });
+  });
+
+  test("ends with 'no game stands' and no input when there is none", async () => {
+    const { sim, finish, logs, kept, workers } = setUp();
+    sim.showTown();
+    await finish();
+    expect(logs.at(-1)).toContain("no game stands");
+    expect(sim.sent).toEqual([]);
+    expect(kept).toEqual([]);
+    expect(workers()).toBe(0);
+  });
+
+  test("a second press finds no game", async () => {
+    const { sim, finish, logs } = setUp({ opponent: 3 });
+    await finish();
+    const sent = sim.sent.length;
+    await finish();
+    expect(logs.at(-1)).toContain("no game stands");
+    expect(sim.sent).toHaveLength(sent);
+  });
+
+  test("a Lava message hides the game: it is closed first", async () => {
+    const { sim, finish } = setUp({ opponent: 3 });
+    sim.playerOpens(0);
+    sim.showLava();
+    await finish();
+    expect(sim.sent[0]).toMatchObject({ what: "lava", point: { y: 50 } });
+    expect(sim.shown()).toBe("town");
+  });
+
+  test("sends nothing when it cannot tell", async () => {
+    const { sim, deps } = setUp();
+    const game = {
+      ...sim.game,
+      readSlots: async (request: never) => {
+        const read = await sim.game.readSlots(request);
+        // Half of what a game shows, as while its screen opens
+        return {
+          ...read,
+          slots: read.slots.map((slot, i) =>
+            i % 4 === 0 ? { ...slot, hsv: { h: 0, s: 0, v: 0 } } : slot
+          ),
+        };
+      },
+    } as FinishDeps["game"];
+    await expect(finishGame({ ...deps, game })).rejects.toThrow(
+      "cannot be told"
+    );
+    expect(sim.sent).toEqual([]);
+  });
+
+  test("without a Save that says the grid it says why and clicks nothing", async () => {
+    const { sim, finish, memory } = setUp({}, "there is no Save yet");
+    await expect(finish()).rejects.toThrow("there is no Save yet");
+    expect(sim.sent).toEqual([]);
+    expect(memory.stillStands(1)).not.toBeNull();
+  });
+
+  test("a stop says that a game stands, and a later Run ends it", async () => {
+    const { sim, finish, logs, states, kept, deps } = setUp({ opponent: 11 });
+    const stopped = { at: 4 };
+    sim.watch(() => {
+      if (sim.sent.length === stopped.at) {
+        stopped.at = -1;
+        throw new OperationCancelledError();
+      }
+    });
+    await expect(finish()).rejects.toBeInstanceOf(OperationCancelledError);
+    expect(logs.at(-1)).toMatch(
+      /^warn: stopped: the Minehead game stands unfinished, with [\d,]+ HP and \d lives left/
+    );
+    expect(states.at(-1)?.unfinished).toMatchObject({
+      hp: expect.any(Number),
+      lives: expect.any(Number),
+    });
+    expect(kept[0]).toMatchObject({ result: "stands" });
+    await finishGame(deps);
+    expect(kept).toHaveLength(2);
+    expect(states.at(-1)?.unfinished).toBeNull();
+  });
+
+  test("the Opponent tab wins over what was seen", async () => {
+    const { sim, finish, kept, logs } = setUp({ opponent: 3, onTab: 3 });
+    await finish();
+    expect(sim.isWon()).toBe(true);
+    expect(kept[0]).toMatchObject({ result: "lost", confirmed: true });
+    expect(logs.at(-1)).toContain("it had looked won");
+  });
+
+  test("an end that the tab does not confirm is said, with a Kept Frame", async () => {
+    const { sim, finish, logs, kept, frames } = setUp({ opponent: 3 });
+    const { readText } = sim.game;
+    sim.game.readText = async (request, options) =>
+      sim.shown() === "tab"
+        ? { text: "", places: [] }
+        : readText(request, options);
+    await finish();
+    expect(kept[0]).toMatchObject({ result: "won", confirmed: false });
+    expect(logs.at(-1)).toContain("did not confirm");
+    expect(frames).toEqual(["end-unconfirmed"]);
+    expect(sim.shown()).toBe("town");
+  });
+
+  test("opens and closes the screen again when a click is lost", async () => {
+    let lost = 0;
+    const { sim, finish, kept } = setUp({
+      opponent: 3,
+      fault: (_, what) =>
+        (what === "town" || what === "close") && lost++ % 2 === 0
+          ? "lost"
+          : undefined,
+    });
+    await finish();
+    expect(sim.shown()).toBe("town");
+    expect(kept[0]).toMatchObject({ confirmed: true });
+  });
+});
+
+describe("the state that is kept", () => {
+  test("stands again after a restart of the app", () => {
+    const dir = mkdtempSync(join(tmpdir(), "minehead-"));
+    try {
+      const file = join(dir, "deeper", "state.json");
+      const warnings: string[] = [];
+      const start = () => {
+        const states: MineheadState[] = [];
+        const memory = createMineheadMemory(
+          (state) => states.push(state),
+          createStateStore(
+            () => file,
+            (msg) => warnings.push(msg)
+          )
+        );
+        memory.tell();
+        return { memory, first: states[0] };
+      };
+      const one = start();
+      expect(one.first).toEqual({ unfinished: null, buyingStoppedAt: null });
+      const unfinished = { hp: 1000, lives: 2, turn: 3, seenAt: 4 };
+      one.memory.stopBuying(1234);
+      one.memory.stands(unfinished);
+      const two = start();
+      expect(two.first).toEqual({ unfinished, buyingStoppedAt: 1234 });
+      two.memory.allowBuying();
+      two.memory.saw(false, 5);
+      expect(start().first).toEqual(one.first!);
+      expect(warnings).toEqual([]);
+      writeFileSync(file, "{");
+      expect(start().first?.buyingStoppedAt).not.toBeNull();
+      expect(warnings).toHaveLength(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

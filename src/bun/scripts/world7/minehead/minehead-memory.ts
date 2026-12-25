@@ -1,0 +1,125 @@
+// What the Minehead Script keeps across its Runs: the game it plays or left
+// standing, and that nothing is bought while the Hits do not fit the rules.
+
+import type {
+  MineheadState,
+  UnfinishedMineheadGame,
+} from "../../../../types/scripts";
+import type { TileRead } from "./game-screen";
+import type { Implied, TurnHit } from "./hit-check";
+
+/** What the screen does not show of a game, and what it must still fit. */
+export type RememberedGame = {
+  opponent: number;
+  hp: number;
+  lives: number;
+  /** In every Turn: more than the rules say once more were seen. */
+  depthCharges: number;
+  /** null before a Hit was seen. */
+  measured: Implied | null;
+  hits: readonly TurnHit[];
+  squareSaves: number;
+  /** Every Turn of it was played by the app, from the first on, and every Hit
+   *  compared. */
+  isWhole: boolean;
+  /** Its Turns so far, this one included. */
+  turns: number;
+  turn: {
+    /** Tiles that showed nothing after a click: square 166 may have saved. */
+    silent: readonly number[];
+    /** Whether that is certain of one of them. */
+    isSaved: boolean;
+    /** Tiles that were opened and could not be read. */
+    unread: readonly (readonly [at: number, as: TileRead])[];
+    /** Whether a click landed. */
+    clicked: boolean;
+    /** The tile clicked last, while no read has shown what became of it. */
+    pending: number | null;
+    buttonPresses: number;
+    buttonUses: number;
+    /** How many tiles were open; null when that Turn is over. */
+    open: number | null;
+  };
+};
+
+/** Where the published state is kept, so that a restart of the app neither
+ *  lifts "buys nothing" nor hides an unfinished game. */
+export type StateStore = {
+  read: () => MineheadState;
+  write: (state: MineheadState) => void;
+};
+
+export const createMineheadMemory = (
+  publish: (state: MineheadState) => void,
+  store: StateStore
+) => {
+  let game: RememberedGame | null = null;
+  /** Read when it is first needed. */
+  let state: MineheadState | null = null;
+  const now = (): MineheadState => (state ??= store.read());
+
+  const tell = (): void => publish(now());
+  const change = (changed: Partial<MineheadState>): void => {
+    state = { ...now(), ...changed };
+    store.write(state);
+    tell();
+  };
+  const buyingStoppedAt = (): number | null => now().buyingStoppedAt;
+  const setStopped = (at: number | null): void => {
+    if (buyingStoppedAt() !== at) {
+      change({ buyingStoppedAt: at });
+    }
+  };
+
+  return {
+    game: () => game,
+    remember: (now: RememberedGame): void => {
+      game = now;
+    },
+    /** A game stands, as it was just seen. */
+    stands: (seen: UnfinishedMineheadGame): void =>
+      change({ unfinished: seen }),
+    /** The game that was seen last still stands; what is known of it. */
+    stillStands: (at: number): UnfinishedMineheadGame | null => {
+      const { unfinished } = now();
+      if (unfinished !== null) {
+        change({ unfinished: { ...unfinished, seenAt: at } });
+      }
+      return now().unfinished;
+    },
+    /** It was seen for certain that one stands, or that none does. */
+    saw: (stands: boolean, at: number): void => {
+      const { unfinished } = now();
+      if (stands) {
+        change({
+          unfinished: {
+            hp: null,
+            lives: null,
+            turn: null,
+            ...unfinished,
+            seenAt: at,
+          },
+        });
+      } else if (unfinished !== null || game !== null) {
+        game = null;
+        change({ unfinished: null });
+      }
+    },
+    /** No game stands. */
+    forgetGame: (): void => {
+      game = null;
+      change({ unfinished: null });
+    },
+    buyingStoppedAt,
+    stopBuying: (at: number): void => {
+      if (buyingStoppedAt() === null) {
+        setStopped(at);
+      }
+    },
+    allowBuying: (): void => setStopped(null),
+    /** What a start of the app shows. */
+    tell,
+  } as const;
+};
+
+export type MineheadMemory = ReturnType<typeof createMineheadMemory>;

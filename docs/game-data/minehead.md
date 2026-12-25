@@ -80,7 +80,7 @@ All game code, but for the win and the try given back, which were seen on the sc
 
 ## Base damage and Mine Currency per hour
 
-Both are **measured on the screen** (ADR 0074), so the parser reads only what splits a measured number for the next level of an upgrade: `Tower[23]`, beside the levels and the best **Hit**. It reads `Sushi[5]` for the discount on every upgrade. The other terms are here for whoever adds them up. All are game code, 2026-12-24.
+Both are **measured on the screen** (ADR 0074), so the parser reads little more than what splits a measured number for the next level of an upgrade: `Tower[23]`, beside the levels and the best **Hit**. One case adds base damage up from the Save: an **unfinished game** of which the app remembers nothing, until its first **Hit** shows the true one (ADR 0075, `src/shared/minehead/base-damage.ts`). For that the parser reads `Sailing[3][38]` too. It reads `Sushi[5]` for the discount on every upgrade. The other terms are here for whoever adds them up. All are game code, 2026-12-24.
 
 | Key                     | Type / unit   | Meaning                                                                                                                                       | Confidence |
 | ----------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
@@ -99,9 +99,9 @@ Both are **measured on the screen** (ADR 0074), so the parser reads only what sp
 | `Atoms[13]`             | int, level    | `Atom13`: 1% a level. The 8th **Opponent** opens it                                                                                           | game code  |
 | `Meals`                 | -             | `Meal`: the bonus of the meal "Divorce Cake". What raises meals was not followed                                                              | game code  |
 
-`Tower[23]` is the level of the Summereading Shrine ([construction.md](construction.md#buildings)). The Sample Save has 210, a `Coral` of 50, and with that the levels bought take base damage from 5,870 to 9,522, as seen live (#539).
+`Tower[23]` is the level of the Summereading Shrine ([construction.md](construction.md#buildings)). The Sample Save has 210, a `Coral` of 50, and with that the levels bought take base damage from 5,870 to 9,522, as seen live (#539). 5,870 also needs `Sailing[3][38]` at 5. That is worked out from the number on the screen, not read: the Sample Save's `Sailing` is empty until the next refresh from a raw Save.
 
-`OptLacc`, `BundlesReceived` and `companion.l` stay `unknown` in the [key index](README.md#the-sample-save), as they hold purchases. `Sailing`, `RoyalG`, `RoyalMaps`, `ArcadeUpg`, `Meals` and `TaskZZ0` stay `unknown` too: nothing reads them for Minehead.
+`OptLacc`, `BundlesReceived` and `companion.l` stay `unknown` in the [key index](README.md#the-sample-save), as they hold purchases. `RoyalG`, `RoyalMaps`, `ArcadeUpg`, `Meals` and `TaskZZ0` stay `unknown` too: nothing reads them for Minehead.
 
 ## Formulas
 

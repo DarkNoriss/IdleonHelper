@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import sampleSave from "../../../../../docs/game-data/sample-save.json";
 import type { RawJson } from "../../../../types/raw-json";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
+import { UnfinishedGameStands } from "../../_shared/unfinished-game";
 import { createSim, type SimOptions, type SimState } from "./testing/game-sim";
 import { runObservationTrip } from "./trip";
 
@@ -498,5 +499,31 @@ describe("a trip that does not end by itself", () => {
     await runObservationTrip(run.deps);
     expect(run.state.teleportedTo).toEqual([311, 305]);
     expect(run.logs.join("\n")).toContain("Enclave of Eyes cannot be selected");
+  });
+});
+
+describe("while an unfinished Minehead game stands", () => {
+  test("a trip sends no input, AUTO included, whenever it is seen", async () => {
+    // Before the first input, and on the way home
+    for (const at of [1, 2, 4, 6]) {
+      const run = sim();
+      let cleared = 0;
+      let before = -1;
+      const deps = {
+        ...run.deps,
+        clearScreen: async () => {
+          if (++cleared >= at) {
+            before = before < 0 ? run.input().length : before;
+            throw new UnfinishedGameStands(true);
+          }
+          await run.deps.clearScreen();
+        },
+      };
+      await expect(runObservationTrip(deps)).rejects.toBeInstanceOf(
+        UnfinishedGameStands
+      );
+      expect(run.input()).toHaveLength(before);
+      expect(at > 1 || before === 0).toBe(true);
+    }
   });
 });

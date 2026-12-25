@@ -1,6 +1,6 @@
 # A Minehead game is played one seen input at a time, and a stop leaves it standing
 
-_#545 of map #537, on the findings of #538 and #539 (branches `research/minehead-save-and-formulas` and `research/minehead-screens`). Nothing is built yet._
+_#545 of map #537, on the findings of #538 and #539 (branches `research/minehead-save-and-formulas` and `research/minehead-screens`). Built so far: the `finish` mode, and the look for an unfinished game in Research and the Sushi Station (#568)._
 
 A **Minehead game** cannot be left: Escape, the X and the menu buttons do nothing until it is won or lost. Nothing runs down in it either. So the **Script** can always take the time to look, and it can stop at any moment without losing the try.
 
@@ -39,6 +39,8 @@ It is won when the HP is gone, and lost when no life is left. The screen then cl
 **A stop or a pause takes effect at once, also in the middle of a Turn.** The game then stands as it was, an **unfinished game**, and the log says so. Until it is finished no other Script can work.
 
 **Every Run that uses the Minehead screen first looks for an unfinished game and plays it to the end**, whoever began it, before it closes panels or travels, since neither works in a game. It takes over the Turn with the tiles already revealed. What the screen does not show, base damage, the number of Depth Charges and a tile saved by square 166, comes from the app's memory of that game while HP and lives still fit it. Else the Save gives the first two, and the first Hit shown corrects base damage. This does not loosen ADR 0074: without a measured number no new game is started, but one that is running can only be played on.
+
+**The Minehead page always has a small `finish` button** (#568). A game the player began is unknown to the app until a Script has looked at the screen, and `finish` does nothing when none stands. Once the app knows of a game, the page also says so and offers `finish` there.
 
 **One exception** (#546): with playing switched off, **Minehead Auto** leaves a game that the app did not begin to the player. It sends no input and looks again later.
 

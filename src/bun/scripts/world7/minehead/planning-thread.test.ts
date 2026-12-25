@@ -4,14 +4,17 @@
 import { afterAll, afterEach, describe, expect, spyOn, test } from "bun:test";
 import { startGame } from "@/shared/minehead/game";
 import * as planningModule from "@/shared/minehead/planning";
-import { LIVE } from "@/shared/minehead/testing/kits";
+import { LIVE, LIVE_BASE_DAMAGE } from "@/shared/minehead/testing/kits";
 import { SAMPLE } from "@/shared/minehead/testing/sample-account";
 import { WorkerUnavailableError } from "@/shared/worker-unavailable";
 import {
   createCancellationToken,
   OperationCancelledError,
 } from "../../../utils/cancellation-token";
+import { createGamePlayer } from "./game-player";
+import { createMineheadMemory } from "./minehead-memory";
 import { createMineheadPlanning } from "./planning-thread";
+import { createMineheadSim } from "./testing/minehead-sim";
 
 const lines: string[] = [];
 afterEach(() => {
@@ -139,6 +142,51 @@ describe("a planning worker that dies in a game", () => {
     ).rejects.toBeInstanceOf(WorkerUnavailableError);
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
+    end();
+  });
+
+  test("the last Play rule is played to the end of the game", async () => {
+    const { planning, die, end } = dying(1);
+    const grid = { columns: 7, rows: 4 };
+    const sim = createMineheadSim({
+      kit: LIVE,
+      grid,
+      opponent: 11,
+      baseDamage: LIVE_BASE_DAMAGE,
+    });
+    const forGame = planning.forGame();
+    let asked = 0;
+    const player = createGamePlayer(
+      {
+        ...sim,
+        log: () => {},
+        keepFrame: async () => {},
+        memory: createMineheadMemory(() => {}, {
+          read: () => ({ unfinished: null, buyingStoppedAt: null }),
+          write: () => {},
+        }),
+        planning: {
+          playRule: async (kit, game) => {
+            const rule = await forGame.playRule(kit, game);
+            if (++asked === 1) {
+              die();
+            }
+            return rule;
+          },
+        },
+      },
+      {
+        opponent: 11,
+        setup: () => ({ grid, kit: LIVE }),
+        baseDamage: LIVE_BASE_DAMAGE,
+        assumed: { combo: false, square166: false, cuts: false },
+      }
+    );
+    expect(await player.toEnd()).toBe(sim.isWon() ? "won" : "lost");
+    const rules = player.played()!.turns.map(({ rule }) => rule);
+    expect(rules.length).toBeGreaterThan(1);
+    expect(rules).toEqual(rules.map(() => rules[0]!));
+    expect(lines.at(-1)).toContain("the last one stands");
     end();
   });
 });
