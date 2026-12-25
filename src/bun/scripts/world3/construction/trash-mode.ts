@@ -57,6 +57,7 @@ import {
   readOnPage,
   showDisplay,
   withDisplay,
+  wrongPage,
 } from "./way-in";
 
 /** What trashing takes, with the Cogs given. */
@@ -230,7 +231,7 @@ export const trash = async (
         const shows = await readPage(game);
         if (shows !== null && shows !== page) {
           throw new WrongPage(
-            `trash the Cog on ${placeText(place)}: page ${shows} of the Spare places shows, not ${page}`
+            `trash the Cog on ${placeText(place)}: ${wrongPage(shows, page)}`
           );
         }
         return shows === null || seen === "other" ? null : seen;

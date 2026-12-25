@@ -9,7 +9,7 @@ The game turns the page on the release over the arrow, and a timer of its own tu
 1. **The click is held for 10 ms**, for these arrows only. That makes the double turn rarer, not impossible.
 2. **A page is reached when two different Frames show it**, 200 ms apart, the first one 200 ms after the click. One click at a time. A page that does not read is never a yes.
 3. **The page number is read again right before every drag, collect click and trash click**, also when one is sent again. What lies on a place counts only when the page was read after it.
-4. **A wrong page is turned back and read again**, never acted on. After a few of them the step fails and names both pages. The log names it, but for one that shows at the last read before a drag: that one is turned back without a line of its own.
+4. **A wrong page is turned back and read again**, never acted on. After a few of them the step fails and names both pages. The log names every wrong page, in the same words (`page 7 of the Spare places shows, not 6`), so a Run's log tells how many there were.
 5. **Pages turn only while trash reads off.** With trash on, "Trash all" can lie right under the arrows (game code). A wrong page seen with trash on: trash goes off, the page is turned back, and what is left to trash there is proven again.
 6. **Trash is read off before anything else**, by the one way into Construction that every mode and **Construction Auto** use, also when Auto opens it anew. If it does not read off, Construction is closed and opened once more. If it still does not, nothing is done, not even on the **Buildings** tab.
 

@@ -341,6 +341,9 @@ describe("a page that turns twice", () => {
     });
     await run.collect();
     expect(pages).toEqual([2, 2]);
+    expect(said(run)).toContain(
+      "page 3 of the Spare places shows, not 2: turn back"
+    );
     expect(run.cogs.did).toHaveLength(1);
   });
 });

@@ -384,6 +384,9 @@ describe("a page that turns twice", () => {
         .slice(0, back)
         .filter((click) => click === "switch trash").length;
       expect(isOff % 2).toBe(0);
+      expect(said(run)).toMatch(
+        /page 3 of the Spare places shows, not 2: .*turn back/
+      );
       // All three numbers are read again.
       expect(clicks.slice(back)).toContain("display");
     }

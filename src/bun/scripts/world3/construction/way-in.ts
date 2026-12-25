@@ -272,6 +272,11 @@ const ARROW_CLICKS = 3;
 /** A page other than the one turned to, before the step fails. */
 const MOST_WRONG_PAGES = 5;
 
+/** Every wrong page is in the log with these words, so that a Run's log tells
+ *  how many there were. */
+export const wrongPage = (shows: number, meant: number): string =>
+  `page ${shows} of the Spare places shows, not ${meant}`;
+
 /** Turns to a page of the Spare places, 1 to 8, one click at a time. It is
  *  there when two Frames show it, with a pause between them. It clicks only
  *  while trash reads off: with trash on, a button that trashes the whole page
@@ -331,15 +336,14 @@ export const openSparePage = async (
   };
 
   let wrong = 0;
-  /** Each of them is in the log, so they can be counted. */
   const sawWrong = (page: number, meant: number): void => {
     wrong++;
+    log("info", wrongPage(page, meant));
     if (wrong > MOST_WRONG_PAGES) {
       throw new Error(
         `${step}: page ${page} shows, after ${wrong} turns to a wrong page`
       );
     }
-    log("info", `page ${page} of the Spare places shows, not ${meant}`);
   };
   for (let page = await look(); ;) {
     if (page === wanted) {
@@ -364,9 +368,14 @@ export const keepSparePage = async (
   deps: ScreenDeps,
   page: number
 ): Promise<void> => {
-  if ((await readPage(deps.game)) !== page) {
-    await openSparePage(deps, page);
+  const shows = await readPage(deps.game);
+  if (shows === page) {
+    return;
   }
+  if (shows !== null) {
+    deps.log("info", `${wrongPage(shows, page)}: turn back`);
+  }
+  await openSparePage(deps, page);
 };
 
 /** What `read` sees on this page, which `openSparePage` brought in view: the
@@ -389,13 +398,10 @@ export const readOnPage = async <T>(
     }
     if (tries === MOST_WRONG_PAGES) {
       throw new Error(
-        `look at page ${page} of the Spare places: page ${shows} shows`
+        `look at page ${page} of the Spare places: ${wrongPage(shows, page)}`
       );
     }
-    deps.log(
-      "info",
-      `page ${shows} of the Spare places shows, not ${page}: turn back`
-    );
+    deps.log("info", `${wrongPage(shows, page)}: turn back`);
     await openSparePage(deps, page);
   }
 };

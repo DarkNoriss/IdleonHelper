@@ -606,6 +606,9 @@ describe("a page that turns twice", () => {
     });
     expect((await run.lay()).end).toBe("laid");
     expect(pages).toEqual([2, 2]);
+    expect(said(run)).toContain(
+      "page 3 of the Spare places shows, not 2: turn back"
+    );
     expect(run.drags()).toEqual([`drag ${from} to 3`]);
   });
 

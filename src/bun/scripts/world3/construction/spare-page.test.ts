@@ -14,6 +14,7 @@ import { PAGE_ARROWS } from "./construction-screen";
 import { type CogsOptions, createCogsSim } from "./testing/cogs-sim";
 import {
   enterConstruction,
+  keepSparePage,
   openSparePage,
   readOnPage,
   TrashStaysOn,
@@ -24,6 +25,8 @@ const TWICE = [0, 0];
 /** The recorded late one: the right page on one Frame, the next one after. */
 const LATE = [40, 100];
 const FRAME_MS = 60;
+/** What a Run's log is counted by. */
+const WRONG = /page \d of the Spare places shows, not \d/;
 
 const sim = (options: Partial<CogsOptions> = {}) =>
   createCogsSim({ save: null, frameMs: FRAME_MS, ...options });
@@ -87,6 +90,10 @@ describe("turning to a page", () => {
       /page 6 of the Spare places.*page [57]/
     );
     expect(arrows(run).length).toBeLessThanOrEqual(8);
+    // Each wrong page has its line, the last one too.
+    expect(run.logs.filter((line) => WRONG.test(line))).toHaveLength(
+      arrows(run).length
+    );
   });
 
   test("a page that does not read is never the wanted one", async () => {
@@ -127,6 +134,21 @@ test("what is read on another page does not count", async () => {
   });
   expect(seen).toBe(2);
   expect(pages).toEqual([6, 6]);
+  expect(run.logs).toEqual([
+    "info: page 7 of the Spare places shows, not 6: turn back",
+  ]);
+});
+
+test("a wrong page at the last read before input is turned back, and logged", async () => {
+  const run = sim({ page: 6 });
+  await keepSparePage(run.deps, 6);
+  expect(run.logs).toEqual([]);
+  run.cogs.page = 7;
+  await keepSparePage(run.deps, 6);
+  expect(run.cogs.page).toBe(6);
+  expect(run.logs).toEqual([
+    "info: page 7 of the Spare places shows, not 6: turn back",
+  ]);
 });
 
 describe("into Construction", () => {
