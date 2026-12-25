@@ -30,7 +30,7 @@ On 2026-12-25 on an i5-10500T, with a reference of 1,500,000 steps. Each number 
 - Quiet means that the game ran and no test, build or compiler did (CPU 1 to 51 %, mostly under 30 %).
 - The median of the 12 quiet ratios of one plan in the first three runs is 7.98. Times 2.28 is 18.2, so **the multiple is 18**. With a quiet calibration of about 0.66 s that is again about 12 s a plan.
 - Every run of the unchanged planner is under 18, the highest at 12.1.
-- The slowed planner fails all five goals on the quiet machine, but closely (18.8 against 18). Under load it fails four of five: exp passes with 16.5. The busy workers ended during that goal, so its calibration saw the load and most of its plan did not.
+- The slowed planner fails all five goals on the quiet machine, but closely (18.8 against 18). Under load it fails four of five: exp passes with 16.5. The busy workers ended during that goal, so its calibration saw the load and about half of its plan did not.
 - The runs under load were made before the multiple was set. They are judged here by their ratios.
 
 ## Known limit
