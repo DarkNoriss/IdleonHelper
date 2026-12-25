@@ -8,8 +8,9 @@ import { planCogs } from "./plan";
 import { GEM_SHOP, sampleConstruction } from "./testing/sample";
 
 /** What one plan may take, in calibrations (ADR 0080).
- *  Measured at 7.0 to 9.0 on 2026-12-25, on a quiet PC. */
-const MOST_CALIBRATIONS = 18;
+ *  Measured on 2026-12-25: 6.7 to 9.0 on a quiet PC, at most 12.1 under load,
+ *  and at least 16.5 with the planner slowed three times. */
+const MOST_CALIBRATIONS = 15;
 
 /** Catches a hang only: under load `auto` alone may rightly take a minute. */
 const HANGS_AFTER_MS = 300_000;
