@@ -13,7 +13,11 @@ import {
   delay,
   OperationCancelledError,
 } from "../utils/cancellation-token";
-import { createQueueEngine, type QueueEngine } from "./engine";
+import {
+  createQueueEngine,
+  type QueueEngine,
+  type QueueEngineDeps,
+} from "./engine";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -64,7 +68,8 @@ const script = (
 /** A Queue on a fake Game; `runs` lists each Run's script id in order. */
 const fakeQueue = (
   scripts: (runs: string[]) => ScriptDescriptor[],
-  adapter: GameAdapter = { create: () => ({}) as Game, cancel: () => {} }
+  adapter: GameAdapter = { create: () => ({}) as Game, cancel: () => {} },
+  deps: Partial<QueueEngineDeps> = {}
 ) => {
   const runs: string[] = [];
   const transcriptStarts: string[] = [];
@@ -80,6 +85,7 @@ const fakeQueue = (
       begin: (ctx) => transcriptStarts.push(ctx.runId),
       end: () => {},
     },
+    ...deps,
   });
   engine.registerScripts(scripts(runs));
   engines.push(engine);
@@ -117,6 +123,61 @@ describe("queue engine", () => {
     expect(q.runs).toEqual(["cycle", "cycle", "cycle"]);
     expect(q.transcriptStarts).toEqual([itemId, itemId, itemId]);
     expect(q.engine.get().queue).toEqual([]);
+  });
+
+  test("tells of the end of every Run, ad-hoc ones too, before whoever asked for it", async () => {
+    const told: unknown[] = [];
+    const q = fakeQueue(
+      () => [
+        script("auto", async () => ({ nextRunAt: Date.now() + 60_000 })),
+        script("bad", async () => {
+          throw new Error("no way");
+        }),
+        script("long", ({ token }) => untilCancelled(token)),
+      ],
+      undefined,
+      {
+        onRunEnded: (run) => {
+          told.push(run);
+          throw new Error("the listener's own");
+        },
+      }
+    );
+    const itemId = q.enqueue("auto", ["auto"]);
+    await advance(5);
+    const completed = { how: "completed", result: expect.anything() };
+    expect(told).toEqual([
+      { scriptId: "auto", args: ["auto"], jobs: undefined, end: completed },
+    ]);
+
+    q.engine.runNext(itemId, {
+      jobs: ["flags"],
+      onEnded: () => told.push("whoever asked"),
+    });
+    // For the Run after this one.
+    q.engine.updateArgs(itemId, ["auto"]);
+    await advance(5);
+    expect(told.slice(1)).toEqual([
+      { scriptId: "auto", args: ["auto"], jobs: ["flags"], end: completed },
+      "whoever asked",
+    ]);
+
+    q.enqueue("bad");
+    await advance(5);
+    expect(told.at(-1)).toMatchObject({ end: { how: "failed" } });
+    q.engine.runAdhoc("bad" as keyof ScriptMap, ["x"]);
+    await advance(5);
+    expect(told.at(-1)).toEqual({
+      scriptId: "bad",
+      args: ["x"],
+      end: { how: "failed", error: "no way" },
+    });
+    const long = q.engine.runAdhoc("long" as keyof ScriptMap, []).itemId;
+    await advance(5);
+    q.engine.remove(long);
+    await advance(5);
+    expect(told.at(-1)).toMatchObject({ end: { how: "cancelled" } });
+    expect(told).toHaveLength(6);
   });
 
   test("other Queue items run while it waits", async () => {

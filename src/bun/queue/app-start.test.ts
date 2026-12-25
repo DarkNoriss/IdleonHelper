@@ -213,6 +213,17 @@ describe("an app start", () => {
     });
   });
 
+  test("still knows the settings of an Auto that is off", async () => {
+    const first = startApp();
+    const id = first.enqueue("research", ["auto", { buy: false }]);
+    await settle();
+    first.engine.remove(id);
+    first.crash();
+    const { kept } = startApp();
+    expect(kept.argsOf("research")).toEqual(["auto", { buy: false }]);
+    expect(kept.argsOf("sushi")).toBeNull();
+  });
+
   test("goes on in the old session", async () => {
     const first = startApp();
     const itemId = first.enqueue("sushi", ["auto"]);

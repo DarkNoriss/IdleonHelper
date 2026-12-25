@@ -4,6 +4,9 @@ import {
   getConnectionStatus,
   liveGameControl,
 } from "../backend/backend-client";
+import type { AutoFacts } from "../due-list/entry";
+import { createAppDueList } from "../due-list/index";
+import { DUE_TABLE } from "../due-list/table";
 import { createQueueFreeze } from "../freeze/queue-freeze";
 import { createGameRun, createProbeRun } from "../game/index";
 import { localSaveDir } from "../local-save/local-save";
@@ -57,6 +60,39 @@ export const gameRestart = queueFreeze.restart;
 /** Null until `bringBackAutos`: nothing is kept before that. */
 let keptAutos: ReturnType<typeof createKeptAutos> | null = null;
 
+/** What the player set for each Auto, as the view last said it. */
+const autoSettings = new Map<string, Record<string, unknown>>();
+
+/** Each Auto with its args: those it runs with, or would be started with. */
+const autosNow = (): Record<string, AutoFacts> => {
+  const { queue } = queueEngine.get();
+  const offArgs = (scriptId: string): readonly unknown[] | null => {
+    const settings = autoSettings.get(scriptId);
+    return settings === undefined
+      ? (keptAutos?.argsOf(scriptId) ?? null)
+      : ["auto", settings];
+  };
+  return Object.fromEntries(
+    AUTO_SCRIPTS.map((scriptId) => {
+      const on = queue.find(
+        (item) => item.scriptId === scriptId && queueEngine.isAuto(item)
+      );
+      return [
+        scriptId,
+        {
+          isOn: on !== undefined,
+          args: on?.args ?? offArgs(scriptId),
+        },
+      ];
+    })
+  );
+};
+
+/** The Scripts of the Due list. */
+const AUTO_SCRIPTS = [...new Set(DUE_TABLE.map(({ script }) => script.id))];
+
+const dueList = createAppDueList(autosNow);
+
 /** The app's one Queue, on the live Game. */
 export const queueEngine = createQueueEngine({
   openRun: createGameRun,
@@ -64,6 +100,7 @@ export const queueEngine = createQueueEngine({
   emit: (snapshot) => {
     keptAutos?.keep(snapshot);
     setState("queue", snapshot);
+    dueList.queueChanged();
   },
   addNotice: freezeBoard.addNotice,
   isBlocked: queueBlock.isBlocked,
@@ -82,6 +119,7 @@ export const queueEngine = createQueueEngine({
       keptAutos?.lose(itemId);
     }
   },
+  onRunEnded: (run) => dueList.runEnded(run),
   watchRun: queueFreeze.watchRun,
   transcript: { begin: beginRun, end: endRun },
 });
@@ -99,6 +137,17 @@ export const bringBackAutos = (): void => {
   keptAutos.bringBack(queueEngine);
   onNewGameClock(saveHolder, queueEngine.releaseReturned);
 };
+
+export const autoSettingsCame = (
+  scriptId: string,
+  settings: Record<string, unknown>
+): void => {
+  autoSettings.set(scriptId, settings);
+  dueList.queueChanged();
+};
+
+/** Once the Autos are back: from now on the Due list follows the Save. */
+export const startDueList = dueList.start;
 
 /** The app quits: what its end does to the Queue turns no Auto off. */
 export const stopKeepingAutos = (): void => keptAutos?.stop();

@@ -44,6 +44,8 @@ export type SaveSource = {
 };
 
 export type SaveHolder = SaveSource & {
+  /** The latest Save as the view sent it, for a worker; null without one. */
+  text: () => string | null;
   /**
    * Keeps the view's Save (the raw-json store's string), or empties the
    * holder on null. A string that is not a JSON object throws and the last
@@ -154,6 +156,7 @@ export const createSaveHolder = (
   return {
     put,
     latest: () => latest,
+    text: () => latestJson,
     waitForNewer,
     onSave: (listener) => void listeners.push(listener),
     onLive: (listener) => void liveListeners.push(listener),

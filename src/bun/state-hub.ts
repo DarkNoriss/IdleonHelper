@@ -3,6 +3,7 @@ import type { AppState } from "../types/scripts";
 import { getViewRpc } from "./main-window";
 
 const state: AppState = {
+  dueList: { kind: "noSave" },
   queue: {
     engineState: "idle",
     runningItem: null,
@@ -73,4 +74,9 @@ export function setState<K extends keyof AppState>(
 
 export function getState<K extends keyof AppState>(key: K): AppState[K] {
   return state[key];
+}
+
+/** All of it, for a worker: it is copied on the way there. */
+export function getAppState(): AppState {
+  return state;
 }

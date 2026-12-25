@@ -66,7 +66,12 @@ export type WorkEnd =
   | { kind: "moreToday"; why: string };
 
 /** What each Run of an Auto returns, unless it was stopped. */
-export type AutoResult = NextRun & { work: WorkEnd };
+export type AutoResult = NextRun & {
+  work: WorkEnd;
+  /** The only jobs that `work` is about, when the Auto itself came back for
+   *  some alone. */
+  jobs?: readonly string[];
+};
 
 /** The next-run time a Run's result carries, if any. */
 export const nextRunAtOf = (result: unknown): number | undefined => {
