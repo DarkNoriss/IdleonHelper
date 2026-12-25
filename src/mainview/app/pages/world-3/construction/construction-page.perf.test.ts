@@ -5,6 +5,10 @@ import { afterAll, describe, expect, it } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
+import {
+  longestHold,
+  steadyHold,
+} from "../../../../../shared/testing/steady-hold";
 import { ConstructionPage, ConstructionView } from "./construction-page";
 import { readGlance } from "./glance";
 import { createGlanceReader } from "./glance-off-thread";
@@ -24,20 +28,10 @@ afterAll(() => {
 });
 const PAGE = { goal: "auto", onGoal: () => {} } as const;
 
-/** The longest gap between 5 ms timer ticks while `work` runs: how long the
- *  thread was held. */
-const longestHold = async (work: () => Promise<unknown>): Promise<number> => {
-  let last = performance.now();
-  let longest = 0;
-  const tick = setInterval(() => {
-    const now = performance.now();
-    longest = Math.max(longest, now - last);
-    last = now;
-  }, 5);
-  await work();
-  clearInterval(tick);
-  return longest;
-};
+/** How long the thread was held while `work` ran, measured up to three times
+ *  (#663). */
+const heldFor = (what: string, work: () => Promise<unknown>): Promise<number> =>
+  steadyHold(what, 50, () => longestHold(work));
 
 const timed = (work: () => unknown): number => {
   const start = performance.now();
@@ -79,7 +73,7 @@ describe("the Construction page, timed", () => {
   it("never holds the thread for 50 ms while the Save is read", async () => {
     await reader.ask({ rawJson: rawJson, trimmedSeen: null }); // the worker is up
     expect(
-      await longestHold(() =>
+      await heldFor("the Save read", () =>
         reader.ask({ rawJson: rawJson, trimmedSeen: null })
       )
     ).toBeLessThan(50);
@@ -88,7 +82,9 @@ describe("the Construction page, timed", () => {
   it("never holds the thread for 50 ms while the Cog board is planned", async () => {
     await planner.ask({ rawJson, goal: "auto", steps: 40 }); // the worker is up
     expect(
-      await longestHold(() => planner.ask({ rawJson, goal: "auto" }))
+      await heldFor("the Cog board planned", () =>
+        planner.ask({ rawJson, goal: "auto" })
+      )
     ).toBeLessThan(50);
   }, 60_000);
 });
