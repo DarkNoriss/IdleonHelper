@@ -361,8 +361,13 @@ describe("Research Auto after a Game restart", () => {
     const { restart, run, saves, input, deps, auto } = setUpAuto();
     restart();
     saves.length = 0;
-    const { nextRunAt } = await run();
+    const { nextRunAt, work } = await run();
     expect(nextRunAt - deps.now()).toBe(5 * MIN);
+    expect(work).toEqual({
+      kind: "failed",
+      why: "no Save came since the game is back",
+      mayTryAgain: true,
+    });
     expect(input()).toEqual([]);
     expect(auto.state()).toMatchObject({
       running: null,
@@ -379,8 +384,9 @@ describe("Research Auto after a Game restart", () => {
     deps.game.clickWhenSeen = async () => {
       throw new Error("the backend is gone");
     };
-    const { nextRunAt } = await run();
+    const { nextRunAt, work } = await run();
     expect(nextRunAt - deps.now()).toBe(5 * MIN);
+    expect(work).toMatchObject({ kind: "failed", mayTryAgain: true });
     expect(auto.state()!.failure).not.toBeNull();
     expect(after.keepsWayHome()).toBe(true);
     deps.game.clickWhenSeen = clickWhenSeen;

@@ -47,6 +47,27 @@ export type ScriptRecurringConfig<TArgs extends unknown[]> = {
  */
 export type NextRun = { nextRunAt: number };
 
+/**
+ * How the work of an Auto's Run really ended (ADR 0093). "Completed" does not
+ * say it: an Auto catches its own failures and comes back.
+ */
+export type WorkEnd =
+  | { kind: "done" }
+  /** Nothing was due by a Save that tells. */
+  | { kind: "nothingDue"; why: string }
+  /** Something went wrong, or could not be told for want of a Save. */
+  | {
+      kind: "failed";
+      why: string;
+      /** Whether another try today is safe, and can do more than this one. */
+      mayTryAgain: boolean;
+    }
+  /** This Run is over and the work is not: the next Run goes on with it. */
+  | { kind: "moreToday"; why: string };
+
+/** What each Run of an Auto returns, unless it was stopped. */
+export type AutoResult = NextRun & { work: WorkEnd };
+
 /** The next-run time a Run's result carries, if any. */
 export const nextRunAtOf = (result: unknown): number | undefined => {
   if (typeof result !== "object" || result === null) {

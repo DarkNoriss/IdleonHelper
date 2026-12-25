@@ -7,7 +7,7 @@ import { workersDir } from "../../../paths";
 import { setState } from "../../../state-hub";
 import { delay } from "../../../utils/cancellation-token";
 import { runContext } from "../../../utils/run-context";
-import { always, defineScript, type NextRun } from "../../define-script";
+import { always, type AutoResult, defineScript } from "../../define-script";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { closePanels } from "../../game-nav/world-map";
 import { noGameStands } from "../minehead/app-memory";
@@ -52,8 +52,9 @@ const keepCycle = (sessionId: string, summary: ResearchCycleSummary): void => {
   }
 };
 
-/** What Auto returns: when it looks again, and its Research Cycle, if any. */
-type AutoRun = NextRun & { summary?: ResearchCycleSummary };
+/** What Auto returns: when it looks again, how its work ended, and its Research
+ *  Cycle, if any. */
+type AutoRun = AutoResult & { summary?: ResearchCycleSummary };
 
 /** The one Research Script (#372); its mode is the first Run arg. `auto` plays
  *  what is due and returns when it looks again (ADR 0012); the other modes run
