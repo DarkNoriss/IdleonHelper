@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { AlchemyData } from "@/types/alchemy";
+import sampleSave from "../../docs/game-data/sample-save.json";
 import { parseAlchemy } from "./alchemy";
 
 // Every number is made up.
@@ -47,9 +48,7 @@ const full = (): Record<string, unknown> => ({
   Sushi: JSON.stringify([[], [], [], [], [], list(60).fill(-1)]),
   Research: JSON.stringify(list(12).map(() => list(20))),
   Cards1: JSON.stringify(["Copper"]),
-  Spelunk: JSON.stringify(
-    list(53).map((_, i) => (i === 50 ? [] : list(50)))
-  ),
+  Spelunk: JSON.stringify(list(53).map((_, i) => (i === 50 ? [] : list(50)))),
   FarmUpg: list(100),
   ChestOrder: JSON.stringify(["Copper"]),
   ChestQuantity: [5],
@@ -114,6 +113,23 @@ describe("levels", () => {
   });
 });
 
+describe("the Sample Save", () => {
+  it("gives every level and liquid, and what it leaves out is unknown", () => {
+    const alchemy = parseAlchemy(sampleSave)!;
+    expect(alchemy.bubbleLevels.flat()).not.toContain(null);
+    expect(alchemy.vialLevels).not.toContain(null);
+    expect(alchemy.liquids).not.toContain(null);
+    expect(alchemy.buildingSalts).not.toContain(null);
+    expect(alchemy).toMatchObject({
+      prismaFragments: null,
+      prismaticBubbleFlatIndices: null,
+      particles: null,
+      storage: null,
+      uncountedStacks: null,
+    });
+  });
+});
+
 describe("what is held", () => {
   it("is read from its places", () => {
     const alchemy = parse({
@@ -166,9 +182,9 @@ describe("the storage", () => {
   });
 
   it("names the big stacks the game has not counted", () => {
-    expect(parse({ ...CHEST, GreenStacks: ["Copper"] }).uncountedStacks).toEqual(
-      ["Fish1"]
-    );
+    expect(
+      parse({ ...CHEST, GreenStacks: ["Copper"] }).uncountedStacks
+    ).toEqual(["Fish1"]);
     expect(parse({ ...CHEST, GreenStacks: undefined }).uncountedStacks).toBe(
       null
     );
@@ -232,13 +248,7 @@ describe("the multiplier of Prisma bubbles", () => {
           list(12).map((_, i) => list(20, i === 7 ? { 9: 37 } : {}))
         ),
         Cards1: JSON.stringify(["Trophy23"]),
-        CauldronP2W: JSON.stringify([
-          [],
-          [],
-          [],
-          [],
-          [9, 3, 9, 4, 9, 2, 3, 0],
-        ]),
+        CauldronP2W: JSON.stringify([[], [], [], [], [9, 3, 9, 4, 9, 2, 3, 0]]),
         FarmUpg: list(100, { 68: 1000 }),
         Spelunk: spelunk({ 9: { 28: 25 }, 18: { 36: 2 } }),
       },
@@ -309,12 +319,14 @@ describe("the multiplier of Prisma bubbles", () => {
   });
 
   it("is only a least number while a source is unknown", () => {
-    expect(multiplier({ Arcane: undefined, FarmUpg: undefined })).toMatchObject({
-      value: 2,
-      most: 5,
-      missing: ["tesseract", "exoticMarket"],
-      breakdown: { tesseract: null, exoticMarket: null, trophy: 0 },
-    });
+    expect(multiplier({ Arcane: undefined, FarmUpg: undefined })).toMatchObject(
+      {
+        value: 2,
+        most: 5,
+        missing: ["tesseract", "exoticMarket"],
+        breakdown: { tesseract: null, exoticMarket: null, trophy: 0 },
+      }
+    );
     expect(multiplier({}, null).missing).toEqual(["companion"]);
   });
 });
@@ -421,8 +433,9 @@ describe("the levels an upgrade adds", () => {
     expect(
       parse({ ...levels, OptLacc: optLacc({ 384: "c9," }) }).extraLevels
     ).toEqual({ least: 120, most: 120 });
-    expect(
-      parse({ ...levels, OptLacc: undefined }).extraLevels
-    ).toMatchObject({ least: 60, most: 120 });
+    expect(parse({ ...levels, OptLacc: undefined }).extraLevels).toMatchObject({
+      least: 60,
+      most: 120,
+    });
   });
 });

@@ -1,4 +1,4 @@
-import { TermCheckbox } from "@/components/terminal";
+import { TermCheckbox } from "@/components/terminal/term-checkbox";
 import type { AlchemyData } from "@/types/alchemy";
 
 type Props = {

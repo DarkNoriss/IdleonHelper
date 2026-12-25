@@ -436,4 +436,3 @@ const exoticMarketPercent = (root: IdleonRawData): number | null => {
     : bonusValue({ curve: "decay", x1: 2, x2: 1000 }, level) *
         (doubled?.some((one) => readNumber(one) === 48) ? 2 : 1);
 };
-
