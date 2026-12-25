@@ -21,6 +21,30 @@ _Avoid_: Job
 One execution of a **Queue item**, from start to completion, failure or cancellation. Logs, cancellation and the transcript all belong to a **Run**.
 _Avoid_: Session, execution
 
+**Daily Auto**:
+What plays the **Due list** by itself: its short entries whenever they are due, and the **Daily plan** once each **Game day**. It asks the **Queue** for one **Run** after the other. It is not a **Script** and sends no input to the game. **Auto** alone always means the Sushi Station's.
+_Avoid_: Main Auto, Auto (alone), daily job, daily task (that is one of the game's own)
+
+**Due list**:
+What there is to do in the game now and what comes due next, by the **Save**. The dashboard shows it and the **Daily Auto** plays it.
+_Avoid_: To-do list, task list, backlog
+
+**Due entry**:
+One thing on the **Due list**, done by one **Script**. It is short and due as often as the **Save** says, or it is a **Daily step**.
+_Avoid_: Task, job (that is a part of what one **Script** does)
+
+**Daily plan**:
+The **Daily steps** in the order in which the **Daily Auto** has them played.
+_Avoid_: Daily Queue, schedule, routine
+
+**Daily step**:
+A long **Due entry**, due once each **Game day** and played in its place in the **Daily plan**.
+_Avoid_: Step (alone), daily job, daily task
+
+**Game day**:
+The time from one daily reset to the next, by the game's clock. The app knows a new one only by a **Save** written after the reset.
+_Avoid_: Calendar day, day by the PC's clock
+
 ### The game
 
 **Game window**:
