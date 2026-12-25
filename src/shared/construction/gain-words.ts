@@ -75,7 +75,7 @@ const reasonText = (of: Verdict["of"], why: Reason): string => {
     case "askAboutHunt":
       return `${FLAGGY_OF[why.of]} ${times(why.times)} the untouched one, below x${LEAST_FLAGGY}. That is no failure, but a question to the supervisor: does the hunt for Ulti Cogs go on (ADR 0062)?`;
     case "flaggyNotMeasured":
-      return "The hunt is not judged: the Cog boards were laid with little weight on the Flaggy rate, and no summary says what one with it counted fully would give.";
+      return "The hunt is not judged: from the 1,000th Ulti Cog on no summary says what a Cog board with the Flaggy rate counted fully would give, and none tells of one laid for it.";
   }
 };
 

@@ -80,13 +80,14 @@ The game's Local save has the game's own names for its keys (`OptionsListAccount
 
 It is one localStorage value of the game's page, `<the page's address>:mySave`, in Haxe's `Serializer` text, in the LevelDB under `%APPDATA%/legends-of-idleon/Local Storage/leveldb`. The game holds `LOCK` there: never open it. `src/bun/local-save` reads it.
 
-| Key                    | Status | Doc                                   |
-| ---------------------- | ------ | ------------------------------------- |
-| `GetPlayersUsernames`  | mapped | [research.md](research.md#characters) |
-| `MinimizeTime`         | mapped | [research.md](research.md#clocks)     |
-| `OptionsList`          | partly | [research.md](research.md#characters) |
-| `PlayerAutoMoveTOGGLE` | mapped | [research.md](research.md#characters) |
-| `UserInfo`             | partly | [research.md](research.md#characters) |
+| Key                    | Status | Doc                                                 |
+| ---------------------- | ------ | --------------------------------------------------- |
+| `GetPlayersUsernames`  | mapped | [research.md](research.md#characters)               |
+| `MinimizeTime`         | mapped | [research.md](research.md#clocks)                   |
+| `OptionsList`          | partly | [research.md](research.md#characters)               |
+| `PlayerAutoMoveTOGGLE` | mapped | [research.md](research.md#characters)               |
+| `PlayerDATABASE`       | partly | [construction.md](construction.md#construction-exp) |
+| `UserInfo`             | partly | [research.md](research.md#characters)               |
 
 ### `data`
 

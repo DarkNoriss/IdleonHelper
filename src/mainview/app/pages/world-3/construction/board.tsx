@@ -25,6 +25,8 @@ export type Planned = {
   plan: BoardPlanState;
   goal: CogBoardGoal;
   onGoal: (goal: CogBoardGoal) => void;
+  /** The Flags are the player's, so the plan leaves them. */
+  flagsStay: boolean;
   view: LayoutView;
   onView: (view: LayoutView) => void;
   /** How the Script's last laying ended; null when there was none. */
@@ -34,8 +36,8 @@ export type Planned = {
 const GoalSwitch = ({
   goal,
   onGoal,
-  inForce,
-}: Pick<Planned, "goal" | "onGoal"> & { inForce: string }) => (
+  weightsWords,
+}: Pick<Planned, "goal" | "onGoal"> & { weightsWords: string }) => (
   <div className="flex flex-col gap-1 font-mono text-[11px] text-text-dim">
     <fieldset
       aria-label="Cog board goal"
@@ -61,7 +63,7 @@ const GoalSwitch = ({
       ))}
     </fieldset>
     <p>{GOALS.find((one) => one.goal === goal)?.words}.</p>
-    {inForce !== "" && <p data-weights="">{inForce}.</p>}
+    {weightsWords !== "" && <p data-weights="">{weightsWords}.</p>}
   </div>
 );
 
@@ -81,8 +83,8 @@ export const BoardDetail = ({
     <div className="flex flex-col gap-3">
       <GoalSwitch
         goal={goal}
-        inForce={autoWeightsText(goal, plan)}
         onGoal={onGoal}
+        weightsWords={autoWeightsText(goal, plan)}
       />
       <div className="flex items-center gap-3 font-mono text-[11px] text-text-dim">
         <LayoutSwitch onView={onView} planned={next !== null} view={view} />

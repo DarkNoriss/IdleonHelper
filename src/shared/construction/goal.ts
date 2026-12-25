@@ -18,11 +18,13 @@ export type GoalWeights = Rates;
 /** A board is laid again only from 1% of the goal on (ADR 0063). */
 export const LEAST_GAIN = 0.01;
 
-/** The Flaggy rate's 0.05 keeps one Flaggy Small cog. */
+/** Keeps one Flaggy Small cog, and so the Flags filling. */
+const LOW_FLAGGY = 0.05;
+
 const WEIGHTS: Record<FixedGoal, GoalWeights> = {
   flags: { flaggyRate: 4, constructionExp: 1, buildRate: 1 },
-  build: { flaggyRate: 0.05, constructionExp: 1, buildRate: 4 },
-  exp: { flaggyRate: 0.05, constructionExp: 4, buildRate: 1 },
+  build: { flaggyRate: LOW_FLAGGY, constructionExp: 1, buildRate: 4 },
+  exp: { flaggyRate: LOW_FLAGGY, constructionExp: 4, buildRate: 1 },
 };
 
 /** With no locked Cog slot a Flag could stand on, the Flaggy rate does
@@ -66,7 +68,7 @@ export const autoWeights = (measured: AutoMeasure | null): GoalWeights => {
   const { next } = measured;
   return next !== null && next.days <= WITHIN_DAYS
     ? MEASURED_FOR
-    : { ...MEASURED_FOR, flaggyRate: 0.05 };
+    : { ...MEASURED_FOR, flaggyRate: LOW_FLAGGY };
 };
 
 /** A rate of nothing has no logarithm. This is far below any that counts. */

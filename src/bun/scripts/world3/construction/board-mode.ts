@@ -78,6 +78,8 @@ export type BoardOrder = {
   goal: CogBoardGoal;
   /** Laid as it is, in place of a plan. */
   given: KeptBoard | null;
+  /** The Flags are the player's. */
+  flagsStay?: boolean;
 };
 
 /** How laying the board ended, when no step failed. */

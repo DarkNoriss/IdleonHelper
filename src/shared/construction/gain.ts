@@ -6,7 +6,7 @@
  */
 import { nextLevelNeed } from "./buildings";
 import type { ConstructionCycleSummary } from "./cycle-summary";
-import { type GoalWeights, scoreRates } from "./goal";
+import { type GoalWeights, MEASURED_FOR, scoreRates } from "./goal";
 import type { Rates } from "./rules";
 
 const HOUR_MS = 60 * 60_000;
@@ -337,7 +337,7 @@ export type Reason =
   | { kind: "flaggy"; times: number; of: FlaggyOf }
   /** No failure, but a question to the supervisor. */
   | { kind: "askAboutHunt"; times: number; of: FlaggyOf }
-  /** The boards were laid for a low Flaggy rate, and none was measured. */
+  /** No board was measured from then on, nor one laid for the Flaggy rate. */
   | { kind: "flaggyNotMeasured" };
 
 /** Which board the hunt is judged by: the one `auto` measures on (ADR 0082),
@@ -377,7 +377,7 @@ const ultiVerdict = (
 ): Pick<Verdict, "result" | "why"> => {
   let ultis = 0;
   let weights: GoalWeights | null = null;
-  let isLow = false;
+  let isNotJudged = false;
   for (const cycle of cycles) {
     const { collected, measured, rates } = cycle;
     ultis += collected.byMaker[3] ?? 0;
@@ -386,8 +386,9 @@ const ultiVerdict = (
     if (ultis < ULTI_COGS || rates === null) {
       continue;
     }
-    if (!measured && weights !== null && weights.flaggyRate < 1) {
-      isLow = true;
+    const laidFor = weights?.flaggyRate ?? 0;
+    if (!measured && laidFor < MEASURED_FOR.flaggyRate) {
+      isNotJudged = true;
       continue;
     }
     const flaggy = measured?.flaggyRate ?? rates.after?.flaggyRate;
@@ -404,7 +405,7 @@ const ultiVerdict = (
     ? early(ULTI_COGS - ultis)
     : {
         result: "not proven",
-        why: [{ kind: isLow ? "flaggyNotMeasured" : "ratesUnknown" }],
+        why: [{ kind: isNotJudged ? "flaggyNotMeasured" : "ratesUnknown" }],
       };
 };
 

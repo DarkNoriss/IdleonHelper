@@ -44,10 +44,10 @@ const BUTTONS: RowButtons = {
       small
     />
   ),
-  board: (goal) => (
+  board: (goal, flagsStay) => (
     <RunBtn
       argsMatch={([mode]) => mode === "board"}
-      getArgs={() => ["board", goal]}
+      getArgs={() => ["board", goal, null, flagsStay]}
       isDevDefault={false}
       label={BOARD_LABEL}
       scriptId="world3.construction.construction"

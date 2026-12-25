@@ -249,6 +249,10 @@ describe("the verdicts", () => {
         why: [{ kind: "flaggyNotMeasured" }],
       });
       expect(said).toContain("The hunt is not judged");
+      // Nor when no summary says any weights.
+      expect(ultis(() => ({ weights: null })).verdict.why).toEqual([
+        { kind: "flaggyNotMeasured" },
+      ]);
       // A Cycle without a plan left the board of the one before.
       expect(
         ultis((i) => (i < 5 ? {} : { weights: null })).verdict.why
