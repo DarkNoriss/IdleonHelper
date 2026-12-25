@@ -7,13 +7,23 @@ import { workersDir } from "../../../paths";
 import { setState } from "../../../state-hub";
 import { delay } from "../../../utils/cancellation-token";
 import { runContext } from "../../../utils/run-context";
-import { always, defineScript, type NextRun } from "../../define-script";
+import {
+  always,
+  type AutoResult,
+  defineScript,
+  isAutoMode,
+} from "../../define-script";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { closePanels } from "../../game-nav/world-map";
-import { noGameStands } from "../minehead/app-memory";
+import { mineheadHasCharacter, noGameStands } from "../minehead/app-memory";
 import { researchCycles } from "./app-cycles";
 import { researchForecasts } from "./app-forecasts";
-import { log, memories, researchAfterRestart } from "./app-memory";
+import {
+  log,
+  memories,
+  researchAfterRestart,
+  researchLeft,
+} from "./app-memory";
 import { beforeAuto, runResearchAuto } from "./auto";
 import { createAutoMemory } from "./auto-memory";
 import { runBuys } from "./buy";
@@ -41,7 +51,8 @@ const auto = createAutoMemory(
       );
       return null;
     }
-  }
+  },
+  researchLeft
 );
 
 const keepCycle = (sessionId: string, summary: ResearchCycleSummary): void => {
@@ -52,8 +63,9 @@ const keepCycle = (sessionId: string, summary: ResearchCycleSummary): void => {
   }
 };
 
-/** What Auto returns: when it looks again, and its Research Cycle, if any. */
-type AutoRun = NextRun & { summary?: ResearchCycleSummary };
+/** What Auto returns: when it looks again, how its work ended, and its Research
+ *  Cycle, if any. */
+type AutoRun = AutoResult & { summary?: ResearchCycleSummary };
 
 /** The one Research Script (#372); its mode is the first Run arg. `auto` plays
  *  what is due and returns when it looks again (ADR 0012); the other modes run
@@ -61,10 +73,12 @@ type AutoRun = NextRun & { summary?: ResearchCycleSummary };
 export default defineScript<ResearchArgs, AutoRun | undefined>({
   id: "world7.research.research",
   name: "Research",
+  isAuto: isAutoMode,
   startsOver: always,
   onCutOff: ([mode], { itemId, startsOver }) => {
     researchAfterRestart.cutOff(itemId, startsOver);
     if (mode === "auto") {
+      auto.cutOff(startsOver);
       auto.ends(null, null);
     }
   },
@@ -137,6 +151,7 @@ export default defineScript<ResearchArgs, AutoRun | undefined>({
           lensJob: planning.lensJob,
           shapeJob: planning.shapeJob,
           onPlan: first.onPlan,
+          awayFor: mineheadHasCharacter,
           isLocked: () => game.sessionLocked(),
           keep: (made) => {
             summary = made;

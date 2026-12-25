@@ -19,6 +19,7 @@
 
 import { parseSushiStation } from "@/parsers/sushi-station";
 import { SUSHI_UPGRADE, upgradeOwned } from "@/parsers/sushi-station-formulas";
+import { errorMessage } from "@/shared/error-message";
 import { CLOUD_WRITE_INTERVAL_MS } from "@/shared/save-lag";
 import {
   type ArrangementKind,
@@ -129,7 +130,12 @@ import {
   OperationCancelledError,
 } from "../../../utils/cancellation-token";
 import { FrozenFrames } from "../../_shared/back-off";
-import { type NextRun, noExit, type OnExit } from "../../define-script";
+import {
+  type AutoResult,
+  noExit,
+  type OnExit,
+  type WorkEnd,
+} from "../../define-script";
 import {
   type BoardRead,
   type BoardReader,
@@ -394,7 +400,7 @@ export type AutoRun = {
 export type { CycleResult, CycleSummary };
 export { COOK_TIER_SUSHI, cookTierClicks } from "./fuel-bar";
 
-export type AutoCycle = NextRun & {
+export type AutoCycle = AutoResult & {
   readonly summary: CycleSummary;
 };
 
@@ -595,7 +601,12 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
     ...(run.live === undefined ? {} : { sink: run.live }),
     now,
   });
+  /** The latest error line: why a step stopped the Cycle. */
+  let problem: string | null = null;
   const log: ModeLog = (level, msg) => {
+    if (level === "error") {
+      problem = msg;
+    }
     run.log(level, `sushi-auto: ${msg}`);
     live.say(level, msg);
   };
@@ -755,7 +766,8 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
   const summarize = (
     result: CycleResult,
     nextCycleAt: number,
-    nextCycleWhy: string
+    nextCycleWhy: string,
+    work: WorkEnd = { kind: "done" }
   ): AutoCycle => {
     if (result !== "frozen") {
       frozen.waitMinutes = null;
@@ -833,7 +845,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
           : "info",
       summaryLine(summary)
     );
-    return { nextRunAt: nextCycleAt, summary };
+    return { nextRunAt: nextCycleAt, work, summary };
   };
 
   try {
@@ -2407,19 +2419,24 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       return summarize(
         "frozen",
         now() + wait * 60_000,
-        `${error.message}; no input sent, tried again in ${wait} min`
+        `${error.message}; no input sent, tried again in ${wait} min`,
+        { kind: "failed", why: error.message, mayTryAgain: true }
       );
     }
-    if (!(error instanceof CycleStop)) {
-      log(
-        "error",
-        `Cycle failed — ${error instanceof Error ? error.message : String(error)}`
-      );
+    const message = errorMessage(error);
+    const isStop = error instanceof CycleStop;
+    if (!isStop) {
+      log("error", `Cycle failed — ${message}`);
     }
     return summarize(
       "failed",
       now() + FAILED_CYCLE_RETRY_MINUTES * 60_000,
-      `the Cycle failed, so it is tried again in ${FAILED_CYCLE_RETRY_MINUTES} min`
+      `the Cycle failed, so it is tried again in ${FAILED_CYCLE_RETRY_MINUTES} min`,
+      {
+        kind: "failed",
+        why: isStop ? (problem ?? message) : message,
+        mayTryAgain: true,
+      }
     );
   }
 };

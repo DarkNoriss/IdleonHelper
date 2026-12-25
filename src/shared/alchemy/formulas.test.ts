@@ -11,6 +11,7 @@ import {
   materialCostRange,
   particlePrice,
   prismaMultiplier,
+  tagsPrice,
   vialPrice,
 } from "./formulas";
 import { VIALS } from "./vials";
@@ -152,6 +153,16 @@ describe("what an upgrade takes", () => {
     expect(costBoostPercent(0)).toBe(0);
     expect(costBoostPercent(50)).toBe(30);
     expect(costBoostPercent(100)).toBe(45);
+  });
+});
+
+describe("Bargain Tags", () => {
+  it("take more with each bought that day", () => {
+    // Four sets of eight on one day (#643)
+    expect([0, 8, 16, 24].map((bought) => tagsPrice(8, bought))).toEqual([
+      15, 65, 257, 1034,
+    ]);
+    expect(tagsPrice(0, 8)).toBe(0);
   });
 });
 

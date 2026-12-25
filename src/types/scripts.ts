@@ -4,6 +4,7 @@ import type { KeptBoard } from "@/shared/construction/kept-board";
 import type { ConstructionSettings } from "@/shared/construction/settings";
 import type { Total } from "@/shared/construction/totals";
 import type { ListedCog } from "@/shared/construction/trash-list";
+import type { DueListState } from "@/shared/due-list";
 import type { FreezeState } from "@/shared/freeze";
 import type {
   MineheadJob,
@@ -12,6 +13,7 @@ import type {
   OnDay,
 } from "@/shared/minehead/due";
 import type { MineheadAccount } from "@/shared/minehead/rules";
+import type { QueueNote } from "@/shared/queue-note";
 import type {
   LastRuns,
   ResearchJob,
@@ -433,6 +435,9 @@ export type QueueItem = {
   intervalMs?: number;
   status: QueueItemStatus;
   lastError?: string;
+  /** Brought back at an app start: it does not run before a Save that the game
+   *  wrote after that (#673). */
+  waitsForSave?: true;
 };
 
 export type QueueSnapshot = {
@@ -442,7 +447,11 @@ export type QueueSnapshot = {
 };
 
 export type AppState = {
+  /** What there is to do in the game now and next (#674). */
+  dueList: DueListState;
   queue: QueueSnapshot;
+  /** What is wrong with bringing the Autos back at an app start (#673). */
+  queueNote: QueueNote | null;
   /** What the app says about a frozen game, beside the Queue (#480). */
   freeze: FreezeState;
   backendStatus: {

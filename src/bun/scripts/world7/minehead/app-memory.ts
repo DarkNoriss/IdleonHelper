@@ -4,22 +4,25 @@
 import { join } from "node:path";
 import { Utils } from "electrobun/bun";
 import { errorMessage } from "@/shared/error-message";
+import { ALL_JOBS, type MineheadSwitches } from "@/shared/minehead/due";
 import type { PlayedGame } from "@/shared/minehead/played-game";
 import { activeCharacterIndex } from "../../../../parsers/characters";
-import {
-  openSave,
-  readNumber,
-  readRecord,
-} from "../../../../parsers/save-values";
+import { openSave } from "../../../../parsers/save-values";
 import type { Game } from "../../../game/game";
-import { type SaveSnapshot, saveHolder } from "../../../save/save-holder";
+import { clockOf } from "../../../save/game-clock";
+import { saveHolder } from "../../../save/save-holder";
 import { getState, setState } from "../../../state-hub";
 import {
   type CancellationToken,
   delay,
 } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/index";
+import { runContext } from "../../../utils/run-context";
 import { createAfterRestart } from "../../_shared/away/after-restart";
+import {
+  createKeptStranded,
+  LEFT_CHARACTER_FILE,
+} from "../../_shared/away/kept-stranded";
 import {
   createSessionStore,
   type SessionStore,
@@ -57,11 +60,11 @@ export const mineheadMemory = createMineheadMemory(
 /** The Untouched upgrades, in `<userData>/minehead`. */
 export const untouchedUpgrades = createUntouchedUpgrades(folder);
 
-export const leftCharacter = createLeftCharacter();
-
-/** The game's clock when it wrote a Save, in seconds. */
-const clockOf = ({ save }: SaveSnapshot): number | null =>
-  readNumber(readRecord(openSave(save)?.root.TimeAway)?.GlobalTime);
+/** In `<userData>/minehead` too. */
+export const leftCharacter = createLeftCharacter(
+  createKeptStranded({ file: () => join(folder(), LEFT_CHARACTER_FILE), log }),
+  () => runContext.getStore()?.runId ?? ""
+);
 
 /** The daily tries left were seen on the Opponent tab just now. */
 export const sawTries = (left: number): void => {
@@ -122,6 +125,31 @@ export const researchHasCharacter = (): string | null => {
   );
   return researchKeepsWayHome() || (isQueued && research?.leftFrom != null)
     ? "Research took the character off its map and brings it back first"
+    : null;
+};
+
+/** The same for Research Auto, which Minehead Auto keeps from this character.
+ *  With both of its jobs switched off Minehead Auto brings nothing back. */
+export const mineheadHasCharacter = (character: number): string | null => {
+  const left = leftCharacter.get();
+  if (
+    left?.character !== character ||
+    left.on.every((map) => map === left.home)
+  ) {
+    return null;
+  }
+  const item = getState("queue").queue.find(
+    ({ itemId }) => itemId === leftCharacter.itemId()
+  );
+  if (item === undefined) {
+    return null;
+  }
+  const { play, buy } = {
+    ...ALL_JOBS,
+    ...(item.args[1] as Partial<MineheadSwitches> | undefined),
+  };
+  return play || buy
+    ? "Minehead took the character off its map and brings it back first"
     : null;
 };
 

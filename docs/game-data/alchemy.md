@@ -68,6 +68,14 @@ Nothing else here was checked in the running game. Everything counts from 0.
 | `Holes[11][65..70]`                  | number         | The six Gambit times, for Gambit bonus 13: [construction.md](construction.md#fields-of-other-features)                                                    | N.js        | game code  | 2026-12-25 |
 | `GreenStacks`                        | list of string | The items the game has counted as a stack of 10 million                                                                                                   | N.js        | game code  | 2026-12-25 |
 | `ChestOrder`, `ChestQuantity`        | lists          | [The storage chest](research.md#the-storage-chest)                                                                                                        | N.js        | game code  | 2026-12-25 |
+| `Sailing[1][n]`                      | number         | Sailing treasure `SailTr<n>` held; 1, 9, 11, 13, 20, 24 and 28 pay for Bubbles or Vials                                                                   | N.js        | game code  | 2026-12-25 |
+| `Gaming[0]`                          | number         | Bits held                                                                                                                                                 | N.js        | game code  | 2026-12-25 |
+| `Ninja[102][1]`                      | number         | `W6item0` held                                                                                                                                            | N.js        | game code  | 2026-12-25 |
+| `FarmCrop[4, 30, 46, 72, 99]`        | number         | `W6item1` to `W6item5` held, by crop                                                                                                                      | N.js        | game code  | 2026-12-25 |
+| `Summon[2][0..4]`                    | number         | `W6item6` to `W6item10` held                                                                                                                              | N.js        | game code  | 2026-12-25 |
+| `Spelunk[19][n]`                     | number         | `W7item<n>` held                                                                                                                                          | N.js        | game code  | 2026-12-25 |
+
+**What is held** of an item the chest does not keep stands in the field of its feature, and the game spends it there. The rest of `Sailing[1]`, `Summon[2]` and `FarmCrop` is not read here.
 
 **Which field says that Alchemy is open** is **unknown**.
 
@@ -95,7 +103,7 @@ A Prisma bubble's bonus is multiplied as a whole, so a `decayMulti` one also in 
 ### What an upgrade costs
 
 - **Material**: `base x r^lv`, then the discounts, then kept between 1 and **1e9**, then rounded. `r` is `1.35 - 0.3 x lv / (50 + lv)` for `i` 0 to 14 and `1.37 - 0.28 x lv / (60 + lv)` from 15 on.
-- **Liquid**: `base + floor(lv / 20)`, with no discount. Grind Time (Kazam 8) takes two liquids and no material.
+- **Liquid**: `base + floor(lv / 20)`, with no discount. Grind Time (Kazam 8) takes two liquids and no material, so Bargain Tags lower nothing for it.
 - **Bits** (`i` = 20): `base x 2^lv`. Only the last two discounts count, and there is no limit of 1e9.
 
 The discounts multiply together:
@@ -108,6 +116,7 @@ The discounts multiply together:
 | `max(0.1, 0.75^t)`             | Bargain Tags held                                          |
 | `0.9`                          | Achievement 108                                            |
 
+- **A Bargain Tag** takes `round(1.19^n)` of liquid 2 and as much of liquid 3, `n` those bought since the daily reset. Eight give 89.99%, which the game shows as 90%: 15 of each liquid for the first eight of a day, 65 for the next, then 257 and 1,034.
 - **A Bargain** is multiplied by Multorange, Premigreen or Severapurple (`i` = 16 of its cauldron) and, **only while a character of its class is played**, by Warriors Rule, Archer Or Bust or Mage Is Best (`i` = 1). By `CharacterClass_<char>` warriors are 7 to 17, archers 18 to 29, mages 30 to 41. Yellow Bargain has neither.
 - **Late on none of this matters**: without any discount a Bubble is at 1e9 by level 198, and with all of them at their limits by level 389.
 
@@ -150,12 +159,21 @@ All of this is game code.
   - `1 + (m + 10 x UpgVault[42]) / 100`, `m` being 2 for each Vial at level 13 but Vial 41, from Rift level 35 (`Rift[0] > 34`). The game seems to count them when it loads (`guess`);
   - `1 + b / 100` in a week of Meritocracy bonus 20. How large `b` is the parser does not work out.
 
+### Vial attempts
+
+- **A day**: `3 + CauldronP2W[2][0]`, set at the daily reset. Each drop takes one of the item and one attempt.
+- **The chance of one roll**, in percent, by Vial from 0: 100, 91, 81, 71, 61, 61, 41, 51, 41, 36, 31, 26, 18, 17, 14, 10, 14, 11, 8, 12, 2, 26, 26, 21, 21, 16, 15, 14, 6, 13, 11, 10, 8, 6, 5, 4, 4, 3, 3. Every later one, 39 to 86: 2.
+- **Rolls a drop**: `1 + floor(R / 100)`, and one more with the chance of the rest, `R` = `700 x lv / (30 + lv)` of Pay 2 Win RNG.
+
 ## Cauldrons
 
 All of this is game code.
 
 - **Progress** (`CauldronInfo[5][c]`) grows with time, offline too, by the brew speed of the characters on the cauldron. Without one it stands still. How much an hour is **not worked out** by the parser.
 - **A click on the brew button takes one full bar**, whose size turns on how many Bubbles of the cauldron are found: into a chance for the next Bubble, or into the Boost that is picked.
+- **A bar**, by the Bubbles found `n`: 0.01, 0.15, 0.75, 5 and 20 for 0 to 4, then `1 + (3 x (n - 3))^2.2 x 1.3^(n - 3)`.
+- **The chance of a new Bubble**, in percent: `139 x 0.73^(n + 1) / max(0.1 x n + 1, 1)`, times Luck, times `1 + 2.5 x lv / (100 + lv)` of Pay 2 Win New Bubble, times 1.5 in an Ivory cauldron, times `1 + talent 492 / 100` of the character being played. The plan leaves that talent out.
+- **A Boost** from `lv - 1` to `lv` takes `floor(1 + 2 x (1.5 x lv)^1.6 x 1.073^lv x d)`, `d` = `max(0.05, 1 - (70 x p / (100 + p)) / 100)` by the level `p` of Pay 2 Win Boost Req. One click raises it by up to 25 levels.
 - **The game counts every place of the row that is not 0** as a found Bubble, also those past the table. The parser's `bubblesFound` counts only real ones.
 - **Places**: 2, or 4 in an Ivory cauldron.
 
@@ -172,7 +190,8 @@ All of this is game code. `l` is the liquid.
 
 - **Open** by the best Alchemy level of the account: the first always, then at 20, 35 and 80. The amount of one that is not open is below 0, so "locked", empty (0) and unknown (no field) are three things.
 - **Places**: 2, or 3 with its Bleach cauldron. The first `GemItemsPurchased[106]` liquids have one, the first `OptLacc[123]` a Dragonic one.
-- The Cap and Rate levels have no highest one that was found. One click puts one liquid into the one that is picked.
+- The Cap and Rate levels have no highest one that was found. One click puts one liquid into the one that is picked, and raises it by up to 25 levels when its progress pays for them.
+- A Cap or Rate from `lv - 1` to `lv` takes `floor(1.6 + (1.25 x lv)^1.8)`. No discount.
 
 **Cap** = `(1 + tank + (meal + 5 x Rift skill) / 100) x v x (10 + Cap level + Pay 2 Win Capacity + Vial + d x (all Alchemy levels / 25)^0.3 + stamp + ceil(Arcade 7))`
 
@@ -207,6 +226,18 @@ Paid in coins of the character being played, one level a click. Nothing resets. 
 | Liquid Regen, Capacity                | 100, 80                               |
 | Vial Attempts, RNG                    | 15, 45                                |
 | Player speed, EXP                     | the best Alchemy level of the account |
+
+The price of the level after `lv`, rounded, with `r = lv / (100 + lv)`:
+
+| Upgrade             | Coins                                                         |
+| ------------------- | ------------------------------------------------------------- |
+| Cauldron Speed      | `2,500 x (1.15 - 0.117 x r)^lv`                               |
+| Cauldron New Bubble | `3,200 x (1.18 - 0.145 x r)^lv`                               |
+| Cauldron Boost Req  | `3,750 x (1.2 - 0.14 x r)^lv`                                 |
+| Liquid Regen        | `2,500 x (1.19 - 0.135 x r)^lv`                               |
+| Liquid Capacity     | `3,500 x (1.2 - 0.13 x r)^lv`                                 |
+| Vial Attempts, RNG  | `10,000 x 2^lv`, `5,000 x 1.25^lv`                            |
+| Player speed, EXP   | `4,000 x (1.15 - 0.1 x r)^lv`, `6,000 x (1.15 - 0.09 x r)^lv` |
 
 The levels of a liquid stay at -1 until the fourth Alchemy tab is opened once after the liquid opens. They then count as 0.
 
@@ -287,6 +318,8 @@ Each character has one Alchemy post, next to whatever it does elsewhere. Moving 
 
 Any other number is unknown to the parser, not "none".
 
+A post can stand in the Save for a place where the game's list of characters shows nobody (seen once, on a Frame beside the Save of a later sitting; why is unknown). So a post alone does not prove that a character is there.
+
 ## Lab bonuses
 
 Alchemy turns on lab bonus 6 (Viaduct of the Gods: liquids), 10 (Vials) and 12 (Sigils of Olden Alchemy). Game code, but for the proof, which is ours.
@@ -310,5 +343,5 @@ All of this is game code.
 - **Gambit bonus 13** is on from `2,000 + 50,400 x 1.26^13`, about 1,019,000, Gambit points. The points before their multiplier are in [construction.md](construction.md) (Gambit bonus 9). The multiplier is 1 or more, so enough points without it prove the bonus, and no points at all prove it off. In between it is **unknown**, and so is the number a day.
 - **The reset** is the daily one, `TimeAway.ShopRestock` ([research.md](research.md)). What is left then is lost; the new number is set once, however many days were missed.
 - **Levelling Boron** sets `OptLacc[135]` to `2 x Atoms[4]` at once, without the other two parts. Until the next reset the number used, worked out as a day's number less what is left, can then be too high. What is left stays right.
-- **Whether one can be used**: Boron at 1 or more, the bubble's material at a cost of **1e8 or more after discounts**, and enough particles and liquid. A bubble paid in Bits, in liquids only or in a `W6item` never takes one: Power 20, 25, 27, 29; Quicc 20, 25, 27, 29; High-IQ 20, 25, 26, 28, 29; Kazam 8, 20, 27, 28. The dashboard's tile does not look at this.
+- **Whether one can be used**: Boron at 1 or more, the bubble's material at a cost of **1e8 or more after discounts**, and enough particles and liquid. A bubble paid in Bits, in liquids only or in a `W6item` never takes one: Power 20, 25, 27, 29; Quicc 20, 25, 27, 29; High-IQ 20, 25, 26, 28, 29; Kazam 8, 20, 27, 28. The dashboard's tile says why when not one can be used, by the Bubble order's Bubbles only.
 - **The price**: `floor(cost / 1e9 x (i + 1) x 1.04^i x 100)` particles, `i` the bubble's place in its cauldron, and the bubble's liquid. At a cost of 1e9 the first of a cauldron takes 100 and the 34th 12,404.

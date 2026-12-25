@@ -3,6 +3,7 @@
 import { parseResearch } from "@/parsers/research";
 import { parseWhereabouts } from "@/parsers/whereabouts";
 import type { Reach } from "@/shared/research/due";
+import { savedResearch } from "@/shared/research/due-now";
 import { OBSERVATION_MAPS, type ObservationMap } from "@/shared/research/maps";
 import {
   canTurnShapes,
@@ -16,7 +17,6 @@ import {
   type ResearchBonus,
   type SavedAccount,
 } from "@/shared/research/rules";
-import { savedAccountOf } from "@/shared/research/saved-account";
 import {
   EXP_SQUARES,
   OBSERVATIONS,
@@ -28,7 +28,6 @@ import {
   type NotOnTrip,
   type TripCharacter,
   characterOf,
-  reachOf,
 } from "@/shared/research/trip";
 import type { RawJson } from "@/types/raw-json";
 import type { GridShape, LensKind, ResearchData } from "@/types/research";
@@ -196,12 +195,12 @@ export const glanceOf = (
         square.level < maxLevel && isSquareOpen(research.squares, index),
     };
   });
-  const saved = savedAccountOf(research);
-  const account = saved === null ? null : owned(saved.account);
-  const shapesSeen = Math.max(
-    account?.value.shapes ?? 0,
-    ...squares.map(({ shape }) => (shape ?? -1) + 1)
+  const { saved, shapesOwned, shapePlaces, reach } = savedResearch(
+    research,
+    whereabouts,
+    receivedAt
   );
+  const account = saved === null ? null : owned(saved.account);
   const ownedLenses = Object.values(account?.value.lenses ?? {}).reduce(
     (sum, n) => sum + n,
     0
@@ -221,14 +220,14 @@ export const glanceOf = (
     observations: observationsOf(research, open),
     missing: missingOf(research, whereabouts),
     character: characterOf(research, whereabouts),
-    reach: reachOf(research, whereabouts),
+    reach,
     lenses: countByKind(research.lenses.map(({ kind }) => kind)),
     lensesOnNone: research.lenses.filter(
       ({ observation }) => observation === null
     ).length,
     lensesWaiting: Math.max(0, ownedLenses - research.lenses.length),
     squares,
-    shapes: SHAPES.slice(0, shapesSeen).map(({ name, percent }, shape) => {
+    shapes: SHAPES.slice(0, shapesOwned).map(({ name, percent }, shape) => {
       const raised = squares.filter((square) => square.shape === shape);
       return {
         shape,
@@ -238,7 +237,7 @@ export const glanceOf = (
         expSquares: raised.filter(({ isExp }) => isExp).length,
       };
     }),
-    shapePlaces: research.shapes.slice(0, shapesSeen),
+    shapePlaces,
     pointsLeft: account?.value.pointsLeft ?? null,
     countedAsZero: account?.missing ?? [],
     canTurnShapes: level !== null && canTurnShapes(level),

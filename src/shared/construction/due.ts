@@ -7,7 +7,7 @@
  */
 import type { AtLeast, ConstructionSave } from "@/types/construction-save";
 import { JEWEL_COG_NEEDS_WAITING, jewelCogsLeft } from "../daily-allowance";
-import { CLOUD_WRITE_INTERVAL_MS } from "../save-lag";
+import { CLOUD_WRITE_INTERVAL_MS, newestCount } from "../save-lag";
 import {
   COST_CRUNCHER,
   JELLYFISH_SLOT,
@@ -34,7 +34,7 @@ const HOUR_MS = 60 * MINUTE_MS;
 const HUNT_ROOM = 10;
 /** How far past a Save its rates are trusted: the game writes a newer one well
  *  before. Else it is closed, and what comes in then is not known. */
-const TRUSTED_MS = 2 * CLOUD_WRITE_INTERVAL_MS;
+export const TRUSTED_MS = 2 * CLOUD_WRITE_INTERVAL_MS;
 
 /** From one Construction Cycle to the next. */
 const REGULAR_MS = 4 * HOUR_MS;
@@ -370,6 +370,22 @@ export const dueSave = (
   };
 };
 
+/** With the Jewel Cogs left as the game showed them, while a Save may not show
+ *  them yet. */
+export const withJewelCogsSeen = (
+  save: DueSave,
+  seen: { left: number; seenAt: number } | null
+): DueSave => ({
+  ...save,
+  collect: {
+    ...save.collect,
+    jewelCogsLeft: newestCount(seen, {
+      left: save.collect.jewelCogsLeft,
+      at: save.receivedAt,
+    }),
+  },
+});
+
 /** `hours` from the Save on; null when there is no telling. */
 const timeOf = (
   { receivedAt }: Pick<DueSave, "receivedAt">,
@@ -621,6 +637,8 @@ export type DueInput = {
   now: number;
   /** All on when left out. */
   switches?: ConstructionSwitches;
+  /** Of the collecting only the day's Jewel Cogs count, not the hunt. */
+  jewelCogsOnly?: boolean;
   holds?: { trash?: Hold | null; board?: Hold | null };
 };
 
@@ -630,6 +648,7 @@ export const decideDue = ({
   plan,
   now,
   switches = ALL_JOBS,
+  jewelCogsOnly = false,
   holds = {},
 }: DueInput): Verdicts => {
   const unlessHeld = (hold: Hold | null | undefined, verdict: Verdict) =>
@@ -651,7 +670,9 @@ export const decideDue = ({
       unlessHeld(holds.trash, trashDue(save, plan))
     ),
     board: unlessOff("board", () => unlessHeld(holds.board, boardDue(plan))),
-    collect: unlessOff("collect", () => collectDue(save)),
+    collect: unlessOff("collect", () =>
+      jewelCogsOnly ? jewelCogsDue(save) : collectDue(save)
+    ),
   };
 };
 

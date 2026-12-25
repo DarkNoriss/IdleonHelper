@@ -177,7 +177,7 @@ describe("freeze text", () => {
     expect(activityLine(checking)).toBe(
       "the game looks frozen · checking · picture still since 18:53 · up to 4 min"
     );
-    expect(engineTile(checking, true)).toBe("checking");
+    expect(engineTile(checking, "running")).toBe("checking");
   });
 
   test("while it looks there is no time", () => {
@@ -205,14 +205,15 @@ describe("freeze text", () => {
     expect(BUTTON_TEXT["go-on"]).toBe("go on with this character");
   });
 
-  test("the engine tile says blocked where it would say idle or running", () => {
-    expect(engineTile(null, false)).toBe("idle");
-    expect(engineTile(null, true)).toBe("running");
+  test("the engine tile says blocked where it would say idle, running or paused", () => {
+    expect(engineTile(null, "idle")).toBe("idle");
+    expect(engineTile(null, "running")).toBe("running");
+    expect(engineTile(null, "paused")).toBe("paused");
     expect(
-      engineTile(blocked({ kind: "no-proof", because: "local-save" }), false)
+      engineTile(blocked({ kind: "no-proof", because: "local-save" }), "idle")
     ).toBe("blocked");
     expect(
-      engineTile(blocked({ kind: "no-proof", because: "local-save" }), true)
+      engineTile(blocked({ kind: "no-proof", because: "local-save" }), "paused")
     ).toBe("blocked");
   });
 });

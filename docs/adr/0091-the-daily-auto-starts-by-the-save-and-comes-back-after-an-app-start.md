@@ -1,6 +1,6 @@
 # The Daily Auto starts by the Save after the daily reset, and comes back by itself after an app start
 
-_#617, #629 and #630 of map #615. Not built. Builds on ADR 0090. The short entries of the **Due list** are played all day (ADR 0092); this is about starting the **Daily plan**, coming back, and stopping._
+_#617, #629 and #630 of map #615. The Autos and a paused Queue come back after an app start (#673); the rest is not built. Builds on ADR 0090. The short entries of the **Due list** are played all day (ADR 0092); this is about starting the **Daily plan**, coming back, and stopping._
 
 The player turns the **Daily Auto** on once. From then on it plays the **Daily plan** once each **Game day**: after the daily reset, as soon as a **Save** shows the new day. When the app was closed then, it starts at the first Save that shows that the day is not done. A late start runs at once, also at noon with the player at the PC: turning it on said so. A button "run today's now" comes with it.
 
@@ -15,10 +15,29 @@ It also comes back by itself after an app start, and so do the Autos of its **Da
 
 **The player's last word holds, also over an app start.**
 
-- **Pause:** a **Queue** that was paused is still paused after an app start.
+- **Pause:** a **Queue** that was paused is still paused after an app start. The player pauses and resumes it at the Queue (#722). A pause cancels the Run in progress; an Auto runs again after the resume. The cancelled Run may take a moment to end, and a resume before then waits for it, so there are never two Runs of the Queue at once (#684).
 - **× and "clear all":** an Auto taken out of the Queue is off until the player starts it again or turns the Daily Auto on anew. Its steps are skipped with that reason. × on the step in progress stops that Auto, and the plan goes on.
 - **Panic** does the same to every Auto and also turns the Daily Auto off.
 - **A button "stop today's plan"** beside the switch: the Run in progress ends by itself, and the Daily Auto starts nothing more until the next Game day or until "run today's now". It stays on for tomorrow, and the Autos go on by themselves.
+
+## One app per data folder (#673)
+
+**A second dev app uses its own data folder, and a second app on the same folder brings no Auto back.** Two apps that both brought them back would send input to the one game together.
+
+- The first app to start on a data folder takes its **owner mark** and has it until its process ends. Only the owner brings Autos back and writes down which are on. Another app says in its log and at the Queue that nothing was brought back; what the player starts there by hand runs, and is not kept.
+- The mark is a lock that the operating system holds for the process: an exclusive SQLite transaction on `queue-owner.lock`, which is never written to. A live owner is one whose lock is in force. The lock goes with the process, however it ends, so there is no old mark to judge, and of two apps that start at once exactly one gets it. The app has to keep a reference to it: without one the garbage collector closes it.
+- When the owner ends, an app that already runs does not take over: the next start does.
+- It holds for one folder. The installed app and a dev app have different ones (`%LOCALAPPDATA%\com.idleon.helper\<channel>`), so both bring back what was on in them.
+
+## What is stored (#673)
+
+`queue-autos.json` in the data folder: whether the Queue is paused, and each Auto with its Script, Queue item id, args and whether it is on. The last Auto of a Script stays there as off when it is taken out. It is written at once at every change, a new file in the place of the old one.
+
+- **Off is what the Queue no longer has.** An Auto that ends by its own fault is off, as its page shows. The one exception: when the backend is gone the app can play nothing until it is started again, so an Auto that fails then still counts as on, until "clear all" or panic; the Queue says so. A PC that shuts down can end the backend first.
+- **A file that does not read as a whole starts nothing**, says so at the Queue and is put aside.
+- **"Moved on" is measured from the first Save of the server after the app start.** That one can be from before the start, so it only gives the clock to compare with. The Autos start at the next, about 5 minutes later.
+- An Auto that the player starts by hand waits for nothing.
+- A character that an Auto left off its map when the app died is brought home by the Auto that comes back (ADR 0110).
 
 ## While the player plays (#630)
 
@@ -31,6 +50,8 @@ Nothing special at first: the steps run as the Autos do today, and the player pa
 - **A late start waits for the button.** Rejected. A day on which the app was closed at the reset would then be lost whenever nobody looks.
 - **A stop counts for this Game day only**, or only until the next app start. Rejected: the app would send input again after a panic, with nobody at the keyboard. A day not played shows on the dashboard; that is the smaller mistake.
 - **Wait until the player leaves mouse and keyboard alone.** Rejected for now: use of the PC is not use of the game, and a day can pass without a start.
+
+- **A mark with the process id in it**, checked for being alive. Rejected: Windows gives ids out again, and two apps can both find the same old mark and both take it.
 
 ## Consequences
 
