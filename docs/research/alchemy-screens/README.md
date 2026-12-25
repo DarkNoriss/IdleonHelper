@@ -1,0 +1,97 @@
+# What the Alchemy screens look like to the Game, and how they take input
+
+For [#636](https://github.com/DarkNoriss/IdleonHelper/issues/636), map [#632](https://github.com/DarkNoriss/IdleonHelper/issues/632).
+
+Marks: **seen** = live on 2026-12-25, 04:44 to 04:52 local time, one sitting, on the fighting map The Glowing Underbelly with AUTO on. **code** = `N.js` of the installed game (`app.asar` of 2026-12-20), not tried live. **unknown** = neither.
+
+Points are Frame points (960 x 572). **Frame y = game y + 32**; x is the same.
+
+Nothing was bought, dragged, assigned or picked. The Saves of 04:47:37 and 04:53:48 hold the same bubble levels, vials, places of the characters, particles, Particle upgrades left and prisma. Only what grows by itself grew.
+
+## The way in and out
+
+- **Seen, twice:** CODEX (714, 537), the QUIK REF tab, ALCHEMY (460, 347). No trip, no teleport. AUTO stayed on, and the character went on fighting on the same map. The game kept Quick Ref open both times, so the click on its tab was not needed or tried.
+- The ATTACKS case of `construction/way-in.ts` did not come up. Only this one map was tried.
+- The Codex panel has DAILY GIFTS at its bottom left, about (404 to 510, 452 to 490). Keep off it.
+- **One Escape closes all of Alchemy**, also with a bubble's panel open (seen once with, once without). It does not go back from the panel to the cauldrons. To close only the panel, click the same bubble again or a place outside the panel (code). EXIT is at (741, 70); not tried. The `alchemy-upgrade` Script of today sends an Escape after each bubble and goes on as if the cauldrons were still open, which does not fit this.
+
+## What stands still
+
+Everything a Script clicks stands still, apart from vials. The brew, steam and glow behind it move.
+
+| Part                                    | Where on the Frame                                                                                      | Source                    |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------- |
+| Tabs: Brewing, Liquid, Vials, Pay 2 Win | (39, 70), (122, 70), (205, 70), (288, 70)                                                               | seen                      |
+| EXIT                                    | (741, 70)                                                                                               | seen, not clicked         |
+| Bubble page up                          | x 49, 233, 417, 601; y 122                                                                              | seen                      |
+| Bubble page down                        | the same x; y 165; not drawn on page 1                                                                  | seen                      |
+| Page dots, 8 a cauldron                 | x 19, 203, 386, 569; page 1 at y 179, 10 px up for each page                                            | seen                      |
+| Particle button, with a bubble open     | (644, 65); reacts at 600 to 686, 44 to 87                                                               | seen, area from code      |
+| Character list                          | 793 to 952, from y 46, 69 px each, 6 a page                                                             | seen, area from code      |
+| Character pages                         | back (812, 475), on (933, 475); "PAGE n" between them                                                   | seen                      |
+| Liquid shelf pages                      | back (221, 240), on (561, 240); 2 pages here                                                            | seen                      |
+| Vials                                   | they move sideways by a drag or the slider at the bottom                                                | code; the slider was seen |
+| Sigils (on the Pay 2 Win tab)           | 2 rows of 12, 18 to 516, 366 to 444, 42 px each                                                         | seen, area from code      |
+| Pay 2 Win upgrade buttons               | cauldrons 240 to 327, liquids 508 to 595, vials 684 to 771, y 267 to 313; player 677 to 764, 427 to 473 | code                      |
+
+A bubble has its fixed place on its page, not in a straight column. A click takes the nearest bubble within 50 px (code).
+
+**The open bubble's panel** is 352 x 224 and stands beside its column. Its corner in game coordinates (code; the first was seen):
+
+| Column  | Corner x | Corner y                                   |
+| ------- | -------- | ------------------------------------------ |
+| Power   | 194      | the bubble's y - 30, kept within 70 to 219 |
+| Quicc   | 378      | the same                                   |
+| High-IQ | 62       | the same                                   |
+| Kazam   | 246      | the same                                   |
+
+From the corner: upgrade button 254 to 334, 160 to 205; prisma USE 151 to 199, 169 to 196. The panel never covers the bubble that was clicked, so **the click that opens it cannot hit a button in it**. It does cover bubbles of other columns. A click on one of those lands in the panel.
+
+## What can be read
+
+- **Which tab is open:** the picked tab is bright. V at (9, 52), (92, 52), (175, 52), (258, 52) was 195 when picked and 118 when not, on every read.
+- **The page of each cauldron:** the one dot with colour. All four read off one Frame, 32 points, never misread in 244 clicks. 8 dots are drawn but only 7 pages can be reached (code: the page index stops at 6; seen: 4 clicks on page 7 did nothing).
+- **With a bubble open (seen by eye; no glyphs were cut and no text read was tried):** name, bonus, level, each cost as "have/need", prisma fragments as "n/10", and at the top "Alternate Particle Upgrades Left: n" with particles and liquid as "have/need". All amounts are shortened (`3.47T`, `2.11K`), so a small price does not show in what is left. **The level and the count of Particle upgrades left are whole numbers**: these two are the read-back for an upgrade. A long level runs to the panel's edge.
+- **Without a panel no level is on the screen.** Reading a level takes one click per bubble.
+- **"Cannot afford":** the cost is drawn in another font when it is short (code; which colour is unknown). The Particle button has a second picture when particles, liquid or upgrades left are short (code; not seen). The green one is `frames/particle-button.png`. The normal button looks the same as it. Whether it changes when short is unknown.
+- **Sigils:** the tier shows as the frame colour of each sigil. Progress shows only after a click on a sigil, which was not made.
+- **Who works where:** the character list says it in words, "SIGIL 21", six at a time.
+- **Vial attempts left:** in words at the top of the Vials tab.
+
+**The loot log is drawn over Alchemy** while the character fights: about (5 to 220, 435 to 485). It covers the left end of the first cauldron's bar, the lower left of the first liquid cauldron, and the text and skip counters under the sigils. Do not read there on a fighting map.
+
+## Input
+
+- **Page arrows, 10 ms hold, one click at a time, 200 ms before the first look:** 240 of 240 turns moved exactly one page. None turned two, none was lost. In 232 the first look showed it, in 8 it took one or two looks more. So Alchemy did not show Construction's double turn at 10 ms. An 80 ms click was not tried, so this does not say it would be safe.
+- An up arrow turns only when the first bubble of the next page is found (code).
+- **The page is kept in the Save** (`CauldronInfo[7]`, 0 to 6), and also when the screen is closed (seen).
+- **Tabs, 80 ms click:** 6 clicks, none lost. Of the 4 that were timed, 3 showed within 100 ms. Pay 2 Win took 1.1 s, so wait for it with a read.
+- Shelf and character arrows: one click each way, each moved one page.
+- **Holding repeats an upgrade (code only):** with a bubble open, each frame with the mouse down counts, wherever it is. Past 30 frames, if the mouse is over the normal or the Particle button, it buys. The next one comes after 8 frames, then 7, and so on down to one every frame. The release buys once more, so a hold of just over 30 frames buys twice. At 60 frames a second (guess) 30 frames are 0.5 s. A game that stalls draws fewer frames, so a short click stays one purchase.
+
+## Speed on the fighting map
+
+One look for one Target, medians:
+
+| When                       | Median        | Range      |
+| -------------------------- | ------------- | ---------- |
+| Before, no panel, fighting | 264 ms        | 258 to 271 |
+| Right after Alchemy opened | 266 ms        | 192 to 784 |
+| Each tab                   | 264 to 272 ms | 238 to 278 |
+| A bubble's panel open      | 265 ms        | 258 to 273 |
+| After, no panel            | 266 ms        | 256 to 282 |
+
+- The open panel makes no difference. A look for 11 Targets took 443 to 595 ms, a `readSlots` of tab points under 100 ms.
+- One slow look (784 ms) came right after opening. No read failed.
+- There is no reading in a town from this sitting to compare with.
+
+## Not seen
+
+- A sigil, a vial, a liquid or a cauldron clicked open, and with it their panels and buttons. The plan for the live window did not cover those clicks.
+- Anything that cannot be afforded, and a prisma bubble's panel.
+- Entry from any other map, and with ATTACKS open.
+- Whether a held button really repeats at the rate above.
+
+## Frames
+
+`frames/` holds crops of the controls only, without names or amounts: the four tab states, pages 1 to 7 of the bubbles (the strip from (0, 98), 640 x 90), both pages of the shelf arrows and of the character arrows, EXIT, both upgrade buttons and the grey prisma USE.
