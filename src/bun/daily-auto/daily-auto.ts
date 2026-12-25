@@ -806,9 +806,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
         );
         return;
       }
-      const item =
-        autoOf(step.script.id) ??
-        (isToStart ? borrow(step) : null);
+      const item = autoOf(step.script.id) ?? (isToStart ? borrow(step) : null);
       if (!isWritten) {
         return;
       }

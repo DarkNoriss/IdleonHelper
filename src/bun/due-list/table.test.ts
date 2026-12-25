@@ -61,7 +61,8 @@ describe.each(DUE_TABLE.map((row) => [row.id, row] as const))(
     });
 
     test("names a Script whose settings the window tells, or no step could start it", () => {
-      expect(AUTOS_WITH_SETTINGS).toContain(row.script.id);
+      const told: readonly string[] = AUTOS_WITH_SETTINGS;
+      expect(told).toContain(row.script.id);
     });
 
     test("has a due rule that tells of each part why, by a Save", () => {

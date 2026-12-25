@@ -299,7 +299,13 @@ export const createDueList = (deps: DueListDeps) => {
 
     /** At once, before anybody else hears of the end: what the Run did is gone
      *  from the list, and one more look goes by what it remembered. */
-    runEnded: ({ scriptId, args, jobs, startedAt, end }: RunThatEnded): void => {
+    runEnded: ({
+      scriptId,
+      args,
+      jobs,
+      startedAt,
+      end,
+    }: RunThatEnded): void => {
       const [mode] = args;
       const isAuto = isAutoMode(args) || typeof mode !== "string";
       const { work = null, jobs: chosen } = resultOf(end);

@@ -114,7 +114,12 @@ const setUp = () => {
     save,
     shown,
     runEnds: (end: RunEnd = DONE, args: unknown[] = ["auto"]) =>
-      list.runEnded({ scriptId: SCRIPT, args, startedAt: Date.now() - 1000, end }),
+      list.runEnded({
+        scriptId: SCRIPT,
+        args,
+        startedAt: Date.now() - 1000,
+        end,
+      }),
     setAutos: (next: Record<string, AutoFacts>) => {
       autos = next;
       list.queueChanged();

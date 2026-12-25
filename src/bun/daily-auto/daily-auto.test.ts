@@ -340,7 +340,10 @@ const startApp = ({
       engine.get().queue.find((i) => i.scriptName === id)!.itemId,
     /** Whether its Auto may not look by itself now. */
     held: (id: Id) =>
-      daily.isHeld({ scriptId: `script.${id}` as keyof ScriptMap, args: ["auto"] }),
+      daily.isHeld({
+        scriptId: `script.${id}` as keyof ScriptMap,
+        args: ["auto"],
+      }),
     enqueue: (id: Id, mode = "auto") =>
       engine.enqueue(`script.${id}` as keyof ScriptMap, [mode]).itemId,
     /** The list keeps its answer back until `tellList`. */
