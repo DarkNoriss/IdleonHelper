@@ -13,6 +13,7 @@
     "test:perf": "bun test --timeout=30000 perf.test",
     "test:watch": "bun test --watch",
     "build": "bun run typecheck && bun scripts/ensure-backend.ts && vite build && electrobun build --env=dev",
+    "prototype:alchemy": "vite --config prototypes/alchemy-page-648/vite.config.ts",
     "package": "bun run typecheck && bun scripts/ensure-backend.ts && vite build && electrobun build --env=stable",
     "postinstall": "electrobun prepare",
     "build:backend": "bun scripts/build-backend.ts",
