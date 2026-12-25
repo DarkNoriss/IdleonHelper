@@ -3,7 +3,7 @@
 import type { TotalOff } from "@/types/scripts";
 import type { RunSummary } from "../sessions";
 import type { ConstructionJob } from "./due";
-import type { CogBoardGoal, GoalWeights } from "./goal";
+import type { AutoMeasure, CogBoardGoal, GoalWeights } from "./goal";
 import type { Rates } from "./rules";
 import type { Total } from "./totals";
 
@@ -38,6 +38,9 @@ export type ConstructionCycleSummary = RunSummary & {
   goal: CogBoardGoal;
   /** Null without a plan. */
   weights: GoalWeights | null;
+  /** What the weights of `auto` were chosen by; null without it. Summaries
+   *  from before ADR 0082 have none. */
+  measured?: AutoMeasure | null;
   /** The totals as the game printed them at the end; null when not read. */
   screen: Record<Total, number> | null;
   /** By the rules, with the levels and bonuses of this Cycle. Null when the

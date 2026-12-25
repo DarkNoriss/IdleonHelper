@@ -1,6 +1,7 @@
 // The plan for the Cog board in words.
 import { isMaker, makerAt } from "@/shared/construction/cog-moves";
-import type { CogBoardGoal } from "@/shared/construction/goal";
+import { type CogBoardGoal, WITHIN_DAYS } from "@/shared/construction/goal";
+import { weightsText } from "@/shared/construction/goal-words";
 import { placeText } from "@/shared/construction/place-words";
 import {
   BOARD_PLACES,
@@ -46,7 +47,7 @@ export const GOALS: readonly {
     goal: "auto",
     name: "Auto",
     words:
-      "Flags first while a Flag can open a Cog slot, then build rate and Construction EXP alike",
+      "the build rate counts most, then Construction EXP. The Flaggy rate counts as much as EXP while the next Cog slot can open within a year, next to nothing while it cannot, and nothing when none is locked",
   },
   {
     goal: "flags",
@@ -65,6 +66,29 @@ export const GOALS: readonly {
     words: "Construction EXP counts most, the build rate a little",
   },
 ];
+
+/** What Auto weighs now, and why; "" for another goal or without a plan. */
+export const autoWeightsText = (
+  goal: CogBoardGoal,
+  state: BoardPlanState
+): string => {
+  if (goal !== "auto" || state.kind !== "ready") {
+    return "";
+  }
+  const { weights, measured } = state.plan;
+  const next = measured?.next ?? null;
+  // Rounded up, as 365.2 days are more than 365.
+  const days = next === null ? "" : count(Math.ceil(next.days), "day");
+  const why =
+    measured === null
+      ? "no Cog slot is left for a Flag to open"
+      : next === null
+        ? "no Flag fills a Cog slot that is still to open"
+        : next.days <= WITHIN_DAYS
+          ? `the next Cog slot opens in ${days}, within ${WITHIN_DAYS}`
+          : `even on a Cog board with the Flaggy rate counted fully, the next Cog slot would be ${days} away, more than ${WITHIN_DAYS}`;
+  return `${weightsText(weights)}: ${why}`;
+};
 
 const RATES: readonly (keyof Rates)[] = [
   "buildRate",

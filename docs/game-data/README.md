@@ -41,7 +41,7 @@ Other people's calculators and parsers are good leads: see [outside-tools.md](..
 | Doc                                  | Feature                                                 | Keys                                                                                                                                                                                                                                                                                                                                                             |
 | ------------------------------------ | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [alchemy.md](alchemy.md)             | World 2 Alchemy: the Particle upgrades of a day         | Single fields of `OptLacc`, `Atoms`, `AchieveReg`, `Holes`                                                                                                                                                                                                                                                                                                       |
-| [construction.md](construction.md)   | World 3 Construction: Cogs, Flags, Buildings            | `CogO`, `CogM`, `FlagU`, `FlagP`, `Tower`, `Shrine`, and single fields of `KLA_<char>`, `Lv0_<char>[8]`, `CharacterClass_<char>`, `Atoms`, `BribeStatus`, `CauldronInfo`, `Gaming`, `Holes`, `Lab`, `TaskZZ2`, `Rift`, `Research`, `Spelunk`, `Menagerie`, `Sushi[5]`                                                                                            |
+| [construction.md](construction.md)   | World 3 Construction: Cogs, Flags, Buildings            | `CogO`, `CogM`, `FlagU`, `FlagP`, `Tower`, `Shrine`, and single fields of `KLA_<char>`, `Lv0_<char>[8]`, `Exp0_<char>[8]`, `CharacterClass_<char>`, `Atoms`, `BribeStatus`, `CauldronInfo`, `Gaming`, `Holes`, `Lab`, `TaskZZ2`, `Rift`, `Research`, `Spelunk`, `Menagerie`, `Sushi[5]`                                                                          |
 | [minehead.md](minehead.md)           | World 7 Minehead                                        | `Research[7][4..6]`, `[7][8]`, `[7][9]`, `[8]`, and single fields of `Research[0]`, `Tower[23]`, `Sailing[3][38]`, `Spelunk[51]`, `[18][40]`, `Gaming[12]`, `WeeklyBoss.d_41`, `Ninja[102][9]`, `Menagerie[3][8]`, `Sushi[5]`, `TimeAway.GlobalTime`, `TimeAway.ShopRestock`, `Lv0_<char>[20]`, and where the active character is ([world-map.md](world-map.md)) |
 | [research.md](research.md)           | World 7 Research, and which character is active         | `Research`, `Lv0_<char>[14]`, `[20]`, `Exp0_<char>[20]`, `ExpReq0_<char>[20]`, `PTimeAway_<char>`, `TimeAway.GlobalTime`, `TimeAway.ShopRestock`, `CloudsaveTimer`, `Spelunk[0][6]`, `WeeklyBoss.d_71`, `d_72`, `d_76`, `Ninja[102][9]`, `Sushi[5]`                                                                                                              |
 | [sushi-station.md](sushi-station.md) | World 7 Sushi Station                                   | `Sushi`, `Lv0_<char>[20]`, `Spelunk[52]`, `Menagerie[3][10]`, `Menagerie[0][2]`                                                                                                                                                                                                                                                                                  |
@@ -83,13 +83,14 @@ The game's Local save has the game's own names for its keys (`OptionsListAccount
 
 It is one localStorage value of the game's page, `<the page's address>:mySave`, in Haxe's `Serializer` text, in the LevelDB under `%APPDATA%/legends-of-idleon/Local Storage/leveldb`. The game holds `LOCK` there: never open it. `src/bun/local-save` reads it.
 
-| Key                    | Status | Doc                                   |
-| ---------------------- | ------ | ------------------------------------- |
-| `GetPlayersUsernames`  | mapped | [research.md](research.md#characters) |
-| `MinimizeTime`         | mapped | [research.md](research.md#clocks)     |
-| `OptionsList`          | partly | [research.md](research.md#characters) |
-| `PlayerAutoMoveTOGGLE` | mapped | [research.md](research.md#characters) |
-| `UserInfo`             | partly | [research.md](research.md#characters) |
+| Key                    | Status | Doc                                                 |
+| ---------------------- | ------ | --------------------------------------------------- |
+| `GetPlayersUsernames`  | mapped | [research.md](research.md#characters)               |
+| `MinimizeTime`         | mapped | [research.md](research.md#clocks)                   |
+| `OptionsList`          | partly | [research.md](research.md#characters)               |
+| `PlayerAutoMoveTOGGLE` | mapped | [research.md](research.md#characters)               |
+| `PlayerDATABASE`       | partly | [construction.md](construction.md#construction-exp) |
+| `UserInfo`             | partly | [research.md](research.md#characters)               |
 
 ### `data`
 
