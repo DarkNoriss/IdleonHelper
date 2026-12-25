@@ -318,6 +318,8 @@ Each character has one Alchemy post, next to whatever it does elsewhere. Moving 
 
 Any other number is unknown to the parser, not "none".
 
+A post can stand in the Save for a place where the game's list of characters shows nobody (seen once, on a Frame beside the Save of a later sitting; why is unknown). So a post alone does not prove that a character is there.
+
 ## Lab bonuses
 
 Alchemy turns on lab bonus 6 (Viaduct of the Gods: liquids), 10 (Vials) and 12 (Sigils of Olden Alchemy). Game code, but for the proof, which is ours.
