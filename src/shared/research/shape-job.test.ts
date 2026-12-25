@@ -14,6 +14,7 @@ import {
   MULTIPLIER,
   RESEARCH,
   SCREEN_RATE,
+  withFewFound,
   withOwners,
 } from "./testing/known-account";
 
@@ -104,7 +105,11 @@ describe("placing the Grid shapes", () => {
 
   it("leaves what an earlier Run left when more can be had", () => {
     const worse = moved({ 2: { x: 500, y: 300 } });
-    const job = ask({ layout: { places: worse, given: false } });
+    // Both layouts are planned, so on an account that is quick to plan.
+    const job = ask({
+      account: withFewFound(KNOWN),
+      layout: { places: worse, given: false },
+    });
     expect(samePlace(job.places[2]!, FROM[2]!)).toBe(true);
   });
 
