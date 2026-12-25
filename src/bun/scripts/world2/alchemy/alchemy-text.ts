@@ -161,11 +161,18 @@ export const readLevelText = async (
   return wholeNumber(line);
 };
 
+/** A text that starts at a known place says nothing of what is covered at its
+ *  end: `after`, a point just right of it, must show the plain ground. */
+const pointAfter = (next: number, y: number): Point => ({
+  x: next + 1,
+  y: y + 8,
+});
+
 /** The Particle upgrades left. A fourth digit runs under the button. */
 export const readLeftText = async (
   game: Pick<Game, "readText">,
   { x, y }: Point
-): Promise<number | null> => {
+): Promise<{ left: number; after: Point } | null> => {
   const line = await readLine(game, {
     font: LEFT_FONT,
     y,
@@ -173,7 +180,10 @@ export const readLeftText = async (
     to: x + 27,
     start: x,
   });
-  return wholeNumber(line);
+  const left = wholeNumber(line);
+  return line && left !== null
+    ? { left, after: pointAfter(line.next, y) }
+    : null;
 };
 
 /** Prisma fragments, "7/10". */
@@ -206,9 +216,12 @@ export type ShownPrice = {
   need: string;
   /** A point of the "/", whose colour says whether it is enough. */
   slash: Point;
+  /** Must show the plain ground. null where the unit ends the text. */
+  after: Point | null;
 };
 
-const AMOUNT = String.raw`\d+(?:\.\d{1,2})?(?:K|M|B|T|QQ?|e\d+)?`;
+/** Decimals never stand without a unit. */
+const AMOUNT = String.raw`(?:\d+(?:\.\d{1,2})?(?:K|M|B|T|QQ?|e\d+)|\d+)`;
 const PRICE = new RegExp(`^(${AMOUNT})/(${AMOUNT})$`);
 /** No letter follows one of these. */
 const LAST_LETTER = /[KMBT]$/;
@@ -249,13 +262,19 @@ export const readPriceText = async (
   if (!line || have === undefined || need === undefined) {
     return null;
   }
+  const isEnded = LAST_LETTER.test(need);
   if (
+    !isEnded &&
     !line.ended &&
-    !LAST_LETTER.test(need) &&
     !(await isLowerHalfClear(game, { x: line.next, y }))
   ) {
     return null;
   }
   const slash = line.places.find(({ text }) => text === "/")!;
-  return { have, need, slash: { x: slash.x + 2, y: y + 5 } };
+  return {
+    have,
+    need,
+    slash: { x: slash.x + 2, y: y + 5 },
+    after: isEnded ? null : pointAfter(line.next, y),
+  };
 };

@@ -347,23 +347,24 @@ const isRed = ({ h, s, v }: Hsv): boolean =>
 
 const readPricesAt = async (
   game: Eyes,
-  places: { point: Point; othersFrom?: number }[]
+  places: { point: Point; othersFrom?: number }[],
+  isGround: (hsv: Hsv) => boolean
 ): Promise<(Price | null)[]> => {
   const texts = [];
   for (const { point, othersFrom } of places) {
     texts.push(await readPriceText(game, point, othersFrom));
   }
   const read = texts.filter((text) => text !== null);
-  const colours =
-    read.length > 0
-      ? await readAt(
-          game,
-          read.map(({ slash }) => slash)
-        )
-      : [];
+  const looks = read.flatMap(({ slash, after }) => [slash, after ?? slash]);
+  const colours = looks.length > 0 ? await readAt(game, looks) : [];
   return texts.map((text) => {
-    const hsv = text && colours[read.indexOf(text)]!.hsv;
-    return text && hsv && (isWhite(hsv) || isRed(hsv))
+    if (!text) {
+      return null;
+    }
+    const at = 2 * read.indexOf(text);
+    const { hsv } = colours[at]!;
+    const isWhole = text.after === null || isGround(colours[at + 1]!.hsv);
+    return isWhole && (isWhite(hsv) || isRed(hsv))
       ? { have: text.have, need: text.need, short: isRed(hsv) }
       : null;
   });
@@ -383,7 +384,8 @@ export const readPrices = (
       point: by(corner, i === 0 ? 47 : 165, 152),
       // The picture of the second one.
       othersFrom: i === 0 ? corner.x + 134 : undefined,
-    }))
+    })),
+    isPanelGrey
   );
 };
 
@@ -396,11 +398,20 @@ export type ParticlePart = {
 
 /** The Particle part at the top, when `readPanelParts` says that it is there. */
 export const readParticlePart = async (game: Eyes): Promise<ParticlePart> => {
-  const left = await readLeftText(game, { x: 584, y: 17 + TITLE_BAR });
-  const [particles, liquid] = await readPricesAt(game, [
-    // The picture of the liquid, and the button.
-    { point: { x: 408, y: 36 + TITLE_BAR }, othersFrom: 503 },
-    { point: { x: 527, y: 36 + TITLE_BAR }, othersFrom: 611 },
-  ]);
-  return { left, particles: particles!, liquid: liquid! };
+  const text = await readLeftText(game, { x: 584, y: 17 + TITLE_BAR });
+  const [ground] = text ? await readAt(game, [text.after]) : [];
+  const [particles, liquid] = await readPricesAt(
+    game,
+    [
+      // The picture of the liquid, and the button.
+      { point: { x: 408, y: 36 + TITLE_BAR }, othersFrom: 503 },
+      { point: { x: 527, y: 36 + TITLE_BAR }, othersFrom: 611 },
+    ],
+    isPlum
+  );
+  return {
+    left: text && ground && isPlum(ground.hsv) ? text.left : null,
+    particles: particles!,
+    liquid: liquid!,
+  };
 };
