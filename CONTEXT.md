@@ -21,6 +21,18 @@ _Avoid_: Job
 One execution of a **Queue item**, from start to completion, failure or cancellation. Logs, cancellation and the transcript all belong to a **Run**.
 _Avoid_: Session, execution
 
+**Daily Auto**:
+What plays the **Daily plan** by itself, day after day: it asks the **Queue** to run one **Daily step** after the other. It is not a **Script** and sends no input to the game. **Auto** alone always means the Sushi Station's.
+_Avoid_: Main Auto, Auto (alone), daily job, daily task (that is one of the game's own)
+
+**Daily plan**:
+The **Daily steps** in the order in which the **Daily Auto** has them played.
+_Avoid_: Daily Queue, schedule, routine
+
+**Daily step**:
+One entry of the **Daily plan**: a **Script** with its arguments, played by that Script's **Queue item**.
+_Avoid_: Step (alone), daily job, daily task
+
 ### The game
 
 **Game window**:
