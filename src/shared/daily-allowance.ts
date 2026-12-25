@@ -1,6 +1,7 @@
 // What the game lets the player do only so many times a day, on plain data:
 // for the dashboard's tiles and for a Script that plays the day's jobs.
 import type { JewelCogsSeen, ScriptMap } from "@/types/scripts";
+import type { ParticlesBlockedBy } from "./alchemy/particle-upgrades";
 import { OPPONENTS } from "./minehead/tables";
 import { newestCount } from "./save-lag";
 import type { ShakerKind } from "./sushi/shakers";
@@ -15,9 +16,9 @@ export type DailyAllowance = {
    *  of them were used. */
   aDay?: number | null;
   /** What stops the player from using what is left. "unknown" when that cannot
-   *  be told: the Save does not say whether a Spare place is free, or, for
-   *  Particle upgrades, nothing works it out yet. */
-  blockedBy: "tooFewWaiting" | "noFreeSparePlace" | "unknown" | null;
+   *  be told: the Save does not say it, or, for Particle upgrades, it is still
+   *  being worked out (`withParticlesBlocked`). */
+  blockedBy: "tooFewWaiting" | "noFreeSparePlace" | ParticlesBlockedBy | null;
   /** About when the rest is lost, by our clock in ms. */
   lostAt: number | null;
   /** The page it opens, one of the view's page ids. */
@@ -182,6 +183,17 @@ export const withJewelCogsSeen = (
           left: newestCount(seen, { left: one.left, at: daily.savedAt })!,
         }
       : one
+  ),
+});
+
+/** With what stops the Particle upgrades left, by the rules that plan them. */
+export const withParticlesBlocked = (
+  daily: Daily,
+  blockedBy: ParticlesBlockedBy | null
+): Daily => ({
+  ...daily,
+  allowances: daily.allowances.map((one) =>
+    one.allowance === "particleUpgrades" ? { ...one, blockedBy } : one
   ),
 });
 
