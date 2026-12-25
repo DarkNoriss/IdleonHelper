@@ -48,6 +48,14 @@ export const createAppRpc = () =>
           logger.log("RPC: queueClear");
           queueEngine.clear();
         },
+        queuePause: () => {
+          logger.log("RPC: queuePause");
+          queueEngine.pause();
+        },
+        queueResume: () => {
+          logger.log("RPC: queueResume");
+          queueEngine.resume();
+        },
         freezeNoticeClose: ({ id }) => freezeBoard.closeNotice(id),
         freezeLookNow: () => {
           logger.log("RPC: freezeLookNow");
