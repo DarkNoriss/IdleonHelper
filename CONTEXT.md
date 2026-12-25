@@ -657,8 +657,12 @@ An upgrade of a **Bubble** paid with particles in place of its materials; the li
 _Avoid_: Atom upgrade (that raises an atom), particle bubble, daily bubble
 
 **Prisma bubble**:
-A **Bubble** made prismatic with prisma fragments, which multiplies its bonus.
+A **Bubble** made prismatic with prisma fragments, for good, which multiplies its bonus.
 _Avoid_: Super bubble, prismatic (alone)
+
+**Prisma order**:
+The player's own list of which **Bubbles** become **Prisma bubbles**, the most wanted first. It is apart from the **Bubble order**, which cannot rank them.
+_Avoid_: Prismatic order, prisma tier list
 
 **Vial**:
 A bonus of **Alchemy** outside the **Cauldrons**, found once with an item and then levelled with it.
