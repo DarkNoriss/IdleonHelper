@@ -49,6 +49,7 @@ export const dailyTiles = (
       label: "alchemy",
       desc: [
         `${upgrades.left} Particle ${upgrades.left === 1 ? "upgrade" : "upgrades"} left today`,
+        ...particlesBlockedText(upgrades.blockedBy),
         ...resetText(msToReset),
       ].join(", "),
       page: upgrades.page,
@@ -126,6 +127,22 @@ const usedMark = (
   aDay && left <= aDay
     ? { icon, hint: `${aDay - left}/${aDay} ${used}` }
     : undefined;
+
+/** Said only when not one of them can be used. */
+const particlesBlockedText = (
+  blockedBy: DailyAllowance["blockedBy"]
+): string[] => {
+  switch (blockedBy) {
+    case "tooFewParticles":
+      return ["too few particles"];
+    case "tooLittleLiquid":
+      return ["too little liquid"];
+    case "noOpenBubble":
+      return ["no bubble dear enough"];
+    default:
+      return [];
+  }
+};
 
 const smallCogsText = ({ coming, room }: SmallCogsLost): string => {
   const cogs = coming === 1 ? "Small cog" : `${coming} Small cogs`;
