@@ -27,9 +27,11 @@ export const longestHold = async (
 /**
  * A hold measured up to `tries` times (#663, ADR 0043): the first measure
  * under the bound, or the shortest when none is. One tick the machine delivers
- * late fails a single measure of a thread that did no work; work on the thread
- * is there in every measure. Every try is printed, green or red. The hold
- * itself, for the test's `expect`.
+ * late fails a single measure of a thread that did no work; work the thread
+ * does on every request is there in every measure. A hold that comes on the
+ * first use only, or now and then, passes on a later try: read the printed
+ * tries for it. Every try is printed, green or red. The hold itself, for the
+ * test's `expect`.
  */
 export const steadyHold = async (
   what: string,

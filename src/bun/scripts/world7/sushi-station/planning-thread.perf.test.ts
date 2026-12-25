@@ -117,11 +117,12 @@ describe("Auto's planning off the Bun main thread, timed", () => {
     const owned = board.positions.filter((p) => p.kind === "slot").length;
     expect(owned).toBe(100);
     let answer: unknown;
+    // The plan time is not retried: the longest of the tries is bounded.
     let took = 0;
     const held = await heldFor("the Arrangement picked", async () => {
       const started = performance.now();
       answer = await planning.answer(arrangeRequest, token);
-      took = performance.now() - started;
+      took = Math.max(took, performance.now() - started);
     });
     expect(took).toBeLessThan(ARRANGE_MS);
     expect(held).toBeLessThan(BUDGET_MS);
