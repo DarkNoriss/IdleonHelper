@@ -109,7 +109,7 @@ function resolveRows(
       ref && alchemy
         ? (alchemy.bubbleLevels[indexOfCauldron(ref.cauldron)]?.[
             ref.indexInCauldron
-          ] ?? 0)
+          ] ?? null)
         : null;
     const status = resolution.ambiguous
       ? ("ambiguous" as const)
@@ -139,7 +139,7 @@ function resolveRows(
         .filter((v): v is number => typeof v === "number")
     );
     let outsideOrderIdx = 0;
-    for (const flatIndex of alchemy.prismaticBubbleFlatIndices) {
+    for (const flatIndex of alchemy.prismaticBubbleFlatIndices ?? []) {
       if (curatedFlatIndices.has(flatIndex)) {
         continue;
       }
@@ -152,7 +152,7 @@ function resolveRows(
         level: ref
           ? (alchemy.bubbleLevels[indexOfCauldron(ref.cauldron)]?.[
               ref.indexInCauldron
-            ] ?? 0)
+            ] ?? null)
           : null,
         status: "done",
       });
@@ -173,10 +173,13 @@ function computeStatus(
   if (!alchemy) {
     return "queued";
   }
-  if (alchemy.prismaticBubbleFlatIndices.has(ref.flatIndex)) {
+  if (alchemy.prismaticBubbleFlatIndices?.has(ref.flatIndex)) {
     return "done";
   }
-  if ((level ?? 0) === 0) {
+  if (alchemy.prismaticBubbleFlatIndices === null || level === null) {
+    return "unread";
+  }
+  if (level === 0) {
     return "locked";
   }
   return "queued";

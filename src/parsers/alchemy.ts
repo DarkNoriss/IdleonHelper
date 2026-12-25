@@ -1,411 +1,439 @@
 import {
+  BARGAINS,
+  bubbleAt,
+  CAULDRON_BUBBLES,
+  CLASS_BUBBLES,
+  LAAARRRRYYYY,
+  UNDEVELOPED_COSTS,
+} from "@/shared/alchemy/bubbles";
+import {
+  bonusValue,
+  costBoostPercent,
+  HIGHEST_VIAL,
+  PRISMA_HIGHEST,
+  prismaMultiplier,
+} from "@/shared/alchemy/formulas";
+import {
+  BARLEY_BREW,
+  UNCOUNTED_FOR_MASTERY,
+  VIALS,
+} from "@/shared/alchemy/vials";
+import { dearestNextSalts } from "@/shared/construction/buildings";
+import {
   type AlchemyData,
   BUBBLES_PER_CAULDRON,
-  CAULDRON_FLAT_OFFSET,
   CAULDRON_ORDER,
+  type PrismaMultiplier,
+  type PrismaSource,
+  type Range,
 } from "@/types/alchemy";
-import type { CompanionRawData } from "@/types/raw-json";
-import { isCompanionAcquired } from "./companions";
+import type { CompanionRawData, IdleonRawData } from "@/types/raw-json";
+import { activeCharacterIndex } from "./characters";
+import { companionBonus, isCompanionAcquired } from "./companions";
+import { parseConstructionPayments } from "./construction-save";
+import { openSave, readArray, readNumber, readRecord } from "./save-values";
+import { computeUniqueSushi, rogBonusQTY } from "./sushi-station-formulas";
 
-const PRISMA_FRAGMENTS_INDEX = 383;
-const PRISMA_BUBBLES_INDEX = 384;
+/** Places in `OptLacc`. */
+const TAGS_HELD = 62;
+const PARTICLE_UPGRADES_LEFT = 135;
+const FRAGMENTS = 383;
+const PRISMA_BUBBLES = 384;
+const MERITOCRACY = 453;
 
-// ---------------------------------------------------------------------------
-// Prisma multiplier source helpers
-// Each returns { value: number; present: boolean }.
-// present = false only when the required save field is missing/unparseable.
-// present = true with value = 0 means the feature exists but contributes 0.
-// ---------------------------------------------------------------------------
+/** Places in `CauldronInfo`; 0 to 3 are the levels of the cauldrons. */
+const VIAL_LEVELS = 4;
+const LIQUIDS = 6;
+const BOUGHT = 10;
 
-type SourceResult = { value: number; present: boolean };
+const SALTS = 6;
+/** The storage counts a stack from here on. */
+const GREEN_STACK = 1e7;
 
-// Tesseract upgrade 45 "Pinnacle of Prisma": level * x5 (x5 = 1).
-// Index 45 is in the simple-multiply group (no recursive modifier).
-// Raw save key: Arcane (parsed as number[]).
-function getTesseractPrismaBonus(root: Record<string, unknown>): SourceResult {
-  const arcane = parseArrayValue(root.Arcane);
-  if (!Array.isArray(arcane)) {
-    return { value: 0, present: false };
+/** Alchemy by a Save. null when it is none, or holds neither the levels nor the
+ *  account's options.
+ *  @see docs/game-data/alchemy.md */
+export const parseAlchemy = (save: unknown): AlchemyData | null => {
+  const opened = openSave(save);
+  if (!opened) {
+    return null;
   }
-  const level = toNumber(arcane[45]);
-  return { value: level, present: true };
-}
-
-// Arcade shop index 54 "+{% Prisma Bonuses".
-// Toolbox arcade.ts:18-29: bonus = decay(level, 10, 100) * superBonus * companionBonus
-// - decay: (10 * level) / (level + 100)
-// - superBonus: 2x when level > 100, else 1x (post-level-100 milestone)
-// - companionBonus: 2x when companion 27 ("Spirit Reindeer") is acquired
-// Raw save keys: ArcadeUpg (number[]), companion data (separate Firebase doc).
-function getArcadePrismaBonus(
-  root: Record<string, unknown>,
-  companion: CompanionRawData | null
-): SourceResult {
-  const arcadeUpg = parseArrayValue(root.ArcadeUpg);
-  if (!Array.isArray(arcadeUpg)) {
-    return { value: 0, present: false };
+  const { root, companion } = opened;
+  const options = readArray(root.OptLacc);
+  const cauldrons = readArray(root.CauldronInfo);
+  if (!options?.length && !cauldrons?.length) {
+    return null;
   }
-  const level = toNumber(arcadeUpg[54]);
-  const decay = (10 * level) / (level + 100);
-  const superBonus = level > 100 ? 2 : 1;
-  const companionBonus = isCompanionAcquired(companion, 27) ? 2 : 1;
-  return { value: decay * superBonus * companionBonus, present: true };
-}
 
-// Sushi ROG bonus index 23.
-// getSushiBonus returns researchData[37][23] = 1 if uniqueSushi > 23, else 0.
-// uniqueSushi = highest consecutive sushi tier with tracking value >= 0.
-// Raw save key: Sushi (2-D array); Sushi[5] = uniqueSushiTracking.
-const SUSHI_ROG_BONUS_23 = 1; // research[37][23] from IdleonToolbox website-data.json
-const SUSHI_MAX_TIER = 58;
+  const bubbleLevels = CAULDRON_ORDER.map((_, cauldron) => {
+    const row = rowOf(cauldrons?.[cauldron]);
+    return range(BUBBLES_PER_CAULDRON, (i) => readNumber(row?.[i]));
+  });
+  const vials = rowOf(cauldrons?.[VIAL_LEVELS]);
+  const vialLevels = VIALS.map(({ vial }) => readNumber(vials?.[vial]));
+  const prismatic = readPrismaBubbles(options?.[PRISMA_BUBBLES]);
+  const multiplier = readPrismaMultiplier(root, companion);
+  const valueOf = bubbleValues(bubbleLevels, prismatic, multiplier);
+  const liquids = rowOf(cauldrons?.[LIQUIDS]);
+  const payments = parseConstructionPayments(save);
 
-function getSushiPrismaBonus(root: Record<string, unknown>): SourceResult {
-  const sushiRaw = parseArrayValue(root.Sushi);
-  if (!Array.isArray(sushiRaw)) {
-    return { value: 0, present: false };
+  return {
+    bubbleLevels,
+    prismaFragments: readNumber(options?.[FRAGMENTS]),
+    prismaticBubbleFlatIndices: prismatic,
+    prismaMultiplier: multiplier,
+    discounts: {
+      bargain: readBargains(root, valueOf),
+      costBoost: readCostBoosts(root),
+      barleyBrew: readBarleyBrew(root, options, vialLevels),
+      undevelopedCosts: valueOf(UNDEVELOPED_COSTS) ?? UNKNOWN_PERCENT,
+      tags: readNumber(options?.[TAGS_HELD]),
+      achievement: isAchieved(root, 108),
+    },
+    tagsBoughtToday: readNumber(rowOf(cauldrons?.[BOUGHT])?.[10]),
+    // Without its level: from no Bubble to its limit in a Prisma bubble.
+    extraLevels: valueOf(LAAARRRRYYYY) ?? {
+      least: 0,
+      most: bubbleAt(LAAARRRRYYYY)!.x1 * PRISMA_HIGHEST,
+    },
+    vialLevels,
+    particles: readNumber(readArray(root.Divinity)?.[39]),
+    particleUpgradesLeft: readNumber(options?.[PARTICLE_UPGRADES_LEFT]),
+    boron: readNumber(readArray(root.Atoms)?.[4]),
+    liquids: range(4, (i) => {
+      const amount = readNumber(liquids?.[i]);
+      return amount !== null && amount < 0 ? "locked" : amount;
+    }),
+    storage: readStorage(root),
+    uncountedStacks: readUncountedStacks(root),
+    buildingSalts: payments
+      ? dearestNextSalts(payments)
+      : range(SALTS, () => null),
+  };
+};
+
+const range = <T>(length: number, of: (index: number) => T): T[] =>
+  Array.from({ length }, (_, i) => of(i));
+
+const known = (value: number): Range => ({ least: value, most: value });
+
+/** A list of the Save that is one, or an object with number keys. */
+const rowOf = (value: unknown): Record<number, unknown> | null =>
+  readArray(value) ?? readRecord(value);
+
+const at = (value: unknown, ...indexes: number[]): unknown => {
+  let current = value;
+  for (const index of indexes) {
+    current = rowOf(current)?.[index];
   }
-  const uniqueSushiTracking = parseArrayValue(sushiRaw[5]);
-  if (!Array.isArray(uniqueSushiTracking)) {
-    return { value: 0, present: false };
+  return current;
+};
+
+const isAchieved = (root: IdleonRawData, achievement: number) => {
+  const state = readNumber(at(root.AchieveReg, achievement));
+  return state === null ? null : state === -1;
+};
+
+// ── Bubbles ─────────────────────────────────────────────────────────────────
+
+/** The game's letters for the four cauldrons. */
+const CAULDRON_LETTERS = "_abc";
+
+/** "_16,a3,": the letter of a cauldron, the place in it, a comma. The field
+ *  starts as the number 0, which can stay in front of the first. */
+const readPrismaBubbles = (value: unknown): ReadonlySet<number> | null => {
+  if (typeof value !== "string") {
+    return value === 0 ? new Set() : null;
   }
-  let uniqueSushi = 0;
-  for (let i = 0; i <= SUSHI_MAX_TIER; i++) {
-    if ((uniqueSushiTracking[i] ?? -1) >= 0) {
-      uniqueSushi = i + 1;
-    } else {
-      break;
+  const found = [...value.matchAll(/([_abc])(\d+)(?!\d)/g)].map(
+    ([, letter, place]) => ({
+      cauldron: CAULDRON_LETTERS.indexOf(letter!),
+      place: Number(place),
+    })
+  );
+  return new Set(
+    found
+      .filter(({ place }) => place < BUBBLES_PER_CAULDRON)
+      .map(({ cauldron, place }) => cauldron * BUBBLES_PER_CAULDRON + place)
+  );
+};
+
+type BubbleValue = (flatIndex: number) => Range | null;
+
+/** What Bubbles give by themselves, without what other Bubbles do to them;
+ *  null for one whose level cannot be read. */
+const bubbleValues =
+  (
+    levels: AlchemyData["bubbleLevels"],
+    prismatic: ReadonlySet<number> | null,
+    multiplier: PrismaMultiplier
+  ): BubbleValue =>
+  (flatIndex) => {
+    const bubble = bubbleAt(flatIndex)!;
+    const level =
+      levels[CAULDRON_ORDER.indexOf(bubble.cauldron)]![bubble.indexInCauldron]!;
+    if (level === null) {
+      return null;
     }
-  }
-  const bonus = uniqueSushi > 23 ? SUSHI_ROG_BONUS_23 : 0;
-  return { value: bonus, present: true };
-}
+    const value = bonusValue(bubble, level);
+    const prisma = prismatic?.has(flatIndex);
+    return {
+      least: value * (prisma ? multiplier.value : 1),
+      most: value * (prisma === false ? 1 : multiplier.most),
+    };
+  };
 
-// Trophy23: +10% when Trophy23 has been looted (is in the slab/looty list).
-// Raw save key: Cards (array where [1] is lootyRaw) or Cards1 (JSON string).
-function getTrophyPrismaBonus(root: Record<string, unknown>): SourceResult {
-  const cardsArr = parseArrayValue(root.Cards);
-  let lootyRaw: unknown;
-  if (Array.isArray(cardsArr)) {
-    lootyRaw = cardsArr[1];
-  } else {
-    lootyRaw = parseArrayValue(root.Cards1);
-  }
-  if (!Array.isArray(lootyRaw)) {
-    return { value: 0, present: false };
-  }
-  const bonus = (lootyRaw as unknown[]).includes("Trophy23") ? 10 : 0;
-  return { value: bonus, present: true };
-}
+// ── Discounts ───────────────────────────────────────────────────────────────
 
-// Gaming Palette index 28 "+#% higher Prisma Bubble bonus".
-// Formula (paletteType === 1): bonus = (level / (level + 25)) * x4 * paletteGlobalMulti
-// where x4 = 6, paletteGlobalMulti = (1 + legendBonus10/100) * (1 + 0.5 * bossDefeated8).
-// legendBonus10 = 25 * Spelunk[18][10] (legend talent 10, x2 = 25).
-// bossDefeated8 = Spelunk[0][8] > 0.
-// No superbit doubling applies to palette index 28 (map covers 25,13,31,18,3,12).
-// Raw save key: Spelunk (parsed as 2-D array).
-function getPalettePrismaBonus(root: Record<string, unknown>): SourceResult {
-  const spelunkRaw = parseArrayValue(root.Spelunk);
-  if (!Array.isArray(spelunkRaw)) {
-    return { value: 0, present: false };
-  }
-  const palette9 = parseArrayValue(spelunkRaw[9]);
-  if (!Array.isArray(palette9)) {
-    return { value: 0, present: false };
-  }
-  const spelunkValue = toNumber(palette9[28]);
+const UNKNOWN_PERCENT: Range = { least: 0, most: 100 };
 
-  const legendTalentsRaw = parseArrayValue(spelunkRaw[18]);
-  const legendLevel10 = Array.isArray(legendTalentsRaw)
-    ? toNumber(legendTalentsRaw[10])
-    : 0;
-  const legendBonus10 = 25 * legendLevel10;
+/** The classes, by the game's numbers, that the class Bubble of each cauldron
+ *  works for: warriors, archers, mages. */
+const CLASSES = [
+  [7, 17],
+  [18, 29],
+  [30, 41],
+] as const;
 
-  const bosses0 = parseArrayValue(spelunkRaw[0]);
-  const bossDefeated8 = Array.isArray(bosses0)
-    ? toNumber(bosses0[8]) > 0
-    : false;
+const readBargains = (root: IdleonRawData, valueOf: BubbleValue): Range[] => {
+  const active = activeCharacterIndex(root);
+  const playedClass =
+    active === null ? null : readNumber(root[`CharacterClass_${active}`]);
 
-  const paletteGlobalMulti =
-    (1 + legendBonus10 / 100) * (1 + 0.5 * (bossDefeated8 ? 1 : 0));
-  const bonus = (spelunkValue / (spelunkValue + 25)) * 6 * paletteGlobalMulti;
-  return { value: bonus, present: true };
-}
-
-// Ethereal Sigils: 0.2% per active ethereal (or eclectic) sigil.
-// CauldronP2W[4] is a flat [progress, unlocked, progress, unlocked, ...] array.
-// unlocked === 3 -> ethereal, unlocked === 4 -> eclectic (both count).
-// Raw save key: CauldronP2W.
-function getEtherealSigilsBonus(root: Record<string, unknown>): SourceResult {
-  const cauldronP2W = parseArrayValue(root.CauldronP2W);
-  if (!Array.isArray(cauldronP2W)) {
-    return { value: 0, present: false };
-  }
-  const sigilsData = parseArrayValue(cauldronP2W[4]);
-  if (!Array.isArray(sigilsData)) {
-    return { value: 0, present: false };
-  }
-  let count = 0;
-  for (let i = 1; i < sigilsData.length; i += 2) {
-    const unlocked = toNumber(sigilsData[i]);
-    if (unlocked === 3 || unlocked === 4) {
-      count++;
+  return BARGAINS.map((bargain, cauldron) => {
+    const value = valueOf(bargain);
+    if (value === null) {
+      return UNKNOWN_PERCENT;
     }
-  }
-  return { value: 0.2 * count, present: true };
-}
-
-// Exotic Market index 48 "PRISMA_PETAL": +{% Prisma Bubble Bonus (type === 1).
-// Formula: baseValue * (level / (1000 + level)) where baseValue = 2.
-// level stored at FarmUpg[20 + 48] = FarmUpg[68].
-// Raw save key: FarmUpg.
-const EXOTIC_MARKET_48_BASE = 2;
-
-function getExoticMarketBonus(root: Record<string, unknown>): SourceResult {
-  const farmUpg = parseArrayValue(root.FarmUpg);
-  if (!Array.isArray(farmUpg)) {
-    return { value: 0, present: false };
-  }
-  const level = toNumber(farmUpg[68]);
-  const bonus = EXOTIC_MARKET_48_BASE * (level / (1000 + level));
-  return { value: bonus, present: true };
-}
-
-// Legend Talent 36 "Wowa Woowa": +{% higher Prisma and Exalted bonuses.
-// bonus = x2 * level = 3 * level.
-// legendTalentsRaw = Spelunk[18].
-// Raw save key: Spelunk.
-function getLegendTalentPrismaBonus(
-  root: Record<string, unknown>
-): SourceResult {
-  const spelunkRaw = parseArrayValue(root.Spelunk);
-  if (!Array.isArray(spelunkRaw)) {
-    return { value: 0, present: false };
-  }
-  const legendTalentsRaw = parseArrayValue(spelunkRaw[18]);
-  if (!Array.isArray(legendTalentsRaw)) {
-    return { value: 0, present: false };
-  }
-  const level = toNumber(legendTalentsRaw[36]);
-  return { value: 3 * level, present: true };
-}
-
-// Companion 88: +50 prisma-multi percent points when acquired.
-// Toolbox tesseract.ts:515: `companionBonus = isCompanionBonusActive(account, 88) ? 1 : 0`
-// then `+ 50 * companionBonus` in the additive sum.
-function getCompanionPrismaBonus(
-  companion: CompanionRawData | null
-): SourceResult {
-  if (companion === null) {
-    return { value: 0, present: false };
-  }
-  const active = isCompanionAcquired(companion, 88);
-  return { value: active ? 50 : 0, present: true };
-}
-
-// ---------------------------------------------------------------------------
-// Main computation
-// ---------------------------------------------------------------------------
-
-const PRISMA_BASE = 2;
-const PRISMA_CAP = 4;
-
-function computePrismaMultiplier(
-  root: Record<string, unknown>,
-  companion: CompanionRawData | null
-): AlchemyData["prismaMultiplier"] {
-  const sources = {
-    tesseract: getTesseractPrismaBonus(root),
-    arcade: getArcadePrismaBonus(root, companion),
-    sushi: getSushiPrismaBonus(root),
-    trophy: getTrophyPrismaBonus(root),
-    palette: getPalettePrismaBonus(root),
-    etherealSigils: getEtherealSigilsBonus(root),
-    exoticMarket: getExoticMarketBonus(root),
-    legendTalent: getLegendTalentPrismaBonus(root),
-    companion: getCompanionPrismaBonus(companion),
-  } as const;
-
-  const total = Object.values(sources).reduce((acc, s) => acc + s.value, 0);
-  const value = Math.min(PRISMA_CAP, PRISMA_BASE + total / 100);
-
-  const missing: string[] = [];
-  for (const [name, result] of Object.entries(sources)) {
-    if (!result.present) {
-      missing.push(name);
+    const classes = CLASSES[cauldron];
+    // Yellow Bargain has neither of the two Bubbles.
+    if (!classes) {
+      return value;
     }
-  }
+    const forCauldron = valueOf(CAULDRON_BUBBLES[cauldron]!);
+    const forClass = valueOf(CLASS_BUBBLES[cauldron]!);
+    if (forCauldron === null || forClass === null) {
+      return { least: value.least, most: UNKNOWN_PERCENT.most };
+    }
+    const itsClass =
+      playedClass === null
+        ? null
+        : playedClass >= classes[0] && playedClass <= classes[1];
+    return {
+      least:
+        value.least *
+        Math.max(1, forCauldron.least) *
+        (itsClass ? Math.max(1, forClass.least) : 1),
+      most:
+        value.most *
+        Math.max(1, forCauldron.most) *
+        (itsClass === false ? 1 : Math.max(1, forClass.most)),
+    };
+  });
+};
 
+/** The third of the four Boosts of each cauldron. */
+const readCostBoosts = (root: IdleonRawData): Range[] =>
+  CAULDRON_ORDER.map((_, cauldron) => {
+    const level = readNumber(at(root.CauldUpgLVs, 4 * cauldron + 2));
+    return level === null ? UNKNOWN_PERCENT : known(costBoostPercent(level));
+  });
+
+/** The levels of Vial Overtune in the vault, and what one of them adds. */
+const VAULT_VIALS = { place: 42, highest: 3, percent: 10 };
+/** From this Rift level on each Vial at the highest level raises all. */
+const MASTERY_RIFT = 35;
+const MASTERY_PERCENT = 2;
+
+const readBarleyBrew = (
+  root: IdleonRawData,
+  options: unknown[] | null,
+  vialLevels: (number | null)[]
+): Range => {
+  const level = vialLevels[BARLEY_BREW]!;
+  if (level === null) {
+    return UNKNOWN_PERCENT;
+  }
+  if (level === 0) {
+    return known(0);
+  }
+  const rift = readNumber(at(root.Rift, 0));
+  const counted = vialLevels.filter((_, i) => i !== UNCOUNTED_FOR_MASTERY);
+  const crowns = (unknown: boolean) =>
+    counted.filter((one) => (one === null ? unknown : one >= HIGHEST_VIAL))
+      .length * MASTERY_PERCENT;
+  const vault = readNumber(at(root.UpgVault, VAULT_VIALS.place));
+  const byAll = {
+    least:
+      (rift !== null && rift >= MASTERY_RIFT ? crowns(false) : 0) +
+      (vault ?? 0) * VAULT_VIALS.percent,
+    most:
+      (rift === null || rift >= MASTERY_RIFT ? crowns(true) : 0) +
+      (vault ?? VAULT_VIALS.highest) * VAULT_VIALS.percent,
+  };
+  const value = bonusValue(VIALS[BARLEY_BREW]!, level);
+  // Whether a lab bonus is on turns on where the characters stand in the lab,
+  // which the Save does not say: x1 or x2.
+  const least = value * (1 + byAll.least / 100);
+  const most = 2 * value * (1 + byAll.most / 100);
+  // How much the week's Meritocracy adds is not worked out; which one it is
+  // the Save says.
+  const meritocracy = readNumber(options?.[MERITOCRACY]);
+  return {
+    least,
+    most:
+      meritocracy !== null && meritocracy !== 20
+        ? most
+        : Math.max(most, UNKNOWN_PERCENT.most),
+  };
+};
+
+// ── Storage ─────────────────────────────────────────────────────────────────
+
+const chestSlots = (
+  root: IdleonRawData
+): { item: string; amount: number | null }[] | null => {
+  const items = readArray(root.ChestOrder);
+  const amounts = readArray(root.ChestQuantity);
+  return items?.length && amounts?.length
+    ? items.map((item, slot) => ({
+        item: String(item),
+        amount: readNumber(amounts[slot]),
+      }))
+    : null;
+};
+
+const readStorage = (root: IdleonRawData): AlchemyData["storage"] => {
+  const slots = chestSlots(root);
+  if (slots === null) {
+    return null;
+  }
+  const storage: Record<string, number | null> = {};
+  for (const { item, amount } of slots) {
+    const before = storage[item] === undefined ? 0 : storage[item];
+    storage[item] = before === null || amount === null ? null : before + amount;
+  }
+  return storage;
+};
+
+const readUncountedStacks = (root: IdleonRawData): string[] | null => {
+  const slots = chestSlots(root);
+  const counted = readArray(root.GreenStacks);
+  return slots && counted
+    ? [
+        ...new Set(
+          slots
+            .filter(
+              ({ item, amount }) =>
+                amount !== null &&
+                amount >= GREEN_STACK &&
+                !counted.includes(item)
+            )
+            .map(({ item }) => item)
+        ),
+      ]
+    : null;
+};
+
+// ── What multiplies a Prisma bubble ─────────────────────────────────────────
+
+const readPrismaMultiplier = (
+  root: IdleonRawData,
+  companion: CompanionRawData | null
+): PrismaMultiplier => {
+  const sushi = readArray(root.Sushi);
+  const jellyBosses = readNumber(at(root.Research, 7, 9));
+  const legend = readNumber(at(root.Spelunk, 18, 36));
+  const breakdown: Record<PrismaSource, number | null> = {
+    tesseract: readNumber(at(root.Arcane, 45)),
+    arcade: arcadePercent(root, companion),
+    sushi: readArray(sushi?.[5])
+      ? rogBonusQTY(23, computeUniqueSushi(sushi))
+      : null,
+    jellyOperator: jellyBosses === null ? null : jellyBosses > 36 ? 1 : 0,
+    trophy: trophyPercent(root),
+    palette: palettePercent(root),
+    etherealSigils: sigilPercent(root),
+    exoticMarket: exoticMarketPercent(root),
+    legendTalent: legend === null ? null : Math.round(3 * legend),
+    companion: companion && 50 * companionBonus(root, companion, 88).bonus,
+  };
+  const names = Object.keys(breakdown) as PrismaSource[];
+  const missing = names.filter((name) => breakdown[name] === null);
+  const value = prismaMultiplier(
+    names.reduce((sum, name) => sum + (breakdown[name] ?? 0), 0)
+  );
   return {
     value,
-    breakdown: {
-      tesseract: sources.tesseract.value,
-      arcade: sources.arcade.value,
-      sushi: sources.sushi.value,
-      trophy: sources.trophy.value,
-      palette: sources.palette.value,
-      etherealSigils: sources.etherealSigils.value,
-      exoticMarket: sources.exoticMarket.value,
-      legendTalent: sources.legendTalent.value,
-      companion: sources.companion.value,
-    },
+    most: missing.length > 0 ? PRISMA_HIGHEST : value,
+    breakdown,
     missing,
   };
-}
+};
 
-export function parseAlchemy(parsedJson: unknown): AlchemyData | null {
-  if (!parsedJson || typeof parsedJson !== "object") {
-    return null;
+const arcadePercent = (
+  root: IdleonRawData,
+  companion: CompanionRawData | null
+): number | null => {
+  const level = readNumber(at(root.ArcadeUpg, 54));
+  if (level === null || companion === null) {
+    return level === 0 ? 0 : null;
   }
-
-  const candidate = parsedJson as Record<string, unknown>;
-  const dataCandidate = candidate.data;
-  const root: Record<string, unknown> =
-    dataCandidate &&
-    typeof dataCandidate === "object" &&
-    !Array.isArray(dataCandidate)
-      ? (dataCandidate as Record<string, unknown>)
-      : candidate;
-  // Companion data lives in the sibling `companion` field of the envelope
-  // (sourced from `_comp/{uid}` in Realtime DB). Some prisma bonuses
-  // (arcade companion 27, prisma companion 88) require it.
-  const companion =
-    candidate.companion && typeof candidate.companion === "object"
-      ? (candidate.companion as CompanionRawData)
-      : null;
-
-  const accountOptions = parseArrayValue(root.OptLacc);
-  if (!Array.isArray(accountOptions)) {
-    return null;
-  }
-
-  const prismaFragments = toNumber(accountOptions[PRISMA_FRAGMENTS_INDEX]);
-  const prismaticBubbleFlatIndices = parsePrismaticCsv(
-    accountOptions[PRISMA_BUBBLES_INDEX]
+  // The game doubles exactly at 101, and raises 102 further.
+  const byLevel =
+    level === 101
+      ? 2
+      : level === 102
+        ? Math.min(10, 6 + companionBonus(root, companion, 178).bonus)
+        : 1;
+  return (
+    bonusValue({ curve: "decay", x1: 10, x2: 100 }, level) *
+    byLevel *
+    (isCompanionAcquired(companion, 27) ? 2 : 1)
   );
-  const bubbleLevels = parseBubbleLevels(root.CauldronInfo);
+};
 
-  return {
-    prismaFragments,
-    prismaticBubbleFlatIndices,
-    bubbleLevels,
-    prismaMultiplier: computePrismaMultiplier(root, companion),
-  };
-}
+const trophyPercent = (root: IdleonRawData): number | null => {
+  const slab = readArray(at(root.Cards, 1)) ?? readArray(root.Cards1);
+  return slab?.length ? (slab.includes("Trophy23") ? 10 : 0) : null;
+};
 
-// IdleonToolbox's `number2letter` ordering. The game stores prismatic bubble
-// identifiers as `<cauldronLetter><indexInCauldron>` strings — e.g. "_16" is
-// power slot 16, "a3" is quicc slot 3, "b0" is high-iq slot 0, "c5" is kazam
-// slot 5. The full CSV looks like "_16,a3,b16,c5,".
-const CAULDRON_LETTERS: readonly string[] = ["_", "a", "b", "c"];
-
-// The save's raw CSV sometimes has stray leading characters (we've observed
-// a leading "0" before the first id, e.g. "0c9,c2,b1,..."). Toolbox sidesteps
-// this by doing substring search (indexOf("c9,")) rather than splitting on
-// commas. We mirror that tolerance by extracting every `<letter><digits>`
-// token globally, ignoring whatever sits between or around them.
-function parsePrismaticCsv(raw: unknown): ReadonlySet<number> {
-  if (typeof raw !== "string") {
-    return new Set();
+const palettePercent = (root: IdleonRawData): number | null => {
+  const points = readNumber(at(root.Spelunk, 9, 28));
+  if (points === null || points === 0) {
+    return points;
   }
-  const out = new Set<number>();
-  const tokens = raw.match(/[a-zA-Z_]+\d+/g) ?? [];
-  for (const token of tokens) {
-    const flatIndex = parsePrismaticToken(token);
-    if (flatIndex !== null) {
-      out.add(flatIndex);
-    }
-  }
-  return out;
-}
+  const legend = readNumber(at(root.Spelunk, 18, 10));
+  const lore = readNumber(at(root.Spelunk, 0, 8));
+  const more = readNumber(at(root.Spelunk, 49, 28));
+  return legend === null || lore === null || more === null
+    ? null
+    : bonusValue({ curve: "decay", x1: 6, x2: 25 }, points) *
+        (1 + 0.25 * legend) *
+        Math.max(1, 1 + more + Math.floor(more / 2)) *
+        (lore >= 1 ? 1.5 : 1);
+};
 
-// "_16" -> 16, "a3" -> 38, "b16" -> 86, "c0" -> 105.
-// Returns null when the token doesn't match the expected shape or the cauldron
-// letter is unknown (we silently drop unknowns rather than mismapping them).
-function parsePrismaticToken(token: string): number | null {
-  const match = token.match(/^([a-zA-Z_]+)(\d+)$/);
-  if (!match) {
+/** 0.2 for each Sigil that has opened its third tier: charge and tier take
+ *  turns in the list. */
+const sigilPercent = (root: IdleonRawData): number | null => {
+  const tiers = readArray(at(root.CauldronP2W, 4))
+    ?.filter((_, i) => i % 2 === 1)
+    .map(readNumber);
+  return tiers?.length && !tiers.includes(null)
+    ? 0.2 * tiers.filter((tier) => tier !== null && tier >= 3).length
+    : null;
+};
+
+const exoticMarketPercent = (root: IdleonRawData): number | null => {
+  const level = readNumber(at(root.FarmUpg, 68));
+  if (level === null) {
     return null;
   }
-  const letter = match[1] ?? "";
-  const slot = Number(match[2]);
-  if (!Number.isFinite(slot)) {
-    return null;
-  }
-  const cauldronIdx = CAULDRON_LETTERS.indexOf(letter);
-  if (cauldronIdx < 0 || cauldronIdx >= CAULDRON_ORDER.length) {
-    return null;
-  }
-  const cauldron = CAULDRON_ORDER[cauldronIdx];
-  if (!cauldron) {
-    return null;
-  }
-  return CAULDRON_FLAT_OFFSET[cauldron] + slot;
-}
+  const doubled = readArray(at(root.Spelunk, 50));
+  return level > 0 && doubled === null
+    ? null
+    : bonusValue({ curve: "decay", x1: 2, x2: 1000 }, level) *
+        (doubled?.some((one) => readNumber(one) === 48) ? 2 : 1);
+};
 
-function parseBubbleLevels(raw: unknown): number[][] {
-  const arr = parseArrayValue(raw);
-  if (!Array.isArray(arr)) {
-    return CAULDRON_ORDER.map(() => emptyCauldronLevels());
-  }
-  return CAULDRON_ORDER.map((_, idx) => {
-    // Mirrors IdleonToolbox's createArrayOfArrays: the save serializes the
-    // per-cauldron level vectors as objects with numeric keys (e.g.
-    // { "0": 12, "1": 7, ..., length: 35 }) when stored, so we coerce via
-    // Object.values when the inner element isn't already an array.
-    const row = arr[idx];
-    const levels = coerceRow(row);
-    if (!levels) {
-      return emptyCauldronLevels();
-    }
-    const out: number[] = [];
-    for (let i = 0; i < BUBBLES_PER_CAULDRON; i++) {
-      out.push(toNumber(levels[i]));
-    }
-    return out;
-  });
-}
-
-function coerceRow(value: unknown): unknown[] | null {
-  if (Array.isArray(value)) {
-    return value;
-  }
-  if (typeof value === "string") {
-    try {
-      const parsed = JSON.parse(value);
-      return Array.isArray(parsed) ? parsed : coerceRow(parsed);
-    } catch {
-      return null;
-    }
-  }
-  if (value && typeof value === "object") {
-    const obj = value as Record<string, unknown>;
-    // Drop the spurious `length` key the game sometimes stamps onto
-    // object-shaped arrays, matching Toolbox's `delete object?.length`.
-    const { length: _length, ...rest } = obj;
-    return Object.values(rest);
-  }
-  return null;
-}
-
-function emptyCauldronLevels(): number[] {
-  return Array.from({ length: BUBBLES_PER_CAULDRON }, () => 0);
-}
-
-function parseArrayValue(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value;
-  }
-  if (typeof value === "string") {
-    try {
-      return JSON.parse(value);
-    } catch {
-      return null;
-    }
-  }
-  return null;
-}
-
-function toNumber(value: unknown): number {
-  return Number(value ?? 0) || 0;
-}

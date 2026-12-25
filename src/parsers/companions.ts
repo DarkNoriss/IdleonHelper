@@ -65,6 +65,12 @@ export const COMPANIONS = {
     effect:
       "Opens Cooking Mastery without the Rift, with more of its EXP and points.",
   },
+  88: {
+    name: "rift4",
+    bonus: 1,
+    upgradedBonus: 1.5,
+    effect: "+50% x bonus to the multiplier of Prisma bubbles.",
+  },
   147: {
     name: "Mantaray",
     bonus: 50,
@@ -83,6 +89,13 @@ export const COMPANIONS = {
     upgradedBonus: 1,
     effect:
       "+10 Research Points, +20% Research AFK rate, Research EXP x2, +1 Lens. Upgraded adds +5 points, +10% AFK rate, EXP x3 instead of x2.",
+  },
+  178: {
+    name: "w7c3",
+    bonus: 1,
+    upgradedBonus: 2,
+    effect:
+      "An Arcade bonus at level 102 is x(6 + bonus), at most x10, instead of x6.",
   },
 } as const satisfies Record<
   number,

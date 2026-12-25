@@ -5,6 +5,8 @@ export type RowStatus =
   | "next"
   | "locked"
   | "queued"
+  /** The Save does not say how far the Bubble is. */
+  | "unread"
   | "unknown"
   | "ambiguous";
 
@@ -37,6 +39,7 @@ const STATUS_LABEL: Record<RowStatus, string> = {
   next: "next",
   locked: "needs-unlock",
   queued: "queued",
+  unread: "unknown",
   unknown: "unknown-name",
   ambiguous: "ambiguous",
 };
@@ -46,6 +49,7 @@ const STATUS_CLASS: Record<RowStatus, string> = {
   next: "text-amber",
   locked: "text-rose-300",
   queued: "text-text-dim",
+  unread: "text-text-dim",
   unknown: "text-amber",
   ambiguous: "text-amber",
 };

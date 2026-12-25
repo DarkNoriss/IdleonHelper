@@ -25,9 +25,13 @@ export const PrismaToolbar = ({
   }
 
   const { prismaFragments, prismaMultiplier } = alchemy;
-  const hasMissing = prismaMultiplier.missing.length > 0;
-  const multiplierLabel = `${hasMissing ? "≥" : ""}${prismaMultiplier.value.toFixed(2)}x`;
-  const progressLabel = totalCount > 0 ? `${doneCount}/${totalCount}` : "—";
+  const multiplierLabel = `${prismaMultiplier.missing.length > 0 ? "≥" : ""}${prismaMultiplier.value.toFixed(2)}x`;
+  const progressLabel =
+    alchemy.prismaticBubbleFlatIndices === null
+      ? "unknown"
+      : totalCount > 0
+        ? `${doneCount}/${totalCount}`
+        : "—";
 
   return (
     <div className="mb-2.5 rounded-[5px] border border-border bg-panel p-2.5 font-mono text-[11px]">
@@ -35,7 +39,11 @@ export const PrismaToolbar = ({
       <div className="mb-2 flex flex-wrap items-baseline gap-x-6 gap-y-1">
         <Stat
           label="fragments"
-          value={Math.floor(prismaFragments).toLocaleString()}
+          value={
+            prismaFragments === null
+              ? "unknown"
+              : Math.floor(prismaFragments).toLocaleString()
+          }
         />
         <Stat label="multiplier" value={multiplierLabel} />
         <Stat label="progress" value={progressLabel} />
