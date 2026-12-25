@@ -621,6 +621,8 @@ export type DueInput = {
   now: number;
   /** All on when left out. */
   switches?: ConstructionSwitches;
+  /** Of the collecting only the day's Jewel Cogs count, not the hunt. */
+  jewelCogsOnly?: boolean;
   holds?: { trash?: Hold | null; board?: Hold | null };
 };
 
@@ -630,6 +632,7 @@ export const decideDue = ({
   plan,
   now,
   switches = ALL_JOBS,
+  jewelCogsOnly = false,
   holds = {},
 }: DueInput): Verdicts => {
   const unlessHeld = (hold: Hold | null | undefined, verdict: Verdict) =>
@@ -651,7 +654,9 @@ export const decideDue = ({
       unlessHeld(holds.trash, trashDue(save, plan))
     ),
     board: unlessOff("board", () => unlessHeld(holds.board, boardDue(plan))),
-    collect: unlessOff("collect", () => collectDue(save)),
+    collect: unlessOff("collect", () =>
+      jewelCogsOnly ? jewelCogsDue(save) : collectDue(save)
+    ),
   };
 };
 

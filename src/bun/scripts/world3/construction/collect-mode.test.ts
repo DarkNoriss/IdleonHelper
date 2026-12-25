@@ -4,7 +4,7 @@ import { sampleConstruction } from "../../../../shared/construction/testing/samp
 import type { RawJson } from "../../../../types/raw-json";
 import type { JewelCogsSeen } from "../../../../types/scripts";
 import { createCogMemory } from "./cog-memory";
-import { runCollect } from "./collect-mode";
+import { collect, noneCollected, runCollect } from "./collect-mode";
 import { type CogsOptions, createCogsSim } from "./testing/cogs-sim";
 
 const EVERY_PLACE = Array.from({ length: 120 }, (_, spare) => spare);
@@ -154,6 +154,46 @@ describe("what it takes", () => {
     expect(run.cogs.did.length).toBeLessThanOrEqual(
       Math.max(0, sparePlacesUsable.atLeast - 12 - KEPT_FREE)
     );
+  });
+});
+
+describe("Jewel Cogs alone", () => {
+  const collectJewels = async (
+    options: Parameters<typeof sim>[0]
+  ): Promise<ReturnType<typeof sim>> => {
+    const run = sim(options);
+    const saved = sampleConstruction(
+      run.deps.save.latest()!.save.data as Record<string, unknown>
+    );
+    await collect(
+      { ...run.deps, memory: run.memory },
+      saved,
+      KEPT_FREE,
+      noneCollected(),
+      true
+    );
+    return run;
+  };
+
+  test("all of them, and no other Cog though there is room", async () => {
+    const run = await collectJewels({ jewelCogsLeft: 2, taken: 3 });
+    expect(run.cogs.did).toEqual(["jewel to 100", "jewel to 101"]);
+    expect(said(run)).toContain("no Jewel Cog is left today");
+  });
+
+  test("none with too few Ulti Cogs waiting: it would be one of those", async () => {
+    const run = await collectJewels({
+      jewelCogsLeft: 2,
+      taken: 3,
+      waiting: [55, 34, 26, 5],
+    });
+    expect(run.cogs.did).toEqual([]);
+    expect(said(run)).toContain("no more Jewel Cog can be taken now");
+  });
+
+  test("none when it is not known whether one is left", async () => {
+    const run = await collectJewels({ jewelCogsLeft: 2, taken: "x" });
+    expect(run.cogs.did).toEqual([]);
   });
 });
 
