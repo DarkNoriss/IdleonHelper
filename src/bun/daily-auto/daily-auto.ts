@@ -66,8 +66,9 @@ export type DailyAutoDeps = {
     QueueEngine,
     "get" | "isAuto" | "enqueue" | "remove" | "runNext" | "goOn"
   >;
-  /** The args an Auto is started with, as the player set it; null when the app
-   *  does not know them: then it is not started. */
+  /** The args an Auto is started with, as its page has them now; null until the
+   *  window has told. Never defaults: they may spend what the player switched
+   *  off (ADR 0094). */
   argsOf: (scriptId: string) => readonly unknown[] | null;
   file: string;
   mark: OwnerMark;
@@ -224,6 +225,8 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
   /** The steps whose Run did a part while something else of the Script was in
    *  the Queue: they are asked for again once that is gone. */
   const partly = new Set<string>();
+  /** The step to play next has an Auto that cannot be started yet. */
+  let waitsForSettings = false;
   /** Why a step is not decided yet, for the player to read. */
   const notes = new Map<string, string>();
   let moreTimer: ReturnType<typeof setTimeout> | null = null;
@@ -390,20 +393,21 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
   // ── The Autos in the Queue ───────────────────────────────────────────────
 
   /** Starts the Autos that turning it on is to start; one that is in the Queue
-   *  is used. */
+   *  is used, and one whose settings are not known stays to be started. */
   const startAutos = (): void => {
+    const unknown: string[] = [];
     for (const scriptId of kept.toStart) {
-      const args = argsOf(scriptId);
       if (autoOf(scriptId) !== null) {
         continue;
       }
+      const args = argsOf(scriptId);
       if (args === null) {
-        log("warn", `${scriptId} is not started: its settings are not known`);
-        continue;
+        unknown.push(scriptId);
+      } else {
+        queue.enqueue(scriptId as keyof ScriptMap, [...args]);
       }
-      queue.enqueue(scriptId as keyof ScriptMap, [...args]);
     }
-    kept = { ...kept, toStart: [] };
+    kept = { ...kept, toStart: unknown };
   };
 
   /** Puts an Auto in the Queue for its step of today alone; null when it cannot. */
@@ -690,6 +694,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       return;
     }
     readList(settled);
+    waitsForSettings = false;
     for (;;) {
       const next = choose();
       if (next === null) {
@@ -712,9 +717,21 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
         continue;
       }
       const isMore = recordOf(kept.day, step).state === "more";
+      const isToStart =
+        autoOf(step.script.id) === null &&
+        !isMore &&
+        (once !== null || kept.toStart.includes(step.script.id));
+      if (isToStart && argsOf(step.script.id) === null) {
+        waitsForSettings = true;
+        notes.set(
+          step.id,
+          "it waits for the app's window to tell the settings of its Auto"
+        );
+        return;
+      }
       const item =
         autoOf(step.script.id) ??
-        (once !== null && !isMore ? borrow(step) : null);
+        (isToStart ? borrow(step) : null);
       if (!isWritten) {
         return;
       }
@@ -725,10 +742,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       setStep(step, {
         ...recordOf(kept.day, step),
         state: "skipped",
-        why:
-          argsOf(step.script.id) === null
-            ? "the settings of its Auto are not known; open its page once"
-            : NOT_IN_QUEUE,
+        why: NOT_IN_QUEUE,
         againAt: null,
         endedAt: now(),
       });
@@ -841,6 +855,9 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       goSoon();
     },
 
+    /** The window told the settings of an Auto. */
+    settingsCame: goSoon,
+
     /** The next Save may be another account's. */
     signedOut: (): void => {
       today = null;
@@ -943,8 +960,8 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       if (!isWritten || today === null || !(kept.isOn || once === "playing")) {
         return false;
       }
-      // Without a list nothing is asked for, and nothing would let go.
-      if (list?.kind === "failed") {
+      // Nothing is asked for then, and nothing might let go.
+      if (list?.kind === "failed" || waitsForSettings) {
         return false;
       }
       if (betweenTimer !== null && settledList(list) === null) {

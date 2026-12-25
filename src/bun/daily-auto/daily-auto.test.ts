@@ -98,6 +98,7 @@ const startApp = ({
   const ran: string[] = [];
   const says: Record<string, DueState> = {};
   const byRun = new Set<string>();
+  let hasSettings = knowsArgs;
   let isBlocked = false;
   let isDead = false;
   let holdsAnswer = false;
@@ -156,7 +157,7 @@ const startApp = ({
   const daily = createDailyAuto({
     steps,
     queue: engine,
-    argsOf: (id) => (knowsArgs ? ["auto", { of: id }] : null),
+    argsOf: (id) => (hasSettings ? ["auto", { of: id }] : null),
     file: file(),
     mark,
     publish: (state) => states.push(state),
@@ -303,6 +304,11 @@ const startApp = ({
     states,
     byRun,
     worker,
+    /** The window tells the settings of the Autos. */
+    settingsCome: () => {
+      hasSettings = true;
+      daily.settingsCame();
+    },
     update,
     tellList,
     state: () => states.at(-1)!,
@@ -877,24 +883,62 @@ describe("safety", () => {
     expect(second.ran).toEqual(["bake", "paint"]);
   });
 
-  test("an Auto is started with the player's settings only, and not at all without them", async () => {
-    const app = await startToday();
+  /** Every Auto in the Queue has the settings of its page. */
+  const settingsOf = (app: ReturnType<typeof startApp>) =>
+    app.engine.get().queue.map(({ args }) => args[1]);
+
+  test("turned on, it starts no Auto before the window has told its settings, and holds none meanwhile", async () => {
+    const app = await startToday({ knowsArgs: false });
+    app.enqueue("paint");
     app.daily.setOn(true);
+    await advance(HOUR / 2);
+    expect(app.autos()).toEqual(["paint"]);
+    // Its own look: it is not held.
+    expect(app.ran).toEqual(["paint"]);
+    expect(app.step("bake")).toMatchObject({ state: "next" });
+    expect(app.step("bake").why).toContain("settings of its Auto");
+
+    app.settingsCome();
     await advance(10);
-    expect(app.engine.get().queue.map(({ args }) => args)).toContainEqual([
-      "auto",
-      { of: "script.bake" },
-    ]);
-    app.crash();
-    rmSync(file());
-    rmSync(join(dir, KEPT_AUTOS_FILE));
-    const second = await startToday({ knowsArgs: false });
-    second.daily.setOn(true);
-    second.daily.runNow();
+    expect(settingsOf(app)).toEqual(
+      expect.arrayContaining([{ of: "script.bake" }, { of: "script.sweep" }])
+    );
     await advance(5000);
+    expect(app.ran).toEqual(["paint", "bake", "sweep", "paint"]);
+  });
+
+  test("nor does the button, with the Daily Auto off", async () => {
+    const app = await startToday({ knowsArgs: false });
+    app.daily.runNow();
+    await advance(HOUR / 2);
+    expect(app.ran).toEqual([]);
+    expect(app.autos()).toEqual([]);
+    expect(app.step("bake").why).toContain("settings of its Auto");
+
+    app.settingsCome();
+    await advance(10);
+    expect(settingsOf(app)).toEqual([{ of: "script.bake" }]);
+    await advance(5000);
+    expect(app.ran).toEqual(["bake", "sweep", "paint"]);
+    expect(app.autos()).toEqual([]);
+  });
+
+  test("nor does an app start that brings the plan back", async () => {
+    const first = startApp({ knowsArgs: false });
+    first.daily.setOn(true);
+    first.crash();
+    const second = await startToday({ knowsArgs: false });
+    await advance(HOUR / 2);
+    expect(second.state().isOn).toBe(true);
     expect(second.ran).toEqual([]);
-    expect(second.step("bake")).toMatchObject({ state: "skipped" });
-    expect(second.step("bake").why).toContain("settings");
+    expect(second.autos()).toEqual([]);
+
+    second.settingsCome();
+    await advance(5000);
+    expect(second.ran).toEqual(["bake", "sweep", "paint"]);
+    expect(settingsOf(second)).toEqual(
+      expect.arrayContaining(IDS.map((id) => ({ of: `script.${id}` })))
+    );
   });
 
   test("a paused Queue starts nothing, and the plan goes on after the resume", async () => {

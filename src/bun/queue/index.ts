@@ -23,6 +23,7 @@ import { mineheadKeepsWayHome } from "../scripts/world7/minehead/app-memory";
 import { researchKeepsWayHome } from "../scripts/world7/research/app-memory";
 import { setState } from "../state-hub";
 import { beginRun, endRun, keptFrameDirFor, logger } from "../utils/index";
+import { createAutoSettings } from "./auto-settings";
 import { createQueueEngine } from "./engine";
 import { createFreezeBoard } from "./freeze-board";
 import { createKeptAutos, KEPT_AUTOS_FILE } from "./kept-autos";
@@ -63,19 +64,12 @@ export const gameRestart = queueFreeze.restart;
 /** Null until `bringBackAutos`: nothing is kept before that. */
 let keptAutos: ReturnType<typeof createKeptAutos> | null = null;
 
-/** What the player set for each Auto, as the view last said it. */
-const autoSettings = new Map<string, Record<string, unknown>>();
+const autoSettings = createAutoSettings(
+  (scriptId) => keptAutos?.argsOf(scriptId) ?? null
+);
 
 /** Null until `bringBackAutos`, as above. */
 let dailyAuto: DailyAuto | null = null;
-
-/** The args an Auto that is off would be started with. */
-const offArgs = (scriptId: string): readonly unknown[] | null => {
-  const settings = autoSettings.get(scriptId);
-  return settings === undefined
-    ? (keptAutos?.argsOf(scriptId) ?? null)
-    : ["auto", settings];
-};
 
 /** Each Auto with its args: those it runs with, or would be started with. */
 const autosNow = (): Record<string, AutoFacts> => {
@@ -89,7 +83,7 @@ const autosNow = (): Record<string, AutoFacts> => {
         scriptId,
         {
           isOn: on !== undefined,
-          args: on?.args ?? offArgs(scriptId),
+          args: on?.args ?? autoSettings.argsToShow(scriptId),
         },
       ];
     })
@@ -154,7 +148,7 @@ export const bringBackAutos = (): void => {
   dailyAuto = createDailyAuto({
     steps: DUE_TABLE.filter(({ kind }) => kind === "step"),
     queue: queueEngine,
-    argsOf: offArgs,
+    argsOf: autoSettings.argsToStart,
     file: join(userData, KEPT_DAILY_FILE),
     mark,
     publish: (state) => setState("dailyAuto", state),
@@ -185,8 +179,9 @@ export const autoSettingsCame = (
   scriptId: string,
   settings: Record<string, unknown>
 ): void => {
-  autoSettings.set(scriptId, settings);
+  autoSettings.came(scriptId, settings);
   dueList.queueChanged();
+  dailyAuto?.settingsCame();
 };
 
 /** Once the Autos are back: from now on the Due list follows the Save. */
