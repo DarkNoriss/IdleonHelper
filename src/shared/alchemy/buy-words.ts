@@ -21,3 +21,24 @@ export const NOT_BOUGHT: Record<NotBought, string> = {
   liquidForParticles: "the liquid is kept for Particle upgrades",
   unknown: "the Save does not say enough",
 };
+
+/** Why no normal upgrade comes next, and whether the Save tells it. */
+export const whyNoUpgrade = ({
+  stopped,
+  notBought,
+}: BuyPlan): { why: string; isKnown: boolean } => {
+  if (stopped !== null) {
+    return { why: STOPPED[stopped], isKnown: stopped !== "unknown" };
+  }
+  const counts = new Map<NotBought, number>();
+  for (const { why } of notBought) {
+    counts.set(why, (counts.get(why) ?? 0) + 1);
+  }
+  const [most] = [...counts].sort(([, a], [, b]) => b - a);
+  return most === undefined
+    ? { why: "no Bubble is in the order yet", isKnown: true }
+    : {
+        why: `no Bubble of the order may be bought now, most often: ${NOT_BOUGHT[most[0]]}`,
+        isKnown: most[0] !== "unknown",
+      };
+};

@@ -13,6 +13,10 @@ import type { RPCSchema } from "electrobun/rpc";
 import type { LogEntry } from "../types/logs";
 import type { AppState, ScriptMap, WeeklyBattleData } from "../types/scripts";
 import type {
+  AlchemyCycleSummary,
+  AlchemySession,
+} from "./alchemy/cycle-summary";
+import type {
   ConstructionCycleSummary,
   ConstructionSession,
 } from "./construction/cycle-summary";
@@ -114,6 +118,8 @@ export type AppRPC = {
         params: void;
         response: ConstructionSession[];
       };
+      /** The last Alchemy Cycles kept on disk, by session (#709). */
+      alchemyCyclesList: { params: void; response: AlchemySession[] };
     };
     messages: {
       windowMinimize: void;
@@ -136,6 +142,8 @@ export type AppRPC = {
       mineheadCycleAdded: MineheadCycleLine;
       /** A Construction Cycle as it ends (#522). */
       constructionCycleAdded: SummaryAdded<ConstructionCycleSummary>;
+      /** An Alchemy Cycle as it ends (#709). */
+      alchemyCycleAdded: SummaryAdded<AlchemyCycleSummary>;
     };
   }>;
 };

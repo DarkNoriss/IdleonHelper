@@ -18,8 +18,8 @@ import {
   SIGILS,
 } from "../../../../shared/alchemy/sigils";
 import type { AlchemyData, AlchemyPost } from "../../../../types/alchemy";
-import { watchFrozen } from "../../_shared/frozen-game";
 import { CHARACTERS_ON_PAGE } from "./character-list";
+import { type Prepare, runOnce } from "./job";
 import type { AlchemyMemory } from "./memory";
 import { readOpenSigil } from "./pay-to-win-screen";
 import type { AnswerTo, PostsRequest } from "./planning-job";
@@ -32,10 +32,8 @@ import {
   tabOfStation,
   turnList,
 } from "./posts-screen";
-import { saveToBuyBy } from "./save-to-buy-by";
 import {
   CannotTell,
-  inAlchemy,
   type ModeDeps,
   openTab,
   steady,
@@ -275,10 +273,10 @@ const moveThem = async (
   deps: PostsDeps,
   settings: AlchemySettings,
   characters: readonly number[],
-  moved: Moved
+  moved: Moved,
+  leftOut: Set<number>
 ): Promise<string> => {
   const { log, memory, now } = deps;
-  const leftOut = new Set<number>();
   const tries = new Map<number, number>();
   let inDoubt = 0;
   let picked: Station | null = null;
@@ -351,54 +349,96 @@ const moveThem = async (
   }
 };
 
+/** The look at the fourth tab, and who works where: Alchemy Auto plays them at
+ *  two places in its order. */
+export type PostsHalf = "sigils" | "characters";
+const BOTH: readonly PostsHalf[] = ["sigils", "characters"];
+
+/** The full Sigils, and who works elsewhere than planned. */
+export const postsJob =
+  (
+    settings: AlchemySettings,
+    halves: readonly PostsHalf[] = BOTH
+  ): Prepare<PostsDeps> =>
+  async (deps) => {
+    const { log } = deps;
+    const has = (half: PostsHalf) => halves.includes(half);
+    const first = await planNow(deps, settings);
+    if (typeof first === "string") {
+      log("warn", `no character moves: ${first}`);
+      return { nothing: first, isKnown: false };
+    }
+    const { alchemy, plan, sigilsCharge, isSigilDue: isDue } = first;
+    if (plan.because === "workersUnread") {
+      const nothing = POSTS_BECAUSE.workersUnread;
+      log("warn", `no character moves: ${nothing}`);
+      return { nothing, isKnown: false };
+    }
+    if (
+      plan.moves.length === 0 &&
+      !(has("sigils") && isDue) &&
+      sigilsCharge !== null
+    ) {
+      const because =
+        plan.because === null
+          ? "nothing is planned"
+          : POSTS_BECAUSE[plan.because];
+      const nothing = has("sigils")
+        ? `no Sigil can be full yet: ${because}`
+        : because;
+      log(
+        "info",
+        `no character moves${has("sigils") ? ", and" : ":"} ${nothing}`
+      );
+      return { nothing, isKnown: true };
+    }
+    const characters = alchemy.workers.map(({ character }) => character);
+    const moved: Moved = new Map();
+    const leftOut = new Set<number>();
+    let looks = 0;
+    let why = "it did not finish";
+    return {
+      play: async (inside) => {
+        if (has("sigils")) {
+          await raiseSigils(inside);
+          looks++;
+          why = "the fourth tab was open, which raises the full Sigils";
+        }
+        if (has("characters")) {
+          why = "it did not finish";
+          await readPosts(inside, characters);
+          why = await moveThem(inside, settings, characters, moved, leftOut);
+          looks++;
+        }
+      },
+      report: () => {
+        const all = [...moved]
+          .filter(([, { from, to }]) => postKey(from) !== postKey(to))
+          .map(
+            ([character, { from, to }]) =>
+              `character ${character + 1} from ${postName(from)} to ${postName(to)}`
+          );
+        const count = `moved ${times(all.length, "character")}`;
+        log(
+          "info",
+          has("characters")
+            ? `${count}${all.length > 0 ? ` (${all.join("; ")})` : ""}: ${why}`
+            : `the Sigils: ${why}`
+        );
+        return {
+          why: has("characters") ? `${count}: ${why}` : why,
+          // With nobody left out, a look at the list is all there was to do.
+          did: leftOut.size > 0 ? all.length : looks,
+          leftOut: leftOut.size,
+          rose: [],
+        };
+      },
+    };
+  };
+
 /** Raises the full Sigils and moves who works elsewhere than planned. Without
  *  a reason for either it says why and sends no input. */
-export const runPosts = async (
-  given: PostsDeps,
+export const runPosts = (
+  deps: PostsDeps,
   settings: AlchemySettings
-): Promise<void> => {
-  const deps = { ...given, game: watchFrozen(given.game) };
-  const { log } = deps;
-  if ((await saveToBuyBy(deps)) === null) {
-    return;
-  }
-  const first = await planNow(deps, settings);
-  if (typeof first === "string") {
-    log("warn", `no character moves: ${first}`);
-    return;
-  }
-  const { alchemy, plan, sigilsCharge, isSigilDue: isDue } = first;
-  if (plan.because === "workersUnread") {
-    log("warn", `no character moves: ${POSTS_BECAUSE.workersUnread}`);
-    return;
-  }
-  if (plan.moves.length === 0 && !isDue && sigilsCharge !== null) {
-    log(
-      "info",
-      `no character moves, and no Sigil can be full yet: ${plan.because === null ? "nothing is planned" : POSTS_BECAUSE[plan.because]}`
-    );
-    return;
-  }
-  const characters = alchemy.workers.map(({ character }) => character);
-  const moved: Moved = new Map();
-  let end = "it did not finish";
-  try {
-    await inAlchemy(deps, async (inside) => {
-      await raiseSigils(inside);
-      await readPosts(inside, characters);
-      end = await moveThem(inside, settings, characters, moved);
-    });
-  } finally {
-    // Also of a Run that was stopped or failed: they stand there.
-    const all = [...moved]
-      .filter(([, { from, to }]) => postKey(from) !== postKey(to))
-      .map(
-        ([character, { from, to }]) =>
-          `character ${character + 1} from ${postName(from)} to ${postName(to)}`
-      );
-    log(
-      "info",
-      `moved ${times(all.length, "character")}${all.length > 0 ? ` (${all.join("; ")})` : ""}: ${end}`
-    );
-  }
-};
+): Promise<void> => runOnce(deps, postsJob(settings));

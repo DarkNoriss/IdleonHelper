@@ -3,6 +3,9 @@
 // that is stopped, or an app that ends right after, has counted it.
 
 import { readFileSync } from "node:fs";
+import { isLaterDay } from "../../../../shared/alchemy/due";
+import { clockOf, secondsToResetOf } from "../../../save/game-clock";
+import type { SaveSnapshot } from "../../../save/save-holder";
 import { replaceFile } from "../../../utils/replace-file";
 
 export type CoinDay = {
@@ -53,7 +56,12 @@ export const createCoinDayStore = (file: () => string): CoinDayStore => ({
   write: (day) => replaceFile(file(), JSON.stringify(day)),
 });
 
-const HALF_A_DAY_MS = 12 * 60 * 60_000;
+/** The daily reset after a Save, by the game's clock in ms; null when it does
+ *  not say. */
+export const resetOf = (latest: Pick<SaveSnapshot, "save">): number | null => {
+  const [clock, toReset] = [clockOf(latest), secondsToResetOf(latest)];
+  return clock === null || toReset === null ? null : (clock + toReset) * 1000;
+};
 
 /** The day that a Save belongs to. The reset it gives can differ by some
  *  seconds from Save to Save, and one from before the reset that is kept still
@@ -62,6 +70,6 @@ export const coinDayOf = (
   kept: CoinDay | null,
   { reset, coins }: { reset: number; coins: number }
 ): CoinDay =>
-  kept === null || reset > kept.reset + HALF_A_DAY_MS
+  kept === null || isLaterDay(reset, kept.reset)
     ? { reset, atFirstLook: coins, spent: 0 }
     : kept;

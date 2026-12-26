@@ -22,8 +22,8 @@ import {
 } from "../../../../shared/alchemy/settings";
 import { amountShown } from "../../../../shared/alchemy/shown-amount";
 import type { AlchemyData, ProgressLevel } from "../../../../types/alchemy";
-import { watchFrozen } from "../../_shared/frozen-game";
 import { reachState } from "../../_shared/reach-state";
+import { type Prepare, runOnce } from "./job";
 import type { AlchemyMemory } from "./memory";
 import {
   decantPoint,
@@ -33,10 +33,8 @@ import {
 } from "./panels";
 import type { AnswerTo, LiquidsPlan, LiquidsRequest } from "./planning-job";
 import { pickStation } from "./posts-screen";
-import { saveToBuyBy } from "./save-to-buy-by";
 import {
   CannotTell,
-  inAlchemy,
   type ModeDeps,
   type ScreenDeps,
   SHORT_CLICK,
@@ -254,10 +252,10 @@ const createDoubt = ({ log }: LiquidsDeps) => {
 const raiseStored = async (
   deps: LiquidsDeps,
   settings: AlchemySettings,
-  done: Done
+  done: Done,
+  leftOut: Set<string>
 ): Promise<string> => {
   const { log, memory, now } = deps;
-  const leftOut = new Set<string>();
   const forNothing = new Map<string, number>();
   const doubt = createDoubt(deps);
 
@@ -354,7 +352,8 @@ const readHeld = (
 const spendOverflow = async (
   deps: LiquidsDeps,
   settings: AlchemySettings,
-  done: Done
+  done: Done,
+  leftOut: Set<string>
 ): Promise<string> => {
   const { log, memory, now, wait } = deps;
   const least = await planNow(deps, settings);
@@ -371,6 +370,7 @@ const spendOverflow = async (
       doubt.sure();
     } catch (error) {
       caps.set(liquid, null);
+      leftOut.add(`liquid ${liquid}`);
       doubt.leaveOut(`liquid ${liquid + 1}`, error);
     }
   }
@@ -448,6 +448,7 @@ const spendOverflow = async (
         await pour(one, clicks);
         doubt.sure();
       } catch (error) {
+        leftOut.add(keyOf(one));
         doubt.leaveOut(nameOf(one), error);
       }
     }
@@ -461,66 +462,83 @@ const spendOverflow = async (
 
 const BOTH: readonly LiquidsHalf[] = ["stored", "overflow"];
 
+/** The liquid that goes into Cap and Rate. */
+export const liquidsJob =
+  (
+    settings: AlchemySettings,
+    halves: readonly LiquidsHalf[] = BOTH
+  ): Prepare<LiquidsDeps> =>
+  async (deps) => {
+    const { log } = deps;
+    const first = await planNow(deps, settings);
+    if (typeof first === "string") {
+      log("warn", `no liquid goes into Cap or Rate: ${first}`);
+      return { nothing: first, isKnown: false };
+    }
+    const { stored, overflow } = first.day;
+    const has = (half: LiquidsHalf) => halves.includes(half);
+    if (
+      !(has("stored") && stored.clicks.length > 0) &&
+      !(has("overflow") && overflow.spends.length > 0)
+    ) {
+      const nothing = [
+        ...(has("stored") && stored.because
+          ? [STORED_BECAUSE[stored.because]]
+          : []),
+        ...(has("overflow") && overflow.because
+          ? [OVERFLOW_BECAUSE[overflow.because]]
+          : []),
+      ].join(", and ");
+      const isKnown = !(
+        (has("stored") && stored.state === "unknown") ||
+        (has("overflow") && overflow.state === "unknown")
+      );
+      log(
+        isKnown ? "info" : "warn",
+        `no liquid goes into Cap or Rate: ${nothing}`
+      );
+      return { nothing, isKnown };
+    }
+    const done: Done = new Map();
+    const leftOut = new Set<string>();
+    const ends: string[] = [];
+    return {
+      play: async (inside) => {
+        if (has("stored")) {
+          ends.push(await raiseStored(inside, settings, done, leftOut));
+        }
+        if (has("overflow")) {
+          ends.push(await spendOverflow(inside, settings, done, leftOut));
+        }
+      },
+      report: () => {
+        const all = [...done.values()].filter(({ clicks }) => clicks > 0);
+        const clicks = all.reduce((sum, one) => sum + one.clicks, 0);
+        const why = ends.length > 0 ? ends.join(", and ") : "it did not finish";
+        log(
+          "info",
+          `at most ${clicks * MOST_LIQUID_A_CLICK} liquid went into Cap and Rate${
+            all.length > 0 ? ` (${all.map(pouredText).join("; ")})` : ""
+          }: ${why}`
+        );
+        return {
+          why,
+          did: clicks,
+          leftOut: leftOut.size,
+          rose: all.flatMap((one) =>
+            one.to > one.from
+              ? [{ name: nameOf(one), from: one.from, to: one.to }]
+              : []
+          ),
+        };
+      },
+    };
+  };
+
 /** Puts liquid into Cap and Rate. Without a reason to it says why and sends no
  *  input. */
-export const runLiquids = async (
-  given: LiquidsDeps,
+export const runLiquids = (
+  deps: LiquidsDeps,
   settings: AlchemySettings,
   halves: readonly LiquidsHalf[] = BOTH
-): Promise<void> => {
-  const deps = { ...given, game: watchFrozen(given.game) };
-  const { log } = deps;
-  if ((await saveToBuyBy(deps)) === null) {
-    return;
-  }
-  const first = await planNow(deps, settings);
-  if (typeof first === "string") {
-    log("warn", `no liquid goes into Cap or Rate: ${first}`);
-    return;
-  }
-  const { stored, overflow } = first.day;
-  const has = (half: LiquidsHalf) => halves.includes(half);
-  if (
-    !(has("stored") && stored.clicks.length > 0) &&
-    !(has("overflow") && overflow.spends.length > 0)
-  ) {
-    const why = [
-      ...(has("stored") && stored.because
-        ? [STORED_BECAUSE[stored.because]]
-        : []),
-      ...(has("overflow") && overflow.because
-        ? [OVERFLOW_BECAUSE[overflow.because]]
-        : []),
-    ];
-    const isUnknown =
-      (has("stored") && stored.state === "unknown") ||
-      (has("overflow") && overflow.state === "unknown");
-    log(
-      isUnknown ? "warn" : "info",
-      `no liquid goes into Cap or Rate: ${why.join(", and ")}`
-    );
-    return;
-  }
-  const done: Done = new Map();
-  const ends: string[] = [];
-  try {
-    await inAlchemy(deps, async (inside) => {
-      if (has("stored")) {
-        ends.push(await raiseStored(inside, settings, done));
-      }
-      if (has("overflow")) {
-        ends.push(await spendOverflow(inside, settings, done));
-      }
-    });
-  } finally {
-    // Also of a Run that was stopped or failed: it is spent.
-    const all = [...done.values()].filter(({ clicks }) => clicks > 0);
-    const clicks = all.reduce((sum, one) => sum + one.clicks, 0);
-    log(
-      "info",
-      `at most ${clicks * MOST_LIQUID_A_CLICK} liquid went into Cap and Rate${
-        all.length > 0 ? ` (${all.map(pouredText).join("; ")})` : ""
-      }: ${ends.length > 0 ? ends.join(", and ") : "it did not finish"}`
-    );
-  }
-};
+): Promise<void> => runOnce(deps, liquidsJob(settings, halves));

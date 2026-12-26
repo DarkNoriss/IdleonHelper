@@ -2,6 +2,7 @@
 import { CAULDRON_ORDER } from "../../types/alchemy";
 import { CAULDRON_NAMES } from "./bubble-labels";
 import type { PayToWinPlan, PayToWinUpgrade } from "./pay-to-win";
+import { shownAmount } from "./shown-amount";
 
 const KINDS = {
   cauldron: { speed: "Speed", newBubble: "New Bubble", boostReq: "Boost Req" },
@@ -35,3 +36,14 @@ export const COINS_BECAUSE: Record<
   levelsUnread: "the Save does not say all the levels",
   coinsUnread: "the Save does not say the coins held",
 };
+
+/** Why no Pay 2 Win level comes next. */
+export const whyNoLevel = (
+  { because, nextPrice }: PayToWinPlan,
+  coinShare: number
+): string =>
+  because !== null && because !== "overDailyShare"
+    ? COINS_BECAUSE[because]
+    : nextPrice === null
+      ? COINS_BECAUSE.allHighest
+      : `the next level costs ${shownAmount(nextPrice)} coins, more than is left of the ${coinShare}% a day or than is held`;

@@ -126,7 +126,7 @@ export const openTab = (deps: ScreenDeps, tab: AlchemyTab): Promise<void> =>
     click: TAB_CLICKS[tab],
   });
 
-const openAlchemy = (deps: ScreenDeps): Promise<void> =>
+export const openAlchemy = (deps: ScreenDeps): Promise<void> =>
   openByQuickRef(deps, {
     name: "Alchemy",
     button: ALCHEMY,

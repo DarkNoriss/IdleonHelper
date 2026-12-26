@@ -8,15 +8,11 @@
 // the tags that are gone (docs/game-input.md).
 
 import { parseParticleUpgrades } from "../../../../parsers/particle-upgrades";
-import type {
-  BuyPlan,
-  MaterialUpgrade,
-  NotBought,
-} from "../../../../shared/alchemy/bubble-buys";
+import type { MaterialUpgrade } from "../../../../shared/alchemy/bubble-buys";
 import { bubbleLabel } from "../../../../shared/alchemy/bubble-labels";
 import { flatLevels } from "../../../../shared/alchemy/bubble-order";
 import type { Bubble } from "../../../../shared/alchemy/bubbles";
-import { NOT_BOUGHT, STOPPED } from "../../../../shared/alchemy/buy-words";
+import { whyNoUpgrade } from "../../../../shared/alchemy/buy-words";
 import type { AlchemyWishes } from "../../../../shared/alchemy/day-plan";
 import {
   FULL_SET_OF_TAGS,
@@ -33,7 +29,6 @@ import {
   shownAmount,
 } from "../../../../shared/alchemy/shown-amount";
 import type { AlchemyData, Range } from "../../../../types/alchemy";
-import { watchFrozen } from "../../_shared/frozen-game";
 import {
   type ButtonLook,
   type Price,
@@ -48,14 +43,13 @@ import {
   TAG_LIQUIDS,
   type TagsHeld,
 } from "./liquid-shop";
+import { type Prepare, runOnce } from "./job";
 import type { AlchemyMemory, Spent } from "./memory";
 import type { AnswerTo, BubblesRequest } from "./planning-job";
-import { saveToBuyBy } from "./save-to-buy-by";
 import {
   type Bubbles,
   CannotTell,
   createBubbles,
-  inAlchemy,
   type ModeDeps,
   openTab,
   readBrewing,
@@ -99,23 +93,6 @@ const ends = (why: string, isKnown = true): End => ({
   isKnown,
 });
 
-const whyNone = ({ stopped, notBought }: BuyPlan): End => {
-  if (stopped !== null) {
-    return ends(STOPPED[stopped], stopped !== "unknown");
-  }
-  const counts = new Map<NotBought, number>();
-  for (const { why } of notBought) {
-    counts.set(why, (counts.get(why) ?? 0) + 1);
-  }
-  const [most] = [...counts].sort(([, a], [, b]) => b - a);
-  return most === undefined
-    ? ends("no Bubble is in the order yet")
-    : ends(
-        `no Bubble of the order may be bought now, most often: ${NOT_BOUGHT[most[0]]}`,
-        most[0] !== "unknown"
-      );
-};
-
 const planNext = async (
   { memory, plan, save }: BubblesDeps,
   wishes: AlchemyWishes,
@@ -138,7 +115,11 @@ const planNext = async (
     leftOut,
   });
   const [upgrade] = planned.upgrades;
-  return upgrade ? { kind: "buy", upgrade, alchemy } : whyNone(planned);
+  if (upgrade) {
+    return { kind: "buy", upgrade, alchemy };
+  }
+  const { why, isKnown } = whyNoUpgrade(planned);
+  return ends(why, isKnown);
 };
 
 // ── The open Bubble ─────────────────────────────────────────────────────────
@@ -335,7 +316,7 @@ const createBuyer = (
     memory.sawLevel(bubble.flatIndex, level, now());
     const less = holdsLess(bubble, prices, alchemy);
     if (less !== null) {
-      memory.spent(less, now());
+      memory.holdsLess(less, now());
     }
     if (level > known || less !== null) {
       planAgain(bubble);
@@ -455,7 +436,7 @@ const createBuyer = (
         alchemy.liquids
       );
       if (less.length > 0) {
-        memory.spent({ ...NOTHING_LESS, liquids: less }, now());
+        memory.holdsLess({ ...NOTHING_LESS, liquids: less }, now());
       }
       if (
         less.length > 0 ||
@@ -507,12 +488,12 @@ const buyThem = async (
   deps: BubblesDeps,
   wishes: AlchemyWishes,
   first: Next,
-  done: Done
+  done: Done,
+  /** Not touched again in this Run. */
+  leftOut: Set<number>
 ): Promise<End> => {
   const { log } = deps;
   await toBrewing(deps);
-  /** Not touched again in this Run. */
-  const leftOut = new Set<number>();
   const leaveOut = (bubble: Bubble, why: string): void => {
     leftOut.add(bubble.flatIndex);
     log("warn", `leave ${bubbleLabel(bubble)} out: ${why}`);
@@ -543,40 +524,56 @@ const buyThem = async (
   return next;
 };
 
+/** The normal upgrades that may be bought now. */
+export const bubblesJob =
+  (settings: AlchemySettings): Prepare<BubblesDeps> =>
+  async (deps) => {
+    const { log, memory } = deps;
+    const wishes = wishesOf(settings);
+    const leftOut = memory.leftOutByPrice();
+    const before = leftOut.size;
+    const first = await planNext(deps, wishes, leftOut);
+    if (first.kind === "end") {
+      log(
+        first.isKnown ? "info" : "warn",
+        `no normal upgrade is bought: ${first.why}`
+      );
+      return { nothing: first.why, isKnown: first.isKnown };
+    }
+    const done: Done = { bubbles: new Map(), tags: 0 };
+    let why = "it did not finish";
+    return {
+      play: async (inside) => {
+        ({ why } = await buyThem(inside, wishes, first, done, leftOut));
+      },
+      report: () => {
+        const all = [...done.bubbles.values()];
+        const count = all.reduce((sum, { upgrades }) => sum + upgrades, 0);
+        log(
+          "info",
+          `bought ${times(count, "normal upgrade")} and ${times(done.tags, "Bargain Tag")}${all.length > 0 ? ` (${all.map(boughtText).join("; ")})` : ""}: ${why}`
+        );
+        return {
+          why,
+          did: count,
+          leftOut: leftOut.size - before,
+          rose: all.map(({ bubble, from, to }) => ({
+            name: bubbleLabel(bubble),
+            bubble: bubble.flatIndex,
+            from,
+            to,
+          })),
+        };
+      },
+    };
+  };
+
 /** Buys the normal upgrades that may be bought now. Without any it says why
  *  and sends no input. */
 export const runBubbles = async (
-  given: BubblesDeps,
+  deps: BubblesDeps,
   settings: AlchemySettings
 ): Promise<void> => {
-  const deps = { ...given, game: watchFrozen(given.game) };
-  const { log, memory } = deps;
-  memory.newStart();
-  if ((await saveToBuyBy(deps)) === null) {
-    return;
-  }
-  const wishes = wishesOf(settings);
-  const first = await planNext(deps, wishes, new Set());
-  if (first.kind === "end") {
-    log(
-      first.isKnown ? "info" : "warn",
-      `no normal upgrade is bought: ${first.why}`
-    );
-    return;
-  }
-  const done: Done = { bubbles: new Map(), tags: 0 };
-  let end = "it did not finish";
-  try {
-    await inAlchemy(deps, async (inside) => {
-      end = (await buyThem(inside, wishes, first, done)).why;
-    });
-  } finally {
-    // Also of a Run that was stopped or failed: they are bought.
-    const all = [...done.bubbles.values()];
-    const count = all.reduce((sum, { upgrades }) => sum + upgrades, 0);
-    log(
-      "info",
-      `bought ${times(count, "normal upgrade")} and ${times(done.tags, "Bargain Tag")}${all.length > 0 ? ` (${all.map(boughtText).join("; ")})` : ""}: ${end}`
-    );
-  }
+  deps.memory.newStart();
+  await runOnce(deps, bubblesJob(settings));
 };

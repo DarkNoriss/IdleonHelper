@@ -17,21 +17,19 @@ import {
 } from "../../../../shared/alchemy/shown-amount";
 import type { VialLevel, VialPlan } from "../../../../shared/alchemy/vial-jobs";
 import {
-  VIAL_NOT_PAID,
-  VIALS_BECAUSE,
+  areVialsUnknown,
+  whyNoVial,
 } from "../../../../shared/alchemy/vial-words";
 import type { Vial } from "../../../../shared/alchemy/vials";
 import type { AlchemyData } from "../../../../types/alchemy";
-import { watchFrozen } from "../../_shared/frozen-game";
 import type { Price } from "./alchemy-screen";
+import { type Prepare, runOnce } from "./job";
 import type { AlchemyMemory, Spent } from "./memory";
 import { readVialPanel, vialUpgradePoint } from "./panels";
 import type { AnswerTo, VialsRequest } from "./planning-job";
-import { saveToBuyBy } from "./save-to-buy-by";
 import { wayToVial } from "./vial-places";
 import {
   CannotTell,
-  inAlchemy,
   type ModeDeps,
   openTab,
   SHORT_CLICK,
@@ -87,23 +85,6 @@ const planNow = async (
         }),
       };
 };
-
-const whyNone = ({ because, notPaid }: VialPlan): string => {
-  if (because !== null && because !== "notPayable") {
-    return VIALS_BECAUSE[because];
-  }
-  const counts = new Map<string, number>();
-  for (const { why } of notPaid) {
-    counts.set(why, (counts.get(why) ?? 0) + 1);
-  }
-  const [most] = [...counts].sort(([, a], [, b]) => b - a);
-  return most
-    ? `${VIALS_BECAUSE.notPayable}, most often: ${VIAL_NOT_PAID[most[0] as keyof typeof VIAL_NOT_PAID]}`
-    : VIALS_BECAUSE.notPayable;
-};
-
-const isUnknown = ({ state, notPaid }: VialPlan): boolean =>
-  state === "unknown" || notPaid.some(({ why }) => why === "unknown");
 
 // ── In the game ─────────────────────────────────────────────────────────────
 
@@ -249,7 +230,7 @@ const createBuyer = (deps: VialsDeps, done: Map<number, Bought>) => {
     }
     const less = holdsLess(vial, prices, alchemy);
     if (less !== null) {
-      memory.spent(less, now());
+      memory.holdsLess(less, now());
       planAgain(vial);
       return;
     }
@@ -325,10 +306,10 @@ const createBuyer = (deps: VialsDeps, done: Map<number, Bought>) => {
 const buyThem = async (
   deps: VialsDeps,
   settings: AlchemySettings,
-  done: Map<number, Bought>
+  done: Map<number, Bought>,
+  leftOut: Set<number>
 ): Promise<string> => {
   const { log } = deps;
-  const leftOut = new Set<number>();
   const buyer = createBuyer(deps, done);
   let inDoubt = 0;
   for (;;) {
@@ -339,8 +320,8 @@ const buyThem = async (
     const [next] = planned.plan.levels;
     if (next === undefined) {
       return leftOut.size > 0
-        ? `${times(leftOut.size, "Vial")} left out, and of the others ${whyNone(planned.plan)}`
-        : whyNone(planned.plan);
+        ? `${times(leftOut.size, "Vial")} left out, and of the others ${whyNoVial(planned.plan)}`
+        : whyNoVial(planned.plan);
     }
     try {
       await buyer.buy(next, planned.alchemy);
@@ -362,46 +343,53 @@ const buyThem = async (
   }
 };
 
+/** The Vial levels of the day. */
+export const vialsJob =
+  (settings: AlchemySettings): Prepare<VialsDeps> =>
+  async (deps) => {
+    const { log } = deps;
+    const first = await planNow(deps, settings);
+    if (typeof first === "string") {
+      log("warn", `no Vial level is bought: ${first}`);
+      return { nothing: first, isKnown: false };
+    }
+    if (first.plan.levels.length === 0) {
+      const isKnown = !areVialsUnknown(first.plan);
+      const nothing = whyNoVial(first.plan);
+      log(isKnown ? "info" : "warn", `no Vial level is bought: ${nothing}`);
+      return { nothing, isKnown };
+    }
+    const done = new Map<number, Bought>();
+    const leftOut = new Set<number>();
+    let why = "it did not finish";
+    return {
+      play: async (inside) => {
+        why = await buyThem(inside, settings, done, leftOut);
+      },
+      report: () => {
+        const all = [...done.values()];
+        const levels = all.reduce((sum, { from, to }) => sum + to - from, 0);
+        log(
+          "info",
+          `bought ${times(levels, "Vial level")}${
+            all.length > 0
+              ? ` (${all.map(({ vial, from, to }) => `${vial.name} ${from} to ${to}`).join("; ")})`
+              : ""
+          }: ${why}`
+        );
+        return {
+          why,
+          did: levels,
+          leftOut: leftOut.size,
+          rose: all.map(({ vial: { name }, from, to }) => ({ name, from, to })),
+        };
+      },
+    };
+  };
+
 /** Buys the Vial levels of the day. Without one it says why and sends no
  *  input. */
-export const runVials = async (
-  given: VialsDeps,
+export const runVials = (
+  deps: VialsDeps,
   settings: AlchemySettings
-): Promise<void> => {
-  const deps = { ...given, game: watchFrozen(given.game) };
-  const { log } = deps;
-  if ((await saveToBuyBy(deps)) === null) {
-    return;
-  }
-  const first = await planNow(deps, settings);
-  if (typeof first === "string") {
-    log("warn", `no Vial level is bought: ${first}`);
-    return;
-  }
-  if (first.plan.levels.length === 0) {
-    log(
-      isUnknown(first.plan) ? "warn" : "info",
-      `no Vial level is bought: ${whyNone(first.plan)}`
-    );
-    return;
-  }
-  const done = new Map<number, Bought>();
-  let end = "it did not finish";
-  try {
-    await inAlchemy(deps, async (inside) => {
-      end = await buyThem(inside, settings, done);
-    });
-  } finally {
-    // Also of a Run that was stopped or failed: they are bought.
-    const all = [...done.values()];
-    const levels = all.reduce((sum, { from, to }) => sum + to - from, 0);
-    log(
-      "info",
-      `bought ${times(levels, "Vial level")}${
-        all.length > 0
-          ? ` (${all.map(({ vial, from, to }) => `${vial.name} ${from} to ${to}`).join("; ")})`
-          : ""
-      }: ${end}`
-    );
-  }
-};
+): Promise<void> => runOnce(deps, vialsJob(settings));

@@ -5,8 +5,9 @@
 // taken off again once the game cannot have it any more.
 
 import {
-  upgradeName,
   COINS_BECAUSE,
+  upgradeName,
+  whyNoLevel,
 } from "../../../../shared/alchemy/coin-words";
 import {
   type PayToWinPlan,
@@ -20,10 +21,15 @@ import {
 import { shownAmount } from "../../../../shared/alchemy/shown-amount";
 import { errorMessage } from "../../../../shared/error-message";
 import type { AlchemyData } from "../../../../types/alchemy";
-import { clockOf, secondsToResetOf } from "../../../save/game-clock";
-import { watchFrozen } from "../../_shared/frozen-game";
+import type { SaveSnapshot } from "../../../save/save-holder";
 import { type ReachState, reachState } from "../../_shared/reach-state";
-import { type CoinDay, type CoinDayStore, coinDayOf } from "./coin-day";
+import {
+  type CoinDay,
+  type CoinDayStore,
+  coinDayOf,
+  resetOf,
+} from "./coin-day";
+import { type Prepare, runOnce } from "./job";
 import type { AlchemyMemory } from "./memory";
 import {
   buyPoint,
@@ -37,10 +43,8 @@ import {
   upgradeButton,
 } from "./pay-to-win-screen";
 import type { AnswerTo, CoinsRequest } from "./planning-job";
-import { saveToBuyBy } from "./save-to-buy-by";
 import {
   CannotTell,
-  inAlchemy,
   type ModeDeps,
   openTab,
   type ScreenDeps,
@@ -90,6 +94,42 @@ const kept = (store: CoinDayStore): CoinDay | null => {
   }
 };
 
+/** The count of the Game day that a Save belongs to; why when it cannot be
+ *  told. Throws when it cannot be read or written. */
+const dayOf = (
+  coinDay: CoinDayStore,
+  latest: Pick<SaveSnapshot, "save">,
+  coins: number | null
+): CoinDay | string => {
+  if (coins === null) {
+    return COINS_BECAUSE.coinsUnread;
+  }
+  const reset = resetOf(latest);
+  if (reset === null) {
+    return "the Save does not say when the day ends";
+  }
+  const before = kept(coinDay);
+  const day = coinDayOf(before, { reset, coins });
+  if (day !== before) {
+    keep(coinDay, day);
+  }
+  return day;
+};
+
+/** The same for a look at what is due. */
+export const coinsOfDay = (
+  ...args: Parameters<typeof dayOf>
+): CoinDay | string => {
+  try {
+    return dayOf(...args);
+  } catch (error) {
+    if (error instanceof NotCounted) {
+      return error.message;
+    }
+    throw error;
+  }
+};
+
 // ── What to do next ─────────────────────────────────────────────────────────
 
 type Planned = { alchemy: AlchemyData; day: CoinDay; plan: PayToWinPlan };
@@ -107,20 +147,9 @@ const planNow = async (
   if (alchemy === null) {
     return "the Save holds no Alchemy";
   }
-  if (alchemy.coins === null) {
-    return COINS_BECAUSE.coinsUnread;
-  }
-  const [clock, toReset] = [clockOf(latest), secondsToResetOf(latest)];
-  if (clock === null || toReset === null) {
-    return "the Save does not say when the day ends";
-  }
-  const before = kept(coinDay);
-  const day = coinDayOf(before, {
-    reset: (clock + toReset) * 1000,
-    coins: alchemy.coins,
-  });
-  if (day !== before) {
-    keep(coinDay, day);
+  const day = dayOf(coinDay, latest, alchemy.coins);
+  if (typeof day === "string") {
+    return day;
   }
   return {
     alchemy,
@@ -135,16 +164,6 @@ const planNow = async (
     }),
   };
 };
-
-const whyNone = (
-  { because, nextPrice }: PayToWinPlan,
-  { coinShare }: AlchemySettings
-): string =>
-  because !== null && because !== "overDailyShare"
-    ? COINS_BECAUSE[because]
-    : nextPrice === null
-      ? COINS_BECAUSE.allHighest
-      : `the next level costs ${shownAmount(nextPrice)} coins, more than is left of the ${coinShare}% a day or than is held`;
 
 // ── In the game ─────────────────────────────────────────────────────────────
 
@@ -356,10 +375,10 @@ const createBuyer = (deps: CoinsDeps, done: Done) => {
 const buyThem = async (
   deps: CoinsDeps,
   settings: AlchemySettings,
-  done: Done
+  done: Done,
+  leftOut: PayToWinUpgrade[]
 ): Promise<string> => {
   const { log } = deps;
-  const leftOut: PayToWinUpgrade[] = [];
   const buy = createBuyer(deps, done);
   let inDoubt = 0;
   for (;;) {
@@ -369,7 +388,7 @@ const buyThem = async (
     }
     const [next] = planned.plan.buys;
     if (next === undefined) {
-      const why = whyNone(planned.plan, settings);
+      const why = whyNoLevel(planned.plan, settings.coinShare);
       return leftOut.length > 0
         ? `${times(leftOut.length, "upgrade")} left out, and of the others: ${why}`
         : why;
@@ -396,58 +415,72 @@ const buyThem = async (
   }
 };
 
-/** Buys Pay 2 Win levels. Without one it says why and sends no input. */
-export const runCoins = async (
-  given: CoinsDeps,
-  settings: AlchemySettings
-): Promise<void> => {
-  const deps = { ...given, game: watchFrozen(given.game) };
-  const { log } = deps;
-  if ((await saveToBuyBy(deps)) === null) {
-    return;
-  }
-  let first: Planned | string;
-  try {
-    first = await planNow(deps, settings);
-  } catch (error) {
-    if (!(error instanceof NotCounted)) {
-      throw error;
+/** The Pay 2 Win levels that the day's coins pay for. */
+export const coinsJob =
+  (settings: AlchemySettings): Prepare<CoinsDeps> =>
+  async (deps) => {
+    const { log } = deps;
+    let first: Planned | string;
+    try {
+      first = await planNow(deps, settings);
+    } catch (error) {
+      if (!(error instanceof NotCounted)) {
+        throw error;
+      }
+      first = error.message;
     }
-    first = error.message;
-  }
-  if (typeof first === "string") {
-    log("warn", `nothing is bought in Pay 2 Win: ${first}`);
-    return;
-  }
-  if (first.plan.buys.length === 0) {
-    log(
-      first.plan.state === "unknown" ? "warn" : "info",
-      `nothing is bought in Pay 2 Win: ${whyNone(first.plan, settings)}`
-    );
-    return;
-  }
-  const done: Done = { levels: new Map(), coins: 0 };
-  let end = "it did not finish";
-  try {
-    await inAlchemy(deps, async (inside) => {
-      end = await buyThem(inside, settings, done);
-    });
-  } finally {
-    // Also of a Run that was stopped or failed: they are bought.
-    const all = [...done.levels.values()];
-    const levels = all.reduce((sum, { from, to }) => sum + to - from, 0);
-    log(
-      "info",
-      `bought ${times(levels, "Pay 2 Win level")}${
-        all.length > 0
-          ? ` for ${shownAmount(done.coins)} coins (${all
-              .map(
-                ({ upgrade, from, to }) =>
-                  `${upgradeName(upgrade)} ${from} to ${to}`
-              )
-              .join("; ")})`
-          : ""
-      }: ${end}`
-    );
-  }
-};
+    if (typeof first === "string") {
+      log("warn", `nothing is bought in Pay 2 Win: ${first}`);
+      return { nothing: first, isKnown: false };
+    }
+    if (first.plan.buys.length === 0) {
+      const isKnown = first.plan.state !== "unknown";
+      const nothing = whyNoLevel(first.plan, settings.coinShare);
+      log(
+        isKnown ? "info" : "warn",
+        `nothing is bought in Pay 2 Win: ${nothing}`
+      );
+      return { nothing, isKnown };
+    }
+    const done: Done = { levels: new Map(), coins: 0 };
+    const leftOut: PayToWinUpgrade[] = [];
+    let why = "it did not finish";
+    return {
+      play: async (inside) => {
+        why = await buyThem(inside, settings, done, leftOut);
+      },
+      report: () => {
+        const all = [...done.levels.values()];
+        const levels = all.reduce((sum, { from, to }) => sum + to - from, 0);
+        log(
+          "info",
+          `bought ${times(levels, "Pay 2 Win level")}${
+            all.length > 0
+              ? ` for ${shownAmount(done.coins)} coins (${all
+                  .map(
+                    ({ upgrade, from, to }) =>
+                      `${upgradeName(upgrade)} ${from} to ${to}`
+                  )
+                  .join("; ")})`
+              : ""
+          }: ${why}`
+        );
+        return {
+          why,
+          did: levels,
+          leftOut: leftOut.length,
+          rose: all.map(({ upgrade, from, to }) => ({
+            name: upgradeName(upgrade),
+            from,
+            to,
+          })),
+        };
+      },
+    };
+  };
+
+/** Buys Pay 2 Win levels. Without one it says why and sends no input. */
+export const runCoins = (
+  deps: CoinsDeps,
+  settings: AlchemySettings
+): Promise<void> => runOnce(deps, coinsJob(settings));

@@ -320,6 +320,11 @@ export const createAlchemyMemory = (
     spent: (what: Spent, now: number): void => {
       seen.spent.push({ ...what, at: now });
     },
+    /** By so much less is held than was thought, as the game shows it. Nothing
+     *  was bought for it. */
+    holdsLess: (what: Spent, now: number): void => {
+      seen.spent.push({ ...what, at: now });
+    },
 
     /** The player started a mode that spends: every Bubble gets a new try. */
     newStart: (): void => {
@@ -328,6 +333,10 @@ export const createAlchemyMemory = (
         publish.pricesOff(pricesOff);
       }
     },
+    /** The Bubbles whose price was not the one worked out. Nothing is bought on
+     *  them before a new start. */
+    leftOutByPrice: (): Set<number> =>
+      new Set(pricesOff.map(({ bubble }) => bubble)),
     priceOff: (off: AlchemyPriceOff): void => {
       pricesOff = [...pricesOff, off];
       publish.pricesOff(pricesOff);

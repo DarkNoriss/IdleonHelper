@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { rpc } from "@/lib/rpc";
+import { settingsOf as alchemySettingsOf } from "@/shared/alchemy/settings";
 import {
   AUTOS_WITH_SETTINGS,
   type AutoWithSettings,
@@ -17,11 +18,13 @@ type Settings = Record<string, unknown>;
  * Daily Auto starts the Auto with it (#675), as the Auto's page does.
  */
 export const useAutoSettingsPublish = (): void => {
+  const alchemy = useUiPrefsStore((s) => s.alchemyAuto);
   const construction = useUiPrefsStore((s) => s.constructionAuto);
   const research = useUiPrefsStore((s) => s.researchAuto);
   const minehead = useUiPrefsStore((s) => s.mineheadAuto);
   const sushi = useUiPrefsStore((s) => s.sushiAuto);
   const settings: Record<AutoWithSettings, object> = {
+    "world2.alchemy.alchemy": alchemySettingsOf(alchemy),
     "world3.construction.construction": settingsOf(construction),
     "world7.sushiStation.sushi": { ...SUSHI_AUTO_DEFAULTS, ...sushi },
     "world7.research.research": { ...RESEARCH_JOBS, ...research },

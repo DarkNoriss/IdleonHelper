@@ -25,8 +25,8 @@ import {
   BUBBLES_PER_CAULDRON,
   type SavedCauldron,
 } from "../../../../types/alchemy";
-import { watchFrozen } from "../../_shared/frozen-game";
 import { reachState } from "../../_shared/reach-state";
+import { type Prepare, runOnce } from "./job";
 import type { AlchemyMemory } from "./memory";
 import {
   type Boost,
@@ -39,10 +39,8 @@ import {
 } from "./panels";
 import type { AnswerTo, CauldronsRequest } from "./planning-job";
 import { pickStation } from "./posts-screen";
-import { saveToBuyBy } from "./save-to-buy-by";
 import {
   CannotTell,
-  inAlchemy,
   type ModeDeps,
   openTab,
   type ScreenDeps,
@@ -363,9 +361,12 @@ const createBrewer = (deps: CauldronsDeps, done: Done) => {
   };
 };
 
-const spendThem = async (deps: CauldronsDeps, done: Done): Promise<string> => {
+const spendThem = async (
+  deps: CauldronsDeps,
+  done: Done,
+  leftOut: Set<number>
+): Promise<string> => {
   const { log } = deps;
-  const leftOut = new Set<number>();
   const brew = createBrewer(deps, done);
   let inDoubt = 0;
   for (;;) {
@@ -428,41 +429,62 @@ const spentText = ([cauldron, { bars, found, boosts }]: [
   }`;
 };
 
-/** Spends the full bars of the cauldrons. Without one it says why and sends no
- *  input. */
-export const runCauldrons = async (given: CauldronsDeps): Promise<void> => {
-  const deps = { ...given, game: watchFrozen(given.game) };
+/** The full bars of the cauldrons. */
+export const cauldronsJob: Prepare<CauldronsDeps> = async (deps) => {
   const { log } = deps;
-  if ((await saveToBuyBy(deps)) === null) {
-    return;
-  }
   const first = await planNow(deps);
   if (typeof first === "string") {
     log("warn", `no bar is spent: ${first}`);
-    return;
+    return { nothing: first, isKnown: false };
   }
   if (!first.plans.some(({ state }) => state === "todo")) {
-    log(
-      first.plans.some(({ state }) => state === "unknown") ? "warn" : "info",
-      `no bar is spent: ${whyNoBar(first.plans)}`
-    );
-    return;
+    const isKnown = !first.plans.some(({ state }) => state === "unknown");
+    const nothing = whyNoBar(first.plans);
+    log(isKnown ? "info" : "warn", `no bar is spent: ${nothing}`);
+    return { nothing, isKnown };
   }
   const done: Done = new Map();
-  let end = "it did not finish";
-  try {
-    await inAlchemy(deps, async (inside) => {
-      end = await spendThem(inside, done);
-    });
-  } finally {
-    // Also of a Run that was stopped or failed: they are spent.
-    const all = [...done].filter(([, { bars }]) => bars > 0);
-    const bars = all.reduce((sum, [, one]) => sum + one.bars, 0);
-    log(
-      "info",
-      `spent ${times(bars, "bar")}${
-        all.length > 0 ? ` (${all.map(spentText).join("; ")})` : ""
-      }: ${end}`
-    );
-  }
+  const leftOut = new Set<number>();
+  let why = "it did not finish";
+  return {
+    play: async (inside) => {
+      why = await spendThem(inside, done, leftOut);
+    },
+    report: () => {
+      const all = [...done].filter(([, { bars }]) => bars > 0);
+      const bars = all.reduce((sum, [, one]) => sum + one.bars, 0);
+      log(
+        "info",
+        `spent ${times(bars, "bar")}${
+          all.length > 0 ? ` (${all.map(spentText).join("; ")})` : ""
+        }: ${why}`
+      );
+      return {
+        why: bars > 0 ? `${times(bars, "bar")} spent: ${why}` : why,
+        did: bars,
+        leftOut: leftOut.size,
+        rose: all.flatMap(([cauldron, { found, boosts }]) => [
+          ...(found > 0
+            ? [
+                {
+                  name: `new Bubbles of the ${cauldronName(cauldron)} cauldron`,
+                  from: 0,
+                  to: found,
+                },
+              ]
+            : []),
+          ...[...boosts].map(([kind, { from, to }]) => ({
+            name: `${cauldronName(cauldron)} ${BREW_NEXT[kind]}`,
+            from,
+            to,
+          })),
+        ]),
+      };
+    },
+  };
 };
+
+/** Spends the full bars of the cauldrons. Without one it says why and sends no
+ *  input. */
+export const runCauldrons = (deps: CauldronsDeps): Promise<void> =>
+  runOnce(deps, cauldronsJob);

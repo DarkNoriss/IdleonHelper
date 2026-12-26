@@ -12,6 +12,11 @@ import {
   NOTHING_SEEN,
   planAlchemyDay,
 } from "../../../../shared/alchemy/day-plan";
+import type { Look } from "../../../../shared/alchemy/due";
+import {
+  type LookFacts,
+  lookAtAlchemy,
+} from "../../../../shared/alchemy/look";
 import {
   type ParticlePlan,
   type ParticleStock,
@@ -112,7 +117,11 @@ export type PrismaAnswer = {
   byOrder: PrismaPlan | null;
 };
 
+/** What there is to do in each part, for Alchemy Auto (#709). */
+export type LookRequest = LookFacts & { ask: "look" };
+
 export type AlchemyRequest =
+  | LookRequest
   | ParticlesRequest
   | BubblesRequest
   | PostsRequest
@@ -122,6 +131,7 @@ export type AlchemyRequest =
   | CauldronsRequest
   | CoinsRequest;
 type Answers = {
+  look: Look;
   /** null when it is not known how many are left. */
   particles: ParticlePlan | null;
   bubbles: BuyPlan;
@@ -136,6 +146,9 @@ export type AnswerTo<Request extends AlchemyRequest> = Answers[Request["ask"]];
 export type AlchemyAnswer = AnswerTo<AlchemyRequest>;
 
 const answer = (request: AlchemyRequest): AlchemyAnswer => {
+  if (request.ask === "look") {
+    return lookAtAlchemy(request);
+  }
   if (request.ask === "particles") {
     const { goals, skipped } = request.wishes;
     return planParticleUpgrades(request.stock, { goals, skipped });

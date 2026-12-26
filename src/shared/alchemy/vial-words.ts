@@ -17,3 +17,22 @@ export const VIAL_NOT_PAID: Record<VialNotPaid["why"], string> = {
   tooLittleLiquid: "too little liquid",
   skipped: "skipped by you",
 };
+
+/** Why no Vial level comes next. */
+export const whyNoVial = ({ because, notPaid }: VialPlan): string => {
+  if (because !== null && because !== "notPayable") {
+    return VIALS_BECAUSE[because];
+  }
+  const counts = new Map<VialNotPaid["why"], number>();
+  for (const { why } of notPaid) {
+    counts.set(why, (counts.get(why) ?? 0) + 1);
+  }
+  const [most] = [...counts].sort(([, a], [, b]) => b - a);
+  return most
+    ? `${VIALS_BECAUSE.notPayable}, most often: ${VIAL_NOT_PAID[most[0]]}`
+    : VIALS_BECAUSE.notPayable;
+};
+
+/** Whether the Save says too little of some Vials. */
+export const areVialsUnknown = ({ state, notPaid }: VialPlan): boolean =>
+  state === "unknown" || notPaid.some(({ why }) => why === "unknown");

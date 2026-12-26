@@ -12,16 +12,14 @@ import {
 } from "../../../../shared/alchemy/prisma-words";
 import type { AlchemySettings } from "../../../../shared/alchemy/settings";
 import type { AlchemyData } from "../../../../types/alchemy";
-import { watchFrozen } from "../../_shared/frozen-game";
 import { prismaPoint, readFragments, readPanelParts } from "./alchemy-screen";
+import { type Prepare, runOnce } from "./job";
 import type { AlchemyMemory } from "./memory";
 import type { AnswerTo, PrismaRequest } from "./planning-job";
-import { saveToBuyBy } from "./save-to-buy-by";
 import {
   type Bubbles,
   CannotTell,
   createBubbles,
-  inAlchemy,
   type ModeDeps,
   openTab,
   readBrewing,
@@ -141,78 +139,95 @@ const makeThem = async (
   return "all done";
 };
 
-/** Makes the Bubbles `named`. Without one that can be made it says why and
- *  sends no input. */
-export const runPrisma = async (
-  given: PrismaDeps,
-  settings: AlchemySettings,
-  named: readonly number[]
-): Promise<void> => {
-  const deps = { ...given, game: watchFrozen(given.game) };
-  const { log } = deps;
-  if ((await saveToBuyBy(deps)) === null) {
-    return;
-  }
-  const planned = await planNow(deps, settings, named);
-  if (typeof planned === "string") {
-    log("warn", `no Prisma bubble is made: ${planned}`);
-    return;
-  }
-  const { alchemy, answer } = planned;
-  const { make, leftOut } = answer.named ?? { make: [], leftOut: [] };
-  for (const { flatIndex, why } of leftOut) {
-    log(
-      why === "done" ? "info" : "warn",
-      `${nameOf(flatIndex)} is left out: ${PRISMA_LEFT_OUT[why]}`
+/** The Bubbles `named`; "byOrder" is what the fragments pay for of the Prisma
+ *  order as it stands now. */
+export const prismaJob =
+  (
+    settings: AlchemySettings,
+    named: readonly number[] | "byOrder"
+  ): Prepare<PrismaDeps> =>
+  async (deps) => {
+    const { log } = deps;
+    const planned = await planNow(
+      deps,
+      settings,
+      named === "byOrder" ? [] : named
     );
-  }
-  if (make.length === 0) {
-    const why = whyNoPrisma(
-      answer.byOrder,
-      alchemy.prismaFragments,
-      settings.prismaOrder
-    );
-    const isKnown = answer.byOrder !== null && answer.byOrder.unread === null;
-    log(
-      isKnown ? "info" : "warn",
-      `no Prisma bubble is made: ${
-        why ??
-        (named.length === 0
-          ? "the page named none, start it again"
-          : "none of those the page named can be made")
-      }`
-    );
-    return;
-  }
-  log("info", `to be made: ${make.map(bubbleLabel).join(", ")}`);
-  const made: Bubble[] = [];
-  const sent: { bubble: Bubble | null } = { bubble: null };
-  let end = "it did not finish";
-  try {
-    await inAlchemy(deps, async (inside) => {
-      try {
-        end = await makeThem(inside, make, made, sent);
-      } catch (error) {
-        if (!(error instanceof CannotTell)) {
-          throw error;
-        }
-        end = `it ended early, as something did not read: ${error.message}`;
-        log("warn", end);
-      }
-    });
-  } finally {
-    // Also of a Run that was stopped or failed: they are made for good.
-    log(
-      "info",
-      `made ${made.length} Prisma bubble${made.length === 1 ? "" : "s"}${
-        made.length > 0 ? ` (${made.map(bubbleLabel).join(", ")})` : ""
-      }: ${end}`
-    );
-    if (sent.bubble !== null) {
+    if (typeof planned === "string") {
+      log("warn", `no Prisma bubble is made: ${planned}`);
+      return { nothing: planned, isKnown: false };
+    }
+    const { alchemy, answer } = planned;
+    const { make, leftOut } =
+      named === "byOrder"
+        ? { make: answer.byOrder?.make ?? [], leftOut: [] }
+        : (answer.named ?? { make: [], leftOut: [] });
+    for (const { flatIndex, why } of leftOut) {
       log(
-        "warn",
-        `look in the game whether ${bubbleLabel(sent.bubble)} is a Prisma bubble: a click was sent for it, and what came of it is not known`
+        why === "done" ? "info" : "warn",
+        `${nameOf(flatIndex)} is left out: ${PRISMA_LEFT_OUT[why]}`
       );
     }
-  }
-};
+    if (make.length === 0) {
+      const nothing =
+        whyNoPrisma(
+          answer.byOrder,
+          alchemy.prismaFragments,
+          settings.prismaOrder
+        ) ??
+        (named.length === 0
+          ? "the page named none, start it again"
+          : "none of those the page named can be made");
+      const isKnown = answer.byOrder !== null && answer.byOrder.unread === null;
+      log(isKnown ? "info" : "warn", `no Prisma bubble is made: ${nothing}`);
+      return { nothing, isKnown };
+    }
+    log("info", `to be made: ${make.map(bubbleLabel).join(", ")}`);
+    const made: Bubble[] = [];
+    const sent: { bubble: Bubble | null } = { bubble: null };
+    let why = "it did not finish";
+    let isCutShort = false;
+    return {
+      play: async (inside) => {
+        try {
+          why = await makeThem(inside, make, made, sent);
+        } catch (error) {
+          if (!(error instanceof CannotTell)) {
+            throw error;
+          }
+          isCutShort = true;
+          why = `it ended early, as something did not read: ${error.message}`;
+          log("warn", why);
+        }
+      },
+      report: () => {
+        const names = made.map(bubbleLabel).join(", ");
+        log(
+          "info",
+          `made ${made.length} Prisma bubble${made.length === 1 ? "" : "s"}${
+            made.length > 0 ? ` (${names})` : ""
+          }: ${why}`
+        );
+        if (sent.bubble !== null) {
+          log(
+            "warn",
+            `look in the game whether ${bubbleLabel(sent.bubble)} is a Prisma bubble: a click was sent for it, and what came of it is not known`
+          );
+        }
+        return {
+          why: made.length > 0 ? `made ${names}: ${why}` : why,
+          did: made.length,
+          leftOut: Number(isCutShort),
+          rose: [],
+        };
+      },
+    };
+  };
+
+/** Makes the Bubbles `named`. Without one that can be made it says why and
+ *  sends no input. */
+export const runPrisma = (
+  deps: PrismaDeps,
+  settings: AlchemySettings,
+  named: readonly number[]
+): Promise<void> => runOnce(deps, prismaJob(settings, named));

@@ -4,11 +4,14 @@ import { DEFAULT_BUY_WISHES } from "./bubble-buys";
 import { type BubbleGoal, DEFAULT_BUBBLE_GOALS } from "./bubble-order";
 import { BUBBLES, bubbleAt } from "./bubbles";
 import { type AlchemyWishes, DEFAULT_ALCHEMY_WISHES } from "./day-plan";
+import { ALCHEMY_JOBS, type AlchemySwitches } from "./due";
 import type { Kept } from "./materials";
 import { DEFAULT_PRISMA_ORDER } from "./prisma-order";
 import { VIALS } from "./vials";
 
 export type AlchemySettings = {
+  /** The jobs that Alchemy Auto does. A one-use mode ignores its own. */
+  switches: Readonly<AlchemySwitches>;
   /** The most wanted first. */
   goals: readonly BubbleGoal[];
   /** By `flatIndex`, as is `prismaOrder`. */
@@ -27,7 +30,13 @@ export type AlchemySettings = {
   perCauldron: number;
 };
 
+/** All on but the one that cannot be undone (ADR 0100). */
+const ALL_BUT_PRISMA = Object.fromEntries(
+  ALCHEMY_JOBS.map((job) => [job, job !== "prisma"])
+) as AlchemySwitches;
+
 export const ALCHEMY_DEFAULTS: AlchemySettings = {
+  switches: ALL_BUT_PRISMA,
   goals: DEFAULT_BUBBLE_GOALS,
   skippedBubbles: [],
   prismaOrder: DEFAULT_PRISMA_ORDER,
@@ -71,6 +80,7 @@ export const settingsOf = (
   stored?: Partial<AlchemySettings>
 ): AlchemySettings => {
   const {
+    switches,
     goals,
     skippedBubbles,
     prismaOrder,
@@ -82,6 +92,15 @@ export const settingsOf = (
     perCauldron,
   } = stored ?? {};
   return {
+    switches: Object.fromEntries(
+      ALCHEMY_JOBS.map((job) => {
+        const isOn: unknown = switches?.[job];
+        return [
+          job,
+          typeof isOn === "boolean" ? isOn : ALCHEMY_DEFAULTS.switches[job],
+        ];
+      })
+    ) as AlchemySwitches,
     goals: Array.isArray(goals)
       ? (goals as BubbleGoal[]).filter(
           (goal, i, all) =>

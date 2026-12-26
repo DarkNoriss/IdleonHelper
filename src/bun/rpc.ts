@@ -14,6 +14,8 @@ import {
 } from "./queue/index";
 import { saveHolder } from "./save/save-holder";
 import { weeklyBattleFetch } from "./scripts/index";
+import { alchemyCycles } from "./scripts/world2/alchemy/app-cycles";
+import { pastSessions as pastAlchemySessions } from "./scripts/world2/alchemy/past-cycles";
 import { constructionCycles } from "./scripts/world3/construction/app-cycles";
 import { pastSessions } from "./scripts/world3/construction/past-cycles";
 import { mineheadCycles } from "./scripts/world7/minehead/app-cycles";
@@ -103,6 +105,7 @@ export const createAppRpc = () =>
         researchCyclesList: () => pastCycles(researchCycles()),
         mineheadCyclesList: () => pastMineheadCycles(mineheadCycles()),
         constructionCyclesList: () => pastSessions(constructionCycles()),
+        alchemyCyclesList: () => pastAlchemySessions(alchemyCycles()),
       },
       messages: {
         windowMinimize: () => {

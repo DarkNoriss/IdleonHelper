@@ -16,8 +16,9 @@ const autosAmong = (args: unknown[]): string[] =>
     .map((s) => s.id)
     .sort();
 
-test("the four Autos come back", () => {
+test("the five Autos come back", () => {
   expect(autosAmong(["auto", {}])).toEqual([
+    "world2.alchemy.alchemy",
     "world3.construction.construction",
     "world7.minehead.minehead",
     "world7.research.research",
@@ -31,6 +32,14 @@ test.each([
   [["wind"]],
   [["park"]],
   [["upgrade"]],
+  [["particles", {}]],
+  [["bubbles", {}]],
+  [["posts", {}]],
+  [["liquids", {}]],
+  [["prisma", {}, [16]]],
+  [["vials", {}]],
+  [["cauldrons", {}]],
+  [["coins", {}]],
   [["buildings"]],
   [["flags"]],
   [["collect"]],

@@ -1,4 +1,5 @@
 import type { AlchemySettings } from "@/shared/alchemy/settings";
+import type { AlchemyPart, NextRun as AlchemyNextRun } from "@/shared/alchemy/due";
 import type { ConstructionJob, NextRun } from "@/shared/construction/due";
 import type { CogBoardGoal } from "@/shared/construction/goal";
 import type { HuntReason } from "@/shared/construction/hunt";
@@ -170,7 +171,8 @@ export type CountSeen = { left: number; seenAt: number };
  *  `liquids` puts liquid into Cap and Rate,
  *  `prisma` makes the Bubbles of the third arg, by `flatIndex`, Prisma
  *  bubbles, `vials` buys Vial levels,
- *  `cauldrons` spends the full bars, `coins` buys Pay 2 Win. */
+ *  `cauldrons` spends the full bars, `coins` buys Pay 2 Win. `auto` is Alchemy
+ *  Auto (#709): it does every job that is due and comes back. */
 export type AlchemyArgs = [
   (
     | "particles"
@@ -181,6 +183,7 @@ export type AlchemyArgs = [
     | "vials"
     | "cauldrons"
     | "coins"
+    | "auto"
   ),
   Partial<AlchemySettings>?,
   (readonly number[])?,
@@ -194,6 +197,18 @@ export type AlchemyPriceOff = {
   shown: string;
   worked: string;
   at: number;
+};
+
+/** Alchemy Auto as the page shows it (#709). */
+export type AlchemyAutoState = {
+  /** The Queue item's id. */
+  sessionId: string;
+  /** What it does now; null between two Runs. */
+  running: AlchemyPart | "look" | null;
+  /** Null while it runs, and after a stop. */
+  next: AlchemyNextRun | null;
+  /** Why the last Run did not do all it came for; null when it did. */
+  failure: string | null;
 };
 
 /** The total rate as last read on the Research screen. */
@@ -540,6 +555,8 @@ export type AppState = {
   alchemyParticleUpgrades: CountSeen | null;
   /** Those of the last Run that spent. */
   alchemyPricesOff: AlchemyPriceOff[];
+  /** null until Alchemy Auto was started. */
+  alchemyAuto: AlchemyAutoState | null;
   constructionJewelCogs: JewelCogsSeen | null;
   /** As counted on the Buildings tab; null before a Run has seen it. */
   constructionTrimmedSlots: number | null;

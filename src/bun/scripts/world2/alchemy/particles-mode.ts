@@ -10,11 +10,11 @@
 import { bubbleLabel } from "../../../../shared/alchemy/bubble-labels";
 import type { Bubble } from "../../../../shared/alchemy/bubbles";
 import {
-  type ParticlePlan,
   type ParticlePrice,
   particlePriceAt,
   particleStockOf,
 } from "../../../../shared/alchemy/particle-upgrades";
+import { unusedText } from "../../../../shared/alchemy/particle-words";
 import {
   type AlchemySettings,
   wishesOf,
@@ -24,7 +24,6 @@ import {
   shownAmount,
 } from "../../../../shared/alchemy/shown-amount";
 import type { AlchemyData } from "../../../../types/alchemy";
-import { watchFrozen } from "../../_shared/frozen-game";
 import {
   type ButtonLook,
   PARTICLE_CLICK,
@@ -33,14 +32,13 @@ import {
   readPanelParts,
   readParticlePart,
 } from "./alchemy-screen";
+import { type Prepare, runOnce } from "./job";
 import type { AlchemyMemory, Spent } from "./memory";
 import type { AnswerTo, ParticlesRequest } from "./planning-job";
-import { saveToBuyBy } from "./save-to-buy-by";
 import {
   type Bubbles,
   CannotTell,
   createBubbles,
-  inAlchemy,
   type ModeDeps,
   readBrewing,
   SHORT_CLICK,
@@ -67,27 +65,6 @@ const MOST_IN_DOUBT = 2;
 
 const times = (n: number, one: string): string =>
   `${n} ${one}${n === 1 ? "" : "s"}`;
-
-const WHY_UNUSED: Record<
-  NonNullable<ParticlePlan["unused"]>["because"],
-  string
-> = {
-  tooFewParticles: "too few particles",
-  tooLittleLiquid: "too little liquid",
-  noOpenBubble: "no Bubble of the order is dear enough",
-  unknown: "the Save does not say enough to pay for one",
-};
-
-const unusedText = ({
-  count,
-  because,
-  shortLiquids,
-}: NonNullable<ParticlePlan["unused"]>): string =>
-  `${times(count, "Particle upgrade")} ${count === 1 ? "stays" : "stay"} unused: ${WHY_UNUSED[because]}${
-    because === "tooLittleLiquid"
-      ? ` (${shortLiquids.map((one) => `liquid ${one + 1}`).join(", ")})`
-      : ""
-  }`;
 
 // ── What to do next ─────────────────────────────────────────────────────────
 
@@ -374,13 +351,13 @@ const useThem = async (
   deps: ParticlesDeps,
   wishes: ReturnType<typeof wishesOf>,
   first: Next,
-  done: Map<number, Bought>
+  done: Map<number, Bought>,
+  /** Not touched again in this Run. */
+  leftOut: Set<number>
 ): Promise<End> => {
   const { log, memory, now } = deps;
   await toBrewing(deps);
   const bubbles = createBubbles(deps);
-  /** Not touched again in this Run. */
-  const leftOut = new Set<number>();
   const leaveOut = (bubble: Bubble, why: string): void => {
     leftOut.add(bubble.flatIndex);
     log("warn", `leave ${bubbleLabel(bubble)} out: ${why}`);
@@ -443,10 +420,9 @@ const useThem = async (
     }
     if (button === "short" || particles.short || liquid.short) {
       leaveOut(bubble, "the game says it cannot be paid");
-      // What is held is less than was thought.
       const { particles: held, liquids } = particleStockOf(alchemy);
       const [first] = price.liquids;
-      memory.spent(
+      memory.holdsLess(
         {
           particles: Math.max(0, held! - amountShown(particles.have)),
           liquids: [
@@ -502,40 +478,56 @@ const useThem = async (
   return next;
 };
 
-/** Uses the Particle upgrades left today, as many as can be. Without any it
- *  says why and sends no input. */
+/** The Particle upgrades left today, as many as can be used. */
+export const particlesJob =
+  (settings: AlchemySettings): Prepare<ParticlesDeps> =>
+  async (deps) => {
+    const { log, memory } = deps;
+    const wishes = wishesOf(settings);
+    const leftOut = memory.leftOutByPrice();
+    const before = leftOut.size;
+    const first = await planNext(deps, wishes, leftOut);
+    if (first.kind === "end") {
+      log(
+        first.isKnown ? "info" : "warn",
+        `no Particle upgrade is used: ${first.why}`
+      );
+      return { nothing: first.why, isKnown: first.isKnown };
+    }
+    const done = new Map<number, Bought>();
+    let why = "it did not finish";
+    return {
+      play: async (inside) => {
+        ({ why } = await useThem(inside, wishes, first, done, leftOut));
+      },
+      report: () => {
+        const all = [...done.values()];
+        const used = all.reduce((sum, { upgrades }) => sum + upgrades, 0);
+        log(
+          "info",
+          `used ${times(used, "Particle upgrade")}${all.length > 0 ? ` (${all.map(boughtText).join("; ")})` : ""}: ${why}`
+        );
+        return {
+          why,
+          did: used,
+          leftOut: leftOut.size - before,
+          rose: all.map(({ bubble, from, to }) => ({
+            name: bubbleLabel(bubble),
+            bubble: bubble.flatIndex,
+            from,
+            to,
+          })),
+        };
+      },
+    };
+  };
+
+/** Uses the Particle upgrades left today. Without any it says why and sends no
+ *  input. */
 export const runParticles = async (
-  given: ParticlesDeps,
+  deps: ParticlesDeps,
   settings: AlchemySettings
 ): Promise<void> => {
-  const deps = { ...given, game: watchFrozen(given.game) };
-  const { log, memory } = deps;
-  memory.newStart();
-  if ((await saveToBuyBy(deps)) === null) {
-    return;
-  }
-  const wishes = wishesOf(settings);
-  const first = await planNext(deps, wishes, new Set());
-  if (first.kind === "end") {
-    log(
-      first.isKnown ? "info" : "warn",
-      `no Particle upgrade is used: ${first.why}`
-    );
-    return;
-  }
-  const done = new Map<number, Bought>();
-  let end = "it did not finish";
-  try {
-    await inAlchemy(deps, async (inside) => {
-      end = (await useThem(inside, wishes, first, done)).why;
-    });
-  } finally {
-    // Also of a Run that was stopped or failed: they are bought.
-    const all = [...done.values()];
-    const used = all.reduce((sum, { upgrades }) => sum + upgrades, 0);
-    log(
-      "info",
-      `used ${times(used, "Particle upgrade")}${all.length > 0 ? ` (${all.map(boughtText).join("; ")})` : ""}: ${end}`
-    );
-  }
+  deps.memory.newStart();
+  await runOnce(deps, particlesJob(settings));
 };

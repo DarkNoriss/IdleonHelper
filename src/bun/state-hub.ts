@@ -54,6 +54,7 @@ const state: AppState = {
   sushiAuto: null,
   alchemyParticleUpgrades: null,
   alchemyPricesOff: [],
+  alchemyAuto: null,
   constructionJewelCogs: null,
   constructionTrimmedSlots: null,
   constructionBoard: null,
