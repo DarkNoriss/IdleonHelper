@@ -21,6 +21,7 @@ import { planCogs } from "../../shared/construction/plan";
 import { constructionCogs, layCogs } from "../../shared/construction/rules";
 import {
   type ConstructionSettings,
+  isJewelCogsOnly,
   settingsOf,
 } from "../../shared/construction/settings";
 import {
@@ -94,14 +95,16 @@ const told = (
     return null;
   }
   const { now, auto, state } = facts;
-  const { switches, hunt } = settingsNow(facts);
+  const settings = settingsNow(facts);
+  const { switches } = settings;
+  const jewelCogsOnly = isJewelCogsOnly(settings);
   const verdicts = decideDue({
     save,
     plan,
     now,
     switches,
-    // As the page has them: the hunt's switch, and its Queue item.
-    jewelCogsOnly: isJewelEntry || hunt,
+    jewelCogsOnly: isJewelEntry || jewelCogsOnly,
+    // As the page has it: by its Queue item.
     isHunting: auto.otherModes.includes("hunt"),
     holds: {
       board:
@@ -118,8 +121,10 @@ const told = (
           ? { label: "Jewel Cogs", does: ["jewelCogs", "collect"] }
           : {
               label: LABELS[job],
-              does: job === "collect" && hunt ? [job, "jewelCogs"] : [job],
-              partlyBy: job === "collect" && !hunt ? ["jewelCogs"] : [],
+              does:
+                job === "collect" && jewelCogsOnly ? [job, "jewelCogs"] : [job],
+              partlyBy:
+                job === "collect" && !jewelCogsOnly ? ["jewelCogs"] : [],
             },
         save.resetAt
       )

@@ -27,7 +27,10 @@ import {
   liesAs,
 } from "../../../../shared/construction/kept-board";
 import { constructionCogs } from "../../../../shared/construction/rules";
-import type { ConstructionSettings } from "../../../../shared/construction/settings";
+import {
+  type ConstructionSettings,
+  isJewelCogsOnly,
+} from "../../../../shared/construction/settings";
 import { sparePlacesKeptFree } from "../../../../shared/construction/spare-places";
 import { errorMessage } from "../../../../shared/error-message";
 import type { ConstructionSave } from "../../../../types/construction-save";
@@ -174,8 +177,7 @@ export const runConstructionAuto = async (
     return isHunting;
   };
   const only = deps.jobs?.filter(isRunJob).map((job) => RUN_JOBS[job]) ?? null;
-  /** With the hunt switched on the Spare places stay free for the next day. */
-  const jewelCogsOnly = only !== null || settings.hunt;
+  const jewelCogsOnly = only !== null || isJewelCogsOnly(settings);
   auto.begin(deps.sessionId, only !== null);
   const session = auto.session();
   /** A Run that was asked for some jobs leaves the Auto's own plans as they

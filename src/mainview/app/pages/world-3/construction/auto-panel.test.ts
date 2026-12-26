@@ -142,16 +142,16 @@ describe("the Cog hunt", () => {
 
   it("is switched on at first, and says what a start does for good", () => {
     const said = text(NO_AUTO);
-    expect(said).toContain("Construction Auto collects Jewel Cogs only");
+    expect(said).toContain("Auto fills the free Spare places with Ulti Cogs");
     expect(said).toContain("only the button starts it");
     expect(said).toContain("not running. Started, it collects Ulti Cogs");
     expect(said).toContain("trashes hundreds of Surplus Cogs for good");
   });
 
-  it("switched off it stays off, and the page says what that changes", () => {
+  it("switched off it stays off, and the page says so", () => {
     expect(settingsOf({ hunt: false }).hunt).toBe(false);
     expect(text(hunting({ isSwitchedOn: false }))).toContain(
-      "it plays only when you start it: Construction Auto fills"
+      "it plays only when you start it: while no hunt is on"
     );
   });
 

@@ -909,7 +909,8 @@ describe("Construction Auto beside it", () => {
     let waits: HuntResult | null = null;
     const run: World = world({
       beforeLook: async () => {
-        waits = await run.play(SETTINGS, { sessionId: "queued" });
+        // Once, or it would never end if this one were let in.
+        waits ??= await run.play(SETTINGS, { sessionId: "queued" });
       },
     });
     const end = await run.play(SETTINGS, {
@@ -979,22 +980,16 @@ describe("Construction Auto beside it", () => {
     expect(await dueAfter(end)).toEqual([]);
   });
 
-  test("while a hunt is on it does Buildings and Flags only; after it, all", async () => {
+  test("with the hunt switched on it fills with Ulti Cogs, but not while a hunt is in the Queue", async () => {
     const run = world();
-    const settings = { ...SETTINGS, hunt: false };
-    await run.playAuto(settings, { isHunting: true });
+    expect(SETTINGS.hunt).toBe(true);
+    // The Jewel Cogs are the hunt's then too, which takes them first.
+    await run.playAuto(SETTINGS, { isHunting: true });
     expect(run.kept[0]!.jobs).toEqual(["buildings"]);
     expect(run.did()).toEqual([]);
 
     await run.pass(5 * 60 * MINUTE);
-    await run.playAuto(settings);
-    expect(kinds(run.did())).toEqual(["trash", "drag", "jewel", "cog"]);
-  });
-
-  test("with the hunt switched on it takes the Jewel Cogs and no Ulti Cog", async () => {
-    const run = world();
     await run.playAuto(SETTINGS);
-    expect(kinds(run.did())).toEqual(["trash", "drag", "jewel"]);
-    expect(run.kept[0]!.collected).toMatchObject({ jewel: 1, unknown: 0 });
+    expect(kinds(run.did())).toEqual(["trash", "drag", "jewel", "cog"]);
   });
 });

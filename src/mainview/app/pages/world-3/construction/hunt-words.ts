@@ -1,5 +1,6 @@
 // The Cog hunt on the page in words (#668).
 import { huntEndText } from "@/shared/construction/hunt-words";
+import { isJewelCogsOnly } from "@/shared/construction/settings";
 import type { ConstructionHuntState } from "@/types/scripts";
 import { whenText } from "../../world-7/research/auto-words";
 import type { HuntView } from "./auto-view";
@@ -47,7 +48,12 @@ export const huntText = ({ isOn, state }: HuntView): string => {
   return `on: ${now}. ${progress(state)}`;
 };
 
-export const huntSwitchText = (isSwitchedOn: boolean): string =>
-  isSwitchedOn
-    ? "it may play by itself, though so far only the button starts it: Construction Auto collects Jewel Cogs only, so that the Spare places stay free"
-    : "it plays only when you start it: Construction Auto fills the free Spare places with Ulti Cogs";
+export const huntSwitchText = (isSwitchedOn: boolean): string => {
+  if (isJewelCogsOnly({ hunt: isSwitchedOn })) {
+    return "it may play by itself: Construction Auto collects Jewel Cogs only, so that the Spare places stay free";
+  }
+  const start = isSwitchedOn
+    ? "it may play by itself, though so far only the button starts it"
+    : "it plays only when you start it";
+  return `${start}: while no hunt is on, Construction Auto fills the free Spare places with Ulti Cogs`;
+};

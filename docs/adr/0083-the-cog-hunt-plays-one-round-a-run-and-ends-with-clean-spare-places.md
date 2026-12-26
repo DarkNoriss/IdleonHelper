@@ -26,8 +26,10 @@ Less than Construction Auto: no **Small cog**, and only when **the list is the s
 
 ## Construction Auto beside it
 
-- **While a hunt is on**, Construction Auto does only **Buildings** and **Flags**. Otherwise it would move Cogs between two rounds, and the hunt's Save would be too old each time.
-- **With the hunt switched on**, as it is by default, it collects only Jewel Cogs. Otherwise its next **Construction Cycle** fills the places that the hunt has just emptied. With the hunt off it collects as before.
+- **While a hunt is on**, Construction Auto does only **Buildings** and **Flags**. Otherwise it would move Cogs between two rounds, and the hunt's Save would be too old each time. The hunt takes the day's **Jewel Cogs** itself, first in each round.
+- **While no hunt is on**, it fills the free **Spare places** with Ulti Cogs by itself, as ADR 0062 has it, also with the hunt switched on. The owner, 2026-12-26: "Keep filling". So its next **Construction Cycle** can fill places that a hunt has just emptied.
+
+**This changes when the Daily plan plays the hunt.** The hunt then brings the Ulti Cogs, and Construction Auto collects Jewel Cogs only whenever the hunt is switched on, so that the places stay free for the next day. In the code that is one line, in `src/shared/construction/settings.ts`: `DAILY_PLAN_PLAYS_HUNT` becomes true. `isJewelCogsOnly` reads it for Construction Auto, the Construction page and the Due list alike. The tests of "Keep filling" fail then, and change with it.
 
 A hunt is on for as long as its item is in the **Queue**: for Construction Auto, for the **Construction page** and for the **Due list**. So one that ended, or that the player took out between two Runs, is over at once, and one that starts over after **Frozen Frames** or a pause is still on.
 
@@ -55,9 +57,9 @@ What the default does by itself, with no button pressed:
 
 - **It starts no hunt.** Nothing puts one in the **Queue** but the button, until the **Daily Auto** is built.
 - **It adds no trashing.** Construction Auto trashes as ADR 0062 has it, once the player has started it. One that was on when the app closed comes back at the next app start with no press (ADR 0091) and trashes again; that was so before the hunt. A hunt does not come back.
-- **Construction Auto, once started, collects Jewel Cogs only.** It fills no free **Spare place** with Ulti Cogs any more, so until the Daily Auto plays the hunt, Ulti Cogs come only from a hunt or a collecting that the player starts.
+- **It changes nothing in Construction Auto**, until the switch-over above.
 
-A switch that the player turned off stays off. Settings kept by a version without the switch get it on, and so does a Construction Auto that was started by such a version and comes back after an app start.
+A switch that the player turned off stays off. Settings kept by a version without the switch get it on.
 
 ## Considered Options
 

@@ -4,6 +4,7 @@ import { describe, expect, it } from "bun:test";
 import {
   ALL_JOBS as ALL_CONSTRUCTION,
   CONSTRUCTION_JOBS,
+  decideDue as decideConstruction,
   withJewelCogsSeen,
 } from "@/shared/construction/due";
 import {
@@ -171,7 +172,7 @@ describe("Construction", () => {
     { isSwitchedOn: true, isOn: true },
   ];
   it.each(hunts)("goes by the Cog hunt: %o", ({ isSwitchedOn, isOn }) => {
-    // Many free Spare places, so that collecting is due with its switch off.
+    // Many free Spare places, so that collecting is due without a hunt.
     const cogs = parsed("CogO").map((cog, i) => (i >= 108 ? "Blank" : cog));
     // The Sample Save lacks what tells of the day's Cogs.
     const options = Array.from({ length: 415 }, (_, i) => (i === 311 ? "" : 0));
@@ -182,8 +183,7 @@ describe("Construction", () => {
     const { collect } = constructionNow(
       readConstruction(roomy)!,
       ready,
-      TIMES[0]!,
-      { ...NO_CONSTRUCTION_AUTO, hunt: { ...NO_HUNT, isSwitchedOn: false } }
+      TIMES[0]!
     ).verdicts;
     expect(collect.why.map(({ kind }) => kind)).toContain("room");
     for (const text of [saveText(), roomy]) {
@@ -195,13 +195,19 @@ describe("Construction", () => {
       };
       for (const now of TIMES) {
         for (const plan of [ready, { kind: "planning" }] as BoardPlanState[]) {
-          const page = (isJewelCogsOnly: boolean) =>
-            constructionNow(readConstruction(text)!, plan, now, {
-              ...NO_CONSTRUCTION_AUTO,
-              isOn: true,
-              hunt: { ...NO_HUNT, isSwitchedOn: isJewelCogsOnly, isOn },
-            }).verdicts;
-          const verdicts = page(isSwitchedOn);
+          const glance = readConstruction(text)!;
+          const { verdicts } = constructionNow(glance, plan, now, {
+            ...NO_CONSTRUCTION_AUTO,
+            isOn: true,
+            hunt: { ...NO_HUNT, isSwitchedOn, isOn },
+          });
+          const { collect: jewelCogs } = decideConstruction({
+            save: glance.due,
+            plan: "pending",
+            now,
+            jewelCogsOnly: true,
+            isHunting: isOn,
+          });
           const given = { text, now, autos };
           expect(
             words(
@@ -212,10 +218,16 @@ describe("Construction", () => {
           ).toEqual(
             CONSTRUCTION_JOBS.map((job) => constructionWords(verdicts[job]))
           );
-          // This entry is about the Jewel Cogs alone, whatever the switch says.
+          // This entry is about the Jewel Cogs alone.
           expect(words("jewelCogs", given)).toEqual([
-            constructionWords(page(true).collect),
+            constructionWords(jewelCogs),
           ]);
+          if (text === roomy && !isOn) {
+            // Auto fills them, whatever the hunt's switch says.
+            expect(verdicts.collect.why.map(({ kind }) => kind)).toContain(
+              "room"
+            );
+          }
           for (const job of ["trash", "board", "collect"] as const) {
             expect(verdicts[job].why[0]!.kind === "hunting").toBe(isOn);
           }

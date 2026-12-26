@@ -643,7 +643,7 @@ One **Run** of **Construction Auto** in which something was due: the **Buildings
 _Avoid_: Cycle (alone), visit
 
 **Cog hunt**:
-The collecting of many Ulti Cogs in rounds, to find the few that make a better **Cog board**. It trashes the **Surplus Cogs** as it goes, and ends with free **Spare places**. Its switch is on by default: **Construction Auto** then collects **Jewel Cogs** only.
+The collecting of many Ulti Cogs in rounds, to find the few that make a better **Cog board**. It trashes the **Surplus Cogs** as it goes, and ends with free **Spare places**. Its switch is on by default. While one is on, **Construction Auto** leaves the **Cogs** to it.
 _Avoid_: Construction hunt, board loop
 
 **Hunt round**:
