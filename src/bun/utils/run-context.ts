@@ -5,6 +5,8 @@ export type RunContextStore = {
   scriptId: string;
   scriptName: string;
   startedAt: number;
+  /** The folder of the Queue item's Kept Frames; made when it is not there. */
+  keptFrameDir?: () => string;
 };
 
 export const runContext = new AsyncLocalStorage<RunContextStore>();

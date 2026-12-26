@@ -139,7 +139,11 @@ export const queueEngine = createQueueEngine({
   },
   onRunEnded: (run) => dueList.runEnded(run),
   watchRun: queueFreeze.watchRun,
-  transcript: { begin: beginRun, end: endRun },
+  transcript: {
+    begin: beginRun,
+    end: endRun,
+    keptFrameDir: keptFrameDirFor,
+  },
 });
 
 /** At the app start, once the Scripts are registered: the Autos that were on
