@@ -4,7 +4,7 @@ What the Save says about Bubbles, Vials, what they cost, the Particle upgrades o
 
 ## Sources
 
-- **N.js**: the installed Steam game's `resources/app.asar`, `distBuild/static/game/N.js` (dated 2026-12-20, md5 `48f9e379c345e799b2f119a39b58f375`), read on 2026-12-25 for #633, #634, #688 and #689.
+- **N.js**: the installed Steam game's `resources/app.asar`, `distBuild/static/game/N.js` (dated 2026-12-20, md5 `48f9e379c345e799b2f119a39b58f375`), read on 2026-12-25 for #633, #634, #688 and #689, and on 2026-12-26 for the names of the items Vials take (#696).
 - **ITB**: IdleonToolbox at commit `e0840eadb4`, for the names of achievements.
 - The write-up of Bubbles is on the branch `research/alchemy-bubbles-save-and-formulas`, that of the rest in #634.
 - **#641**: a measurement on the Save's versions of five days, for the 11th character.

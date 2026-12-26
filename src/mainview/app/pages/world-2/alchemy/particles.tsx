@@ -15,6 +15,7 @@ import {
   levelText,
   liquidsOf,
   liquidsText,
+  notPlanned,
   PLANNING,
   type RowText,
   timesText,
@@ -50,7 +51,7 @@ export const particlesText = (
   if (state.kind !== "ready") {
     return {
       now,
-      more: state.kind === "planning" ? PLANNING : "they could not be planned",
+      more: notPlanned(state),
       isIdle: false,
     };
   }

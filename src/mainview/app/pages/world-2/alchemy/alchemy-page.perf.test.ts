@@ -34,7 +34,17 @@ describe("the Alchemy page, timed", () => {
 
   it("renders each open row with the plan within 50 ms", () => {
     const state = { kind: "ready", day: readDay(job), older: false } as const;
-    const rows: RowKey[] = ["prisma", "particles", "normal"];
+    const rows: RowKey[] = [
+      "posts",
+      "coins",
+      "prisma",
+      "particles",
+      "cauldrons",
+      "liquids",
+      "vials",
+      "normal",
+      "attempts",
+    ];
     for (const opened of rows) {
       expect(
         timed(() =>
