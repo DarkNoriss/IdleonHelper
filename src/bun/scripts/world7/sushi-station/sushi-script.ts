@@ -135,7 +135,7 @@ export default defineScript<
           clearScreen: async () => {
             await noGameStands(game, token);
             await closeLavaMessage(game, token, awayLog);
-            await closeStation(game, token, awayLog);
+            return closeStation(game, token, awayLog);
           },
         };
         // A second worker for a held Burst's stop (ADR 0048): its seconds of

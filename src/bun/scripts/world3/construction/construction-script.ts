@@ -120,7 +120,10 @@ export default defineScript<ConstructionArgs, AutoRun | HuntRun | undefined>({
       wait: (ms: number) => delay(ms, token),
       now: Date.now,
       closeMessage: () => closeLavaMessage(game, token, log),
-      closePanels: () => closePanels(game, token, log),
+      // No trip: what it clicks next is only what it sees, 3 tries at most
+      closePanels: async () => {
+        await closePanels(game, token, log);
+      },
     };
     switch (args[0]) {
       case "auto": {
