@@ -17,11 +17,7 @@ import { postName } from "../../../../shared/alchemy/post-words";
 import type { AlchemyPost } from "../../../../types/alchemy";
 import type { Point } from "../../../game/game";
 import { type ReachState, reachState } from "../../_shared/reach-state";
-import {
-  type AlchemyTab,
-  isWithoutPanel,
-  readAlchemy,
-} from "./alchemy-screen";
+import { type AlchemyTab, isWithoutPanel, readAlchemy } from "./alchemy-screen";
 import {
   CHARACTERS_ON_PAGE,
   type CharacterList,

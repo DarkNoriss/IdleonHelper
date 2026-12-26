@@ -340,9 +340,9 @@ describe("a character", () => {
     const full = Array.from({ length: 4 }, () => SIGIL(3));
     const game = setUp({ posts: [...full, "none"] });
     await pickStation(game.deps, SIGIL(3));
-    await expect(
-      sendCharacter(game.deps, 4, "none", SIGIL(3))
-    ).rejects.toThrow("all places there may be taken");
+    await expect(sendCharacter(game.deps, 4, "none", SIGIL(3))).rejects.toThrow(
+      "all places there may be taken"
+    );
     expect(game.state.posts.map(postKey)).toEqual([
       ...full.map(postKey),
       "none",
