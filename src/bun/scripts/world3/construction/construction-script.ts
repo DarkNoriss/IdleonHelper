@@ -209,9 +209,7 @@ export default defineScript<ConstructionArgs, AutoRun | HuntRun | undefined>({
         await runFlags(deps);
         return undefined;
       case "collect":
-        await movesCogs(() =>
-          runCollect({ ...deps, memory: cogMemory })
-        );
+        await movesCogs(() => runCollect({ ...deps, memory: cogMemory }));
         return undefined;
       case "board": {
         const [, goal, laid = null, flagsStay = false] = args;

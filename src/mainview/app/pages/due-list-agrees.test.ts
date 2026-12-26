@@ -195,16 +195,13 @@ describe("Construction", () => {
       };
       for (const now of TIMES) {
         for (const plan of [ready, { kind: "planning" }] as BoardPlanState[]) {
-          const { verdicts } = constructionNow(
-            readConstruction(text)!,
-            plan,
-            now,
-            {
+          const page = (isJewelCogsOnly: boolean) =>
+            constructionNow(readConstruction(text)!, plan, now, {
               ...NO_CONSTRUCTION_AUTO,
               isOn: true,
-              hunt: { ...NO_HUNT, isSwitchedOn, isOn },
-            }
-          );
+              hunt: { ...NO_HUNT, isSwitchedOn: isJewelCogsOnly, isOn },
+            }).verdicts;
+          const verdicts = page(isSwitchedOn);
           const given = { text, now, autos };
           expect(
             words(
@@ -215,8 +212,9 @@ describe("Construction", () => {
           ).toEqual(
             CONSTRUCTION_JOBS.map((job) => constructionWords(verdicts[job]))
           );
+          // This entry is about the Jewel Cogs alone, whatever the switch says.
           expect(words("jewelCogs", given)).toEqual([
-            constructionWords(verdicts.collect),
+            constructionWords(page(true).collect),
           ]);
           for (const job of ["trash", "board", "collect"] as const) {
             expect(verdicts[job].why[0]!.kind === "hunting").toBe(isOn);

@@ -835,7 +835,10 @@ describe("Construction Auto beside it", () => {
       const [waits, refused] = await Promise.all(begins);
       expect(waits).toEqual({
         nextRunAt: begunAt + MINUTE,
-        work: { kind: "moreToday", why: expect.stringContaining("another Run") },
+        work: {
+          kind: "moreToday",
+          why: expect.stringContaining("another Run"),
+        },
         jobs: [],
       });
       // One that is in no Queue cannot come back, and leaves the other be.
