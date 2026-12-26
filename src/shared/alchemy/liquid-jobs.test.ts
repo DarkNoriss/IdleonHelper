@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import type { SavedLiquid } from "@/types/alchemy";
 import {
   liquidLevelPrice,
+  progressAfter,
   type Overflow,
   planOverflow,
   planStoredLevels,
@@ -26,7 +27,7 @@ describe("the levels stored progress pays for", () => {
     expect([0, 49, 99].map(liquidLevelPrice)).toEqual([3, 1709, 5950]);
   });
 
-  it("take one click and one liquid each, up to 25 levels a click", () => {
+  it("take one click each, up to 25 levels a click", () => {
     const some = liquid({ capLevel: at(49, 1709), rateLevel: at(49, 1708) });
     expect(planStoredLevels([some], [5])).toEqual({
       state: "todo",
@@ -39,10 +40,18 @@ describe("the levels stored progress pays for", () => {
     expect(many.clicks[0]!.clicks).toBe(2);
   });
 
-  it("need a liquid to click with", () => {
+  it("need the two liquids that a click can take", () => {
     const both = liquid({ capLevel: at(0, 3), rateLevel: at(0, 3) });
-    expect(planStoredLevels([both], [1.9]).clicks).toHaveLength(1);
-    expect(planStoredLevels([both], [0.9])).toMatchObject({ clicks: [] });
+    expect(planStoredLevels([both], [3.9]).clicks).toHaveLength(1);
+    expect(planStoredLevels([both], [1.9])).toMatchObject({ clicks: [] });
+  });
+
+  it("leave the rest of the progress, never less than none", () => {
+    // 3 for the first level and 6 for the second.
+    const second = liquidLevelPrice(1);
+    expect(progressAfter({ level: 0, progress: 20 }, 2)).toBe(18 - second);
+    expect(progressAfter({ level: 0, progress: 3 }, 0)).toBe(4);
+    expect(progressAfter({ level: 0, progress: 3 }, 9)).toBe(0);
   });
 
   it("are none, or not known", () => {

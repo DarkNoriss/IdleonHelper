@@ -22,6 +22,7 @@ import {
 } from "./cauldron-jobs";
 import { liquidCosts, vialPrice } from "./formulas";
 import {
+  MOST_LIQUID_A_CLICK,
   type OverflowPlan,
   planOverflow,
   planStoredLevels,
@@ -173,7 +174,7 @@ export const planAlchemyDay = (
   const stored = planStoredLevels(liquids, afterParticles);
   const afterStored = [...afterParticles];
   for (const { liquid, clicks } of stored.clicks) {
-    afterStored[liquid]! -= clicks;
+    afterStored[liquid]! -= clicks * MOST_LIQUID_A_CLICK;
   }
 
   const vialStock = { storage, uncountedStacks, buildingSalts };

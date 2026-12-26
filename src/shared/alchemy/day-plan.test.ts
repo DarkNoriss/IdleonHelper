@@ -42,7 +42,9 @@ describe("the liquid of a day", () => {
     expect(first(3).stored.clicks).toHaveLength(1);
     expect(first(3).vials.levels).toEqual([]);
     expect(first(3).vials.notPaid[0]?.why).toBe("tooLittleLiquid");
-    expect(first(4).vials.levels).toHaveLength(1);
+    // A click can take two.
+    expect(first(4).vials.levels).toEqual([]);
+    expect(first(5).vials.levels).toHaveLength(1);
   });
 
   it("goes to Cap and Rate only with what the others left", () => {

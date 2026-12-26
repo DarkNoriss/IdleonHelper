@@ -4,6 +4,7 @@ import type { BuyPlan } from "../../../../shared/alchemy/bubble-buys";
 import type { BubbleWishes } from "../../../../shared/alchemy/bubble-order";
 import {
   type AlchemyWishes,
+  type DayPlan,
   NOTHING_SEEN,
   planAlchemyDay,
 } from "../../../../shared/alchemy/day-plan";
@@ -42,12 +43,28 @@ export type PostsRequest = {
   sigilsCharge: boolean | null;
 };
 
-export type AlchemyRequest = ParticlesRequest | BubblesRequest | PostsRequest;
+/** What goes into Cap and Rate, by what all the other jobs of the day leave. */
+export type LiquidsRequest = {
+  ask: "liquids";
+  alchemy: AlchemyData;
+  wishes: AlchemyWishes;
+  particleUpgradesADay: number | null;
+  /** Of each liquid; null is not known. */
+  caps: readonly (number | null)[];
+};
+export type LiquidsPlan = Pick<DayPlan, "stored" | "overflow">;
+
+export type AlchemyRequest =
+  | ParticlesRequest
+  | BubblesRequest
+  | PostsRequest
+  | LiquidsRequest;
 type Answers = {
   /** null when it is not known how many are left. */
   particles: ParticlePlan | null;
   bubbles: BuyPlan;
   posts: PostsPlan;
+  liquids: LiquidsPlan;
 };
 export type AnswerTo<Request extends AlchemyRequest> = Answers[Request["ask"]];
 export type AlchemyAnswer = AnswerTo<AlchemyRequest>;
@@ -64,6 +81,14 @@ const answer = (request: AlchemyRequest): AlchemyAnswer => {
       particleUpgradesADay,
       sigilsCharge: request.sigilsCharge,
     }).posts;
+  }
+  if (request.ask === "liquids") {
+    const { stored, overflow } = planAlchemyDay(alchemy, wishes, {
+      ...NOTHING_SEEN,
+      particleUpgradesADay,
+      caps: request.caps,
+    });
+    return { stored, overflow };
   }
   return planAlchemyDay(alchemy, wishes, {
     ...NOTHING_SEEN,

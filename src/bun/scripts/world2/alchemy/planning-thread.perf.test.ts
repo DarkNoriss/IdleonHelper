@@ -119,6 +119,31 @@ test("the main thread keeps answering while the posts are planned", async () => 
   ).toBeLessThan(BUDGET_MS);
 }, 60_000);
 
+test("the main thread keeps answering while Cap and Rate are planned", async () => {
+  const alchemy = createAlchemyMemory().account(
+    sampleSave as unknown as RawJson,
+    1
+  )!;
+  expect(
+    await steadyHold("Cap and Rate planned", BUDGET_MS, () =>
+      longestHold(
+        () =>
+          planning.answer(
+            {
+              ask: "liquids",
+              alchemy,
+              wishes: wishesOf(ALCHEMY_DEFAULTS),
+              particleUpgradesADay: 200,
+              caps: [1000, 1000, 1000, 1000],
+            },
+            createCancellationToken()
+          ),
+        1
+      )
+    )
+  ).toBeLessThan(BUDGET_MS);
+}, 60_000);
+
 test("what the Script reads of a Save on the main thread is short", () => {
   const memory = createAlchemyMemory();
   const started = performance.now();

@@ -10,6 +10,11 @@ import {
   tagsPrice,
 } from "../../../../../shared/alchemy/formulas";
 import {
+  LEVELS_A_CLICK,
+  type LiquidUpgrade,
+  liquidLevelPrice,
+} from "../../../../../shared/alchemy/liquid-jobs";
+import {
   type ParticlePrice,
   particlePriceAt,
 } from "../../../../../shared/alchemy/particle-upgrades";
@@ -68,7 +73,9 @@ import {
   BARGAIN_TAG,
   BARGAIN_TAG_PANEL,
   CAULDRON_PANELS,
+  decantPoint,
   LIQUID_PANELS,
+  liquidBoxPoint,
   PURCHASE,
   SHELF_ON,
 } from "../panels";
@@ -82,6 +89,7 @@ import {
   type Station,
 } from "../posts-screen";
 import type { ModeDeps } from "../way-in";
+import type { SimLiquidLevels } from "./alchemy-save";
 
 export type SimState = {
   at: "world" | "codex" | "alchemy";
@@ -108,6 +116,9 @@ export type SimState = {
   /** The open cauldron, liquid or Sigil: a click on a character sends it
    *  there. */
   picked: Station | null;
+  /** Of each liquid, and which of the two is picked on its panel. */
+  liquidLevels: SimLiquidLevels[];
+  box: LiquidUpgrade | null;
   /** Every click by its name, the lost ones too. */
   clicks: string[];
   /** The Bubble of each upgrade that the game gave. */
@@ -132,6 +143,11 @@ export type SimOptions = {
   storage?: Record<string, number>;
   posts?: AlchemyPost[];
   sigils?: SavedSigil[];
+  liquidLevels?: SimLiquidLevels[];
+  /** What the panels of the liquids show. */
+  caps?: number[];
+  /** How many liquids this click on DECANT takes, 1 without. */
+  takes?: (nth: number) => number;
   /** How many can work at each cauldron, then at each liquid. */
   places?: number[];
   isLabBonusOff?: boolean;
@@ -148,8 +164,8 @@ export type SimOptions = {
   /** Called before a click counts, by its name. */
   onClick?: (click: string, state: SimState) => void;
   /** Reads that something covers: "tab", "panel", "level", "left", "price",
-   *  "button", "shelf", "tag", "percent", "tag price", "purchase", "list", "sigil", "cauldron" or
-   *  "liquid". */
+   *  "button", "shelf", "tag", "percent", "tag price", "purchase", "list", "sigil", "cauldron",
+   *  "liquid", "liquid level", "decant" or "held". */
   covered?: (read: string, state: SimState) => boolean;
   /** The particles a panel asks, when that is not by the rules. */
   asks?: (bubble: number, particles: number) => number;
@@ -204,6 +220,10 @@ const LEVEL_WIDTHS = [21, 16, 18, 18, 17, 18, 18, 16, 18, 18];
 const levelWidth = (letter: string) => LEVEL_WIDTHS[Number(letter)]!;
 const priceWidth = (letter: string) =>
   letter === "1" ? 8 : letter === "." ? 4 : letter === "Q" ? 10 : 9;
+const heldWidth = (letter: string) =>
+  letter === "1" ? 6 : letter === "." ? 4 : "MTQ".includes(letter) ? 9 : 8;
+const widthOf = (text: string, width: (letter: string) => number): number =>
+  [...text].reduce((sum, letter) => sum + width(letter), 0);
 const leftWidth = (letter: string) => (letter === "1" ? 7 : 8);
 
 const line = (
@@ -251,6 +271,8 @@ export const createAlchemySim = (options: SimOptions) => {
     listPage: 1,
     sigils: options.sigils ?? [],
     picked: null,
+    liquidLevels: structuredClone(options.liquidLevels ?? []),
+    box: null,
     clicks: [],
     bought: [],
     upgraded: [],
@@ -361,6 +383,30 @@ export const createAlchemySim = (options: SimOptions) => {
     state.tagsBought++;
   };
 
+  let decants = 0;
+  /** As the game does for each liquid that DECANT takes. */
+  const pressDecant = () => {
+    const { picked, box } = state;
+    decants++;
+    if (picked?.at !== "liquid" || box === null) {
+      return;
+    }
+    const one = state.liquidLevels[picked.liquid]![box];
+    for (let n = options.takes?.(decants) ?? 1; n > 0; n--) {
+      if (state.liquids[picked.liquid]! < 1) {
+        return;
+      }
+      state.liquids[picked.liquid]!--;
+      one.progress++;
+      for (let i = 0; i < LEVELS_A_CLICK; i++) {
+        if (one.progress >= liquidLevelPrice(one.level)) {
+          one.progress -= liquidLevelPrice(one.level);
+          one.level++;
+        }
+      }
+    }
+  };
+
   // ── Who works where ──────────────────────────────────────────────────────
 
   const placesOf = (station: Station): number =>
@@ -395,6 +441,7 @@ export const createAlchemySim = (options: SimOptions) => {
     }
     state.open = null;
     state.picked = isSame ? null : station;
+    state.box = null;
     pickedAt = clock;
   };
   const pickedPanel = (): { corner: Point; size: typeof POUR_PANEL } | null => {
@@ -412,6 +459,18 @@ export const createAlchemySim = (options: SimOptions) => {
           };
   };
   const stationNear = (point: Point): string | null => {
+    const { picked } = state;
+    if (picked?.at === "liquid" && state.liquidLevels.length > 0) {
+      const box = (["cap", "rate"] as const).find((one) =>
+        same(point, liquidBoxPoint(picked.liquid, one))
+      );
+      if (box) {
+        return box;
+      }
+      if (same(point, decantPoint(picked.liquid))) {
+        return "decant";
+      }
+    }
     const panel = pickedPanel();
     if (panel && isIn(point, panel.corner, panel.size)) {
       return "place";
@@ -422,7 +481,10 @@ export const createAlchemySim = (options: SimOptions) => {
       );
       return sigil === -1 ? null : `sigil ${sigil}`;
     }
-    if (state.posts.length === 0 || state.tab === "vials") {
+    if (
+      (state.posts.length === 0 && state.liquidLevels.length === 0) ||
+      state.tab === "vials"
+    ) {
       return null;
     }
     const isBrewing = state.tab === "brewing";
@@ -596,6 +658,13 @@ export const createAlchemySim = (options: SimOptions) => {
         return;
       case "liquid":
         pick({ at: "liquid", liquid: Number(of) });
+        return;
+      case "cap":
+      case "rate":
+        state.box = state.box === what ? null : what;
+        return;
+      case "decant":
+        pressDecant();
         return;
       case "back":
         if (state.pages[Number(of)]! > 1) {
@@ -801,6 +870,19 @@ export const createAlchemySim = (options: SimOptions) => {
       return null;
     }
     const { corner } = panel;
+    if (picked.at === "liquid" && state.liquidLevels.length > 0) {
+      if (same(point, { x: corner.x + 262, y: corner.y + 183 })) {
+        const isPayable =
+          state.box !== null && state.liquids[picked.liquid]! >= 1;
+        return { hsv: isCovered("decant") ? PLUM : isPayable ? GREEN : GREY };
+      }
+      const box = (["cap", "rate"] as const).find((_, i) =>
+        same(point, { x: corner.x + 24 + 113 * i, y: corner.y + 176 })
+      );
+      if (box) {
+        return { hsv: state.box === box ? GREEN : PANEL_GREY };
+      }
+    }
     return same(point, { x: corner.x + 171, y: corner.y + 22 }) &&
       !isCovered(picked.at)
       ? {
@@ -895,7 +977,42 @@ export const createAlchemySim = (options: SimOptions) => {
     return { hsv: PLUM };
   };
 
+  /** "123" of "CAP~123", and what is held of the open liquid and its cap. */
+  const liquidTexts = (y: number, height: number): TextPlace[] | null => {
+    const { picked } = state;
+    if (picked?.at !== "liquid" || state.liquidLevels.length === 0) {
+      return null;
+    }
+    const { x, y: top } = LIQUID_PANELS[picked.liquid]!;
+    if (y === top + 160 && height === 12) {
+      return isCovered("liquid level")
+        ? []
+        : (["cap", "rate"] as const).flatMap((box, i) => {
+            const text = String(state.liquidLevels[picked.liquid]![box].level);
+            const words = box === "cap" ? 52 : 62;
+            const width = widthOf(text, priceWidth);
+            const start = Math.round(x + 74 + 113 * i - (words + width) / 2);
+            return line(text, start + words, priceWidth);
+          });
+    }
+    if (y === top + 59 && height === 10) {
+      const held = state.liquids[picked.liquid]!;
+      const have =
+        held < 100 ? String(Math.round(held * 10) / 10) : shownAmount(held);
+      const text = `${have}/${shownAmount(options.caps?.[picked.liquid] ?? 0)}`;
+      const width = widthOf(text, heldWidth);
+      return isCovered("held")
+        ? []
+        : line(text, Math.round(x + 172 - width / 2), heldWidth);
+    }
+    return null;
+  };
+
   const readLine = (y: number, height: number): TextPlace[] => {
+    const ofLiquid = state.at === "alchemy" ? liquidTexts(y, height) : null;
+    if (ofLiquid !== null) {
+      return ofLiquid;
+    }
     const foot = footTexts();
     if (foot !== null && height < 20 && y === foot.corner.y + 152) {
       return foot.isHidden

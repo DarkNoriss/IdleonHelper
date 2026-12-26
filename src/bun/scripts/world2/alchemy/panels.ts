@@ -19,7 +19,8 @@ import {
   readPricesAt,
   TITLE_BAR,
 } from "./alchemy-screen";
-import { readLevelText, readNumberAfter } from "./alchemy-text";
+import type { LiquidUpgrade } from "../../../../shared/alchemy/liquid-jobs";
+import { readHeldText, readLevelText, readNumberAfter } from "./alchemy-text";
 import { MAX_LEVEL, PERCENT_OFF, SHELF_ARROWS, TITLES } from "./panel-marks";
 
 // ── Which panel is open ─────────────────────────────────────────────────────
@@ -218,6 +219,27 @@ export const readLiquidPanel = async (
     rate: await readBoxLevel(game, corner, 3, "rate"),
     decant: pourLook(decant!.hsv),
   };
+};
+
+/** In the middle of CAP and of RATE. A second click on what is picked drops
+ *  it. */
+export const liquidBoxPoint = (
+  liquid: number,
+  upgrade: LiquidUpgrade
+): Point => {
+  const { dx, dy } = boxOf(2 + LIQUID_BOXES.indexOf(upgrade));
+  return by(LIQUID_PANELS[liquid]!, dx + 51, dy + 20);
+};
+export const decantPoint = (liquid: number): Point =>
+  by(LIQUID_PANELS[liquid]!, 293, 183);
+
+/** What the open panel of a liquid says is held, and the cap. Game code. */
+export const readLiquidHeld = (
+  game: Pick<Game, "readText">,
+  liquid: number
+): Promise<{ have: string; cap: string } | null> => {
+  const corner = LIQUID_PANELS[liquid]!;
+  return readHeldText(game, { centre: corner.x + 172, y: corner.y + 59 });
 };
 
 // ── Vials ───────────────────────────────────────────────────────────────────

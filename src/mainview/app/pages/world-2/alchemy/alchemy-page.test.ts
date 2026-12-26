@@ -594,7 +594,7 @@ describe("Liquids", () => {
       })
     );
     expect(shown).toContain(
-      "stored progress pays for 33 levels takes 2 liquid in all"
+      "stored progress pays for 33 levels takes at most 4 liquid in all"
     );
     expect(shown).toMatch(/1 50 100 10 about 0d:05h:00m 0 0 \d+ levels of Cap/);
     expect(shown).toContain("2 100 100 0 may be full");

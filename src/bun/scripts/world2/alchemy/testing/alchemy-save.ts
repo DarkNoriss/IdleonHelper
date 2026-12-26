@@ -6,6 +6,11 @@ import type { RawJson } from "../../../../../types/raw-json";
 const list = (length: number, values: Record<number, unknown> = {}) =>
   Array.from({ length }, (_, i) => values[i] ?? 0);
 
+export type SimLiquidLevels = Record<
+  "cap" | "rate",
+  { level: number; progress: number }
+>;
+
 export type SavedAccount = {
   /** By `flatIndex`. */
   levels: Record<number, number>;
@@ -20,6 +25,10 @@ export type SavedAccount = {
   /** Where each character works, by its place. */
   posts?: (AlchemyPost | null)[];
   sigils?: Pick<SavedSigil, "charge" | "tier">[];
+  /** The level and the stored progress of each liquid's Cap and Rate. */
+  liquidLevels?: SimLiquidLevels[];
+  /** Level of the Equinox upgrade; the Save does not say it without. */
+  equinox?: number;
   /** Whether the Save proves lab bonus 12 on. */
   isLabBonusOn?: boolean;
   builtAt: number;
@@ -51,6 +60,22 @@ const characters = (posts: (AlchemyPost | null)[], isInLab: boolean) => ({
   ),
 });
 
+/** After the four Boosts of the four cauldrons, four places for each liquid:
+ *  the third is its Cap, the fourth its Rate. */
+const upgrades = (
+  liquids: SimLiquidLevels[],
+  what: "level" | "progress"
+): unknown[] =>
+  list(
+    32,
+    Object.fromEntries(
+      liquids.flatMap(({ cap, rate }, i) => [
+        [18 + 4 * i, cap[what]],
+        [19 + 4 * i, rate[what]],
+      ])
+    )
+  );
+
 export const alchemySave = ({
   levels,
   left = 0,
@@ -63,6 +88,8 @@ export const alchemySave = ({
   posts = ["none"],
   sigils = [],
   isLabBonusOn = false,
+  liquidLevels = [],
+  equinox,
   builtAt,
 }: SavedAccount): RawJson =>
   ({
@@ -90,7 +117,9 @@ export const alchemySave = ({
       ],
       ChestOrder: Object.keys(storage),
       ChestQuantity: Object.values(storage),
-      CauldUpgLVs: list(32),
+      CauldUpgLVs: upgrades(liquidLevels, "level"),
+      CauldUpgXPs: upgrades(liquidLevels, "progress"),
+      ...(equinox === undefined ? {} : { Dream: list(6, { 5: equinox }) }),
       CauldronP2W: JSON.stringify([
         [],
         [],

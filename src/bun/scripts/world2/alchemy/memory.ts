@@ -2,13 +2,18 @@
 // until a Save can show it (#645). Its modes share it.
 
 import { parseAlchemy } from "../../../../parsers/alchemy";
+import type { LiquidUpgrade } from "../../../../shared/alchemy/liquid-jobs";
 import { without } from "../../../../shared/alchemy/materials";
 import { raisedSigils } from "../../../../shared/alchemy/posts";
 import {
   CLOUD_WRITE_INTERVAL_MS,
   newestCount,
 } from "../../../../shared/save-lag";
-import type { AlchemyData, AlchemyPost } from "../../../../types/alchemy";
+import type {
+  AlchemyData,
+  AlchemyPost,
+  ProgressLevel,
+} from "../../../../types/alchemy";
 import type { RawJson } from "../../../../types/raw-json";
 import type { AlchemyPriceOff, CountSeen } from "../../../../types/scripts";
 import { createSaveAge, SAVE_TRAVEL_MS } from "../../_shared/save-age";
@@ -28,6 +33,8 @@ type Seen = {
   /** Bargain Tags held, and bought since the daily reset. */
   tags: CountSeen | null;
   tagsBought: CountSeen | null;
+  /** The Cap and Rate levels of the liquids. */
+  liquidLevels: Map<string, { level: ProgressLevel; seenAt: number }>;
   /** Where the list of characters shows each: null is one it does not tell. */
   posts: Map<number, { post: AlchemyPost | null; seenAt: number }>;
   /** Whether lab bonus 12 is on. */
@@ -42,6 +49,7 @@ const NOTHING = (): Seen => ({
   spent: [],
   tags: null,
   tagsBought: null,
+  liquidLevels: new Map(),
   posts: new Map(),
   sigilsCharge: null,
   sigilsRaisedAt: null,
@@ -116,6 +124,14 @@ export const createAlchemyMemory = (
         saved: number | null
       ): number | null =>
         count !== null && isNewer(count.seenAt, builtAt) ? count.left : saved;
+      const liquidLevel = (
+        liquid: number,
+        upgrade: LiquidUpgrade,
+        saved: ProgressLevel
+      ): ProgressLevel => {
+        const known = seen.liquidLevels.get(`${upgrade} ${liquid}`);
+        return known && isNewer(known.seenAt, builtAt) ? known.level : saved;
+      };
       return {
         ...alchemy,
         workers: alchemy.workers.map((worker) => {
@@ -146,7 +162,12 @@ export const createAlchemyMemory = (
         liquids: alchemy.liquids.map((one, liquid) =>
           one === null || one === "locked" || one.amount === null
             ? one
-            : { ...one, amount: Math.max(0, one.amount - taken[liquid]!) }
+            : {
+                ...one,
+                amount: Math.max(0, one.amount - taken[liquid]!),
+                capLevel: liquidLevel(liquid, "cap", one.capLevel),
+                rateLevel: liquidLevel(liquid, "rate", one.rateLevel),
+              }
         ),
       };
     },
@@ -162,6 +183,16 @@ export const createAlchemyMemory = (
 
     sawUpgradesLeft,
     sawLevel,
+    /** A Cap or Rate level as the game shows it, with the progress that is
+     *  stored beside it; null when that is not known any more. */
+    sawLiquidLevel: (
+      liquid: number,
+      upgrade: LiquidUpgrade,
+      level: ProgressLevel,
+      now: number
+    ): void => {
+      seen.liquidLevels.set(`${upgrade} ${liquid}`, { level, seenAt: now });
+    },
     sawPost: (
       character: number,
       post: AlchemyPost | null,

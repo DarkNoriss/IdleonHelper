@@ -160,3 +160,21 @@ test("a Game restart drops it all, and asks for a Save from after it", () => {
   expect(memory.tooOldFor(NOW + 5000)).toBe("game");
   expect(memory.tooOldFor(NOW + MINUTE)).toBeNull();
 });
+
+test("a Cap or Rate level that was read wins until such a Save", () => {
+  const memory = createAlchemyMemory();
+  memory.sawLiquidLevel(0, "rate", { level: 7, progress: 2 }, NOW);
+  memory.sawLiquidLevel(0, "cap", { level: 5, progress: null }, NOW);
+  const at = (builtAt: number) => {
+    const liquid = memory.account(save, builtAt)!.liquids[0]!;
+    return liquid === "locked" ? null : [liquid.capLevel, liquid.rateLevel];
+  };
+  expect(at(NOW)).toEqual([
+    { level: 5, progress: null },
+    { level: 7, progress: 2 },
+  ]);
+  const saved = { level: 0, progress: 0 };
+  expect(at(NOW + 5 * MINUTE)).toEqual([saved, saved]);
+  memory.forgetGame(NOW);
+  expect(at(NOW)).toEqual([saved, saved]);
+});

@@ -51,6 +51,7 @@ const Alchemy = () => {
         buttons={{
           particles: <OnceBtn mode="particles" settings={settings} />,
           normal: <OnceBtn mode="bubbles" settings={settings} />,
+          liquids: <OnceBtn mode="liquids" settings={settings} />,
           posts: <OnceBtn mode="posts" settings={settings} />,
         }}
         onPicksGone={hasPicks ? forgetPicks : undefined}

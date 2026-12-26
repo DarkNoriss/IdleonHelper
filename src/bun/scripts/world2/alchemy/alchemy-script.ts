@@ -12,6 +12,7 @@ import { closeLavaMessage } from "../../game-nav/lava-message";
 import { closePanels } from "../../game-nav/world-map";
 import { alchemyMemory } from "./app-memory";
 import { type BubblesDeps, runBubbles } from "./bubbles-mode";
+import { type LiquidsDeps, runLiquids } from "./liquids-mode";
 import { type ParticlesDeps, runParticles } from "./particles-mode";
 import type { AlchemyRequest } from "./planning-job";
 import { createAlchemyPlanning, PLANNING_WORKER_FILE } from "./planning-thread";
@@ -29,14 +30,19 @@ const log: AlchemyLog = (level, msg) => {
   }
 };
 
-type Deps = ParticlesDeps & BubblesDeps & PostsDeps;
+type Deps = ParticlesDeps & BubblesDeps & PostsDeps & LiquidsDeps;
 
 const MODES: Readonly<
   Record<
     AlchemyArgs[0],
     (deps: Deps, settings: AlchemySettings) => Promise<void>
   >
-> = { particles: runParticles, bubbles: runBubbles, posts: runPosts };
+> = {
+  particles: runParticles,
+  bubbles: runBubbles,
+  posts: runPosts,
+  liquids: (deps, settings) => runLiquids(deps, settings),
+};
 
 /**
  * The Alchemy Script (#685); its mode is the first Run arg, the page's settings

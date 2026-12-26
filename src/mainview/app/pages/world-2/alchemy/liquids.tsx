@@ -1,11 +1,15 @@
 // Liquids: how full they are, and what goes into their Cap and Rate levels.
 import { formatDurationHours } from "@/lib/format-duration";
 import { notateNumber } from "@/lib/notateNumber";
-import type {
-  LiquidUpgrade,
-  OverflowPlan,
-  StoredClick,
+import {
+  MOST_LIQUID_A_CLICK,
+  type StoredClick,
 } from "@/shared/alchemy/liquid-jobs";
+import {
+  LIQUID_UPGRADE,
+  OVERFLOW_BECAUSE,
+  STORED_BECAUSE,
+} from "@/shared/alchemy/liquid-words";
 import type { AlchemyData, SavedLiquid } from "@/types/alchemy";
 import { Cell, Heading, Row, Table } from "./parts";
 import type { DayState } from "./use-day";
@@ -18,17 +22,6 @@ import {
   type RowText,
   UNKNOWN,
 } from "./words";
-
-const UPGRADE: Record<LiquidUpgrade, string> = { cap: "Cap", rate: "Rate" };
-
-const OVERFLOW: Record<NonNullable<OverflowPlan["because"]>, string> = {
-  equinoxTakesIt: "the Equinox upgrade takes what would run over",
-  nothingRunsOver: "nothing would run over",
-  capUnread:
-    "whether one runs over is unknown, as the Save does not hold the whole cap",
-  equinoxUnread:
-    "whether one runs over is left alone, as the Save does not say the Equinox upgrade",
-};
 
 const levelsOf = (clicks: readonly StoredClick[]): number =>
   clicks.reduce((sum, { levels }) => sum + levels, 0);
@@ -43,22 +36,19 @@ export const liquidsRowText = (state: DayState): RowText => {
       ? overflow.spends
           .map(
             ({ liquid, upgrade, amount }) =>
-              `${notateNumber(amount)} of ${liquidName(liquid)} would run over, so it goes into ${UPGRADE[upgrade]}`
+              `${notateNumber(amount)} of ${liquidName(liquid)} would run over, so it goes into ${LIQUID_UPGRADE[upgrade]}`
           )
           .join(" · ")
-      : OVERFLOW[overflow.because];
+      : OVERFLOW_BECAUSE[overflow.because];
   if (stored.clicks.length > 0) {
-    const cost = stored.clicks.reduce((sum, { clicks }) => sum + clicks, 0);
+    const clicked = stored.clicks.reduce((sum, { clicks }) => sum + clicks, 0);
     return {
       now: `stored progress pays for ${count(levelsOf(stored.clicks), "level")}`,
-      more: joined([`takes ${cost} liquid in all`, over]),
+      more: joined([`takes at most ${clicked * MOST_LIQUID_A_CLICK} liquid in all`, over]),
       isIdle: false,
     };
   }
-  const none =
-    stored.because === "unread"
-      ? "the Save does not say all the stored progress"
-      : "no stored progress to turn into levels";
+  const none = STORED_BECAUSE[stored.because ?? "noneStored"];
   return overflow.spends.length > 0
     ? { now: over, more: none, isIdle: false }
     : idle(joined([none, over]));
@@ -97,7 +87,7 @@ const storedText = (
   return clicks
     .map(
       ({ upgrade, levels }) =>
-        `${count(levels, "level")} of ${UPGRADE[upgrade]}`
+        `${count(levels, "level")} of ${LIQUID_UPGRADE[upgrade]}`
     )
     .join(", ");
 };

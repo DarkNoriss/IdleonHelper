@@ -9,18 +9,35 @@ import type { JobState } from "./job";
 export type LiquidUpgrade = "cap" | "rate";
 
 /** One click raises an upgrade by up to so many levels. */
-const LEVELS_A_CLICK = 25;
+export const LEVELS_A_CLICK = 25;
+/** The game takes one liquid when the button is released, and one more when it
+ *  sees it held before that: which of the two a click does cannot be chosen. */
+export const MOST_LIQUID_A_CLICK = 2;
 
 /** What the level after `level` takes, of a Cap or a Rate alike. */
 export const liquidLevelPrice = (level: number): number =>
   Math.floor(1.6 + (1.25 * (level + 1)) ** 1.8);
+
+/** The stored progress after a click that brought the levels up to `to`: at
+ *  least so much, by the one liquid that is sure to have gone into it. */
+export const progressAfter = (
+  { level, progress }: { level: number; progress: number },
+  to: number,
+  clicks = 1
+): number => {
+  let left = progress + clicks;
+  for (let paid = level; paid < to; paid++) {
+    left -= liquidLevelPrice(paid);
+  }
+  return Math.max(0, left);
+};
 
 export type StoredClick = {
   liquid: number;
   upgrade: LiquidUpgrade;
   /** The levels its stored progress pays for. */
   levels: number;
-  /** One liquid each. */
+  /** `MOST_LIQUID_A_CLICK` each at the most. */
   clicks: number;
 };
 
@@ -34,7 +51,7 @@ const open = (liquids: Liquids): { liquid: number; saved: SavedLiquid }[] =>
     saved === null || saved === "locked" ? [] : [{ liquid, saved }]
   );
 
-/** The clicks that cost one liquid and bring levels already paid. `free` is
+/** The clicks that cost next to nothing and bring levels already paid. `free` is
  *  what this job may take of each liquid. */
 export const planStoredLevels = (
   liquids: Liquids,
@@ -58,10 +75,10 @@ export const planStoredLevels = (
       }
       const needed = Math.min(
         Math.ceil(levels / LEVELS_A_CLICK),
-        Math.floor(left[liquid] ?? 0)
+        Math.floor((left[liquid] ?? 0) / MOST_LIQUID_A_CLICK)
       );
       if (needed > 0) {
-        left[liquid]! -= needed;
+        left[liquid]! -= needed * MOST_LIQUID_A_CLICK;
         clicks.push({ liquid, upgrade, levels, clicks: needed });
       }
     }

@@ -4,6 +4,7 @@
 import { afterAll, describe, expect, spyOn, test } from "bun:test";
 import { parseAlchemy } from "../../../../parsers/alchemy";
 import * as buys from "../../../../shared/alchemy/bubble-buys";
+import * as liquids from "../../../../shared/alchemy/liquid-jobs";
 import * as rules from "../../../../shared/alchemy/particle-upgrades";
 import * as posts from "../../../../shared/alchemy/posts";
 import {
@@ -17,6 +18,7 @@ import {
 import {
   answerAlchemy,
   type BubblesRequest,
+  type LiquidsRequest,
   type ParticlesRequest,
   type PostsRequest,
 } from "./planning-job";
@@ -70,6 +72,25 @@ const workers: PostsRequest = {
   sigilsCharge: true,
 };
 
+const pours: LiquidsRequest = {
+  ask: "liquids",
+  alchemy: parseAlchemy(
+    alchemySave({
+      levels: { 0: 1 },
+      liquids: [50, 0, 0, 0],
+      liquidLevels: [
+        { cap: { level: 0, progress: 9 }, rate: { level: 0, progress: 0 } },
+      ],
+      equinox: 0,
+      boron: 0,
+      builtAt: 1,
+    })
+  )!,
+  wishes: wishesOf(ALCHEMY_DEFAULTS),
+  particleUpgradesADay: 0,
+  caps: [40, null, null, null],
+};
+
 const lines: string[] = [];
 const planning = createAlchemyPlanning({
   workerPath: new URL(
@@ -119,6 +140,17 @@ describe("the Alchemy planning off the Bun main thread", () => {
       moves.filter(({ to }) => to !== "none" && to.at === "sigil").length;
     expect(toSigils(answer)).toBe(2);
     expect(toSigils(off)).toBe(0);
+    expect(lines).toEqual([]);
+  });
+
+  test("what goes into Cap and Rate too, by the caps the game showed", async () => {
+    const spy = spyOn(liquids, "planStoredLevels");
+    const answer = await planning.answer(pours, createCancellationToken());
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+    expect(answer).toEqual(answerAlchemy(pours));
+    expect(answer.stored.clicks).toMatchObject([{ liquid: 0, upgrade: "cap" }]);
+    expect(answer.overflow.spends).toMatchObject([{ liquid: 0 }]);
     expect(lines).toEqual([]);
   });
 
