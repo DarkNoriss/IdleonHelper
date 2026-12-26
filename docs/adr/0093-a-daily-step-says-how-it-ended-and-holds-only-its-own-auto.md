@@ -18,7 +18,7 @@ A step can also say that **the character is away**: another Auto has it off its 
 
 - **Its Auto stays held between the asks**, as the step has not ended, also when an earlier Run did a part of it: an own look of the Auto would race the plan's ask.
 - **The number of asks has no cap.** When the other Auto never brings the character home, the step is asked for every 5 to 60 minutes until the new Game day, or by the button's plan until 4 hours after the press. Such a Run sends no input for the step's work.
-- **An Auto that is taken out meanwhile stays off** (ADR 0091): its step is skipped, by the button's plan too. "Run today's now", turning the Daily Auto on and switching the step on ask for a waiting step at once.
+- **An Auto that is taken out meanwhile stays off** (ADR 0091): its step is skipped, by the button's plan too. Turning the Daily Auto on and switching the step on ask for a waiting step at once. So does "run today's now", when it can be pressed: while a plan plays and only such steps are left, the button is disabled, and the step is asked for when its Run said.
 - **"Did not begin" is not always "did nothing".** Minehead can finish a game that stood before it finds the character away. The Due list takes an away Run for none, so it does not show that game as finished until the next Save.
 
 A failed step is noted and the next one runs. After the last step each failed one is tried once more, unless it says that another try today is not safe. After that it is left to its Auto's own waits, and the day says "failed".

@@ -1960,21 +1960,30 @@ describe("the character stays away between two Runs of an Auto (#758)", () => {
     expect(app.step("bake")).toMatchObject({ state: "waiting", againAt: null });
   });
 
-  test.each<[string, (app: App) => void]>([
-    ["the button", (app) => app.daily.runNow()],
-    ["turning it on", (app) => app.daily.setOn(true)],
-  ])("%s asks at once for a step that still waited", async (_name, press) => {
-    const app = await startToday({ ends: { bake: [AWAY] }, awayMinutes: 50 });
-    app.daily.setOn(true);
-    await advance(MINUTE);
-    app.daily.setOn(false);
-    await advance(MINUTE);
-    expect(app.ran).toEqual([...IDS]);
-    press(app);
-    await advance(MINUTE);
-    expect(app.ran).toEqual([...IDS, "bake"]);
-    expect(app.step("bake").state).toBe("done");
-  });
+  const turnOff = (app: App): void => app.daily.setOn(false);
+  test.each<[string, (app: App) => void, (app: App) => void]>([
+    ["the button", turnOff, (app) => app.daily.runNow()],
+    ["turning it on", turnOff, (app) => app.daily.setOn(true)],
+    [
+      "switching the step on",
+      (app) => app.daily.setSwitch("bake", false),
+      (app) => app.daily.setSwitch("bake", true),
+    ],
+  ])(
+    "%s asks at once for a step that still waited",
+    async (_name, stop, press) => {
+      const app = await startToday({ ends: { bake: [AWAY] }, awayMinutes: 50 });
+      app.daily.setOn(true);
+      await advance(MINUTE);
+      stop(app);
+      await advance(MINUTE);
+      expect(app.ran).toEqual([...IDS]);
+      press(app);
+      await advance(MINUTE);
+      expect(app.ran).toEqual([...IDS, "bake"]);
+      expect(app.step("bake").state).toBe("done");
+    }
+  );
 
   test("after a part of the step: the part still counts, and its Auto is held", async () => {
     const app = await startToday({
