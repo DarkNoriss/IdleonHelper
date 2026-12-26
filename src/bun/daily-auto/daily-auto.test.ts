@@ -2139,3 +2139,138 @@ describe("an Auto that the player takes out stays out (#760, #762)", () => {
     expect(app.step("bake").state).toBe("done");
   });
 });
+
+// As "stop at home" does it (#753): new args make the item no Auto's, and it
+// runs once more right after the Run in progress.
+describe("a borrowed Auto that is told to run once more and end", () => {
+  const endWithLastRun = (app: App): void => {
+    const itemId = app.itemOf("bake");
+    expect(app.engine.updateArgs(itemId, ["last"])).toBe(true);
+    expect(app.engine.runNext(itemId)).toBe(true);
+  };
+  /** The button's plan plays `bake`, which is told so in that Run. */
+  const startAndEnd = async (options: Parameters<typeof startToday>[0]) => {
+    const app = await startToday(options);
+    app.daily.runNow();
+    await advance(500);
+    expect(app.step("bake").state).toBe("now");
+    endWithLastRun(app);
+    return app;
+  };
+
+  test.each<[string, End, "done" | "failed", number]>([
+    ["did its work", { kind: "done" }, "done", 0],
+    ["failed for good", failed(false), "failed", 1],
+  ])(
+    "plays that last Run when its step %s, and the plan goes on beside it",
+    async (_, end, state, failures) => {
+      const app = await startAndEnd({ ends: { bake: [end] } });
+      await advance(1000);
+      expect(app.ran).toEqual(["bake", "bake:last"]);
+      expect(app.engine.get().runningItem?.scriptName).toBe("bake");
+      expect(app.step("sweep").state).toBe("next");
+      const { bake } = onDisk().day!.steps;
+      expect(bake).toMatchObject({ state, failures });
+      await advance(5000);
+      expect(app.ran).toEqual(["bake", "bake:last", "sweep", "paint"]);
+      // The last Run said nothing of the step.
+      expect(onDisk().day!.steps.bake).toEqual(bake!);
+      expect(app.steps()).toEqual({
+        bake: state,
+        sweep: "done",
+        paint: "done",
+      });
+      expect(app.state()).toMatchObject({ plan: "off", problem: null });
+      expect(app.autos()).toEqual([]);
+      expect(keptBake()).toBeUndefined();
+    }
+  );
+
+  test("plays it also when the plan is dropped at the end of its step's Run", async () => {
+    const app = await startAndEnd({ worksFor: { bake: 5 * HOUR } });
+    await advance(5 * HOUR);
+    expect(app.state()).toMatchObject({ plan: "off", problem: "button-late" });
+    expect(app.ran).toEqual(["bake", "bake:last"]);
+    await advance(5 * HOUR);
+    expect(app.ran).toEqual(["bake", "bake:last"]);
+    expect(app.step("bake").state).toBe("done");
+    expect(app.autos()).toEqual([]);
+  });
+
+  test("plays it also when the plan is dropped while it waits in line", async () => {
+    const app = await startAndEnd({});
+    app.block(true);
+    await advance(31 * MINUTE);
+    expect(app.state()).toMatchObject({ plan: "off", problem: "button-late" });
+    // The Auto of the next step is given back as ever.
+    expect(app.autos()).toEqual(["bake"]);
+    app.unblock();
+    await advance(5000);
+    expect(app.ran).toEqual(["bake", "bake:last"]);
+    expect(app.autos()).toEqual([]);
+  });
+
+  test.each<[string, End, object]>([
+    ["is done", { kind: "done" }, { state: "done", failures: 0 }],
+    ["failed for good", failed(false), { state: "failed", failures: 1 }],
+    ["did a part", { onlyJobs: ["bread"] }, { state: "waiting", parts: 1 }],
+  ])(
+    "its last Run counts as no Run, failure or part of a step that %s, also when the game freezes under it",
+    async (_, end, record) => {
+      const app = await startAndEnd({
+        ends: { bake: [end] },
+        startsOver: false,
+      });
+      app.says.bake = "not due";
+      await advance(1000);
+      expect(app.ran).toEqual(["bake", "bake:last"]);
+      const before = onDisk().day!.steps.bake!;
+      expect(before).toMatchObject(record);
+      void app.engine.cutOff({ frozeAt: Date.now() });
+      await advance(5000);
+      expect(app.ran).toEqual(["bake", "bake:last", "sweep", "paint"]);
+      expect(onDisk().day!.steps.bake).toEqual(before);
+      expect(app.autos()).toEqual([]);
+    }
+  );
+
+  test("the plan asks for its next step before that last Run has played", async () => {
+    const app = await startAndEnd({});
+    app.block(true);
+    await advance(1000);
+    expect(app.ran).toEqual(["bake"]);
+    expect(app.step("sweep").state).toBe("next");
+    expect(app.autos()).toEqual(["sweep", "bake"]);
+    app.unblock();
+    await advance(5000);
+    // What was asked for last goes first.
+    expect(app.ran).toEqual(["bake", "sweep", "bake:last", "paint"]);
+    expect(app.steps()).toEqual({ bake: "done", sweep: "done", paint: "done" });
+    expect(app.autos()).toEqual([]);
+  });
+
+  test("is not brought back when the app dies in its last Run", async () => {
+    const first = await startAndEnd({});
+    await advance(1000);
+    expect(first.ran).toEqual(["bake", "bake:last"]);
+    expect(keptBake()).toBeUndefined();
+    first.crash();
+    const second = await startToday();
+    await advance(5000);
+    expect(second.autos()).toEqual([]);
+    expect(second.ran).toEqual([]);
+  });
+
+  test("but one that only got new settings is still an Auto, and is given back", async () => {
+    const app = await startToday();
+    app.daily.runNow();
+    await advance(500);
+    app.engine.updateArgs(app.itemOf("bake"), ["auto", { of: "a new one" }]);
+    await advance(1000);
+    expect(app.autos()).toEqual(["sweep"]);
+    await advance(5000);
+    expect(app.ran).toEqual([...IDS]);
+    expect(app.autos()).toEqual([]);
+    expect(keptBake()).toBeUndefined();
+  });
+});
