@@ -89,6 +89,7 @@ const setUp = ({
     isLabBonusOn: true,
     coins,
     clock: CLOCK,
+    particles: 5e8,
     paid: structuredClone([
       PAID.cauldron,
       PAID.liquid,
@@ -103,8 +104,13 @@ const setUp = ({
     save,
     levels: LEVELS,
     left,
+    posts: ["none"],
+    particles: 5e8,
     storage: account.storage,
-    sigils: SIGILS.map((sigil) => ({ ...sigil })) as never,
+    sigils: SIGILS.map((sigil) => ({
+      ...sigil,
+      opened: [true, true, true, true, true],
+    })),
     payToWin: { levels: structuredClone(PAID), coins },
     discounts: parseAlchemy(save)!.discounts,
     at: "world",
@@ -114,7 +120,7 @@ const setUp = ({
     day,
     coins: null,
   };
-  const newApp = () => ({
+  const newApp = (startedAt = NOW - 10 * MINUTE) => ({
     auto: createAutoMemory({
       store: {
         read: () => disk.day,
@@ -123,7 +129,7 @@ const setUp = ({
         },
       },
     }),
-    memory: createAlchemyMemory(undefined, NOW - 10 * MINUTE),
+    memory: createAlchemyMemory(undefined, startedAt),
   });
   let app = newApp();
   const kept: AlchemyCycleSummary[] = [];
@@ -161,7 +167,35 @@ const setUp = ({
     run,
     app: () => app,
     restartApp: () => {
-      app = newApp();
+      app = newApp(sim.now());
+    },
+    /** A Save of the game as it stands. */
+    newSave: () => {
+      const { state } = sim;
+      const { levels } = state.payToWin!;
+      const next = alchemySave({
+        ...account,
+        levels: { ...state.levels },
+        left: state.left,
+        particles: state.particles,
+        liquids: state.liquids,
+        storage: state.storage,
+        posts: state.posts,
+        tags: state.tags,
+        tagsBought: state.tagsBought,
+        coins: state.payToWin!.coins,
+        paid: [levels.cauldron, levels.liquid, levels.vials, levels.player],
+        builtAt: sim.now(),
+      });
+      return {
+        latest: () => ({
+          save: next,
+          lastUpdated: sim.now(),
+          receivedAt: sim.now(),
+          fromCache: false,
+        }),
+        waitForNewer: async () => null,
+      };
     },
     said: () => sim.logs.join("\n"),
   };
@@ -194,7 +228,6 @@ describe("an Alchemy Cycle", () => {
       "particles",
       "cauldrons",
       "stored",
-      "vials",
       "bubbles",
       "overflow",
     ]);
@@ -214,6 +247,16 @@ describe("an Alchemy Cycle", () => {
     expect(game.state.at).toBe("world");
     expect(result.work).toEqual({ kind: "done" });
     expect(game.disk.day!.fullAt).not.toBeNull();
+  });
+
+  test("the panel a job leaves open is gone before the next one clicks", async () => {
+    const game = setUp();
+    await game.run();
+    const { clicks } = game.state;
+    expect(clicks).toContain("character 0");
+    // A click that lands on a panel in place of a Bubble.
+    expect(clicks).not.toContain("place");
+    expect(clicks.filter((click) => click === "exit")).toHaveLength(1);
   });
 
   test("the summary says what rose and what was spent", async () => {
@@ -239,9 +282,11 @@ describe("an Alchemy Cycle", () => {
     expect(again.work.kind).toBe("nothingDue");
     expect(game.state.clicks).toHaveLength(clicks);
 
-    // The Save is still the one from before.
     game.restartApp();
-    const started = await game.run();
+    // The Save is still the one from before.
+    expect((await game.run()).work.kind).toBe("failed");
+    await game.deps.wait(MINUTE);
+    const started = await game.run({ save: game.newSave() });
     expect(started.work.kind).toBe("nothingDue");
     expect(game.state.clicks).toHaveLength(clicks);
     expect(game.kept).toHaveLength(1);

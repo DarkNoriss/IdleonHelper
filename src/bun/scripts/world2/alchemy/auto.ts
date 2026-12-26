@@ -53,6 +53,7 @@ import { FrozenFrames } from "../../_shared/back-off";
 import { watchFrozen } from "../../_shared/frozen-game";
 import { keepOffGiftBar } from "../../_shared/gift-bar";
 import type { AutoResult, WorkEnd } from "../../define-script";
+import { readAlchemy } from "./alchemy-screen";
 import type { AutoMemory } from "./auto-memory";
 import { type BubblesDeps, bubblesJob } from "./bubbles-mode";
 import { type CauldronsDeps, cauldronsJob } from "./cauldrons-mode";
@@ -66,7 +67,7 @@ import type { AnswerTo, LookRequest } from "./planning-job";
 import { type PostsDeps, postsJob } from "./posts-mode";
 import { type PrismaDeps, prismaJob } from "./prisma-mode";
 import { type VialsDeps, vialsJob } from "./vials-mode";
-import { closeAlchemy, openAlchemy } from "./way-in";
+import { closeAlchemy, openAlchemy, openTab, type ScreenDeps } from "./way-in";
 
 export type JobDeps = ParticlesDeps &
   BubblesDeps &
@@ -121,6 +122,13 @@ const failedWork = (why: string, mayTryAgain = true): WorkEnd => ({
   why,
   mayTryAgain,
 });
+
+/** Another tab than the open one: that closes the panel the last job left, which
+ *  can cover what the next one clicks. */
+const leaveTab = async (deps: ScreenDeps): Promise<void> => {
+  const { tab } = await readAlchemy(deps.game);
+  await openTab(deps, tab === "liquid" ? "brewing" : "liquid");
+};
 
 /** The memory, with all that is paid counted as well. */
 const counting = (memory: AlchemyMemory, sum: Spending): AlchemyMemory => ({
@@ -427,6 +435,8 @@ export const runAlchemyAuto = async (given: AutoDeps): Promise<AlchemyRun> => {
       throw endsHere(error) ? error : new NoWay(errorMessage(error));
     }
   };
+  /** Whether a job left something behind in the open Alchemy. */
+  let hasPlayed = false;
   const playPart = async (part: AlchemyPart): Promise<void> => {
     auto.does(part);
     let error: unknown = null;
@@ -452,6 +462,10 @@ export const runAlchemyAuto = async (given: AutoDeps): Promise<AlchemyRun> => {
       return;
     }
     try {
+      if (hasPlayed) {
+        await leaveTab(inside);
+      }
+      hasPlayed = true;
       await job.play(inside);
     } catch (failed) {
       error = failed;
@@ -476,6 +490,7 @@ export const runAlchemyAuto = async (given: AutoDeps): Promise<AlchemyRun> => {
       await closeAlchemy(deps);
       await openAlchemy(deps);
     });
+    hasPlayed = false;
   };
 
   let ended: AlchemyCycleSummary["ended"] = "done";
