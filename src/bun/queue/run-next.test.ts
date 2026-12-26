@@ -251,6 +251,31 @@ describe("two items asked for: the one asked for last goes first", () => {
   });
 });
 
+describe("an ask that is taken back", () => {
+  test("does not run; the item waits for its own time, and other asks stay", async () => {
+    const q = queueOf();
+    const auto = await q.waitingAuto();
+    const own = q.engine.get().queue[0]!.nextRunAt;
+    q.engine.pause();
+    const ask = { jobs: ["flags"], onEnded: () => q.ends.push(COMPLETED) };
+    q.engine.runNext(auto, ask);
+    q.engine.withdraw(auto, ask, own);
+    q.engine.resume();
+    await advance(100);
+    expect(q.runs).toEqual([]);
+    expect(q.engine.get().queue[0]!.nextRunAt).toBe(own);
+
+    q.engine.pause();
+    q.engine.runNext(auto, ask);
+    q.runNext(auto, ["buildings"]);
+    q.engine.withdraw(auto, ask, null);
+    q.engine.resume();
+    await advance(100);
+    expect(q.runs).toEqual([["auto", [], ["buildings"]]]);
+    expect(q.ends).toEqual([COMPLETED]);
+  });
+});
+
 describe("asked for some jobs only", () => {
   test("that Run alone gets the jobs; the item keeps its settings, and a change meanwhile counts", async () => {
     const q = queueOf();

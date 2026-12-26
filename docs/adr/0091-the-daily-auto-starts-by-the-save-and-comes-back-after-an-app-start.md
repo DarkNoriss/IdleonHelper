@@ -1,6 +1,6 @@
 # The Daily Auto starts by the Save after the daily reset, and comes back by itself after an app start
 
-_#617, #629 and #630 of map #615. The Autos and a paused Queue come back after an app start (#673); the rest is not built. Builds on ADR 0090. The short entries of the **Due list** are played all day (ADR 0092); this is about starting the **Daily plan**, coming back, and stopping._
+_#617, #629 and #630 of map #615. The Autos and a paused Queue come back after an app start (#673), and so does the Daily Auto, with its button (#675); "stop today's plan" and what a long block leaves behind are not built (#677). Builds on ADR 0090. The short entries of the **Due list** are played all day (ADR 0092); this is about starting the **Daily plan**, coming back, and stopping._
 
 The player turns the **Daily Auto** on once. From then on it plays the **Daily plan** once each **Game day**: after the daily reset, as soon as a **Save** shows the new day. When the app was closed then, it starts at the first Save that shows that the day is not done. A late start runs at once, also at noon with the player at the PC: turning it on said so. A button "run today's now" comes with it.
 
@@ -38,6 +38,15 @@ It also comes back by itself after an app start, and so do the Autos of its **Da
 - **"Moved on" is measured from the first Save of the server after the app start.** That one can be from before the start, so it only gives the clock to compare with. The Autos start at the next, about 5 minutes later.
 - An Auto that the player starts by hand waits for nothing.
 - A character that an Auto left off its map when the app died is brought home by the Auto that comes back (ADR 0110).
+
+The **Daily Auto** has its own file, `daily-auto.json` (#675, `src/bun/daily-auto/`): whether it is on, the switch of each entry the player set, and the steps of the last **Game day** it played, with the reset that ends it by the game's clock.
+
+- **A step is written down before the Queue is asked for it**, and again when its Run starts. When that cannot be written, no step is asked for, no Auto is held, and the block says so.
+- **After an app start** a step that was asked for and had not started is asked for again. One whose Run was playing counts as failed, so it gets the one more try at the end (ADR 0093).
+- **A new Game day** needs a Save whose clock is past the noted reset and that names another reset, more than an hour later: the two clocks of a Save can be seconds apart, and the plan would run twice.
+- **The button with the Daily Auto off** puts an Auto that is not in the Queue there for its step alone and takes it out again. Only that Queue item is borrowed, never one of the player's of the same Script. `queue-autos.json` keeps what it said of the Script before, so an app that dies does not bring the borrowed Auto back; × on it turns the Script's Auto off there too. Turning the Daily Auto on makes it the player's own if its step is on. The one plan itself is not kept: the button is there after an app start. When no Run of its plan could start for 30 minutes, what is left of the plan is dropped and the block says so: nothing is played hours later with nobody there. It does not matter what it waited for: a Save, the Due list, the settings of an Auto, or a paused or Blocked Queue. For a step that goes on later the 30 minutes count from the time it asked for.
+- **The button** also asks again for a step that failed or was skipped, never for one that is done or that said that another try is not safe.
+- What does not read turns it off, as for the Autos, and only the owner of the data folder plays a plan.
 
 ## While the player plays (#630)
 
