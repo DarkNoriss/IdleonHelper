@@ -10,7 +10,7 @@ import {
 } from "./engine";
 import type { createKeptAutos } from "./kept-autos";
 
-type Wired = "isHeld" | "onPanic" | "onRemoved" | "onCleared";
+type Wired = "isHeld" | "isDayPlaying" | "onPanic" | "onRemoved" | "onCleared";
 
 type Autos = {
   /** Null while nothing is kept. */
@@ -21,7 +21,7 @@ type Autos = {
   /** Null before the app start has made it. */
   daily: () => Pick<
     DailyAuto,
-    "isHeld" | "panic" | "takenOut" | "queueCleared"
+    "isHeld" | "isPlaying" | "panic" | "takenOut" | "queueCleared"
   > | null;
 };
 
@@ -32,6 +32,7 @@ export const createAutosQueue = (
   const engine: QueueEngine = createQueueEngine({
     ...deps,
     isHeld: (item) => daily()?.isHeld(item) ?? false,
+    isDayPlaying: () => daily()?.isPlaying() ?? false,
     onPanic: () => daily()?.panic(),
     onRemoved: (item) => {
       if (engine.isAuto(item)) {

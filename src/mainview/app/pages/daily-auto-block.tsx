@@ -114,6 +114,13 @@ const whyLines = (step: DailyStepShown, now: number): string[] => [
           : `goes on in about ${hoursAndMinutes((step.againAt - now) / 1000)}`,
       ]
     : []),
+  ...(step.state === "waiting" && step.againAt !== null
+    ? [
+        step.againAt <= now
+          ? "asked for again about now"
+          : `asked for again in about ${hoursAndMinutes((step.againAt - now) / 1000)}`,
+      ]
+    : []),
   ...(step.isTriedAgain ? ["tried once more after the last step"] : []),
 ];
 

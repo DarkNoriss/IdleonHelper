@@ -2,8 +2,9 @@
 // stopped Run left off its map, by the kept record, and plays nothing.
 
 import { NO_TRIP_TEXT } from "@/shared/research/trip";
+import { isCancellation } from "../../../game/protocol";
 import { mapName } from "../../_shared/away/away";
-import { goAway } from "../../_shared/away/go-away";
+import { endsHere, goAway } from "../../_shared/away/go-away";
 import { beforeTrip, journeyOf } from "../../_shared/away/journey";
 import { keepAuto } from "../../game-nav/auto";
 import { type CycleTripDeps, WAY_HOME_TEXT } from "./trip";
@@ -73,7 +74,18 @@ export const bringLeftHome = async (deps: BringHomeDeps): Promise<void> => {
     // A Game restart puts it there and leaves AUTO off. No teleport, so what
     // forbids one does not count.
     log("info", why ?? "");
-    await keepAuto(deps, stranded.auto);
+    try {
+      await keepAuto(deps, stranded.auto);
+    } catch (error) {
+      // As goAway says it of a stop on the way.
+      if (endsHere(error) || isCancellation(error)) {
+        log(
+          "warn",
+          `stopped with the character on ${mapName(stranded.home)}: that is its own map, and AUTO was ${stranded.auto}. ${WAY_HOME_TEXT}`
+        );
+      }
+      throw error;
+    }
     left.set(null);
   } else if (hasMoved) {
     left.set(null);

@@ -286,6 +286,16 @@ describe("the end of a Run", () => {
     expect(t.shown()).toBe("due");
   });
 
+  test("changes nothing when the Run did nothing for want of the character", async () => {
+    const t = await looked();
+    t.runEnds({
+      how: "completed",
+      result: { work: { kind: "away", why: "another Auto has it" } },
+    });
+    expect(t.shown()).toBe("due");
+    expect(t.asked[1]!.request.lastDoneAt).toEqual({});
+  });
+
   test("that says a text with done counts as one that says none", async () => {
     const after = async (work: WorkEnd) => {
       const t = await looked();
