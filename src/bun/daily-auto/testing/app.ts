@@ -125,6 +125,7 @@ export const startApp = ({
   bakeIsSushi = false,
   startsOver = true,
   worksFor = {},
+  checkTakes = 0,
   shorts: shortIds = [],
   shortEnds = [],
 }: {
@@ -140,6 +141,8 @@ export const startApp = ({
   startsOver?: boolean;
   /** How long the Runs of a Script take; a second by default. */
   worksFor?: Partial<Record<Id, number>>;
+  /** How long the Freeze check goes on after a Script has returned. */
+  checkTakes?: number;
   /** The short entries of the table; none is due until `says` has it. */
   shorts?: readonly ShortId[];
   /** How the next Runs for short entries end; "done" when none is left. */
@@ -205,6 +208,12 @@ export const startApp = ({
       }
     },
     addNotice: () => {},
+    ...(checkTakes > 0 && {
+      watchRun: (run) => ({
+        game: run.game,
+        ended: () => delay(checkTakes, createCancellationToken()),
+      }),
+    }),
     isBlocked: () => isBlocked,
     isHeld: (item) => daily.isHeld(item),
     onPanic: () => {
