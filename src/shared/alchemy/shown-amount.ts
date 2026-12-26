@@ -34,6 +34,10 @@ const TIMES = new Map<string, number>(
   UNITS.map(({ from, unit }) => [unit, from])
 );
 
+/** How much a printed amount can be over the true one: its last digit. */
+export const shownStep = (amount: number): number =>
+  amount < 1e3 ? 0 : 10 ** (Math.floor(Math.log10(amount)) - 2);
+
 /** What a printed amount stands for: at most a digit more than the true one. */
 export const amountShown = (shown: string): number => {
   const [, digits, unit = ""] = /^([\d.]+)([A-Z]*)$/.exec(shown) ?? [];

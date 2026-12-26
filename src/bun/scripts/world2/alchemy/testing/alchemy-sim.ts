@@ -253,6 +253,17 @@ const POUR_BOXES: readonly Point[] = [
   { x: 136, y: 156 },
 ];
 
+/** What a click there hits depends on the panel that is open. */
+const STATION_POINTS: readonly Point[] = [
+  ...CAULDRON_POINTS,
+  ...LIQUID_POINTS,
+  ...[0, 1, 2, 3].flatMap((liquid) => [
+    liquidBoxPoint(liquid, "cap"),
+    liquidBoxPoint(liquid, "rate"),
+    decantPoint(liquid),
+  ]),
+];
+
 const nothing: SlotRead = {
   value: null,
   best: 99,
@@ -1373,9 +1384,7 @@ export const createAlchemySim = (options: SimOptions) => {
     coming = coming.filter(({ at }) => at > clock);
     for (const { click, point } of now) {
       // What it hits is told when it lands: a panel may lie there by then.
-      const isOnStation = [...CAULDRON_POINTS, ...LIQUID_POINTS].some((one) =>
-        same(one, point)
-      );
+      const isOnStation = STATION_POINTS.some((one) => same(one, point));
       act(isOnStation ? nameOf(point) : click);
     }
   };

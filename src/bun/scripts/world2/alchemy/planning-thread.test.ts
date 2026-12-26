@@ -89,7 +89,7 @@ const pours: LiquidsRequest = {
       builtAt: 1,
     })
   )!,
-  wishes: wishesOf(ALCHEMY_DEFAULTS),
+  wishes: wishesOf({ ...ALCHEMY_DEFAULTS, poursOverflow: true }),
   particleUpgradesADay: 0,
   caps: [40, null, null, null],
 };
