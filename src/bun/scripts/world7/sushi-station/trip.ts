@@ -6,6 +6,7 @@ import { type Away, type AwayDeps, goAway } from "../../_shared/away/go-away";
 import {
   beforeTrip,
   type BeforeTripDeps,
+  CharacterIsAway,
   type JourneyDeps,
   journeyOf,
 } from "../../_shared/away/journey";
@@ -17,15 +18,6 @@ import type { BackFromBefore } from "../../_shared/away/way-home";
 export type CycleTrip = (
   work: (stays: Away["stays"]) => Promise<void>
 ) => Promise<void>;
-
-/** Another Auto has the character off its map: nothing was sent, and nothing
- *  went wrong. */
-export class CharacterIsAway extends Error {
-  constructor(why: string) {
-    super(why);
-    this.name = "CharacterIsAway";
-  }
-}
 
 export type CycleTripDeps = Omit<AwayDeps, keyof BackFromBefore> &
   JourneyDeps &

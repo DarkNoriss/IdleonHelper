@@ -197,6 +197,14 @@ const afterRun = (before: StepRecord, end: RunEnd, now: number): StepRecord => {
           return { ...ended, state: "nothingDue", why: work.why };
         case "failed":
           return failed(work.why, work.mayTryAgain);
+        case "away":
+          // No try, and no end: as before that Run, but for when it comes again.
+          return {
+            ...before,
+            state: "waiting",
+            why: work.why,
+            againAt: nextRunAtOf(end.result) ?? now + MORE_WAIT_MS,
+          };
         case "moreToday":
           return {
             ...ended,
@@ -397,6 +405,17 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
   /** The plan still comes to it. */
   const isComing = (step: DailyStep, record: StepRecord): boolean =>
     (isOpen(record) && !passedOver.has(step.id)) || isTriedAgain(step, record);
+
+  /** Another Auto had the character when its Run came: it is asked for again
+   *  at `againAt`. Not when its Auto is gone, which ends it. */
+  const waitsForCharacter = (
+    step: DailyStep,
+    { state, againAt }: StepRecord
+  ): boolean =>
+    state === "waiting" &&
+    againAt !== null &&
+    againAt > now() &&
+    autoOf(step.script.id) !== null;
 
   /** The button can bring it back. */
   const canRunAgain = (step: DailyStep, record: StepRecord): boolean =>
@@ -648,7 +667,8 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
         ({ step, record }) =>
           record.state === "waiting" &&
           isComing(step, record) &&
-          !behind.has(step.id)
+          !behind.has(step.id) &&
+          !waitsForCharacter(step, record)
       ) ??
       on.find(({ step, record }) => isTriedAgain(step, record));
     const isLeft = on.some(({ step, record }) => isComing(step, record));
@@ -856,7 +876,8 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
   };
 
   /** The step to play now: one that goes on, else the next, else one that
-   *  failed. A step that goes on later holds the others up until then. */
+   *  failed, else the first to wait for its character. A step that goes on later
+   *  holds the others up until then; one that waits for its character does not. */
   const choose = (): { step: DailyStep; at: number } | null => {
     const on = steps
       .filter(isOnFor)
@@ -869,17 +890,24 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
         at: isThere ? (more.record.againAt ?? 0) : 0,
       };
     }
+    const waiting = on.filter(
+      ({ step, record }) =>
+        record.state === "waiting" &&
+        !passedOver.has(step.id) &&
+        !behind.has(step.id)
+    );
     const next =
-      on.find(
-        ({ step, record }) =>
-          record.state === "waiting" &&
-          !passedOver.has(step.id) &&
-          !behind.has(step.id)
-      ) ??
+      waiting.find(({ step, record }) => !waitsForCharacter(step, record)) ??
       on.find(
         ({ step, record }) => isTriedAgain(step, record) && !behind.has(step.id)
       );
-    return next === undefined ? null : { step: next.step, at: 0 };
+    if (next !== undefined) {
+      return { step: next.step, at: 0 };
+    }
+    const [first] = waiting
+      .map(({ step, record }) => ({ step, at: record.againAt ?? 0 }))
+      .toSorted((a, b) => a.at - b.at);
+    return first ?? null;
   };
 
   /** How the step's own Run left it. One that did not do all of its jobs did
@@ -891,6 +919,9 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     end: RunEnd
   ): StepRecord => {
     const after = afterRun(record, end, now());
+    if (after.state === "waiting") {
+      return after;
+    }
     partly.delete(step.id);
     if (
       (after.state !== "done" && after.state !== "nothingDue") ||
@@ -1038,7 +1069,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
         setStep(step, after);
         if (once !== null) {
           // One that did a part comes again: it gives the plan no more time.
-          if (after.state === "waiting") {
+          if (after.state === "waiting" && after.againAt === null) {
             armOnceTimer(BETWEEN_STEPS_MS);
           } else {
             limitOnce(after.againAt ?? now());
@@ -1257,6 +1288,28 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     }
   };
 
+  /** Comes back for a step that waits for its character, also while the plan
+   *  waits for something else. */
+  const wakeForCharacter = (): void => {
+    if (asked !== null || moreTimer !== null || !(kept.isOn || once !== null)) {
+      return;
+    }
+    const at = Math.min(
+      ...steps.flatMap((step) => {
+        const record = recordOf(kept.day, step);
+        return isOnFor(step) && waitsForCharacter(step, record)
+          ? [record.againAt ?? 0]
+          : [];
+      })
+    );
+    if (Number.isFinite(at)) {
+      moreTimer = setTimeout(() => {
+        moreTimer = null;
+        go();
+      }, at - now());
+    }
+  };
+
   /** What the list says of a step that is not going on. Not due counts as done
    *  only by the Save: one that a Run did may be of the day before, and what the
    *  plan's own Run did is in the record. "queue" waits for the end of a Run of
@@ -1329,7 +1382,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     }
     // After a failure the list can only tell by a later Save, and the one more
     // try is the Auto's to judge.
-    return record.state === "failed" ? "ask" : "list";
+    return record.failures > 0 ? "ask" : "list";
   };
 
   /** Asks for what comes next: a visit goes before a step, but no second one
@@ -1501,6 +1554,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     store();
     show();
     wakeForVisit();
+    wakeForCharacter();
     // An Auto that was held may run now.
     queue.goOn();
   }

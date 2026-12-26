@@ -130,6 +130,7 @@ import {
   OperationCancelledError,
 } from "../../../utils/cancellation-token";
 import { type Away, endsHere } from "../../_shared/away/go-away";
+import { CharacterIsAway } from "../../_shared/away/journey";
 import { FrozenFrames } from "../../_shared/back-off";
 import {
   type AutoResult,
@@ -191,7 +192,7 @@ import {
   upgradeOverlay,
 } from "./sushi-modes";
 import { SUSHI_CLICK_OPTIONS } from "./sushi-station-constants";
-import { CharacterIsAway, type CycleTrip } from "./trip";
+import type { CycleTrip } from "./trip";
 
 /** A failed Cycle comes back this long after it ends (ADR 0012). */
 export const FAILED_CYCLE_RETRY_MINUTES = 5;
@@ -2570,7 +2571,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         "failed",
         now() + FAILED_CYCLE_RETRY_MINUTES * 60_000,
         why,
-        { kind: "failed", why: error.message, mayTryAgain: true }
+        { kind: "away", why: error.message }
       );
     }
     const isStop = error instanceof CycleStop;

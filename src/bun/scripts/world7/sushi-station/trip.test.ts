@@ -670,7 +670,8 @@ describe("no trip", () => {
 
   const nothingDone = async (
     run: ReturnType<typeof setUp>,
-    why: string
+    why: string,
+    kind: "failed" | "away" = "failed"
   ): Promise<void> => {
     let asked = 0;
     const { result, replay } = await run.cycle([], {
@@ -681,7 +682,7 @@ describe("no trip", () => {
     const { summary, work } = await result;
     expect(summary.result).toBe("failed");
     expect(work).toMatchObject({
-      kind: "failed",
+      kind,
       why: expect.stringContaining(why),
     });
     // Only before the trip, not in the station.
@@ -699,7 +700,7 @@ describe("no trip", () => {
   test("while another Auto has the character: one warning says which", async () => {
     const run = setUp({ trip: { awayFor: () => AWAY } });
     run.frozen.waitMinutes = 2;
-    await nothingDone(run, AWAY);
+    await nothingDone(run, AWAY, "away");
     expect(run.input()).toEqual([]);
     expect(run.logs).toEqual([
       `warn: sushi-auto: no Cycle — ${AWAY}; nothing was played, looked at again in 5 min`,

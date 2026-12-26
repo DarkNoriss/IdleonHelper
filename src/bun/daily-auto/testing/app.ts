@@ -100,6 +100,12 @@ export const failed = (mayTryAgain = true): WorkEnd => ({
   mayTryAgain,
 });
 
+/** The Run did nothing: another Auto has the character off its map. */
+export const AWAY: WorkEnd = {
+  kind: "away",
+  why: "bake took the character off its map and brings it back first",
+};
+
 /** Made-up short entries. "mop" and "dust" are of one Script, and "mop" and
  *  "frame" belong to no Daily step. */
 export const SHORTS = [
@@ -127,6 +133,7 @@ export const startApp = ({
   worksFor = {},
   shorts: shortIds = [],
   shortEnds = [],
+  bakeStays = false,
 }: {
   ends?: Ends;
   startsOn?: boolean;
@@ -144,6 +151,10 @@ export const startApp = ({
   shorts?: readonly ShortId[];
   /** How the next Runs for short entries end; "done" when none is left. */
   shortEnds?: End[];
+  /** `bake` comes back every 4 minutes and keeps the character off its map
+   *  until then when its own Run is the next, as the Sushi Station does; the
+   *  others then do nothing and look again in 5 minutes, as Research does. */
+  bakeStays?: boolean;
 } = {}) => {
   const ran: string[] = [];
   /** What each Run of an Auto heard comes before its own next one, were that
@@ -162,6 +173,7 @@ export const startApp = ({
   let receivedAt = 0;
   let list: DueListState = { kind: "noSave" };
   const states: DailyAutoState[] = [];
+  let isAway = false;
   const saves = createSaveHolder();
   const kept = createKeptAutos({
     file: join(dir, KEPT_AUTOS_FILE),
@@ -325,9 +337,19 @@ export const startApp = ({
             return undefined;
           }
           beforeNext.push([id, beforeNextRun?.(Date.now())]);
-          const end = (jobs === undefined ? ends[id] : shortEnds)?.shift() ?? {
-            kind: "done",
-          };
+          if (bakeStays && id === "bake") {
+            const nextRunAt = Date.now() + 4 * MINUTE;
+            isAway = beforeNextRun?.(nextRunAt) === null;
+            return {
+              nextRunAt,
+              work: { kind: "done" },
+            } satisfies AutoResult;
+          }
+          const end: End = isAway
+            ? AWAY
+            : ((jobs === undefined ? ends[id] : shortEnds)?.shift() ?? {
+                kind: "done",
+              });
           if (end === "throws") {
             throw new Error("the game is gone");
           }
@@ -340,9 +362,13 @@ export const startApp = ({
           }
           const nextRunAt =
             Date.now() +
-            (end !== "nothingSaid" && end.kind === "moreToday"
-              ? HOUR / 6
-              : HOUR);
+            (end === "nothingSaid"
+              ? HOUR
+              : end.kind === "moreToday"
+                ? HOUR / 6
+                : end.kind === "away"
+                  ? 5 * MINUTE
+                  : HOUR);
           return end === "nothingSaid"
             ? { nextRunAt }
             : ({ nextRunAt, work: end } satisfies AutoResult);
@@ -460,6 +486,7 @@ export const startApp = ({
     },
     update,
     tellList,
+    isAway: () => isAway,
     state: () => states.at(-1)!,
     steps: () =>
       Object.fromEntries(states.at(-1)!.steps.map((s) => [s.id, s.state])),

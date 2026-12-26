@@ -8,6 +8,7 @@ import type { DueListState } from "../../shared/due-list";
 import {
   advance,
   type App,
+  AWAY,
   DAY_S,
   type End,
   failed,
@@ -1783,5 +1784,131 @@ describe("whether the day's plan is still playing (#758)", () => {
     app.daily.setOn(true);
     await advance(MINUTE);
     onlyBakeIsLeft(app);
+  });
+});
+
+describe("the character stays away between two Runs of an Auto (#758)", () => {
+  /** The day's plan is played, `bake` is off as a step, and its Auto goes on
+   *  by itself with the character away between its Runs. */
+  const duringStay = async (hasRealList: boolean) => {
+    const app = await startToday({ bakeStays: true, hasRealList });
+    app.daily.setSwitch("bake", false);
+    app.enqueue("bake");
+    app.daily.setOn(true);
+    await advance(10 * MINUTE);
+    expect(app.steps()).toEqual({ bake: "off", sweep: "done", paint: "done" });
+    expect(app.isAway()).toBe(true);
+    app.ran.length = 0;
+    return app;
+  };
+
+  test.each([
+    ["made-up", false],
+    ["app's own", true],
+  ])(
+    "a new day's Save that comes then costs no step its tries, by the %s list",
+    async (_name, hasRealList) => {
+      const app = await duringStay(hasRealList);
+      app.save(DAY_S + 100, DAY_S - 100);
+      await advance(30_000);
+      expect(app.isAway()).toBe(true);
+      // Each asked once, and none of them given up.
+      expect(app.ran).toEqual(["sweep", "paint"]);
+      expect(app.daily.isPlaying()).toBe(true);
+      await advance(6 * MINUTE);
+      expect(app.steps()).toEqual({
+        bake: "off",
+        sweep: "done",
+        paint: "done",
+      });
+      // `bake` came home for them.
+      expect(app.ran.slice(0, 5)).toEqual([
+        "sweep",
+        "paint",
+        "bake",
+        "sweep",
+        "paint",
+      ]);
+    }
+  );
+
+  test("the button's plan keeps its Autos and plays the steps after it", async () => {
+    const app = await startToday({ bakeStays: true });
+    app.daily.setSwitch("bake", false);
+    app.enqueue("bake");
+    await advance(30_000);
+    expect(app.isAway()).toBe(true);
+    app.daily.runNow();
+    await advance(30_000);
+    expect(app.isAway()).toBe(true);
+    expect(app.autos().toSorted()).toEqual(["bake", "paint", "sweep"]);
+    await advance(6 * MINUTE);
+    expect(app.steps()).toEqual({ bake: "off", sweep: "done", paint: "done" });
+    expect(app.autos()).toEqual(["bake"]);
+  });
+
+  test("the other steps go on meanwhile, and it is asked for again when its Run said", async () => {
+    const app = await startToday({ ends: { bake: [AWAY] } });
+    app.daily.setOn(true);
+    await advance(MINUTE);
+    expect(app.ran).toEqual([...IDS]);
+    expect(app.step("bake")).toMatchObject({
+      state: "waiting",
+      why: expect.stringContaining("took the character"),
+      againAt: expect.any(Number),
+    });
+    expect(app.held("bake")).toBe(true);
+    expect(app.daily.isPlaying()).toBe(true);
+    await advance(3 * MINUTE);
+    expect(app.ran).toEqual([...IDS]);
+    await advance(2 * MINUTE);
+    expect(app.ran).toEqual([...IDS, "bake"]);
+    expect(app.step("bake")).toMatchObject({ state: "done", againAt: null });
+    expect(app.daily.isPlaying()).toBe(false);
+  });
+
+  test("also over an app start", async () => {
+    const app = await startToday({ ends: { bake: [AWAY] } });
+    app.daily.setOn(true);
+    await advance(MINUTE);
+    app.crash();
+    const next = await startToday({}, 2000);
+    await advance(MINUTE);
+    // The others are over and look by themselves.
+    expect(next.ran).toEqual(["sweep", "paint"]);
+    expect(next.steps().bake).toBe("waiting");
+    await advance(4 * MINUTE);
+    expect(next.ran).toEqual(["sweep", "paint", "bake"]);
+    expect(next.steps().bake).toBe("done");
+  });
+
+  test("an ordinary failure still counts, before and after it", async () => {
+    const app = await startToday({
+      ends: { bake: [failed(), AWAY, failed()] },
+    });
+    app.daily.setOn(true);
+    await advance(MINUTE);
+    // The one more try met the character away.
+    expect(app.ran).toEqual([...IDS, "bake"]);
+    expect(onDisk().day?.steps.bake).toMatchObject({
+      state: "waiting",
+      failures: 1,
+    });
+    await advance(20 * MINUTE);
+    expect(app.ran).toEqual([...IDS, "bake", "bake"]);
+    expect(onDisk().day?.steps.bake).toMatchObject({
+      state: "failed",
+      failures: 2,
+    });
+  });
+
+  test("a step whose Auto is taken out meanwhile does not hold the plan open", async () => {
+    const app = await startToday({ ends: { bake: [AWAY] } });
+    app.daily.setOn(true);
+    await advance(MINUTE);
+    app.engine.remove(app.itemOf("bake"));
+    await advance(MINUTE);
+    expect(app.steps().bake).toBe("skipped");
+    expect(app.daily.isPlaying()).toBe(false);
   });
 });

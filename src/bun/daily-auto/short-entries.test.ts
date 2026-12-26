@@ -6,6 +6,7 @@ import type { DueState } from "../../shared/due-list";
 import type { WorkEnd } from "../scripts/define-script";
 import {
   advance,
+  AWAY,
   type App,
   DAY_S,
   failed,
@@ -190,6 +191,18 @@ describe("a visit that brought nothing", () => {
     expect(visits(app).filter((name) => name === "bake[crumbs]")).toHaveLength(
       2
     );
+  });
+
+  test("Runs that found the character with another Auto are no misses", async () => {
+    const app = await startQuiet({ shortEnds: [AWAY, AWAY, AWAY] });
+    tell(app, { crumbs: "due" });
+    await advance(70 * MINUTE);
+    expect(visits(app).length).toBeGreaterThan(3);
+    expect(onDisk().visits.entries.crumbs).toMatchObject({
+      last: "done",
+      misses: 0,
+      isLeft: false,
+    });
   });
 
   test("a Run that took on none of its jobs is no visit that did them", async () => {

@@ -31,7 +31,8 @@ export type StepRecord = {
   /** How many of its Runs this Game day did only a part of its jobs;
    *  none when left out. */
   parts?: number;
-  /** When it goes on, after "more today"; by our clock. */
+  /** When it goes on, after "more today", or is asked for again while it waits
+   *  for another Auto to bring the character back; by our clock. */
   againAt: number | null;
   /** Of its first Run and its last end, by our clock. */
   startedAt: number | null;

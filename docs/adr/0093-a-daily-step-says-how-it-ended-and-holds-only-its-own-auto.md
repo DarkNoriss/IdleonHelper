@@ -14,6 +14,8 @@ A **Run** that the **Queue** calls completed may have done nothing: the Autos ca
 
 A step can also say **more today**: this Run is over and the step is not. Its item comes back at the time it asked for and goes first in line then; the next step waits until it has ended. The hunt needs it (ADR 0094). How often is the step's own limit, never the plan's.
 
+A step can also say that **the character is away**: another Auto has it off its map, so this Run did nothing (`away`, #758, ADR 0116). That is no failed try. The step waits, the other steps go on, and it is asked for again when its Run said. Unlike "more today" it holds nobody up and does not go first.
+
 A failed step is noted and the next one runs. After the last step each failed one is tried once more, unless it says that another try today is not safe. After that it is left to its Auto's own waits, and the day says "failed".
 
 A long step is never cut off from outside: a cancelled Run leaves the character where it stands. Each step has its own limit and ends where that is safe. The plan only shows that it is late. Only the player ends the plan (ADR 0091).
