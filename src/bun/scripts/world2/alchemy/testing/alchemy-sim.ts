@@ -232,6 +232,9 @@ export type SimOptions = {
   covered?: (read: string, state: SimState) => boolean;
   /** The particles a panel asks, when that is not by the rules. */
   asks?: (bubble: number, particles: number) => number;
+  /** The levels a Particle upgrade gives, 1 without: the real game gives more
+   *  by Laaarrrryyyy. `nth` counts the upgrades of the day. */
+  gives?: (nth: number) => number;
   /** The same of its material, and of what a Bargain Tag asks. */
   asksMaterial?: (bubble: number, amount: number, tags: number) => number;
   asksForTag?: (amount: number) => number;
@@ -369,8 +372,9 @@ export const createAlchemySim = (options: SimOptions) => {
     }
     state.left--;
     state.tags = 0;
-    state.levels[bubble.flatIndex]!++;
     state.bought.push(bubble.flatIndex);
+    state.levels[bubble.flatIndex]! +=
+      options.gives?.(state.bought.length) ?? 1;
   };
 
   const materialOf = (bubble: Bubble): number => {

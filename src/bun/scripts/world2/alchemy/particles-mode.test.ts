@@ -2,6 +2,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { parseAlchemy } from "../../../../parsers/alchemy";
+import { LAAARRRRYYYY } from "../../../../shared/alchemy/bubbles";
 import {
   ALCHEMY_DEFAULTS,
   type AlchemySettings,
@@ -153,6 +154,24 @@ describe("what it uses", () => {
     });
     await game.run();
     expect(lefts).toEqual([25, 24, 14, 4, 0]);
+  });
+
+  test("no more than reach the goals, when each gives several levels", async () => {
+    const game = setUp({
+      // Laaarrrryyyy gives 108% there: 2 levels, now and then 3.
+      levels: { ...LEVELS, [LAAARRRRYYYY]: 900 },
+      left: 6,
+      gives: (nth) => (nth === 2 ? 3 : 2),
+      loses: (click, nth) => click === "particle 6" && nth === 3,
+    });
+    await game.run();
+    expect(boughtIn(game.state)).toBe("6 x4, 37 x2");
+    expect(game.state).toMatchObject({ left: 0, at: "world" });
+    expect(game.said()).toContain("4 upgrades, level 300 to 309");
+    expect(game.said()).toContain("2 upgrades, level 300 to 304");
+    expect(game.said()).not.toMatch(/warn|error/);
+    // The lost one was sent again.
+    expect(countOf(game.state, "particle 6")).toBe(5);
   });
 
   test("a second start says that none are left, and sends no input", async () => {
