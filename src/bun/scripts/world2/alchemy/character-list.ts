@@ -1,6 +1,6 @@
 // The characters at the right of the Alchemy screen (#654, #698): six on a
 // page, each with what it does here. Read from fixed pixels of a Frame
-// (ADR 0064); null is "cannot tell". No Script uses it yet.
+// (ADR 0064); null is "cannot tell".
 //
 // The game hides the list while the panel of an active Bubble is open.
 
@@ -12,6 +12,7 @@ import {
   LEVEL_PICTURE,
   POST_PICTURES,
   SIGIL_POSTS,
+  SIGIL_POSTS_OFF,
 } from "./panel-marks";
 
 export const CHARACTERS_ON_PAGE = 6;
@@ -55,6 +56,9 @@ export type CharacterList = {
   /** The posts of the six rows. Sigils count from 0 as in the Save, one less
    *  than the list says. */
   rows: (CharacterRow | null)[];
+  /** Whether lab bonus 12 is on, by the colour of the Sigils. null when nobody
+   *  stands at one. */
+  sigilsCharge: boolean | null;
 };
 
 /** Of a row with nobody in it. */
@@ -84,8 +88,8 @@ const postOfPicture = (looks: SlotRead[]): AlchemyPost | null => {
 
 /**
  * Each row's post and the page. A row at a cauldron, at a liquid or without a
- * post is game code: on the Frames of #654 all stood at Sigils. A Sigil in red,
- * as the list shows it without lab bonus 12, is "cannot tell".
+ * post is game code: on the Frames of #654 all stood at Sigils. So is a Sigil
+ * in red, as the list shows it without lab bonus 12.
  */
 export const readCharacterList = async (
   game: Pick<Game, "readSlots">
@@ -110,7 +114,11 @@ export const readCharacterList = async (
     PICTURE.piece
   );
   const pageIndex = CHARACTER_PAGES.indexOf(page!.mask ?? 0);
+  const isIn = (marks: readonly number[]) =>
+    sigils.some(({ mask }) => mask && marks.includes(mask));
+  const [on, off] = [isIn(SIGIL_POSTS), isIn(SIGIL_POSTS_OFF)];
   return {
+    sigilsCharge: on === off ? null : on,
     page: pageIndex === -1 ? null : pageIndex + 1,
     rows: rows.map((row) => {
       const [level, words] = [levels[row]!, sigils[row]!];
@@ -119,7 +127,11 @@ export const readCharacterList = async (
           ? "empty"
           : null;
       }
-      const sigil = SIGIL_POSTS.indexOf(words.mask ?? 0);
+      const mask = words.mask ?? 0;
+      const sigil = Math.max(
+        SIGIL_POSTS.indexOf(mask),
+        SIGIL_POSTS_OFF.indexOf(mask)
+      );
       const from = PICTURE.xs.length * row;
       return sigil !== -1
         ? { at: "sigil", sigil }

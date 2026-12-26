@@ -12,7 +12,7 @@ import {
   type TestBackend,
 } from "../../../game/test-backend";
 import { createFrameGame } from "../../_shared/testing/frame-game";
-import type { Price } from "./alchemy-screen";
+import { isWithoutPanel, type Price } from "./alchemy-screen";
 import { readCharacterList } from "./character-list";
 import {
   readBargainTag,
@@ -186,6 +186,41 @@ describe.skipIf(!hasBackend())("the panels of Alchemy", () => {
     }
   });
 
+  // The made Frames without a panel are black where these points are, so they
+  // prove only that nothing else is taken for one. That the real ground shows no
+  // such grey is checked on whole Frames by `scripts/check-alchemy-frames.ts`.
+  test("tells that no panel is open from one whose title is covered", async () => {
+    for (const frame of ["cauldron-title-covered", "liquid-title-covered"]) {
+      const game = on(frame);
+      expect([
+        frame,
+        await readCauldronPanel(game),
+        await readLiquidPanel(game),
+      ]).toEqual([frame, null, null]);
+    }
+    for (const frame of ["closed", "tab-liquid", "shop-1"]) {
+      expect([frame, await isWithoutPanel(on(frame))]).toEqual([frame, true]);
+    }
+    for (const frame of [
+      "cauldron-power",
+      "cauldron-quicc",
+      "cauldron-high-iq",
+      "cauldron-kazam",
+      "liquid-1",
+      "liquid-2",
+      "liquid-3",
+      "liquid-4",
+      "cauldron-title-covered",
+      "liquid-title-covered",
+      "panels-covered",
+      "covered",
+      "power-1",
+      "shop-tag",
+    ]) {
+      expect([frame, await isWithoutPanel(on(frame))]).toEqual([frame, false]);
+    }
+  });
+
   const pricesOn = async (frame: string) => {
     const game = on(frame);
     const read = async (part: PayToWinPart) => [
@@ -264,12 +299,16 @@ describe.skipIf(!hasBackend())("the panels of Alchemy", () => {
       expect(await readOpenSigil(on(`sigil-${sigil}`))).toBe(sigil);
     }
     expect(await readOpenSigil(on("p2w-none"))).toBe("none");
+    expect(await readOpenSigil(on("p2w-first-sigil"))).toBe("none");
+    expect(await readOpenSigil(on("p2w-lab-off"))).toBe("off");
+    expect(await readOpenSigil(on("p2w-no-sigils"))).toBe("off");
     expect(await readOpenSigil(on("p2w-covered"))).toBeNull();
     expect(await readOpenSigil(on("closed"))).toBeNull();
   });
 
   test("reads every character's post and the page", async () => {
     expect(await readCharacterList(on("characters-1"))).toEqual({
+      sigilsCharge: true,
       page: 1,
       rows: [
         { at: "sigil", sigil: 0 },
@@ -281,6 +320,7 @@ describe.skipIf(!hasBackend())("the panels of Alchemy", () => {
       ],
     });
     expect(await readCharacterList(on("characters-2"))).toEqual({
+      sigilsCharge: null,
       page: 2,
       rows: [
         { at: "liquid", liquid: 0 },
@@ -293,12 +333,21 @@ describe.skipIf(!hasBackend())("the panels of Alchemy", () => {
     });
   });
 
-  test("cannot tell a Sigil in red, nor a list that is not there", async () => {
+  test("tells by a Sigil in red that lab bonus 12 is off, and no list that is not there", async () => {
     expect(await readCharacterList(on("characters-red"))).toEqual({
+      sigilsCharge: false,
       page: 3,
-      rows: [null, "none", "empty", "empty", "empty", "empty"],
+      rows: [
+        { at: "sigil", sigil: 11 },
+        "none",
+        "empty",
+        "empty",
+        "empty",
+        "empty",
+      ],
     });
     expect(await readCharacterList(on("closed"))).toEqual({
+      sigilsCharge: null,
       page: null,
       rows: [null, null, null, null, null, null],
     });

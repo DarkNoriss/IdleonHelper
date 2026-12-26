@@ -94,6 +94,31 @@ test("the main thread keeps answering while the normal upgrades are planned", as
   ).toBeLessThan(BUDGET_MS);
 }, 60_000);
 
+test("the main thread keeps answering while the posts are planned", async () => {
+  const alchemy = createAlchemyMemory().account(
+    sampleSave as unknown as RawJson,
+    1
+  )!;
+  expect(
+    await steadyHold("the posts planned", BUDGET_MS, () =>
+      longestHold(
+        () =>
+          planning.answer(
+            {
+              ask: "posts",
+              alchemy,
+              wishes: wishesOf(ALCHEMY_DEFAULTS),
+              particleUpgradesADay: 200,
+              sigilsCharge: true,
+            },
+            createCancellationToken()
+          ),
+        1
+      )
+    )
+  ).toBeLessThan(BUDGET_MS);
+}, 60_000);
+
 test("what the Script reads of a Save on the main thread is short", () => {
   const memory = createAlchemyMemory();
   const started = performance.now();

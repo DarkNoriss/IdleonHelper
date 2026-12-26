@@ -1,7 +1,7 @@
 // The Pay 2 Win tab as a Script sees it (#654, #698): what is picked in its
 // four parts, the price of that, and which Sigil's panel is open. It is read
 // from fixed pixels of a Frame (ADR 0064), and null is "cannot tell": nothing
-// may be clicked on it. No Script uses it yet.
+// may be clicked on it. The `posts` mode uses the part about Sigils.
 //
 // No Frame of #654 shows an upgrade picked, so everything about a picked one
 // is "game code": its place, picture and font come from the game's own code
@@ -19,7 +19,12 @@ import {
   TITLE_BAR,
 } from "./alchemy-screen";
 import { readDigitCells, readNumberAfter } from "./alchemy-text";
-import { COINS, LIQUID_JARS, NOTHING_PICKED } from "./panel-marks";
+import {
+  COINS,
+  LIQUID_JARS,
+  NO_LAB_BONUS,
+  NOTHING_PICKED,
+} from "./panel-marks";
 
 type Eyes = Pick<Game, "readSlots" | "readText" | "readTexts">;
 
@@ -303,6 +308,14 @@ export const readPayToWinButton = async (
 
 const SIGILS_IN_ROW = 12;
 
+export const SIGIL_PANEL = { width: 255, height: 148 } as const;
+
+/** On a Sigil in the list. */
+export const sigilPoint = (sigil: number): Point => ({
+  x: 39 + 42 * (sigil % SIGILS_IN_ROW),
+  y: 355 + 42 * Math.floor(sigil / SIGILS_IN_ROW) + TITLE_BAR,
+});
+
 /** The top left corner of a Sigil's panel, 255 x 148. Of the right half of the
  *  list, columns 6 to 11, it is game code: no Frame shows one. */
 export const sigilPanel = (sigil: number): Point => {
@@ -336,11 +349,12 @@ const NOTHING_PIECE = { width: 66, height: 14, brightV: 200 } as const;
 /**
  * Whose panel is open, counted from 0 as in the Save. The panel shows 0.1 to
  * 1.1 s after the click, and "none" until then: a second click on the same
- * Sigil closes it again.
+ * Sigil closes it again. "off" is none, where the game says that lab bonus 12
+ * is off: no Sigil charges then (game code).
  */
 export const readOpenSigil = async (
   game: Pick<Game, "readSlots">
-): Promise<number | "none" | null> => {
+): Promise<number | "none" | "off" | null> => {
   const points = [...INSIDE, ...OUTSIDE];
   const reads = await readAt(
     game,
@@ -361,5 +375,10 @@ export const readOpenSigil = async (
     return open.length === 1 ? open[0]! : null;
   }
   const [words] = await readAt(game, [{ x: 267, y: 462 }], NOTHING_PIECE);
-  return words!.mask === NOTHING_PICKED.sigil ? "none" : null;
+  const mask = words!.mask ?? 0;
+  return mask === NOTHING_PICKED.sigil || mask === NOTHING_PICKED.firstSigil
+    ? "none"
+    : NO_LAB_BONUS.includes(mask)
+      ? "off"
+      : null;
 };

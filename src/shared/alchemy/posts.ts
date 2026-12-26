@@ -27,6 +27,8 @@ export type PostsInput = {
   sigilsCharge: boolean | null;
   /** How many go to each cauldron that is not done. */
   perCauldron: number;
+  /** Characters that cannot be moved now: each keeps its place. */
+  stays?: readonly number[];
 };
 
 export type PostMove = {
@@ -95,8 +97,12 @@ export const planPosts = (input: PostsInput): PostsPlan => {
   if (known.length === 0) {
     return { state: "unknown", because: "workersUnread", moves: [] };
   }
-  const to = new Map<number, AlchemyPost>();
-  let free = known;
+  const isStaying = ({ character }: Worker): boolean =>
+    input.stays?.includes(character) ?? false;
+  const to = new Map<number, AlchemyPost>(
+    known.filter(isStaying).map(({ character, post }) => [character, post])
+  );
+  let free = known.filter((worker) => !isStaying(worker));
   const taken = (post: AlchemyPost): number =>
     [...to.values()].filter((one) => samePost(one, post)).length;
 
@@ -169,7 +175,7 @@ export const planPosts = (input: PostsInput): PostsPlan => {
     const charging = free.filter(
       ({ character }) => character < CHARGING_CHARACTERS
     );
-    settle(charging, sigilRooms(input.sigils, charging.length));
+    settle(charging, sigilRooms(input.sigils, charging.length, taken));
   } else if (sigilsCharge === false) {
     settle([...free].sort(bestFirst(isBrewing)), brewing);
     settle(
@@ -231,7 +237,11 @@ const sum = (rooms: readonly Room[]): number =>
   rooms.reduce((all, { places }) => all + places, 0);
 
 /** The Sigils with the least charge missing, as many places as needed. */
-const sigilRooms = (sigils: readonly SavedSigil[], needed: number): Room[] => {
+const sigilRooms = (
+  sigils: readonly SavedSigil[],
+  needed: number,
+  taken: (post: AlchemyPost) => number
+): Room[] => {
   const nearest = raisedSigils(sigils)
     .flatMap((sigil, place) => {
       const missing = missingCharge(place, sigil);
@@ -244,9 +254,13 @@ const sigilRooms = (sigils: readonly SavedSigil[], needed: number): Room[] => {
     if (left <= 0) {
       break;
     }
-    const places = Math.min(SIGIL_PLACES, left);
-    rooms.push({ post: { at: "sigil", sigil: place }, places });
-    left -= places;
+    const post: AlchemyPost = { at: "sigil", sigil: place };
+    const others = taken(post);
+    const more = Math.min(SIGIL_PLACES - others, left);
+    if (more > 0) {
+      rooms.push({ post, places: others + more });
+      left -= more;
+    }
   }
   return rooms;
 };
