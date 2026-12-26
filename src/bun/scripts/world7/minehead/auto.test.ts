@@ -195,7 +195,7 @@ const setUp = ({
       if (await isScreenOpen(sim.game)) {
         await closeScreen(deps);
       }
-      await sim.clearMap();
+      return sim.clearMap();
     },
     keepFrame: async () => {},
     sawTries: (left) =>
@@ -903,5 +903,31 @@ describe("after the app died in the middle of a Minehead Cycle (#723)", () => {
     await dieInTown();
     startApp().deps.left.forgetGame();
     expect(existsSync(file())).toBe(false);
+  });
+});
+
+describe("a screen that cannot be cleared before the trip (#749)", () => {
+  test("ends the Cycle failed: no input after the Escapes, and no try", async () => {
+    const run = setUp();
+    let cleared = 0;
+    run.deps.clearScreen = async () => {
+      cleared++;
+      return false;
+    };
+    const next = await run.run();
+    expect(cleared).toBe(1);
+    run.noInput();
+    run.isHome();
+    expect(run.mine.starts).toEqual([]);
+    expect(run.deps.left.get()).toBeNull();
+    expect(next.work).toEqual(failed("the game menu is still open"));
+    expect(run.comesBackIn(next)).toBe(5);
+    expect(run.summaries).toHaveLength(1);
+    expect(run.summaries[0]).toMatchObject({
+      ended: "failed",
+      why: expect.stringContaining("the game menu is still open"),
+      games: [],
+      bought: [],
+    });
   });
 });

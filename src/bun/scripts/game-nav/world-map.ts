@@ -22,12 +22,13 @@ const MAX_ESCAPES = 3;
 /**
  * Closes the game menu, seen open. Escape would open it again, so another one
  * is sent only while the menu still shows after the wait: the game lost it.
+ * False when it is still open after the last one.
  */
 const closeGameMenu = async (
   game: Game,
   token: CancellationToken,
   log: (level: "info" | "warn", msg: string) => void
-): Promise<void> => {
+): Promise<boolean> => {
   for (let escapes = 1; escapes <= MAX_ESCAPES; escapes++) {
     await closeMenu(game, token);
     const deadline = Date.now() + ESCAPE_SHOWS_MS;
@@ -35,7 +36,7 @@ const closeGameMenu = async (
       // Asked before the look, so the last look is never an early one.
       const isLast = Date.now() >= deadline;
       if ((await game.look(GAME_MENU)).length === 0) {
-        return;
+        return true;
       }
       if (isLast) {
         break;
@@ -44,6 +45,7 @@ const closeGameMenu = async (
     }
   }
   log("warn", `the game menu is still open after ${MAX_ESCAPES} Escapes`);
+  return false;
 };
 
 /**
@@ -51,16 +53,16 @@ const closeGameMenu = async (
  * again here. A slow game shows the menu late (#526), so this waits for it,
  * the full time when a panel was open. A menu already open is only closed.
  * An Escape lost with a panel open is not noticed: read your own screen after.
+ * False when the game menu is still open: no trip may start from there (#749).
  */
 export const closePanels = async (
   game: Game,
   token: CancellationToken,
   log: (level: "info" | "warn", msg: string) => void
-): Promise<void> => {
+): Promise<boolean> => {
   if ((await game.look(GAME_MENU)).length > 0) {
     log("info", "close the game menu — it was open already");
-    await closeGameMenu(game, token, log);
-    return;
+    return closeGameMenu(game, token, log);
   }
   await closeMenu(game, token);
   const opened = await game.waitFor(GAME_MENU, { timeoutMs: ESCAPE_SHOWS_MS });
@@ -69,8 +71,9 @@ export const closePanels = async (
       "info",
       "close the game menu — the Escape opened it: no panel was open"
     );
-    await closeGameMenu(game, token, log);
+    return closeGameMenu(game, token, log);
   }
+  return true;
 };
 
 /**

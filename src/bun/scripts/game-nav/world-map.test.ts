@@ -5,6 +5,7 @@ import {
   OperationCancelledError,
 } from "../../utils/cancellation-token";
 import { createFakeGame } from "../_shared/testing/fake-game";
+import { findTownLabel } from "./world-7-town";
 import { closePanels, GAME_MENU } from "./world-map";
 
 const LOOK_MS = 100;
@@ -76,10 +77,17 @@ const createSlowGame = (
 
 const run = async (slow: ReturnType<typeof createSlowGame>) => {
   const lines: { level: string; msg: string }[] = [];
-  await closePanels(slow.game, createCancellationToken(), (level, msg) =>
-    lines.push({ level, msg })
+  const isClosed = await closePanels(
+    slow.game,
+    createCancellationToken(),
+    (level, msg) => lines.push({ level, msg })
   );
-  return { lines, escapes: slow.escapes(), screen: slow.settled() };
+  return {
+    isClosed,
+    lines,
+    escapes: slow.escapes(),
+    screen: slow.settled(),
+  };
 };
 
 const OPENED = {
@@ -90,6 +98,7 @@ const OPENED = {
 describe("closePanels", () => {
   test("a panel is open: one Escape, and no menu", async () => {
     expect(await run(createSlowGame("panel"))).toEqual({
+      isClosed: true,
       lines: [],
       escapes: 1,
       screen: "map",
@@ -98,6 +107,7 @@ describe("closePanels", () => {
 
   test("no panel is open and the menu shows a second late (#526): it is closed", async () => {
     expect(await run(createSlowGame("map", [{ lateMs: 1000 }]))).toEqual({
+      isClosed: true,
       lines: [OPENED],
       escapes: 2,
       screen: "map",
@@ -106,6 +116,7 @@ describe("closePanels", () => {
 
   test("the menu closes a second late: no Escape that would open it again", async () => {
     expect(await run(createSlowGame("map", [{}, { lateMs: 1000 }]))).toEqual({
+      isClosed: true,
       lines: [OPENED],
       escapes: 2,
       screen: "map",
@@ -114,6 +125,7 @@ describe("closePanels", () => {
 
   test("the Escape that closes the menu is lost: it is sent again", async () => {
     expect(await run(createSlowGame("map", [{}, { lost: true }]))).toEqual({
+      isClosed: true,
       lines: [OPENED],
       escapes: 3,
       screen: "map",
@@ -122,6 +134,7 @@ describe("closePanels", () => {
 
   test("the menu was left open and closes late: one Escape, not taken for a new menu", async () => {
     expect(await run(createSlowGame("menu", [{ lateMs: 1000 }]))).toEqual({
+      isClosed: true,
       lines: [
         { level: "info", msg: "close the game menu — it was open already" },
       ],
@@ -130,18 +143,25 @@ describe("closePanels", () => {
     });
   });
 
-  test("the menu takes no Escape: 3 of them, then a warning", async () => {
-    const lost = { lost: true };
-    const { lines, escapes } = await run(
-      createSlowGame("menu", [lost, lost, lost])
-    );
+  const lost = { lost: true };
+  test.each([
+    ["was open already", "menu", [lost, lost, lost]],
+    ["was opened by the first Escape", "map", [{}, lost, lost, lost]],
+  ] as const)(
+    "a menu that %s takes no Escape: 3 of them, then a warning, and the caller is told",
+    async (_how, start, sent) => {
+      const { isClosed, lines, escapes } = await run(
+        createSlowGame(start, [...sent])
+      );
 
-    expect(escapes).toBe(3);
-    expect(lines.at(-1)).toEqual({
-      level: "warn",
-      msg: "the game menu is still open after 3 Escapes",
-    });
-  });
+      expect(isClosed).toBe(false);
+      expect(escapes).toBe(sent.length);
+      expect(lines.at(-1)).toEqual({
+        level: "warn",
+        msg: "the game menu is still open after 3 Escapes",
+      });
+    }
+  );
 
   test("a cancelled Run stops the wait for the menu to close", async () => {
     const token = createCancellationToken();
@@ -164,5 +184,29 @@ describe("closePanels", () => {
     );
     expect(looksAfterEscape).toBe(1);
     expect(slow.escapes()).toBe(1);
+  });
+});
+
+describe("the way to a label in the World 7 town", () => {
+  test("ends at a game menu that does not close: no walk and no TELEPORT", async () => {
+    const lost = { lost: true };
+    const slow = createSlowGame("menu", [lost, lost, lost]);
+    const inputs: string[] = [];
+    const game: Game = {
+      ...slow.game,
+      click: async () => void inputs.push("click"),
+      clickWhenSeen: async () => {
+        inputs.push("clickWhenSeen");
+        return null;
+      },
+    };
+
+    expect(
+      await findTownLabel(game, createCancellationToken(), () => {}, {
+        walks: true,
+      })
+    ).toBe("the game menu did not close");
+    expect(inputs).toEqual([]);
+    expect(slow.escapes()).toBe(3);
   });
 });

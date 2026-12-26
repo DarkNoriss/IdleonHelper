@@ -516,7 +516,7 @@ describe("while an unfinished Minehead game stands", () => {
             before = before < 0 ? run.input().length : before;
             throw new UnfinishedGameStands(true);
           }
-          await run.deps.clearScreen();
+          return run.deps.clearScreen();
         },
       };
       await expect(runObservationTrip(deps)).rejects.toBeInstanceOf(

@@ -113,7 +113,7 @@ const WALK_HOME_MS = STEP_BACK_MS - STEP_OFF_MS;
  * Where the Sushi Station label is, with nothing over it: as the World 7 town
  * shows it, else after Escape closes open panels, and a walk to either side
  * when `walks`; else after MAP, WORLD 7, TELEPORT. The reason when it does not
- * come into view. The click, and the look for what it opens, are the caller's.
+ * come into view, or the game menu does not close. The click, and the look for what it opens, are the caller's.
  */
 export const findTownLabel = async (
   game: Game,
@@ -162,7 +162,9 @@ export const findTownLabel = async (
 
   let label = await game.look(STATION_LABEL);
   if (label.length === 0) {
-    await closePanels(game, token, log);
+    if (!(await closePanels(game, token, log))) {
+      return "the game menu did not close";
+    }
     // A world map left open hid the message's X until now (#393).
     await closeLavaMessage(game, token, log);
     label = await labelOf(await game.look(TOWN_STATION));

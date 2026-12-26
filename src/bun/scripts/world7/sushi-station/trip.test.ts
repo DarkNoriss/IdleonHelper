@@ -534,7 +534,7 @@ describe("closeStation", () => {
 
   test("sends another Escape while the tabs still show", async () => {
     const { replay, result } = await close(1);
-    await result;
+    expect(await result).toBe(true);
     expect(replay.input.map(({ op }) => op)).toEqual(["key", "key"]);
   });
 

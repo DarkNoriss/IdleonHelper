@@ -28,8 +28,7 @@ export type AwayDeps = {
   /** Waits; throws when the Run is cancelled. */
   wait: (ms: number) => Promise<void>;
   now: () => number;
-  /** Closes whatever panel or message is open. */
-  clearScreen: () => Promise<void>;
+  clearScreen: Teleporter["clearScreen"];
 } & BackFromBefore;
 
 /** The town `goToTown` goes to. Work there needs no teleport when the character
@@ -88,7 +87,8 @@ export type Journey = {
 /**
  * Takes the active character off its map for `work` and brings it back.
  * Returns why it goes nowhere, with no input that changes anything, or null
- * once it is back. A failure brings it back and is thrown again.
+ * once it is back. A failure brings it back and is thrown again. So is a game
+ * menu that does not close before it has left; the way home goes on with one.
  */
 export const goAway = async (
   /** Its `clearScreen` also closes the Script's own screen. */
@@ -98,8 +98,19 @@ export const goAway = async (
 ): Promise<string | null> => {
   const { game, log, clearScreen } = deps;
   const { whereabouts, newerSave, stranded = null } = journey;
+  /** Until it stands on another map, or goes home. */
+  let isLeaving = true;
   const teleporter: Teleporter = {
     ...deps,
+    clearScreen: async () => {
+      const isClear = await clearScreen();
+      if (!isClear && isLeaving) {
+        throw new Error(
+          "the character does not leave its map: the game menu is still open"
+        );
+      }
+      return isClear;
+    },
     worlds: openWorlds(whereabouts()),
   };
 
@@ -215,6 +226,7 @@ export const goAway = async (
       return went;
     }
     at = map;
+    isLeaving = false;
     nowOn([at]);
     await keepAuto(deps, "off");
     return null;
@@ -240,6 +252,7 @@ export const goAway = async (
   });
 
   const goHome = async (): Promise<void> => {
+    isLeaving = false;
     await clearScreen();
     if (hasLeft) {
       nowOn(at === end ? [at] : [at, end]);
