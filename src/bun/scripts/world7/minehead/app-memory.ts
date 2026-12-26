@@ -91,7 +91,7 @@ saveHolder.onSave((snapshot) => {
 });
 
 export const mineheadAfterRestart = createAfterRestart({
-  memories: [{ forgetGame: mineheadMemory.gameRestarted }, leftCharacter],
+  memories: [{ forgetGame: mineheadMemory.gameRestarted }],
   latest: saveHolder.latest,
   queue: () => getState("queue").queue,
   log,
