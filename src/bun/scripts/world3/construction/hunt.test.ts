@@ -20,15 +20,24 @@ import type { RawJson } from "../../../../types/raw-json";
 import type {
   ConstructionHuntState,
   QueueItem,
+  QueueSnapshot,
+  ScriptMap,
 } from "../../../../types/scripts";
 import { createDueList } from "../../../due-list/due-list";
 import { type DueRow, summaryLine } from "../../../due-list/entry";
 import { stateWith } from "../../../due-list/testing/facts";
 import type { RawEntry } from "../../../due-list/work-out";
+import type { Game } from "../../../game/game";
+import { openGameRun } from "../../../game/game-run";
+import { createQueueEngine, type QueueEngineDeps } from "../../../queue/engine";
 import { createSaveHolder } from "../../../save/save-holder";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { FrozenFrames } from "../../_shared/back-off";
-import type { AutoResult, ExitCleanup } from "../../define-script";
+import type {
+  AutoResult,
+  ExitCleanup,
+  ScriptDescriptor,
+} from "../../define-script";
 import { runConstructionAuto } from "./auto";
 import { afterJob, lookJob, orderJob } from "./auto-look";
 import { createAutoMemory } from "./auto-memory";
@@ -227,7 +236,15 @@ const world = ({
       }),
     playAuto: (
       settings: ConstructionSettings,
-      { isHunting = false, jobs }: { isHunting?: boolean; jobs?: string[] } = {}
+      {
+        isHunting = false,
+        jobs,
+        queue = () => (isHunting ? [HUNT_ITEM] : []),
+      }: {
+        isHunting?: boolean;
+        jobs?: string[];
+        queue?: () => readonly Pick<QueueItem, "scriptId" | "args">[];
+      } = {}
     ) =>
       runConstructionAuto({
         ...common(),
@@ -238,7 +255,7 @@ const world = ({
           await beforeLook("auto");
           return lookJob({ ...request, steps: 400 });
         },
-        isHunting: () => hunt.isOn(isHunting ? [HUNT_ITEM] : []),
+        isHunting: () => hunt.isOn(queue()),
         whileCogsMove: hunt.whileCogsMove,
       }),
     pass: (ms: number) => run.deps.wait(ms),
@@ -998,5 +1015,140 @@ describe("Construction Auto beside it", () => {
     await run.pass(5 * 60 * MINUTE);
     await run.playAuto(SETTINGS);
     expect(kinds(run.did())).toEqual(["trash", "drag", "jewel", "cog"]);
+  });
+});
+
+describe("the × on a hunt in the app's own Queue engine", () => {
+  const SCRIPT_ID: keyof ScriptMap = "world3.construction.construction";
+
+  /** The real engine with the hunt as its Script; every snapshot is kept. */
+  const huntQueue = (play: ScriptDescriptor["run"]) => {
+    const snapshots: QueueSnapshot[] = [];
+    const ended =
+      Promise.withResolvers<
+        Parameters<NonNullable<QueueEngineDeps["onRunEnded"]>>[0]["end"]
+      >();
+    const engine = createQueueEngine({
+      openRun: (run, options) =>
+        openGameRun(
+          { create: () => ({}) as Game, cancel: () => {} },
+          run,
+          options
+        ),
+      openProbeRun: () => {
+        throw new Error("no Probes in this test");
+      },
+      emit: (snapshot) => snapshots.push(snapshot),
+      addNotice: () => {},
+      isBlocked: () => false,
+      onRunEnded: ({ end }) => ended.resolve(end),
+      transcript: { begin: () => {}, end: () => {} },
+    });
+    engine.registerScripts([
+      { id: SCRIPT_ID, name: "construction", recurring: false, run: play },
+    ]);
+    return {
+      engine,
+      snapshots,
+      ended: ended.promise,
+      /** The Queue as the app was last told of it. */
+      queue: () => snapshots.at(-1)!.queue,
+      enqueue: () =>
+        engine.enqueue(SCRIPT_ID, ["hunt", SETTINGS, "byHand"]).itemId,
+    };
+  };
+
+  /** A wait that fails by itself, so that a broken guard cannot hang it. */
+  const within = async <T>(what: string, promise: Promise<T>): Promise<T> => {
+    const late = Promise.withResolvers<never>();
+    const timer = setTimeout(
+      () => late.reject(new Error(`waited too long: ${what}`)),
+      8000
+    );
+    try {
+      return await Promise.race([promise, late.promise]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  test("a hunt that waits for its next Run is off at once", () => {
+    const { hunt } = world();
+    const q = huntQueue(async () => undefined);
+    q.engine.pause();
+    const itemId = q.enqueue();
+    expect(isHuntQueued(q.queue())).toBe(true);
+    expect(hunt.isOn(q.queue())).toBe(true);
+
+    const before = q.snapshots.length;
+    q.engine.remove(itemId);
+    const after = q.snapshots.slice(before);
+    expect(after.length).toBeGreaterThan(0);
+    expect(after.some(({ queue }) => isHuntQueued(queue))).toBe(false);
+    expect(hunt.isOn(q.queue())).toBe(false);
+  });
+
+  test("a hunt Run that goes on keeps Construction Auto off the Cogs until it has ended", async () => {
+    const planning = Promise.withResolvers<void>();
+    const goOn = Promise.withResolvers<void>();
+    let throwIfCancelled = (): void => {};
+    const run: World = world({
+      beforeLook: async (of) => {
+        if (of === "hunt") {
+          planning.resolve();
+          await goOn.promise;
+          throwIfCancelled();
+        }
+      },
+    });
+    const q = huntQueue(({ token }) => {
+      throwIfCancelled = token.throwIfCancelled;
+      return run.play(SETTINGS, { isByHand: true });
+    });
+    try {
+      const itemId = q.enqueue();
+      await within("the hunt plans", planning.promise);
+      expect(isHuntQueued(q.queue())).toBe(true);
+      expect(run.hunt.mover()).toBe("hunt");
+
+      const before = q.snapshots.length;
+      q.engine.remove(itemId);
+      const after = q.snapshots.slice(before);
+      expect(after.length).toBeGreaterThan(0);
+      expect(after.some(({ queue }) => isHuntQueued(queue))).toBe(false);
+
+      // It is cancelled, but has not ended: the Cogs are still its.
+      expect(throwIfCancelled).toThrow(OperationCancelledError);
+      expect(run.hunt.isOn(q.queue())).toBe(true);
+      const beside = await within(
+        "Construction Auto beside it",
+        run.playAuto(SETTINGS, { queue: q.queue })
+      );
+      expect(beside.jobs).toEqual(["buildings", "flags"]);
+      let isMoved = false;
+      const isDone = await run.hunt.whileCogsMove(async () => {
+        isMoved = true;
+      });
+      expect([isDone, isMoved]).toEqual([false, false]);
+      expect(run.did()).toEqual([]);
+
+      goOn.resolve();
+      expect(await within("the hunt Run ends", q.ended)).toEqual({
+        how: "cancelled",
+        runsAgain: false,
+      });
+      expect(run.hunt.mover()).toBeNull();
+      expect(run.hunt.isOn(q.queue())).toBe(false);
+
+      await run.pass(5 * 60 * MINUTE);
+      await within(
+        "Construction Auto after it",
+        run.playAuto(SETTINGS, { queue: q.queue })
+      );
+      expect(kinds(run.did())).toEqual(["trash", "drag", "jewel", "cog"]);
+    } finally {
+      goOn.resolve();
+      q.engine.stopAll();
+    }
   });
 });
