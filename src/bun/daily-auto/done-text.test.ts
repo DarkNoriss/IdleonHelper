@@ -28,7 +28,8 @@ const play = async (
   hasRealList: boolean
 ): Promise<Record<string, unknown>> => {
   jest.setSystemTime(START);
-  const ends = () => Array.from({ length: 5 }, () => done);
+  // More than there are Runs, so that every one of them ends so.
+  const ends = () => Array.from({ length: 50 }, () => done);
   const app = await startToday({
     ends: { bake: ends(), sweep: ends(), paint: ends() },
     hasRealList,
