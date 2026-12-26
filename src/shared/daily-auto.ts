@@ -76,7 +76,7 @@ export type DailyAutoProblem =
   /** The Due list has not told of the next step for too long: the Autos look by
    *  themselves until it does. */
   | "list-silent"
-  /** "Run today's now" could start nothing in time and was dropped. */
+  /** What was left of "run today's now" was not played in time and was dropped. */
   | "button-late";
 
 export type DailyAutoState = {

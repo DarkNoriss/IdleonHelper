@@ -639,6 +639,58 @@ describe("something else of a step's Script that stays in the Queue", () => {
     expect(app.engine.get().queue.map(({ itemId }) => itemId)).toEqual([hunt]);
   });
 
+  /** Every Run does a part, and a Save has the step due every 5 minutes. */
+  const startPartly = async (): Promise<App> => {
+    const app = await startToday({
+      ends: { bake: Array(50).fill({ onlyJobs: ["bread"] }) },
+    });
+    app.enqueueLater("bake", "hunt", 24 * HOUR);
+    return app;
+  };
+  const saveEach5Minutes = async (app: App, hours: number): Promise<void> => {
+    for (let clock = 1600; clock < 1600 + hours * 3600; clock += 300) {
+      app.save(clock, DAY_S - clock);
+      await advance(5 * MINUTE);
+    }
+  };
+  /** How often a Run of the plan for `bake` started. */
+  const playsOfBake = ({ states }: App): number =>
+    states
+      .map(({ steps }) => steps.find(({ id }) => id === "bake")!.state)
+      .filter((state, i, all) => state === "now" && all[i - 1] !== "now")
+      .length;
+
+  test("the button's plan ends though each Run of the step does a part", async () => {
+    const app = await startPartly();
+    app.daily.runNow();
+    await advance(5000);
+    expect(app.steps()).toMatchObject({ sweep: "done", paint: "done" });
+    const from = 1600;
+    for (let clock = from; clock < from + 1800; clock += 300) {
+      app.save(clock, DAY_S - clock);
+      await advance(5 * MINUTE);
+    }
+    expect(app.state()).toMatchObject({ plan: "off", problem: "button-late" });
+    await saveEach5Minutes(app, 3);
+    expect(playsOfBake(app)).toBeGreaterThan(1);
+    expect(playsOfBake(app)).toBeLessThanOrEqual(3);
+    expect(app.autos()).toEqual(["bake"]);
+  });
+
+  test("the daily plan asks such a step 3 times and leaves it for the day", async () => {
+    const app = await startPartly();
+    app.daily.setOn(true);
+    await saveEach5Minutes(app, 3);
+    expect(playsOfBake(app)).toBe(3);
+    expect(app.step("bake")).toMatchObject({
+      state: "failed",
+      isTriedAgain: false,
+    });
+    expect(app.step("bake").why).toContain("left for today");
+    expect(app.state()).toMatchObject({ plan: "over", canRunNow: false });
+    expect(onDisk().day!.steps.bake).toMatchObject({ parts: 3 });
+  });
+
   test("a step that did a part is asked again when a later Save has it due, and not on and on", async () => {
     const part = { onlyJobs: ["bread"] };
     const app = await startToday({ ends: { bake: [part, part, part] } });
@@ -828,6 +880,54 @@ describe("the button", () => {
     app.daily.runNow();
     await advance(5000);
     expect(app.ran).toEqual(["bake", ...IDS]);
+  });
+
+  test("ends within four hours of the press, though a step goes on and on", async () => {
+    const app = await startToday({
+      ends: {
+        bake: Array(100).fill({ kind: "moreToday", why: "the oven is full" }),
+      },
+    });
+    app.daily.runNow();
+    await advance(3.9 * HOUR);
+    expect(app.state()).toMatchObject({ plan: "playing", problem: null });
+    await advance(0.2 * HOUR);
+    expect(app.state()).toMatchObject({ plan: "off", problem: "button-late" });
+    expect(app.autos()).toEqual([]);
+    app.ran.splice(0);
+    await advance(2 * HOUR);
+    expect(app.ran).toEqual([]);
+  });
+
+  test("ends with a sign-out: the next Save can be another account's", async () => {
+    const app = await startToday();
+    app.daily.runNow();
+    await advance(500);
+    app.saves.put(null, { fromCache: false });
+    await advance(2000);
+    app.save(5000, DAY_S - 5000);
+    app.save(5300, DAY_S - 5300);
+    await advance(MINUTE);
+    expect(app.ran).toEqual(["bake"]);
+    expect(app.state().plan).toBe("off");
+    expect(app.autos()).toEqual([]);
+  });
+
+  test("a step that waits in line at the reset is taken back: it was for the day before", async () => {
+    const app = await startToday(
+      { worksFor: { paint: 20 * MINUTE } },
+      DAY_S - 600
+    );
+    app.enqueue("paint", "clean");
+    await advance(100);
+    app.daily.runNow();
+    await advance(100);
+    expect(app.step("bake").state).toBe("next");
+    app.save(DAY_S + 60, DAY_S - 60);
+    await advance(HOUR);
+    expect(app.ran).toEqual(["paint:clean"]);
+    expect(app.state().plan).toBe("off");
+    expect(app.autos()).toEqual([]);
   });
 
   test("dropped, it leaves the player's own Auto in the Queue, with its own time", async () => {
@@ -1309,14 +1409,59 @@ describe("safety", () => {
     app.enqueue("sweep");
     await advance(2000);
     app.ran.splice(0);
+    const own = app.engine
+      .get()
+      .queue.find(({ scriptName }) => scriptName === "sweep")!.nextRunAt;
     app.enqueue("paint", "clean");
     await advance(100);
     app.daily.setOn(true);
     await advance(100);
     expect(app.step("sweep").state).toBe("next");
     turnOff(app);
+    await advance(100);
+    const { nextRunAt } = app.engine
+      .get()
+      .queue.find(({ scriptName }) => scriptName === "sweep")!;
+    expect(nextRunAt).toBe(own);
     await advance(15 * MINUTE);
     expect(app.ran).not.toContain("sweep");
+  });
+
+  test.each<[string, (app: App) => void]>([
+    ["the Daily Auto is turned off", (app) => app.daily.setOn(false)],
+    ["its switch is", (app) => app.daily.setSwitch("bake", false)],
+    ["the player signs out", (app) => app.daily.signedOut()],
+  ])("a step that a pause stopped does not come again when %s", async (_, turnOff) => {
+    const app = await startToday();
+    app.daily.setOn(true);
+    await advance(500);
+    app.engine.pause();
+    await advance(100);
+    expect(app.step("bake").why).toContain("the pause stopped it");
+    turnOff(app);
+    await advance(100);
+    const before = app.states.length;
+    app.engine.resume();
+    await advance(5000);
+    // Its Auto goes on by itself, as after any pause; the plan has no part in
+    // it.
+    const after = app.states.slice(before);
+    const states = after.map(
+      ({ steps }) => steps.find(({ id }) => id === "bake")!.state
+    );
+    expect(states).not.toContain("now");
+    expect(states).not.toContain("done");
+    expect(app.step("bake").why ?? "").not.toContain("plays again");
+  });
+
+  test("a step whose Run is in progress ends and is recorded, though the Daily Auto is turned off", async () => {
+    const app = await startToday();
+    app.daily.setOn(true);
+    await advance(500);
+    app.daily.setOn(false);
+    await advance(2000);
+    expect(app.step("bake").state).toBe("done");
+    expect(app.step("sweep").state).toBe("waiting");
   });
 
   test("turned off, it asks for nothing more; the Autos go on by themselves", async () => {

@@ -81,7 +81,7 @@ const PROBLEMS: Record<DailyAutoProblem, string> = {
   "list-silent":
     "for 15 minutes the Due list has not told what is left of the next step, so the Autos look by themselves again; the plan goes on once the list tells",
   "button-late":
-    "no Run of the button's plan could start for 30 minutes, so what was left of it was dropped; press the button again",
+    "what was left of the button's plan could not be played in time, so it was dropped; press the button again",
 };
 
 const planLine = ({ isOn, plan, isDayKnown }: DailyAutoState): string => {
