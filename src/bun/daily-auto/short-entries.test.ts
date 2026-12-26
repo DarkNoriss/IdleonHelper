@@ -249,6 +249,10 @@ describe("safety of a visit", () => {
     await advance(HOUR / 2);
     expect(visits(app)).toEqual([]);
     expect(app.autos()).not.toContain("paint");
+    // It was not even asked for.
+    expect(app.short("frame").why).toBe(
+      "its Auto is off; start it on its page"
+    );
   });
 
   test("a PC clock that is set back keeps the visits away for no longer than the gap", async () => {
@@ -291,6 +295,9 @@ describe("safety of a visit", () => {
     ["it is not due any more", (app) => tell(app, { frame: "not due" })],
     ["the list cannot tell", (app) => tell(app, { frame: "not known" })],
     ["the player signed out", (app) => app.daily.signedOut()],
+    ["the list fails", (app) => app.daily.listCame({ kind: "failed" })],
+    ["the list is by a kept Save", (app) => app.tellList({ isKeptSave: true })],
+    ["the Queue is paused", (app) => app.engine.pause()],
   ])("a Run that waits in line is taken back when %s", async (_, turnOff) => {
     const app = await startQuiet({ worksFor: { bake: 10 * MINUTE } });
     const ownTime = () =>
@@ -305,6 +312,10 @@ describe("safety of a visit", () => {
     turnOff(app);
     await advance(100);
     expect(ownTime()).toBe(own);
+    app.engine.resume();
+    // Nothing brings it back but the list or the player.
+    app.holdAnswers();
+    app.daily.listCame({ kind: "failed" });
     await advance(20 * MINUTE);
     expect(visits(app)).toEqual([]);
   });
@@ -386,15 +397,31 @@ describe("safety of a visit", () => {
     expect(visits(app)).toEqual(["paint[frame]"]);
   });
 
-  test("a visit that waits in line when the Queue is paused is taken back", async () => {
-    const app = await startQuiet({ worksFor: { bake: 10 * MINUTE } });
+  test("a visit in line does not wait for a list that never answers", async () => {
+    const app = await startQuiet({ worksFor: { bake: 30 * MINUTE } });
     app.enqueue("bake", "clean");
     await advance(100);
     tell(app, { frame: "due" });
     await advance(100);
-    app.engine.pause();
-    await advance(100);
-    expect(app.short("frame").state).toBe("due");
+    app.tellList({ isUpdating: true });
+    app.holdAnswers();
+    await advance(14 * MINUTE);
+    expect(app.short("frame").state).toBe("next");
+    await advance(30 * MINUTE);
+    expect(visits(app)).toEqual([]);
+  });
+
+  test("turned off and on in the middle of a visit, the rest of it keeps the gap", async () => {
+    const app = await startQuiet();
+    tell(app, { crumbs: "due", dust: "due" });
+    await advance(500);
+    app.daily.setOn(false);
+    await advance(2000);
+    app.daily.setOn(true);
+    await advance(10 * MINUTE);
+    expect(visits(app)).toEqual(["bake[crumbs]"]);
+    await advance(6 * MINUTE);
+    expect(visits(app).length).toBeGreaterThan(1);
   });
 
   test("a Blocked Queue plays no visit, and none that is not due by its end", async () => {
@@ -485,6 +512,19 @@ describe("safety of a visit", () => {
     second.settingsCome();
     await advance(5000);
     expect(visits(second)).toEqual(["paint[frame]"]);
+  });
+
+  test("nor with other settings than the window told: older ones may spend what is switched off", async () => {
+    const app = await startQuiet({ shorts: ["frame"] });
+    const id = app.itemOf("paint");
+    app.engine.updateArgs(id, ["auto", { of: "an older start" }]);
+    tell(app, { frame: "due" });
+    await advance(HOUR / 2);
+    expect(visits(app)).toEqual([]);
+    expect(app.short("frame").why).toContain("other settings");
+    app.engine.updateArgs(id, ["auto", { of: "script.paint" }]);
+    await advance(5000);
+    expect(visits(app)).toEqual(["paint[frame]"]);
   });
 
   test("waits while something else of its Script is in the Queue", async () => {

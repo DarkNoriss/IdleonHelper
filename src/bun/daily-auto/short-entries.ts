@@ -135,11 +135,18 @@ export const forNewDay = (visits: VisitsRecord): VisitsRecord => ({
 });
 
 /** With the PC's clock set back since the last visit, its end lies ahead and
- *  would keep the next one away for as long: the gap then counts from now. */
+ *  would keep the next one away for as long: the gap then counts from now, and
+ *  a wait by that clock is over. */
 export const byThisClock = (
   visits: VisitsRecord,
   now: number
 ): VisitsRecord => ({
   ...visits,
   endedAt: visits.endedAt === null ? null : Math.min(visits.endedAt, now),
+  entries: Object.fromEntries(
+    Object.entries(visits.entries).map(([id, entry]) => [
+      id,
+      entry.endedAt > now ? { ...entry, endedAt: now, waitsUntil: null } : entry,
+    ])
+  ),
 });

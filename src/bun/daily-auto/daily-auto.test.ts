@@ -1298,6 +1298,27 @@ describe("safety", () => {
     expect(app.autos()).toEqual([]);
   });
 
+  test.each<[string, (app: App) => void]>([
+    ["the Daily Auto is turned off", (app) => app.daily.setOn(false)],
+    ["its switch is", (app) => app.daily.setSwitch("sweep", false)],
+    ["the player signs out", (app) => app.daily.signedOut()],
+  ])("a step that waits in line is taken back when %s", async (_, turnOff) => {
+    const app = await startToday({ worksFor: { paint: 10 * MINUTE } });
+    app.says.bake = "not due";
+    app.update();
+    app.enqueue("sweep");
+    await advance(2000);
+    app.ran.splice(0);
+    app.enqueue("paint", "clean");
+    await advance(100);
+    app.daily.setOn(true);
+    await advance(100);
+    expect(app.step("sweep").state).toBe("next");
+    turnOff(app);
+    await advance(15 * MINUTE);
+    expect(app.ran).not.toContain("sweep");
+  });
+
   test("turned off, it asks for nothing more; the Autos go on by themselves", async () => {
     const app = await startToday();
     app.daily.setOn(true);

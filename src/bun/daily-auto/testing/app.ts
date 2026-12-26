@@ -442,7 +442,10 @@ export const startApp = ({
         args: ["auto"],
       }),
     enqueue: (id: Id, mode = "auto") =>
-      engine.enqueue(`script.${id}` as keyof ScriptMap, [mode]).itemId,
+      engine.enqueue(
+        `script.${id}` as keyof ScriptMap,
+        mode === "auto" ? ["auto", { of: `script.${id}` }] : [mode]
+      ).itemId,
     /** An item that waits in the Queue for its time, as a hunt does between two
      *  rounds. */
     enqueueLater: (id: Id, mode: string, ms: number) => {

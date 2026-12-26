@@ -271,6 +271,8 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     hasStarted: boolean;
     /** What a visit's Run is for; null for a step's. */
     readonly shorts: readonly ShortEntry[] | null;
+    /** null for a visit's. */
+    readonly step: DailyStep | null;
     /** Takes it back before it has started. */
     readonly withdraw: () => void;
   } | null = null;
@@ -283,6 +285,8 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
   /** The Due list as last published. It looks at a new Save before the Daily
    *  Auto hears of that, so it is updating by then. */
   let list: DueListState | null = null;
+  /** When it last was an answer to go by. */
+  let settledAt = 0;
   /** The steps the list could not tell of, with the Save it was by first. */
   const unknownSince = new Map<string, number>();
   /** Those it can still not tell of by a later Save: the plan passes them over
@@ -431,10 +435,18 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     if (item === null) {
       return { why: "its Auto is off; start it on its page", until: null };
     }
-    // One that an app start brought back may have older ones (ADR 0094).
-    if (argsOf(scriptId) === null) {
+    const told = argsOf(scriptId);
+    if (told === null) {
       return {
         why: "it waits for the app's window to tell the settings of its Auto",
+        until: null,
+      };
+    }
+    // One that an app start brought back can have older ones, which spend what
+    // the player switched off since (ADR 0094). Its page sets them right.
+    if (!Bun.deepEquals(item.args, told)) {
+      return {
+        why: "its Auto runs with other settings than its page has; open that page",
         until: null,
       };
     }
@@ -929,6 +941,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       isPlaying: false,
       hasStarted: false,
       shorts: null,
+      step,
       withdraw: (): void => {
         setStep(step, before);
         // One that was cut off or paused runs again by itself at once.
@@ -1014,11 +1027,20 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
   const isPaused = (): boolean => queue.get().engineState === "paused";
 
   /** Whether it is on and due, and nothing keeps a visit away. While the list
-   *  is being worked out it says nothing against one that was asked for. */
-  const mayVisit = (entry: ShortEntry): boolean =>
-    isOnFor(entry) &&
-    (settledList(list) === null || dueOf(entry.id)?.state === "due") &&
-    keepsOff(entry, kept.day) === null;
+   *  works on a newer answer, the last one counts for so long. */
+  const mayVisit = (entry: ShortEntry): boolean => {
+    const isAnswered =
+      settledList(list) !== null ||
+      (list?.kind === "ready" &&
+        !list.isKeptSave &&
+        now() < settledAt + LIST_WAITS_MS);
+    return (
+      isAnswered &&
+      isOnFor(entry) &&
+      dueOf(entry.id)?.state === "due" &&
+      keepsOff(entry, kept.day) === null
+    );
+  };
 
   /** Asks for one Run that does these entries, which are all of one Script. It
    *  is not asked for when that cannot be written down. */
@@ -1040,6 +1062,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       isPlaying: false,
       hasStarted: false,
       shorts: entries,
+      step: null,
       withdraw: (): void => {
         if (!mine.hasStarted) {
           const { count, endedAt } = before;
@@ -1049,7 +1072,8 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       },
     };
     asked = mine;
-    listTold();
+    // The Autos that were let go stay so: the list told of no step.
+    stopListTimer();
     const names = entries.map(({ name }) => name).join(", ");
     log("log", `a visit for ${names}: asked of the Queue`);
     const jobs = jobsOf(entries);
@@ -1122,6 +1146,10 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     );
     visitLeft = [];
     const [first] = due;
+    if (first === undefined && !isNew) {
+      // Nothing is left of that visit; another may be due.
+      return playVisit();
+    }
     const item = first === undefined ? null : autoForVisit(first);
     if (first === undefined || item === null) {
       return false;
@@ -1135,33 +1163,45 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     return true;
   };
 
-  /** Takes back a visit that waits in line and has no reason any more: it can
-   *  be hours before the Queue comes to it. One that was stopped comes again
-   *  unless the player turned it off: its character may be off its map. */
-  const dropStaleVisit = (): void => {
-    if (asked === null || asked.shorts === null || asked.isPlaying) {
+  /** Takes back what waits in line and has no reason any more: it can be hours
+   *  before the Queue comes to it. One that was stopped comes again unless the
+   *  player turned it off: its character may be off its map. */
+  const dropStale = (): void => {
+    if (asked === null || asked.isPlaying) {
       return;
     }
-    const { shorts: entries, hasStarted, withdraw } = asked;
-    const isWanted =
+    const { shorts: entries, step, hasStarted, withdraw } = asked;
+    const isVisitWanted = (visit: readonly ShortEntry[]): boolean =>
       kept.isOn &&
       (hasStarted
-        ? entries.every(isOnFor)
+        ? visit.every(isOnFor)
         : today !== null &&
           (kept.day === null || !isOver(kept.day, today)) &&
           !isPaused() &&
-          entries.every(mayVisit));
+          visit.every(mayVisit));
+    const isWanted =
+      entries !== null
+        ? isVisitWanted(entries)
+        : hasStarted ||
+          (today !== null &&
+            (kept.isOn || once !== null) &&
+            (step === null || isOnFor(step)));
     if (!isWanted) {
       asked = null;
       visitLeft = [];
-      log("log", "the visit that waits in line is taken back");
+      log("log", "what waits in line is taken back");
       withdraw();
     }
   };
 
   /** Comes back when a visit can start by the time alone. */
   const wakeForVisit = (): void => {
-    const wait = (nextVisit()?.at ?? 0) - now();
+    // One in line counts on a list that may never answer.
+    const isInLine = asked?.shorts != null && !asked.isPlaying;
+    const at = isInLine
+      ? settledAt + LIST_WAITS_MS
+      : (nextVisit()?.at ?? 0);
+    const wait = at - now();
     if (wait > 0) {
       visitTimer = setTimeout(
         () => {
@@ -1368,7 +1408,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       visitTimer = null;
     }
     kept = { ...kept, visits: byThisClock(kept.visits, now()) };
-    dropStaleVisit();
+    dropStale();
     // One that is in the Queue is started: taken out again, it stays off.
     if (kept.toStart.some((id) => autoOf(id) !== null)) {
       kept = {
@@ -1477,6 +1517,9 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     /** The Due list as it is published. */
     listCame: (state: DueListState): void => {
       list = state;
+      if (settledList(state) !== null) {
+        settledAt = now();
+      }
       goSoon();
     },
 
@@ -1486,6 +1529,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     /** The next Save may be another account's. */
     signedOut: (): void => {
       today = null;
+      visitLeft = [];
       go();
     },
 
@@ -1495,6 +1539,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       }
       log("log", `the Daily Auto is turned ${on ? "on" : "off"}`);
       once = null;
+      visitLeft = [];
       isOnceLate = false;
       isUnreadable = false;
       kept = {
@@ -1576,6 +1621,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
         return;
       }
       once = null;
+      visitLeft = [];
       kept = { ...kept, isOn: false, toStart: [] };
       go();
     },
