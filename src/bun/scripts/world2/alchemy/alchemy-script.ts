@@ -66,7 +66,10 @@ export default defineScript<AlchemyArgs, undefined>({
         wait: (ms) => delay(ms, token),
         now: Date.now,
         closeMessage: () => closeLavaMessage(game, token, log),
-        closePanels: () => closePanels(game, token, log),
+        // No trip: what it clicks next is only what it sees, 3 tries at most
+        closePanels: async () => {
+          await closePanels(game, token, log);
+        },
         memory: alchemyMemory,
         plan: <Request extends AlchemyRequest>(request: Request) =>
           planning.answer(request, token),
