@@ -215,6 +215,10 @@ export const runMineheadAuto = async (
   let opponent = null as number | null;
   const chargesOf = new Map<number, number>();
   const strengths = new Map<string, number>();
+  const autoSeen: Record<"before" | "after", "on" | "off" | null> = {
+    before: null,
+    after: null,
+  };
 
   const strengthOf = async (kit: GameKit): Promise<number | null> => {
     const key = JSON.stringify(kit);
@@ -629,6 +633,9 @@ export const runMineheadAuto = async (
             isOver = why !== null;
             return why;
           }),
+        sawAuto: (when, state) => {
+          autoSeen[when] = state;
+        },
       },
       async (trip) => {
         verdicts = decideNow();
@@ -702,8 +709,8 @@ export const runMineheadAuto = async (
     deps.keepCycle({
       start,
       end: now(),
-      before,
-      after: await stateNow({ isEnd: true }),
+      before: { ...before, auto: autoSeen.before },
+      after: { ...(await stateNow({ isEnd: true })), auto: autoSeen.after },
       bought,
       games,
       ended,

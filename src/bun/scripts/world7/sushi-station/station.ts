@@ -279,18 +279,19 @@ export const CLOSE_TRIES = 3;
 
 /**
  * Closes the station and any panel over it, seen by its tabs: an Escape can
- * get lost, or close only a panel over the station. Throws when it stays open.
+ * get lost, or close only a panel over the station. Throws when it stays open;
+ * false when the game menu does.
  */
 export const closeStation = async (
   game: Game,
   token: CancellationToken,
   log: StationLog
-): Promise<void> => {
+): Promise<boolean> => {
   for (let tries = 0; tries < CLOSE_TRIES; tries++) {
-    await closePanels(game, token, log);
+    const isClear = await closePanels(game, token, log);
     const seen = await game.look(STATION_TABS);
     if (seen.sushiTab.length === 0 && seen.upgradeTab.length === 0) {
-      return;
+      return isClear;
     }
   }
   throw new Error(
