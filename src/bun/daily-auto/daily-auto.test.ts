@@ -62,6 +62,20 @@ describe("the Daily plan", () => {
     expect(onDisk().day).toMatchObject({ resetAt: 2 * DAY_S });
   });
 
+  test("takes no reset that moved by an hour, with a clock that was set right, for another day's", async () => {
+    const app = await startToday();
+    app.daily.setOn(true);
+    await advance(5000);
+    app.ran.splice(0);
+    // The clock was 65 minutes behind, and the time left is what it was.
+    app.save(DAY_S + 60, 3840);
+    await advance(5000);
+    expect(app.ran).toEqual([]);
+    app.save(DAY_S + 4000, DAY_S - 100);
+    await advance(5000);
+    expect(app.ran).toEqual(["bake", "sweep", "paint"]);
+  });
+
   test("counts nothing due as done, with the reason of the Run or of the list", async () => {
     const app = await startToday({
       ends: { sweep: [{ kind: "nothingDue", why: "the floor is clean" }] },
@@ -633,15 +647,18 @@ describe("something else of a step's Script that stays in the Queue", () => {
     app.enqueueLater("bake", "hunt", 24 * HOUR);
     await advance(5000);
     expect(app.ran).toEqual(["bake", "sweep", "paint"]);
-    await advance(5 * MINUTE);
-    app.save(1600, DAY_S - 1600);
-    await advance(100);
-    expect(app.ran).toHaveLength(3);
-    await advance(11 * MINUTE);
-    expect(app.ran).toHaveLength(3);
+    await advance(16 * MINUTE);
+    app.update();
+    await advance(5000);
+    // By the same Save as before.
+    expect(app.ran).toEqual(["bake", "sweep", "paint"]);
     app.save(2300, DAY_S - 2300);
     await advance(5000);
     expect(app.ran).toEqual(["bake", "sweep", "paint", "bake"]);
+    await advance(5 * MINUTE);
+    app.save(2600, DAY_S - 2600);
+    await advance(5000);
+    expect(app.ran).toHaveLength(4);
     expect(app.step("bake").state).toBe("waiting");
   });
 });

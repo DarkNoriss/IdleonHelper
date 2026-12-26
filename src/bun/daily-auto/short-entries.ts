@@ -134,8 +134,8 @@ export const forNewDay = (visits: VisitsRecord): VisitsRecord => ({
   ),
 });
 
-/** After an app start: with the PC's clock set back since, what lies ahead of
- *  it would keep the visits away for as long. */
+/** With the PC's clock set back since the last visit, its end lies ahead and
+ *  would keep the next one away for as long: the gap then counts from now. */
 export const byThisClock = (
   visits: VisitsRecord,
   now: number

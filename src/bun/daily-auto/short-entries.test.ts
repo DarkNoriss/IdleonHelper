@@ -226,10 +226,47 @@ describe("safety of a visit", () => {
 
   test("none while the Daily Auto is off, not even by the button", async () => {
     const app = await startToday({ shorts: ["frame"] });
+    app.enqueue("paint");
+    await advance(2000);
     tell(app, { frame: "due" });
     app.daily.runNow();
     await advance(2 * HOUR);
-    expect(app.ran).toEqual(["bake", "sweep", "paint"]);
+    expect(app.step("bake").state).toBe("done");
+    expect(visits(app)).toEqual([]);
+  });
+
+  test("none by an Auto that the button put in the Queue for its step", async () => {
+    const app = await startToday({
+      shorts: ["frame"],
+      worksFor: { paint: MINUTE },
+    });
+    app.daily.runNow();
+    await advance(5000);
+    expect(app.step("paint").state).toBe("now");
+    app.daily.setSwitch("paint", false);
+    app.daily.setOn(true);
+    tell(app, { frame: "due" });
+    await advance(HOUR / 2);
+    expect(visits(app)).toEqual([]);
+    expect(app.autos()).not.toContain("paint");
+  });
+
+  test("a PC clock that is set back keeps the visits away for no longer than the gap", async () => {
+    const app = await startQuiet();
+    tell(app, { frame: "due" });
+    await advance(2000);
+    expect(visits(app)).toHaveLength(1);
+    const real = Date.now;
+    Date.now = () => real() - 3 * HOUR;
+    try {
+      app.update();
+      await advance(16 * MINUTE);
+      app.update();
+      await advance(5000);
+      expect(visits(app).length).toBeGreaterThanOrEqual(2);
+    } finally {
+      Date.now = real;
+    }
   });
 
   test("a switched-off entry is never visited, also over an app start", async () => {

@@ -60,9 +60,10 @@ const LIST_WAITS_MS = 15 * 60_000;
 /** A step whose Run did a part is asked again no sooner, while something else
  *  of its Script is in the Queue. */
 const PARTLY_WAIT_MS = 15 * 60_000;
-/** The two clocks of a Save may be seconds apart: a Save from right before the
- *  reset names the same reset, not a new day's. */
-const SAME_RESET_S = 60 * 60;
+/** A Save names the reset as its clock and the time left. Those may be seconds
+ *  apart, and a clock that was behind and is set right moves the named reset by
+ *  as much (65 minutes were seen). Another day's is about 24 hours later. */
+const SAME_RESET_S = 12 * 60 * 60;
 /** A timer for a visit looks again by then; one for weeks would ring at once. */
 const LONGEST_TIMER_MS = 60 * 60_000;
 
@@ -1366,6 +1367,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       clearTimeout(visitTimer);
       visitTimer = null;
     }
+    kept = { ...kept, visits: byThisClock(kept.visits, now()) };
     dropStaleVisit();
     // One that is in the Queue is started: taken out again, it stays off.
     if (kept.toStart.some((id) => autoOf(id) !== null)) {
@@ -1439,7 +1441,6 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
         written = JSON.stringify(read);
         kept = {
           ...read,
-          visits: byThisClock(read.visits, now()),
           day: read.day && {
             ...read.day,
             steps: Object.fromEntries(
