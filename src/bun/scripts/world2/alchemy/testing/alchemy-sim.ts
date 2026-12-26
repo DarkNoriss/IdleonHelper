@@ -569,7 +569,11 @@ export const createAlchemySim = (options: SimOptions) => {
    *  made too. */
   const pressBrew = () => {
     const { picked, side, boost } = state;
-    if (picked?.at !== "cauldron" || barsOf(picked.cauldron) < 1) {
+    if (
+      picked?.at !== "cauldron" ||
+      state.cauldrons.length === 0 ||
+      barsOf(picked.cauldron) < 1
+    ) {
       return;
     }
     const cauldron = state.cauldrons[picked.cauldron]!;
