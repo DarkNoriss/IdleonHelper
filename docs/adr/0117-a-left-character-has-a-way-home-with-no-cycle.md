@@ -19,7 +19,7 @@ The page shows the button, with where the character was left, only while a recor
 
 ## Stop at home
 
-While **Auto** is in the **Queue** the page has "stop at home" instead. It gives the **Queue item** the args of `last` and asks for that **Run** next. The **Cycle** in progress keeps its own args and plays to its end; `last` comes right after it, before what waits in the **Queue** (only a step that the Daily plan asks for after the press goes first; when the plan comes to the Station's own step while the **Cycle** or `last` plays, it waits with it until `last` has ended), and the item is out. Between two **Cycles** `last` comes at once. An **Auto** that an app start brought back waits for a new Save first (ADR 0091), and so does its `last`; the × on the auto button still takes it out meanwhile. So:
+While **Auto** is in the **Queue** the page has "stop at home" instead. It gives the **Queue item** the args of `last` and asks for that **Run** next. The **Cycle** in progress keeps its own args and plays to its end; `last` comes right after it, before what waits in the **Queue** (only a step that the Daily plan asks for after the press goes first; the plan does not ask for the Station's own step while the **Cycle** or `last` plays, but it can when the **Queue** is paused or Blocked between the two), and the item is out. Between two **Cycles** `last` comes at once. An **Auto** that an app start brought back waits for a new Save first (ADR 0091), and so does its `last`; the × on the auto button still takes it out meanwhile. So:
 
 - The moment of the press does not matter: no **Cycle** starts after it.
 - A **Cycle** that failed or froze and left the character away is followed by a way home, not by another **Cycle**.

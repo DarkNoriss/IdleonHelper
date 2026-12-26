@@ -194,7 +194,9 @@ describe("a Cycle in progress that the plan did not ask for counts as the step's
   });
 
   test("one that failed leaves the step skipped, as its Auto is off", async () => {
-    const { app, stopAtHome } = await startCycle({ ends: { bake: [failed()] } });
+    const { app, stopAtHome } = await startCycle({
+      ends: { bake: [failed()] },
+    });
     app.daily.setOn(true);
     stopAtHome();
     await advance(MINUTE);
