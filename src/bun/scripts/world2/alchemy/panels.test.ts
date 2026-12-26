@@ -16,7 +16,10 @@ import type { Price } from "./alchemy-screen";
 import { readCharacterList } from "./character-list";
 import {
   readBargainTag,
+  readBoostProgress,
+  readCauldronBars,
   readCauldronPanel,
+  readLiquidHeld,
   readLiquidPanel,
   readShelf,
   readVialPanel,
@@ -123,6 +126,70 @@ describe.skipIf(!hasBackend())("the panels of Alchemy", () => {
       rate: 21,
       decant: "payable",
     });
+  });
+
+  test("reads what is held of a liquid on its shining bar", async () => {
+    // The bar ends behind the first text; "B" and "6" differ in a row only.
+    expect(await readLiquidHeld(on("held-1"), 0)).toEqual({
+      have: "56.7",
+      cap: "1.26K",
+    });
+    expect(await readLiquidHeld(on("held-2"), 1)).toEqual({
+      have: "3.46B",
+      cap: "9.06B",
+    });
+    expect(await readLiquidHeld(on("held-3"), 2)).toEqual({
+      have: "8.05T",
+      cap: "16.4Q",
+    });
+    expect(await readLiquidHeld(on("held-4"), 3)).toEqual({
+      have: "234",
+      cap: "7.89M",
+    });
+    expect(await readLiquidHeld(on("held-e"), 2)).toEqual({
+      have: "6.21e18",
+      cap: "3.47e19",
+    });
+    expect(await readLiquidHeld(on("held-covered"), 1)).toBeNull();
+    // No bar shows at all.
+    expect(await readLiquidHeld(on("liquid-1"), 0)).toBeNull();
+  });
+
+  test("reads the bars that wait and the size of one", async () => {
+    // The digits stand on a plate that is as bright as they are.
+    for (const [frame, cauldron, read] of [
+      ["bars-power", 0, { bars: 106, bar: "45.6M" }],
+      ["bars-quicc", 1, { bars: 22, bar: "45M" }],
+      ["bars-high-iq", 2, { bars: 3895, bar: "9.25" }],
+      ["bars-kazam", 3, { bars: 74, bar: "75" }],
+      ["bars-none", 0, { bars: 0, bar: "2.36" }],
+      // No bar shows at all.
+      ["cauldron-power", 0, null],
+    ] as const) {
+      expect(await readCauldronBars(on(frame), cauldron)).toEqual(read);
+    }
+  });
+
+  test("reads what is stored in each Boost", async () => {
+    const stored = (frame: string, cauldron: number) =>
+      Promise.all(
+        (["speed", "luck", "cost", "extra"] as const).map((boost) =>
+          readBoostProgress(on(frame), cauldron, boost)
+        )
+      );
+    expect(await stored("bars-power", 0)).toEqual([
+      { have: "1.26K", cap: "3.4K" },
+      { have: "968", cap: "6.6B" },
+      // At the highest level nothing stands there.
+      null,
+      { have: "7.05M", cap: "88.6M" },
+    ]);
+    expect(await stored("bars-quicc", 1)).toEqual([
+      { have: "3", cap: "66" },
+      { have: "45.8K", cap: "60K" },
+      { have: "12", cap: "70" },
+      { have: "1.99T", cap: "2.4T" },
+    ]);
   });
 
   test("finds a Vial's panel wherever it stands and tells whose it is", async () => {

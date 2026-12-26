@@ -29,7 +29,6 @@ export const notPlanned = ({
 /** "liquid 2" for the second, which is 1 in the plans. */
 export const liquidName = (liquid: number): string => `liquid ${liquid + 1}`;
 
-
 export const joined = (parts: readonly string[], by = " · "): string =>
   parts.filter((part) => part !== "").join(by);
 

@@ -64,9 +64,7 @@ const Alchemy = () => {
           particles: <OnceBtn mode="particles" settings={settings} />,
           normal: <OnceBtn mode="bubbles" settings={settings} />,
           liquids: <OnceBtn mode="liquids" settings={settings} />,
-          prisma: (
-            <OnceBtn mode="prisma" prisma={named} settings={settings} />
-          ),
+          prisma: <OnceBtn mode="prisma" prisma={named} settings={settings} />,
           vials: <OnceBtn mode="vials" settings={settings} />,
           cauldrons: <OnceBtn mode="cauldrons" settings={settings} />,
           posts: <OnceBtn mode="posts" settings={settings} />,

@@ -36,6 +36,8 @@ test.each([
   [["collect"]],
   [["board", "auto"]],
   [["trash", "auto", []]],
+  [["hunt", {}]],
+  [["hunt", {}, "byHand"]],
   [["observations"]],
   [["lenses"]],
   [["shapes"]],

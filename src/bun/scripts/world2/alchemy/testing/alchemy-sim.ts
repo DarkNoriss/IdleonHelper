@@ -264,8 +264,28 @@ const LEVEL_WIDTHS = [21, 16, 18, 18, 17, 18, 18, 16, 18, 18];
 const levelWidth = (letter: string) => LEVEL_WIDTHS[Number(letter)]!;
 const priceWidth = (letter: string) =>
   letter === "1" ? 8 : letter === "." ? 4 : letter === "Q" ? 10 : 9;
+const HELD_WIDTHS: Record<string, number> = { "1": 6, ".": 4, e: 7 };
 const heldWidth = (letter: string) =>
-  letter === "1" ? 6 : letter === "." ? 4 : "MTQ".includes(letter) ? 9 : 8;
+  HELD_WIDTHS[letter] ?? ("MTQ".includes(letter) ? 9 : 8);
+/** The text on a bar as its middle rows read: "B" as "6", and "7", "/" and "T"
+ *  start further right in them. */
+const heldLine = (text: string, x: number): TextPlace[] =>
+  line(text, x, heldWidth).map((place) => {
+    const more = { "7": 2, "/": 1, T: 3 }[place.text!] ?? 0;
+    return {
+      ...place,
+      x: place.x + more,
+      width: place.width - more,
+      text: place.text === "B" ? "6" : place.text,
+    };
+  });
+/** Which rows of a text on a bar are read, from its top. */
+const HELD_ROWS = [4, 8];
+/** The row below them: the foot of each "B". */
+const heldFeet = (text: string, x: number): TextPlace[] =>
+  line(text, x, heldWidth)
+    .filter((place) => place.text === "B")
+    .map((place) => ({ ...place, width: 1 }));
 const widthOf = (text: string, width: (letter: string) => number): number =>
   [...text].reduce((sum, letter) => sum + width(letter), 0);
 const leftWidth = (letter: string) => (letter === "1" ? 7 : 8);
@@ -491,10 +511,7 @@ export const createAlchemySim = (options: SimOptions) => {
   };
   const nameOnShelf = (point: Point): string => {
     const panel = state.openVial;
-    if (
-      panel &&
-      isIn(point, panel.corner, { width: 352, height: 224 })
-    ) {
+    if (panel && isIn(point, panel.corner, { width: 352, height: 224 })) {
       return same(point, vialUpgradePoint(panel.corner))
         ? "raise vial"
         : "panel";
@@ -1107,7 +1124,11 @@ export const createAlchemySim = (options: SimOptions) => {
       if (letter !== -1 && point.y === corner.y + 139) {
         const isPicked = (state.side === "bubble") === (letter === 0);
         return {
-          hsv: isCovered("side") ? PLUM : isPicked ? WHITE : { ...WHITE, v: 153 },
+          hsv: isCovered("side")
+            ? PLUM
+            : isPicked
+              ? WHITE
+              : { ...WHITE, v: 153 },
         };
       }
       const box = BOOSTS.find((_, i) =>
@@ -1272,20 +1293,40 @@ export const createAlchemySim = (options: SimOptions) => {
             return line(text, start + words, priceWidth);
           });
     }
-    if (y === top + 59 && height === 10) {
+    if (y === top + 63 || y === top + 67) {
       const held = state.liquids[picked.liquid]!;
       const have =
         held < 100 ? String(Math.round(held * 10) / 10) : shownAmount(held);
       const text = `${have}/${shownAmount(options.caps?.[picked.liquid] ?? 0)}`;
-      const width = widthOf(text, heldWidth);
+      const from = Math.round(x + 172 - widthOf(text, heldWidth) / 2);
       return isCovered("held")
         ? []
-        : line(text, Math.round(x + 172 - width / 2), heldWidth);
+        : (height === 4 ? heldLine : heldFeet)(text, from);
     }
     return null;
   };
 
-  /** The bars, the size of one, and on the side of the Boosts "12" of "SPEED~12"
+  /** How many bars wait, on the plate of the open cauldron. */
+  const barsShown = (): TextPlace[] => {
+    const { picked } = state;
+    if (
+      state.at !== "alchemy" ||
+      picked?.at !== "cauldron" ||
+      state.cauldrons.length === 0 ||
+      isCovered("bars")
+    ) {
+      return [];
+    }
+    const text = String(barsOf(picked.cauldron));
+    const { x } = CAULDRON_PANELS[picked.cauldron]!;
+    return line(
+      text,
+      Math.round(x + 30 - widthOf(text, priceWidth) / 2),
+      priceWidth
+    );
+  };
+
+  /** The size of a bar, and on the side of the Boosts "12" of "SPEED~12"
    *  with what is stored below it. */
   const cauldronTexts = (
     x: number,
@@ -1298,25 +1339,21 @@ export const createAlchemySim = (options: SimOptions) => {
     }
     const corner = CAULDRON_PANELS[picked.cauldron]!;
     const at = y - corner.y;
-    const centred = (
-      text: string,
-      centre: number,
-      width: (letter: string) => number
-    ) =>
-      line(text, Math.round(corner.x + centre - widthOf(text, width) / 2), width);
-    if (at === 58 && height === 12) {
-      return isCovered("bars")
-        ? []
-        : centred(String(barsOf(picked.cauldron)), 30, priceWidth);
-    }
+    const onBar = (text: string, centre: number) =>
+      (height === 4 ? heldLine : heldFeet)(
+        text,
+        Math.round(corner.x + centre - widthOf(text, heldWidth) / 2)
+      );
     const small = (amount: number) =>
-      amount < 10 ? String(Math.round(amount * 100) / 100) : shownAmount(amount);
+      amount < 10
+        ? String(Math.round(amount * 100) / 100)
+        : shownAmount(amount);
     const cauldron = state.cauldrons[picked.cauldron]!;
-    if (at === 59 && height === 10) {
+    if (HELD_ROWS.includes(at - 59)) {
       const bar = barOf(foundIn(picked.cauldron));
       return isCovered("bar size")
         ? []
-        : centred(`${small(cauldron.progress)}/${small(bar)}`, 172, heldWidth);
+        : onBar(`${small(cauldron.progress)}/${small(bar)}`, 172);
     }
     const row = [117, 160].indexOf(at);
     if (height === 12 && row !== -1) {
@@ -1335,16 +1372,17 @@ export const createAlchemySim = (options: SimOptions) => {
             return line(text, start + words[i]!, priceWidth);
           });
     }
-    const progressRow = [133, 176].indexOf(at);
-    if (height === 10 && progressRow !== -1) {
+    const progressRow = [133, 176].findIndex((top) =>
+      HELD_ROWS.includes(at - top)
+    );
+    if (progressRow !== -1) {
       const boost = BOOSTS[2 * progressRow + (x - corner.x > 74 ? 1 : 0)]!;
       const { level, progress } = cauldron[boost];
       return isCovered("boost progress") || level >= HIGHEST_BOOST
         ? []
-        : centred(
+        : onBar(
             `${shownAmount(progress)}/${shownAmount(boostPrice(level, 0))}`,
-            x - corner.x > 74 ? 187 : 74,
-            heldWidth
+            x - corner.x > 74 ? 187 : 74
           );
     }
     return null;
@@ -1417,6 +1455,12 @@ export const createAlchemySim = (options: SimOptions) => {
 
   const fake = createFakeGame(
     ({ image }) => {
+      const digit = /alchemy\/count\/digit_(\d)$/.exec(image)?.[1];
+      if (digit !== undefined) {
+        return barsShown()
+          .filter(({ text }) => text === digit)
+          .map(({ x }) => ({ x: x + 3, y: 0 }));
+      }
       switch (image) {
         case "ui/codex":
           return [CODEX];

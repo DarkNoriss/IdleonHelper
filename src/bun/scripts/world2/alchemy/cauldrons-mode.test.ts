@@ -137,9 +137,9 @@ describe("full bars", () => {
     const game = setUp({ kettles: [SEEKS, SEEKS, SEEKS, SEEKS] });
     await game.run();
     expect(game.state.spentBars).toHaveLength(8);
-    expect(game.state.clicks.filter((one) => /^character/.test(one))).toEqual(
-      []
-    );
+    expect(
+      game.state.clicks.filter((one) => one.startsWith("character"))
+    ).toEqual([]);
     expect(game.state.clicks).not.toContain("place");
     expect(game.state.clicks).not.toContain("other");
     expect(game.state.posts).toEqual(["none", "none"]);
@@ -268,18 +268,21 @@ describe("input that does not land", () => {
     "bar size",
     "boost level",
     "boost progress",
-  ])("nothing more is brewed while the read of the %s is covered", async (read) => {
-    const kettle = { found: allFound(0), bars: 2, boosts: 10 };
-    const game = setUp({
-      kettles: [kettle],
-      covered: (one) => one === read,
-    });
-    await game.run().catch(() => {});
-    // What is stored in a Boost is read after the click only.
-    expect(game.brews()).toBe(read === "boost progress" ? 1 : 0);
-    expect(game.said()).toContain("cauldron out: ");
-    expect(game.state.at).toBe("world");
-  });
+  ])(
+    "nothing more is brewed while the read of the %s is covered",
+    async (read) => {
+      const kettle = { found: allFound(0), bars: 2, boosts: 10 };
+      const game = setUp({
+        kettles: [kettle],
+        covered: (one) => one === read,
+      });
+      await game.run().catch(() => {});
+      // What is stored in a Boost is read after the click only.
+      expect(game.brews()).toBe(read === "boost progress" ? 1 : 0);
+      expect(game.said()).toContain("cauldron out: ");
+      expect(game.state.at).toBe("world");
+    }
+  );
 });
 
 test("a stop at any click sends no more, and the next start ends the job", async () => {
@@ -288,32 +291,26 @@ test("a stop at any click sends no more, and the next start ends the job", async
   await whole.run();
   const clicks = whole.state.clicks.length;
   const bars = whole.state.spentBars.length;
-  for (let stop = 1; stop <= clicks; stop++) {
+  for (let stop = 1; stop < clicks; stop++) {
     const game = setUp(setup);
     const { click } = game.deps.game;
-    let isStopped = false;
+    let sent = 0;
     const error = await failure(
       game.run({
         game: {
           ...game.deps.game,
           click: async (...args) => {
+            if (sent === stop) {
+              throw new OperationCancelledError();
+            }
+            sent++;
             await click(...args);
-            isStopped = game.state.clicks.length >= stop;
           },
-        },
-        wait: async (ms) => {
-          if (isStopped) {
-            throw new OperationCancelledError();
-          }
-          await game.deps.wait(ms);
         },
       })
     );
-    if (error instanceof OperationCancelledError) {
-      expect(game.state.clicks.length).toBeLessThanOrEqual(stop + 1);
-    } else {
-      expect(stop).toBe(clicks);
-    }
+    expect(error).toBeInstanceOf(OperationCancelledError);
+    expect(game.state.clicks.length).toBe(stop);
     game.state.at = "world";
     game.state.picked = null;
     await game.run();

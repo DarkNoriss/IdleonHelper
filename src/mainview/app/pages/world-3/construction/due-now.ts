@@ -8,6 +8,7 @@ import {
   type LaterEvent,
   type Verdicts,
 } from "@/shared/construction/due";
+import { isJewelCogsOnly } from "@/shared/construction/settings";
 import { type AutoView, isLayingStopped, NO_AUTO } from "./auto-view";
 import type { ConstructionGlance } from "./glance";
 import type { BoardPlanState } from "./use-board-plan";
@@ -34,6 +35,8 @@ export const dueNow = (
       plan,
       now,
       switches: auto.switches,
+      jewelCogsOnly: isJewelCogsOnly({ hunt: auto.hunt.isSwitchedOn }),
+      isHunting: auto.hunt.isOn,
       holds: { board: isLayingStopped(auto) ? "formulaOff" : null },
     }),
     later: comingUp({ save, plan, now }),

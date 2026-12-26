@@ -344,7 +344,7 @@ describe("back in play", () => {
     const { sim, queue } = await onATrip(true);
     await until(() => queue.backs.length > 0);
     expect(clicksOn(sim, "auto")).toEqual([]);
-    expect(said("Research sets it")).toBe(1);
+    expect(said("the Run that kept its way home sets it")).toBe(1);
   });
 
   test("its item left the Queue meanwhile: the restart turns AUTO on", async () => {

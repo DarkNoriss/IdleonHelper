@@ -6,6 +6,7 @@
 // do not show is marked "game code": its place, picture and font come from the
 // game's own code and files, and nobody has seen it read in the game.
 
+import type { LiquidUpgrade } from "../../../../shared/alchemy/liquid-jobs";
 import type { Game, Hsv, Point } from "../../../game/game";
 import {
   by,
@@ -19,7 +20,6 @@ import {
   readPricesAt,
   TITLE_BAR,
 } from "./alchemy-screen";
-import type { LiquidUpgrade } from "../../../../shared/alchemy/liquid-jobs";
 import {
   readCountText,
   readHeldText,
@@ -186,10 +186,8 @@ export const readCauldronPanel = async (
 };
 
 /** In the middle of "Bubble" and of "Boost". */
-export const sidePoint = (
-  cauldron: number,
-  side: "bubble" | "boost"
-): Point => by(CAULDRON_PANELS[cauldron]!, side === "bubble" ? 266 : 312, 123);
+export const sidePoint = (cauldron: number, side: "bubble" | "boost"): Point =>
+  by(CAULDRON_PANELS[cauldron]!, side === "bubble" ? 266 : 312, 123);
 /** In the middle of a Boost's box. A second click on it changes nothing. */
 export const boostPoint = (cauldron: number, boost: Boost): Point => {
   const { dx, dy } = boxOf(BOOSTS.indexOf(boost));
@@ -201,7 +199,7 @@ export const brewPoint = (cauldron: number): Point =>
 /** The full bars that wait and the size of one, as the open panel prints them.
  *  Game code. */
 export const readCauldronBars = async (
-  game: Pick<Game, "readText">,
+  game: Pick<Game, "look" | "readText" | "readTexts">,
   cauldron: number
 ): Promise<{ bars: number; bar: string } | null> => {
   const { x, y } = CAULDRON_PANELS[cauldron]!;
@@ -213,7 +211,7 @@ export const readCauldronBars = async (
 /** What is stored in a Boost and what its next level takes, below the highest
  *  level. Game code. */
 export const readBoostProgress = (
-  game: Pick<Game, "readText">,
+  game: Pick<Game, "readText" | "readTexts">,
   cauldron: number,
   boost: Boost
 ): Promise<{ have: string; cap: string } | null> => {
@@ -281,7 +279,7 @@ export const decantPoint = (liquid: number): Point =>
 
 /** What the open panel of a liquid says is held, and the cap. Game code. */
 export const readLiquidHeld = (
-  game: Pick<Game, "readText">,
+  game: Pick<Game, "readText" | "readTexts">,
   liquid: number
 ): Promise<{ have: string; cap: string } | null> => {
   const corner = LIQUID_PANELS[liquid]!;
@@ -321,8 +319,7 @@ export type VialPanel = {
 };
 
 /** In the middle of UPGRADE. */
-export const vialUpgradePoint = (corner: Point): Point =>
-  by(corner, 294, 182);
+export const vialUpgradePoint = (corner: Point): Point => by(corner, 294, 182);
 
 /**
  * The open panel of a Vial, null when none shows. The Vials move sideways and

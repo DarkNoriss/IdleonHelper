@@ -9,9 +9,9 @@ import type { MineheadBuy, MineheadMeasured } from "@/types/scripts";
 import sampleSave from "../../../../../docs/game-data/sample-save.json";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { createAfterRestart } from "../../_shared/away/after-restart";
+import { createLeftCharacter } from "../../_shared/away/left-character";
 import { type BuyDeps, runMineheadBuys } from "./buy";
 import { closeScreen } from "./game-end";
-import { createLeftCharacter } from "./left-character";
 import { type LevelsAhead, savedForBuys } from "./minehead-account";
 import { isScreenOpen } from "./opponent-tab";
 import {

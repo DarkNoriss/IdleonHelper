@@ -778,7 +778,16 @@ describe("what the Script brings to the page", () => {
       )
     );
 
-  it("has a row's button in that row", () => {
+  it("has a row's button in that row, and nowhere else", () => {
+    const rows = [
+      "particles",
+      "normal",
+      "liquids",
+      "prisma",
+      "vials",
+      "cauldrons",
+      "posts",
+    ] as const;
     const html = renderToStaticMarkup(
       createElement(AlchemyView, {
         alchemy: LATE,
@@ -786,15 +795,16 @@ describe("what the Script brings to the page", () => {
         onSettings: () => {},
         state: ready(LATE),
         opened: null,
-        buttons: { particles: "Only this, once", posts: "Only these, once" },
+        buttons: Object.fromEntries(
+          rows.map((row) => [row, `Only ${row}, once`])
+        ),
       })
     );
-    const row = html.split('data-row="particles"')[1]!.split("data-row=")[0]!;
-    expect(row).toContain("Only this, once");
-    expect(html.split("Only this, once")).toHaveLength(2);
-    expect(
-      html.split('data-row="posts"')[1]!.split("data-row=")[0]!
-    ).toContain("Only these, once");
+    for (const row of rows) {
+      const inRow = html.split(`data-row="${row}"`)[1]!.split("data-row=")[0]!;
+      expect(inRow).toContain(`Only ${row}, once`);
+      expect(html.split(`Only ${row}, once`)).toHaveLength(2);
+    }
   });
 
   it("says that the goals replace the picks, only to who had some", () => {

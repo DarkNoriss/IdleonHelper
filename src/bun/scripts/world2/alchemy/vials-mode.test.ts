@@ -109,7 +109,7 @@ describe("what can be paid", () => {
   test("goes up to level 13", async () => {
     const game = setUp({
       vials: { [NEAR]: 12 },
-      storage: { [itemOf(NEAR)]: 2e9 },
+      storage: { [itemOf(NEAR)]: 1e9 },
     });
     await game.run();
     expect(game.state.vials[NEAR]).toBe(13);
@@ -119,7 +119,12 @@ describe("what can be paid", () => {
 
 describe("what is left alone", () => {
   test.each<[string, Setup, string]>([
-    ["is said", { storage: {} }, "too little of its item"],
+    [
+      "too little of its item",
+      { storage: { [itemOf(NEAR)]: 99 } },
+      "too little of its item",
+    ],
+    ["a Save without the storage", { storage: {} }, "does not say enough"],
     [
       "an amount kept",
       {
@@ -250,32 +255,26 @@ test("a stop at any click sends no more, and the next start ends the job", async
   const whole = setUp({ vials: { [NEAR]: 1 } });
   await whole.run();
   const clicks = whole.state.clicks.length;
-  for (let stop = 1; stop <= clicks; stop++) {
+  for (let stop = 1; stop < clicks; stop++) {
     const game = setUp({ vials: { [NEAR]: 1 } });
     const { click } = game.deps.game;
-    let isStopped = false;
+    let sent = 0;
     const error = await failure(
       game.run({
         game: {
           ...game.deps.game,
           click: async (...args) => {
+            if (sent === stop) {
+              throw new OperationCancelledError();
+            }
+            sent++;
             await click(...args);
-            isStopped = game.state.clicks.length >= stop;
           },
-        },
-        wait: async (ms) => {
-          if (isStopped) {
-            throw new OperationCancelledError();
-          }
-          await game.deps.wait(ms);
         },
       })
     );
-    if (error instanceof OperationCancelledError) {
-      expect(game.state.clicks.length).toBeLessThanOrEqual(stop + 1);
-    } else {
-      expect(stop).toBe(clicks);
-    }
+    expect(error).toBeInstanceOf(OperationCancelledError);
+    expect(game.state.clicks.length).toBe(stop);
     game.state.at = "world";
     game.state.openVial = null;
     await game.run();

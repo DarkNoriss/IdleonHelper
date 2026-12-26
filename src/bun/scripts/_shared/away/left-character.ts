@@ -1,8 +1,5 @@
-import type { Stranded } from "../../_shared/away/go-away";
-import {
-  createKeptStranded,
-  type KeptStranded,
-} from "../../_shared/away/kept-stranded";
+import type { Stranded } from "./go-away";
+import { createKeptStranded, type KeptStranded } from "./kept-stranded";
 
 /** A character that a stopped Run left off its map. */
 export const createLeftCharacter = (
