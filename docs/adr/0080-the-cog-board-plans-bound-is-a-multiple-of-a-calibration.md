@@ -36,6 +36,8 @@ On 2026-12-25 on an i5-10500T, with a reference of 1,500,000 steps. Each number 
 
 The calibration sees the load just before the plan. Load that starts during a plan slows only the plan and can still fail it. Load that ends during a plan leaves the bound looser for that plan.
 
+The multiple comes from one PC. That another processor runs the plan and the reference in the same ratio is not measured; there the runs above have to be made again first.
+
 ## Considered Options
 
 - **Today's headroom in full**: 2.28 times the quiet median of 7.98, rounded down to 18. That was the rule set before the measurements. Rejected: the slowed planner failed 18 only narrowly on the quiet machine (18.8), and its 16.5 under load would have passed. 15 gives away headroom under load for it: a normal plan has 12.1 against 15.
