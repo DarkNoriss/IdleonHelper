@@ -6,7 +6,7 @@ import { useMainState } from "@/hooks/use-main-state";
 import { useNow } from "@/hooks/use-now";
 import type { SessionInfo } from "@/shared/sessions";
 import type { CycleSummary } from "@/shared/sushi/cycle-summary";
-import { isMode, SUSHI_SCRIPT_ID } from "./auto-item";
+import { isAutoItem, SUSHI_SCRIPT_ID } from "./auto-item";
 import type { AutoSessionView } from "./session-panel";
 import { sessionsWithSummary } from "./session-view";
 import {
@@ -22,7 +22,7 @@ export const useAutoSessions = (): AutoSessionView => {
   const liveCycle = useMainState("sushiAuto");
   const liveItem =
     queue?.queue.find(
-      (i) => i.scriptId === SUSHI_SCRIPT_ID && isMode("auto")(i.args)
+      (i) => i.scriptId === SUSHI_SCRIPT_ID && isAutoItem(i.args)
     ) ?? null;
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
   const [read, setRead] = useState<Record<string, readonly CycleSummary[]>>({});

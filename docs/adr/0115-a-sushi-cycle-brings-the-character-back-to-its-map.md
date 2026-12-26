@@ -31,7 +31,7 @@ A **Cycle** that finds the character away says in one warning which Auto has it,
 - Each **Cycle** costs a teleport each way, and the looks at the world map around them. **Cycles** come every 60 minutes or sooner. Under the **Fill hold** one can follow the other at once, and the character then goes home in between.
 - A **Cycle** that waits for fuel or a Combo window keeps the character away for its whole length.
 - After a Game restart the first **Cycle** waits for a Save the restarted game wrote, 6 minutes at most, as Research and Minehead do.
-- The walk that looks for the station's label happens only in the town. The one-use modes of the Sushi Station still go to the town and stay there.
+- The walk that looks for the station's label happens only in the town. The one-use modes of the Sushi Station make the same trip since ADR 0117.
 
 ## Not known
 

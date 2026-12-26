@@ -15,12 +15,20 @@ import { join } from "node:path";
 import { NO_TRIP_TEXT } from "@/shared/research/trip";
 import { createUpgradeOverlay } from "@/shared/sushi/overlay";
 import type { RawJson } from "@/types/raw-json";
+import type { ScriptMap } from "@/types/scripts";
 import type { Whereabouts } from "@/types/whereabouts";
 import type { Game, Target } from "../../../game/game";
+import { openGameRun } from "../../../game/game-run";
 import { GameError } from "../../../game/protocol";
-import type { RecordedLook, RecordingStep } from "../../../game/recording";
+import type {
+  RecordedInput,
+  RecordedLook,
+  RecordingStep,
+} from "../../../game/recording";
 import { createReplayGame } from "../../../game/replay-game";
-import { bindSave } from "../../../save/run-save";
+import { createQueueEngine } from "../../../queue/engine";
+import { endWithLastRun } from "../../../queue/last-run";
+import { bindSave, noSave } from "../../../save/run-save";
 import {
   createCancellationToken,
   OperationCancelledError,
@@ -36,7 +44,11 @@ import {
 } from "../../_shared/away/left-character";
 import { FrozenFrames } from "../../_shared/back-off";
 import { UnfinishedGameStands } from "../../_shared/unfinished-game";
-import type { ExitCleanup } from "../../define-script";
+import {
+  defineScript,
+  type ExitCleanup,
+  isAutoMode,
+} from "../../define-script";
 import { GAME_MENU } from "../../game-nav/world-map";
 import { createSim, type SimOptions } from "../research/testing/game-sim";
 import {
@@ -47,9 +59,16 @@ import {
   runAutoCycle,
   STAY_IN_TOWN_MS,
 } from "./auto";
+import { bringLeftHome } from "./bring-home";
 import { createFrozenState } from "./frozen";
 import { inPlacePlanning, type SushiPlanning } from "./planning-thread";
 import { CLOSE_TRIES, closeStation, GLOVE } from "./station";
+import {
+  type ManualMode,
+  type ModeRun,
+  runSushiMode,
+  VERIFY_TIMEOUT_MS,
+} from "./sushi-modes";
 import { SUSHI_CLICK_OPTIONS } from "./sushi-station-constants";
 import {
   boardLook,
@@ -67,7 +86,7 @@ import {
   tabLook,
   verifyLook,
 } from "./testing/sushi-recording";
-import { createCycleTrip, type CycleTripDeps } from "./trip";
+import { createCycleTrip, type CycleTripDeps, WAY_HOME_TEXT } from "./trip";
 
 const dir = mkdtempSync(join(tmpdir(), "sushi-trip-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -131,7 +150,7 @@ const setUp = (
   const { deps, state, logs } = sim;
   const left = given.left ?? createLeftCharacter();
   const kept: string[] = [];
-  const trip = createCycleTrip({
+  const tripDeps: CycleTripDeps = {
     game: deps.game,
     save: deps.save,
     log: deps.log,
@@ -156,7 +175,8 @@ const setUp = (
     keepWayHome: () => void kept.push("way home"),
     awayFor: () => null,
     ...given.trip,
-  });
+  };
+  const trip = createCycleTrip(tripDeps);
   const frozen = createFrozenState();
   const cleanups = new Set<ExitCleanup>();
   /** One Cycle; what the station shows, and what else is given to Auto. */
@@ -188,7 +208,47 @@ const setUp = (
     });
     return { replay, result };
   };
-  return { ...sim, state, logs, left, kept, trip, cycle, frozen, cleanups };
+  /** One Run of a one-use mode; with no `spec` there is no Save. */
+  const mode = (
+    name: ManualMode,
+    steps: RecordingStep[],
+    spec: SaveSpec | null,
+    extra: Partial<ModeRun> = {},
+    /** What it plays on, instead of the Replay. */
+    gameOf: (replay: { game: Game; input: RecordedInput[] }) => Game = ({
+      game,
+    }) => game
+  ) => {
+    const token = createCancellationToken();
+    const replay = createReplayGame(
+      recording(steps, spec === null ? [] : [saveRead(dir, spec)]),
+      { token }
+    );
+    const result = runSushiMode({
+      game: gameOf(replay),
+      save: bindSave(spec === null ? noSave : replay.save, token),
+      token,
+      mode: name,
+      log: deps.log,
+      now: () => 5_000,
+      trip,
+      ...extra,
+    });
+    return { replay, result };
+  };
+  return {
+    ...sim,
+    state,
+    logs,
+    left,
+    kept,
+    trip,
+    tripDeps,
+    cycle,
+    mode,
+    frozen,
+    cleanups,
+  };
 };
 
 const summaries = (logs: readonly string[]): string[] =>
@@ -550,6 +610,7 @@ describe("a Cycle that ends where it is", () => {
     expect(run.logs.join("\n")).toMatch(
       /stopped with the character on .*: its own map is .*, and AUTO was on/
     );
+    expect(run.logs.join("\n")).toContain(`AUTO was on. ${WAY_HOME_TEXT}`);
   };
 
   test("Frozen Frames send no input, and the next Cycle brings the character home", async () => {
@@ -819,4 +880,134 @@ describe("closeStation", () => {
     expect(await closeStation(game, token, () => {})).toBe(false);
     expect(replay.input.map(({ op }) => op)).toEqual(["key", "key", "key"]);
   });
+});
+
+describe("a one-use mode", () => {
+  const PAIR = ["5 5 ."];
+  const drag = {
+    op: "drag",
+    start: slotPoint(1),
+    end: slotPoint(0),
+  } as const;
+  const MERGE: RecordingStep[] = [
+    { looks: [...readyLooks(), boardLook(PAIR)], input: drag },
+    { looks: [verifyLook(PAIR, [1, 0], VERIFY_TIMEOUT_MS, ["6 . ."])] },
+  ];
+  const PAIR_SPEC: SaveSpec = { rows: PAIR, highestTierEver: 5 };
+
+  test("writes the record, plays in the town and brings the character home", async () => {
+    const run = setUp();
+    const seen: unknown[] = [];
+    const { result, replay } = run.mode("merge", MERGE, PAIR_SPEC, {
+      log: () => {
+        const { map, auto } = run.state;
+        seen.push({ map, auto, left: run.left.get() });
+      },
+    });
+    await result;
+    expect(replay.input).toEqual([expect.objectContaining(drag)]);
+    expect(seen[0]).toMatchObject({
+      map: TOWN,
+      auto: "off",
+      left: { on: [TOWN], home: HOME, auto: "on" },
+    });
+    expect(run.state).toMatchObject({
+      map: HOME,
+      auto: "on",
+      teleportedTo: [TOWN, HOME],
+    });
+    expect(run.left.get()).toBeNull();
+  });
+
+  test("keeps the record over a stop in the middle of its work", async () => {
+    const run = setUp();
+    const { result, replay } = run.mode(
+      "merge",
+      MERGE,
+      PAIR_SPEC,
+      {},
+      ({ game, input }) => ({
+        ...game,
+        readSlots: async (...request) => {
+          if (input.length > 0) {
+            throw new GameError("cancelled", "the Run was cancelled");
+          }
+          return game.readSlots(...request);
+        },
+      })
+    );
+    await expect(result).rejects.toBeInstanceOf(OperationCancelledError);
+    expect(replay.input).toEqual([expect.objectContaining(drag)]);
+    expect(run.state).toMatchObject({
+      map: TOWN,
+      auto: "off",
+      teleportedTo: [TOWN],
+    });
+    expect(run.left.get()).toMatchObject({ on: [TOWN], home: HOME });
+    expect(run.logs.at(-1)).toContain(WAY_HOME_TEXT);
+  });
+
+  test("park with no Save makes no trip, as nothing says which map is the character's own", async () => {
+    const run = setUp({
+      trip: { save: bindSave(noSave, createCancellationToken()) },
+    });
+    const { result, replay } = run.mode("park", [], null);
+    await expect(result).rejects.toThrow("there is no Save yet");
+    expect(run.input()).toEqual([]);
+    expect(replay.input).toEqual([]);
+    expect(run.left.get()).toBeNull();
+  });
+});
+
+test("stop at home during a Cycle that then fails with the character away: the last Run brings it home, and no other Cycle comes", async () => {
+  // The way home of the Cycle finds its map closed.
+  const closed = [HOME];
+  const run = setUp({ closed });
+  const SCRIPT = "station" as keyof ScriptMap;
+  const engine = createQueueEngine({
+    openRun: (id, options) =>
+      openGameRun(
+        { create: () => ({}) as Game, cancel: () => {} },
+        id,
+        options
+      ),
+    openProbeRun: () => {
+      throw new Error("no Probes in this test");
+    },
+    emit: () => {},
+    addNotice: () => {},
+    isBlocked: () => false,
+    transcript: { begin: () => {}, end: () => {} },
+  });
+  const played: unknown[] = [];
+  engine.registerScripts([
+    defineScript<unknown[], unknown>({
+      id: SCRIPT,
+      name: SCRIPT,
+      isAuto: isAutoMode,
+      run: async ({ args: [mode] }) => {
+        if (mode === "auto") {
+          const [item] = engine.get().queue;
+          endWithLastRun(engine, item!.itemId, ["last"]);
+          const cycle = await (await run.cycle(DONE)).result;
+          played.push([cycle.summary.result, run.state.map, run.left.get()]);
+          return cycle;
+        }
+        closed.length = 0;
+        await bringLeftHome({ ...run.tripDeps, keepsWayHome: () => false });
+        played.push([mode, run.state.map, run.left.get()]);
+        return undefined;
+      },
+    }),
+  ]);
+  engine.enqueue(SCRIPT, ["auto"]);
+  for (let waits = 0; waits < 200 && engine.get().queue.length > 0; waits++) {
+    await Bun.sleep(5);
+  }
+  expect(played).toEqual([
+    ["failed", TOWN, expect.objectContaining({ home: HOME, auto: "on" })],
+    ["last", HOME, null],
+  ]);
+  expect(run.state.auto).toBe("on");
+  expect(engine.get().queue).toEqual([]);
 });

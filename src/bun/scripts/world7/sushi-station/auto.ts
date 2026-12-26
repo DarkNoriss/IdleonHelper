@@ -134,7 +134,6 @@ import { CharacterIsAway } from "../../_shared/away/journey";
 import { FrozenFrames } from "../../_shared/back-off";
 import {
   type AutoResult,
-  type ExitCleanup,
   noExit,
   type OnExit,
   type WorkEnd,
@@ -177,6 +176,7 @@ import {
   turnMoveOff,
   turnTierVisionOn,
 } from "./station";
+import { createStationCleanups } from "./station-cleanups";
 import {
   type CarriedStep,
   type ChainCheck,
@@ -747,46 +747,21 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
   let isAway = false;
   /** Set when the Cycle ends on Frozen Frames: its exit cleanups send no input. */
   let endedFrozen = false;
-  /** The exit cleanups still to run. */
-  const cleanups = new Set<{ cleanup: ExitCleanup; remove: () => void }>();
-  const onExit: OnExit = (cleanup) => {
-    const removeFromRun = (run.onExit ?? noExit)(async (game) => {
-      if (endedFrozen) {
-        log(
-          "warn",
-          "exit cleanup skipped — the Cycle ended on Frozen Frames: no input sent; the next Cycle sets the station right"
-        );
-        return;
-      }
-      await cleanup(game);
-    });
-    const kept = {
-      cleanup,
-      remove: () => {
-        cleanups.delete(kept);
-        removeFromRun();
-      },
-    };
-    cleanups.add(kept);
-    return kept.remove;
-  };
-  /**
-   * Runs the exit cleanups while the station is still open: they click on it,
-   * and at the Run's end the character is on its own map (#740).
-   */
-  const cleanUpInStation = async (): Promise<void> => {
-    for (const { cleanup, remove } of cleanups) {
-      try {
-        await cleanup(run.game);
-      } catch (error) {
-        if (isCancellation(error)) {
-          throw error;
+  const { onExit, runNow: cleanUpInStation } = createStationCleanups(
+    run.game,
+    log,
+    (cleanup) =>
+      (run.onExit ?? noExit)(async (game) => {
+        if (endedFrozen) {
+          log(
+            "warn",
+            "exit cleanup skipped — the Cycle ended on Frozen Frames: no input sent; the next Cycle sets the station right"
+          );
+          return;
         }
-        log("warn", `an exit cleanup failed — ${errorMessage(error)}`);
-      }
-      remove();
-    }
-  };
+        await cleanup(game);
+      })
+  );
 
   /**
    * The station with the Board Auto read last (#277): the Save trails it by

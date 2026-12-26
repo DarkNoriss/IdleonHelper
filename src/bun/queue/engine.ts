@@ -56,8 +56,9 @@ export type QueueEngineDeps = {
   onEmptied?: () => void;
   /** The player pressed "clear all", whether an item still runs or not. */
   onCleared?: () => void;
-  /** The player took an item out (×), not the app; the snapshot without it is
-   *  emitted after this. */
+  /** The player took an item out (×), not the app, or ends an Auto with a last
+   *  Run; the snapshot without it, or with its last args, is emitted after
+   *  this. */
   onRemoved?: (item: QueueItem) => void;
   /** Panic, before anything is stopped: what puts items into the Queue stops
    *  doing it. */
@@ -1090,6 +1091,26 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       }
       emit();
       scheduleTick();
+    },
+
+    /**
+     * The player ends an Auto, and its item stays for one more Run with `args`
+     * (#753, ADR 0117): told as if they took it out, also to who asked for a
+     * Run of it that has not started. False, with nothing done, for an item
+     * that is no Auto or not in the Queue.
+     */
+    endAuto: (itemId: string, args: unknown[]): boolean => {
+      const item = queue.find((i) => i.itemId === itemId);
+      if (item === undefined || !isAuto(item)) {
+        return false;
+      }
+      // While it still has the args of an Auto.
+      deps.onRemoved?.(item);
+      item.args = args;
+      logger.log(`queue: ${item.scriptName} ends with a last Run (${itemId})`);
+      emit();
+      asks.tellRemoved((id) => id !== itemId);
+      return true;
     },
 
     /**
