@@ -69,8 +69,10 @@ export type WorkEnd =
       /** Whether another try today is safe, and can do more than this one. */
       mayTryAgain: boolean;
     }
-  /** Another Auto has the character off its map, so nothing was done for this
-   *  work, and nothing went wrong: the next Run looks again (ADR 0116). */
+  /** Another Auto has the character off its map, so this work was not begun,
+   *  and nothing went wrong: the next Run looks again (ADR 0116). Minehead can
+   *  have finished a game that stood before it found that out; the next Save
+   *  shows it. */
   | { kind: "away"; why: string }
   /** This Run is over and the work is not: the next Run goes on with it. */
   | { kind: "moreToday"; why: string };

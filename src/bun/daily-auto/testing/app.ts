@@ -134,6 +134,7 @@ export const startApp = ({
   shorts: shortIds = [],
   shortEnds = [],
   bakeStays = false,
+  awayMinutes = 5,
 }: {
   ends?: Ends;
   startsOn?: boolean;
@@ -155,6 +156,8 @@ export const startApp = ({
    *  until then when its own Run is the next, as the Sushi Station does; the
    *  others then do nothing and look again in 5 minutes, as Research does. */
   bakeStays?: boolean;
+  /** When a Run that found the character away looks again. */
+  awayMinutes?: number;
 } = {}) => {
   const ran: string[] = [];
   /** What each Run of an Auto heard comes before its own next one, were that
@@ -367,7 +370,7 @@ export const startApp = ({
               : end.kind === "moreToday"
                 ? HOUR / 6
                 : end.kind === "away"
-                  ? 5 * MINUTE
+                  ? awayMinutes * MINUTE
                   : HOUR);
           return end === "nothingSaid"
             ? { nextRunAt }

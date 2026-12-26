@@ -1911,4 +1911,93 @@ describe("the character stays away between two Runs of an Auto (#758)", () => {
     expect(app.steps().bake).toBe("skipped");
     expect(app.daily.isPlaying()).toBe(false);
   });
+
+  test("the button's plan does not put back an Auto that the player took out meanwhile", async () => {
+    const app = await startToday({ ends: { bake: [AWAY] } });
+    app.daily.runNow();
+    await advance(MINUTE);
+    expect(app.step("bake").againAt).not.toBeNull();
+    app.engine.remove(app.itemOf("bake"));
+    await advance(10 * MINUTE);
+    expect(app.ran).toEqual([...IDS]);
+    expect(app.step("bake")).toMatchObject({
+      state: "skipped",
+      why: expect.stringContaining("its Auto is off"),
+      againAt: null,
+    });
+    expect(app.autos()).toEqual([]);
+    // Asked for anew it comes back.
+    app.daily.runNow();
+    await advance(MINUTE);
+    expect(app.ran).toEqual([...IDS, "bake"]);
+  });
+
+  test("the button's plan ends 4 hours after the press, however often it was away", async () => {
+    const app = await startToday({
+      ends: { bake: Array.from({ length: 100 }, () => AWAY) },
+    });
+    app.daily.runNow();
+    await advance(4 * HOUR - 6 * MINUTE);
+    expect(app.autos()).toEqual(["bake"]);
+    expect(app.step("bake").againAt).not.toBeNull();
+    const asks = app.ran.length;
+    expect(asks).toBeGreaterThan(40);
+    await advance(10 * MINUTE);
+    expect(app.autos()).toEqual([]);
+    expect(app.state().problem).toBe("button-late");
+    const last = app.ran.length;
+    await advance(2 * HOUR);
+    expect(app.ran).toHaveLength(last);
+    expect(app.step("bake")).toMatchObject({ state: "waiting", againAt: null });
+  });
+
+  test("turned off, the page does not say that it is asked for again", async () => {
+    const app = await startToday({ ends: { bake: [AWAY] }, awayMinutes: 50 });
+    app.daily.setOn(true);
+    await advance(MINUTE);
+    expect(app.step("bake").againAt).not.toBeNull();
+    app.daily.setOn(false);
+    expect(app.step("bake")).toMatchObject({ state: "waiting", againAt: null });
+  });
+
+  test.each<[string, (app: App) => void]>([
+    ["the button", (app) => app.daily.runNow()],
+    ["turning it on", (app) => app.daily.setOn(true)],
+  ])("%s asks at once for a step that still waited", async (_name, press) => {
+    const app = await startToday({ ends: { bake: [AWAY] }, awayMinutes: 50 });
+    app.daily.setOn(true);
+    await advance(MINUTE);
+    app.daily.setOn(false);
+    await advance(MINUTE);
+    expect(app.ran).toEqual([...IDS]);
+    press(app);
+    await advance(MINUTE);
+    expect(app.ran).toEqual([...IDS, "bake"]);
+    expect(app.step("bake").state).toBe("done");
+  });
+
+  test("after a part of the step: the part still counts, and its Auto is held", async () => {
+    const app = await startToday({
+      ends: { bake: [{ onlyJobs: ["dough"] }, AWAY] },
+    });
+    app.daily.setOn(true);
+    await advance(20 * MINUTE);
+    expect(app.ran).toEqual([...IDS]);
+    const { endedAt } = onDisk().day!.steps.bake!;
+    // A later Save still has it due.
+    app.save(3000, DAY_S - 3000);
+    await advance(MINUTE);
+    expect(app.ran).toEqual([...IDS, "bake"]);
+    expect(onDisk().day?.steps.bake).toMatchObject({
+      state: "waiting",
+      parts: 1,
+      failures: 0,
+      againAt: expect.any(Number),
+      endedAt,
+    });
+    expect(app.held("bake")).toBe(true);
+    await advance(5 * MINUTE);
+    expect(app.ran).toEqual([...IDS, "bake", "bake"]);
+    expect(onDisk().day?.steps.bake).toMatchObject({ state: "done", parts: 1 });
+  });
 });

@@ -407,7 +407,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     (isOpen(record) && !passedOver.has(step.id)) || isTriedAgain(step, record);
 
   /** Another Auto had the character when its Run came: it is asked for again
-   *  at `againAt`. Not when its Auto is gone, which ends it. */
+   *  at `againAt`. Not when its Auto is gone, which ends it (`skipGone`). */
   const waitsForCharacter = (
     step: DailyStep,
     { state, againAt }: StepRecord
@@ -707,7 +707,11 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
                   ? "off"
                   : SHOWN[record.state],
               why: record.why ?? (isOn ? (notes.get(id) ?? null) : null),
-              againAt: record.againAt,
+              // Nothing asks for it again once the plan is off.
+              againAt:
+                record.state === "waiting" && !isPlaying
+                  ? null
+                  : record.againAt,
               isTriedAgain: isPlaying && isOn && isTriedAgain(step, record),
             };
           }),
@@ -1401,6 +1405,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       once = "playing";
     }
     startAutos();
+    skipGone();
     const settled = settledList(list);
     if (settled === null) {
       if (choose() === null) {
@@ -1421,6 +1426,34 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       playVisit();
     }
   };
+
+  /** An Auto that the player took out while its step waited for the character
+   *  stays off, and its step is over (ADR 0091): the button's plan would put it
+   *  back. */
+  const skipGone = (): void => {
+    for (const step of steps) {
+      const record = recordOf(kept.day, step);
+      if (
+        isOnFor(step) &&
+        record.state === "waiting" &&
+        record.againAt !== null &&
+        autoOf(step.script.id) === null
+      ) {
+        skipOff(step);
+        log("log", `Daily step ${step.name}: skipped, ${NOT_IN_QUEUE}`);
+      }
+    }
+  };
+
+  /** Its Auto is off. */
+  const skipOff = (step: DailyStep): void =>
+    setStep(step, {
+      ...recordOf(kept.day, step),
+      state: "skipped",
+      why: NOT_IN_QUEUE,
+      againAt: null,
+      endedAt: now(),
+    });
 
   /** Asks for the next step, when there is one to ask for. */
   const playSteps = (settled: ReadyList): void => {
@@ -1492,13 +1525,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
         ask(step, item);
         return;
       }
-      setStep(step, {
-        ...recordOf(kept.day, step),
-        state: "skipped",
-        why: NOT_IN_QUEUE,
-        againAt: null,
-        endedAt: now(),
-      });
+      skipOff(step);
     }
   };
 
@@ -1573,6 +1600,18 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
           // One that waited after a part still does.
           endedAt: record.state === "skipped" ? record.endedAt : null,
         });
+      }
+    }
+  };
+
+  /** The player asks for these steps now: one that waited for its character
+   *  waits no longer. Its wait can outlast the button's half hour, and its Auto
+   *  may have been given back since. */
+  const askAtOnce = (isIt: (step: DailyStep) => boolean = () => true): void => {
+    for (const step of steps) {
+      const record = recordOf(kept.day, step);
+      if (isIt(step) && record.state === "waiting" && record.againAt !== null) {
+        setStep(step, { ...record, why: null, againAt: null });
       }
     }
   };
@@ -1693,6 +1732,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       own(kept.toStart);
       if (on) {
         waitAgain(({ state }) => state === "skipped");
+        askAtOnce();
       }
       go();
     },
@@ -1723,6 +1763,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       }
       if (on) {
         waitAgain(({ state }, { id }) => id === entryId && state === "skipped");
+        askAtOnce(({ id }) => id === entryId);
       }
       go();
     },
@@ -1742,6 +1783,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
         return;
       }
       waitAgain((record, step) => canRunAgain(step, record));
+      askAtOnce();
       isOnceLate = false;
       if (!kept.isOn && once === null) {
         once = "asked";
@@ -1824,8 +1866,10 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
           !passedOver.has(step.id) &&
           !behind.has(step.id) &&
           isOpen(recordOf(day, step)) &&
-          // It had its turn, and the plan can be hours with another step.
-          !waitsAsPart(recordOf(day, step))
+          // It had its turn, and the plan can be hours with another step. One
+          // that waits for its character is asked for again soon.
+          (!waitsAsPart(recordOf(day, step)) ||
+            recordOf(day, step).againAt !== null)
       );
     },
 
