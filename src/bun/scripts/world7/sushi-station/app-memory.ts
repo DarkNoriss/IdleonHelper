@@ -38,7 +38,7 @@ export const sushiLeft = createLeftCharacter(
 );
 
 export const sushiAfterRestart = createAfterRestart({
-  memories: [sushiLeft],
+  memories: [],
   latest: saveHolder.latest,
   queue: () => getState("queue").queue,
   log,

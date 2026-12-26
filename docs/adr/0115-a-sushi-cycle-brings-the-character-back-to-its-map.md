@@ -11,7 +11,7 @@ The owner decided: "detect what we do before doing auto, always return to what w
 - **No trip, no Cycle.** When the map is not certain, or a teleport would do harm, the **Cycle** fails with that reason and nothing is played.
 - **An unfinished Minehead game gets no input.** It is asked for before the trip, and again before each time the screen is cleared. When one stands the character stays where it is.
 - **The station is closed before the character leaves the town**, seen by its tabs. What a **Cycle** left to clean up in the station (MOVE mode) is done before that: at the end of the **Run** the same click would land on the character's own map.
-- **The record is in `sushi/left-character.json`**, with the rules of ADR 0110. As with Minehead, a player's stop keeps it and a Game restart drops it; a **Cycle** that the freeze cut off keeps its way home in memory over that restart.
+- **The record is in `sushi/left-character.json`**, with the rules of ADR 0110. As with Minehead, a player's stop keeps it, and so does a Game restart (#739). A **Cycle** that the freeze cut off also keeps its way home in memory over that restart; the next one follows that, and then drops the record.
 
 ## Three Autos, one character
 
