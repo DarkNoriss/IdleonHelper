@@ -781,6 +781,19 @@ describe("the Due list", () => {
 });
 
 describe("something else of a step's Script that stays in the Queue", () => {
+  test("is not the step's work in progress while it runs: a step that is due is asked for meanwhile", async () => {
+    const app = await startToday();
+    app.enqueue("bake", "merge");
+    await advance(500);
+    app.daily.setOn(true);
+    await advance(100);
+    expect(app.engine.get().runningItem?.args).toEqual(["merge"]);
+    expect(onDisk().day!.steps.bake!.state).toBe("asked");
+    await advance(5000);
+    expect(app.ran).toEqual(["bake:merge", "bake", "sweep", "paint"]);
+    expect(app.step("bake").state).toBe("done");
+  });
+
   test("does not block the plan: the later steps play, and the step reads waiting to the end of the day", async () => {
     const app = await startToday();
     app.enqueueLater("bake", "hunt", 24 * HOUR);

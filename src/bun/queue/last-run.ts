@@ -1,14 +1,21 @@
+import type { QueueItem } from "../../types/scripts";
 import type { QueueEngine } from "./engine";
 
 /** Its args start with this mode once an Auto has only its last Run to come. */
 const LAST_MODE = "last";
 
+/** Whether an item has only its last Run to come, or is in it. While it runs,
+ *  the Run in progress can still be one of the Auto that it was. */
+export const isOnLastRun = ({ args }: Pick<QueueItem, "args">): boolean =>
+  args[0] === LAST_MODE;
+
 const hasLastRun = (
   engine: Pick<QueueEngine, "get">,
   itemId: string
 ): boolean =>
-  engine.get().queue.find((item) => item.itemId === itemId)?.args[0] ===
-  LAST_MODE;
+  engine
+    .get()
+    .queue.some((item) => item.itemId === itemId && isOnLastRun(item));
 
 /**
  * Ends an Auto without cutting its Run off (#753, ADR 0117): the item gets the
