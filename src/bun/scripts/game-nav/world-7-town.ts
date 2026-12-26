@@ -163,7 +163,7 @@ export const findTownLabel = async (
   let label = await game.look(STATION_LABEL);
   if (label.length === 0) {
     if (!(await closePanels(game, token, log))) {
-      return "the game menu did not close";
+      return "the game menu did not close: close it in the game";
     }
     // A world map left open hid the message's X until now (#393).
     await closeLavaMessage(game, token, log);

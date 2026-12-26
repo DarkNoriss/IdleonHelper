@@ -205,7 +205,7 @@ describe("the way to a label in the World 7 town", () => {
       await findTownLabel(game, createCancellationToken(), () => {}, {
         walks: true,
       })
-    ).toBe("the game menu did not close");
+    ).toBe("the game menu did not close: close it in the game");
     expect(inputs).toEqual([]);
     expect(slow.escapes()).toBe(3);
   });

@@ -13,6 +13,7 @@ import {
   delay,
   OperationCancelledError,
 } from "../utils/cancellation-token";
+import { runContext } from "../utils/run-context";
 import {
   createQueueEngine,
   type QueueEngine,
@@ -123,6 +124,28 @@ describe("queue engine", () => {
     expect(q.runs).toEqual(["cycle", "cycle", "cycle"]);
     expect(q.transcriptStarts).toEqual([itemId, itemId, itemId]);
     expect(q.engine.get().queue).toEqual([]);
+  });
+
+  test("a Run finds the folder of its Kept Frames in its context", async () => {
+    const folders: unknown[] = [];
+    const q = fakeQueue(
+      () => [
+        script("cycle", async () => {
+          folders.push(runContext.getStore()?.keptFrameDir?.());
+        }),
+      ],
+      undefined,
+      {
+        transcript: {
+          begin: () => {},
+          end: () => {},
+          keptFrameDir: (runId) => `${runId}-frames`,
+        },
+      }
+    );
+    const itemId = q.enqueue("cycle");
+    await advance(10);
+    expect(folders).toEqual([`${itemId}-frames`]);
   });
 
   test("tells of the end of every Run, ad-hoc ones too, before whoever asked for it", async () => {
