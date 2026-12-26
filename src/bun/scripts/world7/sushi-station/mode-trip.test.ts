@@ -26,9 +26,16 @@ import {
   saveRead,
   slotPoint,
 } from "./testing/sushi-recording";
+import type { CycleTrip } from "./trip";
 
 const dir = mkdtempSync(join(tmpdir(), "sushi-mode-trip-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+/** A trip that does this around the mode's work. */
+const tripOf =
+  (around: (work: () => Promise<void>) => Promise<void>): CycleTrip =>
+  (work) =>
+    around(work as () => Promise<void>);
 
 /** One Run; `events` has the trip's ends and the input in between. */
 const start = (
@@ -56,14 +63,14 @@ const start = (
       return () => cleanups.delete(cleanup);
     },
     noGameStands: async () => void events.push("asked for a game"),
-    trip: async (work: () => Promise<void>) => {
+    trip: tripOf(async (work) => {
       events.push("in the town");
       try {
         await work();
       } finally {
         events.push(`leaves after ${replay.input.length} inputs`);
       }
-    },
+    }),
     ...extra,
   });
   return { result, events, replay, cleanups };
@@ -154,13 +161,13 @@ test("a stop is a stop to the trip, and sends no more", async () => {
     { rows: DONE, highestTierEver: 5 },
     {
       token,
-      trip: async (work: () => Promise<void>) => {
+      trip: tripOf(async (work) => {
         token.cancel();
         await work().catch((error: unknown) => {
           seen.push(error);
           throw error;
         });
-      },
+      }),
     }
   );
   await expect(result).rejects.toBeInstanceOf(OperationCancelledError);
