@@ -1,28 +1,40 @@
-import { Tabs } from "@base-ui/react/tabs";
-import { useMemo, useState } from "react";
-import { PageHead, TermTabs } from "@/components/terminal";
+import { useMemo } from "react";
+import { PageHead } from "@/components/terminal";
 import { RunBtn } from "@/components/terminal/run-btn";
 import { useMainState } from "@/hooks/use-main-state";
 import { useGameData } from "@/providers/game-data-provider";
-import { settingsOf } from "@/shared/alchemy/settings";
+import { type AlchemySettings, settingsOf } from "@/shared/alchemy/settings";
 import { useRawJsonStore } from "@/store/raw-json";
-import { useUiPrefsStore } from "@/store/ui-prefs";
+import { hasOldBubblePicks, useUiPrefsStore } from "@/store/ui-prefs";
+import type { AlchemyArgs } from "@/types/scripts";
 import { AlchemyPage } from "./alchemy-page";
 import { offToday, withUpgradesSeen } from "./seen-in-game";
-import { AlchemyUpgradeTab } from "./upgrade";
 
-type ActiveTab = "jobs" | "upgrade";
+/** Runs the job of a row once. */
+const OnceBtn = ({
+  mode,
+  settings,
+}: {
+  mode: AlchemyArgs[0];
+  settings: AlchemySettings;
+}) => (
+  <RunBtn
+    argsMatch={([running]) => running === mode}
+    getArgs={() => [mode, settings]}
+    isDevDefault={false}
+    label="Only this, once"
+    scriptId="world2.alchemy.alchemy"
+    small
+  />
+);
 
-const TABS = [
-  { value: "jobs", label: "jobs" },
-  { value: "upgrade", label: "upgrade" },
-] as const satisfies readonly { value: ActiveTab; label: string }[];
-
-const JobsTab = () => {
+const Alchemy = () => {
   const { alchemy: saved, daily } = useGameData();
   const savedAt = useRawJsonStore((s) => s.parsedJson?.lastUpdated ?? null);
   const kept = useUiPrefsStore((s) => s.alchemyAuto);
   const setSettings = useUiPrefsStore((s) => s.setAlchemyAuto);
+  const hasPicks = useUiPrefsStore((s) => hasOldBubblePicks(s.alchemy));
+  const forgetPicks = useUiPrefsStore((s) => s.forgetOldBubblePicks);
   // The same object until something in it changes, as the plan is asked by it.
   const settings = useMemo(() => settingsOf(kept), [kept]);
   const seen = useMainState("alchemyParticleUpgrades") ?? null;
@@ -32,46 +44,24 @@ const JobsTab = () => {
     [saved, savedAt, seen]
   );
   return (
-    <AlchemyPage
-      alchemy={alchemy}
-      buttons={{
-        particles: (
-          <RunBtn
-            argsMatch={([mode]) => mode === "particles"}
-            getArgs={() => ["particles", settings]}
-            isDevDefault={false}
-            label="Only this, once"
-            scriptId="world2.alchemy.alchemy"
-            small
-          />
-        ),
-      }}
-      onSettings={setSettings}
-      pricesOff={offToday(
-        pricesOff,
-        savedAt,
-        daily?.allowances[0]?.lostAt ?? null
-      )}
-      savedAt={savedAt}
-      settings={settings}
-    />
-  );
-};
-
-const Alchemy = () => {
-  const [activeTab, setActiveTab] = useState<ActiveTab>("jobs");
-
-  return (
     <>
       <PageHead path="world-2 / alchemy" title="alchemy" />
-      <TermTabs onValueChange={setActiveTab} tabs={TABS} value={activeTab}>
-        <Tabs.Panel value="jobs">
-          <JobsTab />
-        </Tabs.Panel>
-        <Tabs.Panel value="upgrade">
-          <AlchemyUpgradeTab />
-        </Tabs.Panel>
-      </TermTabs>
+      <AlchemyPage
+        alchemy={alchemy}
+        buttons={{
+          particles: <OnceBtn mode="particles" settings={settings} />,
+          normal: <OnceBtn mode="bubbles" settings={settings} />,
+        }}
+        onPicksGone={hasPicks ? forgetPicks : undefined}
+        onSettings={setSettings}
+        pricesOff={offToday(
+          pricesOff,
+          savedAt,
+          daily?.allowances[0]?.lostAt ?? null
+        )}
+        savedAt={savedAt}
+        settings={settings}
+      />
     </>
   );
 };

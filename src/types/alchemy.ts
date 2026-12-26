@@ -1,10 +1,3 @@
-export type Selections = {
-  power: string[];
-  quicc: string[];
-  highIq: string[];
-  kazam: string[];
-};
-
 export type Cauldron = "power" | "quicc" | "highIq" | "kazam";
 
 export const CAULDRON_ORDER: readonly Cauldron[] = [

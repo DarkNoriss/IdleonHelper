@@ -32,12 +32,15 @@ test("an unknown mode is an error in the log and touches nothing", async () => {
   error.mockRestore();
 });
 
-test("the particles mode without a Save says so and touches nothing", async () => {
-  const warn = spyOn(logger, "warn").mockImplementation(() => {});
-  expect(await run(["particles"])).toEqual([]);
-  expect(warn.mock.calls.join()).toContain("no Save yet");
-  warn.mockRestore();
-});
+test.each(["particles", "bubbles"])(
+  "the %s mode without a Save says so and touches nothing",
+  async (mode) => {
+    const warn = spyOn(logger, "warn").mockImplementation(() => {});
+    expect(await run([mode])).toEqual([]);
+    expect(warn.mock.calls.join()).toContain("no Save yet");
+    warn.mockRestore();
+  }
+);
 
 test("after a Game restart the tile goes back to the Save", () => {
   setState("alchemyParticleUpgrades", { left: 3, seenAt: 1 });

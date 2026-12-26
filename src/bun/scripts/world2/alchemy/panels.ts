@@ -1,7 +1,6 @@
 // The panels of cauldrons, liquids, Vials and the liquid shop as a Script sees
 // them (#654, #698), read from fixed pixels of a Frame (ADR 0064). As in
 // `alchemy-screen.ts`, null is "cannot tell": nothing may be clicked on it.
-// No Script uses it yet.
 //
 // A panel is known by its title, which only one has. What the Frames of #654
 // do not show is marked "game code": its place, picture and font come from the
@@ -319,6 +318,13 @@ const PERCENT = { x: 685, y: 190 } as const;
 const PERCENT_PIECE = { width: 44, height: 12, brightV: 200 } as const;
 /** The Bargain Tag is the second item of shelf 2. */
 export const BARGAIN_TAG_PANEL: Point = { x: 448, y: 70 + TITLE_BAR };
+
+/** The Bargain Tag on shelf 2. A second click there closes its panel. */
+export const BARGAIN_TAG: Point = { x: 401, y: 151 };
+/** In the middle of PURCHASE on that panel. */
+export const PURCHASE: Point = { x: 742, y: 284 };
+/** To shelf 2. The Bargain Tag's panel covers it, and that one is on shelf 2. */
+export const SHELF_ON: Point = { x: 567, y: 247 };
 
 const ARROW_LEFT: Point = { x: 224, y: 243 };
 const ARROW_RIGHT: Point = { x: 561, y: 243 };

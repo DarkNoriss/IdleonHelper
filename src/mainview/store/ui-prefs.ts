@@ -17,7 +17,6 @@ import {
 } from "@/shared/minehead/due";
 import { ALL_JOBS, type ResearchSwitches } from "@/shared/research/due";
 import { COOK_RATE_BUDGET } from "@/shared/sushi/optimizer";
-import type { Selections } from "@/types/alchemy";
 import type { CompassCategory, CompassRphRates } from "@/types/compass";
 import type { GrimoireCategory, GrimoireRphRates } from "@/types/grimoire";
 import type { SushiSettings } from "@/types/scripts";
@@ -27,7 +26,9 @@ type CandyPrefs = { duration: string };
 type BossFarmerPrefs = { iterations: string };
 type W6EmperorPrefs = { presetSlot: number | null; skipReset: boolean };
 type CardsPrefs = { slot: string };
-type AlchemyPrefs = { selections: Selections; intervalMinutes: number };
+/** What an older version kept of its Bubble picker, which the Bubble goals
+ *  replaced (#700). */
+type OldBubblePicks = { selections?: Record<string, unknown> };
 type TrappingPlacePrefs = { critter: string; trap: string; timer: string };
 type TrappingCollectPrefs = { trap: string; timer: string };
 type TrappingPrefs = {
@@ -92,7 +93,8 @@ type UiPrefsState = {
   bossFarmer: BossFarmerPrefs;
   w6Emperor: W6EmperorPrefs;
   cards: CardsPrefs;
-  alchemy: AlchemyPrefs;
+  /** Only there until the player has read that it is gone. */
+  alchemy?: OldBubblePicks;
   /** The Alchemy page's settings (#645). */
   alchemyAuto: AlchemySettings;
   trapping: TrappingPrefs;
@@ -116,7 +118,7 @@ type UiPrefsState = {
   setBossFarmer: (patch: Partial<BossFarmerPrefs>) => void;
   setW6Emperor: (patch: Partial<W6EmperorPrefs>) => void;
   setCards: (patch: Partial<CardsPrefs>) => void;
-  setAlchemy: (patch: Partial<AlchemyPrefs>) => void;
+  forgetOldBubblePicks: () => void;
   setAlchemyAuto: (patch: Partial<AlchemySettings>) => void;
   setTrappingPlace: (patch: Partial<TrappingPlacePrefs>) => void;
   setTrappingCollect: (patch: Partial<TrappingCollectPrefs>) => void;
@@ -134,12 +136,12 @@ type UiPrefsState = {
   setGrimoireUpgraderRun: (patch: Partial<UpgraderRunState>) => void;
 };
 
-const INITIAL_ALCHEMY_SELECTIONS: Selections = {
-  power: [],
-  quicc: [],
-  highIq: [],
-  kazam: [],
-};
+/** Whether an older version kept Bubbles that the player had picked. */
+export const hasOldBubblePicks = (kept: OldBubblePicks | undefined): boolean =>
+  Object.values(kept?.selections ?? {}).some(
+    (picked) =>
+      (Array.isArray(picked) || typeof picked === "string") && picked.length > 0
+  );
 
 export const useUiPrefsStore = create<UiPrefsState>()(
   persist(
@@ -148,10 +150,6 @@ export const useUiPrefsStore = create<UiPrefsState>()(
       bossFarmer: { iterations: "150" },
       w6Emperor: { presetSlot: 4, skipReset: false },
       cards: { slot: "1" },
-      alchemy: {
-        selections: INITIAL_ALCHEMY_SELECTIONS,
-        intervalMinutes: 5,
-      },
       alchemyAuto: ALCHEMY_DEFAULTS,
       trapping: {
         place: { critter: "", trap: "", timer: "" },
@@ -200,8 +198,7 @@ export const useUiPrefsStore = create<UiPrefsState>()(
       setW6Emperor: (patch) =>
         set((s) => ({ w6Emperor: { ...s.w6Emperor, ...patch } })),
       setCards: (patch) => set((s) => ({ cards: { ...s.cards, ...patch } })),
-      setAlchemy: (patch) =>
-        set((s) => ({ alchemy: { ...s.alchemy, ...patch } })),
+      forgetOldBubblePicks: () => set({ alchemy: undefined }),
       setAlchemyAuto: (patch) =>
         set((s) => ({
           alchemyAuto: { ...alchemySettingsOf(s.alchemyAuto), ...patch },
