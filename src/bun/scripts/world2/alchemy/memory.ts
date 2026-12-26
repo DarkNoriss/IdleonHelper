@@ -1,0 +1,144 @@
+// What the Alchemy Script read and did in the game, kept while the app runs
+// until a Save can show it (#645). Its modes share it.
+
+import { parseAlchemy } from "../../../../parsers/alchemy";
+import {
+  CLOUD_WRITE_INTERVAL_MS,
+  newestCount,
+} from "../../../../shared/save-lag";
+import type { AlchemyData } from "../../../../types/alchemy";
+import type { RawJson } from "../../../../types/raw-json";
+import type { AlchemyPriceOff, CountSeen } from "../../../../types/scripts";
+import { createSaveAge, SAVE_TRAVEL_MS } from "../../_shared/save-age";
+
+/** What upgrades took: the screen shows what is held too roughly to read it. */
+export type Spent = {
+  particles: number;
+  liquids: readonly { liquid: number; amount: number }[];
+};
+
+type Seen = {
+  /** Levels of Bubbles, by `flatIndex`. */
+  levels: Map<number, CountSeen>;
+  upgradesLeft: CountSeen | null;
+  spent: (Spent & { at: number })[];
+  /** The first upgrade of any Bubble uses up the Bargain Tags held. */
+  tagsUsedAt: number | null;
+};
+
+const NOTHING = (): Seen => ({
+  levels: new Map(),
+  upgradesLeft: null,
+  spent: [],
+  tagsUsedAt: null,
+});
+
+/** Whether what was seen at `at` is newer than a Save may show. */
+const isNewer = (at: number, builtAt: number): boolean =>
+  builtAt < at + CLOUD_WRITE_INTERVAL_MS;
+
+export const createAlchemyMemory = (
+  publish: {
+    upgradesLeft: (seen: CountSeen | null) => void;
+    pricesOff: (off: AlchemyPriceOff[]) => void;
+  } = { upgradesLeft: () => {}, pricesOff: () => {} },
+  appStartedAt = Date.now()
+) => {
+  let seen = NOTHING();
+  let pricesOff: AlchemyPriceOff[] = [];
+  let since: { at: number; what: "app" | "game" } = {
+    at: appStartedAt,
+    what: "app",
+  };
+
+  const sawUpgradesLeft = (left: number, now: number): void => {
+    seen.upgradesLeft = { left, seenAt: now };
+    publish.upgradesLeft(seen.upgradesLeft);
+  };
+  const sawLevel = (bubble: number, level: number, now: number): void => {
+    seen.levels.set(bubble, { left: level, seenAt: now });
+  };
+
+  return {
+    /** Until when a Save can show what was done in the game. */
+    builtAt: createSaveAge(),
+    /** What must have started before a Save for it to be bought by: the app,
+     *  or the game when that was restarted. null when this one will do. */
+    tooOldFor: (builtAt: number): "app" | "game" | null =>
+      builtAt > since.at ? null : since.what,
+
+    /** Alchemy by a Save, with what was seen since. */
+    account: (save: RawJson, builtAt: number): AlchemyData | null => {
+      const levels = new Map(
+        [...seen.levels].flatMap(([bubble, { left, seenAt }]) =>
+          isNewer(seenAt, builtAt) ? [[bubble, left] as const] : []
+        )
+      );
+      const alchemy = parseAlchemy(save, levels);
+      if (alchemy === null) {
+        return null;
+      }
+      const spent = seen.spent.filter(({ at }) => isNewer(at, builtAt));
+      const taken = [0, 0, 0, 0];
+      for (const { liquid, amount } of spent.flatMap((one) => one.liquids)) {
+        taken[liquid]! += amount;
+      }
+      return {
+        ...alchemy,
+        discounts:
+          seen.tagsUsedAt !== null && isNewer(seen.tagsUsedAt, builtAt)
+            ? { ...alchemy.discounts, tags: 0 }
+            : alchemy.discounts,
+        particleUpgradesLeft: newestCount(seen.upgradesLeft, {
+          left: alchemy.particleUpgradesLeft,
+          at: builtAt,
+        }),
+        particles:
+          alchemy.particles &&
+          Math.max(
+            0,
+            spent.reduce((left, one) => left - one.particles, alchemy.particles)
+          ),
+        liquids: alchemy.liquids.map((one, liquid) =>
+          one === null || one === "locked" || one.amount === null
+            ? one
+            : { ...one, amount: Math.max(0, one.amount - taken[liquid]!) }
+        ),
+      };
+    },
+
+    sawUpgradesLeft,
+    sawLevel,
+    /** Upgrades of a Bubble are sent: until they are read, its level is not
+     *  known. A Run that is stopped then leaves it so. */
+    sends: (bubble: number, now: number): void => {
+      seen.levels.delete(bubble);
+      seen.tagsUsedAt = now;
+    },
+    spent: (what: Spent, now: number): void => {
+      seen.spent.push({ ...what, at: now });
+    },
+
+    /** The player started a mode that spends: every Bubble gets a new try. */
+    newStart: (): void => {
+      if (pricesOff.length > 0) {
+        pricesOff = [];
+        publish.pricesOff(pricesOff);
+      }
+    },
+    priceOff: (off: AlchemyPriceOff): void => {
+      pricesOff = [...pricesOff, off];
+      publish.pricesOff(pricesOff);
+    },
+
+    /** After a Game restart (#457) what was done may be lost, and only a Save
+     *  of the restarted game tells. */
+    forgetGame: (now = Date.now()): void => {
+      seen = NOTHING();
+      since = { at: now + SAVE_TRAVEL_MS, what: "game" };
+      publish.upgradesLeft(null);
+    },
+  };
+};
+
+export type AlchemyMemory = ReturnType<typeof createAlchemyMemory>;

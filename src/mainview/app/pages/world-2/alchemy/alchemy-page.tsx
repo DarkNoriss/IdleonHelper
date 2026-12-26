@@ -1,15 +1,17 @@
 // The Alchemy page (#648): its head, and one row per job in the order Alchemy
-// Auto plays them. It only shows; nothing here sends input to the game. It
-// paints from the Save at once, and the day's plan joins it from a worker.
+// Auto plays them. It paints from the Save at once, and the day's plan joins it
+// from a worker. Only a row's own button starts a Script.
 import { type ReactNode, useState } from "react";
 import { Alert } from "@/components/terminal/alert";
 import { useTickingAge } from "@/hooks/use-ticking-age";
 import { fmtAge } from "@/lib/format-age";
+import { bubbleLabel } from "@/shared/alchemy/bubble-labels";
 import { flatLevels } from "@/shared/alchemy/bubble-order";
 import { bubbleAt } from "@/shared/alchemy/bubbles";
 import { HIGHEST_VIAL } from "@/shared/alchemy/formulas";
 import type { AlchemySettings } from "@/shared/alchemy/settings";
 import type { AlchemyData } from "@/types/alchemy";
+import type { AlchemyPriceOff } from "@/types/scripts";
 import { AttemptsDetail, attemptsText } from "./attempts";
 import { CauldronsDetail, cauldronsText } from "./cauldrons";
 import { CoinsDetail, coinsText } from "./coins";
@@ -189,16 +191,41 @@ const Head = ({
   );
 };
 
+/** Bubbles that asked for something else than the app worked out. */
+const PricesOff = ({ off }: { off: readonly AlchemyPriceOff[] }) => (
+  <Alert className="mb-0" tone="warn">
+    The game's price was not the one worked out, so nothing was bought there
+    today. Start it again to have another try
+    {off.map(({ bubble, shown, worked }) => (
+      <div key={bubble}>
+        {bubbleAt(bubble) && bubbleLabel(bubbleAt(bubble)!)}: the game asks{" "}
+        {shown}, worked out {worked}
+      </div>
+    ))}
+  </Alert>
+);
+
+type GameProps = {
+  /** The button that runs a row's job once. */
+  buttons?: Partial<Record<RowKey, ReactNode>>;
+  pricesOff?: readonly AlchemyPriceOff[];
+};
+
+const NO_BUTTONS: NonNullable<GameProps["buttons"]> = {};
+
 /** The page of a state. */
 export const AlchemyView = ({
   savedAt = null,
   opened = "particles",
+  buttons = NO_BUTTONS,
+  pricesOff = [],
   ...props
-}: ViewProps & {
-  savedAt?: number | null;
-  /** The row open at first. */
-  opened?: RowKey | null;
-}) => {
+}: ViewProps &
+  GameProps & {
+    savedAt?: number | null;
+    /** The row open at first. */
+    opened?: RowKey | null;
+  }) => {
   const [open, setOpen] = useState(opened);
   const { alchemy, state } = props;
   return (
@@ -213,6 +240,7 @@ export const AlchemyView = ({
           The day could not be planned from this Save
         </Alert>
       )}
+      {pricesOff.length > 0 && <PricesOff off={pricesOff} />}
       <LeftToYou alchemy={alchemy} state={state} />
       <div className="overflow-hidden rounded-[5px] border border-border bg-panel">
         {ROWS.map(({ key, title, text, detail }) => {
@@ -224,31 +252,36 @@ export const AlchemyView = ({
               data-row={key}
               key={key}
             >
-              <button
-                aria-expanded={isOpen}
-                className="flex w-full items-start gap-2 px-3 py-2 text-left font-mono hover:bg-surface"
-                onClick={() => setOpen(isOpen ? null : key)}
-                type="button"
-              >
-                <span className="w-3 shrink-0 text-[12px] text-text-muted">
-                  {isOpen ? "▾" : "▸"}
-                </span>
-                <span className="w-[135px] shrink-0 text-[12px] text-foreground">
-                  {title}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span
-                    className={`block text-[12px] ${isIdle ? "text-text-dim" : "text-foreground"}`}
-                  >
-                    {now}
+              <div className="flex items-start">
+                <button
+                  aria-expanded={isOpen}
+                  className="flex min-w-0 flex-1 items-start gap-2 px-3 py-2 text-left font-mono hover:bg-surface"
+                  onClick={() => setOpen(isOpen ? null : key)}
+                  type="button"
+                >
+                  <span className="w-3 shrink-0 text-[12px] text-text-muted">
+                    {isOpen ? "▾" : "▸"}
                   </span>
-                  {more !== "" && (
-                    <span className="block text-[10.5px] leading-[1.5] text-text-dim">
-                      {more}
+                  <span className="w-[135px] shrink-0 text-[12px] text-foreground">
+                    {title}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span
+                      className={`block text-[12px] ${isIdle ? "text-text-dim" : "text-foreground"}`}
+                    >
+                      {now}
                     </span>
-                  )}
-                </span>
-              </button>
+                    {more !== "" && (
+                      <span className="block text-[10.5px] leading-[1.5] text-text-dim">
+                        {more}
+                      </span>
+                    )}
+                  </span>
+                </button>
+                {buttons[key] && (
+                  <div className="shrink-0 px-3 py-2">{buttons[key]}</div>
+                )}
+              </div>
               {isOpen && (
                 <div className="border-t border-border-soft bg-panel-2/40 px-4 py-3 font-mono">
                   {detail(props)}
@@ -265,10 +298,11 @@ export const AlchemyView = ({
 export const AlchemyPage = ({
   alchemy,
   ...rest
-}: Omit<ViewProps, "alchemy" | "state"> & {
-  alchemy: AlchemyData | null;
-  savedAt?: number | null;
-}) => {
+}: Omit<ViewProps, "alchemy" | "state"> &
+  GameProps & {
+    alchemy: AlchemyData | null;
+    savedAt?: number | null;
+  }) => {
   const state = useDay(alchemy, rest.settings);
   return alchemy === null ? (
     <Alert>no Alchemy to show: no Save yet, or one that cannot be read</Alert>

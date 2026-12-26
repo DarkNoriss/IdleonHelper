@@ -29,3 +29,15 @@ export const shownAmount = (amount: number): string => {
   const digits = amount < from * 10 ? 100 : amount < from * 100 ? 10 : 1;
   return `${Math.ceil(amount / (from / digits)) / digits}${unit}`;
 };
+
+const TIMES = new Map<string, number>(
+  UNITS.map(({ from, unit }) => [unit, from])
+);
+
+/** What a printed amount stands for: at most a digit more than the true one. */
+export const amountShown = (shown: string): number => {
+  const [, digits, unit = ""] = /^([\d.]+)([A-Z]*)$/.exec(shown) ?? [];
+  return digits === undefined
+    ? Number(shown)
+    : Number(digits) * (TIMES.get(unit) ?? 1);
+};

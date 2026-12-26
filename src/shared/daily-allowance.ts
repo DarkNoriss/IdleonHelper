@@ -1,6 +1,6 @@
 // What the game lets the player do only so many times a day, on plain data:
 // for the dashboard's tiles and for a Script that plays the day's jobs.
-import type { JewelCogsSeen, ScriptMap } from "@/types/scripts";
+import type { CountSeen, JewelCogsSeen, ScriptMap } from "@/types/scripts";
 import type { ParticlesBlockedBy } from "./alchemy/particle-upgrades";
 import { OPPONENTS } from "./minehead/tables";
 import { newestCount } from "./save-lag";
@@ -118,7 +118,7 @@ export const dailyOf = (numbers: DailyNumbers): Daily => {
       blockedBy: "unknown",
       lostAt,
       page: "world2/alchemy",
-      script: null,
+      script: { id: "world2.alchemy.alchemy", mode: "particles" },
     });
   }
   const jewelCogs = jewelCogsOf(numbers);
@@ -178,6 +178,22 @@ export const withJewelCogsSeen = (
   ...daily,
   allowances: daily.allowances.map((one) =>
     one.allowance === "jewelCogs"
+      ? {
+          ...one,
+          left: newestCount(seen, { left: one.left, at: daily.savedAt })!,
+        }
+      : one
+  ),
+});
+
+/** The same for the Particle upgrades, as Alchemy's `particles` mode saw them. */
+export const withParticleUpgradesSeen = (
+  daily: Daily,
+  seen: CountSeen | null
+): Daily => ({
+  ...daily,
+  allowances: daily.allowances.map((one) =>
+    one.allowance === "particleUpgrades"
       ? {
           ...one,
           left: newestCount(seen, { left: one.left, at: daily.savedAt })!,

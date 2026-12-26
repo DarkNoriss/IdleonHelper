@@ -6,12 +6,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { parseAlchemy } from "@/parsers/alchemy";
 import { DEFAULT_BUBBLE_WISHES } from "@/shared/alchemy/bubble-order";
 import * as rulesModule from "@/shared/alchemy/particle-upgrades";
+import { useUiPrefsStore } from "@/store/ui-prefs";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
 import {
   createBlockedReader,
   readBlocked,
 } from "./particles-blocked-off-thread";
-import { useParticlesBlocked } from "./use-particles-blocked";
+import { blockedJobOf, useParticlesBlocked } from "./use-particles-blocked";
 
 const list = (length: number, set: Record<number, unknown> = {}): unknown[] =>
   Object.assign(
@@ -59,6 +60,16 @@ describe("why no Particle upgrade can be used", () => {
     spy = rules;
     expect(renderToStaticMarkup(createElement(Probe))).toBe("<p>unknown</p>");
     expect(rules).not.toHaveBeenCalled();
+  });
+
+  it("goes by the count the tile shows, not by that of the Save", () => {
+    const settings = useUiPrefsStore.getState().alchemyAuto;
+    const none = { ...alchemy, particleUpgradesLeft: 0 };
+    expect(readBlocked(blockedJobOf(none, 0, settings))).toBeNull();
+    expect(readBlocked(blockedJobOf(none, 12, settings))).toBe(
+      "tooFewParticles"
+    );
+    expect(readBlocked(blockedJobOf(alchemy, 0, settings))).toBeNull();
   });
 
   it("comes from the worker, with nothing worked out here", async () => {

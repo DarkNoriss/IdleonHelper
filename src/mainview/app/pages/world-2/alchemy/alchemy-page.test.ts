@@ -761,3 +761,49 @@ describe("the Sample Save", () => {
     }
   });
 });
+
+describe("what the Script brings to the page", () => {
+  const withGame = (more: Partial<Parameters<typeof AlchemyView>[0]>): string =>
+    textOf(
+      renderToStaticMarkup(
+        createElement(AlchemyView, {
+          alchemy: LATE,
+          settings: ALCHEMY_DEFAULTS,
+          onSettings: () => {},
+          state: ready(LATE),
+          opened: null,
+          ...more,
+        })
+      )
+    );
+
+  it("has a row's button in that row", () => {
+    const html = renderToStaticMarkup(
+      createElement(AlchemyView, {
+        alchemy: LATE,
+        settings: ALCHEMY_DEFAULTS,
+        onSettings: () => {},
+        state: ready(LATE),
+        opened: null,
+        buttons: { particles: "Only this, once" },
+      })
+    );
+    const row = html.split('data-row="particles"')[1]!.split("data-row=")[0]!;
+    expect(row).toContain("Only this, once");
+    expect(html.split("Only this, once")).toHaveLength(2);
+  });
+
+  it("warns of a price that was not the one worked out", () => {
+    const off = {
+      bubble: flat("Laaarrrryyyy"),
+      shown: "2K particles and 19 liquid",
+      worked: "1K particles and 19 liquid",
+      at: 1,
+    };
+    const shown = withGame({ pricesOff: [off] });
+    expect(shown).toContain("nothing was bought there today");
+    expect(shown).toContain(off.shown);
+    expect(shown).toContain(off.worked);
+    expect(withGame({})).not.toContain("nothing was bought there");
+  });
+});

@@ -1,7 +1,7 @@
 // The Alchemy screen as a Script sees it (#636, #644, #697): its points, and
 // its states read from fixed pixels of a Frame (ADR 0064). A read is null when
 // it cannot be told: another screen, or something over it. Nothing may be
-// clicked on that answer. No Script uses it yet.
+// clicked on that answer.
 //
 // The places come from the game's code, and every picture and number drawn
 // there matched the Frames to the pixel.
@@ -35,6 +35,26 @@ export const TITLE_BAR = 32;
 
 export const ALCHEMY_TABS = ["brewing", "liquid", "vials", "payToWin"] as const;
 export type AlchemyTab = (typeof ALCHEMY_TABS)[number];
+
+/** In the middle of each tab's label. */
+export const TAB_CLICKS: Readonly<Record<AlchemyTab, Point>> = {
+  brewing: { x: 39, y: 70 },
+  liquid: { x: 122, y: 70 },
+  vials: { x: 205, y: 70 },
+  payToWin: { x: 288, y: 70 },
+};
+export const EXIT: Point = { x: 741, y: 70 };
+
+/** Of each cauldron, one page on and one back: the game's own places. The one
+ *  back is not drawn on page 1, and the one on turns only when the first Bubble
+ *  of the next page is found. */
+export const PAGE_ARROWS = [49, 233, 417, 601].map((x) => ({
+  on: { x, y: 122 },
+  back: { x, y: 165 },
+})) as readonly { on: Point; back: Point }[];
+
+/** On "Alternate Particle Upgrades": far from every button of a panel. */
+export const PARTICLE_CLICK: Point = { x: 644, y: 65 };
 
 const placeInRow = ({ cauldron, indexInCauldron }: Bubble): [number, number] =>
   BUBBLE_PLACES[CAULDRON_ORDER.indexOf(cauldron)]![indexInCauldron]!;
@@ -91,8 +111,8 @@ export const isNear = (value: number, wanted: number): boolean =>
 // ── The screen ──────────────────────────────────────────────────────────────
 
 /** On the edge of each tab's label. */
-const TAB_POINTS: Point[] = [9, 92, 175, 258].map((x) => ({ x, y: 52 }));
-const TAB_V = { picked: 195, other: 118 } as const;
+export const TAB_POINTS: Point[] = [9, 92, 175, 258].map((x) => ({ x, y: 52 }));
+export const TAB_V = { picked: 195, other: 118 } as const;
 
 const tabOf = (reads: SlotRead[]): AlchemyTab | null => {
   const picked = reads.map(({ hsv: { v } }) =>
@@ -104,7 +124,7 @@ const tabOf = (reads: SlotRead[]): AlchemyTab | null => {
     : null;
 };
 
-const DOT_POINTS: Point[] = [19, 203, 386, 569].flatMap((x) =>
+export const DOT_POINTS: Point[] = [19, 203, 386, 569].flatMap((x) =>
   Array.from({ length: DOTS }, (_, dot) => ({ x, y: 179 - 10 * dot }))
 );
 
@@ -112,13 +132,13 @@ const isDotLit = ({ s, v }: Hsv): boolean | null =>
   s > 60 && v > 120 ? true : s < 20 && isNear(v, 28) ? false : null;
 
 /** The "LEVEL" sign of a panel: the bright pixels of its middle, by cauldron. */
-const LEVEL_SIGN = [
+export const LEVEL_SIGN = [
   -1_850_093_184, 1_788_373_793, 1_740_649_776, -1_850_093_184,
 ];
 
 /** Where the sign of a panel can stand: once for each height the Bubbles of a
  *  cauldron give it. */
-const SIGNS = BUBBLE_PLACES.flatMap((places, cauldron) =>
+export const SIGNS = BUBBLE_PLACES.flatMap((places, cauldron) =>
   [...new Set(places.map(([, y]) => panelY(y)))].map((y) => ({
     cauldron,
     y,
@@ -148,6 +168,18 @@ const isOver = (sign: Sign, { x, y }: Point): boolean => {
     x < left + PANEL.width + 2 &&
     y >= sign.y - 2 &&
     y < sign.y + PANEL.height + 2
+  );
+};
+
+/** Whether the panel of an open Bubble takes, or may take, a click there. */
+export const isUnderPanel = (open: Bubble, { x, y }: Point): boolean => {
+  const corner = panelCorner(open);
+  const margin = 20;
+  return (
+    x >= corner.x - margin &&
+    x < corner.x + PANEL.width + margin &&
+    y >= corner.y - margin &&
+    y < corner.y + PANEL.height + margin
   );
 };
 
@@ -182,6 +214,8 @@ export type AlchemyScreen = {
   pages: (number | null)[];
   /** The Bubble whose panel is open. null when none shows, too. */
   open: Bubble | null;
+  /** Whether a panel shows, also one whose Bubble cannot be told. */
+  hasPanel: boolean;
 };
 
 /**
@@ -202,7 +236,12 @@ export const readAlchemy = async (
   ]);
   const tab = tabOf(reads.slice(0, TAB_POINTS.length));
   if (tab !== "brewing") {
-    return { tab, pages: CAULDRON_ORDER.map(() => null), open: null };
+    return {
+      tab,
+      pages: CAULDRON_ORDER.map(() => null),
+      open: null,
+      hasPanel: false,
+    };
   }
   const signs = SIGNS.filter(
     ({ cauldron }, i) =>
@@ -228,7 +267,12 @@ export const readAlchemy = async (
         : null;
   });
   const page = sign && pages[sign.cauldron];
-  return { tab, pages, open: page ? bubblesOf(page, sign)[0]! : null };
+  return {
+    tab,
+    pages,
+    open: page ? bubblesOf(page, sign)[0]! : null,
+    hasPanel: signs.length > 0,
+  };
 };
 
 // ── The panel of an open Bubble ─────────────────────────────────────────────
@@ -253,15 +297,15 @@ export const buttonLook = ({ h, s, v }: Hsv): ButtonLook | null =>
       : null;
 
 /** On "Particle" of "Alternate Particle Upgrades Left:". */
-const PARTICLE_TITLE = { x: 462, y: 53, mask: -761_209_924 } as const;
+export const PARTICLE_TITLE = { x: 462, y: 53, mask: -761_209_924 } as const;
 /** On the plate behind it, clear of the text, and its dark plum. */
-const PARTICLE_PLATE: Point[] = [
+export const PARTICLE_PLATE: Point[] = [
   { x: 350, y: 72 },
   { x: 395, y: 47 },
 ];
 const isPlum = ({ h, s, v }: Hsv): boolean =>
   isNear(h, 138) && isNear(s, 97) && isNear(v, 58);
-const PARTICLE_BUTTON: Point = { x: 620, y: 57 };
+export const PARTICLE_BUTTON: Point = { x: 620, y: 57 };
 
 /** On the coin left of the fragments. */
 const COIN = { dx: 82, dy: 180, mask: -462_001_642 } as const;
