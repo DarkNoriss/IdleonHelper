@@ -8,6 +8,7 @@ What the Save says about Bubbles, Vials, what they cost, the Particle upgrades o
 - **ITB**: IdleonToolbox at commit `e0840eadb4`, for the names of achievements.
 - The write-up of Bubbles is on the branch `research/alchemy-bubbles-save-and-formulas`, that of the rest in #634.
 - **#641**: a measurement on the Save's versions of five days, for the 11th character.
+- **#700**: a live check on 2026-12-26, one set of Bargain Tags and one normal upgrade, with a Save from before and after.
 
 Nothing else here was checked in the running game. Everything counts from 0.
 
@@ -24,7 +25,7 @@ Nothing else here was checked in the running game. Everything counts from 0.
 | `CauldronInfo[8]`                    | -              | Always empty in the Save: the game moves it to `CauldUpgLVs` and `CauldUpgXPs`                                                                            | N.js        | game code  | 2026-12-25 |
 | `CauldronInfo[9]`                    | 4 zeros        | Made, never read                                                                                                                                          | N.js        | game code  | 2026-12-25 |
 | `CauldronInfo[10][i]`                | int            | Times item `i` of the liquid shop was bought, since the reset for those that reset                                                                        | N.js        | game code  | 2026-12-25 |
-| `CauldronInfo[10][10]`               | int            | Bargain Tags bought since the daily reset; each makes the next x1.19 dearer                                                                               | N.js        | game code  | 2026-12-25 |
+| `CauldronInfo[10][10]`               | int            | Bargain Tags bought since the daily reset; each makes the next x1.19 dearer                                                                               | N.js, #700  | verified   | 2026-12-26 |
 | `CauldronInfo`, other                | -              | Not mapped here                                                                                                                                           | -           | unknown    | -          |
 | `CauldUpgLVs[4c + u]`                | int, level     | `c` 0 to 3: Boost `u` of a cauldron, 0 Speed, 1 Luck, 2 Cost, 3 Extra. `c` 4 to 7: a liquid, `u` 2 its Cap and 3 its Rate; 0 and 1 are not used           | N.js        | game code  | 2026-12-25 |
 | `CauldUpgXPs[4c + u]`                | number         | Progress of the same upgrade towards its next level                                                                                                       | N.js        | game code  | 2026-12-25 |
@@ -40,7 +41,7 @@ Nothing else here was checked in the running game. Everything counts from 0.
 | `CauldronJobs0[j][slot]`             | int            | The character in a place of cauldron (`j` 0 to 3) or liquid (4 to 7), -1 when empty. The parser reads `CauldronJobs1` only                                | N.js        | game code  | 2026-12-25 |
 | `CauldronBubbles[char][0..2]`        | string or 0    | The active Bubbles a character has equipped, letter and place, as `a2`. Not read                                                                          | N.js        | game code  | 2026-12-25 |
 | `OptLacc[32]`                        | string of 4    | One character a cauldron: `1` is an Ivory one. The number 0 until it is first written                                                                     | N.js        | game code  | 2026-12-25 |
-| `OptLacc[62]`                        | int            | Bargain Tags held. Any Bubble upgrade sets it to 0                                                                                                        | N.js        | game code  | 2026-12-25 |
+| `OptLacc[62]`                        | int            | Bargain Tags held. Any Bubble upgrade sets it to 0                                                                                                        | N.js, #700  | verified   | 2026-12-26 |
 | `OptLacc[123]`                       | int            | Dragonic liquid cauldrons owned, in the order of the liquids. The name is ITB's                                                                           | N.js        | game code  | 2026-12-25 |
 | `OptLacc[135]`                       | int            | Particle upgrades left today. The daily reset sets it to [the number a day](#particle-upgrades)                                                           | N.js        | game code  | 2026-12-25 |
 | `OptLacc[383]`                       | number         | Prisma fragments owned                                                                                                                                    | N.js        | game code  | 2026-12-25 |
@@ -117,6 +118,9 @@ The discounts multiply together:
 | `0.9`                          | Achievement 108                                            |
 
 - **A Bargain Tag** takes `round(1.19^n)` of liquid 2 and as much of liquid 3, `n` those bought since the daily reset. Eight give 89.99%, which the game shows as 90%: 15 of each liquid for the first eight of a day, 65 for the next, then 257 and 1,034.
+  - Seen live (#700): the first eight of a day took 1, 1, 1, 2, 2, 2, 3 and 3 of each, and the shop then asked 4. It showed 0, 25, 43.8, 57.8, 68.4, 76.3, 82.2, 86.7 and 90% off, one step a tag.
+  - Seen live (#700): the price of the upgrade with eight tags was the one worked out from the Save, a tenth of the one without. After the upgrade the shop showed 0% again, and the Save held no tag.
+  - The Save after it showed liquid 3 lower by the 15. Liquids 2 and 4 stood where they were before: they had filled up to their cap again (`guess`). So a Save does not always show what was taken of a liquid.
 - **A Bargain** is multiplied by Multorange, Premigreen or Severapurple (`i` = 16 of its cauldron) and, **only while a character of its class is played**, by Warriors Rule, Archer Or Bust or Mage Is Best (`i` = 1). By `CharacterClass_<char>` warriors are 7 to 17, archers 18 to 29, mages 30 to 41. Yellow Bargain has neither.
 - **Late on none of this matters**: without any discount a Bubble is at 1e9 by level 198, and with all of them at their limits by level 389.
 
@@ -124,7 +128,7 @@ The discounts multiply together:
 
 `D` is what Laaarrrryyyy (Kazam 9) gives, in percent.
 
-- Normal: `max(1, ceil(D / 100))` levels. Particle upgrade: `1 + floor(D / 100)`.
+- Normal: `max(1, ceil(D / 100))` levels. Particle upgrade: `1 + floor(D / 100)`. Seen live once (#700): one normal upgrade gave 4 levels, as many as this says for that account.
 - With the chance of what `D` has past its last whole 100, `1 + ceil(D / 100)` instead. The game rolls 1 to 100 and wants less than that rest, so the chance is up to 1% lower than shown.
 
 ### The multiplier of Prisma bubbles
