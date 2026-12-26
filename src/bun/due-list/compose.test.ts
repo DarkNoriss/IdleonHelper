@@ -18,6 +18,7 @@ const row = (kind: "short" | "step" = "short"): DueRow => ({
   script: { id: SCRIPT, jobs: "all" },
   due: () => null,
   spends: "nothing",
+  startsOn: false,
   page: "dashboard",
   summary: summaryLine("Made up", "done"),
   ...(kind === "short" ? { kind, step: null } : { kind }),
@@ -247,4 +248,11 @@ test("an entry the Save says nothing of is not known, with the reason", () => {
   expect(
     composeEntry(row(), { ...raw, error: "bad" }, seen).entry.why[0]
   ).toContain("bad");
+});
+
+test("says whether it is a Run or the Save that something is not due by", () => {
+  const byRun = compose([part()], { ends: [run()] }).entry;
+  expect(byRun).toMatchObject({ state: "not due", isByRun: true });
+  const bySave = compose([part({ state: "not due" })], { ends: [run()] }).entry;
+  expect(bySave).toMatchObject({ state: "not due", isByRun: false });
 });
