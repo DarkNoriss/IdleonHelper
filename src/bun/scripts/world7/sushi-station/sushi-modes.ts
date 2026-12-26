@@ -58,9 +58,14 @@ import type {
   SushiUpgradeBuy,
 } from "@/types/scripts";
 import type { Game, Target } from "../../../game/game";
+import { isCancellation } from "../../../game/protocol";
 import type { RunSave } from "../../../save/run-save";
 import type { SaveSnapshot } from "../../../save/save-holder";
-import type { CancellationToken } from "../../../utils/cancellation-token";
+import {
+  type CancellationToken,
+  OperationCancelledError,
+} from "../../../utils/cancellation-token";
+import { endsHere } from "../../_shared/away/go-away";
 import { noExit, type OnExit } from "../../define-script";
 import {
   type BoardRead,
@@ -81,7 +86,9 @@ import {
   turnMoveOff,
   turnTierVisionOn,
 } from "./station";
+import { createStationCleanups } from "./station-cleanups";
 import { SUSHI_DRAG_OPTIONS } from "./sushi-station-constants";
+import type { CycleTrip } from "./trip";
 
 export type { SushiMode, SushiSettings, SushiUpgradeBuy };
 export const SUSHI_MODES: readonly SushiMode[] = [
@@ -90,7 +97,11 @@ export const SUSHI_MODES: readonly SushiMode[] = [
   "wind",
   "park",
   "upgrade",
+  "home",
+  "last",
 ];
+/** The modes that work in the station once. */
+export type ManualMode = Exclude<SushiMode, "auto" | "home" | "last">;
 
 /**
  * Auto's confirmed purchases laid over the Save, kept across Runs (an Auto
@@ -195,8 +206,8 @@ export type ModeRun = {
   game: Game;
   save: RunSave;
   token: CancellationToken;
-  /** A manual mode; Auto's Cycle is `runAutoCycle`. */
-  mode: Exclude<SushiMode, "auto">;
+  /** Auto's Cycle is `runAutoCycle`. */
+  mode: ManualMode;
   log: ModeLog;
   now?: () => number;
   /** Where Frames with Unreadable Slots are kept. */
@@ -216,6 +227,9 @@ export type ModeRun = {
   /** Asked before the first input: throws while an unfinished Minehead game
    *  stands (ADR 0075). */
   noGameStands?: () => Promise<void>;
+  /** Takes the character to the station's town and back, as for a Cycle (#753,
+   *  ADR 0117); absent, it stands in the town already, and stays. */
+  trip?: CycleTrip;
 };
 
 const sushiText = (s: Sushi | "locked"): string =>
@@ -945,12 +959,10 @@ export const firstRead = async (
  * Wind) or `park` (sort descending over the owned Slots, never Merging).
  */
 export const runSushiMode = async (run: ModeRun): Promise<void> => {
-  const { game, token, mode } = run;
-  const now = run.now ?? Date.now;
+  const { mode } = run;
   const log: ModeLog = (level, msg) => run.log(level, `sushi-${mode}: ${msg}`);
 
-  const snapshot = run.save.latest();
-  const save = sushiSaveOf(snapshot);
+  const save = sushiSaveOf(run.save.latest());
   if (mode !== "park" && save === null) {
     log(
       "error",
@@ -969,6 +981,39 @@ export const runSushiMode = async (run: ModeRun): Promise<void> => {
   }
 
   await run.noGameStands?.();
+  if (run.trip === undefined) {
+    await playMode(run, log);
+    return;
+  }
+  const { onExit, runNow } = createStationCleanups(
+    run.game,
+    log,
+    run.onExit ?? noExit
+  );
+  await run.trip(async () => {
+    try {
+      await playMode({ ...run, onExit }, log);
+      await runNow();
+    } catch (error) {
+      if (isCancellation(error)) {
+        // The backend's own cancellation too is a stop to `goAway`.
+        throw new OperationCancelledError();
+      }
+      if (!endsHere(error)) {
+        await runNow();
+      }
+      throw error;
+    }
+  });
+};
+
+/** The mode's work in the station, from the World 7 town. */
+const playMode = async (run: ModeRun, log: ModeLog): Promise<void> => {
+  const { game, token, mode } = run;
+  const now = run.now ?? Date.now;
+  // Again: the trip can have waited for a newer one.
+  const snapshot = run.save.latest();
+  const save = sushiSaveOf(snapshot);
   if (!(await openStation(game, token, log))) {
     return;
   }

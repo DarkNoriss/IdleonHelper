@@ -28,8 +28,8 @@ import type { SushiPlanning } from "./planning-thread";
 import { SLOT_MOVE_WAIT_MS } from "./slot-layout";
 import { GLOVE, STATION_TABS } from "./station";
 import {
+  type ManualMode,
   runSushiMode,
-  type SushiMode,
   type SushiSettings,
   VERIFY_TIMEOUT_MS,
 } from "./sushi-modes";
@@ -63,7 +63,7 @@ const withSave = (steps: Recording["steps"], save: SaveSpec): Recording =>
   recording(steps, [saveRead(dir, save)]);
 
 const run = async (
-  mode: Exclude<SushiMode, "auto">,
+  mode: ManualMode,
   rec: Recording,
   token = createCancellationToken(),
   settings?: SushiSettings
