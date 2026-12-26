@@ -108,6 +108,8 @@ export const summaryLine =
         return `${name}: nothing was due, ${end.why}`;
       case "failed":
         return `${name}: failed, ${end.why}`;
+      case "away":
+        return `${name}: not done yet, ${end.why}`;
       case "moreToday":
         return `${name}: not over yet, ${end.why}`;
     }

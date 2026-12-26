@@ -3,6 +3,8 @@
 export type DailyStepState =
   /** Its switch is off: the player does it. */
   | "off"
+  /** With `againAt`: another Auto has the character, and it is asked for again
+   *  then. */
   | "waiting"
   /** Asked of the Queue, or the first one that will be. */
   | "next"

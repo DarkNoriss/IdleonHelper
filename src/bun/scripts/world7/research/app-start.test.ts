@@ -250,7 +250,7 @@ describe("a character that another Auto has off its map", () => {
     const { nextRunAt, work } = await runResearchAuto(app.deps);
     expect(app.input()).toEqual([]);
     expect(nextRunAt - app.deps.now()).toBe(5 * MIN);
-    expect(work).toEqual({ kind: "failed", why: AWAY, mayTryAgain: true });
+    expect(work).toEqual({ kind: "away", why: AWAY });
   });
 
   test("goes home first when Research has a way home of its own", async () => {
@@ -273,7 +273,7 @@ describe("a character that another Auto has off its map", () => {
     app.deps.awayFor = (character) => (character === CHARACTER ? AWAY : null);
     const { work } = await runResearchAuto(app.deps);
     expect(app.input()).toEqual([]);
-    expect(work).toEqual({ kind: "failed", why: AWAY, mayTryAgain: true });
+    expect(work).toEqual({ kind: "away", why: AWAY });
     expect(onDisk()).toEqual(other);
   });
 });

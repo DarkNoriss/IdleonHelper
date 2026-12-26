@@ -12,7 +12,7 @@ import {
   type TestBackend,
 } from "../../../game/test-backend";
 import { createFrameGame } from "../../_shared/testing/frame-game";
-import type { Price } from "./alchemy-screen";
+import { isWithoutPanel, type Price } from "./alchemy-screen";
 import { readCharacterList } from "./character-list";
 import {
   readBargainTag,
@@ -250,6 +250,28 @@ describe.skipIf(!hasBackend())("the panels of Alchemy", () => {
         await readBargainTag(game),
         await readShelf(game),
       ]).toEqual([null, null, null, null, null]);
+    }
+  });
+
+  test("tells that no panel is open from one whose title is covered", async () => {
+    for (const frame of ["closed", "tab-liquid", "shop-1"]) {
+      expect([frame, await isWithoutPanel(on(frame))]).toEqual([frame, true]);
+    }
+    for (const frame of [
+      "cauldron-power",
+      "cauldron-quicc",
+      "cauldron-high-iq",
+      "cauldron-kazam",
+      "liquid-1",
+      "liquid-2",
+      "liquid-3",
+      "liquid-4",
+      "panels-covered",
+      "covered",
+      "power-1",
+      "shop-tag",
+    ]) {
+      expect([frame, await isWithoutPanel(on(frame))]).toEqual([frame, false]);
     }
   });
 

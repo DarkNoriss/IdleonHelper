@@ -2,28 +2,22 @@
 // character ends on its own map with AUTO as it was, by the same go-away as
 // Research and Minehead.
 
-import { type AwayDeps, goAway } from "../../_shared/away/go-away";
+import { type Away, type AwayDeps, goAway } from "../../_shared/away/go-away";
 import {
   beforeTrip,
   type BeforeTripDeps,
+  CharacterIsAway,
   type JourneyDeps,
   journeyOf,
 } from "../../_shared/away/journey";
 import type { BackFromBefore } from "../../_shared/away/way-home";
 
-/** Plays the work in the World 7 town and brings the character back. What the
- *  work throws is thrown again; so is why there is no trip, with nothing
- *  played. */
-export type CycleTrip = (work: () => Promise<void>) => Promise<void>;
-
-/** Another Auto has the character off its map: nothing was sent, and nothing
- *  went wrong. */
-export class CharacterIsAway extends Error {
-  constructor(why: string) {
-    super(why);
-    this.name = "CharacterIsAway";
-  }
-}
+/** Plays the work in the World 7 town and brings the character back, unless the
+ *  work says that it stays (ADR 0116). What the work throws is thrown again; so
+ *  is why there is no trip, with nothing played. */
+export type CycleTrip = (
+  work: (stays: Away["stays"]) => Promise<void>
+) => Promise<void>;
 
 /** What the log adds when a Run stops with the character off its map. */
 export const WAY_HOME_TEXT =
@@ -53,15 +47,15 @@ export const createCycleTrip =
     if (away !== null) {
       throw new CharacterIsAway(away);
     }
-    const stays = await goAway(
+    const noTrip = await goAway(
       { ...deps, ...back },
       journey,
-      async ({ goToTown }) => {
+      async ({ goToTown, stays }) => {
         await goToTown();
-        await work();
+        await work(stays);
       }
     );
-    if (stays !== null) {
-      throw new Error(stays);
+    if (noTrip !== null) {
+      throw new Error(noTrip);
     }
   };

@@ -4,12 +4,20 @@
 // Both clicks are switches. A second one on what is picked drops it, and one on
 // a character that is already there takes it off. So a click goes out only on a
 // screen that reads otherwise, and what is picked is read again with the list.
+//
+// Nothing here may press what stands on an open panel: BREW and DECANT spend,
+// and the points that open some of the cauldrons and liquids lie under the
+// panels of others. `keepOffPanels` holds such a click back by itself.
 
 import { postName } from "../../../../shared/alchemy/post-words";
 import type { AlchemyPost } from "../../../../types/alchemy";
 import type { Point } from "../../../game/game";
 import { type ReachState, reachState } from "../../_shared/reach-state";
-import { type AlchemyTab, readAlchemy } from "./alchemy-screen";
+import {
+  type AlchemyTab,
+  isWithoutPanel,
+  readAlchemy,
+} from "./alchemy-screen";
 import {
   CHARACTERS_ON_PAGE,
   type CharacterList,
@@ -126,7 +134,9 @@ const covers = (open: Station, { x, y }: Point): boolean => {
   );
 };
 
-/** What is picked on the tab of this kind; null when it cannot be told. */
+/** What is picked on the tab of this kind; null when it cannot be told. "none"
+ *  only where the screen shows that no panel is open: one whose title is
+ *  covered for a moment still takes a click. */
 const readPicked = async (
   { game }: Pick<ScreenDeps, "game">,
   at: Station["at"]
@@ -148,15 +158,70 @@ const readPicked = async (
       ? { at: "cauldron", cauldron: open.cauldron }
       : { at: "liquid", liquid: open.liquid };
   }
-  const { tab, hasPanel } = await readAlchemy(game);
-  return tab === TABS[at] && !hasPanel ? "none" : null;
+  const { tab } = await readAlchemy(game);
+  return tab === TABS[at] && (await isWithoutPanel(game)) ? "none" : null;
+};
+
+const KINDS = {
+  brewing: "cauldron",
+  liquid: "liquid",
+  payToWin: "sigil",
+  vials: null,
+} as const satisfies Record<AlchemyTab, Station["at"] | null>;
+
+/** Below the tabs and left of the list of characters. */
+const isWherePanelsOpen = ({ x, y }: Point): boolean => x < 760 && y >= 90;
+
+const checkClear = async (deps: ScreenDeps, point: Point): Promise<void> => {
+  const open = await steady<Station | "none">(deps, async () => {
+    const { tab } = await readAlchemy(deps.game);
+    const kind = tab && KINDS[tab];
+    return (
+      (kind && (await readPicked(deps, kind))) ??
+      new Unread("whether a panel is open")
+    );
+  });
+  if (open === "none") {
+    return;
+  }
+  // Beside its own panel, but close to it.
+  const own = pointOf(open);
+  const isOwn = own.x === point.x && own.y === point.y;
+  if (!isOwn && covers(open, point)) {
+    throw new CannotTell(
+      `the panel of ${postName(open)} lies over the next click, which was not sent`
+    );
+  }
+};
+
+/** The same deps, but no click and no drag goes out where a panel is open, or
+ *  may be: not on BREW, DECANT or a box, nor on a place with a character. */
+export const keepOffPanels = <D extends ScreenDeps>(deps: D): D => {
+  const { game } = deps;
+  const check = async (points: readonly Point[]): Promise<void> => {
+    for (const point of points.filter(isWherePanelsOpen)) {
+      await checkClear(deps, point);
+    }
+  };
+  const guarded: ScreenDeps["game"] = {
+    ...game,
+    click: async (point, options) => {
+      await check([point]);
+      return game.click(point, options);
+    },
+    drag: async (from, to, ...more) => {
+      await check([from, to]);
+      return game.drag(from, to, ...more);
+    },
+  };
+  return { ...deps, game: guarded };
 };
 
 const press = async (
   deps: ScreenDeps,
   step: string,
   wanted: string,
-  state: Pick<ReachState<string>, "read" | "click">
+  state: Pick<ReachState<string>, "read" | "click" | "from">
 ): Promise<void> => {
   const {
     answer,
@@ -189,23 +254,30 @@ export const pickStation = async (
     const picked = await readPicked(deps, station.at);
     return picked && postKey(picked);
   };
-  const open = await steady(
-    deps,
-    async () =>
-      (await readPicked(deps, station.at)) ?? new Unread("what is picked")
-  );
-  if (
-    open !== "none" &&
-    postKey(open) !== postKey(station) &&
-    covers(open, click)
-  ) {
-    await press(deps, `close ${postName(open)}`, "none", {
-      read,
-      click: pointOf(open),
-    });
+  const look = (isDone?: (picked: Station | "none") => boolean) =>
+    steady<Station | "none">(
+      deps,
+      async () =>
+        (await readPicked(deps, station.at)) ?? new Unread("what is picked"),
+      isDone
+    );
+  const isInWay = (picked: Station | "none"): boolean =>
+    picked !== "none" &&
+    postKey(picked) !== postKey(station) &&
+    covers(picked, click);
+
+  let open = await look();
+  if (open !== "none" && isInWay(open)) {
+    const step = `close ${postName(open)}`;
+    await press(deps, step, "none", { read, click: pointOf(open) });
+    open = await look((picked) => !isInWay(picked));
+    if (isInWay(open)) {
+      throw new CannotTell(`${step}: a panel is still open`);
+    }
   }
   await press(deps, `pick ${postName(station)}`, postKey(station), {
     read,
+    from: postKey(open),
     click,
   });
 };
@@ -246,20 +318,27 @@ export const turnList = async (
   return readPage(deps);
 };
 
+/** The character's row reads as before: the clicks were lost, or all places
+ *  there are taken. */
+export class RowStays extends CannotTell {}
+
 /**
  * Sends a character to what is picked, and gives the post that its row names
- * then. A late click may have taken it off again: then that is "none".
+ * then. A late click may have taken it off again: then that is "none". It
+ * clicks only while the row names `from`: another post there is the answer,
+ * without a click.
  */
 export const sendCharacter = async (
   deps: ScreenDeps,
   character: number,
+  from: AlchemyPost,
   station: Station
-): Promise<AlchemyPost> => {
+): Promise<{ post: AlchemyPost; clicks: number }> => {
   const page = pageOfCharacter(character);
   const step = `send character ${character + 1} to ${postName(station)}`;
   await turnList(deps, page);
   let post: AlchemyPost | null = null;
-  const { answer, clicks } = await reachState(deps, {
+  const { answer, clicks, state } = await reachState(deps, {
     // Never on another page, nor with another thing picked.
     read: async () => {
       const picked = await readPicked(deps, station.at);
@@ -275,19 +354,20 @@ export const sendCharacter = async (
       return postKey(row);
     },
     isThere: (at) => at === postKey(station),
+    from: postKey(from),
     click: characterPoint(character),
     options: SHORT_CLICK,
   });
   if (answer === "unchanged") {
-    throw new CannotTell(
+    throw new RowStays(
       `${step}: its row stays the same after ${clicks} clicks, all places there may be taken`
     );
   }
   if (post === null) {
     throw new CannotTell(`${step}: its row does not read`);
   }
-  if (answer === "unknown" && clicks === 0) {
+  if (state === null && clicks === 0) {
     throw new CannotTell(`${step}: what is picked does not read`);
   }
-  return post;
+  return { post, clicks };
 };

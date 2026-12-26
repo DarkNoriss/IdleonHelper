@@ -62,6 +62,8 @@ export type PostsRequest = {
   particleUpgradesADay: number | null;
   /** As the game shows it, null when it was not read. */
   sigilsCharge: boolean | null;
+  /** Characters that keep their place. */
+  stays?: readonly number[];
 };
 
 /** What goes into Cap and Rate, by what all the other jobs of the day leave. */
@@ -180,6 +182,7 @@ const answer = (request: AlchemyRequest): AlchemyAnswer => {
       ...NOTHING_SEEN,
       particleUpgradesADay,
       sigilsCharge: request.sigilsCharge,
+      stays: request.stays,
     }).posts;
   }
   if (request.ask === "vials") {

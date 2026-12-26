@@ -67,7 +67,13 @@ import type { AnswerTo, LookRequest } from "./planning-job";
 import { type PostsDeps, postsJob } from "./posts-mode";
 import { type PrismaDeps, prismaJob } from "./prisma-mode";
 import { type VialsDeps, vialsJob } from "./vials-mode";
-import { closeAlchemy, openAlchemy, openTab, type ScreenDeps } from "./way-in";
+import {
+  CLAIM_FROM_Y,
+  closeAlchemy,
+  openAlchemy,
+  openTab,
+  type ScreenDeps,
+} from "./way-in";
 
 export type JobDeps = ParticlesDeps &
   BubblesDeps &
@@ -507,7 +513,10 @@ export const runAlchemyAuto = async (given: AutoDeps): Promise<AlchemyRun> => {
   let stop: unknown = null;
   try {
     // Looked for before anything is opened over it.
-    inside = { ...inside, ...(await keepOffGiftBar(deps.game)) };
+    inside = {
+      ...inside,
+      ...(await keepOffGiftBar(deps.game, CLAIM_FROM_Y)),
+    };
     await orNoWay(() => openAlchemy(deps));
     for (const part of parts) {
       await playPart(part);

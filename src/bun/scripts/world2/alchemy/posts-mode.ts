@@ -17,16 +17,22 @@ import {
   HIGHEST_TIER,
   SIGILS,
 } from "../../../../shared/alchemy/sigils";
-import type { AlchemyData, AlchemyPost } from "../../../../types/alchemy";
+import type {
+  AlchemyData,
+  AlchemyPost,
+  AlchemyWorker,
+} from "../../../../types/alchemy";
 import { CHARACTERS_ON_PAGE } from "./character-list";
 import { type Prepare, runOnce } from "./job";
 import type { AlchemyMemory } from "./memory";
 import { readOpenSigil } from "./pay-to-win-screen";
 import type { AnswerTo, PostsRequest } from "./planning-job";
 import {
+  keepOffPanels,
   pageOfCharacter,
   pickStation,
   postKey,
+  RowStays,
   sendCharacter,
   type Station,
   tabOfStation,
@@ -95,9 +101,11 @@ const isSigilDue = (
     return missing <= charging * hours * sigilRate.atLeast * MOST_OVER_LEAST;
   });
 
+/** `stays` are left where they are: the list does not tell where that is. */
 const planNow = async (
   { memory, now, plan, save }: PostsDeps,
-  settings: AlchemySettings
+  settings: AlchemySettings,
+  stays: ReadonlySet<number> = new Set()
 ): Promise<Situation | string> => {
   const latest = save.latest();
   if (latest === null) {
@@ -123,6 +131,7 @@ const planNow = async (
       wishes: wishesOf(settings),
       particleUpgradesADay: parseParticleUpgrades(latest.save).aDay,
       sigilsCharge,
+      stays: [...stays],
     }),
   };
 };
@@ -171,7 +180,9 @@ const allStations = ({
 export const nextStep = (
   situation: Situation,
   leftOut: ReadonlySet<number>,
-  last: Station | null
+  last: Station | null,
+  /** By `postKey`: more is taken there than the list shows. */
+  full: ReadonlySet<string> = new Set()
 ): Step | null => {
   const { alchemy, plan } = situation;
   const moves = plan.moves.filter(({ character }) => !leftOut.has(character));
@@ -180,7 +191,7 @@ export const nextStep = (
       ({ post }) => post !== null && postKey(post) === postKey(station)
     ).length;
   const isFree = (station: Station) =>
-    taken(station) < placesOf(alchemy, station);
+    !full.has(postKey(station)) && taken(station) < placesOf(alchemy, station);
 
   const open = moves.filter(
     (move): move is PostMove & Step => move.to !== "none" && isFree(move.to)
@@ -198,7 +209,9 @@ export const nextStep = (
   if (step) {
     return step;
   }
-  const wanted = new Set(moves.map(({ to }) => postKey(to)));
+  const wanted = new Set(
+    moves.flatMap(({ to }) => (to === "none" ? [] : [postKey(to)]))
+  );
   const blocker = moves.find(
     ({ from, to }) => to === "none" || wanted.has(postKey(from))
   );
@@ -212,10 +225,15 @@ export const nextStep = (
 
 // ── In the game ─────────────────────────────────────────────────────────────
 
-/** Reads where everybody works, off every page of the list. */
+/** Reads where everybody works, off every page of the list. A row that does not
+ *  read changes nothing that is known: that character stays where it is until
+ *  a later look tells. It says where the list differs from `before`: should
+ *  most rows do, then the list has not the order of the Save. */
 const readPosts = async (
   deps: PostsDeps,
-  characters: readonly number[]
+  characters: readonly number[],
+  unread: Set<number>,
+  before: readonly AlchemyWorker[] = []
 ): Promise<void> => {
   const { log, memory, now } = deps;
   const pages = [...new Set(characters.map(pageOfCharacter))];
@@ -231,6 +249,18 @@ const readPosts = async (
           log(
             "warn",
             `character ${character + 1} is left alone: ${row === null ? "its row does not read" : "the list does not show it"}`
+          );
+        }
+        if (row === null) {
+          unread.add(character);
+          continue;
+        }
+        unread.delete(character);
+        const post = before.find((one) => one.character === character)?.post;
+        if (post && row !== "empty" && postKey(row) !== postKey(post)) {
+          log(
+            "info",
+            `the list has character ${character + 1} at ${postName(row)}, the Save at ${postName(post)}`
           );
         }
         memory.sawPost(character, row === "empty" ? null : row, now());
@@ -267,10 +297,12 @@ const moveThem = async (
   deps: PostsDeps,
   settings: AlchemySettings,
   characters: readonly number[],
+  unread: Set<number>,
   moved: Moved,
   leftOut: Set<number>
 ): Promise<string> => {
   const { log, memory, now } = deps;
+  const full = new Set<string>();
   const tries = new Map<number, number>();
   let inDoubt = 0;
   let picked: Station | null = null;
@@ -286,9 +318,14 @@ const moveThem = async (
       await pickStation(deps, to);
       picked = to;
     }
-    const post = await sendCharacter(deps, character, to);
+    const { post, clicks } = await sendCharacter(deps, character, from, to);
     memory.sawPost(character, post, now());
-    if (postKey(post) !== postKey(from)) {
+    if (clicks === 0 && !moved.has(character)) {
+      log(
+        "info",
+        `character ${character + 1} was not clicked: the list has it at ${postName(post)}, not at ${postName(from)}`
+      );
+    } else if (postKey(post) !== postKey(from)) {
       moved.set(character, {
         from: moved.get(character)?.from ?? from,
         to: post,
@@ -298,23 +335,25 @@ const moveThem = async (
 
   let hasMoved = false;
   for (let round = 1; ;) {
-    const situation = await planNow(deps, settings);
+    const situation = await planNow(deps, settings, unread);
     if (typeof situation === "string") {
       return situation;
     }
     const { plan } = situation;
-    const step = nextStep(situation, leftOut, picked);
+    const step = nextStep(situation, leftOut, picked, full);
     if (step === null) {
       if (hasMoved && round < MOST_ROUNDS) {
         // A click that came late may have changed a row after it was read.
         round++;
         hasMoved = false;
-        await readPosts(deps, characters);
+        await readPosts(deps, characters, unread);
         continue;
       }
       return plan.moves.length > 0
         ? `${times(plan.moves.length, "character")} could not be moved`
-        : plan.because === null
+        : unread.size > 0
+          ? `${times(unread.size, "character")} stayed, as the list does not read there`
+          : plan.because === null
           ? "all done"
           : POSTS_BECAUSE[plan.because];
     }
@@ -332,6 +371,14 @@ const moveThem = async (
         "warn",
         `leave character ${step.character + 1} out: ${error.message}`
       );
+      if (
+        error instanceof RowStays &&
+        situation.alchemy.workers.some(({ post }) => post === null)
+      ) {
+        // Where one works is not known: it may have the last place there.
+        full.add(postKey(step.to));
+        continue;
+      }
       inDoubt++;
       if (inDoubt === MOST_IN_DOUBT) {
         throw new Error(
@@ -389,10 +436,12 @@ export const postsJob =
     const characters = alchemy.workers.map(({ character }) => character);
     const moved: Moved = new Map();
     const leftOut = new Set<number>();
+    const unread = new Set<number>();
     let looks = 0;
     let why = "it did not finish";
     return {
-      play: async (inside) => {
+      play: async (opened) => {
+        const inside = keepOffPanels(opened);
         if (has("sigils")) {
           await raiseSigils(inside);
           looks++;
@@ -400,8 +449,15 @@ export const postsJob =
         }
         if (has("characters")) {
           why = "it did not finish";
-          await readPosts(inside, characters);
-          why = await moveThem(inside, settings, characters, moved, leftOut);
+          await readPosts(inside, characters, unread, alchemy.workers);
+          why = await moveThem(
+            inside,
+            settings,
+            characters,
+            unread,
+            moved,
+            leftOut
+          );
           looks++;
         }
       },
@@ -412,6 +468,7 @@ export const postsJob =
             ([character, { from, to }]) =>
               `character ${character + 1} from ${postName(from)} to ${postName(to)}`
           );
+        const stayed = leftOut.size + unread.size;
         const count = `moved ${times(all.length, "character")}`;
         log(
           "info",
@@ -422,8 +479,8 @@ export const postsJob =
         return {
           why: has("characters") ? `${count}: ${why}` : why,
           // With nobody left out, a look at the list is all there was to do.
-          did: leftOut.size > 0 ? all.length : looks,
-          leftOut: leftOut.size,
+          did: stayed > 0 ? all.length : looks,
+          leftOut: stayed,
           rose: [],
         };
       },
