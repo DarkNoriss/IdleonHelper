@@ -21,8 +21,8 @@ import type { AlchemyData, AlchemyPost } from "../../../../types/alchemy";
 import { watchFrozen } from "../../_shared/frozen-game";
 import { CHARACTERS_ON_PAGE } from "./character-list";
 import type { AlchemyMemory } from "./memory";
-import type { AnswerTo, PostsRequest } from "./planning-job";
 import { readOpenSigil } from "./pay-to-win-screen";
+import type { AnswerTo, PostsRequest } from "./planning-job";
 import {
   pageOfCharacter,
   pickStation,

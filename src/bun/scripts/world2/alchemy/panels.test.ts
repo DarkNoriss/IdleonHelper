@@ -302,7 +302,14 @@ describe.skipIf(!hasBackend())("the panels of Alchemy", () => {
     expect(await readCharacterList(on("characters-red"))).toEqual({
       sigilsCharge: false,
       page: 3,
-      rows: [{ at: "sigil", sigil: 11 }, "none", "empty", "empty", "empty", "empty"],
+      rows: [
+        { at: "sigil", sigil: 11 },
+        "none",
+        "empty",
+        "empty",
+        "empty",
+        "empty",
+      ],
     });
     expect(await readCharacterList(on("closed"))).toEqual({
       sigilsCharge: null,
