@@ -12,6 +12,7 @@ import { delay } from "../utils/cancellation-token";
 import {
   advance,
   DAY_S,
+  failed,
   HOUR,
   IDS,
   MINUTE,
@@ -162,5 +163,73 @@ describe("the button's plan does not put the Auto back", () => {
     expect(ran).toEqual(["bake auto", "paint last", "sweep auto"]);
     expect(app.step("paint").state).toBe("skipped");
     expect(app.autos()).toEqual([]);
+  });
+});
+
+// The Cycle is the Auto's own look: no plan asked for it (#772).
+describe("a Cycle in progress that the plan did not ask for counts as the step's work", () => {
+  /** The list does not hear that the Cycle did it before that has ended. */
+  const startCycle = async (options: Parameters<typeof startToday>[0] = {}) => {
+    const app = await startToday(options);
+    const itemId = app.enqueue("bake");
+    await advance(500);
+    expect(app.ran).toEqual(["bake"]);
+    const stopAtHome = () => endWithLastRun(app.engine, itemId, ["last"]);
+    return { app, stopAtHome };
+  };
+
+  test("with the Daily Auto on: the step waits, and the next one comes after the last Run", async () => {
+    const { app, stopAtHome } = await startCycle();
+    app.says.bake = "not due";
+    app.daily.setOn(true);
+    stopAtHome();
+    await advance(100);
+    expect(app.step("bake")).toMatchObject({
+      state: "next",
+      why: expect.stringContaining("last Run"),
+    });
+    await advance(MINUTE);
+    expect(app.ran).toEqual(["bake", "bake:last", "sweep", "paint"]);
+    expect(app.step("bake").state).toBe("nothingDue");
+  });
+
+  test("one that failed leaves the step skipped, as its Auto is off", async () => {
+    const { app, stopAtHome } = await startCycle({
+      ends: { bake: [failed()] },
+    });
+    app.daily.setOn(true);
+    stopAtHome();
+    await advance(MINUTE);
+    expect(app.ran).toEqual(["bake", "bake:last", "sweep", "paint"]);
+    expect(app.step("bake")).toMatchObject({
+      state: "skipped",
+      why: expect.stringContaining("its Auto is off"),
+    });
+  });
+
+  test("the button pressed after it borrows no Auto for a second Cycle", async () => {
+    const { app, stopAtHome } = await startCycle();
+    app.says.bake = "not due";
+    stopAtHome();
+    app.daily.runNow();
+    await advance(MINUTE);
+    expect(app.ran).toEqual(["bake", "bake:last", "sweep", "paint"]);
+    expect(app.step("bake").state).toBe("nothingDue");
+  });
+
+  test("the Daily Auto turned on after it starts the Auto anew, which plays nothing before the last Run", async () => {
+    const { app, stopAtHome } = await startCycle();
+    app.says.bake = "not due";
+    stopAtHome();
+    app.daily.setOn(true);
+    await advance(MINUTE);
+    // Its own look may come once its step is over.
+    expect(app.ran.slice(0, 4)).toEqual([
+      "bake",
+      "bake:last",
+      "sweep",
+      "paint",
+    ]);
+    expect(app.step("bake").state).toBe("nothingDue");
   });
 });
