@@ -54,6 +54,14 @@ export type Away = {
   /** Takes it to the World 7 town, from whatever map it stands on; throws when
    *  it does not get there. */
   goToTown: () => Promise<void>;
+  /**
+   * The last thing the work says, for an Auto whose next Run comes right after
+   * (#758, ADR 0116): the character stays where it stands, with AUTO off and
+   * its record kept, and that Run brings it home. False when it stands where
+   * the Run ends anyway: then AUTO is set back as ever. Work that fails after
+   * it brings the character home all the same.
+   */
+  stays: (why: string) => boolean;
 };
 
 /** A character left off its own map: where it is, and how it was there. */
@@ -116,7 +124,7 @@ const autoAfterRestart = async (
 /**
  * Takes the active character off its map for `work` and brings it back.
  * Returns why it goes nowhere, with no input that changes anything, or null
- * once it is back. A failure brings it back and is thrown again. So is a game
+ * once it is back, or stays because the work said so. A failure brings it back and is thrown again. So is a game
  * menu that does not close before it has left; the way home goes on with one.
  */
 export const goAway = async (
@@ -287,6 +295,16 @@ export const goAway = async (
     return null;
   };
 
+  let isStaying = false;
+  const staysHere = (why: string): boolean => {
+    if (at === end) {
+      return false;
+    }
+    log("info", `the character stays in ${mapName(at)}: ${why}`);
+    isStaying = true;
+    return true;
+  };
+
   const goToTown = async (): Promise<void> => {
     if (at !== TOWN) {
       log("info", `go to ${mapName(TOWN)}`);
@@ -345,6 +363,7 @@ export const goAway = async (
         go,
         isOn: (map) => isOnMap(teleporter, map),
         goToTown,
+        stays: staysHere,
       });
     } catch (error) {
       if (endsHere(error)) {
@@ -357,7 +376,10 @@ export const goAway = async (
       await goHome();
       throw error;
     }
-    await goHome();
+    // The record and the way home both stay as they are for the next Run.
+    if (!isStaying) {
+      await goHome();
+    }
     return null;
   } catch (error) {
     // Neither sends more input: the log says how things were left.

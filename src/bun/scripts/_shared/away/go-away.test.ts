@@ -13,7 +13,7 @@ import {
   type SimOptions,
   type SimState,
 } from "../../world7/research/testing/game-sim";
-import { goAway, type Journey, type Stranded } from "./go-away";
+import { type Away, goAway, type Journey, type Stranded } from "./go-away";
 
 const HOME = 305;
 const TOWN = townOf(7);
@@ -80,10 +80,11 @@ const setUp = (
     autoLines: () => sim.logs.filter((line) => line.startsWith("info: AUTO ")),
     cleared: () => cleared,
     worked: () => worked,
-    go: () =>
-      goAway(deps, journey, async ({ goToTown }) => {
-        await goToTown();
+    go: (last: (away: Away) => Promise<void> = async () => {}) =>
+      goAway(deps, journey, async (away) => {
+        await away.goToTown();
         worked++;
+        await last(away);
       }),
   };
 };
@@ -326,5 +327,52 @@ describe("AUTO that cannot be told for the game menu", () => {
     ]);
     expect(run.seen).toEqual([]);
     expect(run.records.at(-1)).toMatchObject(KEPT);
+  });
+});
+
+describe("work that says the character stays (#758)", () => {
+  const LEFT = { character: CHARACTER, on: [TOWN], home: HOME, auto: "on" };
+  const said: boolean[] = [];
+  const stays = async (away: Away): Promise<void> => {
+    said.push(away.stays("more comes at once"));
+  };
+
+  test("ends the Run where it stands, with the record and the way home kept", async () => {
+    said.length = 0;
+    const run = setUp();
+    expect(await run.go(stays)).toBeNull();
+    expect(said).toEqual([true]);
+    expect(run.state).toMatchObject({
+      map: TOWN,
+      auto: "off",
+      teleportedTo: [TOWN],
+    });
+    expect(run.records.at(-1)).toEqual(LEFT as Stranded);
+    expect(run.seen).toEqual(["before on"]);
+    expect(run.logs.at(-1)).toBe(
+      "info: the character stays in Shimmerfin Grove: more comes at once"
+    );
+  });
+
+  test("comes home when the work fails after it", async () => {
+    const run = setUp();
+    await expect(
+      run.go(async (away) => {
+        away.stays("more comes at once");
+        throw new Error("a click was lost");
+      })
+    ).rejects.toThrow("a click was lost");
+    expect(run.state).toMatchObject({ map: HOME, auto: "on" });
+    expect(run.records.at(-1)).toBeNull();
+  });
+
+  test("changes nothing where the Run ends anyway: AUTO is set back", async () => {
+    said.length = 0;
+    const run = setUp({ map: TOWN });
+    expect(await run.go(stays)).toBeNull();
+    expect(said).toEqual([false]);
+    expect(run.state).toMatchObject({ map: TOWN, auto: "on" });
+    expect(run.records.at(-1)).toBeNull();
+    expect(run.logs.join()).not.toContain("the character stays");
   });
 });

@@ -129,7 +129,8 @@ import {
   delay,
   OperationCancelledError,
 } from "../../../utils/cancellation-token";
-import { endsHere } from "../../_shared/away/go-away";
+import { type Away, endsHere } from "../../_shared/away/go-away";
+import { CharacterIsAway } from "../../_shared/away/journey";
 import { FrozenFrames } from "../../_shared/back-off";
 import {
   type AutoResult,
@@ -191,7 +192,7 @@ import {
   upgradeOverlay,
 } from "./sushi-modes";
 import { SUSHI_CLICK_OPTIONS } from "./sushi-station-constants";
-import { CharacterIsAway, type CycleTrip } from "./trip";
+import type { CycleTrip } from "./trip";
 
 /** A failed Cycle comes back this long after it ends (ADR 0012). */
 export const FAILED_CYCLE_RETRY_MINUTES = 5;
@@ -297,6 +298,13 @@ export const shownCreations = (
         );
       });
 
+/**
+ * The character stays in the town when the next Cycle is due within this time
+ * of a Cycle's end (#758, ADR 0116): a trip home and out again, with its wait
+ * for a Save, can take as long. The owner's choice.
+ */
+export const STAY_IN_TOWN_MS = 5 * 60_000;
+
 /** Cook-then-Burst rounds in one Cycle at most; a guard. */
 export const MAX_ROUNDS = 50;
 
@@ -384,6 +392,12 @@ export type AutoRun = {
    * the character stands in the town already, and stays.
    */
   trip?: CycleTrip;
+  /**
+   * What the Queue has before this item's own next Run at that time, or null
+   * when that Run comes next (`ScriptContext`). Only then may the character
+   * stay in the town between two Cycles; absent, it always comes home.
+   */
+  beforeNextRun?: ((at: number) => string | null) | undefined;
   /** Waits between looks (the Knowledge tab); defaults to `Bun.sleep`. */
   pause?: (ms: number) => Promise<void>;
   /**
@@ -2437,10 +2451,30 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
   let ending = null as CycleEnding | null;
   /** Why the Cycle failed in the station: the trip home can fail after it. */
   let cause = null as string | null;
-  const playAway = async (): Promise<void> => {
+  /** Keeps the character in the town for a next Cycle that comes soon and
+   *  right after this one (ADR 0116). */
+  const stayFor = (played: CycleEnding, stays: Away["stays"]): void => {
+    const wait = played.nextCycleAt - now();
+    if (wait > STAY_IN_TOWN_MS || run.beforeNextRun === undefined) {
+      return;
+    }
+    const due = `the next Cycle is due ${wait < 1000 ? "at once" : `in ${duration(wait)}`}`;
+    const before = run.beforeNextRun(played.nextCycleAt);
+    if (before !== null) {
+      log("info", `${due}, but the character does not stay for it: ${before}`);
+    } else if (stays(due)) {
+      ending = {
+        ...played,
+        why: `${played.why}; the character stays in the town until then`,
+      };
+    }
+  };
+  const playAway: Parameters<CycleTrip>[0] = async (stays) => {
     try {
-      ending = await play();
+      const played = await play();
+      ending = played;
       await cleanUpInStation();
+      stayFor(played, stays);
     } catch (error) {
       if (isCancellation(error)) {
         // The backend's own cancellation too is a stop to `goAway`.
@@ -2512,7 +2546,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         "failed",
         now() + FAILED_CYCLE_RETRY_MINUTES * 60_000,
         why,
-        { kind: "failed", why: error.message, mayTryAgain: true }
+        { kind: "away", why: error.message }
       );
     }
     const isStop = error instanceof CycleStop;

@@ -40,7 +40,12 @@ import type { MineheadBuy } from "@/types/scripts";
 import type { SaveSnapshot } from "../../../save/save-holder";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { endsHere, goAway } from "../../_shared/away/go-away";
-import { beforeTrip, isLeft, journeyOf } from "../../_shared/away/journey";
+import {
+  beforeTrip,
+  CharacterIsAway,
+  isLeft,
+  journeyOf,
+} from "../../_shared/away/journey";
 import { FrozenFrames } from "../../_shared/back-off";
 import { lookForGame } from "../../_shared/unfinished-game";
 import type { AutoResult, WorkEnd } from "../../define-script";
@@ -534,6 +539,8 @@ export const runMineheadAuto = async (
   let cause = null as string | null;
   let stop: unknown = null;
   let ended = "done" as MineheadCycleEnd;
+  /** Another Auto has the character: nothing was played. */
+  let isAway = false;
   /** Whether it came to its end with tries left. */
   let hasMore = false;
   /** Set when the Run ends with nothing done. */
@@ -611,7 +618,7 @@ export const runMineheadAuto = async (
     }
     const away = deps.awayFor(journey.character);
     if (away !== null) {
-      throw new Error(away);
+      throw new CharacterIsAway(away);
     }
     if (isTripDue(verdicts)) {
       const account = deps.account();
@@ -693,6 +700,7 @@ export const runMineheadAuto = async (
           : memory.state().unfinished !== null
             ? "stands"
             : "failed";
+      isAway = error instanceof CharacterIsAway;
       const message = errorMessage(error);
       failures.push(
         ...(cause === null || cause === message ? [] : [cause]),
@@ -729,10 +737,12 @@ export const runMineheadAuto = async (
     log("info", `it went wrong, so it runs again in ${waitMinutes} minutes`);
     return comeBack(
       { kind: ended, waitMinutes },
-      hasMore
-        ? { kind: "moreToday", why: `tries are left, and ${why}` }
-        : // A number that did not read in too many Runs ends the day.
-          failedWork(why ?? ended, decideNow().play.why.kind !== "unread"),
+      isAway
+        ? { kind: "away", why: why ?? ended }
+        : hasMore
+          ? { kind: "moreToday", why: `tries are left, and ${why}` }
+          : // A number that did not read in too many Runs ends the day.
+            failedWork(why ?? ended, decideNow().play.why.kind !== "unread"),
       `The last Run went wrong: ${why}`,
       why
     );

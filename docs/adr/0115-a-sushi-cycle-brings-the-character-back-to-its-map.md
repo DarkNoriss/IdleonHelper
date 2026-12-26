@@ -1,6 +1,6 @@
 # A Sushi Cycle brings the character back to its map
 
-_#740. Extends ADR 0055 (the shared way off a map and back) and ADR 0110 (its record on disk) to the Sushi Station's **Auto**._
+_#740. Extends ADR 0055 (the shared way off a map and back) and ADR 0110 (its record on disk) to the Sushi Station's **Auto**. Amended by ADR 0116: the character stays in the town when the next **Cycle** comes right after._
 
 **Auto** took the active character to the World 7 town for a **Cycle** and left it there with the station open. A character that fought with AUTO on stood in the town from the first **Cycle** on, and an Auto that ran after it took the town for the character's own map.
 

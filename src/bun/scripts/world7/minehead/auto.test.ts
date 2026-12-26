@@ -723,7 +723,10 @@ describe("a Run that does not come to its end", () => {
     run.noInput();
     expect(run.comesBackIn(next)).toBe(5);
     expect(run.auto.state()?.failure).toBe("Research has the character");
-    expect(next.work).toEqual(failed("Research has the character"));
+    expect(next.work).toEqual({
+      kind: "away",
+      why: "Research has the character",
+    });
   });
 
   test("after a Game restart it does nothing before a Save of that game", async () => {
