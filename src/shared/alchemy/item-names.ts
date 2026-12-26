@@ -1,6 +1,6 @@
-/** The names the game shows for the materials of Bubbles, by its own item name.
- *  Treasures, spices and the items of Worlds 6 and 7 have none in its table of
- *  items. */
+/** The names the game shows for the items of Bubbles and Vials, by its own item
+ *  name (N.js). Treasures, spices and the items a feature keeps in a field of
+ *  its own have none in its table of items. */
 const NAMES: Readonly<Record<string, string>> = {
   Copper: "Copper Ore",
   Grasslands1: "Spore Cap",
@@ -99,6 +99,51 @@ const NAMES: Readonly<Record<string, string>> = {
   Bug12: "Ladybug",
   SpiD1: "Royal Yolk",
   Tree14: "Seaweed Logs",
+  CopperBar: "Copper Bar",
+  Grasslands3: "Bean Slices",
+  Jungle2: "Snake Skin",
+  Forest1: "Glublin Ear",
+  Forest3: "Bullfrog Horn",
+  Sewers2: "Rats Tail",
+  DesertA2: "Megalodon Tooth",
+  SnowA1: "Floof Ploof",
+  Critter1A: "Poison Froge",
+  SnowB2: "Mamooth Tusk",
+  SnowB3: "Pen",
+  SnowB5: "Snow Ball",
+  Critter7: "Bunny",
+  SnowC4: "Contact Lense",
+  Refinery5: "Purple Salt",
+  Critter9: "Honker",
+  GalaxyA1: "Purple Mush Cap",
+  Fish6: "Sand Shark",
+  GalaxyB3: "Tongue Bone",
+  GalaxyB4: "Crumpled Wrapper",
+  GalaxyC1b: "Pearler Shell",
+  Fish8: "Kraken",
+  LavaA1: "Suggma Ashes",
+  LavaA5b: "Hampter",
+  DreadloBar: "Dreadlo Bar",
+  LavaB3: "Orange Slice",
+  Marble: "Marble Ore",
+  Tree11: "Willow Logs",
+  Fish13: "Equinox Fish",
+  Bug11: "Dream Particulate",
+  SpiA2: "Rice Cake",
+  Fish12: "Caulifish",
+  SpiB1: "Leafy Branch",
+  GodshardBar: "Godshard Bar",
+  SpiC2: "Eviscerated Chunk",
+  SpiD3: "Royal Headpiece",
+  Critter11: "Tuttle",
+  Spelunking0: "Chapter One",
+  w7A3: "Earl Tail",
+  Spelunking2: "Chapter Three",
+  w7A5: "Scaled Fragment",
+  w7A12: "Guardian Mace",
+  w7B12b: "Pirate Ship Figurine",
+  Spelunking5: "Chapter Six",
+  w7B10: "Magmaspike",
 };
 
 /** The name in the game, or the game's own item name where it is not known. */

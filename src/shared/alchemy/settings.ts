@@ -2,9 +2,11 @@
  *  as plain lists, and gives it to the planner as wishes. */
 import { DEFAULT_BUY_WISHES } from "./bubble-buys";
 import { type BubbleGoal, DEFAULT_BUBBLE_GOALS } from "./bubble-order";
-import { bubbleAt } from "./bubbles";
+import { BUBBLES, bubbleAt } from "./bubbles";
 import { type AlchemyWishes, DEFAULT_ALCHEMY_WISHES } from "./day-plan";
+import type { Kept } from "./materials";
 import { DEFAULT_PRISMA_ORDER } from "./prisma-order";
+import { VIALS } from "./vials";
 
 export type AlchemySettings = {
   /** The most wanted first. */
@@ -15,6 +17,14 @@ export type AlchemySettings = {
   /** Percent: see `BuyWishes`. */
   stopAt: number;
   mostOfHeld: number;
+  /** By the place in `VIALS`. */
+  skippedVials: readonly number[];
+  /** What no Vial, Vial attempt or normal upgrade takes, by the game's own item
+   *  name. */
+  keep: Kept;
+  /** Percent, and characters: see `AlchemyWishes`. */
+  coinShare: number;
+  perCauldron: number;
 };
 
 export const ALCHEMY_DEFAULTS: AlchemySettings = {
@@ -23,13 +33,34 @@ export const ALCHEMY_DEFAULTS: AlchemySettings = {
   prismaOrder: DEFAULT_PRISMA_ORDER,
   stopAt: DEFAULT_BUY_WISHES.stopAt,
   mostOfHeld: DEFAULT_BUY_WISHES.mostOfHeld,
+  skippedVials: [],
+  keep: {},
+  coinShare: DEFAULT_ALCHEMY_WISHES.coinShare,
+  perCauldron: DEFAULT_ALCHEMY_WISHES.perCauldron,
 };
+
+/** The items an amount can be kept of: all that Vials and Bubbles take. */
+export const KEEPABLE_ITEMS: readonly string[] = [
+  ...new Set([
+    ...VIALS.map(({ item }) => item),
+    ...BUBBLES.flatMap(({ material }) => (material ? [material.item] : [])),
+  ]),
+];
+
+/** The places of an Ivory cauldron, the most there are. */
+const MOST_PLACES = 4;
 
 export const isPercent = (value: unknown): value is number =>
   Number.isInteger(value) && Number(value) >= 1 && Number(value) <= 100;
 
 export const isGoalLevel = (value: unknown): value is number =>
   Number.isSafeInteger(value) && Number(value) >= 1;
+
+export const isKept = (value: unknown): value is number =>
+  Number.isSafeInteger(value) && Number(value) >= 1;
+
+export const isPerCauldron = (value: unknown): value is number =>
+  Number.isInteger(value) && Number(value) >= 0 && Number(value) <= MOST_PLACES;
 
 const canBePrisma = (flatIndex: number): boolean =>
   bubbleAt(flatIndex)?.active === false;
@@ -39,8 +70,17 @@ const canBePrisma = (flatIndex: number): boolean =>
 export const settingsOf = (
   stored?: Partial<AlchemySettings>
 ): AlchemySettings => {
-  const { goals, skippedBubbles, prismaOrder, stopAt, mostOfHeld } =
-    stored ?? {};
+  const {
+    goals,
+    skippedBubbles,
+    prismaOrder,
+    stopAt,
+    mostOfHeld,
+    skippedVials,
+    keep,
+    coinShare,
+    perCauldron,
+  } = stored ?? {};
   return {
     goals: Array.isArray(goals)
       ? (goals as BubbleGoal[]).filter(
@@ -62,6 +102,20 @@ export const settingsOf = (
     mostOfHeld: isPercent(mostOfHeld)
       ? mostOfHeld
       : ALCHEMY_DEFAULTS.mostOfHeld,
+    skippedVials: Array.isArray(skippedVials)
+      ? [...new Set(skippedVials as number[])].filter(
+          (vial) => Number.isInteger(vial) && VIALS[vial] !== undefined
+        )
+      : ALCHEMY_DEFAULTS.skippedVials,
+    keep: Object.fromEntries(
+      Object.entries(keep ?? {}).filter(
+        ([item, amount]) => KEEPABLE_ITEMS.includes(item) && isKept(amount)
+      )
+    ),
+    coinShare: isPercent(coinShare) ? coinShare : ALCHEMY_DEFAULTS.coinShare,
+    perCauldron: isPerCauldron(perCauldron)
+      ? perCauldron
+      : ALCHEMY_DEFAULTS.perCauldron,
   };
 };
 
@@ -70,12 +124,20 @@ export const wishesOf = ({
   skippedBubbles,
   stopAt,
   mostOfHeld,
+  skippedVials,
+  keep,
+  coinShare,
+  perCauldron,
 }: AlchemySettings): AlchemyWishes => ({
   ...DEFAULT_ALCHEMY_WISHES,
   goals,
   skipped: new Set(skippedBubbles),
   stopAt,
   mostOfHeld,
+  skippedVials: new Set(skippedVials),
+  keep,
+  coinShare,
+  perCauldron,
 });
 
 /** A list with one entry `by` places further down, at most to an end. */

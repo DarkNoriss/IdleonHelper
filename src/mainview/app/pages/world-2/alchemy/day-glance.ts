@@ -14,7 +14,11 @@ import {
   type OrderedBubble,
 } from "@/shared/alchemy/bubble-order";
 import type { Bubble } from "@/shared/alchemy/bubbles";
-import { planAlchemyDay, type SeenInGame } from "@/shared/alchemy/day-plan";
+import {
+  type DayPlan,
+  planAlchemyDay,
+  type SeenInGame,
+} from "@/shared/alchemy/day-plan";
 import {
   bonusValue,
   canTakeParticles,
@@ -26,6 +30,7 @@ import {
 import type { ParticlePlan } from "@/shared/alchemy/particle-upgrades";
 import { type AlchemySettings, wishesOf } from "@/shared/alchemy/settings";
 import type { AlchemyData, BubbleDiscounts, Cauldron } from "@/types/alchemy";
+import { readVials, uncountedItems, type VialsGlance } from "./jobs-glance";
 
 export type Liquids = { liquid: number; amount: number }[];
 
@@ -87,12 +92,18 @@ export type NormalGlance = {
   notBought: { why: NotBought; count: number }[];
 };
 
-export type DayGlance = {
+export type DayGlance = Pick<
+  DayPlan,
+  "posts" | "payToWin" | "cauldrons" | "stored" | "overflow" | "attempts"
+> & {
   /** null when the Save does not say how many are left. */
   particles: ParticlesGlance | null;
   normal: NormalGlance;
   order: OrderRow[];
   leftOut: LeftOutRow[];
+  vials: VialsGlance;
+  /** Items to open the storage for once. */
+  uncounted: string[];
 };
 
 export type DayJob = {
@@ -197,7 +208,11 @@ const countReasons = (
 
 export const readDay = ({ alchemy, settings }: DayJob): DayGlance => {
   const wishes = wishesOf(settings);
-  const plan = planAlchemyDay(alchemy, wishes, NOTHING_SEEN);
+  const plan = planAlchemyDay(alchemy, wishes, {
+    ...NOTHING_SEEN,
+    // As if the day began with this Save.
+    coinsAtFirstLook: alchemy.coins,
+  });
   const { extraLevels, discounts } = alchemy;
   const now = flatLevels(alchemy.bubbleLevels);
   const start = { levels: now, extraLevels };
@@ -262,5 +277,13 @@ export const readDay = ({ alchemy, settings }: DayJob): DayGlance => {
         level: now[flatIndex] ?? null,
         why,
       })),
+    posts: plan.posts,
+    payToWin: plan.payToWin,
+    cauldrons: plan.cauldrons,
+    stored: plan.stored,
+    overflow: plan.overflow,
+    vials: readVials(alchemy, plan.vials, wishes.keep),
+    uncounted: uncountedItems(alchemy, plan),
+    attempts: plan.attempts,
   };
 };

@@ -4,7 +4,6 @@
 import { join } from "node:path";
 import { Utils } from "electrobun/bun";
 import { errorMessage } from "@/shared/error-message";
-import { ALL_JOBS, type MineheadSwitches } from "@/shared/minehead/due";
 import type { PlayedGame } from "@/shared/minehead/played-game";
 import { activeCharacterIndex } from "../../../../parsers/characters";
 import { openSave } from "../../../../parsers/save-values";
@@ -23,14 +22,13 @@ import {
   createKeptStranded,
   LEFT_CHARACTER_FILE,
 } from "../../_shared/away/kept-stranded";
+import { createLeftCharacter } from "../../_shared/away/left-character";
 import {
   createSessionStore,
   type SessionStore,
 } from "../../_shared/session-store";
 import { refuseInGame } from "../../_shared/unfinished-game";
-import { researchKeepsWayHome } from "../research/app-memory";
 import { createMineheadAutoMemory } from "./auto-memory";
-import { createLeftCharacter } from "./left-character";
 import { savedOf } from "./minehead-account";
 import { createMineheadMemory } from "./minehead-memory";
 import { createStateStore } from "./state-store";
@@ -115,43 +113,6 @@ export const playedGames = (): SessionStore<PlayedGame> =>
 export const mineheadAuto = createMineheadAutoMemory((state) =>
   setState("mineheadAuto", state)
 );
-
-/** Why Minehead Auto may not move the character now: Research took it off its
- *  map, and its next Run brings it back. null when it may. */
-export const researchHasCharacter = (): string | null => {
-  const research = getState("researchAuto");
-  const isQueued = getState("queue").queue.some(
-    ({ itemId }) => itemId === research?.sessionId
-  );
-  return researchKeepsWayHome() || (isQueued && research?.leftFrom != null)
-    ? "Research took the character off its map and brings it back first"
-    : null;
-};
-
-/** The same for Research Auto, which Minehead Auto keeps from this character.
- *  With both of its jobs switched off Minehead Auto brings nothing back. */
-export const mineheadHasCharacter = (character: number): string | null => {
-  const left = leftCharacter.get();
-  if (
-    left?.character !== character ||
-    left.on.every((map) => map === left.home)
-  ) {
-    return null;
-  }
-  const item = getState("queue").queue.find(
-    ({ itemId }) => itemId === leftCharacter.itemId()
-  );
-  if (item === undefined) {
-    return null;
-  }
-  const { play, buy } = {
-    ...ALL_JOBS,
-    ...(item.args[1] as Partial<MineheadSwitches> | undefined),
-  };
-  return play || buy
-    ? "Minehead took the character off its map and brings it back first"
-    : null;
-};
 
 /** For a Script that clears the screen: throws, with no input sent, when an
  *  unfinished game stands or that cannot be told. */
