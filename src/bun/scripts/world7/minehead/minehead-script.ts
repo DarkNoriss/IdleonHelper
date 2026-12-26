@@ -145,7 +145,7 @@ export default defineScript<MineheadArgs, AutoResult | undefined>({
         await closeScreen(deps);
       }
       await closeLavaMessage(game, token, log);
-      await closePanels(game, token, log);
+      return closePanels(game, token, log);
     };
     const finish = () =>
       finishGame({ ...deps, planning: () => planning().forGame() });
