@@ -2158,7 +2158,7 @@ describe("a borrowed Auto that is told to run once more and end", () => {
     return app;
   };
 
-  test.each<[string, End, string, number]>([
+  test.each<[string, End, "done" | "failed", number]>([
     ["did its work", { kind: "done" }, "done", 0],
     ["failed for good", failed(false), "failed", 1],
   ])(
@@ -2207,6 +2207,45 @@ describe("a borrowed Auto that is told to run once more and end", () => {
     app.unblock();
     await advance(5000);
     expect(app.ran).toEqual(["bake", "bake:last"]);
+    expect(app.autos()).toEqual([]);
+  });
+
+  test.each<[string, End, object]>([
+    ["is done", { kind: "done" }, { state: "done", failures: 0 }],
+    ["failed for good", failed(false), { state: "failed", failures: 1 }],
+    ["did a part", { onlyJobs: ["bread"] }, { state: "waiting", parts: 1 }],
+  ])(
+    "its last Run counts as no Run, failure or part of a step that %s, also when the game freezes under it",
+    async (_, end, record) => {
+      const app = await startAndEnd({
+        ends: { bake: [end] },
+        startsOver: false,
+      });
+      app.says.bake = "not due";
+      await advance(1000);
+      expect(app.ran).toEqual(["bake", "bake:last"]);
+      const before = onDisk().day!.steps.bake!;
+      expect(before).toMatchObject(record);
+      void app.engine.cutOff({ frozeAt: Date.now() });
+      await advance(5000);
+      expect(app.ran).toEqual(["bake", "bake:last", "sweep", "paint"]);
+      expect(onDisk().day!.steps.bake).toEqual(before);
+      expect(app.autos()).toEqual([]);
+    }
+  );
+
+  test("the plan asks for its next step before that last Run has played", async () => {
+    const app = await startAndEnd({});
+    app.block(true);
+    await advance(1000);
+    expect(app.ran).toEqual(["bake"]);
+    expect(app.step("sweep").state).toBe("next");
+    expect(app.autos()).toEqual(["sweep", "bake"]);
+    app.unblock();
+    await advance(5000);
+    // What was asked for last goes first.
+    expect(app.ran).toEqual(["bake", "sweep", "bake:last", "paint"]);
+    expect(app.steps()).toEqual({ bake: "done", sweep: "done", paint: "done" });
     expect(app.autos()).toEqual([]);
   });
 
