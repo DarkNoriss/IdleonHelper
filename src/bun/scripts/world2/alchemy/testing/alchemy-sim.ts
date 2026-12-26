@@ -231,6 +231,8 @@ export type SimOptions = {
   loses?: (click: string, nth: number) => boolean;
   /** How long after it is sent a click counts, ms. */
   late?: (click: string, nth: number) => number;
+  /** Whether a click never lands before one that was sent earlier. */
+  keepsOrder?: boolean;
   /** Called before a click counts, by its name. */
   onClick?: (click: string, state: SimState) => void;
   /** Reads that something covers: "tab", "panel", "level", "left", "price",
@@ -356,7 +358,7 @@ export const createAlchemySim = (options: SimOptions) => {
   let tabSince = clock;
   let pickedAt = 0;
   /** Clicks on their way. */
-  let coming: { at: number; click: string }[] = [];
+  let coming: { at: number; click: string; point: Point }[] = [];
   const logs: string[] = [];
   const isCovered = (read: string) => options.covered?.(read, state) ?? false;
   const payToWin =
@@ -1578,8 +1580,12 @@ export const createAlchemySim = (options: SimOptions) => {
   const land = () => {
     const now = coming.filter(({ at }) => at <= clock);
     coming = coming.filter(({ at }) => at > clock);
-    for (const { click } of now) {
-      act(click);
+    for (const { click, point } of now) {
+      // What it hits is told when it lands: a panel may lie there by then.
+      const isOnStation = [...CAULDRON_POINTS, ...LIQUID_POINTS].some((one) =>
+        same(one, point)
+      );
+      act(isOnStation ? nameOf(point) : click);
     }
   };
 
@@ -1610,7 +1616,9 @@ export const createAlchemySim = (options: SimOptions) => {
         state.clicks.push(click);
         const nth = state.clicks.filter((one) => one === click).length;
         if (!options.loses?.(click, nth)) {
-          coming.push({ at: clock + (options.late?.(click, nth) ?? 0), click });
+          const at = clock + (options.late?.(click, nth) ?? 0);
+          const last = Math.max(at, ...coming.map((one) => one.at));
+          coming.push({ at: options.keepsOrder ? last : at, click, point });
           land();
         }
       },

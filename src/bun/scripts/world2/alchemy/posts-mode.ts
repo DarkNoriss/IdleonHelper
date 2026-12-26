@@ -28,6 +28,7 @@ import type { AlchemyMemory } from "./memory";
 import { readOpenSigil } from "./pay-to-win-screen";
 import type { AnswerTo, PostsRequest } from "./planning-job";
 import {
+  ClickUnseen,
   keepOffPanels,
   pageOfCharacter,
   pickStation,
@@ -234,8 +235,9 @@ const readPosts = async (
   characters: readonly number[],
   unread: Set<number>,
   before: readonly AlchemyWorker[] = []
-): Promise<void> => {
+): Promise<Map<number, AlchemyPost>> => {
   const { log, memory, now } = deps;
+  const listed = new Map<number, AlchemyPost>();
   const pages = [...new Set(characters.map(pageOfCharacter))];
   for (const page of pages) {
     const { rows, sigilsCharge } = await turnList(deps, page);
@@ -264,9 +266,13 @@ const readPosts = async (
           );
         }
         memory.sawPost(character, row === "empty" ? null : row, now());
+        if (row !== "empty") {
+          listed.set(character, row);
+        }
       }
     }
   }
+  return listed;
 };
 
 /** Opens the fourth tab for as long as the full Sigils need to rise. */
@@ -303,6 +309,8 @@ const moveThem = async (
 ): Promise<string> => {
   const { log, memory, now } = deps;
   const full = new Set<string>();
+  /** Clicked, without a sight of what it did, by where they stood. */
+  const unseen = new Map<number, AlchemyPost>();
   const tries = new Map<number, number>();
   let inDoubt = 0;
   let picked: Station | null = null;
@@ -346,8 +354,21 @@ const moveThem = async (
         // A click that came late may have changed a row after it was read.
         round++;
         hasMoved = false;
-        await readPosts(deps, characters, unread);
+        const listed = await readPosts(deps, characters, unread);
+        for (const [character, from] of unseen) {
+          const to = listed.get(character);
+          if (to) {
+            unseen.delete(character);
+            moved.set(character, {
+              from: moved.get(character)?.from ?? from,
+              to,
+            });
+          }
+        }
         continue;
+      }
+      if (unseen.size > 0) {
+        return `the click on ${times(unseen.size, "character")} went out, but the list does not read what it did`;
       }
       return plan.moves.length > 0
         ? `${times(plan.moves.length, "character")} could not be moved`
@@ -371,9 +392,13 @@ const moveThem = async (
         "warn",
         `leave character ${step.character + 1} out: ${error.message}`
       );
+      if (error instanceof ClickUnseen) {
+        unseen.set(step.character, step.from);
+      }
       if (
         error instanceof RowStays &&
-        situation.alchemy.workers.some(({ post }) => post === null)
+        (unread.size > 0 ||
+          situation.alchemy.workers.some(({ post }) => post === null))
       ) {
         // Where one works is not known: it may have the last place there.
         full.add(postKey(step.to));
