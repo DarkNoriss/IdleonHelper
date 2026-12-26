@@ -11,6 +11,9 @@ const state: AppState = {
     isDayKnown: false,
     canRunNow: false,
     steps: [],
+    shorts: [],
+    gapMinutes: 15,
+    nextVisit: null,
   },
   queue: {
     engineState: "idle",

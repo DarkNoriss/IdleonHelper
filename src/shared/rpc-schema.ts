@@ -97,6 +97,8 @@ export type AppRPC = {
         params: { entryId: string; on: boolean };
         response: void;
       };
+      /** The shortest gap between two visits for short entries (#676). */
+      dailyGapSet: { params: { minutes: number }; response: void };
       /** What is left of today's Daily plan, now (#675). */
       dailyRunNow: { params: void; response: void };
       appIsDev: { params: void; response: boolean };

@@ -2,7 +2,11 @@
 import { describe, expect, it } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { DailyAutoState, DailyStepShown } from "@/shared/daily-auto";
+import type {
+  DailyAutoState,
+  DailyShortShown,
+  DailyStepShown,
+} from "@/shared/daily-auto";
 import { DailyAutoBlockView } from "./daily-auto-block";
 
 const NOW = 1_800_000_000_000;
@@ -19,6 +23,16 @@ const step = (given: Partial<DailyStepShown> = {}): DailyStepShown => ({
   isTriedAgain: false,
   ...given,
 });
+const short = (given: Partial<DailyShortShown> = {}): DailyShortShown => ({
+  id: "buildings",
+  name: "Buildings",
+  page: "world3/construction",
+  spends: "refinery salts",
+  isOn: true,
+  state: "notDue",
+  why: null,
+  ...given,
+});
 const render = (given: Partial<DailyAutoState> = {}, isPaused = false) =>
   renderToStaticMarkup(
     createElement(DailyAutoBlockView, {
@@ -29,6 +43,9 @@ const render = (given: Partial<DailyAutoState> = {}, isPaused = false) =>
         isDayKnown: true,
         canRunNow: false,
         steps: [step()],
+        shorts: [short()],
+        gapMinutes: 15,
+        nextVisit: null,
         ...given,
       },
       isPaused,
@@ -36,6 +53,7 @@ const render = (given: Partial<DailyAutoState> = {}, isPaused = false) =>
       onOn: () => {},
       onSwitch: () => {},
       onRunNow: () => {},
+      onGap: () => {},
       open: () => {},
     })
   );
@@ -113,6 +131,41 @@ describe("the Daily Auto on the dashboard", () => {
     expect(render({ isOn: false, problem: "button-late" })).toContain(
       "press the button again"
     );
+  });
+
+  it("says when the next visit comes, and for what", () => {
+    const names = ["Buildings", "Flags"];
+    const inTen = { at: NOW + 600_000, names, atMost: false };
+    expect(render({ nextVisit: inTen })).toContain(
+      "next visit: in about 10 min, for Buildings, Flags"
+    );
+    expect(render({ nextVisit: { ...inTen, atMost: true } })).toContain(
+      "in at most 10 min"
+    );
+    expect(render({ nextVisit: { ...inTen, at: null } })).toContain(
+      "as soon as the game is free"
+    );
+    expect(render()).toContain("next visit: not known yet");
+    expect(render({ shorts: [short({ state: "now" })] })).toContain(
+      "a visit is on its way"
+    );
+    expect(render({ isOn: false, plan: "off" })).toContain("no visit comes");
+    expect(
+      render({ shorts: [short({ isOn: false, state: "off" })] })
+    ).toContain("no short entry is switched on");
+  });
+
+  it("shows each short entry with what keeps it, and the gap", () => {
+    const html = render({
+      gapMinutes: 45,
+      shorts: [
+        short({ state: "due", why: "its Daily step will do it: Construction" }),
+        short({ id: "flags", isOn: false, state: "off" }),
+      ],
+    });
+    expect(html).toContain("its Daily step will do it: Construction");
+    expect(html).toContain('data-short-state="off"');
+    expect(html).toMatch(/<option[^>]*selected=""[^>]*>45 min/);
   });
 
   it("lets the button be pressed only while it would play something", () => {

@@ -93,6 +93,10 @@ export const createAppRpc = () =>
           logger.log(`RPC: dailyEntrySwitch ${entryId} ${on}`);
           dailyAutoAsks.setSwitch(entryId, on);
         },
+        dailyGapSet: ({ minutes }) => {
+          logger.log(`RPC: dailyGapSet ${minutes}`);
+          dailyAutoAsks.setGap(minutes);
+        },
         dailyRunNow: () => {
           logger.log("RPC: dailyRunNow");
           dailyAutoAsks.runNow();
