@@ -37,9 +37,9 @@ A trip that ends on purpose with its record kept. The work tells the shared go-a
 
 ## The other Autos
 
-While Sushi's record stands and its item is in the **Queue**, Research and Minehead do not move the character and look again 5 minutes later (ADR 0115). By rule 2 they do not meet that: one that comes due during a **Cycle** has the character at home at that **Cycle**'s end, and its turn before the next one. It waits for one **Cycle** at most, as it did before.
+While Sushi's record stands and its item is in the **Queue**, Research and Minehead do not move the character and look again later (ADR 0115): Research in 5 minutes, Minehead by its wait after a failed **Run**, which starts at 5 minutes and grows to 60 while it keeps failing. By rule 2 they do not meet that: one that comes due during a **Cycle** has the character at home at that **Cycle**'s end, and its turn before the next one. It waits for one **Cycle** at most, as it did before.
 
-What is left is an item that comes into the **Queue**, or a new Game day's plan that starts, in the up to 5 minutes between two **Cycles**. It finds the character away, and looks again in 5 minutes; the first **Cycle** that ends with it due comes home for it. A **Daily step** that meets this counts it as a failed try.
+What is left is an item that comes into the **Queue**, or a new Game day's plan that starts, in the up to 5 minutes between two **Cycles**. It finds the character away, and looks again by that wait; the first **Cycle** that ends with it due comes home for it. A **Daily step** that meets this counts it as a failed try. A one-use Research mode that the player starts then does not look again: it ends with nothing done and the reason in its log ("the Sushi Station took the character off its map and brings it back first"), and the player presses it again once a **Cycle** has brought the character home. The one-use Minehead modes do not ask who has the character: started then, they close the open station, take the town for the character's map and leave it there with AUTO off, as after a stop; the record stands, and the next **Cycle** brings it home.
 
 ## Considered
 
@@ -53,6 +53,10 @@ What is left is an item that comes into the **Queue**, or a new Game day's plan 
 - Alone in the **Queue** under the **Fill hold**, the character can stand in the town for hours and does not fight.
 - A stop between two **Cycles** now leaves the character in the town, where it was at home for seconds before. That, and a way home with no **Cycle** played, are #753. An item taken out of the **Queue** there brings nothing back, and nobody waits for it (ADR 0115).
 - While a step of the **Daily plan** waits for hours, each **Cycle** still comes home.
+- An item that is due sends the character home also when its **Run** then finds nothing to do. Research's and Minehead's hourly looks are such **Runs** on most hours, so with those **Autos** on, one or two trips home an hour are to be expected, each with its trip out again and, at worst, its wait for a newer Save.
+
+- **A Game restart between two Cycles of a stay** has no **Run** in progress, so the record alone decides (ADR 0110, #739). When the game comes back with the character on the record's own map, go-away drops the record and AUTO stays as the restart left it. With stays that no longer needs a stop or a failure before it. Setting AUTO back from the record in that case is a follow-up in the shared go-away, not part of this decision.
+- After a stay the **Run**'s way home (`way-home.ts`) is not cleared, since the character is not back. It is the right way home, and the next **Cycle** writes it again.
 
 ## Not verified
 
