@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createUpgradeOverlay } from "@/shared/sushi/overlay";
+import { idAt } from "@/shared/sushi/upgrades";
 import type { Game } from "../../../game/game";
 import { GameError } from "../../../game/protocol";
 import type { RecordedInput, RecordingStep } from "../../../game/recording";
@@ -106,6 +107,11 @@ const drag = (from: number, to: number): RecordedInput => ({
   start: slotPoint(from),
   end: slotPoint(to),
 });
+/** What was sent, each drag without its options. */
+const sent = (input: readonly RecordedInput[]): RecordedInput[] =>
+  input.map((one) =>
+    one.op === "drag" ? { op: "drag", start: one.start, end: one.end } : one
+  );
 const PAIRS = ["5 5 3 3 ."];
 const ONE_LEFT = ["6 . 3 3 ."];
 /** Two Merges. */
@@ -124,7 +130,7 @@ const PAIRS_SPEC: SaveSpec = { rows: PAIRS, highestTierEver: 5 };
 test("merge works between the way there and the way back", async () => {
   const { result, events, replay } = start("merge", MERGES, PAIRS_SPEC);
   await result;
-  expect(replay.input).toEqual([drag(1, 0), drag(3, 2)]);
+  expect(sent(replay.input)).toEqual([drag(1, 0), drag(3, 2)]);
   expect(events).toEqual([
     "asked for a game",
     "in the town",
@@ -147,7 +153,7 @@ test("wind does", async () => {
     { rows: board, highestTierEver: 20, upgrades: { 29: 1 } }
   );
   await result;
-  expect(replay.input).toEqual([drag(0, 1)]);
+  expect(sent(replay.input)).toEqual([drag(0, 1)]);
   expect(events.at(-1)).toBe("leaves after 1 inputs");
 });
 
@@ -180,7 +186,18 @@ test("upgrade does", async () => {
       },
       { looks: [tabWaitLook("upgrade", "sushi")] },
     ],
-    { rows: DONE, highestTierEver: 5, research: 40, bucks: 1e6 },
+    {
+      rows: DONE,
+      highestTierEver: 5,
+      // Combo Meter opens with the rows before it.
+      upgrades: Object.fromEntries(
+        Array.from({ length: 12 }, (_, p) => [idAt(p), 1]).filter(
+          ([id]) => id !== 0
+        )
+      ),
+      research: 40,
+      bucks: 1e6,
+    },
     { buys: [COMBO_METER], overlay: createUpgradeOverlay(), doubler: null }
   );
   await result;
@@ -293,5 +310,5 @@ test("a stop in the middle of the work is a stop to the trip, and sends no more"
   );
   await expect(result).rejects.toBeInstanceOf(OperationCancelledError);
   expect(seen[0]).toBeInstanceOf(OperationCancelledError);
-  expect(replay.input).toEqual([drag(1, 0)]);
+  expect(sent(replay.input)).toEqual([drag(1, 0)]);
 });

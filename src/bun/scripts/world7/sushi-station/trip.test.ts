@@ -658,11 +658,11 @@ describe("closeStation", () => {
 
 describe("a one-use mode", () => {
   const PAIR = ["5 5 ."];
-  const drag: RecordedInput = {
+  const drag = {
     op: "drag",
     start: slotPoint(1),
     end: slotPoint(0),
-  };
+  } as const;
   const MERGE: RecordingStep[] = [
     { looks: [...readyLooks(), boardLook(PAIR)], input: drag },
     { looks: [verifyLook(PAIR, [1, 0], VERIFY_TIMEOUT_MS, ["6 . ."])] },
@@ -679,7 +679,7 @@ describe("a one-use mode", () => {
       },
     });
     await result;
-    expect(replay.input).toEqual([drag]);
+    expect(replay.input).toEqual([expect.objectContaining(drag)]);
     expect(seen[0]).toMatchObject({
       map: TOWN,
       auto: "off",
@@ -711,7 +711,7 @@ describe("a one-use mode", () => {
       })
     );
     await expect(result).rejects.toBeInstanceOf(OperationCancelledError);
-    expect(replay.input).toEqual([drag]);
+    expect(replay.input).toEqual([expect.objectContaining(drag)]);
     expect(run.state).toMatchObject({
       map: TOWN,
       auto: "off",
