@@ -11,6 +11,13 @@ export type SimLiquidLevels = Record<
   { level: number; progress: number }
 >;
 
+/** One cauldron: the progress that waits, and its Boosts. How many Bubbles are
+ *  found is in the levels of the Bubbles. */
+export type SimCauldron = Record<
+  "speed" | "luck" | "cost" | "extra",
+  { level: number; progress: number }
+> & { progress: number };
+
 export type SavedAccount = {
   /** By `flatIndex`. */
   levels: Record<number, number>;
@@ -32,6 +39,7 @@ export type SavedAccount = {
   prismatic?: number[];
   /** The level and the stored progress of each liquid's Cap and Rate. */
   liquidLevels?: SimLiquidLevels[];
+  cauldrons?: SimCauldron[];
   /** Level of the Equinox upgrade; the Save does not say it without. */
   equinox?: number;
   /** Whether the Save proves lab bonus 12 on. */
@@ -65,20 +73,24 @@ const characters = (posts: (AlchemyPost | null)[], isInLab: boolean) => ({
   ),
 });
 
-/** After the four Boosts of the four cauldrons, four places for each liquid:
- *  the third is its Cap, the fourth its Rate. */
+/** The four Boosts of each cauldron, then four places for each liquid: the
+ *  third is its Cap, the fourth its Rate. */
 const upgrades = (
   liquids: SimLiquidLevels[],
+  cauldrons: SimCauldron[],
   what: "level" | "progress"
 ): unknown[] =>
   list(
     32,
-    Object.fromEntries(
-      liquids.flatMap(({ cap, rate }, i) => [
+    Object.fromEntries([
+      ...cauldrons.flatMap(({ speed, luck, cost, extra }, i) =>
+        [speed, luck, cost, extra].map((boost, j) => [4 * i + j, boost[what]])
+      ),
+      ...liquids.flatMap(({ cap, rate }, i) => [
         [18 + 4 * i, cap[what]],
         [19 + 4 * i, rate[what]],
-      ])
-    )
+      ]),
+    ])
   );
 
 export const alchemySave = ({
@@ -97,6 +109,7 @@ export const alchemySave = ({
   fragments = 0,
   prismatic = [],
   liquidLevels = [],
+  cauldrons = [],
   equinox,
   builtAt,
 }: SavedAccount): RawJson =>
@@ -116,7 +129,7 @@ export const alchemySave = ({
           )
         ),
         list(90, vials),
-        list(4),
+        list(4, Object.assign({}, cauldrons.map(({ progress }) => progress))),
         liquids,
         list(4),
         [],
@@ -125,11 +138,11 @@ export const alchemySave = ({
       ],
       ChestOrder: Object.keys(storage),
       ChestQuantity: Object.values(storage),
-      CauldUpgLVs: upgrades(liquidLevels, "level"),
-      CauldUpgXPs: upgrades(liquidLevels, "progress"),
+      CauldUpgLVs: upgrades(liquidLevels, cauldrons, "level"),
+      CauldUpgXPs: upgrades(liquidLevels, cauldrons, "progress"),
       ...(equinox === undefined ? {} : { Dream: list(6, { 5: equinox }) }),
       CauldronP2W: JSON.stringify([
-        [],
+        list(12),
         [],
         [0, 0],
         [],

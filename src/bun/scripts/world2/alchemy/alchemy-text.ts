@@ -67,7 +67,7 @@ const LEFT_FONT = fontOf("ui/text/title", 10, {
   "4": [8],
 });
 
-/** Font 80, on the bar of a liquid. */
+/** Font 80, on the bars of cauldrons and liquids. */
 const HELD_FONT = fontOf(`${GLYPHS}/held`, 10, {
   ...evenly("023456789/KBe", 8),
   ...evenly("MTQ", 9),
@@ -165,6 +165,21 @@ export const readLevelText = async (
     y,
     from: centre - 63,
     to: centre + 60,
+    centre,
+  });
+  return wholeNumber(line);
+};
+
+/** A bare number, up to six digits. */
+export const readCountText = async (
+  game: Pick<Game, "readText">,
+  { centre, y }: { centre: number; y: number }
+): Promise<number | null> => {
+  const line = await readLine(game, {
+    font: PRICE_FONT,
+    y,
+    from: centre - 28,
+    to: centre + 28,
     centre,
   });
   return wholeNumber(line);
@@ -307,24 +322,26 @@ export type ShownPrice = {
 
 /** Decimals never stand without a unit. */
 const AMOUNT = String.raw`(?:\d+(?:\.\d{1,2})?(?:K|M|B|T|QQ?|e\d+)|\d+)`;
-/** What is held shows one decimal below 100. */
-const HELD = new RegExp(String.raw`^(\d+\.\d|${AMOUNT})/(${AMOUNT})$`);
+/** Up to two decimals without a unit: what is held of a liquid below 100, and
+ *  the first bars of a cauldron. */
+const SMALL = String.raw`\d{1,2}\.\d{1,2}`;
+const HELD = new RegExp(`^(${SMALL}|${AMOUNT})/(${SMALL}|${AMOUNT})$`);
 const PRICE = new RegExp(`^(${AMOUNT})/(${AMOUNT})$`);
 /** No letter follows one of these. */
 const LAST_LETTER = /[KMBT]$/;
 /** "99.9M/99.9M", which no text is longer than. */
 const LONGEST_PRICE = 90;
 
-/** "12.5/450", what is held of a liquid and its cap. */
+/** "12.5/450", what a bar holds and what fills it. */
 export const readHeldText = async (
   game: Pick<Game, "readText">,
-  { centre, y }: { centre: number; y: number }
+  { centre, y, reach = 60 }: { centre: number; y: number; reach?: number }
 ): Promise<{ have: string; cap: string } | null> => {
   const line = await readLine(game, {
     font: HELD_FONT,
     y,
-    from: centre - 60,
-    to: centre + 60,
+    from: centre - reach,
+    to: centre + reach,
     centre,
   });
   const [, have, cap] = (line?.ended && HELD.exec(line.text)) || [];

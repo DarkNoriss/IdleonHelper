@@ -68,6 +68,7 @@ const Alchemy = () => {
             <OnceBtn mode="prisma" prisma={named} settings={settings} />
           ),
           vials: <OnceBtn mode="vials" settings={settings} />,
+          cauldrons: <OnceBtn mode="cauldrons" settings={settings} />,
           posts: <OnceBtn mode="posts" settings={settings} />,
         }}
         onPicksGone={hasPicks ? forgetPicks : undefined}

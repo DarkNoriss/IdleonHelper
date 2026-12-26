@@ -2,6 +2,7 @@
 // until a Save can show it (#645). Its modes share it.
 
 import { parseAlchemy } from "../../../../parsers/alchemy";
+import { costBoostPercent } from "../../../../shared/alchemy/formulas";
 import type { LiquidUpgrade } from "../../../../shared/alchemy/liquid-jobs";
 import { without } from "../../../../shared/alchemy/materials";
 import { raisedSigils } from "../../../../shared/alchemy/posts";
@@ -13,6 +14,7 @@ import type {
   AlchemyData,
   AlchemyPost,
   ProgressLevel,
+  SavedCauldron,
 } from "../../../../types/alchemy";
 import type { RawJson } from "../../../../types/raw-json";
 import type { AlchemyPriceOff, CountSeen } from "../../../../types/scripts";
@@ -39,6 +41,12 @@ type Seen = {
   prismatic: { bubble: number; fragments: number; at: number }[];
   /** The Cap and Rate levels of the liquids. */
   liquidLevels: Map<string, { level: ProgressLevel; seenAt: number }>;
+  /** What the panels of cauldrons showed, the newest last. */
+  cauldrons: {
+    cauldron: number;
+    state: Partial<SavedCauldron>;
+    seenAt: number;
+  }[];
   /** Where the list of characters shows each: null is one it does not tell. */
   posts: Map<number, { post: AlchemyPost | null; seenAt: number }>;
   /** Whether lab bonus 12 is on. */
@@ -56,6 +64,7 @@ const NOTHING = (): Seen => ({
   tagsBought: null,
   prismatic: [],
   liquidLevels: new Map(),
+  cauldrons: [],
   posts: new Map(),
   sigilsCharge: null,
   sigilsRaisedAt: null,
@@ -138,6 +147,13 @@ export const createAlchemyMemory = (
         const known = seen.liquidLevels.get(`${upgrade} ${liquid}`);
         return known && isNewer(known.seenAt, builtAt) ? known.level : saved;
       };
+      const cauldrons = alchemy.cauldrons.map((saved, cauldron) =>
+        seen.cauldrons
+          .filter(
+            (one) => one.cauldron === cauldron && isNewer(one.seenAt, builtAt)
+          )
+          .reduce((stands, { state }) => ({ ...stands, ...state }), saved)
+      );
       const made = seen.prismatic.filter(({ at }) => isNewer(at, builtAt));
       return {
         ...alchemy,
@@ -159,6 +175,7 @@ export const createAlchemyMemory = (
               alchemy.prismaFragments
             )
           ),
+        cauldrons,
         workers: alchemy.workers.map((worker) => {
           const known = seen.posts.get(worker.character);
           return known && isNewer(known.seenAt, builtAt)
@@ -171,6 +188,11 @@ export const createAlchemyMemory = (
         storage,
         discounts: {
           ...alchemy.discounts,
+          costBoost: alchemy.discounts.costBoost.map((saved, cauldron) => {
+            const { level } = cauldrons[cauldron]!.cost;
+            const percent = level === null ? null : costBoostPercent(level);
+            return percent === null ? saved : { least: percent, most: percent };
+          }),
           tags: sinceOr(seen.tags, alchemy.discounts.tags),
         },
         tagsBoughtToday: sinceOr(seen.tagsBought, alchemy.tagsBoughtToday),
@@ -224,6 +246,14 @@ export const createAlchemyMemory = (
       now: number
     ): void => {
       seen.liquidLevels.set(`${upgrade} ${liquid}`, { level, seenAt: now });
+    },
+    /** What the panel of a cauldron shows; the rest stands as it did. */
+    sawCauldron: (
+      cauldron: number,
+      state: Partial<SavedCauldron>,
+      now: number
+    ): void => {
+      seen.cauldrons.push({ cauldron, state, seenAt: now });
     },
     sawPost: (
       character: number,

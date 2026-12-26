@@ -181,6 +181,8 @@ All of this is game code.
 - **A click on the brew button takes one full bar**, whose size turns on how many Bubbles of the cauldron are found: into a chance for the next Bubble, or into the Boost that is picked.
 - **A bar**, by the Bubbles found `n`: 0.01, 0.15, 0.75, 5 and 20 for 0 to 4, then `1 + (3 x (n - 3))^2.2 x 1.3^(n - 3)`.
 - **The chance of a new Bubble**, in percent: `139 x 0.73^(n + 1) / max(0.1 x n + 1, 1)`, times Luck, times `1 + 2.5 x lv / (100 + lv)` of Pay 2 Win New Bubble, times 1.5 in an Ivory cauldron, times `1 + talent 492 / 100` of the character being played. The plan leaves that talent out.
+- **The panel shows** (game code, not seen in the game) the full bars that wait, and what waits beside the size of a bar. That size tells how many Bubbles are found, also when the Save is older than the last find.
+- **"New Bubble" in a cauldron where all are found** still takes the bar, and can fill a place past the last Bubble. The Script never clicks it there.
 - **A Boost** from `lv - 1` to `lv` takes `floor(1 + 2 x (1.5 x lv)^1.6 x 1.073^lv x d)`, `d` = `max(0.05, 1 - (70 x p / (100 + p)) / 100)` by the level `p` of Pay 2 Win Boost Req. One click raises it by up to 25 levels.
 - **The game counts every place of the row that is not 0** as a found Bubble, also those past the table. The parser's `bubblesFound` counts only real ones.
 - **Places**: 2, or 4 in an Ivory cauldron.

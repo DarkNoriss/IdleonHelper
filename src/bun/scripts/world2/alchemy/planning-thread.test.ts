@@ -4,6 +4,7 @@
 import { afterAll, describe, expect, spyOn, test } from "bun:test";
 import { parseAlchemy } from "../../../../parsers/alchemy";
 import * as buys from "../../../../shared/alchemy/bubble-buys";
+import * as cauldrons from "../../../../shared/alchemy/cauldron-jobs";
 import * as liquids from "../../../../shared/alchemy/liquid-jobs";
 import * as rules from "../../../../shared/alchemy/particle-upgrades";
 import * as posts from "../../../../shared/alchemy/posts";
@@ -203,6 +204,18 @@ describe("the Alchemy planning off the Bun main thread", () => {
     expect(answer).toEqual(answerAlchemy(ask));
     expect(answer.levels).toMatchObject([{ level: 1, material: 100 }]);
     expect(without.levels).toEqual([]);
+    expect(lines).toEqual([]);
+  });
+
+  test("what the bars of the cauldrons go into too", async () => {
+    const spy = spyOn(cauldrons, "planCauldrons");
+    const { cauldrons: saved, payToWin } = bubbles.alchemy;
+    const ask = { ask: "cauldrons", cauldrons: saved, payToWin } as const;
+    const answer = await planning.answer(ask, createCancellationToken());
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+    expect(answer).toEqual(answerAlchemy(ask));
+    expect(answer).toHaveLength(4);
     expect(lines).toEqual([]);
   });
 

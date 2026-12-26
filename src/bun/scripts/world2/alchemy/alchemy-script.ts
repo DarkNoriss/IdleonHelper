@@ -12,6 +12,7 @@ import { closeLavaMessage } from "../../game-nav/lava-message";
 import { closePanels } from "../../game-nav/world-map";
 import { alchemyMemory } from "./app-memory";
 import { type BubblesDeps, runBubbles } from "./bubbles-mode";
+import { type CauldronsDeps, runCauldrons } from "./cauldrons-mode";
 import { type LiquidsDeps, runLiquids } from "./liquids-mode";
 import { type ParticlesDeps, runParticles } from "./particles-mode";
 import type { AlchemyRequest } from "./planning-job";
@@ -32,7 +33,7 @@ const log: AlchemyLog = (level, msg) => {
   }
 };
 
-type Deps = ParticlesDeps & BubblesDeps & PostsDeps & LiquidsDeps & PrismaDeps & VialsDeps;
+type Deps = ParticlesDeps & BubblesDeps & PostsDeps & LiquidsDeps & PrismaDeps & VialsDeps & CauldronsDeps;
 
 const MODES: Readonly<
   Record<
@@ -50,6 +51,7 @@ const MODES: Readonly<
   liquids: (deps, settings) => runLiquids(deps, settings),
   prisma: runPrisma,
   vials: runVials,
+  cauldrons: runCauldrons,
 };
 
 /**

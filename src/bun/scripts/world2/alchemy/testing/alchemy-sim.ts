@@ -5,6 +5,11 @@
 
 import { type Bubble, bubbleAt } from "../../../../../shared/alchemy/bubbles";
 import {
+  barOf,
+  boostPrice,
+  HIGHEST_BOOST,
+} from "../../../../../shared/alchemy/cauldron-jobs";
+import {
   liquidCosts,
   materialCostRange,
   tagsPrice,
@@ -78,12 +83,17 @@ import {
 import {
   BARGAIN_TAG,
   BARGAIN_TAG_PANEL,
+  type Boost,
+  BOOSTS,
+  boostPoint,
+  brewPoint,
   CAULDRON_PANELS,
   decantPoint,
   LIQUID_PANELS,
   liquidBoxPoint,
   PURCHASE,
   SHELF_ON,
+  sidePoint,
   vialUpgradePoint,
 } from "../panels";
 import { SIGIL_PANEL, sigilPanel, sigilPoint } from "../pay-to-win-screen";
@@ -97,7 +107,7 @@ import {
 } from "../posts-screen";
 import { shelfOffset, vialPoint } from "../vial-places";
 import type { ModeDeps } from "../way-in";
-import type { SimLiquidLevels } from "./alchemy-save";
+import type { SimCauldron, SimLiquidLevels } from "./alchemy-save";
 
 export type SimState = {
   at: "world" | "codex" | "alchemy";
@@ -127,6 +137,13 @@ export type SimState = {
   /** Of each liquid, and which of the two is picked on its panel. */
   liquidLevels: SimLiquidLevels[];
   box: LiquidUpgrade | null;
+  /** What waits and the Boosts of each cauldron, with the side and the Boost
+   *  that are picked on its panel. The Bubbles found are those with a level. */
+  cauldrons: SimCauldron[];
+  side: "bubble" | "boost";
+  boost: Boost | "none";
+  /** The bars that were spent: "0 newBubble", "2 speed". */
+  spentBars: string[];
   /** By the place in `VIALS`, with the one that is open, where its panel
    *  stands, and how far the shelf is moved. */
   vials: Record<number, number>;
@@ -160,6 +177,10 @@ export type SimOptions = {
   posts?: AlchemyPost[];
   sigils?: SavedSigil[];
   liquidLevels?: SimLiquidLevels[];
+  cauldrons?: SimCauldron[];
+  side?: SimState["side"];
+  /** Whether this bar finds a new Bubble; `nth` counts the bars spent. */
+  finds?: (nth: number) => boolean;
   vials?: Record<number, number>;
   /** What a Vial level asks of its item. */
   asksForVial?: (vial: number, amount: number) => number;
@@ -187,7 +208,8 @@ export type SimOptions = {
   /** Reads that something covers: "tab", "panel", "level", "left", "price",
    *  "button", "shelf", "tag", "percent", "tag price", "purchase", "list", "sigil", "cauldron",
    *  "liquid", "liquid level", "decant", "held", "coin",
-   *  "fragments", "vial", "vial level" or "vial price". */
+   *  "fragments", "vial", "vial level", "vial price", "side", "bars",
+   *  "bar size", "boost level" or "boost progress". */
   covered?: (read: string, state: SimState) => boolean;
   /** The particles a panel asks, when that is not by the rules. */
   asks?: (bubble: number, particles: number) => number;
@@ -295,6 +317,10 @@ export const createAlchemySim = (options: SimOptions) => {
     picked: null,
     liquidLevels: structuredClone(options.liquidLevels ?? []),
     box: null,
+    cauldrons: structuredClone(options.cauldrons ?? []),
+    side: options.side ?? "bubble",
+    boost: "none",
+    spentBars: [],
     vials: { ...options.vials },
     openVial: null,
     shelfAt: 0,
@@ -491,6 +517,45 @@ export const createAlchemySim = (options: SimOptions) => {
     }
   };
 
+  const foundIn = (cauldron: number): number =>
+    state.levels
+      .slice(35 * cauldron, 35 * (cauldron + 1))
+      .filter((level) => level > 0).length;
+  const barsOf = (cauldron: number): number =>
+    Math.floor(state.cauldrons[cauldron]!.progress / barOf(foundIn(cauldron)));
+  /** As the game does on the release of BREW. A new Bubble past the last one is
+   *  made too. */
+  const pressBrew = () => {
+    const { picked, side, boost } = state;
+    if (picked?.at !== "cauldron" || barsOf(picked.cauldron) < 1) {
+      return;
+    }
+    const cauldron = state.cauldrons[picked.cauldron]!;
+    const found = foundIn(picked.cauldron);
+    const bar = barOf(found);
+    if (side === "bubble") {
+      cauldron.progress -= bar;
+      state.spentBars.push(`${picked.cauldron} newBubble`);
+      if (options.finds?.(state.spentBars.length)) {
+        state.levels[35 * picked.cauldron + found] = 1;
+      }
+      return;
+    }
+    if (boost === "none" || cauldron[boost].level >= HIGHEST_BOOST) {
+      return;
+    }
+    cauldron.progress -= bar;
+    state.spentBars.push(`${picked.cauldron} ${boost}`);
+    const one = cauldron[boost];
+    one.progress += bar;
+    for (let i = 0; i < LEVELS_A_CLICK; i++) {
+      if (one.progress >= boostPrice(one.level, 0)) {
+        one.progress -= boostPrice(one.level, 0);
+        one.level = Math.min(HIGHEST_BOOST, one.level + 1);
+      }
+    }
+  };
+
   let decants = 0;
   /** As the game does for each liquid that DECANT takes. */
   const pressDecant = () => {
@@ -550,6 +615,7 @@ export const createAlchemySim = (options: SimOptions) => {
     state.open = null;
     state.picked = isSame ? null : station;
     state.box = null;
+    state.boost = "none";
     pickedAt = clock;
   };
   const pickedPanel = (): { corner: Point; size: typeof POUR_PANEL } | null => {
@@ -568,6 +634,21 @@ export const createAlchemySim = (options: SimOptions) => {
   };
   const stationNear = (point: Point): string | null => {
     const { picked } = state;
+    if (picked?.at === "cauldron" && state.cauldrons.length > 0) {
+      const { cauldron } = picked;
+      if (same(point, brewPoint(cauldron))) {
+        return "brew";
+      }
+      const side = (["bubble", "boost"] as const).find((one) =>
+        same(point, sidePoint(cauldron, one))
+      );
+      const boost = BOOSTS.find((one) =>
+        same(point, boostPoint(cauldron, one))
+      );
+      if (side || boost) {
+        return side ? `side ${side}` : `boost ${boost}`;
+      }
+    }
     if (picked?.at === "liquid" && state.liquidLevels.length > 0) {
       const box = (["cap", "rate"] as const).find((one) =>
         same(point, liquidBoxPoint(picked.liquid, one))
@@ -590,7 +671,9 @@ export const createAlchemySim = (options: SimOptions) => {
       return sigil === -1 ? null : `sigil ${sigil}`;
     }
     if (
-      (state.posts.length === 0 && state.liquidLevels.length === 0) ||
+      (state.posts.length === 0 &&
+        state.liquidLevels.length === 0 &&
+        state.cauldrons.length === 0) ||
       state.tab === "vials"
     ) {
       return null;
@@ -735,6 +818,15 @@ export const createAlchemySim = (options: SimOptions) => {
       case "exit":
         state.at = "world";
         state.open = null;
+        return;
+      case "side":
+        state.side = of as SimState["side"];
+        return;
+      case "boost":
+        state.boost = of as Boost;
+        return;
+      case "brew":
+        pressBrew();
         return;
       case "vial":
         pressVial(Number(of));
@@ -1006,6 +1098,28 @@ export const createAlchemySim = (options: SimOptions) => {
       return null;
     }
     const { corner } = panel;
+    if (picked.at === "cauldron" && state.cauldrons.length > 0) {
+      if (same(point, { x: corner.x + 262, y: corner.y + 183 })) {
+        const isLit = barsOf(picked.cauldron) > 0 && state.boost !== "none";
+        return { hsv: isLit ? GREEN : GREY };
+      }
+      const letter = [252, 299].indexOf(point.x - corner.x);
+      if (letter !== -1 && point.y === corner.y + 139) {
+        const isPicked = (state.side === "bubble") === (letter === 0);
+        return {
+          hsv: isCovered("side") ? PLUM : isPicked ? WHITE : { ...WHITE, v: 153 },
+        };
+      }
+      const box = BOOSTS.find((_, i) =>
+        same(point, {
+          x: corner.x + 24 + 113 * (i % 2),
+          y: corner.y + 133 + 43 * Math.floor(i / 2),
+        })
+      );
+      if (box) {
+        return { hsv: state.boost === box ? GREEN : PANEL_GREY };
+      }
+    }
     if (picked.at === "liquid" && state.liquidLevels.length > 0) {
       if (same(point, { x: corner.x + 262, y: corner.y + 183 })) {
         const isPayable =
@@ -1171,7 +1285,77 @@ export const createAlchemySim = (options: SimOptions) => {
     return null;
   };
 
-  const readLine = (y: number, height: number): TextPlace[] => {
+  /** The bars, the size of one, and on the side of the Boosts "12" of "SPEED~12"
+   *  with what is stored below it. */
+  const cauldronTexts = (
+    x: number,
+    y: number,
+    height: number
+  ): TextPlace[] | null => {
+    const { picked } = state;
+    if (picked?.at !== "cauldron" || state.cauldrons.length === 0) {
+      return null;
+    }
+    const corner = CAULDRON_PANELS[picked.cauldron]!;
+    const at = y - corner.y;
+    const centred = (
+      text: string,
+      centre: number,
+      width: (letter: string) => number
+    ) =>
+      line(text, Math.round(corner.x + centre - widthOf(text, width) / 2), width);
+    if (at === 58 && height === 12) {
+      return isCovered("bars")
+        ? []
+        : centred(String(barsOf(picked.cauldron)), 30, priceWidth);
+    }
+    const small = (amount: number) =>
+      amount < 10 ? String(Math.round(amount * 100) / 100) : shownAmount(amount);
+    const cauldron = state.cauldrons[picked.cauldron]!;
+    if (at === 59 && height === 10) {
+      const bar = barOf(foundIn(picked.cauldron));
+      return isCovered("bar size")
+        ? []
+        : centred(`${small(cauldron.progress)}/${small(bar)}`, 172, heldWidth);
+    }
+    const row = [117, 160].indexOf(at);
+    if (height === 12 && row !== -1) {
+      const words = [71, 62, 63, 72];
+      return isCovered("boost level") || state.side === "bubble"
+        ? []
+        : BOOSTS.flatMap((boost, i) => {
+            if (Math.floor(i / 2) !== row) {
+              return [];
+            }
+            const text = String(cauldron[boost].level);
+            const width = widthOf(text, priceWidth);
+            const start = Math.round(
+              corner.x + 74 + 113 * (i % 2) - (words[i]! + width) / 2
+            );
+            return line(text, start + words[i]!, priceWidth);
+          });
+    }
+    const progressRow = [133, 176].indexOf(at);
+    if (height === 10 && progressRow !== -1) {
+      const boost = BOOSTS[2 * progressRow + (x - corner.x > 74 ? 1 : 0)]!;
+      const { level, progress } = cauldron[boost];
+      return isCovered("boost progress") || level >= HIGHEST_BOOST
+        ? []
+        : centred(
+            `${shownAmount(progress)}/${shownAmount(boostPrice(level, 0))}`,
+            x - corner.x > 74 ? 187 : 74,
+            heldWidth
+          );
+    }
+    return null;
+  };
+
+  const readLine = (x: number, y: number, height: number): TextPlace[] => {
+    const ofCauldron =
+      state.at === "alchemy" ? cauldronTexts(x, y, height) : null;
+    if (ofCauldron !== null) {
+      return ofCauldron;
+    }
     const ofLiquid = state.at === "alchemy" ? liquidTexts(y, height) : null;
     if (ofLiquid !== null) {
       return ofLiquid;
@@ -1267,7 +1451,7 @@ export const createAlchemySim = (options: SimOptions) => {
       frame: frame(),
     }),
     ({ region: { x, y, width, height } }) => {
-      const places = readLine(y, height).filter(
+      const places = readLine(x, y, height).filter(
         (place) => place.x >= x && place.x + place.width <= x + width
       );
       return {

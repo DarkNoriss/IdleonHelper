@@ -20,7 +20,12 @@ import {
   TITLE_BAR,
 } from "./alchemy-screen";
 import type { LiquidUpgrade } from "../../../../shared/alchemy/liquid-jobs";
-import { readHeldText, readLevelText, readNumberAfter } from "./alchemy-text";
+import {
+  readCountText,
+  readHeldText,
+  readLevelText,
+  readNumberAfter,
+} from "./alchemy-text";
 import { MAX_LEVEL, PERCENT_OFF, SHELF_ARROWS, TITLES } from "./panel-marks";
 
 // ── Which panel is open ─────────────────────────────────────────────────────
@@ -178,6 +183,47 @@ export const readCauldronPanel = async (
     ),
     levels,
   };
+};
+
+/** In the middle of "Bubble" and of "Boost". */
+export const sidePoint = (
+  cauldron: number,
+  side: "bubble" | "boost"
+): Point => by(CAULDRON_PANELS[cauldron]!, side === "bubble" ? 266 : 312, 123);
+/** In the middle of a Boost's box. A second click on it changes nothing. */
+export const boostPoint = (cauldron: number, boost: Boost): Point => {
+  const { dx, dy } = boxOf(BOOSTS.indexOf(boost));
+  return by(CAULDRON_PANELS[cauldron]!, dx + 51, dy + 20);
+};
+export const brewPoint = (cauldron: number): Point =>
+  by(CAULDRON_PANELS[cauldron]!, 293, 183);
+
+/** The full bars that wait and the size of one, as the open panel prints them.
+ *  Game code. */
+export const readCauldronBars = async (
+  game: Pick<Game, "readText">,
+  cauldron: number
+): Promise<{ bars: number; bar: string } | null> => {
+  const { x, y } = CAULDRON_PANELS[cauldron]!;
+  const bars = await readCountText(game, { centre: x + 30, y: y + 58 });
+  const held = await readHeldText(game, { centre: x + 172, y: y + 59 });
+  return bars === null || held === null ? null : { bars, bar: held.cap };
+};
+
+/** What is stored in a Boost and what its next level takes, below the highest
+ *  level. Game code. */
+export const readBoostProgress = (
+  game: Pick<Game, "readText">,
+  cauldron: number,
+  boost: Boost
+): Promise<{ have: string; cap: string } | null> => {
+  const { dx, dy } = boxOf(BOOSTS.indexOf(boost));
+  const { x, y } = CAULDRON_PANELS[cauldron]!;
+  return readHeldText(game, {
+    centre: x + dx + 51,
+    y: y + dy + 20,
+    reach: 52,
+  });
 };
 
 export type LiquidPanel = {

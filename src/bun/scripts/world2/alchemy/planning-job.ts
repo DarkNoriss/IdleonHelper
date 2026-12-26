@@ -3,6 +3,10 @@
 import type { BuyPlan } from "../../../../shared/alchemy/bubble-buys";
 import type { BubbleWishes } from "../../../../shared/alchemy/bubble-order";
 import {
+  type CauldronPlan,
+  planCauldrons,
+} from "../../../../shared/alchemy/cauldron-jobs";
+import {
   type AlchemyWishes,
   type DayPlan,
   NOTHING_SEEN,
@@ -20,7 +24,11 @@ import {
   planPrismaBubbles,
 } from "../../../../shared/alchemy/prisma-order";
 import type { VialPlan } from "../../../../shared/alchemy/vial-jobs";
-import type { AlchemyData } from "../../../../types/alchemy";
+import type {
+  AlchemyData,
+  PayToWin,
+  SavedCauldron,
+} from "../../../../types/alchemy";
 
 export type ParticlesRequest = {
   ask: "particles";
@@ -69,6 +77,13 @@ export type VialsRequest = {
   leftOut: ReadonlySet<number>;
 };
 
+/** What the next bar of each cauldron goes into. */
+export type CauldronsRequest = {
+  ask: "cauldrons";
+  cauldrons: readonly SavedCauldron[];
+  payToWin: PayToWin;
+};
+
 /** The Prisma bubbles that the page named. */
 export type PrismaRequest = {
   ask: "prisma";
@@ -88,7 +103,8 @@ export type AlchemyRequest =
   | PostsRequest
   | LiquidsRequest
   | PrismaRequest
-  | VialsRequest;
+  | VialsRequest
+  | CauldronsRequest;
 type Answers = {
   /** null when it is not known how many are left. */
   particles: ParticlePlan | null;
@@ -97,6 +113,7 @@ type Answers = {
   liquids: LiquidsPlan;
   prisma: PrismaAnswer;
   vials: VialPlan;
+  cauldrons: CauldronPlan[];
 };
 export type AnswerTo<Request extends AlchemyRequest> = Answers[Request["ask"]];
 export type AlchemyAnswer = AnswerTo<AlchemyRequest>;
@@ -112,6 +129,9 @@ const answer = (request: AlchemyRequest): AlchemyAnswer => {
       named: planNamedPrisma(alchemy, order, named),
       byOrder: planPrismaBubbles(alchemy, order),
     };
+  }
+  if (request.ask === "cauldrons") {
+    return planCauldrons(request.cauldrons, request.payToWin);
   }
   const { alchemy, wishes, particleUpgradesADay } = request;
   if (request.ask === "posts") {

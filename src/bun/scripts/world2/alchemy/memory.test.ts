@@ -194,3 +194,18 @@ test("a Prisma bubble that was made is known until such a Save", () => {
   expect(at(NOW)).toEqual([[36, 0], 15]);
   expect(at(NOW + 5 * MINUTE)).toEqual([[], 25]);
 });
+
+test("what a cauldron's panel showed wins until such a Save, each by its age", () => {
+  const memory = createAlchemyMemory();
+  memory.sawCauldron(0, { cost: { level: 100, progress: 3 } }, NOW);
+  memory.sawCauldron(0, { bubblesFound: 7, progress: 40 }, NOW + 3 * MINUTE);
+  const at = (builtAt: number) => {
+    const { cauldrons, discounts } = memory.account(save, builtAt)!;
+    const { cost, bubblesFound, progress } = cauldrons[0]!;
+    return [cost.level, discounts.costBoost[0]!.least, bubblesFound, progress];
+  };
+  const saved = at(NOW + 9 * MINUTE);
+  expect(saved.slice(0, 2)).toEqual([0, 0]);
+  expect(at(NOW)).toEqual([100, 45, 7, 40]);
+  expect(at(NOW + 6 * MINUTE)).toEqual([0, 0, 7, 40]);
+});
