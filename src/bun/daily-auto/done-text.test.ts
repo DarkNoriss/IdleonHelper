@@ -52,13 +52,11 @@ const play = async (
     states: structuredClone(app.states),
     day,
     visits,
-    queue: app.engine
-      .get()
-      .queue.map(({ scriptId, status, nextRunAt }) => ({
-        scriptId,
-        status,
-        nextRunAt,
-      })),
+    queue: app.engine.get().queue.map(({ scriptId, status, nextRunAt }) => ({
+      scriptId,
+      status,
+      nextRunAt,
+    })),
   };
   app.crash();
   rmSync(file(), { force: true });
@@ -69,14 +67,21 @@ const play = async (
 test.each([
   ["the app's own Due list", true],
   ["short entries", false],
-])("a text with done changes nothing that is played or kept, with %s", async (_, hasRealList) => {
-  const without = await play({ kind: "done" }, hasRealList);
-  expect(without.plan).toEqual({ bake: "done", sweep: "done", paint: "done" });
-  if (!hasRealList) {
-    expect(without.ran).toContain("bake[crumbs]");
-    expect(without.ran).toContain("paint[frame]");
+])(
+  "a text with done changes nothing that is played or kept, with %s",
+  async (_, hasRealList) => {
+    const without = await play({ kind: "done" }, hasRealList);
+    expect(without.plan).toEqual({
+      bake: "done",
+      sweep: "done",
+      paint: "done",
+    });
+    if (!hasRealList) {
+      expect(without.ran).toContain("bake[crumbs]");
+      expect(without.ran).toContain("paint[frame]");
+    }
+    expect(await play({ kind: "done", text: TEXT }, hasRealList)).toEqual(
+      without
+    );
   }
-  expect(await play({ kind: "done", text: TEXT }, hasRealList)).toEqual(
-    without
-  );
-});
+);
