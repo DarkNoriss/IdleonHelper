@@ -1,7 +1,14 @@
 // A Cycle's way to the World 7 town and back (#740, ADR 0115): the world map
 // and AUTO are the Research sim's, the station is a Recording.
 
-import { afterAll, describe, expect, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  describe,
+  expect,
+  setSystemTime,
+  test,
+} from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,6 +16,7 @@ import { NO_TRIP_TEXT } from "@/shared/research/trip";
 import { createUpgradeOverlay } from "@/shared/sushi/overlay";
 import type { RawJson } from "@/types/raw-json";
 import type { Whereabouts } from "@/types/whereabouts";
+import type { Game, Target } from "../../../game/game";
 import { GameError } from "../../../game/protocol";
 import type { RecordedLook, RecordingStep } from "../../../game/recording";
 import { createReplayGame } from "../../../game/replay-game";
@@ -487,6 +495,16 @@ describe("no trip", () => {
     await nothingDone(run, "not certain");
   });
 
+  test("while the game menu does not close: no TELEPORT", async () => {
+    const run = setUp({ trip: { clearScreen: async () => false } });
+    await nothingDone(
+      run,
+      "the character does not leave its map: the game menu is still open"
+    );
+    expect(run.input()).toEqual([]);
+    expect(run.left.get()).toBeNull();
+  });
+
   test("before a Save of the restarted game, and the way home is kept", async () => {
     const run = setUp({ trip: { beforeMode: async () => null } });
     await nothingDone(run, "no Save came since the game is back");
@@ -507,6 +525,10 @@ describe("no trip", () => {
 });
 
 describe("closeStation", () => {
+  afterEach(() => {
+    setSystemTime();
+  });
+
   const ESCAPE = { op: "key", key: 27 } as const;
   const menuShut: RecordedLook = {
     op: "look",
@@ -534,12 +556,41 @@ describe("closeStation", () => {
 
   test("sends another Escape while the tabs still show", async () => {
     const { replay, result } = await close(1);
-    await result;
+    expect(await result).toBe(true);
     expect(replay.input.map(({ op }) => op)).toEqual(["key", "key"]);
   });
 
   test("throws when the station stays open", async () => {
     const { result } = await close(CLOSE_TRIES);
     await expect(result).rejects.toThrow("still open");
+  });
+
+  test("answers false when the station is closed and the game menu stays open", async () => {
+    const token = createCancellationToken();
+    const menuOpen: RecordedLook = {
+      op: "look",
+      target: GAME_MENU,
+      sightings: [{ point: { x: 887, y: 327 }, score: 1 }],
+    };
+    const replay = createReplayGame(
+      recording([
+        { looks: [menuOpen], input: ESCAPE },
+        { looks: [menuOpen], input: ESCAPE },
+        { looks: [menuOpen], input: ESCAPE },
+        { looks: [menuOpen, stationLook("closed")] },
+      ]),
+      { token }
+    );
+    // Each look takes a second, so the waits for the menu are short
+    let clock = Date.now();
+    const game: Game = {
+      ...replay.game,
+      look: (async (target: Target) => {
+        setSystemTime((clock += 1000));
+        return replay.game.look(target);
+      }) as Game["look"],
+    };
+    expect(await closeStation(game, token, () => {})).toBe(false);
+    expect(replay.input.map(({ op }) => op)).toEqual(["key", "key", "key"]);
   });
 });

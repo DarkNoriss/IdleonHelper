@@ -48,7 +48,8 @@ type ScreenDeps = {
   game: Pick<Game, "look" | "click">;
   wait: (ms: number) => Promise<void>;
   log: (level: "info" | "warn", msg: string) => void;
-  clearScreen: () => Promise<void>;
+  /** False when the game menu is still open after it. */
+  clearScreen: () => Promise<boolean>;
 };
 
 const EXIT_CLICKS = 3;
@@ -92,8 +93,9 @@ export const clearingResearch = <Deps extends ScreenDeps>(
 ): Deps => ({
   ...deps,
   clearScreen: async () => {
-    await deps.clearScreen();
+    const isClear = await deps.clearScreen();
     await closeResearch(deps);
+    return isClear;
   },
 });
 

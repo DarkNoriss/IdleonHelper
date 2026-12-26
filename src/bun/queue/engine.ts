@@ -84,6 +84,8 @@ export type QueueEngineDeps = {
       outcome: "completed" | "failed" | "cancelled",
       error?: string
     ) => void;
+    /** The folder of a Queue item's Kept Frames, beside its transcript. */
+    keptFrameDir?: (runId: string) => string;
   };
 };
 
@@ -515,11 +517,13 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
     },
     work: () => Promise<T>
   ): Promise<T> => {
+    const { keptFrameDir } = deps.transcript;
     const ctxStore: RunContextStore = {
       runId: item.itemId,
       scriptId: item.scriptId,
       scriptName: item.scriptName,
       startedAt: Date.now(),
+      ...(keptFrameDir && { keptFrameDir: () => keptFrameDir(item.itemId) }),
     };
     return runContext.run(ctxStore, async () => {
       deps.transcript.begin(ctxStore, item.args);
