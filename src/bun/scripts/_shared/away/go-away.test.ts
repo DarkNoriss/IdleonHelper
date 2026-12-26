@@ -6,6 +6,7 @@ import { describe, expect, test } from "bun:test";
 import { townOf } from "../../../../shared/research/world-map";
 import type { RawJson } from "../../../../types/raw-json";
 import type { Game, Targets } from "../../../game/game";
+import { OperationCancelledError } from "../../../utils/cancellation-token";
 import {
   createSim,
   seeWayHome,
@@ -112,6 +113,102 @@ describe("AUTO is named as read and as left", () => {
       "info: AUTO was off before the trip, and is left on, as it was before the earlier Run",
     ]);
     expect(run.seen).toEqual(["before off", "after on"]);
+  });
+});
+
+describe("a character on its own map with the record of an earlier Run (#759)", () => {
+  const UNMARKED: Stranded = {
+    character: CHARACTER,
+    on: [TOWN],
+    home: HOME,
+    auto: "on",
+  };
+  const LEFT: Stranded = { ...UNMARKED, gameRestarted: true };
+  const SET_BACK = "before the Game restart";
+
+  test.each([
+    ["on", "off"],
+    ["off", "on"],
+  ] as const)(
+    "after a Game restart AUTO is set back %s",
+    async (auto, reads) => {
+      const run = setUp({ auto: reads, stranded: { ...LEFT, auto } });
+      expect(await run.go()).toBeNull();
+      expect(run.state).toMatchObject({ map: HOME, auto });
+      expect(run.autoLines()).toEqual([
+        `info: AUTO was ${auto} before the Game restart: set back`,
+        `info: AUTO is ${auto} before the trip`,
+        `info: AUTO was ${auto} before the trip, and is left ${auto}`,
+      ]);
+      expect(run.records[0]).toBeNull();
+      expect(run.records.at(-1)).toBeNull();
+    }
+  );
+
+  test("a click on AUTO that is lost is sent again", async () => {
+    const run = setUp({ auto: "off", stranded: LEFT, lostAutoClicks: 1 });
+    expect(await run.go()).toBeNull();
+    expect(run.state.auto).toBe("on");
+    expect(run.logs.join()).toContain(SET_BACK);
+  });
+
+  test("AUTO that is as it was is left alone", async () => {
+    const run = setUp({ auto: "on", stranded: LEFT });
+    expect(await run.go()).toBeNull();
+    expect(run.state.auto).toBe("on");
+    expect(run.logs.join()).not.toContain(SET_BACK);
+    expect(run.records[0]).toBeNull();
+  });
+
+  test.each([
+    ["no Game restart came", HOME, UNMARKED],
+    ["it stands on another map", 251, LEFT],
+    [
+      "the record is another character's",
+      HOME,
+      { ...LEFT, character: CHARACTER + 1 },
+    ],
+  ] as const)(
+    "AUTO is left as it reads when %s",
+    async (_why, map, stranded) => {
+      const run = setUp({ map, auto: "off", stranded });
+      expect(await run.go()).toBeNull();
+      expect(run.state).toMatchObject({ map, auto: "off" });
+      expect(run.logs.join()).not.toContain(SET_BACK);
+      expect(run.records[0]).toBeNull();
+      expect(run.seen).toEqual(["before off", "after off"]);
+    }
+  );
+
+  test("under the game menu AUTO is not clicked: the log says what it was, and the record is dropped", async () => {
+    const run = setUp({ auto: "off", stranded: LEFT, menuShows: () => true });
+    await expect(run.go()).rejects.toThrow("the game menu is open");
+    expect(run.state).toMatchObject({
+      map: HOME,
+      auto: "off",
+      teleportedTo: [],
+    });
+    expect(run.logs.filter((line) => line.startsWith("warn"))).toEqual([
+      expect.stringMatching(
+        /AUTO was on before the Game restart and could not be set back: .*the game menu is open.*Turn AUTO on yourself/
+      ),
+    ]);
+    expect(run.records).toEqual([null]);
+  });
+
+  test("a stop before AUTO was seen to be set back keeps the record", async () => {
+    const run = setUp({
+      auto: "off",
+      stranded: LEFT,
+      menuShows: ({ auto }) => {
+        if (auto === "on") {
+          throw new OperationCancelledError();
+        }
+        return false;
+      },
+    });
+    await expect(run.go()).rejects.toThrow(OperationCancelledError);
+    expect(run.records).toEqual([]);
   });
 });
 

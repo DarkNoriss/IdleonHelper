@@ -38,7 +38,8 @@ export const sushiLeft = createLeftCharacter(
 );
 
 export const sushiAfterRestart = createAfterRestart({
-  memories: [],
+  // The way home is marked, not forgotten (ADR 0110)
+  memories: [{ forgetGame: sushiLeft.gameRestarted }],
   latest: saveHolder.latest,
   queue: () => getState("queue").queue,
   log,

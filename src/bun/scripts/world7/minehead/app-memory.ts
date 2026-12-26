@@ -91,7 +91,11 @@ saveHolder.onSave((snapshot) => {
 });
 
 export const mineheadAfterRestart = createAfterRestart({
-  memories: [{ forgetGame: mineheadMemory.gameRestarted }],
+  // The way home is marked, not forgotten (ADR 0110)
+  memories: [
+    { forgetGame: mineheadMemory.gameRestarted },
+    { forgetGame: leftCharacter.gameRestarted },
+  ],
   latest: saveHolder.latest,
   queue: () => getState("queue").queue,
   log,

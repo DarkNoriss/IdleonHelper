@@ -910,7 +910,10 @@ describe("after the app died in the middle of a Minehead Cycle (#723)", () => {
       const { deps, mine, sim, memory } = run;
       const after = createAfterRestart({
         // As the app has them (app-memory.ts)
-        memories: [{ forgetGame: memory.gameRestarted }],
+        memories: [
+          { forgetGame: memory.gameRestarted },
+          { forgetGame: deps.left.gameRestarted },
+        ],
         latest: deps.save.latest,
         queue: () => [{ itemId: ITEM }],
         log: deps.log,
@@ -965,6 +968,18 @@ describe("after the app died in the middle of a Minehead Cycle (#723)", () => {
         auto: "off",
         teleportedTo: [TOWN],
       });
+      isForgotten(run);
+    });
+
+    test("a character the game put on its own map gets AUTO back, and the record is dropped (#759)", async () => {
+      const run = await restartInTown({ isCutOff: false });
+      run.sim.world.state.map = AWAY;
+      await run.run();
+      run.isHome();
+      expect(run.sim.world.state.teleportedTo).toEqual([TOWN]);
+      expect(run.log()).toContain(
+        "AUTO was on before the Game restart: set back"
+      );
       isForgotten(run);
     });
 

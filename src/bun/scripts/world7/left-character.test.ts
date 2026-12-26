@@ -13,9 +13,9 @@ import {
   test,
 } from "bun:test";
 import {
-  existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -202,7 +202,13 @@ describe("Research's record is gone, and its page still has the map", () => {
   });
 });
 
-test("a Game restart keeps the records of Research, Minehead and the Sushi Station, in memory and on disk", () => {
+test("a Game restart keeps the records of Research, Minehead and the Sushi Station and marks them, in memory and on disk", () => {
+  const record = (feature: string) =>
+    JSON.parse(readFileSync(fileOf(feature), "utf8")) as {
+      writtenAt: number;
+    };
+  const FEATURES = ["research", "minehead", "sushi"];
+  const before = FEATURES.map(record);
   research.onGameRestarted?.();
   minehead.onGameRestarted?.();
   sushi.onGameRestarted?.();
@@ -212,11 +218,15 @@ test("a Game restart keeps the records of Research, Minehead and the Sushi Stati
       on: [300],
       home: 251,
       auto: "on",
+      gameRestarted: true,
     });
   }
-  for (const feature of ["research", "minehead", "sushi"]) {
-    expect(existsSync(fileOf(feature))).toBe(true);
-  }
+  FEATURES.forEach((feature, i) =>
+    expect(record(feature)).toMatchObject({
+      stranded: { gameRestarted: true },
+      writtenAt: before[i]!.writtenAt,
+    })
+  );
 });
 
 test("a record of Research that grew too old holds up nobody, also when another Auto asks first", () => {
