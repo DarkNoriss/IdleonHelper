@@ -302,6 +302,47 @@ describe("an Alchemy Cycle", () => {
   });
 });
 
+describe("DECANT that takes more than it can", () => {
+  const PAID_LEVEL = { level: 0, progress: 1000 };
+  const LEVELS_PAID = Array.from({ length: 4 }, () => ({
+    cap: { ...PAID_LEVEL },
+    rate: { ...PAID_LEVEL },
+  }));
+  const decants = ({ state }: ReturnType<typeof setUp>) =>
+    state.clicks.filter((click) => click === "decant").length;
+
+  test("is not clicked again before the app restarts", async () => {
+    let taken = 7;
+    const game = setUp({
+      switches: { ...OFF, liquids: true },
+      liquids: [500, 500, 500, 500],
+      liquidLevels: LEVELS_PAID,
+      saved: { liquids: [500, 500, 500, 500], liquidLevels: LEVELS_PAID },
+      takes: () => taken,
+    });
+    const first = await game.run();
+    expect(first.work.kind).toBe("failed");
+    expect(decants(game)).toBe(1);
+    taken = 1;
+    const { length } = game.state.clicks;
+    for (const wait of [5 * MINUTE, HOUR, 5 * HOUR]) {
+      await game.deps.wait(wait);
+      const { work } = await game.run({ save: game.newSave() });
+      expect(work.kind).toBe("nothingDue");
+      expect("why" in work && work.why).toContain("until the app restarts");
+    }
+    // Asked for it, too.
+    const asked = { jobs: ["stored"] };
+    await game.run({ ...asked, save: game.newSave() });
+    expect(game.state.clicks).toHaveLength(length);
+
+    game.restartApp();
+    await game.deps.wait(MINUTE);
+    await game.run({ ...asked, save: game.newSave() });
+    expect(decants(game)).toBeGreaterThan(1);
+  });
+});
+
 describe("nothing due", () => {
   test("no input, one line, a time to come back and no summary", async () => {
     const game = setUp({ switches: { ...OFF, vials: true } });

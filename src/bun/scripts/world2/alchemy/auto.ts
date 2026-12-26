@@ -31,6 +31,7 @@ import {
   type NextRun,
   nextRun,
   nextWithoutLook,
+  type PartState,
   partsOn,
   RUN_JOBS,
 } from "../../../../shared/alchemy/due";
@@ -302,7 +303,7 @@ export const runAlchemyAuto = async (given: AutoDeps): Promise<AlchemyRun> => {
     builtAt,
   }: Account): Promise<Look> => {
     const coins = coinsOfDay(coinDay, latest, alchemy.coins);
-    return plan({
+    const look = await plan({
       ask: "look",
       alchemy,
       wishes: wishesOf(settings),
@@ -318,6 +319,15 @@ export const runAlchemyAuto = async (given: AutoDeps): Promise<AlchemyRun> => {
       builtAt,
       now: now(),
     });
+    const stopped = memory.decantStopped();
+    if (stopped === null) {
+      return look;
+    }
+    const nothing: PartState = { state: "nothing", why: stopped };
+    return {
+      ...look,
+      parts: { ...look.parts, stored: nothing, overflow: nothing },
+    };
   };
   const inputOf = (
     { latest, builtAt }: Account,

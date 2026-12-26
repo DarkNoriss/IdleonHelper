@@ -23,12 +23,16 @@ export const STORED_BECAUSE: Record<
   unread: "the Save does not say all the stored progress",
 };
 
+export const TOO_COARSE =
+  "the game shows this amount too coarsely to see what a click takes";
+
 export const OVERFLOW_BECAUSE: Record<
   NonNullable<OverflowPlan["because"]>,
   string
 > = {
   equinoxTakesIt: "the Equinox upgrade takes what would run over",
-  switchedOff: "liquid that would run over is left alone, as that is switched off",
+  switchedOff:
+    "liquid that would run over is left alone, as that is switched off",
   nothingRunsOver: "nothing would run over",
   capUnread:
     "whether one runs over is unknown, as the Save does not hold the whole cap",

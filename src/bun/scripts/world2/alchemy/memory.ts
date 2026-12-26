@@ -92,6 +92,8 @@ export const createAlchemyMemory = (
 ) => {
   let seen = NOTHING();
   let pricesOff: AlchemyPriceOff[] = [];
+  /** Why DECANT is not clicked any more. */
+  let decantStopped: string | null = null;
   let since: { at: number; what: "app" | "game" } = {
     at: appStartedAt,
     what: "app",
@@ -341,6 +343,13 @@ export const createAlchemyMemory = (
       pricesOff = [...pricesOff, off];
       publish.pricesOff(pricesOff);
     },
+
+    /** DECANT took more than it can. It is not clicked again before the app
+     *  restarts: neither a new start nor a Game restart makes it known. */
+    stopDecant: (why: string): void => {
+      decantStopped = `${why} until the app restarts`;
+    },
+    decantStopped: (): string | null => decantStopped,
 
     /** After a Game restart (#457) what was done may be lost, and only a Save
      *  of the restarted game tells. */

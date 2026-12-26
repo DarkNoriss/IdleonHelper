@@ -711,11 +711,14 @@ export const createAlchemySim = (options: SimOptions) => {
         return kind === "cauldron" ? "brew" : "decant";
       }
       // A liquid has the lower two.
-      return POUR_BOXES.slice(kind === "cauldron" ? 0 : 2).some((box) =>
-        isIn(at, box, POUR_BOX)
-      )
-        ? "box"
-        : "place";
+      const box = POUR_BOXES.slice(kind === "cauldron" ? 0 : 2).findIndex(
+        (one) => isIn(at, one, POUR_BOX)
+      );
+      return box === -1
+        ? "place"
+        : kind === "liquid" && state.liquidLevels.length > 0
+          ? `box ${box === 0 ? "cap" : "rate"}`
+          : "box";
     }
     if (state.tab === "payToWin") {
       const sigil = state.sigils.findIndex((_, i) =>
@@ -973,7 +976,11 @@ export const createAlchemySim = (options: SimOptions) => {
         }
         return;
       case "box":
+        // Meant for another panel, but it picks or drops this one all the same.
         state.poured.push(what);
+        if (of === "cap" || of === "rate") {
+          state.box = state.box === of ? null : of;
+        }
         return;
       case "purchase":
         pressPurchase();

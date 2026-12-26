@@ -1,7 +1,8 @@
 import { describe, expect, it } from "bun:test";
+import { TOO_COARSE } from "./liquid-words";
 import { lookAtAlchemy, type LookFacts } from "./look";
 import { ALCHEMY_DEFAULTS, wishesOf } from "./settings";
-import { account } from "./testing/account";
+import { account, liquid } from "./testing/account";
 
 const NOW = 1_800_000_000_000;
 
@@ -47,6 +48,19 @@ describe("what there is to do in each part", () => {
     expect(
       look({ sigilsCharge: null }, { sigilsCharge: false }).parts.sigils.state
     ).toBe("nothing");
+  });
+
+  it("liquid that would run over: nothing where no click would show", () => {
+    const overflow = (...amounts: number[]) =>
+      look(
+        { liquids: amounts.map((amount) => liquid({ amount })) },
+        { wishes: wishesOf({ ...ALCHEMY_DEFAULTS, poursOverflow: true }) }
+      ).parts.overflow;
+    expect(overflow(5000, 0, 0, 0)).toEqual({
+      state: "nothing",
+      why: TOO_COARSE,
+    });
+    expect(overflow(5000, 500, 0, 0).state).toBe("todo");
   });
 
   it("every part has a reason", () => {

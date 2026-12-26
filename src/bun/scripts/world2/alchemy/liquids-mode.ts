@@ -17,12 +17,16 @@ import {
   LIQUID_UPGRADE,
   OVERFLOW_BECAUSE,
   STORED_BECAUSE,
+  TOO_COARSE,
 } from "../../../../shared/alchemy/liquid-words";
 import {
   type AlchemySettings,
   wishesOf,
 } from "../../../../shared/alchemy/settings";
-import { amountShown, shownStep } from "../../../../shared/alchemy/shown-amount";
+import {
+  amountShown,
+  shownStep,
+} from "../../../../shared/alchemy/shown-amount";
 import type { AlchemyData, ProgressLevel } from "../../../../types/alchemy";
 import { reachState } from "../../_shared/reach-state";
 import { type Prepare, runOnce } from "./job";
@@ -51,6 +55,12 @@ export type LiquidsDeps = ModeDeps & {
   plan: (request: LiquidsRequest) => Promise<AnswerTo<LiquidsRequest>>;
 };
 
+/** The clicks on DECANT that this Run may still send, for both halves. */
+type Limit = { readonly most: number; left: number };
+type PourDeps = LiquidsDeps & { limit: Limit };
+const limitText = ({ most }: Limit): string =>
+  `this Run was started for at most ${times(most, "click")}`;
+
 /** What is paid already, and what would run over: Alchemy Auto plays them at
  *  two places in its order. */
 export type LiquidsHalf = "stored" | "overflow";
@@ -68,6 +78,9 @@ const MOST_VISITS = 3;
 export const MOST_OVERFLOW_CLICKS = 60;
 /** A liquid is shown with one decimal under 100. */
 const DECIMAL = 0.1;
+/** From 1,000 on the last digit shown is worth more than a click takes. The
+ *  stored progress on the panel is shown in the same way. */
+const isCoarse = (held: number): boolean => shownStep(held) > 0;
 
 const times = (n: number, one: string): string =>
   `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -81,7 +94,9 @@ const nameOf = ({ liquid, upgrade }: Upgrade): string =>
 // ── What there is to do ─────────────────────────────────────────────────────
 
 type Planned = { alchemy: AlchemyData; day: LiquidsPlan };
-type Held = { have: number; cap: number };
+type Shown = { have: number; full: number };
+/** With the levels of Cap and Rate. */
+type Held = Shown & Pick<LiquidPanel, "cap" | "rate">;
 /** What the panel of each liquid showed; null for one that did not read. */
 type Seen = ReadonlyMap<number, Held | null>;
 const NOTHING_SEEN: Seen = new Map();
@@ -124,7 +139,7 @@ const planNow = async (
       caps: alchemy.liquids.map((one, liquid) => {
         const held = seen.get(liquid);
         return held !== undefined
-          ? (held?.cap ?? null)
+          ? (held?.full ?? null)
           : one === null || one === "locked"
             ? null
             : one.cap.atLeast;
@@ -150,8 +165,7 @@ const openLiquid = (deps: ScreenDeps, liquid: number): Promise<void> =>
 
 /** Closes the panel. The game takes its input in the order it was sent, as far
  *  as is known: once the other tab shows, no click from before is on its way. */
-const leave = (deps: ScreenDeps): Promise<void> =>
-  openTab(deps, BESIDE.liquid);
+const leave = (deps: ScreenDeps): Promise<void> => openTab(deps, BESIDE.liquid);
 
 /** The panel of this liquid as two new Frames show it, or it throws. */
 const ownPanel = (
@@ -288,11 +302,11 @@ const levelAfter = async (
 
 /** One click on DECANT, with this upgrade picked on the panel of its liquid. */
 const decant = async (
-  deps: LiquidsDeps,
+  deps: PourDeps,
   one: Upgrade,
   entry: Poured
 ): Promise<void> => {
-  const { game, memory, now } = deps;
+  const { game, limit, memory, now } = deps;
   const { liquid, upgrade } = one;
   const { picked, decant: button } = await ownPanel(
     deps,
@@ -304,7 +318,13 @@ const decant = async (
       `${picked === upgrade ? "DECANT does not take a click" : "it is not picked any more"}, so none was sent`
     );
   }
+  if (limit.left <= 0) {
+    throw new Error(limitText(limit));
+  }
+  // Also one that the game loses.
+  limit.left--;
   entry.clicks++;
+  entry.isRead = false;
   // Before the click, as a stop can come right after it.
   memory.spent(
     { particles: 0, liquids: [{ liquid, amount: MOST_LIQUID_A_CLICK }] },
@@ -314,25 +334,65 @@ const decant = async (
 };
 
 /** What was sent into an upgrade, also by a Run that ends early. */
-type Poured = Upgrade & { clicks: number; from: number; to: number };
+type Poured = Upgrade & {
+  clicks: number;
+  /** Liquid that went beside what the clicks can take. */
+  extra: number;
+  from: number;
+  to: number;
+  /** Whether the level was read after the last click. */
+  isRead: boolean;
+};
 type Done = Map<string, Poured>;
 
 const count = (done: Done, one: Upgrade, level: number): Poured => {
   const entry = done.get(keyOf(one)) ?? {
     ...one,
     clicks: 0,
+    extra: 0,
     from: level,
     to: level,
+    isRead: true,
   };
   done.set(keyOf(one), entry);
   return entry;
+};
+
+const sawLevel = (entry: Poured, level: number | null): void => {
+  if (level !== null) {
+    entry.to = Math.max(entry.to, level);
+    entry.isRead = true;
+  }
 };
 
 /** "Cap of liquid 1: level 12 to 15, 1 click". */
 const pouredText = (one: Poured): string =>
   `${nameOf(one)}: ${
     one.to > one.from ? `level ${one.from} to ${one.to}` : `still ${one.from}`
-  }, ${times(one.clicks, "click")}`;
+  }${one.isRead ? "" : " when last read"}, ${times(one.clicks, "click")}`;
+
+/** Ends the Run when more went than the clicks can take: what DECANT does is
+ *  then not what is known of it, so no Run clicks it before the app restarts. */
+const checkTaken = (
+  { memory, now }: LiquidsDeps,
+  entry: Poured,
+  fell: number,
+  clicks: number
+): void => {
+  const most = clicks * MOST_LIQUID_A_CLICK;
+  if (fell <= most + DECIMAL) {
+    return;
+  }
+  const amount = Math.ceil(fell - most);
+  entry.extra += amount;
+  memory.spent(
+    { particles: 0, liquids: [{ liquid: entry.liquid, amount }] },
+    now()
+  );
+  const why = `${nameOf(entry)}: ${times(clicks, "click")} took more than the ${most} liquid they can take, so no more are sent`;
+  memory.stopDecant(why);
+  throw new Error(why);
+};
 
 /** Leaves out what cannot be told, and ends when that goes on. */
 const createDoubt = ({ log }: LiquidsDeps) => {
@@ -356,10 +416,61 @@ const createDoubt = ({ log }: LiquidsDeps) => {
   };
 };
 
+// ── What is held ────────────────────────────────────────────────────────────
+
+/** By two new Frames: a game that stalls is waited for. */
+const readHeld = (
+  deps: ScreenDeps,
+  liquid: number,
+  isDone?: (held: Held) => boolean
+): Promise<Held> => {
+  // The number is the last thing read, so it is its Frame that counts.
+  const { game, frameOf } = withFrame(deps.game, true);
+  return steady<Held>(
+    deps,
+    async () => {
+      const panel = await readLiquidPanel(game);
+      const held =
+        panel?.liquid === liquid ? await readLiquidHeld(game, liquid) : null;
+      return panel === null || held === null
+        ? new Unread("what is held and the cap")
+        : {
+            have: amountShown(held.have),
+            full: amountShown(held.cap),
+            cap: panel.cap,
+            rate: panel.rate,
+          };
+    },
+    isDone,
+    frameOf
+  );
+};
+
+/** What is held before a click for stored progress. null where the game does
+ *  not show what the click takes: then it counts as the most one can take. */
+const heldToCheck = async (
+  deps: LiquidsDeps,
+  liquid: number
+): Promise<number | null> => {
+  try {
+    const { have } = await readHeld(deps, liquid);
+    return isCoarse(have) ? null : have;
+  } catch (error) {
+    if (!(error instanceof CannotTell)) {
+      throw error;
+    }
+    deps.log(
+      "warn",
+      `liquid ${liquid + 1}: ${error.message}, so what the next click takes is not checked`
+    );
+    return null;
+  }
+};
+
 // ── What is paid already ────────────────────────────────────────────────────
 
 const raiseStored = async (
-  deps: LiquidsDeps,
+  deps: PourDeps,
   settings: AlchemySettings,
   done: Done,
   leftOut: Set<string>
@@ -399,8 +510,18 @@ const raiseStored = async (
       return;
     }
     const entry = count(done, step, level);
+    const before = await heldToCheck(deps, step.liquid);
     await decant(deps, step, entry);
     const to = await levelAfter(deps, step, level);
+    sawLevel(entry, to);
+    if (to > level) {
+      forNothing.delete(key);
+      saw(to, progressAfter({ level, progress: known.progress }, to));
+    }
+    if (before !== null) {
+      const { have } = await readHeld(deps, step.liquid);
+      checkTaken(deps, entry, before - have, 1);
+    }
     if (to === level) {
       // It may still come, and must not meet another box by then.
       await leave(deps);
@@ -409,11 +530,7 @@ const raiseStored = async (
       if (nothing === MOST_FOR_NOTHING) {
         throw new CannotTell(`no level came after ${nothing} clicks`);
       }
-      return;
     }
-    forNothing.delete(key);
-    entry.to = to;
-    saw(to, progressAfter({ level, progress: known.progress }, to));
   };
 
   for (;;) {
@@ -428,6 +545,12 @@ const raiseStored = async (
         ? `${times(leftOut.size, "upgrade")} left out`
         : STORED_BECAUSE[day.stored.because ?? "noneStored"];
     }
+    if (deps.limit.left <= 0) {
+      const rest = day.stored.clicks
+        .filter((one) => !leftOut.has(keyOf(one)))
+        .map((one) => `${times(one.levels, "level")} of ${nameOf(one)}`);
+      return `${limitText(deps.limit)}, stored progress still pays for ${rest.join(", ")}`;
+    }
     try {
       await raise(step, knownLevel(alchemy, step));
       doubt.sure();
@@ -440,41 +563,26 @@ const raiseStored = async (
 
 // ── What would run over ─────────────────────────────────────────────────────
 
-/** By two new Frames: a game that stalls is waited for. */
-const readHeld = (
-  deps: ScreenDeps,
-  liquid: number,
-  isDone?: (held: Held) => boolean
-): Promise<Held> => {
-  const { game, frameOf } = withFrame(deps.game);
-  return steady<Held>(
-    deps,
-    async () => {
-      const panel = await readLiquidPanel(game);
-      const held =
-        panel?.liquid === liquid ? await readLiquidHeld(game, liquid) : null;
-      return held === null
-        ? new Unread("what is held and the cap")
-        : { have: amountShown(held.have), cap: amountShown(held.cap) };
-    },
-    isDone,
-    frameOf
-  );
-};
-
 const spendOverflow = async (
-  deps: LiquidsDeps,
+  deps: PourDeps,
   settings: AlchemySettings,
   done: Done,
   leftOut: Set<string>
 ): Promise<string> => {
-  const { log, memory, now } = deps;
+  const { limit, log, memory, now } = deps;
   const least = await planNow(deps, settings);
   if (typeof least === "string") {
     return least;
   }
+  if (limit.left <= 0) {
+    return least.day.overflow.because === null
+      ? `${limitText(limit)}, liquid that may run over was not looked at`
+      : OVERFLOW_BECAUSE[least.day.overflow.because];
+  }
   const doubt = createDoubt(deps);
   const seen = new Map<number, Held | null>();
+  /** The liquids of this half, told at its end. */
+  const notPoured = new Set<number>();
   for (const { liquid } of least.day.overflow.spends) {
     try {
       await openLiquid(deps, liquid);
@@ -484,6 +592,7 @@ const spendOverflow = async (
     } catch (error) {
       seen.set(liquid, null);
       leftOut.add(`liquid ${liquid}`);
+      notPoured.add(liquid);
       doubt.leaveOut(`liquid ${liquid + 1}`, error);
     }
   }
@@ -499,8 +608,7 @@ const spendOverflow = async (
 
   /** Each click once: one that is lost only leaves a little more. What is held
    *  is read after each, and no click goes out that could take it below
-   *  `floor`. From 1,000 on a click does not show each time: then it is only
-   *  sure that no more went than the last digit shown can hide. */
+   *  `floor`, or whose effect would not show. */
   const pour = async (
     one: Upgrade,
     clicks: number,
@@ -508,10 +616,10 @@ const spendOverflow = async (
   ): Promise<void> => {
     await pickUpgrade(deps, one);
     const level = await levelBefore(deps, one);
-    const { have: start } = await readHeld(deps, one.liquid);
-    const hidden = shownStep(start);
+    let { have } = await readHeld(deps, one.liquid);
+    const start = have;
     const entry = count(done, one, level);
-    let have = start;
+    /** Clicks since one showed. */
     let unseen = 0;
     try {
       for (
@@ -519,30 +627,21 @@ const spendOverflow = async (
         sent <= clicks && have - MOST_LIQUID_A_CLICK >= floor - DECIMAL;
         sent++
       ) {
+        if (isCoarse(have)) {
+          throw new CannotTell(TOO_COARSE);
+        }
         await decant(deps, one, entry);
         const before = have;
-        const isShown = sent === 1 || shownStep(before) === 0;
-        ({ have } = await readHeld(
+        const after = await readHeld(
           deps,
           one.liquid,
-          isShown ? (held) => held.have < before : undefined
-        ));
-        const most = sent * MOST_LIQUID_A_CLICK;
-        const gone = start - have - hidden;
-        if (gone > most + DECIMAL) {
-          memory.spent(
-            {
-              particles: 0,
-              liquids: [{ liquid: one.liquid, amount: Math.ceil(gone - most) }],
-            },
-            now()
-          );
-          throw new Error(
-            `${nameOf(one)}: ${times(sent, "click")} took more than the ${most} liquid they can take, so no more are sent`
-          );
-        }
+          (held) => held.have < before
+        );
+        ({ have } = after);
+        sawLevel(entry, after[one.upgrade]);
+        checkTaken(deps, entry, before - have, unseen + 1);
         unseen = have < before ? 0 : unseen + 1;
-        if (unseen >= Math.max(MOST_FOR_NOTHING, shownStep(have) + 1)) {
+        if (unseen >= MOST_FOR_NOTHING) {
           throw new CannotTell(
             `what is held does not fall after ${unseen} clicks`
           );
@@ -553,12 +652,12 @@ const spendOverflow = async (
       memory.sawLiquidLevel(
         one.liquid,
         one.upgrade,
-        { level, progress: null },
+        { level: entry.to, progress: null },
         now()
       );
     }
     const { level: to } = await steady(deps, () => lookAt(deps, one));
-    entry.to = Math.max(entry.to, to);
+    sawLevel(entry, to);
     const known = knownLevel(alchemy, one);
     memory.sawLiquidLevel(
       one.liquid,
@@ -588,8 +687,14 @@ const spendOverflow = async (
       isNew = true;
       continue;
     }
+    if (isCoarse(held.have)) {
+      // The screen could be told, so this is no failure.
+      notPoured.add(one.liquid);
+      log("info", `leave liquid ${one.liquid + 1} out: ${TOO_COARSE}`);
+      continue;
+    }
     const wanted = Math.floor(amount / MOST_LIQUID_A_CLICK);
-    const clicks = Math.min(left, wanted);
+    const clicks = Math.min(left, limit.left, wanted);
     missing += wanted - clicks;
     left -= clicks;
     if (clicks > 0) {
@@ -598,17 +703,29 @@ const spendOverflow = async (
         doubt.sure();
       } catch (error) {
         leftOut.add(keyOf(one));
+        notPoured.add(one.liquid);
         doubt.leaveOut(nameOf(one), error);
       }
       // A click that did not show may still come.
       await leave(deps);
     }
   }
-  return missing > 0
-    ? `more would run over, but one Run sends at most ${MOST_OVERFLOW_CLICKS} clicks for that`
-    : isNew
-      ? "more would run over by a newer Save, which is left to the next Run"
-      : "nothing more would run over";
+  const ends = [
+    ...(missing > 0
+      ? [
+          limit.left <= 0
+            ? `${limitText(limit)}, ${times(missing, "click")} more would go into what runs over`
+            : `more would run over, but one Run sends at most ${MOST_OVERFLOW_CLICKS} clicks for that`,
+        ]
+      : []),
+    ...(notPoured.size > 0
+      ? [`${times(notPoured.size, "liquid")} that may run over left out`]
+      : []),
+    ...(isNew
+      ? ["more would run over by a newer Save, which is left to the next Run"]
+      : []),
+  ];
+  return ends.length > 0 ? ends.join(", and ") : "nothing more would run over";
 };
 
 // ── The mode ────────────────────────────────────────────────────────────────
@@ -619,10 +736,16 @@ const BOTH: readonly LiquidsHalf[] = ["stored", "overflow"];
 export const liquidsJob =
   (
     settings: AlchemySettings,
-    halves: readonly LiquidsHalf[] = BOTH
+    halves: readonly LiquidsHalf[] = BOTH,
+    mostClicks = Number.POSITIVE_INFINITY
   ): Prepare<LiquidsDeps> =>
   async (deps) => {
     const { log } = deps;
+    const stopped = deps.memory.decantStopped();
+    if (stopped !== null) {
+      log("warn", `no liquid goes into Cap or Rate: ${stopped}`);
+      return { nothing: stopped, isKnown: true };
+    }
     const first = await planNow(deps, settings);
     if (typeof first === "string") {
       log("warn", `no liquid goes into Cap or Rate: ${first}`);
@@ -656,7 +779,11 @@ export const liquidsJob =
     const leftOut = new Set<string>();
     const ends: string[] = [];
     return {
-      play: async (inside) => {
+      play: async (opened) => {
+        const inside: PourDeps = {
+          ...opened,
+          limit: { most: mostClicks, left: mostClicks },
+        };
         if (has("stored")) {
           ends.push(await raiseStored(inside, settings, done, leftOut));
         }
@@ -668,9 +795,13 @@ export const liquidsJob =
         const all = [...done.values()].filter(({ clicks }) => clicks > 0);
         const clicks = all.reduce((sum, one) => sum + one.clicks, 0);
         const why = ends.length > 0 ? ends.join(", and ") : "it did not finish";
+        const most = all.reduce(
+          (sum, one) => sum + one.clicks * MOST_LIQUID_A_CLICK + one.extra,
+          0
+        );
         log(
           "info",
-          `at most ${clicks * MOST_LIQUID_A_CLICK} liquid went into Cap and Rate${
+          `at most ${most} liquid went into Cap and Rate${
             all.length > 0 ? ` (${all.map(pouredText).join("; ")})` : ""
           }: ${why}`
         );
@@ -689,9 +820,11 @@ export const liquidsJob =
   };
 
 /** Puts liquid into Cap and Rate. Without a reason to it says why and sends no
- *  input. */
+ *  input. `mostClicks` is for a try in the game: no more clicks on DECANT go
+ *  out, whether they land or not. */
 export const runLiquids = (
   deps: LiquidsDeps,
   settings: AlchemySettings,
-  halves: readonly LiquidsHalf[] = BOTH
-): Promise<void> => runOnce(deps, liquidsJob(settings, halves));
+  halves: readonly LiquidsHalf[] = BOTH,
+  mostClicks = Number.POSITIVE_INFINITY
+): Promise<void> => runOnce(deps, liquidsJob(settings, halves, mostClicks));

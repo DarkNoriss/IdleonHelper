@@ -74,6 +74,32 @@ test("the auto mode without a Save touches nothing and comes back", async () => 
   log.mockRestore();
 });
 
+test.each([
+  ["liquids", 0],
+  ["liquids", 1.5],
+  ["liquids", "1"],
+  ["liquids", null],
+  ["particles", 1],
+  ["prisma", 1],
+])(
+  "the %s mode does not start with a limit of %p clicks",
+  async (mode, mostClicks) => {
+    const error = spyOn(logger, "error").mockImplementation(() => {});
+    const warn = spyOn(logger, "warn").mockImplementation(() => {});
+    expect(await run([mode, {}, { mostClicks }])).toEqual([]);
+    expect(error.mock.calls.join()).toContain("nothing done");
+    // It ended before it looked for a Save.
+    expect(warn).not.toHaveBeenCalled();
+    error.mockRestore();
+    warn.mockRestore();
+  }
+);
+
+test("a Run with a limit of clicks does not start over", () => {
+  expect(alchemy.startsOver?.(["liquids", {}])).toBe(true);
+  expect(alchemy.startsOver?.(["liquids", {}, { mostClicks: 1 }])).toBe(false);
+});
+
 test("after a Game restart the tile goes back to the Save", () => {
   setState("alchemyParticleUpgrades", { left: 3, seenAt: 1 });
   alchemy.onGameRestarted?.();

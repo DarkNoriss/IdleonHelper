@@ -9,11 +9,12 @@ import { whyNoBar } from "./cauldron-words";
 import { whyNoLevel } from "./coin-words";
 import { type AlchemyWishes, NOTHING_SEEN, planAlchemyDay } from "./day-plan";
 import type { AlchemyPart, Look, PartState } from "./due";
-import { OVERFLOW_BECAUSE, STORED_BECAUSE } from "./liquid-words";
+import { OVERFLOW_BECAUSE, STORED_BECAUSE, TOO_COARSE } from "./liquid-words";
 import { unusedText } from "./particle-words";
 import { POSTS_BECAUSE } from "./post-words";
 import { planPrismaBubbles } from "./prisma-order";
 import { whyNoPrisma } from "./prisma-words";
+import { shownStep } from "./shown-amount";
 import { hoursToNextTier } from "./sigils";
 import { areVialsUnknown, whyNoVial } from "./vial-words";
 
@@ -163,6 +164,13 @@ export const lookAtAlchemy = (facts: LookFacts): Look => {
       : none(why, isKnown);
   };
 
+  // Every click has to show in what is held. Opening Alchemy is not worth it
+  // for liquids that would all be left out.
+  const areTooCoarse = day.overflow.spends.every(({ liquid }) => {
+    const one = alchemy.liquids[liquid];
+    return one && one !== "locked" && shownStep(one.amount ?? 0) > 0;
+  });
+
   const parts: Record<AlchemyPart, PartState> = {
     sigils: sigils(),
     coins:
@@ -194,7 +202,9 @@ export const lookAtAlchemy = (facts: LookFacts): Look => {
     bubbles: bubbles(),
     overflow:
       day.overflow.because === null
-        ? todo()
+        ? areTooCoarse
+          ? none(TOO_COARSE)
+          : todo()
         : none(
             OVERFLOW_BECAUSE[day.overflow.because],
             day.overflow.state !== "unknown"

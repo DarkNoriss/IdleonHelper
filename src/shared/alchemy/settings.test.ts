@@ -66,19 +66,20 @@ describe("the settings kept over a restart", () => {
   });
 
   it("leave out Vials, items and amounts that are none", () => {
-    const { skippedVials, keep, coinShare, perCauldron, poursOverflow } = settingsOf({
-      skippedVials: [3, 3, -1, 87, "4" as never],
-      keep: {
-        Copper: 5000,
-        OakTree: 0,
-        Gold: 1.5,
-        Plat: null as never,
-        NoSuchItem: 7,
-      },
-      coinShare: 0,
-      perCauldron: 5,
-      poursOverflow: "yes" as never,
-    });
+    const { skippedVials, keep, coinShare, perCauldron, poursOverflow } =
+      settingsOf({
+        skippedVials: [3, 3, -1, 87, "4" as never],
+        keep: {
+          Copper: 5000,
+          OakTree: 0,
+          Gold: 1.5,
+          Plat: null as never,
+          NoSuchItem: 7,
+        },
+        coinShare: 0,
+        perCauldron: 5,
+        poursOverflow: "yes" as never,
+      });
     expect(skippedVials).toEqual([3]);
     expect(keep).toEqual({ Copper: 5000 });
     expect(coinShare).toBe(ALCHEMY_DEFAULTS.coinShare);

@@ -162,8 +162,9 @@ const readPicked = async (
   return tab === TABS[at] && (await isWithoutPanel(game)) ? "none" : null;
 };
 
-/** The game, with the hash of the Frame that was read last. */
-export const withFrame = (game: ScreenDeps["game"]) => {
+/** The game, with the hash of the Frame that was read last. `withTexts` where
+ *  the last thing of a look is a text: it comes off a Frame of its own. */
+export const withFrame = (game: ScreenDeps["game"], withTexts = false) => {
   let last: string | undefined;
   const watched: ScreenDeps["game"] = {
     ...game,
@@ -172,6 +173,18 @@ export const withFrame = (game: ScreenDeps["game"]) => {
       last = read.frame;
       return read;
     },
+    ...(withTexts && {
+      readText: async (...args) => {
+        const read = await game.readText(...args);
+        last = read.frame;
+        return read;
+      },
+      readTexts: async (...args) => {
+        const read = await game.readTexts(...args);
+        last = read.frame;
+        return read;
+      },
+    }),
   };
   return { game: watched, frameOf: () => last };
 };
