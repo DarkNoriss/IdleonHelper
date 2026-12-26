@@ -24,6 +24,7 @@ import { readCharacterList } from "../src/bun/scripts/world2/alchemy/character-l
 import {
   readBargainTag,
   readCauldronPanel,
+  readLiquidHeld,
   readLiquidPanel,
   readShelf,
   readVialPanel,
@@ -34,7 +35,7 @@ import {
   readPayToWinPicks,
 } from "../src/bun/scripts/world2/alchemy/pay-to-win-screen";
 import { liquidCosts, particlePrice } from "../src/shared/alchemy/formulas";
-import { shownAmount } from "../src/shared/alchemy/shown-amount";
+import { amountShown, shownAmount } from "../src/shared/alchemy/shown-amount";
 
 type Saved = {
   bubbles: number[][];
@@ -144,6 +145,12 @@ const checkPanels = async (
         liquid.rate === rate![1] &&
         liquid.picked === "none" &&
         liquid.decant === "short"
+    );
+    const held = await readLiquidHeld(game, liquid.liquid);
+    check(
+      "liquid: what is held and the cap",
+      name,
+      held !== null && amountShown(held.have) <= amountShown(held.cap)
     );
   }
   const vial = await readVialPanel(game);

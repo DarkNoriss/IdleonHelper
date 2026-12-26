@@ -265,9 +265,9 @@ const LEVEL_WIDTHS = [21, 16, 18, 18, 17, 18, 18, 16, 18, 18];
 const levelWidth = (letter: string) => LEVEL_WIDTHS[Number(letter)]!;
 const priceWidth = (letter: string) =>
   letter === "1" ? 8 : letter === "." ? 4 : letter === "Q" ? 10 : 9;
-const HELD_WIDTHS: Record<string, number> = { "1": 6, ".": 4, e: 7 };
+const HELD_WIDTHS: Record<string, number> = { "1": 5, ".": 3, e: 6 };
 const heldWidth = (letter: string) =>
-  HELD_WIDTHS[letter] ?? ("MTQ".includes(letter) ? 9 : 8);
+  HELD_WIDTHS[letter] ?? ("MTQ".includes(letter) ? 8 : 7);
 /** The text on a bar as its middle rows read: "B" as "6", and "7", "/" and "T"
  *  start further right in them. */
 const heldLine = (text: string, x: number): TextPlace[] =>
@@ -560,11 +560,14 @@ export const createAlchemySim = (options: SimOptions) => {
         return kind === "cauldron" ? "brew" : "decant";
       }
       // A liquid has the lower two.
-      return POUR_BOXES.slice(kind === "cauldron" ? 0 : 2).some((box) =>
-        isIn(at, box, POUR_BOX)
-      )
-        ? "box"
-        : "place";
+      const box = POUR_BOXES.slice(kind === "cauldron" ? 0 : 2).findIndex(
+        (one) => isIn(at, one, POUR_BOX)
+      );
+      return box === -1
+        ? "place"
+        : kind === "liquid" && state.liquidLevels.length > 0
+          ? `box ${box === 0 ? "cap" : "rate"}`
+          : "box";
     }
     if (state.tab === "payToWin") {
       const sigil = state.sigils.findIndex((_, i) =>
@@ -790,8 +793,14 @@ export const createAlchemySim = (options: SimOptions) => {
         }
         return;
       case "brew":
-      case "box":
         state.poured.push(what);
+        return;
+      case "box":
+        // Meant for another panel, but it picks or drops this one all the same.
+        state.poured.push(what);
+        if (of === "cap" || of === "rate") {
+          state.box = state.box === of ? null : of;
+        }
         return;
       case "purchase":
         pressPurchase();
