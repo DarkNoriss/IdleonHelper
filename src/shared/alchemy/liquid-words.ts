@@ -28,7 +28,8 @@ export const OVERFLOW_BECAUSE: Record<
   string
 > = {
   equinoxTakesIt: "the Equinox upgrade takes what would run over",
-  switchedOff: "liquid that would run over is left alone, as that is switched off",
+  switchedOff:
+    "liquid that would run over is left alone, as that is switched off",
   nothingRunsOver: "nothing would run over",
   capUnread:
     "whether one runs over is unknown, as the Save does not hold the whole cap",

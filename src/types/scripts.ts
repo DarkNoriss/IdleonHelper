@@ -190,7 +190,8 @@ export type CountSeen = { left: number; seenAt: number };
  *  `liquids` puts liquid into Cap and Rate,
  *  `prisma` makes the Bubbles of the third arg, by `flatIndex`, Prisma
  *  bubbles, `vials` buys Vial levels,
- *  `cauldrons` spends the full bars, `coins` buys Pay 2 Win. */
+ *  `cauldrons` spends the full bars, `coins` buys Pay 2 Win. The page never sends a limit as the
+ *  third: `liquids` alone takes one, for a try in the game. */
 export type AlchemyArgs = [
   (
     | "particles"
@@ -203,8 +204,12 @@ export type AlchemyArgs = [
     | "coins"
   ),
   Partial<AlchemySettings>?,
-  (readonly number[])?,
+  (readonly number[] | AlchemyLimits)?,
 ];
+export type AlchemyLimits = {
+  /** The most clicks on DECANT of the Run, the lost ones too. */
+  mostClicks?: number;
+};
 
 /** A price in the game that is not the one worked out: nothing was bought on
  *  that Bubble. */

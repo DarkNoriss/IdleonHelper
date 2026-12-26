@@ -3,11 +3,11 @@ import {
   type AlchemySettings,
   settingsOf,
 } from "../../../../shared/alchemy/settings";
-import type { AlchemyArgs } from "../../../../types/scripts";
+import type { AlchemyArgs, AlchemyLimits } from "../../../../types/scripts";
 import { workersDir } from "../../../paths";
 import { delay } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/logger";
-import { always, defineScript } from "../../define-script";
+import { defineScript } from "../../define-script";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { closePanels } from "../../game-nav/world-map";
 import { alchemyMemory, coinDay } from "./app-memory";
@@ -49,34 +49,62 @@ const MODES: Readonly<
     (
       deps: Deps,
       settings: AlchemySettings,
-      named: readonly number[]
+      third: AlchemyArgs[2]
     ) => Promise<void>
   >
 > = {
   particles: runParticles,
   bubbles: runBubbles,
   posts: runPosts,
-  liquids: (deps, settings) => runLiquids(deps, settings),
-  prisma: runPrisma,
+  liquids: (deps, settings, third) =>
+    runLiquids(deps, settings, undefined, limitsOf(third).mostClicks),
+  prisma: (deps, settings, third) =>
+    runPrisma(deps, settings, Array.isArray(third) ? third : []),
   vials: runVials,
   cauldrons: runCauldrons,
   coins: runCoins,
+};
+
+/** The third arg names Bubbles for `prisma`, and holds limits else. */
+const limitsOf = (third: AlchemyArgs[2]): AlchemyLimits =>
+  third && "mostClicks" in third ? third : {};
+
+/** Why a Run does not start with these limits: one that it cannot keep must not
+ *  be passed over. */
+const wrongLimits = (
+  mode: AlchemyArgs[0],
+  limits: AlchemyLimits
+): string | null => {
+  const { mostClicks } = limits;
+  return mostClicks === undefined
+    ? null
+    : mode !== "liquids"
+      ? `the ${mode} mode has no limit of clicks`
+      : Number.isSafeInteger(mostClicks) && mostClicks >= 1
+        ? null
+        : `the limit of clicks is ${String(mostClicks)}, not a whole number from 1`;
 };
 
 /**
  * The Alchemy Script (#685); its mode is the first Run arg, the page's settings
  * the second. A mode the player starts ignores its job's switch and keeps every
  * limit, amount kept and skip. The screen shows what is left to do, so a mode
- * starts over after a Game restart.
+ * starts over after a Game restart, but not one with a limit of clicks: those
+ * would count anew.
  */
 export default defineScript<AlchemyArgs, undefined>({
   id: "world2.alchemy.alchemy",
   name: "Alchemy",
-  startsOver: always,
+  startsOver: ([, , third]) => limitsOf(third).mostClicks === undefined,
   onGameRestarted: () => alchemyMemory.forgetGame(),
-  run: async ({ game, token, save, args: [mode, settings, named] }) => {
+  run: async ({ game, token, save, args: [mode, settings, third] }) => {
     if (!Object.hasOwn(MODES, mode)) {
       log("error", `unknown mode "${String(mode)}"`);
+      return undefined;
+    }
+    const wrong = wrongLimits(mode, limitsOf(third));
+    if (wrong !== null) {
+      log("error", `nothing done: ${wrong}`);
       return undefined;
     }
     const planning = createAlchemyPlanning({
@@ -100,7 +128,7 @@ export default defineScript<AlchemyArgs, undefined>({
         plan: <Request extends AlchemyRequest>(request: Request) =>
           planning.answer(request, token),
       };
-      await MODES[mode](deps, settingsOf(settings), named ?? []);
+      await MODES[mode](deps, settingsOf(settings), third);
     } finally {
       planning.dispose();
     }

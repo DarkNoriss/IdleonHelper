@@ -9,9 +9,9 @@ const LEVEL_WIDTHS = [21, 16, 18, 18, 17, 18, 18, 16, 18, 18];
 export const levelWidth = (letter: string) => LEVEL_WIDTHS[Number(letter)]!;
 export const priceWidth = (letter: string) =>
   letter === "1" ? 8 : letter === "." ? 4 : letter === "Q" ? 10 : 9;
-const HELD_WIDTHS: Record<string, number> = { "1": 6, ".": 4, e: 7 };
+const HELD_WIDTHS: Record<string, number> = { "1": 5, ".": 3, e: 6 };
 export const heldWidth = (letter: string) =>
-  HELD_WIDTHS[letter] ?? ("MTQ".includes(letter) ? 9 : 8);
+  HELD_WIDTHS[letter] ?? ("MTQ".includes(letter) ? 8 : 7);
 export const widthOf = (
   text: string,
   width: (letter: string) => number
