@@ -2,6 +2,7 @@
 // until a Save can show it (#645). Its modes share it.
 
 import { parseAlchemy } from "../../../../parsers/alchemy";
+import { without } from "../../../../shared/alchemy/materials";
 import {
   CLOUD_WRITE_INTERVAL_MS,
   newestCount,
@@ -15,6 +16,7 @@ import { createSaveAge, SAVE_TRAVEL_MS } from "../../_shared/save-age";
 export type Spent = {
   particles: number;
   liquids: readonly { liquid: number; amount: number }[];
+  material?: { item: string; amount: number } | null;
 };
 
 type Seen = {
@@ -22,15 +24,17 @@ type Seen = {
   levels: Map<number, CountSeen>;
   upgradesLeft: CountSeen | null;
   spent: (Spent & { at: number })[];
-  /** The first upgrade of any Bubble uses up the Bargain Tags held. */
-  tagsUsedAt: number | null;
+  /** Bargain Tags held, and bought since the daily reset. */
+  tags: CountSeen | null;
+  tagsBought: CountSeen | null;
 };
 
 const NOTHING = (): Seen => ({
   levels: new Map(),
   upgradesLeft: null,
   spent: [],
-  tagsUsedAt: null,
+  tags: null,
+  tagsBought: null,
 });
 
 /** Whether what was seen at `at` is newer than a Save may show. */
@@ -83,12 +87,30 @@ export const createAlchemyMemory = (
       for (const { liquid, amount } of spent.flatMap((one) => one.liquids)) {
         taken[liquid]! += amount;
       }
+      let { storage } = alchemy;
+      for (const { material } of spent) {
+        const held = material && storage?.[material.item];
+        if (material && held) {
+          storage = without(
+            storage,
+            material.item,
+            Math.min(held, material.amount)
+          );
+        }
+      }
+      const sinceOr = (
+        count: CountSeen | null,
+        saved: number | null
+      ): number | null =>
+        count !== null && isNewer(count.seenAt, builtAt) ? count.left : saved;
       return {
         ...alchemy,
-        discounts:
-          seen.tagsUsedAt !== null && isNewer(seen.tagsUsedAt, builtAt)
-            ? { ...alchemy.discounts, tags: 0 }
-            : alchemy.discounts,
+        storage,
+        discounts: {
+          ...alchemy.discounts,
+          tags: sinceOr(seen.tags, alchemy.discounts.tags),
+        },
+        tagsBoughtToday: sinceOr(seen.tagsBought, alchemy.tagsBoughtToday),
         particleUpgradesLeft: newestCount(seen.upgradesLeft, {
           left: alchemy.particleUpgradesLeft,
           at: builtAt,
@@ -109,11 +131,20 @@ export const createAlchemyMemory = (
 
     sawUpgradesLeft,
     sawLevel,
+    /** As the liquid shop shows them. */
+    sawTags: (
+      { held, boughtToday }: { held: number; boughtToday: number },
+      now: number
+    ): void => {
+      seen.tags = { left: held, seenAt: now };
+      seen.tagsBought = { left: boughtToday, seenAt: now };
+    },
     /** Upgrades of a Bubble are sent: until they are read, its level is not
-     *  known. A Run that is stopped then leaves it so. */
+     *  known. A Run that is stopped then leaves it so. The first upgrade of any
+     *  Bubble uses up the Bargain Tags held. */
     sends: (bubble: number, now: number): void => {
       seen.levels.delete(bubble);
-      seen.tagsUsedAt = now;
+      seen.tags = { left: 0, seenAt: now };
     },
     spent: (what: Spent, now: number): void => {
       seen.spent.push({ ...what, at: now });

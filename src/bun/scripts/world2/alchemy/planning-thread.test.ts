@@ -3,6 +3,7 @@
 
 import { afterAll, describe, expect, spyOn, test } from "bun:test";
 import { parseAlchemy } from "../../../../parsers/alchemy";
+import * as buys from "../../../../shared/alchemy/bubble-buys";
 import * as rules from "../../../../shared/alchemy/particle-upgrades";
 import {
   ALCHEMY_DEFAULTS,
@@ -12,11 +13,15 @@ import {
   createCancellationToken,
   OperationCancelledError,
 } from "../../../utils/cancellation-token";
-import { type AlchemyRequest, answerAlchemy } from "./planning-job";
+import {
+  answerAlchemy,
+  type BubblesRequest,
+  type ParticlesRequest,
+} from "./planning-job";
 import { createAlchemyPlanning } from "./planning-thread";
 import { alchemySave } from "./testing/alchemy-save";
 
-const request: AlchemyRequest = {
+const request: ParticlesRequest = {
   ask: "particles",
   stock: rules.particleStockOf(
     parseAlchemy(
@@ -29,6 +34,24 @@ const request: AlchemyRequest = {
   }),
 };
 const here = answerAlchemy(request);
+
+const bubbles: BubblesRequest = {
+  ask: "bubbles",
+  alchemy: parseAlchemy(
+    alchemySave({
+      levels: { 35: 400, 36: 40, 71: 30 },
+      storage: { Grasslands1: 5e6, Jungle1: 5e6 },
+      boron: 0,
+      builtAt: 1,
+    })
+  )!,
+  wishes: wishesOf({
+    ...ALCHEMY_DEFAULTS,
+    goals: [{ flatIndex: 36, level: 41 }],
+  }),
+  particleUpgradesADay: 0,
+  leftOut: new Set([71]),
+};
 
 const lines: string[] = [];
 const planning = createAlchemyPlanning({
@@ -48,6 +71,19 @@ describe("the Alchemy planning off the Bun main thread", () => {
     expect(answer?.upgrades).toHaveLength(5);
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
+    expect(lines).toEqual([]);
+  });
+
+  test("the normal upgrades too, without the Bubbles left out", async () => {
+    const spy = spyOn(buys, "planMaterialUpgrades");
+    const answer = await planning.answer(bubbles, createCancellationToken());
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+    expect(answer).toEqual(answerAlchemy(bubbles));
+    expect(answer.upgrades[0]).toMatchObject({ level: 40, tags: 8 });
+    expect(answer.upgrades.map(({ bubble }) => bubble.flatIndex)).not.toContain(
+      71
+    );
     expect(lines).toEqual([]);
   });
 

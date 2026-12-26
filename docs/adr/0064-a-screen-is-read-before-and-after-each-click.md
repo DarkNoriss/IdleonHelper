@@ -31,7 +31,7 @@ One small helper beside `checkedDrag` in `src/bun/scripts/_shared`: read a state
 
 ## Consequences
 
-- Two ways stand side by side for a long time. Cards, Storage, Items, Alchemy and the Compass keep the old helpers until someone works on them. A new screen does not copy from them.
+- Two ways stand side by side for a long time. Cards, Storage, Items and the Compass keep the old helpers until someone works on them. A new screen does not copy from them.
 - A fixed point breaks when the game moves something. Rule 1 lets a Script notice another screen, not a button moved on the right one; there the read after the click fails and the step stops.
 - Reading numbers as text and finding a desk as a **Target** fit the standard. The Sushi Station and Research need no change for it.
 - `docs/game-input.md` names the helper once it is built.

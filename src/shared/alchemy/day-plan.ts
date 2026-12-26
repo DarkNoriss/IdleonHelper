@@ -65,6 +65,19 @@ export type SeenInGame = {
   hoursToNextLook: number;
   /** By the fourth tab. The Save can prove it on, never off. */
   sigilsCharge: boolean | null;
+  /** Bubbles that a Script could not upgrade: only the normal upgrades leave
+   *  them out, so what is kept for the Particle upgrades stays the same. */
+  notNormal?: ReadonlySet<number>;
+};
+
+/** What there is before anything of the game itself was seen. */
+export const NOTHING_SEEN: SeenInGame = {
+  particleUpgradesADay: null,
+  coinsAtFirstLook: null,
+  coinsSpentToday: 0,
+  caps: [null, null, null, null],
+  hoursToNextLook: 24,
+  sigilsCharge: null,
 };
 
 export type DayPlan = {
@@ -190,7 +203,9 @@ export const planAlchemyDay = (
         liquids[i] === "locked" ? "locked" : amount
       ),
     },
-    wishes
+    seen.notNormal
+      ? { ...wishes, skipped: new Set([...wishes.skipped, ...seen.notNormal]) }
+      : wishes
   );
 
   const day = normalStock.particleLiquids;

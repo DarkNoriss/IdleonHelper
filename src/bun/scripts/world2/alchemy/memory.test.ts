@@ -61,6 +61,45 @@ test("what was read and spent wins until a Save 5 minutes younger", () => {
   });
 });
 
+test("the material and the tags are kept until a Save shows them", () => {
+  const memory = createAlchemyMemory();
+  const held = alchemySave({
+    levels: { 0: 300 },
+    tags: 3,
+    tagsBought: 4,
+    storage: { Copper: 100, Iron: 50 },
+    builtAt: NOW,
+  });
+  const at = (builtAt: number) => {
+    const { discounts, storage, tagsBoughtToday } = memory.account(
+      held,
+      builtAt
+    )!;
+    return [
+      discounts.tags,
+      tagsBoughtToday,
+      storage!.Copper,
+      storage!.Iron,
+      storage!.Oak,
+    ];
+  };
+  memory.sawTags({ held: 8, boughtToday: 9 }, NOW);
+  expect(at(NOW)).toEqual([8, 9, 100, 50, undefined]);
+  memory.sends(0, NOW);
+  for (const [item, amount] of [
+    ["Copper", 30],
+    ["Iron", 60],
+    ["Oak", 5],
+  ] as const) {
+    memory.spent(
+      { particles: 0, liquids: [], material: { item, amount } },
+      NOW
+    );
+  }
+  expect(at(NOW)).toEqual([0, 9, 70, 0, undefined]);
+  expect(at(NOW + 5 * MINUTE)).toEqual([3, 4, 100, 50, undefined]);
+});
+
 test("a level that was read counts in what the Bubble does to others", () => {
   const memory = createAlchemyMemory();
   const before = memory.account(save, NOW)!.discounts.undevelopedCosts;

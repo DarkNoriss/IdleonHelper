@@ -1,4 +1,3 @@
-import { alchemy } from "./alchemy";
 import { findAttackSkill } from "./attack-bar";
 import { codex } from "./codex";
 import { quickRef } from "./quick-ref";
@@ -11,6 +10,5 @@ export const navigation = {
   ui,
   codex,
   quickRef,
-  alchemy,
   findAttackSkill,
 } as const;
