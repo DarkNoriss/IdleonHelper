@@ -119,6 +119,7 @@ export const queueEngine = createQueueEngine({
   onRemoved: (item) => {
     if (queueEngine.isAuto(item)) {
       keptAutos?.turnedOff(item.scriptId);
+      dailyAuto?.takenOut(item.scriptId);
     }
   },
   onEmptied: () => {

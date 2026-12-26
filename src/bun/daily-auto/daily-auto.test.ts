@@ -2081,6 +2081,18 @@ describe("an Auto that the player takes out stays out (#760, #762)", () => {
     expect(app.step("bake").state).toBe("skipped");
   });
 
+  test("a step that is done stays done", async () => {
+    const app = await startToday();
+    app.enqueue("bake");
+    await advance(2000);
+    app.daily.runNow();
+    await advance(1500);
+    expect(app.step("bake").state).toBe("done");
+    app.engine.remove(app.itemOf("bake"));
+    await advance(5000);
+    expect(app.steps()).toEqual({ bake: "done", sweep: "done", paint: "done" });
+  });
+
   test("a step that is switched off still reads off", async () => {
     const app = await startToday();
     app.enqueue("sweep");

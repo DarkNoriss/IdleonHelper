@@ -228,6 +228,7 @@ export const startApp = ({
     onRemoved: (item) => {
       if (engine.isAuto(item)) {
         kept.turnedOff(item.scriptId);
+        daily.takenOut(item.scriptId);
       }
     },
     onEmptied: () => {
