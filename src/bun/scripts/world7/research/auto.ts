@@ -430,7 +430,11 @@ export const runResearchAuto = async (deps: AutoDeps): Promise<AutoResult> => {
     stranded?.character === character ? null : deps.awayFor(character);
   if (awayFor !== null) {
     log("info", `nothing done: ${awayFor}`);
-    return comeBack(now() + AWAY_WAIT_MS, failedWork(awayFor), awayFor);
+    return comeBack(
+      now() + AWAY_WAIT_MS,
+      { kind: "away", why: awayFor },
+      awayFor
+    );
   }
 
   // ── The Research Cycle ───────────────────────────────────────────────────
