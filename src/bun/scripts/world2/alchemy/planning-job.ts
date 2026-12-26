@@ -40,6 +40,8 @@ export type PostsRequest = {
   particleUpgradesADay: number | null;
   /** As the game shows it, null when it was not read. */
   sigilsCharge: boolean | null;
+  /** Characters that keep their place. */
+  stays?: readonly number[];
 };
 
 export type AlchemyRequest = ParticlesRequest | BubblesRequest | PostsRequest;
@@ -63,6 +65,7 @@ const answer = (request: AlchemyRequest): AlchemyAnswer => {
       ...NOTHING_SEEN,
       particleUpgradesADay,
       sigilsCharge: request.sigilsCharge,
+      stays: request.stays,
     }).posts;
   }
   return planAlchemyDay(alchemy, wishes, {

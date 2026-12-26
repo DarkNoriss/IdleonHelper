@@ -30,6 +30,7 @@ import type {
   Target,
   TextPlace,
 } from "../../../../game/game";
+import { GIFT_BAR_POINTS } from "../../../_shared/gift-bar";
 import { createFakeGame } from "../../../_shared/testing/fake-game";
 import {
   ALCHEMY_TABS,
@@ -37,6 +38,7 @@ import {
   bubblePoint,
   DOT_POINTS,
   EXIT,
+  GROUND_PIECE,
   LEVEL_SIGN,
   PAGE_ARROWS,
   pageOf,
@@ -108,6 +110,10 @@ export type SimState = {
   /** The open cauldron, liquid or Sigil: a click on a character sends it
    *  there. */
   picked: Station | null;
+  /** What a click reached on the panel of a cauldron or a liquid that no
+   *  character is moved with: "brew" and "decant" spend, and "box" picks what
+   *  they pay for. */
+  poured: ("brew" | "decant" | "box")[];
   /** Every click by its name, the lost ones too. */
   clicks: string[];
   /** The Bubble of each upgrade that the game gave. */
@@ -137,6 +143,10 @@ export type SimOptions = {
   isLabBonusOff?: boolean;
   /** Characters the list does not show. */
   missing?: number[];
+  /** Characters whose row does not read. */
+  unreadRows?: number[];
+  /** Whether the daily gift bar shows on the map. */
+  hasGiftBar?: boolean;
   /** Whether what is bought in the shop has no place to go. */
   hasNoRoom?: boolean;
   /** What the game takes off a Bubble's price, with the tags held at first. */
@@ -148,8 +158,8 @@ export type SimOptions = {
   /** Called before a click counts, by its name. */
   onClick?: (click: string, state: SimState) => void;
   /** Reads that something covers: "tab", "panel", "level", "left", "price",
-   *  "button", "shelf", "tag", "percent", "tag price", "purchase", "list", "sigil", "cauldron" or
-   *  "liquid". */
+   *  "button", "shelf", "tag", "percent", "tag price", "purchase", "list", "sigil", and
+   *  the titles "cauldron" and "liquid". */
   covered?: (read: string, state: SimState) => boolean;
   /** The particles a panel asks, when that is not by the rules. */
   asks?: (bubble: number, particles: number) => number;
@@ -172,6 +182,11 @@ const PANEL_BLUE: Hsv = { h: 112, s: 215, v: 65 };
 const PANEL_GREY: Hsv = { h: 0, s: 0, v: 93 };
 const NO_ROOM: Hsv = { h: 0, s: 160, v: 250 };
 const CLOSED: Hsv = { h: 20, s: 100, v: 90 };
+const GIFT_BAR = {
+  claim: { h: 20, s: 180, v: 230 },
+  ground: { h: 160, s: 110, v: 230 },
+} as const;
+const BUBBLE_PANEL = { width: 352, height: 224 };
 
 /** How long the fourth tab must be open before the game raises a Sigil, and how
  *  long after the click a Sigil's panel shows. */
@@ -188,6 +203,15 @@ const isIn = (
   y >= corner.y &&
   y < corner.y + height;
 const POUR_PANEL = { width: 341, height: 212 };
+/** BREW or DECANT, and the boxes of a panel, from its corner. */
+const POUR_BUTTON = { x: 254, y: 160, width: 80, height: 45 };
+const POUR_BOX = { width: 102, height: 38 };
+const POUR_BOXES: readonly Point[] = [
+  { x: 23, y: 113 },
+  { x: 136, y: 113 },
+  { x: 23, y: 156 },
+  { x: 136, y: 156 },
+];
 
 const nothing: SlotRead = {
   value: null,
@@ -251,6 +275,7 @@ export const createAlchemySim = (options: SimOptions) => {
     listPage: 1,
     sigils: options.sigils ?? [],
     picked: null,
+    poured: [],
     clicks: [],
     bought: [],
     upgraded: [],
@@ -414,7 +439,21 @@ export const createAlchemySim = (options: SimOptions) => {
   const stationNear = (point: Point): string | null => {
     const panel = pickedPanel();
     if (panel && isIn(point, panel.corner, panel.size)) {
-      return "place";
+      const { x, y } = panel.corner;
+      const at = { x: point.x - x, y: point.y - y };
+      const kind = state.picked?.at;
+      if (kind === "sigil") {
+        return "place";
+      }
+      if (isIn(at, POUR_BUTTON, POUR_BUTTON)) {
+        return kind === "cauldron" ? "brew" : "decant";
+      }
+      // A liquid has the lower two.
+      return POUR_BOXES.slice(kind === "cauldron" ? 0 : 2).some((box) =>
+        isIn(at, box, POUR_BOX)
+      )
+        ? "box"
+        : "place";
     }
     if (state.tab === "payToWin") {
       const sigil = state.sigils.findIndex((_, i) =>
@@ -622,6 +661,11 @@ export const createAlchemySim = (options: SimOptions) => {
           state.isTagOpen = !state.isTagOpen;
         }
         return;
+      case "brew":
+      case "decant":
+      case "box":
+        state.poured.push(what);
+        return;
       case "purchase":
         pressPurchase();
     }
@@ -742,6 +786,9 @@ export const createAlchemySim = (options: SimOptions) => {
     }
     const row = Math.floor((y - 46) / 69);
     const character = row + CHARACTERS_ON_PAGE * (state.listPage - 1);
+    if (options.unreadRows?.includes(character)) {
+      return { mask: 5 };
+    }
     const post = options.missing?.includes(character)
       ? undefined
       : state.posts[character];
@@ -812,9 +859,26 @@ export const createAlchemySim = (options: SimOptions) => {
       : null;
   };
 
+  /** Whether a panel is drawn there, on the Brewing and the Liquid tab. */
+  const isOnPanel = (point: Point): boolean => {
+    const picked = pickedPanel();
+    const open = opened();
+    return (
+      (picked !== null && isIn(point, picked.corner, picked.size)) ||
+      (open !== null && isIn(point, panelCorner(open), BUBBLE_PANEL)) ||
+      (state.isTagOpen && isIn(point, BARGAIN_TAG_PANEL, BUBBLE_PANEL))
+    );
+  };
+
   const readPoint = (point: Point, brightV: number): Partial<SlotRead> => {
     if (state.at !== "alchemy") {
-      return {};
+      const part = GIFT_BAR_POINTS.findIndex((one) => same(one, point));
+      return options.hasGiftBar && part !== -1
+        ? { hsv: GIFT_BAR[part < 2 ? "claim" : "ground"] }
+        : {};
+    }
+    if (brightV === GROUND_PIECE.brightV) {
+      return isOnPanel(point) ? { hsv: PANEL_GREY } : {};
     }
     const post = readList(point) ?? readPickedPanel(point);
     if (post !== null) {

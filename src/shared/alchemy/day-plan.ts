@@ -68,6 +68,8 @@ export type SeenInGame = {
   /** Bubbles that a Script could not upgrade: only the normal upgrades leave
    *  them out, so what is kept for the Particle upgrades stays the same. */
   notNormal?: ReadonlySet<number>;
+  /** Characters that keep their place, as the list does not tell theirs. */
+  stays?: readonly number[];
 };
 
 /** What there is before anything of the game itself was seen. */
@@ -256,6 +258,7 @@ export const planAlchemyDay = (
       sigils: alchemy.sigils,
       sigilsCharge: seen.sigilsCharge ?? alchemy.sigilsCharge,
       perCauldron: wishes.perCauldron,
+      stays: seen.stays,
     }),
   };
 };

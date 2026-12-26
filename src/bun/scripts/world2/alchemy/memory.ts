@@ -28,7 +28,7 @@ type Seen = {
   /** Bargain Tags held, and bought since the daily reset. */
   tags: CountSeen | null;
   tagsBought: CountSeen | null;
-  /** Where the list of characters shows each: null is one it does not tell. */
+  /** Where the list of characters shows each: null is one it does not show. */
   posts: Map<number, { post: AlchemyPost | null; seenAt: number }>;
   /** Whether lab bonus 12 is on. */
   sigilsCharge: { isOn: boolean; seenAt: number } | null;

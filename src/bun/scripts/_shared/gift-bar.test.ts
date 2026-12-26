@@ -53,6 +53,18 @@ describe("the daily gift bar", () => {
     await (await keepOffGiftBar(gameWithBar(NEVER).game)).keepOff([HIT]);
   });
 
+  test("a screen can keep off from further up", async () => {
+    const above = { x: 207, y: 429 };
+    const { game, sent } = gameWithBar(0);
+    await (await keepOffGiftBar(game)).game.click(above);
+    expect(sent()).toBe(1);
+    const further = await keepOffGiftBar(game, 420);
+    await expect(further.game.click(above)).rejects.toBeInstanceOf(
+      GiftBarInWay
+    );
+    expect(sent()).toBe(1);
+  });
+
   test("without the bar every click goes out", async () => {
     const { game, sent } = gameWithBar(NEVER);
     const { game: guarded } = await keepOffGiftBar(game);
