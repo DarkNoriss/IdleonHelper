@@ -11,6 +11,7 @@ import { CAULDRON_ORDER } from "../../../../types/alchemy";
 import type { Point } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
 import { endsHere } from "../../_shared/away/go-away";
+import { FrozenFrames } from "../../_shared/back-off";
 import { keepOffGiftBar } from "../../_shared/gift-bar";
 import {
   BOTTOM_BAR,
@@ -82,25 +83,40 @@ export class Unread {
  * What two looks in a row agree on: a number that flies by can cover another
  * one. It waits for `isDone` as long as for a read; what stands then is the
  * answer, done or not. Throws when nothing can be told.
+ *
+ * With `frameOf`, the Frame that a look read last, two looks at the same Frame
+ * count as one: a game that stalls would else agree with itself.
  */
 export const steady = async <T>(
   { wait, now }: Pick<ScreenDeps, "wait" | "now">,
   read: () => Promise<T | Unread>,
-  isDone: (state: T) => boolean = () => true
+  isDone: (state: T) => boolean = () => true,
+  frameOf: () => string | undefined = () => undefined
 ): Promise<T> => {
+  let frame: string | undefined;
+  let isStill = true;
   let before: string | null = null;
   let stands: T | null = null;
   let unread: Unread | null = null;
   for (const end = now() + READS_MS; ;) {
     const isLast = now() >= end;
     const seen = await read();
+    const seenOn = frameOf();
+    const isSameFrame = seenOn !== undefined && seenOn === frame;
+    isStill &&= isSameFrame || (frame === undefined && seenOn !== undefined);
+    frame = seenOn;
+    if (isLast && isStill) {
+      throw new FrozenFrames("the Frame stays byte-identical while it is read");
+    }
     if (seen instanceof Unread) {
       unread = seen;
       before = null;
       stands = null;
     } else {
       const key = JSON.stringify(seen);
-      stands = key === before ? seen : null;
+      if (!isSameFrame || key !== before) {
+        stands = key === before ? seen : null;
+      }
       before = key;
       if (stands !== null && isDone(stands)) {
         return stands;

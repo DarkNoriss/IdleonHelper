@@ -8,6 +8,10 @@
 // Nothing here may press what stands on an open panel: BREW and DECANT spend,
 // and the points that open some of the cauldrons and liquids lie under the
 // panels of others. `keepOffPanels` holds such a click back by itself.
+//
+// A click that shows late can open such a panel again under the next one. So
+// once a cauldron, a liquid or a Sigil took more than one click, the tab is
+// left and opened anew before anything else there is clicked.
 
 import { postName } from "../../../../shared/alchemy/post-words";
 import type { AlchemyPost } from "../../../../types/alchemy";
@@ -162,6 +166,20 @@ const readPicked = async (
   return tab === TABS[at] && (await isWithoutPanel(game)) ? "none" : null;
 };
 
+/** The game, with the hash of the Frame that was read last. */
+const withFrame = (game: ScreenDeps["game"]) => {
+  let last: string | undefined;
+  const watched: ScreenDeps["game"] = {
+    ...game,
+    readSlots: async (...args) => {
+      const read = await game.readSlots(...args);
+      last = read.frame;
+      return read;
+    },
+  };
+  return { game: watched, frameOf: () => last };
+};
+
 const KINDS = {
   brewing: "cauldron",
   liquid: "liquid",
@@ -173,14 +191,20 @@ const KINDS = {
 const isWherePanelsOpen = ({ x, y }: Point): boolean => x < 760 && y >= 90;
 
 const checkClear = async (deps: ScreenDeps, point: Point): Promise<void> => {
-  const open = await steady<Station | "none">(deps, async () => {
-    const { tab } = await readAlchemy(deps.game);
-    const kind = tab && KINDS[tab];
-    return (
-      (kind && (await readPicked(deps, kind))) ??
-      new Unread("whether a panel is open")
-    );
-  });
+  const { game, frameOf } = withFrame(deps.game);
+  const open = await steady<Station | "none">(
+    deps,
+    async () => {
+      const { tab } = await readAlchemy(game);
+      const kind = tab && KINDS[tab];
+      return (
+        (kind && (await readPicked({ game }, kind))) ??
+        new Unread("whether a panel is open")
+      );
+    },
+    undefined,
+    frameOf
+  );
   if (open === "none") {
     return;
   }
@@ -194,8 +218,12 @@ const checkClear = async (deps: ScreenDeps, point: Point): Promise<void> => {
   }
 };
 
+const notChecked = (): Promise<never> =>
+  Promise.reject(new Error("only a click or a drag is checked for panels"));
+
 /** The same deps, but no click and no drag goes out where a panel is open, or
- *  may be: not on BREW, DECANT or a box, nor on a place with a character. */
+ *  may be: not on BREW, DECANT or a box, nor on a place with a character. The
+ *  other ways to click throw. */
 export const keepOffPanels = <D extends ScreenDeps>(deps: D): D => {
   const { game } = deps;
   const check = async (points: readonly Point[]): Promise<void> => {
@@ -213,6 +241,9 @@ export const keepOffPanels = <D extends ScreenDeps>(deps: D): D => {
       await check([from, to]);
       return game.drag(from, to, ...more);
     },
+    clickAll: notChecked,
+    clickWhenSeen: notChecked,
+    dragFor: notChecked,
   };
   return { ...deps, game: guarded };
 };
@@ -222,7 +253,7 @@ const press = async (
   step: string,
   wanted: string,
   state: Pick<ReachState<string>, "read" | "click" | "from">
-): Promise<void> => {
+): Promise<number> => {
   const {
     answer,
     clicks,
@@ -241,25 +272,80 @@ const press = async (
       }`
     );
   }
+  return clicks;
 };
 
-/** Opens the tab of a Sigil, a cauldron or a liquid and picks it. */
+/** Where to go to come back to a tab: never Pay 2 Win, where a late click on
+ *  the fourth cauldron or liquid would lie on a button that takes coins. */
+const BESIDE = {
+  brewing: "liquid",
+  liquid: "brewing",
+  payToWin: "liquid",
+} as const satisfies Record<(typeof TABS)[Station["at"]], AlchemyTab>;
+/** Times the tab is opened for one pick. */
+const MOST_VISITS = 3;
+
+/** Opens the tab of a Sigil, a cauldron or a liquid and picks it.
+ *
+ *  Afterwards none of its clicks can still be on its way: with more than one
+ *  on the same point it leaves the tab and starts anew. The game takes its
+ *  input in the order it was sent, as far as is known, so once the other tab
+ *  shows, the clicks before that one have landed or are lost. */
 export const pickStation = async (
   deps: ScreenDeps,
   station: Station
 ): Promise<void> => {
-  await openTab(deps, tabOfStation(station));
+  const tab = TABS[station.at];
+  let sent = 0;
+  const counted: ScreenDeps = {
+    ...deps,
+    game: {
+      ...deps.game,
+      click: async (point, options) => {
+        await deps.game.click(point, options);
+        sent++;
+      },
+    },
+  };
+  for (let visit = 1; visit <= MOST_VISITS; visit++) {
+    await openTab(deps, tab);
+    sent = 0;
+    try {
+      if ((await pickOnce(counted, station)) === "picked") {
+        return;
+      }
+    } catch (error) {
+      if (error instanceof CannotTell && sent > 0) {
+        await openTab(deps, BESIDE[tab]);
+      }
+      throw error;
+    }
+    await openTab(deps, BESIDE[tab]);
+  }
+  throw new CannotTell(
+    `pick ${postName(station)}: the game loses its clicks, or shows them late`
+  );
+};
+
+/** "again" when a click may still be on its way: nothing more is clicked. */
+const pickOnce = async (
+  deps: ScreenDeps,
+  station: Station
+): Promise<"picked" | "again"> => {
+  const { game, frameOf } = withFrame(deps.game);
   const click = pointOf(station);
   const read = async () => {
-    const picked = await readPicked(deps, station.at);
+    const picked = await readPicked({ game }, station.at);
     return picked && postKey(picked);
   };
   const look = (isDone?: (picked: Station | "none") => boolean) =>
     steady<Station | "none">(
       deps,
       async () =>
-        (await readPicked(deps, station.at)) ?? new Unread("what is picked"),
-      isDone
+        (await readPicked({ game }, station.at)) ??
+        new Unread("what is picked"),
+      isDone,
+      frameOf
     );
   const isInWay = (picked: Station | "none"): boolean =>
     picked !== "none" &&
@@ -269,17 +355,25 @@ export const pickStation = async (
   let open = await look();
   if (open !== "none" && isInWay(open)) {
     const step = `close ${postName(open)}`;
-    await press(deps, step, "none", { read, click: pointOf(open) });
+    const clicks = await press(deps, step, "none", {
+      read,
+      click: pointOf(open),
+    });
+    if (clicks > 1) {
+      return "again";
+    }
     open = await look((picked) => !isInWay(picked));
     if (isInWay(open)) {
       throw new CannotTell(`${step}: a panel is still open`);
     }
   }
-  await press(deps, `pick ${postName(station)}`, postKey(station), {
-    read,
-    from: postKey(open),
-    click,
-  });
+  const clicks = await press(
+    deps,
+    `pick ${postName(station)}`,
+    postKey(station),
+    { read, from: postKey(open), click }
+  );
+  return clicks > 1 ? "again" : "picked";
 };
 
 /** One page of the list, as two looks in a row agree. A row may be null. */
@@ -321,6 +415,9 @@ export const turnList = async (
 /** The character's row reads as before: the clicks were lost, or all places
  *  there are taken. */
 export class RowStays extends CannotTell {}
+
+/** The character was clicked, and what its row says then does not read. */
+export class ClickUnseen extends CannotTell {}
 
 /**
  * Sends a character to what is picked, and gives the post that its row names
@@ -366,8 +463,10 @@ export const sendCharacter = async (
   if (post === null) {
     throw new CannotTell(`${step}: its row does not read`);
   }
-  if (state === null && clicks === 0) {
-    throw new CannotTell(`${step}: what is picked does not read`);
+  if (state === null) {
+    throw clicks === 0
+      ? new CannotTell(`${step}: what is picked does not read`)
+      : new ClickUnseen(`${step}: what its click did does not read`);
   }
   return { post, clicks };
 };
