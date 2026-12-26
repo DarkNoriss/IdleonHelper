@@ -44,7 +44,10 @@ export const liquidsRowText = (state: DayState): RowText => {
     const clicked = stored.clicks.reduce((sum, { clicks }) => sum + clicks, 0);
     return {
       now: `stored progress pays for ${count(levelsOf(stored.clicks), "level")}`,
-      more: joined([`takes at most ${clicked * MOST_LIQUID_A_CLICK} liquid in all`, over]),
+      more: joined([
+        `takes at most ${clicked * MOST_LIQUID_A_CLICK} liquid in all`,
+        over,
+      ]),
       isIdle: false,
     };
   }

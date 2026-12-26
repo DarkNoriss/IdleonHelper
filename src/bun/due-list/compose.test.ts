@@ -102,6 +102,54 @@ describe("what a Run did", () => {
     );
   });
 
+  describe("a Cog hunt", () => {
+    const hunt = (given: Partial<EndedRun> = {}) => [
+      run({ mode: "hunt", ...given }),
+    ];
+    const jobs = ["trash", "board", "collect"];
+
+    test.each(jobs)("that ended covers %s, as an Auto's Run does", (job) => {
+      const one = part({ does: [job] });
+      expect(stateOf([one], { ends: hunt() })).toBe("not due");
+      expect(stateOf([one], { ends: hunt(), askedAt: NOW })).toBe("not due");
+    });
+
+    test("leaves Buildings and Flags as they were", () => {
+      for (const job of ["buildings", "flags"]) {
+        expect(stateOf([part({ does: [job] })], { ends: hunt() })).toBe("due");
+      }
+    });
+
+    test("covers the Jewel Cogs only when it collected", () => {
+      const jewels = [part({ does: ["jewelCogs", "collect"] })];
+      expect(stateOf(jewels, { ends: hunt() })).toBe("not due");
+      const only = hunt({ jobs: ["trash", "board"] });
+      expect(stateOf(jewels, { ends: only })).toBe("due");
+    });
+
+    test("that did nothing covers nothing", () => {
+      const work: WorkEnd = { kind: "nothingDue", why: "its switch is off" };
+      const ends = hunt({ jobs: [], work });
+      for (const job of jobs) {
+        expect(stateOf([part({ does: [job] })], { ends })).toBe("due");
+      }
+    });
+
+    test("that was stopped, failed or goes on leaves its jobs open", () => {
+      const works: (WorkEnd | null)[] = [
+        null,
+        { kind: "failed", why: "x", mayTryAgain: false },
+        { kind: "moreToday", why: "x" },
+      ];
+      for (const work of works) {
+        const ends = hunt({ work });
+        expect(stateOf([part({ does: ["trash"] })], { ends })).toBe(
+          "not known"
+        );
+      }
+    });
+  });
+
   const unsure: [string, Partial<EndedRun>][] = [
     ["failed", { work: { kind: "failed", why: "x", mayTryAgain: true } }],
     ["was stopped", { work: null }],

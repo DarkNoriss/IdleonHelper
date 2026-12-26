@@ -57,6 +57,7 @@ export const MINEHEAD = "world7.minehead.minehead";
 export const autoOn = (settings?: unknown): AutoFacts => ({
   isOn: true,
   args: ["auto", settings],
+  otherModes: [],
 });
 
 export const listRequest = (given: Partial<ListRequest> = {}): ListRequest => ({

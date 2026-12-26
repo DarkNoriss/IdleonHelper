@@ -15,6 +15,8 @@ _#345. Amends the test consequence of ADR 0014._
 
 Run `bun run test:perf` when a change touches a planner, solver, optimizer, simulator or a worker that runs one, on a quiet machine. It is not part of the gate.
 
+The bound on the **Cog board** plan is a multiple of a calibration timed in the same run, not a fixed time (ADR 0080).
+
 ## Why
 
 On main d2f0528 the suite took 103-107 s, 860 tests in 77 files, half of it in four Sushi Station files that planned full **Boards** again and again. Tests bounding a full **Board**'s plan at 5 s took 3-4 s alone. They failed under any load (6 failures in one run at 19 % CPU, none in the next two), and every building agent then re-ran files alone and on main to tell a flake from a defect.

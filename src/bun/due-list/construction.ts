@@ -21,6 +21,7 @@ import { planCogs } from "../../shared/construction/plan";
 import { constructionCogs, layCogs } from "../../shared/construction/rules";
 import {
   type ConstructionSettings,
+  isJewelCogsOnly,
   settingsOf,
 } from "../../shared/construction/settings";
 import {
@@ -87,20 +88,24 @@ const BRINGS: Record<LaterEvent["kind"], ConstructionJob> = {
 const told = (
   facts: DueFacts,
   jobs: readonly ConstructionJob[],
-  { jewelCogsOnly, plan }: { jewelCogsOnly: boolean; plan: DuePlan }
+  { isJewelEntry, plan }: { isJewelEntry: boolean; plan: DuePlan }
 ): Told | null => {
   const save = savedNow(facts);
   if (save === null) {
     return null;
   }
   const { now, auto, state } = facts;
-  const { switches } = settingsNow(facts);
+  const settings = settingsNow(facts);
+  const { switches } = settings;
+  const jewelCogsOnly = isJewelCogsOnly(settings);
   const verdicts = decideDue({
     save,
     plan,
     now,
     switches,
-    jewelCogsOnly,
+    jewelCogsOnly: isJewelEntry || jewelCogsOnly,
+    // As the page has it: by its Queue item.
+    isHunting: auto.otherModes.includes("hunt"),
     holds: {
       board:
         auto.isOn && state.constructionAuto?.formulaOff != null
@@ -112,12 +117,14 @@ const told = (
     parts: jobs.map((job) =>
       partOf(
         verdicts[job],
-        jewelCogsOnly
+        isJewelEntry
           ? { label: "Jewel Cogs", does: ["jewelCogs", "collect"] }
           : {
               label: LABELS[job],
-              does: [job],
-              partlyBy: job === "collect" ? ["jewelCogs"] : [],
+              does:
+                job === "collect" && jewelCogsOnly ? [job, "jewelCogs"] : [job],
+              partlyBy:
+                job === "collect" && !jewelCogsOnly ? ["jewelCogs"] : [],
             },
         save.resetAt
       )
@@ -140,13 +147,13 @@ export const constructionPart =
   (job: "buildings" | "flags" | "jewelCogs") =>
   (facts: DueFacts): Told | null =>
     told(facts, [job === "jewelCogs" ? "collect" : job], {
-      jewelCogsOnly: job === "jewelCogs",
+      isJewelEntry: job === "jewelCogs",
       plan: "failed",
     });
 
 export const constructionDue = (facts: DueFacts): Told | null =>
   told(facts, CONSTRUCTION_JOBS, {
-    jewelCogsOnly: false,
+    isJewelEntry: false,
     plan: facts.plan as DuePlan,
   });
 

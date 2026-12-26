@@ -1,6 +1,7 @@
 import type { AlchemySettings } from "@/shared/alchemy/settings";
 import type { ConstructionJob, NextRun } from "@/shared/construction/due";
 import type { CogBoardGoal } from "@/shared/construction/goal";
+import type { HuntReason } from "@/shared/construction/hunt";
 import type { KeptBoard } from "@/shared/construction/kept-board";
 import type { ConstructionSettings } from "@/shared/construction/settings";
 import type { Total } from "@/shared/construction/totals";
@@ -95,12 +96,15 @@ export type BuildingLevel = { building: number; level: number };
  *  board to lay as it is. The last arg says that the Flags are the player's.
  *  `collect` takes the new Cogs, to the Spare places kept free.
  *  `auto` is Construction Auto (#522): it does every job that is due and comes
- *  back. */
+ *  back.
+ *  `hunt` is the Cog hunt (#668), one round per Run. With its switch off it
+ *  plays only when the player started it `byHand`. */
 export type ConstructionArgs =
   | ["buildings", (readonly BuildingLevel[] | undefined)?]
   | ["flags"]
   | ["collect"]
   | ["auto", ConstructionSettings?]
+  | ["hunt", ConstructionSettings?, "byHand"?]
   | ["trash", CogBoardGoal, readonly ListedCog[]]
   | ["board", CogBoardGoal, (KeptBoard | "untouched" | null)?, boolean?];
 
@@ -128,6 +132,30 @@ export type ConstructionAutoState = {
   /** The totals that were not those of the rules: no Cog is moved until it is
    *  started again. */
   formulaOff: TotalOff[] | null;
+};
+
+/** The Cog hunt as the page shows it (#668). */
+export type ConstructionHuntState = {
+  /** The Queue item's id. */
+  sessionId: string;
+  /** What it does now; null between two Runs. */
+  running: "look" | "trash" | "board" | "collect" | null;
+  /** When it comes back; null while it runs, and after a stop. */
+  nextAt: number | null;
+  /** Rounds in which something was done. */
+  rounds: number;
+  /** The rounds without gain, in a row. */
+  withoutGain: number;
+  /** Its first input; null before that. */
+  startedAt: number | null;
+  /** Why it collects no more; null while it still does. */
+  closing: HuntReason | null;
+  /** Null until it ended by itself. */
+  ended: {
+    at: number;
+    kind: "done" | "notCleaned" | "doubt" | "notStarted";
+    why: string;
+  } | null;
 };
 
 /** The Jewel Cogs left today as the `collect` mode last saw it in the game. */
@@ -507,6 +535,8 @@ export type AppState = {
   constructionTrimmedSlots: number | null;
   constructionBoard: BoardLaying | null;
   constructionAuto: ConstructionAutoState | null;
+  /** null until a Cog hunt was started. */
+  constructionHunt: ConstructionHuntState | null;
   researchTrip: ResearchTripState;
   /** null until a Run has read it. */
   researchRate: ResearchRate | null;
