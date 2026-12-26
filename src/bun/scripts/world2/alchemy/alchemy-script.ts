@@ -18,6 +18,7 @@ import type { AlchemyRequest } from "./planning-job";
 import { createAlchemyPlanning, PLANNING_WORKER_FILE } from "./planning-thread";
 import { type PostsDeps, runPosts } from "./posts-mode";
 import { type PrismaDeps, runPrisma } from "./prisma-mode";
+import { runVials, type VialsDeps } from "./vials-mode";
 import type { AlchemyLog } from "./way-in";
 
 const log: AlchemyLog = (level, msg) => {
@@ -31,7 +32,7 @@ const log: AlchemyLog = (level, msg) => {
   }
 };
 
-type Deps = ParticlesDeps & BubblesDeps & PostsDeps & LiquidsDeps & PrismaDeps;
+type Deps = ParticlesDeps & BubblesDeps & PostsDeps & LiquidsDeps & PrismaDeps & VialsDeps;
 
 const MODES: Readonly<
   Record<
@@ -48,6 +49,7 @@ const MODES: Readonly<
   posts: runPosts,
   liquids: (deps, settings) => runLiquids(deps, settings),
   prisma: runPrisma,
+  vials: runVials,
 };
 
 /**

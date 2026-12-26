@@ -274,6 +274,10 @@ export type VialPanel = {
   upgrade: ButtonLook | null;
 };
 
+/** In the middle of UPGRADE. */
+export const vialUpgradePoint = (corner: Point): Point =>
+  by(corner, 294, 182);
+
 /**
  * The open panel of a Vial, null when none shows. The Vials move sideways and
  * the panel stands beside the one that was clicked, so it is looked for, and

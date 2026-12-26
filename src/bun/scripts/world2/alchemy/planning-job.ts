@@ -19,6 +19,7 @@ import {
   planNamedPrisma,
   planPrismaBubbles,
 } from "../../../../shared/alchemy/prisma-order";
+import type { VialPlan } from "../../../../shared/alchemy/vial-jobs";
 import type { AlchemyData } from "../../../../types/alchemy";
 
 export type ParticlesRequest = {
@@ -59,6 +60,15 @@ export type LiquidsRequest = {
 };
 export type LiquidsPlan = Pick<DayPlan, "stored" | "overflow">;
 
+/** The Vial levels, by what the Particle upgrades and stored progress leave. */
+export type VialsRequest = {
+  ask: "vials";
+  alchemy: AlchemyData;
+  wishes: AlchemyWishes;
+  particleUpgradesADay: number | null;
+  leftOut: ReadonlySet<number>;
+};
+
 /** The Prisma bubbles that the page named. */
 export type PrismaRequest = {
   ask: "prisma";
@@ -77,7 +87,8 @@ export type AlchemyRequest =
   | BubblesRequest
   | PostsRequest
   | LiquidsRequest
-  | PrismaRequest;
+  | PrismaRequest
+  | VialsRequest;
 type Answers = {
   /** null when it is not known how many are left. */
   particles: ParticlePlan | null;
@@ -85,6 +96,7 @@ type Answers = {
   posts: PostsPlan;
   liquids: LiquidsPlan;
   prisma: PrismaAnswer;
+  vials: VialPlan;
 };
 export type AnswerTo<Request extends AlchemyRequest> = Answers[Request["ask"]];
 export type AlchemyAnswer = AnswerTo<AlchemyRequest>;
@@ -108,6 +120,16 @@ const answer = (request: AlchemyRequest): AlchemyAnswer => {
       particleUpgradesADay,
       sigilsCharge: request.sigilsCharge,
     }).posts;
+  }
+  if (request.ask === "vials") {
+    return planAlchemyDay(
+      alchemy,
+      {
+        ...wishes,
+        skippedVials: new Set([...wishes.skippedVials, ...request.leftOut]),
+      },
+      { ...NOTHING_SEEN, particleUpgradesADay }
+    ).vials;
   }
   if (request.ask === "liquids") {
     const { stored, overflow } = planAlchemyDay(alchemy, wishes, {

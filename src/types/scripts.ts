@@ -141,9 +141,9 @@ export type CountSeen = { left: number; seenAt: number };
  *  normal upgrades, `posts` raises full Sigils and moves the characters,
  *  `liquids` puts liquid into Cap and Rate,
  *  `prisma` makes the Bubbles of the third arg, by `flatIndex`, Prisma
- *  bubbles. */
+ *  bubbles, `vials` buys Vial levels. */
 export type AlchemyArgs = [
-  "particles" | "bubbles" | "posts" | "liquids" | "prisma",
+  "particles" | "bubbles" | "posts" | "liquids" | "prisma" | "vials",
   Partial<AlchemySettings>?,
   (readonly number[])?,
 ];

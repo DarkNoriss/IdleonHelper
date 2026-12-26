@@ -10,6 +10,7 @@ import {
   isKept,
   KEEPABLE_ITEMS,
 } from "@/shared/alchemy/settings";
+import { VIAL_NOT_PAID, VIALS_BECAUSE } from "@/shared/alchemy/vial-words";
 import type { VialRow } from "./jobs-glance";
 import { Cell, Heading, NumberInput, Row, Table } from "./parts";
 import type { DayState } from "./use-day";
@@ -29,15 +30,6 @@ const FIRST = 12;
 const NAMED = 3;
 const FIRST_KEPT = 1000;
 
-const STOPS: Record<NonNullable<VialRow["stops"]>, string> = {
-  tooLittleMaterial: "too little of its item",
-  stackNotCounted:
-    "open the storage once, so that the game counts the stack first",
-  unknown: "the Save does not say enough",
-  tooLittleLiquid: "too little liquid",
-  skipped: "skipped by you",
-};
-
 const heldShare = ({ share }: VialRow): string =>
   share === null ? UNKNOWN : shareText(share);
 
@@ -48,11 +40,9 @@ export const vialsText = (state: DayState): RowText => {
   const { because, rows } = state.day.vials;
   switch (because) {
     case "allHighest":
-      return idle("every Vial found is at 13");
     case "noneFound":
-      return idle("no Vial is found yet");
     case "levelsUnread":
-      return idle("the Save does not say the level of every Vial");
+      return idle(VIALS_BECAUSE[because]);
     case "notPayable": {
       const closest = rows.find(({ stops }) => stops !== "skipped");
       return idle(
@@ -87,7 +77,7 @@ const standText = ({ level, to, stops }: VialRow): string =>
   joined(
     [
       to > level ? `${count(to - level, "level")} to buy` : "",
-      stops === null ? "" : STOPS[stops],
+      stops === null ? "" : VIAL_NOT_PAID[stops],
     ],
     ", then: "
   );

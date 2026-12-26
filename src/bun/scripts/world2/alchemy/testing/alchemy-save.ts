@@ -25,6 +25,8 @@ export type SavedAccount = {
   /** Where each character works, by its place. */
   posts?: (AlchemyPost | null)[];
   sigils?: Pick<SavedSigil, "charge" | "tier">[];
+  /** By the place in `VIALS`. */
+  vials?: Record<number, number>;
   fragments?: number;
   /** By `flatIndex`. */
   prismatic?: number[];
@@ -91,6 +93,7 @@ export const alchemySave = ({
   posts = ["none"],
   sigils = [],
   isLabBonusOn = false,
+  vials = {},
   fragments = 0,
   prismatic = [],
   liquidLevels = [],
@@ -112,7 +115,7 @@ export const alchemySave = ({
             )
           )
         ),
-        list(90),
+        list(90, vials),
         list(4),
         liquids,
         list(4),

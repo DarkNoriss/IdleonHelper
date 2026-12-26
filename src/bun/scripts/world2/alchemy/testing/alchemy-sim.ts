@@ -8,6 +8,7 @@ import {
   liquidCosts,
   materialCostRange,
   tagsPrice,
+  vialPrice,
 } from "../../../../../shared/alchemy/formulas";
 import {
   LEVELS_A_CLICK,
@@ -20,6 +21,7 @@ import {
 } from "../../../../../shared/alchemy/particle-upgrades";
 import { raisedSigils } from "../../../../../shared/alchemy/posts";
 import { shownAmount } from "../../../../../shared/alchemy/shown-amount";
+import { VIALS } from "../../../../../shared/alchemy/vials";
 import {
   type AlchemyPost,
   type BubbleDiscounts,
@@ -56,12 +58,14 @@ import {
   TAB_CLICKS,
   TAB_POINTS,
   TAB_V,
+  TITLE_BAR,
   upgradePoint,
 } from "../alchemy-screen";
 import { CHARACTERS_ON_PAGE } from "../character-list";
 import {
   CHARACTER_PAGES,
   LEVEL_PICTURE,
+  MAX_LEVEL,
   NO_LAB_BONUS,
   NOTHING_PICKED,
   PERCENT_OFF,
@@ -80,6 +84,7 @@ import {
   liquidBoxPoint,
   PURCHASE,
   SHELF_ON,
+  vialUpgradePoint,
 } from "../panels";
 import { SIGIL_PANEL, sigilPanel, sigilPoint } from "../pay-to-win-screen";
 import {
@@ -90,6 +95,7 @@ import {
   postKey,
   type Station,
 } from "../posts-screen";
+import { shelfOffset, vialPoint } from "../vial-places";
 import type { ModeDeps } from "../way-in";
 import type { SimLiquidLevels } from "./alchemy-save";
 
@@ -121,6 +127,11 @@ export type SimState = {
   /** Of each liquid, and which of the two is picked on its panel. */
   liquidLevels: SimLiquidLevels[];
   box: LiquidUpgrade | null;
+  /** By the place in `VIALS`, with the one that is open, where its panel
+   *  stands, and how far the shelf is moved. */
+  vials: Record<number, number>;
+  openVial: { vial: number; corner: Point } | null;
+  shelfAt: number;
   fragments: number;
   /** By `flatIndex`. */
   prismatic: number[];
@@ -149,6 +160,9 @@ export type SimOptions = {
   posts?: AlchemyPost[];
   sigils?: SavedSigil[];
   liquidLevels?: SimLiquidLevels[];
+  vials?: Record<number, number>;
+  /** What a Vial level asks of its item. */
+  asksForVial?: (vial: number, amount: number) => number;
   fragments?: number;
   prismatic?: number[];
   /** What the panels of the liquids show. */
@@ -172,8 +186,8 @@ export type SimOptions = {
   onClick?: (click: string, state: SimState) => void;
   /** Reads that something covers: "tab", "panel", "level", "left", "price",
    *  "button", "shelf", "tag", "percent", "tag price", "purchase", "list", "sigil", "cauldron",
-   *  "liquid", "liquid level", "decant", "held", "coin" or
-   *  "fragments". */
+   *  "liquid", "liquid level", "decant", "held", "coin",
+   *  "fragments", "vial", "vial level" or "vial price". */
   covered?: (read: string, state: SimState) => boolean;
   /** The particles a panel asks, when that is not by the rules. */
   asks?: (bubble: number, particles: number) => number;
@@ -281,6 +295,9 @@ export const createAlchemySim = (options: SimOptions) => {
     picked: null,
     liquidLevels: structuredClone(options.liquidLevels ?? []),
     box: null,
+    vials: { ...options.vials },
+    openVial: null,
+    shelfAt: 0,
     fragments: options.fragments ?? 0,
     prismatic: [...(options.prismatic ?? [])],
     clicks: [],
@@ -391,6 +408,76 @@ export const createAlchemySim = (options: SimOptions) => {
     state.liquids[2]! -= costs[1]!.need;
     state.tags++;
     state.tagsBought++;
+  };
+
+  const vialCosts = (vial: number): { have: number; need: number }[] => {
+    const { item, liquid } = VIALS[vial]!;
+    const price = vialPrice(state.vials[vial]!);
+    return price === null
+      ? []
+      : [
+          {
+            have: state.storage[item] ?? 0,
+            need: options.asksForVial?.(vial, price.material) ?? price.material,
+          },
+          { have: state.liquids[liquid]!, need: price.liquid },
+        ];
+  };
+  const pressVialUpgrade = () => {
+    if (state.openVial === null) {
+      return;
+    }
+    const { vial } = state.openVial;
+    const costs = vialCosts(vial);
+    if (costs.length === 0 || !canPay(costs)) {
+      return;
+    }
+    state.storage[VIALS[vial]!.item]! -= costs[0]!.need;
+    state.liquids[VIALS[vial]!.liquid]! -= costs[1]!.need;
+    state.vials[vial]!++;
+  };
+  /** The nearest Vial that is found opens; its panel stands beside it. */
+  const pressVial = (vial: number) => {
+    const { x, y } = vialPoint(vial, state.shelfAt);
+    const left = x - 52 + 6;
+    const top = y - 52 - TITLE_BAR;
+    state.openVial =
+      state.openVial?.vial === vial
+        ? null
+        : {
+            vial,
+            corner: {
+              x: left - 353 > 15 ? left - 353 : left + 96,
+              y: Math.max(70, Math.min(219, top - 30)) + TITLE_BAR,
+            },
+          };
+  };
+  const vialNear = ({ x, y }: Point): number | null => {
+    const [first] = Object.entries(state.vials)
+      .filter(([, level]) => level > 0)
+      .map(([vial]) => {
+        const at = vialPoint(Number(vial), state.shelfAt);
+        return { vial: Number(vial), far: Math.hypot(at.x - x, at.y - y) };
+      })
+      .filter(({ far }) => far < 53)
+      .toSorted((a, b) => a.far - b.far);
+    return first?.vial ?? null;
+  };
+  const nameOnShelf = (point: Point): string => {
+    const panel = state.openVial;
+    if (
+      panel &&
+      isIn(point, panel.corner, { width: 352, height: 224 })
+    ) {
+      return same(point, vialUpgradePoint(panel.corner))
+        ? "raise vial"
+        : "panel";
+    }
+    if (point.y >= 420 + TITLE_BAR && point.y < 463 + TITLE_BAR) {
+      return `bar ${point.x}`;
+    }
+    const vial = vialNear(point);
+    return vial === null ? "other" : `vial ${vial}`;
   };
 
   /** The game draws the row, and takes USE, on a Bubble that can become one. */
@@ -588,6 +675,9 @@ export const createAlchemySim = (options: SimOptions) => {
               ? "tag"
               : "other";
     }
+    if (state.tab === "vials") {
+      return nameOnShelf(point);
+    }
     if (state.tab !== "brewing") {
       return "other";
     }
@@ -646,7 +736,18 @@ export const createAlchemySim = (options: SimOptions) => {
         state.at = "world";
         state.open = null;
         return;
+      case "vial":
+        pressVial(Number(of));
+        return;
+      case "bar":
+        state.openVial = null;
+        state.shelfAt = shelfOffset(Number(of));
+        return;
+      case "raise":
+        pressVialUpgrade();
+        return;
       case "tab":
+        state.openVial = null;
         state.tab = of as AlchemyTab;
         tabSince = clock;
         state.picked = null;
@@ -759,6 +860,14 @@ export const createAlchemySim = (options: SimOptions) => {
         corner: BARGAIN_TAG_PANEL,
         isHidden: isCovered("tag price"),
         texts: costTexts(BARGAIN_TAG_PANEL, tagCosts()),
+      };
+    }
+    if (state.tab === "vials" && state.openVial !== null) {
+      const { vial, corner } = state.openVial;
+      return {
+        corner,
+        isHidden: isCovered("vial price"),
+        texts: costTexts(corner, vialCosts(vial)),
       };
     }
     return state.tab === "brewing" && open !== null
@@ -921,6 +1030,23 @@ export const createAlchemySim = (options: SimOptions) => {
       : null;
   };
 
+  const readVial = (point: Point): Partial<SlotRead> => {
+    if (state.openVial === null) {
+      return {};
+    }
+    const { vial, corner } = state.openVial;
+    const costs = vialCosts(vial);
+    if (same(point, { x: corner.x + 171, y: corner.y + 22 })) {
+      return { mask: TITLES.vials[vial]! };
+    }
+    if (same(point, { x: corner.x + 262, y: corner.y + 170 })) {
+      return { hsv: costs.length > 0 && canPay(costs) ? GREEN : GREY };
+    }
+    return point.y === corner.y + 158 && costs.length === 0
+      ? { mask: MAX_LEVEL }
+      : {};
+  };
+
   const readPoint = (point: Point, brightV: number): Partial<SlotRead> => {
     if (state.at !== "alchemy") {
       return {};
@@ -946,6 +1072,9 @@ export const createAlchemySim = (options: SimOptions) => {
     }
     if (state.tab === "liquid") {
       return readShop(point, brightV);
+    }
+    if (state.tab === "vials") {
+      return readVial(point);
     }
     if (state.tab !== "brewing") {
       return {};
@@ -1053,6 +1182,17 @@ export const createAlchemySim = (options: SimOptions) => {
         ? []
         : foot.texts.flatMap(({ x, text }) => line(text, x, priceWidth));
     }
+    if (state.tab === "vials" && state.openVial !== null && height === 20) {
+      const { vial, corner } = state.openVial;
+      const text = String(state.vials[vial]);
+      return isCovered("vial level") || y !== corner.y + 132
+        ? []
+        : line(
+            text,
+            Math.floor(corner.x + 292 - widthOf(text, levelWidth) / 2),
+            levelWidth
+          );
+    }
     const open = opened();
     if (open === null || state.tab !== "brewing") {
       return [];
@@ -1096,6 +1236,18 @@ export const createAlchemySim = (options: SimOptions) => {
       switch (image) {
         case "ui/codex":
           return [CODEX];
+        case "ui/map/world-2/alchemy/upgrade_word":
+          return state.at === "alchemy" &&
+            state.tab === "vials" &&
+            state.openVial !== null &&
+            !isCovered("vial")
+            ? [
+                {
+                  x: state.openVial.corner.x + 291,
+                  y: state.openVial.corner.y + 176,
+                },
+              ]
+            : [];
         case "ui/codex/quik-ref":
           return state.at === "codex" ? [QUICK_REF] : [];
         case "ui/codex/quik-ref/storage/storage":

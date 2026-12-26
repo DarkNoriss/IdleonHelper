@@ -12,6 +12,8 @@ import {
   ALCHEMY_DEFAULTS,
   wishesOf,
 } from "../../../../shared/alchemy/settings";
+import * as vials from "../../../../shared/alchemy/vial-jobs";
+import { VIALS } from "../../../../shared/alchemy/vials";
 import {
   createCancellationToken,
   OperationCancelledError,
@@ -170,6 +172,37 @@ describe("the Alchemy planning off the Bun main thread", () => {
     spy.mockRestore();
     expect(answer).toEqual(answerAlchemy(ask));
     expect(answer.named?.make).toMatchObject([{ flatIndex: 2 }]);
+    expect(lines).toEqual([]);
+  });
+
+  test("the Vial levels too, without the Vials left out", async () => {
+    const spy = spyOn(vials, "planVialLevels");
+    const ask = {
+      ask: "vials",
+      alchemy: parseAlchemy(
+        alchemySave({
+          levels: { 0: 1 },
+          vials: { 0: 1 },
+          storage: { [VIALS[0]!.item]: 100 },
+          liquids: [50, 0, 0, 0],
+          boron: 0,
+          builtAt: 1,
+        })
+      )!,
+      wishes: wishesOf(ALCHEMY_DEFAULTS),
+      particleUpgradesADay: 0,
+      leftOut: new Set<number>(),
+    } as const;
+    const answer = await planning.answer(ask, createCancellationToken());
+    const without = await planning.answer(
+      { ...ask, leftOut: new Set([0]) },
+      createCancellationToken()
+    );
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+    expect(answer).toEqual(answerAlchemy(ask));
+    expect(answer.levels).toMatchObject([{ level: 1, material: 100 }]);
+    expect(without.levels).toEqual([]);
     expect(lines).toEqual([]);
   });
 

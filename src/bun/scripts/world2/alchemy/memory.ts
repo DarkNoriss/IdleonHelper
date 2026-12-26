@@ -28,6 +28,8 @@ export type Spent = {
 type Seen = {
   /** Levels of Bubbles, by `flatIndex`. */
   levels: Map<number, CountSeen>;
+  /** Levels of Vials, by the place in `VIALS`. */
+  vialLevels: Map<number, CountSeen>;
   upgradesLeft: CountSeen | null;
   spent: (Spent & { at: number })[];
   /** Bargain Tags held, and bought since the daily reset. */
@@ -47,6 +49,7 @@ type Seen = {
 
 const NOTHING = (): Seen => ({
   levels: new Map(),
+  vialLevels: new Map(),
   upgradesLeft: null,
   spent: [],
   tags: null,
@@ -138,6 +141,9 @@ export const createAlchemyMemory = (
       const made = seen.prismatic.filter(({ at }) => isNewer(at, builtAt));
       return {
         ...alchemy,
+        vialLevels: alchemy.vialLevels.map((saved, vial) =>
+          sinceOr(seen.vialLevels.get(vial) ?? null, saved)
+        ),
         prismaticBubbleFlatIndices:
           alchemy.prismaticBubbleFlatIndices &&
           new Set([
@@ -202,6 +208,9 @@ export const createAlchemyMemory = (
 
     sawUpgradesLeft,
     sawLevel,
+    sawVialLevel: (vial: number, level: number, now: number): void => {
+      seen.vialLevels.set(vial, { left: level, seenAt: now });
+    },
     /** A Bubble that is prismatic, and the fragments that went into it since. */
     sawPrismatic: (bubble: number, now: number, fragments = 0): void => {
       seen.prismatic.push({ bubble, fragments, at: now });

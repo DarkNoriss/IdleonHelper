@@ -159,6 +159,8 @@ All of this is game code.
   - `1 + (m + 10 x UpgVault[42]) / 100`, `m` being 2 for each Vial at level 13 but Vial 41, from Rift level 35 (`Rift[0] > 34`). The game seems to count them when it loads (`guess`);
   - `1 + b / 100` in a week of Meritocracy bonus 20. How large `b` is the parser does not work out.
 
+**The shelf** (game code, not seen in the game): no Save field says how far it is moved. While the bar under it is pressed it stands `11 - min((x - 6) / 750, 1.05) x (L - 755)` pixels to the right, never above 0 nor below `755 - L`, with `x` the mouse and `L` = 4,762 the place of the last Vial. A click opens the found Vial whose middle is nearest, when that is less than 53 pixels away.
+
 ### Vial attempts
 
 - **A day**: `3 + CauldronP2W[2][0]`, set at the daily reset.
