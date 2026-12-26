@@ -135,6 +135,8 @@ export const createKeptStranded = ({
     },
     /** The Queue item whose Run left the character; null without a record. */
     itemId: (): string | null => kept?.itemId ?? null,
+    /** Epoch ms; null without a record. */
+    writtenAt: (): number | null => kept?.writtenAt ?? null,
     /** On disk when this returns: the input that follows may be the last thing
      *  the app does. Null: the character is as it was. */
     set: (stranded: Stranded | null, itemId: string): void => {

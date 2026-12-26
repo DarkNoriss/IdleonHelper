@@ -22,6 +22,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { QueueItem } from "@/types/scripts";
+import { runContext } from "../../utils/run-context";
+import { mapName } from "../_shared/away/away";
 
 const userData = mkdtempSync(join(tmpdir(), "left-character-"));
 afterAll(() => rmSync(userData, { recursive: true, force: true }));
@@ -95,6 +97,23 @@ test("Research leaves the character that Minehead left alone, while Minehead bri
   expect(mineheadHasCharacter(2)).toBeNull();
   queued();
   expect(mineheadHasCharacter(2)).toBeNull();
+});
+
+test("the Sushi page has the way home that an earlier start of the app kept (#753)", () => {
+  const LEFT = {
+    on: [mapName(300)],
+    home: mapName(251),
+    auto: "on",
+  } as const;
+  const left = getState("sushiLeft")!;
+  expect(left).toMatchObject({ ...LEFT, on: [...LEFT.on] });
+  // Written as this file started, and followed for a day.
+  expect(Math.abs(left.until - HONOURED_MS - Date.now())).toBeLessThan(60_000);
+  const stranded = sushiLeft.get()!;
+  sushiLeft.set(null);
+  expect(getState("sushiLeft")).toBeNull();
+  runContext.run({ runId: "sushi-1" } as never, () => sushiLeft.set(stranded));
+  expect(getState("sushiLeft")).toMatchObject({ ...LEFT, on: [...LEFT.on] });
 });
 
 test("the others leave the character that the Sushi Station left alone, while it is in the Queue", () => {
@@ -239,6 +258,8 @@ test("a record of Research that grew too old holds up nobody, also when another 
       expect(awayForMinehead(character)).toBeNull();
     }
     expect(getState("researchAuto")).toMatchObject({ leftFrom: 251 });
+    expect(sushiLeft.get()).toBeNull();
+    expect(getState("sushiLeft")).toBeNull();
   } finally {
     setSystemTime();
   }
