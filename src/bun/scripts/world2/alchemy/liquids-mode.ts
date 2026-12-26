@@ -56,6 +56,12 @@ export type LiquidsDeps = ModeDeps & {
   plan: (request: LiquidsRequest) => Promise<AnswerTo<LiquidsRequest>>;
 };
 
+/** The clicks on DECANT that this Run may still send, for both halves. */
+type Limit = { readonly most: number; left: number };
+type PourDeps = LiquidsDeps & { limit: Limit };
+const limitText = ({ most }: Limit): string =>
+  `this Run was started for at most ${times(most, "click")}`;
+
 /** What is paid already, and what would run over: Alchemy Auto plays them at
  *  two places in its order. */
 export type LiquidsHalf = "stored" | "overflow";
@@ -292,11 +298,11 @@ const levelAfter = async (
 
 /** One click on DECANT, with this upgrade picked on the panel of its liquid. */
 const decant = async (
-  deps: LiquidsDeps,
+  deps: PourDeps,
   one: Upgrade,
   entry: Poured
 ): Promise<void> => {
-  const { game, memory, now } = deps;
+  const { game, limit, memory, now } = deps;
   const { liquid, upgrade } = one;
   const { picked, decant: button } = await ownPanel(
     deps,
@@ -308,6 +314,11 @@ const decant = async (
       `${picked === upgrade ? "DECANT does not take a click" : "it is not picked any more"}, so none was sent`
     );
   }
+  if (limit.left <= 0) {
+    throw new Error(limitText(limit));
+  }
+  // Also one that the game loses.
+  limit.left--;
   entry.clicks++;
   // Before the click, as a stop can come right after it.
   memory.spent(
@@ -363,7 +374,7 @@ const createDoubt = ({ log }: LiquidsDeps) => {
 // ── What is paid already ────────────────────────────────────────────────────
 
 const raiseStored = async (
-  deps: LiquidsDeps,
+  deps: PourDeps,
   settings: AlchemySettings,
   done: Done
 ): Promise<string> => {
@@ -432,6 +443,12 @@ const raiseStored = async (
         ? `${times(leftOut.size, "upgrade")} left out`
         : STORED_BECAUSE[day.stored.because ?? "noneStored"];
     }
+    if (deps.limit.left <= 0) {
+      const rest = day.stored.clicks
+        .filter((one) => !leftOut.has(keyOf(one)))
+        .map((one) => `${times(one.levels, "level")} of ${nameOf(one)}`);
+      return `${limitText(deps.limit)}, stored progress still pays for ${rest.join(", ")}`;
+    }
     try {
       await raise(step, knownLevel(alchemy, step));
       doubt.sure();
@@ -467,14 +484,19 @@ const readHeld = (
 };
 
 const spendOverflow = async (
-  deps: LiquidsDeps,
+  deps: PourDeps,
   settings: AlchemySettings,
   done: Done
 ): Promise<string> => {
-  const { log, memory, now } = deps;
+  const { limit, log, memory, now } = deps;
   const least = await planNow(deps, settings);
   if (typeof least === "string") {
     return least;
+  }
+  if (limit.left <= 0) {
+    return least.day.overflow.because === null
+      ? `${limitText(limit)}, liquid that may run over was not looked at`
+      : OVERFLOW_BECAUSE[least.day.overflow.because];
   }
   const doubt = createDoubt(deps);
   const seen = new Map<number, Held | null>();
@@ -591,7 +613,7 @@ const spendOverflow = async (
       continue;
     }
     const wanted = Math.floor(amount / MOST_LIQUID_A_CLICK);
-    const clicks = Math.min(left, wanted);
+    const clicks = Math.min(left, limit.left, wanted);
     missing += wanted - clicks;
     left -= clicks;
     if (clicks > 0) {
@@ -605,11 +627,13 @@ const spendOverflow = async (
       await leave(deps);
     }
   }
-  return missing > 0
-    ? `more would run over, but one Run sends at most ${MOST_OVERFLOW_CLICKS} clicks for that`
-    : isNew
-      ? "more would run over by a newer Save, which is left to the next Run"
-      : "nothing more would run over";
+  return missing > 0 && limit.left <= 0
+    ? `${limitText(limit)}, ${times(missing, "click")} more would go into what runs over`
+    : missing > 0
+      ? `more would run over, but one Run sends at most ${MOST_OVERFLOW_CLICKS} clicks for that`
+      : isNew
+        ? "more would run over by a newer Save, which is left to the next Run"
+        : "nothing more would run over";
 };
 
 // ── The mode ────────────────────────────────────────────────────────────────
@@ -617,13 +641,19 @@ const spendOverflow = async (
 const BOTH: readonly LiquidsHalf[] = ["stored", "overflow"];
 
 /** Puts liquid into Cap and Rate. Without a reason to it says why and sends no
- *  input. */
+ *  input. `mostClicks` is for a try in the game: no more clicks on DECANT go
+ *  out, whether they land or not. */
 export const runLiquids = async (
   given: LiquidsDeps,
   settings: AlchemySettings,
-  halves: readonly LiquidsHalf[] = BOTH
+  halves: readonly LiquidsHalf[] = BOTH,
+  mostClicks = Number.POSITIVE_INFINITY
 ): Promise<void> => {
-  const deps = { ...given, game: watchFrozen(given.game) };
+  const deps: PourDeps = {
+    ...given,
+    game: watchFrozen(given.game),
+    limit: { most: mostClicks, left: mostClicks },
+  };
   const { log } = deps;
   if ((await saveToBuyBy(deps)) === null) {
     return;

@@ -187,11 +187,17 @@ export type CountSeen = { left: number; seenAt: number };
 /** Alchemy (#685). Its mode is the first arg, then the page's settings as they
  *  are kept. `particles` uses the day's Particle upgrades, `bubbles` buys the
  *  normal upgrades, `posts` raises full Sigils and moves the characters,
- *  `liquids` puts liquid into Cap and Rate. */
+ *  `liquids` puts liquid into Cap and Rate. The page never sends the third:
+ *  `liquids` alone takes it, for a try in the game. */
 export type AlchemyArgs = [
   "particles" | "bubbles" | "posts" | "liquids",
   Partial<AlchemySettings>?,
+  AlchemyLimits?,
 ];
+export type AlchemyLimits = {
+  /** The most clicks on DECANT of the Run, the lost ones too. */
+  mostClicks?: number;
+};
 
 /** A price in the game that is not the one worked out: nothing was bought on
  *  that Bubble. */
