@@ -83,16 +83,20 @@ const LEFT_FONT = fontOf("ui/text/title", 10, {
  * stand on its dark middle, so only those are read, at a brightness no bar has
  * there. "B" and "6" are the same in them: both read
  * as "6", and the row below tells them apart.
+ *
+ * The letters stand a column closer than the font says. Seen on a Frame of a
+ * liquid's panel: 0, 2, 3, 4, 7, 8, 9, 1, "/", ".", "K" and "M". The others are
+ * a guess by the same rule.
  */
 const HELD_FONT = fontOf(
   `${GLYPHS}/held`,
   4,
   {
-    ...evenly("023456789/K", 8),
-    ...evenly("MTQ", 9),
-    "1": [6],
-    ".": [4],
-    e: [7],
+    ...evenly("023456789/K", 7),
+    ...evenly("MTQ", 8),
+    "1": [5],
+    ".": [3],
+    e: [6],
   },
   { "7": 3, "/": 2, T: 4 }
 );
