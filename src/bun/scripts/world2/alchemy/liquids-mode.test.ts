@@ -16,6 +16,7 @@ import {
   runLiquids,
 } from "./liquids-mode";
 import { createAlchemyMemory } from "./memory";
+import { liquidBoxPoint } from "./panels";
 import { answerAlchemy } from "./planning-job";
 import {
   alchemySave,
@@ -573,6 +574,23 @@ test("a stop at any click for what runs over leaves no more than the rest to do"
       expect(game.state.liquidLevels[0]!.cap).toEqual(at(90));
     }
   }
+});
+
+test("the fake game: a late box click hits what lies there once it lands", async () => {
+  // Rate of the first liquid lies on DECANT of the third.
+  const { deps, state } = setUp({
+    at: "alchemy",
+    tab: "liquid",
+    late: (click) => (click === "rate" ? 1000 : 0),
+  });
+  state.picked = { at: "liquid", liquid: 0 };
+  await deps.game.click(liquidBoxPoint(0, "rate"));
+  state.picked = { at: "liquid", liquid: 2 };
+  state.box = "cap";
+  await deps.wait(1000);
+  expect(state.poured).toEqual(["decant"]);
+  expect(state.liquids[2]).toBe(49);
+  expect(state.box).toBe("cap");
 });
 
 test("after a Game restart it waits for a Save of the new game", async () => {
