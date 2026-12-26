@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import type { DueListState } from "../../shared/due-list";
 import type { RunEnd } from "../queue/run-asks";
 import { createSaveHolder } from "../save/save-holder";
+import type { WorkEnd } from "../scripts/define-script";
 import { createDueList } from "./due-list";
 import type { DueListThread } from "./due-list-thread";
 import { type AutoFacts, type DueRow, summaryLine, type Told } from "./entry";
@@ -283,6 +284,24 @@ describe("the end of a Run", () => {
       end: { how: "completed", result: { work: { kind: "done" }, jobs: [] } },
     });
     expect(t.shown()).toBe("due");
+  });
+
+  test("that says a text with done counts as one that says none", async () => {
+    const after = async (work: WorkEnd) => {
+      const t = await looked();
+      t.runEnds({ how: "completed", result: { work } });
+      await t.asked[1]!.reply(answer());
+      return {
+        states: t.states,
+        lastDoneAt: t.asked[1]!.request.lastDoneAt,
+        shown: t.shown(),
+      };
+    };
+    const without = await after({ kind: "done" });
+    expect(without.shown).toBe("not due");
+    expect(
+      await after({ kind: "done", text: "failed, more today: 2 not reached" })
+    ).toEqual(without);
   });
 
   test("of a whole Run that did its work is remembered, for the day in which it started", async () => {
