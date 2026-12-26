@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { parseDaily } from "@/parsers/daily";
 import {
   withJewelCogsSeen,
+  withParticleUpgradesSeen,
   withParticlesBlocked,
   withTriesSeen,
 } from "@/shared/daily-allowance";
@@ -479,6 +480,45 @@ describe("the Sushi Station tile", () => {
     expect(all.slice(0, 3)).toEqual(dailyTiles(daily(others), 0));
     expect(all.slice(3).map(({ label, page }) => [label, page])).toEqual([
       ["sushi-station", "world7/sushi-station"],
+    ]);
+  });
+});
+
+describe("the Alchemy tile after the particles mode", () => {
+  const BUILT = 1_800_000_000_000;
+  const MINUTE = 60_000;
+  const after = (seen: { left: number; seenAt: number } | null) =>
+    dailyTiles(
+      withParticleUpgradesSeen(
+        {
+          savedAt: BUILT,
+          allowances: [
+            {
+              allowance: "particleUpgrades",
+              left: 12,
+              aDay: 20,
+              blockedBy: null,
+              lostAt: null,
+              page: "world2/alchemy",
+              script: null,
+            },
+          ],
+          smallCogs: null,
+          shakers: null,
+        },
+        seen
+      ),
+      null
+    ).map(({ desc }) => desc);
+
+  it("follows it at once, and a Save built 5 minutes later", () => {
+    expect(after(null)).toEqual(["12 Particle upgrades left today"]);
+    expect(after({ left: 1, seenAt: BUILT + MINUTE })).toEqual([
+      "1 Particle upgrade left today",
+    ]);
+    expect(after({ left: 0, seenAt: BUILT + MINUTE })).toEqual([]);
+    expect(after({ left: 0, seenAt: BUILT - 5 * MINUTE })).toEqual([
+      "12 Particle upgrades left today",
     ]);
   });
 });

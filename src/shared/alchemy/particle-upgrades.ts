@@ -84,17 +84,17 @@ export const particleStockOf = (alchemy: AlchemyData): ParticleStock => ({
 
 /** A Particle upgrade's price at a level. `open` is null when the discounts
  *  the Save does not prove decide it. */
-type Price = {
+export type ParticlePrice = {
   open: boolean | null;
   particles: Range;
   liquids: { liquid: number; amount: number }[];
 };
 
-const priceAt = (
+export const particlePriceAt = (
   bubble: Bubble,
   level: number,
   discounts: BubbleDiscounts
-): Price => {
+): ParticlePrice => {
   const cost = materialCostRange(bubble, level, discounts);
   const particles = {
     least: particlePrice(bubble, Math.max(PARTICLE_COST, cost.least)) ?? 0,
@@ -121,22 +121,22 @@ type State = {
 /** A Bubble that may get upgrades, and up to which level. */
 type Member = { bubble: Bubble; until: number };
 
-const total = (liquids: Price["liquids"]): number =>
+const total = (liquids: ParticlePrice["liquids"]): number =>
   liquids.reduce((sum, { amount }) => sum + amount, 0);
 
 /** The rules on one stock. What is unknown of it counts as none, so a plan
  *  never spends what may not be there. */
 const planner = (stock: ParticleStock, wishes: BubbleWishes) => {
   const withoutTags = { ...stock.discounts, tags: 0 };
-  const prices = new Map<number, Price>();
+  const prices = new Map<number, ParticlePrice>();
   /** By the whole level: the game has no other. */
-  const priceOf = (bubble: Bubble, state: State): Price => {
+  const priceOf = (bubble: Bubble, state: State): ParticlePrice => {
     const level = Math.floor(state.levels[bubble.flatIndex]!);
     const key = level * 1000 + bubble.flatIndex * 2 + (state.tagsUsed ? 1 : 0);
     let price = prices.get(key);
     if (!price) {
       const discounts = state.tagsUsed ? withoutTags : stock.discounts;
-      price = priceAt(bubble, level, discounts);
+      price = particlePriceAt(bubble, level, discounts);
       prices.set(key, price);
     }
     return price;
@@ -153,7 +153,10 @@ const planner = (stock: ParticleStock, wishes: BubbleWishes) => {
       levelsGiven: levelsGiven(state),
     });
 
-  const canPay = ({ particles, liquids }: Price, state: State): boolean =>
+  const canPay = (
+    { particles, liquids }: ParticlePrice,
+    state: State
+  ): boolean =>
     particles.most <= state.particles &&
     liquids.every(({ liquid, amount }) => amount <= state.liquids[liquid]!);
 
@@ -266,7 +269,7 @@ const membersOf = ({ order }: BubbleOrder, wishes: BubbleWishes): Member[] =>
 
 /** Whether a price takes at least as much of everything as one that was
  *  already too dear. */
-const asDear = (price: Price, refused: Price): boolean =>
+const asDear = (price: ParticlePrice, refused: ParticlePrice): boolean =>
   price.particles.most >= refused.particles.most &&
   refused.liquids.every(
     ({ liquid, amount }) =>
@@ -283,7 +286,7 @@ const firstThatLeavesEnough = (
   members: readonly Member[],
   others: number
 ): Bubble | null => {
-  const refused: Price[] = [];
+  const refused: ParticlePrice[] = [];
   for (const { bubble } of ordered.order) {
     const price = rules.priceOf(bubble, state);
     if (
@@ -314,8 +317,8 @@ const blockedAt = (
       (why === "unknownLevel" && bubble !== null && canTakeParticles(bubble))
   );
   let mayBeOpen = false;
-  let cheapest: Price | null = null;
-  const tooFew = ({ particles }: Price) =>
+  let cheapest: ParticlePrice | null = null;
+  const tooFew = ({ particles }: ParticlePrice) =>
     stock.particles !== null && state.particles < particles.least;
   for (const { bubble } of ordered.order) {
     const price = rules.priceOf(bubble, state);

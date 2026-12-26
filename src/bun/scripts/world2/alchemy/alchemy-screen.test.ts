@@ -64,12 +64,14 @@ describe.skipIf(!hasBackend())("the Alchemy screen", () => {
       tab: "brewing",
       pages: [1, 6, 7, 3],
       open: null,
+      hasPanel: false,
     });
     for (const tab of ["liquid", "vials", "payToWin"] as const) {
       expect(await readAlchemy(on(`tab-${tab}`))).toEqual({
         tab,
         pages: [null, null, null, null],
         open: null,
+        hasPanel: false,
       });
     }
   });
@@ -103,7 +105,10 @@ describe.skipIf(!hasBackend())("the Alchemy screen", () => {
   );
 
   test("cannot tell the Bubble with two panels", async () => {
-    expect((await readAlchemy(on("two-panels"), [1, 1, 1, 1])).open).toBeNull();
+    expect(await readAlchemy(on("two-panels"), [1, 1, 1, 1])).toMatchObject({
+      open: null,
+      hasPanel: true,
+    });
   });
 
   test("reads a panel of each cauldron, with every digit in its font", async () => {

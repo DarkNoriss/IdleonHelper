@@ -15,11 +15,7 @@ import {
   openByQuickRef,
   type WayInDeps,
 } from "../../_shared/quick-ref-way-in";
-import {
-  type ReachDeps,
-  type ReachState,
-  reachState,
-} from "../../_shared/reach-state";
+import { reachOrStop } from "../../_shared/reach-state";
 import type { CogMemory } from "./cog-memory";
 import {
   CLOSE,
@@ -36,6 +32,8 @@ import {
   TAB_POINTS,
   TRASH,
 } from "./construction-screen";
+
+export { reachOrStop } from "../../_shared/reach-state";
 
 export type ConstructionLog = WayInDeps["log"];
 
@@ -60,27 +58,6 @@ export const openConstruction = (deps: ScreenDeps): Promise<void> =>
     button: CONSTRUCTION,
     isOpen: async () => (await readTab(deps.game)) !== null,
   });
-
-/** Brings a state of the screen about, or ends the job with the step's name. */
-export const reachOrStop = async <S extends string | number>(
-  deps: ReachDeps,
-  step: string,
-  state: ReachState<S>
-): Promise<void> => {
-  const { answer, clicks, state: last } = await reachState(deps, state);
-  if (answer === "there") {
-    return;
-  }
-  const sent = `${clicks} click${clicks === 1 ? "" : "s"}`;
-  if (answer === "unchanged") {
-    throw new Error(`${step}: nothing changed after ${sent}`);
-  }
-  throw new Error(
-    clicks === 0
-      ? `${step}: the screen reads ${last ?? "nothing known"}, so nothing was clicked`
-      : `${step}: what came of ${sent} cannot be told, the screen reads ${last ?? "nothing known"}`
-  );
-};
 
 export const openTab = (
   deps: ScreenDeps,

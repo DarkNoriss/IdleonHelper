@@ -12,10 +12,16 @@ import {
 } from "@/shared/alchemy/settings";
 import { useUiPrefsStore } from "@/store/ui-prefs";
 import type { AlchemyData } from "@/types/alchemy";
-import { dashboardBlockedReader } from "./particles-blocked-off-thread";
+import type { CountSeen } from "@/types/scripts";
+import {
+  type BlockedJob,
+  dashboardBlockedReader,
+} from "./particles-blocked-off-thread";
+import { withUpgradesSeen } from "./seen-in-game";
 
 type Answer = {
   readonly alchemy: AlchemyData;
+  readonly left: number | null;
   readonly settings: AlchemySettings;
   readonly blockedBy: ParticlesBlockedBy | null;
 };
@@ -23,30 +29,45 @@ type Answer = {
 /** The last answer, so coming back to the dashboard shows it at once. */
 let last: Answer | null = null;
 
-/** "unknown" until the answer for this Save and the Alchemy page's settings is there. */
+/** The count is the newest one, as on the tile. What pays for the upgrades is
+ *  the Save's, which can be minutes older. */
+export const blockedJobOf = (
+  alchemy: AlchemyData,
+  left: number | null,
+  settings: AlchemySettings
+): BlockedJob => ({
+  stock: particleStockOf({ ...alchemy, particleUpgradesLeft: left }),
+  wishes: wishesOf(settingsOf(settings)),
+});
+
+/** "unknown" until the answer for this Save, what the Script saw since and the
+ *  Alchemy page's settings is there. */
 export const useParticlesBlocked = (
-  alchemy: AlchemyData | null
+  alchemy: AlchemyData | null,
+  savedAt: number | null = null,
+  seen: CountSeen | null = null
 ): ParticlesBlockedBy | null => {
   const settings = useUiPrefsStore((s) => s.alchemyAuto);
   const [answer, setAnswer] = useState(last);
+  const left =
+    alchemy && withUpgradesSeen(alchemy, savedAt, seen).particleUpgradesLeft;
 
   useEffect(() => {
     if (
       alchemy === null ||
-      (last?.alchemy === alchemy && last.settings === settings)
+      (last?.alchemy === alchemy &&
+        last.left === left &&
+        last.settings === settings)
     ) {
       return;
     }
     let live = true;
     dashboardBlockedReader()
-      .ask({
-        stock: particleStockOf(alchemy),
-        wishes: wishesOf(settingsOf(settings)),
-      })
+      .ask(blockedJobOf(alchemy, left, settings))
       .then(
         (blockedBy) => {
           if (live) {
-            last = { alchemy, settings, blockedBy };
+            last = { alchemy, left, settings, blockedBy };
             setAnswer(last);
           }
         },
@@ -57,10 +78,11 @@ export const useParticlesBlocked = (
     return () => {
       live = false;
     };
-  }, [alchemy, settings]);
+  }, [alchemy, left, settings]);
 
   return alchemy !== null &&
     answer?.alchemy === alchemy &&
+    answer.left === left &&
     answer.settings === settings
     ? answer.blockedBy
     : "unknown";

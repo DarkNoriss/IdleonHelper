@@ -27,6 +27,8 @@ export const saveText = (data: Record<string, unknown> = {}): string =>
 /** The parts of the main state that due rules read, with nothing seen yet. */
 export const stateWith = (state: Partial<AppState> = {}): AppState =>
   ({
+    alchemyParticleUpgrades: null,
+    alchemyPricesOff: [],
     constructionJewelCogs: null,
     constructionTrimmedSlots: null,
     constructionAuto: null,
