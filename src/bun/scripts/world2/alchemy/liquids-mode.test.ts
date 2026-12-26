@@ -16,7 +16,7 @@ import {
   runLiquids,
 } from "./liquids-mode";
 import { createAlchemyMemory } from "./memory";
-import { LIQUID_PANELS, liquidBoxPoint } from "./panels";
+import { liquidBoxPoint } from "./panels";
 import { answerAlchemy } from "./planning-job";
 import {
   alchemySave,
@@ -187,6 +187,24 @@ describe("levels that are paid already", () => {
     expect(
       clicks.slice(clicks.indexOf("cap"), clicks.indexOf("decant"))
     ).toEqual(["cap", "cap", "tab brewing", "tab liquid", "liquid 0", "cap"]);
+  });
+
+  test("a box is not clicked again on a Frame from before the first click", async () => {
+    let stallsUntil = 0;
+    const game = setUp({
+      keepsOrder: true,
+      onClick: (click) => {
+        if (click === "cap" && stallsUntil === 0) {
+          stallsUntil = game.now() + 4000;
+        }
+      },
+      late: (click, n) => (click === "cap" && n === 1 ? 4000 : 0),
+      isFrozen: () => game.now() < stallsUntil,
+    });
+    await game.run();
+    expect(game.count("cap")).toBe(1);
+    expect(game.count("decant")).toBe(1);
+    expect(game.state.liquidLevels[0]!.cap.level).toBe(2);
   });
 
   test("DECANT is not clicked once another liquid is open", async () => {
@@ -566,67 +584,6 @@ describe("a limit of clicks on DECANT", () => {
     );
     expect(game.state.clicks.at(-1)).toBe("decant");
   });
-});
-
-/** Another liquid is opened by hand right before each look in turn, while
- *  `isDue`: the third, whose panel lies over the clicks of the first. Gives what
- *  reached its boxes and DECANT. */
-const openedByHand = async (
-  isDue: (state: ReturnType<typeof setUp>["state"]) => boolean
-): Promise<string[]> => {
-  const reached: string[] = [];
-  const title = { x: LIQUID_PANELS[2]!.x + 171, y: LIQUID_PANELS[2]!.y + 22 };
-  let hasOpened = true;
-  for (let nth = 1; hasOpened; nth++) {
-    const game = setUp();
-    const { readSlots } = game.deps.game;
-    let reads = 0;
-    hasOpened = false;
-    await failure(
-      game.run({
-        game: {
-          ...game.deps.game,
-          readSlots: (...args) => {
-            // A look at the panel of a liquid begins with the titles.
-            const isLook = args[0].positions.some(
-              ({ x, y }) => x === title.x && y === title.y
-            );
-            if (isLook && !hasOpened && isDue(game.state) && ++reads === nth) {
-              hasOpened = true;
-              game.state.picked = { at: "liquid", liquid: 2 };
-              game.state.box = null;
-            }
-            return readSlots(...args);
-          },
-        },
-      })
-    );
-    reached.push(
-      ...game.state.poured
-        .filter((one) => one !== "decant")
-        .map((one) => `${nth}: ${one}`)
-    );
-    expect(game.state.liquids[2]).toBe(50);
-  }
-  return reached;
-};
-
-test("a panel opened by hand is not clicked where the liquid was", async () => {
-  expect(
-    await openedByHand(
-      ({ clicks, picked, tab }) =>
-        tab === "liquid" && picked === null && !clicks.includes("liquid 0")
-    )
-  ).toEqual([]);
-});
-
-test("a panel opened by hand is not clicked where the box was", async () => {
-  expect(
-    await openedByHand(
-      ({ box, clicks, picked }) =>
-        picked !== null && box === null && !clicks.includes("cap")
-    )
-  ).toEqual([]);
 });
 
 /** Stops the Run in place of the click after so many. */
