@@ -347,7 +347,19 @@ export const runAlchemyAuto = async (given: AutoDeps): Promise<AlchemyRun> => {
     return comeBack({ at, why: "failed" }, failedWork(why), { about: asked });
   }
 
-  const today = auto.day(resetOf(first.latest));
+  let today = auto.day(resetOf(first.latest));
+  if (!isDayOver(inputOf(first, look, today)) && session.failed !== null) {
+    // What failed and has nothing to do any more has ended.
+    const { parts, at } = session.failed;
+    const isOpen = (part: AlchemyPart) => look.parts[part].state === "todo";
+    const failedOn = parts.filter((part) => on.includes(part));
+    today = withEnds(
+      today,
+      failedOn.filter((part) => !isOpen(part))
+    );
+    const still = failedOn.filter(isOpen);
+    session.failed = still.length > 0 ? { parts: still, at } : null;
+  }
   const input = inputOf(first, look, today);
   if (isDayOver(input)) {
     log("info", `nothing done: ${DAY_OVER}`);
@@ -393,16 +405,13 @@ export const runAlchemyAuto = async (given: AutoDeps): Promise<AlchemyRun> => {
   if (due === null || isTooSoon) {
     const why = nothingDueText(look, wanted);
     log("info", `nothing due: ${why}`);
-    const waits = session.failed?.parts ?? [];
-    const quiet = wanted.filter(
-      (part) => look.parts[part].state !== "todo" && !waits.includes(part)
-    );
+    const quiet = wanted.filter((part) => look.parts[part].state !== "todo");
     const day = withEnds(today, quiet);
     const about = aboutOf(
       wanted.filter((part) => day.ended.includes(part)),
       day
     );
-    if (!isAskedFor && waits.length === 0) {
+    if (!isAskedFor && session.failed === null) {
       auto.wentWell();
     }
     return comeBack(

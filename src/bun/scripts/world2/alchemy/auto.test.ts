@@ -422,6 +422,109 @@ describe("what goes wrong", () => {
     expect(minutesTo(again.nextRunAt, game.now())).toBe(10);
   });
 
+  describe("the second try of a day, as the Daily Auto asks for it", () => {
+    /** A first Run on which Pay 2 Win failed; `heal` makes it read again. */
+    const failedOnce = async (switches: Partial<AlchemySwitches> = {}) => {
+      let isBroken = true;
+      const game = setUp({
+        covered: (read) => isBroken && read === "paid level",
+        switches,
+      });
+      const first = await game.run();
+      return {
+        game,
+        first,
+        heal: () => {
+          isBroken = false;
+        },
+      };
+    };
+
+    test("a full Cycle with a failed job: failed as a whole, to be tried again", async () => {
+      const { first } = await failedOnce();
+      expect(first.work).toMatchObject({ kind: "failed", mayTryAgain: true });
+      expect(first.jobs).toBeUndefined();
+    });
+
+    test("it goes well and the day is whole: done, with no names", async () => {
+      const { game, heal } = await failedOnce();
+      heal();
+      // At once: not only when the Auto would have come back.
+      const { jobs, work } = await game.run();
+      expect(ends(game.kept)).toEqual({ coins: "done" });
+      expect(work).toEqual({ kind: "done" });
+      expect(jobs).toBeUndefined();
+      expect(game.state.bought).toHaveLength(2);
+    });
+
+    test("it goes well and something is still open: it names what it did", async () => {
+      const { game, heal } = await failedOnce({ bubbles: false });
+      heal();
+      // `bubbles` was switched on since the day's Cycle.
+      const { jobs, work } = await game.run({
+        settings: { ...ALCHEMY_DEFAULTS, ...ONLY },
+      });
+      expect(ends(game.kept)).toEqual({ coins: "done" });
+      expect(work).toEqual({ kind: "done" });
+      expect(jobs).toEqual(["coins"]);
+    });
+
+    test("it fails again: failed, and the Auto comes back by its own time", async () => {
+      const { game } = await failedOnce();
+      const { nextRunAt, work } = await game.run();
+      expect(work).toMatchObject({ kind: "failed", mayTryAgain: true });
+      expect(minutesTo(nextRunAt, game.now())).toBe(10);
+    });
+
+    test("nothing is left to do of it: no input, and the day is whole", async () => {
+      const { game } = await failedOnce();
+      const clicks = game.state.clicks.length;
+      // The player spent the coins meanwhile.
+      game.app().memory.spentCoins(40_000, game.now());
+      const { jobs, work } = await game.run();
+      expect(game.state.clicks).toHaveLength(clicks);
+      expect(game.kept).toHaveLength(1);
+      expect(work.kind).toBe("nothingDue");
+      expect(jobs).toBeUndefined();
+      expect(game.app().auto.session().failed).toBeNull();
+    });
+
+    test("it is switched off by now: no input, and nothing waits for it", async () => {
+      const { game } = await failedOnce();
+      const clicks = game.state.clicks.length;
+      const { work } = await game.run({
+        settings: {
+          ...ALCHEMY_DEFAULTS,
+          ...ONLY,
+          switches: { ...ALCHEMY_DEFAULTS.switches, coins: false },
+        },
+      });
+      expect(work.kind).toBe("nothingDue");
+      expect(game.state.clicks).toHaveLength(clicks);
+      expect(game.app().auto.session().failed).toBeNull();
+    });
+  });
+
+  test("another try is refused only where none can help", async () => {
+    const mayTryAgain = async (more: Partial<AutoDeps>) => {
+      const { work } = await setUp().run(more);
+      return work.kind === "failed" ? work.mayTryAgain : work.kind;
+    };
+    expect(await mayTryAgain({ jobs: ["dance"] })).toBe(false);
+    expect(
+      await mayTryAgain({
+        save: { latest: () => null, waitForNewer: async () => null },
+      })
+    ).toBe(true);
+    expect(
+      await mayTryAgain({
+        plan: async () => {
+          throw new Error("no worker");
+        },
+      })
+    ).toBe(true);
+  });
+
   test("Frozen Frames end it with no more input", async () => {
     const game = setUp({
       isFrozen: ({ clicks }) => clicks.length > 6,
