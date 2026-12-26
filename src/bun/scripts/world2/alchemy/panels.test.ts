@@ -186,7 +186,18 @@ describe.skipIf(!hasBackend())("the panels of Alchemy", () => {
     }
   });
 
+  // The made Frames without a panel are black where these points are, so they
+  // prove only that nothing else is taken for one. That the real ground shows no
+  // such grey is checked on whole Frames by `scripts/check-alchemy-frames.ts`.
   test("tells that no panel is open from one whose title is covered", async () => {
+    for (const frame of ["cauldron-title-covered", "liquid-title-covered"]) {
+      const game = on(frame);
+      expect([
+        frame,
+        await readCauldronPanel(game),
+        await readLiquidPanel(game),
+      ]).toEqual([frame, null, null]);
+    }
     for (const frame of ["closed", "tab-liquid", "shop-1"]) {
       expect([frame, await isWithoutPanel(on(frame))]).toEqual([frame, true]);
     }
@@ -199,6 +210,8 @@ describe.skipIf(!hasBackend())("the panels of Alchemy", () => {
       "liquid-2",
       "liquid-3",
       "liquid-4",
+      "cauldron-title-covered",
+      "liquid-title-covered",
       "panels-covered",
       "covered",
       "power-1",
