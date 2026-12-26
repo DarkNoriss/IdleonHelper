@@ -907,10 +907,15 @@ describe("Construction Auto beside it", () => {
 
   test("a hunt in the Queue leaves an ad-hoc one that plays as it is", async () => {
     let waits: HuntResult | null = null;
+    let isAsked = false;
     const run: World = world({
       beforeLook: async () => {
-        // Once, or it would never end if this one were let in.
-        waits ??= await run.play(SETTINGS, { sessionId: "queued" });
+        // Once, or it would never end if the second one were let in.
+        if (isAsked) {
+          return;
+        }
+        isAsked = true;
+        waits = await run.play(SETTINGS, { sessionId: "queued" });
       },
     });
     const end = await run.play(SETTINGS, {
