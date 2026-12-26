@@ -28,6 +28,8 @@ export type AlchemySettings = {
   /** Percent, and characters: see `AlchemyWishes`. */
   coinShare: number;
   perCauldron: number;
+  /** See `AlchemyWishes`. */
+  poursOverflow: boolean;
 };
 
 /** All on but the one that cannot be undone (ADR 0100). */
@@ -46,6 +48,7 @@ export const ALCHEMY_DEFAULTS: AlchemySettings = {
   keep: {},
   coinShare: DEFAULT_ALCHEMY_WISHES.coinShare,
   perCauldron: DEFAULT_ALCHEMY_WISHES.perCauldron,
+  poursOverflow: DEFAULT_ALCHEMY_WISHES.poursOverflow,
 };
 
 /** The items an amount can be kept of: all that Vials and Bubbles take. */
@@ -90,6 +93,7 @@ export const settingsOf = (
     keep,
     coinShare,
     perCauldron,
+    poursOverflow,
   } = stored ?? {};
   return {
     switches: Object.fromEntries(
@@ -135,6 +139,10 @@ export const settingsOf = (
     perCauldron: isPerCauldron(perCauldron)
       ? perCauldron
       : ALCHEMY_DEFAULTS.perCauldron,
+    poursOverflow:
+      typeof poursOverflow === "boolean"
+        ? poursOverflow
+        : ALCHEMY_DEFAULTS.poursOverflow,
   };
 };
 
@@ -147,6 +155,7 @@ export const wishesOf = ({
   keep,
   coinShare,
   perCauldron,
+  poursOverflow,
 }: AlchemySettings): AlchemyWishes => ({
   ...DEFAULT_ALCHEMY_WISHES,
   goals,
@@ -157,6 +166,7 @@ export const wishesOf = ({
   keep,
   coinShare,
   perCauldron,
+  poursOverflow,
 });
 
 /** A list with one entry `by` places further down, at most to an end. */

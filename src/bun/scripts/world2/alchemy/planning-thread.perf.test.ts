@@ -132,7 +132,7 @@ test("the main thread keeps answering while Cap and Rate are planned", async () 
             {
               ask: "liquids",
               alchemy,
-              wishes: wishesOf(ALCHEMY_DEFAULTS),
+              wishes: wishesOf({ ...ALCHEMY_DEFAULTS, poursOverflow: true }),
               particleUpgradesADay: 200,
               caps: [1000, 1000, 1000, 1000],
             },

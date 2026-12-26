@@ -28,6 +28,7 @@ describe("the settings kept over a restart", () => {
       keep: { Copper: 5000, Bits: 1 },
       coinShare: 25,
       perCauldron: 0,
+      poursOverflow: true,
     };
     expect(settingsOf(JSON.parse(JSON.stringify(mine)))).toEqual(mine);
   });
@@ -65,7 +66,7 @@ describe("the settings kept over a restart", () => {
   });
 
   it("leave out Vials, items and amounts that are none", () => {
-    const { skippedVials, keep, coinShare, perCauldron } = settingsOf({
+    const { skippedVials, keep, coinShare, perCauldron, poursOverflow } = settingsOf({
       skippedVials: [3, 3, -1, 87, "4" as never],
       keep: {
         Copper: 5000,
@@ -76,11 +77,13 @@ describe("the settings kept over a restart", () => {
       },
       coinShare: 0,
       perCauldron: 5,
+      poursOverflow: "yes" as never,
     });
     expect(skippedVials).toEqual([3]);
     expect(keep).toEqual({ Copper: 5000 });
     expect(coinShare).toBe(ALCHEMY_DEFAULTS.coinShare);
     expect(perCauldron).toBe(ALCHEMY_DEFAULTS.perCauldron);
+    expect(poursOverflow).toBe(false);
   });
 
   it("reach the planner as its wishes", () => {
@@ -93,6 +96,7 @@ describe("the settings kept over a restart", () => {
       keep: { Copper: 5000 },
       coinShare: 25,
       perCauldron: 2,
+      poursOverflow: true,
     });
     expect(wishes).toMatchObject({
       stopAt: 80,
@@ -100,6 +104,7 @@ describe("the settings kept over a restart", () => {
       keep: { Copper: 5000 },
       coinShare: 25,
       perCauldron: 2,
+      poursOverflow: true,
     });
     expect([...wishes.skipped]).toEqual([3]);
     expect([...wishes.skippedVials]).toEqual([7]);

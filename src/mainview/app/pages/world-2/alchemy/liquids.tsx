@@ -1,4 +1,5 @@
 // Liquids: how full they are, and what goes into their Cap and Rate levels.
+import { TermCheckbox } from "@/components/terminal/term-checkbox";
 import { formatDurationHours } from "@/lib/format-duration";
 import { notateNumber } from "@/lib/notateNumber";
 import {
@@ -10,6 +11,7 @@ import {
   OVERFLOW_BECAUSE,
   STORED_BECAUSE,
 } from "@/shared/alchemy/liquid-words";
+import type { AlchemySettings } from "@/shared/alchemy/settings";
 import type { AlchemyData, SavedLiquid } from "@/types/alchemy";
 import { Cell, Heading, Row, Table } from "./parts";
 import type { DayState } from "./use-day";
@@ -97,9 +99,13 @@ const storedText = (
 
 export const LiquidsDetail = ({
   alchemy,
+  settings: { poursOverflow },
+  onSettings,
   state,
 }: {
   alchemy: AlchemyData;
+  settings: AlchemySettings;
+  onSettings: (patch: Partial<AlchemySettings>) => void;
   state: DayState;
 }) => (
   <section className="text-[10.5px]" data-part="liquids">
@@ -141,5 +147,15 @@ export const LiquidsDetail = ({
         </Row>
       ))}
     </Table>
+    <div className="mt-2" data-part="settings">
+      <TermCheckbox
+        checked={poursOverflow}
+        label="put liquid that would run over into Cap and Rate"
+        onChange={(isOn) => onSettings({ poursOverflow: isOn })}
+      />
+      <div className="text-[10px] leading-[1.5] text-text-muted">
+        This part was not seen in the game yet
+      </div>
+    </div>
   </section>
 );
