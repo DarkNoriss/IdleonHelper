@@ -108,7 +108,7 @@ test("who works where and what the fourth tab did, until a Save shows it", () =>
     sigils: [{ tier: 0, charge: 100 }],
     builtAt: NOW,
   });
-  const at = (builtAt: number) => {
+  const at = (builtAt: number): unknown[] => {
     const { workers, sigils } = memory.account(held, builtAt)!;
     return [workers.map(({ post }) => post), sigils[0]!.tier];
   };

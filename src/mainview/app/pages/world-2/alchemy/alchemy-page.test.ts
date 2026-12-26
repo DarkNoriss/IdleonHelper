@@ -792,9 +792,9 @@ describe("what the Script brings to the page", () => {
     const row = html.split('data-row="particles"')[1]!.split("data-row=")[0]!;
     expect(row).toContain("Only this, once");
     expect(html.split("Only this, once")).toHaveLength(2);
-    expect(
-      html.split('data-row="posts"')[1]!.split("data-row=")[0]!
-    ).toContain("Only these, once");
+    expect(html.split('data-row="posts"')[1]!.split("data-row=")[0]!).toContain(
+      "Only these, once"
+    );
   });
 
   it("says that the goals replace the picks, only to who had some", () => {
