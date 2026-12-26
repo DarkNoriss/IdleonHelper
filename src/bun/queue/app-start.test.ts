@@ -23,6 +23,7 @@ import { delay } from "../utils/cancellation-token";
 import { runContext } from "../utils/run-context";
 import { createQueueEngine } from "./engine";
 import { createKeptAutos, KEPT_AUTOS_FILE } from "./kept-autos";
+import { endWithLastRun } from "./last-run";
 import { onNewGameClock } from "./new-game-clock";
 import { takeOwnerMark } from "./owner-mark";
 
@@ -349,6 +350,21 @@ describe("the player's last word", () => {
       expect(startApp().items()).toEqual([]);
     }
   );
+
+  test("one that was to end with a last Run does not come back when the app ends before that Run", async () => {
+    const first = startApp();
+    const itemId = first.enqueue("long", ["auto", { reserveHours: 2 }]);
+    await settle();
+    endWithLastRun(first.engine, itemId, ["last"]);
+    expect(first.items()).toEqual([[itemId, ["last"]]]);
+    first.crash();
+
+    const second = await startWithNewSave();
+    expect(second.items()).toEqual([]);
+    expect(second.ran).toEqual([]);
+    // Its settings are still known for the next time.
+    expect(second.kept.argsOf("long")).toEqual(["auto", { reserveHours: 2 }]);
+  });
 
   test("one that came back and is taken out before it ran stays off", async () => {
     const first = startApp();

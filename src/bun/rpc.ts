@@ -12,6 +12,7 @@ import {
   queueBlock,
   queueEngine,
 } from "./queue/index";
+import { clearQueue, endWithLastRun, updateItemArgs } from "./queue/last-run";
 import { saveHolder } from "./save/save-holder";
 import { weeklyBattleFetch } from "./scripts/index";
 import { alchemyCycles } from "./scripts/world2/alchemy/app-cycles";
@@ -46,11 +47,15 @@ export const createAppRpc = () =>
         },
         queueUpdateArgs: ({ itemId, args }) => {
           logger.log(`RPC: queueUpdateArgs ${itemId}`);
-          return queueEngine.updateArgs(itemId, args);
+          return updateItemArgs(queueEngine, itemId, args);
+        },
+        queueLastRun: ({ itemId, args }) => {
+          logger.log(`RPC: queueLastRun ${itemId}`);
+          return endWithLastRun(queueEngine, itemId, args);
         },
         queueClear: () => {
           logger.log("RPC: queueClear");
-          queueEngine.clear();
+          clearQueue(queueEngine);
         },
         queuePause: () => {
           logger.log("RPC: queuePause");
