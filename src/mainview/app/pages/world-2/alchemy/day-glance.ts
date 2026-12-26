@@ -16,8 +16,8 @@ import {
 import type { Bubble } from "@/shared/alchemy/bubbles";
 import {
   type DayPlan,
+  NOTHING_SEEN,
   planAlchemyDay,
-  type SeenInGame,
 } from "@/shared/alchemy/day-plan";
 import {
   bonusValue,
@@ -109,16 +109,6 @@ export type DayGlance = Pick<
 export type DayJob = {
   readonly alchemy: AlchemyData;
   readonly settings: AlchemySettings;
-};
-
-/** The page has nothing from the game itself yet. */
-const NOTHING_SEEN: SeenInGame = {
-  particleUpgradesADay: null,
-  coinsAtFirstLook: null,
-  coinsSpentToday: 0,
-  caps: [null, null, null, null],
-  hoursToNextLook: 24,
-  sigilsCharge: null,
 };
 
 /** Of a Bubble's highest value; null when it has none. */
