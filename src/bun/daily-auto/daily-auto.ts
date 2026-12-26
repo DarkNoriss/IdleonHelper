@@ -17,6 +17,7 @@ import { errorMessage } from "../../shared/error-message";
 import { SAVE_TRAVEL_MS } from "../../shared/save-lag";
 import type { QueueItem, ScriptMap } from "../../types/scripts";
 import type { QueueEngine } from "../queue/engine";
+import { isOnLastRun } from "../queue/last-run";
 import type { OwnerMark } from "../queue/owner-mark";
 import { comesAgain, type RunAsk, type RunEnd } from "../queue/run-asks";
 import { type AutoResult, nextRunAtOf } from "../scripts/define-script";
@@ -381,6 +382,19 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
 
   const itemOf = (itemId: string): QueueItem | null =>
     queue.get().queue.find((item) => item.itemId === itemId) ?? null;
+
+  /** The Script's item in progress whose Run may be at a step's work: an Auto,
+   *  or one that ends with its last Run, as an Auto's Run goes on after that
+   *  was asked for (ADR 0117). Not another one, such as a hunt. */
+  const atWorkOf = (scriptId: string): QueueItem | null =>
+    queue
+      .get()
+      .queue.find(
+        (item) =>
+          item.scriptId === scriptId &&
+          item.status === "running" &&
+          (queue.isAuto(item) || isOnLastRun(item))
+      ) ?? null;
 
   /** Something else of the Script is in the Queue: what the list says of the
    *  step can change with it. */
@@ -1268,7 +1282,8 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
   /** What the list says of a step that is not going on. Not due counts as done
    *  only by the Save: one that a Run did may be of the day before, and what the
    *  plan's own Run did is in the record. "queue" waits for the end of a Run of
-   *  its Auto, "list" for a list that tells more. "other" is for a step that
+   *  its Auto, also of one that ends with its last Run, and "list" for a list
+   *  that tells more. "other" is for a step that
    *  something else of its Script in the Queue may still do, or that waits for
    *  a later Save after a part: the plan goes on meanwhile. A step that is due
    *  is asked for all the same. */
@@ -1278,9 +1293,15 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
   ): "ask" | "over" | "queue" | "list" | "other" => {
     const entry = entries.find(({ id }) => id === step.id);
     const record = recordOf(kept.day, step);
-    if (autoOf(step.script.id)?.status === "running") {
+    const atWork = atWorkOf(step.script.id);
+    if (atWork !== null) {
       // It may be at the step's work: a second Run would play it twice.
-      notes.set(step.id, "its Auto plays by itself now; the list says then");
+      notes.set(
+        step.id,
+        isOnLastRun(atWork)
+          ? "its Auto ends with its last Run now; the list says then"
+          : "its Auto plays by itself now; the list says then"
+      );
       return "queue";
     }
     if (record.state === "more") {
