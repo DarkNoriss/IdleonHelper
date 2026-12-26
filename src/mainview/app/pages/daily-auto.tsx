@@ -14,6 +14,7 @@ export const DailyAuto = ({ open }: Pick<DailyAutoAsks, "open">) => (
   <DailyAutoBlockView
     isPaused={useMainState("queue")?.engineState === "paused"}
     now={useMinute()}
+    onGap={(minutes) => quiet(rpc.request.dailyGapSet({ minutes }))}
     onOn={(on) => quiet(rpc.request.dailyAutoSwitch({ on }))}
     onRunNow={() => quiet(rpc.request.dailyRunNow())}
     onSwitch={(entryId, on) =>

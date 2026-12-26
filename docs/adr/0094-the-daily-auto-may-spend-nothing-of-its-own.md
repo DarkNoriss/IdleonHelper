@@ -1,6 +1,6 @@
 # The Daily Auto may spend nothing of its own, and the hunt is Construction's work
 
-_#621 and #623 of map #615. Held to by the Daily Auto (#675): it starts an Auto only with the settings that the window told in this app start, never with older ones kept on disk and never with defaults; until then the step waits, and no Auto is held. The hunt is not built. Builds on ADR 0062, 0084, 0092 and 0093. The hunt itself is #668, with its own ADR._
+_#621 and #623 of map #615. Held to by the Daily Auto (#675): it starts an Auto only with the settings that the window told in this app start, never with older ones kept on disk and never with defaults; until then the step waits, and no Auto is held. A visit for short entries (#676) starts no Auto at all. The hunt is not built. Builds on ADR 0062, 0084, 0092 and 0093. The hunt itself is #668, with its own ADR._
 
 **Turning the Daily Auto on allows nothing new.** Each **Due entry** spends what its own Auto may, by that Auto's own switches and limits. The dashboard shows in one place what each may spend, read from the table of ADR 0092.
 

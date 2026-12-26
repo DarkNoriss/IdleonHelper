@@ -33,6 +33,10 @@ _Avoid_: To-do list, task list, backlog
 One thing on the **Due list**, done by one **Script**. It is short and due as often as the **Save** says, or it is a **Daily step**.
 _Avoid_: Task, job (that is a part of what one **Script** does)
 
+**Visit**:
+One turn of the **Daily Auto** for the short **Due entries** that are due: a **Run** for each **Script**, for their jobs alone. At least the shortest gap lies between two.
+_Avoid_: Round, look (that is an Auto's own)
+
 **Daily plan**:
 The **Daily steps** in the order in which the **Daily Auto** has them played.
 _Avoid_: Daily Queue, schedule, routine

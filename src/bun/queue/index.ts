@@ -152,7 +152,8 @@ export const bringBackAutos = (): void => {
   });
   keptAutos.bringBack(queueEngine);
   dailyAuto = createDailyAuto({
-    steps: DUE_TABLE.filter(({ kind }) => kind === "step"),
+    steps: DUE_TABLE.filter((row) => row.kind === "step"),
+    shorts: DUE_TABLE.filter((row) => row.kind === "short"),
     queue: queueEngine,
     argsOf: autoSettings.argsToStart,
     onBorrowedKept: () => keptAutos?.keepAgain(),
@@ -179,6 +180,7 @@ export const dailyAutoAsks = {
   setOn: (on: boolean): void => dailyAuto?.setOn(on),
   setSwitch: (entryId: string, on: boolean): void =>
     dailyAuto?.setSwitch(entryId, on),
+  setGap: (minutes: number): void => dailyAuto?.setGap(minutes),
   runNow: (): void => dailyAuto?.runNow(),
 };
 

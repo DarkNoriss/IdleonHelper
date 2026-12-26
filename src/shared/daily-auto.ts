@@ -1,4 +1,4 @@
-// The Daily Auto as the main process publishes it (#675, ADR 0090 to 0094).
+// The Daily Auto as the main process publishes it (#675, #676, ADR 0090 to 0094).
 
 export type DailyStepState =
   /** Its switch is off: the player does it. */
@@ -29,6 +29,39 @@ export type DailyStepShown = {
   againAt: number | null;
   /** It failed and is tried once more after the last one. */
   isTriedAgain: boolean;
+};
+
+export type DailyShortShown = {
+  id: string;
+  name: string;
+  /** A page id. */
+  page: string;
+  /** What it may spend, in words. */
+  spends: string;
+  isOn: boolean;
+  state:
+    /** Its switch is off: the player does it. */
+    | "off"
+    /** Asked of the Queue; its Run has not started. */
+    | "next"
+    | "now"
+    /** By the Due list; a visit has not come yet. */
+    | "due"
+    | "notDue"
+    | "notKnown";
+  /** What keeps a visit away, and how the last Run went when it did not go
+   *  well; for the player to read, never to match on. */
+  why: string | null;
+};
+
+/** The next visit for short entries, as far as it can be told. */
+export type NextVisit = {
+  /** By our clock, not sooner; null for as soon as the game is free. */
+  at: number | null;
+  /** Of the entries it is for. */
+  names: readonly string[];
+  /** It may well be sooner. */
+  atMost: boolean;
 };
 
 export type DailyAutoProblem =
@@ -62,4 +95,10 @@ export type DailyAutoState = {
   canRunNow: boolean;
   /** In the order of the day; empty when this app plays no plan. */
   steps: readonly DailyStepShown[];
+  /** The short entries, played whenever they are due; empty as above. */
+  shorts: readonly DailyShortShown[];
+  /** The shortest gap from the end of one visit to the start of the next. */
+  gapMinutes: number;
+  /** null while none can be told. */
+  nextVisit: NextVisit | null;
 };
