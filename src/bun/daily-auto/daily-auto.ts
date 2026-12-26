@@ -170,7 +170,10 @@ const NO_RUN: ShortRecord = {
 };
 
 const NOT_IN_QUEUE =
-  "its Auto is off; start it on its page, or turn the Daily Auto off and on";
+  "its Auto is off; turn the Daily Auto off and on, or start it on its page and then run today's now";
+/** In the button's plan, which plays with the Daily Auto off. */
+const NOT_IN_QUEUE_ONCE =
+  "its Auto was taken out of the Queue; run today's now again to play it";
 
 /** How a Run left its step. */
 const afterRun = (before: StepRecord, end: RunEnd, now: number): StepRecord => {
@@ -295,6 +298,10 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     readonly scriptId: string;
     readonly itemId: string;
   }[] = [];
+  /** The Scripts whose Auto the player took out (×) and has not started again:
+   *  the button's plan does not put it back (ADR 0091). Not kept, as that plan
+   *  is not. An Auto that the app or a failed Run took out is not in it. */
+  const outByPlayer = new Set<string>();
   /** The Due list as last published. It looks at a new Save before the Daily
    *  Auto hears of that, so it is updating by then. */
   let list: DueListState | null = null;
@@ -1344,6 +1351,9 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       once = "playing";
     }
     startAutos();
+    if (once !== null) {
+      skipOutByPlayer();
+    }
     const settled = settledList(list);
     if (settled === null) {
       if (choose() === null) {
@@ -1364,6 +1374,30 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       playVisit();
     }
   };
+
+  /** The steps that the button's plan leaves alone from now on. */
+  const skipOutByPlayer = (): void => {
+    for (const step of steps) {
+      if (
+        isOnFor(step) &&
+        recordOf(kept.day, step).state === "waiting" &&
+        outByPlayer.has(step.script.id)
+      ) {
+        skipOff(step);
+        log("log", `Daily step ${step.name}: skipped, ${NOT_IN_QUEUE_ONCE}`);
+      }
+    }
+  };
+
+  /** Its Auto is off. */
+  const skipOff = (step: DailyStep): void =>
+    setStep(step, {
+      ...recordOf(kept.day, step),
+      state: "skipped",
+      why: once === null ? NOT_IN_QUEUE : NOT_IN_QUEUE_ONCE,
+      againAt: null,
+      endedAt: now(),
+    });
 
   /** Asks for the next step, when there is one to ask for. */
   const playSteps = (settled: ReadyList): void => {
@@ -1435,13 +1469,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
         ask(step, item);
         return;
       }
-      setStep(step, {
-        ...recordOf(kept.day, step),
-        state: "skipped",
-        why: NOT_IN_QUEUE,
-        againAt: null,
-        endedAt: now(),
-      });
+      skipOff(step);
     }
   };
 
@@ -1476,6 +1504,11 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       return;
     }
     dropStale();
+    for (const id of outByPlayer) {
+      if (autoOf(id) !== null) {
+        outByPlayer.delete(id);
+      }
+    }
     // One that is in the Queue is started: taken out again, it stays off.
     if (kept.toStart.some((id) => autoOf(id) !== null)) {
       kept = {
@@ -1664,6 +1697,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
         own([step.script.id]);
       }
       if (on) {
+        outByPlayer.delete(step.script.id);
         waitAgain(({ state }, { id }) => id === entryId && state === "skipped");
       }
       go();
@@ -1683,6 +1717,8 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       if (!isAtWork) {
         return;
       }
+      // The player's newer word.
+      outByPlayer.clear();
       waitAgain((record, step) => canRunAgain(step, record));
       isOnceLate = false;
       if (!kept.isOn && once === null) {
@@ -1716,6 +1752,10 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
       visitLeft = [];
       kept = { ...kept, toStart: [] };
     },
+
+    /** The player took a Script's Auto out of the Queue; the change of the
+     *  Queue is told after this. */
+    takenOut: (scriptId: string): void => void outByPlayer.add(scriptId),
 
     /** Every change of the Queue. */
     queueChanged: goSoon,
