@@ -739,9 +739,14 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     return itemOf(itemId);
   };
 
-  /** Takes the borrowed Autos out of the Queue whose step is over. */
+  /** Takes the borrowed Autos out of the Queue whose step is over. One that is
+   *  no Auto any more was told to run once more and end (#753): it is nobody's
+   *  to take out, as that Run brings the character home. */
   const giveBack = (): void => {
-    borrowed = borrowed.filter(({ itemId }) => itemOf(itemId) !== null);
+    borrowed = borrowed.filter(({ itemId }) => {
+      const item = itemOf(itemId);
+      return item !== null && queue.isAuto(item);
+    });
     const day = dayShown();
     const over = borrowed.filter(({ scriptId, itemId }) => {
       const isNeeded =
