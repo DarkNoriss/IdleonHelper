@@ -92,6 +92,8 @@ A character is one with a `Lv0_<char>` key. The Sample Save has 11, `Lv0_0` to `
 
 `TimeAway` is a JSON string of an object.
 
+One reading of how far the clocks lie apart: `TimeAway.GlobalTime` was about 65 minutes behind the PC's clock, so the daily reset was expected at about 04:10 PC time and not at 03:10 (read by the Minehead session against the PC clock, 26/27 December). It is one reading, not a rule: the reset comes later by the PC's clock as the game's falls behind. What the game does with `ShopRestock` when its clock is set right again is `unknown`. The Daily plan therefore tells the day by the Save's clocks alone (ADR 0091), and uses the PC's clock only to measure how long ago a Save came.
+
 ## Clouds
 
 | Key                               | Type / unit | Meaning                                                                                                 | How we know | Confidence | Checked    |
