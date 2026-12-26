@@ -383,8 +383,8 @@ const moveThem = async (
         : unread.size > 0
           ? `${times(unread.size, "character")} stayed, as the list does not read there`
           : plan.because === null
-          ? "all done"
-          : POSTS_BECAUSE[plan.because];
+            ? "all done"
+            : POSTS_BECAUSE[plan.because];
     }
     hasMoved = true;
     try {
