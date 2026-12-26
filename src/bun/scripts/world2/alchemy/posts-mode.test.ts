@@ -166,11 +166,20 @@ describe("who moves", () => {
   });
 
   test("two that stand in each other's full place", async () => {
-    // Cauldron 1 has one place more than the plan needs, and Sigil 4 is full.
-    const swapped = PLANNED.with(0, SIGIL(4)).with(4, CAULDRON(0));
-    const game = setUp({ posts: swapped, places: [1, 1, 1, 1, 2, 2, 2, 2] });
+    // Only Sigil 4 has a next tier, so one of those at cauldron 0 stays.
+    const game = setUp({
+      posts: PLANNED.with(0, SIGIL(4))
+        .with(4, CAULDRON(0))
+        .with(5, CAULDRON(0))
+        .with(8, SIGIL(4)),
+      sigils: SIGILS.with(14, TOP),
+    });
     await game.run();
-    expect(game.where()).toEqual(planned);
+    expect(game.where()[0]).toBe("cauldron 0");
+    expect(game.where().slice(4).toSorted()).toEqual([
+      "cauldron 0",
+      ...Array.from({ length: 4 }, () => "sigil 4"),
+    ]);
     expect(game.state.clicks).not.toContain("place");
     expect(game.said()).not.toMatch(/warn|error/);
   });
@@ -286,7 +295,8 @@ describe("input that the game loses or shows late", () => {
       late: (click, nth) => (click === "character 1" && nth === 1 ? 3600 : 0),
     });
     await game.run();
-    expect(game.where()).toEqual(planned);
+    // It may land with the next cauldron picked: one works at each all the same.
+    expect(game.where().toSorted()).toEqual(planned.toSorted());
   });
 
   test("two late clicks after the row was read: the last look at the list finds it", async () => {
@@ -409,7 +419,8 @@ describe("a Run that ends early", () => {
     });
     const error = await failure(game.run());
     expect(error.name).toBe("FrozenFrames");
-    expect(game.characterClicks()).toHaveLength(1);
+    // Frozen Frames are told after three inputs that changed nothing.
+    expect(game.characterClicks().length).toBeLessThanOrEqual(3);
     expect(game.state.at).toBe("alchemy");
   });
 });

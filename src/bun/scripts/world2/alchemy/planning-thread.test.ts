@@ -5,6 +5,7 @@ import { afterAll, describe, expect, spyOn, test } from "bun:test";
 import { parseAlchemy } from "../../../../parsers/alchemy";
 import * as buys from "../../../../shared/alchemy/bubble-buys";
 import * as rules from "../../../../shared/alchemy/particle-upgrades";
+import * as posts from "../../../../shared/alchemy/posts";
 import {
   ALCHEMY_DEFAULTS,
   wishesOf,
@@ -17,6 +18,7 @@ import {
   answerAlchemy,
   type BubblesRequest,
   type ParticlesRequest,
+  type PostsRequest,
 } from "./planning-job";
 import { createAlchemyPlanning } from "./planning-thread";
 import { alchemySave } from "./testing/alchemy-save";
@@ -53,6 +55,21 @@ const bubbles: BubblesRequest = {
   leftOut: new Set([71]),
 };
 
+const workers: PostsRequest = {
+  ask: "posts",
+  alchemy: parseAlchemy(
+    alchemySave({
+      levels: { 0: 1 },
+      posts: Array.from({ length: 6 }, () => "none" as const),
+      boron: 0,
+      builtAt: 1,
+    })
+  )!,
+  wishes: wishesOf(ALCHEMY_DEFAULTS),
+  particleUpgradesADay: 0,
+  sigilsCharge: true,
+};
+
 const lines: string[] = [];
 const planning = createAlchemyPlanning({
   workerPath: new URL(
@@ -84,6 +101,24 @@ describe("the Alchemy planning off the Bun main thread", () => {
     expect(answer.upgrades.map(({ bubble }) => bubble.flatIndex)).not.toContain(
       71
     );
+    expect(lines).toEqual([]);
+  });
+
+  test("who moves too, by what the game showed of lab bonus 12", async () => {
+    const spy = spyOn(posts, "planPosts");
+    const token = createCancellationToken();
+    const answer = await planning.answer(workers, token);
+    const off = await planning.answer(
+      { ...workers, sigilsCharge: false },
+      token
+    );
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+    expect(answer).toEqual(answerAlchemy(workers));
+    const toSigils = ({ moves }: typeof answer) =>
+      moves.filter(({ to }) => to !== "none" && to.at === "sigil").length;
+    expect(toSigils(answer)).toBe(2);
+    expect(toSigils(off)).toBe(0);
     expect(lines).toEqual([]);
   });
 
