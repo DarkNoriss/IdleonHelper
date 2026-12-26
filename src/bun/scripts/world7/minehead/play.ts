@@ -6,15 +6,13 @@
 import { triesLeftNow } from "@/shared/minehead/due";
 import { startGame } from "@/shared/minehead/game";
 import { OPPONENTS } from "@/shared/minehead/tables";
-import type { Whereabouts } from "../../../../types/whereabouts";
-import type { RunSave } from "../../../save/run-save";
-import type { SaveSnapshot } from "../../../save/save-holder";
 import { NEWER_SAVE_MS } from "../../_shared/away/away";
+import { type AwayDeps, goAway } from "../../_shared/away/go-away";
 import {
-  type AwayDeps,
-  goAway,
-  type Journey,
-} from "../../_shared/away/go-away";
+  isLeft,
+  type JourneyDeps,
+  journeyOf,
+} from "../../_shared/away/journey";
 import type { BackFromBefore } from "../../_shared/away/way-home";
 import { reachState } from "../../_shared/reach-state";
 import { lookForGame } from "../../_shared/unfinished-game";
@@ -31,7 +29,6 @@ import {
 } from "./game-end";
 import { createGamePlayer, type GameEnd } from "./game-player";
 import { isGameStanding } from "./game-screen";
-import type { LeftCharacter } from "./left-character";
 import type { MineheadSavedNow } from "./minehead-account";
 import type { MineheadPlanning } from "./planning-thread";
 import {
@@ -42,20 +39,13 @@ import {
 } from "./tab-numbers";
 
 export type PlayDeps = Omit<FinishDeps, "account" | "planning"> &
-  AwayDeps & {
-    save: RunSave;
+  AwayDeps &
+  JourneyDeps & {
     account: () => MineheadSavedNow | string;
     planning: () => Pick<MineheadPlanning, "forGame" | "chance">;
-    /** The character in play and where it is by a Save, or why the Save does
-     *  not say. */
-    savedOf: (
-      snapshot: SaveSnapshot
-    ) => { character: number; whereabouts: Whereabouts } | string;
     /** What a Run does first after one that was cut off; null when it ends
      *  there. */
     beforeMode: () => Promise<BackFromBefore | null>;
-    /** The character that a stopped Run left off its map. */
-    left: LeftCharacter;
   };
 
 /** What playing in the town needs: its way there is another's. */
@@ -127,13 +117,6 @@ export const playAll = async (deps: PlayDeps): Promise<void> => {
   }
 };
 
-/** Whether an earlier Run left this character off its map: then it is brought
- *  back also with nothing to play. */
-export const isLeft = (
-  { left }: Pick<PlayDeps, "left">,
-  character: number
-): boolean => left.get()?.character === character;
-
 /** Why no game can be started, by what is known without a look; null when one
  *  can. */
 const nothingToPlay = ({ account, memory }: PlayDeps): string | null => {
@@ -149,51 +132,6 @@ const nothingToPlay = ({ account, memory }: PlayDeps): string | null => {
   }
   const left = triesLeftNow(saved.triesLeft, memory.triesSeen());
   return left !== null && left <= 0 ? NO_TRY : null;
-};
-
-/** The way there and back, by the newest Save; or why it is not known. */
-export const journeyOf = (
-  deps: Pick<PlayDeps, "save" | "savedOf" | "left">,
-  { broughtTo }: BackFromBefore,
-  /** Why there is nothing to do by the newest Save, if so. */
-  changed: () => string | null
-): Journey | string => {
-  const { save, savedOf } = deps;
-  const saved = () => {
-    const latest = save.latest();
-    return latest === null
-      ? "there is no Save yet, sign in to sync one"
-      : savedOf(latest);
-  };
-  const first = saved();
-  if (typeof first === "string") {
-    return first;
-  }
-  const { character } = first;
-  let last = first.whereabouts;
-  return {
-    character,
-    whereabouts: () => {
-      const newest = saved();
-      if (typeof newest !== "string") {
-        if (newest.character !== character) {
-          throw new Error("another character is active now");
-        }
-        last = newest.whereabouts;
-      }
-      // No Save may show yet where this Run brought it
-      return broughtTo === undefined
-        ? last
-        : { ...last, currentMap: broughtTo };
-    },
-    newerSave: async (timeoutMs) =>
-      (await save.waitForNewer(save.latest()?.receivedAt ?? 0, {
-        timeoutMs,
-      })) !== null,
-    changed: isLeft(deps, character) ? undefined : changed,
-    stranded: deps.left.get(),
-    onStranded: deps.left.set,
-  };
 };
 
 const savedLives = (deps: TownDeps, opponent: number): number | null => {

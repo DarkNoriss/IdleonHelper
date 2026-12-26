@@ -27,6 +27,7 @@ import {
   createKeptStranded,
   HONOURED_MS,
 } from "../../_shared/away/kept-stranded";
+import { createLeftCharacter } from "../../_shared/away/left-character";
 import type { BackFromBefore } from "../../_shared/away/way-home";
 import { FrozenFrames } from "../../_shared/back-off";
 import { refuseInGame } from "../../_shared/unfinished-game";
@@ -34,7 +35,6 @@ import type { WorkEnd } from "../../define-script";
 import { type MineheadAutoDeps, runMineheadAuto } from "./auto";
 import { createMineheadAutoMemory } from "./auto-memory";
 import { closeScreen } from "./game-end";
-import { createLeftCharacter } from "./left-character";
 import { createMineheadMemory, NOTHING_KEPT } from "./minehead-memory";
 import { isScreenOpen } from "./opponent-tab";
 import { createPlaySim, TOWN } from "./testing/play-sim";
