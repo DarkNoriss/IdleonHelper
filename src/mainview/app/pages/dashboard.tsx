@@ -10,6 +10,7 @@ import {
 } from "@/shared/daily-allowance";
 import { useIsSignedIn } from "@/store/connection";
 import { useNavigationStore } from "@/store/navigation.ts";
+import { DailyAuto } from "./daily-auto";
 import { DailyBlock } from "./daily-block";
 import { DueBlock } from "./due-block";
 import { MissingBlock } from "./missing-block";
@@ -110,6 +111,7 @@ const Dashboard = () => {
         open={setPage}
       />
       <DueBlock open={setPage} state={dueList} />
+      <DailyAuto open={setPage} />
       <MissingBlock open={setPage} salts={missingSalts} />
       <Block tag="scripts" title="quick-launch">
         <div className="grid grid-cols-3 gap-1.5">

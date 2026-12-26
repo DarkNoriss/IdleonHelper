@@ -20,19 +20,32 @@ export type RunEnd =
   | { how: "removed" };
 
 /** Whether the same Run comes again, so that its asker hears of it again. */
-const comesAgain = (end: RunEnd): boolean =>
+export const comesAgain = (end: RunEnd): boolean =>
   (end.how === "cancelled" && end.runsAgain) ||
   (end.how === "cut-off" && end.startsOver);
 
 export type RunAsk = {
   /** The Script's jobs to do; all of them when left out. */
   jobs?: readonly string[];
+  /** Told when the Run starts, before it can send input; also of each one that
+   *  comes again. */
+  onStarted?: () => void;
   /**
    * Told once of each end. The first end is the last, unless it says that the
    * Run comes again: then that Run keeps the jobs and its end is told too.
    * What it asks of the Queue at once comes before the next Run starts.
    */
   onEnded?: (end: RunEnd) => void;
+};
+
+const tellStarted = (ask: RunAsk | null): void => {
+  try {
+    ask?.onStarted?.();
+  } catch (error) {
+    logger.error(
+      `queue: whoever asked for a Run failed on its start - ${errorMessage(error)}`
+    );
+  }
 };
 
 const tellAsker = (ask: RunAsk | null, end: RunEnd): void => {
@@ -53,6 +66,16 @@ export const createRunAsks = () => {
   return {
     add: (itemId: string, ask: RunAsk): void => {
       asks.set(itemId, [...(asks.get(itemId) ?? []), ask]);
+    },
+
+    /** Forgets one ask that has not started; nobody is told. */
+    drop: (itemId: string, ask: RunAsk): void => {
+      const left = (asks.get(itemId) ?? []).filter((one) => one !== ask);
+      if (left.some((one) => one !== null)) {
+        asks.set(itemId, left);
+      } else {
+        asks.delete(itemId);
+      }
     },
 
     isAsked: (itemId: string): boolean => asks.has(itemId),
@@ -76,6 +99,7 @@ export const createRunAsks = () => {
       }
     },
 
+    tellStarted,
     tell: tellAsker,
 
     /** Drops the asks of all items but those to keep, and tells their askers. */
