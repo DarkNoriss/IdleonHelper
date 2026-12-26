@@ -1,6 +1,6 @@
 // The short entries of the Due list as the Daily Auto plays them (#676, ADR
 // 0092): when a visit starts, what it asks for, and what keeps it away.
-import { describe, expect, test } from "bun:test";
+import { describe, expect, jest, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import type { DueState } from "../../shared/due-list";
 import type { WorkEnd } from "../scripts/define-script";
@@ -246,6 +246,11 @@ describe("safety of a visit", () => {
     app.daily.setSwitch("paint", false);
     app.daily.setOn(true);
     tell(app, { frame: "due" });
+    await advance(100);
+    expect(app.step("paint").state).toBe("now");
+    expect(app.short("frame").why).toBe(
+      "its Auto is off; start it on its page"
+    );
     await advance(HOUR / 2);
     expect(visits(app)).toEqual([]);
     expect(app.autos()).not.toContain("paint");
@@ -260,17 +265,22 @@ describe("safety of a visit", () => {
     tell(app, { frame: "due" });
     await advance(2000);
     expect(visits(app)).toHaveLength(1);
-    const real = Date.now;
-    Date.now = () => real() - 3 * HOUR;
-    try {
-      app.update();
-      await advance(16 * MINUTE);
-      app.update();
-      await advance(5000);
-      expect(visits(app).length).toBeGreaterThanOrEqual(2);
-    } finally {
-      Date.now = real;
-    }
+    jest.setSystemTime(Date.now() - 3 * HOUR);
+    app.update();
+    await advance(16 * MINUTE);
+    app.update();
+    await advance(5000);
+    expect(visits(app)).toHaveLength(2);
+  });
+
+  test("nor does a wait after a failure by the clock from before", async () => {
+    const app = await startQuiet({ shortEnds: [failed()] });
+    tell(app, { crumbs: "due" });
+    await advance(2000);
+    jest.setSystemTime(Date.now() - 3 * HOUR);
+    app.update();
+    await advance(16 * MINUTE);
+    expect(visits(app)).toEqual(["bake[crumbs]", "bake[crumbs]"]);
   });
 
   test("a switched-off entry is never visited, also over an app start", async () => {
@@ -408,6 +418,10 @@ describe("safety of a visit", () => {
     app.holdAnswers();
     await advance(14 * MINUTE);
     expect(app.short("frame").state).toBe("next");
+    // Taken back by the time alone: the Run before it still plays.
+    await advance(2 * MINUTE);
+    expect(app.engine.get().runningItem?.scriptName).toBe("bake");
+    expect(app.short("frame").state).not.toBe("next");
     await advance(30 * MINUTE);
     expect(visits(app)).toEqual([]);
   });
@@ -509,7 +523,7 @@ describe("safety of a visit", () => {
     tell(second, { frame: "due" });
     await advance(HOUR / 2);
     expect(visits(second)).toEqual([]);
-    expect(second.short("frame").why).toContain("settings");
+    expect(second.short("frame").why).toContain("window to tell the settings");
     second.settingsCome();
     await advance(5000);
     expect(visits(second)).toEqual(["paint[frame]"]);
