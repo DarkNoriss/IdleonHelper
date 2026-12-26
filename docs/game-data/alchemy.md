@@ -9,6 +9,7 @@ What the Save says about Bubbles, Vials, what they cost, the Particle upgrades o
 - The write-up of Bubbles is on the branch `research/alchemy-bubbles-save-and-formulas`, that of the rest in #634.
 - **#641**: a measurement on the Save's versions of five days, for the 11th character.
 - **#700**: a live check on 2026-12-26, one set of Bargain Tags and one normal upgrade, with a Save from before and after.
+- **#701**: a live check on 2026-12-26, six characters moved between Sigils, with a Save from before and after.
 
 Nothing else here was checked in the running game. Everything counts from 0.
 
@@ -267,6 +268,8 @@ Game code but where a line says otherwise. There are 24. **The Save counts them 
 - **The charges after the first are totals**: nothing is taken off for them. Charge past a tier is kept and counts for the next.
 - **A tier rises only while the fourth Alchemy tab is drawn.** Until then a full Sigil waits, and its bonus too. So a charge at or over the next one is not an error: the parser gives 0 missing.
 - **Nothing charges without [lab bonus 12](#lab-bonuses).**
+  - Seen live (#701), with the bonus on: the list of characters names a Sigil in blue, "SIGIL 1" for Sigil 0, and with no Sigil picked the fourth tab does not say that the bonus is off. That Save did not prove the bonus, but its Sigils had gained charge since the Save before.
+  - How both look without the bonus is game code (red in the list) and was not seen.
 
 | s   | Sigil          | Charge for tier 0, 1, 2, 3, 4                             | Value at tier 0, 1, 2, 3, 4   |
 | --- | -------------- | --------------------------------------------------------- | ----------------------------- |
@@ -330,7 +333,12 @@ Any other number is unknown to the parser, not "none".
 
 A post can stand in the Save for a place where the game's list of characters shows nobody (seen once, on a Frame beside the Save of a later sitting; why is unknown). So a post alone does not prove that a character is there. Whether such a post holds a place is **unknown**.
 
-**The list has the order of the Save** (`verified`, 2026-12-26): row `r` of page `p`, from 1, is character `6 x (p - 1) + r - 1`. Frames of both pages from 25 December beside a Save of 26 December gave the same post for all 11 characters shown, eight different ones among them.
+**The list has the order of the Save** (`verified`, 2026-12-26): row `r` of page `p`, from 1, is character `6 x (p - 1) + r - 1`. Frames of both pages from 25 December beside a Save of 26 December gave the same post for all 11 characters shown, eight different ones among them. Seen live the same day (#701): the list and a Save some minutes older agreed in all 11 rows. After six moves the next Save had the six new posts and the other five unchanged.
+
+**What the Alchemy screen keeps** (seen live, 2026-12-26):
+
+- A change of tab closes an open Bubble panel: none showed on the Liquid tab, nor on Brewing after the way back (#701). The panel of the Bargain Tag was gone too after a change to Brewing, and on the Liquid tab later (#700). Whether it closes the panel of a cauldron, a liquid or a Sigil was not looked at.
+- Left on the fourth tab with page 2 of the list, Alchemy opened there again (#701, once, without a restart of the game).
 
 Whether the Save tells that Alchemy itself is not unlocked yet is **unknown**: no field for it was looked for. The `posts` mode then tries to open Alchemy, three times at most, and ends with an error.
 
