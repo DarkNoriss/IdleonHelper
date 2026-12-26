@@ -352,6 +352,7 @@ export const createSim = (
     now: () => clock,
     clearScreen: async () => {
       isMapOpen = false;
+      return true;
     },
   };
   return {

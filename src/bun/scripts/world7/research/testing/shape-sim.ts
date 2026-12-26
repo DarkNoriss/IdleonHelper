@@ -188,7 +188,7 @@ export const createShapeSim = (options: ShapeSimOptions) => {
     },
     clearScreen: async () => {
       state.open = false;
-      await base.deps.clearScreen();
+      return base.deps.clearScreen();
     },
     game: {
       ...inner,
