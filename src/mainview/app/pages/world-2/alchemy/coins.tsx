@@ -6,13 +6,7 @@ import { type AlchemySettings, isPercent } from "@/shared/alchemy/settings";
 import type { AlchemyData } from "@/types/alchemy";
 import { Cell, Heading, NumberInput, Row, Table } from "./parts";
 import type { DayState } from "./use-day";
-import {
-  count,
-  idle,
-  levelText,
-  notPlanned,
-  type RowText,
-} from "./words";
+import { count, idle, levelText, notPlanned, type RowText } from "./words";
 
 const spentBy = ({ buys }: PayToWinPlan): number =>
   buys.reduce((sum, { coins }) => sum + coins, 0);

@@ -211,32 +211,26 @@ test("a stop at any click makes no other, and the next start ends the job", asyn
   const whole = setUp();
   await whole.run();
   const clicks = whole.state.clicks.length;
-  for (let stop = 1; stop <= clicks; stop++) {
+  for (let stop = 1; stop < clicks; stop++) {
     const game = setUp();
     const { click } = game.deps.game;
-    let isStopped = false;
+    let sent = 0;
     const error = await failure(
       game.run({
         game: {
           ...game.deps.game,
           click: async (...args) => {
+            if (sent === stop) {
+              throw new OperationCancelledError();
+            }
+            sent++;
             await click(...args);
-            isStopped = game.state.clicks.length >= stop;
           },
-        },
-        wait: async (ms) => {
-          if (isStopped) {
-            throw new OperationCancelledError();
-          }
-          await game.deps.wait(ms);
         },
       })
     );
-    if (error instanceof OperationCancelledError) {
-      expect(game.state.clicks.length).toBeLessThanOrEqual(stop + 1);
-    } else {
-      expect(stop).toBe(clicks);
-    }
+    expect(error).toBeInstanceOf(OperationCancelledError);
+    expect(game.state.clicks.length).toBe(stop);
     expect(game.said()).toMatch(/made \d Prisma bubble/);
     game.state.at = "world";
     game.state.open = null;

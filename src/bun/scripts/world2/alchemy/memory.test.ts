@@ -108,7 +108,7 @@ test("who works where and what the fourth tab did, until a Save shows it", () =>
     sigils: [{ tier: 0, charge: 100 }],
     builtAt: NOW,
   });
-  const at = (builtAt: number) => {
+  const at = (builtAt: number): unknown[] => {
     const { workers, sigils } = memory.account(held, builtAt)!;
     return [workers.map(({ post }) => post), sigils[0]!.tier];
   };
@@ -181,15 +181,16 @@ test("a Cap or Rate level that was read wins until such a Save", () => {
 
 test("a Prisma bubble that was made is known until such a Save", () => {
   const memory = createAlchemyMemory();
-  const held = alchemySave({ levels: { 0: 5, 36: 5 }, fragments: 25, builtAt: NOW });
+  const held = alchemySave({
+    levels: { 0: 5, 36: 5 },
+    fragments: 25,
+    builtAt: NOW,
+  });
   memory.sawPrismatic(36, NOW, 10);
   memory.sawPrismatic(0, NOW);
   const at = (builtAt: number) => {
     const alchemy = memory.account(held, builtAt)!;
-    return [
-      [...alchemy.prismaticBubbleFlatIndices!],
-      alchemy.prismaFragments,
-    ];
+    return [[...alchemy.prismaticBubbleFlatIndices!], alchemy.prismaFragments];
   };
   expect(at(NOW)).toEqual([[36, 0], 15]);
   expect(at(NOW + 5 * MINUTE)).toEqual([[], 25]);

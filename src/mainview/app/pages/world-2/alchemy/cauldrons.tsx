@@ -28,7 +28,10 @@ export const cauldronsText = (state: DayState): RowText => {
     return {
       now: `${count(ready.length, "cauldron")} with a full bar`,
       more: ready
-        .map(({ cauldron, next }) => `${cauldronName(cauldron)}: ${BREW_NEXT[next!]}`)
+        .map(
+          ({ cauldron, next }) =>
+            `${cauldronName(cauldron)}: ${BREW_NEXT[next!]}`
+        )
         .join(" · "),
       isIdle: false,
     };
@@ -44,7 +47,10 @@ const nextText = ({ because, next }: CauldronPlan): string => {
       return UNKNOWN;
     default:
       return joined(
-        [BREW_NEXT[next!], because === "barNotFull" ? "once its bar is full" : ""],
+        [
+          BREW_NEXT[next!],
+          because === "barNotFull" ? "once its bar is full" : "",
+        ],
         ", "
       );
   }

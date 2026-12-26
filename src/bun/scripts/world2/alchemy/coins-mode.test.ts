@@ -41,7 +41,12 @@ const levelsWith = (
   return levels;
 };
 const rows = (levels: PayToWinState["levels"]) =>
-  structuredClone([levels.cauldron, levels.liquid, levels.vials, levels.player]);
+  structuredClone([
+    levels.cauldron,
+    levels.liquid,
+    levels.vials,
+    levels.player,
+  ]);
 
 /** New Bubble of the third cauldron, for 3,200 and then more. */
 const ONE = levelsWith({ cauldron: [[7, 0]] });
@@ -236,7 +241,9 @@ describe("the count of the day", () => {
       game.disk.fails = fails;
       await game.run();
       expect(game.state.clicks).toEqual([]);
-      expect(game.logs[0]).toMatch(/the coins of the day cannot be (read|written)/);
+      expect(game.logs[0]).toMatch(
+        /the coins of the day cannot be (read|written)/
+      );
     }
     // The day is there already, and the disk is full by the purchase.
     const game = setUp({
@@ -340,37 +347,39 @@ test("a stop at any click never spends more than the share, nor forgets it", asy
   const whole = setUp();
   await whole.run();
   const clicks = whole.state.clicks.length;
-  for (let stop = 1; stop <= clicks; stop++) {
+  let countedOnly = 0;
+  for (let stop = 1; stop < clicks; stop++) {
     const game = setUp();
     const { click } = game.deps.game;
-    let isStopped = false;
+    let sent = 0;
     const error = await failure(
       game.run({
         game: {
           ...game.deps.game,
           click: async (...args) => {
+            if (sent === stop) {
+              throw new OperationCancelledError();
+            }
+            sent++;
             await click(...args);
-            isStopped = game.state.clicks.length >= stop;
           },
-        },
-        wait: async (ms) => {
-          if (isStopped) {
-            throw new OperationCancelledError();
-          }
-          await game.deps.wait(ms);
         },
       })
     );
-    if (error instanceof OperationCancelledError) {
-      expect(game.state.clicks.length).toBeLessThanOrEqual(stop + 1);
-    } else {
-      expect(stop).toBe(clicks);
-    }
-    expect(game.disk.day!.spent).toBe(40_000 - game.coins());
+    expect(error).toBeInstanceOf(OperationCancelledError);
+    expect(game.state.clicks.length).toBe(stop);
+    const isCounted = game.disk.day!.spent === 3200;
+    const isBought = game.buys().length === 1;
+    expect(game.disk.day!.spent).toBe(isCounted ? 3200 : 0);
+    // A click that was stopped may have been sent: it stays counted.
+    expect(isCounted || !isBought).toBe(true);
+    const isLost = isCounted && !isBought;
+    countedOnly += isLost ? 1 : 0;
     game.state.at = "world";
     await game.run();
-    expect(game.levels().cauldron[7]).toBe(1);
-    expect(game.buys()).toHaveLength(1);
+    expect(game.levels().cauldron[7]).toBe(isLost ? 0 : 1);
+    expect(game.buys()).toHaveLength(isLost ? 0 : 1);
     expect(game.disk.day!.spent).toBe(3200);
   }
+  expect(countedOnly).toBe(1);
 });

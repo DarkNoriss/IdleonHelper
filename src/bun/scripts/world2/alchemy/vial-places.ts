@@ -134,7 +134,6 @@ export const vialPoint = (vial: number, offset: number): Point => {
 export const wayToVial = (vial: number): { bar: Point; vial: Point } => {
   const wanted = SHELF_SHOWS / 2 - MIDDLE - PLACES[vial]![0];
   const share = (11 - wanted) / (LAST_X - SHELF_SHOWS);
-  const x =
-    BAR.from + Math.round(BAR.width * Math.max(0, Math.min(share, 1)));
+  const x = BAR.from + Math.round(BAR.width * Math.max(0, Math.min(share, 1)));
   return { bar: { x, y: BAR.y }, vial: vialPoint(vial, shelfOffset(x)) };
 };

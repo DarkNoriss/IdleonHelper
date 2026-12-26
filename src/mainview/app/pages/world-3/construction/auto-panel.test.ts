@@ -7,9 +7,12 @@ import type { ConstructionCycleSummary } from "@/shared/construction/cycle-summa
 import { ALL_JOBS } from "@/shared/construction/due";
 import { settingsOf } from "@/shared/construction/settings";
 import { sampleCycle } from "@/shared/construction/testing/cycle";
-import type { ConstructionAutoState } from "@/types/scripts";
+import type {
+  ConstructionAutoState,
+  ConstructionHuntState,
+} from "@/types/scripts";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
-import { type AutoView, NO_AUTO } from "./auto-view";
+import { type AutoView, type HuntView, NO_AUTO } from "./auto-view";
 import { ConstructionView } from "./construction-page";
 import { readGlance } from "./glance";
 
@@ -111,8 +114,72 @@ describe("the switches", () => {
     expect(settingsOf({ goal: "exp" })).toEqual({
       goal: "exp",
       switches: ALL_JOBS,
+      hunt: true,
     });
-    expect(settingsOf()).toEqual({ goal: "auto", switches: ALL_JOBS });
+    expect(settingsOf()).toEqual({
+      goal: "auto",
+      switches: ALL_JOBS,
+      hunt: true,
+    });
+  });
+});
+
+describe("the Cog hunt", () => {
+  const HUNT: ConstructionHuntState = {
+    sessionId: "h",
+    running: null,
+    nextAt: NOW,
+    rounds: 3,
+    withoutGain: 2,
+    startedAt: NOW,
+    closing: null,
+    ended: null,
+  };
+  const hunting = (edit: Partial<HuntView>): AutoView => ({
+    ...NO_AUTO,
+    hunt: { ...NO_AUTO.hunt, ...edit },
+  });
+
+  it("is switched on at first, and says what a start does for good", () => {
+    const said = text(NO_AUTO);
+    expect(said).toContain("Auto fills the free Spare places with Ulti Cogs");
+    expect(said).toContain("only the button starts it");
+    expect(said).toContain("not running. Started, it collects Ulti Cogs");
+    expect(said).toContain("trashes hundreds of Surplus Cogs for good");
+  });
+
+  it("switched off it stays off, and the page says so", () => {
+    expect(settingsOf({ hunt: false }).hunt).toBe(false);
+    expect(text(hunting({ isSwitchedOn: false }))).toContain(
+      "it plays only when you start it: while no hunt is on"
+    );
+  });
+
+  it("how far it is, and that the other jobs wait for it", () => {
+    const said = text(hunting({ isOn: true, state: HUNT }));
+    expect(said).toContain("3 rounds played, 2 in a row without gain");
+    expect(said.match(/a Cog hunt is on, and does this/g)).toHaveLength(3);
+  });
+
+  it("why the last one ended", () => {
+    const ended = {
+      at: NOW,
+      kind: "doubt",
+      why: "the totals are off",
+    } as const;
+    expect(text(hunting({ state: { ...HUNT, ended } }))).toContain(
+      "ended by a doubt, and nothing more was trashed: the totals are off"
+    );
+  });
+
+  it("a past round says that it was one", () => {
+    const hunt = { round: 4, withoutGain: 1, closing: null };
+    const said = text({
+      ...NO_AUTO,
+      sessions: [{ sessionId: "h", cycles: [sampleCycle(NOW, { hunt })] }],
+    });
+    expect(said).toContain("one Cog hunt");
+    expect(said).toContain("Hunt round 4");
   });
 });
 

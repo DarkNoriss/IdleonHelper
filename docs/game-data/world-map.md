@@ -1,6 +1,6 @@
 # The world map and the character's way
 
-Where a character is, and which maps the world map can teleport it to. An **Observation trip** needs both (ADR 0055). Parser: `parseWhereabouts` in `src/parsers/whereabouts.ts`; the rules are in `src/shared/research/trip.ts`; the game's own tables of maps and portals are in `src/shared/research/world-map.ts`.
+Where a character is, and which maps the world map can teleport it to. An **Observation trip** needs both (ADR 0055), and so does every Auto that brings the character back to its map (ADR 0110, 0115). Parser: `parseWhereabouts` in `src/parsers/whereabouts.ts`; the rules are in `src/shared/research/trip.ts`; the game's own tables of maps and portals are in `src/shared/research/world-map.ts`.
 
 ## Sources
 

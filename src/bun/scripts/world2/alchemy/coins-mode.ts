@@ -4,7 +4,10 @@
 // What is spent is on disk before the click. A click that brought no level is
 // taken off again once the game cannot have it any more.
 
-import { upgradeName, COINS_BECAUSE } from "../../../../shared/alchemy/coin-words";
+import {
+  upgradeName,
+  COINS_BECAUSE,
+} from "../../../../shared/alchemy/coin-words";
 import {
   type PayToWinPlan,
   type PayToWinUpgrade,
@@ -379,15 +382,15 @@ const buyThem = async (
         throw error;
       }
       leftOut.push(next.upgrade);
-      log(
-        "warn",
-        `leave ${upgradeName(next.upgrade)} out: ${error.message}`
-      );
+      log("warn", `leave ${upgradeName(next.upgrade)} out: ${error.message}`);
       inDoubt++;
       if (inDoubt === MOST_IN_DOUBT) {
-        throw new Error(`${times(inDoubt, "upgrade")} in a row had to be left`, {
-          cause: error,
-        });
+        throw new Error(
+          `${times(inDoubt, "upgrade")} in a row had to be left`,
+          {
+            cause: error,
+          }
+        );
       }
     }
   }

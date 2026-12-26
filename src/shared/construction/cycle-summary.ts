@@ -4,6 +4,7 @@ import type { TotalOff } from "@/types/scripts";
 import type { RunSummary } from "../sessions";
 import type { ConstructionJob } from "./due";
 import type { AutoMeasure, CogBoardGoal, GoalWeights } from "./goal";
+import type { HuntReason } from "./hunt";
 import type { Rates } from "./rules";
 import type { Total } from "./totals";
 
@@ -30,6 +31,14 @@ export type ConstructionCycleSummary = RunSummary & {
   why: string | null;
   /** For which jobs it came: some only when they were tried again. */
   asked: "all" | ConstructionJob[];
+  /** Set when it was a Hunt round, and no Construction Cycle (#668). */
+  hunt?: {
+    /** Counted from 1. */
+    round: number;
+    withoutGain: number;
+    /** Why it collected no more; null while the hunt goes on. */
+    closing: HuntReason | null;
+  };
   /** The jobs that had their turn. */
   jobs: ConstructionJob[];
   failed: ConstructionJob[];

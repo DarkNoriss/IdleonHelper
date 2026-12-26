@@ -6,12 +6,7 @@ import {
   payToWinPrice,
 } from "../../../../../shared/alchemy/pay-to-win";
 import { shownCoins } from "../../../../../shared/alchemy/shown-coins";
-import type {
-  Hsv,
-  Point,
-  SlotRead,
-  TextPlace,
-} from "../../../../game/game";
+import type { Hsv, Point, SlotRead, TextPlace } from "../../../../game/game";
 import { TITLE_BAR } from "../alchemy-screen";
 import { COINS, LIQUID_JARS, NOTHING_PICKED } from "../panel-marks";
 import {

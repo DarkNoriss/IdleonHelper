@@ -9,6 +9,7 @@ import { BUILDINGS_LABEL } from "./buildings-action";
 import { COLLECT_LABEL } from "./collect-action";
 import { ConstructionPage } from "./construction-page";
 import { FLAGS_LABEL } from "./flags-action";
+import { HUNT_LABEL } from "./hunt-panel";
 import type { RowButtons } from "./rows";
 import { TRASH_LABEL } from "./trash-action";
 import { useAutoView } from "./use-auto-view";
@@ -89,6 +90,16 @@ const Construction = () => {
             />
           }
           buttons={BUTTONS}
+          huntButton={
+            <RunBtn
+              argsMatch={([mode]) => mode === "hunt"}
+              getArgs={() => ["hunt", settings, "byHand"]}
+              isDevDefault={false}
+              label={HUNT_LABEL}
+              scriptId="world3.construction.construction"
+              small
+            />
+          }
           goal={settings.goal}
           jewelCogsSeen={jewelCogsSeen}
           laying={laying}

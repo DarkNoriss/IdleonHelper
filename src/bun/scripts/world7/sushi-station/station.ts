@@ -13,6 +13,7 @@ import type { CancellationToken } from "../../../utils/cancellation-token";
 import { UPGRADER_UI_MATCHER } from "../../_shared/upgrader/index";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { findTownLabel } from "../../game-nav/world-7-town";
+import { closePanels } from "../../game-nav/world-map";
 import { TIER_LABEL } from "./board-reader";
 import {
   SUSHI_CLICK_OPTIONS,
@@ -271,6 +272,30 @@ export const openStation = async (
     `stop — the Sushi Station did not open in ${OPEN_ATTEMPTS} attempts (${reasons.join("; ")})`
   );
   return false;
+};
+
+/** Escapes at most until the station is seen closed. */
+export const CLOSE_TRIES = 3;
+
+/**
+ * Closes the station and any panel over it, seen by its tabs: an Escape can
+ * get lost, or close only a panel over the station. Throws when it stays open.
+ */
+export const closeStation = async (
+  game: Game,
+  token: CancellationToken,
+  log: StationLog
+): Promise<void> => {
+  for (let tries = 0; tries < CLOSE_TRIES; tries++) {
+    await closePanels(game, token, log);
+    const seen = await game.look(STATION_TABS);
+    if (seen.sushiTab.length === 0 && seen.upgradeTab.length === 0) {
+      return;
+    }
+  }
+  throw new Error(
+    `the Sushi Station is still open after ${CLOSE_TRIES} Escapes`
+  );
 };
 
 /**

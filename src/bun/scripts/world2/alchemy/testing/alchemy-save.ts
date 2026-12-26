@@ -139,7 +139,13 @@ export const alchemySave = ({
           )
         ),
         list(90, vials),
-        list(4, Object.assign({}, cauldrons.map(({ progress }) => progress))),
+        list(
+          4,
+          Object.assign(
+            {},
+            cauldrons.map(({ progress }) => progress)
+          )
+        ),
         liquids,
         list(4),
         [],
@@ -148,6 +154,8 @@ export const alchemySave = ({
       ],
       ChestOrder: Object.keys(storage),
       ChestQuantity: Object.values(storage),
+      // Every stack is counted by the game already.
+      GreenStacks: Object.keys(storage),
       CauldUpgLVs: upgrades(liquidLevels, cauldrons, "level"),
       CauldUpgXPs: upgrades(liquidLevels, cauldrons, "progress"),
       ...(equinox === undefined ? {} : { Dream: list(6, { 5: equinox }) }),

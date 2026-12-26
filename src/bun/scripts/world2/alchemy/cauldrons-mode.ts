@@ -296,7 +296,10 @@ const createBrewer = (deps: CauldronsDeps, done: Done) => {
       planAgain(cauldron);
       return;
     }
-    if (kind === "newBubble" && before.found >= BUBBLES_IN_CAULDRON[cauldron]!) {
+    if (
+      kind === "newBubble" &&
+      before.found >= BUBBLES_IN_CAULDRON[cauldron]!
+    ) {
       throw new CannotTell("every Bubble of it is found");
     }
     // Grey with a new Bubble says only that no Boost is picked.
@@ -387,10 +390,7 @@ const spendThem = async (deps: CauldronsDeps, done: Done): Promise<string> => {
     }
     const { cauldron } = next;
     try {
-      await brew(
-        { cauldron, kind: next.next! },
-        planned.cauldrons[cauldron]!
-      );
+      await brew({ cauldron, kind: next.next! }, planned.cauldrons[cauldron]!);
       inDoubt = 0;
     } catch (error) {
       if (!(error instanceof CannotTell)) {
@@ -430,9 +430,7 @@ const spentText = ([cauldron, { bars, found, boosts }]: [
 
 /** Spends the full bars of the cauldrons. Without one it says why and sends no
  *  input. */
-export const runCauldrons = async (
-  given: CauldronsDeps
-): Promise<void> => {
+export const runCauldrons = async (given: CauldronsDeps): Promise<void> => {
   const deps = { ...given, game: watchFrozen(given.game) };
   const { log } = deps;
   if ((await saveToBuyBy(deps)) === null) {

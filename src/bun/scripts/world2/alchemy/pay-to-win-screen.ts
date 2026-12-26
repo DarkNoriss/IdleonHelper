@@ -80,7 +80,12 @@ export type PayToWinPicks = {
 
 /** By what a button of a part shows at its left edge: grey, or the colour of
  *  the picked one. That of a cauldron's says which cauldron it is. */
-export const GREY = { cauldron: 87, liquid: 87, vials: 105, player: 75 } as const;
+export const GREY = {
+  cauldron: 87,
+  liquid: 87,
+  vials: 105,
+  player: 75,
+} as const;
 export const HUES = {
   cauldron: [17, 72, 140, 27],
   liquid: [108],

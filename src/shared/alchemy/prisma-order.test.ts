@@ -108,7 +108,11 @@ describe("the Prisma bubbles that were named", () => {
       fragments = 30,
       done = [],
       level = 5,
-    }: { fragments?: number | null; done?: string[]; level?: number | null } = {}
+    }: {
+      fragments?: number | null;
+      done?: string[];
+      level?: number | null;
+    } = {}
   ) => {
     const answer = planNamedPrisma(
       {
