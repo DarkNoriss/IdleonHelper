@@ -69,6 +69,10 @@ export const bubblePoint = (bubble: Bubble): Point => {
   return { x: x + 17, y: y + 17 + TITLE_BAR };
 };
 
+/** From the corner of a Bubble's panel, on the left third of UPGRADE: the game
+ *  draws the USE of the prisma fragments left of it, up to 199. */
+const UPGRADE = { dx: 266, dy: 182 } as const;
+
 /** By the cauldron. */
 const PANEL_X = [194, 378, 62, 246] as const;
 
@@ -85,6 +89,10 @@ export const by = ({ x, y }: Point, dx: number, dy: number): Point => ({
   x: x + dx,
   y: y + dy,
 });
+
+/** Where to click for a normal upgrade, with this Bubble's panel open. */
+export const upgradePoint = (bubble: Bubble): Point =>
+  by(panelCorner(bubble), UPGRADE.dx, UPGRADE.dy);
 
 // ── Reading pixels ──────────────────────────────────────────────────────────
 

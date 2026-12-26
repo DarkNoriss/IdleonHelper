@@ -5,6 +5,11 @@
 
 import { type Bubble, bubbleAt } from "../../../../../shared/alchemy/bubbles";
 import {
+  liquidCosts,
+  materialCostRange,
+  tagsPrice,
+} from "../../../../../shared/alchemy/formulas";
+import {
   type ParticlePrice,
   particlePriceAt,
 } from "../../../../../shared/alchemy/particle-upgrades";
@@ -41,7 +46,15 @@ import {
   TAB_CLICKS,
   TAB_POINTS,
   TAB_V,
+  upgradePoint,
 } from "../alchemy-screen";
+import { PERCENT_OFF, SHELF_ARROWS, TITLES } from "../panel-marks";
+import {
+  BARGAIN_TAG,
+  BARGAIN_TAG_PANEL,
+  PURCHASE,
+  SHELF_ON,
+} from "../panels";
 import type { ModeDeps } from "../way-in";
 
 export type SimState = {
@@ -56,10 +69,18 @@ export type SimState = {
   left: number;
   particles: number;
   liquids: number[];
+  /** The liquid shop. */
+  shelf: 1 | 2;
+  isTagOpen: boolean;
+  tags: number;
+  tagsBought: number;
+  storage: Record<string, number>;
   /** Every click by its name, the lost ones too. */
   clicks: string[];
   /** The Bubble of each upgrade that the game gave. */
   bought: number[];
+  /** The normal upgrades, with what each took of its material. */
+  upgraded: { bubble: number; paid: number; tags: number }[];
 };
 
 export type SimOptions = {
@@ -72,7 +93,13 @@ export type SimOptions = {
   tab?: AlchemyTab;
   pages?: number[];
   open?: number;
-  /** What the game takes off a Bubble's price. */
+  shelf?: 1 | 2;
+  isTagOpen?: boolean;
+  tagsBought?: number;
+  storage?: Record<string, number>;
+  /** Whether what is bought in the shop has no place to go. */
+  hasNoRoom?: boolean;
+  /** What the game takes off a Bubble's price, with the tags held at first. */
   discounts: BubbleDiscounts;
   /** Whether the game loses this click; `nth` counts those of that name. */
   loses?: (click: string, nth: number) => boolean;
@@ -80,11 +107,14 @@ export type SimOptions = {
   late?: (click: string, nth: number) => number;
   /** Called before a click counts, by its name. */
   onClick?: (click: string, state: SimState) => void;
-  /** Reads that something covers: "tab", "panel", "level", "left", "price" or
-   *  "button". */
+  /** Reads that something covers: "tab", "panel", "level", "left", "price",
+   *  "button", "shelf", "tag", "percent", "tag price" or "purchase". */
   covered?: (read: string, state: SimState) => boolean;
   /** The particles a panel asks, when that is not by the rules. */
   asks?: (bubble: number, particles: number) => number;
+  /** The same of its material, and of what a Bargain Tag asks. */
+  asksMaterial?: (bubble: number, amount: number, tags: number) => number;
+  asksForTag?: (amount: number) => number;
   /** Whether no Frame is a new one any more. */
   isFrozen?: (state: SimState) => boolean;
 };
@@ -96,6 +126,8 @@ const WHITE: Hsv = { h: 0, s: 0, v: 255 };
 const RED: Hsv = { h: 0, s: 75, v: 255 };
 const GREEN: Hsv = { h: 58, s: 150, v: 250 };
 const GREY: Hsv = { h: 0, s: 0, v: 217 };
+const PANEL_GREY: Hsv = { h: 0, s: 0, v: 93 };
+const NO_ROOM: Hsv = { h: 0, s: 160, v: 250 };
 const CLOSED: Hsv = { h: 20, s: 100, v: 90 };
 
 const nothing: SlotRead = {
@@ -151,8 +183,14 @@ export const createAlchemySim = (options: SimOptions) => {
     left: options.left,
     particles: options.particles ?? 1e9,
     liquids: [...(options.liquids ?? [1e6, 1e6, 1e6, 1e6])],
+    shelf: options.shelf ?? 1,
+    isTagOpen: options.isTagOpen ?? false,
+    tags: options.discounts.tags ?? 0,
+    tagsBought: options.tagsBought ?? 0,
+    storage: { ...options.storage },
     clicks: [],
     bought: [],
+    upgraded: [],
   };
   let clock = 1_800_000_000_000;
   let frames = 0;
@@ -169,7 +207,7 @@ export const createAlchemySim = (options: SimOptions) => {
     const price = particlePriceAt(
       bubble,
       state.levels[bubble.flatIndex]!,
-      options.discounts
+      { ...options.discounts, tags: state.tags }
     );
     const most =
       options.asks?.(bubble.flatIndex, price.particles.most) ??
@@ -195,8 +233,70 @@ export const createAlchemySim = (options: SimOptions) => {
       state.liquids[liquid]! -= amount;
     }
     state.left--;
+    state.tags = 0;
     state.levels[bubble.flatIndex]!++;
     state.bought.push(bubble.flatIndex);
+  };
+
+  const materialOf = (bubble: Bubble): number => {
+    const { most } = materialCostRange(
+      bubble,
+      state.levels[bubble.flatIndex]!,
+      { ...options.discounts, tags: state.tags }
+    );
+    return (
+      options.asksMaterial?.(bubble.flatIndex, most, state.tags) ?? most
+    );
+  };
+  /** Of an upgrade by its material, in the order of the panel. */
+  const upgradeCosts = (bubble: Bubble): { have: number; need: number }[] => [
+    ...(bubble.material
+      ? [
+          {
+            have: state.storage[bubble.material.item] ?? 0,
+            need: materialOf(bubble),
+          },
+        ]
+      : []),
+    ...liquidCosts(bubble, state.levels[bubble.flatIndex]!).map(
+      ({ liquid, amount }) => ({ have: state.liquids[liquid]!, need: amount })
+    ),
+  ];
+  const canPay = (costs: { have: number; need: number }[]): boolean =>
+    costs.every(({ have, need }) => have >= need);
+  const pressUpgrade = () => {
+    const bubble = opened();
+    if (bubble === null || !canPay(upgradeCosts(bubble))) {
+      return;
+    }
+    const paid = bubble.material ? materialOf(bubble) : 0;
+    if (bubble.material) {
+      state.storage[bubble.material.item]! -= paid;
+    }
+    for (const { liquid, amount } of liquidCosts(
+      bubble,
+      state.levels[bubble.flatIndex]!
+    )) {
+      state.liquids[liquid]! -= amount;
+    }
+    state.levels[bubble.flatIndex]!++;
+    state.upgraded.push({ bubble: bubble.flatIndex, paid, tags: state.tags });
+    state.tags = 0;
+  };
+  const tagCosts = (): { have: number; need: number }[] => {
+    const price = tagsPrice(1, state.tagsBought);
+    const need = options.asksForTag?.(price) ?? price;
+    return [1, 2].map((liquid) => ({ have: state.liquids[liquid]!, need }));
+  };
+  const pressPurchase = () => {
+    const costs = tagCosts();
+    if (!state.isTagOpen || options.hasNoRoom || !canPay(costs)) {
+      return;
+    }
+    state.liquids[1]! -= costs[0]!.need;
+    state.liquids[2]! -= costs[1]!.need;
+    state.tags++;
+    state.tagsBought++;
   };
 
   // ── Clicks ───────────────────────────────────────────────────────────────
@@ -234,6 +334,17 @@ export const createAlchemySim = (options: SimOptions) => {
     if (tab !== undefined) {
       return `tab ${tab}`;
     }
+    if (state.tab === "liquid") {
+      return state.isTagOpen && near(point, PURCHASE, 20)
+        ? "purchase"
+        : state.isTagOpen && point.x >= 448 && point.y < 326
+          ? "panel"
+          : near(point, SHELF_ON)
+            ? "shelf"
+            : near(point, BARGAIN_TAG, 40) && state.shelf === 2
+              ? "tag"
+              : "other";
+    }
     if (state.tab !== "brewing") {
       return "other";
     }
@@ -241,6 +352,9 @@ export const createAlchemySim = (options: SimOptions) => {
     if (open !== null) {
       if (near(point, PARTICLE_CLICK)) {
         return `particle ${open.flatIndex}`;
+      }
+      if (near(point, upgradePoint(open), 12)) {
+        return `upgrade ${open.flatIndex}`;
       }
       const { x, y } = panelCorner(open);
       if (
@@ -287,6 +401,7 @@ export const createAlchemySim = (options: SimOptions) => {
       case "tab":
         state.tab = of as AlchemyTab;
         state.open = null;
+        state.isTagOpen = false;
         return;
       case "on": {
         const cauldron = Number(of);
@@ -308,6 +423,21 @@ export const createAlchemySim = (options: SimOptions) => {
         return;
       case "particle":
         pressParticle();
+        return;
+      case "upgrade":
+        // Of the Bubble that is open by then, as in the game.
+        pressUpgrade();
+        return;
+      case "shelf":
+        state.shelf = 2;
+        return;
+      case "tag":
+        if (state.tab === "liquid") {
+          state.isTagOpen = !state.isTagOpen;
+        }
+        return;
+      case "purchase":
+        pressPurchase();
     }
   };
 
@@ -330,7 +460,93 @@ export const createAlchemySim = (options: SimOptions) => {
     ];
   };
 
-  const readPoint = (point: Point): Partial<SlotRead> => {
+  const costTexts = (corner: Point, costs: { have: number; need: number }[]) =>
+    costs.map(({ have, need }, i) => ({
+      x: corner.x + (i === 0 ? 47 : 165),
+      text: `${shownAmount(have)}/${shownAmount(need)}`,
+      isShort: have < need,
+    }));
+  /** The costs at the foot of the panel that is open. */
+  const footTexts = () => {
+    const open = opened();
+    if (state.at !== "alchemy") {
+      return null;
+    }
+    if (state.tab === "liquid" && state.isTagOpen) {
+      return {
+        corner: BARGAIN_TAG_PANEL,
+        isHidden: isCovered("tag price"),
+        texts: costTexts(BARGAIN_TAG_PANEL, tagCosts()),
+      };
+    }
+    return state.tab === "brewing" && open !== null
+      ? {
+          corner: panelCorner(open),
+          isHidden: isCovered("price"),
+          texts: costTexts(panelCorner(open), upgradeCosts(open)),
+        }
+      : null;
+  };
+  const footColour = (point: Point): Hsv | null => {
+    const foot = footTexts();
+    const row = foot && point.y - foot.corner.y - 152;
+    if (foot === null || (row !== 5 && row !== 8)) {
+      return null;
+    }
+    const at = foot.texts.findLast(({ x }) => point.x >= x);
+    const end =
+      at &&
+      at.x + [...at.text].reduce((sum, letter) => sum + priceWidth(letter), 0);
+    return at === undefined || point.x >= end! - 1
+      ? PANEL_GREY
+      : at.isShort
+        ? RED
+        : WHITE;
+  };
+
+  const readShop = (point: Point, brightV: number): Partial<SlotRead> => {
+    const corner = BARGAIN_TAG_PANEL;
+    if (state.isTagOpen && !isCovered("tag")) {
+      if (same(point, { x: corner.x + 171, y: corner.y + 22 })) {
+        return { mask: TITLES.bargainTag };
+      }
+      if (same(point, { x: 685, y: 190 })) {
+        return isCovered("percent")
+          ? {}
+          : { mask: PERCENT_OFF[Math.min(8, state.tags)]![1] };
+      }
+      if (same(point, { x: corner.x + 258, y: corner.y + 175 })) {
+        return {
+          hsv: isCovered("purchase")
+            ? PLUM
+            : options.hasNoRoom
+              ? NO_ROOM
+              : canPay(tagCosts())
+                ? GREEN
+                : GREY,
+        };
+      }
+    }
+    if (isCovered("shelf")) {
+      return {};
+    }
+    const isLit = brightV === 200;
+    if (point.x === 224) {
+      return state.shelf === 1
+        ? { mask: isLit ? 0 : SHELF_ARROWS.left[0]! }
+        : { mask: isLit ? SHELF_ARROWS.left[1]! : 7 };
+    }
+    if (point.x === 561) {
+      return state.isTagOpen
+        ? { mask: 5 }
+        : state.shelf === 1
+          ? { mask: isLit ? SHELF_ARROWS.right[0]! : 7 }
+          : { mask: isLit ? 0 : SHELF_ARROWS.right[1]! };
+    }
+    return {};
+  };
+
+  const readPoint = (point: Point, brightV: number): Partial<SlotRead> => {
     if (state.at !== "alchemy") {
       return {};
     }
@@ -344,6 +560,13 @@ export const createAlchemySim = (options: SimOptions) => {
               v: ALCHEMY_TABS[tab] === state.tab ? TAB_V.picked : TAB_V.other,
             },
           };
+    }
+    const foot = footColour(point);
+    if (foot !== null) {
+      return { hsv: foot };
+    }
+    if (state.tab === "liquid") {
+      return readShop(point, brightV);
     }
     if (state.tab !== "brewing") {
       return {};
@@ -366,6 +589,16 @@ export const createAlchemySim = (options: SimOptions) => {
         sign.y === panelCorner(open).y;
       return {
         mask: isIts && !isCovered("panel") ? LEVEL_SIGN[sign.cauldron] : 5,
+      };
+    }
+    const { x, y } = panelCorner(open);
+    if (same(point, { x: x + 262, y: y + 170 })) {
+      return {
+        hsv: isCovered("button")
+          ? PLUM
+          : canPay(upgradeCosts(open))
+            ? GREEN
+            : GREY,
       };
     }
     if (!priceOf(open).open) {
@@ -393,6 +626,12 @@ export const createAlchemySim = (options: SimOptions) => {
   };
 
   const readLine = (y: number, height: number): TextPlace[] => {
+    const foot = footTexts();
+    if (foot !== null && height < 20 && y === foot.corner.y + 152) {
+      return foot.isHidden
+        ? []
+        : foot.texts.flatMap(({ x, text }) => line(text, x, priceWidth));
+    }
     const open = opened();
     if (open === null || state.tab !== "brewing") {
       return [];
@@ -434,8 +673,11 @@ export const createAlchemySim = (options: SimOptions) => {
           return [];
       }
     },
-    ({ positions }) => ({
-      slots: positions.map((point) => ({ ...nothing, ...readPoint(point) })),
+    ({ positions, region }) => ({
+      slots: positions.map((point) => ({
+        ...nothing,
+        ...readPoint(point, region.brightV),
+      })),
       timedOut: false,
       frame: frame(),
     }),

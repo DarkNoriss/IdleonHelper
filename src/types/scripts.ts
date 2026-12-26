@@ -22,7 +22,6 @@ import type {
   ResearchSwitches,
 } from "@/shared/research/due";
 import type { LiveCycle } from "@/shared/sushi/live-cycle";
-import type { Selections } from "./alchemy";
 import type { HsvColor } from "./hsv";
 import type { UpgraderStep } from "./upgrader";
 
@@ -138,8 +137,12 @@ export type JewelCogsSeen = { left: number; seenAt: number };
 export type CountSeen = { left: number; seenAt: number };
 
 /** Alchemy (#685). Its mode is the first arg, then the page's settings as they
- *  are kept. `particles` uses the day's Particle upgrades. */
-export type AlchemyArgs = ["particles", Partial<AlchemySettings>?];
+ *  are kept. `particles` uses the day's Particle upgrades, `bubbles` buys the
+ *  normal upgrades. */
+export type AlchemyArgs = [
+  "particles" | "bubbles",
+  Partial<AlchemySettings>?,
+];
 
 /** A price in the game that is not the one worked out: nothing was bought on
  *  that Bubble. */
@@ -364,10 +367,6 @@ export type ScriptMap = {
   };
   "world2.alchemy.alchemy": { args: AlchemyArgs; result: undefined };
   "world2.weeklyBattle.run": { args: [number[]]; result: undefined };
-  "world2.alchemyUpgrade.run": {
-    args: [Selections, number];
-    result: undefined;
-  };
   "general.storeItems.run": { args: []; result: undefined };
   "general.candy.run": { args: [string]; result: undefined };
   "general.cardPresets.apply": { args: [number]; result: undefined };

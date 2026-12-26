@@ -8,7 +8,8 @@ import { always, defineScript } from "../../define-script";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { closePanels } from "../../game-nav/world-map";
 import { alchemyMemory } from "./app-memory";
-import { runParticles } from "./particles-mode";
+import { type BubblesDeps, runBubbles } from "./bubbles-mode";
+import { type ParticlesDeps, runParticles } from "./particles-mode";
 import { createAlchemyPlanning, PLANNING_WORKER_FILE } from "./planning-thread";
 import type { AlchemyLog } from "./way-in";
 
@@ -35,7 +36,7 @@ export default defineScript<AlchemyArgs, undefined>({
   startsOver: always,
   onGameRestarted: () => alchemyMemory.forgetGame(),
   run: async ({ game, token, save, args: [mode, settings] }) => {
-    if (mode !== "particles") {
+    if (mode !== "particles" && mode !== "bubbles") {
       log("error", `unknown mode "${String(mode)}"`);
       return undefined;
     }
@@ -44,18 +45,19 @@ export default defineScript<AlchemyArgs, undefined>({
       log,
     });
     try {
-      await runParticles(
-        {
-          game,
-          save,
-          log,
-          wait: (ms) => delay(ms, token),
-          now: Date.now,
-          closeMessage: () => closeLavaMessage(game, token, log),
-          closePanels: () => closePanels(game, token, log),
-          memory: alchemyMemory,
-          plan: (request) => planning.answer(request, token),
-        },
+      const deps: ParticlesDeps & BubblesDeps = {
+        game,
+        save,
+        log,
+        wait: (ms) => delay(ms, token),
+        now: Date.now,
+        closeMessage: () => closeLavaMessage(game, token, log),
+        closePanels: () => closePanels(game, token, log),
+        memory: alchemyMemory,
+        plan: (request) => planning.answer(request, token),
+      };
+      await (mode === "particles" ? runParticles : runBubbles)(
+        deps,
         settingsOf(settings)
       );
     } finally {

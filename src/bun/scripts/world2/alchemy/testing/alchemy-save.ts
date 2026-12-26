@@ -13,6 +13,9 @@ export type SavedAccount = {
   particles?: number;
   liquids?: number[];
   tags?: number;
+  tagsBought?: number;
+  /** What the storage holds, by the game's own item name. */
+  storage?: Record<string, number>;
   builtAt: number;
 };
 
@@ -23,6 +26,8 @@ export const alchemySave = ({
   particles = 1e9,
   liquids = [1e6, 1e6, 1e6, 1e6],
   tags = 0,
+  tagsBought = 0,
+  storage = {},
   builtAt,
 }: SavedAccount): RawJson =>
   ({
@@ -46,8 +51,10 @@ export const alchemySave = ({
         list(4),
         [],
         list(4),
-        list(18),
+        list(18, { 10: tagsBought }),
       ],
+      ChestOrder: Object.keys(storage),
+      ChestQuantity: Object.values(storage),
       CauldUpgLVs: list(32),
       CauldronP2W: JSON.stringify([[], [], [0, 0], [], list(48), [0, 0]]),
       OptLacc: list(701, { 62: tags, 135: left ?? "n", 384: "", 453: 1 }),

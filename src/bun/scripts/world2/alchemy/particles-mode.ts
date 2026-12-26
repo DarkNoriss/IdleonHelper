@@ -24,7 +24,6 @@ import {
   shownAmount,
 } from "../../../../shared/alchemy/shown-amount";
 import type { AlchemyData } from "../../../../types/alchemy";
-import type { SaveSnapshot } from "../../../save/save-holder";
 import { watchFrozen } from "../../_shared/frozen-game";
 import {
   type ButtonLook,
@@ -35,7 +34,8 @@ import {
   readParticlePart,
 } from "./alchemy-screen";
 import type { AlchemyMemory, Spent } from "./memory";
-import type { AlchemyAnswer, AlchemyRequest } from "./planning-job";
+import type { AnswerTo, ParticlesRequest } from "./planning-job";
+import { saveToBuyBy } from "./save-to-buy-by";
 import {
   type Bubbles,
   CannotTell,
@@ -51,7 +51,7 @@ import {
 
 export type ParticlesDeps = ModeDeps & {
   memory: AlchemyMemory;
-  plan: (request: AlchemyRequest) => Promise<AlchemyAnswer>;
+  plan: (request: ParticlesRequest) => Promise<AnswerTo<ParticlesRequest>>;
 };
 
 /** The first upgrade of a Bubble goes alone, the others so many at a time. */
@@ -64,8 +64,6 @@ const MOST_FOR_NOTHING = 3;
 const MOST_PLANS_ON_ONE = 3;
 /** Bubbles left out in a row because the screen could not be told. */
 const MOST_IN_DOUBT = 2;
-/** Longer than the 5 minutes a Save may lag. */
-const NEWER_SAVE_MS = 6 * 60_000;
 
 const times = (n: number, one: string): string =>
   `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -92,44 +90,6 @@ const unusedText = ({
   }`;
 
 // ── What to do next ─────────────────────────────────────────────────────────
-
-/** A Save that may be bought by, waited for if need be. null, and said why,
- *  when none came. */
-const saveToBuyBy = async ({
-  log,
-  memory,
-  now,
-  save,
-}: ParticlesDeps): Promise<SaveSnapshot | null> => {
-  if (save.latest() === null) {
-    log("warn", "nothing done: no Save yet, sign in to sync one");
-    return null;
-  }
-  let hasSaid = false;
-  for (const end = now() + NEWER_SAVE_MS; ;) {
-    const latest = save.latest();
-    const tooOld =
-      latest === null ? "app" : memory.tooOldFor(memory.builtAt(latest));
-    if (latest !== null && tooOld === null) {
-      return latest;
-    }
-    const start = `the ${tooOld} was started`;
-    if (!hasSaid) {
-      log("info", `wait for a Save from after ${start}`);
-      hasSaid = true;
-    }
-    const left = end - now();
-    if (
-      left <= 0 ||
-      (await save.waitForNewer(latest?.receivedAt ?? 0, {
-        timeoutMs: left,
-      })) === null
-    ) {
-      log("warn", `nothing done: no Save came from after ${start}`);
-      return null;
-    }
-  }
-};
 
 type Purchase = {
   kind: "buy";
