@@ -42,7 +42,7 @@ Merge, wind, park and upgrade write the record, go to the town, work, put MOVE m
 - A one-use mode costs a teleport each way, and needs a Save, `park` too: without one the character's map is not known.
 - After a Game restart a one-use mode waits for a Save the restarted game wrote, 6 minutes at most, as a **Cycle** does.
 - "stop at home" cannot be taken back; **Auto** is started again instead.
-- A pause during the first **Cycle** after "stop at home" ends the item, since it is no **Auto** any more. The character stays where it is, and the button brings it home.
+- A pause after "stop at home", while the item's very first **Cycle** still plays, ends the item, since it is no **Auto** any more and never came back before. The character stays where it is, and the button brings it home.
 - Between a hard stop and the button nobody waits for the record (ADR 0115): an Auto that runs then can take the town for the character's own map. The record still stands, and the button still brings the character home.
 
 ## Not verified
