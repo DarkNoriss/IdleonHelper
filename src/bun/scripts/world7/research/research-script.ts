@@ -105,7 +105,7 @@ export default defineScript<ResearchArgs, AutoRun | undefined>({
       clearScreen: async () => {
         await noGameStands(game, token);
         await closeLavaMessage(game, token, log);
-        await closePanels(game, token, log);
+        return closePanels(game, token, log);
       },
     };
     const itemId = runContext.getStore()?.runId ?? "";

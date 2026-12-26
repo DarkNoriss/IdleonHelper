@@ -52,7 +52,7 @@ describe("a trip", () => {
       rolled: [26, 26, 26],
       teleportedTo: [311, 305],
     });
-    expect(run.logs.at(-2)).toContain("no roll left today");
+    expect(run.logs.at(-3)).toContain("no roll left today");
   });
 
   test("leaves AUTO off when it was off", async () => {
@@ -516,7 +516,7 @@ describe("while an unfinished Minehead game stands", () => {
             before = before < 0 ? run.input().length : before;
             throw new UnfinishedGameStands(true);
           }
-          await run.deps.clearScreen();
+          return run.deps.clearScreen();
         },
       };
       await expect(runObservationTrip(deps)).rejects.toBeInstanceOf(

@@ -1,6 +1,7 @@
 import type { Game, HsvMatcher, Point } from "../../game/game";
 import { logger } from "../../utils/logger";
 import type { Teleporter } from "./teleport";
+import { GAME_MENU, GameMenuOpen, keepMenuFrame } from "./world-map";
 
 const AUTO_MATCHER: HsvMatcher = {
   kind: "hsv",
@@ -30,8 +31,16 @@ const seeAuto = async (game: Pick<Game, "look">): Promise<AutoSeen> => {
       matcher: AUTO_MATCHER,
       threshold: AUTO_THRESHOLD,
     },
+    menu: GAME_MENU,
   });
 
+  // Whether the menu covers or dims the button is unknown (docs/game-input.md)
+  if (visible.menu.length > 0) {
+    await keepMenuFrame(game, "over-auto", visible.menu, (level, msg) =>
+      logger[level](msg)
+    );
+    throw new GameMenuOpen("AUTO cannot be told: the game menu is open");
+  }
   const [on] = visible.on;
   const [off] = visible.off;
   if (on) {
@@ -45,7 +54,8 @@ const seeAuto = async (game: Pick<Game, "look">): Promise<AutoSeen> => {
   );
 };
 
-/** Whether AUTO is on; throws when its button is not visible. */
+/** Whether AUTO is on; throws when its button is not visible, and while the
+ *  game menu is open. */
 export const readAuto = async (
   game: Pick<Game, "look">
 ): Promise<"on" | "off"> => (await seeAuto(game)).state;
