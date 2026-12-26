@@ -196,7 +196,7 @@ All of this is game code. `l` is the liquid.
 
 - **Open** by the best Alchemy level of the account: the first always, then at 20, 35 and 80. The amount of one that is not open is below 0, so "locked", empty (0) and unknown (no field) are three things.
 - **Places**: 2, or 3 with its Bleach cauldron. The first `GemItemsPurchased[106]` liquids have one, the first `OptLacc[123]` a Dragonic one.
-- The Cap and Rate levels have no highest one that was found. One click puts one liquid into the one that is picked, and raises it by up to 25 levels when its progress pays for them.
+- The Cap and Rate levels have no highest one that was found. One click puts one liquid into the one that is picked, and raises it by up to 25 levels when its progress pays for them. The game does that on the release of the button, and once more on the first 20 ms step that it is held: so a click that is held for one step takes two liquids, and one held for longer goes on faster and faster. BREW does it on the release only while it is held shortly. All of this is game code, not seen in the game.
 - A Cap or Rate from `lv - 1` to `lv` takes `floor(1.6 + (1.25 x lv)^1.8)`. No discount.
 
 **Cap** = `(1 + tank + (meal + 5 x Rift skill) / 100) x v x (10 + Cap level + Pay 2 Win Capacity + Vial + d x (all Alchemy levels / 25)^0.3 + stamp + ceil(Arcade 7))`
