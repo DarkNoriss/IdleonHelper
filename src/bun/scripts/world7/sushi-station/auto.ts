@@ -301,7 +301,7 @@ export const shownCreations = (
 /**
  * The character stays in the town when the next Cycle is due within this time
  * of a Cycle's end (#758, ADR 0116): a trip home and out again, with its wait
- * for a Save, can take as long. Proposed, not yet confirmed by the owner.
+ * for a Save, can take as long. The owner's choice.
  */
 export const STAY_IN_TOWN_MS = 5 * 60_000;
 

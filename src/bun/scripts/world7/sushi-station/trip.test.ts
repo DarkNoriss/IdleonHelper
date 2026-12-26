@@ -26,7 +26,7 @@ import type {
   RecordingStep,
 } from "../../../game/recording";
 import { createReplayGame } from "../../../game/replay-game";
-import { createQueueEngine } from "../../../queue/engine";
+import { createQueueEngine, type QueueEngine } from "../../../queue/engine";
 import { endWithLastRun } from "../../../queue/last-run";
 import { bindSave, noSave } from "../../../save/run-save";
 import {
@@ -48,6 +48,7 @@ import {
   defineScript,
   type ExitCleanup,
   isAutoMode,
+  type ScriptContext,
 } from "../../define-script";
 import { GAME_MENU } from "../../game-nav/world-map";
 import { createSim, type SimOptions } from "../research/testing/game-sim";
@@ -318,22 +319,65 @@ describe("a Cycle that runs to its sleep", () => {
   });
 });
 
+/** The next Cycle is due that long after this one. */
+const dueIn = (ms: number): SushiPlanning => ({
+  ...inPlacePlanning,
+  answer: (async (request: never, token: never) => {
+    const answer = await inPlacePlanning.answer(request, token);
+    return (request as { kind: string }).kind === "next-steps"
+      ? { ...(answer as object), nextCycleMinutes: ms / 60_000 }
+      : answer;
+  }) as SushiPlanning["answer"],
+});
+
+/** The Queue has nothing before the next Cycle. */
+const next = (ms: number): Partial<AutoRun> => ({
+  planning: dueIn(ms),
+  beforeNextRun: () => null,
+});
+
+/** The Queue with an Auto of a made-up Script; `run` plays each of its Runs. */
+const startAuto = (
+  run: (
+    mode: unknown,
+    engine: QueueEngine,
+    context: ScriptContext<unknown[]>
+  ) => Promise<unknown>
+) => {
+  const SCRIPT = "station" as keyof ScriptMap;
+  const engine = createQueueEngine({
+    openRun: (id, options) =>
+      openGameRun(
+        { create: () => ({}) as Game, cancel: () => {} },
+        id,
+        options
+      ),
+    openProbeRun: () => {
+      throw new Error("no Probes in this test");
+    },
+    emit: () => {},
+    addNotice: () => {},
+    isBlocked: () => false,
+    transcript: { begin: () => {}, end: () => {} },
+  });
+  engine.registerScripts([
+    defineScript<unknown[], unknown>({
+      id: SCRIPT,
+      name: SCRIPT,
+      isAuto: isAutoMode,
+      run: (context) => run(context.args[0], engine, context),
+    }),
+  ]);
+  const { itemId } = engine.enqueue(SCRIPT, ["auto"]);
+  const until = async (isIt: () => boolean): Promise<void> => {
+    for (let waits = 0; waits < 200 && !isIt(); waits++) {
+      await Bun.sleep(5);
+    }
+  };
+  return { engine, itemId, until };
+};
+
 describe("between two Cycles", () => {
-  /** The next Cycle is due that long after this one. */
-  const dueIn = (ms: number): SushiPlanning => ({
-    ...inPlacePlanning,
-    answer: (async (request: never, token: never) => {
-      const answer = await inPlacePlanning.answer(request, token);
-      return (request as { kind: string }).kind === "next-steps"
-        ? { ...(answer as object), nextCycleMinutes: ms / 60_000 }
-        : answer;
-    }) as SushiPlanning["answer"],
-  });
-  /** The Queue has nothing before the next Cycle. */
-  const next = (ms: number): Partial<AutoRun> => ({
-    planning: dueIn(ms),
-    beforeNextRun: () => null,
-  });
   const inTown = { map: TOWN, auto: "off", teleportedTo: [TOWN] };
   const RECORD = {
     character: CHARACTER,
@@ -478,6 +522,43 @@ describe("between two Cycles", () => {
         auto: "on",
         teleportedTo: [TOWN, HOME],
       });
+    }
+  );
+
+  test.each(["on", "off"] as const)(
+    "stop at home during a stay brings the character home at once, with AUTO %s, and the item is out",
+    async (auto) => {
+      const run = setUp({ auto });
+      const played: unknown[] = [];
+      const { engine, itemId, until } = startAuto(
+        async (mode, _queue, { beforeNextRun }) => {
+          played.push(mode);
+          if (mode === "auto") {
+            const { result } = await run.cycle(DONE, {
+              planning: dueIn(60_000),
+              beforeNextRun,
+            });
+            // The Cycle's own clock stands still.
+            return { ...(await result), nextRunAt: Date.now() + 60_000 };
+          }
+          await bringLeftHome({ ...run.tripDeps, keepsWayHome: () => false });
+          return undefined;
+        }
+      );
+      await until(() => engine.get().queue[0]!.nextRunAt > Date.now());
+      expect(run.state).toMatchObject(inTown);
+      expect(run.left.get()).toEqual({ ...RECORD, on: [TOWN], auto });
+
+      expect(endWithLastRun(engine, itemId, ["last"])).toBe(true);
+      await until(() => engine.get().queue.length === 0);
+      expect(engine.get().queue).toEqual([]);
+      expect(played).toEqual(["auto", "last"]);
+      expect(run.state).toMatchObject({
+        map: HOME,
+        auto,
+        teleportedTo: [TOWN, HOME],
+      });
+      expect(run.left.get()).toBeNull();
     }
   );
 
@@ -919,6 +1000,30 @@ describe("a one-use mode", () => {
     expect(run.left.get()).toBeNull();
   });
 
+  test.each(["on", "off"] as const)(
+    "started while the character stays between two Cycles, it brings it home with AUTO %s as before the first trip",
+    async (auto) => {
+      const run = setUp({ auto });
+      await (
+        await run.cycle(DONE, next(0))
+      ).result;
+      expect(run.state).toMatchObject({ map: TOWN, auto: "off" });
+      const seen: unknown[] = [];
+      const { result, replay } = run.mode("merge", MERGE, PAIR_SPEC, {
+        log: () => seen.push(run.left.get()),
+      });
+      await result;
+      expect(replay.input).toEqual([expect.objectContaining(drag)]);
+      expect(seen[0]).toMatchObject({ on: [TOWN], home: HOME, auto });
+      expect(run.state).toMatchObject({
+        map: HOME,
+        auto,
+        teleportedTo: [TOWN, HOME],
+      });
+      expect(run.left.get()).toBeNull();
+    }
+  );
+
   test("keeps the record over a stop in the middle of its work", async () => {
     const run = setUp();
     const { result, replay } = run.mode(
@@ -963,47 +1068,21 @@ test("stop at home during a Cycle that then fails with the character away: the l
   // The way home of the Cycle finds its map closed.
   const closed = [HOME];
   const run = setUp({ closed });
-  const SCRIPT = "station" as keyof ScriptMap;
-  const engine = createQueueEngine({
-    openRun: (id, options) =>
-      openGameRun(
-        { create: () => ({}) as Game, cancel: () => {} },
-        id,
-        options
-      ),
-    openProbeRun: () => {
-      throw new Error("no Probes in this test");
-    },
-    emit: () => {},
-    addNotice: () => {},
-    isBlocked: () => false,
-    transcript: { begin: () => {}, end: () => {} },
-  });
   const played: unknown[] = [];
-  engine.registerScripts([
-    defineScript<unknown[], unknown>({
-      id: SCRIPT,
-      name: SCRIPT,
-      isAuto: isAutoMode,
-      run: async ({ args: [mode] }) => {
-        if (mode === "auto") {
-          const [item] = engine.get().queue;
-          endWithLastRun(engine, item!.itemId, ["last"]);
-          const cycle = await (await run.cycle(DONE)).result;
-          played.push([cycle.summary.result, run.state.map, run.left.get()]);
-          return cycle;
-        }
-        closed.length = 0;
-        await bringLeftHome({ ...run.tripDeps, keepsWayHome: () => false });
-        played.push([mode, run.state.map, run.left.get()]);
-        return undefined;
-      },
-    }),
-  ]);
-  engine.enqueue(SCRIPT, ["auto"]);
-  for (let waits = 0; waits < 200 && engine.get().queue.length > 0; waits++) {
-    await Bun.sleep(5);
-  }
+  const { engine, until } = startAuto(async (mode, queue) => {
+    if (mode === "auto") {
+      const [item] = queue.get().queue;
+      endWithLastRun(queue, item!.itemId, ["last"]);
+      const cycle = await (await run.cycle(DONE)).result;
+      played.push([cycle.summary.result, run.state.map, run.left.get()]);
+      return cycle;
+    }
+    closed.length = 0;
+    await bringLeftHome({ ...run.tripDeps, keepsWayHome: () => false });
+    played.push([mode, run.state.map, run.left.get()]);
+    return undefined;
+  });
+  await until(() => engine.get().queue.length === 0);
   expect(played).toEqual([
     ["failed", TOWN, expect.objectContaining({ home: HOME, auto: "on" })],
     ["last", HOME, null],

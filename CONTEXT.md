@@ -380,7 +380,7 @@ What **Auto** publishes of the **Cycle** it is playing, or the one that just end
 _Avoid_: Live plan, live state, progress
 
 **Left character**:
-A character that a **Run** of the Sushi Station took off its map and did not bring back, because it was stopped or could not. Where it belongs and what AUTO was are kept for 24 hours, and the way home follows that: by the next **Cycle**, or by the page's "home", which plays nothing.
+A character that a **Run** of the Sushi Station took off its map and did not bring back, because it was stopped or could not, or because it stays in the town for the next **Cycle** (ADR 0116). Where it belongs and what AUTO was are kept for 24 hours, and the way home follows that: by the next **Cycle**, or by the page's "home", which plays nothing.
 _Avoid_: Stranded character (**Stranded sushi** is something else), lost character
 
 **Stop at home**:
