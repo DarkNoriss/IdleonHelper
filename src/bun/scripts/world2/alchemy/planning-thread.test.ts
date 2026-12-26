@@ -24,6 +24,7 @@ import {
   answerAlchemy,
   type BubblesRequest,
   type LiquidsRequest,
+  type LookRequest,
   type ParticlesRequest,
   type PostsRequest,
 } from "./planning-job";
@@ -107,6 +108,29 @@ const planning = createAlchemyPlanning({
 afterAll(() => planning.dispose());
 
 describe("the Alchemy planning off the Bun main thread", () => {
+  test("what there is to do too, for Alchemy Auto", async () => {
+    const spy = spyOn(rules, "planParticleUpgrades");
+    const look: LookRequest = {
+      ask: "look",
+      alchemy: workers.alchemy,
+      wishes: workers.wishes,
+      prismaOrder: ALCHEMY_DEFAULTS.prismaOrder,
+      particleUpgradesADay: 0,
+      sigilsCharge: true,
+      areSigilsRaised: false,
+      leftOut: new Set([71]),
+      coins: "not read",
+      builtAt: 1,
+      now: 1,
+    };
+    const answer = await planning.answer(look, createCancellationToken());
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+    expect(answer).toEqual(answerAlchemy(look));
+    expect(answer.parts.characters.state).toBe("todo");
+    expect(lines).toEqual([]);
+  });
+
   test("answers as planning in place, and the thread plans nothing", async () => {
     const spy = spyOn(rules, "planParticleUpgrades");
     const answer = await planning.answer(request, createCancellationToken());

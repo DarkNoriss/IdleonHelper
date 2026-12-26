@@ -389,7 +389,7 @@ export const runAlchemyAuto = async (given: AutoDeps): Promise<AlchemyRun> => {
       wanted.filter((part) => day.ended.includes(part)),
       day
     );
-    if (!isAskedFor && session.failed === null) {
+    if (!isAskedFor && waits.length === 0) {
       auto.wentWell();
     }
     return comeBack(
@@ -564,11 +564,13 @@ export const runAlchemyAuto = async (given: AutoDeps): Promise<AlchemyRun> => {
           day
         );
   if (!isAskedFor && ended !== "frozen") {
-    if (failed.length > 0) {
-      auto.fail(failed, now());
-    } else if (why !== null) {
-      auto.fail([], now());
-    } else {
+    // Another part that failed before and had no turn now still waits.
+    const waiting = (session.failed?.parts ?? []).filter(
+      (part) => !well.includes(part) && !failed.includes(part)
+    );
+    if (why !== null) {
+      auto.fail([...waiting, ...failed], now());
+    } else if (waiting.length === 0) {
       auto.wentWell();
     }
   }

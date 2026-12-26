@@ -144,6 +144,37 @@ test("the main thread keeps answering while Cap and Rate are planned", async () 
   ).toBeLessThan(BUDGET_MS);
 }, 60_000);
 
+test("the main thread keeps answering while Alchemy Auto looks", async () => {
+  const alchemy = createAlchemyMemory().account(
+    sampleSave as unknown as RawJson,
+    1
+  )!;
+  expect(
+    await steadyHold("what is due looked at", BUDGET_MS, () =>
+      longestHold(
+        () =>
+          planning.answer(
+            {
+              ask: "look",
+              alchemy,
+              wishes: wishesOf(ALCHEMY_DEFAULTS),
+              prismaOrder: ALCHEMY_DEFAULTS.prismaOrder,
+              particleUpgradesADay: 200,
+              sigilsCharge: true,
+              areSigilsRaised: false,
+              leftOut: new Set(),
+              coins: { atFirstLook: 1e6, spent: 0 },
+              builtAt: 1,
+              now: 1,
+            },
+            createCancellationToken()
+          ),
+        1
+      )
+    )
+  ).toBeLessThan(BUDGET_MS);
+}, 60_000);
+
 test("what the Script reads of a Save on the main thread is short", () => {
   const memory = createAlchemyMemory();
   const started = performance.now();

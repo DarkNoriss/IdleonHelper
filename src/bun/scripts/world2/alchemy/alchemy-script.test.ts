@@ -50,6 +50,30 @@ test.each([
   warn.mockRestore();
 });
 
+test("the auto mode without a Save touches nothing and comes back", async () => {
+  const log = spyOn(logger, "log").mockImplementation(() => {});
+  const { game, calls } = createFakeGame();
+  const token = createCancellationToken();
+  const before = Date.now();
+  const result = await alchemy.run({
+    game,
+    token,
+    save: bindSave(noSave, token),
+    args: ["auto"],
+    onExit: noExit,
+  });
+  expect(calls).toEqual([]);
+  expect(result).toMatchObject({ work: { kind: "failed" } });
+  expect((result as { nextRunAt: number }).nextRunAt).toBeGreaterThan(before);
+  expect(getState("alchemyAuto")).toMatchObject({
+    running: null,
+    next: { why: "noSave" },
+  });
+  alchemy.onCutOff!(["auto"], {} as never);
+  expect(getState("alchemyAuto")).toMatchObject({ next: null });
+  log.mockRestore();
+});
+
 test("after a Game restart the tile goes back to the Save", () => {
   setState("alchemyParticleUpgrades", { left: 3, seenAt: 1 });
   alchemy.onGameRestarted?.();
