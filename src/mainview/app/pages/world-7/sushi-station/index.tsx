@@ -9,11 +9,12 @@ import { useConnectionStore } from "@/store/connection";
 import { SUSHI_AUTO_DEFAULTS, useUiPrefsStore } from "@/store/ui-prefs";
 import type { SushiMode } from "@/types/scripts";
 import { Advisor, type AdvisorButtonsContext } from "./advisor";
-import { isMode, SUSHI_SCRIPT_ID } from "./auto-item";
+import { isAutoItem, isMode, SUSHI_SCRIPT_ID } from "./auto-item";
 import { useRecentCycles } from "./sessions";
 import { useAutoSessions } from "./use-auto-sessions";
 import { useDoublerRanking } from "./use-doubler-ranking";
 import { useNextSteps } from "./use-next-steps";
+import { WayHomeButtons } from "./way-home-buttons";
 
 const SCRIPT_ID = SUSHI_SCRIPT_ID;
 
@@ -48,7 +49,7 @@ const ModeButtons = ({ buys, windOwned, planning }: AdvisorButtonsContext) => {
   return (
     <>
       <RunBtn
-        argsMatch={isMode("auto")}
+        argsMatch={isAutoItem}
         getArgs={() => ["auto", settings]}
         label="auto"
         scriptId={SCRIPT_ID}
@@ -82,6 +83,7 @@ const ModeButtons = ({ buys, windOwned, planning }: AdvisorButtonsContext) => {
           small
         />
       </DisabledHint>
+      <WayHomeButtons />
     </>
   );
 };
