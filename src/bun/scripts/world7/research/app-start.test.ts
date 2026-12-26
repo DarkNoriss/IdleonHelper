@@ -43,18 +43,19 @@ const startApp = (game: { map?: number; auto?: "on" | "off" } = {}) => {
   let clock = () => 1_800_000_000_000;
   const kept: string[] = [];
   const written: string[] = [];
+  const left = createKeptStranded({
+    file,
+    now: () => clock() + later,
+    log: (level, msg) => kept.push(`${level}: ${msg}`),
+    write: (to, text) => {
+      written.push(text);
+      replaceFile(to, text);
+    },
+  });
   const auto = createAutoMemory(
     () => {},
     () => null,
-    createKeptStranded({
-      file,
-      now: () => clock() + later,
-      log: (level, msg) => kept.push(`${level}: ${msg}`),
-      write: (to, text) => {
-        written.push(text);
-        replaceFile(to, text);
-      },
-    })
+    left
   );
   const run = createAutoSim({
     points: 0,
@@ -73,7 +74,7 @@ const startApp = (game: { map?: number; auto?: "on" | "off" } = {}) => {
       return then();
     };
   };
-  return { ...run, kept, written, onDrag };
+  return { ...run, kept, left, written, onDrag };
 };
 
 /** The process is gone while the character stands at the desk: nothing of it
@@ -171,6 +172,16 @@ describe("the way home on disk", () => {
     expect(next.auto.stranded()).toBeNull();
     expect(next.auto.state()!.leftFrom).toBeNull();
   });
+
+  test("that another Auto was the first to find too old is no longer told", async () => {
+    await dieAtDesk();
+    const next = startApp();
+    later = HONOURED_MS + MIN;
+    expect(next.left.get()).toBeNull();
+    expect(next.auto.state()!.leftFrom).toBe(HOME);
+    expect(next.auto.stranded()).toBeNull();
+    expect(next.auto.state()!.leftFrom).toBeNull();
+  });
 });
 
 describe("the way home is gone from the disk", () => {
@@ -230,7 +241,7 @@ describe("a Run that a frozen game cut off", () => {
   });
 });
 
-describe("a character that Minehead Auto has off its map", () => {
+describe("a character that another Auto has off its map", () => {
   const AWAY = "Minehead has the character";
 
   test("is not moved, and Research looks again in 5 minutes", async () => {
@@ -248,5 +259,21 @@ describe("a character that Minehead Auto has off its map", () => {
     next.deps.awayFor = () => AWAY;
     await runResearchAuto(next.deps);
     expect(next.character).toMatchObject({ map: HOME, auto: "on" });
+  });
+
+  test("is not moved when Research's way home is another character's", async () => {
+    const app = startApp({ map: TOWN, auto: "off" });
+    const other: Stranded = {
+      character: CHARACTER + 1,
+      on: [TOWN],
+      home: HOME,
+      auto: "on",
+    };
+    app.left.set(other, ITEM);
+    app.deps.awayFor = (character) => (character === CHARACTER ? AWAY : null);
+    const { work } = await runResearchAuto(app.deps);
+    expect(app.input()).toEqual([]);
+    expect(work).toEqual({ kind: "failed", why: AWAY, mayTryAgain: true });
+    expect(onDisk()).toEqual(other);
   });
 });

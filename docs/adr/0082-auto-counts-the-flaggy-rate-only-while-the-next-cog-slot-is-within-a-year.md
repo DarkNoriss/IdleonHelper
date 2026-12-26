@@ -42,7 +42,7 @@ Modelled over a year on the real account (Save of 2026-12-24), the second charac
 
 ## Consequences
 
-- Auto may take two plans, about 10 s on the supervisor's PC, in the same worker call (ADR 0014). Each keeps its bound of 12 s.
+- Auto may take two plans, about 10 s on the supervisor's PC, in the same worker call (ADR 0014). Each keeps the bound of one plan (ADR 0080).
 - **Surplus Cogs** do not ask the goal, so a spare **Cog** with a Flaggy boost stays under every weight until enough as good are there. The keep counts of ADR 0063 were not simulated for 1 : 1 : 4; that they hold there is inferred.
 - While the next slot is far, the plan lowers the **Flaggy rate** on purpose, to about a third on the real account.
 - 365 days and the weights come from one account.

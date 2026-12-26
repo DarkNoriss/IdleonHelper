@@ -1,5 +1,6 @@
 import { expect, mock, spyOn, test } from "bun:test";
 import { bindSave, noSave } from "../../../save/run-save";
+import type { SaveSource } from "../../../save/save-holder";
 import { getState } from "../../../state-hub";
 import { createCancellationToken } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/logger";
@@ -13,11 +14,15 @@ mock.module("electrobun/bun", () => ({
 }));
 const { default: construction } = await import("./construction-script");
 
-const run = async (args: unknown[], jobs?: readonly string[]) => {
+const start = (
+  args: unknown[],
+  jobs?: readonly string[],
+  source: SaveSource = noSave
+) => {
   const { game, calls } = createFakeGame();
   const token = createCancellationToken();
-  const save = bindSave(noSave, token);
-  const result = await construction.run({
+  const save = bindSave(source, token);
+  const ended = construction.run({
     game,
     token,
     save,
@@ -25,7 +30,11 @@ const run = async (args: unknown[], jobs?: readonly string[]) => {
     jobs,
     onExit: noExit,
   });
-  return { calls, result };
+  return { calls, ended };
+};
+const run = async (...given: Parameters<typeof start>) => {
+  const { calls, ended } = start(...given);
+  return { calls, result: await ended };
 };
 
 test("an unknown mode is an error in the log and touches nothing", async () => {
@@ -44,6 +53,92 @@ test.each(["buildings", "flags", "collect", "board"])(
     warn.mockRestore();
   }
 );
+
+test("the hunt mode with its switch off touches nothing and does not come back", async () => {
+  const info = spyOn(logger, "log").mockImplementation(() => {});
+  const { calls, result } = await run(["hunt", { hunt: false }]);
+  expect(calls).toEqual([]);
+  expect(result).toMatchObject({ work: { kind: "nothingDue" } });
+  expect(result).not.toHaveProperty("nextRunAt");
+  expect(getState("constructionHunt")).toMatchObject({
+    running: null,
+    nextAt: null,
+    ended: { kind: "notStarted" },
+  });
+  info.mockRestore();
+});
+
+test("the hunt mode without a Save looks again in a minute", async () => {
+  const info = spyOn(logger, "log").mockImplementation(() => {});
+  const { calls, result } = await run(["hunt", undefined, "byHand"]);
+  expect(calls).toEqual([]);
+  expect(result).toMatchObject({ work: { kind: "moreToday" } });
+  construction.onCutOff!(["hunt"], {} as never);
+  expect(getState("constructionHunt")).toMatchObject({ nextAt: null });
+  info.mockRestore();
+});
+
+const TRASH = [
+  "trash",
+  "auto",
+  [{ place: 108, name: "Cog3A00", own: {}, boosts: {} }],
+];
+
+test.each([[TRASH], [["board", "auto"]], [["collect"]]])(
+  "a one-use mode that moves Cogs fails while a hunt Run goes on: %j",
+  async (args) => {
+    const logs = (["log", "warn"] as const).map((level) =>
+      spyOn(logger, level).mockImplementation(() => {})
+    );
+    const during: { calls: unknown[]; ended: Promise<unknown> }[] = [];
+    await run(["hunt", undefined, "byHand"], undefined, {
+      ...noSave,
+      // The hunt Run asks for the Save, so it goes on now.
+      latest: () => {
+        if (during.length === 0) {
+          const { calls, ended } = start(args);
+          during.push({ calls, ended: ended.catch((error: unknown) => error) });
+        }
+        return null;
+      },
+    });
+    const [{ calls, ended }] = during as [(typeof during)[number]];
+    expect(String(await ended)).toContain("another Run");
+    expect(calls).toEqual([]);
+    // Once the hunt Run is over it is not refused.
+    expect((await run(args)).result).toBeUndefined();
+    construction.onCutOff!(["hunt"], {} as never);
+    for (const spy of logs) {
+      spy.mockRestore();
+    }
+  }
+);
+
+test("the hunt mode does not start while the trash mode is at work", async () => {
+  const logs = (["log", "warn"] as const).map((level) =>
+    spyOn(logger, level).mockImplementation(() => {})
+  );
+  const noNewer = Promise.withResolvers<null>();
+  const trashing = run(TRASH, undefined, {
+    latest: () => null,
+    waitForNewer: () => noNewer.promise,
+  });
+  const refused = await run(["hunt", undefined, "byHand"]);
+  expect(refused.calls).toEqual([]);
+  expect(refused.result).toMatchObject({
+    work: { kind: "failed", mayTryAgain: true },
+    jobs: [],
+  });
+
+  noNewer.resolve(null);
+  await trashing;
+  const { result } = await run(["hunt", undefined, "byHand"]);
+  expect(result).toMatchObject({ work: { kind: "moreToday" } });
+  construction.onCutOff!(["hunt"], {} as never);
+  for (const spy of logs) {
+    spy.mockRestore();
+  }
+});
 
 test("the auto mode without a Save touches nothing and comes back in 5 minutes", async () => {
   const info = spyOn(logger, "log").mockImplementation(() => {});

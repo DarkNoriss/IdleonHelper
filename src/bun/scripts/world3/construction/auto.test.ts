@@ -146,7 +146,7 @@ const world = (
         },
       },
       sessionId,
-      settings: { goal, switches },
+      settings: { goal, switches, hunt: false },
       look: async (request) => {
         asked.push("look");
         clicksAtLook.push(run.screen.clicks.length);

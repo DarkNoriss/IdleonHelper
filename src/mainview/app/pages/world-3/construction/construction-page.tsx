@@ -14,6 +14,7 @@ import type { Planned } from "./board";
 import { CogKinds } from "./cog-kinds";
 import { dueNow } from "./due-now";
 import { type ConstructionGlance, hasCogs } from "./glance";
+import { HuntPanel } from "./hunt-panel";
 import { Later } from "./later";
 import { LeftToYou } from "./left-to-you";
 import { newBoard } from "./plan-words";
@@ -174,12 +175,15 @@ export const ConstructionView = ({
   laying = null,
   auto = NO_AUTO,
   autoButton,
+  huntButton,
   now,
 }: {
   /** Construction Auto; left out, it was never started. */
   auto?: AutoView;
   /** Its start and stop. */
   autoButton?: ReactNode;
+  /** The Cog hunt's. */
+  huntButton?: ReactNode;
   state: GlanceState;
   /** By our clock. */
   now: number;
@@ -243,6 +247,7 @@ export const ConstructionView = ({
         pointed={pointed}
         verdicts={verdicts}
       />
+      <HuntPanel button={huntButton} hunt={auto.hunt} />
       <Later
         events={later}
         isPlanning={
@@ -268,10 +273,12 @@ export const ConstructionPage = ({
   laying,
   auto = NO_AUTO,
   autoButton,
+  huntButton,
 }: {
   rawJson: string;
   auto?: AutoView;
   autoButton?: ReactNode;
+  huntButton?: ReactNode;
   buttons?: RowButtons;
   jewelCogsSeen: JewelCogsSeen | null;
   /** The Trimmed slots as the screen last showed them. */
@@ -291,6 +298,7 @@ export const ConstructionPage = ({
       autoButton={autoButton}
       buttons={buttons}
       goal={goal}
+      huntButton={huntButton}
       jewelCogsSeen={jewelCogsSeen}
       laying={laying}
       now={now}

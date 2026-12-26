@@ -99,7 +99,7 @@ export type After = Pick<Look, "due" | "rates" | "fills">;
 
 const HOUR_MS = 60 * 60_000;
 
-const accountOf = ({ save, layout }: Pick<AsOf, "save" | "layout">) => {
+export const accountOf = ({ save, layout }: Pick<AsOf, "save" | "layout">) => {
   const account = constructionCogs(save);
   return layout === null ? account : { ...account, layout };
 };
