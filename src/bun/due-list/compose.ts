@@ -169,6 +169,7 @@ export const composeEntry = (
       entry: {
         ...base,
         state: "not known",
+        isByRun: false,
         why: [
           error === null
             ? "the Save says nothing of it"
@@ -195,6 +196,9 @@ export const composeEntry = (
       ? last.work.why
       : null;
   const state = more === null ? stateOf(parts) : "due";
+  const isByRun =
+    state === "not due" &&
+    parts.some((part, i) => part.state !== told.parts[i]!.state);
   const why = more === null ? linesOf(parts, state) : [more];
 
   const isTrusted = isRecent(receivedAt, now);
@@ -210,6 +214,7 @@ export const composeEntry = (
     entry: {
       ...base,
       state,
+      isByRun,
       why,
       next:
         state === "due"

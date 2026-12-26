@@ -22,6 +22,7 @@ const row: DueRow = {
   script: { id: SCRIPT, jobs: ["flags"] },
   due: () => null,
   spends: "nothing",
+  startsOn: false,
   page: "dashboard",
   summary: summaryLine("Made up", "done"),
 };
@@ -113,7 +114,12 @@ const setUp = () => {
     save,
     shown,
     runEnds: (end: RunEnd = DONE, args: unknown[] = ["auto"]) =>
-      list.runEnded({ scriptId: SCRIPT, args, end }),
+      list.runEnded({
+        scriptId: SCRIPT,
+        args,
+        startedAt: Date.now() - 1000,
+        end,
+      }),
     setAutos: (next: Record<string, AutoFacts>) => {
       autos = next;
       list.queueChanged();
@@ -273,21 +279,25 @@ describe("the end of a Run", () => {
       scriptId: SCRIPT,
       args: ["auto"],
       jobs: ["jewelCogs"],
+      startedAt: Date.now(),
       end: { how: "completed", result: { work: { kind: "done" }, jobs: [] } },
     });
     expect(t.shown()).toBe("due");
   });
 
-  test("of a whole Run that did its work is remembered for the day", async () => {
+  test("of a whole Run that did its work is remembered, for the day in which it started", async () => {
     const t = await looked();
     t.runEnds();
-    expect(t.asked[1]!.request.lastDoneAt).toEqual({ [SCRIPT]: Date.now() });
+    expect(t.asked[1]!.request.lastDoneAt).toEqual({
+      [SCRIPT]: Date.now() - 1000,
+    });
     const other = await looked();
     other.runEnds({ how: "cancelled", runsAgain: true });
     other.list.runEnded({
       scriptId: SCRIPT,
       args: ["auto"],
       jobs: ["flags"],
+      startedAt: Date.now(),
       end: DONE,
     });
     expect(other.asked[1]!.request.lastDoneAt).toEqual({});
@@ -317,6 +327,19 @@ describe("a plan", () => {
     expect(t.threads.disposed).toBe(1);
     await t.asked[3]!.reply(answer());
     expect(t.asked.length).toBe(4);
+  });
+
+  test("keeps the list updating until it is there", async () => {
+    const t = await looked(
+      answer(told({ state: "not known", waitsForPlan: true }), "key")
+    );
+    expect(t.states.at(-1)).toMatchObject({ isUpdating: true });
+    expect(
+      t.states.filter((state) => state.kind === "ready" && !state.isUpdating)
+    ).toEqual([]);
+    await t.asked[1]!.reply({ key: "key", answer: 1 });
+    await t.asked[2]!.reply(answer());
+    expect(t.states.at(-1)).toMatchObject({ isUpdating: false });
   });
 
   test("of an older Save does not count", async () => {

@@ -6,6 +6,7 @@ import { isDevBuild } from "./build-info";
 import { getMainWindow } from "./main-window";
 import {
   autoSettingsCame,
+  dailyAutoAsks,
   freezeBoard,
   gameRestart,
   queueBlock,
@@ -82,6 +83,18 @@ export const createAppRpc = () =>
         },
         autoSettingsPublish: ({ scriptId, settings }) =>
           autoSettingsCame(scriptId, settings),
+        dailyAutoSwitch: ({ on }) => {
+          logger.log(`RPC: dailyAutoSwitch ${on}`);
+          dailyAutoAsks.setOn(on);
+        },
+        dailyEntrySwitch: ({ entryId, on }) => {
+          logger.log(`RPC: dailyEntrySwitch ${entryId} ${on}`);
+          dailyAutoAsks.setSwitch(entryId, on);
+        },
+        dailyRunNow: () => {
+          logger.log("RPC: dailyRunNow");
+          dailyAutoAsks.runNow();
+        },
         appIsDev: () => isDevBuild(),
         authSignIn: () => signIn(),
         authCancel: () => cancelSignIn(),

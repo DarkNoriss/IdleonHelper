@@ -1400,6 +1400,35 @@ describe("stopped", () => {
     expect(queue.starts).toEqual(["busy", "game-restart", "next"]);
   });
 
+  test("not by the app that takes out the last item, as it put it in (#675): it finishes, and what is queued then starts", async () => {
+    const { sim, queue, item } = await restarting({ close: "forced" });
+    await until(() => sim.closesAt.length === 1);
+    queue.engine.remove(item, { isByApp: true });
+    expect(queue.engine.get().queue).toEqual([]);
+    await advance(SEC);
+    queue.enqueue("next");
+    await advance(RESTARTED_BY);
+    expect(sim.startsAt).toHaveLength(1);
+    expect(sim.shows()).toEqual({ scene: "map", name: "Mudkip" });
+    expect(queue.backs).toMatchObject([{ character: "same" }]);
+    expect(queue.notices()).toMatchObject([{ kind: "restarted" }]);
+    expect(queue.starts).toEqual(["busy", "game-restart", "next"]);
+  });
+
+  test("nor is a restart that waits for its next try", async () => {
+    const { sim, queue, item, reason } = await restarting({ steam: "asks" });
+    await until(() => reason()?.kind === "step-failed");
+    const before = queue.activity();
+    expect(before).toMatchObject({ nextTryAt: expect.any(Number) });
+    queue.engine.remove(item, { isByApp: true });
+    expect(queue.activity()).toEqual(before);
+    queue.enqueue("next");
+    sim.steamAnswers();
+    await advance(10 * MIN);
+    expect(queue.backs).toMatchObject([{ character: "same" }]);
+    expect(queue.starts.at(-1)).toBe("next");
+  });
+
   test("pause: no notice, and resume goes on from what is there", async () => {
     const { sim, queue } = await restarting({ close: "forced" });
     await until(() => sim.closesAt.length === 1);

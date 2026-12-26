@@ -673,6 +673,7 @@ const dueAfter = async (
     script: { id: scriptId, jobs: [job] },
     due: () => null,
     spends: "nothing",
+    startsOn: false,
     page: "dashboard",
     summary: summaryLine(job, "done"),
   }));
@@ -716,6 +717,7 @@ const dueAfter = async (
     scriptId,
     args: ["auto"],
     jobs,
+    startedAt: Date.now(),
     end: { how: "completed", result },
   });
   const left = due();

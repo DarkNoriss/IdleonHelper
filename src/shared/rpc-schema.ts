@@ -86,6 +86,15 @@ export type AppRPC = {
         params: { scriptId: string; settings: Record<string, unknown> };
         response: void;
       };
+      /** The player turned the Daily Auto on or off (#675). */
+      dailyAutoSwitch: { params: { on: boolean }; response: void };
+      /** The switch of one entry of the Due list (#675). */
+      dailyEntrySwitch: {
+        params: { entryId: string; on: boolean };
+        response: void;
+      };
+      /** What is left of today's Daily plan, now (#675). */
+      dailyRunNow: { params: void; response: void };
       appIsDev: { params: void; response: boolean };
       authSignIn: { params: void; response: SignInResult };
       authCancel: { params: void; response: { ok: true } };

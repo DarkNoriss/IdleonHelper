@@ -26,7 +26,8 @@ export type DueFacts = {
   readonly state: AppState;
   /** Of the row's own Script. */
   readonly auto: AutoFacts;
-  /** When a whole Run of the Script's Auto last did its work. */
+  /** When the last whole Run of the Script's Auto that did its work started:
+   *  it counts for that Game day. */
   readonly lastDoneAt: number | null;
   /** The answer of the row's own `plan.make`, or why there is none. */
   readonly plan: unknown;
@@ -81,6 +82,9 @@ export type DueRow = {
   readonly due: (facts: DueFacts) => Told | null;
   readonly plan?: EntryPlan;
   readonly spends: string;
+  /** Whether the Daily Auto plays it until the player sets its switch: only
+   *  after its live check, and the owner's yes to what it spends (ADR 0092). */
+  readonly startsOn: boolean;
   readonly page: NavigationPage;
   /** Its line in the day's summary. */
   readonly summary: (end: WorkEnd) => string;

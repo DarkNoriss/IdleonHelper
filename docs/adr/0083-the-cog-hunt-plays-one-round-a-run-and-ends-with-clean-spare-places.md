@@ -55,8 +55,8 @@ This replaces the earlier rule of this ADR, by which the switch stayed off until
 
 What the default does by itself, with no button pressed:
 
-- **It starts no hunt.** Nothing puts one in the **Queue** but the button, until the **Daily Auto** is built.
-- **It adds no trashing.** Construction Auto trashes as ADR 0062 has it, once the player has started it. One that was on when the app closed comes back at the next app start with no press (ADR 0091) and trashes again; that was so before the hunt. A hunt does not come back.
+- **It starts no hunt.** Nothing puts one in the **Queue** but the button: the **Daily Auto** does not play it yet (ADR 0094).
+- **It adds no trashing.** Construction Auto trashes as ADR 0062 has it, once the player has started it, or has turned on the Daily Auto and its Construction step, both off at first. One that was on when the app closed comes back at the next app start with no press (ADR 0091) and trashes again; that was so before the hunt. A hunt does not come back.
 - **It changes nothing in Construction Auto**, until the switch-over above.
 
 A switch that the player turned off stays off. Settings kept by a version without the switch get it on.

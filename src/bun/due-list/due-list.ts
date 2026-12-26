@@ -26,6 +26,7 @@ export type RunThatEnded = {
   readonly scriptId: string;
   readonly args: readonly unknown[];
   readonly jobs?: readonly string[] | undefined;
+  readonly startedAt: number;
   readonly end: RunEnd;
 };
 
@@ -39,8 +40,8 @@ export type DueListDeps = {
   state: () => AppState;
   /** By Script id: each Auto that is in the Queue, or was. */
   autos: () => Record<string, AutoFacts>;
-  /** When a whole Run of an Auto last did its work, by Script id, from before
-   *  this app start. */
+  /** When the last whole Run of an Auto that did its work started, by Script
+   *  id, from before this app start. */
   lastDoneAt: () => Record<string, number>;
   publish: (state: DueListState) => void;
   log: (level: "log" | "warn", message: string) => void;
@@ -129,21 +130,22 @@ export const createDueList = (deps: DueListDeps) => {
             }),
           ];
     });
+    const [wanted = null] = composed.flatMap(({ entry, wantsPlan }) =>
+      wantsPlan === null ? [] : [{ entryId: entry.id, key: wantsPlan }]
+    );
     tell({
       kind: "ready",
       entries: composed.map(({ entry }) => entry),
       receivedAt,
       isKeptSave: save.fromCache,
-      isUpdating: isAsking || isDirty,
+      // Also while a plan is on its way that an entry needs to tell.
+      isUpdating: isAsking || isDirty || isPlanning || wanted !== null,
     });
     wake(
       Math.min(
         at + LOOK_AGAIN_MS,
         ...composed.flatMap(({ changesAt }) => changesAt ?? [])
       )
-    );
-    const [wanted = null] = composed.flatMap(({ entry, wantsPlan }) =>
-      wantsPlan === null ? [] : [{ entryId: entry.id, key: wantsPlan }]
     );
     return wanted;
   };
@@ -297,7 +299,13 @@ export const createDueList = (deps: DueListDeps) => {
 
     /** At once, before anybody else hears of the end: what the Run did is gone
      *  from the list, and one more look goes by what it remembered. */
-    runEnded: ({ scriptId, args, jobs, end }: RunThatEnded): void => {
+    runEnded: ({
+      scriptId,
+      args,
+      jobs,
+      startedAt,
+      end,
+    }: RunThatEnded): void => {
       const [mode] = args;
       const isAuto = isAutoMode(args) || typeof mode !== "string";
       const { work = null, jobs: chosen } = resultOf(end);
@@ -312,7 +320,8 @@ export const createDueList = (deps: DueListDeps) => {
         at,
       });
       if (isAuto && only === null && work?.kind === "done") {
-        lastDoneAt = { ...lastDoneAt, [scriptId]: at };
+        // One that the daily reset came into is of the day before (#675).
+        lastDoneAt = { ...lastDoneAt, [scriptId]: startedAt };
       }
       if (isOn) {
         show();

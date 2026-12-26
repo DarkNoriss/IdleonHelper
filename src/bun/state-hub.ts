@@ -4,6 +4,14 @@ import { getViewRpc } from "./main-window";
 
 const state: AppState = {
   dueList: { kind: "noSave" },
+  dailyAuto: {
+    isOn: false,
+    problem: null,
+    plan: "off",
+    isDayKnown: false,
+    canRunNow: false,
+    steps: [],
+  },
   queue: {
     engineState: "idle",
     runningItem: null,

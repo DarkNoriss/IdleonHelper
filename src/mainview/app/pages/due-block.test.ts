@@ -16,6 +16,7 @@ const entry = (given: Partial<DueEntry>): DueEntry => ({
   page: "world3/construction",
   spends: "nothing at all",
   state: "not due",
+  isByRun: false,
   why: ["the Flags still fill"],
   next: null,
   ...given,
