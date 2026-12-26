@@ -43,7 +43,16 @@ describe("the levels stored progress pays for", () => {
   it("need the two liquids that a click can take", () => {
     const both = liquid({ capLevel: at(0, 3), rateLevel: at(0, 3) });
     expect(planStoredLevels([both], [3.9]).clicks).toHaveLength(1);
-    expect(planStoredLevels([both], [1.9])).toMatchObject({ clicks: [] });
+    expect(planStoredLevels([both], [1.9])).toEqual({
+      state: "nothingToDo",
+      because: "tooLittleFree",
+      clicks: [],
+    });
+    expect(planStoredLevels([both], [null])).toEqual({
+      state: "unknown",
+      because: "freeUnread",
+      clicks: [],
+    });
   });
 
   it("leave the rest of the progress, never less than none", () => {
@@ -71,6 +80,7 @@ describe("the levels stored progress pays for", () => {
 describe("liquid that would run over", () => {
   const plan = (more: Partial<Overflow> = {}, liquids = [liquid()]) =>
     planOverflow(liquids, {
+      isOn: true,
       left: [100],
       caps: [120],
       hours: 3,
@@ -102,6 +112,17 @@ describe("liquid that would run over", () => {
       because: "equinoxTakesIt",
     });
     expect(plan({ overflowLevel: null }).state).toBe("unknown");
+  });
+
+  it("is left alone while that is switched off", () => {
+    expect(plan({ isOn: false })).toEqual({
+      state: "nothingToDo",
+      because: "switchedOff",
+      spends: [],
+    });
+    expect(plan({ isOn: false, overflowLevel: 6 }).because).toBe(
+      "equinoxTakesIt"
+    );
   });
 
   it("is not known while only a least cap is", () => {

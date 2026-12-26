@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { amountShown, shownAmount } from "./shown-amount";
+import { amountShown, shownAmount, shownStep } from "./shown-amount";
 
 describe("an amount as the game prints it", () => {
   it("is whole and rounded down under 1,000", () => {
@@ -32,6 +32,12 @@ describe("an amount as the game prints it", () => {
 });
 
 describe("what a printed amount stands for", () => {
+  it("can be over the true one by its last digit", () => {
+    expect([42.5, 999, 1000, 2110, 12_400, 1e6].map(shownStep)).toEqual([
+      0, 0, 10, 10, 100, 1e4,
+    ]);
+  });
+
   it("is at most a digit more than the true one", () => {
     expect(
       ["7", "2.11K", "10M", "3.47T", "1.2Q", "45QQ", "1.23e21"].map(amountShown)
