@@ -147,6 +147,25 @@ test("there the record stays while AUTO does not take a click", async () => {
   expect(run.left.get()).toMatchObject({ home: HOME, auto: "on" });
 });
 
+test("a stop there keeps the record, and says what AUTO was", async () => {
+  const run = setUp({
+    map: HOME,
+    onCall: (op) => {
+      // The only click there is the one on AUTO.
+      if (op === "click") {
+        throw new OperationCancelledError();
+      }
+    },
+  });
+  await expect(run.bring()).rejects.toBeInstanceOf(OperationCancelledError);
+  expect(run.state).toMatchObject({ map: HOME, auto: "off" });
+  expect(run.left.get()).toMatchObject({ home: HOME, auto: "on" });
+  expect(run.logs.at(-1)).toMatch(
+    /^warn: stopped with the character on .*AUTO was on/
+  );
+  expect(run.logs.at(-1)).toContain(WAY_HOME_TEXT);
+});
+
 test("a character that was moved since stays there, with AUTO as it is", async () => {
   const run = setUp({ map: ELSEWHERE });
   await run.bring();

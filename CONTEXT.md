@@ -364,7 +364,7 @@ The Sushi Station **Script** mode that plays the whole minigame for the player, 
 _Avoid_: Autopilot, bot
 
 **Cycle**:
-One **Run** of **Auto**: take the character to the World 7 town, open the station, shop, **Cook**, **Merge**, park, pick the time of the next **Cycle** from what will next be worth doing, and bring the character back to its map with AUTO as it was.
+One **Run** of **Auto**: take the character to the World 7 town, open the station, shop, **Cook**, **Merge**, park, pick the time of the next **Cycle** from what will next be worth doing, and bring the character back to its map with AUTO as it was. When the next **Cycle** is due within 5 minutes and nothing else in the Queue has its turn before it, the character stays in the town, and a later **Cycle** brings it back (ADR 0116).
 _Avoid_: Loop, tick, session
 
 **Cycle summary**:
@@ -380,7 +380,7 @@ What **Auto** publishes of the **Cycle** it is playing, or the one that just end
 _Avoid_: Live plan, live state, progress
 
 **Left character**:
-A character that a **Run** of the Sushi Station took off its map and did not bring back, because it was stopped or could not. Where it belongs and what AUTO was are kept for 24 hours, and the way home follows that: by the next **Cycle**, or by the page's "home", which plays nothing.
+A character that a **Run** of the Sushi Station took off its map and did not bring back, because it was stopped or could not, or because it stays in the town for the next **Cycle** (ADR 0116). Where it belongs and what AUTO was are kept for 24 hours, and the way home follows that: by the next **Cycle**, or by the page's "home", which plays nothing.
 _Avoid_: Stranded character (**Stranded sushi** is something else), lost character
 
 **Stop at home**:

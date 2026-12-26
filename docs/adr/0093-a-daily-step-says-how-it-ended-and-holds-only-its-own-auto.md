@@ -14,6 +14,13 @@ A **Run** that the **Queue** calls completed may have done nothing: the Autos ca
 
 A step can also say **more today**: this Run is over and the step is not. Its item comes back at the time it asked for and goes first in line then; the next step waits until it has ended. The hunt needs it (ADR 0094). How often is the step's own limit, never the plan's.
 
+A step can also say that **the character is away**: another Auto has it off its map, so this Run did not begin the work (`away`, #758, ADR 0116). That is no failed try. The step waits, the other steps go on, and it is asked for again when its Run said. Unlike "more today" it holds nobody up and does not go first.
+
+- **Its Auto stays held between the asks**, as the step has not ended, also when an earlier Run did a part of it: an own look of the Auto would race the plan's ask.
+- **The number of asks has no cap.** When the other Auto never brings the character home, the step is asked for every 5 to 60 minutes until the new Game day, or by the button's plan until that plan ends: 4 hours after the press at the latest, and sooner when no Run of it could start for 30 minutes (ADR 0091). Such a Run sends no input for the step's work.
+- **An Auto that is taken out meanwhile stays off** (ADR 0091): its step is skipped, by the button's plan too. Turning the Daily Auto on and switching the step on ask for a waiting step at once. So does "run today's now", when it can be pressed: while a plan plays and only such steps are left, the button is disabled, and the step is asked for when its Run said.
+- **"Did not begin" is not always "did nothing".** Minehead can finish a game that stood before it finds the character away. The Due list takes an away Run for none, so it does not show that game as finished until the next Save.
+
 A failed step is noted and the next one runs. After the last step each failed one is tried once more, unless it says that another try today is not safe. After that it is left to its Auto's own waits, and the day says "failed".
 
 A long step is never cut off from outside: a cancelled Run leaves the character where it stands. Each step has its own limit and ends where that is safe. The plan only shows that it is late. Only the player ends the plan (ADR 0091).
