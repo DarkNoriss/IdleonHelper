@@ -240,6 +240,20 @@ const pricesText = (prices: Price[], cost: Cost): string =>
 
 const NOTHING_LESS: Spent = { particles: 0, liquids: [] };
 
+/** How much less of each liquid the game shows than was thought. */
+const liquidsLess = (
+  shown: readonly (readonly [liquid: number, have: string])[],
+  liquids: AlchemyData["liquids"]
+): { liquid: number; amount: number }[] =>
+  shown.flatMap(([liquid, have]) => {
+    const thought = liquids[liquid];
+    const amount =
+      thought === null || thought === undefined || thought === "locked"
+        ? 0
+        : thought.amount - amountShown(have);
+    return amount > 0 ? [{ liquid, amount }] : [];
+  });
+
 /** How much less of its material and liquids the game shows than was thought;
  *  null when it is not less. */
 const holdsLess = (
@@ -265,19 +279,6 @@ const holdsLess = (
       }
     : null;
 };
-
-const liquidsLess = (
-  shown: readonly (readonly [liquid: number, have: string])[],
-  liquids: AlchemyData["liquids"]
-): { liquid: number; amount: number }[] =>
-  shown.flatMap(([liquid, have]) => {
-    const thought = liquids[liquid];
-    const amount =
-      thought === null || thought === undefined || thought === "locked"
-        ? 0
-        : thought.amount - amountShown(have);
-    return amount > 0 ? [{ liquid, amount }] : [];
-  });
 
 // ── The job ─────────────────────────────────────────────────────────────────
 
@@ -471,9 +472,13 @@ const createBuyer = (
       return;
     }
     if (needsTags && held < FULL_SET_OF_TAGS) {
-      tags = await shop.fill(tags, upgrade.tagsPrice, (count) => {
-        done.tags += count;
-      });
+      tags = await shop.fill(
+        { held, boughtToday: alchemy.tagsBoughtToday },
+        upgrade.tagsPrice,
+        (count) => {
+          done.tags += count;
+        }
+      );
       ({ held } = tags);
       ready = await offerOf(bubble, known, alchemy, held);
       if (ready === null) {

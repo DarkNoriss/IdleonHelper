@@ -3,6 +3,7 @@
 // from a worker. Only a row's own button starts a Script.
 import { type ReactNode, useState } from "react";
 import { Alert } from "@/components/terminal/alert";
+import { SmBtn } from "@/components/terminal/sm-btn";
 import { useTickingAge } from "@/hooks/use-ticking-age";
 import { fmtAge } from "@/lib/format-age";
 import { bubbleLabel } from "@/shared/alchemy/bubble-labels";
@@ -205,10 +206,23 @@ const PricesOff = ({ off }: { off: readonly AlchemyPriceOff[] }) => (
   </Alert>
 );
 
+/** Shown until it is read. */
+const PicksGone = ({ onRead }: { onRead: () => void }) => (
+  <Alert className="mb-0 flex items-center justify-between gap-3">
+    <span>
+      The Bubbles you picked for upgrades are no longer used. The Bubble goals
+      take their place: they are under Particle upgrades
+    </span>
+    <SmBtn onClick={onRead}>ok</SmBtn>
+  </Alert>
+);
+
 type GameProps = {
   /** The button that runs a row's job once. */
   buttons?: Partial<Record<RowKey, ReactNode>>;
   pricesOff?: readonly AlchemyPriceOff[];
+  /** With Bubbles picked in an older version: forgets them. */
+  onPicksGone?: () => void;
 };
 
 const NO_BUTTONS: NonNullable<GameProps["buttons"]> = {};
@@ -219,6 +233,7 @@ export const AlchemyView = ({
   opened = "particles",
   buttons = NO_BUTTONS,
   pricesOff = [],
+  onPicksGone,
   ...props
 }: ViewProps &
   GameProps & {
@@ -240,6 +255,7 @@ export const AlchemyView = ({
           The day could not be planned from this Save
         </Alert>
       )}
+      {onPicksGone && <PicksGone onRead={onPicksGone} />}
       {pricesOff.length > 0 && <PricesOff off={pricesOff} />}
       <LeftToYou alchemy={alchemy} state={state} />
       <div className="overflow-hidden rounded-[5px] border border-border bg-panel">

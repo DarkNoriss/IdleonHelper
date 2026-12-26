@@ -1,4 +1,3 @@
-import { alchemyUpgrade } from "./alchemy-upgrade/index";
 import { alchemy } from "./alchemy/index";
 import weeklyBattleRun from "./weekly-battle";
 
@@ -8,4 +7,4 @@ export {
   weeklyBattleOnChange,
 } from "./weekly-battle";
 
-export const world2Scripts = [weeklyBattleRun, alchemyUpgrade, alchemy];
+export const world2Scripts = [weeklyBattleRun, alchemy];

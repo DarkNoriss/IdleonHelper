@@ -24,6 +24,7 @@ import {
   readPanelParts,
   readParticlePart,
   readPrices,
+  upgradePoint,
 } from "./alchemy-screen";
 
 const enough = (have: string, need: string): Price => ({
@@ -219,6 +220,22 @@ describe("the panel of a Bubble", () => {
       return `${bubble.cauldron} ${pageOf(bubble)} ${x},${y}`;
     });
     expect(new Set(places).size).toBe(BUBBLES.length);
+  });
+
+  test("takes the click for an upgrade clear of the USE of the fragments", () => {
+    // By the game's code UPGRADE is 254 to 334 from the corner and 160 to 205
+    // below it, and USE 151 to 199.
+    const cauldrons = new Set<string>();
+    for (const bubble of BUBBLES) {
+      const corner = panelCorner(bubble);
+      const { x, y } = upgradePoint(bubble);
+      expect(x - corner.x).toBeGreaterThanOrEqual(254);
+      expect(x - corner.x).toBeLessThan(254 + 80 / 3 + 1);
+      expect(y - corner.y).toBeGreaterThan(160);
+      expect(y - corner.y).toBeLessThan(205);
+      cauldrons.add(bubble.cauldron);
+    }
+    expect(cauldrons.size).toBe(4);
   });
 
   test("tells a prismatic Bubble by the fragments it does not show", () => {

@@ -12,6 +12,7 @@ import {
 import { SIGILS } from "@/shared/alchemy/sigils";
 import { account, at, known, liquid } from "@/shared/alchemy/testing/account";
 import { VIALS } from "@/shared/alchemy/vials";
+import { hasOldBubblePicks } from "@/store/ui-prefs";
 import type { AlchemyData } from "@/types/alchemy";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
 import { AlchemyPage, AlchemyView, type RowKey } from "./alchemy-page";
@@ -791,6 +792,20 @@ describe("what the Script brings to the page", () => {
     const row = html.split('data-row="particles"')[1]!.split("data-row=")[0]!;
     expect(row).toContain("Only this, once");
     expect(html.split("Only this, once")).toHaveLength(2);
+  });
+
+  it("says that the goals replace the picks, only to who had some", () => {
+    const said = "The Bubble goals take their place";
+    expect(withGame({ onPicksGone: () => {} })).toContain(said);
+    expect(withGame({})).not.toContain(said);
+    const picks = (power: unknown) => ({
+      selections: { power, quicc: [], highIq: [], kazam: null },
+    });
+    expect(hasOldBubblePicks(picks(["ui/power/roid_ragin"]))).toBe(true);
+    // As the oldest versions kept it.
+    expect(hasOldBubblePicks(picks("ui/power/roid_ragin"))).toBe(true);
+    expect(hasOldBubblePicks(picks([]))).toBe(false);
+    expect(hasOldBubblePicks(undefined)).toBe(false);
   });
 
   it("warns of a price that was not the one worked out", () => {

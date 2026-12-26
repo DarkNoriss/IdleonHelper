@@ -10,6 +10,7 @@ import { closePanels } from "../../game-nav/world-map";
 import { alchemyMemory } from "./app-memory";
 import { type BubblesDeps, runBubbles } from "./bubbles-mode";
 import { type ParticlesDeps, runParticles } from "./particles-mode";
+import type { AlchemyRequest } from "./planning-job";
 import { createAlchemyPlanning, PLANNING_WORKER_FILE } from "./planning-thread";
 import type { AlchemyLog } from "./way-in";
 
@@ -54,7 +55,8 @@ export default defineScript<AlchemyArgs, undefined>({
         closeMessage: () => closeLavaMessage(game, token, log),
         closePanels: () => closePanels(game, token, log),
         memory: alchemyMemory,
-        plan: (request) => planning.answer(request, token),
+        plan: <Request extends AlchemyRequest>(request: Request) =>
+          planning.answer(request, token),
       };
       await (mode === "particles" ? runParticles : runBubbles)(
         deps,
