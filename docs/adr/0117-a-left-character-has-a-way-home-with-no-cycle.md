@@ -11,7 +11,7 @@ Two modes of the Sushi **Script** play nothing and follow the record: `home`, by
 - **On a map of the record**: the station is closed, the character goes to its own map, AUTO is set to what the record says, and the record is removed.
 - **On its own map already** (a Game restart can put it there): only AUTO is set. That needs no teleport, so the teleport bane or a form does not keep it from being done.
 - **On any other map**: it was moved since. It stays, AUTO is left alone, and the record is dropped with a warning that names what AUTO was.
-- **No record**: no input, and the log says so.
+- **No record**: no input, and the log says so. But a **Run** that a freeze cut off can have kept its way home in memory with no record left: that is followed first, and brings the character home.
 
 Nothing is sent, and the record stays, when another character is in play, when Research or Minehead has the character by the order of ADR 0115, or when no Save of a restarted game came. The record also stays when a teleport would do harm or the way home fails.
 
@@ -19,7 +19,7 @@ The page shows the button, with where the character was left, only while a recor
 
 ## Stop at home
 
-While **Auto** is in the **Queue** the page has "stop at home" instead. It gives the **Queue item** the args of `last` and asks for that **Run** next. The **Cycle** in progress keeps its own args and plays to its end; `last` comes right after it, before what waits in the **Queue** (only a step that the Daily plan asks for after the press goes first), and the item is out. Between two **Cycles** `last` comes at once. So:
+While **Auto** is in the **Queue** the page has "stop at home" instead. It gives the **Queue item** the args of `last` and asks for that **Run** next. The **Cycle** in progress keeps its own args and plays to its end; `last` comes right after it, before what waits in the **Queue** (only a step that the Daily plan asks for after the press goes first), and the item is out. Between two **Cycles** `last` comes at once. An **Auto** that an app start brought back waits for a new Save first (ADR 0091), and so does its `last`; the × on the auto button still takes it out meanwhile. So:
 
 - The moment of the press does not matter: no **Cycle** starts after it.
 - A **Cycle** that failed or froze and left the character away is followed by a way home, not by another **Cycle**.
@@ -51,7 +51,8 @@ Merge, wind, park and upgrade write the record, go to the town, work, put MOVE m
 - A one-use mode costs a teleport each way, and needs a Save, `park` too: without one the character's map is not known.
 - After a Game restart a one-use mode waits for a Save the restarted game wrote, 6 minutes at most, as a **Cycle** does.
 - "stop at home" cannot be taken back; **Auto** is started again instead.
-- A pause after "stop at home", while the item's very first **Cycle** still plays, ends the item, since it is no **Auto** any more and never came back before. The character stays where it is, and the button brings it home.
+- A pause after "stop at home" ends the item when the **Cycle** in progress is its first since the app started: it is no **Auto** any more, and the **Queue** remembers only in memory which items have come back before. `last` does not play then. The character stays where it is; the record and the page's "home" remain.
+- Known: a record that grows older than 24 hours leaves the page without a word. The warning that names the character's own map and what AUTO was is logged only when something reads the record next: a **Run**, another Auto, or the next app start.
 - Between a hard stop and the button nobody waits for the record (ADR 0115): an Auto that runs then can take the town for the character's own map. The record still stands, and the button still brings the character home.
 
 ## Not verified
