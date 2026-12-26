@@ -1,6 +1,6 @@
 # The Daily Auto is an ordered plan on the Queue, not a Script of its own
 
-_#616 of map #615. The Queue's two abilities are built (#671), and Construction Auto can do Buildings, Flags or Jewel Cogs alone (#672); nothing in the app asks for either yet, and the rest is not built. Amends ADR 0012: the Queue still takes turns, with one exception. Changed by ADR 0092 (#631): the **Daily plan** is the end of the **Due list**, not all that the Daily Auto plays._
+_#616 of map #615. The Queue's two abilities are built (#671), and Construction Auto can do Buildings, Flags or Jewel Cogs alone (#672); the **Daily Auto** asks for the **Daily steps** (#675), the short entries are not played yet (#676). Amends ADR 0012: the Queue still takes turns, with one exception. Changed by ADR 0092 (#631): the **Daily plan** is the end of the **Due list**, not all that the Daily Auto plays._
 
 The long things to do each day should be played in a fixed order, but the **Queue** keeps none between Autos: it runs the first due **Queue item**, and one that comes back goes to the end. The **Daily Auto** is a small module in the main process that plays the **Due list**: short entries whenever they are due (ADR 0092), and once each **Game day** the **Daily plan**. For each it asks the Queue to run that entry's item, waits for how that **Run** ended, and goes on. It sends no input to the game, and each Auto stays a Script with its own Queue item.
 
