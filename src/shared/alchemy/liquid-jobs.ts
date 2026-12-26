@@ -52,14 +52,19 @@ const open = (liquids: Liquids): { liquid: number; saved: SavedLiquid }[] =>
   );
 
 /** The clicks that cost next to nothing and bring levels already paid. `free` is
- *  what this job may take of each liquid. */
+ *  what this job may take of each liquid; null is not known. */
 export const planStoredLevels = (
   liquids: Liquids,
   free: readonly (number | null)[]
-): JobState<"noneStored" | "unread"> & { clicks: StoredClick[] } => {
+): JobState<"noneStored" | "tooLittleFree" | "freeUnread" | "unread"> & {
+  clicks: StoredClick[];
+} => {
   const clicks: StoredClick[] = [];
   const left = [...free];
   let unread = liquids.includes(null);
+  /** Levels are paid, but no click for them can be. */
+  let isFreeUnread = false;
+  let isTooLittle = false;
   for (const { liquid, saved } of open(liquids)) {
     for (const upgrade of UPGRADES) {
       const { level, progress } = saved[LEVEL_OF[upgrade]];
@@ -73,13 +78,23 @@ export const planStoredLevels = (
         rest -= liquidLevelPrice(level + levels);
         levels++;
       }
+      if (levels === 0) {
+        continue;
+      }
+      const mayTake = left[liquid] ?? null;
+      if (mayTake === null) {
+        isFreeUnread = true;
+        continue;
+      }
       const needed = Math.min(
         Math.ceil(levels / LEVELS_A_CLICK),
-        Math.floor((left[liquid] ?? 0) / MOST_LIQUID_A_CLICK)
+        Math.floor(mayTake / MOST_LIQUID_A_CLICK)
       );
       if (needed > 0) {
-        left[liquid]! -= needed * MOST_LIQUID_A_CLICK;
+        left[liquid] = mayTake - needed * MOST_LIQUID_A_CLICK;
         clicks.push({ liquid, upgrade, levels, clicks: needed });
+      } else {
+        isTooLittle = true;
       }
     }
   }
@@ -89,7 +104,12 @@ export const planStoredLevels = (
       ? { state: "todo", because: null }
       : unread
         ? { state: "unknown", because: "unread" }
-        : { state: "nothingToDo", because: "noneStored" }),
+        : isFreeUnread
+          ? { state: "unknown", because: "freeUnread" }
+          : {
+              state: "nothingToDo",
+              because: isTooLittle ? "tooLittleFree" : "noneStored",
+            }),
   };
 };
 
@@ -100,6 +120,8 @@ const OVERFLOW_A_LEVEL = 9;
 const OVERFLOW_ENOUGH = 50;
 
 export type Overflow = {
+  /** Whether the player lets it be spent. */
+  isOn: boolean;
   /** After all other jobs. */
   left: readonly (number | null)[];
   /** The real caps, as the game shows them; null while only a least one is
@@ -113,7 +135,11 @@ export type Overflow = {
 };
 
 export type OverflowPlan = JobState<
-  "equinoxTakesIt" | "nothingRunsOver" | "capUnread" | "equinoxUnread"
+  | "equinoxTakesIt"
+  | "switchedOff"
+  | "nothingRunsOver"
+  | "capUnread"
+  | "equinoxUnread"
 > & {
   spends: { liquid: number; upgrade: LiquidUpgrade; amount: number }[];
 };
@@ -121,13 +147,16 @@ export type OverflowPlan = JobState<
 /** Liquid that would run over until the next look, and nothing else. */
 export const planOverflow = (
   liquids: Liquids,
-  { left, caps, hours, overflowLevel, dearest }: Overflow
+  { isOn, left, caps, hours, overflowLevel, dearest }: Overflow
 ): OverflowPlan => {
+  if (OVERFLOW_A_LEVEL * (overflowLevel ?? 0) >= OVERFLOW_ENOUGH) {
+    return { state: "nothingToDo", because: "equinoxTakesIt", spends: [] };
+  }
+  if (!isOn) {
+    return { state: "nothingToDo", because: "switchedOff", spends: [] };
+  }
   if (overflowLevel === null) {
     return { state: "unknown", because: "equinoxUnread", spends: [] };
-  }
-  if (OVERFLOW_A_LEVEL * overflowLevel >= OVERFLOW_ENOUGH) {
-    return { state: "nothingToDo", because: "equinoxTakesIt", spends: [] };
   }
   const spends: OverflowPlan["spends"] = [];
   let unread = liquids.includes(null);

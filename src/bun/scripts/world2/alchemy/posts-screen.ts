@@ -163,7 +163,7 @@ const readPicked = async (
 };
 
 /** The game, with the hash of the Frame that was read last. */
-const withFrame = (game: ScreenDeps["game"]) => {
+export const withFrame = (game: ScreenDeps["game"]) => {
   let last: string | undefined;
   const watched: ScreenDeps["game"] = {
     ...game,
@@ -273,7 +273,7 @@ const press = async (
 
 /** Where to go to come back to a tab: never Pay 2 Win, where a late click on
  *  the fourth cauldron or liquid would lie on a button that takes coins. */
-const BESIDE = {
+export const BESIDE = {
   brewing: "liquid",
   liquid: "brewing",
   payToWin: "liquid",

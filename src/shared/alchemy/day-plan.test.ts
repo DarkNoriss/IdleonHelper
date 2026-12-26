@@ -55,7 +55,8 @@ describe("the liquid of a day", () => {
           storage: { Copper: 100 },
           liquids: [liquid({ amount }), liquid(), liquid(), liquid()],
         },
-        { caps: [10, 100, 100, 100] }
+        { caps: [10, 100, 100, 100] },
+        { ...DEFAULT_ALCHEMY_WISHES, poursOverflow: true }
       ).overflow;
     // 13 less 3 for the Vial is just the cap.
     expect(over(13).spends).toEqual([]);

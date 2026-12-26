@@ -608,6 +608,18 @@ describe("Liquids", () => {
       "no stored progress to turn into levels · the Equinox upgrade takes"
     );
   });
+
+  it("has a switch for what would run over, which starts off", () => {
+    const { overflowLevel: _, ...rest } = account();
+    const some = { ...rest, overflowLevel: 0 };
+    expect(row("liquids", some)).toContain("that is switched off");
+    const box = (more: Partial<AlchemySettings> = {}) =>
+      markup(some, { opened: "liquids", more })
+        .match(/<input[^>]*type="checkbox"[^>]*>/g)!
+        .map((one) => one.includes("checked"));
+    expect(box()).toEqual([false]);
+    expect(box({ poursOverflow: true })).toEqual([true]);
+  });
 });
 
 describe("Vial levels", () => {
