@@ -228,6 +228,31 @@ describe("without lab bonus 12", () => {
   });
 });
 
+describe("a character that cannot be moved now", () => {
+  it("keeps its place, and that one counts as taken", () => {
+    // One at a cauldron that is done would else go to Sigil 5 too.
+    const workers: [number, AlchemyPost][] = [
+      [50, CAULDRON(2)],
+      [49, SIGIL(5)],
+      [48, "none"],
+    ];
+    expect(after(input(workers))).toEqual([SIGIL(5), SIGIL(5), SIGIL(5)]);
+    expect(after(input(workers, { stays: [0] }))).toEqual([
+      CAULDRON(2),
+      SIGIL(5),
+      SIGIL(5),
+    ]);
+    const full = input([...crew(4, SIGIL(5)), [10, "none"]], { stays: [0] });
+    expect(after(full)).toEqual([
+      SIGIL(5),
+      SIGIL(5),
+      SIGIL(5),
+      SIGIL(5),
+      SIGIL(0),
+    ]);
+  });
+});
+
 describe("a place that is needed", () => {
   it("is left by one who has nothing better to do", () => {
     // Two idle ones fill the cauldron, and the best is not among them.

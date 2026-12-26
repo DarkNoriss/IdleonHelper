@@ -312,13 +312,16 @@ export const createDueList = (deps: DueListDeps) => {
       // What the Run says it did, before what it was asked for.
       const only = chosen ?? jobs ?? null;
       const at = now();
-      ends.push({
-        scriptId,
-        mode: isAuto ? null : mode,
-        jobs: only,
-        work,
-        at,
-      });
+      // One that did nothing changes nothing in the list.
+      if (work?.kind !== "away") {
+        ends.push({
+          scriptId,
+          mode: isAuto ? null : mode,
+          jobs: only,
+          work,
+          at,
+        });
+      }
       if (isAuto && only === null && work?.kind === "done") {
         // One that the daily reset came into is of the day before (#675).
         lastDoneAt = { ...lastDoneAt, [scriptId]: startedAt };

@@ -7,6 +7,7 @@ import { CAULDRON_PANELS, LIQUID_PANELS } from "./panels";
 import { SIGIL_PANEL, sigilPanel, sigilPoint } from "./pay-to-win-screen";
 import {
   CAULDRON_POINTS,
+  keepOffPanels,
   LIQUID_POINTS,
   pickStation,
   postKey,
@@ -15,11 +16,12 @@ import {
   turnList,
 } from "./posts-screen";
 import { createAlchemySim, type SimOptions } from "./testing/alchemy-sim";
-import { CannotTell } from "./way-in";
+import { CannotTell, CLAIM_FROM_Y } from "./way-in";
 
 const SIGIL = (sigil: number): Station => ({ at: "sigil", sigil });
 const known = (least: number) => ({ least, most: least });
 
+/** Without `keepOffPanels`: what is picked must be right by itself. */
 const setUp = (options: Partial<SimOptions> = {}) =>
   createAlchemySim({
     save: null,
@@ -71,10 +73,14 @@ describe("where it clicks", () => {
     }
   });
 
-  test("never where the daily gift bar can stand", () => {
-    for (const { x, y } of [...CAULDRON_POINTS, ...LIQUID_POINTS]) {
-      expect(x > 143 && x < 275 && y >= 430).toBe(false);
-    }
+  test("near the daily gift bar with Sigils 16 to 18 only", () => {
+    const isNear = ({ x, y }: { x: number; y: number }) =>
+      x > 143 && x < 275 && y >= CLAIM_FROM_Y;
+    expect([...CAULDRON_POINTS, ...LIQUID_POINTS].filter(isNear)).toEqual([]);
+    const sigils = Array.from({ length: 24 }, (_, sigil) => sigil);
+    expect(sigils.filter((sigil) => isNear(sigilPoint(sigil)))).toEqual([
+      15, 16, 17,
+    ]);
   });
 });
 
@@ -105,6 +111,84 @@ describe("what is picked", () => {
       expect(game.state.clicks).not.toContain("place");
     }
   );
+
+  // The point of the second one lies on BREW, DECANT or a box of the first.
+  const OVER = [
+    ["cauldron", 0, 2, "brew"],
+    ["cauldron", 3, 2, "box"],
+    ["liquid", 3, 2, "decant"],
+    ["liquid", 1, 2, "box"],
+  ] as const;
+  const stationAt = (at: "cauldron" | "liquid", i: number): Station =>
+    at === "cauldron" ? { at, cauldron: i } : { at, liquid: i };
+
+  test.each(OVER)(
+    "a title covered for one look, with the closing click lost: %s %d before %d, no %s",
+    async (at, first, second) => {
+      let covers = 0;
+      const isClosing = (clicks: string[]) =>
+        clicks.filter((one) => one === `${at} ${first}`).length === 2;
+      const game = setUp({
+        loses: (click, nth) => click === `${at} ${first}` && nth === 2,
+        covered: (read, { clicks }) =>
+          read === at && isClosing(clicks) && covers++ === 0,
+      });
+      await pickStation(game.deps, stationAt(at, first));
+      await pickStation(game.deps, stationAt(at, second));
+      expect(covers).toBeGreaterThan(0);
+      expect(pickedIn(game)).toBe(`${at} ${second}`);
+      expect(game.state.poured).toEqual([]);
+      expect(game.state.clicks).not.toContain("place");
+    }
+  );
+
+  test.each(OVER)(
+    "a title that stays covered: %s %d before %d, nothing more is clicked",
+    async (at, first, second) => {
+      let isCovered = false;
+      const game = setUp({ covered: (read) => isCovered && read === at });
+      await pickStation(game.deps, stationAt(at, first));
+      isCovered = true;
+      const before = game.state.clicks.length;
+      await expect(
+        pickStation(game.deps, stationAt(at, second))
+      ).rejects.toBeInstanceOf(CannotTell);
+      expect(game.state.clicks.length).toBe(before);
+    }
+  );
+
+  test.each(OVER)(
+    "%s %d, then a click at the point of %d: held back from the %s",
+    async (at, first, second, what) => {
+      let isCovered = false;
+      const game = setUp({ covered: (read) => isCovered && read === at });
+      const { game: guarded } = keepOffPanels(game.deps);
+      const point = (at === "cauldron" ? CAULDRON_POINTS : LIQUID_POINTS)[
+        second
+      ]!;
+      await pickStation(game.deps, stationAt(at, first));
+      const before = game.state.clicks.length;
+      for (isCovered of [false, true]) {
+        await expect(guarded.click(point)).rejects.toBeInstanceOf(CannotTell);
+        await expect(
+          guarded.drag({ x: 10, y: 10 }, point)
+        ).rejects.toBeInstanceOf(CannotTell);
+      }
+      expect(game.state.clicks.length).toBe(before);
+      // What it is held back from, on this fake Game.
+      await game.deps.game.click(point);
+      expect(game.state.poured).toEqual([what]);
+    }
+  );
+
+  test("held back from nothing when no panel is over it", async () => {
+    const game = setUp();
+    const deps = keepOffPanels(game.deps);
+    for (const i of [0, 1, 2, 3, 1, 0, 2, 0, 3, 2, 1, 3, 0]) {
+      await pickStation(deps, stationAt("cauldron", i));
+      expect(pickedIn(game)).toBe(`cauldron ${i}`);
+    }
+  });
 
   test("what is picked already is not clicked", async () => {
     const game = setUp();
@@ -147,7 +231,10 @@ describe("a character", () => {
   test("on the second page: the list is turned first", async () => {
     const game = setUp();
     await pickStation(game.deps, SIGIL(3));
-    expect(await sendCharacter(game.deps, 10, SIGIL(3))).toEqual(SIGIL(3));
+    expect(await sendCharacter(game.deps, 10, "none", SIGIL(3))).toEqual({
+      post: SIGIL(3),
+      clicks: 1,
+    });
     expect(game.state.listPage).toBe(2);
     expect(game.state.posts.map(postKey).indexOf("sigil 3")).toBe(10);
     expect((await turnList(game.deps, 1)).page).toBe(1);
@@ -156,7 +243,20 @@ describe("a character", () => {
   test("that is there already is not clicked: that would take it off", async () => {
     const game = setUp({ posts: [SIGIL(3)] });
     await pickStation(game.deps, SIGIL(3));
-    expect(await sendCharacter(game.deps, 0, SIGIL(3))).toEqual(SIGIL(3));
+    expect(await sendCharacter(game.deps, 0, "none", SIGIL(3))).toEqual({
+      post: SIGIL(3),
+      clicks: 0,
+    });
+    expect(game.state.clicks).not.toContain("character 0");
+  });
+
+  test("that the list has elsewhere than expected is not clicked", async () => {
+    const game = setUp({ posts: [SIGIL(5)] });
+    await pickStation(game.deps, SIGIL(3));
+    expect(await sendCharacter(game.deps, 0, "none", SIGIL(3))).toEqual({
+      post: SIGIL(5),
+      clicks: 0,
+    });
     expect(game.state.clicks).not.toContain("character 0");
   });
 
@@ -168,7 +268,7 @@ describe("a character", () => {
         game.state.picked = null;
       }
       await expect(
-        sendCharacter(game.deps, 0, SIGIL(3))
+        sendCharacter(game.deps, 0, "none", SIGIL(3))
       ).rejects.toBeInstanceOf(CannotTell);
     }
     expect(game.state.clicks).not.toContain("character 0");
@@ -178,9 +278,9 @@ describe("a character", () => {
     const full = Array.from({ length: 4 }, () => SIGIL(3));
     const game = setUp({ posts: [...full, "none"] });
     await pickStation(game.deps, SIGIL(3));
-    await expect(sendCharacter(game.deps, 4, SIGIL(3))).rejects.toThrow(
-      "all places there may be taken"
-    );
+    await expect(
+      sendCharacter(game.deps, 4, "none", SIGIL(3))
+    ).rejects.toThrow("all places there may be taken");
     expect(game.state.posts.map(postKey)).toEqual([
       ...full.map(postKey),
       "none",
