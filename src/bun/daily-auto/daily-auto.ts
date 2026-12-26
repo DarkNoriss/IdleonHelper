@@ -130,6 +130,10 @@ const mayFollow = ({ state, mayTryAgain, failures }: StepRecord): boolean =>
 const isLeftOver = ({ state, mayTryAgain }: StepRecord): boolean =>
   state === "skipped" || (state === "failed" && mayTryAgain);
 
+/** It waits after a Run that did a part of it, not for its first one. */
+const waitsAsPart = ({ state, parts, endedAt }: StepRecord): boolean =>
+  state === "waiting" && (parts ?? 0) > 0 && endedAt !== null;
+
 const WAITS_FOR_SAVE =
   "a Run did a part of it; a later Save shows what is left";
 const WAITS_FOR_OTHER = "it waits for what else of its Script is in the Queue";
@@ -1273,16 +1277,12 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     if (part !== undefined && (isBesideOther || !part.besideOther)) {
       // What it left can be the other's, so not by the Save that it was asked
       // by: it would come again and again.
-      const isByLaterSave = receivedAt > part.at;
       const isDueAnew =
         entry?.state === "due" &&
-        isByLaterSave &&
+        receivedAt > part.at &&
         now() >= part.at + PARTLY_WAIT_MS;
       const isShownDone =
-        !isBesideOther &&
-        entry?.state === "not due" &&
-        isByLaterSave &&
-        !entry.isByRun;
+        !isBesideOther && entry?.state === "not due" && !entry.isByRun;
       if (!isDueAnew && !isShownDone) {
         notes.set(step.id, isBesideOther ? WAITS_FOR_OTHER : WAITS_FOR_SAVE);
         return "other";
@@ -1359,6 +1359,17 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
   const playSteps = (settled: ReadyList): void => {
     waitsForSettings = false;
     behind.clear();
+    // Also while another step goes on later, which holds the others up.
+    for (const step of steps) {
+      if (
+        isOnFor(step) &&
+        !passedOver.has(step.id) &&
+        waitsAsPart(recordOf(kept.day, step)) &&
+        verdictOf(step, settled) === "other"
+      ) {
+        behind.add(step.id);
+      }
+    }
     for (;;) {
       const next = choose();
       if (next === null) {
@@ -1541,6 +1552,11 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
             ),
           },
         };
+        for (const [id, step] of Object.entries(kept.day?.steps ?? {})) {
+          if (waitsAsPart(step)) {
+            partly.set(id, { at: step.endedAt ?? 0, besideOther: false });
+          }
+        }
       } catch (error) {
         log(
           "error",
@@ -1719,7 +1735,9 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
           isOnFor(step) &&
           !passedOver.has(step.id) &&
           !behind.has(step.id) &&
-          isOpen(recordOf(day, step))
+          isOpen(recordOf(day, step)) &&
+          // It had its turn, and the plan can be hours with another step.
+          !waitsAsPart(recordOf(day, step))
       );
     },
 

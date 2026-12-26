@@ -317,6 +317,7 @@ describe("the Daily plan", () => {
     app.save(1600, DAY_S - 1600);
     await advance(1000);
     expect(app.step("bake").state).toBe("waiting");
+    expect(app.step("bake").why).toContain("a later Save");
     app.byRun.clear();
     app.save(1900, DAY_S - 1900);
     await advance(1000);
@@ -337,6 +338,57 @@ describe("the Daily plan", () => {
     await advance(5000);
     expect(app.ran).toEqual([...IDS, "bake"]);
     expect(app.step("bake").state).toBe("done");
+  });
+
+  const moreToday = { kind: "moreToday", why: "the oven is full" } as const;
+
+  test("a step that did a part does not hold its Auto while another says more today, and a later Save closes it", async () => {
+    const app = await startToday({
+      ends: {
+        bake: [{ onlyJobs: ["bread"] }],
+        sweep: Array(20).fill(moreToday),
+      },
+    });
+    app.daily.setOn(true);
+    await advance(5 * MINUTE);
+    expect(app.held("bake")).toBe(false);
+    expect(app.steps()).toMatchObject({ bake: "waiting", sweep: "goesOn" });
+    // What had no turn yet still is.
+    expect(app.held("paint")).toBe(true);
+    const plays = app.ran.filter((id) => id === "bake").length;
+    // Its Auto comes back an hour after its Run.
+    await advance(HOUR);
+    expect(app.ran.filter((id) => id === "bake")).toHaveLength(plays + 1);
+    expect(app.steps()).toMatchObject({ bake: "waiting", sweep: "goesOn" });
+    app.says.bake = "not due";
+    app.save(5300, DAY_S - 5300);
+    await advance(1000);
+    expect(app.steps()).toMatchObject({ bake: "nothingDue", sweep: "goesOn" });
+  });
+
+  test("nor does it after an app start, and it still waits for a later Save", async () => {
+    const ends = {
+      bake: [{ onlyJobs: ["bread"] }],
+      sweep: Array(20).fill(moreToday),
+    };
+    const first = await startToday({ ends });
+    first.daily.setOn(true);
+    await advance(5 * MINUTE);
+    first.crash();
+    const app = startApp({ ends: { sweep: Array(20).fill(moreToday) } });
+    app.holdAnswers();
+    app.save(1600, DAY_S - 1600);
+    await advance(10);
+    app.save(1900, DAY_S - 1900);
+    await advance(10);
+    expect(app.held("bake")).toBe(false);
+    expect(app.held("paint")).toBe(true);
+    app.holdAnswers(false);
+    app.update();
+    await advance(6 * MINUTE);
+    expect(app.held("bake")).toBe(false);
+    expect(app.steps()).toMatchObject({ bake: "waiting", sweep: "goesOn" });
+    expect(app.step("bake").why).toContain("a later Save");
   });
 
   test("asks again after a part once the other item of that Script is gone", async () => {
