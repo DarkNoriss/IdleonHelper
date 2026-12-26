@@ -1,5 +1,6 @@
 /** A Save with what the Particle upgrades are planned from, all of it made up
  *  and with no discount on any Bubble. */
+import type { AlchemyPost, SavedSigil } from "../../../../../types/alchemy";
 import type { RawJson } from "../../../../../types/raw-json";
 
 const list = (length: number, values: Record<number, unknown> = {}) =>
@@ -16,8 +17,39 @@ export type SavedAccount = {
   tagsBought?: number;
   /** What the storage holds, by the game's own item name. */
   storage?: Record<string, number>;
+  /** Where each character works, by its place. */
+  posts?: (AlchemyPost | null)[];
+  sigils?: Pick<SavedSigil, "charge" | "tier">[];
+  /** Whether the Save proves lab bonus 12 on. */
+  isLabBonusOn?: boolean;
   builtAt: number;
 };
+
+const jobOf = (post: AlchemyPost | null, slot: number): number | string =>
+  post === null
+    ? "?"
+    : post === "none"
+      ? -1
+      : post.at === "cauldron"
+        ? post.cauldron
+        : post.at === "liquid"
+          ? 4 + post.liquid
+          : 100 + post.sigil + slot / 10;
+
+/** A line of characters in the Lab that reaches bonus 12. */
+const LAB_LINE = [140, 290, 240, 340, 340, 380];
+
+/** The best at Alchemy first, each with a post. */
+const characters = (posts: (AlchemyPost | null)[], isInLab: boolean) => ({
+  CauldronJobs1: posts.map((post) => jobOf(post, 1)),
+  Lab: [isInLab ? LAB_LINE : list(6)],
+  ...Object.fromEntries(
+    posts.flatMap((_, i) => [
+      [`Lv0_${i}`, list(21, { 5: posts.length > 1 ? 100 - i : 0, 12: 40 })],
+      [`AFKtarget_${i}`, "Laboratory"],
+    ])
+  ),
+});
 
 export const alchemySave = ({
   levels,
@@ -28,6 +60,9 @@ export const alchemySave = ({
   tags = 0,
   tagsBought = 0,
   storage = {},
+  posts = ["none"],
+  sigils = [],
+  isLabBonusOn = false,
   builtAt,
 }: SavedAccount): RawJson =>
   ({
@@ -56,7 +91,17 @@ export const alchemySave = ({
       ChestOrder: Object.keys(storage),
       ChestQuantity: Object.values(storage),
       CauldUpgLVs: list(32),
-      CauldronP2W: JSON.stringify([[], [], [0, 0], [], list(48), [0, 0]]),
+      CauldronP2W: JSON.stringify([
+        [],
+        [],
+        [0, 0],
+        [],
+        Array.from({ length: 24 }, (_, i) => [
+          sigils[i]?.charge ?? 0,
+          sigils[i]?.tier ?? 0,
+        ]).flat(),
+        [0, 0],
+      ]),
       OptLacc: list(701, { 62: tags, 135: left ?? "n", 384: "", 453: 1 }),
       Atoms: list(15, { 4: boron ?? "n" }),
       Divinity: list(40, { 39: particles }),
@@ -72,8 +117,8 @@ export const alchemySave = ({
         list(53).map((_, i) => (i === 50 ? [] : list(50)))
       ),
       FarmUpg: list(100),
-      Lv0_0: list(21),
       PTimeAway_0: 100,
       CharacterClass_0: 1,
+      ...characters(posts, isLabBonusOn),
     },
   }) as unknown as RawJson;

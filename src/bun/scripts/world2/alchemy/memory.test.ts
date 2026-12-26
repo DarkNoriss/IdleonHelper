@@ -100,6 +100,36 @@ test("the material and the tags are kept until a Save shows them", () => {
   expect(at(NOW + 5 * MINUTE)).toEqual([3, 4, 100, 50, undefined]);
 });
 
+test("who works where and what the fourth tab did, until a Save shows it", () => {
+  const memory = createAlchemyMemory();
+  const held = alchemySave({
+    levels: { 0: 1 },
+    posts: ["none", { at: "liquid", liquid: 1 }, "none"],
+    sigils: [{ tier: 0, charge: 100 }],
+    builtAt: NOW,
+  });
+  const at = (builtAt: number): unknown[] => {
+    const { workers, sigils } = memory.account(held, builtAt)!;
+    return [workers.map(({ post }) => post), sigils[0]!.tier];
+  };
+  const saved = [["none", { at: "liquid", liquid: 1 }, "none"], 0];
+  expect(at(NOW)).toEqual(saved);
+  expect(memory.sigilsCharge(NOW)).toBeNull();
+  memory.sawPost(0, { at: "sigil", sigil: 3 }, NOW);
+  // The list does not tell where this one works.
+  memory.sawPost(1, null, NOW);
+  memory.raisedSigils(NOW);
+  memory.sawSigilsCharge(false, NOW);
+  expect(at(NOW)).toEqual([[{ at: "sigil", sigil: 3 }, null, "none"], 1]);
+  expect(memory.sigilsCharge(NOW)).toBe(false);
+  expect(memory.areSigilsRaised(NOW)).toBe(true);
+  expect(at(NOW + 5 * MINUTE)).toEqual(saved);
+  expect(memory.sigilsCharge(NOW + 5 * MINUTE)).toBeNull();
+  expect(memory.areSigilsRaised(NOW + 5 * MINUTE)).toBe(false);
+  memory.forgetGame(NOW);
+  expect(at(NOW)).toEqual(saved);
+});
+
 test("a level that was read counts in what the Bubble does to others", () => {
   const memory = createAlchemyMemory();
   const before = memory.account(save, NOW)!.discounts.undevelopedCosts;

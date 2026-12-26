@@ -186,8 +186,11 @@ export type CountSeen = { left: number; seenAt: number };
 
 /** Alchemy (#685). Its mode is the first arg, then the page's settings as they
  *  are kept. `particles` uses the day's Particle upgrades, `bubbles` buys the
- *  normal upgrades. */
-export type AlchemyArgs = ["particles" | "bubbles", Partial<AlchemySettings>?];
+ *  normal upgrades, `posts` raises full Sigils and moves the characters. */
+export type AlchemyArgs = [
+  "particles" | "bubbles" | "posts",
+  Partial<AlchemySettings>?,
+];
 
 /** A price in the game that is not the one worked out: nothing was bought on
  *  that Bubble. */

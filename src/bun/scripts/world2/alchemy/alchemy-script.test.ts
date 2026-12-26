@@ -29,10 +29,12 @@ test("an unknown mode is an error in the log and touches nothing", async () => {
   const error = spyOn(logger, "error").mockImplementation(() => {});
   expect(await run(["dance"])).toEqual([]);
   expect(error).toHaveBeenCalledWith('alchemy: unknown mode "dance"');
+  expect(await run(["toString"])).toEqual([]);
+  expect(error).toHaveBeenLastCalledWith('alchemy: unknown mode "toString"');
   error.mockRestore();
 });
 
-test.each(["particles", "bubbles"])(
+test.each(["particles", "bubbles", "posts"])(
   "the %s mode without a Save says so and touches nothing",
   async (mode) => {
     const warn = spyOn(logger, "warn").mockImplementation(() => {});
