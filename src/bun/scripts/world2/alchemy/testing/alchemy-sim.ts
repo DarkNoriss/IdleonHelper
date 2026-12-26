@@ -49,12 +49,7 @@ import {
   upgradePoint,
 } from "../alchemy-screen";
 import { PERCENT_OFF, SHELF_ARROWS, TITLES } from "../panel-marks";
-import {
-  BARGAIN_TAG,
-  BARGAIN_TAG_PANEL,
-  PURCHASE,
-  SHELF_ON,
-} from "../panels";
+import { BARGAIN_TAG, BARGAIN_TAG_PANEL, PURCHASE, SHELF_ON } from "../panels";
 import type { ModeDeps } from "../way-in";
 
 export type SimState = {
@@ -204,11 +199,10 @@ export const createAlchemySim = (options: SimOptions) => {
   const opened = (): Bubble | null =>
     state.at === "alchemy" && state.open !== null ? bubbleAt(state.open) : null;
   const priceOf = (bubble: Bubble): ParticlePrice => {
-    const price = particlePriceAt(
-      bubble,
-      state.levels[bubble.flatIndex]!,
-      { ...options.discounts, tags: state.tags }
-    );
+    const price = particlePriceAt(bubble, state.levels[bubble.flatIndex]!, {
+      ...options.discounts,
+      tags: state.tags,
+    });
     const most =
       options.asks?.(bubble.flatIndex, price.particles.most) ??
       price.particles.most;
@@ -244,9 +238,7 @@ export const createAlchemySim = (options: SimOptions) => {
       state.levels[bubble.flatIndex]!,
       { ...options.discounts, tags: state.tags }
     );
-    return (
-      options.asksMaterial?.(bubble.flatIndex, most, state.tags) ?? most
-    );
+    return options.asksMaterial?.(bubble.flatIndex, most, state.tags) ?? most;
   };
   /** Of an upgrade by its material, in the order of the panel. */
   const upgradeCosts = (bubble: Bubble): { have: number; need: number }[] => [

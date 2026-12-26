@@ -203,7 +203,10 @@ const costOf = (
   };
 };
 
-const isAsWorkedOut = (prices: Price[], { material, liquids }: Cost): boolean => {
+const isAsWorkedOut = (
+  prices: Price[],
+  { material, liquids }: Cost
+): boolean => {
   const paid = material ? prices.slice(1) : prices;
   const asked = material ? amountShown(prices[0]!.need) : 0;
   return (
@@ -264,9 +267,7 @@ const holdsLess = (
   const [first] = prices;
   const paid = bubble.material ? prices.slice(1) : prices;
   const item = bubble.material?.item;
-  const ofItem = item
-    ? (storage?.[item] ?? 0) - amountShown(first!.have)
-    : 0;
+  const ofItem = item ? (storage?.[item] ?? 0) - amountShown(first!.have) : 0;
   const short = liquidsLess(
     bubble.liquids.map(({ liquid }, i) => [liquid, paid[i]!.have]),
     liquids

@@ -2,7 +2,10 @@
 // the shop takes off, and buying the ones that miss to the full 90%. Each is
 // read before and after, as liquid is gone for good (docs/game-input.md).
 
-import { FULL_SET_OF_TAGS, tagsPrice } from "../../../../shared/alchemy/formulas";
+import {
+  FULL_SET_OF_TAGS,
+  tagsPrice,
+} from "../../../../shared/alchemy/formulas";
 import { shownAmount } from "../../../../shared/alchemy/shown-amount";
 import { reachOrStop } from "../../_shared/reach-state";
 import type { Price } from "./alchemy-screen";

@@ -27,7 +27,11 @@ const setUp = ({
 };
 
 test("a look says what is held, and buys nothing", async () => {
-  const { shop, state } = setUp({ tags: 3, tagsBought: 10, liquids: [1, 2100, 30, 4] });
+  const { shop, state } = setUp({
+    tags: 3,
+    tagsBought: 10,
+    liquids: [1, 2100, 30, 4],
+  });
   expect(await shop.look(UNKNOWN)).toEqual({
     held: 3,
     boughtToday: 10,

@@ -36,7 +36,8 @@ const LEVELS = { 0: 400, 35: 400, 36: 40, 70: 400, 71: 30, 105: 400 };
 /** The first set of tags of a day. */
 const SET = tagsPrice(8, 0);
 
-const itemOf = (flatIndex: number): string => bubbleAt(flatIndex)!.material!.item;
+const itemOf = (flatIndex: number): string =>
+  bubbleAt(flatIndex)!.material!.item;
 
 /** With no other discount than the tags. */
 const priceAt90 = (flatIndex: number, level: number): number =>
@@ -141,7 +142,9 @@ describe("what it buys", () => {
   test("a full set of tags, then the one upgrade, and leaves Alchemy", async () => {
     const game = setUp();
     await game.run();
-    expect(game.state.upgraded).toEqual([{ bubble: QUICC, paid: priceAt90(QUICC, 40), tags: 8 }]);
+    expect(game.state.upgraded).toEqual([
+      { bubble: QUICC, paid: priceAt90(QUICC, 40), tags: 8 },
+    ]);
     expect(countOf(game.state, "purchase")).toBe(8);
     expect(game.state).toMatchObject({ at: "world", tags: 0, tagsBought: 8 });
     const own = liquidCosts(bubbleAt(QUICC)!, 40)[0]!.amount;
@@ -221,11 +224,7 @@ describe("nothing to do: it says why and sends no input", () => {
       },
       "too little of the material",
     ],
-    [
-      "its own liquid",
-      { liquids: [0, 1e6, 1e6, 1e6] },
-      "too little liquid",
-    ],
+    ["its own liquid", { liquids: [0, 1e6, 1e6, 1e6] }, "too little liquid"],
     [
       "100M and more",
       { levels: { ...LEVELS, [QUICC]: 900 }, settings: only([QUICC, 901]) },
