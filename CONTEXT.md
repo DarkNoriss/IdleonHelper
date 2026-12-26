@@ -364,7 +364,7 @@ The Sushi Station **Script** mode that plays the whole minigame for the player, 
 _Avoid_: Autopilot, bot
 
 **Cycle**:
-One **Run** of **Auto**: open the station, shop, **Cook**, **Merge**, park, and pick the time of the next **Cycle** from what will next be worth doing.
+One **Run** of **Auto**: take the character to the World 7 town, open the station, shop, **Cook**, **Merge**, park, pick the time of the next **Cycle** from what will next be worth doing, and bring the character back to its map with AUTO as it was.
 _Avoid_: Loop, tick, session
 
 **Cycle summary**:
@@ -643,11 +643,19 @@ The mode of the Construction **Script** that does all of its jobs in turn, one *
 _Avoid_: Auto (alone), Construction bot
 
 **Construction Cycle**:
-One **Run** of **Construction Auto** in which something was due: the **Buildings**, the **Flags**, the trashing of **Surplus Cogs**, the **Cog board** and the collecting of new **Cogs**. A **Run** that finds nothing due sends no input and is not one. **Cycle** alone always means the Sushi Station's.
+One **Run** of **Construction Auto** in which something was due: the **Buildings**, the **Flags**, the trashing of **Surplus Cogs**, the **Cog board** and the collecting of new **Cogs**. A **Run** that finds nothing due sends no input and is not one, nor is a **Hunt round**, though it is kept beside them. **Cycle** alone always means the Sushi Station's.
 _Avoid_: Cycle (alone), visit
 
+**Cog hunt**:
+The collecting of many Ulti Cogs in rounds, to find the few that make a better **Cog board**. It trashes the **Surplus Cogs** as it goes, and ends with free **Spare places**. Its switch is on by default. While one is on, **Construction Auto** leaves the **Cogs** to it.
+_Avoid_: Construction hunt, board loop
+
+**Hunt round**:
+One **Run** of the **Cog hunt** in which something was done.
+_Avoid_: Construction Cycle
+
 **Construction session**:
-All the **Construction Cycles** of one **Construction Auto** **Queue item**, each with the summary it left.
+All the **Construction Cycles** of one **Construction Auto** **Queue item**, or all the **Hunt rounds** of one **Cog hunt**, each with the summary it left.
 _Avoid_: Auto session, history
 
 **Untouched board**:
@@ -655,7 +663,7 @@ The **Cog board** and the **Side columns** as they lay before the Construction *
 _Avoid_: baseline, old board, **Untouched layout** (that is Research's)
 
 **Construction page**:
-The page that shows the **Cog board**, the **Flags**, the **Buildings** and the new **Cogs** as the **Save** has them, with one row per job of **Construction Auto**: its switch, its reason, its gain and the button that runs it once. Below them is what comes later and the past **Construction Cycles**. It clicks nothing in the game itself.
+The page that shows the **Cog board**, the **Flags**, the **Buildings** and the new **Cogs** as the **Save** has them, with one row per job of **Construction Auto**: its switch, its reason, its gain and the button that runs it once. Below them are the **Cog hunt**, what comes later and the past **Construction Cycles**. It clicks nothing in the game itself.
 _Avoid_: Construction advisor (**Advisor** is the Sushi Station's), solver page
 
 ### Alchemy

@@ -67,6 +67,27 @@ test("so it does while Construction Auto looks at the Save", async () => {
   ).toBeLessThan(BUDGET_MS);
 }, 60_000);
 
+test("and while the Cog hunt looks at it by all four goals", async () => {
+  expect(
+    await longestSilence("the Cog hunt's look at the Save", async () => {
+      const { lists } = await planning.answer(
+        {
+          ask: "hunt",
+          save,
+          layout,
+          receivedAt: 0,
+          trimmedSlots: null,
+          untouched: null,
+          goal: "auto",
+          switches: ALL_JOBS,
+        },
+        createCancellationToken()
+      );
+      expect(lists).toHaveLength(4);
+    })
+  ).toBeLessThan(BUDGET_MS);
+}, 300_000);
+
 test("what Construction Auto reads of a Save on the main thread is short", () => {
   const started = performance.now();
   parseConstructionSave(sampleSave as unknown as RawJson);

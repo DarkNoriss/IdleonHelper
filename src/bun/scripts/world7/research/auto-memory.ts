@@ -186,10 +186,12 @@ export const createAutoMemory = (
 
     // ── The way back ───────────────────────────────────────────────────────
     stranded: (): Stranded | null => {
-      if (left.dropOld()) {
+      const now = left.get();
+      // Another Auto that asked first can have dropped it as too old.
+      if (now === null && state !== null && state.leftFrom !== null) {
         set({ leftFrom: null });
       }
-      return left.get();
+      return now;
     },
     strand: (now: Stranded | null): void => {
       isOfCutOff = false;

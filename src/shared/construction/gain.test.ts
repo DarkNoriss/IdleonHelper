@@ -166,6 +166,18 @@ describe("progress against rate times time", () => {
   });
 });
 
+test("a Hunt round is no Construction Cycle, but its Cogs count", () => {
+  const hunt = { round: 1, withoutGain: 0, closing: null };
+  const collected = { jewel: 1, byMaker: [0, 0, 0, 40], unknown: 0 };
+  const { counts } = constructionGain([
+    sampleCycle(0),
+    sampleCycle(3_600_000, { hunt, collected, ended: "failed" }),
+    sampleCycle(7_200_000),
+  ])!;
+  expect(counts).toMatchObject({ cycles: 2, notDone: 0, jewelCogs: 1 });
+  expect(counts.byMaker[3]).toBe(40);
+});
+
 describe("the verdicts", () => {
   test("too early", () => {
     expect(verdictsOf(days(3, by(2, 1, 2)))).toEqual({

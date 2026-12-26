@@ -1,6 +1,6 @@
 # The Daily Auto may spend nothing of its own, and the hunt is Construction's work
 
-_#621 and #623 of map #615. Held to by the Daily Auto (#675): it starts an Auto only with the settings that the window told in this app start, never with older ones kept on disk and never with defaults; until then the step waits, and no Auto is held. A visit for short entries (#676) starts no Auto at all. The hunt is not built. Builds on ADR 0062, 0084, 0092 and 0093. The hunt itself is #668, with its own ADR._
+_#621 and #623 of map #615. Held to by the Daily Auto (#675): it starts an Auto only with the settings that the window told in this app start, never with older ones kept on disk and never with defaults; until then the step waits, and no Auto is held. A visit for short entries (#676) starts no Auto at all. The hunt is built (#668), and the Daily Auto does not play it yet; a visit never goes between two of its rounds. Builds on ADR 0062, 0084, 0092 and 0093. The hunt itself is #668, with its own ADR._
 
 **Turning the Daily Auto on allows nothing new.** Each **Due entry** spends what its own Auto may, by that Auto's own switches and limits. The dashboard shows in one place what each may spend, read from the table of ADR 0092.
 
@@ -15,7 +15,7 @@ An entry that needs one of them does not play it; it says that it waits for the 
 
 ## The hunt
 
-**The Construction work builds it (#668), one Run per round.** The Daily Auto only depends on it, and is built and tested without it: until it is there and switched on, the first **Daily step** is a normal **Construction Cycle**. The hunt has a switch of its own, off until one watched hunt went well.
+**The Construction work builds it (#668), one Run per round.** The Daily Auto only depends on it, and is built and tested without it: until it plays the hunt, the first **Daily step** is a normal **Construction Cycle**. While a hunt that the player started is in the **Queue**, that step waits for it. The hunt has a switch of its own, on by default (ADR 0083).
 
 What the Daily Auto needs is how each Run of it ended, as plain data:
 
