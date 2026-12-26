@@ -31,6 +31,8 @@ test.each([
   [["wind"]],
   [["park"]],
   [["upgrade"]],
+  [["home"]],
+  [["last"]],
   [["buildings"]],
   [["flags"]],
   [["collect"]],

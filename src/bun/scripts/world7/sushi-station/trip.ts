@@ -25,6 +25,10 @@ export class CharacterIsAway extends Error {
   }
 }
 
+/** What the log adds when a Run stops with the character off its map. */
+export const WAY_HOME_TEXT =
+  '"home" on the Sushi Station page brings it back, and so does the next Cycle';
+
 export type CycleTripDeps = Omit<AwayDeps, keyof BackFromBefore> &
   JourneyDeps &
   BeforeTripDeps & {
@@ -44,6 +48,7 @@ export const createCycleTrip =
     if (typeof journey === "string") {
       throw new Error(journey);
     }
+    journey.left = () => WAY_HOME_TEXT;
     const away = deps.awayFor(journey.character);
     if (away !== null) {
       throw new CharacterIsAway(away);
