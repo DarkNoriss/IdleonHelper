@@ -10,6 +10,7 @@ import type { Game } from "../../../game/game";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { keepAuto, readAuto } from "../../game-nav/auto";
 import { isOnMap, teleportTo, type Teleporter } from "../../game-nav/teleport";
+import { GameMenuOpen } from "../../game-nav/world-map";
 import { FrozenFrames } from "../back-off";
 import { UnfinishedGameStands } from "../unfinished-game";
 import {
@@ -101,14 +102,18 @@ export const goAway = async (
 ): Promise<string | null> => {
   const { game, log, clearScreen } = deps;
   const { whereabouts, newerSave, stranded = null } = journey;
-  /** Until it stands on another map, or goes home. */
-  let isLeaving = true;
+  /**
+   * Until it stands on another map, or goes home. A character that an earlier
+   * Run left is on its way home already. No TELEPORT is blind then either: the
+   * world map's title says which map it is on, and which one is selected.
+   */
+  let isLeaving = stranded?.character !== journey.character;
   const teleporter: Teleporter = {
     ...deps,
     clearScreen: async () => {
       const isClear = await clearScreen();
       if (!isClear && isLeaving) {
-        throw new Error(
+        throw new GameMenuOpen(
           "the character does not leave its map: the game menu is still open"
         );
       }
@@ -173,6 +178,7 @@ export const goAway = async (
     stranded.on.includes(found.map);
   if (stranded !== null && !isStranded) {
     // It was moved since: where it stands now is its own map.
+    isLeaving = true;
     journey.onStranded?.(null);
     deps.wayHome?.back();
   }
@@ -200,10 +206,21 @@ export const goAway = async (
     );
   }
 
-  const autoNow = await beforeLeaving(() => readAuto(game));
-  const autoBefore = isStranded ? stranded.auto : autoNow;
-  log("info", `AUTO is ${autoNow} before the trip`);
-  journey.sawAuto?.("before", autoNow);
+  let autoNow: "on" | "off" | null = null;
+  let autoBefore: "on" | "off";
+  try {
+    autoNow = await beforeLeaving(() => readAuto(game));
+    autoBefore = isStranded ? stranded.auto : autoNow;
+    log("info", `AUTO is ${autoNow} before the trip`);
+    journey.sawAuto?.("before", autoNow);
+  } catch (error) {
+    // The record says what it was, so the way home needs no read
+    if (!isStranded || !(error instanceof GameMenuOpen)) {
+      throw error;
+    }
+    autoBefore = stranded.auto;
+    log("info", `AUTO could not be told before the trip: ${error.message}`);
+  }
   let at = found.map;
   /** The maps it may be on, for the log and a later Run. */
   let on = [at];
@@ -265,10 +282,20 @@ export const goAway = async (
       at = end;
       on = [at];
     }
-    await keepAuto(deps, autoBefore);
+    try {
+      await keepAuto(deps, autoBefore);
+    } catch (error) {
+      if (!endsHere(error)) {
+        log(
+          "warn",
+          `AUTO was ${autoBefore} before the ${isStranded ? "earlier Run" : "trip"} and could not be set back: ${errorMessage(error)}. Turn AUTO ${autoBefore} yourself`
+        );
+      }
+      throw error;
+    }
     log(
       "info",
-      `AUTO was ${autoNow} before the trip, and is left ${autoBefore}${isStranded ? ", as it was before the earlier Run" : ""}`
+      `AUTO ${autoNow === null ? "could not be told" : `was ${autoNow}`} before the trip, and is left ${autoBefore}${isStranded ? ", as it was before the earlier Run" : ""}`
     );
     journey.sawAuto?.("after", autoBefore);
     journey.onStranded?.(null);

@@ -14,6 +14,14 @@ export const GAME_MENU: Target = { image: "ui/menu/change_server" };
 export const WORLD_7_TAB: Point = { x: 38, y: 86 };
 export const TELEPORT_BUTTON: Point = { x: 316, y: 464 };
 
+/** What was asked for cannot be done under the game menu. */
+export class GameMenuOpen extends Error {
+  constructor(what: string) {
+    super(`${what}. Close it in the game`);
+    this.name = "GameMenuOpen";
+  }
+}
+
 /** Longer than the longest stall measured, about 1 s (#292). */
 const ESCAPE_SHOWS_MS = 1500;
 const MENU_POLL_MS = 50;
