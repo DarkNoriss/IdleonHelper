@@ -1,13 +1,16 @@
 // The Pay 2 Win tab as a Script sees it (#654, #698): what is picked in its
 // four parts, the price of that, and which Sigil's panel is open. It is read
 // from fixed pixels of a Frame (ADR 0064), and null is "cannot tell": nothing
-// may be clicked on it. No Script uses it yet.
+// may be clicked on it.
 //
 // No Frame of #654 shows an upgrade picked, so everything about a picked one
 // is "game code": its place, picture and font come from the game's own code
 // and files, and nobody has seen it read in the game.
 
-import type { ShownCoins } from "../../../../shared/alchemy/shown-coins";
+import {
+  type ShownCoins,
+  shownCoins,
+} from "../../../../shared/alchemy/shown-coins";
 import type { Game, Hsv, Point } from "../../../game/game";
 import {
   type ButtonLook,
@@ -30,7 +33,7 @@ type Eyes = Pick<Game, "readSlots" | "readText" | "readTexts">;
 
 // ── What is picked ──────────────────────────────────────────────────────────
 
-const PARTS = {
+export const PARTS = {
   cauldron: {
     upgrades: ["speed", "newBubble", "boostReq"],
     buttons: { x: 99, step: 79, y: 136 },
@@ -77,8 +80,8 @@ export type PayToWinPicks = {
 
 /** By what a button of a part shows at its left edge: grey, or the colour of
  *  the picked one. That of a cauldron's says which cauldron it is. */
-const GREY = { cauldron: 87, liquid: 87, vials: 105, player: 75 } as const;
-const HUES = {
+export const GREY = { cauldron: 87, liquid: 87, vials: 105, player: 75 } as const;
+export const HUES = {
   cauldron: [17, 72, 140, 27],
   liquid: [108],
   vials: [2],
@@ -106,7 +109,7 @@ const pickedButton = (
   return found.length > 1 ? null : (found[0] ?? "none");
 };
 
-const buttonPoints = (part: PayToWinPart): Point[] => {
+export const buttonPoints = (part: PayToWinPart): Point[] => {
   const { upgrades, buttons } = PARTS[part];
   return upgrades.map((_, i) => ({
     x: buttons.x + buttons.step * i + 3,
@@ -115,13 +118,13 @@ const buttonPoints = (part: PayToWinPart): Point[] => {
 };
 
 /** On the first liquid cauldron, whose place the picked one takes. */
-const JAR: Point = { x: 397, y: 173 };
+export const JAR: Point = { x: 397, y: 173 };
 /** On the first of the two lines that show when nothing is picked. */
-const CAULDRON_WORDS = {
+export const CAULDRON_WORDS = {
   point: { x: 174, y: 244 },
   piece: { width: 200, height: 14, brightV: 200 },
 } as const;
-const LIQUID_WORDS = {
+export const LIQUID_WORDS = {
   point: { x: 478, y: 244 },
   piece: { width: 180, height: 14, brightV: 200 },
 } as const;
@@ -180,10 +183,47 @@ export const readPayToWinPicks = async (
   };
 };
 
+/** A cauldron or a liquid of its part while nothing is picked there. With one
+ *  picked that one stands in the first place, and a click there drops it. All
+ *  the clicks of this tab are game code. */
+export const stationPoint = (
+  part: "cauldron" | "liquid",
+  station: number
+): Point => ({
+  x: part === "cauldron" ? 59 + 79 * station : 397 + 54 * station,
+  y: 157 + TITLE_BAR,
+});
+
+/** In the middle of an upgrade's button. For Vials and the player it is a
+ *  switch. */
+export const upgradeButton = <P extends PayToWinPart>(
+  part: P,
+  upgrade: UpgradeOf<P>
+): Point => {
+  const { upgrades, level } = PARTS[part];
+  const index = (upgrades as readonly string[]).indexOf(upgrade);
+  return {
+    x: level.x + level.step * index,
+    y: (part === "player" ? 350 : 157) + TITLE_BAR,
+  };
+};
+
+/** In the middle of the button under what is picked. */
+export const buyPoint = (part: PayToWinPart): Point => {
+  const { x, y } = PARTS[part].buy;
+  return { x: x + 35, y: y + 16 + TITLE_BAR };
+};
+
+/** A price as the part prints it: its highest coins only. */
+export const shownPriceOf = (part: PayToWinPart, coins: number): ShownCoins => {
+  const { highest, counts } = shownCoins(coins);
+  return { highest, counts: counts.slice(0, PARTS[part].price.most) };
+};
+
 // ── The level and the price ─────────────────────────────────────────────────
 
 /** Of "LV ". */
-const LEVEL_WORDS = 25;
+export const LEVEL_WORDS = 25;
 
 /** The level of an upgrade, "LV 12". Those of a cauldron and of a liquid show
  *  only while it is picked. */

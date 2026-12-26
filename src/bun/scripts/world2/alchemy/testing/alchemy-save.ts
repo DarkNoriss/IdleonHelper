@@ -40,6 +40,13 @@ export type SavedAccount = {
   /** The level and the stored progress of each liquid's Cap and Rate. */
   liquidLevels?: SimLiquidLevels[];
   cauldrons?: SimCauldron[];
+  /** Pay 2 Win levels as the Save has them: cauldrons, liquids, Vials, the
+   *  player. */
+  paid?: number[][];
+  /** Of the character being played. */
+  coins?: number;
+  /** The game's clock and what is left to the daily reset, in seconds. */
+  clock?: { time: number; toReset: number };
   /** Level of the Equinox upgrade; the Save does not say it without. */
   equinox?: number;
   /** Whether the Save proves lab bonus 12 on. */
@@ -110,6 +117,9 @@ export const alchemySave = ({
   prismatic = [],
   liquidLevels = [],
   cauldrons = [],
+  paid = [list(12) as number[], [], [0, 0], []],
+  coins,
+  clock,
   equinox,
   builtAt,
 }: SavedAccount): RawJson =>
@@ -142,10 +152,7 @@ export const alchemySave = ({
       CauldUpgXPs: upgrades(liquidLevels, cauldrons, "progress"),
       ...(equinox === undefined ? {} : { Dream: list(6, { 5: equinox }) }),
       CauldronP2W: JSON.stringify([
-        list(12),
-        [],
-        [0, 0],
-        [],
+        ...paid,
         Array.from({ length: 24 }, (_, i) => [
           sigils[i]?.charge ?? 0,
           sigils[i]?.tier ?? 0,
@@ -176,6 +183,12 @@ export const alchemySave = ({
       ),
       FarmUpg: list(100),
       PTimeAway_0: 100,
+      ...(coins === undefined ? {} : { Money_0: coins }),
+      ...(clock === undefined
+        ? {}
+        : {
+            TimeAway: { GlobalTime: clock.time, ShopRestock: clock.toReset },
+          }),
       CharacterClass_0: 1,
       ...characters(posts, isLabBonusOn),
     },

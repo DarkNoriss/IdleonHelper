@@ -69,6 +69,7 @@ const Alchemy = () => {
           ),
           vials: <OnceBtn mode="vials" settings={settings} />,
           cauldrons: <OnceBtn mode="cauldrons" settings={settings} />,
+          coins: <OnceBtn mode="coins" settings={settings} />,
           posts: <OnceBtn mode="posts" settings={settings} />,
         }}
         onPicksGone={hasPicks ? forgetPicks : undefined}

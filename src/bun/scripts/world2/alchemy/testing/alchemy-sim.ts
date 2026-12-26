@@ -107,6 +107,16 @@ import {
 } from "../posts-screen";
 import { shelfOffset, vialPoint } from "../vial-places";
 import type { ModeDeps } from "../way-in";
+import {
+  heldWidth,
+  leftWidth,
+  levelWidth,
+  line,
+  priceWidth,
+  same,
+  widthOf,
+} from "./sim-text";
+import { createPayToWinSim, type PayToWinState } from "./pay-to-win-sim";
 import type { SimCauldron, SimLiquidLevels } from "./alchemy-save";
 
 export type SimState = {
@@ -144,6 +154,8 @@ export type SimState = {
   boost: Boost | "none";
   /** The bars that were spent: "0 newBubble", "2 speed". */
   spentBars: string[];
+  /** The Pay 2 Win tab, null when it holds the Sigils only. */
+  payToWin: PayToWinState | null;
   /** By the place in `VIALS`, with the one that is open, where its panel
    *  stands, and how far the shelf is moved. */
   vials: Record<number, number>;
@@ -181,6 +193,9 @@ export type SimOptions = {
   side?: SimState["side"];
   /** Whether this bar finds a new Bubble; `nth` counts the bars spent. */
   finds?: (nth: number) => boolean;
+  payToWin?: Pick<PayToWinState, "levels" | "coins">;
+  /** What a Pay 2 Win level asks. */
+  asksCoins?: (coins: number) => number;
   vials?: Record<number, number>;
   /** What a Vial level asks of its item. */
   asksForVial?: (vial: number, amount: number) => number;
@@ -209,7 +224,8 @@ export type SimOptions = {
    *  "button", "shelf", "tag", "percent", "tag price", "purchase", "list", "sigil", "cauldron",
    *  "liquid", "liquid level", "decant", "held", "coin",
    *  "fragments", "vial", "vial level", "vial price", "side", "bars",
-   *  "bar size", "boost level" or "boost progress". */
+   *  "bar size", "boost level", "boost progress", "pick",
+   *  "paid level", "coins" or "buy". */
   covered?: (read: string, state: SimState) => boolean;
   /** The particles a panel asks, when that is not by the rules. */
   asks?: (bubble: number, particles: number) => number;
@@ -259,40 +275,8 @@ const nothing: SlotRead = {
   mask: 0,
 };
 
-/** How far from each letter the next one starts, as in `alchemy-text.ts`. */
-const LEVEL_WIDTHS = [21, 16, 18, 18, 17, 18, 18, 16, 18, 18];
-const levelWidth = (letter: string) => LEVEL_WIDTHS[Number(letter)]!;
-const priceWidth = (letter: string) =>
-  letter === "1" ? 8 : letter === "." ? 4 : letter === "Q" ? 10 : 9;
-const heldWidth = (letter: string) =>
-  letter === "1" ? 6 : letter === "." ? 4 : "MTQ".includes(letter) ? 9 : 8;
-const widthOf = (text: string, width: (letter: string) => number): number =>
-  [...text].reduce((sum, letter) => sum + width(letter), 0);
-const leftWidth = (letter: string) => (letter === "1" ? 7 : 8);
-
-const line = (
-  text: string,
-  x: number,
-  width: (letter: string) => number
-): TextPlace[] => {
-  let at = x;
-  return [...text].map((letter) => {
-    const place = {
-      x: at + 1,
-      width: width(letter) - 2,
-      text: letter,
-      nearest: letter,
-      best: 0,
-      nextBest: 99,
-    };
-    at += width(letter);
-    return place;
-  });
-};
-
 const near = (a: Point, b: Point, by = 12): boolean =>
   Math.abs(a.x - b.x) <= by && Math.abs(a.y - b.y) <= by;
-const same = (a: Point, b: Point): boolean => a.x === b.x && a.y === b.y;
 
 export const createAlchemySim = (options: SimOptions) => {
   const levels = Array.from({ length: 140 }, (_, i) => options.levels[i] ?? 0);
@@ -321,6 +305,12 @@ export const createAlchemySim = (options: SimOptions) => {
     side: options.side ?? "bubble",
     boost: "none",
     spentBars: [],
+    payToWin: options.payToWin
+      ? {
+          ...structuredClone(options.payToWin),
+          picks: { cauldron: null, liquid: null, vials: null, player: null },
+        }
+      : null,
     vials: { ...options.vials },
     openVial: null,
     shelfAt: 0,
@@ -338,6 +328,9 @@ export const createAlchemySim = (options: SimOptions) => {
   let coming: { at: number; click: string }[] = [];
   const logs: string[] = [];
   const isCovered = (read: string) => options.covered?.(read, state) ?? false;
+  const payToWin =
+    state.payToWin &&
+    createPayToWinSim(state.payToWin, isCovered, options.asksCoins);
 
   // ── The game's rules ─────────────────────────────────────────────────────
 
@@ -761,6 +754,9 @@ export const createAlchemySim = (options: SimOptions) => {
     if (state.tab === "vials") {
       return nameOnShelf(point);
     }
+    if (state.tab === "payToWin" && payToWin) {
+      return payToWin.nameOf(point);
+    }
     if (state.tab !== "brewing") {
       return "other";
     }
@@ -827,6 +823,9 @@ export const createAlchemySim = (options: SimOptions) => {
         return;
       case "brew":
         pressBrew();
+        return;
+      case "pay":
+        payToWin?.act(click);
         return;
       case "vial":
         pressVial(Number(of));
@@ -1190,6 +1189,9 @@ export const createAlchemySim = (options: SimOptions) => {
     if (state.tab === "vials") {
       return readVial(point);
     }
+    if (state.tab === "payToWin" && payToWin) {
+      return clock >= tabSince + TAB_SHOWS_MS ? payToWin.readPoint(point) : {};
+    }
     if (state.tab !== "brewing") {
       return {};
     }
@@ -1351,6 +1353,9 @@ export const createAlchemySim = (options: SimOptions) => {
   };
 
   const readLine = (x: number, y: number, height: number): TextPlace[] => {
+    if (state.at === "alchemy" && state.tab === "payToWin" && payToWin) {
+      return payToWin.readLine(y);
+    }
     const ofCauldron =
       state.at === "alchemy" ? cauldronTexts(x, y, height) : null;
     if (ofCauldron !== null) {

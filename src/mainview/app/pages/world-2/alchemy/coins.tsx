@@ -1,44 +1,18 @@
 // Pay 2 Win: the levels paid with coins.
 import { notateNumber } from "@/lib/notateNumber";
-import { CAULDRON_NAMES } from "@/shared/alchemy/bubble-labels";
-import type {
-  PayToWinPlan,
-  PayToWinUpgrade,
-} from "@/shared/alchemy/pay-to-win";
+import { COINS_BECAUSE, upgradeName } from "@/shared/alchemy/coin-words";
+import type { PayToWinPlan } from "@/shared/alchemy/pay-to-win";
 import { type AlchemySettings, isPercent } from "@/shared/alchemy/settings";
-import { type AlchemyData, CAULDRON_ORDER } from "@/types/alchemy";
+import type { AlchemyData } from "@/types/alchemy";
 import { Cell, Heading, NumberInput, Row, Table } from "./parts";
 import type { DayState } from "./use-day";
 import {
   count,
   idle,
   levelText,
-  liquidName,
   notPlanned,
   type RowText,
 } from "./words";
-
-const KINDS = {
-  cauldron: { speed: "Speed", newBubble: "New Bubble", boostReq: "Boost Req" },
-  liquid: { regen: "Regen", capacity: "Capacity" },
-  vials: { attempts: "Vial Attempts", rng: "Vial RNG" },
-  player: { speed: "Player Speed", exp: "Player EXP" },
-} as const;
-
-const upgradeName = (upgrade: PayToWinUpgrade): string => {
-  switch (upgrade.group) {
-    case "cauldron":
-      return `${CAULDRON_NAMES[CAULDRON_ORDER[upgrade.cauldron]!]} ${KINDS.cauldron[upgrade.kind]}`;
-    case "liquid":
-      return `${KINDS.liquid[upgrade.kind]} of ${liquidName(upgrade.liquid)}`;
-    case "vials":
-      return KINDS.vials[upgrade.kind];
-    case "player":
-      return KINDS.player[upgrade.kind];
-    default:
-      return upgrade satisfies never;
-  }
-};
 
 const spentBy = ({ buys }: PayToWinPlan): number =>
   buys.reduce((sum, { coins }) => sum + coins, 0);
@@ -55,11 +29,9 @@ export const coinsText = (
   const { because, buys, nextPrice } = payToWin;
   switch (because) {
     case "allHighest":
-      return idle("every level is at its highest");
     case "levelsUnread":
-      return idle("the Save does not say all the levels");
     case "coinsUnread":
-      return idle("the Save does not say the coins held");
+      return idle(COINS_BECAUSE[because]);
     case "overDailyShare":
       return idle(
         `the next level costs ${notateNumber(nextPrice ?? 0)} coins, more than ${coinShare}% of those held`

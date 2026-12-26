@@ -52,6 +52,33 @@ export const payToWinPrice = (
   return prices[upgrade.kind]!(level);
 };
 
+const paidOf = (levels: PayToWin, upgrade: PayToWinUpgrade): PaidLevel => {
+  switch (upgrade.group) {
+    case "cauldron":
+      return levels.cauldrons[upgrade.cauldron]![upgrade.kind];
+    case "liquid":
+      return levels.liquids[upgrade.liquid]![upgrade.kind];
+    case "vials":
+      return levels.vials[upgrade.kind];
+    case "player":
+      return levels.player[upgrade.kind];
+    default:
+      return upgrade satisfies never;
+  }
+};
+
+/** The levels with one of them changed; "highest" is one that needs no more. */
+export const withPaidLevel = (
+  levels: PayToWin,
+  upgrade: PayToWinUpgrade,
+  level: number | "highest"
+): PayToWin => {
+  const changed = structuredClone(levels);
+  const paid = paidOf(changed, upgrade);
+  paid.level = level === "highest" ? paid.highest : level;
+  return changed;
+};
+
 /** The best Alchemy level from which Regen of the fourth liquid does
  *  something. */
 const FOURTH_REGEN_FROM = 120;

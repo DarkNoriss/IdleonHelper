@@ -17,6 +17,11 @@ import {
   type ParticleStock,
   planParticleUpgrades,
 } from "../../../../shared/alchemy/particle-upgrades";
+import {
+  type PayToWinPlan,
+  type PayToWinUpgrade,
+  withPaidLevel,
+} from "../../../../shared/alchemy/pay-to-win";
 import type { PostsPlan } from "../../../../shared/alchemy/posts";
 import {
   type PrismaPlan,
@@ -84,6 +89,16 @@ export type CauldronsRequest = {
   payToWin: PayToWin;
 };
 
+/** The Pay 2 Win levels, by what the day's share of the coins leaves. */
+export type CoinsRequest = {
+  ask: "coins";
+  alchemy: AlchemyData;
+  wishes: AlchemyWishes;
+  coinsAtFirstLook: number;
+  coinsSpentToday: number;
+  leftOut: readonly PayToWinUpgrade[];
+};
+
 /** The Prisma bubbles that the page named. */
 export type PrismaRequest = {
   ask: "prisma";
@@ -104,7 +119,8 @@ export type AlchemyRequest =
   | LiquidsRequest
   | PrismaRequest
   | VialsRequest
-  | CauldronsRequest;
+  | CauldronsRequest
+  | CoinsRequest;
 type Answers = {
   /** null when it is not known how many are left. */
   particles: ParticlePlan | null;
@@ -114,6 +130,7 @@ type Answers = {
   prisma: PrismaAnswer;
   vials: VialPlan;
   cauldrons: CauldronPlan[];
+  coins: PayToWinPlan;
 };
 export type AnswerTo<Request extends AlchemyRequest> = Answers[Request["ask"]];
 export type AlchemyAnswer = AnswerTo<AlchemyRequest>;
@@ -132,6 +149,20 @@ const answer = (request: AlchemyRequest): AlchemyAnswer => {
   }
   if (request.ask === "cauldrons") {
     return planCauldrons(request.cauldrons, request.payToWin);
+  }
+  if (request.ask === "coins") {
+    const { coinsAtFirstLook, coinsSpentToday, leftOut } = request;
+    return planAlchemyDay(
+      {
+        ...request.alchemy,
+        payToWin: leftOut.reduce(
+          (levels, upgrade) => withPaidLevel(levels, upgrade, "highest"),
+          request.alchemy.payToWin
+        ),
+      },
+      request.wishes,
+      { ...NOTHING_SEEN, coinsAtFirstLook, coinsSpentToday }
+    ).payToWin;
   }
   const { alchemy, wishes, particleUpgradesADay } = request;
   if (request.ask === "posts") {

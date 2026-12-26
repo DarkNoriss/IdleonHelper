@@ -7,6 +7,7 @@ import * as buys from "../../../../shared/alchemy/bubble-buys";
 import * as cauldrons from "../../../../shared/alchemy/cauldron-jobs";
 import * as liquids from "../../../../shared/alchemy/liquid-jobs";
 import * as rules from "../../../../shared/alchemy/particle-upgrades";
+import * as payToWin from "../../../../shared/alchemy/pay-to-win";
 import * as posts from "../../../../shared/alchemy/posts";
 import * as prisma from "../../../../shared/alchemy/prisma-order";
 import {
@@ -216,6 +217,42 @@ describe("the Alchemy planning off the Bun main thread", () => {
     spy.mockRestore();
     expect(answer).toEqual(answerAlchemy(ask));
     expect(answer).toHaveLength(4);
+    expect(lines).toEqual([]);
+  });
+
+  test("the Pay 2 Win levels too, without the ones left out", async () => {
+    const spy = spyOn(payToWin, "planPayToWin");
+    const ask = {
+      ask: "coins",
+      alchemy: parseAlchemy(
+        alchemySave({
+          levels: { 0: 1 },
+          paid: [
+            Array.from({ length: 12 }, (_, i) => (i === 0 ? 0 : 200)),
+            Array.from({ length: 8 }, () => 200),
+            [20, 50],
+            [0, 0],
+          ],
+          coins: 1e5,
+          builtAt: 1,
+        })
+      )!,
+      wishes: wishesOf(ALCHEMY_DEFAULTS),
+      coinsAtFirstLook: 1e5,
+      coinsSpentToday: 7000,
+      leftOut: [],
+    } as const;
+    const answer = await planning.answer(ask, createCancellationToken());
+    const upgrade = { group: "cauldron", cauldron: 0, kind: "speed" } as const;
+    const without = await planning.answer(
+      { ...ask, leftOut: [upgrade] },
+      createCancellationToken()
+    );
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+    expect(answer).toEqual(answerAlchemy(ask));
+    expect(answer.buys).toEqual([{ upgrade, from: 0, to: 1, coins: 2500 }]);
+    expect(without.buys).toEqual([]);
     expect(lines).toEqual([]);
   });
 

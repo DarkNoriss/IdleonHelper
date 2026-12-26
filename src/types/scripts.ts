@@ -142,9 +142,9 @@ export type CountSeen = { left: number; seenAt: number };
  *  `liquids` puts liquid into Cap and Rate,
  *  `prisma` makes the Bubbles of the third arg, by `flatIndex`, Prisma
  *  bubbles, `vials` buys Vial levels,
- *  `cauldrons` spends the full bars. */
+ *  `cauldrons` spends the full bars, `coins` buys Pay 2 Win. */
 export type AlchemyArgs = [
-  "particles" | "bubbles" | "posts" | "liquids" | "prisma" | "vials" | "cauldrons",
+  "particles" | "bubbles" | "posts" | "liquids" | "prisma" | "vials" | "cauldrons" | "coins",
   Partial<AlchemySettings>?,
   (readonly number[])?,
 ];

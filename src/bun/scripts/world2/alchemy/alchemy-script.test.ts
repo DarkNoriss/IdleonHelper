@@ -34,7 +34,7 @@ test("an unknown mode is an error in the log and touches nothing", async () => {
   error.mockRestore();
 });
 
-test.each(["particles", "bubbles", "posts", "liquids", "prisma", "vials", "cauldrons"])(
+test.each(["particles", "bubbles", "posts", "liquids", "prisma", "vials", "cauldrons", "coins"])(
   "the %s mode without a Save says so and touches nothing",
   async (mode) => {
     const warn = spyOn(logger, "warn").mockImplementation(() => {});

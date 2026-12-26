@@ -209,3 +209,19 @@ test("what a cauldron's panel showed wins until such a Save, each by its age", (
   expect(at(NOW)).toEqual([100, 45, 7, 40]);
   expect(at(NOW + 6 * MINUTE)).toEqual([0, 0, 7, 40]);
 });
+
+test("Pay 2 Win levels and the coins they took are known until such a Save", () => {
+  const memory = createAlchemyMemory();
+  const held = alchemySave({ levels: { 0: 5 }, coins: 1000, builtAt: NOW });
+  const upgrade = { group: "vials", kind: "rng" } as const;
+  memory.sawPaidLevel(upgrade, 1, NOW);
+  memory.sawPaidLevel(upgrade, 2, NOW);
+  memory.spentCoins(300, NOW);
+  memory.spentCoins(400, NOW);
+  const at = (builtAt: number) => {
+    const { coins, payToWin } = memory.account(held, builtAt)!;
+    return [coins, payToWin.vials.rng.level];
+  };
+  expect(at(NOW)).toEqual([300, 2]);
+  expect(at(NOW + 5 * MINUTE)).toEqual([1000, 0]);
+});

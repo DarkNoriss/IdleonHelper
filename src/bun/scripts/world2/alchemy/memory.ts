@@ -5,6 +5,10 @@ import { parseAlchemy } from "../../../../parsers/alchemy";
 import { costBoostPercent } from "../../../../shared/alchemy/formulas";
 import type { LiquidUpgrade } from "../../../../shared/alchemy/liquid-jobs";
 import { without } from "../../../../shared/alchemy/materials";
+import {
+  type PayToWinUpgrade,
+  withPaidLevel,
+} from "../../../../shared/alchemy/pay-to-win";
 import { raisedSigils } from "../../../../shared/alchemy/posts";
 import {
   CLOUD_WRITE_INTERVAL_MS,
@@ -41,6 +45,9 @@ type Seen = {
   prismatic: { bubble: number; fragments: number; at: number }[];
   /** The Cap and Rate levels of the liquids. */
   liquidLevels: Map<string, { level: ProgressLevel; seenAt: number }>;
+  /** Pay 2 Win: levels as the tab shows them, and what was paid. */
+  paidLevels: { upgrade: PayToWinUpgrade; level: number; seenAt: number }[];
+  coins: { amount: number; at: number }[];
   /** What the panels of cauldrons showed, the newest last. */
   cauldrons: {
     cauldron: number;
@@ -64,6 +71,8 @@ const NOTHING = (): Seen => ({
   tagsBought: null,
   prismatic: [],
   liquidLevels: new Map(),
+  paidLevels: [],
+  coins: [],
   cauldrons: [],
   posts: new Map(),
   sigilsCharge: null,
@@ -176,6 +185,21 @@ export const createAlchemyMemory = (
             )
           ),
         cauldrons,
+        payToWin: seen.paidLevels
+          .filter(({ seenAt }) => isNewer(seenAt, builtAt))
+          .reduce(
+            (levels, { upgrade, level }) =>
+              withPaidLevel(levels, upgrade, level),
+            alchemy.payToWin
+          ),
+        coins:
+          alchemy.coins &&
+          Math.max(
+            0,
+            seen.coins
+              .filter(({ at }) => isNewer(at, builtAt))
+              .reduce((left, { amount }) => left - amount, alchemy.coins)
+          ),
         workers: alchemy.workers.map((worker) => {
           const known = seen.posts.get(worker.character);
           return known && isNewer(known.seenAt, builtAt)
@@ -246,6 +270,16 @@ export const createAlchemyMemory = (
       now: number
     ): void => {
       seen.liquidLevels.set(`${upgrade} ${liquid}`, { level, seenAt: now });
+    },
+    sawPaidLevel: (
+      upgrade: PayToWinUpgrade,
+      level: number,
+      now: number
+    ): void => {
+      seen.paidLevels.push({ upgrade, level, seenAt: now });
+    },
+    spentCoins: (amount: number, now: number): void => {
+      seen.coins.push({ amount, at: now });
     },
     /** What the panel of a cauldron shows; the rest stands as it did. */
     sawCauldron: (
