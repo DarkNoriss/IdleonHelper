@@ -95,11 +95,11 @@ export const createKeptStranded = ({
     }
   };
 
-  /** Drops a record that is too old to follow; true when it did. One from
-   *  the future says as little: the PC's clock was moved. */
-  const dropOld = (): boolean => {
+  /** Drops a record that is too old to follow. One from the future
+   *  says as little: the PC's clock was moved. */
+  const dropOld = (): void => {
     if (kept === null || Math.abs(now() - kept.writtenAt) < HONOURED_MS) {
-      return false;
+      return;
     }
     const { on, home, auto } = kept.stranded;
     log(
@@ -108,7 +108,6 @@ export const createKeptStranded = ({
     );
     kept = null;
     removeFile();
-    return true;
   };
 
   load();
@@ -120,7 +119,6 @@ export const createKeptStranded = ({
       dropOld();
       return kept?.stranded ?? null;
     },
-    dropOld,
     /** The Queue item whose Run left the character; null without a record. */
     itemId: (): string | null => kept?.itemId ?? null,
     /** On disk when this returns: the input that follows may be the last thing

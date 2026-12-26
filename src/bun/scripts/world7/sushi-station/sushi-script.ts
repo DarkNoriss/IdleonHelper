@@ -3,16 +3,22 @@ import { join } from "node:path";
 import { resolveImagePath } from "../../../game/image-path";
 import { assetsDir, workersDir } from "../../../paths";
 import { setState } from "../../../state-hub";
+import { delay } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/index";
 import { runContext } from "../../../utils/run-context";
 import { keptFrameDirFor } from "../../../utils/transcript-sink";
 import { defineScript, isAutoMode } from "../../define-script";
+import { closeLavaMessage } from "../../game-nav/lava-message";
 import { noGameStands } from "../minehead/app-memory";
+import { savedOf } from "../minehead/minehead-account";
+import { awayForSushi } from "../who-has-character";
+import { log as awayLog, sushiAfterRestart, sushiLeft } from "./app-memory";
 import { sushiSessions } from "./app-sessions";
 import { type AutoCycle, forgetGame, runAutoCycle } from "./auto";
 import type { LiveSink } from "./live-cycle";
 import { createSushiPlanning, PLANNING_WORKER_FILE } from "./planning-thread";
 import { DOUBLER_MODE_ON } from "./shop";
+import { closeStation } from "./station";
 import {
   runSushiMode,
   SUSHI_MODES,
@@ -20,6 +26,7 @@ import {
   type SushiSettings,
   type SushiUpgradeBuy,
 } from "./sushi-modes";
+import { createCycleTrip } from "./trip";
 
 /** Doubler mode is checked once its template exists (none captured yet, #239). */
 const doublerTarget = () =>
@@ -74,7 +81,8 @@ export default defineScript<
   // The `upgrade` list says "one more level", not which: it would buy again.
   startsOver: ([mode]) => SUSHI_MODES.includes(mode) && mode !== "upgrade",
   // A Cycle that was cut off never ends: the page goes back to the plan.
-  onCutOff: ([mode]) => {
+  onCutOff: ([mode], { itemId, startsOver }) => {
+    sushiAfterRestart.cutOff(itemId, startsOver);
     if (mode === "auto") {
       setState("sushiAuto", null);
     }
@@ -85,7 +93,11 @@ export default defineScript<
       sushiSessions().append(itemId, cycle.summary);
     }
   },
-  onGameRestarted: () => forgetGame(),
+  onGameRestarted: () => {
+    sushiAfterRestart.gameRestarted();
+    forgetGame();
+  },
+  onCharacterBack: sushiAfterRestart.characterBack,
   run: async ({ token, game, save, onExit, args: [mode, settings, buys] }) => {
     if (!SUSHI_MODES.includes(mode)) {
       logger.error(`sushi: unknown mode ${String(mode)}`);
@@ -114,6 +126,18 @@ export default defineScript<
       if (mode === "auto") {
         // One Auto session per Auto Queue item (#250).
         const itemId = runContext.getStore()?.runId;
+        const away = {
+          game,
+          save,
+          log: awayLog,
+          wait: (ms: number) => delay(ms, token),
+          now: Date.now,
+          clearScreen: async () => {
+            await noGameStands(game, token);
+            await closeLavaMessage(game, token, awayLog);
+            await closeStation(game, token, awayLog);
+          },
+        };
         // A second worker for a held Burst's stop (ADR 0048): its seconds of
         // forecasts run while the Burst's own re-plans go to `planning`.
         const forecasting = createSushiPlanning({
@@ -124,6 +148,15 @@ export default defineScript<
           return await runAutoCycle({
             ...common,
             forecasting,
+            trip: createCycleTrip({
+              ...away,
+              savedOf,
+              left: sushiLeft,
+              beforeMode: () =>
+                sushiAfterRestart.beforeMode(itemId ?? "", away),
+              keepWayHome: () => sushiAfterRestart.cutOff(itemId ?? "", true),
+              awayFor: awayForSushi,
+            }),
             recentCycles: (since) => sushiSessions().recent(since),
             ...(itemId === undefined ? {} : { live: liveSink(itemId) }),
           });
