@@ -391,6 +391,114 @@ describe("the Daily plan", () => {
     expect(app.step("bake").why).toContain("a later Save");
   });
 
+  /** By the app's own Due list: `bake` did a part, and the rest is done. */
+  const startWithPart = async () => {
+    const app = await startToday({
+      hasRealList: true,
+      ends: { bake: [{ onlyJobs: ["bread"] }] },
+    });
+    app.daily.setOn(true);
+    await advance(HOUR / 60);
+    expect(app.steps()).toEqual({
+      bake: "waiting",
+      sweep: "done",
+      paint: "done",
+    });
+    return app;
+  };
+
+  test.each<[string, (app: App, before: number) => void]>([
+    ["looks again at the Save it has", (app) => app.lookAgain()],
+    [
+      "gets that Save once more",
+      (app) => {
+        app.save(1300, DAY_S - 1300);
+        app.lookAgain();
+      },
+    ],
+    [
+      "gets a Save that was written before the Run",
+      (app, before) => app.save(1310, DAY_S - 1310, false, before),
+    ],
+    [
+      "gets a kept Save",
+      (app) => app.save(1900, DAY_S - 1900, true, Date.now()),
+    ],
+  ])(
+    "no Save from before a part closes its step, when the list %s",
+    async (_, change) => {
+      const before = Date.now();
+      const app = await startWithPart();
+      // It says so for a reason that is not the Save.
+      app.says.bake = "not due";
+      change(app, before);
+      await advance(1000);
+      expect(app.step("bake").state).toBe("waiting");
+      app.save(2200, DAY_S - 2200, false, Date.now());
+      await advance(1000);
+      expect(app.step("bake").state).toBe("nothingDue");
+    }
+  );
+
+  test("what is left after a part is switched off: that closes the step without a new Save", async () => {
+    const app = await startWithPart();
+    app.offs.add("bake");
+    app.lookAgain();
+    await advance(1000);
+    expect(app.step("bake").state).toBe("nothingDue");
+    expect(app.state().plan).toBe("over");
+  });
+
+  test("a switch turned off when nothing was left does not: that is not why nothing is due", async () => {
+    const app = await startWithPart();
+    app.says.bake = "not due";
+    app.lookAgain();
+    await advance(1000);
+    app.offs.add("bake");
+    app.lookAgain();
+    await advance(1000);
+    expect(app.step("bake").state).toBe("waiting");
+  });
+
+  test("a Run that fails after a part is tried once more, also when the list cannot tell", async () => {
+    const app = await startToday({
+      ends: { bake: [{ onlyJobs: ["bread"] }, failed()] },
+    });
+    app.daily.setOn(true);
+    await advance(16 * MINUTE);
+    app.save(2300, DAY_S - 2300);
+    await advance(500);
+    app.says.bake = "not known";
+    await advance(5000);
+    expect(app.ran).toEqual([...IDS, "bake", "bake"]);
+    expect(app.step("bake").state).toBe("done");
+  });
+
+  test("a part whose Auto was taken out does not hold it when it is back", async () => {
+    const app = await startToday({
+      ends: {
+        bake: [{ onlyJobs: ["bread"] }],
+        paint: Array(20).fill(moreToday),
+      },
+    });
+    app.daily.setSwitch("paint", false);
+    app.daily.setOn(true);
+    await advance(5000);
+    app.engine.remove(app.itemOf("bake"));
+    await advance(16 * MINUTE);
+    app.save(2300, DAY_S - 2300);
+    await advance(1000);
+    expect(app.step("bake").state).toBe("skipped");
+    app.enqueue("paint");
+    app.daily.setSwitch("paint", true);
+    await advance(5000);
+    app.enqueue("bake");
+    app.daily.runNow();
+    await advance(5000);
+    expect(app.held("bake")).toBe(false);
+    expect(app.steps()).toMatchObject({ bake: "next", paint: "goesOn" });
+  });
+
   test("asks again after a part once the other item of that Script is gone", async () => {
     const app = await startToday({ ends: { bake: [{ onlyJobs: ["bread"] }] } });
     app.daily.setOn(true);

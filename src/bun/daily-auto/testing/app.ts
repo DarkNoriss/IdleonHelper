@@ -148,6 +148,9 @@ export const startApp = ({
   const ran: string[] = [];
   const says: Record<string, DueState> = {};
   const byRun = new Set<string>();
+  /** With the app's list: the steps of which a switch is off. */
+  const offs = new Set<string>();
+  let looks = 0;
   let hasSettings = knowsArgs;
   let isBlocked = false;
   let isDead = false;
@@ -367,7 +370,8 @@ export const startApp = ({
                         {
                           label: id,
                           does: ["all"],
-                          state: says[id] ?? "due",
+                          state: offs.has(id) ? "not due" : (says[id] ?? "due"),
+                          isOff: offs.has(id),
                           why: `the Save says ${says[id] ?? "due"}`,
                         },
                       ],
@@ -380,7 +384,9 @@ export const startApp = ({
           dispose: () => {},
         }),
         state: () => ({}) as AppState,
-        autos: () => ({}),
+        autos: () => ({
+          "script.bake": { isOn: true, args: [looks], otherModes: [] },
+        }),
         lastDoneAt: () => ({}),
         publish: (state) => daily.listCame(state),
         log: () => {},
@@ -423,7 +429,14 @@ export const startApp = ({
     comesDue,
     states,
     byRun,
+    offs,
     worker,
+    /** The app's list looks again at the Save it has, as after a changed
+     *  setting. */
+    lookAgain: () => {
+      looks++;
+      dueList?.queueChanged();
+    },
     /** The window tells the settings of the Autos. */
     settingsCome: () => {
       hasSettings = true;
@@ -476,9 +489,15 @@ export const startApp = ({
       isBackendGone = is;
     },
     /** A Save of the game's clock; the reset is `toReset` seconds away. */
-    save: (clock: number, toReset: number, fromCache = false) => {
+    save: (
+      clock: number,
+      toReset: number,
+      fromCache = false,
+      lastUpdated?: number
+    ) => {
       saves.put(
         JSON.stringify({
+          lastUpdated,
           data: {
             Sushi: [],
             TimeAway: JSON.stringify({

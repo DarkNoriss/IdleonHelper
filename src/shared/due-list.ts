@@ -25,6 +25,8 @@ export type DueEntry = {
   state: DueState;
   /** "Not due" is what a Run did or found, which the Save cannot show yet. */
   isByRun: boolean;
+  /** What of it the player's switches leave out; missing for nothing. */
+  off?: readonly string[];
   /** One line each; for the player to read, never to match on. */
   why: readonly string[];
   /** "unknown" when the Save is too old to tell; null when the Save gives no
