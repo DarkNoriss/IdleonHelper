@@ -160,7 +160,7 @@ export const createLensSim = (options: LensSimOptions) => {
     plan: async (request) => planLensJob(structuredClone(request)),
     clearScreen: async () => {
       state.open = false;
-      await base.deps.clearScreen();
+      return base.deps.clearScreen();
     },
     game: {
       ...inner,
