@@ -148,7 +148,7 @@ export const startApp = ({
   const ran: string[] = [];
   const says: Record<string, DueState> = {};
   const byRun = new Set<string>();
-  /** With the app's list: the steps of which a switch is off. */
+  /** With the app's list: the steps with one more job, switched off. */
   const offs = new Set<string>();
   let looks = 0;
   let hasSettings = knowsArgs;
@@ -370,10 +370,20 @@ export const startApp = ({
                         {
                           label: id,
                           does: ["all"],
-                          state: offs.has(id) ? "not due" : (says[id] ?? "due"),
-                          isOff: offs.has(id),
+                          state: says[id] ?? "due",
                           why: `the Save says ${says[id] ?? "due"}`,
                         },
+                        ...(offs.has(id)
+                          ? [
+                              {
+                                label: "another job",
+                                does: ["another"],
+                                state: "not due" as const,
+                                why: "its switch is off",
+                                isOff: true,
+                              },
+                            ]
+                          : []),
                       ],
                       next: [],
                     },

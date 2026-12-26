@@ -14,6 +14,7 @@ import type {
 } from "../../shared/daily-auto";
 import type { DueEntry, DueListState } from "../../shared/due-list";
 import { errorMessage } from "../../shared/error-message";
+import { SAVE_TRAVEL_MS } from "../../shared/save-lag";
 import type { QueueItem, ScriptMap } from "../../types/scripts";
 import type { QueueEngine } from "../queue/engine";
 import type { OwnerMark } from "../queue/owner-mark";
@@ -306,13 +307,8 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
   const passedOver = new Set<string>();
   /** The steps whose Run did a part, with when it ended and whether something
    *  else of the Script was in the Queue: they are asked for again once that is
-   *  gone, or when a later Save has them due. `off` is what the player's
-   *  switches left out when the list last had something left of it; null when
-   *  it did not. */
-  const partly = new Map<
-    string,
-    { at: number; besideOther: boolean; off: readonly string[] | null }
-  >();
+   *  gone, or when a later Save has them due. */
+  const partly = new Map<string, { at: number; besideOther: boolean }>();
   /** The steps that wait for something else of their Script in the Queue, or
    *  after a part for a later Save, by the last answer of the list: the plan
    *  goes on without them and comes back. Their Autos are not held: such a step
@@ -901,7 +897,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     const besideOther = hasOther(step.script.id);
     if (besideOther || (end.how === "completed" && !tookOnNone(end.result))) {
       const parts = (record.parts ?? 0) + 1;
-      partly.set(step.id, { at: now(), besideOther, off: null });
+      partly.set(step.id, { at: now(), besideOther });
       return parts < MOST_MISSES
         ? { ...after, state: "waiting", why: null, parts }
         : {
@@ -1290,7 +1286,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     };
     const part = partly.get(step.id);
     if (part !== undefined) {
-      const isByLaterSave = receivedAt > part.at;
+      const isByLaterSave = receivedAt > part.at + SAVE_TRAVEL_MS;
       if (entry?.state === "due") {
         // What it left can be the other's, so not by the Save that it was
         // asked by: it would come again and again.
@@ -1301,19 +1297,12 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
         }
       }
       if (entry?.state === "not due" && !isBesideOther) {
-        // A Save from before the Run cannot show what it left. That the player
-        // switched off what was left needs none.
-        const isSwitchedOff =
-          part.off !== null &&
-          (entry.off ?? []).some((label) => !part.off?.includes(label));
-        if (isSwitchedOff || (isByLaterSave && !entry.isByRun)) {
+        // A Save from before the Run's end cannot show what it left, nor can
+        // what a Run says.
+        if (isByLaterSave && !entry.isByRun) {
           return isOver();
         }
       }
-      partly.set(step.id, {
-        ...part,
-        off: entry?.state === "not due" ? null : (entry?.off ?? []),
-      });
       notes.set(step.id, isBesideOther ? WAITS_FOR_OTHER : WAITS_FOR_SAVE);
       return "other";
     }
@@ -1580,7 +1569,6 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
             partly.set(id, {
               at: step.endedAt ?? 0,
               besideOther: false,
-              off: null,
             });
           }
         }

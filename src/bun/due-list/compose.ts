@@ -199,7 +199,6 @@ export const composeEntry = (
   const isByRun =
     state === "not due" &&
     parts.some((part, i) => part.state !== told.parts[i]!.state);
-  const off = parts.flatMap(({ isOff, label }) => (isOff ? [label] : []));
   const why = more === null ? linesOf(parts, state) : [more];
 
   const isTrusted = isRecent(receivedAt, now);
@@ -216,7 +215,6 @@ export const composeEntry = (
       ...base,
       state,
       isByRun,
-      ...(off.length > 0 && { off }),
       why,
       next:
         state === "due"

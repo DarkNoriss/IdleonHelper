@@ -314,6 +314,7 @@ describe("the Daily plan", () => {
     await advance(1000);
     expect(app.step("bake").state).toBe("waiting");
     // Nor by one that the list does not take for the Run's yet.
+    await advance(MINUTE);
     app.save(1600, DAY_S - 1600);
     await advance(1000);
     expect(app.step("bake").state).toBe("waiting");
@@ -410,9 +411,13 @@ describe("the Daily plan", () => {
   test.each<[string, (app: App, before: number) => void]>([
     ["looks again at the Save it has", (app) => app.lookAgain()],
     [
-      "gets that Save once more",
+      "gets the same game data once more, sent anew",
+      (app) => app.save(1300, DAY_S - 1300, false, Date.now()),
+    ],
+    [
+      "looks again as the switch of another job was turned off",
       (app) => {
-        app.save(1300, DAY_S - 1300);
+        app.offs.add("bake");
         app.lookAgain();
       },
     ],
@@ -440,24 +445,21 @@ describe("the Daily plan", () => {
     }
   );
 
-  test("what is left after a part is switched off: that closes the step without a new Save", async () => {
-    const app = await startWithPart();
-    app.offs.add("bake");
-    app.lookAgain();
+  test("a Save that comes within 10 seconds of a part can be from before its end, and does not close the step", async () => {
+    const app = await startToday({
+      hasRealList: true,
+      ends: { bake: [{ onlyJobs: ["bread"] }] },
+    });
+    app.daily.setOn(true);
+    // Its Run ends after a second.
+    await advance(9000);
+    app.says.bake = "not due";
+    app.save(1310, DAY_S - 1310);
+    await advance(5000);
+    expect(app.step("bake").state).toBe("waiting");
+    app.save(1320, DAY_S - 1320);
     await advance(1000);
     expect(app.step("bake").state).toBe("nothingDue");
-    expect(app.state().plan).toBe("over");
-  });
-
-  test("a switch turned off when nothing was left does not: that is not why nothing is due", async () => {
-    const app = await startWithPart();
-    app.says.bake = "not due";
-    app.lookAgain();
-    await advance(1000);
-    app.offs.add("bake");
-    app.lookAgain();
-    await advance(1000);
-    expect(app.step("bake").state).toBe("waiting");
   });
 
   test("a Run that fails after a part is tried once more, also when the list cannot tell", async () => {
