@@ -126,6 +126,38 @@ describe("queue engine", () => {
     expect(q.engine.get().queue).toEqual([]);
   });
 
+  test("tells of an item that the player takes out, and not of one that the app does", async () => {
+    const removed: string[] = [];
+    const q = fakeQueue((runs) => [comesBack(runs, 1000)], undefined, {
+      onRemoved: ({ itemId }) => removed.push(itemId),
+    });
+    const byApp = q.enqueue("cycle");
+    const byPlayer = q.enqueue("cycle");
+    await advance(10);
+    q.engine.remove(byApp, { isByApp: true });
+    expect(removed).toEqual([]);
+    q.engine.remove(byPlayer);
+    expect(removed).toEqual([byPlayer]);
+    expect(q.engine.get().queue).toEqual([]);
+  });
+
+  test("nor of one that its failed Run takes out", async () => {
+    const removed: string[] = [];
+    const q = fakeQueue(
+      () => [
+        script("cycle", async () => {
+          throw new Error("the game is gone");
+        }),
+      ],
+      undefined,
+      { onRemoved: ({ itemId }) => removed.push(itemId) }
+    );
+    q.enqueue("cycle");
+    await advance(10);
+    expect(q.engine.get().queue).toEqual([]);
+    expect(removed).toEqual([]);
+  });
+
   test("a Run finds the folder of its Kept Frames in its context", async () => {
     const folders: unknown[] = [];
     const q = fakeQueue(
