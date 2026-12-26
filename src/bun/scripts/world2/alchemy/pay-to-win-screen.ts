@@ -1,7 +1,7 @@
 // The Pay 2 Win tab as a Script sees it (#654, #698): what is picked in its
 // four parts, the price of that, and which Sigil's panel is open. It is read
 // from fixed pixels of a Frame (ADR 0064), and null is "cannot tell": nothing
-// may be clicked on it. No Script uses it yet.
+// may be clicked on it. The `posts` mode uses the part about Sigils.
 //
 // No Frame of #654 shows an upgrade picked, so everything about a picked one
 // is "game code": its place, picture and font come from the game's own code

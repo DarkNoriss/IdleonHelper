@@ -330,7 +330,13 @@ Each character has one Alchemy post, next to whatever it does elsewhere. Moving 
 
 Any other number is unknown to the parser, not "none".
 
-A post can stand in the Save for a place where the game's list of characters shows nobody (seen once, on a Frame beside the Save of a later sitting; why is unknown). So a post alone does not prove that a character is there.
+A post can stand in the Save for a place where the game's list of characters shows nobody (seen once, on a Frame beside the Save of a later sitting; why is unknown). So a post alone does not prove that a character is there. Whether such a post holds a place is **unknown**.
+
+**The list has the order of the Save** (`verified`, 2026-12-26): row `r` of page `p`, from 1, is character `6 x (p - 1) + r - 1`. Frames of both pages from 25 December beside a Save of 26 December gave the same post for all 11 characters shown, eight different ones among them.
+
+Whether the Save tells that Alchemy itself is not unlocked yet is **unknown**: no field for it was looked for. The `posts` mode then tries to open Alchemy, three times at most, and ends with an error.
+
+**The daily gift bar**: its CLAIM takes a click at (190, 465), and how far up it reaches is **unknown** ([the Sushi Station](sushi-station.md)). Sigils 16 to 18 are clicked at y 429. While the bar shows, no Alchemy mode clicks x 144 to 274 from y 420 down; that this is enough is a `guess`. The bar is looked for before Alchemy is opened, as an open screen may be drawn over it.
 
 ## Lab bonuses
 

@@ -107,6 +107,9 @@ export const afterVisit = (
           return { ...ended, last: "more", why: work.why, waitsUntil };
         case "failed":
           return failed(work.why, work.mayTryAgain);
+        case "away":
+          // No miss: nothing was tried.
+          return { ...failed(work.why), misses: before.misses };
         default:
           return failed("its Run did not say how its work ended", false);
       }

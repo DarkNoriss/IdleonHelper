@@ -53,8 +53,9 @@ export const readGiftBar = async (
 
 /** Where a click may land on CLAIM. Only (190, 465) is seen to; how far it
  *  reaches is not known, so this is wider. */
-const isNearClaim = ({ x, y }: Point): boolean =>
-  x > 143 && x < 275 && y >= 430;
+const CLAIM_FROM_Y = 430;
+const isNearClaim = ({ x, y }: Point, fromY: number): boolean =>
+  x > 143 && x < 275 && y >= fromY;
 
 /** A click that was not sent, as it could open the daily gift. */
 export class GiftBarInWay extends Error {
@@ -75,11 +76,14 @@ export type OffGiftBar = {
 };
 
 /** Made while the bar is in view: an open panel is drawn over it (live
- *  2026-12-24). */
-export const keepOffGiftBar = async (game: Game): Promise<OffGiftBar> => {
+ *  2026-12-24). `fromY` is for a screen with something to click just above. */
+export const keepOffGiftBar = async (
+  game: Game,
+  fromY = CLAIM_FROM_Y
+): Promise<OffGiftBar> => {
   let isThere = await readGiftBar(game);
   const keepOff = async (points: readonly Point[]): Promise<void> => {
-    if (points.some(isNearClaim)) {
+    if (points.some((point) => isNearClaim(point, fromY))) {
       isThere ||= await readGiftBar(game);
       if (isThere) {
         throw new GiftBarInWay();

@@ -11,6 +11,8 @@ import { defineScript, isAutoMode } from "../scripts/define-script";
 import { delay } from "../utils/cancellation-token";
 import {
   advance,
+  type App,
+  AWAY,
   DAY_S,
   failed,
   HOUR,
@@ -120,6 +122,49 @@ test("the button brings back a step whose last Run took the place of its Cycle, 
   expect(ran.slice(4)).toEqual(["bake auto"]);
   expect(app.step("bake").state).toBe("done");
 });
+
+// ADR 0116: its Run found that another Auto has the character.
+test.each<[string, (app: App) => void, string]>([
+  ["the Daily Auto on", (app) => app.daily.setOn(true), "its Auto is off"],
+  [
+    "the button's plan",
+    (app) => app.daily.runNow(),
+    "its Auto was taken out of the Queue",
+  ],
+])(
+  "with %s, a step that waits for its character is skipped, as after a ×: the last Run comes, and the plan goes on",
+  async (_name, begin, why) => {
+    const app = await startToday({
+      ends: { bake: [AWAY] },
+      worksFor: { sweep: MINUTE },
+    });
+    begin(app);
+    await advance(5000);
+    expect(app.ran).toEqual(["bake", "sweep"]);
+    expect(app.step("bake")).toMatchObject({
+      state: "waiting",
+      againAt: expect.any(Number),
+    });
+    expect(app.held("bake")).toBe(true);
+
+    endWithLastRun(app.engine, app.itemOf("bake"), ["last"]);
+    // Past the time when it was to be asked for again.
+    await advance(10 * MINUTE);
+    expect(app.ran).toEqual(["bake", "sweep", "bake:last", "paint"]);
+    expect(app.steps()).toEqual({
+      bake: "skipped",
+      sweep: "done",
+      paint: "done",
+    });
+    expect(app.step("bake")).toMatchObject({
+      why: expect.stringContaining(why),
+      againAt: null,
+    });
+    expect(onDisk().day!.steps.bake!.failures).toBe(0);
+    expect(app.autos()).not.toContain("bake");
+    expect(app.daily.isPlaying()).toBe(false);
+  }
+);
 
 describe("the button's plan does not put the Auto back", () => {
   test("that it borrowed and that waits after a part, by a later Save", async () => {

@@ -100,6 +100,12 @@ export const failed = (mayTryAgain = true): WorkEnd => ({
   mayTryAgain,
 });
 
+/** The Run did nothing: another Auto has the character off its map. */
+export const AWAY: WorkEnd = {
+  kind: "away",
+  why: "bake took the character off its map and brings it back first",
+};
+
 /** Made-up short entries. "mop" and "dust" are of one Script, and "mop" and
  *  "frame" belong to no Daily step. */
 export const SHORTS = [
@@ -128,6 +134,8 @@ export const startApp = ({
   checkTakes = 0,
   shorts: shortIds = [],
   shortEnds = [],
+  bakeStays = false,
+  awayMinutes = 5,
 }: {
   ends?: Ends;
   startsOn?: boolean;
@@ -147,8 +155,17 @@ export const startApp = ({
   shorts?: readonly ShortId[];
   /** How the next Runs for short entries end; "done" when none is left. */
   shortEnds?: End[];
+  /** `bake` comes back every 4 minutes and keeps the character off its map
+   *  until then when its own Run is the next, as the Sushi Station does; the
+   *  others then do nothing and look again in 5 minutes, as Research does. */
+  bakeStays?: boolean;
+  /** When a Run that found the character away looks again. */
+  awayMinutes?: number;
 } = {}) => {
   const ran: string[] = [];
+  /** What each Run of an Auto heard comes before its own next one, were that
+   *  due at once. */
+  const beforeNext: [id: string, before: string | null | undefined][] = [];
   const says: Record<string, DueState> = {};
   const byRun = new Set<string>();
   /** With the app's list: the steps with one more job, switched off. */
@@ -162,6 +179,7 @@ export const startApp = ({
   let receivedAt = 0;
   let list: DueListState = { kind: "noSave" };
   const states: DailyAutoState[] = [];
+  let isAway = false;
   const saves = createSaveHolder();
   const kept = createKeptAutos({
     file: join(dir, KEPT_AUTOS_FILE),
@@ -305,7 +323,7 @@ export const startApp = ({
         name: id,
         isAuto: ([mode]) => mode === "auto",
         startsOver: () => startsOver,
-        run: async ({ args, jobs, token }) => {
+        run: async ({ args, jobs, token, beforeNextRun }) => {
           ran.push(
             jobs !== undefined
               ? `${id}[${jobs.join()}]`
@@ -317,9 +335,20 @@ export const startApp = ({
           if (args[0] !== "auto") {
             return undefined;
           }
-          const end = (jobs === undefined ? ends[id] : shortEnds)?.shift() ?? {
-            kind: "done",
-          };
+          beforeNext.push([id, beforeNextRun?.(Date.now())]);
+          if (bakeStays && id === "bake") {
+            const nextRunAt = Date.now() + 4 * MINUTE;
+            isAway = beforeNextRun?.(nextRunAt) === null;
+            return {
+              nextRunAt,
+              work: { kind: "done" },
+            } satisfies AutoResult;
+          }
+          const end: End = isAway
+            ? AWAY
+            : ((jobs === undefined ? ends[id] : shortEnds)?.shift() ?? {
+                kind: "done",
+              });
           if (end === "throws") {
             throw new Error("the game is gone");
           }
@@ -332,9 +361,13 @@ export const startApp = ({
           }
           const nextRunAt =
             Date.now() +
-            (end !== "nothingSaid" && end.kind === "moreToday"
-              ? HOUR / 6
-              : HOUR);
+            (end === "nothingSaid"
+              ? HOUR
+              : end.kind === "moreToday"
+                ? HOUR / 6
+                : end.kind === "away"
+                  ? awayMinutes * MINUTE
+                  : HOUR);
           return end === "nothingSaid"
             ? { nextRunAt }
             : ({ nextRunAt, work: end } satisfies AutoResult);
@@ -432,6 +465,7 @@ export const startApp = ({
     daily,
     saves,
     ran,
+    beforeNext,
     says,
     comesDue,
     states,
@@ -451,6 +485,7 @@ export const startApp = ({
     },
     update,
     tellList,
+    isAway: () => isAway,
     state: () => states.at(-1)!,
     steps: () =>
       Object.fromEntries(states.at(-1)!.steps.map((s) => [s.id, s.state])),
