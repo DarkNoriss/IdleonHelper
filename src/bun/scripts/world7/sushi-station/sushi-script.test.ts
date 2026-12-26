@@ -2,7 +2,7 @@
 // with the app's own record.
 
 import { afterAll, beforeEach, expect, mock, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { RawJson } from "@/types/raw-json";
@@ -21,7 +21,6 @@ mock.module("electrobun/bun", () => ({
 }));
 const { default: sushi } = await import("./sushi-script");
 const { sushiLeft } = await import("./app-memory");
-const { sushiSessions } = await import("./app-sessions");
 
 const HOME = 251;
 const TOWN = 300;
@@ -77,7 +76,10 @@ test.each(["home", "last"])(
     });
     expect(sushiLeft.get()).toBeNull();
     sushi.onCompleted?.(result, { itemId: `item-${mode}` });
-    expect(sushiSessions().read(`item-${mode}`)).toEqual([]);
+    // A line that is no summary would be left out as the session is read.
+    expect(
+      existsSync(join(userData, "sushi", "sessions", `item-${mode}.jsonl`))
+    ).toBe(false);
   }
 );
 
