@@ -67,12 +67,12 @@ describe("what it says", () => {
 
 describe("the switches", () => {
   it("one for each job, all on at first but prisma", () => {
-    expect(html(NO_AUTO).match(/type="checkbox"|role="checkbox"/g)).toHaveLength(
-      ALCHEMY_JOBS.length
-    );
     expect(
-      text(html(NO_AUTO)).match(/Alchemy Auto does this/g)
-    ).toHaveLength(ALCHEMY_JOBS.length - 1);
+      html(NO_AUTO).match(/type="checkbox"|role="checkbox"/g)
+    ).toHaveLength(ALCHEMY_JOBS.length);
+    expect(text(html(NO_AUTO)).match(/Alchemy Auto does this/g)).toHaveLength(
+      ALCHEMY_JOBS.length - 1
+    );
     expect(rowOf(NO_AUTO, "prisma")).toContain(
       "you do this: Alchemy Auto makes no Prisma bubble"
     );
@@ -111,7 +111,11 @@ describe("past Alchemy Cycles", () => {
 
   it("say what broke off a Cycle before any part failed", () => {
     const words = cycleWords(
-      sampleCycle(NOW, { ended: "failed", why: "Alchemy did not open", parts: [] })
+      sampleCycle(NOW, {
+        ended: "failed",
+        why: "Alchemy did not open",
+        parts: [],
+      })
     );
     expect(words[0]).toContain("a part failed");
     expect(words).toContain("Alchemy did not open");

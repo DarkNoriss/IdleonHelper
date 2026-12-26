@@ -32,13 +32,7 @@ import {
   tabOfStation,
   turnList,
 } from "./posts-screen";
-import {
-  CannotTell,
-  type ModeDeps,
-  openTab,
-  steady,
-  Unread,
-} from "./way-in";
+import { CannotTell, type ModeDeps, openTab, steady, Unread } from "./way-in";
 
 export type PostsDeps = ModeDeps & {
   memory: AlchemyMemory;

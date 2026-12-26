@@ -37,13 +37,13 @@ import {
   readPrices,
   upgradePoint,
 } from "./alchemy-screen";
+import { type Prepare, runOnce } from "./job";
 import {
   createLiquidShop,
   type LiquidShop,
   TAG_LIQUIDS,
   type TagsHeld,
 } from "./liquid-shop";
-import { type Prepare, runOnce } from "./job";
 import type { AlchemyMemory, Spent } from "./memory";
 import type { AnswerTo, BubblesRequest } from "./planning-job";
 import {

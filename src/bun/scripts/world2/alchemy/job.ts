@@ -35,7 +35,9 @@ export type Prepare<Deps> = (deps: Deps) => Promise<Job<Deps> | NoJob>;
 
 /** The one-use mode of a job: waits for a Save to go by, and opens and closes
  *  Alchemy when there is something to do. */
-export const runOnce = async <Deps extends ModeDeps & { memory: AlchemyMemory }>(
+export const runOnce = async <
+  Deps extends ModeDeps & { memory: AlchemyMemory },
+>(
   given: Deps,
   prepare: Prepare<Deps>
 ): Promise<void> => {

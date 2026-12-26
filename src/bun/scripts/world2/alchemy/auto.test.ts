@@ -263,9 +263,9 @@ describe("nothing due", () => {
     const { nextRunAt, work, jobs } = await game.run();
     expect(game.state.clicks).toEqual([]);
     expect(game.kept).toEqual([]);
-    expect(game.logs.filter((line) => line.includes("nothing due"))).toHaveLength(
-      1
-    );
+    expect(
+      game.logs.filter((line) => line.includes("nothing due"))
+    ).toHaveLength(1);
     expect(work.kind).toBe("nothingDue");
     expect(minutesTo(nextRunAt, game.now())).toBe(60);
     // All that is on ended: the end is about the whole.

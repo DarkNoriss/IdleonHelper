@@ -7,11 +7,7 @@ import type { AlchemyData, AlchemyPost } from "@/types/alchemy";
 import { whyNoUpgrade } from "./buy-words";
 import { whyNoBar } from "./cauldron-words";
 import { whyNoLevel } from "./coin-words";
-import {
-  type AlchemyWishes,
-  NOTHING_SEEN,
-  planAlchemyDay,
-} from "./day-plan";
+import { type AlchemyWishes, NOTHING_SEEN, planAlchemyDay } from "./day-plan";
 import type { AlchemyPart, Look, PartState } from "./due";
 import { OVERFLOW_BECAUSE, STORED_BECAUSE } from "./liquid-words";
 import { unusedText } from "./particle-words";

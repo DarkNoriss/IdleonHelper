@@ -148,7 +148,9 @@ describe("why an Alchemy Cycle comes", () => {
   it("Particle upgrades: a quarter of those left, with the small things", () => {
     const some = (payable: number) =>
       decideDue(
-        input(["particles"], { lookEdit: { particles: { left: 100, payable } } })
+        input(["particles"], {
+          lookEdit: { particles: { left: 100, payable } },
+        })
       );
     expect(some(24)).toBeNull();
     expect(some(25)).toEqual({
@@ -174,9 +176,7 @@ describe("why an Alchemy Cycle comes", () => {
       cause: "sigil",
       parts: ["sigils", "characters", "stored"],
     });
-    expect(
-      decideDue(input([], { lookEdit: { sigilAt: NOW + 1 } }))
-    ).toBeNull();
+    expect(decideDue(input([], { lookEdit: { sigilAt: NOW + 1 } }))).toBeNull();
   });
 
   it("what failed comes back alone, and keeps nothing else back", () => {

@@ -34,7 +34,7 @@ test("the last Alchemy Cycles by session, both newest first", () => {
 test("one that lands while the list is read is in it once", () => {
   const cycle = sampleCycle(5);
   const kept = { sessionId: "a", cycles: [cycle, sampleCycle(3)] };
-  expect(
-    newestSessions([{ sessionId: "a", cycles: [cycle] }, kept])
-  ).toEqual([kept]);
+  expect(newestSessions([{ sessionId: "a", cycles: [cycle] }, kept])).toEqual([
+    kept,
+  ]);
 });

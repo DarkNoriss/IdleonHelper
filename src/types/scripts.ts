@@ -1,5 +1,8 @@
+import type {
+  AlchemyPart,
+  NextRun as AlchemyNextRun,
+} from "@/shared/alchemy/due";
 import type { AlchemySettings } from "@/shared/alchemy/settings";
-import type { AlchemyPart, NextRun as AlchemyNextRun } from "@/shared/alchemy/due";
 import type { ConstructionJob, NextRun } from "@/shared/construction/due";
 import type { CogBoardGoal } from "@/shared/construction/goal";
 import type { HuntReason } from "@/shared/construction/hunt";

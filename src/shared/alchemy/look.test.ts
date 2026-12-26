@@ -30,9 +30,9 @@ describe("what there is to do in each part", () => {
     expect(
       look({ boron: 5, particleUpgradesLeft: null }).parts.particles.state
     ).toBe("unknown");
-    expect(
-      look({ boron: 5, particleUpgradesLeft: 0 }).parts.particles
-    ).toEqual({ state: "nothing", why: "none are left today" });
+    expect(look({ boron: 5, particleUpgradesLeft: 0 }).parts.particles).toEqual(
+      { state: "nothing", why: "none are left today" }
+    );
   });
 
   it("coins that cannot be told keep out Pay 2 Win alone, with the reason", () => {

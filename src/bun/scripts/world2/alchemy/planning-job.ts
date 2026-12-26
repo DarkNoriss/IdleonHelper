@@ -13,10 +13,7 @@ import {
   planAlchemyDay,
 } from "../../../../shared/alchemy/day-plan";
 import type { Look } from "../../../../shared/alchemy/due";
-import {
-  type LookFacts,
-  lookAtAlchemy,
-} from "../../../../shared/alchemy/look";
+import { type LookFacts, lookAtAlchemy } from "../../../../shared/alchemy/look";
 import {
   type ParticlePlan,
   type ParticleStock,

@@ -1,12 +1,6 @@
 /** What Alchemy Auto plays and why it comes, as the player reads it on the page
  *  and in the log. */
-import type {
-  AlchemyJob,
-  AlchemyPart,
-  CycleCause,
-  Look,
-  NextRun,
-} from "./due";
+import type { AlchemyJob, AlchemyPart, CycleCause, Look, NextRun } from "./due";
 
 export const JOB_NAMES: Record<AlchemyJob, string> = {
   posts: "Sigils and posts",

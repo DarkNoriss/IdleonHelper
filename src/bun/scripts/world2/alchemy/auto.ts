@@ -333,7 +333,9 @@ export const runAlchemyAuto = async (given: AutoDeps): Promise<AlchemyRun> => {
     }
     const why = `nothing could be planned, so nothing is bought: ${errorMessage(error)}`;
     log("warn", why);
-    const at = isAskedFor ? now() : auto.fail(session.failed?.parts ?? [], now());
+    const at = isAskedFor
+      ? now()
+      : auto.fail(session.failed?.parts ?? [], now());
     return comeBack({ at, why: "failed" }, failedWork(why), { about: asked });
   }
 
@@ -356,7 +358,10 @@ export const runAlchemyAuto = async (given: AutoDeps): Promise<AlchemyRun> => {
     }
   }
 
-  const due = ((): { cause: CycleCause; parts: readonly AlchemyPart[] } | null => {
+  const due = ((): {
+    cause: CycleCause;
+    parts: readonly AlchemyPart[];
+  } | null => {
     if (asked !== null) {
       return asked.some((part) => look.parts[part].state === "todo")
         ? { cause: "asked", parts: asked }
@@ -425,12 +430,18 @@ export const runAlchemyAuto = async (given: AutoDeps): Promise<AlchemyRun> => {
   const playPart = async (part: AlchemyPart): Promise<void> => {
     auto.does(part);
     let error: unknown = null;
-    const job = await PREPARE[part](settings)(inside).catch((failed: unknown) => {
-      if (endsHere(failed)) {
-        throw failed;
+    const job = await PREPARE[part](settings)(inside).catch(
+      (failed: unknown) => {
+        if (endsHere(failed)) {
+          throw failed;
+        }
+        return {
+          nothing: errorMessage(failed),
+          isKnown: false,
+          hasFailed: true,
+        };
       }
-      return { nothing: errorMessage(failed), isKnown: false, hasFailed: true };
-    });
+    );
     if ("nothing" in job) {
       played.push({
         part,
@@ -560,7 +571,9 @@ export const runAlchemyAuto = async (given: AutoDeps): Promise<AlchemyRun> => {
     isFull && ended === "failed"
       ? null
       : aboutOf(
-          due.parts.filter((part) => well.includes(part) || failed.includes(part)),
+          due.parts.filter(
+            (part) => well.includes(part) || failed.includes(part)
+          ),
           day
         );
   if (!isAskedFor && ended !== "frozen") {
