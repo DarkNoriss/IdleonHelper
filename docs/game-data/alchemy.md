@@ -119,7 +119,7 @@ The discounts multiply together:
 
 - **A Bargain Tag** takes `round(1.19^n)` of liquid 2 and as much of liquid 3, `n` those bought since the daily reset. Eight give 89.99%, which the game shows as 90%: 15 of each liquid for the first eight of a day, 65 for the next, then 257 and 1,034.
   - Seen live (#700): the first eight of a day took 1, 1, 1, 2, 2, 2, 3 and 3 of each, and the shop then asked 4. It showed 0, 25, 43.8, 57.8, 68.4, 76.3, 82.2, 86.7 and 90% off, one step a tag.
-  - Seen live (#700): the price of the upgrade with eight tags was the one worked out from the Save, a tenth of the one without. After the upgrade the shop showed 0% again, and the Save held no tag.
+  - Seen live (#700): the price of the upgrade with eight tags was a tenth of the one without. Both were the ones worked out with Barley Brew doubled by [lab bonus 10](#lab-bonuses), which that Save did not prove. After the upgrade the shop showed 0% again, and the Save held no tag.
   - The Save after it showed liquid 3 lower by the 15. Liquids 2 and 4 stood where they were before: they had filled up to their cap again (`guess`). So a Save does not always show what was taken of a liquid.
 - **A Bargain** is multiplied by Multorange, Premigreen or Severapurple (`i` = 16 of its cauldron) and, **only while a character of its class is played**, by Warriors Rule, Archer Or Bust or Mage Is Best (`i` = 1). By `CharacterClass_<char>` warriors are 7 to 17, archers 18 to 29, mages 30 to 41. Yellow Bargain has neither.
 - **Late on none of this matters**: without any discount a Bubble is at 1e9 by level 198, and with all of them at their limits by level 389.
