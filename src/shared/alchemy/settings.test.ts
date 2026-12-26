@@ -18,6 +18,7 @@ describe("the settings kept over a restart", () => {
 
   it("come back from their JSON as they were", () => {
     const mine: AlchemySettings = {
+      switches: { ...ALCHEMY_DEFAULTS.switches, prisma: true, coins: false },
       goals: [{ flatIndex: 1, level: 700 }],
       skippedBubbles: [3, 4],
       prismaOrder: [],
@@ -29,6 +30,16 @@ describe("the settings kept over a restart", () => {
       perCauldron: 0,
     };
     expect(settingsOf(JSON.parse(JSON.stringify(mine)))).toEqual(mine);
+  });
+
+  it("of an older version get the switches they lack", () => {
+    expect(settingsOf({ stopAt: 80 }).switches).toEqual(
+      ALCHEMY_DEFAULTS.switches
+    );
+    expect(
+      settingsOf({ switches: { vials: false, prisma: "yes" } as never })
+        .switches
+    ).toEqual({ ...ALCHEMY_DEFAULTS.switches, vials: false });
   });
 
   it("leave out what cannot be used, and keep the rest", () => {
