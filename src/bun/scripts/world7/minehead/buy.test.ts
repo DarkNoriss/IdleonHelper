@@ -76,7 +76,7 @@ const setUp = (
       if (await isScreenOpen(sim.deps.game)) {
         await closeScreen(sim.deps);
       }
-      await sim.deps.clearScreen();
+      return sim.deps.clearScreen();
     },
     memory: {
       buyingStoppedAt: () => stoppedAt,
