@@ -324,14 +324,19 @@ describe("the Cog board goal", () => {
     try {
       const first = await start(1);
       expect(first.constructionAuto.goal).toBe("auto");
+      expect(first.constructionAuto.hunt).toBe(true);
       first.setConstructionAuto({ goal: "exp" });
       const second = await start(2);
       expect(second.constructionAuto.goal).toBe("exp");
       const { switches } = second.constructionAuto;
-      second.setConstructionAuto({ switches: { ...switches, trash: false } });
+      second.setConstructionAuto({
+        switches: { ...switches, trash: false },
+        hunt: false,
+      });
       expect((await start(3)).constructionAuto).toEqual({
         goal: "exp",
         switches: { ...switches, trash: false },
+        hunt: false,
       });
     } finally {
       if (own) {

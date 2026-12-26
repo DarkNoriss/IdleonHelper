@@ -68,8 +68,8 @@ export type WorkEnd =
 /** What each Run of an Auto returns, unless it was stopped. */
 export type AutoResult = NextRun & {
   work: WorkEnd;
-  /** The only jobs that `work` is about, when the Auto itself came back for
-   *  some alone. */
+  /** The only jobs that `work` is about: when the Auto itself came back for
+   *  some alone, or left the others to another Queue item. */
   jobs?: readonly string[];
 };
 

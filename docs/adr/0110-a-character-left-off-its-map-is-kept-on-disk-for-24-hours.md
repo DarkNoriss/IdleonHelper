@@ -40,4 +40,4 @@ A small gap stays there, after a freeze with or without a Game restart. That way
 
 - Each write holds the Bun main thread. A desk Cycle makes 4, each under 400 bytes; the gate's test counts them. Timed, 40 writes on the build PC's disk took 2.4 ms in the median and 4.0 ms at most (`kept-stranded.perf.test.ts`, bound 50 ms, ADR 0014). A slower disk was not measured.
 - When the write fails the log says so and the trip goes on, with the way home in memory only.
-- The one-use Research modes keep no record on disk, and **Sushi Station** Auto still records no way home at all.
+- The one-use Research modes keep no record on disk. The **Sushi Station**'s **Auto** has kept one since ADR 0115, which also orders the three Autos.

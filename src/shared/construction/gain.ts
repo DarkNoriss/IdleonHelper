@@ -295,8 +295,11 @@ const countAll = (cycles: readonly ConstructionCycleSummary[]): GainCounts => {
   const sum = (of: (cycle: ConstructionCycleSummary) => number): number =>
     cycles.reduce((all, cycle) => all + of(cycle), 0);
   return {
-    cycles: cycles.length,
-    notDone: sum(({ ended }) => Number(ended !== "done")),
+    // A Hunt round is none, though what it did counts.
+    cycles: sum(({ hunt }) => Number(hunt === undefined)),
+    notDone: sum(({ ended, hunt }) =>
+      Number(hunt === undefined && ended !== "done")
+    ),
     finished: sum(({ finished }) => finished.length),
     paid: sum(({ paid }) => paid.length),
     slotsOpened: sum(({ opened }) => opened.length),
