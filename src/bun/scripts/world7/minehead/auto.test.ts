@@ -23,6 +23,7 @@ import {
 import { WorkerUnavailableError } from "@/shared/worker-unavailable";
 import type { MineheadSave } from "@/types/minehead";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
+import { createAfterRestart } from "../../_shared/away/after-restart";
 import {
   createKeptStranded,
   HONOURED_MS,
@@ -899,10 +900,88 @@ describe("after the app died in the middle of a Minehead Cycle (#723)", () => {
     expect(existsSync(file())).toBe(false);
   });
 
-  test("a Game restart leaves no file", async () => {
-    await dieInTown();
-    startApp().deps.left.forgetGame();
-    expect(existsSync(file())).toBe(false);
+  describe("and over a Game restart (#739)", () => {
+    /** A map that is not on the record. */
+    const ELSEWHERE = 305;
+
+    /** A Run that was stopped in town, and the game started again after it. */
+    const restartInTown = async ({ isCutOff }: { isCutOff: boolean }) => {
+      const run = startApp();
+      const { deps, mine, sim, memory } = run;
+      const after = createAfterRestart({
+        // As the app has them (app-memory.ts)
+        memories: [{ forgetGame: memory.gameRestarted }],
+        latest: deps.save.latest,
+        queue: () => [{ itemId: ITEM }],
+        log: deps.log,
+        savedOf: deps.savedOf,
+      });
+      deps.beforeMode = () => after.beforeMode(ITEM, deps);
+      deps.keepWayHome = () => after.cutOff(ITEM, true);
+      const { sawTries } = deps;
+      deps.sawTries = () => {
+        deps.sawTries = sawTries;
+        throw new OperationCancelledError();
+      };
+      await expect(run.run()).rejects.toThrow(OperationCancelledError);
+      after.cutOff(ITEM, isCutOff);
+      expect(after.keepsWayHome()).toBe(isCutOff);
+
+      after.gameRestarted();
+      after.characterBack("same");
+      mine.showTown();
+      expect(sim.world.state).toMatchObject({ map: TOWN, auto: "off" });
+      expect(onDisk()).toMatchObject({
+        stranded: { on: [TOWN], home: AWAY, auto: "on" },
+      });
+      // Nothing is due any more, and the restarted game writes a Save
+      memory.sawTries({ left: 0, seenAt: mine.now(), saveClock: null });
+      sim.world.saves.push(MINUTE_MS);
+      return { ...run, after };
+    };
+    const isForgotten = ({
+      deps,
+      after,
+    }: Awaited<ReturnType<typeof restartInTown>>) => {
+      expect(deps.left.get()).toBeNull();
+      expect(existsSync(file())).toBe(false);
+      expect(after.keepsWayHome()).toBe(false);
+    };
+
+    test("the next Run brings the character home with AUTO on, also with nothing due", async () => {
+      const run = await restartInTown({ isCutOff: false });
+      expect((await run.run()).work.kind).toBe("nothingDue");
+      run.isHome();
+      expect(run.sim.world.state.teleportedTo).toEqual([TOWN, AWAY]);
+      isForgotten(run);
+    });
+
+    test("a character that stands on none of the record's maps goes nowhere, and the record is dropped", async () => {
+      const run = await restartInTown({ isCutOff: false });
+      run.sim.world.state.map = ELSEWHERE;
+      await run.run();
+      expect(run.sim.world.state).toMatchObject({
+        map: ELSEWHERE,
+        auto: "off",
+        teleportedTo: [TOWN],
+      });
+      isForgotten(run);
+    });
+
+    test("a Run that was cut off is brought home once, not by its way home and the record both", async () => {
+      const run = await restartInTown({ isCutOff: true });
+      expect((await run.run()).work.kind).toBe("nothingDue");
+      run.isHome();
+      expect(run.sim.world.state.teleportedTo).toEqual([TOWN, AWAY]);
+      expect(run.log()).toContain("the last Run was cut off");
+      expect(run.log()).not.toContain("an earlier Run");
+      isForgotten(run);
+
+      const inputs = run.sim.world.input().length;
+      await run.run();
+      expect(run.sim.world.input()).toHaveLength(inputs);
+      run.isHome();
+    });
   });
 });
 
