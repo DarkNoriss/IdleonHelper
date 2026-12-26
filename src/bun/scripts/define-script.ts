@@ -59,7 +59,12 @@ export type NextRun = { nextRunAt: number };
  * say it: an Auto catches its own failures and comes back.
  */
 export type WorkEnd =
-  | { kind: "done" }
+  | {
+      kind: "done";
+      /** One line on what was done or left, for the player to read. Display
+       *  only: nothing may read it to decide anything. */
+      text?: string;
+    }
   /** Nothing was due by a Save that tells. */
   | { kind: "nothingDue"; why: string }
   /** Something went wrong, or could not be told for want of a Save. */
