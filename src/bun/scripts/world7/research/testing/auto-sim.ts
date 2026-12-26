@@ -413,7 +413,7 @@ export const createAutoSim = (
     keep: (summary) => summaries.push(summary),
     clearScreen: async () => {
       state.open &&= state.ignoresEscape;
-      await base.deps.clearScreen();
+      return base.deps.clearScreen();
     },
     game: {
       ...inner,
