@@ -3,6 +3,7 @@
 
 import { describe, expect, test } from "bun:test";
 import type { AlchemyPost } from "../../../../types/alchemy";
+import { FrozenFrames } from "../../_shared/back-off";
 import { CAULDRON_PANELS, LIQUID_PANELS } from "./panels";
 import { SIGIL_PANEL, sigilPanel, sigilPoint } from "./pay-to-win-screen";
 import {
@@ -181,6 +182,66 @@ describe("what is picked", () => {
     }
   );
 
+  test.each(OVER)(
+    "clicks on %s %d that land late, before %d is wanted: never on the %s",
+    async (at, first, second) => {
+      const name = `${at} ${first}`;
+      // The first is the pick, the next two are the closing click; then the
+      // pick itself is the one that is late.
+      for (const lateAt of [2, 1]) {
+        for (const more of [100, 200, 400, 1000, 2000]) {
+          for (const keepsOrder of [true, false]) {
+            const game = setUp({
+              keepsOrder,
+              late: (click, nth) =>
+                click === name && nth === lateAt
+                  ? 3600
+                  : click === name && nth === lateAt + 1
+                    ? more
+                    : 0,
+            });
+            for (const one of [first, second]) {
+              await pickStation(game.deps, stationAt(at, one)).catch(
+                (error: unknown) => {
+                  expect(error).toBeInstanceOf(CannotTell);
+                }
+              );
+            }
+            expect(game.state.poured).toEqual([]);
+            if (keepsOrder) {
+              expect(pickedIn(game)).toBe(`${at} ${second}`);
+            }
+          }
+        }
+      }
+    }
+  );
+
+  test("the same Frame twice is one look, and one that stays ends it", async () => {
+    let isStale = false;
+    const game = setUp({ isFrozen: () => isStale });
+    await pickStation(game.deps, stationAt("cauldron", 0));
+    isStale = true;
+    const before = game.state.clicks.length;
+    await expect(
+      pickStation(game.deps, stationAt("cauldron", 2))
+    ).rejects.toBeInstanceOf(FrozenFrames);
+    await expect(
+      keepOffPanels(game.deps).game.click(CAULDRON_POINTS[1]!)
+    ).rejects.toBeInstanceOf(FrozenFrames);
+    expect(game.state.clicks.length).toBe(before);
+  });
+
+  test("the ways to click that are not checked throw", async () => {
+    const { game } = keepOffPanels(setUp().deps);
+    const point = CAULDRON_POINTS[0]!;
+    await expect(game.clickAll([point])).rejects.toThrow("is checked");
+    await expect(game.clickWhenSeen({ image: "ui/codex" })).rejects.toThrow(
+      "is checked"
+    );
+    await expect(game.dragFor(point, point, 100)).rejects.toThrow("is checked");
+  });
+
   test("held back from nothing when no panel is over it", async () => {
     const game = setUp();
     const deps = keepOffPanels(game.deps);
@@ -209,7 +270,8 @@ describe("what is picked", () => {
       loses: (click, nth) => click === "sigil 3" && nth === 1,
     });
     await pickStation(game.deps, SIGIL(3));
-    expect(at).toHaveLength(2);
+    // The third one after the tab was left, as one could still be on its way.
+    expect(at).toHaveLength(3);
     expect(at[1]! - at[0]!).toBeGreaterThan(2000);
     expect(pickedIn(game)).toBe("sigil 3");
   });

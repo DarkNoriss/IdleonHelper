@@ -9,6 +9,7 @@ import {
 } from "../../../../shared/alchemy/settings";
 import type { AlchemyPost } from "../../../../types/alchemy";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
+import { GROUND_POINTS } from "./alchemy-screen";
 import { createAlchemyMemory } from "./memory";
 import { answerAlchemy } from "./planning-job";
 import { nextStep, runPosts } from "./posts-mode";
@@ -56,10 +57,15 @@ type Setup = Omit<Partial<SimOptions>, "levels" | "save" | "sigils"> & {
   settings?: Partial<AlchemySettings>;
 };
 
+const SPENDS = ["brew", "decant", "box"];
 /** In no test may a click reach what spends. */
 const sims: ReturnType<typeof createAlchemySim>[] = [];
 afterEach(() => {
-  expect(sims.splice(0).flatMap(({ state }) => state.poured)).toEqual([]);
+  for (const { state } of sims.splice(0)) {
+    expect(state.poured).toEqual([]);
+    // Nor may one be sent there and get lost.
+    expect(state.clicks.filter((one) => SPENDS.includes(one))).toEqual([]);
+  }
 });
 
 const setUp = ({
@@ -410,6 +416,8 @@ describe("what does not fit or cannot be read", () => {
     for (let every = 2; every <= 7; every++) {
       let looks = 0;
       const game = setUp({
+        // To cauldron 0, then to 2, whose point lies on the BREW of 0.
+        posts: PLANNED.with(0, SIGIL(20)).with(2, "none"),
         loses: (click, nth) =>
           nth === 1 && !["codex", "quick ref", "alchemy"].includes(click),
         covered: (read) =>
@@ -419,7 +427,68 @@ describe("what does not fit or cannot be read", () => {
       // Whether it gets there or not: `afterEach` looks at what was reached.
       await failure(game.run());
       expect(game.state.clicks).not.toContain("place");
+      expect(game.state.clicks).toContain("cauldron 0");
     }
+  });
+
+  test("a panel that opens after the last look: the click is held back", async () => {
+    let held = 0;
+    // The click goes out right after the fifth look: nothing can see later.
+    for (let late = 1; late <= 4; late++) {
+      const game = setUp({ posts: PLANNED.with(2, "none") });
+      const { readSlots, click } = game.deps.game;
+      let looks = 0;
+      await failure(
+        game.run({
+          game: {
+            ...game.deps.game,
+            click: async (...args) => {
+              looks = 0;
+              await click(...args);
+            },
+            readSlots: async (request, ...more) => {
+              const read = await readSlots(request, ...more);
+              const isLook = request.positions.length === GROUND_POINTS.length;
+              if (isLook && ++looks === late && game.state.picked === null) {
+                game.state.picked = { at: "cauldron", cauldron: 0 };
+              }
+              return read;
+            },
+          },
+        })
+      );
+      held += game.said().includes("which was not sent") ? 1 : 0;
+      expect(game.state.poured).toEqual([]);
+    }
+    expect(held).toBeGreaterThan(0);
+  });
+
+  test("a click whose result does not read is not left out of what it says", async () => {
+    const game = setUp({
+      covered: (read, { clicks }) =>
+        read === "list" && clicks.at(-1) === "character 1",
+    });
+    await game.run();
+    expect(game.said()).toContain("what its click did does not read");
+    expect(game.count("character 1")).toBe(1);
+    expect(game.where()).toEqual(planned);
+    expect(game.logs.at(-1)).toContain("moved 4 characters");
+  });
+
+  test("two places held by characters whose rows do not read: the others move", async () => {
+    // By the Save, 1 and 3 work at cauldrons 1 and 3.
+    const posts = START.with(3, CAULDRON(3));
+    const game = setUp({
+      posts: posts.with(0, CAULDRON(1)).with(2, SIGIL(4)),
+      saved: { posts },
+      places: [2, 1, 2, 2, 2, 2, 2, 2],
+      unreadRows: [0, 2],
+    });
+    await game.run();
+    expect(game.where()[1]).toBe("sigil 20");
+    expect(game.where()[5]).toBe("liquid 1");
+    expect(game.where()[8]).toBe("sigil 14");
+    expect(game.logs.at(-1)).toContain("2 characters could not be moved");
   });
 
   test("Sigils 16 to 18 are not clicked while a daily gift waits", async () => {
