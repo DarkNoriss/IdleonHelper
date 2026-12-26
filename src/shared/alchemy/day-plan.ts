@@ -47,12 +47,16 @@ export type AlchemyWishes = BuyWishes & {
   coinShare: number;
   /** How many characters go to each cauldron that is not done. */
   perCauldron: number;
+  /** Whether liquid that would run over goes into Cap and Rate. */
+  poursOverflow: boolean;
 };
 
 export const DEFAULT_ALCHEMY_WISHES: AlchemyWishes = {
   ...DEFAULT_BUY_WISHES,
   coinShare: 10,
   perCauldron: 1,
+  // No click for it was seen in the game yet.
+  poursOverflow: false,
 };
 
 /** What the Save does not say. */
@@ -223,6 +227,7 @@ export const planAlchemyDay = (
     ),
     normal,
     overflow: planOverflow(liquids, {
+      isOn: wishes.poursOverflow,
       left: normal.left.map((amount) => (amount === "locked" ? 0 : amount)),
       caps: seen.caps,
       hours: seen.hoursToNextLook,

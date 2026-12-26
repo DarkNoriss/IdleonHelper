@@ -2,7 +2,9 @@
 // a Cap or Rate level, then only liquid that would run over.
 //
 // The button is never held: held, it can empty the liquid. Even a short click
-// can take two, so each counts as that.
+// can take two, so each counts as that. DECANT and a box go out only on the
+// panel of their own liquid, read right before the click: the same point is
+// another button on the panel of another one.
 
 import { parseParticleUpgrades } from "../../../../parsers/particle-upgrades";
 import {
@@ -20,7 +22,7 @@ import {
   type AlchemySettings,
   wishesOf,
 } from "../../../../shared/alchemy/settings";
-import { amountShown } from "../../../../shared/alchemy/shown-amount";
+import { amountShown, shownStep } from "../../../../shared/alchemy/shown-amount";
 import type { AlchemyData, ProgressLevel } from "../../../../types/alchemy";
 import { watchFrozen } from "../../_shared/frozen-game";
 import { reachState } from "../../_shared/reach-state";
@@ -28,16 +30,18 @@ import type { AlchemyMemory } from "./memory";
 import {
   decantPoint,
   liquidBoxPoint,
+  type LiquidPanel,
   readLiquidHeld,
   readLiquidPanel,
 } from "./panels";
 import type { AnswerTo, LiquidsPlan, LiquidsRequest } from "./planning-job";
-import { pickStation } from "./posts-screen";
+import { BESIDE, keepOffPanels, pickStation, withFrame } from "./posts-screen";
 import { saveToBuyBy } from "./save-to-buy-by";
 import {
   CannotTell,
   inAlchemy,
   type ModeDeps,
+  openTab,
   type ScreenDeps,
   SHORT_CLICK,
   steady,
@@ -57,9 +61,15 @@ export type LiquidsHalf = "stored" | "overflow";
 const MOST_FOR_NOTHING = 3;
 /** Upgrades left out in a row because the screen could not be told. */
 const MOST_IN_DOUBT = 2;
-/** Guess: clicks of one Run for liquid that would run over. */
-export const MOST_OVERFLOW_CLICKS = 200;
-const BETWEEN_CLICKS_MS = 50;
+/** Times the panel is opened to pick one upgrade. */
+const MOST_VISITS = 3;
+/** Clicks of one Run for liquid that would run over. No more runs over in a day
+ *  than comes in, and a click takes at least one. 120 a day is 5 an hour: a
+ *  guess at the most for an account whose Equinox upgrade does not take it. At
+ *  the two that a click is planned as, 60. The rest is left to the next Run. */
+export const MOST_OVERFLOW_CLICKS = 60;
+/** A liquid is shown with one decimal under 100. */
+const DECIMAL = 0.1;
 
 const times = (n: number, one: string): string =>
   `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -73,16 +83,18 @@ const nameOf = ({ liquid, upgrade }: Upgrade): string =>
 // ── What there is to do ─────────────────────────────────────────────────────
 
 type Planned = { alchemy: AlchemyData; day: LiquidsPlan };
-/** The caps that the game showed; null for one that did not read. */
-type Caps = ReadonlyMap<number, number | null>;
-const NO_CAPS: Caps = new Map();
+type Held = { have: number; cap: number };
+/** What the panel of each liquid showed; null for one that did not read. */
+type Seen = ReadonlyMap<number, Held | null>;
+const NOTHING_SEEN: Seen = new Map();
 
 /** Without the real cap of a liquid the least one counts: what runs over by
- *  that is only worth a look. */
+ *  that is only worth a look. Of what is held the lesser counts, the Save's or
+ *  the panel's: either can be behind. */
 const planNow = async (
   { memory, plan, save }: LiquidsDeps,
   settings: AlchemySettings,
-  caps: Caps = NO_CAPS
+  seen: Seen = NOTHING_SEEN
 ): Promise<Planned | string> => {
   const latest = save.latest();
   if (latest === null) {
@@ -96,13 +108,25 @@ const planNow = async (
     alchemy,
     day: await plan({
       ask: "liquids",
-      alchemy,
+      alchemy: {
+        ...alchemy,
+        liquids: alchemy.liquids.map((one, liquid) => {
+          const held = seen.get(liquid);
+          return !held || one === null || one === "locked"
+            ? one
+            : {
+                ...one,
+                // Rounded up in the game.
+                amount: Math.min(one.amount, held.have - shownStep(held.have)),
+              };
+        }),
+      },
       wishes: wishesOf(settings),
       particleUpgradesADay: parseParticleUpgrades(latest.save).aDay,
       caps: alchemy.liquids.map((one, liquid) => {
-        const seen = caps.get(liquid);
-        return seen !== undefined
-          ? seen
+        const held = seen.get(liquid);
+        return held !== undefined
+          ? (held?.cap ?? null)
           : one === null || one === "locked"
             ? null
             : one.cap.atLeast;
@@ -123,20 +147,69 @@ const knownLevel = (
 
 // ── In the game ─────────────────────────────────────────────────────────────
 
-/** Opens the liquid and picks Cap or Rate. */
-const pickUpgrade = async (deps: ScreenDeps, one: Upgrade): Promise<void> => {
-  const { liquid, upgrade } = one;
-  await pickStation(deps, { at: "liquid", liquid });
-  const { answer, clicks } = await reachState(deps, {
-    read: async () => {
-      const panel = await readLiquidPanel(deps.game);
-      return panel?.liquid === liquid ? panel.picked : null;
+const openLiquid = (deps: ScreenDeps, liquid: number): Promise<void> =>
+  pickStation(keepOffPanels(deps), { at: "liquid", liquid });
+
+/** Closes the panel. The game takes its input in the order it was sent, as far
+ *  as is known: once the other tab shows, no click from before is on its way. */
+const leave = (deps: ScreenDeps): Promise<void> =>
+  openTab(deps, BESIDE.liquid);
+
+/** The panel of this liquid as two new Frames show it, or it throws. */
+const ownPanel = (
+  deps: ScreenDeps,
+  liquid: number,
+  isDone: (panel: LiquidPanel) => boolean
+): Promise<LiquidPanel> => {
+  const { game, frameOf } = withFrame(deps.game);
+  return steady<LiquidPanel>(
+    deps,
+    async () => {
+      const panel = await readLiquidPanel(game);
+      return panel?.liquid === liquid ? panel : new Unread("its panel");
     },
-    isThere: (picked) => picked === upgrade,
-    click: liquidBoxPoint(liquid, upgrade),
-    options: SHORT_CLICK,
-  });
-  if (answer !== "there") {
+    isDone,
+    frameOf
+  );
+};
+
+/** Picks Cap or Rate on the open panel, and gives the clicks it took. */
+const pickBox = async (
+  deps: ScreenDeps,
+  { liquid, upgrade }: Upgrade
+): Promise<number> => {
+  let sent = 0;
+  const click: ScreenDeps["game"]["click"] = async (point, options) => {
+    const { picked } = await ownPanel(
+      deps,
+      liquid,
+      (panel) => panel.picked !== null
+    );
+    if (picked === null) {
+      throw new CannotTell("what is picked does not read");
+    }
+    // By now an earlier click shows: another one would drop it.
+    if (picked !== upgrade) {
+      sent++;
+      await deps.game.click(point, options);
+    }
+  };
+  try {
+    const { answer, clicks } = await reachState(
+      { ...deps, game: { click } },
+      {
+        read: async () => {
+          const panel = await readLiquidPanel(deps.game);
+          return panel?.liquid === liquid ? panel.picked : null;
+        },
+        isThere: (picked) => picked === upgrade,
+        click: liquidBoxPoint(liquid, upgrade),
+        options: SHORT_CLICK,
+      }
+    );
+    if (answer === "there") {
+      return sent;
+    }
     throw new CannotTell(
       `it cannot be picked: ${
         answer === "unchanged"
@@ -144,7 +217,28 @@ const pickUpgrade = async (deps: ScreenDeps, one: Upgrade): Promise<void> => {
           : "its panel does not read"
       }`
     );
+  } catch (error) {
+    if (error instanceof CannotTell && sent > 0) {
+      await leave(deps);
+    }
+    throw error;
   }
+};
+
+/** Opens the liquid and picks Cap or Rate. After more than one click on the box
+ *  one of them can still be on its way, so it leaves the panel and starts
+ *  anew: that point is DECANT or a box on the panels of other liquids. */
+const pickUpgrade = async (deps: ScreenDeps, one: Upgrade): Promise<void> => {
+  for (let visit = 1; visit <= MOST_VISITS; visit++) {
+    await openLiquid(deps, one.liquid);
+    if ((await pickBox(deps, one)) <= 1) {
+      return;
+    }
+    await leave(deps);
+  }
+  throw new CannotTell(
+    "it cannot be picked: the game loses its clicks, or shows them late"
+  );
 };
 
 /** Its level, while its own panel shows it as the one that is picked. */
@@ -194,10 +288,25 @@ const levelAfter = async (
   return level;
 };
 
+/** One click on DECANT, with this upgrade picked on the panel of its liquid. */
 const decant = async (
-  { game, memory, now }: LiquidsDeps,
-  liquid: number
+  deps: LiquidsDeps,
+  one: Upgrade,
+  entry: Poured
 ): Promise<void> => {
+  const { game, memory, now } = deps;
+  const { liquid, upgrade } = one;
+  const { picked, decant: button } = await ownPanel(
+    deps,
+    liquid,
+    (panel) => panel.picked === upgrade && panel.decant === "payable"
+  );
+  if (picked !== upgrade || button !== "payable") {
+    throw new CannotTell(
+      `${picked === upgrade ? "DECANT does not take a click" : "it is not picked any more"}, so none was sent`
+    );
+  }
+  entry.clicks++;
   // Before the click, as a stop can come right after it.
   memory.spent(
     { particles: 0, liquids: [{ liquid, amount: MOST_LIQUID_A_CLICK }] },
@@ -292,10 +401,11 @@ const raiseStored = async (
       return;
     }
     const entry = count(done, step, level);
-    entry.clicks++;
-    await decant(deps, step.liquid);
+    await decant(deps, step, entry);
     const to = await levelAfter(deps, step, level);
     if (to === level) {
+      // It may still come, and must not meet another box by then.
+      await leave(deps);
       const nothing = (forNothing.get(key) ?? 0) + 1;
       forNothing.set(key, nothing);
       if (nothing === MOST_FOR_NOTHING) {
@@ -332,49 +442,52 @@ const raiseStored = async (
 
 // ── What would run over ─────────────────────────────────────────────────────
 
-type Held = { have: string; cap: string };
+/** By two new Frames: a game that stalls is waited for. */
 const readHeld = (
   deps: ScreenDeps,
   liquid: number,
   isDone?: (held: Held) => boolean
-): Promise<Held> =>
-  steady<Held>(
+): Promise<Held> => {
+  const { game, frameOf } = withFrame(deps.game);
+  return steady<Held>(
     deps,
     async () => {
-      const panel = await readLiquidPanel(deps.game);
+      const panel = await readLiquidPanel(game);
       const held =
-        panel?.liquid === liquid
-          ? await readLiquidHeld(deps.game, liquid)
-          : null;
-      return held ?? new Unread("what is held and the cap");
+        panel?.liquid === liquid ? await readLiquidHeld(game, liquid) : null;
+      return held === null
+        ? new Unread("what is held and the cap")
+        : { have: amountShown(held.have), cap: amountShown(held.cap) };
     },
-    isDone
+    isDone,
+    frameOf
   );
+};
 
 const spendOverflow = async (
   deps: LiquidsDeps,
   settings: AlchemySettings,
   done: Done
 ): Promise<string> => {
-  const { log, memory, now, wait } = deps;
+  const { log, memory, now } = deps;
   const least = await planNow(deps, settings);
   if (typeof least === "string") {
     return least;
   }
   const doubt = createDoubt(deps);
-  const caps = new Map<number, number | null>();
+  const seen = new Map<number, Held | null>();
   for (const { liquid } of least.day.overflow.spends) {
     try {
-      await pickStation(deps, { at: "liquid", liquid });
-      // Rounded up in the game: then a little less seems to run over.
-      caps.set(liquid, amountShown((await readHeld(deps, liquid)).cap));
+      await openLiquid(deps, liquid);
+      // The cap is rounded up in the game: a little less seems to run over.
+      seen.set(liquid, await readHeld(deps, liquid));
       doubt.sure();
     } catch (error) {
-      caps.set(liquid, null);
+      seen.set(liquid, null);
       doubt.leaveOut(`liquid ${liquid + 1}`, error);
     }
   }
-  const planned = await planNow(deps, settings, caps);
+  const planned = await planNow(deps, settings, seen);
   if (typeof planned === "string") {
     return planned;
   }
@@ -384,22 +497,56 @@ const spendOverflow = async (
     return OVERFLOW_BECAUSE[because];
   }
 
-  /** Each click once: one that is lost only leaves a little more. */
-  const pour = async (one: Upgrade, clicks: number): Promise<void> => {
+  /** Each click once: one that is lost only leaves a little more. What is held
+   *  is read after each, and no click goes out that could take it below
+   *  `floor`. From 1,000 on a click does not show each time: then it is only
+   *  sure that no more went than the last digit shown can hide. */
+  const pour = async (
+    one: Upgrade,
+    clicks: number,
+    floor: number
+  ): Promise<void> => {
     await pickUpgrade(deps, one);
     const level = await levelBefore(deps, one);
-    const before = await readHeld(deps, one.liquid);
+    const { have: start } = await readHeld(deps, one.liquid);
+    const hidden = shownStep(start);
     const entry = count(done, one, level);
-    let sent = 0;
+    let have = start;
+    let unseen = 0;
     try {
-      for (; sent < clicks; sent++) {
-        const seen = await lookAt(deps, one);
-        if (seen instanceof Unread || !seen.isPayable) {
-          await levelBefore(deps, one);
+      for (
+        let sent = 1;
+        sent <= clicks && have - MOST_LIQUID_A_CLICK >= floor - DECIMAL;
+        sent++
+      ) {
+        await decant(deps, one, entry);
+        const before = have;
+        const isShown = sent === 1 || shownStep(before) === 0;
+        ({ have } = await readHeld(
+          deps,
+          one.liquid,
+          isShown ? (held) => held.have < before : undefined
+        ));
+        const most = sent * MOST_LIQUID_A_CLICK;
+        const gone = start - have - hidden;
+        if (gone > most + DECIMAL) {
+          memory.spent(
+            {
+              particles: 0,
+              liquids: [{ liquid: one.liquid, amount: Math.ceil(gone - most) }],
+            },
+            now()
+          );
+          throw new Error(
+            `${nameOf(one)}: ${times(sent, "click")} took more than the ${most} liquid they can take, so no more are sent`
+          );
         }
-        entry.clicks++;
-        await decant(deps, one.liquid);
-        await wait(BETWEEN_CLICKS_MS);
+        unseen = have < before ? 0 : unseen + 1;
+        if (unseen >= Math.max(MOST_FOR_NOTHING, shownStep(have) + 1)) {
+          throw new CannotTell(
+            `what is held does not fall after ${unseen} clicks`
+          );
+        }
       }
     } finally {
       // Until it is read again, what is stored is not known.
@@ -410,11 +557,6 @@ const spendOverflow = async (
         now()
       );
     }
-    const after = await readHeld(
-      deps,
-      one.liquid,
-      ({ have }) => have !== before.have
-    );
     const { level: to } = await steady(deps, () => lookAt(deps, one));
     entry.to = Math.max(entry.to, to);
     const known = knownLevel(alchemy, one);
@@ -431,30 +573,41 @@ const spendOverflow = async (
       },
       now()
     );
-    if (to === level && after.have === before.have) {
+    if (to === level && have >= start) {
       log("warn", `${nameOf(one)}: the game does not show that a click landed`);
     }
   };
 
   let left = MOST_OVERFLOW_CLICKS;
   let missing = 0;
+  let isNew = false;
   for (const { amount, ...one } of spends) {
+    const held = seen.get(one.liquid);
+    if (!held) {
+      // A newer Save brought it: its real cap was not looked at.
+      isNew = true;
+      continue;
+    }
     const wanted = Math.floor(amount / MOST_LIQUID_A_CLICK);
     const clicks = Math.min(left, wanted);
     missing += wanted - clicks;
     left -= clicks;
     if (clicks > 0) {
       try {
-        await pour(one, clicks);
+        await pour(one, clicks, held.have - amount);
         doubt.sure();
       } catch (error) {
         doubt.leaveOut(nameOf(one), error);
       }
+      // A click that did not show may still come.
+      await leave(deps);
     }
   }
   return missing > 0
     ? `more would run over, but one Run sends at most ${MOST_OVERFLOW_CLICKS} clicks for that`
-    : "nothing more would run over";
+    : isNew
+      ? "more would run over by a newer Save, which is left to the next Run"
+      : "nothing more would run over";
 };
 
 // ── The mode ────────────────────────────────────────────────────────────────
