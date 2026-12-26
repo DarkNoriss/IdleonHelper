@@ -174,6 +174,28 @@ describe("what it uses", () => {
     expect(countOf(game.state, "particle 6")).toBe(5);
   });
 
+  test("what counts as spent is never less than the game took", async () => {
+    const game = setUp({
+      left: 11,
+      settings: goals([POWER, 400]),
+      // The lucky ones come early, so the liquid is dearer sooner.
+      gives: (nth) => (nth > 1 && nth <= 6 ? 3 : 2),
+    });
+    await game.run();
+    expect(boughtIn(game.state)).toBe("6 x11");
+    const { particles, liquids } = game.memory.account(
+      game.deps.save.latest()!.save,
+      NOW - MINUTE
+    )!;
+    expect(particles).toBeLessThanOrEqual(game.state.particles);
+    for (const [i, liquid] of liquids.entries()) {
+      expect(liquid === null || liquid === "locked").toBe(false);
+      expect((liquid as { amount: number }).amount).toBeLessThanOrEqual(
+        game.state.liquids[i]!
+      );
+    }
+  });
+
   test("a second start says that none are left, and sends no input", async () => {
     const game = setUp();
     await game.run();

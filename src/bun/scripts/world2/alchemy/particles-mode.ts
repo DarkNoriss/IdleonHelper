@@ -228,8 +228,9 @@ const isAsWorkedOut = (
   );
 };
 
-/** What this many upgrades took from a level on: at the most, as each may have
- *  given a level more than the others. */
+/** What this many upgrades took from a level on, at the most: which of them
+ *  gave more levels is not seen, so each but the first counts at the highest
+ *  level it can have been bought at. Those after it gave one or more. */
 const spentOn = (
   bubble: Bubble,
   from: number,
@@ -240,7 +241,7 @@ const spentOn = (
   let particles = 0;
   const liquids: { liquid: number; amount: number }[] = [];
   for (let i = 0; i < upgrades; i++) {
-    const level = from + Math.floor(((to - from) * i) / upgrades);
+    const level = i === 0 ? from : Math.max(from, to - (upgrades - i));
     const price = particlePriceAt(bubble, level, alchemy.discounts);
     particles += price.particles.most;
     liquids.push(...price.liquids);
