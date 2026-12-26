@@ -7,16 +7,33 @@ import { useTickingAge } from "@/hooks/use-ticking-age";
 import { fmtAge } from "@/lib/format-age";
 import { flatLevels } from "@/shared/alchemy/bubble-order";
 import { bubbleAt } from "@/shared/alchemy/bubbles";
+import { HIGHEST_VIAL } from "@/shared/alchemy/formulas";
 import type { AlchemySettings } from "@/shared/alchemy/settings";
 import type { AlchemyData } from "@/types/alchemy";
+import { AttemptsDetail, attemptsText } from "./attempts";
+import { CauldronsDetail, cauldronsText } from "./cauldrons";
+import { CoinsDetail, coinsText } from "./coins";
 import { shareOfHighest } from "./day-glance";
+import { LeftToYou } from "./left-to-you";
+import { LiquidsDetail, liquidsRowText } from "./liquids";
 import { NormalDetail, normalText } from "./normal";
 import { ParticlesDetail, particlesText } from "./particles";
+import { nextTierText, PostsDetail, postsText, sigilRows } from "./posts";
 import { PrismaDetail, prismaText } from "./prisma";
 import { type DayState, useDay } from "./use-day";
+import { VialsDetail, vialsText } from "./vials";
 import { PLANNING, type RowText, UNKNOWN } from "./words";
 
-export type RowKey = "prisma" | "particles" | "normal";
+export type RowKey =
+  | "posts"
+  | "coins"
+  | "prisma"
+  | "particles"
+  | "cauldrons"
+  | "liquids"
+  | "vials"
+  | "normal"
+  | "attempts";
 
 type ViewProps = {
   alchemy: AlchemyData;
@@ -25,12 +42,26 @@ type ViewProps = {
   state: DayState;
 };
 
+/** In the order Alchemy Auto plays them. */
 const ROWS: readonly {
   key: RowKey;
   title: string;
   text: (props: ViewProps) => RowText;
   detail: (props: ViewProps) => ReactNode;
 }[] = [
+  {
+    key: "posts",
+    title: "Sigils and posts",
+    text: ({ alchemy, state }) => postsText(alchemy, state),
+    detail: (props) => <PostsDetail {...props} />,
+  },
+  {
+    key: "coins",
+    title: "Pay 2 Win",
+    text: ({ alchemy, settings, state }) =>
+      coinsText(alchemy, settings.coinShare, state),
+    detail: (props) => <CoinsDetail {...props} />,
+  },
   {
     key: "prisma",
     title: "Prisma bubbles",
@@ -50,10 +81,34 @@ const ROWS: readonly {
     detail: (props) => <ParticlesDetail {...props} />,
   },
   {
+    key: "cauldrons",
+    title: "Cauldrons",
+    text: ({ state }) => cauldronsText(state),
+    detail: (props) => <CauldronsDetail {...props} />,
+  },
+  {
+    key: "liquids",
+    title: "Liquids",
+    text: ({ state }) => liquidsRowText(state),
+    detail: (props) => <LiquidsDetail {...props} />,
+  },
+  {
+    key: "vials",
+    title: "Vial levels",
+    text: ({ state }) => vialsText(state),
+    detail: (props) => <VialsDetail {...props} />,
+  },
+  {
     key: "normal",
     title: "Normal upgrades",
     text: ({ state }) => normalText(state),
     detail: (props) => <NormalDetail {...props} />,
+  },
+  {
+    key: "attempts",
+    title: "Vial attempts",
+    text: ({ alchemy, state }) => attemptsText(alchemy, state),
+    detail: (props) => <AttemptsDetail {...props} />,
   },
 ];
 
@@ -73,6 +128,11 @@ const highText = (levels: readonly (number | null)[]): string => {
   return `${shares.filter((share) => share >= HIGH).length} of ${shares.length} found`;
 };
 
+const highestVials = (levels: readonly (number | null)[]): string =>
+  levels.every((level) => level === null)
+    ? UNKNOWN
+    : `${levels.filter((level) => level === HIGHEST_VIAL).length} of ${levels.length}`;
+
 const Tile = ({ label, value }: { label: string; value: string }) => (
   <div className="rounded-[4px] border border-border-soft bg-panel-2 px-2.5 py-1.5">
     <div className="text-[10px] text-text-dim">{label}</div>
@@ -81,7 +141,7 @@ const Tile = ({ label, value }: { label: string; value: string }) => (
 );
 
 const Head = ({
-  alchemy: { bubbleLevels, particleUpgradesLeft },
+  alchemy,
   savedAt,
   older,
 }: {
@@ -89,6 +149,7 @@ const Head = ({
   savedAt: number | null;
   older: boolean;
 }) => {
+  const { bubbleLevels, particleUpgradesLeft, vialLevels } = alchemy;
   const age = useTickingAge(savedAt);
   return (
     <section className="rounded-[5px] border border-border bg-panel p-3 font-mono">
@@ -104,6 +165,18 @@ const Head = ({
         <Tile
           label="Bubbles at 90% or more of their highest value"
           value={highText(flatLevels(bubbleLevels))}
+        />
+        <Tile
+          label={
+            alchemy.sigilsCharge === null
+              ? "Next Sigil tier, if lab bonus 12 is on"
+              : "Next Sigil tier"
+          }
+          value={nextTierText(sigilRows(alchemy))}
+        />
+        <Tile
+          label={`Vials at ${HIGHEST_VIAL}`}
+          value={highestVials(vialLevels)}
         />
       </div>
       <div className="mt-2 text-[10.5px] text-text-dim">
@@ -140,6 +213,7 @@ export const AlchemyView = ({
           The day could not be planned from this Save
         </Alert>
       )}
+      <LeftToYou alchemy={alchemy} state={state} />
       <div className="overflow-hidden rounded-[5px] border border-border bg-panel">
         {ROWS.map(({ key, title, text, detail }) => {
           const isOpen = open === key;

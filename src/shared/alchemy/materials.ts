@@ -27,7 +27,7 @@ const saltPlace = (item: string): number | null => {
 };
 
 /** What must stay of an item; null when the Save does not say. */
-const keptOf = (
+export const keptOf = (
   item: string,
   { buildingSalts }: Materials,
   keep: Kept

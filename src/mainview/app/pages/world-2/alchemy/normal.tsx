@@ -12,7 +12,7 @@ import {
   liquidsText,
   materialText,
   NOT_BOUGHT,
-  PLANNING,
+  notPlanned,
   type RowText,
   STOPPED,
   timesText,
@@ -25,9 +25,7 @@ const tagsText = ({ tags, tagsPrice }: NormalGlance): string =>
 
 export const normalText = (state: DayState): RowText => {
   if (state.kind !== "ready") {
-    return idle(
-      state.kind === "planning" ? PLANNING : "they could not be planned"
-    );
+    return idle(notPlanned(state));
   }
   const { normal } = state.day;
   const { raised, stopped, notBought } = normal;
