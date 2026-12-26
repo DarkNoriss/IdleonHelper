@@ -1922,7 +1922,7 @@ describe("the character stays away between two Runs of an Auto (#758)", () => {
     expect(app.ran).toEqual([...IDS]);
     expect(app.step("bake")).toMatchObject({
       state: "skipped",
-      why: expect.stringContaining("its Auto is off"),
+      why: expect.stringContaining("its Auto was taken out of the Queue"),
       againAt: null,
     });
     expect(app.autos()).toEqual([]);
@@ -2008,5 +2008,414 @@ describe("the character stays away between two Runs of an Auto (#758)", () => {
     await advance(5 * MINUTE);
     expect(app.ran).toEqual([...IDS, "bake", "bake"]);
     expect(onDisk().day?.steps.bake).toMatchObject({ state: "done", parts: 1 });
+  });
+});
+
+describe("an Auto that the player takes out stays out (#760, #762)", () => {
+  /** The Auto of `bake`, not what else of its Script is in the Queue. */
+  const autoOfBake = (app: App) =>
+    app.engine
+      .get()
+      .queue.find((i) => i.scriptName === "bake" && i.args[0] === "auto");
+
+  test("the button's plan does not put it back after a part, by a later Save", async () => {
+    const app = await startToday({ ends: { bake: [{ onlyJobs: ["bread"] }] } });
+    app.daily.runNow();
+    await advance(5000);
+    expect(app.ran).toEqual(IDS.slice());
+    expect(app.step("bake").state).toBe("waiting");
+    // Only the one that waits is still borrowed.
+    expect(app.autos()).toEqual(["bake"]);
+    app.engine.remove(autoOfBake(app)!.itemId);
+    await advance(16 * MINUTE);
+    expect(app.autos()).toEqual([]);
+    app.save(2300, DAY_S - 2300);
+    await advance(5000);
+    expect(app.ran).toEqual(IDS.slice());
+    expect(app.autos()).toEqual([]);
+    expect(app.step("bake")).toMatchObject({
+      state: "skipped",
+      why: "its Auto was taken out of the Queue; run today's now again to play it",
+    });
+    // The button is the player's word to bring it back.
+    app.daily.runNow();
+    await advance(5000);
+    expect(app.ran).toEqual([...IDS, "bake"]);
+    expect(app.step("bake").state).toBe("done");
+  });
+
+  test("nor once the other item of its Script has left the Queue", async () => {
+    const app = await startToday({ ends: { bake: [{ onlyJobs: ["bread"] }] } });
+    const hunt = app.enqueueLater("bake", "hunt", 24 * HOUR);
+    app.daily.runNow();
+    await advance(5000);
+    expect(app.ran).toEqual(IDS.slice());
+    expect(app.step("bake").state).toBe("waiting");
+    app.engine.remove(autoOfBake(app)!.itemId);
+    await advance(1000);
+    expect(app.ran).toEqual(IDS.slice());
+    app.engine.remove(hunt);
+    await advance(5000);
+    expect(app.ran).toEqual(IDS.slice());
+    expect(app.autos()).toEqual([]);
+    expect(app.step("bake").state).toBe("skipped");
+  });
+
+  test("nor does the Daily Auto when it is on, for an Auto that the player had started", async () => {
+    const app = await startToday({
+      ends: { bake: [{ kind: "done" }, { onlyJobs: ["bread"] }] },
+    });
+    app.enqueue("bake");
+    await advance(2000);
+    app.ran.splice(0);
+    app.daily.setOn(true);
+    await advance(5000);
+    expect(app.ran).toEqual(IDS.slice());
+    expect(app.step("bake").state).toBe("waiting");
+    app.engine.remove(autoOfBake(app)!.itemId);
+    await advance(16 * MINUTE);
+    app.save(2300, DAY_S - 2300);
+    await advance(5000);
+    expect(app.ran).toEqual(IDS.slice());
+    expect(app.autos()).toEqual(["sweep", "paint"]);
+    expect(app.step("bake")).toMatchObject({
+      state: "skipped",
+      why: "its Auto is off; turn the Daily Auto off and on, or start it on its page and then run today's now",
+    });
+  });
+
+  /** 16 minutes later a Save still has the step due. */
+  const comesDueAnew = async (app: App): Promise<void> => {
+    await advance(16 * MINUTE);
+    app.save(2300, DAY_S - 2300);
+    await advance(5000);
+  };
+  const startPart = async (options: Parameters<typeof startToday>[0] = {}) => {
+    const app = await startToday({
+      ends: { bake: [{ onlyJobs: ["bread"] }] },
+      ...options,
+    });
+    app.daily.runNow();
+    await advance(5000);
+    expect(app.step("bake").state).toBe("waiting");
+    expect(app.ran.at(0)).toBe("bake");
+    return app;
+  };
+
+  test("nor when it was taken out after the Script had returned and before its Run had ended", async () => {
+    const app = await startToday({
+      ends: { bake: [{ onlyJobs: ["bread"] }] },
+      checkTakes: 2000,
+    });
+    app.daily.runNow();
+    await advance(1500);
+    app.engine.remove(autoOfBake(app)!.itemId);
+    expect(app.step("bake").state).toBe("now");
+    await advance(MINUTE);
+    // It ended as completed, with its part.
+    expect(onDisk().day!.steps.bake).toMatchObject({ parts: 1 });
+    await comesDueAnew(app);
+    expect(app.ran).toEqual(IDS.slice());
+    expect(app.autos()).toEqual([]);
+    expect(app.step("bake").state).toBe("skipped");
+  });
+
+  test("the button's plan keeps the Auto it put in, and asks it for the rest by a later Save", async () => {
+    const app = await startPart();
+    const { itemId } = autoOfBake(app)!;
+    await advance(MINUTE);
+    expect(autoOfBake(app)!.itemId).toBe(itemId);
+    await comesDueAnew(app);
+    expect(app.ran).toEqual([...IDS, "bake"]);
+    expect(app.step("bake").state).toBe("done");
+  });
+
+  test("a step switched off in its Run gives the Auto back at the end, and comes back when it is switched on", async () => {
+    const app = await startToday({
+      ends: { bake: [{ onlyJobs: ["bread"] }] },
+      worksFor: { sweep: 5 * MINUTE },
+    });
+    app.daily.runNow();
+    await advance(500);
+    app.daily.setSwitch("bake", false);
+    await advance(5000);
+    expect(app.autos()).not.toContain("bake");
+    app.daily.setSwitch("bake", true);
+    await comesDueAnew(app);
+    expect(app.ran).toEqual([...IDS, "bake"]);
+    expect(app.step("bake").state).toBe("done");
+  });
+
+  test("with the Daily Auto on, its page alone does not bring the step back, and the button then does", async () => {
+    const app = await startToday({
+      ends: { bake: [{ onlyJobs: ["bread"] }] },
+    });
+    app.daily.setOn(true);
+    await advance(5000);
+    app.engine.remove(autoOfBake(app)!.itemId);
+    await comesDueAnew(app);
+    expect(app.step("bake").state).toBe("skipped");
+    expect(app.state().canRunNow).toBe(false);
+    app.enqueue("bake");
+    await advance(5000);
+    expect(app.ran).toEqual([...IDS, "bake"]);
+    expect(app.step("bake").state).toBe("skipped");
+    expect(app.state().canRunNow).toBe(true);
+    app.daily.runNow();
+    await advance(5000);
+    expect(app.ran).toEqual([...IDS, "bake", "bake"]);
+    expect(app.step("bake").state).toBe("done");
+  });
+
+  test("switching the step on after it was skipped brings it back", async () => {
+    // The last step is still to come after the skip, and keeps the plan going.
+    const app = await startPart({
+      worksFor: { sweep: MINUTE, paint: 20 * MINUTE },
+    });
+    app.engine.remove(autoOfBake(app)!.itemId);
+    await advance(2 * MINUTE);
+    expect(app.ran).toEqual(IDS.slice());
+    expect(app.step("bake").state).toBe("skipped");
+    app.daily.setSwitch("bake", false);
+    app.daily.setSwitch("bake", true);
+    await advance(20 * MINUTE);
+    expect(app.step("bake").state).toBe("waiting");
+    app.save(2600, DAY_S - 2600);
+    await advance(5000);
+    expect(app.ran).toEqual([...IDS, "bake"]);
+    expect(app.step("bake").state).toBe("done");
+  });
+
+  test("one that a dropped plan gave back comes with the next press", async () => {
+    const app = await startPart();
+    await advance(31 * MINUTE);
+    expect(app.state()).toMatchObject({ plan: "off", problem: "button-late" });
+    expect(app.autos()).toEqual([]);
+    app.daily.runNow();
+    await advance(5000);
+    expect(app.step("bake").state).toBe("waiting");
+    app.save(3200, DAY_S - 3200);
+    await advance(5000);
+    expect(app.ran).toEqual([...IDS, "bake"]);
+    expect(app.step("bake").state).toBe("done");
+  });
+
+  test("so does one that was given back as its step was switched off, once that is on again", async () => {
+    const app = await startPart({ worksFor: { paint: 20 * MINUTE } });
+    app.daily.setSwitch("bake", false);
+    await advance(5 * MINUTE);
+    expect(app.autos()).toEqual(["paint"]);
+    app.daily.setSwitch("bake", true);
+    await advance(16 * MINUTE);
+    expect(app.step("bake").state).toBe("waiting");
+    app.save(2300, DAY_S - 2300);
+    await advance(5000);
+    expect(app.ran).toEqual([...IDS, "bake"]);
+    expect(app.step("bake").state).toBe("done");
+  });
+
+  test.each([
+    ["before", 0],
+    ["after", 1000],
+  ])(
+    "turning the Daily Auto on %s the step was skipped brings it back, also when its settings come later",
+    async (when, wait) => {
+      const app = await startToday({
+        knowsArgs: false,
+        ends: { bake: [{ kind: "done" }, { onlyJobs: ["bread"] }] },
+      });
+      app.enqueue("bake");
+      await advance(2000);
+      app.daily.runNow();
+      await advance(5000);
+      expect(app.ran).toEqual(["bake", "bake"]);
+      app.engine.remove(autoOfBake(app)!.itemId);
+      if (wait > 0) {
+        await advance(wait);
+      }
+      expect(app.step("bake").state).toBe(
+        when === "after" ? "skipped" : "waiting"
+      );
+      app.daily.setOn(true);
+      await advance(5000);
+      expect(app.step("bake").state).not.toBe("skipped");
+      app.settingsCome();
+      await comesDueAnew(app);
+      // Its own look, which its step does not hold after a part, and the rest.
+      expect(app.ran).toEqual([
+        "bake",
+        "bake",
+        ...IDS.slice(1),
+        "bake",
+        "bake",
+      ]);
+      expect(app.step("bake").state).toBe("done");
+    }
+  );
+
+  test("a press while its Auto is still there does not bring it back after that", async () => {
+    const app = await startPart({ worksFor: { sweep: 5 * MINUTE } });
+    app.daily.runNow();
+    app.engine.remove(autoOfBake(app)!.itemId);
+    await comesDueAnew(app);
+    expect(app.ran).toEqual(IDS.slice());
+    expect(app.step("bake").state).toBe("skipped");
+  });
+
+  test("nor does switching another step on", async () => {
+    const app = await startToday({
+      ends: { bake: [{ onlyJobs: ["bread"] }] },
+      worksFor: { sweep: 5 * MINUTE },
+    });
+    app.daily.setSwitch("paint", false);
+    app.daily.runNow();
+    await advance(5000);
+    app.engine.remove(autoOfBake(app)!.itemId);
+    app.daily.setSwitch("paint", true);
+    await comesDueAnew(app);
+    expect(app.ran).toEqual(IDS.slice());
+    expect(app.step("bake").state).toBe("skipped");
+  });
+
+  test("nor does it come back when the player started it again and took it out again", async () => {
+    const app = await startPart();
+    app.engine.remove(autoOfBake(app)!.itemId);
+    await advance(1000);
+    app.daily.runNow();
+    await advance(1000);
+    expect(app.step("bake").state).toBe("waiting");
+    app.enqueue("bake");
+    await advance(5000);
+    expect(app.ran).toEqual([...IDS, "bake"]);
+    app.engine.remove(autoOfBake(app)!.itemId);
+    await comesDueAnew(app);
+    expect(app.ran).toEqual([...IDS, "bake"]);
+    expect(app.autos()).toEqual([]);
+    expect(app.step("bake").state).toBe("skipped");
+  });
+
+  test("one that is still there waits on for the later Save", async () => {
+    const app = await startPart();
+    await advance(5 * MINUTE);
+    app.says.bake = "not due";
+    app.update();
+    await advance(1000);
+    expect(app.step("bake").state).toBe("waiting");
+    expect(app.autos()).toEqual(["bake"]);
+    app.save(1900, DAY_S - 1900);
+    await advance(5000);
+    expect(app.ran).toEqual(IDS.slice());
+    expect(app.step("bake").state).toBe("nothingDue");
+    expect(app.autos()).toEqual([]);
+  });
+
+  test("the player's own, before its step's first Run: the button's plan plays the others, and a new press brings it back", async () => {
+    const app = await startToday();
+    app.enqueue("sweep");
+    await advance(2000);
+    app.ran.splice(0);
+    app.daily.runNow();
+    await advance(500);
+    app.engine.remove(app.itemOf("sweep"));
+    await advance(5000);
+    expect(app.ran).toEqual(["bake", "paint"]);
+    expect(app.autos()).toEqual([]);
+    expect(app.step("sweep")).toMatchObject({
+      state: "skipped",
+      why: "its Auto was taken out of the Queue; run today's now again to play it",
+    });
+    expect(app.state()).toMatchObject({ plan: "off", problem: null });
+    app.daily.runNow();
+    await advance(5000);
+    expect(app.ran).toEqual(["bake", "paint", "sweep"]);
+    expect(app.step("sweep").state).toBe("done");
+  });
+
+  test("a borrowed one before its step's first Run", async () => {
+    const app = await startToday();
+    app.block(true);
+    app.daily.runNow();
+    await advance(100);
+    expect(app.autos()).toEqual(["bake"]);
+    app.engine.remove(app.itemOf("bake"));
+    app.unblock();
+    await advance(5000);
+    expect(app.ran).toEqual(["sweep", "paint"]);
+    expect(app.step("bake").state).toBe("skipped");
+  });
+
+  test("after an app start, by a press and a × before the first Save", async () => {
+    const first = await startToday();
+    first.enqueue("bake");
+    await advance(2000);
+    first.crash();
+    const app = startApp();
+    expect(app.autos()).toEqual(["bake"]);
+    app.daily.runNow();
+    app.engine.remove(app.itemOf("bake"));
+    app.save(1600, DAY_S - 1600);
+    await advance(10);
+    app.save(1900, DAY_S - 1900);
+    await advance(5000);
+    expect(app.ran).toEqual(["sweep", "paint"]);
+    expect(app.step("bake").state).toBe("skipped");
+  });
+
+  test("a step that is done stays done", async () => {
+    const app = await startToday();
+    app.enqueue("bake");
+    await advance(2000);
+    app.daily.runNow();
+    await advance(1500);
+    expect(app.step("bake").state).toBe("done");
+    app.engine.remove(app.itemOf("bake"));
+    await advance(5000);
+    expect(app.steps()).toEqual({ bake: "done", sweep: "done", paint: "done" });
+  });
+
+  test("a step that is switched off still reads off", async () => {
+    const app = await startToday();
+    app.enqueue("sweep");
+    await advance(2000);
+    app.daily.setSwitch("sweep", false);
+    app.daily.runNow();
+    await advance(500);
+    app.engine.remove(app.itemOf("sweep"));
+    await advance(5000);
+    expect(app.steps()).toEqual({ bake: "done", sweep: "off", paint: "done" });
+  });
+
+  test("with the Daily Auto on, a step whose Auto is out is decided at its turn", async () => {
+    const app = await startToday({
+      ends: { bake: [{ onlyJobs: ["bread"] }] },
+    });
+    app.daily.setOn(true);
+    await advance(5000);
+    app.engine.remove(autoOfBake(app)!.itemId);
+    await advance(MINUTE);
+    expect(app.step("bake").state).toBe("waiting");
+    app.says.bake = "not due";
+    app.save(1900, DAY_S - 1900);
+    await advance(5000);
+    expect(app.step("bake").state).toBe("nothingDue");
+  });
+
+  test("one that a failed look took out is not the player's ×", async () => {
+    const app = await startPart({
+      ends: { bake: [{ onlyJobs: ["bread"] }, "throws"] },
+      worksFor: { sweep: MINUTE, paint: 20 * MINUTE },
+    });
+    app.engine.remove(autoOfBake(app)!.itemId);
+    await advance(1000);
+    // The player starts it again, and its own look fails.
+    app.enqueue("bake");
+    await advance(25 * MINUTE);
+    expect(app.ran).toEqual([...IDS, "bake"]);
+    expect(app.autos()).toEqual([]);
+    expect(app.step("bake").state).toBe("waiting");
+    app.save(2900, DAY_S - 2900);
+    await advance(5000);
+    expect(app.ran).toEqual([...IDS, "bake", "bake"]);
+    expect(app.step("bake").state).toBe("done");
   });
 });
