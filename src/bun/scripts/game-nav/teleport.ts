@@ -19,8 +19,9 @@ export type Teleporter = {
   /** Waits; throws when the Run is cancelled. */
   wait: (ms: number) => Promise<void>;
   now: () => number;
-  /** Closes whatever panel or message is open. */
-  clearScreen: () => Promise<void>;
+  /** Closes whatever panel or message is open; false when the game menu is
+   *  still open after it. */
+  clearScreen: () => Promise<boolean>;
   /** How many tabs the world map has for this character. */
   worlds: number;
 };

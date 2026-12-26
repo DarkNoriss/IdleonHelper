@@ -91,7 +91,7 @@ const setUp = (
       if (await isScreenOpen(sim.game)) {
         await closeScreen(deps);
       }
-      await sim.clearMap();
+      return sim.clearMap();
     },
     keep: (played) => kept.push(played),
     keepFrame: async (why) => void frames.push(why),
