@@ -379,6 +379,14 @@ _Avoid_: Run (that is one **Cycle**), stint
 What **Auto** publishes of the **Cycle** it is playing, or the one that just ended: the steps it planned from the screen at the **Cycle**'s start, each done, now, next or skipped, its latest log line, its **Cook** and **Merge** counts, and, once the **Cycle** ends, the steps it ended with. Kept in memory only; while **Auto**'s **Queue item** is in the Queue the **Advisor** shows it in place of the plan from the **Save**.
 _Avoid_: Live plan, live state, progress
 
+**Left character**:
+A character that a **Run** of the Sushi Station took off its map and did not bring back, because it was stopped or could not. Where it belongs and what AUTO was are kept for 24 hours, and the way home follows that: by the next **Cycle**, or by the page's "home", which plays nothing.
+_Avoid_: Stranded character (**Stranded sushi** is something else), lost character
+
+**Stop at home**:
+Ending **Auto** without cutting its **Cycle** off: no other **Cycle** starts, and the **Queue item** ends once the character is on its map with AUTO as it was. A plain stop ends the **Run** at once, with no more input, and can leave a **Left character**.
+_Avoid_: Soft stop, graceful stop
+
 **Advisor**:
 The page that tells the player what limits their Sushi Station now and what to do next, without clicking anything. Its body is **Auto**'s next steps in order, each with its reason in the words of **Auto**'s log, and under them the **Board** with a now / **Parked layout** toggle and the **Auto session**.
 _Avoid_: Dashboard, overview

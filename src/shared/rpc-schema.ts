@@ -61,6 +61,12 @@ export type AppRPC = {
         params: { itemId: string; args: unknown[] };
         response: boolean;
       };
+      /** Ends an Auto without cutting its Run off: one last Run with these args
+       *  comes right after it (#753); false when the item is gone. */
+      queueLastRun: {
+        params: { itemId: string; args: unknown[] };
+        response: boolean;
+      };
       queueClear: { params: void; response: void };
       /** Stops the Run in progress and starts none until the resume (#722). */
       queuePause: { params: void; response: void };

@@ -58,7 +58,7 @@ import {
   tabLook,
   verifyLook,
 } from "./testing/sushi-recording";
-import { createCycleTrip, type CycleTripDeps } from "./trip";
+import { createCycleTrip, type CycleTripDeps, WAY_HOME_TEXT } from "./trip";
 
 const dir = mkdtempSync(join(tmpdir(), "sushi-trip-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -325,6 +325,7 @@ describe("a Cycle that ends where it is", () => {
     expect(run.logs.join("\n")).toMatch(
       /stopped with the character on .*: its own map is .*, and AUTO was on/
     );
+    expect(run.logs.join("\n")).toContain(`AUTO was on. ${WAY_HOME_TEXT}`);
   };
 
   test("Frozen Frames send no input, and the next Cycle brings the character home", async () => {

@@ -1,0 +1,50 @@
+# A left character has a way home with no Cycle, and Auto can stop at home
+
+_#753. Extends ADR 0115 (a Sushi **Cycle** brings the character back to its map) and uses its record (ADR 0110)._
+
+ADR 0115 brings the character home at the end of each **Cycle** and keeps a record when a stop cuts one off. Its live check showed what was missing: under the **Fill hold** the next **Cycle** starts within a second, so a stop by hand lands in it and leaves the character in the World 7 town with AUTO off. Only another **Cycle** brought it home. The one-use modes (merge, wind, park, upgrade) went to the town and stayed there, with no record.
+
+## The way home
+
+Two modes of the Sushi **Script** play nothing and follow the record: `home`, by the page's button, and `last`, the last **Run** of an **Auto** that is to stop at home. They look on the world map where the character stands:
+
+- **On a map of the record**: the station is closed, the character goes to its own map, AUTO is set to what the record says, and the record is removed.
+- **On its own map already** (a Game restart can put it there): only AUTO is set.
+- **On any other map**: it was moved since. It stays, AUTO is left alone, and the record is dropped with a warning that names what AUTO was.
+- **No record**: no input, and the log says so.
+
+Nothing is sent, and the record stays, when another character is in play, when Research or Minehead has the character by the order of ADR 0115, or when no Save of a restarted game came. The record also stays when a teleport would do harm or the way home fails.
+
+The page shows the button, with where the character was left, only while a record exists and **Auto** is not in the **Queue**. The main process publishes the record as state (`sushiLeft`) each time it changes, so the page asks for nothing.
+
+## Stop at home
+
+While **Auto** is in the **Queue** the page has "stop at home" instead. It gives the **Queue item** the args of `last` and asks for that **Run** next. The **Cycle** in progress keeps its own args and plays to its end; `last` comes right after it, before any other item, and the item is out. Between two **Cycles** `last` comes at once. So:
+
+- The moment of the press does not matter: no **Cycle** starts after it.
+- A **Cycle** that failed or froze and left the character away is followed by a way home, not by another **Cycle**.
+- The item is no **Auto** any more from the press on, so an app start does not bring it back (ADR 0091), and a rule that keeps the character in the town for a next **Cycle** finds that none comes.
+
+It needs nothing new in the **Queue** engine: new args and "run next" were both there. The other stops (× and "click to stop", pause, "clear all", panic) stay as they are: no input after them, the record kept, a warning. The warning now names the way home.
+
+## The one-use modes make the trip of a Cycle
+
+Merge, wind, park and upgrade write the record, go to the town, work, put MOVE mode right, close the station and come home, with the same rules for a stop and for another Auto's character. A **Run** that finds no trip possible fails with that reason and plays nothing.
+
+## Considered
+
+- **A flag on the Queue item, "ends after this Run".** Rejected: the engine does not know whether the character is home, so a **Cycle** that failed on its way would end the item with the character away.
+- **Let the hard stop walk home.** Rejected: a stop has to send no more input, at once.
+- **Only say on the page that the one-use modes leave the character in the town.** Rejected: an Auto that runs after one takes the town for the character's own map.
+
+## Consequences
+
+- A one-use mode costs a teleport each way, and needs a Save, `park` too: without one the character's map is not known.
+- After a Game restart a one-use mode waits for a Save the restarted game wrote, 6 minutes at most, as a **Cycle** does.
+- "stop at home" cannot be taken back; **Auto** is started again instead.
+- A pause during the first **Cycle** after "stop at home" ends the item, since it is no **Auto** any more. The character stays where it is, and the button brings it home.
+- Between a hard stop and the button nobody waits for the record (ADR 0115): an Auto that runs then can take the town for the character's own map. The record still stands, and the button still brings the character home.
+
+## Not verified
+
+Built without the game. The way home by the record was seen live inside a **Cycle** after a stop (#740), not alone.
