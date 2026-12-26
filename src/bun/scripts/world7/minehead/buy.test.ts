@@ -449,7 +449,7 @@ test("a Run cut off in town is brought home first, and buys only what is left", 
     },
   });
   const after = createAfterRestart({
-    memories: [run.deps.left],
+    memories: [],
     latest: run.deps.save.latest,
     queue: () => [{ itemId: ITEM }],
     log: run.deps.log,
@@ -468,6 +468,7 @@ test("a Run cut off in town is brought home first, and buys only what is left", 
   after.cutOff(ITEM, true);
   expect(after.keepsWayHome()).toBe(true);
   after.gameRestarted();
+  expect(run.deps.left.get()).toMatchObject({ home: HOME, auto: "on" });
   run.state.open = false;
   // The first is the one nobody knows the age of (#411)
   run.saves.push(1000, 60_000);
@@ -476,4 +477,5 @@ test("a Run cut off in town is brought home first, and buys only what is left", 
   expect(run.character.teleportedTo).toEqual([300, HOME, 300, HOME]);
   isHome(run);
   expect(after.keepsWayHome()).toBe(false);
+  expect(run.deps.left.get()).toBeNull();
 });
