@@ -124,7 +124,7 @@ export const cycleWords = (cycle: ConstructionCycleSummary): string[] => {
     cogs.length > 0 ? `collected ${cogs.join(", ")}` : "",
   ].filter((part) => part !== "");
   return [
-    `${whenText(cycle.start)} · ${hoursAndMinutes((cycle.end - cycle.start) / 1000)} · ${ENDED[cycle.ended]}`,
+    `${whenText(cycle.start)} · ${hoursAndMinutes((cycle.end - cycle.start) / 1000)} · ${ENDED[cycle.ended]}${cycle.hunt === undefined ? "" : ` · Hunt round ${cycle.hunt.round}`}`,
     did.length === 0 ? "nothing changed" : did.join(" · "),
     ...(rates?.after == null
       ? []

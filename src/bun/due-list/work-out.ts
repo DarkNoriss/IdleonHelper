@@ -42,7 +42,7 @@ export type RawEntry = {
   readonly lacksPlan: string | null;
 };
 
-const NO_AUTO: AutoFacts = { isOn: false, args: null };
+const NO_AUTO: AutoFacts = { isOn: false, args: null, otherModes: [] };
 
 const factsFor = (
   { receivedAt, now, state, autos, lastDoneAt }: DueRequestFacts,

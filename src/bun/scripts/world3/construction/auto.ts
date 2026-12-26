@@ -11,10 +11,6 @@
 // Cycle, and the next one comes when it would have come without it.
 
 import { parseConstructionSave } from "../../../../parsers/construction-save";
-import {
-  cogSlotPrice,
-  standingFlags,
-} from "../../../../shared/construction/cog-slots";
 import type { ConstructionCycleSummary } from "../../../../shared/construction/cycle-summary";
 import {
   CONSTRUCTION_JOBS,
@@ -31,7 +27,10 @@ import {
   liesAs,
 } from "../../../../shared/construction/kept-board";
 import { constructionCogs } from "../../../../shared/construction/rules";
-import type { ConstructionSettings } from "../../../../shared/construction/settings";
+import {
+  type ConstructionSettings,
+  isJewelCogsOnly,
+} from "../../../../shared/construction/settings";
 import { sparePlacesKeptFree } from "../../../../shared/construction/spare-places";
 import { errorMessage } from "../../../../shared/error-message";
 import type { ConstructionSave } from "../../../../types/construction-save";
@@ -57,6 +56,7 @@ import type { KnownCogs } from "./cog-memory";
 import { isSmallCogKnown } from "./cog-numbers";
 import { collect, noneCollected } from "./collect-mode";
 import { readTotals } from "./construction-screen";
+import { flagsAtStart, savedAtStart } from "./cycle-parts";
 import { noFlagMoved, placeFlags } from "./flags-mode";
 import type { Goer } from "./page-proof";
 import { trash, type TrashingDeps } from "./trash-mode";
@@ -85,6 +85,12 @@ export type AutoDeps = LayDeps &
     /** The Untouched board; null when the app never moved a Cog. */
     untouched: () => KeptBoard | null;
     keep: (summary: ConstructionCycleSummary) => void;
+    /** Whether a Cog hunt is on: it does trash, board and collect then
+     *  (ADR 0083). Never, when left out. */
+    isHunting?: () => boolean;
+    /** Does one of those three jobs, with nobody else moving Cogs meanwhile.
+     *  False, with nothing done, while somebody else does. */
+    whileCogsMove?: (work: () => Promise<void>) => Promise<boolean>;
   };
 
 /** What a Run can be asked for alone, and the job that does it. */
@@ -104,6 +110,9 @@ const JOB_NAMES: Record<ConstructionJob, string> = {
   board: "Cog board",
   collect: "Collect",
 };
+
+/** What Construction Auto still does beside a Cog hunt. */
+const NOT_THE_HUNTS = ["buildings", "flags"] as const;
 
 const MINUTE_MS = 60_000;
 /** Without a Save that says where Construction stands. */
@@ -157,7 +166,18 @@ export const runConstructionAuto = async (
   const deps = { ...given, game: watchFrozen(given.game) };
   const { auto, log, memory, now, publish, save, settings, wait } = deps;
   const { goal, switches } = settings;
+  let isHunting = deps.isHunting?.() ?? false;
+  /** Asked again before each job that is the hunt's: an ad-hoc hunt can begin
+   *  during this Run. */
+  const isTheHunts = (): boolean => {
+    if (!isHunting && deps.isHunting?.() === true) {
+      isHunting = true;
+      log("info", "a Cog hunt began: trash, board and collecting are its now");
+    }
+    return isHunting;
+  };
   const only = deps.jobs?.filter(isRunJob).map((job) => RUN_JOBS[job]) ?? null;
+  const jewelCogsOnly = only !== null || isJewelCogsOnly(settings);
   auto.begin(deps.sessionId, only !== null);
   const session = auto.session();
   /** A Run that was asked for some jobs leaves the Auto's own plans as they
@@ -181,6 +201,17 @@ export const runConstructionAuto = async (
         }
       : { ...next, at: now() };
   };
+  /** The only jobs that the end of this Run is about. Beside a hunt those that
+   *  are the hunt's were not even looked at. */
+  const workIsAbout = (): readonly ConstructionJob[] | null => {
+    const jobs = only ?? asked;
+    if (isHunting) {
+      return NOT_THE_HUNTS.filter(
+        (job) => jobs === "all" || jobs.includes(job)
+      );
+    }
+    return only !== null || jobs === "all" ? null : jobs;
+  };
   const comeBack = (
     asPlanned: NextRun,
     work: WorkEnd,
@@ -188,11 +219,8 @@ export const runConstructionAuto = async (
   ): AutoResult => {
     const next = only === null ? asPlanned : nextAsBefore(work);
     auto.ends(next, failure);
-    return {
-      nextRunAt: next.at,
-      work,
-      ...(only === null && asked !== "all" && { jobs: asked }),
-    };
+    const jobs = workIsAbout();
+    return { nextRunAt: next.at, work, ...(jobs !== null && { jobs }) };
   };
 
   if (deps.jobs?.every(isRunJob) === false || only?.length === 0) {
@@ -312,7 +340,8 @@ export const runConstructionAuto = async (
             },
       now: now(),
       switches,
-      jewelCogsOnly: only !== null,
+      jewelCogsOnly,
+      isHunting,
       holds: {
         trash: cogs !== null && isNew ? null : "newerSave",
         board:
@@ -430,7 +459,7 @@ export const runConstructionAuto = async (
     planFailure(look) === null || look.due.open !== true
       ? []
       : (["trash", "board"] as const).filter(
-          (job) => switches[job] && only === null
+          (job) => switches[job] && only === null && !isHunting
         );
   if (due.length === 0) {
     const why = CONSTRUCTION_JOBS.filter(isAsked)
@@ -534,6 +563,24 @@ export const runConstructionAuto = async (
         }
         return;
       }
+    }
+  };
+
+  /** One of the jobs that move Cogs. */
+  const attemptCogs = async (
+    job: "trash" | "board" | "collect",
+    work: () => Promise<void>
+  ): Promise<void> => {
+    if (isTheHunts()) {
+      return;
+    }
+    const attempts = () => attempt(job, work);
+    if (deps.whileCogsMove === undefined) {
+      await attempts();
+    } else if (!(await deps.whileCogsMove(attempts))) {
+      const text = `${JOB_NAMES[job]}: another Run moves Cogs now`;
+      log("warn", `not done, ${text}`);
+      waits.push(text);
     }
   };
 
@@ -651,7 +698,7 @@ export const runConstructionAuto = async (
       );
       return;
     }
-    const left = await collect(inside, newest, keptFree, taken, only !== null);
+    const left = await collect(inside, newest, keptFree, taken, jewelCogsOnly);
     if (only !== null && left !== 0) {
       waits.push(
         left === null
@@ -703,6 +750,9 @@ export const runConstructionAuto = async (
     if (asked !== "all" || !switches[job] || look.due.open !== true) {
       return false;
     }
+    if (job === "collect" && (isHunting || jewelCogsOnly)) {
+      return false;
+    }
     const { keptFree, waiting } = look.due.collect;
     return job === "buildings"
       ? verdicts.buildings.why.some(({ kind }) => kind === "fullNotTrimmed")
@@ -740,13 +790,13 @@ export const runConstructionAuto = async (
       await planAgain();
     }
     if (isAsked("trash") && verdicts.trash.due === true) {
-      await attempt("trash", trashSurplus);
+      await attemptCogs("trash", trashSurplus);
     }
     if (isAsked("board") && verdicts.board.due === true) {
-      await attempt("board", layBoard);
+      await attemptCogs("board", layBoard);
     }
     if (isWorthIt("collect")) {
-      await attempt("collect", collectCogs);
+      await attemptCogs("collect", collectCogs);
     }
     await readScreen();
     isOver = true;
@@ -811,12 +861,6 @@ export const runConstructionAuto = async (
     }
   }
   const plan = planOf(look);
-  const filledOf = new Map(
-    [...start.board, ...start.sideColumns].map(({ slot, filled }) => [
-      slot,
-      filled ?? 0,
-    ])
-  );
   deps.keep({
     start: startedAt,
     end: now(),
@@ -848,32 +892,9 @@ export const runConstructionAuto = async (
       there,
     })),
     fullHeld,
-    flags: standingFlags(start).map((slot) => ({
-      slot,
-      filled: filledOf.get(slot)!,
-      price: cogSlotPrice(slot),
-      perHour: fills?.flags.find((one) => one.slot === slot)?.perHour ?? null,
-    })),
+    flags: flagsAtStart(start, fills),
     opened: flagged.opened,
-    saved: {
-      gameClock: start.daily.gameClock,
-      buildings: start.buildSlots.flatMap((building) => {
-        const one =
-          typeof building === "number" ? start.buildings[building] : undefined;
-        return one === undefined
-          ? []
-          : [
-              {
-                building: one.building,
-                level: one.level,
-                progress: one.progress,
-                perHour:
-                  fills?.buildings.find((of) => of.building === building)
-                    ?.perHour ?? null,
-              },
-            ];
-      }),
-    },
+    saved: savedAtStart(start, fills),
     leaves: after?.fills ?? null,
   });
   if (stop !== null) {
