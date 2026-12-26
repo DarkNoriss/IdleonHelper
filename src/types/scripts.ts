@@ -4,6 +4,7 @@ import type { KeptBoard } from "@/shared/construction/kept-board";
 import type { ConstructionSettings } from "@/shared/construction/settings";
 import type { Total } from "@/shared/construction/totals";
 import type { ListedCog } from "@/shared/construction/trash-list";
+import type { DailyAutoState } from "@/shared/daily-auto";
 import type { DueListState } from "@/shared/due-list";
 import type { FreezeState } from "@/shared/freeze";
 import type {
@@ -449,6 +450,8 @@ export type QueueSnapshot = {
 export type AppState = {
   /** What there is to do in the game now and next (#674). */
   dueList: DueListState;
+  /** The Daily Auto and how the steps of the Game day went (#675). */
+  dailyAuto: DailyAutoState;
   queue: QueueSnapshot;
   /** What is wrong with bringing the Autos back at an app start (#673). */
   queueNote: QueueNote | null;

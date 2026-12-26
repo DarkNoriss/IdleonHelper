@@ -1,6 +1,6 @@
 # The Daily Auto works from one list of what is due, and the dashboard shows the same list
 
-_#631 and #620 of map #615. The list, its table and the dashboard's block are built (#674); playing it is not. Changes ADR 0090: the **Daily plan** stays, and is now only the end of a longer list._
+_#631 and #620 of map #615. The list, its table and the dashboard's block are built (#674), and its Daily steps are played (#675); its short entries are not yet (#676). Changes ADR 0090: the **Daily plan** stays, and is now only the end of a longer list._
 
 Some things are worth doing many times a day. A **Full Building** in a **Trimmed slot** loses all it takes in until somebody pays, and the fastest one fills again in under 4 minutes. A plan played once each **Game day** is far too seldom for them. So the app works out one **Due list** from the **Save**. The dashboard shows it, and the **Daily Auto** plays it: what the player sees as to do is what gets done.
 
@@ -60,5 +60,8 @@ By the Construction session, from one Save of 2026-12-25 with the build rate tak
 - What Runs did is not kept over an app start. Until the game writes a Save, the list can show again what a Run did right before the app was closed. No Auto plays on such a Save (ADR 0091), and the block says when its Save is one kept from before.
 - The switches and the goal are those of the Auto in the Queue; while it is off, those the player set on its page, which the view tells the main process at its start.
 - The times of a Save count from when the app first had its game data, not from when the same data came again. The pages count from the last time.
-- The Sushi Station's step is due when its Auto has ended no Cycle that ran to its sleep since the last daily reset (`src/shared/sushi/due.ts`). The other three Daily steps are due when their Auto's rule says so, as many times a day as that is; that a step is played once each Game day is for the Daily Auto to keep.
+- The Sushi Station's step is due when no Cycle that ran to its sleep has started since the last daily reset (`src/shared/sushi/due.ts`): one that the reset came into counts for the day before (#675). The two clocks can be seconds apart, so a Run that starts right at the reset may count for the wrong day; right before it, that only plays the step once more. The other three Daily steps are due when their Auto's rule says so, as many times a day as that is; that a step is played once each Game day is for the Daily Auto to keep.
+- **The Daily plan goes by the published list** (#675): it decides nothing while the list is being worked out, failed, or is by a Save kept from before. Due: the Auto is asked. Not due by the Save: the step counts as done, but not while something else of its Script is in the **Queue**, as that can leave work. Not due by what a Run did (`isByRun`): the plan waits for a Save that shows it, as that Run can have been of the day before. Not known: the plan waits for the list by a later Save; when that cannot tell either, it goes on with the next step and comes back once the list can tell. That a Run of the plan did a step is in the day's record, from what the Run returned, not in the list.
+- The list counts as updating too while a plan is made that an entry needs to tell.
+- All entries start switched off (`startsOn` in the table) until their live check.
 - The first new entries expected: Alchemy's Particle upgrades (its own map decides them), then claiming the CLAIM GP sign once the first four steps work. How that sign shows in the Save is not known.
