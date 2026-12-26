@@ -1755,7 +1755,7 @@ describe("an Auto that the player takes out stays out (#760, #762)", () => {
     expect(app.autos()).toEqual([]);
     expect(app.step("bake")).toMatchObject({
       state: "skipped",
-      why: expect.stringContaining("its Auto is off"),
+      why: "its Auto was taken out of the Queue; run today's now again to play it",
     });
     // The button is the player's word to bring it back.
     app.daily.runNow();
@@ -1800,7 +1800,7 @@ describe("an Auto that the player takes out stays out (#760, #762)", () => {
     expect(app.autos()).toEqual(["sweep", "paint"]);
     expect(app.step("bake")).toMatchObject({
       state: "skipped",
-      why: expect.stringContaining("its Auto is off"),
+      why: "its Auto is off; turn the Daily Auto off and on, or start it on its page and then run today's now",
     });
   });
 
@@ -2042,7 +2042,7 @@ describe("an Auto that the player takes out stays out (#760, #762)", () => {
     expect(app.autos()).toEqual([]);
     expect(app.step("sweep")).toMatchObject({
       state: "skipped",
-      why: expect.stringContaining("its Auto is off"),
+      why: "its Auto was taken out of the Queue; run today's now again to play it",
     });
     expect(app.state()).toMatchObject({ plan: "off", problem: null });
     app.daily.runNow();

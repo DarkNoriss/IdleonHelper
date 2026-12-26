@@ -171,6 +171,9 @@ const NO_RUN: ShortRecord = {
 
 const NOT_IN_QUEUE =
   "its Auto is off; turn the Daily Auto off and on, or start it on its page and then run today's now";
+/** In the button's plan, which plays with the Daily Auto off. */
+const NOT_IN_QUEUE_ONCE =
+  "its Auto was taken out of the Queue; run today's now again to play it";
 
 /** How a Run left its step. */
 const afterRun = (before: StepRecord, end: RunEnd, now: number): StepRecord => {
@@ -1381,7 +1384,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
         outByPlayer.has(step.script.id)
       ) {
         skipOff(step);
-        log("log", `Daily step ${step.name}: skipped, ${NOT_IN_QUEUE}`);
+        log("log", `Daily step ${step.name}: skipped, ${NOT_IN_QUEUE_ONCE}`);
       }
     }
   };
@@ -1391,7 +1394,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     setStep(step, {
       ...recordOf(kept.day, step),
       state: "skipped",
-      why: NOT_IN_QUEUE,
+      why: once === null ? NOT_IN_QUEUE : NOT_IN_QUEUE_ONCE,
       againAt: null,
       endedAt: now(),
     });

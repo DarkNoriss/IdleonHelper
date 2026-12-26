@@ -26,7 +26,7 @@ import { sushiKeepsWayHome } from "../scripts/world7/sushi-station/app-memory";
 import { setState } from "../state-hub";
 import { beginRun, endRun, keptFrameDirFor, logger } from "../utils/index";
 import { createAutoSettings } from "./auto-settings";
-import { createQueueEngine } from "./engine";
+import { createAutosQueue } from "./autos-queue";
 import { createFreezeBoard } from "./freeze-board";
 import { createKeptAutos, KEPT_AUTOS_FILE } from "./kept-autos";
 import { onNewGameClock } from "./new-game-clock";
@@ -101,51 +101,42 @@ const AUTO_SCRIPTS = [...new Set(DUE_TABLE.map(({ script }) => script.id))];
 const dueList = createAppDueList(autosNow, (list) => dailyAuto?.listCame(list));
 
 /** The app's one Queue, on the live Game. */
-export const queueEngine = createQueueEngine({
-  openRun: createGameRun,
-  openProbeRun: createProbeRun,
-  emit: (snapshot) => {
-    keptAutos?.keep(snapshot);
-    setState("queue", snapshot);
-    dueList.queueChanged();
-    dailyAuto?.queueChanged();
+export const queueEngine = createAutosQueue(
+  {
+    openRun: createGameRun,
+    openProbeRun: createProbeRun,
+    emit: (snapshot) => {
+      keptAutos?.keep(snapshot);
+      setState("queue", snapshot);
+      dueList.queueChanged();
+      dailyAuto?.queueChanged();
+    },
+    addNotice: freezeBoard.addNotice,
+    isBlocked: queueBlock.isBlocked,
+    onResume: queueFreeze.onResume,
+    onPause: queueFreeze.onPause,
+    onEmptied: () => {
+      keptAutos?.forgetLost();
+      queueFreeze.onEmptied();
+    },
+    // Without its backend the app plays nothing until it is started again, so
+    // what fails then was not turned off. A PC that shuts down can end the
+    // backend first.
+    onFailedOut: (itemId) => {
+      if (getConnectionStatus() === "error") {
+        keptAutos?.lose(itemId);
+      }
+    },
+    onRunEnded: (run) => dueList.runEnded(run),
+    watchRun: queueFreeze.watchRun,
+    transcript: {
+      begin: beginRun,
+      end: endRun,
+      keptFrameDir: keptFrameDirFor,
+    },
   },
-  addNotice: freezeBoard.addNotice,
-  isBlocked: queueBlock.isBlocked,
-  isHeld: (item) => dailyAuto?.isHeld(item) ?? false,
-  onPanic: () => dailyAuto?.panic(),
-  onResume: queueFreeze.onResume,
-  onPause: queueFreeze.onPause,
-  onRemoved: (item) => {
-    if (queueEngine.isAuto(item)) {
-      keptAutos?.turnedOff(item.scriptId);
-      dailyAuto?.takenOut(item.scriptId);
-    }
-  },
-  onEmptied: () => {
-    keptAutos?.forgetLost();
-    queueFreeze.onEmptied();
-  },
-  onCleared: () => {
-    keptAutos?.forgetLost();
-    dailyAuto?.queueCleared();
-  },
-  // Without its backend the app plays nothing until it is started again, so
-  // what fails then was not turned off. A PC that shuts down can end the
-  // backend first.
-  onFailedOut: (itemId) => {
-    if (getConnectionStatus() === "error") {
-      keptAutos?.lose(itemId);
-    }
-  },
-  onRunEnded: (run) => dueList.runEnded(run),
-  watchRun: queueFreeze.watchRun,
-  transcript: {
-    begin: beginRun,
-    end: endRun,
-    keptFrameDir: keptFrameDirFor,
-  },
-});
+  { kept: () => keptAutos, daily: () => dailyAuto }
+);
 
 /** At the app start, once the Scripts are registered: the Autos that were on
  *  come back, and the Daily Auto, if no other app that runs owns the data

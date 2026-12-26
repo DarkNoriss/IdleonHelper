@@ -20,7 +20,7 @@ import { sushiDue } from "../../due-list/sushi";
 import type { DueRequest } from "../../due-list/work-out";
 import type { Game } from "../../game/game";
 import { openGameRun } from "../../game/game-run";
-import { createQueueEngine } from "../../queue/engine";
+import { createAutosQueue } from "../../queue/autos-queue";
 import { createKeptAutos, KEPT_AUTOS_FILE } from "../../queue/kept-autos";
 import { onNewGameClock } from "../../queue/new-game-clock";
 import { type OwnerMark, takeOwnerMark } from "../../queue/owner-mark";
@@ -190,65 +190,52 @@ export const startApp = ({
     startsOn,
   }));
   const comesDue: Record<string, number> = {};
-  const engine = createQueueEngine({
-    openRun: (run, options) =>
-      openGameRun(
-        { create: () => ({}) as Game, cancel: () => {} },
-        run,
-        options
-      ),
-    openProbeRun: () => {
-      throw new Error("no Probes in this test");
-    },
-    emit: (snapshot) => {
-      if (!isDead) {
-        kept.keep(snapshot);
-        dueList?.queueChanged();
-        daily.queueChanged();
-      }
-    },
-    addNotice: () => {},
-    ...(checkTakes > 0 && {
-      watchRun: (run) => ({
-        game: run.game,
-        ended: () => delay(checkTakes, createCancellationToken()),
+  const engine = createAutosQueue(
+    {
+      openRun: (run, options) =>
+        openGameRun(
+          { create: () => ({}) as Game, cancel: () => {} },
+          run,
+          options
+        ),
+      openProbeRun: () => {
+        throw new Error("no Probes in this test");
+      },
+      emit: (snapshot) => {
+        if (!isDead) {
+          kept.keep(snapshot);
+          dueList?.queueChanged();
+          daily.queueChanged();
+        }
+      },
+      addNotice: () => {},
+      ...(checkTakes > 0 && {
+        watchRun: (run) => ({
+          game: run.game,
+          ended: () => delay(checkTakes, createCancellationToken()),
+        }),
       }),
-    }),
-    isBlocked: () => isBlocked,
-    isHeld: (item) => daily.isHeld(item),
-    onPanic: () => {
-      if (!isDead) {
-        daily.panic();
-      }
+      isBlocked: () => isBlocked,
+      onEmptied: () => {
+        if (!isDead) {
+          kept.forgetLost();
+        }
+      },
+      onFailedOut: (itemId) => {
+        if (isBackendGone) {
+          kept.lose(itemId);
+        }
+      },
+      onRunEnded: (run) => {
+        dueList?.runEnded(run);
+        if (!isDead && !hasRealList) {
+          update();
+        }
+      },
+      transcript: { begin: () => {}, end: () => {} },
     },
-    onCleared: () => {
-      kept.forgetLost();
-      daily.queueCleared();
-    },
-    onRemoved: (item) => {
-      if (engine.isAuto(item)) {
-        kept.turnedOff(item.scriptId);
-        daily.takenOut(item.scriptId);
-      }
-    },
-    onEmptied: () => {
-      if (!isDead) {
-        kept.forgetLost();
-      }
-    },
-    onFailedOut: (itemId) => {
-      if (isBackendGone) {
-        kept.lose(itemId);
-      }
-    },
-    onRunEnded: (run) => {
-      dueList?.runEnded(run);
-      if (!isDead && !hasRealList) {
-        update();
-      }
-    },
-    transcript: { begin: () => {}, end: () => {} },
-  });
+    { kept: () => kept, daily: () => daily }
+  );
   const daily = createDailyAuto({
     steps,
     shorts,
