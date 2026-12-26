@@ -26,8 +26,28 @@ import type { LiveCycle } from "@/shared/sushi/live-cycle";
 import type { HsvColor } from "./hsv";
 import type { UpgraderStep } from "./upgrader";
 
-/** The Sushi Station Script's modes: Auto (#241) and the manual ones (#236, #239). */
-export type SushiMode = "auto" | "merge" | "wind" | "park" | "upgrade";
+/** The Sushi Station Script's modes: Auto (#241), the manual ones (#236, #239),
+ *  and the two that only bring a left character home (#753): `home` by its
+ *  button, `last` as the last Run of an Auto that is to stop at home. */
+export type SushiMode =
+  | "auto"
+  | "merge"
+  | "wind"
+  | "park"
+  | "upgrade"
+  | "home"
+  | "last";
+
+/** The character that a Run of the Sushi Station left off its map, by the
+ *  names of the maps: where it may stand, and where it belongs. */
+export type SushiLeft = {
+  on: string[];
+  home: string;
+  /** AUTO before the trip. */
+  auto: "on" | "off";
+  /** The way home follows it until then; epoch ms. */
+  until: number;
+};
 
 /** What Auto ranks first: Progress, the highest Tier, or the Combo record. */
 export type SushiPriority = "auto" | "push-tier" | "combo-record";
@@ -526,6 +546,8 @@ export type AppState = {
   scriptConfigs: Record<string, unknown[]>;
   /** Auto's Live Cycle (#278): the Cycle it plays or just ended; null until one starts. */
   sushiAuto: LiveCycle | null;
+  /** null while no character is left off its map. */
+  sushiLeft: SushiLeft | null;
   /** null before a Run has seen it. */
   alchemyParticleUpgrades: CountSeen | null;
   /** Those of the last Run that spent. */
