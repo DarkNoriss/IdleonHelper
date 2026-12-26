@@ -146,7 +146,9 @@ export const byThisClock = (
   entries: Object.fromEntries(
     Object.entries(visits.entries).map(([id, entry]) => [
       id,
-      entry.endedAt > now ? { ...entry, endedAt: now, waitsUntil: null } : entry,
+      entry.endedAt > now
+        ? { ...entry, endedAt: now, waitsUntil: null }
+        : entry,
     ])
   ),
 });

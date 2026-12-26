@@ -67,6 +67,12 @@ export const useDataFolder = (): void => {
   });
 };
 
+/** In the test's data folder. */
+export const dataFile = (name: string): string => join(dir, name);
+/** The app of a test that puts its own together: it ends with the test. */
+export const keepApp = (app: { crash: () => void }): void =>
+  void apps.push(app);
+
 export const file = () => join(dir, KEPT_DAILY_FILE);
 export const onDisk = () =>
   JSON.parse(readFileSync(file(), "utf8")) as KeptDaily;

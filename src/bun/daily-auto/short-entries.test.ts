@@ -310,12 +310,13 @@ describe("safety of a visit", () => {
     await advance(100);
     expect(app.short("frame").state).toBe("next");
     turnOff(app);
-    await advance(100);
+    // The Run that a pause stops ends 100 ms later, and the list then answers.
+    await advance(200);
     expect(ownTime()).toBe(own);
-    app.engine.resume();
     // Nothing brings it back but the list or the player.
     app.holdAnswers();
     app.daily.listCame({ kind: "failed" });
+    app.engine.resume();
     await advance(20 * MINUTE);
     expect(visits(app)).toEqual([]);
   });

@@ -1227,9 +1227,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
   const wakeForVisit = (): void => {
     // One in line counts on a list that may never answer.
     const isInLine = asked?.shorts != null && !asked.isPlaying;
-    const at = isInLine
-      ? settledAt + LIST_WAITS_MS
-      : (nextVisit()?.at ?? 0);
+    const at = isInLine ? settledAt + LIST_WAITS_MS : (nextVisit()?.at ?? 0);
     const wait = at - now();
     if (wait > 0) {
       visitTimer = setTimeout(

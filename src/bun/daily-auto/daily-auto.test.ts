@@ -1431,28 +1431,31 @@ describe("safety", () => {
     ["the Daily Auto is turned off", (app) => app.daily.setOn(false)],
     ["its switch is", (app) => app.daily.setSwitch("bake", false)],
     ["the player signs out", (app) => app.daily.signedOut()],
-  ])("a step that a pause stopped does not come again when %s", async (_, turnOff) => {
-    const app = await startToday();
-    app.daily.setOn(true);
-    await advance(500);
-    app.engine.pause();
-    await advance(100);
-    expect(app.step("bake").why).toContain("the pause stopped it");
-    turnOff(app);
-    await advance(100);
-    const before = app.states.length;
-    app.engine.resume();
-    await advance(5000);
-    // Its Auto goes on by itself, as after any pause; the plan has no part in
-    // it.
-    const after = app.states.slice(before);
-    const states = after.map(
-      ({ steps }) => steps.find(({ id }) => id === "bake")!.state
-    );
-    expect(states).not.toContain("now");
-    expect(states).not.toContain("done");
-    expect(app.step("bake").why ?? "").not.toContain("plays again");
-  });
+  ])(
+    "a step that a pause stopped does not come again when %s",
+    async (_, turnOff) => {
+      const app = await startToday();
+      app.daily.setOn(true);
+      await advance(500);
+      app.engine.pause();
+      await advance(100);
+      expect(app.step("bake").why).toContain("the pause stopped it");
+      turnOff(app);
+      await advance(100);
+      const before = app.states.length;
+      app.engine.resume();
+      await advance(5000);
+      // Its Auto goes on by itself, as after any pause; the plan has no part in
+      // it.
+      const after = app.states.slice(before);
+      const states = after.map(
+        ({ steps }) => steps.find(({ id }) => id === "bake")!.state
+      );
+      expect(states).not.toContain("now");
+      expect(states).not.toContain("done");
+      expect(app.step("bake").why ?? "").not.toContain("plays again");
+    }
+  );
 
   test("a step whose Run is in progress ends and is recorded, though the Daily Auto is turned off", async () => {
     const app = await startToday();
