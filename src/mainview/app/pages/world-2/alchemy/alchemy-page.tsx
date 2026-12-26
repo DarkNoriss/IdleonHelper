@@ -1,6 +1,6 @@
 // The Alchemy page (#648): its head, and one row per job in the order Alchemy
 // Auto plays them. It paints from the Save at once, and the day's plan joins it
-// from a worker. Only a row's own button starts a Script.
+// from a worker. Only a button starts a Script: Alchemy Auto's, or a row's own.
 import { type ReactNode, useState } from "react";
 import { Alert } from "@/components/terminal/alert";
 import { SmBtn } from "@/components/terminal/sm-btn";
@@ -9,11 +9,14 @@ import { fmtAge } from "@/lib/format-age";
 import { bubbleLabel } from "@/shared/alchemy/bubble-labels";
 import { flatLevels } from "@/shared/alchemy/bubble-order";
 import { bubbleAt } from "@/shared/alchemy/bubbles";
+import type { AlchemyJob } from "@/shared/alchemy/due";
 import { HIGHEST_VIAL } from "@/shared/alchemy/formulas";
 import type { AlchemySettings } from "@/shared/alchemy/settings";
 import type { AlchemyData } from "@/types/alchemy";
 import type { AlchemyPriceOff } from "@/types/scripts";
 import { AttemptsDetail, attemptsText } from "./attempts";
+import { AutoPanel, PastCycles, RowSwitch } from "./auto-panel";
+import { type AutoView, NO_AUTO } from "./auto-view";
 import { CauldronsDetail, cauldronsText } from "./cauldrons";
 import { CoinsDetail, coinsText } from "./coins";
 import { shareOfHighest } from "./day-glance";
@@ -37,6 +40,10 @@ export type RowKey =
   | "vials"
   | "normal"
   | "attempts";
+
+/** The job a row stands for. The attempts have none before #707. */
+const jobOf = (row: RowKey): AlchemyJob | null =>
+  row === "attempts" ? null : row === "normal" ? "bubbles" : row;
 
 type ViewProps = {
   alchemy: AlchemyData;
@@ -220,6 +227,9 @@ const PicksGone = ({ onRead }: { onRead: () => void }) => (
 type GameProps = {
   /** The button that runs a row's job once. */
   buttons?: Partial<Record<RowKey, ReactNode>>;
+  auto?: AutoView;
+  /** Starts and stops Alchemy Auto. */
+  autoButton?: ReactNode;
   pricesOff?: readonly AlchemyPriceOff[];
   /** With Bubbles picked in an older version: forgets them. */
   onPicksGone?: () => void;
@@ -232,6 +242,8 @@ export const AlchemyView = ({
   savedAt = null,
   opened = "particles",
   buttons = NO_BUTTONS,
+  auto = NO_AUTO,
+  autoButton,
   pricesOff = [],
   onPicksGone,
   ...props
@@ -257,6 +269,7 @@ export const AlchemyView = ({
       )}
       {onPicksGone && <PicksGone onRead={onPicksGone} />}
       {pricesOff.length > 0 && <PricesOff off={pricesOff} />}
+      <AutoPanel auto={auto} button={autoButton} />
       <LeftToYou alchemy={alchemy} state={state} />
       <div className="overflow-hidden rounded-[5px] border border-border bg-panel">
         {ROWS.map(({ key, title, text, detail }) => {
@@ -298,6 +311,7 @@ export const AlchemyView = ({
                   <div className="shrink-0 px-3 py-2">{buttons[key]}</div>
                 )}
               </div>
+              <RowSwitch auto={auto} job={jobOf(key)} />
               {isOpen && (
                 <div className="border-t border-border-soft bg-panel-2/40 px-4 py-3 font-mono">
                   {detail(props)}
@@ -307,6 +321,7 @@ export const AlchemyView = ({
           );
         })}
       </div>
+      <PastCycles sessions={auto.sessions} />
     </div>
   );
 };

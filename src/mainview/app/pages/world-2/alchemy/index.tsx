@@ -9,7 +9,9 @@ import { useRawJsonStore } from "@/store/raw-json";
 import { hasOldBubblePicks, useUiPrefsStore } from "@/store/ui-prefs";
 import type { AlchemyArgs } from "@/types/scripts";
 import { AlchemyPage } from "./alchemy-page";
+import { AUTO_LABEL } from "./auto-panel";
 import { offToday, withUpgradesSeen } from "./seen-in-game";
+import { useAutoView } from "./use-auto-view";
 
 /** Runs the job of a row once. */
 const OnceBtn = ({
@@ -41,6 +43,7 @@ const Alchemy = () => {
   const forgetPicks = useUiPrefsStore((s) => s.forgetOldBubblePicks);
   // The same object until something in it changes, as the plan is asked by it.
   const settings = useMemo(() => settingsOf(kept), [kept]);
+  const auto = useAutoView(settings);
   const seen = useMainState("alchemyParticleUpgrades") ?? null;
   const pricesOff = useMainState("alchemyPricesOff") ?? [];
   const alchemy = useMemo(
@@ -60,6 +63,16 @@ const Alchemy = () => {
       <PageHead path="world-2 / alchemy" title="alchemy" />
       <AlchemyPage
         alchemy={alchemy}
+        auto={auto}
+        autoButton={
+          <RunBtn
+            argsMatch={([mode]) => mode === "auto"}
+            getArgs={() => ["auto", settings]}
+            isDevDefault={false}
+            label={AUTO_LABEL}
+            scriptId="world2.alchemy.alchemy"
+          />
+        }
         buttons={{
           particles: <OnceBtn mode="particles" settings={settings} />,
           normal: <OnceBtn mode="bubbles" settings={settings} />,

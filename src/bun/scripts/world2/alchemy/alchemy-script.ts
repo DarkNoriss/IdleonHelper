@@ -1,26 +1,38 @@
 import { join } from "node:path";
+import type { AlchemyCycleSummary } from "../../../../shared/alchemy/cycle-summary";
 import {
   type AlchemySettings,
   settingsOf,
 } from "../../../../shared/alchemy/settings";
+import { errorMessage } from "../../../../shared/error-message";
 import type { AlchemyArgs } from "../../../../types/scripts";
 import { workersDir } from "../../../paths";
+import { setState } from "../../../state-hub";
 import { delay } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/logger";
-import { always, defineScript } from "../../define-script";
+import { runContext } from "../../../utils/run-context";
+import { always, defineScript, isAutoMode } from "../../define-script";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { closePanels } from "../../game-nav/world-map";
-import { alchemyMemory, coinDay } from "./app-memory";
-import { type BubblesDeps, runBubbles } from "./bubbles-mode";
-import { type CauldronsDeps, runCauldrons } from "./cauldrons-mode";
-import { type CoinsDeps, runCoins } from "./coins-mode";
-import { type LiquidsDeps, runLiquids } from "./liquids-mode";
-import { type ParticlesDeps, runParticles } from "./particles-mode";
+import { alchemyCycles } from "./app-cycles";
+import { alchemyMemory, coinDay, lastCycle } from "./app-memory";
+import {
+  type AlchemyRun,
+  type AutoDeps,
+  type JobDeps,
+  runAlchemyAuto,
+} from "./auto";
+import { createAutoMemory } from "./auto-memory";
+import { runBubbles } from "./bubbles-mode";
+import { runCauldrons } from "./cauldrons-mode";
+import { runCoins } from "./coins-mode";
+import { runLiquids } from "./liquids-mode";
+import { runParticles } from "./particles-mode";
 import type { AlchemyRequest } from "./planning-job";
 import { createAlchemyPlanning, PLANNING_WORKER_FILE } from "./planning-thread";
-import { type PostsDeps, runPosts } from "./posts-mode";
-import { type PrismaDeps, runPrisma } from "./prisma-mode";
-import { runVials, type VialsDeps } from "./vials-mode";
+import { runPosts } from "./posts-mode";
+import { runPrisma } from "./prisma-mode";
+import { runVials } from "./vials-mode";
 import type { AlchemyLog } from "./way-in";
 
 const log: AlchemyLog = (level, msg) => {
@@ -34,20 +46,28 @@ const log: AlchemyLog = (level, msg) => {
   }
 };
 
-type Deps = ParticlesDeps &
-  BubblesDeps &
-  PostsDeps &
-  LiquidsDeps &
-  PrismaDeps &
-  VialsDeps &
-  CauldronsDeps &
-  CoinsDeps;
+const auto = createAutoMemory({
+  store: lastCycle,
+  publish: (state) => setState("alchemyAuto", state),
+  log,
+});
+
+const keepCycle = (sessionId: string, summary: AlchemyCycleSummary): void => {
+  try {
+    alchemyCycles().append(sessionId, summary);
+  } catch (error) {
+    log("warn", `the Alchemy Cycle was not kept: ${errorMessage(error)}`);
+  }
+};
+
+/** What Auto returns, with its Alchemy Cycle, if any. */
+type AutoRun = AlchemyRun & { summary?: AlchemyCycleSummary };
 
 const MODES: Readonly<
   Record<
-    AlchemyArgs[0],
+    Exclude<AlchemyArgs[0], "auto">,
     (
-      deps: Deps,
+      deps: JobDeps,
       settings: AlchemySettings,
       named: readonly number[]
     ) => Promise<void>
@@ -65,17 +85,36 @@ const MODES: Readonly<
 
 /**
  * The Alchemy Script (#685); its mode is the first Run arg, the page's settings
- * the second. A mode the player starts ignores its job's switch and keeps every
+ * the second. `auto` does every job that is due and returns when it comes back
+ * (ADR 0012); only it can be asked for some jobs. A mode the player starts ignores its job's switch and keeps every
  * limit, amount kept and skip. The screen shows what is left to do, so a mode
  * starts over after a Game restart.
  */
-export default defineScript<AlchemyArgs, undefined>({
+export default defineScript<AlchemyArgs, AutoRun | undefined>({
   id: "world2.alchemy.alchemy",
   name: "Alchemy",
+  isAuto: isAutoMode,
   startsOver: always,
-  onGameRestarted: () => alchemyMemory.forgetGame(),
-  run: async ({ game, token, save, args: [mode, settings, named] }) => {
-    if (!Object.hasOwn(MODES, mode)) {
+  onCutOff: ([mode]) => {
+    if (mode === "auto") {
+      auto.ends(null, null);
+    }
+  },
+  // Not at the end of the Run, which may have been cut off all the same.
+  onCompleted: (result, { itemId }) => {
+    if (result?.day) {
+      auto.keepDay(result.day);
+    }
+    if (result?.summary !== undefined) {
+      keepCycle(itemId, result.summary);
+    }
+  },
+  onGameRestarted: () => {
+    alchemyMemory.forgetGame();
+    auto.forgetGame();
+  },
+  run: async ({ game, token, save, args: [mode, settings, named], jobs }) => {
+    if (mode !== "auto" && !Object.hasOwn(MODES, mode)) {
       log("error", `unknown mode "${String(mode)}"`);
       return undefined;
     }
@@ -84,7 +123,7 @@ export default defineScript<AlchemyArgs, undefined>({
       log,
     });
     try {
-      const deps: Deps = {
+      const deps: JobDeps = {
         game,
         save,
         log,
@@ -97,10 +136,35 @@ export default defineScript<AlchemyArgs, undefined>({
         plan: <Request extends AlchemyRequest>(request: Request) =>
           planning.answer(request, token),
       };
-      await MODES[mode](deps, settingsOf(settings), named ?? []);
+      if (mode !== "auto") {
+        await MODES[mode](deps, settingsOf(settings), named ?? []);
+        return undefined;
+      }
+      // One Alchemy session per Queue item.
+      const sessionId = runContext.getStore()?.runId || "alchemy";
+      let summary: AlchemyCycleSummary | undefined;
+      try {
+        const next = await runAlchemyAuto({
+          ...deps,
+          plan: deps.plan as AutoDeps["plan"],
+          auto,
+          sessionId,
+          settings: settingsOf(settings),
+          jobs,
+          keep: (made) => {
+            summary = made;
+          },
+        });
+        return { ...next, summary };
+      } catch (error) {
+        // A stop: no result says what the Alchemy Cycle did.
+        if (summary !== undefined) {
+          keepCycle(sessionId, summary);
+        }
+        throw error;
+      }
     } finally {
       planning.dispose();
     }
-    return undefined;
   },
 });
