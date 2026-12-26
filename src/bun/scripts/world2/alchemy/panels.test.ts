@@ -17,6 +17,7 @@ import { readCharacterList } from "./character-list";
 import {
   readBargainTag,
   readCauldronPanel,
+  readLiquidHeld,
   readLiquidPanel,
   readShelf,
   readVialPanel,
@@ -123,6 +124,33 @@ describe.skipIf(!hasBackend())("the panels of Alchemy", () => {
       rate: 21,
       decant: "payable",
     });
+  });
+
+  test("reads what is held of a liquid on its shining bar", async () => {
+    // The bar ends behind the first text; "B" and "6" differ in a row only.
+    expect(await readLiquidHeld(on("held-1"), 0)).toEqual({
+      have: "56.7",
+      cap: "1.26K",
+    });
+    expect(await readLiquidHeld(on("held-2"), 1)).toEqual({
+      have: "3.46B",
+      cap: "9.06B",
+    });
+    expect(await readLiquidHeld(on("held-3"), 2)).toEqual({
+      have: "8.05T",
+      cap: "16.4Q",
+    });
+    expect(await readLiquidHeld(on("held-4"), 3)).toEqual({
+      have: "234",
+      cap: "7.89M",
+    });
+    expect(await readLiquidHeld(on("held-e"), 2)).toEqual({
+      have: "6.21e18",
+      cap: "3.47e19",
+    });
+    expect(await readLiquidHeld(on("held-covered"), 1)).toBeNull();
+    // No bar shows at all.
+    expect(await readLiquidHeld(on("liquid-1"), 0)).toBeNull();
   });
 
   test("finds a Vial's panel wherever it stands and tells whose it is", async () => {
