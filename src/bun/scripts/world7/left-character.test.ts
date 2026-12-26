@@ -202,16 +202,21 @@ describe("Research's record is gone, and its page still has the map", () => {
   });
 });
 
-test("a Game restart removes the files of Minehead and the Sushi Station and keeps that of Research", () => {
-  expect(leftCharacter.get()).not.toBeNull();
+test("a Game restart keeps the records of Research, Minehead and the Sushi Station, in memory and on disk", () => {
   research.onGameRestarted?.();
   minehead.onGameRestarted?.();
   sushi.onGameRestarted?.();
-  expect(leftCharacter.get()).toBeNull();
-  expect(existsSync(fileOf("research"))).toBe(true);
-  expect(existsSync(fileOf("minehead"))).toBe(false);
-  expect(sushiLeft.get()).toBeNull();
-  expect(existsSync(fileOf("sushi"))).toBe(false);
+  for (const left of [researchLeft, leftCharacter, sushiLeft]) {
+    expect(left.get()).toEqual({
+      character: 2,
+      on: [300],
+      home: 251,
+      auto: "on",
+    });
+  }
+  for (const feature of ["research", "minehead", "sushi"]) {
+    expect(existsSync(fileOf(feature))).toBe(true);
+  }
 });
 
 test("a record of Research that grew too old holds up nobody, also when another Auto asks first", () => {
