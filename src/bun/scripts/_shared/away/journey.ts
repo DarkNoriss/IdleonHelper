@@ -21,6 +21,15 @@ export type JourneyDeps = {
   left: LeftCharacter;
 };
 
+/** Another Auto has the character off its map: nothing was sent, and nothing
+ *  went wrong. */
+export class CharacterIsAway extends Error {
+  constructor(why: string) {
+    super(why);
+    this.name = "CharacterIsAway";
+  }
+}
+
 /** Whether an earlier Run left this character off its map: then it is brought
  *  back also with nothing to play. */
 export const isLeft = (

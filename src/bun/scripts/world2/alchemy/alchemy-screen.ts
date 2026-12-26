@@ -324,6 +324,26 @@ export const COIN = { dx: 82, dy: 180, mask: -462_001_642 } as const;
 /** Of the panel behind it. */
 export const isPanelGrey = ({ s, v }: Hsv): boolean => s < 10 && isNear(v, 93);
 
+/** All over the place where panels open on the Brewing and the Liquid tab. */
+export const GROUND_POINTS: readonly Point[] = Array.from(
+  { length: 15 * 31 },
+  (_, i) => ({ x: 35 + 24 * (i % 31), y: 108 + 24 * Math.floor(i / 31) })
+);
+export const GROUND_PIECE = { width: 2, height: 2, brightV: 255 } as const;
+
+/**
+ * Whether no panel at all is open on the Brewing or the Liquid tab: the grey of
+ * a panel is nowhere. The Frames of these tabs without a panel have none of it
+ * at these points, and those with one have it at 34 of them or more. So
+ * something that covers a panel's title does not make it "no panel".
+ */
+export const isWithoutPanel = async (
+  game: Pick<Game, "readSlots">
+): Promise<boolean> =>
+  (await readAt(game, [...GROUND_POINTS], GROUND_PIECE)).every(
+    ({ hsv }) => !isPanelGrey(hsv)
+  );
+
 export const readPanelParts = async (
   game: Pick<Game, "readSlots">,
   bubble: Bubble

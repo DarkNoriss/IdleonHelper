@@ -1,7 +1,7 @@
 // The `posts` mode on a fake Game that answers clicks as the game's code does
 // (#701).
 
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { parseAlchemy } from "../../../../parsers/alchemy";
 import {
   ALCHEMY_DEFAULTS,
@@ -11,7 +11,7 @@ import type { AlchemyPost } from "../../../../types/alchemy";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { createAlchemyMemory } from "./memory";
 import { answerAlchemy } from "./planning-job";
-import { runPosts } from "./posts-mode";
+import { nextStep, runPosts } from "./posts-mode";
 import { postKey } from "./posts-screen";
 import { alchemySave, type SavedAccount } from "./testing/alchemy-save";
 import { createAlchemySim, type SimOptions } from "./testing/alchemy-sim";
@@ -56,6 +56,12 @@ type Setup = Omit<Partial<SimOptions>, "levels" | "save" | "sigils"> & {
   settings?: Partial<AlchemySettings>;
 };
 
+/** In no test may a click reach what spends. */
+const sims: ReturnType<typeof createAlchemySim>[] = [];
+afterEach(() => {
+  expect(sims.splice(0).flatMap(({ state }) => state.poured)).toEqual([]);
+});
+
 const setUp = ({
   saved,
   posts = START,
@@ -89,6 +95,7 @@ const setUp = ({
     ...options,
   });
   const memory = createAlchemyMemory(undefined, NOW - 10 * MINUTE);
+  sims.push(sim);
   const run = (more: Partial<typeof sim.deps> = {}) =>
     runPosts(
       {
@@ -183,6 +190,36 @@ describe("who moves", () => {
     expect(game.state.clicks).not.toContain("place");
     expect(game.said()).not.toMatch(/warn|error/);
   });
+});
+
+test("a place that is full is left by who has to go, not by who stands nowhere", () => {
+  const alchemy = parseAlchemy(
+    alchemySave({
+      levels: { 0: 1 },
+      posts: ["none", SIGIL(4), SIGIL(4), SIGIL(4), SIGIL(4)],
+      sigils: SIGILS,
+      boron: 0,
+      builtAt: NOW,
+    })
+  )!;
+  const step = nextStep(
+    {
+      alchemy,
+      sigilsCharge: true,
+      isSigilDue: false,
+      plan: {
+        state: "todo",
+        because: null,
+        moves: [
+          { character: 0, from: "none", to: SIGIL(4) },
+          { character: 1, from: SIGIL(4), to: "none" },
+        ],
+      },
+    },
+    new Set(),
+    null
+  );
+  expect(step?.character).toBe(1);
 });
 
 describe("the fourth tab", () => {
@@ -353,6 +390,84 @@ describe("what does not fit or cannot be read", () => {
       expect(game.state.at).toBe("world");
     }
   );
+
+  test("the panel of a liquid does not read: no character goes there", async () => {
+    // Without lab bonus 12 the ninth goes to the first liquid.
+    const game = setUp({
+      isLabBonusOff: true,
+      posts: START.with(8, "none"),
+      places: [2, 2, 2, 2, 2, 2, 0, 0],
+      saved: { liquids: [1e9, 1e9, -1, -1] },
+      covered: (read) => read === "liquid",
+    });
+    await failure(game.run());
+    expect(game.state.clicks).toContain("liquid 0");
+    expect(game.count("character 8")).toBe(0);
+    expect(game.said()).toContain("warn: leave character 9 out");
+  });
+
+  test("numbers that fly over the titles, with each click lost once", async () => {
+    for (let every = 2; every <= 7; every++) {
+      let looks = 0;
+      const game = setUp({
+        loses: (click, nth) =>
+          nth === 1 && !["codex", "quick ref", "alchemy"].includes(click),
+        covered: (read) =>
+          ["cauldron", "liquid", "sigil"].includes(read) &&
+          ++looks % every === 0,
+      });
+      // Whether it gets there or not: `afterEach` looks at what was reached.
+      await failure(game.run());
+      expect(game.state.clicks).not.toContain("place");
+    }
+  });
+
+  test("Sigils 16 to 18 are not clicked while a daily gift waits", async () => {
+    const sigils = SIGILS.with(14, TOP).with(16, { tier: 0, charge: 1000 });
+    const posts = PLANNED.with(8, SIGIL(20));
+    const free = setUp({ posts, sigils });
+    await free.run();
+    expect(free.where()[8]).toBe("sigil 16");
+
+    const game = setUp({ posts, sigils, hasGiftBar: true });
+    const error = await failure(game.run());
+    expect(error.message).toContain("daily gift bar");
+    expect(game.count("sigil 16")).toBe(0);
+    expect(game.state.at).toBe("world");
+  });
+
+  test("a row that does not read: that one stays, it says so, and the next start moves it", async () => {
+    const unreadRows = [8];
+    const game = setUp({ unreadRows });
+    await game.run();
+    expect(game.said()).toContain(
+      "character 9 is left alone: its row does not read"
+    );
+    expect(game.logs.at(-1)).toContain(
+      "1 character stayed, as the list does not read there"
+    );
+    expect(game.where()).toEqual(planned.with(8, "sigil 20"));
+    unreadRows.length = 0;
+    await game.run();
+    expect(game.where()).toEqual(planned);
+  });
+
+  test("no row reads: nobody moves, and the next start moves them", async () => {
+    const unreadRows = START.map((_, character) => character);
+    const game = setUp({ unreadRows });
+    await game.run();
+    expect(game.characterClicks()).toEqual([]);
+    expect(game.logs.at(-1)).toContain("9 characters stayed");
+    unreadRows.length = 0;
+    await game.run();
+    expect(game.where()).toEqual(planned);
+  });
+
+  test("it says where the list differs from the Save", async () => {
+    const game = setUp({ saved: { posts: START.with(4, "none") } });
+    await game.run();
+    expect(game.said()).toContain("the list has character 5 at");
+  });
 
   test("the list does not read: it ends, and nobody moved", async () => {
     const game = setUp({ covered: (read) => read === "list" });
