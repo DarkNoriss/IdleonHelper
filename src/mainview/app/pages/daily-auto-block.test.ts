@@ -81,6 +81,12 @@ describe("the Daily Auto on the dashboard", () => {
           againAt: NOW + 600_000,
         }),
         step({ id: "i", state: "off", isOn: false }),
+        step({
+          id: "j",
+          state: "waiting",
+          why: "another Auto has the character",
+          againAt: NOW + 300_000,
+        }),
       ],
     });
     for (const words of [
@@ -90,6 +96,8 @@ describe("the Daily Auto on the dashboard", () => {
       "tried once more after the last step",
       "the time was up",
       "goes on in about 10 min",
+      "another Auto has the character",
+      "asked for again in about 5 min",
       "yours to do",
       "may spend: Research Points",
     ]) {
@@ -107,6 +115,7 @@ describe("the Daily Auto on the dashboard", () => {
       "failed",
       "goesOn",
       "off",
+      "waiting",
     ]);
   });
 
