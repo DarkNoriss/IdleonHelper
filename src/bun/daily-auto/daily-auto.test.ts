@@ -313,8 +313,12 @@ describe("the Daily plan", () => {
     app.update();
     await advance(1000);
     expect(app.step("bake").state).toBe("waiting");
-    app.byRun.clear();
+    // Nor by one that the list does not take for the Run's yet.
     app.save(1600, DAY_S - 1600);
+    await advance(1000);
+    expect(app.step("bake").state).toBe("waiting");
+    app.byRun.clear();
+    app.save(1900, DAY_S - 1900);
     await advance(1000);
     expect(app.step("bake").state).toBe("nothingDue");
     expect(app.state().plan).toBe("over");
