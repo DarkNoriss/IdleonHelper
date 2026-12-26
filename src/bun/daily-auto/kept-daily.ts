@@ -28,8 +28,8 @@ export type StepRecord = {
   failures: number;
   /** Of the last failure; it holds for this Game day only. */
   mayTryAgain: boolean;
-  /** How many of its Runs this Game day did only a part of its jobs while
-   *  something else of its Script was in the Queue; none when left out. */
+  /** How many of its Runs this Game day did only a part of its jobs;
+   *  none when left out. */
   parts?: number;
   /** When it goes on, after "more today"; by our clock. */
   againAt: number | null;

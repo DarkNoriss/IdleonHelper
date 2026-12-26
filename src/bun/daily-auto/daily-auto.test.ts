@@ -281,19 +281,58 @@ describe("the Daily plan", () => {
     expect(IDS.map(app.held)).toEqual([false, false, false]);
   });
 
-  test("keeps a step open whose Run did a part of its jobs, and tries it once more at the end", async () => {
-    const app = await startToday({
-      ends: { bake: [{ onlyJobs: ["bread"] }], sweep: [{ onlyJobs: [] }] },
-    });
+  test("a step whose Run took on none of its jobs is tried once more at the end", async () => {
+    const app = await startToday({ ends: { sweep: [{ onlyJobs: [] }] } });
     app.daily.setOn(true);
-    await advance(1500);
-    expect(app.step("bake")).toMatchObject({
+    await advance(2500);
+    expect(app.step("sweep")).toMatchObject({
       state: "failed",
       isTriedAgain: true,
     });
     await advance(8000);
-    expect(app.ran).toEqual(["bake", "sweep", "paint", "bake", "sweep"]);
+    expect(app.ran).toEqual(["bake", "sweep", "paint", "sweep"]);
     expect(app.steps()).toEqual({ bake: "done", sweep: "done", paint: "done" });
+  });
+
+  test("a second try that does only what failed is no failure: a later Save closes the step", async () => {
+    const app = await startToday({
+      ends: { bake: [failed(), { onlyJobs: ["bread"] }] },
+    });
+    app.daily.setOn(true);
+    await advance(10_000);
+    expect(app.ran).toEqual(["bake", "sweep", "paint", "bake"]);
+    expect(app.steps()).toEqual({
+      bake: "waiting",
+      sweep: "done",
+      paint: "done",
+    });
+    expect(app.step("bake").why).toContain("a later Save");
+    // By that Run, not by a Save.
+    app.says.bake = "not due";
+    app.byRun.add("bake");
+    app.update();
+    await advance(1000);
+    expect(app.step("bake").state).toBe("waiting");
+    app.byRun.clear();
+    app.save(1600, DAY_S - 1600);
+    await advance(1000);
+    expect(app.step("bake").state).toBe("nothingDue");
+    expect(app.state().plan).toBe("over");
+    expect(app.ran).toHaveLength(4);
+  });
+
+  test("a part without anything else of its Script is asked again by a later Save, 15 minutes later at the soonest", async () => {
+    const app = await startToday({ ends: { bake: [{ onlyJobs: ["bread"] }] } });
+    app.daily.setOn(true);
+    await advance(5000);
+    app.save(1900, DAY_S - 1900);
+    await advance(5000);
+    expect(app.ran).toEqual(IDS.slice());
+    await advance(15 * MINUTE);
+    app.save(2800, DAY_S - 2800);
+    await advance(5000);
+    expect(app.ran).toEqual([...IDS, "bake"]);
+    expect(app.step("bake").state).toBe("done");
   });
 
   test("asks again after a part once the other item of that Script is gone", async () => {
@@ -689,6 +728,17 @@ describe("something else of a step's Script that stays in the Queue", () => {
     expect(app.step("bake").why).toContain("left for today");
     expect(app.state()).toMatchObject({ plan: "over", canRunNow: false });
     expect(onDisk().day!.steps.bake).toMatchObject({ parts: 3 });
+  });
+
+  test("also with nothing else of its Script in the Queue", async () => {
+    const app = await startToday({
+      ends: { bake: Array(50).fill({ onlyJobs: ["bread"] }) },
+    });
+    app.daily.setOn(true);
+    await saveEach5Minutes(app, 3);
+    expect(playsOfBake(app)).toBe(3);
+    expect(app.step("bake").why).toContain("left for today");
+    expect(app.state()).toMatchObject({ plan: "over", canRunNow: false });
   });
 
   test("a step that did a part is asked again when a later Save has it due, and not on and on", async () => {

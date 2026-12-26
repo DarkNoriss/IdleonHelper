@@ -60,8 +60,7 @@ const ONCE_LASTS_MS = 4 * 60 * 60_000;
  *  The game's Saves reach the app about every 5 minutes, so three in a row did
  *  not help then, and a look or a plan of the list takes far less. */
 const LIST_WAITS_MS = 15 * 60_000;
-/** A step whose Run did a part is asked again no sooner, while something else
- *  of its Script is in the Queue. */
+/** A step whose Run did a part is asked again no sooner. */
 const PARTLY_WAIT_MS = 15 * 60_000;
 /** A Save names the reset as its clock and the time left. Those may be seconds
  *  apart, and a clock that was behind and is set right moves the named reset by
@@ -131,6 +130,8 @@ const mayFollow = ({ state, mayTryAgain, failures }: StepRecord): boolean =>
 const isLeftOver = ({ state, mayTryAgain }: StepRecord): boolean =>
   state === "skipped" || (state === "failed" && mayTryAgain);
 
+const WAITS_FOR_SAVE =
+  "a Run did a part of it; a later Save shows what is left";
 const WAITS_FOR_OTHER = "it waits for what else of its Script is in the Queue";
 
 type ReadyList = Extract<DueListState, { kind: "ready" }>;
@@ -139,6 +140,10 @@ type ReadyList = Extract<DueListState, { kind: "ready" }>;
  *  or a Save is on its way, nor by a Save kept from before the app start. */
 const settledList = (list: DueListState | null): ReadyList | null =>
   list?.kind === "ready" && !list.isUpdating && !list.isKeptSave ? list : null;
+
+/** Whether a Run says that it took on none of its jobs. */
+const tookOnNone = (result: unknown): boolean =>
+  (result as Partial<AutoResult> | null | undefined)?.jobs?.length === 0;
 
 /** Whether what a Run says is about all of the step's jobs (`AutoResult`). */
 const coversStep = (result: unknown, { script }: DailyStep): boolean => {
@@ -295,14 +300,14 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
   /** Those it can still not tell of by a later Save: the plan passes them over
    *  until it can. */
   const passedOver = new Set<string>();
-  /** The steps whose Run did a part while something else of the Script was in
-   *  the Queue, with when it ended: they are asked for again once that is gone,
-   *  or when a later Save has them due. */
-  const partly = new Map<string, number>();
-  /** The steps that wait for something else of their Script in the Queue, by
-   *  the last answer of the list: the plan goes on without them and comes back.
-   *  Their Autos are not held: such a step had its turn, and that other item can
-   *  be there for hours. */
+  /** The steps whose Run did a part, with when it ended and whether something
+   *  else of the Script was in the Queue: they are asked for again once that is
+   *  gone, or when a later Save has them due. */
+  const partly = new Map<string, { at: number; besideOther: boolean }>();
+  /** The steps that wait for something else of their Script in the Queue, or
+   *  after a part for a later Save, by the last answer of the list: the plan
+   *  goes on without them and comes back. Their Autos are not held: such a step
+   *  had its turn, and that other item can be there for hours. */
   const behind = new Set<string>();
   /** The step to play next has an Auto that cannot be started yet. */
   let waitsForSettings = false;
@@ -869,7 +874,8 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
   };
 
   /** How the step's own Run left it. One that did not do all of its jobs did
-   *  not end the step, whatever it says of those it did. */
+   *  not end the step, whatever it says of those it did. It is no failure: an
+   *  Auto does only what failed when it tries again. */
   const afterItsRun = (
     step: DailyStep,
     record: StepRecord,
@@ -882,15 +888,16 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     ) {
       return after;
     }
-    if (hasOther(step.script.id)) {
+    const besideOther = hasOther(step.script.id);
+    if (besideOther || (end.how === "completed" && !tookOnNone(end.result))) {
       const parts = (record.parts ?? 0) + 1;
-      partly.set(step.id, now());
+      partly.set(step.id, { at: now(), besideOther });
       return parts < MOST_MISSES
         ? { ...after, state: "waiting", why: null, parts }
         : {
             ...after,
             state: "failed",
-            why: `left for today: ${MOST_MISSES} Runs did only a part of it while something else of its Script was in the Queue`,
+            why: `left for today: ${MOST_MISSES} Runs did only a part of it`,
             mayTryAgain: false,
             parts,
           };
@@ -898,7 +905,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     return {
       ...after,
       state: "failed",
-      why: "its Run did only a part of the step's jobs",
+      why: "its Run took on none of the step's jobs",
       mayTryAgain: true,
       failures: record.failures + 1,
     };
@@ -1244,8 +1251,9 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
    *  only by the Save: one that a Run did may be of the day before, and what the
    *  plan's own Run did is in the record. "queue" waits for the end of a Run of
    *  its Auto, "list" for a list that tells more. "other" is for a step that
-   *  something else of its Script in the Queue may still do: the plan goes on
-   *  meanwhile. A step that is due is asked for all the same. */
+   *  something else of its Script in the Queue may still do, or that waits for
+   *  a later Save after a part: the plan goes on meanwhile. A step that is due
+   *  is asked for all the same. */
   const verdictOf = (
     step: DailyStep,
     { entries, receivedAt }: ReadyList
@@ -1260,16 +1268,23 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     if (record.state === "more") {
       return "ask";
     }
-    const didPartAt = partly.get(step.id);
-    if (didPartAt !== undefined && hasOther(step.script.id)) {
+    const part = partly.get(step.id);
+    const isBesideOther = hasOther(step.script.id);
+    if (part !== undefined && (isBesideOther || !part.besideOther)) {
       // What it left can be the other's, so not by the Save that it was asked
       // by: it would come again and again.
+      const isByLaterSave = receivedAt > part.at;
       const isDueAnew =
         entry?.state === "due" &&
-        receivedAt > didPartAt &&
-        now() >= didPartAt + PARTLY_WAIT_MS;
-      if (!isDueAnew) {
-        notes.set(step.id, WAITS_FOR_OTHER);
+        isByLaterSave &&
+        now() >= part.at + PARTLY_WAIT_MS;
+      const isShownDone =
+        !isBesideOther &&
+        entry?.state === "not due" &&
+        isByLaterSave &&
+        !entry.isByRun;
+      if (!isDueAnew && !isShownDone) {
+        notes.set(step.id, isBesideOther ? WAITS_FOR_OTHER : WAITS_FOR_SAVE);
         return "other";
       }
     } else {
