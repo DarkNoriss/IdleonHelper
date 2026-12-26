@@ -1,6 +1,6 @@
-// The way off the character's map and back (#749): a trip does not start from
-// a screen that could not be cleared. The world map and AUTO are the Research
-// sim's.
+// The way off the character's map and back (#749): AUTO is named as read and
+// as left, and a trip does not start from a screen that could not be cleared.
+// The world map and AUTO are the Research sim's.
 
 import { describe, expect, test } from "bun:test";
 import { townOf } from "../../../../shared/research/world-map";
@@ -37,6 +37,7 @@ const setUp = (
   };
   const way = seeWayHome(deps);
   const records: (Stranded | null)[] = [];
+  const seen: string[] = [];
   const journey: Journey = {
     character: CHARACTER,
     whereabouts: () => ({
@@ -51,12 +52,15 @@ const setUp = (
     newerSave: async () => false,
     stranded,
     onStranded: (record) => void records.push(record),
+    sawAuto: (when, auto) => void seen.push(`${when} ${auto}`),
   };
   let worked = 0;
   return {
     ...sim,
     way,
     records,
+    seen,
+    autoLines: () => sim.logs.filter((line) => line.startsWith("info: AUTO ")),
     cleared: () => cleared,
     worked: () => worked,
     go: () =>
@@ -66,6 +70,34 @@ const setUp = (
       }),
   };
 };
+
+describe("AUTO is named as read and as left", () => {
+  test.each(["on", "off"] as const)("%s before the trip", async (auto) => {
+    const run = setUp({ auto });
+    expect(await run.go()).toBeNull();
+    expect(run.state).toMatchObject({ map: HOME, auto });
+    expect(run.autoLines()).toEqual([
+      `info: AUTO is ${auto} before the trip`,
+      `info: AUTO was ${auto} before the trip, and is left ${auto}`,
+    ]);
+    expect(run.seen).toEqual([`before ${auto}`, `after ${auto}`]);
+  });
+
+  test("a character an earlier Run left: as read now, and as it was before that Run", async () => {
+    const run = setUp({
+      map: TOWN,
+      auto: "off",
+      stranded: { character: CHARACTER, on: [TOWN], home: HOME, auto: "on" },
+    });
+    expect(await run.go()).toBeNull();
+    expect(run.state).toMatchObject({ map: HOME, auto: "on" });
+    expect(run.autoLines()).toEqual([
+      "info: AUTO is off before the trip",
+      "info: AUTO was off before the trip, and is left on, as it was before the earlier Run",
+    ]);
+    expect(run.seen).toEqual(["before off", "after on"]);
+  });
+});
 
 describe("a game menu that does not close", () => {
   const STAYS = "the game menu is still open";
@@ -77,6 +109,7 @@ describe("a game menu that does not close", () => {
     expect(run.input()).toEqual([]);
     expect(run.state).toMatchObject({ map: HOME, auto: "on" });
     expect(run.worked()).toBe(0);
+    expect(run.seen).toEqual([]);
     expect(run.records).toEqual([]);
     expect(run.way.left).toEqual([]);
   });

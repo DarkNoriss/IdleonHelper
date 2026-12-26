@@ -82,6 +82,9 @@ export type Journey = {
   /** Told while the character is off its map or its AUTO is off for the work,
    *  and null once both are as they were. */
   onStranded?: (stranded: Stranded | null) => void;
+  /** Told AUTO as read before the trip, and as left once the character is back:
+   *  not when the trip did not get there. */
+  sawAuto?: (when: "before" | "after", auto: "on" | "off") => void;
 };
 
 /**
@@ -199,6 +202,8 @@ export const goAway = async (
 
   const autoNow = await beforeLeaving(() => readAuto(game));
   const autoBefore = isStranded ? stranded.auto : autoNow;
+  log("info", `AUTO is ${autoNow} before the trip`);
+  journey.sawAuto?.("before", autoNow);
   let at = found.map;
   /** The maps it may be on, for the log and a later Run. */
   let on = [at];
@@ -261,6 +266,11 @@ export const goAway = async (
       on = [at];
     }
     await keepAuto(deps, autoBefore);
+    log(
+      "info",
+      `AUTO was ${autoNow} before the trip, and is left ${autoBefore}${isStranded ? ", as it was before the earlier Run" : ""}`
+    );
+    journey.sawAuto?.("after", autoBefore);
     journey.onStranded?.(null);
     deps.wayHome?.back();
   };

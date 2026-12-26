@@ -928,6 +928,40 @@ describe("a screen that cannot be cleared before the trip (#749)", () => {
       why: expect.stringContaining("the game menu is still open"),
       games: [],
       bought: [],
+      before: { auto: null },
+      after: { auto: null },
+    });
+  });
+});
+
+describe("AUTO in the summary (#749)", () => {
+  test.each(["on", "off"] as const)(
+    "%s before the trip, and left so",
+    async (auto) => {
+      const run = setUp({ auto });
+      await run.run();
+      expect(run.sim.world.state).toMatchObject({ map: AWAY, auto });
+      expect(run.summaries[0]).toMatchObject({
+        ended: "done",
+        before: { auto },
+        after: { auto },
+      });
+      expect(run.log()).toContain(
+        `AUTO was ${auto} before the trip, and is left ${auto}`
+      );
+    }
+  );
+
+  test("a Cycle that was stopped away from home says only what it read", async () => {
+    const run = setUp();
+    run.deps.sawTries = () => {
+      throw new OperationCancelledError();
+    };
+    await expect(run.run()).rejects.toThrow(OperationCancelledError);
+    expect(run.summaries[0]).toMatchObject({
+      ended: "stopped",
+      before: { auto: "on" },
+      after: { auto: null },
     });
   });
 });

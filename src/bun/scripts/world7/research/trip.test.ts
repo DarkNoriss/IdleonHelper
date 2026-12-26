@@ -52,7 +52,7 @@ describe("a trip", () => {
       rolled: [26, 26, 26],
       teleportedTo: [311, 305],
     });
-    expect(run.logs.at(-2)).toContain("no roll left today");
+    expect(run.logs.at(-3)).toContain("no roll left today");
   });
 
   test("leaves AUTO off when it was off", async () => {
