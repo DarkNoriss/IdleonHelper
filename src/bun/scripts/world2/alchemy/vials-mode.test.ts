@@ -109,7 +109,7 @@ describe("what can be paid", () => {
   test("goes up to level 13", async () => {
     const game = setUp({
       vials: { [NEAR]: 12 },
-      storage: { [itemOf(NEAR)]: 2e9 },
+      storage: { [itemOf(NEAR)]: 1e9 },
     });
     await game.run();
     expect(game.state.vials[NEAR]).toBe(13);
@@ -119,7 +119,12 @@ describe("what can be paid", () => {
 
 describe("what is left alone", () => {
   test.each<[string, Setup, string]>([
-    ["is said", { storage: {} }, "too little of its item"],
+    [
+      "too little of its item",
+      { storage: { [itemOf(NEAR)]: 99 } },
+      "too little of its item",
+    ],
+    ["a Save without the storage", { storage: {} }, "does not say enough"],
     [
       "an amount kept",
       {

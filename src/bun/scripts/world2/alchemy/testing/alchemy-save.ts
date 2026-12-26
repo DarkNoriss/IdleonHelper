@@ -125,6 +125,8 @@ export const alchemySave = ({
       ],
       ChestOrder: Object.keys(storage),
       ChestQuantity: Object.values(storage),
+      // Every stack is counted by the game already.
+      GreenStacks: Object.keys(storage),
       CauldUpgLVs: upgrades(liquidLevels, "level"),
       CauldUpgXPs: upgrades(liquidLevels, "progress"),
       ...(equinox === undefined ? {} : { Dream: list(6, { 5: equinox }) }),
