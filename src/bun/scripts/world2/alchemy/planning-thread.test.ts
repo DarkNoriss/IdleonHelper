@@ -1,0 +1,77 @@
+// The Alchemy Script's planning off the Bun main thread (ADR 0014), checked
+// without a clock (ADR 0043): a spy counts what the main thread plans.
+
+import { afterAll, describe, expect, spyOn, test } from "bun:test";
+import { parseAlchemy } from "../../../../parsers/alchemy";
+import * as rules from "../../../../shared/alchemy/particle-upgrades";
+import {
+  ALCHEMY_DEFAULTS,
+  wishesOf,
+} from "../../../../shared/alchemy/settings";
+import {
+  createCancellationToken,
+  OperationCancelledError,
+} from "../../../utils/cancellation-token";
+import { type AlchemyRequest, answerAlchemy } from "./planning-job";
+import { createAlchemyPlanning } from "./planning-thread";
+import { alchemySave } from "./testing/alchemy-save";
+
+const request: AlchemyRequest = {
+  ask: "particles",
+  stock: rules.particleStockOf(
+    parseAlchemy(
+      alchemySave({ levels: { 0: 300, 6: 300, 37: 300 }, left: 5, builtAt: 1 })
+    )!
+  ),
+  wishes: wishesOf({
+    ...ALCHEMY_DEFAULTS,
+    goals: [{ flatIndex: 6, level: 400 }],
+  }),
+};
+const here = answerAlchemy(request);
+
+const lines: string[] = [];
+const planning = createAlchemyPlanning({
+  workerPath: new URL(
+    "../../../workers/alchemy-planning.worker.ts",
+    import.meta.url
+  ),
+  log: (_, msg) => lines.push(msg),
+});
+afterAll(() => planning.dispose());
+
+describe("the Alchemy planning off the Bun main thread", () => {
+  test("answers as planning in place, and the thread plans nothing", async () => {
+    const spy = spyOn(rules, "planParticleUpgrades");
+    const answer = await planning.answer(request, createCancellationToken());
+    expect(answer).toEqual(here);
+    expect(answer?.upgrades).toHaveLength(5);
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+    expect(lines).toEqual([]);
+  });
+
+  test("a stop ends the wait, and the next plan is answered", async () => {
+    const token = createCancellationToken();
+    const answer = planning.answer(request, token);
+    token.cancel();
+    await expect(answer).rejects.toBeInstanceOf(OperationCancelledError);
+    expect(await planning.answer(request, createCancellationToken())).toEqual(
+      here
+    );
+  });
+
+  test("nothing plans on the thread when the worker does not start", async () => {
+    const spy = spyOn(rules, "planParticleUpgrades");
+    const broken = createAlchemyPlanning({
+      workerPath: new URL("./no-such.worker.ts", import.meta.url),
+      log: () => {},
+    });
+    await expect(
+      broken.answer(request, createCancellationToken())
+    ).rejects.toThrow();
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+    broken.dispose();
+  });
+});

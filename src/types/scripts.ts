@@ -1,3 +1,4 @@
+import type { AlchemySettings } from "@/shared/alchemy/settings";
 import type { ConstructionJob, NextRun } from "@/shared/construction/due";
 import type { CogBoardGoal } from "@/shared/construction/goal";
 import type { HuntReason } from "@/shared/construction/hunt";
@@ -160,6 +161,23 @@ export type ConstructionHuntState = {
 
 /** The Jewel Cogs left today as the `collect` mode last saw it in the game. */
 export type JewelCogsSeen = { left: number; seenAt: number };
+
+/** A daily count as a Script last saw it in the game. */
+export type CountSeen = { left: number; seenAt: number };
+
+/** Alchemy (#685). Its mode is the first arg, then the page's settings as they
+ *  are kept. `particles` uses the day's Particle upgrades. */
+export type AlchemyArgs = ["particles", Partial<AlchemySettings>?];
+
+/** A price in the game that is not the one worked out: nothing was bought on
+ *  that Bubble. */
+export type AlchemyPriceOff = {
+  /** Its `flatIndex`. */
+  bubble: number;
+  shown: string;
+  worked: string;
+  at: number;
+};
 
 /** The total rate as last read on the Research screen. */
 export type ResearchRate = {
@@ -372,6 +390,7 @@ export type ScriptMap = {
     args: [string, string, string];
     result: undefined;
   };
+  "world2.alchemy.alchemy": { args: AlchemyArgs; result: undefined };
   "world2.weeklyBattle.run": { args: [number[]]; result: undefined };
   "world2.alchemyUpgrade.run": {
     args: [Selections, number];
@@ -504,6 +523,10 @@ export type AppState = {
   scriptConfigs: Record<string, unknown[]>;
   /** Auto's Live Cycle (#278): the Cycle it plays or just ended; null until one starts. */
   sushiAuto: LiveCycle | null;
+  /** null before a Run has seen it. */
+  alchemyParticleUpgrades: CountSeen | null;
+  /** Those of the last Run that spent. */
+  alchemyPricesOff: AlchemyPriceOff[];
   constructionJewelCogs: JewelCogsSeen | null;
   /** As counted on the Buildings tab; null before a Run has seen it. */
   constructionTrimmedSlots: number | null;
