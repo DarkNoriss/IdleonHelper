@@ -56,7 +56,8 @@ export type AppRPC = {
       };
       queueEnqueue: { params: EnqueueParams; response: { itemId: string } };
       queueRemove: { params: { itemId: string }; response: void };
-      /** New args for a Queue item (Auto's settings, ADR 0012); false when it is gone. */
+      /** New args for a Queue item (Auto's settings, ADR 0012); false when it is
+       *  gone, or has only its last Run to come (#753). */
       queueUpdateArgs: {
         params: { itemId: string; args: unknown[] };
         response: boolean;

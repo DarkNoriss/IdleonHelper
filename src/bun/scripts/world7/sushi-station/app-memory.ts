@@ -13,6 +13,7 @@ import { type AwayLog, mapName } from "../../_shared/away/away";
 import type { Stranded } from "../../_shared/away/go-away";
 import {
   createKeptStranded,
+  HONOURED_MS,
   LEFT_CHARACTER_FILE,
 } from "../../_shared/away/kept-stranded";
 import {
@@ -32,11 +33,12 @@ export const log: AwayLog = (level, msg) => {
   }
 };
 
+const record = createKeptStranded({
+  file: () => join(Utils.paths.userData, "sushi", LEFT_CHARACTER_FILE),
+  log,
+});
 const kept = createLeftCharacter(
-  createKeptStranded({
-    file: () => join(Utils.paths.userData, "sushi", LEFT_CHARACTER_FILE),
-    log,
-  }),
+  record,
   () => runContext.getStore()?.runId ?? ""
 );
 
@@ -48,6 +50,7 @@ const publish = (stranded: Stranded | null): void =>
       on: stranded.on.map(mapName),
       home: mapName(stranded.home),
       auto: stranded.auto,
+      until: (record.writtenAt() ?? 0) + HONOURED_MS,
     }
   );
 

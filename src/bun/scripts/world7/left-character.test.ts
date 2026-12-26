@@ -105,12 +105,15 @@ test("the Sushi page has the way home that an earlier start of the app kept (#75
     home: mapName(251),
     auto: "on",
   } as const;
-  expect(getState("sushiLeft")).toEqual({ ...LEFT, on: [...LEFT.on] });
+  const left = getState("sushiLeft")!;
+  expect(left).toMatchObject({ ...LEFT, on: [...LEFT.on] });
+  // Written as this file started, and followed for a day.
+  expect(Math.abs(left.until - HONOURED_MS - Date.now())).toBeLessThan(60_000);
   const stranded = sushiLeft.get()!;
   sushiLeft.set(null);
   expect(getState("sushiLeft")).toBeNull();
   runContext.run({ runId: "sushi-1" } as never, () => sushiLeft.set(stranded));
-  expect(getState("sushiLeft")).toEqual({ ...LEFT, on: [...LEFT.on] });
+  expect(getState("sushiLeft")).toMatchObject({ ...LEFT, on: [...LEFT.on] });
 });
 
 test("the others leave the character that the Sushi Station left alone, while it is in the Queue", () => {

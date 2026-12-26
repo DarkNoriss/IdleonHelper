@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { RunBtn } from "@/components/terminal";
 import { useMainState } from "@/hooks/use-main-state";
+import { useMinute } from "@/hooks/use-now";
 import { rpc } from "@/lib/rpc";
 import { errorMessage } from "@/shared/error-message";
 import { isMode, SUSHI_SCRIPT_ID } from "./auto-item";
@@ -11,6 +12,7 @@ import { WayHomeView } from "./way-home-view";
 export const WayHomeButtons = () => {
   const queue = useMainState("queue");
   const left = useMainState("sushiLeft");
+  const now = useMinute();
   const [error, setError] = useState<string | null>(null);
 
   const stopAtHome = async (itemId: string) => {
@@ -35,7 +37,7 @@ export const WayHomeButtons = () => {
           small
         />
       }
-      offer={wayHomeOffer(queue?.queue ?? [], left)}
+      offer={wayHomeOffer(queue?.queue ?? [], left, now)}
       onStopAtHome={stopAtHome}
     />
   );

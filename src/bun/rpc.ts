@@ -12,7 +12,7 @@ import {
   queueBlock,
   queueEngine,
 } from "./queue/index";
-import { endWithLastRun } from "./queue/last-run";
+import { clearQueue, endWithLastRun, updateItemArgs } from "./queue/last-run";
 import { saveHolder } from "./save/save-holder";
 import { weeklyBattleFetch } from "./scripts/index";
 import { constructionCycles } from "./scripts/world3/construction/app-cycles";
@@ -45,7 +45,7 @@ export const createAppRpc = () =>
         },
         queueUpdateArgs: ({ itemId, args }) => {
           logger.log(`RPC: queueUpdateArgs ${itemId}`);
-          return queueEngine.updateArgs(itemId, args);
+          return updateItemArgs(queueEngine, itemId, args);
         },
         queueLastRun: ({ itemId, args }) => {
           logger.log(`RPC: queueLastRun ${itemId}`);
@@ -53,7 +53,7 @@ export const createAppRpc = () =>
         },
         queueClear: () => {
           logger.log("RPC: queueClear");
-          queueEngine.clear();
+          clearQueue(queueEngine);
         },
         queuePause: () => {
           logger.log("RPC: queuePause");

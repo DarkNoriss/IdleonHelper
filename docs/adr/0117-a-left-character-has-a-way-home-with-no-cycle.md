@@ -9,13 +9,13 @@ ADR 0115 brings the character home at the end of each **Cycle** and keeps a reco
 Two modes of the Sushi **Script** play nothing and follow the record: `home`, by the page's button, and `last`, the last **Run** of an **Auto** that is to stop at home. They look on the world map where the character stands:
 
 - **On a map of the record**: the station is closed, the character goes to its own map, AUTO is set to what the record says, and the record is removed.
-- **On its own map already** (a Game restart can put it there): only AUTO is set.
+- **On its own map already** (a Game restart can put it there): only AUTO is set. That needs no teleport, so the teleport bane or a form does not keep it from being done.
 - **On any other map**: it was moved since. It stays, AUTO is left alone, and the record is dropped with a warning that names what AUTO was.
 - **No record**: no input, and the log says so.
 
 Nothing is sent, and the record stays, when another character is in play, when Research or Minehead has the character by the order of ADR 0115, or when no Save of a restarted game came. The record also stays when a teleport would do harm or the way home fails.
 
-The page shows the button, with where the character was left, only while a record exists and **Auto** is not in the **Queue**. The main process publishes the record as state (`sushiLeft`) each time it changes, so the page asks for nothing.
+The page shows the button, with where the character was left, only while a record exists that is young enough to follow and nothing of the Sushi **Script** is in the **Queue**: every **Run** that makes the trip writes the record, and brings the character home itself. The main process publishes the record as state (`sushiLeft`) each time it changes, with the time until which it is followed, so the page asks for nothing.
 
 ## Stop at home
 
@@ -25,7 +25,16 @@ While **Auto** is in the **Queue** the page has "stop at home" instead. It gives
 - A **Cycle** that failed or froze and left the character away is followed by a way home, not by another **Cycle**.
 - The item is no **Auto** any more from the press on, so an app start does not bring it back (ADR 0091), and a rule that keeps the character in the town for a next **Cycle** finds that none comes.
 
-It needs nothing new in the **Queue** engine: new args and "run next" were both there. The other stops (× and "click to stop", pause, "clear all", panic) stay as they are: no input after them, the record kept, a warning. The warning now names the way home.
+`last` tries once. The item leaves the **Queue** with it whether or not the character got home; after a failure the record stays, and with it the page's "home".
+
+Around it:
+
+- **The Daily Auto asked for a Cycle that has not started**: that ask is dropped, and the Daily Auto hears "removed", as after a ×: the step is skipped and can be asked for again. When a freeze cuts off a **Cycle** that it asked for, `last` starts over in its place and says of its work "failed, may be tried again".
+- **The Daily Auto borrowed the Auto** for one step ("run today's now" while it is off): it leaves alone an item that is no **Auto** any more, so `last` plays there too.
+- **Settings that a page sends late** do not turn the item back into an **Auto**: the main process refuses new args for an item with `last` to come.
+- **"clear all" during the Cycle** drops what was asked for after the **Run** in progress. `last` is asked for again at once.
+
+The **Queue** engine had new args and "run next" already. New is only `dropAsks`, which drops the asks of one item and tells the askers. The other stops (× and "click to stop", pause, "clear all", panic) stay as they are: no input after them, the record kept, a warning. The warning now names the way home.
 
 ## The one-use modes make the trip of a Cycle
 

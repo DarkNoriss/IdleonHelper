@@ -46,6 +46,8 @@ export type SushiLeft = {
   home: string;
   /** AUTO before the trip. */
   auto: "on" | "off";
+  /** The way home follows it until then; epoch ms. */
+  until: number;
 };
 
 /** What Auto ranks first: Progress, the highest Tier, or the Combo record. */

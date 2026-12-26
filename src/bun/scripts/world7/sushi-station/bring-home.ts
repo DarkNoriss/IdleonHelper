@@ -5,6 +5,7 @@ import { NO_TRIP_TEXT } from "@/shared/research/trip";
 import { mapName } from "../../_shared/away/away";
 import { goAway } from "../../_shared/away/go-away";
 import { beforeTrip, journeyOf } from "../../_shared/away/journey";
+import { keepAuto } from "../../game-nav/auto";
 import { type CycleTripDeps, WAY_HOME_TEXT } from "./trip";
 
 export type BringHomeDeps = CycleTripDeps & {
@@ -41,8 +42,8 @@ export const bringLeftHome = async (deps: BringHomeDeps): Promise<void> => {
   if (away !== null) {
     throw new Error(away);
   }
-  // On its own map AUTO can still be off: a Game restart puts it back there.
   const on = [...new Set([...stranded.on, stranded.home])];
+  let isHome = false;
   let hasMoved = false;
   const why = await goAway(
     { ...deps, ...back },
@@ -54,8 +55,12 @@ export const bringLeftHome = async (deps: BringHomeDeps): Promise<void> => {
           hasMoved = true;
           return `the character is on ${mapName(map)} now, neither where it was left nor on ${mapName(stranded.home)}: it stays there, and AUTO as it is. It was ${stranded.auto} before the trip`;
         }
+        if (map === stranded.home) {
+          isHome = true;
+          return `the character is on its own map, ${mapName(map)}, already: only AUTO is set, to ${stranded.auto}`;
+        }
         const { carriesTeleportBane, isInForm } = journey.whereabouts();
-        if (map === stranded.home || !(carriesTeleportBane || isInForm)) {
+        if (!(carriesTeleportBane || isInForm)) {
           return null;
         }
         return NO_TRIP_TEXT[carriesTeleportBane ? "teleport-bane" : "in-form"];
@@ -64,7 +69,13 @@ export const bringLeftHome = async (deps: BringHomeDeps): Promise<void> => {
     },
     async () => {}
   );
-  if (hasMoved) {
+  if (isHome) {
+    // A Game restart puts it there and leaves AUTO off. No teleport, so what
+    // forbids one does not count.
+    log("info", why ?? "");
+    await keepAuto(deps, stranded.auto);
+    left.set(null);
+  } else if (hasMoved) {
     left.set(null);
     log("warn", why ?? "");
   } else if (why !== null) {

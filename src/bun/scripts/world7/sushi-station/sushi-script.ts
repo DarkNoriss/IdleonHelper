@@ -7,7 +7,7 @@ import { delay } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/index";
 import { runContext } from "../../../utils/run-context";
 import { keptFrameDirFor } from "../../../utils/transcript-sink";
-import { defineScript, isAutoMode } from "../../define-script";
+import { defineScript, isAutoMode, type WorkEnd } from "../../define-script";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { noGameStands } from "../minehead/app-memory";
 import { savedOf } from "../minehead/minehead-account";
@@ -72,6 +72,18 @@ const liveSink = (sessionId: string): LiveSink => {
   };
 };
 
+/** What the last Run of an Auto says of its work. When a freeze cuts off a Cycle
+ *  that the Daily Auto asked for, this Run starts over in its place, with that
+ *  ask: the step can be asked for again (#753). */
+type NoCycle = { work: WorkEnd };
+const STOPPED_AT_HOME: NoCycle = {
+  work: {
+    kind: "failed",
+    why: "its Auto was stopped at home, and its Cycle did not end",
+    mayTryAgain: true,
+  },
+};
+
 /**
  * The one Sushi Station Script; its mode is the first Run arg, the settings
  * the second, the `upgrade` mode's buy list the third. `auto` plays one
@@ -80,7 +92,7 @@ const liveSink = (sessionId: string): LiveSink => {
  */
 export default defineScript<
   [SushiMode, SushiSettings?, SushiUpgradeBuy[]?],
-  AutoCycle | undefined
+  AutoCycle | NoCycle | undefined
 >({
   id: "world7.sushiStation.sushi",
   name: "Sushi Station",
@@ -100,7 +112,7 @@ export default defineScript<
   },
   // Not at the end of the Run: a Cycle that was cut off leaves no summary.
   onCompleted: (cycle, { itemId }) => {
-    if (cycle !== undefined) {
+    if (cycle !== undefined && "summary" in cycle) {
       sushiSessions().append(itemId, cycle.summary);
     }
   },
@@ -140,7 +152,7 @@ export default defineScript<
         ...wayHome,
         keepsWayHome: sushiKeepsWayHome,
       });
-      return undefined;
+      return mode === "last" ? STOPPED_AT_HOME : undefined;
     }
     const frameDir = frameDirOfRun();
     // One planning worker for the Run (#258, ADR 0014), started now so the

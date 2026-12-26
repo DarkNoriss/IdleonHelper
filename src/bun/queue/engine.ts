@@ -1052,6 +1052,10 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
       scheduleTick();
     },
 
+    /** Drops what an item was asked for and has not started, and tells the
+     *  askers that it was removed. The item stays as it is (#753). */
+    dropAsks: (itemId: string): void => asks.tellRemoved((id) => id !== itemId),
+
     /**
      * The game froze: cuts off the Queue's Run in progress, as a cancellation
      * with no exit cleanup (#457). Its item then starts over, first in line,

@@ -6,6 +6,7 @@ import { NO_TRIP_TEXT } from "@/shared/research/trip";
 import type { RawJson } from "@/types/raw-json";
 import type { Whereabouts } from "@/types/whereabouts";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
+import { createAfterRestart } from "../../_shared/away/after-restart";
 import { createLeftCharacter } from "../../_shared/away/left-character";
 import { createSim, type SimOptions } from "../research/testing/game-sim";
 import { bringLeftHome, type BringHomeDeps } from "./bring-home";
@@ -126,6 +127,26 @@ test("a character that a Game restart put on its own map gets its AUTO back", as
   expect(run.left.get()).toBeNull();
 });
 
+test.each([{ carriesTeleportBane: true }, { isInForm: true }])(
+  "there it needs no teleport, so what forbids one does not matter: %j",
+  async (whereabouts) => {
+    const run = setUp({ map: HOME, whereabouts });
+    await run.bring();
+    expect(run.state).toMatchObject({
+      map: HOME,
+      auto: "on",
+      teleportedTo: [],
+    });
+    expect(run.left.get()).toBeNull();
+  }
+);
+
+test("there the record stays while AUTO does not take a click", async () => {
+  const run = setUp({ map: HOME, lostAutoClicks: 100 });
+  await expect(run.bring()).rejects.toThrow("AUTO could not be turned on");
+  expect(run.left.get()).toMatchObject({ home: HOME, auto: "on" });
+});
+
 test("a character that was moved since stays there, with AUTO as it is", async () => {
   const run = setUp({ map: ELSEWHERE });
   await run.bring();
@@ -180,17 +201,44 @@ test("no TELEPORT while one would kill the character, and the record stays", asy
 });
 
 test("the way home of a Run that was cut off is followed, also with no record", async () => {
-  const asked: string[] = [];
-  const run = setUp({
-    nothingLeft: true,
-    home: {
-      keepsWayHome: () => true,
-      beforeMode: async () => {
-        asked.push("before");
-        return { broughtTo: HOME };
+  const home: Partial<BringHomeDeps> = {};
+  const run = setUp({ nothingLeft: true, home });
+  const { deps } = run;
+  const afterRestart = createAfterRestart({
+    memories: [],
+    latest: deps.save.latest,
+    queue: () => [{ itemId: "sushi-1" }],
+    log: deps.log,
+    savedOf: () => ({
+      character: CHARACTER,
+      whereabouts: {
+        currentMap: TOWN,
+        killsLeft: [],
+        killsLeftOfAll: [],
+        oasisOpen: true,
+        riftOpen: true,
+        carriesTeleportBane: false,
+        isInForm: false,
       },
-    },
+    }),
   });
+  home.keepsWayHome = afterRestart.keepsWayHome;
+  home.beforeMode = () => afterRestart.beforeMode("sushi-1", deps);
+  const before = await afterRestart.beforeMode("sushi-1", deps);
+  before!.wayHome!.leaves({
+    character: CHARACTER,
+    map: HOME,
+    end: HOME,
+    auto: "on",
+    place: () => "the town",
+  });
+  afterRestart.cutOff("sushi-1", true);
+
   await run.bring();
-  expect(asked).toEqual(["before"]);
+  expect(run.state).toMatchObject({
+    map: HOME,
+    auto: "on",
+    teleportedTo: [HOME],
+  });
+  expect(afterRestart.keepsWayHome()).toBe(false);
 });

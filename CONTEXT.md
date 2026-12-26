@@ -384,7 +384,7 @@ A character that a **Run** of the Sushi Station took off its map and did not bri
 _Avoid_: Stranded character (**Stranded sushi** is something else), lost character
 
 **Stop at home**:
-Ending **Auto** without cutting its **Cycle** off: no other **Cycle** starts, and the **Queue item** ends once the character is on its map with AUTO as it was. A plain stop ends the **Run** at once, with no more input, and can leave a **Left character**.
+Ending **Auto** without cutting its **Cycle** off: no other **Cycle** starts, and one last **Run** brings the character home if the **Cycle** did not. The **Queue item** ends with that **Run**, also when it fails: the **Left character** is kept then, and the page's "home" tries again. A plain stop ends the **Run** at once, with no more input, and can leave a **Left character**.
 _Avoid_: Soft stop, graceful stop
 
 **Advisor**:

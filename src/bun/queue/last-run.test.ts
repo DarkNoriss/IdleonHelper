@@ -7,7 +7,8 @@ import { type GameAdapter, openGameRun } from "../game/game-run";
 import { defineScript, isAutoMode } from "../scripts/define-script";
 import { delay } from "../utils/cancellation-token";
 import { createQueueEngine, type QueueEngine } from "./engine";
-import { endWithLastRun } from "./last-run";
+import { clearQueue, endWithLastRun, updateItemArgs } from "./last-run";
+import type { RunEnd } from "./run-asks";
 
 const advance = (ms: number) =>
   // Bun 1.5 has it; the pinned bun-types (1.4.4) do not declare it yet.
@@ -93,7 +94,64 @@ test("asked twice it is still one last Run", async () => {
   expect(runs).toHaveLength(4);
 });
 
+test("who asked for a Run that has not started hears that it was removed, and the last one still comes", async () => {
+  const { runs, itemId } = start();
+  await advance(5);
+  const heard: RunEnd[] = [];
+  engine.runNext(itemId, { onEnded: (end) => void heard.push(end) });
+  endWithLastRun(engine, itemId, ["last"]);
+  expect(heard).toEqual([{ how: "removed" }]);
+  await advance(50);
+  expect(runs.slice(2)).toEqual(["last starts", "last ends"]);
+  expect(heard).toHaveLength(1);
+});
+
+test("who asked for the Run in progress hears how that one ends", async () => {
+  const { itemId } = start();
+  await advance(20);
+  const heard: RunEnd[] = [];
+  engine.runNext(itemId, { onEnded: (end) => void heard.push(end) });
+  await advance(5);
+  endWithLastRun(engine, itemId, ["last"]);
+  await advance(50);
+  expect(heard).toEqual([
+    { how: "completed", result: { nextRunAt: expect.any(Number) } },
+  ]);
+});
+
 test("an item that is gone is not brought back", () => {
   start();
   expect(endWithLastRun(engine, "gone", ["last"])).toBe(false);
+});
+
+test("settings that a page sends late do not make it an Auto again", async () => {
+  const { runs, itemId } = start();
+  const settings = ["auto", { reserveHours: 2 }];
+  expect(updateItemArgs(engine, itemId, settings)).toBe(true);
+  expect(engine.get().queue[0]!.args).toEqual(settings);
+  await advance(5);
+  endWithLastRun(engine, itemId, ["last"]);
+  expect(updateItemArgs(engine, itemId, settings)).toBe(false);
+  expect(engine.get().queue[0]!.args).toEqual(["last"]);
+  await advance(50);
+  expect(runs.slice(2)).toEqual(["last starts", "last ends"]);
+  expect(engine.get().queue).toEqual([]);
+});
+
+test("after a clear of the Queue during the Run the last one still comes right after it", async () => {
+  const { runs, itemId } = start();
+  await advance(5);
+  endWithLastRun(engine, itemId, ["last"]);
+  clearQueue(engine);
+  await advance(50);
+  expect(runs.slice(2)).toEqual(["last starts", "last ends"]);
+  expect(engine.get().queue).toEqual([]);
+});
+
+test("a clear of the Queue asks nothing of an Auto that is not to end", async () => {
+  const { runs } = start();
+  await advance(5);
+  clearQueue(engine);
+  await advance(50);
+  expect(runs).toEqual(["auto starts", "auto ends"]);
 });

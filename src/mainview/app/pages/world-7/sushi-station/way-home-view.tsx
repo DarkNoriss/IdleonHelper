@@ -3,7 +3,7 @@ import { SmBtn } from "@/components/terminal/sm-btn";
 import { leftLine, type WayHomeOffer } from "./way-home";
 
 const STOP_TITLE =
-  "Auto ends once the character is on its own map with AUTO as it was: after the Cycle it plays now, or at once between two";
+  'Auto starts no other Cycle: the one it plays now goes to its end. If the character is still off its map then, one last Run tries once to bring it home; if that fails, "home" is here to try again';
 
 type WayHomeViewProps = {
   offer: WayHomeOffer | null;
