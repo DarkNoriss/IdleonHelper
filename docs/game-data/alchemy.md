@@ -161,9 +161,15 @@ All of this is game code.
 
 ### Vial attempts
 
-- **A day**: `3 + CauldronP2W[2][0]`, set at the daily reset. Each drop takes one of the item and one attempt.
+- **A day**: `3 + CauldronP2W[2][0]`, set at the daily reset.
 - **The chance of one roll**, in percent, by Vial from 0: 100, 91, 81, 71, 61, 61, 41, 51, 41, 36, 31, 26, 18, 17, 14, 10, 14, 11, 8, 12, 2, 26, 26, 21, 21, 16, 15, 14, 6, 13, 11, 10, 8, 6, 5, 4, 4, 3, 3. Every later one, 39 to 86: 2.
 - **Rolls a drop**: `1 + floor(R / 100)`, and one more with the chance of the rest, `R` = `700 x lv / (30 + lv)` of Pay 2 Win RNG.
+- **What a drop takes** (game code, 2026-12-26, not seen live):
+  - The **whole stack** that is dropped, whatever its size and whether or not the Vial is found. To spend one item, a stack of one has to be dropped.
+  - An attempt for **each roll**, not for each drop, until the Vial is found. So one drop can take several, and as the game asks only once whether any is left, `CauldronP2W[5][0]` can go below 0. The game shows 0 then.
+  - From `R` = 100 on, a roll takes no attempt with a chance of 15%.
+- **Where it lands counts, not where the mouse lets go**: the item falls at the character's feet, 24 pixels to its right. 2 s later it has to lie on map 50 between x 240 and 575 and below y 284 of the map. Rolls follow 0.7 s apart, and the game saves after each.
+- **Dropped with no attempt left, or an item of no Vial**: it stays on the ground and can be picked up.
 
 ## Cauldrons
 
