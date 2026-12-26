@@ -120,6 +120,19 @@ test("who asked for the Run in progress hears how that one ends", async () => {
   ]);
 });
 
+test("an item that is no Auto stays as it is", async () => {
+  const { runs } = start();
+  await advance(5);
+  const { itemId } = engine.enqueue(SCRIPT, ["merge"]);
+  expect(endWithLastRun(engine, itemId, ["last"])).toBe(false);
+  expect(engine.get().queue.map(({ args }) => args)).toEqual([
+    ["auto"],
+    ["merge"],
+  ]);
+  await advance(50);
+  expect(runs.slice(2)).toEqual(["merge starts", "merge ends"]);
+});
+
 test("an item that is gone is not brought back", () => {
   start();
   expect(endWithLastRun(engine, "gone", ["last"])).toBe(false);

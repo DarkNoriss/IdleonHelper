@@ -72,9 +72,9 @@ const liveSink = (sessionId: string): LiveSink => {
   };
 };
 
-/** What the last Run of an Auto says of its work. When a freeze cuts off a Cycle
- *  that the Daily Auto asked for, this Run starts over in its place, with that
- *  ask: the step can be asked for again (#753). */
+/** What the last Run of an Auto says of its work. A Cycle that the Daily Auto
+ *  asked for can be cut off by a freeze or stopped by a pause: this Run then
+ *  comes in its place, with that ask. The step can be asked for again (#753). */
 type NoCycle = { work: WorkEnd };
 const STOPPED_AT_HOME: NoCycle = {
   work: {

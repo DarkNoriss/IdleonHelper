@@ -98,27 +98,54 @@ test("a step whose Cycle froze after the press can be asked for again", async ()
   });
 });
 
+test("the button brings back a step whose last Run took the place of its Cycle, and its plan alone does not", async () => {
+  const { app, ran } = await start();
+  app.daily.runNow();
+  await advance(500);
+  const itemId = app.itemOf("bake");
+  expect(app.daily.isBorrowed(itemId)).toBe(true);
+
+  endWithLastRun(app.engine, itemId, ["last"]);
+  void app.engine.cutOff({ frozeAt: Date.now() });
+  await advance(MINUTE);
+  app.save(2300, DAY_S - 2300);
+  await advance(5000);
+  expect(ran).toEqual(["bake auto", "bake last", "sweep auto", "paint auto"]);
+  expect(app.autos()).toEqual([]);
+
+  // The button is the player's word to bring it back.
+  app.daily.runNow();
+  await advance(5000);
+  expect(ran.slice(4)).toEqual(["bake auto"]);
+  expect(app.step("bake").state).toBe("done");
+});
+
 describe("the button's plan does not put the Auto back", () => {
-  test("that it borrowed, when the last Run took the place of its Cycle", async () => {
-    const { app, ran } = await start();
+  test("that it borrowed and that waits after a part, by a later Save", async () => {
+    const app = await startToday({ ends: { bake: [{ onlyJobs: ["bread"] }] } });
     app.daily.runNow();
-    await advance(500);
+    await advance(5000);
+    expect(app.ran).toEqual([...IDS]);
+    expect(app.step("bake").state).toBe("waiting");
     const itemId = app.itemOf("bake");
     expect(app.daily.isBorrowed(itemId)).toBe(true);
 
     endWithLastRun(app.engine, itemId, ["last"]);
-    void app.engine.cutOff({ frozeAt: Date.now() });
-    await advance(MINUTE);
+    await advance(5000);
+    await advance(16 * MINUTE);
     app.save(2300, DAY_S - 2300);
     await advance(5000);
-    expect(ran).toEqual(["bake auto", "bake last", "sweep auto", "paint auto"]);
-    expect(app.autos()).toEqual([]);
+    expect(app.ran).toEqual([...IDS, "bake:last"]);
+    expect(app.step("bake").state).toBe("skipped");
+  });
 
-    // The button is the player's word to bring it back.
+  test("that it borrowed, when it is stopped during its Cycle: the last Run comes, and the plan goes on", async () => {
+    const app = await startToday();
     app.daily.runNow();
-    await advance(5000);
-    expect(ran.slice(4)).toEqual(["bake auto"]);
-    expect(app.step("bake").state).toBe("done");
+    await advance(500);
+    endWithLastRun(app.engine, app.itemOf("bake"), ["last"]);
+    await advance(MINUTE);
+    expect(app.ran).toEqual(["bake", "bake:last", "sweep", "paint"]);
   });
 
   test("that the player had started, when its step is still to come", async () => {

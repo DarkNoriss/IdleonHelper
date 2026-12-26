@@ -1056,11 +1056,12 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
     /**
      * The player ends an Auto, and its item stays for one more Run with `args`
      * (#753, ADR 0117): told as if they took it out, also to who asked for a
-     * Run of it that has not started. False when it is not in the Queue.
+     * Run of it that has not started. False, with nothing done, for an item
+     * that is no Auto or not in the Queue.
      */
     endAuto: (itemId: string, args: unknown[]): boolean => {
       const item = queue.find((i) => i.itemId === itemId);
-      if (item === undefined) {
+      if (item === undefined || !isAuto(item)) {
         return false;
       }
       // While it still has the args of an Auto.

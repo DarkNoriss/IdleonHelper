@@ -15,7 +15,7 @@ const hasLastRun = (
  * args of its last Run, which is no Auto's and so does not come back. It comes
  * right after the Run in progress, or at once when none is. For all others the
  * player took the Auto out: the Daily Auto does not put it back. False when the
- * item is not in the Queue.
+ * item is no Auto, or not in the Queue.
  */
 export const endWithLastRun = (
   engine: Pick<QueueEngine, "endAuto" | "runNext">,

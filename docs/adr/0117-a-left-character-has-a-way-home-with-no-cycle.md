@@ -19,7 +19,7 @@ The page shows the button, with where the character was left, only while a recor
 
 ## Stop at home
 
-While **Auto** is in the **Queue** the page has "stop at home" instead. It gives the **Queue item** the args of `last` and asks for that **Run** next. The **Cycle** in progress keeps its own args and plays to its end; `last` comes right after it, before any other item, and the item is out. Between two **Cycles** `last` comes at once. So:
+While **Auto** is in the **Queue** the page has "stop at home" instead. It gives the **Queue item** the args of `last` and asks for that **Run** next. The **Cycle** in progress keeps its own args and plays to its end; `last` comes right after it, before what waits in the **Queue** (only a step that the Daily plan asks for after the press goes first), and the item is out. Between two **Cycles** `last` comes at once. So:
 
 - The moment of the press does not matter: no **Cycle** starts after it.
 - A **Cycle** that failed or froze and left the character away is followed by a way home, not by another **Cycle**.
@@ -29,7 +29,7 @@ While **Auto** is in the **Queue** the page has "stop at home" instead. It gives
 
 Around it:
 
-- **For the Daily Auto the player took the Auto out**, as with a ×: its plan does not put it back until the player asks (ADR 0091). An ask for a **Cycle** that has not started is dropped, and the step is skipped and can be asked for again. When a freeze cuts off a **Cycle** that it asked for, `last` starts over in its place and says of its work "failed, may be tried again".
+- **For the Daily Auto the player took the Auto out**, as with a ×: its plan does not put it back until the player asks (ADR 0091). An ask for a **Cycle** that has not started is dropped, and the step is skipped and can be asked for again. A freeze, or a pause that is resumed, can hand the ask of a **Cycle** in progress to `last`, which then comes in its place: it says of its work "failed, may be tried again".
 - **The Daily Auto borrowed the Auto** for one step ("run today's now" while it is off): it leaves alone an item that is no **Auto** any more, so `last` plays there too.
 - **Settings that a page sends late** do not turn the item back into an **Auto**: the main process refuses new args for an item with `last` to come.
 - **"clear all" during the Cycle** drops what was asked for after the **Run** in progress. `last` is asked for again at once.
