@@ -94,6 +94,10 @@ export const by = ({ x, y }: Point, dx: number, dy: number): Point => ({
 export const upgradePoint = (bubble: Bubble): Point =>
   by(panelCorner(bubble), UPGRADE.dx, UPGRADE.dy);
 
+/** In the middle of USE, which makes the open Bubble prismatic for good. */
+export const prismaPoint = (bubble: Bubble): Point =>
+  by(panelCorner(bubble), 175, 182);
+
 // ── Reading pixels ──────────────────────────────────────────────────────────
 
 /** The size of every piece of a picture that is known by its bright pixels. */
@@ -316,7 +320,7 @@ const isPlum = ({ h, s, v }: Hsv): boolean =>
 export const PARTICLE_BUTTON: Point = { x: 620, y: 57 };
 
 /** On the coin left of the fragments. */
-const COIN = { dx: 82, dy: 180, mask: -462_001_642 } as const;
+export const COIN = { dx: 82, dy: 180, mask: -462_001_642 } as const;
 /** Of the panel behind it. */
 export const isPanelGrey = ({ s, v }: Hsv): boolean => s < 10 && isNear(v, 93);
 

@@ -17,6 +17,7 @@ import { type ParticlesDeps, runParticles } from "./particles-mode";
 import type { AlchemyRequest } from "./planning-job";
 import { createAlchemyPlanning, PLANNING_WORKER_FILE } from "./planning-thread";
 import { type PostsDeps, runPosts } from "./posts-mode";
+import { type PrismaDeps, runPrisma } from "./prisma-mode";
 import type { AlchemyLog } from "./way-in";
 
 const log: AlchemyLog = (level, msg) => {
@@ -30,18 +31,23 @@ const log: AlchemyLog = (level, msg) => {
   }
 };
 
-type Deps = ParticlesDeps & BubblesDeps & PostsDeps & LiquidsDeps;
+type Deps = ParticlesDeps & BubblesDeps & PostsDeps & LiquidsDeps & PrismaDeps;
 
 const MODES: Readonly<
   Record<
     AlchemyArgs[0],
-    (deps: Deps, settings: AlchemySettings) => Promise<void>
+    (
+      deps: Deps,
+      settings: AlchemySettings,
+      named: readonly number[]
+    ) => Promise<void>
   >
 > = {
   particles: runParticles,
   bubbles: runBubbles,
   posts: runPosts,
   liquids: (deps, settings) => runLiquids(deps, settings),
+  prisma: runPrisma,
 };
 
 /**
@@ -55,7 +61,7 @@ export default defineScript<AlchemyArgs, undefined>({
   name: "Alchemy",
   startsOver: always,
   onGameRestarted: () => alchemyMemory.forgetGame(),
-  run: async ({ game, token, save, args: [mode, settings] }) => {
+  run: async ({ game, token, save, args: [mode, settings, named] }) => {
     if (!Object.hasOwn(MODES, mode)) {
       log("error", `unknown mode "${String(mode)}"`);
       return undefined;
@@ -77,7 +83,7 @@ export default defineScript<AlchemyArgs, undefined>({
         plan: <Request extends AlchemyRequest>(request: Request) =>
           planning.answer(request, token),
       };
-      await MODES[mode](deps, settingsOf(settings));
+      await MODES[mode](deps, settingsOf(settings), named ?? []);
     } finally {
       planning.dispose();
     }

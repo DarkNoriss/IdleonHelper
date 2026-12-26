@@ -25,6 +25,9 @@ export type SavedAccount = {
   /** Where each character works, by its place. */
   posts?: (AlchemyPost | null)[];
   sigils?: Pick<SavedSigil, "charge" | "tier">[];
+  fragments?: number;
+  /** By `flatIndex`. */
+  prismatic?: number[];
   /** The level and the stored progress of each liquid's Cap and Rate. */
   liquidLevels?: SimLiquidLevels[];
   /** Level of the Equinox upgrade; the Save does not say it without. */
@@ -88,6 +91,8 @@ export const alchemySave = ({
   posts = ["none"],
   sigils = [],
   isLabBonusOn = false,
+  fragments = 0,
+  prismatic = [],
   liquidLevels = [],
   equinox,
   builtAt,
@@ -131,7 +136,15 @@ export const alchemySave = ({
         ]).flat(),
         [0, 0],
       ]),
-      OptLacc: list(701, { 62: tags, 135: left ?? "n", 384: "", 453: 1 }),
+      OptLacc: list(701, {
+        62: tags,
+        135: left ?? "n",
+        383: fragments,
+        384: prismatic
+          .map((i) => `${"_abc"[Math.floor(i / 35)]}${i % 35},`)
+          .join(""),
+        453: 1,
+      }),
       Atoms: list(15, { 4: boron ?? "n" }),
       Divinity: list(40, { 39: particles }),
       AchieveReg: JSON.stringify(list(400)),

@@ -7,6 +7,7 @@ import * as buys from "../../../../shared/alchemy/bubble-buys";
 import * as liquids from "../../../../shared/alchemy/liquid-jobs";
 import * as rules from "../../../../shared/alchemy/particle-upgrades";
 import * as posts from "../../../../shared/alchemy/posts";
+import * as prisma from "../../../../shared/alchemy/prisma-order";
 import {
   ALCHEMY_DEFAULTS,
   wishesOf,
@@ -151,6 +152,24 @@ describe("the Alchemy planning off the Bun main thread", () => {
     expect(answer).toEqual(answerAlchemy(pours));
     expect(answer.stored.clicks).toMatchObject([{ liquid: 0, upgrade: "cap" }]);
     expect(answer.overflow.spends).toMatchObject([{ liquid: 0 }]);
+    expect(lines).toEqual([]);
+  });
+
+  test("the Prisma bubbles too, only those that were named", async () => {
+    const spy = spyOn(prisma, "planNamedPrisma");
+    const ask = {
+      ask: "prisma",
+      alchemy: parseAlchemy(
+        alchemySave({ levels: { 1: 5, 2: 5 }, fragments: 25, builtAt: 1 })
+      )!,
+      order: [1, 2],
+      named: [2],
+    } as const;
+    const answer = await planning.answer(ask, createCancellationToken());
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+    expect(answer).toEqual(answerAlchemy(ask));
+    expect(answer.named?.make).toMatchObject([{ flatIndex: 2 }]);
     expect(lines).toEqual([]);
   });
 

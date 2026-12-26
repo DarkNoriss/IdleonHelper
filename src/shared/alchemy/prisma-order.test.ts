@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
   DEFAULT_PRISMA_ORDER,
   PRISMATIC_ORDER,
+  planNamedPrisma,
   planPrismaBubbles,
 } from "./prisma-order";
 import { placeOf } from "./testing/bubble-levels";
@@ -97,5 +98,54 @@ describe("the list every account starts from", () => {
     expect(DEFAULT_PRISMA_ORDER).toHaveLength(PRISMATIC_ORDER.length);
     expect(DEFAULT_PRISMA_ORDER).toHaveLength(25);
     expect(DEFAULT_PRISMA_ORDER[0]).toBe(placeOf("Laaarrrryyyy"));
+  });
+});
+
+describe("the Prisma bubbles that were named", () => {
+  const named = (
+    names: string[],
+    {
+      fragments = 30,
+      done = [],
+      level = 5,
+    }: { fragments?: number | null; done?: string[]; level?: number | null } = {}
+  ) => {
+    const answer = planNamedPrisma(
+      {
+        bubbleLevels: [Array.from({ length: 35 }, () => level), [], [], []],
+        prismaFragments: fragments,
+        prismaticBubbleFlatIndices: new Set(done.map(placeOf)),
+      },
+      ORDER,
+      names.map(placeOf)
+    );
+    return (
+      answer && [
+        answer.make.map(({ name }) => name),
+        answer.leftOut.map(({ why }) => why),
+      ]
+    );
+  };
+
+  it("are made as they were named, not as the order would", () => {
+    expect(named(["Multorange", "Carpenter"])).toEqual([
+      ["Multorange", "Carpenter"],
+      [],
+    ]);
+  });
+
+  it("are left out for a reason each", () => {
+    expect(named(["Roid Ragin"])).toEqual([[], ["offList"]]);
+    expect(named(["Shimmeron"], { done: ["Shimmeron"] })).toEqual([
+      [],
+      ["done"],
+    ]);
+    expect(named(["Shimmeron"], { level: 0 })).toEqual([[], ["notFound"]]);
+    expect(named(["Shimmeron"], { level: null })).toEqual([[], ["unread"]]);
+    expect(named(["Shimmeron", "Carpenter"], { fragments: 19 })).toEqual([
+      ["Shimmeron"],
+      ["tooFewFragments"],
+    ]);
+    expect(named(["Shimmeron"], { fragments: null })).toBeNull();
   });
 });

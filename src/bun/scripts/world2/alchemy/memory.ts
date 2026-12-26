@@ -33,6 +33,8 @@ type Seen = {
   /** Bargain Tags held, and bought since the daily reset. */
   tags: CountSeen | null;
   tagsBought: CountSeen | null;
+  /** Prisma bubbles, with the fragments that each took. */
+  prismatic: { bubble: number; fragments: number; at: number }[];
   /** The Cap and Rate levels of the liquids. */
   liquidLevels: Map<string, { level: ProgressLevel; seenAt: number }>;
   /** Where the list of characters shows each: null is one it does not tell. */
@@ -49,6 +51,7 @@ const NOTHING = (): Seen => ({
   spent: [],
   tags: null,
   tagsBought: null,
+  prismatic: [],
   liquidLevels: new Map(),
   posts: new Map(),
   sigilsCharge: null,
@@ -132,8 +135,24 @@ export const createAlchemyMemory = (
         const known = seen.liquidLevels.get(`${upgrade} ${liquid}`);
         return known && isNewer(known.seenAt, builtAt) ? known.level : saved;
       };
+      const made = seen.prismatic.filter(({ at }) => isNewer(at, builtAt));
       return {
         ...alchemy,
+        prismaticBubbleFlatIndices:
+          alchemy.prismaticBubbleFlatIndices &&
+          new Set([
+            ...alchemy.prismaticBubbleFlatIndices,
+            ...made.map(({ bubble }) => bubble),
+          ]),
+        prismaFragments:
+          alchemy.prismaFragments &&
+          Math.max(
+            0,
+            made.reduce(
+              (left, { fragments }) => left - fragments,
+              alchemy.prismaFragments
+            )
+          ),
         workers: alchemy.workers.map((worker) => {
           const known = seen.posts.get(worker.character);
           return known && isNewer(known.seenAt, builtAt)
@@ -183,6 +202,10 @@ export const createAlchemyMemory = (
 
     sawUpgradesLeft,
     sawLevel,
+    /** A Bubble that is prismatic, and the fragments that went into it since. */
+    sawPrismatic: (bubble: number, now: number, fragments = 0): void => {
+      seen.prismatic.push({ bubble, fragments, at: now });
+    },
     /** A Cap or Rate level as the game shows it, with the progress that is
      *  stored beside it; null when that is not known any more. */
     sawLiquidLevel: (

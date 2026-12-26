@@ -9,13 +9,13 @@ import {
   type PrismaPlan,
   planPrismaBubbles,
 } from "@/shared/alchemy/prisma-order";
+import { NOT_UNDONE, whyNoPrisma } from "@/shared/alchemy/prisma-words";
 import type { AlchemyData } from "@/types/alchemy";
 import { BubbleSelect, Cell, Heading, Row, SortButtons, Table } from "./parts";
 import {
   count,
   idle,
   levelText,
-  NOT_UNDONE,
   type RowText,
   UNKNOWN,
 } from "./words";
@@ -25,35 +25,16 @@ export const prismaText = (
   order: readonly number[]
 ): RowText => {
   const plan = planPrismaBubbles(alchemy, order);
-  if (plan === null) {
-    return idle("the Save does not say the fragments or the Prisma bubbles");
+  const why = whyNoPrisma(plan, alchemy.prismaFragments, order);
+  if (plan === null || why !== null) {
+    return idle(why ?? UNKNOWN);
   }
   const fragments = Math.floor(alchemy.prismaFragments!);
-  if (plan.make.length > 0) {
-    return {
-      now: `${count(plan.make.length, "Prisma bubble")} can be made: ${plan.make.map(bubbleLabel).join(", ")}`,
-      more: `takes ${plan.make.length * FRAGMENTS_PER_PRISMA} of ${count(fragments, "fragment")} · ${NOT_UNDONE}`,
-      isIdle: false,
-    };
-  }
-  if (plan.next) {
-    return idle(
-      `next is ${bubbleLabel(plan.next)}, at ${fragments} of ${FRAGMENTS_PER_PRISMA} fragments`
-    );
-  }
-  if (plan.unread) {
-    return idle(
-      `the Save does not say the level of ${bubbleLabel(plan.unread)}`
-    );
-  }
-  if (order.length === 0) {
-    return idle("the Prisma order is empty");
-  }
-  return idle(
-    plan.passedOver.length > 0
-      ? "the rest of the Prisma order is not found yet"
-      : "all of the Prisma order is done"
-  );
+  return {
+    now: `${count(plan.make.length, "Prisma bubble")} can be made: ${plan.make.map(bubbleLabel).join(", ")}`,
+    more: `takes ${plan.make.length * FRAGMENTS_PER_PRISMA} of ${count(fragments, "fragment")} · ${NOT_UNDONE}`,
+    isIdle: false,
+  };
 };
 
 const standText = (

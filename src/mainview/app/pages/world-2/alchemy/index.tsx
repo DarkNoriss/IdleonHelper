@@ -3,6 +3,7 @@ import { PageHead } from "@/components/terminal";
 import { RunBtn } from "@/components/terminal/run-btn";
 import { useMainState } from "@/hooks/use-main-state";
 import { useGameData } from "@/providers/game-data-provider";
+import { planPrismaBubbles } from "@/shared/alchemy/prisma-order";
 import { type AlchemySettings, settingsOf } from "@/shared/alchemy/settings";
 import { useRawJsonStore } from "@/store/raw-json";
 import { hasOldBubblePicks, useUiPrefsStore } from "@/store/ui-prefs";
@@ -14,13 +15,16 @@ import { offToday, withUpgradesSeen } from "./seen-in-game";
 const OnceBtn = ({
   mode,
   settings,
+  prisma,
 }: {
   mode: AlchemyArgs[0];
   settings: AlchemySettings;
+  /** The Prisma bubbles that the row names: exactly those are made. */
+  prisma?: readonly number[];
 }) => (
   <RunBtn
     argsMatch={([running]) => running === mode}
-    getArgs={() => [mode, settings]}
+    getArgs={() => (prisma ? [mode, settings, prisma] : [mode, settings])}
     isDevDefault={false}
     label="Only this, once"
     scriptId="world2.alchemy.alchemy"
@@ -43,6 +47,14 @@ const Alchemy = () => {
     () => saved && withUpgradesSeen(saved, savedAt, seen),
     [saved, savedAt, seen]
   );
+  const named = useMemo(
+    () =>
+      (
+        (alchemy && planPrismaBubbles(alchemy, settings.prismaOrder)?.make) ??
+        []
+      ).map(({ flatIndex }) => flatIndex),
+    [alchemy, settings]
+  );
   return (
     <>
       <PageHead path="world-2 / alchemy" title="alchemy" />
@@ -52,6 +64,9 @@ const Alchemy = () => {
           particles: <OnceBtn mode="particles" settings={settings} />,
           normal: <OnceBtn mode="bubbles" settings={settings} />,
           liquids: <OnceBtn mode="liquids" settings={settings} />,
+          prisma: (
+            <OnceBtn mode="prisma" prisma={named} settings={settings} />
+          ),
           posts: <OnceBtn mode="posts" settings={settings} />,
         }}
         onPicksGone={hasPicks ? forgetPicks : undefined}

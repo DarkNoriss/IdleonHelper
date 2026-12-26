@@ -14,6 +14,11 @@ import {
   planParticleUpgrades,
 } from "../../../../shared/alchemy/particle-upgrades";
 import type { PostsPlan } from "../../../../shared/alchemy/posts";
+import {
+  type PrismaPlan,
+  planNamedPrisma,
+  planPrismaBubbles,
+} from "../../../../shared/alchemy/prisma-order";
 import type { AlchemyData } from "../../../../types/alchemy";
 
 export type ParticlesRequest = {
@@ -54,17 +59,32 @@ export type LiquidsRequest = {
 };
 export type LiquidsPlan = Pick<DayPlan, "stored" | "overflow">;
 
+/** The Prisma bubbles that the page named. */
+export type PrismaRequest = {
+  ask: "prisma";
+  alchemy: AlchemyData;
+  order: readonly number[];
+  named: readonly number[];
+};
+export type PrismaAnswer = {
+  named: ReturnType<typeof planNamedPrisma>;
+  /** What the order says by now, for the reason when none is made. */
+  byOrder: PrismaPlan | null;
+};
+
 export type AlchemyRequest =
   | ParticlesRequest
   | BubblesRequest
   | PostsRequest
-  | LiquidsRequest;
+  | LiquidsRequest
+  | PrismaRequest;
 type Answers = {
   /** null when it is not known how many are left. */
   particles: ParticlePlan | null;
   bubbles: BuyPlan;
   posts: PostsPlan;
   liquids: LiquidsPlan;
+  prisma: PrismaAnswer;
 };
 export type AnswerTo<Request extends AlchemyRequest> = Answers[Request["ask"]];
 export type AlchemyAnswer = AnswerTo<AlchemyRequest>;
@@ -73,6 +93,13 @@ const answer = (request: AlchemyRequest): AlchemyAnswer => {
   if (request.ask === "particles") {
     const { goals, skipped } = request.wishes;
     return planParticleUpgrades(request.stock, { goals, skipped });
+  }
+  if (request.ask === "prisma") {
+    const { alchemy, order, named } = request;
+    return {
+      named: planNamedPrisma(alchemy, order, named),
+      byOrder: planPrismaBubbles(alchemy, order),
+    };
   }
   const { alchemy, wishes, particleUpgradesADay } = request;
   if (request.ask === "posts") {

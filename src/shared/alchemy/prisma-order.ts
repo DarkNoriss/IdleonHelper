@@ -105,3 +105,60 @@ export const planPrismaBubbles = (
   }
   return plan;
 };
+
+export type PrismaLeftOut = {
+  flatIndex: number;
+  why:
+    | "active"
+    | "offList"
+    | "done"
+    | "notFound"
+    | "unread"
+    | "tooFewFragments";
+};
+
+/**
+ * Of the Bubbles that the page named, those to make now. Never another one,
+ * also when the order would name others by now. null when the Save does not say
+ * the fragments or the Prisma bubbles.
+ */
+export const planNamedPrisma = (
+  {
+    bubbleLevels,
+    prismaFragments,
+    prismaticBubbleFlatIndices: prismatic,
+  }: Parameters<typeof planPrismaBubbles>[0],
+  order: readonly number[],
+  named: readonly number[]
+): { make: Bubble[]; leftOut: PrismaLeftOut[] } | null => {
+  if (prismaFragments === null || prismatic === null) {
+    return null;
+  }
+  const levels = flatLevels(bubbleLevels);
+  const pays = Math.floor(prismaFragments / FRAGMENTS_PER_PRISMA);
+  const make: Bubble[] = [];
+  const leftOut: PrismaLeftOut[] = [];
+  for (const flatIndex of new Set(named)) {
+    const bubble = bubbleAt(flatIndex);
+    const level = levels[flatIndex] ?? null;
+    const why: PrismaLeftOut["why"] | null = bubble?.active
+      ? "active"
+      : bubble === null || !order.includes(flatIndex)
+        ? "offList"
+        : prismatic.has(flatIndex)
+          ? "done"
+          : level === null
+            ? "unread"
+            : level <= 0
+              ? "notFound"
+              : make.length >= pays
+                ? "tooFewFragments"
+                : null;
+    if (bubble !== null && why === null) {
+      make.push(bubble);
+    } else {
+      leftOut.push({ flatIndex, why: why ?? "offList" });
+    }
+  }
+  return { make, leftOut };
+};

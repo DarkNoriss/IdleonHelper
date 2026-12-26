@@ -40,6 +40,7 @@ import {
   ALCHEMY_TABS,
   type AlchemyTab,
   bubblePoint,
+  COIN,
   DOT_POINTS,
   EXIT,
   LEVEL_SIGN,
@@ -50,6 +51,7 @@ import {
   PARTICLE_CLICK,
   PARTICLE_PLATE,
   PARTICLE_TITLE,
+  prismaPoint,
   SIGNS,
   TAB_CLICKS,
   TAB_POINTS,
@@ -119,6 +121,9 @@ export type SimState = {
   /** Of each liquid, and which of the two is picked on its panel. */
   liquidLevels: SimLiquidLevels[];
   box: LiquidUpgrade | null;
+  fragments: number;
+  /** By `flatIndex`. */
+  prismatic: number[];
   /** Every click by its name, the lost ones too. */
   clicks: string[];
   /** The Bubble of each upgrade that the game gave. */
@@ -144,6 +149,8 @@ export type SimOptions = {
   posts?: AlchemyPost[];
   sigils?: SavedSigil[];
   liquidLevels?: SimLiquidLevels[];
+  fragments?: number;
+  prismatic?: number[];
   /** What the panels of the liquids show. */
   caps?: number[];
   /** How many liquids this click on DECANT takes, 1 without. */
@@ -165,7 +172,8 @@ export type SimOptions = {
   onClick?: (click: string, state: SimState) => void;
   /** Reads that something covers: "tab", "panel", "level", "left", "price",
    *  "button", "shelf", "tag", "percent", "tag price", "purchase", "list", "sigil", "cauldron",
-   *  "liquid", "liquid level", "decant" or "held". */
+   *  "liquid", "liquid level", "decant", "held", "coin" or
+   *  "fragments". */
   covered?: (read: string, state: SimState) => boolean;
   /** The particles a panel asks, when that is not by the rules. */
   asks?: (bubble: number, particles: number) => number;
@@ -273,6 +281,8 @@ export const createAlchemySim = (options: SimOptions) => {
     picked: null,
     liquidLevels: structuredClone(options.liquidLevels ?? []),
     box: null,
+    fragments: options.fragments ?? 0,
+    prismatic: [...(options.prismatic ?? [])],
     clicks: [],
     bought: [],
     upgraded: [],
@@ -381,6 +391,17 @@ export const createAlchemySim = (options: SimOptions) => {
     state.liquids[2]! -= costs[1]!.need;
     state.tags++;
     state.tagsBought++;
+  };
+
+  /** The game draws the row, and takes USE, on a Bubble that can become one. */
+  const canBePrisma = (bubble: Bubble): boolean =>
+    !(bubble.active || state.prismatic.includes(bubble.flatIndex));
+  const pressUse = () => {
+    const bubble = opened();
+    if (bubble && canBePrisma(bubble) && state.fragments >= 10) {
+      state.fragments = Math.max(0.01, Math.round(state.fragments - 10));
+      state.prismatic.push(bubble.flatIndex);
+    }
   };
 
   let decants = 0;
@@ -578,6 +599,9 @@ export const createAlchemySim = (options: SimOptions) => {
       if (near(point, upgradePoint(open), 12)) {
         return `upgrade ${open.flatIndex}`;
       }
+      if (same(point, prismaPoint(open))) {
+        return `use ${open.flatIndex}`;
+      }
       const { x, y } = panelCorner(open);
       if (
         point.x >= x &&
@@ -682,6 +706,9 @@ export const createAlchemySim = (options: SimOptions) => {
       case "upgrade":
         // Of the Bubble that is open by then, as in the game.
         pressUpgrade();
+        return;
+      case "use":
+        pressUse();
         return;
       case "shelf":
         state.shelf = 2;
@@ -953,6 +980,13 @@ export const createAlchemySim = (options: SimOptions) => {
             : GREY,
       };
     }
+    if (same(point, { x: x + COIN.dx, y: y + COIN.dy })) {
+      return isCovered("coin")
+        ? { bright: 1 }
+        : canBePrisma(open) && state.fragments > 0
+          ? { mask: COIN.mask, bright: 50 }
+          : { hsv: PANEL_GREY };
+    }
     if (!priceOf(open).open) {
       return {};
     }
@@ -1030,6 +1064,18 @@ export const createAlchemySim = (options: SimOptions) => {
       return isCovered("level") || y !== corner.y + 132
         ? []
         : line(text, Math.floor(corner.x + 292 - width / 2), levelWidth);
+    }
+    if (height === 12 && y === corner.y + 176) {
+      const text = `${Math.round(state.fragments)}/10`;
+      return isCovered("fragments") ||
+        !canBePrisma(open) ||
+        state.fragments <= 0
+        ? []
+        : line(
+            text,
+            Math.round(corner.x + 125 - widthOf(text, priceWidth) / 2),
+            priceWidth
+          );
     }
     if (!priceOf(open).open) {
       return [];
