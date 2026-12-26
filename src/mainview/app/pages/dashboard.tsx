@@ -63,9 +63,13 @@ const Dashboard = () => {
 
   const isSignedIn = useIsSignedIn();
   const { daily, missingSalts, alchemy } = useGameData();
-  const particlesBlocked = useParticlesBlocked(alchemy);
   const jewelCogsSeen = useMainState("constructionJewelCogs");
   const upgradesSeen = useMainState("alchemyParticleUpgrades") ?? null;
+  const particlesBlocked = useParticlesBlocked(
+    alchemy,
+    daily?.savedAt ?? null,
+    upgradesSeen
+  );
 
   const goto = (page: Parameters<typeof setPage>[0]) => () => setPage(page);
 
