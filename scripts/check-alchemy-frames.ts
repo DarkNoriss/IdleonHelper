@@ -12,6 +12,7 @@ import { createFrameGame } from "../src/bun/scripts/_shared/testing/frame-game";
 import {
   type AlchemyTab,
   isPrismatic,
+  isWithoutPanel,
   readAlchemy,
   readFragments,
   readLevel,
@@ -258,6 +259,15 @@ for (const sitting of ["w636", "w654", "w654b"]) {
     check("tab", name, tab === (isAlchemy ? tabOf(name) : null));
     if (tab === "brewing") {
       check("pages", name, !pages.includes(null));
+    }
+    if (tab === "brewing" || tab === "liquid") {
+      const isOpen =
+        name in OPENED || /14-cauldron$|16-liquid$|09-tag$/.test(name);
+      check(
+        isOpen ? "a panel is open" : "no panel is open",
+        name,
+        (await isWithoutPanel(game)) === !isOpen
+      );
     }
     await checkPanels(game, name, save, tab);
     const opened = OPENED[name];
