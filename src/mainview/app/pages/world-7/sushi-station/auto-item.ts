@@ -8,3 +8,8 @@ export const isMode =
   (mode: SushiMode) =>
   (args: readonly unknown[]): boolean =>
     args[0] === mode;
+
+/** Whether an item is Auto's; also when it was asked to stop at home: its Cycle
+ *  can still be playing. */
+export const isAutoItem = (args: readonly unknown[]): boolean =>
+  isMode("auto")(args) || isMode("last")(args);
