@@ -360,7 +360,7 @@ The Sushi Station **Script** mode that plays the whole minigame for the player, 
 _Avoid_: Autopilot, bot
 
 **Cycle**:
-One **Run** of **Auto**: take the character to the World 7 town, open the station, shop, **Cook**, **Merge**, park, pick the time of the next **Cycle** from what will next be worth doing, and bring the character back to its map with AUTO as it was.
+One **Run** of **Auto**: take the character to the World 7 town, open the station, shop, **Cook**, **Merge**, park, pick the time of the next **Cycle** from what will next be worth doing, and bring the character back to its map with AUTO as it was. When the next **Cycle** is due within 5 minutes and nothing else in the Queue has its turn before it, the character stays in the town, and a later **Cycle** brings it back (ADR 0116).
 _Avoid_: Loop, tick, session
 
 **Cycle summary**:

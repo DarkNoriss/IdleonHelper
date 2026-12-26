@@ -33,6 +33,13 @@ export type ScriptContext<TArgs extends unknown[] = []> = {
    * Script that does not read this does all of its jobs.
    */
   jobs?: readonly string[];
+  /**
+   * What the Queue has before this item's own next Run, were that to come at
+   * `at` (epoch ms): another item's turn, or the Daily plan (#758, ADR 0116).
+   * Null when that Run is the next. Not set for an ad-hoc Run, which has none.
+   * It is what the Queue knows now: an item can still be put in before then.
+   */
+  beforeNextRun?: ((at: number) => string | null) | undefined;
   onExit: OnExit;
 };
 
@@ -177,6 +184,7 @@ export const defineScript = <TArgs extends unknown[] = [], TResult = void>(
       save: context.save,
       args: context.args as TArgs,
       jobs: context.jobs,
+      beforeNextRun: context.beforeNextRun,
       onExit: context.onExit,
     }),
 });

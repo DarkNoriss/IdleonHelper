@@ -809,3 +809,112 @@ describe("queue engine: Probes", () => {
     expect(transcript.at(-1)).toEqual(["end", running!.itemId, "cancelled"]);
   });
 });
+
+describe("what comes before a Run's own next one (#758)", () => {
+  onFakeClock();
+  const MIN = 60_000;
+
+  /** `cycle` works for 3 minutes, comes back at once and notes what it hears;
+   *  `other` comes back in 20 minutes. */
+  const station = (deps: Partial<QueueEngineDeps> = {}, isAuto = true) => {
+    const heard: (string | null | undefined)[] = [];
+    const q = fakeQueue(
+      (runs) => [
+        script(
+          "cycle",
+          async ({ token, beforeNextRun }) => {
+            await delay(3 * MIN, token);
+            const before = beforeNextRun?.(Date.now());
+            heard.push(before);
+            runs.push(before === null ? "cycle" : "cycle, home");
+            return { nextRunAt: Date.now() };
+          },
+          { isAuto: () => isAuto }
+        ),
+        script(
+          "other",
+          async () => {
+            runs.push("other");
+            return { nextRunAt: Date.now() + 20 * MIN };
+          },
+          { isAuto: () => true }
+        ),
+      ],
+      undefined,
+      deps
+    );
+    return { ...q, heard };
+  };
+
+  test("nothing, for the only item", async () => {
+    const q = station();
+    q.enqueue("cycle");
+    await advance(9 * MIN + 100);
+    expect(q.heard).toEqual([null, null, null]);
+  });
+
+  test("an Auto that came due during a Run has its turn right after that Run, for hours", async () => {
+    const q = station();
+    q.enqueue("other");
+    q.enqueue("cycle");
+    await advance(5 * 60 * MIN);
+    // Each turn of `other` comes right after a Run that was told of it.
+    const turns = q.runs.flatMap((id, i) => (id === "other" ? [i] : []));
+    expect(turns.length).toBeGreaterThan(12);
+    expect(turns.slice(1).every((i) => q.runs[i - 1] === "cycle, home")).toBe(
+      true
+    );
+    // And no other Run was.
+    expect(q.runs.filter((id) => id === "cycle, home")).toHaveLength(
+      turns.length - (q.runs.at(-1) === "cycle, home" ? 0 : 1)
+    );
+    expect(q.heard).toContain("other has its turn before it");
+  });
+
+  test("not an Auto that waits for a Save after an app start", async () => {
+    const q = station();
+    q.engine.restore([{ itemId: "back", scriptId: "other", args: [] }], {
+      isPaused: false,
+    });
+    q.enqueue("cycle");
+    await advance(3 * MIN + 100);
+    expect(q.heard).toEqual([null]);
+  });
+
+  test("the day's plan: for a Run it asked for, and while it goes on", async () => {
+    let isPlaying = false;
+    const q = station({ isDayPlaying: () => isPlaying });
+    const itemId = q.enqueue("cycle");
+    q.engine.runNext(itemId);
+    await advance(3 * MIN + 100);
+    await advance(3 * MIN);
+    isPlaying = true;
+    await advance(3 * MIN);
+    const PLAN = "the Daily plan is not over";
+    expect(q.heard).toEqual([PLAN, null, PLAN]);
+  });
+
+  test("an item that waits for its step has no next Run of its own", async () => {
+    let isHeld = false;
+    const q = station({ isHeld: () => isHeld });
+    q.enqueue("cycle");
+    await advance(MIN);
+    isHeld = true;
+    await advance(3 * MIN);
+    expect(q.heard).toEqual(["the Daily plan is not over"]);
+  });
+
+  test("nor has one that is not an Auto", async () => {
+    const q = station({}, false);
+    q.enqueue("cycle");
+    await advance(3 * MIN + 100);
+    expect(q.heard).toEqual(["it does not run again by itself"]);
+  });
+
+  test("a Run outside the Queue is told nothing", async () => {
+    const q = station();
+    q.engine.runAdhoc("cycle" as keyof ScriptMap, []);
+    await advance(3 * MIN + 100);
+    expect(q.heard).toEqual([undefined]);
+  });
+});

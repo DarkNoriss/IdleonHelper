@@ -98,7 +98,14 @@ export default defineScript<
     forgetGame();
   },
   onCharacterBack: sushiAfterRestart.characterBack,
-  run: async ({ token, game, save, onExit, args: [mode, settings, buys] }) => {
+  run: async ({
+    token,
+    game,
+    save,
+    onExit,
+    beforeNextRun,
+    args: [mode, settings, buys],
+  }) => {
     if (!SUSHI_MODES.includes(mode)) {
       logger.error(`sushi: unknown mode ${String(mode)}`);
       return undefined;
@@ -148,6 +155,7 @@ export default defineScript<
           return await runAutoCycle({
             ...common,
             forecasting,
+            beforeNextRun,
             trip: createCycleTrip({
               ...away,
               savedOf,

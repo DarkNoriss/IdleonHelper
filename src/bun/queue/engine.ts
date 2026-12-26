@@ -20,6 +20,7 @@ import { isCancellation } from "../game/protocol";
 import {
   type ExitCleanup,
   nextRunAtOf,
+  type ScriptContext,
   type ScriptDescriptor,
 } from "../scripts/define-script";
 import { OperationCancelledError } from "../utils/cancellation-token";
@@ -42,6 +43,9 @@ export type QueueEngineDeps = {
   /** Whether an item waits for whoever plans the day (ADR 0093): then it runs
    *  only when it is asked for with `runNext`. Call `goOn` when that ends. */
   isHeld?: (item: QueueItem) => boolean;
+  /** Whether whoever plans the day still has Runs to ask for: the next one can
+   *  come at any moment, also of an item that is not due. */
+  isDayPlaying?: () => boolean;
   /** The player resumed the Queue: on a Blocked Queue that means to go on with
    *  whoever is in play (#461). */
   onResume?: () => void;
@@ -263,6 +267,37 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
     i.waitsForSave !== true &&
     (asks.isAsked(i.itemId) || deps.isHeld?.(i) !== true);
 
+  /**
+   * What comes between an item's Run in progress and its own next one at `at`;
+   * null when nothing does. The item goes behind the others when it comes back,
+   * so one that is due by then runs first. One that waits for a Save after an
+   * app start has no turn yet.
+   */
+  const beforeNextRun = (
+    item: QueueItem,
+    isAskedFor: boolean,
+    at: number
+  ): string | null => {
+    if (!queue.includes(item) || !isAuto(item)) {
+      return "it does not run again by itself";
+    }
+    if (
+      isAskedFor ||
+      asks.isAsked(item.itemId) ||
+      deps.isHeld?.(item) === true ||
+      deps.isDayPlaying?.() === true
+    ) {
+      return "the Daily plan is not over";
+    }
+    const by = Math.max(at, Date.now());
+    const other = queue.find(
+      (i) => i !== item && i.waitsForSave !== true && i.nextRunAt <= by
+    );
+    return other === undefined
+      ? null
+      : `${other.scriptName} has its turn before it`;
+  };
+
   const tellRemoved = (): void =>
     asks.tellRemoved((id) => queue.some((i) => i.itemId === id));
 
@@ -371,6 +406,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
         executeRun(item, descriptor, run, {
           watchRun: deps.watchRun,
           jobs: ask?.jobs,
+          beforeNextRun: (at) => beforeNextRun(item, ask !== null, at),
         })
       );
       const cut = cutOffs.get(run);
@@ -452,7 +488,10 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
     {
       watchRun,
       jobs,
-    }: Pick<QueueEngineDeps, "watchRun"> & Pick<RunAsk, "jobs"> = {}
+      beforeNextRun,
+    }: Pick<QueueEngineDeps, "watchRun"> &
+      Pick<RunAsk, "jobs"> &
+      Pick<ScriptContext, "beforeNextRun"> = {}
   ): Promise<unknown> => {
     const cleanups = new Set<ExitCleanup>();
     try {
@@ -465,6 +504,7 @@ export const createQueueEngine = (deps: QueueEngineDeps) => {
             save: run.save,
             args: item.args,
             jobs,
+            beforeNextRun,
             onExit: (cleanup) => {
               cleanups.add(cleanup);
               return () => cleanups.delete(cleanup);

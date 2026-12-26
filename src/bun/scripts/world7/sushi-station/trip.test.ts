@@ -9,7 +9,7 @@ import {
   setSystemTime,
   test,
 } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NO_TRIP_TEXT } from "@/shared/research/trip";
@@ -26,7 +26,14 @@ import {
   OperationCancelledError,
 } from "../../../utils/cancellation-token";
 import { createAfterRestart } from "../../_shared/away/after-restart";
-import { createLeftCharacter } from "../../_shared/away/left-character";
+import {
+  createKeptStranded,
+  HONOURED_MS,
+} from "../../_shared/away/kept-stranded";
+import {
+  createLeftCharacter,
+  type LeftCharacter,
+} from "../../_shared/away/left-character";
 import { FrozenFrames } from "../../_shared/back-off";
 import { UnfinishedGameStands } from "../../_shared/unfinished-game";
 import type { ExitCleanup } from "../../define-script";
@@ -38,8 +45,10 @@ import {
   COOK_WAIT_MS,
   createAutoMemory,
   runAutoCycle,
+  STAY_IN_TOWN_MS,
 } from "./auto";
 import { createFrozenState } from "./frozen";
+import { inPlacePlanning, type SushiPlanning } from "./planning-thread";
 import { CLOSE_TRIES, closeStation, GLOVE } from "./station";
 import { SUSHI_CLICK_OPTIONS } from "./sushi-station-constants";
 import {
@@ -112,6 +121,7 @@ const setUp = (
   given: Partial<SimOptions> & {
     whereabouts?: Partial<Whereabouts>;
     trip?: Partial<CycleTripDeps>;
+    left?: LeftCharacter;
   } = {}
 ) => {
   const sim = createSim(
@@ -119,7 +129,7 @@ const setUp = (
     ({ map }) => ({ data: { map } }) as unknown as RawJson
   );
   const { deps, state, logs } = sim;
-  const left = createLeftCharacter();
+  const left = given.left ?? createLeftCharacter();
   const kept: string[] = [];
   const trip = createCycleTrip({
     game: deps.game,
@@ -245,6 +255,221 @@ describe("a Cycle that runs to its sleep", () => {
     });
     expect(summaries(run.logs)).toHaveLength(1);
     expect(run.left.get()).toMatchObject({ home: HOME, auto: "on" });
+  });
+});
+
+describe("between two Cycles", () => {
+  /** The next Cycle is due that long after this one. */
+  const dueIn = (ms: number): SushiPlanning => ({
+    ...inPlacePlanning,
+    answer: (async (request: never, token: never) => {
+      const answer = await inPlacePlanning.answer(request, token);
+      return (request as { kind: string }).kind === "next-steps"
+        ? { ...(answer as object), nextCycleMinutes: ms / 60_000 }
+        : answer;
+    }) as SushiPlanning["answer"],
+  });
+  /** The Queue has nothing before the next Cycle. */
+  const next = (ms: number): Partial<AutoRun> => ({
+    planning: dueIn(ms),
+    beforeNextRun: () => null,
+  });
+  const inTown = { map: TOWN, auto: "off", teleportedTo: [TOWN] };
+  const RECORD = {
+    character: CHARACTER,
+    on: [TOWN],
+    home: HOME,
+    auto: "on",
+  } as const;
+
+  test.each([
+    [0, "at once"],
+    [STAY_IN_TOWN_MS, "in 5 min 0 s"],
+  ])(
+    "the character stays in the town for one due in %i ms",
+    async (ms, due) => {
+      const run = setUp();
+      const { result, replay } = await run.cycle(DONE, next(ms));
+      const { summary, work, nextRunAt } = await result;
+      expect(work).toEqual({ kind: "done" });
+      expect(nextRunAt).toBe(5_000 + ms);
+      expect(replay.input).toEqual([cook]);
+      expect(run.state).toMatchObject(inTown);
+      expect(run.left.get()).toEqual({ ...RECORD, on: [TOWN] });
+      expect(run.logs).toContain(
+        `info: the character stays in Shimmerfin Grove: the next Cycle is due ${due}`
+      );
+      expect(summaries(run.logs)).toHaveLength(1);
+      expect(summary.nextCycleWhy).toEndWith(
+        "; the character stays in the town until then"
+      );
+    }
+  );
+
+  const isHome = (run: ReturnType<typeof setUp>): void => {
+    expect(run.state).toMatchObject({ map: HOME, auto: "on" });
+    expect(run.left.get()).toBeNull();
+    expect(run.logs.join()).not.toContain("the character stays");
+    expect(summaries(run.logs)).toHaveLength(1);
+  };
+
+  test("it comes home for one due later than that", async () => {
+    const run = setUp();
+    const { result } = await run.cycle(DONE, next(STAY_IN_TOWN_MS + 1000));
+    await result;
+    isHome(run);
+  });
+
+  test("it comes home when something in the Queue goes before, and the log says what", async () => {
+    const run = setUp();
+    const asked: number[] = [];
+    const { result } = await run.cycle(DONE, {
+      planning: dueIn(60_000),
+      beforeNextRun: (at) => {
+        asked.push(at);
+        return "Research has its turn before it";
+      },
+    });
+    await result;
+    expect(asked).toEqual([65_000]);
+    isHome(run);
+    expect(run.logs.join("\n")).toContain(
+      "the next Cycle is due in 1 min 0 s, but the character does not stay for it: Research has its turn before it"
+    );
+  });
+
+  test("it comes home from a Run that the Queue does not run again", async () => {
+    const run = setUp();
+    const { result } = await run.cycle(DONE, { planning: dueIn(0) });
+    await result;
+    isHome(run);
+  });
+
+  test("a character whose own map is the town has AUTO on again", async () => {
+    const run = setUp({ map: TOWN });
+    const { result } = await run.cycle(DONE, next(0));
+    expect((await result).summary.nextCycleWhy).not.toContain("stays");
+    expect(run.state).toMatchObject({
+      map: TOWN,
+      auto: "on",
+      teleportedTo: [],
+    });
+    expect(run.left.get()).toBeNull();
+  });
+
+  test.each(["on", "off"] as const)(
+    "the Cycles after it make no trip out, and the last brings the character home with AUTO %s",
+    async (auto) => {
+      const run = setUp({ auto });
+      for (let i = 0; i < 3; i++) {
+        const { result } = await run.cycle(DONE, next(0));
+        expect((await result).summary.result).toBe("done");
+        expect(run.state).toMatchObject(inTown);
+        expect(run.left.get()).toEqual({ ...RECORD, on: [TOWN], auto });
+      }
+      const { result } = await run.cycle(DONE, next(HONOURED_MS));
+      await result;
+      expect(run.state).toMatchObject({
+        map: HOME,
+        auto,
+        teleportedTo: [TOWN, HOME],
+      });
+      expect(run.left.get()).toBeNull();
+      expect(summaries(run.logs)).toHaveLength(4);
+    }
+  );
+
+  test("a Cycle that fails after a stay brings the character home", async () => {
+    const run = setUp();
+    await (
+      await run.cycle(DONE, next(0))
+    ).result;
+    const { result } = await run.cycle(MOVE_STAYS_ON, next(0));
+    expect((await result).summary.result).toBe("failed");
+    expect(run.state).toMatchObject({
+      map: HOME,
+      auto: "on",
+      teleportedTo: [TOWN, HOME],
+    });
+  });
+
+  test.each([
+    ["Frozen Frames", new FrozenFrames("nothing moves")],
+    ["an unfinished Minehead game", new UnfinishedGameStands(true)],
+    ["a stop", new OperationCancelledError()],
+  ])(
+    "after a stay %s sends no more input and keeps the record; the next Cycle brings it home",
+    async (_name, error) => {
+      const run = setUp();
+      await (
+        await run.cycle(DONE, next(0))
+      ).result;
+      const { result, replay } = await run.cycle([], failingWith(error));
+      await result.catch(() => {});
+      expect(replay.input).toEqual([]);
+      expect(run.state).toMatchObject(inTown);
+      expect(run.left.get()).toEqual({ ...RECORD, on: [TOWN] });
+
+      await (
+        await run.cycle(DONE)
+      ).result;
+      expect(run.state).toMatchObject({
+        map: HOME,
+        auto: "on",
+        teleportedTo: [TOWN, HOME],
+      });
+    }
+  );
+
+  describe("the record on disk", () => {
+    const file = join(dir, "left-character.json");
+    let clock = 0;
+    const appStart = (): LeftCharacter =>
+      createLeftCharacter(
+        createKeptStranded({ file: () => file, now: () => clock }),
+        () => "sushi-1"
+      );
+    const onDisk = () =>
+      JSON.parse(readFileSync(file, "utf8")) as {
+        stranded: unknown;
+        writtenAt: number;
+      };
+
+    test("an app end while the character stays: the next app start brings it home", async () => {
+      const run = setUp({ left: appStart() });
+      await (
+        await run.cycle(DONE, next(0))
+      ).result;
+      expect(onDisk().stranded).toEqual(RECORD);
+
+      const after = setUp({ map: TOWN, auto: "off", left: appStart() });
+      await (
+        await after.cycle(DONE)
+      ).result;
+      expect(after.state).toMatchObject({
+        map: HOME,
+        auto: "on",
+        teleportedTo: [HOME],
+      });
+    });
+
+    test("does not grow old while Cycles follow each other for more than 24 hours", async () => {
+      clock = 1_800_000_000_000;
+      const run = setUp({ left: appStart() });
+      const HOURS = 6;
+      for (let hour = 0; hour <= 30; hour += HOURS) {
+        await (
+          await run.cycle(DONE, next(0))
+        ).result;
+        expect(onDisk()).toMatchObject({ stranded: RECORD, writtenAt: clock });
+        clock += HOURS * 3_600_000;
+      }
+      expect(run.state).toMatchObject(inTown);
+      await (
+        await run.cycle(DONE)
+      ).result;
+      expect(run.state).toMatchObject({ map: HOME, auto: "on" });
+    });
   });
 });
 

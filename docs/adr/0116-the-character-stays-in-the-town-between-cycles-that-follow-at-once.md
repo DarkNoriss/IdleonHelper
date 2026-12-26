@@ -1,0 +1,59 @@
+# The character stays in the town between Cycles that follow at once
+
+_#758. Amends ADR 0115 (a Sushi **Cycle** brings the character back to its map)._
+
+ADR 0115 brings the character home after every **Cycle**. The live check of it (2026-12-26, three **Runs** on main f05d839f) showed what that costs under the **Fill hold**, where the next **Cycle** is due at once:
+
+| What                                               | Time         |
+| -------------------------------------------------- | ------------ |
+| The trip out                                       | about 20 s   |
+| The trip home                                      | 15 to 17 s   |
+| A **Cycle**                                        | 2 to 4.5 min |
+| At home between two **Cycles**, once               | 8 s          |
+| At home waiting for a newer Save to leave by, once | 4 min 4 s    |
+
+Coming home bought seconds of fighting and cost up to half of **Auto**'s time. The owner decided: when the next **Cycle** is due at once the character **stays in the World 7 town**, and it comes home, with AUTO as it was, only when **Auto** really sleeps.
+
+## The rule
+
+At the end of a **Cycle** that ran to its sleep the character stays when both hold:
+
+1. **The next Cycle is due within 5 minutes** (`STAY_IN_TOWN_MS`). A trip home and out again with its wait for a Save can take as long. The number is a proposal; the owner has not confirmed it.
+2. **Nothing in the Queue comes before that Cycle.** The **Queue** answers it (`beforeNextRun` in the **Run**'s context). The character comes home when
+   - another item is due by then. The **Queue** puts an item that comes back behind the others, so that item runs first;
+   - the **Daily plan** still has a step to come, or waits for the Save that tells of the day, or asked for this **Run**. It can ask for the next Script at any moment, whatever that item's own time is;
+   - the item is out of the **Queue**, or is no **Auto**: no next **Cycle** follows.
+
+The log says each time that the character stays and why, and what sent it home when only the second did. The **Cycle summary** is made once, and says it in why the next **Cycle** comes when it does.
+
+A **Cycle** that fails still brings the character home. A character whose own map is the town has nothing to stay for: AUTO is set back after each **Cycle**, as before.
+
+## What a stay is
+
+A trip that ends on purpose with its record kept. The work tells the shared go-away (`Away.stays`), which then sends nothing more: the station stays open, AUTO stays off, and the record of ADR 0110 stays on disk. The next **Cycle** finds that record, as it does after a stop: it makes no TELEPORT out, does not take the town or AUTO off for the character's own, and goes home by the record, or stays again. Research and Minehead never say it, so nothing changes for them.
+
+- **A stop, Frozen Frames, an unfinished Minehead game or an app end** leave the character in the town with the record on disk. The next **Cycle** brings it home.
+- **The record does not grow too old.** Each **Cycle** writes it again, unchanged but for the time, before its first input for AUTO. So the 24 hours of ADR 0110 count from the start of the last **Cycle**, however many follow each other. Coming home before the record ages was not needed.
+
+## The other Autos
+
+While Sushi's record stands and its item is in the **Queue**, Research and Minehead do not move the character and look again 5 minutes later (ADR 0115). By rule 2 they do not meet that: one that comes due during a **Cycle** has the character at home at that **Cycle**'s end, and its turn before the next one. It waits for one **Cycle** at most, as it did before.
+
+What is left is an item that comes into the **Queue**, or a new Game day's plan that starts, in the up to 5 minutes between two **Cycles**. It finds the character away, and looks again in 5 minutes; the first **Cycle** that ends with it due comes home for it. A **Daily step** that meets this counts it as a failed try.
+
+## Considered
+
+- **A cap on how long it stays.** Rejected: it brings the character home when nobody waits, and lets an **Auto** wait when somebody does.
+- **Research and Minehead bring Sushi's character home themselves.** Rejected: it gives up the one rule of ADR 0115 for who moves a character.
+- **Come home only for Research and Minehead**, not for every item. Rejected: another Script may count on the player's own map or AUTO as well, and a list of which ones do would have to be kept.
+- **Read the Queue's published state from the Script.** Rejected: it does not show who asked for a **Run** or which item waits for its **Daily step**.
+
+## Consequences
+
+- Alone in the **Queue** under the **Fill hold**, the character can stand in the town for hours and does not fight.
+- A stop between two **Cycles** now leaves the character in the town, where it was at home for seconds before. That, and a way home with no **Cycle** played, are #753. An item taken out of the **Queue** there brings nothing back, and nobody waits for it (ADR 0115).
+- While a step of the **Daily plan** waits for hours, each **Cycle** still comes home.
+
+## Not verified
+
+This was built without the game. The path of the next **Cycle** was seen live after a stop (#740), not after a stay.

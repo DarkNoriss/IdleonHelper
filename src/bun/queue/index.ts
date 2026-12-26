@@ -113,6 +113,7 @@ export const queueEngine = createQueueEngine({
   addNotice: freezeBoard.addNotice,
   isBlocked: queueBlock.isBlocked,
   isHeld: (item) => dailyAuto?.isHeld(item) ?? false,
+  isDayPlaying: () => dailyAuto?.isPlaying() ?? false,
   onPanic: () => dailyAuto?.panic(),
   onResume: queueFreeze.onResume,
   onPause: queueFreeze.onPause,

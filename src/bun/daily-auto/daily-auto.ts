@@ -301,6 +301,10 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
   const isTriedAgain = (step: DailyStep, record: StepRecord): boolean =>
     mayFollow(record) && autoOf(step.script.id) !== null;
 
+  /** The plan still comes to it. */
+  const isComing = (step: DailyStep, record: StepRecord): boolean =>
+    (isOpen(record) && !passedOver.has(step.id)) || isTriedAgain(step, record);
+
   /** The button can bring it back. */
   const canRunAgain = (step: DailyStep, record: StepRecord): boolean =>
     isLeftOver(record) && (!kept.isOn || autoOf(step.script.id) !== null);
@@ -367,14 +371,15 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     const isPlaying = kept.isOn || once !== null;
     const on = steps
       .filter(isOnFor)
-      .map((step) => ({ step, id: step.id, record: recordOf(day, step) }));
-    const isComing = ({ step, id, record }: (typeof on)[number]): boolean =>
-      (isOpen(record) && !passedOver.has(id)) || isTriedAgain(step, record);
+      .map((step) => ({ step, record: recordOf(day, step) }));
     const next =
       on.find(({ record }) => record.state === "asked") ??
-      on.find((one) => one.record.state === "waiting" && isComing(one)) ??
+      on.find(
+        ({ step, record }) =>
+          record.state === "waiting" && isComing(step, record)
+      ) ??
       on.find(({ step, record }) => isTriedAgain(step, record));
-    const isLeft = on.some(isComing);
+    const isLeft = on.some(({ step, record }) => isComing(step, record));
     const state: DailyAutoState = {
       isOn: kept.isOn,
       problem: problem(),
@@ -397,7 +402,7 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
             const { id, name, page, spends } = step;
             const isOn = isOnFor(step);
             const isNext =
-              isPlaying && next?.id === id && record.state === "waiting";
+              isPlaying && next?.step.id === id && record.state === "waiting";
             return {
               id,
               name,
@@ -1100,6 +1105,21 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
     queueChanged: goSoon,
 
     isBorrowed,
+
+    /** Whether it still has a Run of today to ask for, or waits for the Save
+     *  that tells of today. */
+    isPlaying: (): boolean => {
+      if (!isAtWork || !(kept.isOn || once !== null)) {
+        return false;
+      }
+      const day = dayShown();
+      return (
+        today === null ||
+        steps.some(
+          (step) => isOnFor(step) && isComing(step, recordOf(day, step))
+        )
+      );
+    },
 
     /** Whether an Auto's own looks wait for its step (ADR 0093). */
     isHeld: (

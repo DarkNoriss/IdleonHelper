@@ -123,6 +123,9 @@ const startApp = ({
   worksFor?: Partial<Record<Id, number>>;
 } = {}) => {
   const ran: string[] = [];
+  /** What each Run of an Auto heard comes before its own next one, were that
+   *  due at once. */
+  const beforeNext: [id: string, before: string | null | undefined][] = [];
   const says: Record<string, DueState> = {};
   const byRun = new Set<string>();
   let hasSettings = knowsArgs;
@@ -169,6 +172,7 @@ const startApp = ({
     addNotice: () => {},
     isBlocked: () => isBlocked,
     isHeld: (item) => daily.isHeld(item),
+    isDayPlaying: () => daily.isPlaying(),
     onPanic: () => {
       if (!isDead) {
         daily.panic();
@@ -250,12 +254,13 @@ const startApp = ({
         name: id,
         isAuto: ([mode]) => mode === "auto",
         startsOver: () => startsOver,
-        run: async ({ args, token }) => {
+        run: async ({ args, token, beforeNextRun }) => {
           ran.push(args[0] === "auto" ? id : `${id}:${String(args[0])}`);
           await delay(worksFor[id] ?? 1000, token);
           if (args[0] !== "auto") {
             return undefined;
           }
+          beforeNext.push([id, beforeNextRun?.(Date.now())]);
           const end = ends[id]?.shift() ?? { kind: "done" };
           if (end === "throws") {
             throw new Error("the game is gone");
@@ -356,6 +361,7 @@ const startApp = ({
     daily,
     saves,
     ran,
+    beforeNext,
     says,
     states,
     byRun,
@@ -1668,4 +1674,29 @@ describe("safety", () => {
     expect(app.state()).toMatchObject({ isOn: false, problem: "unreadable" });
     expect(readFileSync(`${file()}.unreadable`, "utf8")).toContain("isOn");
   });
+});
+
+test("no Run is followed by its own next one until the day's plan is over (#758)", async () => {
+  const app = await startToday();
+  const HELD = "the Daily plan is not over";
+  expect(app.daily.isPlaying()).toBe(false);
+  app.daily.setOn(true);
+  expect(app.daily.isPlaying()).toBe(true);
+  await advance(60_000);
+  // The last step too: it was the plan's Run.
+  expect(app.beforeNext).toEqual(IDS.map((id) => [id, HELD]));
+  expect(app.state().plan).toBe("over");
+  expect(app.daily.isPlaying()).toBe(false);
+  // Then an Auto's own Run is.
+  app.beforeNext.length = 0;
+  await advance(HOUR);
+  expect(app.beforeNext.at(-1)).toEqual(["paint", null]);
+});
+
+test("turned on, it counts as playing before the Save that tells of the day (#758)", () => {
+  const app = startApp();
+  app.daily.setOn(true);
+  expect(app.daily.isPlaying()).toBe(true);
+  app.daily.setOn(false);
+  expect(app.daily.isPlaying()).toBe(false);
 });
