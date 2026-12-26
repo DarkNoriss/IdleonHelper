@@ -113,6 +113,7 @@ test("who asked for the Run in progress hears how that one ends", async () => {
   engine.runNext(itemId, { onEnded: (end) => void heard.push(end) });
   await advance(5);
   endWithLastRun(engine, itemId, ["last"]);
+  expect(heard).toEqual([]);
   await advance(50);
   expect(heard).toEqual([
     { how: "completed", result: { nextRunAt: expect.any(Number) } },

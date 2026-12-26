@@ -13,21 +13,15 @@ const hasLastRun = (
 /**
  * Ends an Auto without cutting its Run off (#753, ADR 0117): the item gets the
  * args of its last Run, which is no Auto's and so does not come back. It comes
- * right after the Run in progress, or at once when none is. Who asked for a Run
- * of the Auto that has not started hears that it was removed, as when the item
- * is taken out. False when the item is not in the Queue.
+ * right after the Run in progress, or at once when none is. For all others the
+ * player took the Auto out: the Daily Auto does not put it back. False when the
+ * item is not in the Queue.
  */
 export const endWithLastRun = (
-  engine: Pick<QueueEngine, "updateArgs" | "dropAsks" | "runNext">,
+  engine: Pick<QueueEngine, "endAuto" | "runNext">,
   itemId: string,
   args: unknown[]
-): boolean => {
-  if (!engine.updateArgs(itemId, args)) {
-    return false;
-  }
-  engine.dropAsks(itemId);
-  return engine.runNext(itemId);
-};
+): boolean => engine.endAuto(itemId, args) && engine.runNext(itemId);
 
 /** New args by the page. An item that has only its last Run to come keeps its
  *  own: a page that did not hear of it yet would make it an Auto again. */

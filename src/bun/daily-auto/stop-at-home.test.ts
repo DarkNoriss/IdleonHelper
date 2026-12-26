@@ -1,7 +1,8 @@
 // "stop at home" while the Daily Auto asks for the Sushi Station's step (#753,
-// ADR 0117): the real last Run, in the app of the Daily Auto's tests.
+// ADR 0117): the real last Run, in the app of the Daily Auto's tests, whose
+// Queue is wired as the app's own (`createAutosQueue`).
 
-import { afterAll, expect, mock, test } from "bun:test";
+import { afterAll, describe, expect, mock, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,8 +11,10 @@ import { defineScript, isAutoMode } from "../scripts/define-script";
 import { delay } from "../utils/cancellation-token";
 import {
   advance,
+  DAY_S,
   HOUR,
   IDS,
+  MINUTE,
   onDisk,
   startToday,
   useDataFolder,
@@ -59,7 +62,7 @@ test("a step that was asked for and did not start is skipped, as after a ×, and
   app.engine.pause();
   app.daily.setOn(true);
   await advance(100);
-  expect(app.step("bake").state).toBe("asked");
+  expect(onDisk().day!.steps.bake!.state).toBe("asked");
 
   endWithLastRun(app.engine, app.itemOf("bake"), ["last"]);
   await advance(100);
@@ -80,7 +83,7 @@ test("a step whose Cycle froze after the press can be asked for again", async ()
   const { app, ran } = await start();
   app.daily.setOn(true);
   await advance(500);
-  expect(app.step("bake").state).toBe("playing");
+  expect(app.step("bake").state).toBe("now");
 
   endWithLastRun(app.engine, app.itemOf("bake"), ["last"]);
   // The last Run starts over in the place of the Cycle, with what it was
@@ -92,5 +95,45 @@ test("a step whose Cycle froze after the press can be asked for again", async ()
     state: "failed",
     why: expect.stringContaining("stopped at home"),
     mayTryAgain: true,
+  });
+});
+
+describe("the button's plan does not put the Auto back", () => {
+  test("that it borrowed, when the last Run took the place of its Cycle", async () => {
+    const { app, ran } = await start();
+    app.daily.runNow();
+    await advance(500);
+    const itemId = app.itemOf("bake");
+    expect(app.daily.isBorrowed(itemId)).toBe(true);
+
+    endWithLastRun(app.engine, itemId, ["last"]);
+    void app.engine.cutOff({ frozeAt: Date.now() });
+    await advance(MINUTE);
+    app.save(2300, DAY_S - 2300);
+    await advance(5000);
+    expect(ran).toEqual(["bake auto", "bake last", "sweep auto", "paint auto"]);
+    expect(app.autos()).toEqual([]);
+
+    // The button is the player's word to bring it back.
+    app.daily.runNow();
+    await advance(5000);
+    expect(ran.slice(4)).toEqual(["bake auto"]);
+    expect(app.step("bake").state).toBe("done");
+  });
+
+  test("that the player had started, when its step is still to come", async () => {
+    const { app, ran } = await start();
+    app.enqueue("paint");
+    await advance(2000);
+    ran.splice(0);
+    app.daily.runNow();
+    await advance(500);
+    expect(app.step("bake").state).toBe("now");
+
+    endWithLastRun(app.engine, app.itemOf("paint"), ["last"]);
+    await advance(MINUTE);
+    expect(ran).toEqual(["bake auto", "paint last", "sweep auto"]);
+    expect(app.step("paint").state).toBe("skipped");
+    expect(app.autos()).toEqual([]);
   });
 });

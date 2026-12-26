@@ -29,12 +29,12 @@ While **Auto** is in the **Queue** the page has "stop at home" instead. It gives
 
 Around it:
 
-- **The Daily Auto asked for a Cycle that has not started**: that ask is dropped, and the Daily Auto hears "removed", as after a ×: the step is skipped and can be asked for again. When a freeze cuts off a **Cycle** that it asked for, `last` starts over in its place and says of its work "failed, may be tried again".
+- **For the Daily Auto the player took the Auto out**, as with a ×: its plan does not put it back until the player asks (ADR 0091). An ask for a **Cycle** that has not started is dropped, and the step is skipped and can be asked for again. When a freeze cuts off a **Cycle** that it asked for, `last` starts over in its place and says of its work "failed, may be tried again".
 - **The Daily Auto borrowed the Auto** for one step ("run today's now" while it is off): it leaves alone an item that is no **Auto** any more, so `last` plays there too.
 - **Settings that a page sends late** do not turn the item back into an **Auto**: the main process refuses new args for an item with `last` to come.
 - **"clear all" during the Cycle** drops what was asked for after the **Run** in progress. `last` is asked for again at once.
 
-The **Queue** engine had new args and "run next" already. New is only `dropAsks`, which drops the asks of one item and tells the askers. The other stops (× and "click to stop", pause, "clear all", panic) stay as they are: no input after them, the record kept, a warning. The warning now names the way home.
+The **Queue** engine had new args and "run next" already. New is only `endAuto`, which gives an item its last args and tells the others what a × tells them. The other stops (× and "click to stop", pause, "clear all", panic) stay as they are: no input after them, the record kept, a warning. The warning now names the way home.
 
 ## The one-use modes make the trip of a Cycle
 
