@@ -2,19 +2,25 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { resolveImagePath } from "../../../game/image-path";
 import { assetsDir, workersDir } from "../../../paths";
-import { setState } from "../../../state-hub";
+import { getState, setState } from "../../../state-hub";
 import { delay } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/index";
 import { runContext } from "../../../utils/run-context";
 import { keptFrameDirFor } from "../../../utils/transcript-sink";
-import { defineScript, isAutoMode } from "../../define-script";
+import { defineScript, isAutoMode, type WorkEnd } from "../../define-script";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { noGameStands } from "../minehead/app-memory";
 import { savedOf } from "../minehead/minehead-account";
 import { awayForSushi } from "../who-has-character";
-import { log as awayLog, sushiAfterRestart, sushiLeft } from "./app-memory";
+import {
+  log as awayLog,
+  sushiAfterRestart,
+  sushiKeepsWayHome,
+  sushiLeft,
+} from "./app-memory";
 import { sushiSessions } from "./app-sessions";
 import { type AutoCycle, forgetGame, runAutoCycle } from "./auto";
+import { bringLeftHome } from "./bring-home";
 import type { LiveSink } from "./live-cycle";
 import { createSushiPlanning, PLANNING_WORKER_FILE } from "./planning-thread";
 import { DOUBLER_MODE_ON } from "./shop";
@@ -66,14 +72,27 @@ const liveSink = (sessionId: string): LiveSink => {
   };
 };
 
+/** What the last Run of an Auto says of its work. A Cycle that the Daily Auto
+ *  asked for can be cut off by a freeze or stopped by a pause: this Run then
+ *  comes in its place, with that ask. The step can be asked for again (#753). */
+type NoCycle = { work: WorkEnd };
+const STOPPED_AT_HOME: NoCycle = {
+  work: {
+    kind: "failed",
+    why: "its Auto was stopped at home, and its Cycle did not end",
+    mayTryAgain: true,
+  },
+};
+
 /**
  * The one Sushi Station Script; its mode is the first Run arg, the settings
  * the second, the `upgrade` mode's buy list the third. `auto` plays one
  * Cycle and returns when the next is due (ADR 0012); the other modes run once.
+ * `home` and `last` only bring home a character that was left (ADR 0117).
  */
 export default defineScript<
   [SushiMode, SushiSettings?, SushiUpgradeBuy[]?],
-  AutoCycle | undefined
+  AutoCycle | NoCycle | undefined
 >({
   id: "world7.sushiStation.sushi",
   name: "Sushi Station",
@@ -83,13 +102,17 @@ export default defineScript<
   // A Cycle that was cut off never ends: the page goes back to the plan.
   onCutOff: ([mode], { itemId, startsOver }) => {
     sushiAfterRestart.cutOff(itemId, startsOver);
-    if (mode === "auto") {
+    // The last Run of an Auto has its args while its Cycle still plays (#753).
+    if (
+      mode === "auto" ||
+      (mode === "last" && getState("sushiAuto")?.sessionId === itemId)
+    ) {
       setState("sushiAuto", null);
     }
   },
   // Not at the end of the Run: a Cycle that was cut off leaves no summary.
   onCompleted: (cycle, { itemId }) => {
-    if (cycle !== undefined) {
+    if (cycle !== undefined && "summary" in cycle) {
       sushiSessions().append(itemId, cycle.summary);
     }
   },
@@ -102,6 +125,34 @@ export default defineScript<
     if (!SUSHI_MODES.includes(mode)) {
       logger.error(`sushi: unknown mode ${String(mode)}`);
       return undefined;
+    }
+    const itemId = runContext.getStore()?.runId;
+    const away = {
+      game,
+      save,
+      log: awayLog,
+      wait: (ms: number) => delay(ms, token),
+      now: Date.now,
+      clearScreen: async () => {
+        await noGameStands(game, token);
+        await closeLavaMessage(game, token, awayLog);
+        return closeStation(game, token, awayLog);
+      },
+    };
+    const wayHome = {
+      savedOf,
+      left: sushiLeft,
+      beforeMode: () => sushiAfterRestart.beforeMode(itemId ?? "", away),
+      keepWayHome: () => sushiAfterRestart.cutOff(itemId ?? "", true),
+      awayFor: awayForSushi,
+    };
+    if (mode === "home" || mode === "last") {
+      await bringLeftHome({
+        ...away,
+        ...wayHome,
+        keepsWayHome: sushiKeepsWayHome,
+      });
+      return mode === "last" ? STOPPED_AT_HOME : undefined;
     }
     const frameDir = frameDirOfRun();
     // One planning worker for the Run (#258, ADR 0014), started now so the
@@ -124,20 +175,6 @@ export default defineScript<
     };
     try {
       if (mode === "auto") {
-        // One Auto session per Auto Queue item (#250).
-        const itemId = runContext.getStore()?.runId;
-        const away = {
-          game,
-          save,
-          log: awayLog,
-          wait: (ms: number) => delay(ms, token),
-          now: Date.now,
-          clearScreen: async () => {
-            await noGameStands(game, token);
-            await closeLavaMessage(game, token, awayLog);
-            return closeStation(game, token, awayLog);
-          },
-        };
         // A second worker for a held Burst's stop (ADR 0048): its seconds of
         // forecasts run while the Burst's own re-plans go to `planning`.
         const forecasting = createSushiPlanning({
@@ -150,14 +187,10 @@ export default defineScript<
             forecasting,
             trip: createCycleTrip({
               ...away,
-              savedOf,
-              left: sushiLeft,
-              beforeMode: () =>
-                sushiAfterRestart.beforeMode(itemId ?? "", away),
-              keepWayHome: () => sushiAfterRestart.cutOff(itemId ?? "", true),
-              awayFor: awayForSushi,
+              ...wayHome,
             }),
             recentCycles: (since) => sushiSessions().recent(since),
+            // One Auto session per Auto Queue item (#250).
             ...(itemId === undefined ? {} : { live: liveSink(itemId) }),
           });
         } finally {
@@ -167,6 +200,7 @@ export default defineScript<
       await runSushiMode({
         ...common,
         mode,
+        trip: createCycleTrip({ ...away, ...wayHome }),
         ...(buys === undefined ? {} : { buys }),
       });
       return undefined;
