@@ -154,7 +154,8 @@ export const LiquidsDetail = ({
         onChange={(isOn) => onSettings({ poursOverflow: isOn })}
       />
       <div className="text-[10px] leading-[1.5] text-text-muted">
-        This part was not seen in the game yet
+        Only while less than 1,000 of it is held, as the game shows more too
+        coarsely to check a click. Not seen in the game yet
       </div>
     </div>
   </section>

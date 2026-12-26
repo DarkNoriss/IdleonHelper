@@ -16,7 +16,7 @@ import {
   runLiquids,
 } from "./liquids-mode";
 import { createAlchemyMemory } from "./memory";
-import { liquidBoxPoint } from "./panels";
+import { LIQUID_PANELS, liquidBoxPoint } from "./panels";
 import { answerAlchemy } from "./planning-job";
 import {
   alchemySave,
@@ -42,6 +42,15 @@ const only = (
 const TWO_PAID = only(0, {
   cap: at(0, liquidLevelPrice(0) + liquidLevelPrice(1)),
 });
+
+/** The same of its Rate. */
+const PAID_TWICE = only(0, {
+  cap: { ...TWO_PAID[0]!.cap },
+  rate: { ...TWO_PAID[0]!.cap },
+});
+
+/** Where a look at the panel of a liquid begins. */
+const TITLE = { x: LIQUID_PANELS[0]!.x + 171, y: LIQUID_PANELS[0]!.y + 22 };
 
 type Setup = Omit<Partial<SimOptions>, "levels" | "save"> & {
   /** What the Save says, where the game shows something else. */
@@ -207,21 +216,85 @@ describe("levels that are paid already", () => {
     expect(game.state.liquidLevels[0]!.cap.level).toBe(2);
   });
 
-  test("DECANT is not clicked once another liquid is open", async () => {
-    let reads = 0;
-    const game = setUp({
-      covered: (read, state) => {
-        // The level reads with the panel, before the click on DECANT.
-        if (read === "liquid level" && state.box === "cap" && ++reads === 8) {
-          state.picked = { at: "liquid", liquid: 1 };
+  test("DECANT is not clicked once the panel changed under it", async () => {
+    for (const change of ["rate", "liquid 1", "none"]) {
+      let hasChanged = true;
+      for (let nth = 1; hasChanged; nth++) {
+        const game = setUp();
+        const { readSlots } = game.deps.game;
+        const { state } = game;
+        let looks = 0;
+        let sent = 0;
+        hasChanged = false;
+        await game.run({
+          game: {
+            ...game.deps.game,
+            readSlots: (...args) => {
+              // Before the nth look at a panel with the box picked.
+              const isLook = args[0].positions.some(
+                ({ x, y }) => x === TITLE.x && y === TITLE.y
+              );
+              if (
+                isLook &&
+                !hasChanged &&
+                state.box === "cap" &&
+                ++looks === nth
+              ) {
+                hasChanged = true;
+                sent = game.count("decant");
+                if (change === "liquid 1") {
+                  state.picked = { at: "liquid", liquid: 1 };
+                } else {
+                  state.box = change === "rate" ? "rate" : null;
+                }
+              }
+              return readSlots(...args);
+            },
+          },
+        });
+        expect(state.liquidLevels[0]!.rate).toEqual(at());
+        expect(state.liquids[1]).toBe(50);
+        expect(state.poured.length).toBe(game.count("decant"));
+        if (change !== "none" && sent === 0 && hasChanged) {
+          expect(state.liquids[0]).toBeGreaterThanOrEqual(49);
         }
-        return false;
-      },
+      }
+    }
+  });
+
+  test("a click that takes too much ends the Run while the panel can show it", async () => {
+    const game = setUp({ takes: () => 7, liquidLevels: PAID_TWICE });
+    expect((await failure(game.run())).message).toContain(
+      "1 click took more than the 2 liquid"
+    );
+    expect(game.count("decant")).toBe(1);
+    expect(game.logs.at(-1)).toContain("at most 7 liquid");
+    expect(game.logs.at(-1)).toContain("level 0 to 2");
+    expect(game.state.at).toBe("world");
+    // From 1,000 on it cannot: that is for the Save to tell.
+    const many = setUp({
+      takes: () => 7,
+      liquidLevels: PAID_TWICE,
+      liquids: [5000, 5000, 5000, 5000],
     });
+    await many.run();
+    expect(many.count("decant")).toBe(2);
+  });
+
+  test("an amount that does not read is said, and the click goes out", async () => {
+    const game = setUp({ covered: (read) => read === "held" });
     await game.run();
-    expect(reads).toBeGreaterThanOrEqual(8);
+    expect(game.count("decant")).toBe(1);
+    expect(game.said()).toContain("what the next click takes is not checked");
+  });
+
+  test("a box that takes two clicks each time is left out after three visits", async () => {
+    const game = setUp({ loses: (click, n) => click === "cap" && n % 2 === 1 });
+    await game.run();
+    expect(game.count("cap")).toBe(6);
     expect(game.count("decant")).toBe(0);
-    expect(game.state.poured).toEqual([]);
+    expect(game.said()).toContain("loses its clicks, or shows them late");
+    expect(game.state.at).toBe("world");
   });
 
   test("the reason is told when too little liquid is free", async () => {
@@ -392,6 +465,32 @@ describe("liquid that would run over", () => {
     expect(game.state.liquids[0]).toBe(all.state.liquids[0]!);
   });
 
+  test("Frames that freeze and go on again are a wait, not more clicks", async () => {
+    const all = setUp(FULL);
+    await all.run();
+    let until = 0;
+    const early: number[] = [];
+    const game = setUp({
+      ...FULL,
+      keepsOrder: true,
+      // What a click did shows with the first new Frame.
+      late: (click) => (click === "decant" ? 2000 : 0),
+      isFrozen: () => game.now() < until,
+      onClick: (click) => {
+        if (click === "decant") {
+          if (game.now() < until) {
+            early.push(game.now());
+          }
+          until = game.now() + 2000;
+        }
+      },
+    });
+    await game.run();
+    expect(early).toEqual([]);
+    expect(game.count("decant")).toBe(all.count("decant"));
+    expect(game.state.liquids).toEqual(all.state.liquids);
+  });
+
   test("Frozen Frames end it, with one click out at the most", async () => {
     const game = setUp({
       ...FULL,
@@ -410,6 +509,7 @@ describe("liquid that would run over", () => {
       expect((await failure(game.run())).message).toContain("took more than");
       expect(game.count("decant")).toBe(nth);
       expect(game.state.at).toBe("world");
+      expect(game.logs.at(-1)).toContain(`at most ${2 * nth + 5} liquid went`);
       // What went is counted, by 2 a click or more.
       const left = game.memory.account(
         game.deps.save.latest()!.save,
@@ -497,12 +597,86 @@ describe("liquid that would run over", () => {
   test("takes only so many clicks a Run", async () => {
     const game = setUp({
       ...FULL,
-      liquids: [5000, 0, 0, 0],
+      liquids: [900, 0, 0, 0],
       caps: [200, 10, 10, 10],
     });
     await game.run();
     expect(game.count("decant")).toBe(MOST_OVERFLOW_CLICKS);
     expect(game.logs.at(-1)).toContain("more would run over");
+  });
+
+  test.each<[string, Partial<Setup>]>([
+    ["as it should", {}],
+    ["too much", { takes: () => 15 }],
+    ["nothing, as each is lost", { loses: (click) => click === "decant" }],
+    ["late", { late: (click) => (click === "decant" ? 3000 : 0) }],
+  ])("is left alone from 1,000 on, where a click takes %s", async (_, more) => {
+    for (const held of [1000, 5000, 12_400, 124_000]) {
+      const game = setUp({
+        ...FULL,
+        liquids: [held, 0, 0, 0],
+        caps: [200, 10, 10, 10],
+        ...more,
+      });
+      await game.run();
+      expect(game.count("decant")).toBe(0);
+      expect(game.said()).toContain("too coarsely to see what a click takes");
+      expect(game.logs.at(-1)).toContain("1 liquid that may run over left out");
+      expect(game.logs.at(-1)).not.toContain("nothing more");
+    }
+  });
+
+  test("a click is not made up for by those that took less", async () => {
+    const game = setUp({ ...FULL, takes: (n) => (n === 4 ? 4 : 1) });
+    expect((await failure(game.run())).message).toContain("took more than");
+    expect(game.count("decant")).toBe(4);
+  });
+
+  test("the level is told of a pour that ends early", async () => {
+    const game = setUp({
+      ...FULL,
+      takes: () => 2,
+      loses: (click, n) => click === "decant" && n > 2,
+    });
+    await game.run();
+    expect(game.count("decant")).toBe(5);
+    expect(game.logs.at(-1)).toContain(
+      "Rate of liquid 1: level 0 to 1, 5 clicks"
+    );
+    expect(game.logs.at(-1)).toContain("1 liquid that may run over left out");
+  });
+
+  test("a number that stands on one Frame only is not believed", async () => {
+    const game = setUp(FULL);
+    const { game: eyes, now } = game.deps;
+    const { state } = game;
+    let until = Number.POSITIVE_INFINITY;
+    /** For 200 ms after a click the same Frame of the text comes back, with
+     *  another number over it. */
+    const flies = async <R extends { frame?: string }>(
+      read: () => Promise<R>
+    ): Promise<R> => {
+      if (game.count("decant") !== 1) {
+        return read();
+      }
+      until = Math.min(until, now() + 200);
+      if (now() >= until) {
+        return read();
+      }
+      state.liquids[0]! -= 50;
+      const seen = await read();
+      state.liquids[0]! += 50;
+      return { ...seen, frame: "one" };
+    };
+    await game.run({
+      game: {
+        ...eyes,
+        readText: (...args) => flies(() => eyes.readText(...args)),
+        readTexts: (...args) => flies(() => eyes.readTexts(...args)),
+      },
+    });
+    expect(game.count("decant")).toBeGreaterThan(2);
+    expect(game.said()).not.toMatch(/warn|error/);
   });
 });
 
@@ -676,6 +850,22 @@ test("the fake game: a late box click hits what lies there once it lands", async
   expect(state.poured).toEqual(["decant"]);
   expect(state.liquids[2]).toBe(49);
   expect(state.box).toBe("cap");
+});
+
+test("the fake game: a late box click picks or drops the box of another liquid", async () => {
+  // Cap of the first liquid lies on Rate of the third.
+  const { deps, state } = setUp({
+    at: "alchemy",
+    tab: "liquid",
+    late: (click) => (click === "cap" ? 1000 : 0),
+  });
+  for (const box of ["rate", null]) {
+    state.picked = { at: "liquid", liquid: 0 };
+    await deps.game.click(liquidBoxPoint(0, "cap"));
+    state.picked = { at: "liquid", liquid: 2 };
+    await deps.wait(1000);
+    expect(state.box).toBe(box as typeof state.box);
+  }
 });
 
 test("after a Game restart it waits for a Save of the new game", async () => {
