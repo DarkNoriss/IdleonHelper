@@ -58,6 +58,7 @@ const state: AppState = {
   constructionTrimmedSlots: null,
   constructionBoard: null,
   constructionAuto: null,
+  constructionHunt: null,
   researchTrip: { rolls: null, notSeen: [], found: [] },
   researchRate: null,
   researchAdditive: null,

@@ -315,33 +315,26 @@ test("a stop at any click sends no more, and the next start ends the job", async
   await whole.run();
   const clicks = whole.state.clicks.length;
   expect(clicks).toBeGreaterThan(5);
-  for (let stop = 1; stop <= clicks; stop++) {
+  for (let stop = 1; stop < clicks; stop++) {
     const game = setUp();
     const { click } = game.deps.game;
-    let isStopped = false;
+    let sent = 0;
     const error = await failure(
       game.run({
         game: {
           ...game.deps.game,
           click: async (...args) => {
+            if (sent === stop) {
+              throw new OperationCancelledError();
+            }
+            sent++;
             await click(...args);
-            isStopped = game.state.clicks.length >= stop;
           },
-        },
-        wait: async (ms) => {
-          if (isStopped) {
-            throw new OperationCancelledError();
-          }
-          await game.deps.wait(ms);
         },
       })
     );
-    // The last click closes Alchemy, which the next look sees at once.
-    if (error instanceof OperationCancelledError) {
-      expect(game.state.clicks.length).toBeLessThanOrEqual(stop + 1);
-    } else {
-      expect(stop).toBe(clicks);
-    }
+    expect(error).toBeInstanceOf(OperationCancelledError);
+    expect(game.state.clicks.length).toBe(stop);
     game.state.at = "world";
     game.state.picked = null;
     await game.run();

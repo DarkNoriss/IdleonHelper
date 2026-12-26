@@ -13,6 +13,7 @@ import type {
   OrderRequest,
 } from "./auto-look";
 import type { BoardJob, BoardRequest } from "./board-job";
+import type { HuntLook, HuntLookRequest } from "./hunt-look";
 import type { ConstructionAnswer, ConstructionRequest } from "./planning-job";
 
 /** The bundled worker's file name under the app's workers folder (scripts/build-worker.ts). */
@@ -21,6 +22,7 @@ export const PLANNING_WORKER_FILE = "construction-planning.worker.js";
 type Answer = {
   (request: BoardRequest, token: CancellationToken): Promise<BoardJob>;
   (request: LookRequest, token: CancellationToken): Promise<Look>;
+  (request: HuntLookRequest, token: CancellationToken): Promise<HuntLook>;
   (request: OrderRequest, token: CancellationToken): Promise<Order>;
   (request: AfterRequest, token: CancellationToken): Promise<After>;
 };

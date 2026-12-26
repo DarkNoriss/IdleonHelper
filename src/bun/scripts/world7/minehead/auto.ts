@@ -40,7 +40,7 @@ import type { MineheadBuy } from "@/types/scripts";
 import type { SaveSnapshot } from "../../../save/save-holder";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { endsHere, goAway } from "../../_shared/away/go-away";
-import type { BackFromBefore } from "../../_shared/away/way-home";
+import { beforeTrip, isLeft, journeyOf } from "../../_shared/away/journey";
 import { FrozenFrames } from "../../_shared/back-off";
 import { lookForGame } from "../../_shared/unfinished-game";
 import type { AutoResult, WorkEnd } from "../../define-script";
@@ -51,8 +51,6 @@ import { closeScreen, openScreen } from "./game-end";
 import type { SavedForAuto } from "./minehead-account";
 import type { MineheadPlanning } from "./planning-thread";
 import {
-  isLeft,
-  journeyOf,
   type LastEnd,
   type PlayDeps,
   type PlayEnd,
@@ -72,9 +70,9 @@ export type MineheadAutoDeps = Omit<PlayDeps, "planning" | "keep"> &
     switches: MineheadSwitches;
     /** The next Run brings the character home. */
     keepWayHome: () => void;
-    /** Why the character is not this Script's to move: another one has it off
+    /** Why this character is not this Script's to move: another one has it off
      *  its map. null when it is. */
-    awayFor: () => string | null;
+    awayFor: (character: number) => string | null;
     /** Whether a stop comes from a frozen game, not from the player. */
     isGameFrozen: () => boolean;
     /** Keeps a Minehead Cycle, also one that was stopped. */
@@ -544,25 +542,6 @@ export const runMineheadAuto = async (
       planning: () => deps.planning().forGame(),
     });
 
-  /** After a Game restart or a Run that was cut off; null when no Save of the
-   *  restarted game came. What fails is tried again by the next Run. */
-  const beforeTrip = async (): Promise<BackFromBefore | null> => {
-    try {
-      const back = await deps.beforeMode();
-      if (back === null) {
-        deps.keepWayHome();
-      } else if (back.broughtTo !== undefined) {
-        deps.left.set(null);
-      }
-      return back;
-    } catch (error) {
-      if (!(error instanceof OperationCancelledError)) {
-        deps.keepWayHome();
-      }
-      throw error;
-    }
-  };
-
   const decideNow = (): Verdicts => decide(plan?.answer ?? "failed");
   /** How a Run ended that played no try and in which nothing went wrong. What
    *  the Save does not tell of was not done, whatever else was. */
@@ -598,7 +577,7 @@ export const runMineheadAuto = async (
       await finish();
     }
 
-    const back = await beforeTrip();
+    const back = await beforeTrip(deps);
     if (back === null) {
       idle = {
         said: "Nothing was done: no Save came since the game is back",
@@ -626,7 +605,7 @@ export const runMineheadAuto = async (
       }
       return;
     }
-    const away = deps.awayFor();
+    const away = deps.awayFor(journey.character);
     if (away !== null) {
       throw new Error(away);
     }

@@ -242,8 +242,26 @@ const LEVEL_WIDTHS = [21, 16, 18, 18, 17, 18, 18, 16, 18, 18];
 const levelWidth = (letter: string) => LEVEL_WIDTHS[Number(letter)]!;
 const priceWidth = (letter: string) =>
   letter === "1" ? 8 : letter === "." ? 4 : letter === "Q" ? 10 : 9;
+const HELD_WIDTHS: Record<string, number> = { "1": 6, ".": 4, e: 7 };
 const heldWidth = (letter: string) =>
-  letter === "1" ? 6 : letter === "." ? 4 : "MTQ".includes(letter) ? 9 : 8;
+  HELD_WIDTHS[letter] ?? ("MTQ".includes(letter) ? 9 : 8);
+/** The text on a bar as its middle rows read: "B" as "6", and "7", "/" and "T"
+ *  start further right in them. */
+const heldLine = (text: string, x: number): TextPlace[] =>
+  line(text, x, heldWidth).map((place) => {
+    const more = { "7": 2, "/": 1, T: 3 }[place.text!] ?? 0;
+    return {
+      ...place,
+      x: place.x + more,
+      width: place.width - more,
+      text: place.text === "B" ? "6" : place.text,
+    };
+  });
+/** The row below them: the foot of each "B". */
+const heldFeet = (text: string, x: number): TextPlace[] =>
+  line(text, x, heldWidth)
+    .filter((place) => place.text === "B")
+    .map((place) => ({ ...place, width: 1 }));
 const widthOf = (text: string, width: (letter: string) => number): number =>
   [...text].reduce((sum, letter) => sum + width(letter), 0);
 const leftWidth = (letter: string) => (letter === "1" ? 7 : 8);
@@ -465,10 +483,7 @@ export const createAlchemySim = (options: SimOptions) => {
   };
   const nameOnShelf = (point: Point): string => {
     const panel = state.openVial;
-    if (
-      panel &&
-      isIn(point, panel.corner, { width: 352, height: 224 })
-    ) {
+    if (panel && isIn(point, panel.corner, { width: 352, height: 224 })) {
       return same(point, vialUpgradePoint(panel.corner))
         ? "raise vial"
         : "panel";
@@ -1158,15 +1173,15 @@ export const createAlchemySim = (options: SimOptions) => {
             return line(text, start + words, priceWidth);
           });
     }
-    if (y === top + 59 && height === 10) {
+    if (y === top + 63 || y === top + 67) {
       const held = state.liquids[picked.liquid]!;
       const have =
         held < 100 ? String(Math.round(held * 10) / 10) : shownAmount(held);
       const text = `${have}/${shownAmount(options.caps?.[picked.liquid] ?? 0)}`;
-      const width = widthOf(text, heldWidth);
+      const from = Math.round(x + 172 - widthOf(text, heldWidth) / 2);
       return isCovered("held")
         ? []
-        : line(text, Math.round(x + 172 - width / 2), heldWidth);
+        : (height === 4 ? heldLine : heldFeet)(text, from);
     }
     return null;
   };

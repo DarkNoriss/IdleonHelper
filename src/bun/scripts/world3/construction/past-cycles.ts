@@ -7,8 +7,8 @@ import {
 import type { SessionStore } from "../../_shared/session-store";
 
 /** Each start of Construction Auto is a session, and the gain is counted over
- *  30 days (#479): four starts a day for all of them. */
-export const KEPT_CYCLE_SESSIONS = 120;
+ *  30 days (#479): four starts a day for all of them, and a Cog hunt. */
+export const KEPT_CYCLE_SESSIONS = 150;
 
 /** The last Construction Cycles over all sessions. */
 export const pastSessions = (

@@ -427,6 +427,27 @@ describe("collecting", () => {
     expect(only(5)).toEqual({ due: false, why: [{ kind: "noJewelLeft" }] });
   });
 
+  it("is the hunt's while one is on, as trash and the Cog board are", () => {
+    const save = saveOf({
+      ...taken(20),
+      ...tower({ ultis: SIX, full: [ROLLER] }),
+      ...optLacc({ 414: 2 }),
+    });
+    const verdicts = decideDue({
+      save,
+      plan: { ...GOOD, drags: 3, gain: 0.5 },
+      now: RECEIVED,
+      isHunting: true,
+    });
+    const hunting = { due: false, why: [{ kind: "hunting" }] };
+    expect(verdicts).toMatchObject({
+      trash: hunting,
+      board: hunting,
+      collect: hunting,
+    });
+    expect(verdicts.buildings.due).toBe(true);
+  });
+
   it("cannot be told from numbers the Save does not hold", () => {
     expect(collect({ ...taken(110), ...tower({ ultis: "x" }) })).toMatchObject({
       due: false,

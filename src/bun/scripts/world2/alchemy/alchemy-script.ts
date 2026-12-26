@@ -32,7 +32,12 @@ const log: AlchemyLog = (level, msg) => {
   }
 };
 
-type Deps = ParticlesDeps & BubblesDeps & PostsDeps & LiquidsDeps & PrismaDeps & VialsDeps;
+type Deps = ParticlesDeps &
+  BubblesDeps &
+  PostsDeps &
+  LiquidsDeps &
+  PrismaDeps &
+  VialsDeps;
 
 const MODES: Readonly<
   Record<

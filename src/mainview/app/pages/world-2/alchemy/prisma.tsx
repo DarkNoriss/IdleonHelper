@@ -12,13 +12,7 @@ import {
 import { NOT_UNDONE, whyNoPrisma } from "@/shared/alchemy/prisma-words";
 import type { AlchemyData } from "@/types/alchemy";
 import { BubbleSelect, Cell, Heading, Row, SortButtons, Table } from "./parts";
-import {
-  count,
-  idle,
-  levelText,
-  type RowText,
-  UNKNOWN,
-} from "./words";
+import { count, idle, levelText, type RowText, UNKNOWN } from "./words";
 
 export const prismaText = (
   alchemy: AlchemyData,

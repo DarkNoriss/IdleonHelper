@@ -56,11 +56,14 @@ export const useAutoView = (): {
   useAutoSettingsSync(SCRIPT_ID, settings);
   const queue = useMainState("queue");
   const state = useMainState("constructionAuto") ?? null;
+  const huntState = useMainState("constructionHunt") ?? null;
   const sessions = useSessions();
-  const session =
+  const sessionOf = (mode: "auto" | "hunt"): string | null =>
     queue?.queue.find(
-      ({ scriptId, args }) => scriptId === SCRIPT_ID && args[0] === "auto"
+      ({ scriptId, args }) => scriptId === SCRIPT_ID && args[0] === mode
     )?.itemId ?? null;
+  const session = sessionOf("auto");
+  const huntSession = sessionOf("hunt");
   const auto = useMemo<AutoView>(
     () => ({
       switches: settings.switches,
@@ -69,8 +72,17 @@ export const useAutoView = (): {
       isOn: session !== null,
       state: state?.sessionId === session ? state : null,
       sessions,
+      hunt: {
+        isSwitchedOn: settings.hunt,
+        onSwitch: (on) => setSettings({ hunt: on }),
+        isOn: huntSession !== null,
+        state:
+          huntSession === null || huntState?.sessionId === huntSession
+            ? huntState
+            : null,
+      },
     }),
-    [settings, setSettings, session, state, sessions]
+    [settings, setSettings, session, state, sessions, huntSession, huntState]
   );
   return { auto, settings };
 };

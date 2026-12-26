@@ -7,7 +7,13 @@
 // The read also checks where each letter stands. A number with a letter covered
 // or cut off then does not read, instead of reading as a shorter one.
 
-import type { Game, Point, TextGlyph, TextPlace } from "../../../game/game";
+import type {
+  Game,
+  Point,
+  Rect,
+  TextGlyph,
+  TextPlace,
+} from "../../../game/game";
 
 const GLYPHS = "ui/map/world-2/alchemy";
 const FILL_V = 200;
@@ -18,6 +24,8 @@ type Font = {
   glyphs: TextGlyph[];
   height: number;
   advance: Readonly<Record<string, readonly number[]>>;
+  /** The first bright column in a letter's cell, where it is not 1. */
+  lead: Readonly<Record<string, number>>;
 };
 
 const NAMES: Record<string, string> = {
@@ -29,10 +37,12 @@ const NAMES: Record<string, string> = {
 const fontOf = (
   dir: string,
   height: number,
-  advance: Font["advance"]
+  advance: Font["advance"],
+  lead: Font["lead"] = {}
 ): Font => ({
   height,
   advance,
+  lead,
   glyphs: Object.keys(advance).map((text) => ({
     text,
     image: `${dir}/${NAMES[text] ?? `${/\d/.test(text) ? "digit" : "upper"}_${text}`}`,
@@ -67,13 +77,28 @@ const LEFT_FONT = fontOf("ui/text/title", 10, {
   "4": [8],
 });
 
-/** Font 80, on the bar of a liquid. */
-const HELD_FONT = fontOf(`${GLYPHS}/held`, 10, {
-  ...evenly("023456789/KBe", 8),
-  ...evenly("MTQ", 9),
-  "1": [6],
-  ".": [4],
-});
+/**
+ * Font 80, on a bar whose shine is as bright as the letters. Only the rows 4
+ * to 7 of a letter stand on the bar's dark middle, so only those are read, at
+ * a brightness no bar has there. "B" and "6" are the same in them: both read
+ * as "6", and the row below tells them apart.
+ */
+const HELD_FONT = fontOf(
+  `${GLYPHS}/held`,
+  4,
+  {
+    ...evenly("023456789/K", 8),
+    ...evenly("MTQ", 9),
+    "1": [6],
+    ".": [4],
+    e: [7],
+  },
+  { "7": 3, "/": 2, T: 4 }
+);
+const HELD_FILL_V = 250;
+const HELD_ROWS = 4;
+/** Where "B" is bright and "6" has its black outline. */
+const B_FOOT = 8;
 
 type Line = {
   font: Font;
@@ -87,10 +112,13 @@ type Line = {
   centre?: number;
   /** Another picture is drawn from this column on. */
   othersFrom?: number;
+  fillV?: number;
 };
 
 type LineRead = {
   text: string;
+  /** With "?" for each place that does not read. */
+  shown: string;
   places: TextPlace[];
   /** Whether nothing that does not read follows: it may be a letter. */
   ended: boolean;
@@ -102,12 +130,12 @@ type LineRead = {
  *  between them; null when that cannot be told. */
 const readLine = async (
   game: Pick<Game, "readText">,
-  { font, y, from, to, start, centre, othersFrom }: Line
+  { font, y, from, to, start, centre, othersFrom, fillV = FILL_V }: Line
 ): Promise<LineRead | null> => {
-  const { places: all } = await game.readText({
+  const { text: shown, places: all } = await game.readText({
     region: { x: from, y, width: to - from, height: font.height },
     glyphs: font.glyphs,
-    fillV: FILL_V,
+    fillV,
     accept: EXACT,
   });
   const end = all.findIndex(({ text }) => text === null);
@@ -118,6 +146,7 @@ const readLine = async (
   }
   const advances = ({ text }: TextPlace): readonly number[] =>
     font.advance[text!]!;
+  const cellOf = ({ x, text }: TextPlace) => x - (font.lead[text!] ?? 1);
   // As wide as two when something bright runs into it.
   const isAlone = (place: TextPlace) =>
     place.width < Math.max(...advances(place));
@@ -125,11 +154,11 @@ const readLine = async (
     .slice(0, -1)
     .every(
       (place, i) =>
-        isAlone(place) && advances(place).includes(places[i + 1]!.x - place.x)
+        isAlone(place) &&
+        advances(place).includes(cellOf(places[i + 1]!) - cellOf(place))
     );
-  // The first column of a letter's cell is its outline.
-  const x = first.x - 1;
-  const next = last.x - 1 + Math.max(...advances(last));
+  const x = cellOf(first);
+  const next = cellOf(last) + Math.max(...advances(last));
   const stands =
     start === undefined ? Math.abs((x + next) / 2 - centre!) <= 1 : x === start;
   if (!isWhole || !stands) {
@@ -144,6 +173,7 @@ const readLine = async (
     next + widest <= othersFrom;
   return {
     text: places.map(({ text }) => text).join(""),
+    shown,
     places,
     ended: isAlone(last) && (centre !== undefined || end === -1 || isOther),
     next,
@@ -315,20 +345,67 @@ const LAST_LETTER = /[KMBT]$/;
 /** "99.9M/99.9M", which no text is longer than. */
 const LONGEST_PRICE = 90;
 
-/** "12.5/450", what is held of a liquid and its cap. */
-export const readHeldText = async (
-  game: Pick<Game, "readText">,
-  { centre, y }: { centre: number; y: number }
-): Promise<{ have: string; cap: string } | null> => {
+/** The text on a bar, null where it does not read or changed meanwhile. */
+const readOnBar = async (
+  game: Pick<Game, "readText" | "readTexts">,
+  { centre, y }: { centre: number; y: number },
+  reach: number
+): Promise<string | null> => {
+  const region: Rect = {
+    x: centre - reach,
+    y: y + HELD_ROWS,
+    width: 2 * reach,
+    height: HELD_FONT.height,
+  };
   const line = await readLine(game, {
     font: HELD_FONT,
-    y,
-    from: centre - 60,
-    to: centre + 60,
+    y: region.y,
+    from: region.x,
+    to: region.x + region.width,
     centre,
+    fillV: HELD_FILL_V,
   });
-  const [, have, cap] = (line?.ended && HELD.exec(line.text)) || [];
-  return have === undefined || cap === undefined ? null : { have, cap };
+  if (!line?.ended) {
+    return null;
+  }
+  const sixes = line.places.filter(({ text }) => text === "6");
+  if (sixes.length === 0) {
+    return line.text;
+  }
+  // Off one Frame with the text itself, so the feet are those of its letters.
+  const { texts } = await game.readTexts({
+    regions: [
+      region,
+      ...sixes.map(({ x }) => ({ x, y: y + B_FOOT, width: 1, height: 1 })),
+    ],
+    glyphs: HELD_FONT.glyphs,
+    fillV: HELD_FILL_V,
+    accept: EXACT,
+  });
+  const [again, ...feet] = texts;
+  return again === line.shown
+    ? line.places
+        .map((place) => (feet[sixes.indexOf(place)] ? "B" : place.text))
+        .join("")
+    : null;
+};
+
+/** What is held can change between the two reads of a text with a "6". */
+const BAR_READS = 3;
+
+/** "12.5/450", what is held of a liquid and its cap. */
+export const readHeldText = async (
+  game: Pick<Game, "readText" | "readTexts">,
+  at: { centre: number; y: number }
+): Promise<{ have: string; cap: string } | null> => {
+  for (let i = 0; i < BAR_READS; i++) {
+    const [, have, cap] =
+      HELD.exec((await readOnBar(game, at, 60)) ?? "") ?? [];
+    if (have !== undefined && cap !== undefined) {
+      return { have, cap };
+    }
+  }
+  return null;
 };
 
 /** Whether no letter stands in the cell at this point. The feet of a level's
