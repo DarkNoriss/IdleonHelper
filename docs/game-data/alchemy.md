@@ -249,6 +249,8 @@ The price of the level after `lv`, rounded, with `r = lv / (100 + lv)`:
 | Vial Attempts, RNG  | `10,000 x 2^lv`, `5,000 x 1.25^lv`                            |
 | Player speed, EXP   | `4,000 x (1.15 - 0.1 x r)^lv`, `6,000 x (1.15 - 0.09 x r)^lv` |
 
+The Script counts the day's share of the coins from one daily reset to the next, by `TimeAway` ([research.md](research.md#clocks)): the game's clock when it saved, and the seconds left to the reset. The game itself knows no such limit.
+
 The levels of a liquid stay at -1 until the fourth Alchemy tab is opened once after the liquid opens. They then count as 0.
 
 ## Sigils
