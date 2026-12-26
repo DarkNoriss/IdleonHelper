@@ -110,6 +110,20 @@ export const createKeptStranded = ({
     removeFile();
   };
 
+  const writeFile = (): void => {
+    if (file === undefined) {
+      return;
+    }
+    try {
+      write(file(), JSON.stringify(kept));
+    } catch (error) {
+      log(
+        "error",
+        `the way home could not be written to disk, so it is lost if the app ends now: ${errorMessage(error)}`
+      );
+    }
+  };
+
   load();
   dropOld();
 
@@ -132,17 +146,17 @@ export const createKeptStranded = ({
         return;
       }
       kept = { version: VERSION, stranded, itemId, writtenAt: now() };
-      if (file === undefined) {
+      writeFile();
+    },
+    /** Marks the record, if any, until a trip writes it anew. Its time stays:
+     *  the 24 hours do not start again. */
+    gameRestarted: (): void => {
+      dropOld();
+      if (kept === null || kept.stranded.gameRestarted === true) {
         return;
       }
-      try {
-        write(file(), JSON.stringify(kept));
-      } catch (error) {
-        log(
-          "error",
-          `the way home could not be written to disk, so it is lost if the app ends now: ${errorMessage(error)}`
-        );
-      }
+      kept = { ...kept, stranded: { ...kept.stranded, gameRestarted: true } };
+      writeFile();
     },
     removeFile,
   } as const;

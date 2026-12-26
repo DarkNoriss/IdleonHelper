@@ -11,6 +11,7 @@ So the record of the trip (which character, the maps it may stand on, its own ma
 - **It is followed for 24 hours**, by the PC's clock, from its last write. An older one is dropped before any input for it, and the log names the own map and AUTO, for the player to put right. The number (`HONOURED_MS`) is a choice the user may change: longer covers an app that stayed closed over a weekend, shorter is safer against a character that the player left on a trip map on purpose. It holds while the app runs as well.
 - **A file that does not read is dropped** in the same way; the log has its text.
 - **A Game restart keeps the record, in memory and on disk, for every Auto** (Minehead and the Sushi Station since #739; before that only Research). The game comes back with the character on the map of its last **Local save**, at most about 30 s old, and with AUTO off (#461), so the trip's map must not become the character's own (#457). When the game puts it elsewhere, the look on the world map drops the record. A trip's map is often the World 7 town. That the game brings a character back into that town as it does on other maps is a guess from what #461 found for normal maps; the look decides either way. A **Run** that the freeze cut off also keeps its way home in memory: the next Run follows that one, and drops the record once the character is home, so it is brought back once.
+- **After a Game restart AUTO comes back on the own map too** (#759). The restarted game can put the character on its own map, with AUTO off. The Game restart therefore marks the record, in memory and on disk; the time of its last write stays, and the next write of a trip has no mark. When the character in play stands on the record's own map and the record is marked, the Run sets AUTO as the record has it, reads it back, and then drops the record. Without the mark, on another map or with another character, AUTO is left as it reads: the player may have brought the character there and want AUTO off. When AUTO cannot be set, as under an open game menu, where it is neither read nor clicked (#749), the log says what it was, the player sets it, and the record is dropped all the same. The app counts a game that came back as restarted also when it cannot tell, so the mark is set then too. Where a restarted game puts a character that stood in the World 7 town, that town or its own map, is a `guess`; both are covered.
 - **A player's stop** of Research Auto drops the record: where the character stays is theirs. Minehead keeps its record over a stop, in memory as before and so on disk. A stop because the game froze is not the player's: Research keeps the record then, until its Run has started over.
 - **Neither Auto moves a character the other has away.** Research's state is published at the app start with the kept item's id, so Minehead waits for it before Research has run once. Research now waits for Minehead in the same way, unless it has a way home of its own: then it goes first, so that the two never wait for each other.
 
@@ -28,13 +29,14 @@ In the first version of this change the file was removed at the Game restart whi
 
 It had no upper limit, as a paused Queue or a Save that does not come makes it longer. After a Run that was cut off it was wider still: the next Run brings the character home before that first write, so the old record was never on disk again.
 
-A small gap stays there, after a freeze with or without a Game restart. That way home does not write its own steps. If the app dies after its TELEPORT home and before AUTO is on again, the record names only the trip's map, is dropped, and the character stands on its own map with AUTO off.
+A small gap stays there, after a freeze without a Game restart (with one, the mark of #759 closes it). That way home does not write its own steps. If the app dies after its TELEPORT home and before AUTO is on again, the record names only the trip's map, is dropped, and the character stands on its own map with AUTO off.
 
 ## Considered
 
 - **Drop it when a Save shows the character elsewhere.** Rejected: see above, it could drop a good record right after the app death it is for.
 - **No limit in time.** Rejected: in memory the record lived as long as the app. On disk it could meet, days later, a character put there on purpose.
 - **Write in the background.** Rejected: a write in flight when the app dies is the same gap.
+- **Set AUTO back on the own map without a mark** (#759). Rejected: the record cannot tell a Game restart from a player who brought the character home and wants AUTO off.
 
 ## Consequences
 

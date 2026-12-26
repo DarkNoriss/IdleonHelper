@@ -47,7 +47,11 @@ export const researchLeft = createKeptStranded({
 });
 
 export const researchAfterRestart = createAfterRestart({
-  memories: Object.values(memories),
+  // The way home is marked, not forgotten (ADR 0110)
+  memories: [
+    ...Object.values(memories),
+    { forgetGame: researchLeft.gameRestarted },
+  ],
   latest: saveHolder.latest,
   queue: () => getState("queue").queue,
   log,

@@ -72,6 +72,8 @@ export type Stranded = {
   /** Where it should be. */
   home: number;
   auto: "on" | "off";
+  /** A Game restart came since this was written. */
+  gameRestarted?: true;
 };
 
 export type Journey = {
@@ -94,6 +96,29 @@ export type Journey = {
   /** Told AUTO as read before the trip, and as left once the character is back:
    *  not when the trip did not get there. */
   sawAuto?: (when: "before" | "after", auto: "on" | "off") => void;
+};
+
+/** Sets AUTO as it was before a trip that a Game restart ended. When it cannot
+ *  be, the log leaves it to the player. */
+const autoAfterRestart = async (
+  deps: AwayDeps,
+  auto: "on" | "off"
+): Promise<void> => {
+  try {
+    if ((await readAuto(deps.game)) === auto) {
+      return;
+    }
+    await keepAuto(deps, auto);
+    deps.log("info", `AUTO was ${auto} before the Game restart: set back`);
+  } catch (error) {
+    if (endsHere(error)) {
+      throw error;
+    }
+    deps.log(
+      "warn",
+      `AUTO was ${auto} before the Game restart and could not be set back: ${errorMessage(error)}. Turn AUTO ${auto} yourself`
+    );
+  }
 };
 
 /**
@@ -187,6 +212,14 @@ export const goAway = async (
   if (stranded !== null && !isStranded) {
     // It was moved since: where it stands now is its own map.
     isLeaving = true;
+    // By a hand, or by a Game restart, which also turns AUTO off (#461, #759)
+    if (
+      stranded.gameRestarted === true &&
+      stranded.character === journey.character &&
+      stranded.home === found.map
+    ) {
+      await beforeLeaving(() => autoAfterRestart(deps, stranded.auto));
+    }
     journey.onStranded?.(null);
     deps.wayHome?.back();
   }

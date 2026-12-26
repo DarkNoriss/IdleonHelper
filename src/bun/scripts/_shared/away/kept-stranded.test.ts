@@ -89,6 +89,48 @@ describe("a record is followed for 24 hours", () => {
   });
 });
 
+describe("a Game restart marks the record", () => {
+  test("in memory and on disk, with the time of its last write", () => {
+    const kept = startApp();
+    kept.set(LEFT, "item-1");
+    clock += HONOURED_MS - 1;
+    kept.gameRestarted();
+    const marked: Stranded = { ...LEFT, gameRestarted: true };
+    expect(kept.get()).toEqual(marked);
+    expect(JSON.parse(readFileSync(file(), "utf8"))).toEqual({
+      version: 1,
+      stranded: marked,
+      itemId: "item-1",
+      writtenAt: START,
+    });
+    expect(startApp().get()).toEqual(marked);
+    clock += 1;
+    expect(kept.get()).toBeNull();
+    expect(startApp().get()).toBeNull();
+  });
+
+  test("until it is written anew", () => {
+    const kept = startApp();
+    kept.set(LEFT, "item-1");
+    kept.gameRestarted();
+    kept.set(LEFT, "item-1");
+    expect(kept.get()).toEqual(LEFT);
+    expect(startApp().get()).toEqual(LEFT);
+  });
+
+  test("once, and not without a record", () => {
+    const written: string[] = [];
+    const kept = startApp({ write: (_, text) => written.push(text) });
+    kept.gameRestarted();
+    expect(kept.get()).toBeNull();
+    expect(written).toEqual([]);
+    kept.set(LEFT, "item-1");
+    kept.gameRestarted();
+    kept.gameRestarted();
+    expect(written).toHaveLength(2);
+  });
+});
+
 test.each([
   '{"version":1,"stranded":{"character":2,"on":[300',
   JSON.stringify({
