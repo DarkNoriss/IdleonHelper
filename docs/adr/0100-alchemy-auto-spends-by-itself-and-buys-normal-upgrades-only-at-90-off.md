@@ -2,7 +2,7 @@
 
 _#643, on the findings of #633 and #634. Nothing is built yet._
 
-**Alchemy Auto** does every job by itself, without asking each time, and every job is switched on from the start: **Particle upgrades**, normal **Bubble** upgrades, **Vials** (levels and attempts), **Boosts** and new bubbles, liquid upgrades, **Pay 2 Win** and **Alchemy posts**. The one exception is **Prisma bubbles**, whose switch starts off (#640). Nothing bought in Alchemy can be taken back.
+**Alchemy Auto** does every job by itself, without asking each time, and every job is switched on from the start: **Particle upgrades**, normal **Bubble** upgrades, **Vials** (levels and attempts), **Boosts** and new bubbles, liquid upgrades, **Pay 2 Win** and **Alchemy posts**. The one exception is **Prisma bubbles**, whose switch starts off (#640). One half of the liquid upgrades starts off too: putting liquid that would run over into Cap and Rate, until it was seen in the game (#702). Nothing bought in Alchemy can be taken back.
 
 A normal **Bubble** upgrade, the kind paid with materials, is bought only when both hold, in the one-use modes too:
 

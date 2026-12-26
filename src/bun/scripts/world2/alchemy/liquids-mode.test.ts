@@ -175,16 +175,15 @@ describe("levels that are paid already", () => {
   test("a box click that shows late does not drop the box under DECANT", async () => {
     const game = setUp({
       keepsOrder: true,
-      late: (click, n) =>
-        click === "cap" ? ([3900, 1000][n - 1] ?? 0) : 0,
+      late: (click, n) => (click === "cap" ? ([3900, 1000][n - 1] ?? 0) : 0),
     });
     await game.run();
     expect(game.count("decant")).toBe(1);
     expect(game.state.liquidLevels[0]!.cap.level).toBe(2);
     const { clicks } = game.state;
-    expect(clicks.slice(clicks.indexOf("cap"), clicks.indexOf("decant"))).toEqual(
-      ["cap", "cap", "tab brewing", "tab liquid", "liquid 0", "cap"]
-    );
+    expect(
+      clicks.slice(clicks.indexOf("cap"), clicks.indexOf("decant"))
+    ).toEqual(["cap", "cap", "tab brewing", "tab liquid", "liquid 0", "cap"]);
   });
 
   test("DECANT is not clicked once another liquid is open", async () => {
@@ -375,7 +374,8 @@ describe("liquid that would run over", () => {
   test("Frozen Frames end it, with one click out at the most", async () => {
     const game = setUp({
       ...FULL,
-      isFrozen: ({ clicks }) => clicks.filter((c) => c === "decant").length >= 2,
+      isFrozen: ({ clicks }) =>
+        clicks.filter((c) => c === "decant").length >= 2,
     });
     expect(await failure(game.run())).toBeInstanceOf(FrozenFrames);
     expect(game.count("decant")).toBe(2);
@@ -449,7 +449,11 @@ describe("liquid that would run over", () => {
           const latest = save.latest()!;
           return game.count("liquid 0") === 0
             ? latest
-            : { ...latest, save: newer, lastUpdated: newer.lastUpdated ?? null };
+            : {
+                ...latest,
+                save: newer,
+                lastUpdated: newer.lastUpdated ?? null,
+              };
         },
       },
     });

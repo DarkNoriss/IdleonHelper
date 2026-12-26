@@ -22,7 +22,10 @@ import {
   type AlchemySettings,
   wishesOf,
 } from "../../../../shared/alchemy/settings";
-import { amountShown, shownStep } from "../../../../shared/alchemy/shown-amount";
+import {
+  amountShown,
+  shownStep,
+} from "../../../../shared/alchemy/shown-amount";
 import type { AlchemyData, ProgressLevel } from "../../../../types/alchemy";
 import { watchFrozen } from "../../_shared/frozen-game";
 import { reachState } from "../../_shared/reach-state";
@@ -152,8 +155,7 @@ const openLiquid = (deps: ScreenDeps, liquid: number): Promise<void> =>
 
 /** Closes the panel. The game takes its input in the order it was sent, as far
  *  as is known: once the other tab shows, no click from before is on its way. */
-const leave = (deps: ScreenDeps): Promise<void> =>
-  openTab(deps, BESIDE.liquid);
+const leave = (deps: ScreenDeps): Promise<void> => openTab(deps, BESIDE.liquid);
 
 /** The panel of this liquid as two new Frames show it, or it throws. */
 const ownPanel = (
