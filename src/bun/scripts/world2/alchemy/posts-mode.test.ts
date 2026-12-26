@@ -226,7 +226,9 @@ describe("the fourth tab", () => {
       saved: { posts: START.with(8, LIQUID(0)), liquids: [1e9, 1e9, -1, -1] },
     });
     await game.run();
-    expect(game.state.clicks.filter((one) => /^sigil/.test(one))).toEqual([]);
+    expect(game.state.clicks.filter((one) => one.startsWith("sigil"))).toEqual(
+      []
+    );
     expect(
       game.where().filter((one) => one.startsWith("cauldron"))
     ).toHaveLength(8);

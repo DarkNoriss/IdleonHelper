@@ -18,6 +18,7 @@ import {
 } from "../../define-script";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { closePanels } from "../../game-nav/world-map";
+import { awayForMinehead } from "../who-has-character";
 import { mineheadCycles } from "./app-cycles";
 import {
   leftCharacter,
@@ -27,7 +28,6 @@ import {
   mineheadMemory,
   noGameStands,
   playedGames,
-  researchHasCharacter,
   sawTries,
   untouchedUpgrades,
 } from "./app-memory";
@@ -180,7 +180,7 @@ export default defineScript<MineheadArgs, AutoResult | undefined>({
               auto: mineheadAuto,
               sessionId,
               switches: { ...ALL_JOBS, ...args[1] },
-              awayFor: researchHasCharacter,
+              awayFor: awayForMinehead,
               isGameFrozen,
               keepCycle: (summary) => {
                 endedCycles.set(sessionId, summary);

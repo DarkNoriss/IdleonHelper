@@ -131,7 +131,11 @@ describe("what is picked", () => {
   });
 
   test("a Sigil that the game does not let be picked", async () => {
-    const locked = { tier: -1, charge: 0, opened: [true, true, true, true, true] };
+    const locked = {
+      tier: -1,
+      charge: 0,
+      opened: [true, true, true, true, true],
+    };
     const game = setUp({ sigils: [locked, locked, locked] });
     await expect(pickStation(game.deps, SIGIL(2))).rejects.toThrow(
       "nothing changed after 3 clicks"

@@ -12,9 +12,9 @@ import {
 import { WorkerUnavailableError } from "@/shared/worker-unavailable";
 import type { MineheadState } from "@/types/scripts";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
+import { createLeftCharacter } from "../../_shared/away/left-character";
 import { refuseInGame } from "../../_shared/unfinished-game";
 import { closeScreen } from "./game-end";
-import { createLeftCharacter } from "./left-character";
 import type { MineheadSavedNow } from "./minehead-account";
 import { createMineheadMemory, NOTHING_KEPT } from "./minehead-memory";
 import { isScreenOpen } from "./opponent-tab";

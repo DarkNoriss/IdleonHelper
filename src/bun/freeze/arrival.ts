@@ -79,7 +79,7 @@ export const putAutoBack = async ({
     }
     if (leavesAuto()) {
       logger.log(
-        `game restart: ${was}; Research sets it when it has brought the character home`
+        `game restart: ${was}; the Run that kept its way home sets it when it has brought the character home`
       );
       return;
     }

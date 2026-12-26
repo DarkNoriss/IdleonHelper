@@ -8,7 +8,8 @@ import type { DueWords } from "../research/due-words";
 const DAY_MS = 24 * 60 * 60_000;
 
 export type SushiDueInput = {
-  /** When Auto last ended a Cycle that ran to its sleep; null before one. */
+  /** When the last Cycle that ran to its sleep was started: a Run counts for
+   *  the Game day in which it started (#675). null before one. */
   lastCycleAt: number | null;
   /** The next daily reset by the Save, which may have passed since. */
   resetAt: number | null;
@@ -37,8 +38,10 @@ export const decideDue = ({
 };
 
 const WORDS: Record<SushiVerdict["why"], string> = {
-  noCycle: "Auto has ended no Cycle since the daily reset",
-  cycleToday: "Auto has ended a Cycle since the daily reset",
+  noCycle:
+    "no Cycle that Auto started since the daily reset has run to its end",
+  cycleToday:
+    "a Cycle that Auto started since the daily reset has run to its end",
   resetUnknown: "the Save does not say when the daily reset is",
   newDayUnseen: "the daily reset has passed, and no newer Save shows it yet",
 };
