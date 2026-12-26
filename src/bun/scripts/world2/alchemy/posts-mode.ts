@@ -1,0 +1,404 @@
+// The `posts` mode (#701): the fourth tab is opened, so that the full Sigils
+// rise, and who works elsewhere than planned moves. Who works where is
+// `planPosts`'s to say; it is asked again after each move, with what the list
+// of characters showed.
+//
+// It spends nothing: a character can always be moved back.
+
+import { parseParticleUpgrades } from "../../../../parsers/particle-upgrades";
+import { POSTS_BECAUSE, postName } from "../../../../shared/alchemy/post-words";
+import type { PostMove, PostsPlan } from "../../../../shared/alchemy/posts";
+import {
+  type AlchemySettings,
+  wishesOf,
+} from "../../../../shared/alchemy/settings";
+import {
+  CHARGING_CHARACTERS,
+  HIGHEST_TIER,
+  SIGILS,
+} from "../../../../shared/alchemy/sigils";
+import type { AlchemyData, AlchemyPost } from "../../../../types/alchemy";
+import { watchFrozen } from "../../_shared/frozen-game";
+import { CHARACTERS_ON_PAGE } from "./character-list";
+import type { AlchemyMemory } from "./memory";
+import type { AnswerTo, PostsRequest } from "./planning-job";
+import { readOpenSigil } from "./pay-to-win-screen";
+import {
+  pageOfCharacter,
+  pickStation,
+  postKey,
+  sendCharacter,
+  type Station,
+  tabOfStation,
+  turnList,
+} from "./posts-screen";
+import { saveToBuyBy } from "./save-to-buy-by";
+import {
+  CannotTell,
+  inAlchemy,
+  type ModeDeps,
+  openTab,
+  steady,
+  Unread,
+} from "./way-in";
+
+export type PostsDeps = ModeDeps & {
+  memory: AlchemyMemory;
+  plan: (request: PostsRequest) => Promise<AnswerTo<PostsRequest>>;
+};
+
+/** The game raises a full Sigil by one tier with each picture it draws of the
+ *  fourth tab, and that one can take more than a second to show. */
+const RAISES_MS = 1500;
+/** Guess, far on the safe side: how much more a Sigil charges than the least
+ *  that the Save proves. */
+const MOST_OVER_LEAST = 20;
+const HOUR_MS = 3_600_000;
+const PLACES_AT_LEAST = 2;
+const SIGIL_PLACES = 4;
+/** Times one character is sent, before it is left out. */
+const MOST_ON_ONE = 3;
+/** Characters in a row that could not be told. */
+const MOST_IN_DOUBT = 2;
+/** Times the whole list is read after moves, before what it says is left. */
+const MOST_ROUNDS = 3;
+
+const times = (n: number, one: string): string =>
+  `${n} ${one}${n === 1 ? "" : "s"}`;
+
+// ── What there is to do ─────────────────────────────────────────────────────
+
+type Situation = {
+  alchemy: AlchemyData;
+  plan: PostsPlan;
+  sigilsCharge: boolean | null;
+  /** Whether a full Sigil may wait for the fourth tab. */
+  isSigilDue: boolean;
+};
+
+/** Whether a Sigil may be full by now: the Save proves the least rate only. */
+const isSigilDue = (
+  { sigils, sigilRate, workers }: AlchemyData,
+  hours: number,
+  areRaised: boolean
+): boolean =>
+  sigils.some(({ tier, charge, opened }, place) => {
+    if (tier === null || charge === null) {
+      return true;
+    }
+    const next = tier + 1;
+    if (next > HIGHEST_TIER || opened[next] === false) {
+      return false;
+    }
+    const missing = SIGILS[place]!.charges[next]! - charge;
+    if (missing <= 0) {
+      // One that is still full after a look at the tab is not opened.
+      return !areRaised;
+    }
+    const charging = workers.filter(
+      ({ character, post }) =>
+        character < CHARGING_CHARACTERS &&
+        (post === null || postKey(post) === `sigil ${place}`)
+    ).length;
+    return missing <= charging * hours * sigilRate.atLeast * MOST_OVER_LEAST;
+  });
+
+const planNow = async (
+  { memory, now, plan, save }: PostsDeps,
+  settings: AlchemySettings
+): Promise<Situation | string> => {
+  const latest = save.latest();
+  if (latest === null) {
+    return "there is no Save any more";
+  }
+  const builtAt = memory.builtAt(latest);
+  const alchemy = memory.account(latest.save, builtAt);
+  if (alchemy === null) {
+    return "the Save holds no Alchemy";
+  }
+  const sigilsCharge = memory.sigilsCharge(builtAt) ?? alchemy.sigilsCharge;
+  return {
+    alchemy,
+    sigilsCharge,
+    isSigilDue: isSigilDue(
+      alchemy,
+      Math.max(0, now() - builtAt) / HOUR_MS,
+      memory.areSigilsRaised(builtAt)
+    ),
+    plan: await plan({
+      ask: "posts",
+      alchemy,
+      wishes: wishesOf(settings),
+      particleUpgradesADay: parseParticleUpgrades(latest.save).aDay,
+      sigilsCharge,
+    }),
+  };
+};
+
+/** Which move can be made now. */
+type Step = { character: number; from: AlchemyPost; to: Station };
+
+const placesOf = (
+  { cauldrons, liquids }: AlchemyData,
+  station: Station
+): number => {
+  if (station.at === "sigil") {
+    return SIGIL_PLACES;
+  }
+  if (station.at === "cauldron") {
+    return cauldrons[station.cauldron]?.places ?? PLACES_AT_LEAST;
+  }
+  const liquid = liquids[station.liquid];
+  return liquid === null || liquid === undefined || liquid === "locked"
+    ? 0
+    : (liquid.places ?? PLACES_AT_LEAST);
+};
+
+/** Everywhere a character can be sent, Sigils first. */
+const allStations = ({
+  alchemy: { sigils, cauldrons, liquids },
+  sigilsCharge,
+}: Situation): Station[] => [
+  // The game lets one be picked once the one before it is found.
+  ...(sigilsCharge === true
+    ? sigils.flatMap((_, sigil): Station[] =>
+        sigil === 0 || (sigils[sigil - 1]!.tier ?? -1) >= 0
+          ? [{ at: "sigil", sigil }]
+          : []
+      )
+    : []),
+  ...liquids.map((_, liquid): Station => ({ at: "liquid", liquid })),
+  ...cauldrons.map((_, cauldron): Station => ({ at: "cauldron", cauldron })),
+];
+
+/**
+ * The next move into a free place. A place that is taken by one who has to
+ * leave it as well is made free by sending that one somewhere else first: a
+ * click that takes a character off is never sent.
+ */
+export const nextStep = (
+  situation: Situation,
+  leftOut: ReadonlySet<number>,
+  last: Station | null
+): Step | null => {
+  const { alchemy, plan } = situation;
+  const moves = plan.moves.filter(({ character }) => !leftOut.has(character));
+  const taken = (station: Station): number =>
+    alchemy.workers.filter(
+      ({ post }) => post !== null && postKey(post) === postKey(station)
+    ).length;
+  const isFree = (station: Station) =>
+    taken(station) < placesOf(alchemy, station);
+
+  const open = moves.filter(
+    (move): move is PostMove & Step => move.to !== "none" && isFree(move.to)
+  );
+  // The fewest clicks: what is picked first, then what is on the same tab.
+  const near = ({ to }: Step): number =>
+    last === null
+      ? 0
+      : postKey(to) === postKey(last)
+        ? 2
+        : tabOfStation(to) === tabOfStation(last)
+          ? 1
+          : 0;
+  const [step] = open.toSorted((a, b) => near(b) - near(a));
+  if (step) {
+    return step;
+  }
+  const wanted = new Set(moves.map(({ to }) => postKey(to)));
+  const blocker = moves.find(
+    ({ from, to }) => to === "none" || wanted.has(postKey(from))
+  );
+  const spot = allStations(situation).find(
+    (station) => isFree(station) && !wanted.has(postKey(station))
+  );
+  return blocker && spot
+    ? { character: blocker.character, from: blocker.from, to: spot }
+    : null;
+};
+
+// ── In the game ─────────────────────────────────────────────────────────────
+
+/** Reads where everybody works, off every page of the list. */
+const readPosts = async (
+  deps: PostsDeps,
+  characters: readonly number[]
+): Promise<void> => {
+  const { log, memory, now } = deps;
+  const pages = [...new Set(characters.map(pageOfCharacter))];
+  for (const page of pages) {
+    const { rows, sigilsCharge } = await turnList(deps, page);
+    if (sigilsCharge !== null) {
+      memory.sawSigilsCharge(sigilsCharge, now());
+    }
+    for (const character of characters) {
+      if (pageOfCharacter(character) === page) {
+        const row = rows[character % CHARACTERS_ON_PAGE] ?? null;
+        if (row === null || row === "empty") {
+          log(
+            "warn",
+            `character ${character + 1} is left alone: ${row === null ? "its row does not read" : "the list does not show it"}`
+          );
+        }
+        memory.sawPost(character, row === "empty" ? null : row, now());
+      }
+    }
+  }
+};
+
+/** Opens the fourth tab for as long as the full Sigils need to rise. */
+const raiseSigils = async (deps: PostsDeps): Promise<void> => {
+  const { game, log, memory, now, wait } = deps;
+  await openTab(deps, "payToWin");
+  try {
+    const open = await steady(
+      deps,
+      async () => (await readOpenSigil(game)) ?? new Unread("the Sigils")
+    );
+    if (typeof open !== "number") {
+      memory.sawSigilsCharge(open !== "off", now());
+    }
+  } catch (error) {
+    if (!(error instanceof CannotTell)) {
+      throw error;
+    }
+    log("warn", error.message);
+  }
+  await wait(RAISES_MS);
+  memory.raisedSigils(now());
+};
+
+type Moved = Map<number, { from: AlchemyPost; to: AlchemyPost }>;
+
+const moveThem = async (
+  deps: PostsDeps,
+  settings: AlchemySettings,
+  characters: readonly number[],
+  moved: Moved
+): Promise<string> => {
+  const { log, memory, now } = deps;
+  const leftOut = new Set<number>();
+  const tries = new Map<number, number>();
+  let inDoubt = 0;
+  let picked: Station | null = null;
+
+  const move = async ({ character, from, to }: Step): Promise<void> => {
+    const count = (tries.get(character) ?? 0) + 1;
+    tries.set(character, count);
+    if (count > MOST_ON_ONE) {
+      throw new CannotTell(`it was sent ${count - 1} times already`);
+    }
+    if (picked === null || postKey(picked) !== postKey(to)) {
+      picked = null;
+      await pickStation(deps, to);
+      picked = to;
+    }
+    const post = await sendCharacter(deps, character, to);
+    memory.sawPost(character, post, now());
+    if (postKey(post) !== postKey(from)) {
+      moved.set(character, {
+        from: moved.get(character)?.from ?? from,
+        to: post,
+      });
+    }
+  };
+
+  let hasMoved = false;
+  for (let round = 1; ;) {
+    const situation = await planNow(deps, settings);
+    if (typeof situation === "string") {
+      return situation;
+    }
+    const { plan } = situation;
+    const step = nextStep(situation, leftOut, picked);
+    if (step === null) {
+      if (hasMoved && round < MOST_ROUNDS) {
+        // A click that came late may have changed a row after it was read.
+        round++;
+        hasMoved = false;
+        await readPosts(deps, characters);
+        continue;
+      }
+      return plan.moves.length > 0
+        ? `${times(plan.moves.length, "character")} could not be moved`
+        : plan.because === null
+          ? "all done"
+          : POSTS_BECAUSE[plan.because];
+    }
+    hasMoved = true;
+    try {
+      await move(step);
+      inDoubt = 0;
+    } catch (error) {
+      if (!(error instanceof CannotTell)) {
+        throw error;
+      }
+      picked = null;
+      leftOut.add(step.character);
+      log(
+        "warn",
+        `leave character ${step.character + 1} out: ${error.message}`
+      );
+      inDoubt++;
+      if (inDoubt === MOST_IN_DOUBT) {
+        throw new Error(
+          `${times(inDoubt, "character")} in a row could not be moved`,
+          { cause: error }
+        );
+      }
+    }
+  }
+};
+
+/** Raises the full Sigils and moves who works elsewhere than planned. Without
+ *  a reason for either it says why and sends no input. */
+export const runPosts = async (
+  given: PostsDeps,
+  settings: AlchemySettings
+): Promise<void> => {
+  const deps = { ...given, game: watchFrozen(given.game) };
+  const { log } = deps;
+  if ((await saveToBuyBy(deps)) === null) {
+    return;
+  }
+  const first = await planNow(deps, settings);
+  if (typeof first === "string") {
+    log("warn", `no character moves: ${first}`);
+    return;
+  }
+  const { alchemy, plan, sigilsCharge, isSigilDue: isDue } = first;
+  if (plan.because === "workersUnread") {
+    log("warn", `no character moves: ${POSTS_BECAUSE.workersUnread}`);
+    return;
+  }
+  if (plan.moves.length === 0 && !isDue && sigilsCharge !== null) {
+    log(
+      "info",
+      `no character moves, and no Sigil can be full yet: ${plan.because === null ? "nothing is planned" : POSTS_BECAUSE[plan.because]}`
+    );
+    return;
+  }
+  const characters = alchemy.workers.map(({ character }) => character);
+  const moved: Moved = new Map();
+  let end = "it did not finish";
+  try {
+    await inAlchemy(deps, async (inside) => {
+      await raiseSigils(inside);
+      await readPosts(inside, characters);
+      end = await moveThem(inside, settings, characters, moved);
+    });
+  } finally {
+    // Also of a Run that was stopped or failed: they stand there.
+    const all = [...moved]
+      .filter(([, { from, to }]) => postKey(from) !== postKey(to))
+      .map(
+        ([character, { from, to }]) =>
+          `character ${character + 1} from ${postName(from)} to ${postName(to)}`
+      );
+    log(
+      "info",
+      `moved ${times(all.length, "character")}${all.length > 0 ? ` (${all.join("; ")})` : ""}: ${end}`
+    );
+  }
+};

@@ -3,11 +3,12 @@
 
 import { parseAlchemy } from "../../../../parsers/alchemy";
 import { without } from "../../../../shared/alchemy/materials";
+import { raisedSigils } from "../../../../shared/alchemy/posts";
 import {
   CLOUD_WRITE_INTERVAL_MS,
   newestCount,
 } from "../../../../shared/save-lag";
-import type { AlchemyData } from "../../../../types/alchemy";
+import type { AlchemyData, AlchemyPost } from "../../../../types/alchemy";
 import type { RawJson } from "../../../../types/raw-json";
 import type { AlchemyPriceOff, CountSeen } from "../../../../types/scripts";
 import { createSaveAge, SAVE_TRAVEL_MS } from "../../_shared/save-age";
@@ -27,6 +28,12 @@ type Seen = {
   /** Bargain Tags held, and bought since the daily reset. */
   tags: CountSeen | null;
   tagsBought: CountSeen | null;
+  /** Where the list of characters shows each: null is one it does not tell. */
+  posts: Map<number, { post: AlchemyPost | null; seenAt: number }>;
+  /** Whether lab bonus 12 is on. */
+  sigilsCharge: { isOn: boolean; seenAt: number } | null;
+  /** When the fourth tab had been open long enough to raise the full Sigils. */
+  sigilsRaisedAt: number | null;
 };
 
 const NOTHING = (): Seen => ({
@@ -35,6 +42,9 @@ const NOTHING = (): Seen => ({
   spent: [],
   tags: null,
   tagsBought: null,
+  posts: new Map(),
+  sigilsCharge: null,
+  sigilsRaisedAt: null,
 });
 
 /** Whether what was seen at `at` is newer than a Save may show. */
@@ -62,6 +72,9 @@ export const createAlchemyMemory = (
   const sawLevel = (bubble: number, level: number, now: number): void => {
     seen.levels.set(bubble, { left: level, seenAt: now });
   };
+
+  const areSigilsRaised = (builtAt: number): boolean =>
+    seen.sigilsRaisedAt !== null && isNewer(seen.sigilsRaisedAt, builtAt);
 
   return {
     /** Until when a Save can show what was done in the game. */
@@ -105,6 +118,15 @@ export const createAlchemyMemory = (
         count !== null && isNewer(count.seenAt, builtAt) ? count.left : saved;
       return {
         ...alchemy,
+        workers: alchemy.workers.map((worker) => {
+          const known = seen.posts.get(worker.character);
+          return known && isNewer(known.seenAt, builtAt)
+            ? { ...worker, post: known.post }
+            : worker;
+        }),
+        sigils: areSigilsRaised(builtAt)
+          ? raisedSigils(alchemy.sigils)
+          : alchemy.sigils,
         storage,
         discounts: {
           ...alchemy.discounts,
@@ -129,8 +151,30 @@ export const createAlchemyMemory = (
       };
     },
 
+    /** Whether lab bonus 12 is on, as the game showed it. The Save can prove
+     *  it on only, and is asked where this is null. */
+    sigilsCharge: (builtAt: number): boolean | null =>
+      seen.sigilsCharge !== null && isNewer(seen.sigilsCharge.seenAt, builtAt)
+        ? seen.sigilsCharge.isOn
+        : null,
+    /** Whether the full Sigils were raised, and the Save may not show it. */
+    areSigilsRaised,
+
     sawUpgradesLeft,
     sawLevel,
+    sawPost: (
+      character: number,
+      post: AlchemyPost | null,
+      now: number
+    ): void => {
+      seen.posts.set(character, { post, seenAt: now });
+    },
+    sawSigilsCharge: (isOn: boolean, now: number): void => {
+      seen.sigilsCharge = { isOn, seenAt: now };
+    },
+    raisedSigils: (now: number): void => {
+      seen.sigilsRaisedAt = now;
+    },
     /** As the liquid shop shows them. */
     sawTags: (
       { held, boughtToday }: { held: number; boughtToday: number },

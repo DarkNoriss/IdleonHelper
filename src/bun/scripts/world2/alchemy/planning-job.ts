@@ -12,6 +12,7 @@ import {
   type ParticleStock,
   planParticleUpgrades,
 } from "../../../../shared/alchemy/particle-upgrades";
+import type { PostsPlan } from "../../../../shared/alchemy/posts";
 import type { AlchemyData } from "../../../../types/alchemy";
 
 export type ParticlesRequest = {
@@ -30,10 +31,25 @@ export type BubblesRequest = {
   leftOut: ReadonlySet<number>;
 };
 
-export type AlchemyRequest = ParticlesRequest | BubblesRequest;
-/** For particles null when it is not known how many are left. */
-export type AnswerTo<Request extends AlchemyRequest> =
-  Request extends BubblesRequest ? BuyPlan : ParticlePlan | null;
+/** Who has to move, by the day the page plans: a liquid that Particle upgrades
+ *  lack gets one more. */
+export type PostsRequest = {
+  ask: "posts";
+  alchemy: AlchemyData;
+  wishes: AlchemyWishes;
+  particleUpgradesADay: number | null;
+  /** As the game shows it, null when it was not read. */
+  sigilsCharge: boolean | null;
+};
+
+export type AlchemyRequest = ParticlesRequest | BubblesRequest | PostsRequest;
+type Answers = {
+  /** null when it is not known how many are left. */
+  particles: ParticlePlan | null;
+  bubbles: BuyPlan;
+  posts: PostsPlan;
+};
+export type AnswerTo<Request extends AlchemyRequest> = Answers[Request["ask"]];
 export type AlchemyAnswer = AnswerTo<AlchemyRequest>;
 
 const answer = (request: AlchemyRequest): AlchemyAnswer => {
@@ -41,11 +57,18 @@ const answer = (request: AlchemyRequest): AlchemyAnswer => {
     const { goals, skipped } = request.wishes;
     return planParticleUpgrades(request.stock, { goals, skipped });
   }
-  const { alchemy, wishes, particleUpgradesADay, leftOut } = request;
+  const { alchemy, wishes, particleUpgradesADay } = request;
+  if (request.ask === "posts") {
+    return planAlchemyDay(alchemy, wishes, {
+      ...NOTHING_SEEN,
+      particleUpgradesADay,
+      sigilsCharge: request.sigilsCharge,
+    }).posts;
+  }
   return planAlchemyDay(alchemy, wishes, {
     ...NOTHING_SEEN,
     particleUpgradesADay,
-    notNormal: leftOut,
+    notNormal: request.leftOut,
   }).normal;
 };
 

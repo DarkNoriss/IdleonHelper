@@ -71,6 +71,14 @@ export const SIGIL_POSTS = [
   -404905270, 1096010025, 351022952, -1884854117, -792080201, -1455173189,
 ];
 
+/** The same in red with a mark behind it: without lab bonus 12. Game code. */
+export const SIGIL_POSTS_OFF = [
+  659066247, 1261762555, -607430417, -1873117153, 117305183, -754616519,
+  -1058802509, 918317493, -1470954053, -676519865, -200752709, 37663859,
+  -234324287, 1726397549, 1931510913, -1077815495, 69619185, 774785999,
+  -707781351, -584562324, -726850029, -1458580706, -1570651406, -221647068,
+];
+
 /** The picture beside a character's Alchemy level, 24 x 20. */
 export const LEVEL_PICTURE = 981430838;
 
@@ -95,7 +103,15 @@ export const NOTHING_PICKED = {
   liquid: -2054058895,
   /** "Tap a sigil for more info!", 66 x 14 of it: what the loot log leaves. */
   sigil: 1636258412,
+  /** The same before the first Sigil is found, "Tap the sigil in the left
+   *  corner...". Game code. */
+  firstSigil: -1123196585,
 };
+
+/** What stands there without lab bonus 12, picked or not found: "WARNING!
+ *  YOU'RE DISCONNECT AT THE LAB..." and "Unlock sigils in World 4 Nebula...",
+ *  66 x 14 of each. Game code. */
+export const NO_LAB_BONUS = [-1157959126, -1797350235];
 
 /** The four liquid cauldrons on Pay 2 Win, 24 x 12. */
 export const LIQUID_JARS = [-53771170, -277605746, -1495396376, -787109307];

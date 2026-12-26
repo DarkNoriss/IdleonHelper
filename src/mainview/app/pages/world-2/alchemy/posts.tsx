@@ -1,36 +1,22 @@
 // Sigils and posts: each Sigil's charge, and where each character works.
 import { formatDurationHours } from "@/lib/format-duration";
 import { notateNumber } from "@/lib/notateNumber";
-import { CAULDRON_NAMES } from "@/shared/alchemy/bubble-labels";
-import type { PostsPlan } from "@/shared/alchemy/posts";
+import { POSTS_BECAUSE, postName } from "@/shared/alchemy/post-words";
 import { type AlchemySettings, isPerCauldron } from "@/shared/alchemy/settings";
 import { HIGHEST_TIER, hoursToNextTier, SIGILS } from "@/shared/alchemy/sigils";
-import {
-  type AlchemyData,
-  type AlchemyPost,
-  CAULDRON_ORDER,
-} from "@/types/alchemy";
+import type { AlchemyData, AlchemyPost } from "@/types/alchemy";
 import { Cell, Heading, NumberInput, Row, Table } from "./parts";
 import type { DayState } from "./use-day";
 import {
   count,
   idle,
   joined,
-  liquidName,
   notPlanned,
   type RowText,
   UNKNOWN,
 } from "./words";
 
 const TIERS = ["Unlocked", "Boosted", "Jade", "Ethereal", "Eclectic"] as const;
-
-const BECAUSE: Record<NonNullable<PostsPlan["because"]>, string> = {
-  allPlaced: "every character already works where it would go",
-  noLabBonus: "lab bonus 12 is off, and no Sigil charges without it",
-  workersUnread: "the Save does not say where the characters work",
-  labBonusUnread:
-    "nobody has to move, as far as the Save says: it does not show whether lab bonus 12 is on, without which no Sigil charges",
-};
 
 export type SigilRow = {
   name: string;
@@ -100,19 +86,7 @@ const postText = (post: AlchemyPost | null): string => {
   if (post === null) {
     return UNKNOWN;
   }
-  if (post === "none") {
-    return "nowhere";
-  }
-  switch (post.at) {
-    case "cauldron":
-      return `${CAULDRON_NAMES[CAULDRON_ORDER[post.cauldron]!]} cauldron`;
-    case "liquid":
-      return liquidName(post.liquid);
-    case "sigil":
-      return SIGILS[post.sigil]?.name ?? UNKNOWN;
-    default:
-      return post satisfies never;
-  }
+  return postName(post);
 };
 
 export const postsText = (alchemy: AlchemyData, state: DayState): RowText => {
@@ -134,7 +108,7 @@ export const postsText = (alchemy: AlchemyData, state: DayState): RowText => {
       isIdle: false,
     };
   }
-  const why = because === null ? "" : BECAUSE[because];
+  const why = because === null ? "" : POSTS_BECAUSE[because];
   return full === 0 ? idle(why) : { now: raise, more: why, isIdle: false };
 };
 

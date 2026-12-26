@@ -1,5 +1,8 @@
 import { join } from "node:path";
-import { settingsOf } from "../../../../shared/alchemy/settings";
+import {
+  type AlchemySettings,
+  settingsOf,
+} from "../../../../shared/alchemy/settings";
 import type { AlchemyArgs } from "../../../../types/scripts";
 import { workersDir } from "../../../paths";
 import { delay } from "../../../utils/cancellation-token";
@@ -12,6 +15,7 @@ import { type BubblesDeps, runBubbles } from "./bubbles-mode";
 import { type ParticlesDeps, runParticles } from "./particles-mode";
 import type { AlchemyRequest } from "./planning-job";
 import { createAlchemyPlanning, PLANNING_WORKER_FILE } from "./planning-thread";
+import { type PostsDeps, runPosts } from "./posts-mode";
 import type { AlchemyLog } from "./way-in";
 
 const log: AlchemyLog = (level, msg) => {
@@ -25,6 +29,15 @@ const log: AlchemyLog = (level, msg) => {
   }
 };
 
+type Deps = ParticlesDeps & BubblesDeps & PostsDeps;
+
+const MODES: Readonly<
+  Record<
+    AlchemyArgs[0],
+    (deps: Deps, settings: AlchemySettings) => Promise<void>
+  >
+> = { particles: runParticles, bubbles: runBubbles, posts: runPosts };
+
 /**
  * The Alchemy Script (#685); its mode is the first Run arg, the page's settings
  * the second. A mode the player starts ignores its job's switch and keeps every
@@ -37,7 +50,7 @@ export default defineScript<AlchemyArgs, undefined>({
   startsOver: always,
   onGameRestarted: () => alchemyMemory.forgetGame(),
   run: async ({ game, token, save, args: [mode, settings] }) => {
-    if (mode !== "particles" && mode !== "bubbles") {
+    if (!Object.hasOwn(MODES, mode)) {
       log("error", `unknown mode "${String(mode)}"`);
       return undefined;
     }
@@ -46,7 +59,7 @@ export default defineScript<AlchemyArgs, undefined>({
       log,
     });
     try {
-      const deps: ParticlesDeps & BubblesDeps = {
+      const deps: Deps = {
         game,
         save,
         log,
@@ -58,10 +71,7 @@ export default defineScript<AlchemyArgs, undefined>({
         plan: <Request extends AlchemyRequest>(request: Request) =>
           planning.answer(request, token),
       };
-      await (mode === "particles" ? runParticles : runBubbles)(
-        deps,
-        settingsOf(settings)
-      );
+      await MODES[mode](deps, settingsOf(settings));
     } finally {
       planning.dispose();
     }

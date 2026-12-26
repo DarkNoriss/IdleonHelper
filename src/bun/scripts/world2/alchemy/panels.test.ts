@@ -264,12 +264,16 @@ describe.skipIf(!hasBackend())("the panels of Alchemy", () => {
       expect(await readOpenSigil(on(`sigil-${sigil}`))).toBe(sigil);
     }
     expect(await readOpenSigil(on("p2w-none"))).toBe("none");
+    expect(await readOpenSigil(on("p2w-first-sigil"))).toBe("none");
+    expect(await readOpenSigil(on("p2w-lab-off"))).toBe("off");
+    expect(await readOpenSigil(on("p2w-no-sigils"))).toBe("off");
     expect(await readOpenSigil(on("p2w-covered"))).toBeNull();
     expect(await readOpenSigil(on("closed"))).toBeNull();
   });
 
   test("reads every character's post and the page", async () => {
     expect(await readCharacterList(on("characters-1"))).toEqual({
+      sigilsCharge: true,
       page: 1,
       rows: [
         { at: "sigil", sigil: 0 },
@@ -281,6 +285,7 @@ describe.skipIf(!hasBackend())("the panels of Alchemy", () => {
       ],
     });
     expect(await readCharacterList(on("characters-2"))).toEqual({
+      sigilsCharge: null,
       page: 2,
       rows: [
         { at: "liquid", liquid: 0 },
@@ -293,12 +298,14 @@ describe.skipIf(!hasBackend())("the panels of Alchemy", () => {
     });
   });
 
-  test("cannot tell a Sigil in red, nor a list that is not there", async () => {
+  test("tells by a Sigil in red that lab bonus 12 is off, and no list that is not there", async () => {
     expect(await readCharacterList(on("characters-red"))).toEqual({
+      sigilsCharge: false,
       page: 3,
-      rows: [null, "none", "empty", "empty", "empty", "empty"],
+      rows: [{ at: "sigil", sigil: 11 }, "none", "empty", "empty", "empty", "empty"],
     });
     expect(await readCharacterList(on("closed"))).toEqual({
+      sigilsCharge: null,
       page: null,
       rows: [null, null, null, null, null, null],
     });
