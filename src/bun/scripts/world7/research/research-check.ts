@@ -225,7 +225,8 @@ export const createResearchCheck = (
         research.builtAt() > 0 &&
         seen.levelAgrees &&
         seen.pointsAgree &&
-        (await isDone(takeRate(seen.total)))
+        // Not taken: a Lens moved by hand since the Save makes it a wrong one.
+        (await isDone(multiplierBy(seen.total)))
       ) {
         return null;
       }
