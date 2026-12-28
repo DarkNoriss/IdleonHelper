@@ -569,6 +569,39 @@ describe("a move that takes another Lens than the one meant", () => {
     ).toHaveLength(3);
   });
 
+  test("is looked out for no farther once a Save showed where it lies", async () => {
+    for (const isSeen of [false, true]) {
+      const run = real(false);
+      run.state.open = true;
+      let lenses = run.state.lenses.map((lens) => ({ ...lens }));
+      const account = { ...ACCOUNT, lenses };
+      const player = createPlayer(run.deps, () => {});
+      player.begin({ account, multiplier: MULTIPLIER });
+      for (const [slot, to] of [
+        [5, 1],
+        [7, 23],
+      ] as const) {
+        run.state.pointed.length = 0;
+        const step = checkedStep(
+          { account, multiplier: MULTIPLIER },
+          [lenses],
+          { slot, kind: "opticalMonocle", from: null, to }
+        );
+        const played = await player.play(lenses, step);
+        expect(played.ok).toBe(true);
+        ({ lenses } = played);
+        if (isSeen) {
+          player.sawMoves();
+        }
+      }
+      // The line of the Lens dropped before is read for the second press.
+      const looks = run.state.pointed.filter(
+        ({ x, y }) => x === SHOPPING_OYSETER.x && y === SHOPPING_OYSETER.y
+      );
+      expect([isSeen, looks.length]).toEqual([isSeen, isSeen ? 0 : 1]);
+    }
+  });
+
   test("that no line shows is seen in a Save", async () => {
     const run = sim({ multiplier: MULTIPLIER * 1e9, lenses, layout });
     run.saves.length = 0;
@@ -1166,15 +1199,63 @@ describe("a drag the game loses", () => {
     expect(warnings(run)).toEqual([]);
   });
 
-  test("whose release the game gets to after the next click is dropped again, with no Save", async () => {
+  test("whose release the game gets to after the next click is placed all the same, with no Save", async () => {
+    // Four moves and the drops again. From 600 ms on the mouse is back on the
+    // target, for the read of its panel, so the late release lands there.
+    const sent = {
+      start: { 350: 6, 500: 6, 700: 4, 1000: 4 },
+      target: { 350: 5, 500: 5, 700: 4, 1000: 4 },
+    };
     for (const drew of ["start", "target"] as const) {
-      for (const ms of [350, 500, 700, 1000]) {
+      for (const ms of [350, 500, 700, 1000] as const) {
         const run = sim({ drags: ["stalled"], stall: { ms, drew } });
         await runLenses(run.deps);
         expect([drew, ms, run.where()]).toEqual([drew, ms, PLANNED]);
+        expect([drew, ms, run.drags().length]).toEqual([
+          drew,
+          ms,
+          sent[drew][ms],
+        ]);
         expect(run.logs.join()).not.toContain("plan again");
       }
     }
+  });
+
+  test("whose release the game gets to with the mouse on another Observation is seen there, and moved on", async () => {
+    // With the total over 1e9 a Kaleidoscope is told by the panel of a neighbour, where the
+    // mouse is 600 ms after the drop.
+    const slot = RESEARCH.lenses.findIndex(
+      ({ kind }) => kind === "kaleidoscope"
+    );
+    // That neighbour, 20, has a free place: one of its Glasses lies on 0.
+    const glass = RESEARCH.lenses.findIndex(
+      ({ observation }) => observation === 20
+    );
+    const lenses = RESEARCH.lenses.map((lens, i) =>
+      i === glass ? { ...lens, observation: 0 } : lens
+    );
+    const layout = lenses.map(({ kind, observation }, i) => ({
+      kind,
+      observation: i === slot ? 12 : observation,
+    }));
+    const seenOn = new Set<number | null>();
+    const run = sim({
+      multiplier: MULTIPLIER * 100,
+      lenses,
+      layout,
+      drags: ["stalled"],
+      stall: { ms: 700, drew: "target" },
+      onCall: (_, now) => seenOn.add(now.lenses[slot]!.observation),
+    });
+    run.saves.push(60_000, 60_000);
+    await runLenses(run.deps);
+    expect(seenOn).toEqual(new Set([14, 20]));
+    expect(run.state.pushedOut).toBe(0);
+    expect(run.logs.join()).toContain("plan again");
+    expect(run.drags()).toHaveLength(4);
+    expect(run.where()).toEqual(
+      layout.map(({ kind, observation }) => `${kind![0]}${observation}`).sort()
+    );
   });
 
   test("in both plans still leaves no Lens off every Observation", async () => {
@@ -1393,6 +1474,16 @@ describe("a Research screen that Escape does not close", () => {
     );
     expect(keys(run)).toEqual([]);
     expect(run.drags()).toEqual([]);
+  });
+
+  test("that opens late, while the desk is looked for, gets no key either", async () => {
+    // The game gets to the click on the desk in the next try's look for it.
+    for (const opensLate of [6000, 8000, 12_000]) {
+      const run = sim({ opensLate });
+      await runLenses(run.deps);
+      expect([opensLate, run.state.keysOverIt]).toEqual([opensLate, 0]);
+      expect(run.where()).toEqual(PLANNED);
+    }
   });
 
   test("nor the first clicks on its EXIT is opened anew at the next try", async () => {

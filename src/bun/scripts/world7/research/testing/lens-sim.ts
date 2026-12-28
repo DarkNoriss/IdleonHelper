@@ -71,6 +71,9 @@ export type LensSimOptions = {
   stepsToDesk?: number;
   /** The Research screen stays open on Escape (seen live, #550). */
   ignoresEscape?: boolean;
+  /** How late the first click on the desk opens it, in ms; the desk is out of
+   *  view until then. */
+  opensLate?: number;
   /** Clicks on its EXIT that do nothing, the first ones. */
   lostExitClicks?: number;
   /** What every plan of all the Lenses places; the real plan when left out. */
@@ -86,6 +89,8 @@ export type LensSimState = {
   grabbed: number[];
   /** Clicks and mouse moves on the open Research screen, but its EXIT. */
   pointed: Point[];
+  /** Keys sent while the Research screen was open. */
+  keysOverIt: number;
   /** Clicks that took a Lens off its place. */
   clickedLenses: number;
   /** Lenses a drop on a full Observation pushed out. */
@@ -99,11 +104,21 @@ export const createLensSim = (options: LensSimOptions) => {
     multiplier: options.multiplier,
     grabbed: [],
     pointed: [],
+    keysOverIt: 0,
     clickedLenses: 0,
     pushedOut: 0,
   };
   const drags = [...(options.drags ?? [])];
   let { stepsToDesk = 0, lostExitClicks = 0 } = options;
+  let { opensLate = 0 } = options;
+  let opensAt: number | null = null;
+  /** Opens the screen when its late click is due. */
+  const openWhenDue = () => {
+    if (opensAt !== null && base.deps.now() >= opensAt) {
+      opensAt = null;
+      state.open = true;
+    }
+  };
   let mouse: Point = { x: 0, y: 0 };
   /** The game goes by the move before the last one (seen live). */
   let lastMove = mouse;
@@ -271,11 +286,13 @@ export const createLensSim = (options: LensSimOptions) => {
         if (!isOurs) {
           return inner.look(target);
         }
+        openWhenDue();
         return perTarget(target, ({ image }) => {
           const at = image.endsWith("exit")
             ? state.open && { x: 922, y: EXIT_Y }
             : image.endsWith("desk_left") &&
               !state.open &&
+              opensAt === null &&
               stepsToDesk <= 0 &&
               base.state.map === TOWN && { x: DESK.x - 31, y: DESK.y - 30 };
           return at ? [{ point: at, score: 1 }] : [];
@@ -299,10 +316,14 @@ export const createLensSim = (options: LensSimOptions) => {
           point.x === DESK.x &&
           point.y === DESK.y
         ) {
-          state.open = true;
+          opensAt = base.deps.now() + opensLate;
+          opensLate = 0;
+          openWhenDue();
         }
       },
       key: async (key, o) => {
+        openWhenDue();
+        state.keysOverIt += state.open ? 1 : 0;
         await inner.key(key, o);
         if (key === Key.LEFT && base.state.map === TOWN && !state.open) {
           stepsToDesk--;

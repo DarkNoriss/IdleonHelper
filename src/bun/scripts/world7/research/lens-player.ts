@@ -718,6 +718,7 @@ export const createPlayer = (
     sawMoves: (): void => {
       untold.clear();
       elsewhere.clear();
+      justDropped = null;
     },
     /** The ways the Lenses can lie that a line can tell apart: a line must hold
      *  in all of them. */
