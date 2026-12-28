@@ -1,5 +1,6 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import type { GridShape } from "@/types/research";
+import { PLAN_MULTIPLIER } from "./lens-plan";
 import { expPerHour, lensSum, type ResearchAccount } from "./rules";
 import {
   layoutFault,
@@ -15,6 +16,7 @@ import {
   SCREEN_RATE,
   withOwners,
 } from "./testing/known-account";
+import * as weekModule from "./week-plan";
 
 const FROM = RESEARCH.shapes.slice(0, 4);
 const MICROSQUARE = 2;
@@ -87,6 +89,25 @@ describe("placing the Grid shapes", () => {
       [1, "place"],
     ]);
     expect(job.planned).toEqual([0]);
+  });
+
+  it("plays the moves of the plan itself, which was scored over the 7 days", () => {
+    const plan = weekModule.planWeekShapes({
+      account: KNOWN,
+      multiplier: PLAN_MULTIPLIER,
+      shapes: FROM,
+    });
+    const [move] = plan.moves;
+    // No account tried has a plan whose moves today's rate would choose anew.
+    const spy = spyOn(weekModule, "planWeekShapes").mockReturnValue({
+      ...plan,
+      moves: [{ ...move!, kind: "aside" }, move!],
+    });
+    try {
+      expect(ask().moves.map(({ kind }) => kind)).toEqual(["aside", "place"]);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("plays a given layout whatever it earns", () => {

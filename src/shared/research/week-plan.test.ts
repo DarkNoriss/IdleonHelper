@@ -189,6 +189,36 @@ describe("the Runs it names, played once in their order", () => {
   );
 });
 
+it("can name three Runs, and never more than four", () => {
+  // Some Grid squares thrown back to level 0, and the shapes on the others.
+  let state = 3 * 104_729 + 7;
+  const next = (below: number) => {
+    state = (state * 1_103_515_245 + 12_345) % 2 ** 31;
+    return Math.floor((state / 2 ** 31) * below);
+  };
+  const few = ofFewLenses(3);
+  const squares = KNOWN.squares.map((square) =>
+    next(3) === 0 || square.level < 1
+      ? { ...square, level: 0, shape: null }
+      : square
+  );
+  const observations = few.observations.map((one) => ({
+    ...one,
+    insightLevel: next(25),
+  }));
+  const input = inputOf(
+    { ...few, squares, observations },
+    { multiplier: PLAN_MULTIPLIER }
+  );
+  const three = planWeek(input);
+  expect(three.whole.order).toEqual(["shapes", "lenses", "shapes"]);
+  const two = planWeek(input, 2);
+  expect(two.whole.order.length).toBeLessThanOrEqual(2);
+  expect(two.whole.in7Days!).toBeLessThan(three.whole.in7Days!);
+  // No account tried needs a fourth.
+  expect(planWeek(input, 9).whole).toEqual(three.whole);
+});
+
 describe("a Lens outside the Lens panel", () => {
   const glass = FEW.lenses.findIndex(({ kind }) => kind === "magnifyingGlass");
   const lyingAt = (x: number) =>

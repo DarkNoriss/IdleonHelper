@@ -23,7 +23,12 @@ import {
   type ResearchAccount,
   type ResearchBonus,
 } from "./rules";
-import { planShapes, type ShapePlan, type ShapePlanInput } from "./shape-plan";
+import {
+  planShapes,
+  type ShapeGoal,
+  type ShapePlan,
+  type ShapePlanInput,
+} from "./shape-plan";
 import { OBSERVATIONS } from "./tables";
 
 /** How far ahead the best layout looks. */
@@ -54,7 +59,11 @@ export type WeekLenses = Gains & {
   moves: number;
 };
 
-export type WeekShapes = Gains & ShapePlan;
+export type WeekShapes = Gains &
+  ShapePlan & {
+    /** What its moves were scored by. */
+    goal: ShapeGoal;
+  };
 
 /** The parts of a layout, one for each job that places it. */
 export const LAYOUT_PARTS = ["lenses", "shapes"] as const;
@@ -243,8 +252,9 @@ const plannerFor = ({ account: given, multiplier, shapes }: ShapePlanInput) => {
   /** The Grid shapes planned for the Lenses as they lie. Best by the score of
    *  the 7 days and best for today are both played, and one that earns more
    *  than the present one is the plan. */
-  const planOfShapes = once((from): ShapePlan | null => {
-    let best: ShapePlan | null = null;
+  type Scored = ShapePlan & Pick<WeekShapes, "goal">;
+  const planOfShapes = once((from): Scored | null => {
+    let best: Scored | null = null;
     let most = earned(from);
     for (const goal of ["7 days", "today"] as const) {
       const plan = planShapes(
@@ -257,7 +267,7 @@ const plannerFor = ({ account: given, multiplier, shapes }: ShapePlanInput) => {
         value > most &&
         isWorth(value, earned(from))
       ) {
-        best = plan;
+        best = { ...plan, goal };
         most = value;
       }
     }
@@ -331,6 +341,7 @@ const shapesOf = (
     asPlanned: true,
     proven: true,
     shortest: true,
+    goal: "7 days" as const,
   };
   return {
     ...plan,
@@ -352,7 +363,10 @@ export const planWeekShapes = (input: ShapePlanInput): WeekShapes => {
  * the shortest way to the most Research EXP, within the least gain worth a
  * move, is the plan.
  */
-export const planWeek = (input: ShapePlanInput): WeekPlan => {
+export const planWeek = (
+  input: ShapePlanInput,
+  mostRuns = MOST_RUNS
+): WeekPlan => {
   const planner = plannerFor(input);
   const { present, allLenses, earned, moveLenses, moveShapes, isMoved } =
     planner;
@@ -363,7 +377,7 @@ export const planWeek = (input: ShapePlanInput): WeekPlan => {
     const ways: Way[] = [];
     let at = present;
     let part = first;
-    while (ways.length < MOST_RUNS) {
+    while (ways.length < mostRuns) {
       const next = part === "lenses" ? moveLenses(at) : moveShapes(at);
       if (!isMoved(part, at, next)) {
         break;

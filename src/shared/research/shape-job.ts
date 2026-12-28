@@ -5,12 +5,7 @@
 import type { GridShape, GridSquare } from "@/types/research";
 import { additiveChange, outsideOf } from "./additive-part";
 import { PLAN_MULTIPLIER } from "./lens-plan";
-import {
-  expPerHour,
-  type OutsideMultiplier,
-  owned,
-  type ResearchAccount,
-} from "./rules";
+import { type OutsideMultiplier, owned, type ResearchAccount } from "./rules";
 import {
   findMoves,
   plannedOwners,
@@ -19,6 +14,7 @@ import {
   type ShapeMove,
   waitingPlaces,
 } from "./shape-moves";
+import { scoreOf } from "./shape-plan";
 import {
   canPress,
   playSteps,
@@ -27,7 +23,7 @@ import {
   touchedSquares,
 } from "./shapes";
 import { type Point, SHAPES } from "./tables";
-import { planWeekShapes } from "./week-plan";
+import { planWeekShapes, type WeekShapes } from "./week-plan";
 
 /** The Grid shape of every square, by index. */
 export type Owners = readonly (number | null)[];
@@ -284,16 +280,18 @@ export const planShapeJob = ({
     offeredAgain: new Set(offeredAgain),
   };
   let to: readonly GridShape[];
+  let plan: WeekShapes | null = null;
   if (layout === null) {
-    const plan = planWeekShapes({
+    const best = planWeekShapes({
       account,
       multiplier: PLAN_MULTIPLIER,
       shapes,
     });
-    if (plan.moves.length === 0) {
+    if (best.moves.length === 0) {
       return { kind: "place", moves: [], places: [...shapes], planned: [] };
     }
-    to = plan.shapes;
+    plan = best;
+    to = best.shapes;
   } else {
     to = shapes.map(({ angle }, i) => ({
       x: layout[i]!.x,
@@ -301,10 +299,18 @@ export const planShapeJob = ({
       angle,
     }));
   }
-  const { moves } = findMoves(
-    { squares, from: shapes, to, offeredAgain: start.offeredAgain },
-    (of) => expPerHour({ ...account, squares: of }, PLAN_MULTIPLIER).value
-  );
+  // The plan's own moves end where the alert measured. Only a square that was
+  // offered since the Save needs another way, by the same score.
+  const { moves } =
+    plan !== null && offeredAgain.length === 0
+      ? plan
+      : findMoves(
+          { squares, from: shapes, to, offeredAgain: start.offeredAgain },
+          scoreOf(
+            { account, multiplier: PLAN_MULTIPLIER },
+            plan?.goal ?? "today"
+          ).of
+        );
   // With nothing to move, none goes away and back either.
   if (
     moves.length > 0 &&

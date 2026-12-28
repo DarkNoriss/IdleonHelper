@@ -70,7 +70,7 @@ export type ShapeGoal = "7 days" | "today";
  *  Insight is worth is worked out once, for the present owners. It then grows
  *  with the Research multiplier and with square 93, which gives a level of
  *  Insight its EXP. */
-const scoreOf = (
+export const scoreOf = (
   { account, multiplier }: LensPlanInput,
   goal: ShapeGoal
 ): Score => {
