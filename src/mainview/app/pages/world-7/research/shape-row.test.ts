@@ -3,11 +3,11 @@ import { afterAll, describe, expect, it, spyOn } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { type LayoutAnswer, planJob } from "@/shared/research/plan";
-import * as planModule from "@/shared/research/shape-plan";
 import {
   KNOWN_BONUSES,
   MULTIPLIER,
 } from "@/shared/research/testing/known-account";
+import * as planModule from "@/shared/research/week-plan";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
 import { type ResearchGlance, readGlance } from "./glance";
 import type { LayoutView } from "./layout-switch";
@@ -82,7 +82,7 @@ describe("the Grid shapes row", () => {
     const page = text(render(planned()));
     expect(page).toContain("Move 1 of 4 Grid shapes, in 1 step");
     expect(page).toMatch(
-      /at once \+0\.46% EXP · in 30 days \+0\.\d+% EXP \(estimate\)/
+      /at once \+0\.46% EXP · over 7 days \+0\.\d+% EXP \(estimate\), if left alone/
     );
     const { x, y } = ANSWER.shapes.moves[0]!.to;
     expect(page).toContain(
@@ -184,7 +184,7 @@ describe("the Grid shapes row", () => {
           shapes: shapePlaces,
           squares: [...INPUT.account.squares],
           atOnce: 0,
-          in30Days: 0,
+          in7Days: 0,
         })
       )
     );
@@ -209,7 +209,7 @@ describe("planning the Grid shapes off the page's thread", () => {
   afterAll(() => planner.dispose());
 
   it("plans nothing in the render", () => {
-    const plan = spyOn(planModule, "planShapesAlone");
+    const plan = spyOn(planModule, "planWeekShapes");
     try {
       render(planned());
       renderToStaticMarkup(
@@ -238,7 +238,7 @@ describe("planning the Grid shapes off the page's thread", () => {
       shapes: INPUT.shapes.slice(0, 1),
     };
     const here = planJob(small);
-    const plan = spyOn(planModule, "planShapesAlone");
+    const plan = spyOn(planModule, "planWeekShapes");
     try {
       expect(await planner.ask(small)).toEqual(here);
       expect(plan).not.toHaveBeenCalled();
@@ -252,7 +252,7 @@ describe("the shapes mode's button", () => {
   it("says which Lenses it plans for", () => {
     const row = text(render(planned()));
     expect(row).toContain(SHAPES_LABEL);
-    expect(row).toContain("it plans for the Lenses as they lie now");
+    expect(row).toContain("for the Lenses as they lie now");
     expect(row).not.toContain("nothing to do now");
   });
 
@@ -284,6 +284,6 @@ describe("a measured Additive part", () => {
       answer: planJob({ ...INPUT, additiveMeasured: true }),
     });
     expect(text(html)).not.toContain(now);
-    expect(text(html)).toMatch(/in 30 days \+0\.\d+% EXP(?! \(estimate)/);
+    expect(text(html)).toMatch(/over 7 days \+0\.\d+% EXP(?! \(estimate)/);
   });
 });

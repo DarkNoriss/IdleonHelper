@@ -50,17 +50,17 @@ export const shapePlanText = (
     return null;
   }
   const { additiveMeasured, shapes: planned } = plan.answer;
-  const { moves, atOnce, in30Days, missing } = planned;
+  const { moves, atOnce, in7Days, missing } = planned;
   if (moves.length === 0) {
     return {
       now: "Every Grid shape stays",
-      more: `no other layout is worth 0.1% more${missing.length > 0 ? `, with ${count(missing.length, "bonus", "bonuses")} counted as 0` : ""}`,
+      more: `no other layout earns 0.1% more over 7 days${missing.length > 0 ? `, with ${count(missing.length, "bonus", "bonuses")} counted as 0` : ""}`,
     };
   }
   const touched = new Set(moves.map(({ shape }) => shape)).size;
   return {
     now: `Move ${touched} of ${count(shapes.length, "Grid shape")}, in ${count(moves.length, "step")}`,
-    more: `at once ${gainText(atOnce, missing.length > 0, decimals(atOnce))} · in 30 days ${gainText(in30Days, !additiveMeasured || missing.length > 0, decimals(in30Days))}`,
+    more: `at once ${gainText(atOnce, missing.length > 0, decimals(atOnce))} · over 7 days ${gainText(in7Days, !additiveMeasured || missing.length > 0, decimals(in7Days))}, if left alone`,
   };
 };
 
@@ -122,7 +122,7 @@ export const shapeNotes = (
   );
   note(
     moving && !additiveMeasured,
-    "Over 30 days it is an estimate: the Additive part of the Research multiplier is not measured yet."
+    "Over the 7 days it is an estimate: the Additive part of the Research multiplier is not measured yet."
   );
   note(
     missing.length > 0,

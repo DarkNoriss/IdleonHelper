@@ -1,7 +1,7 @@
 // The Research page's words for the Lens plan.
-import type { LensPlan } from "@/shared/research/lens-plan";
 import type { LayoutAnswer } from "@/shared/research/plan";
 import type { PlacedLens } from "@/shared/research/rules";
+import type { WeekLenses } from "@/shared/research/week-plan";
 import type { ResearchGlance } from "./glance";
 import { arrivalsOf } from "./lens-changes";
 import type { LensPlanState } from "./use-lens-plan";
@@ -17,11 +17,11 @@ export const gainText = (
     ? "from nothing"
     : `${percentText(gain, decimals)} EXP${estimate ? " (estimate)" : ""}`;
 
-/** Today's gain rests on what one Kaleidoscope adds alone; that over 30 days
+/** Today's gain rests on what one Kaleidoscope adds alone; that over 7 days
  *  also on the Additive part, a guess until a Run measures it (ADR 0051). */
 const gainsText = ({ lenses, additiveMeasured }: LayoutAnswer): string => {
-  const { atOnce, in30Days, missing } = lenses;
-  return `at once ${gainText(atOnce, missing.length > 0)} · in 30 days ${gainText(in30Days, !additiveMeasured || missing.length > 0)}, if left alone`;
+  const { atOnce, in7Days, missing } = lenses;
+  return `at once ${gainText(atOnce, missing.length > 0)} · over 7 days ${gainText(in7Days, !additiveMeasured || missing.length > 0)}, if left alone`;
 };
 
 const list = (names: readonly string[]): string =>
@@ -31,14 +31,14 @@ const list = (names: readonly string[]): string =>
 
 export const whyText = (
   before: readonly PlacedLens[],
-  { lenses, atOnce }: LensPlan
+  { lenses, atOnce }: WeekLenses
 ): string => {
   const raised = arrivalsOf(before, lenses, "opticalMonocle");
   const glasses = arrivalsOf(before, lenses, "magnifyingGlass");
   const kaleidoscopes = arrivalsOf(before, lenses, "kaleidoscope");
   const parts = [
     raised.length > 0
-      ? `Optical Monocles go to ${list(raised)}, where more Insight is worth most over 30 days`
+      ? `Optical Monocles go to ${list(raised)}, where more Insight is worth most over the 7 days`
       : "",
     glasses.length > 0 ? `Magnifying Glasses go to ${list(glasses)}` : "",
     kaleidoscopes.length > 0
@@ -65,7 +65,7 @@ export const lensPlanText = (
     ? {
         now: "Every Lens stays",
         more: observations.some(({ found, open }) => found && open)
-          ? "no layout earns 0.1% more without lowering today's EXP per hour"
+          ? "no layout earns 0.1% more over 7 days"
           : "no Observation found is open, so there is no place for one",
       }
     : {

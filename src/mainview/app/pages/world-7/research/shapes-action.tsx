@@ -18,7 +18,7 @@ const nothingText = (
   }
   const { shapes: planned, additiveMeasured } = plan.answer;
   return planned.moves.length === 0 && additiveMeasured
-    ? "nothing to do now: every Grid shape is in its place. A Run would at most look at the rate"
+    ? "nothing to do now: every Grid shape is in its place. A Run would at most measure the Additive part"
     : null;
 };
 
@@ -38,10 +38,10 @@ export const ShapesAction = ({
       {button}
       <span className="min-w-[260px] flex-1 font-mono text-[10.5px] leading-[1.5] text-text-dim">
         {nothing !== null && <span className="block">{nothing}</span>}
-        it plans for the Lenses as they lie now. Once per app start it may also
-        move one Grid shape away and back, to measure the Additive part of the
-        Research multiplier. It takes the active character to the World 7 town,
-        where it stays with AUTO off
+        it places the Grid shapes that earn the most over the next 7 days, for
+        the Lenses as they lie now. First it moves one Grid shape away and back,
+        to measure the Additive part of the Research multiplier. It takes the
+        active character to the World 7 town, where it stays with AUTO off
       </span>
     </div>
   );

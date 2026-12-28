@@ -3,24 +3,23 @@
  * `lenses` and `shapes` jobs would do for the Save, on plain data.
  */
 import { type BuyPlan, planBuys, pointsToSpend } from "./buy-plan";
-import { forecastOnce, type LensPlan, planLenses } from "./lens-plan";
 import type { ResearchBonus } from "./rules";
+import type { ShapePlanInput } from "./shape-plan";
 import {
-  type LongShapePlan,
-  planShapesAlone,
-  type ShapePlanInput,
-} from "./shape-plan";
+  planWeekLenses,
+  planWeekShapes,
+  type WeekLenses,
+  type WeekShapes,
+} from "./week-plan";
 
 export type LayoutAnswer = {
-  lenses: LensPlan & {
-    /** The change of the Research EXP earned in 30 days, as a share; null when
-     *  nothing is earned without it. */
-    in30Days: number | null;
+  /** For the Grid shapes as they lie. */
+  lenses: WeekLenses & {
     /** Bonuses counted as 0. */
     missing: ResearchBonus[];
   };
   /** For the Lenses as they lie. */
-  shapes: LongShapePlan;
+  shapes: WeekShapes;
   /** Whether the Additive part is measured (#415). */
   additiveMeasured: boolean;
 };
@@ -45,11 +44,11 @@ export type PlanAnswer = LayoutAnswer & { buys: BuyAnswer };
 const LEVELS_AHEAD = 10;
 
 export const planJob = (input: PlanJobInput): PlanAnswer => {
-  const { once } = planLenses(input);
+  const shapes = planWeekShapes(input);
   const points = pointsToSpend(input.account, input.hiddenPoints);
   return {
-    lenses: { ...once, ...forecastOnce(input, once) },
-    shapes: planShapesAlone(input),
+    lenses: { ...planWeekLenses(input), missing: shapes.missing },
+    shapes,
     additiveMeasured: input.additiveMeasured,
     buys: {
       points,

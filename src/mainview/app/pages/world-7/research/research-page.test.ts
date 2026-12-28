@@ -5,7 +5,6 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import * as parserModule from "@/parsers/research";
 import * as buyModule from "@/shared/research/buy-plan";
-import * as planModule from "@/shared/research/lens-plan";
 import { assumedMultiplier } from "@/shared/research/lens-plan";
 import {
   type BuyAnswer,
@@ -13,7 +12,8 @@ import {
   planJob,
 } from "@/shared/research/plan";
 import { lensSum } from "@/shared/research/rules";
-import { SQUARES } from "@/shared/research/tables";
+import { OBSERVATIONS, SQUARES } from "@/shared/research/tables";
+import * as planModule from "@/shared/research/week-plan";
 import type { ResearchBuy, ResearchTripState } from "@/types/scripts";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
 import { BUY_LABEL } from "./buy-action";
@@ -430,40 +430,58 @@ describe("the Lens plan", () => {
         .split("data-observation=")
         .find((tile) => tile.includes(`title="${name}:`))!
         .match(/title="Optical Monocle"/g)?.length ?? 0;
-    expect(on("today", "Shopping Oyseter")).toBe(0);
-    expect(on("after", "Shopping Oyseter")).toBe(2);
-    expect(on("today", "Ominous Signage")).toBe(2);
-    expect(on("after", "Ominous Signage")).toBe(0);
+    const monocles = (
+      lenses: readonly { kind: unknown; observation: number | null }[]
+    ) =>
+      OBSERVATIONS.map(
+        (_, o) =>
+          lenses.filter(
+            ({ kind, observation }) =>
+              kind === "opticalMonocle" && observation === o
+          ).length
+      );
+    const [today, after] = [
+      monocles(inputOf().account.lenses),
+      monocles(ANSWER.lenses.lenses),
+    ];
+    const [from, to] = [-1, 1].map((change) =>
+      today.findIndex((n, o) => Math.sign(after[o]! - n) === change)
+    );
+    for (const o of [from!, to!]) {
+      const { name } = OBSERVATIONS[o]!;
+      expect(on("today", name)).toBe(today[o]!);
+      expect(on("after", name)).toBe(after[o]!);
+    }
   });
 
-  it("gives its gains at once and in 30 days, and why", () => {
+  it("gives its gains at once and over 7 days, and why", () => {
     const page = text(
       render(saveText(), "lenses", {
         plan: planned({
-          lenses: { ...ANSWER.lenses, in30Days: 0.048, missing: ["jelly7"] },
+          lenses: {
+            ...ANSWER.lenses,
+            atOnce: -0.01,
+            in7Days: 0.048,
+            missing: ["jelly7"],
+          },
         }),
       })
     );
-    expect(page).toContain("Move 4 of 14 Lenses");
+    expect(page).toContain(`Move ${ANSWER.lenses.moves} of 14 Lenses`);
     expect(page).toContain(
-      "at once +0% EXP (estimate) · in 30 days +4.8% EXP (estimate), if left alone"
+      "at once −1% EXP (estimate) · over 7 days +4.8% EXP (estimate), if left alone"
     );
-    expect(page).toContain("Today's EXP per hour never drops by this plan");
+    expect(page).toContain(
+      "the layout that earns the most over the next 7 days"
+    );
     expect(page).toContain("1 bonus counts as 0: Jelly 7");
-    expect(page).not.toContain("Not proven best");
+    expect(page).toContain("lower at first on purpose");
   });
 
   it("marks today's gain as an estimate too while a bonus it needs is missing", () => {
     const page = text(render(saveText(), "lenses", { plan: planned() }));
     expect(ANSWER.lenses.missing).toContain("emporium46");
     expect(page).toMatch(/at once \+[\d.]+% EXP \(estimate\)/);
-  });
-
-  it("says that it is not proven best when the search stopped", () => {
-    const lenses = { ...ANSWER.lenses, proven: false };
-    expect(
-      text(render(saveText(), "lenses", { plan: planned({ lenses }) }))
-    ).toContain("Not proven best");
   });
 
   it("says that every Lens stays when nothing is worth a move", () => {
@@ -669,7 +687,7 @@ describe("planning off the page's thread", () => {
   afterAll(() => planner.dispose());
 
   it("plans nothing in the render", () => {
-    const plan = spyOn(planModule, "planLenses");
+    const plan = spyOn(planModule, "planWeekLenses");
     const buy = spyOn(buyModule, "planBuys");
     try {
       render(saveText(), "lenses", { plan: planned() });
@@ -704,7 +722,7 @@ describe("planning off the page's thread", () => {
     const here = planJob(small);
     expect(here.lenses.moves).toBe(3);
     await planner.ask(small); // the worker is up
-    const plan = spyOn(planModule, "planLenses");
+    const plan = spyOn(planModule, "planWeekLenses");
     const buy = spyOn(buyModule, "planBuys");
     try {
       expect(await planner.ask(small)).toEqual(here);
@@ -797,18 +815,18 @@ describe("reading the Save off the page's thread", () => {
 });
 
 describe("the lenses mode's button", () => {
-  it("says its rule", () => {
+  it("says what it places", () => {
     const row = text(render()).replace(/\s+/g, " ");
     expect(row).toContain(LENSES_LABEL);
-    expect(row).toContain("today's EXP per hour never drops");
+    expect(row).toContain("the Lenses that earn the most over the next 7 days");
   });
 
   it("says when it would do nothing", () => {
     const stays = planned({ lenses: { ...ANSWER.lenses, moves: 0 } });
     const page = (plan: LensPlanState) =>
       text(render(saveText(), "lenses", { plan }));
-    expect(page(stays)).toContain("by its rule every Lens stays");
-    expect(page(planned())).not.toContain("by its rule every Lens stays");
+    expect(page(stays)).toContain("every Lens is in its place");
+    expect(page(planned())).not.toContain("every Lens is in its place");
   });
 });
 

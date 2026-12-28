@@ -79,8 +79,7 @@ const planned = (lensMoves: number, shapeMoves: number): LensPlanState => {
         lenses: readGlance(saveText())!.saved!.account.lenses,
         moves: lensMoves,
         atOnce: 0,
-        proven: true,
-        in30Days: 0,
+        in7Days: 0,
         missing: [],
       },
       shapes: {
@@ -90,7 +89,7 @@ const planned = (lensMoves: number, shapeMoves: number): LensPlanState => {
           to: { x: 0, y: 0 },
         })),
         atOnce: 0,
-        in30Days: 0,
+        in7Days: 0,
         missing: [],
       },
       buys: { points: null, buys: [], passedOver: [], unknown: [] },

@@ -25,17 +25,11 @@ const PlanWords = ({
         <p className="text-foreground">{whyText(before, lenses)}.</p>
       )}
       <p>
-        Today's EXP per hour never drops by this plan, and only the Optical
-        Monocles are placed for later.
+        It is the layout that earns the most over the next 7 days, placed once
+        and left alone.
       </p>
-      {!lenses.proven && (
-        <p className="text-warn">
-          Not proven best: the search stopped at its limit, and this is the best
-          layout it found.
-        </p>
-      )}
       {lenses.moves > 0 && unsure !== "" && (
-        <p>Over 30 days it is an estimate: {unsure}.</p>
+        <p>Over the 7 days it is an estimate: {unsure}.</p>
       )}
     </div>
   );
