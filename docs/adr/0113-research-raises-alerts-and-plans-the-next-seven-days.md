@@ -20,6 +20,10 @@ A **Dashboard alert** is plain data: its id, its words, and the **Runs** that cl
 
 An alert is raised only when its Runs can clear it. A point that no square takes, sparkles that did not come into view today or whose map could not be selected, and work for a character that cannot teleport to it (a teleport bane, or a form) raise none: a player would start a Run for nothing, and a general Auto would do so for ever. After a Run moved, bought or rolled, its alert waits for a **Save** written after that.
 
+An **Observation trip** that ends without a roll leaves out what it could not do, so its alert does not come back for the same end: all it could go for when no TELEPORT works, and one **Observation** when its map or the map on the way cannot be selected, when the character does not get there, or when no roll there counts. That holds until the daily reset. Where another map can change it (no TELEPORT, the map on the way, rolls that do not count) it also ends once a newer **Save** has the character elsewhere. The **Save**'s count of teleports left is not known, so the map stands for it.
+
+A world map that does not read says nothing of any map. The Run ends as failed, leaves nothing out, and its alert stands. So **whoever starts Scripts from alerts later must not play an alert again whose Run has just failed**: it waits for a **Save** in which something changed. That is not built here, since nothing plays an alert yet.
+
 **A Lens outside the Lens panel** is one no Script can take (ADR 0112): only the player can move it. The plan holds it where it is, for the alert, the page and the job alike, so no gain counts on it. The dashboard says it as a **note**, with the kind and the place. A note is not an alert and names no Run, so nothing that plays alerts can go round on it.
 
 ## The best layout
@@ -36,11 +40,11 @@ A prototype on the known account (branch `prototype/research-seven-days`; modell
 
 - The best layout earns 5.3 % more in 7 days than the present one, and three of four starts led to the same total. The search from the 30-day plan did not: it stuck at 14 % less.
 - One search takes about 1.6 s, so it runs in the worker only (ADR 0014).
-- Placed once, the layout stays within 2 % of the best for about 6 days. After that a new plan gains 1.8 to 2.5 %, up and down from one **Save** to the next.
+- Placed once, the layout stays within 2 % of the best for about 6 days. After that a new plan gains 1.8 to 2.5 %, up and down from one **Save** to the next. This was measured with the true multiplier, before the one input, and is not measured again. By the gain the app says now, the alert comes on day 3 (2.1 %) and stands from then on (1.6 to 3.0 % up to day 14).
 
 ## Considered
 
-- **A plain 2 % limit.** Rejected: from about day 6 the gain swings around 2 %, and the alert would come and go.
+- **A plain 2 % limit.** Rejected: once it is near 2 % the gain swings around 2 %, and the alert would come and go.
 - **The 30-day forecast on the Research page**, or a 7-day one. Removed: it counted on **Lenses** planned again every day. Each row says what its move gains in 7 days.
 - **Until the next Research level**, not a week. Rejected: that time changes with every **Save**.
 - **The 7 days planned again every day**, as ADR 0056 did over 30. Rejected: it counts on moves that nobody makes.
