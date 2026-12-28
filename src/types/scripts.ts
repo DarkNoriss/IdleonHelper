@@ -7,6 +7,7 @@ import type { ConstructionSettings } from "@/shared/construction/settings";
 import type { Total } from "@/shared/construction/totals";
 import type { ListedCog } from "@/shared/construction/trash-list";
 import type { DailyAutoState } from "@/shared/daily-auto";
+import type { DashboardAlertsState } from "@/shared/dashboard-alerts";
 import type { DueListState } from "@/shared/due-list";
 import type { FreezeState } from "@/shared/freeze";
 import type {
@@ -464,6 +465,7 @@ export type QueueSnapshot = {
 export type AppState = {
   /** What there is to do in the game now and next (#674). */
   dueList: DueListState;
+  dashboardAlerts: DashboardAlertsState;
   /** The Daily Auto and how the steps of the Game day went (#675). */
   dailyAuto: DailyAutoState;
   queue: QueueSnapshot;

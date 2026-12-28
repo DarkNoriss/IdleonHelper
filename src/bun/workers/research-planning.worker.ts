@@ -5,8 +5,8 @@
 import { errorMessage } from "@/shared/error-message";
 import { planBuys } from "@/shared/research/buy-plan";
 import { planLensJob } from "@/shared/research/lens-job";
+import { researchLook } from "@/shared/research/look";
 import { planShapeJob } from "@/shared/research/shape-job";
-import { planWeek } from "@/shared/research/week-plan";
 import type {
   PlanningMessage,
   PlanningReply,
@@ -25,8 +25,8 @@ const answerOf = (request: ResearchRequest): unknown => {
     return planLensJob(request);
   }
   switch (request.job) {
-    case "week":
-      return planWeek(request.input);
+    case "look":
+      return researchLook(request);
     case "buys":
       return planBuys(request.input);
     case "shapes":

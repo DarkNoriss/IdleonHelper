@@ -222,6 +222,11 @@ const createBuyWork = (
         throw new ScreenDisagrees(lacks());
       }
     }
+    memory.sawPoints(
+      character,
+      { ...account, level: seen.researchLevel },
+      seen.points
+    );
     log("info", `${pointsText(seen.points)} left on screen`);
     return seen;
   };

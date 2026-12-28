@@ -28,3 +28,10 @@ export const createSaveAge = () => {
     return had.at;
   };
 };
+
+/** When a Save came to the app: the same game data can come again hours later
+ *  (#408), and the times of a Save count from when it was new. */
+export const receivedAtOf = (
+  { lastUpdated, receivedAt }: SaveSnapshot,
+  builtAt: number
+): number => (builtAt > 0 ? builtAt : (lastUpdated ?? receivedAt));

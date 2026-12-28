@@ -11,11 +11,13 @@ import type {
   LensJobRequest,
 } from "../../../../shared/research/lens-job";
 import type {
+  ResearchLook,
+  ResearchLookRequest,
+} from "../../../../shared/research/look";
+import type {
   ShapeJob,
   ShapeJobRequest,
 } from "../../../../shared/research/shape-job";
-import type { ShapePlanInput } from "../../../../shared/research/shape-plan";
-import type { WeekPlan } from "../../../../shared/research/week-plan";
 import {
   createPlanningThread,
   type PlanningThread,
@@ -29,13 +31,10 @@ export type ResearchRequest =
   | LensJobRequest
   | ShapeJobRequest
   | BuysRequest
-  | WeekRequest;
+  | ResearchLookRequest;
 
 /** Asks what the Research Points go to (#790). */
 export type BuysRequest = { job: "buys"; input: BuyPlanInput };
-
-/** Asks for the best layout over 7 days (#787). */
-export type WeekRequest = { job: "week"; input: ShapePlanInput };
 
 type Options = {
   readonly workerPath: string | URL;
@@ -68,11 +67,12 @@ export const createBuyPlanning = (
     answerInPlace: null,
   });
 
-/** The same worker, for the best layout. */
-export const createWeekPlanning = (
+/** The same worker, for the Dashboard alerts (#791). */
+export const createLookThread = (
   options: Options
-): PlanningThread<WeekRequest, WeekPlan> =>
-  createPlanningThread<WeekRequest, WeekPlan>({
+): PlanningThread<ResearchLookRequest, ResearchLook> =>
+  createPlanningThread<ResearchLookRequest, ResearchLook>({
     ...options,
     answerInPlace: null,
+    workerName: "Dashboard alerts",
   });

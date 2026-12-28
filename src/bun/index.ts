@@ -1,6 +1,7 @@
 import Electrobun, { BrowserWindow, BuildConfig, Utils } from "electrobun/bun";
 import { errorMessage } from "../shared/error-message";
 import { viewDevPort, viewDevUrl } from "../shared/view-dev-port";
+import { appAlerts } from "./alerts/index";
 import { stopBackend } from "./backend/index";
 import { isDevBuild } from "./build-info";
 import { startDevTools, stopDevTools } from "./dev/index";
@@ -119,6 +120,7 @@ logger.log("Electrobun app starting");
 registerAllScripts(allScripts);
 bringBackAutos();
 startDueList();
+appAlerts.start();
 
 // Dev-only tooling: never started in an installed (canary/stable) build.
 if (isDevBuild()) {

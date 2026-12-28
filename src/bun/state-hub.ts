@@ -4,6 +4,7 @@ import { getViewRpc } from "./main-window";
 
 const state: AppState = {
   dueList: { kind: "noSave" },
+  dashboardAlerts: { kind: "noSave" },
   dailyAuto: {
     isOn: false,
     problem: null,

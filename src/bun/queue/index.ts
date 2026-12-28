@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { Utils } from "electrobun/bun";
+import { appAlerts } from "../alerts/index";
 import {
   getConnectionStatus,
   liveGameControl,
@@ -122,7 +123,10 @@ export const queueEngine = createAutosQueue(
         keptAutos?.lose(itemId);
       }
     },
-    onRunEnded: (run) => dueList.runEnded(run),
+    onRunEnded: (run) => {
+      dueList.runEnded(run);
+      appAlerts.runEnded(run);
+    },
     watchRun: queueFreeze.watchRun,
     transcript: {
       begin: beginRun,

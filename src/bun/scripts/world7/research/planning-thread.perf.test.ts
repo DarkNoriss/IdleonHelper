@@ -5,6 +5,8 @@
 // clock.
 
 import { afterAll, expect, test } from "bun:test";
+import sampleSave from "../../../../../docs/game-data/sample-save.json";
+import type { ResearchLookRequest } from "../../../../shared/research/look";
 import {
   KNOWN,
   MULTIPLIER,
@@ -12,9 +14,9 @@ import {
 } from "../../../../shared/research/testing/known-account";
 import { createCancellationToken } from "../../../utils/cancellation-token";
 import {
+  createLookThread,
   createResearchPlanning,
   createShapePlanning,
-  createWeekPlanning,
 } from "./planning-thread";
 
 /** ADR 0014: the most the Bun main thread computes in one go. */
@@ -29,11 +31,11 @@ const options = {
 };
 const planning = createResearchPlanning(options);
 const shapePlanning = createShapePlanning(options);
-const weekPlanning = createWeekPlanning(options);
+const lookThread = createLookThread(options);
 afterAll(() => {
   planning.dispose();
   shapePlanning.dispose();
-  weekPlanning.dispose();
+  lookThread.dispose();
 });
 
 /** The longest the main thread did not answer while it waited. */
@@ -87,14 +89,21 @@ test("the main thread keeps answering while the Grid shapes are planned", async 
   expect(hold).toBeLessThan(BUDGET_MS);
 });
 
-test("the main thread keeps answering while the best layout is planned", async () => {
-  const input = {
-    account: KNOWN,
-    multiplier: MULTIPLIER,
-    shapes: RESEARCH.shapes.slice(0, 4),
+test("the main thread keeps answering while the Dashboard alerts are worked out", async () => {
+  // Padded to 5 MB: a real Save holds far more than Research.
+  const text = JSON.stringify({
+    ...sampleSave,
+    data: { ...sampleSave.data, Padding: Array(1_000_000).fill(1234) },
+  });
+  const request: ResearchLookRequest = {
+    job: "look",
+    text,
+    receivedAt: 1,
+    now: 2,
+    seen: { rate: null, additive: null, hidden: null, trip: null },
   };
   const hold = await longestHold(() =>
-    weekPlanning.answer({ job: "week", input }, createCancellationToken())
+    lookThread.answer(request, createCancellationToken())
   );
   expect(hold).toBeLessThan(BUDGET_MS);
 }, 60_000);

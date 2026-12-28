@@ -74,6 +74,8 @@ export const createShapeMemory = (
       const { moved } = own(character);
       return moved === null ? 0 : moved.at + SAVE_TRAVEL_MS;
     },
+    /** When the last move was made; 0 for none. */
+    sentAt: (): number => state?.moved?.at ?? 0,
     /** A move is about to be sent (`sure` false), or was checked. */
     moved: (
       character: number,

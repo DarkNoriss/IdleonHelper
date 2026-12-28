@@ -1,0 +1,37 @@
+import type { ScriptMap } from "@/types/scripts";
+// The Dashboard alerts as the main process publishes them (#781, ADR 0113).
+// An alert is plain data: what it says, and the Runs that clear it. Whoever
+// starts Scripts from alerts needs to know nothing of the feature behind one.
+import type { NavigationPage } from "../mainview/app/page-ids";
+
+/** A Run that anyone can start as it is. */
+export type ScriptRun = {
+  [K in keyof ScriptMap]: {
+    readonly scriptId: K;
+    readonly args: ScriptMap[K]["args"];
+  };
+}[keyof ScriptMap];
+
+export type DashboardAlert = {
+  readonly id: string;
+  readonly title: string;
+  readonly text: string;
+  readonly page: NavigationPage;
+  /** What clears it, in the order to play them. */
+  readonly runs: readonly [ScriptRun, ...ScriptRun[]];
+};
+
+export type DashboardAlertsState =
+  | { readonly kind: "noSave" }
+  /** The first Save is being looked at. */
+  | { readonly kind: "checking" }
+  /** They could not be worked out; the next Save is another try. */
+  | { readonly kind: "failed" }
+  | {
+      readonly kind: "ready";
+      /** When the app got the Save they are by, by our clock. */
+      readonly receivedAt: number;
+      /** A newer Save, or what a Run learned, is being looked at. */
+      readonly isUpdating: boolean;
+      readonly alerts: readonly DashboardAlert[];
+    };

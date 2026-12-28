@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
+import { JOB_LABELS } from "@/shared/research/job-labels";
 import { NO_TRIP_TEXT } from "@/shared/research/trip";
 import type { TripNow } from "./trip-now";
 
-export const TRIP_LABEL = "use all rolls: a roll cannot be taken back";
+export const TRIP_LABEL = JOB_LABELS.observations;
 
 /** The trip's button, what it does, and why it would do nothing now. The
  *  Script decides by the newest Save, so the button stays usable. */

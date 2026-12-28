@@ -47,6 +47,8 @@ export const createLensMemory = (
         ? { lenses: saved.lenses, sure: true }
         : drags;
     },
+    /** When the last drag was sent; 0 for none. */
+    sentAt: (): number => drags?.at ?? 0,
     /** The first time a Save can show the last drag. */
     shownFrom: (): number => (drags === null ? 0 : drags.at + SAVE_TRAVEL_MS),
     /** A drag is about to be sent (`sure` false), or was checked. */

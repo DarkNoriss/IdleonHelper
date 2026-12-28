@@ -75,6 +75,8 @@ export const createTripMemory = (
     /** Whether a Save built at `builtAt` shows every roll that was sent. */
     isSure: (builtAt: number): boolean =>
       lastRollAt === null || builtAt > lastRollAt + SAVE_TRAVEL_MS,
+    /** When the last roll was sent; 0 for none. */
+    sentAt: (): number => lastRollAt ?? 0,
     /** The first time a Save can show the last roll. */
     shownFrom: (): number =>
       lastRollAt === null ? 0 : lastRollAt + SAVE_TRAVEL_MS,

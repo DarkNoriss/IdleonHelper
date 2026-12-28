@@ -11,6 +11,7 @@ import {
 } from "@/shared/daily-allowance";
 import { useIsSignedIn } from "@/store/connection";
 import { useNavigationStore } from "@/store/navigation.ts";
+import { AlertsBlock } from "./alerts-block";
 import { DailyAuto } from "./daily-auto";
 import { DailyBlock } from "./daily-block";
 import { DueBlock } from "./due-block";
@@ -33,6 +34,7 @@ const Dashboard = () => {
   const queue = useMainState("queue");
   const minehead = useMainState("minehead");
   const dueList = useMainState("dueList");
+  const alerts = useMainState("dashboardAlerts");
   const activity = useMainState("freeze")?.activity ?? null;
   const running = queue?.runningItem ?? null;
   const engineState = queue?.engineState ?? "idle";
@@ -103,6 +105,7 @@ const Dashboard = () => {
         <Stat label="last-run" value={lastRun ?? "—"} />
       </div>
       <UnfinishedBlock game={minehead?.unfinished ?? null} open={setPage} />
+      <AlertsBlock open={setPage} state={alerts} />
       <DailyBlock
         daily={
           daily &&

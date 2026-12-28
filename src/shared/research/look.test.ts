@@ -1,0 +1,173 @@
+// What the Dashboard alerts read of a Save (#791), and what they say of it.
+import { describe, expect, test } from "bun:test";
+import sampleSave from "../../../docs/game-data/sample-save.json";
+import { researchAlerts } from "./alerts";
+import { type ResearchLookRequest, researchLook } from "./look";
+
+const NOW = 1_800_000_000_000;
+type Research = number[][];
+
+/** Few Observations found, so that a plan is quick; the rolled ones are left
+ *  as the Sample Save has them. */
+const saveText = (
+  change: (research: Research) => void = () => {},
+  data: Record<string, unknown> = {}
+): string => {
+  const research = JSON.parse(sampleSave.data.Research) as Research;
+  change(research);
+  return JSON.stringify({
+    ...sampleSave,
+    data: { ...sampleSave.data, Research: JSON.stringify(research), ...data },
+  });
+};
+const look = (
+  text: string,
+  seen: Partial<ResearchLookRequest["seen"]> = {},
+  now = NOW
+) =>
+  researchLook({
+    job: "look",
+    text,
+    receivedAt: NOW - 1000,
+    now,
+    seen: { rate: null, additive: null, hidden: null, trip: null, ...seen },
+  });
+const alertsOf = (...args: Parameters<typeof look>) =>
+  researchAlerts(look(...args), {
+    isShown: () => true,
+    layoutStands: false,
+  });
+/** No Lens in the Save: no layout to plan. */
+const noLens = (research: Research) => {
+  research[7]![7] = 0;
+};
+const hidden = (points: number) => ({ hidden: { character: 2, points } });
+const at = (research: Research, spare: number) => {
+  // Levels given back, so that the formula has points left by itself.
+  for (let i = 0, left = spare; left > 0; i++) {
+    const less = i === 110 ? 0 : Math.min(left, research[0]![i]!);
+    research[0]![i]! -= less;
+    left -= less;
+  }
+};
+
+describe("Research Points", () => {
+  test("are none while the Save does not say how many are left", () => {
+    expect(look(saveText(noLens)).points).toBeNull();
+  });
+
+  test("are counted once the screen showed those the Save hides", () => {
+    const [alert] = alertsOf(saveText(noLens), hidden(21));
+    expect(alert).toEqual({
+      id: "research.points",
+      title: "Research Points to spend",
+      text: expect.stringMatching(
+        /^11 Research Points left, and a Grid square can take one\. Start "buy the Grid squares/
+      ),
+      page: "world7/research",
+      runs: [{ scriptId: "world7.research.research", args: ["buy"] }],
+    });
+    expect(alertsOf(saveText(noLens), hidden(0))).not.toContainEqual(
+      expect.objectContaining({ id: "research.points" })
+    );
+  });
+
+  test("of another character say nothing", () => {
+    const other = { hidden: { character: 3, points: 11 } };
+    expect(look(saveText(noLens), other).points).toBeNull();
+  });
+
+  test("are the least there are while a bonus is missing", () => {
+    const { points } = look(
+      saveText((research) => {
+        noLens(research);
+        at(research, 40);
+      })
+    );
+    expect(points).toMatchObject({ isLeast: true });
+    expect(points!.count).toBeGreaterThan(0);
+  });
+
+  test("raise nothing when no square takes one", () => {
+    const full = saveText((research) => {
+      noLens(research);
+      research[0] = research[0]!.map(() => 20);
+    });
+    expect(look(full, hidden(5000)).points).toBeNull();
+  });
+});
+
+describe("Observations", () => {
+  const { observations } = look(saveText(noLens));
+
+  test("name the rolls and what can be reached", () => {
+    expect(observations).toEqual({ rolls: 8, reachable: [26, 27, 28] });
+    expect(
+      alertsOf(saveText(noLens)).find(({ id }) => id.endsWith("observations"))
+    ).toMatchObject({
+      title: "Observation rolls left",
+      text: expect.stringContaining(
+        "8 rolls left today, and the way is open to Coralcave Coral, Unblinking Eye, Monster Decoy"
+      ),
+      runs: [{ scriptId: "world7.research.research", args: ["observations"] }],
+    });
+  });
+
+  test("raise nothing without a roll, or a way the Save knows", () => {
+    const spent = saveText((research) => {
+      noLens(research);
+      research[7]![2] = 0;
+    });
+    expect(look(spent).observations).toBeNull();
+    expect(
+      look(saveText(noLens, { KLA_2: undefined })).observations
+    ).toBeNull();
+  });
+
+  test("leave out sparkles not seen today, until the reset", () => {
+    const notSeen = [26, 27, 28].map((observation) => ({
+      observation,
+      until: NOW + 1000,
+    }));
+    const trip = { rolls: null, found: [], notSeen };
+    expect(look(saveText(noLens), { trip }).observations).toBeNull();
+    const some = { ...trip, notSeen: notSeen.slice(1) };
+    expect(look(saveText(noLens), { trip: some }).observations).toEqual({
+      rolls: 8,
+      reachable: [26],
+    });
+    expect(look(saveText(noLens), { trip }, NOW + 2000).observations).toEqual(
+      observations
+    );
+  });
+});
+
+describe("a Save with nothing to say", () => {
+  test("raises nothing", () => {
+    expect(alertsOf(JSON.stringify({ data: {} }))).toEqual([]);
+    const levels = [...sampleSave.data.Lv0_2];
+    levels[20] = 0;
+    expect(alertsOf(saveText(noLens, { Lv0_2: levels }))).toEqual([]);
+  });
+
+  test("nor one whose character has not opened World 7", () => {
+    const kills = JSON.parse(sampleSave.data.KLA_2) as number[][];
+    const closed = kills.map((map) => map.map(() => 5));
+    expect(
+      alertsOf(
+        saveText(undefined, { KLA_2: JSON.stringify(closed) }),
+        hidden(11)
+      )
+    ).toEqual([]);
+  });
+});
+
+test("the layout names the parts that move, and what it gains", () => {
+  const { layout } = look(
+    saveText((research) => {
+      research[2] = research[2]!.map((found, o) => (o < 11 ? found : 0));
+    })
+  );
+  expect(layout!.parts).toContain("lenses");
+  expect(layout!.gain).toBeGreaterThan(0.02);
+});

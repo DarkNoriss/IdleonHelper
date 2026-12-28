@@ -338,3 +338,6 @@ export const NO_TRIP_TEXT: Record<NoTrip, string> = {
     "the character is in its Tempest or Arcanist form, which changes the maps it can go to",
   "no-map": "no map of a missing Observation can be reached now",
 };
+
+/** Where the Research desk is. */
+export const RESEARCH_WORLD = 7;

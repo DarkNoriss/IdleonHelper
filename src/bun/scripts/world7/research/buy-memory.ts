@@ -28,13 +28,15 @@ export const createBuyMemory = (
       ? state
       : { character, bought: new Map(), unsureAt: null };
 
+  const lastBuyAt = (): number =>
+    Math.max(0, ...[...(state?.bought.values() ?? [])].map(({ at }) => at));
+
   return {
+    /** When UPGRADE was clicked last; 0 for never. */
+    sentAt: (): number => Math.max(lastBuyAt(), state?.unsureAt ?? 0),
     /** A Run begins: what an earlier one bought is for a newer Save to say. */
     newRun: (): void => {
-      const last = Math.max(
-        0,
-        ...[...(state?.bought.values() ?? [])].map(({ at }) => at)
-      );
+      const last = lastBuyAt();
       state = state && {
         ...state,
         unsureAt:

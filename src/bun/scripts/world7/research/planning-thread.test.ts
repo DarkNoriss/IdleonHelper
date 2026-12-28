@@ -2,9 +2,13 @@
 // without a clock (ADR 0043): a spy counts what the main thread plans.
 
 import { afterAll, describe, expect, spyOn, test } from "bun:test";
+import sampleSave from "../../../../../docs/game-data/sample-save.json";
+import * as parserModule from "../../../../parsers/research";
 import * as buyModule from "../../../../shared/research/buy-plan";
 import * as jobModule from "../../../../shared/research/lens-job";
 import type { LensJobRequest } from "../../../../shared/research/lens-job";
+import type { ResearchLookRequest } from "../../../../shared/research/look";
+import * as lookModule from "../../../../shared/research/look";
 import * as shapeJobModule from "../../../../shared/research/shape-job";
 import type { ShapeJobRequest } from "../../../../shared/research/shape-job";
 import {
@@ -20,9 +24,9 @@ import {
 } from "../../../utils/cancellation-token";
 import {
   createBuyPlanning,
+  createLookThread,
   createResearchPlanning,
   createShapePlanning,
-  createWeekPlanning,
 } from "./planning-thread";
 
 const request: LensJobRequest = {
@@ -141,22 +145,38 @@ test("the buys are planned off the thread, as in place", async () => {
   }
 });
 
-test("the best layout is planned off the thread, as in place", async () => {
-  const input = {
-    account: withFewFound(KNOWN),
-    multiplier: MULTIPLIER,
-    shapes: RESEARCH.shapes.slice(0, 4),
+test("the Dashboard alerts' look at a Save is off the thread, as in place", async () => {
+  const research = JSON.parse(sampleSave.data.Research) as number[][];
+  research[2] = research[2]!.map((found, o) => (o < 11 ? found : 0));
+  const request: ResearchLookRequest = {
+    job: "look",
+    text: JSON.stringify({
+      ...sampleSave,
+      data: { ...sampleSave.data, Research: JSON.stringify(research) },
+    }),
+    receivedAt: 1,
+    now: 2,
+    seen: { rate: null, additive: null, hidden: null, trip: null },
   };
-  const inPlace = weekModule.planWeek(input);
-  const spy = spyOn(weekModule, "planWeek");
-  const week = createWeekPlanning(options);
+  const inPlace = lookModule.researchLook(request);
+  expect(inPlace.layout).not.toBeNull();
+  const spies = [
+    spyOn(lookModule, "researchLook"),
+    spyOn(weekModule, "planWeek"),
+    spyOn(parserModule, "parseResearch"),
+  ];
+  const alerts = createLookThread(options);
   try {
-    expect(
-      await week.answer({ job: "week", input }, createCancellationToken())
-    ).toEqual(inPlace);
-    expect(spy).not.toHaveBeenCalled();
+    expect(await alerts.answer(request, createCancellationToken())).toEqual(
+      inPlace
+    );
+    for (const spy of spies) {
+      expect(spy).not.toHaveBeenCalled();
+    }
   } finally {
-    spy.mockRestore();
-    week.dispose();
+    for (const spy of spies) {
+      spy.mockRestore();
+    }
+    alerts.dispose();
   }
 });

@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
+import { JOB_LABELS } from "@/shared/research/job-labels";
 import type { ResearchGlance } from "./glance";
 import type { LensPlanState } from "./use-lens-plan";
 
-export const SHAPES_LABEL = "place the Grid shapes once";
+export const SHAPES_LABEL = JOB_LABELS.shapes;
 
 /** Why a Run would do nothing now; null when it may do something, or the page
  *  cannot tell. */

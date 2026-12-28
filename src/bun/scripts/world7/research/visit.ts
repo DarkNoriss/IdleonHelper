@@ -16,8 +16,7 @@ export type VisitDeps = AwayDeps & {
   keepFrame: KeepFrame;
 };
 
-/** The world the Research screen is opened in. */
-export const RESEARCH_WORLD = 7;
+export { RESEARCH_WORLD } from "../../../../shared/research/trip";
 const OPEN_TRIES = 3;
 const DESK_POLL_MS = 500;
 const DESK_POLLS = 10;

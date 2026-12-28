@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
+import { JOB_LABELS } from "@/shared/research/job-labels";
 import type { LensPlanState } from "./use-lens-plan";
 import { count } from "./words";
 
-export const BUY_LABEL = "buy the Grid squares: a point cannot be taken back";
+export const BUY_LABEL = JOB_LABELS.buy;
 
 const whatItDoes = (plan: LensPlanState, levels: number): string => {
   if (plan.kind === "planning") {

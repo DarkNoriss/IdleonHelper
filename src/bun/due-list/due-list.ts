@@ -6,7 +6,7 @@ import { errorMessage } from "../../shared/error-message";
 import type { AppState } from "../../types/scripts";
 import type { RunEnd } from "../queue/run-asks";
 import type { SaveHolder, SaveSnapshot } from "../save/save-holder";
-import { createSaveAge } from "../scripts/_shared/save-age";
+import { createSaveAge, receivedAtOf } from "../scripts/_shared/save-age";
 import { type AutoResult, isAutoMode } from "../scripts/define-script";
 import { createCancellationToken } from "../utils/cancellation-token";
 import { composeEntry, type EndedRun, isShown } from "./compose";
@@ -355,10 +355,3 @@ export const createDueList = (deps: DueListDeps) => {
     },
   } as const;
 };
-
-/** The app may get the same game data again hours later (#408), and the times
- *  of a Save count from when it was new. */
-const receivedAtOf = (
-  { lastUpdated, receivedAt }: SaveSnapshot,
-  builtAt: number
-): number => (builtAt > 0 ? builtAt : (lastUpdated ?? receivedAt));

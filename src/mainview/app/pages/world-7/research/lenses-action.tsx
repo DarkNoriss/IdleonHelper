@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
+import { JOB_LABELS } from "@/shared/research/job-labels";
 import type { LensPlanState } from "./use-lens-plan";
 
-export const LENSES_LABEL = "place the Lenses once";
+export const LENSES_LABEL = JOB_LABELS.lenses;
 
 /** The button of the `lenses` mode, and its rule. The Script plans by the newest
  *  Save, so the button stays usable. */
