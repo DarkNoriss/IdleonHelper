@@ -151,7 +151,7 @@ export const NOT_ON_TRIP_TEXT: Record<NotOnTrip, string> = {
   closed: "the active character has not opened the way to it",
   "no-way": "the map it must come from is not open to the active character",
   "not-seen":
-    "a trip today could not get there, see the sparkles or roll: left out until the reset, or until the character is on another map when that can help",
+    "a trip today could not get there, see the sparkles or roll: left out until the reset",
 };
 
 export type MissingOne = {

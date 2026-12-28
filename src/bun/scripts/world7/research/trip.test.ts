@@ -425,6 +425,24 @@ describe("no trip", () => {
     expect(run.input()).toHaveLength(sent);
     expect(run.logs.at(-1)).toBe("info: no trip: no roll left today");
   });
+
+  test("by a Save that says no roll is left ends the alert too, however soon it came", async () => {
+    const run = sim({ outcomes: ["miss", "lost", "lost", "lost"] });
+    await failing(run, "stopped counting");
+    // The player used the other two, and the Save came a minute later.
+    run.state.rolls = 0;
+    run.saves.push(60_000);
+    const { receivedAt } = (await run.deps.save.waitForNewer(0, {
+      timeoutMs: 60_000,
+    }))!;
+    const left = () =>
+      seenNow({ rollsLeft: 0, receivedAt }, run.published.trip, run.deps.now())
+        .rollsLeft;
+    expect(left()).toBe(2);
+    await runObservationTrip(run.deps);
+    expect(run.logs.at(-1)).toBe("info: no trip: no roll left today");
+    expect(left()).toBe(0);
+  });
 });
 
 test("after an app start no roll is repeated, though the Save still has them", async () => {

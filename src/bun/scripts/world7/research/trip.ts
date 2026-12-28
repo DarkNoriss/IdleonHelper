@@ -204,6 +204,10 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       }
     }
     const reason = nothingToDo(plan);
+    if (reason === "no-rolls") {
+      // The alert would go on by a count that an earlier Run saw.
+      memory.sawRolls(0, now(), resetAt());
+    }
     return reason === null ? null : NO_TRIP_TEXT[reason];
   };
 
