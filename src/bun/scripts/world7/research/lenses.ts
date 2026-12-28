@@ -95,8 +95,10 @@ export const createLensWork = (
 
   const player = createPlayer(deps, (lenses, sure) => {
     hasDragged = true;
-    memory.dragged(lenses, now(), sure && untold.length === 0);
+    memory.dragged(lenses, now(), sure && untold.length === 0 && !hasFailed);
   });
+  /** A move of the plan failed, so its Lens may be anywhere. */
+  let hasFailed = false;
 
   const askPlan = (
     multiplier: number | null,
@@ -189,6 +191,7 @@ export const createLensWork = (
     onlyLoose = false
   ): Promise<Played> => {
     untold = [];
+    hasFailed = false;
     const job = await askPlan(multiplier, onlyLoose);
     if (job.steps.length === 0) {
       if (!onlyLoose) {
@@ -202,17 +205,48 @@ export const createLensWork = (
     }
     let { lenses } = research.lenses();
     movesLeft = job.steps.length;
+    /** Slots of the Lenses that lay over another one and wait to go back. */
+    const aside = new Set<number>();
+    /** Ends the plan, with those Lenses back on their Observations: after the
+     *  last plan of a Run nothing else puts them there. */
+    const giveUp = async (
+      failed: StepFailure,
+      from: number
+    ): Promise<StepFailure> => {
+      hasFailed = true;
+      let { expected } = failed;
+      for (const step of job.steps.slice(from)) {
+        if (step.aside !== "back" || !aside.has(step.slot)) {
+          continue;
+        }
+        log(
+          "info",
+          `${stepText(step)}: it was put aside for the move that failed`
+        );
+        const result = await player.play(expected, step);
+        ({ expected } = result.ok
+          ? { expected: result.lenses }
+          : { expected: result.expected });
+        moved += result.ok ? 1 : 0;
+      }
+      return { ...failed, expected };
+    };
     for (const [i, step] of job.steps.entries()) {
       log("info", `move ${i + 1} of ${job.steps.length}: ${stepText(step)}`);
       if (buildsOnUntold(lenses, step)) {
         const failed = await seeUntold(lenses);
         if (failed !== null) {
-          return failed;
+          return giveUp(failed, i);
         }
       }
       const result = await player.play(lenses, step);
       if (!result.ok) {
-        return result;
+        return giveUp(result, i + 1);
+      }
+      if (step.aside === "out") {
+        aside.add(step.slot);
+      } else {
+        aside.delete(step.slot);
       }
       ({ lenses } = result);
       movesLeft--;

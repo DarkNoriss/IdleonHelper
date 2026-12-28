@@ -35,6 +35,10 @@ export type CheckedStep = LensStep & {
   arrives: LineCheck | null;
   /** The panel it leaves: whether it is still there. */
   leaves: LineCheck | null;
+  /** With this Lens on its target: whether an alike Lens still lies where it
+   *  came from (`after`) or came in its place (`gone`). null when no line can
+   *  tell, or none is there. */
+  twin: LineCheck | null;
 };
 
 export type LensJobRequest = {
@@ -140,12 +144,18 @@ const checksOf = (
   now: readonly Lens[],
   after: readonly Lens[],
   step: LensStep
-): Pick<CheckedStep, "arrives" | "leaves"> => {
+): Pick<CheckedStep, "arrives" | "leaves" | "twin"> => {
   if (multiplier === null) {
-    return { arrives: null, leaves: null };
+    return { arrives: null, leaves: null, twin: null };
   }
-  const nowhere = now.map((lens, slot) =>
-    slot === step.slot ? { ...lens, observation: null } : lens
+  const without = (lenses: readonly Lens[], gone: number): Lens[] =>
+    lenses.map((lens, slot) =>
+      slot === gone ? { ...lens, observation: null } : lens
+    );
+  const nowhere = without(now, step.slot);
+  const twin = now.findIndex(
+    ({ kind, observation }, slot) =>
+      slot !== step.slot && kind === step.kind && observation === step.from
   );
   const isShown = ({ observation }: Line): boolean =>
     observation === null ||
@@ -153,7 +163,8 @@ const checksOf = (
       Boolean(account.observations[observation]?.found));
   const first = (
     observation: number | null,
-    isTold: (check: LineCheck) => boolean
+    isTold: (check: LineCheck) => boolean,
+    away: readonly Lens[] = nowhere
   ): LineCheck | null => {
     const lines = observation === null ? [] : linesOf(step.kind, observation);
     for (const line of lines.filter(isShown)) {
@@ -163,7 +174,7 @@ const checksOf = (
         ...line,
         before: value(now),
         after: value(after),
-        gone: value(nowhere),
+        gone: value(away),
       };
       if (Math.max(check.before, check.after) < MOST_DIGITS && isTold(check)) {
         return check;
@@ -180,6 +191,14 @@ const checksOf = (
         canTell(before, then) && (step.to === null || canTell(then, gone))
     ),
     leaves: first(step.from, ({ before, gone }) => canTell(before, gone)),
+    twin:
+      twin < 0
+        ? null
+        : first(
+            step.from,
+            ({ after: then, gone }) => canTell(then, gone),
+            without(after, twin)
+          ),
   };
 };
 

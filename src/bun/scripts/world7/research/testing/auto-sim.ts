@@ -156,7 +156,8 @@ export const createAutoSim = (
   };
   const state: AutoSimState = {
     account: start,
-    lenses: start.lenses.map((lens) => ({ x: 860, y: 380, ...lens })),
+    // Where the game puts a new one: x 650 to 900, y 280 to 325 (game code).
+    lenses: start.lenses.map((lens) => ({ x: 860, y: 320, ...lens })),
     grid: {
       squares: start.squares,
       shapes: options.shapes ?? RESEARCH.shapes.slice(0, 4),

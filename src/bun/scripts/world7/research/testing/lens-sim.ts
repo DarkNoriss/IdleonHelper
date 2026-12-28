@@ -45,6 +45,8 @@ export type LensSimOptions = {
   multiplier: number;
   save: (lenses: readonly Lens[], map: number) => RawJson;
   drags?: DragOutcome[];
+  /** The game loses every drag of these Lenses, by slot. */
+  stuck?: number[];
   map?: number;
   auto?: "on" | "off";
   teleports?: number;
@@ -256,7 +258,7 @@ export const createLensSim = (options: LensSimOptions) => {
           return Math.hypot(from.x - x, from.y - y) < reach;
         });
         mouse = to;
-        if (outcome === "lost" || slot < 0) {
+        if (outcome === "lost" || slot < 0 || options.stuck?.includes(slot)) {
           return;
         }
         state.grabbed.push(slot);
