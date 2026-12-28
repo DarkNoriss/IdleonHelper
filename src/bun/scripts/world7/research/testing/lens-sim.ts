@@ -8,6 +8,7 @@ import {
   insightPerHour,
   lensesPerObservation,
   lensSum,
+  type PlacedLens,
   type ResearchAccount,
 } from "../../../../../shared/research/rules";
 import type { RawJson } from "../../../../../types/raw-json";
@@ -59,6 +60,8 @@ export type LensSimOptions = {
   stepsToDesk?: number;
   /** The Research screen stays open on Escape (seen live, #550). */
   ignoresEscape?: boolean;
+  /** What every plan of all the Lenses places; the real plan when left out. */
+  layout?: PlacedLens[];
   onCall?: (op: string, sim: LensSimState) => void;
 };
 
@@ -211,7 +214,13 @@ export const createLensSim = (options: LensSimOptions) => {
   let shown: { text: Map<number, string>; id: string } | null = null;
   const deps: LensesDeps = {
     ...base.deps,
-    plan: async (request) => planLensJob(structuredClone(request)),
+    plan: async (request) =>
+      planLensJob(
+        structuredClone({
+          ...request,
+          layout: request.layout ?? options.layout ?? null,
+        })
+      ),
     clearScreen: async () => {
       state.open &&= options.ignoresEscape === true;
       return base.deps.clearScreen();
@@ -331,6 +340,7 @@ export const createLensSim = (options: LensSimOptions) => {
   return {
     deps,
     state,
+    published: base.published,
     logs: base.logs,
     keptFrames: base.keptFrames,
     saves: base.saves,

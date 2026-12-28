@@ -10,6 +10,7 @@ import {
   LAYOUT_LIMIT,
   LEAST_GAIN,
   lensMoves,
+  type LensPlanInput,
   planLenses,
   withLoosePlaced,
 } from "./lens-plan";
@@ -288,8 +289,8 @@ const lensesOf = (
 });
 
 /** The Lenses of the best layout, for the Grid shapes as they lie. */
-export const planWeekLenses = (input: ShapePlanInput): WeekLenses => {
-  const planner = plannerFor(input);
+export const planWeekLenses = (input: LensPlanInput): WeekLenses => {
+  const planner = plannerFor({ ...input, shapes: [] });
   return lensesOf(planner, planner.moveLenses(planner.present));
 };
 

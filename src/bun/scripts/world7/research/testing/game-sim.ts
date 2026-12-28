@@ -10,6 +10,10 @@ import {
   worldOf,
   WORLDS,
 } from "../../../../../shared/research/world-map";
+import type {
+  ResearchAdditive,
+  ResearchRate,
+} from "../../../../../types/scripts";
 import type { Point, ReadTextRequest } from "../../../../game/game";
 import type { RunSave } from "../../../../save/run-save";
 import type { SaveSnapshot } from "../../../../save/save-holder";
@@ -317,11 +321,20 @@ export const createSim = (
 
   const logs: string[] = [];
   const keptFrames: string[] = [];
+  /** What the page and the alerts are told. */
+  const published: {
+    rate: ResearchRate | null;
+    additive: ResearchAdditive | null;
+  } = { rate: null, additive: null };
   const memories: Memories = {
     trips: createTripMemory(),
     buys: createBuyMemory(),
-    lenses: createLensMemory(),
-    shapes: createShapeMemory(),
+    lenses: createLensMemory((rate) => {
+      published.rate = rate;
+    }),
+    shapes: createShapeMemory((additive) => {
+      published.additive = additive;
+    }),
   };
   const deps: TripDeps = {
     game: sim,
@@ -343,6 +356,7 @@ export const createSim = (
   return {
     deps,
     state,
+    published,
     logs,
     /** Why each Frame was kept. */
     keptFrames,

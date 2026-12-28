@@ -29,6 +29,18 @@ export const createBuyMemory = (
       : { character, bought: new Map(), unsureAt: null };
 
   return {
+    /** A Run begins: what an earlier one bought is for a newer Save to say. */
+    newRun: (): void => {
+      const last = Math.max(
+        0,
+        ...[...(state?.bought.values() ?? [])].map(({ at }) => at)
+      );
+      state = state && {
+        ...state,
+        unsureAt:
+          last > 0 ? Math.max(last, state.unsureAt ?? 0) : state.unsureAt,
+      };
+    },
     /** After a Game restart (#457): the buys may be lost. The hidden points are
      *  read on screen again before a buy. */
     forgetGame: (): void => {

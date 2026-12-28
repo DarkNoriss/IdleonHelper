@@ -9,6 +9,7 @@ import {
   MULTIPLIER,
 } from "../../../../shared/research/testing/known-account";
 import type { RawJson } from "../../../../types/raw-json";
+import type { GridSquare } from "../../../../types/research";
 import type { SaveSnapshot } from "../../../save/save-holder";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { FrozenFrames } from "../../_shared/back-off";
@@ -27,16 +28,6 @@ const GAME = {
     crowns: KNOWN_BONUSES.crowns,
     button0: KNOWN_BONUSES.button0,
   },
-};
-/** `MULTIPLIER` as a Run measures it: with the Button in the other factors. */
-const MEASURED = {
-  ...MULTIPLIER,
-  otherFactors:
-    (MULTIPLIER.otherFactors * expPerHour(GAME, MULTIPLIER).value) /
-    expPerHour(
-      { ...GAME, bonuses: { ...GAME.bonuses, button0: 0 } },
-      MULTIPLIER
-    ).value,
 };
 const HOME = RESEARCH.shapes.slice(0, 4);
 const MICROSQUARE = 2;
@@ -70,7 +61,7 @@ const sim = (options: Partial<ShapeSimOptions> = {}) => {
     save: saveOf,
     ...options,
   });
-  // The first Run knows no rate, so it asks for one Save before it moves.
+  // A Run moves nothing before a Save from after it began.
   made.saves.push(60_000);
   return made;
 };
@@ -85,12 +76,15 @@ const moved = (options: Partial<ShapeSimOptions> = {}) =>
     shapes: MOVED.shapes,
     ...options,
   });
-/** The Additive part is known, so the first drag is the planned one. */
-const known = (options: Partial<ShapeSimOptions> = {}) => {
-  const run = moved(options);
-  run.memory.measured(CHARACTER, MEASURED, 0);
-  return run;
-};
+/** Drags that measure the Additive part, before the planned ones. */
+const MEASURING = 2;
+/** `drags` are what the planned ones do. */
+const planned = ({ drags = [], ...options }: Partial<ShapeSimOptions> = {}) =>
+  moved({
+    weakAfter: MEASURING,
+    drags: [...Array<"works">(MEASURING).fill("works"), ...drags],
+    ...options,
+  });
 
 const OWNERS = ACCOUNT.squares.map(({ shape }) => shape);
 const warnings = ({ logs }: ReturnType<typeof sim>) =>
@@ -109,13 +103,13 @@ const GIVEN = [
 ];
 
 describe("a Run", () => {
-  test("measures the Additive part with a shape that goes away and back", async () => {
-    const run = sim();
+  test("measures the Additive part with a shape that goes away and back, and then places", async () => {
+    const run = moved();
     await runShapes(run.deps);
-    expect(run.where()).toEqual(names(HOME));
     expect(run.owners()).toEqual(OWNERS);
-    expect(run.drags()).toHaveLength(2);
-    expect(run.memory.outside(CHARACTER)!.otherAdditive).toBeCloseTo(
+    expect(run.drags()).toHaveLength(MEASURING + 1);
+    expect(run.published.additive).toMatchObject({ character: CHARACTER });
+    expect(run.published.additive!.otherAdditive).toBeCloseTo(
       MULTIPLIER.otherAdditive,
       1
     );
@@ -126,32 +120,35 @@ describe("a Run", () => {
     });
     expect(run.state.open).toBe(false);
     expect(warnings(run)).toEqual([]);
-    expect(run.logs.at(-1)).toContain("Green Microsquare 1, 1");
+    expect(run.logs.at(-1)).toMatch(/Green Microsquare 1$/);
   });
 
-  test("measures it once, and then goes nowhere", async () => {
+  test("measures and places nothing when no shape has to move", async () => {
     const run = sim();
     await runShapes(run.deps);
-    await runShapes(run.deps);
-    expect(run.character.teleportedTo).toHaveLength(1);
-    expect(run.logs.at(-1)).toContain("every Grid shape is where the plan");
+    expect(run.drags()).toHaveLength(MEASURING);
+    expect(run.where()).toEqual(names(HOME));
+    expect(run.published.additive).not.toBeNull();
+    expect(run.logs.join()).toContain("every Grid shape is where the plan");
   });
 
-  test("puts a shape where the plan wants it", async () => {
-    const run = known();
+  test("waits for no Save when nothing has to move and the rate is too short to measure by", async () => {
+    const run = sim({
+      outside: { ...MULTIPLIER, otherFactors: MULTIPLIER.otherFactors * 1000 },
+    });
+    run.saves.length = 0;
     await runShapes(run.deps);
-    expect(run.drags()).toHaveLength(1);
-    expect(run.owners()).toEqual(OWNERS);
-    expect(warnings(run)).toEqual([]);
+    expect(run.drags()).toEqual([]);
+    expect(run.logs.join()).toContain("every Grid shape is where the plan");
   });
 
   test("never presses the grid outside the shapes mode", async () => {
-    const run = known({ lostAdjusts: 1 });
+    const run = planned({ lostAdjusts: 1 });
     await runShapes(run.deps);
     expect(run.owners()).toEqual(OWNERS);
     expect(run.state.squaresPressed).toBe(0);
 
-    const closed = known({ lostAdjusts: 9 });
+    const closed = planned({ lostAdjusts: 9 });
     await expect(runShapes(closed.deps)).rejects.toThrow("ADJUST SHAPES");
     expect(closed.drags()).toEqual([]);
     expect(closed.state.squaresPressed).toBe(0);
@@ -159,7 +156,7 @@ describe("a Run", () => {
   });
 
   test("moves nothing before a Save written after it began", async () => {
-    const run = known();
+    const run = planned();
     run.saves.length = 0;
     await expect(runShapes(run.deps)).rejects.toThrow("no newer Save");
     expect(run.drags()).toEqual([]);
@@ -195,7 +192,7 @@ describe("a Run", () => {
     await runShapes(run.deps);
     expect(run.owners()).toEqual(OWNERS);
     expect(run.logs.join()).toContain("wait for a Save that shows them");
-    expect(run.memory.outside(CHARACTER)).toBeNull();
+    expect(run.published.additive).toBeNull();
     // Nothing is measured by a number that is not there.
     expect(run.drags()).toHaveLength(1);
     await runShapes(run.deps);
@@ -212,7 +209,6 @@ describe("a layout given for the live check", () => {
       const away = run.owners();
       expect(away).not.toEqual(OWNERS);
       run.saves.push(60_000);
-      await run.deps.save.waitForNewer(0, { timeoutMs: 60_000 });
       await runShapes({ ...run.deps, given: places(HOME) });
       expect(run.where()).toEqual(names(HOME));
       expect(warnings(run)).toEqual([]);
@@ -229,7 +225,7 @@ describe("a layout given for the live check", () => {
 
 test("the rate is predicted for a shape that leaves the square of the crowns", async () => {
   // Square 68 is multiplied by the Rat King crowns, and raises the Stickers.
-  const run = known({
+  const run = planned({
     account: GAME,
     shapes: HOME,
     given: places(HOME).map((place, i) =>
@@ -245,25 +241,25 @@ test("the rate is predicted for a shape that leaves the square of the crowns", a
 
 describe("a drag the game does not play as sent", () => {
   test("is sent again when nothing moved", async () => {
-    const run = known({ drags: ["lost"] });
+    const run = planned({ drags: ["lost"] });
     await runShapes(run.deps);
     expect(run.owners()).toEqual(OWNERS);
-    expect(run.drags()).toHaveLength(2);
+    expect(run.drags()).toHaveLength(MEASURING + 2);
     expect(warnings(run).join()).toContain("the drag did nothing");
   });
 
   test("goes on from where it left the shape", async () => {
-    const run = known({ drags: ["short", "lost"] });
+    const run = planned({ drags: ["short", "lost"] });
     await runShapes(run.deps);
     expect(run.owners()).toEqual(OWNERS);
-    expect(run.drags()).toHaveLength(3);
+    expect(run.drags()).toHaveLength(MEASURING + 3);
     expect(warnings(run).join()).toMatch(
       /ended beside it.*read Located at \d+, \d+/
     );
   });
 
   test("three times makes it plan again from a newer Save, once", async () => {
-    const run = known({ drags: ["lost", "lost", "lost"] });
+    const run = planned({ drags: ["lost", "lost", "lost"] });
     run.saves.push(60_000);
     await runShapes(run.deps);
     expect(run.owners()).toEqual(OWNERS);
@@ -272,23 +268,23 @@ describe("a drag the game does not play as sent", () => {
   });
 
   test("six times ends the Run by name, with the character back", async () => {
-    const run = known({ drags: Array.from({ length: 6 }, () => "lost") });
+    const run = planned({ drags: Array.from({ length: 6 }, () => "lost") });
     run.saves.push(60_000);
     await expect(runShapes(run.deps)).rejects.toThrow("3 drags did not bring");
     expect(run.character).toMatchObject({ map: 300, auto: "off" });
   });
 
   test("with no Save after it leaves the Grid shapes as they are", async () => {
-    const run = known({ drags: ["lost", "lost", "lost"] });
+    const run = planned({ drags: ["lost", "lost", "lost"] });
     await expect(runShapes(run.deps)).rejects.toThrow("no newer Save came");
-    expect(run.drags()).toHaveLength(3);
+    expect(run.drags()).toHaveLength(MEASURING + 3);
     expect(run.character.map).toBe(300);
   });
 });
 
 describe("a rate that is not the predicted one", () => {
   test("is pressed for again, and the Run says how often", async () => {
-    const run = known({ given: places(GIVEN), weakPresses: 1 });
+    const run = planned({ given: places(GIVEN), weakPresses: 1 });
     await runShapes(run.deps);
     expect(run.where()).toEqual(names(GIVEN));
     expect(warnings(run).join()).toMatch(
@@ -298,14 +294,16 @@ describe("a rate that is not the predicted one", () => {
   });
 
   test("is taken from the screen when the Save shows the moves", async () => {
-    const run = known();
+    const run = planned();
     const { drag } = run.deps.game;
     // Something doubles the multiplier in the middle of the move.
     run.deps.game.drag = async (...args) => {
-      run.state.outside = {
-        ...MULTIPLIER,
-        otherFactors: MULTIPLIER.otherFactors * 2,
-      };
+      if (run.drags().length === MEASURING) {
+        run.state.outside = {
+          ...MULTIPLIER,
+          otherFactors: MULTIPLIER.otherFactors * 2,
+        };
+      }
       return drag(...args);
     };
     run.saves.push(60_000);
@@ -314,18 +312,18 @@ describe("a rate that is not the predicted one", () => {
     expect(run.logs.join()).toMatch(/predicted [\d,]+, read [\d,]+/);
     expect(run.logs.join()).toContain("the formula is off");
     expect(run.owners()).toEqual(OWNERS);
-    expect(run.memory.outside(CHARACTER)).toBeNull();
+    expect(run.published.additive).toBeNull();
     expect(run.character.map).toBe(300);
   });
 });
 
 describe("a screen that does not say what it should", () => {
   test("is no Frozen Frame when the panel does not read", async () => {
-    const run = known();
+    const run = planned();
     const { drag, readText } = run.deps.game;
     let isHidden = false;
     run.deps.game.drag = async (...args) => {
-      isHidden = run.drags().length === 0;
+      isHidden = run.drags().length === MEASURING;
       return drag(...args);
     };
     run.deps.game.readText = async (request, o) =>
@@ -349,11 +347,10 @@ describe("a screen that does not say what it should", () => {
         ),
       },
       given: places(HOME),
-      lostPresses: 1,
+      lostPress: MICROSQUARE,
     });
-    run.memory.measured(CHARACTER, MEASURED, 0);
     await runShapes(run.deps);
-    expect(run.drags()).toEqual([]);
+    expect(run.drags()).toHaveLength(MEASURING);
     expect(run.owners()).toEqual(OWNERS);
     expect(run.logs.join()).toContain("press it again");
     expect(run.logs.at(-1)).toContain("Green Microsquare 2");
@@ -362,7 +359,7 @@ describe("a screen that does not say what it should", () => {
 
 test("an Insight level gained while the screen is open does not blur what is measured", async () => {
   let gained = 0;
-  const run = sim({
+  const run = moved({
     save: (grid, map) =>
       saveOf(grid, map, (research) => {
         research[4]![1]! += gained;
@@ -381,7 +378,7 @@ test("an Insight level gained while the screen is open does not blur what is mea
     return waitForNewer(...args);
   };
   await runShapes(run.deps);
-  expect(run.memory.outside(CHARACTER)!.otherAdditive).toBeCloseTo(
+  expect(run.published.additive!.otherAdditive).toBeCloseTo(
     MULTIPLIER.otherAdditive,
     1
   );
@@ -403,10 +400,10 @@ test("a Grid shape that has no square still counts as owned", async () => {
 
 describe("a character that arrives far from the desk", () => {
   test("walks to it", async () => {
-    const run = sim({ map: 301, stepsToDesk: 3 });
+    const run = moved({ map: 301, stepsToDesk: 3 });
     await runShapes(run.deps);
-    expect(run.where()).toEqual(names(HOME));
-    expect(run.drags()).toHaveLength(2);
+    expect(run.owners()).toEqual(OWNERS);
+    expect(run.drags()).toHaveLength(MEASURING + 1);
     expect(run.character).toMatchObject({
       map: 300,
       auto: "off",
@@ -434,7 +431,7 @@ describe("an old Save", () => {
         save: structuredClone(save),
       }),
     ]) {
-      const run = sim();
+      const run = moved();
       run.saves.length = 0;
       const old = run.deps.save.latest()!;
       let handed = false;
@@ -452,8 +449,8 @@ describe("an old Save", () => {
     }
   });
 
-  test("that is built again between two Runs does not show the moves", async () => {
-    const run = known();
+  test("that is built again between two Runs does not show the moves, so a newer one is waited for", async () => {
+    const run = planned();
     await runShapes(run.deps);
     const put = run.where();
     const sent = run.drags().length;
@@ -467,35 +464,37 @@ describe("an old Save", () => {
       lastUpdated: now,
       receivedAt: now,
     });
-    await runShapes(run.deps);
+    await expect(runShapes(run.deps)).rejects.toThrow("no newer Save");
+    expect(run.logs.join()).toContain("older than what an earlier Run did");
     expect(run.where()).toEqual(put);
     expect(run.drags()).toHaveLength(sent);
-    expect(run.logs.at(-1)).toContain("every Grid shape is where the plan");
   });
 });
 
-test("the Additive part is measured again when the multiplier has moved", async () => {
-  const run = sim();
+test("every Run measures the Additive part anew", async () => {
+  const run = moved();
   await runShapes(run.deps);
+  const sent = run.drags().length;
+  // The shape is moved off again by hand, and the multiplier is another one.
+  run.state.grid = MOVED;
   run.state.outside = {
     ...MULTIPLIER,
     otherAdditive: MULTIPLIER.otherAdditive * 3,
   };
-  await run.deps.wait(61 * 60_000);
   run.saves.push(60_000, 60_000);
-  await run.deps.save.waitForNewer(0, { timeoutMs: 60_000 });
   await runShapes(run.deps);
-  expect(run.drags()).toHaveLength(4);
-  expect(run.memory.outside(CHARACTER)!.otherAdditive).toBeCloseTo(
+  expect(run.drags()).toHaveLength(2 * sent);
+  expect(run.owners()).toEqual(OWNERS);
+  expect(run.published.additive!.otherAdditive).toBeCloseTo(
     MULTIPLIER.otherAdditive * 3,
     0
   );
 });
 
 describe("a stop", () => {
-  test("acts at once, and the next Run goes on from there", async () => {
+  test("acts at once, and the next Run plans anew from there", async () => {
     let sent = 0;
-    const run = sim({
+    const run = moved({
       onCall: (op) => {
         if (op === "drag" && ++sent === 2) {
           throw new OperationCancelledError();
@@ -506,17 +505,21 @@ describe("a stop", () => {
     expect(run.state.open).toBe(true);
     expect(run.logs.join()).toContain("stopped with the character on");
     expect(run.logs.join()).toContain("1 moves of the plan are left");
-    expect(run.where()).not.toEqual(names(HOME));
+    expect(run.owners()).not.toEqual(OWNERS);
 
     run.saves.push(60_000, 60_000);
     await runShapes(run.deps);
-    expect(run.where()).toEqual(names(HOME));
-    expect(run.owners()).toEqual(OWNERS);
+    // Another layout from there, which earns the same.
+    const rateOf = (squares: readonly GridSquare[]) =>
+      expPerHour({ ...GAME, squares }, MULTIPLIER).value;
+    expect(
+      rateOf(run.state.grid.squares) / rateOf(ACCOUNT.squares)
+    ).toBeCloseTo(1, 4);
   });
 });
 
 test("byte-identical Frames after a move the Save shows are a Frozen Frame", async () => {
-  const run = known({ drags: ["frozen"] });
+  const run = planned({ drags: ["frozen"] });
   run.saves.push(60_000);
   await expect(runShapes(run.deps)).rejects.toThrow(FrozenFrames);
 });

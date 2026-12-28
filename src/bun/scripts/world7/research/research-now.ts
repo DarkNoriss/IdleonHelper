@@ -149,7 +149,8 @@ const followResearch = (
         0,
         lensesOwned(accountWith(layoutNow().owners)) - saved.lenses.length
       ),
-    /** Whether a Run ended in the middle of something. */
+    /** Whether the Save, and what this Run saw, say where everything is: not
+     *  while an earlier Run sent input that the Save cannot show. */
     isSure: (): boolean =>
       lensesNow().sure && layoutNow().sure && buys.isSure(character, builtAt),
     /** The first time a Save can show all that was done. */
@@ -180,8 +181,12 @@ const followResearch = (
   };
 };
 
-/** Research as it is now, or why the Save does not tell. */
+/** Research as a new Run finds it, or why the Save does not tell. */
 export const researchNow = (deps: ResearchNowDeps): ResearchNow | string => {
+  const { lenses, shapes, buys } = deps.memories;
+  for (const memory of [lenses, shapes, buys]) {
+    memory.newRun();
+  }
   const first = deps.save.latest();
   const start =
     first === null ? "no Save yet, sign in to sync one" : savedOf(first);

@@ -68,21 +68,16 @@ describe("after a Game restart Research forgets", () => {
     expect(memory.rollsLeft({ left: 3, receivedAt: now - 1 }, now)).toBe(3);
   });
 
-  test("where the Lenses and shapes are, but not the layout left to place", () => {
+  test("where the Lenses and shapes are", () => {
     const { deps, lenses, shapes, restart } = setUp();
     const now = deps.now();
-    lenses.startsOn(2, [], now);
     lenses.dragged([], now, false);
-    const places = [{ x: 1, y: 2 }];
-    shapes.startsOn(2, places, now);
     shapes.moved(2, { shapes: [], owners: [], offeredAgain: [] }, now, false);
     restart();
     expect(lenses.lenses({ lenses: [], builtAt: 0 }).sure).toBe(true);
-    expect(lenses.undone(2, now)).toEqual([]);
     expect(shapes.layout(2, { shapes: [], squares: [], builtAt: 0 }).sure).toBe(
       true
     );
-    expect(shapes.undone(2, now)).toEqual(places);
   });
 });
 

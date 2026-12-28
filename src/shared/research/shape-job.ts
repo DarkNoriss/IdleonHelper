@@ -18,7 +18,6 @@ import {
   type ShapeMove,
   waitingPlaces,
 } from "./shape-moves";
-import { planShapesAlone } from "./shape-plan";
 import {
   canPress,
   playSteps,
@@ -27,6 +26,7 @@ import {
   touchedSquares,
 } from "./shapes";
 import { type Point, SHAPES } from "./tables";
+import { planWeekShapes } from "./week-plan";
 
 /** The Grid shape of every square, by index. */
 export type Owners = readonly (number | null)[];
@@ -42,13 +42,13 @@ export type ShapeJobRequest = {
   offeredAgain: number[];
   /** The rate on screen divided by the Lenses' sum; null when not known. */
   multiplier: number | null;
-  /** The multiplier outside a plan, as an earlier measurement gave it. */
+  /** The multiplier outside a plan, as this Run measured it. */
   known: OutsideMultiplier | null;
   /** Whether to measure the Additive part first when it is not known. */
   mayMeasure: boolean;
-  /** Where the shapes should lie. `given` is played whatever it earns; what an
-   *  earlier Run left undone, only while no better layout is open. */
-  layout: { places: Point[]; given: boolean } | null;
+  /** Where the shapes should lie, whatever it earns; null for the best layout
+   *  over 7 days. */
+  layout: Point[] | null;
 };
 
 /** A state the Research grid can be in after a move. */
@@ -288,39 +288,19 @@ export const planShapeJob = ({
     return measuring;
   }
 
-  const planFrom = (of: readonly GridSquare[], lying: readonly GridShape[]) =>
-    planShapesAlone({
-      account: { ...account, squares: of },
-      multiplier: outside,
-      shapes: lying,
-    });
-  /** What an earlier Run left is finished unless something better is open
-   *  from there. */
-  const isBest = (to: readonly GridShape[]): boolean => {
-    const owners = plannedOwners(squares, to);
-    const there = squares.map((square, i) => {
-      const may = owners.get(i);
-      return may ? { ...square, shape: may[0] ?? null } : square;
-    });
-    return planFrom(there, to).moves.length === 0;
-  };
-  const wanted =
-    layout === null || layoutFault(layout.places, shapes.length) !== null
-      ? null
-      : shapes.map(({ angle }, i) => ({
-          x: layout.places[i]!.x,
-          y: layout.places[i]!.y,
-          angle,
-        }));
   let to: readonly GridShape[];
-  if (wanted !== null && (layout?.given === true || isBest(wanted))) {
-    to = wanted;
-  } else {
-    const plan = planFrom(squares, shapes);
+  if (layout === null) {
+    const plan = planWeekShapes({ account, multiplier: outside, shapes });
     if (plan.moves.length === 0) {
       return { kind: "place", moves: [], places: [...shapes], planned: [] };
     }
     to = plan.shapes;
+  } else {
+    to = shapes.map(({ angle }, i) => ({
+      x: layout[i]!.x,
+      y: layout[i]!.y,
+      angle,
+    }));
   }
   const { moves } = findMoves(
     { squares, from: shapes, to, offeredAgain: start.offeredAgain },

@@ -1,8 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import type { Lens } from "@/types/research";
 import { agrees, jobTo, planLensJob, type LensJob } from "./lens-job";
-import { lensSum } from "./rules";
-import { KNOWN, RESEARCH, SCREEN_RATE } from "./testing/known-account";
+import { assumedMultiplier } from "./lens-plan";
+import { expPerHour, lensSum } from "./rules";
+import {
+  KNOWN,
+  MULTIPLIER as OUTSIDE,
+  RESEARCH,
+  SCREEN_RATE,
+  withFewFound,
+} from "./testing/known-account";
+import { planWeekLenses } from "./week-plan";
 
 const MULTIPLIER = SCREEN_RATE / lensSum(KNOWN).value;
 
@@ -87,43 +95,41 @@ describe("what the Research screen should say", () => {
 });
 
 describe("the layout", () => {
-  const left = (layout: Lens[]): LensJob =>
-    planLensJob({
-      account: KNOWN,
-      lenses: RESEARCH.lenses,
-      multiplier: MULTIPLIER,
-      layout,
-    });
+  const FEW = withFewFound(KNOWN);
+  const lenses: Lens[] = FEW.lenses.map((lens) => ({ x: 0, y: 0, ...lens }));
+  const request = {
+    account: FEW,
+    lenses,
+    multiplier: expPerHour(FEW, OUTSIDE).value / lensSum(FEW).value,
+    layout: null,
+  };
 
-  test("is the one-use plan's when none is left over", () => {
-    const planned = planLensJob({
-      account: KNOWN,
-      lenses: RESEARCH.lenses,
-      multiplier: MULTIPLIER,
-      layout: null,
-    });
-    expect(planned.rateAfter).toBeGreaterThanOrEqual(planned.rateNow!);
+  test("is the best one over 7 days, and has no move left once it lies", () => {
+    const planned = planLensJob(request);
+    expect(planned.layout).toEqual(
+      planWeekLenses({
+        account: FEW,
+        multiplier: assumedMultiplier(FEW, request.multiplier),
+      }).lenses
+    );
+    expect(planned.steps.length).toBeGreaterThan(0);
+    const after = planned.layout.map((lens) => ({ x: 0, y: 0, ...lens }));
+    expect(planLensJob({ ...request, lenses: after }).steps).toEqual([]);
   });
 
-  test("left over is dropped when it no longer fits the account", () => {
-    const unfound = KNOWN.observations.findIndex(({ found }) => !found);
-    const { layout } = left(place(0, unfound));
-    expect(layout.some(({ observation }) => observation === unfound)).toBe(
-      false
+  test("given is placed whatever it earns, and refused when it cannot lie", () => {
+    const glass = lenses.findIndex(({ kind }) => kind === "magnifyingGlass");
+    const worse = place(glass, 6, lenses);
+    const { steps, rateNow, rateAfter } = planLensJob({
+      ...request,
+      layout: worse,
+    });
+    expect(steps.at(-1)).toMatchObject({ kind: "magnifyingGlass", to: 6 });
+    expect(rateAfter).toBeLessThan(rateNow!);
+    const unfound = place(0, 20, lenses);
+    expect(() => planLensJob({ ...request, layout: unfound })).toThrow(
+      "do not fit"
     );
-  });
-
-  test("left over goes on while nothing earns more, and else is dropped", () => {
-    const monocle = RESEARCH.lenses.findIndex(
-      ({ kind }) => kind === "opticalMonocle"
-    );
-    const asGood = place(monocle, 0);
-    expect(left(asGood).steps).toMatchObject([
-      { kind: "opticalMonocle", to: 0 },
-    ]);
-    const worse = place(slotOf("magnifyingGlass", 13), 0);
-    const { rateNow, rateAfter } = left(worse);
-    expect(rateAfter).toBeGreaterThanOrEqual(rateNow!);
   });
 });
 

@@ -3,7 +3,9 @@
 // Save is true, plays the plan's drags with a check after each, reads the
 // rate they give, and leaves the character there.
 //
-// The plan is the one-use one (ADR 0056): today's EXP per hour never drops.
+// The layout is the best one over 7 days, placed once and left alone (ADR 0113).
+// A Run goes by its own Save and screen alone: of an earlier one it knows only
+// when the last drag was sent.
 
 import { errorMessage } from "../../../../shared/error-message";
 import {
@@ -86,11 +88,10 @@ export const createLensWork = (
   deps: LensWorkDeps,
   research: ResearchNow,
   check: ResearchCheck,
-  /** A layout to place as it is; null for the one-use plan. */
+  /** A layout to place as it is; null for the best one over 7 days. */
   given: readonly PlacedLens[] | null = null
 ) => {
   const { log, now, plan, memories } = deps;
-  const { character } = research;
   const memory = memories.lenses;
 
   /** Moves no line on screen could tell, until a Save shows them. */
@@ -122,9 +123,8 @@ export const createLensWork = (
       multiplier,
       layout:
         given === null
-          ? memory.undone(character, now())
+          ? null
           : given.map(({ kind, observation }) => ({ kind, observation })),
-      given: given !== null,
     });
     beside = job.outOfReach
       .map((slot) => {
@@ -189,24 +189,16 @@ export const createLensWork = (
       return;
     }
     const rate = `${lenses} is in its place: ${digits(total)} EXP per hour`;
-    const isLower =
-      given === null &&
-      rateBefore !== null &&
-      total < rateBefore &&
-      !agrees(total, rateBefore);
-    if (isLower) {
-      log(
-        "warn",
-        `${rate}, ${digits(rateBefore!)} before: a fault, the one-use plan never lowers it`
-      );
-      return;
-    }
     const before = rateBefore === null ? "" : `, ${digits(rateBefore)} before`;
-    const why =
-      given === null
-        ? " (the one-use plan: the most EXP per hour today)"
-        : " (the layout given)";
-    log("info", `${rate}${before}${why}`);
+    const isLower =
+      rateBefore !== null && total < rateBefore && !agrees(total, rateBefore);
+    const why = isLower
+      ? ". Lower on purpose: this is what the best layout over the next 7 days gives at first, while its Optical Monocles collect Insight"
+      : " (the best layout over the next 7 days)";
+    log(
+      "info",
+      `${rate}${before}${given === null ? why : " (the layout given)"}`
+    );
   };
 
   /** Plays the way to the layout. */
@@ -226,16 +218,12 @@ export const createLensWork = (
     }
     if (job.steps.length === 0) {
       if (!onlyLoose) {
-        memory.finished(character);
         log(
           "info",
           `every Lens${beside === "" ? "" : " on the Lens panel"} is where the plan wants it`
         );
       }
       return { ok: true };
-    }
-    if (!onlyLoose) {
-      memory.startsOn(character, job.layout, now());
     }
     let { lenses } = research.lenses();
     movesLeft = job.steps.length;
@@ -322,7 +310,6 @@ export const createLensWork = (
       check.takeRate(total);
     }
     if (!onlyLoose) {
-      memory.finished(character);
       sayPlaced(total);
     }
     return { ok: true };
@@ -343,7 +330,7 @@ export const createLensWork = (
     );
     if (!(await check.newerSave(memory.shownFrom()))) {
       throw new NoNewerSave(
-        `${failed.reason}, and no newer Save came in 5 minutes to say where the Lenses are: the next Run goes on${waiting(failed.lenses)}`
+        `${failed.reason}, and no newer Save came in 5 minutes to say where the Lenses are: the next Run plans anew${waiting(failed.lenses)}`
       );
     }
     const isPlanned = sameLenses(research.saved().lenses, failed.expected);
@@ -432,7 +419,6 @@ export const createLensWork = (
         );
         return { off };
       }
-      memory.finished(character);
       return { off };
     }
     const again = await playPlan(then);
@@ -440,7 +426,6 @@ export const createLensWork = (
       return { off: null };
     }
     if (again.off) {
-      memory.finished(character);
       log("warn", `${again.reason}; ${await placeLoose()}`);
       return { off: again.off };
     }
@@ -451,11 +436,11 @@ export const createLensWork = (
     /** What a stop leaves undone. */
     left: (): string =>
       movesLeft > 0
-        ? `${movesLeft} moves of the plan are left: the next Run goes on from there`
+        ? `${movesLeft} moves of the plan are left: the next Run plans anew`
         : "",
     /** Whether the plan has a move, by what is known now. */
-    hasMoves: async (): Promise<boolean> =>
-      (await askPlan(null)).steps.length > 0,
+    hasMoves: async (multiplier: number | null): Promise<boolean> =>
+      (await askPlan(multiplier)).steps.length > 0,
     /** Lenses the last plan left outside the Lens panel, for the log. */
     beside: (): string => beside,
     /** Places the layout, with the total rate on screen before it. */
@@ -483,14 +468,12 @@ export const createLensWork = (
 };
 
 export const runLenses = async (deps: LensesDeps): Promise<void> => {
-  const { log, now, memories } = deps;
-  const memory = memories.lenses;
+  const { log } = deps;
   const research = researchNow(deps);
   if (typeof research === "string") {
     log("warn", `no Lens moved: ${research}`);
     return;
   }
-  const { character } = research;
   let reopen = async (): Promise<void> => {};
   const check = createResearchCheck(deps, research, {
     reopen: () => reopen(),
@@ -498,32 +481,16 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
   });
   const work = createLensWork(deps, research, check);
 
-  /** Whether there is a reason to stay; null when there may be work. */
-  const nothingToDo = async (): Promise<string | null> => {
+  /** Why there is no way to any work; null when there may be some. */
+  const nothingToDo = (): string | null => {
     if (!research.account().observations.some(({ found }) => found)) {
       return "no Observation is found yet, so there is no place for a Lens";
     }
-    if (openWorlds(research.saved().whereabouts) < RESEARCH_WORLD) {
-      return "World 7 is not open to the active character";
-    }
-    if (
-      !research.isSure() ||
-      research.lensesWaiting() > 0 ||
-      (await work.hasMoves())
-    ) {
-      return null;
-    }
-    // What an earlier Run left undone lies by now: plan anew.
-    if (memory.undone(character, now()) !== null) {
-      memory.finished(character);
-      if (await work.hasMoves()) {
-        return null;
-      }
-    }
-    const beside = work.beside();
-    return `every Lens is where the plan wants it, by the last Save${beside === "" ? "" : `, but ${beside}`}`;
+    return openWorlds(research.saved().whereabouts) < RESEARCH_WORLD
+      ? "World 7 is not open to the active character"
+      : null;
   };
-  const reason = await nothingToDo();
+  const reason = nothingToDo();
   if (reason !== null) {
     log("info", `no Lens moved: ${reason}`);
     return;
@@ -534,8 +501,19 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
     { whereabouts: research.saved().whereabouts, left: work.left },
     async (openAnew) => {
       reopen = openAnew;
-      const { total } = await check.makeSure({ withPanels: true });
-      await work.place(total);
+      const known = await check.makeSure({
+        withLenses: true,
+        isDone: async (multiplier) => !(await work.hasMoves(multiplier)),
+      });
+      if (known === null) {
+        const beside = work.beside();
+        log(
+          "info",
+          `no Lens moved: every Lens is where the plan wants it, by the last Save${beside === "" ? "" : `, but ${beside}`}`
+        );
+        return;
+      }
+      await work.place(known.total);
     }
   );
 };
