@@ -33,8 +33,8 @@ export const RESEARCH = parseResearch(sampleSave)!;
 
 /** The account of the known Save, whose rates were read on screen. */
 export const KNOWN: ResearchAccount = {
-  level: RESEARCH.activeCharacter!.level!,
-  exp: RESEARCH.activeCharacter!.exp!,
+  level: RESEARCH.accountLevel!.level,
+  exp: RESEARCH.accountLevel!.exp!,
   squares: RESEARCH.squares,
   observations: RESEARCH.observations,
   lenses: RESEARCH.lenses,

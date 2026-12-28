@@ -134,7 +134,7 @@ describe("Observations", () => {
       observation,
       until: NOW + 1000,
     }));
-    const trip = { rolls: null, found: [], notSeen };
+    const trip = { character: 2, rolls: null, found: [], notSeen };
     expect(look(saveText(noLens), { trip }).observations).toBeNull();
     const some = { ...trip, notSeen: notSeen.slice(1) };
     expect(look(saveText(noLens), { trip: some }).observations).toEqual({
@@ -145,6 +145,33 @@ describe("Observations", () => {
       observations
     );
   });
+});
+
+test("sparkles that a trip of another character did not see are not left out", () => {
+  const notSeen = [{ observation: 26, until: NOW + 1000 }];
+  const trip = { character: 5, rolls: null, found: [27], notSeen };
+  // A find is the account's, whoever made it.
+  expect(look(saveText(noLens), { trip }).observations).toEqual({
+    rolls: 8,
+    reachable: [26, 28],
+  });
+});
+
+test("the Research level is the highest of any character's", () => {
+  const save = (active: number, other: number) => {
+    const of = (level: number): number[] => {
+      const levels = [...sampleSave.data.Lv0_2];
+      levels[20] = level;
+      return levels;
+    };
+    return saveText(noLens, { Lv0_2: of(active), Lv0_5: of(other) });
+  };
+  const seen = hidden(21);
+  // Points and the open Observations follow the level.
+  expect(look(save(60, 68), seen)).toEqual(look(save(68, 60), seen));
+  expect(look(save(60, 70), seen).points!.count).toBeGreaterThan(
+    look(save(60, 68), seen).points!.count
+  );
 });
 
 describe("a character that cannot teleport", () => {
@@ -289,9 +316,10 @@ describe("a Loose Lens", () => {
 describe("a Save with nothing to say", () => {
   test("raises nothing", () => {
     expect(alertsOf(JSON.stringify({ data: {} }))).toEqual([]);
-    const levels = [...sampleSave.data.Lv0_2];
-    levels[20] = 0;
-    expect(alertsOf(saveText(noLens, { Lv0_2: levels }))).toEqual([]);
+    const levels = Object.fromEntries(
+      Array.from({ length: 11 }, (_, c) => [`Lv0_${c}`, Array(25).fill(0)])
+    );
+    expect(alertsOf(saveText(noLens, levels))).toEqual([]);
   });
 
   test("nor one whose character has not opened World 7", () => {

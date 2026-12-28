@@ -85,7 +85,7 @@ export type ResearchBonuses = Readonly<
 export type PlacedLens = Pick<Lens, "kind" | "observation">;
 
 export type ResearchAccount = {
-  /** The active character's Research level, and its EXP towards the next. */
+  /** The account's Research level, and its EXP towards the next. */
   readonly level: number;
   readonly exp: number;
   readonly squares: readonly GridSquare[];

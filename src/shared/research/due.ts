@@ -22,7 +22,7 @@ export type Reach = ReadonlyMap<number, boolean>;
 
 /** What the Save says that the decision needs. */
 export type DueSave = {
-  /** null when the active character's Research level is not known. */
+  /** null when the active character or the Research level is not known. */
   saved: SavedAccount | null;
   /** Where the Grid shapes lie that the account owns. */
   shapes: readonly GridShape[];

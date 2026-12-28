@@ -193,7 +193,7 @@ export const missingOnes = (
   whereabouts: Whereabouts | null,
   { notSeen, found }: TripMemory
 ): MissingOne[] => {
-  const level = research.activeCharacter?.level ?? null;
+  const level = research.accountLevel?.level ?? null;
   if (level === null) {
     return [];
   }
@@ -279,7 +279,7 @@ export type NoTrip =
 
 /** What a trip needs to know of the active character. */
 export type TripCharacter = {
-  /** Its Research level. */
+  /** The account's Research level. */
   level: number | null;
   currentMap: number | null;
   carriesTeleportBane: boolean;
@@ -287,10 +287,10 @@ export type TripCharacter = {
 };
 
 export const characterOf = (
-  { activeCharacter }: ResearchData,
+  { accountLevel }: ResearchData,
   whereabouts: Whereabouts | null
 ): TripCharacter => ({
-  level: activeCharacter?.level ?? null,
+  level: accountLevel?.level ?? null,
   currentMap: whereabouts?.currentMap ?? null,
   carriesTeleportBane: whereabouts?.carriesTeleportBane ?? false,
   isInForm: whereabouts?.isInForm ?? false,
@@ -327,8 +327,7 @@ export const noTripReason = (
 };
 
 export const NO_TRIP_TEXT: Record<NoTrip, string> = {
-  "level-unknown":
-    "the Save does not say the active character's Research level",
+  "level-unknown": "the Save does not say the Research level",
   "nothing-missing": "no open Observation is missing",
   "no-rolls": "no roll left today",
   "rolls-unknown": "the Save does not say how many rolls are left",

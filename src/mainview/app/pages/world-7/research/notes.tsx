@@ -6,23 +6,17 @@ type Note = { tone: "warn" | "info"; text: string };
 
 /** What the player should know, each only when it applies. */
 const notesOf = (glance: ResearchGlance): Note[] => {
-  const { level, higher, countedAsZero, hourItemsInChest } = glance;
+  const { level, countedAsZero, hourItemsInChest } = glance;
   const notes: Note[] = [];
   if (level === null) {
     notes.push({
       tone: "warn",
-      text: "The Save does not say the active character's Research level, so what is open to it is not known",
+      text: "The Save does not say the Research level, so what is open is not known",
     });
   } else if (level < 1) {
     notes.push({
       tone: "warn",
-      text: "The active character is at Research level 0: no Observation is open to it, so it can neither roll nor place a Lens",
-    });
-  }
-  if (higher !== null) {
-    notes.push({
-      tone: "warn",
-      text: `Character ${higher.character + 1} has a higher Research level: ${higher.level}, the active one ${level}. The game goes by the active character's level`,
+      text: "The Research level is 0: no Observation is open, so there is nothing to roll for and no place for a Lens",
     });
   }
   if (glance.canTurnShapes) {

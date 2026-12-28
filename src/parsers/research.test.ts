@@ -131,6 +131,41 @@ describe("items with hours of Research in the chest", () => {
   });
 });
 
+describe("the account's Research level", () => {
+  /** `Lv0_<c>` and `Exp0_<c>` with another Research level and EXP. */
+  const at = (character: number, level: number, exp: number) => {
+    const levels: number[] = Array(25).fill(0);
+    const exps: number[] = Array(25).fill(0);
+    levels[20] = level;
+    exps[20] = exp;
+    return { [`Lv0_${character}`]: levels, [`Exp0_${character}`]: exps };
+  };
+
+  it("is the highest of any character, whoever is active", () => {
+    expect(parsed().accountLevel).toMatchObject({ level: 68 });
+    // Character 10 is at level 0 until it is played.
+    const { accountLevel } = parsed({ PTimeAway_10: 1_797_999 });
+    expect(accountLevel!.level).toBe(68);
+    expect(accountLevel!.exp).toBeCloseTo(651_920_652.99, 1);
+    expect(parsed(at(5, 70, 1234)).accountLevel).toEqual({
+      level: 70,
+      exp: 1234,
+    });
+  });
+
+  it("comes with the most EXP of those at that level", () => {
+    const { accountLevel } = parsed({ ...at(4, 70, 5), ...at(5, 70, 9) });
+    expect(accountLevel).toEqual({ level: 70, exp: 9 });
+  });
+
+  it("is not known when no character has one", () => {
+    const none = Object.fromEntries(
+      Array.from({ length: 11 }, (_, c) => [`Lv0_${c}`, []])
+    );
+    expect(parsed(none).accountLevel).toBeNull();
+  });
+});
+
 describe("the active character", () => {
   it("is the one with the largest PTimeAway, with its level and EXP", () => {
     const { activeCharacter } = parsed();

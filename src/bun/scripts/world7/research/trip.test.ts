@@ -352,6 +352,42 @@ describe("clicks the game does not count", () => {
     expect(never.logs.join("\n")).toContain("do not count");
   });
 
+  test("one that is counted late is a roll, also after the third click", async () => {
+    const third = sim({
+      outcomes: ["lost", "lost", "late"],
+      countsAfterMs: 5000,
+    });
+    await runObservationTrip(third.deps);
+    expect(third.state).toMatchObject({ rolls: 0, rolled: [26, 26, 26] });
+    expect(third.logs.join("\n")).not.toContain("do not count");
+    expect(third.published.trip!.notSeen).toEqual([]);
+
+    // Between the wait for the second and the look before the third.
+    for (let countsAfterMs = 3500; countsAfterMs < 6500; countsAfterMs += 150) {
+      const run = sim({
+        rolls: 2,
+        outcomes: ["lost", "late", "lost", "miss"],
+        countsAfterMs,
+        lookMs: 300,
+      });
+      await runObservationTrip(run.deps);
+      expect(run.state).toMatchObject({ rolls: 0, rolled: [26, 26] });
+    }
+  });
+
+  test("a find that is counted late at the third click is one", async () => {
+    const run = sim({
+      rolls: 1,
+      outcomes: ["lost", "lost", "late find"],
+      countsAfterMs: 5000,
+      findShowsMs: 5600,
+    });
+    run.saves.push(60_000);
+    await runObservationTrip(run.deps);
+    expect(run.state.found).toEqual([26]);
+    expect(run.logs.join("\n")).not.toContain("do not count");
+  });
+
   test("the wait for the count is as long as its log says, however slow a look is", async () => {
     const givenUpAt: number[] = [];
     const run = sim({ outcomes: ["lost", "lost", "lost"], lookMs: 650 });
@@ -436,8 +472,11 @@ describe("no trip", () => {
       timeoutMs: 60_000,
     }))!;
     const left = () =>
-      seenNow({ rollsLeft: 0, receivedAt }, run.published.trip, run.deps.now())
-        .rollsLeft;
+      seenNow(
+        { saved: null, rollsLeft: 0, receivedAt },
+        run.published.trip,
+        run.deps.now()
+      ).rollsLeft;
     expect(left()).toBe(2);
     await runObservationTrip(run.deps);
     expect(run.logs.at(-1)).toBe("info: no trip: no roll left today");
@@ -539,7 +578,7 @@ describe("a Run that ends without a roll", () => {
   /** What the alert leaves out by a Save from a time after the Run. */
   const leftOut = (run: ReturnType<typeof sim>, later = 60_000) =>
     seenNow(
-      { rollsLeft: 3, receivedAt: run.deps.now() + later },
+      { saved: null, rollsLeft: 3, receivedAt: run.deps.now() + later },
       run.published.trip,
       run.deps.now() + later
     ).notSeen;
@@ -623,7 +662,7 @@ describe("Observations that never work", () => {
     expect(run.state.teleportedTo).toEqual([163, 311]);
     const leftOut = () =>
       seenNow(
-        { rollsLeft: 3, receivedAt: run.deps.now() },
+        { saved: null, rollsLeft: 3, receivedAt: run.deps.now() },
         run.published.trip,
         run.deps.now()
       ).notSeen;
@@ -637,6 +676,21 @@ describe("Observations that never work", () => {
     expect([...leftOut()].sort()).toEqual([26, 27, 28]);
     expect(run.logs.join("\n")).not.toContain("is missing");
   });
+
+  test.each([
+    ["sparkles that did not come into view", { hidden: [163] }],
+    ["a map that cannot be selected", { closed: [163] }],
+  ] as const)(
+    "two with %s between them are not in a row",
+    async (_, between) => {
+      const lost = Array.from({ length: 6 }, () => "lost" as const);
+      const run = sim({ missing: [1, 26, 27, 28], outcomes: lost, ...between });
+      await runObservationTrip(run.deps);
+      expect(run.state.rolled).toEqual([28, 28, 28]);
+      const gaveUp = run.published.trip!.notSeen;
+      expect(gaveUp.map(({ observation }) => observation)).toEqual([1, 27, 26]);
+    }
+  );
 
   test("one after a roll was taken ends it completed, and says what was given up", async () => {
     const run = sim({

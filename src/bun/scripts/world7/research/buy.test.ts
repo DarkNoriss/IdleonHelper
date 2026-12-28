@@ -165,8 +165,9 @@ describe("a Run", () => {
     await runBuys(run.deps);
     expect(run.state.upgraded).toEqual([48, 71, 129, 129]);
     run.state.points = 1;
-    await runBuys(run.deps);
-    expect(run.logs.at(-1)).toContain("no newer Save came");
+    await expect(runBuys(run.deps)).rejects.toThrow(
+      "nothing bought: no newer Save came in 5 minutes"
+    );
     expect(run.state.upgraded).toHaveLength(4);
     run.saves.push(60_000);
     await runBuys(run.deps);

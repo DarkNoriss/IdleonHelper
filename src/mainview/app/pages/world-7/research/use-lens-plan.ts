@@ -39,25 +39,24 @@ export const useLensPlan = (
     ) {
       return;
     }
-    let live = true;
+    // A plan takes seconds, so one that nobody waits for any more is ended.
+    const superseded = new AbortController();
     const land = (answer: PlanAnswer | null) => {
-      if (live) {
+      if (!superseded.signal.aborted) {
         last = { account, hidden, answer };
         setPlanned(last);
       }
     };
     void pageResearchPlanner()
-      .ask({
-        account,
-        shapes,
-        hiddenPoints: hidden,
-      })
+      .ask({ account, shapes, hiddenPoints: hidden }, superseded.signal)
       .then(land, (error: unknown) => {
-        console.error("Failed to plan the Research layout:", error);
-        land(null);
+        if (!superseded.signal.aborted) {
+          console.error("Failed to plan the Research layout:", error);
+          land(null);
+        }
       });
     return () => {
-      live = false;
+      superseded.abort();
     };
   }, [account, shapes, hidden]);
 

@@ -408,11 +408,9 @@ export const runBuys = async (deps: BuysDeps): Promise<void> => {
       : null;
   };
   if (!(await research.makeSure())) {
-    log(
-      "warn",
+    throw new Error(
       "nothing bought: no newer Save came in 5 minutes to show what an earlier Run did"
     );
-    return;
   }
   const reason = nothingToDo();
   if (reason !== null) {

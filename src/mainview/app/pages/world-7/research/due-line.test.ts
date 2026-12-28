@@ -27,11 +27,16 @@ type Research = (number | number[])[][];
 const saveText = (change: (key: Research) => void = () => {}, level = 68) => {
   const key = JSON.parse(sampleSave.data.Research) as Research;
   change(key);
-  const levels = [...sampleSave.data.Lv0_2];
-  levels[20] = level;
+  const levels = Object.fromEntries(
+    Array.from({ length: 11 }, (_, c) => {
+      const own = [...sampleSave.data[`Lv0_${c}` as "Lv0_2"]];
+      own[20] = level;
+      return [`Lv0_${c}`, own];
+    })
+  );
   return JSON.stringify({
     ...sampleSave,
-    data: { ...sampleSave.data, Research: JSON.stringify(key), Lv0_2: levels },
+    data: { ...sampleSave.data, Research: JSON.stringify(key), ...levels },
   });
 };
 
@@ -141,6 +146,7 @@ describe("each row says whether its job is due, and why", () => {
   it("a trip after what the last one saw, though the Save is older", () => {
     const trip = (seen: Partial<ResearchTripState>) =>
       rows(saveText(), PLANNING, {
+        character: 2,
         rolls: null,
         notSeen: [],
         found: [],
@@ -163,7 +169,7 @@ describe("each row says whether its job is due, and why", () => {
   });
 
   it("level 0", () => {
-    const zero = "not due: the active character is at Research level 0";
+    const zero = "not due: the Research level is 0";
     expect(rows(saveText(undefined, 0))).toEqual({
       observations: zero,
       buy: zero,

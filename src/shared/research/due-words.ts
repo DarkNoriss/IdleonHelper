@@ -29,7 +29,7 @@ type Plain = Exclude<
 >["kind"];
 
 const PLAIN: Record<Plain, string> = {
-  levelZero: "the active character is at Research level 0",
+  levelZero: "the Research level is 0",
   allFound: "every open Observation is found",
   noRoll: "no Observation roll is left before the daily reset",
   noLensPlaced: "the game sells none before the first Lens is placed",
@@ -39,7 +39,8 @@ const PLAIN: Record<Plain, string> = {
   nothingFound: "no Observation found is open, so nothing can earn yet",
   noShape: "there is no Grid shape yet: the first normally comes at level 20",
   noMove: "no move is worth making now",
-  levelUnknown: "the Save does not say the active character's Research level",
+  levelUnknown:
+    "the Save does not say which character is active, or the Research level",
   rollsUnknown: "the Save does not say how many Observation rolls are left",
   planning: "it waits for the plan",
   noPlan: "there is no plan",

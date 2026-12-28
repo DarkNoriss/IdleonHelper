@@ -48,13 +48,19 @@ const research = (change: (key: number[][]) => void) => {
   return { Research: JSON.stringify(key) };
 };
 
-/** `Lv0_<character>` at another Research level. */
-const atLevel = (level: number, character = 2) => {
+/** One character at another Research level. */
+const oneAtLevel = (level: number, character: number) => {
   const key = `Lv0_${character}` as "Lv0_2";
   const levels = [...sampleSave.data[key]];
   levels[20] = level;
   return { [key]: levels };
 };
+/** All of them. */
+const atLevel = (level: number) =>
+  Object.assign(
+    {},
+    ...Array.from({ length: 11 }, (_, c) => oneAtLevel(level, c))
+  ) as Record<string, number[]>;
 
 /** What the page gets from the main process: nothing seen yet. */
 const MAIN = {
@@ -242,7 +248,12 @@ describe("the Observation trip", () => {
   const NOW = 1_800_000_000_000;
   /** Received a minute before NOW; the game's own clock is hours behind. */
   const glance = readGlance(saveText({}, { lastUpdated: NOW - 60_000 }))!;
-  const seen: ResearchTripState = { rolls: null, notSeen: [], found: [] };
+  const seen: ResearchTripState = {
+    character: 2,
+    rolls: null,
+    notSeen: [],
+    found: [],
+  };
 
   it("has a button that says a roll cannot be taken back", () => {
     const page = text(render());
@@ -301,17 +312,16 @@ describe("the Observation trip", () => {
 });
 
 describe("what shows only when it applies", () => {
-  it("another character with a higher Research level", () => {
-    expect(text(render())).not.toContain("has a higher Research level");
-    expect(text(render(saveText(atLevel(70, 5))))).toContain(
-      "Character 6 has a higher Research level: 70, the active one 68"
-    );
+  it("nothing on a character that is behind: the level is the account's", () => {
+    const page = text(render(saveText(oneAtLevel(70, 5))));
+    expect(page).toContain("Research level 70");
+    expect(page).not.toContain("higher Research level");
   });
 
   it("Research level 0, with nothing open", () => {
     expect(text(render())).not.toContain("Research level 0");
     const page = text(render(saveText(atLevel(0))));
-    expect(page).toContain("The active character is at Research level 0");
+    expect(page).toContain("The Research level is 0");
     expect(page).toContain("No Observation is known to be open");
   });
 

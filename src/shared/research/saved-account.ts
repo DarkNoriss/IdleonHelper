@@ -16,19 +16,25 @@ const bonusesOf = ({ companions, bonuses }: ResearchData): ResearchBonuses =>
         companion153Upgraded: companions[153].upgraded ? 1 : 0,
       };
 
-/** null when the active character's Research level is not known. */
+/** null when the Save does not say which character is active, or the Research
+ *  level. */
 export const savedAccountOf = (research: ResearchData): SavedAccount | null => {
-  const { activeCharacter, observations, squares, lenses, gameClock } =
-    research;
-  const level = activeCharacter?.level ?? null;
-  return activeCharacter === null || level === null
+  const {
+    activeCharacter,
+    accountLevel,
+    observations,
+    squares,
+    lenses,
+    gameClock,
+  } = research;
+  return activeCharacter === null || accountLevel === null
     ? null
     : {
         character: activeCharacter.character,
         clock: gameClock,
         account: {
-          level,
-          exp: activeCharacter.exp ?? 0,
+          level: accountLevel.level,
+          exp: accountLevel.exp ?? 0,
           squares,
           observations,
           lenses,

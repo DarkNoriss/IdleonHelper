@@ -39,12 +39,16 @@ export const nextReset = (
 export const createTripMemory = (
   publish: (state: ResearchTripState) => void = () => {}
 ) => {
-  const NOTHING: ResearchTripState = { rolls: null, notSeen: [], found: [] };
+  const NOTHING: ResearchTripState = {
+    character: null,
+    rolls: null,
+    notSeen: [],
+    found: [],
+  };
   /** Of every trip, and of this Run's. */
   let [all, own] = [NOTHING, NOTHING];
   let lastRollAt: number | null = null;
   let open: OpenRoll | null = null;
-  let character: number | null = null;
   const at = (state: ResearchTripState, now: number): ResearchTripState => ({
     ...state,
     rolls: state.rolls !== null && state.rolls.until > now ? state.rolls : null,
@@ -83,10 +87,10 @@ export const createTripMemory = (
     /** Whose trips these are: another active character starts anew. A roll with
      *  no answer yet stays open. */
     belongsTo: (active: number): void => {
-      if (character !== null && character !== active) {
+      if (all.character !== null && all.character !== active) {
         forget();
       }
-      character = active;
+      all = { ...all, character: active };
     },
     /** After a Game restart (#457): rolls and finds may be lost. */
     forgetGame: (): void => {

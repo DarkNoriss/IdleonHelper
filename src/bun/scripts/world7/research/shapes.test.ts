@@ -185,11 +185,14 @@ describe("a Run", () => {
       },
       save: (grid, map) => {
         const save = saveOf(grid, map);
-        const levels = [...(save.data.Lv0_2 as unknown as number[])];
-        levels[20] = 10;
+        // Of every character: the level is the account's.
+        const levels = Array<number>(25).fill(0).with(20, 10);
+        const all = Object.fromEntries(
+          Array.from({ length: 11 }, (_, c) => [`Lv0_${c}`, levels])
+        );
         return {
           ...save,
-          data: { ...save.data, Lv0_2: levels },
+          data: { ...save.data, ...all },
         } as unknown as RawJson;
       },
     });

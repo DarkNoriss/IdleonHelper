@@ -64,7 +64,8 @@ const GONE_READS = 3;
 const AFTER_MISS_MS = 1000;
 const LOST_CLICKS = 3;
 /** Observations in a row where the game does not do what it is sent: each costs
- *  teleports, and the next would too. */
+ *  teleports, and the next would too. One given up for another reason ends the
+ *  row: the game did answer. */
 const MOST_DEAD_ENDS = 2;
 
 /** The walk to sparkles that are never in view on arrival. */
@@ -277,6 +278,42 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
     let rolled = 0;
     /** The last roll that left the count: a miss, or a find that shows late. */
     let counted: OpenRoll | null = null;
+    /** A click since then that was not counted in time: it still can be. */
+    let late: OpenRoll | null = null;
+    /** A roll left the count: `left` are left. */
+    const countRoll = (roll: OpenRoll, left: number): void => {
+      lost = 0;
+      rolled++;
+      hasDone = true;
+      counted = roll;
+      late = null;
+      memory.sawRolls(left, now(), resetAt());
+      log(
+        "info",
+        `roll ${rolled} for ${nameOf(observation)} sent, ${left} left`
+      );
+    };
+    /** The panel once its count is another than `before`, or as it is when the
+     *  time is over; null when it went away. */
+    const countAfter = async (
+      before: number
+    ): Promise<ObservationPanel | null> => {
+      const until = now() + ROLL_COUNTS_MS;
+      let gone = 0;
+      let after: ObservationPanel | null = null;
+      while (now() < until) {
+        await wait(POLL_MS);
+        after = await readPanel(game);
+        gone = after === null ? gone + 1 : 0;
+        if (
+          gone >= GONE_READS ||
+          (after !== null && after.rollsLeft !== before)
+        ) {
+          break;
+        }
+      }
+      return after;
+    };
     /** A roll after which the panel went: null when it missed. */
     const afterPanel = async (roll: OpenRoll): Promise<RollsEnd | null> => {
       log(
@@ -288,13 +325,29 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       if (answer !== "missed") {
         return answer ?? "unanswered";
       }
+      const { rollsLeft: left } = saved();
+      if (roll !== counted && left !== null && left >= roll.before) {
+        log(
+          "info",
+          `the Save says the game did not take the roll, ${left} left`
+        );
+        return null;
+      }
       hasDone = true;
+      if (roll !== counted) {
+        lost = 0;
+        rolled++;
+      }
       log("info", `the Save says the roll missed, ${rollsLeft()} left`);
       return null;
     };
     while (shown !== null) {
       const { at } = shown;
       const before = shown.panel.rollsLeft;
+      if (late !== null && before < late.before) {
+        countRoll(late, before);
+        await wait(AFTER_MISS_MS);
+      }
       memory.sawRolls(before, now(), resetAt());
       if (before < 1) {
         if (counted !== null && (await panelGoes(FIND_SHOWS_MS))) {
@@ -308,17 +361,26 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       }
       // One look right before the click: the panel is still this one.
       const still = await readPanel(game);
+      const unsettled: OpenRoll | null = late ?? counted;
       if (
         still === null &&
-        counted !== null &&
+        unsettled !== null &&
         (await panelGoes(FIND_SHOWS_MS))
       ) {
-        const end = await afterPanel(counted);
+        const end = await afterPanel(unsettled);
         if (end !== null) {
           return end;
         }
-        counted = null;
+        counted = late = null;
         shown = await showPanel(observation, middle);
+        continue;
+      }
+      if (
+        late !== null &&
+        still?.observation === observation &&
+        still.rollsLeft < before
+      ) {
+        shown = { panel: still, at };
         continue;
       }
       if (still?.observation !== observation || still.rollsLeft !== before) {
@@ -332,44 +394,30 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       memory.rollSent(roll);
       await game.click(at);
 
-      let gone = 0;
-      let after: ObservationPanel | null = null;
-      const until = now() + ROLL_COUNTS_MS;
-      while (now() < until) {
-        await wait(POLL_MS);
-        after = await readPanel(game);
-        gone = after === null ? gone + 1 : 0;
-        if (
-          gone >= GONE_READS ||
-          (after !== null && after.rollsLeft !== before)
-        ) {
-          break;
+      let after = await countAfter(before);
+      if (after !== null && after.rollsLeft === before) {
+        lost++;
+        late = roll;
+        log(
+          "warn",
+          `the roll was not counted after ${ROLL_COUNTS_MS / 1000} s`
+        );
+        if (lost >= LOST_CLICKS) {
+          // No click follows that would see a late count.
+          after = await countAfter(before);
         }
       }
       if (after !== null) {
         memory.rollAnswered();
       }
       if (after !== null && after.rollsLeft === before) {
-        lost++;
-        log(
-          "warn",
-          `the roll was not counted after ${ROLL_COUNTS_MS / 1000} s`
-        );
         if (lost >= LOST_CLICKS) {
           return rolled === 0 ? "never-counted" : "stuck";
         }
         continue;
       }
       if (after !== null) {
-        lost = 0;
-        rolled++;
-        hasDone = true;
-        memory.sawRolls(after.rollsLeft, now(), resetAt());
-        log(
-          "info",
-          `roll ${rolled} for ${nameOf(observation)} sent, ${after.rollsLeft} left`
-        );
-        counted = roll;
+        countRoll(roll, after.rollsLeft);
         shown = { panel: after, at };
         await wait(AFTER_MISS_MS);
         continue;
@@ -382,8 +430,7 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       if (end !== null) {
         return end;
       }
-      rolled++;
-      counted = null;
+      counted = late = null;
       shown = await showPanel(observation, middle);
     }
     if (rolled === 0) {
@@ -525,6 +572,8 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       }
       if (failed === "closed" || failed === "no-stop") {
         giveUp([next]);
+        // The game showed its world map, so this is no dead end.
+        deadEnds = 0;
         log(
           "warn",
           `${mapName(failed === "no-stop" ? way.stop! : way.map)} cannot be selected on the world map: leave out ${name}`
@@ -559,6 +608,8 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
           }
           continue;
         }
+        // The game took the character there.
+        deadEnds = 0;
         log(
           "warn",
           `the sparkles of ${name} did not come into view on ${mapName(way.map)}: no roll spent, not tried again before the reset`

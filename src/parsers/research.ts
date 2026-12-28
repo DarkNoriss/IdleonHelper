@@ -1,6 +1,10 @@
 import type { IdleonRawData } from "@/types/raw-json";
 import type { Lens, LensKind, ResearchData } from "@/types/research";
-import { activeCharacterIndex, researchOfCharacters } from "./characters";
+import {
+  accountLevelOf,
+  activeCharacterIndex,
+  researchOfCharacters,
+} from "./characters";
 import { itemsInChest } from "./chest";
 import {
   companionBonus,
@@ -71,6 +75,7 @@ export const parseResearch = (save: unknown): ResearchData | null => {
     activeCharacter:
       characters.find(({ character }) => character === active) ?? null,
     characters,
+    accountLevel: accountLevelOf(characters),
     hourItemsInChest: itemsInChest(root, RESEARCH_HOURS_ITEM),
     companions:
       readArray(companion?.l) === null

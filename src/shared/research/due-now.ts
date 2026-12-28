@@ -15,7 +15,7 @@ import { SQUARES } from "./tables";
 import { reachOf } from "./trip";
 
 export type SavedResearch = {
-  /** null when the active character's Research level is not known. */
+  /** null when the active character or the Research level is not known. */
   saved: SavedAccount | null;
   /** How many Grid shapes the account owns. */
   shapesOwned: number;
@@ -60,21 +60,34 @@ export type SeenNow = {
   found: readonly number[];
 };
 
-/** `now` is null when the Save's age is not known. */
+/** `now` is null when the Save's age is not known. Which maps a trip can go to
+ *  is the character's own, so what one did not see says nothing of another; the
+ *  rolls and the finds are the account's. */
 export const seenNow = (
-  { rollsLeft, receivedAt }: Pick<SavedResearch, "rollsLeft" | "receivedAt">,
+  {
+    saved,
+    rollsLeft,
+    receivedAt,
+  }: Pick<SavedResearch, "saved" | "rollsLeft" | "receivedAt">,
   trip: ResearchTripState | null,
   now: number | null
 ): SeenNow => {
   const isToday = ({ until }: { until: number }) => now === null || now < until;
-  const { rolls = null, notSeen = [], found = [] } = trip ?? {};
+  const {
+    character = null,
+    rolls = null,
+    notSeen = [],
+    found = [],
+  } = trip ?? {};
+  const isOfAnother =
+    character !== null && saved !== null && character !== saved.character;
   return {
     rollsLeft: newestCount(rolls !== null && isToday(rolls) ? rolls : null, {
       left: rollsLeft,
       at: receivedAt,
     }),
     notSeen: notSeen
-      .filter((one) => isToday(one))
+      .filter((one) => !isOfAnother && isToday(one))
       .map(({ observation }) => observation),
     found,
   };

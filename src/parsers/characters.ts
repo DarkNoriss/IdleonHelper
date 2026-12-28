@@ -1,5 +1,5 @@
 import type { IdleonRawData } from "@/types/raw-json";
-import type { ResearchCharacter } from "@/types/research";
+import type { AccountLevel, ResearchCharacter } from "@/types/research";
 import { readArray, readNumber } from "./save-values";
 
 const RESEARCH_SKILL = 20;
@@ -45,6 +45,27 @@ export const researchOfCharacters = (
       expNeeded: read("ExpReq0"),
     };
   });
+
+/**
+ * The account's Research level: the highest of any character, with the most EXP
+ * of those at it. All get the same EXP, but only the one in play turns it into
+ * levels, so the others stay behind until they are played. The game itself sets
+ * the active one to this 2 seconds after every map load
+ * (docs/game-data/research.md#one-level-for-the-account).
+ */
+export const accountLevelOf = (
+  characters: readonly ResearchCharacter[]
+): AccountLevel | null =>
+  characters.reduce<AccountLevel | null>(
+    (best, { level, exp }) =>
+      level !== null &&
+      (best === null ||
+        level > best.level ||
+        (level === best.level && (exp ?? 0) > (best.exp ?? 0)))
+        ? { level, exp }
+        : best,
+    null
+  );
 
 /** The active character's Divinity level, 0 when no character is active. */
 export const activeDivinityLevel = (root: IdleonRawData): number => {

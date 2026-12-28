@@ -25,6 +25,9 @@ export type ResearchData = {
   /** The character played last; null when the Save does not name one. */
   activeCharacter: ResearchCharacter | null;
   characters: ResearchCharacter[];
+  /** What the game's Research goes by, whoever is active: see
+   *  `accountLevelOf`. null when no character's level is known. */
+  accountLevel: AccountLevel | null;
   /** `Quest115` items in the storage chest, two hours of Research each; null
    *  when the Save lacks the chest. */
   hourItemsInChest: number | null;
@@ -108,6 +111,9 @@ export type ResearchCharacter = {
   /** Research EXP the level needs, as the game last worked it out. */
   expNeeded: number | null;
 };
+
+/** The Research level of the account, with its EXP towards the next. */
+export type AccountLevel = { level: number; exp: number | null };
 
 export type CompanionBonus = {
   /** The bonus it gives now, 0 when it gives none. */

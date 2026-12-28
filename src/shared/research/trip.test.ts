@@ -46,7 +46,7 @@ const missing = (
   level = 68
 ): ResearchData => ({
   ...RESEARCH,
-  activeCharacter: { ...RESEARCH.activeCharacter!, level },
+  accountLevel: { ...RESEARCH.accountLevel!, level },
   observations: RESEARCH.observations.map((one, o) => ({
     ...one,
     found: !observations.includes(o),
@@ -255,6 +255,6 @@ describe("no trip at all", () => {
     expect(reason(one, { ...TRAVEL, carriesTeleportBane: true })).toBe(
       "teleport-bane"
     );
-    expect(reason({ ...one, activeCharacter: null })).toBe("level-unknown");
+    expect(reason({ ...one, accountLevel: null })).toBe("level-unknown");
   });
 });

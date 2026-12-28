@@ -17,13 +17,20 @@ type OffThreadReply<Answer> =
   | { readonly id: number; readonly error: string };
 
 export type OffThread<Job, Answer> = {
-  /** The job's own answer, however many are in flight. */
-  readonly ask: (job: Job) => Promise<Answer>;
+  /**
+   * The job's own answer, however many are in flight. A job with a `signal` can
+   * be taken back: its promise rejects, it is not started when it has not been,
+   * and one that runs is ended, so that the next can start.
+   */
+  readonly ask: (job: Job, signal?: AbortSignal) => Promise<Answer>;
   readonly dispose: () => void;
 };
 
 type Pending<Job, Answer> = {
   readonly job: Job;
+  readonly signal: AbortSignal | undefined;
+  /** Whether the worker has it. */
+  isSent: boolean;
   readonly resolve: (answer: Answer) => void;
   readonly reject: (error: Error) => void;
 };
@@ -56,12 +63,13 @@ export const createOffThread = <Job, Answer>(options: {
   };
 
   /** Runs the job in place, after a macrotask so the page paints first. */
-  const runLater = (job: Job): Promise<Answer> =>
+  const runLater = (job: Job, signal?: AbortSignal): Promise<Answer> =>
     runInPlace === null
       ? Promise.reject(new WorkerUnavailableError("the job has no fallback"))
       : new Promise((resolve, reject) => {
           setTimeout(() => {
             try {
+              signal?.throwIfAborted();
               resolve(runInPlace(job));
             } catch (error) {
               reject(error instanceof Error ? error : new Error(String(error)));
@@ -69,7 +77,7 @@ export const createOffThread = <Job, Answer>(options: {
           }, 0);
         });
 
-  let worker = typeof Worker === "undefined" ? null : start();
+  /** By id, in the order asked. */
   const pending = new Map<number, Pending<Job, Answer>>();
   let nextId = 0;
 
@@ -78,23 +86,54 @@ export const createOffThread = <Job, Answer>(options: {
     console.warn(`The planner worker failed: ${instead}`);
     worker?.terminate();
     worker = null;
+    leaveToThePage();
+  };
+  const leaveToThePage = () => {
     const left = [...pending.values()];
     pending.clear();
     for (const p of left) {
-      runLater(p.job).then(p.resolve, p.reject);
+      runLater(p.job, p.signal).then(p.resolve, p.reject);
     }
   };
 
-  if (worker) {
-    worker.addEventListener(
+  const send = (id: number, p: Pending<Job, Answer>) => {
+    const request: OffThreadRequest<Job> = { id, job: p.job };
+    p.isSent = true;
+    try {
+      worker?.postMessage(request);
+    } catch {
+      // The input does not clone: run it here, or refuse it.
+      pending.delete(id);
+      runLater(p.job, p.signal).then(p.resolve, p.reject);
+    }
+  };
+
+  /**
+   * Sends what may go to the worker now. What it was sent cannot be taken out
+   * of its queue again, so a job that may be taken back waits here for those
+   * before it.
+   */
+  const sendNext = () => {
+    let isFirst = true;
+    for (const [id, p] of pending) {
+      if (!p.isSent && (isFirst || p.signal === undefined)) {
+        send(id, p);
+      }
+      isFirst &&= !pending.has(id);
+    }
+  };
+
+  const listenTo = (started: Worker) => {
+    started.addEventListener(
       "message",
       (event: MessageEvent<OffThreadReply<Answer>>) => {
         const reply = event.data;
         const p = pending.get(reply.id);
-        pending.delete(reply.id);
-        if (!p) {
+        if (started !== worker || !p) {
           return;
         }
+        pending.delete(reply.id);
+        sendNext();
         if ("answer" in reply) {
           p.resolve(reply.answer);
         } else {
@@ -102,25 +141,59 @@ export const createOffThread = <Job, Answer>(options: {
         }
       }
     );
-    worker.addEventListener("error", fallBack);
-  }
+    started.addEventListener("error", () => {
+      if (started === worker) {
+        fallBack();
+      }
+    });
+  };
+  const startAnew = () => {
+    worker = typeof Worker === "undefined" ? null : start();
+    if (worker !== null) {
+      listenTo(worker);
+    }
+  };
+
+  let worker: Worker | null = null;
+  startAnew();
+
+  /** Only the end of the worker ends a job it has: the other jobs go to a new
+   *  one. */
+  const takeBack = (id: number) => {
+    const p = pending.get(id);
+    if (!p) {
+      return;
+    }
+    pending.delete(id);
+    p.reject(p.signal?.reason);
+    if (!p.isSent) {
+      return;
+    }
+    worker?.terminate();
+    startAnew();
+    if (worker === null) {
+      leaveToThePage();
+      return;
+    }
+    for (const other of pending.values()) {
+      other.isSent = false;
+    }
+    sendNext();
+  };
 
   return {
-    ask: (job) => {
+    ask: (job, signal) => {
+      if (signal?.aborted) {
+        return Promise.reject(signal.reason);
+      }
       if (worker === null) {
-        return runLater(job);
+        return runLater(job, signal);
       }
       const id = nextId++;
-      const request: OffThreadRequest<Job> = { id, job };
       return new Promise((resolve, reject) => {
-        pending.set(id, { job, resolve, reject });
-        try {
-          worker?.postMessage(request);
-        } catch {
-          // The input does not clone: run it here, or refuse it.
-          pending.delete(id);
-          runLater(job).then(resolve, reject);
-        }
+        pending.set(id, { job, signal, resolve, reject, isSent: false });
+        signal?.addEventListener("abort", () => takeBack(id), { once: true });
+        sendNext();
       });
     },
     dispose: () => {
