@@ -9,6 +9,7 @@ import {
   type ResearchLook,
   type ResearchLookRequest,
 } from "../../shared/research/look";
+import { playForward } from "../../shared/research/rules";
 import { planShapeJob } from "../../shared/research/shape-job";
 import {
   ofFewLenses,
@@ -269,7 +270,7 @@ describe("the layout alert", () => {
             id: "research.layout",
             title,
             text: expect.stringContaining(
-              "earns 5.8% more Research EXP over the next 7 days"
+              "earns 5.8% more Research EXP over the next 7 days (an estimate)"
             ),
             runs: parts.map((part) => ({
               scriptId: RESEARCH_SCRIPT,
@@ -292,24 +293,24 @@ describe("the layout alert", () => {
     expect(shown).toEqual(["-", "2.0", "1.8", "1.0", "-", "-", "2.0"]);
   });
 
-  // The gains by day of the known account after it was placed once (modelled,
-  // half a day apart from day 0.5 on).
+  // The gains by day of the known account after it was placed once, planned with
+  // the multiplier every plan goes by (modelled, half a day apart from day 0.5).
   test("over 14 days of the known account it is raised once and stands", async () => {
     const t = setUp();
     t.alerts.start();
     const gains = [
-      0.14, 0.13, 1.05, 0.81, 1.25, 1.74, 1.57, 1.37, 1.52, 1.71, 1.92, 2.15,
-      2.05, 1.93, 1.81, 2.04, 1.94, 2.18, 2.08, 2.35, 2.26, 2.52, 2.45, 2.37,
-      2.3, 2.21, 2.11, 2.37,
+      0.16, 0.15, 1.25, 0.95, 1.48, 2.06, 1.85, 1.62, 1.8, 2.02, 2.27, 2.54,
+      2.43, 2.28, 2.13, 2.41, 2.29, 2.57, 2.46, 2.77, 2.67, 2.97, 2.89, 2.8,
+      2.71, 2.6, 2.48, 2.79,
     ];
     const isUp: boolean[] = [];
     for (const gain of gains) {
       await t.looked(layout(gain / 100));
       isUp.push(t.ids()!.includes("research.layout"));
     }
-    // Day 6.
-    expect(isUp.indexOf(true)).toBe(11);
-    expect(isUp.lastIndexOf(false)).toBe(10);
+    // Day 3.
+    expect(isUp.indexOf(true)).toBe(5);
+    expect(isUp.lastIndexOf(false)).toBe(4);
   });
 
   test("from nothing earned at all it is raised without a number", async () => {
@@ -373,8 +374,8 @@ describe("with the real planner", () => {
 
   /** The known Research grid with a few Observations and Lenses: a plan is
    *  quick, and one Run of each job is not enough. */
-  const game = () => {
-    let account = ofFewLenses();
+  const game = (seed?: number) => {
+    let account = ofFewLenses(seed);
     let shapes: GridShape[] = RESEARCH.shapes.slice(0, 4);
     const lenses = () => {
       const { layout: planned } = planLensJob({
@@ -419,12 +420,21 @@ describe("with the real planner", () => {
             rollsLeft: 0,
             secondsToReset: null,
             reach: new Map(),
+            currentMap: 300,
             receivedAt: Date.now(),
           },
           WHEREABOUTS,
           { hidden: null, trip: null },
           Date.now()
         ),
+      pass: (hours: number) => {
+        const { observations, exp, level } = playForward(
+          account,
+          MULTIPLIER,
+          hours
+        ).value.account;
+        account = { ...account, observations, exp, level };
+      },
       play: (job: unknown) => {
         if (job === "lenses") {
           lenses();
@@ -459,5 +469,29 @@ describe("with the real planner", () => {
     expect(after.layout).toBeNull();
     await t.looked(after);
     expect(t.ids()).not.toContain("research.layout");
+  });
+
+  test("over the days after its Runs it comes back once, and stands", async () => {
+    const t = setUp();
+    const g = game(29);
+    t.alerts.start();
+    await t.looked(g.look());
+    const state = t.now();
+    const runs =
+      state.kind === "ready"
+        ? state.alerts.find(({ id }) => id === "research.layout")!.runs
+        : [];
+    expect(runs.length).toBeGreaterThan(0);
+    for (const { args } of runs) {
+      g.play(args[0]);
+    }
+    const isUp: boolean[] = [];
+    for (let day = 0; day < 5; day++) {
+      await t.looked(g.look());
+      isUp.push(t.ids()!.includes("research.layout"));
+      g.pass(24);
+    }
+    // Day 1 gains 1.7 %, the days from 2 on 2.1 % and more.
+    expect(isUp).toEqual([false, false, true, true, true]);
   });
 });

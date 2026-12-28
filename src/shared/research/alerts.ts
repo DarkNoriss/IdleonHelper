@@ -76,7 +76,7 @@ const layoutAlert = ({
   return {
     id: "research.layout",
     title: `${names} need a move`,
-    text: `${gain === null ? "Another layout earns Research EXP, the present one none" : `Another layout earns ${(gain * 100).toFixed(1)}% more Research EXP over the next 7 days`}. ${startText(order)}`,
+    text: `${gain === null ? "Another layout earns Research EXP, the present one none" : `Another layout earns ${(gain * 100).toFixed(1)}% more Research EXP over the next 7 days (an estimate)`}. ${startText(order)}`,
     page: "world7/research",
     runs: [run(first!), ...others.map(run)],
   };
