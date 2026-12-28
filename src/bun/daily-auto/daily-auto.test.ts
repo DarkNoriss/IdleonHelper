@@ -1214,6 +1214,35 @@ describe("the button", () => {
     expect(second.ran).toEqual([]);
   });
 
+  test("a kept day with a step the app has no more goes on without it", async () => {
+    const first = await startToday();
+    first.daily.setOn(true);
+    await advance(500);
+    first.crash();
+    const kept = onDisk();
+    const { bake } = kept.day!.steps;
+    writeFileSync(
+      file(),
+      JSON.stringify({
+        ...kept,
+        switches: { ...kept.switches, research: true },
+        day: {
+          ...kept.day,
+          steps: { ...kept.day!.steps, research: { ...bake, state: "asked" } },
+        },
+      })
+    );
+    const second = await startToday();
+    await advance(20_000);
+    expect(second.state()).toMatchObject({ problem: null, plan: "over" });
+    expect(second.steps()).toEqual({
+      bake: "done",
+      sweep: "done",
+      paint: "done",
+    });
+    expect(second.ran).not.toContain("research");
+  });
+
   test("nor when what the Daily Auto kept does not read by then", async () => {
     const first = await startToday();
     first.daily.runNow();

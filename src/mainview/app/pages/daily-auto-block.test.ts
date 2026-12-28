@@ -12,10 +12,10 @@ import { DailyAutoBlockView } from "./daily-auto-block";
 const NOW = 1_800_000_000_000;
 
 const step = (given: Partial<DailyStepShown> = {}): DailyStepShown => ({
-  id: "research",
-  name: "Research",
-  page: "world7/research",
-  spends: "Research Points",
+  id: "bake",
+  name: "Bake",
+  page: "world7/sushi-station",
+  spends: "flour",
   isOn: true,
   state: "waiting",
   why: null,
@@ -99,7 +99,7 @@ describe("the Daily Auto on the dashboard", () => {
       "another Auto has the character",
       "asked for again in about 5 min",
       "yours to do",
-      "may spend: Research Points",
+      "may spend: flour",
     ]) {
       expect(html).toContain(words);
     }

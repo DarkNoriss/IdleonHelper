@@ -157,7 +157,7 @@ export const startApp = ({
   shortEnds?: End[];
   /** `bake` comes back every 4 minutes and keeps the character off its map
    *  until then when its own Run is the next, as the Sushi Station does; the
-   *  others then do nothing and look again in 5 minutes, as Research does. */
+   *  others then do nothing and look again in 5 minutes. */
   bakeStays?: boolean;
   /** When a Run that found the character away looks again. */
   awayMinutes?: number;
