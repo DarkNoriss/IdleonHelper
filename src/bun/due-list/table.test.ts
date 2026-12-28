@@ -34,7 +34,6 @@ test("the order of the day", () => {
     ["jewelCogs", "short"],
     ["construction", "step"],
     ["sushi", "step"],
-    ["research", "step"],
     ["minehead", "step"],
   ]);
 });

@@ -5,7 +5,7 @@ import type { LensPlanState } from "./use-lens-plan";
 export const SHAPES_LABEL = "place the Grid shapes once";
 
 /** Why a Run would do nothing now; null when it may do something, or the page
- *  cannot tell: the row's plan is for other Lenses than the Run's. */
+ *  cannot tell. */
 const nothingText = (
   { shapes }: ResearchGlance,
   plan: LensPlanState
@@ -16,14 +16,13 @@ const nothingText = (
   if (plan.kind !== "ready") {
     return null;
   }
-  const { invest, shapes: planned, additiveMeasured } = plan.answer;
-  return invest.moves === 0 && planned.moves.length === 0 && additiveMeasured
+  const { shapes: planned, additiveMeasured } = plan.answer;
+  return planned.moves.length === 0 && additiveMeasured
     ? "nothing to do now: every Grid shape is in its place. A Run would at most look at the rate"
     : null;
 };
 
-/** The button of the one-use `shapes` mode, and how its plan differs from
- *  the row's. */
+/** The button of the `shapes` mode, and what it does. */
 export const ShapesAction = ({
   glance,
   plan,
@@ -39,11 +38,10 @@ export const ShapesAction = ({
       {button}
       <span className="min-w-[260px] flex-1 font-mono text-[10.5px] leading-[1.5] text-text-dim">
         {nothing !== null && <span className="block">{nothing}</span>}
-        it plans for the Lenses as they lie now; the row counts with those of
-        Research Auto. Once per app start it may also move one Grid shape away
-        and back, to measure the Additive part of the Research multiplier. It
-        takes the active character to the World 7 town, where it stays with AUTO
-        off
+        it plans for the Lenses as they lie now. Once per app start it may also
+        move one Grid shape away and back, to measure the Additive part of the
+        Research multiplier. It takes the active character to the World 7 town,
+        where it stays with AUTO off
       </span>
     </div>
   );

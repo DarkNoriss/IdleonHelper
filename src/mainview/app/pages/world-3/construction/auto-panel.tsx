@@ -3,11 +3,11 @@
 import type { ReactNode } from "react";
 import { Alert } from "@/components/terminal/alert";
 import { Block } from "@/components/terminal/block";
+import { whenText } from "@/lib/when-text";
 import {
   type ConstructionSession,
   CYCLES_SHOWN,
 } from "@/shared/construction/cycle-summary";
-import { whenText } from "../../world-7/research/auto-words";
 import type { AutoView } from "./auto-view";
 import { autoNotes, autoText, cycleWords } from "./auto-words";
 

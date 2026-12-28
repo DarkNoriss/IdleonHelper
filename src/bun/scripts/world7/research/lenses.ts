@@ -4,7 +4,6 @@
 // rate they give, and leaves the character there.
 //
 // The plan is the one-use one (ADR 0056): today's EXP per hour never drops.
-// Research Auto (#420) places a layout of its own by the same work.
 
 import { errorMessage } from "../../../../shared/error-message";
 import {
@@ -61,13 +60,8 @@ export type LensesDeps = LensWorkDeps & { save: RunSave };
 
 /** How placing a layout ended when it did not fail. */
 export type Placed = {
-  /** Lenses or Grid shapes moved. */
-  moved: number;
   /** The rate is more than 1% off the formula, so nothing more was moved. */
   off: FormulaOff | null;
-  /** The plan ended with a Lens on the clipboard, and its other moves were not
-   *  made. */
-  isUnfinished?: true;
 };
 
 /** No Save came to say where the Lenses are, so another wait is no use. */
@@ -103,9 +97,6 @@ export const createLensWork = (
   let untold: LensStep[] = [];
   /** Moves of the plan not made yet, for the log. */
   let movesLeft = 0;
-
-  /** Lenses dragged to where they should be. */
-  let moved = 0;
 
   let hasDragged = false;
 
@@ -199,8 +190,11 @@ export const createLensWork = (
     }
     const rate = `${lenses} is in its place: ${digits(total)} EXP per hour`;
     const isLower =
-      rateBefore !== null && total < rateBefore && !agrees(total, rateBefore);
-    if (isLower && given === null) {
+      given === null &&
+      rateBefore !== null &&
+      total < rateBefore &&
+      !agrees(total, rateBefore);
+    if (isLower) {
       log(
         "warn",
         `${rate}, ${digits(rateBefore!)} before: a fault, the one-use plan never lowers it`
@@ -211,9 +205,7 @@ export const createLensWork = (
     const why =
       given === null
         ? " (the one-use plan: the most EXP per hour today)"
-        : isLower
-          ? ". Lower on purpose, and just what the plan says: Research Auto places the Lenses for the EXP of the next 30 days, and the Optical Monocles collect Insight first (an Investment)"
-          : " (Research Auto's plan: the most EXP over the next 30 days)";
+        : " (the layout given)";
     log("info", `${rate}${before}${why}`);
   };
 
@@ -272,9 +264,7 @@ export const createLensWork = (
         );
         is = result.lenses;
         expected = played(expected, step);
-        if (result.ok) {
-          moved++;
-        } else {
+        if (!result.ok) {
           log(
             "warn",
             `the ${KIND_NAMES[step.kind]} was put aside and is not back on ${placeOf(step.to)}: ${result.reason}`
@@ -302,7 +292,6 @@ export const createLensWork = (
       }
       ({ lenses } = result);
       movesLeft--;
-      moved++;
       if (!result.told) {
         untold.push(step);
       }
@@ -431,7 +420,7 @@ export const createLensWork = (
     const multiplier = await multiplierFrom(total);
     const played = await playPlan(multiplier);
     if (played.ok) {
-      return { moved, off: null };
+      return { off: null };
     }
     const { multiplier: then, off } = await recover(played, multiplier);
     if (off !== null) {
@@ -441,19 +430,19 @@ export const createLensWork = (
           "warn",
           `the rate is off the formula and the plan is not finished${left}; ${await placeLoose()}`
         );
-        return { moved, off, isUnfinished: true };
+        return { off };
       }
       memory.finished(character);
-      return { moved, off };
+      return { off };
     }
     const again = await playPlan(then);
     if (again.ok) {
-      return { moved, off: null };
+      return { off: null };
     }
     if (again.off) {
       memory.finished(character);
       log("warn", `${again.reason}; ${await placeLoose()}`);
-      return { moved, off: again.off };
+      return { off: again.off };
     }
     throw new ScreenDisagrees(`${again.reason}, after a second plan`);
   };
@@ -469,7 +458,6 @@ export const createLensWork = (
       (await askPlan(null)).steps.length > 0,
     /** Lenses the last plan left outside the Lens panel, for the log. */
     beside: (): string => beside,
-    moved: (): number => moved,
     /** Places the layout, with the total rate on screen before it. */
     place: async (total: Total): Promise<Placed> => {
       try {
@@ -494,15 +482,13 @@ export const createLensWork = (
   };
 };
 
-/** The character whose Lenses are now where its plan wants them; null when they
- *  are not. */
-export const runLenses = async (deps: LensesDeps): Promise<number | null> => {
+export const runLenses = async (deps: LensesDeps): Promise<void> => {
   const { log, now, memories } = deps;
   const memory = memories.lenses;
   const research = researchNow(deps);
   if (typeof research === "string") {
     log("warn", `no Lens moved: ${research}`);
-    return null;
+    return;
   }
   const { character } = research;
   let reopen = async (): Promise<void> => {};
@@ -512,7 +498,6 @@ export const runLenses = async (deps: LensesDeps): Promise<number | null> => {
   });
   const work = createLensWork(deps, research, check);
 
-  let isPlaced = false;
   /** Whether there is a reason to stay; null when there may be work. */
   const nothingToDo = async (): Promise<string | null> => {
     if (!research.account().observations.some(({ found }) => found)) {
@@ -535,14 +520,13 @@ export const runLenses = async (deps: LensesDeps): Promise<number | null> => {
         return null;
       }
     }
-    isPlaced = true;
     const beside = work.beside();
     return `every Lens is where the plan wants it, by the last Save${beside === "" ? "" : `, but ${beside}`}`;
   };
   const reason = await nothingToDo();
   if (reason !== null) {
     log("info", `no Lens moved: ${reason}`);
-    return isPlaced ? character : null;
+    return;
   }
 
   await visitResearch(
@@ -551,8 +535,7 @@ export const runLenses = async (deps: LensesDeps): Promise<number | null> => {
     async (openAnew) => {
       reopen = openAnew;
       const { total } = await check.makeSure({ withPanels: true });
-      isPlaced = (await work.place(total)).off === null;
+      await work.place(total);
     }
   );
-  return isPlaced ? character : null;
 };

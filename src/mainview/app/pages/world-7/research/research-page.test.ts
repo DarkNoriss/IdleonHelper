@@ -125,13 +125,13 @@ describe("the four rows", () => {
     ]);
   });
 
-  it("are the page's only buttons, with the trip's, the buys', the Lenses' and the open board's three layouts, and each has its switch", () => {
+  it("are the page's only buttons, with the trip's, the buys', the Lenses' and the open board's three layouts", () => {
     expect(render().match(/<button/g)).toHaveLength(4 + 3 + 3);
     expect(render(saveText(), "buy").match(/<button/g)).toHaveLength(4 + 3 + 3);
     expect(render(saveText(), "shapes").match(/<button/g)).toHaveLength(
       4 + 3 + 3
     );
-    expect(render().match(/<input/g)).toHaveLength(4);
+    expect(render()).not.toContain("<input");
   });
 });
 
@@ -416,7 +416,7 @@ describe("the Lens plan", () => {
       ["changes", true, true],
       ["after", false, true],
     ]);
-    const { moves } = ANSWER.invest;
+    const { moves } = ANSWER.lenses;
     expect(moves).toBeGreaterThan(0);
     expect(chips(html, "arrives")).toBe(moves);
     expect(chips(html, "leaves")).toBe(moves);
@@ -436,50 +436,45 @@ describe("the Lens plan", () => {
     expect(on("after", "Ominous Signage")).toBe(0);
   });
 
-  it("gives its gains at once and in 30 days, why, and how one press differs", () => {
+  it("gives its gains at once and in 30 days, and why", () => {
     const page = text(
       render(saveText(), "lenses", {
         plan: planned({
-          missing: [],
-          in30Days: { invest: 0.2971, once: 0.048, missing: ["jelly7"] },
+          lenses: { ...ANSWER.lenses, in30Days: 0.048, missing: ["jelly7"] },
         }),
       })
     );
-    expect(page).toContain("Move 12 of 14 Lenses");
-    expect(page).toMatch(
-      /at once −4\d(\.\d)?% EXP · in 30 days \+29\.7% EXP \(estimate\)/
-    );
-    expect(page).toContain("lower at first on purpose");
+    expect(page).toContain("Move 4 of 14 Lenses");
     expect(page).toContain(
-      "Placed only once, 4 Lenses move instead: today's EXP per hour never drops"
+      "at once +0% EXP (estimate) · in 30 days +4.8% EXP (estimate), if left alone"
     );
-    expect(page).toContain("at once +0% EXP · in 30 days +4.8% EXP (estimate)");
+    expect(page).toContain("Today's EXP per hour never drops by this plan");
     expect(page).toContain("1 bonus counts as 0: Jelly 7");
     expect(page).not.toContain("Not proven best");
   });
 
   it("marks today's gain as an estimate too while a bonus it needs is missing", () => {
     const page = text(render(saveText(), "lenses", { plan: planned() }));
-    expect(ANSWER.missing).toContain("emporium46");
-    expect(page).toMatch(/at once −[\d.]+% EXP \(estimate\)/);
+    expect(ANSWER.lenses.missing).toContain("emporium46");
+    expect(page).toMatch(/at once \+[\d.]+% EXP \(estimate\)/);
   });
 
   it("says that it is not proven best when the search stopped", () => {
-    const invest = { ...ANSWER.invest, proven: false };
+    const lenses = { ...ANSWER.lenses, proven: false };
     expect(
-      text(render(saveText(), "lenses", { plan: planned({ invest }) }))
+      text(render(saveText(), "lenses", { plan: planned({ lenses }) }))
     ).toContain("Not proven best");
   });
 
   it("says that every Lens stays when nothing is worth a move", () => {
     const stay = {
-      ...ANSWER.invest,
+      ...ANSWER.lenses,
       lenses: inputOf().account.lenses,
       moves: 0,
     };
     const page = text(
       render(saveText(), "lenses", {
-        plan: planned({ invest: { ...stay, lenses: [...stay.lenses] } }),
+        plan: planned({ lenses: { ...stay, lenses: [...stay.lenses] } }),
       })
     );
     expect(page).toContain("Every Lens stays");
@@ -707,7 +702,7 @@ describe("planning off the page's thread", () => {
       },
     };
     const here = planJob(small);
-    expect(here.invest.moves).toBe(3);
+    expect(here.lenses.moves).toBe(3);
     await planner.ask(small); // the worker is up
     const plan = spyOn(planModule, "planLenses");
     const buy = spyOn(buyModule, "planBuys");
@@ -802,16 +797,14 @@ describe("reading the Save off the page's thread", () => {
 });
 
 describe("the lenses mode's button", () => {
-  it("says how its rule differs from Research Auto's", () => {
+  it("says its rule", () => {
     const row = text(render()).replace(/\s+/g, " ");
     expect(row).toContain(LENSES_LABEL);
-    expect(row).toContain("its rule is not Research Auto's");
     expect(row).toContain("today's EXP per hour never drops");
-    expect(row).toContain("pressing this ends that until its next plan");
   });
 
   it("says when it would do nothing", () => {
-    const stays = planned({ once: { ...ANSWER.once, moves: 0 } });
+    const stays = planned({ lenses: { ...ANSWER.lenses, moves: 0 } });
     const page = (plan: LensPlanState) =>
       text(render(saveText(), "lenses", { plan }));
     expect(page(stays)).toContain("by its rule every Lens stays");

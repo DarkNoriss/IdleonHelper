@@ -46,7 +46,7 @@ export type LensJobRequest = {
   multiplier: number | null;
   /** What an earlier Run left undone; null for a new plan. */
   layout: PlacedLens[] | null;
-  /** Whether that layout is played whatever it earns: Research Auto's own. */
+  /** Whether that layout is played whatever it earns. */
   given?: boolean;
   /** Only places the Lenses that lie on no Observation; the rest stays. */
   onlyLoose?: boolean;

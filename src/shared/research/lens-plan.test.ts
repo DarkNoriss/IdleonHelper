@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import type { LensKind } from "@/types/research";
 import {
   assumedMultiplier,
-  forecastLenses,
+  forecastOnce,
   insightWorth,
   LEAST_GAIN,
   lensMoves,
@@ -388,7 +388,7 @@ describe("a Lens plan with little to go by", () => {
     const plans = planLenses(input);
     // Today's gain rests on what a Kaleidoscope adds, not on the Insight rate.
     expect(plans.missing).toEqual(["emporium46"]);
-    expect(forecastLenses(input, plans).missing.sort()).toEqual([
+    expect(forecastOnce(input, plans.once).missing.sort()).toEqual([
       "emporium46",
       "jelly7",
     ]);
@@ -408,9 +408,7 @@ describe("a Lens plan with little to go by", () => {
 describe("the gain in 30 days", () => {
   it("is nothing where nothing can be earned", () => {
     const input = { account: { ...KNOWN, level: 0 }, multiplier: MULTIPLIER };
-    expect(forecastLenses(input, planLenses(input))).toMatchObject({
-      invest: null,
-      once: null,
-    });
+    const { once } = planLenses(input);
+    expect(forecastOnce(input, once).in30Days).toBeNull();
   });
 });

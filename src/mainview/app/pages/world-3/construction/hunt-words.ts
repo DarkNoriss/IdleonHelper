@@ -1,8 +1,8 @@
+import { whenText } from "@/lib/when-text";
 // The Cog hunt on the page in words (#668).
 import { huntEndText } from "@/shared/construction/hunt-words";
 import { isJewelCogsOnly } from "@/shared/construction/settings";
 import type { ConstructionHuntState } from "@/types/scripts";
-import { whenText } from "../../world-7/research/auto-words";
 import type { HuntView } from "./auto-view";
 import { count } from "./words";
 

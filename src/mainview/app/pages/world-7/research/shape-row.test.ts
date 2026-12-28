@@ -2,7 +2,7 @@
 import { afterAll, describe, expect, it, spyOn } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { type LensAnswer, planJob } from "@/shared/research/plan";
+import { type LayoutAnswer, planJob } from "@/shared/research/plan";
 import * as planModule from "@/shared/research/shape-plan";
 import {
   KNOWN_BONUSES,
@@ -29,7 +29,7 @@ const INPUT = {
 };
 const ANSWER = planJob(INPUT);
 const planned = (
-  shapes: Partial<LensAnswer["shapes"]> = {}
+  shapes: Partial<LayoutAnswer["shapes"]> = {}
 ): LensPlanState => ({
   kind: "ready",
   answer: { ...ANSWER, shapes: { ...ANSWER.shapes, ...shapes } },
@@ -209,7 +209,7 @@ describe("planning the Grid shapes off the page's thread", () => {
   afterAll(() => planner.dispose());
 
   it("plans nothing in the render", () => {
-    const plan = spyOn(planModule, "planLayout");
+    const plan = spyOn(planModule, "planShapesAlone");
     try {
       render(planned());
       renderToStaticMarkup(
@@ -238,7 +238,7 @@ describe("planning the Grid shapes off the page's thread", () => {
       shapes: INPUT.shapes.slice(0, 1),
     };
     const here = planJob(small);
-    const plan = spyOn(planModule, "planLayout");
+    const plan = spyOn(planModule, "planShapesAlone");
     try {
       expect(await planner.ask(small)).toEqual(here);
       expect(plan).not.toHaveBeenCalled();
@@ -262,7 +262,6 @@ describe("the shapes mode's button", () => {
       answer: {
         ...ANSWER,
         additiveMeasured,
-        invest: { ...ANSWER.invest, moves: 0 },
         shapes: { ...ANSWER.shapes, moves: [] },
       },
     });

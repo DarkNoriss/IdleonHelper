@@ -1,6 +1,6 @@
 // The Research page's words for the Lens plan.
 import type { LensPlan } from "@/shared/research/lens-plan";
-import type { LensAnswer } from "@/shared/research/plan";
+import type { LayoutAnswer } from "@/shared/research/plan";
 import type { PlacedLens } from "@/shared/research/rules";
 import type { ResearchGlance } from "./glance";
 import { arrivalsOf } from "./lens-changes";
@@ -19,12 +19,10 @@ export const gainText = (
 
 /** Today's gain rests on what one Kaleidoscope adds alone; that over 30 days
  *  also on the Additive part, a guess until a Run measures it (ADR 0051). */
-const gainsText = (
-  { atOnce }: LensPlan,
-  in30Days: number | null,
-  { missing, additiveMeasured }: LensAnswer
-): string =>
-  `at once ${gainText(atOnce, missing.length > 0)} · in 30 days ${gainText(in30Days, !additiveMeasured || missing.length > 0)}`;
+const gainsText = ({ lenses, additiveMeasured }: LayoutAnswer): string => {
+  const { atOnce, in30Days, missing } = lenses;
+  return `at once ${gainText(atOnce, missing.length > 0)} · in 30 days ${gainText(in30Days, !additiveMeasured || missing.length > 0)}, if left alone`;
+};
 
 const list = (names: readonly string[]): string =>
   names.length < 2
@@ -62,24 +60,16 @@ export const lensPlanText = (
   if (plan.kind !== "ready" || total === 0) {
     return null;
   }
-  const { invest, in30Days } = plan.answer;
-  return invest.moves === 0
+  const { moves } = plan.answer.lenses;
+  return moves === 0
     ? {
         now: "Every Lens stays",
         more: observations.some(({ found, open }) => found && open)
-          ? "no other layout is worth 0.1% more over the next 30 days"
+          ? "no layout earns 0.1% more without lowering today's EXP per hour"
           : "no Observation found is open, so there is no place for one",
       }
     : {
-        now: `Move ${invest.moves} of ${count(total, "Lens", "Lenses")}`,
-        more: gainsText(invest, in30Days.invest, plan.answer),
+        now: `Move ${moves} of ${count(total, "Lens", "Lenses")}`,
+        more: gainsText(plan.answer),
       };
-};
-
-/** How the one-use `lenses` mode differs, and what it gives. */
-export const onceText = (answer: LensAnswer): string => {
-  const { once, in30Days } = answer;
-  return once.moves === 0
-    ? "Placed only once, every Lens stays: no layout earns 0.1% more without lowering today's EXP per hour"
-    : `Placed only once, ${count(once.moves, "Lens moves", "Lenses move")} instead: today's EXP per hour never drops, and only the Optical Monocles are placed for later. ${gainsText(once, in30Days.once, answer)}, if left alone`;
 };

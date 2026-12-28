@@ -335,7 +335,6 @@ export const createBuyWork = (
   };
 
   return {
-    bought: (): readonly ResearchBuy[] => bought,
     /** Buys the list in its order. */
     buy: async (list: readonly ResearchBuy[]): Promise<void> => {
       try {

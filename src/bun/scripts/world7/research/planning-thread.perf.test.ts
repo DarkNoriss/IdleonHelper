@@ -11,11 +11,7 @@ import {
   RESEARCH,
 } from "../../../../shared/research/testing/known-account";
 import { createCancellationToken } from "../../../utils/cancellation-token";
-import {
-  createAutoPlanning,
-  createResearchPlanning,
-  createShapePlanning,
-} from "./planning-thread";
+import { createResearchPlanning, createShapePlanning } from "./planning-thread";
 
 /** ADR 0014: the most the Bun main thread computes in one go. */
 const BUDGET_MS = 50;
@@ -84,25 +80,3 @@ test("the main thread keeps answering while the Grid shapes are planned", async 
   );
   expect(hold).toBeLessThan(BUDGET_MS);
 });
-
-test("the main thread keeps answering while Research Auto plans and forecasts", async () => {
-  const auto = createAutoPlanning(options, createCancellationToken());
-  try {
-    const hold = await longestHold(async () => {
-      const { shapes } = await auto.plan({
-        account: KNOWN,
-        multiplier: MULTIPLIER,
-        additiveMeasured: true,
-        shapes: RESEARCH.shapes.slice(0, 4),
-      });
-      await auto.forecast({
-        account: KNOWN,
-        multiplier: MULTIPLIER,
-        squares: shapes.squares,
-      });
-    });
-    expect(hold).toBeLessThan(BUDGET_MS);
-  } finally {
-    auto.dispose();
-  }
-}, 60_000);

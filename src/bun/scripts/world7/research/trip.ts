@@ -78,29 +78,12 @@ type RollsEnd =
    *  where they were on arrival. */
   | "moved-away";
 
-/** What a trip came to. */
-export type TripEnd = {
-  /** Why it is over. */
-  why: string;
-  /** Whether something went wrong that another try may not meet. */
-  failed: boolean;
-  /** By a Save. */
-  found: number[];
-  rolls: number;
-  /** The last roll may have found one: the next Save says. */
-  mayHaveFound: boolean;
-};
-
 /** An Observation trip from what is known now. */
 export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
   const { game, log, wait, now } = deps;
   const memory = deps.memories.trips;
   const saved = () => research.saved().research;
   const whereabouts = () => research.saved().whereabouts;
-
-  const found: number[] = [];
-  let rolls = 0;
-  let mayHaveFound = false;
 
   /** The next reset from now: one may pass during the trip. */
   const resetAt = () =>
@@ -272,10 +255,6 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       );
       memory.rollSent(roll);
       const answer = await settleRoll(roll);
-      if (answer !== null && saved().rollsLeft === roll.before) {
-        // The one before had found it, and the game never took this one.
-        rolls--;
-      }
       if (answer !== "missed") {
         return answer ?? "unanswered";
       }
@@ -289,7 +268,6 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       if (before < 1) {
         if (counted !== null && (await panelGoes(FIND_SHOWS_MS))) {
           memory.rollSent(counted);
-          mayHaveFound = true;
           log(
             "info",
             `the panel went away after the last roll: it may have found ${nameOf(observation)}, the next Save says`
@@ -354,7 +332,6 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       if (after !== null) {
         lost = 0;
         rolled++;
-        rolls++;
         memory.sawRolls(after.rollsLeft, now(), resetAt());
         log(
           "info",
@@ -369,7 +346,6 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       // The panel is gone: this roll or the one before found it, or something
       // else took it away.
       memory.sawRolls(before - 1, now(), resetAt());
-      rolls++;
       const end = await afterPanel(roll);
       if (end !== null) {
         return end;
@@ -414,11 +390,10 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
     return failed;
   };
 
-  const make = async (away: Away): Promise<TripEnd> => {
-    const over = (why: string, failed = false): TripEnd => {
+  const make = async (away: Away): Promise<void> => {
+    /** `failed`: something went wrong that another try may not meet. */
+    const over = (why: string, failed = false): void =>
       log(failed ? "warn" : "info", `the trip is over: ${why}`);
-      return { why, failed, found, rolls, mayHaveFound };
-    };
     // Where the sparkles are on arrival depends on the map it comes from.
     const from = away.map();
     if (
@@ -465,7 +440,6 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
         at: way.at,
       });
       if (result === "found") {
-        found.push(next.observation);
         log("info", `found ${name}, ${rollsLeft()} rolls left`);
       } else if (result === "not-seen") {
         if (!(await away.isOn(way.map))) {
@@ -515,11 +489,5 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
     log("info", `no trip: ${reason}`);
     return;
   }
-  await goAway(
-    deps,
-    { whereabouts: research.saved().whereabouts },
-    async (away) => {
-      await trip.make(away);
-    }
-  );
+  await goAway(deps, { whereabouts: research.saved().whereabouts }, trip.make);
 };

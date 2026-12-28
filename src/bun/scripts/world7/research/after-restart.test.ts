@@ -4,10 +4,7 @@
 import { describe, expect, test } from "bun:test";
 import sampleSave from "../../../../../docs/game-data/sample-save.json";
 import type { RawJson } from "../../../../types/raw-json";
-import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { createAfterRestart } from "../../_shared/away/after-restart";
-import { beforeAuto, runResearchAuto } from "./auto";
-import { createAutoSim, SMALL } from "./testing/auto-sim";
 import { createSim, type SimState } from "./testing/game-sim";
 import { runObservationTrip } from "./trip";
 
@@ -143,78 +140,5 @@ describe("the Save of the restarted game", () => {
     const start = deps.now();
     expect(await run()).toBe("played");
     expect(deps.now()).toBe(start);
-  });
-});
-
-describe("Research Auto after a Game restart", () => {
-  const setUpAuto = () => {
-    const sim = createAutoSim({ points: 0, account: SMALL });
-    const { deps, auto, saves } = sim;
-    saves.push(...Array<number>(20).fill(MIN));
-    const after = createAfterRestart({
-      memories: Object.values(deps.memories),
-      latest: deps.save.latest,
-    });
-    /** One Run of the Queue item, as the Script does it. */
-    const run = async () => {
-      const ended = await beforeAuto(deps, () => after.hasNewSave(deps));
-      return ended ?? runResearchAuto(deps);
-    };
-    const cutOffInTown = async (): Promise<void> => {
-      const { drag } = deps.game;
-      deps.game.drag = async () => {
-        deps.game.drag = drag;
-        throw new OperationCancelledError();
-      };
-      await expect(run()).rejects.toBeInstanceOf(OperationCancelledError);
-      expect(sim.character).toMatchObject({ map: 300, auto: "off" });
-    };
-    const restart = (): void => {
-      sim.state.open = false;
-      after.gameRestarted();
-      auto.forgetGame();
-    };
-    return { ...sim, run, cutOffInTown, restart };
-  };
-
-  test("a cut-off Research Cycle is played anew from where the character is", async () => {
-    const { cutOffInTown, restart, run, character, summaries } = setUpAuto();
-    await cutOffInTown();
-    restart();
-    await run();
-    expect(character).toMatchObject({ map: 300, auto: "off" });
-    expect(character.teleportedTo).toEqual([300]);
-    expect(summaries.at(-1)).toMatchObject({ ended: "done" });
-    expect(summaries.at(-1)!.lensesMoved).toBeGreaterThan(0);
-  });
-
-  test("moves the game lost are made again, though the day's plan was carried out", async () => {
-    const { restart, run, state, where, summaries } = setUpAuto();
-    const { lenses, grid } = structuredClone(state);
-    await run();
-    const placed = where();
-    Object.assign(state, { lenses, grid });
-    restart();
-    await run();
-    expect(where()).toEqual(placed);
-    expect(summaries).toHaveLength(2);
-  });
-
-  test("with no Save of the restarted game it looks again, and sends nothing", async () => {
-    const { restart, run, saves, input, deps, auto } = setUpAuto();
-    restart();
-    saves.length = 0;
-    const { nextRunAt, work } = await run();
-    expect(nextRunAt - deps.now()).toBe(5 * MIN);
-    expect(work).toEqual({
-      kind: "failed",
-      why: "no Save came since the game is back",
-      mayTryAgain: true,
-    });
-    expect(input()).toEqual([]);
-    expect(auto.state()).toMatchObject({
-      running: null,
-      nextLookAt: nextRunAt,
-    });
   });
 });

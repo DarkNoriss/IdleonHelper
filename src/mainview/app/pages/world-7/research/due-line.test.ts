@@ -2,7 +2,6 @@
 import { describe, expect, it } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { dueWords } from "@/shared/research/due-words";
 import type { PlanAnswer } from "@/shared/research/plan";
 import type { ResearchTripState } from "@/types/scripts";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
@@ -73,19 +72,17 @@ const PLANNING: LensPlanState = { kind: "planning" };
 /** A plan with as many moves and buys as named; the rows' boards are shut or
  *  show no more than these. */
 const planned = (lensMoves: number, shapeMoves: number): LensPlanState => {
-  const plan = {
-    lenses: readGlance(saveText())!.saved!.account.lenses,
-    moves: lensMoves,
-    atOnce: 0,
-    proven: true,
-  };
   return {
     kind: "ready",
     answer: {
-      invest: plan,
-      once: plan,
-      missing: [],
-      in30Days: { invest: 0, once: 0, missing: [] },
+      lenses: {
+        lenses: readGlance(saveText())!.saved!.account.lenses,
+        moves: lensMoves,
+        atOnce: 0,
+        proven: true,
+        in30Days: 0,
+        missing: [],
+      },
       shapes: {
         moves: Array.from({ length: shapeMoves }, () => ({
           shape: 0,
@@ -114,8 +111,7 @@ describe("each row says whether its job is due, and why", () => {
 
   it("the layout, once the plan has a move or none", () => {
     expect(rows(saveText(), planned(12, 0))).toMatchObject({
-      lenses:
-        "due: Research Auto has not planned yet, and the plan has a move worth making",
+      lenses: "due: the plan has a move worth making",
       shapes: "not due: no move is worth making now",
     });
   });
@@ -189,41 +185,5 @@ describe("each row says whether its job is due, and why", () => {
       shapes:
         "not due: there is no Grid shape yet: the first normally comes at level 20",
     });
-  });
-});
-
-describe("the words for what a Run leaves", () => {
-  const at = new Date(2026, 11, 23, 9, 5).getTime();
-  const until = new Date(2026, 11, 24, 9, 5).getTime();
-
-  it("name what is new since the last plan", () => {
-    const since = ["level", "lens"] as const;
-    expect(
-      dueWords({
-        due: true,
-        why: { kind: "moves", moves: 1, since: [...since] },
-      }).why
-    ).toBe(
-      "the Save shows a new Research level, a new Lens, and the plan has a move worth making"
-    );
-  });
-
-  it("say when it plans again", () => {
-    expect(
-      dueWords({ due: false, why: { kind: "planned", at, until } }).why
-    ).toBe(
-      "planned Wed 09:05, and again Thu 09:05 or when the Save shows something new"
-    );
-  });
-
-  it("say what a job waits for that ran for nothing", () => {
-    expect(
-      dueWords({
-        due: false,
-        why: { kind: "settled", found: "contradicted", until },
-      }).why
-    ).toBe(
-      "the screen did not agree with the Save: it waits for a change in the Save, until Thu 09:05 at the latest"
-    );
   });
 });

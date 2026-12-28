@@ -1,7 +1,7 @@
+import { whenText } from "@/lib/when-text";
 // What comes by itself, soonest first.
 import type { LaterEvent, NextRun } from "@/shared/construction/due";
 import { laterText } from "@/shared/construction/due-words";
-import { whenText } from "../../world-7/research/auto-words";
 import { returnText } from "./auto-words";
 import { span } from "./words";
 

@@ -1,8 +1,8 @@
-// What is due by the rules Research Auto goes by (#419), for the Save and the
-// plan on the page. It plans nothing, so the render may ask it.
+// What there is to do by the rules (#419), for the Save and the plan on the
+// page. It plans nothing, so the render may ask it.
 import type { DuePlan, Verdicts } from "@/shared/research/due";
 import { researchDueNow } from "@/shared/research/due-now";
-import type { AutoView } from "./auto-view";
+import type { ResearchHiddenPoints } from "@/types/scripts";
 import type { ResearchGlance } from "./glance";
 import type { TripNow } from "./trip-now";
 import type { LensPlanState } from "./use-lens-plan";
@@ -18,9 +18,7 @@ export const dueNow = (
   glance: ResearchGlance,
   plan: LensPlanState,
   { rollsLeft, missing, found }: TripNow,
-  auto: AutoView,
-  /** By our clock. */
-  now: number
+  hidden: ResearchHiddenPoints | null
 ): Verdicts =>
   researchDueNow(
     glance,
@@ -32,6 +30,5 @@ export const dueNow = (
         notOnTrip === "not-seen" ? [observation] : []
       ),
     },
-    auto,
-    now
+    hidden
   );

@@ -1,9 +1,9 @@
 import { Block } from "@/components/terminal/block";
+import { whenText } from "@/lib/when-text";
 import {
   type MineheadCycleLine,
   MINEHEAD_CYCLES_SHOWN,
 } from "@/shared/minehead/cycle-summary";
-import { whenText } from "../research/auto-words";
 import { bySession } from "./auto-view";
 import { cycleWords, gameText, turnText } from "./auto-words";
 

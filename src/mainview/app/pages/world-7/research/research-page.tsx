@@ -4,20 +4,14 @@ import { Block } from "@/components/terminal/block";
 import { useTickingAge } from "@/hooks/use-ticking-age";
 import { fmtAge } from "@/lib/format-age";
 import { hoursAndMinutes } from "@/lib/hours-and-minutes";
-import { leftToPlayer } from "@/shared/research/due-now";
 import type { GridShape } from "@/types/research";
 import type { ResearchAdditive, ResearchRate } from "@/types/scripts";
-import { AutoPanel } from "./auto-panel";
-import { NO_AUTO } from "./auto-view";
-import { ForecastPanel } from "./forecast-panel";
 import type { ResearchGlance } from "./glance";
 import { type JobKey, Jobs, type MainProps } from "./jobs";
 import type { LayoutView } from "./layout-switch";
 import type { RateWatch } from "./measured-rate";
 import { Notes } from "./notes";
-import { PastCycles } from "./past-cycles";
 import { type ScreenRate, screenRate } from "./screen-rate";
-import { type ForecastState, useForecast } from "./use-forecast";
 import { type GlanceState, useGlance } from "./use-glance";
 import { type LensPlanState, useLensPlan } from "./use-lens-plan";
 
@@ -85,24 +79,18 @@ const MESSAGES: Record<Exclude<GlanceState["kind"], "ready">, string> = {
   "no-research": "this Save holds no Research",
 };
 
-const WORKING: ForecastState = { kind: "working" };
-
 /** The Research page of a state; `opened` is the row open at first and
  *  `viewed` the layout its board shows once there is a plan. */
 export const ResearchView = ({
   state,
   plan,
-  forecast = WORKING,
   opened = "lenses",
   viewed = "changes",
   screen = null,
-  auto = NO_AUTO,
-  autoButton,
   ...main
 }: {
   state: GlanceState;
   plan: LensPlanState;
-  forecast?: ForecastState;
   opened?: JobKey;
   viewed?: LayoutView;
   screen?: ScreenRate | null;
@@ -115,21 +103,15 @@ export const ResearchView = ({
   const { glance, newer, rate } = state;
   return (
     <div className="flex flex-col gap-3">
-      <div className="grid items-start gap-3 lg:grid-cols-[1fr_400px]">
-        <Status glance={glance} newer={newer} rate={rate} screen={screen} />
-        <ForecastPanel state={forecast} />
-      </div>
-      <AutoPanel auto={auto} button={autoButton} />
+      <Status glance={glance} newer={newer} rate={rate} screen={screen} />
       <Notes glance={glance} />
       <Jobs
-        auto={auto}
         glance={glance}
         onOpen={setOpen}
         open={open}
         planned={{ lenses: plan, view, onView: setView }}
         {...main}
       />
-      <PastCycles cycles={auto.cycles} />
     </div>
   );
 };
@@ -141,7 +123,7 @@ export const ResearchPage = ({
   rawJson,
   read = null,
   additive = null,
-  auto = NO_AUTO,
+  hidden = null,
   ...main
 }: {
   rawJson: string;
@@ -160,26 +142,18 @@ export const ResearchPage = ({
     additive !== null && additive.character === glance?.saved?.character
       ? additive
       : null;
-  const { lenses: lensesStay, shapes: shapesStay } = leftToPlayer(auto);
   const plan = useLensPlan(
     glance?.saved?.account ?? null,
     measured,
     known,
     glance?.shapePlaces ?? NO_SHAPES,
-    {
-      lensesStay,
-      shapesStay,
-      hiddenPoints:
-        auto.hidden?.character === glance?.saved?.character
-          ? (auto.hidden?.points ?? null)
-          : null,
-    }
+    hidden !== null && hidden.character === glance?.saved?.character
+      ? hidden.points
+      : null
   );
-  const forecast = useForecast(glance, measured, known, plan, lensesStay);
   return (
     <ResearchView
-      auto={auto}
-      forecast={forecast}
+      hidden={hidden}
       plan={plan}
       screen={screen}
       state={state}

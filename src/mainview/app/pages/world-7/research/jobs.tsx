@@ -1,13 +1,10 @@
-// The page's four rows, one per job of Research Auto, in the order it plays
-// them. A row opens to its board. The trip (#408), the buys (#413), the
-// Lenses (#411) and the Grid shapes (#415) have their buttons, and each row the
-// switch that leaves its job to the player (#420).
+// The page's four rows, one per job, each with the button that starts it: the
+// trip (#408), the buys (#413), the Lenses (#411) and the Grid shapes (#415).
+// A row opens to its board.
 import type { ReactNode } from "react";
-import { TermCheckbox } from "@/components/terminal/term-checkbox";
 import { useTickingAge } from "@/hooks/use-ticking-age";
 import type { ResearchJob } from "@/shared/research/due";
-import type { ResearchTripState } from "@/types/scripts";
-import { type AutoView, investmentOf, NO_AUTO } from "./auto-view";
+import type { ResearchHiddenPoints, ResearchTripState } from "@/types/scripts";
 import { BuyAction, type BuyButton } from "./buy-action";
 import { BuyBoard } from "./buy-row";
 import { buyRowText } from "./buy-words";
@@ -102,7 +99,6 @@ type Job = {
       glance: ResearchGlance;
       trip: TripNow;
       planned: Planned;
-      isInvesting: boolean;
     } & Buttons
   ) => ReactNode;
   board: (glance: ResearchGlance, planned: Planned) => ReactNode;
@@ -155,12 +151,8 @@ const JOBS: readonly Job[] = [
         </>
       );
     },
-    action: ({ planned, lensesButton, isInvesting }) => (
-      <LensesAction
-        button={lensesButton}
-        isInvesting={isInvesting}
-        plan={planned.lenses}
-      />
+    action: ({ planned, lensesButton }) => (
+      <LensesAction button={lensesButton} plan={planned.lenses} />
     ),
     board: (glance, { lenses, view, onView }) => (
       <LensBoard glance={glance} onView={onView} plan={lenses} view={view} />
@@ -200,10 +192,8 @@ const JOBS: readonly Job[] = [
 export type MainProps = {
   /** What the last trips saw in the game; null until it is known. */
   seen: ResearchTripState | null;
-  /** Research Auto; left out, it was never started. */
-  auto?: AutoView;
-  /** Starts and stops it. */
-  autoButton?: ReactNode;
+  /** Research Points that only the screen showed; null before it did. */
+  hidden?: ResearchHiddenPoints | null;
 } & Buttons;
 
 export const Jobs = ({
@@ -212,7 +202,7 @@ export const Jobs = ({
   open,
   onOpen,
   seen,
-  auto = NO_AUTO,
+  hidden = null,
   ...buttons
 }: {
   glance: ResearchGlance;
@@ -221,7 +211,6 @@ export const Jobs = ({
   onOpen: (job: JobKey | null) => void;
 } & MainProps) => {
   const saveAgeMs = useTickingAge(saved.receivedAt);
-  const now = useTickingAge(0) ?? 0;
   const trip = tripNow(
     saved,
     seen,
@@ -230,7 +219,7 @@ export const Jobs = ({
       : saved.receivedAt + saveAgeMs
   );
   const glance = { ...saved, rollsLeft: trip.rollsLeft, missing: trip.missing };
-  const verdicts = dueNow(glance, planned.lenses, trip, auto, now);
+  const verdicts = dueNow(glance, planned.lenses, trip, hidden);
   return (
     <div className="overflow-hidden rounded-[5px] border border-border bg-panel">
       {JOBS.map(({ key, title, now, more, action, board }) => {
@@ -263,23 +252,10 @@ export const Jobs = ({
                 <DueLine verdict={verdicts[key]} />
               </span>
             </button>
-            <TermCheckbox
-              checked={auto.switches[key]}
-              className="px-3 pb-2 pl-[33px]"
-              label={
-                <span className="text-[10.5px] text-text-dim">
-                  {auto.switches[key]
-                    ? "Research Auto does this"
-                    : "you do this: Research Auto takes it as it is"}
-                </span>
-              }
-              onChange={(on) => auto.onSwitch(key, on)}
-            />
             {action?.({
               glance,
               trip,
               planned,
-              isInvesting: investmentOf(auto) !== null,
               ...buttons,
             })}
             {isOpen && (

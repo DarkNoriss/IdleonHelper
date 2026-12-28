@@ -867,7 +867,7 @@ describe("a rate that is not the predicted one", () => {
     expect(run.memory.lenses({ lenses: [], builtAt: 0 }).sure).toBe(false);
   });
 
-  test("in the middle of a plan leaves no Lens on the clipboard, and the job is not done", async () => {
+  test("in the middle of a plan leaves no Lens on the clipboard", async () => {
     // 13 and 14 are both full, so one Lens waits on the clipboard. Then the
     // rates go up, which the Save cannot say.
     let isUp = false;
@@ -885,7 +885,7 @@ describe("a rate that is not the predicted one", () => {
       },
     });
     run.saves.push(...Array<number>(4).fill(60_000));
-    expect(await runLenses(run.deps)).toBeNull();
+    await runLenses(run.deps);
     expect(isUp).toBe(true);
     expect(run.where().filter((at) => at.endsWith("-"))).toEqual([]);
     expect(warnings(run).join("\n")).toMatch(
@@ -917,6 +917,44 @@ describe("a rate that is not the predicted one", () => {
     const run = sim({ drags: ["frozen"] });
     run.saves.push(60_000);
     await expect(runLenses(run.deps)).rejects.toThrow(FrozenFrames);
+  });
+});
+
+describe("a Research screen that Escape does not close", () => {
+  test("is opened anew after the Save wait, and closed at the end", async () => {
+    const run = sim({ ignoresEscape: true });
+    await runLenses(run.deps);
+    expect(run.where()).toEqual(PLANNED);
+    expect(run.logs.join("\n")).not.toContain("walk left");
+    expect(run.state.open).toBe(false);
+  });
+
+  test("is not left open by a Run that fails", async () => {
+    const run = sim({ ignoresEscape: true });
+    // No Save comes to say where everything is.
+    run.saves.length = 0;
+    await expect(runLenses(run.deps)).rejects.toThrow("no newer Save");
+    expect(run.state.open).toBe(false);
+  });
+
+  test("is closed by the Run after Frozen Frames, which works on from the town", async () => {
+    let isFrozen = true;
+    const run = sim({
+      ignoresEscape: true,
+      onCall: (op) => {
+        if (op === "drag" && isFrozen) {
+          throw new FrozenFrames("nothing changes");
+        }
+      },
+    });
+    await expect(runLenses(run.deps)).rejects.toThrow(FrozenFrames);
+    expect(run.state.open).toBe(true);
+    isFrozen = false;
+    run.saves.push(60_000, 60_000);
+    await runLenses(run.deps);
+    expect(run.where()).toEqual(PLANNED);
+    expect(run.state.open).toBe(false);
+    expect(run.character).toMatchObject({ auto: "off", teleportedTo: [300] });
   });
 });
 

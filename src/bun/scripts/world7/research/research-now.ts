@@ -1,6 +1,6 @@
 // Research as it is in the game now (#420): the newest Save, with all that
-// this app did since and no Save shows yet. Every mode on the Research screen
-// and Research Auto start from it.
+// this app did since and no Save shows yet. Every mode of the Research Script
+// starts from it.
 
 import { parseResearch } from "../../../../parsers/research";
 import { parseWhereabouts } from "../../../../parsers/whereabouts";
@@ -176,13 +176,6 @@ const followResearch = (
         }
       }
       return false;
-    },
-    /** Takes the newest Save there is, without a wait. */
-    refresh: (): void => {
-      const latest = save.latest();
-      if (latest !== null) {
-        take(latest, builtAt);
-      }
     },
   };
 };

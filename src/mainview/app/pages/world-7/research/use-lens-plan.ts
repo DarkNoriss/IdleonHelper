@@ -22,17 +22,8 @@ type Planned = {
   readonly account: ResearchAccount;
   readonly measured: number | null;
   readonly known: OutsideMultiplier | null;
-  readonly given: string;
+  readonly hidden: number | null;
   readonly answer: PlanAnswer | null;
-};
-
-/** What the player and the screen give a plan (#420). */
-type Given = {
-  /** Whether the Lenses are the player's to move. */
-  lensesStay: boolean;
-  shapesStay: boolean;
-  /** Research Points that the screen shows and the Save does not explain. */
-  hiddenPoints: number | null;
 };
 
 /** The last plan made, so coming back to the page shows it at once. */
@@ -46,9 +37,9 @@ export const useLensPlan = (
   known: OutsideMultiplier | null,
   /** Where the Grid shapes lie in the Save that `account` is of. */
   shapes: readonly GridShape[],
-  { lensesStay, shapesStay, hiddenPoints }: Given
+  /** Research Points that the screen shows and the Save does not explain. */
+  hidden: number | null
 ): LensPlanState => {
-  const given = JSON.stringify([lensesStay, shapesStay, hiddenPoints]);
   const [planned, setPlanned] = useState<Planned | null>(last);
 
   useEffect(() => {
@@ -57,14 +48,14 @@ export const useLensPlan = (
       (last?.account === account &&
         last.measured === measured &&
         last.known === known &&
-        last.given === given)
+        last.hidden === hidden)
     ) {
       return;
     }
     let live = true;
     const land = (answer: PlanAnswer | null) => {
       if (live) {
-        last = { account, measured, known, given, answer };
+        last = { account, measured, known, hidden, answer };
         setPlanned(last);
       }
     };
@@ -79,8 +70,7 @@ export const useLensPlan = (
         multiplier: outside,
         additiveMeasured,
         shapes,
-        leftToPlayer: { lenses: lensesStay, shapes: shapesStay },
-        hiddenPoints,
+        hiddenPoints: hidden,
       })
       .then(land, (error: unknown) => {
         console.error("Failed to plan the Research layout:", error);
@@ -89,16 +79,7 @@ export const useLensPlan = (
     return () => {
       live = false;
     };
-  }, [
-    account,
-    measured,
-    known,
-    shapes,
-    given,
-    lensesStay,
-    shapesStay,
-    hiddenPoints,
-  ]);
+  }, [account, measured, known, shapes, hidden]);
 
   if (account === null) {
     return { kind: "none" };
@@ -107,7 +88,7 @@ export const useLensPlan = (
     planned?.account !== account ||
     planned.measured !== measured ||
     planned.known !== known ||
-    planned.given !== given
+    planned.hidden !== hidden
   ) {
     return { kind: "planning" };
   }

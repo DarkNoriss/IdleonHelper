@@ -1,11 +1,9 @@
-// The Research Script's planning thread (ADR 0014, #411, #415, #420): Research
-// Auto's plan and forecast, and for a layout of the Lenses or the Grid shapes
-// the drags to it and what the screen should say after each, asked by
-// `planning-thread.ts` so the Bun main thread stays free to hear Stop.
+// The Research Script's planning thread (ADR 0014, #411, #415): for a
+// layout of the Lenses or the Grid shapes the drags to it and what the screen
+// should say after each, asked by `planning-thread.ts` so the Bun main thread
+// stays free to hear Stop.
 import { errorMessage } from "@/shared/error-message";
-import { forecastResearch } from "@/shared/research/forecast";
 import { planLensJob } from "@/shared/research/lens-job";
-import { planJob } from "@/shared/research/plan";
 import { planShapeJob } from "@/shared/research/shape-job";
 import type {
   PlanningMessage,
@@ -20,19 +18,8 @@ if (Bun.isMainThread) {
   throw new Error("research-planning.worker must be spawned as a Worker");
 }
 
-const answerOf = (request: ResearchRequest): unknown => {
-  if (!("job" in request)) {
-    return planLensJob(request);
-  }
-  switch (request.job) {
-    case "shapes":
-      return planShapeJob(request);
-    case "plan":
-      return planJob(request.input);
-    case "forecast":
-      return forecastResearch(request.input);
-  }
-};
+const answerOf = (request: ResearchRequest): unknown =>
+  "job" in request ? planShapeJob(request) : planLensJob(request);
 
 self.addEventListener(
   "message",

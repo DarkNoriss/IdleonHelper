@@ -6,7 +6,6 @@ import {
 } from "@/shared/auto-settings";
 import { settingsOf } from "@/shared/construction/settings";
 import { ALL_JOBS as MINEHEAD_JOBS } from "@/shared/minehead/due";
-import { ALL_JOBS as RESEARCH_JOBS } from "@/shared/research/due";
 import { SUSHI_AUTO_DEFAULTS, useUiPrefsStore } from "@/store/ui-prefs";
 
 type Settings = Record<string, unknown>;
@@ -18,13 +17,11 @@ type Settings = Record<string, unknown>;
  */
 export const useAutoSettingsPublish = (): void => {
   const construction = useUiPrefsStore((s) => s.constructionAuto);
-  const research = useUiPrefsStore((s) => s.researchAuto);
   const minehead = useUiPrefsStore((s) => s.mineheadAuto);
   const sushi = useUiPrefsStore((s) => s.sushiAuto);
   const settings: Record<AutoWithSettings, object> = {
     "world3.construction.construction": settingsOf(construction),
     "world7.sushiStation.sushi": { ...SUSHI_AUTO_DEFAULTS, ...sushi },
-    "world7.research.research": { ...RESEARCH_JOBS, ...research },
     "world7.minehead.minehead": { ...MINEHEAD_JOBS, ...minehead },
   };
   const text = JSON.stringify(settings);

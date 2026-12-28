@@ -66,7 +66,6 @@ const state: AppState = {
   researchRate: null,
   researchAdditive: null,
   researchHiddenPoints: null,
-  researchAuto: null,
   minehead: {
     unfinished: null,
     buyingStoppedAt: null,

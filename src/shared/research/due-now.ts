@@ -1,12 +1,11 @@
 /**
  * What the Research rules decide by, put together from a Save and from what the
- * app knows beside it (#419, #674): one way for the Research page and the Due
- * list. Pure and cheap, but for `savedResearch`, which reads a parsed Save.
+ * app knows beside it (#419): one way for the Research page and the main
+ * process. Pure and cheap, but for `savedResearch`, which reads a parsed Save.
  */
 import type { GridShape, ResearchData } from "@/types/research";
 import type {
   ResearchAdditive,
-  ResearchAutoState,
   ResearchHiddenPoints,
   ResearchRate,
   ResearchTripState,
@@ -14,13 +13,7 @@ import type {
 import type { Whereabouts } from "@/types/whereabouts";
 import { newestCount } from "../save-lag";
 import { outsideOf } from "./additive-part";
-import {
-  type DuePlan,
-  decideDue,
-  type Reach,
-  type ResearchSwitches,
-  type Verdicts,
-} from "./due";
+import { type DuePlan, decideDue, type Reach, type Verdicts } from "./due";
 import type { PlanJobInput } from "./plan";
 import { owned, type SavedAccount } from "./rules";
 import { savedAccountOf } from "./saved-account";
@@ -91,33 +84,6 @@ export const seenNow = (
   };
 };
 
-/** Research Auto, as far as it bears on what is due. */
-export type AutoNow = {
-  switches: ResearchSwitches;
-  /** Whether it is in the Queue. */
-  isOn: boolean;
-  state: ResearchAutoState | null;
-  hidden: ResearchHiddenPoints | null;
-};
-
-/** Whether it leaves the layout alone until it is started again. */
-export const isLayoutStopped = ({
-  isOn,
-  state,
-}: Pick<AutoNow, "isOn" | "state">): boolean =>
-  isOn && state?.formulaOff != null;
-
-/** The jobs whose pieces no plan may count on moving. */
-export const leftToPlayer = (
-  auto: Pick<AutoNow, "isOn" | "state" | "switches">
-): { lenses: boolean; shapes: boolean } => {
-  const isStopped = isLayoutStopped(auto);
-  return {
-    lenses: isStopped || !auto.switches.lenses,
-    shapes: isStopped || !auto.switches.shapes,
-  };
-};
-
 const hiddenPointsOf = (
   hidden: ResearchHiddenPoints | null,
   saved: SavedAccount | null
@@ -131,11 +97,15 @@ const hiddenPointsOf = (
  *  multiplier the account is assumed to have. */
 export const planAskOf = (
   { saved, shapePlaces }: Pick<SavedResearch, "saved" | "shapePlaces">,
-  auto: AutoNow,
   {
     rate,
     additive,
-  }: { rate: ResearchRate | null; additive: ResearchAdditive | null }
+    hidden,
+  }: {
+    rate: ResearchRate | null;
+    additive: ResearchAdditive | null;
+    hidden: ResearchHiddenPoints | null;
+  }
 ): PlanJobInput | null => {
   if (saved === null) {
     return null;
@@ -152,8 +122,7 @@ export const planAskOf = (
     multiplier: outside,
     additiveMeasured: measured,
     shapes: shapePlaces,
-    leftToPlayer: leftToPlayer(auto),
-    hiddenPoints: hiddenPointsOf(auto.hidden, saved),
+    hiddenPoints: hiddenPointsOf(hidden, saved),
   };
 };
 
@@ -174,45 +143,25 @@ const withFound = (
         },
       };
 
-/** What is due now, by our clock. */
+/** What there is to do now. */
 export const researchDueNow = (
   {
     saved,
     shapePlaces,
-    secondsToReset,
     reach,
-  }: Pick<SavedResearch, "saved" | "shapePlaces" | "secondsToReset" | "reach">,
+  }: Pick<SavedResearch, "saved" | "shapePlaces" | "reach">,
   plan: DuePlan,
   { rollsLeft, notSeen, found }: SeenNow,
-  auto: AutoNow,
-  now: number
-): Verdicts => {
-  // Started again, Research Auto plans anew: what it left counts while it is on.
-  const left =
-    auto.isOn && auto.state?.lastRuns?.character === saved?.character
-      ? auto.state?.lastRuns
-      : null;
-  return decideDue({
+  hidden: ResearchHiddenPoints | null
+): Verdicts =>
+  decideDue({
     save: {
       saved: withFound(saved, found),
       shapes: shapePlaces,
       rollsLeft,
-      secondsToReset,
       reach,
-      hiddenPoints: hiddenPointsOf(auto.hidden, saved),
+      notSeen,
+      hiddenPoints: hiddenPointsOf(hidden, saved),
     },
     plan,
-    switches: auto.switches,
-    isFormulaOff: isLayoutStopped(auto),
-    lastRuns: saved && {
-      character: saved.character,
-      plan: left?.plan ?? null,
-      outOfView: notSeen.map((observation) => ({
-        observation,
-        until: Infinity,
-      })),
-      settled: left?.settled ?? {},
-    },
-    now,
   });
-};

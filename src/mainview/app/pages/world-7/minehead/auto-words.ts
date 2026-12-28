@@ -1,5 +1,6 @@
 import { hoursAndMinutes } from "@/lib/hours-and-minutes";
 import { notateNumber } from "@/lib/notateNumber";
+import { whenText as dateText } from "@/lib/when-text";
 import type {
   MineheadCycleLine,
   MineheadGameLine,
@@ -9,7 +10,6 @@ import type {
 import type { NextRun } from "@/shared/minehead/due";
 import { OPPONENTS } from "@/shared/minehead/tables";
 import type { MineheadAutoState } from "@/types/scripts";
-import { whenText as dateText } from "../research/auto-words";
 import type { AutoView } from "./auto-view";
 import { chanceText, upgradeText } from "./plan-words";
 import { UNKNOWN } from "./words";

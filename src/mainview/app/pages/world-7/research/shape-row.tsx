@@ -1,6 +1,6 @@
 // The open Grid shapes row: the Research grid with the today / changes / after switch,
 // the steps in their order, and what they cost (#414).
-import type { LensAnswer } from "@/shared/research/plan";
+import type { LayoutAnswer } from "@/shared/research/plan";
 import { samePlace } from "@/shared/research/shape-moves";
 import { cornersAt } from "@/shared/research/shapes";
 import type { GridShape } from "@/types/research";
@@ -73,7 +73,7 @@ const Steps = ({
   answer,
   shapes,
 }: {
-  answer: LensAnswer["shapes"];
+  answer: LayoutAnswer["shapes"];
   shapes: ResearchGlance["shapes"];
 }) => (
   <ol className="font-mono text-[11px] leading-[1.7] text-text-dim">

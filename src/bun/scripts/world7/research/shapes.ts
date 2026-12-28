@@ -2,7 +2,6 @@
 // character to the World 7 town, opens the Research screen, makes sure the
 // Save is true, measures the Additive part when it is not known, plays the
 // plan's moves with a check after each, and leaves the character there.
-// Research Auto (#420) places a layout of its own by the same work.
 
 import {
   outsideFromRates,
@@ -129,8 +128,6 @@ export const createShapeWork = (
   const presses = new Map<number, number[]>();
   /** Moves of the job not made yet, for the log. */
   let movesLeft = 0;
-  /** Grid shapes brought to where they should be. */
-  const moved = new Set<number>();
 
   /** `inSave`: a newer Save showed it, so there is none to wait for. */
   type Failure = MoveFailure & { inSave?: true };
@@ -319,11 +316,6 @@ export const createShapeWork = (
         }
       }
       multiplier = takeRate(played.total);
-      if (!isMeasuring) {
-        for (const { shape } of job.moves) {
-          moved.add(shape);
-        }
-      }
       if (isMeasuring) {
         if (undone === null) {
           memory.finished(character);
@@ -410,41 +402,12 @@ export const createShapeWork = (
     };
   };
 
-  /** One Grid shape goes away and back for the Additive part, and nothing is
-   *  placed. */
-  const measure = async (multiplier: number): Promise<void> => {
-    const job = await askPlan(multiplier, true);
-    if (job.kind !== "measure") {
-      return;
-    }
-    log(
-      "info",
-      "the Additive part is not known: move one Grid shape away and back to measure it"
-    );
-    const { shapes } = layoutNow();
-    // A stopped Run leaves a shape out of its place.
-    memory.startsOn(character, shapes, now());
-    const played = await playJob(job, multiplier);
-    if (!played.ok) {
-      const { off } = await recover(played, null);
-      throw new Error(
-        `${played.reason}: the Additive part stays unknown${off === null ? "" : ", and the formula is off"}`
-      );
-    }
-    if (played.total !== null) {
-      check.takeRate(played.total);
-    }
-    memory.finished(character);
-  };
-
   return {
     left: (): string =>
       movesLeft > 0
         ? `${movesLeft} moves of the plan are left: the next Run goes on from there`
         : "",
     askPlan,
-    measure,
-    moved: (): number => moved.size,
     /** Places the layout, with the total rate on screen before it. */
     place: async (
       total: Exclude<Total, null>,
@@ -458,12 +421,12 @@ export const createShapeWork = (
         mayMeasure && multiplier !== null
       );
       if (placed.ok) {
-        return { moved: moved.size, off: null };
+        return { off: null };
       }
       const { multiplier: then, off } = await recover(placed, before);
       if (off !== null) {
         memory.finished(character);
-        return { moved: moved.size, off };
+        return { off };
       }
       const again = await placeAll(then, false);
       if (!again.ok) {
@@ -471,7 +434,7 @@ export const createShapeWork = (
           `${again.reason}, after a second plan: the Grid shapes stay as they are`
         );
       }
-      return { moved: moved.size, off: null };
+      return { off: null };
     },
     /** For the log: how often the game took one press (#399). */
     logPresses: (): void => {

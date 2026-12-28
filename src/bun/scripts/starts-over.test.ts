@@ -55,7 +55,7 @@ test.each([
   expect(byId(SUSHI).startsOver?.([mode])).toBe(over);
 });
 
-test.each(["auto", "observations", "lenses", "shapes", "buy"])(
+test.each(["observations", "lenses", "shapes", "buy"])(
   "Research's %s mode starts over",
   (mode) => {
     expect(byId("world7.research.research").startsOver?.([mode])).toBe(true);

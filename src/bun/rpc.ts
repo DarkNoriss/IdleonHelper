@@ -19,8 +19,6 @@ import { constructionCycles } from "./scripts/world3/construction/app-cycles";
 import { pastSessions } from "./scripts/world3/construction/past-cycles";
 import { mineheadCycles } from "./scripts/world7/minehead/app-cycles";
 import { pastMineheadCycles } from "./scripts/world7/minehead/past-cycles";
-import { researchCycles } from "./scripts/world7/research/app-cycles";
-import { pastCycles } from "./scripts/world7/research/past-cycles";
 import { sushiSessions } from "./scripts/world7/sushi-station/app-sessions";
 import { getState, setState } from "./state-hub";
 import { getLogs, logger } from "./utils/index";
@@ -109,7 +107,6 @@ export const createAppRpc = () =>
         authCancel: () => cancelSignIn(),
         sushiSessionsList: () => sushiSessions().list(),
         sushiSessionRead: ({ sessionId }) => sushiSessions().read(sessionId),
-        researchCyclesList: () => pastCycles(researchCycles()),
         mineheadCyclesList: () => pastMineheadCycles(mineheadCycles()),
         constructionCyclesList: () => pastSessions(constructionCycles()),
       },

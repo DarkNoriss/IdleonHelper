@@ -3,7 +3,7 @@
 // 0043).
 import { describe, expect, it } from "bun:test";
 import {
-  forecastLenses,
+  forecastOnce,
   HORIZON_DAYS,
   planLenses,
   playPlanned,
@@ -55,7 +55,7 @@ describe("a level 100 account with every Observation found", () => {
     const large = { account, multiplier: MULTIPLIER };
     const start = performance.now();
     const plans = planLenses(large);
-    forecastLenses(large, plans);
+    forecastOnce(large, plans.once);
     expect(performance.now() - start).toBeLessThan(4000);
     expect(plans.invest.proven).toBe(true);
   });

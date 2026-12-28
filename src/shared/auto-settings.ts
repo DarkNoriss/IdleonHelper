@@ -5,7 +5,6 @@ import type { ScriptMap } from "../types/scripts";
 export const AUTOS_WITH_SETTINGS = [
   "world3.construction.construction",
   "world7.sushiStation.sushi",
-  "world7.research.research",
   "world7.minehead.minehead",
 ] as const satisfies readonly (keyof ScriptMap)[];
 

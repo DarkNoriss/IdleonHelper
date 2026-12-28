@@ -459,7 +459,7 @@ export type LensPlan = {
 };
 
 export type LensPlans = {
-  /** Research Auto's: the most Research EXP over 30 days. */
+  /** The most Research EXP over 30 days, with a new plan every day. */
   invest: LensPlan;
   /** The one-use `lenses` mode's: the most Research EXP per hour today, and
    *  only the Monocles are placed for later. */
@@ -698,88 +698,40 @@ export const planLenses = (
 
 // ── Playing a plan forward ──────────────────────────────────────────────────
 
-/** One day played with the Lenses planned at its start. */
-export type PlannedDay = {
-  /** Research EXP. */
-  earned: number;
-  /** False when the search for its plan stopped at its limit. */
-  proven: boolean;
-  /** Bonuses counted as 0. */
-  missing: ResearchBonus[];
-};
-
-/** An Observation found on the way: before the plan of `day`, 0 for the first. */
-export type Find = { observation: number; day: number };
-
-/** The account at the start of a day, with what is found by then. */
-export const withFinds = (
-  account: ResearchAccount,
-  finds: readonly Find[],
-  day: number
-): ResearchAccount => {
-  const found = new Set(
-    finds.filter((find) => find.day <= day).map((find) => find.observation)
-  );
-  return found.size === 0
-    ? account
-    : {
-        ...account,
-        observations: account.observations.map((observation, o) =>
-          found.has(o) ? { ...observation, found: true } : observation
-        ),
-      };
-};
-
-/** Each of the next `days` with the Lenses planned again every day: by
- *  Research Auto's plan, or by that of the one-use mode. */
-export const playPlannedDays = (
+/** Research EXP earned in `days` with the Lenses planned again every day, by
+ *  the plan for 30 days. */
+export const playPlanned = (
   { account, multiplier }: LensPlanInput,
-  days: number,
-  {
-    finds = [],
-    by = "invest",
-  }: { finds?: readonly Find[]; by?: "invest" | "once" } = {}
-): PlannedDay[] => {
+  days: number
+): number => {
   // The Research screen opens every day, so its totals keep up.
   let { counted: _, ...now }: ResearchAccount = account;
-  return Array.from({ length: days }, (_day, day) => {
-    now = withFinds(now, finds, day);
-    const { lenses, proven } = planLenses({ account: now, multiplier })[by];
-    const { value, missing } = playForward(
+  let total = 0;
+  for (let day = 0; day < days; day++) {
+    const { lenses } = planLenses({ account: now, multiplier }).invest;
+    const { earned, account: after } = playForward(
       { ...now, lenses },
       multiplier,
       PLAN_EVERY_HOURS
-    );
-    now = value.account;
-    return { earned: value.earned, proven, missing };
-  });
+    ).value;
+    now = after;
+    total += earned;
+  }
+  return total;
 };
 
-/** Research EXP earned in `days` with the Lenses planned again every day. */
-export const playPlanned = (input: LensPlanInput, days: number): number =>
-  playPlannedDays(input, days).reduce((total, { earned }) => total + earned, 0);
-
-/** What each plan changes of the Research EXP earned in 30 days, as a share;
- *  null when nothing is earned without it. */
-export type LensForecast = {
-  /** With the Lenses planned again every day. */
-  invest: number | null;
-  /** With the one-use layout placed today and then left alone. */
-  once: number | null;
-  /** Bonuses counted as 0 on the way. */
-  missing: ResearchBonus[];
-};
-
-export const forecastLenses = (
-  input: LensPlanInput,
-  { once }: LensPlans
-): LensForecast => {
-  const leftAlone = (lenses: readonly PlacedLens[]) =>
-    playForward({ ...input.account, lenses }, input.multiplier, HORIZON_HOURS);
-  const asNow = leftAlone(input.account.lenses);
+/** What the one-use layout, placed today and then left alone, changes of the
+ *  Research EXP earned in 30 days, as a share; null when nothing is earned
+ *  without it. `missing`: bonuses counted as 0 on the way. */
+export const forecastOnce = (
+  { account, multiplier }: LensPlanInput,
+  { lenses }: LensPlan
+): { in30Days: number | null; missing: ResearchBonus[] } => {
+  const play = (of: readonly PlacedLens[]) =>
+    playForward({ ...account, lenses: of }, multiplier, HORIZON_HOURS);
+  const asNow = play(account.lenses);
   return {
-    invest: gain(playPlanned(input, HORIZON_DAYS), asNow.value.earned),
-    once: gain(leftAlone(once.lenses).value.earned, asNow.value.earned),
+    in30Days: gain(play(lenses).value.earned, asNow.value.earned),
     missing: asNow.missing,
   };
 };

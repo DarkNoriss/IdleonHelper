@@ -15,7 +15,6 @@ import {
   ALL_JOBS as MINEHEAD_JOBS,
   type MineheadSwitches,
 } from "@/shared/minehead/due";
-import { ALL_JOBS, type ResearchSwitches } from "@/shared/research/due";
 import { COOK_RATE_BUDGET } from "@/shared/sushi/optimizer";
 import type { CompassCategory, CompassRphRates } from "@/types/compass";
 import type { GrimoireCategory, GrimoireRphRates } from "@/types/grimoire";
@@ -102,8 +101,6 @@ type UiPrefsState = {
   sushiAuto: SushiAutoPrefs;
   /** The Construction Script's settings (#518). */
   constructionAuto: ConstructionSettings;
-  /** Which jobs Research Auto does (#420). */
-  researchAuto: ResearchSwitches;
   /** Which jobs Minehead Auto does (#572). */
   mineheadAuto: MineheadSwitches;
   sushiUpgraderRun: UpgraderRunState;
@@ -125,7 +122,6 @@ type UiPrefsState = {
   setFarming: (patch: Partial<FarmingPrefs>) => void;
   setSushiAuto: (patch: Partial<SushiAutoPrefs>) => void;
   setConstructionAuto: (patch: Partial<ConstructionSettings>) => void;
-  setResearchAuto: (patch: Partial<ResearchSwitches>) => void;
   setMineheadAuto: (patch: Partial<MineheadSwitches>) => void;
   setSushiUpgraderRun: (patch: Partial<UpgraderRunState>) => void;
   setCompassOptimizer: (patch: Partial<CompassOptimizerPrefs>) => void;
@@ -158,7 +154,6 @@ export const useUiPrefsStore = create<UiPrefsState>()(
       farming: { overgrowth: "0" },
       sushiAuto: SUSHI_AUTO_DEFAULTS,
       constructionAuto: CONSTRUCTION_DEFAULTS,
-      researchAuto: ALL_JOBS,
       mineheadAuto: MINEHEAD_JOBS,
       sushiUpgraderRun: { lastRunAt: null },
       compassOptimizer: {
@@ -229,10 +224,6 @@ export const useUiPrefsStore = create<UiPrefsState>()(
             ...settingsOf(s.constructionAuto),
             ...patch,
           },
-        })),
-      setResearchAuto: (patch) =>
-        set((s) => ({
-          researchAuto: { ...ALL_JOBS, ...s.researchAuto, ...patch },
         })),
       setMineheadAuto: (patch) =>
         set((s) => ({

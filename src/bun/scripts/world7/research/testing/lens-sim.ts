@@ -57,6 +57,8 @@ export type LensSimOptions = {
   level?: number;
   /** Steps to the left until the desk is in view; none by default. */
   stepsToDesk?: number;
+  /** The Research screen stays open on Escape (seen live, #550). */
+  ignoresEscape?: boolean;
   onCall?: (op: string, sim: LensSimState) => void;
 };
 
@@ -211,7 +213,7 @@ export const createLensSim = (options: LensSimOptions) => {
     ...base.deps,
     plan: async (request) => planLensJob(structuredClone(request)),
     clearScreen: async () => {
-      state.open = false;
+      state.open &&= options.ignoresEscape === true;
       return base.deps.clearScreen();
     },
     game: {
@@ -238,6 +240,9 @@ export const createLensSim = (options: LensSimOptions) => {
         if (state.open && point.y !== EXIT_Y) {
           state.pointed.push(point);
           state.clickedLenses += slotAt(point) < 0 ? 0 : 1;
+        }
+        if (state.open && point.y === EXIT_Y) {
+          state.open = false;
         }
         if (stalled !== null) {
           drop(

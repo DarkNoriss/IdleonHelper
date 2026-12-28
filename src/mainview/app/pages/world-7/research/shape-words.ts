@@ -1,12 +1,12 @@
 // The Research page's words for the Grid shape plan (#414).
-import type { LensAnswer } from "@/shared/research/plan";
+import type { LayoutAnswer } from "@/shared/research/plan";
 import { percentOf, type ShapeMove } from "@/shared/research/shape-moves";
 import type { ResearchGlance, SquareGlance } from "./glance";
 import { gainText } from "./lens-words";
 import type { LensPlanState } from "./use-lens-plan";
 import { bonusName, count, squareAt } from "./words";
 
-type ShapeAnswer = LensAnswer["shapes"];
+type ShapeAnswer = LayoutAnswer["shapes"];
 
 /** What a plan changes of one Grid square's boost, in percent points. */
 export type BoostChange = {
