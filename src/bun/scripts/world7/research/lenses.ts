@@ -76,6 +76,9 @@ export type Placed = {
 /** No Save came to say where the Lenses are, so another wait is no use. */
 class NoNewerSave extends Error {}
 
+/** How often a line of the end proof is read before it counts as not agreed. */
+const LINE_READS = 2;
+
 const NO_LENS_MOVED = "no Lens was moved";
 
 const sameLenses = (
@@ -88,6 +91,28 @@ const sameLenses = (
       .sort()
       .join();
   return places(a) === places(b);
+};
+
+/** For each slot, the one that has its Lens in `saved`, where the same Lenses
+ *  lie: a press can have taken an alike one, and then the two changed places
+ *  (#784). */
+const slotsIn = (
+  lenses: readonly PlacedLens[],
+  saved: readonly PlacedLens[]
+): number[] => {
+  const isSame = (a: PlacedLens, b: PlacedLens): boolean =>
+    a.kind === b.kind && a.observation === b.observation;
+  const changed = [...saved.keys()].filter(
+    (slot) => !isSame(lenses[slot]!, saved[slot]!)
+  );
+  const free = new Set(changed);
+  const slots = [...saved.keys()];
+  for (const slot of changed) {
+    const other = [...free].find((one) => isSame(lenses[slot]!, saved[one]!))!;
+    free.delete(other);
+    slots[slot] = other;
+  }
+  return slots;
 };
 
 const digits = (value: number): string =>
@@ -157,18 +182,21 @@ export const createLensWork = (
     /** With every move seen to work, `off` is what the rate says. */
     | (StepFailure & { off?: FormulaOff | null });
 
-  /** Waits for a Save that shows the moves no line could tell; null when it
-   *  shows them. */
-  const seeUntold = async (lenses: Lens[]): Promise<StepFailure | null> => {
+  /** Waits for a Save that shows the moves no line could tell, and gives the
+   *  Lenses as it has them: an alike one can be the one that moved. */
+  const seeUntold = async (
+    lenses: Lens[]
+  ): Promise<{ ok: true; lenses: Lens[] } | StepFailure> => {
     log(
       "info",
       "the screen cannot tell where every Lens is: wait for a Save that shows them"
     );
     const came = await check.newerSave(memory.shownFrom());
-    if (came && sameLenses(research.saved().lenses, lenses)) {
+    const saved = research.saved().lenses;
+    if (came && sameLenses(saved, lenses)) {
       untold = [];
-      player.sawMoves(lenses);
-      return null;
+      player.sawMoves();
+      return { ok: true, lenses: saved };
     }
     await deps.keepFrame("lens-not-in-save");
     return {
@@ -203,18 +231,37 @@ export const createLensWork = (
     lenses: Lens[]
   ): Promise<StepFailure | null> => {
     const { lines, unproven } = provingLines(basis, lenses);
+    const onObservations = lenses.filter(
+      ({ kind, observation }) => kind !== null && observation !== null
+    ).length;
+    const sayProven = (byLine: number, bySave: number): void =>
+      log(
+        "info",
+        `proven in place: ${byLine} Lenses by a line on screen, ${bySave} by a Save`
+      );
     if (untold.length > 0 || unproven.length > 0) {
-      return seeUntold(lenses);
+      const seen = await seeUntold(lenses);
+      if (!seen.ok) {
+        return seen;
+      }
+      sayProven(0, onObservations);
+      return null;
     }
     for (const line of lines) {
-      const isRead = (value: number | null) =>
-        value !== null && agrees(value, line.value);
-      let value = await player.readLine(line, lenses);
-      if (!isRead(value)) {
-        // The game can miss a mouse move, and a Save takes minutes.
+      let value: number | null = null;
+      let isRead = false;
+      // The game can miss a mouse move, and a Save takes minutes.
+      for (let reads = 0; !isRead && reads < LINE_READS; reads++) {
         value = await player.readLine(line, lenses);
+        isRead = value !== null && agrees(value, line.value);
+        if (!isRead) {
+          log(
+            "info",
+            `the end check: ${lineText(line)} reads ${numberText(value)}, expected ${numberText(line.value)}`
+          );
+        }
       }
-      if (!isRead(value)) {
+      if (!isRead) {
         await deps.keepFrame("lens-not-in-place");
         memory.dragged(lenses, now(), false);
         return {
@@ -226,6 +273,7 @@ export const createLensWork = (
         };
       }
     }
+    sayProven(onObservations, 0);
     return null;
   };
 
@@ -281,9 +329,11 @@ export const createLensWork = (
       return { ok: true };
     }
     let { lenses } = research.lenses();
-    movesLeft = job.steps.length;
+    /** The moves by the slots that the last Save had the Lenses in. */
+    let { steps } = job;
+    movesLeft = steps.length;
     /** Slots of the Lenses that lay over another one and wait to go back. */
-    const aside = new Set<number>();
+    let aside = new Set<number>();
     /** Ends the plan, with those Lenses back on their Observations: after the
      *  last plan of a Run nothing else puts them there. */
     const giveUp = async (
@@ -292,7 +342,7 @@ export const createLensWork = (
     ): Promise<StepFailure> => {
       hasFailed = true;
       let { expected, lenses: is } = failed;
-      for (const step of job.steps.slice(from)) {
+      for (const step of steps.slice(from)) {
         if (step.aside !== "back" || !aside.has(step.slot)) {
           continue;
         }
@@ -316,14 +366,19 @@ export const createLensWork = (
       }
       return { ...failed, lenses: is, expected };
     };
-    for (const [i, step] of job.steps.entries()) {
-      log("info", `move ${i + 1} of ${job.steps.length}: ${stepText(step)}`);
-      if (buildsOnUntold(lenses, step)) {
-        const failed = await seeUntold(lenses);
-        if (failed !== null) {
-          return giveUp(failed, i);
+    for (let i = 0; i < steps.length; i++) {
+      log("info", `move ${i + 1} of ${steps.length}: ${stepText(steps[i]!)}`);
+      if (buildsOnUntold(lenses, steps[i]!)) {
+        const seen = await seeUntold(lenses);
+        if (!seen.ok) {
+          return giveUp(seen, i);
         }
+        const slots = slotsIn(lenses, seen.lenses);
+        ({ lenses } = seen);
+        steps = steps.map((one) => ({ ...one, slot: slots[one.slot]! }));
+        aside = new Set([...aside].map((slot) => slots[slot]!));
       }
+      const step = steps[i]!;
       const result = await player.play(lenses, step);
       if (!result.ok) {
         return giveUp(result, i + 1);
