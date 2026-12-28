@@ -139,8 +139,8 @@ const ASKEW: readonly Point[] = [11, 14].flatMap((by) =>
   }))
 );
 
-const isIn = (at: Point, { x, y, reach }: Drawn): boolean =>
-  Math.hypot(at.x - x, at.y - y) < reach;
+const isIn = (at: Point, { x, y, reach }: Drawn, by = reach): boolean =>
+  Math.hypot(at.x - x, at.y - y) < by;
 
 const takenAt = (all: readonly Drawn[], at: Point): number | null => {
   const slot = all.findIndex((lens) => isIn(at, lens));
@@ -236,14 +236,11 @@ export const othersUnder = (
     isThere: boolean
   ): number[] => {
     const own = all[slot]!;
-    const isSure = isThere && isIn(at, { ...own, reach: own.reach - EDGE });
+    const isSure = isThere && isIn(at, own, own.reach - EDGE);
     return all.flatMap((lens, i) =>
       i !== slot &&
       !(isSure && slot < i) &&
-      isIn(at, {
-        ...lens,
-        reach: lens.reach * (i === justDropped ? JUST_DROPPED : 1) + EDGE,
-      })
+      isIn(at, lens, lens.reach * (i === justDropped ? JUST_DROPPED : 1) + EDGE)
         ? [i]
         : []
     );
@@ -273,6 +270,10 @@ export const othersUnder = (
   };
 };
 
+/** The points where a press takes the Lens of `slot`, best first. */
+export const pressPoints = (lenses: readonly Lens[], slot: number): Point[] =>
+  grabPoints(lenses, slot, [...BESIDE, ...ASKEW]);
+
 /** A press that takes the Lens of `slot` as it lies in `lenses`, and no other
  *  however they lie; null when there is no such point. */
 export const sureGrabPoint = (
@@ -280,9 +281,7 @@ export const sureGrabPoint = (
   slot: number,
   others: (at: Point) => readonly Taken[]
 ): Point | null =>
-  grabPoints(lenses, slot, [...BESIDE, ...ASKEW]).find(
-    (at) => others(at).length === 0
-  ) ?? null;
+  pressPoints(lenses, slot).find((at) => others(at).length === 0) ?? null;
 
 /** Rows and columns of the clipboard under the Observations. */
 const EMPTY_X = [900, 880, 850, 820, 790, 760, 730, 700, 670, 650];
