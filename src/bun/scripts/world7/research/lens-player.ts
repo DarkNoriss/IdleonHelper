@@ -465,19 +465,19 @@ export const createPlayer = (
     /** The press that takes it from one of the places; why there is none. */
     const pressOn = async (place: Lens[]): Promise<Press | string> => {
       const unseen = "a press there could take another Lens unseen";
-      const under = othersUnder(
-        places,
-        slot,
-        [...elsewhere].flatMap(([other, spots]) =>
-          spots.map((lens) => ({ slot: other, lens }))
-        ),
-        justDropped
+      const spots = [...elsewhere].flatMap(([other, all]) =>
+        all.map((lens) => ({ slot: other, lens }))
       );
+      const under = othersUnder(places, slot, spots, justDropped);
       const sure = sureGrabPoint(place, slot, under);
       if (sure !== null) {
         return { start: sure, others: [] };
       }
-      const start = grabPoint(place, slot);
+      await rest();
+      // Still as far as can be from one that was just dropped.
+      const start =
+        sureGrabPoint(place, slot, othersUnder(places, slot, spots)) ??
+        grabPoint(place, slot);
       if (start === null) {
         return isOnLensPanel(middleOf(place, slot))
           ? "another Lens lies over it"

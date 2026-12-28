@@ -394,6 +394,7 @@ describe("a Lens put aside for a move that fails", () => {
     async (_, ones) => {
       const placed = sim();
       await runLenses(placed.deps);
+      let wentAside = false;
       for (const stuck of ones) {
         for (const o of [13, 22]) {
           for (const lost of ["left-at-target", "left-at-start"] as const) {
@@ -403,8 +404,9 @@ describe("a Lens put aside for a move that fails", () => {
                   ? {
                       ...lens,
                       observation: null,
-                      x: 640 + 38 * (o % 8),
-                      y: 37 + 40 * Math.floor(o / 8),
+                      // Right under the first of the two there.
+                      x: 634 + 38 * (o % 8),
+                      y: 31 + 40 * Math.floor(o / 8),
                     }
                   : { ...lens }
               ),
@@ -421,9 +423,11 @@ describe("a Lens put aside for a move that fails", () => {
               observation === null ? [i] : []
             );
             expect([stuck, o, lost, off]).toEqual([stuck, o, lost, [stuck]]);
+            wentAside ||= run.logs.join().includes("was put aside for");
           }
         }
       }
+      expect(wentAside).toBe(true);
     }
   );
 
@@ -434,7 +438,7 @@ describe("a Lens put aside for a move that fails", () => {
     const run = sim({
       lenses: placed.state.lenses.map((lens, i) =>
         i === last
-          ? { ...lens, observation: null, x: 640 + 38 * 5, y: 37 + 40 }
+          ? { ...lens, observation: null, x: 634 + 38 * 5, y: 31 + 40 }
           : { ...lens }
       ),
       stuck: [last],
@@ -501,6 +505,70 @@ describe("a move that takes another Lens than the one meant", () => {
     expect(run.drags().length).toBeLessThan(20);
   });
 
+  // The Monocles as they lay at 23:06, by slot; the other Lenses are the Sample
+  // Save's.
+  const real = (grows: boolean) => {
+    const at = new Map([
+      [5, { observation: null, x: 672, y: 151 }],
+      [7, { observation: null, x: 681, y: 41 }],
+      [8, { observation: 18, x: 716, y: 117 }],
+      [9, { observation: 25, x: 678, y: 157 }],
+    ]);
+    const to = new Map([
+      [5, 1],
+      [7, 23],
+      [8, 24],
+      [9, 12],
+    ]);
+    const run = sim({
+      lenses: RESEARCH.lenses.map((lens, i) => ({ ...lens, ...at.get(i) })),
+      layout: RESEARCH.lenses.map(({ kind, observation }, i) => ({
+        kind,
+        observation: to.get(i) ?? observation,
+      })),
+      grows,
+    });
+    run.saves.push(60_000, 60_000);
+    return run;
+  };
+  const isPlaced = (run: ReturnType<typeof sim>) =>
+    expect(run.where().filter((one) => one.startsWith("o"))).toEqual([
+      "o1",
+      "o12",
+      "o23",
+      "o24",
+    ]);
+  const SHOPPING_OYSETER = { x: 699, y: 91 };
+
+  test("does not go unseen from the start of that Run", async () => {
+    const run = real(true);
+    await runLenses(run.deps);
+    isPlaced(run);
+    expect(run.logs.join()).toContain(
+      "another Lens may have been taken: the Insight rate of Shopping Oyseter reads 0"
+    );
+  });
+
+  test("is pressed for farther away, and read for, from the start of that Run", async () => {
+    const run = real(false);
+    await runLenses(run.deps);
+    isPlaced(run);
+    expect(warnings(run)).toEqual([]);
+    const [, move] = run.drags();
+    if (move?.op !== "drag") {
+      throw new Error("no second drag");
+    }
+    const [from] = move.args as unknown as [Point];
+    // The Monocle just placed on Shopping Oyseter has its middle there.
+    expect(Math.hypot(from.x - 696, from.y - 87)).toBeGreaterThan(18.4);
+    // For its own move, after the next one, and at the end.
+    expect(
+      run.state.pointed.filter(
+        ({ x, y }) => x === SHOPPING_OYSETER.x && y === SHOPPING_OYSETER.y
+      )
+    ).toHaveLength(3);
+  });
+
   test("that no line shows is seen in a Save", async () => {
     const run = sim({ multiplier: MULTIPLIER * 1e9, lenses, layout });
     run.saves.length = 0;
@@ -527,6 +595,24 @@ test("a Lens that goes off after its own move is seen before the end line", asyn
   await runLenses(run.deps);
   expect(run.where()).toEqual(PLANNED);
   expect(run.logs.join()).toContain("plan again");
+});
+
+test("one mouse move the game misses at the end costs no wait for a Save", async () => {
+  const run = sim();
+  const { game } = run.deps;
+  const { hover } = game;
+  let after = 0;
+  game.hover = async (point) => {
+    // The first two after the last drag are its own check.
+    after += run.drags().length === 4 ? 1 : 0;
+    if (after !== 3 && after !== 4) {
+      await hover(point);
+    }
+  };
+  await runLenses(run.deps);
+  expect(after).toBeGreaterThan(4);
+  expect(run.where()).toEqual(PLANNED);
+  expect(warnings(run)).toEqual([]);
 });
 
 describe("one Lens move, with a layout that is given", () => {
@@ -988,6 +1074,13 @@ test("a rate up to 1% beside the prediction is no reason to stop", () => {
 });
 
 describe("a rate that is not the predicted one", () => {
+  /** With a drag, which the Save cannot say. */
+  const rateGoesUp: LensSimOptions["onCall"] = (op, state) => {
+    if (op === "drag") {
+      state.multiplier *= 1.05;
+    }
+  };
+
   test("is taken from the screen when the Save shows the moves", async () => {
     // The game has Emporium 46, which the Save does not show.
     const run = sim({
@@ -997,8 +1090,63 @@ describe("a rate that is not the predicted one", () => {
       ),
     });
     run.saves.push(60_000, 60_000);
-    await runLenses(run.deps).catch(() => {});
+    // The Insight rates are off too, and not every Monocle was moved.
+    await expect(runLenses(run.deps)).rejects.toThrow("after a second plan");
+    expect(run.where()).not.toEqual(PLANNED);
+    expect(run.where().filter((at) => at.endsWith("-"))).toEqual([]);
     expect(run.logs.join()).toContain("the formula is off");
+  });
+
+  test("by the last move is no failure when the Save shows the plan", async () => {
+    const lenses = RESEARCH.lenses.map((lens, i) =>
+      i === 4 ? { ...lens, observation: 0 } : lens
+    );
+    const run = sim({
+      onCall: rateGoesUp,
+      lenses,
+      layout: RESEARCH.lenses,
+    });
+    run.saves.push(60_000, 60_000);
+    await runLenses(run.deps);
+    expect(run.drags()).toHaveLength(1);
+    expect(run.logs.join()).toContain("the formula is off");
+    expect(run.logs.join()).not.toContain("not finished");
+  });
+
+  test("is no failure when a Lens lies loose only for want of a free place", async () => {
+    // Six Observations with room for 12 of the 14 Lenses.
+    const found = [0, 13, 14, 20, 21, 22];
+    const placeOf = (i: number) =>
+      [5, 8].includes(i) ? 0 : RESEARCH.lenses[i]!.observation;
+    const loose = [7, 9];
+    const lenses = RESEARCH.lenses.map((lens, i) =>
+      i === 4 || loose.includes(i)
+        ? { ...lens, observation: null, x: 700 + 20 * i, y: 330 }
+        : { ...lens, observation: placeOf(i) }
+    );
+    const run = sim({
+      account: {
+        ...ACCOUNT,
+        observations: ACCOUNT.observations.map((one, o) => ({
+          ...one,
+          found: found.includes(o),
+        })),
+      },
+      save: (now, map) =>
+        saveOf(now, map, (research) => {
+          research[2] = research[2]!.map((_, o) => (found.includes(o) ? 1 : 0));
+        }),
+      onCall: rateGoesUp,
+      lenses,
+      layout: RESEARCH.lenses.map(({ kind }, i) => ({
+        kind,
+        observation: loose.includes(i) ? null : placeOf(i),
+      })),
+    });
+    run.saves.push(60_000, 60_000);
+    await runLenses(run.deps);
+    expect(run.logs.join()).toContain("the formula is off");
+    expect(run.where().filter((at) => at.endsWith("-"))).toHaveLength(2);
   });
 
   test("after moves that all worked leaves the places unsure", async () => {

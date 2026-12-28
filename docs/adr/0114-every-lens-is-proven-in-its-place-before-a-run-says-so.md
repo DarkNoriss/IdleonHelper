@@ -15,14 +15,14 @@ Played again from the **Lenses** as they lay before it, the plan gives the 11 mo
 
 So the drop was not lost, Shopping Oyseter takes a **Lens**, and the first drag after the screen opens is not always lost. Every move was told by a line, so the wait for a **Save** (ADR 0112, for a move no line can tell) had no reason to come. The hole was that each move was proven once, at its own time, and a later press can undo it.
 
-Why the game took the other Lens is a `guess`: a Lens just dropped is drawn larger and is taken from farther away (game code), or the mouse was a pixel off.
+Why the game took the other Lens is a `guess`: the mouse was a pixel off, or the Lens just dropped was still drawn larger, which takes a press from farther away (game code). By that code it is larger for 0.6 s, and at least 0.9 s had passed; the Frames look like longer.
 
 ## The rule
 
-1. **After the last move every Lens is proven**, those that did not move too. A **Lens** is proven by a line on screen that would read something else without it. When one has no such line, or a move was untold, a **Save** from after the last move must show them all.
+1. **After the last move every Lens is proven**, those that did not move too. A **Lens** is proven by a line on screen that would read something else without it, and a line that does not read as it should is read once more. When one has no such line, or a move was untold, a **Save** from after the last move must show them all.
 2. **What is not proven is a failed plan**: a newer **Save** says where the Lenses are, and the Run plans again from there, once. After that it places what lies loose, once (ADR 0112, rule 6), and fails by name.
-3. **A Run whose plan was not finished is not completed**, also when it stopped because the rate is off the formula.
-4. **A Lens at the edge of a press counts as one the press can take**: 1.5 pixels beyond its reach, and 1.4 times the reach for the Lens dropped last. The press then goes farther from it, or a line is read for that Lens too (ADR 0112, rule 4).
+3. **A Run whose plan was not finished is not completed**, also when it stopped because the rate is off the formula. Finished means that the Lenses lie as the plan ends, not that each move was told: a Lens the plan leaves loose for want of a free place is where it should be.
+4. **A Lens at the edge of a press counts as one the press can take**: 1.5 pixels beyond its reach, and 1.4 times the reach for the Lens dropped last. The press then goes farther from it, or a line is read for that Lens too (ADR 0112, rule 4). The planner goes by the same reach: a Lens that covers another one that far goes aside for its move.
 5. **A Loose Lens raises the layout alert whatever its place gains**, when the `lenses` job has a free place for it. The 2 % is for a rearrangement. Its **Run** is the `lenses` job alone, unless the better layout is due as well and its Runs place the Lens too. One outside the Lens panel stays a note.
 
 ## Considered
@@ -30,6 +30,7 @@ Why the game took the other Lens is a `guess`: a Lens just dropped is drawn larg
 - **Always wait for a Save at the end.** Simplest, and rejected: up to 5 minutes for each Run, where the lines take some 10 seconds.
 - **Only the Lines of the Monocles.** Rejected: a Kaleidoscope that strengthens nothing changes no line either.
 - **The planner leaves Shopping Oyseter out.** Rejected: a Lens works there.
+- **A wait until a dropped Lens is small again**, in place of the 1.4. Rejected: the waits between two moves are longer than the 0.6 s of the game code already, and one more would prove nothing. A line read does.
 - **A wait before the first drag.** Not built: the first drag landed on that day with the wait after a drop that #757 brought. The two losses of the same day were before it.
 
 ## Consequences

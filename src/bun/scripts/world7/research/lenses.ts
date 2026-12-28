@@ -78,8 +78,11 @@ class NoNewerSave extends Error {}
 
 const NO_LENS_MOVED = "no Lens was moved";
 
-const sameLenses = (a: readonly Lens[], b: readonly Lens[]): boolean => {
-  const places = (list: readonly Lens[]) =>
+const sameLenses = (
+  a: readonly PlacedLens[],
+  b: readonly PlacedLens[]
+): boolean => {
+  const places = (list: readonly PlacedLens[]) =>
     list
       .map(({ kind, observation }) => `${kind} ${observation}`)
       .sort()
@@ -105,6 +108,13 @@ export const createLensWork = (
   let untold: LensStep[] = [];
   /** Moves of the plan not made yet, for the log. */
   let movesLeft = 0;
+  /** Where the last plan of all the Lenses wants them. */
+  let goal: readonly PlacedLens[] = [];
+  /** Whether a Save, or the lines after the last move, show them there. */
+  const isAtGoal = (): boolean => {
+    const { lenses, sure } = research.lenses();
+    return sure && sameLenses(lenses, goal);
+  };
 
   let hasDragged = false;
 
@@ -197,8 +207,14 @@ export const createLensWork = (
       return seeUntold(lenses);
     }
     for (const line of lines) {
-      const value = await player.readLine(line, lenses);
-      if (value === null || !agrees(value, line.value)) {
+      const isRead = (value: number | null) =>
+        value !== null && agrees(value, line.value);
+      let value = await player.readLine(line, lenses);
+      if (!isRead(value)) {
+        // The game can miss a mouse move, and a Save takes minutes.
+        value = await player.readLine(line, lenses);
+      }
+      if (!isRead(value)) {
         await deps.keepFrame("lens-not-in-place");
         memory.dragged(lenses, now(), false);
         return {
@@ -245,6 +261,9 @@ export const createLensWork = (
     untold = [];
     hasFailed = false;
     const job = await askPlan(multiplier, onlyLoose);
+    if (!onlyLoose) {
+      goal = job.layout;
+    }
     // The planner reads a Research screen that was just opened, too.
     const { counted: _, ...account } = research.account();
     const basis: RateBasis = { account, multiplier };
@@ -445,6 +464,9 @@ export const createLensWork = (
     }
     const { multiplier: then, off } = await recover(played, multiplier);
     if (off !== null) {
+      if (isAtGoal()) {
+        return { off, unfinished: null };
+      }
       const left = waiting(research.lenses().lenses);
       const text = `the rate is off the formula and the plan is not finished${left}`;
       if (left !== "") {
@@ -452,8 +474,7 @@ export const createLensWork = (
         log("warn", unfinished);
         return { off, unfinished };
       }
-      // The Save shows the moves made; with none left that is every Lens.
-      return { off, unfinished: movesLeft > 0 ? text : null };
+      return { off, unfinished: text };
     }
     const again = await playPlan(then);
     if (again.ok) {
@@ -462,7 +483,7 @@ export const createLensWork = (
     if (again.off) {
       const unfinished = `${again.reason}; ${await placeLoose()}`;
       log("warn", unfinished);
-      return { off: again.off, unfinished };
+      return { off: again.off, unfinished: isAtGoal() ? null : unfinished };
     }
     throw new ScreenDisagrees(`${again.reason}, after a second plan`);
   };

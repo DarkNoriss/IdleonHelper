@@ -582,11 +582,12 @@ const uncovered = (
   /** The Lens in the way of a press on `slot`; null for none, or when none can
    *  be told. */
   const overOf = (slot: number): number | null => {
-    if (grabPoint(now, slot) !== null) {
+    const others = othersUnder([now], slot, []);
+    if (sureGrabPoint(now, slot, others) !== null) {
       return null;
     }
-    const over = lensAt(now, middleOf(now, slot));
-    return over === slot ? null : over;
+    const over = others(middleOf(now, slot))[0]?.slot ?? null;
+    return over !== null && now[over]!.kind === null ? null : over;
   };
   const hasRoom = (to: number | null): boolean =>
     to === null ||
