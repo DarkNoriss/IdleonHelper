@@ -28,7 +28,7 @@ export type DueSave = {
   shapes: readonly GridShape[];
   rollsLeft: number | null;
   reach: Reach;
-  /** Observations whose sparkles did not come into view today. */
+  /** Observations a trip today could not get to, see or roll for. */
   notSeen?: readonly number[];
   /** The Research Points that missing bonuses give, as the screen last showed
    *  them; null before it did. */

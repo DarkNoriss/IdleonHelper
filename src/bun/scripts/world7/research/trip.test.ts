@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import sampleSave from "../../../../../docs/game-data/sample-save.json";
+import { seenNow } from "../../../../shared/research/due-now";
 import type { RawJson } from "../../../../types/raw-json";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { UnfinishedGameStands } from "../../_shared/unfinished-game";
@@ -504,6 +505,90 @@ describe("a trip that does not end by itself", () => {
     expect(others).toEqual([]);
     expect(one!.observation).toBe(27);
     expect(one!.until).toBeGreaterThan(run.deps.now());
+  });
+});
+
+describe("a Run that ends without a roll", () => {
+  const nowhere = (run: ReturnType<typeof sim>) =>
+    run.published.trip?.notSeen ?? [];
+  /** Whether a Save of a time after the Run, with the character on a map,
+   *  still has the Observations left out. */
+  const leftOut = (run: ReturnType<typeof sim>, currentMap: number) =>
+    seenNow(
+      {
+        rollsLeft: 3,
+        receivedAt: run.deps.now() + 60_000,
+        currentMap,
+      },
+      run.published.trip,
+      run.deps.now() + 60_000
+    ).notSeen;
+
+  test("with no teleport left leaves out all it could go for, until the character is elsewhere", async () => {
+    const run = sim({ teleports: 0, missing: [26, 27] });
+    await runObservationTrip(run.deps);
+    expect(run.logs.join("\n")).toContain("no teleport left");
+    expect(
+      nowhere(run)
+        .map(({ observation }) => observation)
+        .sort()
+    ).toEqual([26, 27]);
+    expect(leftOut(run, 305)).toHaveLength(2);
+    expect(leftOut(run, 300)).toEqual([]);
+  });
+
+  test("with rolls that never count leaves that Observation out", async () => {
+    const run = sim({ outcomes: ["lost", "lost", "lost"] });
+    await runObservationTrip(run.deps);
+    expect(run.logs.join("\n")).toContain("stopped counting");
+    expect(leftOut(run, 311)).toEqual([26]);
+    expect(leftOut(run, 300)).toEqual([]);
+  });
+
+  test("but with rolls that counted before leaves nothing out", async () => {
+    const run = sim({ outcomes: ["miss", "lost", "lost", "lost"] });
+    await runObservationTrip(run.deps);
+    expect(run.state.rolled).toHaveLength(1);
+    expect(nowhere(run)).toEqual([]);
+  });
+
+  test("on another map than it went to leaves that Observation out until the reset", async () => {
+    let isBack = false;
+    const run = sim({
+      onCall: (op, state) => {
+        if (op === "hover" && !isBack) {
+          isBack = true;
+          state.map = 305;
+        }
+      },
+    });
+    await runObservationTrip(run.deps);
+    expect(run.logs.join("\n")).toContain("did not get to");
+    expect(leftOut(run, 305)).toEqual([26]);
+    expect(leftOut(run, 300)).toEqual([26]);
+  });
+
+  test("for a map on the way that cannot be selected leaves it out until the character is elsewhere", async () => {
+    const run = sim({ map: 300, missing: [28], closed: [305] });
+    await runObservationTrip(run.deps);
+    expect(run.state.teleportedTo).toEqual([]);
+    expect(leftOut(run, 300)).toEqual([28]);
+    expect(leftOut(run, 251)).toEqual([]);
+  });
+
+  test("on a world map that does not read says so, and leaves nothing out", async () => {
+    const run = sim({ missing: [26, 27] });
+    const { readText } = run.deps.game;
+    run.deps.game.readText = async (request, o) =>
+      request.region.y === 49
+        ? { text: "", places: [], frame: "one" }
+        : readText(request, o);
+    await runObservationTrip(run.deps);
+    expect(run.logs.join("\n")).toContain(
+      "warn: the trip is over: the world map could not be read"
+    );
+    expect(run.state.teleportedTo).toEqual([]);
+    expect(nowhere(run)).toEqual([]);
   });
 });
 

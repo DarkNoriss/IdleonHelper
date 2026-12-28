@@ -26,7 +26,7 @@ export const TripAction = ({
           : `nothing to do now: ${NO_TRIP_TEXT[trip.noTrip]}`}
         {notSeenOn.length > 0 && (
           <span className="block text-warn">
-            sparkles not seen today on {notSeenOn.join(", ")}
+            a trip today got no roll on {notSeenOn.join(", ")}
           </span>
         )}
       </span>

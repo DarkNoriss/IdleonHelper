@@ -121,11 +121,22 @@ export const createTripMemory = (
       saw(now, ({ found }) => ({
         found: [...new Set([...found, observation])],
       })),
-    didNotSee: (observation: number, now: number, resetAt: number): void =>
+    /** A trip could not get to it, see its sparkles or roll there. With
+     *  `onMap` that may be otherwise from another map. */
+    didNotSee: (
+      observation: number,
+      now: number,
+      resetAt: number,
+      onMap: number | null = null
+    ): void =>
       saw(now, ({ notSeen }) => ({
         notSeen: [
           ...notSeen.filter((one) => one.observation !== observation),
-          { observation, until: resetAt },
+          {
+            observation,
+            until: resetAt,
+            ...(onMap !== null && { onMap: { map: onMap, seenAt: now } }),
+          },
         ],
       })),
   };

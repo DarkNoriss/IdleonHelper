@@ -286,7 +286,7 @@ describe("the Observation trip", () => {
       createElement(TripAction, { trip, button: null })
     );
     expect(text(html)).toContain(
-      "sparkles not seen today on Coralcave Outskirts"
+      "a trip today got no roll on Coralcave Outskirts"
     );
     const after = tripNow(glance, { ...seen, notSeen }, NOW + 2000);
     expect(after.missing.every(({ notOnTrip }) => notOnTrip === null)).toBe(

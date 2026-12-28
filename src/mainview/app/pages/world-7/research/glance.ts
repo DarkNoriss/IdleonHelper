@@ -85,6 +85,8 @@ export type ResearchGlance = {
   savedAt: number | null;
   /** When the app got the Save, by our clock. */
   receivedAt: number | null;
+  /** The map the active character is on. */
+  currentMap: number | null;
   /** The active character's Research level. */
   level: number | null;
   levelProgress: number | null;
@@ -195,7 +197,7 @@ export const glanceOf = (
         square.level < maxLevel && isSquareOpen(research.squares, index),
     };
   });
-  const { saved, shapesOwned, shapePlaces, reach } = savedResearch(
+  const { saved, shapesOwned, shapePlaces, reach, currentMap } = savedResearch(
     research,
     whereabouts,
     receivedAt
@@ -209,6 +211,7 @@ export const glanceOf = (
     saved,
     savedAt: research.gameClock === null ? null : research.gameClock * 1000,
     receivedAt,
+    currentMap,
     level,
     levelProgress:
       level === null || level < 1 || exp === null

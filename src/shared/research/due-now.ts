@@ -6,7 +6,7 @@
 import type { GridShape, ResearchData } from "@/types/research";
 import type { ResearchHiddenPoints, ResearchTripState } from "@/types/scripts";
 import type { Whereabouts } from "@/types/whereabouts";
-import { newestCount } from "../save-lag";
+import { newestCount, SAVE_TRAVEL_MS } from "../save-lag";
 import { type DuePlan, decideDue, type Reach, type Verdicts } from "./due";
 import type { PlanJobInput } from "./plan";
 import { owned, type SavedAccount } from "./rules";
@@ -24,6 +24,8 @@ export type SavedResearch = {
   rollsLeft: number | null;
   secondsToReset: number | null;
   reach: Reach;
+  /** The map the active character is on. */
+  currentMap: number | null;
   /** When the app got the Save, by our clock. */
   receivedAt: number | null;
 };
@@ -47,6 +49,7 @@ export const savedResearch = (
     rollsLeft: research.rollsLeft,
     secondsToReset: research.secondsToReset,
     reach: reachOf(research, whereabouts),
+    currentMap: whereabouts?.currentMap ?? null,
     receivedAt,
   };
 };
@@ -54,7 +57,7 @@ export const savedResearch = (
 /** What the last trips saw that still counts. */
 export type SeenNow = {
   rollsLeft: number | null;
-  /** Observations whose sparkles did not come into view today. */
+  /** Observations a trip today could not get to, see or roll for. */
   notSeen: readonly number[];
   /** Found since the Save was written. */
   found: readonly number[];
@@ -62,18 +65,30 @@ export type SeenNow = {
 
 /** `now` is null when the Save's age is not known. */
 export const seenNow = (
-  { rollsLeft, receivedAt }: Pick<SavedResearch, "rollsLeft" | "receivedAt">,
+  {
+    rollsLeft,
+    receivedAt,
+    currentMap,
+  }: Pick<SavedResearch, "rollsLeft" | "receivedAt" | "currentMap">,
   trip: ResearchTripState | null,
   now: number | null
 ): SeenNow => {
   const isToday = ({ until }: { until: number }) => now === null || now < until;
+  const hasLeft = ({ onMap }: ResearchTripState["notSeen"][number]) =>
+    onMap !== undefined &&
+    currentMap !== null &&
+    currentMap !== onMap.map &&
+    receivedAt !== null &&
+    receivedAt > onMap.seenAt + SAVE_TRAVEL_MS;
   const { rolls = null, notSeen = [], found = [] } = trip ?? {};
   return {
     rollsLeft: newestCount(rolls !== null && isToday(rolls) ? rolls : null, {
       left: rollsLeft,
       at: receivedAt,
     }),
-    notSeen: notSeen.filter(isToday).map(({ observation }) => observation),
+    notSeen: notSeen
+      .filter((one) => isToday(one) && !hasLeft(one))
+      .map(({ observation }) => observation),
     found,
   };
 };

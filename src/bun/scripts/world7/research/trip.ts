@@ -74,6 +74,8 @@ type RollsEnd =
   | "no-rolls"
   | "unanswered"
   | "stuck"
+  /** The same, and not one of this arrival counted. */
+  | "never-counted"
   | "not-seen"
   /** Rolls were taken and all are answered, but the sparkles are no longer
    *  where they were on arrival. */
@@ -308,7 +310,7 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       }
       if (still?.observation !== observation || still.rollsLeft !== before) {
         if (++lost >= LOST_CLICKS) {
-          return "stuck";
+          return rolled === 0 ? "never-counted" : "stuck";
         }
         shown = await showPanel(observation, middle);
         continue;
@@ -341,7 +343,7 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
           `the roll was not counted after ${ROLL_COUNTS_MS / 1000} s`
         );
         if (lost >= LOST_CLICKS) {
-          return "stuck";
+          return rolled === 0 ? "never-counted" : "stuck";
         }
         continue;
       }
@@ -383,7 +385,7 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
   const goTo = async (
     { go, isOn }: Away,
     { stop, map, walk }: Way
-  ): Promise<"closed" | "stayed" | null> => {
+  ): Promise<"closed" | "no-stop" | "unread" | "stayed" | null> => {
     if (stop !== null) {
       log(
         "info",
@@ -391,7 +393,7 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       );
       const failed = await go(stop);
       if (failed !== null) {
-        return failed;
+        return failed === "closed" ? "no-stop" : failed;
       }
       if (!(await isOn(stop))) {
         return "stayed";
@@ -437,19 +439,39 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       const name = nameOf(next.observation);
       log("info", `for ${name}, which a roll of ${next.roll} finds`);
       const failed = await goTo(away, way);
+      /** The alert would name these for a Run that does the same again. */
+      const leaveOut = (
+        ones: readonly MissingOne[],
+        onMap: number | null = null
+      ): void => {
+        for (const { observation, notOnTrip } of ones) {
+          if (notOnTrip === null) {
+            memory.didNotSee(observation, now(), resetAt(), onMap);
+          }
+        }
+      };
+      if (failed === "unread") {
+        // It says nothing of any map: the next Run may read it.
+        return over(
+          `the world map could not be read, so nothing went to ${mapName(way.map)}`,
+          true
+        );
+      }
       if (failed === "stayed") {
+        // Without a TELEPORT there is no way to any of them.
+        leaveOut(missing, away.map() ?? here);
         return over(
           `TELEPORT did not take the character to ${mapName(way.map)}: no teleport left, or the game is not answering`,
           true
         );
       }
-      if (failed === "closed") {
+      if (failed === "closed" || failed === "no-stop") {
         givenUp.add(next.observation);
-        // The alert would name it for a Run that does the same again.
-        memory.didNotSee(next.observation, now(), resetAt());
+        // From another map the way may need no stop.
+        leaveOut([next], failed === "no-stop" ? here : null);
         log(
           "warn",
-          `${mapName(way.map)} cannot be selected on the world map: leave out ${name}`
+          `${mapName(failed === "no-stop" ? way.stop! : way.map)} cannot be selected on the world map: leave out ${name}`
         );
         continue;
       }
@@ -461,10 +483,11 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
         log("info", `found ${name}, ${rollsLeft()} rolls left`);
       } else if (result === "not-seen") {
         if (!(await away.isOn(way.map))) {
+          leaveOut([next]);
           return over(`the character did not get to ${mapName(way.map)}`, true);
         }
         givenUp.add(next.observation);
-        memory.didNotSee(next.observation, now(), resetAt());
+        leaveOut([next]);
         log(
           "warn",
           `the sparkles of ${name} did not come into view on ${mapName(way.map)}: no roll spent, not tried again before the reset`
@@ -482,7 +505,10 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
           "info",
           `the sparkles of ${name} are not where they were, ${rollsLeft()} rolls left: arrive there anew`
         );
-      } else if (result === "stuck") {
+      } else if (result === "stuck" || result === "never-counted") {
+        if (result === "never-counted") {
+          leaveOut([next], way.map);
+        }
         return over(`the rolls for ${name} stopped counting`, true);
       }
     }

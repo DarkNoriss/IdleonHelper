@@ -43,7 +43,7 @@ export type Away = {
   map: () => number | null;
   /** Teleports it one step; null once it stands on `map`. Sends no TELEPORT when
    *  it stood there already, or when the world map does not tell ("closed"). */
-  go: (map: number) => Promise<"closed" | "stayed" | null>;
+  go: (map: number) => Promise<"closed" | "unread" | "stayed" | null>;
   /** Whether the game has it on `map`, by the world map. */
   isOn: (map: number) => Promise<boolean>;
   /** Takes it to the World 7 town. When that cannot be told the work goes on:
@@ -150,7 +150,7 @@ export const goAway = async (
     }
   };
 
-  const go = async (map: number): Promise<"closed" | "stayed" | null> => {
+  const go: Away["go"] = async (map) => {
     if (isSure && at === map) {
       await autoIsOff();
       return null;
@@ -160,7 +160,7 @@ export const goAway = async (
     }
     goesTo = map;
     const went = await teleportTo(teleporter, map);
-    if (went === "closed" || went === "stayed") {
+    if (went === "closed" || went === "unread" || went === "stayed") {
       goesTo = null;
       return went;
     }
@@ -174,7 +174,7 @@ export const goAway = async (
     if (went !== null) {
       log(
         "warn",
-        went === "closed"
+        went !== "stayed"
           ? `the world map does not tell whether the character is in ${mapName(TOWN)}: look for the way in there all the same`
           : `TELEPORT did not take the character to ${mapName(TOWN)}: look for the way in all the same`
       );

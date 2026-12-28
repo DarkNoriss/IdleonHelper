@@ -157,7 +157,9 @@ describe("each row says whether its job is due, and why", () => {
       "due: 8 Observation rolls left, and the way is open to Coralcave Coral, Monster Decoy"
     );
     const hidden = [26, 27, 28].map((observation) => ({ observation, until }));
-    expect(trip({ notSeen: hidden })).toContain("did not come into view");
+    expect(trip({ notSeen: hidden })).toContain(
+      "a trip today could not get to"
+    );
   });
 
   it("level 0", () => {

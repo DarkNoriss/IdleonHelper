@@ -50,7 +50,7 @@ const otherText = (why: NotDueReason | UnknownReason): string => {
     case "noWay":
       return `no trip goes to the map of ${names(why.observations)}`;
     case "outOfView":
-      return `the sparkles of ${names(why.observations)} did not come into view today`;
+      return `a trip today could not get to ${names(why.observations)}, see the sparkles or roll there`;
     case "wayUnknown":
       return `${count(why.rolls, "Observation roll")} left, but the app does not read yet whether the way is open to ${names(why.observations)}`;
     default:
