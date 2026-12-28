@@ -420,6 +420,16 @@ describe("no trip", () => {
   });
 });
 
+test("after an app start no roll is repeated, though the Save still has them", async () => {
+  const run = sim();
+  await runObservationTrip(run.deps);
+  expect(run.state.rolled).toHaveLength(3);
+  run.appRestarted();
+  run.saveSays({ rolls: 3 });
+  await runObservationTrip(run.deps);
+  expect(run.state.rolled).toHaveLength(3);
+});
+
 describe("where the character starts", () => {
   test("an old Save does not hold the trip: it starts from the town", async () => {
     const run = sim();
@@ -489,6 +499,11 @@ describe("a trip that does not end by itself", () => {
     await runObservationTrip(run.deps);
     expect(run.state.teleportedTo).toEqual([311]);
     expect(run.logs.join("\n")).toContain("Enclave of Eyes cannot be selected");
+    // The alert does not name it again before the reset.
+    const [one, ...others] = run.published.trip!.notSeen;
+    expect(others).toEqual([]);
+    expect(one!.observation).toBe(27);
+    expect(one!.until).toBeGreaterThan(run.deps.now());
   });
 });
 

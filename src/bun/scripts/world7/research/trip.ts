@@ -445,6 +445,8 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       }
       if (failed === "closed") {
         givenUp.add(next.observation);
+        // The alert would name it for a Run that does the same again.
+        memory.didNotSee(next.observation, now(), resetAt());
         log(
           "warn",
           `${mapName(way.map)} cannot be selected on the world map: leave out ${name}`
