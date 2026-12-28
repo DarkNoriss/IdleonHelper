@@ -29,12 +29,6 @@ export type AlertsDeps = {
   openThread: () => PlanningThread<ResearchLookRequest, ResearchLook>;
   /** What the Scripts saw, as it is now. */
   seen: () => ResearchSeen;
-  /** Tells the trips where a Save has the character. */
-  sawMap: (
-    saved: Pick<ResearchLook, "character" | "currentMap"> & {
-      receivedAt: number;
-    }
-  ) => void;
   /** When the Scripts sent their last input, as it is now. */
   sentAt: () => SentAt;
   publish: (state: DashboardAlertsState) => void;
@@ -122,8 +116,6 @@ export const createAlerts = (deps: AlertsDeps) => {
       }
       had = { look: answer, receivedAt, builtAt };
       isFailed = false;
-      const { character, currentMap } = answer;
-      deps.sawMap({ character, currentMap, receivedAt });
     } catch (error) {
       if (token.isCancelled()) {
         return;

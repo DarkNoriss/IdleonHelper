@@ -194,13 +194,8 @@ export type ResearchTripState = {
   /** The rolls left on the panel; the next daily reset sets them anew. */
   rolls: { left: number; seenAt: number; until: number } | null;
   /** Those a trip could not get to, see or roll for: left out before `until`,
-   *  the next daily reset. With `onMap` it is so only while the character is on
-   *  that map: a Save from after `seenAt` with another one ends it. */
-  notSeen: {
-    observation: number;
-    until: number;
-    onMap?: { map: number; seenAt: number };
-  }[];
+   *  the next daily reset. */
+  notSeen: { observation: number; until: number }[];
   found: number[];
 };
 

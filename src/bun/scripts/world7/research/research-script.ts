@@ -57,9 +57,7 @@ export default defineScript<ResearchArgs, undefined>({
       workerPath: join(workersDir(), PLANNING_WORKER_FILE),
       log,
     };
-    if (!(await researchAfterRestart.hasNewSave(run))) {
-      return undefined;
-    }
+    await researchAfterRestart.needNewSave(run);
     switch (args[0]) {
       case "observations":
         await runObservationTrip(run);

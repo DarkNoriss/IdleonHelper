@@ -4,7 +4,6 @@
 // saw itself; of an earlier one it knows when the last roll was sent, a roll
 // with no answer yet (#790), and what to try last.
 
-import { hasLeft } from "../../../../shared/research/due-now";
 import type { TripMemory } from "../../../../shared/research/trip";
 import { newestCount } from "../../../../shared/save-lag";
 import type { ResearchTripState } from "../../../../types/scripts";
@@ -120,46 +119,18 @@ export const createTripMemory = (
      *  that never works does not keep it from the others. */
     markedToday: (now: number): Set<number> =>
       new Set(at(all, now).notSeen.map(({ observation }) => observation)),
-    /** A Save with the character on another map ends a mark for good. One of
-     *  another character says nothing of these trips. */
-    sawMap: (saved: {
-      character: number | null;
-      currentMap: number | null;
-      receivedAt: number;
-    }): void => {
-      if (character !== null && saved.character !== character) {
-        return;
-      }
-      const notSeen = all.notSeen.filter(
-        (one) => !hasLeft(one, saved.currentMap, saved.receivedAt)
-      );
-      if (notSeen.length < all.notSeen.length) {
-        all = { ...all, notSeen };
-        publish(all);
-      }
-    },
     sawRolls: (left: number, now: number, resetAt: number): void =>
       saw(now, () => ({ rolls: { left, seenAt: now, until: resetAt } })),
     foundOne: (observation: number, now: number): void =>
       saw(now, ({ found }) => ({
         found: [...new Set([...found, observation])],
       })),
-    /** A trip could not get to it, see its sparkles or roll there. With
-     *  `onMap` that may be otherwise from another map. */
-    didNotSee: (
-      observation: number,
-      now: number,
-      resetAt: number,
-      onMap: number | null = null
-    ): void =>
+    /** A trip could not get to it, see its sparkles or roll there. */
+    didNotSee: (observation: number, now: number, resetAt: number): void =>
       saw(now, ({ notSeen }) => ({
         notSeen: [
           ...notSeen.filter((one) => one.observation !== observation),
-          {
-            observation,
-            until: resetAt,
-            ...(onMap !== null && { onMap: { map: onMap, seenAt: now } }),
-          },
+          { observation, until: resetAt },
         ],
       })),
   };

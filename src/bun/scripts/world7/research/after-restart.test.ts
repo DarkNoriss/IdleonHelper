@@ -50,7 +50,14 @@ const setUp = () => {
     await runObservationTrip(deps);
     return "played";
   };
-  return { ...sim, lenses, shapes, run, restart: after.gameRestarted };
+  return {
+    ...sim,
+    lenses,
+    shapes,
+    run,
+    restart: after.gameRestarted,
+    needNewSave: after.needNewSave,
+  };
 };
 
 describe("after a Game restart Research forgets", () => {
@@ -109,6 +116,17 @@ describe("the Save of the restarted game", () => {
     expect(logs.at(-1)).toContain("nothing done: no Save");
     // The next Run needs it just as much.
     expect(await run()).toBe("ended");
+  });
+
+  test("never comes: a Run that must have it fails, as it did nothing", async () => {
+    const { deps, restart, needNewSave, saves } = setUp();
+    await needNewSave(deps);
+    restart();
+    await expect(needNewSave(deps)).rejects.toThrow(
+      "nothing done: no Save written since the game is back"
+    );
+    saves.push(MIN);
+    await needNewSave(deps);
   });
 
   test("is not one built again from the old data, nor one from the cache", async () => {

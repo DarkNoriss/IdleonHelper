@@ -6,7 +6,7 @@
 import type { GridShape, ResearchData } from "@/types/research";
 import type { ResearchHiddenPoints, ResearchTripState } from "@/types/scripts";
 import type { Whereabouts } from "@/types/whereabouts";
-import { newestCount, SAVE_TRAVEL_MS } from "../save-lag";
+import { newestCount } from "../save-lag";
 import { type DuePlan, decideDue, type Reach, type Verdicts } from "./due";
 import type { PlanJobInput } from "./plan";
 import { owned, type SavedAccount } from "./rules";
@@ -24,8 +24,6 @@ export type SavedResearch = {
   rollsLeft: number | null;
   secondsToReset: number | null;
   reach: Reach;
-  /** The map the active character is on. */
-  currentMap: number | null;
   /** When the app got the Save, by our clock. */
   receivedAt: number | null;
 };
@@ -49,7 +47,6 @@ export const savedResearch = (
     rollsLeft: research.rollsLeft,
     secondsToReset: research.secondsToReset,
     reach: reachOf(research, whereabouts),
-    currentMap: whereabouts?.currentMap ?? null,
     receivedAt,
   };
 };
@@ -63,26 +60,9 @@ export type SeenNow = {
   found: readonly number[];
 };
 
-/** Whether a Save has the character on another map than the one a mark holds
- *  for, and is from after it. */
-export const hasLeft = (
-  { onMap }: ResearchTripState["notSeen"][number],
-  currentMap: number | null,
-  receivedAt: number | null
-): boolean =>
-  onMap !== undefined &&
-  currentMap !== null &&
-  currentMap !== onMap.map &&
-  receivedAt !== null &&
-  receivedAt > onMap.seenAt + SAVE_TRAVEL_MS;
-
 /** `now` is null when the Save's age is not known. */
 export const seenNow = (
-  {
-    rollsLeft,
-    receivedAt,
-    currentMap,
-  }: Pick<SavedResearch, "rollsLeft" | "receivedAt" | "currentMap">,
+  { rollsLeft, receivedAt }: Pick<SavedResearch, "rollsLeft" | "receivedAt">,
   trip: ResearchTripState | null,
   now: number | null
 ): SeenNow => {
@@ -94,7 +74,7 @@ export const seenNow = (
       at: receivedAt,
     }),
     notSeen: notSeen
-      .filter((one) => isToday(one) && !hasLeft(one, currentMap, receivedAt))
+      .filter((one) => isToday(one))
       .map(({ observation }) => observation),
     found,
   };

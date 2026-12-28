@@ -41,6 +41,39 @@ export const createAfterRestart = (deps: AfterRestartDeps) => {
     return !Bun.deepEquals(needed.old.data, data);
   };
 
+  const nothingDone = `nothing done: no Save written since the game is back came in ${NEWER_SAVE_MS / 60_000} minutes`;
+
+  /** What every Run does first: waits for the Save that is needed, if any.
+   *  False when none came, and the Run ends there. */
+  const hasNewSave = async ({ save, now, log }: RunDeps): Promise<boolean> => {
+    if (needed === null) {
+      return true;
+    }
+    const deadline = now() + NEWER_SAVE_MS;
+    let snapshot = save.latest();
+    if (!isNew(snapshot)) {
+      log(
+        "info",
+        `wait for a Save written since the game is back, at most ${NEWER_SAVE_MS / 60_000} minutes: nothing is done before it`
+      );
+      do {
+        snapshot = await save.waitForNewer(snapshot?.receivedAt ?? 0, {
+          timeoutMs: Math.max(0, deadline - now()),
+        });
+        if (snapshot === null) {
+          // The server can confirm one from the cache without a new arrival.
+          snapshot = save.latest();
+          if (!isNew(snapshot)) {
+            log("warn", nothingDone);
+            return false;
+          }
+        }
+      } while (!isNew(snapshot));
+    }
+    needed = null;
+    return true;
+  };
+
   return {
     /** Another start of the game is in play. */
     gameRestarted: (): void => {
@@ -56,38 +89,13 @@ export const createAfterRestart = (deps: AfterRestartDeps) => {
       };
     },
 
-    /** What every Run does first: waits for the Save that is needed, if any.
-     *  False when none came, and the Run ends there. */
-    hasNewSave: async ({ save, now, log }: RunDeps): Promise<boolean> => {
-      if (needed === null) {
-        return true;
+    hasNewSave,
+
+    /** The same for a Run that must not end as completed with nothing done. */
+    needNewSave: async (deps: RunDeps): Promise<void> => {
+      if (!(await hasNewSave(deps))) {
+        throw new Error(nothingDone);
       }
-      const deadline = now() + NEWER_SAVE_MS;
-      let snapshot = save.latest();
-      if (!isNew(snapshot)) {
-        log(
-          "info",
-          `wait for a Save written since the game is back, at most ${NEWER_SAVE_MS / 60_000} minutes: nothing is done before it`
-        );
-        do {
-          snapshot = await save.waitForNewer(snapshot?.receivedAt ?? 0, {
-            timeoutMs: Math.max(0, deadline - now()),
-          });
-          if (snapshot === null) {
-            // The server can confirm one from the cache without a new arrival.
-            snapshot = save.latest();
-            if (!isNew(snapshot)) {
-              log(
-                "warn",
-                `nothing done: no Save written since the game is back came in ${NEWER_SAVE_MS / 60_000} minutes`
-              );
-              return false;
-            }
-          }
-        } while (!isNew(snapshot));
-      }
-      needed = null;
-      return true;
     },
   } as const;
 };

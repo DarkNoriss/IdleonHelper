@@ -53,6 +53,9 @@ export type Away = {
   go: (map: number) => Promise<"closed" | "unread" | "stayed" | null>;
   /** Whether the game has it on `map`, by the world map. */
   lookOn: (map: number) => Promise<OnMap>;
+  /** A look had it elsewhere than `map` says: the next `go` teleports, or
+   *  sees by the world map that it is there. */
+  isLost: () => void;
   /** Takes it to the World 7 town. When that cannot be told the work goes on:
    *  its own screen, which opens only there, is the proof. */
   goToTown: () => Promise<void>;
@@ -137,7 +140,7 @@ export const goAway = async (
   let isSure = false;
   const named = (): string =>
     at === null
-      ? "a map the Save does not name"
+      ? "a map that is not known"
       : `${mapName(at)}${isSure ? "" : " by the Save"}`;
   /** Where a TELEPORT goes that is not seen to have worked. */
   let goesTo: number | null = null;
@@ -206,6 +209,10 @@ export const goAway = async (
         map: () => at,
         go,
         lookOn: (map) => lookOnMap(teleporter, map),
+        isLost: () => {
+          at = null;
+          isSure = false;
+        },
         goToTown,
       });
     } catch (error) {
