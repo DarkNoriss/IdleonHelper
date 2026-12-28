@@ -139,3 +139,45 @@ test("a value read agrees within 0.01% and half of its last digit", () => {
   expect(agrees(0, 0.5)).toBe(true);
   expect(agrees(1, 0)).toBe(false);
 });
+
+describe("the Lenses that lie on no Observation, after a plan that failed", () => {
+  const glass = (observation: number | null, x = 0, y = 0): Lens => ({
+    kind: "magnifyingGlass",
+    observation,
+    x,
+    y,
+  });
+  const after = (lenses: Lens[]) =>
+    planLensJob({
+      account: withFewFound(KNOWN),
+      lenses,
+      multiplier: null,
+      layout: null,
+      onlyLoose: true,
+    });
+
+  test("one outside the Lens panel moves no other Lens", () => {
+    const { steps, outOfReach } = after([
+      glass(0),
+      glass(null, 300, 200),
+      glass(3),
+    ]);
+    expect(steps).toEqual([]);
+    expect(outOfReach).toEqual([1]);
+  });
+
+  test("beside one, another on the panel is placed, and it alone", () => {
+    const loose = glass(null, 800, 300);
+    const { steps, layout } = after([
+      glass(0),
+      glass(null, 300, 200),
+      glass(3),
+      loose,
+    ]);
+    expect(steps.map(({ slot }) => slot)).toEqual([3]);
+    // It gets the place it has with no Lens outside.
+    const alone = after([glass(0), glass(3), loose]);
+    expect(steps[0]!.to).toEqual(alone.steps[0]!.to);
+    expect(layout[1]).toEqual({ kind: "magnifyingGlass", observation: null });
+  });
+});

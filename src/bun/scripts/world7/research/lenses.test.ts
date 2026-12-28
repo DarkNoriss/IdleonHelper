@@ -346,6 +346,22 @@ describe("a Lens on no Observation at the start", () => {
     expect(run.logs.join()).not.toContain("plan again");
   });
 
+  test("outside the Lens panel is no reason to clean up after a Run that moved nothing", async () => {
+    const run = sim({ lenses: loose(5, 416, 330) });
+    const { plan } = run.deps;
+    let asked = 0;
+    run.deps.plan = async (...args) => {
+      // The first only says whether there is work.
+      if (++asked === 2) {
+        throw new Error("no plan");
+      }
+      return plan(...args);
+    };
+    await expect(runLenses(run.deps)).rejects.toThrow(/^no plan$/);
+    expect(run.logs.join()).not.toContain("on no Observation");
+    expect(run.drags()).toEqual([]);
+  });
+
   test("lies where no click is, wherever the game put it", async () => {
     // The first and the last place of a new Lens, and right on the old click.
     for (const [x, y] of [

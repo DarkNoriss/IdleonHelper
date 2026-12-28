@@ -286,7 +286,13 @@ export const planLensJob = ({
   const { counted: _, ...rest } = given;
   const account: ResearchAccount = { ...rest, lenses };
   if (onlyLoose) {
-    const placed = withLoosePlaced(account, (list) => {
+    // One that no Script can move takes no place from another.
+    const isIn = lenses.map((lens) => !isOutOfReach(lens));
+    const inReach = {
+      ...account,
+      lenses: lenses.filter((_lens, slot) => isIn[slot]),
+    };
+    const places = withLoosePlaced(inReach, (list) => {
       const of = { ...account, lenses: list };
       const insight = insightPerHour(of).value;
       return (
@@ -295,6 +301,9 @@ export const planLensJob = ({
         insight.reduce((sum, one) => sum + one, 0) * 1e-6
       );
     });
+    const placed = lenses.map(({ kind }, slot): PlacedLens =>
+      isIn[slot] ? places.shift()! : { kind, observation: null }
+    );
     return jobTo(placed, { account, lenses, multiplier });
   }
   if (layout !== null) {

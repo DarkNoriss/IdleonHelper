@@ -19,6 +19,7 @@ import {
 } from "../../../../shared/research/lens-job";
 import {
   isOnReach,
+  isOutOfReach,
   type LensStep,
   middleOf,
   played,
@@ -450,7 +451,9 @@ export const createLensWork = (
       } catch (error) {
         const isLoose = research
           .lenses()
-          .lenses.some(({ observation }) => observation === null);
+          .lenses.some(
+            (lens) => lens.observation === null && !isOutOfReach(lens)
+          );
         if (
           endsHere(error) ||
           error instanceof NoNewerSave ||
