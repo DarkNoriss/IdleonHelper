@@ -251,6 +251,60 @@ describe("a job that fails", () => {
     expect(run.summaries.at(-1)!.lensesMoved).toBeGreaterThan(0);
   });
 
+  test("a Lens job that fails again after the longest wait is held for a day", async () => {
+    const run = sim({ points: 0, switches: { shapes: false } });
+    run.state.lensesStick = true;
+    const look = async () => {
+      run.saves.push(...Array<number>(20).fill(MINUTE));
+      const sent = run.input().length;
+      const { nextRunAt } = await runResearchAuto(run.deps);
+      const wait = nextRunAt - run.deps.now();
+      return { minutes: wait / MINUTE, isIdle: run.input().length === sent };
+    };
+    const waits = [];
+    for (let runs = 0; runs < 6; runs++) {
+      const { minutes, isIdle } = await look();
+      expect(isIdle).toBe(false);
+      waits.push(minutes);
+      await run.later(minutes * MINUTE);
+    }
+    expect(waits.slice(0, 5)).toEqual([5, 10, 20, 40, 60]);
+    expect(run.logs.join("\n")).toContain("held for a day");
+    const heldAt = run.deps.now();
+    for (let hours = 0; hours < 20; hours++) {
+      const { isIdle, minutes } = await look();
+      expect(isIdle).toBe(true);
+      expect(minutes).toBeLessThanOrEqual(60);
+      await run.later(HOUR);
+    }
+
+    // A Lens that comes off its Observation is news before the day is over.
+    const loose = run.state.lenses[0]!;
+    const { observation } = loose;
+    Object.assign(loose, { observation: null, x: 800, y: 320 });
+    await run.later(MINUTE);
+    expect(await look()).toEqual({ isIdle: false, minutes: 5 });
+    Object.assign(loose, { observation });
+
+    // And the day's end is a new start for it.
+    expect(run.deps.now() - heldAt).toBeLessThan(24 * HOUR);
+  });
+
+  test("a Lens job that is held for a day is tried again after it", async () => {
+    const run = sim({ points: 0, switches: { shapes: false } });
+    run.state.lensesStick = true;
+    for (let runs = 0; runs < 6; runs++) {
+      run.saves.push(...Array<number>(20).fill(MINUTE));
+      await run.later((await waitOf(run)) || MINUTE);
+    }
+    run.state.lensesStick = false;
+    await run.later(24 * HOUR);
+    run.saves.push(...Array<number>(20).fill(MINUTE));
+    await runResearchAuto(run.deps);
+    expect(run.summaries.at(-1)).toMatchObject({ ended: "done" });
+    expect(run.summaries.at(-1)!.lensesMoved).toBeGreaterThan(0);
+  });
+
   test("a lower rate that the plan wants is said to be on purpose", async () => {
     const run = sim({ points: 0 });
     await runResearchAuto(run.deps);
@@ -415,19 +469,39 @@ test("a trip brings a layout planned less than a day ago with it", async () => {
 
 test("the one-use Lenses end an investment also before the first start", () => {
   const investment = { since: 1, perHour: 5 };
-  const memory = createAutoMemory(
-    () => {},
-    () => investment
-  );
-  memory.endInvestment();
+  const kept = () => new Map([[CHARACTER, investment]]);
+  const memory = createAutoMemory(() => {}, kept);
+  memory.endInvestment(CHARACTER);
   memory.begin("one");
   expect(memory.state()!.investment).toBeNull();
-  const other = createAutoMemory(
-    () => {},
-    () => investment
-  );
+  const other = createAutoMemory(() => {}, kept);
   other.begin("one");
   expect(other.state()!.investment).toEqual(investment);
+});
+
+test("an investment is the character's own", () => {
+  const memory = createAutoMemory();
+  memory.begin("one");
+  memory.plays(1);
+  memory.sawRates(1, { before: 40_000_000, after: 16_000_000 }, 7);
+  const own = { since: 7, perHour: 40_000_000 };
+  expect(memory.state()!.investment).toEqual(own);
+
+  // Another character with a higher rate ends nothing, and has its own.
+  memory.plays(2);
+  expect(memory.state()!.investment).toBeNull();
+  memory.sawRates(2, { before: 90_000_000, after: null }, 8);
+  memory.sawRates(2, { before: 90_000_000, after: 50_000_000 }, 9);
+  expect(memory.state()!.investment).toEqual({ since: 9, perHour: 90_000_000 });
+  memory.endInvestment(2);
+  expect(memory.state()!.investment).toBeNull();
+
+  memory.plays(1);
+  expect(memory.state()!.investment).toEqual(own);
+  memory.begin("two");
+  expect(memory.state()!.investment).toEqual(own);
+  memory.sawRates(1, { before: 41_000_000, after: null }, 10);
+  expect(memory.state()!.investment).toBeNull();
 });
 
 describe("the switches", () => {

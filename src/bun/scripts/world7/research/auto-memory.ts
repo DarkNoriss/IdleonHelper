@@ -23,6 +23,11 @@ import type { FormulaOff } from "./research-check";
 /** A Run in which something failed (#372). */
 const FAILED = { firstMinutes: 5, maxMinutes: 60 };
 const FROZEN = { firstMinutes: 1, maxMinutes: 10 };
+/** A Lens job is played after each wait up to the longest: 5, 10, 20, 40 and
+ *  60 minutes. When it fails after that one too, it is held for a day. */
+const MOST_LENS_TRIES = 6;
+
+type Investment = NonNullable<ResearchAutoState["investment"]>;
 
 type Paid = { seconds: number; ofSeconds: number };
 
@@ -42,8 +47,10 @@ const fresh = (
 
 export const createAutoMemory = (
   publish: (state: ResearchAutoState) => void = () => {},
-  /** The investment that ran when the app was closed. */
-  keptInvestment: () => ResearchAutoState["investment"] = () => null
+  /** The investment of each character when the app was closed, the one that
+   *  played last first. */
+  keptInvestments: () => ReadonlyMap<number, Investment | null> = () =>
+    new Map()
 ) => {
   let state: ResearchAutoState | null = null;
   let failed: BackOffState = createBackOffState();
@@ -54,10 +61,37 @@ export const createAutoMemory = (
   let watched: { saved: SavedAccount; at: number } | null = null;
   let paid: Paid | null = null;
 
+  /** By character, as the rates are (#757): another one's higher rate ends
+   *  none. Read once, when first asked for. */
+  let investments: Map<number, Investment | null> | null = null;
+  /** The character that Research Auto looked at last: its investment is the
+   *  one the page shows. */
+  let shown: number | null = null;
+  const allInvestments = (): Map<number, Investment | null> => {
+    if (investments === null) {
+      investments = new Map(keptInvestments());
+      shown ??= [...investments.keys()][0] ?? null;
+    }
+    return investments;
+  };
+  const investmentOf = (character: number | null): Investment | null =>
+    character === null ? null : (allInvestments().get(character) ?? null);
+  /** Lens jobs that failed in a row, by character. */
+  const lensFailures = new Map<number, number>();
+
   const set = (change: Partial<ResearchAutoState>): void => {
     if (state !== null) {
       state = { ...state, ...change };
       publish(state);
+    }
+  };
+  const setInvestment = (
+    character: number,
+    investment: Investment | null
+  ): void => {
+    allInvestments().set(character, investment);
+    if (character === shown) {
+      set({ investment });
     }
   };
   const lastRunsOf = (character: number): LastRuns => {
@@ -75,10 +109,9 @@ export const createAutoMemory = (
         failed = createBackOffState();
         frozen = createBackOffState();
         unfinished = null;
-        state = fresh(
-          sessionId,
-          state === null ? keptInvestment() : state.investment
-        );
+        lensFailures.clear();
+        allInvestments();
+        state = fresh(sessionId, investmentOf(shown));
       }
       set({ running: "look", nextLookAt: null });
     },
@@ -88,7 +121,13 @@ export const createAutoMemory = (
       set({ lastRuns: null });
       failed = createBackOffState();
       frozen = createBackOffState();
+      lensFailures.clear();
       watched = null;
+    },
+    /** The character that this Run plays. */
+    plays: (character: number): void => {
+      shown = character;
+      set({ investment: investmentOf(character) });
     },
     state: (): ResearchAutoState | null => state,
     does: (running: ResearchAutoState["running"]): void => set({ running }),
@@ -122,27 +161,29 @@ export const createAutoMemory = (
     /** What the Lenses did to the rate. Lower is an investment, until the rate
      *  is back. */
     sawRates: (
+      character: number,
       { before, after }: { before: number | null; after: number | null },
       now: number
     ): void => {
       const rate = after ?? before;
-      const investment = state?.investment ?? null;
+      const investment = investmentOf(character);
       if (investment !== null && rate !== null && rate >= investment.perHour) {
-        set({ investment: null });
+        setInvestment(character, null);
       } else if (
         investment === null &&
         before !== null &&
         after !== null &&
         after < before
       ) {
-        set({ investment: { since: now, perHour: before } });
+        setInvestment(character, { since: now, perHour: before });
       }
     },
     /** The one-use `lenses` mode placed them for today. */
-    endInvestment: (): void => {
+    endInvestment: (character: number): void => {
       // Before the first start too, since the last Research Cycle knows of one.
-      state ??= fresh("", null);
-      set({ investment: null });
+      allInvestments();
+      state ??= fresh("", investmentOf(shown));
+      setInvestment(character, null);
     },
 
     // ── What is paid ───────────────────────────────────────────────────────
@@ -175,6 +216,17 @@ export const createAutoMemory = (
       }
       frozen.waitMinutes = null;
       return backOffWait(failed, FAILED);
+    },
+    /** Whether the Lens job of this character failed so often in a row that it
+     *  is held for a day. That also starts the count anew. */
+    lensJobFailed: (character: number): boolean => {
+      const tries = (lensFailures.get(character) ?? 0) + 1;
+      const isHeld = tries >= MOST_LENS_TRIES;
+      lensFailures.set(character, isHeld ? 0 : tries);
+      return isHeld;
+    },
+    lensJobDone: (character: number): void => {
+      lensFailures.delete(character);
     },
     wentWell: (): void => {
       failed.waitMinutes = null;

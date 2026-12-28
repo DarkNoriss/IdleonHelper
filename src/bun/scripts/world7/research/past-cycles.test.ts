@@ -9,7 +9,11 @@ import {
 } from "@/shared/research/cycle-summary";
 import { KNOWN } from "@/shared/research/testing/known-account";
 import { createSessionStore } from "../../_shared/session-store";
-import { KEPT_CYCLE_SESSIONS, pastCycles } from "./past-cycles";
+import {
+  KEPT_CYCLE_SESSIONS,
+  pastCycles,
+  pastInvestments,
+} from "./past-cycles";
 
 const root = mkdtempSync(join(tmpdir(), "research-cycles-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -53,4 +57,34 @@ it("are the last ones of all sessions, newest first, without the Save", () => {
     Array.from({ length: CYCLES_SHOWN }, (_, i) => at - 10 * i)
   );
   expect(cycles[0]).not.toHaveProperty("saved");
+});
+
+it("give the investment of each character's last one", () => {
+  const store = createSessionStore<ResearchCycleSummary>({
+    dir: join(root, "b"),
+    keep: KEPT_CYCLE_SESSIONS,
+  });
+  const of = (
+    start: number,
+    character: number,
+    investment: ResearchCycleSummary["investment"]
+  ) => ({
+    ...cycle(start),
+    saved: { character, clock: null, account: KNOWN },
+    investment,
+  });
+  const [first, second] = [
+    { since: 1, perHour: 10 },
+    { since: 2, perHour: 20 },
+  ];
+  store.append("one", of(10, 1, null));
+  store.append("one", of(20, 1, first!));
+  store.append("one", of(30, 3, second!));
+  store.append("two", of(40, 3, null));
+  store.append("two", of(50, 2, second!));
+  expect([...pastInvestments(store)]).toEqual([
+    [2, second!],
+    [3, null],
+    [1, first!],
+  ]);
 });

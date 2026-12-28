@@ -25,7 +25,7 @@ import { beforeAuto, runResearchAuto } from "./auto";
 import { createAutoMemory } from "./auto-memory";
 import { runBuys } from "./buy";
 import { runLenses } from "./lenses";
-import { pastCycles } from "./past-cycles";
+import { pastInvestments } from "./past-cycles";
 import {
   createAutoPlanning,
   createResearchPlanning,
@@ -40,13 +40,13 @@ const auto = createAutoMemory(
   (state) => setState("researchAuto", state),
   () => {
     try {
-      return pastCycles(researchCycles())[0]?.investment ?? null;
+      return pastInvestments(researchCycles());
     } catch (error) {
       log(
         "warn",
         `the past Research Cycles do not read: ${errorMessage(error)}`
       );
-      return null;
+      return new Map();
     }
   }
 );
@@ -176,12 +176,12 @@ export default defineScript<ResearchArgs, AutoRun | undefined>({
       case "lenses": {
         const planning = createResearchPlanning(thread);
         try {
-          const isPlaced = await runLenses({
+          const placedFor = await runLenses({
             ...run,
             plan: (request) => planning.answer(request, token),
           });
-          if (isPlaced) {
-            auto.endInvestment();
+          if (placedFor !== null) {
+            auto.endInvestment(placedFor);
           }
         } finally {
           planning.dispose();

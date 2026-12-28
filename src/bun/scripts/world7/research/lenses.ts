@@ -417,14 +417,15 @@ export const createLensWork = (
   };
 };
 
-/** Whether the Lenses are where its plan wants them. */
-export const runLenses = async (deps: LensesDeps): Promise<boolean> => {
+/** The character whose Lenses are now where its plan wants them; null when they
+ *  are not. */
+export const runLenses = async (deps: LensesDeps): Promise<number | null> => {
   const { log, now, memories } = deps;
   const memory = memories.lenses;
   const research = researchNow(deps);
   if (typeof research === "string") {
     log("warn", `no Lens moved: ${research}`);
-    return false;
+    return null;
   }
   const { character } = research;
   let reopen = async (): Promise<void> => {};
@@ -463,7 +464,7 @@ export const runLenses = async (deps: LensesDeps): Promise<boolean> => {
   const reason = await nothingToDo();
   if (reason !== null) {
     log("info", `no Lens moved: ${reason}`);
-    return isPlaced;
+    return isPlaced ? character : null;
   }
 
   await visitResearch(
@@ -475,5 +476,5 @@ export const runLenses = async (deps: LensesDeps): Promise<boolean> => {
       isPlaced = (await work.place(total)).off === null;
     }
   );
-  return isPlaced;
+  return isPlaced ? character : null;
 };
