@@ -1,6 +1,8 @@
 // How much work a Grid shape plan is on the largest account: its steps are
 // counted, not timed, so the load of the PC does not change the verdict (ADR
 // 0043). It takes seconds, so `bun run test:perf` runs it, not the gate.
+// It guards the planner's work, not a thread's 50 ms (ADR 0014): that is
+// planning-thread.perf.test.ts and research-page.perf.test.ts.
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import * as rules from "./rules";
 import { planShapes } from "./shape-plan";
@@ -8,17 +10,17 @@ import * as shapes from "./shapes";
 import { OBSERVATIONS } from "./tables";
 import { KNOWN, MULTIPLIER, RESEARCH } from "./testing/known-account";
 
-/** What one plan may take of each step: half as much again as was counted.
- *  TODO(#783): the counts of the largest account, from the perf turn. */
+/** What one plan may take of each step: half as much again as was counted
+ *  on 2026-12-29: 306, 194, 6440 and 377,205. */
 const MOST = {
   /** Grids scored, by the search for the places and by that for the moves. */
-  scores: 0,
+  scores: 459,
   /** Searches for the best Lenses, to value a level of Insight. */
-  lensSearches: 0,
+  lensSearches: 291,
   /** Moves played, each once by either reading. */
-  movesPlayed: 0,
+  movesPlayed: 9660,
   /** Places looked at, the first time a thread asks for a shape. */
-  placesLookedAt: 0,
+  placesLookedAt: 565_807,
 };
 
 const steps = {
