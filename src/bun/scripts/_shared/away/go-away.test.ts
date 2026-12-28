@@ -13,7 +13,7 @@ import {
   type SimOptions,
   type SimState,
 } from "../../world7/research/testing/game-sim";
-import { type Away, goAway } from "./go-away";
+import { type Away, goAway, type Journey } from "./go-away";
 
 const START = 305;
 const TOWN = townOf(7);
@@ -25,6 +25,7 @@ const setUp = (
     /** Whether a look at AUTO sees the game menu too. */
     menuShows?: (state: SimState) => boolean;
     whereabouts?: Partial<Whereabouts>;
+    autoOff?: Journey["autoOff"];
     work?: (away: Away) => Promise<void>;
   } = {}
 ) => {
@@ -32,6 +33,7 @@ const setUp = (
     closes = () => true,
     menuShows = () => false,
     whereabouts,
+    autoOff,
     work = async () => {},
     ...options
   } = given;
@@ -63,6 +65,7 @@ const setUp = (
       goAway(
         deps,
         {
+          ...(autoOff === undefined ? {} : { autoOff }),
           whereabouts: {
             currentMap: state.map,
             killsLeft: [],
@@ -106,30 +109,39 @@ describe("AUTO is off before the work, and nothing turns it on again", () => {
     );
   });
 
-  test("after the TELEPORT, and not looked at before it", async () => {
-    const run = setUp();
-    const { look } = run.deps.game;
-    const looks: number[] = [];
-    run.deps.game.look = (async (targets: Targets) => {
-      if ("menu" in targets && "on" in targets) {
-        looks.push(run.state.map);
-      }
-      return look(targets);
-    }) as Game["look"];
-    const autoAtTeleport: string[] = [];
-    const { click } = run.deps.game;
-    run.deps.game.click = async (...args) => {
-      const { map, auto } = run.state;
-      await click(...args);
-      if (run.state.map !== map) {
-        autoAtTeleport.push(auto);
-      }
-    };
-    await run.go();
-    expect(autoAtTeleport).toEqual(["on"]);
-    expect(looks.length).toBeGreaterThan(0);
-    expect(new Set(looks)).toEqual(new Set([TOWN]));
-  });
+  test.each([
+    [undefined, "on", [TOWN]],
+    ["on-arrival", "on", [TOWN]],
+    ["before-teleport", "off", [START]],
+  ] as const)(
+    "the order %p: the TELEPORT goes with AUTO %s",
+    async (autoOff, auto, seenOn) => {
+      const run = setUp(autoOff === undefined ? {} : { autoOff });
+      const { look } = run.deps.game;
+      const looks: number[] = [];
+      run.deps.game.look = (async (targets: Targets) => {
+        if ("menu" in targets && "on" in targets) {
+          looks.push(run.state.map);
+        }
+        return look(targets);
+      }) as Game["look"];
+      const autoAtTeleport: string[] = [];
+      const { click } = run.deps.game;
+      run.deps.game.click = async (...args) => {
+        const { map, auto } = run.state;
+        await click(...args);
+        if (run.state.map !== map) {
+          autoAtTeleport.push(auto);
+        }
+      };
+      await run.go();
+      expect(autoAtTeleport).toEqual([auto]);
+      expect(looks.length).toBeGreaterThan(0);
+      // AUTO is looked at in one place only: once a Run.
+      expect(new Set(looks)).toEqual(new Set(seenOn));
+      expect(run.worked).toEqual([{ map: TOWN, auto: "off" }]);
+    }
+  );
 
   test("once a Run, whatever maps the work goes to", async () => {
     const run = setUp({

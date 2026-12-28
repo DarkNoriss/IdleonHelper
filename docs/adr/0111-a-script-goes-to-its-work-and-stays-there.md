@@ -31,7 +31,7 @@ A **Run** that has something to do:
 
 A **Run** with nothing due sends no input. After a stop, on Frozen Frames and while an unfinished **Minehead game** stands no more is sent.
 
-**The order of 1 and 2** is the one the owner typed last: teleport, then AUTO off. The other text says "always off at the begiging"; before the work is the beginning in that sense. The trips before this put AUTO off before they left and again after each arrival. To change the order, move the one call in `goAway`.
+**The order of 1 and 2** is the one the owner typed last: teleport, then AUTO off. The other text says "always off at the begiging"; before the work is the beginning in that sense. The trips before this put AUTO off before they left and again after each arrival. To change the order for every **Script**, set the constant `AUTO_OFF` in `go-away.ts` to `"before-teleport"`; both orders are tested.
 
 On an **Observation trip** the first arrival is where AUTO goes off, and it stays off for the maps after it. When no TELEPORT of the trip works, there is no work and AUTO is left alone.
 

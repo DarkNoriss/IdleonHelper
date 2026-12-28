@@ -51,7 +51,13 @@ export type Away = {
   goToTown: () => Promise<void>;
 };
 
+/** When AUTO goes off: once the character is there, or before the first
+ *  TELEPORT. This one word changes it for every Script (ADR 0111). */
+const AUTO_OFF: "on-arrival" | "before-teleport" = "on-arrival";
+
 export type Journey = {
+  /** For the tests of both orders; else `AUTO_OFF`. */
+  autoOff?: "on-arrival" | "before-teleport";
   /** By the newest Save. */
   whereabouts: Whereabouts;
   /** What a stop leaves undone, for the log; "" for nothing. */
@@ -91,13 +97,14 @@ const putAutoOff = async (deps: AwayDeps): Promise<void> => {
 
 /**
  * Does `work`, which takes the character where it needs it, and closes the
- * panels, also when the work fails. AUTO goes off once the character is there. The character stays where it is
- * then. A stop, Frozen Frames and an unfinished Minehead game get no more
- * input. Under a game menu that does not close nothing is done (#749).
+ * panels, also when the work fails. AUTO goes off by `AUTO_OFF`. The character
+ * stays where it is then. A stop, Frozen Frames and an unfinished Minehead game
+ * get no more input. Under a game menu that does not close nothing is done
+ * (#749).
  */
 export const goAway = async (
   deps: AwayDeps,
-  { whereabouts, left }: Journey,
+  { whereabouts, left, autoOff = AUTO_OFF }: Journey,
   work: (away: Away) => Promise<void>
 ): Promise<void> => {
   const { log, clearScreen } = deps;
@@ -136,7 +143,7 @@ export const goAway = async (
   };
 
   let isAutoOff = false;
-  const arrive = async (): Promise<void> => {
+  const autoIsOff = async (): Promise<void> => {
     if (!isAutoOff) {
       await putAutoOff(deps);
       isAutoOff = true;
@@ -145,7 +152,7 @@ export const goAway = async (
 
   const go = async (map: number): Promise<"closed" | "stayed" | null> => {
     if (isSure && at === map) {
-      await arrive();
+      await autoIsOff();
       return null;
     }
     if (noTrip !== null) {
@@ -158,7 +165,7 @@ export const goAway = async (
       return went;
     }
     standsOn(map);
-    await arrive();
+    await autoIsOff();
     return null;
   };
 
@@ -171,7 +178,7 @@ export const goAway = async (
           ? `the world map does not tell whether the character is in ${mapName(TOWN)}: look for the way in there all the same`
           : `TELEPORT did not take the character to ${mapName(TOWN)}: look for the way in all the same`
       );
-      await arrive();
+      await autoIsOff();
     }
   };
 
@@ -185,6 +192,9 @@ export const goAway = async (
         standsOn(TOWN);
       }
       await teleporter.clearScreen();
+      if (autoOff === "before-teleport") {
+        await autoIsOff();
+      }
       await work({
         map: () => at,
         go,
