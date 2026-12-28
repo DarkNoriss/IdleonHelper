@@ -202,15 +202,27 @@ export const selectMap = async (
   return isClosed ? "closed" : "unread";
 };
 
+/** "unread": the world map's title did not read, which says nothing. */
+export type OnMap = "here" | "elsewhere" | "unread";
+
 /** Whether the character is on a map, by the world map's title. */
+export const lookOnMap = async (
+  teleporter: Teleporter,
+  map: number
+): Promise<OnMap> => {
+  const title = await openWorldMap(teleporter);
+  await teleporter.clearScreen();
+  if (title === null) {
+    return "unread";
+  }
+  return title.kind === "current" && names(title, map) ? "here" : "elsewhere";
+};
+
+/** The same for who takes an unread world map as another map. */
 export const isOnMap = async (
   teleporter: Teleporter,
   map: number
-): Promise<boolean> => {
-  const title = await openWorldMap(teleporter);
-  await teleporter.clearScreen();
-  return title?.kind === "current" && names(title, map);
-};
+): Promise<boolean> => (await lookOnMap(teleporter, map)) === "here";
 
 /** "here" when it was there already; "stayed" when TELEPORT did nothing, as
  *  with no teleport left. */

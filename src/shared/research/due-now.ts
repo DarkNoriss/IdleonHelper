@@ -63,6 +63,19 @@ export type SeenNow = {
   found: readonly number[];
 };
 
+/** Whether a Save has the character on another map than the one a mark holds
+ *  for, and is from after it. */
+export const hasLeft = (
+  { onMap }: ResearchTripState["notSeen"][number],
+  currentMap: number | null,
+  receivedAt: number | null
+): boolean =>
+  onMap !== undefined &&
+  currentMap !== null &&
+  currentMap !== onMap.map &&
+  receivedAt !== null &&
+  receivedAt > onMap.seenAt + SAVE_TRAVEL_MS;
+
 /** `now` is null when the Save's age is not known. */
 export const seenNow = (
   {
@@ -74,12 +87,6 @@ export const seenNow = (
   now: number | null
 ): SeenNow => {
   const isToday = ({ until }: { until: number }) => now === null || now < until;
-  const hasLeft = ({ onMap }: ResearchTripState["notSeen"][number]) =>
-    onMap !== undefined &&
-    currentMap !== null &&
-    currentMap !== onMap.map &&
-    receivedAt !== null &&
-    receivedAt > onMap.seenAt + SAVE_TRAVEL_MS;
   const { rolls = null, notSeen = [], found = [] } = trip ?? {};
   return {
     rollsLeft: newestCount(rolls !== null && isToday(rolls) ? rolls : null, {
@@ -87,7 +94,7 @@ export const seenNow = (
       at: receivedAt,
     }),
     notSeen: notSeen
-      .filter((one) => isToday(one) && !hasLeft(one))
+      .filter((one) => isToday(one) && !hasLeft(one, currentMap, receivedAt))
       .map(({ observation }) => observation),
     found,
   };

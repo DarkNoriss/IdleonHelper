@@ -22,6 +22,7 @@ export const appAlerts = createAlerts({
     hidden: getState("researchHiddenPoints"),
     trip: getState("researchTrip"),
   }),
+  sawMap: memories.trips.sawMap,
   sentAt: () => ({
     buy: memories.buys.sentAt(),
     observations: memories.trips.sentAt(),

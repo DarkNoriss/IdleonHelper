@@ -27,6 +27,7 @@ const RESEARCH_SCRIPT = "world7.research.research";
 
 const NOTHING: ResearchLook = {
   character: 2,
+  currentMap: 305,
   points: null,
   observations: null,
   layout: null,
@@ -64,6 +65,7 @@ const setUp = () => {
     reply: (look: ResearchLook) => Promise<void>;
     fail: () => Promise<void>;
   }[] = [];
+  const maps: unknown[] = [];
   const sent: SentAt = { buy: 0, observations: 0, layout: 0 };
   let opened = 0;
   let n = 0;
@@ -91,6 +93,7 @@ const setUp = () => {
       };
     },
     seen: () => ({ rate: null, additive: null, hidden: null, trip: null }),
+    sawMap: (saved) => maps.push(saved),
     sentAt: () => ({ ...sent }),
     publish: (state) => states.push(state),
     log: () => {},
@@ -105,6 +108,7 @@ const setUp = () => {
     saves,
     states,
     asked,
+    maps,
     sent,
     alerts,
     save,
@@ -128,6 +132,16 @@ const setUp = () => {
 };
 
 describe("a look", () => {
+  test("tells the trips where its Save has the character", async () => {
+    const t = setUp();
+    t.alerts.start();
+    t.save();
+    await t.asked[0]!.reply(NOTHING);
+    expect(t.maps).toEqual([
+      { character: 2, currentMap: 305, receivedAt: START },
+    ]);
+  });
+
   test("is checking until the first answer, then the alerts with their Save's age", async () => {
     const t = setUp();
     t.alerts.start();

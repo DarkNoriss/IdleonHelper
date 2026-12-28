@@ -2,8 +2,11 @@ import { describe, expect, test } from "bun:test";
 import sampleSave from "../../../../../docs/game-data/sample-save.json";
 import { seenNow } from "../../../../shared/research/due-now";
 import type { RawJson } from "../../../../types/raw-json";
+import type { ResearchTripState } from "../../../../types/scripts";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
+import { SAVE_TRAVEL_MS } from "../../_shared/save-age";
 import { UnfinishedGameStands } from "../../_shared/unfinished-game";
+import { createTripMemory } from "./memory";
 import { createSim, type SimOptions, type SimState } from "./testing/game-sim";
 import { runObservationTrip } from "./trip";
 
@@ -194,16 +197,17 @@ describe("a roll that takes the panel away", () => {
 
   test("with no Save to answer, no other roll is sent", async () => {
     const run = sim({ missing: [26, 27], outcomes: ["find"] });
-    await runObservationTrip(run.deps);
+    await expect(runObservationTrip(run.deps)).rejects.toThrow(
+      "no other was sent"
+    );
     expect(run.state.rolled).toEqual([27]);
-    expect(run.logs.join("\n")).toContain("no other was sent");
   });
 });
 
 describe("a roll no Save has answered yet", () => {
   test("holds the next Run too, until a Save has", async () => {
     const run = sim({ missing: [26, 27], outcomes: ["find"] });
-    await runObservationTrip(run.deps);
+    await expect(runObservationTrip(run.deps)).rejects.toThrow("no Save said");
     const sent = run.input().length;
     await runObservationTrip(run.deps);
     expect(run.input()).toHaveLength(sent);
@@ -342,7 +346,7 @@ describe("clicks the game does not count", () => {
     const never = sim({ outcomes: ["lost", "lost", "lost"] });
     await runObservationTrip(never.deps);
     expect(never.state).toMatchObject({ rolls: 3, map: 311, auto: "off" });
-    expect(never.logs.join("\n")).toContain("stopped counting");
+    expect(never.logs.join("\n")).toContain("do not count");
   });
 
   test("the wait for the count is as long as its log says, however slow a look is", async () => {
@@ -478,9 +482,10 @@ describe("a trip that does not end by itself", () => {
 
   test("no teleport left ends it where it is", async () => {
     const run = sim({ teleports: 0 });
-    await runObservationTrip(run.deps);
+    await expect(runObservationTrip(run.deps)).rejects.toThrow(
+      "no teleport left"
+    );
     expect(run.state).toMatchObject({ map: 305, auto: "on", rolled: [] });
-    expect(run.logs.join("\n")).toContain("no teleport left");
   });
 
   test("a stop before it has left says so", async () => {
@@ -526,8 +531,9 @@ describe("a Run that ends without a roll", () => {
 
   test("with no teleport left leaves out all it could go for, until the character is elsewhere", async () => {
     const run = sim({ teleports: 0, missing: [26, 27] });
-    await runObservationTrip(run.deps);
-    expect(run.logs.join("\n")).toContain("no teleport left");
+    await expect(runObservationTrip(run.deps)).rejects.toThrow(
+      "no teleport left"
+    );
     expect(
       nowhere(run)
         .map(({ observation }) => observation)
@@ -540,14 +546,16 @@ describe("a Run that ends without a roll", () => {
   test("with rolls that never count leaves that Observation out", async () => {
     const run = sim({ outcomes: ["lost", "lost", "lost"] });
     await runObservationTrip(run.deps);
-    expect(run.logs.join("\n")).toContain("stopped counting");
+    expect(run.logs.join("\n")).toContain("do not count");
     expect(leftOut(run, 311)).toEqual([26]);
     expect(leftOut(run, 300)).toEqual([]);
   });
 
   test("but with rolls that counted before leaves nothing out", async () => {
     const run = sim({ outcomes: ["miss", "lost", "lost", "lost"] });
-    await runObservationTrip(run.deps);
+    await expect(runObservationTrip(run.deps)).rejects.toThrow(
+      "stopped counting"
+    );
     expect(run.state.rolled).toHaveLength(1);
     expect(nowhere(run)).toEqual([]);
   });
@@ -583,13 +591,110 @@ describe("a Run that ends without a roll", () => {
       request.region.y === 49
         ? { text: "", places: [], frame: "one" }
         : readText(request, o);
-    await runObservationTrip(run.deps);
-    expect(run.logs.join("\n")).toContain(
-      "warn: the trip is over: the world map could not be read"
+    await expect(runObservationTrip(run.deps)).rejects.toThrow(
+      "the world map could not be read"
     );
     expect(run.state.teleportedTo).toEqual([]);
     expect(nowhere(run)).toEqual([]);
   });
+});
+
+describe("one Observation that never works", () => {
+  // 27, on Enclave of Eyes, has the lower roll and goes first.
+  test("does not keep the trip from the next, when its rolls never count", async () => {
+    const run = sim({
+      missing: [26, 27],
+      outcomes: ["lost", "lost", "lost"],
+    });
+    await runObservationTrip(run.deps);
+    expect(run.logs.join("\n")).toContain("do not count");
+    expect(run.state.rolled).toEqual([26, 26, 26]);
+  });
+
+  test("nor when the character never gets there", async () => {
+    const run = sim({
+      missing: [26, 27],
+      onCall: (_op, state) => {
+        if (state.map === 163) {
+          state.map = 305;
+        }
+      },
+    });
+    await runObservationTrip(run.deps);
+    expect(run.logs.join("\n")).toContain("did not get to");
+    expect(run.state.rolled).toEqual([26, 26, 26]);
+  });
+
+  test("goes last in the next Run of the day", async () => {
+    let isStopped = false;
+    const run = sim({
+      missing: [26, 27],
+      hidden: [163],
+      onCall: (op, { map }) => {
+        if (op === "hover" && map === 311 && !isStopped) {
+          isStopped = true;
+          throw new OperationCancelledError();
+        }
+      },
+    });
+    await expect(runObservationTrip(run.deps)).rejects.toBeInstanceOf(
+      OperationCancelledError
+    );
+    expect(run.state.teleportedTo).toContain(163);
+    const before = run.state.teleportedTo.length;
+    await runObservationTrip(run.deps);
+    expect(run.state.teleportedTo.slice(before)).not.toContain(163);
+    expect(run.state.rolled).toEqual([26, 26, 26]);
+  });
+});
+
+describe("a world map that does not read on arrival", () => {
+  const unreadOn = (map: number, options: Partial<SimOptions>) => {
+    const run = sim(options);
+    const { readText } = run.deps.game;
+    run.deps.game.readText = async (request, o) =>
+      request.region.y === 49 && run.state.map === map
+        ? { text: "", places: [], frame: "one" }
+        : readText(request, o);
+    return run;
+  };
+
+  test.each([
+    ["at the sparkles", 163, { missing: [26, 27], hidden: [163] }],
+    ["on the way", 305, { map: 300, missing: [28] }],
+  ] as const)(
+    "%s fails the Run and leaves nothing out",
+    async (_, map, options) => {
+      const run = unreadOn(map, options);
+      await expect(runObservationTrip(run.deps)).rejects.toThrow(
+        "the world map could not be read"
+      );
+      expect(run.state.teleportedTo).toEqual([map]);
+      expect(run.published.trip?.notSeen ?? []).toEqual([]);
+    }
+  );
+});
+
+test("a mark that ended with the character elsewhere does not come back", () => {
+  let told: ResearchTripState | null = null;
+  const memory = createTripMemory((state) => (told = state));
+  memory.belongsTo(2);
+  const sawMap = (
+    currentMap: number | null,
+    receivedAt: number,
+    character = 2
+  ) => memory.sawMap({ character, currentMap, receivedAt });
+  memory.didNotSee(26, 1000, 9e9, 305);
+  memory.didNotSee(27, 1000, 9e9);
+  const left = () => told!.notSeen.map(({ observation }) => observation);
+  // Too soon to know, still there, no map known, and another character.
+  sawMap(300, 1000 + SAVE_TRAVEL_MS);
+  sawMap(305, 9e6);
+  sawMap(null, 9e6);
+  sawMap(300, 9e6, 1);
+  expect(left()).toEqual([26, 27]);
+  sawMap(300, 9e6);
+  expect(left()).toEqual([27]);
 });
 
 describe("while an unfinished Minehead game stands", () => {

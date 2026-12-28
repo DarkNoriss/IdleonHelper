@@ -11,7 +11,13 @@ import type { RunSave } from "../../../save/run-save";
 import type { SaveSnapshot } from "../../../save/save-holder";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { keepAuto, readAuto } from "../../game-nav/auto";
-import { isOnMap, teleportTo, type Teleporter } from "../../game-nav/teleport";
+import {
+  isOnMap,
+  lookOnMap,
+  type OnMap,
+  teleportTo,
+  type Teleporter,
+} from "../../game-nav/teleport";
 import { GameMenuOpen } from "../../game-nav/world-map";
 import { FrozenFrames } from "../back-off";
 import { UnfinishedGameStands } from "../unfinished-game";
@@ -42,10 +48,11 @@ export type Away = {
   /** The map it stands on: by the Save until the world map told. */
   map: () => number | null;
   /** Teleports it one step; null once it stands on `map`. Sends no TELEPORT when
-   *  it stood there already, or when the world map does not tell ("closed"). */
+   *  it stood there already, when the map cannot be selected ("closed"), or
+   *  when the world map does not read ("unread"). */
   go: (map: number) => Promise<"closed" | "unread" | "stayed" | null>;
   /** Whether the game has it on `map`, by the world map. */
-  isOn: (map: number) => Promise<boolean>;
+  lookOn: (map: number) => Promise<OnMap>;
   /** Takes it to the World 7 town. When that cannot be told the work goes on:
    *  its own screen, which opens only there, is the proof. */
   goToTown: () => Promise<void>;
@@ -198,7 +205,7 @@ export const goAway = async (
       await work({
         map: () => at,
         go,
-        isOn: (map) => isOnMap(teleporter, map),
+        lookOn: (map) => lookOnMap(teleporter, map),
         goToTown,
       });
     } catch (error) {

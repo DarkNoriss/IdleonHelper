@@ -1,9 +1,10 @@
 // What the Observation trips have seen in the game and the Save may not show yet
 // (#408): the rolls left, the Observations found, and the sparkles that did not
 // come into view. The page and the alerts have all of it. A Run goes by what it
-// saw itself; of an earlier one it knows only when the last roll was sent, and
-// a roll with no answer yet (#790).
+// saw itself; of an earlier one it knows when the last roll was sent, a roll
+// with no answer yet (#790), and what to try last.
 
+import { hasLeft } from "../../../../shared/research/due-now";
 import type { TripMemory } from "../../../../shared/research/trip";
 import { newestCount } from "../../../../shared/save-lag";
 import type { ResearchTripState } from "../../../../types/scripts";
@@ -115,6 +116,28 @@ export const createTripMemory = (
       notSeen: at(own, now).notSeen.map(({ observation }) => observation),
       found: own.found,
     }),
+    /** Those any Run of today marked: a new Run tries them last, so that one
+     *  that never works does not keep it from the others. */
+    markedToday: (now: number): Set<number> =>
+      new Set(at(all, now).notSeen.map(({ observation }) => observation)),
+    /** A Save with the character on another map ends a mark for good. One of
+     *  another character says nothing of these trips. */
+    sawMap: (saved: {
+      character: number | null;
+      currentMap: number | null;
+      receivedAt: number;
+    }): void => {
+      if (character !== null && saved.character !== character) {
+        return;
+      }
+      const notSeen = all.notSeen.filter(
+        (one) => !hasLeft(one, saved.currentMap, saved.receivedAt)
+      );
+      if (notSeen.length < all.notSeen.length) {
+        all = { ...all, notSeen };
+        publish(all);
+      }
+    },
     sawRolls: (left: number, now: number, resetAt: number): void =>
       saw(now, () => ({ rolls: { left, seenAt: now, until: resetAt } })),
     foundOne: (observation: number, now: number): void =>

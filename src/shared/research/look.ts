@@ -34,6 +34,8 @@ export type ResearchSeen = {
 export type ResearchLook = {
   /** null when the Save does not say. */
   character: number | null;
+  /** Where it is; null when the Save does not say. */
+  currentMap: number | null;
   /** Research Points that a Grid square can take. */
   points: { count: number; isLeast: boolean } | null;
   /** Missing Observations that a trip can go for, the lowest roll first. */
@@ -57,6 +59,7 @@ export type ResearchLookRequest = {
 
 const NOTHING: ResearchLook = {
   character: null,
+  currentMap: null,
   points: null,
   observations: null,
   layout: null,
@@ -114,6 +117,7 @@ export const lookAt = (
   };
   return {
     character,
+    currentMap: save.currentMap,
     points: pointsNow(),
     observations:
       due.due === true && due.why.kind === "trip"
