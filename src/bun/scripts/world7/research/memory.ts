@@ -40,7 +40,6 @@ export const createTripMemory = (
   publish: (state: ResearchTripState) => void = () => {}
 ) => {
   const NOTHING: ResearchTripState = {
-    character: null,
     rolls: null,
     notSeen: [],
     found: [],
@@ -49,6 +48,7 @@ export const createTripMemory = (
   let [all, own] = [NOTHING, NOTHING];
   let lastRollAt: number | null = null;
   let open: OpenRoll | null = null;
+  let character: number | null = null;
   const at = (state: ResearchTripState, now: number): ResearchTripState => ({
     ...state,
     rolls: state.rolls !== null && state.rolls.until > now ? state.rolls : null,
@@ -84,13 +84,10 @@ export const createTripMemory = (
     /** The first time a Save can show the last roll. */
     shownFrom: (): number =>
       lastRollAt === null ? 0 : lastRollAt + SAVE_TRAVEL_MS,
-    /** Whose trips these are: another active character starts anew. A roll with
-     *  no answer yet stays open. */
+    /** Who makes the trips from now on. Only what one could not see is its own:
+     *  the rolls and the finds are the account's. */
     belongsTo: (active: number): void => {
-      if (all.character !== null && all.character !== active) {
-        forget();
-      }
-      all = { ...all, character: active };
+      character = active;
     },
     /** After a Game restart (#457): rolls and finds may be lost. */
     forgetGame: (): void => {
@@ -119,10 +116,14 @@ export const createTripMemory = (
       notSeen: at(own, now).notSeen.map(({ observation }) => observation),
       found: own.found,
     }),
-    /** Those any Run of today marked: a new Run tries them last, so that one
+    /** Those any Run of today marked for this character: a new Run tries them last, so that one
      *  that never works does not keep it from the others. */
     markedToday: (now: number): Set<number> =>
-      new Set(at(all, now).notSeen.map(({ observation }) => observation)),
+      new Set(
+        at(all, now)
+          .notSeen.filter((one) => one.character === character)
+          .map(({ observation }) => observation)
+      ),
     sawRolls: (left: number, now: number, resetAt: number): void =>
       saw(now, () => ({ rolls: { left, seenAt: now, until: resetAt } })),
     foundOne: (observation: number, now: number): void =>
@@ -133,8 +134,11 @@ export const createTripMemory = (
     didNotSee: (observation: number, now: number, resetAt: number): void =>
       saw(now, ({ notSeen }) => ({
         notSeen: [
-          ...notSeen.filter((one) => one.observation !== observation),
-          { observation, until: resetAt },
+          ...notSeen.filter(
+            (one) =>
+              one.observation !== observation || one.character !== character
+          ),
+          { character, observation, until: resetAt },
         ],
       })),
   };

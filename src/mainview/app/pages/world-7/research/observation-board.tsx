@@ -61,7 +61,7 @@ const Tile = ({
         open === false && "opacity-50"
       )}
       data-observation={tile.observation}
-      title={`${name}: ${state}${open === false ? "; not open to the active character" : ""}`}
+      title={`${name}: ${state}${open === false ? "; not open at this Research level" : ""}`}
     >
       <span
         className={cn(

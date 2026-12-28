@@ -34,7 +34,9 @@ type Roll =
   | "moved"
   /** Counted only after `countsAfterMs`. */
   | "late"
-  | "late find";
+  | "late find"
+  /** Not taken, and the panel goes away for a second. */
+  | "gone";
 
 export type SimOptions = {
   map: number;
@@ -215,6 +217,10 @@ export const createSim = (
     if (outcome === "lost") {
       return;
     }
+    if (outcome === "gone") {
+      panelBackAt = clock + 1000;
+      return;
+    }
     const clickedAt = clock;
     const take = (): void => {
       state.rolls--;
@@ -390,6 +396,10 @@ export const createSim = (
       fake.calls.filter(({ op }) =>
         ["click", "clickWhenSeen", "hover", "scroll", "key"].includes(op)
       ),
+    /** The panel does not read for a time. */
+    blink: (ms: number) => {
+      panelBackAt = clock + ms;
+    },
     /** The app starts anew: the game and its last Save stay as they are. */
     appRestarted: () => {
       Object.assign(memories, newMemories());

@@ -286,6 +286,29 @@ describe("the daily reset passing during a trip", () => {
     expect(run.state).toMatchObject({ rolls: 0, map: 311, auto: "off" });
   });
 
+  test("leaves open whether the game took a roll from before it", async () => {
+    const run = sim({ outcomes: ["moved"] });
+    const saved = run.deps.save.latest()!;
+    const TimeAway = { GlobalTime: 0, ShopRestock: 120 };
+    const first = {
+      ...saved,
+      save: { ...saved.save, data: { ...saved.save.data, TimeAway } },
+    } as typeof saved;
+    run.deps.save.latest = () => first;
+    const { waitForNewer } = run.deps.save;
+    run.deps.save.waitForNewer = async (...args) => {
+      // As many as before the roll.
+      run.state.rolls = 3;
+      return waitForNewer(...args);
+    };
+    run.saves.push(330_000);
+    await runObservationTrip(run.deps);
+    const logs = run.logs.join("\n");
+    expect(logs).toContain("a daily reset came since");
+    expect(logs).not.toContain("did not take the roll");
+    expect(run.state.rolled).toEqual([26, 26, 26, 26]);
+  });
+
   test("nor for sparkles that did not come into view", async () => {
     const run = atReset({ hidden: [311] });
     await failing(run, "Coralcave Coral");
@@ -386,6 +409,36 @@ describe("clicks the game does not count", () => {
     await runObservationTrip(run.deps);
     expect(run.state.found).toEqual([26]);
     expect(run.logs.join("\n")).not.toContain("do not count");
+  });
+
+  test("a panel that does not read at the third one hides no late count", async () => {
+    const run = sim({ outcomes: ["lost", "late"], countsAfterMs: 4300 });
+    const { log } = run.deps;
+    let notCounted = 0;
+    run.deps.log = (level, msg) => {
+      log(level, msg);
+      if (msg.includes("not counted") && ++notCounted === 2) {
+        run.blink(1);
+      }
+    };
+    await runObservationTrip(run.deps);
+    expect(notCounted).toBe(2);
+    expect(run.state).toMatchObject({ rolls: 0, rolled: [26, 26, 26] });
+  });
+
+  test("three that take the panel away and are not taken end the trip too", async () => {
+    const gone = Array.from({ length: 8 }, () => "gone" as const);
+    const never = sim({ outcomes: [...gone] });
+    never.saves.push(...gone.map(() => 330_000));
+    await failing(never, "given up until the daily reset: Coralcave Coral");
+    expect(never.logs.join("\n")).toContain("do not count");
+    expect(never.saves).toHaveLength(5);
+    expect(never.state.rolled).toEqual([]);
+
+    const after = sim({ outcomes: ["miss", ...gone] });
+    after.saves.push(...gone.map(() => 330_000));
+    await failing(after, "stopped counting");
+    expect(after.saves).toHaveLength(5);
   });
 
   test("the wait for the count is as long as its log says, however slow a look is", async () => {

@@ -131,10 +131,11 @@ describe("Observations", () => {
 
   test("leave out sparkles not seen today, until the reset", () => {
     const notSeen = [26, 27, 28].map((observation) => ({
+      character: 2,
       observation,
       until: NOW + 1000,
     }));
-    const trip = { character: 2, rolls: null, found: [], notSeen };
+    const trip = { rolls: null, found: [], notSeen };
     expect(look(saveText(noLens), { trip }).observations).toBeNull();
     const some = { ...trip, notSeen: notSeen.slice(1) };
     expect(look(saveText(noLens), { trip: some }).observations).toEqual({
@@ -148,8 +149,8 @@ describe("Observations", () => {
 });
 
 test("sparkles that a trip of another character did not see are not left out", () => {
-  const notSeen = [{ observation: 26, until: NOW + 1000 }];
-  const trip = { character: 5, rolls: null, found: [27], notSeen };
+  const notSeen = [{ character: 5, observation: 26, until: NOW + 1000 }];
+  const trip = { rolls: null, found: [27], notSeen };
   // A find is the account's, whoever made it.
   expect(look(saveText(noLens), { trip }).observations).toEqual({
     rolls: 8,

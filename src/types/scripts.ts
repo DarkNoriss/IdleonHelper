@@ -191,13 +191,11 @@ export type ResearchRate = {
 /** What an Observation trip saw in the game and a Save may not show yet.
  *  Times are epoch ms. */
 export type ResearchTripState = {
-  /** Who made the trips; null before the first. */
-  character: number | null;
   /** The rolls left on the panel; the next daily reset sets them anew. */
   rolls: { left: number; seenAt: number; until: number } | null;
-  /** Those a trip of that character could not get to, see or roll for: left out
-   *  before `until`, the next daily reset. */
-  notSeen: { observation: number; until: number }[];
+  /** Those a trip of `character` could not get to, see or roll for: left out
+   *  for it before `until`, the next daily reset. */
+  notSeen: { character: number | null; observation: number; until: number }[];
   found: number[];
 };
 

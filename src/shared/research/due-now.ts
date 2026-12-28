@@ -73,13 +73,8 @@ export const seenNow = (
   now: number | null
 ): SeenNow => {
   const isToday = ({ until }: { until: number }) => now === null || now < until;
-  const {
-    character = null,
-    rolls = null,
-    notSeen = [],
-    found = [],
-  } = trip ?? {};
-  const isOfAnother =
+  const { rolls = null, notSeen = [], found = [] } = trip ?? {};
+  const isOfAnother = ({ character }: { character: number | null }) =>
     character !== null && saved !== null && character !== saved.character;
   return {
     rollsLeft: newestCount(rolls !== null && isToday(rolls) ? rolls : null, {
@@ -87,7 +82,7 @@ export const seenNow = (
       at: receivedAt,
     }),
     notSeen: notSeen
-      .filter((one) => !isOfAnother && isToday(one))
+      .filter((one) => !isOfAnother(one) && isToday(one))
       .map(({ observation }) => observation),
     found,
   };

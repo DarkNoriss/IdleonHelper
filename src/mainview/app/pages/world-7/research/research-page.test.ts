@@ -221,7 +221,7 @@ describe("what the Save says", () => {
       saveText({ ...research((key) => (key[2]![20] = 0)), ...atLevel(20) })
     );
     expect(html).toContain(
-      "Stalagtite: not found; not open to the active character"
+      "Stalagtite: not found; not open at this Research level"
     );
   });
 
@@ -249,7 +249,6 @@ describe("the Observation trip", () => {
   /** Received a minute before NOW; the game's own clock is hours behind. */
   const glance = readGlance(saveText({}, { lastUpdated: NOW - 60_000 }))!;
   const seen: ResearchTripState = {
-    character: 2,
     rolls: null,
     notSeen: [],
     found: [],
@@ -291,7 +290,7 @@ describe("the Observation trip", () => {
   });
 
   it("names the map whose sparkles were not seen, until the reset", () => {
-    const notSeen = [{ observation: 26, until: NOW + 1000 }];
+    const notSeen = [{ character: 2, observation: 26, until: NOW + 1000 }];
     const trip = tripNow(glance, { ...seen, notSeen }, NOW);
     const html = renderToStaticMarkup(
       createElement(TripAction, { trip, button: null })

@@ -314,24 +314,39 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       }
       return after;
     };
-    /** A roll after which the panel went: null when it missed. */
+    const lostEnd = (): RollsEnd => (rolled === 0 ? "never-counted" : "stuck");
+    /** A roll after which the panel went: null when there can be another. */
     const afterPanel = async (roll: OpenRoll): Promise<RollsEnd | null> => {
       log(
         "info",
         "the panel went away after the roll: wait for a Save to say what it was"
       );
       memory.rollSent(roll);
+      const reset = resetAt();
       const answer = await settleRoll(roll);
       if (answer !== "missed") {
         return answer ?? "unanswered";
       }
       const { rollsLeft: left } = saved();
       if (roll !== counted && left !== null && left >= roll.before) {
+        if (research.savedAt() >= reset) {
+          log(
+            "info",
+            `whether the game took the roll is not known: a daily reset came since, ${left} left`
+          );
+          // It may have. There is one reset a day, so this has an end.
+          rolled++;
+          return null;
+        }
         log(
-          "info",
+          "warn",
           `the Save says the game did not take the roll, ${left} left`
         );
-        return null;
+        // One that is `late` was counted as lost when it was sent.
+        if (roll !== late) {
+          lost++;
+        }
+        return lost >= LOST_CLICKS ? lostEnd() : null;
       }
       hasDone = true;
       if (roll !== counted) {
@@ -385,7 +400,24 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       }
       if (still?.observation !== observation || still.rollsLeft !== before) {
         if (++lost >= LOST_CLICKS) {
-          return rolled === 0 ? "never-counted" : "stuck";
+          // The last click can still be counted, or have found it.
+          const last = late === null ? still : await countAfter(before);
+          if (late !== null && last === null) {
+            const end = await afterPanel(late);
+            if (end !== null) {
+              return end;
+            }
+            counted = late = null;
+          } else if (
+            late === null ||
+            last?.observation !== observation ||
+            last.rollsLeft >= before
+          ) {
+            return lostEnd();
+          } else {
+            shown = { panel: last, at };
+            continue;
+          }
         }
         shown = await showPanel(observation, middle);
         continue;
@@ -412,7 +444,7 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       }
       if (after !== null && after.rollsLeft === before) {
         if (lost >= LOST_CLICKS) {
-          return rolled === 0 ? "never-counted" : "stuck";
+          return lostEnd();
         }
         continue;
       }

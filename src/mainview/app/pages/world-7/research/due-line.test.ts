@@ -146,7 +146,6 @@ describe("each row says whether its job is due, and why", () => {
   it("a trip after what the last one saw, though the Save is older", () => {
     const trip = (seen: Partial<ResearchTripState>) =>
       rows(saveText(), PLANNING, {
-        character: 2,
         rolls: null,
         notSeen: [],
         found: [],
@@ -159,10 +158,14 @@ describe("each row says whether its job is due, and why", () => {
     expect(trip({ found: [26, 27, 28] })).toBe(
       "not due: every open Observation is found"
     );
-    expect(trip({ notSeen: [{ observation: 27, until }] })).toBe(
+    expect(trip({ notSeen: [{ character: 2, observation: 27, until }] })).toBe(
       "due: 8 Observation rolls left, and the way is open to Coralcave Coral, Monster Decoy"
     );
-    const hidden = [26, 27, 28].map((observation) => ({ observation, until }));
+    const hidden = [26, 27, 28].map((observation) => ({
+      character: 2,
+      observation,
+      until,
+    }));
     expect(trip({ notSeen: hidden })).toContain(
       "a trip today could not get to"
     );
