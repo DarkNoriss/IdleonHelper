@@ -235,6 +235,35 @@ describe("a job that fails", () => {
     expect(run.summaries[0]!.why).toContain("Grid squares");
   });
 
+  test("a Lens job that failed is not a day's plan: the next Run does it", async () => {
+    const run = sim({ points: 0 });
+    run.state.lensesStick = true;
+    expect(await workOf(run)).toEqual(failed("Lenses: "));
+    expect(run.auto.lastRuns(CHARACTER)).toMatchObject({
+      plan: null,
+      settled: {},
+    });
+    run.state.lensesStick = false;
+    run.saves.push(...Array<number>(20).fill(MINUTE));
+    await run.later(MINUTE);
+    await runResearchAuto(run.deps);
+    expect(run.summaries.at(-1)).toMatchObject({ ended: "done" });
+    expect(run.summaries.at(-1)!.lensesMoved).toBeGreaterThan(0);
+  });
+
+  test("a lower rate that the plan wants is said to be on purpose", async () => {
+    const run = sim({ points: 0 });
+    await runResearchAuto(run.deps);
+    const { rateBefore, investment } = run.summaries[0]!;
+    expect(investment).toMatchObject({ perHour: rateBefore });
+    const [line] = run.logs.filter((one) =>
+      one.includes("every Lens is in its place")
+    );
+    expect(line).toContain(`${rateBefore!.toLocaleString("en-US")} before`);
+    expect(line).toContain("Lower on purpose");
+    expect(line).toContain("Insight");
+  });
+
   test("Lenses that do not move do not stop the Grid shapes", async () => {
     const run = sim({ points: 0 });
     run.state.lensesStick = true;
@@ -521,7 +550,14 @@ test("what the last Runs left is dropped when another character is active", () =
   memory.begin("one");
   memory.planned(1, {
     at: 5,
-    basis: { level: 1, squares: [], lenses: 1, shapes: 0, found: [] },
+    basis: {
+      level: 1,
+      squares: [],
+      lenses: 1,
+      loose: 0,
+      shapes: 0,
+      found: [],
+    },
   });
   expect(memory.lastRuns(1).plan).not.toBeNull();
   expect(memory.lastRuns(2).plan).toBeNull();

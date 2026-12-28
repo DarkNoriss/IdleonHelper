@@ -488,7 +488,8 @@ export const lensMoves = (
 };
 
 /** The layout found, with the Lenses it had no use for where they lie, or
- *  where there is room when their place is taken. */
+ *  where there is room when they lie on no Observation or their place is
+ *  taken. */
 const layoutOf = (
   account: ResearchAccount,
   places: readonly Place[],
@@ -520,12 +521,8 @@ const layoutOf = (
         add(i);
       }
     });
-    // One that lies on no Observation and is of no use stays there.
-    const onNone = account.lenses.filter(
-      (lens) => lens.kind === kind && lens.observation === null
-    ).length;
-    for (let i = 0; i < places.length && left > onNone; i++) {
-      while (left > onNone && free(i) > 0) {
+    for (let i = 0; i < places.length && left > 0; i++) {
+      while (left > 0 && free(i) > 0) {
         add(i);
       }
     }
@@ -545,6 +542,42 @@ const layoutOf = (
     ...unplaced,
     ...account.lenses.filter(({ kind }) => kind === null),
   ];
+};
+
+/** The Lenses where they lie, and each that lies on no Observation where
+ *  `score` is highest; one without a free place stays (#757). */
+export const withLoosePlaced = (
+  account: ResearchAccount,
+  score: (lenses: readonly PlacedLens[]) => number
+): PlacedLens[] => {
+  const placed: PlacedLens[] = account.lenses.map(({ kind, observation }) => ({
+    kind,
+    observation,
+  }));
+  for (const [slot, { kind, observation }] of account.lenses.entries()) {
+    if (kind === null || observation !== null) {
+      continue;
+    }
+    let best = -Infinity;
+    let at: number | null = null;
+    for (const place of placesOf({ ...account, lenses: placed })) {
+      const lying = KINDS.reduce((sum, one) => sum + place.now[one], 0);
+      if (lying >= place.room) {
+        continue;
+      }
+      const value = score(
+        placed.map((lens, i) =>
+          i === slot ? { kind, observation: place.observation } : lens
+        )
+      );
+      if (value > best) {
+        best = value;
+        at = place.observation;
+      }
+    }
+    placed[slot] = { kind, observation: at };
+  }
+  return placed;
 };
 
 const gain = (after: number, before: number): number | null =>
@@ -634,15 +667,25 @@ export const planLenses = (
       },
     };
   };
-  const orStay = (plan: LensPlan, move: boolean): LensPlan =>
-    move && plan.moves > 0
-      ? plan
-      : {
-          lenses: [...account.lenses],
-          moves: 0,
-          atOnce: gain(now.rate, now.rate),
-          proven: plan.proven,
-        };
+  // A Lens on no Observation earns nothing, so it is placed however little it
+  // gives.
+  const isLoose = account.lenses.some(
+    ({ kind, observation }) => kind !== null && observation === null
+  );
+  const orStay = (plan: LensPlan, move: boolean): LensPlan => {
+    if (move && plan.moves > 0) {
+      return plan;
+    }
+    const layout = isLoose
+      ? withLoosePlaced(account, (list) => measure(list).score)
+      : [...account.lenses];
+    return {
+      lenses: layout,
+      moves: lensMoves(account.lenses, layout),
+      atOnce: gain(isLoose ? measure(layout).rate : now.rate, now.rate),
+      proven: plan.proven,
+    };
+  };
 
   const invest = best(1);
   const once = best(TODAY_FIRST);

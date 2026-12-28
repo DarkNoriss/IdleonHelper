@@ -285,6 +285,15 @@ describe("the layout", () => {
         })
       )
     ).toEqual(news("lens"));
+    expect(
+      since(
+        save({
+          lenses: KNOWN.lenses.map((lens, slot) =>
+            slot === 5 ? { ...lens, observation: null } : lens
+          ),
+        })
+      )
+    ).toEqual(news("looseLens"));
     expect(since(save({}, { shapes: RESEARCH.shapes.slice(0, 6) }))).toEqual(
       news("shape")
     );

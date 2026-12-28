@@ -174,6 +174,32 @@ describe("a Run", () => {
   });
 });
 
+describe("a Lens on no Observation at the start", () => {
+  const loose = (slot: number, x: number, y: number): Lens[] =>
+    RESEARCH.lenses.map((lens, i) =>
+      i === slot ? { ...lens, observation: null, x, y } : lens
+    );
+
+  // The Save of 28 December: a Monocle where a lost drag left it.
+  test("is placed, whatever kind it is", async () => {
+    for (const [slot, { kind }] of RESEARCH.lenses.entries()) {
+      const run = sim({ lenses: loose(slot, 860, 330) });
+      await runLenses(run.deps);
+      expect([kind, run.where()]).toEqual([kind, PLANNED]);
+    }
+  });
+
+  test("is taken from under another one that lies over it", async () => {
+    // Right where Lens 0 is drawn alone on Observation 0.
+    const lenses = loose(5, 640, 37).map((lens, i) =>
+      i === 0 ? { ...lens, observation: 0 } : lens
+    );
+    const run = sim({ lenses });
+    await runLenses(run.deps);
+    expect(run.where()).toEqual(PLANNED);
+  });
+});
+
 describe("a Save that is old", () => {
   test("a Lens moved by hand is seen by the rate, and the plan is new", async () => {
     const run = sim();
@@ -286,19 +312,56 @@ describe("a drag the game loses", () => {
     expect(run.character).toMatchObject({ map: 300, auto: "off" });
   });
 
+  // The halved and the zero reads of 26 and 28 December (#757): each is the
+  // Lens off its Observation, or not on its target yet.
+  test("that lifted the Lens and lost the drop is dropped again, with no Save", async () => {
+    for (const lost of ["left-at-start", "left-at-target"] as const) {
+      const run = sim({ drags: [lost] });
+      await runLenses(run.deps);
+      expect(run.where()).toEqual(PLANNED);
+      expect(run.drags().length).toBeLessThanOrEqual(6);
+      expect(run.logs.join()).not.toContain("plan again");
+      const said = warnings(run).join();
+      expect(said).toMatch(/left .+ and did not arrive on /);
+      expect(said).toMatch(/went from [\d,]+ to [\d,]+/);
+      expect(said).not.toContain("predicted");
+    }
+  });
+
+  test("whose release the game gets to late still lands: the mouse waits there", async () => {
+    const run = sim({ drags: ["stalled", "stalled", "stalled", "stalled"] });
+    await runLenses(run.deps);
+    expect(run.where()).toEqual(PLANNED);
+    expect(warnings(run)).toEqual([]);
+  });
+
+  test("in both plans still leaves no Lens off every Observation", async () => {
+    const run = sim({
+      drags: Array.from({ length: 10 }, () => "left-at-start" as const),
+    });
+    run.saves.push(60_000, 60_000);
+    await expect(runLenses(run.deps)).rejects.toThrow(
+      "no Lens that has a free place is left on no Observation"
+    );
+    expect(run.where().filter((at) => at.endsWith("-"))).toEqual([]);
+    expect(run.keptFrames).toContain("lens-gone");
+  });
+
   test("half way stops the moves until a Save says where the Lens is", async () => {
     const run = sim({ drags: ["dropped-short"] });
     run.saves.push(60_000);
     await runLenses(run.deps);
     expect(run.where()).toEqual(PLANNED);
-    expect(run.logs.join()).toContain("off its place and not at its target");
+    expect(run.logs.join()).toContain("did not arrive on");
     expect(run.logs.join()).toContain("plan again");
   });
 
   test("with no Save after it leaves the Lenses as they are", async () => {
     const run = sim({ drags: ["dropped-short"] });
     await expect(runLenses(run.deps)).rejects.toThrow("no newer Save came");
-    expect(run.drags()).toHaveLength(1);
+    // It lies in neither place where a lost drop leaves it, and no other Lens
+    // comes off its Observation in the search.
+    expect(run.where().filter((at) => at.endsWith("-"))).toHaveLength(1);
     expect(run.character.map).toBe(300);
   });
 });

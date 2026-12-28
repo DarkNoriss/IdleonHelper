@@ -316,6 +316,7 @@ export const createSim = (
   };
 
   const logs: string[] = [];
+  const keptFrames: string[] = [];
   const memories: Memories = {
     trips: createTripMemory(),
     buys: createBuyMemory(),
@@ -331,6 +332,9 @@ export const createSim = (
       clock += ms;
     },
     now: () => clock,
+    keepFrame: async (why) => {
+      keptFrames.push(why);
+    },
     clearScreen: async () => {
       isMapOpen = false;
       return true;
@@ -340,6 +344,8 @@ export const createSim = (
     deps,
     state,
     logs,
+    /** Why each Frame was kept. */
+    keptFrames,
     saves,
     calls: fake.calls,
     /** Input sent to the game, looks left out. */

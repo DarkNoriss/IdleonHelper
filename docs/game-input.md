@@ -24,6 +24,8 @@ Drags may be sent back to back with one read at the end when a lost one can do n
 | a press and its release      | picks the thing up at the end point and drops it there             | 1 drag           |
 | a release and the next press | the new press replaces what was held, which goes back to its place | 2 drags in a row |
 
+A release and a later press **elsewhere** in one stall is worse on the Research screen: the game drops a Lens by where the mouse is when it gets to the release, so it lands nowhere (#757, ADR 0112). Leave the mouse where it dropped for a while before the next click.
+
 Losses come in bursts, up to 7 drags in a row. In all the measured batches of Swaps no sushi landed on a wrong Slot. The Research Scripts also check for a drag that lost only its end, which leaves the thing off its place and not at its target.
 
 ## How often

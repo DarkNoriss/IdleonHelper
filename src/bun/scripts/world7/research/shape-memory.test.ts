@@ -39,6 +39,9 @@ test("the Additive part is one character's, and is published", () => {
   memory.measured(1, MULTIPLIER, 9);
   expect(memory.outside(1)).toEqual(MULTIPLIER);
   expect(memory.outside(2)).toBeNull();
+  // Another character's Run in between takes nothing away (#757).
+  memory.looks(2, 10, false);
+  expect(memory.outside(1)).toEqual(MULTIPLIER);
   memory.doubted(1);
   expect(memory.outside(1)).toBeNull();
   expect(seen).toEqual([{ character: 1, ...MULTIPLIER, at: 9 }, null]);

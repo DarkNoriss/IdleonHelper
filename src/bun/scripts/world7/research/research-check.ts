@@ -56,6 +56,7 @@ export const createResearchCheck = (
     wait: (ms: number) => Promise<void>;
     now: () => number;
     memories: Memories;
+    keepFrame: (why: string) => Promise<void>;
   },
   research: ResearchNow,
   {
@@ -109,6 +110,7 @@ export const createResearchCheck = (
       const { value } = await readRate(deps, "insight", observation, predicted);
       if (value === null || !agrees(value, predicted)) {
         agree = false;
+        await deps.keepFrame("insight-rate");
         log(
           "warn",
           `the Insight rate of ${OBSERVATIONS[observation]!.name}: predicted ${digits(predicted)}, read ${value === null ? "no number" : digits(value)}`
@@ -164,9 +166,10 @@ export const createResearchCheck = (
     } else if (predicted === null) {
       log(
         "info",
-        `the total rate reads ${digits(total)}, and no earlier Run says what it should be`
+        `the total rate reads ${digits(total)}, and no earlier Run says what it should be: ${memories.lenses.whyNoRate(character)}`
       );
     } else if (!rateAgrees) {
+      await deps.keepFrame("total-rate");
       log(
         "warn",
         `the total rate: predicted ${digits(predicted)}, read ${digits(total)}`

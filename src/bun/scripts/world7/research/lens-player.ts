@@ -1,6 +1,7 @@
 // Plays Lens drags on the open Research screen and checks each on the panel
 // of its Observation (#411). The game can lose a drag (#292), and it can lose
-// only its end: then the Lens is off its place and not at its target.
+// only its end: then the Lens is off its place and not at its target, and is
+// dropped again from where it can lie (#757, ADR 0112).
 
 import {
   agrees,
@@ -11,8 +12,10 @@ import {
   dropPoint,
   grabPoint,
   lensAt,
+  lostDrop,
   observationPoint,
   played,
+  sureGrabPoint,
 } from "../../../../shared/research/lens-moves";
 import { OBSERVATIONS } from "../../../../shared/research/tables";
 import type { Lens } from "../../../../types/research";
@@ -30,6 +33,8 @@ export type PlayerDeps = {
   log: AwayLog;
   /** Waits; throws when the Run is cancelled. */
   wait: (ms: number) => Promise<void>;
+  /** Keeps the Frame in view, on this PC only. */
+  keepFrame: (why: string) => Promise<void>;
 };
 
 const CLICK_SETTLE_MS = 300;
@@ -38,6 +43,12 @@ const POLL_MS = 150;
 const LINE_SHOWS_MS = 1500;
 /** A drag that did nothing is sent once more. */
 const DRAGS = 2;
+/** The game drops a Lens by where the mouse is when it gets to the release
+ *  (game code), so the mouse stays there past most stalls (#292, #757). */
+const DROP_SETTLE_MS = 300;
+/** How often a Lens that left its place is dropped again from each place it
+ *  can lie at. */
+const DROPS_AGAIN = 2;
 
 const nameOf = (observation: number): string =>
   OBSERVATIONS[observation]?.name ?? `Observation ${observation + 1}`;
@@ -71,7 +82,7 @@ const digits = (value: number | null): string =>
 /** Puts the mouse on an Observation, or off all of them, and reads a line
  *  until it is `expected` or its time is over. */
 export const readRate = async (
-  { game, wait }: PlayerDeps,
+  { game, wait }: Pick<PlayerDeps, "game" | "wait">,
   line: RateLine,
   observation: number | null,
   expected: number | null
@@ -111,7 +122,7 @@ type Outcome =
   /** No line could tell. */
   | "untold";
 
-/** With the line that said so, as predicted and as read; "" when none did. */
+/** With the line that said so, in plain words; "" when none did. */
 type Told = { outcome: Outcome; line: string };
 
 export type StepResult =
@@ -132,7 +143,7 @@ export const createPlayer = (
   /** Called before each drag, `sure` false, and once it is known what it did. */
   onDrag: (lenses: Lens[], sure: boolean) => void
 ) => {
-  const { game, log } = deps;
+  const { game, log, wait, keepFrame } = deps;
   /** Where a Lens on the clipboard was before: a drag onto the empty clipboard
    *  can leave it there. */
   const before = new Map<number, Point>();
@@ -154,36 +165,42 @@ export const createPlayer = (
       return line.value;
     };
 
-    const tell = async (): Promise<Told> => {
+    /** `isOff`: the Lens lies on no Observation already. */
+    const tell = async (isOff: boolean): Promise<Told> => {
       const { arrives, leaves } = step;
       if (arrives === null) {
         return { outcome: "untold", line: "" };
       }
+      const before = isOff ? arrives.gone : arrives.before;
       const value = await read(arrives, arrives.after);
-      const told = (
-        outcome: Outcome,
+      if (value !== null && agrees(value, arrives.after)) {
+        return { outcome: "arrived", line: "" };
+      }
+      const still: Told = {
+        outcome: "unchanged",
+        line: `${lineText(arrives)} still reads ${digits(value)}, and would read ${digits(arrives.after)} with it there`,
+      };
+      const changed = (
         check: LineCheck,
+        was: number,
         now: number | null
       ): Told => ({
-        outcome,
-        line: `${lineText(check)}: predicted ${digits(check === arrives ? check.after : check.before)}, read ${digits(now)}`,
+        outcome: now !== null && agrees(now, check.gone) ? "gone" : "differs",
+        line:
+          now === null
+            ? `${lineText(check)} does not read, and was ${digits(was)}`
+            : `${lineText(check)} went from ${digits(was)} to ${digits(now)}`,
       });
-      if (value !== null && agrees(value, arrives.after)) {
-        return told("arrived", arrives, value);
+      if (value === null || !agrees(value, before)) {
+        return changed(arrives, before, value);
       }
-      if (value === null || !agrees(value, arrives.before)) {
-        const isGone = value !== null && agrees(value, arrives.gone);
-        return told(isGone ? "gone" : "differs", arrives, value);
-      }
-      if (leaves === null) {
-        return told("unchanged", arrives, value);
+      if (leaves === null || isOff) {
+        return still;
       }
       const left = await read(leaves, leaves.before);
-      if (left !== null && agrees(left, leaves.before)) {
-        return told("unchanged", arrives, value);
-      }
-      const isGone = left !== null && agrees(left, leaves.gone);
-      return told(isGone ? "gone" : "differs", leaves, left);
+      return left !== null && agrees(left, leaves.before)
+        ? still
+        : changed(leaves, leaves.before, left);
     };
 
     const fail = (reason: string): StepResult => ({
@@ -192,6 +209,61 @@ export const createPlayer = (
       expected: after,
       sameFrames: frames.size === 1 && !frames.has(undefined),
     });
+    const drop = dropPoint(lenses, step);
+    const drag = async (start: Point, isOff: boolean): Promise<Told> => {
+      await game.drag(start, drop, { instant: true });
+      await wait(DROP_SETTLE_MS);
+      const told = await tell(isOff);
+      if (told.outcome !== "arrived" && told.outcome !== "untold") {
+        await keepFrame(`lens-${told.outcome}`);
+      }
+      return told;
+    };
+    const done = (outcome: Outcome, start: Point): StepResult => {
+      onDrag(after, outcome === "arrived");
+      if (step.to === null) {
+        before.set(step.slot, start);
+      } else {
+        before.delete(step.slot);
+      }
+      return { ok: true, lenses: after, told: outcome === "arrived" };
+    };
+
+    /** The Lens is on no Observation: drops it on its target from where it can
+     *  lie. Null when it still did not arrive. */
+    const dropAgain = async (press: Point): Promise<StepResult | null> => {
+      const { atTarget, atStart } = lostDrop(lenses, step, press, drop);
+      const spots = [atTarget, atStart];
+      for (let tries = 0; tries < DROPS_AGAIN; tries++) {
+        for (const spot of spots) {
+          const sure = sureGrabPoint(spot, step.slot, spots);
+          const start = sure ?? grabPoint(spot, step.slot);
+          if (
+            sure === null &&
+            (step.leaves === null || lensAt(spot, start) !== step.slot)
+          ) {
+            continue;
+          }
+          onDrag(lenses, false);
+          const { outcome } = await drag(start, true);
+          if (outcome === "arrived") {
+            // It can be the other Lens of its old place that came.
+            if (sure === null) {
+              const { gone } = step.leaves!;
+              const left = await read(step.leaves!, gone);
+              if (left === null || !agrees(left, gone)) {
+                return null;
+              }
+            }
+            return done(outcome, start);
+          }
+          if (outcome === "differs") {
+            return null;
+          }
+        }
+      }
+      return null;
+    };
 
     frames.add((await readRate(deps, "total", null, null)).frame);
     const grab = grabPoint(lenses, step.slot);
@@ -201,34 +273,34 @@ export const createPlayer = (
       const start =
         drags > 1 && old && lensAt(lenses, old) === null ? old : grab;
       onDrag(lenses, false);
-      await game.drag(start, dropPoint(lenses, step), { instant: true });
-      const { outcome, line } = await tell();
+      const { outcome, line } = await drag(start, false);
       if (outcome === "arrived" || outcome === "untold") {
-        onDrag(after, outcome === "arrived");
-        if (step.to === null) {
-          before.set(step.slot, grab);
-        } else {
-          before.delete(step.slot);
-        }
-        return { ok: true, lenses: after, told: outcome === "arrived" };
+        return done(outcome, grab);
       }
-      if (outcome !== "unchanged") {
-        return fail(
+      const text = stepText(step);
+      const isLast = drags === DRAGS;
+      // From the clipboard no line tells a lost drop from a lost drag.
+      if (
+        outcome === "gone" ||
+        (outcome === "unchanged" && isLast && step.from === null)
+      ) {
+        const what =
           outcome === "gone"
-            ? `the ${stepText(step)} is off its place and not at its target (${line})`
-            : `what became of the ${stepText(step)} does not read (${line})`
-        );
+            ? `the ${KIND_NAMES[step.kind]} left ${placeOf(step.from)} and did not arrive on ${placeOf(step.to)} (${line})`
+            : `the game took none of ${DRAGS} drags of the ${text} (${line})`;
+        log("warn", `${what}: drop it again from where it can lie`);
+        return (await dropAgain(start)) ?? fail(what);
+      }
+      if (outcome === "differs") {
+        return fail(`what became of the ${text} is not clear (${line})`);
       }
       onDrag(lenses, true);
-      if (drags === DRAGS) {
+      if (isLast) {
         return fail(
-          `the game took none of ${DRAGS} drags of the ${stepText(step)} (${line})`
+          `the game took none of ${DRAGS} drags of the ${text} (${line})`
         );
       }
-      log(
-        "warn",
-        `the drag of the ${stepText(step)} did nothing (${line}): once more`
-      );
+      log("warn", `the drag of the ${text} did nothing (${line}): once more`);
     }
   };
 

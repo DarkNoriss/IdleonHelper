@@ -19,7 +19,8 @@ test("a Run keeps five Frames at most, in its own folder", async () => {
     const keep = frameKeeper(
       game,
       () => dir,
-      () => {}
+      () => {},
+      "minehead"
     );
     for (let i = 0; i < 8; i++) {
       await keep(i % 2 === 0 ? "hit-off" : "tile-unread");

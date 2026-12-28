@@ -106,7 +106,7 @@ const followResearch = (
   };
 
   const lensesNow = (): { lenses: Lens[]; sure: boolean } =>
-    lenses.lenses(character, { lenses: saved.lenses, builtAt });
+    lenses.lenses({ lenses: saved.lenses, builtAt });
   const layoutNow = (): ShapeLayout & { sure: boolean } =>
     shapes.layout(character, {
       shapes: saved.shapes,
@@ -155,7 +155,7 @@ const followResearch = (
     /** The first time a Save can show all that was done. */
     shownFrom: (): number =>
       Math.max(
-        lenses.shownFrom(character),
+        lenses.shownFrom(),
         shapes.shownFrom(character),
         buys.shownFrom(character)
       ),

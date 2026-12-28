@@ -620,8 +620,11 @@ export const runResearchAuto = async (deps: AutoDeps): Promise<AutoResult> => {
     await buySquares();
     await placeLenses();
     await placeShapes();
-    // What failed other than by the screen's word is tried again soon.
-    if (
+    // What failed other than by the screen's word is tried again soon, and so
+    // are the Lenses however they failed: one may lie on no Observation (#757).
+    if (failures.has("lenses")) {
+      auto.planned(character, null);
+    } else if (
       [...failures].every(
         ([job, error]) =>
           job === "observations" ||
@@ -747,7 +750,8 @@ export const runResearchAuto = async (deps: AutoDeps): Promise<AutoResult> => {
     // Only another Save makes these worth a new try.
     const still = decide("pending");
     for (const job of JOBS) {
-      const isContradicted = failures.get(job) instanceof ScreenDisagrees;
+      const isContradicted =
+        job !== "lenses" && failures.get(job) instanceof ScreenDisagrees;
       const isIdle =
         played.has(job) &&
         !failures.has(job) &&

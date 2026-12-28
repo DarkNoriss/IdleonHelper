@@ -76,6 +76,8 @@ export type LayoutBasis = {
   /** The level of every Grid square. */
   squares: number[];
   lenses: number;
+  /** Lenses that lie on no Observation. */
+  loose: number;
   shapes: number;
   found: boolean[];
 };
@@ -104,7 +106,13 @@ export type LastRuns = {
 };
 
 /** What is new since the last plan. */
-export type News = "level" | "square" | "lens" | "shape" | "observation";
+export type News =
+  | "level"
+  | "square"
+  | "lens"
+  | "looseLens"
+  | "shape"
+  | "observation";
 
 export type DueReason =
   | { kind: "trip"; rolls: number; observations: number[] }
@@ -206,6 +214,9 @@ export const layoutBasis = ({
     level: saved.account.level,
     squares: saved.account.squares.map(({ level }) => level),
     lenses: saved.account.lenses.length,
+    loose: saved.account.lenses.filter(
+      ({ kind, observation }) => kind !== null && observation === null
+    ).length,
     shapes: shapes.length,
     found: saved.account.observations.map(({ found }) => found),
   };
@@ -216,6 +227,9 @@ const newsSince = (before: LayoutBasis, now: LayoutBasis): News[] => {
     level: now.level > before.level,
     square: now.squares.some((level, i) => level > (before.squares[i] ?? 0)),
     lens: now.lenses > before.lenses,
+    // A new Lens comes loose, and is news itself.
+    looseLens:
+      now.loose - before.loose > Math.max(0, now.lenses - before.lenses),
     shape: now.shapes > before.shapes,
     observation: now.found.some((found, i) => found && !before.found[i]),
   };

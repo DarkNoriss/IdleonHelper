@@ -19,6 +19,7 @@ const NEWS: Record<News, string> = {
   level: "a new Research level",
   square: "a new Grid square level",
   lens: "a new Lens",
+  looseLens: "a Lens on no Observation",
   shape: "a new Grid shape",
   observation: "a new Observation found",
 };

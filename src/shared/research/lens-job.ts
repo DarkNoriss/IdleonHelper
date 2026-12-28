@@ -4,7 +4,7 @@
  */
 import type { Lens, LensKind } from "@/types/research";
 import { type LensStep, lensSteps, played } from "./lens-moves";
-import { planLenses } from "./lens-plan";
+import { planLenses, withLoosePlaced } from "./lens-plan";
 import {
   insightPerHour,
   lensesPerObservation,
@@ -48,6 +48,8 @@ export type LensJobRequest = {
   layout: PlacedLens[] | null;
   /** Whether that layout is played whatever it earns: Research Auto's own. */
   given?: boolean;
+  /** Only places the Lenses that lie on no Observation; the rest stays. */
+  onlyLoose?: boolean;
 };
 
 export type LensJob = {
@@ -212,10 +214,23 @@ export const planLensJob = ({
   multiplier,
   layout: leftOver,
   given: isGiven = false,
+  onlyLoose = false,
 }: LensJobRequest): LensJob => {
   // The Research screen is open, so its totals are counted anew.
   const { counted: _, ...rest } = given;
   const account: ResearchAccount = { ...rest, lenses };
+  if (onlyLoose) {
+    const layout = withLoosePlaced(account, (list) => {
+      const placed = { ...account, lenses: list };
+      const insight = insightPerHour(placed).value;
+      return (
+        lensSum(placed).value +
+        // Settles it only where the Research EXP is the same.
+        insight.reduce((sum, one) => sum + one, 0) * 1e-6
+      );
+    });
+    return jobTo(layout, { account, lenses, multiplier });
+  }
   if (isGiven && leftOver !== null) {
     if (!isStillGood(account, lenses, leftOver)) {
       throw new Error("the planned Lenses do not fit the account");

@@ -6,6 +6,7 @@
 // The plan is the one-use one (ADR 0056): today's EXP per hour never drops.
 // Research Auto (#420) places a layout of its own by the same work.
 
+import { errorMessage } from "../../../../shared/error-message";
 import {
   agrees,
   type LensJob,
@@ -23,6 +24,7 @@ import {
 import { openWorlds } from "../../../../shared/research/trip";
 import type { Lens } from "../../../../types/research";
 import type { RunSave } from "../../../save/run-save";
+import { endsHere } from "../../_shared/away/go-away";
 import { FrozenFrames } from "../../_shared/back-off";
 import { createPlayer, type StepFailure, stepText } from "./lens-player";
 import {
@@ -87,11 +89,15 @@ export const createLensWork = (
   let moved = 0;
 
   const player = createPlayer(deps, (lenses, sure) =>
-    memory.dragged(character, lenses, now(), sure && untold.length === 0)
+    memory.dragged(lenses, now(), sure && untold.length === 0)
   );
 
-  const askPlan = (multiplier: number | null): Promise<LensJob> =>
+  const askPlan = (
+    multiplier: number | null,
+    onlyLoose = false
+  ): Promise<LensJob> =>
     plan({
+      onlyLoose,
       account: research.account(),
       lenses: research.lenses().lenses,
       multiplier,
@@ -114,7 +120,7 @@ export const createLensWork = (
       "info",
       "the screen cannot tell every move: wait for a Save that shows them"
     );
-    const came = await check.newerSave(memory.shownFrom(character));
+    const came = await check.newerSave(memory.shownFrom());
     if (came && sameLenses(research.saved().lenses, lenses)) {
       untold = [];
       return null;
@@ -141,16 +147,52 @@ export const createLensWork = (
     );
   };
 
+  /** The total rate before the first move; null when it is not known. */
+  let rateBefore: number | null = null;
+
+  /** The end line: whether the rate is lower than it was, and why. */
+  const sayPlaced = (total: Total): void => {
+    if (total === "short") {
+      log("info", "every Lens is in its place");
+      return;
+    }
+    const rate = `every Lens is in its place: ${digits(total)} EXP per hour`;
+    const isLower =
+      rateBefore !== null && total < rateBefore && !agrees(total, rateBefore);
+    if (isLower && given === null) {
+      log(
+        "warn",
+        `${rate}, ${digits(rateBefore!)} before: a fault, the one-use plan never lowers it`
+      );
+      return;
+    }
+    const before = rateBefore === null ? "" : `, ${digits(rateBefore)} before`;
+    const why =
+      given === null
+        ? " (the one-use plan: the most EXP per hour today)"
+        : isLower
+          ? ". Lower on purpose, and just what the plan says: Research Auto places the Lenses for the EXP of the next 30 days, and the Optical Monocles collect Insight first (an Investment)"
+          : " (Research Auto's plan: the most EXP over the next 30 days)";
+    log("info", `${rate}${before}${why}`);
+  };
+
   /** Plays the way to the layout. */
-  const playPlan = async (multiplier: number | null): Promise<Played> => {
+  const playPlan = async (
+    multiplier: number | null,
+    onlyLoose = false
+  ): Promise<Played> => {
     untold = [];
-    const job = await askPlan(multiplier);
+    const job = await askPlan(multiplier, onlyLoose);
     if (job.steps.length === 0) {
-      memory.finished(character);
-      log("info", "every Lens is where the plan wants it");
+      if (!onlyLoose) {
+        memory.finished(character);
+        log("info", "every Lens is where the plan wants it");
+      }
       return { ok: true };
     }
-    memory.startsOn(character, job.layout, now());
+    if (!onlyLoose) {
+      memory.startsOn(character, job.layout, now());
+    }
     let { lenses } = research.lenses();
     movesLeft = job.steps.length;
     for (const [i, step] of job.steps.entries()) {
@@ -176,9 +218,11 @@ export const createLensWork = (
     const isChecked = rateAfter !== null && rateAfter < MOST_DIGITS;
     const total = await check.readTotal(isChecked ? rateAfter : null);
     if (isChecked && (total === "short" || !agrees(total, rateAfter))) {
+      await deps.keepFrame("lens-total-rate");
+      const isLess = total !== "short" && total < rateAfter;
       return {
         ok: false,
-        reason: `the total rate after the moves: predicted ${digits(rateAfter)}, read ${total === "short" ? "1e9 or more" : digits(total)}`,
+        reason: `the total rate reads ${total === "short" ? "1e9 or more" : digits(total)} after the moves, ${isLess ? "less than" : "not"} the ${digits(rateAfter)} the plan gives for this layout: a fault`,
         expected: lenses,
         sameFrames: false,
         off: untold.length === 0 ? formulaOff(rateAfter, total) : null,
@@ -193,13 +237,10 @@ export const createLensWork = (
     if (total !== "short") {
       check.takeRate(total);
     }
-    memory.finished(character);
-    log(
-      "info",
-      total === "short"
-        ? "every Lens is in its place"
-        : `every Lens is in its place: ${digits(total)} EXP per hour${job.rateNow === null ? "" : `, ${digits(job.rateNow)} before`}`
-    );
+    if (!onlyLoose) {
+      memory.finished(character);
+      sayPlaced(total);
+    }
     return { ok: true };
   };
 
@@ -216,9 +257,9 @@ export const createLensWork = (
       "warn",
       `${failed.reason}: wait for a Save written after the last move, at most 5 minutes`
     );
-    if (!(await check.newerSave(memory.shownFrom(character)))) {
+    if (!(await check.newerSave(memory.shownFrom()))) {
       throw new Error(
-        `${failed.reason}, and no newer Save came in 5 minutes: the Lenses stay as they are`
+        `${failed.reason}, and no newer Save came in 5 minutes to say where the Lenses are: the next Run goes on`
       );
     }
     const isPlanned = sameLenses(research.saved().lenses, failed.expected);
@@ -250,6 +291,33 @@ export const createLensWork = (
     };
   };
 
+  /**
+   * After a job that failed: puts every Lens that lies on no Observation on
+   * one, by a newer Save (#757). Says how it ended; only a stop and Frozen
+   * Frames throw.
+   */
+  const placeLoose = async (): Promise<string> => {
+    const left = movesLeft;
+    log("info", "look in a newer Save for a Lens on no Observation");
+    try {
+      if (!(await check.newerSave(memory.shownFrom()))) {
+        return "no newer Save says whether a Lens is left on no Observation";
+      }
+      const total = await check.readTotal(null);
+      const played = await playPlan(await multiplierFrom(total), true);
+      return played.ok
+        ? "no Lens that has a free place is left on no Observation"
+        : `a Lens may be left on no Observation: ${played.reason}`;
+    } catch (error) {
+      if (endsHere(error)) {
+        throw error;
+      }
+      return `a Lens may be left on no Observation: ${errorMessage(error)}`;
+    } finally {
+      movesLeft = left;
+    }
+  };
+
   return {
     /** What a stop leaves undone. */
     left: (): string =>
@@ -262,6 +330,7 @@ export const createLensWork = (
     moved: (): number => moved,
     /** Places the layout, with the total rate on screen before it. */
     place: async (total: Total): Promise<Placed> => {
+      rateBefore = total === "short" ? null : total;
       const multiplier = await multiplierFrom(total);
       const played = await playPlan(multiplier);
       if (played.ok) {
@@ -279,7 +348,7 @@ export const createLensWork = (
       }
       if (!again.ok) {
         throw new ScreenDisagrees(
-          `${again.reason}, after a second plan: the Lenses stay as they are`
+          `${again.reason}, after a second plan; ${await placeLoose()}`
         );
       }
       return { moved, off: null };

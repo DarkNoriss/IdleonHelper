@@ -491,6 +491,7 @@ export const createAutoSim = (
     summaries,
     plans,
     logs: base.logs,
+    keptFrames: base.keptFrames,
     saves: base.saves,
     character: base.state,
     input: () =>

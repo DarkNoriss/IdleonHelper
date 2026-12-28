@@ -31,6 +31,7 @@ Modelled on the real account over 90 days, planned daily. EXP in total, against 
 ## Consequences
 
 - The first days cost a little more than ADR 0054 showed: on the model the total passes the unmoved layout between day 14 and day 30 without finds, and between day 7 and day 14 with them.
+- (ADR 0112) A Lens that lies on no Observation is placed however little it gives.
 - A new layout must score at least 0.1% higher, also to be worth taking the character to town. In the model that cost 0.1% of the EXP against taking every gain, and 0.5% cost 1%. Neither saved moves: nearly every daily plan has a larger gain. For **Grid shapes** the 0.1% is an estimate.
 - The one-use `lenses` mode does not use this score: it never lowers today's Research EXP per hour and only places the Monocles for later (#372).
 - The rule is simple and not proven best. A better one can replace it behind the same score.

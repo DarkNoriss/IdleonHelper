@@ -7,6 +7,8 @@ import { workersDir } from "../../../paths";
 import { setState } from "../../../state-hub";
 import { delay } from "../../../utils/cancellation-token";
 import { runContext } from "../../../utils/run-context";
+import { keptFrameDirFor } from "../../../utils/transcript-sink";
+import { frameKeeper } from "../../_shared/frame-keeper";
 import {
   always,
   type AutoResult,
@@ -49,6 +51,9 @@ const auto = createAutoMemory(
   }
 );
 
+/** One for each check of a Lens job in which every drop is lost twice. */
+const MOST_FRAMES = 20;
+
 const keepCycle = (sessionId: string, summary: ResearchCycleSummary): void => {
   try {
     researchCycles().append(sessionId, summary);
@@ -85,6 +90,7 @@ export default defineScript<ResearchArgs, AutoRun | undefined>({
     auto.forgetGame();
   },
   run: async ({ game, token, save, args }) => {
+    const itemId = runContext.getStore()?.runId ?? "";
     const run = {
       game,
       save,
@@ -92,13 +98,19 @@ export default defineScript<ResearchArgs, AutoRun | undefined>({
       log,
       wait: (ms: number) => delay(ms, token),
       now: Date.now,
+      keepFrame: frameKeeper(
+        game,
+        () => (itemId === "" ? null : keptFrameDirFor(itemId)),
+        log,
+        "research",
+        MOST_FRAMES
+      ),
       clearScreen: async () => {
         await noGameStands(game, token);
         await closeLavaMessage(game, token, log);
         return closePanels(game, token, log);
       },
     };
-    const itemId = runContext.getStore()?.runId ?? "";
     const hasNewSave = () => researchAfterRestart.hasNewSave(run);
     const thread = {
       workerPath: join(workersDir(), PLANNING_WORKER_FILE),

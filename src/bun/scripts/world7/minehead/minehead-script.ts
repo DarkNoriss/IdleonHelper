@@ -10,6 +10,7 @@ import { getState } from "../../../state-hub";
 import { delay } from "../../../utils/cancellation-token";
 import { runContext } from "../../../utils/run-context";
 import { keptFrameDirFor } from "../../../utils/transcript-sink";
+import { frameKeeper } from "../../_shared/frame-keeper";
 import {
   always,
   type AutoResult,
@@ -32,7 +33,6 @@ import {
 import { runMineheadAuto } from "./auto";
 import { runMineheadBuys } from "./buy";
 import { finishGame } from "./finish";
-import { frameKeeper } from "./frame-keeper";
 import { closeScreen } from "./game-end";
 import {
   accountNow,
@@ -131,7 +131,8 @@ export default defineScript<MineheadArgs, AutoResult | undefined>({
       keepFrame: frameKeeper(
         game,
         () => (runId === null ? null : keptFrameDirFor(runId)),
-        log
+        log,
+        "minehead"
       ),
       sawTries,
     };

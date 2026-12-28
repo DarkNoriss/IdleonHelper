@@ -88,6 +88,19 @@ describe("the moves to a layout", () => {
   });
 });
 
+describe("a Lens that lies under another one", () => {
+  test("is freed first: the one over it goes aside and back", () => {
+    // Lens 0 alone on Observation 0, and Lens 1 left in the same place.
+    const now: Lens[] = [lens("g0"), { ...lens("m-"), x: 640, y: 37 }];
+    const steps = lensSteps(now, lenses("g0 m3"), 2);
+    expect(steps.map(({ slot, to }) => [slot, to])).toEqual([
+      [0, null],
+      [1, 3],
+      [0, 0],
+    ]);
+  });
+});
+
 describe("where a Lens is on screen", () => {
   // Read on Frames of #365: Observation 0 and 13 of the clipboard.
   test("an Observation takes a drop in its middle", () => {

@@ -22,8 +22,21 @@ const TOWN = 300;
 const DESK: Point = { x: 235, y: 160 };
 const LENS_KINDS = ["magnifyingGlass", "opticalMonocle", "kaleidoscope"];
 
-/** What a drag does; it works when the list runs out. */
-export type DragOutcome = "works" | "lost" | "dropped-short" | "frozen";
+/** What a drag does; it works when the list runs out. The game drops a Lens by
+ *  where the mouse is when it gets to the release (#757): `left-at-start` and
+ *  `left-at-target` are the two ends of a release it got to after the next
+ *  click, before and after it drew the held Lens at the target. `stalled` is a
+ *  release it gets to `STALL_MS` late, wherever the mouse is by then. */
+export type DragOutcome =
+  | "works"
+  | "lost"
+  | "dropped-short"
+  | "frozen"
+  | "left-at-start"
+  | "left-at-target"
+  | "stalled";
+
+const STALL_MS = 200;
 
 export type LensSimOptions = {
   account: ResearchAccount;
@@ -66,6 +79,7 @@ export const createLensSim = (options: LensSimOptions) => {
   let lastMove = mouse;
   let frame = 0;
   let frozen = false;
+  let stalled: { slot: number; to: Point; until: number } | null = null;
   const base = createSim(
     {
       map: options.map ?? 251,
@@ -96,6 +110,10 @@ export const createLensSim = (options: LensSimOptions) => {
       y: 87 + 40 * Math.floor(observation / 8) + by,
     };
   };
+  const cornerOf = (o: number): Point => ({
+    x: 640 + 38 * (o % 8),
+    y: 37 + 40 * Math.floor(o / 8),
+  });
   const observationAt = ({ x, y }: Point): number | null => {
     const [column, row] = [
       Math.floor((x - 642) / 38),
@@ -121,6 +139,20 @@ export const createLensSim = (options: LensSimOptions) => {
       state.pushedOut++;
     }
     lens.observation = o;
+    Object.assign(lens, cornerOf(o));
+  };
+  /** The Lens lies on no Observation, drawn where it was or at the target. */
+  const lose = (
+    slot: number,
+    from: Point,
+    to: Point,
+    at: "start" | "target"
+  ) => {
+    const lens = state.lenses[slot]!;
+    const { x, y } =
+      lens.observation === null ? lens : cornerOf(lens.observation);
+    const [dx, dy] = at === "start" ? [0, 0] : [to.x - from.x, to.y - from.y];
+    Object.assign(lens, { observation: null, x: x + dx, y: y + dy });
   };
 
   const account = (lenses: Lens[]) => ({ ...options.account, lenses });
@@ -183,6 +215,13 @@ export const createLensSim = (options: LensSimOptions) => {
       }) as typeof inner.look,
       click: async (point, o) => {
         await inner.click(point, o);
+        if (stalled !== null) {
+          drop(
+            stalled.slot,
+            base.deps.now() < stalled.until ? point : stalled.to
+          );
+          stalled = null;
+        }
         mouse = point;
         lastMove = point;
         if (
@@ -225,6 +264,19 @@ export const createLensSim = (options: LensSimOptions) => {
           drop(slot, { x: 860, y: 380 });
           return;
         }
+        if (outcome === "left-at-start" || outcome === "left-at-target") {
+          lose(
+            slot,
+            from,
+            to,
+            outcome === "left-at-start" ? "start" : "target"
+          );
+          return;
+        }
+        if (outcome === "stalled") {
+          stalled = { slot, to, until: base.deps.now() + STALL_MS };
+          return;
+        }
         frozen ||= outcome === "frozen";
         drop(slot, to);
       },
@@ -250,6 +302,7 @@ export const createLensSim = (options: LensSimOptions) => {
     deps,
     state,
     logs: base.logs,
+    keptFrames: base.keptFrames,
     saves: base.saves,
     memory,
     character: base.state,
