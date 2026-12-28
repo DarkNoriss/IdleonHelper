@@ -17,6 +17,7 @@ import {
   totalRate,
 } from "../../../../shared/research/lens-job";
 import {
+  isOnReach,
   type LensStep,
   middleOf,
   played,
@@ -64,6 +65,9 @@ export type Placed = {
   moved: number;
   /** The rate is more than 1% off the formula, so nothing more was moved. */
   off: FormulaOff | null;
+  /** The plan ended with a Lens on the clipboard, and its other moves were not
+   *  made. */
+  isUnfinished?: true;
 };
 
 /** No Save came to say where the Lenses are, so another wait is no use. */
@@ -350,7 +354,7 @@ export const createLensWork = (
     );
     if (!(await check.newerSave(memory.shownFrom()))) {
       throw new NoNewerSave(
-        `${failed.reason}, and no newer Save came in 5 minutes to say where the Lenses are: the next Run goes on`
+        `${failed.reason}, and no newer Save came in 5 minutes to say where the Lenses are: the next Run goes on${waiting(failed.lenses)}`
       );
     }
     const isPlanned = sameLenses(research.saved().lenses, failed.expected);
@@ -397,7 +401,7 @@ export const createLensWork = (
       const total = await check.readTotal(null);
       const played = await playPlan(await multiplierFrom(total), true);
       return played.ok
-        ? "no Lens that has a free place is left on no Observation"
+        ? `no Lens that has a free place is left on no Observation${beside === "" ? "" : `, but ${beside}`}`
         : `a Lens may be left on no Observation: ${played.reason}`;
     } catch (error) {
       if (endsHere(error)) {
@@ -409,6 +413,19 @@ export const createLensWork = (
     }
   };
 
+  /** The Lenses on the clipboard that a move can take, for the log; "" for
+   *  none. */
+  const waiting = (lenses: readonly Lens[]): string => {
+    const names = lenses.flatMap(({ kind, observation }, slot) =>
+      kind !== null && observation === null && isOnReach(lenses, slot)
+        ? [`the ${KIND_NAMES[kind]}`]
+        : []
+    );
+    return names.length === 0
+      ? ""
+      : `, with ${names.join(" and ")} on the clipboard`;
+  };
+
   const placeByPlan = async (total: Total): Promise<Placed> => {
     rateBefore = total === "short" ? null : total;
     const multiplier = await multiplierFrom(total);
@@ -418,6 +435,14 @@ export const createLensWork = (
     }
     const { multiplier: then, off } = await recover(played, multiplier);
     if (off !== null) {
+      const left = waiting(research.lenses().lenses);
+      if (left !== "") {
+        log(
+          "warn",
+          `the rate is off the formula and the plan is not finished${left}; ${await placeLoose()}`
+        );
+        return { moved, off, isUnfinished: true };
+      }
       memory.finished(character);
       return { moved, off };
     }

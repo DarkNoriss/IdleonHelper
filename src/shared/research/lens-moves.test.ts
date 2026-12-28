@@ -222,6 +222,16 @@ describe("a press where another Lens can lie", () => {
     expect(under({ x: 658, y: 87 }).map(({ slot }) => slot)).toEqual([0]);
   });
 
+  test("is not sure when the Lens is drawn elsewhere with that one back", () => {
+    // Both on Observation 0 in truth: they share it, 6 px each way.
+    const back = { slot: 1, lens: lens("m0") };
+    const pair = lenses("g0 m-");
+    const at = { x: 672, y: 87 };
+    expect(lensAt(pair, at)).toBe(0);
+    const under = othersUnder([pair], 0, [back]);
+    expect(under(at).map(({ slot }) => slot)).toEqual([1]);
+  });
+
   test("goes beside it when a part of the Lens is free", () => {
     const beside = { slot: 0, lens: { ...spot.lens, x: 650 } };
     const at = sureGrabPoint(now, 1, othersUnder([now], 1, [beside]))!;

@@ -525,7 +525,7 @@ export const runResearchAuto = async (deps: AutoDeps): Promise<AutoResult> => {
         );
         ({ left } = work);
         try {
-          const { off } = await work.place(total);
+          const { off, isUnfinished } = await work.place(total);
           if (off !== null) {
             stopLayouts(off);
           }
@@ -534,6 +534,9 @@ export const runResearchAuto = async (deps: AutoDeps): Promise<AutoResult> => {
             before: lensRates.before ?? rateOf(total),
             after: rateAfter,
           };
+          if (isUnfinished) {
+            throw new ScreenDisagrees("the Lens plan is not finished");
+          }
         } finally {
           lensesMoved += work.moved();
         }

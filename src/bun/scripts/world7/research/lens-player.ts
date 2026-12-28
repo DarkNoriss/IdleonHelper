@@ -337,7 +337,7 @@ export const createPlayer = (
       /** The Lenses before the press. */
       way: Lens[];
       /** And after it, should it have taken that Lens. */
-      then: Lens[][];
+      afterIt: Lens[][];
     };
     /** The Lenses that a press can take in place of the one meant. */
     const othersOf = (at: Point, all: readonly Taken[]): Other[] => {
@@ -355,7 +355,7 @@ export const createPlayer = (
           {
             slot: taken,
             way,
-            then: [
+            afterIt: [
               placed(way, taken, step.to),
               ...placesAfterLoss([way], taken, at, drop),
             ],
@@ -401,7 +401,7 @@ export const createPlayer = (
       const good = placed(other.way, slot, step.to);
       return (
         isForSave(other) ||
-        other.then.every(
+        other.afterIt.every(
           (bad) => isAlike(good, bad) || apart(good, bad, other) !== null
         )
       );
@@ -410,12 +410,15 @@ export const createPlayer = (
      *  arrived or did nothing. */
     const isAlone = async (
       others: readonly Other[],
-      hasArrived: boolean
+      hasArrived: boolean,
+      /** What the line said that told what the drag did. */
+      said: number | undefined
     ): Promise<boolean> => {
       const known = new Set<string>();
       for (const other of others) {
+        await rest();
         const good = hasArrived ? placed(other.way, slot, step.to) : other.way;
-        for (const bad of other.then) {
+        for (const bad of other.afterIt) {
           if (isAlike(good, bad)) {
             continue;
           }
@@ -428,10 +431,12 @@ export const createPlayer = (
             return false;
           }
           const key = `${lineText(line)} ${line.value}`;
-          // The line that said what the drag did said this too.
+          // The line that said what the drag did can have said this too.
           const isRead =
             line.line === arrives?.line &&
-            line.observation === arrives.observation;
+            line.observation === arrives.observation &&
+            said !== undefined &&
+            agrees(said, line.value);
           if (isRead || known.has(key)) {
             continue;
           }
@@ -450,9 +455,14 @@ export const createPlayer = (
       return true;
     };
 
+    /** Gives the thread back between the Lenses that are worked out: together
+     *  they can take too long (ADR 0014). No button is held here. */
+    const rest = (): Promise<void> => wait(0);
+
     type Press = { start: Point; others: Other[] };
     /** The press that takes it from one of the places; why there is none. */
-    const pressOn = (place: Lens[]): Press | string => {
+    const pressOn = async (place: Lens[]): Promise<Press | string> => {
+      const unseen = "a press there could take another Lens unseen";
       const under = othersUnder(
         places,
         slot,
@@ -477,9 +487,16 @@ export const createPlayer = (
         const taken = lensAt(one, start);
         return taken === null || one[taken]!.kind === step.kind;
       });
-      return isAlikeOnly && others.every(isSeen)
-        ? { start, others }
-        : "a press there could take another Lens unseen";
+      if (!isAlikeOnly) {
+        return unseen;
+      }
+      for (const other of others) {
+        await rest();
+        if (!isSeen(other)) {
+          return unseen;
+        }
+      }
+      return { start, others };
     };
 
     /** The one way a Lens drag is sent. */
@@ -494,7 +511,7 @@ export const createPlayer = (
         ...lying,
         ...after,
         ...lost.flat(),
-        ...others.flatMap(({ then }) => then.flat()),
+        ...others.flatMap(({ afterIt }) => afterIt.flat()),
       ]);
       onDrag(lenses, false);
       await game.drag(start, drop, { instant: true });
@@ -502,14 +519,24 @@ export const createPlayer = (
       let told = await tell(isOff);
       if (
         (told.outcome === "arrived" || told.outcome === "unchanged") &&
-        !(await isAlone(others, told.outcome === "arrived"))
+        !(await isAlone(
+          others,
+          told.outcome === "arrived",
+          told.outcome === "arrived"
+            ? arrives?.after
+            : isOff
+              ? arrives?.gone
+              : arrives?.before
+        ))
       ) {
         told = { outcome: "differs", line: "another Lens may have moved" };
       }
       const { outcome } = told;
       // Where the press can have put the others, but where a line said not.
       for (const other of others) {
-        const spots = [other.way, ...other.then].map((way) => way[other.slot]!);
+        const spots = [other.way, ...other.afterIt].map(
+          (way) => way[other.slot]!
+        );
         const isKnown = outcome === "arrived" || outcome === "unchanged";
         if (isKnown && spots[0]!.observation !== null) {
           continue;
@@ -549,7 +576,8 @@ export const createPlayer = (
         if (place === undefined) {
           break;
         }
-        const press = pressOn(place);
+        await rest();
+        const press = await pressOn(place);
         if (typeof press === "string") {
           refused.add(place);
           const at = pointText(middleOf(place, slot));
@@ -589,7 +617,7 @@ export const createPlayer = (
       return placeLoose("");
     }
     for (let drags = 1; ; drags++) {
-      const press = pressOn(lenses);
+      const press = await pressOn(lenses);
       if (typeof press === "string") {
         const at = pointText(middleOf(lenses, slot));
         log("warn", `the ${text} is not sent, from ${at}: ${press}`);

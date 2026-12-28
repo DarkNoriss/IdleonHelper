@@ -225,13 +225,17 @@ export const tellingLine = (
   if (multiplier === null) {
     return null;
   }
-  const lines = [
-    { line: known.line, observation: known.observation },
-    ...at.flatMap(({ kind, observation }) =>
-      observation === null ? [] : linesOf(kind, observation)
-    ),
-  ];
-  for (const line of lines.filter((one) => isShown(account, one))) {
+  const lines = new Map(
+    [
+      { line: known.line, observation: known.observation },
+      ...at.flatMap(({ kind, observation }) =>
+        observation === null ? [] : linesOf(kind, observation)
+      ),
+    ].map((one) => [`${one.line} ${one.observation}`, one])
+  );
+  for (const line of [...lines.values()].filter((one) =>
+    isShown(account, one)
+  )) {
     const value = lineValue({ ...account, lenses: good }, multiplier, line);
     const other = lineValue({ ...account, lenses: bad }, multiplier, line);
     if (Math.max(value, other) < MOST_DIGITS && canTell(value, other)) {

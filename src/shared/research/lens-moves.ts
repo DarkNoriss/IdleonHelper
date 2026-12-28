@@ -203,9 +203,8 @@ export const othersUnder = (
       }),
       ...moved.flatMap(({ way, all }): Taken[] => {
         const other = all.findIndex((lens, i) => i !== slot && isIn(at, lens));
-        return other < 0 || (isAlwaysThere && slot < other)
-          ? []
-          : [{ slot: other, way }];
+        const isFirst = isAlwaysThere && slot < other && isIn(at, all[slot]!);
+        return other < 0 || isFirst ? [] : [{ slot: other, way }];
       }),
     ];
   };

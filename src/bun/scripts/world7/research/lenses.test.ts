@@ -867,6 +867,52 @@ describe("a rate that is not the predicted one", () => {
     expect(run.memory.lenses({ lenses: [], builtAt: 0 }).sure).toBe(false);
   });
 
+  test("in the middle of a plan leaves no Lens on the clipboard, and the job is not done", async () => {
+    // 13 and 14 are both full, so one Lens waits on the clipboard. Then the
+    // rates go up, which the Save cannot say.
+    let isUp = false;
+    const run = sim({
+      lenses: swapped(1, 3),
+      onCall: (op, state) => {
+        if (
+          op === "drag" &&
+          !isUp &&
+          state.lenses.some(({ observation }) => observation === null)
+        ) {
+          isUp = true;
+          state.multiplier *= 1.05;
+        }
+      },
+    });
+    run.saves.push(...Array<number>(4).fill(60_000));
+    expect(await runLenses(run.deps)).toBeNull();
+    expect(isUp).toBe(true);
+    expect(run.where().filter((at) => at.endsWith("-"))).toEqual([]);
+    expect(warnings(run).join("\n")).toMatch(
+      /the plan is not finished, with the .+ on the clipboard/
+    );
+  });
+
+  test("with no newer Save names the Lens that the job left on the clipboard", async () => {
+    let isUp = false;
+    const run = sim({
+      lenses: swapped(1, 3),
+      onCall: (op, state) => {
+        if (
+          op === "drag" &&
+          !isUp &&
+          state.lenses.some(({ observation }) => observation === null)
+        ) {
+          isUp = true;
+          state.multiplier *= 1.05;
+        }
+      },
+    });
+    await expect(runLenses(run.deps)).rejects.toThrow(
+      /the next Run goes on, with the Magnifying Glass on the clipboard/
+    );
+  });
+
   test("on byte-identical Frames is a Frozen Frame first", async () => {
     const run = sim({ drags: ["frozen"] });
     run.saves.push(60_000);

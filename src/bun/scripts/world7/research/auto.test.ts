@@ -562,6 +562,34 @@ describe("a rate that is more than 1% off the formula", () => {
     expect(run.state.drags).toBeGreaterThan(drags);
   });
 
+  test("in the middle of a Lens plan leaves the Lens job undone", async () => {
+    const run = sim({ points: 0, switches: { shapes: false } });
+    // The plan's Lenses, with two kinds on full Observations in each other's
+    // place: one of them waits on the clipboard, and then the rate is off.
+    await runResearchAuto(run.deps);
+    const { lenses } = run.state;
+    const glass = lenses.findIndex(({ kind }) => kind === "magnifyingGlass");
+    const other = lenses.findIndex(({ kind }) => kind === "kaleidoscope");
+    const [a, b] = [lenses[glass]!.observation, lenses[other]!.observation];
+    lenses[glass]!.observation = b;
+    lenses[other]!.observation = a;
+    let wasParked = false;
+    Object.defineProperty(run.state, "offOnceMoved", {
+      get: () => {
+        wasParked ||= run.state.lenses.some((one) => one.observation === null);
+        return wasParked ? 1.05 : 1;
+      },
+    });
+    await run.later(25 * HOUR);
+    await runResearchAuto(run.deps);
+    expect(wasParked).toBe(true);
+    expect(run.auto.state()!.formulaOff).not.toBeNull();
+    expect(run.state.lenses.every((one) => one.observation !== null)).toBe(
+      true
+    );
+    expect(run.logs.join("\n")).toContain("the Lens plan is not finished");
+  });
+
   test("one under 1% does not", async () => {
     const run = sim({ points: 0 });
     run.state.offOnceMoved = 1.005;
