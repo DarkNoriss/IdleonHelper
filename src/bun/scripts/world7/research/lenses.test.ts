@@ -256,29 +256,32 @@ describe("a Lens on no Observation at the start", () => {
     }
   });
 
-  test("and another one at the same place are both placed, each seen", async () => {
-    for (const [a, one] of RESEARCH.lenses.entries()) {
-      for (const [b, other] of RESEARCH.lenses.entries()) {
-        if (a >= b) {
-          continue;
-        }
+  // Every pair of slots, the lower one on top. One test for each two kinds, so
+  // that none takes long on a loaded PC.
+  const pairs = Map.groupBy(
+    RESEARCH.lenses.flatMap((_, under) =>
+      Array.from({ length: under }, (__, top) => ({ top, under }))
+    ),
+    ({ top, under }) =>
+      `${RESEARCH.lenses[top]!.kind} over ${RESEARCH.lenses[under]!.kind}`
+  );
+  test.each([...pairs])(
+    "and another one at the same place are both placed, each seen: %s",
+    async (_, slots) => {
+      for (const { top, under } of slots) {
         const run = sim({
           lenses: RESEARCH.lenses.map((lens, i) =>
-            i === a || i === b
+            i === top || i === under
               ? { ...lens, observation: null, x: 800, y: 320 }
               : lens
           ),
         });
         await runLenses(run.deps);
-        expect([one.kind, other.kind, run.where()]).toEqual([
-          one.kind,
-          other.kind,
-          PLANNED,
-        ]);
+        expect([top, under, run.where()]).toEqual([top, under, PLANNED]);
         expect(warnings(run)).toEqual([]);
       }
     }
-  });
+  );
 
   test("outside the Lens panel is not pressed, and the log says so", async () => {
     // On the Grid squares.
