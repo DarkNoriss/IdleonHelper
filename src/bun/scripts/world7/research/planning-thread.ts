@@ -10,6 +10,8 @@ import type {
   ShapeJob,
   ShapeJobRequest,
 } from "../../../../shared/research/shape-job";
+import type { ShapePlanInput } from "../../../../shared/research/shape-plan";
+import type { WeekPlan } from "../../../../shared/research/week-plan";
 import {
   createPlanningThread,
   type PlanningThread,
@@ -19,7 +21,10 @@ import {
 export const PLANNING_WORKER_FILE = "research-planning.worker.js";
 
 /** All that the worker answers. */
-export type ResearchRequest = LensJobRequest | ShapeJobRequest;
+export type ResearchRequest = LensJobRequest | ShapeJobRequest | WeekRequest;
+
+/** Asks for the best layout over 7 days (#787). */
+export type WeekRequest = { job: "week"; input: ShapePlanInput };
 
 type Options = {
   readonly workerPath: string | URL;
@@ -39,6 +44,15 @@ export const createShapePlanning = (
   options: Options
 ): PlanningThread<ShapeJobRequest, ShapeJob> =>
   createPlanningThread<ShapeJobRequest, ShapeJob>({
+    ...options,
+    answerInPlace: null,
+  });
+
+/** The same worker, for the best layout. */
+export const createWeekPlanning = (
+  options: Options
+): PlanningThread<WeekRequest, WeekPlan> =>
+  createPlanningThread<WeekRequest, WeekPlan>({
     ...options,
     answerInPlace: null,
   });

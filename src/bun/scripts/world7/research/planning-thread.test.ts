@@ -8,13 +8,20 @@ import * as shapeJobModule from "../../../../shared/research/shape-job";
 import type { ShapeJobRequest } from "../../../../shared/research/shape-job";
 import {
   KNOWN,
+  MULTIPLIER,
   RESEARCH,
+  withFewFound,
 } from "../../../../shared/research/testing/known-account";
+import * as weekModule from "../../../../shared/research/week-plan";
 import {
   createCancellationToken,
   OperationCancelledError,
 } from "../../../utils/cancellation-token";
-import { createResearchPlanning, createShapePlanning } from "./planning-thread";
+import {
+  createResearchPlanning,
+  createShapePlanning,
+  createWeekPlanning,
+} from "./planning-thread";
 
 const request: LensJobRequest = {
   account: KNOWN,
@@ -109,4 +116,24 @@ describe("the Grid shape planning off the Bun main thread", () => {
     );
     expect(job.moves).toHaveLength(2);
   });
+});
+
+test("the best layout is planned off the thread, as in place", async () => {
+  const input = {
+    account: withFewFound(KNOWN),
+    multiplier: MULTIPLIER,
+    shapes: RESEARCH.shapes.slice(0, 4),
+  };
+  const inPlace = weekModule.planWeek(input);
+  const spy = spyOn(weekModule, "planWeek");
+  const week = createWeekPlanning(options);
+  try {
+    expect(
+      await week.answer({ job: "week", input }, createCancellationToken())
+    ).toEqual(inPlace);
+    expect(spy).not.toHaveBeenCalled();
+  } finally {
+    spy.mockRestore();
+    week.dispose();
+  }
 });

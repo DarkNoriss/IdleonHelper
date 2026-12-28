@@ -364,10 +364,11 @@ const byPlace = (
  * Kaleidoscopes placed again for it: with today's, an Observation without a
  * Glass would never get a Monocle and so never earn a Glass.
  */
-export const insightWorth = ({
-  account,
-  multiplier,
-}: LensPlanInput): { worth: number[]; proven: boolean } => {
+export const insightWorth = (
+  { account, multiplier }: LensPlanInput,
+  days = HORIZON_DAYS
+): { worth: number[]; proven: boolean } => {
+  const horizon = days * 24;
   const worth = OBSERVATIONS.map(() => 0);
   let proven = true;
   const places = placesOf(account);
@@ -416,7 +417,7 @@ export const insightWorth = ({
     for (let levels = 1; levels <= LEVELS_AHEAD; levels++) {
       cost += insightToNextLevel(o, insightLevel + levels - 1);
       const hours = Math.max(0, cost) / pace;
-      if (hours >= HORIZON_HOURS) {
+      if (hours >= horizon) {
         break;
       }
       const then = bestRate(
@@ -436,7 +437,7 @@ export const insightWorth = ({
       const spent = Math.max(cost, pace * PLAN_EVERY_HOURS);
       worth[o] = Math.max(
         worth[o] as number,
-        ((then.value - now.value) * (HORIZON_HOURS - hours)) / spent
+        ((then.value - now.value) * (horizon - hours)) / spent
       );
     }
   }
@@ -616,7 +617,8 @@ export const bestLensScore = ({
 /** Both Lens plans of an account. */
 export const planLenses = (
   { account: given, multiplier }: LensPlanInput,
-  limit = LAYOUT_LIMIT
+  limit = LAYOUT_LIMIT,
+  days = HORIZON_DAYS
 ): LensPlans => {
   // The Research screen is open while Lenses move, so its totals are counted
   // anew.
@@ -624,7 +626,7 @@ export const planLenses = (
   const places = placesOf(account);
   const lenses = countKinds(account);
   const values = lensValues(account, multiplier).value;
-  const { worth, proven } = insightWorth({ account, multiplier });
+  const { worth, proven } = insightWorth({ account, multiplier }, days);
 
   const measure = (layout: readonly PlacedLens[]) => {
     const placed = { ...account, lenses: layout };

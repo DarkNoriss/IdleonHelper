@@ -5,6 +5,7 @@
 import { errorMessage } from "@/shared/error-message";
 import { planLensJob } from "@/shared/research/lens-job";
 import { planShapeJob } from "@/shared/research/shape-job";
+import { planWeek } from "@/shared/research/week-plan";
 import type {
   PlanningMessage,
   PlanningReply,
@@ -18,8 +19,14 @@ if (Bun.isMainThread) {
   throw new Error("research-planning.worker must be spawned as a Worker");
 }
 
-const answerOf = (request: ResearchRequest): unknown =>
-  "job" in request ? planShapeJob(request) : planLensJob(request);
+const answerOf = (request: ResearchRequest): unknown => {
+  if (!("job" in request)) {
+    return planLensJob(request);
+  }
+  return request.job === "week"
+    ? planWeek(request.input)
+    : planShapeJob(request);
+};
 
 self.addEventListener(
   "message",

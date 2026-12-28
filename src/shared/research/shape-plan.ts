@@ -82,7 +82,7 @@ type Score = {
 };
 
 /** What a search looks for: the score of ADR 0056, or today's EXP alone. */
-export type ShapeGoal = "30 days" | "today";
+export type ShapeGoal = "30 days" | "7 days" | "today";
 
 /** The score of the account with other owners of its Grid squares. What
  *  Insight is worth is worked out once, for the present owners. It then grows
@@ -98,7 +98,10 @@ const scoreOf = (
       proven: true,
     };
   }
-  const { worth, proven } = insightWorth({ account, multiplier });
+  const { worth, proven } = insightWorth(
+    { account, multiplier },
+    goal === "7 days" ? 7 : HORIZON_DAYS
+  );
   const measure = (squares: readonly GridSquare[]) => {
     const placed = { ...account, squares };
     const rate = expPerHour(placed, multiplier).value;
