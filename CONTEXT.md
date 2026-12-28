@@ -29,6 +29,10 @@ _Avoid_: Main Auto, Auto (alone), daily job, daily task (that is one of the game
 What there is to do in the game now and what comes due next, by the **Save**. The dashboard shows it and the **Daily Auto** plays it.
 _Avoid_: To-do list, task list, backlog
 
+**Dashboard alert**:
+One line on the dashboard that something is worth a **Run**, with the **Runs** that clear it. Nothing plays it: the player starts them.
+_Avoid_: **Due entry** (that is the **Daily Auto**'s), notification, warning
+
 **Due entry**:
 One thing on the **Due list**, done by one **Script**. It is short and due as often as the **Save** says, or it is a **Daily step**.
 _Avoid_: Task, job (that is a part of what one **Script** does)
@@ -463,7 +467,7 @@ _Avoid_: Session (alone), Auto session
 
 **Untouched upgrades**:
 The levels of the **Minehead upgrades** as they were before the Minehead **Script** first bought one, counted with today's bonuses from outside **Minehead**. What **Minehead Auto**'s buying gained is the **Strength** now against the **Strength** these would give at the same moment.
-_Avoid_: baseline, old levels, **Untouched layout** (that is Research's), **Untouched board** (that is Construction's)
+_Avoid_: baseline, old levels, **Untouched board** (that is Construction's)
 
 **Minehead page**:
 The page of **Minehead** in the app: the next **Opponent** with the chance to beat it, what **Minehead Auto** would buy and play and why, how much **Mine Currency** the next **Minehead upgrade** is short of, its switches and one-use buttons, how to play by hand, and what is left to the player. It clicks nothing in the game itself.
@@ -484,7 +488,7 @@ One click on an **Observation**'s sparkles on its map: a random number that find
 _Avoid_: Dice, attempt
 
 **Observation trip**:
-The Research **Script** taking the active character to the map of a missing **Observation**, spending the day's **Observation rolls** there, and bringing it back.
+The Research **Script** taking the active character to the map of a missing **Observation**, and spending the day's **Observation rolls** there. It stays on the last map.
 _Avoid_: Travel, expedition
 
 **Lens**:
@@ -500,7 +504,7 @@ The level of one **Observation**, raised by the Optical Monocles on it.
 _Avoid_: Observation level, Knowledge
 
 **Lens plan**:
-Where every **Lens** should lie. **Research Auto**'s counts the Research EXP of the next 30 days; the one-use `lenses` mode's never lowers today's.
+Where every **Lens** should lie: together with the **Grid shapes**, the layout that earns the most Research EXP in the next 7 days when it is placed once and left alone.
 _Avoid_: Lens layout (that is where they lie now), optimizer
 
 **Research grid**:
@@ -528,40 +532,20 @@ What a **Grid square** level costs, earned mostly by levelling **Research**.
 _Avoid_: PTS, grid point
 
 **Buy order**:
-The fixed order in which **Research Auto** spends **Research Points** on **Grid squares** once the best **EXP squares** are bought. It is the same for every player.
+The fixed order in which the Research **Script** spends **Research Points** on **Grid squares** once the best **EXP squares** are bought. It is the same for every player.
 _Avoid_: tier list, wish list, route
 
 **Grid shape**:
 A shape the player drags over the **Research grid** to raise the bonus of every **Grid square** it touches. A square is raised by one shape at a time.
 _Avoid_: Plate, overlay
 
-**Research Auto**:
-The mode of the Research **Script** that does all of its jobs in turn, one **Research Cycle** per **Run**, until the player stops it. **Auto** alone always means the Sushi Station's.
-_Avoid_: Auto (alone), Research bot
-
-**Research Cycle**:
-One **Run** of **Research Auto** in which something was due: the **Observation trip**, the buys, the **Lenses** and the **Grid shapes**. The character stays where the last of them was done (ADR 0111). A **Run** that finds nothing due sends no input and is not one. **Cycle** alone always means the Sushi Station's.
-_Avoid_: Cycle (alone), visit, daily run
-
-**Investment**:
-The days in which **Research Auto**'s **Lenses** earn less Research EXP per hour than before, on purpose, since they collect **Insight** first. It ends when the rate is back, or when the one-use `lenses` mode places the **Lenses** for today.
-_Avoid_: Loss, dip
-
-**Untouched layout**:
-The **Lenses**, **Grid shapes**, **Grid squares** and found **Observations** as they were when **Research Auto** began, played on as if nobody changed them. The gain of **Research Auto** is what was really earned against what this would have earned in the same time.
-_Avoid_: baseline, old layout, control
-
 **Research page**:
-The app's page for the Research **Script**: what is due and why, one row per job of **Research Auto** with its switch, its reason, its gains and the button that runs it once, and the past **Research Cycles**. It clicks nothing in the game itself.
+The app's page for the Research **Script**: one row per job with what there is to do, why, what it gains, and the button that starts it. It clicks nothing in the game itself, and starts nothing by itself.
 _Avoid_: Advisor (that is the Sushi Station's), Research screen (that is the game's)
 
 **Research forecast**:
 What the app reckons the next 30 days earn in Research EXP, planned again every day, against the layout as it is left alone. It is modelled and moves with each day's plan, so its days are only "about". The first one of a **Research session** is kept.
 _Avoid_: Forecast (alone, that is a **Burst**'s), prediction, projection
-
-**Research session**:
-All the **Research Cycles** of one **Research Auto** **Queue item**, each with the summary it left. **Auto session** and **Cycle summary** stay the Sushi Station's.
-_Avoid_: Auto session, history
 
 ### Construction
 
@@ -668,7 +652,7 @@ _Avoid_: Auto session, history
 
 **Untouched board**:
 The **Cog board** and the **Side columns** as they lay before the Construction **Script** first moved a **Cog**, counted with today's levels and bonuses. The gain of **Construction Auto** is what the rates are against what this would give at the same moment.
-_Avoid_: baseline, old board, **Untouched layout** (that is Research's)
+_Avoid_: baseline, old board
 
 **Construction page**:
 The page that shows the **Cog board**, the **Flags**, the **Buildings** and the new **Cogs** as the **Save** has them, with one row per job of **Construction Auto**: its switch, its reason, its gain and the button that runs it once. Below them are the **Cog hunt**, what comes later and the past **Construction Cycles**. It clicks nothing in the game itself.
