@@ -14,7 +14,7 @@ import type { LensPlanState } from "./use-lens-plan";
 const MAIN = {
   seen: null,
   tripButton: null,
-  buyButton: () => null,
+  buyButton: null,
   lensesButton: null,
   shapesButton: null,
   read: null,

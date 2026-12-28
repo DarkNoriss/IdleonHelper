@@ -3,6 +3,10 @@
 // seconds, and Stop would wait for it.
 
 import type {
+  BuyPlan,
+  BuyPlanInput,
+} from "../../../../shared/research/buy-plan";
+import type {
   LensJob,
   LensJobRequest,
 } from "../../../../shared/research/lens-job";
@@ -21,7 +25,14 @@ import {
 export const PLANNING_WORKER_FILE = "research-planning.worker.js";
 
 /** All that the worker answers. */
-export type ResearchRequest = LensJobRequest | ShapeJobRequest | WeekRequest;
+export type ResearchRequest =
+  | LensJobRequest
+  | ShapeJobRequest
+  | BuysRequest
+  | WeekRequest;
+
+/** Asks what the Research Points go to (#790). */
+export type BuysRequest = { job: "buys"; input: BuyPlanInput };
 
 /** Asks for the best layout over 7 days (#787). */
 export type WeekRequest = { job: "week"; input: ShapePlanInput };
@@ -44,6 +55,15 @@ export const createShapePlanning = (
   options: Options
 ): PlanningThread<ShapeJobRequest, ShapeJob> =>
   createPlanningThread<ShapeJobRequest, ShapeJob>({
+    ...options,
+    answerInPlace: null,
+  });
+
+/** The same worker, for the `buy` mode. */
+export const createBuyPlanning = (
+  options: Options
+): PlanningThread<BuysRequest, BuyPlan> =>
+  createPlanningThread<BuysRequest, BuyPlan>({
     ...options,
     answerInPlace: null,
   });

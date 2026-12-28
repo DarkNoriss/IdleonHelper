@@ -11,10 +11,12 @@ import {
   type Owners,
   withOwners,
 } from "../../../../shared/research/shape-job";
+import { CLOUD_WRITE_INTERVAL_MS } from "../../../../shared/save-lag";
 import type { GridShape, Lens, ResearchData } from "../../../../types/research";
 import type { Whereabouts } from "../../../../types/whereabouts";
 import type { RunSave } from "../../../save/run-save";
 import type { SaveSnapshot } from "../../../save/save-holder";
+import type { AwayLog } from "../../_shared/away/away";
 import type { BuyMemory } from "./buy-memory";
 import type { LensMemory } from "./lens-memory";
 import type { ResearchTripMemory } from "./memory";
@@ -67,6 +69,7 @@ const lensesOwned = (account: ResearchAccount): number =>
 type ResearchNowDeps = {
   save: RunSave;
   now: () => number;
+  log: AwayLog;
   memories: Memories;
 };
 
@@ -74,7 +77,7 @@ export type ResearchNow = ReturnType<typeof followResearch>;
 
 /** Research from a Save on; `newer` takes the ones that follow. */
 const followResearch = (
-  { save, now, memories }: ResearchNowDeps,
+  { save, now, log, memories }: ResearchNowDeps,
   first: SaveSnapshot,
   start: Saved
 ) => {
@@ -129,6 +132,43 @@ const followResearch = (
     };
   };
 
+  /** Whether the Save, and what this Run saw, say where everything is: not
+   *  while an earlier Run sent input that the Save cannot show. */
+  const isSure = (): boolean =>
+    lensesNow().sure &&
+    layoutNow().sure &&
+    buys.isSure(character, builtAt) &&
+    trips.isSure(builtAt);
+  /** The first time a Save can show all that was done. */
+  const shownFrom = (): number =>
+    Math.max(
+      lenses.shownFrom(),
+      shapes.shownFrom(character),
+      buys.shownFrom(character),
+      trips.shownFrom()
+    );
+  /** Waits for a Save from after `after`; false when none came. */
+  const newerSave = async (
+    after: number,
+    timeoutMs: number
+  ): Promise<boolean> => {
+    const deadline = now() + timeoutMs;
+    const from = Math.max(after, builtAt);
+    for (let since = from; now() < deadline;) {
+      const newer = await save.waitForNewer(since, {
+        timeoutMs: deadline - now(),
+      });
+      if (newer === null) {
+        return false;
+      }
+      since = newer.receivedAt;
+      if (take(newer, from)) {
+        return true;
+      }
+    }
+    return false;
+  };
+
   return {
     character,
     /** The Save alone. */
@@ -149,42 +189,28 @@ const followResearch = (
         0,
         lensesOwned(accountWith(layoutNow().owners)) - saved.lenses.length
       ),
-    /** Whether the Save, and what this Run saw, say where everything is: not
-     *  while an earlier Run sent input that the Save cannot show. */
-    isSure: (): boolean =>
-      lensesNow().sure && layoutNow().sure && buys.isSure(character, builtAt),
-    /** The first time a Save can show all that was done. */
-    shownFrom: (): number =>
-      Math.max(
-        lenses.shownFrom(),
-        shapes.shownFrom(character),
-        buys.shownFrom(character)
-      ),
-    /** Waits for a Save from after `after`; false when none came. */
-    newer: async (after: number, timeoutMs: number): Promise<boolean> => {
-      const deadline = now() + timeoutMs;
-      const from = Math.max(after, builtAt);
-      for (let since = from; now() < deadline;) {
-        const newer = await save.waitForNewer(since, {
-          timeoutMs: deadline - now(),
-        });
-        if (newer === null) {
-          return false;
-        }
-        since = newer.receivedAt;
-        if (take(newer, from)) {
-          return true;
-        }
+    isSure,
+    shownFrom,
+    newer: newerSave,
+    /** Waits for a Save that shows what earlier Runs did, when the last one
+     *  cannot; false when none came. */
+    makeSure: async (): Promise<boolean> => {
+      if (isSure()) {
+        return true;
       }
-      return false;
+      log(
+        "info",
+        "the last Save is older than what an earlier Run did: wait for a newer one, at most 5 minutes"
+      );
+      return newerSave(shownFrom(), CLOUD_WRITE_INTERVAL_MS);
     },
   };
 };
 
 /** Research as a new Run finds it, or why the Save does not tell. */
 export const researchNow = (deps: ResearchNowDeps): ResearchNow | string => {
-  const { lenses, shapes, buys } = deps.memories;
-  for (const memory of [lenses, shapes, buys]) {
+  const { trips, buys, lenses, shapes } = deps.memories;
+  for (const memory of [trips, buys, lenses, shapes]) {
     memory.newRun();
   }
   const first = deps.save.latest();

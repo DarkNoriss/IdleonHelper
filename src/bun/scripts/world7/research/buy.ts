@@ -1,7 +1,9 @@
-// The `buy` mode (#413): spends Research Points on the Grid squares of the
-// list the page showed when its button was pressed, one level at a time and
-// nothing else. The list is the plan's, whose order is one table
-// (`src/shared/research/buy-order.ts`); this file orders and adds nothing.
+// The `buy` mode (#413, #790): spends the Research Points on the Grid squares,
+// one level at a time. It plans its list itself, in the planning worker, from
+// the points on screen and by the 30-day score and the one Buy order
+// (`src/shared/research/buy-order.ts`), and buys that and nothing else. It takes
+// nothing from the page or from an earlier Run, but waits for a newer Save when
+// the last one cannot show what an earlier Run did.
 //
 // A point cannot be taken back, so UPGRADE is clicked only right after the
 // screen said that the listed square is selected, one level below the listed
@@ -10,14 +12,21 @@
 // lose a click (#292): UPGRADE is clicked again only after both reads said
 // that nothing was bought.
 
-import { pointsToSpend } from "../../../../shared/research/buy-plan";
+import {
+  type BuyPlan,
+  type BuyPlanInput,
+  pointsToSpend,
+} from "../../../../shared/research/buy-plan";
 import { wasLensPlaced } from "../../../../shared/research/due";
+import { assumedMultiplier } from "../../../../shared/research/lens-plan";
 import { owned, type ResearchAccount } from "../../../../shared/research/rules";
 import { SQUARES, squareAt } from "../../../../shared/research/tables";
 import { openWorlds } from "../../../../shared/research/trip";
+import { CLOUD_WRITE_INTERVAL_MS } from "../../../../shared/save-lag";
 import type { ResearchBuy } from "../../../../types/scripts";
 import type { RunSave } from "../../../save/run-save";
 import { FrozenFrames } from "../../_shared/back-off";
+import { SAVE_TRAVEL_MS } from "../../_shared/save-age";
 import {
   nameOnScreen,
   readSquare,
@@ -32,7 +41,11 @@ import { RESEARCH_WORLD, type VisitDeps, visitResearch } from "./visit";
 
 export type BuyWorkDeps = VisitDeps & { memories: Memories };
 
-export type BuysDeps = BuyWorkDeps & { save: RunSave };
+export type BuysDeps = BuyWorkDeps & {
+  save: RunSave;
+  /** Plans the buys, off the main thread (ADR 0014). */
+  plan: (input: BuyPlanInput) => Promise<BuyPlan>;
+};
 
 const POLL_MS = 150;
 /** How long the screen may take to show what a click did. */
@@ -48,36 +61,13 @@ const stepText = ({ square, level }: ResearchBuy): string =>
 const pointsText = (points: number): string =>
   `${points} Research Point${points === 1 ? "" : "s"}`;
 
-/** Why a list is none the plan could have made; null when it may be one. Each
- *  level of a square follows the one before it. */
-const listProblem = (list: readonly ResearchBuy[]): string | null => {
-  const levels = new Map<number, number>();
-  for (const { square, level } of list) {
-    const info = SQUARES.get(square);
-    if (info === undefined) {
-      return `square ${square} is none this app knows`;
-    }
-    const before = levels.get(square);
-    if (
-      !Number.isInteger(level) ||
-      level < 1 ||
-      level > info.maxLevel ||
-      (before !== undefined && level !== before + 1)
-    ) {
-      return `level ${level} of ${squareAt(square)} does not follow`;
-    }
-    levels.set(square, level);
-  }
-  return null;
-};
-
 /** What the screen shows with no square selected. */
 type Count = { points: number; researchLevel: number };
 
 /** What buying needs on the open Research screen. `bought` says what it did,
  *  also after a failure. */
-export const createBuyWork = (
-  deps: BuyWorkDeps,
+const createBuyWork = (
+  deps: BuysDeps,
   research: ResearchNow,
   /** Opens the Research screen, whatever is open. */
   open: () => Promise<void>
@@ -202,26 +192,66 @@ export const createBuyWork = (
   /** A buy whose UPGRADE is on its way, or did what is not known yet. */
   let unsettled: ResearchBuy | null = null;
 
-  /** Makes sure that no point was spent since the last Save. Bonuses that
-   *  count as 0 only hide points, so the Save's number is the least there is. */
-  const checkPoints = ({ points, researchLevel }: Count): void => {
-    const least = pointsOf(account, researchLevel);
-    if (points < least) {
-      throw new ScreenDisagrees(
-        `the screen has ${pointsText(points)} left and the last Save ${least}: some were spent since`
+  const count = async (): Promise<Count> => {
+    const seen = await until(readCount);
+    if (seen === null) {
+      throw new Error(
+        "the Research Points left do not read on the Research screen"
       );
     }
-    if (owned(account).missing.length > 0) {
-      log(
-        "info",
-        `${pointsText(points)} left on screen; how many the Save has is not known`
-      );
-    } else if (points > least) {
-      log(
-        "info",
-        `${pointsText(points)} left on screen, ${points - least} more than in the last Save: only the list is bought`
-      );
+    return seen;
+  };
+
+  /** The points on screen, with a Save that says what they were spent on:
+   *  bonuses that count as 0 only hide points, so the Save's number is the
+   *  least there is, and fewer were spent since. */
+  const countNow = async (): Promise<Count> => {
+    let seen = await count();
+    const least = () => pointsOf(account, seen.researchLevel);
+    const lacks = () =>
+      `the screen has ${pointsText(seen.points)} left and the last Save ${least()}: some were spent since`;
+    if (seen.points < least()) {
+      log("info", `${lacks()}. Wait for a newer Save, at most 5 minutes`);
+      if (
+        await research.newer(now() + SAVE_TRAVEL_MS, CLOUD_WRITE_INTERVAL_MS)
+      ) {
+        account = research.account();
+        seen = await count();
+      }
+      if (seen.points < least()) {
+        throw new ScreenDisagrees(lacks());
+      }
     }
+    log("info", `${pointsText(seen.points)} left on screen`);
+    return seen;
+  };
+
+  /** What the points on screen go to. */
+  const listFor = async ({
+    points,
+    researchLevel,
+  }: Count): Promise<ResearchBuy[]> => {
+    if (points < 1) {
+      log("info", "nothing bought: no Research Point is left on screen");
+      return [];
+    }
+    const known = { ...account, level: researchLevel };
+    const { buys, passedOver } = await deps.plan({
+      account: known,
+      multiplier: assumedMultiplier(known, null),
+      additiveMeasured: false,
+      points,
+    });
+    if (buys.length === 0) {
+      log(
+        "info",
+        `nothing bought: ${passedOver.length > 0 ? "no Grid square left is known to do something yet" : "every Grid square is bought"}`
+      );
+      return [];
+    }
+    const list = buys.map(({ square, level }) => ({ square, level }));
+    log("info", `the list: ${list.map(stepText).join(", ")}`);
+    return list;
   };
 
   /** Clicks UPGRADE with the square selected; the level the panel then has. */
@@ -300,14 +330,11 @@ export const createBuyWork = (
     }
   };
 
-  const buyList = async (list: readonly ResearchBuy[]): Promise<void> => {
-    let count = await until(readCount);
-    if (count === null) {
-      throw new Error(
-        "the Research Points left do not read on the Research screen"
-      );
-    }
-    let isChecked = false;
+  const buyList = async (
+    list: readonly ResearchBuy[],
+    first: Count
+  ): Promise<void> => {
+    let count = first;
     for (const step of list) {
       const { square, level } = step;
       const seen = await select(square);
@@ -319,26 +346,27 @@ export const createBuyWork = (
       }
       if (seen.level !== level - 1) {
         throw new ScreenDisagrees(
-          `${squareAt(square)} is at level ${seen.level}, so level ${level} is not its next: the list is old`
+          `${squareAt(square)} is at level ${seen.level}, so level ${level} is not its next: the last Save is old`
         );
       }
       if (count.points < 1) {
         log("info", `no Research Point is left for ${stepText(step)}`);
         return;
       }
-      if (!isChecked) {
-        checkPoints(count);
-        isChecked = true;
-      }
       count = await buy(step, count);
     }
   };
 
   return {
-    /** Buys the list in its order. */
-    buy: async (list: readonly ResearchBuy[]): Promise<void> => {
+    /** Plans the list for the points on screen, and buys it in its order. */
+    buy: async (): Promise<void> => {
+      const first = await countNow();
+      const list = await listFor(first);
+      if (list.length === 0) {
+        return;
+      }
       try {
-        await buyList(list);
+        await buyList(list, first);
       } finally {
         if (unsettled !== null) {
           log(
@@ -355,16 +383,8 @@ export const createBuyWork = (
   };
 };
 
-export const runBuys = async (
-  deps: BuysDeps,
-  list: readonly ResearchBuy[]
-): Promise<void> => {
-  const { log, memories } = deps;
-
-  const problem = Array.isArray(list) ? listProblem(list) : "it is no list";
-  if (problem !== null) {
-    throw new Error(`nothing bought: the list is not valid, ${problem}`);
-  }
+export const runBuys = async (deps: BuysDeps): Promise<void> => {
+  const { log } = deps;
   const research = researchNow(deps);
   if (typeof research === "string") {
     log("warn", `nothing bought: ${research}`);
@@ -373,27 +393,23 @@ export const runBuys = async (
 
   const nothingToDo = (): string | null => {
     const account = research.account();
-    if (list.length === 0) {
-      return "the list is empty";
-    }
     if (!wasLensPlaced(account)) {
       return "no Lens lies on an Observation yet, and the game sells no Grid square before the first one does";
-    }
-    if (
-      list.every(
-        ({ square, level }) => (account.squares[square]?.level ?? 0) >= level
-      )
-    ) {
-      return "every level on the list is bought already, by the last Save";
     }
     if (openWorlds(research.saved().whereabouts) < RESEARCH_WORLD) {
       return "World 7 is not open to the active character";
     }
-    return pointsToSpend(account, memories.buys.hidden(research.character)) ===
-      0
+    return pointsToSpend(account) === 0
       ? "no Research Point is left, by the last Save"
       : null;
   };
+  if (!(await research.makeSure())) {
+    log(
+      "warn",
+      "nothing bought: no newer Save came in 5 minutes to show what an earlier Run did"
+    );
+    return;
+  }
   const reason = nothingToDo();
   if (reason !== null) {
     log("info", `nothing bought: ${reason}`);
@@ -403,6 +419,6 @@ export const runBuys = async (
   await visitResearch(
     deps,
     { whereabouts: research.saved().whereabouts },
-    (reopen) => createBuyWork(deps, research, reopen).buy(list)
+    (reopen) => createBuyWork(deps, research, reopen).buy()
   );
 };

@@ -19,17 +19,16 @@ const Research = () => {
       <PageHead path="world-7 / research" title="research" />
       <ResearchPage
         additive={additive}
-        buyButton={(list) => (
+        buyButton={
           <RunBtn
             argsMatch={([mode]) => mode === "buy"}
-            disabled={list.length === 0}
-            getArgs={() => ["buy", list]}
+            getArgs={() => ["buy"]}
             isDevDefault={false}
             label={BUY_LABEL}
             scriptId="world7.research.research"
             small
           />
-        )}
+        }
         hidden={hidden}
         lensesButton={
           <RunBtn

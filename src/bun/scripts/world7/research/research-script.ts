@@ -13,6 +13,7 @@ import { log, memories, researchAfterRestart } from "./app-memory";
 import { runBuys } from "./buy";
 import { runLenses } from "./lenses";
 import {
+  createBuyPlanning,
   createResearchPlanning,
   createShapePlanning,
   PLANNING_WORKER_FILE,
@@ -63,9 +64,18 @@ export default defineScript<ResearchArgs, undefined>({
       case "observations":
         await runObservationTrip(run);
         return undefined;
-      case "buy":
-        await runBuys(run, args[1]);
+      case "buy": {
+        const planning = createBuyPlanning(thread);
+        try {
+          await runBuys({
+            ...run,
+            plan: (input) => planning.answer({ job: "buys", input }, token),
+          });
+        } finally {
+          planning.dispose();
+        }
         return undefined;
+      }
       case "lenses": {
         const planning = createResearchPlanning(thread);
         try {

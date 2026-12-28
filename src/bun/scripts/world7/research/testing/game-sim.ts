@@ -13,6 +13,7 @@ import {
 import type {
   ResearchAdditive,
   ResearchRate,
+  ResearchTripState,
 } from "../../../../../types/scripts";
 import type { Point, ReadTextRequest } from "../../../../game/game";
 import type { RunSave } from "../../../../save/run-save";
@@ -325,9 +326,12 @@ export const createSim = (
   const published: {
     rate: ResearchRate | null;
     additive: ResearchAdditive | null;
-  } = { rate: null, additive: null };
+    trip: ResearchTripState | null;
+  } = { rate: null, additive: null, trip: null };
   const memories: Memories = {
-    trips: createTripMemory(),
+    trips: createTripMemory((trip) => {
+      published.trip = trip;
+    }),
     buys: createBuyMemory(),
     lenses: createLensMemory((rate) => {
       published.rate = rate;

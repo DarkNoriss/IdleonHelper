@@ -377,6 +377,18 @@ describe("sparkles that do not come into view", () => {
   });
 });
 
+describe("a later Run", () => {
+  test("goes by its own Save, not by what an earlier one did not see", async () => {
+    const run = sim({ missing: [27], hidden: [163] });
+    await runObservationTrip(run.deps);
+    expect(run.state.teleportedTo).toHaveLength(1);
+    expect(run.published.trip!.notSeen).toHaveLength(1);
+    await runObservationTrip(run.deps);
+    expect(run.state.teleportedTo.length).toBeGreaterThan(1);
+    expect(run.published.trip!.notSeen).toHaveLength(1);
+  });
+});
+
 describe("no trip", () => {
   const silent = async (run: ReturnType<typeof sim>): Promise<string> => {
     await runObservationTrip(run.deps);
@@ -392,11 +404,16 @@ describe("no trip", () => {
     );
   });
 
-  test("a second press after the last roll, though the Save is still old", async () => {
+  test("after an earlier Run's rolls before a Save shows them", async () => {
     const run = sim();
     await runObservationTrip(run.deps);
     const sent = run.input().length;
     run.saveSays({ rolls: 3 });
+    await runObservationTrip(run.deps);
+    expect(run.input()).toHaveLength(sent);
+    expect(run.logs.at(-1)).toContain("no newer Save came in 5 minutes");
+    run.saveSays({ rolls: 0 });
+    run.saves.push(60_000);
     await runObservationTrip(run.deps);
     expect(run.input()).toHaveLength(sent);
     expect(run.logs.at(-1)).toBe("info: no trip: no roll left today");

@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { useTickingAge } from "@/hooks/use-ticking-age";
 import type { ResearchJob } from "@/shared/research/due";
 import type { ResearchHiddenPoints, ResearchTripState } from "@/types/scripts";
-import { BuyAction, type BuyButton } from "./buy-action";
+import { BuyAction } from "./buy-action";
 import { BuyBoard } from "./buy-row";
 import { buyRowText } from "./buy-words";
 import { DueLine } from "./due-line";
@@ -83,7 +83,7 @@ export type Planned = {
 
 type Buttons = {
   tripButton: ReactNode;
-  buyButton: BuyButton;
+  buyButton: ReactNode;
   lensesButton: ReactNode;
   shapesButton: ReactNode;
 };

@@ -3,6 +3,7 @@
 // should say after each, asked by `planning-thread.ts` so the Bun main thread
 // stays free to hear Stop.
 import { errorMessage } from "@/shared/error-message";
+import { planBuys } from "@/shared/research/buy-plan";
 import { planLensJob } from "@/shared/research/lens-job";
 import { planShapeJob } from "@/shared/research/shape-job";
 import { planWeek } from "@/shared/research/week-plan";
@@ -23,9 +24,14 @@ const answerOf = (request: ResearchRequest): unknown => {
   if (!("job" in request)) {
     return planLensJob(request);
   }
-  return request.job === "week"
-    ? planWeek(request.input)
-    : planShapeJob(request);
+  switch (request.job) {
+    case "week":
+      return planWeek(request.input);
+    case "buys":
+      return planBuys(request.input);
+    case "shapes":
+      return planShapeJob(request);
+  }
 };
 
 self.addEventListener(

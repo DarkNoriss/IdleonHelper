@@ -73,12 +73,10 @@ export type GivenShapeLayout = { x: number; y: number }[];
 
 /** The Research Script's modes with their args; `observations` makes one
  *  Observation trip, `lenses` places the Lenses once, `shapes` the Grid shapes,
- *  and `buy` buys the list it is given, in its order and nothing else. Each
- *  runs once: nothing of Research starts by itself (ADR 0113). */
+ *  and `buy` plans what the Research Points go to and buys that. Each runs once: nothing of Research starts by itself (ADR 0113). */
 export type ResearchArgs =
-  | ["observations" | "lenses"]
-  | ["shapes", GivenShapeLayout?]
-  | ["buy", readonly ResearchBuy[]];
+  | ["observations" | "buy" | "lenses"]
+  | ["shapes", GivenShapeLayout?];
 
 /** A Building, by its index, and the level up to which its levels may be paid,
  *  one after another. */

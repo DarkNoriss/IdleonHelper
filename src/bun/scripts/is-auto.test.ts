@@ -43,7 +43,7 @@ test.each([
   [["shapes"]],
   [["finish"]],
   [["play"]],
-  [["buy", []]],
+  [["buy"]],
 ])("nothing comes back with the args %j", (args) => {
   expect(autosAmong(args)).toEqual([]);
 });

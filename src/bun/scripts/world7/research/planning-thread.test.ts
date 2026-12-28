@@ -2,6 +2,7 @@
 // without a clock (ADR 0043): a spy counts what the main thread plans.
 
 import { afterAll, describe, expect, spyOn, test } from "bun:test";
+import * as buyModule from "../../../../shared/research/buy-plan";
 import * as jobModule from "../../../../shared/research/lens-job";
 import type { LensJobRequest } from "../../../../shared/research/lens-job";
 import * as shapeJobModule from "../../../../shared/research/shape-job";
@@ -18,6 +19,7 @@ import {
   OperationCancelledError,
 } from "../../../utils/cancellation-token";
 import {
+  createBuyPlanning,
   createResearchPlanning,
   createShapePlanning,
   createWeekPlanning,
@@ -116,6 +118,27 @@ describe("the Grid shape planning off the Bun main thread", () => {
     );
     expect(job.moves).toHaveLength(2);
   });
+});
+
+test("the buys are planned off the thread, as in place", async () => {
+  const input = {
+    account: withFewFound(KNOWN),
+    multiplier: MULTIPLIER,
+    additiveMeasured: false,
+    points: 3,
+  };
+  const inPlace = buyModule.planBuys(input);
+  const spy = spyOn(buyModule, "planBuys");
+  const buys = createBuyPlanning(options);
+  try {
+    expect(
+      await buys.answer({ job: "buys", input }, createCancellationToken())
+    ).toEqual(inPlace);
+    expect(spy).not.toHaveBeenCalled();
+  } finally {
+    spy.mockRestore();
+    buys.dispose();
+  }
 });
 
 test("the best layout is planned off the thread, as in place", async () => {

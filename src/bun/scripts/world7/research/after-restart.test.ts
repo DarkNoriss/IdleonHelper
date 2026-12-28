@@ -132,6 +132,9 @@ describe("the Save of the restarted game", () => {
     restart();
     saves.push(MIN);
     await run();
+    // One that shows the rolls of that Run.
+    saves.push(MIN);
+    await deps.save.waitForNewer(deps.now(), { timeoutMs: 2 * MIN });
     const start = deps.now();
     expect(await run()).toBe("played");
     expect(deps.now()).toBe(start);

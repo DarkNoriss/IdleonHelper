@@ -5,7 +5,8 @@
 //
 // A roll cannot be taken back, so one is sent only while the panel of the
 // Observation expected is in view with a roll left, and never again before the
-// last one is accounted for.
+// last one is accounted for. A trip goes by its Save and the panel; of an
+// earlier Run it knows only that a newer Save has to show its rolls (#790).
 
 import { OBSERVATIONS } from "../../../../shared/research/tables";
 import {
@@ -155,7 +156,8 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
     return answer;
   };
 
-  /** Settles the last roll of an earlier Run and says why there is no trip to
+  /** Settles the last roll of an earlier Run, or waits for the Save that shows
+   *  what it did, and says why there is no trip to
    *  make; null when there is one. */
   const prepare = async (): Promise<string | null> => {
     let plan = missingFrom(whereabouts().currentMap);
@@ -167,6 +169,20 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       );
       if ((await settleRoll(open)) === null) {
         return "no Save says yet what became of the last roll";
+      }
+      plan = missingFrom(whereabouts().currentMap);
+    }
+    if (
+      open === null &&
+      nothingToDo(plan) === null &&
+      !memory.isSure(research.builtAt())
+    ) {
+      log(
+        "info",
+        "the last Save is older than what an earlier Run did: wait for a newer one, at most 5 minutes"
+      );
+      if (!(await research.newer(memory.shownFrom(), NEWER_SAVE_MS))) {
+        return "no newer Save came in 5 minutes to show what an earlier Run did";
       }
       plan = missingFrom(whereabouts().currentMap);
     }

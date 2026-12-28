@@ -14,7 +14,7 @@ import {
 import { lensSum } from "@/shared/research/rules";
 import { OBSERVATIONS, SQUARES } from "@/shared/research/tables";
 import * as planModule from "@/shared/research/week-plan";
-import type { ResearchBuy, ResearchTripState } from "@/types/scripts";
+import type { ResearchTripState } from "@/types/scripts";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
 import { BUY_LABEL } from "./buy-action";
 import { readGlance } from "./glance";
@@ -60,12 +60,7 @@ const atLevel = (level: number, character = 2) => {
 const MAIN = {
   seen: null,
   tripButton: createElement("button", null, TRIP_LABEL),
-  buyButton: (list: readonly ResearchBuy[]) =>
-    createElement(
-      "button",
-      { "data-list": list.map((buy) => `${buy.square}:${buy.level}`).join() },
-      BUY_LABEL
-    ),
+  buyButton: createElement("button", null, BUY_LABEL),
   lensesButton: createElement("button", null, LENSES_LABEL),
   shapesButton: null,
   read: null,
@@ -548,27 +543,19 @@ describe("the buys", () => {
     ]);
   });
 
-  it("go to the button as they are listed, level by level", () => {
-    const html = withPoints(4);
-    expect(html).toContain('data-list="48:1,71:2,129:2,129:3"');
-    expect(text(html)).toContain("a point cannot be taken back");
-    expect(text(html)).toContain(
-      "buys the 4 levels of this row in their order, and nothing else"
+  it("are what the button would buy by this Save, and planned again by the Script", () => {
+    const page = text(withPoints(4));
+    expect(page).toContain("a point cannot be taken back");
+    expect(page).toContain(
+      "by this Save it would buy the 4 levels of this row in their order. The Script plans the list again, from the Research Points on screen"
     );
   });
 
-  it("give the button nothing while they are planned, or with no point", () => {
-    for (const html of [render(saveText(), "buy"), withPoints(0)]) {
-      expect(html).toContain('data-list=""');
-      expect(text(html)).toContain("nothing to buy");
-    }
-  });
-
-  it("say that the points on screen decide when the Save does not say them", () => {
-    const html = render(saveText(), "buy", { plan: planned() });
-    expect(text(html)).toContain(
-      "buys the 10 levels of this row in their order, as far as the Research Points on screen go, and nothing else"
+  it("say so while they are planned, or with no point", () => {
+    expect(text(render(saveText(), "buy"))).toContain(
+      "The Script plans the list itself"
     );
+    expect(text(withPoints(0))).toContain("nothing to buy by this Save");
   });
 
   it("give each reason a line of its own", () => {
