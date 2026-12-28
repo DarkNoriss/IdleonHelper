@@ -17,6 +17,8 @@ Run `bun run test:perf` when a change touches a planner, solver, optimizer, simu
 
 The bound on the **Cog board** plan is a multiple of a calibration timed in the same run, not a fixed time (ADR 0080).
 
+The **Grid shape** plan of the largest account (`src/shared/research/shape-plan.perf.test.ts`) is bounded by its steps, not by a time (#783). The test counts with spies, so the planner has no hook for it: the grids scored, the searches for the best **Lenses**, the moves played and the places looked at. Each may be at most half as much again as was counted when the bound was set. The same planner on the same account takes the same steps on any machine under any load. The time is printed and bounds nothing. Two limits: a step that itself becomes slower is not seen, and neither are the layouts tried inside one search for the best Lenses, which has a count limit of its own and a perf test beside it. Whoever changes the planner on purpose counts again and moves the bound in the same change.
+
 ## Why
 
 On main d2f0528 the suite took 103-107 s, 860 tests in 77 files, half of it in four Sushi Station files that planned full **Boards** again and again. Tests bounding a full **Board**'s plan at 5 s took 3-4 s alone. They failed under any load (6 failures in one run at 19 % CPU, none in the next two), and every building agent then re-ran files alone and on main to tell a flake from a defect.
