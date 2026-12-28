@@ -543,10 +543,6 @@ _Avoid_: Plate, overlay
 The app's page for the Research **Script**: one row per job with what there is to do, why, what it gains, and the button that starts it. It clicks nothing in the game itself, and starts nothing by itself.
 _Avoid_: Advisor (that is the Sushi Station's), Research screen (that is the game's)
 
-**Research forecast**:
-What the app reckons the next 30 days earn in Research EXP, planned again every day, against the layout as it is left alone. It is modelled and moves with each day's plan, so its days are only "about". The first one of a **Research session** is kept.
-_Avoid_: Forecast (alone, that is a **Burst**'s), prediction, projection
-
 ### Construction
 
 **Construction**:

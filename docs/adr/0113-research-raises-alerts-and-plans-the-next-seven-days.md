@@ -15,7 +15,7 @@ The owner decided it (#781):
 A **Dashboard alert** is plain data: its id, its words, and the **Runs** that clear it, each as a Script id with its args, in the order to play them. Whoever starts Scripts from alerts later needs to know nothing of Research. The main process works them out in the Research planning worker at every new **Save**, and again when a Script learned something the **Save** does not show. Until then the dashboard says "checking".
 
 1. **Research Points to spend**: a point is free, and a **Grid square** can take it.
-2. **Lenses or Grid shapes need a move**: another layout earns at least 2 % more over the next 7 days. It names the part that moves, or both.
+2. **Lenses or Grid shapes need a move**: another layout earns at least 2 % more over the next 7 days. It names the part that moves, or both, and the present gain. **Raised at 2 %, it stands until the gain is below 1 %**, so its text can say 1.8 %.
 3. **Observations**: a roll is left today, and a missing **Observation** can be reached.
 
 An alert is raised only when its Runs can clear it. A point that no square takes, or sparkles that did not come into view today, raise none: a player would start a Run for nothing, and a general Auto would do so for ever. After a Run moved, bought or rolled, its alert waits for a **Save** written after that.
@@ -34,6 +34,8 @@ A prototype on the known account (branch `prototype/research-seven-days`; modell
 
 ## Considered
 
+- **A plain 2 % limit.** Rejected: from about day 6 the gain swings around 2 %, and the alert would come and go.
+- **The 30-day forecast on the Research page**, or a 7-day one. Removed: it counted on **Lenses** planned again every day. Each row says what its move gains in 7 days.
 - **Until the next Research level**, not a week. Rejected: that time changes with every **Save**.
 - **The 7 days planned again every day**, as ADR 0056 did over 30. Rejected: it counts on moves that nobody makes.
 - **Alerts as rows of the Due list.** Rejected: the **Daily Auto** plays those (ADR 0092), and nothing plays an alert yet.
@@ -44,9 +46,7 @@ A prototype on the known account (branch `prototype/research-seven-days`; modell
 - The first days no longer cost EXP. What an **Investment** gained after a month (+30 % at day 30, modelled) is given up.
 - The **Grid squares** are still bought by the 30-day score: a bought square stays for good.
 - A Run plans anew. What stays between Runs is only what a **Save** cannot show yet: when the last drag, buy or roll was sent, and a roll with no answer. It makes a Run wait for a newer **Save**, and plans nothing.
+- That an alert stands is not kept over an app start: between 1 and 2 % it is gone after one.
+- The **Runs** of an alert hold only args that anyone can pass as they are, so the `buy` job plans its own list.
 - A Script that fails is not tried again. The next **Save** raises its alert again when it is still needed.
 - The Research step leaves the **Due list** and the **Daily Auto**. An entry of Research Auto kept from an earlier version is never started.
-
-## Open
-
-An alert raised at 2 % and dropped below 2 % flickers from about day 6 on (see the prototype). Whether it stands until the gain falls below 1 % is asked on #781.
