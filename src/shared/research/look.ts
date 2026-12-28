@@ -6,12 +6,8 @@
 import { parseResearch } from "@/parsers/research";
 import { parseWhereabouts } from "@/parsers/whereabouts";
 import type { RawJson } from "@/types/raw-json";
-import type {
-  ResearchAdditive,
-  ResearchHiddenPoints,
-  ResearchRate,
-  ResearchTripState,
-} from "@/types/scripts";
+import type { Lens, LensKind } from "@/types/research";
+import type { ResearchHiddenPoints, ResearchTripState } from "@/types/scripts";
 import type { Whereabouts } from "@/types/whereabouts";
 import { planBuys, pointsToSpend } from "./buy-plan";
 import { wasLensPlaced } from "./due";
@@ -22,14 +18,14 @@ import {
   savedResearch,
   seenNow,
 } from "./due-now";
+import { isOutOfReach, middleOf } from "./lens-moves";
+import { PLAN_MULTIPLIER } from "./lens-plan";
 import { owned } from "./rules";
-import { openWorlds, RESEARCH_WORLD } from "./trip";
+import { canGetToDesk } from "./trip";
 import { type LayoutPart, planWeek } from "./week-plan";
 
 /** What the Scripts saw in the game and a Save does not say. */
 export type ResearchSeen = {
-  rate: ResearchRate | null;
-  additive: ResearchAdditive | null;
   hidden: ResearchHiddenPoints | null;
   trip: ResearchTripState | null;
 };
@@ -44,7 +40,9 @@ export type ResearchLook = {
   observations: { rolls: number; reachable: readonly number[] } | null;
   /** The best layout, when it is not the present one, however little it gains
    *  over the 7 days; `gain` is null when nothing is earned without it. */
-  layout: { gain: number | null; parts: readonly LayoutPart[] } | null;
+  layout: { gain: number | null; order: readonly LayoutPart[] } | null;
+  /** Lenses that no Script can move, with their middle on the Frame. */
+  outOfReach: readonly { kind: LensKind; x: number; y: number }[];
 };
 
 export type ResearchLookRequest = {
@@ -62,16 +60,17 @@ const NOTHING: ResearchLook = {
   points: null,
   observations: null,
   layout: null,
+  outOfReach: [],
 };
 
 /** The look at a Save that is parsed. */
 export const lookAt = (
   save: SavedResearch,
   whereabouts: Whereabouts | null,
-  { rate, additive, hidden, trip }: ResearchSeen,
+  { hidden, trip }: ResearchSeen,
   now: number
 ): ResearchLook => {
-  const ask = planAskOf(save, { rate, additive, hidden });
+  const ask = planAskOf(save, hidden);
   if (save.saved === null || ask === null) {
     return NOTHING;
   }
@@ -83,15 +82,18 @@ export const lookAt = (
     hidden
   ).observations;
   // The other three jobs work in the World 7 town.
-  const isTownOpen =
-    whereabouts !== null && openWorlds(whereabouts) >= RESEARCH_WORLD;
+  const isTownOpen = whereabouts !== null && canGetToDesk(whereabouts);
 
   const pointsNow = (): ResearchLook["points"] => {
     const count = pointsToSpend(account, ask.hiddenPoints);
     if (!count || !isTownOpen || !wasLensPlaced(account)) {
       return null;
     }
-    const { buys } = planBuys({ ...ask, points: 1 });
+    const { buys } = planBuys({
+      ...ask,
+      multiplier: PLAN_MULTIPLIER,
+      points: 1,
+    });
     return buys.length === 0
       ? null
       : {
@@ -104,8 +106,11 @@ export const lookAt = (
     if (!isTownOpen) {
       return null;
     }
-    const { parts, in7Days } = planWeek(ask).whole;
-    return parts.length === 0 ? null : { gain: in7Days, parts };
+    const { order, in7Days } = planWeek({
+      ...ask,
+      multiplier: PLAN_MULTIPLIER,
+    }).whole;
+    return order.length === 0 ? null : { gain: in7Days, order };
   };
   return {
     character,
@@ -115,6 +120,11 @@ export const lookAt = (
         ? { rolls: due.why.rolls, reachable: due.why.observations }
         : null,
     layout: layoutNow(),
+    outOfReach: account.lenses.flatMap((lens) =>
+      lens.kind !== null && isOutOfReach(lens)
+        ? [{ kind: lens.kind, ...middleOf([lens as Lens], 0) }]
+        : []
+    ),
   };
 };
 

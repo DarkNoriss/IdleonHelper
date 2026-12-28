@@ -4,6 +4,7 @@
  */
 import type { GridShape, GridSquare } from "@/types/research";
 import { additiveChange, outsideOf } from "./additive-part";
+import { PLAN_MULTIPLIER } from "./lens-plan";
 import {
   expPerHour,
   type OutsideMultiplier,
@@ -42,7 +43,8 @@ export type ShapeJobRequest = {
   offeredAgain: number[];
   /** The rate on screen divided by the Lenses' sum; null when not known. */
   multiplier: number | null;
-  /** The multiplier outside a plan, as this Run measured it. */
+  /** The multiplier outside a plan, as this Run measured it: a rate is checked
+   *  by it, and no plan goes by it. */
   known: OutsideMultiplier | null;
   /** Whether to measure the Additive part first when it is not known. */
   mayMeasure: boolean;
@@ -281,16 +283,13 @@ export const planShapeJob = ({
     shapes,
     offeredAgain: new Set(offeredAgain),
   };
-  const { outside, measured } = outsideOf(account, multiplier, known);
-  const measuring =
-    mayMeasure && !measured ? planMeasuring(account, start) : null;
-  if (measuring !== null) {
-    return measuring;
-  }
-
   let to: readonly GridShape[];
   if (layout === null) {
-    const plan = planWeekShapes({ account, multiplier: outside, shapes });
+    const plan = planWeekShapes({
+      account,
+      multiplier: PLAN_MULTIPLIER,
+      shapes,
+    });
     if (plan.moves.length === 0) {
       return { kind: "place", moves: [], places: [...shapes], planned: [] };
     }
@@ -304,7 +303,18 @@ export const planShapeJob = ({
   }
   const { moves } = findMoves(
     { squares, from: shapes, to, offeredAgain: start.offeredAgain },
-    (of) => expPerHour({ ...account, squares: of }, outside).value
+    (of) => expPerHour({ ...account, squares: of }, PLAN_MULTIPLIER).value
   );
+  // With nothing to move, none goes away and back either.
+  if (
+    moves.length > 0 &&
+    mayMeasure &&
+    !outsideOf(account, multiplier, known).measured
+  ) {
+    const measuring = planMeasuring(account, start);
+    if (measuring !== null) {
+      return measuring;
+    }
+  }
   return jobOf("place", start, moves, to, plannedOwners(squares, to));
 };

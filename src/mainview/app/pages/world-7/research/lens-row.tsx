@@ -17,8 +17,7 @@ const PlanWords = ({
   answer: LayoutAnswer;
   before: readonly PlacedLens[];
 }) => {
-  const { lenses, additiveMeasured } = answer;
-  const unsure = unsureText(additiveMeasured, lenses.missing);
+  const { lenses } = answer;
   return (
     <div className="flex flex-col gap-1 font-mono text-[11px] leading-[1.5] text-text-dim">
       {lenses.moves > 0 && (
@@ -28,8 +27,8 @@ const PlanWords = ({
         It is the layout that earns the most over the next 7 days, placed once
         and left alone.
       </p>
-      {lenses.moves > 0 && unsure !== "" && (
-        <p>Over the 7 days it is an estimate: {unsure}.</p>
+      {lenses.moves > 0 && (
+        <p>Over the 7 days it is an estimate: {unsureText(lenses.missing)}.</p>
       )}
     </div>
   );

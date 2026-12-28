@@ -34,7 +34,6 @@ export const stateWith = (state: Partial<AppState> = {}): AppState =>
     constructionAuto: null,
     researchTrip: { rolls: null, notSeen: [], found: [] },
     researchRate: null,
-    researchAdditive: null,
     researchHiddenPoints: null,
     minehead: {
       unfinished: null,

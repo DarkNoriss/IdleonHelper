@@ -18,7 +18,7 @@ import {
   pointsToSpend,
 } from "../../../../shared/research/buy-plan";
 import { wasLensPlaced } from "../../../../shared/research/due";
-import { assumedMultiplier } from "../../../../shared/research/lens-plan";
+import { PLAN_MULTIPLIER } from "../../../../shared/research/lens-plan";
 import { owned, type ResearchAccount } from "../../../../shared/research/rules";
 import { SQUARES, squareAt } from "../../../../shared/research/tables";
 import { openWorlds } from "../../../../shared/research/trip";
@@ -243,8 +243,7 @@ const createBuyWork = (
     const known = { ...account, level: researchLevel };
     const { buys, passedOver } = await deps.plan({
       account: known,
-      multiplier: assumedMultiplier(known, null),
-      additiveMeasured: false,
+      multiplier: PLAN_MULTIPLIER,
       points,
     });
     if (buys.length === 0) {

@@ -4,15 +4,9 @@
  * process. Pure and cheap, but for `savedResearch`, which reads a parsed Save.
  */
 import type { GridShape, ResearchData } from "@/types/research";
-import type {
-  ResearchAdditive,
-  ResearchHiddenPoints,
-  ResearchRate,
-  ResearchTripState,
-} from "@/types/scripts";
+import type { ResearchHiddenPoints, ResearchTripState } from "@/types/scripts";
 import type { Whereabouts } from "@/types/whereabouts";
 import { newestCount } from "../save-lag";
-import { outsideOf } from "./additive-part";
 import { type DuePlan, decideDue, type Reach, type Verdicts } from "./due";
 import type { PlanJobInput } from "./plan";
 import { owned, type SavedAccount } from "./rules";
@@ -92,39 +86,18 @@ const hiddenPointsOf = (
     ? hidden.points
     : null;
 
-/** What a plan is asked with; null when the Research level is not known.
- *  Without a rate read on the screen or given by two Saves, it plans with the
- *  multiplier the account is assumed to have. */
+/** What a plan is asked with; null when the Research level is not known. */
 export const planAskOf = (
   { saved, shapePlaces }: Pick<SavedResearch, "saved" | "shapePlaces">,
-  {
-    rate,
-    additive,
-    hidden,
-  }: {
-    rate: ResearchRate | null;
-    additive: ResearchAdditive | null;
-    hidden: ResearchHiddenPoints | null;
-  }
-): PlanJobInput | null => {
-  if (saved === null) {
-    return null;
-  }
-  const ofCharacter = <T extends { character: number }>(one: T | null) =>
-    one?.character === saved.character ? one : null;
-  const { outside, measured } = outsideOf(
-    saved.account,
-    ofCharacter(rate)?.multiplier ?? null,
-    ofCharacter(additive)
-  );
-  return {
-    account: saved.account,
-    multiplier: outside,
-    additiveMeasured: measured,
-    shapes: shapePlaces,
-    hiddenPoints: hiddenPointsOf(hidden, saved),
-  };
-};
+  hidden: ResearchHiddenPoints | null
+): PlanJobInput | null =>
+  saved === null
+    ? null
+    : {
+        account: saved.account,
+        shapes: shapePlaces,
+        hiddenPoints: hiddenPointsOf(hidden, saved),
+      };
 
 /** The account with what the last trips found and the Save lacks. */
 const withFound = (

@@ -27,6 +27,7 @@ const ready = (
   receivedAt: NOW - 120_000,
   isUpdating: false,
   alerts: [ALERT],
+  notes: [],
   ...given,
 });
 const render = (state: DashboardAlertsState | null) =>
@@ -82,6 +83,25 @@ describe("the Dashboard alerts", () => {
     );
     expect(opened).toEqual(["world7/research"]);
     expect(render(ready()).match(/<button/g)).toHaveLength(1);
+  });
+
+  it("shows what only the player can do as a note, not as an alert", () => {
+    const html = render(
+      ready({
+        alerts: [],
+        notes: [
+          {
+            id: "research.lens-outside",
+            text: "A Kaleidoscope at 318, 250 lies outside the Lens panel.",
+            page: "world7/research",
+          },
+        ],
+      })
+    );
+    expect(html).toContain('data-alert-note="research.lens-outside"');
+    expect(html).toContain("A Kaleidoscope at 318, 250");
+    expect(html).toContain("nothing needs you now");
+    expect(html).not.toContain("data-alert=");
   });
 
   it("works nothing out in the render", () => {

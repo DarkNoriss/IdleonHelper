@@ -42,7 +42,7 @@ export const AlertsBlockView = ({
       </Block>
     );
   }
-  const { alerts, receivedAt, isUpdating } = state;
+  const { alerts, notes, receivedAt, isUpdating } = state;
   return (
     <Block title="alerts">
       <div className="mb-1 font-mono text-[10px] text-text-muted">
@@ -70,6 +70,17 @@ export const AlertsBlockView = ({
           ))}
         </ul>
       )}
+      {notes.map(({ id, text, page }) => (
+        <button
+          className="w-full cursor-pointer rounded-[4px] px-1.5 py-1 text-left font-mono text-[10.5px] leading-[1.5] text-text-dim transition-colors hover:bg-surface-hi"
+          data-alert-note={id}
+          key={id}
+          onClick={() => open(page)}
+          type="button"
+        >
+          {text}
+        </button>
+      ))}
     </Block>
   );
 };

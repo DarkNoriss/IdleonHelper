@@ -12,6 +12,7 @@ import {
   MEASURING_SQUARE,
   SQUARE_CONDITIONS,
 } from "./buy-order";
+import { isOutOfReach } from "./lens-moves";
 import { bestLensScore, type LensPlanInput } from "./lens-plan";
 import {
   expPerHour,
@@ -24,8 +25,6 @@ import {
 import { ALL_GRID_SQUARE, COLUMNS, EXP_SQUARES, SQUARES } from "./tables";
 
 export type BuyPlanInput = LensPlanInput & {
-  /** Whether `multiplier` rests on a measured Additive part. */
-  additiveMeasured: boolean;
   /** How many levels to plan. A level of square 50 gives more points; those
    *  are for the next plan. */
   points: number;
@@ -59,8 +58,6 @@ export type BuyPlan = {
   passedOver: PassedOver[];
   /** Squares the Buy order does not know, by index. They are not bought. */
   unknown: number[];
-  /** The gains, and with them the order, rest on a guess of the Additive part. */
-  estimate: boolean;
   /** Bonuses the gains rest on that count as 0. */
   missing: ResearchBonus[];
   /** False when a search behind a gain stopped at its limit. */
@@ -132,13 +129,17 @@ const canMeasure = ({ squares }: ResearchAccount): boolean =>
   });
 
 export const planBuys = (
-  { account: given, multiplier, additiveMeasured, points }: BuyPlanInput,
+  { account: given, multiplier, points }: BuyPlanInput,
   order: readonly BuyStep[] = BUY_ORDER
 ): BuyPlan => {
   // The Research screen is open while squares are bought, so its totals are
   // counted anew.
   const { counted: _, ...start } = given;
-  let account: ResearchAccount = start;
+  let account: ResearchAccount = {
+    ...start,
+    // One that no Script can move earns nothing, whatever is bought.
+    lenses: start.lenses.filter((lens) => !isOutOfReach(lens)),
+  };
   const buys: Buy[] = [];
   const passedOver = new Map<number, PassedOver>();
   let proven = true;
@@ -329,7 +330,6 @@ export const planBuys = (
   };
 
   if (
-    !additiveMeasured &&
     !canMeasure(account) &&
     levelOf(account, MEASURING_SQUARE) === 0 &&
     canGrow(MEASURING_SQUARE)
@@ -365,7 +365,6 @@ export const planBuys = (
     unknown: account.squares.flatMap(({ level }, index) =>
       !listed.has(index) && (level > 0 || SQUARES.has(index)) ? [index] : []
     ),
-    estimate: !additiveMeasured,
     missing: [
       ...new Set([
         ...expPerHour(account, multiplier).missing,

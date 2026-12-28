@@ -4,7 +4,7 @@ import { percentOf, type ShapeMove } from "@/shared/research/shape-moves";
 import type { ResearchGlance, SquareGlance } from "./glance";
 import { gainText } from "./lens-words";
 import type { LensPlanState } from "./use-lens-plan";
-import { bonusName, count, squareAt } from "./words";
+import { bonusName, count, ESTIMATE_TEXT, squareAt } from "./words";
 
 type ShapeAnswer = LayoutAnswer["shapes"];
 
@@ -49,7 +49,7 @@ export const shapePlanText = (
   if (plan.kind !== "ready" || shapes.length === 0) {
     return null;
   }
-  const { additiveMeasured, shapes: planned } = plan.answer;
+  const { shapes: planned } = plan.answer;
   const { moves, atOnce, in7Days, missing } = planned;
   if (moves.length === 0) {
     return {
@@ -60,7 +60,7 @@ export const shapePlanText = (
   const touched = new Set(moves.map(({ shape }) => shape)).size;
   return {
     now: `Move ${touched} of ${count(shapes.length, "Grid shape")}, in ${count(moves.length, "step")}`,
-    more: `at once ${gainText(atOnce, missing.length > 0, decimals(atOnce))} · over 7 days ${gainText(in7Days, !additiveMeasured || missing.length > 0, decimals(in7Days))}, if left alone`,
+    more: `at once ${gainText(atOnce, true, decimals(atOnce))} · over 7 days ${gainText(in7Days, true, decimals(in7Days))}, if left alone`,
   };
 };
 
@@ -75,8 +75,7 @@ const lossText = ({ square, before, after }: BoostChange): string =>
 /** What the player should know about the plan, one sentence each. */
 export const shapeNotes = (
   plan: ShapeAnswer,
-  changes: readonly BoostChange[],
-  additiveMeasured: boolean
+  changes: readonly BoostChange[]
 ): { warn: boolean; text: string }[] => {
   const { moves, asPlanned, proven, shortest, missing } = plan;
   const lost = changes.filter(({ before, after }) => after < before);
@@ -120,10 +119,7 @@ export const shapeNotes = (
     "Fewer steps may do: the search for them stopped at its limit.",
     true
   );
-  note(
-    moving && !additiveMeasured,
-    "Over the 7 days it is an estimate: the Additive part of the Research multiplier is not measured yet."
-  );
+  note(moving, `The gains are estimates: ${ESTIMATE_TEXT}.`);
   note(
     missing.length > 0,
     `${count(missing.length, "bonus counts", "bonuses count")} as 0, so a Grid square that needs one may look worth less than it is: ${missing.map(bonusName).join(", ")}.`

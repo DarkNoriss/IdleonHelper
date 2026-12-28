@@ -1,9 +1,5 @@
 import { expect, test } from "bun:test";
-import {
-  MULTIPLIER,
-  RESEARCH,
-} from "../../../../shared/research/testing/known-account";
-import type { ResearchAdditive } from "../../../../types/scripts";
+import { RESEARCH } from "../../../../shared/research/testing/known-account";
 import { SAVE_TRAVEL_MS } from "../../_shared/save-age";
 import { createShapeMemory } from "./shape-memory";
 
@@ -41,12 +37,4 @@ test("a later Run knows of a checked move only that a newer Save has to show it"
   expect(memory.layout(1, saved(1000)).sure).toBe(false);
   expect(memory.shownFrom(1)).toBe(1000 + SAVE_TRAVEL_MS);
   expect(memory.layout(1, saved(1001 + SAVE_TRAVEL_MS)).sure).toBe(true);
-});
-
-test("the Additive part is published, and taken back when it is doubted", () => {
-  const seen: (ResearchAdditive | null)[] = [];
-  const memory = createShapeMemory((additive) => seen.push(additive));
-  memory.measured(1, MULTIPLIER, 9);
-  memory.doubted();
-  expect(seen).toEqual([{ character: 1, ...MULTIPLIER, at: 9 }, null]);
 });

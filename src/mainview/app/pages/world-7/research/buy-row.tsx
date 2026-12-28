@@ -69,7 +69,6 @@ const BuyWords = ({
   const byGain =
     buys.some(({ gain }) => gain !== null) ||
     squares.some(({ isExp, level, maxLevel }) => isExp && level < maxLevel);
-  const unsure = unsureText(!answer.estimate, missing);
   return (
     <div className="flex flex-col gap-1 font-mono text-[11px] leading-[1.5] text-text-dim">
       {points === null && buys.length > 0 && (
@@ -98,8 +97,8 @@ const BuyWords = ({
       ))}
       {byGain && (
         <p>
-          The gains count the next 30 days
-          {unsure !== "" && `, and the order is an estimate: ${unsure}`}.
+          The gains count the next 30 days, and the order is an estimate:{" "}
+          {unsureText(missing)}.
         </p>
       )}
       {byGain && !answer.proven && (

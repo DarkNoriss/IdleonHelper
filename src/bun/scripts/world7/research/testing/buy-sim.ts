@@ -202,5 +202,6 @@ export const createBuySim = (options: BuySimOptions) => {
     input: base.input,
     saves: base.saves,
     published: base.published,
+    appRestarted: base.appRestarted,
   };
 };

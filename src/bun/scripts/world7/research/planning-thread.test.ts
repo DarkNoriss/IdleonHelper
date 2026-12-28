@@ -156,7 +156,7 @@ test("the Dashboard alerts' look at a Save is off the thread, as in place", asyn
     }),
     receivedAt: 1,
     now: 2,
-    seen: { rate: null, additive: null, hidden: null, trip: null },
+    seen: { hidden: null, trip: null },
   };
   const inPlace = lookModule.researchLook(request);
   expect(inPlace.layout).not.toBeNull();

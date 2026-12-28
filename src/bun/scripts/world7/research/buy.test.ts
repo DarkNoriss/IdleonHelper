@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import sampleSave from "../../../../../docs/game-data/sample-save.json";
 import { parseResearch } from "../../../../parsers/research";
+import type { BuyPlan } from "../../../../shared/research/buy-plan";
+import { planAskOf, savedResearch } from "../../../../shared/research/due-now";
+import { planJob } from "../../../../shared/research/plan";
 import { savedAccountOf } from "../../../../shared/research/saved-account";
 import type { RawJson } from "../../../../types/raw-json";
 import type { ResearchBuy } from "../../../../types/scripts";
@@ -55,7 +58,6 @@ const buy = (run: ReturnType<typeof sim>, list: readonly ResearchBuy[]) =>
       })),
       passedOver: [],
       unknown: [],
-      estimate: true,
       missing: [],
       proven: true,
     }),
@@ -172,6 +174,20 @@ describe("a Run", () => {
     expect(run.state.levels[129]).toBe(4);
   });
 
+  test("repeats no buy after an app start, before a Save shows them", async () => {
+    const run = sim({ points: 4 });
+    await runBuys(run.deps);
+    expect(run.state.upgraded).toEqual([48, 71, 129, 129]);
+    run.appRestarted();
+    run.state.points = 1;
+    await runBuys(run.deps);
+    expect(run.logs.join("\n")).toContain("is bought already");
+    expect(run.state.upgraded).toHaveLength(4);
+    run.saves.push(60_000);
+    await runBuys(run.deps);
+    expect(run.state.upgraded.slice(4)).toEqual([129]);
+  });
+
   test("counts the points of a Research level that comes meanwhile", async () => {
     const run = sim({
       onCall: (op, state) => {
@@ -233,6 +249,27 @@ describe("the list", () => {
       "I10 Materials Science to 1, L9 Powered Down Research to 2, J6 Mr Minehead Linguistics to 2, J6 Mr Minehead Linguistics to 3"
     );
     expect(at("the list:")).toBeLessThan(at("bought I10"));
+  });
+
+  test("is the one the page shows for the same Save, whatever rate was read", async () => {
+    const run = sim({ points: 11 });
+    run.deps.memories.lenses.readRate(2, ACCOUNT, 5_000_000, 1);
+    let planned: BuyPlan | null = null;
+    await runBuys({
+      ...run.deps,
+      plan: async (input) => (planned = await run.deps.plan(input)),
+    });
+    const points = run.deps.memories.buys.hidden(2)!;
+    const save = sim().deps.save.latest()!.save;
+    const shown = planJob(
+      planAskOf(savedResearch(parseResearch(save)!, null, 1), {
+        character: 2,
+        points,
+      })!
+    ).buys;
+    expect(shown.points).toBe(11);
+    expect(planned!.buys).toHaveLength(11);
+    expect(shown.buys).toEqual(planned!.buys);
   });
 
   test("goes by the points on screen, not by those an earlier Run saw", async () => {

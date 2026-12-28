@@ -14,7 +14,6 @@ it("plans the buys of a large account with EXP squares left in seconds", () => {
   planBuys({
     account,
     multiplier: MULTIPLIER,
-    additiveMeasured: false,
     points: 11,
   });
   expect(performance.now() - start).toBeLessThan(10_000);

@@ -3,10 +3,7 @@ import { afterAll, describe, expect, it, spyOn } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { type LayoutAnswer, planJob } from "@/shared/research/plan";
-import {
-  KNOWN_BONUSES,
-  MULTIPLIER,
-} from "@/shared/research/testing/known-account";
+import { KNOWN_BONUSES } from "@/shared/research/testing/known-account";
 import * as planModule from "@/shared/research/week-plan";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
 import { type ResearchGlance, readGlance } from "./glance";
@@ -23,8 +20,6 @@ const GLANCE = readGlance(SAVE)!;
 /** The Sample Save's account with every bonus its rate uses known. */
 const INPUT = {
   account: { ...GLANCE.saved!.account, bonuses: KNOWN_BONUSES },
-  multiplier: MULTIPLIER,
-  additiveMeasured: false,
   shapes: GLANCE.shapePlaces,
 };
 const ANSWER = planJob(INPUT);
@@ -78,11 +73,11 @@ describe("the Grid shapes row", () => {
     expect(ownerOf(html, 49)).toBe("1");
   });
 
-  it("gives the known Save's plan: one step, +0.46%, and the steps in order", () => {
+  it("gives the known Save's plan: one step, +0.42%, and the steps in order", () => {
     const page = text(render(planned()));
     expect(page).toContain("Move 1 of 4 Grid shapes, in 1 step");
     expect(page).toMatch(
-      /at once \+0\.46% EXP · over 7 days \+0\.\d+% EXP \(estimate\), if left alone/
+      /at once \+0\.42% EXP \(estimate\) · over 7 days \+0\.\d+% EXP \(estimate\), if left alone/
     );
     const { x, y } = ANSWER.shapes.moves[0]!.to;
     expect(page).toContain(
@@ -171,7 +166,7 @@ describe("the Grid shapes row", () => {
       expect(limited).toContain(limit);
     }
     expect(limited).toContain("2 bonuses count as 0");
-    expect(limited).toContain("at once +0.46% EXP (estimate)");
+    expect(limited).toContain("at once +0.42% EXP (estimate)");
     expect(limited).toContain("Button 0, Sushi 53");
   });
 
@@ -257,33 +252,14 @@ describe("the shapes mode's button", () => {
   });
 
   it("says when it would do nothing", () => {
-    const stays = (additiveMeasured: boolean): LensPlanState => ({
-      kind: "ready",
-      answer: {
-        ...ANSWER,
-        additiveMeasured,
-        shapes: { ...ANSWER.shapes, moves: [] },
-      },
-    });
-    expect(text(render(stays(true)))).toContain("nothing to do now");
-    // It has the Additive part to measure.
-    expect(text(render(stays(false)))).not.toContain("nothing to do now");
+    expect(text(render({ kind: "failed" }))).toContain(
+      "the Grid shapes could not be planned"
+    );
+    expect(text(render(planned({ moves: [] })))).toContain("nothing to do now");
+    expect(text(render(planned()))).not.toContain("nothing to do now");
     const none = { ...GLANCE, shapes: [], shapePlaces: [] };
     expect(text(render({ kind: "planning" }, undefined, none))).toContain(
       "no Grid shape is owned yet"
     );
-  });
-});
-
-describe("a measured Additive part", () => {
-  it("is no longer called a guess", () => {
-    const now = "is not measured yet";
-    expect(text(render(planned()))).toContain(now);
-    const html = render({
-      kind: "ready",
-      answer: planJob({ ...INPUT, additiveMeasured: true }),
-    });
-    expect(text(html)).not.toContain(now);
-    expect(text(html)).toMatch(/over 7 days \+0\.\d+% EXP(?! \(estimate)/);
   });
 });

@@ -18,10 +18,10 @@ export const gainText = (
     : `${percentText(gain, decimals)} EXP${estimate ? " (estimate)" : ""}`;
 
 /** Today's gain rests on what one Kaleidoscope adds alone; that over 7 days
- *  also on the Additive part, a guess until a Run measures it (ADR 0051). */
-const gainsText = ({ lenses, additiveMeasured }: LayoutAnswer): string => {
+ *  also on the Additive part, which a plan knows only in part (ADR 0113). */
+const gainsText = ({ lenses }: LayoutAnswer): string => {
   const { atOnce, in7Days, missing } = lenses;
-  return `at once ${gainText(atOnce, missing.length > 0)} · over 7 days ${gainText(in7Days, !additiveMeasured || missing.length > 0)}, if left alone`;
+  return `at once ${gainText(atOnce, missing.length > 0)} · over 7 days ${gainText(in7Days, true)}, if left alone`;
 };
 
 const list = (names: readonly string[]): string =>

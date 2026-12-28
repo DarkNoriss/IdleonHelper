@@ -11,7 +11,6 @@ import {
   WORLDS,
 } from "../../../../../shared/research/world-map";
 import type {
-  ResearchAdditive,
   ResearchRate,
   ResearchTripState,
 } from "../../../../../types/scripts";
@@ -325,10 +324,9 @@ export const createSim = (
   /** What the page and the alerts are told. */
   const published: {
     rate: ResearchRate | null;
-    additive: ResearchAdditive | null;
     trip: ResearchTripState | null;
-  } = { rate: null, additive: null, trip: null };
-  const memories: Memories = {
+  } = { rate: null, trip: null };
+  const newMemories = (): Memories => ({
     trips: createTripMemory((trip) => {
       published.trip = trip;
     }),
@@ -336,10 +334,9 @@ export const createSim = (
     lenses: createLensMemory((rate) => {
       published.rate = rate;
     }),
-    shapes: createShapeMemory((additive) => {
-      published.additive = additive;
-    }),
-  };
+    shapes: createShapeMemory(),
+  });
+  const memories = newMemories();
   const deps: TripDeps = {
     game: sim,
     save,
@@ -371,6 +368,10 @@ export const createSim = (
       fake.calls.filter(({ op }) =>
         ["click", "clickWhenSeen", "hover", "scroll", "key"].includes(op)
       ),
+    /** The app starts anew: the game and its last Save stay as they are. */
+    appRestarted: () => {
+      Object.assign(memories, newMemories());
+    },
     /** The last Save was made with the character elsewhere. */
     saveSays: (change: Partial<SimState>) => {
       latest = { ...latest, save: saveOf({ ...state, ...change }) };

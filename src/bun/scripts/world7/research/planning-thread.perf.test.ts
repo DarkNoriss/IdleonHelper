@@ -6,6 +6,7 @@
 
 import { afterAll, expect, test } from "bun:test";
 import sampleSave from "../../../../../docs/game-data/sample-save.json";
+import { PLAN_MULTIPLIER } from "../../../../shared/research/lens-plan";
 import type { ResearchLookRequest } from "../../../../shared/research/look";
 import {
   KNOWN,
@@ -14,6 +15,7 @@ import {
 } from "../../../../shared/research/testing/known-account";
 import { createCancellationToken } from "../../../utils/cancellation-token";
 import {
+  createBuyPlanning,
   createLookThread,
   createResearchPlanning,
   createShapePlanning,
@@ -31,10 +33,12 @@ const options = {
 };
 const planning = createResearchPlanning(options);
 const shapePlanning = createShapePlanning(options);
+const buyPlanning = createBuyPlanning(options);
 const lookThread = createLookThread(options);
 afterAll(() => {
   planning.dispose();
   shapePlanning.dispose();
+  buyPlanning.dispose();
   lookThread.dispose();
 });
 
@@ -89,6 +93,23 @@ test("the main thread keeps answering while the Grid shapes are planned", async 
   expect(hold).toBeLessThan(BUDGET_MS);
 });
 
+test("the main thread keeps answering while the buys are planned", async () => {
+  const hold = await longestHold(() =>
+    buyPlanning.answer(
+      {
+        job: "buys",
+        input: {
+          account: KNOWN,
+          multiplier: PLAN_MULTIPLIER,
+          points: Infinity,
+        },
+      },
+      createCancellationToken()
+    )
+  );
+  expect(hold).toBeLessThan(BUDGET_MS);
+});
+
 test("the main thread keeps answering while the Dashboard alerts are worked out", async () => {
   // Padded to 5 MB: a real Save holds far more than Research.
   const text = JSON.stringify({
@@ -100,7 +121,7 @@ test("the main thread keeps answering while the Dashboard alerts are worked out"
     text,
     receivedAt: 1,
     now: 2,
-    seen: { rate: null, additive: null, hidden: null, trip: null },
+    seen: { hidden: null, trip: null },
   };
   const hold = await longestHold(() =>
     lookThread.answer(request, createCancellationToken())

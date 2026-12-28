@@ -5,7 +5,7 @@ import { useTickingAge } from "@/hooks/use-ticking-age";
 import { fmtAge } from "@/lib/format-age";
 import { hoursAndMinutes } from "@/lib/hours-and-minutes";
 import type { GridShape } from "@/types/research";
-import type { ResearchAdditive, ResearchRate } from "@/types/scripts";
+import type { ResearchRate } from "@/types/scripts";
 import type { ResearchGlance } from "./glance";
 import { type JobKey, Jobs, type MainProps } from "./jobs";
 import type { LayoutView } from "./layout-switch";
@@ -122,30 +122,18 @@ const NO_SHAPES: readonly GridShape[] = [];
 export const ResearchPage = ({
   rawJson,
   read = null,
-  additive = null,
   hidden = null,
   ...main
 }: {
   rawJson: string;
   /** The rate a Run read last; null until one has. */
   read?: ResearchRate | null;
-  /** The multiplier outside a plan, as a Run measured it. */
-  additive?: ResearchAdditive | null;
 } & MainProps) => {
   const state = useGlance(rawJson);
   const glance = state.kind === "ready" ? state.glance : null;
   const screen = screenRate(read, glance?.saved ?? null);
-  const measured =
-    screen?.multiplier ??
-    (state.kind === "ready" ? (state.rate.measured?.multiplier ?? null) : null);
-  const known =
-    additive !== null && additive.character === glance?.saved?.character
-      ? additive
-      : null;
   const plan = useLensPlan(
     glance?.saved?.account ?? null,
-    measured,
-    known,
     glance?.shapePlaces ?? NO_SHAPES,
     hidden !== null && hidden.character === glance?.saved?.character
       ? hidden.points

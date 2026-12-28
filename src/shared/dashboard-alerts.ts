@@ -21,6 +21,13 @@ export type DashboardAlert = {
   readonly runs: readonly [ScriptRun, ...ScriptRun[]];
 };
 
+/** Something only the player can do: it has no Run, so it is no alert. */
+export type DashboardNote = {
+  readonly id: string;
+  readonly text: string;
+  readonly page: NavigationPage;
+};
+
 export type DashboardAlertsState =
   | { readonly kind: "noSave" }
   /** The first Save is being looked at. */
@@ -34,4 +41,5 @@ export type DashboardAlertsState =
       /** A newer Save, or what a Run learned, is being looked at. */
       readonly isUpdating: boolean;
       readonly alerts: readonly DashboardAlert[];
+      readonly notes: readonly DashboardNote[];
     };

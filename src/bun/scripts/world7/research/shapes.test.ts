@@ -17,7 +17,7 @@ import { runShapes } from "./shapes";
 import { createShapeSim, type ShapeSimOptions } from "./testing/shape-sim";
 
 const RESEARCH = parseResearch(sampleSave)!;
-const { account: ACCOUNT, character: CHARACTER } = savedAccountOf(RESEARCH)!;
+const { account: ACCOUNT } = savedAccountOf(RESEARCH)!;
 /** What the game has: the parsed bonuses by the known account's own numbers, so
  *  that one the parser loses is seen, and those the Save does not show. */
 const GAME = {
@@ -89,6 +89,14 @@ const planned = ({ drags = [], ...options }: Partial<ShapeSimOptions> = {}) =>
 const OWNERS = ACCOUNT.squares.map(({ shape }) => shape);
 const warnings = ({ logs }: ReturnType<typeof sim>) =>
   logs.filter((line) => line.startsWith("warn"));
+/** The Additive parts from outside the Research grid that the log says a Run
+ *  measured. */
+const measuredBy = ({ logs }: ReturnType<typeof sim>): number[] =>
+  logs.flatMap((line) => {
+    const [, value] =
+      /Additive part is measured.*?: ([\d.,]+)/.exec(line) ?? [];
+    return value === undefined ? [] : [Number(value.replaceAll(",", ""))];
+  });
 const places = (shapes: ShapeGrid["shapes"]) =>
   shapes.map(({ x, y }) => ({ x, y }));
 const names = (shapes: ShapeGrid["shapes"]) =>
@@ -108,11 +116,8 @@ describe("a Run", () => {
     await runShapes(run.deps);
     expect(run.owners()).toEqual(OWNERS);
     expect(run.drags()).toHaveLength(MEASURING + 1);
-    expect(run.published.additive).toMatchObject({ character: CHARACTER });
-    expect(run.published.additive!.otherAdditive).toBeCloseTo(
-      MULTIPLIER.otherAdditive,
-      1
-    );
+    expect(measuredBy(run)).toHaveLength(1);
+    expect(measuredBy(run)[0]).toBeCloseTo(MULTIPLIER.otherAdditive, 0);
     expect(run.character).toMatchObject({
       map: 300,
       auto: "off",
@@ -123,21 +128,30 @@ describe("a Run", () => {
     expect(run.logs.at(-1)).toMatch(/Green Microsquare 1$/);
   });
 
-  test("measures and places nothing when no shape has to move", async () => {
+  test("sends no drag and waits for no Save when no shape has to move", async () => {
     const run = sim();
+    run.saves.length = 0;
     await runShapes(run.deps);
-    expect(run.drags()).toHaveLength(MEASURING);
+    expect(run.drags()).toEqual([]);
     expect(run.where()).toEqual(names(HOME));
-    expect(run.published.additive).not.toBeNull();
     expect(run.logs.join()).toContain("every Grid shape is where the plan");
   });
 
-  test("waits for no Save when nothing has to move and the rate is too short to measure by", async () => {
-    const run = sim({
-      outside: { ...MULTIPLIER, otherFactors: MULTIPLIER.otherFactors * 1000 },
-    });
-    run.saves.length = 0;
+  test("sends no drag when the newer Save shows the shapes in their places", async () => {
+    // The last Save is from before the player put the microsquare back.
+    const run = sim();
+    const old = run.deps.save.latest()!;
+    const { latest, waitForNewer } = run.deps.save;
+    let isOld = true;
+    run.deps.save.latest = () =>
+      isOld ? { ...old, save: saveOf(MOVED, 300) } : latest();
+    run.deps.save.waitForNewer = async (...args) => {
+      const newer = await waitForNewer(...args);
+      isOld = false;
+      return newer;
+    };
     await runShapes(run.deps);
+    expect(run.logs.join()).toContain("wait for a newer Save");
     expect(run.drags()).toEqual([]);
     expect(run.logs.join()).toContain("every Grid shape is where the plan");
   });
@@ -192,7 +206,7 @@ describe("a Run", () => {
     await runShapes(run.deps);
     expect(run.owners()).toEqual(OWNERS);
     expect(run.logs.join()).toContain("wait for a Save that shows them");
-    expect(run.published.additive).toBeNull();
+    expect(measuredBy(run)).toEqual([]);
     // Nothing is measured by a number that is not there.
     expect(run.drags()).toHaveLength(1);
     await runShapes(run.deps);
@@ -312,7 +326,6 @@ describe("a rate that is not the predicted one", () => {
     expect(run.logs.join()).toMatch(/predicted [\d,]+, read [\d,]+/);
     expect(run.logs.join()).toContain("the formula is off");
     expect(run.owners()).toEqual(OWNERS);
-    expect(run.published.additive).toBeNull();
     expect(run.character.map).toBe(300);
   });
 });
@@ -378,10 +391,7 @@ test("an Insight level gained while the screen is open does not blur what is mea
     return waitForNewer(...args);
   };
   await runShapes(run.deps);
-  expect(run.published.additive!.otherAdditive).toBeCloseTo(
-    MULTIPLIER.otherAdditive,
-    1
-  );
+  expect(measuredBy(run)[0]).toBeCloseTo(MULTIPLIER.otherAdditive, 0);
 });
 
 test("a Grid shape that has no square still counts as owned", async () => {
@@ -485,10 +495,8 @@ test("every Run measures the Additive part anew", async () => {
   await runShapes(run.deps);
   expect(run.drags()).toHaveLength(2 * sent);
   expect(run.owners()).toEqual(OWNERS);
-  expect(run.published.additive!.otherAdditive).toBeCloseTo(
-    MULTIPLIER.otherAdditive * 3,
-    0
-  );
+  expect(measuredBy(run)).toHaveLength(2);
+  expect(measuredBy(run)[1]).toBeCloseTo(MULTIPLIER.otherAdditive * 3, 0);
 });
 
 describe("a stop", () => {

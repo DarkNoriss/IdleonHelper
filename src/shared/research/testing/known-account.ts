@@ -89,3 +89,33 @@ export const MULTIPLIER: OutsideMultiplier = splitMultiplier(KNOWN, {
 
 export const rate = (account: ResearchAccount): number =>
   expPerHour(account, MULTIPLIER).value;
+
+/** The known Research grid with no shape on it, 3 to 7 Observations and 1 to 5
+ *  Lenses, the same for the same seed. For 9 and 13 one Run for the Lenses and
+ *  then one for the Grid shapes do not place the best layout. */
+export const ofFewLenses = (seed = 13): ResearchAccount => {
+  const few = withFewFound(KNOWN);
+  let state = seed * 7919;
+  const next = (below: number) => {
+    state = (state * 1_103_515_245 + 12_345) % 2 ** 31;
+    return Math.floor((state / 2 ** 31) * below);
+  };
+  const count = 3 + next(5);
+  const observations = few.observations.map((one, o) => ({
+    ...one,
+    found: o < count,
+    insightLevel: next(12),
+    insightExp: 0,
+  }));
+  const most = 1 + next(5);
+  return {
+    ...few,
+    observations,
+    lenses: few.lenses
+      .filter((_, i) => i % 3 === seed % 3)
+      .slice(0, most)
+      .map(({ kind }, i) => ({ kind, observation: i % count })),
+    level: 60 + next(50),
+    squares: few.squares.map((square) => ({ ...square, shape: null })),
+  };
+};

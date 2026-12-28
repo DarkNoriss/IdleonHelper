@@ -62,19 +62,15 @@ export const resetText = (
     : "the daily reset may have passed since this Save: a newer one shows the new rolls";
 };
 
-/** Why a gain is an estimate, joined for one sentence; "" when
- *  it is not. */
-export const unsureText = (
-  additiveMeasured: boolean,
-  missing: readonly ResearchBonus[]
-): string =>
-  [
-    additiveMeasured
-      ? ""
-      : "the Additive part of the Research multiplier is not measured yet",
+/** Every plan leaves out what the game adds to the Additive part from outside
+ *  the Research grid (ADR 0113), so a gain over days is always an estimate. */
+export const ESTIMATE_TEXT =
+  "the plan leaves out what other parts of the game add to the Additive part of the Research multiplier";
+
+/** Why a gain over days is an estimate, for one sentence. */
+export const unsureText = (missing: readonly ResearchBonus[]): string =>
+  `${ESTIMATE_TEXT}${
     missing.length > 0
-      ? `${count(missing.length, "bonus counts", "bonuses count")} as 0: ${missing.map(bonusName).join(", ")}`
-      : "",
-  ]
-    .filter((reason) => reason !== "")
-    .join(", and ");
+      ? `, and ${count(missing.length, "bonus counts", "bonuses count")} as 0: ${missing.map(bonusName).join(", ")}`
+      : ""
+  }`;

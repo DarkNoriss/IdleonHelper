@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { assumedMultiplier, LEAST_GAIN, lensMoves } from "./lens-plan";
+import { LEAST_GAIN, lensMoves, PLAN_MULTIPLIER } from "./lens-plan";
 import {
   lensesPerObservation,
   type PlacedLens,
@@ -10,10 +10,12 @@ import type { ShapePlanInput } from "./shape-plan";
 import {
   KNOWN,
   MULTIPLIER,
+  ofFewLenses,
   RESEARCH,
   withFewFound,
 } from "./testing/known-account";
 import {
+  type LayoutPart,
   planWeek,
   planWeekLenses,
   planWeekShapes,
@@ -49,7 +51,7 @@ const placed = (
 const expectNoMove = (plan: WeekPlan): void => {
   expect(plan.lenses.moves).toBe(0);
   expect(plan.shapes.moves).toEqual([]);
-  expect(plan.whole).toMatchObject({ parts: [], in7Days: 0, atOnce: 0 });
+  expect(plan.whole).toMatchObject({ order: [], in7Days: 0, atOnce: 0 });
 };
 
 describe("the best layout over 7 days", () => {
@@ -91,14 +93,15 @@ describe("the best layout over 7 days", () => {
     expect(lensMoves(plan.whole.lenses, turned.whole.lenses)).toBe(0);
   });
 
-  it("earns no less than the present layout, whatever lies where", () => {
-    // Lenses thrown on the found Observations, the same on every run.
-    let seed = 7;
-    const next = (below: number) => {
-      seed = (seed * 1_103_515_245 + 12_345) % 2 ** 31;
-      return Math.floor((seed / 2 ** 31) * below);
-    };
-    for (let tries = 0; tries < 4; tries++) {
+  // Lenses thrown on the found Observations, the same on every run.
+  it.each([7, 8, 9])(
+    "earns no less than the present layout, whatever lies where (seed %d)",
+    (thrownBy) => {
+      let seed = thrownBy;
+      const next = (below: number) => {
+        seed = (seed * 1_103_515_245 + 12_345) % 2 ** 31;
+        return Math.floor((seed / 2 ** 31) * below);
+      };
       const left = Array(11).fill(lensesPerObservation(FEW.level)) as number[];
       const lenses = FEW.lenses.map(({ kind }): PlacedLens => {
         let o = next(11);
@@ -116,31 +119,112 @@ describe("the best layout over 7 days", () => {
       );
       expectNoMove(planWeek(after));
     }
-  }, 60_000);
+  );
 });
 
-describe("the parts it names", () => {
+describe("the parts it moves", () => {
   const all = planWeek(inputOf(FEW));
 
   it("are both when both are needed, in the order they are played", () => {
-    expect(all.whole.parts).toEqual(["lenses", "shapes"]);
+    expect(all.whole.order).toEqual(["lenses", "shapes"]);
   });
 
   it("are the Lenses alone when the Grid shapes lie well, or there are none", () => {
     const { shapes, squares } = all.whole;
     const shaped = inputOf({ ...FEW, squares }, { shapes });
-    expect(planWeek(shaped).whole.parts).toEqual(["lenses"]);
+    expect(planWeek(shaped).whole.order).toEqual(["lenses"]);
     const none = FEW.squares.map((square) => ({ ...square, shape: null }));
     const bare = planWeek(inputOf({ ...FEW, squares: none }, { shapes: [] }));
-    expect(bare.whole.parts).toEqual(["lenses"]);
+    expect(bare.whole.order).toEqual(["lenses"]);
     expect(bare.shapes.moves).toEqual([]);
   });
 
   it("are the Grid shapes alone when the Lenses lie well", () => {
     const { lenses } = all.lenses;
     const plan = planWeek(inputOf({ ...FEW, lenses }));
-    expect(plan.whole.parts).toEqual(["shapes"]);
+    expect(plan.whole.order).toEqual(["shapes"]);
     expect(plan.whole.in7Days).toBeGreaterThanOrEqual(LEAST_GAIN);
+  });
+});
+
+describe("the Runs it names, played once in their order", () => {
+  /** What the jobs do, each for the layout the one before left. */
+  const play = (input: ShapePlanInput, order: readonly LayoutPart[]) =>
+    order.reduce((at, part) => {
+      if (part === "lenses") {
+        const { lenses, moves } = planWeekLenses(at);
+        expect(moves).toBeGreaterThan(0);
+        return { ...at, account: { ...at.account, lenses } };
+      }
+      const { shapes, squares, moves } = planWeekShapes(at);
+      expect(moves.length).toBeGreaterThan(0);
+      return { ...at, shapes, account: { ...at.account, squares } };
+    }, input);
+
+  // One pass of Lenses, then Grid shapes left up to 17 points of these gains.
+  it.each([9, 13])(
+    "place the whole layout, also where one pass is not enough (seed %d)",
+    (seed) => {
+      const input = {
+        ...inputOf(ofFewLenses(seed)),
+        multiplier: PLAN_MULTIPLIER,
+      };
+      const { whole } = planWeek(input);
+      // Lenses, then Grid shapes, once each, is not enough here.
+      expect(whole.order).not.toEqual(["lenses", "shapes"]);
+      const after = play(input, whole.order);
+      expect(lensMoves(after.account.lenses, whole.lenses)).toBe(0);
+      expect(after.shapes).toEqual(whole.shapes);
+      expect(after.account.squares).toEqual(whole.squares);
+      expect(earnedIn7Days(after) / earnedIn7Days(input) - 1).toBeCloseTo(
+        whole.in7Days!,
+        9
+      );
+      // One pass of the old order is not better.
+      const once = play(input, ["lenses", "shapes"]);
+      expect(earnedIn7Days(after)).toBeGreaterThanOrEqual(
+        earnedIn7Days(once) * (1 - LEAST_GAIN)
+      );
+    }
+  );
+});
+
+describe("a Lens outside the Lens panel", () => {
+  const glass = FEW.lenses.findIndex(({ kind }) => kind === "magnifyingGlass");
+  const lyingAt = (x: number) =>
+    FEW.lenses.map((lens, slot) =>
+      slot === glass ? { ...lens, x, y: 200, observation: null } : lens
+    );
+
+  it("is on no Observation of the plan, and gives it no gain", () => {
+    const outside = inputOf({ ...FEW, lenses: lyingAt(300) });
+    const { whole, lenses } = planWeek(outside);
+    for (const plan of [whole, lenses]) {
+      expect(plan.lenses).toHaveLength(FEW.lenses.length);
+      expect(
+        plan.lenses.filter(({ observation }) => observation === null)
+      ).toEqual([{ kind: "magnifyingGlass", observation: null }]);
+    }
+    // Once it is there, only the player can earn more.
+    const after = placed(outside, { whole } as WeekPlan);
+    const lying = after.account.lenses.map((lens) =>
+      lens.observation === null ? { ...lens, x: 300, y: 200 } : lens
+    );
+    expectNoMove(
+      planWeek({ ...after, account: { ...after.account, lenses: lying } })
+    );
+    const without = inputOf({
+      ...FEW,
+      lenses: FEW.lenses.filter((_, slot) => slot !== glass),
+    });
+    expect(whole.in7Days).toBeCloseTo(planWeek(without).whole.in7Days!, 9);
+  });
+
+  it("is placed when it lies on the panel", () => {
+    const { lenses } = planWeekLenses(
+      inputOf({ ...FEW, lenses: lyingAt(800) })
+    );
+    expect(lenses.every(({ observation }) => observation !== null)).toBe(true);
   });
 });
 
@@ -178,12 +262,10 @@ describe("a Loose Lens", () => {
 });
 
 describe("an account with something missing", () => {
-  it("is planned with the assumed Additive part when none is measured", () => {
+  it("has the same best layout by the numbers every job plans with as by the measured ones", () => {
     const measured = planWeek(inputOf(FEW));
-    const assumed = planWeek(
-      inputOf(FEW, { multiplier: assumedMultiplier(FEW, 779.67) })
-    );
-    expect(assumed.whole.parts).toEqual(measured.whole.parts);
+    const assumed = planWeek(inputOf(FEW, { multiplier: PLAN_MULTIPLIER }));
+    expect(assumed.whole.order).toEqual(measured.whole.order);
     expect(
       lensMoves(measured.whole.lenses, assumed.whole.lenses)
     ).toBeLessThanOrEqual(2);
@@ -191,7 +273,7 @@ describe("an account with something missing", () => {
 
   it("gives no gain where nothing can be earned, and moves nothing", () => {
     const plan = planWeek(inputOf({ ...FEW, level: 0 }));
-    expect(plan.whole).toMatchObject({ parts: [], in7Days: null });
+    expect(plan.whole).toMatchObject({ order: [], in7Days: null });
   });
 
   it("names the bonuses it counted as 0", () => {

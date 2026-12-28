@@ -140,8 +140,8 @@ export const wayTo = (
 };
 
 /** Why a missing Observation is not on a trip: it is left to the player, its
- *  map is not open, the way that shows the sparkles is not, or they did not
- *  come into view earlier today. */
+ *  map is not open, the way that shows the sparkles is not, or a trip earlier
+ *  today could not go there or did not see them. */
 export type NotOnTrip = "portal" | "panel" | "closed" | "no-way" | "not-seen";
 
 /** Why, for the page and the Script's log. */
@@ -151,7 +151,7 @@ export const NOT_ON_TRIP_TEXT: Record<NotOnTrip, string> = {
   closed: "the active character has not opened the way to it",
   "no-way": "the map it must come from is not open to the active character",
   "not-seen":
-    "its sparkles did not come into view there today: not tried again before the reset",
+    "its map could not be selected, or its sparkles did not come into view there today: not tried again before the reset",
 };
 
 export type MissingOne = {
@@ -165,7 +165,8 @@ export type MissingOne = {
 
 /** What the Script knows and the Save does not show yet. */
 export type TripMemory = {
-  /** Sparkles that did not come into view since the last daily reset. */
+  /** Those a trip could not go to, or whose sparkles it did not see, since the
+   *  last daily reset. */
   notSeen: readonly number[];
   /** Found since the Save was written. */
   found: readonly number[];
@@ -341,3 +342,10 @@ export const NO_TRIP_TEXT: Record<NoTrip, string> = {
 
 /** Where the Research desk is. */
 export const RESEARCH_WORLD = 7;
+
+/** Whether a Run can bring the active character to the Research desk: one that
+ *  cannot teleport has to be in the town already. */
+export const canGetToDesk = (whereabouts: Whereabouts): boolean =>
+  openWorlds(whereabouts) >= RESEARCH_WORLD &&
+  (whereabouts.currentMap === townOf(RESEARCH_WORLD) ||
+    !(whereabouts.carriesTeleportBane || whereabouts.isInForm));

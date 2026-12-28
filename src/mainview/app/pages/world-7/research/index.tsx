@@ -12,13 +12,11 @@ const Research = () => {
   const rawJson = useRawJsonStore((s) => s.rawJson);
   const seen = useMainState("researchTrip");
   const read = useMainState("researchRate");
-  const additive = useMainState("researchAdditive");
   const hidden = useMainState("researchHiddenPoints");
   return (
     <>
       <PageHead path="world-7 / research" title="research" />
       <ResearchPage
-        additive={additive}
         buyButton={
           <RunBtn
             argsMatch={([mode]) => mode === "buy"}

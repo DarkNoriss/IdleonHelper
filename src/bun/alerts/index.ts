@@ -19,8 +19,6 @@ export const appAlerts = createAlerts({
       log: (level, message) => logger[level](message),
     }),
   seen: () => ({
-    rate: getState("researchRate"),
-    additive: getState("researchAdditive"),
     hidden: getState("researchHiddenPoints"),
     trip: getState("researchTrip"),
   }),

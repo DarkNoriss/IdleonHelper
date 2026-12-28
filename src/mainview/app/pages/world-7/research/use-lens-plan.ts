@@ -2,12 +2,8 @@
 // (ADR 0014): the page paints today's
 // layout at once and the plan lands when the worker answers.
 import { useEffect, useState } from "react";
-import { outsideOf } from "@/shared/research/additive-part";
 import type { PlanAnswer } from "@/shared/research/plan";
-import type {
-  OutsideMultiplier,
-  ResearchAccount,
-} from "@/shared/research/rules";
+import type { ResearchAccount } from "@/shared/research/rules";
 import type { GridShape } from "@/types/research";
 import { pageResearchPlanner } from "./plan-off-thread";
 
@@ -20,8 +16,6 @@ export type LensPlanState =
 
 type Planned = {
   readonly account: ResearchAccount;
-  readonly measured: number | null;
-  readonly known: OutsideMultiplier | null;
   readonly hidden: number | null;
   readonly answer: PlanAnswer | null;
 };
@@ -31,10 +25,6 @@ let last: Planned | null = null;
 
 export const useLensPlan = (
   account: ResearchAccount | null,
-  /** The Research multiplier two Saves gave. */
-  measured: number | null,
-  /** The multiplier outside a plan, as a Run measured it. */
-  known: OutsideMultiplier | null,
   /** Where the Grid shapes lie in the Save that `account` is of. */
   shapes: readonly GridShape[],
   /** Research Points that the screen shows and the Save does not explain. */
@@ -45,30 +35,20 @@ export const useLensPlan = (
   useEffect(() => {
     if (
       account === null ||
-      (last?.account === account &&
-        last.measured === measured &&
-        last.known === known &&
-        last.hidden === hidden)
+      (last?.account === account && last.hidden === hidden)
     ) {
       return;
     }
     let live = true;
     const land = (answer: PlanAnswer | null) => {
       if (live) {
-        last = { account, measured, known, hidden, answer };
+        last = { account, hidden, answer };
         setPlanned(last);
       }
     };
-    const { outside, measured: additiveMeasured } = outsideOf(
-      account,
-      measured,
-      known
-    );
     void pageResearchPlanner()
       .ask({
         account,
-        multiplier: outside,
-        additiveMeasured,
         shapes,
         hiddenPoints: hidden,
       })
@@ -79,17 +59,12 @@ export const useLensPlan = (
     return () => {
       live = false;
     };
-  }, [account, measured, known, shapes, hidden]);
+  }, [account, shapes, hidden]);
 
   if (account === null) {
     return { kind: "none" };
   }
-  if (
-    planned?.account !== account ||
-    planned.measured !== measured ||
-    planned.known !== known ||
-    planned.hidden !== hidden
-  ) {
+  if (planned?.account !== account || planned.hidden !== hidden) {
     return { kind: "planning" };
   }
   return planned.answer === null

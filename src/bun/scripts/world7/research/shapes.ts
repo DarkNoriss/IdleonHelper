@@ -1,7 +1,8 @@
 // The `shapes` mode (#415): moves the Grid shapes once. It takes the active
 // character to the World 7 town, opens the Research screen, makes sure the
-// Save is true, measures the Additive part when the screen allows it, plays
-// the plan's moves with a check after each, and leaves the character there.
+// Save is true, and plays the plan's moves with a check after each. With a move
+// to make, one shape goes away and back first: it measures the Additive part,
+// which the checks go by and no plan does. The character stays there.
 //
 // The layout is the best one over 7 days (ADR 0113). A Run goes by its own Save
 // and screen alone: of an earlier one it knows only when the last move was made.
@@ -127,8 +128,6 @@ export const createShapeWork = (
         total: Total;
         /** The last states that fit what was read. */
         possible: number[];
-        /** The Additive part was measured on the way. */
-        learned: boolean;
       }
     | MoveFailure;
 
@@ -137,7 +136,6 @@ export const createShapeWork = (
     multiplier: number | null
   ): Promise<Played> => {
     let outside = outsideNow(multiplier);
-    let learned = false;
     let possible = [0];
     let account = accountNow();
     let total: Total =
@@ -213,9 +211,7 @@ export const createShapeWork = (
         );
         if (measured !== null) {
           outside = measured;
-          learned = true;
           known = measured;
-          memory.measured(character, measured, now());
           log(
             "info",
             `the Additive part is measured, from ${digits(total)} to ${digits(result.total)} EXP per hour: ${additiveText(measured)}`
@@ -225,7 +221,7 @@ export const createShapeWork = (
       account = after;
       ({ total } = result);
     }
-    return { ok: true, total, possible, learned };
+    return { ok: true, total, possible };
   };
 
   /** With the total too short to check by, only a Save tells the owners. */
@@ -311,19 +307,16 @@ export const createShapeWork = (
         );
       }
       if (isPlanned || job.planned.length === 0) {
-        if (!played.learned) {
-          log(
-            "info",
-            `every Grid shape is in its place${typeof played.total === "number" ? `: ${digits(played.total)} EXP per hour` : ""}${isPlanned ? "" : ". No order found gives every shared square to the shape with the larger bonus"}`
-          );
-          return { ok: true };
-        }
-      } else {
         log(
           "info",
-          "a shared Grid square went to another shape than planned: plan its way again"
+          `every Grid shape is in its place${typeof played.total === "number" ? `: ${digits(played.total)} EXP per hour` : ""}${isPlanned ? "" : ". No order found gives every shared square to the shape with the larger bonus"}`
         );
+        return { ok: true };
       }
+      log(
+        "info",
+        "a shared Grid square went to another shape than planned: plan its way again"
+      );
     }
     log(
       "warn",
@@ -361,7 +354,6 @@ export const createShapeWork = (
         otherFactors: 1,
       });
       known = null;
-      memory.doubted();
       log(
         "warn",
         `the Save shows the Grid shapes as planned, so the formula is off: the layout stays, and the rate on screen is taken${missing.length > 0 ? `. Counted as 0: ${missing.join(", ")}` : ""}`
@@ -469,14 +461,8 @@ export const runShapes = async (deps: ShapesDeps): Promise<void> => {
         // Before the shapes mode, which hides the Points left.
         const known = await check.makeSure({
           withLenses: false,
-          isDone: async (multiplier) => {
-            // Only a move tells the Additive part, and the plan goes by it.
-            if (multiplier !== null) {
-              return false;
-            }
-            const { moves } = await work.askPlan(multiplier, false);
-            return moves.length === 0;
-          },
+          isDone: async (multiplier) =>
+            (await work.askPlan(multiplier, false)).moves.length === 0,
         });
         if (known === null) {
           log(

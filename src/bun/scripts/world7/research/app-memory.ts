@@ -27,9 +27,7 @@ export const memories: Memories = {
   trips: createTripMemory((state) => setState("researchTrip", state)),
   buys: createBuyMemory((hidden) => setState("researchHiddenPoints", hidden)),
   lenses: createLensMemory((rate) => setState("researchRate", rate)),
-  shapes: createShapeMemory((additive) =>
-    setState("researchAdditive", additive)
-  ),
+  shapes: createShapeMemory(),
 };
 
 export const researchAfterRestart = createAfterRestart({

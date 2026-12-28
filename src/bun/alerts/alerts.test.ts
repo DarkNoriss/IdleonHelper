@@ -9,19 +9,13 @@ import {
   type ResearchLook,
   type ResearchLookRequest,
 } from "../../shared/research/look";
-import {
-  lensSum,
-  expPerHour,
-  playForward,
-  type ResearchAccount,
-} from "../../shared/research/rules";
 import { planShapeJob } from "../../shared/research/shape-job";
 import {
-  KNOWN,
+  ofFewLenses,
   MULTIPLIER,
   RESEARCH,
-  withFewFound,
 } from "../../shared/research/testing/known-account";
+import type { LayoutPart } from "../../shared/research/week-plan";
 import type { GridShape } from "../../types/research";
 import { createSaveHolder } from "../save/save-holder";
 import { createAlerts } from "./alerts";
@@ -35,6 +29,7 @@ const NOTHING: ResearchLook = {
   points: null,
   observations: null,
   layout: null,
+  outOfReach: [],
 };
 const POINTS: ResearchLook = {
   ...NOTHING,
@@ -42,8 +37,8 @@ const POINTS: ResearchLook = {
 };
 const layout = (
   gain: number | null,
-  parts: readonly ("lenses" | "shapes")[] = ["lenses"]
-): ResearchLook => ({ ...NOTHING, layout: { gain, parts } });
+  order: readonly LayoutPart[] = ["lenses"]
+): ResearchLook => ({ ...NOTHING, layout: { gain, order } });
 
 beforeEach(() => {
   jest.useFakeTimers();
@@ -212,7 +207,7 @@ describe("after a Run sent input", () => {
     const all: ResearchLook = {
       ...POINTS,
       observations: { rolls: 3, reachable: [26] },
-      layout: { gain: 0.05, parts: ["lenses", "shapes"] },
+      layout: { gain: 0.05, order: ["lenses", "shapes"] },
     };
     t.alerts.start();
     await t.looked(all);
@@ -264,6 +259,8 @@ describe("the layout alert", () => {
       [["lenses"], "Lenses need a move"],
       [["shapes"], "Grid shapes need a move"],
       [["lenses", "shapes"], "Lenses and Grid shapes need a move"],
+      [["shapes", "lenses"], "Lenses and Grid shapes need a move"],
+      [["lenses", "shapes", "lenses"], "Lenses and Grid shapes need a move"],
     ] as const) {
       await t.looked(layout(0.058, parts));
       expect(t.now()).toMatchObject({
@@ -337,6 +334,19 @@ describe("the layout alert", () => {
     expect(after.ids()).toEqual(["research.layout"]);
   });
 
+  test("with a Lens no Script can move there is a note, and no Run for it", async () => {
+    const t = setUp();
+    t.alerts.start();
+    await t.looked({
+      ...NOTHING,
+      outOfReach: [{ kind: "kaleidoscope", x: 318, y: 250 }],
+    });
+    expect(t.now()).toMatchObject({
+      alerts: [],
+      notes: [{ id: "research.lens-outside" }],
+    });
+  });
+
   test("still stands when its Run changed too little, once a Save shows it", async () => {
     const t = setUp();
     t.alerts.start();
@@ -360,34 +370,44 @@ describe("with the real planner", () => {
     carriesTeleportBane: false,
     isInForm: false,
   };
-  /** Early on, where a layout is worth less with each day. */
-  const early = withFewFound(KNOWN);
-  const start: ResearchAccount = {
-    ...early,
-    observations: early.observations.map((one) => ({
-      ...one,
-      insightLevel: Math.max(0, one.insightLevel - 3),
-    })),
-  };
 
+  /** The known Research grid with a few Observations and Lenses: a plan is
+   *  quick, and one Run of each job is not enough. */
   const game = () => {
-    let account = start;
+    let account = ofFewLenses();
     let shapes: GridShape[] = RESEARCH.shapes.slice(0, 4);
-    const seen = {
-      rate: null as null | {
-        character: number;
-        perHour: number;
-        multiplier: number;
-        at: number;
-      },
-      additive: { character: 2, ...MULTIPLIER, at: 0 },
-      hidden: null,
-      trip: null,
+    const lenses = () => {
+      const { layout: planned } = planLensJob({
+        account,
+        lenses: account.lenses.map((lens) => ({ x: 0, y: 0, ...lens })),
+        multiplier: 100,
+        layout: null,
+      });
+      account = { ...account, lenses: planned };
     };
-    const rate = () => {
-      const perHour = expPerHour(account, MULTIPLIER).value;
-      const multiplier = perHour / lensSum(account).value;
-      return { character: 2, perHour, multiplier, at: Date.now() };
+    const place = () => {
+      const job = planShapeJob({
+        job: "shapes",
+        account,
+        shapes,
+        offeredAgain: [],
+        multiplier: 100,
+        known: MULTIPLIER,
+        mayMeasure: false,
+        layout: null,
+      });
+      const last = job.moves.at(-1);
+      if (last !== undefined) {
+        const { owners } = last.states[job.planned[0] ?? 0]!;
+        shapes = shapes.map((shape, i) => ({ ...shape, ...job.places[i]! }));
+        account = {
+          ...account,
+          squares: account.squares.map((square, i) => ({
+            ...square,
+            shape: owners[i] ?? null,
+          })),
+        };
+      }
     };
     return {
       look: () =>
@@ -402,57 +422,22 @@ describe("with the real planner", () => {
             receivedAt: Date.now(),
           },
           WHEREABOUTS,
-          { ...seen, rate: rate() },
+          { hidden: null, trip: null },
           Date.now()
         ),
-      /** What the `lenses` job does: it knows the rate on screen, and nothing
-       *  of the Additive part. */
-      placeLenses: () => {
-        const lenses = account.lenses.map((lens) => ({ x: 0, y: 0, ...lens }));
-        const { layout: planned } = planLensJob({
-          account,
-          lenses,
-          multiplier: rate().multiplier,
-          layout: null,
-        });
-        account = { ...account, lenses: planned };
-      },
-      placeShapes: () => {
-        const job = planShapeJob({
-          job: "shapes",
-          account,
-          shapes,
-          offeredAgain: [],
-          multiplier: rate().multiplier,
-          known: MULTIPLIER,
-          mayMeasure: false,
-          layout: null,
-        });
-        const last = job.moves.at(-1);
-        if (last !== undefined) {
-          const { owners } = last.states[job.planned[0] ?? 0]!;
-          shapes = shapes.map((shape, i) => ({ ...shape, ...job.places[i]! }));
-          account = {
-            ...account,
-            squares: account.squares.map((square, i) => ({
-              ...square,
-              shape: owners[i] ?? null,
-            })),
-          };
+      play: (job: unknown) => {
+        if (job === "lenses") {
+          lenses();
+        } else if (job === "shapes") {
+          place();
+        } else {
+          throw new Error(`no layout job: ${String(job)}`);
         }
-      },
-      pass: (hours: number) => {
-        const { observations, exp, level } = playForward(
-          account,
-          MULTIPLIER,
-          hours
-        ).value.account;
-        account = { ...account, observations, exp, level };
       },
     };
   };
 
-  test("the next Save after its jobs clears it, and over 12 days it comes once", async () => {
+  test("the next Save after the alert's Runs, each once in order, clears it", async () => {
     const t = setUp();
     const g = game();
     t.alerts.start();
@@ -461,33 +446,18 @@ describe("with the real planner", () => {
     if (state.kind !== "ready") {
       throw new Error("no answer");
     }
-    expect(
-      state.alerts.flatMap(({ runs }) => runs.map(({ args: [job] }) => job))
-    ).toEqual(["lenses", "shapes"]);
-
+    const jobs = state.alerts.flatMap(({ id, runs }) =>
+      id === "research.layout" ? runs.map(({ args: [job] }) => job) : []
+    );
+    expect(jobs.length).toBeGreaterThan(1);
     t.sent.layout = Date.now();
-    g.placeLenses();
-    g.placeShapes();
-    t.alerts.runEnded({ scriptId: RESEARCH_SCRIPT });
-    await t.asked.at(-1)!.reply(g.look());
-    await t.looked(g.look());
-    expect(t.ids()).toEqual([]);
-
-    // A Save every two days at first, then two a day.
-    const gains: number[] = [];
-    const isUp: boolean[] = [];
-    for (let day = 0; day < 12; day += day < 8 ? 2 : 0.5) {
-      g.pass(day < 8 ? 48 : 12);
-      const seen = g.look();
-      gains.push(seen.layout?.gain ?? 0);
-      await t.looked(seen);
-      isUp.push(t.ids()!.includes("research.layout"));
+    for (const job of jobs) {
+      g.play(job);
     }
-    const raised = isUp.indexOf(true);
-    expect(gains.findIndex((gain) => gain >= 0.02)).toBe(raised);
-    // It goes under 2 % again, and the alert stands.
-    expect(gains.slice(raised).some((gain) => gain < 0.02)).toBe(true);
-    expect(isUp.slice(raised)).not.toContain(false);
-    expect(raised).toBeGreaterThan(3);
-  }, 20_000);
+    const after = g.look();
+    // Nothing of what it measured is left: not only less than the alert needs.
+    expect(after.layout).toBeNull();
+    await t.looked(after);
+    expect(t.ids()).not.toContain("research.layout");
+  });
 });

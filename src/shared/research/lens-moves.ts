@@ -151,6 +151,21 @@ const pointsOn = (lenses: readonly Lens[], slot: number): Point[] => {
 export const isOnReach = (lenses: readonly Lens[], slot: number): boolean =>
   pointsOn(lenses, slot).length > 0;
 
+/** Whether no Script can move a Lens: it lies on no Observation and outside the
+ *  Lens panel, so only the player can (ADR 0112). One with no place known is a
+ *  Lens the game has yet to give. */
+export const isOutOfReach = ({
+  kind,
+  observation,
+  x,
+  y,
+}: PlacedLens & Partial<Point>): boolean =>
+  kind !== null &&
+  observation === null &&
+  x !== undefined &&
+  y !== undefined &&
+  !isOnReach([{ kind, observation, x, y }], 0);
+
 /** The points on the Lens panel where a press takes the Lens of `slot`: the
  *  game takes the first slot in reach. */
 const grabPoints = (lenses: readonly Lens[], slot: number): Point[] => {
@@ -572,22 +587,38 @@ const uncovered = (
   return all;
 };
 
-/** The drags to `layout`, but none for a Lens that lies outside the Lens panel.
- *  It has the same Lenses by kind and no more than
- *  `capacity` on an Observation. A Lens of an unknown kind stays. */
+/** The drags to `layout`, but none for a Lens that lies outside the Lens panel:
+ *  a place on an Observation is for the others of its kind. It has the same
+ *  Lenses by kind and no more than `capacity` on an Observation. A Lens of an
+ *  unknown kind stays. */
 export const lensSteps = (
   lenses: readonly Lens[],
   layout: readonly PlacedLens[],
   capacity: number,
   limit = STATE_LIMIT
-): LensStep[] =>
-  uncovered(
+): LensStep[] => {
+  const wanted = [...layout];
+  const movable = lenses.map((lens): Lens => {
+    if (!isOutOfReach(lens)) {
+      return lens;
+    }
+    const stays = wanted.findIndex(
+      ({ kind, observation }) => kind === lens.kind && observation === null
+    );
+    wanted.splice(
+      stays >= 0
+        ? stays
+        : wanted.findLastIndex((one) => one.kind === lens.kind),
+      1
+    );
+    return { ...lens, kind: null };
+  });
+  return uncovered(
     lenses,
-    fewestSteps(lenses, layout, capacity, limit).filter(({ slot }) =>
-      isOnReach(lenses, slot)
-    ),
+    fewestSteps(movable, wanted, capacity, limit),
     capacity
   );
+};
 
 const fewestSteps = (
   lenses: readonly Lens[],

@@ -3,9 +3,8 @@
  * layout, the drags to it, and what the Research screen should say after each.
  */
 import type { Lens, LensKind } from "@/types/research";
-import { outsideOf } from "./additive-part";
-import { isOnReach, type LensStep, lensSteps, played } from "./lens-moves";
-import { withLoosePlaced } from "./lens-plan";
+import { isOutOfReach, type LensStep, lensSteps, played } from "./lens-moves";
+import { PLAN_MULTIPLIER, withLoosePlaced } from "./lens-plan";
 import {
   insightPerHour,
   lensesPerObservation,
@@ -306,7 +305,7 @@ export const planLensJob = ({
   }
   const best = planWeekLenses({
     account,
-    multiplier: outsideOf(account, multiplier, null).outside,
+    multiplier: PLAN_MULTIPLIER,
   });
   return jobTo(best.lenses, { account, lenses, multiplier });
 };
@@ -331,8 +330,8 @@ export const jobTo = (
     return checked;
   });
   // A Lens beside the Lens panel stays where it is, and the others are placed.
-  const outOfReach = lenses.flatMap(({ kind }, slot) =>
-    kind === null || isOnReach(lenses, slot) ? [] : [slot]
+  const outOfReach = lenses.flatMap((_, slot) =>
+    isOutOfReach(lenses[slot]!) ? [slot] : []
   );
   return {
     outOfReach,

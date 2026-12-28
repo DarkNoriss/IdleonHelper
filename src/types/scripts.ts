@@ -188,19 +188,6 @@ export type ResearchRate = {
   at: number;
 };
 
-/** The Research multiplier outside a plan, as a Run measured it (#415,
- *  ADR 0051). */
-export type ResearchAdditive = {
-  /** The character it was measured with: its gear is a part of it. */
-  character: number;
-  /** Percent points in the Additive part from outside a plan. */
-  otherAdditive: number;
-  /** Every other factor, multiplied. */
-  otherFactors: number;
-  /** Epoch ms. */
-  at: number;
-};
-
 /** What an Observation trip saw in the game and a Save may not show yet.
  *  Times are epoch ms. */
 export type ResearchTripState = {
@@ -506,9 +493,6 @@ export type AppState = {
   researchTrip: ResearchTripState;
   /** null until a Run has read it. */
   researchRate: ResearchRate | null;
-  /** null until a Run has measured it, and again once the screen contradicts
-   *  it. */
-  researchAdditive: ResearchAdditive | null;
   /** null until the screen has shown the Research Points. */
   researchHiddenPoints: ResearchHiddenPoints | null;
   minehead: MineheadState;

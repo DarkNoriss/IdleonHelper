@@ -17,8 +17,8 @@ const timed = (account: ResearchAccount, shapes: number) => {
 };
 
 describe("the best layout, timed", () => {
-  // Measured with these rules on 2026-12-28: 2.2 s, and +5.8% (+5.3% by the
-  // Lenses alone).
+  // Timed on 2026-12-28: 2.2 s. The +5.8% (+5.3% by the Lenses alone) is
+  // modelled with these rules, not played.
   it("of the known account is found within 6 s, and earns 5 to 7% more", () => {
     const { plan, ms } = timed(KNOWN, 4);
     expect(ms).toBeLessThan(6000);
@@ -41,6 +41,6 @@ describe("the best layout, timed", () => {
       10
     );
     expect(ms).toBeLessThan(20_000);
-    expect(plan.whole.parts).toEqual(["lenses", "shapes"]);
+    expect(plan.whole.order).toEqual(["lenses", "shapes"]);
   }, 60_000);
 });

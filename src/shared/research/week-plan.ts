@@ -6,6 +6,7 @@
  * worker (ADR 0014).
  */
 import type { GridShape, GridSquare } from "@/types/research";
+import { isOutOfReach } from "./lens-moves";
 import {
   LEAST_GAIN,
   lensMoves,
@@ -31,9 +32,11 @@ const WEEK_HOURS = WEEK_DAYS * 24;
 /** The least gain that a step of the search goes on for. A smaller one would
  *  cost a drag for nothing. */
 const LEAST_STEP = 1e-4;
-/** How often Lenses and Grid shapes are planned in turn, and how often a plan
- *  is tried again from its own result. Two did on every account tried. */
+/** How often a Lens plan is tried again from its own result. Two did on every
+ *  account tried. */
 const ROUNDS = 5;
+/** The most Runs one layout may take. */
+const MOST_RUNS = 4;
 
 type Gains = {
   /** The change of Research EXP per hour at once, as a share; null when
@@ -53,7 +56,7 @@ export type WeekLenses = Gains & {
 
 export type WeekShapes = Gains & ShapePlan;
 
-/** The parts of a layout, in the order their Scripts play them. */
+/** The parts of a layout, one for each job that places it. */
 export const LAYOUT_PARTS = ["lenses", "shapes"] as const;
 export type LayoutPart = (typeof LAYOUT_PARTS)[number];
 
@@ -61,8 +64,9 @@ export type WeekLayout = Gains & {
   lenses: PlacedLens[];
   shapes: GridShape[];
   squares: GridSquare[];
-  /** Only the parts whose move the gain needs. */
-  parts: LayoutPart[];
+  /** The jobs that place it, each played once and in this order. One can come
+   *  twice: another place of the Grid shapes can want other Lenses. */
+  order: LayoutPart[];
 };
 
 export type WeekPlan = {
@@ -95,9 +99,26 @@ const nameOf = (lenses: readonly PlacedLens[]): string =>
 const isWorth = (after: number, before: number): boolean =>
   before > 0 ? after >= before * (1 + LEAST_GAIN) : after > 0;
 
+/** Asks once for each layout, whoever asks. */
+const once = <T>(work: (from: Layout) => T): ((from: Layout) => T) => {
+  const known = new Map<Layout, T>();
+  return (from) => {
+    if (!known.has(from)) {
+      known.set(from, work(from));
+    }
+    return known.get(from) as T;
+  };
+};
+
 const plannerFor = ({ account: given, multiplier, shapes }: ShapePlanInput) => {
   // The Research screen is open while anything moves: its totals are new.
-  const { counted: _, ...account } = given;
+  const { counted: _, ...rest } = given;
+  // A Lens no Script can move is no part of the search, and in every plan.
+  const outside = rest.lenses.filter(isOutOfReach);
+  const account: ResearchAccount = {
+    ...rest,
+    lenses: rest.lenses.filter((lens) => !isOutOfReach(lens)),
+  };
   const present: Layout = {
     lenses: account.lenses.map(({ kind, observation }) => ({
       kind,
@@ -190,7 +211,7 @@ const plannerFor = ({ account: given, multiplier, shapes }: ShapePlanInput) => {
 
   /** The Lenses planned for the Grid shapes as they lie; a Loose Lens is
    *  placed whatever it earns. */
-  const moveLenses = (from: Layout): Layout => {
+  const moveLenses = once((from): Layout => {
     let at: Layout = {
       ...from,
       lenses: withLoosePlaced(withLayout(from), (lenses) =>
@@ -217,12 +238,12 @@ const plannerFor = ({ account: given, multiplier, shapes }: ShapePlanInput) => {
       at = best;
     }
     return at;
-  };
+  });
 
   /** The Grid shapes planned for the Lenses as they lie. Best by the score of
    *  the 7 days and best for today are both played, and one that earns more
    *  than the present one is the plan. */
-  const planOfShapes = (from: Layout): ShapePlan | null => {
+  const planOfShapes = once((from): ShapePlan | null => {
     let best: ShapePlan | null = null;
     let most = earned(from);
     for (const goal of ["7 days", "today"] as const) {
@@ -241,7 +262,7 @@ const plannerFor = ({ account: given, multiplier, shapes }: ShapePlanInput) => {
       }
     }
     return best;
-  };
+  });
   const moveShapes = (from: Layout): Layout => {
     const plan = planOfShapes(from);
     return plan === null
@@ -262,8 +283,15 @@ const plannerFor = ({ account: given, multiplier, shapes }: ShapePlanInput) => {
     };
   };
 
+  /** The Lenses of a layout, with those no Script can move. */
+  const allLenses = ({ lenses }: Layout): PlacedLens[] => [
+    ...lenses,
+    ...outside.map(({ kind }) => ({ kind, observation: null })),
+  ];
+
   return {
     present,
+    allLenses,
     earned,
     moveLenses,
     planOfShapes,
@@ -278,10 +306,10 @@ const plannerFor = ({ account: given, multiplier, shapes }: ShapePlanInput) => {
 type Planner = ReturnType<typeof plannerFor>;
 
 const lensesOf = (
-  { present, gainsOf }: Planner,
+  { present, allLenses, gainsOf }: Planner,
   after: Layout
 ): WeekLenses => ({
-  lenses: [...after.lenses],
+  lenses: allLenses(after),
   moves: lensMoves(present.lenses, after.lenses),
   ...gainsOf(after),
 });
@@ -318,47 +346,50 @@ export const planWeekShapes = (input: ShapePlanInput): WeekShapes => {
 };
 
 /**
- * The best layout, Lenses and Grid shapes planned in turn until neither has a
- * move left. One part alone is the plan when the other then has none: so a part
- * is named only when the gain needs it, and nothing moves twice.
+ * The best layout that the two jobs can place, and the Runs that do: each step
+ * is what the job plans for the layout the one before leaves, so playing them
+ * once in this order ends there. The Lenses go first or the Grid shapes do, and
+ * the shortest way to the most Research EXP, within the least gain worth a
+ * move, is the plan.
  */
 export const planWeek = (input: ShapePlanInput): WeekPlan => {
   const planner = plannerFor(input);
-  const { present, earned, moveLenses, moveShapes, isMoved, gainsOf } = planner;
+  const { present, allLenses, earned, moveLenses, moveShapes, isMoved } =
+    planner;
   const missing = planner.missing();
 
-  const lensesAlone = moveLenses(present);
-  const shapes = shapesOf(planner, missing);
-  let best = lensesAlone;
-  for (let round = 0; round < ROUNDS; round++) {
-    const next = moveShapes(best);
-    if (!isMoved("shapes", best, next)) {
-      break;
+  type Way = { at: Layout; order: LayoutPart[] };
+  const waysFrom = (first: LayoutPart): Way[] => {
+    const ways: Way[] = [];
+    let at = present;
+    let part = first;
+    while (ways.length < MOST_RUNS) {
+      const next = part === "lenses" ? moveLenses(at) : moveShapes(at);
+      if (!isMoved(part, at, next)) {
+        break;
+      }
+      at = next;
+      ways.push({ at, order: [...(ways.at(-1)?.order ?? []), part] });
+      part = part === "lenses" ? "shapes" : "lenses";
     }
-    best = moveLenses(next);
-  }
-  if (shapes.moves.length > 0) {
-    const alone: Layout = {
-      ...present,
-      shapes: shapes.shapes,
-      squares: shapes.squares,
-    };
-    if (
-      !isMoved("lenses", alone, moveLenses(alone)) &&
-      earned(best) < earned(alone) + LEAST_GAIN * earned(present)
-    ) {
-      best = alone;
-    }
-  }
+    return ways;
+  };
+  const ways = LAYOUT_PARTS.flatMap(waysFrom);
+  const most = Math.max(0, ...ways.map(({ at }) => earned(at)));
+  const [best = { at: present, order: [] }] = ways
+    .filter(({ at }) => earned(at) >= most - LEAST_GAIN * earned(present))
+    .sort(
+      (a, b) => a.order.length - b.order.length || earned(b.at) - earned(a.at)
+    );
   return {
-    lenses: lensesOf(planner, lensesAlone),
-    shapes,
+    lenses: lensesOf(planner, moveLenses(present)),
+    shapes: shapesOf(planner, missing),
     whole: {
-      lenses: [...best.lenses],
-      shapes: [...best.shapes],
-      squares: [...best.squares],
-      parts: LAYOUT_PARTS.filter((part) => isMoved(part, present, best)),
-      ...gainsOf(best),
+      lenses: allLenses(best.at),
+      shapes: [...best.at.shapes],
+      squares: [...best.at.squares],
+      order: best.order,
+      ...planner.gainsOf(best.at),
     },
     missing,
   };

@@ -6,6 +6,7 @@ import { errorMessage } from "../../shared/error-message";
 import {
   isLayoutRaised,
   researchAlerts,
+  researchNotes,
   type SentAt,
 } from "../../shared/research/alerts";
 import type {
@@ -90,6 +91,8 @@ export const createAlerts = (deps: AlertsDeps) => {
         isShown,
         layoutStands: layoutStandsFor !== null,
       }),
+      // A Lens may have been moved since, as the layout.
+      notes: isShown("layout") ? researchNotes(look) : [],
     });
   };
 

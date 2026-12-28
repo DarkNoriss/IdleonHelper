@@ -40,7 +40,6 @@ const plan = (
     {
       account,
       multiplier: MULTIPLIER,
-      additiveMeasured: true,
       points,
       ...edit,
     },
@@ -102,17 +101,17 @@ describe("the buys from an empty grid", () => {
     expect(listed.filter(({ wayTo }) => wayTo !== null)).toEqual([]);
   });
 
-  it("start with square 110 while nothing measures the Additive part", () => {
+  it("start with square 110 while no Grid shape could measure the Additive part", () => {
     // It owns Grid shapes at this level, but none lies on a bought square.
-    const { buys } = plan(EMPTY, 2, { additiveMeasured: false });
+    const { buys } = plan(EMPTY, 2);
     expect(buys[0]).toMatchObject({ square: 110, why: "measures" });
     expect(buys[1]).toMatchObject({ square: 129, why: "opensMinehead" });
   });
 
   it("open Minehead, then take the best EXP squares while one adds 1% a point", () => {
-    expect(all.buys[0]).toMatchObject({ square: 129, why: "opensMinehead" });
+    expect(all.buys[1]).toMatchObject({ square: 129, why: "opensMinehead" });
     const end = all.buys.findIndex(({ why }) => why === "opener");
-    const best = all.buys.slice(1, end);
+    const best = all.buys.slice(2, end);
     // What #367's model gave: these squares bring x15.9 of the x17.4.
     expect(best.length).toBeGreaterThan(15);
     for (const index of [72, 93, 94, 52, 70]) {
@@ -292,26 +291,16 @@ describe("a square the Buy order does not know", () => {
   });
 });
 
-describe("before the Additive part is measured", () => {
+describe("square 110, for a Grid shape that can measure the Additive part", () => {
   const young = { ...EMPTY, level: 15 };
 
-  it("square 110 comes first while no Grid shape could measure it", () => {
-    const first = plan(young, 2, { additiveMeasured: false });
+  it("comes first while none can", () => {
+    const first = plan(young, 2);
     expect(first.buys[0]).toMatchObject({ square: 110, why: "measures" });
     expect(first.buys[1]).toMatchObject({ square: 129 });
-    expect(first.estimate).toBe(true);
-    // Measured, or with a shape to move off a square in it, it takes its place
-    // by its gain.
-    expect(plan(young, 1).buys[0]!.square).toBe(129);
+    // With a shape to move off a square in it, it takes its place by its gain.
     const shaped = withSquares(young, { 90: { level: 1, shape: 0 } });
-    expect(plan(shaped, 1, { additiveMeasured: false }).buys[0]!.square).toBe(
-      129
-    );
-  });
-
-  it("the order is an estimate, afterwards it is not", () => {
-    expect(plan(READY, 1, { additiveMeasured: false }).estimate).toBe(true);
-    expect(plan(READY, 1).estimate).toBe(false);
+    expect(plan(shaped, 1).buys[0]!.square).toBe(129);
   });
 });
 

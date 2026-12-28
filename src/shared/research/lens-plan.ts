@@ -22,6 +22,14 @@ import {
 } from "./rules";
 import { OBSERVATIONS } from "./tables";
 
+/** The multiplier that every plan goes by: the parts a plan can compute, and
+ *  nothing else in it. A Run knows it without a rate and without an earlier
+ *  Run, so the alert, the page and the job plan the same (ADR 0113). It leaves
+ *  out the Additive part from outside the Research grid. */
+export const PLAN_MULTIPLIER: OutsideMultiplier = {
+  otherAdditive: 0,
+  otherFactors: 1,
+};
 /** How far ahead the score of a buy looks. */
 const BUY_DAYS = 30;
 /** The least hours that a Monocle is counted to lie on its Observation. */
@@ -697,21 +705,19 @@ export const planLenses = (
 };
 
 /**
- * The multiplier to plan with until the Additive part is measured: the parts
- * a plan can compute and nothing else in it (#370). `measured` is the
- * Research multiplier when two Saves gave it. Any gain over time that rests
- * on this is an estimate.
+ * The multiplier to predict a rate with until the Additive part is measured:
+ * what the app can compute, scaled to the Research multiplier `measured`.
  */
 export const assumedMultiplier = (
   account: ResearchAccount,
   measured: number | null
 ): OutsideMultiplier => {
-  const alone = { otherAdditive: 0, otherFactors: 1 };
   const lenses = lensSum(account).value;
   return measured === null || lenses <= 0
-    ? alone
+    ? PLAN_MULTIPLIER
     : {
-        ...alone,
-        otherFactors: (measured * lenses) / expPerHour(account, alone).value,
+        ...PLAN_MULTIPLIER,
+        otherFactors:
+          (measured * lenses) / expPerHour(account, PLAN_MULTIPLIER).value,
       };
 };

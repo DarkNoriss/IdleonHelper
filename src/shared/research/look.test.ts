@@ -1,7 +1,7 @@
 // What the Dashboard alerts read of a Save (#791), and what they say of it.
 import { describe, expect, test } from "bun:test";
 import sampleSave from "../../../docs/game-data/sample-save.json";
-import { researchAlerts } from "./alerts";
+import { researchAlerts, researchNotes } from "./alerts";
 import { type ResearchLookRequest, researchLook } from "./look";
 
 const NOW = 1_800_000_000_000;
@@ -30,7 +30,7 @@ const look = (
     text,
     receivedAt: NOW - 1000,
     now,
-    seen: { rate: null, additive: null, hidden: null, trip: null, ...seen },
+    seen: { hidden: null, trip: null, ...seen },
   });
 const alertsOf = (...args: Parameters<typeof look>) =>
   researchAlerts(look(...args), {
@@ -142,6 +142,74 @@ describe("Observations", () => {
   });
 });
 
+describe("a character that cannot teleport", () => {
+  const seen = (data: Record<string, unknown>) => {
+    const { points, layout, observations } = look(
+      saveText((research) => {
+        research[2] = research[2]!.map((found, o) => (o < 11 ? found : 0));
+      }, data),
+      hidden(21)
+    );
+    return {
+      points: points !== null,
+      layout: layout !== null,
+      observations: observations !== null,
+    };
+  };
+  const bane = { InventoryOrder_2: JSON.stringify(["Quest105"]) };
+
+  test("has nothing to do: its Runs would end before any work", () => {
+    expect(seen({ CurrentMap_2: 1 })).toEqual({
+      points: true,
+      layout: true,
+      observations: true,
+    });
+    expect(seen({ ...bane, CurrentMap_2: 1 })).toEqual({
+      points: false,
+      layout: false,
+      observations: false,
+    });
+  });
+
+  test("but in the World 7 town, where the desk is, it can work", () => {
+    expect(seen({ ...bane, CurrentMap_2: 300 })).toMatchObject({
+      points: true,
+      layout: true,
+    });
+  });
+});
+
+test("a Lens outside the Lens panel is a note with no Run, and not in the gain", () => {
+  const few = (research: Research) => {
+    research[2] = research[2]!.map((found, o) => (o < 11 ? found : 0));
+  };
+  const slot = 4;
+  const at = (x: number) =>
+    look(
+      saveText((research) => {
+        few(research);
+        research[5]!.splice(4 * slot, 3, x, 200, -1);
+      })
+    );
+  const outside = at(300);
+  expect(outside.outOfReach).toEqual([
+    { kind: expect.any(String), x: 318, y: 250 },
+  ]);
+  const [note, ...others] = researchNotes(outside);
+  expect(others).toEqual([]);
+  expect(note).toEqual({
+    id: "research.lens-outside",
+    text: expect.stringMatching(
+      /^A .+ at 318, 250 lies outside the Lens panel, where no Script can take it\. Move it by hand/
+    ),
+    page: "world7/research",
+  });
+  const inside = at(800);
+  expect(inside.outOfReach).toEqual([]);
+  expect(researchNotes(inside)).toEqual([]);
+  expect(outside.layout!.gain!).toBeLessThan(inside.layout!.gain!);
+});
+
 describe("a Save with nothing to say", () => {
   test("raises nothing", () => {
     expect(alertsOf(JSON.stringify({ data: {} }))).toEqual([]);
@@ -168,6 +236,6 @@ test("the layout names the parts that move, and what it gains", () => {
       research[2] = research[2]!.map((found, o) => (o < 11 ? found : 0));
     })
   );
-  expect(layout!.parts).toContain("lenses");
+  expect(layout!.order).toContain("lenses");
   expect(layout!.gain).toBeGreaterThan(0.02);
 });

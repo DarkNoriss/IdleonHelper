@@ -60,11 +60,8 @@ describe("measuring the Additive part", () => {
   });
 
   it("is left out when it is known, not asked for, or no shape tells it", () => {
-    // A given layout is played as it is, so no plan is searched for.
-    const layout = FROM;
-    expect(ask({ layout, known: null }).kind).toBe("measure");
-    expect(ask({ layout }).kind).toBe("place");
-    expect(ask({ layout, known: null, mayMeasure: false }).kind).toBe("place");
+    expect(ask().kind).toBe("place");
+    expect(ask({ known: null, mayMeasure: false }).kind).toBe("place");
     const none: ResearchAccount = {
       ...KNOWN,
       squares: KNOWN.squares.map((square) => ({ ...square, shape: null })),
@@ -75,6 +72,11 @@ describe("measuring the Additive part", () => {
       places: [],
       planned: [],
     });
+  });
+
+  it("moves nothing when no shape has to move", () => {
+    const job = ask({ layout: FROM, known: null });
+    expect(job).toMatchObject({ kind: "place", moves: [] });
   });
 });
 
