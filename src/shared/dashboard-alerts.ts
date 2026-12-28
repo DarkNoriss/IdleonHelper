@@ -1,7 +1,7 @@
-import type { ScriptMap } from "@/types/scripts";
 // The Dashboard alerts as the main process publishes them (#781, ADR 0113).
 // An alert is plain data: what it says, and the Runs that clear it. Whoever
 // starts Scripts from alerts needs to know nothing of the feature behind one.
+import type { ScriptMap } from "@/types/scripts";
 import type { NavigationPage } from "../mainview/app/page-ids";
 
 /** A Run that anyone can start as it is. */
