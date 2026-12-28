@@ -31,6 +31,7 @@ const NOTHING: ResearchLook = {
   observations: null,
   layout: null,
   outOfReach: [],
+  loose: [],
 };
 const POINTS: ResearchLook = {
   ...NOTHING,

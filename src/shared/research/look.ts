@@ -41,6 +41,8 @@ export type ResearchLook = {
   /** The best layout, when it is not the present one, however little it gains
    *  over the 7 days; `gain` is null when nothing is earned without it. */
   layout: { gain: number | null; order: readonly LayoutPart[] } | null;
+  /** Lenses on no Observation that the `lenses` job can place. */
+  loose: readonly LensKind[];
   /** Lenses that no Script can move, with their middle on the Frame. */
   outOfReach: readonly { kind: LensKind; x: number; y: number }[];
 };
@@ -61,6 +63,7 @@ const NOTHING: ResearchLook = {
   observations: null,
   layout: null,
   outOfReach: [],
+  loose: [],
 };
 
 /** The look at a Save that is parsed. */
@@ -102,15 +105,33 @@ export const lookAt = (
             ask.hiddenPoints === null && owned(account).missing.length > 0,
         };
   };
-  const layoutNow = (): ResearchLook["layout"] => {
+  const layoutNow = (): Pick<ResearchLook, "layout" | "loose"> => {
     if (!isTownOpen) {
-      return null;
+      return { layout: null, loose: [] };
     }
-    const { order, in7Days } = planWeek({
-      ...ask,
-      multiplier: PLAN_MULTIPLIER,
-    }).whole;
-    return order.length === 0 ? null : { gain: in7Days, order };
+    const {
+      whole: { order, in7Days },
+      lenses: planned,
+    } = planWeek({ ...ask, multiplier: PLAN_MULTIPLIER });
+    // As many of a kind as have a free place, by the plan of the `lenses` job.
+    const still = planned.lenses
+      .filter(({ observation }) => observation === null)
+      .map(({ kind }) => kind);
+    const loose = account.lenses.flatMap(({ kind, observation }) => {
+      if (kind === null || observation !== null) {
+        return [];
+      }
+      const at = still.indexOf(kind);
+      if (at >= 0) {
+        still.splice(at, 1);
+        return [];
+      }
+      return [kind];
+    });
+    return {
+      layout: order.length === 0 ? null : { gain: in7Days, order },
+      loose,
+    };
   };
   return {
     character,
@@ -119,7 +140,7 @@ export const lookAt = (
       due.due === true && due.why.kind === "trip"
         ? { rolls: due.why.rolls, reachable: due.why.observations }
         : null,
-    layout: layoutNow(),
+    ...layoutNow(),
     outOfReach: account.lenses.flatMap((lens) =>
       lens.kind !== null && isOutOfReach(lens)
         ? [{ kind: lens.kind, ...middleOf([lens as Lens], 0) }]

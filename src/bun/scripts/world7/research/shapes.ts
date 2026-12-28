@@ -381,7 +381,7 @@ export const createShapeWork = (
     place: async (
       total: Exclude<Total, null>,
       mayMeasure: boolean
-    ): Promise<Placed> => {
+    ): Promise<Pick<Placed, "off">> => {
       const multiplier = check.takeRate(total);
       const before = outsideNow(multiplier);
       // From 1e9 up the screen is too short to measure by.

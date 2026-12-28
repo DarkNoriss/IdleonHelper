@@ -245,6 +245,39 @@ export const tellingLine = (
   return null;
 };
 
+/**
+ * The lines that show every Lens on its Observation: without any one of them
+ * its line would read something else. `unproven` has the slots of the Lenses
+ * that no line tells: only a Save shows where those are (#796).
+ */
+export const provingLines = (
+  { account, multiplier }: RateBasis,
+  lenses: readonly Lens[]
+): { lines: TellingLine[]; unproven: number[] } => {
+  const lines = new Map<string, TellingLine>();
+  const unproven: number[] = [];
+  for (const [slot, { kind, observation }] of lenses.entries()) {
+    if (kind === null || observation === null) {
+      continue;
+    }
+    const found = tellingLine(
+      { account, multiplier },
+      lenses,
+      lenses.map((lens, i) =>
+        i === slot ? { ...lens, observation: null } : lens
+      ),
+      linesOf(kind, observation)[0]!,
+      [{ kind, observation }]
+    );
+    if (found === null) {
+      unproven.push(slot);
+    } else {
+      lines.set(`${found.line} ${found.observation}`, found);
+    }
+  }
+  return { lines: [...lines.values()], unproven };
+};
+
 /** Whether the account has the Lenses of a layout and room for them. */
 const canLie = (
   account: ResearchAccount,

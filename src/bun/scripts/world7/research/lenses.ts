@@ -14,6 +14,7 @@ import {
   type LensJob,
   type LensJobRequest,
   MOST_DIGITS,
+  provingLines,
   type RateBasis,
   totalRate,
 } from "../../../../shared/research/lens-job";
@@ -37,7 +38,9 @@ import { endsHere } from "../../_shared/away/go-away";
 import { FrozenFrames } from "../../_shared/back-off";
 import {
   createPlayer,
+  digits as numberText,
   KIND_NAMES,
+  lineText,
   placeOf,
   type StepFailure,
   stepText,
@@ -65,6 +68,9 @@ export type LensesDeps = LensWorkDeps & { save: RunSave };
 export type Placed = {
   /** The rate is more than 1% off the formula, so nothing more was moved. */
   off: FormulaOff | null;
+  /** Why not every Lens is known to be where the plan wants it; null when each
+   *  was seen there. */
+  unfinished: string | null;
 };
 
 /** No Save came to say where the Lenses are, so another wait is no use. */
@@ -146,7 +152,7 @@ export const createLensWork = (
   const seeUntold = async (lenses: Lens[]): Promise<StepFailure | null> => {
     log(
       "info",
-      "the screen cannot tell every move: wait for a Save that shows them"
+      "the screen cannot tell where every Lens is: wait for a Save that shows them"
     );
     const came = await check.newerSave(memory.shownFrom());
     if (came && sameLenses(research.saved().lenses, lenses)) {
@@ -176,6 +182,35 @@ export const createLensWork = (
       (stillOn.length > 0 &&
         on + stillOn.length >= lensesPerObservation(research.account().level))
     );
+  };
+
+  /** Whether every Lens is where it should be, after the last move: each by a
+   *  line that would read something else without it, or all by a newer Save. A
+   *  press can have taken another Lens than the one meant, and that one's own
+   *  move was checked before (#796). */
+  const prove = async (
+    basis: RateBasis,
+    lenses: Lens[]
+  ): Promise<StepFailure | null> => {
+    const { lines, unproven } = provingLines(basis, lenses);
+    if (untold.length > 0 || unproven.length > 0) {
+      return seeUntold(lenses);
+    }
+    for (const line of lines) {
+      const value = await player.readLine(line, lenses);
+      if (value === null || !agrees(value, line.value)) {
+        await deps.keepFrame("lens-not-in-place");
+        memory.dragged(lenses, now(), false);
+        return {
+          ok: false,
+          reason: `not every Lens is in its place: ${lineText(line)} reads ${numberText(value)}, and would read ${numberText(line.value)} with them there`,
+          lenses,
+          expected: lenses,
+          sameFrames: false,
+        };
+      }
+    }
+    return null;
   };
 
   /** The total rate before the first move; null when it is not known. */
@@ -301,11 +336,9 @@ export const createLensWork = (
         off: untold.length === 0 ? formulaOff(rateAfter, total) : null,
       };
     }
-    if (untold.length > 0) {
-      const failed = await seeUntold(lenses);
-      if (failed !== null) {
-        return failed;
-      }
+    const failed = await prove(basis, lenses);
+    if (failed !== null) {
+      return failed;
     }
     if (total !== "short") {
       check.takeRate(total);
@@ -408,27 +441,28 @@ export const createLensWork = (
     const multiplier = await multiplierFrom(total);
     const played = await playPlan(multiplier);
     if (played.ok) {
-      return { off: null };
+      return { off: null, unfinished: null };
     }
     const { multiplier: then, off } = await recover(played, multiplier);
     if (off !== null) {
       const left = waiting(research.lenses().lenses);
+      const text = `the rate is off the formula and the plan is not finished${left}`;
       if (left !== "") {
-        log(
-          "warn",
-          `the rate is off the formula and the plan is not finished${left}; ${await placeLoose()}`
-        );
-        return { off };
+        const unfinished = `${text}; ${await placeLoose()}`;
+        log("warn", unfinished);
+        return { off, unfinished };
       }
-      return { off };
+      // The Save shows the moves made; with none left that is every Lens.
+      return { off, unfinished: movesLeft > 0 ? text : null };
     }
     const again = await playPlan(then);
     if (again.ok) {
-      return { off: null };
+      return { off: null, unfinished: null };
     }
     if (again.off) {
-      log("warn", `${again.reason}; ${await placeLoose()}`);
-      return { off: again.off };
+      const unfinished = `${again.reason}; ${await placeLoose()}`;
+      log("warn", unfinished);
+      return { off: again.off, unfinished };
     }
     throw new ScreenDisagrees(`${again.reason}, after a second plan`);
   };
@@ -516,7 +550,10 @@ export const runLenses = async (deps: LensesDeps): Promise<void> => {
         );
         return;
       }
-      await work.place(known.total);
+      const { unfinished } = await work.place(known.total);
+      if (unfinished !== null) {
+        throw new ScreenDisagrees(unfinished);
+      }
     }
   );
 };

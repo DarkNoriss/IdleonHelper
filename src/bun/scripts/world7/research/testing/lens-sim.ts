@@ -52,6 +52,12 @@ export type LensSimOptions = {
   /** What becomes of the n-th drag (from 1) that takes the Lens of `slot`, in
    *  place of what `drags` says. */
   outcomeOf?: (slot: number, nth: number) => DragOutcome | undefined;
+  /** The Lens dropped last is still drawn larger at the next press, and is
+   *  taken from as much farther away (#796). */
+  grows?: boolean;
+  /** The Lens that the n-th drag of the Run (from 1) takes, wherever it is
+   *  pressed. */
+  takes?: (nth: number) => number | undefined;
   map?: number;
   auto?: "on" | "off";
   teleports?: number;
@@ -97,6 +103,8 @@ export const createLensSim = (options: LensSimOptions) => {
   let frame = 0;
   let frozen = false;
   let stalled: { slot: number; to: Point; until: number } | null = null;
+  let dropped: number | null = null;
+  let sent = 0;
   const base = createSim(
     {
       map: options.map ?? 251,
@@ -132,7 +140,9 @@ export const createLensSim = (options: LensSimOptions) => {
     state.lenses.findIndex((lens, i) => {
       const { x, y } = middleOf(lens, i);
       const reach =
-        17 * (placedOn(lens.observation ?? -1).length > 1 ? 0.82 : 1);
+        17 *
+        (placedOn(lens.observation ?? -1).length > 1 ? 0.82 : 1) *
+        (options.grows && i === dropped ? 1.35 : 1);
       return Math.hypot(at.x - x, at.y - y) < reach;
     });
   const cornerOf = (o: number): Point => ({
@@ -150,6 +160,7 @@ export const createLensSim = (options: LensSimOptions) => {
       : null;
   };
   const drop = (slot: number, to: Point) => {
+    dropped = slot;
     const o = observationAt(to);
     const lens = state.lenses[slot]!;
     if (o === null || !options.account.observations[o]?.found) {
@@ -290,7 +301,7 @@ export const createLensSim = (options: LensSimOptions) => {
       drag: async (from, to, o) => {
         options.onCall?.("drag", state);
         await inner.drag(from, to, o);
-        const slot = slotAt(from);
+        const slot = options.takes?.(++sent) ?? slotAt(from);
         const next = drags.shift() ?? "works";
         const nth = state.grabbed.filter((one) => one === slot).length + 1;
         const outcome = options.outcomeOf?.(slot, nth) ?? next;

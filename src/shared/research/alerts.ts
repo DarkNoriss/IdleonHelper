@@ -65,6 +65,27 @@ const PART_NAMES: Record<LayoutPart, string> = {
   shapes: "Grid shapes",
 };
 
+const KIND_NAMES: Record<LensKind, string> = {
+  magnifyingGlass: "Magnifying Glass",
+  opticalMonocle: "Optical Monocle",
+  kaleidoscope: "Kaleidoscope",
+};
+
+/** A **Loose Lens** earns nothing, so it is told whatever its place gains. */
+const looseAlert = (loose: readonly LensKind[]): DashboardAlert => ({
+  id: "research.layout",
+  title: "Lenses need a move",
+  text: `${loose
+    .map(
+      (kind) => `${kind === "opticalMonocle" ? "An" : "A"} ${KIND_NAMES[kind]}`
+    )
+    .join(
+      " and "
+    )} ${loose.length === 1 ? "lies" : "lie"} on no Observation and ${loose.length === 1 ? "earns" : "earn"} nothing. ${startText(["lenses"])}`,
+  page: "world7/research",
+  runs: [run("lenses")],
+});
+
 const layoutAlert = ({
   gain,
   order,
@@ -80,12 +101,6 @@ const layoutAlert = ({
     page: "world7/research",
     runs: [run(first!), ...others.map(run)],
   };
-};
-
-const KIND_NAMES: Record<LensKind, string> = {
-  magnifyingGlass: "Magnifying Glass",
-  opticalMonocle: "Optical Monocle",
-  kaleidoscope: "Kaleidoscope",
 };
 
 /** What only the player can do. A note names no Run, so whoever starts Scripts
@@ -108,7 +123,8 @@ export const researchNotes = ({ outOfReach }: ResearchLook): DashboardNote[] =>
         },
       ];
 
-/** Whether the layout alert is up, by whether it was. */
+/** Whether the layout alert is up for its gain, by whether it was. One for a
+ *  **Loose Lens** is up as long as that lies loose. */
 export const isLayoutRaised = (
   { layout }: ResearchLook,
   stood: boolean
@@ -127,12 +143,22 @@ export const researchAlerts = (
     isShown: (of: keyof SentAt) => boolean;
     layoutStands: boolean;
   }
-): DashboardAlert[] => [
-  ...(look.points !== null && isShown("buy") ? [pointsAlert(look.points)] : []),
-  ...(look.layout !== null && layoutStands && isShown("layout")
-    ? [layoutAlert(look.layout)]
-    : []),
-  ...(look.observations !== null && isShown("observations")
-    ? [observationsAlert(look.observations)]
-    : []),
-];
+): DashboardAlert[] => {
+  const { points, layout, loose, observations } = look;
+  const better = layoutStands ? layout : null;
+  /** The way to a better layout places a Loose Lens too, but not one of the
+   *  Grid shapes alone. */
+  const layoutNow = (): DashboardAlert[] => {
+    if (loose.length > 0 && !better?.order.includes("lenses")) {
+      return [looseAlert(loose)];
+    }
+    return better === null ? [] : [layoutAlert(better)];
+  };
+  return [
+    ...(points !== null && isShown("buy") ? [pointsAlert(points)] : []),
+    ...(isShown("layout") ? layoutNow() : []),
+    ...(observations !== null && isShown("observations")
+      ? [observationsAlert(observations)]
+      : []),
+  ];
+};

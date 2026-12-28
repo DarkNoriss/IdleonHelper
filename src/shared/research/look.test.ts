@@ -1,8 +1,13 @@
 // What the Dashboard alerts read of a Save (#791), and what they say of it.
 import { describe, expect, test } from "bun:test";
 import sampleSave from "../../../docs/game-data/sample-save.json";
+import type { DashboardAlert } from "../dashboard-alerts";
 import { researchAlerts, researchNotes } from "./alerts";
-import { type ResearchLookRequest, researchLook } from "./look";
+import {
+  type ResearchLook,
+  type ResearchLookRequest,
+  researchLook,
+} from "./look";
 
 const NOW = 1_800_000_000_000;
 type Research = number[][];
@@ -208,6 +213,77 @@ test("a Lens outside the Lens panel is a note with no Run, and not in the gain",
   expect(inside.outOfReach).toEqual([]);
   expect(researchNotes(inside)).toEqual([]);
   expect(outside.layout!.gain!).toBeLessThan(inside.layout!.gain!);
+});
+
+describe("a Loose Lens", () => {
+  /** The best layout of a few Observations, but for one Lens. */
+  const few = (research: Research) => {
+    research[2] = research[2]!.map((found, o) => (o < 11 ? found : 0));
+  };
+  const loose = (research: Research) => {
+    few(research);
+    research[5]!.splice(4 * 5, 3, 800, 290, -1);
+  };
+
+  test("is told with its kind, when a Run can place it", () => {
+    expect(look(saveText(few)).loose).toEqual([]);
+    const { loose: kinds } = look(saveText(loose));
+    expect(kinds).toHaveLength(1);
+  });
+
+  test("raises nothing for a character that cannot get to the desk", () => {
+    const bane = { InventoryOrder_2: JSON.stringify(["Quest105"]) };
+    expect(look(saveText(loose, { ...bane, CurrentMap_2: 1 })).loose).toEqual(
+      []
+    );
+  });
+
+  test("raises nothing when it lies where no Script can take it", () => {
+    const outside = saveText((research) => {
+      few(research);
+      research[5]!.splice(4 * 5, 3, 300, 200, -1);
+    });
+    expect(look(outside).loose).toEqual([]);
+  });
+
+  test("raises the layout alert whatever it gains, and its Run places it", () => {
+    const said = (
+      layout: ResearchLook["layout"],
+      layoutStands: boolean
+    ): DashboardAlert[] =>
+      researchAlerts(
+        {
+          character: 2,
+          points: null,
+          observations: null,
+          layout,
+          outOfReach: [],
+          loose: ["opticalMonocle"],
+        },
+        { isShown: () => true, layoutStands }
+      );
+    const runs: DashboardAlert["runs"] = [
+      { scriptId: "world7.research.research", args: ["lenses"] },
+    ];
+    for (const layout of [
+      null,
+      { gain: 0.009, order: ["lenses"] as const },
+      { gain: 0.009, order: ["shapes", "lenses"] as const },
+    ]) {
+      const alerts = said(layout, false);
+      expect(alerts).toEqual([
+        expect.objectContaining({ id: "research.layout", runs }),
+      ]);
+      expect(alerts[0]!.text).toContain("Optical Monocle");
+    }
+    // The way to a better layout places it too, but not the Grid shapes alone.
+    expect(
+      said({ gain: 0.05, order: ["shapes", "lenses"] }, true)[0]!.runs
+    ).toHaveLength(2);
+    expect(said({ gain: 0.05, order: ["shapes"] }, true)[0]!.runs).toEqual(
+      runs
+    );
+  });
 });
 
 describe("a Save with nothing to say", () => {

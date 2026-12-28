@@ -2,6 +2,8 @@
 
 _Rules 8 and 9 are superseded by ADR 0113: no **Research Auto** tries again or lowers the rate on purpose. So is what is kept of the **Additive part** and the **Investment**._
 
+_ADR 0114 adds to rule 4 (a Lens at the edge of a press counts as one it can take) and says when every Lens counts as in its place._
+
 _#757. Builds on ADR 0070 (a lost drag is read back) and ADR 0056 (the Investment stays as it is)._
 
 A **Lens** job ended four times in three days with a halved or a zero read, twice with an Optical Monocle on no **Observation**, and counted as planned for a day.

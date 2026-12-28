@@ -79,7 +79,7 @@ const LINE_TEXT: Record<RateLine, string> = {
   insight: "the Insight rate",
 };
 
-const lineText = ({ line, observation }: Line): string =>
+export const lineText = ({ line, observation }: Line): string =>
   observation === null
     ? LINE_TEXT[line]
     : `${LINE_TEXT[line]} of ${nameOf(observation)}`;
@@ -87,7 +87,7 @@ const lineText = ({ line, observation }: Line): string =>
 const pointText = ({ x, y }: Point): string =>
   `${Math.round(x)}, ${Math.round(y)}`;
 
-const digits = (value: number | null): string =>
+export const digits = (value: number | null): string =>
   value === null ? "no number" : value.toLocaleString("en-US");
 
 /** The hard rule (ADR 0112): what the Lens job presses, drops or points at lies
@@ -213,6 +213,8 @@ export const createPlayer = (
   };
   /** Slots of the Lenses whose last move no line could tell. */
   const untold = new Set<number>();
+  /** The Lens dropped last: it is drawn larger for a while. */
+  let justDropped: number | null = null;
   /** After a move the lines told. A Lens that can lie elsewhere keeps the places
    *  unsure: a Run that is stopped here would leave the next one without this
    *  list. */
@@ -468,7 +470,8 @@ export const createPlayer = (
         slot,
         [...elsewhere].flatMap(([other, spots]) =>
           spots.map((lens) => ({ slot: other, lens }))
-        )
+        ),
+        justDropped
       );
       const sure = sureGrabPoint(place, slot, under);
       if (sure !== null) {
@@ -514,6 +517,7 @@ export const createPlayer = (
         ...others.flatMap(({ afterIt }) => afterIt.flat()),
       ]);
       onDrag(lenses, false);
+      justDropped = slot;
       await game.drag(start, drop, { instant: true });
       await wait(DROP_SETTLE_MS);
       let told = await tell(isOff);
@@ -665,11 +669,20 @@ export const createPlayer = (
 
   return {
     play,
+    /** Reads a line with the Lenses as they are believed to be. */
+    readLine: async (
+      line: TellingLine,
+      lenses: readonly Lens[]
+    ): Promise<number | null> => {
+      const lying = looseOf([...lenses, ...[...elsewhere.values()].flat()]);
+      return (await readRate(deps, line, line.value, lying)).value;
+    },
     /** Begins a plan: a newer Save said where the Lenses are. */
     begin: (now: RateBasis): void => {
       basis = now;
       elsewhere.clear();
       untold.clear();
+      justDropped = null;
     },
     /** A newer Save shows the moves no line could tell. The Save's place of a
      *  Lens on the clipboard is not taken over. */

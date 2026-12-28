@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import type { Lens } from "@/types/research";
-import { agrees, jobTo, planLensJob, type LensJob } from "./lens-job";
+import {
+  agrees,
+  jobTo,
+  planLensJob,
+  provingLines,
+  type LensJob,
+} from "./lens-job";
 import { assumedMultiplier } from "./lens-plan";
 import { expPerHour, lensSum } from "./rules";
 import {
@@ -179,5 +185,42 @@ describe("the Lenses that lie on no Observation, after a plan that failed", () =
     const alone = after([glass(0), glass(3), loose]);
     expect(steps[0]!.to).toEqual(alone.steps[0]!.to);
     expect(layout[1]).toEqual({ kind: "magnifyingGlass", observation: null });
+  });
+});
+
+describe("the lines that prove a layout", () => {
+  const account = { ...KNOWN, counted: undefined };
+
+  test("tell each Lens: one of them reads something else without it", () => {
+    const basis = { account, multiplier: MULTIPLIER };
+    const { lines, unproven } = provingLines(basis, RESEARCH.lenses);
+    expect(unproven).toEqual([]);
+    for (const slot of RESEARCH.lenses.keys()) {
+      const without = new Map(
+        provingLines(basis, place(slot, null)).lines.map(
+          ({ line, observation, value }) => [`${line} ${observation}`, value]
+        )
+      );
+      expect([
+        slot,
+        lines.some(
+          ({ line, observation, value }) =>
+            !agrees(without.get(`${line} ${observation}`) ?? 0, value)
+        ),
+      ]).toEqual([slot, true]);
+    }
+  });
+
+  test("are not there for a Lens that changes nothing, or with no multiplier", () => {
+    const slot = slotOf("kaleidoscope", 14);
+    // Observation 0 has no Lens beside it.
+    const { unproven } = provingLines(
+      { account, multiplier: MULTIPLIER },
+      place(slot, 0)
+    );
+    expect(unproven).toEqual([slot]);
+    expect(
+      provingLines({ account, multiplier: null }, RESEARCH.lenses)
+    ).toEqual({ lines: [], unproven: [...RESEARCH.lenses.keys()] });
   });
 });
