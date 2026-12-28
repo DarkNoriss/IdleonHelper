@@ -578,8 +578,9 @@ export const createPlayer = (
           ...(isKnown
             ? spots.filter(({ observation }) => observation === null)
             : spots),
-          // An alike one may have gone in place of this one.
-          ...(outcome === "arrived" &&
+          // An alike one may have gone in place of this one, also when no line
+          // could tell.
+          ...((outcome === "arrived" || outcome === "untold") &&
           step.from === null &&
           other.way[other.slot]!.kind === step.kind
             ? places.map((place) => place[slot]!)
@@ -712,18 +713,12 @@ export const createPlayer = (
       untold.clear();
       justDropped = null;
     },
-    /** A newer Save shows the moves no line could tell. The Save's place of a
-     *  Lens on the clipboard is not taken over. */
-    sawMoves: (lenses: readonly Lens[]): void => {
+    /** A newer Save shows the moves no line could tell: the plan goes on from
+     *  the Lenses as it has them, so none can lie elsewhere. */
+    sawMoves: (): void => {
       untold.clear();
-      for (const [slot, spots] of elsewhere) {
-        elsewhere.set(
-          slot,
-          lenses[slot]!.observation === null
-            ? spots.filter(({ observation }) => observation === null)
-            : []
-        );
-      }
+      elsewhere.clear();
+      justDropped = null;
     },
     /** The ways the Lenses can lie that a line can tell apart: a line must hold
      *  in all of them. */

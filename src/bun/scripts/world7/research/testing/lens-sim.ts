@@ -28,7 +28,8 @@ const LENS_KINDS = ["magnifyingGlass", "opticalMonocle", "kaleidoscope"];
  *  where the mouse is when it gets to the release (#757): `left-at-start` and
  *  `left-at-target` are the two ends of a release it got to after the next
  *  click, before and after it drew the held Lens at the target. `stalled` is a
- *  release it gets to `STALL_MS` late, wherever the mouse is by then. */
+ *  release it gets to late: the Lens goes to the Observation the mouse is on by
+ *  then, and on none stays where it was drawn last. No Frame changes till then. */
 export type DragOutcome =
   | "works"
   | "lost"
@@ -38,6 +39,7 @@ export type DragOutcome =
   | "left-at-target"
   | "stalled";
 
+/** Shorter than the Script waits before its next click. */
 const STALL_MS = 200;
 
 export type LensSimOptions = {
@@ -52,6 +54,9 @@ export type LensSimOptions = {
   /** What becomes of the n-th drag (from 1) that takes the Lens of `slot`, in
    *  place of what `drags` says. */
   outcomeOf?: (slot: number, nth: number) => DragOutcome | undefined;
+  /** What `stalled` is: how long after the drag the game gets to the release,
+   *  and whether it drew the held Lens at the target before. */
+  stall?: { ms: number; drew: "start" | "target" };
   /** The Lens dropped last is still drawn larger at the next press, and is
    *  taken from as much farther away (#796). */
   grows?: boolean;
@@ -66,6 +71,11 @@ export type LensSimOptions = {
   stepsToDesk?: number;
   /** The Research screen stays open on Escape (seen live, #550). */
   ignoresEscape?: boolean;
+  /** How late the first click on the desk opens it, in ms; the desk is out of
+   *  view until then. */
+  opensLate?: number;
+  /** Clicks on its EXIT that do nothing, the first ones. */
+  lostExitClicks?: number;
   /** What every plan of all the Lenses places; the real plan when left out. */
   layout?: PlacedLens[];
   onCall?: (op: string, sim: LensSimState) => void;
@@ -79,6 +89,8 @@ export type LensSimState = {
   grabbed: number[];
   /** Clicks and mouse moves on the open Research screen, but its EXIT. */
   pointed: Point[];
+  /** Keys sent while the Research screen was open. */
+  keysOverIt: number;
   /** Clicks that took a Lens off its place. */
   clickedLenses: number;
   /** Lenses a drop on a full Observation pushed out. */
@@ -92,17 +104,32 @@ export const createLensSim = (options: LensSimOptions) => {
     multiplier: options.multiplier,
     grabbed: [],
     pointed: [],
+    keysOverIt: 0,
     clickedLenses: 0,
     pushedOut: 0,
   };
   const drags = [...(options.drags ?? [])];
-  let { stepsToDesk = 0 } = options;
+  let { stepsToDesk = 0, lostExitClicks = 0 } = options;
+  let { opensLate = 0 } = options;
+  let opensAt: number | null = null;
+  /** Opens the screen when its late click is due. */
+  const openWhenDue = () => {
+    if (opensAt !== null && base.deps.now() >= opensAt) {
+      opensAt = null;
+      state.open = true;
+    }
+  };
   let mouse: Point = { x: 0, y: 0 };
   /** The game goes by the move before the last one (seen live). */
   let lastMove = mouse;
   let frame = 0;
   let frozen = false;
-  let stalled: { slot: number; to: Point; until: number } | null = null;
+  let stalled: {
+    slot: number;
+    from: Point;
+    to: Point;
+    until: number;
+  } | null = null;
   let dropped: number | null = null;
   let sent = 0;
   const base = createSim(
@@ -191,6 +218,20 @@ export const createLensSim = (options: LensSimOptions) => {
     Object.assign(lens, { observation: null, x: x + dx, y: y + dy });
   };
 
+  /** The release of a stall that is over, where the mouse is now. */
+  const release = () => {
+    if (stalled === null || base.deps.now() < stalled.until) {
+      return;
+    }
+    const { slot, from, to } = stalled;
+    stalled = null;
+    if (observationAt(mouse) === null) {
+      lose(slot, from, to, options.stall?.drew ?? "target");
+    } else {
+      drop(slot, mouse);
+    }
+  };
+
   const account = (lenses: Lens[]) => ({ ...options.account, lenses });
   const text = (y: number): string => {
     const over = observationAt(mouse);
@@ -245,31 +286,27 @@ export const createLensSim = (options: LensSimOptions) => {
         if (!isOurs) {
           return inner.look(target);
         }
+        openWhenDue();
         return perTarget(target, ({ image }) => {
           const at = image.endsWith("exit")
             ? state.open && { x: 922, y: EXIT_Y }
             : image.endsWith("desk_left") &&
               !state.open &&
+              opensAt === null &&
               stepsToDesk <= 0 &&
               base.state.map === TOWN && { x: DESK.x - 31, y: DESK.y - 30 };
           return at ? [{ point: at, score: 1 }] : [];
         });
       }) as typeof inner.look,
       click: async (point, o) => {
+        release();
         await inner.click(point, o);
         if (state.open && point.y !== EXIT_Y) {
           state.pointed.push(point);
           state.clickedLenses += slotAt(point) < 0 ? 0 : 1;
         }
-        if (state.open && point.y === EXIT_Y) {
+        if (state.open && point.y === EXIT_Y && --lostExitClicks < 0) {
           state.open = false;
-        }
-        if (stalled !== null) {
-          drop(
-            stalled.slot,
-            base.deps.now() < stalled.until ? point : stalled.to
-          );
-          stalled = null;
         }
         mouse = point;
         lastMove = point;
@@ -279,16 +316,21 @@ export const createLensSim = (options: LensSimOptions) => {
           point.x === DESK.x &&
           point.y === DESK.y
         ) {
-          state.open = true;
+          opensAt = base.deps.now() + opensLate;
+          opensLate = 0;
+          openWhenDue();
         }
       },
       key: async (key, o) => {
+        openWhenDue();
+        state.keysOverIt += state.open ? 1 : 0;
         await inner.key(key, o);
         if (key === Key.LEFT && base.state.map === TOWN && !state.open) {
           stepsToDesk--;
         }
       },
       hover: async (point) => {
+        release();
         await inner.hover(point);
         if (state.open) {
           state.pointed.push(point);
@@ -300,6 +342,10 @@ export const createLensSim = (options: LensSimOptions) => {
       },
       drag: async (from, to, o) => {
         options.onCall?.("drag", state);
+        release();
+        if (stalled !== null) {
+          throw new Error("a drag in a stall is not simulated");
+        }
         await inner.drag(from, to, o);
         const slot = options.takes?.(++sent) ?? slotAt(from);
         const next = drags.shift() ?? "works";
@@ -324,18 +370,24 @@ export const createLensSim = (options: LensSimOptions) => {
           return;
         }
         if (outcome === "stalled") {
-          stalled = { slot, to, until: base.deps.now() + STALL_MS };
+          stalled = {
+            slot,
+            from,
+            to,
+            until: base.deps.now() + (options.stall?.ms ?? STALL_MS),
+          };
           return;
         }
         frozen ||= outcome === "frozen";
         drop(slot, to);
       },
       readText: async (request, o) => {
+        release();
         const { y } = request.region;
         if (!state.open || y === 49) {
           return inner.readText(request, o);
         }
-        if (frozen && shown) {
+        if ((frozen || stalled !== null) && shown) {
           return { text: shown.text.get(y) ?? "", places: [], frame: shown.id };
         }
         shown = {
@@ -357,6 +409,7 @@ export const createLensSim = (options: LensSimOptions) => {
     saves: base.saves,
     memory,
     character: base.state,
+    calls: () => base.calls,
     drags: () => base.calls.filter(({ op }) => op === "drag"),
     where: () =>
       state.lenses

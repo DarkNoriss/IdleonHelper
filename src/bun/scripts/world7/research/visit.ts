@@ -27,7 +27,9 @@ const WALK_STEP_MS = 1000;
 /** The camera goes on after the character stands. */
 const WALK_SETTLE_MS = 1500;
 
-/** Walks left until the desk is in view; null when it never is. */
+/** Walks left until the desk is in view; null when it never is, or once the
+ *  Research screen is open: a click on the desk can count late, and no key is
+ *  held over the screen (ADR 0112). */
 const walkToDesk = async ({
   game,
   log,
@@ -35,6 +37,9 @@ const walkToDesk = async ({
 }: VisitDeps): Promise<Point | null> => {
   log("info", "walk left: the desk is not in view");
   for (let steps = 0; steps < WALK_STEPS; steps++) {
+    if (await isResearchOpen(game)) {
+      return null;
+    }
     await game.key(Key.LEFT, { holdTime: WALK_STEP_MS });
     await wait(WALK_SETTLE_MS);
     const desk = await findDesk(game);
@@ -48,14 +53,23 @@ const walkToDesk = async ({
 /** In the World 7 town, a click on the desk. */
 const openResearch = async (deps: VisitDeps): Promise<void> => {
   const { game, wait, clearScreen } = deps;
+  let hasWalked = false;
+  let isStillOpen = false;
   for (let tries = 0; tries < OPEN_TRIES; tries++) {
     await clearScreen();
+    // The desk lies under it, so there is nothing to walk to: no key is held
+    // over the open screen (#784).
+    isStillOpen = await isResearchOpen(game);
+    if (isStillOpen) {
+      continue;
+    }
     let desk = await findDesk(game);
     for (let polls = 0; desk === null && polls < DESK_POLLS; polls++) {
       await wait(DESK_POLL_MS);
       desk = await findDesk(game);
     }
-    if (desk === null && tries === 0) {
+    if (desk === null && !hasWalked) {
+      hasWalked = true;
       desk = await walkToDesk(deps);
     }
     if (desk === null) {
@@ -70,7 +84,9 @@ const openResearch = async (deps: VisitDeps): Promise<void> => {
     }
   }
   throw new Error(
-    "the Research screen did not open: its desk is not in view, or takes no click"
+    isStillOpen
+      ? "the Research screen did not close: its EXIT takes no click"
+      : "the Research screen did not open: its desk is not in view, or takes no click"
   );
 };
 
