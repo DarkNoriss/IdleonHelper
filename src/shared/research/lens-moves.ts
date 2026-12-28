@@ -127,19 +127,35 @@ const BESIDE: readonly Point[] = [
 const isIn = (at: Point, { x, y, reach }: Drawn): boolean =>
   Math.hypot(at.x - x, at.y - y) < reach;
 
-/** The slot of the Lens a press takes, the first in reach; null for none. */
-export const lensAt = (lenses: readonly Lens[], at: Point): number | null => {
-  const slot = drawn(lenses).findIndex((lens) => isIn(at, lens));
+const takenAt = (all: readonly Drawn[], at: Point): number | null => {
+  const slot = all.findIndex((lens) => isIn(at, lens));
   return slot < 0 ? null : slot;
 };
+
+/** The slot of the Lens a press takes, the first in reach; null for none. */
+export const lensAt = (lenses: readonly Lens[], at: Point): number | null =>
+  takenAt(drawn(lenses), at);
+
+/** Whole points on the Lens panel in reach of the Lens of `slot`: a press is
+ *  sent in whole numbers, and a Save's need not be. */
+const pointsOn = (lenses: readonly Lens[], slot: number): Point[] => {
+  const own = drawn(lenses)[slot]!;
+  return BESIDE.map(({ x, y }) => ({
+    x: Math.round(own.x + x),
+    y: Math.round(own.y + y),
+  })).filter((at) => isOnLensPanel(at) && isIn(at, own));
+};
+
+/** Whether a press on the Lens panel can take the Lens of `slot` once no other
+ *  lies over it: not when the player dropped it beside the panel. */
+export const isOnReach = (lenses: readonly Lens[], slot: number): boolean =>
+  pointsOn(lenses, slot).length > 0;
 
 /** The points on the Lens panel where a press takes the Lens of `slot`: the
  *  game takes the first slot in reach. */
 const grabPoints = (lenses: readonly Lens[], slot: number): Point[] => {
-  const own = drawn(lenses)[slot]!;
-  return BESIDE.map(({ x, y }) => ({ x: own.x + x, y: own.y + y })).filter(
-    (at) => isOnLensPanel(at) && lensAt(lenses, at) === slot
-  );
+  const all = drawn(lenses);
+  return pointsOn(lenses, slot).filter((at) => takenAt(all, at) === slot);
 };
 
 /** Where a press takes the Lens of `slot`; null when every press there takes
@@ -155,19 +171,79 @@ export const middleOf = (lenses: readonly Lens[], slot: number): Point => {
   return { x, y };
 };
 
-/** The same, but only where the press takes no other Lens should the Lenses lie
- *  as in one of `others`; null when there is no such point. */
+/** A Lens that a press can take, and how the Lenses lie then. */
+export type Taken = { slot: number; way: Lens[] };
+
+/**
+ * The other Lenses that a press meant for the Lens of `slot` can take, at a
+ * point. That Lens lies as in one of `places`, and at most one other lies at
+ * one of `spots` in place of where it is taken to be: a press takes one Lens,
+ * so two others elsewhere add nothing.
+ */
+export const othersUnder = (
+  places: readonly Lens[][],
+  slot: number,
+  spots: readonly { slot: number; lens: Lens }[]
+): ((at: Point) => Taken[]) => {
+  const known = places.map((way) => ({ way, all: drawn(way) }));
+  const moved = spots
+    .filter((spot) => spot.slot !== slot)
+    .map((spot) => {
+      const way = places[0]!.map((lens, i) =>
+        i === spot.slot ? spot.lens : lens
+      );
+      return { way, all: drawn(way) };
+    });
+  return (at) => {
+    const isAlwaysThere = known.every(({ all }) => isIn(at, all[slot]!));
+    return [
+      ...known.flatMap(({ way, all }): Taken[] => {
+        const taken = takenAt(all, at);
+        return taken === null || taken === slot ? [] : [{ slot: taken, way }];
+      }),
+      ...moved.flatMap(({ way, all }): Taken[] => {
+        const other = all.findIndex((lens, i) => i !== slot && isIn(at, lens));
+        return other < 0 || (isAlwaysThere && slot < other)
+          ? []
+          : [{ slot: other, way }];
+      }),
+    ];
+  };
+};
+
+/** A press that takes the Lens of `slot` as it lies in `lenses`, and no other
+ *  however they lie; null when there is no such point. */
 export const sureGrabPoint = (
   lenses: readonly Lens[],
   slot: number,
-  others: readonly (readonly Lens[])[]
+  others: (at: Point) => readonly Taken[]
 ): Point | null =>
-  grabPoints(lenses, slot).find((at) =>
-    others.every((other) => {
-      const taken = lensAt(other, at);
-      return taken === null || taken === slot;
-    })
-  ) ?? null;
+  grabPoints(lenses, slot).find((at) => others(at).length === 0) ?? null;
+
+/** Rows and columns of the clipboard under the Observations. */
+const EMPTY_X = [900, 880, 850, 820, 790, 760, 730, 700, 670, 650];
+const EMPTY_Y = [380, 393, 355, 325];
+/** The usual click: out of reach of a new Lens wherever the game puts it, since
+ *  the Save need not show one yet, and of a pushed-out one. */
+const EMPTY_SPOT = { x: 938, y: 388 };
+
+/** Where a click shows the total rate: on the Lens panel, on no Observation, and
+ *  where none of these Lenses can be taken by it. */
+export const emptyPoint = (lying: readonly Lens[]): Point => {
+  const loose = drawn(lying.filter(({ observation }) => observation === null));
+  const spot = [
+    EMPTY_SPOT,
+    ...EMPTY_Y.flatMap((y) => EMPTY_X.map((x) => ({ x, y }))),
+  ].find(({ x, y }) =>
+    loose.every((lens) => Math.hypot(x - lens.x, y - lens.y) > REACH + 2)
+  );
+  if (spot === undefined) {
+    throw new Error(
+      "the Lenses leave no empty spot on the clipboard to click: move some by hand"
+    );
+  }
+  return spot;
+};
 
 /** The empty bottom row of the clipboard. */
 const PARK_Y = 380;
@@ -497,7 +573,8 @@ const uncovered = (
   return all;
 };
 
-/** The drags to `layout`, which has the same Lenses by kind and no more than
+/** The drags to `layout`, but none for a Lens that lies outside the Lens panel.
+ *  It has the same Lenses by kind and no more than
  *  `capacity` on an Observation. A Lens of an unknown kind stays. */
 export const lensSteps = (
   lenses: readonly Lens[],
@@ -505,7 +582,13 @@ export const lensSteps = (
   capacity: number,
   limit = STATE_LIMIT
 ): LensStep[] =>
-  uncovered(lenses, fewestSteps(lenses, layout, capacity, limit), capacity);
+  uncovered(
+    lenses,
+    fewestSteps(lenses, layout, capacity, limit).filter(({ slot }) =>
+      isOnReach(lenses, slot)
+    ),
+    capacity
+  );
 
 const fewestSteps = (
   lenses: readonly Lens[],

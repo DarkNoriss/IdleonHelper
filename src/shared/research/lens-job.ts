@@ -3,7 +3,7 @@
  * layout, the drags to it, and what the Research screen should say after each.
  */
 import type { Lens, LensKind } from "@/types/research";
-import { type LensStep, lensSteps, played } from "./lens-moves";
+import { isOnReach, type LensStep, lensSteps, played } from "./lens-moves";
 import { planLenses, withLoosePlaced } from "./lens-plan";
 import {
   insightPerHour,
@@ -35,10 +35,6 @@ export type CheckedStep = LensStep & {
   arrives: LineCheck | null;
   /** The panel it leaves: whether it is still there. */
   leaves: LineCheck | null;
-  /** With this Lens on its target: whether an alike Lens still lies where it
-   *  came from (`after`) or came in its place (`gone`). null when no line can
-   *  tell, or none is there. */
-  twin: LineCheck | null;
 };
 
 export type LensJobRequest = {
@@ -63,6 +59,8 @@ export type LensJob = {
    *  multiplier is not known. */
   rateNow: number | null;
   rateAfter: number | null;
+  /** Slots of the Lenses that no press on the Lens panel can take. */
+  outOfReach: number[];
 };
 
 /** Whether a number on screen is the predicted one: within 0.01% and half of
@@ -72,7 +70,7 @@ export const agrees = (read: number, predicted: number): boolean =>
 
 const slackOf = (predicted: number): number => Math.abs(predicted) * 1e-4 + 0.5;
 
-type Line = Pick<LineCheck, "line" | "observation">;
+export type Line = Pick<LineCheck, "line" | "observation">;
 
 /** What a line says with the Lenses so. "Insight rate" is drawn with the
  *  Research multiplier on it, though it is paid without. */
@@ -138,51 +136,69 @@ const linesOf = (kind: LensKind, observation: number): Line[] => {
 const canTell = (a: number, b: number): boolean =>
   Math.abs(a - b) > 2 * slackOf(Math.max(a, b));
 
-const checksOf = (
-  account: ResearchAccount,
-  multiplier: number | null,
-  now: readonly Lens[],
-  after: readonly Lens[],
+/** What the lines on screen are worked out from. */
+export type RateBasis = {
+  account: ResearchAccount;
+  /** null when it is not known, and then no line is predicted. */
+  multiplier: number | null;
+};
+
+const isShown = (account: ResearchAccount, { observation }: Line): boolean =>
+  observation === null ||
+  (observation < openObservations(account) &&
+    Boolean(account.observations[observation]?.found));
+
+/**
+ * A step with the lines that check it. `states` are the ways the Lenses can lie
+ * now, one of them when that is known. A line is taken only when it says the
+ * same in all of them.
+ */
+export const checkedStep = (
+  { account, multiplier }: RateBasis,
+  states: readonly (readonly Lens[])[],
   step: LensStep
-): Pick<CheckedStep, "arrives" | "leaves" | "twin"> => {
+): CheckedStep => {
   if (multiplier === null) {
-    return { arrives: null, leaves: null, twin: null };
+    return { ...step, arrives: null, leaves: null };
   }
-  const without = (lenses: readonly Lens[], gone: number): Lens[] =>
-    lenses.map((lens, slot) =>
-      slot === gone ? { ...lens, observation: null } : lens
-    );
-  const nowhere = without(now, step.slot);
-  const twin = now.findIndex(
-    ({ kind, observation }, slot) =>
-      slot !== step.slot && kind === step.kind && observation === step.from
-  );
-  const isShown = ({ observation }: Line): boolean =>
-    observation === null ||
-    (observation < openObservations(account) &&
-      Boolean(account.observations[observation]?.found));
   const first = (
     observation: number | null,
-    isTold: (check: LineCheck) => boolean,
-    away: readonly Lens[] = nowhere
+    isTold: (check: LineCheck) => boolean
   ): LineCheck | null => {
     const lines = observation === null ? [] : linesOf(step.kind, observation);
-    for (const line of lines.filter(isShown)) {
-      const value = (lenses: readonly Lens[]) =>
-        lineValue({ ...account, lenses }, multiplier, line);
-      const check = {
-        ...line,
-        before: value(now),
-        after: value(after),
-        gone: value(away),
-      };
-      if (Math.max(check.before, check.after) < MOST_DIGITS && isTold(check)) {
+    for (const line of lines.filter((one) => isShown(account, one))) {
+      const [check, ...others] = states.map((now): LineCheck => {
+        const value = (lenses: readonly Lens[]) =>
+          lineValue({ ...account, lenses }, multiplier, line);
+        return {
+          ...line,
+          before: value(now),
+          after: value(played(now, step)),
+          gone: value(
+            now.map((lens, slot) =>
+              slot === step.slot ? { ...lens, observation: null } : lens
+            )
+          ),
+        };
+      });
+      if (
+        check !== undefined &&
+        others.every(
+          ({ before, after, gone }) =>
+            before === check.before &&
+            after === check.after &&
+            gone === check.gone
+        ) &&
+        Math.max(check.before, check.after) < MOST_DIGITS &&
+        isTold(check)
+      ) {
         return check;
       }
     }
     return null;
   };
   return {
+    ...step,
     // The line must also tell the target from no Observation, or a lost drop
     // passes for one that arrived.
     arrives: first(
@@ -191,15 +207,38 @@ const checksOf = (
         canTell(before, then) && (step.to === null || canTell(then, gone))
     ),
     leaves: first(step.from, ({ before, gone }) => canTell(before, gone)),
-    twin:
-      twin < 0
-        ? null
-        : first(
-            step.from,
-            ({ after: then, gone }) => canTell(then, gone),
-            without(after, twin)
-          ),
   };
+};
+
+/** A line and what it says when all went well. */
+export type TellingLine = Line & { value: number };
+
+/** A line that tells `good` from `bad`, best one of `known`, else one of the
+ *  Observations given; null when none does. */
+export const tellingLine = (
+  { account, multiplier }: RateBasis,
+  good: readonly Lens[],
+  bad: readonly Lens[],
+  known: Line,
+  at: readonly { kind: LensKind; observation: number | null }[]
+): TellingLine | null => {
+  if (multiplier === null) {
+    return null;
+  }
+  const lines = [
+    { line: known.line, observation: known.observation },
+    ...at.flatMap(({ kind, observation }) =>
+      observation === null ? [] : linesOf(kind, observation)
+    ),
+  ];
+  for (const line of lines.filter((one) => isShown(account, one))) {
+    const value = lineValue({ ...account, lenses: good }, multiplier, line);
+    const other = lineValue({ ...account, lenses: bad }, multiplier, line);
+    if (Math.max(value, other) < MOST_DIGITS && canTell(value, other)) {
+      return { ...line, value };
+    }
+  }
+  return null;
 };
 
 const isStillGood = (
@@ -294,12 +333,16 @@ export const jobTo = (
     layout,
     lensesPerObservation(account.level)
   ).map((step): CheckedStep => {
-    const after = played(now, step);
-    const checks = checksOf(account, multiplier, now, after, step);
-    now = after;
-    return { ...step, ...checks };
+    const checked = checkedStep({ account, multiplier }, [now], step);
+    now = played(now, step);
+    return checked;
   });
+  // A Lens beside the Lens panel stays where it is, and the others are placed.
+  const outOfReach = lenses.flatMap(({ kind }, slot) =>
+    kind === null || isOnReach(lenses, slot) ? [] : [slot]
+  );
   return {
+    outOfReach,
     layout: layout.map(({ kind, observation }) => ({ kind, observation })),
     steps,
     rateNow: multiplier === null ? null : totalRate(account, multiplier),

@@ -75,8 +75,17 @@ afterEach(() => {
           y,
           true,
         ]);
+        expect([x, y].every(Number.isInteger)).toBe(true);
       }
     }
+    for (const { x, y } of run.state.pointed) {
+      expect([x, y, x >= 642 && x < 942 && y >= 71 && y < 397]).toEqual([
+        x,
+        y,
+        true,
+      ]);
+    }
+    expect(run.state.clickedLenses).toBe(0);
   }
 });
 
@@ -283,12 +292,106 @@ describe("a Lens on no Observation at the start", () => {
     }
   );
 
-  test("outside the Lens panel is not pressed, and the log says so", async () => {
+  test("outside the Lens panel is left there, and the others are placed", async () => {
     // On the Grid squares.
-    const run = sim({ lenses: loose(5, 416, 330) });
-    run.saves.push(...Array<number>(6).fill(60_000));
-    await expect(runLenses(run.deps)).rejects.toThrow("outside the Lens panel");
-    expect(run.where().filter((at) => at.endsWith("-"))).toHaveLength(1);
+    const [first] = RESEARCH.lenses.keys();
+    const run = sim({
+      lenses: loose(5, 416, 330).map((lens, i) =>
+        i === first ? { ...lens, observation: 0 } : lens
+      ),
+    });
+    await runLenses(run.deps);
+    expect(run.where().filter((at) => at.endsWith("-"))).toEqual(["o-"]);
+    expect(run.state.lenses[first!]!.observation).not.toBe(0);
+    expect(run.state.grabbed).not.toContain(5);
+    expect(warnings(run).join()).toContain("outside the Lens panel");
+    // It takes no Save but the one before the first move.
+    expect(run.logs.join()).not.toContain("plan again");
+  });
+
+  test("lies where no click is, wherever the game put it", async () => {
+    // The first and the last place of a new Lens, and right on the old click.
+    for (const [x, y] of [
+      [650, 280],
+      [900, 325],
+      [882, 330],
+    ] as const) {
+      const run = sim({ lenses: loose(5, x, y) });
+      await runLenses(run.deps);
+      expect(run.state.clickedLenses).toBe(0);
+      expect(run.where()).toEqual(PLANNED);
+    }
+  });
+
+  test("is pressed at whole points, however the Save writes its place", async () => {
+    const run = sim({ lenses: loose(5, 800.4, 300.7) });
+    await runLenses(run.deps);
+    expect(run.where()).toEqual(PLANNED);
+  });
+});
+
+describe("a Lens put aside for a move that fails", () => {
+  // The first and the last Lens of each kind, under two that lie over them.
+  test.each([
+    ["Magnifying Glass", [0, 11]],
+    ["Optical Monocle", [5, 9]],
+    ["Kaleidoscope", [3, 13]],
+  ])(
+    "is put back by what the screen says now, and its lost drop is sent again: %s",
+    async (_, ones) => {
+      const placed = sim();
+      await runLenses(placed.deps);
+      for (const stuck of ones) {
+        for (const o of [13, 22]) {
+          for (const lost of ["left-at-target", "left-at-start"] as const) {
+            const run = sim({
+              lenses: placed.state.lenses.map((lens, i) =>
+                i === stuck
+                  ? {
+                      ...lens,
+                      observation: null,
+                      x: 640 + 38 * (o % 8),
+                      y: 37 + 40 * Math.floor(o / 8),
+                    }
+                  : { ...lens }
+              ),
+              stuck: [stuck],
+              // The first way back of each is lost.
+              outcomeOf: (slot, nth) =>
+                nth === 2 && run.state.lenses[slot]!.observation === null
+                  ? lost
+                  : "works",
+            });
+            run.saves.push(...Array<number>(8).fill(60_000));
+            await runLenses(run.deps).catch(() => {});
+            const off = run.state.lenses.flatMap(({ observation }, i) =>
+              observation === null ? [i] : []
+            );
+            expect([stuck, o, lost, off]).toEqual([stuck, o, lost, [stuck]]);
+          }
+        }
+      }
+    }
+  );
+
+  test("that does not go back is named in the log", async () => {
+    const placed = sim();
+    await runLenses(placed.deps);
+    const last = RESEARCH.lenses.length - 1;
+    const run = sim({
+      lenses: placed.state.lenses.map((lens, i) =>
+        i === last
+          ? { ...lens, observation: null, x: 640 + 38 * 5, y: 37 + 40 }
+          : { ...lens }
+      ),
+      stuck: [last],
+      outcomeOf: (_, nth) => (nth === 1 ? "works" : "lost"),
+    });
+    run.saves.push(...Array<number>(8).fill(60_000));
+    await runLenses(run.deps).catch(() => {});
+    expect(warnings(run).join("\n")).toMatch(
+      /was put aside and is not back on /
+    );
   });
 });
 
@@ -300,7 +403,9 @@ describe("one Lens move, with a layout that is given", () => {
     to: Record<number, number>,
     drags: LensSimOptions["drags"],
     /** This one lies on no Observation at the start, over that one. */
-    over?: { slot: number; observation: number }
+    over?: { slot: number; observation: number },
+    /** Told each Lens a drag took, and the log until then. */
+    onTaken: (slot: number, logs: readonly string[]) => void = () => {}
   ) => {
     const lying = (at: Record<number, number>): Lens[] =>
       RESEARCH.lenses.map((lens, i) => ({
@@ -313,8 +418,15 @@ describe("one Lens move, with a layout that is given", () => {
       const [x, y] = [640 + 38 * (o % 8), 37 + 40 * Math.floor(o / 8)];
       lenses[slot] = { ...lenses[slot]!, observation: null, x, y };
     }
-    const run = sim({ lenses, drags });
-    run.saves.push(60_000, 60_000, 60_000);
+    const run = sim({
+      lenses,
+      drags,
+      outcomeOf: (slot) => {
+        onTaken(slot, run.logs);
+        return undefined;
+      },
+    });
+    run.saves.push(...Array<number>(6).fill(60_000));
     const research = researchNow(run.deps);
     if (typeof research === "string") {
       throw new Error(research);
@@ -340,6 +452,103 @@ describe("one Lens move, with a layout that is given", () => {
       wanted: write(lying(to)),
     };
   };
+  test("sends no second press when no line tells whether the Lens left", async () => {
+    // A Kaleidoscope on Observation 0 strengthens nothing, so nothing on screen
+    // changes when it leaves. Another Lens shares its place.
+    const kaleidoscopes = slots("kaleidoscope");
+    for (const other of [
+      ...kaleidoscopes.slice(1),
+      ...slots("opticalMonocle"),
+      ...slots("magnifyingGlass"),
+    ]) {
+      for (const [first, second] of [
+        [kaleidoscopes[0]!, other],
+        [kaleidoscopes.at(-1)!, other],
+      ] as const) {
+        if (first === second) {
+          continue;
+        }
+        for (const lost of ["left-at-target", "left-at-start"] as const) {
+          /** Taken before a newer Save said where the Lenses are. */
+          const blind: number[] = [];
+          const { run, is, believed, wanted } = await place(
+            { [first]: 0, [second]: 0 },
+            { [first]: 12, [second]: 0 },
+            [lost],
+            undefined,
+            (slot, logs) => {
+              if (!logs.join().includes("plan again")) {
+                blind.push(slot);
+              }
+            }
+          );
+          expect(blind).toHaveLength(1);
+          expect([first, second, lost, is]).toEqual([
+            first,
+            second,
+            lost,
+            wanted,
+          ]);
+          expect(believed).toEqual(is);
+          expect(run.logs.join()).toMatch(
+            /cannot tell whether the Kaleidoscope left /
+          );
+          expect(run.state.pushedOut).toBe(0);
+        }
+      }
+    }
+  });
+
+  test("a parked Lens whose drop was lost is not taken by a later press", async () => {
+    const [glass, glass2] = slots("magnifyingGlass");
+    const [monocle, monocle2] = slots("opticalMonocle");
+    const [kaleidoscope, kaleidoscope2] = slots("kaleidoscope");
+    for (const lost of ["left-at-start", "left-at-target"] as const) {
+      for (const [a, b, c, d] of [
+        [glass, monocle, kaleidoscope, monocle2],
+        [monocle, glass, kaleidoscope, glass2],
+        [glass, kaleidoscope, monocle, monocle2],
+        [kaleidoscope, glass, monocle, glass2],
+        [monocle, monocle2, glass, kaleidoscope2],
+        [glass, glass2, monocle, kaleidoscope],
+      ] as [number, number, number, number][]) {
+        // Two full Observations change both Lenses. One waits, and the other
+        // one of its Observation is taken after it.
+        const from = { [a]: 12, [b]: 12, [c]: 5, [d]: 5 };
+        /** The log when a press took a Lens of another kind than the move's. */
+        let wrongAt: number | null = null;
+        const { run, is, believed, wanted } = await place(
+          from,
+          { [a]: 5, [b]: 5, [c]: 12, [d]: 12 },
+          [lost],
+          undefined,
+          (slot, logs) => {
+            if (slot < 0) {
+              return;
+            }
+            // After one, only a newer Save lets another press be sent.
+            if (wrongAt !== null) {
+              expect(logs.slice(wrongAt).join()).toContain("plan again");
+              wrongAt = null;
+            }
+            const move = logs.findLast((line) => line.includes(": move "))!;
+            const name = {
+              magnifyingGlass: "Magnifying Glass",
+              opticalMonocle: "Optical Monocle",
+              kaleidoscope: "Kaleidoscope",
+            }[RESEARCH.lenses[slot]!.kind!];
+            if (!move.includes(`: ${name} from`)) {
+              wrongAt = logs.length;
+            }
+          }
+        );
+        expect([a, b, c, d, lost, is]).toEqual([a, b, c, d, lost, wanted]);
+        expect(believed).toEqual(is);
+        expect(run.state.pushedOut).toBe(0);
+      }
+    }
+  });
+
   const slots = (kind: string) =>
     RESEARCH.lenses.flatMap((lens, i) => (lens.kind === kind ? [i] : []));
 
@@ -597,7 +806,11 @@ describe("a drag the game loses", () => {
 
   test("in both plans still leaves no Lens off every Observation", async () => {
     const run = sim({
-      drags: Array.from({ length: 8 }, () => "left-at-start" as const),
+      // Until the plans are given up.
+      outcomeOf: () =>
+        run.logs.some((line) => line.includes("look in a newer Save"))
+          ? "works"
+          : "left-at-start",
     });
     run.saves.push(60_000, 60_000);
     await expect(runLenses(run.deps)).rejects.toThrow(
@@ -640,6 +853,20 @@ describe("a rate that is not the predicted one", () => {
     expect(run.logs.join()).toContain("the formula is off");
   });
 
+  test("after moves that all worked leaves the places unsure", async () => {
+    let drags = 0;
+    const run = sim({
+      onCall: (op, { lenses }) => {
+        // A Glass goes off with the last move, which is a Monocle's.
+        if (op === "drag" && ++drags === 4) {
+          Object.assign(lenses[0]!, { observation: null, x: 800, y: 290 });
+        }
+      },
+    });
+    await expect(runLenses(run.deps)).rejects.toThrow("the total rate reads");
+    expect(run.memory.lenses({ lenses: [], builtAt: 0 }).sure).toBe(false);
+  });
+
   test("on byte-identical Frames is a Frozen Frame first", async () => {
     const run = sim({ drags: ["frozen"] });
     run.saves.push(60_000);
@@ -648,6 +875,26 @@ describe("a rate that is not the predicted one", () => {
 });
 
 describe("a stop", () => {
+  test("with a Lens on the clipboard leaves its place unsure", async () => {
+    // 13 and 14 are both full, so the first one of them waits on the clipboard.
+    const run = sim({
+      lenses: swapped(1, 3),
+      onCall: (_, { lenses }) => {
+        // Between two moves: the line that the first one worked was read.
+        if (
+          lenses.some(({ observation }) => observation === null) &&
+          !run.logs.at(-1)!.includes("to the clipboard")
+        ) {
+          throw new OperationCancelledError();
+        }
+      },
+    });
+    await expect(runLenses(run.deps)).rejects.toThrow(OperationCancelledError);
+    expect(run.where().filter((at) => at.endsWith("-"))).toHaveLength(1);
+    // Its drop can have been lost, and no line on screen says so.
+    expect(run.memory.lenses({ lenses: [], builtAt: 0 }).sure).toBe(false);
+  });
+
   const stopAt = (drag: number) => {
     let sent = 0;
     return (op: string) => {

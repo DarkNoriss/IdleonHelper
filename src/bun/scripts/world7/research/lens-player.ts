@@ -6,19 +6,25 @@
 import {
   agrees,
   type CheckedStep,
+  type Line,
   type LineCheck,
+  type RateBasis,
+  type TellingLine,
+  tellingLine,
 } from "../../../../shared/research/lens-job";
 import {
   dropPoint,
+  emptyPoint,
   grabPoint,
   isOnLensPanel,
   lensAt,
-  lyingAt,
   middleOf,
   observationPoint,
+  othersUnder,
   placesAfterLoss,
   played,
   sureGrabPoint,
+  type Taken,
   withPlaces,
 } from "../../../../shared/research/lens-moves";
 import { OBSERVATIONS } from "../../../../shared/research/tables";
@@ -26,12 +32,7 @@ import type { Lens } from "../../../../types/research";
 import type { Game, Point } from "../../../game/game";
 import type { AwayLog } from "../../_shared/away/away";
 import type { KeepFrame } from "../../_shared/frame-keeper";
-import {
-  EMPTY_SPOT,
-  type LineRead,
-  type RateLine,
-  readLine,
-} from "./research-screen";
+import { type LineRead, type RateLine, readLine } from "./research-screen";
 
 export type PlayerDeps = {
   game: Game;
@@ -50,21 +51,23 @@ const DRAGS = 2;
 /** The game drops a Lens by where the mouse is when it gets to the release
  *  (game code), so the mouse stays there past most stalls (#292, #757). */
 const DROP_SETTLE_MS = 300;
-/** How often a Lens that left its place is dropped again from each place it
- *  can lie at, and from all of them. */
-const DROPS_AGAIN = 2;
-const MOST_DROPS_AGAIN = 8;
+/** How often a Lens on no Observation is dragged from each place it can lie at,
+ *  and from all of them. */
+const DROPS = 2;
+const MOST_DROPS = 8;
+
+const TOTAL: Line = { line: "total", observation: null };
 
 const nameOf = (observation: number): string =>
   OBSERVATIONS[observation]?.name ?? `Observation ${observation + 1}`;
 
-const KIND_NAMES = {
+export const KIND_NAMES = {
   magnifyingGlass: "Magnifying Glass",
   opticalMonocle: "Optical Monocle",
   kaleidoscope: "Kaleidoscope",
 } as const;
 
-const placeOf = (observation: number | null): string =>
+export const placeOf = (observation: number | null): string =>
   observation === null ? "the clipboard" : nameOf(observation);
 
 export const stepText = ({ kind, from, to }: CheckedStep): string =>
@@ -76,7 +79,7 @@ const LINE_TEXT: Record<RateLine, string> = {
   insight: "the Insight rate",
 };
 
-const lineText = ({ line, observation }: LineCheck): string =>
+const lineText = ({ line, observation }: Line): string =>
   observation === null
     ? LINE_TEXT[line]
     : `${LINE_TEXT[line]} of ${nameOf(observation)}`;
@@ -87,24 +90,36 @@ const pointText = ({ x, y }: Point): string =>
 const digits = (value: number | null): string =>
   value === null ? "no number" : value.toLocaleString("en-US");
 
+/** The hard rule (ADR 0112): what the Lens job presses, drops or points at lies
+ *  on the Lens panel, or it is not sent. */
+const onPanel = (at: Point, what: string): Point => {
+  if (!isOnLensPanel(at)) {
+    throw new Error(
+      `${what} at ${pointText(at)} is outside the Lens panel, so it is not sent`
+    );
+  }
+  return at;
+};
+
 /** Puts the mouse on an Observation, or off all of them, and reads a line
  *  until it is `expected` or its time is over. */
 export const readRate = async (
   { game, wait }: Pick<PlayerDeps, "game" | "wait">,
-  line: RateLine,
-  observation: number | null,
-  expected: number | null
+  { line, observation }: Line,
+  expected: number | null,
+  /** The Lenses at every place they can lie: no click is on one. */
+  lying: readonly Lens[]
 ): Promise<LineRead> => {
   // The game takes a mouse move only after a click (#394).
-  await game.click(EMPTY_SPOT);
+  await game.click(onPanel(emptyPoint(lying), "a click for the total rate"));
   await wait(CLICK_SETTLE_MS);
   if (observation !== null) {
     // The game goes by the move before the last one, and a second move to the
     // same point does not count: one move alone opened the panel 2 times of
     // 24, with one a pixel beside it first 72 of 72 (seen live, 2026-12-23).
     const at = observationPoint(observation);
-    await game.hover({ x: at.x - 1, y: at.y - 1 });
-    await game.hover(at);
+    await game.hover(onPanel({ x: at.x - 1, y: at.y - 1 }, "a mouse move"));
+    await game.hover(onPanel(at, "a mouse move"));
   }
   for (let waited = 0; ; waited += POLL_MS) {
     const read = await readLine(game, line);
@@ -123,6 +138,8 @@ type Outcome =
   | "arrived"
   /** The Lens is where it was. */
   | "unchanged"
+  /** It did not arrive, and no line tells whether it left its Observation. */
+  | "unclear"
   /** It is off its place and not at its target. */
   | "gone"
   /** A line says something else, or does not read. */
@@ -140,11 +157,44 @@ export type StepResult =
 export type StepFailure = {
   ok: false;
   reason: string;
+  /** The Lenses as they most likely are. */
+  lenses: Lens[];
   /** The Lenses should the drag have worked all the same. */
   expected: Lens[];
   /** Every Frame since the drag was byte-identical to the one before. */
   sameFrames: boolean;
 };
+
+/** The Lenses with that one at `to`. */
+const placed = (
+  lenses: readonly Lens[],
+  slot: number,
+  to: number | null
+): Lens[] => {
+  const { kind, observation: from } = lenses[slot]!;
+  return played(lenses, { slot, kind: kind!, from, to });
+};
+
+/** What lies on each Observation: two Lenses of a kind are alike. */
+const layoutOf = (lenses: readonly Lens[]): string =>
+  lenses
+    .map(({ kind, observation }) => `${kind} ${observation}`)
+    .sort()
+    .join();
+const isAlike = (a: readonly Lens[], b: readonly Lens[]): boolean =>
+  layoutOf(a) === layoutOf(b);
+
+/** The Lenses on no Observation, each place once. */
+const looseOf = (lenses: readonly Lens[]): Lens[] => [
+  ...new Map(
+    lenses
+      .filter(({ observation }) => observation === null)
+      .map((lens) => [spotText(lens), lens])
+  ).values(),
+];
+
+const spotText = ({ observation, x, y }: Lens): string =>
+  observation === null ? `${x}, ${y}` : `on ${observation}`;
 
 export const createPlayer = (
   deps: PlayerDeps,
@@ -152,30 +202,60 @@ export const createPlayer = (
   onDrag: (lenses: Lens[], sure: boolean) => void
 ) => {
   const { game, log, wait, keepFrame } = deps;
-  /** Where a Lens on the clipboard was before: a drag onto the empty clipboard
-   *  can leave it there. */
-  const before = new Map<number, Point>();
+  /** Where else a Lens can be than where it is taken to be, by its slot: a drop
+   *  on the clipboard that was lost shows nowhere, and neither does a move no
+   *  line could tell. */
+  const elsewhere = new Map<number, Lens[]>();
+  const canBeAt = (slot: number, spots: readonly Lens[]): void => {
+    elsewhere.set(slot, [
+      ...new Map(spots.map((spot) => [spotText(spot), spot])).values(),
+    ]);
+  };
+  /** Slots of the Lenses whose last move no line could tell. */
+  const untold = new Set<number>();
+  /** After a move the lines told. A Lens that can lie elsewhere keeps the places
+   *  unsure: a Run that is stopped here would leave the next one without this
+   *  list. */
+  const known = (lenses: Lens[]): void =>
+    onDrag(
+      lenses,
+      [...elsewhere.values()].every((spots) => spots.length === 0)
+    );
+  let basis: RateBasis | null = null;
 
   const play = async (
     lenses: Lens[],
     step: CheckedStep
   ): Promise<StepResult> => {
+    const { slot, arrives, leaves } = step;
     const after = played(lenses, step);
+    const text = stepText(step);
+    const name = `the ${KIND_NAMES[step.kind]}`;
+    const drop = dropPoint(lenses, step);
     const frames = new Set<string | undefined>();
-    const read = async (check: LineCheck, expected: number) => {
-      const line = await readRate(
-        deps,
-        check.line,
-        check.observation,
-        expected
-      );
-      frames.add(line.frame);
-      return line.value;
+    /** Where the Lens can lie, by every press sent; the likeliest first. */
+    let places = withPlaces(
+      [lenses],
+      (elsewhere.get(slot) ?? []).map((spot) =>
+        lenses.map((lens, i) => (i === slot ? spot : lens))
+      ),
+      slot
+    );
+    /** Everything a click must keep off: also where the last drag can have left
+     *  a Lens. */
+    let lying: Lens[] = looseOf([
+      ...places.flat(),
+      ...[...elsewhere.values()].flat(),
+    ]);
+
+    const read = async (line: Line, expected: number | null) => {
+      const { value, frame } = await readRate(deps, line, expected, lying);
+      frames.add(frame);
+      return value;
     };
 
     /** `isOff`: the Lens lies on no Observation already. */
     const tell = async (isOff: boolean): Promise<Told> => {
-      const { arrives, leaves } = step;
       if (arrives === null) {
         return { outcome: "untold", line: "" };
       }
@@ -184,10 +264,7 @@ export const createPlayer = (
       if (value !== null && agrees(value, arrives.after)) {
         return { outcome: "arrived", line: "" };
       }
-      const still: Told = {
-        outcome: "unchanged",
-        line: `${lineText(arrives)} still reads ${digits(value)}, and would read ${digits(arrives.after)} with it there`,
-      };
+      const line = `${lineText(arrives)} still reads ${digits(value)}, and would read ${digits(arrives.after)} with it there`;
       const changed = (
         check: LineCheck,
         was: number,
@@ -202,218 +279,396 @@ export const createPlayer = (
       if (value === null || !agrees(value, was)) {
         return changed(arrives, was, value);
       }
-      if (leaves === null || isOff) {
-        return still;
+      if (isOff) {
+        return { outcome: "unchanged", line };
+      }
+      if (leaves === null) {
+        return { outcome: "unclear", line };
       }
       const left = await read(leaves, leaves.before);
       return left !== null && agrees(left, leaves.before)
-        ? still
+        ? { outcome: "unchanged", line }
         : changed(leaves, leaves.before, left);
     };
 
-    const fail = (reason: string): StepResult => ({
-      ok: false,
-      reason,
-      expected: after,
-      sameFrames: frames.size === 1 && !frames.has(undefined),
-    });
-    const { slot } = step;
-    const text = stepText(step);
-    const drop = dropPoint(lenses, step);
-    /** The one way a Lens drag is sent. */
-    const drag = async (start: Point, isOff: boolean): Promise<Told> => {
-      if (!isOnLensPanel(start) || !isOnLensPanel(drop)) {
-        throw new Error(
-          `a Lens drag from ${pointText(start)} to ${pointText(drop)} is outside the Lens panel, so it is not sent`
-        );
+    /** `now`: the places it can lie at, the likeliest first. */
+    const fail = (reason: string, now: readonly Lens[][]): StepFailure => {
+      const [likeliest = lenses, ...others] = now;
+      canBeAt(
+        slot,
+        others.map((place) => place[slot]!)
+      );
+      return {
+        ok: false,
+        reason,
+        lenses: likeliest,
+        expected: after,
+        sameFrames: frames.size === 1 && !frames.has(undefined),
+      };
+    };
+    const done = (
+      outcome: Outcome,
+      /** Where it can lie should the drop have been lost. */
+      lost: readonly Lens[][]
+    ): StepResult => {
+      const isTold = outcome === "arrived";
+      const others = isTold
+        ? step.to === null
+          ? lost
+          : []
+        : [...lost, ...places];
+      canBeAt(
+        slot,
+        others.map((place) => place[slot]!)
+      );
+      if (isTold) {
+        untold.delete(slot);
+        known(after);
+      } else {
+        untold.add(slot);
+        onDrag(after, false);
       }
+      return { ok: true, lenses: after, told: isTold };
+    };
+
+    // ── A press that another Lens may be in the way of ──────────────────────
+    type Other = {
+      slot: number;
+      /** The Lenses before the press. */
+      way: Lens[];
+      /** And after it, should it have taken that Lens. */
+      then: Lens[][];
+    };
+    /** The Lenses that a press can take in place of the one meant. */
+    const othersOf = (at: Point, all: readonly Taken[]): Other[] => {
+      const known = new Set<string>();
+      return all.flatMap(({ slot: taken, way }): Other[] => {
+        if (way[taken]!.kind === null) {
+          return [];
+        }
+        const key = [taken, spotText(way[taken]!), layoutOf(way)].join();
+        if (known.has(key)) {
+          return [];
+        }
+        known.add(key);
+        return [
+          {
+            slot: taken,
+            way,
+            then: [
+              placed(way, taken, step.to),
+              ...placesAfterLoss([way], taken, at, drop),
+            ],
+          },
+        ];
+      });
+    };
+    const told = new Map<string, TellingLine | null>();
+    /** The line that tells the Lenses as `good` from `bad`. */
+    const apart = (
+      good: Lens[],
+      bad: Lens[],
+      other: Other
+    ): TellingLine | null => {
+      const key = `${layoutOf(good)} to ${layoutOf(bad)}`;
+      let line = told.get(key);
+      if (line === undefined) {
+        line = lineApart(good, bad, other);
+        told.set(key, line);
+      }
+      return line;
+    };
+    const lineApart = (good: Lens[], bad: Lens[], other: Other) =>
+      basis === null || arrives === null
+        ? null
+        : tellingLine(basis, good, bad, arrives, [
+            { kind: step.kind, observation: step.to },
+            { kind: step.kind, observation: step.from },
+            {
+              kind: other.way[other.slot]!.kind!,
+              observation: other.way[other.slot]!.observation,
+            },
+            { kind: other.way[other.slot]!.kind!, observation: step.to },
+          ]);
+    /** Whether the Save tells: an alike Lens went where one like it is wanted,
+     *  and the job ends with a look in the Save, for a move no line told. */
+    const isForSave = (other: Other): boolean =>
+      other.way[other.slot]!.kind === step.kind &&
+      (arrives === null || untold.has(other.slot));
+    /** Whether a line, or the Save, tells an arrival from another Lens taken;
+     *  when an alike one went and this one lies loose, it is all the same. */
+    const isSeen = (other: Other): boolean => {
+      const good = placed(other.way, slot, step.to);
+      return (
+        isForSave(other) ||
+        other.then.every(
+          (bad) => isAlike(good, bad) || apart(good, bad, other) !== null
+        )
+      );
+    };
+    /** Whether no other Lens was taken, by the lines, after a drag that says it
+     *  arrived or did nothing. */
+    const isAlone = async (
+      others: readonly Other[],
+      hasArrived: boolean
+    ): Promise<boolean> => {
+      const known = new Set<string>();
+      for (const other of others) {
+        const good = hasArrived ? placed(other.way, slot, step.to) : other.way;
+        for (const bad of other.then) {
+          if (isAlike(good, bad)) {
+            continue;
+          }
+          const line = apart(good, bad, other);
+          if (line === null) {
+            if (hasArrived && isForSave(other)) {
+              continue;
+            }
+            log("warn", "no line tells whether another Lens was taken");
+            return false;
+          }
+          const key = `${lineText(line)} ${line.value}`;
+          // The line that said what the drag did said this too.
+          const isRead =
+            line.line === arrives?.line &&
+            line.observation === arrives.observation;
+          if (isRead || known.has(key)) {
+            continue;
+          }
+          known.add(key);
+          const value = await read(line, line.value);
+          if (value === null || !agrees(value, line.value)) {
+            await keepFrame("lens-another-taken");
+            log(
+              "warn",
+              `another Lens may have been taken: ${lineText(line)} reads ${digits(value)}, and would read ${digits(line.value)}`
+            );
+            return false;
+          }
+        }
+      }
+      return true;
+    };
+
+    type Press = { start: Point; others: Other[] };
+    /** The press that takes it from one of the places; why there is none. */
+    const pressOn = (place: Lens[]): Press | string => {
+      const under = othersUnder(
+        places,
+        slot,
+        [...elsewhere].flatMap(([other, spots]) =>
+          spots.map((lens) => ({ slot: other, lens }))
+        )
+      );
+      const sure = sureGrabPoint(place, slot, under);
+      if (sure !== null) {
+        return { start: sure, others: [] };
+      }
+      const start = grabPoint(place, slot);
+      if (start === null) {
+        return isOnLensPanel(middleOf(place, slot))
+          ? "another Lens lies over it"
+          : "that is outside the Lens panel";
+      }
+      const others = othersOf(start, under(start));
+      // Where this Lens may not lie there, the press must not bring one of
+      // another kind for certain.
+      const isAlikeOnly = places.every((one) => {
+        const taken = lensAt(one, start);
+        return taken === null || one[taken]!.kind === step.kind;
+      });
+      return isAlikeOnly && others.every(isSeen)
+        ? { start, others }
+        : "a press there could take another Lens unseen";
+    };
+
+    /** The one way a Lens drag is sent. */
+    const drag = async (
+      { start, others }: Press,
+      isOff: boolean
+    ): Promise<Told & { lost: Lens[][] }> => {
+      onPanel(start, "the press of a Lens drag");
+      onPanel(drop, "the drop of a Lens drag");
+      const lost = placesAfterLoss(places, slot, start, drop);
+      lying = looseOf([
+        ...lying,
+        ...after,
+        ...lost.flat(),
+        ...others.flatMap(({ then }) => then.flat()),
+      ]);
       onDrag(lenses, false);
       await game.drag(start, drop, { instant: true });
       await wait(DROP_SETTLE_MS);
-      const told = await tell(isOff);
-      if (told.outcome !== "arrived" && told.outcome !== "untold") {
-        await keepFrame(`lens-${told.outcome}`);
-      }
-      return told;
-    };
-    const done = (outcome: Outcome, start: Point): StepResult => {
-      onDrag(after, outcome === "arrived");
-      if (step.to === null) {
-        before.set(slot, start);
-      } else {
-        before.delete(slot);
-      }
-      return { ok: true, lenses: after, told: outcome === "arrived" };
-    };
-
-    /** Whether a press that may take another Lens can be sent: only an alike
-     *  one of the target, which goes back there, or of the old place, which
-     *  two lines then tell. */
-    const isSeen = (at: Point, places: readonly Lens[][]): boolean =>
-      places.every((place) => {
-        const taken = lensAt(place, at);
-        if (taken === null || taken === slot) {
-          return true;
-        }
-        const { kind, observation } = place[taken]!;
-        return (
-          kind === step.kind &&
-          observation !== null &&
-          (observation === step.to ||
-            (observation === step.from &&
-              step.leaves !== null &&
-              step.twin !== null))
-        );
-      });
-
-    /** Whether the alike Lens of the old place is still there. */
-    const isTwinThere = async (outcome: Outcome): Promise<boolean> => {
-      const { arrives, leaves, twin } = step;
-      const check = outcome === "arrived" ? twin : leaves;
-      if (check === null) {
-        return true;
-      }
-      // The line that said it arrived said this too.
+      let told = await tell(isOff);
       if (
-        outcome === "arrived" &&
-        check.line === arrives?.line &&
-        check.observation === arrives.observation
+        (told.outcome === "arrived" || told.outcome === "unchanged") &&
+        !(await isAlone(others, told.outcome === "arrived"))
       ) {
-        return true;
+        told = { outcome: "differs", line: "another Lens may have moved" };
       }
-      const there = outcome === "arrived" ? check.after : check.gone;
-      const value = await read(check, there);
-      if (value !== null && agrees(value, there)) {
-        return true;
+      const { outcome } = told;
+      // Where the press can have put the others, but where a line said not.
+      for (const other of others) {
+        const spots = [other.way, ...other.then].map((way) => way[other.slot]!);
+        const isKnown = outcome === "arrived" || outcome === "unchanged";
+        if (isKnown && spots[0]!.observation !== null) {
+          continue;
+        }
+        canBeAt(other.slot, [
+          ...(elsewhere.get(other.slot) ?? []),
+          ...(isKnown
+            ? spots.filter(({ observation }) => observation === null)
+            : spots),
+          // An alike one may have gone in place of this one.
+          ...(outcome === "arrived" &&
+          step.from === null &&
+          other.way[other.slot]!.kind === step.kind
+            ? places.map((place) => place[slot]!)
+            : []),
+        ]);
       }
-      await keepFrame("lens-old-place");
-      log(
-        "warn",
-        `another Lens may have come in its place: ${lineText(check)} reads ${digits(value)}, and would read ${digits(there)}`
-      );
-      return false;
+      if (outcome !== "arrived" && outcome !== "untold") {
+        await keepFrame(`lens-${outcome}`);
+      }
+      return { ...told, lost };
     };
 
-    /** The Lens is on no Observation: drops it on its target from where it can
-     *  lie. Null when it still did not arrive. */
-    const dropAgain = async (
-      couldLie: readonly Lens[][]
-    ): Promise<StepResult | null> => {
-      let places = couldLie.filter(
-        (place) => place[slot]!.observation === null
-      );
+    /** The Lens is on no Observation: drags it to its target from where it can
+     *  lie. */
+    const placeLoose = async (what: string): Promise<StepResult> => {
+      places = places.filter((place) => place[slot]!.observation === null);
       /** Presses sent that would have taken it from there. */
       const tried = new Map<Lens[], number>();
       const triesAt = (place: Lens[]): number => tried.get(place) ?? 0;
       const refused = new Set<Lens[]>();
-      const refuse = (place: Lens[], why: string): void => {
-        refused.add(place);
-        log(
-          "warn",
-          `the ${KIND_NAMES[step.kind]} is not taken from ${pointText(middleOf(place, slot))}, where it can lie: ${why}`
-        );
-      };
-      for (let presses = 0; presses < MOST_DROPS_AGAIN;) {
+      let reason = what;
+      for (let presses = 0; presses < MOST_DROPS;) {
         const [place] = places
-          .filter((one) => !refused.has(one) && triesAt(one) < DROPS_AGAIN)
+          .filter((one) => !refused.has(one) && triesAt(one) < DROPS)
           .sort((a, b) => triesAt(a) - triesAt(b));
         if (place === undefined) {
-          return null;
+          break;
         }
-        const sure = sureGrabPoint(place, slot, places);
-        const start = sure ?? grabPoint(place, slot);
-        if (start === null) {
-          refuse(
-            place,
-            isOnLensPanel(middleOf(place, slot))
-              ? "every press there takes another Lens"
-              : "that is outside the Lens panel"
-          );
-          continue;
-        }
-        if (sure === null && !isSeen(start, places)) {
-          refuse(place, "a press there could take another Lens unseen");
+        const press = pressOn(place);
+        if (typeof press === "string") {
+          refused.add(place);
+          const at = pointText(middleOf(place, slot));
+          log("warn", `${name} is not taken from ${at}: ${press}`);
+          reason ||= `no press takes the Lens of the ${text}, at ${at}: ${press}`;
           continue;
         }
         presses++;
-        for (const one of places) {
-          if (lensAt(one, start) === slot) {
+        // The first press goes where the Lens most likely lies, and once more
+        // before any other place is searched.
+        for (const one of presses === 1 && what === "" ? [] : places) {
+          if (lensAt(one, press.start) === slot) {
             tried.set(one, triesAt(one) + 1);
           }
         }
-        const { outcome, line } = await drag(start, true);
-        if (sure === null && !(await isTwinThere(outcome))) {
-          return null;
+        const { outcome, line, lost } = await drag(press, true);
+        if (outcome === "arrived" || outcome === "untold") {
+          return done(outcome, lost);
         }
-        if (outcome === "arrived") {
-          return done(outcome, start);
-        }
-        log("warn", `it did not arrive: ${line}`);
         if (outcome !== "unchanged") {
-          return null;
+          return fail(`what became of the ${text} is not clear (${line})`, [
+            ...places,
+            after,
+            ...lost,
+          ]);
         }
+        reason = `the ${text} did not arrive (${line})`;
+        log("warn", `${reason}: drop it again from where it can lie`);
         // A drop lost again leaves it at yet another place.
-        places = withPlaces(
-          places,
-          placesAfterLoss(places, slot, start, drop),
-          slot
-        );
+        places = withPlaces(places, lost, slot);
       }
-      return null;
+      return fail(reason, places);
     };
 
-    frames.add((await readRate(deps, "total", null, null)).frame);
-    const grab = grabPoint(lenses, slot);
-    if (grab === null) {
-      const middle = middleOf(lenses, slot);
-      const why = isOnLensPanel(middle)
-        ? "another Lens lies over it"
-        : "that is outside the Lens panel";
-      log("warn", `the ${text} is not sent, from ${pointText(middle)}: ${why}`);
-      return fail(
-        `no press takes the Lens of the ${text}, at ${pointText(middle)}: ${why}`
-      );
+    frames.add((await readRate(deps, TOTAL, null, lying)).frame);
+    if (step.from === null) {
+      return placeLoose("");
     }
-    const old = before.get(slot);
-    // Where it can lie, by every press sent: a drag onto the empty clipboard can
-    // have left it at its old place.
-    let places = old
-      ? withPlaces([lenses], [lyingAt(lenses, slot, old)], slot)
-      : [lenses];
     for (let drags = 1; ; drags++) {
-      const { outcome, line } = await drag(grab, false);
-      if (outcome === "arrived" || outcome === "untold") {
-        return done(outcome, grab);
+      const press = pressOn(lenses);
+      if (typeof press === "string") {
+        const at = pointText(middleOf(lenses, slot));
+        log("warn", `the ${text} is not sent, from ${at}: ${press}`);
+        return fail(
+          `no press takes the Lens of the ${text}, at ${at}: ${press}`,
+          places
+        );
       }
-      const lost = placesAfterLoss(places, slot, grab, drop);
-      const isLast = drags === DRAGS;
-      const isLoose = step.from === null;
-      // From the clipboard no line tells a lost drop from a lost drag, so the
-      // next press must be safe for both.
-      if (outcome === "gone" || (outcome === "unchanged" && isLoose)) {
-        places = isLoose
-          ? withPlaces(places, lost, slot)
-          : withPlaces(lost, places, slot);
-        const what =
-          outcome === "gone"
-            ? `the ${KIND_NAMES[step.kind]} left ${placeOf(step.from)} and did not arrive on ${placeOf(step.to)} (${line})`
-            : `the ${text} did not arrive (${line})`;
+      const { outcome, line, lost } = await drag(press, false);
+      if (outcome === "arrived" || outcome === "untold") {
+        return done(outcome, lost);
+      }
+      if (outcome === "gone") {
+        const what = `${name} left ${placeOf(step.from)} and did not arrive on ${placeOf(step.to)} (${line})`;
         log("warn", `${what}: drop it again from where it can lie`);
-        return (await dropAgain(places)) ?? fail(what);
+        places = withPlaces(lost, places, slot);
+        return placeLoose(what);
+      }
+      if (outcome === "unclear") {
+        // Another Lens can lie at its place, so a second press could take that
+        // one, and no line would say so.
+        return fail(
+          `cannot tell whether ${name} left ${placeOf(step.from)} (${line})`,
+          [lenses, ...lost]
+        );
       }
       if (outcome === "differs") {
-        return fail(`what became of the ${text} is not clear (${line})`);
+        return fail(`what became of the ${text} is not clear (${line})`, [
+          lenses,
+          after,
+          ...lost,
+        ]);
       }
       // It is still on its Observation.
-      onDrag(lenses, true);
-      if (isLast) {
+      known(lenses);
+      if (drags === DRAGS) {
         return fail(
-          `the game took none of ${DRAGS} drags of the ${text} (${line})`
+          `the game took none of ${DRAGS} drags of the ${text} (${line})`,
+          [lenses]
         );
       }
       log("warn", `the drag of the ${text} did nothing (${line}): once more`);
     }
   };
 
-  return { play };
+  return {
+    play,
+    /** Begins a plan: a newer Save said where the Lenses are. */
+    begin: (now: RateBasis): void => {
+      basis = now;
+      elsewhere.clear();
+      untold.clear();
+    },
+    /** A newer Save shows the moves no line could tell. The Save's place of a
+     *  Lens on the clipboard is not taken over. */
+    sawMoves: (lenses: readonly Lens[]): void => {
+      untold.clear();
+      for (const [slot, spots] of elsewhere) {
+        elsewhere.set(
+          slot,
+          lenses[slot]!.observation === null
+            ? spots.filter(({ observation }) => observation === null)
+            : []
+        );
+      }
+    },
+    /** The ways the Lenses can lie that a line can tell apart: a line must hold
+     *  in all of them. */
+    ways: (lenses: Lens[]): Lens[][] => [
+      ...new Map(
+        [
+          lenses,
+          ...[...elsewhere].flatMap(([slot, spots]) =>
+            spots.map((spot) =>
+              lenses.map((lens, i) => (i === slot ? spot : lens))
+            )
+          ),
+        ].map((way) => [layoutOf(way), way])
+      ).values(),
+    ],
+  };
 };

@@ -4,6 +4,7 @@
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
+import { type Game, perTarget, type Target } from "../../../game/game";
 import {
   hasBackend,
   startTestBackend,
@@ -68,4 +69,17 @@ describe.skipIf(!hasBackend())("the Research screen", () => {
     expect(await findDesk(on("desk-half-hidden"))).toEqual({ x: 493, y: 260 });
     expect(await findDesk(on("research-total"))).toBeNull();
   });
+});
+
+test("the desk is not found under the open Research screen", async () => {
+  // The screen lies over it, and the click would be one on a Grid square.
+  const found = [{ point: { x: 204, y: 130 }, score: 1 }];
+  const seeing = (...names: string[]): Parameters<typeof findDesk>[0] => ({
+    look: (async (target: Target) =>
+      perTarget(target, ({ image }) =>
+        names.some((name) => image.endsWith(name)) ? found : []
+      )) as Game["look"],
+  });
+  expect(await findDesk(seeing("desk_left"))).toEqual({ x: 235, y: 160 });
+  expect(await findDesk(seeing("desk_left", "exit"))).toBeNull();
 });

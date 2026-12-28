@@ -12,6 +12,7 @@ import {
 import { lensSum, owned } from "../../../../shared/research/rules";
 import { OBSERVATIONS } from "../../../../shared/research/tables";
 import { CLOUD_WRITE_INTERVAL_MS } from "../../../../shared/save-lag";
+import type { Lens } from "../../../../types/research";
 import type { Game } from "../../../game/game";
 import type { AwayLog } from "../../_shared/away/away";
 import type { KeepFrame } from "../../_shared/frame-keeper";
@@ -74,8 +75,20 @@ export const createResearchCheck = (
   const { character } = research;
   const startedAt = now();
 
+  /** Every place a Lens is known to lie at: the Save can be older than the last
+   *  drag. */
+  const lying = (): Lens[] => [
+    ...research.lenses().lenses,
+    ...research.saved().lenses,
+  ];
+
   const readTotal = async (expected: number | null): Promise<Total> => {
-    const { value, short } = await readRate(deps, "total", null, expected);
+    const { value, short } = await readRate(
+      deps,
+      { line: "total", observation: null },
+      expected,
+      lying()
+    );
     if (value === null && !short) {
       await deps.keepFrame("total-rate");
       throw new Error("the total rate on the Research screen does not read");
@@ -109,7 +122,12 @@ export const createResearchCheck = (
       if (predicted >= MOST_DIGITS) {
         continue;
       }
-      const { value } = await readRate(deps, "insight", observation, predicted);
+      const { value } = await readRate(
+        deps,
+        { line: "insight", observation },
+        predicted,
+        lying()
+      );
       if (value === null || !agrees(value, predicted)) {
         agree = false;
         await deps.keepFrame("insight-rate");
@@ -220,7 +238,12 @@ export const createResearchCheck = (
       .filter(({ sum }) => sum > 0)
       .sort((a, b) => b.sum - a.sum);
     for (const { observation, sum } of panels) {
-      const { value } = await readRate(deps, "research", observation, null);
+      const { value } = await readRate(
+        deps,
+        { line: "research", observation },
+        null,
+        lying()
+      );
       if (value !== null && value > 0) {
         return value / sum;
       }

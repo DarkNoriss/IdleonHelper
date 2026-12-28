@@ -1,14 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import type { Lens, LensKind } from "@/types/research";
 import {
+  emptyPoint,
   grabPoint,
   isOnLensPanel,
   lensAt,
   lensSteps,
   middleOf,
   observationPoint,
+  othersUnder,
   placesAfterLoss,
   played,
+  sureGrabPoint,
   withPlaces,
 } from "./lens-moves";
 
@@ -174,6 +177,56 @@ describe("the Lens panel", () => {
     const at = grabPoint(edge, 0)!;
     expect(isOnLensPanel(at)).toBe(true);
     expect(lensAt(edge, at)).toBe(0);
+  });
+});
+
+describe("the click on an empty spot", () => {
+  const gap = (at: { x: number; y: number }, { x, y }: Lens): number =>
+    Math.hypot(at.x - x - 18, at.y - y - 50);
+
+  test("is out of reach of every place where the game puts a Lens", () => {
+    const at = emptyPoint([]);
+    expect(isOnLensPanel(at)).toBe(true);
+    for (let x = 650; x <= 900; x++) {
+      for (let y = 100; y <= 325; y++) {
+        expect(gap(at, { ...lens("g-"), x, y })).toBeGreaterThan(17);
+      }
+    }
+  });
+
+  test("goes elsewhere for a Lens that lies there", () => {
+    const lying = [
+      { ...lens("g-"), x: 920, y: 338 },
+      { ...lens("m-"), x: 882, y: 330 },
+    ];
+    const at = emptyPoint(lying);
+    expect(isOnLensPanel(at)).toBe(true);
+    expect(at.y).toBeGreaterThan(311);
+    expect(lying.every((one) => gap(at, one) > 17)).toBe(true);
+  });
+});
+
+describe("a press where another Lens can lie", () => {
+  // One alone on Observation 0, and another of a lower slot that is taken to
+  // lie on the clipboard, and can lie where it came from.
+  const now = lenses("m- g0");
+  const spot = { slot: 0, lens: { ...lens("m-"), x: 640, y: 37 } };
+
+  test("has no sure point when that one would be taken first", () => {
+    expect(sureGrabPoint(now, 1, othersUnder([now], 1, []))).toEqual({
+      x: 658,
+      y: 87,
+    });
+    const under = othersUnder([now], 1, [spot]);
+    expect(sureGrabPoint(now, 1, under)).toBeNull();
+    expect(under({ x: 658, y: 87 }).map(({ slot }) => slot)).toEqual([0]);
+  });
+
+  test("goes beside it when a part of the Lens is free", () => {
+    const beside = { slot: 0, lens: { ...spot.lens, x: 650 } };
+    const at = sureGrabPoint(now, 1, othersUnder([now], 1, [beside]))!;
+    expect(lensAt(now, at)).toBe(1);
+    expect(Math.hypot(at.x - 668, at.y - 87)).toBeGreaterThanOrEqual(17);
   });
 });
 

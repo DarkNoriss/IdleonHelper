@@ -16,28 +16,35 @@ const DESK_PLANT: Target = {
   threshold: DESK_THRESHOLD,
 };
 
-/** From the middle of each to the top of the desk. */
-const FROM_LAMP: Point = { x: 31, y: 30 };
-const FROM_PLANT: Point = { x: -46, y: -24 };
-
-/** Where to click the desk; null when neither half is in view. */
-export const findDesk = async (
-  game: Pick<Game, "look">
-): Promise<Point | null> => {
-  const { lamp, plant } = await game.look({
-    lamp: DESK_LAMP,
-    plant: DESK_PLANT,
-  });
-  const [seen, off] = lamp[0]
-    ? [lamp[0].point, FROM_LAMP]
-    : [plant[0]?.point, FROM_PLANT];
-  return seen === undefined ? null : { x: seen.x + off.x, y: seen.y + off.y };
-};
-
 /** Above 0.999 on the Research screen, 0.76 at most in town. */
 const EXIT: Target = {
   image: "ui/map/world-7/research/exit",
   threshold: 0.95,
+};
+
+/** From the middle of each to the top of the desk. */
+const FROM_LAMP: Point = { x: 31, y: 30 };
+const FROM_PLANT: Point = { x: -46, y: -24 };
+
+/** Where to click the desk; null when neither half is in view, or while the
+ *  Research screen lies over it: there the click would be one on a Grid
+ *  square. */
+export const findDesk = async (
+  game: Pick<Game, "look">
+): Promise<Point | null> => {
+  // One Frame tells both, so the screen cannot open in between.
+  const { lamp, plant, exit } = await game.look({
+    lamp: DESK_LAMP,
+    plant: DESK_PLANT,
+    exit: EXIT,
+  });
+  if (exit.length > 0) {
+    return null;
+  }
+  const [seen, off] = lamp[0]
+    ? [lamp[0].point, FROM_LAMP]
+    : [plant[0]?.point, FROM_PLANT];
+  return seen === undefined ? null : { x: seen.x + off.x, y: seen.y + off.y };
 };
 
 export const isResearchOpen = async (
@@ -98,10 +105,6 @@ export const clearingResearch = <Deps extends ScreenDeps>(
     return isClear;
   },
 });
-
-/** On the clipboard, off every Observation and the row a Lens waits on. A
- *  click here shows the total rate. */
-export const EMPTY_SPOT: Point = { x: 900, y: 380 };
 
 /** The total rate, and the two of the panel of the Observation the mouse is
  *  on. The game shows one or the other. */
