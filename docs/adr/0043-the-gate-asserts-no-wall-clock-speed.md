@@ -17,6 +17,17 @@ Run `bun run test:perf` when a change touches a planner, solver, optimizer, simu
 
 The bound on the **Cog board** plan is a multiple of a calibration timed in the same run, not a fixed time (ADR 0080).
 
+The **Grid shape** plan of the largest account (`src/shared/research/shape-plan.perf.test.ts`) is bounded by its steps, not by a time (#783). The test counts with spies, so the planner has no hook for it: the grids scored, the searches for the best **Lenses**, the moves played and the places looked at. Each may be at most half as much again as was counted when the bound was set. The same planner on the same account takes the same steps on any machine under any load. The time is printed and bounds nothing. Two limits: a step that itself becomes slower is not seen, and neither are the layouts tried inside one search for the best Lenses, which has a count limit of its own and a perf test beside it. Whoever changes the planner on purpose counts again and moves the bound in the same change.
+
+That bound guards the planner's work, not its time on a thread: it is no proof of ADR 0014's 50 ms. These tests guard that for the Grid shape plan, timed, in `bun run test:perf`:
+
+- `src/bun/scripts/world7/research/planning-thread.perf.test.ts`, "the main thread keeps answering while the Grid shapes are planned": the Bun main thread, on the known account with four Grid shapes. "... while the Dashboard alerts are worked out" plans them too.
+- `src/mainview/app/pages/world-7/research/research-page.perf.test.ts`, "never holds the thread for 50 ms while a large account is planned": the view's thread, on a level 100 account with ten Grid shapes.
+
+In the gate, without a clock, `planning-thread.test.ts` and `plan-off-thread.test.ts` beside them check that neither thread plans in place.
+
+Counted on 2026-12-29 on the largest account, each run alone: 306 grids scored, 194 searches for the best Lenses, 6,440 moves played and 377,205 places looked at, the same at 27 % CPU (before the run) as at 53 %. With the limit of the moves search doubled it played 12,440, and the test failed.
+
 ## Why
 
 On main d2f0528 the suite took 103-107 s, 860 tests in 77 files, half of it in four Sushi Station files that planned full **Boards** again and again. Tests bounding a full **Board**'s plan at 5 s took 3-4 s alone. They failed under any load (6 failures in one run at 19 % CPU, none in the next two), and every building agent then re-ran files alone and on main to tell a flake from a defect.
