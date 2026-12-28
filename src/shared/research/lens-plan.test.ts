@@ -2,7 +2,6 @@ import { describe, expect, it } from "bun:test";
 import type { LensKind } from "@/types/research";
 import {
   assumedMultiplier,
-  forecastOnce,
   insightWorth,
   LEAST_GAIN,
   lensMoves,
@@ -21,8 +20,11 @@ import {
 import { OBSERVATIONS } from "./tables";
 import { KNOWN, MULTIPLIER, rate, SCREEN_RATE } from "./testing/known-account";
 
+/** How far ahead these plans look. */
+const DAYS = 7;
+
 const plansOf = (account: ResearchAccount, limit?: number) =>
-  planLenses({ account, multiplier: MULTIPLIER }, limit);
+  planLenses({ account, multiplier: MULTIPLIER }, DAYS, limit);
 
 const placesOf = (
   { lenses }: { readonly lenses: readonly PlacedLens[] },
@@ -34,9 +36,9 @@ const placesOf = (
     .sort((a, b) => (a ?? -1) - (b ?? -1));
 
 /** What a layout earns by both rules: Research EXP per hour today, and the
- *  score of ADR 0056, from the rules and the worth of Insight. */
+ *  score over the days ahead, from the rules and the worth of Insight. */
 const earner = (account: ResearchAccount, multiplier: OutsideMultiplier) => {
-  const { worth } = insightWorth({ account, multiplier });
+  const { worth } = insightWorth({ account, multiplier }, DAYS);
   return (lenses: readonly PlacedLens[]): { today: number; score: number } => {
     const placed = { ...account, lenses };
     const today = expPerHour(placed, multiplier).value;
@@ -250,10 +252,13 @@ describe("what Insight is worth", () => {
       PlacedLens,
     ];
     const worth = (level: number, lenses: PlacedLens[]) =>
-      insightWorth({
-        account: { ...smallAccount(1), level, lenses },
-        multiplier: MULTIPLIER,
-      }).worth;
+      insightWorth(
+        {
+          account: { ...smallAccount(1), level, lenses },
+          multiplier: MULTIPLIER,
+        },
+        DAYS
+      ).worth;
     expect(worth(39, [glass, one, two])).toEqual(worth(39, [glass, one]));
     expect(worth(40, [glass, one, two])).not.toEqual(worth(40, [glass, one]));
   });
@@ -265,8 +270,8 @@ describe("the Lens plan of the known account", () => {
   it("invests: less Research EXP today, Monocles where Insight pays", () => {
     // Observation 25 has no Lens today: only with the Glasses placed again is
     // its Insight worth a Monocle.
-    expect(placesOf(invest, "opticalMonocle")).toEqual([1, 1, 25, 25]);
-    expect(invest.atOnce).toBeLessThan(-0.3);
+    expect(placesOf(invest, "opticalMonocle")).toEqual([13, 13, 25, 25]);
+    expect(invest.atOnce).toBeLessThan(-0.2);
     expect(invest.proven).toBe(true);
     expect(missing).toEqual([]);
   });
@@ -385,13 +390,9 @@ describe("a Lens plan with little to go by", () => {
   it("names what it counted as 0", () => {
     const bonuses = { ...KNOWN.bonuses, jelly7: null, emporium46: null };
     const input = { account: { ...KNOWN, bonuses }, multiplier: MULTIPLIER };
-    const plans = planLenses(input);
+    const plans = planLenses(input, DAYS);
     // Today's gain rests on what a Kaleidoscope adds, not on the Insight rate.
     expect(plans.missing).toEqual(["emporium46"]);
-    expect(forecastOnce(input, plans.once).missing.sort()).toEqual([
-      "emporium46",
-      "jelly7",
-    ]);
   });
 
   it("takes a measured multiplier for the rate until the Additive part is known", () => {
@@ -402,13 +403,5 @@ describe("a Lens plan with little to go by", () => {
       otherAdditive: 0,
       otherFactors: 1,
     });
-  });
-});
-
-describe("the gain in 30 days", () => {
-  it("is nothing where nothing can be earned", () => {
-    const input = { account: { ...KNOWN, level: 0 }, multiplier: MULTIPLIER };
-    const { once } = planLenses(input);
-    expect(forecastOnce(input, once).in30Days).toBeNull();
   });
 });

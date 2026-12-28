@@ -1,10 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import type { GridShape } from "@/types/research";
-import { LEAST_GAIN, planLenses } from "./lens-plan";
-import { expPerHour, type ResearchAccount } from "./rules";
+import { LEAST_GAIN } from "./lens-plan";
 import { plannedOwners } from "./shape-moves";
 import { touchSets } from "./shape-places";
-import { planLayout, planShapes, type ShapePlanInput } from "./shape-plan";
+import { planShapes, type ShapePlanInput } from "./shape-plan";
 import { playSteps, SHAPE_LIMITS, touchedSquares } from "./shapes";
 import { EXP_SQUARES, SHAPES } from "./tables";
 import {
@@ -13,12 +12,10 @@ import {
   rate,
   RESEARCH,
   SCREEN_RATE,
-  withOwners,
   withSquares,
 } from "./testing/known-account";
 
 const CIRCLE = 1;
-const MICROSQUARE = 2;
 const FROM = RESEARCH.shapes.slice(0, 4);
 const input: ShapePlanInput = {
   account: KNOWN,
@@ -33,9 +30,9 @@ const numbers = (seed: number) => () => {
 };
 
 describe("The Grid shape plan on the known Save", () => {
-  const { lenses, shapes: plan } = planLayout(input);
+  const plan = planShapes(input, "7 days");
 
-  it("is the joint search's: the blue circle on square 125, +0.46%", () => {
+  it("is the blue circle on square 125, +0.46%", () => {
     expect(plan.moves).toHaveLength(1);
     expect(plan.moves[0]).toMatchObject({ shape: CIRCLE, kind: "place" });
     expect(plan.squares[125]!.shape).toBe(CIRCLE);
@@ -53,8 +50,8 @@ describe("The Grid shape plan on the known Save", () => {
     }
   });
 
-  it("is the same with today's Lenses, for today and for 30 days", () => {
-    for (const goal of ["today", "30 days"] as const) {
+  it("is the same for today and for 7 days", () => {
+    for (const goal of ["today", "7 days"] as const) {
       const { squares, atOnce } = planShapes(input, goal);
       expect(squares).toEqual(plan.squares);
       expect(rate({ ...KNOWN, squares }) / SCREEN_RATE - 1).toBeCloseTo(
@@ -62,13 +59,6 @@ describe("The Grid shape plan on the known Save", () => {
         6
       );
     }
-  });
-
-  it("earns more in 30 days too, and leaves the Lens plan alone", () => {
-    expect(plan.in30Days).toBeGreaterThan(LEAST_GAIN);
-    const alone = planLenses(input).invest;
-    expect(lenses.invest.lenses).toEqual(alone.lenses);
-    expect(lenses.invest.atOnce).toBeCloseTo(alone.atOnce!, 9);
   });
 
   it("is a layout the game would give, played move by move", () => {
@@ -83,11 +73,14 @@ describe("The Grid shape plan on the known Save", () => {
   });
 
   it("finds nothing more to move once it is played", () => {
-    const after = planLayout({
-      ...input,
-      account: { ...KNOWN, squares: plan.squares },
-      shapes: plan.shapes,
-    }).shapes;
+    const after = planShapes(
+      {
+        ...input,
+        account: { ...KNOWN, squares: plan.squares },
+        shapes: plan.shapes,
+      },
+      "7 days"
+    );
     expect(after.moves).toEqual([]);
     expect(after.atOnce).toBe(0);
   });
@@ -286,72 +279,23 @@ describe("What is worth a move", () => {
   });
 
   it("names a bonus it had to count as 0", () => {
-    const plan = planLayout({
-      ...input,
-      account: { ...KNOWN, bonuses: { ...KNOWN.bonuses, button0: null } },
-    }).shapes;
+    const plan = planShapes(
+      {
+        ...input,
+        account: { ...KNOWN, bonuses: { ...KNOWN.bonuses, button0: null } },
+      },
+      "7 days"
+    );
     expect(plan.moves).toEqual([]);
     expect(plan.missing).toEqual(["button0"]);
   });
 
   it("is nothing without a Lens or without a shape", () => {
-    const none = planLayout({ ...input, account: { ...KNOWN, lenses: [] } });
-    expect(none.shapes).toMatchObject({ moves: [], atOnce: null });
-    expect(planLayout({ ...input, shapes: [] }).shapes.moves).toEqual([]);
-  });
-});
-
-describe("Lenses and shapes in turn", () => {
-  it("plan the Lenses again for the shapes that squares 52, 72 and 93 get", () => {
-    // One Glass and two Observations: the later one counts more alone, the
-    // earlier one with its Insight once the microsquare, which lies beside
-    // its squares here, raises square 93.
-    const [earlier, later] = [20, 25];
-    const account: ResearchAccount = {
-      ...withOwners(KNOWN, { 93: null, 94: null }),
-      lenses: [{ kind: "magnifyingGlass", observation: later }],
-      observations: KNOWN.observations.map((_, o) => ({
-        found: [0, earlier, later].includes(o),
-        insightLevel: o === earlier ? 11 : o === later ? 2 : 0,
-        insightExp: 0,
-      })),
-    };
-    const shapes = FROM.with(MICROSQUARE, { x: 20, y: 40, angle: 0 });
-    expect(
-      planLenses({ account, multiplier: MULTIPLIER }).invest.lenses
-    ).toEqual([...account.lenses]);
-    const plan = planLayout({ ...input, account, shapes });
-    expect(plan.shapes.squares[93]!.shape).toBe(MICROSQUARE);
-    const planned = { ...account, squares: plan.shapes.squares };
-    const again = planLenses({ account: planned, multiplier: MULTIPLIER });
-    expect(again.invest.lenses).toEqual([
-      { kind: "magnifyingGlass", observation: earlier },
-    ]);
-    expect(plan.lenses.invest.lenses).toEqual(again.invest.lenses);
-    // Its gain is on the shapes as they lie: the Lenses move first.
-    const of = (lenses: ResearchAccount["lenses"]) =>
-      expPerHour({ ...account, lenses }, MULTIPLIER).value;
-    expect(plan.lenses.invest.atOnce).toBeCloseTo(
-      of(plan.lenses.invest.lenses) / of(account.lenses) - 1,
-      9
-    );
-  });
-});
-
-describe("with one of the two left to the player", () => {
-  it("plans the Grid shapes for the Lenses as they lie", () => {
-    const { shapes } = planLayout(input, { lenses: true, shapes: false });
-    // Today's EXP counts, since nobody trades it for Insight.
-    const now = expPerHour(KNOWN, MULTIPLIER).value;
-    const then = expPerHour(
-      { ...KNOWN, squares: shapes.squares },
-      MULTIPLIER
-    ).value;
-    expect(then).toBeGreaterThanOrEqual(now);
-  });
-
-  it("plans the Lenses as without Grid shapes to move", () => {
-    const { lenses } = planLayout(input, { lenses: false, shapes: true });
-    expect(lenses).toEqual(planLenses(input));
+    const bare = { ...input, account: { ...KNOWN, lenses: [] } };
+    expect(planShapes(bare, "7 days")).toMatchObject({
+      moves: [],
+      atOnce: null,
+    });
+    expect(planShapes({ ...input, shapes: [] }, "7 days").moves).toEqual([]);
   });
 });

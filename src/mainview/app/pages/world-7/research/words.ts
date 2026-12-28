@@ -62,7 +62,7 @@ export const resetText = (
     : "the daily reset may have passed since this Save: a newer one shows the new rolls";
 };
 
-/** Why a gain over 30 days is an estimate, joined for one sentence; "" when
+/** Why a gain is an estimate, joined for one sentence; "" when
  *  it is not. */
 export const unsureText = (
   additiveMeasured: boolean,

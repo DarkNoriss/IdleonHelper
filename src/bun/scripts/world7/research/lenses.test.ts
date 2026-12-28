@@ -1204,7 +1204,6 @@ describe("the best layout over 7 days", () => {
     };
     const { lenses: today } = planLenses(
       { account, multiplier: assumedMultiplier(account, MULTIPLIER) },
-      undefined,
       7
     ).once;
     const left = [...today];

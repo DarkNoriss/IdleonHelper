@@ -1,26 +1,16 @@
 /**
- * Where the Grid shapes should lie, and the moves that take them there
- * (#414, ADR 0056). Scored as the Lenses are: the Research EXP per hour now
- * plus what the Insight gained per hour is worth over the next 30 days. Pure
- * and on plain data, for a worker (ADR 0014).
+ * Where the Grid shapes should lie for some Lenses, and the moves that take
+ * them there (#414). Scored as the Lenses are: the Research EXP per hour now,
+ * plus what the Insight gained per hour is worth over the days ahead. The best
+ * layout over 7 days is made of it (ADR 0113). Pure and on plain data, for a
+ * worker (ADR 0014).
  */
 import type { GridShape, GridSquare } from "@/types/research";
-import {
-  HORIZON_DAYS,
-  insightWorth,
-  LEAST_GAIN,
-  type LensPlan,
-  type LensPlanInput,
-  type LensPlans,
-  planLenses,
-  playPlanned,
-} from "./lens-plan";
+import { insightWorth, LEAST_GAIN, type LensPlanInput } from "./lens-plan";
 import {
   expPerHour,
   insightPerHour,
   lensSum,
-  type PlacedLens,
-  playForward,
   type ResearchBonus,
   squareBonus,
 } from "./rules";
@@ -43,14 +33,6 @@ export type ShapePlanInput = LensPlanInput & {
 /** Layouts one search values before it settles for the best so far. A count,
  *  not a time: the same input gives the same plan anywhere. */
 export const SHAPE_LAYOUT_LIMIT = 20_000;
-
-/** How often Lenses and Grid shapes are planned in turn. */
-const ROUNDS = 3;
-
-/** The Grid squares through which the best Lenses for today's EXP depend on
- *  the shapes (#367). Squares 91, 92 and 94 also weigh in what Insight is
- *  worth; by #371 they start no new round. */
-const LENS_SQUARES = [52, 72, 93] as const;
 
 export type ShapePlan = {
   /** Where every shape lies after the moves. */
@@ -81,8 +63,8 @@ type Score = {
   proven: boolean;
 };
 
-/** What a search looks for: the score of ADR 0056, or today's EXP alone. */
-export type ShapeGoal = "30 days" | "7 days" | "today";
+/** What a search looks for: the score over 7 days, or today's EXP alone. */
+export type ShapeGoal = "7 days" | "today";
 
 /** The score of the account with other owners of its Grid squares. What
  *  Insight is worth is worked out once, for the present owners. It then grows
@@ -98,10 +80,7 @@ const scoreOf = (
       proven: true,
     };
   }
-  const { worth, proven } = insightWorth(
-    { account, multiplier },
-    goal === "7 days" ? 7 : HORIZON_DAYS
-  );
+  const { worth, proven } = insightWorth({ account, multiplier }, 7);
   const measure = (squares: readonly GridSquare[]) => {
     const placed = { ...account, squares };
     const rate = expPerHour(placed, multiplier).value;
@@ -536,155 +515,5 @@ export const planShapes = (
     proven,
     shortest: played.shortest,
     missing,
-  };
-};
-
-// ── Lenses and shapes in turn ───────────────────────────────────────────────
-
-export type LongShapePlan = ShapePlan & {
-  /** The change of the Research EXP earned in 30 days by the shapes alone,
-   *  as a share: with and without them the Lenses are planned again every
-   *  day. Null when nothing is earned without them. */
-  in30Days: number | null;
-};
-
-export type LayoutPlans = {
-  lenses: LensPlans;
-  /** For the Lenses of `lenses.invest`. */
-  shapes: LongShapePlan;
-};
-
-/**
- * Plans the Grid shapes for some Lenses.
- *
- * Shapes stay for long, while the score sees only the first day of the Lenses,
- * when an investment has just begun. So the layout that is best by the score
- * and the one that is best for today's EXP are both played over the 30 days,
- * and the one that earns more is the plan (ADR 0056).
- */
-const longPlanner = (
-  input: ShapePlanInput,
-  /** Nobody moves the Lenses again: they lie where they are. */
-  lensesStay = false
-): ((lenses: readonly PlacedLens[]) => LongShapePlan) => {
-  const { counted: _, ...account } = input.account;
-  const { multiplier, shapes: lying } = input;
-  const known = new Map<string, number>();
-  const earned = (squares: readonly GridSquare[]): number => {
-    const name = EXP_SQUARES.map((i) => squares[i]?.shape).join();
-    const of = { ...account, squares };
-    const found =
-      known.get(name) ??
-      (lensesStay
-        ? playForward(of, multiplier, HORIZON_DAYS * 24).value.earned
-        : playPlanned({ account: of, multiplier }, HORIZON_DAYS));
-    known.set(name, found);
-    return found;
-  };
-  return (placed) => {
-    const of = {
-      account: { ...account, lenses: placed },
-      multiplier,
-      shapes: lying,
-    };
-    const plans = (["30 days", "today"] as const).map((goal) =>
-      planShapes(of, goal)
-    );
-    const proven = plans.every((plan) => plan.proven);
-    let best: LongShapePlan | null = null;
-    for (const plan of plans) {
-      if (plan.moves.length > 0) {
-        const in30Days = gain(earned(plan.squares), earned(account.squares));
-        if (
-          (in30Days === null || in30Days >= LEAST_GAIN) &&
-          (best === null || (in30Days ?? 0) > (best.in30Days ?? 0))
-        ) {
-          best = { ...plan, proven, in30Days };
-        }
-      }
-    }
-    return (
-      best ?? {
-        ...stayPlan(of),
-        missing: plans[0]!.missing,
-        proven,
-        in30Days: 0,
-      }
-    );
-  };
-};
-
-/** The Grid shape plan for the Lenses as they lie: what the one-use `shapes`
- *  mode plays (#415). */
-export const planShapesAlone = (input: ShapePlanInput): LongShapePlan =>
-  longPlanner(input)(input.account.lenses);
-
-/**
- * Lenses first, for the shapes as they lie, then the shapes for those Lenses.
- * When square 52, 72 or 93 changed its owner, both are planned again. With one
- * of the two left to the player, the other is planned for it as it lies.
- */
-export const planLayout = (
-  input: ShapePlanInput,
-  leftToPlayer: { lenses: boolean; shapes: boolean } = {
-    lenses: false,
-    shapes: false,
-  }
-): LayoutPlans => {
-  if (leftToPlayer.lenses || leftToPlayer.shapes) {
-    const lenses = planLenses(input);
-    const placed = leftToPlayer.lenses
-      ? input.account.lenses
-      : lenses.invest.lenses;
-    return { lenses, shapes: longPlanner(input, leftToPlayer.lenses)(placed) };
-  }
-  const { counted: _, ...account } = input.account;
-  const { multiplier } = input;
-  const lenses = planLenses(input);
-  const planFor = longPlanner(input);
-
-  const sameForLenses = (
-    a: readonly GridSquare[],
-    b: readonly GridSquare[]
-  ): boolean => LENS_SQUARES.every((i) => a[i]?.shape === b[i]?.shape);
-  const lensesFor = (squares: readonly GridSquare[]): LensPlan =>
-    sameForLenses(squares, account.squares)
-      ? lenses.invest
-      : planLenses({ multiplier, account: { ...account, squares } }).invest;
-
-  let plannedFor: readonly GridSquare[] = account.squares;
-  let best: LayoutPlans["shapes"] | null = null;
-  for (let round = 0; round < ROUNDS; round++) {
-    const shapes = planFor(lensesFor(plannedFor).lenses);
-    if (best === null || (shapes.in30Days ?? 0) > (best.in30Days ?? 0)) {
-      best = shapes;
-    }
-    if (sameForLenses(shapes.squares, plannedFor)) {
-      break;
-    }
-    plannedFor = shapes.squares;
-  }
-  const shapes = best!;
-  // An earlier round may have won: the Lenses are those for its shapes.
-  const invest = lensesFor(shapes.squares);
-  const rate = (
-    placed: readonly PlacedLens[],
-    squares: readonly GridSquare[]
-  ): number =>
-    expPerHour({ ...account, lenses: placed, squares }, multiplier).value;
-  // The Lenses move first, so their gain is on the present shapes.
-  const moved = rate(invest.lenses, account.squares);
-  return {
-    lenses: {
-      ...lenses,
-      invest: {
-        ...invest,
-        atOnce: gain(moved, rate(account.lenses, account.squares)),
-      },
-    },
-    shapes: {
-      ...shapes,
-      atOnce: gain(rate(invest.lenses, shapes.squares), moved),
-    },
   };
 };

@@ -7,7 +7,6 @@
  */
 import type { GridShape, GridSquare } from "@/types/research";
 import {
-  LAYOUT_LIMIT,
   LEAST_GAIN,
   lensMoves,
   type LensPlanInput,
@@ -201,7 +200,6 @@ const plannerFor = ({ account: given, multiplier, shapes }: ShapePlanInput) => {
     for (let round = 0; round < ROUNDS; round++) {
       const planned = planLenses(
         { account: withLayout(at), multiplier },
-        LAYOUT_LIMIT,
         WEEK_DAYS
       );
       const starts = new Map(

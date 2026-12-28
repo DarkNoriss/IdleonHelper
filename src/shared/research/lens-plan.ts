@@ -1,7 +1,9 @@
 /**
- * Where the Lenses should go (#410, ADR 0056): the most Research EXP per hour
- * now plus what the Insight gained per hour is worth over the next 30 days.
- * Pure and on plain data, for a worker (ADR 0014): a forecast plans 30 times.
+ * The search for the best Lens layout by one score: the Research EXP per hour
+ * now plus what the Insight gained per hour is worth over the days ahead
+ * (#410). The best layout over 7 days starts from it (ADR 0113), and the Buy
+ * order scores a grid with it over 30 days (ADR 0056). Pure and on plain data,
+ * for a worker (ADR 0014).
  */
 import type { LensKind } from "@/types/research";
 import {
@@ -14,25 +16,23 @@ import {
   neighbours,
   openObservations,
   type OutsideMultiplier,
-  playForward,
   type PlacedLens,
   type ResearchAccount,
   type ResearchBonus,
 } from "./rules";
 import { OBSERVATIONS } from "./tables";
 
-/** How far ahead a plan looks. */
-export const HORIZON_DAYS = 30;
-const HORIZON_HOURS = HORIZON_DAYS * 24;
-/** Paid hours until the Lenses are planned again. */
-export const PLAN_EVERY_HOURS = 24;
+/** How far ahead the score of a buy looks. */
+const BUY_DAYS = 30;
+/** The least hours that a Monocle is counted to lie on its Observation. */
+const MONOCLE_HOURS = 24;
 /** The least gain worth a new layout, as a share. */
 export const LEAST_GAIN = 0.001;
 /** Kaleidoscope layouts one search tries before it settles for the best so
  *  far. A count, not a time: the same input gives the same plan anywhere.
  *  Made-up accounts at levels 70 to 140 with every Observation found needed
  *  at most 143; the limit would take about 2 s. */
-export const LAYOUT_LIMIT = 20_000;
+const LAYOUT_LIMIT = 20_000;
 /** The same for each of the many searches that value an Insight level, which
  *  needed at most 65. */
 const WORTH_LAYOUT_LIMIT = 500;
@@ -366,7 +366,7 @@ const byPlace = (
  */
 export const insightWorth = (
   { account, multiplier }: LensPlanInput,
-  days = HORIZON_DAYS
+  days: number
 ): { worth: number[]; proven: boolean } => {
   const horizon = days * 24;
   const worth = OBSERVATIONS.map(() => 0);
@@ -432,9 +432,8 @@ export const insightWorth = (
         first
       );
       ({ first } = then);
-      // A level that comes sooner than the next plan still takes its Monocle
-      // until then.
-      const spent = Math.max(cost, pace * PLAN_EVERY_HOURS);
+      // A level that comes sooner still takes its Monocle that long.
+      const spent = Math.max(cost, pace * MONOCLE_HOURS);
       worth[o] = Math.max(
         worth[o] as number,
         ((then.value - now.value) * (horizon - hours)) / spent
@@ -460,17 +459,16 @@ export type LensPlan = {
 };
 
 export type LensPlans = {
-  /** The most Research EXP over 30 days, with a new plan every day. */
+  /** The best by the score: Insight counts for what it is worth later. */
   invest: LensPlan;
-  /** The one-use `lenses` mode's: the most Research EXP per hour today, and
-   *  only the Monocles are placed for later. */
+  /** The most Research EXP per hour today, and only the Monocles are placed
+   *  for later. */
   once: LensPlan;
-  /** Bonuses counted as 0 that the gain at once rests on. A forecast names
-   *  those that count over time. */
+  /** Bonuses counted as 0 that the gain at once rests on. */
   missing: ResearchBonus[];
 };
 
-/** So much more a Glass counts than a Monocle in the one-use rule. */
+/** So much more a Glass counts than a Monocle in `once`. */
 const TODAY_FIRST = 1e6;
 
 /** How many Lenses of `after` do not lie where one of their kind lay. */
@@ -598,7 +596,7 @@ export const bestLensScore = ({
 }: LensPlanInput): { value: number; proven: boolean } => {
   const places = placesOf(account);
   const values = lensValues(account, multiplier).value;
-  const { worth, proven } = insightWorth({ account, multiplier });
+  const { worth, proven } = insightWorth({ account, multiplier }, BUY_DAYS);
   const found = search({
     places,
     glass: byPlace(places, values.glass),
@@ -614,11 +612,11 @@ export const bestLensScore = ({
   return { value: found.value, proven: proven && found.proven };
 };
 
-/** Both Lens plans of an account. */
+/** Both Lens plans of an account, by the score over `days`. */
 export const planLenses = (
   { account: given, multiplier }: LensPlanInput,
-  limit = LAYOUT_LIMIT,
-  days = HORIZON_DAYS
+  days: number,
+  limit = LAYOUT_LIMIT
 ): LensPlans => {
   // The Research screen is open while Lenses move, so its totals are counted
   // anew.
@@ -695,46 +693,6 @@ export const planLenses = (
     invest: orStay(invest.plan, invest.scorePays),
     once: orStay(once.plan, !once.drops && (once.ratePays || once.scorePays)),
     missing: lensSum(account).missing,
-  };
-};
-
-// ── Playing a plan forward ──────────────────────────────────────────────────
-
-/** Research EXP earned in `days` with the Lenses planned again every day, by
- *  the plan for 30 days. */
-export const playPlanned = (
-  { account, multiplier }: LensPlanInput,
-  days: number
-): number => {
-  // The Research screen opens every day, so its totals keep up.
-  let { counted: _, ...now }: ResearchAccount = account;
-  let total = 0;
-  for (let day = 0; day < days; day++) {
-    const { lenses } = planLenses({ account: now, multiplier }).invest;
-    const { earned, account: after } = playForward(
-      { ...now, lenses },
-      multiplier,
-      PLAN_EVERY_HOURS
-    ).value;
-    now = after;
-    total += earned;
-  }
-  return total;
-};
-
-/** What the one-use layout, placed today and then left alone, changes of the
- *  Research EXP earned in 30 days, as a share; null when nothing is earned
- *  without it. `missing`: bonuses counted as 0 on the way. */
-export const forecastOnce = (
-  { account, multiplier }: LensPlanInput,
-  { lenses }: LensPlan
-): { in30Days: number | null; missing: ResearchBonus[] } => {
-  const play = (of: readonly PlacedLens[]) =>
-    playForward({ ...account, lenses: of }, multiplier, HORIZON_HOURS);
-  const asNow = play(account.lenses);
-  return {
-    in30Days: gain(play(lenses).value.earned, asNow.value.earned),
-    missing: asNow.missing,
   };
 };
 
