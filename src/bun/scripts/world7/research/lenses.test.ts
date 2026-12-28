@@ -8,12 +8,15 @@ import type { Point } from "../../../game/game";
 import type { SaveSnapshot } from "../../../save/save-holder";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { FrozenFrames } from "../../_shared/back-off";
-import { runLenses } from "./lenses";
+import { createLensWork, runLenses } from "./lenses";
+import { createResearchCheck } from "./research-check";
+import { researchNow } from "./research-now";
 import {
   createLensSim,
   lensSlots,
   type LensSimOptions,
 } from "./testing/lens-sim";
+import { visitResearch } from "./visit";
 
 const RESEARCH = parseResearch(sampleSave)!;
 const { account: ACCOUNT, character: CHARACTER } = savedAccountOf(RESEARCH)!;
@@ -197,6 +200,74 @@ describe("a Lens on no Observation at the start", () => {
     const run = sim({ lenses });
     await runLenses(run.deps);
     expect(run.where()).toEqual(PLANNED);
+  });
+});
+
+describe("one Lens move, with a layout that is given", () => {
+  /** Plays the way from `from` to `to`, and says where the Lenses are and
+   *  are believed to be. */
+  const place = async (
+    from: Record<number, number>,
+    to: Record<number, number>,
+    drags: LensSimOptions["drags"]
+  ) => {
+    const lying = (at: Record<number, number>): Lens[] =>
+      RESEARCH.lenses.map((lens, i) => ({
+        ...lens,
+        observation: at[i] ?? lens.observation,
+      }));
+    const run = sim({ lenses: lying(from), drags });
+    run.saves.push(60_000, 60_000, 60_000);
+    const research = researchNow(run.deps);
+    if (typeof research === "string") {
+      throw new Error(research);
+    }
+    await visitResearch(
+      run.deps,
+      { whereabouts: research.saved().whereabouts, left: () => "" },
+      async (reopen) => {
+        const check = createResearchCheck(run.deps, research, {
+          reopen,
+          nothingDone: "",
+        });
+        const { total } = await check.makeSure({ withPanels: true });
+        await createLensWork(run.deps, research, check, lying(to)).place(total);
+      }
+    );
+    const write = (lenses: readonly Lens[]) =>
+      lenses.map(({ kind, observation }) => `${kind![0]}${observation}`).sort();
+    return {
+      run,
+      is: write(run.state.lenses),
+      believed: write(research.lenses().lenses),
+      wanted: write(lying(to)),
+    };
+  };
+  const slots = (kind: string) =>
+    RESEARCH.lenses.flatMap((lens, i) => (lens.kind === kind ? [i] : []));
+
+  test("never takes the other Lens of the old place unseen", async () => {
+    const [glass] = slots("magnifyingGlass");
+    for (const monocle of slots("opticalMonocle")) {
+      const { is, believed, wanted } = await place(
+        { [glass!]: 0, [monocle]: 0 },
+        { [glass!]: 2, [monocle]: 0 },
+        ["left-at-target", "lost"]
+      );
+      expect(is).toEqual(wanted);
+      expect(believed).toEqual(is);
+    }
+  });
+
+  test("sees a Kaleidoscope that is lost on the way to a place it strengthens nothing from", async () => {
+    const [kaleidoscope] = slots("kaleidoscope");
+    for (const lost of ["left-at-start", "left-at-target"] as const) {
+      const { is, believed, wanted } = await place({}, { [kaleidoscope!]: 0 }, [
+        lost,
+      ]);
+      expect(is).toEqual(wanted);
+      expect(believed).toEqual(is);
+    }
   });
 });
 

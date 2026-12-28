@@ -491,6 +491,10 @@ _Avoid_: Travel, expedition
 A piece the player places on an **Observation**: a Magnifying Glass earns Research EXP, an Optical Monocle earns **Insight**, a Kaleidoscope strengthens the Lenses on the **Observations** next to it.
 _Avoid_: Magnifier (for all three), tool
 
+**Loose Lens**:
+A **Lens** that lies on no **Observation**, and so earns nothing.
+_Avoid_: lost Lens, free Lens
+
 **Insight**:
 The level of one **Observation**, raised by the Optical Monocles on it.
 _Avoid_: Observation level, Knowledge

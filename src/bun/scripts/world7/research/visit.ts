@@ -8,12 +8,12 @@ import {
   goAway as leaveMap,
   type Journey,
 } from "../../_shared/away/go-away";
+import type { KeepFrame } from "../../_shared/frame-keeper";
 import { Key } from "../../keys";
 import { clearingResearch, findDesk, isResearchOpen } from "./research-screen";
 
 export type VisitDeps = AwayDeps & {
-  /** Keeps the Frame in view, on this PC only; never throws but on a stop. */
-  keepFrame: (why: string) => Promise<void>;
+  keepFrame: KeepFrame;
 };
 
 /** The world the Research screen is opened in. */

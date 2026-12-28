@@ -13,6 +13,7 @@ import {
   grabPoint,
   lensAt,
   lostDrop,
+  lyingAt,
   observationPoint,
   played,
   sureGrabPoint,
@@ -21,6 +22,7 @@ import { OBSERVATIONS } from "../../../../shared/research/tables";
 import type { Lens } from "../../../../types/research";
 import type { Game, Point } from "../../../game/game";
 import type { AwayLog } from "../../_shared/away/away";
+import type { KeepFrame } from "../../_shared/frame-keeper";
 import {
   EMPTY_SPOT,
   type LineRead,
@@ -33,8 +35,7 @@ export type PlayerDeps = {
   log: AwayLog;
   /** Waits; throws when the Run is cancelled. */
   wait: (ms: number) => Promise<void>;
-  /** Keeps the Frame in view, on this PC only. */
-  keepFrame: (why: string) => Promise<void>;
+  keepFrame: KeepFrame;
 };
 
 const CLICK_SETTLE_MS = 300;
@@ -171,7 +172,7 @@ export const createPlayer = (
       if (arrives === null) {
         return { outcome: "untold", line: "" };
       }
-      const before = isOff ? arrives.gone : arrives.before;
+      const was = isOff ? arrives.gone : arrives.before;
       const value = await read(arrives, arrives.after);
       if (value !== null && agrees(value, arrives.after)) {
         return { outcome: "arrived", line: "" };
@@ -191,8 +192,8 @@ export const createPlayer = (
             ? `${lineText(check)} does not read, and was ${digits(was)}`
             : `${lineText(check)} went from ${digits(was)} to ${digits(now)}`,
       });
-      if (value === null || !agrees(value, before)) {
-        return changed(arrives, before, value);
+      if (value === null || !agrees(value, was)) {
+        return changed(arrives, was, value);
       }
       if (leaves === null || isOff) {
         return still;
@@ -233,31 +234,49 @@ export const createPlayer = (
      *  lie. Null when it still did not arrive. */
     const dropAgain = async (press: Point): Promise<StepResult | null> => {
       const { atTarget, atStart } = lostDrop(lenses, step, press, drop);
-      const spots = [atTarget, atStart];
+      const old = before.get(step.slot);
+      const spots = [
+        atTarget,
+        atStart,
+        ...(old ? [lyingAt(lenses, step.slot, old)] : []),
+      ];
+      /** Whether only alike Lenses could come in its place, which the line of
+       *  the old place then tells. */
+      const isAlike = (at: Point): boolean =>
+        step.leaves !== null &&
+        spots.every((spot) => {
+          const taken = lensAt(spot, at);
+          return taken === null || lenses[taken]!.kind === step.kind;
+        });
       for (let tries = 0; tries < DROPS_AGAIN; tries++) {
         for (const spot of spots) {
           const sure = sureGrabPoint(spot, step.slot, spots);
           const start = sure ?? grabPoint(spot, step.slot);
           if (
             sure === null &&
-            (step.leaves === null || lensAt(spot, start) !== step.slot)
+            (lensAt(spot, start) !== step.slot || !isAlike(start))
           ) {
             continue;
           }
           onDrag(lenses, false);
-          const { outcome } = await drag(start, true);
-          if (outcome === "arrived") {
-            // It can be the other Lens of its old place that came.
-            if (sure === null) {
-              const { gone } = step.leaves!;
-              const left = await read(step.leaves!, gone);
-              if (left === null || !agrees(left, gone)) {
-                return null;
-              }
+          const { outcome, line } = await drag(start, true);
+          if (sure === null && step.leaves !== null) {
+            const { gone } = step.leaves;
+            const left = await read(step.leaves, gone);
+            if (left === null || !agrees(left, gone)) {
+              await keepFrame("lens-old-place");
+              log(
+                "warn",
+                `another Lens may have come in its place: ${lineText(step.leaves)} reads ${digits(left)}, and was ${digits(gone)}`
+              );
+              return null;
             }
+          }
+          if (outcome === "arrived") {
             return done(outcome, start);
           }
-          if (outcome === "differs") {
+          log("warn", `it did not arrive: ${line}`);
+          if (outcome !== "unchanged") {
             return null;
           }
         }

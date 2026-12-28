@@ -9,7 +9,7 @@ For whoever writes a **Script** or sends a **Probe** that clicks or drags. The d
 1. **Read back** something that only the input can have changed: the Slot is empty, the panel is open, the number is the predicted one.
 2. **Give it time.** The game can show a change late. Poll until it shows or a time is over; one look right after the input is not enough.
 3. **Redo only when the read shows that nothing changed.** Sending again blindly can undo the first one: a second click turns AUTO back, a second Swap swaps back.
-4. **If something else changed, plan again** from what the read shows. Do not repeat the old input.
+4. **If something else changed, plan again** from what the read shows. Do not repeat the old input. A new drag from where the thing now lies is no repeat: the `lenses` job drops a Lens that lost its drop again (ADR 0112).
 5. **Set a limit** on the redos, then stop and say so in the log. A game that takes no input at all may be frozen (below).
 
 Drags may be sent back to back with one read at the end when a lost one can do no harm to the later ones. The **Arrangement** does this with its Swaps (ADR 0021).
@@ -85,6 +85,7 @@ Some Scripts have their own loop, because their read does more than check the dr
 
 - **A read that also carries a plan's timing:** `carryOut` in `world7/sushi-station/sushi-modes.ts`. It waits 1.5 s at most for a change (ADR 0037), sends the drag once more if nothing changed, then plans again.
 - **Many drags, one read:** the batched Swaps in the same file (ADR 0021).
+- **A drag that may lose only its end:** `world7/research/lens-player.ts`. It drops the Lens again from the places where it can lie.
 - **A drag that may end beside its target:** `world7/research/shape-player.ts`. It drags on from where the thing now lies.
 
 Drags whose result is not checked today:

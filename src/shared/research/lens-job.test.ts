@@ -66,9 +66,14 @@ describe("what the Research screen should say", () => {
     )!;
     const [first] = job(place(RESEARCH.lenses.indexOf(monocle), 0)).steps;
     expect(first!.arrives).toMatchObject({ line: "insight", observation: 0 });
-    const [second] = job(place(RESEARCH.lenses.indexOf(kaleidoscope), 0)).steps;
+    const at = RESEARCH.lenses.indexOf(kaleidoscope);
+    // Beside the Glasses of Observation 13.
+    const [second] = job(place(at, 12)).steps;
     expect(second!.arrives).toMatchObject({ line: "total", observation: null });
     expect(second!.arrives!.before).toBe(SCREEN_RATE);
+    // Where it strengthens nothing, the rate is that of a lost drop (#757).
+    const [idle] = job(place(at, 0)).steps;
+    expect(idle!.arrives).toBeNull();
   });
 
   test("a step whose lines are over 1e9 has no check", () => {

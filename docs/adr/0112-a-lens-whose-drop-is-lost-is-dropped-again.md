@@ -8,18 +8,18 @@ A **Lens** job ended four times in three days with a halved or a zero read, twic
 
 The reads were right and so was the plan. The log called the rate from _before_ the drag "predicted", so one Monocle fewer looked like a prediction twice too high. The Lens had left its place and had not arrived.
 
-By the game's code (N.js, [research.md](../game-data/research.md#lenses-on-the-research-screen)) a press takes the Lens off its Observation at once, and the release puts it on the Observation **the mouse is on when the game gets to the release**. The Script's next click, on an empty spot, came 80 ms after the release. When both fall into one stall of the game, the release counts at the empty spot: the Lens stays on no Observation, drawn at its old place when the game drew no Frame in between, and at the target when it did. The Frames of 2026-12-28 show both, one in each plan of the same **Run**.
+By the game's code (N.js, [research.md](../game-data/research.md#lenses-on-the-research-screen)) a press takes the Lens off its Observation at once, and the release puts it on the Observation **the mouse is on when the game gets to the release**. The Script's next click, on an empty spot, came 80 ms after the release. When both fall into one stall of the game, the release counts at the empty spot: the Lens stays on no Observation, drawn at its old place when the game drew no Frame in between, and at the target when it did. The Frames of 2026-12-28 show both, one in each plan of the same **Run**. That a stall was the reason on that day is a `guess`: it fits the code and the Frames, and was not measured.
 
 ## The rule
 
 1. **The mouse stays where it dropped for 300 ms** before the next click. That is longer than most stalls, not all: the longest measured is about 1 s.
-2. **A Lens that left and did not arrive is dropped again at once**, from the target and from its old place, twice each. A press that could take another Lens is sent only where a line on screen tells which one came.
+2. **A Lens that left and did not arrive is dropped again at once**, from the target and from its old place, twice each. A press that could take another Lens is sent only when that one is alike, and the line of the old place then tells whether it came. A move that no line can tell from a lost drop waits for a Save.
 3. **When both plans of a Run fail**, the Run waits for one more **Save** and places every Lens that lies on no Observation where it earns most. That is the last thing it does.
 4. **A plan always places a Lens that lies on no Observation** when there is room, however little it gives: the least gain of ADR 0056 does not hold for it.
 5. **A failed Lens job is no day's plan.** It is tried again after the wait of a failed Run, 5 minutes doubling to 60. A Save with more Lenses on no Observation than at the last plan makes the job due.
 6. **A lower rate is said to be on purpose** when it is what the plan of **Research Auto** gives, with the reason. A rate that is not the plan's is said to be a fault.
 
-What the screen gave (the **Research multiplier** and the **Additive part**) is kept for each character while the app runs. Before, a Run on another character threw it away. Where the Lenses are is the account's, so it counts for every character.
+What the screen gave (the **Research multiplier**, the **Additive part** and the hidden **Research Points**) is kept for each character while the app runs. Before, a Run on another character threw it away. Where the Lenses are is the account's, so it counts for every character.
 
 ## Considered
 

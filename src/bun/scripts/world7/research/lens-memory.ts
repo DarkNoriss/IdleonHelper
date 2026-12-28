@@ -55,7 +55,7 @@ export const createLensMemory = (
     },
     /** Until when a Save can show what was done in the game. */
     builtAt: createSaveAge(),
-    /** Where the character's Lenses are; not sure when only a newer Save can
+    /** Where the account's Lenses are; not sure when only a newer Save can
      *  tell. */
     lenses: (saved: {
       lenses: Lens[];

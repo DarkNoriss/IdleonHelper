@@ -172,8 +172,12 @@ const checksOf = (
     return null;
   };
   return {
-    arrives: first(step.to ?? step.from, ({ before, after: then }) =>
-      canTell(before, then)
+    // The line must also tell the target from no Observation, or a lost drop
+    // passes for one that arrived.
+    arrives: first(
+      step.to ?? step.from,
+      ({ before, after: then, gone }) =>
+        canTell(before, then) && (step.to === null || canTell(then, gone))
     ),
     leaves: first(step.from, ({ before, gone }) => canTell(before, gone)),
   };

@@ -14,6 +14,7 @@ import { OBSERVATIONS } from "../../../../shared/research/tables";
 import { CLOUD_WRITE_INTERVAL_MS } from "../../../../shared/save-lag";
 import type { Game } from "../../../game/game";
 import type { AwayLog } from "../../_shared/away/away";
+import type { KeepFrame } from "../../_shared/frame-keeper";
 import { SAVE_TRAVEL_MS } from "../../_shared/save-age";
 import { readRate } from "./lens-player";
 import type { Memories, ResearchNow } from "./research-now";
@@ -56,7 +57,7 @@ export const createResearchCheck = (
     wait: (ms: number) => Promise<void>;
     now: () => number;
     memories: Memories;
-    keepFrame: (why: string) => Promise<void>;
+    keepFrame: KeepFrame;
   },
   research: ResearchNow,
   {
@@ -76,6 +77,7 @@ export const createResearchCheck = (
   const readTotal = async (expected: number | null): Promise<Total> => {
     const { value, short } = await readRate(deps, "total", null, expected);
     if (value === null && !short) {
+      await deps.keepFrame("total-rate");
       throw new Error("the total rate on the Research screen does not read");
     }
     return value ?? "short";
@@ -128,6 +130,9 @@ export const createResearchCheck = (
     const account = research.account();
     const level = await readLevel(game);
     const levelAgrees = level === null || level === account.level;
+    if (level !== account.level) {
+      await deps.keepFrame("level");
+    }
     if (level === null) {
       log("warn", "the Research level on screen does not read");
     } else if (!levelAgrees) {
@@ -141,6 +146,9 @@ export const createResearchCheck = (
     const hidden = missing.length > 0 ? memories.buys.hidden(character) : 0;
     const least = value.pointsLeft + (hidden ?? 0);
     const pointsAgree = points === null || hidden === null || points === least;
+    if (points === null || !pointsAgree) {
+      await deps.keepFrame("points");
+    }
     if (points === null) {
       log("warn", "the Research Points left on screen do not read");
     } else if (!pointsAgree) {

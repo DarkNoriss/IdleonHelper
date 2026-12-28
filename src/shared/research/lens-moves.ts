@@ -170,6 +170,23 @@ export const parkPoint = (lenses: readonly Lens[]): Point => {
 export const dropPoint = (lenses: readonly Lens[], step: LensStep): Point =>
   step.to === null ? parkPoint(lenses) : observationPoint(step.to);
 
+/** The Lenses with one on no Observation, its middle at `middle`. */
+export const lyingAt = (
+  lenses: readonly Lens[],
+  slot: number,
+  middle: Point
+): Lens[] =>
+  lenses.map((lens, i) =>
+    i === slot
+      ? {
+          ...lens,
+          observation: null,
+          x: middle.x - MIDDLE.x,
+          y: middle.y - MIDDLE.y,
+        }
+      : lens
+  );
+
 /**
  * Where the Lenses are when the game took the Lens of a step and lost its drop
  * (#757): it goes by where the mouse is when it gets to the release, and by
@@ -187,9 +204,7 @@ export const lostDrop = (
       ? lenses[slot]!
       : { x: 640 + columnOf(from), y: 37 + rowOf(from) };
   const lying = (dx: number, dy: number): Lens[] =>
-    lenses.map((lens, i) =>
-      i === slot ? { ...lens, observation: null, x: x + dx, y: y + dy } : lens
-    );
+    lyingAt(lenses, slot, { x: x + MIDDLE.x + dx, y: y + MIDDLE.y + dy });
   return {
     atTarget: lying(release.x - press.x, release.y - press.y),
     atStart: lying(0, 0),
@@ -214,12 +229,12 @@ export const played = (lenses: readonly Lens[], step: LensStep): Lens[] => {
 // ── The steps ───────────────────────────────────────────────────────────────
 
 /** A Lens that is not where the layout wants one of its kind. */
-type Loose = { slot: number; kind: LensKind; from: number | null };
+type Misplaced = { slot: number; kind: LensKind; from: number | null };
 /** A place the layout wants a Lens of this kind in. */
 type Wanted = { kind: LensKind; to: number | null };
 
 type State = {
-  loose: readonly Loose[];
+  misplaced: readonly Misplaced[];
   wanted: readonly Wanted[];
   /** Lenses on each Observation. */
   on: ReadonlyMap<number, number>;
@@ -230,16 +245,16 @@ type Choice = { step: LensStep; parks: boolean; next: State };
 const split = (
   lenses: readonly Lens[],
   layout: readonly PlacedLens[]
-): { loose: Loose[]; wanted: Wanted[] } => {
+): { misplaced: Misplaced[]; wanted: Wanted[] } => {
   const wanted = layout.flatMap(({ kind, observation }) =>
     kind === null ? [] : [{ kind, to: observation }]
   );
   // Of two alike the higher slot stays: a press takes the lower one first, so
   // that one can be taken again when its drop is lost.
-  const loose = lenses
+  const misplaced = lenses
     .map(({ kind, observation }, slot) => ({ slot, kind, from: observation }))
     .reverse()
-    .flatMap(({ slot, kind, from }): Loose[] => {
+    .flatMap(({ slot, kind, from }): Misplaced[] => {
       const at = wanted.findIndex(
         (place) => place.kind === kind && place.to === from
       );
@@ -250,7 +265,7 @@ const split = (
       return kind === null ? [] : [{ slot, kind, from }];
     })
     .reverse();
-  return { loose, wanted };
+  return { misplaced, wanted };
 };
 
 const withOne = <T>(list: readonly T[], at: number, value: T): T[] =>
@@ -259,7 +274,10 @@ const withOne = <T>(list: readonly T[], at: number, value: T): T[] =>
 /** Every step from here, one of each sort: first the Lenses that lie on no
  *  Observation and earn nothing, then those that also free a place another Lens
  *  waits for, last the ones to the empty clipboard. */
-const choices = ({ loose, wanted, on }: State, capacity: number): Choice[] => {
+const choices = (
+  { misplaced, wanted, on }: State,
+  capacity: number
+): Choice[] => {
   const isFull = (o: number): boolean => (on.get(o) ?? 0) >= capacity;
   const isAwaited = (from: number | null): boolean =>
     from !== null && wanted.some(({ to }) => to === from);
@@ -279,14 +297,14 @@ const choices = ({ loose, wanted, on }: State, capacity: number): Choice[] => {
   const direct = wanted.flatMap(({ kind, to }, w) =>
     to !== null && isFull(to)
       ? []
-      : loose.flatMap((lens, l): Choice[] =>
+      : misplaced.flatMap((lens, l): Choice[] =>
           lens.kind === kind && isNew(`${kind} ${lens.from} ${to}`)
             ? [
                 {
                   step: { slot: lens.slot, kind, from: lens.from, to },
                   parks: false,
                   next: {
-                    loose: loose.filter((_, i) => i !== l),
+                    misplaced: misplaced.filter((_, i) => i !== l),
                     wanted: wanted.filter((_, i) => i !== w),
                     on: moved(lens.from, to),
                   },
@@ -295,14 +313,14 @@ const choices = ({ loose, wanted, on }: State, capacity: number): Choice[] => {
             : []
         )
   );
-  const parks = loose.flatMap((lens, l): Choice[] =>
+  const parks = misplaced.flatMap((lens, l): Choice[] =>
     isAwaited(lens.from) && isNew(`${lens.kind} ${lens.from} park`)
       ? [
           {
             step: { ...lens, to: null },
             parks: true,
             next: {
-              loose: withOne(loose, l, { ...lens, from: null }),
+              misplaced: withOne(misplaced, l, { ...lens, from: null }),
               wanted,
               on: moved(lens.from, null),
             },
@@ -320,9 +338,9 @@ const choices = ({ loose, wanted, on }: State, capacity: number): Choice[] => {
   ];
 };
 
-const keyOf = ({ loose, wanted }: State): string =>
+const keyOf = ({ misplaced, wanted }: State): string =>
   [
-    ...loose.map(({ kind, from }) => `${kind} ${from}`).sort(),
+    ...misplaced.map(({ kind, from }) => `${kind} ${from}`).sort(),
     "to",
     ...wanted.map(({ kind, to }) => `${kind} ${to}`).sort(),
   ].join();
@@ -417,7 +435,11 @@ const fewestSteps = (
     dead.add(key);
     return null;
   };
-  for (let parks = 0; parks <= start.loose.length && looked <= limit; parks++) {
+  for (
+    let parks = 0;
+    parks <= start.misplaced.length && looked <= limit;
+    parks++
+  ) {
     const found = search(start, parks, new Set());
     if (found !== null) {
       return found;

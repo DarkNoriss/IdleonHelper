@@ -5,6 +5,9 @@ import { OperationCancelledError } from "../../utils/cancellation-token";
 import { LAVA_MESSAGE } from "../game-nav/lava-message";
 import { nextKeptFrame } from "../world7/sushi-station/board-reader";
 
+/** Keeps the Frame in view, on this PC only; throws only on a stop. */
+export type KeepFrame = (why: string) => Promise<void>;
+
 /** Keeps the Frame in view beside the Run's transcript, on this PC only. */
 export const frameKeeper = (
   game: Pick<Game, "look">,
@@ -14,9 +17,9 @@ export const frameKeeper = (
   script: string,
   /** In one Run. */
   most = 5
-) => {
+): KeepFrame => {
   let kept = 0;
-  return async (why: string): Promise<void> => {
+  return async (why) => {
     if (kept >= most) {
       return;
     }

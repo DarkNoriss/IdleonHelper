@@ -54,6 +54,9 @@ export type Placed = {
   off: FormulaOff | null;
 };
 
+/** No Save came to say where the Lenses are, so another wait is no use. */
+class NoNewerSave extends Error {}
+
 const NO_LENS_MOVED = "no Lens was moved";
 
 const sameLenses = (a: readonly Lens[], b: readonly Lens[]): boolean => {
@@ -88,9 +91,12 @@ export const createLensWork = (
   /** Lenses dragged to where they should be. */
   let moved = 0;
 
-  const player = createPlayer(deps, (lenses, sure) =>
-    memory.dragged(lenses, now(), sure && untold.length === 0)
-  );
+  let hasDragged = false;
+
+  const player = createPlayer(deps, (lenses, sure) => {
+    hasDragged = true;
+    memory.dragged(lenses, now(), sure && untold.length === 0);
+  });
 
   const askPlan = (
     multiplier: number | null,
@@ -125,6 +131,7 @@ export const createLensWork = (
       untold = [];
       return null;
     }
+    await deps.keepFrame("lens-not-in-save");
     return {
       ok: false,
       reason: came
@@ -258,7 +265,7 @@ export const createLensWork = (
       `${failed.reason}: wait for a Save written after the last move, at most 5 minutes`
     );
     if (!(await check.newerSave(memory.shownFrom()))) {
-      throw new Error(
+      throw new NoNewerSave(
         `${failed.reason}, and no newer Save came in 5 minutes to say where the Lenses are: the next Run goes on`
       );
     }
@@ -318,6 +325,30 @@ export const createLensWork = (
     }
   };
 
+  const placeByPlan = async (total: Total): Promise<Placed> => {
+    rateBefore = total === "short" ? null : total;
+    const multiplier = await multiplierFrom(total);
+    const played = await playPlan(multiplier);
+    if (played.ok) {
+      return { moved, off: null };
+    }
+    const { multiplier: then, off } = await recover(played, multiplier);
+    if (off !== null) {
+      memory.finished(character);
+      return { moved, off };
+    }
+    const again = await playPlan(then);
+    if (again.ok) {
+      return { moved, off: null };
+    }
+    if (again.off) {
+      memory.finished(character);
+      log("warn", `${again.reason}; ${await placeLoose()}`);
+      return { moved, off: again.off };
+    }
+    throw new ScreenDisagrees(`${again.reason}, after a second plan`);
+  };
+
   return {
     /** What a stop leaves undone. */
     left: (): string =>
@@ -330,28 +361,24 @@ export const createLensWork = (
     moved: (): number => moved,
     /** Places the layout, with the total rate on screen before it. */
     place: async (total: Total): Promise<Placed> => {
-      rateBefore = total === "short" ? null : total;
-      const multiplier = await multiplierFrom(total);
-      const played = await playPlan(multiplier);
-      if (played.ok) {
-        return { moved, off: null };
+      try {
+        return await placeByPlan(total);
+      } catch (error) {
+        const isLoose = research
+          .lenses()
+          .lenses.some(({ observation }) => observation === null);
+        if (
+          endsHere(error) ||
+          error instanceof NoNewerSave ||
+          !(hasDragged || isLoose)
+        ) {
+          throw error;
+        }
+        const text = `${errorMessage(error)}; ${await placeLoose()}`;
+        throw error instanceof ScreenDisagrees
+          ? new ScreenDisagrees(text)
+          : new Error(text);
       }
-      const { multiplier: then, off } = await recover(played, multiplier);
-      if (off !== null) {
-        memory.finished(character);
-        return { moved, off };
-      }
-      const again = await playPlan(then);
-      if (!again.ok && again.off) {
-        memory.finished(character);
-        return { moved, off: again.off };
-      }
-      if (!again.ok) {
-        throw new ScreenDisagrees(
-          `${again.reason}, after a second plan; ${await placeLoose()}`
-        );
-      }
-      return { moved, off: null };
     },
   };
 };

@@ -15,17 +15,18 @@ type State = {
   bought: ReadonlyMap<number, { level: number; at: number }>;
   /** When UPGRADE was clicked last and nothing said what it did. */
   unsureAt: number | null;
-  hidden: number | null;
 };
 
 export const createBuyMemory = (
   publish: (hidden: ResearchHiddenPoints) => void = () => {}
 ) => {
   let state: State | null = null;
+  /** By character, each kept when another one plays (#757). */
+  const hiddenPoints = new Map<number, number>();
   const own = (character: number): State =>
     state?.character === character
       ? state
-      : { character, bought: new Map(), unsureAt: null, hidden: null };
+      : { character, bought: new Map(), unsureAt: null };
 
   return {
     /** After a Game restart (#457): the buys may be lost. The hidden points are
@@ -86,7 +87,8 @@ export const createBuyMemory = (
       return unsureAt === null ? 0 : unsureAt + SAVE_TRAVEL_MS;
     },
     /** Points the formula lacks; null until the screen showed how many. */
-    hidden: (character: number): number | null => own(character).hidden,
+    hidden: (character: number): number | null =>
+      hiddenPoints.get(character) ?? null,
     /** The points on screen, with the account as it is there. */
     sawPoints: (
       character: number,
@@ -94,7 +96,7 @@ export const createBuyMemory = (
       points: number
     ): void => {
       const hidden = Math.max(0, points - owned(account).value.pointsLeft);
-      state = { ...own(character), hidden };
+      hiddenPoints.set(character, hidden);
       publish({ character, points: hidden });
     },
   };
