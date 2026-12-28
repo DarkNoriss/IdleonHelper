@@ -401,16 +401,9 @@ export const runBuys = async (
     return;
   }
 
-  const stays = await visitResearch(
+  await visitResearch(
     deps,
-    {
-      character: research.character,
-      whereabouts: () => research.saved().whereabouts,
-      newerSave: (timeoutMs) => research.newer(0, timeoutMs),
-    },
+    { whereabouts: research.saved().whereabouts },
     (reopen) => createBuyWork(deps, research, reopen).buy(list)
   );
-  if (stays !== null) {
-    log("warn", `nothing bought: ${stays}`);
-  }
 };

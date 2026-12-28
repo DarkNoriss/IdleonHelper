@@ -16,15 +16,9 @@ import {
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { closePanels } from "../../game-nav/world-map";
 import { noGameStands } from "../minehead/app-memory";
-import { awayForResearch } from "../who-has-character";
 import { researchCycles } from "./app-cycles";
 import { researchForecasts } from "./app-forecasts";
-import {
-  log,
-  memories,
-  researchAfterRestart,
-  researchLeft,
-} from "./app-memory";
+import { log, memories, researchAfterRestart } from "./app-memory";
 import { beforeAuto, runResearchAuto } from "./auto";
 import { createAutoMemory } from "./auto-memory";
 import { runBuys } from "./buy";
@@ -52,8 +46,7 @@ const auto = createAutoMemory(
       );
       return null;
     }
-  },
-  researchLeft
+  }
 );
 
 const keepCycle = (sessionId: string, summary: ResearchCycleSummary): void => {
@@ -76,10 +69,8 @@ export default defineScript<ResearchArgs, AutoRun | undefined>({
   name: "Research",
   isAuto: isAutoMode,
   startsOver: always,
-  onCutOff: ([mode], { itemId, startsOver }) => {
-    researchAfterRestart.cutOff(itemId, startsOver);
+  onCutOff: ([mode]) => {
     if (mode === "auto") {
-      auto.cutOff(startsOver);
       auto.ends(null, null);
     }
   },
@@ -93,7 +84,6 @@ export default defineScript<ResearchArgs, AutoRun | undefined>({
     researchAfterRestart.gameRestarted();
     auto.forgetGame();
   },
-  onCharacterBack: researchAfterRestart.characterBack,
   run: async ({ game, token, save, args }) => {
     const run = {
       game,
@@ -109,7 +99,7 @@ export default defineScript<ResearchArgs, AutoRun | undefined>({
       },
     };
     const itemId = runContext.getStore()?.runId ?? "";
-    const beforeMode = () => researchAfterRestart.beforeMode(itemId, run);
+    const hasNewSave = () => researchAfterRestart.hasNewSave(run);
     const thread = {
       workerPath: join(workersDir(), PLANNING_WORKER_FILE),
       log,
@@ -117,17 +107,9 @@ export default defineScript<ResearchArgs, AutoRun | undefined>({
     if (args[0] === "auto") {
       // One Research session per Queue item.
       const sessionId = itemId === "" ? "research" : itemId;
-      const start = await beforeAuto(
-        {
-          ...run,
-          auto,
-          sessionId,
-          keepWayHome: () => researchAfterRestart.cutOff(itemId, true),
-        },
-        beforeMode
-      );
-      if (!("before" in start)) {
-        return start;
+      const ended = await beforeAuto({ ...run, auto, sessionId }, hasNewSave);
+      if (ended !== null) {
+        return ended;
       }
       const planning = createAutoPlanning(thread, token);
       // A second worker, so that no plan waits for the 30 days.
@@ -144,7 +126,6 @@ export default defineScript<ResearchArgs, AutoRun | undefined>({
       try {
         const next = await runResearchAuto({
           ...run,
-          ...start.before,
           auto,
           sessionId,
           switches: { ...ALL_JOBS, ...args[1] },
@@ -152,7 +133,6 @@ export default defineScript<ResearchArgs, AutoRun | undefined>({
           lensJob: planning.lensJob,
           shapeJob: planning.shapeJob,
           onPlan: first.onPlan,
-          awayFor: awayForResearch,
           isLocked: () => game.sessionLocked(),
           keep: (made) => {
             summary = made;
@@ -171,23 +151,21 @@ export default defineScript<ResearchArgs, AutoRun | undefined>({
         forecasting.dispose();
       }
     }
-    const before = await beforeMode();
-    if (before === null) {
+    if (!(await hasNewSave())) {
       return undefined;
     }
-    const common = { ...run, ...before };
     switch (args[0]) {
       case "observations":
-        await runObservationTrip(common);
+        await runObservationTrip(run);
         return undefined;
       case "buy":
-        await runBuys(common, args[1]);
+        await runBuys(run, args[1]);
         return undefined;
       case "lenses": {
         const planning = createResearchPlanning(thread);
         try {
           const isPlaced = await runLenses({
-            ...common,
+            ...run,
             plan: (request) => planning.answer(request, token),
           });
           if (isPlaced) {
@@ -202,7 +180,7 @@ export default defineScript<ResearchArgs, AutoRun | undefined>({
         const planning = createShapePlanning(thread);
         try {
           await runShapes({
-            ...common,
+            ...run,
             plan: (request) => planning.answer(request, token),
             given: args[1],
           });

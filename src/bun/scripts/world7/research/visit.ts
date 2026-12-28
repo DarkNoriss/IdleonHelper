@@ -1,5 +1,5 @@
-// How Research leaves the character's map (#420): by the common way off it and
-// back, with the Research screen opened at its desk in the World 7 town.
+// How Research leaves the character's map (#420): by the common way to
+// the work, with the Research screen opened at its desk in the World 7 town.
 
 import type { Point } from "../../../game/game";
 import {
@@ -72,7 +72,7 @@ const openResearch = async (deps: VisitDeps): Promise<void> => {
   );
 };
 
-/** The character while it is off its map. */
+/** The character on its way to the work. */
 export type Away = AwayFromMap & {
   /** Opens the Research screen, from whatever map it stands on. Open already,
    *  it opens anew, so that the game counts its totals again
@@ -85,7 +85,7 @@ export const goAway = (
   given: VisitDeps,
   journey: Journey,
   work: (away: Away) => Promise<void>
-): Promise<string | null> => {
+): Promise<void> => {
   const deps = clearingResearch(given);
   return leaveMap(deps, journey, (away) =>
     work({
@@ -98,14 +98,13 @@ export const goAway = (
   );
 };
 
-/** Does `work` on the open Research screen, there and back; why it goes
- *  nowhere, or null once it is done. */
+/** Does `work` on the open Research screen, and closes it. */
 export const visitResearch = (
   deps: VisitDeps,
   journey: Journey,
   /** `reopen` opens the Research screen anew. */
   work: (reopen: () => Promise<void>) => Promise<void>
-): Promise<string | null> =>
+): Promise<void> =>
   goAway(deps, journey, async ({ openResearch: open }) => {
     await open();
     await work(open);

@@ -32,7 +32,6 @@ const doesText = ({
       game > 0
         ? `plays game ${game} of this Run`
         : "goes to play the daily tries",
-    home: "brings the character back",
   })[running];
 
 const WHY: Record<NextRun["why"], string> = {

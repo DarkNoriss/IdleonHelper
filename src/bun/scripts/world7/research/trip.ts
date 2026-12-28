@@ -1,7 +1,7 @@
 // The `observations` mode: one Observation trip (#408, ADR 0055). It takes the
 // active character to the map of a missing Observation, uses the day's
-// Observation rolls there, goes on to the next after a find, and brings the
-// character back to its map with AUTO as it was.
+// Observation rolls there and goes on to the next after a find. The character
+// stays where the last one was (ADR 0111).
 //
 // A roll cannot be taken back, so one is sent only while the panel of the
 // Observation expected is in view with a roll left, and never again before the
@@ -18,6 +18,7 @@ import {
   type Way,
   wayTo,
 } from "../../../../shared/research/trip";
+import { townOf } from "../../../../shared/research/world-map";
 import { CLOUD_WRITE_INTERVAL_MS } from "../../../../shared/save-lag";
 import type { Point } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
@@ -25,7 +26,7 @@ import { mapName, NEWER_SAVE_MS } from "../../_shared/away/away";
 import { nextReset, type OpenRoll } from "./memory";
 import { type ObservationPanel, readPanel } from "./panel";
 import { type Memories, type ResearchNow, researchNow } from "./research-now";
-import { type Away, goAway, type VisitDeps } from "./visit";
+import { type Away, goAway, RESEARCH_WORLD, type VisitDeps } from "./visit";
 
 export type TripWorkDeps = VisitDeps & { memories: Memories };
 
@@ -418,14 +419,30 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       log(failed ? "warn" : "info", `the trip is over: ${why}`);
       return { why, failed, found, rolls, mayHaveFound };
     };
+    // Where the sparkles are on arrival depends on the map it comes from.
+    const from = away.map();
+    if (
+      nothingToDo(missingFrom(from)) === null &&
+      (from === null || !(await away.isOn(from)))
+    ) {
+      log(
+        "info",
+        from === null
+          ? "the Save does not name the character's map: start from the town"
+          : `the world map does not have the character on ${mapName(from)}, as the Save does: start from the town`
+      );
+      await away.goToTown();
+    }
     for (;;) {
-      const missing = missingFrom(away.map());
+      // Without a map after the look above it was sent to the town.
+      const here = away.map() ?? townOf(RESEARCH_WORLD);
+      const missing = missingFrom(here);
       const reason = nothingToDo(missing);
       if (reason !== null) {
         return over(reason);
       }
       const next = missing.find(({ notOnTrip }) => notOnTrip === null)!;
-      const way = wayTo(whereabouts(), next.observation, away.map())!;
+      const way = wayTo(whereabouts(), next.observation, here)!;
       const name = nameOf(next.observation);
       log("info", `for ${name}, which a roll of ${next.roll} finds`);
       const failed = await goTo(away, way);
@@ -481,8 +498,6 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
 
   return {
     prepare,
-    /** Why there is no trip to make from a map; null when there is one. */
-    changed: (map: number): string | null => nothingToDo(missingFrom(map)),
     make,
   };
 };
@@ -500,19 +515,11 @@ export const runObservationTrip = async (deps: TripDeps): Promise<void> => {
     log("info", `no trip: ${reason}`);
     return;
   }
-  const stays = await goAway(
+  await goAway(
     deps,
-    {
-      character: research.character,
-      whereabouts: () => research.saved().whereabouts,
-      newerSave: (timeoutMs) => research.newer(0, timeoutMs),
-      changed: trip.changed,
-    },
+    { whereabouts: research.saved().whereabouts },
     async (away) => {
       await trip.make(away);
     }
   );
-  if (stays !== null) {
-    log("warn", `no trip: ${stays}`);
-  }
 };

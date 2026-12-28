@@ -49,7 +49,6 @@ test.each([
   ["wind", true],
   ["park", true],
   ["upgrade", false],
-  ["home", true],
   ["last", true],
   ["no such mode", false],
 ])("the Sushi Station's %s mode: %p", (mode, over) => {
@@ -89,7 +88,7 @@ test("a cut-off Auto Run clears the Live Cycle; another mode leaves it", () => {
   expect(getState("sushiAuto")).toBeNull();
 });
 
-test("so does one that was asked to stop at home, but no other item's last Run", () => {
+test("so does one that was asked to stop after its Cycle, but no other item's last Run", () => {
   const live = { sessionId: "item-1" } as LiveCycle;
   setState("sushiAuto", live);
   byId(SUSHI).onCutOff?.(["last"], { ...CUT_OFF, itemId: "item-2" });

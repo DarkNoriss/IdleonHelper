@@ -1,5 +1,7 @@
 # Minehead Auto buys what beats the next Opponent soonest, by value and in no fixed order
 
+Status: amended by ADR 0111: neither mode brings the character back.
+
 _#542 of map #537, on the findings of #538, #540 and #541. Decided before anything is built. All numbers are modelled on one real account._
 
 **Minehead Auto** has one goal: beat the next **Opponent** as soon as possible, then the one after it. It spends **Mine Currency** by itself for that goal, and works the choice out again after every buy that changes the tiles.
@@ -37,7 +39,6 @@ _#542 of map #537, on the findings of #538, #540 and #541. Decided before anythi
 - **A level that is bought already is passed over**, so a Run that starts over after a **Game restart**, and a second press, go on where the last one ended.
 - **The costs of upgrades 11 to 29 hang on a value that only the game's server has.** The plan assumes one (`ASSUMED_SERVER_VALUES`). When the game changes it, their costs differ, and the mode buys none of them. The row it stopped at gives the new value, which is kept with the base damage, so the next list has the right costs.
 - **The levels bought are known before a Save has them.** `play` and the next `buy` count them until a Save written after the buys comes, or the game restarts and may have lost them. Without that a `play` right after a `buy` would read the game with the grid and the bonuses of before.
-- **Both modes share the way home**: a character that a stopped `buy` or `play` left in town is brought back by the next press of either.
 - **The Untouched upgrades** are the Save's levels right before the first click ever, in `<userData>/minehead/untouched-upgrades.json`. A level the screen shows higher counts as the screen has it. When they cannot be kept, nothing is bought, and when that first buy does not come about, they are taken again at the next.
 
 ## As built: Minehead Auto (#572)

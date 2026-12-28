@@ -1,7 +1,7 @@
 // The `lenses` mode (#411): places the Lenses once. It takes the active
 // character to the World 7 town, opens the Research screen, makes sure the
 // Save is true, plays the plan's drags with a check after each, reads the
-// rate they give, and brings the character back.
+// rate they give, and leaves the character there.
 //
 // The plan is the one-use one (ADR 0056): today's EXP per hour never drops.
 // Research Auto (#420) places a layout of its own by the same work.
@@ -336,22 +336,14 @@ export const runLenses = async (deps: LensesDeps): Promise<boolean> => {
     return isPlaced;
   }
 
-  const stays = await visitResearch(
+  await visitResearch(
     deps,
-    {
-      character,
-      whereabouts: () => research.saved().whereabouts,
-      newerSave: (timeoutMs) => research.newer(0, timeoutMs),
-      left: work.left,
-    },
+    { whereabouts: research.saved().whereabouts, left: work.left },
     async (openAnew) => {
       reopen = openAnew;
       const { total } = await check.makeSure({ withPanels: true });
       isPlaced = (await work.place(total)).off === null;
     }
   );
-  if (stays !== null) {
-    log("warn", `no Lens moved: ${stays}`);
-  }
   return isPlaced;
 };

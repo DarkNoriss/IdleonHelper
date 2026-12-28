@@ -129,8 +129,7 @@ import {
   delay,
   OperationCancelledError,
 } from "../../../utils/cancellation-token";
-import { type Away, endsHere } from "../../_shared/away/go-away";
-import { CharacterIsAway } from "../../_shared/away/journey";
+import { endsHere } from "../../_shared/away/go-away";
 import { FrozenFrames } from "../../_shared/back-off";
 import {
   type AutoResult,
@@ -298,13 +297,6 @@ export const shownCreations = (
         );
       });
 
-/**
- * The character stays in the town when the next Cycle is due within this time
- * of a Cycle's end (#758, ADR 0116): a trip home and out again, with its wait
- * for a Save, can take as long. The owner's choice.
- */
-export const STAY_IN_TOWN_MS = 5 * 60_000;
-
 /** Cook-then-Burst rounds in one Cycle at most; a guard. */
 export const MAX_ROUNDS = 50;
 
@@ -387,17 +379,11 @@ export type AutoRun = {
    *  stands (ADR 0075). The Cycle then comes back like a failed one. */
   noGameStands?: () => Promise<void>;
   /**
-   * Takes the character to the World 7 town for the Cycle and back (#740, ADR
-   * 0115). The Script always gives it. Absent, for tests of the Cycle itself:
+   * Takes the character to the World 7 town for the Cycle and closes the
+   * station after it (ADR 0111). The Script always gives it. Absent, for tests of the Cycle itself:
    * the character stands in the town already, and stays.
    */
   trip?: CycleTrip;
-  /**
-   * What the Queue has before this item's own next Run at that time, or null
-   * when that Run comes next (`ScriptContext`). Only then may the character
-   * stay in the town between two Cycles; absent, it always comes home.
-   */
-  beforeNextRun?: ((at: number) => string | null) | undefined;
   /** Waits between looks (the Knowledge tab); defaults to `Bun.sleep`. */
   pause?: (ms: number) => Promise<void>;
   /**
@@ -427,8 +413,8 @@ export type AutoCycle = AutoResult & {
   readonly summary: CycleSummary;
 };
 
-/** How a Cycle that ran to its sleep ended: its summary waits for the trip
- *  home. */
+/** How a Cycle that ran to its sleep ended: its summary waits for the station
+ *  to close. */
 type CycleEnding = {
   result: Extract<CycleResult, "done" | "refused">;
   nextCycleAt: number;
@@ -743,8 +729,6 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
   let burstMerges = 0;
   /** Whether the Cycle got to the station. */
   let hasStarted = false;
-  /** Another Auto has the character: one line says so, and no summary line. */
-  let isAway = false;
   /** Set when the Cycle ends on Frozen Frames: its exit cleanups send no input. */
   let endedFrozen = false;
   const { onExit, runNow: cleanUpInStation } = createStationCleanups(
@@ -877,17 +861,15 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       nextCycleAt,
       why: nextCycleWhy,
     });
-    if (!isAway) {
-      const unreadable = summary.unreadable.length > 0;
-      log(
-        result === "failed"
-          ? "error"
-          : result === "frozen" || unreadable
-            ? "warn"
-            : "info",
-        summaryLine(summary)
-      );
-    }
+    const unreadable = summary.unreadable.length > 0;
+    log(
+      result === "failed"
+        ? "error"
+        : result === "frozen" || unreadable
+          ? "warn"
+          : "info",
+      summaryLine(summary)
+    );
     return { nextRunAt: nextCycleAt, work, summary };
   };
 
@@ -2449,32 +2431,10 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       ? (problem ?? error.message)
       : errorMessage(error);
   let ending = null as CycleEnding | null;
-  /** Why the Cycle failed in the station: the trip home can fail after it. */
-  let cause = null as string | null;
-  /** Keeps the character in the town for a next Cycle that comes soon and
-   *  right after this one (ADR 0116). */
-  const stayFor = (played: CycleEnding, stays: Away["stays"]): void => {
-    const wait = played.nextCycleAt - now();
-    if (wait > STAY_IN_TOWN_MS || run.beforeNextRun === undefined) {
-      return;
-    }
-    const due = `the next Cycle is due ${wait < 1000 ? "at once" : `in ${duration(wait)}`}`;
-    const before = run.beforeNextRun(played.nextCycleAt);
-    if (before !== null) {
-      log("info", `${due}, but the character does not stay for it: ${before}`);
-    } else if (stays(due)) {
-      ending = {
-        ...played,
-        why: `${played.why}; the character stays in the town until then`,
-      };
-    }
-  };
-  const playAway: Parameters<CycleTrip>[0] = async (stays) => {
+  const playAway = async (): Promise<void> => {
     try {
-      const played = await play();
-      ending = played;
+      ending = await play();
       await cleanUpInStation();
-      stayFor(played, stays);
     } catch (error) {
       if (isCancellation(error)) {
         // The backend's own cancellation too is a stop to `goAway`.
@@ -2483,10 +2443,9 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       if (endsHere(error)) {
         throw error;
       }
-      cause = whyOf(error);
       await cleanUpInStation();
       // `goAway` logs the message, which for a stop only names the step.
-      throw error instanceof CycleStop ? new CycleStop(cause) : error;
+      throw error instanceof CycleStop ? new CycleStop(whyOf(error)) : error;
     }
   };
 
@@ -2538,19 +2497,8 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
         { kind: "failed", why: error.message, mayTryAgain: true }
       );
     }
-    if (error instanceof CharacterIsAway) {
-      isAway = true;
-      const why = `${error.message}; nothing was played, looked at again in ${FAILED_CYCLE_RETRY_MINUTES} min`;
-      log("warn", `no Cycle — ${why}`);
-      return summarize(
-        "failed",
-        now() + FAILED_CYCLE_RETRY_MINUTES * 60_000,
-        why,
-        { kind: "away", why: error.message }
-      );
-    }
     const isStop = error instanceof CycleStop;
-    const message = isStop && cause !== null ? cause : whyOf(error);
+    const message = whyOf(error);
     if (!isStop) {
       log("error", `Cycle failed — ${message}`);
     }
@@ -2558,14 +2506,7 @@ export const runAutoCycle = async (run: AutoRun): Promise<AutoCycle> => {
       "failed",
       now() + FAILED_CYCLE_RETRY_MINUTES * 60_000,
       `the Cycle failed, so it is tried again in ${FAILED_CYCLE_RETRY_MINUTES} min`,
-      {
-        kind: "failed",
-        why:
-          cause === null || cause === message
-            ? message
-            : `${cause}; ${message}`,
-        mayTryAgain: true,
-      }
+      { kind: "failed", why: message, mayTryAgain: true }
     );
   }
 };

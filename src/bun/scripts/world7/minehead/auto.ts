@@ -1,7 +1,7 @@
 // Minehead Auto (#572, #546): looks at the Save, and when something is due plays
 // one Minehead Cycle: an unfinished game, the plan, the way to the World 7 town,
-// buying, the daily tries, and back to the character's map. It then says when
-// to look again. The jobs are those of the one-use modes; what is due and when
+// buying and the daily tries. The character stays there (ADR 0111). It then says
+// when to look again. The jobs are those of the one-use modes; what is due and when
 // it comes back is the rule the page shows (shared/minehead/due.ts).
 //
 // Buying that fails does not stop the playing. Without the planning worker it
@@ -39,15 +39,12 @@ import { WorkerUnavailableError } from "@/shared/worker-unavailable";
 import type { MineheadBuy } from "@/types/scripts";
 import type { SaveSnapshot } from "../../../save/save-holder";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
-import { endsHere, goAway } from "../../_shared/away/go-away";
-import {
-  beforeTrip,
-  CharacterIsAway,
-  isLeft,
-  journeyOf,
-} from "../../_shared/away/journey";
+import { endsHere, goAway, whereaboutsNow } from "../../_shared/away/go-away";
 import { FrozenFrames } from "../../_shared/back-off";
-import { lookForGame } from "../../_shared/unfinished-game";
+import {
+  lookForGame,
+  UnfinishedGameStands,
+} from "../../_shared/unfinished-game";
 import type { AutoResult, WorkEnd } from "../../define-script";
 import type { MineheadAutoMemory } from "./auto-memory";
 import { type BuyDeps, createBuying } from "./buy";
@@ -73,11 +70,6 @@ export type MineheadAutoDeps = Omit<PlayDeps, "planning" | "keep"> &
     /** The Queue item's id. */
     sessionId: string;
     switches: MineheadSwitches;
-    /** The next Run brings the character home. */
-    keepWayHome: () => void;
-    /** Why this character is not this Script's to move: another one has it off
-     *  its map. null when it is. */
-    awayFor: (character: number) => string | null;
     /** Whether a stop comes from a frozen game, not from the player. */
     isGameFrozen: () => boolean;
     /** Keeps a Minehead Cycle, also one that was stopped. */
@@ -220,10 +212,6 @@ export const runMineheadAuto = async (
   let opponent = null as number | null;
   const chargesOf = new Map<number, number>();
   const strengths = new Map<string, number>();
-  const autoSeen: Record<"before" | "after", "on" | "off" | null> = {
-    before: null,
-    after: null,
-  };
 
   const strengthOf = async (kit: GameKit): Promise<number | null> => {
     const key = JSON.stringify(kit);
@@ -535,12 +523,8 @@ export const runMineheadAuto = async (
   // ── The Minehead Cycle ───────────────────────────────────────────────────
 
   let playEnd = null as PlayEnd | null;
-  /** What went wrong in the games. */
-  let cause = null as string | null;
   let stop: unknown = null;
   let ended = "done" as MineheadCycleEnd;
-  /** Another Auto has the character: nothing was played. */
-  let isAway = false;
   /** Whether it came to its end with tries left. */
   let hasMore = false;
   /** Set when the Run ends with nothing done. */
@@ -588,8 +572,7 @@ export const runMineheadAuto = async (
       await finish();
     }
 
-    const back = await beforeTrip(deps);
-    if (back === null) {
+    if (!(await deps.hasNewSave())) {
       idle = {
         said: "Nothing was done: no Save came since the game is back",
         end: { kind: "noSave" },
@@ -602,79 +585,31 @@ export const runMineheadAuto = async (
       plan = await makePlan(null);
       verdicts = decide(plan?.answer ?? "failed");
     }
-    const journey = journeyOf(deps, back, () => {
-      const newest = decideNow();
-      return isTripDue(newest) ? null : dueLine(newest);
-    });
-    if (typeof journey === "string") {
-      throw new Error(journey);
-    }
-    const isStranded = isLeft(deps, journey.character);
-    if (!isTripDue(verdicts) && !isStranded) {
+    if (!isTripDue(verdicts)) {
       if (before === null) {
         idle = { said: dueLine(verdicts), end: { kind: "done" } };
       }
       return;
     }
-    const away = deps.awayFor(journey.character);
-    if (away !== null) {
-      throw new CharacterIsAway(away);
+    const account = deps.account();
+    if (typeof account === "string") {
+      throw new Error(account);
     }
-    if (isTripDue(verdicts)) {
-      const account = deps.account();
-      if (typeof account === "string") {
-        throw new Error(account);
-      }
-      // Asks the planning worker too: without it there is no trip
-      before ??= await stateNow();
-    }
-    let isOver = false;
-    const stays = await goAway(
-      { ...deps, ...back },
-      {
-        ...journey,
-        changed:
-          journey.changed &&
-          ((map) => {
-            const why = journey.changed!(map);
-            isOver = why !== null;
-            return why;
-          }),
-        sawAuto: (when, state) => {
-          autoSeen[when] = state;
-        },
-      },
-      async (trip) => {
-        verdicts = decideNow();
-        if (isTripDue(verdicts)) {
-          await trip.goToTown();
-          if (verdicts.play.due) {
-            auto.does("play");
-            try {
-              playEnd = await playInTown(townDeps, start);
-            } catch (error) {
-              // The way home fails on a game that stands, and hides this one
-              cause = errorMessage(error);
-              throw error;
-            }
-          } else {
-            await buyInTown();
-          }
+    // Asks the planning worker too: without it there is no trip
+    before ??= await stateNow();
+    await goAway(
+      deps,
+      { whereabouts: whereaboutsNow(deps) },
+      async ({ goToTown }) => {
+        await goToTown();
+        if (verdicts.play.due) {
+          auto.does("play");
+          playEnd = await playInTown(townDeps, start);
+        } else {
+          await buyInTown();
         }
-        auto.does("home");
       }
     );
-    if (stays === null) {
-      return;
-    }
-    if (!isOver) {
-      throw new Error(stays);
-    }
-    log("info", "the newer Save leaves nothing to do");
-    if (games.length === 0) {
-      before = null;
-      idle = { said: stays, end: { kind: "done" } };
-    }
   };
 
   try {
@@ -700,12 +635,10 @@ export const runMineheadAuto = async (
           : memory.state().unfinished !== null
             ? "stands"
             : "failed";
-      isAway = error instanceof CharacterIsAway;
-      const message = errorMessage(error);
-      failures.push(
-        ...(cause === null || cause === message ? [] : [cause]),
-        message
-      );
+      failures.push(errorMessage(error));
+      if (ended === "stands" && !(error instanceof UnfinishedGameStands)) {
+        failures.push("an unfinished Minehead game stands");
+      }
       log("error", `the Minehead Cycle failed: ${errorMessage(error)}`);
     }
   }
@@ -717,8 +650,8 @@ export const runMineheadAuto = async (
     deps.keepCycle({
       start,
       end: now(),
-      before: { ...before, auto: autoSeen.before },
-      after: { ...(await stateNow({ isEnd: true })), auto: autoSeen.after },
+      before,
+      after: await stateNow({ isEnd: true }),
       bought,
       games,
       ended,
@@ -737,12 +670,10 @@ export const runMineheadAuto = async (
     log("info", `it went wrong, so it runs again in ${waitMinutes} minutes`);
     return comeBack(
       { kind: ended, waitMinutes },
-      isAway
-        ? { kind: "away", why: why ?? ended }
-        : hasMore
-          ? { kind: "moreToday", why: `tries are left, and ${why}` }
-          : // A number that did not read in too many Runs ends the day.
-            failedWork(why ?? ended, decideNow().play.why.kind !== "unread"),
+      hasMore
+        ? { kind: "moreToday", why: `tries are left, and ${why}` }
+        : // A number that did not read in too many Runs ends the day.
+          failedWork(why ?? ended, decideNow().play.why.kind !== "unread"),
       `The last Run went wrong: ${why}`,
       why
     );
@@ -756,16 +687,6 @@ export const runMineheadAuto = async (
       end.kind === "noSave"
         ? failedWork(said)
         : workWithout({ kind: "nothingDue", why: said }),
-      said
-    );
-  }
-  if (before === null) {
-    const said =
-      "Nothing is due now, and the character is back on its map: an earlier Run had left it";
-    log("info", said);
-    return comeBack(
-      { kind: "done" },
-      workWithout({ kind: "nothingDue", why: dueLine(decideNow()) }),
       said
     );
   }

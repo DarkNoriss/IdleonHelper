@@ -1,5 +1,4 @@
-// A Cycle's way to the World 7 town and back (#740, ADR 0115): the world map
-// and AUTO are the Research sim's, the station is a Recording.
+// A Cycle's way to the World 7 town (#740, ADR 0111): the world map and AUTO are the Research sim's, the station is a Recording.
 
 import {
   afterAll,
@@ -9,16 +8,14 @@ import {
   setSystemTime,
   test,
 } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NO_TRIP_TEXT } from "@/shared/research/trip";
 import { createUpgradeOverlay } from "@/shared/sushi/overlay";
 import type { RawJson } from "@/types/raw-json";
-import type { ScriptMap } from "@/types/scripts";
 import type { Whereabouts } from "@/types/whereabouts";
 import type { Game, Target } from "../../../game/game";
-import { openGameRun } from "../../../game/game-run";
 import { GameError } from "../../../game/protocol";
 import type {
   RecordedInput,
@@ -26,30 +23,14 @@ import type {
   RecordingStep,
 } from "../../../game/recording";
 import { createReplayGame } from "../../../game/replay-game";
-import { createQueueEngine, type QueueEngine } from "../../../queue/engine";
-import { endWithLastRun } from "../../../queue/last-run";
 import { bindSave, noSave } from "../../../save/run-save";
 import {
   createCancellationToken,
   OperationCancelledError,
 } from "../../../utils/cancellation-token";
-import { createAfterRestart } from "../../_shared/away/after-restart";
-import {
-  createKeptStranded,
-  HONOURED_MS,
-} from "../../_shared/away/kept-stranded";
-import {
-  createLeftCharacter,
-  type LeftCharacter,
-} from "../../_shared/away/left-character";
 import { FrozenFrames } from "../../_shared/back-off";
 import { UnfinishedGameStands } from "../../_shared/unfinished-game";
-import {
-  defineScript,
-  type ExitCleanup,
-  isAutoMode,
-  type ScriptContext,
-} from "../../define-script";
+import type { ExitCleanup } from "../../define-script";
 import { GAME_MENU } from "../../game-nav/world-map";
 import { createSim, type SimOptions } from "../research/testing/game-sim";
 import {
@@ -58,11 +39,8 @@ import {
   COOK_WAIT_MS,
   createAutoMemory,
   runAutoCycle,
-  STAY_IN_TOWN_MS,
 } from "./auto";
-import { bringLeftHome } from "./bring-home";
 import { createFrozenState } from "./frozen";
-import { inPlacePlanning, type SushiPlanning } from "./planning-thread";
 import { CLOSE_TRIES, closeStation, GLOVE } from "./station";
 import {
   type ManualMode,
@@ -87,12 +65,12 @@ import {
   tabLook,
   verifyLook,
 } from "./testing/sushi-recording";
-import { createCycleTrip, type CycleTripDeps, WAY_HOME_TEXT } from "./trip";
+import { createCycleTrip, type CycleTripDeps } from "./trip";
 
 const dir = mkdtempSync(join(tmpdir(), "sushi-trip-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-const HOME = 251;
+const START = 251;
 const TOWN = 300;
 const CHARACTER = 2;
 
@@ -141,16 +119,13 @@ const setUp = (
   given: Partial<SimOptions> & {
     whereabouts?: Partial<Whereabouts>;
     trip?: Partial<CycleTripDeps>;
-    left?: LeftCharacter;
   } = {}
 ) => {
   const sim = createSim(
-    { map: HOME, rolls: 0, missing: [], ...given },
+    { map: START, rolls: 0, missing: [], ...given },
     ({ map }) => ({ data: { map } }) as unknown as RawJson
   );
   const { deps, state, logs } = sim;
-  const left = given.left ?? createLeftCharacter();
-  const kept: string[] = [];
   const tripDeps: CycleTripDeps = {
     game: deps.game,
     save: deps.save,
@@ -171,10 +146,7 @@ const setUp = (
         ...given.whereabouts,
       },
     }),
-    left,
-    beforeMode: async () => ({}),
-    keepWayHome: () => void kept.push("way home"),
-    awayFor: () => null,
+    hasNewSave: async () => true,
     ...given.trip,
   };
   const trip = createCycleTrip(tripDeps);
@@ -241,10 +213,7 @@ const setUp = (
     ...sim,
     state,
     logs,
-    left,
-    kept,
     trip,
-    tripDeps,
     cycle,
     mode,
     frozen,
@@ -266,7 +235,7 @@ const failingWith = (error: Error): Partial<AutoRun> => {
 
 describe("a Cycle that runs to its sleep", () => {
   test.each(["on", "off"] as const)(
-    "is played in the town with AUTO off, and the character is home with AUTO %s before its summary",
+    "is played in the town with AUTO off, whatever it was (%s), and the character stays there",
     async (auto) => {
       const run = setUp({ auto });
       const seen: unknown[] = [];
@@ -277,373 +246,48 @@ describe("a Cycle that runs to its sleep", () => {
       });
       const { summary, work } = await result;
       expect(seen).toEqual([
-        { map: HOME, auto },
+        { map: START, auto },
         { map: TOWN, auto: "off" },
       ]);
       expect(replay.input).toEqual([cook]);
       expect(summary.result).toBe("done");
       expect(work).toEqual({ kind: "done" });
       expect(run.state).toMatchObject({
-        map: HOME,
-        auto,
-        teleportedTo: [TOWN, HOME],
+        map: TOWN,
+        auto: "off",
+        teleportedTo: [TOWN],
       });
-      expect(run.left.get()).toBeNull();
       expect(summaries(run.logs)).toHaveLength(1);
       expect(run.logs.at(-1)).toBe(summaries(run.logs)[0]!);
     }
   );
 
-  test("leaves a character whose own map is the town there", async () => {
+  test("sends no TELEPORT when the character is in the town already", async () => {
     const run = setUp({ map: TOWN });
     const { result } = await run.cycle(DONE);
     expect((await result).summary.result).toBe("done");
     expect(run.state).toMatchObject({
       map: TOWN,
-      auto: "on",
+      auto: "off",
       teleportedTo: [],
-    });
-  });
-
-  test("fails when the way home does, and the next one brings the character back", async () => {
-    const run = setUp({ teleports: 1 });
-    const { result } = await run.cycle(DONE);
-    const { summary, work } = await result;
-    expect(summary.result).toBe("failed");
-    expect(work).toMatchObject({
-      kind: "failed",
-      why: expect.stringContaining("could not be brought back"),
-    });
-    expect(summaries(run.logs)).toHaveLength(1);
-    expect(run.left.get()).toMatchObject({ home: HOME, auto: "on" });
-  });
-});
-
-/** The next Cycle is due that long after this one. */
-const dueIn = (ms: number): SushiPlanning => ({
-  ...inPlacePlanning,
-  answer: (async (request: never, token: never) => {
-    const answer = await inPlacePlanning.answer(request, token);
-    return (request as { kind: string }).kind === "next-steps"
-      ? { ...(answer as object), nextCycleMinutes: ms / 60_000 }
-      : answer;
-  }) as SushiPlanning["answer"],
-});
-
-/** The Queue has nothing before the next Cycle. */
-const next = (ms: number): Partial<AutoRun> => ({
-  planning: dueIn(ms),
-  beforeNextRun: () => null,
-});
-
-/** The Queue with an Auto of a made-up Script; `run` plays each of its Runs. */
-const startAuto = (
-  run: (
-    mode: unknown,
-    engine: QueueEngine,
-    context: ScriptContext<unknown[]>
-  ) => Promise<unknown>
-) => {
-  const SCRIPT = "station" as keyof ScriptMap;
-  const engine = createQueueEngine({
-    openRun: (id, options) =>
-      openGameRun(
-        { create: () => ({}) as Game, cancel: () => {} },
-        id,
-        options
-      ),
-    openProbeRun: () => {
-      throw new Error("no Probes in this test");
-    },
-    emit: () => {},
-    addNotice: () => {},
-    isBlocked: () => false,
-    transcript: { begin: () => {}, end: () => {} },
-  });
-  engine.registerScripts([
-    defineScript<unknown[], unknown>({
-      id: SCRIPT,
-      name: SCRIPT,
-      isAuto: isAutoMode,
-      run: (context) => run(context.args[0], engine, context),
-    }),
-  ]);
-  const { itemId } = engine.enqueue(SCRIPT, ["auto"]);
-  const until = async (isIt: () => boolean): Promise<void> => {
-    for (let waits = 0; waits < 200 && !isIt(); waits++) {
-      await Bun.sleep(5);
-    }
-  };
-  return { engine, itemId, until };
-};
-
-describe("between two Cycles", () => {
-  const inTown = { map: TOWN, auto: "off", teleportedTo: [TOWN] };
-  const RECORD = {
-    character: CHARACTER,
-    on: [TOWN],
-    home: HOME,
-    auto: "on",
-  } as const;
-
-  test.each([
-    [0, "at once"],
-    [STAY_IN_TOWN_MS, "in 5 min 0 s"],
-  ])(
-    "the character stays in the town for one due in %i ms",
-    async (ms, due) => {
-      const run = setUp();
-      const { result, replay } = await run.cycle(DONE, next(ms));
-      const { summary, work, nextRunAt } = await result;
-      expect(work).toEqual({ kind: "done" });
-      expect(nextRunAt).toBe(5_000 + ms);
-      expect(replay.input).toEqual([cook]);
-      expect(run.state).toMatchObject(inTown);
-      expect(run.left.get()).toEqual({ ...RECORD, on: [TOWN] });
-      expect(run.logs).toContain(
-        `info: the character stays in Shimmerfin Grove: the next Cycle is due ${due}`
-      );
-      expect(summaries(run.logs)).toHaveLength(1);
-      expect(summary.nextCycleWhy).toEndWith(
-        "; the character stays in the town until then"
-      );
-    }
-  );
-
-  const isHome = (run: ReturnType<typeof setUp>): void => {
-    expect(run.state).toMatchObject({ map: HOME, auto: "on" });
-    expect(run.left.get()).toBeNull();
-    expect(run.logs.join()).not.toContain("the character stays");
-    expect(summaries(run.logs)).toHaveLength(1);
-  };
-
-  test("it comes home for one due later than that", async () => {
-    const run = setUp();
-    const { result } = await run.cycle(DONE, next(STAY_IN_TOWN_MS + 1000));
-    await result;
-    isHome(run);
-  });
-
-  test("it comes home when something in the Queue goes before, and the log says what", async () => {
-    const run = setUp();
-    const asked: number[] = [];
-    const { result } = await run.cycle(DONE, {
-      planning: dueIn(60_000),
-      beforeNextRun: (at) => {
-        asked.push(at);
-        return "Research has its turn before it";
-      },
-    });
-    await result;
-    expect(asked).toEqual([65_000]);
-    isHome(run);
-    expect(run.logs.join("\n")).toContain(
-      "the next Cycle is due in 1 min 0 s, but the character does not stay for it: Research has its turn before it"
-    );
-  });
-
-  test("it comes home from a Run that the Queue does not run again", async () => {
-    const run = setUp();
-    const { result } = await run.cycle(DONE, { planning: dueIn(0) });
-    await result;
-    isHome(run);
-  });
-
-  test("a character whose own map is the town has AUTO on again", async () => {
-    const run = setUp({ map: TOWN });
-    const { result } = await run.cycle(DONE, next(0));
-    expect((await result).summary.nextCycleWhy).not.toContain("stays");
-    expect(run.state).toMatchObject({
-      map: TOWN,
-      auto: "on",
-      teleportedTo: [],
-    });
-    expect(run.left.get()).toBeNull();
-  });
-
-  test.each(["on", "off"] as const)(
-    "the Cycles after it make no trip out, and the last brings the character home with AUTO %s",
-    async (auto) => {
-      const run = setUp({ auto });
-      for (let i = 0; i < 3; i++) {
-        const { result } = await run.cycle(DONE, next(0));
-        expect((await result).summary.result).toBe("done");
-        expect(run.state).toMatchObject(inTown);
-        expect(run.left.get()).toEqual({ ...RECORD, on: [TOWN], auto });
-      }
-      const { result } = await run.cycle(DONE, next(HONOURED_MS));
-      await result;
-      expect(run.state).toMatchObject({
-        map: HOME,
-        auto,
-        teleportedTo: [TOWN, HOME],
-      });
-      expect(run.left.get()).toBeNull();
-      expect(summaries(run.logs)).toHaveLength(4);
-    }
-  );
-
-  test("a Cycle that fails after a stay brings the character home", async () => {
-    const run = setUp();
-    await (
-      await run.cycle(DONE, next(0))
-    ).result;
-    const { result } = await run.cycle(MOVE_STAYS_ON, next(0));
-    expect((await result).summary.result).toBe("failed");
-    expect(run.state).toMatchObject({
-      map: HOME,
-      auto: "on",
-      teleportedTo: [TOWN, HOME],
-    });
-  });
-
-  test.each([
-    ["Frozen Frames", new FrozenFrames("nothing moves")],
-    ["an unfinished Minehead game", new UnfinishedGameStands(true)],
-    ["a stop", new OperationCancelledError()],
-  ])(
-    "after a stay %s sends no more input and keeps the record; the next Cycle brings it home",
-    async (_name, error) => {
-      const run = setUp();
-      await (
-        await run.cycle(DONE, next(0))
-      ).result;
-      const { result, replay } = await run.cycle([], failingWith(error));
-      await result.catch(() => {});
-      expect(replay.input).toEqual([]);
-      expect(run.state).toMatchObject(inTown);
-      expect(run.left.get()).toEqual({ ...RECORD, on: [TOWN] });
-
-      await (
-        await run.cycle(DONE)
-      ).result;
-      expect(run.state).toMatchObject({
-        map: HOME,
-        auto: "on",
-        teleportedTo: [TOWN, HOME],
-      });
-    }
-  );
-
-  test.each(["on", "off"] as const)(
-    "stop at home during a stay brings the character home at once, with AUTO %s, and the item is out",
-    async (auto) => {
-      const run = setUp({ auto });
-      const played: unknown[] = [];
-      const { engine, itemId, until } = startAuto(
-        async (mode, _queue, { beforeNextRun }) => {
-          played.push(mode);
-          if (mode === "auto") {
-            const { result } = await run.cycle(DONE, {
-              planning: dueIn(60_000),
-              beforeNextRun,
-            });
-            // The Cycle's own clock stands still.
-            return { ...(await result), nextRunAt: Date.now() + 60_000 };
-          }
-          await bringLeftHome({ ...run.tripDeps, keepsWayHome: () => false });
-          return undefined;
-        }
-      );
-      await until(() => engine.get().queue[0]!.nextRunAt > Date.now());
-      expect(run.state).toMatchObject(inTown);
-      expect(run.left.get()).toEqual({ ...RECORD, on: [TOWN], auto });
-
-      expect(endWithLastRun(engine, itemId, ["last"])).toBe(true);
-      await until(() => engine.get().queue.length === 0);
-      expect(engine.get().queue).toEqual([]);
-      expect(played).toEqual(["auto", "last"]);
-      expect(run.state).toMatchObject({
-        map: HOME,
-        auto,
-        teleportedTo: [TOWN, HOME],
-      });
-      expect(run.left.get()).toBeNull();
-    }
-  );
-
-  describe("the record on disk", () => {
-    const file = join(dir, "left-character.json");
-    let clock = 0;
-    const appStart = (): LeftCharacter =>
-      createLeftCharacter(
-        createKeptStranded({ file: () => file, now: () => clock }),
-        () => "sushi-1"
-      );
-    const onDisk = () =>
-      JSON.parse(readFileSync(file, "utf8")) as {
-        stranded: unknown;
-        writtenAt: number;
-      };
-
-    test("an app end while the character stays: the next app start brings it home", async () => {
-      const run = setUp({ left: appStart() });
-      await (
-        await run.cycle(DONE, next(0))
-      ).result;
-      expect(onDisk().stranded).toEqual(RECORD);
-
-      const after = setUp({ map: TOWN, auto: "off", left: appStart() });
-      await (
-        await after.cycle(DONE)
-      ).result;
-      expect(after.state).toMatchObject({
-        map: HOME,
-        auto: "on",
-        teleportedTo: [HOME],
-      });
-    });
-
-    test("does not grow old while Cycles follow each other for more than 24 hours", async () => {
-      clock = 1_800_000_000_000;
-      const run = setUp({ left: appStart() });
-      const HOURS = 6;
-      for (let hour = 0; hour <= 30; hour += HOURS) {
-        await (
-          await run.cycle(DONE, next(0))
-        ).result;
-        expect(onDisk()).toMatchObject({ stranded: RECORD, writtenAt: clock });
-        clock += HOURS * 3_600_000;
-      }
-      expect(run.state).toMatchObject(inTown);
-      await (
-        await run.cycle(DONE)
-      ).result;
-      expect(run.state).toMatchObject({ map: HOME, auto: "on" });
     });
   });
 });
 
 describe("a Cycle that fails", () => {
-  test("in the station brings the character back, and says why in the step's own words", async () => {
+  test("in the station says why in the step's own words, and the character stays", async () => {
     const run = setUp();
     const { result } = await run.cycle(MOVE_STAYS_ON);
     const { summary, work } = await result;
     expect(summary.result).toBe("failed");
     expect(work).toEqual({ kind: "failed", why: MOVE_WHY, mayTryAgain: true });
-    expect(run.state).toMatchObject({ map: HOME, auto: "on" });
-    expect(run.logs.join("\n")).toContain(
-      `error: ${MOVE_WHY}. Bring the character back from`
-    );
-    expect(run.logs.join("\n")).not.toContain("error: MOVE.");
+    expect(run.state).toMatchObject({ map: TOWN, auto: "off" });
+    expect(run.logs).toContain(`error: ${MOVE_WHY}`);
+    expect(run.logs).not.toContain("error: MOVE");
     expect(summaries(run.logs)).toHaveLength(1);
   });
 
-  test("names both when the way home fails too", async () => {
-    const run = setUp({ teleports: 1 });
-    const { result } = await run.cycle(
-      [],
-      failingWith(new Error("the backend is gone"))
-    );
-    const { work } = await result;
-    expect(work).toMatchObject({
-      why: expect.stringMatching(
-        /^the backend is gone; .*could not be brought back/
-      ),
-    });
-  });
-
-  test("turns MOVE mode off in the station, not on the character's own map", async () => {
+  test("turns MOVE mode off in the station, before it is closed", async () => {
     const run = setUp();
     const board = ["5 . # .", "."];
     const steps: RecordingStep[] = [
@@ -674,9 +318,8 @@ describe("a Cycle that fails", () => {
     const text = run.logs.join("\n");
     expect(text.indexOf("the Run ended with MOVE on")).toBeGreaterThan(-1);
     expect(text.indexOf("the Run ended with MOVE on")).toBeLessThan(
-      text.indexOf("Bring the character back")
+      text.indexOf("the Run ends with the character on")
     );
-    expect(run.state.map).toBe(HOME);
   });
 });
 
@@ -687,14 +330,12 @@ describe("a Cycle that ends where it is", () => {
       auto: "off",
       teleportedTo: [TOWN],
     });
-    expect(run.left.get()).toMatchObject({ on: [TOWN], home: HOME });
-    expect(run.logs.join("\n")).toMatch(
-      /stopped with the character on .*: its own map is .*, and AUTO was on/
+    expect(run.logs.join("\n")).toContain(
+      "stopped with the character on Shimmerfin Grove"
     );
-    expect(run.logs.join("\n")).toContain(`AUTO was on. ${WAY_HOME_TEXT}`);
   };
 
-  test("Frozen Frames send no input, and the next Cycle brings the character home", async () => {
+  test("Frozen Frames send no input, and the next Cycle plays on from there", async () => {
     const run = setUp();
     const { result } = await run.cycle(
       [],
@@ -709,11 +350,10 @@ describe("a Cycle that ends where it is", () => {
     const next = await run.cycle(DONE);
     expect((await next.result).summary.result).toBe("done");
     expect(run.state).toMatchObject({
-      map: HOME,
-      auto: "on",
-      teleportedTo: [TOWN, HOME],
+      map: TOWN,
+      auto: "off",
+      teleportedTo: [TOWN],
     });
-    expect(run.left.get()).toBeNull();
   });
 
   test("an unfinished Minehead game that came during the trip", async () => {
@@ -752,68 +392,15 @@ describe("no trip", () => {
     expect(run.input()).toEqual([]);
     expect(replay.input).toEqual([]);
     expect(run.state).toMatchObject({
-      map: HOME,
+      map: START,
       auto: "on",
       teleportedTo: [],
     });
-    expect(run.left.get()).toBeNull();
-  });
-
-  test("nor a way home of a Run that was cut off, when a game comes after the first ask", async () => {
-    const run = setUp();
-    const { deps } = run;
-    const afterRestart = createAfterRestart({
-      memories: [],
-      latest: deps.save.latest,
-      queue: () => [{ itemId: "sushi-1" }],
-      log: deps.log,
-      savedOf: () => ({
-        character: CHARACTER,
-        whereabouts: {
-          currentMap: HOME,
-          killsLeft: [],
-          killsLeftOfAll: [],
-          oasisOpen: true,
-          riftOpen: true,
-          carriesTeleportBane: false,
-          isInForm: false,
-        },
-      }),
-    });
-    // As the Script's own: it asks for a game before it closes anything.
-    const clearScreen = () => Promise.reject(new UnfinishedGameStands(true));
-    const beforeMode = () =>
-      afterRestart.beforeMode("sushi-1", { ...deps, clearScreen });
-    (await beforeMode())?.wayHome?.leaves({
-      character: CHARACTER,
-      map: 253,
-      end: 253,
-      auto: "on",
-      place: () => "the town",
-    });
-    afterRestart.cutOff("sushi-1", true);
-    const keepWayHome = () => afterRestart.cutOff("sushi-1", true);
-    const trip = createCycleTrip({
-      ...deps,
-      clearScreen,
-      beforeMode,
-      keepWayHome,
-      savedOf: () => "not asked",
-      left: run.left,
-      awayFor: () => null,
-    });
-    const { result } = await run.cycle([], { trip });
-    expect((await result).work).toMatchObject({
-      why: expect.stringContaining("an unfinished Minehead game stands"),
-    });
-    expect(run.input()).toEqual([]);
-    expect(afterRestart.keepsWayHome()).toBe(true);
   });
 
   const nothingDone = async (
     run: ReturnType<typeof setUp>,
-    why: string,
-    kind: "failed" | "away" = "failed"
+    why: string
   ): Promise<void> => {
     let asked = 0;
     const { result, replay } = await run.cycle([], {
@@ -824,32 +411,18 @@ describe("no trip", () => {
     const { summary, work } = await result;
     expect(summary.result).toBe("failed");
     expect(work).toMatchObject({
-      kind,
+      kind: "failed",
       why: expect.stringContaining(why),
     });
     // Only before the trip, not in the station.
     expect(asked).toBe(1);
     expect(replay.input).toEqual([]);
     expect(run.state).toMatchObject({
-      map: HOME,
+      map: START,
       auto: "on",
       teleportedTo: [],
     });
   };
-
-  const AWAY =
-    "Research took the character off its map and brings it back first";
-  test("while another Auto has the character: one warning says which", async () => {
-    const run = setUp({ trip: { awayFor: () => AWAY } });
-    run.frozen.waitMinutes = 2;
-    await nothingDone(run, AWAY, "away");
-    expect(run.input()).toEqual([]);
-    expect(run.logs).toEqual([
-      `warn: sushi-auto: no Cycle — ${AWAY}; nothing was played, looked at again in 5 min`,
-    ]);
-    // The next Cycle is still the first one after the freeze.
-    expect(run.frozen.waitMinutes).toBe(2);
-  });
 
   test("while a teleport would kill the character", () =>
     nothingDone(
@@ -857,10 +430,12 @@ describe("no trip", () => {
       NO_TRIP_TEXT["teleport-bane"]
     ));
 
-  test("while the map is not certain", async () => {
+  test("an old Save does not stop it: the world map tells", async () => {
     const run = setUp();
     run.saveSays({ map: 253 });
-    await nothingDone(run, "not certain");
+    const { result } = await run.cycle(DONE);
+    expect((await result).summary.result).toBe("done");
+    expect(run.state.map).toBe(TOWN);
   });
 
   test("while the game menu does not close: no TELEPORT", async () => {
@@ -870,13 +445,11 @@ describe("no trip", () => {
       "the character does not leave its map: the game menu is still open"
     );
     expect(run.input()).toEqual([]);
-    expect(run.left.get()).toBeNull();
   });
 
-  test("before a Save of the restarted game, and the way home is kept", async () => {
-    const run = setUp({ trip: { beforeMode: async () => null } });
+  test("before a Save of the restarted game", async () => {
+    const run = setUp({ trip: { hasNewSave: async () => false } });
     await nothingDone(run, "no Save came since the game is back");
-    expect(run.kept).toEqual(["way home"]);
     expect(run.input()).toEqual([]);
   });
 
@@ -976,13 +549,13 @@ describe("a one-use mode", () => {
   ];
   const PAIR_SPEC: SaveSpec = { rows: PAIR, highestTierEver: 5 };
 
-  test("writes the record, plays in the town and brings the character home", async () => {
+  test("plays in the town, and the character stays there", async () => {
     const run = setUp();
     const seen: unknown[] = [];
     const { result, replay } = run.mode("merge", MERGE, PAIR_SPEC, {
       log: () => {
         const { map, auto } = run.state;
-        seen.push({ map, auto, left: run.left.get() });
+        seen.push({ map, auto });
       },
     });
     await result;
@@ -990,41 +563,15 @@ describe("a one-use mode", () => {
     expect(seen[0]).toMatchObject({
       map: TOWN,
       auto: "off",
-      left: { on: [TOWN], home: HOME, auto: "on" },
     });
     expect(run.state).toMatchObject({
-      map: HOME,
-      auto: "on",
-      teleportedTo: [TOWN, HOME],
+      map: TOWN,
+      auto: "off",
+      teleportedTo: [TOWN],
     });
-    expect(run.left.get()).toBeNull();
   });
 
-  test.each(["on", "off"] as const)(
-    "started while the character stays between two Cycles, it brings it home with AUTO %s as before the first trip",
-    async (auto) => {
-      const run = setUp({ auto });
-      await (
-        await run.cycle(DONE, next(0))
-      ).result;
-      expect(run.state).toMatchObject({ map: TOWN, auto: "off" });
-      const seen: unknown[] = [];
-      const { result, replay } = run.mode("merge", MERGE, PAIR_SPEC, {
-        log: () => seen.push(run.left.get()),
-      });
-      await result;
-      expect(replay.input).toEqual([expect.objectContaining(drag)]);
-      expect(seen[0]).toMatchObject({ on: [TOWN], home: HOME, auto });
-      expect(run.state).toMatchObject({
-        map: HOME,
-        auto,
-        teleportedTo: [TOWN, HOME],
-      });
-      expect(run.left.get()).toBeNull();
-    }
-  );
-
-  test("keeps the record over a stop in the middle of its work", async () => {
+  test("sends no more after a stop in the middle of its work", async () => {
     const run = setUp();
     const { result, replay } = run.mode(
       "merge",
@@ -1048,11 +595,10 @@ describe("a one-use mode", () => {
       auto: "off",
       teleportedTo: [TOWN],
     });
-    expect(run.left.get()).toMatchObject({ on: [TOWN], home: HOME });
-    expect(run.logs.at(-1)).toContain(WAY_HOME_TEXT);
+    expect(run.logs.at(-1)).toContain("stopped with the character on");
   });
 
-  test("park with no Save makes no trip, as nothing says which map is the character's own", async () => {
+  test("park with no Save makes no trip, as nothing says whether a TELEPORT is safe", async () => {
     const run = setUp({
       trip: { save: bindSave(noSave, createCancellationToken()) },
     });
@@ -1060,33 +606,5 @@ describe("a one-use mode", () => {
     await expect(result).rejects.toThrow("there is no Save yet");
     expect(run.input()).toEqual([]);
     expect(replay.input).toEqual([]);
-    expect(run.left.get()).toBeNull();
   });
-});
-
-test("stop at home during a Cycle that then fails with the character away: the last Run brings it home, and no other Cycle comes", async () => {
-  // The way home of the Cycle finds its map closed.
-  const closed = [HOME];
-  const run = setUp({ closed });
-  const played: unknown[] = [];
-  const { engine, until } = startAuto(async (mode, queue) => {
-    if (mode === "auto") {
-      const [item] = queue.get().queue;
-      endWithLastRun(queue, item!.itemId, ["last"]);
-      const cycle = await (await run.cycle(DONE)).result;
-      played.push([cycle.summary.result, run.state.map, run.left.get()]);
-      return cycle;
-    }
-    closed.length = 0;
-    await bringLeftHome({ ...run.tripDeps, keepsWayHome: () => false });
-    played.push([mode, run.state.map, run.left.get()]);
-    return undefined;
-  });
-  await until(() => engine.get().queue.length === 0);
-  expect(played).toEqual([
-    ["failed", TOWN, expect.objectContaining({ home: HOME, auto: "on" })],
-    ["last", HOME, null],
-  ]);
-  expect(run.state.auto).toBe("on");
-  expect(engine.get().queue).toEqual([]);
 });

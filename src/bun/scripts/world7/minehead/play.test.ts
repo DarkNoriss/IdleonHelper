@@ -12,7 +12,6 @@ import {
 import { WorkerUnavailableError } from "@/shared/worker-unavailable";
 import type { MineheadState } from "@/types/scripts";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
-import { createLeftCharacter } from "../../_shared/away/left-character";
 import { refuseInGame } from "../../_shared/unfinished-game";
 import { closeScreen } from "./game-end";
 import type { MineheadSavedNow } from "./minehead-account";
@@ -84,8 +83,7 @@ const setUp = (
       forGame: () => ({ playRule: async () => RULE }),
     }),
     savedOf: () => ({ character: 2, whereabouts: sim.whereabouts() }),
-    beforeMode: async () => ({}),
-    left: createLeftCharacter(),
+    hasNewSave: async () => true,
     clearScreen: async () => {
       await refuseInGame(deps, () => {});
       if (await isScreenOpen(sim.game)) {
@@ -111,7 +109,7 @@ const setUp = (
     play: () => playAll(deps),
     clicksOn: (what: string) =>
       mine.sent.filter((click) => click.what === what).length,
-    isHome: () => ({
+    ends: () => ({
       map: sim.world.state.map,
       auto: sim.world.state.auto,
       shown: mine.shown(),
@@ -125,10 +123,11 @@ const RULE = {
   goldenFirst: false,
   button: "never",
 } as const;
-const HOME = { map: AWAY, auto: "on", shown: "town" } as const;
+/** Where the work is done, with the panels closed. */
+const IN_TOWN = { map: TOWN, auto: "off", shown: "town" } as const;
 
 describe("play", () => {
-  test("a stop leaves the character, and the next press brings it back", async () => {
+  test("a stop leaves the character, and the next press with nothing to play sends nothing", async () => {
     const run = setUp();
     const { sawTries } = run.deps;
     run.deps.sawTries = (left) => {
@@ -137,21 +136,22 @@ describe("play", () => {
       throw new OperationCancelledError();
     };
     await expect(run.play()).rejects.toThrow(OperationCancelledError);
-    expect(run.isHome()).toMatchObject({ map: TOWN, auto: "off" });
+    expect(run.ends()).toMatchObject({ map: TOWN, auto: "off" });
+    const inputs = run.sim.world.input().length;
     run.memory.sawTries({ left: 0, seenAt: 0, saveClock: null });
     await run.play();
     expect(run.mine.starts).toEqual([]);
     expect(run.logs.join("\n")).toContain("no try left today");
-    expect(run.isHome()).toEqual(HOME);
+    expect(run.sim.world.input()).toHaveLength(inputs);
   });
 
-  test("plays all daily tries and brings the character back with AUTO as it was", async () => {
+  test("plays all daily tries in the town, with AUTO off whatever it was", async () => {
     for (const auto of ["on", "off"] as const) {
       const run = setUp({ auto });
       await run.play();
       expect(run.mine.starts).toEqual([HARD, HARD, HARD]);
       expect(run.mine.tries()).toBe(0);
-      expect(run.isHome()).toEqual({ ...HOME, auto });
+      expect(run.ends()).toEqual(IN_TOWN);
       expect(run.kept).toHaveLength(3);
       for (const played of run.kept) {
         expect(played).toMatchObject({
@@ -183,7 +183,7 @@ describe("play", () => {
     expect(run.kept[0]).toMatchObject({ result: "won", confirmed: true });
     expect(run.mine.tries()).toBe(0);
     expect(run.kept).toHaveLength(starts.length);
-    expect(run.isHome()).toEqual(HOME);
+    expect(run.ends()).toEqual(IN_TOWN);
   });
 
   test("ends once all 32 Opponents are beaten", async () => {
@@ -192,7 +192,7 @@ describe("play", () => {
     expect(run.mine.starts).toEqual([31]);
     expect(run.kept[0]).toMatchObject({ result: "won", confirmed: true });
     expect(run.logs.join("\n")).toContain("all 32 Opponents are beaten");
-    expect(run.isHome()).toEqual(HOME);
+    expect(run.ends()).toEqual(IN_TOWN);
   });
 
   test("starts no new game after about ten minutes", async () => {
@@ -211,7 +211,7 @@ describe("play", () => {
     );
     expect(run.mine.tries()).toBe(3);
     expect(run.mine.starts.length).toBeGreaterThan(3);
-    expect(run.isHome()).toEqual(HOME);
+    expect(run.ends()).toEqual(IN_TOWN);
   });
 
   test("goes nowhere without a try, with all beaten, or with Minehead closed", async () => {
@@ -242,7 +242,7 @@ describe("play", () => {
     await run.play();
     expect(run.clicksOn("START")).toBe(0);
     expect(run.states.at(-1)?.triesSeen?.left).toBe(0);
-    expect(run.isHome()).toEqual(HOME);
+    expect(run.ends()).toEqual(IN_TOWN);
   });
 
   test("finishes a game that stands first", async () => {
@@ -250,7 +250,7 @@ describe("play", () => {
     run.mine.showGame();
     await run.play();
     expect(run.kept.map(({ takenOver }) => takenOver)).toEqual([true, false]);
-    expect(run.isHome()).toEqual({ ...HOME, map: TOWN });
+    expect(run.ends()).toEqual(IN_TOWN);
   });
 });
 
@@ -289,7 +289,7 @@ describe("before START", () => {
         runs: { [name]: 1 },
         reset: 500_000,
       });
-      expect(run.isHome()).toEqual(HOME);
+      expect(run.ends()).toEqual(IN_TOWN);
     }
   });
 
@@ -356,7 +356,7 @@ describe("before START", () => {
     });
     await expect(run.play()).rejects.toThrow("no worker");
     expect(run.clicksOn("START")).toBe(0);
-    expect(run.isHome()).toEqual(HOME);
+    expect(run.ends()).toEqual(IN_TOWN);
   });
 
   test("a START that is lost is clicked again, one that is late is not", async () => {
@@ -387,7 +387,7 @@ describe("before START", () => {
     expect(run.clicksOn("START")).toBe(3);
     expect(run.frames).toEqual(["no-start"]);
     expect(run.mine.tries()).toBe(3);
-    expect(run.isHome()).toEqual(HOME);
+    expect(run.ends()).toEqual(IN_TOWN);
   });
 
   test("a game is the app's from the click on START, also when the Run stops then", async () => {
@@ -417,7 +417,7 @@ describe("before START", () => {
     });
     await run.play();
     expect(run.kept[0]).toMatchObject({ confirmed: true });
-    expect(run.isHome()).toEqual(HOME);
+    expect(run.ends()).toEqual(IN_TOWN);
   });
 });
 
@@ -471,20 +471,19 @@ describe("what it learns", () => {
   });
 });
 
-describe("the way there and back", () => {
+describe("the way there", () => {
   test("a character that cannot travel is played only in town", async () => {
     for (const cannot of [{ carriesTeleportBane: true }, { isInForm: true }]) {
       const away = setUp({ whereabouts: cannot });
-      await away.play();
+      await expect(away.play()).rejects.toThrow();
       expect(away.mine.starts).toEqual([]);
-      expect(away.logs.at(-1)).toStartWith("warn: no game is played: ");
-      expect(away.isHome()).toEqual(HOME);
+      expect(away.ends()).toEqual({ ...IN_TOWN, map: AWAY, auto: "on" });
 
       const town = setUp({ whereabouts: cannot, map: TOWN, tries: 1 });
       await town.play();
       expect(town.mine.starts).toHaveLength(1);
       expect(town.sim.world.state.teleportedTo).toEqual([]);
-      expect(town.isHome()).toEqual({ ...HOME, map: TOWN });
+      expect(town.ends()).toEqual(IN_TOWN);
     }
   });
 
@@ -512,21 +511,9 @@ describe("the way there and back", () => {
     expect(run.logs.join("\n")).toContain("stands unfinished");
   });
 
-  test("a character brought home after a Game restart goes back there, though the Save has it in town", async () => {
-    const run = setUp({ tries: 1 });
-    run.deps.beforeMode = async () => ({ broughtTo: AWAY });
-    run.deps.savedOf = () => ({
-      character: 2,
-      whereabouts: { ...run.sim.whereabouts(), currentMap: TOWN },
-    });
-    await run.play();
-    expect(run.mine.starts).toHaveLength(1);
-    expect(run.isHome()).toEqual(HOME);
-  });
-
   test("nothing is done without the Save that a Game restart asks for", async () => {
     const run = setUp();
-    run.deps.beforeMode = async () => null;
+    run.deps.hasNewSave = async () => false;
     await run.play();
     expect(run.mine.sent).toEqual([]);
     expect(run.sim.world.input()).toEqual([]);

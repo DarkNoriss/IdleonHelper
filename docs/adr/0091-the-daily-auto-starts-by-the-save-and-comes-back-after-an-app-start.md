@@ -37,7 +37,7 @@ It also comes back by itself after an app start, and so do the Autos of its **Da
 - **A file that does not read as a whole starts nothing**, says so at the Queue and is put aside.
 - **"Moved on" is measured from the first Save of the server after the app start.** That one can be from before the start, so it only gives the clock to compare with. The Autos start at the next, about 5 minutes later.
 - An Auto that the player starts by hand waits for nothing.
-- A character that an Auto left off its map when the app died is brought home by the Auto that comes back (ADR 0110).
+- A character that an Auto took off its map stays where it is when the app dies (ADR 0111).
 
 The **Daily Auto** has its own file, `daily-auto.json` (#675, `src/bun/daily-auto/`): whether it is on, the switch of each entry the player set, and the steps of the last **Game day** it played, with the reset that ends it by the game's clock.
 

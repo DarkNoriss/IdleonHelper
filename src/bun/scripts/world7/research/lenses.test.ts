@@ -9,7 +9,6 @@ import type { SaveSnapshot } from "../../../save/save-holder";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { FrozenFrames } from "../../_shared/back-off";
 import { runLenses } from "./lenses";
-import { seeWayHome } from "./testing/game-sim";
 import {
   createLensSim,
   lensSlots,
@@ -77,9 +76,9 @@ describe("a Run", () => {
     expect(run.where()).toEqual(PLANNED);
     expect(run.drags()).toHaveLength(4);
     expect(run.character).toMatchObject({
-      map: 251,
-      auto: "on",
-      teleportedTo: [300, 251],
+      map: 300,
+      auto: "off",
+      teleportedTo: [300],
     });
     expect(run.state.open).toBe(false);
     expect(warnings(run)).toEqual([]);
@@ -90,7 +89,7 @@ describe("a Run", () => {
     run.saves.length = 0;
     await expect(runLenses(run.deps)).rejects.toThrow("no newer Save");
     expect(run.drags()).toEqual([]);
-    expect(run.character.map).toBe(251);
+    expect(run.character.map).toBe(300);
   });
 
   test("asks for no Save when the rate is the one an earlier Run read", async () => {
@@ -109,7 +108,7 @@ describe("a Run", () => {
     const run = sim();
     await runLenses(run.deps);
     await runLenses(run.deps);
-    expect(run.character.teleportedTo).toHaveLength(2);
+    expect(run.character.teleportedTo).toHaveLength(1);
     expect(run.logs.at(-1)).toContain("every Lens is where the plan wants it");
   });
 
@@ -138,8 +137,7 @@ describe("a Run", () => {
           return { ...save, data: { ...save.data, [key]: value } } as RawJson;
         },
       });
-      await runLenses(run.deps);
-      expect(run.logs.at(-1)).toContain(words[i]!);
+      await expect(runLenses(run.deps)).rejects.toThrow(words[i]!);
       expect(run.character.teleportedTo).toEqual([]);
       expect(run.drags()).toEqual([]);
     }
@@ -251,17 +249,17 @@ describe("a character that arrives far from the desk", () => {
     await runLenses(run.deps);
     expect(run.where()).toEqual(PLANNED);
     expect(run.character).toMatchObject({
-      map: 301,
-      auto: "on",
-      teleportedTo: [300, 301],
+      map: 300,
+      auto: "off",
+      teleportedTo: [300],
     });
   });
 
-  test("moves nothing and comes back when no walk shows it", async () => {
+  test("moves nothing when no walk shows it", async () => {
     const run = sim({ map: 301, stepsToDesk: 100 });
     await expect(runLenses(run.deps)).rejects.toThrow("not in view");
     expect(run.drags()).toEqual([]);
-    expect(run.character).toMatchObject({ map: 301, auto: "on" });
+    expect(run.character).toMatchObject({ map: 300, auto: "off" });
   });
 });
 
@@ -285,7 +283,7 @@ describe("a drag the game loses", () => {
     const run = sim({ drags: ["lost", "lost", "lost", "lost"] });
     run.saves.push(60_000);
     await expect(runLenses(run.deps)).rejects.toThrow("took none of 2 drags");
-    expect(run.character).toMatchObject({ map: 251, auto: "on" });
+    expect(run.character).toMatchObject({ map: 300, auto: "off" });
   });
 
   test("half way stops the moves until a Save says where the Lens is", async () => {
@@ -301,7 +299,7 @@ describe("a drag the game loses", () => {
     const run = sim({ drags: ["dropped-short"] });
     await expect(runLenses(run.deps)).rejects.toThrow("no newer Save came");
     expect(run.drags()).toHaveLength(1);
-    expect(run.character.map).toBe(251);
+    expect(run.character.map).toBe(300);
   });
 });
 
@@ -326,13 +324,6 @@ describe("a rate that is not the predicted one", () => {
   });
 });
 
-const OWN_MAP = {
-  character: CHARACTER,
-  map: 251,
-  end: 251,
-  auto: "on" as const,
-};
-
 describe("a stop", () => {
   const stopAt = (drag: number) => {
     let sent = 0;
@@ -347,9 +338,7 @@ describe("a stop", () => {
     let stops = true;
     const stop = stopAt(2);
     const run = sim({ onCall: (op) => stops && stop(op) });
-    const way = seeWayHome(run.deps);
     await expect(runLenses(run.deps)).rejects.toThrow(OperationCancelledError);
-    expect(way).toEqual({ left: [OWN_MAP], isBack: false });
     expect(run.state.open).toBe(true);
     expect(run.logs.at(-1)).toContain("stopped with the character on");
     const left = run.where();
@@ -358,14 +347,13 @@ describe("a stop", () => {
     stops = false;
     run.saves.push(60_000, 60_000);
     await runLenses(run.deps);
-    expect(way.isBack).toBe(true);
     expect(run.where()).toEqual(PLANNED);
     expect(run.state.grabbed).toHaveLength(4);
   });
 });
 
 describe("a Run in which something goes wrong elsewhere", () => {
-  test("TELEPORT that worked and then failed still brings the character back", async () => {
+  test("TELEPORT that worked and then failed still ends the Run in the town", async () => {
     const run = sim();
     const { game } = run.deps;
     const { waitFor } = game;
@@ -378,7 +366,8 @@ describe("a Run in which something goes wrong elsewhere", () => {
       return waitFor(...args);
     }) as typeof waitFor;
     await expect(runLenses(run.deps)).rejects.toThrow("the backend is busy");
-    expect(run.character).toMatchObject({ map: 251, auto: "on" });
+    expect(run.character).toMatchObject({ map: 300, teleportedTo: [300] });
+    expect(run.drags()).toEqual([]);
   });
 
   test("a lost drag from the clipboard never takes another Lens on the retry", async () => {

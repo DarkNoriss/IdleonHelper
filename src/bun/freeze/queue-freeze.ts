@@ -14,7 +14,7 @@ import { keepCharacter } from "./kept-character";
 import { type BackInPlay, createQueueBlock } from "./queue-block";
 
 export type QueueFreezeDeps = Pick<FreezeCheckDeps, "game" | "openLocalSave"> &
-  Pick<GameRestartDeps, "leavesAuto" | "keptFrameDir"> & {
+  Pick<GameRestartDeps, "keptFrameDir"> & {
     control: GameControl;
     publish: (activity: FreezeActivity | null) => void;
     /** Shows whether "restart a frozen game" is on. */
@@ -52,7 +52,6 @@ export const createQueueFreeze = (deps: QueueFreezeDeps) => {
     publish,
     publishSwitch: deps.publishSwitch,
     addNotice: deps.addNotice,
-    leavesAuto: deps.leavesAuto,
     keptFrameDir: deps.keptFrameDir,
   });
   const { watchRun } = createFreezeCheck({

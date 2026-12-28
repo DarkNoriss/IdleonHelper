@@ -120,8 +120,6 @@ export type RestartStepsDeps = {
   falseProofs: Pick<FalseProofs, "moves">;
   /** After the last look and before the close: ends the Runs on the game. */
   beforeClose: () => Promise<void>;
-  /** Whether a Script that starts over will set AUTO itself (#461). */
-  leavesAuto: () => boolean;
   /** Where the Run's Kept Frames go. They show names: their path and what is
    *  on them is not for the log. */
   keptFrameDir: (runId: string) => string;
@@ -135,7 +133,6 @@ export const takeRestartSteps = async ({
   progress,
   falseProofs,
   beforeClose,
-  leavesAuto,
   keptFrameDir,
   onStep,
 }: RestartStepsDeps): Promise<RestartEnd> => {
@@ -326,7 +323,7 @@ export const takeRestartSteps = async ({
     }
     const who = await seeWhoIsBack(process, isOurs);
     if (who.kind === "back" && isOurs) {
-      await putAutoBack({ game, token, before: character.auto, leavesAuto });
+      await putAutoBack({ game, token, before: character.auto });
       await keepFrame("done");
     }
     return who;

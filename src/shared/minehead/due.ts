@@ -143,7 +143,7 @@ const unknown = (kind: UnknownReason["kind"]): Verdict => ({
 
 // ── What is known ───────────────────────────────────────────────────────────
 
-/** Why the active character cannot be sent to Minehead and back. */
+/** Why the active character cannot be sent to Minehead. */
 const staysPutOf = (whereabouts: Whereabouts | null): DueSave["staysPut"] => {
   if (whereabouts === null) {
     return "unknown";

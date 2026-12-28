@@ -7,7 +7,6 @@ import type { ResearchBuy } from "../../../../types/scripts";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { runBuys } from "./buy";
 import { type BuySimOptions, createBuySim } from "./testing/buy-sim";
-import { seeWayHome } from "./testing/game-sim";
 
 const { account: ACCOUNT } = savedAccountOf(parseResearch(sampleSave)!)!;
 
@@ -62,9 +61,9 @@ describe("a Run", () => {
     expect(changed(run)).toEqual({ 48: 1, 71: 2, 129: 3 });
     expect(run.state.points).toBe(7);
     expect(run.character).toMatchObject({
-      map: 251,
-      auto: "on",
-      teleportedTo: [300, 251],
+      map: 300,
+      auto: "off",
+      teleportedTo: [300],
     });
     expect(run.state.open).toBe(false);
     expect(warnings(run)).toEqual([]);
@@ -76,13 +75,13 @@ describe("a Run", () => {
     await runBuys(run.deps, LIST);
     expect(changed(run)).toEqual({ 48: 1, 71: 2, 129: 3 });
     expect(run.character).toMatchObject({
-      map: 301,
-      auto: "on",
-      teleportedTo: [300, 301],
+      map: 300,
+      auto: "off",
+      teleportedTo: [300],
     });
   });
 
-  test("buys nothing and comes back when no walk shows the desk", async () => {
+  test("buys nothing when no walk shows the desk", async () => {
     const run = sim({ map: 301, stepsToDesk: 100 });
     await expect(runBuys(run.deps, LIST)).rejects.toThrow("not in view");
     expect(run.state.upgraded).toEqual([]);
@@ -90,31 +89,7 @@ describe("a Run", () => {
       .input()
       .filter((call) => JSON.stringify(call).includes('"holdTime":1000'));
     expect(steps).toHaveLength(10);
-    expect(run.character).toMatchObject({ map: 301, auto: "on" });
-  });
-
-  test("with an old Save waits for new game data, not for the old one again", async () => {
-    const run = sim();
-    const old = run.deps.save.latest()!;
-    run.character.map = 300;
-    const comes = [
-      // Built again from the same game data, as for a companion update.
-      { save: structuredClone(old.save) },
-      { save: saveOf(run.state.levels, 251), fromCache: true },
-      { save: saveOf(run.state.levels, 300) },
-    ];
-    run.deps.save.waitForNewer = async () => {
-      await run.deps.wait(60_000);
-      const now = run.deps.now();
-      const next = comes.shift();
-      return next === undefined
-        ? null
-        : { ...old, lastUpdated: now, receivedAt: now, ...next };
-    };
-    await runBuys(run.deps, LIST);
-    expect(comes).toEqual([]);
-    expect(run.logs.join("\n")).toContain("bought 4 of the 4 levels");
-    expect(run.character).toMatchObject({ map: 300, teleportedTo: [] });
+    expect(run.character).toMatchObject({ map: 300, auto: "off" });
   });
 
   test("buys a square that the buy before it opened", async () => {
@@ -151,7 +126,7 @@ describe("a Run", () => {
       "no Research Point is left for L9 Powered Down Research to 2"
     );
     expect(run.logs.join("\n")).toContain("bought 1 of the 4 levels");
-    expect(run.character.map).toBe(251);
+    expect(run.character.map).toBe(300);
   });
 
   test("passes over a level bought already: a second press buys nothing", async () => {
@@ -231,7 +206,7 @@ describe("a click the game loses", () => {
       "took none of 2 clicks on UPGRADE for I10 Materials Science to 1"
     );
     expect(run.state.upgraded).toEqual([48, 48]);
-    expect(run.character).toMatchObject({ map: 251, auto: "on" });
+    expect(run.character).toMatchObject({ map: 300, auto: "off" });
   });
 
   test("on a square never lets UPGRADE be clicked with another selected", async () => {
@@ -270,7 +245,7 @@ describe("the buying stops", () => {
     const run = sim({ upgrades: [outcome] });
     await expect(runBuys(run.deps, LIST)).rejects.toThrow(words);
     expect(run.state.upgraded).toEqual([48]);
-    expect(run.character).toMatchObject({ map: 251, auto: "on" });
+    expect(run.character).toMatchObject({ map: 300, auto: "off" });
     expect(run.logs.join("\n")).toContain("bought 1 of the 4 levels");
     expect(run.logs.join("\n")).not.toContain("was bought is not known");
   });
@@ -282,7 +257,7 @@ describe("the buying stops", () => {
       "the panel should say Materials Science, and reads SomethingNew"
     );
     expect(run.state.upgraded).toEqual([]);
-    expect(run.character.map).toBe(251);
+    expect(run.character.map).toBe(300);
   });
 
   test("before any buy when the level on screen is not the one before", async () => {
@@ -321,7 +296,7 @@ describe("the buying stops", () => {
     await expect(runBuys(run.deps, LIST)).rejects.toThrow("byte-identical");
     expect(run.state.upgraded).toEqual([48]);
     expect(run.logs.join("\n")).toContain("was bought is not known");
-    // Frozen Frames take no more input, the way home included.
+    // Frozen Frames take no more input, the close of the panels included.
     expect(run.character).toMatchObject({ map: 300, auto: "off" });
   });
 });
@@ -337,19 +312,11 @@ describe("a stop", () => {
           }
         },
       });
-      const way = seeWayHome(run.deps);
       const ended = await runBuys(run.deps, LIST).then(
         () => "done",
         (error: unknown) => error
       );
-      if (run.character.map !== 251 || run.character.auto !== "on") {
-        expect(way).toMatchObject({
-          left: [{ map: 251, end: 251, auto: "on" }],
-          isBack: false,
-        });
-      }
       if (ended === "done") {
-        expect(way.isBack).toBe(true);
         expect(at).toBeGreaterThan(10);
         return;
       }

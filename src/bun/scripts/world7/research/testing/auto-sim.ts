@@ -408,7 +408,6 @@ export const createAutoSim = (
     },
     lensJob,
     shapeJob,
-    awayFor: () => null,
     isLocked: async () => false,
     keep: (summary) => summaries.push(summary),
     clearScreen: async () => {

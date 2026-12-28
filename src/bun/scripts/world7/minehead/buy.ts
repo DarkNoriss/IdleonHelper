@@ -1,7 +1,7 @@
 // The `buy` mode (#570): spends Mine Currency on the levels of the list the
 // page showed when its button was pressed, and on nothing else. The list is the
 // plan's (ADR 0073); this file orders and adds nothing. A game that stands is
-// finished first, and the character comes back to its map (ADR 0055).
+// finished first. The character stays in the town (ADR 0111).
 
 import { upgradesOf } from "@/shared/minehead/plan-input";
 import {
@@ -18,9 +18,6 @@ import type { Whereabouts } from "@/types/whereabouts";
 import type { RunSave } from "../../../save/run-save";
 import type { SaveSnapshot } from "../../../save/save-holder";
 import { type AwayDeps, endsHere, goAway } from "../../_shared/away/go-away";
-import type { LeftCharacter } from "../../_shared/away/left-character";
-import type { BackFromBefore } from "../../_shared/away/way-home";
-import { createSaveAge } from "../../_shared/save-age";
 import { amount, createShop, type Shop } from "./buy-shop";
 import { closeScreen, type EndDeps, openScreen } from "./game-end";
 import type { MineheadMemory } from "./minehead-memory";
@@ -35,7 +32,7 @@ export type SavedForBuys = {
   whereabouts: Whereabouts;
 };
 
-export type BuyDeps = Omit<AwayDeps, keyof BackFromBefore> &
+export type BuyDeps = AwayDeps &
   EndDeps & {
     save: RunSave;
     /** Or why the Save is not enough. */
@@ -45,12 +42,10 @@ export type BuyDeps = Omit<AwayDeps, keyof BackFromBefore> &
       "buyingStoppedAt" | "levelsBought" | "measured" | "measure"
     >;
     untouched: Pick<UntouchedStore, "keep" | "drop">;
-    left: LeftCharacter;
     /** Plays a game that stands to its end. */
     finish: () => Promise<void>;
-    /** What a Game restart or a cut-off Run left to do first; null when this
-     *  Run ends there. */
-    beforeMode: () => Promise<BackFromBefore | null>;
+    /** Waits for a Save of a restarted game; false when none came. */
+    hasNewSave: () => Promise<boolean>;
     keepFrame: (why: string) => Promise<void>;
   };
 
@@ -81,53 +76,6 @@ const listProblem = (list: readonly MineheadBuy[]): string | null => {
     levels.set(upgrade, level);
   }
   return null;
-};
-
-/** The newest Save, and the ones that follow for the same character. */
-const followSaves = (
-  { save, savedOf, now, broughtTo }: BuyDeps & BackFromBefore,
-  first: SaveSnapshot,
-  start: SavedForBuys
-) => {
-  const builtAt = createSaveAge();
-  /** With the map this Run brought the character to: no Save may show it yet. */
-  const placed = (read: SavedForBuys): SavedForBuys =>
-    broughtTo === undefined
-      ? read
-      : {
-          ...read,
-          whereabouts: { ...read.whereabouts, currentMap: broughtTo },
-        };
-  let saved = placed(start);
-  let from = builtAt(first);
-  let since = first.receivedAt;
-  return {
-    saved: () => saved,
-    newer: async (timeoutMs: number): Promise<boolean> => {
-      const deadline = now() + timeoutMs;
-      while (now() < deadline) {
-        const newer = await save.waitForNewer(since, {
-          timeoutMs: deadline - now(),
-        });
-        if (newer === null) {
-          return false;
-        }
-        since = newer.receivedAt;
-        const at = builtAt(newer);
-        const read = at > from ? savedOf(newer) : "nothing new in it";
-        if (typeof read === "string") {
-          continue;
-        }
-        if (read.character !== start.character) {
-          throw new Error("another character is active now");
-        }
-        from = at;
-        saved = placed(read);
-        return true;
-      }
-      return false;
-    },
-  };
 };
 
 /** The Save's levels with those that were bought. */
@@ -288,19 +236,18 @@ export const createBuying = (
 };
 
 export const runMineheadBuys = async (
-  given: BuyDeps,
+  deps: BuyDeps,
   list: readonly MineheadBuy[]
 ): Promise<void> => {
-  const { log, save, savedOf, memory, left } = given;
+  const { log, save, savedOf, memory } = deps;
   const problem = Array.isArray(list) ? listProblem(list) : "it is no list";
   if (problem !== null) {
     throw new Error(`nothing bought: the list is not valid, ${problem}`);
   }
 
   // Neither a panel nor a trip works in a game
-  await given.finish();
-  const back = await given.beforeMode();
-  if (back === null) {
+  await deps.finish();
+  if (!(await deps.hasNewSave())) {
     return;
   }
 
@@ -311,9 +258,8 @@ export const runMineheadBuys = async (
     log("warn", `nothing bought: ${String(start)}`);
     return;
   }
-  const saves = followSaves({ ...given, ...back }, first, start);
   const isBought = ({ upgrade, level }: MineheadBuy): boolean =>
-    (saves.saved().minehead.upgradeLevels[upgrade] ?? 0) >= level;
+    (start.minehead.upgradeLevels[upgrade] ?? 0) >= level;
   /** Why nothing is to be bought; null when something is. */
   const nothingToDo = (): string | null => {
     // Asked after the game, which may have been the one that did not fit
@@ -326,49 +272,26 @@ export const runMineheadBuys = async (
     if (list.every(isBought)) {
       return "every level on the list is bought already";
     }
-    return openWorlds(saves.saved().whereabouts) < MINEHEAD_WORLD
+    return openWorlds(start.whereabouts) < MINEHEAD_WORLD
       ? "World 7 is not open to the active character"
       : null;
   };
   const reason = nothingToDo();
-  /** A Run before this one left the character: it is brought back all the
-   *  same. */
-  const isLeft = left.get()?.character === start.character;
   if (reason !== null) {
     log("info", `nothing bought: ${reason}`);
-    if (!isLeft) {
-      return;
-    }
+    return;
   }
 
-  const deps: BuyDeps & BackFromBefore = { ...given, ...back };
-  const stays = await goAway(
-    deps,
-    {
-      character: start.character,
-      whereabouts: () => saves.saved().whereabouts,
-      newerSave: saves.newer,
-      changed: isLeft ? undefined : nothingToDo,
-      stranded: left.get(),
-      onStranded: left.set,
-    },
-    async (away) => {
-      if (nothingToDo() !== null) {
-        return;
-      }
-      await away.goToTown();
-      const why = await openScreen(deps, true);
-      if (why !== null) {
-        throw new Error(why);
-      }
-      await createBuying(deps, {
-        character: start.character,
-        saved: () => saves.saved().minehead,
-      }).buy(list);
-      await closeScreen(deps);
+  await goAway(deps, { whereabouts: start.whereabouts }, async (away) => {
+    await away.goToTown();
+    const why = await openScreen(deps, true);
+    if (why !== null) {
+      throw new Error(why);
     }
-  );
-  if (stays !== null) {
-    log("warn", `nothing bought: ${stays}`);
-  }
+    await createBuying(deps, {
+      character: start.character,
+      saved: () => start.minehead,
+    }).buy(list);
+    await closeScreen(deps);
+  });
 };

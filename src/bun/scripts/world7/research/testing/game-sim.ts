@@ -13,7 +13,6 @@ import {
 import type { Point, ReadTextRequest } from "../../../../game/game";
 import type { RunSave } from "../../../../save/run-save";
 import type { SaveSnapshot } from "../../../../save/save-holder";
-import type { BackFromBefore, WayHome } from "../../../_shared/away/way-home";
 import { createFakeGame } from "../../../_shared/testing/fake-game";
 import { createBuyMemory } from "../buy-memory";
 import { createLensMemory } from "../lens-memory";
@@ -64,24 +63,6 @@ export type SimState = {
 
 const near = (a: Point, b: Point, x: number, y = x): boolean =>
   Math.abs(a.x - b.x) <= x && Math.abs(a.y - b.y) <= y;
-
-/** Lists each way home a mode tells of, and whether the last one was gone. */
-export const seeWayHome = (deps: BackFromBefore) => {
-  const seen: {
-    left: Pick<WayHome, "character" | "map" | "end" | "auto">[];
-    isBack: boolean;
-  } = { left: [], isBack: false };
-  deps.wayHome = {
-    leaves: ({ character, map, end, auto }) => {
-      seen.left.push({ character, map, end, auto });
-      seen.isBack = false;
-    },
-    back: () => {
-      seen.isBack = true;
-    },
-  };
-  return seen;
-};
 
 export const createSim = (
   options: SimOptions,

@@ -11,16 +11,9 @@ import { defineScript, isAutoMode, type WorkEnd } from "../../define-script";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { noGameStands } from "../minehead/app-memory";
 import { savedOf } from "../minehead/minehead-account";
-import { awayForSushi } from "../who-has-character";
-import {
-  log as awayLog,
-  sushiAfterRestart,
-  sushiKeepsWayHome,
-  sushiLeft,
-} from "./app-memory";
+import { log as awayLog, sushiAfterRestart } from "./app-memory";
 import { sushiSessions } from "./app-sessions";
 import { type AutoCycle, forgetGame, runAutoCycle } from "./auto";
-import { bringLeftHome } from "./bring-home";
 import type { LiveSink } from "./live-cycle";
 import { createSushiPlanning, PLANNING_WORKER_FILE } from "./planning-thread";
 import { DOUBLER_MODE_ON } from "./shop";
@@ -76,10 +69,10 @@ const liveSink = (sessionId: string): LiveSink => {
  *  asked for can be cut off by a freeze or stopped by a pause: this Run then
  *  comes in its place, with that ask. The step can be asked for again (#753). */
 type NoCycle = { work: WorkEnd };
-const STOPPED_AT_HOME: NoCycle = {
+const STOPPED_AFTER_CYCLE: NoCycle = {
   work: {
     kind: "failed",
-    why: "its Auto was stopped at home, and its Cycle did not end",
+    why: "its Auto was stopped after this Cycle, and the Cycle did not end",
     mayTryAgain: true,
   },
 };
@@ -88,7 +81,7 @@ const STOPPED_AT_HOME: NoCycle = {
  * The one Sushi Station Script; its mode is the first Run arg, the settings
  * the second, the `upgrade` mode's buy list the third. `auto` plays one
  * Cycle and returns when the next is due (ADR 0012); the other modes run once.
- * `home` and `last` only bring home a character that was left (ADR 0117).
+ * `last` ends an Auto after its Cycle and sends nothing (ADR 0111).
  */
 export default defineScript<
   [SushiMode, SushiSettings?, SushiUpgradeBuy[]?],
@@ -100,8 +93,7 @@ export default defineScript<
   // The `upgrade` list says "one more level", not which: it would buy again.
   startsOver: ([mode]) => SUSHI_MODES.includes(mode) && mode !== "upgrade",
   // A Cycle that was cut off never ends: the page goes back to the plan.
-  onCutOff: ([mode], { itemId, startsOver }) => {
-    sushiAfterRestart.cutOff(itemId, startsOver);
+  onCutOff: ([mode], { itemId }) => {
     // The last Run of an Auto has its args while its Cycle still plays (#753).
     if (
       mode === "auto" ||
@@ -120,18 +112,13 @@ export default defineScript<
     sushiAfterRestart.gameRestarted();
     forgetGame();
   },
-  onCharacterBack: sushiAfterRestart.characterBack,
-  run: async ({
-    token,
-    game,
-    save,
-    onExit,
-    beforeNextRun,
-    args: [mode, settings, buys],
-  }) => {
+  run: async ({ token, game, save, onExit, args: [mode, settings, buys] }) => {
     if (!SUSHI_MODES.includes(mode)) {
       logger.error(`sushi: unknown mode ${String(mode)}`);
       return undefined;
+    }
+    if (mode === "last") {
+      return STOPPED_AFTER_CYCLE;
     }
     const itemId = runContext.getStore()?.runId;
     const away = {
@@ -146,21 +133,11 @@ export default defineScript<
         return closeStation(game, token, awayLog);
       },
     };
-    const wayHome = {
+    const trip = createCycleTrip({
+      ...away,
       savedOf,
-      left: sushiLeft,
-      beforeMode: () => sushiAfterRestart.beforeMode(itemId ?? "", away),
-      keepWayHome: () => sushiAfterRestart.cutOff(itemId ?? "", true),
-      awayFor: awayForSushi,
-    };
-    if (mode === "home" || mode === "last") {
-      await bringLeftHome({
-        ...away,
-        ...wayHome,
-        keepsWayHome: sushiKeepsWayHome,
-      });
-      return mode === "last" ? STOPPED_AT_HOME : undefined;
-    }
+      hasNewSave: () => sushiAfterRestart.hasNewSave(away),
+    });
     const frameDir = frameDirOfRun();
     // One planning worker for the Run (#258, ADR 0014), started now so the
     // first plan does not wait for it.
@@ -192,11 +169,7 @@ export default defineScript<
           return await runAutoCycle({
             ...common,
             forecasting,
-            beforeNextRun,
-            trip: createCycleTrip({
-              ...away,
-              ...wayHome,
-            }),
+            trip,
             recentCycles: (since) => sushiSessions().recent(since),
             // One Auto session per Auto Queue item (#250).
             ...(itemId === undefined ? {} : { live: liveSink(itemId) }),
@@ -208,7 +181,7 @@ export default defineScript<
       await runSushiMode({
         ...common,
         mode,
-        trip: createCycleTrip({ ...away, ...wayHome }),
+        trip,
         ...(buys === undefined ? {} : { buys }),
       });
       return undefined;

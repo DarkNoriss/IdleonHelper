@@ -20,7 +20,7 @@ const whatItDoes = (plan: LensPlanState, levels: number): string => {
     plan.kind === "ready" && plan.answer.buys.points === null
       ? ", as far as the Research Points on screen go"
       : "";
-  return `buys the ${count(levels, "level")} of this row in their order${points}, and nothing else, also when points have come in since. It stops when a point does not go where it should. It takes the active character to the World 7 town and brings it back`;
+  return `buys the ${count(levels, "level")} of this row in their order${points}, and nothing else, also when points have come in since. It stops when a point does not go where it should. It takes the active character to the World 7 town, where it stays with AUTO off`;
 };
 
 export const BuyAction = ({

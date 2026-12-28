@@ -10,26 +10,19 @@ import { openSave } from "../../../../parsers/save-values";
 import type { Game } from "../../../game/game";
 import { clockOf } from "../../../save/game-clock";
 import { saveHolder } from "../../../save/save-holder";
-import { getState, setState } from "../../../state-hub";
+import { setState } from "../../../state-hub";
 import {
   type CancellationToken,
   delay,
 } from "../../../utils/cancellation-token";
 import { logger } from "../../../utils/index";
-import { runContext } from "../../../utils/run-context";
 import { createAfterRestart } from "../../_shared/away/after-restart";
-import {
-  createKeptStranded,
-  LEFT_CHARACTER_FILE,
-} from "../../_shared/away/kept-stranded";
-import { createLeftCharacter } from "../../_shared/away/left-character";
 import {
   createSessionStore,
   type SessionStore,
 } from "../../_shared/session-store";
 import { refuseInGame } from "../../_shared/unfinished-game";
 import { createMineheadAutoMemory } from "./auto-memory";
-import { savedOf } from "./minehead-account";
 import { createMineheadMemory } from "./minehead-memory";
 import { createStateStore } from "./state-store";
 import { createUntouchedUpgrades } from "./untouched-upgrades";
@@ -57,12 +50,6 @@ export const mineheadMemory = createMineheadMemory(
 
 /** The Untouched upgrades, in `<userData>/minehead`. */
 export const untouchedUpgrades = createUntouchedUpgrades(folder);
-
-/** In `<userData>/minehead` too. */
-export const leftCharacter = createLeftCharacter(
-  createKeptStranded({ file: () => join(folder(), LEFT_CHARACTER_FILE), log }),
-  () => runContext.getStore()?.runId ?? ""
-);
 
 /** The daily tries left were seen on the Opponent tab just now. */
 export const sawTries = (left: number): void => {
@@ -93,14 +80,7 @@ saveHolder.onSave((snapshot) => {
 export const mineheadAfterRestart = createAfterRestart({
   memories: [{ forgetGame: mineheadMemory.gameRestarted }],
   latest: saveHolder.latest,
-  queue: () => getState("queue").queue,
-  log,
-  savedOf,
 });
-
-/** Whether a Minehead Run that was cut off kept its way home, with AUTO as it
- *  was before: a Game restart leaves AUTO alone then. */
-export const mineheadKeepsWayHome = mineheadAfterRestart.keepsWayHome;
 
 let store: SessionStore<PlayedGame> | null = null;
 

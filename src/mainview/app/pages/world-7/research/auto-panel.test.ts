@@ -28,7 +28,6 @@ const STATE: ResearchAutoState = {
   formulaOff: null,
   investment: null,
   forecast: null,
-  leftFrom: null,
   failure: null,
 };
 const on = (
@@ -90,10 +89,9 @@ describe("what Research Auto does", () => {
     expect(text(on())).toContain("looks at the Save again");
   });
 
-  it("says what went wrong, and where the character came from", () => {
-    const page = text(on({ failure: "no desk", leftFrom: 251 }));
+  it("says what went wrong", () => {
+    const page = text(on({ failure: "no desk" }));
     expect(page).toContain("it tries again: no desk");
-    expect(page).toContain("took the character from Gooble Goop Creek");
   });
 
   it("says why no layout is changed, until it is started again", () => {

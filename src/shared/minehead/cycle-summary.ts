@@ -8,7 +8,7 @@ export type MineheadCycleEnd =
   | "done"
   /** It started no new game, for the other Scripts' sake. */
   | "timeUp"
-  /** A job failed, or the way home did. */
+  /** A job failed, or the trip did. */
   | "failed"
   /** It broke off in a Minehead game, which stands. */
   | "stands"
@@ -31,9 +31,6 @@ export type MineheadThen = {
   levels: readonly (number | null)[];
   /** Of the character in play: it opens the Minehead upgrades. */
   researchLevel: number | null;
-  /** AUTO as read before the trip, or as left after it. null when there was no
-   *  trip or it did not get there; not in the summaries from before #749. */
-  auto?: "on" | "off" | null;
 };
 
 export type MineheadCycleSummary = RunSummary & {

@@ -42,7 +42,8 @@ export const ShapesAction = ({
         it plans for the Lenses as they lie now; the row counts with those of
         Research Auto. Once per app start it may also move one Grid shape away
         and back, to measure the Additive part of the Research multiplier. It
-        takes the active character to the World 7 town and brings it back
+        takes the active character to the World 7 town, where it stays with AUTO
+        off
       </span>
     </div>
   );

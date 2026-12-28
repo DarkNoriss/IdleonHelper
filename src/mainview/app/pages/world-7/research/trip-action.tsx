@@ -21,7 +21,7 @@ export const TripAction = ({
       {button}
       <span className="min-w-[260px] flex-1 font-mono text-[10.5px] leading-[1.5] text-text-dim">
         {trip.noTrip === null
-          ? "takes the active character off its map, rolls until none is left, and brings it back"
+          ? "takes the active character off its map, and rolls until none is left. It stays on the last map, with AUTO off"
           : `nothing to do now: ${NO_TRIP_TEXT[trip.noTrip]}`}
         {notSeenOn.length > 0 && (
           <span className="block text-warn">

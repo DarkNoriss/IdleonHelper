@@ -1,4 +1,4 @@
-// The `buy` mode from the press to the character back on its map, on a
+// The `buy` mode from the press to its end in the World 7 town, on a
 // stand-in for the Upgrades tab (#570).
 
 import { describe, expect, test } from "bun:test";
@@ -8,8 +8,6 @@ import type { RawJson } from "@/types/raw-json";
 import type { MineheadBuy, MineheadMeasured } from "@/types/scripts";
 import sampleSave from "../../../../../docs/game-data/sample-save.json";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
-import { createAfterRestart } from "../../_shared/away/after-restart";
-import { createLeftCharacter } from "../../_shared/away/left-character";
 import { type BuyDeps, runMineheadBuys } from "./buy";
 import { closeScreen } from "./game-end";
 import { type LevelsAhead, savedForBuys } from "./minehead-account";
@@ -21,7 +19,7 @@ import {
 import type { UntouchedUpgrades } from "./untouched-upgrades";
 
 const ACCOUNT = parseMinehead(sampleSave)!;
-const HOME = 251;
+const TOWN = 300;
 
 const saveOf = (levels: readonly (number | null)[], map: number): RawJson => {
   const research = JSON.parse(sampleSave.data.Research) as unknown[][];
@@ -97,9 +95,8 @@ const setUp = (
       },
       drop: () => void kept.pop(),
     },
-    left: createLeftCharacter(),
     finish: async () => void order.push("finish"),
-    beforeMode: async () => ({}),
+    hasNewSave: async () => true,
     keepFrame: async (why) => void frames.push(why),
   };
   return {
@@ -118,20 +115,21 @@ const setUp = (
 };
 type Run = ReturnType<typeof setUp>;
 
-const isHome = ({ character, state }: Run): void => {
-  expect(character).toMatchObject({ map: HOME, auto: "on" });
+/** Where the work is done, with the panels closed. */
+const staysInTown = ({ character, state }: Run): void => {
+  expect(character).toMatchObject({ map: TOWN, auto: "off" });
   expect(state.open).toBe(false);
 };
 
 describe("a Run", () => {
-  test("buys the list in its order and brings the character back", async () => {
+  test("buys the list in its order and leaves the character in the town", async () => {
     const run = setUp();
     await run.buy();
     expect(run.state.bought).toEqual([0, 0, 13]);
     expect(run.buyClicks()).toBe(3);
     expect(run.order[0]).toBe("finish");
-    expect(run.character.teleportedTo).toEqual([300, HOME]);
-    isHome(run);
+    expect(run.character.teleportedTo).toEqual([TOWN]);
+    staysInTown(run);
     expect(run.logs.filter((line) => !line.startsWith("info"))).toEqual([]);
     expect(run.log()).toContain("bought 3 of the 3 levels on the list");
     const damage = /base damage 5,870 became (\S+), predicted (\S+)$/m.exec(
@@ -150,7 +148,7 @@ describe("a Run", () => {
     const run = setUp();
     await run.buy();
     await run.buy();
-    expect(run.character.teleportedTo).toEqual([300, HOME]);
+    expect(run.character.teleportedTo).toEqual([TOWN]);
     expect(run.log()).toContain("every level on the list is bought already");
   });
 
@@ -169,7 +167,7 @@ describe("a Run", () => {
     run.state.opened = 29;
     await run.buy(listOf(28, 10, 19, 0));
     expect(run.state.bought).toEqual([28, 10, 19, 0]);
-    isHome(run);
+    staysInTown(run);
   });
 
   test("clicks the bar and the tab again when the game loses a click", async () => {
@@ -184,7 +182,7 @@ describe("a Run", () => {
     expect(run.state.bought).toEqual([0, 0]);
     expect(run.log()).toContain("bought 2 of the 3 levels");
     expect(run.log()).toMatch(/Moar Moar Multi's to 1 costs .* is left/);
-    isHome(run);
+    staysInTown(run);
   });
 });
 
@@ -203,7 +201,7 @@ describe("a click", () => {
     expect(run.log()).not.toContain("is not known");
     // Nothing was bought, so the first buy is still to come
     expect(run.kept).toEqual([]);
-    isHome(run);
+    staysInTown(run);
   });
 
   test("that shows late is waited for", async () => {
@@ -225,7 +223,7 @@ describe("a click", () => {
     await expect(run.buy(LIST.slice(0, 1))).rejects.toThrow("buying stops");
     expect(run.buyClicks()).toBe(2);
     expect(run.log()).toContain("the row shows Base Damage I, level 98");
-    isHome(run);
+    staysInTown(run);
   });
 });
 
@@ -242,7 +240,7 @@ describe("nothing is clicked", () => {
     expect(run.switchClicks).toEqual([]);
     expect(run.kept).toEqual([]);
     expect(run.frames).toEqual(["buy-stopped"]);
-    isHome(run);
+    staysInTown(run);
   };
 
   test("while the Minehead Doubler switch is on", () =>
@@ -311,7 +309,7 @@ describe("the mode ends", () => {
     const run = setUp({ takes: (cost) => cost + 100_000 });
     await expect(run.buy()).rejects.toThrow("the costs leave");
     expect(run.state.bought).toEqual([0]);
-    isHome(run);
+    staysInTown(run);
   });
 
   test("when a buy took none", async () => {
@@ -370,7 +368,7 @@ describe("what the tab showed is kept for the next plan", () => {
     expect(run.measured.at(-1)!.account.upgradeLevels[0]).toBe(
       ACCOUNT.upgradeLevels[0]
     );
-    isHome(run);
+    staysInTown(run);
   });
 
   test("Mine Currency per hour that does not read is said", async () => {
@@ -390,23 +388,6 @@ test("they hold what the screen shows, where the Save is older", async () => {
   expect(run.kept[0]!.upgradeLevels[0]).toBe(97);
 });
 
-test("a character left in town is brought back also with nothing to buy", async () => {
-  const run = setUp({
-    onCall: (_, state) => {
-      if (state.bought.length === 1) {
-        throw new OperationCancelledError();
-      }
-    },
-  });
-  await expect(run.buy()).rejects.toThrow(OperationCancelledError);
-  run.state.bought.length = 0;
-  run.stopBuying();
-  await run.buy();
-  expect(run.buyClicks()).toBe(1);
-  expect(run.log()).toContain("buying is stopped");
-  isHome(run);
-});
-
 test("nothing is bought when they cannot be kept", async () => {
   const run = setUp();
   const keep = (): never => {
@@ -416,10 +397,10 @@ test("nothing is bought when they cannot be kept", async () => {
     runMineheadBuys({ ...run.deps, untouched: { keep, drop: () => {} } }, LIST)
   ).rejects.toThrow("the disk is full");
   expect(run.buyClicks()).toBe(0);
-  isHome(run);
+  staysInTown(run);
 });
 
-test("a stop leaves the character, and the next press brings it back", async () => {
+test("a stop leaves the character, and the next press goes on from there", async () => {
   let isStopped = false;
   const run = setUp({
     onCall: (_, state) => {
@@ -434,48 +415,13 @@ test("a stop leaves the character, and the next press brings it back", async () 
   expect(run.log()).toContain("whether Base Damage I to 97 was bought");
   await run.buy();
   expect(run.state.bought).toEqual([0, 0, 13]);
-  isHome(run);
+  staysInTown(run);
 });
 
-test("a Run cut off in town is brought home first, and buys only what is left", async () => {
-  const ITEM = "item-1";
-  let isCut = false;
-  const run = setUp({
-    onCall: (_, state) => {
-      if (!isCut && state.bought.length === 1) {
-        isCut = true;
-        throw new OperationCancelledError();
-      }
-    },
-  });
-  const after = createAfterRestart({
-    memories: [],
-    latest: run.deps.save.latest,
-    queue: () => [{ itemId: ITEM }],
-    log: run.deps.log,
-    savedOf: savedForBuys,
-  });
-  const once = async () => {
-    await runMineheadBuys(
-      {
-        ...run.deps,
-        beforeMode: () => after.beforeMode(ITEM, run.deps),
-      },
-      LIST
-    );
-  };
-  await expect(once()).rejects.toThrow(OperationCancelledError);
-  after.cutOff(ITEM, true);
-  expect(after.keepsWayHome()).toBe(true);
-  after.gameRestarted();
-  expect(run.deps.left.get()).toMatchObject({ home: HOME, auto: "on" });
-  run.state.open = false;
-  // The first is the one nobody knows the age of (#411)
-  run.saves.push(1000, 60_000);
-  await once();
-  expect(run.state.bought).toEqual([0, 0, 13]);
-  expect(run.character.teleportedTo).toEqual([300, HOME, 300, HOME]);
-  isHome(run);
-  expect(after.keepsWayHome()).toBe(false);
-  expect(run.deps.left.get()).toBeNull();
+test("nothing is done without the Save that a Game restart asks for", async () => {
+  const run = setUp();
+  run.deps.hasNewSave = async () => false;
+  await run.buy();
+  expect(run.buyClicks()).toBe(0);
+  expect(run.character.teleportedTo).toEqual([]);
 });

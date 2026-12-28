@@ -27,27 +27,9 @@ import type { HsvColor } from "./hsv";
 import type { UpgraderStep } from "./upgrader";
 
 /** The Sushi Station Script's modes: Auto (#241), the manual ones (#236, #239),
- *  and the two that only bring a left character home (#753): `home` by its
- *  button, `last` as the last Run of an Auto that is to stop at home. */
-export type SushiMode =
-  | "auto"
-  | "merge"
-  | "wind"
-  | "park"
-  | "upgrade"
-  | "home"
-  | "last";
-
-/** The character that a Run of the Sushi Station left off its map, by the
- *  names of the maps: where it may stand, and where it belongs. */
-export type SushiLeft = {
-  on: string[];
-  home: string;
-  /** AUTO before the trip. */
-  auto: "on" | "off";
-  /** The way home follows it until then; epoch ms. */
-  until: number;
-};
+ *  and `last`, the last Run of an Auto that is to stop after its Cycle
+ *  (#753). */
+export type SushiMode = "auto" | "merge" | "wind" | "park" | "upgrade" | "last";
 
 /** What Auto ranks first: Progress, the highest Tier, or the Combo record. */
 export type SushiPriority = "auto" | "push-tier" | "combo-record";
@@ -241,7 +223,7 @@ export type ResearchAutoState = {
   /** The Queue item's id. */
   sessionId: string;
   /** What it does now; null between two Runs. */
-  running: "look" | "check" | "home" | ResearchJob | null;
+  running: "look" | "check" | ResearchJob | null;
   /** When it looks at the Save again; null while it runs. */
   nextLookAt: number | null;
   lastRuns: LastRuns | null;
@@ -255,9 +237,6 @@ export type ResearchAutoState = {
     rateBack: number | null;
     totalAhead: number | null;
   } | null;
-  /** The map the character was taken from, by a Run that did not bring it
-   *  back. */
-  leftFrom: number | null;
   /** What went wrong in the last Run; null when nothing did. */
   failure: string | null;
 };
@@ -356,7 +335,7 @@ export type MineheadAutoState = {
   /** The Queue item's id: one Minehead session each. */
   sessionId: string;
   /** null between its Runs. */
-  running: "look" | "plan" | MineheadJob | "home" | null;
+  running: "look" | "plan" | MineheadJob | null;
   /** The Minehead game it plays now in this Run, from 1; 0 before the first. */
   game: number;
   /** When it looks at the Save again, and why then; null while it runs. */
@@ -542,8 +521,6 @@ export type AppState = {
   scriptConfigs: Record<string, unknown[]>;
   /** Auto's Live Cycle (#278): the Cycle it plays or just ended; null until one starts. */
   sushiAuto: LiveCycle | null;
-  /** null while no character is left off its map. */
-  sushiLeft: SushiLeft | null;
   /** null before a Run has seen it. */
   alchemyParticleUpgrades: CountSeen | null;
   /** Those of the last Run that spent. */

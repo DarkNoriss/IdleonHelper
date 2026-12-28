@@ -42,23 +42,26 @@ const clicksOn = (
   ).length;
 
 describe("a trip", () => {
-  test("uses every roll and brings the character back with AUTO on", async () => {
+  test("uses every roll and leaves the character there with AUTO off", async () => {
     const run = sim();
     await runObservationTrip(run.deps);
     expect(run.state).toMatchObject({
-      map: 305,
-      auto: "on",
+      map: 311,
+      auto: "off",
       rolls: 0,
       rolled: [26, 26, 26],
-      teleportedTo: [311, 305],
+      teleportedTo: [311],
     });
-    expect(run.logs.at(-3)).toContain("no roll left today");
+    const said = run.logs.join("\n");
+    expect(said).toContain("no roll left today");
+    expect(said).toContain("AUTO was on: turned off");
   });
 
-  test("leaves AUTO off when it was off", async () => {
+  test("says so when AUTO is off already", async () => {
     const run = sim({ auto: "off" });
     await runObservationTrip(run.deps);
-    expect(run.state).toMatchObject({ map: 305, auto: "off" });
+    expect(run.state).toMatchObject({ map: 311, auto: "off" });
+    expect(run.logs.join("\n")).toContain("AUTO is off already");
   });
 
   test("has AUTO off whenever it rolls, and clicks the HP bars before each hover", async () => {
@@ -82,11 +85,11 @@ describe("a trip", () => {
   test("goes through the neighbour from which the sparkles are in view", async () => {
     const run = sim({ map: 300, missing: [28] });
     await runObservationTrip(run.deps);
-    expect(run.state.teleportedTo).toEqual([305, 315, 300]);
+    expect(run.state.teleportedTo).toEqual([305, 315]);
     expect(run.state.rolled).toEqual([28, 28, 28]);
   });
 
-  test("leaves its own map and comes back when it stands on the sparkles' map", async () => {
+  test("leaves the map and comes back when it stands on the sparkles' map", async () => {
     const run = sim({ map: 311 });
     await runObservationTrip(run.deps);
     expect(run.state.teleportedTo).toEqual([300, 311]);
@@ -97,7 +100,7 @@ describe("a trip", () => {
   test("goes to another world by its tab, clicked once", async () => {
     const run = sim({ missing: [27] });
     await runObservationTrip(run.deps);
-    expect(run.state.teleportedTo).toEqual([163, 305]);
+    expect(run.state.teleportedTo).toEqual([163]);
     expect(clicksOn(run, { x: 38, y: 86 + 3 * 32 })).toBe(1);
   });
 
@@ -118,7 +121,6 @@ describe("a roll that takes the panel away", () => {
     expect(run.state.found).toEqual([27]);
     expect(run.state.rolled).toEqual([27, 26, 26]);
     expect(run.logs.join("\n")).toContain("found Unblinking Eye, 2 rolls left");
-    expect(run.state.map).toBe(305);
   });
 
   test("is seen before the next click too, when the panel goes that soon", async () => {
@@ -132,7 +134,6 @@ describe("a roll that takes the panel away", () => {
       await runObservationTrip(run.deps);
       expect(run.state.found).toEqual([27]);
       expect(run.state.rolled).toEqual([27, 27, 26]);
-      expect(run.state).toMatchObject({ map: 305, auto: "on" });
       expect(run.logs.join("\n")).toContain("found Unblinking Eye, 1 rolls");
     }
   });
@@ -143,7 +144,7 @@ describe("a roll that takes the panel away", () => {
     await runObservationTrip(run.deps);
     expect(run.logs.join("\n")).toContain("may have found Coralcave Coral");
     expect(run.logs.join("\n")).not.toContain("missed");
-    expect(run.state).toMatchObject({ rolls: 0, map: 305, auto: "on" });
+    expect(run.state).toMatchObject({ rolls: 0, map: 311, auto: "off" });
     expect(run.deps.now() - start).toBeLessThan(60_000);
     const missed = sim({ rolls: 2 });
     await runObservationTrip(missed.deps);
@@ -161,9 +162,9 @@ describe("a roll that takes the panel away", () => {
     expect(run.state).toMatchObject({
       rolls: 0,
       rolled: [28, 28, 28],
-      teleportedTo: [305, 315, 305, 315, 305, 315, 300],
-      map: 300,
-      auto: "on",
+      teleportedTo: [305, 315, 305, 315, 305, 315],
+      map: 315,
+      auto: "off",
     });
     const logs = run.logs.join("\n");
     expect(logs).toContain("the Save says the roll missed, 2 left");
@@ -194,7 +195,6 @@ describe("a roll that takes the panel away", () => {
     const run = sim({ missing: [26, 27], outcomes: ["find"] });
     await runObservationTrip(run.deps);
     expect(run.state.rolled).toEqual([27]);
-    expect(run.state.map).toBe(305);
     expect(run.logs.join("\n")).toContain("no other was sent");
   });
 });
@@ -274,14 +274,14 @@ describe("the daily reset passing during a trip", () => {
   test("does not send the character out again once the panel says none is left", async () => {
     const run = atReset({});
     await runObservationTrip(run.deps);
-    expect(run.state.teleportedTo).toEqual([311, 305]);
-    expect(run.state).toMatchObject({ rolls: 0, map: 305, auto: "on" });
+    expect(run.state.teleportedTo).toEqual([311]);
+    expect(run.state).toMatchObject({ rolls: 0, map: 311, auto: "off" });
   });
 
   test("nor for sparkles that did not come into view", async () => {
     const run = atReset({ hidden: [311] });
     await runObservationTrip(run.deps);
-    expect(run.state.teleportedTo).toEqual([311, 305]);
+    expect(run.state.teleportedTo).toEqual([311]);
   });
 });
 
@@ -293,25 +293,29 @@ describe("switching AUTO", () => {
     for (const autoShowsMs of [0, 700, 1200, 1900]) {
       const run = sim({ autoShowsMs });
       await runObservationTrip(run.deps);
-      expect(run.state).toMatchObject({ map: 305, auto: "on" });
-      expect(autoClicks(run)).toBe(2); // off, and on again at home
+      expect(run.state.auto).toBe("off");
+      expect(autoClicks(run)).toBe(1);
     }
   });
 
   test("a click the game does not take is sent again", async () => {
     const run = sim({ lostAutoClicks: 2 });
     await runObservationTrip(run.deps);
-    expect(run.state).toMatchObject({ rolls: 0, map: 305, auto: "on" });
-    expect(autoClicks(run)).toBe(3 + 1);
+    expect(run.state).toMatchObject({ rolls: 0, auto: "off" });
+    expect(autoClicks(run)).toBe(3);
   });
 
-  test("three clicks that do not show end it by name, before it leaves", async () => {
+  test("three clicks that do not show end it by name, before any roll", async () => {
     const run = sim({ lostAutoClicks: 3 });
     await expect(runObservationTrip(run.deps)).rejects.toThrow(
       "AUTO could not be turned off: 3 clicks did not show"
     );
     expect(autoClicks(run)).toBe(3);
-    expect(run.state).toMatchObject({ teleportedTo: [], auto: "on" });
+    expect(run.state).toMatchObject({
+      teleportedTo: [311],
+      auto: "on",
+      rolled: [],
+    });
   });
 
   test("the two seconds are by the clock, slow looks included", async () => {
@@ -336,7 +340,7 @@ describe("clicks the game does not count", () => {
 
     const never = sim({ outcomes: ["lost", "lost", "lost"] });
     await runObservationTrip(never.deps);
-    expect(never.state).toMatchObject({ rolls: 3, map: 305, auto: "on" });
+    expect(never.state).toMatchObject({ rolls: 3, map: 311, auto: "off" });
     expect(never.logs.join("\n")).toContain("stopped counting");
   });
 
@@ -399,35 +403,13 @@ describe("no trip", () => {
   });
 });
 
-describe("the map to come back to", () => {
-  test("is confirmed on the world map; an old Save waits for a newer one", async () => {
-    const run = sim();
-    run.saveSays({ map: 304 });
-    run.saves.push(60_000);
-    await runObservationTrip(run.deps);
-    expect(run.logs.join("\n")).toContain("the Save is old");
-    expect(run.state.teleportedTo).toEqual([311, 305]);
-  });
-
-  test("without a newer Save there is no trip", async () => {
+describe("where the character starts", () => {
+  test("an old Save does not hold the trip: it starts from the town", async () => {
     const run = sim();
     run.saveSays({ map: 304 });
     await runObservationTrip(run.deps);
-    expect(run.state.teleportedTo).toEqual([]);
-    expect(run.logs.at(-1)).toContain("not certain");
-    expect(run.state.auto).toBe("on");
-  });
-
-  test("one without a point is announced before leaving", async () => {
-    const run = sim({ map: 69 });
-    await runObservationTrip(run.deps);
-    const announced = run.logs.findIndex((line) =>
-      line.includes("cannot bring the character back there")
-    );
-    const left = run.logs.findIndex((line) => line.includes("go to"));
-    expect(announced).toBeGreaterThanOrEqual(0);
-    expect(announced).toBeLessThan(left);
-    expect(run.state).toMatchObject({ map: 300, auto: "on" });
+    expect(run.state.teleportedTo).toEqual([300, 311]);
+    expect(run.state.rolled).toHaveLength(3);
   });
 });
 
@@ -456,15 +438,14 @@ describe("a trip that does not end by itself", () => {
     expect(run.input().at(-1)).toMatchObject({ op: "click" });
     expect(run.state).toMatchObject({ map: 311, auto: "off" });
     expect(run.logs.at(-1)).toContain("on Coralcave Outskirts");
-    expect(run.logs.at(-1)).toContain("its own map is Balloon Bay");
   });
 
-  test("a failure brings the character back and still fails", async () => {
+  test("a failure leaves the character there and still fails", async () => {
     const run = stopAfterArrival(() => new Error("the backend is gone"));
     await expect(runObservationTrip(run.deps)).rejects.toThrow(
       "the backend is gone"
     );
-    expect(run.state).toMatchObject({ map: 305, auto: "on" });
+    expect(run.state).toMatchObject({ map: 311, auto: "off" });
   });
 
   test("no teleport left ends it where it is", async () => {
@@ -472,14 +453,6 @@ describe("a trip that does not end by itself", () => {
     await runObservationTrip(run.deps);
     expect(run.state).toMatchObject({ map: 305, auto: "on", rolled: [] });
     expect(run.logs.join("\n")).toContain("no teleport left");
-  });
-
-  test("no teleport left for the way home still turns AUTO back on", async () => {
-    const run = sim({ teleports: 1 });
-    await expect(runObservationTrip(run.deps)).rejects.toThrow(
-      "it is on Coralcave Outskirts, and AUTO is on again"
-    );
-    expect(run.state).toMatchObject({ map: 311, auto: "on" });
   });
 
   test("a stop before it has left says so", async () => {
@@ -497,15 +470,15 @@ describe("a trip that does not end by itself", () => {
   test("a point that takes no click is left out and TELEPORT never pressed for it", async () => {
     const run = sim({ missing: [26, 27], closed: [163] });
     await runObservationTrip(run.deps);
-    expect(run.state.teleportedTo).toEqual([311, 305]);
+    expect(run.state.teleportedTo).toEqual([311]);
     expect(run.logs.join("\n")).toContain("Enclave of Eyes cannot be selected");
   });
 });
 
 describe("while an unfinished Minehead game stands", () => {
   test("a trip sends no input, AUTO included, whenever it is seen", async () => {
-    // Before the first input, and on the way home
-    for (const at of [1, 2, 4, 6]) {
+    // Before the first input, on the way, and at the end
+    for (const at of [1, 2, 3]) {
       const run = sim();
       let cleared = 0;
       let before = -1;

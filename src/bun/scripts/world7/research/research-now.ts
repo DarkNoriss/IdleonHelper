@@ -15,7 +15,6 @@ import type { GridShape, Lens, ResearchData } from "../../../../types/research";
 import type { Whereabouts } from "../../../../types/whereabouts";
 import type { RunSave } from "../../../save/run-save";
 import type { SaveSnapshot } from "../../../save/save-holder";
-import type { BackFromBefore } from "../../_shared/away/way-home";
 import type { BuyMemory } from "./buy-memory";
 import type { LensMemory } from "./lens-memory";
 import type { ResearchTripMemory } from "./memory";
@@ -69,13 +68,13 @@ type ResearchNowDeps = {
   save: RunSave;
   now: () => number;
   memories: Memories;
-} & Pick<BackFromBefore, "broughtTo">;
+};
 
 export type ResearchNow = ReturnType<typeof followResearch>;
 
 /** Research from a Save on; `newer` takes the ones that follow. */
 const followResearch = (
-  { save, now, memories, broughtTo }: ResearchNowDeps,
+  { save, now, memories }: ResearchNowDeps,
   first: SaveSnapshot,
   start: Saved
 ) => {
@@ -84,15 +83,7 @@ const followResearch = (
   trips.belongsTo(character);
   let builtAt = lenses.builtAt(first);
   let snapshot = first;
-  /** With the map this Run brought the character to: no Save may show it yet. */
-  const placed = (read: Saved): Saved =>
-    broughtTo === undefined
-      ? read
-      : {
-          ...read,
-          whereabouts: { ...read.whereabouts, currentMap: broughtTo },
-        };
-  let saved = placed(start);
+  let saved = start;
 
   /** Takes a Save when it is from after `from`: one built again from the same
    *  game data, or from the cache, shows nothing new (#446). */
@@ -110,7 +101,7 @@ const followResearch = (
     }
     builtAt = newerBuiltAt;
     snapshot = newer;
-    saved = placed(read);
+    saved = read;
     return true;
   };
 

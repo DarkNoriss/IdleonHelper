@@ -1,7 +1,7 @@
 // The `shapes` mode (#415): moves the Grid shapes once. It takes the active
 // character to the World 7 town, opens the Research screen, makes sure the
 // Save is true, measures the Additive part when it is not known, plays the
-// plan's moves with a check after each, and brings the character back.
+// plan's moves with a check after each, and leaves the character there.
 // Research Auto (#420) places a layout of its own by the same work.
 
 import {
@@ -537,14 +537,9 @@ export const runShapes = async (deps: ShapesDeps): Promise<void> => {
   }
 
   try {
-    const stays = await visitResearch(
+    await visitResearch(
       deps,
-      {
-        character,
-        whereabouts: () => research.saved().whereabouts,
-        newerSave: (timeoutMs) => research.newer(0, timeoutMs),
-        left: work.left,
-      },
+      { whereabouts: research.saved().whereabouts, left: work.left },
       async (openAnew) => {
         reopen = openAnew;
         // Before the shapes mode, which hides the Points left.
@@ -552,9 +547,6 @@ export const runShapes = async (deps: ShapesDeps): Promise<void> => {
         await work.place(total, true);
       }
     );
-    if (stays !== null) {
-      log("warn", `${NOTHING_DONE}: ${stays}`);
-    }
   } finally {
     work.logPresses();
   }

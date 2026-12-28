@@ -1,6 +1,5 @@
 // The exit cleanups of a mode that makes a trip: they click on the open
-// station, so they run before it is closed. At the Run's end the character is
-// on its own map (#740, #753).
+// station, so they run before it is closed (#740, #753).
 
 import { errorMessage } from "@/shared/error-message";
 import type { Game } from "../../../game/game";

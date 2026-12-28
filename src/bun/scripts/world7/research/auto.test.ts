@@ -60,7 +60,7 @@ beforeAll(() => {
 });
 
 describe("a Research Cycle", () => {
-  test("does every job that is due, in order, and brings the character back", async () => {
+  test("does every job that is due, in order, and ends in the town with AUTO off", async () => {
     const run = sim({
       map: 305,
       missing: [MEDIUM.missing],
@@ -71,10 +71,10 @@ describe("a Research Cycle", () => {
     await runResearchAuto(run.deps);
     expect(jobsPlayed(run)).toEqual(["trip", "buy", "buy", "lenses", "shapes"]);
     expect(run.character).toMatchObject({
-      map: 305,
-      auto: "on",
+      map: 300,
+      auto: "off",
       rolled: Array(3).fill(MEDIUM.missing),
-      teleportedTo: [304, 303, 300, 305],
+      teleportedTo: [304, 303, 300],
     });
     expect(run.points()).toBe(0);
     expect(run.summaries).toHaveLength(1);
@@ -224,7 +224,7 @@ describe("a job that fails", () => {
     expect(jobsPlayed(run)).toEqual(["trip", "lenses", "shapes"]);
     expect(run.summaries[0]).toMatchObject({ ended: "failed" });
     expect(run.summaries[0]!.why).toContain("Observation trip");
-    expect(run.character).toMatchObject({ map: 305, auto: "on" });
+    expect(run.character).toMatchObject({ map: 300, auto: "off" });
   });
 
   test("buys that do not go through do not stop the layout", async () => {
@@ -241,7 +241,7 @@ describe("a job that fails", () => {
     await runResearchAuto(run.deps);
     expect(run.summaries[0]).toMatchObject({ lensesMoved: 0 });
     expect(run.summaries[0]!.shapesMoved).toBeGreaterThan(0);
-    expect(run.character).toMatchObject({ map: 251, auto: "on" });
+    expect(run.character).toMatchObject({ map: 300, auto: "off" });
   });
 
   test("comes back after 5 minutes, doubling to 60, and at 5 again after a good Run", async () => {
@@ -250,7 +250,7 @@ describe("a job that fails", () => {
     const waits = [];
     for (let runs = 0; runs < 6; runs++) {
       waits.push((await waitOf(run)) / MINUTE);
-      expect(run.character).toMatchObject({ map: 251, auto: "on" });
+      expect(run.character).toMatchObject({ map: 300, auto: "off" });
     }
     expect(waits).toEqual([5, 10, 20, 40, 60, 60]);
     run.state.deskIsGone = false;
@@ -494,51 +494,25 @@ describe("a Research Cycle that ends where it is", () => {
     return run;
   };
 
-  test("Frozen Frames bring it back after a minute, and then the character goes home", async () => {
+  test("after Frozen Frames it looks again in a minute, and works on from the town", async () => {
     const run = breaking(() => new FrozenFrames("nothing changes"));
     expect(await waitOf(run)).toBe(MINUTE);
     expect(run.character).toMatchObject({ map: 300, auto: "off" });
     expect(run.summaries[0]).toMatchObject({ ended: "frozen" });
-    expect(run.auto.state()!.leftFrom).toBe(251);
     await run.later(MINUTE);
     await runResearchAuto(run.deps);
-    expect(run.character).toMatchObject({ map: 251, auto: "on" });
-    expect(run.auto.state()!.leftFrom).toBeNull();
+    expect(run.summaries.at(-1)).toMatchObject({ ended: "done" });
+    expect(run.character.teleportedTo).toEqual([300]);
   });
 
-  test("the way back is not forgotten while no newer Save comes", async () => {
-    const run = breaking(() => new FrozenFrames("nothing changes"));
-    await runResearchAuto(run.deps);
-    run.saves.length = 0;
-    // The Save still has it at home.
-    await runResearchAuto(run.deps);
-    expect(run.character).toMatchObject({ map: 251, auto: "on" });
-  });
-
-  test("AUTO is put right too when its own map is the town", async () => {
-    const run = sim({ points: 0, map: 300 });
-    const { drag } = run.deps.game;
-    run.deps.game.drag = async () => {
-      run.deps.game.drag = drag;
-      throw new FrozenFrames("nothing changes");
-    };
-    await runResearchAuto(run.deps);
-    expect(run.character.auto).toBe("off");
-    expect(run.auto.state()!.leftFrom).toBeNull();
-    await run.later(MINUTE);
-    await runResearchAuto(run.deps);
-    expect(run.character).toMatchObject({ map: 300, auto: "on" });
-  });
-
-  test("a stop sends nothing more, and the page has the map it came from", async () => {
+  test("a stop sends nothing more", async () => {
     const run = breaking(() => new OperationCancelledError());
     await expect(runResearchAuto(run.deps)).rejects.toThrow(
       OperationCancelledError
     );
     expect(run.character).toMatchObject({ map: 300, auto: "off" });
     expect(run.summaries[0]).toMatchObject({ ended: "stopped" });
-    expect(run.auto.state()).toMatchObject({ leftFrom: 251, running: null });
-    expect(run.auto.stranded()).toBeNull();
+    expect(run.auto.state()).toMatchObject({ running: null });
   });
 });
 

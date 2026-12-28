@@ -13,7 +13,6 @@ import type { SaveSnapshot } from "../../../save/save-holder";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { FrozenFrames } from "../../_shared/back-off";
 import { runShapes } from "./shapes";
-import { seeWayHome } from "./testing/game-sim";
 import { createShapeSim, type ShapeSimOptions } from "./testing/shape-sim";
 
 const RESEARCH = parseResearch(sampleSave)!;
@@ -121,9 +120,9 @@ describe("a Run", () => {
       1
     );
     expect(run.character).toMatchObject({
-      map: 251,
-      auto: "on",
-      teleportedTo: [300, 251],
+      map: 300,
+      auto: "off",
+      teleportedTo: [300],
     });
     expect(run.state.open).toBe(false);
     expect(warnings(run)).toEqual([]);
@@ -134,7 +133,7 @@ describe("a Run", () => {
     const run = sim();
     await runShapes(run.deps);
     await runShapes(run.deps);
-    expect(run.character.teleportedTo).toHaveLength(2);
+    expect(run.character.teleportedTo).toHaveLength(1);
     expect(run.logs.at(-1)).toContain("every Grid shape is where the plan");
   });
 
@@ -156,7 +155,7 @@ describe("a Run", () => {
     await expect(runShapes(closed.deps)).rejects.toThrow("ADJUST SHAPES");
     expect(closed.drags()).toEqual([]);
     expect(closed.state.squaresPressed).toBe(0);
-    expect(closed.character).toMatchObject({ map: 251, auto: "on" });
+    expect(closed.character).toMatchObject({ map: 300, auto: "off" });
   });
 
   test("moves nothing before a Save written after it began", async () => {
@@ -164,7 +163,7 @@ describe("a Run", () => {
     run.saves.length = 0;
     await expect(runShapes(run.deps)).rejects.toThrow("no newer Save");
     expect(run.drags()).toEqual([]);
-    expect(run.character.map).toBe(251);
+    expect(run.character.map).toBe(300);
   });
 
   test("ends with the reason when no Grid shape is owned", async () => {
@@ -200,7 +199,7 @@ describe("a Run", () => {
     // Nothing is measured by a number that is not there.
     expect(run.drags()).toHaveLength(1);
     await runShapes(run.deps);
-    expect(run.character.teleportedTo).toHaveLength(2);
+    expect(run.character.teleportedTo).toHaveLength(1);
   });
 });
 
@@ -276,14 +275,14 @@ describe("a drag the game does not play as sent", () => {
     const run = known({ drags: Array.from({ length: 6 }, () => "lost") });
     run.saves.push(60_000);
     await expect(runShapes(run.deps)).rejects.toThrow("3 drags did not bring");
-    expect(run.character).toMatchObject({ map: 251, auto: "on" });
+    expect(run.character).toMatchObject({ map: 300, auto: "off" });
   });
 
   test("with no Save after it leaves the Grid shapes as they are", async () => {
     const run = known({ drags: ["lost", "lost", "lost"] });
     await expect(runShapes(run.deps)).rejects.toThrow("no newer Save came");
     expect(run.drags()).toHaveLength(3);
-    expect(run.character.map).toBe(251);
+    expect(run.character.map).toBe(300);
   });
 });
 
@@ -316,7 +315,7 @@ describe("a rate that is not the predicted one", () => {
     expect(run.logs.join()).toContain("the formula is off");
     expect(run.owners()).toEqual(OWNERS);
     expect(run.memory.outside(CHARACTER)).toBeNull();
-    expect(run.character.map).toBe(251);
+    expect(run.character.map).toBe(300);
   });
 });
 
@@ -337,7 +336,7 @@ describe("a screen that does not say what it should", () => {
     await runShapes(run.deps);
     expect(run.logs.join()).toContain("does not say where it lies");
     expect(run.owners()).toEqual(OWNERS);
-    expect(run.character).toMatchObject({ map: 251, auto: "on" });
+    expect(run.character).toMatchObject({ map: 300, auto: "off" });
   });
 
   test("a press the game loses is sent again", async () => {
@@ -409,17 +408,17 @@ describe("a character that arrives far from the desk", () => {
     expect(run.where()).toEqual(names(HOME));
     expect(run.drags()).toHaveLength(2);
     expect(run.character).toMatchObject({
-      map: 301,
-      auto: "on",
-      teleportedTo: [300, 301],
+      map: 300,
+      auto: "off",
+      teleportedTo: [300],
     });
   });
 
-  test("moves nothing and comes back when no walk shows it", async () => {
+  test("moves nothing when no walk shows it", async () => {
     const run = sim({ map: 301, stepsToDesk: 100 });
     await expect(runShapes(run.deps)).rejects.toThrow("not in view");
     expect(run.drags()).toEqual([]);
-    expect(run.character).toMatchObject({ map: 301, auto: "on" });
+    expect(run.character).toMatchObject({ map: 300, auto: "off" });
   });
 });
 
@@ -493,13 +492,6 @@ test("the Additive part is measured again when the multiplier has moved", async 
   );
 });
 
-const OWN_MAP = {
-  character: CHARACTER,
-  map: 251,
-  end: 251,
-  auto: "on" as const,
-};
-
 describe("a stop", () => {
   test("acts at once, and the next Run goes on from there", async () => {
     let sent = 0;
@@ -510,9 +502,7 @@ describe("a stop", () => {
         }
       },
     });
-    const way = seeWayHome(run.deps);
     await expect(runShapes(run.deps)).rejects.toThrow(OperationCancelledError);
-    expect(way).toEqual({ left: [OWN_MAP], isBack: false });
     expect(run.state.open).toBe(true);
     expect(run.logs.join()).toContain("stopped with the character on");
     expect(run.logs.join()).toContain("1 moves of the plan are left");
@@ -520,7 +510,6 @@ describe("a stop", () => {
 
     run.saves.push(60_000, 60_000);
     await runShapes(run.deps);
-    expect(way.isBack).toBe(true);
     expect(run.where()).toEqual(names(HOME));
     expect(run.owners()).toEqual(OWNERS);
   });

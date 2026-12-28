@@ -9,10 +9,9 @@ describe("isMode", () => {
 });
 
 describe("isAutoItem", () => {
-  it("is Auto's also while it stops at home", () => {
+  it("is Auto's also while it stops after its Cycle", () => {
     expect(isAutoItem(["auto", {}])).toBe(true);
     expect(isAutoItem(["last"])).toBe(true);
-    expect(isAutoItem(["home"])).toBe(false);
     expect(isAutoItem(["merge", {}])).toBe(false);
   });
 });

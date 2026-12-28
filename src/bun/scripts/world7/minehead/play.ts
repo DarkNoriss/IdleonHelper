@@ -1,19 +1,20 @@
-// The `play` mode (#569): from the character's map to the World 7 town, all
-// daily tries one after another, and back. It buys nothing. Every number a
+// The `play` mode (#569): in the World 7 town, all daily tries one after
+// another. It buys nothing. Every number a
 // game is started by is read from the tabs; without one of them no try is
 // spent.
 
 import { triesLeftNow } from "@/shared/minehead/due";
 import { startGame } from "@/shared/minehead/game";
 import { OPPONENTS } from "@/shared/minehead/tables";
+import type { Whereabouts } from "@/types/whereabouts";
+import type { RunSave } from "../../../save/run-save";
+import type { SaveSnapshot } from "../../../save/save-holder";
 import { NEWER_SAVE_MS } from "../../_shared/away/away";
-import { type AwayDeps, goAway } from "../../_shared/away/go-away";
 import {
-  isLeft,
-  type JourneyDeps,
-  journeyOf,
-} from "../../_shared/away/journey";
-import type { BackFromBefore } from "../../_shared/away/way-home";
+  type AwayDeps,
+  goAway,
+  whereaboutsNow,
+} from "../../_shared/away/go-away";
 import { reachState } from "../../_shared/reach-state";
 import { lookForGame } from "../../_shared/unfinished-game";
 import { type FinishDeps, finishGame, playToEnd } from "./finish";
@@ -39,17 +40,21 @@ import {
 } from "./tab-numbers";
 
 export type PlayDeps = Omit<FinishDeps, "account" | "planning"> &
-  AwayDeps &
-  JourneyDeps & {
+  AwayDeps & {
+    save: RunSave;
+    /** The character in play and where it is by a Save, or why the Save does
+     *  not say. */
+    savedOf: (
+      snapshot: SaveSnapshot
+    ) => { character: number; whereabouts: Whereabouts } | string;
     account: () => MineheadSavedNow | string;
     planning: () => Pick<MineheadPlanning, "forGame" | "chance">;
-    /** What a Run does first after one that was cut off; null when it ends
-     *  there. */
-    beforeMode: () => Promise<BackFromBefore | null>;
+    /** Waits for a Save of a restarted game; false when none came. */
+    hasNewSave: () => Promise<boolean>;
   };
 
 /** What playing in the town needs: its way there is another's. */
-export type TownDeps = Omit<PlayDeps, "beforeMode" | "clearScreen" | "left"> & {
+export type TownDeps = Omit<PlayDeps, "hasNewSave" | "clearScreen"> & {
   /** Asked before each START with what the tabs show, and how the game before
    *  it ended, "first" for none. True: the tabs are to be read again. */
   beforeGame?: (shown: Shown, last: LastEnd) => Promise<boolean>;
@@ -90,31 +95,18 @@ export const playAll = async (deps: PlayDeps): Promise<void> => {
     ...deps,
     planning: () => deps.planning().forGame(),
   });
-  const before = await deps.beforeMode();
-  if (before === null) {
+  if (!(await deps.hasNewSave())) {
     return;
   }
-  const journey = journeyOf(deps, before, () => nothingToPlay(deps));
-  const reason = typeof journey === "string" ? journey : nothingToPlay(deps);
+  const reason = nothingToPlay(deps);
   if (reason !== null) {
     log("info", `no game is played: ${reason}`);
-  }
-  if (
-    typeof journey === "string" ||
-    (reason !== null && !isLeft(deps, journey.character))
-  ) {
     return;
   }
-  const stays = await goAway({ ...deps, ...before }, journey, async (away) => {
-    if (nothingToPlay(deps) !== null) {
-      return;
-    }
+  await goAway(deps, { whereabouts: whereaboutsNow(deps) }, async (away) => {
     await away.goToTown();
     await playInTown(deps, startedAt);
   });
-  if (stays !== null) {
-    log("warn", `no game is played: ${stays}`);
-  }
 };
 
 /** Why no game can be started, by what is known without a look; null when one

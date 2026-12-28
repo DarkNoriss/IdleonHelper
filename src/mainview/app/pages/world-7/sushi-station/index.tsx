@@ -11,10 +11,10 @@ import type { SushiMode } from "@/types/scripts";
 import { Advisor, type AdvisorButtonsContext } from "./advisor";
 import { isAutoItem, isMode, SUSHI_SCRIPT_ID } from "./auto-item";
 import { useRecentCycles } from "./sessions";
+import { StopAutoButton } from "./stop-auto-button";
 import { useAutoSessions } from "./use-auto-sessions";
 import { useDoublerRanking } from "./use-doubler-ranking";
 import { useNextSteps } from "./use-next-steps";
-import { WayHomeButtons } from "./way-home-buttons";
 
 const SCRIPT_ID = SUSHI_SCRIPT_ID;
 
@@ -83,7 +83,7 @@ const ModeButtons = ({ buys, windOwned, planning }: AdvisorButtonsContext) => {
           small
         />
       </DisabledHint>
-      <WayHomeButtons />
+      <StopAutoButton />
     </>
   );
 };

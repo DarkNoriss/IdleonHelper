@@ -65,22 +65,14 @@ export const putAutoBack = async ({
   game,
   token,
   before,
-  leavesAuto,
 }: Arrival & {
   before: KeptCharacter["auto"];
-  leavesAuto: () => boolean;
 }): Promise<void> => {
   let was = `AUTO was ${before ?? "unknown"} in the Frame of the proof`;
   try {
     was += `, ${await readAuto(game)} on arrival`;
     if (before !== "on") {
       logger.log(`game restart: ${was}; it is left as it is`);
-      return;
-    }
-    if (leavesAuto()) {
-      logger.log(
-        `game restart: ${was}; the Run that kept its way home sets it when it has brought the character home`
-      );
       return;
     }
     await keepAuto(

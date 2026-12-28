@@ -97,11 +97,10 @@ export const SUSHI_MODES: readonly SushiMode[] = [
   "wind",
   "park",
   "upgrade",
-  "home",
   "last",
 ];
 /** The modes that work in the station once. */
-export type ManualMode = Exclude<SushiMode, "auto" | "home" | "last">;
+export type ManualMode = Exclude<SushiMode, "auto" | "last">;
 
 /**
  * Auto's confirmed purchases laid over the Save, kept across Runs (an Auto
@@ -227,8 +226,8 @@ export type ModeRun = {
   /** Asked before the first input: throws while an unfinished Minehead game
    *  stands (ADR 0075). */
   noGameStands?: () => Promise<void>;
-  /** Takes the character to the station's town and back, as for a Cycle (#753,
-   *  ADR 0117); absent, it stands in the town already, and stays. */
+  /** Takes the character to the station's town, as for a Cycle (ADR 0111);
+   *  absent, it stands in the town already. */
   trip?: CycleTrip;
 };
 

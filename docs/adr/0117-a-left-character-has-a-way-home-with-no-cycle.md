@@ -1,5 +1,7 @@
 # A left character has a way home with no Cycle, and Auto can stop at home
 
+Status: the way home is superseded by ADR 0111. "Stop at home" stands as "stop after this Cycle": how the **Queue** ends the **Auto** is as written here, but its last **Run** sends nothing.
+
 _#753. Extends ADR 0115 (a Sushi **Cycle** brings the character back to its map) and uses its record (ADR 0110)._
 
 ADR 0115 brings the character home at the end of each **Cycle** and keeps a record when a stop cuts one off. Its live check showed what was missing: under the **Fill hold** the next **Cycle** starts within a second, so a stop by hand lands in it and leaves the character in the World 7 town with AUTO off. Only another **Cycle** brought it home. The one-use modes (merge, wind, park, upgrade) went to the town and stayed there, with no record.

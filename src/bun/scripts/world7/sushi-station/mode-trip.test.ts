@@ -1,4 +1,4 @@
-// The one-use modes make a Cycle's trip (#753, ADR 0117). The trip itself is
+// The one-use modes make a Cycle's trip (#753, ADR 0111). The trip itself is
 // tested in trip.test.ts.
 
 import { afterAll, expect, test } from "bun:test";

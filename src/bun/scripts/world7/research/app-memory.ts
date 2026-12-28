@@ -1,18 +1,11 @@
-// What Research keeps while the app runs and over a restart of it, one of each
-// for the app. The parts
+// What Research keeps while the app runs, one of each for the app. The parts
 // the Research page shows are published as they change.
 
-import { join } from "node:path";
-import { Utils } from "electrobun/bun";
 import { saveHolder } from "../../../save/save-holder";
-import { getState, setState } from "../../../state-hub";
+import { setState } from "../../../state-hub";
 import { logger } from "../../../utils/index";
+import { createAfterRestart } from "../../_shared/away/after-restart";
 import type { AwayLog } from "../../_shared/away/away";
-import {
-  createKeptStranded,
-  LEFT_CHARACTER_FILE,
-} from "../../_shared/away/kept-stranded";
-import { createAfterRestart } from "./after-restart";
 import { createBuyMemory } from "./buy-memory";
 import { createLensMemory } from "./lens-memory";
 import { createTripMemory } from "./memory";
@@ -39,22 +32,7 @@ export const memories: Memories = {
   ),
 };
 
-/** The character that Research Auto left off its map, in
- *  `<userData>/research`. */
-export const researchLeft = createKeptStranded({
-  file: () => join(Utils.paths.userData, "research", LEFT_CHARACTER_FILE),
-  log,
-});
-
 export const researchAfterRestart = createAfterRestart({
   memories: Object.values(memories),
   latest: saveHolder.latest,
-  queue: () => getState("queue").queue,
-  log,
 });
-
-/**
- * Whether a Research Run that was cut off kept its way home. Its next Run sets
- * AUTO as it was before the trip, so a Game restart leaves AUTO alone (#461).
- */
-export const researchKeepsWayHome = researchAfterRestart.keepsWayHome;

@@ -83,8 +83,6 @@ export type GameRestartDeps = {
   publish: (restarting: RestartingGame) => void;
   publishSwitch: (isOn: boolean) => void;
   addNotice: (notice: NewFreezeNotice) => void;
-  /** Whether a Script that starts over will set AUTO itself (#461). */
-  leavesAuto: () => boolean;
   /** Where a Run's Kept Frames go; they show names and stay on this PC. */
   keptFrameDir: (runId: string) => string;
 };
@@ -217,7 +215,6 @@ export const createGameRestart = (deps: GameRestartDeps) => {
       control,
       progress,
       falseProofs: deps.falseProofs,
-      leavesAuto: deps.leavesAuto,
       keptFrameDir: deps.keptFrameDir,
       beforeClose: () => engine().cutOff({ frozeAt: since, adhoc: true }),
       onStep: (step) => {

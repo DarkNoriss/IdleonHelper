@@ -1,5 +1,5 @@
-// "stop at home" while the Daily Auto asks for the Sushi Station's step (#753,
-// ADR 0117): the real last Run, in the app of the Daily Auto's tests, whose
+// "stop after this Cycle" while the Daily Auto asks for the Sushi Station's step (#753,
+// ADR 0111): the real last Run, in the app of the Daily Auto's tests, whose
 // Queue is wired as the app's own (`createAutosQueue`).
 
 import { afterAll, describe, expect, mock, test } from "bun:test";
@@ -96,7 +96,7 @@ test("a step whose Cycle froze after the press can be asked for again", async ()
   expect(ran.slice(0, 2)).toEqual(["bake auto", "bake last"]);
   expect(onDisk().day!.steps.bake).toMatchObject({
     state: "failed",
-    why: expect.stringContaining("stopped at home"),
+    why: expect.stringContaining("stopped after this Cycle"),
     mayTryAgain: true,
   });
 });

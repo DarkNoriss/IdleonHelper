@@ -2,7 +2,6 @@ import { hoursAndMinutes } from "@/lib/hours-and-minutes";
 import type { ResearchCycleLine } from "@/shared/research/cycle-summary";
 import { isLayoutStopped } from "@/shared/research/due-now";
 import { OBSERVATIONS, SQUARES, squareAt } from "@/shared/research/tables";
-import { GAME_MAPS } from "@/shared/research/world-map";
 import type { ResearchAutoState } from "@/types/scripts";
 import { type AutoView, investmentOf } from "./auto-view";
 import { count } from "./words";
@@ -28,13 +27,12 @@ const DOES: Record<NonNullable<ResearchAutoState["running"]>, string> = {
   buy: "buys Grid squares",
   lenses: "places the Lenses",
   shapes: "places the Grid shapes",
-  home: "brings the character back",
 };
 
 /** What it does now, or when it looks again. */
 export const autoText = ({ isOn, state }: AutoView): string => {
   if (!isOn) {
-    return "off. Started, it does each job below once it is due, by itself, and comes back: it uses the rolls, spends the Research Points and changes the layout";
+    return "off. Started, it does each job below once it is due, by itself: it uses the rolls, spends the Research Points and changes the layout";
   }
   if (state === null || (state.running === null && state.nextLookAt === null)) {
     return "on: waits for its turn in the Queue";
@@ -87,12 +85,6 @@ export const autoNotes = (view: AutoView, now: number): AutoNote[] => {
     add(
       "warn",
       `The last Run went wrong, and it tries again: ${state.failure}`
-    );
-  }
-  if (state?.leftFrom != null) {
-    add(
-      "warn",
-      `Research Auto took the character from ${GAME_MAPS.get(state.leftFrom)?.name ?? `map ${state.leftFrom}`} and did not bring it back${isOn ? ": it does with the next Run" : ""}`
     );
   }
   add("info", investmentText(view, now));

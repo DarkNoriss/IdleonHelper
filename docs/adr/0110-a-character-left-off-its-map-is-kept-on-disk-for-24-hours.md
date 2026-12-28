@@ -1,5 +1,7 @@
 # A character left off its map is kept on disk, and brought home for 24 hours
 
+Status: superseded by ADR 0111.
+
 _#723, relates to #673. Amends ADR 0051 (what Research keeps over a restart of the app) and ADR 0091 (Autos come back after an app start)._
 
 **Research Auto** and **Minehead Auto** take the character off its map with AUTO off and bring it back at the end of their **Cycle**. Where it belongs and whether AUTO was on was known only to the running app. Since ADR 0091 an Auto comes back by itself after the app died, and its first Cycle would take the desk's map for the character's own and leave it there, AUTO off, for good.

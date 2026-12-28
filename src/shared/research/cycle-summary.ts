@@ -7,7 +7,7 @@ import type { OutsideMultiplier, SavedAccount } from "./rules";
 
 export type CycleEnd =
   | "done"
-  /** A job failed, or the way home did. */
+  /** A job failed, or the trip did. */
   | "failed"
   | "frozen"
   | "stopped";

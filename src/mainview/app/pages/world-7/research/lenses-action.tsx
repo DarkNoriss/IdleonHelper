@@ -34,7 +34,7 @@ export const LensesAction = ({
       only the Optical Monocles are placed for later. Research Auto places every
       Lens for the next 30 days, which can cost EXP at first; pressing this ends
       that until its next plan. It takes the active character to the World 7
-      town and brings it back
+      town, where it stays with AUTO off
     </span>
   </div>
 );

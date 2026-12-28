@@ -364,7 +364,7 @@ The Sushi Station **Script** mode that plays the whole minigame for the player, 
 _Avoid_: Autopilot, bot
 
 **Cycle**:
-One **Run** of **Auto**: take the character to the World 7 town, open the station, shop, **Cook**, **Merge**, park, pick the time of the next **Cycle** from what will next be worth doing, and bring the character back to its map with AUTO as it was. When the next **Cycle** is due within 5 minutes and nothing else in the Queue has its turn before it, the character stays in the town, and a later **Cycle** brings it back (ADR 0116).
+One **Run** of **Auto**: take the character to the World 7 town if it is not there, put AUTO off, open the station, shop, **Cook**, **Merge**, park, pick the time of the next **Cycle** from what will next be worth doing, and close the station. The character stays in the town (ADR 0111).
 _Avoid_: Loop, tick, session
 
 **Cycle summary**:
@@ -379,13 +379,9 @@ _Avoid_: Run (that is one **Cycle**), stint
 What **Auto** publishes of the **Cycle** it is playing, or the one that just ended: the steps it planned from the screen at the **Cycle**'s start, each done, now, next or skipped, its latest log line, its **Cook** and **Merge** counts, and, once the **Cycle** ends, the steps it ended with. Kept in memory only; while **Auto**'s **Queue item** is in the Queue the **Advisor** shows it in place of the plan from the **Save**.
 _Avoid_: Live plan, live state, progress
 
-**Left character**:
-A character that a **Run** of the Sushi Station took off its map and did not bring back, because it was stopped or could not, or because it stays in the town for the next **Cycle** (ADR 0116). Where it belongs and what AUTO was are kept for 24 hours, and the way home follows that: by the next **Cycle**, or by the page's "home", which plays nothing.
-_Avoid_: Stranded character (**Stranded sushi** is something else), lost character
-
-**Stop at home**:
-Ending **Auto** without cutting its **Cycle** off: no other **Cycle** starts, and one last **Run** brings the character home if the **Cycle** did not. The **Queue item** ends with that **Run**, also when it fails: the **Left character** is kept then, and the page's "home" tries again. A plain stop ends the **Run** at once, with no more input, and can leave a **Left character**.
-_Avoid_: Soft stop, graceful stop
+**Stop after this Cycle**:
+Ending **Auto** without cutting its **Cycle** off: the one it plays goes to its end, and no other starts. A plain stop ends the **Run** at once, with no more input.
+_Avoid_: Stop at home, soft stop, graceful stop
 
 **Advisor**:
 The page that tells the player what limits their Sushi Station now and what to do next, without clicking anything. Its body is **Auto**'s next steps in order, each with its reason in the words of **Auto**'s log, and under them the **Board** with a now / **Parked layout** toggle and the **Auto session**.
@@ -458,7 +454,7 @@ The mode of the Minehead **Script** that does all of its jobs in turn, one **Min
 _Avoid_: Auto (alone), Minehead bot
 
 **Minehead Cycle**:
-One **Run** of **Minehead Auto** in which something was due: an **unfinished game**, the buying of **Minehead upgrades** and the **daily tries**, and then the way back to the character's map. A **Run** that finds nothing due is not one, and sends no input, unless an earlier **Run** left the character off its map: then it brings it back. **Cycle** alone always means the Sushi Station's.
+One **Run** of **Minehead Auto** in which something was due: an **unfinished game**, the buying of **Minehead upgrades** and the **daily tries**. The character stays in the World 7 town after it (ADR 0111). A **Run** that finds nothing due is not one, and sends no input. **Cycle** alone always means the Sushi Station's.
 _Avoid_: Cycle (alone), visit, daily run
 
 **Minehead session**:
@@ -540,7 +536,7 @@ The mode of the Research **Script** that does all of its jobs in turn, one **Res
 _Avoid_: Auto (alone), Research bot
 
 **Research Cycle**:
-One **Run** of **Research Auto** in which something was due: the **Observation trip**, the buys, the **Lenses** and the **Grid shapes**, and then the way back to the character's map. A **Run** that finds nothing due sends no input and is not one. **Cycle** alone always means the Sushi Station's.
+One **Run** of **Research Auto** in which something was due: the **Observation trip**, the buys, the **Lenses** and the **Grid shapes**. The character stays where the last of them was done (ADR 0111). A **Run** that finds nothing due sends no input and is not one. **Cycle** alone always means the Sushi Station's.
 _Avoid_: Cycle (alone), visit, daily run
 
 **Investment**:

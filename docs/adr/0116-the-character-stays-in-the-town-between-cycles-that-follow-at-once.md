@@ -1,5 +1,7 @@
 # The character stays in the town between Cycles that follow at once
 
+Status: superseded by ADR 0111.
+
 _#758. Amends ADR 0115 (a Sushi **Cycle** brings the character back to its map)._
 
 ADR 0115 brings the character home after every **Cycle**. The live check of it (2026-12-26, three **Runs** on main f05d839f) showed what that costs under the **Fill hold**, where the next **Cycle** is due at once:

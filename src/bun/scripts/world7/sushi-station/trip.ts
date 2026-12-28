@@ -1,61 +1,36 @@
-// The way of a Cycle to the World 7 town and back (#740, ADR 0115): the
-// character ends on its own map with AUTO as it was, by the same go-away as
+// The way of a Run to the World 7 town (#740, ADR 0111): there only when the
+// character is not there already, and no way back. The same go-away as that of
 // Research and Minehead.
 
-import { type Away, type AwayDeps, goAway } from "../../_shared/away/go-away";
 import {
-  beforeTrip,
-  type BeforeTripDeps,
-  CharacterIsAway,
-  type JourneyDeps,
-  journeyOf,
-} from "../../_shared/away/journey";
-import type { BackFromBefore } from "../../_shared/away/way-home";
+  type AwayDeps,
+  goAway,
+  whereaboutsNow,
+} from "../../_shared/away/go-away";
 
-/** Plays the work in the World 7 town and brings the character back, unless the
- *  work says that it stays (ADR 0116). What the work throws is thrown again; so
- *  is why there is no trip, with nothing played. */
-export type CycleTrip = (
-  work: (stays: Away["stays"]) => Promise<void>
-) => Promise<void>;
+/** Plays the work in the World 7 town and closes the station; the character
+ *  stays there. What the work throws is thrown again; so is why there is no
+ *  trip, with nothing played. */
+export type CycleTrip = (work: () => Promise<void>) => Promise<void>;
 
-/** What the log adds when a Run stops with the character off its map. */
-export const WAY_HOME_TEXT =
-  '"home" on the Sushi Station page brings it back, and so does the next Cycle';
-
-export type CycleTripDeps = Omit<AwayDeps, keyof BackFromBefore> &
-  JourneyDeps &
-  BeforeTripDeps & {
-    /** Why this character is not this Script's to move: another one has it off
-     *  its map. null when it is. */
-    awayFor: (character: number) => string | null;
+export type CycleTripDeps = AwayDeps &
+  Parameters<typeof whereaboutsNow>[0] & {
+    /** Waits for a Save of a restarted game; false when none came. */
+    hasNewSave: () => Promise<boolean>;
   };
 
 export const createCycleTrip =
   (deps: CycleTripDeps): CycleTrip =>
   async (work) => {
-    const back = await beforeTrip(deps);
-    if (back === null) {
+    if (!(await deps.hasNewSave())) {
       throw new Error("no Save came since the game is back");
     }
-    const journey = journeyOf(deps, back, () => null);
-    if (typeof journey === "string") {
-      throw new Error(journey);
-    }
-    journey.left = () => WAY_HOME_TEXT;
-    const away = deps.awayFor(journey.character);
-    if (away !== null) {
-      throw new CharacterIsAway(away);
-    }
-    const noTrip = await goAway(
-      { ...deps, ...back },
-      journey,
-      async ({ goToTown, stays }) => {
+    await goAway(
+      deps,
+      { whereabouts: whereaboutsNow(deps) },
+      async ({ goToTown }) => {
         await goToTown();
-        await work(stays);
+        await work();
       }
     );
-    if (noTrip !== null) {
-      throw new Error(noTrip);
-    }
   };

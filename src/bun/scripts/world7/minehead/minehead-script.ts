@@ -18,10 +18,8 @@ import {
 } from "../../define-script";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { closePanels } from "../../game-nav/world-map";
-import { awayForMinehead } from "../who-has-character";
 import { mineheadCycles } from "./app-cycles";
 import {
-  leftCharacter,
   log,
   mineheadAfterRestart,
   mineheadAuto,
@@ -95,8 +93,7 @@ export default defineScript<MineheadArgs, AutoResult | undefined>({
   // It looks what stands before it does anything, and what is left of the tries
   // before each game.
   startsOver: always,
-  onCutOff: ([mode], { itemId, startsOver }) => {
-    mineheadAfterRestart.cutOff(itemId, startsOver);
+  onCutOff: ([mode], { itemId }) => {
     if (mode === "auto") {
       // It can have returned all the same
       keepCycle(itemId);
@@ -113,7 +110,6 @@ export default defineScript<MineheadArgs, AutoResult | undefined>({
     if (character === "other") {
       mineheadMemory.otherCharacter();
     }
-    mineheadAfterRestart.characterBack(character);
   },
   run: async ({ game, token, save, args }) => {
     const runId = runContext.getStore()?.runId ?? null;
@@ -149,12 +145,7 @@ export default defineScript<MineheadArgs, AutoResult | undefined>({
     };
     const finish = () =>
       finishGame({ ...deps, planning: () => planning().forGame() });
-    const beforeMode = () =>
-      mineheadAfterRestart.beforeMode(runId ?? "", {
-        ...deps,
-        save,
-        clearScreen,
-      });
+    const hasNewSave = () => mineheadAfterRestart.hasNewSave({ ...deps, save });
     try {
       switch (args[0]) {
         case "auto": {
@@ -173,14 +164,11 @@ export default defineScript<MineheadArgs, AutoResult | undefined>({
                   mineheadMemory.currencyAhead()
                 ),
               clearScreen,
-              beforeMode,
-              keepWayHome: () => mineheadAfterRestart.cutOff(runId ?? "", true),
-              left: leftCharacter,
+              hasNewSave,
               untouched: untouchedUpgrades,
               auto: mineheadAuto,
               sessionId,
               switches: { ...ALL_JOBS, ...args[1] },
-              awayFor: awayForMinehead,
               isGameFrozen,
               keepCycle: (summary) => {
                 endedCycles.set(sessionId, summary);
@@ -202,8 +190,7 @@ export default defineScript<MineheadArgs, AutoResult | undefined>({
             save,
             savedOf,
             clearScreen,
-            beforeMode,
-            left: leftCharacter,
+            hasNewSave,
           });
           return undefined;
         case "buy":
@@ -214,9 +201,8 @@ export default defineScript<MineheadArgs, AutoResult | undefined>({
               savedOf: (snapshot) =>
                 savedForBuys(snapshot, mineheadMemory.levelsAhead()),
               untouched: untouchedUpgrades,
-              left: leftCharacter,
               finish,
-              beforeMode,
+              hasNewSave,
               clearScreen,
             },
             args[1]

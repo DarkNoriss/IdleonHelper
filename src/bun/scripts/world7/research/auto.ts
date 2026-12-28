@@ -1,7 +1,7 @@
 // Research Auto (#420, #372): looks at the Save, and when something is due
-// plays one Research Cycle: plan, Observation trip, World 7 town, buys, Lenses,
-// Grid shapes, and back to the character's map. It then says when to look
-// again. The jobs are those of the one-use modes, with one plan for all.
+// plays one Research Cycle: plan, Observation trip, World 7 town, buys, Lenses
+// and Grid shapes. The character stays where the work was (ADR 0111). It then
+// says when to look again. The jobs are those of the one-use modes, with one plan for all.
 //
 // A job that fails does not stop the ones after it, unless they need a Save
 // that shows what it did. A stop and Frozen Frames end it where it is.
@@ -51,7 +51,6 @@ import type { ResearchBuy } from "../../../../types/scripts";
 import type { RunSave } from "../../../save/run-save";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { endsHere } from "../../_shared/away/go-away";
-import type { BackFromBefore } from "../../_shared/away/way-home";
 import { FrozenFrames } from "../../_shared/back-off";
 import type { AutoResult, WorkEnd } from "../../define-script";
 import type { AutoMemory } from "./auto-memory";
@@ -86,9 +85,6 @@ export type AutoDeps = VisitDeps & {
     answer: PlanAnswer,
     savedAt: number | null
   ) => void;
-  /** Why this character is not this Script's to move: another one has it off its
-   *  map. null when it is. */
-  awayFor: (character: number) => string | null;
   /** Whether Windows is locked; null when it cannot be told. */
   isLocked: () => Promise<boolean | null>;
   keep: (summary: ResearchCycleSummary) => void;
@@ -115,8 +111,6 @@ const JOBS = Object.keys(JOB_NAMES) as ResearchJob[];
 const MINUTE_MS = 60_000;
 /** Without a Save that says where Research stands. */
 const NO_SAVE_WAIT_MS = 5 * MINUTE_MS;
-/** While another Script has the character: its next Run brings it back. */
-const AWAY_WAIT_MS = 5 * MINUTE_MS;
 /** At the start of the app, until the first Save of its own comes. */
 const CACHED_WAIT_MS = MINUTE_MS;
 /** A find on the last roll of the day shows in the next Save. */
@@ -134,54 +128,25 @@ const failedWork = (why: string, mayTryAgain = true): WorkEnd => ({
 /** Points can come in while they are spent (square 50). */
 const BUY_ROUNDS = 3;
 
-/**
- * What comes before each Run of Auto (#457): `beforeMode` waits for a Save of
- * the restarted game and brings home a character that a cut-off Run left. When
- * either does not come about, Auto comes back for it like after any failure.
- */
+/** What comes before each Run of Auto: a Save of the restarted game (#457). Null
+ *  when the Run goes on; else Auto comes back for it like after any failure. */
 export const beforeAuto = async (
-  {
-    auto,
-    sessionId,
-    log,
-    now,
-    keepWayHome,
-  }: Pick<AutoDeps, "auto" | "sessionId" | "log" | "now"> & {
-    /** The next Run brings the character home. */
-    keepWayHome: () => void;
-  },
-  beforeMode: () => Promise<BackFromBefore | null>
-): Promise<{ before: BackFromBefore } | AutoResult> => {
+  { auto, sessionId, now }: Pick<AutoDeps, "auto" | "sessionId" | "now">,
+  hasNewSave: () => Promise<boolean>
+): Promise<AutoResult | null> => {
   auto.begin(sessionId);
-  const comeBack = (at: number, failure: string): AutoResult => {
-    keepWayHome();
-    auto.ends(at, failure);
-    return { nextRunAt: at, work: failedWork(failure) };
-  };
   try {
-    const before = await beforeMode();
-    if (before === null) {
-      return comeBack(
-        now() + NO_SAVE_WAIT_MS,
-        "no Save came since the game is back"
-      );
+    if (await hasNewSave()) {
+      return null;
     }
-    if (before.broughtTo !== undefined) {
-      auto.strand(null);
-    }
-    return { before };
   } catch (error) {
-    if (error instanceof OperationCancelledError) {
-      auto.stoppedBeforeMode();
-      auto.ends(null, null);
-      throw error;
-    }
-    const minutes = auto.waitAfter(
-      error instanceof FrozenFrames ? "frozen" : "failed"
-    );
-    log("info", `the way home is tried again in ${minutes} minutes`);
-    return comeBack(now() + minutes * MINUTE_MS, errorMessage(error));
+    auto.ends(null, null);
+    throw error;
   }
+  const failure = "no Save came since the game is back";
+  const nextRunAt = now() + NO_SAVE_WAIT_MS;
+  auto.ends(nextRunAt, failure);
+  return { nextRunAt, work: failedWork(failure) };
 };
 
 export const runResearchAuto = async (deps: AutoDeps): Promise<AutoResult> => {
@@ -391,15 +356,10 @@ export const runResearchAuto = async (deps: AutoDeps): Promise<AutoResult> => {
       lastRuns: lastRuns(),
       now: now(),
     });
-  const stranded = auto.stranded();
   /** An earlier Research Cycle failed at the desk: this one does its work. */
   const isUnfinished =
     auto.isUnfinished(character) && AT_DESK.some((job) => switches[job]);
-  if (
-    !isDue(verdicts, JOBS) &&
-    !isUnfinished &&
-    stranded?.character !== character
-  ) {
+  if (!isDue(verdicts, JOBS) && !isUnfinished) {
     if (hasNoMove(verdicts)) {
       holdPlan();
     }
@@ -422,19 +382,6 @@ export const runResearchAuto = async (deps: AutoDeps): Promise<AutoResult> => {
   if (research.builtAt() === 0) {
     log("info", `${OLD_SAVE}: wait for one of now before anything is done`);
     return comeBack(now() + CACHED_WAIT_MS, failedWork(OLD_SAVE));
-  }
-
-  // With this character to bring back it goes first: the other Autos wait for
-  // that, and all would wait for ever.
-  const awayFor =
-    stranded?.character === character ? null : deps.awayFor(character);
-  if (awayFor !== null) {
-    log("info", `nothing done: ${awayFor}`);
-    return comeBack(
-      now() + AWAY_WAIT_MS,
-      { kind: "away", why: awayFor },
-      awayFor
-    );
   }
 
   // ── The Research Cycle ───────────────────────────────────────────────────
@@ -712,8 +659,7 @@ export const runResearchAuto = async (deps: AutoDeps): Promise<AutoResult> => {
     if (
       verdictsHere !== null &&
       !isDue(verdictsHere, AT_DESK) &&
-      !isUnfinished &&
-      !stranded
+      !isUnfinished
     ) {
       log("info", "the newer Save leaves nothing to do");
       if (hasNoMove(verdictsHere)) {
@@ -739,19 +685,14 @@ export const runResearchAuto = async (deps: AutoDeps): Promise<AutoResult> => {
         })
       );
     }
-    const stays = await goAway(
+    await goAway(
       deps,
       {
-        character,
-        whereabouts: () => research.saved().whereabouts,
-        newerSave: (timeoutMs) => research.newer(0, timeoutMs),
+        whereabouts: research.saved().whereabouts,
         left: () => left(),
-        stranded,
-        onStranded: auto.strand,
       },
       async (away) => {
-        // A Save that came while the map was made sure may say otherwise.
-        if (goesOnTrip && trip.changed(away.map()) === null) {
+        if (goesOnTrip) {
           played.add("observations");
           await attempt("observations", async () => {
             const made = await trip.make(away);
@@ -772,19 +713,12 @@ export const runResearchAuto = async (deps: AutoDeps): Promise<AutoResult> => {
         } else if (hasNoMove(verdictsNow)) {
           holdPlan();
         }
-        auto.does("home");
       }
     );
-    if (stays !== null) {
-      log("warn", `nothing done: ${stays}`);
-      const wait = auto.waitAfter("failed");
-      return comeBack(now() + wait * MINUTE_MS, failedWork(stays), stays);
-    }
   } catch (error) {
     if (error instanceof OperationCancelledError) {
       end = "stopped";
       stop = error;
-      auto.forgetStranded();
     } else {
       end = error instanceof FrozenFrames ? "frozen" : "failed";
       why = errorMessage(error);
